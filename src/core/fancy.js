@@ -686,6 +686,8 @@ register({
 
 register({
   id: "rot13", cat: "fancy", family: "rot", familyLabel: "rot13", name: "ROT13", desc: "字母移位 13（自反）",
+  metadataVersion: 1, actionKind: 'codec', actionVerbs: { encode: 'encode', decode: 'decode' },
+  tags: ['domain:encoding', 'data:text'],
   encode: rot13, decode: rot13,
 });
 register({

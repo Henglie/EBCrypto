@@ -6,7 +6,7 @@ GenericStart.py — 一键启动脚本（Python 版，只用标准库，跨平�
 双击本脚本（或 `py GenericStart.py`）：
   1. 起一个本地静态服务器（默认 8180），用正确的 MIME 提供文件；
   2. 在同一进程的后台线程内拉起本地桥（bridge.py 的服务，固定 8181，仅 Windows）；
-  3. 用系统默认浏览器打开工具箱；
+  3. 静态服务可用即交由系统打开浏览器，不等本地桥或 MCP HTTP 初始化；
   4. 进入**控制面板**：打开即已启动，之后可用编号指令重启服务、清除占用端口、看本地桥设置。
 
 为什么必须用服务器、不能直接双击 index.html（file://）：
@@ -46,7 +46,6 @@ import shutil
 import signal
 import subprocess
 import threading
-import webbrowser
 import functools
 import datetime
 import tempfile
@@ -99,6 +98,10 @@ FORBIDDEN_PIDS = (0, 1, 4)
 # 扩展名 → MIME。.js/.mjs 必须是 JS MIME，否则 ES module 被浏览器拒收；
 # .wasm 必须 application/wasm，否则流式编译报错。
 EXTRA_MIME = {
+    ".html": "text/html",
+    ".htm": "text/html",
+    ".png": "image/png",
+    ".ico": "image/vnd.microsoft.icon",
     ".js": "text/javascript",
     ".mjs": "text/javascript",
     ".css": "text/css",
@@ -266,6 +269,11 @@ class Service:
             try:
                 self.bridge_httpd.shutdown()
                 self.bridge_httpd.server_close()
+                import bridge
+                owner = getattr(self.bridge_httpd, 'local_tools', bridge.LOCAL_TOOLS)
+                owner.close()
+                if bridge.LOCAL_TOOLS is owner:
+                    bridge.LOCAL_TOOLS = bridge.LocalToolsService()
             except Exception:
                 pass
             self.bridge_httpd = None
@@ -285,7 +293,7 @@ class Service:
         self.thread = None
         self.port = 0
 
-    def start(self):
+    def start(self, open_on_start=False):
         """起静态服务（必要时 + 桥）。桥挂不上只记错误，静态服务照常可用 —— 与原生版同一口径。"""
         self.last_error = ""
         self.stop_static()
@@ -309,6 +317,11 @@ class Service:
         self.port = httpd.server_address[1]
         self.thread = threading.Thread(target=httpd.serve_forever, name="static", daemon=True)
         self.thread.start()
+
+        if open_on_start and not self.no_open:
+            # The browser can fetch the application as soon as static serving
+            # starts. Optional local services must not delay this handoff.
+            threading.Thread(target=_open_started_page, args=(self.port,), name="open-browser", daemon=True).start()
 
         if self.bridge_enabled:
             try:
@@ -693,6 +706,7 @@ def panel_run(svc):
                 print(" 服务未运行，先按 1 启动。")
             else:
                 try:
+                    import webbrowser
                     webbrowser.open(url)
                     print("")
                     print(" 已交给系统默认浏览器打开。")
@@ -817,6 +831,17 @@ def _stdin_is_tty():
         return False
 
 
+def _open_started_page(port):
+    import webbrowser
+    url = "http://localhost:%d/" % port
+    try:
+        if webbrowser.open(url):
+            return
+    except Exception:
+        pass
+    print("  自动打开失败，请手动在浏览器打开 " + url)
+
+
 def main():
     args = sys.argv[1:]
     # MCP 模式：与静态服务/浏览器无关，优先处理后直接退出。
@@ -838,19 +863,13 @@ def main():
             break
 
     svc = Service(port, not no_bridge, no_open, dev_mode, no_mcp="--no-mcp" in args)
-    started = svc.start()
+    started = svc.start(open_on_start=True)
     if not started:
         # 与原生版同一口径：交互时进面板把原因摆出来（不闪退）；非交互保持旧行为。
         if not (force_panel or (not no_panel and _stdin_is_tty())):
             _log = _write_failure_log("start-failed", svc.last_error or "(无详细信息)")
             print("启动失败。" + (" 诊断：%s" % _log if _log else ""))
             sys.exit(1)
-    if started and not svc.no_open:
-        try:
-            webbrowser.open("http://localhost:%d/" % svc.port)
-        except Exception:
-            print("  自动打开失败，请手动在浏览器打开 http://localhost:%d/" % svc.port)
-
     # 交互终端 → 控制面板；管道/重定向（测试、E2E、MCP 拉起）→ 保持原有阻塞行为。
     if force_panel or (not no_panel and _stdin_is_tty()):
         try:

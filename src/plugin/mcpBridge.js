@@ -16,6 +16,7 @@
  * 零外发红线：本桥不主动联网。它只是「描述 + 本地 dispatch」，网络出口只有 aiClient 用户自备通道。
  */
 import { OPS, getOp, defaultParams, CATEGORIES, opsByCat } from "../core/registry.js";
+import { operationMetadata, operationMetadataDeclaration } from "../core/operationMetadata.js";
 import { magicDecode } from "../core/magic/magic.js";
 import { APP_VERSION } from "../core/version.js";
 import { productFileEntries } from "../core/productResult.js";
@@ -56,6 +57,7 @@ function opBrief(op) {
     dir: opDirections(op),
     hasParams: (op.params || []).length > 0,
     requiresBridge: !!op.requiresBridge,
+    semantics: operationMetadata(op),
   };
 }
 
@@ -68,6 +70,8 @@ function opSchema(op) {
     desc: op.desc || "",
     dir: opDirections(op),
     requiresBridge: !!op.requiresBridge,
+    semantics: operationMetadata(op),
+    declaration: operationMetadataDeclaration(op),
     params: (op.params || []).map((p) => ({
       key: p.key,
       label: p.label,

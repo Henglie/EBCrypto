@@ -68,6 +68,7 @@ export function expandableInput(opts = {}) {
     cancelLabel = "取消",
     saveLabel = "保存",
     onInput,
+    showExpandButton = true,
   } = opts;
 
   const wrap = document.createElement("div");
@@ -100,7 +101,8 @@ export function expandableInput(opts = {}) {
     }, { modalTitle, cancelLabel, saveLabel });
   });
 
-  wrap.append(input, btn);
+  wrap.append(input);
+  if (showExpandButton) wrap.append(btn);
   return wrap;
 }
 
@@ -125,6 +127,7 @@ export function openExpandModal(initialValue = "", onSave, labels = {}) {
     readonly = false,
     closeOnClear = readonly,
     onClose,
+    masked = false, revealLabel = 'Show', hideLabel = 'Hide', invalidLabel = '',
   } = labels;
 
   const overlay = document.createElement("div");
@@ -158,6 +161,7 @@ export function openExpandModal(initialValue = "", onSave, labels = {}) {
   ta.readOnly = readonly;
   ta.setAttribute("autocomplete", "off");
   ta.setAttribute("aria-label", modalTitle);
+  if (masked) ta.classList.add('is-masked');
   attachEditHistory(ta);
 
  // 底部：取消 / 保存
@@ -174,7 +178,13 @@ export function openExpandModal(initialValue = "", onSave, labels = {}) {
   foot.append(cancel);
   if (!readonly) foot.append(save);
 
-  dialog.append(head, ta, foot);
+  const errorStatus = document.createElement('div'); errorStatus.className = 'param-import-status'; errorStatus.setAttribute('role', 'status');
+  if (masked) {
+    const reveal = document.createElement('button'); reveal.type = 'button'; reveal.className = 'exp-action exp-reveal';
+    const sync = () => { const hidden = ta.classList.contains('is-masked'); reveal.textContent = hidden ? revealLabel : hideLabel; reveal.setAttribute('aria-pressed', String(!hidden)); };
+    reveal.addEventListener('click', () => { ta.classList.toggle('is-masked'); sync(); }); sync(); foot.prepend(reveal);
+  }
+  dialog.append(head, ta, errorStatus, foot);
   overlay.append(dialog);
   document.body.append(overlay);
 
@@ -193,7 +203,7 @@ export function openExpandModal(initialValue = "", onSave, labels = {}) {
   }
   function commit() {
     if (closed) return;
-    if (typeof onSave === "function") onSave(ta.value);
+    if (typeof onSave === "function" && onSave(ta.value) === false) { errorStatus.textContent = invalidLabel; return; }
     close();
   }
   function onKey(e) {

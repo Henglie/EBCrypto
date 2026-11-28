@@ -660,11 +660,13 @@ function setupContinuousCorners(options = {}) {
     // Three batched phases: release source paint, read every source, write SVGs.
     // Keeping the filtered transition list during measurement prevents a new
     // color transition every time the paint overrides are temporarily released.
+    // Read all new sources before changing any style. Alternating these reads
+    // with --cc-transition writes forced a style recalculation for every box.
+    for (const state of batch) if (!state.applied) {
+      state.transitions = spatialTransitions(win.getComputedStyle(state.node).transitionProperty);
+    }
     for (const state of batch) {
-      if (!state.applied) {
-        state.transitions = spatialTransitions(win.getComputedStyle(state.node).transitionProperty);
-        state.node.style.setProperty('--cc-transition', state.transitions);
-      }
+      if (!state.applied) state.node.style.setProperty('--cc-transition', state.transitions);
       state.node.setAttribute(MEASURE, '');
     }
     const samples = batch.map(state => {
@@ -748,6 +750,11 @@ function setupContinuousCorners(options = {}) {
     const state = states.get(event.target);
     if (state?.visible) { moving.set(state, win.performance.now() + 2500); mark(state.node); }
   });
+  // The last RAF can still sample an intermediate radius. Completion and
+  // cancellation need one final source read even when no animation is running.
+  const transitionFinished = event => { if (/radius|width|height/.test(event.propertyName)) mark(event.target); };
+  listen(doc, 'transitionend', transitionFinished);
+  listen(doc, 'transitioncancel', transitionFinished);
   listen(win, 'resize', () => {
     for (const state of visible) dirty.add(state); schedule();
     // A breakpoint may newly round a previously square element. Rediscover at

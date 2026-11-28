@@ -14,6 +14,7 @@
  */
 
 import { registerEduEn } from "./eduContent.js";
+import EDU_EN_MODEL_TOKENIZER from './edu-en/edu-model-tokenizer.en.js';
 import EDU_EN_OPENSSL from "./edu-en/edu-openssl.en.js";
 import EDU_EN_SM_ATTACKS from "./edu-en/edu-sm-attacks.en.js";
 import EDU_EN_SM2_FAMILY from "./edu-en/edu-sm2-family.en.js";
@@ -132,6 +133,7 @@ import EDU_EN_T842 from "./edu-en/edu-t842.en.js"; // English cards for the 8-op
 
 const EDU_EN = Object.assign(
   {},
+  EDU_EN_MODEL_TOKENIZER,
   E_EN_PEMKEYS,
   E_EN_EDU_T508,
   E_EN_EDU_T508_B4,

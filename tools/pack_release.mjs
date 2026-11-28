@@ -64,6 +64,8 @@ const INCLUDE_FILES = [
   "GenericStart.py",
   "bridge.py",
   "local_tools.py",
+  "tokenizer_service.py",
+  "tokenizer_runtime.py",
   "runtime_services.py",
   "bridge_cli.py",
   "HenglieICO.png",
@@ -138,6 +140,9 @@ const FORBIDDEN_NAMES = ["private_key.enc", "keygen.mjs", "sign.mjs", "encrypt_k
 // bridge.py 运行必需的扩展桥/CLI 文件。缺任何一个，发行包里的桥要么起不来要么降级，
 // stage/verify 都必须直接报错（2026-11 修复：旧清单把 mcp/extension_* 排除了）。
 const REQUIRED_RUNTIME_FILES = [
+  "local_tools.py",
+  "tokenizer_service.py",
+  "tokenizer_runtime.py",
   "src/core/licenseVerifier.js",
   "bridge.py",
   "bridge_cli.py",

@@ -81,8 +81,9 @@ export const PACKS = [
   },
   {
     id: "edu-en",
-    bytes: 1482539,
+    bytes: 1486280,
     entries: [
+      { name: "/src/core/edu-en/edu-model-tokenizer.en.js", bytes: 3642 },
       { name: "/src/core/edu-en/edu-ana-crypto-new.en.js", bytes: 34337 },
       { name: "/src/core/edu-en/edu-ana-freq.en.js", bytes: 16830 },
       { name: "/src/core/edu-en/edu-ana-geffe.en.js", bytes: 586 },
@@ -193,7 +194,7 @@ export const PACKS = [
       { name: "/src/core/edu-en/edu-token-signing.en.js", bytes: 9265 },
       { name: "/src/core/edu-en/edu-unified-misc.en.js", bytes: 11852 },
       { name: "/src/core/edu-en/eduImages.en.js", bytes: 5948 },
-      { name: "/src/core/eduContent.en.js", bytes: 18992 },
+      { name: "/src/core/eduContent.en.js", bytes: 19091 },
       { name: "/src/core/edu-en/edu-openssl.en.js", bytes: 5036 },
       { name: "/src/core/edu-en/edu-supplement-a.en.js", bytes: 8426 },
       { name: "/src/core/edu-en/edu-supplement-b.en.js", bytes: 9769 },

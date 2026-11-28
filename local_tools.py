@@ -188,6 +188,8 @@ class LocalToolsService:
         self.workers = set()
         self.cache = {}
         self.discovered_at = 0
+        self.tokenizers = None
+        self.closed = False
         # One explicit app-owned npm scope, never a request-supplied filesystem path.
         base = Path(os.environ.get("LOCALAPPDATA", "")) if os.name == "nt" else Path.home() / ".local/share"
         self.npm_prefix = base / "EBCrypto/local-tools/npm"
@@ -495,6 +497,25 @@ class LocalToolsService:
             return self.job(req)
 
     def dispatch(self, action, req=None):
+        with self.lock:
+            if self.closed:
+                raise LocalToolsError('Local tools service is closed', 503)
+        if action.startswith('tokenizer-'):
+            with self.lock:
+                if self.closed:
+                    raise LocalToolsError('Local tools service is closed', 503)
+                if self.tokenizers is None:
+                    import importlib.util
+                    spec = importlib.util.spec_from_file_location('_ebcrypto_tokenizer_service', ROOT / 'tokenizer_service.py')
+                    module = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(module)
+                    self.tokenizers = module.TokenizerService(self)
+                tokenizer = self.tokenizers
+            methods = {'tokenizer-detect': tokenizer.detect, 'tokenizer-start': tokenizer.start,
+                       'tokenizer-job': tokenizer.job, 'tokenizer-cancel': tokenizer.cancel}
+            if action not in methods:
+                raise LocalToolsError('Unknown tokenizer action', 404)
+            return {'schema': SCHEMA, **methods[action](req if req is not None else {})}
         methods = {"detect": self.detect, "plan": self.plan, "install": self.start,
                    "uninstall": lambda value: self.start(value, uninstall=True),
                    "job": self.job, "cancel": self.cancel}
@@ -505,10 +526,14 @@ class LocalToolsService:
 
     def close(self):
         with self.lock:
+            self.closed = True
+            tokenizer = self.tokenizers
             for job in self.jobs.values():
                 if job["state"] in ("running", "cancelling"):
                     job["cancel"].set()
             workers = list(self.workers)
+        if tokenizer is not None:
+            tokenizer.close()
         deadline = time.monotonic() + 10
         for worker in workers:
             worker.join(timeout=max(0, deadline - time.monotonic()))
@@ -532,13 +557,13 @@ def serve_stdio(input_stream=None, output_stream=None):
             previous[signum] = signal.signal(signum, stop_signal)
     try:
         while True:
-            raw = input_stream.readline(4097)
+            raw = input_stream.readline(1024 * 1024 + 16641)
             if not raw:
                 break
-            request_id, stop = None, len(raw) > 4096
+            request_id, stop = None, len(raw) > 1024 * 1024 + 16640
             try:
                 if stop:
-                    raise LocalToolsError("Request exceeds 4096 bytes", 413)
+                    raise LocalToolsError("Request exceeds worker size limit", 413)
                 envelope = json.loads(raw.decode("utf-8"))
                 if not isinstance(envelope, dict) or set(envelope) != {"requestId", "action", "payload"}:
                     raise LocalToolsError("Invalid worker envelope")
@@ -547,6 +572,8 @@ def serve_stdio(input_stream=None, output_stream=None):
                 request_id = envelope["requestId"]
                 if not isinstance(envelope["action"], str) or not isinstance(envelope["payload"], dict):
                     raise LocalToolsError("Invalid action or payload")
+                if envelope['action'] != 'tokenizer-start' and len(raw) > 4096:
+                    raise LocalToolsError('Request exceeds 4096 bytes', 413)
                 result = service.dispatch(envelope["action"], envelope["payload"])
                 response = {"requestId": request_id, "status": 200, **result}
             except LocalToolsError as exc:

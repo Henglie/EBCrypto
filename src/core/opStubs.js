@@ -12,5 +12,7 @@ for (const s of CORE_OP_STUBS) {
   seedStub({
     id: s.id, cat: s.cat, name: s.name, family: s.family || undefined, familyLabel: s.familyLabel || undefined,
     ...(s.requiresBridge ? { requiresBridge: true } : {}),
+    ...(s.operationMetadata || {}),
+    ...(s.operationMetadata ? { availableDirections: s.availableDirections, params: s.actionParams || [] } : {}),
   });
 }

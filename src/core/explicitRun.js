@@ -31,6 +31,7 @@
  * 显式触发 op 白名单（id 清单）。判断用 isExplicitRunOp()，勿直接 indexOf（留扩展位）。
  */
 export const EXPLICIT_RUN_OPS = [
+  'modelTokenizer',
   // radix 进制/字符集：素数与大数
   "primeGen", "primeTest", "primeFactor", "bigCalc", "primeInspector",
   // forensic：流量可读结论（大 pcap 轨迹图编码秒级起步，走 Worker 通道）

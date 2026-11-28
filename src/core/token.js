@@ -293,6 +293,8 @@ function jwtDetect(t) {
 // ============================================================
 register({
   id: "jwt", family: "jwt", familyLabel: "parse", cat: "modern", name: "JWT", desc: "JSON Web Token 签发(HS256/384/512)/解析+验签",
+  metadataVersion: 1, actionKind: 'signature', actionVerbs: { encode: 'issue', decode: 'parseVerify' },
+  tags: ['domain:cryptography', 'data:token'],
   params: [
     { sensitive: true, key: "secret", label: "密钥", type: "text", default: "", placeholder: "HS* 验签/签发密钥" },
     { key: "alg", label: "算法", type: "select", default: "HS256", options: ["HS256", "HS384", "HS512"] },
@@ -303,6 +305,8 @@ register({
 
 register({
   id: "jwtNone", family: "jwt", familyLabel: "none", cat: "modern", name: "JWT None 攻击", desc: "alg:none 无签名 JWT 构造 / 攻击检测",
+  metadataVersion: 1, actionKind: 'signature', actionVerbs: { encode: 'construct', decode: 'inspect' },
+  tags: ['data:token', 'scope:unsigned'],
   encode: jwtNoneEncode, decode: jwtNoneDecode,
   detect: (t) => {
     const parts = String(t).trim().split(".");

@@ -23,6 +23,10 @@ import { systemBytes } from "../core/randSource.js";
 // 离线增强包：数据/状态迁移在内核，本面板负责持久化与 SW 消息接线。
 import { PACKS, packPlan, markInstalled, markFailed } from "../core/offlinePacks.js";
 import { offlinePackPanel } from "./offlinePackPanel.js";
+import { animateFeedback, setDisclosure } from "./expressiveMotion.js";
+import { runControlAction } from "./controlFeedback.js";
+import { writeClipboardText } from "./clipboard.js";
+import { icon } from "./icons.js";
 // 天珩字库：复用 fontLoader.js 的平面加载/状态订阅，不复制逻辑。
 import {
   allFontStatus, loadFontPlane, onFontStatusChange, humanSize,
@@ -148,11 +152,23 @@ function el(tag, attrs = {}, ...children) {
   return n;
 }
 
+function actionButton(label, glyph, attrs = {}) {
+  const mark = el('span', { class: 'plugin-action-icon', 'data-control-icon': '', 'aria-hidden': 'true' });
+  mark.innerHTML = icon(glyph);
+  return el('button', { type: 'button', class: 'chip-btn plugin-action-button', ...attrs }, mark, el('span', { text: label }));
+}
+
+const actionStatus = () => el('p', { class: 'plugin-action-status', role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' });
+
 let _off = null;            // onPluginsChange 取消订阅
 let _pageObserver = null;   // 页面卸载解绑
 let _offFont = null;        // fontLoader 状态订阅
 let _extPacksPanel = null;  // 嵌入的离线包面板
 let _packsReconciled = false;
+// A requested extension mutation may outlive its page. New page instances
+// observe the same owner until it settles, without duplicating host requests.
+let _pluginAction = null;
+let _pluginSection = null;
 
 /**
  * 在工作区渲染扩展/MCP 独立页（main.js 的 renderWorkspace 调用）。
@@ -188,9 +204,12 @@ export function renderPluginsPage(host) {
     makeGroup("ext-group-mcp", "plugin-grp-mcp", T("ui.plugin.mcpTitle"), mcpHost),
   );
 
-  // 插件集合变化（启用/停用/卸载）→ 只重建插件区，不重建离线包/字库，避免重复对账。
-  const refreshPlugins = () => { pluginsHost.replaceChildren(sectionPlugins(refreshPlugins)); };
-  refreshPlugins();
+  // Registry notifications update the lists, preserving the URL editor and the
+  // current action. A multi-source import coalesces its notifications locally.
+  const pluginSection = sectionPlugins();
+  _pluginSection = pluginSection;
+  pluginsHost.append(pluginSection);
+  pluginSection.syncBusy();
 
   offlineHost.replaceChildren(sectionOfflinePacks());
   reconcileOnce();
@@ -199,7 +218,7 @@ export function renderPluginsPage(host) {
 
   mcpHost.replaceChildren(sectionMcp());
 
-  _off = onPluginsChange(refreshPlugins);
+  _off = onPluginsChange(() => pluginSection.refresh());
   _pageObserver = new MutationObserver(() => {
     if (page.isConnected && host.contains(page)) return;
     teardown();
@@ -214,6 +233,8 @@ function teardown() {
   _extPacksPanel = null;
   _packsReconciled = false;
   _batch = null;
+  _batchHost = null;
+  _pluginSection = null;
 }
 
 /* ========================================================================
@@ -286,7 +307,7 @@ function officialPlugins() {
   return _officialPromise;
 }
 
-function renderOfficial(host, installed, rerender) {
+function renderOfficial(host, installed, load, onReady) {
   host.textContent = "";
   host.append(el("h4", { class: "ext-sub-title" }, T("ui.plugin.official")),
     el("p", { class: "plugin-page-note" }, T("ui.plugin.officialNote")));
@@ -299,22 +320,8 @@ function renderOfficial(host, installed, rerender) {
       return;
     }
     for (const p of off) {
-      const btn = el("button", { class: "chip-btn primary" }, T("ui.plugin.enable"));
-      btn.addEventListener("click", async () => {
-        btn.disabled = true;
-        try {
-          const url = p.url || `./addons/${p.id}/index.js`;
-          if (!isSupportedSource(url)) { toast(T("ui.plugin.loadErr", "仅允许 http/https 或本地相对路径")); btn.disabled = false; return; }
-          const remote = isRemoteSource(url);
-          if (remote && !confirm(T("ui.plugin.urlConfirm", url))) { btn.disabled = false; return; }
-          await loadFromUrl(url, { confirmed: remote });
-          toast(T("ui.plugin.loaded"));
-          rerender();
-        } catch (e) {
-          btn.disabled = false;
-          toast(T("ui.plugin.loadErr", e && e.message ? e.message : e));
-        }
-      });
+      const btn = actionButton(T('ui.plugin.enable'), 'extension', { class: 'chip-btn primary plugin-action-button', 'data-plugin-action': 'official' });
+      btn.addEventListener('click', () => load(btn, p.url || `./addons/${p.id}/index.js`));
       host.append(el("div", { class: "plugin-item" },
         el("div", { class: "plugin-item-main" },
           el("span", { class: "plugin-item-name" }, `${p.name || p.id} `),
@@ -324,126 +331,146 @@ function renderOfficial(host, installed, rerender) {
         el("div", { class: "plugin-item-actions" }, btn),
       ));
     }
+    onReady();
   });
 }
 
-function sectionPlugins(rerender) {
-  const list = listPlugins();
-  const box = el("div", { class: "plugin-sect" },
-    el("h3", { class: "ext-sub-title" }, T("ui.plugin.installed")),
-  );
+function sectionPlugins() {
+  const box = el('div', { class: 'plugin-sect' });
+  const lists = el('div', { class: 'plugin-lists' });
+  const status = actionStatus();
+  const urlInput = el('input', { class: 'plugin-input', type: 'text', placeholder: T('ui.plugin.urlPh'), 'aria-label': T('ui.plugin.urlPh'), spellcheck: 'false' });
+  let refreshPending = false;
+  const disabled = new Map();
+  const loadFailure = error => T('ui.plugin.loadErr', error?.message || String(error));
 
-  if (!list.length) {
-    box.append(el("p", { class: "plugin-empty" }, T("ui.plugin.none")));
-  } else {
-    for (const p of list) {
-      box.append(el("div", { class: "plugin-item" },
-        el("div", { class: "plugin-item-main" },
-          el("span", { class: "plugin-item-name" }, `${p.name} `),
-          el("span", { class: "plugin-item-ver" }, `v${p.version}`),
-          el("div", { class: "plugin-item-meta" },
-            `${p.ops.length} op · ${p.decoders.length} 解码贡献 · ${p.aiProviders.length} AI 源`),
-        ),
-        el("div", { class: "plugin-item-actions" },
-          el("button", { class: "chip-btn", onclick: () => { deactivate(p.id); toast(T("ui.plugin.disabled", p.name)); } }, T("ui.plugin.disable")),
-          el("button", { class: "chip-btn danger", onclick: () => { uninstall(p.id); toast(T("ui.plugin.uninstalled", p.name)); } }, T("ui.plugin.uninstall")),
-        ),
-      ));
+  function syncBusy() {
+    const active = !!_pluginAction;
+    lists.setAttribute('aria-busy', String(active));
+    if (active) {
+      for (const node of box.querySelectorAll('[data-plugin-action]')) {
+        if (node === _pluginAction.button) continue;
+        if (!disabled.has(node)) disabled.set(node, node.disabled);
+        node.disabled = true;
+      }
+      if (_pluginAction.owner !== box) {
+        status.dataset.state = 'pending';
+        updateText(status, T('ui.plugin.waitingAction'), true);
+      }
+    } else {
+      for (const [node, value] of disabled) node.disabled = value;
+      disabled.clear();
+      if (status.dataset.state === 'pending') { status.textContent = ''; delete status.dataset.state; }
+      if (refreshPending && box.isConnected) refresh();
     }
   }
 
-  // 官方扩展（默认不启用，一键启用）
-  const officialBox = el("div", { class: "plugin-official" });
-  box.append(officialBox);
-  renderOfficial(officialBox, list, rerender);
-
-  // 启动时被暂缓的远程扩展：本会话逐个确认后才运行（刷新后需重新确认）。
-  const pending = listPendingRemote();
-  if (pending.length) {
-    const pendBox = el("div", { class: "plugin-sect", "data-role": "ext-pending-remote" },
-      el("h4", { class: "ext-sub-title" }, T("ui.plugin.pendingRemote")),
-      el("p", { class: "plugin-page-note" }, T("ui.plugin.pendingRemoteNote")),
-    );
-    for (const p of pending) {
-      const btn = el("button", { class: "chip-btn primary" }, T("ui.plugin.pendingConfirm"));
-      btn.addEventListener("click", async () => {
-        btn.disabled = true;
-        if (!confirm(T("ui.plugin.urlConfirm", p.url))) { btn.disabled = false; return; }
-        try {
-          await loadFromUrl(p.url, { confirmed: true });
-          toast(T("ui.plugin.loaded"));
-          rerender();
-        } catch (e) {
-          btn.disabled = false;
-          toast(T("ui.plugin.loadErr", e && e.message ? e.message : e));
-        }
-      });
-      pendBox.append(el("div", { class: "plugin-item" },
-        el("div", { class: "plugin-item-main" },
-          el("span", { class: "plugin-item-name" }, p.id),
-          el("div", { class: "plugin-item-meta" }, p.url),
-        ),
-        el("div", { class: "plugin-item-actions" }, btn),
-      ));
+  async function run(button, action, messages = {}) {
+    if (_pluginAction || !box.isConnected) return false;
+    const owner = { owner: box, button };
+    _pluginAction = owner;
+    syncBusy();
+    try {
+      return await runControlAction(button, action, { pending: T('ui.plugin.loading'), success: T('ui.plugin.loaded'),
+        failure: loadFailure, status, notify: () => {}, ...messages });
+    } finally {
+      if (_pluginAction === owner) _pluginAction = null;
+      if (_pluginSection === box) syncBusy();
+      else _pluginSection?.syncBusy();
     }
-    box.append(pendBox);
   }
 
-  // 从 URL 加载
-  const urlInput = el("input", { class: "plugin-input", type: "text", placeholder: T("ui.plugin.urlPh"), spellcheck: "false" });
-  box.append(
-    el("div", { class: "plugin-load-row" },
-      urlInput,
-      el("button", { class: "chip-btn primary", onclick: async () => {
-        const url = urlInput.value.trim();
-        if (!url) return;
-        if (!isSupportedSource(url)) { toast(T("ui.plugin.loadErr", "仅允许 http/https 或本地相对路径")); return; }
- // 外源加载确认（跨源代码执行，需用户显式同意）
-        const remote = isRemoteSource(url);
-        if (remote && !confirm(T("ui.plugin.urlConfirm", url))) return;
-        try { await loadFromUrl(url, { confirmed: remote }); toast(T("ui.plugin.loaded")); }
-        catch (e) { toast(T("ui.plugin.loadErr", e && e.message ? e.message : e)); }
-      } }, T("ui.plugin.load")),
-    ),
-    el("button", { class: "chip-btn", onclick: async () => {
-      try {
-        const mod = await import("../plugin/examples/hello-cipher/index.js");
-        await enableBuiltin(mod);
-        toast(T("ui.plugin.exampleOn"));
-      } catch (e) { toast(T("ui.plugin.loadErr", e && e.message ? e.message : e)); }
-    } }, T("ui.plugin.example")),
-  );
+  function load(button, url, alwaysConfirm = false) {
+    if (_pluginAction) return;
+    if (!url) { urlInput.focus(); return; }
+    return run(button, async () => {
+      if (!isSupportedSource(url)) throw new Error(T('ui.plugin.sourceUnsupported'));
+      const remote = isRemoteSource(url);
+      if ((remote || alwaysConfirm) && !confirm(T('ui.plugin.urlConfirm', url))) return false;
+      return loadFromUrl(url, { confirmed: remote || alwaysConfirm });
+    });
+  }
 
-  // 配置导出 / 导入（已启用扩展的源清单 JSON，便于换机/备份迁移）
-  const fileInput = el("input", { type: "file", accept: "application/json,.json", style: "display:none",
-    onchange: async (e) => {
-      const f = e.target.files && e.target.files[0];
-      if (!f) return;
-      try {
-        const cfg = JSON.parse(await f.text());
-        const n = await importConfig(cfg, {
-          confirm: (url) => confirm(T("ui.plugin.urlConfirm", url)),
-        });
-        toast(T("ui.plugin.configImported", n));
-        rerender();
-      } catch (err) { toast(T("ui.plugin.configImportErr", err && err.message ? err.message : err)); }
-      finally { e.target.value = ""; }
-    } });
-  box.append(
-    el("p", { class: "plugin-empty" }, T("ui.plugin.configNote")),
-    el("div", { class: "plugin-load-row" },
-      el("button", { class: "chip-btn", onclick: () => {
-        const cfg = exportConfig();
-        const blob = new Blob([JSON.stringify(cfg, null, 2)], { type: "application/json" });
-        const a = el("a", { href: URL.createObjectURL(blob), download: "ebctf-plugins-config.json" });
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-        toast(T("ui.plugin.configExported"));
-      } }, T("ui.plugin.configExport")),
-      el("button", { class: "chip-btn", onclick: () => fileInput.click() }, T("ui.plugin.configImport")),
-      fileInput,
-    ),
-  );
+  function refresh(initial = false) {
+    if (_pluginAction && !initial) { refreshPending = true; return; }
+    refreshPending = false;
+    const focused = document.activeElement;
+    const restore = lists.contains(focused);
+    const list = listPlugins();
+    const installed = el('div', { class: 'plugin-installed' }, el('h3', { class: 'ext-sub-title' }, T('ui.plugin.installed')));
+    if (!list.length) installed.append(el('p', { class: 'plugin-empty' }, T('ui.plugin.none')));
+    for (const plugin of list) {
+      const disable = actionButton(T('ui.plugin.disable'), 'extension', { 'data-plugin-action': 'disable' });
+      const remove = actionButton(T('ui.plugin.uninstall'), 'delete', { class: 'chip-btn danger plugin-action-button', 'data-plugin-action': 'uninstall' });
+      disable.addEventListener('click', () => run(disable, () => deactivate(plugin.id), { success: T('ui.plugin.disabled', plugin.name) }));
+      remove.addEventListener('click', () => run(remove, () => uninstall(plugin.id), { success: T('ui.plugin.uninstalled', plugin.name) }));
+      installed.append(el('div', { class: 'plugin-item', 'data-plugin-id': plugin.id },
+        el('div', { class: 'plugin-item-main' },
+          el('span', { class: 'plugin-item-name' }, plugin.name), el('span', { class: 'plugin-item-ver' }, `v${plugin.version}`),
+          el('div', { class: 'plugin-item-meta' }, T('ui.plugin.counts', plugin.ops.length, plugin.decoders.length, plugin.aiProviders.length))),
+        el('div', { class: 'plugin-item-actions' }, disable, remove)));
+    }
+    const official = el('div', { class: 'plugin-official' });
+    const pending = el('div', { class: 'plugin-sect', 'data-role': 'ext-pending-remote' });
+    const waiting = listPendingRemote(); pending.hidden = !waiting.length;
+    if (waiting.length) pending.append(el('h4', { class: 'ext-sub-title' }, T('ui.plugin.pendingRemote')),
+      el('p', { class: 'plugin-page-note' }, T('ui.plugin.pendingRemoteNote')));
+    for (const plugin of waiting) {
+      const button = actionButton(T('ui.plugin.pendingConfirm'), 'extension', { class: 'chip-btn primary plugin-action-button', 'data-plugin-action': 'pending' });
+      button.addEventListener('click', () => load(button, plugin.url, true));
+      pending.append(el('div', { class: 'plugin-item' }, el('div', { class: 'plugin-item-main' },
+        el('span', { class: 'plugin-item-name' }, plugin.id), el('div', { class: 'plugin-item-meta' }, plugin.url)),
+        el('div', { class: 'plugin-item-actions' }, button)));
+    }
+    lists.replaceChildren(installed, official, pending);
+    renderOfficial(official, list, load, syncBusy);
+    if (restore && document.activeElement === document.body) urlInput.focus({ preventScroll: true });
+  }
+
+  const loadButton = actionButton(T('ui.plugin.load'), 'extension', { class: 'chip-btn primary plugin-action-button', 'data-plugin-action': 'load' });
+  loadButton.addEventListener('click', () => load(loadButton, urlInput.value.trim()));
+  urlInput.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault(); load(loadButton, urlInput.value.trim());
+  });
+  const example = actionButton(T('ui.plugin.example'), 'extension', { 'data-plugin-action': 'example' });
+  example.addEventListener('click', () => run(example, async () => {
+    const module = await import('../plugin/examples/hello-cipher/index.js');
+    if (!box.isConnected) return false;
+    return enableBuiltin(module);
+  }, { success: T('ui.plugin.exampleOn') }));
+  const importButton = actionButton(T('ui.plugin.configImport'), 'cloud_upload', { 'data-plugin-action': 'import' });
+  const fileInput = el('input', { type: 'file', accept: 'application/json,.json', hidden: true });
+  importButton.addEventListener('click', () => { if (!_pluginAction) fileInput.click(); });
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files?.[0]; if (!file) return;
+    try {
+      await run(importButton, async () => {
+        const config = JSON.parse(await file.text());
+        if (!box.isConnected) return false;
+        if (!config || Array.isArray(config) || typeof config !== 'object' || !Array.isArray(config.enabled)
+          || config.enabled.some(id => typeof id !== 'string')) throw new Error(T('ui.plugin.configInvalid'));
+        const count = await importConfig(config, { confirm: url => box.isConnected && confirm(T('ui.plugin.urlConfirm', url)) });
+        const active = new Set(listPlugins().map(plugin => plugin.id));
+        const missing = [...new Set(config.enabled)].filter(id => !active.has(id));
+        if (missing.length) throw Object.assign(new Error(T('ui.plugin.configPartial', count, missing.length)), { partial: true });
+        return count;
+      }, { pending: T('ui.plugin.configImporting'), success: count => T('ui.plugin.configImported', count),
+        failure: error => error?.partial ? error.message : T('ui.plugin.configImportErr', error?.message || String(error)) });
+    } finally { fileInput.value = ''; }
+  });
+  const exportButton = actionButton(T('ui.plugin.configExport'), 'download', { 'data-plugin-action': 'export' });
+  exportButton.addEventListener('click', () => run(exportButton, () => {
+    const blob = new Blob([JSON.stringify(exportConfig(), null, 2)], { type: 'application/json' });
+    const link = el('a', { href: URL.createObjectURL(blob), download: 'ebctf-plugins-config.json' });
+    link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }, { success: T('ui.plugin.configExported'), failure: error => T('ui.plugin.configExportErr', error?.message || String(error)) }));
+  box.append(lists, el('div', { class: 'plugin-load-row' }, urlInput, loadButton), example,
+    el('p', { class: 'plugin-empty' }, T('ui.plugin.configNote')),
+    el('div', { class: 'plugin-load-row' }, exportButton, importButton, fileInput), status);
+  box.refresh = refresh;
+  box.syncBusy = syncBusy;
+  refresh(true);
   return box;
 }
 
@@ -704,78 +731,94 @@ function currentInstalledBytes() {
   return plan.packs.reduce((n, p) => (p.state === "missing" ? n : n + p.installedBytes), 0);
 }
 
-function batchStatusNode() {
-  if (!_batch) return null;
-  const wrap = el("div", { class: "ext-batch-status", "data-role": "batch-status", "data-kind": _batch.kind });
-  const label = _batch.kind === "cache" ? T("ui.ext.batchCacheTitle") : T("ui.ext.batchRemoveTitle");
-  if (!_batch.done) {
-    const cur = _batch.currentId ? (T(`ui.offlinePack.pack.${_batch.currentId}.name`) || _batch.currentId) : "";
-    wrap.append(el("div", { class: "ext-batch-text" },
-      T("ui.ext.batchRunning", Math.min(_batch.index + 1, _batch.total), _batch.total, label)));
-    if (cur) {
-      wrap.append(el("div", { class: "ext-batch-sub" },
-        T("ui.ext.batchCurrent", cur, _batch.packText || "")));
-    }
-    const ratio = _batch.packRatio || 0;
-    wrap.append(progressBar(ratio));
-    if (!_batch.cancelled) {
-      wrap.append(el("button", { class: "ext-btn ghost", type: "button", "data-action": "batch-cancel",
-        onclick: () => { if (_batch) { _batch.cancelled = true; renderBatch(); } } }, T("ui.ext.batchCancel")));
-    } else {
-      wrap.append(el("p", { class: "ext-batch-hint" }, T("ui.ext.batchCancelled")));
-    }
-  } else {
-    if (_batch.kind === "cache") {
-      const okCount = Math.max(0, _batch.index - _batch.failures.length);
-      wrap.append(el("p", { class: "ext-batch-result" },
-        T("ui.ext.batchCacheDone", okCount, _batch.failures.length)));
-    } else {
-      wrap.append(el("p", { class: "ext-batch-result" }, T("ui.ext.batchRemoveDone", fmtBytes(_batch.freed || 0))));
-    }
-    if (_batch.failures.length) {
-      wrap.append(el("p", { class: "ext-batch-fail-title" }, T("ui.ext.batchPartial")));
-      const ul = el("ul", { class: "ext-fail-list" });
-      for (const f of _batch.failures) {
-        const name = T(`ui.offlinePack.pack.${f.id}.name`) || f.id;
-        ul.append(el("li", { class: "ext-fail-item", "data-pack-id": f.id },
-          el("strong", {}, name), el("span", {}, "：" + f.reason)));
-      }
-      wrap.append(ul);
-    }
-    wrap.append(el("button", { class: "ext-btn ghost", type: "button", "data-action": "batch-close",
-      onclick: () => { _batch = null; renderBatch(); } }, T("ui.ext.batchClose")));
-  }
-  return wrap;
-}
-
-function progressBar(ratio) {
-  const pct = Math.max(0, Math.min(100, Math.round((ratio || 0) * 100)));
-  const track = el("div", { class: "ext-progress", role: "progressbar",
-    "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(pct) });
-  const fill = el("div", { class: "ext-progress-fill" });
-  fill.style.width = pct + "%";
-  track.append(fill);
-  return track;
-}
-
 let _batchHost = null;
+const batchViews = new WeakMap();
+function updateText(node, value, feedback = false) {
+  if (node.textContent === value) return;
+  node.textContent = value;
+  if (feedback && value) animateFeedback(node);
+}
+
+function createBatchStatus(host) {
+  const text = el('div', { class: 'ext-batch-text', role: 'status', 'aria-atomic': 'true' });
+  const sub = el('div', { class: 'ext-batch-sub' });
+  const fill = el('div', { class: 'ext-progress-fill' });
+  const meter = el('div', { class: 'ext-progress', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100' }, fill);
+  const hint = el('p', { class: 'ext-batch-hint', hidden: true });
+  const failures = el('ul', { class: 'ext-fail-list' });
+  const failureBlock = el('div', { hidden: true }, el('p', { class: 'ext-batch-fail-title', text: T('ui.ext.batchPartial') }), failures);
+  const action = el('button', { class: 'ext-btn ghost', type: 'button' });
+  const wrap = el('div', { class: 'ext-batch-status', 'data-role': 'batch-status' }, text, sub, meter, hint, failureBlock, action);
+  const view = { wrap, text, sub, meter, fill, hint, failureBlock, failures, action, batch: null, failureCount: 0, restoreFocus: false };
+  action.addEventListener('click', () => {
+    if (!_batch) return;
+    if (_batch.done) {
+      const trigger = host.closest('.ext-offline')?.querySelector(`[data-action="batch-${_batch.kind === 'cache' ? 'cache' : 'remove'}"]`);
+      if (action === document.activeElement) trigger?.focus({ preventScroll: true });
+      _batch = null;
+    } else {
+      view.restoreFocus = action === document.activeElement;
+      _batch.cancelled = true;
+    }
+    renderBatch();
+  });
+  host.append(wrap); batchViews.set(host, view);
+  return view;
+}
+
 function renderBatch() {
   if (!_batchHost) return;
-  const node = batchStatusNode();
-  _batchHost.replaceChildren(node || el("p", { class: "ext-batch-idle", hidden: true }));
   const scope = _batchHost.closest(".ext-offline");
-  // 批量期间禁用两枚触发按钮，避免并发。
-  const busy = !!_batch && !_batch.done;
+  const batchBusy = !!_batch && !_batch.done;
+  _extPacksPanel?.setBusy(batchBusy);
+  const busy = batchBusy || !!_extPacksPanel?.busy;
+  const focused = document.activeElement;
   for (const b of scope?.querySelectorAll("[data-action='batch-cache'],[data-action='batch-remove']") || []) {
     b.disabled = busy;
+    b.setAttribute('aria-busy', String(batchBusy && b.dataset.action === `batch-${_batch.kind === 'cache' ? 'cache' : 'remove'}`));
   }
   // 释放空间读数随缓存/移除实时刷新。
   const freeNode = scope?.querySelector("[data-role='ext-will-free']");
   if (freeNode) freeNode.textContent = T("ui.ext.batchWillFree", fmtBytes(currentInstalledBytes()));
+  if (!_batch) {
+    if (_batchHost.dataset.expanded === 'true') { _batchHost.dataset.expanded = 'false'; setDisclosure(_batchHost, false); }
+    return;
+  }
+  const view = batchViews.get(_batchHost) || createBatchStatus(_batchHost);
+  const changed = view.batch !== _batch;
+  if (changed) { view.batch = _batch; view.failureCount = 0; view.failures.replaceChildren(); view.restoreFocus = false; }
+  view.wrap.dataset.kind = _batch.kind;
+  const label = T(_batch.kind === 'cache' ? 'ui.ext.batchCacheTitle' : 'ui.ext.batchRemoveTitle');
+  const cur = _batch.currentId ? T(`ui.offlinePack.pack.${_batch.currentId}.name`) : '';
+  view.text.className = _batch.done ? 'ext-batch-result' : 'ext-batch-text';
+  updateText(view.text, !_batch.done ? T('ui.ext.batchRunning', Math.min(_batch.index + 1, _batch.total), _batch.total, label)
+    : _batch.kind === 'cache' ? T('ui.ext.batchCacheDone', Math.max(0, _batch.index - _batch.failures.length), _batch.failures.length)
+    : T('ui.ext.batchRemoveDone', fmtBytes(_batch.freed || 0)), true);
+  view.sub.hidden = !cur;
+  updateText(view.sub, cur ? T('ui.ext.batchCurrent', cur, _batch.packText || '') : '');
+  view.meter.hidden = _batch.done;
+  const ratio = Math.max(0, Math.min(1, Number.isFinite(_batch.packRatio) ? _batch.packRatio : 0));
+  view.meter.setAttribute('aria-label', cur || label);
+  view.meter.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
+  view.fill.style.transform = `scaleX(${ratio})`;
+  view.hint.hidden = !_batch.cancelled;
+  updateText(view.hint, _batch.cancelled ? T('ui.ext.batchCancelled') : '');
+  view.failureBlock.hidden = !_batch.done || !_batch.failures.length;
+  for (const failure of _batch.failures.slice(view.failureCount)) {
+    view.failures.append(el('li', { class: 'ext-fail-item', 'data-pack-id': failure.id },
+      el('strong', { text: T(`ui.offlinePack.pack.${failure.id}.name`) }), el('span', { text: '：' + failure.reason })));
+  }
+  view.failureCount = _batch.failures.length;
+  view.action.dataset.action = _batch.done ? 'batch-close' : 'batch-cancel';
+  updateText(view.action, T(_batch.done ? 'ui.ext.batchClose' : 'ui.ext.batchCancel'));
+  view.action.disabled = !_batch.done && _batch.cancelled;
+  if (_batchHost.dataset.expanded !== 'true') { _batchHost.dataset.expanded = 'true'; setDisclosure(_batchHost, true); }
+  if ((focused?.matches?.('[data-action="batch-cache"], [data-action="batch-remove"]') && batchBusy)
+    || (view.restoreFocus && _batch.done && document.activeElement === document.body)) view.action.focus({ preventScroll: true });
 }
 
 async function runBatchCache(panel) {
-  if (_batch && !_batch.done) return;
+  if ((_batch && !_batch.done) || panel?.busy) return;
   const plan = packPlan(readOfflinePackState());
   const targets = plan.packs.filter((p) => p.state !== "installed").map((p) => p.id);
   if (!targets.length) { toast(T("ui.ext.batchNothingToCache")); return; }
@@ -806,7 +849,7 @@ async function runBatchCache(panel) {
 }
 
 async function runBatchRemove(panel) {
-  if (_batch && !_batch.done) return;
+  if ((_batch && !_batch.done) || panel?.busy) return;
   const plan = packPlan(readOfflinePackState());
   const targets = plan.packs.filter((p) => p.state !== "missing");
   const freed = targets.reduce((n, p) => n + p.installedBytes, 0);
@@ -864,8 +907,7 @@ function sectionOfflinePacks() {
   );
 
   // 批量状态区（进度 / 结果 / 失败原因）
-  _batchHost = el("div", { class: "ext-batch-host", "data-role": "ext-batch-host" });
-  _batchHost.append(el("p", { class: "ext-batch-idle", hidden: true }));
+  _batchHost = el("div", { class: "ext-batch-host", "data-role": "ext-batch-host", hidden: true });
   batchGroup.append(cacheCard, removeCard, _batchHost);
 
   // ② 逐包明细子组（标题「离线包明细」由 offlinePackPanel 承担，避免与批量卡重复）
@@ -878,6 +920,7 @@ function sectionOfflinePacks() {
       t: T,
       onInstall: (id) => installOfflinePack(id, panel),
       onRemove: (id) => removeOfflinePack(id, panel),
+      onBusyChange: renderBatch,
     });
     _extPacksPanel = panel;
     detailGroup.append(panel);
@@ -899,39 +942,42 @@ function sectionFonts() {
   const list = el("div", { class: "ext-font-list" });
   sec.append(list);
   const isEn = String(document.documentElement && document.documentElement.getAttribute("lang") || "").startsWith("en");
+  const rows = new Map();
+  list.append(el('div', { class: 'ext-font-row subset' },
+    el('div', { class: 'ext-font-main' },
+      el('div', { class: 'ext-font-name' }, T('ui.env.fontSubset'), el('span', { class: 'ext-font-size' }, '1.5 MB')),
+      el('div', { class: 'ext-font-desc' }, T('ui.env.fontSubsetNote'))),
+    el('span', { class: 'ext-font-badge loaded' }, T('ui.env.fontLoaded'))));
   const paint = () => {
-    const rows = [];
-    rows.push(el("div", { class: "ext-font-row subset" },
-      el("div", { class: "ext-font-main" },
-        el("div", { class: "ext-font-name" }, T("ui.env.fontSubset"),
-          el("span", { class: "ext-font-size" }, "1.5 MB")),
-        el("div", { class: "ext-font-desc" }, T("ui.env.fontSubsetNote")),
-      ),
-      el("span", { class: "ext-font-badge loaded" }, T("ui.env.fontLoaded")),
-    ));
     for (const p of allFontStatus()) {
       const st = p.status;
-      const label = isEn ? p.labelEn : p.label;
-      const desc = isEn ? p.descEn : p.desc;
-      const btn = el("button", {
-        class: "ext-font-btn" + (st === "loaded" ? " loaded" : "") + (st === "error" ? " error" : ""),
-        type: "button", "data-action": "font-load", "data-plane": p.id,
-        disabled: st === "loaded" || st === "loading",
-      }, st === "loaded" ? T("ui.env.fontLoaded")
+      let view = rows.get(p.id);
+      if (!view) {
+        const status = el('span', { class: 'ext-font-status', role: 'status', 'aria-atomic': 'true' });
+        const btn = el('button', { class: 'ext-font-btn', type: 'button', 'data-action': 'font-load', 'data-plane': p.id }, status);
+        const row = el('div', { class: 'ext-font-row', 'data-plane': p.id },
+          el('div', { class: 'ext-font-main' },
+            el('div', { class: 'ext-font-name' }, isEn ? p.labelEn : p.label, el('span', { class: 'ext-font-size' }, humanSize(p.bytes))),
+            el('div', { class: 'ext-font-desc' }, isEn ? p.descEn : p.desc)), btn);
+        view = { row, btn, status };
+        rows.set(p.id, view); list.append(row);
+        btn.addEventListener('click', () => {
+          const focused = btn === document.activeElement;
+          loadFontPlane(p.id).finally(() => {
+            if (focused && btn.isConnected && !btn.disabled && document.activeElement === document.body) btn.focus({ preventScroll: true });
+          });
+        });
+      }
+      view.row.dataset.state = st;
+      view.btn.disabled = st === 'loaded' || st === 'loading';
+      view.btn.classList.toggle('loaded', st === 'loaded');
+      view.btn.classList.toggle('error', st === 'error');
+      view.btn.setAttribute('aria-busy', String(st === 'loading'));
+      updateText(view.status, st === "loaded" ? T("ui.env.fontLoaded")
         : st === "loading" ? T("ui.env.fontLoading")
         : st === "error" ? T("ui.env.fontRetry")
-        : T("ui.env.fontLoad"));
-      btn.addEventListener("click", () => { loadFontPlane(p.id); });
-      rows.push(el("div", { class: "ext-font-row", "data-plane": p.id, "data-state": st },
-        el("div", { class: "ext-font-main" },
-          el("div", { class: "ext-font-name" }, label,
-            el("span", { class: "ext-font-size" }, humanSize(p.bytes))),
-          el("div", { class: "ext-font-desc" }, desc),
-        ),
-        btn,
-      ));
+        : T("ui.env.fontLoad"), true);
     }
-    list.replaceChildren(...rows);
   };
   if (_offFont) { _offFont(); _offFont = null; }
   _offFont = onFontStatusChange(paint);
@@ -984,10 +1030,12 @@ function sectionMcp() {
   httpEnabled.addEventListener('change', updateHttpConfig);
   httpHost.addEventListener('change', () => { ensureLanToken(); updateHttpConfig(); });
   updateHttpConfig();
-  const copyHttp = async () => {
+  const httpStatus = actionStatus();
+  const copyHttp = actionButton(T('ui.plugin.mcpHttpCopy'), 'content_copy', { class: 'chip-btn primary plugin-action-button', 'data-action': 'copy-mcp-http' });
+  copyHttp.addEventListener('click', () => runControlAction(copyHttp, () => {
     ensureLanToken();
-    try { await navigator.clipboard.writeText(httpConfig.value); toast('MCP HTTP 配置已复制'); } catch { httpConfig.select(); document.execCommand('copy'); }
-  };
+    return writeClipboardText(httpConfig.value);
+  }, { pending: T('ui.plugin.copying'), success: T('ui.plugin.mcpHttpCopied'), failure: T('ui.qc.copyFail'), status: httpStatus, notify: () => {} }));
   box.append(el('section', { class: 'plugin-mcp-method' },
     el('h4', {}, '方式一：连接版 MCP'),
     el('p', { class: 'plugin-how-intro' }, '启动器默认回环 127.0.0.1:8182；留空 token 为无令牌，填写后使用 Bearer token。切到局域网模式会强制 token：留空时自动生成 192 位随机 token（仅本次进程有效），建议复制配置后固定到 services.mcp.token。配置写入 ebcrypto.config.json。'),
@@ -999,7 +1047,7 @@ function sectionMcp() {
       el('button', { class: 'chip-btn', type: 'button', onclick: () => { fillToken(); toast('已生成随机 token'); } }, '随机生成'),
     ),
     httpConfig,
-    el('button', { class: 'chip-btn primary', onclick: copyHttp }, '复制连接配置'),
+    copyHttp, httpStatus,
   ));
 
   // 使用方法：本地 stdio 型（无网址=正常、离线可用、零外发）+ 三步接入 + 各客户端配置文件位置。
@@ -1041,19 +1089,18 @@ function sectionMcp() {
     buildPrompt();
   });
   buildPrompt();
+  const promptStatus = actionStatus();
+  const copyPrompt = actionButton(T('ui.plugin.mcpPromptCopy'), 'content_copy', { class: 'chip-btn primary plugin-action-button', 'data-action': 'copy-mcp-prompt' });
+  copyPrompt.addEventListener('click', () => runControlAction(copyPrompt, () => writeClipboardText(promptTa.value),
+    { pending: T('ui.plugin.copying'), success: T('ui.plugin.mcpPromptCopied'), failure: T('ui.qc.copyFail'), status: promptStatus, notify: () => {} }));
   box.append(
     el("div", { class: "plugin-how" },
       el("h5", {}, T("ui.plugin.mcpPromptTitle")),
       el("div", { class: "plugin-load-row" },
         dirInput,
-        el("button", { class: "chip-btn primary", onclick: async () => {
-          const txt = promptTa.value;
-          try { await navigator.clipboard.writeText(txt); }
-          catch { promptTa.select(); document.execCommand("copy"); }
-          toast(T("ui.plugin.mcpPromptCopied"));
-        } }, T("ui.plugin.mcpPromptCopy")),
+        copyPrompt,
       ),
-      promptTa,
+      promptTa, promptStatus,
     ),
   );
   return box;

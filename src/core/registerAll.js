@@ -425,6 +425,7 @@ import "./xoodyak.js"; // Xoodyak xoodyakHash+xoodyakAead（hash/modern, NIST LW
 import "./sshKey.js"; // OpenSSH 私钥 sshKeyParse（asym, run, openssh-key-v1+bcrypt_pbkdf）
 import "./pkcs12.js"; // PKCS#12/PFX pkcs12Parse（asym, run, RFC 7292 + PBES2/RC2）
 import "./jwkOkp.js"; // OKP JWK jwkOkpImport/jwkOkpExport（asym, 双向, RFC 8037）
+import "./modelTokenizer.js";
 import "./eccSubgroup.js"; // ECC 小子群/无效曲线 eccSubgroupAttack（crack, run）
 import "./cmsVerify.js"; // CMS/PKCS#7 SignedData 验签 cmsVerify（asym, run, RFC 5652, RSA/ECDSA）
 import "./x509Verify.js"; // X.509 证书链验签 x509Verify（asym, run, RFC 5280, RSA/ECDSA/Ed25519）

@@ -18,6 +18,9 @@
 
 /** 最小显式清单：未声明 sensitive 但承载秘密的参数（按 opId + key 精确匹配）。 */
 export const SENSITIVE_PARAM_LIST = Object.freeze({
+  aes: Object.freeze(['key']),
+  // The converter accepts private JWKs as well as public keys.
+  jwkOkpImport: Object.freeze(['jwk']),
   // 对称分组密码的密钥与初始向量，派生/加解密的保密材料；不填即为运行态内存持有。
   sm4: Object.freeze(['key', 'iv']),
   // auth 是 Bearer 凭据；seed 决定随机序列。endpoint 经裁定为普通地址，不属秘密。
@@ -43,8 +46,49 @@ export const UNVERIFIED = Object.freeze([
   '已分享出去的旧链接中的明文密钥无法回收，是否需 UI 明示待裁决',
 ]);
 
-const POLICY_VERSION = 'secret-policy-v2';
+const POLICY_VERSION = 'secret-policy-v3';
 export const policyVersion = () => POLICY_VERSION;
+
+function isPublicOkpJwk(value) {
+  try {
+    const jwk = JSON.parse(String(value));
+    return !!jwk && !Array.isArray(jwk) && jwk.kty === 'OKP'
+      && ['Ed25519', 'X25519'].includes(jwk.crv) && typeof jwk.x === 'string'
+      && !Object.hasOwn(jwk, 'd');
+  } catch { return false; }
+}
+
+// A key conversion is not key generation. Public-only conversion results can
+// be restored; private or unclassified legacy conversions cannot be cached.
+function isSecretConversion(opId, params, input) {
+  return opId === 'jwkOkpImport' && !isPublicOkpJwk(params?.jwk || input || '');
+}
+
+function isSecretMemo(opId, memo) {
+  if (opId !== 'jwkOkpImport') return false;
+  const files = [...(Array.isArray(memo?.value?.files) ? memo.value.files : []),
+    ...(Array.isArray(memo?.outFiles) ? memo.outFiles : [])];
+  // These names are the converter's explicit output contract, not a filename
+  // heuristic applied to arbitrary algorithms or user-selected files.
+  if (files.some(file => file?.name === 'okp_private.pem')) return true;
+  if (files.some(file => file?.name === 'okp_public.pem')) return false;
+  return isSecretConversion(opId, memo?.params);
+}
+
+function hasSecretInput(area) {
+  if (!isPublicOkpJwk(area.text)) return true;
+  if (!area.rawBytes) return false;
+  try { return !isPublicOkpJwk(new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(area.rawBytes))); }
+  catch { return true; }
+}
+
+function clearSecretArea(area) {
+  area.text = '';
+  area.rawBytes = null;
+  area.rawId = null;
+  area.rawFileName = null;
+  area.filePlaceholder = false;
+}
 
 function cloneValue(value, seen = new WeakMap()) {
   if (value === null || typeof value !== 'object') return value;
@@ -92,7 +136,8 @@ export function filterParams(opId, params, sensitiveKeys = []) {
   const value = {};
   const source = params && typeof params === 'object' ? params : {};
   for (const key of Object.keys(source)) {
-    if (isSensitiveParamKey(opId, key, sensitiveKeys)) {
+    if (isSensitiveParamKey(opId, key, sensitiveKeys)
+      && !(opId === 'jwkOkpImport' && key === 'jwk' && isPublicOkpJwk(source[key]))) {
       if (source[key] !== '' && source[key] != null) stripped.push({ path: `params.${key}`, action: 'blanked' });
       value[key] = '';
     } else {
@@ -111,11 +156,12 @@ export function filterParams(opId, params, sensitiveKeys = []) {
  * 三者都必须清空；只清 outText/outFiles 会把私钥留在 value 里（T1560 独立验收实锤）。
  * 附件属交付物，显式下载/复制走未过滤运行态数据，不受本过滤影响。
  */
-export function filterLastMemo(opId, lastMemo, sensitiveKeys = []) {
+export function filterLastMemo(opId, lastMemo, sensitiveKeys = [], resultSecret) {
   const stripped = [];
   if (!lastMemo || typeof lastMemo !== 'object') return { value: lastMemo, stripped };
   const value = cloneValue(lastMemo);
-  if (isResultSecretOp(opId)) {
+  if (isResultSecretOp(opId) || resultSecret === true
+    || isSecretMemo(opId, lastMemo)) {
     if (value.outText !== undefined && value.outText !== '') stripped.push({ path: 'lastMemo.outText', action: 'blanked' });
     if (Array.isArray(value.outFiles) && value.outFiles.length) stripped.push({ path: 'lastMemo.outFiles', action: 'removed' });
     // value 是完整结果对象，必须整体置空而非只清展示字段
@@ -161,26 +207,30 @@ export function opIdFromDraftId(id) {
 export function sanitizeDraftRecord(record) {
   const stripped = [];
   const clone = cloneValue(record);
-  if (!clone || typeof clone !== 'object' || !clone.meta) return { value: clone, stripped };
+  if (!clone || typeof clone !== 'object') return { value: clone, stripped };
+  if (!clone.meta || typeof clone.meta !== 'object') clone.meta = {};
   const opId = opIdFromDraftId(clone.id);
   const sensitiveKeys = clone.meta.sensitiveKeys || [];
-  const resultSecret = clone.meta.resultSecret === true || isResultSecretOp(opId);
+  const resultSecret = clone.meta.resultSecret === true || isResultSecretOp(opId)
+    || isSecretMemo(opId, clone.meta.lastMemo);
 
   if (clone.meta.params && typeof clone.meta.params === 'object') {
     const r = filterParams(opId, clone.meta.params, sensitiveKeys);
     clone.meta.params = r.value;
     stripped.push(...r.stripped.map(s => ({ ...s, path: 'meta.' + s.path })));
   }
-  const lm = filterLastMemo(opId, clone.meta.lastMemo, sensitiveKeys);
+  const lm = filterLastMemo(opId, clone.meta.lastMemo, sensitiveKeys, resultSecret);
   clone.meta.lastMemo = lm.value;
   stripped.push(...lm.stripped.map(s => ({ ...s, path: 'meta.' + s.path })));
 
   // 输出区文本：结果即秘密的 op 不自动落盘（显式下载/复制不受影响）。
-  if (resultSecret && Array.isArray(clone.areas)) {
+  if (Array.isArray(clone.areas)) {
     for (const area of clone.areas) {
-      if (area && typeof area.key === 'string' && /^ioOut/.test(area.key) && area.text) {
+      const secretInput = opId === 'jwkOkpImport' && /^ioIn(?::|$)/.test(area?.key || '')
+        && hasSecretInput(area);
+      if (area && typeof area.key === 'string' && ((resultSecret && /^ioOut/.test(area.key)) || secretInput)) {
         stripped.push({ path: `areas[${clone.areas.indexOf(area)}].text`, action: 'blanked' });
-        area.text = '';
+        clearSecretArea(area);
       }
     }
   }
@@ -203,13 +253,15 @@ export function sanitizeDraftRecord(record) {
  */
 export function migrateDraftRecord(record, opts = {}) {
   let source = record;
-  if (record && typeof record === 'object' && record.meta && typeof record.meta === 'object') {
+  if (record && typeof record === 'object') {
+    const meta = record.meta && typeof record.meta === 'object' ? record.meta : {};
     source = {
       ...record,
       meta: {
-        ...record.meta,
-        sensitiveKeys: record.meta.sensitiveKeys || opts.sensitiveKeys || [],
-        resultSecret: record.meta.resultSecret === true || opts.resultSecret === true || false,
+        ...meta,
+        sensitiveKeys: [...new Set([...(Array.isArray(meta.sensitiveKeys) ? meta.sensitiveKeys : []),
+          ...(Array.isArray(opts.sensitiveKeys) ? opts.sensitiveKeys : [])])],
+        resultSecret: meta.resultSecret === true || opts.resultSecret === true || false,
       },
     };
   }
@@ -217,6 +269,7 @@ export function migrateDraftRecord(record, opts = {}) {
   if (!value || typeof value !== 'object') return { value, stripped };
   if (!value.meta || typeof value.meta !== 'object') value.meta = {};
   value.meta.migrated = 1;
+  value.meta.secretPolicyVersion = POLICY_VERSION;
   return { value, stripped };
 }
 

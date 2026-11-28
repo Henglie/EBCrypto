@@ -861,7 +861,9 @@ async function runFlowRange(ctx, startPos, stopPos, scopeLo, scopeEnd, entryRaw,
     const started = _nowMs();
     try {
       let out;
-      const run = Promise.resolve().then(() => runNodeAsync(node, inputText, runParams));
+      const run = Promise.resolve().then(() => ctx.executeNode
+        ? ctx.executeNode(node, inputText, runParams, nodeDirection(node, runParams), runNodeAsync)
+        : runNodeAsync(node, inputText, runParams));
       if (ctx.stepTimeoutMs > 0 && Number.isFinite(ctx.stepTimeoutMs)) {
         const remaining = ctx.deadline === Infinity ? Infinity : ctx.deadline - _nowMs();
         const limit = Math.max(1, Math.min(ctx.stepTimeoutMs, remaining === Infinity ? ctx.stepTimeoutMs : remaining));
@@ -944,6 +946,7 @@ export async function executeRecipeSteps(graph, input, opts = {}) {
     shouldStop: typeof opts.shouldStop === "function" ? opts.shouldStop : null,
     shouldBreakBefore: typeof opts.shouldBreakBefore === "function" ? opts.shouldBreakBefore : null,
     onStep: typeof opts.onStep === "function" ? opts.onStep : null,
+    executeNode: typeof opts.executeNode === 'function' ? opts.executeNode : null,
     signal: opts.signal || null,
     budgetMs: opts.budgetMs,
     stepTimeoutMs: opts.stepTimeoutMs,

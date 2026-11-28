@@ -515,6 +515,8 @@ function diffRun(textA, p) {
 // ---------------- 注册 ----------------
 register({
   id: "diffTool",
+  metadataVersion: 1, actionKind: 'compare', actionVerbs: { run: 'compare' },
+  tags: ['purpose:comparison', 'data:text', 'data:bytes'],
   acceptsBytes: true,
   cat: "data",
   name: "差异对比",

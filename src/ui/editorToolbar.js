@@ -11,6 +11,8 @@
 import { icon as iconSvg } from "./icons.js";
 import { attachTextContextMenu } from "./textContextMenu.js";
 import { openExpandModal } from './expandableInput.js';
+import { writeClipboardText } from './clipboard.js';
+import { runControlAction } from './controlFeedback.js';
 
 function el(tag, attrs = {}, ...children) {
   const n = document.createElement(tag);
@@ -41,6 +43,7 @@ const ET_FALLBACK = {
   "ui.op.fontInc": "放大字号",
   "ui.toast.copied": "已复制",
   "ui.toast.clipFail": "剪贴板读取失败",
+  "ui.qc.copyFail": "复制失败（浏览器拒绝了剪贴板权限）",
   "ui.op.undo": "撤销",
   "ui.op.redo": "重做",
   "ui.topbar.more": "更多操作",
@@ -103,16 +106,23 @@ export function attachEditorToolbar(area, opts = {}) {
   const font = makeFontCtl(area);
 
   const bar = el("div", { class: "et-toolbar" });
+  let editRevision = 0;
+  area.addEventListener('input', () => { editRevision++; });
 
   if (!ro) {
-    bar.append(tbtn("content_paste", tt("ui.op.paste"), async () => {
-      try { area.value = await navigator.clipboard.readText(); if (onChange) onChange(); }
-      catch { toast(tt("ui.toast.clipFail")); }
+    bar.append(tbtn("content_paste", tt("ui.op.paste"), event => {
+      const revision = editRevision, value = area.value, sequence = area._loadSeq;
+      runControlAction(event.currentTarget, async () => {
+        const text = await navigator.clipboard.readText();
+        if (!area.isConnected || editRevision !== revision || area.value !== value || sequence !== area._loadSeq) return false;
+        editRevision++; area.value = text; if (onChange) onChange();
+      }, { failure: tt('ui.toast.clipFail'), notify: toast });
     }));
-    bar.append(tbtn("delete_sweep", tt("ui.op.clear"), () => { area.value = ""; if (onChange) onChange(); }));
+    bar.append(tbtn("delete_sweep", tt("ui.op.clear"), () => { editRevision++; area.value = ""; if (onChange) onChange(); }));
   }
-  bar.append(tbtn("content_copy", tt("ui.op.copy"), () => {
-    try { navigator.clipboard?.writeText(area.value); toast(tt("ui.toast.copied")); } catch { /* 忽略 */ }
+  bar.append(tbtn("content_copy", tt("ui.op.copy"), event => {
+    runControlAction(event.currentTarget, () => writeClipboardText(area.value),
+      { success: tt('ui.toast.copied'), failure: tt('ui.qc.copyFail'), notify: toast });
   }));
   bar.append(tbtn("select_all", tt("ui.op.selectAll"), () => selectAllIn(area)));
   bar.append(tbtn("download", tt("ui.op.export"), () => exportText(area.value, opts.exportName)));

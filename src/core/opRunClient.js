@@ -15,6 +15,7 @@
  */
 import { getOp } from "./registry.js";
 import { LIMIT_CONFIRM_CODE, LIMIT_CANCEL_CODE, withLimitContext } from "./limitGuard.js";
+import { cancelLocalTokenizer } from './localTokenizerClient.js';
 
 let _worker = null;
 let _workerBroken = false;   // 创建/加载失败即永久降级，不反复试错
@@ -50,6 +51,7 @@ function armJobTimer(runId, timeoutMs) {
     const job = _pending.get(runId);
     if (!job) return;
     _pending.delete(runId);
+    if (job.localRequestId) void cancelLocalTokenizer(job.localRequestId);
     if (job.timer) clearTimeout(job.timer);
     const timeoutErr = new Error("timeout");
     timeoutErr.code = "EBCTF_TIMEOUT";
@@ -134,6 +136,7 @@ function spawnWorker() {
     // Worker 崩了：全部在途任务按失败收场，下次惰性重建
     for (const [, job] of _pending) {
       if (job.timer) clearTimeout(job.timer);
+      if (job.localRequestId) void cancelLocalTokenizer(job.localRequestId);
       job.reject(new Error("运行线程异常中止"));
     }
     _pending.clear();
@@ -147,6 +150,7 @@ function spawnWorker() {
 function failAll(message) {
   for (const [, job] of _pending) {
     if (job.timer) clearTimeout(job.timer);
+    if (job.localRequestId) void cancelLocalTokenizer(job.localRequestId);
     const err = new Error(message);
     err.code = "EBCTF_CANCELLED";
     err.cancelled = true;
@@ -166,8 +170,13 @@ function failAll(message) {
  */
 export function runOpOffThread(opId, input, params = {}, opts = {}) {
   const dir = opts.dir || "run";
+  const descriptor = getOp(opId);
+  const localRequestId = descriptor?.tags?.includes('scope:local-python') ? crypto.randomUUID() : null;
+  if (localRequestId) params = { ...params, _localRequestId: localRequestId };
+  const timeoutMs = opts.timeoutMs ?? descriptor?.timeoutMs;
   const w = workerSupported() ? spawnWorker() : null;
   if (!w) {
+    if (descriptor?.requiresWorker) return Promise.reject(new Error('This operation requires a worker / 此操作需要独立计算线程'));
     // 降级：无 Worker 环境，主线程同步跑（承诺不变：结果形态与 Worker 一致）。
     // 软阈值错误同样确认后带 _allowLimitOverride 重试一次。
     const op = getOp(opId);
@@ -191,8 +200,8 @@ export function runOpOffThread(opId, input, params = {}, opts = {}) {
   }
   return new Promise((resolve, reject) => {
     const runId = ++_runSeq;
-    const job = { resolve, reject, timer: null, opId, input, params, dir, timeoutMs: opts.timeoutMs };
-    job.timer = armJobTimer(runId, opts.timeoutMs);
+    const job = { resolve, reject, timer: null, opId, input, params, dir, timeoutMs, localRequestId };
+    job.timer = armJobTimer(runId, timeoutMs);
     _pending.set(runId, job);
     try {
       w.postMessage({ type: "run", runId, opId, input, params, dir });

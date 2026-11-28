@@ -3,6 +3,9 @@
 // 线性链模型：nodes 顺序即执行序，第 i 个输出喂第 i+1 个输入。
 // 独立模块，自带轻量 el/msym，不反向依赖 main.js（低耦合）。
 import { OPS, getOp, opsByCat, defaultParams, CATEGORIES } from "../core/registry.js";
+import { operationAction } from "../core/operationMetadata.js";
+import { localTokenizerPanel } from './localTokenizerPanel.js';
+import { attachParameterHints } from './parameterHints.js';
 import { validateRecipe, PRESETS, recipeTerminalText, recipeFileEntries } from "../core/recipes.js";
 import {
   executeRecipeSteps, CONTROL_LABELS, inputSizeOf, mapMagicCandidateToRecipe,
@@ -10,6 +13,7 @@ import {
 import { createHistory } from "../core/historyStack.js";
 import { ensureOp } from "../core/lazyCore.js";
 import { isExplicitRunOp, isLazyRunOp } from "../core/explicitRun.js";
+import { runOpOffThread, cancelOpRun } from '../core/opRunClient.js';
 import { downloadBytes, cloudWarnGate, fmtByteSize } from "./download.js";
 import { IMAGE_PREVIEW_MAX_COUNT, resolveImageMime, imagePreviewPlan } from "../core/productResult.js";
 import { icon as iconSvg } from "./icons.js";
@@ -18,6 +22,8 @@ import { createIoEditorFrame } from './ioEditorFrame.js';
 import { ioArea } from "./ioArea.js"; // 天珩连字：输入/输出改 contenteditable div（textarea 吞 OpenType 特性）
 import { createSpecialWorkbench } from "./specialWorkbench.js";
 import { expandableInput, openExpandModal } from "./expandableInput.js";
+import { attachParameterField } from './parameterField.js';
+import { parameterFilePolicy, decodeParameterFile } from '../core/parameterFile.js';
 import { enterSurface, exitSurface } from './expressiveMotion.js';
 import { attachModalLifecycle, closeModalSurface } from './modalLifecycle.js';
 import { decodeUtf8Lossless } from "../core/bytesIo.js";
@@ -208,6 +214,7 @@ let _includeInput = false;
 let _running = false;
 let _loadingOps = false;
 let _cancelRequested = false;
+let _recipeWorkerOwner = null;
 let _lastRun = null;          // 最近一次执行结果（断点继续 / 单步 seed）
 let _stepSession = null;      // 单步会话 {cursor, outputs:Map, steps:[]}
 let _focusedNodeIndex = -1;
@@ -577,8 +584,21 @@ function opDirs(op) {
   if (op.run && !(op.encode && op.decode)) dirs.push("run");
   return dirs;
 }
-function dirLabel(d) {
+function dirLabel(d, op, params = {}) {
+  const verb = op && operationAction(op, d, params);
+  if (verb) return tt(`ui.action.${verb}`);
   return d === "encode" ? tt("ui.recipe.dir.encode") : d === "decode" ? tt("ui.recipe.dir.decode") : tt("ui.recipe.dir.run");
+}
+
+function updateRecipeActionLabels(node) {
+  const op = getOp(node.opId); if (!op?.actionModes) return;
+  const card = document.querySelector(`.recipe-node[data-uid="${CSS.escape(node.uid)}"]`); if (!card) return;
+  for (const option of card.querySelectorAll('.recipe-node-dir option')) {
+    const label = dirLabel(option.value, op, node.params);
+    if (option.textContent !== label) option.textContent = label;
+  }
+  const fixed = card.querySelector('.recipe-node-dir-fixed');
+  if (fixed) { const label = dirLabel(opDirs(op)[0], op, node.params); if (fixed.textContent !== label) fixed.textContent = label; }
 }
 
 // ---- 控制节点（CC-A5）----
@@ -1303,12 +1323,13 @@ function renderNodeCard(node, i) {
   const head = el("div", { class: "recipe-node-head" },
     el("span", { class: "recipe-node-idx" }, String(i + 1)),
     el("span", { class: "recipe-node-name" }, opDisplayName(op)),
+    op.tags?.includes('scope:local-python') ? el('span', { class: 'exe-badge python-badge', title: tt('ui.op.localPython') }, 'Python') : null,
   );
  // 方向切换（多向才显示）
   if (dirs.length > 1) {
     const dsel = el("select", { class: "recipe-node-dir" });
     for (const d of dirs) {
-      const o = el("option", { value: d }, dirLabel(d));
+      const o = el("option", { value: d }, dirLabel(d, op, node.params));
       if (d === node.dir) o.setAttribute("selected", "");
       dsel.append(o);
     }
@@ -1321,7 +1342,7 @@ function renderNodeCard(node, i) {
     });
     head.append(dsel);
   } else {
-    head.append(el("span", { class: "recipe-node-dir-fixed" }, dirLabel(dirs[0])));
+    head.append(el("span", { class: "recipe-node-dir-fixed" }, dirLabel(dirs[0], op, node.params)));
   }
   // 节点增减控件改 M3 圆形图标按钮（复用 app.css 的 .icon-btn 范式）。
   // recipe-mini-btn 作附加钩子保留（供尺寸微调）；删除键内联 --error 令牌保留危险色，不硬编。
@@ -1334,6 +1355,9 @@ function renderNodeCard(node, i) {
     const pwrap = el("div", { class: "recipe-node-params" });
     for (const d of params) pwrap.append(renderRecipeParam(node, d, i));
     card.append(pwrap);
+    if (op.tags?.includes('scope:local-python')) card.append(localTokenizerPanel({
+      controls: key => pwrap.querySelector('#rp_' + i + '_' + key), read: () => node.params,
+    }));
   }
   return card;
 }
@@ -1443,6 +1467,7 @@ const EXPANDABLE_KEYS = new Set([
 function commitRecipeParam(node, d, value) {
   if (!node.params) node.params = {};
   node.params[d.key] = value;
+  updateRecipeActionLabels(node);
   recordStructure("param:" + node.uid + ":" + d.key);
   resetStepSession();
   maybeRunChain();
@@ -1577,19 +1602,9 @@ function renderRecipeParam(node, d, i) {
     if (secretTa) { ta.dataset.maskCss = "1"; ta.classList.add("is-masked"); }
     ta.value = node.params[d.key] ?? "";
     ta.addEventListener("input", () => commitRecipeParam(node, d, ta.value));
-    const btn = el("button", {
-      type: "button", class: "exp-btn param-bigta-btn",
-      title: "展开编辑", "aria-label": "展开编辑",
-    }, msym("open_in_full"));
-    btn.addEventListener("click", () => {
-      openExpandModal(ta.value, (value) => {
-        ta.value = value;
-        commitRecipeParam(node, d, value);
-      }, { modalTitle: plabel(d), cancelLabel: "取消", saveLabel: "保存" });
-    });
     wrap.append(el("label", { for: inputId }, plabel(d)),
       el("div", { class: "param-bigbox" + (secretTa ? " secret-field" : "") },
-        ta, secretTa ? recipeSecretEyeButton(() => ta, { defaultHidden: true }) : null, btn));
+        ta, secretTa ? recipeSecretEyeButton(() => ta, { defaultHidden: true }) : null));
   } else if (d.type === "image") {
     // 图片参数：值保持字符串（dataURL/base64），可选文件或直接拖入。
     const inp = el("input", { type: "text", id: inputId, placeholder: d.placeholder || "", spellcheck: "false", autocomplete: "off" });
@@ -1640,6 +1655,7 @@ function renderRecipeParam(node, d, i) {
     const box = expandableInput({
       id: inputId, type: "text", value: node.params[d.key] ?? "", placeholder: d.placeholder || "",
       title: "展开编辑", modalTitle: plabel(d), cancelLabel: "取消", saveLabel: "保存",
+      showExpandButton: false,
       onInput: (v) => commitRecipeParam(node, d, v),
     });
     const secretKey = !!d.sensitive || RECIPE_SECRET_KEY_RE.test(String(d.key || ""));
@@ -1673,6 +1689,18 @@ function renderRecipeParam(node, d, i) {
     else if (revealText) wrap.append(el("label", { for: inputId }, plabel(d)), el("div", { class: "param-bigbox secret-field" }, inp, recipeSecretEyeButton(() => inp, { defaultHidden: false })));
     else wrap.append(el("label", { for: inputId }, plabel(d)), inp);
     if (dl) wrap.append(dl);
+  }
+  const file = parameterFilePolicy(d);
+  const input = wrap.querySelector(`#${CSS.escape(inputId)}`);
+  attachParameterHints(wrap, input, { label: plabel(d), hint: d.hint || d.description || '' });
+  if (input && ['text', 'password', 'textarea'].includes(d.type || 'text')) {
+    const expand = true;
+    if (file || expand) attachParameterField(input, {
+      container: input.closest('.param-bigbox') || input.closest('.exp-wrap') || input, expand, file,
+      title: plabel(d), text: key => tt(`ui.parameterFile.${key}`), openEditor: openExpandModal,
+      getContext: () => `${node.uid}/${node.opId}/${node.dir}/${node.params.mode ?? ''}/${node.params[file?.rawEncodingParam] ?? ''}`,
+      parseFile: (bytes, options) => decodeParameterFile(bytes, file, { ...options, encoding: node.params[file?.rawEncodingParam] || 'utf8' }),
+    });
   }
   return wrap;
 }
@@ -1716,7 +1744,7 @@ function magicStepLabel(node) {
     const entries = Object.entries(node.params || {}).slice(0, 3);
     if (entries.length) params = "(" + entries.map(([k, v]) => `${k}=${String(v)}`).join(", ") + ")";
   } catch { /* 忽略展示失败 */ }
-  return name + "·" + dirLabel(node.dir) + params;
+  return name + "·" + dirLabel(node.dir, op, node.params) + params;
 }
 function showMagicCandidates(items, ctx, anchor) {
   closeMagicMenu();
@@ -1995,6 +2023,7 @@ function updateRunUi() {
 function requestCancel() {
   if (!_running) return;
   _cancelRequested = true;
+  if (_recipeWorkerOwner) cancelOpRun();
   setRunStatus(tt("ui.recipe.cancelRequested"), "warn");
 }
 function resumeRun() {
@@ -2194,6 +2223,12 @@ async function runChain(opts = {}) {
       budgetMs: RUN_BUDGET_MS,
       stepTimeoutMs: STEP_TIMEOUT_MS,
       onStep,
+      executeNode: async (node, input, params, dir, fallback) => {
+        if (!getOp(node.opId)?.requiresWorker) return fallback(node, input, params);
+        const owner = {}; _recipeWorkerOwner = owner;
+        try { return await runOpOffThread(node.opId, input, params, { dir, timeoutMs: Math.min(STEP_TIMEOUT_MS, getOp(node.opId).timeoutMs || STEP_TIMEOUT_MS) }); }
+        finally { if (_recipeWorkerOwner === owner) _recipeWorkerOwner = null; }
+      },
     });
   } catch (e) {
     if (seq !== _seq) return false;
@@ -2424,6 +2459,7 @@ let _recipeWorkbench = null;
 // Keep the graph for this page session, outside the canvas lifecycle. Inputs may be sensitive.
 let _nodeWorkspaceGraph = null;
 export function disposeRecipeView() {
+  if (_recipeWorkerOwner) { _cancelRequested = true; cancelOpRun(); }
   try { if (_recipeHost && _recipeHost.firstChild && _recipeHost.firstChild._recipeUnmountNode) _recipeHost.firstChild._recipeUnmountNode(); } catch { /* 忽略 */ }
   _recipeWorkbench?.dispose(); _recipeWorkbench = null; closeRecipeHelp();
 }
@@ -2897,6 +2933,7 @@ function openControlMenu(anchor) {
 }
 
 export function clearRecipeIO() {
+  if (_recipeWorkerOwner) cancelOpRun();
   const unopenedDraft = !_bootRestored ? loadDraft() : null;
   _seq++;
   _cancelRequested = true;

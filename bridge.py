@@ -821,15 +821,19 @@ class BridgeHandler(BaseHTTPRequestHandler):
     def _handle_local_tools(self):
         if not self._local_tools_guard(post=True):
             return
+        service = getattr(self.server, 'local_tools', LOCAL_TOOLS)
         try:
             if self.headers.get("Transfer-Encoding"):
                 raise LocalToolsError("Transfer-Encoding is not supported")
+            path = urlparse(self.path).path
+            tokenizer = path.startswith('/api/tokenizer/')
+            action = ('tokenizer-' + path.removeprefix('/api/tokenizer/')) if tokenizer else path.removeprefix('/api/local-tools/')
             length = int(self.headers.get("Content-Length", "0"))
-            if length < 0 or length > 4096:
-                raise LocalToolsError("Request exceeds 4096 bytes", 413)
+            limit = 1024 * 1024 + 16384 if action == 'tokenizer-start' else 4096
+            if length < 0 or length > limit:
+                raise LocalToolsError("Request exceeds size limit", 413)
             req = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
-            action = urlparse(self.path).path.removeprefix("/api/local-tools/")
-            self._send_json(200, LOCAL_TOOLS.dispatch(action, req))
+            self._send_json(200, service.dispatch(action, req))
         except LocalToolsError as exc:
             self._send_json(exc.status, {"ok": False, "schema": 1, "error": str(exc)})
         except (ValueError, UnicodeError):
@@ -913,7 +917,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
         return json.loads(raw.decode("utf-8") or "{}")
 
     def do_OPTIONS(self):
-        if urlparse(self.path).path.startswith("/api/local-tools/") and not self._local_tools_guard():
+        if urlparse(self.path).path.startswith(("/api/local-tools/", '/api/tokenizer/')) and not self._local_tools_guard():
             return
         self.send_response(204)
         self._cors()
@@ -934,6 +938,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 "bridge": "python",
                 "decompile": True,
                 "localTools": {"schema": 1, "transport": "http", "base": "/api/local-tools/"},
+                "tokenizer": {"schema": 1, "transport": "http", "base": "/api/tokenizer/", "bundled": False},
             })
         elif path == "/api/tools":
             info = {}
@@ -966,7 +971,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
-        if path.startswith("/api/local-tools/"):
+        if path.startswith(("/api/local-tools/", '/api/tokenizer/')):
             self._handle_local_tools()
             return
         if path == "/api/decompile":
@@ -1272,7 +1277,9 @@ def create_extension_server(web_origins=()):
                 runtime = importlib.util.module_from_spec(spec)
                 spec.loader.exec_module(runtime)
                 sys.modules[name] = runtime
-            return runtime.create_server(ROOT, BridgeHandler, web_origins)
+            server = runtime.create_server(ROOT, BridgeHandler, web_origins)
+            server.local_tools = LOCAL_TOOLS
+            return server
         except Exception as exc:
             missing = ["mcp/extension_bridge.py（导入失败：%s）" % type(exc).__name__]
     # 降级：仅保留 bridge.py 自带 /api/* handlers，扩展 /v1/* 不可用。
@@ -1280,7 +1287,9 @@ def create_extension_server(web_origins=()):
         "[bridge] 警告：扩展桥必需文件缺失或不可用（%s），已降级为纯 Python 桥；"
         "/api/* 正常，/v1/* 不可用。请补齐发行包中的 mcp/extension_bridge.py、"
         "mcp/extension_worker.mjs、mcp/worker/csp_safe_ops.json。\n" % "、".join(missing))
-    return _QuietBridgeHTTPD(("127.0.0.1", 8181), BridgeHandler)
+    server = _QuietBridgeHTTPD(("127.0.0.1", 8181), BridgeHandler)
+    server.local_tools = LOCAL_TOOLS
+    return server
 
 
 def main():

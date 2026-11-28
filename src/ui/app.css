@@ -149,11 +149,11 @@ label.switch,
   overflow-y: auto;
   overflow-x: hidden;
   padding: 7px 7px 15px;
- /* 宽度过渡 = rail 折叠动画核心；拖拽时加 .no-anim 去掉过渡跟手。
-    260ms + M3 emphasized decelerate（比全局 --dur-medium 175ms 更从容，消除生硬） */
-  transition: width 260ms cubic-bezier(.2, 0, 0, 1);
+  /* Navigation owns width; dragging remains immediate. */
+  transition: width calc(200ms * var(--motion-scale, 1)) ease;
 }
 .sidenav.no-anim { transition: none; }
+html.reduce-motion .sidenav, html:not(.spring-motion) .sidenav { transition: none !important; }
 /* 折叠态：收窄到只容一个图标 + padding（不受 --nav-w 影响）；文字/计数/箭头淡出 */
 .sidenav.collapsed { width: 60px; }
 
@@ -243,10 +243,7 @@ label.switch,
   background: var(--surface-3);
   border-radius: var(--r-md);
 }
-/* 入场动画只在「分类刚展开」时放（main.js 加 .animate-in）
-   已展开态下切 op 重渲染不带此类 → 不重放 → 消除闪烁 */
-.nav-sub.animate-in { animation: navSubIn var(--dur-medium) var(--ease-out); }
-@keyframes navSubIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+.nav-sub[hidden] { display: none; }
 .nav-subitem {
   display: flex; align-items: center;
   min-height: 27px; padding-block: 2px; padding-inline: 24px var(--sp-3);
@@ -395,6 +392,57 @@ label.switch,
 .secret-field input[type="password"]::-webkit-credentials-auto-fill-button,
 .secret-field input[type="password"]::-webkit-strong-password-auto-fill-button { visibility: hidden; display: none !important; }
 .secret-field input.is-masked { -webkit-text-security: disc; }
+
+/* Parameter tools share the field surface. The editable text reserves their
+   space, including the bottom row of a vertically resizable textarea. */
+.has-param-editor { flex-wrap: wrap; min-width: 0; }
+.has-param-editor > label { flex: 0 0 100%; white-space: nowrap; }
+.parameter-label { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.op-params .param > .parameter-label, .recipe-node-params .recipe-param > .parameter-label { white-space: nowrap; }
+.parameter-hint { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: pre-wrap; border: 0; }
+.param-editor {
+  position: relative; flex: 1 1 100%; width: 100%; min-width: 0; max-width: 100%;
+  box-sizing: border-box; border: 1px solid var(--outline); border-radius: var(--r-sm);
+  background: var(--field-bg); transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease);
+}
+.param-editor:focus-within, .param-editor.dragover { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+.param-editor > .param-editor-source { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; border: 0; padding: 0; background: transparent; box-shadow: none; }
+.param-editor .exp-wrap { width: 100%; gap: 0; }
+.param-editor :is(input:not([type="file"]), textarea) {
+  box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; margin: 0;
+  border: 0; outline: none; box-shadow: none; background: transparent;
+  padding: 10px calc(var(--param-actions, 1) * 36px + 12px) 10px 12px;
+}
+.param-editor.param-editor-multiline textarea { display: block; min-height: 112px; padding: 10px 12px 48px; resize: vertical; }
+.param-editor .param-editor-actions {
+  position: absolute; right: 4px; bottom: 4px; display: flex; align-items: center;
+  gap: 0; height: 36px; border-radius: var(--r-sm); background: var(--field-bg);
+}
+.param-editor :is(.param-editor-btn, .secret-eye-btn) {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; margin: 0;
+  border: 0; border-radius: var(--r-sm); background: transparent; color: var(--on-surface-var);
+  box-shadow: none;
+  cursor: pointer; transition: background 160ms var(--ease), color 160ms var(--ease);
+}
+.param-editor :is(.param-editor-btn, .secret-eye-btn):hover { background: var(--surface-hi); color: var(--on-surface); }
+.param-editor :is(.param-editor-btn, .secret-eye-btn):active { background: var(--surface-3); }
+.param-editor :is(button, select):focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.param-editor-btn:disabled { cursor: progress; opacity: .65; }
+.param-editor-btn .ico { width: 18px; height: 18px; }
+.param-editor-btn [data-control-icon] { display: inline-flex; position: relative; }
+.param-import-footer { flex: 0 0 100%; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.param-import-footer:empty { display: none; }
+.param-import-footer .param-import-mode { flex: 0 1 auto; width: auto; min-height: 32px; max-width: 100%; font-size: var(--fs-sm); }
+.param-import-status { color: var(--on-surface-var); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.param-import-status:empty { display: none; }
+.param-import-status[data-state="error"] { color: var(--error); }
+.exp-textarea.is-masked { -webkit-text-security: disc; }
+@supports not (-webkit-text-security: disc) {
+  .exp-textarea.is-masked { color: transparent; caret-color: var(--on-surface); text-shadow: 0 0 0 var(--on-surface); }
+}
+@media (prefers-reduced-motion: reduce) { .param-editor, .param-editor button { transition: none; } }
+html.reduce-motion :is(.param-editor, .param-editor button), html:not(.spring-motion) :is(.param-editor, .param-editor button) { transition: none; }
 .act-btn.fav-btn { flex: 0 0 48px; width: 48px; height: 48px; min-width: 48px; min-height: 48px; max-width: 48px; max-height: 48px; padding: 0; border-radius: 50%; margin-inline-start: auto; justify-content: center; }
 .act-btn.fav-btn .msym { font-size: 28px; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
 /* 星居中终修（恒烈 2026-09-13「还靠在左下，再往右上移动」）：Material Symbols star 字形
@@ -543,6 +591,11 @@ label.switch,
   pointer-events: none;           /* 占位不拦截点击/聚焦 */
 }
 .io-area:focus { outline: 2px solid var(--primary); border-color: transparent; }
+
+.operation-tags { display: flex; flex-wrap: wrap; gap: 4px 8px; min-width: 0; margin-block: 8px; }
+.operation-tag { display: inline; color: var(--on-surface-var); font-size: var(--fs-xs); line-height: 1.6; overflow-wrap: anywhere; }
+.op-workbench[data-layout="split"] .op-head .operation-tags { justify-content: center; }
+.allops-card .operation-tags { margin: 0; }
 /* 只读输出框：div 无 readonly 属性，改用 .io-readonly 类（ioArea 加）。
    保留旧 [readonly] 选择器兼容任何残留静态 textarea。 */
 .io-area.io-readonly,
@@ -814,11 +867,12 @@ html.reduce-motion :is(.onekey-card, .onekey-runbar, .onekey-banner, .file-verdi
 
 /* ---- toast ---- */
 .toast {
-  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+  position: fixed; bottom: max(24px, env(safe-area-inset-bottom)); left: 0; right: 0;
+  width: fit-content; max-width: calc(100vw - 32px); margin-inline: auto;
+  overflow-wrap: anywhere; pointer-events: none;
   background: var(--surface-hi); color: var(--on-surface);
   padding: var(--sp-3) var(--sp-4); border-radius: var(--r-sm);
   box-shadow: var(--el-3); font-size: var(--fs-base); z-index: 100;
-  animation: fadeUp var(--dur-short) var(--ease);
 }
 
 /* 瞬移修复：.toast 靠 translateX(-50%) 居中，动画帧必须全程带上，否则结束瞬间 transform 被 translateY 覆盖 → X 居中丢失右移半身位 */
@@ -1786,6 +1840,11 @@ a.about-ref-name:hover { text-decoration: underline; }
 .nav-subitem .exe-badge { margin-inline-end: var(--sp-2); }
 /* op 标题里：标题字号大，徽章略上移对齐视觉中线，不撑高标题行 */
 .op-title .exe-badge { align-self: center; margin-inline-start: var(--sp-1); }
+.python-badge { white-space: nowrap; }
+.local-tokenizer-panel { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding-block: var(--sp-2); }
+.local-tokenizer-models, .local-tokenizer-presets { flex: 1 1 18rem; min-width: 0; max-width: 100%; }
+.local-tokenizer-status { flex-basis: 100%; margin: 0; font-size: .85rem; color: var(--on-surface-variant); overflow-wrap: anywhere; }
+.local-tokenizer-status[data-state="error"] { color: var(--error); }
 /* 徽章内小图标（可选，如 terminal/desktop_windows），跟随徽章文字色 */
 .exe-badge .msym { font-size: 12px; flex: none; }
 
@@ -2151,10 +2210,6 @@ html.reduce-motion .nav-sub { transition: none !important; }
 /* ── 第一批灰度（恒烈 2026-09-12 真机验后批准）：弹簧动效内核 ──
    html.spring-motion 时：弹层改弹簧开合（关 CSS 入场动画）、族滑块用滑动指示器。 */
 html.spring-motion .tcm-menu, html.spring-motion .op-search-panel.open { animation: none; }
-html.spring-motion .fam-seg { position: relative; }
-html.spring-motion .fam-seg .seg-thumb { position: absolute; top: 3px; bottom: 3px; left: 0; background: var(--primary); border-radius: var(--r-full); z-index: 0; will-change: transform; }
-html.spring-motion .fam-seg button { position: relative; z-index: 1; }
-html.spring-motion .fam-seg button.on { background: transparent; color: var(--on-primary); }
 /* 方向切换（编码/解码）滑块指示器：与族滑块同款滑轨+滑块，样式令牌逐字复用；
    spring-motion 关闭时不渲染指示器（JS 侧守卫），本组规则随之不生效，回退 .on 背景。 */
 html.spring-motion #dirSeg { position: relative; }

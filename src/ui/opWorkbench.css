@@ -5,7 +5,7 @@
 .recipe-workbench > .op-data { container-type: inline-size; container-name: operation-data; }
 .op-config .param { min-width: 0; max-width: 100%; }
 .op-config .param > :is(input, select, .stepper, .exp-wrap, .param-bigbox) { min-width: 0; max-width: 100%; }
-.op-config .param > label:not(.switch) { white-space: normal; overflow-wrap: anywhere; }
+.op-config .param > label:not(.switch) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Long controls grow inside the shared shell; trailing actions keep their width. */
 .op-config .secret-field > :is(input, textarea, .exp-wrap, .stepper) { flex: 1 1 0; width: 0; min-width: 0; }
 .op-config .secret-field > .secret-eye-btn { margin-inline-start: auto; }
@@ -47,7 +47,7 @@
 .op-workbench[data-layout="split"] .param { flex-wrap: wrap; width: 100%; min-width: 0; gap: 8px; font-size: var(--fs-sm); }
 .op-workbench[data-layout="split"] .param-big,
 .op-workbench[data-layout="split"] .param:has(> .param-bigbox, > .exp-wrap) { grid-column: 1 / -1; }
-.op-workbench[data-layout="split"] .param > label:not(.switch) { flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; }
+.op-workbench[data-layout="split"] .param > label:not(.switch) { flex-basis: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .op-workbench[data-layout="split"] .param:has(> .switch) { flex-wrap: nowrap; }
 .op-workbench[data-layout="split"] .param:has(> .switch) > label:not(.switch) { flex: 1; }
 .op-workbench[data-layout="split"] .param > :is(input, select, .stepper, .exp-wrap, .param-bigbox) { width: 100%; min-width: 0; }

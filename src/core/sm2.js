@@ -337,8 +337,7 @@ function assertPublicKey(x, y, label = "SM2 公钥") {
 // 输入 M（字节）、私钥 dA、标识 ida → { r, s }（32 字节大端）
 // ============================================================
 function sm2Sign(m, dA, ida = defaultIda(), pubX = null, pubY = null, kFixed = null) {
-  assertScalar(dA, "SM2 私钥");
-  if (dA === n - 1n) throw new Error("SM2 签名私钥需在 [1, n-2] 范围内");
+  if (dA < 1n || dA >= n - 1n) throw new Error("SM2 签名私钥需在 [1, n-2] 范围内");
   if (kFixed != null) assertScalar(kFixed, "SM2 随机数 k");
   // 公钥可选（缺省由 dA 派生）；k 可指定（官方向量用固定 k）
   let px = pubX, py = pubY;
@@ -611,6 +610,8 @@ const SM2_DETECT = (text) => {
 // ---- 档① 生成密钥对 ----
 register({
   id: "sm2KeyGen",
+  metadataVersion: 1, actionKind: 'generate', actionVerbs: { run: 'generateKeyPair' },
+  tags: ['domain:cryptography', 'purpose:key-generation'],
   cat: "asym",
   family: "sm2",
   familyLabel: "keygen",
@@ -726,6 +727,8 @@ registerAlias({
 // ---- 档④ 签名 ----
 register({
   id: "sm2Sign",
+  metadataVersion: 1, actionKind: 'signature', actionVerbs: { run: 'sign' },
+  tags: ['domain:cryptography', 'purpose:authentication'],
   acceptsBytes: true,
   cat: "asym",
   family: "sm2",
@@ -754,6 +757,8 @@ register({
 // ---- 档⑤ 验签 ----
 register({
   id: "sm2Verify",
+  metadataVersion: 1, actionKind: 'signature', actionVerbs: { run: 'verify' },
+  tags: ['domain:cryptography', 'purpose:authentication'],
   acceptsBytes: true,
   cat: "asym",
   family: "sm2",

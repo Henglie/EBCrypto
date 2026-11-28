@@ -231,6 +231,8 @@ function stringsExtractRun(text, p) {
 
 register({
   id: "stringsExtract", cat: "filefmt", name: "字符串提取（strings）",
+  metadataVersion: 1, actionKind: 'analyze', actionVerbs: { run: 'extract' },
+  tags: ['domain:forensics', 'data:bytes'],
   desc: "任意字节流里提取连续可打印字符串（经典 strings 工具）：ASCII / UTF-16LE / 双模式合并，最小长度阈值，可选偏移前缀。逆向取证起手动作，图片/文档/内存转储里快速捞 flag、路径、域名",
   params: [
     { key: "minLen", label: "最小长度", type: "number", default: 4 },

@@ -119,7 +119,12 @@ try {
   await page.reload(); await page.locator('#ci_enable_qrGen').waitFor({ state: 'attached' });
   await page.waitForFunction(() => document.querySelector('#ioOutMedia img')?.naturalWidth > 0);
   check(await value('#ioIn') === 'persisted-qr', 'Image result and source input survive refresh');
-  await go('op/rsaEgcd'); await page.locator('#p_a').fill('30'); await page.locator('#p_b').fill('18');
+  await go('op/rsaEgcd');
+  const defaultParams = [await value('#p_a'), await value('#p_b')];
+  check(defaultParams[0] !== '30' && defaultParams[1] !== '18', 'Parameter fixture differs from the defaults');
+  await page.locator('#p_a').fill('30'); await page.locator('#p_b').fill('18');
+  await go('about', '.about-page'); await go('op/rsaEgcd');
+  check(await value('#p_a') === '30' && await value('#p_b') === '18', 'Algorithm parameters persist before clearing');
   await go('about', '.about-page');
   await page.evaluate(async () => {
     localStorage.setItem('ebctf.draftTest.keep', 'preserved');
@@ -143,7 +148,8 @@ try {
   }
   await page.reload(); await page.locator('#ci_enable_pcapParse').waitFor({ state: 'attached' });
   check(await value('#ioIn') === '' && await value('#ioOut') === '', 'Cleared data cannot return after refresh');
-  await go('op/rsaEgcd'); check(await value('#p_a') === '30' && await value('#p_b') === '18', 'IO-only clear retains algorithm parameters');
+  await go('op/rsaEgcd');
+  check(await value('#p_a') === defaultParams[0] && await value('#p_b') === defaultParams[1], 'IO clear resets algorithm parameters to defaults');
   for (const [route, selector] of [['exhaust', '.exhaust-input'], ['inspect', '.uv-input']]) {
     await go(route, selector); check(await value(selector) === '', `${route}: module state cannot resurrect cleared inputs`);
   }

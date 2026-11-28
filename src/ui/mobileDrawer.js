@@ -76,7 +76,7 @@ function dialogLabel() {
 function focusableNodes() {
   if (!nav) return [];
   return Array.from(nav.querySelectorAll(FOCUSABLE)).filter((node) => {
-    if (node.hidden || node.getAttribute("aria-hidden") === "true") return false;
+    if (node.hidden || node.closest('[inert], [hidden]') || node.getAttribute("aria-hidden") === "true") return false;
     return node.getClientRects().length > 0;
   });
 }
@@ -102,7 +102,7 @@ export function openMobileDrawer(options = {}) {
   nav.setAttribute("role", "dialog");
   nav.setAttribute("aria-modal", "true");
   nav.setAttribute("aria-label", dialogLabel());
-  requestAnimationFrame(focusInitial);
+  requestAnimationFrame(() => { if (open && isMobileWidth()) focusInitial(); });
 }
 
 export function closeMobileDrawer(options = {}) {
@@ -189,7 +189,7 @@ function onHashChange() {
 
 function onViewportChange() {
   if (mql && !mql.matches && open) closeMobileDrawer({ restoreFocus: false });
-  if (mql && !mql.matches) nav.inert = false;
+  nav.inert = isMobileWidth() && !open;
 }
 
 // main.js 的 renderNav 会重建整个导航：抽屉仍开且焦点掉到 body 时，把焦点送回抽屉。

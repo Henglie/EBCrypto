@@ -11,6 +11,7 @@ const check = (v, label) => { assert(v, label); checks++; };
 const errors = [];
 try {
   const context = await browser.newContext({ viewport: { width: 1366, height: 900 }, serviceWorkers: 'block' });
+  await context.route(/^https?:\/\/(?:127\.0\.0\.1|localhost):8181\//, route => route.abort());
   const page = await context.newPage(); page.on('pageerror', e => errors.push(e.message));
   const fixture = new URL('__first_paint__', base).href;
   await page.route(fixture, route => route.fulfill({ contentType: 'text/html', body: `<!doctype html><html><head>
@@ -67,11 +68,45 @@ try {
   await app.locator('#btnFont').click(); await app.locator('.env-panel').waitFor();
   await app.locator('#envMotionSpeed').focus(); await app.keyboard.press('Escape');
   await app.goto(new URL('#/op/chacha20Poly1305', base).href); await app.locator('.op-params').waitFor();
-  await app.locator('.exp-btn').first().click(); await app.locator('.exp-dialog').waitFor();
+  await app.locator('[data-param-expand]').first().click(); await app.locator('.exp-dialog').waitFor();
   await app.waitForTimeout(250);
   const evidence = await app.evaluate(() => ({ seen: [...firstPaintSeen], failures: firstPaintFailures }));
   check(evidence.seen.includes('.home-studio') && evidence.seen.includes('.env-panel') && evidence.seen.includes('.exp-dialog'), 'real initial and dynamic component frames observed');
   check(evidence.failures.length === 0, `no authored-corner frame: ${JSON.stringify(evidence)}`);
+
+  const fast = await context.newPage(); fast.on('pageerror', e => errors.push(e.message));
+  await fast.addInitScript(() => {
+    Object.defineProperty(window, 'indexedDB', { value: undefined });
+    window.sawStartupMask = false;
+    new MutationObserver(records => {
+      window.sawStartupMask ||= records.some(record => [...record.addedNodes].some(node => node.matches?.('.load-screen')));
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await fast.goto(new URL('#/home', base).href, { waitUntil: 'commit' });
+  await fast.locator('.home-input').fill('ready without a mask');
+  check(await fast.evaluate(() => !window.sawStartupMask), 'fast initialization never mounts a blocking mask');
+
+  // Keep the real IndexedDB result pending, without touching draft contents.
+  const slow = await context.newPage(); slow.on('pageerror', e => errors.push(e.message));
+  await slow.addInitScript(() => {
+    const descriptor = Object.getOwnPropertyDescriptor(IDBRequest.prototype, 'onsuccess');
+    const open = IDBFactory.prototype.open;
+    IDBFactory.prototype.open = function (name, ...args) {
+      const req = open.call(this, name, ...args);
+      if (name === 'ebctf-workspace-drafts') Object.defineProperty(req, 'onsuccess', {
+        set(fn) { descriptor.set.call(this, event => { window.releaseDraftOpen = () => fn.call(this, event); }); },
+      });
+      return req;
+    };
+  });
+  await slow.goto(new URL('#/home', base).href, { waitUntil: 'commit' });
+  await slow.waitForFunction(() => typeof window.releaseDraftOpen === 'function');
+  await slow.locator('.load-screen[role="status"]').waitFor({ timeout: 1500 });
+  check(await slow.locator('.home-input').count() === 0, 'slow startup signals loading without rendering an unrestored workbench');
+  await slow.evaluate(() => window.releaseDraftOpen());
+  await slow.locator('.load-screen').waitFor({ state: 'detached' });
+  await slow.locator('.home-input').fill('ready after restore');
+  check(await slow.locator('.home-input').textContent() === 'ready after restore', 'slow startup releases the input after restore');
   check(errors.length === 0, `page errors: ${errors.join('; ')}`);
   console.log(JSON.stringify({ verdict: 'PASS', engine, checks, fixtureFrames: frames.length, evidence, pageErrors: errors }));
 } finally { await browser.close(); }

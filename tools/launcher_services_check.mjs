@@ -23,6 +23,8 @@ for (const token of ['', 'test-local-token']) {
       await new Promise(done => setTimeout(done, 100));
     }
     assert.ok(ready, output); checks++;
+    // Static serving is available before this optional service is ready.
+    for (let i = 0; i < 100 && !output.includes('HTTP MCP ready:'); i++) await new Promise(done => setTimeout(done, 50));
     assert.ok(output.includes('HTTP MCP ready:'), output);
     const call = async (method, params, authorization = token) => {
       const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Connection: 'close' };

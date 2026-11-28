@@ -191,7 +191,7 @@ html.reduce-motion .home-tool-card, html.reduce-motion .icon-btn:active,
 html.reduce-motion .act-btn:active { transform: none; }
 
 /* Expressive micro-motion: small spatial responses, calm page transitions. */
-.topbar, .sidenav, .workspace, .home-studio {
+.topbar, .workspace, .home-studio {
   transition: background-color var(--dur-3) var(--ease), color var(--dur-3) var(--ease);
 }
 .act-btn:not(.fav-btn), .chip-btn, .btn, .recipe-bake-btn {

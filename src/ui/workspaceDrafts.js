@@ -1,4 +1,4 @@
-import { sanitizeDraftRecord, migrateDraftRecord, isResultSecretOp, opIdFromDraftId } from '../core/secretPolicy.js';
+import { sanitizeDraftRecord, migrateDraftRecord, isResultSecretOp, opIdFromDraftId, policyVersion } from '../core/secretPolicy.js';
 import { getOp } from '../core/registry.js';
 import { encodeDraftFiles, decodeDraftFiles } from './draftBinary.js';
 
@@ -65,6 +65,7 @@ export function createWorkspaceDrafts(root, { onClear, onRestore, onStorageError
   const byteVersions = new WeakMap();
   const sources = new Set();
   let db = null, binding = null, timer = 0, generation = 0, suspended = false, reported = false, loaded = false;
+  const reportStorageError = () => { if (!reported) { reported = true; onStorageError?.(); } };
   const observer = new MutationObserver(changes => {
     if (changes.some(change => {
       const element = change.target.nodeType === 1 ? change.target : change.target.parentElement;
@@ -102,28 +103,36 @@ export function createWorkspaceDrafts(root, { onClear, onRestore, onStorageError
     } catch { /* IndexedDB still works when localStorage is unavailable. */ }
     // 用户更新后首次加载：按新策略原子清理旧草稿。纯函数过滤只产生副本；
     // journal 用过滤副本覆盖（不保留旧明文），库写入放同一事务，失败即不改库、下次重试。
-    let migrated = false;
+    const migrated = [];
     for (const [id, rec] of records) {
-      if (rec?.meta?.migrated === 1) continue;
+      if (rec?.meta?.secretPolicyVersion === policyVersion()) continue;
       const opId = opIdFromDraftId(id);
       const op = opId ? getOp(opId) : null;
-      // 声明未就绪（按需 ensureOp 未完成）时不迁移也不标记：
-      // 否则 declared=[] 会漏掉 privKey 这类只靠 sensitive 声明识别的字段，
-      // 且 migrated=1 固化后永不重试（T1560 独立验收实锤的竞态）。
-      if (opId && !op) continue;
-      if (opId && op && Array.isArray(op.params) && op.params.length === 0) continue;
+      // Known policy entries can be removed immediately, but a partial lazy
+      // descriptor cannot certify the whole record as migrated.
+      if (opId && (!op || op.__stub)) {
+        const filtered = sanitizeDraftRecord(rec);
+        if (filtered.stripped.length) {
+          records.set(id, filtered.value); backup(filtered.value); migrated.push(filtered.value);
+        }
+        continue;
+      }
       const declared = op ? (op.params || []).filter(d => d && d.sensitive === true).map(d => d.key) : [];
       const next = migrateDraftRecord(rec, { sensitiveKeys: declared, resultSecret: isResultSecretOp(opId, op) }).value;
       records.set(id, next);
       backup(next);
-      migrated = true;
+      migrated.push(next);
     }
-    if (migrated && db) await new Promise(resolve => {
+    let storedMigrations = [];
+    try { storedMigrations = await Promise.all(migrated.map(rec => rec.meta?.special ? encodeDraftFiles(rec) : rec)); }
+    catch { reportStorageError(); } // Keep the old transaction for a later retry; readers still use the filtered copy.
+    if (storedMigrations.length && db) await new Promise(resolve => {
       try {
         const tx = db.transaction('drafts', 'readwrite'), store = tx.objectStore('drafts');
-        store.clear(); for (const rec of records.values()) store.put(rec);
-        tx.oncomplete = tx.onerror = tx.onabort = resolve;
-      } catch { resolve(); }
+        for (const rec of storedMigrations) store.put(rec);
+        tx.oncomplete = resolve;
+        tx.onerror = tx.onabort = () => { reportStorageError(); resolve(); };
+      } catch { reportStorageError(); resolve(); }
     });
     loaded = true;
   });
@@ -138,7 +147,7 @@ export function createWorkspaceDrafts(root, { onClear, onRestore, onStorageError
   };
   const persist = record => {
     const journal = backup(record), epoch = generation, binary = hasBinary(record);
-    const failed = () => { if ((!journal || binary) && !reported) { reported = true; onStorageError?.(); } };
+    const failed = () => { if (!journal || binary) reportStorageError(); };
     const write = async () => {
       if (epoch !== generation) return;
       if (!db) { failed(); return; }
@@ -158,6 +167,20 @@ export function createWorkspaceDrafts(root, { onClear, onRestore, onStorageError
     };
     if (loaded) write(); else ready.then(write);
   };
+  // Every reader passes this gate, including the route's parameter restoration
+  // before bind(). A lazy descriptor is not a complete sensitivity declaration.
+  function getRecord(id) {
+    const record = records.get(id);
+    if (!record) return undefined;
+    const opId = opIdFromDraftId(id), op = opId ? getOp(opId) : null;
+    if (opId && (!op || op.__stub)) return undefined;
+    if (record.meta?.secretPolicyVersion === policyVersion()) return record;
+    const sensitiveKeys = (op?.params || []).filter(d => d?.sensitive === true).map(d => d.key);
+    const next = migrateDraftRecord(record, { sensitiveKeys, resultSecret: isResultSecretOp(opId, op) }).value;
+    records.set(id, next);
+    persist(next);
+    return next;
+  }
   function save() {
     clearTimeout(timer); timer = 0;
     if (!binding || suspended) return;
@@ -191,21 +214,7 @@ export function createWorkspaceDrafts(root, { onClear, onRestore, onStorageError
   const release = () => { save(); binding = null; observer.disconnect(); };
   function bind(id, getMeta, previousKeys = {}) {
     binding = { id, getMeta };
-    const record = records.get(id);
-    // 补迁移：启动时 ready() 可能因按需 ensureOp 未完成而跳过（声明未就绪）。
-    // 此处 op 已加载、sensitive 声明可用，若旧稿仍未迁移则原子过滤并重持久化，
-    // 避免 privKey 这类只靠声明识别的字段随旧稿长期明文留存。
-    if (record && record.meta?.migrated !== 1) {
-      const opId = opIdFromDraftId(id);
-      const op = opId ? getOp(opId) : null;
-      if (!opId || op) {
-        const declared = op ? (op.params || []).filter(d => d && d.sensitive === true).map(d => d.key) : [];
-        const next = migrateDraftRecord(record, { sensitiveKeys: declared, resultSecret: isResultSecretOp(opId, op) }).value;
-        records.set(id, next);
-        backup(next);
-        if (db) { try { const tx = db.transaction('drafts', 'readwrite'), st = tx.objectStore('drafts'); st.put(next); } catch { /* DB best-effort */ } }
-      }
-    }
+    const record = getRecord(id);
     suspended = true;
     try {
       const saved = new Map((record?.areas || []).map(area => [area.key, area]));
@@ -274,7 +283,7 @@ export function createWorkspaceDrafts(root, { onClear, onRestore, onStorageError
   window.addEventListener('pagehide', saveAll);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveAll(); });
   window.addEventListener('storage', event => { if (event.key === CLEAR_KEY && event.newValue) clearAll(false); });
-  instance = { ready, get: id => records.get(id), bind, release, save, clearAll,
+  instance = { ready, get: getRecord, bind, release, save, clearAll,
     connect(id, root, hooks) {
       let revision = 0, disposed = false, restoring = true;
       const source = {

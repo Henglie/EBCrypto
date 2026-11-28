@@ -41,6 +41,7 @@ license.bin
 启动无限制克劳德.*
 /.workbuddy-ai/
 /启动OpenCode.ps1
+/启动无限制Codex.ps1
 
 # ── C oracle 调试产物（本地验证用，不入库）──
 mickey_oracle.obj

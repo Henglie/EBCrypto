@@ -13,7 +13,7 @@
  *      编码文本；text 视图下文本原样返回，不二次转义。
  *
  * 设计边界：
- *   · 零新依赖，只 import core/ioCoding.js；零网络、零随机、零存储。
+ *   · 字节语义依赖 core/ioCoding.js；菜单复用共享控件，不引入网络/随机/存储。
  *   · 不改 ioArea 的 .value 代理、撤销、粘贴、A-/A+。
  *   · 不自动改写 outArea.value：main.js 需在输出落框前调用 controller.formatOutput()，
  *     否则无法区分「op 返回的文本」与「加载中占位 / 错误文案」。精确接线见
@@ -26,6 +26,7 @@ import {
   CHARSETS, VIEWS, detectBom, decodeText, encodeText,
   bytesToView, viewToBytes, normalizeCharset, normalizeBitOrder,
 } from "../core/ioCoding.js";
+import { attachAnchoredMenu } from './anchoredMenu.js';
 
 const BOM_LABELS = new Set(CHARSETS.filter((c) => c.bom).map((c) => c.label));
 
@@ -372,6 +373,7 @@ export function attachIoCodingToolbar(area, opts = {}) {
   }
   let moreBtn = null;
   let moreMenu = null;
+  let menuController = null;
   if (extraViews.length) {
     // 第 4 位 = 当前选中的那一个（高亮显示）；点它才展开列表，escaped 也在列表里。
     const all = [FOURTH_FALLBACK, ...extraViews];
@@ -381,10 +383,8 @@ export function attachIoCodingToolbar(area, opts = {}) {
         type: "button",
         class: "io-coding-more-item" + (v === state.view ? " on" : ""),
         "data-view": v,
-        role: "menuitem",
+        role: "menuitemradio", "aria-checked": String(v === state.view), tabindex: '-1',
         onclick: (e) => {
-          e.stopPropagation();
-          moreMenu.hidden = true;
           controller.setView(v);
         },
       }, t(VIEW_LABEL_KEY[v])));
@@ -394,10 +394,9 @@ export function attachIoCodingToolbar(area, opts = {}) {
       class: "io-coding-view io-coding-view-more",
       "data-view": FOURTH_FALLBACK,
       title: t("ui.io.view"),
-      onclick: (e) => { e.stopPropagation(); moreMenu.hidden = !moreMenu.hidden; },
-    }, t(VIEW_LABEL_KEY[FOURTH_FALLBACK]) + " ▾");
-    viewSeg.append(moreBtn, moreMenu);
-    document.addEventListener("click", () => { if (moreMenu) moreMenu.hidden = true; });
+    }, t(VIEW_LABEL_KEY[FOURTH_FALLBACK]));
+    viewSeg.append(moreBtn);
+    menuController = attachAnchoredMenu(moreBtn, moreMenu);
   } else {
     const b = makeViewBtn(FOURTH_FALLBACK);
     viewBtns.set(FOURTH_FALLBACK, b);
@@ -489,11 +488,13 @@ export function attachIoCodingToolbar(area, opts = {}) {
       const isExtra = VIEWS.includes(cur) && !BASE_VIEWS.includes(cur);
       const shown = isExtra ? cur : FOURTH_FALLBACK;
       moreBtn.dataset.view = shown;
-      moreBtn.textContent = t(VIEW_LABEL_KEY[shown]) + " ▾";
+      moreBtn.textContent = t(VIEW_LABEL_KEY[shown]);
       moreBtn.classList.toggle("on", isExtra || cur === FOURTH_FALLBACK);
       moreBtn.disabled = !!viewLockLabel;
+      if (moreBtn.disabled) menuController.close();
       for (const it of moreMenu.querySelectorAll("button")) {
-        it.classList.toggle("on", it.dataset.view === shown);
+        it.classList.toggle("on", it.dataset.view === cur);
+        it.setAttribute('aria-checked', String(it.dataset.view === cur));
       }
     }
     const supports = bomSupported(state.charset);
@@ -950,6 +951,7 @@ export function attachIoCodingToolbar(area, opts = {}) {
   }
 
   function destroy() {
+    menuController?.destroy();
     if (previewTimer !== null) { clearTimeout(previewTimer); previewTimer = null; }
     if (observed) { observed.disconnect(); observed = null; }
     area.removeEventListener("input", schedulePreview);

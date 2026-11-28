@@ -6,6 +6,7 @@ fork 后想复现构建、自己打包发行，看这里。日常开发用不到
 
 | 文件 | 干什么 | 什么时候跑 |
 |---|---|---|
+| `operation_audit_check.mjs` | 核对本地审查账本的现用ID/标签、任务全集、来源SHA、唯一主责与验收证据 | `node tools/operation_audit_check.mjs <ledger.json>`；治理校验不代替算法与界面验收 |
 | `gen_sw_assets.mjs` | 扫描 git 跟踪的 `src/` + `public/`，生成根目录 `sw-assets.js`（PWA 预缓存清单 + ASSET_REV） | **改了 src/ 或 public/ 里的任何文件后**。不跑 = 老用户离线缓存对不上 |
 | `gen_readme_ops.mjs` | 从 `src/main.js` 静态 import 闭包 + registry 重新生成 README 的「编解码全清单」op 总表 | **增删 op、改分类后**。不跑 = README 数字与实际不符 |
 | `subset_fonts.py` | 把天珩全字库 TTF 切成按 Unicode 区块的 woff2 分片（`public/fonts/`） | 只在换字库时跑。需 Python 3 + `pip install fonttools brotli`，源 TTF 自备（官网 cheonhyeong.com） |
@@ -27,6 +28,10 @@ fork 后想复现构建、自己打包发行，看这里。日常开发用不到
 | `worker_lifecycle_check.mjs` | 取消后的迟到错误、新线程归属和真实线程失败回报 | 无浏览器的客户端生命周期夹具 |
 | `apple_profile_check.mjs` | 四角原始十进制参数、限幅公式与完整路径独立对拍 | 对照 PixelCut 公开 UIKit shape_1，不以镜像近似冒充逐角原值 |
 | `first_paint_check.mjs` | 冷启动、延迟主模块、动态插入/显示、真实弹窗逐帧形状与正圆/胶囊豁免 | 三引擎；不等待固定稳定后再断言，不以隐藏整页规避首帧 |
+| `runtime_services_check.py` | 本地服务重启、真实转换、浏览器交接不等待 MCP、禁止重复开页 | `python -B tools/runtime_services_check.py`；需要 Node，浏览器系统交接使用测试替身 |
+| `launcher_startup_check.mjs` | 原生启动时可选服务挂起、静态服务先行、启动中退出和子进程回收 | `node tools/launcher_startup_check.mjs --exe <候选启动器>`；隔离根目录、临时端口，保留原始证据 |
+| `architecture_check.mjs` | 实载计算核并禁止视觉依赖，检查共享动效/控件导入边界 | `node tools/architecture_check.mjs`；不代替全算法运行或完整组件库拆分验收 |
+| `sm2_boundary_check.mjs` / `sm2_boundary_reference.py` | SM2 签验、两种密文顺序的四路互通、合法上下界、越界与篡改拒绝；附录 A.2 固定向量单列 | `node tools/sm2_boundary_check.mjs`；开发机需 Python 与 `gmssl==3.2.2`（Windows 默认 `py -3.11`，可用 `SM2_TEST_PYTHON` 覆盖）；缺依赖退出非零 |
 | `expressive_check.mjs` | M3排版/对比度、稳定按压、展开反向、浮层中断、三档节奏、减少动效、结果有效性、IME及触屏 | 三引擎；`--capture before/after --screenshots-dir <已有目录>` 获取同视口明暗截图 |
 | `drafts_check.mjs` | 切页/刷新草稿、文件字节、多字段、图像恢复、跨标签清空与完整重置 | 草稿持久化、清空和启动路由修改后，使用隔离浏览器上下文 |
 | `feedback_check.mjs` | 工作台运行/错误/取消/恢复、只读键盘语义、密码框尾端动作和 44px 触屏工具 | 本地静态服务器；支持 `--browser`、`--channel`、`--screenshots-dir`，Playwright 仅开发依赖 |
@@ -44,6 +49,8 @@ fork 后想复现构建、自己打包发行，看这里。日常开发用不到
 新增一个懒加载目录只改一边 = 该资产离线时静默 504，没有任何报错。改完必跑 `node 工具/rt_browser_ids.mjs`（⑤ 断网段验证回填）——该脚本在本地 `工具/` 目录，不在仓库里。
 
 ## pack_release 用法
+
+发版验证先运行配置对应的算法与真实入口检查。SM2 签验或加解密变更须运行上述边界检查。该命令只证明所列核心场景；密钥生成、密钥交换、调用端与侧信道另行验证。`verify` 只核包清单与版本，不代替算法或实包运行验收。
 
 ```
 node tools/pack_release.mjs stage   [--channel 吾爱破解|看雪论坛|L站|CSDN|恒烈的小窝]

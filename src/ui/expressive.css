@@ -95,6 +95,17 @@
 .op-feedback[data-state="success"] .msym { color: var(--success); }
 .op-feedback[data-state="running"] .msym { animation: m3-status-turn 1s linear infinite; }
 .op-feedback[data-state="running"][data-immediate="true"] .msym { animation: none; }
+.op-feedback [role="status"] { display: inline-block; }
+.control-indicator { display: inline-flex; align-items: center; justify-content: center; width: 100%; height: 100%; font-family: sans-serif; font-size: inherit; font-weight: 600; line-height: 1; }
+[data-control-feedback] :is(.msym, [data-control-icon]) > svg { display: none; }
+[data-control-feedback="success"] .control-indicator { color: var(--success); }
+[data-control-feedback="error"] .control-indicator { color: var(--error); }
+[data-control-feedback="pending"] .control-indicator { box-sizing: border-box; border: 2px solid currentColor; border-inline-end-color: transparent; border-radius: 50%; animation: m3-status-turn 1s linear infinite; }
+button[aria-busy="true"] { cursor: progress; }
+html.reduce-motion .control-indicator, html:not(.spring-motion) .control-indicator { animation: none; }
+:is(.stepper-btn, .io-coding-more-item, .op-feedback-cancel)[data-m3-pressed="true"]:not(:disabled) {
+  background-color: var(--surface-selection); transform: none;
+}
 @keyframes m3-status-turn { to { transform: rotate(360deg); } }
 .exp-dialog, .env-panel, .lang-menu { transform-origin: 50% 0; }
 [data-m3-surface] { animation: none !important; }

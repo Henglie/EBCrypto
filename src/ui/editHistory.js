@@ -29,7 +29,7 @@ function isReadonly(area) {
 function getSel(area) {
   // Newly constructed fields have no live selection. Asking window.getSelection
   // while rebuilding a page can force layout of the entire outgoing workspace.
-  if (!area.isConnected) return { start: 0, end: 0 };
+  if (!area.isConnected || (document.activeElement !== area && !area.contains(document.activeElement))) return { start: 0, end: 0 };
   if (typeof area.selectionStart === "number" && typeof area.selectionEnd === "number") {
     return { start: area.selectionStart, end: area.selectionEnd };
   }
@@ -103,9 +103,14 @@ export function attachEditHistory(area, opts = {}) {
 
   const snapshot = () => ({ text: textOf(area), ...getSel(area) });
 
-  function record(label) {
+  function record(label, external = false) {
     if (applying || composing) return;
-    history.push(snapshot(), label || "typing");
+    const text = textOf(area);
+    // A synthetic input follows external .value writes. Do not force layout
+    // just to rediscover an identical history entry after a large file load.
+    if (history.peek()?.text === text) return;
+    const selection = external && area.isContentEditable ? { start: 0, end: 0 } : getSel(area);
+    history.push({ text, ...selection }, label || "typing");
     emit();
   }
 
@@ -163,7 +168,7 @@ export function attachEditHistory(area, opts = {}) {
         set(v) {
           const before = textOf(area);
           base.set.call(this, v);
-          if (!applying && !composing && textOf(area) !== before) record("external");
+          if (!applying && !composing && textOf(area) !== before) record("external", true);
         },
       });
     } else if (own && own.get && own.set) {
@@ -174,7 +179,7 @@ export function attachEditHistory(area, opts = {}) {
         set(v) {
           const before = textOf(area);
           own.set.call(this, v);
-          if (!applying && !composing && textOf(area) !== before) record("external");
+          if (!applying && !composing && textOf(area) !== before) record("external", true);
         },
       });
     }

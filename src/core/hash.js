@@ -279,6 +279,9 @@ register({
 
 register({
   id: "sha256", cat: "hash", name: "SHA-256", family: "sha", familyLabel: "SHA-256", desc: "SHA-256 消息摘要（256 位，WebCrypto）；mode=all 时输出全部可用摘要（同 CyberChef Generate all hashes）",
+  metadataVersion: 1, actionKind: 'hash', actionVerbs: { run: 'hash' },
+  actionModes: [{ when: { mode: 'all' }, verbs: { run: 'hashAll' } }],
+  tags: ['domain:cryptography', 'purpose:digest', 'data:bytes'],
   params: [
     { key: "mode", label: "模式", type: "select", default: "single", options: [
       { value: "single", label: "仅 SHA-256（原有模式）" },

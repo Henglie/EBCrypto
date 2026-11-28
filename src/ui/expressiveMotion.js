@@ -8,45 +8,73 @@ const running = new Set();
 const surfaces = new WeakMap();
 const surfaceDefaults = new WeakMap();
 const detailsStates = new WeakMap();
-const controls = 'button, .act-btn, .nav-item, .nav-subitem, summary, a.home-tool-card';
+const feedbackStates = new WeakMap();
+const controls = 'button, [role="button"], [role="tab"], [role^="menuitem"], .act-btn, .nav-item, .nav-subitem, summary, a.home-tool-card, input[type="checkbox"], input[type="radio"]';
 export function finishExpressiveMotion() { for (const entry of [...running]) entry.stop(); }
 
 export const MOTION = Object.freeze({
-  enter: 200, exit: 150, disclosure: 200,
+  enter: 200, exit: 150, disclosure: 160,
   enterEase: 'cubic-bezier(.05,.7,.1,1)', exitEase: 'cubic-bezier(.3,0,.8,.15)',
   stateEase: 'cubic-bezier(.2,0,0,1)',
 });
 
-/** Height belongs only to the small disclosure being changed, never the page.
+/** Local status changes keep their content readable while settling. */
+export function animateFeedback(node) {
+  const old = feedbackStates.get(node);
+  const css = old ? getComputedStyle(node) : null;
+  const from = css ? { opacity: css.opacity, transform: css.transform } : { opacity: .72, transform: 'translateY(3px)' };
+  old?.stop();
+  let animation;
+  const entry = { stop() {
+    animation?.cancel(); running.delete(entry);
+    if (feedbackStates.get(node) === entry) feedbackStates.delete(node);
+  } };
+  if (!motionAllowed() || !node.isConnected || !node.animate) return () => {};
+  feedbackStates.set(node, entry); running.add(entry);
+  animation = node.animate([from, { opacity: 1, transform: 'none' }],
+    { duration: 160 * getMotionSpeed(), easing: MOTION.stateEase });
+  animation.id = 'control-feedback'; animation.onfinish = () => entry.stop();
+  return () => entry.stop();
+}
+
+/** Only the visible part of a long disclosure travels; offscreen content does
+ * not spend most of the timeline moving before the user sees any response. */
+export function disclosureTravel(node, height) {
+  const top = Math.max(0, node.getBoundingClientRect().top);
+  const bottom = Math.min(innerHeight, node.parentElement?.getBoundingClientRect().bottom ?? innerHeight);
+  return Math.min(height, Math.max(80, bottom - top));
+}
+
+/** Height belongs only to the disclosure being changed, never the page.
  * A new intent samples the current frame before cancelling the previous one. */
 export function setDisclosure(node, expanded) {
   const old = disclosures.get(node);
   const currentHeight = node.hidden ? 0 : node.getBoundingClientRect().height;
-  const currentOpacity = node.hidden ? 0 : Number(getComputedStyle(node).opacity);
   old?.cancel();
   node.hidden = false;
   node.removeAttribute('inert');
-  const targetHeight = expanded ? node.scrollHeight : 0;
+  const fullHeight = node.scrollHeight;
+  const startHeight = disclosureTravel(node, currentHeight);
+  const targetHeight = expanded ? disclosureTravel(node, fullHeight) : 0;
+  const overflow = old?.overflow ?? node.style.overflow;
   let animation = null, done = false;
   const finish = () => {
     if (done) return;
     done = true;
     animation?.cancel();
     node.hidden = !expanded;
-    node.style.removeProperty('overflow');
+    node.style.overflow = overflow;
     if (disclosures.get(node) === entry) disclosures.delete(node);
     running.delete(entry);
     node.removeAttribute('inert');
   };
-  const entry = { cancel() { if (done) return; done = true; animation?.cancel(); running.delete(entry); }, stop: finish };
+  const entry = { overflow, cancel() { if (done) return; done = true; animation?.cancel(); running.delete(entry); }, stop: finish };
   if (!motionAllowed() || !node.animate || !node.isConnected) { finish(); return; }
   if (!expanded) node.setAttribute('inert', '');
-  // Large algorithm grids fade; do not repeatedly lay out thousands of pixels.
-  const frames = Math.max(currentHeight, targetHeight) <= 900
-    ? [{ height: `${currentHeight}px`, opacity: currentOpacity }, { height: `${targetHeight}px`, opacity: expanded ? 1 : 0 }]
-    : [{ opacity: currentOpacity }, { opacity: expanded ? 1 : 0 }];
+  const frames = [{ height: `${startHeight}px` }, { height: `${targetHeight}px` }];
   node.style.overflow = 'hidden';
-  animation = node.animate(frames, { duration: MOTION.disclosure * getMotionSpeed(), easing: MOTION.stateEase });
+  const remaining = old ? Math.min(1, Math.abs(targetHeight - startHeight) / Math.max(disclosureTravel(node, fullHeight), 1)) : 1;
+  animation = node.animate(frames, { duration: MOTION.disclosure * remaining * getMotionSpeed(), easing: MOTION.stateEase, fill: 'both' });
   disclosures.set(node, entry); running.add(entry);
   animation.onfinish = finish;
   animation.oncancel = () => { running.delete(entry); };
@@ -125,10 +153,10 @@ export function setDetailsExpanded(node, expanded) {
   detailsStates.set(node, entry);
   if (!motionAllowed() || !node.animate || !node.isConnected) { entry.stop(); return; }
   node.style.overflow = 'hidden';
-  const frames = Math.max(height, target) <= 900
-    ? [{ height: `${height}px` }, { height: `${target}px` }]
-    : [{ opacity: 1 }, { opacity: expanded ? 1 : .5 }];
-  animation = node.animate(frames, { duration: MOTION.disclosure * getMotionSpeed(), easing: MOTION.stateEase, fill: 'both' });
+  const startHeight = disclosureTravel(node, height), targetHeight = expanded ? disclosureTravel(node, target) : target;
+  const remaining = old ? Math.min(1, Math.abs(targetHeight - startHeight) / Math.max(targetHeight, startHeight, 1)) : 1;
+  const frames = [{ height: `${startHeight}px` }, { height: `${targetHeight}px` }];
+  animation = node.animate(frames, { duration: MOTION.disclosure * remaining * getMotionSpeed(), easing: MOTION.stateEase, fill: 'both' });
   running.add(entry); animation.onfinish = () => entry.stop();
 }
 
@@ -147,8 +175,8 @@ export function initExpressiveMotion() {
   });
   const pressed = new Map();
   const eligible = target => {
-    const node = target?.closest?.(controls);
-    return node && !node.disabled && node.getAttribute('aria-disabled') !== 'true' ? node : null;
+    const node = target?.closest?.(controls) || target?.closest?.('label')?.control;
+    return node && !node.closest('[inert]') && !node.disabled && !node.matches(':disabled') && node.getAttribute('aria-disabled') !== 'true' ? node : null;
   };
   const clear = key => { const node = pressed.get(key); if (node) { pressed.delete(key); if (![...pressed.values()].includes(node)) node.removeAttribute('data-m3-pressed'); } };
   const clearAll = () => { for (const key of [...pressed.keys()]) clear(key); };
@@ -163,7 +191,7 @@ export function initExpressiveMotion() {
     if (node && !node.contains(event.relatedTarget)) clear(event.pointerId);
   }, true);
   document.addEventListener('keydown', event => {
-    if (event.repeat || event.isComposing || ![' ', 'Enter'].includes(event.key) || !event.target.matches?.('button, summary, [role="button"]')) return;
+    if (event.repeat || event.isComposing || ![' ', 'Enter'].includes(event.key) || !event.target.matches?.(controls)) return;
     const node = eligible(event.target); if (node) { pressed.set('keyboard', node); node.setAttribute('data-m3-pressed', 'true'); }
   }, true);
   document.addEventListener('keyup', () => clear('keyboard'), true);

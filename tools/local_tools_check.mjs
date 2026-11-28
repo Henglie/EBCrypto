@@ -12,7 +12,7 @@ const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 let checks = 0;
 function check(value, label) { assert(value, label); checks++; }
 check(typeof renderLocalToolsPage === 'function', 'actual ESM UI import');
-check(LOCAL_TOOL_CATALOG.length === 93 && new Set(LOCAL_TOOL_CATALOG.map(value => value.id)).size === 93, 'catalog IDs');
+check(LOCAL_TOOL_CATALOG.length === 97 && new Set(LOCAL_TOOL_CATALOG.map(value => value.id)).size === 97, 'catalog IDs');
 check(Object.keys(LOCAL_TOOL_MIRRORS).join() === 'default,tuna,aliyun,ustc,tencent', 'fixed mirror enums');
 check(Object.values(LOCAL_TOOLS_TEXT).every(value => value.length === 2), 'bilingual fallback keys');
 
@@ -106,7 +106,7 @@ try {
     window.view = window.ui.renderLocalToolsPage(document.getElementById('host'));
     await window.view.ready;
   });
-  check(await page.locator('.lt-card').count() === 93, 'no-bridge catalog visible');
+  check(await page.locator('.lt-card').count() === 97, 'no-bridge catalog visible');
   check((await page.locator('.lt-status').textContent()).includes('静态部署'), 'no-bridge explanation');
    check(await page.locator('.lt-action--primary:not([disabled])').count() === 0, 'static page has no enabled install controls');
   check(await page.locator('[data-tool-id="sage"] .lt-command-details').count() === 0, 'runtimes do not pretend to be installable from this page');
@@ -132,7 +132,7 @@ try {
     await window.view.ready;
   });
   check((await page.locator('.lt-status').textContent()).includes('静态部署'), 'legacy native bridge without new API degrades explicitly');
-  check(await page.locator('.lt-card').count() === 93, 'legacy native bridge keeps full catalog');
+  check(await page.locator('.lt-card').count() === 97, 'legacy native bridge keeps full catalog');
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.evaluate(async () => {
     document.documentElement.dir = 'ltr'; document.documentElement.lang = 'en';

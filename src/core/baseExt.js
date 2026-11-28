@@ -880,8 +880,11 @@ register({
 });
 register({
   id: "base64dict", cat: "base", name: "凯撒自定义字典 Base64", desc: "用 64 字符自定义字典替换标准 base64 字符",
+  metadataVersion: 1, actionKind: 'codec', actionVerbs: { encode: 'encode', decode: 'decode' },
+  tags: ['domain:encoding', 'data:bytes'],
   family: "base64", familyLabel: "base64dict",
-  params: [{ key: "key", label: "字典（64 字符）", type: "text", default: B64_STD, placeholder: B64_STD }],
+  params: [{ key: "key", label: "字典（64 字符）", type: "text", default: B64_STD, placeholder: B64_STD,
+    fileImport: { version: 1, format: 'text', maxBytes: 4096 } }],
   // encode 方向吃字节；decode 输入是字典替换后的 base64 文本，不吃字节。
   acceptsBytes: true, textTransit: true,
   encode: base64DictEncode, decode: base64DictDecode,

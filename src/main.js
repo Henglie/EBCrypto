@@ -3,6 +3,9 @@ import { literalMatcher, groupSingleCandidates } from "./core/magic/smartCandida
 import { createTargetEditor, renderCandidateRow, highlightResult } from "./ui/smartResultView.js";
 import { classifyResult } from "./core/resultTypes.js";
 import { renderResultActions } from "./ui/resultActions.js";
+import { localTokenizerPanel } from './ui/localTokenizerPanel.js';
+import { attachParameterHints } from './ui/parameterHints.js';
+import { operationTagItems, splitTagQuery, matchesTagQuery, renderOperationTags, updateOperationTags } from './ui/operationTags.js';
 import { resultSearchState } from "./ui/resultFilter.js";
 import { loadTargetConfig } from "./core/magic/signals.js";
 /*
@@ -45,17 +48,21 @@ import { HLSpring } from "./ui/spring.js"; // 弹簧动效内核（总开关 ebc
 import { initTopbarMenu } from "./ui/topbarMenu.js";
 import { initMotionPreferences } from "./ui/motionPreferences.js";
 import { initSharedControls } from "./ui/sharedControls.js";
+import { createPageTransition, setNavigationExpanded, resizeNavigation } from "./ui/navigationMotion.js";
+import { operationAction } from "./core/operationMetadata.js";
 import { attachOpWorkbench } from "./ui/opWorkbench.js";
 import { disposeSpecialWorkbenches } from "./ui/specialWorkbench.js";
 import { attachFieldTools } from "./ui/fieldTools.js";
 import { createOpFeedback } from "./ui/opFeedback.js";
+import { showToast, runControlAction } from './ui/controlFeedback.js';
+import { writeClipboardText } from './ui/clipboard.js';
 import { setupContinuousCorners } from "./ui/continuousCorners.js";
 import { initExpressiveMotion, finishExpressiveMotion, enterSurface, exitSurface } from "./ui/expressiveMotion.js";
 import { initOpLayout } from "./ui/layoutPreferences.js";
 import { attachFamilyOverflow } from "./ui/familyOverflow.js";
 import { createWorkspaceDrafts, newDraftIdentity } from "./ui/workspaceDrafts.js";
 // pinyinSearch（拼音全拼/首字母搜索兼容层，含 58KB 数据表）已改懒载，见 ensurePinyinSearch()，首屏闭包 -29KB gz
-import { FONT_PLANES, loadFontPlane, fontStatus, onFontStatusChange, humanSize, preloadAllPlanes } from "./ui/fontLoader.js";
+import { FONT_PLANES, loadFontPlane, fontStatus, onFontStatusChange, humanSize, preloadAllPlanes, prepareContentFont, waitForContentFont } from "./ui/fontLoader.js";
 import { CTF_HOT, CTF_HOT_META } from "./core/ctfPresets.js";
 import { eduContentReady, getEduSync, eduAliasesSync } from "./core/eduContent.defer.js"; // 科普数据懒加载门面（zh 分片 1.4MB 退出首屏关键路径）
 let eduContentSettled = false; // true = 懒加载已落定（成功或失败），renderEduCard 不再等待补渲
@@ -186,6 +193,8 @@ import { refreshMobileDrawerLabels } from "./ui/mobileDrawer.js"; // ≤860px �
 import { synonymsOf, expandAliases } from "./ui/searchSynonyms.js"; // 图像/视频/编码等同义词检索（只改检索，不改 op 名）
 import { exhaustiveDecode } from "./core/exhaustiveDecode.js"; // 穷举全解并入首页智能解码（末尾追加可折叠区）
 import { expandableInput, ensureExpStyles, openExpandModal } from "./ui/expandableInput.js";
+import { attachParameterField } from './ui/parameterField.js';
+import { parameterFilePolicy, decodeParameterFile } from './core/parameterFile.js';
 import { attachModalLifecycle, releaseAllModals, closeModalSurface } from "./ui/modalLifecycle.js"; // 密钥/IV/crib 可展开输入框 + 弹层样式注入
 import { decompileBytes, formatResult as formatDecompileResult } from "./core/exebridge.js"; // 拖入分派用
 // 以下模块已注册 op 且有 detect 的须排在下方 detectExt3/detectSupplement 之前，避免 detect 覆盖顺序错乱。
@@ -201,10 +210,11 @@ function _decodeUtf8Fatal(bytes) {
   return r.text;
 }
 
-// ---------- 启动加载屏（避免白屏，最早显示，纯文字+CSS 不依赖字库/图标）----
-// 模块 import 已同步完成到此，立即盖屏 → 启动尾部渐隐。
-showLoadingScreen();
-setLoadingProgress(30, "ui.loading.core");
+// 静态壳已可见。仅异步初始化确实等得久时盖屏，避免短启动也等一次完整的退场。
+const startupLoadingTimer = setTimeout(() => {
+  showLoadingScreen();
+  setLoadingProgress(60, "ui.loading.ui");
+}, 120);
 
 // ---------- DOM 句柄 ----------
 const $nav = document.getElementById("sidenav");
@@ -221,7 +231,6 @@ const state = {
  // 首页一把梭输入缓存（切到别的菜单再回首页，输入/工具栏不丢）
   home: { input: "", crib: "", intensive: false },
   _routing: false,      // 路由驱动渲染时置位，避免 selectOp 回写 hash 造成回环
-  _animatedCats: [],    // 已放过展开动画的分类集合，防 selectOp 重渲染时二级菜单动画重放
   ioFont: 17,           // IO 框字号（会话态，不持久化），A-/A+ 调节，范围 11-28（默认 17）
   navW: 0,              // 侧栏拖拽宽度（会话态，不持久化，0=用 CSS 默认）
 };
@@ -448,40 +457,19 @@ function attachEditorShortcuts(area, opts = {}) {
   });
 }
 
-let _toastTimer = null;
-function toast(msg) {
-  document.querySelector(".toast")?.remove();
-  const t = el("div", { class: "toast" }, msg);
-  document.body.append(t);
-  clearTimeout(_toastTimer);
-  _toastTimer = setTimeout(() => t.remove(), 2000);
-}
+function toast(msg) { return showToast(msg); }
 
 // ---- 一键解码结果卡通用件（只读 / 完整复制 / 出处 / 目录着色）----
-function copyPlainText(text, okMsg) {
-  const s = String(text == null ? "" : text);
-  const done = () => toast(okMsg || t("ui.toast.copiedResult"));
-  const fallback = () => {
-    try {
-      const ta = document.createElement("textarea");
-      ta.value = s;
-      ta.style.cssText = "position:fixed;left:-9999px;top:0";
-      document.body.append(ta);
-      ta.select();
-      document.execCommand("copy");
-      ta.remove();
-      done();
-    } catch { toast("复制失败：浏览器未授予剪贴板权限"); }
-  };
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(s).then(done, fallback);
-  } else fallback();
+function copyPlainText(text, okMsg, button) {
+  return runControlAction(button, () => writeClipboardText(text), {
+    success: okMsg || t('ui.toast.copiedResult'), failure: t('ui.qc.copyFail'),
+  });
 }
 
 function copyBtn(getText, label) {
   return el("button", {
     type: "button", class: "ok-copy-btn", title: label || t("ui.common.clickCopy"),
-    onclick: (e) => { e.stopPropagation(); copyPlainText(getText(), t("ui.toast.copiedResult")); },
+    onclick: (e) => { e.stopPropagation(); copyPlainText(getText(), t("ui.toast.copiedResult"), e.currentTarget); },
   }, msym("content_copy"), el("span", {}, label || t("ui.op.copy")));
 }
 
@@ -675,11 +663,10 @@ function navRail() {
 function isCountedOp(op) {
   return !!op && op.id !== "cryptoTryAll" && !op.__virtual && !op.virtual;
 }
-function renderNav() {
-  $nav.innerHTML = "";
+function renderNav(onlyCat = null) {
+  const host = onlyCat ? document.createDocumentFragment() : $nav;
+  if (!onlyCat) $nav.innerHTML = "";
   $nav.classList.toggle("collapsed", navRail());
- // 收起态清空动画追踪：下次展开任意分类都重新播入场动画
-  if (!state.expandedCats.length) state._animatedCats = [];
 
  // 折叠/展开开关（顶部）
   const toggle = el("div",
@@ -688,16 +675,18 @@ function renderNav() {
       onclick: toggleNav, ...keyBtn(toggleNav) },
     msym(navRail() ? "chevron_right" : "chevron_left"),
   );
-  $nav.append(toggle);
+  if (!onlyCat) host.append(toggle);
 
   let pluginGroupStarted = false;
   for (const cat of CATEGORIES) {
+    if (onlyCat && cat.id !== onlyCat) continue;
+    if (cat.id === 'teaching' && pluginGroupStarted) host.append(el('div', { class: 'nav-plugin-sep' }));
     if (cat.plugin && !pluginGroupStarted) {
       pluginGroupStarted = true;
-      $nav.append(el("div", { class: "nav-plugin-sep" }));
-      if (!navRail()) $nav.append(el("div", { class: "nav-plugin-title" }, String(getLocale()).toLowerCase().startsWith("zh") ? "扩展算法" : "Extension algorithms"));
+      host.append(el("div", { class: "nav-plugin-sep" }));
+      host.append(el("div", { class: "nav-plugin-title" }, String(getLocale()).toLowerCase().startsWith("zh") ? "扩展算法" : "Extension algorithms"));
     }
-    if (cat.id === "base") $nav.append(renderFavNav());
+    if (cat.id === "base" && !onlyCat) host.append(renderFavNav());
     const isHome = cat.id === "home";
     const count = isHome ? 0 : opsByCat(cat.id).filter(isCountedOp).length;
     const curCat = state.view === "op" ? getOp(state.opId)?.cat : (state.view === "home" ? "home" : null);
@@ -707,13 +696,14 @@ function renderNav() {
     const item = el("div",
       { class: "nav-item" + (active ? " on" : "") + (cat.pinned ? " pinned" : "") + (expanded ? " expanded" : "") + (cat.id.startsWith("bridge") ? " bridge" : ""),
         title: navRail() ? catName(cat) : "",
+        "data-nav-cat": cat.id, ...(isHome ? {} : { "aria-expanded": String(expanded) }),
         onclick: (e) => onNavClick(cat, e.currentTarget), ...keyBtn(() => onNavClick(cat)) },
       msym(cat.icon),
       el("span", { class: "nav-label" }, catName(cat)),
       count ? el("span", { class: "nav-count" }, String(count)) : null,
-      isHome || navRail() ? null : msym(expanded ? "expand_more" : "chevron_right", "nav-caret"),
+      isHome ? null : msym(expanded ? "expand_more" : "chevron_right", "nav-caret"),
     );
-    $nav.append(item);
+    host.append(item);
 
  // 配方链导航置顶项——紧贴「首页·一把梭」下方，与首页并列为顶级入口。
  // 配方链是多操作串联工作台（顶栏也有入口），这里给导航一个显眼置顶项，减少一次找。
@@ -726,7 +716,7 @@ function renderNav() {
         msym("account_tree"),
         el("span", { class: "nav-label" }, t("ui.nav.recipe")),
       );
-      $nav.append(recipeItem);
+      host.append(recipeItem);
 
  // 万能查看器导航置顶项（与智能解码并列置顶）。
       const inspectActive = state.view === "inspect";
@@ -737,7 +727,7 @@ function renderNav() {
         msym("visibility"),
         el("span", { class: "nav-label" }, t("ui.nav.inspect")),
       );
-      $nav.append(inspectItem);
+      host.append(inspectItem);
 
  // 编码图查询器导航置顶项（图形编码对照图鉴）。
       const codeimgActive = state.view === "codeimg";
@@ -748,7 +738,7 @@ function renderNav() {
         msym("menu_book"),
         el("span", { class: "nav-label" }, t("ui.nav.codeimg")),
       );
-      $nav.append(codeimgItem);
+      host.append(codeimgItem);
 
  // 快速换算导航置顶项（程序员进制联动 + 分类单位换算）。
       const quickconvActive = state.view === "quickconv";
@@ -759,15 +749,13 @@ function renderNav() {
         msym("calculate"),
         el("span", { class: "nav-label" }, t("ui.nav.quickconv")),
       );
-      $nav.append(quickconvItem);
+      host.append(quickconvItem);
 
     }
 
  // 二级菜单：展开态且非折叠时，列出该分类全部 op
     if (expanded) {
- // 仅「分类刚展开」那一刻放入场动画；已展开态下切 op（selectOp 重渲染）不重放，消除闪烁
-      const justOpened = !state._animatedCats.includes(cat.id);
-      const sub = el("div", { class: "nav-sub" + (justOpened ? " animate-in" : "") });
+      const sub = el("div", { class: "nav-sub" });
      // 算法族聚合（）：带 family 的 op 不逐条渲染，聚合为「族显示名 ×N」一条，
      // 点击进族内第一个 op（档位切换在工作区族滑块里做）。family 字段缺失时 famMap 为空，
      // 走原逐条渲染，零回归。无 family 的 op 渲染路径一字不动。
@@ -844,17 +832,18 @@ function renderNav() {
               try { e.dataTransfer.setData("text/plain", opName(op)); } catch { /* 忽略 */ }
             } },
           op.requiresBridge ? el("span", { class: "exe-badge" }, "EXE") : null,
+          op.tags?.includes('scope:local-python') ? el('span', { class: 'exe-badge python-badge', title: t('ui.op.localPython') }, 'Python') : null,
           el("span", { class: "nav-subitem-label" }, opName(op)),
         );
         sub.append(a);
         attachTouchDragToRecipe(a, () => op.id);
       }
-      $nav.append(sub);
-      if (!state._animatedCats.includes(cat.id)) state._animatedCats.push(cat.id); // 记录已放过动画的分类
+      host.append(sub);
     }
 
-    if (cat.pinned) $nav.append(el("div", { class: "nav-sep" }));
+    if (cat.pinned) host.append(el("div", { class: "nav-sep" }));
   }
+  if (onlyCat) return host.querySelector('.nav-sub');
 }
 
 let warnedFavoriteStorage = false;
@@ -891,9 +880,18 @@ function renderFavNav() {
   const expanded = state.expandedCats.includes("fav") && !navRail();
   const toggle = () => {
     if (navRail()) { if (ops.length) selectOp(ops[0].id); return; }
-    if (expanded) state.expandedCats = state.expandedCats.filter(id => id !== "fav");
+    const collapsing = state.expandedCats.includes('fav');
+    if (collapsing) state.expandedCats = state.expandedCats.filter(id => id !== "fav");
     else state.expandedCats.push("fav");
-    renderNav();
+    const item = $nav.querySelector('.nav-fav');
+    let sub = item.nextElementSibling;
+    if (!sub?.classList.contains('nav-sub')) {
+      sub = renderFavNav().querySelector('.nav-sub'); sub.hidden = true; item.after(sub);
+    }
+    item.classList.toggle('expanded', !collapsing);
+    item.setAttribute('aria-expanded', String(!collapsing));
+    if (collapsing && sub.contains(document.activeElement)) item.focus({ preventScroll: true });
+    setNavigationExpanded(sub, !collapsing);
   };
   fragment.append(el("div", {
     class: "nav-item nav-fav" + (expanded ? " expanded" : ""),
@@ -927,10 +925,27 @@ function renderFavNav() {
 }
 
 function toggleNav() {
+  resizeNavigation($nav, $ws, () => {
   state.navCollapsed = !state.navCollapsed;
   if (state.navCollapsed) state.expandedCats = []; // 折叠时收起所有二级
   try { localStorage.setItem("ebctf_nav_collapsed", state.navCollapsed ? "1" : "0"); } catch { /* 忽略 */ }
-  renderNav();
+  $nav.classList.toggle('collapsed', navRail());
+  const toggle = $nav.querySelector('.nav-toggle');
+  toggle.title = t(navRail() ? 'ui.nav.expand' : 'ui.nav.collapse');
+  toggle.setAttribute('aria-label', toggle.title);
+  toggle.replaceChildren(msym(navRail() ? 'chevron_right' : 'chevron_left'));
+  for (const item of $nav.querySelectorAll('.nav-item')) {
+    item.title = navRail() ? item.querySelector('.nav-label')?.textContent || '' : '';
+    if (state.navCollapsed && item.classList.contains('expanded')) {
+      item.classList.remove('expanded'); item.setAttribute('aria-expanded', 'false');
+      item.querySelector('.nav-caret')?.replaceWith(msym('chevron_right', 'nav-caret'));
+      const sub = item.nextElementSibling;
+      if (sub?.classList.contains('nav-sub')) {
+        setNavigationExpanded(sub, false, { immediate: true });
+      }
+    }
+  }
+  });
 }
 
 function onNavClick(cat, itemEl) {
@@ -946,58 +961,35 @@ function onNavClick(cat, itemEl) {
 
  // 展开态：点已展开的分类头 → 收起；否则展开。支持多个分类同时展开（非手风琴）。
   const collapsing = state.expandedCats.includes(cat.id);
-  // 减动效改由应用内开关（html.reduce-motion 类）驱动，不再读 OS 偏好——
-  // 部分 Windows 关闭「动画效果」会导致用户永远看不到动画（实机确诊，2026-09-09 产品裁决）
-  const noMotion = document.documentElement.classList.contains("reduce-motion");
-  const springOn = !noMotion && document.documentElement.classList.contains("spring-motion");
-  const sub = itemEl && itemEl.nextElementSibling;
-
-  if (collapsing) {
-    state.expandedCats = state.expandedCats.filter((c) => c !== cat.id);
-    // M3 高度收起动画（emphasized-accelerate）后再重渲染；无元素/减动效则立即重渲染
-    if (!noMotion && sub && sub.classList && sub.classList.contains("nav-sub")) {
-      if (springOn) {
-        // 弹簧收拉：高度仍走 CSS（弹簧内核无 height 属性），位移/透明度走弹簧
-        // （velocity carry——收拉途中反向点不跳变，安卓14 手感）；onRest+兜底双守卫防双渲染
-        sub.style.height = sub.scrollHeight + "px";
-        sub.style.transition = "height 250ms cubic-bezier(.3, 0, .8, .15)";
-        requestAnimationFrame(() => { sub.style.height = "0px"; });
-        let done = false;
-        const fin = () => { if (done) return; done = true; renderNav(); };
-        HLSpring.to(sub, { y: -8, opacity: 0 }, { preset: "dur250", onRest: () => fin() });
-        setTimeout(fin, 400);
-      } else {
-        sub.style.height = sub.scrollHeight + "px";
-        sub.style.transition = "height 250ms cubic-bezier(.3, 0, .8, .15), opacity 150ms linear";
-        requestAnimationFrame(() => { sub.style.height = "0px"; sub.style.opacity = "0"; });
-        setTimeout(renderNav, 250);
-      }
-    } else {
-      renderNav();
-    }
-    return;
+  if (collapsing) state.expandedCats = state.expandedCats.filter(c => c !== cat.id);
+  else state.expandedCats.push(cat.id);
+  const item = itemEl || [...$nav.querySelectorAll('[data-nav-cat]')].find(n => n.dataset.navCat === cat.id);
+  if (!item) return;
+  let sub = item.nextElementSibling;
+  if (!sub?.classList.contains('nav-sub')) {
+    sub = renderNav(cat.id); sub.hidden = true; item.after(sub);
   }
+  item.classList.toggle('expanded', !collapsing);
+  item.setAttribute('aria-expanded', String(!collapsing));
+  item.querySelector('.nav-caret')?.replaceWith(msym(collapsing ? 'chevron_right' : 'expand_more', 'nav-caret'));
+  if (collapsing && sub.contains(document.activeElement)) item.focus({ preventScroll: true });
+  setNavigationExpanded(sub, !collapsing);
+}
 
-  state.expandedCats = [...state.expandedCats, cat.id];
-  // ：renderNav 会重建整个导航 DOM，itemEl 随即脱离文档；先记序号，渲染后按序号取新元素
-  const navIdx = itemEl ? [...$nav.querySelectorAll(".nav-item")].indexOf(itemEl) : -1;
-  renderNav();
-  // M3 高度展开动画（emphasized-decelerate 400ms=M3 ¾ 档恰合 M3 long1 标准档；与原 fade/translate 入场叠加）
-  const newItem = navIdx >= 0 ? [...$nav.querySelectorAll(".nav-item")][navIdx] : null;
-  const sub2 = newItem && newItem.nextElementSibling;
-  if (!noMotion && sub2 && sub2.classList && sub2.classList.contains("nav-sub")) {
-    const h = sub2.scrollHeight;
-    sub2.style.transition = "none";
-    sub2.style.height = "0px";
-    if (springOn) HLSpring.set(sub2, { y: -8, opacity: 0 }); // 入场改弹簧（替换 .animate-in CSS 动画，CSS 侧已门控）
-    requestAnimationFrame(() => {
-      sub2.style.transition = "height 400ms cubic-bezier(.05, .7, .1, 1)";
-      sub2.style.height = h + "px";
-      if (springOn) HLSpring.to(sub2, { y: 0, opacity: 1 }, "dur250");
-      const done = () => { sub2.style.height = ""; sub2.style.transition = ""; };
-      sub2.addEventListener("transitionend", done, { once: true });
-      setTimeout(done, 500); // 兜底，防 transitionend 丢失导致高度卡死
-    });
+function syncOpNav(op) {
+  const item = [...$nav.querySelectorAll('[data-nav-cat]')].find(n => n.dataset.navCat === op.cat);
+  if (!item) { renderNav(); return; }
+  for (const node of $nav.querySelectorAll('.nav-item')) node.classList.toggle('on', node === item);
+  if (!navRail()) {
+    let sub = item.nextElementSibling;
+    if (!sub?.classList.contains('nav-sub')) { sub = renderNav(op.cat); item.after(sub); }
+    if (sub.hidden || sub.inert) setNavigationExpanded(sub, true);
+    item.classList.add('expanded'); item.setAttribute('aria-expanded', 'true');
+    item.querySelector('.nav-caret')?.replaceWith(msym('expand_more', 'nav-caret'));
+  }
+  for (const link of $nav.querySelectorAll('.nav-subitem')) {
+    const target = getOp(link.getAttribute('href')?.replace('#/op/', ''));
+    link.classList.toggle('on', target?.id === op.id || !!(link.classList.contains('nav-family') && op.family && target?.family === op.family));
   }
 }
 
@@ -1026,6 +1018,7 @@ function selectOp(id) {
  // 惰载：stub 未落地时先按需加载算法文件，就绪后重入（列表/搜索等元数据面不受影响）。
   // 先写 hash 表明意图；加载期间用户切走/选别的 op 时，旧续体不得把页面抢回来。
   if (op.__stub) {
+    workspaceTransition.finish();
     writeHash("#/op/" + id);
     ensureOp(id).then(() => { if (location.hash === "#/op/" + id) selectOp(id); }).catch((e) => toast(String((e && e.message) || e)));
     return;
@@ -1039,7 +1032,7 @@ function selectOp(id) {
  // 单向 run 工具无方向；双向的默认 decode（CTF 场景解码为主）
   state.dir = op.decode ? "decode" : (op.encode ? "encode" : "run");
   writeHash("#/op/" + id);   // 地址栏反映当前 op，可中键多开 / 刷新保持
-  renderNav();
+  syncOpNav(op);
   renderWorkspace();
 }
 
@@ -1146,7 +1139,7 @@ function applyAliasDirection(alias) {
   if (!op || op.__stub || state.opId !== alias.id) return;
   if (alias.dir && typeof op[alias.dir] === "function" && state.dir !== alias.dir) {
     state.dir = alias.dir;
-    updateDirSeg();
+    if (_wsView === 'op' && _wsOpId === alias.id && !$ws.inert) updateDirSeg();
   }
 }
 function selectOpFromRoute(id) {
@@ -1154,6 +1147,7 @@ function selectOpFromRoute(id) {
   if (!op) return;
   // 惰载：深链直达未加载 op 时先按需加载，就绪后重入；期间 hash 已变则不再抢回
   if (op.__stub) {
+    workspaceTransition.finish();
     ensureOp(id).then(() => { if (location.hash === "#/op/" + id) selectOpFromRoute(id); }).catch((e) => toast(String((e && e.message) || e)));
     return;
   }
@@ -1163,7 +1157,7 @@ function selectOpFromRoute(id) {
   state.params = defaultParams(op);
   if (!state.expandedCats.includes(op.cat)) state.expandedCats.push(op.cat);
   state.dir = op.decode ? "decode" : (op.encode ? "encode" : "run");
-  renderNav();
+  syncOpNav(op);
   renderWorkspace();
 }
 window.addEventListener("hashchange", () => {
@@ -1177,6 +1171,7 @@ let _wsView = null, _wsOpId = null;
 // 上次路由指纹（view/opId/hash）——弹层收尾只跟真实路由变化走，同视图重渲染不关闭。
 let _wsRouteKey = null;
 let disposeOpWorkbench = null;
+let mountedFamily = null;
 let _docTitleAll = false;
 function syncDocTitle() {
   const base = appDisplayName() || t("ui.brand.title");
@@ -1189,6 +1184,7 @@ function syncDocTitle() {
   }
 }
 function renderWorkspaceInner() {
+  const generation = _wsRenderGeneration;
   // 真实路由变化（hashchange / applyRoute 切换）才收尾 body 级弹层：走各弹层 onClose
   // （动画/objectURL），再兜底清掉未注册进生命周期的 .exp-overlay / .img-lightbox，
   // 避免旧弹窗叠在新页面上。同视图重渲染（语言切换、edu 懒加载等）保留活动弹窗/灯箱。
@@ -1223,17 +1219,9 @@ function renderWorkspaceInner() {
   // hex 满载可达 13.9 万节点，不释放则逛其他视图的整段时间不可回收）
   if (state.view !== "inspect") disposeInspectView();
   if (!(state.view === "op" && state.opId === "stegSolve")) disposeStegSolveView();
- // 真实视图切换（含 op→op）即取消在途重运算——此前取消仅运行卡按钮一处调用点，
- // 切页后结果无处落地但 Worker 继续满载至自然结束（Worker 池常驻复用，terminate 后惰性
- // 重建，无破坏性）。仅在 view/opId 变化时取消：视图内重渲染（edu 懒加载/语言切换等
- // 同 view 重渲）不触发，避免误杀。
-  if (state.view !== _wsView || state.opId !== _wsOpId) {
-    _convSeq++;
-    if (opRunBusy()) cancelOpRun();
-    if (state.view !== "home" && _activeFileCtrl) { _activeFileCtrl.cancelled = true; _activeFileCtrl = null; }
-    _wsView = state.view;
-    _wsOpId = state.opId;
-  }
+  // Job cancellation happens when the navigation intent is accepted, before exit.
+  _wsView = state.view;
+  _wsOpId = state.opId;
   // 结果目录挂在 body 上，不随 $ws.innerHTML 清空；离开首页/重渲染前必须显式销毁，
   // 否则旧目录会悬浮在别的页面上，且每次回首页都会多叠一个。
   {
@@ -1247,6 +1235,13 @@ function renderWorkspaceInner() {
   }
   disposeOpWorkbench?.();
   disposeOpWorkbench = null;
+  for (const area of $ws.querySelectorAll('.io-area, textarea')) area.__ioCoding?.destroy();
+  const nextOp = state.view === 'op' ? getOp(state.opId) : null;
+  if (mountedFamily && (mountedFamily.family !== nextOp?.family || mountedFamily.cat !== nextOp?.cat || mountedFamily.locale !== getLocale())) {
+    mountedFamily.dispose?.();
+    mountedFamily = null;
+  }
+  if (mountedFamily) mountedFamily.restoreFocus = mountedFamily.root.contains(document.activeElement);
   disposeSpecialWorkbenches();
   disposeCodeImageViewer();
   disposeRecipeView();
@@ -1259,13 +1254,13 @@ function renderWorkspaceInner() {
   if (state.view === "inspect") {
  // 懒载：首次切入才 import；import 完成时已切走则不渲染（竞态保护）
     return loadInspectView()
-      .then((m) => { if (state.view === "inspect") { m.restoreUniversalViewerDraft?.(savedDraft?.meta?.inspect); m.renderUniversalViewer($ws); } })
+      .then((m) => { if (state.view === "inspect" && generation === _wsRenderGeneration) { m.restoreUniversalViewerDraft?.(savedDraft?.meta?.inspect); m.renderUniversalViewer($ws); } })
       .catch((e) => { console.error("[inspect] 视图懒载失败：", e); });
   }
   if (state.view === "codeimg") return renderCodeImageViewer($ws);
   if (state.view === "quickconv") {
     return loadQuickConvView()
-      .then((m) => { if (state.view === "quickconv") { m.restoreQuickConvDraft?.(savedDraft?.meta?.quickconv); m.renderQuickConv($ws); } })
+      .then((m) => { if (state.view === "quickconv" && generation === _wsRenderGeneration) { m.restoreQuickConvDraft?.(savedDraft?.meta?.quickconv); m.renderQuickConv($ws); } })
       .catch((e) => { console.error("[quickconv] 视图懒载失败：", e); });
   }
   if (state.view === "about") return renderAbout($ws);
@@ -1286,14 +1281,55 @@ function renderWorkspaceInner() {
   return renderOp();
 }
 
-// 切页过渡（产品负责人 2026-09-13 二批反馈定稿：「不要弹动感，要从无到有的平滑过渡，动画要快，
-// 页面类的不要弹动」）：新内容渲染完成后容器纯淡入 150ms 无弹档——不加任何位移，杜绝弹跳感。
-// 同帧 set+to，初隐被重建内容遮住。仅 spring-motion 开时播；首屏不播；reduce-motion 下直切。
+// Page presentation is independent from job cancellation and draft ownership.
+const workspaceTransition = createPageTransition($ws);
 let _wsMotionSeen = false;
 let _wsRenderGeneration = 0;
 function renderWorkspace() {
   const first = !_wsMotionSeen;
   const generation = ++_wsRenderGeneration;
+  const changed = state.view !== _wsView || state.opId !== _wsOpId;
+  const previousOp = _wsView === 'op' ? getOp(_wsOpId) : null;
+  const nextOp = state.view === 'op' ? getOp(state.opId) : null;
+  const sameFamily = previousOp?.family && previousOp.family === nextOp?.family && previousOp.cat === nextOp.cat;
+  const operation = state.view === 'op' && _wsView === 'op' && changed && !sameFamily;
+  if (changed) {
+    workspaceDrafts.release();
+    _convSeq++;
+    clearTimeout(_paramConvertTimer);
+    if (opRunBusy()) cancelOpRun();
+    if (state.view !== 'home' && _activeFileCtrl) { _activeFileCtrl.cancelled = true; _activeFileCtrl = null; }
+    releaseAllModals();
+  }
+  _wsMotionSeen = true;
+  workspaceTransition.show(() => {
+    if (generation !== _wsRenderGeneration) return;
+    return renderWorkspaceContent(generation);
+  }, { operation, enter: !first && changed && !sameFamily, regions: workspaceMotionRegions });
+}
+function workspaceMotionRegions() {
+  return [...$ws.children].flatMap(node => {
+    // Stacked layouts reveal their vertical sections in order. The two desktop
+    // columns stay together, and input/output never animate independently.
+    if (node.matches('.op-workbench[data-layout="stack"]')) return [...node.children].filter(child => child.matches('.op-config, .op-data'));
+    if (node.matches('.plugin-page')) return [...node.children];
+    return [node];
+  });
+}
+function renderWorkspaceContent(generation) {
+  const draftKey = state.view === 'op' ? `op:${state.opId}` : state.view;
+  const draft = workspaceDrafts.get(draftKey);
+  const textLength = (draft?.areas || []).reduce((sum, area) => sum + (area.text?.length || 0), 0)
+    + Object.values(draft?.meta?.params || {}).reduce((sum, value) => sum + (typeof value === 'string' ? value.length : 0), 0);
+  // Small/empty views stay immediate. Only an existing large draft coordinates
+  // with the visual resource already loading; its full text is still restored.
+  const fontReady = textLength >= 256 * 1024 ? waitForContentFont() : null;
+  if (fontReady) return fontReady.then(() => {
+    if (generation === _wsRenderGeneration) return mountWorkspaceContent(generation);
+  });
+  return mountWorkspaceContent(generation);
+}
+function mountWorkspaceContent(generation) {
   const rendered = renderWorkspaceInner();
   const view = state.view, opId = state.opId, params = state.params;
   const bindDraft = () => {
@@ -1314,11 +1350,8 @@ function renderWorkspace() {
       };
     }, previousKeys);
   };
-  if (rendered?.then) rendered.then(bindDraft); else bindDraft();
-  _wsMotionSeen = true;
-  if (first || !document.documentElement.classList.contains("spring-motion")) return;
-  HLSpring.set($ws, { opacity: 0 });
-  HLSpring.to($ws, { opacity: 1 }, "dur150");
+  if (rendered?.then) return rendered.then(bindDraft);
+  bindDraft();
 }
 
 // 进入配方链视图
@@ -1383,9 +1416,11 @@ function goPlugins() {
 
 // 插件页渲染：懒加载面板 UI（不拖首屏），渲染进工作区容器。
 function renderPluginsView(host) {
-  import("./ui/pluginPanel.js")
-    .then(({ renderPluginsPage }) => renderPluginsPage(host))
+  const generation = _wsRenderGeneration;
+  return import("./ui/pluginPanel.js")
+    .then(({ renderPluginsPage }) => { if (state.view === 'plugins' && generation === _wsRenderGeneration) return renderPluginsPage(host); })
     .catch((e) => {
+      if (state.view !== 'plugins' || generation !== _wsRenderGeneration) return;
       host.append(el("p", { class: "plugin-empty" },
         t("ui.plugin.loadErr", e && e.message ? e.message : e)));
     });
@@ -3845,8 +3880,9 @@ function renderOp() {
     : null;
   const head = el("div", { class: "op-head" },
     el("div", { class: "op-title" }, msym(CATEGORIES.find((c) => c.id === op.cat)?.icon || "tag"),
-      op.requiresBridge ? el("span", { class: "exe-badge" }, "EXE") : null, opName(op), versionBadge),
-    opDescEl(op),
+      op.requiresBridge ? el("span", { class: "exe-badge" }, "EXE") : null,
+      op.tags?.includes('scope:local-python') ? el('span', { class: 'exe-badge python-badge' }, t('ui.op.localPython')) : null, opName(op), versionBadge),
+    opDescEl(op), renderOperationTags(op, state.params),
   );
   $ws.append(head);
 
@@ -3864,14 +3900,20 @@ function renderOp() {
     openFavMenu(event.clientX, event.clientY, { opId: op.id, onChange: favoritesChanged });
   });
 
- // 族滑块（）：当前 op 属于某算法族 → 标题下方、方向切换上方渲染族内档位条。
- // 每档 = 一个独立 op，点档位 = selectOp(该 op.id)，工作区（参数表/IO/产物/自定义开关）随
- // selectOp 全量重渲染——不引入任何新状态机。样式复用 dir-seg 的 on 态。
- // 族字段缺失（并行添加期间）或族内不足 2 档时不渲染，其余分支零改动。滑块在页面内，
- // 与侧栏/navRail 折叠态无关，窄屏照常渲染（dir-seg CSS 自带 flex-wrap）。
+ // Family selection keeps its controls and indicator alive while the operation's
+ // parameters and draft change. It is an in-page selection, not page navigation.
   if (op.family) {
     const famGrp = familyGroup(op.cat).find((g) => g.family === op.family);
     if (famGrp && famGrp.ops.length > 1) {
+      if (mountedFamily) {
+        const { root } = mountedFamily;
+        for (const button of root.querySelectorAll('[data-family-op]')) {
+          const selected = button.dataset.familyOp === op.id;
+          button.classList.toggle('on', selected);
+          button.setAttribute('aria-pressed', String(selected));
+        }
+        $ws.append(root);
+      } else {
       const famSeg = el("div", { class: "dir-seg fam-seg", role: "group", "aria-label": famGrp.name, "data-segment-key": `family:${op.family}`,
         oncontextmenu: e => showFavoriteMenu(e, { entries: famGrp.ops.map(m => ({ opId: m.id, label: opName(m) })) }) });
      // 滚动位置记忆：任何来源的滚动（拖条/滚轮/点档）都实时入 Map，重渲染后恢复
@@ -3880,11 +3922,12 @@ function renderOp() {
         const lk = "fam.lbl." + (m.familyLabel || m.id);
         const lv = famLblText(lk); // 缺 key 回退 key 本身 → 再回退本地兜底表 → familyLabel 原值
         famSeg.append(el("button",
-          { class: m.id === op.id ? "on" : "", type: "button", "aria-pressed": String(m.id === op.id),
-            onclick: () => { if (m.id !== op.id) selectOp(m.id); } },
+          { class: m.id === op.id ? "on" : "", type: "button", "aria-pressed": String(m.id === op.id), "data-family-op": m.id,
+            onclick: () => { if (m.id !== state.opId) selectOp(m.id); } },
           lv === lk ? (m.familyLabel || m.id) : lv));
       }
       $ws.append(famSeg);
+      mountedFamily = { root: famSeg, family: op.family, cat: op.cat, locale: getLocale(), dispose: null };
      // 恢复横向滚动位置 + 选中档滚入可视缘（不 scrollIntoView——那会连页面一起滚）
       const savedScroll = _famSegScroll.get(op.family);
       if (savedScroll != null) {
@@ -3896,17 +3939,18 @@ function renderOp() {
           else if (x1 > famSeg.scrollLeft + famSeg.clientWidth - 4) famSeg.scrollLeft = x1 - famSeg.clientWidth + 4;
         }
       }
+      }
     }
   }
 
   // StegSolve 独立 op：不再挂首页一把梭，改为专用交互页面（对齐 jar 菜单/操作）。
   if (op.id === "stegSolve") {
-    loadStegSolvePage()
+    const generation = _wsRenderGeneration;
+    return loadStegSolvePage()
       .then((m) => {
-        if (state.view === "op" && state.opId === "stegSolve") m.renderStegSolvePage($ws, op);
+        if (state.view === "op" && state.opId === "stegSolve" && generation === _wsRenderGeneration) m.renderStegSolvePage($ws, op);
       })
       .catch((e) => toast("StegSolve 页面加载失败：" + ((e && e.message) || e)));
-    return;
   }
 
   // exe 型 op（requiresBridge）：无编解码语义，点即启动本机 exe / 跑 CLI。
@@ -3935,8 +3979,8 @@ function renderOp() {
    const isDual = op.encode && op.decode;
    if (isDual) {
      const seg = el("div", { class: "dir-seg" },
-         el("button", { class: state.dir === "encode" ? "on" : "", onclick: () => { state.dir = "encode"; updateDirSeg(); convert(); } }, t("ui.op.encode")),
-         el("button", { class: state.dir === "decode" ? "on" : "", onclick: () => { state.dir = "decode"; updateDirSeg(); convert(); } }, t("ui.op.decode")),
+         el("button", { class: state.dir === "encode" ? "on" : "", onclick: () => { state.dir = "encode"; updateDirSeg(); convert(); } }, operationLabel(op, 'encode', state.params)),
+         el("button", { class: state.dir === "decode" ? "on" : "", onclick: () => { state.dir = "decode"; updateDirSeg(); convert(); } }, operationLabel(op, 'decode', state.params)),
     );
     seg.id = "dirSeg";
     config.append(seg);
@@ -3980,6 +4024,9 @@ function renderOp() {
   const outputCodingMount = el("div", { class: "io-coding-mount", "data-scope": "output" });
   paramBar.append(el("div", { class: "io-coding-settings" }, inputCodingMount, outputCodingMount));
   config.append(paramBar);
+  if (op.tags?.includes('scope:local-python')) config.insertBefore(localTokenizerPanel({
+    controls: key => paramBar.querySelector('#p_' + key), read: () => state.params,
+  }), paramBar);
 
  // 增强随机安全（每 op 内嵌勾选框，默认不勾）。
  // 只对「会取随机字节」的 op 显示（白名单见 core/randOps.js）——Base64/摩斯/哈希等
@@ -4096,9 +4143,10 @@ function renderOp() {
 
  // 转换动作条：显式「转换/一键解码」按钮，不监听 input 实时跑。
   // encode-only 的按钮此前一律写「解码」（qrGen 实际在编码），按真实方向取文案。
-   const actLabel = isDual || op.run ? t("ui.op.convert")
-     : (op.decode ? t("ui.op.decode") : t("ui.op.encode"));
-   const runAct = el("button", { class: "act-btn primary", type: "button", "aria-keyshortcuts": "Control+Enter Meta+Enter" }, msym(isDual ? "sync_alt" : "bolt"), " " + actLabel);
+   const actionDirection = isDual ? state.dir : op.run ? 'run' : op.decode ? 'decode' : 'encode';
+   const actLabel = operationLabel(op, actionDirection, state.params, isDual || op.run ? 'ui.op.convert' : undefined);
+   const runAct = el("button", { class: "act-btn primary", type: "button", "aria-keyshortcuts": "Control+Enter Meta+Enter" },
+     msym(isDual ? "sync_alt" : "bolt"), el('span', { 'data-operation-action': '' }, actLabel));
   runAct.addEventListener("click", async () => {
     clearTimeout(_paramConvertTimer);
     runAct.classList.remove("pending-run"); // 惰执行 pending 高亮：用户已显式执行，撤掉呼吸提示
@@ -4107,7 +4155,8 @@ function renderOp() {
    // system 档 —— 违反「禁静默降级」）。此处是唯一的 Worker 入口，加档位守卫即可全覆盖。
     const customImpl = getCustomImpl(op.id);
     const useCustomImpl = customImpl && customImpl.enabled && customImpl.code && customImpl.code.trim();
-    if (isExplicitRunOp(op.id) && op.run && !op.requiresBridge && currentRandMode() === RAND_MODES.SYSTEM && !useCustomImpl) {
+    if (isExplicitRunOp(op.id) && (op.run || op.requiresWorker) && !op.requiresBridge
+      && (op.requiresWorker || currentRandMode() === RAND_MODES.SYSTEM) && !useCustomImpl) {
       const outArea = document.getElementById("ioOut");
       const mediaBox = document.getElementById("ioOutMedia");
       if (!outArea) { convert(); return; }
@@ -4170,7 +4219,8 @@ function renderOp() {
    // 图像惰执行 op（canvas 重算系）：拖入/选文件/快捷键等自动路径不跑——填好输入后
    // 输出区放「待执行」提示 + 转换按钮呼吸高亮，点按钮才执行（恒烈 2026-10-12）。
     if (isLazyRunOp(op.id)) { markPendingRun(); return; }
-    if (isExplicitRunOp(op.id) && op.run && !op.requiresBridge && currentRandMode() === RAND_MODES.SYSTEM) runAct.click();
+    if (isExplicitRunOp(op.id) && (op.run || op.requiresWorker) && !op.requiresBridge
+      && (op.requiresWorker || currentRandMode() === RAND_MODES.SYSTEM)) runAct.click();
     else convert();
   }
  // 惰执行 pending 态：输出区占位 + 转换按钮高亮；点击按钮（runAct click）时清除。
@@ -4274,7 +4324,14 @@ function renderOp() {
         el("div", { class: "io-pane-tools", onfocusin: keepToolVisible },
           hasFields ? null : toolBtn("undo", t("ui.op.undo"), () => inArea.__editHistory?.undo()),
           hasFields ? null : toolBtn("redo", t("ui.op.redo"), () => inArea.__editHistory?.redo()),
-          hasFields ? null : toolBtn("content_paste", t("ui.op.paste"), async () => { try { inArea.value = await navigator.clipboard.readText(); invalidateFileBytes(inArea); outArea.__opFeedback?.markStale(); } catch { toast(t("ui.toast.clipFail")); } }),
+          hasFields ? null : toolBtn("content_paste", t("ui.op.paste"), event => {
+            const sequence = inArea._loadSeq, epoch = workspaceDrafts.epoch;
+            runControlAction(event.currentTarget, async () => {
+              const value = await navigator.clipboard.readText();
+              if (!inArea.isConnected || sequence !== inArea._loadSeq || epoch !== workspaceDrafts.epoch) return false;
+              inArea.value = value; invalidateFileBytes(inArea); outArea.__opFeedback?.markStale();
+            }, { failure: t('ui.toast.clipFail') });
+          }),
           hasFields ? null : toolBtn("cloud_upload", t("ui.op.pickFile"), () => pickFileIntoArea(inArea, triggerConvert)),
           toolBtn("delete", t("ui.op.clear"), clearAll),
           extraInputTools,
@@ -4288,7 +4345,7 @@ function renderOp() {
     el("div", { class: "io-pane io-pane-output" },
       createIoEditorFrame(t('ui.op.outTitle'),
         el("div", { class: "io-pane-tools", onfocusin: keepToolVisible },
-          toolBtn("content_copy", t("ui.op.copy"), () => { navigator.clipboard?.writeText(outAreaFullText(outArea)); toast(t("ui.toast.copied")); }),
+          toolBtn("content_copy", t("ui.op.copy"), event => copyPlainText(outAreaFullText(outArea), t('ui.toast.copied'), event.currentTarget)),
           toolBtn("download", t("ui.op.export"), () => exportTextAsFile(outAreaFullText(outArea))),
           extraOutputTools,
         ),
@@ -4372,9 +4429,14 @@ function renderOp() {
 
   const stopWorkbench = attachOpWorkbench(workbench);
   const family = config.querySelector(".fam-seg");
-  const stopFamily = family ? attachFamilyOverflow(family, { moreLabel: t("ui.workbench.moreAlgorithms"), ariaLabel: family.getAttribute("aria-label") }) : null;
-  disposeOpWorkbench = () => { feedback.dispose(); stopFamily?.(); stopWorkbench(); };
-  if (inArea.isConnected && !family?.contains(document.activeElement)) inArea.focus({ preventScroll: true });
+  if (family && !mountedFamily.dispose) mountedFamily.dispose = attachFamilyOverflow(family, { moreLabel: t("ui.workbench.moreAlgorithms"), ariaLabel: family.getAttribute("aria-label") });
+  disposeOpWorkbench = () => { feedback.dispose(); stopWorkbench(); };
+  if (family && mountedFamily.restoreFocus) {
+    mountedFamily.restoreFocus = false;
+    requestAnimationFrame(() => {
+      if (family.isConnected) [...family.querySelectorAll('button.on')].find(button => !button.hidden)?.focus({ preventScroll: true });
+    });
+  } else if (inArea.isConnected && !family?.contains(document.activeElement)) inArea.focus({ preventScroll: true });
 }
 
 // ---- exe 型 op 渲染（requiresBridge）----
@@ -4424,7 +4486,7 @@ function renderExeOp(op) {
       el("div", { class: "io-pane-head" },
         el("span", { class: "io-pane-title" }, t("ui.op.launchResult")),
         el("div", { class: "io-pane-tools" },
-          toolBtn("content_copy", t("ui.op.copy"), () => { navigator.clipboard?.writeText(resultArea.value); toast(t("ui.toast.copied")); }),
+          toolBtn("content_copy", t("ui.op.copy"), event => copyPlainText(resultArea.value, t('ui.toast.copied'), event.currentTarget)),
         ),
       ),
       resultArea,
@@ -4636,7 +4698,8 @@ function renderEduCard(opId) {
     section("ui.edu.aka", chips);
   }
 
-  $ws.append(card);
+  const previous = $ws.querySelector(':scope > .edu-card');
+  if (previous) previous.replaceWith(card); else $ws.append(card);
  // 懒加载渲染公式（异步；KaTeX 缺失时降级为原始 TeX，不报错）
   renderMathIn(card);
 }
@@ -4709,7 +4772,7 @@ function renderCryptoTryAll(op) {
         const card = el("div",
           { class: "onekey-card" + (c.matchesCrib ? " crib-hit" : ""),
             title: t("ui.op.copy"),
-            onclick: () => { navigator.clipboard?.writeText(c.plaintext); toast(t("ui.toast.copiedResult")); } },
+            onclick: event => copyPlainText(c.plaintext, t('ui.toast.copiedResult'), event.currentTarget) },
           el("div", { class: "ok-name" }, algoLabel + "　·　" + t("ui.home.confidence") + " " + (c.confidence * 100).toFixed(0) + "%" + cribTag),
           valEl,
         );
@@ -4746,6 +4809,7 @@ function midBtn(icon, title, onclick, primary) {
 }
 
 function updateDirSeg() {
+  updateOperationLabels();
   const seg = document.getElementById("dirSeg");
   if (!seg) return;
   const [enc, dec] = seg.querySelectorAll("button");
@@ -4757,22 +4821,25 @@ function updateDirSeg() {
   // The shared segmented controller observes selection and updates its indicator.
 }
 
-function attachTextFileDrop(target, apply, accept) {
-  const over = (e) => { e.preventDefault(); target.classList.add("dragover"); };
-  const leave = () => target.classList.remove("dragover");
-  const drop = (e) => {
-    e.preventDefault();
-    target.classList.remove("dragover");
-    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-    if (!f) return;
-    const rd = new FileReader();
-    rd.onload = () => apply(String(rd.result || ""));
-    rd.readAsText(f);
-  };
-  target.addEventListener("dragover", over);
-  target.addEventListener("dragleave", leave);
-  target.addEventListener("drop", drop);
-  return target;
+function operationLabel(op, direction, params, fallback) {
+  const verb = operationAction(op, direction, params);
+  return t(verb ? `ui.action.${verb}` : fallback || (direction === 'run' ? 'ui.op.convert' : `ui.op.${direction}`));
+}
+
+function updateOperationLabels() {
+  if (state.view !== 'op') return;
+  const op = getOp(state.opId); if (!op) return;
+  updateOperationTags(document.querySelector('[data-op-tags]'), op, state.params);
+  const buttons = document.querySelectorAll('#dirSeg > button');
+  for (const [index, direction] of ['encode', 'decode'].entries()) {
+    const label = operationLabel(op, direction, state.params);
+    if (buttons[index] && buttons[index].textContent !== label) buttons[index].textContent = label;
+  }
+  const dual = op.encode && op.decode;
+  const direction = dual ? state.dir : op.run ? 'run' : op.decode ? 'decode' : 'encode';
+  const node = document.querySelector('[data-operation-action]');
+  const label = operationLabel(op, direction, state.params, dual || op.run ? 'ui.op.convert' : undefined);
+  if (node && node.textContent !== label) node.textContent = label;
 }
 
 const MASK_CSS_SUPPORTED = typeof document !== "undefined" && (() => {
@@ -4912,32 +4979,12 @@ function renderParam(op, d) {
     if (d.sensitive) applyMask(ta, true); // 敏感 textarea 初始遮罩（圆点，非模糊）
     attachEditHistory(ta);
     ta.addEventListener("input", () => { state.params[d.key] = ta.value; convert("param"); });
-    const setValue = (value) => { ta.value = value; state.params[d.key] = value; convert("param"); };
-    if (d.acceptFile) attachTextFileDrop(ta, setValue);
-    const btn = el("button", { type: "button", class: "exp-btn param-bigta-btn",
-      title: t("ui.expand.title"), "aria-label": t("ui.expand.title") }, msym("open_in_full"));
-    btn.addEventListener("click", () => {
-      openExpandModal(ta.value, value => {
-        setValue(value);
-      }, { modalTitle: plabel(d), cancelLabel: t("ui.expand.cancel"), saveLabel: t("ui.expand.save") });
-    });
     const box = el("div", { class: "param-bigbox" + (d.sensitive ? " secret-field" : "") }, ta, d.sensitive ? secretEyeButton(() => ta, () => wrap) : null);
-    if (d.acceptFile) {
-      const fi = el("input", { type: "file", accept: ".asc,.txt,.key,.pub,.gpg,text/plain" });
-      fi.style.display = "none";
-      fi.addEventListener("change", () => { const f = fi.files && fi.files[0]; if (f) { const rd = new FileReader(); rd.onload = () => setValue(String(rd.result || "")); rd.readAsText(f); } });
-      const pick = t("ui.op.pickFile");
-      const ub = el("button", { type: "button", class: "exp-btn param-bigta-btn", title: pick, "aria-label": pick }, msym("upload"));
-      ub.addEventListener("click", () => fi.click());
-      box.append(ub, fi);
-    }
-    box.append(btn);
     wrap.append(el("label", { for: id }, plabel(d)), box);
   } else if (d.type === "password") {
     const inp = makeMaskedInput({ id, placeholder: d.placeholder || "", autocomplete: "off", spellcheck: "false" });
     inp.value = state.params[d.key] ?? "";
     inp.addEventListener("input", () => { state.params[d.key] = inp.value; convert("param"); });
-    if (d.acceptFile) attachTextFileDrop(inp, (v) => { inp.value = v; state.params[d.key] = v; convert("param"); });
     wrap.append(el("label", { for: id }, plabel(d)),
       el("div", { class: "param-bigbox secret-field" }, inp, secretEyeButton(() => inp, () => wrap)));
   } else if (d.type === "image") {
@@ -4965,12 +5012,13 @@ function renderParam(op, d) {
       if (f) setFrom(f);
     });
     wrap.append(el("label", { for: id }, plabel(d)), el("div", { class: "param-bigbox" }, inp, btn), fi);
-  } else if (EXPANDABLE_KEYS.has(d.key)) {
+  } else if (d.ui === 'expandable' || EXPANDABLE_KEYS.has(d.key)) {
  // 密钥/IV/字典/替换表/crib 等长文本，用可展开输入框（加宽 + 展开 modal）
     const box = expandableInput({
       id, type: "text", value: state.params[d.key] ?? "", placeholder: d.placeholder || "",
       title: t("ui.expand.title"), modalTitle: plabel(d),
       cancelLabel: t("ui.expand.cancel"), saveLabel: t("ui.expand.save"),
+      showExpandButton: false,
       onInput: (v) => { state.params[d.key] = v; convert("param"); },
     });
     const expInput = box.querySelector(".exp-input");
@@ -4993,7 +5041,6 @@ function renderParam(op, d) {
       ? makeMaskedInput({ id, inputmode: numericSecret ? "numeric" : "text", placeholder: d.placeholder || "", autocomplete: "off", spellcheck: "false" })
       : el("input", { type: "text", inputmode: numericSecret ? "numeric" : "text", id, placeholder: d.placeholder || "", autocomplete: "on", spellcheck: "false" });
     inp.value = state.params[d.key] ?? "";
-    if (d.acceptFile) attachTextFileDrop(inp, (v) => { inp.value = v; state.params[d.key] = v; convert("param"); });
     inp.addEventListener("input", () => { state.params[d.key] = d.type === "number" ? Number(inp.value) : inp.value; convert("param"); });
     let dl = null;
     if (Array.isArray(d.datalist) && d.datalist.length) {
@@ -5015,10 +5062,11 @@ function renderParam(op, d) {
           } catch (e) { toast(t("ui.op.localFontsFail").replace("{0}", String(e && e.message || e))); }
         });
         wrap.append(el("label", { for: id }, plabel(d)), el("div", { class: "param-bigbox" }, inp, fb, dl));
-        return wrap;
       }
     }
-    if (maskText || numericSecret) {
+    if (inp.parentElement) {
+      // Local-font selection already mounted this field and its accessory.
+    } else if (maskText || numericSecret) {
       wrap.append(el("label", { for: id }, plabel(d)), el("div", { class: "param-bigbox secret-field" }, inp, secretEyeButton(() => inp, () => wrap, { defaultHidden: true })));
     } else if (revealText) {
       wrap.append(el("label", { for: id }, plabel(d)), el("div", { class: "param-bigbox secret-field" }, inp, secretEyeButton(() => inp, () => wrap, { defaultHidden: false })));
@@ -5026,6 +5074,18 @@ function renderParam(op, d) {
       wrap.append(el("label", { for: id }, plabel(d)), inp);
     }
     if (dl) wrap.append(dl);
+  }
+  const file = parameterFilePolicy(d);
+  const input = wrap.querySelector(`#${CSS.escape(id)}`);
+  attachParameterHints(wrap, input, { label: plabel(d), hint: d.hint || d.description || '' });
+  if (input && ['text', 'password', 'textarea'].includes(d.type || 'text')) {
+    const expand = true;
+    if (file || expand) attachParameterField(input, {
+      container: input.closest('.param-bigbox') || input.closest('.exp-wrap') || input, expand, file,
+      title: plabel(d), text: key => t(`ui.parameterFile.${key}`), openEditor: openExpandModal,
+      getContext: () => `${state.view}/${state.opId}/${state.dir}/${_wsRenderGeneration}/${state.params.mode ?? ''}/${state.params[file?.rawEncodingParam] ?? ''}`,
+      parseFile: (bytes, options) => decodeParameterFile(bytes, file, { ...options, encoding: state.params[file?.rawEncodingParam] || 'utf8' }),
+    });
   }
   return wrap;
 }
@@ -5111,6 +5171,7 @@ function rerenderOpOutput() {
 }
 
 async function convert(src) {
+  updateOperationLabels();
   if (src !== "param") clearTimeout(_paramConvertTimer);
   // 所有参数框的自动路径统一防抖；显式按钮/Ctrl+Enter 不走这里。
   if (src === "param" && !_paramFlush) { scheduleParamConvert(); return; }
@@ -5783,18 +5844,19 @@ function buildSearchIndex() {
     const hay = [nm, ...aka, ds, op.id, op.cat, catNameText, famName, famLbl, ...pyKeys].join("").toLowerCase();
  // name 保持 op 原名：评分（名称前缀命中）与短名优先 tie-break 不受族名影响，保守零回归；
  // 族显示名只用于结果渲染（r.famName → 「族名 - op名」）与所属族标注。
-    idx.push({ id: op.id, name: nm, desc: ds, cat: op.cat, aka, famName, hay, py: pyKeys });
+    idx.push({ id: op.id, name: nm, desc: ds, cat: op.cat, aka, famName, hay, py: pyKeys, tags: operationTagItems(op) });
   }
   return idx;
 }
 function searchOps(q) {
   if (!_searchIndex) _searchIndex = buildSearchIndex();
+  const tagQuery = splitTagQuery(q);
   // 中英/中数混写断开：图片base64 → 图片 base64；base64解码 → base64 解码。
   // 否则整串会被当成一个 term，与「图片转 Base64」里的空格对不上。
-  const query = q.trim().toLowerCase()
+  const query = tagQuery.text.toLowerCase()
     .replace(/([一-鿿])([a-z0-9])/g, "$1 $2")
     .replace(/([a-z0-9])([一-鿿])/g, "$1 $2");
-  if (!query) return [];
+  if (!query && !tagQuery.tags.length) return [];
  // 支持空格分词：全部词都命中才算（AND）
  // P0：剥离查询中的动作词（「3DES 解密」「JWT 伪造」「base58解码」→ 算法本体）。
  // 动作词不承载算法身份，全库 aka 也不含（BASE_NOTES 历史防泛词滤除），不剥则系统性 0 命中。
@@ -5807,6 +5869,7 @@ function searchOps(q) {
   if (stripped.length) terms = stripped;
   const scored = [];
   for (const e of _searchIndex) {
+    if (!matchesTagQuery(e.tags, tagQuery.tags)) continue;
     let ok = true;
     let score = 0;
     for (const term of terms) {
@@ -5853,6 +5916,7 @@ function initOpSearch() {
   const input = document.getElementById("opSearchInput");
   const panel = document.getElementById("opSearchPanel");
   if (!input || !panel) return;
+  input.title = t('ui.tags.searchHelp');
 
   const closePanel = () => {
     input.setAttribute("aria-expanded", "false");
@@ -5908,6 +5972,7 @@ function initOpSearch() {
         oncontextmenu: e => showFavoriteMenu(e, { opId: r.id }) },
         el("div", { class: "op-search-item-main" },
           el("span", { class: "op-search-item-name" }, dispName),
+          getOp(r.id)?.tags?.includes('scope:local-python') ? el('span', { class: 'exe-badge python-badge', title: t('ui.op.localPython') }, 'Python') : null,
           el("span", { class: "op-search-item-cat" }, catNameById(r.cat)),
           isFavorite(r.id) ? el("span", { class: "op-search-item-fav", "aria-hidden": "true" }, msym("star")) : null,
         ),
@@ -6406,13 +6471,15 @@ function applyStaticI18n() {
   refreshMobileDrawerLabels();
 }
 
-// 语言切换 → 全量重渲染（顶栏静态文案 + 导航 + 当前工作区）。
-// 切到英文时懒加载英文科普层（首次 import，后续缓存）。
+// Late education data updates only its own card, preserving editors, current
+// control focus and in-flight work after the selected interface is ready.
+function loadEnglishEducation() {
+  import('./core/eduContent.en.js').then(() => {
+    if (getLocale() === 'en' && state.view === 'op' && _wsOpId === state.opId) renderEduCard(state.opId);
+  }).catch(e => console.warn('[edu-en] 英文科普层加载失败，回落中文科普：', e));
+}
 onLocaleChange((loc) => {
-  if (loc === "en") {
- // 英文科普层懒加载完成后再补一次渲染——否则本次切换的当前页 edu 因先渲染后注册而临时回落中文（P1 修复时实证的既有竞态）
-    import("./core/eduContent.en.js").then(() => renderWorkspace()).catch((e) => console.warn("[edu-en] 英文科普层加载失败，回落中文科普：", e)); // ：此静默曾掩盖 P1（分片语法错全包回落），保留回落行为只加可见性
-  }
+  if (loc === 'en') loadEnglishEducation();
   applyStaticI18n();
   renderNav();
   renderWorkspace();
@@ -6474,10 +6541,11 @@ try {
   }
 } catch { /* storage 被禁：默认不开启减动效，不白屏 */ }
 initPwa();
-// 加载屏遮白屏。模块顶层 import 已完成才执行到这，故进度从「初始化界面」起步。
-setLoadingProgress(60, "ui.loading.ui");
+prepareContentFont();
+// Resolve only the selected interface dictionary alongside draft restoration.
+// Optional education data remains outside the interactive startup boundary.
+const [, initialLocale] = await Promise.all([workspaceDrafts.ready, initLocale()]);
 applyStaticI18n();
-await workspaceDrafts.ready;
 initTopbar();
 initNavResizer();
 // 窄屏边界交叉时重渲导航：桌面 rail 态与窄屏完整抽屉态随视口宽度切换（navRail()），
@@ -6507,23 +6575,14 @@ loadLicense().then(async (lic) => {
  // 授权自带自定义软件名时刷新顶栏品牌与页面标题（启动时 license 已按内置名渲染过一遍）
   if (appDisplayName()) applyStaticI18n();
 }).catch(() => { /* 读取失败静默留开源默认 */ });
+clearTimeout(startupLoadingTimer);
 setLoadingProgress(100, "ui.loading.ready");
 hideLoadingScreen();
 // 首屏就绪后闲时预载热点批（CTF_HOT 命中源文件，不占首屏带宽）
 preloadIdle([...CTF_HOT].map(HOT_FILE_OF).filter(Boolean));
 // 空闲预热英文表（en 已改按需加载，不进主 bundle）：双语对照注解数秒内就绪。
 warmEnglish();
-// 持久化语言若是懒加载语言（非 zh）：首屏先用 zh 回退渲染，字典异步拉到后重渲染。
-// fire-and-forget，绝不阻塞启动（顶层 await 会中断后续按钮绑定，故不用）。
-// ⚠ 英文科普层必须在这里补载：它原先只在 onLocaleChange 里 import，而初始加载不触发该回调
-//   → 英文用户每次刷新都会看到中文科普（2026-10-11 实测：`ebctf_locale=en` 刷新后 rsaSign 科普仍为中文）。
-//   补上后与「切到英文」路径同口径：先等科普层注册完，再重渲染，避免先渲染后注册的竞态。
-initLocale().then(async (loc) => {
-  if (loc === "en") {
-    try { await import("./core/eduContent.en.js"); } catch (e) { console.warn("[edu-en] 英文科普层加载失败，回落中文科普：", e); }
-  }
-  if (loc && loc !== "zh") { applyStaticI18n(); renderNav(); renderWorkspace(); }
-}).catch(() => { /* 语言包加载失败静默留 zh 回退 */ });
+if (initialLocale === 'en') loadEnglishEducation();
 function HOT_FILE_OF(id) { return OP_FILE_MAP[id]; } // 热点 op → 源文件
 // 区分本地版 vs 服务器版。判据 = bridge 是否在线（GenericStart.py 本地部署会同进程自启桥）。
 // 本地版：桥在 → 页面加载完后后台渐进拉全量天珩 4 平面（补冷僻字，不阻塞首屏）。

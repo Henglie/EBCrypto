@@ -22,6 +22,7 @@
  * 返回的根节点带 dispose()：面板关闭后，迟到的执行结果不再写回界面。
  */
 import { BATCH_TASK_OPS, BATCH_TASK_LIMITS } from '../core/batchTaskContract.js';
+import { operationMetadata, operationAction } from '../core/operationMetadata.js';
 
 const FB = {
   title: 'CSV 批量任务',
@@ -153,6 +154,14 @@ export function batchCsvSection(ctx = {}) {
   }
 
   const schema = schemaForOp(op);
+  const semantics = operationMetadata(op);
+  if (semantics.status === 'declared') {
+    const labels = semantics.actions.map(({ direction }) => {
+      const verb = operationAction(op, direction);
+      return `${direction} = ${typeof c.t === 'function' ? c.t(`ui.action.${verb}`) : verb}`;
+    });
+    root.append(el('div', { class: 'bp-sub bp-csv-directions', text: labels.join(' · ') }));
+  }
   const acceptsBytes = op.acceptsBytes === true;
   const fileMap = new Map(); // 相对路径 → { bytes, name, mime }
   let fileBytes = 0;

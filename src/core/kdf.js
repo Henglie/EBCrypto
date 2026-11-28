@@ -94,6 +94,8 @@ const FORMAT_OPTIONS = [
 // ============ 注册 ============
 register({
   id: "pbkdf2", cat: "hash", name: "PBKDF2",
+  metadataVersion: 1, actionKind: 'derive', actionVerbs: { run: 'derive' },
+  tags: ['domain:cryptography', 'purpose:key-derivation'],
   desc: "PBKDF2 密钥派生（RFC 2898/8018，input=口令，输出 hex；CTF 高频）",
   params: [
     { key: "salt", label: "盐值 salt", type: "text", default: "", placeholder: "盐值" },
