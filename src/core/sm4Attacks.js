@@ -46,6 +46,11 @@ for (const [id, name, assumption] of [
   ["sm4CtrReuse", "SM4-CTR/OFB 密钥流复用攻击", "同一 SM4 key、相同 IV/计数器起点与流偏移；CTR/OFB raw ciphertext only"],
   ["zucNonceReuse", "ZUC 密钥流复用攻击", "同一 ZUC key+IV 与流偏移；raw ciphertext only"],
 ]) register({
+  family: "smAttacks", familyLabel: id,
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"recover"},
+  tags: ["domain:cryptography","data:bytes"],
   id, cat: "crypto", name, desc: `${assumption}。两条密文与一侧已知明文恢复另一侧覆盖字节；不恢复密钥，不验证 MAC。`, io: "text", autoRun: false,
   params: [
     { key: "cipher1", label: "已知明文对应密文（hex，无 tag）", type: "textarea", rows: 3, default: "" },
@@ -59,7 +64,13 @@ for (const [id, name, assumption] of [
   },
 });
 register({
-  id: "sm4CbcBitflip", cat: "crypto", name: "SM4-CBC 位翻转构造",
+  id: "sm4CbcBitflip",
+  family: "smAttacks", familyLabel: "sm4CbcBitflip",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography","data:bytes"],
+  cat: "crypto", name: "SM4-CBC 位翻转构造",
   desc: "已知一段明文，修改 IV 或前一密文块，构造同长度目标片段；无 MAC 的 CBC 才可用。修改非首块会破坏前一明文块。主输入 IV||ciphertext hex。", io: "text", autoRun: false,
   params: [
     { key: "known", label: "原明文片段（hex）", type: "text", default: "" },
@@ -72,7 +83,13 @@ register({
   },
 });
 register({
-  id: "sm4EcbCodebook", cat: "crypto", name: "SM4-ECB 已知明文码本攻击",
+  id: "sm4EcbCodebook",
+  family: "smAttacks", familyLabel: "sm4EcbCodebook",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"recover"},
+  tags: ["domain:cryptography","data:bytes"],
+  cat: "crypto", name: "SM4-ECB 已知明文码本攻击",
   desc: "同一密钥下，完整 16B 明密文块组成码本，恢复目标密文中的已知块。未匹配块保留未知，不推测密钥或未知字节。主输入目标密文 hex。", io: "text", autoRun: false,
   params: [{ key: "pairs", label: "每行 16B plaintextHex|ciphertextHex（同一 key）", type: "textarea", default: "", rows: 5 }],
   run(text, params = {}) {
@@ -83,7 +100,13 @@ register({
 });
 const gcm = getOp("gcmForbidden");
 register({
-  id: "sm4GcmForgery", cat: "crypto", name: "SM4-GCM nonce 重用认证伪造",
+  id: "sm4GcmForgery",
+  family: "smAttacks", familyLabel: "sm4GcmForgery",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography","data:bytes"],
+  cat: "crypto", name: "SM4-GCM nonce 重用认证伪造",
   desc: "同一 key+nonce 的至少两条 SM4-GCM 样本 aadHex|ctHex|tagHex，恢复 GHASH H 与认证掩码并伪造 tag；完整 16B tag，推荐第三条样本筛候选。不恢复 SM4 key。", io: "text", autoRun: false,
   params: gcm.params.filter(d => d.key !== "mode" && d.key !== "known").map(d => ({ ...d })),
   run(text, params = {}) {

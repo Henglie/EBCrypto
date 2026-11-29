@@ -69,6 +69,7 @@ const BASIS_CHAR = (b) => (b ? "×" : "+");
 
 register({
   id: "bb84Qkd",
+  family: "quantumSimulation", familyLabel: "bb84Qkd",
   cat: "modern",
   name: "BB84 量子密钥分发仿真",
   desc: "BB84 协议教学仿真（Bennett-Brassard 1984 / Gisin et al. 2002）：随机基矢发送-测量 → 基矢比对筛密 → 抽样估误码率检出窃听 → 剩余为最终密钥。支持信道误码率、Eve 截获-重发窃听率、可复现种子。Eve 全拦时筛后误码率 ≈ 25%",

@@ -28,6 +28,7 @@
 
 import { getCryptoTraits } from "./cryptoTraits.js";
 import { validateOperationMetadata } from "./operationMetadata.js";
+import { ioPresentationDeclaration } from './ioPresentation.js';
 
 // ---- 分类定义（左侧菜单分组，顺序即显示顺序） ----
 export const CATEGORIES = [
@@ -42,6 +43,7 @@ export const CATEGORIES = [
   { id: "block",   name: "现代密码·分组",   icon: "grid_view" },
   { id: "stream",  name: "现代密码·流",     icon: "waves" },
   { id: "asym",    name: "现代密码·非对称", icon: "key" },
+  { id: "zeroKnowledge", name: "零知识证明", icon: "verified_user" },
   { id: "lattice", name: "现代密码·格密码", icon: "grid_view" },
   { id: "postQuantum", name: "现代密码·后量子", icon: "vpn_key" },
   { id: "modern",  name: "现代密码·其他",   icon: "lock" },
@@ -61,7 +63,7 @@ export const CATEGORIES = [
   // 本地桥 4 个外部 exe 工具并入文件隐写并保留 requiresBridge（EXE 徽章）。
   { id: "stegoText", name: "文本隐写",     icon: "visibility_off" },
   { id: "stegoFile", name: "文件隐写",     icon: "visibility_off" },
-  { id: "teaching", name: "教学演示算法", icon: "history_edu" },
+  { id: "teaching", name: "教学演示", icon: "history_edu" },
 ];
 
 // 注册表本体。各算法模块 import register 往里塞。
@@ -111,6 +113,7 @@ const _catIds = new Set(CATEGORIES.map((c) => c.id));
 // Educational scope is an explicit author declaration, independent from the
 // operation name, cryptographic domain and available execution directions.
 function applyTeachingCategory(op) {
+  if (CATEGORIES.find(category => category.id === op.cat)?.plugin) return;
   if ([...(op.cryptoTags || []), ...(op.tags || [])].some(tag => tag === 'scope:education' || tag === 'scope:simulation')) {
     op.cat = 'teaching';
   }
@@ -137,6 +140,8 @@ export function seedStub(stub) {
   if (!stub || typeof stub.id !== "string" || !stub.id) {
     throw new Error(`stub 必须有非空字符串 id`);
   }
+  validateOperationMetadata(stub, { stub: true });
+  ioPresentationDeclaration(stub, { stub: true });
   // 真实 op 已先注册（如工具按序加载、Worker 全量路径）→ 无需 stub，静默跳过（任意加载序安全）
   const existed = _byId.get(stub.id);
   if (existed && !existed.__stub) return existed;
@@ -157,6 +162,8 @@ export function register(op) {
   if (!op || typeof op.id !== "string" || !op.id) {
     throw new Error(`op 必须有非空字符串 id`);
   }
+  validateOperationMetadata(op);
+  ioPresentationDeclaration(op);
   Object.assign(op, getCryptoTraits(op.id));
   validateOperationMetadata(op);
   applyTeachingCategory(op);
@@ -245,6 +252,8 @@ export function registerAlias(alias) {
   if (!alias || typeof alias.id !== "string" || !alias.id || typeof alias.aliasOf !== "string" || !alias.aliasOf) {
     throw new Error("别名必须有非空字符串 id 与 aliasOf");
   }
+  validateOperationMetadata(alias);
+  ioPresentationDeclaration(alias);
   const target = _byId.get(alias.aliasOf);
   if (!target || target.__stub) throw new Error(`别名 ${alias.id} 的承接算法未注册: ${alias.aliasOf}`);
   const existed = _byId.get(alias.id);
@@ -279,8 +288,8 @@ export function getOp(id) {
   return _aliases.get(id) || _byId.get(id) || (LEGACY_OP_IDS[id] && _byId.get(LEGACY_OP_IDS[id])) || undefined;
 }
 
-export function opsByCat(catId) {
-  return OPS.filter((o) => o.cat === catId);
+export function opsByCat(catId, { includeReferences = false } = {}) {
+  return OPS.filter((o) => o.cat === catId && (includeReferences || !o.referenceOnly));
 }
 
 // ============ 算法族（产品负责人 2026-09-03 拍板）============
@@ -317,9 +326,16 @@ export const FAMILY_NAMES = {
   jwe: "JWE",
   paseto: "PASETO",
   sm2: "SM2 国密",
+  smAttacks: "国密攻击 / SM · ZUC",
+  quantumSimulation: "量子仿真 / Quantum",
+  sstv: "SSTV",
+  piet: "Piet",
+  malbolge: "Malbolge",
   paillier: "Paillier 同态",
   dsa: "DSA",
   schnorr: "Schnorr",
+  schnorrZk: "Schnorr ZK",
+  dleqZk: "DLEQ",
   ed25519: "Ed25519",
   x25519: "X25519",
   sm9: "SM9 国密标识",
@@ -470,10 +486,8 @@ export function addCategory(cat) {
   if (_catIds.has(cat.id)) return CATEGORIES.find((c) => c.id === cat.id);
   // plugin: true 让 UI 把动态分类归入「插件算法」分区（内置分类无此标记）。
   const rec = { id: cat.id, name: cat.name || cat.id, icon: cat.icon || "extension", plugin: true };
-  // Educational demonstrations remain the final category, including when an
-  // extension adds categories after the initial registry has been created.
-  const teachingIndex = CATEGORIES.findIndex(category => category.id === 'teaching');
-  CATEGORIES.splice(teachingIndex < 0 ? CATEGORIES.length : teachingIndex, 0, rec);
+  // Educational demonstrations close the built-in section; extensions follow.
+  CATEGORIES.push(rec);
   _catIds.add(cat.id);
   return rec;
 }

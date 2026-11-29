@@ -82,7 +82,7 @@ function delimChar(name) {
   }
 }
 
-function randomIntegers(p) {
+function integerRequest(p) {
   const count = Math.max(1, Math.min(10000, Math.floor(Number(p && p.count) || 1)));
   const min = Math.ceil(Number(p && p.min != null ? p.min : 0));
   const max = Math.floor(Number(p && p.max != null ? p.max : 99));
@@ -94,16 +94,24 @@ function randomIntegers(p) {
   const range = BigInt(max) - minBig + 1n;
   if (range > MAX53) throw new Error("Range between Min and Max cannot be larger than `2^53`");
 
+  return { count, minBig, range };
+}
+
+function randomIntegers(p, request = integerRequest(p)) {
+  const { count, minBig, range } = request;
   const threshold = MAX53 - (MAX53 % range);
   const output = [];
   for (let i = 0; i < count; i++) {
     let v;
-    do {
+    let accepted = false;
+    for (let attempt = 0; attempt < 256; attempt++) {
       const buf = randomBytes(7);
       v = 0n;
       for (const b of buf) v = (v << 8n) | BigInt(b);
       v &= MAX53;
-    } while (v >= threshold);
+      if (v < threshold) { accepted = true; break; }
+    }
+    if (!accepted) throw new Error("Random integer rejection budget exhausted (256 attempts)");
     output.push(minBig + (v % range));
   }
 
@@ -120,8 +128,16 @@ async function randomSecureRun(_text, p) {
   if (req !== "inherit") {
     setRandConfig({ mode: req, seed: p && p.seed, endpoint: p && p.endpoint, auth: p && p.auth });
   }
-  if (p && p.genMode === "integers") return randomIntegers(p);
   const cfg = getRandConfig();
+  if (p && p.genMode === "integers") {
+    const request = integerRequest(p);
+    if (req !== "inherit" && cfg.mode === "server") {
+      const required = request.count * 7;
+      if (required > RAND_SERVER_MAX_BYTES) throw new Error("服务器整数请求超出单次随机池容量（最多146个）；Server integer request exceeds the single-pool capacity (maximum 146)");
+      await warmupServer({ count: Math.max(RAND_SERVER_DEFAULT_BYTES, required) });
+    }
+    return randomIntegers(p, request);
+  }
   const len = clampLen(p && p.length);
   const fmt = (p && p.format) === "base64" ? "base64" : "hex";
 

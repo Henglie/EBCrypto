@@ -2675,3 +2675,11 @@ export const COVERAGE_STATS = (() => {
   }
   return { entries: COVERAGE.length, byStatus, byCat, unique: { implemented: uniq.implemented.size, mapped: uniq.mapped.size, blocked: uniq.blocked.size } };
 })();
+
+// Related lookup/number-theory tools share navigation, with distinct callable IDs.
+const navigationFamilies = {"d4-number-sets":["numberFormats","classify"]};
+for (const op of OPS) {
+ const key = op.id.replace(/^dcode-extras-2026-10\//, '');
+ const group = navigationFamilies[key];
+ if (group) { op.family = group[0]; op.familyLabel = group[1]; op.cat = 'dcode-extras-2026-10/cat-math'; }
+}

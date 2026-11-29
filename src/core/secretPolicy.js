@@ -46,7 +46,9 @@ export const UNVERIFIED = Object.freeze([
   '已分享出去的旧链接中的明文密钥无法回收，是否需 UI 明示待裁决',
 ]);
 
-const POLICY_VERSION = 'secret-policy-v3';
+// OTP primary input is the shared secret; its result is a one-time password.
+export const SECRET_INPUT_OPS = Object.freeze(['hotp', 'totp']);
+const POLICY_VERSION = 'secret-policy-v4';
 export const policyVersion = () => POLICY_VERSION;
 
 function isPublicOkpJwk(value) {
@@ -87,6 +89,7 @@ function clearSecretArea(area) {
   area.rawBytes = null;
   area.rawId = null;
   area.rawFileName = null;
+  area.rawFileMime = null;
   area.filePlaceholder = false;
 }
 
@@ -123,7 +126,7 @@ export function isSensitiveParamKey(opId, key, sensitiveKeys = []) {
  */
 export function isResultSecretOp(opId, op) {
   const id = String(opId || '');
-  if (RESULT_SECRET_OPS.includes(id)) return true;
+  if (RESULT_SECRET_OPS.includes(id) || SECRET_INPUT_OPS.includes(id)) return true;
   return !!(op && op.familyLabel === 'keygen');
 }
 
@@ -226,8 +229,8 @@ export function sanitizeDraftRecord(record) {
   // 输出区文本：结果即秘密的 op 不自动落盘（显式下载/复制不受影响）。
   if (Array.isArray(clone.areas)) {
     for (const area of clone.areas) {
-      const secretInput = opId === 'jwkOkpImport' && /^ioIn(?::|$)/.test(area?.key || '')
-        && hasSecretInput(area);
+      const secretInput = /^ioIn(?::|$)/.test(area?.key || '')
+        && (SECRET_INPUT_OPS.includes(opId) || (opId === 'jwkOkpImport' && hasSecretInput(area)));
       if (area && typeof area.key === 'string' && ((resultSecret && /^ioOut/.test(area.key)) || secretInput)) {
         stripped.push({ path: `areas[${clone.areas.indexOf(area)}].text`, action: 'blanked' });
         clearSecretArea(area);

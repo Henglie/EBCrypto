@@ -203,6 +203,8 @@ import EDU_DATA_CONVERT from "./edu/edu-dataConvert.js"; // JSON / CSV / XML / Y
 import EDU_T760 from "./edu/edu-t760.js"; // bzip2Enc / extractAll
 import EDU_T711 from "./edu/edu-t711.js"; // Falcon keygen/sign
 import EDU_TEACH from "./edu/edu-teach.js"; // BFV/MPC/量子 教学三件
+import { ZK_EDU_ZH } from "./zkProofEducation.js";
+import { TEACHING_MARKUP } from "./teachingEducation.js";
 import EDU_T706 from "./edu/edu-t706.js";
 import EDU_T689T710 from "./edu/edu-t689t710.js";
 import EDU_T723 from "./edu/edu-t723.js";
@@ -384,6 +386,7 @@ const EDU = Object.assign(
   EDU_T760,
   EDU_T711,
   EDU_TEACH,
+  ZK_EDU_ZH,
   EDU_T706,
   EDU_T689T710,
   EDU_T723,
@@ -475,4 +478,5 @@ export function eduAliases() {
   return out;
 }
 
+for (const [id, supplement] of Object.entries(TEACHING_MARKUP)) if (EDU[id]) EDU[id] = { ...EDU[id], usage: EDU[id].usage + '\n\n' + supplement.zh };
 export default EDU;

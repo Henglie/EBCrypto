@@ -361,6 +361,7 @@ export function quantumRun(p) {
 
 register({
   id: "quantumToy",
+  family: "quantumSimulation", familyLabel: "quantumToy",
   cat: "modern",
   name: "量子算法玩具（Grover / Shor）",
   desc: "量子算法 statevector 教学模拟：grover 走完整的 H→oracle 相位翻转→扩散演化，逐轮打印命中概率并与理论最优轮数 round(π/(4θ)-1/2) 对拍（常用近似 ⌈π/4·√N⌉ 在小 N 会高估 1 轮）；shor 只做 N=15/21 的顺序查找切片（模幂置换 + DFT + 连分数），输出周期与因子并自证 p×q=N。教学演示，非生产级：n≤5、无噪声/退相干/纠错、模幂直接作用在状态向量上而非线路级分解，N 稍大即指数爆炸",

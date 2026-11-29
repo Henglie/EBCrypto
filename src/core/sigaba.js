@@ -266,6 +266,11 @@ function sigabaProcess(text, params = {}) {
 
 register({
   id: "sigaba",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"],
+
   cat: "classic",
   name: "SIGABA / ECM Mark II 密码机",
   desc: "美国二战 SIGABA：5 密码轮 + 5 控制轮 + 5 索引轮，15 转轮步进；加密/解密分向",

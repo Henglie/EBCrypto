@@ -122,6 +122,10 @@
         "workspaceDrafts",
         "clipboard"
       ]
+    },
+    "static-reference-page": {
+      "behavior": "Native document tables and anchor navigation; the application page transition owns presentation and no component timeline is added",
+      "modules": ["referenceTables"]
     }
   }
 }

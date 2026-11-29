@@ -103,7 +103,7 @@ function buildGroups() {
     if (cat.id === "home") continue;
     const catName = catNameOf(cat);
     const rows = [];
-    for (const op of opsByCat(cat.id)) {
+    for (const op of opsByCat(cat.id, { includeReferences: true })) {
       if (!isVisibleOp(op)) continue;
       const name = nameOf(op);
       const desc = descOf(op);

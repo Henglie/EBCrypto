@@ -769,6 +769,7 @@ const NTRU_FIELD_OPTIONS = [
 
 register({
   id: "ntruPack",
+  family: "ntru", familyLabel: "coefficientPack",
   cat: "asym",
   name: "NTRU 系数打包",
   desc: "把 NTRU（EESS #1 参数：ees401ep1/ees401ep2/ees439ep1/ees659ep1，N=401/439/659，q=2048）的一维系数数组按固定位宽打成 hex：q 系数 11 bit、三元系数 2 bit（-1 编码为 10），大端位流，尾部补 0；可选 1 字节参数集 tag。只是系数序列化，不实现 CCA-2/SVES。",
@@ -797,6 +798,7 @@ register({
 
 register({
   id: "ntruUnpack",
+  family: "ntru", familyLabel: "coefficientUnpack",
   cat: "asym",
   name: "NTRU 系数解包",
   desc: "NTRU 系数打包的逆操作：按参数集与系数域（11 bit q 系数 / 2 bit 三元系数）把 hex 还原为 N 个系数，校验精确长度、参数集 tag 与尾部填充位；遇到非法三元编码 11 或截断/多余字节直接报错。",

@@ -84,6 +84,11 @@ function toHex(b) { return Array.from(b).map((x) => x.toString(16).padStart(2, "
 
 register({
   id: "sha224",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:digest","data:bytes"],
+
   cat: "hash",
   name: "SHA-224",
   family: "sha",

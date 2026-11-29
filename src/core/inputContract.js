@@ -118,7 +118,7 @@ export function legacyInvocation(op, normalized) {
       if (value.kind === 'text') {
         if (value.encoding !== 'utf8') fail('INPUT_FIELD_ADAPTER', 'Field text is literal UTF-8; use a bytes slot or the inputEnc parameter');
         if (value.value !== '') slots[key] = { kind: 'text', value: value.value };
-      } else slots[key] = { kind: 'bytes', value: inputBytes(value.value) };
+      } else slots[key] = { kind: 'bytes', value: inputBytes(value.value), name: value.name, mime: value.mime };
     }
     if (own(slots, 'A') && (normalized.inputKind === 'bytes' || text !== '')) fail('INPUT_CONFLICT', 'Field A and the primary input cannot both be supplied');
     if (own(slots, 'B')) {

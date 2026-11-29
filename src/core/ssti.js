@@ -239,6 +239,11 @@ function sstiDetect(text) {
 // ============================================================
 register({
   id: "sstiKeyword",
+  metadataVersion: 1,
+  actionKind: "identify",
+  actionVerbs: {"run":"identify"},
+  tags: ["domain:forensics","purpose:identification","data:text"],
+
   cat: "analysis",
   name: "SSTI 关键字识别",
   desc: "服务端模板注入（SSTI）静态特征扫描：识别 Jinja2/Twig/FreeMarker/Velocity/Smarty 等引擎的模板定界符、经典 RCE 利用链关键字与 7*7 探测 payload，给出引擎推断。只识别不执行",

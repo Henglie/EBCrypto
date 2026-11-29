@@ -416,34 +416,59 @@ function protobufEncodeRun(text, p = {}) {
 
 // ============ 注册 ============
 register({
-  id: "cborEncode", cat: "data", name: "CBOR 编码",
+  id: "cborEncode",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"run":"encode"},
+  tags: ["domain:encoding","scope:format","data:bytes"],
+  cat: "data", name: "CBOR 编码",
   acceptsBytes: true,
   desc: "JSON → CBOR 二进制（RFC 8949：null/bool/uint/negint/float/string/array/map；浮点一律 float64；不做 indefinite/tag）",
   params: [OUT_ENC_PARAM],
   run: cborEncodeRun,
 });
 register({
-  id: "msgpackEncode", cat: "data", name: "MessagePack 编码",
+  id: "msgpackEncode",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"run":"encode"},
+  tags: ["domain:encoding","scope:format","data:bytes"],
+  cat: "data", name: "MessagePack 编码",
   acceptsBytes: true,
   desc: "JSON → MessagePack 二进制（nil/bool/int/float/str/bin/array/map，整数按最小宽度）",
   params: [OUT_ENC_PARAM],
   run: msgpackEncodeRun,
 });
 register({
-  id: "bsonSerialize", cat: "data", name: "BSON 序列化",
+  id: "bsonSerialize",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"run":"encode"},
+  tags: ["domain:encoding","scope:format","data:bytes"],
+  cat: "data", name: "BSON 序列化",
   acceptsBytes: true,
   desc: "JSON → BSON 文档（document/array/string/int32/int64/double/bool/null；ObjectId 等未实现）",
   params: [OUT_ENC_PARAM],
   run: bsonSerializeRun,
 });
 register({
-  id: "phpSerializeGenerate", cat: "data", name: "PHP serialize 生成",
+  id: "phpSerializeGenerate",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"run":"encode"},
+  tags: ["domain:encoding","scope:format","data:text"],
+  cat: "data", name: "PHP serialize 生成",
   desc: "JSON → PHP serialize() 字符串（N/b/i/d/s/a；JSON 数组→list、对象→map；O/C/r/R 不出站）",
   params: [],
   run: phpSerializeRun,
 });
 register({
-  id: "protobufEncode", cat: "data", name: "Protobuf 编码",
+  id: "protobufEncode",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"run":"encode"},
+  tags: ["domain:encoding","scope:format","data:bytes"],
+  cat: "data", name: "Protobuf 编码",
   acceptsBytes: true,
   desc: "JSON + 简化 .proto schema → Protobuf wire（标量字段 + repeated；wire 0/1/2/5；不做 map/oneof/嵌套）",
   params: [

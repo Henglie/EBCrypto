@@ -2047,6 +2047,15 @@ const opHolecalc = runOp(
   [SEL("mode", "填什么", "numbers", [{ value: "numbers", label: "数字 0..99" }, { value: "operators", label: "运算符 + - * /" }])]
 );
 
+opCard.referenceOnly = true;
+opCard.noAuto = true;
+opCard.referenceTable = {
+  title: {zh:"法式扑克牌名称与人物",en:"French Playing-Card Names and Figures"},
+  caption: {zh:"52 张牌的花色、法文名称、缩写及传统人物对照。",en:"Suits, French names, abbreviations and traditional figures for 52 cards."},
+  columns: [{zh:"花色",en:"Suit"},{zh:"牌名",en:"Name"},{zh:"缩写",en:"Abbreviation"},{zh:"传统人物",en:"Traditional figure"}],
+  rows: CARD_SUITS.flatMap(s => CARD_RANKS.map((rank,i) => [s.sym, rank + ' de ' + s.fr, CARD_SHORT[i] + s.letter, CARD_FIGURE[CARD_SHORT[i]+s.sym] || ''])),
+};
+
 export const OPS = [
   opBoggle, opWordfind, opSpellingbee, opLetterboxed, opWordextend, opAnacyclic,
   opWordpyramid, opMissingletters, opWordregex, opWordorder, opJotto, opMotus,
@@ -2591,3 +2600,11 @@ export const COVERAGE = CATALOG.flatMap(([cat, text]) =>
     return { cat, name, slug, url, status: "blocked", reason: "台账缺失（内部错误，请报告）" };
   })
 );
+
+// Related lookup/number-theory tools share navigation, with distinct callable IDs.
+const navigationFamilies = {"d3-wordregex":["wordLookup","patterns"],"d3-wordorder":["wordLookup","neighbors"]};
+for (const op of OPS) {
+ const key = op.id.replace(/^dcode-extras-2026-10\//, '');
+ const group = navigationFamilies[key];
+ if (group) { op.family = group[0]; op.familyLabel = group[1]; }
+}

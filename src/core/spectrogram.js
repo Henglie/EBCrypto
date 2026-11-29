@@ -293,6 +293,11 @@ function spectrogramRun(text, p) {
 
 register({
   id: "spectrogram",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"analyze"},
+  tags: ["domain:forensics","data:audio","data:image"],
+
   cat: "audio",
   name: "音频频谱图（STFT）",
   desc: "WAV → 短时傅里叶变换频谱图 PNG：Hann 窗 + radix-2 FFT，magma 色阶渲染，肉眼读频域藏字（CTF 音频隐写把 flag 画进频谱）。纯前端免装 Audacity",

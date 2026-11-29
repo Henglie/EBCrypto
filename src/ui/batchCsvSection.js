@@ -22,7 +22,7 @@
  * 返回的根节点带 dispose()：面板关闭后，迟到的执行结果不再写回界面。
  */
 import { BATCH_TASK_OPS, BATCH_TASK_LIMITS } from '../core/batchTaskContract.js';
-import { operationMetadata, operationAction } from '../core/operationMetadata.js';
+import { operationMetadata, operationAction, operationActionLabelKey } from '../core/operationMetadata.js';
 
 const FB = {
   title: 'CSV 批量任务',
@@ -81,7 +81,7 @@ function el(tag, attrs, ...kids) {
   return node;
 }
 
-import { sanitizeCsvColumns } from '../core/secretPolicy.js';
+import { isSensitiveParamKey } from '../core/secretPolicy.js';
 const optionValue = (o) => (typeof o === 'string' ? o : (o && typeof o === 'object' && typeof o.value === 'string' ? o.value : null));
 
 /** 参数定义 → CSV 列定义：只映射冻结类型，不做猜测。样例行必须能原样通过预检。 */
@@ -121,9 +121,15 @@ export function schemaForOp(op) {
     if (!f || typeof f.key !== 'string') continue;
     columns.push({ key: 'field.' + f.key, type: 'text', note: f.label || '结构化输入' });
   }
-  // 模板不引导用户填写敏感参数：声明 sensitive 与最小清单列一并剔除。
-  const safe = sanitizeCsvColumns(op.id, columns, (op.params || []).filter(d => d && d.sensitive === true).map(d => d.key));
-  return { columns: safe.value };
+  // Explicit CSV input may provide secrets; templates never carry their values.
+  const sensitiveKeys = params.filter(p => p && p.sensitive === true).map(p => p.key);
+  for (const col of columns) {
+    if (col.key.startsWith('param.') && isSensitiveParamKey(op.id, col.key.slice(6), sensitiveKeys)) {
+      delete col.default;
+      col.sample = '';
+    }
+  }
+  return { columns };
 }
 
 /** 已选 File → 相对路径键：目录选择去掉所选目录名，单独选文件用文件名。不合法则返回 null。 */
@@ -158,7 +164,7 @@ export function batchCsvSection(ctx = {}) {
   if (semantics.status === 'declared') {
     const labels = semantics.actions.map(({ direction }) => {
       const verb = operationAction(op, direction);
-      return `${direction} = ${typeof c.t === 'function' ? c.t(`ui.action.${verb}`) : verb}`;
+      return `${direction} = ${typeof c.t === 'function' ? c.t(operationActionLabelKey(op, direction)) : verb}`;
     });
     root.append(el('div', { class: 'bp-sub bp-csv-directions', text: labels.join(' · ') }));
   }
@@ -199,8 +205,7 @@ export function batchCsvSection(ctx = {}) {
   root.append(
     hint,
     el('div', { class: 'bp-row' }, btnTpl, btnPick, btnCheck, btnRun, btnCancel, timeoutLabel),
-    acceptsBytes ? el('div', { class: 'bp-row' }, btnFiles, btnDir, btnClearFiles) : null,
-    acceptsBytes ? fileStatus : null,
+    ...(acceptsBytes ? [el('div', { class: 'bp-row' }, btnFiles, btnDir, btnClearFiles), fileStatus] : []),
     el('div', { class: 'bp-row' }, btnCsv, btnJson, btnZip),
     status, errBox, rowBox, csvInput, filesInput, dirInput,
   );

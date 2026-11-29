@@ -219,3 +219,11 @@ export const OPS = [
       return hits.length ? `剩余候选 ${hits.length} 个：\n${hits.join("\n")}` : "无候选（反馈矛盾或词典缺失）";
     }, [SEL("lang", "语言", "en", [{ value: "en", label: "英语" }, { value: "fr", label: "法语" }])]),
 ];
+
+// Related lookup/number-theory tools share navigation, with distinct callable IDs.
+const navigationFamilies = {"lex-search":["wordLookup","search"]};
+for (const op of OPS) {
+ const key = op.id.replace(/^dcode-extras-2026-10\//, '');
+ const group = navigationFamilies[key];
+ if (group) { op.family = group[0]; op.familyLabel = group[1]; }
+}

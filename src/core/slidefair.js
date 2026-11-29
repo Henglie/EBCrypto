@@ -77,7 +77,12 @@ function slidefairRun(text, keyword, kind, decode) {
 }
 
 register({
-  id: "slidefair", cat: "classic", name: "Slidefair 密码",
+  id: "slidefair",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"],
+  cat: "classic", name: "Slidefair 密码",
   desc: "双字母矩形代换：P1 在顶行、P2 在密钥行成对角，密文取另两角（顶行角在前）；同列退化取右侧一对；Vigenère/Variant/Beaufort 三档表；默认即 ACA DIGRAPH 例",
   params: [
     { key: "keyword", label: "密钥（逐双字母循环）", type: "text", default: "DIGRAPH" },

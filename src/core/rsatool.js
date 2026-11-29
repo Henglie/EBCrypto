@@ -489,7 +489,12 @@ function rsaModpowReport(text, p) {
 // 注册
 // ============================================================
 register({
-  id: "rsaParams", family: "rsa", familyLabel: "params",
+  id: "rsaParams",
+  metadataVersion: 1,
+  actionKind: "derive",
+  actionVerbs: {"run":"derive"},
+  tags: ["domain:cryptography","purpose:key-derivation"],
+  family: "rsa", familyLabel: "params",
   cat: "asym",
   name: "RSA 参数计算（p,q→n,φ,d）",
   desc: "由 p,q,e 推导 n、φ(n)、d、dp、dq、qinv（参数框填 p 和 q，十进制；主输入框不再使用）",
@@ -501,7 +506,12 @@ register({
   run: rsaParamsReport,
 });
 register({
-  id: "rsaSmallE", family: "rsaatk", familyLabel: "smalle",
+  id: "rsaSmallE",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography"],
+  family: "rsaatk", familyLabel: "smalle",
   cat: "crypto",
   name: "RSA 小 e 攻击（整数开根）",
   desc: "e 很小时对密文 c 开 e 次整数根恢复 m（含 c+k·n 试探应对 m^e 略大于 n）",
@@ -526,7 +536,12 @@ register({
   run: rsaCommonModulusReport,
 });
 register({
-  id: "rsaWiener", family: "rsaatk", familyLabel: "wiener",
+  id: "rsaWiener",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography"],
+  family: "rsaatk", familyLabel: "wiener",
   cat: "crypto",
   name: "RSA Wiener 攻击（连分数）",
   desc: "连分数展开 e/n 找收敛子，恢复小 d 密钥（适用 d < n^(1/4)/3；参数框填 e 和 n，十进制；主输入框不再使用）",
@@ -547,7 +562,12 @@ register({
   run: rsaFermatReport,
 });
 register({
-  id: "rsaPollard", family: "rsaatk", familyLabel: "pollard",
+  id: "rsaPollard",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography"],
+  family: "rsaatk", familyLabel: "pollard",
   cat: "crypto",
   name: "Pollard rho 分解",
   desc: "Floyd 环检测 + gcd 分解半素数 n（适合含较小因子；输入框填 n）",
@@ -595,7 +615,12 @@ register({
   run: rsaCrtReport,
 });
 register({
-  id: "rsaModpow", family: "rsa", familyLabel: "modpow",
+  id: "rsaModpow",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"calculate"},
+  tags: ["domain:mathematics"],
+  family: "rsa", familyLabel: "modpow",
   cat: "asym",
   name: "大数快速幂（base^exp mod m）",
   desc: "BigInt 模幂运算（参数框填 base、exp、mod，十进制；主输入框不再使用）",

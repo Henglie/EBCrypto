@@ -57,7 +57,12 @@ function skipRun(text, skip, start, chars, decode) {
 }
 
 register({
-  id: "skipCipher", cat: "classic", name: "Skip 跳读密码",
+  id: "skipCipher",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"],
+  cat: "classic", name: "Skip 跳读密码",
   desc: "固定步长跳读换位：从 start 起每 s 个字符取一个、到头回绕循环；要求 gcd(s,长度)=1；默认例 DCODE+3 → DDCEO",
   params: [
     { key: "skip", label: "跳步 s（与长度须互素）", type: "number", default: 3 },

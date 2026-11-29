@@ -527,6 +527,7 @@ register({
   fields: [
     {
       key: "A",
+      fileImport: "bytes",
       label: "输入 A",
       accepts: ["text", "bytes"],
       placeholder: "文本；或按「输入编码」解释的 hex / base64",
@@ -534,6 +535,7 @@ register({
     },
     {
       key: "B",
+      fileImport: "bytes",
       mirrorParam: "textB", // 旧通道同步：批处理 / 配方 / 分享链接仍按 params.textB 取 B
       label: "输入 B",
       accepts: ["text", "bytes"],

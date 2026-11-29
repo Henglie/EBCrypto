@@ -180,6 +180,7 @@ register({
 
 // ---- 档② 共享密钥（双方私钥，教学本地推演）----
 register({
+  cryptoTags: ["scope:simulation"],
   id: "x25519Shared",
   cat: "asym",
   family: "x25519",

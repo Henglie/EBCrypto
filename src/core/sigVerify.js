@@ -643,6 +643,11 @@ export async function sigVerifyRun(text, p = {}) {
 
 register({
   id: "sigVerify",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"parseVerify"},
+  tags: ["domain:cryptography","purpose:authentication"],
+
   acceptsBytes: true,
   family: "sig",
   familyLabel: "verify",

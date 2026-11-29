@@ -619,3 +619,14 @@ export const COVERAGE_STATS = (() => {
     },
   };
 })();
+
+// Reference-only navigation retains the old callable lookup for saved clients.
+const departmentReference = OPS.find(op => op.id.endsWith("e1-dept-fr"));
+if (departmentReference) {
+ departmentReference.referenceOnly = true; departmentReference.noAuto = true;
+ departmentReference.referenceTable = {
+  title: {zh:"法国省份与海外集体",en:"French Departments and Overseas Collectivities"},
+  caption: {zh:"内置编号、名称与类别对照，共109条；省份与海外集体按类别分别标明。",en:"109 built-in code and name entries, with departments and overseas collectivities distinguished by type."},
+  columns: [{zh:"编号",en:"Code"},{zh:"名称",en:"Name"},{zh:"类别",en:"Type"}], rows: DEPTS.map(d => deptLine(d).split("\t"))
+ };
+}

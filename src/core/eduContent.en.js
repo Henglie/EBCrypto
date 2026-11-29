@@ -117,6 +117,8 @@ import EDU_EN_DATA_CONVERT from "./edu-en/edu-dataConvert.en.js"; // dataConvert
 import EDU_EN_T760 from "./edu-en/edu-t760.en.js"; // bzip2Enc / extractAll
 import EDU_EN_T711 from "./edu-en/edu-t711.en.js"; // Falcon keygen/sign
 import EDU_EN_TEACH from "./edu-en/edu-teach.en.js"; // teaching trio: BFV/MPC/quantum
+import { ZK_EDU_EN } from "./zkProofEducation.js";
+import { TEACHING_EDU_EN, TEACHING_MARKUP } from "./teachingEducation.js";
 import EDU_EN_T689T710 from "./edu-en/edu-t689t710.en.js";
 import EDU_EN_T723 from "./edu-en/edu-t723.en.js";
 import EDU_EN_T722 from "./edu-en/edu-t722.en.js";
@@ -227,6 +229,7 @@ const EDU_EN = Object.assign(
   EDU_EN_T760,
   EDU_EN_T711,
   EDU_EN_TEACH,
+  ZK_EDU_EN,
   EDU_EN_T689T710,
   EDU_EN_T723,
   EDU_EN_T722,
@@ -306,5 +309,7 @@ EDU_EN.ssdeep = {
   tips: ["Similarity scores are not proof of integrity or identity. Reference: ssdeep fuzzy.c and Kornblum (2006)."],
   aka: ["SSDEEP", "CTPH", "context-triggered piecewise hashing", "fuzzy hash", "ssdeep signature", "ssdeep compare", "SpamSum", "rolling hash similarity", "piecewise hash comparison", "approximate file matching"],
 };
+Object.assign(EDU_EN, TEACHING_EDU_EN);
+for (const [id, supplement] of Object.entries(TEACHING_MARKUP)) if (EDU_EN[id]) EDU_EN[id] = { ...EDU_EN[id], usage: EDU_EN[id].usage + '\n\n' + supplement.en };
 registerEduEn(EDU_EN);
 export default EDU_EN;

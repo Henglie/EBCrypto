@@ -13,11 +13,11 @@ export const BATCH_TASK_OPS = Object.freeze([
   'base62', 'base64', 'base85', 'base91', 'base92', 'beaufort', 'beaufortVariant', 'bifid',
   'big5', 'binPad', 'bitReverse', 'blake2b', 'blake2s', 'blowfish', 'braille', 'bsdSum',
   'byteReverse', 'caesar', 'cborEncode', 'chacha20', 'chineseNum', 'color', 'columnar', 'crc16',
-  'crc16Arc', 'crc16CcittTrue', 'crc16Modbus', 'crc16Xmodem', 'crc32', 'crockford32', 'des', 'des3',
+  'crc16Arc', 'crc16CcittTrue', 'crc16Modbus', 'crc16Xmodem', 'crc32', 'crc32c', 'crc64', 'crc8', 'crc8_maxim', 'crockford32', 'des', 'des3',
   'diffTool', 'gifFrames', 'gronsfeld', 'hmac', 'htmlEntity', 'md4', 'md5', 'morse',
   'playfair', 'punycode', 'quotedPrintable', 'rabbit', 'railFence', 'rc4', 'ripemd160', 'rot13',
-  'rot47', 'rsaCrt', 'rsaModpow', 'salsa20', 'scytale', 'sha1', 'sha256', 'sha3',
-  'sha384', 'sha512', 'sm3', 'sm4', 'tea', 'unicodeEscape', 'url', 'uuencode',
+  'rot47', 'rsaCrt', 'rsaModpow', 'salsa20', 'scytale', 'sha1', 'sha224', 'sha256', 'sha3',
+  'sha384', 'sha512', 'shake128', 'shake256', 'sm3', 'sm4', 'tea', 'unicodeEscape', 'url', 'uuencode',
   'vigenere', 'whirlpool', 'xor', 'xtea', 'xxencode', 'xxtea', 'z85'
 ]);
 const encoder = new TextEncoder();
@@ -52,6 +52,12 @@ export function normalizeTask(op, request, options = {}) {
   // Check the original memory payload before copying it into the canonical task.
   if (taskDataSize(request) > limits.maxInputBytes) fail('TASK_INPUT_BUDGET', 'Task input and parameters exceed the input budget');
   const normalized = normalizeInput(op, request);
+  // These two batch XOFs return two hexadecimal characters per output byte.
+  if (op.id === 'shake128' || op.id === 'shake256') {
+    const length = Math.max(0, Math.floor(normalized.params.outLen ?? 32) || 0);
+    const maximum = Math.floor(Math.min(limits.maxTextBytes, limits.maxTotalBytes) / 2);
+    if (!Number.isSafeInteger(length) || length > maximum) fail('TASK_OUTPUT_BUDGET', 'SHAKE output exceeds the batch result budget (' + maximum + ' output bytes)');
+  }
   delete normalized.params._allowLimitOverride;
   if (options.allowOverLimit === true) normalized.params._allowLimitOverride = true;
   return { ...normalized, taskId: request.taskId, attempt };

@@ -9,7 +9,7 @@
   <span>EBCrypto</span>
 </h1>
 <p align="center">
-  <span align="center">A local-first, zero-upload codec / cryptography / steganalysis toolbox: 1000+ registered operations across 23 categories, most running entirely in your browser; Windows can additionally enable local-bridge capabilities, while macOS / Linux ship with double-click launchers.</span>
+  <span align="center">A local-first, zero-upload codec / cryptography / steganalysis toolbox: 1000+ registered operations across 28 categories, most running entirely in your browser; Windows can additionally enable local-bridge capabilities, while macOS / Linux ship with double-click launchers.</span>
 </p>
 
 <p align="center">
@@ -53,7 +53,10 @@ Current version **v0.2.0-beta**. The source of truth is always the GitHub reposi
 
 **v0.2.0-beta (2026-11-11):** unified resource limits (soft confirm / hard cap / cancel / retry), structured MCP errors with a 128KB inline threshold, a local environment/tool manager page, HTTP MCP built into the launcher, unified ZIP / 7z / TAR limits, and single-executable windowed distribution in progress.
 
-**v0.1.15 (2026-11-08):** UI release towards 0.2.0 (three-pane workbench, draggable splitters, adjustable I/O, M3 motion).
+- Added: more named curves and group arithmetic, Schnorr and batched DLEQ proof generation/verification, and CSV batch support for 102 operations.
+- Fixed: UTF-8 file misclassification at byte boundaries and BOM loss, peer file inputs and named MCP inputs, server random-pool reuse, and integer-source warmup.
+- Improved: shared action and encoding-view declarations for reviewed operations; reference tables return to their original add-on categories, with agreed teaching-category exceptions preserved.
+- Validation: targeted vectors, boundaries and real entry points are checked; complete commercial-cryptography alignment, operation-wide semantic review and large-file performance work remain in progress.
 
 Full history: [CHANGELOG.md](./CHANGELOG.md).
 
@@ -81,7 +84,7 @@ Core design:
 
 - **Local-first · zero upload**: Native ES modules, no framework, no build step. Core codecs run in-browser and never upload your input; "external link" ops only generate URLs. PWA updates fetch site assets only, the local bridge only talks to `127.0.0.1`, and external AI is only used after you configure an endpoint yourself.
 - **One-shot smart decoding**: Paste or drop content; it detects possible encoding chains and returns ranked decode candidates, with crib-based filtering and deep brute force.
-- **1000+ registered operations · 23 categories**: covering Base, text / transfer encodings, fancy CTF encodings, esoteric programming languages, Chinese / domestic encodings, classical ciphers, modern crypto (block / stream / asymmetric / other), hashes & checksums, radix & charsets (incl. primality testing and sieving), analysis / brute force, password attacks, compression & archives, password / archive cracking, forensics & traffic, file-format structures, data structures, images & QR codes, audio & video, steganography, plus 3 optional Windows GUI bridge entries. The complete list is generated automatically from the registry; another hundreds of operations are available through the optional official add-on.
+- **1000+ registered operations · 28 categories**: covering encodings, text processing, classical and modern cryptography, lattice and post-quantum cryptography, zero-knowledge proofs, hashes, cryptanalysis, files and media, steganography, and teaching demonstrations. The [complete operation list](./README.md#编解码全清单一千多种--28-分类) is generated from the registry; hundreds more operations are available through the optional official add-on.
 - **Decoding-strength quartet** (v0.1.2): strength levels + custom algorithm pool + a **separate brute-force channel** (XOR / Caesar / dictionary / rainbow-table / HMAC / PBE / Playfair / ZIP / CRC32 / bkcrack — results are grouped separately so they don't pollute the main ranking) + **decode depth 1–3**.
 - **Lenient matching mode** (v0.1.2): at the Enhanced / Very Strong / Maximum / Custom levels, algorithms are admitted by character-class count alone, so variant-encoding challenges (a "meow" table for 0/1, emoji-as-binary) also participate; Default / Fast keep strict domain detection.
 - **Key + ciphertext one-shot attack**: given ciphertext and a key, automatically enumerates AES / DES / 3DES / RC4 / XOR / Fernet × cipher modes × encoding combinations.
@@ -240,22 +243,24 @@ public/
 
 ## Capabilities
 
-> The per-algorithm list lives in the in-app "All algorithms" page and the offline manual; the README no longer duplicates it.
+> The [complete operation list](./README.md#编解码全清单一千多种--28-分类) remains in the main README and is generated from the registry. The in-app "All algorithms" page provides interactive search.
 
-| Capability group | Ops | Examples |
-|---|---:|---|
-| Base / text / radix / charsets | 192 | Base family, URL/HTML encoding, arbitrary radix, charset conversion |
-| Novelty / CTF / esolangs / Chinese local | 120 | Buddha says, bear says, socialist core values, Brainfuck, Chinese telegraph code |
-| Classical ciphers | 76 | Vigenère, Rail Fence, Playfair, Enigma |
-| Modern crypto (block / stream / asymmetric / other) | 214 | AES, SM4, ChaCha20, RSA, SM2, SM9, NTRU |
-| Hash / checksum | 82 | MD5 / SHA family, SM3, CRC, HMAC |
-| Analysis / brute force / attacks | 83 | Frequency analysis, RSA attacks, SM2 / SM9 attacks, dictionary cracking |
-| Compression / archives / password cracking | 34 | ZIP / 7z, office2john, hashcat integration |
-| Forensics / file formats / data structures | 78 | pcap, PE / ELF, Protobuf, NBT |
-| Image / QR / audio | 46 | QR codes, blind watermark, GIF timing, spectrogram |
-| Steganography (text / file) | 45 | Zero-width, LSB, JSteg, F5, steghide |
+| Capability group | Examples |
+|---|---|
+| Base / text / radix / charsets | Base family, URL/HTML encoding, arbitrary radix, charset conversion |
+| Novelty / CTF / esolangs / Chinese local | Buddha says, bear says, socialist core values, Brainfuck, Chinese telegraph code |
+| Classical ciphers | Vigenère, Rail Fence, Playfair, Enigma |
+| Modern, lattice and post-quantum cryptography | AES, SM4, ChaCha20, RSA, SM2, SM9, NTRU, ML-KEM |
+| Zero-knowledge proofs | Schnorr and batched DLEQ proof generation and verification |
+| Hash / checksum | MD5 / SHA family, SM3, CRC, HMAC |
+| Analysis / brute force / attacks | Frequency analysis, RSA attacks, SM2 / SM9 attacks, dictionary cracking |
+| Compression / archives / password cracking | ZIP / 7z, office2john, hashcat integration |
+| Forensics / file formats / data structures | pcap, PE / ELF, Protobuf, NBT |
+| Image / QR / audio | QR codes, blind watermark, GIF timing, spectrogram |
+| Steganography (text / file) | Zero-width, LSB, JSteg, F5, steghide |
+| Teaching demonstrations | Algorithm states, toy parameters and quantum simulations |
 
-The `dcode-extras` official extension adds 409 dCode-style algorithms (math / numerals / text / puzzles / symbols / classical), loaded on demand and not counted in the core total.
+The `dcode-extras` official extension adds hundreds of algorithms and reference tables (math / numerals / text / puzzles / symbols / classical), loaded on demand. Reference tables open directly from their original categories.
 
 ## Plugins & AI Access
 
@@ -327,7 +332,7 @@ The project's own code is licensed under Apache License 2.0. Third-party resourc
 
 ### Permissively licensed components
 
-- [noble curves / noble hashes](https://github.com/paulmillr/noble-curves) (MIT © Paul Miller) — elliptic curves and hashes; vendored at `src/core/lib/noble/` (with LICENSE.txt).
+- [noble curves / noble hashes](https://github.com/paulmillr/noble-curves) (MIT © Paul Miller) — elliptic curves, prime-order groups and hashes; vendored at `src/core/lib/noble/` and `src/core/lib/nobleGroups/`, with licenses and source notes.
 - [bwip-js](https://github.com/metafilter/bwip-js) 4.11.4 + [BWIPP](https://github.com/bwipp/postscriptbarcode) 2026-05-28 (dual MIT) — barcode generation.
 - [material-color-utilities](https://github.com/material-foundation/material-color-utilities) 0.4.0 (Apache-2.0) — dynamic colour extraction.
 - [zxing-wasm](https://github.com/Sec-ant/zxing-wasm) (MIT © 2023 Ze-Zheng Wu; upstream ZXing-C++ is Apache-2.0) — QR / barcode decoding.

@@ -8,13 +8,13 @@
  *  3. 降级主线程：环境无 Worker / 模块 Worker 不可用（老浏览器、file:// 限制、CSP）→ 主线程同步执行。
  *     ⚠ 降级路径只有词法遮蔽，没有 realm 隔离，也无法硬杀死循环。返回值里带 sandbox:"main"，
  *       调用方（编辑器状态条）必须如实告诉用户，别让人以为一直在沙箱里。
- *  4. 增强随机性生效时（非 system 档 / 鼠标熵辅助已开）：把「档位配置 + 服务器预取池快照」
+ *  4. 增强随机性生效时（非 system 档 / 鼠标熵辅助已开）：把「档位配置 + 供本次执行独占的服务器预取池」
  *     随请求送进 Worker，Worker 端用同一份 randSource 复现同源取数（H.randBytes 跟随档位）。
  *     **沙箱隔离与超时硬杀全部保留**——不把执行赶到主线程（那是 op 运行器的做法，因为它没法
  *     把配置传进 Worker；自定义实现这边可以，故不做这个牺牲）。
  */
 import { runCustomImpl, buildHelpers } from "./customImpl.js";
-import { getRandConfig, randomBytes as randSourceBytes, isMouseAuxOn, snapshotServerPool } from "./randSource.js";
+import { getRandConfig, randomBytes as randSourceBytes, isMouseAuxOn, takeServerPool } from "./randSource.js";
 
 let _worker = null;
 let _workerBroken = false;   // 创建/加载失败后永久走主线程降级，不反复试错
@@ -31,12 +31,12 @@ export function randEnhanced() {
 const _mainRandProvider = (n) => randSourceBytes(n);
 
 /**
- * 打包当前随机源配置 + 服务器预取池快照，随请求送进 Worker（结构化克隆安全）。
+ * 打包当前随机源配置 + 供本次执行独占的服务器预取池，随请求送进 Worker（结构化克隆安全）。
  * Worker 端据此复现同一随机源 —— 沙箱隔离与超时硬杀全部保留，不必把执行赶到主线程。
  */
 function buildRandSpec() {
   const c = getRandConfig();
-  return { mode: c.mode, seed: c.seed, mouse: c.mouse, mouseOn: c.mouseOn, serverPool: snapshotServerPool() };
+  return { mode: c.mode, seed: c.seed, mouse: c.mouse, mouseOn: c.mouseOn, serverPool: c.mode === "server" ? takeServerPool() : null };
 }
 
 /** 死循环看门狗时长。2s（与 compress.js TIMEOUT_MS 同量级；需求文档写「700ms 级」是下限参考）。 */
@@ -169,14 +169,15 @@ export function runCustomWithTimeout(req) {
   const timeoutMs = Number(req.timeoutMs) > 0 ? Number(req.timeoutMs) : CUSTOM_TIMEOUT_MS;
   const plain = { code, dir, input, params: params || {}, rawBytes: rawBytes || null };
 
-  // 增强随机性生效时，把「档位配置 + 服务器预取池快照」随请求送进 Worker：
+  // 增强随机性生效时，把「档位配置 + 供本次执行独占的服务器预取池」随请求送进 Worker：
   // Worker 端用同一份 randSource 复现同源取数，H.randBytes 跟随所选档位。
   // **沙箱隔离与超时硬杀全部保留**（不必像 op 那样把执行赶到主线程）。
-  const randSpec = randEnhanced() ? buildRandSpec() : null;
-  if (randSpec) plain.randSpec = randSpec;
-
   const worker = spawnWorker();
   if (!worker) return Promise.resolve(runOnMainThread(plain));
+
+  // Claim only after choosing the Worker path. Main-thread execution consumes its own pool.
+  const randSpec = randEnhanced() ? buildRandSpec() : null;
+  if (randSpec) plain.randSpec = randSpec;
 
   _running = true;
   return new Promise((resolve) => {
@@ -185,6 +186,11 @@ export function runCustomWithTimeout(req) {
     let retryStarted = false;
     const finish = (res) => {
       if (settled) return;
+      // Worker delivery may already have consumed this run's material. Never replay
+      // a server-backed request on the main thread after an ambiguous failure.
+      if (res === null && randSpec?.mode === "server") {
+        res = { ok: false, error: "Worker 随机执行失败，请重新预热后重试 / Worker random execution failed; warm up a new pool before retrying", phase: "random-source", sandbox: "worker" };
+      }
       // res === null 表示 Worker 挂了，请求还没跑完 → 主线程补跑一次（真降级，不是只报错）。
       // 主线程执行现在是 async（完整算法源码可能是 async 入口），必须等它真正结束再 resolve，
       // 否则 _running 会提前放开、允许第二个任务并发进入共享沙箱。

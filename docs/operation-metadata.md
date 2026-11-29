@@ -24,7 +24,7 @@ register({
 
 | Axis | Source | Meaning |
 | --- | --- | --- |
-| Action kind | `actionKind` | codec, cipher, signature, hash, derive, generate, analyze, identify, attack, compare or transform |
+| Action kind | `actionKind` | codec, cipher, signature, proof, hash, derive, generate, analyze, identify, attack, compare or transform |
 | Per-entry action | `actionVerbs` | An explicit semantic verb for every supported encode/decode/run entry |
 | Categorical variants | `actionModes` | Non-overlapping exact conditions on existing select/bool settings, with verb/kind overrides |
 | Classification/use | `tags` | Unique `domain:`, `purpose:`, `scope:`, `data:` or `math:` tokens; multiple axes may apply |
@@ -36,6 +36,23 @@ The allowed action vocabulary lives in `ACTION_VERBS`. A category may contain
 unrelated actions; a signature family may contain an unsigned inspection tool.
 Such an entry needs truthful per-entry verbs rather than inheriting a claim that
 it signs or verifies. One-way operations declare only their implemented entries.
+
+Use `calculate` for a numeric calculation, `split` and `recover` for secret-sharing
+operations, `embed` and `extract` for carrier operations, and `simulate` for an
+implemented simulation. These describe the user's action; embedding data does
+not by itself certify encryption. An encrypted carrier operation declares its
+encryption/decryption actions; optional payload encryption needs an explicit
+mode contract instead of inspecting a password to choose labels. A tool that
+only explains a method must not
+claim to execute it. If explanatory, simulated and real execution paths depend
+on free text or secret material, do not invent categorical modes from those
+values. Record the unresolved semantics until an explicit, compatible mode
+contract is available.
+
+Proof systems use `actionKind: 'proof'` with `prove` and `verify` actions. A
+signature, commitment, hash, polynomial argument or framework is not automatically
+a zero-knowledge proof. The public statement and proof are distinct inputs;
+secret witnesses belong only to the prover and must not be required by verification.
 
 Mode declarations must refer to existing finite select/bool choices, cannot read
 sensitive parameters and cannot overlap. Defaults come from the existing
@@ -62,6 +79,8 @@ unreviewed and changed/retired IDs separately and preserve the whole inventory.
 Historical candidate counts cannot be added together without ID reconciliation.
 
 This contract does not turn every operation into a complete node automatically.
+The [input and product boundary](operation-inputs.md) defines the carrier and
+acceptance requirements for editor and port adapters.
 Equal-rank inputs need separate named ports with actual adapters; configuration
 parameters are not promoted merely because they are long. Files, multiple files,
 text and structured outputs need explicit product contracts and real consumption
@@ -89,10 +108,11 @@ tokens or the input editor. CLI/MCP schemas expose the derived classification
 through the same semantics object, without translated labels or parameter values.
 
 `scope:education` or `scope:simulation` explicitly places an operation in the
-final `teaching` category during both lazy seeding and real registration. Domain
-and mathematical tags remain intact. The same rule applies to extensions;
-mentions of education in a name or description do not trigger it. New extension
-categories are inserted before teaching. This is category organization and
+final built-in `teaching` category during both lazy seeding and real registration. Domain
+and mathematical tags remain intact. Extension operations stay in their extension
+categories even when educational tags are present; mentions of education in a
+name or description do not trigger it. New extension
+categories follow teaching in the extension section. This is category organization and
 does not merge implementations, change IDs or invent action declarations.
 
 GUI and recipes translate the resolved verb; CSV retains execution tokens and

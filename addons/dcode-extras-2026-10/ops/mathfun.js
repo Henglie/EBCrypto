@@ -964,3 +964,11 @@ export const OPS = [
       return parts.join("\n");
     }, [{ key: "mode", label: "体系", type: "select", default: "pyth", options: [{ value: "pyth", label: "毕达哥拉斯" }, { value: "chald", label: "迦勒底" }, { value: "heb", label: "希伯来" }, { value: "greek", label: "希腊" }, { value: "all", label: "全部" }] }]),
 ];
+
+// Related lookup/number-theory tools share navigation, with distinct callable IDs.
+const navigationFamilies = {"math-armstrong":["numberTheory","Armstrong"],"math-carmichael":["numberTheory","Carmichael"],"math-happy":["numberTheory","Happy"],"math-harshad":["numberTheory","Harshad"]};
+for (const op of OPS) {
+ const key = op.id.replace(/^dcode-extras-2026-10\//, '');
+ const group = navigationFamilies[key];
+ if (group) { op.family = group[0]; op.familyLabel = group[1]; }
+}

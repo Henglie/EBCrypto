@@ -382,6 +382,11 @@ function sosemanukDecode(text, p = {}) {
 
 register({
   id: "sosemanuk",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"],
+
   cat: "stream",
   name: "Sosemanuk",
   desc: "Sosemanuk 流密码（eSTREAM 决赛算法，Berbain 2008）：LFSR（10×32bit 字，α 乘法反馈）+ FSM（r1/r2 + 条件选择）+ Serpent S2 盒扩散。key 1-32 字节（2-64 个 hex，官方变长语义，含 80-bit 官方向量）+ IV 128 位。自反 XOR：encode 文本→密文 hex，decode 密文 hex→文本。照 eSTREAM 官方参考实现逐行移植，官方向量 2 组自检。注意：v0.1.13 起短 key 不再左填充到 32 字节；旧版用短 key（含默认 128-bit key）产生的密文需按旧口径处理。",

@@ -13,7 +13,7 @@ for (const op of OPS) {
   const metadata = operationMetadata(op);
   if (metadata.status === 'declared') declared++;
   const stub = stubs.get(op.id); assert(stub, `Missing lazy stub: ${op.id}`);
-  const classification = { id:stub.id,cat:stub.cat,family:stub.family || undefined,__stub:true,
+  const classification = { id:stub.id,cat:stub.cat,family:stub.family || undefined,...(stub.cryptoTags ? {cryptoTags:stub.cryptoTags}:{}),__stub:true,
     ...stub.operationMetadata,...getCryptoTraits(stub.id),availableDirections:stub.availableDirections || [],params:stub.actionParams || [] };
   assert.deepEqual(operationTags(classification), operationTags(op), `Lazy classification differs: ${op.id}`);
   if (metadata.tags.some(tag => tag === 'scope:education' || tag === 'scope:simulation')) {
@@ -27,6 +27,8 @@ for (const op of OPS) {
     assert.deepEqual(operationMetadata(view).actions, metadata.actions, `Lazy action differs: ${op.id}`);
   }
 }
-assert.equal(CATEGORIES.at(-1)?.id, 'teaching', 'Educational category must remain last');
+assert.equal(CATEGORIES.filter(cat => !cat.plugin).at(-1)?.id, 'teaching', 'Teaching must close the built-in categories');
+const teachingIndex = CATEGORIES.findIndex(cat => cat.id === 'teaching');
+assert(CATEGORIES.every((cat, index) => !cat.plugin || index > teachingIndex), 'Extension categories must follow teaching');
 console.log(JSON.stringify({ verdict:'PASS', operations:OPS.length, declared, unreviewed:OPS.length-declared,
   scope:'Main registry declarations, lazy/eager classification parity and educational category rule; not full semantic or port-adapter acceptance' }));

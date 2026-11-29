@@ -234,6 +234,7 @@ import "./hqc.js"; // HQC 后量子 KEM（asym，PQC）
 import "./ntruReal.js"; // 真 NTRU（asym，PQC）
 import "./bls.js"; // BLS 签名（asym，PQC）
 import "./protocolSig.js"; // Merkle/Pedersen/Feldman/LSAG（asym，PQC）
+import "./zkProofs.js"; // Schnorr knowledge proofs and RFC 9497 batched DLEQ
 import "./ctfCipherExt.js"; // 冷门编码/换位补齐 twinHex/trollScript/asciiSum（fancy，有 detect）+ caesarBox/curveCipher（classic）
 import "./zipCrack.js"; // ZIP 弱口令爆破（analysis, run 型, 单向）
 import "./chaocipher.js"; // 混沌密码 chaocipher（classic, 双向）

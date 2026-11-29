@@ -49,10 +49,11 @@ import { initTopbarMenu } from "./ui/topbarMenu.js";
 import { initMotionPreferences } from "./ui/motionPreferences.js";
 import { initSharedControls } from "./ui/sharedControls.js";
 import { createPageTransition, setNavigationExpanded, resizeNavigation } from "./ui/navigationMotion.js";
-import { operationAction } from "./core/operationMetadata.js";
+import { operationActionLabelKey } from "./core/operationMetadata.js";
 import { attachOpWorkbench } from "./ui/opWorkbench.js";
 import { disposeSpecialWorkbenches } from "./ui/specialWorkbench.js";
 import { attachFieldTools } from "./ui/fieldTools.js";
+import { operationFieldInvocation, fieldFileImport } from "./core/objectInputContract.js";
 import { createOpFeedback } from "./ui/opFeedback.js";
 import { showToast, runControlAction } from './ui/controlFeedback.js';
 import { writeClipboardText } from './ui/clipboard.js';
@@ -189,6 +190,7 @@ function disposeStegSolveView() {
 }
 import { renderCodeImageViewer, disposeCodeImageViewer, openCodeImagePreview } from "./ui/codeImageViewer.js"; // 编码图鉴查询器（图形编码对照图）
 import { renderAllOpsView } from "./ui/allOpsView.js"; // 全部算法平铺矩阵页
+import { renderReferenceTable } from './ui/referenceTables.js';
 import { refreshMobileDrawerLabels } from "./ui/mobileDrawer.js"; // ≤860px 导航抽屉：自注入汉堡/遮罩；navRail() 窄屏返回 false 配合完整导航
 import { synonymsOf, expandAliases } from "./ui/searchSynonyms.js"; // 图像/视频/编码等同义词检索（只改检索，不改 op 名）
 import { exhaustiveDecode } from "./core/exhaustiveDecode.js"; // 穷举全解并入首页智能解码（末尾追加可折叠区）
@@ -366,10 +368,17 @@ function fieldInvocation(op, values, params, areas = []) {
     if (f.mode && f.mode !== params.mode) return;
     // 字段框里是载入的二进制文件时，交真字节（框内 hex 只是显示）。
     const raw = areas[i] && areas[i]._rawBytes;
-    next.fields[f.key] = raw ? { kind: "bytes", value: raw } : values[i];
+    next.fields[f.key] = raw != null
+      ? fieldFileImport(f, params, op) === "text"
+        ? { kind: "text", value: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(raw) }
+        : { kind: "bytes", value: raw, name: areas[i]._rawFileName || "input.bin", mime: areas[i]._rawFileMime || "application/octet-stream" }
+      : { kind: "text", value: values[i] };
     if (f.mirrorParam) { state.params[f.mirrorParam] = values[i]; delete next[f.mirrorParam]; }
   });
-  return { text: "", params: next };
+  const fields = next.fields; delete next.fields;
+  const direction = op.run ? "run" : state.dir;
+  const call = operationFieldInvocation(op, fields, next, direction);
+  return { text: call.input, params: call.params };
 }
 
 function buildOpReport(op) {
@@ -625,6 +634,7 @@ function cancelRecipeSingleClick(event) {
   recipeClickTimers.delete(target);
 }
 function recipeOpDoubleClick(event, opId) {
+  if (getOp(opId)?.referenceOnly) return;
   if (!isRecipeRoute() || event.ctrlKey || event.metaKey || event.button === 1) return;
   event.preventDefault();
   event.stopPropagation();
@@ -661,7 +671,7 @@ function navRail() {
 // 显示计数统一口径：虚拟工具（cryptoTryAll）不计入侧栏分类数/关于页功能数，
 // 与 README 的 978 op 对齐；注册表本身不动。
 function isCountedOp(op) {
-  return !!op && op.id !== "cryptoTryAll" && !op.__virtual && !op.virtual;
+  return !!op && op.id !== "cryptoTryAll" && !op.__virtual && !op.virtual && !op.referenceOnly;
 }
 function renderNav(onlyCat = null) {
   const host = onlyCat ? document.createDocumentFragment() : $nav;
@@ -680,7 +690,6 @@ function renderNav(onlyCat = null) {
   let pluginGroupStarted = false;
   for (const cat of CATEGORIES) {
     if (onlyCat && cat.id !== onlyCat) continue;
-    if (cat.id === 'teaching' && pluginGroupStarted) host.append(el('div', { class: 'nav-plugin-sep' }));
     if (cat.plugin && !pluginGroupStarted) {
       pluginGroupStarted = true;
       host.append(el("div", { class: "nav-plugin-sep" }));
@@ -688,7 +697,7 @@ function renderNav(onlyCat = null) {
     }
     if (cat.id === "base" && !onlyCat) host.append(renderFavNav());
     const isHome = cat.id === "home";
-    const count = isHome ? 0 : opsByCat(cat.id).filter(isCountedOp).length;
+    const count = isHome ? 0 : opsByCat(cat.id, { includeReferences: true }).filter(op => isCountedOp(op) || op.referenceOnly).length;
     const curCat = state.view === "op" ? getOp(state.opId)?.cat : (state.view === "home" ? "home" : null);
     const active = curCat === cat.id;
     const expanded = state.expandedCats.includes(cat.id) && !navRail() && !isHome;
@@ -762,7 +771,7 @@ function renderNav(onlyCat = null) {
       const famMap = new Map(familyGroup(cat.id).map((g) => [g.family, g]));
       const _famDone = new Set(); // 已渲染聚合条的族（族内后续成员跳过）
       // 仅 StegSolve 固定在「文件隐写」二级菜单首位（高频入口）；选中项只高亮，不改顺序。
-      const _catOps = opsByCat(cat.id);
+      const _catOps = opsByCat(cat.id, { includeReferences: true });
       if (cat.id === "stegoFile") {
         const _stegIdx = _catOps.findIndex((o) => o.id === "stegSolve");
         if (_stegIdx > 0) _catOps.unshift(_catOps.splice(_stegIdx, 1)[0]);
@@ -819,12 +828,13 @@ function renderNav(onlyCat = null) {
  // 渲成 <a href="#/op/id">，中键/Ctrl 点可在新标签打开；左键仍走 SPA 选中
         const a = el("a",
           { class: cls, href: "#/op/" + op.id,
-            draggable: "true",   // 可拖到配方链画布追加/插入节点（不在画布 drop 则无副作用）
+            draggable: op.referenceOnly ? "false" : "true",
              title: meta ? meta.note : "",
              oncontextmenu: e => showFavoriteMenu(e, { opId: op.id }),
             onclick: (e) => recipeAwareClick(e, () => selectOp(op.id)),
             ondblclick: (e) => recipeOpDoubleClick(e, op.id),
             ondragstart: (e) => {
+              if (op.referenceOnly) { e.preventDefault(); return; }
  // 自定义 MIME 承载 opId，供 recipeView 画布识别；同带 text/plain 兜底不破坏原生行为
               if (!e.dataTransfer) return;
               e.dataTransfer.effectAllowed = "copy";
@@ -836,7 +846,7 @@ function renderNav(onlyCat = null) {
           el("span", { class: "nav-subitem-label" }, opName(op)),
         );
         sub.append(a);
-        attachTouchDragToRecipe(a, () => op.id);
+        if (!op.referenceOnly) attachTouchDragToRecipe(a, () => op.id);
       }
       host.append(sub);
     }
@@ -953,7 +963,7 @@ function onNavClick(cat, itemEl) {
     goHome();
     return;
   }
-  const ops = opsByCat(cat.id);
+  const ops = opsByCat(cat.id, { includeReferences: true });
   if (!ops.length) { toast(t("ui.op.emptyCat", catName(cat))); return; }
 
  // 折叠态（含窄屏 rail）：没地方摆二级菜单，直接跳该分类首个 op
@@ -1096,6 +1106,8 @@ function applyRoute() {
     state.expandedCats = [];
     renderNav();
     renderWorkspace();
+  } else if (h === '#/references') {
+    goAllOps();
   } else if (h === "#/about") {
     state.view = "about";
     state.opId = null;
@@ -1703,7 +1715,7 @@ function renderHome() {
  // 旧法 high/n<0.30 会把中文 UTF-8 文本（高位占比远超 30%）误判成二进制转 hex。
     if (isTextFile(bytes, f.name)) {
       if (_activeFileCtrl === ctrl) _activeFileCtrl = null;
-      input.value = new TextDecoder("utf-8").decode(bytes);
+      input.value = new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
       state.homeInput = input.value;
       forceTrigger();   // 拖入/上传文本文件 = 明确意图，直接解码一次（非逐字，不卡）
       return;
@@ -2624,7 +2636,8 @@ function isTextFile(bytes, name = "") {
   for (let i = 0; i < n; i++) if (bytes[i] === 0) return false;
  // ③ UTF-8 无损解码检验（fatal 模式，非法字节抛错 → 二进制）。
   try {
-    _decodeUtf8Fatal(bytes.subarray(0, n));
+    // Validate the complete stream: an arbitrary byte prefix can split a UTF-8 character.
+    _decodeUtf8Fatal(bytes);
     return true;
   } catch {
  // 非 UTF-8：可能是 latin1/GBK 等单字节文本。回退到「可打印占比」判定。
@@ -3588,7 +3601,7 @@ async function loadFileIntoArea(ta, f, onLoaded) {
     toast(t("ui.op.droppedBytes", f.name));
   } else if (isTextFile(bytes, f.name)) {
  // 用 isTextFile（UTF-8 无损解码判定）替代高位字节占比法，避免中文 UTF-8 文本被误判成二进制转 hex。
-    ta.value = new TextDecoder("utf-8").decode(bytes);
+    ta.value = new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
     ta._isFilePlaceholder = false;
     toast(t("ui.op.droppedText", f.name));
   } else {
@@ -3865,6 +3878,7 @@ function parseInline(text, plainMath, opts) {
 function renderOp() {
   const op = getOp(state.opId);
   if (!op) return renderHome();
+  if (op.referenceOnly) return renderReferenceTable($ws, op);
   if (op.id === "cryptoTryAll") return renderCryptoTryAll(op);
 
   const versionBits = [
@@ -4007,7 +4021,7 @@ function renderOp() {
   };
   for (const d of op.params) {
     if (d.uiHidden) continue;
-    if (op.acceptsBytes === true && isViewExpressible(d) && IN_ENC_PARAM_RE.test(String(d.key))) continue;
+    if (op.acceptsBytes === true && !(op.fieldsMode === "slots" && op.fields?.length) && isViewExpressible(d) && IN_ENC_PARAM_RE.test(String(d.key))) continue;
     if (op.acceptsBytes === true && OUT_ENC_PARAM_RE.test(String(d.key))) {
       // 输出编码：op 已返回 bytes，由全局输出视图渲染（utf16 由字符集下拉承担）。
       // 例外：报告型输出（值嵌在报告正文里）与 cc 模式开关，视图无法替代，保留参数。
@@ -4121,7 +4135,7 @@ function renderOp() {
       const field = el("div", { class: "io-field" },
         el("div", { class: "io-field-head" },
           el("label", { class: "io-field-label", for: ta.id }, label),
-          attachFieldTools(ta, label, { getEpoch: () => workspaceDrafts.epoch, acceptsBytes: Array.isArray(f.accepts) && f.accepts.includes("bytes") })),
+          attachFieldTools(ta, label, { getEpoch: () => JSON.stringify([workspaceDrafts.epoch, state.dir, state.params.mode]), acceptsBytes: Array.isArray(f.accepts) && f.accepts.includes("bytes"), getFileImport: () => fieldFileImport(f, state.params, op) })),
         ta,
       );
       if (f.mode) { field.dataset.fieldMode = f.mode; field.hidden = f.mode !== state.params.mode; }
@@ -4184,8 +4198,9 @@ function renderOp() {
           ioCtl.reportWarnings(prepared.warnings);
           // 文本视图里的 rawBytes 只是 UTF-8 回编码，不能覆盖算法自己对 base64/dataURL
           // 文本的解释（否则小番茄等 acceptsBytes op 粘贴图片 base64 会被当成 PNG 字节）。
-          // 只有真文件字节（source=file）或 hex/base64/bits 等字节视图（source=view）才注入。
-          if (op.acceptsBytes && prepared.bytes && prepared.source !== "text") {
+          // Explicit view ownership also accepts the selected text charset's
+          // bytes. Legacy operations keep their own text interpretation.
+          if (op.acceptsBytes && prepared.bytes && (prepared.source !== "text" || prepared.options.presentationOwner === 'view')) {
             runParams.rawBytes = prepared.bytes;
             runParams.rawFileName = inArea && inArea._rawFileName;
           }
@@ -4264,6 +4279,7 @@ function renderOp() {
     ta._loadSeq = (ta._loadSeq || 0) + 1;
     ta._rawBytes = null;
     ta._rawFileName = null;
+    ta._rawFileMime = null;
     ta._isFilePlaceholder = false;
   };
   const clearInputArea = (ta) => { if (!ta) return; ta.value = ""; invalidateFileBytes(ta); };
@@ -4822,8 +4838,8 @@ function updateDirSeg() {
 }
 
 function operationLabel(op, direction, params, fallback) {
-  const verb = operationAction(op, direction, params);
-  return t(verb ? `ui.action.${verb}` : fallback || (direction === 'run' ? 'ui.op.convert' : `ui.op.${direction}`));
+  const key = operationActionLabelKey(op, direction, params);
+  return t(key || fallback || (direction === 'run' ? 'ui.op.convert' : `ui.op.${direction}`));
 }
 
 function updateOperationLabels() {
@@ -4910,10 +4926,17 @@ function renderParam(op, d) {
   // 参数框可按 mode 参数显隐（与字段框 data-field-mode 同一语义）：op 在 params 上声明 mode。
   // mode 可为单值或逗号分隔的多值（同一参数框在多个模式显示）。
   if (d.mode) { wrap.dataset.paramMode = d.mode; wrap.hidden = !String(d.mode).split(",").includes(state.params.mode); }
+  if (d.visibleWhen) {
+    const conditions = Object.entries(d.visibleWhen);
+    if (!conditions.every(([key]) => op.params.some(parameter => parameter.key === key && ['select', 'bool'].includes(parameter.type) && parameter.sensitive !== true))) throw new Error('Parameter visibility requires public finite choices');
+    wrap.dataset.conditionalParam = '';
+    wrap.__updateVisibility = () => { wrap.hidden = !conditions.every(([key, value]) => state.params[key] === value); };
+    wrap.__updateVisibility();
+  }
   if (d.type === "bool") {
     const cb = el("input", { type: "checkbox", id });
     cb.checked = !!state.params[d.key];
-    cb.addEventListener("change", () => { state.params[d.key] = cb.checked; convert("param"); });
+    cb.addEventListener("change", () => { state.params[d.key] = cb.checked; document.querySelectorAll('#workspace [data-conditional-param]').forEach(box => box.__updateVisibility?.()); convert("param"); });
     wrap.append(
       el("label", { class: "switch", for: id }, cb, el("span", { class: "track" }), el("span", { class: "knob" })),
       el("label", { for: id }, plabel(d)),
@@ -4924,6 +4947,7 @@ function renderParam(op, d) {
     sel.value = state.params[d.key];
     sel.addEventListener("change", () => {
       state.params[d.key] = sel.value;
+      document.querySelectorAll('#workspace [data-conditional-param]').forEach(box => box.__updateVisibility?.());
       if (d.key === "mode") {
         for (const field of document.querySelectorAll("#workspace [data-field-mode]")) {
           field.hidden = field.dataset.fieldMode !== sel.value;
@@ -5273,7 +5297,13 @@ async function convert(src) {
  // 通过 params.rawBytes 传给执行层（如 PNG 等需要真字节而非 hex 文本的 op）。
  // 未声明的 op 完全不受影响，params 里不注入 rawBytes。
   let callParams = { ...state.params };
-  if (fieldValues && op.fieldsMode === "slots") callParams = fieldInvocation(op, fieldValues, callParams, op.fields.map((f) => document.getElementById("fld_" + f.key))).params;
+  try {
+    if (fieldValues && op.fieldsMode === "slots") callParams = fieldInvocation(op, fieldValues, callParams, op.fields.map((f) => document.getElementById("fld_" + f.key))).params;
+  } catch (error) {
+    outArea.value = "✗ " + error.message; outArea.classList.add("error");
+    outArea.style.color = "var(--error)"; outArea.__opFeedback?.set("error");
+    renderOutMedia(document.getElementById("ioOutMedia"), ""); return;
+  }
   if (op.acceptsBytes && !hasFields && inArea && inArea._rawBytes) {
     callParams = { ...state.params, rawBytes: inArea._rawBytes, rawFileName: inArea._rawFileName };
   }
@@ -5298,7 +5328,7 @@ async function convert(src) {
     text = prepared.text;
     ioCtl.reportWarnings(prepared.warnings);
     // 同 runAct：文本视图的 UTF-8 回编码不覆盖 op 对 base64/dataURL 文本的自行解释。
-    if (op.acceptsBytes && !hasFields && prepared.bytes && prepared.source !== "text") {
+    if (op.acceptsBytes && !hasFields && prepared.bytes && (prepared.source !== "text" || prepared.options.presentationOwner === 'view')) {
       callParams = { ...callParams, rawBytes: prepared.bytes, rawFileName: inArea && inArea._rawFileName };
     }
   }
@@ -5822,7 +5852,7 @@ function buildSearchIndex() {
   const aliases = eduAliasesSync() || {}; // 科普懒加载未就绪时无别名，索引照建（就绪后清缓存重建）
   const idx = [];
   for (const op of OPS) {
-    if (op.id === "cryptoTryAll") continue; // 虚拟 op 不进搜索
+    if (op.id === "cryptoTryAll") continue;
     const nm = opName(op);
     const ds = opDesc(op);
     const catNameText = catNameById(op.cat);
@@ -5968,7 +5998,7 @@ function initOpSearch() {
       const r = s.e;
       // ：族内 op 结果显示名 =「族显示名 - op名」（命中项据此标注所属族）；非族 op 原名不变
       const dispName = r.famName ? (r.famName + " - " + r.name) : r.name;
-      const item = el("div", { class: "op-search-item", tabindex: "-1", role: "option", id: `opSearchOption${i}`, "aria-selected": "false", "data-idx": String(i), "data-opid": r.id, draggable: "true", title: t("ui.recipe.dragSearchHint"),
+      const item = el("div", { class: "op-search-item", tabindex: "-1", role: "option", id: `opSearchOption${i}`, "aria-selected": "false", "data-idx": String(i), "data-opid": r.id, draggable: getOp(r.id)?.referenceOnly ? "false" : "true", title: getOp(r.id)?.referenceOnly ? "" : t("ui.recipe.dragSearchHint"),
         oncontextmenu: e => showFavoriteMenu(e, { opId: r.id }) },
         el("div", { class: "op-search-item-main" },
           el("span", { class: "op-search-item-name" }, dispName),
@@ -5980,6 +6010,7 @@ function initOpSearch() {
       );
       // 桌面：HTML5 DnD → 配方链；mousedown 仍点选跳转。
       item.addEventListener("dragstart", (e) => {
+        if (getOp(r.id)?.referenceOnly) { e.preventDefault(); return; }
         if (!e.dataTransfer) return;
         e.dataTransfer.effectAllowed = "copy";
         try { e.dataTransfer.setData("application/x-ebctf-op", r.id); } catch { /* ignore */ }
@@ -5993,7 +6024,7 @@ function initOpSearch() {
       item.addEventListener("dblclick", (e) => recipeOpDoubleClick(e, r.id));
       item.addEventListener("mouseenter", () => { setActive(i); });
       // 触摸：长按 320ms 后拖到配方链；轻触仍选中跳转。
-      attachTouchDragToRecipe(item, () => r.id);
+      if (!getOp(r.id)?.referenceOnly) attachTouchDragToRecipe(item, () => r.id);
       panel.append(item);
     });
     if (results.length > _searchShown) {
@@ -6727,6 +6758,13 @@ async function restorePlugins() {
  // 内置参考插件（默认不启用，用户在插件面板可一键启用；此处只登记免 URL 供恢复）
     builtins["hello-cipher"] = await import("./plugin/examples/hello-cipher/index.js");
     host.onPluginsChange(() => {
+      _searchIndex = null;
+      const match = location.hash.match(/^#\/op\/(.+)$/);
+      if (match) {
+        const id = decodeURIComponent(match[1]), op = getOp(id);
+        if ((op && (state.view !== 'op' || state.opId !== (op.__aliasOf?.id || op.id)))
+          || (!op && state.view === 'op')) { applyRoute(); return; }
+      }
       try { renderNav(); } catch { /* 忽略 */ }
       if (state.view === "all") { try { renderWorkspace(); } catch { /* 忽略 */ } }
     });

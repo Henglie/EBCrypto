@@ -1,34 +1,141 @@
 /** Declarative operation semantics. This module never runs an operation, reads
  * user content or imports presentation/storage. Execution keeps encode/decode/run. */
 export const OP_METADATA_VERSION = 1;
-export const ACTION_KINDS = Object.freeze(['codec', 'cipher', 'signature', 'hash', 'derive', 'generate', 'analyze', 'identify', 'attack', 'compare', 'transform']);
+export const ACTION_KINDS = Object.freeze(['codec', 'cipher', 'signature', 'proof', 'hash', 'derive', 'generate', 'analyze', 'identify', 'attack', 'compare', 'transform']);
 export const ACTION_VERBS = Object.freeze(['encode', 'decode', 'run', 'encrypt', 'decrypt', 'sign', 'verify', 'issue', 'parse', 'parseVerify',
-  'construct', 'inspect', 'hash', 'hashAll', 'derive', 'generate', 'generateKeyPair', 'generateBytes', 'generateIntegers', 'compare', 'extract', 'identify', 'analyze', 'attack', 'convert']);
+  'construct', 'inspect', 'hash', 'hashAll', 'derive', 'generate', 'generateKeyPair', 'generateBytes', 'generateIntegers', 'compare', 'extract', 'identify', 'analyze', 'attack', 'convert',
+  'calculate', 'split', 'recover', 'embed', 'simulate', 'prove']);
 const DIRECTIONS = ['encode', 'decode', 'run'];
+const METADATA_KEYS = ['metadataVersion', 'actionKind', 'actionVerbs', 'actionModes', 'tags'];
 const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
+const object = value => !!value && (typeof value === 'object' || typeof value === 'function');
 const plain = value => !!value && typeof value === 'object' && !Array.isArray(value)
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
-const optionValue = value => plain(value) ? value.value : value;
 const scalar = value => ['string', 'boolean'].includes(typeof value) || (typeof value === 'number' && Number.isFinite(value));
-const fail = (op, message) => { throw new TypeError(`Operation metadata ${op?.id || '(unknown)'}: ${message}`); };
+const fail = (op, message) => {
+  const id = object(op) ? Object.getOwnPropertyDescriptor(op, 'id')?.value : undefined;
+  throw new TypeError(`Operation metadata ${typeof id === 'string' ? id : '(unknown)'}: ${message}`);
+};
+
+// Read the descriptor before its value. Inherited or hidden schema fields cannot
+// supply defaults, condition keys or executable accessors. Parameter labels and
+// unrelated legacy callbacks are deliberately outside this data boundary.
+function dataProperty(op, value, key, required = false) {
+  const descriptor = object(value) ? Object.getOwnPropertyDescriptor(value, key) : undefined;
+  if (!descriptor) {
+    if (required || (object(value) && key in value)) fail(op, `${String(key)} must be an own data property`);
+    return undefined;
+  }
+  if (!own(descriptor, 'value') || !descriptor.enumerable) fail(op, `${String(key)} must be an enumerable data property`);
+  return descriptor.value;
+}
+
+// Arrays are JSON carriers, not extension points for map/find/entries/iterator.
+// Copy indices only after checking their descriptors; never invoke array methods
+// obtained from a declaration supplied by a caller.
+function dataArray(op, value, label) {
+  if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype) fail(op, `${label} must be a plain dense array`);
+  const length = Object.getOwnPropertyDescriptor(value, 'length').value;
+  if (Reflect.ownKeys(value).length !== length + 1) fail(op, `${label} cannot contain extra or hidden properties`);
+  const result = [];
+  for (let index = 0; index < length; index++) result.push(dataProperty(op, value, String(index), true));
+  return result;
+}
 
 function dataOnly(op, value, seen = new Set()) {
   if (value === null || scalar(value)) return;
   if ((!plain(value) && !Array.isArray(value)) || seen.has(value)) fail(op, 'declarations must contain finite JSON data without cycles');
   seen.add(value);
-  const keys = Object.keys(value);
-  if (Array.isArray(value) && (keys.length !== value.length || keys.some((key, index) => key !== String(index)))) fail(op, 'declaration arrays must be dense');
-  for (const key of keys) {
-    const descriptor = Object.getOwnPropertyDescriptor(value, key);
-    if (!descriptor || !own(descriptor, 'value')) fail(op, 'declarations cannot contain accessors');
-    dataOnly(op, descriptor.value, seen);
+  if (Array.isArray(value)) {
+    for (const item of dataArray(op, value, 'declaration array')) dataOnly(op, item, seen);
+  } else {
+    for (const key of Reflect.ownKeys(value)) {
+      if (typeof key !== 'string') fail(op, 'declarations cannot contain symbol properties');
+      dataOnly(op, dataProperty(op, value, key, true), seen);
+    }
   }
   seen.delete(value);
 }
 
+function parameterIndex(op, rawParams) {
+  const params = new Map();
+  if (rawParams === undefined) return params;
+  for (const param of dataArray(op, rawParams, 'params')) {
+    const key = dataProperty(op, param, 'key', true);
+    if (typeof key !== 'string' || !key || params.has(key)) fail(op, 'parameter keys must be unique nonempty own strings');
+    params.set(key, param);
+  }
+  return params;
+}
+
+function choiceValue(op, choice) {
+  if (scalar(choice)) return choice;
+  if (!choice || typeof choice !== 'object' || Array.isArray(choice)) fail(op, 'mode choices must be scalar values or value records');
+  for (const key of Reflect.ownKeys(choice)) {
+    if (typeof key !== 'string') fail(op, 'mode choice records cannot contain symbol properties');
+    const descriptor = Object.getOwnPropertyDescriptor(choice, key);
+    if (!descriptor.enumerable) fail(op, 'mode choice records cannot contain hidden properties');
+    // Translation labels remain presentation-owned and may use getters.
+    if (key !== 'label' && key !== 'labelKey') dataOnly(op, dataProperty(op, choice, key, true));
+  }
+  return dataProperty(op, choice, 'value', true);
+}
+
+function publicParameterDomain(op, key, params) {
+  const param = params.get(key);
+  if (!param) fail(op, `condition cannot read missing parameter ${key}`);
+  const sensitive = dataProperty(op, param, 'sensitive');
+  const type = dataProperty(op, param, 'type', true);
+  const defaultValue = dataProperty(op, param, 'default');
+  const options = dataProperty(op, param, 'options');
+  if (sensitive !== undefined && typeof sensitive !== 'boolean') fail(op, 'sensitive must be a boolean data property');
+  if (sensitive === true) fail(op, `condition cannot read sensitive parameter ${key}`);
+  if (!['bool', 'select'].includes(type)) fail(op, `condition requires a finite parameter ${key}`);
+  const choices = options === undefined ? [] : dataArray(op, options, 'mode options').map(choice => choiceValue(op, choice));
+  const values = type === 'bool' ? [false, true] : choices;
+  const hasDefault = own(param, 'default');
+  if (!values.length || values.some(choice => !scalar(choice)) || new Set(values).size !== values.length
+    || (hasDefault && (!scalar(defaultValue) || !values.includes(defaultValue)))) fail(op, `settings for ${key} must be finite JSON scalar choices`);
+  return { values, defaultValue, hasDefault };
+}
+
+/** Shared data-only finite-domain boundary for action modes and editor policies.
+ * The operation need not declare action metadata. Labels and unrelated callback
+ * parameters are not read; all parameter keys are checked before lookup. */
+export function readPublicParameterDomain(op, key) {
+  if (typeof key !== 'string' || !key) fail(op, 'parameter key must be a nonempty string');
+  return publicParameterDomain(op, key, parameterIndex(op, dataProperty(op, op, 'params', true)));
+}
+
+/** Missing is distinct from every explicit value, including false, zero, empty
+ * text and undefined. Inherited values are rejected without executing getters. */
+export function readOwnParameterValue(op, values, key, fallback) {
+  const value = dataProperty(op, values, key);
+  return own(values, key) ? value : fallback;
+}
+
+function directionData(op, asStub = false) {
+  if (!op) return [];
+  const stub = dataProperty(op, op, '__stub') === true || asStub;
+  const availableValue = stub ? dataProperty(op, op, 'availableDirections') : undefined;
+  const available = availableValue === undefined ? [] : dataArray(op, availableValue, 'stub directions');
+  return DIRECTIONS.filter(direction => {
+    // Computational entry points are not evaluated while inspecting metadata.
+    let target = op;
+    while (object(target)) {
+      const property = Object.getOwnPropertyDescriptor(target, direction);
+      if (property) {
+        if (!own(property, 'value')) fail(op, 'execution directions cannot be supplied by accessors');
+        return typeof property.value === 'function' || (stub && available.includes(direction));
+      }
+      target = Object.getPrototypeOf(target);
+    }
+    return stub && available.includes(direction);
+  });
+}
+
 export function operationDirections(op) {
-  return DIRECTIONS.filter(direction => typeof op?.[direction] === 'function'
-    || (op?.__stub === true && op.availableDirections?.includes(direction)));
+  return directionData(op);
 }
 
 function validateVerbs(op, verbs, directions, complete) {
@@ -40,73 +147,74 @@ function validateVerbs(op, verbs, directions, complete) {
   if (complete && directions.some(direction => !own(verbs, direction))) fail(op, 'every available execution direction needs an explicit verb');
 }
 
-/** Validate declared semantics at both eager registration and lazy seeding.
- * Undeclared operations remain compatible and explicitly unreviewed. */
-export function validateOperationMetadata(op) {
-  const keys = ['metadataVersion', 'actionKind', 'actionVerbs', 'actionModes', 'tags'];
-  const declared = keys.some(key => key in op);
-  if (!declared) return;
-  if (keys.some(key => key in op && !Object.getOwnPropertyDescriptor(op, key)?.hasOwnProperty('value'))) fail(op, 'metadata must use own data properties');
-  for (const key of keys) if (own(op, key)) dataOnly(op, op[key]);
-  if (op.metadataVersion !== OP_METADATA_VERSION) fail(op, 'unsupported metadataVersion');
-  if (op.__stub === true && (!Array.isArray(op.availableDirections) || !op.availableDirections.length
-    || new Set(op.availableDirections).size !== op.availableDirections.length
-    || op.availableDirections.some(direction => !DIRECTIONS.includes(direction)))) fail(op, 'stub directions must be a unique execution-direction array');
-  const directions = operationDirections(op);
-  if (own(op, 'actionKind')) {
-    if (!ACTION_KINDS.includes(op.actionKind)) fail(op, 'unknown actionKind');
-    validateVerbs(op, op.actionVerbs, directions, true);
-  } else if (own(op, 'actionVerbs') || own(op, 'actionModes')) fail(op, 'actions require an explicit actionKind');
-  if (own(op, 'tags')) {
-    if (!Array.isArray(op.tags) || new Set(op.tags).size !== op.tags.length
-      || op.tags.some(tag => typeof tag !== 'string' || !/^(domain|purpose|scope|data|math):[a-z0-9]+(?:-[a-z0-9]+)*$/.test(tag))) fail(op, 'tags must be unique, namespaced semantic tokens');
+function inspectMetadata(op, { stub = false, registration = false } = {}) {
+  const metadata = Object.create(null);
+  for (const key of METADATA_KEYS) if (key in op) {
+    metadata[key] = dataProperty(op, op, key, true);
+    dataOnly(op, metadata[key]);
   }
-  if (!own(op, 'actionModes')) return;
-  if (!Array.isArray(op.actionModes)) fail(op, 'actionModes must be an array');
-  const params = new Map((op.params || []).map(param => [param.key, param]));
-  for (const [index, mode] of op.actionModes.entries()) {
+  const rawParams = dataProperty(op, op, 'params');
+  const params = registration || own(metadata, 'actionModes') ? parameterIndex(op, rawParams) : null;
+  const cryptoTags = dataProperty(op, op, 'cryptoTags');
+  if (cryptoTags !== undefined) { dataArray(op, cryptoTags, 'cryptoTags'); dataOnly(op, cryptoTags); }
+  if (!Object.keys(metadata).length) return { metadata, params, directions: directionData(op, stub) };
+  if (metadata.metadataVersion !== OP_METADATA_VERSION) fail(op, 'unsupported metadataVersion');
+  if (stub || dataProperty(op, op, '__stub') === true) {
+    const directions = dataArray(op, dataProperty(op, op, 'availableDirections', true), 'stub directions');
+    if (!directions.length || new Set(directions).size !== directions.length || directions.some(direction => !DIRECTIONS.includes(direction))) fail(op, 'stub directions must be a unique execution-direction array');
+  }
+  const directions = directionData(op, stub);
+  if (own(metadata, 'actionKind')) {
+    if (!ACTION_KINDS.includes(metadata.actionKind)) fail(op, 'unknown actionKind');
+    validateVerbs(op, metadata.actionVerbs, directions, true);
+  } else if (own(metadata, 'actionVerbs') || own(metadata, 'actionModes')) fail(op, 'actions require an explicit actionKind');
+  if (own(metadata, 'tags')) {
+    const tags = dataArray(op, metadata.tags, 'tags');
+    if (new Set(tags).size !== tags.length || tags.some(tag => typeof tag !== 'string' || !/^(domain|purpose|scope|data|math):[a-z0-9]+(?:-[a-z0-9]+)*$/.test(tag))) fail(op, 'tags must be unique, namespaced semantic tokens');
+  }
+  if (!own(metadata, 'actionModes')) return { metadata, params, directions };
+  const modes = dataArray(op, metadata.actionModes, 'actionModes');
+  for (let index = 0; index < modes.length; index++) {
+    const mode = modes[index];
     if (!plain(mode) || Object.keys(mode).some(key => !['when', 'verbs', 'actionKind'].includes(key))) fail(op, 'invalid action mode');
-    if (!plain(mode.when) || !Object.keys(mode.when).length) fail(op, 'mode requires exact categorical conditions');
+    const when = dataProperty(op, mode, 'when', true), verbs = dataProperty(op, mode, 'verbs', true);
+    dataProperty(op, mode, 'actionKind');
+    if (!plain(when) || !Object.keys(when).length) fail(op, 'mode requires exact categorical conditions');
     if (own(mode, 'actionKind') && !ACTION_KINDS.includes(mode.actionKind)) fail(op, 'unknown mode actionKind');
-    validateVerbs(op, mode.verbs, directions, false);
-    for (const [key, value] of Object.entries(mode.when)) {
-      const param = params.get(key);
-      if (!param || param.sensitive === true) fail(op, `mode condition cannot read missing or sensitive parameter ${key}`);
-      for (const field of ['type', 'default', 'options']) {
-        const descriptor = Object.getOwnPropertyDescriptor(param, field);
-        if (field in param && (!descriptor || !own(descriptor, 'value'))) fail(op, 'mode parameter definitions cannot contain accessors');
-      }
-      if (Array.isArray(param.options)) for (let index = 0; index < param.options.length; index++) {
-        const descriptor = Object.getOwnPropertyDescriptor(param.options, index);
-        if (!descriptor || !own(descriptor, 'value')) fail(op, 'mode choices must be dense data');
-        const choice = descriptor.value;
-        if (plain(choice) && !own(Object.getOwnPropertyDescriptor(choice, 'value') || {}, 'value')) fail(op, 'mode option values cannot contain accessors');
-      }
-      const values = param.type === 'bool' ? [false, true] : param.type === 'select' && Array.isArray(param.options) ? param.options.map(optionValue) : [];
-      if (!scalar(value) || values.some(choice => !scalar(choice)) || new Set(values).size !== values.length
-        || (own(param, 'default') && (!scalar(param.default) || !values.includes(param.default)))) fail(op, `mode settings for ${key} must be finite JSON scalar choices`);
+    validateVerbs(op, verbs, directions, false);
+    for (const [key, value] of Object.entries(when)) {
+      const { values } = publicParameterDomain(op, key, params);
+      if (!scalar(value)) fail(op, `mode settings for ${key} must be finite JSON scalar choices`);
       if (!values.includes(value)) fail(op, `mode condition is outside declared choices for ${key}`);
     }
-    for (const previous of op.actionModes.slice(0, index)) {
-      const keys = Object.keys(mode.when).filter(key => own(previous.when, key));
-      if (!keys.some(key => previous.when[key] !== mode.when[key])) fail(op, 'actionModes overlap; each configuration must resolve unambiguously');
+    for (let previousIndex = 0; previousIndex < index; previousIndex++) {
+      const previous = modes[previousIndex];
+      const keys = Object.keys(when).filter(key => own(previous.when, key));
+      if (!keys.some(key => previous.when[key] !== when[key])) fail(op, 'actionModes overlap; each configuration must resolve unambiguously');
     }
   }
+  return { metadata, params, directions };
+}
+
+/** Validate before registration copies or changes a descriptor. The stub option
+ * inspects a raw lazy declaration before registry supplies its __stub marker. */
+export function validateOperationMetadata(op, { stub = false } = {}) {
+  inspectMetadata(op, { stub, registration: true });
 }
 
 /** Resolve labels from public categorical settings, never from names, key
  * presence, secret values, descriptions or algorithm function text. */
 export function operationMetadata(op, params = {}) {
-  const directions = operationDirections(op);
-  const reviewed = !!op && own(op, 'metadataVersion') && own(op, 'actionKind') && own(op, 'actionVerbs')
-    && op.metadataVersion === OP_METADATA_VERSION && ACTION_KINDS.includes(op.actionKind);
-  const mode = reviewed ? op.actionModes?.find(entry => Object.entries(entry.when).every(([key, expected]) => {
-    const value = own(params, key) ? params[key] : op.params?.find(param => param.key === key)?.default;
+  const checked = op ? inspectMetadata(op) : { metadata: {}, directions: [], params: null };
+  const declaration = checked.metadata, directions = checked.directions;
+  const reviewed = own(declaration, 'actionKind') && own(declaration, 'actionVerbs');
+  const mode = reviewed ? declaration.actionModes?.find(entry => Object.entries(entry.when).every(([key, expected]) => {
+    const value = readOwnParameterValue(op, params, key, dataProperty(op, checked.params.get(key), 'default'));
     return value === expected;
   })) : null;
-  const verbs = reviewed ? { ...op.actionVerbs, ...mode?.verbs } : {};
-  const tags = [...new Set([...(op?.cryptoTags || []), ...(op?.tags || [])])];
-  const actionKind = reviewed ? mode?.actionKind || op.actionKind : null;
+  const verbs = reviewed ? { ...declaration.actionVerbs, ...mode?.verbs } : {};
+  const tags = [...new Set([...(op?.cryptoTags || []), ...(declaration.tags || [])])];
+  const actionKind = reviewed ? mode?.actionKind || declaration.actionKind : null;
   return {
     schemaVersion: OP_METADATA_VERSION,
     status: reviewed ? 'declared' : 'unreviewed',
@@ -135,15 +243,25 @@ export function operationAction(op, direction, params = {}) {
   return operationMetadata(op, params).actions.find(action => action.direction === direction)?.verb || null;
 }
 
+/** Shared presentation key; execution verbs remain stable for saved callers. */
+export function operationActionLabelKey(op, direction, params = {}) {
+  const metadata = operationMetadata(op, params);
+  const verb = metadata.actions.find(action => action.direction === direction)?.verb;
+  if (!verb) return null;
+  return metadata.actionKind === 'proof' && verb === 'verify' ? 'ui.action.verifyProof' : `ui.action.${verb}`;
+}
+
 /** A serializable declaration for lazy metadata and external schemas. Mode
  * descriptors include only their categorical contract, never parameter values. */
 export function operationMetadataDeclaration(op) {
-  if (!op || !own(op, 'metadataVersion') || op.metadataVersion !== OP_METADATA_VERSION) return {};
+  if (!op) return {};
+  const { metadata } = inspectMetadata(op);
+  if (!own(metadata, 'metadataVersion')) return {};
   return {
     metadataVersion: OP_METADATA_VERSION,
-    ...(op.actionKind ? { actionKind: op.actionKind, actionVerbs: { ...op.actionVerbs } } : {}),
-    ...(op.tags ? { tags: [...op.tags] } : {}),
-    ...(op.actionModes ? { actionModes: op.actionModes.map(mode => ({ when: { ...mode.when }, verbs: { ...mode.verbs },
+    ...(metadata.actionKind ? { actionKind: metadata.actionKind, actionVerbs: { ...metadata.actionVerbs } } : {}),
+    ...(metadata.tags ? { tags: [...metadata.tags] } : {}),
+    ...(metadata.actionModes ? { actionModes: metadata.actionModes.map(mode => ({ when: { ...mode.when }, verbs: { ...mode.verbs },
       ...(mode.actionKind ? { actionKind: mode.actionKind } : {}) })) } : {}),
   };
 }

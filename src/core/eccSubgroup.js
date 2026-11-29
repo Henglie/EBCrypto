@@ -216,6 +216,7 @@ function factorSmall(n, maxPrime) {
 const DEF_D = "a3b1c2d3e4f5061728394a5b6c7d8e9f00112233445566778899aabbccddeeff";
 
 register({
+  cryptoTags: ["scope:simulation"],
   id: "eccSubgroupAttack",
   cat: "crack",
   family: "eccSubgroup",

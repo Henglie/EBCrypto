@@ -22,6 +22,7 @@
 
 /** 消耗随机性的 op id 集合（冻结，防运行期误改）。 */
 export const RAND_OPS = Object.freeze(new Set([
+  'schnorrProof', 'dleqProof',
   // —— 现代密码·非对称：密钥生成 / 参数生成 ——
   "blsKeyGen", "dsaParamGen", "ecdsaKeyGen", "ed25519KeyGen", "x448KeyGen",
   "elgamalKeyGen", "falconKeyGen", "hqcKeyGen", "mldsaKeyGen", "mlkemKeyGen", "ntruKeyGen", "paillierKeyGen",
@@ -39,7 +40,7 @@ export const RAND_OPS = Object.freeze(new Set([
   "bcrypt", "shamir", "stegpy", "txtmoji", "fuyouyue", "tianshu",
   // 随曰 salt/nonce 与 StegoX PBKDF2 salt/AES-GCM IV 均经统一随机源取数：
   // 随曰运行时已命中审计；StegoX 需密钥早退，按静态调用点补判。二者都应让用户拿到增强随机性开关。
-  "suiyue", "stegox",
+  "suiyue", "stegox", "zakoMystery",
   // —— 随机数工具本体 ——
   "randomSeed", "generateUuid",
   // —— 自研 / 复古编码 / 分析工具中带随机成分（2026-10-11 已统一接入 randSource）——

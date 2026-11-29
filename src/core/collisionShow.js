@@ -63,6 +63,7 @@ function md5CollisionOp(text, p = {}) {
 }
 
 register({
+  cryptoTags: ["scope:education"],
   id: "md5CollisionShow", cat: "analysis", name: "MD5 截断碰撞演示",
   desc: "教学演示：截断 MD5（默认 32 位，16-48 整数）生日法找碰撞对（不同输入同截断哈希），按位精确截断（非整 nibble），展示哈希碰撞本质",
   params: [

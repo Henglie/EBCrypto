@@ -14,7 +14,7 @@ register({
   id: "jsParser",
   cat: "textProcessing",
   name: "JavaScript 解析",
-  desc: "解析 JavaScript 代码并输出抽象语法树（AST）JSON（CyberChef #241）",
+  desc: "解析 JavaScript 代码并输出抽象语法树（AST）JSON",
   params: [
     { key: "loc", label: "位置信息（loc）", type: "bool", default: false },
     { key: "range", label: "范围信息（range）", type: "bool", default: false },

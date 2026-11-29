@@ -87,7 +87,12 @@ function spnOp(text, p = {}) {
 }
 
 register({
-  id: "spnAnalysis", cat: "analysis", name: "SPN 差分/线性分析",
+  id: "spnAnalysis",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"analyze"},
+  tags: ["domain:cryptography", "scope:education"],
+  cat: "analysis", name: "SPN 差分/线性分析",
   desc: "教学工具：4-bit S 盒的差分分布表（DDT）与线性逼近表（LAT）+ 最强差分/线性特征（默认 PRESENT S 盒）",
   params: [
     { key: "sbox", label: "S 盒（16 个 hex/dec）", type: "text", default: "", placeholder: "留空用 PRESENT 默认" },

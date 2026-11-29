@@ -23,6 +23,10 @@ import { register } from "./registry.js";
 import { sha256Bytes } from "./baseExt.js";
 import { keccak256 } from "./hash.js";
 import { POINT_CURVE_CATALOG } from "./curveCatalog.js";
+import { NAMED_CURVES } from "./namedCurveData.js";
+import { EXTENDED_CURVES } from "./extendedCurveData.js";
+import { HISTORICAL_CURVES } from "./historicalCurveData.js";
+import { FOUR_Q } from "./fourQArithmetic.js";
 
 // ============================================================
 // 通用字节 / 编码工具
@@ -632,9 +636,34 @@ const EC_CURVES = {
 };
 
 // 名称 → OID 反查
+for (const c of NAMED_CURVES) {
+  const bits = c.m || c.p.toString(2).length, hex = value => value.toString(16).toUpperCase();
+  const old = EC_CURVES[c.oid];
+  EC_CURVES[c.oid] = { ...old, names: [...new Set([c.id, ...c.aliases, ...(old?.names || [])])], oid: c.oid,
+    field: c.model === 'binary' ? `GF(2^${c.m})` : 'Fp', bits, h: String(c.h),
+    ...(c.p ? { p: hex(c.p) } : { polynomial: hex(c.polynomial) }),
+    a: hex(c.a), b: hex(c.b), n: hex(c.n), Gx: hex(c.Gx), Gy: hex(c.Gy), note: c.source };
+}
 const CURVE_NAME_TO_OID = Object.create(null);
 for (const oid of Object.keys(EC_CURVES)) {
   for (const nm of EC_CURVES[oid].names) CURVE_NAME_TO_OID[nm.toLowerCase()] = oid;
+}
+for (const [name,oid] of Object.entries({p192:'1.2.840.10045.3.1.1',p224:'1.3.132.0.33',p256:'1.2.840.10045.3.1.7',p384:'1.3.132.0.34',p521:'1.3.132.0.35'})) CURVE_NAME_TO_OID[name]=oid;
+const EXTENDED_MODELS = new Map();
+for (const c of [...EXTENDED_CURVES, ...HISTORICAL_CURVES]) {
+  const hex = value => value?.toString(16).toUpperCase(), row = {
+    names: [c.id, ...c.aliases], oid: c.oid, field: c.model==='binary'?`GF(2^${c.m})`:`${c.model} over Fp`, bits: c.m||c.p.toString(2).length,
+    h: c.h==null?'not supplied':String(c.h), p: hex(c.p), polynomial:hex(c.polynomial), a: hex(c.a ?? c.A), b: hex(c.b ?? c.B), d: hex(c.d),
+    n: hex(c.n), Gx: hex(c.Gx), Gy: hex(c.Gy), note: `${c.source}; full affine model, protocol encodings are separate`,
+  };
+  for (const name of row.names) EXTENDED_MODELS.set(name.toLowerCase(),row);
+  if (c.oid) EC_CURVES[c.oid] = row;
+  for (const oid of c.aliasOids || []) EC_CURVES[oid] = { ...row, oid };
+}
+for (const [name,model,oid] of [['ed25519','Edwards25519','1.3.101.112'],['x25519','Curve25519','1.3.101.110'],['ed448','Edwards448','1.3.101.113'],['x448','Curve448','1.3.101.111']]) {
+  const row=EXTENDED_MODELS.get(model.toLowerCase());
+  EXTENDED_MODELS.set(name,{...row,names:[name,...row.names],oid,note:row.note+'; RFC 8410 algorithm OID, not namedCurve OID'});
+  EC_CURVES[oid]=EXTENDED_MODELS.get(name);
 }
 
 // ============================================================
@@ -1113,6 +1142,9 @@ function asn1ParseReport(text, p) {
 function ecCurveIdentReport(text) {
   const t = String(text).trim();
   const lines = [];
+  if (EXTENDED_MODELS.has(t.toLowerCase())) return formatCurve(EXTENDED_MODELS.get(t.toLowerCase())).join('\n');
+  if (/^fourq$/i.test(t)) return ['FourQ · twisted Edwards over Fp2',`p = ${FOUR_Q.p.toString(16)}`,`n = ${FOUR_Q.n.toString(16)}`,`h = ${FOUR_Q.h}`,`d = ${FOUR_Q.d.map(v=>'0x'+v.toString(16)).join(' + i*')}`,`G = ${JSON.stringify(FOUR_Q.G.map(pair=>pair.map(v=>'0x'+v.toString(16))))}`,'Microsoft FourQlib; affine [real,imaginary] coordinates, not compressed protocol bytes.'].join('\n');
+  if (/^(ristretto255|decaf448)$/i.test(t)) return [t.toLowerCase(), 'RFC 9496 prime-order group abstraction',`Canonical encoding: ${t.toLowerCase()==='ristretto255'?32:56} bytes`,'Not a named-curve OID; use its canonical group encoding, not SEC 1 or EdDSA bytes.'].join('\n');
  // 情况 1：点分 OID（如 1.3.132.0.10）
   if (/^\d+(\.\d+)+$/.test(t)) {
     const c = EC_CURVES[t];
@@ -1154,12 +1186,15 @@ function ecCurveIdentReport(text) {
   throw new Error("无法识别曲线（须为点分 OID / DER hex / 曲线名称如 secp256k1、P-256、Ed25519）");
 }
 function formatCurve(c) {
-  const out = [`OID: ${c.oid}`];
+  const out = [`名称 / Names: ${c.names?.join(' / ') || ''}`, `OID: ${c.oid || '未分配 / none assigned here'}`];
+  if (/^1\.3\.101\.(110|111|112|113)$/.test(c.oid)) out.push('RFC 8410 algorithm OID; not an EC namedCurve parameter OID.');
   if (c.field) out.push(`有限域: ${c.field}`);
   if (c.bits) out.push(`位宽: ${c.bits} bit`);
   if (c.p) out.push(`p = ${c.p}`);
+  if (c.polynomial) out.push(`Reduction polynomial (bit mask) = ${c.polynomial}`);
   if (c.a) out.push(`a = ${c.a}`);
   if (c.b) out.push(`b = ${c.b}`);
+  if (c.d) out.push(`d = ${c.d}`);
   if (c.Gx) out.push(`Gx = ${c.Gx}`);
   if (c.Gy) out.push(`Gy = ${c.Gy}`);
   if (c.n) out.push(`n (阶) = ${c.n}`);

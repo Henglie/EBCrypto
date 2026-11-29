@@ -697,6 +697,12 @@ const INPUT_ENC_PARAM = {
 
 register({
   id: "sevenZipExtract",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"inspect"},
+  actionModes: [{"when":{"mode":"list"},"verbs":{"run":"inspect"},"actionKind":"analyze"},{"when":{"mode":"extract"},"verbs":{"run":"extract"},"actionKind":"transform"}],
+  tags: ["domain:forensics","scope:format","data:file"],
+
   cat: "archive",
   name: "7z 归档解析 / 解压",
   desc: "识别 7z 签名 + 解析 SignatureHeader/StartHeader（CRC 校验）；放置 public/wasm/7zz.js 后可真列表/解压（LZMA 等，wasm 缺失自动降级）",

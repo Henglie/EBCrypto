@@ -815,6 +815,7 @@ register({
 });
 register({
   id: "sstvIdent", cat: "audio", name: "SSTV 模式识别",
+  family: "sstv", familyLabel: "identify",
   desc: "检测 1200Hz 起始同步脉冲 + VIS 码，标注可能的 SSTV 模式（Robot/Scottie/Martin/PD）；仅识别不解调图像",
   params: [INPUT_ENC_PARAM],
   run: sstvIdentRun,

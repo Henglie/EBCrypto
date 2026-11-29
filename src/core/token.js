@@ -321,11 +321,13 @@ register({
 
 register({
   id: "jweIdentify", cat: "modern", name: "JWE 结构识别", desc: "JWE 紧凑序列化 5 段拆解（RFC 7516）",
+  family: "jwe", familyLabel: "identify",
   run: jweIdentify,
 });
 
 register({
   id: "pasetoIdentify", cat: "modern", name: "PASETO 识别", desc: "PASETO 令牌结构识别（v1-v4 / local / public）",
+  family: "paseto", familyLabel: "identify",
   run: pasetoIdentify,
 });
 

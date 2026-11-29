@@ -153,6 +153,11 @@ async function shDecode(text, p = {}) {
 
 register({
   id: "steghide",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","purpose:steganography","data:file"],
+
   cat: "stegoFile",
   name: "steghide 隐写（双向）",
   desc:

@@ -189,7 +189,13 @@ export function decryptSM2LeakedK(ciphertext, options = {}) {
 }
 const orders = [{ value: "c1c3c2", label: "C1C3C2" }, { value: "c1c2c3", label: "C1C2C3" }];
 register({
-  id: "sm2KnownPlaintext", cat: "crypto", name: "SM2 已知明文攻击（随机数复用）",
+  id: "sm2KnownPlaintext",
+  family: "smAttacks", familyLabel: "sm2KnownPlaintext",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"recover"},
+  tags: ["domain:cryptography","data:bytes"],
+  cat: "crypto", name: "SM2 已知明文攻击（随机数复用）",
   desc: "同一接收方公钥、相同 C1 的两条 SM2 密文，利用一侧已知明文片段恢复另一侧对应字节。无需私钥；仅恢复覆盖范围，不验证 C3，也不恢复私钥。",
   io: "text", autoRun: false,
   params: [
@@ -213,7 +219,13 @@ register({
   },
 });
 register({
-  id: "sm2NonceRecover", cat: "crypto", name: "SM2 签名随机数攻击（私钥恢复）",
+  id: "sm2NonceRecover",
+  family: "smAttacks", familyLabel: "sm2NonceRecover",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"recover"},
+  tags: ["domain:cryptography"],
+  cat: "crypto", name: "SM2 签名随机数攻击（私钥恢复）",
   desc: "已知签名 k，或同一私钥两次签名复用 k，按 SM2 方程恢复私钥。在右侧参数框按攻击条件逐项录入 hex，或保留旧的主输入 JSON；e=SM3(ZA||M)。校验签名方程，可选公钥交叉验证。",
   io: "text", autoRun: false,
   params: [
@@ -233,7 +245,13 @@ register({
   },
 });
 register({
-  id: "sm2LeakedK", cat: "crypto", name: "SM2 加密随机数泄露解密",
+  id: "sm2LeakedK",
+  family: "smAttacks", familyLabel: "sm2LeakedK",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"recover"},
+  tags: ["domain:cryptography","data:bytes"],
+  cat: "crypto", name: "SM2 加密随机数泄露解密",
   desc: "已知加密临时随机数 k 与接收方公钥，无需私钥恢复 SM2 明文；核对 C1=[k]G 并验证 C3。",
   io: "text", autoRun: false,
   params: [

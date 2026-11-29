@@ -3,7 +3,7 @@
 // 线性链模型：nodes 顺序即执行序，第 i 个输出喂第 i+1 个输入。
 // 独立模块，自带轻量 el/msym，不反向依赖 main.js（低耦合）。
 import { OPS, getOp, opsByCat, defaultParams, CATEGORIES } from "../core/registry.js";
-import { operationAction } from "../core/operationMetadata.js";
+import { operationActionLabelKey } from "../core/operationMetadata.js";
 import { localTokenizerPanel } from './localTokenizerPanel.js';
 import { attachParameterHints } from './parameterHints.js';
 import { validateRecipe, PRESETS, recipeTerminalText, recipeFileEntries } from "../core/recipes.js";
@@ -585,8 +585,8 @@ function opDirs(op) {
   return dirs;
 }
 function dirLabel(d, op, params = {}) {
-  const verb = op && operationAction(op, d, params);
-  if (verb) return tt(`ui.action.${verb}`);
+  const key = op && operationActionLabelKey(op, d, params);
+  if (key) return tt(key);
   return d === "encode" ? tt("ui.recipe.dir.encode") : d === "decode" ? tt("ui.recipe.dir.decode") : tt("ui.recipe.dir.run");
 }
 
@@ -1150,7 +1150,7 @@ function buildOpSearchPicker(onPick) {
   for (const cat of CATEGORIES) {
     if (cat.id === "home") continue;
     for (const op of opsByCat(cat.id)) {
-      if (op.requiresBridge) continue;
+      if (op.requiresBridge || op.referenceOnly) continue;
       chainable.push(op);
     }
   }

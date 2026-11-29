@@ -36,7 +36,9 @@
  * 已在能力矩阵登记「鸿蒙版该功能不可用」。
  */
 
-// ============ 白名单工具（自包含，零依赖；Worker 与主线程均可用） ============
+import { randomBytes } from "./randSource.js";
+
+// ============ 白名单工具（零 UI 依赖；Worker 与主线程均可用） ============
 
 const te = () => (typeof TextEncoder !== "undefined" ? new TextEncoder() : null);
 const td = () => (typeof TextDecoder !== "undefined" ? new TextDecoder("utf-8") : null);
@@ -266,13 +268,7 @@ export function buildHelpers(randProvider) {
 
 /** 本 realm 的系统随机字节（Worker / 主线程均可；无 CSPRNG → 显式抛错，禁静默回落）。 */
 function _realmRandBytes(n) {
-  const c = typeof globalThis !== "undefined" ? globalThis.crypto : null;
-  if (!c || typeof c.getRandomValues !== "function") {
-    throw new Error("无可用密码学安全随机源（crypto.getRandomValues 不可用）");
-  }
-  const b = new Uint8Array(n);
-  c.getRandomValues(b);
-  return b;
+  return randomBytes(n, { mode: "system" });
 }
 
 function _randLen(n) {
@@ -284,13 +280,14 @@ function _randLen(n) {
 /** [0, maxExclusive) 均匀随机整数（拒绝采样，无偏）。 */
 function _randInt(rand, maxExclusive) {
   const m = Number(maxExclusive);
-  if (!Number.isInteger(m) || m <= 0) throw new Error(`randInt: 上界须为正整数，收到 ${maxExclusive}`);
+  if (!Number.isInteger(m) || m <= 0 || m > 0x100000000) throw new Error(`randInt: 上界须为 1..2^32 的整数，收到 ${maxExclusive}`);
   const limit = Math.floor(0x100000000 / m) * m;
-  for (;;) {
+  for (let attempt = 0; attempt < 256; attempt++) {
     const b = toBytes(rand(4));
     const v = (((b[0] || 0) << 24) | ((b[1] || 0) << 16) | ((b[2] || 0) << 8) | (b[3] || 0)) >>> 0;
     if (v < limit) return v % m;
   }
+  throw new Error("randInt: rejection budget exhausted (256 attempts)");
 }
 
 /** 变量面板用的签名表（UI 只读展示 + 点击插入，见 customImplEditor）。 */
@@ -328,7 +325,7 @@ export const CUSTOM_HELPER_SIGNATURES = [
   { name: "crc32", sig: "crc32(bytes) -> number", note: "算 CRC32 校验值，跟 zip、png 用的同一套算法" },
   { name: "randBytes", sig: "randBytes(n) -> Uint8Array", note: "取 n 个随机字节。跟随「增强随机性」当前档位（系统/混合/自定义/服务器 + 鼠标熵辅助）；未开时即系统随机。" },
   { name: "randHex", sig: "randHex(n) -> string", note: "取 n 个随机字节的 hex 串（等价 hexEncode(randBytes(n))）。" },
-  { name: "randInt", sig: "randInt(maxExclusive) -> number", note: "取 [0, maxExclusive) 的均匀随机整数（拒绝采样，无偏）。" },
+  { name: "randInt", sig: "randInt(maxExclusive) -> number", note: "取 [0, maxExclusive) 的均匀随机整数；上界须为 1..2^32，拒绝采样最多 256 次，耗尽抛错。" },
 ];
 
 // ============ 沙箱：危险全局的词法遮蔽 ============

@@ -380,6 +380,11 @@ function parseG2Hex(s, label) {
 // ---- 档① 密钥生成 ----
 register({
   id: "sm9KeyGen",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"generate"},
+  tags: ["domain:cryptography","purpose:key-generation"],
+
   cat: "asym",
   family: "sm9",
   familyLabel: "keygen",
@@ -422,6 +427,11 @@ register({
 // ---- 档② 签名 ----
 register({
   id: "sm9Sign",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"sign"},
+  tags: ["domain:cryptography","purpose:authentication"],
+
   acceptsBytes: true,
   cat: "asym",
   family: "sm9",
@@ -453,6 +463,11 @@ register({
 // ---- 档③ 验签 ----
 register({
   id: "sm9Verify",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"verify"},
+  tags: ["domain:cryptography","purpose:authentication"],
+
   acceptsBytes: true,
   cat: "asym",
   family: "sm9",
@@ -510,6 +525,11 @@ function sm9CipherDecode(text, p) {
 }
 register({
   id: "sm9Cipher",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","data:bytes"],
+
   acceptsBytes: true,
   cat: "asym",
   family: "sm9",

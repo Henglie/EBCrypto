@@ -677,6 +677,11 @@ function sm2CipherDecode(text, p) {
 }
 register({
   id: "sm2Cipher",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","data:bytes"],
+
   cat: "asym",
   family: "sm2",
   familyLabel: "cipher",
@@ -785,6 +790,11 @@ register({
 // ---- 档⑥ 密钥交换 ----
 register({
   id: "sm2KeyExchange",
+  metadataVersion: 1,
+  actionKind: "derive",
+  actionVerbs: {"run":"simulate"},
+  tags: ["domain:cryptography","purpose:key-derivation"],
+
   cat: "asym",
   family: "sm2",
   familyLabel: "shared",

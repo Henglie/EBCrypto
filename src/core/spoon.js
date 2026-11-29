@@ -100,7 +100,12 @@ function spoonDetect(text) {
 
 // ---- 注册 ----
 register({
-  id: "spoon", cat: "fancy", name: "Spoon",
+  id: "spoon",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"],
+  cat: "fancy", name: "Spoon",
   desc: "Brainfuck 的前缀码二进制变体（8 指令映射为霍夫曼式 0/1 串，双向严格往返）",
   encode: spoonEncode, decode: spoonDecode,
   detect: spoonDetect,

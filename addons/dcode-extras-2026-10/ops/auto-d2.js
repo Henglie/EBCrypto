@@ -4457,3 +4457,11 @@ function buildCoverage() {
 
 export const OPS = OPS_CORE;
 export const COVERAGE = buildCoverage();
+
+// Related lookup/number-theory tools share navigation, with distinct callable IDs.
+const navigationFamilies = {"d2-numfmt":["numberFormats","formats"],"d2-numbertheory":["numberTheory","functions"]};
+for (const op of OPS) {
+ const key = op.id.replace(/^dcode-extras-2026-10\//, '');
+ const group = navigationFamilies[key];
+ if (group) { op.family = group[0]; op.familyLabel = group[1]; }
+}

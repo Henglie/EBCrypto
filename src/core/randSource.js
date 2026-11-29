@@ -344,6 +344,14 @@ export function snapshotServerPool() {
   return _serverReady && _serverPool ? _serverPool.slice() : null;
 }
 
+/** Transfer the remaining server material to one execution; never return it for reuse. */
+export function takeServerPool() {
+  const bytes = snapshotServerPool();
+  _serverPool = null;
+  _serverReady = false;
+  return bytes;
+}
+
 /**
  * 直接注入 server 档预取池（**仅供 Worker 端桥接用**，主线程不调用；主线程走 warmupServer）。
  * bytes 为空 → 置为未就绪（取数将显式抛错，不静默回落）。

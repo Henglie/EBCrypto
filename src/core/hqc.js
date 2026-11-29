@@ -797,6 +797,7 @@ const hqcDecRun = (t, p = {}) => {
 // ============ 合并后的双向 op（旧 hqcEncrypt/hqcDecrypt 变别名；核心函数未改） ============
 register({
   id: "hqc", cat: "asym",
+  family: "hqc", familyLabel: "encdec",
   name: "HQC 加解密",
   desc: "HQC-128/192/256（NIST 第四轮后量子 KEM，基于码的 KEM）双向：encode 用公钥 ek 封装明文→密文 c + 共享密钥 SS(32B)；decode 用私钥 dk + 密文解封装→SS 与明文（篡改走隐式拒绝）。密钥生成见「HQC 密钥生成」",
   params: [

@@ -17,6 +17,8 @@
  */
 import { OPS, getOp, defaultParams, CATEGORIES, opsByCat } from "../core/registry.js";
 import { operationMetadata, operationMetadataDeclaration } from "../core/operationMetadata.js";
+import { normalizeInput, legacyInvocation } from '../core/inputContract.js';
+import { ioPresentationDeclaration } from '../core/ioPresentation.js';
 import { magicDecode } from "../core/magic/magic.js";
 import { APP_VERSION } from "../core/version.js";
 import { productFileEntries } from "../core/productResult.js";
@@ -72,6 +74,12 @@ function opSchema(op) {
     requiresBridge: !!op.requiresBridge,
     semantics: operationMetadata(op),
     declaration: operationMetadataDeclaration(op),
+    ...(op.ioPresentation ? { ioPresentation: ioPresentationDeclaration(op) } : {}),
+    ...(op.fields?.length ? { fieldsMode: op.fieldsMode || 'joined', fields: op.fields.map(field => ({
+      key: field.key, label: field.label, accepts: field.accepts || ['text'],
+      ...(field.fileImport ? { fileImport: field.fileImport } : {}),
+      ...(field.placeholder ? { placeholder: field.placeholder } : {}),
+    })) } : {}),
     params: (op.params || []).map((p) => ({
       key: p.key,
       label: p.label,
@@ -161,6 +169,7 @@ export const MCP_TOOLS = [
         fileName: { type: "string", description: "可选文件名（用于产物命名/报告）" },
         direction: { type: "string", enum: ["encode", "decode", "run"], description: "方向，缺省自动" },
         params: { type: "object", description: "自定义参数对象（可选，key 见 ebctf_op_schema；未给的用默认值）" },
+        fields: { type: "object", description: "同等级命名输入，按op_schema.fields提供字符串或typed text/bytes槽。与主input/file及params.fields互斥。", additionalProperties: { oneOf: [{type:'string'}, {type:'object'}] } },
         outputDir: { type: "string", description: "可选：把产物文件写入该本地目录，返回绝对路径（默认不限制；设置 EBCTF_MCP_WORKSPACE / EBCTF_MCP_RESTRICT=1 后须在工作区内）。产物总大小 >128KB 时必填，否则显式报错" },
         includeBase64: { type: "boolean", description: "产物是否返回 base64（默认：≤128KB 且未给 outputDir 时为 true，否则 false）。>128KB 即使传 true 也不内联，只返回 omitted:true / inline:false 与 outputDir 路径" },
         allowOverLimit: { type: "boolean", description: "显式允许超过软阈值（默认 false）。只放宽 soft→hard，不能越过硬上限；LIMIT_CONFIRM 错误可带此参数重试。嵌套解码器会收到同一确认状态" },
@@ -718,7 +727,27 @@ async function dispatchMcpTool(name, args = {}) {
           }
         }
         // 默认参数打底，AI 传的 params 覆盖对应 key（未给的保持默认）。
-        const p = { ...defaultParams(op), ...(args.params && typeof args.params === "object" ? args.params : {}) };
+        const suppliedParams = args.params && typeof args.params === "object" ? args.params : {};
+        let p = { ...defaultParams(op), ...suppliedParams };
+        // A supplied slot owns its input; do not add a default legacy mirror.
+        // Explicit mirror values remain subject to the operation's conflict rules.
+        if (op.fieldsMode === "slots" && p.fields && typeof p.fields === "object") {
+          for (const field of op.fields || []) {
+            if (field.mirrorParam && Object.prototype.hasOwnProperty.call(p.fields, field.key)
+              && p.fields[field.key] != null && !Object.prototype.hasOwnProperty.call(suppliedParams, field.mirrorParam)) {
+              delete p[field.mirrorParam];
+            }
+          }
+        }
+        if (Object.prototype.hasOwnProperty.call(args, 'fields')) {
+          if (input !== '' || bytes || Object.prototype.hasOwnProperty.call(p, 'fields')) return fail('EBCTF_MCP_INPUT_CONFLICT', 'Named fields cannot be combined with primary input/file or params.fields');
+          if (!op.fields?.length) return fail('EBCTF_MCP_INPUT_FIELDS', 'This operation has no named input fields');
+          if (!args.fields || typeof args.fields !== 'object' || Array.isArray(args.fields) || !Object.keys(args.fields).length) return fail('EBCTF_MCP_INPUT_FIELDS', 'Named fields must be a nonempty object');
+          const normalized = normalizeInput(op, { inputKind: 'text', input: '', fields: args.fields, params: p });
+          const adapted = legacyInvocation(op, normalized);
+          input = adapted.input;
+          p = adapted.params;
+        }
         // allowOverLimit 是唯一的显式放宽入口：只跳过软阈值，硬上限仍由 limitGuard 先行拒绝。
         // params 里夹带的 _allowLimitOverride 一律忽略，避免绕过 schema 的隐性提权入口。
         if (allowOverLimit) p._allowLimitOverride = true;

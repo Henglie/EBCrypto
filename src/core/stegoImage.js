@@ -710,7 +710,12 @@ async function imageDiffOp(text, p = {}) {
 // 已逐位核实）。改用 lsbMulti 的 encode/decode（depth 1 走同一 0xFE LSB 路径），加 bitDepth
 // 参数（默认 1 = 原 lsbImage 行为）+ A 通道选项。lsbImageEncode/Decode 函数保留供测试/复用。
 register({
-  id: "lsbImage", cat: "stegoFile", name: "LSB 像素隐写",
+  id: "lsbImage",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"encode":"embed","decode":"extract"},
+  tags: ["domain:encoding","purpose:steganography","data:image"],
+  cat: "stegoFile", name: "LSB 像素隐写",
   desc: "最低有效位像素隐写（前 32 位存长度，支持 R/G/B/A 通道选择，多位深 1-3 位/通道）。提取时若图中不是本格式（位流无长度前缀），自动改按原始位流提取最长可读文本；两者都没有才报错并给出原因。",
   params: [
     { key: "channels", label: "通道", type: "select", default: "RGB",
@@ -748,7 +753,13 @@ register({
 });
 
 register({
-  id: "arnoldCat", family: "arnold", familyLabel: "transform", cat: "stegoFile", name: "Arnold 猫脸变换",
+  id: "arnoldCat",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  actionModes: [{"when":{"decode":false},"verbs":{"run":"convert"},"actionKind":"transform"},{"when":{"decode":true},"verbs":{"run":"recover"},"actionKind":"transform"}],
+  tags: ["domain:encoding","data:image"],
+  family: "arnold", familyLabel: "transform", cat: "stegoFile", name: "Arnold 猫脸变换",
   desc: "Arnold 猫脸变换置乱（支持正方形与任意矩形 M×N，参数化矩阵 [[1,a],[b,ab+1]]，a=b=1 为标准版；矩形按行模/列模分置可逆）。行优先约定：对齐首坐标=行的参考实现（Python img[row][col] 类），勾选后 a/b 按原值填，无需换序。逐通道置乱：对齐流通脚本 R/G/B 各平面独立跑猫脸的语义，alpha 通道不动",
   params: [
     { key: "iterations", label: "迭代次数", type: "number", default: 1, placeholder: "1-100" },
@@ -943,7 +954,12 @@ async function arnoldCatBruteOp(text, p = {}) {
 }
 
 register({
-  id: "arnoldCatBrute", family: "arnold", familyLabel: "crack", cat: "stegoFile", name: "Arnold 猫脸暴破",
+  id: "arnoldCatBrute",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:forensics","data:image"],
+  family: "arnold", familyLabel: "crack", cat: "stegoFile", name: "Arnold 猫脸暴破",
   desc: "全参数暴力破解：a/b/迭代次数三维范围遍历反向还原，候选缩略图网格拼图输出（随参数范围增大耗时线性增长）。可勾「枚举行优先约定」加约定枚举维：列优先∪行优先各跑一遍，行优先候选标签尾带 r",
   params: [
     { key: "aStart", label: "a 起始", type: "number", default: 1 },
@@ -959,7 +975,13 @@ register({
 });
 
 register({
-  id: "imageBasic", cat: "image", name: "图像基础操作",
+  id: "imageBasic",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  actionModes: [{"when":{"op":"solid"},"verbs":{"run":"generate"},"actionKind":"generate"},{"when":{"op":"bitplane"},"verbs":{"run":"extract"},"actionKind":"transform"}],
+  tags: ["domain:forensics","data:image"],
+  cat: "image", name: "图像基础操作",
   desc: "反色/翻转/通道分离/位平面提取/纯色图制作等图像基础变换",
   params: [
     { key: "op", label: "操作", type: "select", default: "invert",
@@ -1506,7 +1528,12 @@ function imageDiffTransform(imageData, p = {}) {
 // lsbMultiEncode/Decode 函数保留（lsbImage 现用它们做统一实现），此处注册删除。
 
 register({
-  id: "pngText", family: "png", familyLabel: "text", cat: "image", name: "PNG 文本块读写",
+  id: "pngText",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"encode":"embed","decode":"extract"},
+  tags: ["domain:encoding","scope:format","data:image","data:file"],
+  family: "png", familyLabel: "text", cat: "image", name: "PNG 文本块读写",
   desc: "PNG tEXt/zTXt/iTXt chunk 解析与写入（操作文件字节，base64 输入输出，不经 canvas）",
   params: [
     { key: "keyword", label: "关键字", type: "text", default: "Comment", placeholder: "tEXt 关键字（1-79 字节）" },
@@ -1517,7 +1544,12 @@ register({
 });
 
 register({
-  id: "pngHeight", family: "png", familyLabel: "height", cat: "image", name: "PNG 高度修改",
+  id: "pngHeight",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:forensics","data:image","data:file"],
+  family: "png", familyLabel: "height", cat: "image", name: "PNG 高度修改",
   desc: "修改 PNG IHDR 高度（CTF 隐藏图层经典手法；操作文件字节，base64 输入输出）",
   params: [
     { key: "height", label: "新高度", type: "number", default: 0, placeholder: "0=自动 1.5 倍，或指定像素值" },
@@ -1527,7 +1559,12 @@ register({
 });
 
 register({
-  id: "exifExtract", cat: "image", name: "EXIF 提取",
+  id: "exifExtract",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"extract"},
+  tags: ["domain:forensics","data:image"],
+  cat: "image", name: "EXIF 提取",
   desc: "解析 JPEG APP1 EXIF 元数据（Make/Model/DateTime/GPS 等；操作文件字节，base64 输入）",
   params: [],
   run: exifExtractRun,
@@ -1535,7 +1572,12 @@ register({
 });
 
 register({
-  id: "bitplaneSlicing", cat: "image", name: "位平面分解",
+  id: "bitplaneSlicing",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"extract"},
+  tags: ["domain:forensics","data:image"],
+  cat: "image", name: "位平面分解",
   desc: "提取指定比特位的位平面（color 按 RGB 各通道，gray 按亮度）",
   params: [
     { key: "bit", label: "位序号", type: "number", default: 0, placeholder: "0-7（0=LSB）" },
@@ -1551,13 +1593,20 @@ register({
 });
 
 register({
-  id: "imageDiff", cat: "image", name: "图像差异对比",
+  id: "imageDiff",
+  metadataVersion: 1,
+  actionKind: "compare",
+  actionVerbs: {"run":"compare"},
+  actionModes: [{"when":{"mode":"add"},"verbs":{"run":"convert"},"actionKind":"transform"},{"when":{"mode":"and"},"verbs":{"run":"convert"},"actionKind":"transform"},{"when":{"mode":"or"},"verbs":{"run":"convert"},"actionKind":"transform"}],
+  tags: ["domain:forensics","purpose:comparison","data:image"],
+  cat: "image", name: "图像差异对比",
   desc: "分别输入两张图，逐像素执行 XOR、差值、加法、AND 或 OR",
   // 两张图同等级、不拼串，原样作为 params.fields 交给 run；旧 params.image2 仍作图 B 的兜底。
   fieldsMode: "slots",
   fields: [
     {
       key: "imageA",
+      fileImport: "image",
       label: "图像 A",
       labelKey: "op.imageDiff.field.a",
       legacyArea: "ioIn:0",
@@ -1567,6 +1616,7 @@ register({
     },
     {
       key: "imageB",
+      fileImport: "image",
       mirrorParam: "image2", // 旧通道同步：批处理 / 配方 / 分享链接仍按 params.image2 取 B
       label: "图像 B",
       labelKey: "op.imageDiff.field.b",

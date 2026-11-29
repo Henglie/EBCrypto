@@ -319,6 +319,11 @@ function encodeOutput(bytes, enc) {
 // ZUC op（流密码，encode=decode 自反）
 register({
   id: "zuc",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","data:bytes"],
+
   acceptsBytes: true,
   cat: "stream",
   name: "ZUC 祖冲之",

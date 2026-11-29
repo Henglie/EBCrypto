@@ -207,6 +207,11 @@ function shamirCombine(text, p = {}) {
 
 register({
   id: "shamir",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"encode":"split","decode":"recover"},
+  tags: ["domain:cryptography","purpose:secret-sharing"],
+
   cat: "modern",
   name: "Shamir 秘密共享",
   desc: "Shamir's Secret Sharing（GF(2^8)）：encode 把秘密拆成 n 份分片（阈值 k），decode 用任意 ≥k 份还原。少于 k 份无法得到秘密任何信息（信息论安全）。分片格式：每行 x:hex。",

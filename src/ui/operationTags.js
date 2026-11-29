@@ -1,4 +1,4 @@
-import { operationTags } from '../core/operationMetadata.js';
+import { operationTags, operationMetadata } from '../core/operationMetadata.js';
 import { CATEGORIES, FAMILY_NAMES } from '../core/registry.js';
 import { t } from '../i18n/index.js';
 
@@ -7,7 +7,7 @@ const normalize = value => String(value || '').normalize('NFKC').toLowerCase();
 export function operationTagItems(op, params = {}) {
   return operationTags(op, params).map(id => {
     const split = id.indexOf(':'), axis = id.slice(0, split), value = id.slice(split + 1);
-    const key = axis === 'category' ? 'cat.' + value : axis === 'verb' ? 'ui.action.' + value : 'tag.' + id;
+    const key = axis === 'category' ? 'cat.' + value : axis === 'verb' ? (value === 'verify' && operationMetadata(op, params).actionKind === 'proof' ? 'ui.action.verifyProof' : 'ui.action.' + value) : 'tag.' + id;
     const translated = t(key);
     const label = axis === 'family' ? FAMILY_NAMES[value] || value
       : translated !== key ? translated

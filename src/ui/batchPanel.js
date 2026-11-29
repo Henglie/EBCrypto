@@ -243,7 +243,7 @@ export function batchPanel(ctx) {
   const fileInput = el("input", { type: "file", multiple: true, style: "display:none" });
   const dirInput = el("input", { type: "file", multiple: true, webkitdirectory: true, style: "display:none" });
 
-  const drop = el("div", { class: "bp-drop", text: t("ui.batch.drop") });
+  const drop = el("div", { class: "bp-drop", tabindex: "-1", text: t("ui.batch.drop") });
 
   root.append(
     el("div", { class: "bp-head" },

@@ -600,6 +600,7 @@ const ntruDecRun = (t, p = {}) => {
 // ============ 合并后的双向 op（旧 ntruEncrypt/ntruDecrypt 变别名；核心函数未改） ============
 register({
   id: "ntru", cat: "asym",
+  family: "ntru", familyLabel: "encdec",
   name: "NTRU 加解密（真参数）",
   desc: "EESS v3.1 真参数 NTRU 双向：encode e=r∗h+m mod q（SVES 映射 + 随机 b/盲化采样）→密文；decode a=f∗e mod q→中心化→mod3→SVES 逆映射还原明文（含长度/零填充校验）。被动安全核心 PKE，密钥生成见「NTRU 密钥生成（真参数）」",
   params: [

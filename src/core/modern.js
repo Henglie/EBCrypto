@@ -1188,6 +1188,17 @@ register({
   id: "aes", family: "aes", familyLabel: "encdec", cat: "block", name: "AES", desc: "高级加密标准（ECB/CBC/CFB/OFB/CTR 纯 JS + GCM WebCrypto，key 16/24/32 字节）。ECB/CBC 支持 PKCS#7/NoPadding/Zero/Bit/ISO10126/ANSI X9.23；GCM 支持 AAD（utf8/hex/base64/latin1）、tagLen(128…32 位)、Include IV、解密独立 tag 与 ivFromInput；流模式忽略填充",
   metadataVersion: 1, actionKind: 'cipher', actionVerbs: { encode: 'encrypt', decode: 'decrypt' },
   tags: ['domain:cryptography', 'purpose:confidentiality', 'data:bytes'],
+  ioPresentation: {
+    version: 1,
+    input: {
+      encode: { owner: 'view', defaultView: 'text', extraViews: ['base32'] },
+      decode: { owner: 'view', defaultView: 'base64', parameter: 'outEnc', values: { base64: 'base64', hex: 'hex' }, extraViews: ['base32'] },
+    },
+    output: {
+      encode: { owner: 'view', defaultView: 'base64', parameter: 'outEnc', values: { base64: 'base64', hex: 'hex' }, extraViews: ['base32'] },
+      decode: { owner: 'view', defaultView: 'text', extraViews: ['base32'] },
+    },
+  },
   params: blockParams(["ECB", "CBC", "CFB", "OFB", "CTR", "GCM"], "16/24/32 字节密钥", { gcm: true })
     .map(param => param.key === 'key' ? { ...param, sensitive: true,
       fileImport: { version: 1, format: 'text', maxBytes: 1048576, rawEncodingParam: 'keyEnc', rawByteLengths: [16, 24, 32] } } : param),

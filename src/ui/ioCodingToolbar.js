@@ -9,8 +9,8 @@
  *        charset 编码成字节（charset=auto 时按 utf-8 并写入 warnings，绝不静默）。
  *      · hex/base64/escaped 视图：先 viewToBytes，再按所选 charset 严格 decodeText；
  *        非法字节、错误 BOM、不可表示字符一律抛错。
- *   3. 把 op 输出显式格式化成当前视图：有真字节就直接用真字节，没有才按所选 charset
- *      编码文本；text 视图下文本原样返回，不二次转义。
+ *   3. 把 op 输出显式格式化成当前视图：仅真实载荷可转字节视图；纯文本和未选定的
+ *      多文件信息保持原文，不二次编码或静默选取首个文件。
  *
  * 设计边界：
  *   · 字节语义依赖 core/ioCoding.js；菜单复用共享控件，不引入网络/随机/存储。
@@ -26,6 +26,7 @@ import {
   CHARSETS, VIEWS, detectBom, decodeText, encodeText,
   bytesToView, viewToBytes, normalizeCharset, normalizeBitOrder,
 } from "../core/ioCoding.js";
+import { COMMON_IO_VIEWS, ioPresentationRule, ioPresentationExtraViews } from '../core/ioPresentation.js';
 import { attachAnchoredMenu } from './anchoredMenu.js';
 
 const BOM_LABELS = new Set(CHARSETS.filter((c) => c.bom).map((c) => c.label));
@@ -168,8 +169,8 @@ function bytesOfObject(v) {
   if (!v || typeof v !== "object") return null;
   if (isByteLike(v.bytes)) return toBytesLocal(v.bytes);
   if (isByteLike(v.rawBytes)) return toBytesLocal(v.rawBytes);
-  // 产物型结果（ascon/压缩/打包）：首个产物文件即真字节，供输出视图渲染 hex/base64
-  if (Array.isArray(v.files) && v.files.length && isByteLike(v.files[0] && v.files[0].bytes)) {
+  // Several independent products have no implicit primary byte payload.
+  if (Array.isArray(v.files) && v.files.length === 1 && isByteLike(v.files[0] && v.files[0].bytes)) {
     return toBytesLocal(v.files[0].bytes);
   }
   return null;
@@ -177,7 +178,12 @@ function bytesOfObject(v) {
 
 /** 默认视图：跟随 op 的默认编码参数（解密方向优先 outEnc，因为它是密文承载）。
  *  这样"默认 base64 输入/hex 输入"不会被一律当文本，语义与原参数默认值一致。 */
-function defaultViewFor(op, scope, dirRaw) {
+function defaultViewFor(op, scope, dirRaw, params = {}) {
+  const declared = ioPresentationRule(op, scope, dirRaw, params);
+  if (declared) return declared.defaultView;
+  // Undeclared output retains the operation's authoritative text. A ciphertext
+  // carrier parameter cannot also determine the representation of plaintext.
+  if (scope === 'output') return 'text';
   const ps = op && Array.isArray(op.params) ? op.params : [];
   const dir = String(dirRaw == null ? "" : dirRaw).toLowerCase();
   const isDec = dir === "decode" || dir === "decrypt" || dir === "dec";
@@ -188,7 +194,7 @@ function defaultViewFor(op, scope, dirRaw) {
       : /^(inEnc|inputEnc|dataEnc|inputMode|inputType|msgEnc|contentEnc|enc)$/i);
   for (const p of ps) {
     if (!p || !keys.test(String(p.key))) continue;
-    const d = String(p.default == null ? "" : p.default).toLowerCase();
+    const d = String(Object.prototype.hasOwnProperty.call(params, p.key) ? params[p.key] : p.default ?? '').toLowerCase();
     if (d === "hex") return "hex";
     if (d === "base64") return "base64";
     if (d === "bits" || d === "base32") return d;
@@ -340,24 +346,10 @@ export function attachIoCodingToolbar(area, opts = {}) {
   // 前 3 个固定；第 4 位若该 op 支持更多视图（bits/base32 等），改成下拉，避免"多视图无处可选"。
   const BASE_VIEWS = ["text", "hex", "base64"];
   const FOURTH_FALLBACK = "escaped";
-  const extraViews = (() => {
-    const opNow = typeof opts.getOp === "function" ? opts.getOp() : null;
-    const params = opNow && Array.isArray(opNow.params) ? opNow.params : [];
-    const keys = stateScope === "output"
-      ? /^(outEnc|outputEnc|outFormat|cipherEnc|ctEnc|cipherEncoding)$/i
-      : /^(inputEnc|inEnc|inputType|inputMode|msgEnc|dataEnc|contentEnc|plainEnc|decodeAs|enc)$/i;
-    const found = new Set();
-    // 只有该 op 的参数真的提供额外视图（bits/base32 等）时，第 4 位才变下拉；
-    // 否则保持 4 个按钮（对齐检查要求"恰好四个可见视图"）。
-    for (const pr of params) {
-      if (!pr) continue;
-      for (const o of (pr.options || [])) {
-        const v = String(o && o.value);
-        if (VIEWS.includes(v) && !BASE_VIEWS.includes(v) && v !== FOURTH_FALLBACK) found.add(v);
-      }
-    }
-    return [...found];
-  })();
+  const extraViews = ioPresentationExtraViews(typeof opts.getOp === 'function' ? opts.getOp() : null, stateScope);
+  const availableViews = [...COMMON_IO_VIEWS, ...extraViews];
+  let permittedViews = availableViews;
+  if (!availableViews.includes(state.view)) state.view = 'text';
   const makeViewBtn = (v) => el("button", {
     type: "button",
     class: "io-coding-view" + (v === state.view ? " on" : ""),
@@ -493,6 +485,8 @@ export function attachIoCodingToolbar(area, opts = {}) {
       moreBtn.disabled = !!viewLockLabel;
       if (moreBtn.disabled) menuController.close();
       for (const it of moreMenu.querySelectorAll("button")) {
+        it.hidden = !permittedViews.includes(it.dataset.view);
+        it.disabled = it.hidden;
         it.classList.toggle("on", it.dataset.view === cur);
         it.setAttribute('aria-checked', String(it.dataset.view === cur));
       }
@@ -519,12 +513,15 @@ export function attachIoCodingToolbar(area, opts = {}) {
       charsetRaw = params.charset;
       charsetSource = "op";
     }
+    const op = exec.op || (typeof opts.getOp === "function" ? opts.getOp() : null);
+    const dir = String(exec.dir || (typeof opts.getDir === 'function' ? opts.getDir() : '') || params.dir || params.direction || 'run').toLowerCase();
+    const presentation = ioPresentationRule(op, stateScope, dir, params);
     let viewRaw = state.view;
     let viewSource = "toolbar";
-    if (hasValue(params.ioView)) {
+    if (!(presentation && viewUserSet) && hasValue(params.ioView)) {
       viewRaw = params.ioView;
       viewSource = "op";
-    } else if (hasValue(params.view) && VIEWS.includes(String(params.view))) {
+    } else if (!(presentation && viewUserSet) && hasValue(params.view) && VIEWS.includes(String(params.view))) {
       viewRaw = params.view;
       viewSource = "op";
     }
@@ -537,13 +534,22 @@ export function attachIoCodingToolbar(area, opts = {}) {
       keepBom = params.keepBom;
       keepBomSource = "op";
     }
-    const op = exec.op || (typeof opts.getOp === "function" ? opts.getOp() : null);
     // 算法自带输入编码参数（inputType/inputEncoding/…）时，工具栏视图会把同一段文本再解一次。
     // 此时让位给算法：视图强制文本，并在 prepareInput 里提示原因。
     const opParams = op && Array.isArray(op.params) ? op.params : [];
     // A 类输入编码键（盘点 169 条）：命中任一个就说明 op 自己解释输入，视图必须让位。
     // outEnc 在 decode 方向才是主输入承载，按方向单独计入；encode 方向不算。
-    const dir = String(params.mode || params.dir || params.direction || "").toLowerCase();
+    if (presentation?.owner === 'operation') {
+      viewRaw = 'text'; viewSource = 'op-selfenc'; viewUserSet = false;
+    }
+    permittedViews = [...COMMON_IO_VIEWS, ...(presentation?.extraViews || [])];
+    if (!permittedViews.includes(viewRaw)) {
+      if (viewSource !== 'toolbar') throw new Error(t('ui.io.err.unknownView', JSON.stringify(viewRaw), permittedViews.join(' / ')));
+      viewUserSet = false;
+      viewRaw = presentation?.defaultView || 'text';
+      state.view = viewRaw;
+      syncControls();
+    }
     const decodeDir = dir === "decode" || dir === "decrypt" || dir === "dec";
     const inputEncKeys = /^(inputType|inputEncoding|inEncoding|srcEncoding|inputEnc|inputMode|msgMode|msgEnc|dataEnc|inputFormat|contentEnc|enc|input)$/i;
     // 补充输入侧编码键：inEnc / decodeAs / plainEnc / cNEncoding / appendEnc 等此前未覆盖，
@@ -552,7 +558,7 @@ export function attachIoCodingToolbar(area, opts = {}) {
     // 声明 acceptsBytes 的算法由字节通道优先、视图安全，无需让位（否则会误关掉其 hex 视图）。
     const extraInputEncKeys = /^(inEnc|decodeAs|plainEnc|c1Encoding|c2Encoding|c3Encoding|cipherFormat|appendEnc|appendEncoding)$/i;
     const acceptsBytes = !!(op && op.acceptsBytes === true);
-    const selfEncoded = opParams.find((x) => {
+    const legacySelfEncoded = opParams.find((x) => {
       if (!x) return false;
       const k = String(x.key);
       // 基础 13 键：acceptsBytes op 已由字节通道接管（视图可正常驱动），不再让位；
@@ -562,20 +568,9 @@ export function attachIoCodingToolbar(area, opts = {}) {
       if (extraInputEncKeys.test(k)) return !acceptsBytes;
       return false;
     });
-    // 输出侧对称守卫：算法自带输出编码（outEnc 在 encode 方向 / outputFormat / outFormat / msgFormat / base64）
-    // 时，全局输出视图若再按 hex/base64 解释会把「已编码的文本」再编码一次 = 双编码。
-    // 此时输出视图强制文本，由算法自己决定输出表示。
-    const outEncKeys = /^(outEnc|outputEnc|outFormat|outputFormat|msgFormat|base64)$/i;
-    const selfEncodedOut = opParams.find((x) => {
-      if (!x) return false;
-      const k = String(x.key);
-      if (!outEncKeys.test(k)) return false;
-      // outEnc 在 decode 方向属输入承载，已在上面处理；此处只算 encode 方向
-      if (/^outEnc$/i.test(k) && decodeDir) return false;
-      // base64 是布尔开关，仅在开启时才算自带输出编码，避免过度限制视图
-      if (/^base64$/i.test(k) && !params.base64) return false;
-      return true;
-    });
+    const selfEncoded = presentation
+      ? (presentation.owner === 'operation' ? opParams.find(p => p.key === presentation.parameter) : null)
+      : legacySelfEncoded;
     if (stateScope === "input" && selfEncoded && viewSource === "toolbar" && normalizeViewChoice(viewRaw) !== "text") {
       viewRaw = "text";
       viewSource = "op-selfenc";
@@ -590,14 +585,14 @@ export function attachIoCodingToolbar(area, opts = {}) {
     // 解密默认 base64（密文习惯）、pcap 默认 hex、AES 加密输入默认文本……
     // 否则一律 text 会把"默认 base64 输入"变成文本解释，语义就错了。
     if (!viewUserSet && viewSource === "toolbar" && !(stateScope === "input" && selfEncoded)) {
-      const dirNow = (exec && exec.dir) || (typeof opts.getDir === "function" ? opts.getDir() : null);
-      const dv = defaultViewFor(op, stateScope, dirNow);
-      if (dv && VIEWS.includes(dv)) {
+      const dv = defaultViewFor(op, stateScope, dir, params);
+      if (dv && availableViews.includes(dv)) {
         viewRaw = dv;
         // UI 高亮与实际解析必须一致：默认推导结果同步回 state
         if (state.view !== dv) { state.view = dv; syncControls(); }
       }
     }
+    if (presentation && state.view !== viewRaw) { state.view = viewRaw; syncControls(); }
     // 位序只作为 bits 视图的子选项：只认 ioBitOrder，不认通用 bitOrder
     // （stegosaurus / zstegScan 等 op 的 bitOrder 是算法内部参数，不能挪作视图解释）。
     let bitOrder = state.bitOrder;
@@ -608,7 +603,7 @@ export function attachIoCodingToolbar(area, opts = {}) {
     }
     return {
       charset: normalizeCharsetChoice(charsetRaw),
-      view: normalizeViewChoice(viewRaw),
+      view: presentation?.owner === 'operation' ? 'text' : normalizeViewChoice(viewRaw),
       keepBom: !!keepBom,
       bitOrder,
       charsetSource,
@@ -616,6 +611,7 @@ export function attachIoCodingToolbar(area, opts = {}) {
       keepBomSource,
       bitOrderSource,
       selfEncodedKey: selfEncoded ? String(selfEncoded.key) : "",
+      presentationOwner: presentation?.owner || null,
       params,
       op,
     };
@@ -687,6 +683,10 @@ export function attachIoCodingToolbar(area, opts = {}) {
       setStatus(t("ui.io.emptyBytes"), "info");
       return;
     }
+    if (stateScope === 'input' && eff.presentationOwner === 'view') {
+      setStatus('', 'info');
+      return;
+    }
     try {
       const bomHit = validateBom(bytes, eff.charset);
       if (eff.charset !== "auto") {
@@ -718,10 +718,16 @@ export function attachIoCodingToolbar(area, opts = {}) {
       state.charset = normalizeCharsetChoice(patch.charset);
       if (!bomSupported(state.charset)) state.keepBom = false;
     }
-    if (patch.view != null) { state.view = normalizeViewChoice(patch.view); viewUserSet = true; }
+    if (patch.view != null) {
+      const view = normalizeViewChoice(patch.view);
+      // Earlier drafts could inherit a view inferred from an unrelated option.
+      // Restore literal text if that local capability is no longer declared.
+      state.view = availableViews.includes(view) ? view : 'text';
+      viewUserSet = availableViews.includes(view);
+    }
     if (patch.keepBom != null) state.keepBom = !!patch.keepBom;
     if (patch.bitOrder != null) state.bitOrder = normalizeBitOrder(patch.bitOrder);
-    const nextDefaults = { charset: state.charset, view: state.view, keepBom: state.keepBom, bitOrder: state.bitOrder };
+    const nextDefaults = { charset: state.charset, view: COMMON_IO_VIEWS.includes(state.view) ? state.view : 'text', keepBom: state.keepBom, bitOrder: state.bitOrder };
     if (stateScope === "output") globalOutputState = nextDefaults;
     else globalState = nextDefaults;
     syncControls();
@@ -781,6 +787,10 @@ export function attachIoCodingToolbar(area, opts = {}) {
     }
 
     const bytes = parseViewBytes(source, view, eff.bitOrder);
+    if (eff.presentationOwner === 'view' && execOpts?.acceptsBytes) {
+      return { text: source, bytes, charset, view, keepBom, bom: detectBom(bytes),
+        warnings, source: 'view', options: eff };
+    }
     if (!bytes.length) {
       return {
         text: "",
@@ -898,9 +908,8 @@ export function attachIoCodingToolbar(area, opts = {}) {
     ready: false,
     setCharset(label, o) { commit({ charset: label }, !(o && o.emit === false)); },
     setView(view, o) {
-      // bits/base32 已由核心 bytesToView / viewToBytes 双向支持，输入输出都可直接切。
-      // 草稿恢复（restored）不算用户手选，否则会永久关闭"默认视图跟随 op 默认编码"。
-      if (!(o && o.restored)) viewUserSet = true;
+      // Drafts restore only explicit user selections. Unsupported former local
+      // capabilities are reset by commit/resolveOptions before interpretation.
       commit({ view }, !(o && o.emit === false));
     },
     setKeepBom(v, o) { commit({ keepBom: !!v }, !(o && o.emit === false)); },

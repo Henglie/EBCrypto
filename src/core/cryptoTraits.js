@@ -2,10 +2,11 @@
 const groups = [
   [["math:lattice", "domain:post-quantum"], [
     "mlkemKeyGen", "mlkemEncaps", "mlkemDecaps", "mldsaKeyGen", "mldsaSign", "mldsaVerify",
-    "falconKeyGen", "falconSign", "falconVerify", "falconPkParse", "ntruKeyGen", "ntru", "ntruCca2",
+    "falconKeyGen", "falconSign", "falconVerify", "falconPkParse", "ntruKeyGen", "ntru",
     "ntruPack", "ntruUnpack",
   ]],
   [["math:lattice", "scope:simulation", "scope:education"], ["lweToy", "ntruToy"]],
+  [["math:lattice", "scope:education"], ["ntruCca2"]],
   [["math:lattice", "scope:simulation", "scope:education", "domain:homomorphic"], ["bfvToy"]],
   [["math:code-based", "domain:post-quantum"], ["hqcKeyGen", "hqc"]],
   [["domain:post-quantum", "scope:hybrid"], ["xwingKeyGen", "xwingEncaps", "xwingDecaps"]],

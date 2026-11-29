@@ -207,6 +207,7 @@ async function pbeAesBrute(cipherInput, p) {
   return lines.join("\n");
 }
 register({
+  cryptoTags: ["scope:education"],
   id: "pbeAesBrute", cat: "crypto", name: "PBE-AES 口令爆破（小字典演示）",
   desc: "PBKDF2+AES 弱口令小字典演示：input=密文(hex/base64)，逐口令 PBKDF2 派生 key 解 AES，crib 命中或高可打印率即报，覆盖 openssl enc -pbkdf2 密文。本工具不做大规模爆破——正式爆破请把密文喂给 John the Ripper / hashcat 的 PBKDF2 格式（https://www.openwall.com/john、https://hashcat.net）",
   params: [

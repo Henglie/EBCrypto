@@ -38,6 +38,11 @@ import { randomBytes as randBytes } from "./randSource.js"; // 统一随机源�
 import { md5Bytes, sha1Bytes } from "./hash.js";
 import { derSeq, derInt, derOctetString, derOid, derBitString, derEncode, derToPem } from "./rsagen.js";
 import { POINT_CURVE_CATALOG } from "./curveCatalog.js";
+import { NAMED_CURVES } from "./namedCurveData.js";
+import { EXTENDED_CURVES } from "./extendedCurveData.js";
+import { HISTORICAL_CURVES } from "./historicalCurveData.js";
+import { namedCurve, namedCurveRun } from "./curveArithmetic.js";
+import { fourQRun } from "./fourQArithmetic.js";
 import { Field } from "./lib/noble/abstract/modular.js";
 
 // ============================================================
@@ -109,6 +114,13 @@ const POINT_CURVE_OPTIONS = [
     label: curve.legacy ? `${curve.name}（旧制兼容）` : curve.name,
     ...(curve.legacy ? { labelKey: `op.eccCalc.curve.${curve.id}` } : {}),
   })),
+  ...NAMED_CURVES.filter(curve => !["secp256k1", "secp192r1", "secp224r1", "secp256r1", "secp384r1", "secp521r1", "brainpoolP256r1"].includes(curve.id))
+    .map(curve => ({ value: curve.id, label: `${curve.id}${curve.model === 'binary' ? ' · GF(2^' + curve.m + ')' : ''}` })),
+  ...EXTENDED_CURVES.map(curve => ({ value: curve.id, label: `${curve.id} · ${curve.model}` })),
+  ...HISTORICAL_CURVES.map(curve => ({ value: curve.id, label: `${curve.id} · ${curve.model}` })),
+  { value: "FourQ", label: "FourQ · Edwards over Fp2" },
+  { value: "ristretto255", label: "ristretto255 · RFC 9496 group" },
+  { value: "decaf448", label: "decaf448 · RFC 9496 group" },
   { value: "custom", label: "自定义 p/a/b/Gx/Gy/n", labelKey: "op.eccCalc.curve.custom" },
 ];
 
@@ -313,10 +325,10 @@ function getCurve(key) {
   return c;
 }
 
-/** 自定义曲线（eccCalc custom）：p 必须为奇素数；n 可选（标量约简用）；Gx/Gy 可选（"G" 引用用） */
+/** Custom prime field; supplied n is descriptive until independently validated. */
 function buildCustomCurve(pRaw, aRaw, bRaw, gxRaw, gyRaw, nRaw) {
   const p = parseBigAuto(pRaw, "p（自定义素域）");
-  if (p < 3n) throw new Error("自定义曲线 p 过小");
+  if (p <= 3n || p.toString(2).length > 1024) throw new Error("自定义曲线 p 须为大于3且不超过1024位的素数");
   if (!isProbablePrime(p)) throw new Error("自定义曲线 p 不是素数（Miller-Rabin 概率检验未通过）");
   const a = mod(parseBigAuto(aRaw == null || aRaw === "" ? "0" : aRaw, "a"), p);
   const b = mod(parseBigAuto(bRaw == null || bRaw === "" ? "0" : bRaw, "b"), p);
@@ -324,12 +336,16 @@ function buildCustomCurve(pRaw, aRaw, bRaw, gxRaw, gyRaw, nRaw) {
   if (mod(4n * a * a * a + 27n * b * b, p) === 0n) throw new Error("曲线奇异（4a³+27b² ≡ 0 mod p），不可用");
   const c = { name: "custom", std: "自定义（短 Weierstrass y²=x³+ax+b mod p）", p, a, b, n: null, Gx: null, Gy: null };
   if (gxRaw != null && String(gxRaw).trim() && gyRaw != null && String(gyRaw).trim()) {
-    const Gx = mod(parseBigAuto(gxRaw, "Gx"), p);
-    const Gy = mod(parseBigAuto(gyRaw, "Gy"), p);
+    const Gx = parseBigAuto(gxRaw, "Gx");
+    const Gy = parseBigAuto(gyRaw, "Gy");
+    if (Gx < 0n || Gy < 0n || Gx >= p || Gy >= p) throw new Error("生成元坐标超出域范围");
     if (!onCurve(Gx, Gy, c)) throw new Error("生成元 G 不在自定义曲线上");
     c.Gx = Gx; c.Gy = Gy;
   }
-  if (nRaw != null && String(nRaw).trim()) c.n = parseBigAuto(nRaw, "n（自定义阶）");
+  if (nRaw != null && String(nRaw).trim()) {
+    c.n = parseBigAuto(nRaw, "n（自定义阶）");
+    if (c.n <= 0n || c.n.toString(2).length > 1024) throw new Error("自定义阶n须为正整数且不超过1024位");
+  }
   return c;
 }
 
@@ -496,6 +512,7 @@ function parsePoint(raw, c, label) {
   if (h.length === 4 * bl) {
     const x = BigInt("0x" + h.slice(0, 2 * bl));
     const y = BigInt("0x" + h.slice(2 * bl));
+    if (x >= c.p || y >= c.p) throw new Error(`${label} 坐标超出域范围（≥p）`);
     if (!onCurve(x, y, c)) throw new Error(`${label} 不在曲线 ${c.name} 上`);
     return [x, y];
   }
@@ -1013,6 +1030,9 @@ function ecdsaSigConvertRun(text, p = {}) {
 // op 5 · eccCalc（cat: modern）
 // ============================================================
 function eccCalcRun(_text, p = {}) {
+  if (p.curve === 'ristretto255' || p.curve === 'decaf448') return import('./primeGroupArithmetic.js').then(module => module.groupRun(_text, p));
+  if (p.curve === 'FourQ') return fourQRun(_text, p);
+  if (!POINT_CURVE_BY_ID.has(p.curve) && !Object.hasOwn(CURVES, p.curve) && namedCurve(p.curve)) return namedCurveRun(_text, p);
   const opName = p.op || "add";
   let c;
   if ((p.curve || "secp256k1") === "custom") {
@@ -1066,7 +1086,8 @@ function eccCalcRun(_text, p = {}) {
     }
     let kEff = k, negated = false;
     if (k < 0n) { kEff = -k; negated = true; }
-    if (c.n && kEff >= c.n) {
+    if (kEff.toString(2).length > 4096) throw new Error("标量k不得超过4096位");
+    if (c.name !== 'custom' && c.n && kEff >= c.n) {
       L.push(`注: |k| ≥ n，先约简 k mod n = ${mod(kEff, c.n)}`);
       kEff = mod(kEff, c.n);
     }
@@ -1200,7 +1221,7 @@ register({
   id: "eccCalc",
   cat: "asym",
   name: "ECC 点运算",
-  desc: "素数域椭圆曲线点运算：点加、点减、标量乘和倍点。支持八条预设曲线及自定义域参数。P-192/P-224 供旧制兼容；预设只用于点运算。",
+  desc: "椭圆曲线点加、点减、标量乘和倍点：134个具名参数/坐标模型、ristretto255/decaf448群及自定义素数域。各模型输入格式见科普；点运算不自动扩展签名、协商或配对协议。",
   params: [
     { key: "op", label: "运算", type: "select", default: "add", options: [
       { value: "add", label: "点加 P+Q" },
@@ -1209,7 +1230,7 @@ register({
       { value: "double", label: "倍点 2·P" },
     ] },
     { key: "curve", label: "曲线", type: "select", default: "secp256k1", options: POINT_CURVE_OPTIONS },
-    { key: "P", label: "点 P", type: "text", default: "G", placeholder: "04‖X‖Y / 02|03‖X / X‖Y / G / O" },
+    { key: "P", label: "点 P", type: "text", default: "G", placeholder: "G / O；SEC1 hex、x,y 或 Fp2 JSON（按模型）" },
     { key: "Q", label: "点 Q（点加/点减用）", type: "text", default: "G", placeholder: "同上格式" },
     { key: "k", label: "标量 k（标量乘用）", type: "text", default: "2", placeholder: "十进制或 0x hex，可负" },
     { key: "p", label: "p（custom 用）", type: "text", default: "", placeholder: "素域模数（素数）" },
@@ -1218,7 +1239,13 @@ register({
     { key: "Gx", label: "Gx（custom 用）", type: "text", default: "", placeholder: "生成元 x（P/Q 填 G 时必需）" },
     { key: "Gy", label: "Gy（custom 用）", type: "text", default: "", placeholder: "生成元 y" },
     { key: "n", label: "n（custom 用）", type: "text", default: "", placeholder: "阶（标量约简用，可选）" },
-  ],
+  ].map(parameter => ({
+    ...parameter, labelKey: `op.eccCalc.param.${parameter.key}`,
+    ...(['P', 'Q'].includes(parameter.key) ? { type: 'textarea', rows: 3 } : {}),
+    ...(['p', 'a', 'b', 'Gx', 'Gy', 'n'].includes(parameter.key) ? { visibleWhen: { curve: 'custom' } } : {}),
+    ...(parameter.key === 'k' ? { visibleWhen: { op: 'mul' } } : {}),
+    ...(parameter.key === 'op' ? { options: parameter.options.map(option => ({ ...option, labelKey: `op.eccCalc.operation.${option.value}` })) } : {}),
+  })),
   run: eccCalcRun,
 });
 

@@ -22,6 +22,7 @@
  * 纯逻辑，零 DOM；依赖 WebCrypto（浏览器 / Node 18+）与 compress.js 的 gzip 流。
  */
 import { register } from "./registry.js";
+import { randomBytes as randBytes } from "./randSource.js";
 import { streamCompress, streamDecompress } from "./compress.js";
 import { decodeUtf8Lossless, finishBytesDecode, b64ToBytes } from "./bytesIo.js";
 import { ZI, QI, SCENES, EA, HI, UI, WI, JI } from "./zakoOfficialData.js";
@@ -73,16 +74,6 @@ function concatBytes(...arrs) {
   const out = new Uint8Array(total);
   let off = 0;
   for (const a of arrs) { out.set(a, off); off += a.length; }
-  return out;
-}
-
-function randBytes(n) {
-  const c = globalThis.crypto;
-  if (!c || typeof c.getRandomValues !== "function") {
-    throw new Error("当前环境缺少 crypto.getRandomValues，无法生成盐/IV");
-  }
-  const out = new Uint8Array(n);
-  c.getRandomValues(out);
   return out;
 }
 

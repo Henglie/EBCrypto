@@ -823,6 +823,11 @@ export async function sshsigVerifyRun(text, p = {}) {
 // ============================================================
 register({
   id: "sshsigVerify",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"verify"},
+  tags: ["domain:cryptography","purpose:authentication"],
+
   cat: "asym",
   name: "OpenSSH SSHSIG 验签",
   desc: "解析 OpenSSH SSHSIG 签名（armored 或 binary），验签 Ed25519 / RSA（rsa-sha2-256/512）/ ECDSA P-256/384/521；检查 namespace、hash_algorithm、内嵌公钥类型与签名类型；可提供期望公钥（authorized_keys 行）或 SHA-256 指纹建立身份信任；不读私钥、不联网、不做 allowed_signers 多签名者策略。",

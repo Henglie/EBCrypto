@@ -1086,7 +1086,12 @@ function sm4NormTagLen(tagLen) {
   return n;
 }
 // SM4-GCM 加密：返回 ciphertext ‖ tag（tagLen 字节，默认 16）
+function validateSm4GcmKeyNonce(key, iv) {
+  if (!key || key.length !== 16) throw new Error("SM4 密钥需 16 字节");
+  if (!iv || !Number.isSafeInteger(iv.length) || iv.length < 1) throw new Error("SM4-GCM 需提供非空 nonce（IV）");
+}
 export function sm4GcmEncrypt(data, key, iv, aad, tagLen = 16) {
+  validateSm4GcmKeyNonce(key, iv);
   const tl = sm4NormTagLen(tagLen);
   const rk = sm4KeyExpansion(key);
   const zero = new Uint8Array(16);
@@ -1103,6 +1108,7 @@ export function sm4GcmEncrypt(data, key, iv, aad, tagLen = 16) {
 }
 // SM4-GCM 解密：输入 ciphertext ‖ tag，tag 校验失败抛错
 export function sm4GcmDecrypt(data, key, iv, aad, tagLen = 16) {
+  validateSm4GcmKeyNonce(key, iv);
   const tl = sm4NormTagLen(tagLen);
   if (data.length < tl) throw new Error("SM4-GCM 密文过短（需含 tag）");
   const c = data.subarray(0, data.length - tl);

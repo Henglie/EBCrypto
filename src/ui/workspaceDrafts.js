@@ -194,7 +194,7 @@ export function createWorkspaceDrafts(root, { onClear, onRestore, onStorageError
       entries.set(key, {
         key, text: textOf(node), rawBytes: node._rawBytes ? new Uint8Array(node._rawBytes) : null,
         rawId: node._rawBytes ? version.id : null,
-        rawFileName: node._rawFileName || null, filePlaceholder: !!node._isFilePlaceholder,
+        rawFileName: node._rawFileName || null, rawFileMime: node._rawFileMime || null, filePlaceholder: !!node._isFilePlaceholder,
         coding: node.__ioCoding?.getState(), error: node.classList.contains('error'),
         stale: node.hasAttribute('data-result-stale'),
       });
@@ -227,6 +227,7 @@ export function createWorkspaceDrafts(root, { onClear, onRestore, onStorageError
         node._rawBytes = entry.rawBytes ? new Uint8Array(entry.rawBytes) : null;
         if (node._rawBytes) byteVersions.set(node, { bytes: node._rawBytes, id: entry.rawId || newDraftIdentity() });
         node._rawFileName = entry.rawFileName;
+        node._rawFileMime = entry.rawBytes ? entry.rawFileMime || null : null;
         node._isFilePlaceholder = !!(entry.filePlaceholder && node._rawBytes);
         const controller = node.__ioCoding, coding = entry.coding;
         if (controller && coding) {
@@ -250,7 +251,7 @@ export function createWorkspaceDrafts(root, { onClear, onRestore, onStorageError
       onClear?.();
       for (const { node } of areas(root)) {
         if ('value' in node) node.value = ''; else node.textContent = '';
-        node._rawBytes = null; node._rawFileName = null; node._isFilePlaceholder = false;
+        node._rawBytes = null; node._rawFileName = null; node._rawFileMime = null; node._isFilePlaceholder = false;
         byteVersions.delete(node);
         node._loadSeq = (node._loadSeq || 0) + 1;
         node.__ioCoding?.refresh(); node.classList.remove('error');

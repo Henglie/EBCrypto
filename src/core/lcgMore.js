@@ -97,6 +97,7 @@ function truncOp(text, p = {}) {
 }
 
 register({
+  cryptoTags: ["scope:education"],
   id: "randu", cat: "analysis", name: "RANDU 弱 LCG",
   desc: "RANDU（x=65539·x mod 2^31）教学演示：生成序列 + 周期性说明，经典三维空间 15 平面弱随机数",
   params: [

@@ -41,7 +41,13 @@ export function extendSM3(digest, originalLength, append) {
   return { digest: state.map(v => v.toString(16).padStart(8, "0")).join(""), glue, suffix };
 }
 register({
-  id: "sm3LengthExtension", cat: "crypto", name: "SM3 长度扩展攻击",
+  id: "sm3LengthExtension",
+  family: "smAttacks", familyLabel: "sm3LengthExtension",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography","data:bytes"],
+  cat: "crypto", name: "SM3 长度扩展攻击",
   desc: "已知 SM3(secret||message) 与原始总字节数，续算追加数据后的摘要及 glue||append。适用于错误的前缀 MAC，不适用于 HMAC-SM3。",
   io: "text", autoRun: false,
   params: [

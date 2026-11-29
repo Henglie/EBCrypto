@@ -225,6 +225,7 @@ function rc4VisualizeRun(text, p) {
 // 注册
 // ============================================================
 register({
+  cryptoTags: ["scope:education"],
   id: "rc4Visualize",
   cat: "analysis",
   name: "RC4 KSA/PRGA 可视化",

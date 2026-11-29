@@ -145,6 +145,11 @@ function spiralEncode(text, p) {
 
 register({
   id: "spiralMatrix",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"],
+
   cat: "analysis",
   name: "螺旋矩阵读取",
   desc: "网格字符按螺旋顺序 ↔ 文本：顺/逆时针、左上起、逐圈内收。解码=读矩阵，编码=按螺旋填矩阵。单行输入可指定列数切块",

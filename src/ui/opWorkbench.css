@@ -4,6 +4,7 @@
 .op-workbench:not(.special-workbench) > .op-data,
 .recipe-workbench > .op-data { container-type: inline-size; container-name: operation-data; }
 .op-config .param { min-width: 0; max-width: 100%; }
+.op-config .param[data-conditional-param][hidden] { display: none; }
 .op-config .param > :is(input, select, .stepper, .exp-wrap, .param-bigbox) { min-width: 0; max-width: 100%; }
 .op-config .param > label:not(.switch) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Long controls grow inside the shared shell; trailing actions keep their width. */

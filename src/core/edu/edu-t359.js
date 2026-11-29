@@ -94,20 +94,22 @@ export default {
   },
 
   eccCalc: {
-    what: "素数域椭圆曲线点运算：点加、点减、标量乘和倍点，支持八条预设或自定义域参数。",
+    what: "椭圆曲线点加、点减、标量乘和倍点。内置134个具名参数与坐标模型，另有 ristretto255、decaf448 两个素数阶群；可自定义素数域参数。别名不重复计数，不同模型保留各自坐标。",
     principle:
       "椭圆曲线 $y^2 = x^3 + ax + b \\pmod{p}$ 上的点有套几何加法：两点相加是连线与曲线的第三点取负，自加即倍点。标量乘 $k \\cdot P$ 就是反复倍点相加（double-and-add）。\n\n" +
       "点支持压缩 `02/03‖X`、非压缩 `04‖X‖Y`、裸 `X‖Y`，特殊值 G（生成元）和 O（无穷远点，加法单位元）；k 支持十进制/0x hex/负数（负 k = $|k| \\cdot (-P)$）。\n\n" +
-      "P-192、P-224 域参数见 SEC 2 v2；brainpoolP256r1 见 RFC 5639 §3.4；SM2 见 GB/T 32918.5-2017 §3 和 RFC 8998 §3.2.1。P-192、P-224 仅用于教学、旧制兼容。点运算预设不等于对应签名、密钥协商或密钥格式支持。",
-    usage: "选 `add` / `sub` / `mul` / `double` 和曲线，填点 `P`；加减再填 `Q`，标量乘填整数 `k`。自定义曲线填 `p/a/b/Gx/Gy/n`。",
+      "SEC 二元域使用 $y^2+xy=x^3+ax^2+b$，加法是多项式异或并按不可约多项式约简。SEC 1 压缩位为 $y/x$ 的最低位（$x=0$ 时取0），不是素数域的 y 奇偶。新增预设不盲目将标量模 n 约简，避免把余因子大于1的任意点误当成基点子群。\n\n" +
+      "参数来自 SEC 2 v1/v2、RFC 5639 §§3–4；SM2 来自 GB/T 32918.5-2017 §3 / RFC 8998 §3.2.1。旧曲线只用于兼容与研究；P-192一般离散对数强度约96位。点运算预设不等于签名、协商或密钥格式支持，本计算器为变时实现，不用于处理签名私钥。",
+    usage: "选 `add` / `sub` / `mul` / `double` 和曲线，填点 `P`；加减再填 `Q`，标量乘填整数 `k`。SEC/Brainpool等短Weierstrass及二元域使用SEC 1 hex；Edwards/Montgomery使用十进制或0x坐标 `x,y`，不等于EdDSA/X25519编码。FourQ使用精确字符串数组 `[[\"0xReX\",\"0xImX\"],[\"0xReY\",\"0xImY\"]]`。ristretto255/decaf448使用RFC 9496的32/56字节hex。所有模型可用 `G` 和 `O`；自定义素数域填 `p/a/b/Gx/Gy/n`。\n\n```text\ncurve=Pallas\nop=mul\nP=G\nk=17\n```",
     examples: [
       { in: "P=G, k=2", param: "标量乘, secp256k1", out: "非压缩 = 04c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee51ae168fea63dc339a3c58419466ceaeef7f632653266d0e1236431a950cfe52a", desc: "secp256k1 的 2G，与公开常数一致" },
       { in: "P=04c604…cfe52a（2G）", param: "倍点, secp256k1", out: "非压缩 = 04e493dbf1c10d80f3581e4904930b1404cc6c13900ee0758474fa94abe8c4cd1351ed993ea0d455b75642e2098ea51448d967ae33bfbdfe40cfe97bdc47739922", desc: "2G 再倍点 = 4G" },
     ],
     tips: [
       "本工具计算给定标量与点的结果，不执行从公钥求私钥。",
+      "覆盖SEC、Brainpool、NIST模型、SM2/SM9、GOST、FRP、NUMS、Pasta、BN/BLS/BW/MNT的G1、Jubjub/BabyJubjub/Bandersnatch、FourQ、Stark及历史ANSI/WTLS/Oakley参数。研究曲线及旧制曲线不是现代协议推荐；G1点算不等于G2、配对或证明系统。",
       "结果出现 Infinity 就是撞到无穷远点（比如 P + (-P)），属正常运算结果。",
-      "自定义曲线记得填 n（子群阶），标量乘取模和负 k 都用到它。",
+      "自定义n只记录所声明的阶，不对任意点盲目约简标量；负标量计算逆点。p必须大于3且不超过1024位，标量最多4096位。",
     ],
     aka: ["椭圆曲线计算器", "ecc计算器", "ecc calculator", "点加", "点乘", "标量乘", "倍点", "point addition", "scalar multiplication", "ec point multiplication", "椭圆曲线点运算", "曲线点计算", "secp256k1计算", "生成元g", "无穷远点", "double and add"],
   },

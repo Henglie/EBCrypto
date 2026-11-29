@@ -555,6 +555,12 @@ function ssdeepRun(text, p) {
 
 register({
   id: "ssdeep",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  actionModes: [{"when":{"mode":"hash"},"verbs":{"run":"hash"},"actionKind":"hash"},{"when":{"mode":"compare"},"verbs":{"run":"compare"},"actionKind":"compare"}],
+  tags: ["domain:forensics","purpose:comparison","data:bytes"],
+
   cat: "hash",
   name: "SSDEEP 模糊哈希",
   desc: "CTPH 上下文触发分段哈希（ssdeep 同源）：数据 → blocksize:hash1:hash2 签名，两签名比对出 0-100 相似度；找同源/变种样本（改几个字节分数仍高）。算法逐行对照 ssdeep 官方 fuzzy.c，过 C 库官方向量",
@@ -563,6 +569,7 @@ register({
   fields: [
     {
       key: "sigA",
+      fileImport: { parameter: "mode", default: "hash", choices: { hash: "bytes", compare: "text" } },
       label: "输入 A（数据 / 签名 A）",
       labelKey: "op.ssdeep.field.a",
       legacyArea: "ioIn:0",
@@ -572,6 +579,7 @@ register({
     },
     {
       key: "sigB",
+      fileImport: "text",
       mirrorParam: "textB", // 旧通道同步：批处理 / 配方 / 分享链接仍按 params.textB 取 B
       label: "输入 B（签名 B）",
       labelKey: "op.ssdeep.field.b",

@@ -492,6 +492,7 @@ register({
 });
 
 register({
+  cryptoTags: ["scope:education"],
   id: "rainbowQuery",
   cat: "crypto",
   name: "彩虹表查询（本地演示小表）",
