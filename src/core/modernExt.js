@@ -776,7 +776,7 @@ export function xxteaDecrypt(data, key) {
   return unpadBytes(decrypted, 8, "pkcs7");
 }
 
-const SM4_MODES = new Set(["ECB", "CBC", "CFB", "OFB", "CTR", "GCM"]);
+const SM4_MODES = new Set(["ECB", "CBC", "CFB", "OFB", "CTR", "GCM", "CCM"]);
 
 export function sm4Encrypt(data, key, { mode = "ECB", iv, aad, pad = true, padding, tagLen = 16 } = {}) {
   mode = mode.toUpperCase();
@@ -786,6 +786,7 @@ export function sm4Encrypt(data, key, { mode = "ECB", iv, aad, pad = true, paddi
     if (!iv || iv.length === 0) throw new Error("SM4-GCM 需提供非空 nonce（IV）");
     return sm4GcmEncrypt(data, key, iv, aad, tagLen);
   }
+  if (mode === "CCM") return sm4CcmEncrypt(data, key, iv, aad, tagLen);
   if (!SM4_MODES.has(mode)) throw new Error(`不支持的 SM4 模式: ${mode}`);
   if (mode !== "ECB" && (!iv || iv.length !== 16)) throw new Error(`SM4-${mode} IV 需 16 字节`);
   const rk = sm4KeyExpansion(key);
@@ -807,6 +808,7 @@ export function sm4Decrypt(data, key, { mode = "ECB", iv, aad, pad = true, paddi
     if (!iv || iv.length === 0) throw new Error("SM4-GCM 需提供非空 nonce（IV）");
     return sm4GcmDecrypt(data, key, iv, aad, tagLen);
   }
+  if (mode === "CCM") return sm4CcmDecrypt(data, key, iv, aad, tagLen);
   if (!SM4_MODES.has(mode)) throw new Error(`不支持的 SM4 模式: ${mode}`);
   if (mode !== "ECB" && (!iv || iv.length !== 16)) throw new Error(`SM4-${mode} IV 需 16 字节`);
   const rk = sm4KeyExpansion(key);
@@ -1127,6 +1129,105 @@ export function sm4GcmDecrypt(data, key, iv, aad, tagLen = 16) {
 }
 
 // ============================================================
+// SM4-CCM（NIST SP 800-38C / RFC 8998 A.2 / GB/T 36624-2018）
+// 纯字节核：ciphertext || tag；解密认证成功后才返回明文。
+// ============================================================
+const SM4_CCM_TAG_LENS = new Set([4, 6, 8, 10, 12, 14, 16]);
+function sm4CcmNormTagLen(tagLen) {
+  if (tagLen == null || tagLen === "") return 16;
+  const n = Number(tagLen);
+  if (!SM4_CCM_TAG_LENS.has(n)) throw new Error("SM4-CCM tag 长度仅支持 4/6/8/10/12/14/16 字节");
+  return n;
+}
+function ccmEncodeLength(value, bytes) {
+  let v = BigInt(value);
+  const out = new Uint8Array(bytes);
+  for (let i = bytes - 1; i >= 0; i--) { out[i] = Number(v & 255n); v >>= 8n; }
+  return out;
+}
+export function ccmAadPrefix(length) {
+  const n = BigInt(length);
+  if (n === 0n) return new Uint8Array(0);
+  if (n < 0xff00n) return ccmEncodeLength(n, 2);
+  if (n < 0x100000000n) return concatBytes(new Uint8Array([0xff, 0xfe]), ccmEncodeLength(n, 4));
+  if (n < 0x10000000000000000n) return concatBytes(new Uint8Array([0xff, 0xff]), ccmEncodeLength(n, 8));
+  throw new Error("SM4-CCM AAD 长度必须小于 2^64 字节");
+}
+function sm4CcmValidate(key, nonce, tagLen, payloadLen, aadLen) {
+  if (!key || key.length !== 16) throw new Error("SM4-CCM 密钥需恰好 16 字节");
+  if (!nonce || !Number.isInteger(nonce.length) || nonce.length < 7 || nonce.length > 13) throw new Error("SM4-CCM nonce 需 7..13 字节");
+  const tl = sm4CcmNormTagLen(tagLen);
+  const q = 15 - nonce.length;
+  if (BigInt(payloadLen) >= (1n << BigInt(8 * q))) throw new Error("SM4-CCM 明文长度超出 nonce 对应的 q 域");
+  if (BigInt(aadLen) >= (1n << 64n)) throw new Error("SM4-CCM AAD 长度必须小于 2^64 字节");
+  return { tl, q };
+}
+function sm4CcmCtr(rk, nonce, data, q) {
+  const out = new Uint8Array(data.length);
+  const block = new Uint8Array(16);
+  const stream = new Uint8Array(16);
+  block[0] = q - 1;
+  block.set(nonce, 1);
+  const blocks = Math.ceil(data.length / 16);
+  for (let i = 1; i <= blocks; i++) {
+    block.set(ccmEncodeLength(i, q), 16 - q);
+    sm4CryptInto(block, 0, stream, 0, rk);
+    const off = (i - 1) * 16;
+    const n = Math.min(16, data.length - off);
+    for (let j = 0; j < n; j++) out[off + j] = data[off + j] ^ stream[j];
+  }
+  return out;
+}
+function sm4CcmMac(rk, nonce, aad, ciphertext, tagLen, q) {
+  const flags = (aad.length ? 0x40 : 0) | (((tagLen - 2) / 2) << 3) | (q - 1);
+  const b0 = new Uint8Array(16);
+  b0[0] = flags;
+  b0.set(nonce, 1);
+  b0.set(ccmEncodeLength(ciphertext.length, q), 16 - q);
+  const y = new Uint8Array(16);
+  const tmp = new Uint8Array(16);
+  sm4CryptInto(b0, 0, y, 0, rk);
+  const absorb = (bytes) => {
+    for (let off = 0; off < bytes.length; off += 16) {
+      for (let j = 0; j < 16; j++) tmp[j] = bytes[off + j] || 0;
+      for (let j = 0; j < 16; j++) y[j] ^= tmp[j];
+      sm4CryptInto(y, 0, y, 0, rk);
+    }
+  };
+  if (aad.length) absorb(concatBytes(ccmAadPrefix(aad.length), aad));
+  absorb(ciphertext);
+  const ctr0 = new Uint8Array(16);
+  ctr0[0] = q - 1;
+  ctr0.set(nonce, 1);
+  const s0 = new Uint8Array(16);
+  sm4CryptInto(ctr0, 0, s0, 0, rk);
+  const tag = y.slice();
+  for (let i = 0; i < 16; i++) tag[i] ^= s0[i];
+  return tag.subarray(0, tagLen);
+}
+export function sm4CcmEncrypt(data, key, iv, aad = new Uint8Array(0), tagLen = 16) {
+  const { tl, q } = sm4CcmValidate(key, iv, tagLen, data.length, aad.length);
+  const rk = sm4KeyExpansion(key);
+  const ciphertext = sm4CcmCtr(rk, iv, data, q);
+  const tag = sm4CcmMac(rk, iv, aad, data, tl, q);
+  return concatBytes(ciphertext, tag);
+}
+export function sm4CcmDecrypt(data, key, iv, aad = new Uint8Array(0), tagLen = 16) {
+  const tl = sm4CcmNormTagLen(tagLen);
+  if (data.length < tl) throw new Error("SM4-CCM 密文过短（需包含 tag）");
+  const ciphertext = data.subarray(0, data.length - tl);
+  const tag = data.subarray(data.length - tl);
+  const { q } = sm4CcmValidate(key, iv, tl, ciphertext.length, aad.length);
+  const rk = sm4KeyExpansion(key);
+  const plaintext = sm4CcmCtr(rk, iv, ciphertext, q);
+  const expected = sm4CcmMac(rk, iv, aad, plaintext, tl, q);
+  let diff = 0;
+  for (let i = 0; i < tl; i++) diff |= tag[i] ^ expected[i];
+  if (diff !== 0) throw new Error("SM4-CCM tag 校验失败（密钥/nonce/AAD/密文可能错误）");
+  return plaintext;
+}
+
+// ============================================================
 // register 层（编码解析 + 双向注册）
 // ============================================================
 /** 取视图真字节通道（params.rawBytes）；无则 null。 */
@@ -1161,24 +1262,25 @@ function blockParams(modes, keyHint) {
     { key: "key", label: "密钥", type: "text", default: "", placeholder: keyHint },
     { key: "keyEnc", label: "密钥编码", type: "select", default: "utf8", options: ENC_OPTS },
     { key: "mode", label: "模式", type: "select", default: "ECB", options: modes.map((m) => ({ value: m, label: m })) },
-    { key: "iv", label: "IV / Nonce", type: "text", default: "", placeholder: "hex（CBC/CFB/OFB/CTR 需 IV，GCM 为 12 字节 nonce）" },
+    { key: "iv", label: "IV / Nonce", type: "text", default: "", placeholder: "hex（CBC/CFB/OFB/CTR 需 16B IV；GCM nonce；CCM nonce 7..13B）" },
     { key: "ivEnc", label: "IV 编码", type: "select", default: "hex", options: ENC_OPTS },
     { key: "padding", label: "填充（ECB/CBC 用；流模式忽略）", type: "select", default: "pkcs7", options: PADDING_OPTIONS },
   ];
-  if (modes.includes("GCM")) {
+  if (modes.includes("GCM") || modes.includes("CCM")) {
     params.push(
-      { key: "aad", label: "AAD（仅 GCM）", type: "text", default: "", placeholder: "认证附加数据（UTF-8，可空）" },
-      { key: "includeIv", label: "IV 包含方式（仅 GCM）", type: "select", default: "off",
+      { key: "aad", label: "AAD（仅 GCM/CCM）", type: "text", default: "", placeholder: "认证附加数据（可空）" },
+      { key: "aadEnc", label: "AAD 编码（仅 GCM/CCM）", type: "select", default: "utf8", options: ENC_OPTS },
+      { key: "includeIv", label: "IV 包含方式（仅 GCM/CCM）", type: "select", default: "off",
         options: [
           { value: "off", label: "不包含（默认，ct‖tag）" },
           { value: "prepend", label: "前置（iv‖ct‖tag）" },
           { value: "append", label: "后置（ct‖tag‖iv）" },
         ] },
-      { key: "tagLen", label: "GCM tag 位数", type: "select", default: "128",
-        options: [128, 120, 112, 104, 96, 64, 32].map((n) => ({ value: String(n), label: `${n} 位` })) },
+      { key: "tagLen", label: "tag 位数（GCM/CCM）", type: "select", default: "128",
+        options: [128, 120, 112, 104, 96, 80, 64, 48, 32].map((n) => ({ value: String(n), label: `${n} 位` })) },
       { key: "ivLen", label: "Include IV 长度（解密用）", type: "select", default: "12",
-        options: [12, 16].map((n) => ({ value: String(n), label: `${n} 字节` })) },
-      { key: "tag", label: "tag（仅 GCM 解密可选）", type: "text", default: "", placeholder: "留空取密文末；独立 tag 时单独粘贴" },
+        options: [7, 8, 9, 10, 11, 12, 13, 16].map((n) => ({ value: String(n), label: `${n} 字节` })) },
+      { key: "tag", label: "tag（仅 GCM/CCM 解密可选）", type: "text", default: "", placeholder: "留空取密文末；独立 tag 时单独粘贴" },
       { key: "tagEnc", label: "tag 编码（仅独立 tag）", type: "select", default: "hex", options: ENC_OPTS },
     );
   }
@@ -1204,7 +1306,7 @@ function makeBlockOp(encFn, decFn) {
   const opts = (p) => {
     const mode = (p.mode || "ECB").toUpperCase();
     const iv = p.iv ? decodeInput(p.iv, p.ivEnc || "hex") : undefined;
-    const aad = p.aad ? te(p.aad) : undefined;
+    const aad = p.aad ? decodeInput(p.aad, p.aadEnc || "utf8") : undefined;
     const padding = p.padding || "pkcs7";
     const tagLen = p.tagLen ? Number(p.tagLen) / 8 : undefined; // 位 → 字节
     const rounds = p.rounds != null && p.rounds !== "" ? Number(p.rounds) : undefined;
@@ -1215,8 +1317,8 @@ function makeBlockOp(encFn, decFn) {
     const key = decodeInput(p.key || "", p.keyEnc || "utf8");
     const o = opts(p);
     let out = encFn(rawBytesOrNull(p, text) || te(text), key, o);
-    if (o.mode === "GCM" && o.includeIv !== "off") {
-      if (!o.iv) throw new Error("GCM 需提供 nonce（IV）");
+    if ((o.mode === "GCM" || o.mode === "CCM") && o.includeIv !== "off") {
+      if (!o.iv) throw new Error(`${o.mode} 需提供 nonce（IV）`);
       out = o.includeIv === "prepend" ? concatBytes(o.iv, out) : concatBytes(out, o.iv);
     }
     return encodeOutput(out, p.outEnc || "base64");
@@ -1228,6 +1330,22 @@ function makeBlockOp(encFn, decFn) {
     const tagRaw = String(p.tag == null ? "" : p.tag);
     const tagEnc = p.tagEnc || "hex";
     const sepTag = (tagEnc === "hex" || tagEnc === "base64") ? tagRaw.trim() : tagRaw;
+    if (o.mode === "CCM" && o.includeIv !== "off") {
+      const explicit = o.iv;
+      const ivLen = explicit ? explicit.length : (Number(p.ivLen) || 12);
+      if (ivLen < 7 || ivLen > 13) throw new Error(`SM4-CCM Include IV 长度需 7..13 字节（当前 ${ivLen}）`);
+      const tl = o.tagLen != null ? o.tagLen : 16;
+      const need = ivLen + (sepTag ? 0 : tl);
+      if (data.length < need) throw new Error(sepTag
+        ? `SM4-CCM 密文过短，无法取出 ${ivLen} 字节 nonce`
+        : `SM4-CCM 密文过短，无法取出 ${ivLen} 字节 nonce 与 ${tl} 字节 tag`);
+      const carried = o.includeIv === "prepend" ? data.subarray(0, ivLen) : data.subarray(data.length - ivLen);
+      if (explicit) {
+        for (let i = 0; i < ivLen; i++) if (explicit[i] !== carried[i]) throw new Error("SM4-CCM 显式 nonce 与容器携带 nonce 不一致");
+      }
+      data = o.includeIv === "prepend" ? data.subarray(ivLen) : data.subarray(0, data.length - ivLen);
+      o.iv = explicit || carried;
+    }
     if (o.mode === "GCM" && o.includeIv !== "off" && !o.iv && !sepTag) {
       const tl = o.tagLen != null ? o.tagLen : 16;
       const candidates = [...new Set([Number(p.ivLen) || 12, 12, 16])];
@@ -1259,10 +1377,10 @@ function makeBlockOp(encFn, decFn) {
       }
       o.iv = explicit || iv;
     }
-    if (o.mode === "GCM" && sepTag) {
+    if ((o.mode === "GCM" || o.mode === "CCM") && sepTag) {
       const tl = o.tagLen != null ? o.tagLen : 16;
       const tag = decodeInput(sepTag, tagEnc);
-      if (tag.length !== tl) throw new Error(`GCM 独立 tag 需 ${tl} 字节（当前 ${tag.length} 字节）`);
+      if (tag.length !== tl) throw new Error(`${o.mode} 独立 tag 需 ${tl} 字节（当前 ${tag.length} 字节）`);
       data = concatBytes(data, tag);
     }
     return finishBytesDecode(decFn(data, key, o));
@@ -1325,8 +1443,8 @@ function makeBlockOp(encFn, decFn) {
     metadataVersion: 1, actionKind: 'cipher', actionVerbs: { encode: 'encrypt', decode: 'decrypt' },
     tags: ['domain:cryptography', 'purpose:confidentiality', 'data:bytes'],
     acceptsBytes: true, family: "sm4", familyLabel: "encdec", cat: "block", name: "SM4",
-    desc: "国密分组密码（GB/T 32907-2016，前身 GM/T 0002-2012；128位块，128位密钥，32轮非线性迭代。模式：ECB/CBC/CFB/OFB/CTR + GCM 认证加密）。ECB/CBC 支持 PKCS#7/NoPadding/Zero/Bit/ISO10126/ANSI X9.23；GCM 支持 AAD、tagLen(128…32 位)、Include IV(off/prepend/append) 与解密独立 tag；流模式忽略填充",
-    params: blockParams(["ECB", "CBC", "CFB", "OFB", "CTR", "GCM"], "16 字节密钥（hex 32 字符）"),
+    desc: "国密分组密码（GB/T 32907-2016，前身 GM/T 0002-2012；128位块，128位密钥，32轮非线性迭代。模式：ECB/CBC/CFB/OFB/CTR + GCM/CCM 认证加密）。ECB/CBC 支持 PKCS#7/NoPadding/Zero/Bit/ISO10126/ANSI X9.23；GCM/CCM 支持 AAD、tagLen、Include IV(off/prepend/append) 与解密独立 tag；CCM nonce 7..13B、tag 32/48/64/80/96/112/128 位；流模式忽略填充",
+    params: blockParams(["ECB", "CBC", "CFB", "OFB", "CTR", "GCM", "CCM"], "16 字节密钥（hex 32 字符）"),
     encode, decode,
   });
 }

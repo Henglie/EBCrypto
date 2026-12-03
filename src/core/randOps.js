@@ -35,7 +35,7 @@ export const RAND_OPS = Object.freeze(new Set([
   "x25519Shared", "lsagSign", "pedersenCommit", "feldmanVss", "jweEncrypt", "jweCipher",
   "rsaOaepEnc", "hpkeSeal",
   // —— 分组 / 流密码与对称封装（随机 IV / salt）——
-  "ascon", "fernet", "emojiAes", "yueChang", "dxBase64", "rabbit", "opensslDec",
+  "ascon", "fernet", "emojiAes", "yueChang", "dxBase64", "rabbit", "opensslDec", "sssEFs",
   // —— 口令 / 派生 / 隐写 / 共享（随机 salt / 系数）——
   "bcrypt", "shamir", "stegpy", "txtmoji", "fuyouyue", "tianshu",
   // 随曰 salt/nonce 与 StegoX PBKDF2 salt/AES-GCM IV 均经统一随机源取数：

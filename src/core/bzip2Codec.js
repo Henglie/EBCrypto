@@ -17,7 +17,6 @@
  * 单例初始化：首次 run 时 init WASM；失败抛可读错误（Node 缺 wasm / 浏览器 file:// 限制）。
  * 零外发：全部本地计算。
  */
-import { register } from "./registry.js";
 import BZip2 from "../vendor/bzip2-wasm/index.js";
 
 const MAX_INPUT_BYTES = 4 * 1024 * 1024;
@@ -199,10 +198,7 @@ async function compressBytes(bytes, blockSize, workFactor = 30) {
  * @returns {Promise<string>} base64 / hex
  */
 export async function bzip2EncRun(text, p) {
-  if (p && p.inputEnc != null && String(p.inputEnc).toLowerCase() !== "utf8") {
-    throw new Error("inputEnc 该参数已废弃，请改用输入视图");
-  }
-  const bytes = toBytes(text, p ? { ...p, inputEnc: undefined } : p);
+  const bytes = toBytes(text, p);
   if (bytes.length > MAX_INPUT_BYTES) {
     throw new Error(
       "bzip2 压缩：输入 " + bytes.length + " 字节超过上限 " + MAX_INPUT_BYTES +
@@ -226,41 +222,5 @@ export async function bzip2EncRun(text, p) {
   }
   return { text: encoded, bytes: compressed };
 }
-
-register({
-  id: "bzip2Enc", family: "bzip2", familyLabel: "compress",
-  cat: "archive",
-  name: "bzip2 压缩",
-  desc:
-    "bzip2（libbzip2 1.0.8）WASM 压缩：块大小 1..9（默认 5），输出 base64/hex；" +
-    "完整输出不截断，输入上限 4 MiB、输出预算 12 MiB；与现有 bzip2Dec 可直接往返。",
-  params: [
-    {
-      key: "outEnc",
-      label: "输出编码",
-      type: "select",
-      default: "base64",
-      options: [
-        { value: "base64", label: "Base64" },
-        { value: "hex", label: "Hex" },
-      ],
-    },
-    {
-      key: "workFactor",
-      label: "Work factor（0-250，CC 默认 30）",
-      type: "number",
-      default: 30,
-    },
-    {
-      key: "blockSize",
-      label: "块大小 1..9（100KB × n）",
-      type: "number",
-      default: 5,
-      placeholder: "1-9，默认 5",
-    },
-  ],
-  run: bzip2EncRun,
-  acceptsBytes: true,
-});
 
 export { MAX_INPUT_BYTES, MAX_OUTPUT_CHARS, parseBlockSize, bytesToBase64, bytesToHex };

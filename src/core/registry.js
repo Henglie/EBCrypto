@@ -239,6 +239,7 @@ const LEGACY_OP_IDS = {
   chinesecode: "scoutStick",
   hqcEncrypt: "hqc", hqcDecrypt: "hqc",
   ntruCca2Encrypt: "ntruCca2", ntruCca2Decrypt: "ntruCca2",
+  bzip2Enc: "bzip2Dec", lz4Compress: "lz4Dec",
 };
 
 // 旧 id 别名：能被 getOp 取到并执行，但不进 OPS（列表 / 搜索 / 计数 / 一键解码都看不到）。
@@ -320,6 +321,7 @@ export const FAMILY_NAMES = {
   x448: "X448",
   gost: "GOST 签名",
   railfence: "栅栏密码",
+  lz: "LZ 家族",
   bzip2: "bzip2",
   falcon: "Falcon / FN-DSA",
   jws: "JWS",

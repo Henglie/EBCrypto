@@ -247,6 +247,8 @@ function lznt1Run(text, p) {
 
 register({
   id: "lznt1",
+  family: "lz",
+  familyLabel: "LZNT1",
   cat: "archive",
   name: "LZNT1 解压",
   desc: "Windows LZNT1（RtlCompressBuffer / NTFS 压缩）LZ77 流解压：位标志 chunk + 反向引用（offset/length 位分割随块内位置变化）。仅解压单向；过本机 Windows 真样本 12 例 + 独立 Python 参考对拍",

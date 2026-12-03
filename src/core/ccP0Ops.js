@@ -186,7 +186,8 @@ register({
 
 register({
   id: "lzma",
-  family: "lzma",
+  family: "lz",
+  familyLabel: "LZMA",
   cat: "archive",
   name: "LZMA 压缩 / 解压",
   desc: "LZMA1 .lzma / raw 解压与压缩；复用 7z-wasm，缺失时明确报错；支持 hex/base64/UTF-8 输入输出和 raw props/size。",

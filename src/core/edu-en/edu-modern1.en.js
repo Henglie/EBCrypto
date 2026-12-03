@@ -63,13 +63,15 @@ export default {
   sm4: {
     what: "The national commercial cipher block cipher (GB/T 32907-2016, formerly GM/T 0002-2012), China's self-developed symmetric encryption standard. It appears often in domestic CTFs and compliance systems, the domestic counterpart to AES.",
     principle:
-      "Block length 128 bits, key 128 bits, 32 rounds of nonlinear iteration. Each round performs a composite transform T of 'S-box nonlinear substitution + linear diffusion', and the key expansion generates 32 round keys with a similar structure. Decryption reuses the encryption flow, just with the round keys in reverse order.",
-    usage: "Enter a 16-byte key, select the mode of operation (ECB/CBC etc., CBC needs an IV), input the ciphertext to decrypt; the encode direction encrypts.",
+      "Block length 128 bits, key 128 bits, 32 rounds of nonlinear iteration. Each round performs a composite transform T of 'S-box nonlinear substitution + linear diffusion', and the key expansion generates 32 round keys with a similar structure. Decryption reuses the encryption flow, just with the round keys in reverse order.\n\n" +
+      "GCM and CCM are authenticated-encryption modes: they output a tag in addition to ciphertext, and decryption rejects a bad tag. CCM authenticates the plaintext and AAD with CBC-MAC, then encrypts with CTR. Its nonce is 7..13 bytes and the tag may be 32/48/64/80/96/112/128 bits.",
+    usage: "Enter a 16-byte key and choose a mode (ECB/CBC etc.; CBC needs an IV; GCM/CCM need a nonce and accept AAD). Encode encrypts and decode decrypts. CCM Include IV and separate-tag inputs are split by strict lengths; the nonce length is never guessed.",
     tips: [
       "128-bit block, like AES the ciphertext length is a multiple of 16 bytes.",
       "When the problem mentions 'national cipher / commercial cipher / GM/T', it's most likely SM4 (encryption) or SM3 (hashing).",
+      "Never reuse a CCM nonce under the same key; failed tag verification releases no plaintext.",
     ],
-    aka: ["sm4", "国密sm4", "商用密码", "gm/t 0002", "sm4分组密码", "sm4算法", "sm4 cipher", "国密算法", "商密sm4", "国产分组密码", "sms4", "gb/t 32907"],
+    aka: ["sm4", "国密sm4", "商用密码", "gm/t 0002", "sm4分组密码", "sm4算法", "sm4 cipher", "国密算法", "商密sm4", "国产分组密码", "sms4", "gb/t 32907", "sm4 ccm", "sm4-ccm", "rfc8998", "sm4 authenticated encryption", "sm4 gcm", "sm4 tag"],
   },
 
   salsa20: {

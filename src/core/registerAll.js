@@ -74,6 +74,7 @@ import "./stegoImage2.js"; // 图像隐写扩展（PNG全块/JPEG APPn/GIF注释
 import "./imagefix.js"; // 图像尺寸修复（pngSizeRecover/jpegSizeRead/gifSizeRead，替代 pngFix，更全）
 import "./trailerCarve.js"; // 文件附加数据剥离 + binwalk 式全文魔数扫描（替代 carve）
 import "./opensslDec.js"; // OpenSSL Salted__ 一步式口令加解密
+import "./sssefs.js"; // sssEFs v1.2 兼容文件加密
 import "./foremostJs.js"; // 文件雕刻（Foremost 纯 JS 版）foremostCarve（forensic, run, 头尾魔数雕刻内嵌文件, 无 detect）
 import "./hashFrontier.js"; // 哈希前沿补遗 argon2/tiger/tiger2/kupyna（hash, run, 无 detect）
 import "./stegoText.js"; // 隐写文本检测组（零宽/同形字/规范化/空格/Bidi/字符透视，检测类 run 单向）

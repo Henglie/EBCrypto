@@ -62,9 +62,8 @@ const EXCLUDE_RULES = [
   // 编码图 A0 槽位布局 sidecar（T774）：打开编码图页才 fetch；
   // 不进首屏预缓存。运行时由 sw.js 的 "/public/data/" 前缀回填（在线用过一次即离线可用）。
   [/^public\/data\/codeimage\/codeImageLayout\.bin$/, "codeImageLayout.bin（编码图页才加载）"],
-  // 字体声明已随页面样式提前解析；脚本和公式实际用到的字体仍按需加载。
-  // 初始 CSS 必须预缓存，首次离线打开也不能延后新增字体声明。
-  [/^public\/vendor\/katex\/(?!katex\.min\.css$)/, "KaTeX 脚本/字体（首次公式渲染才加载）"],
+  // KaTeX CSS、脚本与字体全部进入默认预缓存：科普公式可能在首次离线打开时
+  // 直接触发，不能依赖“先前在线用过一次”的 runtime cache。
   [/^public\/vendor\/ocr\//, "OCR 引擎/语言模型（离线包，按需安装）"],
   // 编辑器 / PGP / 条码内核：三者都是「打开对应功能才 dynamic import」
   // （customImplEditor.js / pgp.js / barcodeGen.js），缺失时各自降级或显式报错。

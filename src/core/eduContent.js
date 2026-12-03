@@ -216,6 +216,7 @@ import EDU_R18 from "./edu/edu-r18.js"; // lsbDeep/rasterStego/mp3stego/imageThu
 import EDU_CC_PARITY from "./edu/edu-cc-parity.js"; // CyberChef P0：cobs/lzma/tar
 import EDU_CC_P0B from "./edu/edu-cc-p0b.js"; // CyberChef P0-B：serialEnc 5 + textUtils 28 + ocr
 import EDU_OPENSSL from "./edu/edu-openssl.js"; // OpenSSL Salted__ 一步式口令加解密
+import EDU_SSSEFS from "./edu/edu-sssefs.js"; // sssEFs v1.2 兼容文件加密
 import EDU_T796 from "./edu/edu-t796.js"; // CyberChef：HTTP Dechunk / 拆分颜色通道
 import EDU_T813 from "./edu/edu-t813.js"; // 10 op 科普（ipChecksum/xorChecksum/parityBit/hexToOid/oidToHex/fromHexContent/toHexContent/escapeSmartChars/removeDiacritics/stripHttpHeaders）
 import EDU_T821 from "./edu/edu-t821.js"; // 共 21 个新 op 科普
@@ -398,6 +399,7 @@ const EDU = Object.assign(
   EDU_CC_PARITY,
   EDU_CC_P0B,
   EDU_OPENSSL,
+  EDU_SSSEFS,
   EDU_T796,
   EDU_T813,
   EDU_T821,

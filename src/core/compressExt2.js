@@ -38,9 +38,10 @@
  * 测试：dCode 向量 + 真实 GIF/bzip2/lz4 样本对拍 + 往返 + 异常路径。
  * 红线：compress.js 等既有文件零改动；本文件只新建。输入输出全部本地计算，零外发。
  */
-import { register } from "./registry.js";
+import { register, registerAlias } from "./registry.js";
 import { inputToBytes, bytesToOutput } from "./compress.js";
 import { checkLimit, withLimit } from "./limitGuard.js";
+import { bzip2EncRun } from "./bzip2Codec.js";
 
 const te = (s) => new TextEncoder().encode(s);
 const td = (b) => new TextDecoder("utf-8", { fatal: false }).decode(new Uint8Array(b));
@@ -544,7 +545,7 @@ function lzwDecode(text, p) {
 }
 
 register({
-  id: "lzw", cat: "archive", name: "标准 LZW（GIF/TIFF）",
+  id: "lzw", family: "lz", familyLabel: "LZW", cat: "archive", name: "标准 LZW（GIF/TIFF）",
   acceptsBytes: true,
   desc: "经典变长码本 LZW 三档——GIF 档：LSB-first 位流、初始 256 项字节字典、clear 256 / EOD 257、9→12 位变宽；TIFF 档：MSB-first 位流 + early change（码长在码本 511/1023/2047 项时切换）、clear 256 / EOI 257、首新码 258、码本满先发 clear，条带末尾无 EOI 也容忍，输出为字节流（合法 UTF-8 给文本，否则给完整 hex）；定长档：MSB-first 定长 N 位，hex 呈现。≠ 既有 LZString op（JS 库变体，不等价）",
   params: [
@@ -1182,9 +1183,16 @@ function lz4Run(text, p) {
 }
 
 register({
-  id: "lz4Dec", cat: "archive", name: "LZ4 压缩 / 解压",
+  id: "lz4Dec", family: "lz", familyLabel: "LZ4", cat: "archive", name: "LZ4 压缩 / 解压",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: { run: "convert" },
+  actionModes: [
+    { when: { dir: "compress" }, verbs: { run: "convert" } },
+    { when: { dir: "decompress" }, verbs: { run: "decode" } },
+  ],
   desc: "dir=decompress（默认）：块格式（token 高 4 位字面量/低 4 位匹配 + 255 续位 + 2 字节小端偏移）与帧格式（magic 0x184D2204、xxh32 头/块/内容校验）解压，支持帧外部字典；" +
-    "dir=compress：复用内部 lz4CompressBlock 产出裸块格式（block），不生成帧（frame），输出 hex/base64。hex/base64 输入自动识别",
+    "dir=compress：fmt=block 产出裸块，fmt=frame 产出完整 LZ4 Frame，输出 hex/base64。hex/base64 输入自动识别",
   params: [
     { key: "dir", label: "方向", type: "select", default: "decompress",
       options: [
@@ -1215,9 +1223,33 @@ register({
   acceptsBytes: true,
 });
 
-register({
-  id: "lz4Compress", family: "lz4", familyLabel: "compress", cat: "archive", name: "LZ4 Frame 压缩（CC 对齐）",
-  desc: "LZ4 Frame 压缩：与 CyberChef LZ4 Compress（lz4js）逐字节相同（FLG=0x40、BD=0x70、HC、uncompressed block 回退、EndMark），输出 hex/base64 或 .lz4 文件。",
+function lz4CompressFrameRun(t, p = {}) {
+  let bytes;
+  if (p.rawBytes && p.rawBytes.length) bytes = p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes);
+  else {
+    const s = String(t == null ? "" : t);
+    if (p.inputMode === "hex") {
+      const h = s.trim().replace(/^0x/i, "").replace(/\s+/g, "");
+      if (!/^[0-9a-fA-F]*$/.test(h) || h.length % 2) throw new Error("LZ4 Frame：hex 输入非法");
+      bytes = new Uint8Array(h.length / 2);
+      for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(h.slice(i * 2, i * 2 + 2), 16);
+    } else if (p.inputMode === "base64") {
+      const bin = atob(s.replace(/\s+/g, ""));
+      bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    } else bytes = new TextEncoder().encode(s);
+  }
+  const out = lz4CompressFrame(bytes, p);
+  const text = p.outEnc === "base64" ? bytesToB64Str(out) : bytesToHexStr(out);
+  if (p.toFile) return { text: "(LZ4 Frame 压缩成功，" + out.length + " 字节，已提供 .lz4 文件)\n" + text,
+    bytes: out,
+    files: [{ name: "compressed.lz4", mime: "application/octet-stream", bytes: out }] };
+  return { text, bytes: out };
+}
+
+registerAlias({
+  id: "lz4Compress", aliasOf: "lz4Dec", name: "LZ4 Frame 压缩（CC 对齐）",
+  desc: "旧 ID 兼容入口；现用统一 LZ4 压缩 / 解压。",
   params: [
     { key: "inputMode", label: "输入编码", type: "select", default: "auto", options: [
       { value: "auto", label: "自动（真字节 / UTF-8 文本）" },
@@ -1232,29 +1264,10 @@ register({
     { key: "toFile", label: "输出 .lz4 文件", type: "bool", default: false },
   ],
   acceptsBytes: true,
-  run: (t, p = {}) => {
-    let bytes;
-    if (p.rawBytes && p.rawBytes.length) bytes = p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes);
-    else {
-      const s = String(t == null ? "" : t);
-      if (p.inputMode === "hex") {
-        const h = s.trim().replace(/^0x/i, "").replace(/\s+/g, "");
-        if (!/^[0-9a-fA-F]*$/.test(h) || h.length % 2) throw new Error("LZ4 Frame：hex 输入非法");
-        bytes = new Uint8Array(h.length / 2);
-        for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(h.slice(i * 2, i * 2 + 2), 16);
-      } else if (p.inputMode === "base64") {
-        const bin = atob(s.replace(/\s+/g, ""));
-        bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      } else bytes = new TextEncoder().encode(s);
-    }
-    const out = lz4CompressFrame(bytes, p);
-    const text = p.outEnc === "base64" ? bytesToB64Str(out) : bytesToHexStr(out);
-    if (p.toFile) return { text: "(LZ4 Frame 压缩成功，" + out.length + " 字节，已提供 .lz4 文件)\n" + text,
-      bytes: out,
-      files: [{ name: "compressed.lz4", mime: "application/octet-stream", bytes: out }] };
-    return { text, bytes: out };
-  },
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: { run: "convert" },
+  run: lz4CompressFrameRun,
 });
 
 /* ================================================================
@@ -1635,11 +1648,29 @@ function bzip2DecRun(text, p) {
   return r.mode === "text" ? r.text : "(解压成功，结果为二进制 " + out.length + " 字节，输出 hex)\n" + r.text;
 }
 
+function bzip2Run(text, p = {}) {
+  const mode = String(p.mode == null || p.mode === "" ? "decompress" : p.mode).toLowerCase();
+  if (mode === "compress") return bzip2EncRun(text, p);
+  if (mode === "decompress") return bzip2DecRun(text, p);
+  throw new Error(`bzip2：未知模式 ${p.mode}（合法：compress / decompress）`);
+}
+
 register({
-  id: "bzip2Dec", family: "bzip2", familyLabel: "decompress", cat: "archive", name: "bzip2 解压",
+  id: "bzip2Dec", family: "bzip2", familyLabel: "decompress", cat: "archive", name: "bzip2 压缩 / 解压",
   acceptsBytes: true,
-  desc: "完整解压链：BZh 头 + π/√2 magic + Huffman(MTF+RUNA/RUNB) + BWT 逆变换 + RLE1 尾游程 + 块/文件 CRC 校验；含 0.9.0 时代已废弃的 randomized 档（按参考实现 BZ2_rNums 表逐字节反随机化）；纯 JS 自研，hex/base64 输入自动识别",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: { run: "convert" },
+  actionModes: [
+    { when: { mode: "compress" }, verbs: { run: "convert" } },
+    { when: { mode: "decompress" }, verbs: { run: "decode" } },
+  ],
+  desc: "统一 bzip2 压缩 / 解压：压缩使用 libbzip2 1.0.8 WASM（块大小 1..9、work factor、base64/hex 输出）；解压使用完整纯 JS 链（BZh、Huffman、MTF、BWT、RLE1、CRC，兼容旧 randomized 档）。输入 ≤4 MiB，完整输出不截断。",
   params: [
+    { key: "mode", label: "模式", type: "select", default: "decompress", options: [
+      { value: "decompress", label: "解压" },
+      { value: "compress", label: "压缩" },
+    ] },
     { key: "inputEnc", label: "输入编码", type: "select", default: "auto",
       options: [
         { value: "auto", label: "自动（hex/base64/UTF-8）" },
@@ -1647,9 +1678,32 @@ register({
         { value: "base64", label: "Base64" },
         { value: "utf8", label: "UTF-8 文本" },
       ] },
+    { key: "outEnc", label: "压缩输出编码", type: "select", default: "base64", options: [
+      { value: "base64", label: "Base64" },
+      { value: "hex", label: "Hex" },
+    ] },
+    { key: "workFactor", label: "Work factor（0-250）", type: "number", default: 30 },
+    { key: "blockSize", label: "块大小 1..9（100KB × n）", type: "number", default: 5 },
     { key: "toFile", label: "二进制结果输出为文件", type: "bool", default: false },
   ],
-  run: bzip2DecRun,
+  run: bzip2Run,
+});
+
+registerAlias({
+  id: "bzip2Enc", aliasOf: "bzip2Dec", name: "bzip2 压缩",
+  desc: "旧 ID 兼容入口；现用统一 bzip2 压缩 / 解压。",
+  params: [
+    { key: "outEnc", label: "输出编码", type: "select", default: "base64", options: [
+      { value: "base64", label: "Base64" }, { value: "hex", label: "Hex" },
+    ] },
+    { key: "workFactor", label: "Work factor（0-250，CC 默认 30）", type: "number", default: 30 },
+    { key: "blockSize", label: "块大小 1..9（100KB × n）", type: "number", default: 5 },
+  ],
+  acceptsBytes: true,
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: { run: "convert" },
+  run: bzip2EncRun,
 });
 
 /* 供测试/上层复用 */

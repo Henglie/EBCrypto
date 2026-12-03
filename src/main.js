@@ -151,6 +151,7 @@ function allOpsLabel() {
 // 编码补全组（编码一：Kuznyechik/IBAN/镜像字母/玛雅·巴比伦·埃及数字/圣书体/SGA/神秘学字母/信号旗，radix+fancy+block，多源向量对拍）
 // 取证补全组（取证一：SSDEEP 模糊哈希/LZNT1 解压/注释域提取，hash+forensic，多源对拍）
 import "./core/opensslDec.js"; // OpenSSL Salted__ 一步式口令加解密
+import "./core/sssefs.js"; // sssEFs v1.2 兼容文件加密
 import "./core/opStubs.js"; // 惰载 stub 播种（须先于 detect 四件套求值）
 import "./core/detectExt.js"; // detect 补全扩展层
 import "./core/detectExt2.js"; // detect 大表补强（82 op 补 detect，提升一把梭命中率）
