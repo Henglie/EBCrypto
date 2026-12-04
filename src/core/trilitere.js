@@ -143,7 +143,11 @@ function trilitereDecode(text, variant, symbolsSpec) {
 }
 
 register({
-  id: "trilitere", cat: "classic", name: "Trilitère 三元密码",
+  id: "trilitere",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:cryptography","domain:classic","purpose:conversion","data:text"], cat: "classic", name: "Trilitère 三元密码",
   desc: "每字母 → abc 三元组（三进制，培根密码的三元姊妹）：默认 A=AAA…Z=CCB、空格=CCC；可换 1/2/3 或 0/1/2 符号",
   params: [
     { key: "variant", label: "三元表", type: "select", default: "base3",

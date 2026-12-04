@@ -467,7 +467,11 @@ function trailerCarveRun(text, p = {}) {
 
 // ============ register ============
 register({
-  id: "trailerCarve", cat: "forensic", name: "文件附加数据剥离",
+  id: "trailerCarve",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"inspect"},
+  tags: ["domain:forensics","purpose:inspection","data:bytes"], cat: "forensic", name: "文件附加数据剥离",
   desc: "识别载体正体结束偏移（PNG IEND/JPEG FFD9/GIF 3B/ZIP EOCD/BMP/RIFF/PDF %%EOF），剥出尾部附加字节并识别魔数；或 binwalk 式全文扫描内嵌文件",
   params: [
     { key: "mode", label: "模式", type: "select", default: "trailer",

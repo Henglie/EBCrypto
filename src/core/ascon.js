@@ -449,6 +449,11 @@ function asconHashRun(text, p) {
 
 register({
   id: "ascon",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"run":"encrypt"},
+  actionModes: [{"when":{"mode":"encrypt"},"verbs":{"run":"encrypt"},"actionKind":"cipher"},{"when":{"mode":"decrypt"},"verbs":{"run":"decrypt"},"actionKind":"cipher"}],
+  tags: ["domain:cryptography","purpose:confidentiality"],
   cat: "modern",
   name: "Ascon-AEAD128",
   desc: "NIST SP 800-232 轻量级认证加密（2025 标准版）：rate 128bit、初始化/终结 p[12]、数据块 p[8]、IV 0x00001000808c0001、小端字节序（与 v1.2 互不通用）。key/nonce 各 16 字节 hex，nonce 留空加密时随机；加密输出真正的密文字节产物（密文+tag，可下载；text 为其无损 hex），解密可直接吃该字节产物或 hex 文本，tag 不符即报错。NIST LWC KAT + ACVP 官方向量验证。",
@@ -486,6 +491,10 @@ register({
 
 register({
   id: "asconHash",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"],
   cat: "hash",
   name: "Ascon-Hash256",
   desc: "NIST SP 800-232 轻量级哈希：sponge 结构、rate 64bit、全程 p[12] 轮置换、IV 0x0000080100cc0002、小端字节序，输出 32 字节摘要。注意与老 Ascon-Hash(v1.2) 的 IV/字节序/填充均不同，结果不通用。NIST LWC KAT + ACVP 官方向量验证。",

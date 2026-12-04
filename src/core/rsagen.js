@@ -418,7 +418,11 @@ function bigintToB64url(v) {
 }
 
 register({
-  id: "rsaGenKeyPair", family: "rsa", familyLabel: "keygen", cat: "asym", name: "RSA 密钥对生成",
+  id: "rsaGenKeyPair",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"generateKeyPair"},
+  tags: ["domain:cryptography","purpose:key-generation","data:file"], family: "rsa", familyLabel: "keygen", cat: "asym", name: "RSA 密钥对生成",
   desc: "本地生成 RSA 密钥对（纯 JS BigInt，素数 Miller-Rabin 复用 primeGen），输出十进制 n/e/d/p/q/dp/dq/qinv + PEM（PKCS#1 / PKCS#8 / SPKI 三选一，DER 编码按 ITU-T X.690）。私钥 / 公钥分开下载按钮（PEM 主交付，DER / JWK 次级可选）。512 位已被现实分解仅作教学，实际使用至少 2048 位；2048 位约秒级、4096 位数秒级会阻塞页面，属预期",
   params: [
     { key: "bits", label: "密钥位数", type: "select", default: "2048", options: RSA_BITS_OPTIONS },

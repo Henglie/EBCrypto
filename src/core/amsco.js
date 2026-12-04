@@ -143,7 +143,11 @@ function amscoDecode(text, key, cutSpec) {
 }
 
 register({
-  id: "amsco", cat: "classic", name: "AMSCO 密码",
+  id: "amsco",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "AMSCO 密码",
   desc: "不完整列换位：网格每格容量沿反对角线交替（切割序列，默认 1,2），按密钥字母序逐列读出；默认例 DCODEAMSCO+CLE → DEAODSCCOM",
   params: [
     { key: "key", label: "密钥（决定列序）", type: "text", default: "CLE" },

@@ -131,7 +131,11 @@ function ttiDecodeRun(text, p) {
 }
 
 register({
-  id: "cloakify", cat: "stegoText", name: "Cloakify 词表隐写提取",
+  id: "cloakify",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"extract"},
+  tags: ["domain:steganography","purpose:inspection","data:text"], cat: "stegoText", name: "Cloakify 词表隐写提取",
   desc: "隐写词（每行一个）+ 词表（key 参数，每行一个，对应 Base64 字符表）→ 还原隐藏数据；文本内联、二进制按魔数出下载产物。V8 file_tools/text_stego.py::cloakify_decode 口径。",
   params: [
     { key: "wordlist", label: "密码表（每行一个词）", type: "text", default: "" },
@@ -140,7 +144,11 @@ register({
 });
 
 register({
-  id: "ttiDecode", cat: "stegoText", name: "TTI 隐写解码",
+  id: "ttiDecode",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"extract"},
+  tags: ["domain:steganography","purpose:inspection","data:text"], cat: "stegoText", name: "TTI 隐写解码",
   desc: "TTI 数值文本 → 2bit/值（标准 63/127/191/255，或恰好 4 种数值自适应）→ 还原字节；文本内联、二进制按魔数出下载产物。V8 file_tools/text_stego.py::tti_decode 口径。",
   params: [],
   run: ttiDecodeRun,

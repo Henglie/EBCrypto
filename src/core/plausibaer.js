@@ -193,6 +193,10 @@ function solvePlausibaer(text, p = {}) {
 
 register({
   id: "plausibaer",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"analyze"},
+  tags: ["domain:analysis","math:coordinate","data:text"],
   cat: "analysis",
   name: "坐标公式求解（Plausibär）",
   desc: "枚举坐标中的未知变量与中间公式，输出所有合法经纬度/十进制坐标/地图链接（guballa.de Plausibär 本地复刻）",

@@ -370,6 +370,10 @@ async function doFetch(provider, p, out) {
 // ============================================================ op 注册
 register({
   id: "randBeacon",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"verify"},
+  tags: ["domain:cryptography","purpose:verification","data:structured"],
   cat: "radix",
   name: "公开随机信标验证",
   desc:

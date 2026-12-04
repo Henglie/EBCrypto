@@ -146,6 +146,10 @@ class Reflector {
 
 register({
   id: "enigmaCC",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","data:text"],
   cat: "classic",
   name: "Enigma（CyberChef 对齐）",
   desc: "CC Enigma 对齐：3/4 转子、I-VIII + Beta/Gamma、B/C/B Thin/C Thin、环设置/初始位置/插线板、Strict output（去非字母 + 5 字符分组）。",

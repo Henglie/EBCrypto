@@ -331,7 +331,11 @@ export function makeOoxml(parts) {
 // ============ register ============
 
 register({
-  id: "ooxmlMeta", cat: "filefmt", name: "OOXML 元数据提取",
+  id: "ooxmlMeta",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"inspect"},
+  tags: ["domain:analysis","data:structured"], cat: "filefmt", name: "OOXML 元数据提取",
   desc: "docx/xlsx/pptx 的元数据一键挖出：docProps 下 core.xml（标题/作者/时间）·app.xml（程序/公司）·custom.xml（自定义属性）全部键值对。ZIP 容器直解（stored/deflate），拼接件前缀自动修正，作者名/公司名/隐藏备注常是取证线索",
   params: [
     { key: "inputEnc", label: "输入编码（文本输入时）", type: "select", default: "auto",

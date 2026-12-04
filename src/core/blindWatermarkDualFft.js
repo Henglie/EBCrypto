@@ -636,6 +636,10 @@ async function dualDecodeOp(text, p = {}) {
 
 register({
   id: "dualFftWatermark",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"encode":"embed","decode":"extract"},
+  tags: ["domain:forensics","purpose:transformation","data:image"],
   cat: "stegoFile",
   name: "双图盲水印(F) 频域叠加",
   desc:

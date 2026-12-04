@@ -227,3 +227,14 @@ for (const op of OPS) {
  const group = navigationFamilies[key];
  if (group) { op.family = group[0]; op.familyLabel = group[1]; }
 }
+
+// Operation semantic metadata declarations (v1, metadata only).
+const __opSemantics = Object.freeze({
+  "lex-anagram": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:linguistics","purpose:analysis","data:text"]},
+  "lex-ladder": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:linguistics","purpose:analysis","data:text"]},
+});
+for (const __op of OPS) {
+  const __short = String(__op.id || "").replace(/^dcode-extras-2026-10\//, "");
+  const __d = __opSemantics[__short];
+  if (__d) Object.assign(__op, __d);
+}

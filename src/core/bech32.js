@@ -521,6 +521,10 @@ async function base58CheckDecodeOp(text, p) {
 // ============================================================
 register({
   id: "bech32",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:transformation","data:bytes"],
   cat: "radix",
   name: "Bech32 编码",
   desc: "BIP173/BIP350 Bech32/Bech32m 编码与比特币 SegWit v0-v16 地址（HRP + payload + BCH 校验和），支持 hex/raw 输入",

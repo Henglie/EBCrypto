@@ -270,7 +270,11 @@ export function makePe(o = {}) {
 // ============ register ============
 
 register({
-  id: "peInfo", cat: "filefmt", name: "PE 可执行信息",
+  id: "peInfo",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"inspect"},
+  tags: ["domain:analysis","data:bytes"], cat: "filefmt", name: "PE 可执行信息",
   desc: "Windows PE（.exe/.dll）头信息一览（架构/位数/类型 EXE|DLL/子系统/入口 RVA/镜像基址）。拿到 PE 先看架构/位数选引擎，再判断 EXE 还是 DLL、GUI 还是控制台",
   params: [
     { key: "inputEnc", label: "输入编码（文本输入时）", type: "select", default: "auto",

@@ -119,6 +119,10 @@ function decrypt(c, n, lambda, mu) {
 // ---- 档① 生成密钥对 ----
 register({
   id: "paillierKeyGen",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"generateKeyPair"},
+  tags: ["domain:cryptography","purpose:key-generation"],
   cat: "asym",
   family: "paillier",
   familyLabel: "keygen",
@@ -200,6 +204,10 @@ function paillierCipherDecode(text, p) {
 }
 register({
   id: "paillierCipher",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"],
   cat: "asym",
   family: "paillier",
   familyLabel: "cipher",
@@ -236,6 +244,10 @@ registerAlias({
 // ---- 档④ 同态加 ----
 register({
   id: "paillierHomAdd",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"calculate"},
+  tags: ["domain:cryptography","purpose:homomorphic"],
   cat: "asym",
   family: "paillier",
   familyLabel: "homAdd",

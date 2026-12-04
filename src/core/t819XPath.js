@@ -19,6 +19,10 @@ async function mods() {
 
 register({
   id: "xpathQuery",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"inspect"},
+  tags: ["domain:programming","purpose:query","data:text"],
   cat: "textProcessing",
   io: "text",
   name: "XPath 表达式",

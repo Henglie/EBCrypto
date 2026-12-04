@@ -102,7 +102,11 @@ function buildObjectIdHex(sec, randomHex, counter) {
 }
 
 register({
-  id: "objectIdTime", cat: "radix", name: "ObjectID 时间戳解析",
+  id: "objectIdTime",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"parse"},
+  tags: ["domain:analysis","data:structured"], cat: "radix", name: "ObjectID 时间戳解析",
   desc: "BSON ObjectId（12 字节：4 字节大端 Unix 秒 + 5 字节随机值 + 3 字节大端计数器）解析：24 位十六进制 → 生成时间(UTC) + 随机值 + 计数器（run 单向报告）",
   params: [],
   run: (t) => {

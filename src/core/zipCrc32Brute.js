@@ -197,7 +197,11 @@ export function bruteForceCrc32(targetCrc, charset, minLen, maxLen) {
 }
 
 register({
-  id: "zipCrc32Brute", family: "zip", familyLabel: "crcbrute",
+  id: "zipCrc32Brute",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:archive","purpose:recovery","data:text"], family: "zip", familyLabel: "crcbrute",
   cat: "crack",
   name: "ZIP CRC32 内容爆破",
   desc: "ZIP 里 Stored 小文件已知 CRC32 反查内容。对长度 ≤6 的所有可能内容穷举 CRC32，命中即输出。表驱动增量计算",

@@ -452,6 +452,10 @@ function yescryptRun(text, p = {}) {
 
 register({
   id: "yescrypt",
+  metadataVersion: 1,
+  actionKind: "derive",
+  actionVerbs: {"run":"derive"},
+  tags: ["domain:cryptography","purpose:key-derivation","data:text"],
   cat: "hash",
   name: "yescrypt 密钥派生",
   desc: "yescrypt 内存硬口令 KDF（Solar Designer，openwall 官方参考实现）：flags=0 输出与经典 scrypt 完全一致；WORM=最小偏差；RW 默认=prehash + 12KB S-box pwxform + wrap 随机访问 + SCRAM 尾处理。抗 GPU/ASIC。参数 N（2 的幂）/r/p/t/dkLen。",

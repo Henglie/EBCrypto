@@ -392,6 +392,10 @@ function prngAttackRun(text, p) {
 // ============================================================
 register({
   id: "prngAttack",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:security","purpose:cryptanalysis","data:text"],
   cat: "crypto",
   name: "PRNG 破解（LCG / MT19937）",
   desc: "LCG 参数恢复（差分法推 a/c/m，可填已知模数）+ MT19937 状态恢复（624 输出 untemper + 预测下一值，Python random 标准）",

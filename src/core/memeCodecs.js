@@ -137,7 +137,11 @@ async function xianziDecode(text) {
 }
 
 register({
-  id: "xianziCode", cat: "cn", name: "哦齁编码（仙子曰）",
+  id: "xianziCode",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "cn", name: "哦齁编码（仙子曰）",
   desc: "可逆 Base7：码表 哦/齁/♥/啊/呜/嗯/唔，前缀「仙子曰：」；每字节 3 字符。≥200 字节自动 gzip（可切 deflate），协议头带压缩标记；❤️ 与 ♥ 等价。来自 yikakia/xianzi 公开协议",
   params: [
     { key: "compress", label: "压缩方式（≥200 字节生效）", type: "select", default: "auto", options: [
@@ -250,7 +254,11 @@ function hajimiDecode(text, p = {}) {
 }
 
 register({
-  id: "hajimiCode", cat: "cn", name: "哈基米加密（三进制）",
+  id: "hajimiCode",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "cn", name: "哈基米加密（三进制）",
   desc: "哈/基/米三进制混淆：每个 UTF-16 码元 → 6/9/12 位三进制，块头带 0..8 随机偏移与长度标识；可选私钥（字符码十进制数字循环）参与位移。同一明文每次输出不同。仅混淆、不是密码学加密",
   params: [
     { sensitive: true, key: "key", label: "私钥（可空）", type: "text", default: "", placeholder: "留空即无密钥；注意错误密钥解出乱码" },
@@ -304,7 +312,11 @@ function zakoDecode(text) {
 }
 
 register({
-  id: "zakoCode", cat: "cn", name: "杂鱼编码（Base8 开源版）",
+  id: "zakoCode",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "cn", name: "杂鱼编码（Base8 开源版）",
   desc: "开源的杂鱼 Base8 编码（youzijiang233/zakocode）：UTF-8 字节当作大整数反复除 8，码表 可/是/杂/鱼/哦/🥵/♥/~。闭源官网的「杂鱼密语」是另一套 AES-256-GCM + 不可见 Unicode 方案，见「杂鱼密语（官方版）」；本 op 只作 Base8 变体/对照",
   params: [],
   encode: zakoEncode,

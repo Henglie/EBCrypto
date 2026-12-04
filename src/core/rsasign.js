@@ -486,7 +486,11 @@ const SALT_OPTIONS_VERIFY = [
 // ============================================================
 
 register({
-  id: "rsaSign", family: "rsa", familyLabel: "sign",
+  id: "rsaSign",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"sign"},
+  tags: ["domain:cryptography","purpose:authenticity","data:bytes"], family: "rsa", familyLabel: "sign",
   acceptsBytes: true,
   cat: "asym",
   name: "RSA 签名",
@@ -559,7 +563,11 @@ register({
 });
 
 register({
-  id: "rsaVerify", family: "rsa", familyLabel: "verify",
+  id: "rsaVerify",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"verify"},
+  tags: ["domain:cryptography","purpose:verification","data:bytes"], family: "rsa", familyLabel: "verify",
   acceptsBytes: true,
   cat: "asym",
   name: "RSA 验签",

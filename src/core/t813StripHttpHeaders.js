@@ -9,6 +9,10 @@ import { register } from "./registry.js";
 
 register({
   id: "stripHttpHeaders",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"extract"},
+  tags: ["domain:forensics","purpose:inspection","data:text"],
   cat: "forensic",
   name: "剥离 HTTP 头",
   desc: "按首个空行（CRLFCRLF 或 LFLF）截断，只保留 HTTP 请求/响应正文；无空行时原样返回。依据 RFC 7230 §3",

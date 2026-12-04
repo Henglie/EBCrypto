@@ -1194,7 +1194,11 @@ function iccStripRun(text, p) {
 
 // ============ register ============
 register({
-  id: "pngChunkList", family: "png", familyLabel: "chunks", cat: "image", name: "PNG 全块解析",
+  id: "pngChunkList",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"inspect"},
+  tags: ["domain:steganography","purpose:inspection","data:bytes"], family: "png", familyLabel: "chunks", cat: "image", name: "PNG 全块解析",
   desc: "列举 PNG 所有 chunk（IHDR/PLTE/tEXt/zTXt/iTXt/bKGD/iCCP/IDAT/IEND 等），解析文本块与元数据（压缩文本经仓库内 inflate 解出，无需 pako）；可导出逐块原字节（含长度/类型/CRC）、PLTE 调色板与调色板索引位流",
   params: [
     { key: "exportRaw", label: "导出原块 / PLTE / 索引流", type: "bool", default: false },
@@ -1205,7 +1209,11 @@ register({
 });
 
 register({
-  id: "jpegAppList", family: "jpeg", familyLabel: "app", cat: "image", name: "JPEG APPn 段列举",
+  id: "jpegAppList",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"inspect"},
+  tags: ["domain:steganography","purpose:inspection","data:bytes"], family: "jpeg", familyLabel: "app", cat: "image", name: "JPEG APPn 段列举",
   desc: "列举 JPEG 所有 APP0-APP15 段及 marker 段（SOF/DQT/DHT/COM 等），标识段内容",
   params: [],
   run: jpegAppListRun,
@@ -1213,7 +1221,11 @@ register({
 });
 
 register({
-  id: "gifComment", family: "gif", familyLabel: "comment", cat: "image", name: "GIF 注释扩展",
+  id: "gifComment",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"inspect"},
+  tags: ["domain:steganography","purpose:inspection","data:bytes"], family: "gif", familyLabel: "comment", cat: "image", name: "GIF 注释扩展",
   desc: "提取 GIF 89a 注释扩展块（0x21 0xFE），拼接所有 sub-block 文本",
   params: [],
   run: gifCommentRun,
@@ -1221,7 +1233,11 @@ register({
 });
 
 register({
-  id: "gifFrames", family: "gif", familyLabel: "frames", cat: "image", name: "GIF 多帧提取",
+  id: "gifFrames",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"extract"},
+  tags: ["domain:steganography","purpose:inspection","data:bytes"], family: "gif", familyLabel: "frames", cat: "image", name: "GIF 多帧提取",
   desc: "逐帧解码合成并编码为 PNG，单 ZIP 下载；默认全部帧，受4096帧/128MiB ZIP及像素上限约束，失败不交付不完整包",
   params: [{ key: "maxFrames", label: "仅导出前N帧（0=全部，最大4096）", type: "number", default: 0 }],
   run: gifFramesRun,
@@ -1229,7 +1245,11 @@ register({
 });
 
 register({
-  id: "iccStrip", cat: "image", name: "ICC 剥离",
+  id: "iccStrip",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:steganography","purpose:sanitization","data:bytes"], cat: "image", name: "ICC 剥离",
   desc: "剥离 ICC profile（PNG iCCP chunk / JPEG APP2 ICC_PROFILE 段），返回去 ICC 后的 base64",
   params: [],
   run: iccStripRun,

@@ -234,6 +234,10 @@ function _inputBytes(x) {
 
 register({
   id: "stegox",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:steganography","purpose:confidentiality","data:bytes"],
   cat: "stegoFile",
   name: "StegoX 深层隐写",
   desc: "StegoX 容器兼容：编码把文本藏进任意载体文件（AES-256-GCM + PBKDF2-SHA512 25 万次，尾部 48B 头）；解码自动识别内存/流式两种格式并取出隐藏文本与文件。口令模式；密钥文件模式待多槽位控件",

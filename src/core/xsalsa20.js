@@ -321,7 +321,11 @@ function encodeInputCc(text, p) {
 }
 
 register({
-  id: "xsalsa20", cat: "stream", name: "XSalsa20",
+  id: "xsalsa20",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","data:bytes"], cat: "stream", name: "XSalsa20",
   acceptsBytes: true,
   desc: "XSalsa20 流密码（Bernstein「Extending the Salsa20 nonce」）：HSalsa20 派生 32 字节子密钥 + Salsa20，密钥 32 字节、nonce 24 字节、64 位块计数器（自反）。rounds 支持 20/12/8（默认 20；HSalsa20 与 Salsa20 同步降轮）",
   params: [

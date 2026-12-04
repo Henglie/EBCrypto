@@ -398,7 +398,11 @@ async function mcMapRenderRun(text, p = {}) {
 // 注册
 // ============================================================
 register({
-  id: "mcMapRender", family: "mc", familyLabel: "maprender",
+  id: "mcMapRender",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:analysis","data:image"], family: "mc", familyLabel: "maprender",
   cat: "forensic",
   name: "Minecraft 地图渲染",
   desc: "把 Minecraft Java 版地图物品 map_#.dat（gzip NBT，根下 data.colors 为 128×128 调色板索引）" +

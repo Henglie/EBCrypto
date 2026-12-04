@@ -354,8 +354,14 @@ export const sudokuOps = runOp("dcode-extras-2026-10/game-sudoku", CAT, "数独 
     const BOX = { 4: [2, 2], 6: [2, 3], 9: [3, 3], 12: [3, 4] };
     if (!BOX[n] || !rows.every((r) => r.length === n)) throw new Error("尺寸支持 4/6/9/12（n 行 n 列），空格用 0 或 _");
     const [bh, bw] = BOX[n];
-    const ch = (d) => d < 10 ? String(d) : String.fromCharCode(55 + d); // 10→A 11→B
-    const unch = (c) => c >= "1" && c <= "9" ? +c : c >= "A" && c <= "B" ? c.charCodeAt(0) - 55 : 0;
+    const ch = (d) => d < 10 ? String(d) : String.fromCharCode(55 + d); // 10→A 11→B 12→C
+    const unch = (c) => {
+      if (c === "0" || c === "_" || c === ".") return 0;
+      if (c >= "1" && c <= "9") return +c;
+      const u = c.toUpperCase();
+      if (u >= "A" && u <= "C") return u.charCodeAt(0) - 55;
+      throw new Error(`数独含非法符号「${c}」（合法为 1..${n <= 9 ? n : "9/A..C"} 或 0/_/.）`);
+    };
     const grid = rows.map((r) => [...r].map(unch));
     const V = (d) => d >= 1 && d <= n;
     for (const r of grid) for (const v of r) if (!V(v) && v !== 0) throw new Error(`数字 ${v} 超出 1..${n}`);
@@ -366,6 +372,16 @@ export const sudokuOps = runOp("dcode-extras-2026-10/game-sudoku", CAT, "数独 
       for (let r = r0; r < r0 + bh; r++) for (let c = c0; c < c0 + bw; c++) if (grid[r][c] === v) return false;
       return true;
     };
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        const v = grid[i][j];
+        if (!v) continue;
+        grid[i][j] = 0;
+        const valid = ok(i, j, v);
+        grid[i][j] = v;
+        if (!valid) return "无解（初始盘面存在同行/同列/同宫冲突）";
+      }
+    }
     const empties = [];
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (!grid[i][j]) empties.push([i, j]);
     const rec = () => {
@@ -501,3 +517,22 @@ export const OPS = [
   taquinOps, hanoiOps, lightsoutOps, bullscowsOps, cryptarithmOps, kakuroOps,
   takuzuOps, latinOps, sudokuOps, setOps, lexiconOps,
 ];
+
+// Operation semantic metadata declarations (v1, metadata only).
+const __opSemantics = Object.freeze({
+  "game-bullscows": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:analysis"]},
+  "game-cryptarithm": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:analysis"]},
+  "game-hanoi": {"metadataVersion":1,"actionKind":"generate","actionVerbs":{"run":"construct"},"tags":["domain:recreation","purpose:generation"]},
+  "game-kakuro": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:recreation","purpose:calculation"]},
+  "game-lexicon": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:analysis","data:text"]},
+  "game-lightsout": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:analysis","math:algebra"]},
+  "game-set": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:analysis"]},
+  "game-sudoku": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:analysis"]},
+  "game-takuzu": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:analysis"]},
+  "game-taquin": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:analysis"]},
+});
+for (const __op of OPS) {
+  const __short = String(__op.id || "").replace(/^dcode-extras-2026-10\//, "");
+  const __d = __opSemantics[__short];
+  if (__d) Object.assign(__op, __d);
+}

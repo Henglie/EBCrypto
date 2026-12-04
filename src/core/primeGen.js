@@ -334,7 +334,11 @@ function generatePrime(bits) {
 // op 注册
 // ============================================================
 register({
-  id: "primeGen", cat: "radix", name: "大素数生成",
+  id: "primeGen",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"generate"},
+  tags: ["domain:cryptography","purpose:key-generation","math:number-theory"], cat: "radix", name: "大素数生成",
   desc: "Miller-Rabin 检验生成指定位数的大素数（crypto CSPRNG；64 位内确定性基，64 位~3.3e24 用 13 个固定基确定性判定，更大用固定基+随机基多轮）（素性检验用 primeTest，四则/分解用 bigCalc）",
   params: [
     { key: "bits", label: "位数", type: "number", default: 64, placeholder: "2..1024 位" },
@@ -396,7 +400,11 @@ function isProbablePrimeRounds(n, t) {
 }
 
 register({
-  id: "primeTest", cat: "radix", name: "素性检验（Miller-Rabin）",
+  id: "primeTest",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"analyze"},
+  tags: ["domain:cryptography","purpose:verification","math:number-theory"], cat: "radix", name: "素性检验（Miller-Rabin）",
   desc: "判定大整数是否素数并给出位长与轮数说明：n < 2^64 用 7 个确定性基；2^64 ≤ n < 3.3e24 用 13 个固定质数 witness 确定性判定（FIPS 186-4 Table C.2）；更大 n 用 13 个固定基 + 随机基多轮（FIPS 186-5 App. B，误判 ≤ 4^-rounds）",
   params: [
     { key: "n", label: "n（十进制大整数）", type: "text", default: "",

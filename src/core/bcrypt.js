@@ -433,6 +433,11 @@ const SALT_ENC_OPTS = [
 
 register({
   id: "bcrypt",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  actionModes: [{"when":{"mode":"hash"},"verbs":{"run":"hash"},"actionKind":"hash"},{"when":{"mode":"verify"},"verbs":{"run":"verify"},"actionKind":"hash"},{"when":{"mode":"parse"},"verbs":{"run":"parse"},"actionKind":"analyze"}],
+  tags: ["domain:cryptography","purpose:integrity"],
   cat: "hash",
   name: "Bcrypt",
   desc: "Bcrypt 口令哈希 / 校验（OpenBSD，$2a$/$2b$/$2y$，EksBlowfish，cost 4-31）",

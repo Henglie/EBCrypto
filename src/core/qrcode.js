@@ -886,7 +886,11 @@ function barcodeIdentifyOp(text) {
 // 注册
 // ============================================================
 register({
-  id: "qrGen", family: "qr", familyLabel: "gen", cat: "image", name: "QR 码生成",
+  id: "qrGen",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"encode":"generate"},
+  tags: ["domain:encoding","data:image","purpose:generation"], family: "qr", familyLabel: "gen", cat: "image", name: "QR 码生成",
   desc: "纯 JS QR 编码（数字/字母/字节模式 + L/M/Q/H 纠错），输出可扫描二维码 PNG（含静默区）+ 0/1 矩阵 JSON。核心移植自 Nayuki (MIT)",
   params: [
     { key: "ecl", label: "纠错级", type: "select", default: "M",
@@ -905,7 +909,11 @@ register({
 });
 
 register({
-  id: "barcodeIdentify", cat: "image", name: "条码类型判定",
+  id: "barcodeIdentify",
+  metadataVersion: 1,
+  actionKind: "identify",
+  actionVerbs: {"run":"identify"},
+  tags: ["domain:analysis","data:text","purpose:inspection"], cat: "image", name: "条码类型判定",
   desc: "2D（QR/Aztec/DataMatrix 结构识别）+ 1D（EAN/UPC/ISBN/ITF/Code39/Codabar 校验位判定）",
   params: [],
   run: barcodeIdentifyOp,

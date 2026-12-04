@@ -436,6 +436,10 @@ function xorAnalyzeRun(text, p) {
 // ============================================================
 register({
   id: "xorAnalyze",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography","purpose:analysis","data:bytes"],
   acceptsBytes: true,
   cat: "analysis",
   name: "xortool 一体化（重复密钥 XOR 分析）",

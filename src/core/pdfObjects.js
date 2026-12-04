@@ -426,7 +426,11 @@ export function makePdf(entries) {
 // ============ register ============
 
 register({
-  id: "pdfObjects", cat: "filefmt", name: "PDF 对象解析",
+  id: "pdfObjects",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"inspect"},
+  tags: ["domain:analysis","data:structured"], cat: "filefmt", name: "PDF 对象解析",
   desc: "挖出 PDF 对象表：编号/偏移/长度/Type/Subtype/Filter/流长度逐对象列出，FlateDecode 流自动 zlib 解压并预览（页面内容流/隐藏文本/压缩 flag 藏身处）。词法容错扫描，xref 损坏、前置垃圾拼接、缺 endobj 截断件都能解",
   params: [
     { key: "inputEnc", label: "输入编码（文本输入时）", type: "select", default: "auto",

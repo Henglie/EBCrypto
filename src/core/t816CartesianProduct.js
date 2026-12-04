@@ -16,6 +16,10 @@ function cartesian(a, b, ...c) {
 
 register({
   id: "cartesianProduct",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"calculate"},
+  tags: ["domain:data","purpose:enumeration","data:text"],
   cat: "data",
   io: "text",
   name: "笛卡尔积",

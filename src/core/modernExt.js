@@ -1147,6 +1147,7 @@ function ccmEncodeLength(value, bytes) {
 }
 export function ccmAadPrefix(length) {
   const n = BigInt(length);
+  if (n < 0n) throw new Error("SM4-CCM AAD 长度不可为负数");
   if (n === 0n) return new Uint8Array(0);
   if (n < 0xff00n) return ccmEncodeLength(n, 2);
   if (n < 0x100000000n) return concatBytes(new Uint8Array([0xff, 0xfe]), ccmEncodeLength(n, 4));
@@ -1308,7 +1309,7 @@ function makeBlockOp(encFn, decFn) {
     const iv = p.iv ? decodeInput(p.iv, p.ivEnc || "hex") : undefined;
     const aad = p.aad ? decodeInput(p.aad, p.aadEnc || "utf8") : undefined;
     const padding = p.padding || "pkcs7";
-    const tagLen = p.tagLen ? Number(p.tagLen) / 8 : undefined; // 位 → 字节
+    const tagLen = p.tagLen != null && p.tagLen !== "" ? Number(p.tagLen) / 8 : undefined; // 位 → 字节
     const rounds = p.rounds != null && p.rounds !== "" ? Number(p.rounds) : undefined;
     const includeIv = normIncludeIv(p.includeIv);
     return { mode, iv, aad, padding, tagLen, rounds, includeIv };
@@ -1332,8 +1333,8 @@ function makeBlockOp(encFn, decFn) {
     const sepTag = (tagEnc === "hex" || tagEnc === "base64") ? tagRaw.trim() : tagRaw;
     if (o.mode === "CCM" && o.includeIv !== "off") {
       const explicit = o.iv;
-      const ivLen = explicit ? explicit.length : (Number(p.ivLen) || 12);
-      if (ivLen < 7 || ivLen > 13) throw new Error(`SM4-CCM Include IV 长度需 7..13 字节（当前 ${ivLen}）`);
+      const ivLen = explicit ? explicit.length : (p.ivLen == null || p.ivLen === "" ? 12 : Number(p.ivLen));
+      if (!Number.isInteger(ivLen) || ivLen < 7 || ivLen > 13) throw new Error(`SM4-CCM Include IV 长度需 7..13 整数字节（当前 ${ivLen}）`);
       const tl = o.tagLen != null ? o.tagLen : 16;
       const need = ivLen + (sepTag ? 0 : tl);
       if (data.length < need) throw new Error(sepTag
@@ -1393,6 +1394,10 @@ function makeBlockOp(encFn, decFn) {
   const { encode, decode } = makeBlockOp(teaEncrypt, teaDecrypt);
   register({
     id: "tea",
+    metadataVersion: 1,
+    actionKind: "cipher",
+    actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+    tags: ["domain:cryptography","purpose:confidentiality"],
     acceptsBytes: true, family: "tea", familyLabel: "tea", cat: "block", name: "TEA", desc: "Tiny Encryption Algorithm（64位块，128位密钥，32轮 Feistel，Wheeler 1994；支持 ECB/CBC/CFB/OFB/CTR）。ECB/CBC 支持 PKCS#7/NoPadding/Zero/Bit/ISO10126/ANSI X9.23；流模式忽略填充",
     params: blockParams(["ECB", "CBC", "CFB", "OFB", "CTR"], "16 字节密钥"),
     encode, decode,
@@ -1403,6 +1408,10 @@ function makeBlockOp(encFn, decFn) {
   const { encode, decode } = makeBlockOp(xteaEncrypt, xteaDecrypt);
   register({
     id: "xtea",
+    metadataVersion: 1,
+    actionKind: "cipher",
+    actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+    tags: ["domain:cryptography","purpose:confidentiality"],
     acceptsBytes: true, family: "tea", familyLabel: "xtea", cat: "block", name: "XTEA", desc: "扩展 TEA（改进密钥调度，64位块，128位密钥，Needham 1997；支持 ECB/CBC/CFB/OFB/CTR 与 rounds 1-255）。ECB/CBC 支持 PKCS#7/NoPadding/Zero/Bit/ISO10126/ANSI X9.23；流模式忽略填充",
     params: [
       ...blockParams(["ECB", "CBC", "CFB", "OFB", "CTR"], "16 字节密钥"),
@@ -1425,6 +1434,10 @@ function makeBlockOp(encFn, decFn) {
   };
   register({
     id: "xxtea",
+    metadataVersion: 1,
+    actionKind: "cipher",
+    actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+    tags: ["domain:cryptography","purpose:confidentiality"],
     acceptsBytes: true, family: "tea", familyLabel: "xxtea", cat: "block", name: "XXTEA", desc: "可变长度块 TEA（整个数据一次性加密，≥8字节，128位密钥，Wheeler 1998）",
     params: [
       { key: "key", label: "密钥", type: "text", default: "", placeholder: "16 字节密钥" },
@@ -1505,6 +1518,10 @@ function makeStreamCipherOp(fn, keyHint, nonceHint, integerNonceLen = 8) {
   const { params, encode, decode } = makeStreamCipherOp(salsa20, "16 或 32 字节密钥", "8 字节 nonce", 8);
   register({
     id: "salsa20",
+    metadataVersion: 1,
+    actionKind: "cipher",
+    actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+    tags: ["domain:cryptography","purpose:confidentiality"],
     acceptsBytes: true, cat: "stream", name: "Salsa20", desc: "Salsa20 流密码（Bernstein，key 16/32 字节，nonce 8 字节，64位块计数器；rounds 20/12/8）",
     params, encode, decode,
   });
@@ -1513,6 +1530,10 @@ function makeStreamCipherOp(fn, keyHint, nonceHint, integerNonceLen = 8) {
   const { params, encode, decode } = makeStreamCipherOp(chacha20, "32 字节密钥", "12 字节（RFC 8439）或 8 字节（原版）nonce", 12);
   register({
     id: "chacha20",
+    metadataVersion: 1,
+    actionKind: "cipher",
+    actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+    tags: ["domain:cryptography","purpose:confidentiality"],
     acceptsBytes: true, cat: "stream", name: "ChaCha20", desc: "ChaCha20 流密码（key 32 字节；nonce 12 字节 RFC 8439 / 8 字节原版 64 位计数器；rounds 20/12/8）",
     params, encode, decode,
   });

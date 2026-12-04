@@ -519,7 +519,11 @@ function detectMusic(text) {
 // ============ 3 个 op 注册（名称/desc 对齐现用产品（千千秀字异构）） ============
 
 register({
-  id: "qqxiuzi_braille", family: "qqxiuzi", familyLabel: "braille",
+  id: "qqxiuzi_braille",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text","scope:esoteric"], family: "qqxiuzi", familyLabel: "braille",
   cat: "fancy",
   name: "千千秀字·盲文",
   desc: "千千秀字盲文密码（原称「QQ秀盲文」；1 字符/字节 + |128 宽字符处理）",
@@ -530,7 +534,11 @@ register({
 });
 
 register({
-  id: "qqxiuzi_chinese", family: "qqxiuzi", familyLabel: "chinese",
+  id: "qqxiuzi_chinese",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text","scope:esoteric"], family: "qqxiuzi", familyLabel: "chinese",
   cat: "fancy",
   name: "千千秀字·汉字",
   desc: "千千秀字汉字密码（原称「QQ秀汉字」；三表 SB/MB/MT + 三后缀 =/==/===）",
@@ -541,7 +549,11 @@ register({
 });
 
 register({
-  id: "qqxiuzi_music", family: "qqxiuzi", familyLabel: "music",
+  id: "qqxiuzi_music",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text","scope:esoteric"], family: "qqxiuzi", familyLabel: "music",
   cat: "fancy",
   name: "千千秀字·音乐",
   desc: "千千秀字音乐密码（原称「QQ秀音乐」；十进制 3 字符 + 10 项符号表 + 三种前缀后缀）",

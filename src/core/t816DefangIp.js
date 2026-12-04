@@ -11,6 +11,10 @@ const IPV6_REGEX = new RegExp("((?=.*::)(?!.*::.+::)(::)?([\\dA-Fa-f]{1,4}:(:|\\
 
 register({
   id: "defangIp",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:forensics","purpose:sanitization","data:text"],
   cat: "forensic",
   io: "text",
   name: "Defang IP 地址",

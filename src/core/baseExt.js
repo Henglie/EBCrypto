@@ -802,7 +802,11 @@ async function base64DecompressEncode(text, p) {
 // ---- 注册 ----
 // 通用自定义码表参数（z85/ipv6/base69/base58check 复用）
 register({
-  id: "base58check", cat: "base", name: "Base58Check", desc: "Base58 + 双 SHA-256 4 字节校验（比特币地址校验）",
+  id: "base58check",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "base", name: "Base58Check", desc: "Base58 + 双 SHA-256 4 字节校验（比特币地址校验）",
   family: "base58", familyLabel: "base58check",
   params: [{ key: "dict", label: "自定义码表", type: "text", default: B58_DICT, placeholder: B58_DICT }],
   // encode 方向吃字节（载荷为原始字节）；decode 输入是 Base58 文本，不吃字节。
@@ -811,7 +815,11 @@ register({
   detect: () => 0,
 });
 register({
-  id: "radix64", cat: "base", name: "Radix64 (crypt)", desc: "密码 crypt 表 ./A-Za-z0-9（位打包，无 padding）",
+  id: "radix64",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "base", name: "Radix64 (crypt)", desc: "密码 crypt 表 ./A-Za-z0-9（位打包，无 padding）",
   family: "base64", familyLabel: "radix64",
   // encode 方向吃字节；decode 输入是 crypt 表文本，不吃字节。
   acceptsBytes: true, textTransit: true,
@@ -819,7 +827,11 @@ register({
   detect: () => 0,
 });
 register({
-  id: "base69", cat: "base", name: "Base69", desc: "pshihn 7 字节分块（含 padding 标记）",
+  id: "base69",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "base", name: "Base69", desc: "pshihn 7 字节分块（含 padding 标记）",
   params: [{ key: "dict", label: "自定义码表", type: "text", default: B69, placeholder: B69 }],
   // encode 方向吃字节；decode 输入是 base69 文本，不吃字节。
   acceptsBytes: true, textTransit: true,
@@ -827,7 +839,11 @@ register({
   detect: () => 0,
 });
 register({
-  id: "z85", cat: "base", name: "Z85 (ZeroMQ)", desc: "ZeroMQ Base85 字典式（4 字节 → 5 字符）",
+  id: "z85",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "base", name: "Z85 (ZeroMQ)", desc: "ZeroMQ Base85 字典式（4 字节 → 5 字符）",
   params: [{ key: "dict", label: "自定义码表（85 字符）", type: "text", default: B85_Z85, placeholder: B85_Z85 }],
   // encode 方向吃字节；decode 输入是 Z85 文本，不吃字节。
   acceptsBytes: true, textTransit: true,
@@ -835,7 +851,11 @@ register({
   detect: () => 0,
 });
 register({
-  id: "base85ipv6", cat: "base", name: "Base85 IPv6", desc: "IPv6 码表 Base85 变体（RFC 1924）",
+  id: "base85ipv6",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "base", name: "Base85 IPv6", desc: "IPv6 码表 Base85 变体（RFC 1924）",
   params: [{ key: "dict", label: "自定义码表（85 字符）", type: "text", default: B85_IPV6, placeholder: B85_IPV6 }],
   // encode 方向吃字节；decode 输入是 RFC 1924 码表文本，不吃字节。
   acceptsBytes: true, textTransit: true,
@@ -843,7 +863,11 @@ register({
   detect: () => 0,
 });
 register({
-  id: "base2048", cat: "base", name: "Base2048", desc: "qntm 11-bit 编码（Unicode 紧凑表示）",
+  id: "base2048",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "base", name: "Base2048", desc: "qntm 11-bit 编码（Unicode 紧凑表示）",
   family: "unicodebase", familyLabel: "base2048",
   // encode 方向吃字节；decode 输入是 Unicode 紧凑文本，不吃字节。
   acceptsBytes: true, textTransit: true,
@@ -851,7 +875,11 @@ register({
   detect: () => 0,
 });
 register({
-  id: "base65536", cat: "base", name: "Base65536", desc: "每 2 字节 → 1 CJK 字符（Unicode 紧凑表示）",
+  id: "base65536",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "base", name: "Base65536", desc: "每 2 字节 → 1 CJK 字符（Unicode 紧凑表示）",
   family: "unicodebase", familyLabel: "base65536",
   // encode 方向吃字节；decode 输入是 CJK 紧凑文本，不吃字节。
   acceptsBytes: true, textTransit: true,
@@ -859,7 +887,11 @@ register({
   detect: () => 0,
 });
 register({
-  id: "ecoji", cat: "base", name: "Ecoji", desc: "1024 emoji 表 + padding（5 字节 → 4 emoji）",
+  id: "ecoji",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "base", name: "Ecoji", desc: "1024 emoji 表 + padding（5 字节 → 4 emoji）",
   family: "unicodebase", familyLabel: "ecoji",
   // encode 方向吃字节；decode 输入是 emoji 文本，不吃字节。
   acceptsBytes: true, textTransit: true,
@@ -867,13 +899,21 @@ register({
   detect: () => 0,
 });
 register({
-  id: "base64steg", cat: "base", name: "Base64 隐写", desc: "base64 padding 比特隐写（多行，藏/取隐藏信息）",
+  id: "base64steg",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"encode":"embed","decode":"extract"},
+  tags: ["domain:forensics","purpose:transformation","data:bytes"], cat: "base", name: "Base64 隐写", desc: "base64 padding 比特隐写（多行，藏/取隐藏信息）",
   family: "basesteg", familyLabel: "base64steg", // 64/32 隐写自成一族「Base 隐写」，解决「Base32 隐写在 Base64 族、Base32 本尊却独立」的错位
   encode: base64StegEncode, decode: base64StegDecode,
   detect: () => 0,
 });
 register({
-  id: "base32steg", cat: "base", name: "Base32 隐写", desc: "base32 padding 比特隐写（多行，末字符冗余位藏信息，照 base64steg 偏移法复刻）",
+  id: "base32steg",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"encode":"embed","decode":"extract"},
+  tags: ["domain:forensics","purpose:transformation","data:bytes"], cat: "base", name: "Base32 隐写", desc: "base32 padding 比特隐写（多行，末字符冗余位藏信息，照 base64steg 偏移法复刻）",
   family: "basesteg", familyLabel: "base32steg", // 同上：与 base64steg 同手法（padding 冗余位藏 offset），归「Base 隐写」族
   encode: base32StegEncode, decode: base32StegDecode,
   detect: () => 0,
@@ -891,7 +931,11 @@ register({
   detect: () => 0,
 });
 register({
-  id: "multilineBase64", cat: "base", name: "多行 Base64", desc: "多行 base64 解码 / 按行切分编码",
+  id: "multilineBase64",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "base", name: "多行 Base64", desc: "多行 base64 解码 / 按行切分编码",
   family: "base64", familyLabel: "multilineBase64",
   params: [{ key: "lineLen", label: "编码每行长度", type: "number", default: 76, placeholder: "1-1000" }],
   // encode 方向吃字节；decode 输入是多行 base64 文本，不吃字节。
@@ -900,7 +944,11 @@ register({
   detect: () => 0,
 });
 register({
-  id: "base64decompress", cat: "base", name: "Base64 + Zlib", desc: "base64 ↔ zlib 压缩（浏览器 DecompressionStream）",
+  id: "base64decompress",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "base", name: "Base64 + Zlib", desc: "base64 ↔ zlib 压缩（浏览器 DecompressionStream）",
   family: "base64", familyLabel: "base64decompress",
   // encode 方向吃字节（压缩真字节后出 base64）；decode 输入是 base64 文本，不吃字节。
   acceptsBytes: true, textTransit: true,

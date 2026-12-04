@@ -361,6 +361,10 @@ export function quantumRun(p) {
 
 register({
   id: "quantumToy",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"simulate"},
+  tags: ["domain:quantum","scope:simulation","math:quantum"],
   family: "quantumSimulation", familyLabel: "quantumToy",
   cat: "modern",
   name: "量子算法玩具（Grover / Shor）",

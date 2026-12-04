@@ -107,6 +107,10 @@ async function decode(text, params = {}) {
 
 register({
   id: "suiyue",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","data:text"],
   cat: "cn",
   name: "随曰 cipher",
   desc: "随波逐流随曰：PBKDF2-SHA256(50万次)+HKDF→AES-CTR→ChaCha20-Poly1305→水字旁汉字密文，空口令用源码默认密码；双向（异步）。与「随言随语」不是同一算法。",

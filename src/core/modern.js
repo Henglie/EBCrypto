@@ -1207,14 +1207,22 @@ register({
   acceptsBytes: true,
 });
 register({
-  id: "des", family: "des", familyLabel: "des", cat: "block", name: "DES", desc: "数据加密标准（FIPS-46-3，key 8 字节，块 8 字节）。ECB/CBC 支持 PKCS#7/NoPadding/Zero/Bit/ISO10126/ANSI X9.23；流模式忽略填充",
+  id: "des",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], family: "des", familyLabel: "des", cat: "block", name: "DES", desc: "数据加密标准（FIPS-46-3，key 8 字节，块 8 字节）。ECB/CBC 支持 PKCS#7/NoPadding/Zero/Bit/ISO10126/ANSI X9.23；流模式忽略填充",
   params: blockParams(["ECB", "CBC", "CFB", "OFB", "CTR"], "8 字节密钥"),
   encode: makeBlockEncode(desEncrypt, false),
   decode: makeBlockDecode(desDecrypt, false),
   acceptsBytes: true,
 });
 register({
-  id: "des3", family: "des", familyLabel: "3des", cat: "block", name: "3DES / TripleDES", desc: "三重 DES（EDE，key 16 或 24 字节，块 8 字节）。ECB/CBC 支持 PKCS#7/NoPadding/Zero/Bit/ISO10126/ANSI X9.23；流模式忽略填充",
+  id: "des3",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], family: "des", familyLabel: "3des", cat: "block", name: "3DES / TripleDES", desc: "三重 DES（EDE，key 16 或 24 字节，块 8 字节）。ECB/CBC 支持 PKCS#7/NoPadding/Zero/Bit/ISO10126/ANSI X9.23；流模式忽略填充",
   params: blockParams(["ECB", "CBC", "CFB", "OFB", "CTR"], "16/24 字节密钥"),
   encode: makeBlockEncode(des3Encrypt, false),
   decode: makeBlockDecode(des3Decrypt, false),
@@ -1288,7 +1296,11 @@ function xorApply(data, key, scheme = "Standard", nullPreserving = false) {
     return encodeOutputIo(rc4(data, key), "utf8");
   };
   register({
-    id: "rc4", cat: "stream", name: "RC4", desc: "RC4 流密码（自反，key 任意长；密钥/输入/输出支持 UTF16/UTF16LE/UTF16BE/Latin1/Hex/Base64）。若密文以 U2FsdGVk 开头（OpenSSL/CryptoJS 的 Salted__ 封装），请改用「OpenSSL 口令加解密」并选 RC4",
+    id: "rc4",
+    metadataVersion: 1,
+    actionKind: "cipher",
+    actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+    tags: ["domain:cryptography","purpose:confidentiality"], cat: "stream", name: "RC4", desc: "RC4 流密码（自反，key 任意长；密钥/输入/输出支持 UTF16/UTF16LE/UTF16BE/Latin1/Hex/Base64）。若密文以 U2FsdGVk 开头（OpenSSL/CryptoJS 的 Salted__ 封装），请改用「OpenSSL 口令加解密」并选 RC4",
     params: RC4_PARAMS, encode: enc, decode: dec,
     acceptsBytes: true,
   });
@@ -1305,14 +1317,22 @@ function xorApply(data, key, scheme = "Standard", nullPreserving = false) {
     return encodeOutputIo(xorApply(data, key, p.scheme || "Standard", !!p.nullPreserving), "utf8");
   };
   register({
-    id: "xor", cat: "stream", name: "XOR", desc: "重复密钥异或（自反，CTF 最常用；单字节爆破见分析类 xorBrute；支持 Standard/Input differential/Output differential/Cascade + Null preserving）",
+    id: "xor",
+    metadataVersion: 1,
+    actionKind: "cipher",
+    actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+    tags: ["domain:cryptography","purpose:confidentiality"], cat: "stream", name: "XOR", desc: "重复密钥异或（自反，CTF 最常用；单字节爆破见分析类 xorBrute；支持 Standard/Input differential/Output differential/Cascade + Null preserving）",
     params: XOR_PARAMS, encode: enc, decode: dec,
     acceptsBytes: true,
   });
 }
 
 register({
-  id: "fernet", cat: "modern", name: "Fernet", desc: "对称令牌（AES-128-CBC + HMAC-SHA256，key 为 base64url 32 字节）",
+  id: "fernet",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "modern", name: "Fernet", desc: "对称令牌（AES-128-CBC + HMAC-SHA256，key 为 base64url 32 字节）",
   params: [
     { key: "key", label: "Fernet 密钥", type: "text", default: "", placeholder: "base64url 32 字节" },
     { key: "checkMac", label: "校验 HMAC", type: "bool", default: true },
@@ -1365,7 +1385,11 @@ function rsaResolveD(p) {
   throw new Error("缺私钥：请填 d，或同时填 p 和 q（自动推 d=e⁻¹ mod φ）");
 }
 register({
-  id: "rsa", family: "rsa", familyLabel: "encdec", cat: "asym", name: "RSA",
+  id: "rsa",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], family: "rsa", familyLabel: "encdec", cat: "asym", name: "RSA",
   desc: "RSA 模幂加解密：加密 c=mᵉ mod n，解密 m=cᵈ mod n。支持 hex/base64 密文与明文字节串（解密直出 flag）；填 p,q 自动推 n 和 d。",
   params: [
     { key: "n", label: "模数 n", type: "text", default: "", placeholder: "十进制；留空则用 p·q" },

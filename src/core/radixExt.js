@@ -937,7 +937,11 @@ function collatzRun(text) {
 
 // ============ 注册 ============
 register({
-  id: "hybridCode", cat: "radix", name: "混合进制解码",
+  id: "hybridCode",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text","purpose:representation"], cat: "radix", name: "混合进制解码",
   desc: "前缀 b/x/o/d 分别按 2/16/8/10 进制解析字符",
   params: [
     { key: "mode", label: "encode 模式", type: "select", default: "hex", options: [
@@ -952,7 +956,11 @@ register({
 });
 
 register({
-  id: "separationAscii", cat: "radix", name: "数字串分割 ASCII",
+  id: "separationAscii",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"analyze"},
+  tags: ["domain:analysis","data:text","purpose:extraction"], cat: "radix", name: "数字串分割 ASCII",
   desc: "长数字串贪婪分割成可打印 ASCII（10/16/8/2 进制尝试）",
   params: [],
   run: separationAscii,
@@ -977,7 +985,11 @@ register({
 });
 
 register({
-  id: "decimalToFloat", cat: "radix", name: "十进制转任意进制浮点",
+  id: "decimalToFloat",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:encoding","math:rational","purpose:representation"], cat: "radix", name: "十进制转任意进制浮点",
   desc: "十进制数/分数转 2-36 进制小数：支持指定目标进制、精度上限与循环节检测（如 0.1₂=0.0(0011)），用 BigInt 有理数精确换基，不用 Number 冒充精确；base=0 仍输出 2/8/10/16 四档",
   params: [
     { key: "base", label: "目标进制（0=四档 2/8/10/16）", type: "number", default: 0 },
@@ -987,14 +999,22 @@ register({
 });
 
 register({
-  id: "binaryComplement", cat: "radix", name: "原码反码补码",
+  id: "binaryComplement",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:encoding","math:radix","data:text"], cat: "radix", name: "原码反码补码",
   desc: "十进制数→原码/反码/补码（8/16/32 位自适应）",
   params: [],
   run: binaryComplement,
 });
 
 register({
-  id: "floatToDecimal", cat: "radix", name: "任意进制浮点转十进制",
+  id: "floatToDecimal",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:encoding","math:rational","purpose:representation"], cat: "radix", name: "任意进制浮点转十进制",
   desc: "「十进制转任意进制浮点」的反向：输入 2-36 进制浮点串（可带正负号、匹配进制的 0b/0o/0d/0x 前缀、循环节 0.(3)），按 BigInt 有理数精确展开为十进制，循环节与截断都明确标注。用于还原题目给出的非十进制浮点",
   params: [
     { key: "base", label: "输入进制（2-36）", type: "number", default: 2 },
@@ -1004,7 +1024,11 @@ register({
 });
 
 register({
-  id: "complementToDec", cat: "radix", name: "原反补码转十进制",
+  id: "complementToDec",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:encoding","math:radix","data:text"], cat: "radix", name: "原反补码转十进制",
   desc: "「原码反码补码」的反向：给定位串，分别按原码/反码/补码三种约定解释为十进制负数或正数。位宽留空按串长；负数三种编码的差异一并列出",
   params: [
     { key: "bits", label: "位宽（0=按输入长度）", type: "number", default: 0 },
@@ -1013,7 +1037,11 @@ register({
 });
 
 register({
-  id: "completion", cat: "radix", name: "补零对齐",
+  id: "completion",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text","purpose:alignment"], cat: "radix", name: "补零对齐",
   desc: "多段二进制串补零到等长（bits=0 按最长，8/16 定宽）",
   params: [
     { key: "bits", label: "目标位宽（0=按最长）", type: "number", default: 0 },
@@ -1023,7 +1051,11 @@ register({
 });
 
 register({
-  id: "splitHex", cat: "radix", name: "Hex N 位分割",
+  id: "splitHex",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"split"},
+  tags: ["domain:encoding","data:text","purpose:formatting"], cat: "radix", name: "Hex N 位分割",
   desc: "长数字串按 N 位分割：默认一次给 2/4/8 三栏；可选 3 位档（V8 base_convert/completion.py 的「字符串三三位分割8进制」，long_to_3）",
   params: [
     { key: "size", label: "分割位宽", type: "select", default: "default", options: [
@@ -1038,14 +1070,22 @@ register({
 });
 
 register({
-  id: "standardCode", cat: "radix", name: "字符集互转",
+  id: "standardCode",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:encoding","data:text","purpose:representation"], cat: "radix", name: "字符集互转",
   desc: "文本→多字符集 hex 编码 / hex→多字符集解码（utf-8/utf-16/gbk/big5 等）",
   params: [],
   run: standardCodeRun,
 });
 
 register({
-  id: "timestamp", cat: "radix", name: "时间戳 ↔ 时间",
+  id: "timestamp",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:encoding","data:text","purpose:representation"], cat: "radix", name: "时间戳 ↔ 时间",
   desc: "时间戳↔时间互转（auto 自动判断，秒/毫秒自适应）",
   params: [
     { key: "dir", label: "方向", type: "select", default: "auto", options: [
@@ -1058,28 +1098,44 @@ register({
 });
 
 register({
-  id: "gcd", cat: "radix", name: "最大公约数",
+  id: "gcd",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"calculate"},
+  tags: ["domain:analysis","math:number-theory","data:text"], cat: "radix", name: "最大公约数",
   desc: "多个数的 GCD 和 LCM",
   params: [],
   run: gcdRun,
 });
 
 register({
-  id: "primeFactor", cat: "radix", name: "素数分解",
+  id: "primeFactor",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"calculate"},
+  tags: ["domain:analysis","math:number-theory","data:text"], cat: "radix", name: "素数分解",
   desc: "质因数分解（BigInt）",
   params: [],
   run: primeFactor,
 });
 
 register({
-  id: "fibonacci", cat: "radix", name: "斐波那契解码",
+  id: "fibonacci",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"run":"decode"},
+  tags: ["domain:encoding","data:text","purpose:extraction"], cat: "radix", name: "斐波那契解码",
   desc: "把文本中的大斐波那契数（fib[32+]）替换为对应字符",
   params: [],
   run: fibonacciDecode,
 });
 
 register({
-  id: "negabase", cat: "radix", name: "负进制",
+  id: "negabase",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","math:radix","data:text"], cat: "radix", name: "负进制",
   desc: "十进制 ↔ 负进制（base=-2/-10 等，可逆，BigInt）",
   params: [
     { key: "base", label: "进制", type: "select", default: -2, options: [
@@ -1093,7 +1149,11 @@ register({
 });
 
 register({
-  id: "balancedTernary", cat: "radix", name: "平衡三进制",
+  id: "balancedTernary",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","math:radix","data:text"], cat: "radix", name: "平衡三进制",
   desc: "三态 T/0/1（T=-1）↔ 十进制整数（可逆）",
   params: [],
   encode: (t) => balancedTernaryEncode(t),
@@ -1101,7 +1161,11 @@ register({
 });
 
 register({
-  id: "factorialBase", cat: "radix", name: "阶乘进制",
+  id: "factorialBase",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","math:radix","data:text"], cat: "radix", name: "阶乘进制",
   desc: "n = Σ d_i·i!（0 ≤ d_i ≤ i，冒号分隔，可逆）",
   params: [],
   encode: (t) => factorialBaseEncode(t),
@@ -1109,7 +1173,11 @@ register({
 });
 
 register({
-  id: "zeckendorf", cat: "radix", name: "Zeckendorf 表示",
+  id: "zeckendorf",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","math:number-theory","data:text"], cat: "radix", name: "Zeckendorf 表示",
   desc: "正整数 ↔ 不连续斐波那契求和的 01 串（可逆）",
   params: [],
   encode: (t) => zeckendorfEncode(t),
@@ -1117,7 +1185,11 @@ register({
 });
 
 register({
-  id: "roman", cat: "radix", name: "罗马数字",
+  id: "roman",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text","scope:historical"], cat: "radix", name: "罗马数字",
   desc: "阿拉伯数字(1-3999) ↔ 罗马数字（可逆）",
   params: [],
   encode: (t) => romanEncode(t),
@@ -1125,7 +1197,11 @@ register({
 });
 
 register({
-  id: "chineseNum", cat: "radix", name: "中文数字",
+  id: "chineseNum",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text","scope:linguistics"], cat: "radix", name: "中文数字",
   desc: "阿拉伯 ↔ 中文数字（零一二三…，可逆，含负数）",
   params: [],
   encode: (t) => chineseNumEncode(t),
@@ -1133,7 +1209,11 @@ register({
 });
 
 register({
-  id: "continuedFraction", cat: "radix", name: "连分数",
+  id: "continuedFraction",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","math:rational","data:text"], cat: "radix", name: "连分数",
   desc: "有理数 p/q ↔ 连分数序列 [a0; a1, ...]（可逆）",
   params: [],
   encode: (t) => continuedFractionEncode(t),
@@ -1141,7 +1221,11 @@ register({
 });
 
 register({
-  id: "sternBrocot", cat: "radix", name: "Stern-Brocot 路径",
+  id: "sternBrocot",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","math:rational","data:text"], cat: "radix", name: "Stern-Brocot 路径",
   desc: "正分数 ↔ L/R 路径串（可逆）",
   params: [],
   encode: (t) => sternBrocotEncode(t),
@@ -1149,7 +1233,11 @@ register({
 });
 
 register({
-  id: "collatz", cat: "radix", name: "Collatz 序列",
+  id: "collatz",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"calculate"},
+  tags: ["domain:analysis","math:number-theory","data:text"], cat: "radix", name: "Collatz 序列",
   desc: "正整数 → Collatz 猜想序列（3n+1，run 单向）",
   params: [],
   run: collatzRun,

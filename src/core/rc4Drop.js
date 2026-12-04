@@ -231,11 +231,19 @@ const ENC_OPTS = [
 const OUT_OPTS = [
   { value: "base64", label: "Base64" },
   { value: "hex", label: "Hex" },
-  ...ENC_OPTS.filter((o) => o.value !== "utf8"),
+  ...ENC_OPTS.filter((o) => o.value !== "utf8" && o.value !== "base64" && o.value !== "hex"),
 ];
 
+function resolveDrop(p) {
+  return (p && p.drop !== undefined && p.drop !== null && p.drop !== "") ? Number(p.drop) : 768;
+}
+
 register({
-  id: "rc4Drop", cat: "stream", name: "RC4-drop / CipherSaber-2",
+  id: "rc4Drop",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","data:bytes"], cat: "stream", name: "RC4-drop / CipherSaber-2",
   acceptsBytes: true,
   desc: "RC4-drop[n]（丢弃前 n 字节密钥流，RFC 6229 偏移档，默认 768=SANS 建议）与 CipherSaber-2（10 字节 IV 前置 + KSA 重复 r 轮，默认 r=20）",
   params: [
@@ -265,7 +273,7 @@ register({
       blob.set(body, iv.length);
       return encodeOutput(blob, p.outEnc || "base64");
     }
-    return encodeOutput(rc4DropCrypt(rawBytesOf(p) || decodeInput(text, (p && p.inEnc) || "utf8"), key, Number((p && p.drop) || 0)), p.outEnc || "base64");
+    return encodeOutput(rc4DropCrypt(rawBytesOf(p) || decodeInput(text, (p && p.inEnc) || "utf8"), key, resolveDrop(p)), p.outEnc || "base64");
   },
   decode: (text, p) => {
     const mode = (p && p.mode) || "drop";
@@ -277,7 +285,7 @@ register({
       const body = blob.subarray(10);
       return finishBytesDecode(cipherSaber2Crypt(body, key, iv, Number((p && p.ksaRounds) || 20), true));
     }
-    return finishBytesDecode(rc4DropCrypt(blob, key, Number((p && p.drop) || 0)));
+    return finishBytesDecode(rc4DropCrypt(blob, key, resolveDrop(p)));
   },
 });
 

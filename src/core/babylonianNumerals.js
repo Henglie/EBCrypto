@@ -121,7 +121,11 @@ function babDecode(text, form) {
 }
 
 register({
-  id: "babylonianNumerals", cat: "radix", name: "巴比伦数字",
+  id: "babylonianNumerals",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:mathematics","purpose:transformation","data:text"], cat: "radix", name: "巴比伦数字",
   desc: "非负整数 ↔ 巴比伦 60 进制楔形数字（竖楔=1 横楔=10，位间空格，最高位在左）；unicode 档用 dCode 14 字形表（𒐕..𒐐，位内先十后个），ascii 档用 | 与 <（dCode 记法）；无零——文本以 0 占位（工具约定），前导零报错",
   params: [
     { key: "form", label: "符号形态", type: "select", default: "unicode",

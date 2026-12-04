@@ -800,7 +800,11 @@ const DICT_PARAM = (def, label = "自定义码表") => [
 ];
 
 register({
-  id: "base16", cat: "base", name: "Base16 / Hex", desc: "十六进制编码（支持自定义码表）",
+  id: "base16",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "base", name: "Base16 / Hex", desc: "十六进制编码（支持自定义码表）",
   params: [
     { key: "upper", label: "大写", type: "bool", default: true },
     { key: "space", label: "空格分隔（encode）", type: "bool", default: false },
@@ -842,7 +846,11 @@ register({
   detect: (t) => (/^[\s]*(0x)?[0-9a-fA-F\s]+$/.test(t) && t.replace(/[^0-9a-fA-F]/g, "").length % 2 === 0 ? 0.5 : 0),
 });
 register({
-  id: "base32", cat: "base", name: "Base32", desc: "RFC 4648 / base32hex / Crockford / z-base-32（支持自定义码表）",
+  id: "base32",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "base", name: "Base32", desc: "RFC 4648 / base32hex / Crockford / z-base-32（支持自定义码表）",
   params: [
     { key: "variant", label: "变体", type: "select", default: "rfc4648",
       options: [
@@ -869,14 +877,22 @@ register({
   },
 });
 register({
-  id: "base36", cat: "base", name: "Base36", desc: "大整数 0-9a-z",
+  id: "base36",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "base", name: "Base36", desc: "大整数 0-9a-z",
   params: DICT_PARAM(B36),
   acceptsBytes: true, textTransit: true,
   encode: (t, p) => base36Encode(p?.rawBytes ?? t, p), decode: base36Decode,
   detect: (t) => (/^[0-9a-zA-Z]+$/.test(t.trim()) && t.trim().length >= 6 ? 0.3 : 0),
 });
 register({
-  id: "base45", cat: "base", name: "Base45", desc: "RFC 9285（QR 码常用）",
+  id: "base45",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "base", name: "Base45", desc: "RFC 9285（QR 码常用）",
   params: [
     ...DICT_PARAM(B45),
     { key: "removeNonAlphabet", label: "解码时移除非字母表字符", type: "bool", default: false },
@@ -888,7 +904,11 @@ register({
   detect: (t) => (/^[0-9A-Z $%*+./:=\s]+$/.test(t) && t.replace(/[\r\n]/g, "").length % 3 !== 1 ? 0.4 : 0),
 });
 register({
-  id: "base58", cat: "base", name: "Base58", desc: "Bitcoin / Flickr / Ripple / 自定义字母表",
+  id: "base58",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "base", name: "Base58", desc: "Bitcoin / Flickr / Ripple / 自定义字母表",
   family: "base58", familyLabel: "base58",
   params: [
     { key: "alphabet", label: "字母表", type: "select", default: "bitcoin",
@@ -907,7 +927,11 @@ register({
   detect: (t) => (/^[1-9A-HJ-NP-Za-km-z]+$/.test(t.trim()) && t.trim().length >= 4 ? 0.4 : 0),
 });
 register({
-  id: "base62", cat: "base", name: "Base62", desc: "0-9A-Za-z（支持自定义码表）",
+  id: "base62",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "base", name: "Base62", desc: "0-9A-Za-z（支持自定义码表）",
   params: DICT_PARAM(B62),
   acceptsBytes: true, textTransit: true,
   encode: (t, p) => base62Encode(p?.rawBytes ?? t, p), decode: base62Decode,
@@ -943,7 +967,11 @@ register({
   },
 });
 register({
-  id: "base85", cat: "base", name: "Base85 / Ascii85", desc: "Ascii85（<~ ~> 包裹，z 压缩零组）/ Z85 / IPv6 Base85",
+  id: "base85",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "base", name: "Base85 / Ascii85", desc: "Ascii85（<~ ~> 包裹，z 压缩零组）/ Z85 / IPv6 Base85",
   params: [
     { key: "alphabet", label: "字母表", type: "select", default: "Standard",
       options: [
@@ -962,7 +990,11 @@ register({
   detect: (t) => (/^<~.*~>$/s.test(t.trim()) ? 0.8 : 0),
 });
 register({
-  id: "base91", cat: "base", name: "Base91", desc: "basE91（支持自定义码表）",
+  id: "base91",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "base", name: "Base91", desc: "basE91（支持自定义码表）",
   params: DICT_PARAM(B91),
   acceptsBytes: true, textTransit: true,
   encode: (t, p) => base91Encode(p?.rawBytes ?? t, p), decode: base91Decode,
@@ -975,7 +1007,11 @@ register({
   },
 });
 register({
-  id: "base92", cat: "base", name: "Base92", desc: "13 bit 分块（支持自定义码表）",
+  id: "base92",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "base", name: "Base92", desc: "13 bit 分块（支持自定义码表）",
   params: DICT_PARAM(B92),
   acceptsBytes: true, textTransit: true,
   encode: (t, p) => base92Encode(p?.rawBytes ?? t, p), decode: base92Decode,
@@ -987,7 +1023,11 @@ register({
   },
 });
 register({
-  id: "base100", cat: "base", name: "Base100", desc: "emoji 编码（每字节 → U+1F3F7 + b）",
+  id: "base100",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "base", name: "Base100", desc: "emoji 编码（每字节 → U+1F3F7 + b）",
   family: "unicodebase", familyLabel: "base100",
   acceptsBytes: true, textTransit: true,
   encode: (t, p) => base100Encode(p?.rawBytes ?? t, p), decode: base100Decode,
@@ -1003,7 +1043,11 @@ register({
   },
 });
 register({
-  id: "radixN", cat: "base", name: "任意进制", desc: "文本 ↔ N 进制大整数（N = 2..95，可自定义码表）",
+  id: "radixN",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "base", name: "任意进制", desc: "文本 ↔ N 进制大整数（N = 2..95，可自定义码表）",
   params: [
     { key: "radix", label: "进制", type: "number", default: 36, placeholder: "2-95" },
     { key: "dict", label: "自定义码表（可选）", type: "text", default: "", placeholder: "留空用默认可打印 ASCII" },
@@ -1026,7 +1070,11 @@ function baseCustomDecode(text, p) {
   return radixNDecode(text, dict);
 }
 register({
-  id: "baseCustom", cat: "base", name: "自定义字母表 Base", desc: "用户填字母表，进制 = 字母表长度",
+  id: "baseCustom",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "base", name: "自定义字母表 Base", desc: "用户填字母表，进制 = 字母表长度",
   params: [{ key: "dict", label: "自定义字母表", type: "text", default: "0123456789ABCDEF", placeholder: "如 0123456789ABCDEF" }],
   acceptsBytes: true, textTransit: true,
   encode: (t, p) => baseCustomEncode(p?.rawBytes ?? t, p), decode: baseCustomDecode,

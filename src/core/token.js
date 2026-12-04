@@ -320,19 +320,31 @@ register({
 });
 
 register({
-  id: "jweIdentify", cat: "modern", name: "JWE 结构识别", desc: "JWE 紧凑序列化 5 段拆解（RFC 7516）",
+  id: "jweIdentify",
+  metadataVersion: 1,
+  actionKind: "identify",
+  actionVerbs: {"run":"identify"},
+  tags: ["domain:token","purpose:inspection","data:text"], cat: "modern", name: "JWE 结构识别", desc: "JWE 紧凑序列化 5 段拆解（RFC 7516）",
   family: "jwe", familyLabel: "identify",
   run: jweIdentify,
 });
 
 register({
-  id: "pasetoIdentify", cat: "modern", name: "PASETO 识别", desc: "PASETO 令牌结构识别（v1-v4 / local / public）",
+  id: "pasetoIdentify",
+  metadataVersion: 1,
+  actionKind: "identify",
+  actionVerbs: {"run":"identify"},
+  tags: ["domain:token","purpose:inspection","data:text"], cat: "modern", name: "PASETO 识别", desc: "PASETO 令牌结构识别（v1-v4 / local / public）",
   family: "paseto", familyLabel: "identify",
   run: pasetoIdentify,
 });
 
 register({
-  id: "b64urlJson", cat: "data", name: "Base64url ↔ JSON", desc: "Base64url 与 JSON 互转 + 美化（不验证签名）",
+  id: "b64urlJson",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:conversion","data:text"], cat: "data", name: "Base64url ↔ JSON", desc: "Base64url 与 JSON 互转 + 美化（不验证签名）",
   encode: b64urlJsonEncode, decode: b64urlJsonDecode,
 });
 

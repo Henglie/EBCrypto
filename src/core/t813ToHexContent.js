@@ -13,6 +13,10 @@ import { bytesOf, bytesToHexLower } from "./t813Common.js";
 
 register({
   id: "toHexContent",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"run":"encode"},
+  tags: ["domain:encoding","data:bytes"],
   cat: "data",
   name: "SNORT Hex Content 编码",
   desc: "把不可打印/特殊字节编码为 SNORT 的 |hh hh| 内容段；可选包含空格或全字符转 hex。口径同 CyberChef「To Hex Content」",

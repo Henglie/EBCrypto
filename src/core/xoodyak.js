@@ -334,6 +334,10 @@ function xoodyakHashRun(text, p = {}) {
 
 register({
   id: "xoodyakHash",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:hash","purpose:integrity","data:bytes"],
   cat: "hash",
   name: "Xoodyak-Hash",
   desc: "NIST 轻量级密码竞赛决赛方案 Xoodyak 的哈希模式：Xoodoo[12] 置换（384 位状态，θ/ρwest/ι/χ/ρeast 五步）+ Cyclist 单色域海绵，吸收块 16 字节，输出 32 字节摘要。输入任意文本或 hex 字节。NIST 官方 KAT 全量对拍通过",
@@ -385,6 +389,10 @@ function aeadDecode(text, p = {}) {
 
 register({
   id: "xoodyakAead",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","data:bytes"],
   cat: "modern",
   name: "Xoodyak-AEAD",
   desc: "NIST 轻量级密码竞赛决赛方案 Xoodyak 的认证加密（Cyclist 双色域）：key 16 字节 / nonce 16 字节 / 关联数据可空，tag 固定 16 字节。加密方向：明文（UTF-8 或 hex）→ hex（密文‖tag）；解密方向：吃同格式 hex，tag 不符即报错。nonce 必填且须一次性使用（不自动生成随机数）。NIST 官方 KAT 全量对拍通过",

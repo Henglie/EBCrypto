@@ -110,6 +110,10 @@ function pizziniDecrypt(message) {
 // ============================================================
 register({
   id: "pizzini",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:obfuscation","data:text"],
   cat: "classic",
   name: "Pizzini 密码",
   desc: "A-Z → 数字替换（A=4..F=9, G=10..Z=29，无分隔数字串）",

@@ -729,7 +729,6 @@ function parseLmsPubLen(sig, off) {
 function u8ToHex(b) { return Array.from(b).map((x) => x.toString(16).padStart(2, "0")).join(""); }
 function parseHexField(v, name, len) {
   if (v instanceof Uint8Array) v = u8ToHex(v);
-  if (v instanceof Uint8Array) v = bytesToHexU8(v);
   const b = hexToBytes(v);
   if (b.length !== len) throw new Error(`${name} 须为 ${len} 字节 hex（当前 ${b.length} 字节）`);
   return b;
@@ -857,7 +856,11 @@ const XMSS_KAT = {
 };
 
 register({
-  id: "xmssKeyGen", family: "xmss", familyLabel: "keygen",
+  id: "xmssKeyGen",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"generateKeyPair"},
+  tags: ["domain:post-quantum","math:hash-based","purpose:authentication","data:text"], family: "xmss", familyLabel: "keygen",
   cat: "asym",
   name: "XMSS 密钥生成",
   desc: "RFC 8391 XMSS-SHA2_10_256（n=32,w=16,h=10）密钥对生成，纯 JS。SK_SEED/SK_PRF/PUB_SEED 各 32B hex 可固定复现；默认随机。树建房 2^10 个 WOTS+ 叶子（约百万次哈希，数秒）。⚠ 状态签名：idx 不可重用",
@@ -888,7 +891,11 @@ register({
 });
 
 register({
-  id: "xmssSign", family: "xmss", familyLabel: "sign",
+  id: "xmssSign",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"sign"},
+  tags: ["domain:post-quantum","math:hash-based","purpose:authentication","data:text"], family: "xmss", familyLabel: "sign",
   acceptsBytes: true,
   cat: "asym",
   name: "XMSS 签名",
@@ -925,7 +932,11 @@ register({
 });
 
 register({
-  id: "xmssVerify", family: "xmss", familyLabel: "verify",
+  id: "xmssVerify",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"verify"},
+  tags: ["domain:post-quantum","math:hash-based","purpose:authentication","data:text"], family: "xmss", familyLabel: "verify",
   acceptsBytes: true,
   cat: "asym",
   name: "XMSS 验签",
@@ -959,7 +970,11 @@ const LMS_KAT2 = {
 };
 
 register({
-  id: "lmsSign", family: "lms", familyLabel: "sign",
+  id: "lmsSign",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"sign"},
+  tags: ["domain:post-quantum","math:hash-based","purpose:authentication","data:text"], family: "lms", familyLabel: "sign",
   acceptsBytes: true,
   cat: "asym",
   name: "LMS/HSS 签名",
@@ -1043,7 +1058,11 @@ register({
 });
 
 register({
-  id: "lmsVerify", family: "lms", familyLabel: "verify",
+  id: "lmsVerify",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"verify"},
+  tags: ["domain:post-quantum","math:hash-based","purpose:authentication","data:text"], family: "lms", familyLabel: "verify",
   acceptsBytes: true,
   cat: "asym",
   name: "LMS/HSS 验签",

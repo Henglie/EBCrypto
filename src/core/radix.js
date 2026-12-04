@@ -406,7 +406,11 @@ function fromCharcodeCc(text, p) {
 // ============ 注册 ============
 
 register({
-  id: "radixConvert", cat: "radix", name: "进制互转", desc: "任意进制 2-36 互转（BigInt 防溢出）",
+  id: "radixConvert",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text","purpose:representation"], cat: "radix", name: "进制互转", desc: "任意进制 2-36 互转（BigInt 防溢出）",
   params: [
     { key: "fromBase", label: "源进制", type: "number", default: 16 },
     { key: "toBase", label: "目标进制", type: "number", default: 2 },
@@ -416,7 +420,11 @@ register({
 });
 
 register({
-  id: "asciiRadix", cat: "radix", name: "字符↔进制ASCII", desc: "字符↔各进制 ASCII（UTF-8 字节序列，定宽空格分隔；二进制支持 7/8 位、0-1 取反、位反转）",
+  id: "asciiRadix",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text","purpose:representation"], cat: "radix", name: "字符↔进制ASCII", desc: "字符↔各进制 ASCII（UTF-8 字节序列，定宽空格分隔；二进制支持 7/8 位、0-1 取反、位反转）",
   params: [
     { key: "base", label: "进制", type: "select", default: 16, options: [
       { value: 2, label: "二进制" }, { value: 8, label: "八进制" },
@@ -456,7 +464,11 @@ register({
 });
 
 register({
-  id: "ieee754", cat: "radix", name: "IEEE754 浮点", desc: "浮点↔十六进制（半/单/双精度）",
+  id: "ieee754",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes","purpose:representation"], cat: "radix", name: "IEEE754 浮点", desc: "浮点↔十六进制（半/单/双精度）",
   params: [
     { key: "precision", label: "精度", type: "select", default: "single", options: [
       { value: "half", label: "半精度 (16 bit)" },
@@ -568,7 +580,11 @@ function bcdCcDecode(text, p) {
 }
 
 register({
-  id: "bcd", cat: "radix", name: "BCD 码", desc: "十进制数字串↔BCD 十六进制串；mode=cc 时同 CyberChef From/To BCD（7 种 Scheme/Packed/Signed/Nibbles·Bytes·Raw）",
+  id: "bcd",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text","purpose:representation"], cat: "radix", name: "BCD 码", desc: "十进制数字串↔BCD 十六进制串；mode=cc 时同 CyberChef From/To BCD（7 种 Scheme/Packed/Signed/Nibbles·Bytes·Raw）",
   params: [
     { key: "compat", label: "兼容模式（二进制半字节，空格分隔）", type: "bool", default: false },
     { key: "mode", label: "模式", type: "select", default: "legacy", options: [
@@ -591,7 +607,11 @@ register({
 });
 
 register({
-  id: "binPad", cat: "radix", name: "二进制补零对齐", desc: "十进制数字→指定位宽二进制串（补零）",
+  id: "binPad",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text","purpose:representation"], cat: "radix", name: "二进制补零对齐", desc: "十进制数字→指定位宽二进制串（补零）",
   params: [
     { key: "bits", label: "位宽", type: "number", default: 8 },
   ],

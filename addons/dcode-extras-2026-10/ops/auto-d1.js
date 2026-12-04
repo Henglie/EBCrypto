@@ -1002,7 +1002,7 @@ function cadEncode(text, key, disk) {
 function cadDecode(text, key) {
   const off = cadOffsets(key);
   const s = String(text).trim();
-  const toks = /\s/.test(s) ? s.split(/\s+/).filter(Boolean) : s.match(/.{1,2}/g) || [];
+  const toks = /\s/.test(s) ? s.split(/\s+/).filter(Boolean) : (/^10[0-4]$/.test(s) ? [s] : (s.match(/.{1,2}/g) || []));
   let out = "";
   for (const t of toks) {
     if (!/^\d{2,3}$/.test(t)) throw new Error(`Cadran 码「${t}」需 2-3 位数字`);
@@ -1012,10 +1012,10 @@ function cadDecode(text, key) {
     else if (n >= 27 && n <= 52) { d = 1; pos = n - CAD_BASE[1]; }
     else if (n >= 53 && n <= 78) { d = 2; pos = n - CAD_BASE[2]; }
     else if (n >= 79 && n <= 99) { d = 3; pos = n - CAD_BASE[3]; }
-    else if (n === 100) { d = 3; pos = 21; }
+    else if (n === 100 || t === "00") { d = 3; pos = 21; }
     else if (n >= 101 && n <= 104) throw new Error(`Cadran 码 ${t} 是第 4 盘空格位（101-104），不可解码`);
     else throw new Error(`Cadran 码 ${t} 不在 01..100`);
-    out += CAD_SEQ[(pos - off[d] + 52) % 26];
+    out += CAD_SEQ[(pos + off[d]) % 26];
   }
   return out;
 }

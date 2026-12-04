@@ -603,6 +603,10 @@ const SET_OPTIONS = ["512", "768", "1024"];
 
 register({
   id: "mlkemKeyGen",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"generateKeyPair"},
+  tags: ["domain:cryptography","purpose:key-generation"],
   family: "mlkem", familyLabel: "keygen",
   cat: "asym",
   name: "ML-KEM 密钥生成",
@@ -638,6 +642,10 @@ register({
 
 register({
   id: "mlkemEncaps",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"run":"encrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"],
   family: "mlkem", familyLabel: "encaps",
   cat: "asym",
   name: "ML-KEM 封装",
@@ -668,6 +676,10 @@ register({
 
 register({
   id: "mlkemDecaps",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"run":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"],
   family: "mlkem", familyLabel: "decaps",
   cat: "asym",
   name: "ML-KEM 解封装",

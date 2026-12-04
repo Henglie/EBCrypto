@@ -457,13 +457,61 @@ export function locateSyntaxLine(code) {
 
 // ============ 编译与执行 ============
 
+const IMPORT_TOKEN_RE = /(?<![\p{ID_Continue}$])import(?![\p{ID_Continue}$])/gu;
+// 12 个在严格模式 Script 语法下于一切调用/表达式/ASI 位置均无条件触发 SyntaxError、
+// 且在成员名/方法名/私有字段/正则命名捕获组位置均合法的保留字替身（前 7 项首尾字符满足
+// c0 >= 'i' 且 cLast <= 't'，天然保持任意正则字符类范围 [c1-import] / [import-c2] 合法）。
+const IMPORT_SENTINELS = [
+  "with", "package", "private", "protected", "public", "implements", "interface",
+  "finally", "export", "extends", "enum", "const",
+];
+
 /**
- * 编译用户代码：new Function 包装 + 危险全局词法遮蔽。
+ * 基于真实 JS 引擎严格模式解析器的动态 import() 检测（零手写词法猜想、Fail-Closed）：
+ * 在源码已通过严格模式 new Function 编译的前提下，将独立 import 词元替换为严格模式
+ * 非法关键字替身（IMPORT_SENTINELS 多替身交叉核验，避免与正则命名捕获组/类私有字段重名）：
+ *  - 字符串、模板静态文本、单/多行与 Annex B HTML 注释（<!-- / -->）、正则字面量
+ *    （含任意合法字符类范围及命名捕获组/反向引用）、成员访问（obj.import / obj?.import）
+ *    及对象/类方法简写替换后仍为合法严格模式 JS；
+ *  - 任何词法上下文中的真实动态 import(...) 表达式替换为任意替身均触发引擎无条件 SyntaxError，
+ *    从而零遗漏拦截并精确定位首个违规行号。
+ */
+function findDynamicImport(code) {
+  const src = String(code);
+  IMPORT_TOKEN_RE.lastIndex = 0;
+  if (!IMPORT_TOKEN_RE.test(src)) return null;
+  const compiles = (candidate) => {
+    try { new Function(...FN_ARGS, '"use strict";\n' + candidate); return true; }
+    catch { return false; }
+  };
+  if (IMPORT_SENTINELS.some((kw) => compiles(src.replace(IMPORT_TOKEN_RE, kw)))) {
+    return null;
+  }
+  IMPORT_TOKEN_RE.lastIndex = 0;
+  for (const m of src.matchAll(IMPORT_TOKEN_RE)) {
+    const pre = src.slice(0, m.index), post = src.slice(m.index + m[0].length);
+    if (!IMPORT_SENTINELS.some((kw) => compiles(pre + kw + post))) {
+      return { line: pre.split(/\r\n|\r|\n|\u2028|\u2029/).length };
+    }
+  }
+  return null;
+}
+
+/**
+ * 编译用户代码：new Function 包装 + 危险全局词法遮蔽 + 禁用动态 import()。
  * @returns {{fn:Function}|{error:string, line:?number, reason:?string}}
  */
 export function compileUserFn(code) {
   try {
     const fn = new Function(...FN_ARGS, '"use strict";\n' + String(code));
+    const dynImport = findDynamicImport(code);
+    if (dynImport) {
+      return {
+        error: "沙箱禁止动态 import() 调用（防止加载内部或外部模块绕过隔离）",
+        line: dynImport.line,
+        reason: "dynamicImport",
+      };
+    }
     return { fn };
   } catch (e) {
     // 语法错误：先用结构扫描给精确行（Chromium 不给位置），扫不出再退引擎行号

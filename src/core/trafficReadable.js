@@ -2451,6 +2451,10 @@ export function trafficReadableRun(text, p) {
 // ============ 注册（件内自注册，只此一个 id） ============
 register({
   id: "trafficReadable",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"analyze"},
+  tags: ["domain:forensics","purpose:analysis","data:bytes"],
   family: "usb", familyLabel: "smartReport",
   cat: "forensic",
   name: "流量可读结论",

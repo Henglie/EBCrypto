@@ -319,6 +319,8 @@ function encodeOutput(bytes, enc) {
 // ZUC op（流密码，encode=decode 自反）
 register({
   id: "zuc",
+  family: "zuc",
+  familyLabel: "128",
   metadataVersion: 1,
   actionKind: "cipher",
   actionVerbs: {"encode":"encrypt","decode":"decrypt"},
@@ -362,3 +364,4 @@ register({
 
 // SM9 op：完整运算（双线性对内核 + 五档族）已移至 src/core/pairing.js + src/core/sm9ops.js
 // （GB/T 38635-2020 签名/验签+加密/解密+密钥生成），旧识别-only 版已删除。
+export { ZucState, zucCrypt };

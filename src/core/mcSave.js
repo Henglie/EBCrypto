@@ -565,7 +565,11 @@ function mcSaveDetect(t) {
 // 注册
 // ============================================================
 register({
-  id: "mcLevelDat", family: "mc", familyLabel: "leveldat",
+  id: "mcLevelDat",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"inspect"},
+  tags: ["domain:analysis","data:structured"], family: "mc", familyLabel: "leveldat",
   cat: "forensic",
   name: "Minecraft level.dat 解析",
   desc: "解析 Minecraft Java 版世界存档 level.dat（gzip 压缩的 NBT）：种子/出生点/GameRules/版本/DataVersion，高亮非常规 GameRule 与异常坐标等可疑字段。自写大端序 NBT 解析器，Long 用 BigInt，纯前端零外发",

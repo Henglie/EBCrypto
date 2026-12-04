@@ -296,8 +296,8 @@ export const sorobanOps = {
 };
 
 // ---------- Cistercian 修士数字（文本结构式） ----------
-// 依据 Wikipedia “Cistercian numerals”：竖梁四角记位——个位=左上、十位=右上、
-// 百位=左下、千位=右下（历史存在角落分工变体，本实现采用维基主文口径并在 desc 标注）。
+// 依据 Wikipedia “Cistercian numerals” / David A. King《The Ciphers of the Monks》：
+// 竖梁四角记位——个位=右上、十位=左上、百位=右下、千位=左下（十位/千位相对个位/百位左右镜像）。
 // 每位 1-9 的笔画集（1=左杆 2=右杆 3=双杆 4=反向双杆 5=点 6=点+左杆 7=点+右杆 8=点+双杆 9=点+反双杆）
 const CIST_UNITS = { 1: "左杆", 2: "右杆", 3: "双杆", 4: "反向双杆", 5: "点", 6: "点+左杆", 7: "点+右杆", 8: "点+双杆", 9: "点+反向双杆" };
 /** 十位/千位是 units 的左右镜像（reverse），笔画名交换左右；百位/千位是上下翻转，左右名不变（已由角位置表达）。 */
@@ -311,15 +311,15 @@ function cistName(digit, placeIdx) {
 export const cistercianOps = {
   id: "dcode-extras-2026-10/num-cistercian", cat: CAT,
   name: "Cistercian 修士数字（结构式）",
-  desc: "0-9999 ↔ 四角笔画集文本（个位=左上/十位=右上/百位=左下/千位=右下，维基主文口径；历史存在角落分工变体）。图形渲染留后续批",
+  desc: "0-9999 ↔ 四角笔画集文本（个位=右上/十位=左上/百位=右下/千位=左下，Wikipedia/David King 标准口径）。图形渲染留后续批",
   params: [],
   encode(text) {
     const n = big(text);
     if (n === null || n < 0n || n > 9999n) throw new Error("Cistercian 数字域为 0-9999");
     const s = n.toString().padStart(4, "0");
     const parts = [];
-    const labels = ["个位(左上)", "十位(右上)", "百位(左下)", "千位(右下)"];
-    s.split("").forEach((ch, i) => { if (ch !== "0") parts.push(`${labels[i]}=${ch}(${cistName(+ch, i)})`); });
+    const labels = ["千位(左下)", "百位(右下)", "十位(左上)", "个位(右上)"];
+    s.split("").forEach((ch, i) => { if (ch !== "0") parts.push(`${labels[i]}=${ch}(${cistName(+ch, 3 - i)})`); });
     return n === 0n ? "0（空梁；历史书写中空梁不表示数）" : `${n} = ` + parts.join("，");
   },
   decode(text) {
@@ -329,13 +329,13 @@ export const cistercianOps = {
       if (n > 9999n) throw new Error("数字域 0-9999");
       return src;
     }
-    const m = [...src.matchAll(/(个位|十位|百位|千位)\(左上|右下\)?=?(\d)/g)];
-    const order = { "个位": 0, "十位": 1, "百位": 2, "千位": 3 };
+    if (/^0\s*[（(][^）)]*空梁/.test(src)) return "0";
+    const order = { "千位": 0, "百位": 1, "十位": 2, "个位": 3 };
     const digs = [0, 0, 0, 0];
     const re = /(个位|十位|百位|千位)[（(][^）)]*[）)]\s*=\s*(\d)/g;
     let mm, found = false;
     while ((mm = re.exec(src))) { digs[order[mm[1]]] = +mm[2]; found = true; }
-    if (!found) throw new Error("格式：个位(左上)=1，十位(右上)=2，…（或直接给 0-9999 的数字）");
+    if (!found) throw new Error("格式：千位(左下)=1，百位(右下)=2，十位(左上)=3，个位(右上)=4（或直接给 0-9999 的数字）");
     return String(digs.reduce((a, d) => a * 10 + d, 0));
   },
 };

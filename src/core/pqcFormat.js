@@ -573,6 +573,10 @@ function formatPqcReport(r) {
 
 register({
   id: "pqcBlobParse",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"parse"},
+  tags: ["domain:post-quantum","scope:format","data:bytes"],
   acceptsBytes: true,
   cat: "asym",
   name: "PQC blob 解析（ML-KEM/ML-DSA/SLH-DSA）",
@@ -769,6 +773,10 @@ const NTRU_FIELD_OPTIONS = [
 
 register({
   id: "ntruPack",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"run":"encode"},
+  tags: ["domain:post-quantum","math:lattice","data:bytes"],
   family: "ntru", familyLabel: "coefficientPack",
   cat: "asym",
   name: "NTRU 系数打包",
@@ -798,6 +806,10 @@ register({
 
 register({
   id: "ntruUnpack",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"run":"decode"},
+  tags: ["domain:post-quantum","math:lattice","data:bytes"],
   family: "ntru", familyLabel: "coefficientUnpack",
   cat: "asym",
   name: "NTRU 系数解包",

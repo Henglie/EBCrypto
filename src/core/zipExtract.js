@@ -754,6 +754,10 @@ const INPUT_ENC_PARAM = {
 
 register({
   id: "zipEntries",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"inspect"},
+  tags: ["domain:archive","purpose:inspection","data:bytes"],
   family: "zip", familyLabel: "entries",
   cat: "archive",
   name: "ZIP 条目列表",

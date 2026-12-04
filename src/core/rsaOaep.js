@@ -284,6 +284,10 @@ const PRIV_PARAMS = [
 
 register({
   id: "rsaOaepEnc",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"run":"encrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","data:bytes"],
   cat: "asym",
   family: "rsaOaep",
   familyLabel: "enc",
@@ -327,6 +331,10 @@ register({
 
 register({
   id: "rsaOaepDec",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"run":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","data:bytes"],
   cat: "asym",
   family: "rsaOaep",
   familyLabel: "dec",

@@ -436,7 +436,11 @@ function pickleDetect(t) {
 // 注册
 // ============================================================
 register({
-  id: "pickleDisasm", cat: "data", name: "Pickle 反汇编",
+  id: "pickleDisasm",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"inspect"},
+  tags: ["domain:security","purpose:inspection","data:bytes"], cat: "data", name: "Pickle 反汇编",
   desc: "Python pickle 字节码反汇编（协议 0-5，pickletools.dis 风格），高亮 GLOBAL/REDUCE 等危险 opcode 与 os.system 等 RCE 符号",
   params: [
     { key: "inputEnc", label: "输入编码", type: "select", default: "auto", options: [

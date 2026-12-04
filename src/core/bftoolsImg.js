@@ -229,7 +229,12 @@ function bcDecodeRun(_t, p = {}) {
 // 参数按方向分组（dir 仅作接入提示）；执行器已做方向隔离，见上方 bl/bc*Run。
 // 默认 exec=false，解码只产出 BF 文本，不执行程序。
 register({
-  id: "brainloller", cat: "esolang", name: "Brainloller",
+  id: "brainloller",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"encode":"encode","decode":"extract"},
+  actionModes: [{"when":{"exec":false},"verbs":{"decode":"extract"}},{"when":{"exec":true},"verbs":{"decode":"simulate"},"actionKind":"transform"}],
+  tags: ["domain:recreation","purpose:transformation","data:image"], cat: "esolang", name: "Brainloller",
   desc: "Brainloller 双向：编码 BF 程序 → 蛇形彩色 PNG（行容量=宽-2，默认宽 16）；解码 PNG/旧 data URL → BF 程序（bftools 实测色表，firebrick 终止，转向标记占格）",
   acceptsBytes: true,
   params: [
@@ -240,7 +245,12 @@ register({
   decode: blDecodeRun,
 });
 register({
-  id: "braincopter", cat: "esolang", name: "Braincopter",
+  id: "braincopter",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"encode":"encode","decode":"extract"},
+  actionModes: [{"when":{"exec":false},"verbs":{"decode":"extract"}},{"when":{"exec":true},"verbs":{"decode":"simulate"},"actionKind":"transform"}],
+  tags: ["domain:recreation","purpose:transformation","data:image"], cat: "esolang", name: "Braincopter",
   desc: "Braincopter 双向：编码 BF 程序 → 纯色载体 PNG（每像素 f=(-2R+3G+B) mod 11，最小改动，默认 64×48/#804020）；解码 PNG/旧 data URL → BF 程序（遇 nop/终止即停，可选长图容错）",
   acceptsBytes: true,
   params: [

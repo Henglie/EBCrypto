@@ -392,8 +392,8 @@ function buildOpReport(op) {
   }
   const output = outEl ? outAreaFullText(outEl) : "";
   const failed = /^✗/.test(output);
-  const paramRows = (op.params || [])
-    .filter((d) => !d.sensitive)
+  const sensitiveKeys = (op.params || []).filter((d) => d && d.sensitive === true).map((d) => d.key);
+  const rawParamEntries = (op.params || [])
     .map((d) => [d.key, state.params[d.key]])
     .filter(([, v]) => v !== undefined && v !== null && String(v) !== "")
     .map(([k, v]) => [k, String(v)]);
@@ -405,22 +405,26 @@ function buildOpReport(op) {
     version: APP_VERSION,
     generatedAt: ts,
     op: { id: op.id, name: op.name, cat: op.cat, catName, direction: dirLabel },
-    params: Object.fromEntries(paramRows),
+    params: Object.fromEntries(rawParamEntries),
     input: { length: input.length, text: input },
     output: { length: output.length, status: failed ? "error" : "ok", text: output },
   };
-  // 报告是显式下载，但仍按冻结策略剔除敏感键与结果段落，不因「用户主动导出」而自动落盘秘密。
+  // 报告是显式下载，但仍按冻结策略剔除敏感键与结果段落；Markdown 正文与 JSON 共享同一脱敏副本，杜绝双通道泄漏。
   const json = sanitizeReport(rawReport, {
     opId: op.id,
-    sensitiveKeys: (op.params || []).filter(d => d && d.sensitive === true).map(d => d.key),
-    secretValues: (op.params || []).filter(d => d && d.sensitive === true).map(d => state.params[d.key]).filter(Boolean),
+    op,
+    sensitiveKeys,
+    secretValues: (op.params || []).filter((d) => d && d.sensitive === true).map((d) => state.params[d.key]).filter(Boolean),
   }).value;
+  const safeParamRows = Object.entries(json.params || {});
+  const safeInput = typeof json.input?.text === "string" ? json.input.text : "";
+  const safeOutput = typeof json.output?.text === "string" ? json.output.text : "";
   const fence = (s) => {
     // 围栏长度按内容里最长的连续反引号 +1，避免内容自带 ``` 破坏 Markdown
     const longest = (s.match(/`+/g) || []).reduce((m, r) => Math.max(m, r.length), 0);
     return "`".repeat(Math.max(3, longest + 1));
   };
-  const fIn = fence(input), fOut = fence(output), fJson = fence(JSON.stringify(json, null, 2));
+  const fIn = fence(safeInput), fOut = fence(safeOutput), fJson = fence(JSON.stringify(json, null, 2));
   const md = [
     "# 操作报告 · " + op.name + "（" + op.id + "）",
     "",
@@ -429,19 +433,19 @@ function buildOpReport(op) {
     "- 操作：" + op.name + "（`" + op.id + "`）",
     "- 分类：" + catName + "（`" + op.cat + "`）",
     "- 方向：" + dirLabel,
-    "- 参数：" + (paramRows.length ? paramRows.map(([k, v]) => "`" + k + "`=" + v).join("，") : "（无）"),
+    "- 参数：" + (safeParamRows.length ? safeParamRows.map(([k, v]) => "`" + k + "`=" + v).join("，") : "（无）"),
     "- 结果：" + (failed ? "失败（见输出区错误文本）" : "成功"),
     "",
-    "## 输入（" + input.length + " 字符）",
+    "## 输入（" + safeInput.length + " 字符）",
     "",
     fIn + "text",
-    input,
+    safeInput,
     fIn,
     "",
-    "## 输出（" + output.length + " 字符）",
+    "## 输出（" + safeOutput.length + " 字符）",
     "",
     fOut + "text",
-    output,
+    safeOutput,
     fOut,
     "",
     "## 机器可读",

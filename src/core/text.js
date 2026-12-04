@@ -304,7 +304,11 @@ function xxDecode(text) {
 
 // ---- 注册 ----
 register({
-  id: "url", cat: "text", name: "URL 编码", desc: "RFC 3986 百分号编码（standard/full/plus 三模式）",
+  id: "url",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"], cat: "text", name: "URL 编码", desc: "RFC 3986 百分号编码（standard/full/plus 三模式）",
   // encode 方向吃字节（百分号编码定义在字节上）；decode 的输入本来就是 %XX 文本，不吃字节。
   acceptsBytes: true,
   params: [
@@ -326,13 +330,21 @@ register({
 });
 
 register({
-  id: "htmlEntity", cat: "text", name: "HTML 实体", desc: "命名实体（&amp; 等）+ 数字型（&#NN; / &#xHH;）",
+  id: "htmlEntity",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "text", name: "HTML 实体", desc: "命名实体（&amp; 等）+ 数字型（&#NN; / &#xHH;）",
   encode: htmlEntityEncode, decode: htmlEntityDecode,
   detect: (t) => (/&(#\d+|#x[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);/.test(t) ? 0.5 : 0),
 });
 
 register({
-  id: "unicodeEscape", cat: "text", name: "Unicode 转义", desc: "\\uXXXX / %uXXXX / U+XXXX / &#xHH;，可控制全量转义、位数与大小写",
+  id: "unicodeEscape",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "text", name: "Unicode 转义", desc: "\\uXXXX / %uXXXX / U+XXXX / &#xHH;，可控制全量转义、位数与大小写",
   params: [
     { key: "fmt", label: "格式", type: "select", default: "uXXXX",
       options: [
@@ -351,7 +363,11 @@ register({
 });
 
 register({
-  id: "quotedPrintable", cat: "text", name: "Quoted-Printable", desc: "RFC 2045（=XX 转义，软换行折叠）",
+  id: "quotedPrintable",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"], cat: "text", name: "Quoted-Printable", desc: "RFC 2045（=XX 转义，软换行折叠）",
   // encode 方向吃字节（=XX 定义在字节上）；decode 的输入本来就是 QP 文本，不吃字节。
   // textTransit：文本中转编码，仍参与一键解码（acceptsBytes 只影响输入通道，不应把它排除）。
   acceptsBytes: true, textTransit: true,
@@ -360,7 +376,11 @@ register({
 });
 
 register({
-  id: "uuencode", cat: "text", name: "UUencode", desc: "Unix-to-Unix（行首字节数+32，6-bit 映射 32-95）",
+  id: "uuencode",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"], cat: "text", name: "UUencode", desc: "Unix-to-Unix（行首字节数+32，6-bit 映射 32-95）",
   params: [
     { key: "compat", label: "兼容模式（仅数据行，0 值用反引号）", type: "bool", default: false },
   ],
@@ -371,7 +391,11 @@ register({
 });
 
 register({
-  id: "xxencode", cat: "text", name: "XXencode", desc: "XX 编码（码表 +-0-9A-Za-z，结构同 UU）",
+  id: "xxencode",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"], cat: "text", name: "XXencode", desc: "XX 编码（码表 +-0-9A-Za-z，结构同 UU）",
   params: [
     { key: "compat", label: "兼容模式（仅数据行，无 begin/end 信封）", type: "bool", default: false },
   ],

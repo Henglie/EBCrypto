@@ -757,6 +757,10 @@ function safeDate(ts) {
 // ============================================================
 register({
   id: "stegosaurus",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"inspect"},
+  tags: ["domain:steganography","purpose:inspection","data:bytes"],
   cat: "stegoFile",
   name: "Stegosaurus pyc 隐写检测",
   desc: "解析 .pyc 头定 Python 版本 + 递归解 marshal code object，扫描字符串常量藏的 flag、检测 co_lnotab 行号表异常并抽 LSB bit 流：纯前端静态分析，不执行 pyc",

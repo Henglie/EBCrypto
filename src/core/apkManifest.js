@@ -431,7 +431,11 @@ export function makeApk(manifest) {
 // ============ register ============
 
 register({
-  id: "apkManifest", cat: "filefmt", name: "APK Manifest 解析",
+  id: "apkManifest",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"parse"},
+  tags: ["domain:forensics","purpose:analysis","data:bytes"], cat: "filefmt", name: "APK Manifest 解析",
   desc: "Android 的 AndroidManifest.xml（二进制 AXML 或明文）直接解出：包名 package、权限 uses-permission/uses-permission-sdk-23、四大组件 activity/service/receiver/provider 全列出，附逐元素属性表。AXML 字符串池 UTF-8/UTF-16 双格式，typed 值（字符串/整型/布尔/资源引用/颜色）都还原",
   params: [
     { key: "inputEnc", label: "输入编码（文本输入时）", type: "select", default: "auto",

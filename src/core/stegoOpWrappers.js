@@ -209,6 +209,10 @@ function lsbDeepReport(hits, opts) {
 
 export const LSB_DEEP_OP = register({
   id: "lsbDeep",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"decode":"extract"},
+  tags: ["domain:steganography","purpose:inspection","data:bytes"],
   cat: "stegoFile",
   name: "LSB 深度扫描（全通道 · 位平面）",
   desc:
@@ -276,6 +280,10 @@ function rasterReport(scan, opts) {
 
 export const RASTER_STEGO_OP = register({
   id: "rasterStego",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"decode":"split"},
+  tags: ["domain:steganography","purpose:inspection","data:bytes"],
   cat: "stegoFile",
   name: "光栅隐写拆图",
   desc:
@@ -426,6 +434,10 @@ function thumbReport(thumbs, chosen, opts) {
 
 export const IMAGE_THUMB_OP = register({
   id: "imageThumb",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"decode":"extract"},
+  tags: ["domain:steganography","purpose:inspection","data:bytes"],
   cat: "stegoFile",
   name: "EXIF 缩略图提取",
   desc:

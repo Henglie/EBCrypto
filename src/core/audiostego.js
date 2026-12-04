@@ -762,14 +762,22 @@ const INPUT_ENC_PARAM = {
 // 注册（全部 run 单向分析类）
 // ============================================================
 register({
-  id: "wavHeader", cat: "audio", name: "WAV 头解析",
+  id: "wavHeader",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"parse"},
+  tags: ["domain:forensics","purpose:analysis","data:bytes"], cat: "audio", name: "WAV 头解析",
   desc: "解析 RIFF/WAVE 结构：遍历 chunk + fmt 块（采样率/位深/声道/格式码）+ data 块时长；输入 hex/base64/UTF-8 自动识别",
   params: [INPUT_ENC_PARAM],
   run: wavHeaderRun,
   acceptsBytes: true,
 });
 register({
-  id: "audioLsb", cat: "stegoFile", name: "音频 LSB 提取",
+  id: "audioLsb",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"extract"},
+  tags: ["domain:forensics","purpose:transformation","data:bytes"], cat: "stegoFile", name: "音频 LSB 提取",
   desc: "从 WAV PCM 样本最低有效位提取隐藏比特流 → 文本/hex + 原字节下载；支持 8/16/24/32 位深、按声道选取、每样本多位",
   params: [
     INPUT_ENC_PARAM,
@@ -786,7 +794,11 @@ register({
 });
 // 新增 op audioLsbEmbed 新 op：编码方向（出题）。通道/位数参数语义与 audioLsb 提取一一对应。
 register({
-  id: "audioLsbEmbed", cat: "stegoFile", name: "音频 LSB 嵌入（出题）",
+  id: "audioLsbEmbed",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"embed"},
+  tags: ["domain:forensics","purpose:transformation","data:bytes"], cat: "stegoFile", name: "音频 LSB 嵌入（出题）",
   desc: "把载荷写进 WAV PCM 样本最低位（或每样本多位）生成隐写 WAV；位布局与 audioLsb 提取一一对应；输入非 WAV 时按原始 PCM 封装",
   params: [
     INPUT_ENC_PARAM,
@@ -814,7 +826,11 @@ register({
   acceptsBytes: true,
 });
 register({
-  id: "sstvIdent", cat: "audio", name: "SSTV 模式识别",
+  id: "sstvIdent",
+  metadataVersion: 1,
+  actionKind: "identify",
+  actionVerbs: {"run":"identify"},
+  tags: ["domain:forensics","purpose:identification","data:bytes"], cat: "audio", name: "SSTV 模式识别",
   family: "sstv", familyLabel: "identify",
   desc: "检测 1200Hz 起始同步脉冲 + VIS 码，标注可能的 SSTV 模式（Robot/Scottie/Martin/PD）；仅识别不解调图像",
   params: [INPUT_ENC_PARAM],

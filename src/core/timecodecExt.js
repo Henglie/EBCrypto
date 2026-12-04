@@ -77,7 +77,11 @@ function jdToMs(jd) {
 }
 
 register({
-  id: "julianDate", cat: "radix", name: "儒略日 ↔ ISO8601",
+  id: "julianDate",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:time","purpose:conversion","data:text"], cat: "radix", name: "儒略日 ↔ ISO8601",
   desc: "儒略日（JD，公元前 4713-01-01 12:00 UT 起日数含小数）↔ ISO8601。J2000.0 = 2451545.0",
   params: [],
   encode: (t) => {
@@ -127,7 +131,11 @@ function msToExcel(ms, system) {
 }
 
 register({
-  id: "excelDate", cat: "radix", name: "Excel 序列日期 ↔ ISO8601",
+  id: "excelDate",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:time","purpose:conversion","data:text"], cat: "radix", name: "Excel 序列日期 ↔ ISO8601",
   desc: "Excel 序列日期 ↔ ISO8601（1900 系统默认，含 1900 闰年 bug 注记；可选 1904 Mac 系统）",
   params: [
     { key: "system", label: "日期系统", type: "select", default: "1900", options: [
@@ -164,7 +172,11 @@ function msToChrome(ms) {
 }
 
 register({
-  id: "chromeTime", cat: "radix", name: "Chrome 时间 ↔ ISO8601",
+  id: "chromeTime",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:time","purpose:conversion","data:text"], cat: "radix", name: "Chrome 时间 ↔ ISO8601",
   desc: "Google/Chrome 时间（1601-01-01 纪元 微秒，BigInt）↔ ISO8601。与 FILETIME(100ns) 单位不同",
   params: [],
   encode: (t) => msToChrome(parseIso(t)),
@@ -196,7 +208,11 @@ function parseSnowflake(idStr, epochMs) {
 }
 
 register({
-  id: "snowflakeId", cat: "radix", name: "雪花 ID 解析",
+  id: "snowflakeId",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"inspect"},
+  tags: ["domain:time","purpose:inspection","data:text"], cat: "radix", name: "雪花 ID 解析",
   desc: "Twitter/Discord 雪花 ID 解析（64 位拆 timestamp+数据中心+工作节点+序列号，run 单向报告）",
   params: [
     { key: "epoch", label: "纪元", type: "select", default: "twitter", options: [

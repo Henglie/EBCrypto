@@ -27,6 +27,70 @@ function openDatabase() {
 
 const clone = value => { try { return structuredClone(value); } catch { return null; } };
 const isBinary = value => ArrayBuffer.isView(value) || value instanceof ArrayBuffer || value instanceof Blob;
+const SMALL_JOURNAL_BINARY_LIMIT = 65536;
+const JOURNAL_U8_TAG = '__ebDraftU8';
+const JOURNAL_ESC_TAG = '__ebDraftEsc';
+function journalBinaryBytes(value, seen = new WeakSet()) {
+  if (!value || typeof value !== 'object') return 0;
+  if (value instanceof Blob) return Infinity;
+  if (ArrayBuffer.isView(value)) return value.byteLength;
+  if (value instanceof ArrayBuffer) return value.byteLength;
+  if (seen.has(value)) return 0;
+  seen.add(value);
+  let total = 0;
+  for (const child of Object.values(value)) {
+    total += journalBinaryBytes(child, seen);
+    if (total > SMALL_JOURNAL_BINARY_LIMIT) return total;
+  }
+  return total;
+}
+function u8ToBase64(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+function base64ToU8(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function encodeJournal(value, keepSmallBinary) {
+  if (value instanceof Blob) return undefined;
+  if (ArrayBuffer.isView(value)) {
+    return keepSmallBinary ? { [JOURNAL_U8_TAG]: u8ToBase64(new Uint8Array(value.buffer, value.byteOffset, value.byteLength)) } : undefined;
+  }
+  if (value instanceof ArrayBuffer) {
+    return keepSmallBinary ? { [JOURNAL_U8_TAG]: u8ToBase64(new Uint8Array(value)) } : undefined;
+  }
+  if (!value || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map(item => { const e = encodeJournal(item, keepSmallBinary); return e === undefined ? null : e; });
+  const out = {};
+  for (const [key, child] of Object.entries(value)) {
+    const encoded = encodeJournal(child, keepSmallBinary);
+    if (encoded !== undefined) out[key] = encoded;
+  }
+  const keys = Object.keys(out);
+  if (keys.length === 1 && (keys[0] === JOURNAL_U8_TAG || keys[0] === JOURNAL_ESC_TAG)) {
+    return { [JOURNAL_ESC_TAG]: out };
+  }
+  return out;
+}
+function reviveJournal(value) {
+  if (!value || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map(reviveJournal);
+  const keys = Object.keys(value);
+  if (keys.length === 1 && keys[0] === JOURNAL_U8_TAG && typeof value[JOURNAL_U8_TAG] === 'string') {
+    try { return base64ToU8(value[JOURNAL_U8_TAG]); } catch { return undefined; }
+  }
+  if (keys.length === 1 && keys[0] === JOURNAL_ESC_TAG && value[JOURNAL_ESC_TAG] && typeof value[JOURNAL_ESC_TAG] === 'object' && !Array.isArray(value[JOURNAL_ESC_TAG])) {
+    const inner = value[JOURNAL_ESC_TAG];
+    for (const key of Object.keys(inner)) inner[key] = reviveJournal(inner[key]);
+    return inner;
+  }
+  for (const key of keys) value[key] = reviveJournal(value[key]);
+  return value;
+}
 function hasBinary(value, seen = new WeakSet()) {
   if (!value || typeof value !== 'object') return false;
   if (isBinary(value)) return true;
@@ -96,14 +160,21 @@ export function createWorkspaceDrafts(root, { onClear, onRestore, onStorageError
         request.onerror = () => resolve();
       } catch { resolve(); }
     });
+    const journalUpdated = new Set();
     try {
       for (const key of Object.keys(localStorage)) if (key.startsWith(PREFIX)) {
-        try { merge(JSON.parse(localStorage.getItem(key))); } catch { /* Ignore damaged drafts. */ }
+        try {
+          const rec = reviveJournal(JSON.parse(localStorage.getItem(key)));
+          const prevUpdated = rec?.id ? (records.get(rec.id)?.updated || 0) : 0;
+          merge(rec);
+          if (rec?.id && records.get(rec.id)?.updated > prevUpdated) journalUpdated.add(rec.id);
+        } catch { /* Ignore damaged drafts. */ }
       }
     } catch { /* IndexedDB still works when localStorage is unavailable. */ }
     // 用户更新后首次加载：按新策略原子清理旧草稿。纯函数过滤只产生副本；
     // journal 用过滤副本覆盖（不保留旧明文），库写入放同一事务，失败即不改库、下次重试。
     const migrated = [];
+    const migratedIds = new Set();
     for (const [id, rec] of records) {
       if (rec?.meta?.secretPolicyVersion === policyVersion()) continue;
       const opId = opIdFromDraftId(id);
@@ -113,7 +184,7 @@ export function createWorkspaceDrafts(root, { onClear, onRestore, onStorageError
       if (opId && (!op || op.__stub)) {
         const filtered = sanitizeDraftRecord(rec);
         if (filtered.stripped.length) {
-          records.set(id, filtered.value); backup(filtered.value); migrated.push(filtered.value);
+          records.set(id, filtered.value); backup(filtered.value); migrated.push(filtered.value); migratedIds.add(id);
         }
         continue;
       }
@@ -122,6 +193,14 @@ export function createWorkspaceDrafts(root, { onClear, onRestore, onStorageError
       records.set(id, next);
       backup(next);
       migrated.push(next);
+      migratedIds.add(id);
+    }
+    // 将仅存在于同步 journal、尚未落盘 IndexedDB 的最新非敏感草稿（含小附件）同步补写到 IndexedDB，
+    // 并在事务提交后清理对应的 journal，消除立即刷新窗口导致的附件丢失。
+    for (const id of journalUpdated) {
+      if (migratedIds.has(id)) continue;
+      const rec = records.get(id);
+      if (rec?.meta?.secretPolicyVersion === policyVersion()) migrated.push(rec);
     }
     let storedMigrations = [];
     try { storedMigrations = await Promise.all(migrated.map(rec => rec.meta?.special ? encodeDraftFiles(rec) : rec)); }
@@ -130,7 +209,16 @@ export function createWorkspaceDrafts(root, { onClear, onRestore, onStorageError
       try {
         const tx = db.transaction('drafts', 'readwrite'), store = tx.objectStore('drafts');
         for (const rec of storedMigrations) store.put(rec);
-        tx.oncomplete = resolve;
+        tx.oncomplete = () => {
+          for (const rec of storedMigrations) {
+            if (!journalUpdated.has(rec.id) || rec?.meta?.secretPolicyVersion !== policyVersion()) continue;
+            try {
+              const saved = JSON.parse(localStorage.getItem(PREFIX + rec.id));
+              if (saved?.updated === rec.updated) localStorage.removeItem(PREFIX + rec.id);
+            } catch { /* No journal. */ }
+          }
+          resolve();
+        };
         tx.onerror = tx.onabort = () => { reportStorageError(); resolve(); };
       } catch { reportStorageError(); resolve(); }
     });
@@ -138,10 +226,11 @@ export function createWorkspaceDrafts(root, { onClear, onRestore, onStorageError
   });
   const backup = record => {
     try {
-      // IndexedDB owns binary/file results; this synchronous journal protects
-      // freshly typed text on immediate reload/pagehide, without JSON byte expansion.
-      localStorage.setItem(PREFIX + record.id, JSON.stringify(record, (key, value) =>
-        ArrayBuffer.isView(value) || value instanceof ArrayBuffer || value instanceof Blob ? undefined : value));
+      // IndexedDB owns large binary/file results; this synchronous journal protects
+      // freshly typed text and small already-sanitized binary attachments (<= 64 KiB)
+      // on immediate reload/pagehide, without risking localStorage quota expansion.
+      const keepSmallBinary = journalBinaryBytes(record) <= SMALL_JOURNAL_BINARY_LIMIT;
+      localStorage.setItem(PREFIX + record.id, JSON.stringify(encodeJournal(record, keepSmallBinary)));
       return true;
     } catch { return false; }
   };

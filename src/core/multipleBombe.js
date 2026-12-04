@@ -199,6 +199,10 @@ function multipleBombeProcess(text, params = {}) {
 
 register({
   id: "multipleBombe",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography","purpose:cryptanalysis"],
   cat: "crypto",
   name: "Multiple Bombe 批量炸弹机",
   desc: "未知转子组合时批量运行 Bombe，按预览/crib 匹配与接线板完整度评分排序输出候选",

@@ -131,3 +131,14 @@ export const OPS = [
     decode(text, p) { return quagmire(text, String((p && p.mode) || "III"), (p && p.key1) || "", (p && p.key2) || "", (p && p.ind) || "", "dec"); },
   },
 ];
+
+// Operation semantic metadata declarations (v1, metadata only).
+const __opSemantics = Object.freeze({
+  "cipher-myszkowski": {"metadataVersion":1,"actionKind":"cipher","actionVerbs":{"encode":"encrypt","decode":"decrypt"},"tags":["domain:cryptography","purpose:confidentiality"]},
+  "cipher-quagmire": {"metadataVersion":1,"actionKind":"cipher","actionVerbs":{"encode":"encrypt","decode":"decrypt"},"tags":["domain:cryptography","purpose:confidentiality"]},
+});
+for (const __op of OPS) {
+  const __short = String(__op.id || "").replace(/^dcode-extras-2026-10\//, "");
+  const __d = __opSemantics[__short];
+  if (__d) Object.assign(__op, __d);
+}

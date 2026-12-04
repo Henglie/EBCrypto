@@ -553,6 +553,11 @@ const INPUT_ENC_PARAM = {
 // ============================================================
 register({
   id: "archiveUnified",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"analyze"},
+  actionModes: [{"when":{"sevenZipMode":"list"},"verbs":{"run":"analyze"}},{"when":{"sevenZipMode":"extract"},"verbs":{"run":"extract"},"actionKind":"transform"}],
+  tags: ["domain:forensics","purpose:analysis","data:bytes"],
   cat: "archive",
   name: "压缩 / 归档归一分析",
   desc: "自动识别 gzip/zlib/bzip2/zip/rar/7z/tar/xz → 列结构 → 能解则解（gzip/zlib/bzip2 纯 JS；zip 含伪加密检测；rar/tar/xz/7z 走 7z-wasm 降级）",

@@ -17,6 +17,10 @@ function rawBytesOf(p) {
 
 register({
   id: "disasmX86",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"inspect"},
+  tags: ["domain:forensics","purpose:inspection","data:bytes"],
   cat: "forensic",
   name: "反汇编 x86",
   desc: "把 x86 / x86-64 机器码反汇编为汇编；输入 hex/base64，可选 Intel/AT&T 语法与起始地址。复用内置 Capstone wasm，零外发",

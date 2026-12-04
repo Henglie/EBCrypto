@@ -522,7 +522,11 @@ register({
   run: rsaSmallEReport,
 });
 register({
-  id: "rsaCommonModulus", family: "rsaatk", familyLabel: "commonmod",
+  id: "rsaCommonModulus",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:security","purpose:cryptanalysis","math:number-theory"], family: "rsaatk", familyLabel: "commonmod",
   cat: "crypto",
   name: "RSA 共模攻击",
   desc: "同一 n 同一明文 m，不同互质 e1/e2 加密 → 扩展欧几里得恢复 m（参数框填 c1 和 c2，十进制；主输入框不再使用）",
@@ -552,7 +556,11 @@ register({
   run: rsaWienerReport,
 });
 register({
-  id: "rsaFermat", family: "rsaatk", familyLabel: "fermat",
+  id: "rsaFermat",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:security","purpose:cryptanalysis","math:number-theory"], family: "rsaatk", familyLabel: "fermat",
   cat: "crypto",
   name: "费马分解（p,q 相近）",
   desc: "n = a²-b² = (a-b)(a+b)，从 ceil(√n) 递增 a 找 b²（适用 |p-q| 较小；输入框填 n）",
@@ -577,7 +585,11 @@ register({
   run: rsaPollardReport,
 });
 register({
-  id: "rsaModinv", family: "rsa", familyLabel: "modinv",
+  id: "rsaModinv",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"encode":"calculate","decode":"calculate"},
+  tags: ["domain:cryptography","math:number-theory","data:text"], family: "rsa", familyLabel: "modinv",
   cat: "asym",
   io: "none",
   name: "模逆（a⁻¹ mod m）",
@@ -590,7 +602,11 @@ register({
   decode: modinvOp,
 });
 register({
-  id: "rsaEgcd", family: "rsa", familyLabel: "egcd",
+  id: "rsaEgcd",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"calculate"},
+  tags: ["domain:cryptography","math:number-theory","data:text"], family: "rsa", familyLabel: "egcd",
   cat: "asym",
   name: "扩展欧几里得（Bézout）",
   desc: "求 gcd(a,b) 及 Bézout 系数 x,y 使 a·x + b·y = g（参数框填 a 和 b，十进制；主输入框不再使用）",
@@ -601,7 +617,11 @@ register({
   run: rsaEgcdReport,
 });
 register({
-  id: "rsaCrt", family: "rsa", familyLabel: "crt",
+  id: "rsaCrt",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"calculate"},
+  tags: ["domain:cryptography","math:number-theory","data:text"], family: "rsa", familyLabel: "crt",
   cat: "asym",
   name: "中国剩余定理 CRT",
   desc: "合并同余方程组 x ≡ r_i mod m_i（残差、模数各一框，逗号分隔）",

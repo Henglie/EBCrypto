@@ -65,6 +65,10 @@ const BEHINDER_DEFAULT_KEY = "e45e329feb5d925b"; // md5("rebeyond")[:16]
 // ============ 哥斯拉 PHP_XOR_BASE64 ============
 register({
   id: "godzillaPhpXorBase64",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:obfuscation","data:text"],
   cat: "modern",
   name: "哥斯拉 PHP_XOR_BASE64",
   desc: "Godzilla webshell PHP_XOR_BASE64 流量解密（base64 + XOR，偏移 key[(i+1)&15]）。key 默认 3c6e0b8a9c15224a（密钥「key」派生）",
@@ -90,6 +94,10 @@ register({
 // ============ 冰蝎 AES-ECB ============
 register({
   id: "behinderAesEcb",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","data:text"],
   cat: "modern",
   name: "冰蝎 AES-ECB",
   desc: "Behinder(冰蝎) v3 默认 AES-128-ECB 流量解密（base64 + AES-ECB）。key 默认 e45e329feb5d925b（密码「rebeyond」派生）",

@@ -13,6 +13,10 @@ async function jsonata() {
 
 register({
   id: "jsonataQuery",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"inspect"},
+  tags: ["domain:data","purpose:query","data:text"],
   cat: "data",
   io: "text",
   name: "Jsonata 查询",

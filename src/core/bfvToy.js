@@ -512,6 +512,11 @@ export function bfvRun(p) {
 
 register({
   id: "bfvToy",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"simulate"},
+  actionModes: [{"when":{"op":"demo"},"verbs":{"run":"simulate"}},{"when":{"op":"encrypt"},"verbs":{"run":"encrypt"},"actionKind":"cipher"},{"when":{"op":"decrypt"},"verbs":{"run":"decrypt"},"actionKind":"cipher"},{"when":{"op":"add"},"verbs":{"run":"calculate"},"actionKind":"transform"},{"when":{"op":"mul"},"verbs":{"run":"calculate"},"actionKind":"transform"}],
+  tags: ["domain:cryptography","purpose:analysis","scope:education","math:lattice"],
   cat: "block",
   name: "BFV 玩具同态加密（教学）",
   desc: "BFV 同态加密教学实现（Fan-Vercauteren, ePrint 2012/144）：R_q = Z_q[x]/(x^n+1) 负循环卷积 + 三元私钥 + Δ=floor(q/t) 缩放，支持加密/解密/同态加法/同态乘法（乘法不做重线性化，密文涨到 3 分量）。每次运算打印噪声 ||e||∞ 与预算 Δ/2=q/(2t) 占用，噪声耗尽显式报错、绝不返回乱码。教学演示，非生产级：n≤16、q≤2^32、t≤2^16，无 NTT/重线性化/模切换，该规模可被直接攻破",

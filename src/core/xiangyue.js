@@ -448,6 +448,10 @@ async function xyEncodeRun(t, p) {
 
 register({
   id: "xiangyue",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt","run":"decrypt"},
+  tags: ["domain:cryptography","domain:encoding","purpose:confidentiality","data:text"],
   cat: "cn",
   name: "想曰 XiangYue",
   desc: "想曰双向：明文 → zlib + AES-CTR + ChaCha20-Poly1305 → 中文/日文/韩文/象形/Emoji/零宽/Base64 密文；反向自动识别映射并按 Argon2id/PBKDF2 解密（默认口令内置；format1 派生较慢约数秒）",

@@ -109,7 +109,11 @@ register({
 });
 
 register({
-  id: "xorNumberAdd", cat: "analysis", name: "字符串异或数字+1 穷举",
+  id: "xorNumberAdd",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:security","purpose:cryptanalysis","data:text"], cat: "analysis", name: "字符串异或数字+1 穷举",
   desc: "第 k 字符 XOR (k+i)，i 从 0 穷举到指定上限（默认 256）；V8 base_convert/xor_ops.py::xor_number_add，与统一单字节 XOR 爆破不同。",
   params: [
     { key: "number", label: "穷举上限", type: "number", default: 256 },

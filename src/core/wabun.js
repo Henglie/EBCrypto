@@ -99,7 +99,11 @@ function wabunDecode(text) {
 
 // ============ 注册 ============
 register({
-  id: "wabun", cat: "fancy", name: "Wabun 和文摩尔斯",
+  id: "wabun",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:conversion","data:text"], cat: "fancy", name: "Wabun 和文摩尔斯",
   desc: "日语假名 ↔ 摩尔斯（和文モールス符号标准表，含浊点 ゛半浊点 ゜长音 ー；假名点划间空格、词间 / 分隔）",
   params: [],
   encode: (t) => wabunEncode(t),

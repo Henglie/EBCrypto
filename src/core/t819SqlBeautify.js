@@ -13,6 +13,10 @@ async function format() {
 
 register({
   id: "sqlBeautify",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:programming","purpose:formatting","data:text"],
   cat: "textProcessing",
   io: "text",
   name: "SQL 美化",

@@ -26,6 +26,10 @@ function defangURL(url, dots, http, slashes) {
 
 register({
   id: "defangUrl",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:forensics","purpose:sanitization","data:text"],
   cat: "forensic",
   io: "text",
   name: "Defang URL",

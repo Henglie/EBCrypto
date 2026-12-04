@@ -79,6 +79,10 @@ function bin2imgRun(text, p = {}) {
 
 register({
   id: "bin2img",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:image","purpose:transformation","data:bytes"],
   cat: "image",
   name: "二进制转图片",
   desc: "0/1 位流 → 黑白点阵图（1=黑 0=白，可反色）。CTF 中一串二进制按宽度排布常构成 flag 文字/二维码。输出 PNG，可下载。宽度留空自动取近似正方形。",
@@ -159,6 +163,10 @@ function img2dataURIRun(text, p = {}) {
 
 register({
   id: "img2dataURI",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:image","purpose:transformation","data:bytes"],
   cat: "image",
   name: "图片转 Base64/dataURI",
   desc: "图片 → Base64 生成方向：拖入图片按文件头嗅探 MIME（PNG/JPG/GIF/BMP/WebP/ICO），输出 dataURI（可嵌 HTML/CSS）或裸 base64 串。支持 PNG/JPG/GIF/BMP/WebP/ICO/SVG。与「Base64 编码」op 的字节通道互为补充：本 op 自动带对 MIME。反向（dataURI/base64 → 图片）用「Base64/dataURI 转图片」",
@@ -270,6 +278,10 @@ function dataURIToImageRun(text) {
 
 register({
   id: "dataURIToImage",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"parse"},
+  tags: ["domain:image","purpose:transformation","data:bytes"],
   cat: "image",
   name: "Base64/dataURI 转图片",
   desc: "图片还原方向（「图片转 Base64/dataURI」的反向）：粘贴 data:image/... URI 或图片 base64 串，按文件头识别真实格式（PNG/JPG/GIF/BMP/WebP/ICO/SVG）并还原为图片文件，输出内联预览 + 下载。URI 声明 MIME 与实际字节不符时显式告警（CTF 常见伪装：声明 jpg 实为 png）",
@@ -315,6 +327,10 @@ async function img2bitsRun(text, p = {}) {
 
 register({
   id: "img2bits",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:image","purpose:transformation","data:image"],
   cat: "image",
   name: "图片转二进制点阵",
   desc: "「二进制转图片」的反向：把黑白点阵图还原成 0/1 位流（暗=1、白=0，可反色）。按 scale 采样（编码时放大 N 倍就填 N），可按每行位数换行。PNG 纯 JS 解码，JPG/GIF/BMP/WebP 走浏览器解码",

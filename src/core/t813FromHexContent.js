@@ -10,6 +10,10 @@ import { register } from "./registry.js";
 
 register({
   id: "fromHexContent",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"run":"decode"},
+  tags: ["domain:encoding","data:text"],
   cat: "data",
   name: "SNORT Hex Content 解码",
   desc: "把 SNORT 规则里的 |41 42 3a| 十六进制内容段还原为字符；段外文本保持不变。口径同 CyberChef「From Hex Content」",

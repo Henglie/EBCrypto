@@ -146,6 +146,10 @@ function need32(bytes, label) {
 // ---- 档① 生成密钥对 ----
 register({
   id: "x25519KeyGen",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"generateKeyPair"},
+  tags: ["domain:cryptography","purpose:key-agreement","data:text"],
   cat: "asym",
   family: "x25519",
   familyLabel: "keygen",
@@ -182,6 +186,10 @@ register({
 register({
   cryptoTags: ["scope:simulation"],
   id: "x25519Shared",
+  metadataVersion: 1,
+  actionKind: "derive",
+  actionVerbs: {"run":"derive"},
+  tags: ["domain:cryptography","purpose:key-agreement","data:text"],
   cat: "asym",
   family: "x25519",
   familyLabel: "shared",
@@ -214,6 +222,10 @@ register({
 // ---- 档③ 共享密钥（我私钥 + 对方公钥，实战口径）----
 register({
   id: "x25519SharedFromPub",
+  metadataVersion: 1,
+  actionKind: "derive",
+  actionVerbs: {"run":"derive"},
+  tags: ["domain:cryptography","purpose:key-agreement","data:text"],
   cat: "asym",
   family: "x25519",
   familyLabel: "sharedPub",

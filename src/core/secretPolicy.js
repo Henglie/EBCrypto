@@ -300,27 +300,45 @@ export function sanitizeRecipeData(data, opts = {}) {
 /**
  * 报告的可持久化副本：params 剔除敏感键，input/output 剔除已知秘密值片段。
  */
-export function sanitizeReport(report, { opId = '', sensitiveKeys = [], secretValues = [] } = {}) {
+export function sanitizeReport(report, { opId = '', op = null, sensitiveKeys = [], secretValues = [] } = {}) {
   const stripped = [];
   if (!report || typeof report !== 'object') return { value: report, stripped };
   const clone = cloneValue(report);
+  const rawParams = report.params && typeof report.params === 'object' ? report.params : {};
+  const rawInputText = typeof report.input?.text === 'string' ? report.input.text : '';
+  const allSecrets = Array.isArray(secretValues) ? [...secretValues] : [];
   if (clone.params && typeof clone.params === 'object') {
     for (const key of Object.keys(clone.params)) {
-      if (isSensitiveParamKey(opId, key, sensitiveKeys)) {
+      if (isSensitiveParamKey(opId, key, sensitiveKeys)
+        && !(opId === 'jwkOkpImport' && key === 'jwk' && isPublicOkpJwk(clone.params[key]))) {
+        if (clone.params[key] !== '' && clone.params[key] != null) allSecrets.push(String(clone.params[key]));
         delete clone.params[key];
         stripped.push({ path: `params.${key}`, action: 'removed' });
       }
     }
   }
+  const secretInput = SECRET_INPUT_OPS.includes(String(opId || ''))
+    || (opId === 'jwkOkpImport' && rawInputText.trim() !== '' && !isPublicOkpJwk(rawInputText));
+  const secretConversion = isSecretConversion(opId, rawParams, rawInputText);
   if (clone.input && typeof clone.input.text === 'string') {
-    const red = redactSecrets(clone.input.text, secretValues);
-    if (red !== clone.input.text) { clone.input.text = red; stripped.push({ path: 'input.text', action: 'redacted' }); }
+    const red = secretInput
+      ? '[已省略：输入包含敏感密钥材料，仅保留在本次进程内存]'
+      : redactSecrets(clone.input.text, allSecrets);
+    if (red !== clone.input.text) {
+      clone.input.text = red;
+      clone.input.length = red.length;
+      stripped.push({ path: 'input.text', action: 'redacted' });
+    }
   }
   if (clone.output && typeof clone.output.text === 'string') {
-    const red = isResultSecretOp(opId)
-      ? '[已省略：密钥生成结果属于敏感材料，仅保留在本次进程内存]'
-      : redactSecrets(clone.output.text, secretValues);
-    if (red !== clone.output.text) { clone.output.text = red; stripped.push({ path: 'output.text', action: 'redacted' }); }
+    const red = (isResultSecretOp(opId, op) || secretConversion)
+      ? '[已省略：密钥生成或私钥解析结果属于敏感材料，仅保留在本次进程内存]'
+      : redactSecrets(clone.output.text, allSecrets);
+    if (red !== clone.output.text) {
+      clone.output.text = red;
+      clone.output.length = red.length;
+      stripped.push({ path: 'output.text', action: 'redacted' });
+    }
   }
   return { value: clone, stripped };
 }

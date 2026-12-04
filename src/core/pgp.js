@@ -72,7 +72,11 @@ async function readPriv(armored, passphrase) {
 }
 
 register({
-  id: "pgpGenKeyPair", cat: "asym",
+  id: "pgpGenKeyPair",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"generateKeyPair"},
+  tags: ["domain:cryptography","purpose:key-generation"], cat: "asym",
   family: "pgp", familyLabel: "keygen", name: "PGP 密钥对生成",
   desc: "PGP 密钥对生成（RFC 4880，openpgp.js v5.11.3）：Curve25519（默认）/ RSA-1024/2048/3072/4096 / ECC P-256/P-384/P-521，可选口令保护私钥。输出 ASCII Armor 公/私钥块，公/私钥分开下载（私钥 ⚠ 敏感）",
   params: [
@@ -112,7 +116,11 @@ register({
 });
 
 register({
-  id: "pgpEncrypt", cat: "asym",
+  id: "pgpEncrypt",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"run":"encrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "asym",
   family: "pgp", familyLabel: "encrypt", name: "PGP 加密",
   desc: "PGP 加密（RFC 4880 CFB/EAX，openpgp.js）：明文 + 公钥块 → ASCII Armor 密文；可选附带私钥签名（先签后加）",
   params: [
@@ -142,7 +150,11 @@ register({
 });
 
 register({
-  id: "pgpDecrypt", cat: "asym",
+  id: "pgpDecrypt",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"run":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "asym",
   family: "pgp", familyLabel: "decrypt", name: "PGP 解密",
   desc: "PGP 解密（openpgp.js）：ASCII Armor 密文 + 私钥块（+口令）→ 明文；密文若带签名顺带给出验签结果",
   params: [
@@ -204,7 +216,11 @@ register({
 });
 
 register({
-  id: "pgpVerify", cat: "asym",
+  id: "pgpVerify",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"verify"},
+  tags: ["domain:cryptography","purpose:authenticity","data:text"], cat: "asym",
   family: "pgp", familyLabel: "verify", name: "PGP 验签",
   desc: "PGP 验签（openpgp.js）：签名文本/分离签名 + 公钥块 → 合法/不合法 + 签名人",
   params: [
@@ -292,7 +308,11 @@ register({
 });
 
 register({
-  id: "pgpParseKey", cat: "asym",
+  id: "pgpParseKey",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"inspect"},
+  tags: ["domain:analysis","data:structured"], cat: "asym",
   family: "pgp", familyLabel: "parse", name: "PGP 密钥解析",
   desc: "PGP 密钥解析（RFC 4880 包结构，openpgp.js）：公/私钥块 → KeyID/算法/创建时间/指纹/用户ID/子钥表/能力标志",
   params: [

@@ -76,6 +76,10 @@ function transform(text, p, encoding) {
 
 register({
   id: "alberti",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"],
   cat: "classic",
   name: "Alberti 圆盘",
   desc: "1467 多表替换圆盘：外盘 A-Z，内盘混合表，可周期转动",

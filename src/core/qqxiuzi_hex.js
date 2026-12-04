@@ -203,7 +203,11 @@ function detectLetter(text) {
 // ============ 4 个 op 注册（名称/desc 对齐现用产品（千千秀字·X）） ============
 
 register({
-  id: "qqxiuzi_arrow", family: "qqxiuzi", familyLabel: "arrow",
+  id: "qqxiuzi_arrow",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text","scope:esoteric"], family: "qqxiuzi", familyLabel: "arrow",
   cat: "fancy",
   name: "千千秀字·箭头",
   desc: "千千秀字箭头密码（原称「QQ秀箭头」；符号表出自千千秀字网站，与腾讯 QQ 秀无关。hex 双字符 + 箭头映射）",
@@ -214,7 +218,11 @@ register({
 });
 
 register({
-  id: "qqxiuzi_flower", family: "qqxiuzi", familyLabel: "flower",
+  id: "qqxiuzi_flower",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text","scope:esoteric"], family: "qqxiuzi", familyLabel: "flower",
   cat: "fancy",
   name: "千千秀字·花",
   desc: "千千秀字花密码（原称「QQ秀花」；hex 双字符 + 花符映射）",
@@ -225,7 +233,11 @@ register({
 });
 
 register({
-  id: "qqxiuzi_ipa", family: "qqxiuzi", familyLabel: "ipa",
+  id: "qqxiuzi_ipa",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text","scope:esoteric"], family: "qqxiuzi", familyLabel: "ipa",
   cat: "fancy",
   name: "千千秀字·IPA",
   desc: "千千秀字 IPA 密码（原称「QQ秀 IPA」；hex 双字符 + IPA 辅音映射）",
@@ -236,7 +248,11 @@ register({
 });
 
 register({
-  id: "qqxiuzi_letter", family: "qqxiuzi", familyLabel: "letter",
+  id: "qqxiuzi_letter",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text","scope:esoteric"], family: "qqxiuzi", familyLabel: "letter",
   cat: "fancy",
   name: "千千秀字·字母",
   desc: "千千秀字字母密码（原称「QQ秀字母」；hex 双字符 + 打乱字母映射）",

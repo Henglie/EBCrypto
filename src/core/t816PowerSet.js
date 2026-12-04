@@ -28,6 +28,10 @@ function powerSet(items, delimiter) {
 
 register({
   id: "powerSet",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"calculate"},
+  tags: ["domain:data","purpose:enumeration","data:text"],
   cat: "data",
   io: "text",
   name: "幂集",

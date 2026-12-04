@@ -12,6 +12,10 @@ async function esprima() {
 
 register({
   id: "jsParser",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"parse"},
+  tags: ["domain:programming","purpose:inspection","data:text"],
   cat: "textProcessing",
   name: "JavaScript 解析",
   desc: "解析 JavaScript 代码并输出抽象语法树（AST）JSON",

@@ -326,7 +326,11 @@ function parseIsoCc(s, treatAsUTC) {
 
 // ============ 注册 ============
 register({
-  id: "unixTime", cat: "radix", name: "Unix 时间戳 ↔ ISO8601",
+  id: "unixTime",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:time","purpose:conversion","data:text"], cat: "radix", name: "Unix 时间戳 ↔ ISO8601",
   desc: "Unix 时间戳（秒/毫秒/微秒 auto，有符号，允许契约内负值）↔ ISO8601（UTC）",
   params: [
     { key: "unit", label: "单位", type: "select", default: "auto", options: [
@@ -348,7 +352,11 @@ register({
 });
 
 register({
-  id: "filetime", cat: "radix", name: "Windows FILETIME ↔ ISO8601",
+  id: "filetime",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:time","purpose:conversion","data:text"], cat: "radix", name: "Windows FILETIME ↔ ISO8601",
   desc: "FILETIME（1601 纪元 100ns，64 位无符号）↔ ISO8601；拒绝负值、越界、早于 1601",
   params: [],
   encode: (t) => msToFiletime(parseIso(t)),
@@ -356,7 +364,11 @@ register({
 });
 
 register({
-  id: "hfsTime", cat: "radix", name: "Mac HFS+ 时间 ↔ ISO8601",
+  id: "hfsTime",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:time","purpose:conversion","data:text"], cat: "radix", name: "Mac HFS+ 时间 ↔ ISO8601",
   desc: "HFS+（1904 纪元 秒，32 位无符号，上限 2040-02-06）↔ ISO8601；拒绝负值、越界、早于 1904",
   params: [],
   encode: (t) => msToHfs(parseIso(t)).toString(),
@@ -364,7 +376,11 @@ register({
 });
 
 register({
-  id: "cocoaTime", cat: "radix", name: "Cocoa 时间 ↔ ISO8601",
+  id: "cocoaTime",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:time","purpose:conversion","data:text"], cat: "radix", name: "Cocoa 时间 ↔ ISO8601",
   desc: "Cocoa（2001 纪元 秒，有符号，允许契约内负值）↔ ISO8601",
   params: [],
   encode: (t) => msToCocoa(parseIso(t)).toString(),
@@ -372,7 +388,11 @@ register({
 });
 
 register({
-  id: "dosDateTime", cat: "radix", name: "DOS 日期时间 ↔ ISO8601",
+  id: "dosDateTime",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:time","purpose:conversion","data:text"], cat: "radix", name: "DOS 日期时间 ↔ ISO8601",
   desc: "DOS FAT 4 字节打包日期时间（1980+）↔ ISO8601",
   params: [],
   encode: (t) => msToDos(parseIso(t)),
@@ -380,7 +400,11 @@ register({
 });
 
 register({
-  id: "chineseDate", cat: "radix", name: "汉字日期 ↔ ISO8601",
+  id: "chineseDate",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:time","purpose:conversion","data:text"], cat: "radix", name: "汉字日期 ↔ ISO8601",
   desc: "汉字日期（二〇〇〇年一月一日）↔ ISO8601（仅日期，UTC 午夜）",
   params: [],
   encode: (t) => isoToChineseDate(t),
@@ -388,7 +412,11 @@ register({
 });
 
 register({
-  id: "tzConvert", cat: "radix", name: "时区转换",
+  id: "tzConvert",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:time","purpose:conversion","data:text"], cat: "radix", name: "时区转换",
   desc: "ISO8601 时区转换（支持 UTC / ±HH:MM 偏移）",
   params: [
     { key: "fromTz", label: "源时区（无时区输入时生效）", type: "text", default: "UTC", placeholder: "UTC / +8 / -05:00" },

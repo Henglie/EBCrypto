@@ -36,6 +36,10 @@ function bytesOf(text, p) {
 
 register({
   id: "yaraScan",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"inspect"},
+  tags: ["domain:forensics","purpose:inspection","data:bytes"],
   cat: "forensic",
   name: "YARA 规则扫描",
   acceptsBytes: true,

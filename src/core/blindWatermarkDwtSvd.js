@@ -777,6 +777,10 @@ async function dwtSvdDecodeOp(text, p = {}) {
 
 register({
   id: "dwtSvdWatermark",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"encode":"embed","decode":"extract"},
+  tags: ["domain:forensics","purpose:transformation","data:image"],
   cat: "stegoFile",
   name: "DWT-DCT-SVD 盲水印",
   desc:

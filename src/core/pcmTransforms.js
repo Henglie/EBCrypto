@@ -288,6 +288,11 @@ function pcmRun(text, p) {
 
 register({
   id: "pcmTransforms",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  actionModes: [{"when":{"mode":"threshold"},"verbs":{"run":"extract"}}],
+  tags: ["domain:analysis","data:audio"],
   cat: "audio",
   name: "PCM 波形变换",
   desc: "WAV 整数 PCM（8/16/24/32bit）逐样本变换五档：声道差 L-R（宽域计算，输出 32bit WAV + 饱和计数）、一阶差分、波形反相、时间倒放（保持原格式重建 WAV）与阈值位流（逐样本/分窗取 max，LSB-first 打包 + 游程统计）。IEEE float 与压缩格式显式拒绝。纯前端零外发",

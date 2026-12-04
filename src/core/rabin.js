@@ -181,6 +181,10 @@ function rabinDecode(text, params) {
 
 register({
   id: "rabin",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","math:number-theory"],
   cat: "asym",
   name: "Rabin 密码",
   desc: "Rabin 公钥密码（p≡q≡3 mod4）：加密 c=m² mod n，解密用 CRT 求 4 个平方根 + 尾部魔数消歧。纯 BigInt 本地计算。",

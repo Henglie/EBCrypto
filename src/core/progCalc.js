@@ -461,6 +461,10 @@ function progCalcRun(src, p) {
 
 register({
   id: "progCalc",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"calculate"},
+  tags: ["domain:analysis","math:bitwise","data:text"],
   cat: "radix",
   name: "程序员计算器",
   desc: "位运算表达式求值（手写递归下降解析器，无 eval）：& | ^ ~ << >> >>> + - * / % **、括号、rotl/rotr 循环移位；8/16/32/64 位字宽掩码回绕（全程 BigInt），有/无符号切换；一次输出十进制/十六进制/八进制/二进制（4 位分组）/补码/popcount/前导零/尾随零。",

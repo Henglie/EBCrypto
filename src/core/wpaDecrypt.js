@@ -469,28 +469,32 @@ function wpaDecryptRun(text, p = {}) {
       // ---- CCMP 解密 ----
       lines.push("");
       lines.push("--- CCMP 数据帧解密（TK 派生自上述 PTK）---");
-      if (dataFrames.length === 0) lines.push("(无受保护数据帧)");
-      const ethFrames = [];
-      let decOk = 0, decFail = 0, tkipCnt = 0;
-      for (const df of dataFrames) {
-        if (!ptk) { decFail += dataFrames.length; break; }
-        const r = ccmpDecrypt(df, ptk.subarray(32, 48));
-        if (r.tkip) { tkipCnt++; continue; }
-        if (r.error) { decFail++; continue; }
-        if (!r.ok) { decFail++; lines.push(`✗ PN=0x${r.pn} MIC 认证失败（跳过，不输出不可信明文）`); continue; }
-        const eth = toEth(df, r.pt);
-        if (!eth) { decFail++; continue; }
-        ethFrames.push(eth);
-        decOk++;
-        lines.push(`✓ PN=0x${r.pn} ${df.fromDs ? "AP→STA(下行)" : "STA→AP(上行)"} ${fmtMac(eth, 0)} ← ${fmtMac(eth, 6)} eth=0x${((eth[12] << 8) | eth[13]).toString(16)} ${eth.length - 14}B  ASCII: ${asciiPreview(eth.subarray(14), 96)}`);
-      }
-      if (tkipCnt) lines.push(`✗ TKIP/WEP 帧 ${tkipCnt} 个：TKIP（RC4+Michael）不在本档，显式拒绝。`);
-      if (decOk > 0) {
-        const pcapBytes = buildEthernetPcap(ethFrames);
-        lines.push(`解密 ${decOk} 帧${decFail ? `，认证失败 ${decFail} 帧` : ""} → 重建 Ethernet pcap（linktype 1，${pcapBytes.length} 字节），可直接接 pcapParse/TCP 重组等已有流量链。`);
-        files.push({ name: "wpa_decrypted.pcap", mime: "application/octet-stream", bytes: pcapBytes });
-      } else if (!ptk && dataFrames.length > 0) {
-        lines.push("口令错误 ⇒ 无法派生 TK，CCMP 不解密（不做无据猜测）。");
+      if (!doDecrypt) {
+        lines.push("已关闭 CCMP 解密（decrypt=off，仅执行握手分析与口令 MIC 校验）。");
+      } else {
+        if (dataFrames.length === 0) lines.push("(无受保护数据帧)");
+        const ethFrames = [];
+        let decOk = 0, decFail = 0, tkipCnt = 0;
+        for (const df of dataFrames) {
+          if (!ptk) { decFail += dataFrames.length; break; }
+          const r = ccmpDecrypt(df, ptk.subarray(32, 48));
+          if (r.tkip) { tkipCnt++; continue; }
+          if (r.error) { decFail++; continue; }
+          if (!r.ok) { decFail++; lines.push(`✗ PN=0x${r.pn} MIC 认证失败（跳过，不输出不可信明文）`); continue; }
+          const eth = toEth(df, r.pt);
+          if (!eth) { decFail++; continue; }
+          ethFrames.push(eth);
+          decOk++;
+          lines.push(`✓ PN=0x${r.pn} ${df.fromDs ? "AP→STA(下行)" : "STA→AP(上行)"} ${fmtMac(eth, 0)} ← ${fmtMac(eth, 6)} eth=0x${((eth[12] << 8) | eth[13]).toString(16)} ${eth.length - 14}B  ASCII: ${asciiPreview(eth.subarray(14), 96)}`);
+        }
+        if (tkipCnt) lines.push(`✗ TKIP/WEP 帧 ${tkipCnt} 个：TKIP（RC4+Michael）不在本档，显式拒绝。`);
+        if (decOk > 0) {
+          const pcapBytes = buildEthernetPcap(ethFrames);
+          lines.push(`解密 ${decOk} 帧${decFail ? `，认证失败 ${decFail} 帧` : ""} → 重建 Ethernet pcap（linktype 1，${pcapBytes.length} 字节），可直接接 pcapParse/TCP 重组等已有流量链。`);
+          files.push({ name: "wpa_decrypted.pcap", mime: "application/octet-stream", bytes: pcapBytes });
+        } else if (!ptk && dataFrames.length > 0) {
+          lines.push("口令错误 ⇒ 无法派生 TK，CCMP 不解密（不做无据猜测）。");
+        }
       }
     }
   }

@@ -244,6 +244,10 @@ function typexProcess(text, params = {}) {
 
 register({
   id: "typex",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","domain:classic","purpose:confidentiality","data:text"],
   cat: "classic",
   name: "Typex 英国转轮密码机",
   desc: "二战英国 Typex Mark 22：5 转轮（右两固定）+ 反射器/输入插线板 + 键盘模拟，自反",

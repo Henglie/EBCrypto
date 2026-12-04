@@ -161,7 +161,11 @@ async function es256VerifyRaw(jwk, msg, raw) {
 // op 1/2：JWS 签发 / 验签（RFC 7515）
 // ============================================================
 register({
-  id: "jwsSign", cat: "modern",
+  id: "jwsSign",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"sign"},
+  tags: ["domain:token","purpose:authentication","data:text"], cat: "modern",
   family: "jws", familyLabel: "sign", name: "JWS 签发",
   desc: "JWS 签发（RFC 7515 compact）：HS256/384/512 对称、RS256（RSA PKCS#1 v1.5）、ES256（P-256）。header/payload JSON + 密钥 → JWS；产物 token.jws。RFC 7515 A.2.1 官方向量逐字验证",
   params: [
@@ -196,7 +200,11 @@ register({
 });
 
 register({
-  id: "jwsVerify", cat: "modern",
+  id: "jwsVerify",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"verify"},
+  tags: ["domain:token","purpose:authentication","data:text"], cat: "modern",
   family: "jws", familyLabel: "verify", name: "JWS 验签",
   desc: "JWS 验签（RFC 7515 compact）：重算签名逐字节比对，输出合法/不合法 + payload + header 全字段",
   params: [
@@ -286,7 +294,11 @@ const jweDecode = async (text, p) => {
     return { text: lines.join("\n"), files: [] };
 };
 register({
-  id: "jweCipher", cat: "modern", family: "jwe", familyLabel: "cipher", name: "JWE 加解密",
+  id: "jweCipher",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:token","purpose:confidentiality","data:text"], cat: "modern", family: "jwe", familyLabel: "cipher", name: "JWE 加解密",
   desc: "JWE 紧凑序列化（RFC 7516），仅支持 dir + A256GCM；使用 32 字节内容加密密钥。",
   params: [
     { ...jweCek, labelKey: "op.jweCipher.param.cek" },
@@ -307,7 +319,11 @@ registerAlias({
 // op 5/6：PASETO v4.public 签发 / 读（协议规范 §4；Ed25519）
 // ============================================================
 register({
-  id: "pasetoV4Sign", cat: "modern",
+  id: "pasetoV4Sign",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"sign"},
+  tags: ["domain:token","purpose:authentication","data:text"], cat: "modern",
   family: "paseto", familyLabel: "sign", name: "PASETO v4 签发（public）",
   desc: "PASETO v4.public 签发（协议规范 §4.1，Ed25519）：payload JSON + Ed25519 私钥 hex（64B 种子‖公钥）+ 可选 footer/implicit → v4.public token。v4.local（XChaCha20）暂不支持",
   params: [
@@ -334,7 +350,11 @@ register({
 });
 
 register({
-  id: "pasetoV4Verify", cat: "modern",
+  id: "pasetoV4Verify",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"verify"},
+  tags: ["domain:token","purpose:authentication","data:text"], cat: "modern",
   family: "paseto", familyLabel: "verify", name: "PASETO v4 验签（public）",
   desc: "PASETO v4.public 验签：token + Ed25519 公钥（32B hex）→ 合法/不合法 + payload + footer；PAE 域分离防拼接（协议规范 §4.1）",
   params: [

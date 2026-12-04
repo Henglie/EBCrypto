@@ -9,6 +9,10 @@ import { register } from "./registry.js";
 
 register({
   id: "fromCiRegex",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:encoding","data:text"],
   cat: "textProcessing",
   io: "text",
   name: "还原大小写不敏感正则",

@@ -646,7 +646,11 @@ function qrDecodeDispatch(text, p) {
 }
 
 register({
-  id: "qrDecode", family: "qr", familyLabel: "decode",
+  id: "qrDecode",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"decode":"decode"},
+  tags: ["domain:encoding","data:image","purpose:extraction"], family: "qr", familyLabel: "decode",
   cat: "image",
   name: "QR 码解码",
   desc: "从 0/1 矩阵反解 QR 内容：finder 检测 + 格式信息 + 之字形取数 + 掩码还原 + RS 纠错 + 数字/字母/字节模式还原。开「诊断」输出版本/ECL/掩码/RS纠错数/分段模式全流程报告",

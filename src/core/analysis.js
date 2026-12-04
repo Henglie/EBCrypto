@@ -320,7 +320,11 @@ function alternatingCaps(text, p) {
 
 // ============ 注册 ============
 register({
-  id: "xorBrute", cat: "analysis", name: "XOR 单字节爆破",
+  id: "xorBrute",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography","purpose:analysis"], cat: "analysis", name: "XOR 单字节爆破",
   desc: "对输入逐字节异或 0-255，输出全部结果（可过滤可打印）",
   params: [
     { key: "printableOnly", label: "仅显示可打印结果", labelKey: "op.xorBrute.param.printableOnly", type: "bool", default: false },
@@ -340,7 +344,11 @@ register({
   run: xorBrute,
 });
 register({
-  id: "freqDist", cat: "analysis", name: "字符频率分布",
+  id: "freqDist",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"analyze"},
+  tags: ["domain:linguistics","purpose:analysis","data:text"], cat: "analysis", name: "字符频率分布",
   desc: "统计字符出现次数和占比（按次数降序，可选大小写过滤/归并 + 升序）",
   params: [
     { key: "top", label: "显示前 N 项", type: "number", default: 20, placeholder: "1-50" },
@@ -356,12 +364,20 @@ register({
   run: freqDist,
 });
 register({
-  id: "entropy", cat: "analysis", name: "香农熵",
+  id: "entropy",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"analyze"},
+  tags: ["domain:information","purpose:analysis"], cat: "analysis", name: "香农熵",
   desc: "计算香农熵（bits/char，判数据随机性，随机字节≈8.0，英语≈4.0-4.5）",
   run: entropy,
 });
 register({
-  id: "wordFreq", cat: "analysis", name: "词频统计",
+  id: "wordFreq",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"analyze"},
+  tags: ["domain:linguistics","purpose:analysis","data:text"], cat: "analysis", name: "词频统计",
   desc: "分词统计词频（按次数降序）",
   params: [
     { key: "top", label: "显示前 N 项", type: "number", default: 20, placeholder: "1-100" },
@@ -369,7 +385,11 @@ register({
   run: wordFreq,
 });
 register({
-  id: "hammingDistance", cat: "analysis", name: "汉明距离",
+  id: "hammingDistance",
+  metadataVersion: 1,
+  actionKind: "compare",
+  actionVerbs: {"run":"compare"},
+  tags: ["domain:information","purpose:comparison","data:text"], cat: "analysis", name: "汉明距离",
   desc: "两段文本的字节级汉明距离（破 XOR key 长，用换行分隔两段）",
   params: [],
   run: (t) => {
@@ -379,7 +399,11 @@ register({
   },
 });
 register({
-  id: "levenshtein", cat: "analysis", name: "编辑距离",
+  id: "levenshtein",
+  metadataVersion: 1,
+  actionKind: "compare",
+  actionVerbs: {"run":"compare"},
+  tags: ["domain:linguistics","purpose:comparison","data:text"], cat: "analysis", name: "编辑距离",
   desc: "Levenshtein 编辑距离（插入/删除/替换，DP）；Sample delimiter 与三类代价与 CyberChef 对齐，默认输出保持旧格式",
   params: [
     { key: "sampleDelimiter", label: "样本分隔符", labelKey: "op.levenshtein.param.sampleDelimiter", type: "text", default: "\\n", placeholder: "默认 \\n" },
@@ -405,13 +429,21 @@ register({
   },
 });
 register({
-  id: "strContrast", cat: "analysis", name: "等长 ASCII 对比",
+  id: "strContrast",
+  metadataVersion: 1,
+  actionKind: "compare",
+  actionVerbs: {"run":"compare"},
+  tags: ["domain:information","purpose:comparison","data:text"], cat: "analysis", name: "等长 ASCII 对比",
   desc: "逐字符对比两段文本的 ASCII 差值",
   params: [],
   run: strContrast,
 });
 register({
-  id: "debruijn", cat: "analysis", name: "De Bruijn 序列",
+  id: "debruijn",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"construct"},
+  tags: ["domain:mathematics","purpose:generation","math:combinatorics"], cat: "analysis", name: "De Bruijn 序列",
   desc: "生成 De Bruijn 序列（pwn 缓冲区溢出偏移定位，输入地址查偏移）",
   params: [
     { key: "len", label: "序列长度", type: "number", default: 200, placeholder: "1-100000" },
@@ -419,7 +451,12 @@ register({
   run: debruijn,
 });
 register({
-  id: "textIntConverter", cat: "analysis", name: "文本↔大整数",
+  id: "textIntConverter",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"run":"encode"},
+  actionModes: [{"when":{"dir":"t2i"},"verbs":{"run":"encode"}},{"when":{"dir":"i2t"},"verbs":{"run":"decode"}}],
+  tags: ["domain:mathematics","purpose:transformation","data:text"], cat: "analysis", name: "文本↔大整数",
   desc: "文本 ↔ 大整数互转（RSA 题，文本按字节拼成大整数或反向还原）",
   params: [
     { key: "dir", label: "方向", type: "select", default: "t2i", options: [
@@ -430,17 +467,29 @@ register({
   run: textIntConverter,
 });
 register({
-  id: "extractHashes", cat: "analysis", name: "提取哈希串",
+  id: "extractHashes",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"identify"},
+  tags: ["domain:forensics","purpose:identification","data:text"], cat: "analysis", name: "提取哈希串",
   desc: "正则提取文本中的 hex 哈希串（32-128 位）",
   run: extractHashes,
 });
 register({
-  id: "getAllCasings", cat: "analysis", name: "大小写全排列",
+  id: "getAllCasings",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"generate"},
+  tags: ["domain:text","purpose:generation","data:text"], cat: "analysis", name: "大小写全排列",
   desc: "生成所有大小写组合（字母 ≤20，防爆）",
   run: getAllCasings,
 });
 register({
-  id: "alternatingCaps", cat: "analysis", name: "交替大小写",
+  id: "alternatingCaps",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:text","purpose:transformation","data:text"], cat: "analysis", name: "交替大小写",
   desc: "交替大小写转换（如 sPoNgEbOb 文本）",
   params: [
     { key: "startUpper", label: "首字母大写起", type: "bool", default: false },

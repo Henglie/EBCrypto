@@ -716,7 +716,11 @@ async function mcTextExtractRun(text, p = {}) {
 // 注册
 // ============================================================
 register({
-  id: "mcTextExtract", family: "mc", familyLabel: "textextract",
+  id: "mcTextExtract",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"extract"},
+  tags: ["domain:analysis","data:structured"], family: "mc", familyLabel: "textextract",
   cat: "forensic",
   name: "Minecraft 文本情报提取",
   desc: "直接拖入 Minecraft Java 版世界存档 ZIP 整包（自动解压逐文件扫描 level.dat / playerdata / region / advancements / stats），" +

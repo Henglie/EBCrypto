@@ -477,6 +477,10 @@ const LENGTHS = ["All", "3", "4", "5", "6", "7", "8", "10", "11", "12", "13", "1
 
 register({
   id: "crcChecksum",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"calculate"},
+  tags: ["domain:cryptography","purpose:integrity","data:bytes"],
   cat: "hash",
   name: "CRC Checksum（CC 全预设）",
   desc: "CyberChef CRC Checksum 对齐：171 个命名 CRC 预设 + Custom（width/poly/init/refIn/refOut/xorOut），输出小写 hex。BigInt 支持 3-82 位宽度；不影响既有 crcGeneric/crc32/crc16。",
@@ -513,6 +517,10 @@ register({
 
 register({
   id: "generateAllChecksums",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hashAll"},
+  tags: ["domain:cryptography","purpose:integrity","data:bytes"],
   cat: "hash",
   name: "Generate all checksums（CC 对齐）",
   desc: "CyberChef Generate all checksums 对齐：按 CC 同顺序输出 171 个 CRC + Fletcher-8/16/32/64 + Adler-32，支持 Length (bits) 过滤与 Include names。",

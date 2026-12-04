@@ -64,10 +64,11 @@ export default {
     what: "国密分组密码（GB/T 32907-2016，前身 GM/T 0002-2012），中国自研的对称加密标准。国内 CTF 和合规系统里常出现，是 AES 的国产对位物。",
     principle:
       "块长 128 位、密钥 128 位、32 轮非线性迭代。每轮做一次「S 盒非线性替换 + 线性扩散」的合成变换 T，密钥扩展也用类似结构生成 32 个轮密钥。解密复用加密流程，只是轮密钥逆序。\n\n" +
-      "GCM 与 CCM 都是认证加密：除密文外还输出 tag，解密时 tag 不通过就拒绝。CCM 使用 CBC-MAC 认证明文与 AAD，再用 CTR 加密；nonce 长度 7..13 字节，tag 可选 32/48/64/80/96/112/128 位。",
-    usage: "填 16 字节密钥、选工作模式（ECB/CBC 等，CBC 要 IV；GCM/CCM 要 nonce，可填 AAD），编码方向加密、解码方向解密。CCM 的 Include IV 与非独立 tag 按严格长度拆分，不猜 nonce 长度。",
+      "GCM 与 CCM 都是认证加密：除密文外还输出 `tag`，解密时认证不通过就拒绝，不返回明文。CCM 用 CBC-MAC 认证明文与 AAD，再用 CTR 加密；nonce 长度 7..13 字节，tag 可选 32/48/64/80/96/112/128 位。依据 GB/T 36624-2018、NIST SP 800-38C（2004，含 2007 勘误），互通示例见 RFC 8998 附录 A.2。\n\n" +
+      "令 nonce 长度为 $n$ 字节、$q=15-n$，则明文长度须满足 $0\\leq |M|<2^{8q}$ 字节。AAD 长度须小于 $2^{64}$ 字节；长度与 tag 都参与认证。",
+    usage: "填 16 字节密钥，选择模式；默认 `ECB`、`pkcs7` 填充和 `base64` 密文。编码加密，解码解密。CBC/CFB/OFB/CTR 需 16 字节 IV；GCM/CCM 需显式 nonce，AAD 可空且由 `aadEnc` 决定编码。界面 `tagLen` 单位为位，默认 `128`；纯核 API 单位为字节。CCM 默认输出 `ct‖tag`；`includeIv=prepend` 为 `iv‖ct‖tag`，`append` 为 `ct‖tag‖iv`。解密省略显式 nonce 时，`ivLen` 默认 `12` 字节，必须与容器一致且为 7..13 的整数；不猜长度。独立 `tag` 由 `tagEnc` 解码，默认 hex，输入只放密文及可选携带 nonce。",
     tips: [
-      "块 128 位，和 AES 一样密文长度是 16 字节倍数。",
+      "SM4 块长为 16 字节；只有 ECB/CBC 的块密文要求对齐。CFB/OFB/CTR 密文与明文等长；GCM/CCM 还附加 tag 与可选 nonce，不能按块对齐要求处理。",
       "题面出现「国密 / 商密 / GM/T」多半就是 SM4（加密）或 SM3（哈希）。",
       "CCM 的 nonce 在同一 key 下不能重复；tag 校验失败时不会输出明文。",
     ],

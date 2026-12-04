@@ -483,7 +483,11 @@ function listCalc(text, p) {
 }
 
 register({
-  id: "bigCalc", cat: "radix", name: "大数计算器（BigInt）",
+  id: "bigCalc",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"calculate"},
+  tags: ["domain:mathematics","purpose:calculation","math:arithmetic"], cat: "radix", name: "大数计算器（BigInt）",
   desc: "BigInt 大整数运算：四则/截断余/整数幂/模幂/模逆/gcd·extgcd·lcm/素性检验/邻素数/素因子分解（试除+Pollard rho Brent）/整数开方/位长。div 为截断除、mod 符号随被除数（同 BigInt 语义）",
   params: [
     { key: "op", label: "运算", type: "select", default: "add",

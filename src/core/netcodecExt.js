@@ -320,7 +320,11 @@ function parseUriReport(input) {
 
 // 1. URL query 解析（run 单向）
 register({
-  id: "urlQueryParse", cat: "textProcessing", name: "URL Query 解析",
+  id: "urlQueryParse",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"parse"},
+  tags: ["domain:analysis","data:text"], cat: "textProcessing", name: "URL Query 解析",
   desc: "解析 URL 查询串（? 后的 k=v&k=v），percent-decode + '+' 转空格，逐行列出键值。支持传入完整 URL；mode=uri 时同 CyberChef Parse URI 输出协议/认证/主机/端口/路径/参数/锚点。",
   params: [
     { key: "mode", label: "模式", type: "select", default: "query", options: [
@@ -334,7 +338,11 @@ register({
 
 // 2. Cookie 解析（run 单向）
 register({
-  id: "cookieParse", cat: "textProcessing", name: "Cookie 解析",
+  id: "cookieParse",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"parse"},
+  tags: ["domain:analysis","data:text"], cat: "textProcessing", name: "Cookie 解析",
   desc: "解析 Cookie 请求头（多 name=value）或 Set-Cookie 响应头（键值 + 属性）。自动去 Cookie:/Set-Cookie: 前缀。",
   params: [],
   run: (t) => parseCookie(t),
@@ -342,7 +350,11 @@ register({
 
 // 3. HTTP Basic 认证（双向）
 register({
-  id: "httpBasicAuth", cat: "text", name: "HTTP Basic 认证",
+  id: "httpBasicAuth",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "text", name: "HTTP Basic 认证",
   desc: "HTTP Basic 认证：encode 把 user:pass 编码为 'Basic <base64>'；decode 把 'Basic xxx' 或裸 base64 还原为 user:pass。",
   params: [],
   encode: (t) => basicAuthEncode(t),
@@ -352,7 +364,11 @@ register({
 
 // 4. data URI 解析/构造（双向）
 register({
-  id: "dataUriParse", cat: "text", name: "Data URI 解析",
+  id: "dataUriParse",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "text", name: "Data URI 解析",
   // encode 方向吃字节（把字节封成 data: URI）；decode 输入是 URI 文本，不吃字节。
   acceptsBytes: true,
   desc: "data URI 双向（文本级协议）：encode 把文本按所选 MIME + 编码方式构造成 data: URI；decode 解析 data: URI 输出 MIME + 内容（二进制/图片自动交回文件）。图片文件还原用「Base64/dataURI 转图片」，通用 Base64 用「Base64」。",
@@ -374,7 +390,11 @@ register({
 
 // 5. magnet 链接解析（run 单向）
 register({
-  id: "magnetParse", cat: "textProcessing", name: "Magnet 链接解析",
+  id: "magnetParse",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"parse"},
+  tags: ["domain:analysis","data:text"], cat: "textProcessing", name: "Magnet 链接解析",
   desc: "解析 magnet:? 链接：xt 精确主题（提取 BTIH 哈希）、dn 显示名、tr Tracker 列表、xl 文件大小等。",
   params: [],
   run: (t) => parseMagnet(t),

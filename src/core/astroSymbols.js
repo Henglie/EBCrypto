@@ -128,7 +128,11 @@ function astroDecode(text, setName) {
 }
 
 register({
-  id: "astroSymbols", cat: "fancy", name: "天文 / 黄道符号",
+  id: "astroSymbols",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:recreation","purpose:transformation","data:text"], cat: "fancy", name: "天文 / 黄道符号",
   desc: "天体与星座英文名 ↔ Unicode 标准符号：planets 档 太阳☉月球☽水星☿金星♀地球♁火星♂…谷神⚳(U+2609/263D/263F/2640/2641/2642…26B3–B6)；zodiac 档 十二宫 ♈–♓(U+2648–2653)；异档符号与未知名称显式报错，非字母字符透传",
   params: [
     { key: "set", label: "符号集", type: "select", default: "planets",

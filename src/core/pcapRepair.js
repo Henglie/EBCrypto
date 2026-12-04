@@ -540,6 +540,10 @@ function pcapRepairRun(text, p) {
 
 register({
   id: "pcapRepair",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"recover"},
+  tags: ["domain:analysis","data:bytes"],
   cat: "analysis",
   name: "pcap 文件修复",
   desc: "诊断+修复损坏 pcap/pcapng：经典 pcap（非法/缺失 magic 按 record 链反推重写、全局头缺失前插标准头、字节序翻转、snaplen/version 修正、incl_len 越界截断）；pcapng 块级保守修复（SHB magic/BOM 重写、SHB 缺失前插、块长首尾失配重写、链断裂自洽重同步，歧义只诊断不补造）。输出修复后 hex",

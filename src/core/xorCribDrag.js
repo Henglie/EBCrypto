@@ -178,6 +178,10 @@ function xorCribDragRun(text, p) {
 // ============================================================
 register({
   id: "xorCribDrag",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography","purpose:analysis","data:bytes"],
   acceptsBytes: true,
   cat: "analysis",
   name: "XOR crib-drag 已知明文拖动",

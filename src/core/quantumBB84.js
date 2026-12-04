@@ -69,6 +69,10 @@ const BASIS_CHAR = (b) => (b ? "×" : "+");
 
 register({
   id: "bb84Qkd",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"simulate"},
+  tags: ["domain:quantum","scope:simulation","purpose:key-generation"],
   family: "quantumSimulation", familyLabel: "bb84Qkd",
   cat: "modern",
   name: "BB84 量子密钥分发仿真",

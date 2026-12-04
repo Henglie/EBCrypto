@@ -138,7 +138,11 @@ function pipDecode(text, system, orientation) {
 }
 
 register({
-  id: "pipNumerals", cat: "radix", name: "点数记数（骰面 / 骨牌）",
+  id: "pipNumerals",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "radix", name: "点数记数（骰面 / 骨牌）",
   desc: "十进制数字串 ↔ 点数(pips)符号：dice 档 1–6 ↔ ⚀⚁⚂⚃⚄⚅(U+2680–2685)，domino 档数字对 0–6 ↔ 横/竖骨牌(U+1F031–61/1F063–93)；非法值(0/7–9、奇数长度、背面、异朝向)显式报错，空白透传",
   params: [
     { key: "system", label: "符号系统", type: "select", default: "dice",

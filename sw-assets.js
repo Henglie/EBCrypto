@@ -1,4 +1,4 @@
-self.__EBCTF_ASSET_REV = "6224e561d30c585c";
+self.__EBCTF_ASSET_REV = "aa6f09a70e1743fc";
 self.__EBCTF_ASSETS = [
   "./",
   "./index.html",
@@ -414,6 +414,7 @@ self.__EBCTF_ASSETS = [
   "./src/core/edu/edu-unified-misc.js",
   "./src/core/edu/edu-xmss-lms.js",
   "./src/core/edu/edu-xwing-family.js",
+  "./src/core/edu/edu-zuc-aead.js",
   "./src/core/edu/eduImages.js",
   "./src/core/edu/edu_amsco.js",
   "./src/core/edu/edu_babylonianNumerals.js",
@@ -973,6 +974,8 @@ self.__EBCTF_ASSETS = [
   "./src/core/zkProofs.js",
   "./src/core/zodiac.js",
   "./src/core/zstegScan.js",
+  "./src/core/zucAead.js",
+  "./src/core/zucAeadOps.js",
   "./src/i18n/desc_supplement_en.js",
   "./src/i18n/desc_supplement_zh.js",
   "./src/i18n/en.js",

@@ -200,7 +200,11 @@ const cca2DecRun = async (_text, p = {}) => {
 // ============ 合并后的双向 op（旧 ntruCca2Encrypt/ntruCca2Decrypt 变别名；核心函数未改） ============
 register({
   cryptoTags: ["scope:education"],
-  id: "ntruCca2", cat: "asym",
+  id: "ntruCca2",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "asym",
   name: "NTRU CCA-2 加解密",
   desc: "NTRU CCA-2 变体双向（hash-based SVES）：encode 的 b 与盲化 r 均由明文哈希确定性派生（同公钥+明文结果可复现）；decode 重算 MGF1-SHA256 与恢复的 b 比对，不一致即拒绝（篡改/异方案密文）。教学演示口径，无官方 KAT，生产请用 ML-KEM；密钥来自「NTRU 密钥生成」",
   params: [

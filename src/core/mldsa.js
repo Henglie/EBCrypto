@@ -920,6 +920,10 @@ function setSummary(s) {
 
 register({
   id: "mldsaKeyGen",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"generateKeyPair"},
+  tags: ["domain:cryptography","purpose:key-generation"],
   family: "mldsa", familyLabel: "keygen",
   cat: "asym",
   name: "ML-DSA 密钥生成",
@@ -951,6 +955,10 @@ register({
 
 register({
   id: "mldsaSign",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"sign"},
+  tags: ["domain:cryptography","purpose:authenticity"],
   acceptsBytes: true,
   family: "mldsa", familyLabel: "sign",
   cat: "asym",
@@ -996,6 +1004,10 @@ register({
 
 register({
   id: "mldsaVerify",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"verify"},
+  tags: ["domain:cryptography","purpose:authenticity"],
   acceptsBytes: true,
   family: "mldsa", familyLabel: "verify",
   cat: "asym",

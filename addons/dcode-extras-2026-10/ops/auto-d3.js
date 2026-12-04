@@ -2608,3 +2608,33 @@ for (const op of OPS) {
  const group = navigationFamilies[key];
  if (group) { op.family = group[0]; op.familyLabel = group[1]; }
 }
+
+// Operation semantic metadata declarations (v1, metadata only).
+const __opSemantics = Object.freeze({
+  "d3-mastermind": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
+  "d3-maze": {"metadataVersion":1,"actionKind":"generate","actionVerbs":{"run":"generate"},"tags":["data:text"]},
+  "d3-missingletters": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
+  "d3-motus": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
+  "d3-palindrome-gen": {"metadataVersion":1,"actionKind":"generate","actionVerbs":{"run":"generate"},"tags":["data:text"]},
+  "d3-passvariants": {"metadataVersion":1,"actionKind":"generate","actionVerbs":{"run":"generate"},"tags":["domain:cryptography","purpose:key-generation","data:text"]},
+  "d3-phrasefilter": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
+  "d3-portmanteau": {"metadataVersion":1,"actionKind":"generate","actionVerbs":{"run":"generate"},"tags":["data:text"]},
+  "d3-random": {"metadataVersion":1,"actionKind":"generate","actionVerbs":{"run":"generate"},"tags":["data:text"]},
+  "d3-readability": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
+  "d3-spellingbee": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
+  "d3-strings": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"extract"},"tags":["domain:forensics","data:text","data:bytes"]},
+  "d3-sudoku-n": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
+  "d3-timedilation": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:mathematics"]},
+  "d3-wordextend": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
+  "d3-wordfind": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
+  "d3-wordorder": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
+  "d3-wordpyramid": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
+  "d3-wordregex": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
+  "d3-wordsearch": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
+  "d3-zodiac": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:mathematics","data:text"]},
+});
+for (const __op of OPS) {
+  const __short = String(__op.id || "").replace(/^dcode-extras-2026-10\//, "");
+  const __d = __opSemantics[__short];
+  if (__d) Object.assign(__op, __d);
+}

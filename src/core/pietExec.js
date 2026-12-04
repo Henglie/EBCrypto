@@ -590,7 +590,11 @@ function imageToCellsFromBytes(bytes, codelSize, opts = {}) {
 
 // ---- 注册 ----
 register({
-  id: "pietExec", cat: "esolang", name: "Piet 执行",
+  id: "pietExec",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"run"},
+  tags: ["domain:programming","purpose:execution","data:image"], cat: "esolang", name: "Piet 执行",
   family: "piet", familyLabel: "run",
   desc: "Piet 图形语言解释器（DP/CC 状态机执行→输出）。支持真图像输入（PNG 拖入/粘贴 base64，codel 尺寸自动探测）与色块网格文本（色码 Rl/Y/Gd/C/B/M + K黑 W白 或 6 位 hex）。执行语义对齐 npiet v1.3；带步数上限、墙钟超时与输出后停顿检测，死循环强制终止并保留已输出内容。",
   params: [

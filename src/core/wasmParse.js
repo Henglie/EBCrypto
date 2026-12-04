@@ -153,12 +153,23 @@ function parseWasm(b) {
         if (nmEnd >= c.length) throw new Error(`WASM 解析失败：import #${k} kind 越界`);
         const kind = c[nmEnd];
         let q2 = nmEnd + 1;
-        if (kind > 3) throw new Error(`WASM 解析失败（偏移 ${contentStart + qb - 1}）：import #${k} 未知 kind ${kind}`);
+        if (kind > 3) throw new Error(`WASM 解析失败（偏移 ${contentStart + nmEnd}）：import #${k} 未知 kind ${kind}`);
         stats.imports.push(`${mod}.${nm} (${KINDS[kind]})`);
-        // kind 后的类型索引/描述按宽度跳过（func: uleb；table/mem/global: 类型描述——此处只展示，不做完整类型树）
+        // kind 后的类型索引/描述按规范宽度跳过（func: uleb；table: reftype(1B)+limits；mem: limits；global: valtype+mutability）
         if (kind === 0) { const [, qa2] = uleb(c, q2, `import #${k} typeidx`); q = qa2; }
-        else if (kind === 3) { q = q2 + 2; } // valtype + mutability
-        else { // table/mem：limits（flags uleb + min + [max]）
+        else if (kind === 1) {
+          if (q2 >= c.length) throw new Error(`WASM 解析失败：import #${k} table reftype 越界`);
+          const [flags, qa2] = uleb(c, q2 + 1, `import #${k} table limits flags`);
+          let qq = qa2;
+          const [, qa3] = uleb(c, qq, "table limits min"); qq = qa3;
+          if (flags & 1) { const [, qa4] = uleb(c, qq, "table limits max"); qq = qa4; }
+          q = qq;
+        }
+        else if (kind === 3) {
+          if (q2 + 2 > c.length) throw new Error(`WASM 解析失败：import #${k} globaltype 越界`);
+          q = q2 + 2;
+        }
+        else { // mem：limits（flags uleb + min + [max]）
           const [flags, qa2] = uleb(c, q2, `import #${k} limits flags`);
           let qq = qa2;
           const [, qa3] = uleb(c, qq, "limits min"); qq = qa3;
@@ -221,6 +232,10 @@ function parseWasm(b) {
 
 register({
   id: "wasmParse",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"parse"},
+  tags: ["domain:file-format","purpose:inspection","data:bytes"],
   cat: "filefmt",
   name: "WASM 结构解析",
   desc: "WebAssembly 二进制结构解析（W3C 规范 §5 Binary Format，只解析展示不反编译不执行）：magic/version、逐 section（id/偏移/大小，custom 段解 name 子节）、type 签名、import/export 清单（模块.名字/kind/索引）、memory/table/起始函数。LEB128 严格校验（截断/越界/section 顺序违规显式报错）。输入 wasm 文件字节或 hex",

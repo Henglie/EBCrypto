@@ -19,6 +19,10 @@ async function mods() {
 
 register({
   id: "cssSelector",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"inspect"},
+  tags: ["domain:programming","purpose:inspection","data:text"],
   cat: "textProcessing",
   io: "text",
   name: "CSS 选择器",

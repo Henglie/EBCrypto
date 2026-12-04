@@ -1,4 +1,4 @@
-self.__EBCTF_PACK_REV = "wasm:5f416c08,fonts:6adb1f38,locales:b251b565,edu-en:ae0f702a,ocr:33614b92";
+self.__EBCTF_PACK_REV = "wasm:5f416c08,fonts:6adb1f38,locales:b251b565,edu-en:7b60a9be,ocr:33614b92";
 self.__EBCTF_PACKS = [
   {
     "id": "wasm",
@@ -63,8 +63,8 @@ self.__EBCTF_PACKS = [
   },
   {
     "id": "edu-en",
-    "rev": "ae0f702a",
-    "bytes": 1492364,
+    "rev": "7b60a9be",
+    "bytes": 1497937,
     "entries": [
       "/src/core/edu-en/edu-model-tokenizer.en.js",
       "/src/core/edu-en/edu-ana-crypto-new.en.js",
@@ -180,6 +180,7 @@ self.__EBCTF_PACKS = [
       "/src/core/eduContent.en.js",
       "/src/core/edu-en/edu-openssl.en.js",
       "/src/core/edu-en/edu-sssefs.en.js",
+      "/src/core/edu-en/edu-zuc-aead.en.js",
       "/src/core/edu-en/edu-supplement-a.en.js",
       "/src/core/edu-en/edu-supplement-b.en.js"
     ]

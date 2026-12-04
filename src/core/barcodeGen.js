@@ -446,6 +446,10 @@ async function barcodeRun(input, p = {}) {
 
 register({
   id: "barcodeGen",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"construct"},
+  tags: ["domain:image","purpose:generation"],
   cat: "image",
   name: "条码生成（1D/2D 八符号）",
   desc: "非 QR 条码生成：Code128（自动 B/C 码表 + mod-103 校验字符）、EAN-13、UPC-A、Code39、ITF-14（均自动补/验校验位）、DataMatrix、PDF417、Aztec（任意文本含中文）。auto 档 12/13 位纯数字走 EAN-13，其余走 Code128。输出 PNG（含静区），参数 0/留空=按符号默认。内核 bwip-js 4.11.4 / BWIPP 2026-05-28（双 MIT），可配合扫码功能读回验证",

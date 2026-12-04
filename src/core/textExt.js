@@ -590,21 +590,33 @@ function asciiControlRun(text, p) {
 
 // ============ 注册 ============
 register({
-  id: "utf7", cat: "text", name: "UTF-7 编码",
+  id: "utf7",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "text", name: "UTF-7 编码",
   desc: "RFC 2152（+...- 修改 base64，UTF-16BE）",
   encode: utf7Encode, decode: utf7Decode,
   detect: (t) => (/\+[A-Za-z0-9+\/]+-/.test(t) ? 0.4 : 0),
 });
 
 register({
-  id: "punycode", cat: "text", name: "Punycode (IDN)",
+  id: "punycode",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "text", name: "Punycode (IDN)",
   desc: "RFC 3492 国际化域名（xn-- 前缀，按 . 分段）",
   encode: punycodeEncode, decode: punycodeDecode,
   detect: (t) => (/xn--[A-Za-z0-9-]+/i.test(t) ? 0.5 : 0),
 });
 
 register({
-  id: "jsHex", cat: "text", name: "JS Hex 转义",
+  id: "jsHex",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"], cat: "text", name: "JS Hex 转义",
   desc: "\\xXX 字节转义（与 \\uXXXX 不同，按字节非字符）",
   params: [
     { key: "mode", label: "encode 模式", type: "select", default: "nonascii",
@@ -621,20 +633,32 @@ register({
 });
 
 register({
-  id: "mixHexOctBin", cat: "textProcessing", name: "混排进制解码",
+  id: "mixHexOctBin",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:encoding","data:text"], cat: "textProcessing", name: "混排进制解码",
   desc: "0x/0b/0o/0d 前缀混排数字串解码为字符",
   run: mixHexOctBinRun,
 });
 
 register({
-  id: "hexReverse", cat: "text", name: "Hex 字节内反转",
+  id: "hexReverse",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "text", name: "Hex 字节内反转",
   desc: "每两位 hex 组内互换（1a2b → a1b2，自反）",
   encode: hexReverse, decode: hexReverse,
   detect: (t) => (/^[0-9a-fA-F\s]+$/.test(t) && t.replace(/\s/g, "").length % 2 === 0 ? 0.2 : 0),
 });
 
 register({
-  id: "leetSpeak", cat: "text", name: "Leet Speak (1337)",
+  id: "leetSpeak",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text","scope:esoteric"], cat: "text", name: "Leet Speak (1337)",
   desc: "经典 1337 字母替换（A→4, E→3, O→0 等）",
   encode: leetEncode, decode: leetDecode,
   // 双向替换对任意文本都能“解码”出噪声，不进一键解码/穷举/magic 自动池（手动运行仍可）。
@@ -642,7 +666,11 @@ register({
 });
 
 register({
-  id: "netbios", cat: "text", name: "NetBIOS 编码",
+  id: "netbios",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "text", name: "NetBIOS 编码",
   desc: "半字节 + A 偏移（每字节拆 4 位 + 'A'）",
   // encode 方向吃字节（半字节映射定义在字节上）；decode 输入是 A-P 文本，不吃字节。
   acceptsBytes: true,
@@ -651,7 +679,11 @@ register({
 });
 
 register({
-  id: "caretMdecode", cat: "text", name: "Caret/M 控制字符",
+  id: "caretMdecode",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "text", name: "Caret/M 控制字符",
   desc: "^X = Ctrl+X（& 0x1F），M-X = Meta-X（| 0x80）",
   // encode 方向吃字节（Caret/M 记法定义在字节上）；decode 输入是 ^X/M-X 文本，不吃字节。
   acceptsBytes: true,
@@ -660,13 +692,21 @@ register({
 });
 
 register({
-  id: "natoAlphabet", cat: "text", name: "NATO 音标字母",
+  id: "natoAlphabet",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text","scope:linguistics"], cat: "text", name: "NATO 音标字母",
   desc: "北约音标字母表（A→Alpha, B→Bravo, ...）",
   encode: natoEncode, decode: natoDecode,
 });
 
 register({
-  id: "asciiControl", cat: "textProcessing", name: "ASCII 控制字符",
+  id: "asciiControl",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:encoding","data:text"], cat: "textProcessing", name: "ASCII 控制字符",
   desc: "控制字符名称 ↔ ASCII 值 + Unicode 符号",
   params: [
     { key: "mode", label: "模式", type: "select", default: "name",

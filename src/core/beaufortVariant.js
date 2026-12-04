@@ -72,7 +72,11 @@ function variantRun(text, key, chars, decode) {
 }
 
 register({
-  id: "beaufortVariant", cat: "classic", name: "变体 Beaufort",
+  id: "beaufortVariant",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "变体 Beaufort",
   desc: "变体 Beaufort（Beaufort 德意志变体）：c = p − k（mod 26），加密=维吉尼亚解密、解密=维吉尼亚加密；非自反（与自反的标准 Beaufort 互为镜像方向）",
   params: [
     { key: "key", label: "密钥", type: "text", default: "CLE", placeholder: "字母密钥，如 CLE" },

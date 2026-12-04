@@ -192,6 +192,10 @@ function xwingDecapsBytes(sk, ct) {
 
 register({
   id: "xwingKeyGen",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"generateKeyPair"},
+  tags: ["domain:post-quantum","purpose:key-agreement","scope:hybrid","data:text"],
   family: "xwing", familyLabel: "keygen",
   cat: "asym",
   name: "X-Wing 密钥生成",
@@ -224,6 +228,10 @@ register({
 
 register({
   id: "xwingEncaps",
+  metadataVersion: 1,
+  actionKind: "derive",
+  actionVerbs: {"run":"derive"},
+  tags: ["domain:post-quantum","purpose:key-agreement","scope:hybrid","data:text"],
   family: "xwing", familyLabel: "encaps",
   cat: "asym",
   name: "X-Wing 封装",
@@ -255,6 +263,10 @@ register({
 
 register({
   id: "xwingDecaps",
+  metadataVersion: 1,
+  actionKind: "derive",
+  actionVerbs: {"run":"derive"},
+  tags: ["domain:post-quantum","purpose:key-agreement","scope:hybrid","data:text"],
   family: "xwing", familyLabel: "decaps",
   cat: "asym",
   name: "X-Wing 解封装",

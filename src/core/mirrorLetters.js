@@ -72,6 +72,10 @@ function mirrorDecode(text) { return applyMap(text, MIRROR_UNMAP); }
 
 register({
   id: "mirrorLetters",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"],
   cat: "fancy",
   name: "镜像字母",
   desc: "拉丁字母 ↔ 水平镜像 Unicode 字形（A↔A、b↔d、a→ɒ、E→Ǝ…；()[]{}<>/\\ 五对为本工具约定的水平镜像对，非 Unicode Bidi_Mirrored 属性；数字不映射），双向严格互逆",

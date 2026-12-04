@@ -202,6 +202,10 @@ function balloonRun(text, p = {}) {
 
 register({
   id: "balloon",
+  metadataVersion: 1,
+  actionKind: "derive",
+  actionVerbs: {"run":"derive"},
+  tags: ["domain:cryptography","purpose:derivation"],
   cat: "hash",
   name: "Balloon 密钥派生",
   desc: "Balloon 内存硬口令 KDF（Boneh/Corrigan-Gibbs/Schechter 2016，SHA-256 实例）：盐参与伪随机访问模式（原版设计），delta=3 伪随机块混入。抗 GPU/ASIC 暴力。参数 sCost（空间块数）/tCost（轮数）/delta。",
