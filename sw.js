@@ -1,9 +1,9 @@
-// BUILD-STAMP: 7f74247a76d3be00
+// BUILD-STAMP: 893e8a11bcfa0dec
 importScripts("./sw-assets.js", "./sw-packs.js");
 
 // The asset generator synchronizes BUILD-STAMP with the resource revision.
 
-const APP_VERSION = "0.1.16";
+const APP_VERSION = "0.2.0-beta";
 const CACHE_PREFIX = "ebctf-shell-";
 const CACHE_NAME = `${CACHE_PREFIX}${APP_VERSION}-${self.__EBCTF_ASSET_REV}`;
 const ASSETS = self.__EBCTF_ASSETS;

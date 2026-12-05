@@ -2,7 +2,7 @@
 
 把恒烈CTF编码工具箱的能力（列分类 / 列 op / 查参数 / 智能识别 / 跑 op / 一键智能解码）暴露成 MCP 工具，供支持 MCP 的 AI 客户端（Claude Desktop、Cline 等）调用。全程本地进程，零外发。
 
-server 版本 `0.1.16`，对外可见 op 998 个。`ebctf_list_categories` 列出 28 个功能分类（注册表 `CATEGORIES` 共 29 项，含 `home` 首页；首页不计入功能分类）。
+server 版本 `0.2.0-beta`，对外可见 op 998 个。`ebctf_list_categories` 列出 28 个功能分类（注册表 `CATEGORIES` 共 29 项，含 `home` 首页；首页不计入功能分类）。
 
 > **安全**：建议使用 Node ≥ 26.5.1（或 24.18.1 / 22.23.2）。stdio 模式默认隐藏 JSFuck / JJEncode；显式开启 `--unsafe` 会允许执行输入代码。HTTP 模式始终拒绝 JS 执行、本机桥/进程操作和工作区逃逸，不受请求参数提权。服务仅监听回环，不作为公网多用户后端；默认无令牌不代表能够阻止本机恶意软件。
 
