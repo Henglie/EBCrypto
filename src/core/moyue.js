@@ -118,6 +118,10 @@ function moyueDecode(text, params = {}) {
 // ============================================================
 register({
   id: "moyue",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"],
   cat: "cn",
   name: "魔曰",
   desc: "Abracadabra 中文版（文言仿真 / 传统两模式，AES-256-CTR + 压缩 + 字表替换，需密钥）",

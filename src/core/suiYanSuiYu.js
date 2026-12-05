@@ -161,6 +161,10 @@ function detectSuiYanSuiYu(t) {
 // ============================================================
 register({
   id: "suiYanSuiYu",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text","scope:esoteric"],
   cat: "cn",
   name: "随言随语",
   desc: "字符 ord 转 4 进制 → 字典映射 + 长度前缀（cn 花式编码）",

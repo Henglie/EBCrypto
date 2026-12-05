@@ -26,11 +26,17 @@
  * { key, label, type: 'text'|'number'|'select'|'bool', default, options?, placeholder? }
  */
 
+import { getCryptoTraits } from "./cryptoTraits.js";
+import { validateOperationMetadata } from "./operationMetadata.js";
+import { ioPresentationDeclaration } from './ioPresentation.js';
+import { guardSmOpHandlers } from "./smModuleGate.js";
+
 // ---- 分类定义（左侧菜单分组，顺序即显示顺序） ----
 export const CATEGORIES = [
   { id: "home",    name: "首页 · 一把梭", icon: "bolt",           pinned: true },
   { id: "base",    name: "Base 系列",     icon: "tag" },
   { id: "text",    name: "文本 / 传输编码", icon: "translate" },
+  { id: "textProcessing", name: "文本处理", icon: "text_fields" },
   { id: "fancy",   name: "花式 / CTF 编码", icon: "auto_awesome" },
   { id: "esolang", name: "深奥编程语言", icon: "terminal" },
   { id: "cn",      name: "中文 / 本土编码", icon: "language" },
@@ -38,6 +44,9 @@ export const CATEGORIES = [
   { id: "block",   name: "现代密码·分组",   icon: "grid_view" },
   { id: "stream",  name: "现代密码·流",     icon: "waves" },
   { id: "asym",    name: "现代密码·非对称", icon: "key" },
+  { id: "zeroKnowledge", name: "零知识证明", icon: "verified_user" },
+  { id: "lattice", name: "现代密码·格密码", icon: "grid_view" },
+  { id: "postQuantum", name: "现代密码·后量子", icon: "vpn_key" },
   { id: "modern",  name: "现代密码·其他",   icon: "lock" },
   { id: "hash",    name: "哈希 / 校验",    icon: "fingerprint" },
   { id: "radix",   name: "进制 / 字符集",  icon: "calculate" },
@@ -55,14 +64,61 @@ export const CATEGORIES = [
   // 本地桥 4 个外部 exe 工具并入文件隐写并保留 requiresBridge（EXE 徽章）。
   { id: "stegoText", name: "文本隐写",     icon: "visibility_off" },
   { id: "stegoFile", name: "文件隐写",     icon: "visibility_off" },
+  { id: "teaching", name: "教学演示", icon: "history_edu" },
 ];
 
 // 注册表本体。各算法模块 import register 往里塞。
 export const OPS = [];
 const _byId = new Map();
 
+// 参数 label 的 i18n：core 不 import i18n，运行期通过 main 暴露的 window.__ebctfT 取值。
+// 参数声明写 labelKey（如 "op.xorBrute.param.keyLength"），label 保留中文作兜底；
+// 语言切换后 renderParam 重新读 d.label 时自动取当前语言，无需重建 op。
+function resolveParamLabel(def) {
+  const key = def && def.labelKey;
+  if (typeof key !== "string" || !key) return def && def.label;
+  try {
+    const tt = typeof window !== "undefined" ? window.__ebctfT : null;
+    if (typeof tt === "function") {
+      const s = tt(key);
+      if (s != null && s !== key) return s;
+    }
+  } catch { /* 非 UI 环境（node/worker）忽略 */ }
+  return def.label;
+}
+
+/** 把参数/选项的 label 变成随当前语言读取的 accessor；label 原值作为兜底。 */
+function bindParamLabel(def) {
+  if (!def || typeof def !== "object" || typeof def.labelKey !== "string" || !def.labelKey) return;
+  let fallback = def.label;
+  try {
+    Object.defineProperty(def, "label", {
+      configurable: true,
+      enumerable: true,
+      get() { return resolveParamLabel({ labelKey: def.labelKey, label: fallback }); },
+      set(v) { fallback = v; },
+    });
+  } catch { /* 冻结对象等场景保持静态 label */ }
+}
+
+function bindParamLabels(params) {
+  for (const d of params || []) {
+    bindParamLabel(d);
+    for (const o of d && d.options || []) bindParamLabel(o);
+  }
+}
+
 // 合法分类 id 集合（cat 校验用）。CATEGORIES 是单一真相源。
 const _catIds = new Set(CATEGORIES.map((c) => c.id));
+
+// Educational scope is an explicit author declaration, independent from the
+// operation name, cryptographic domain and available execution directions.
+function applyTeachingCategory(op) {
+  if (CATEGORIES.find(category => category.id === op.cat)?.plugin) return;
+  if ([...(op.cryptoTags || []), ...(op.tags || [])].some(tag => tag === 'scope:education' || tag === 'scope:simulation')) {
+    op.cat = 'teaching';
+  }
+}
 
 /** 取第一个非 registry/registerAll 的调用方模块 URL（文件不带 :行:列）。失败返回 null。 */
 function callerModuleUrl() {
@@ -85,6 +141,8 @@ export function seedStub(stub) {
   if (!stub || typeof stub.id !== "string" || !stub.id) {
     throw new Error(`stub 必须有非空字符串 id`);
   }
+  validateOperationMetadata(stub, { stub: true });
+  ioPresentationDeclaration(stub, { stub: true });
   // 真实 op 已先注册（如工具按序加载、Worker 全量路径）→ 无需 stub，静默跳过（任意加载序安全）
   const existed = _byId.get(stub.id);
   if (existed && !existed.__stub) return existed;
@@ -92,7 +150,9 @@ export function seedStub(stub) {
   if (!_catIds.has(stub.cat)) {
     throw new Error(`stub ${stub.id} 的 cat "${stub.cat}" 不在 CATEGORIES 中`);
   }
-  const op = { __stub: true, ...stub, params: stub.params || [] };
+  const op = { __stub: true, ...stub, ...getCryptoTraits(stub.id), params: stub.params || [] };
+  validateOperationMetadata(op);
+  applyTeachingCategory(op);
   _byId.set(op.id, op);
   OPS.push(op);
   return op;
@@ -103,6 +163,11 @@ export function register(op) {
   if (!op || typeof op.id !== "string" || !op.id) {
     throw new Error(`op 必须有非空字符串 id`);
   }
+  validateOperationMetadata(op);
+  ioPresentationDeclaration(op);
+  Object.assign(op, getCryptoTraits(op.id));
+  validateOperationMetadata(op);
+  applyTeachingCategory(op);
  // 惰载 stub 升级：开机播种的 __stub 占位（仅元数据）被真实 op 原位替换。
  // 数组位置保持 stub 序（= registerAll 注册序），UI 列表序与 eager 态一致；
  // detect 四件套在 S1 求值期已对 stub 打过补丁，升级时合并保留，免除重放时序问题。
@@ -112,6 +177,7 @@ export function register(op) {
       throw new Error(`op ${op.id} 的 cat "${op.cat}" 不在 CATEGORIES 中`);
     }
     op.params = op.params || [];
+    bindParamLabels(op.params); guardSmOpHandlers(op);
     if (stub.detect && op.detect === undefined) op.detect = stub.detect;
    // 权威源码 URL 注入必须与完整 register 路径一致——懒载升级分支此前漏了这一步，
    // 导致全部懒载 op 无 sourceFile、「权威源码」面板静默空白（2026-10-12 恒烈真机发现）。
@@ -154,6 +220,7 @@ export function register(op) {
       throw new Error(`op ${op.id} 的参数 ${d.key} 误写了 def，应为 default`);
     }
   }
+  bindParamLabels(op.params); guardSmOpHandlers(op);
   _byId.set(op.id, op);
   OPS.push(op);
   return op;
@@ -162,14 +229,69 @@ export function register(op) {
 // 旧 op id 兼容映射：id 撤销后，深链（#/op=）/收藏（localStorage ebctf_favorites）/
 // 配方（recipes.js）里的旧 id 仍解析到承接 op。先例：hexView 深链迁移、
 // C7-QR qrDecodeReport 并入 qrDecode。
-const LEGACY_OP_IDS = { qrParse: "qrScanImage" };
+// xiangyueEnc：算法文件加载后由 registerAlias 接管（保留「run = 加密」的旧行为）；
+// 加载前按本表落到承接算法的占位，供惰载定位源文件。
+const LEGACY_OP_IDS = {
+  qrParse: "qrScanImage", xiangyueEnc: "xiangyue",
+  brainlollerEncode: "brainloller", brainlollerDecode: "brainloller",
+  braincopterEncode: "braincopter", braincopterDecode: "braincopter",
+  jweEncrypt: "jweCipher", jweDecrypt: "jweCipher",
+  ntruEncrypt: "ntru", ntruDecrypt: "ntru",
+  chinesecode: "scoutStick",
+  hqcEncrypt: "hqc", hqcDecrypt: "hqc",
+  ntruCca2Encrypt: "ntruCca2", ntruCca2Decrypt: "ntruCca2",
+  bzip2Enc: "bzip2Dec", lz4Compress: "lz4Dec",
+};
 
-export function getOp(id) {
-  return _byId.get(id) || (LEGACY_OP_IDS[id] && _byId.get(LEGACY_OP_IDS[id])) || undefined;
+// 旧 id 别名：能被 getOp 取到并执行，但不进 OPS（列表 / 搜索 / 计数 / 一键解码都看不到）。
+const _aliases = new Map();
+
+/**
+ * 登记一个旧 id 别名。alias = { id, aliasOf, dir?, name?, params?, run?/encode?/decode? }。
+ * 未给的元数据沿用承接算法；dir 表示界面打开该旧 id 时应切到承接算法的哪个方向。
+ */
+export function registerAlias(alias) {
+  if (!alias || typeof alias.id !== "string" || !alias.id || typeof alias.aliasOf !== "string" || !alias.aliasOf) {
+    throw new Error("别名必须有非空字符串 id 与 aliasOf");
+  }
+  validateOperationMetadata(alias);
+  ioPresentationDeclaration(alias);
+  const target = _byId.get(alias.aliasOf);
+  if (!target || target.__stub) throw new Error(`别名 ${alias.id} 的承接算法未注册: ${alias.aliasOf}`);
+  const existed = _byId.get(alias.id);
+  if (existed && !existed.__stub) throw new Error(`别名 id 与已注册算法冲突: ${alias.id}`);
+  if (_aliases.has(alias.id)) throw new Error(`重复登记别名: ${alias.id}`);
+  if (!alias.run && !alias.encode && !alias.decode) throw new Error(`别名 ${alias.id} 必须至少有 encode / decode / run 之一`);
+  const { aliasOf, dir, ...rest } = alias;
+  const op = { cat: target.cat, name: target.name, desc: target.desc, noAuto: target.noAuto, acceptsBytes: target.acceptsBytes,
+    sourceFile: target.sourceFile, ...rest, params: alias.params || [], __aliasOf: { id: aliasOf, dir: dir || null } };
+  // Aliases retain their own execution shape. Do not copy canonical verbs onto
+  // an old run-only adapter without an explicit declaration for that adapter.
+  validateOperationMetadata(op);
+  applyTeachingCategory(op);
+  bindParamLabels(op.params); guardSmOpHandlers(op);
+  if (existed) { // Validation must succeed before replacing a legacy lazy stub.
+    const i = OPS.indexOf(existed);
+    if (i >= 0) OPS.splice(i, 1);
+    _byId.delete(alias.id);
+  }
+  _aliases.set(op.id, op);
+  return op;
 }
 
-export function opsByCat(catId) {
-  return OPS.filter((o) => o.cat === catId);
+/** 旧 id → 现用 id（不是旧 id 时原样返回）。 */
+export function canonicalOpId(id) {
+  if (_byId.has(id) && !_aliases.has(id) && !LEGACY_OP_IDS[id]) return id;
+  const alias = _aliases.get(id);
+  return (alias && alias.__aliasOf.id) || LEGACY_OP_IDS[id] || id;
+}
+
+export function getOp(id) {
+  return _aliases.get(id) || _byId.get(id) || (LEGACY_OP_IDS[id] && _byId.get(LEGACY_OP_IDS[id])) || undefined;
+}
+
+export function opsByCat(catId, { includeReferences = false } = {}) {
+  return OPS.filter((o) => o.cat === catId && (includeReferences || !o.referenceOnly));
 }
 
 // ============ 算法族（产品负责人 2026-09-03 拍板）============
@@ -199,16 +321,24 @@ export const FAMILY_NAMES = {
   ed448: "Ed448",
   x448: "X448",
   gost: "GOST 签名",
-  railfence: "Rail Fence",
+  railfence: "栅栏密码",
+  lz: "LZ 家族",
   bzip2: "bzip2",
   falcon: "Falcon / FN-DSA",
   jws: "JWS",
   jwe: "JWE",
   paseto: "PASETO",
   sm2: "SM2 国密",
+  smAttacks: "国密攻击 / SM · ZUC",
+  quantumSimulation: "量子仿真 / Quantum",
+  sstv: "SSTV",
+  piet: "Piet",
+  malbolge: "Malbolge",
   paillier: "Paillier 同态",
   dsa: "DSA",
   schnorr: "Schnorr",
+  schnorrZk: "Schnorr ZK",
+  dleqZk: "DLEQ",
   ed25519: "Ed25519",
   x25519: "X25519",
   sm9: "SM9 国密标识",
@@ -359,6 +489,7 @@ export function addCategory(cat) {
   if (_catIds.has(cat.id)) return CATEGORIES.find((c) => c.id === cat.id);
   // plugin: true 让 UI 把动态分类归入「插件算法」分区（内置分类无此标记）。
   const rec = { id: cat.id, name: cat.name || cat.id, icon: cat.icon || "extension", plugin: true };
+  // Educational demonstrations close the built-in section; extensions follow.
   CATEGORIES.push(rec);
   _catIds.add(cat.id);
   return rec;

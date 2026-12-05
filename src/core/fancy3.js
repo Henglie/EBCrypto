@@ -514,6 +514,7 @@ register({
 
 register({
   id: "malbolge", cat: "esolang", name: "Malbolge 识别", desc: "深奥语言装载形式检查（忽略空白，按位置校验指令；仅识别不执行）",
+  family: "malbolge", familyLabel: "identify",
   run: malbolgeRun,
   detect: text => { const result = malbolgeInspect(text); return result.ok && result.length >= 20 ? 0.2 : 0; },
 });

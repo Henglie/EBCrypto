@@ -8,8 +8,19 @@
 import { register } from "./registry.js";
 import { asmDisasmRun } from "./asmDisasm.js";
 
+/** 取 acceptsBytes 真字节通道（params.rawBytes）；无则 null，并归一化为 Uint8Array。 */
+function rawBytesOf(p) {
+  const b = p && p.rawBytes;
+  if (b == null) return null;
+  return b instanceof Uint8Array ? b : new Uint8Array(b);
+}
+
 register({
   id: "disasmX86",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"inspect"},
+  tags: ["domain:forensics","purpose:inspection","data:bytes"],
   cat: "forensic",
   name: "反汇编 x86",
   desc: "把 x86 / x86-64 机器码反汇编为汇编；输入 hex/base64，可选 Intel/AT&T 语法与起始地址。复用内置 Capstone wasm，零外发",
@@ -28,10 +39,11 @@ register({
     ] },
     { key: "base", label: "起始地址", type: "number", default: 0 },
   ],
+  acceptsBytes: true,
   async run(text, p) {
     return asmDisasmRun({
       text,
-      rawBytes: p.rawBytes,
+      rawBytes: rawBytesOf(p),
       params: { arch: p.arch, syntax: p.syntax, enc: p.enc, base: p.base },
     });
   },

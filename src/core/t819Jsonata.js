@@ -13,10 +13,14 @@ async function jsonata() {
 
 register({
   id: "jsonataQuery",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"inspect"},
+  tags: ["domain:data","purpose:query","data:text"],
   cat: "data",
   io: "text",
   name: "Jsonata 查询",
-  desc: "用 Jsonata 表达式查询和转换 JSON 数据，输出 JSON 字符串（CyberChef #243）",
+  desc: "用 Jsonata 表达式查询和转换 JSON 数据，输出 JSON 字符串",
   params: [{ key: "query", label: "查询表达式", type: "text", default: "string" }],
   async run(text, p) {
     const query = String(p && p.query != null ? p.query : "string");

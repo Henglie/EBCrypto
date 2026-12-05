@@ -37,6 +37,7 @@ import {
   is7z, parse7zHeader, run7zWasm, sevenZipWasmAvailable,
 } from "./sevenzip.js";
 import { bz2Decompress } from "./compressExt2.js";
+import { isLimitError } from "./limitGuard.js";
 
 // ============================================================
 // 字节小工具（仅 façade 层渲染用，算法复用 compress/sevenzip）
@@ -264,7 +265,7 @@ async function tryStreamDecompress(bytes, magicName) {
 async function render7zWasmTry(bytes, p, lines, fmtLabel) {
   const mode = (p && p.sevenZipMode) || "list";
   const password = (p && p.password) || "";
-  const res = await run7zWasm(bytes, { extract: mode === "extract", password });
+  const res = await run7zWasm(bytes, { extract: mode === "extract", password, params: p });
   if (res === null) {
     lines.push("");
     lines.push("--- " + fmtLabel + " 列表 / 解压能力 ---");
@@ -341,8 +342,8 @@ async function archiveUnifiedReport(text, p) {
       if (r.ok) {
         lines.push("✓ 解压成功: " + r.out.length + " 字节");
         const rr = bytesToOutput(r.out);
-        const preview = rr.text.length > 500 ? rr.text.slice(0, 500) + " …(截断)" : rr.text;
-        lines.push("内容(" + rr.mode + "): " + preview.replace(/\n/g, "\n  "));
+        lines.push("内容(" + rr.mode + "): " + rr.text.replace(/\n/g, "\n  "));
+        return withProductFiles(lines, [{ name: "decompressed.bin", mime: "application/octet-stream", bytes: r.out }]);
       } else {
         lines.push("✗ 解压失败: " + r.error);
       }
@@ -371,8 +372,8 @@ async function archiveUnifiedReport(text, p) {
     if (r.ok) {
       lines.push("✓ 解压成功: " + r.out.length + " 字节");
       const rr = bytesToOutput(r.out);
-      const preview = rr.text.length > 500 ? rr.text.slice(0, 500) + " …(截断)" : rr.text;
-      lines.push("内容(" + rr.mode + "): " + preview.replace(/\n/g, "\n  "));
+      lines.push("内容(" + rr.mode + "): " + rr.text.replace(/\n/g, "\n  "));
+      return withProductFiles(lines, [{ name: "decompressed.bin", mime: "application/octet-stream", bytes: r.out }]);
     } else {
       lines.push("✗ 解压失败: " + r.error);
     }
@@ -386,16 +387,16 @@ async function archiveUnifiedReport(text, p) {
     lines.push("");
     lines.push("--- 解压 (bzip2 纯 JS) ---");
     let out = null, berr = "";
-    try { out = new Uint8Array(bz2Decompress(bytes)); } catch (e) { berr = (e && e.message) ? e.message : String(e); }
+    try { out = new Uint8Array(bz2Decompress(bytes, p)); } catch (e) { if (isLimitError(e)) throw e; berr = (e && e.message) ? e.message : String(e); }
     if (out && out.length > 0) {
       lines.push("✓ 解压成功: " + out.length + " 字节");
       const rr = bytesToOutput(out);
-      const preview = rr.text.length > 500 ? rr.text.slice(0, 500) + " …(截断)" : rr.text;
-      lines.push("内容(" + rr.mode + "): " + preview.replace(/\n/g, "\n  "));
+      lines.push("内容(" + rr.mode + "): " + rr.text.replace(/\n/g, "\n  "));
+      return withProductFiles(lines, [{ name: "decompressed.bin", mime: "application/octet-stream", bytes: out }]);
     } else {
       lines.push("✗ 纯 JS 解压失败: " + (berr || "输出为空"));
      // 纯 JS 失败（如非标准流）再试 7z-wasm
-      const res = await run7zWasm(bytes, { extract: true, name: "in.bz2" });
+      const res = await run7zWasm(bytes, { extract: true, name: "in.bz2", params: p });
       if (res && res.ok && res.files.length) {
         const files = toProductFiles(res.files);
         lines.push("");
@@ -476,7 +477,7 @@ async function archiveUnifiedReport(text, p) {
     lines.push("--- 7z 列表 / 解压能力 ---");
     const mode = (p && p.sevenZipMode) || "list";
     const password = (p && p.password) || "";
-    const res = await run7zWasm(bytes, { extract: mode === "extract", password });
+    const res = await run7zWasm(bytes, { extract: mode === "extract", password, params: p });
     let files = [];
     if (res === null) {
  // wasm 缺失降级
@@ -552,6 +553,11 @@ const INPUT_ENC_PARAM = {
 // ============================================================
 register({
   id: "archiveUnified",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"analyze"},
+  actionModes: [{"when":{"sevenZipMode":"list"},"verbs":{"run":"analyze"}},{"when":{"sevenZipMode":"extract"},"verbs":{"run":"extract"},"actionKind":"transform"}],
+  tags: ["domain:forensics","purpose:analysis","data:bytes"],
   cat: "archive",
   name: "压缩 / 归档归一分析",
   desc: "自动识别 gzip/zlib/bzip2/zip/rar/7z/tar/xz → 列结构 → 能解则解（gzip/zlib/bzip2 纯 JS；zip 含伪加密检测；rar/tar/xz/7z 走 7z-wasm 降级）",

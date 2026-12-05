@@ -619,3 +619,32 @@ export const COVERAGE_STATS = (() => {
     },
   };
 })();
+
+// Reference-only navigation retains the old callable lookup for saved clients.
+const departmentReference = OPS.find(op => op.id.endsWith("e1-dept-fr"));
+if (departmentReference) {
+ departmentReference.referenceOnly = true; departmentReference.noAuto = true;
+ departmentReference.referenceTable = {
+  title: {zh:"法国省份与海外集体",en:"French Departments and Overseas Collectivities"},
+  caption: {zh:"内置编号、名称与类别对照，共109条；省份与海外集体按类别分别标明。",en:"109 built-in code and name entries, with departments and overseas collectivities distinguished by type."},
+  columns: [{zh:"编号",en:"Code"},{zh:"名称",en:"Name"},{zh:"类别",en:"Type"}], rows: DEPTS.map(d => deptLine(d).split("\t"))
+ };
+}
+
+// Operation semantic metadata declarations (v1, metadata only).
+const __opSemantics = Object.freeze({
+  "e1-antipodal": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:geography","purpose:calculation","math:geometry"]},
+  "e1-azimuth": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:geography","purpose:calculation","math:geometry"]},
+  "e1-cesar-progressif": {"metadataVersion":1,"actionKind":"cipher","actionVerbs":{"encode":"encrypt","decode":"decrypt"},"tags":["domain:cryptography","purpose:confidentiality"]},
+  "e1-compass-route": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:geography","purpose:calculation"]},
+  "e1-dept-fr": {"metadataVersion":1,"actionKind":"identify","actionVerbs":{"run":"identify"},"tags":["domain:geography","purpose:identification"]},
+  "e1-geo-calc": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:geography","purpose:calculation","math:geometry"]},
+  "e1-haversine": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:geography","purpose:calculation","math:geometry"]},
+  "e1-mult-vigenere": {"metadataVersion":1,"actionKind":"cipher","actionVerbs":{"encode":"encrypt","decode":"decrypt"},"tags":["domain:cryptography","purpose:confidentiality"]},
+  "e1-webdings": {"metadataVersion":1,"actionKind":"codec","actionVerbs":{"encode":"encode","decode":"decode"},"tags":["domain:information","purpose:transformation","data:text"]},
+});
+for (const __op of OPS) {
+  const __short = String(__op.id || "").replace(/^dcode-extras-2026-10\//, "");
+  const __d = __opSemantics[__short];
+  if (__d) Object.assign(__op, __d);
+}

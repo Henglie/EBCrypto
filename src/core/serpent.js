@@ -71,8 +71,14 @@ function invLinearTransform(x0, x1, x2, x3) {
 // ============================================================
 // 密钥调度
 // ============================================================
+function strictHex(input, label) {
+  const s = String(input == null ? "" : input).replace(/0x/gi, "").replace(/[\s:,]+/g, "");
+  if (!/^[0-9a-fA-F]*$/.test(s)) throw new Error(`${label}含非法 hex 字符（仅允许 0-9/A-F、空白、0x、冒号等分隔）`);
+  if (s.length % 2) throw new Error(`${label} hex 长度必须为偶数（当前 ${s.length} 位）`);
+  return s;
+}
 function serpentKeySchedule(keyHex) {
-  const c = keyHex.replace(/[^0-9a-fA-F]/g, "");
+  const c = strictHex(keyHex, "Serpent 密钥");
   if (![32, 48, 64].includes(c.length)) throw new Error("Serpent 密钥须为 128/192/256 位（32/48/64 hex）");
   const key = new Uint8Array(c.length / 2);
   for (let i = 0; i < key.length; i++) key[i] = parseInt(c.substr(i * 2, 2), 16);
@@ -129,7 +135,7 @@ function u32le(v) {
 function serpentCrypt(text, p, decrypt) {
   const keyHex = String((p && p.key) || "");
   const rk = serpentKeySchedule(keyHex);
-  const inHex = String(text || "").replace(/[^0-9a-fA-F]/g, "");
+  const inHex = strictHex(text, "Serpent 输入");
   if (inHex.length === 0 || inHex.length % 32 !== 0) throw new Error("输入须为 16 字节（32 hex）的整数倍，ECB 不自动填充");
   let out = "";
   for (let off = 0; off < inHex.length; off += 32) {
@@ -146,6 +152,11 @@ const serpentDecode = (t, p) => serpentCrypt(t, p, true);
 
 register({
   id: "serpent",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"],
+
   cat: "block",
   name: "Serpent",
   desc: "Serpent 分组密码（Anderson/Biham/Knudsen）：AES 竞赛亚军，128 位分组，128/192/256 位密钥，32 轮 SPN，8 个 bit-sliced S 盒。ECB 多块，明文/密文/密钥均 hex。encode 加密 / decode 解密。与参考实现逐向量对拍。",

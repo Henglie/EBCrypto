@@ -216,7 +216,7 @@ function oleExtractRun(text, p) {
   const budget = { total: 0, max: maxBytes, skipped: 0 };
   for (const en of r.entries) {
     const tag = en.type === "storage" ? "[目录] " : "[流]   ";
-    const extra = en.type === "stream" ? `  ${en.size} 字节${en.sha256 ? "  SHA-256 " + en.sha256.slice(0, 16) + "…" : ""}` : "";
+    const extra = en.type === "stream" ? `  ${en.size} 字节${en.sha256 ? "  SHA-256 " + en.sha256 : ""}` : "";
     lines.push(`  ${tag}${en.path}${extra}`);
     if (en.type === "stream" && r.streams.has(en.path)) {
       if (budget.total + en.size <= budget.max) {
@@ -250,7 +250,11 @@ function oleExtractRun(text, p) {
 }
 
 register({
-  id: "oleExtract", cat: "forensic", name: "OLE/CFB 容器静态提取",
+  id: "oleExtract",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"extract"},
+  tags: ["domain:analysis","data:structured"], cat: "forensic", name: "OLE/CFB 容器静态提取",
   desc: "OLE2/Compound File Binary 容器只读解析：目录树（storage/stream）、FAT 与 MiniFAT 双通道取流、Root CLSID、流字节 SHA-256 并附下载产物；若含 VBA 存储则进一步解析 dir 记录（模块名/类型/属性/偏移）并按 MS-OVBA 解压模块源码文本。适用于 .doc/.xls/.ppt/.msi/vbaProject.bin 等 Office 97-2003 与安装包容器。静态只读，绝不执行宏或文档内代码",
   params: [
     { key: "maxMB", label: "产物总提取上限（MB）", type: "number", default: 32 },

@@ -12,6 +12,9 @@ import { icon as iconSvg } from "./icons.js";
 import { downloadBytes } from "./download.js";
 import { createSpecialWorkbench } from "./specialWorkbench.js";
 import { connectSpecialDraft, newDraftIdentity } from "./workspaceDrafts.js";
+import { attachModalLifecycle, closeModalSurface } from "./modalLifecycle.js";
+import { buildZip } from "../core/batchRun.js";
+import { isLimitError } from "../core/limitGuard.js";
 import {
   STEGSOLVE_TRANSFORMS,
   applyStegSolveTransform,
@@ -23,6 +26,7 @@ import {
   mimeForFormat,
   decodeImageFrames,
   imageToPNG,
+  imageToPNGCompressed,
 } from "../core/stegSolve.js";
 
 const STYLE_ID = "stegsolve-page-styles";
@@ -58,6 +62,27 @@ function el(tag, attrs = {}, ...children) {
 function msym(name, cls = "") {
   const s = el("span", { class: "msym" + (cls ? " " + cls : "") });
   s.innerHTML = iconSvg(name);
+  return s;
+}
+
+function ssL(zh, en) {
+  try {
+    if (typeof window !== "undefined" && typeof window.__ebctfIsCnBase === "function") {
+      return window.__ebctfIsCnBase() ? zh : en;
+    }
+  } catch {}
+  return zh;
+}
+
+function ssT(key, fallback, ...args) {
+  try {
+    if (typeof window !== "undefined" && typeof window.__ebctfT === "function") {
+      const v = window.__ebctfT(key, ...args);
+      if (v && v !== key) return v;
+    }
+  } catch {}
+  let s = fallback;
+  for (let i = 0; i < args.length; i++) s = s.replace("{" + i + "}", String(args[i]));
   return s;
 }
 
@@ -142,7 +167,8 @@ async function decodeFramesWithFallback(bytes) {
   try {
     return Object.assign({ note: "" }, decodeImageFrames(bytes));
   } catch (err) {
-    if (!(err.code === "BROWSER_DECODE_REQUIRED" || err.format || /不支持|无法|不完整|非法/.test(err.message) || ["png", "apng", "gif"].includes(format))) throw err;
+    if (isLimitError(err)) throw err;
+    if (!(err.code === "BROWSER_DECODE_REQUIRED" || err.format || /不支持|无法|不完整|非法/.test(err.message))) throw err;
     const multi = await decodeWithImageDecoder(bytes, format);
     if (multi && multi.length) return { format, width: multi[0].width, height: multi[0].height, total: multi.length, loop: null, frames: multi, note: "canvas/ImageDecoder 解码" };
     const frame = await decodeWithCanvas(bytes, format);
@@ -159,13 +185,25 @@ function paint(canvas, image) {
   ctx.putImageData(new ImageData(data, image.width, image.height), 0, 0);
 }
 
-function downloadPNG(image, name) {
-  downloadBytes(imageToPNG(image), name, "image/png");
+async function downloadPNG(image, name) {
+  try {
+    downloadBytes(await imageToPNGCompressed(image), name, "image/png");
+  } catch {
+    downloadBytes(imageToPNG(image), name, "image/png");
+  }
 }
 
 function safeName(name) {
   return String(name || "stegsolve").replace(/[\\/:*?"<>|]+/g, "_").slice(0, 80) || "stegsolve";
 }
+
+const EXPORT_MAX_BYTES = 256 * 1024 * 1024;
+function padNum(n, width) { return String(n).padStart(width, "0"); }
+function safeFilePart(text) {
+  return String(text || "item").replace(/[\\/:*?"<>|\s]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 60) || "item";
+}
+function nextFrame() { return new Promise(resolve => requestAnimationFrame(() => resolve())); }
+function yieldToUi() { return new Promise(resolve => setTimeout(resolve, 0)); }
 
 export function setPendingStegSolve(bytes, name) {
   const u8 = byteInput(bytes);
@@ -224,29 +262,46 @@ export function renderStegSolvePage(host, op) {
   };
 
   const page = el("div", { class: "sspage" });
-  const fileInput = el("input", { type: "file", accept: "image/*", class: "sspage-file", "aria-label": "打开图像" });
-  const openBtn = btn("打开图像", "image");
-  const saveBtn = btn("保存当前视图", "download");
-  const nameEl = el("span", { class: "sspage-name", text: "尚未载入图像" });
+  const fileInput = el("input", { type: "file", accept: "image/*", class: "sspage-file", "aria-label": ssT("ui.stegsolve.openImage", "打开图像") });
+  const openBtn = btn(ssT("ui.stegsolve.openImage", "打开图像"), "image");
+  const saveBtn = btn(ssT("ui.stegsolve.saveView", "保存当前视图"), "download");
+  const galleryBtn = btn(ssT("ui.stegsolve.gallery", "帧/通道总览"), "grid_view");
+  const exportAllBtn = btn(ssT("ui.stegsolve.exportAll", "批量导出帧/通道"), "download");
+  galleryBtn.disabled = true;
+  exportAllBtn.disabled = true;
+  const nameEl = el("span", { class: "sspage-name", text: ssT("ui.stegsolve.noImage", "尚未载入图像") });
   const metaEl = el("span", { class: "sspage-meta", text: "" });
-  const statusEl = el("div", { class: "sspage-status", role: "status", "aria-live": "polite", text: "打开或拖入 PNG / JPEG / GIF / BMP / WebP 图像" });
-  const toolbar = el("div", { class: "sspage-toolbar" }, openBtn, saveBtn, nameEl, metaEl);
-  const drop = el("div", { class: "sspage-drop" },
+  const statusEl = el("div", { class: "sspage-status", role: "status", "aria-live": "polite", text: ssT("ui.stegsolve.statusInit", "打开或拖入 PNG / JPEG / GIF / BMP / WebP 图像") });
+  const toolbar = el("div", { class: "sspage-toolbar" }, openBtn, saveBtn, galleryBtn, exportAllBtn, nameEl, metaEl);
+  const drop = el("div", {
+    class: "sspage-drop",
+    role: "button",
+    tabindex: "0",
+    "aria-label": ssT("ui.stegsolve.dropAria", "打开图像：点击选择文件，或拖入图片"),
+    title: ssT("ui.stegsolve.dropTitle", "点击选择图像，或直接拖入"),
+  },
     msym("cloud_upload", "sspage-drop-icon"),
-    el("div", { class: "sspage-drop-title", text: "拖入图片，或点「打开图像」" }),
-    el("div", { class: "sspage-drop-sub", text: "支持 PNG / APNG / GIF / JPEG / BMP / WebP；全部本地计算" }),
+    el("div", { class: "sspage-drop-title", text: ssT("ui.stegsolve.dropMain", "拖入图片，或点击此处选择") }),
+    el("div", { class: "sspage-drop-sub", text: ssT("ui.stegsolve.dropSub", "支持 PNG / APNG / GIF / JPEG / BMP / WebP；全部本地计算") }),
   );
+  drop.addEventListener("click", () => fileInput.click());
+  drop.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      fileInput.click();
+    }
+  });
 
   // ---- 主视图（42 变换） ----
-  const transformCanvas = el("canvas", { class: "sspage-canvas", role: "img", "aria-label": "变换预览" });
+  const transformCanvas = el("canvas", { class: "sspage-canvas", role: "img", "aria-label": ssT("ui.stegsolve.transformPreview", "变换预览") });
   const transformViewport = el("div", { class: "sspage-viewport" }, transformCanvas);
-  const prevBtn = el("button", { type: "button", class: "sspage-nav", title: "上一个变换（←）", "aria-label": "上一个变换" }, msym("chevron_left"));
-  const nextBtn = el("button", { type: "button", class: "sspage-nav", title: "下一个变换（→）", "aria-label": "下一个变换" }, msym("chevron_right"));
-  const transformLabel = el("span", { class: "sspage-transform-label", text: "原图" });
+  const prevBtn = el("button", { type: "button", class: "sspage-nav", title: ssT("ui.stegsolve.prevTransform", "上一个变换（←）"), "aria-label": ssT("ui.stegsolve.prevTransform", "上一个变换（←）") }, msym("chevron_left"));
+  const nextBtn = el("button", { type: "button", class: "sspage-nav", title: ssT("ui.stegsolve.nextTransform", "下一个变换（→）"), "aria-label": ssT("ui.stegsolve.nextTransform", "下一个变换（→）") }, msym("chevron_right"));
+  const transformLabel = el("span", { class: "sspage-transform-label", text: ssT("ui.stegsolve.original", "原图") });
   const transformIndexEl = el("span", { class: "sspage-transform-index", text: "1 / 42" });
-  const zoomRange = el("input", { type: "range", min: "10", max: "1000", step: "10", value: "100", class: "sspage-range", "aria-label": "缩放百分比" });
-  const zoomOut = el("button", { type: "button", class: "sspage-round", title: "缩小", "aria-label": "缩小" }, msym("remove"));
-  const zoomIn = el("button", { type: "button", class: "sspage-round", title: "放大", "aria-label": "放大" }, msym("add"));
+  const zoomRange = el("input", { type: "range", min: "10", max: "1000", step: "10", value: "100", class: "sspage-range", "aria-label": ssT("ui.stegsolve.zoom", "缩放百分比") });
+  const zoomOut = el("button", { type: "button", class: "sspage-round", title: ssT("ui.imgops.zoomOut", "缩小（-）"), "aria-label": ssT("ui.imgops.zoomOut", "缩小（-）") }, msym("remove"));
+  const zoomIn = el("button", { type: "button", class: "sspage-round", title: ssT("ui.imgops.zoomIn", "放大（+）"), "aria-label": ssT("ui.imgops.zoomIn", "放大（+）") }, msym("add"));
   const zoomText = el("output", { class: "sspage-zoom", text: "100%" });
   const transformBar = el("div", { class: "sspage-viewbar" },
     prevBtn, transformLabel, transformIndexEl, nextBtn,
@@ -256,7 +311,7 @@ export function renderStegSolvePage(host, op) {
   const transformPanel = el("section", { class: "sspage-panel", "data-panel": "transform", hidden: "" },
     transformBar,
     transformViewport,
-    el("p", { class: "sspage-tip" }, "←/→ 切换变换；按住 Shift + 滚轮可横向滚动；保存按钮导出当前视图 PNG。"),
+    el("p", { class: "sspage-tip" }, ssT("ui.stegsolve.transformTip", "←/→ 切换变换；按住 Shift + 滚轮可横向滚动；保存按钮导出当前视图 PNG。")),
   );
 
   // ---- Data Extract ----
@@ -265,8 +320,8 @@ export function renderStegSolvePage(host, op) {
   for (const [key, label] of [["a", "Alpha"], ["r", "Red"], ["g", "Green"], ["b", "Blue"]]) {
     const row = el("div", { class: "sspage-bit-row" },
       el("span", { class: "sspage-bit-name", text: label }));
-    const all = el("button", { type: "button", class: "sspage-mini" }, msym("select_all"), el("span", {}, "全选"));
-    const none = el("button", { type: "button", class: "sspage-mini" }, msym("delete_sweep"), el("span", {}, "清空"));
+    const all = el("button", { type: "button", class: "sspage-mini" }, msym("select_all"), el("span", {}, ssT("ui.op.selectAll", "全选")));
+    const none = el("button", { type: "button", class: "sspage-mini" }, msym("delete_sweep"), el("span", {}, ssT("ui.op.clear", "清空")));
     const bitsHost = el("div", { class: "sspage-bit-chips" });
     for (let bit = 7; bit >= 0; bit--) {
       const chip = el("button", { type: "button", class: "sspage-bit", "data-bit": String(bit), "aria-pressed": "false", text: String(bit) });
@@ -291,28 +346,28 @@ export function renderStegSolvePage(host, op) {
     row.append(all, none, bitsHost);
     bitHost.append(row);
   }
-  const extractOrder = el("select", { class: "sspage-select", "aria-label": "位序" },
+  const extractOrder = el("select", { class: "sspage-select", "aria-label": ssT("ui.io.bitOrder", "位序") },
     el("option", { value: "msb" }, "MSB First"), el("option", { value: "lsb" }, "LSB First"));
-  const extractScan = el("select", { class: "sspage-select", "aria-label": "提取方向" },
-    el("option", { value: "row" }, "按行 Row"), el("option", { value: "column" }, "按列 Column"));
-  const extractPlane = el("select", { class: "sspage-select", "aria-label": "位平面顺序" },
+  const extractScan = el("select", { class: "sspage-select", "aria-label": ssT("ui.stegsolve.scanDir", "提取方向") },
+    el("option", { value: "row" }, ssT("ui.stegsolve.scanRow", "按行 Row")), el("option", { value: "column" }, ssT("ui.stegsolve.scanCol", "按列 Column")));
+  const extractPlane = el("select", { class: "sspage-select", "aria-label": ssT("ui.stegsolve.planeOrder", "位平面顺序") },
     ...["RGB", "RBG", "GRB", "GBR", "BRG", "BGR"].map((v) => el("option", { value: v }, v)));
   const extractHex = el("input", { type: "checkbox", class: "sspage-check" });
   extractHex.checked = true;
   const quickLsb = el("button", { type: "button", class: "sspage-mini" }, msym("bolt"), el("span", {}, "LSB B0"));
-  const previewBtn = btn("预览", "visibility");
-  const saveTextBtn = btn("保存文本", "save");
-  const saveBinBtn = btn("保存 Bin", "download");
-  const extractOut = el("pre", { class: "sspage-extract-out", text: "选择位平面后点「预览」。" });
-  const extractCount = el("span", { class: "sspage-count", text: "已选 0 位" });
+  const previewBtn = btn(ssT("ui.stegsolve.preview", "预览"), "visibility");
+  const saveTextBtn = btn(ssT("ui.stegsolve.saveText", "保存文本"), "save");
+  const saveBinBtn = btn(ssT("ui.stegsolve.saveBin", "保存 Bin"), "download");
+  const extractOut = el("pre", { class: "sspage-extract-out", text: ssT("ui.stegsolve.extractHint", "选择位平面后点「预览」。") });
+  const extractCount = el("span", { class: "sspage-count", text: ssT("ui.stegsolve.selectedBits", "已选 {0} 位", 0) });
   const extractPanel = el("section", { class: "sspage-panel", "data-panel": "extract", hidden: "" },
     el("div", { class: "sspage-sec-title" }, msym("tune"), "Data Extract"),
     bitHost,
     el("div", { class: "sspage-form" },
-      el("label", { class: "sspage-field" }, el("span", {}, "位序"), extractOrder),
-      el("label", { class: "sspage-field" }, el("span", {}, "方向"), extractScan),
-      el("label", { class: "sspage-field" }, el("span", {}, "位平面顺序"), extractPlane),
-      el("label", { class: "sspage-inline" }, extractHex, el("span", {}, "预览包含 Hex Dump")),
+      el("label", { class: "sspage-field" }, el("span", {}, ssT("ui.io.bitOrder", "位序")), extractOrder),
+      el("label", { class: "sspage-field" }, el("span", {}, ssT("param.common.direction", "方向")), extractScan),
+      el("label", { class: "sspage-field" }, el("span", {}, ssT("ui.stegsolve.planeOrder", "位平面顺序")), extractPlane),
+      el("label", { class: "sspage-inline" }, extractHex, el("span", {}, ssT("ui.stegsolve.includeHex", "预览包含 Hex Dump"))),
       quickLsb, extractCount,
     ),
     el("div", { class: "sspage-actions" }, previewBtn, saveTextBtn, saveBinBtn),
@@ -328,7 +383,7 @@ export function renderStegSolvePage(host, op) {
   };
   const syncExtractCount = () => {
     const n = Object.values(state.extract.bits).reduce((a, s) => a + s.size, 0);
-    extractCount.textContent = "已选 " + n + " 位";
+    extractCount.textContent = ssT("ui.stegsolve.selectedBits", "已选 {0} 位", n);
   };
   quickLsb.addEventListener("click", () => {
     state.extract.bits.b.clear();
@@ -373,16 +428,16 @@ export function renderStegSolvePage(host, op) {
   });
 
   // ---- Frame Browser ----
-  const frameCanvas = el("canvas", { class: "sspage-canvas", role: "img", "aria-label": "帧预览" });
+  const frameCanvas = el("canvas", { class: "sspage-canvas", role: "img", "aria-label": ssL("帧预览", "Frame preview") });
   const frameViewport = el("div", { class: "sspage-viewport" }, frameCanvas);
   const frameLabel = el("span", { class: "sspage-transform-label", text: "- / -" });
-  const framePrev = el("button", { type: "button", class: "sspage-nav", title: "上一帧", "aria-label": "上一帧" }, msym("chevron_left"));
-  const frameNext = el("button", { type: "button", class: "sspage-nav", title: "下一帧", "aria-label": "下一帧" }, msym("chevron_right"));
-  const frameSave = btn("保存当前帧", "download");
+  const framePrev = el("button", { type: "button", class: "sspage-nav", title: ssL("上一帧", "Previous frame"), "aria-label": ssL("上一帧", "Previous frame") }, msym("chevron_left"));
+  const frameNext = el("button", { type: "button", class: "sspage-nav", title: ssL("下一帧", "Next frame"), "aria-label": ssL("下一帧", "Next frame") }, msym("chevron_right"));
+  const frameSave = btn(ssL("保存当前帧", "Save current frame"), "download");
   const framePanel = el("section", { class: "sspage-panel", "data-panel": "frame", hidden: "" },
     el("div", { class: "sspage-viewbar" }, framePrev, frameLabel, frameNext, el("span", { class: "sspage-grow" }), frameSave),
     frameViewport,
-    el("p", { class: "sspage-tip" }, "帧浏览使用原始图像；←/→ 切换帧。"),
+    el("p", { class: "sspage-tip" }, ssL("帧浏览使用原始图像；←/→ 切换帧。", "Frame browser uses the original image; use ←/→ to switch frames.")),
   );
   function renderFrame() {
     const n = state.frames.length;
@@ -401,20 +456,20 @@ export function renderStegSolvePage(host, op) {
   });
 
   // ---- Image Combiner ----
-  const combineFile = el("input", { type: "file", accept: "image/*", class: "sspage-file", "aria-label": "选择第二张图像" });
-  const combineChoose = btn("选择第二张图", "add");
-  const combineMode = el("select", { class: "sspage-select", "aria-label": "合并方式" },
+  const combineFile = el("input", { type: "file", accept: "image/*", class: "sspage-file", "aria-label": ssL("选择第二张图像", "Choose second image") });
+  const combineChoose = btn(ssL("选择第二张图", "Choose 2nd image"), "add");
+  const combineMode = el("select", { class: "sspage-select", "aria-label": ssL("合并方式", "Combine mode") },
     ...["XOR", "OR", "AND", "ADD", "ADD (R,G,B separate)", "SUB", "SUB (R,G,B separate)", "MUL", "MUL (R,G,B separate)", "Lightest (R, G, B separate)", "Darkest (R, G, B separate)", "Horizontal Interlace", "Vertical Interlace"]
       .map((label, i) => el("option", { value: String(i) }, label)));
-  const combineCanvas = el("canvas", { class: "sspage-canvas", role: "img", "aria-label": "合并结果" });
+  const combineCanvas = el("canvas", { class: "sspage-canvas", role: "img", "aria-label": ssL("合并结果", "Combined result") });
   const combineViewport = el("div", { class: "sspage-viewport" }, combineCanvas);
-  const combineSave = btn("保存合并结果", "download");
+  const combineSave = btn(ssL("保存合并结果", "Save combined image"), "download");
   combineSave.disabled = true;
-  const combineInfo = el("span", { class: "sspage-transform-label", text: "选择第二张同源图" });
+  const combineInfo = el("span", { class: "sspage-transform-label", text: ssL("选择第二张同源图", "Choose a second image to combine") });
   const combinePanel = el("section", { class: "sspage-panel", "data-panel": "combine", hidden: "" },
     el("div", { class: "sspage-viewbar" }, combineChoose, combineFile, combineMode, combineInfo, el("span", { class: "sspage-grow" }), combineSave),
     combineViewport,
-    el("p", { class: "sspage-tip" }, "与 StegSolve 一致：尺寸不同按最大宽高补齐 0；Interlace 输出会扩展画布。"),
+    el("p", { class: "sspage-tip" }, ssL("与 StegSolve 一致：尺寸不同按最大宽高补齐 0；Interlace 输出会扩展画布。", "Matches StegSolve: mismatched sizes are zero-padded to max width/height; Interlace expands the canvas.")),
   );
   let combineResult = null;
   function renderCombine() {
@@ -465,17 +520,17 @@ export function renderStegSolvePage(host, op) {
   }
 
   // ---- Stereogram Solver ----
-  const stereoCanvas = el("canvas", { class: "sspage-canvas", role: "img", "aria-label": "立体图预览" });
+  const stereoCanvas = el("canvas", { class: "sspage-canvas", role: "img", "aria-label": ssL("立体图预览", "Stereogram preview") });
   const stereoViewport = el("div", { class: "sspage-viewport" }, stereoCanvas);
-  const stereoPrev = el("button", { type: "button", class: "sspage-nav", title: "偏移 -1", "aria-label": "偏移减一" }, msym("chevron_left"));
-  const stereoNext = el("button", { type: "button", class: "sspage-nav", title: "偏移 +1", "aria-label": "偏移加一" }, msym("chevron_right"));
-  const stereoRange = el("input", { type: "range", min: "0", max: "0", value: "0", class: "sspage-range", "aria-label": "偏移量" });
+  const stereoPrev = el("button", { type: "button", class: "sspage-nav", title: ssL("偏移 -1", "Offset -1"), "aria-label": ssL("偏移减一", "Offset -1") }, msym("chevron_left"));
+  const stereoNext = el("button", { type: "button", class: "sspage-nav", title: ssL("偏移 +1", "Offset +1"), "aria-label": ssL("偏移加一", "Offset +1") }, msym("chevron_right"));
+  const stereoRange = el("input", { type: "range", min: "0", max: "0", value: "0", class: "sspage-range", "aria-label": ssL("偏移量", "Offset") });
   const stereoLabel = el("span", { class: "sspage-transform-label", text: "Offset: 0" });
-  const stereoSave = btn("保存立体图", "download");
+  const stereoSave = btn(ssL("保存立体图", "Save stereogram"), "download");
   const stereoPanel = el("section", { class: "sspage-panel", "data-panel": "stereo", hidden: "" },
     el("div", { class: "sspage-viewbar" }, stereoPrev, stereoLabel, stereoNext, stereoRange, el("span", { class: "sspage-grow" }), stereoSave),
     stereoViewport,
-    el("p", { class: "sspage-tip" }, "Stereogram Solver：out = 原图 XOR 原图横向偏移（与 StegSolve 1.4 同式）。"),
+    el("p", { class: "sspage-tip" }, ssL("Stereogram Solver：out = 原图 XOR 原图横向偏移（与 StegSolve 1.4 同式）。", "Stereogram Solver: out = image XOR horizontally shifted image (same formula as StegSolve 1.4).")),
   );
   let stereoResult = null;
   function renderStereo() {
@@ -502,11 +557,11 @@ export function renderStegSolvePage(host, op) {
   });
 
   // ---- File Format ----
-  const formatOut = el("pre", { class: "sspage-extract-out", text: "点「生成报告」分析文件结构。" });
-  const formatBtn = btn("生成报告", "description");
-  const formatCopy = btn("复制报告", "content_copy");
+  const formatOut = el("pre", { class: "sspage-extract-out", text: ssL("点「生成报告」分析文件结构。", "Click \"Generate report\" to analyze file structure.") });
+  const formatBtn = btn(ssL("生成报告", "Generate report"), "description");
+  const formatCopy = btn(ssL("复制报告", "Copy report"), "content_copy");
   const formatPanel = el("section", { class: "sspage-panel", "data-panel": "format", hidden: "" },
-    el("div", { class: "sspage-viewbar" }, formatBtn, formatCopy, el("span", { class: "sspage-grow" }), el("span", { class: "sspage-transform-label", text: "PNG / GIF / JPEG / BMP 结构与尾部数据" })),
+    el("div", { class: "sspage-viewbar" }, formatBtn, formatCopy, el("span", { class: "sspage-grow" }), el("span", { class: "sspage-transform-label", text: ssL("PNG / GIF / JPEG / BMP 结构与尾部数据", "PNG / GIF / JPEG / BMP structure & trailing data") })),
     formatOut,
   );
   async function runFileReport() {
@@ -547,14 +602,14 @@ export function renderStegSolvePage(host, op) {
 
   // ---- Tabs ----
   const tabDefs = [
-    { id: "transform", label: "图像变换", icon: "sync" },
-    { id: "extract", label: "数据提取", icon: "grid_view" },
-    { id: "frame", label: "帧浏览", icon: "image" },
-    { id: "combine", label: "图像合并", icon: "add" },
-    { id: "stereo", label: "立体图", icon: "visibility" },
-    { id: "format", label: "文件格式", icon: "description" },
+    { id: "transform", label: ssT("ui.stegsolve.tabTransform", "图像变换"), icon: "sync" },
+    { id: "extract", label: ssT("ui.stegsolve.tabExtract", "数据提取"), icon: "grid_view" },
+    { id: "frame", label: ssT("ui.stegsolve.tabFrame", "帧浏览"), icon: "image" },
+    { id: "combine", label: ssT("ui.stegsolve.tabCombine", "图像合并"), icon: "add" },
+    { id: "stereo", label: ssT("ui.stegsolve.tabStereo", "立体图"), icon: "visibility" },
+    { id: "format", label: ssT("ui.stegsolve.tabFormat", "文件格式"), icon: "description" },
   ];
-  const tabBar = el("div", { class: "sspage-tabs", role: "tablist", "aria-label": "StegSolve 功能" });
+  const tabBar = el("div", { class: "sspage-tabs", role: "tablist", "aria-label": ssT("ui.stegsolve.tabsAria", "StegSolve 功能") });
   const panels = { transform: transformPanel, extract: extractPanel, frame: framePanel, combine: combinePanel, stereo: stereoPanel, format: formatPanel };
   const tabButtons = new Map();
   const controlPanels = new Map();
@@ -585,6 +640,289 @@ export function renderStegSolvePage(host, op) {
     statusEl.dataset.level = level || "info";
   }
 
+  // ---- 帧 / 通道总览 + 批量导出 ----
+  let gallery = null;
+  let galleryObserver = null;
+  let galleryPumping = false;
+  let exportBusy = false;
+  const galleryPending = new Set();
+  const galleryScratch = document.createElement("canvas");
+  const galleryScratchCtx = galleryScratch.getContext("2d");
+
+  function drawGalleryThumb(canvas, image) {
+    const w = Math.max(1, image.width | 0), h = Math.max(1, image.height | 0);
+    if (!galleryScratchCtx) throw new Error("浏览器不支持 canvas 2D");
+    galleryScratch.width = w;
+    galleryScratch.height = h;
+    const data = image.data instanceof Uint8ClampedArray ? image.data : new Uint8ClampedArray(image.data);
+    galleryScratchCtx.putImageData(new ImageData(data, w, h), 0, 0);
+    const maxW = 168, maxH = 120;
+    const scale = Math.min(maxW / w, maxH / h);
+    const tw = Math.max(1, Math.round(w * scale)), th = Math.max(1, Math.round(h * scale));
+    canvas.width = tw;
+    canvas.height = th;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("浏览器不支持 canvas 2D");
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(galleryScratch, 0, 0, w, h, 0, 0, tw, th);
+  }
+
+  function galleryItem(kind, index) {
+    if (kind === "frame") return state.frames[index] || null;
+    if (!state.sourceImage) return null;
+    return applyStegSolveTransform(state.sourceImage, index);
+  }
+
+  function galleryItemLabel(kind, index) {
+    if (kind === "frame") return `帧 ${index + 1}`;
+    return STEGSOLVE_TRANSFORMS[index]?.label || `通道 ${index + 1}`;
+  }
+
+  function enqueueGalleryCell(cell) {
+    if (!cell || !cell.isConnected) return;
+    galleryPending.add(cell);
+    if (!galleryPumping) {
+      galleryPumping = true;
+      requestAnimationFrame(pumpGallery);
+    }
+  }
+
+  function pumpGallery() {
+    galleryPumping = false;
+    const cell = galleryPending.values().next().value;
+    if (!cell) return;
+    galleryPending.delete(cell);
+    if (cell.isConnected) {
+      try { cell.__galleryRender?.(); } catch { /* 单格失败不阻断其余缩略图 */ }
+    }
+    if (galleryPending.size) {
+      galleryPumping = true;
+      requestAnimationFrame(pumpGallery);
+    }
+  }
+
+  function galleryCell(kind, index, observer) {
+    const label = galleryItemLabel(kind, index);
+    const image = kind === "frame" ? state.frames[index] : state.sourceImage;
+    const canvas = document.createElement("canvas");
+    const open = el("button", {
+      type: "button", class: "sspage-gallery-open",
+      title: "点击在主视图查看", "aria-label": `${label}，在主视图查看`,
+    },
+      el("span", { class: "sspage-gallery-thumb" }, canvas),
+      el("span", { class: "sspage-gallery-label" }, label),
+      el("span", { class: "sspage-gallery-sub" }, image ? `${image.width}×${image.height}` : ""),
+    );
+    open.addEventListener("click", () => locateGalleryItem(kind, index));
+    const zoom = el("button", {
+      type: "button", class: "sspage-gallery-zoom",
+      title: "放大查看", "aria-label": `放大查看 ${label}`,
+    }, msym("open_in_full"));
+    zoom.addEventListener("click", (event) => {
+      event.stopPropagation();
+      openGalleryZoom(kind, index);
+    });
+    const cell = el("div", { class: "sspage-gallery-cell", role: "listitem", "data-kind": kind, "data-index": String(index) }, open, zoom);
+    cell.__galleryRender = () => {
+      if (cell.dataset.rendered || !cell.isConnected) return;
+      cell.dataset.rendered = "1";
+      try {
+        const img = galleryItem(kind, index);
+        if (!img) throw new Error("图像未就绪");
+        drawGalleryThumb(canvas, img);
+      } catch (e) {
+        cell.classList.add("error");
+        const sub = open.querySelector(".sspage-gallery-sub");
+        if (sub) sub.textContent = "缩略图失败：" + (e && e.message ? e.message : e);
+      }
+    };
+    observer.observe(cell);
+    return cell;
+  }
+
+  function locateGalleryItem(kind, index) {
+    closeGallery();
+    if (kind === "frame") {
+      state.frameIndex = index;
+      switchTab("frame");
+    } else {
+      state.transformIndex = index;
+      switchTab("transform");
+      renderTransform();
+    }
+    draft?.changed();
+  }
+
+  async function openGalleryZoom(kind, index) {
+    try {
+      const image = galleryItem(kind, index);
+      if (!image) throw new Error("图像未就绪");
+      const label = galleryItemLabel(kind, index);
+      closeGallery();
+      const { openImageOpsViewer } = await import("./imageOpsViewer.js");
+      openImageOpsViewer(image, { title: label });
+    } catch (e) {
+      status("放大查看失败：" + (e && e.message ? e.message : e), "error");
+    }
+  }
+
+  function closeGallery() {
+    if (galleryObserver) {
+      try { galleryObserver.disconnect(); } catch { /* ignore */ }
+      galleryObserver = null;
+    }
+    galleryPending.clear();
+    const current = gallery;
+    gallery = null;
+    if (!current) return;
+    closeModalSurface(current.overlay);
+  }
+
+  function openFrameChannelGallery() {
+    if (!state.sourceImage) { status("请先打开图像", "warn"); return; }
+    closeGallery();
+    const titleId = "sspage-gallery-title";
+    const dialog = el("div", {
+      class: "sspage-gallery-dialog",
+      role: "dialog", "aria-modal": "true", "aria-labelledby": titleId,
+    });
+    const closeBtn = btn("关闭", "close");
+    const exportBtn = btn("导出全部 ZIP", "download");
+    const head = el("div", { class: "sspage-gallery-head" },
+      el("div", { class: "sspage-gallery-title", id: titleId },
+        el("span", {}, "帧 / 通道总览"),
+        el("span", { class: "sspage-gallery-source", text: state.name || "image" }),
+      ),
+      el("div", { class: "sspage-gallery-actions" }, exportBtn, closeBtn),
+    );
+    const frameTab = el("button", { type: "button", class: "sspage-gallery-tab", role: "tab" }, `动画帧 (${state.frames.length})`);
+    const channelTab = el("button", { type: "button", class: "sspage-gallery-tab", role: "tab" }, `通道变换 (${STEGSOLVE_TRANSFORMS.length})`);
+    const tabs = el("div", { class: "sspage-gallery-tabs", role: "tablist" }, frameTab, channelTab);
+    const grid = el("div", { class: "sspage-gallery-grid", role: "list" });
+    const galleryStatus = el("div", { class: "sspage-gallery-status", role: "status", "aria-live": "polite" });
+    dialog.append(head, tabs, grid, galleryStatus);
+    const overlay = el("div", { class: "sspage-gallery-overlay" }, dialog);
+    document.body.append(overlay);
+    const lifecycle = attachModalLifecycle(overlay, {
+      dialog, onClose: closeGallery, initialFocus: closeBtn,
+      restoreFocusTo: document.activeElement,
+    });
+    gallery = { overlay, lifecycle, statusEl: galleryStatus, exportBtn };
+    exportBtn.addEventListener("click", () => batchExportFramesChannels(galleryStatus, exportBtn));
+    closeBtn.addEventListener("click", closeGallery);
+
+    const setMode = (mode) => {
+      frameTab.classList.toggle("active", mode === "frame");
+      channelTab.classList.toggle("active", mode === "transform");
+      frameTab.setAttribute("aria-selected", String(mode === "frame"));
+      channelTab.setAttribute("aria-selected", String(mode === "transform"));
+      if (galleryObserver) {
+        try { galleryObserver.disconnect(); } catch { /* ignore */ }
+      }
+      galleryPending.clear();
+      grid.replaceChildren();
+      const observer = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          observer.unobserve(entry.target);
+          enqueueGalleryCell(entry.target);
+        }
+      }, { root: grid, rootMargin: "200px" });
+      galleryObserver = observer;
+      if (mode === "frame") {
+        for (let i = 0; i < state.frames.length; i++) grid.append(galleryCell("frame", i, observer));
+        galleryStatus.textContent = `共 ${state.frames.length} 帧`;
+      } else {
+        for (let i = 0; i < STEGSOLVE_TRANSFORMS.length; i++) grid.append(galleryCell("transform", i, observer));
+        galleryStatus.textContent = `${STEGSOLVE_TRANSFORMS.length} 个通道变换（基于首帧）`;
+      }
+      if (mode === "frame" && state.frames.length > 1) {
+        const active = grid.children[Math.min(state.frameIndex, state.frames.length - 1)];
+        if (active) requestAnimationFrame(() => active.scrollIntoView({ block: "nearest" }));
+      }
+    };
+    frameTab.addEventListener("click", () => setMode("frame"));
+    channelTab.addEventListener("click", () => setMode("transform"));
+    setMode(state.frames.length > 1 ? "frame" : "transform");
+  }
+
+  async function batchExportFramesChannels(modalStatus = null, modalExportBtn = null) {
+    if (!state.sourceImage) { status("请先打开图像", "warn"); return; }
+    if (exportBusy) return;
+    exportBusy = true;
+    exportAllBtn.disabled = true;
+    const busyBtn = modalExportBtn || gallery?.exportBtn || null;
+    if (busyBtn) busyBtn.disabled = true;
+    const setExportStatus = (text, level) => {
+      status(text, level);
+      if (modalStatus) {
+        modalStatus.textContent = text;
+        modalStatus.dataset.level = level || "info";
+      } else if (gallery?.statusEl) {
+        gallery.statusEl.textContent = text;
+        gallery.statusEl.dataset.level = level || "info";
+      }
+    };
+    try {
+      const files = [];
+      let totalBytes = 0;
+      const manifest = [
+        "StegSolve 帧 / 通道批量导出",
+        "来源: " + (state.name || "image"),
+        "格式: " + String(state.format || "").toUpperCase(),
+        "尺寸: " + state.sourceImage.width + "×" + state.sourceImage.height,
+        "帧数: " + state.frames.length,
+        "通道变换: " + STEGSOLVE_TRANSFORMS.length + "（基于首帧）",
+        "生成时间: " + new Date().toISOString(),
+        "",
+        "文件清单:",
+      ];
+      const pushFile = (name, bytes, desc) => {
+        totalBytes += bytes.length;
+        if (totalBytes > EXPORT_MAX_BYTES) {
+          throw new Error(`导出体积超过 ${Math.round(EXPORT_MAX_BYTES / 1024 / 1024)}MiB，已中止；请减少帧数或改用单帧导出`);
+        }
+        files.push({ name, bytes });
+        manifest.push(`  ${name}  ${desc}`);
+      };
+      const total = state.frames.length + STEGSOLVE_TRANSFORMS.length;
+      let done = 0;
+      for (let i = 0; i < state.frames.length; i++) {
+        if (state.disposed || !page.isConnected) throw new Error("页面已离开，导出中止");
+        const frame = state.frames[i];
+        pushFile(`frames/frame_${padNum(i + 1, 3)}.png`, await imageToPNGCompressed(frame), `${frame.width}×${frame.height}`);
+        done++;
+        if (done % 4 === 0 || done === total) setExportStatus(`正在导出 ${done}/${total}…`);
+        await yieldToUi();
+      }
+      for (let i = 0; i < STEGSOLVE_TRANSFORMS.length; i++) {
+        if (state.disposed || !page.isConnected) throw new Error("页面已离开，导出中止");
+        const def = STEGSOLVE_TRANSFORMS[i];
+        const image = applyStegSolveTransform(state.sourceImage, i);
+        pushFile(`channels/${padNum(i + 1, 2)}_${safeFilePart(def.label)}.png`, await imageToPNGCompressed(image), `${image.width}×${image.height}`);
+        done++;
+        if (done % 4 === 0 || done === total) setExportStatus(`正在导出 ${done}/${total}…`);
+        await yieldToUi();
+      }
+      files.push({ name: "manifest.txt", text: manifest.join("\n") + "\n" });
+      setExportStatus("正在打包 ZIP…");
+      await yieldToUi();
+      const zip = buildZip(files);
+      const zipName = safeName(state.name).replace(/\.[A-Za-z0-9]{1,8}$/, "") + "_stegsolve_frames_channels.zip";
+      downloadBytes(zip, zipName, "application/zip");
+      setExportStatus(`已导出 ${state.frames.length} 帧 + ${STEGSOLVE_TRANSFORMS.length} 通道（${Math.round(zip.length / 1024)} KiB）`, "ok");
+    } catch (e) {
+      setExportStatus("导出失败：" + (e && e.message ? e.message : e), "error");
+    } finally {
+      exportBusy = false;
+      exportAllBtn.disabled = false;
+      if (busyBtn) busyBtn.disabled = false;
+    }
+  }
+
+  galleryBtn.addEventListener("click", openFrameChannelGallery);
+  exportAllBtn.addEventListener("click", () => batchExportFramesChannels());
+
   // ---- Load image ----
   function applyLoaded(decoded, name, bytes, file = new Blob([bytes])) {
     reportSeq++;
@@ -607,6 +945,9 @@ export function renderStegSolvePage(host, op) {
     drop.hidden = true;
     transformPanel.hidden = false;
     saveBtn.disabled = false;
+    galleryBtn.disabled = false;
+    exportAllBtn.disabled = false;
+    closeGallery();
     renderTransform();
     renderFrame();
     renderCombine();
@@ -622,7 +963,8 @@ export function renderStegSolvePage(host, op) {
     state.frames = []; state.fileReport = ''; state.fileReportDone = false; _lastTransform = null;
     extractOut.textContent = formatOut.textContent = ''; combineSave.disabled = true;
     for (const canvas of page.querySelectorAll('canvas')) { canvas.width = canvas.height = 1; }
-    state.binaryKey = newDraftIdentity(); saveBtn.disabled = true; draft?.changed();
+    state.binaryKey = newDraftIdentity(); saveBtn.disabled = true;
+    galleryBtn.disabled = true; exportAllBtn.disabled = true; closeGallery(); draft?.changed();
     try {
       status(`正在读取 ${file.name || "图像"}…`);
       const bytes = new Uint8Array(await file.arrayBuffer());
@@ -643,7 +985,8 @@ export function renderStegSolvePage(host, op) {
     state.frames = []; state.fileReport = ''; state.fileReportDone = false; _lastTransform = null;
     extractOut.textContent = formatOut.textContent = ''; combineSave.disabled = true;
     for (const canvas of page.querySelectorAll('canvas')) { canvas.width = canvas.height = 1; }
-    state.binaryKey = newDraftIdentity(); saveBtn.disabled = true; draft?.changed();
+    state.binaryKey = newDraftIdentity(); saveBtn.disabled = true;
+    galleryBtn.disabled = true; exportAllBtn.disabled = true; closeGallery(); draft?.changed();
     try {
       status(`正在解析 ${name || "图像"}…`);
       const decoded = await decodeFramesWithFallback(bytes);
@@ -773,7 +1116,8 @@ export function renderStegSolvePage(host, op) {
       state.bytes = state.file = state.secondFile = state.sourceImage = state.combineImage = null; state.frames = [];
       state.binaryKey = newDraftIdentity(); state.name = ''; state.fileReport = ''; state.fileReportDone = false;
       _lastTransform = combineResult = stereoResult = null; nameEl.textContent = ''; metaEl.textContent = '';
-      drop.hidden = false; saveBtn.disabled = true; combineSave.disabled = true; formatBtn.disabled = false;
+      drop.hidden = false; saveBtn.disabled = true; galleryBtn.disabled = true; exportAllBtn.disabled = true;
+      combineSave.disabled = true; formatBtn.disabled = false; closeGallery();
       fileInput.value = combineFile.value = ''; extractOut.textContent = formatOut.textContent = '';
       for (const canvas of page.querySelectorAll('canvas')) { canvas.width = canvas.height = 1; }
       status('', 'info');
@@ -794,6 +1138,7 @@ export function renderStegSolvePage(host, op) {
 
   const api = {
     dispose() {
+      closeGallery();
       draft.dispose(); workbench.dispose(); primarySeq++; secondarySeq++; reportSeq++;
       state.disposed = true;
       window.removeEventListener("keydown", onKey);

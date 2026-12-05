@@ -11,7 +11,7 @@
  * what: string 一句话「这是什么」。通俗、口语化，别堆术语。
  * principle: string 原理/怎么工作。可多段（用 "\n\n" 分段）。
  * 行内数学公式用 $...$ 包裹（KaTeX 语法），如 "满足 $a x + b \\pmod{26}$"。
- * 行内代码/字面量用 `...`（反引号，会渲染成等宽小块）。
+ * 字面量用反引号；多行字面量用围栏代码块，原样显示。独立公式用 formulas 或正文独立的 $$...$$。
  * usage: string 怎么用「本工具这个功能」。操作步骤/参数含义/方向说明。
  * examples: Array<{ in:string, param?:string, out:string, desc?:string }>
  * 至少给一个能跑通的例子。in=输入，out=输出，param=参数(可选)，desc=旁注(可选)。
@@ -192,6 +192,10 @@ import EDU_CN_LOOKUP from "./edu/edu-cn-lookup.js"; // v0.1.12 五种中文查�
 import EDU_P0_20261025 from "./edu/edu-p0-20261025.js"; // v0.1.12 P0：AEAD/PQC/ZIP + 进制小数
 import EDU_T690 from "./edu/edu-t690.js"; // v0.1.12：ECDH/RSA-OAEP/HPKE
 import EDU_T693 from "./edu/edu-t693.js"; // Mach-O/WASM
+import EDU_T1544 from "./edu/edu-t1544.js"; // T1544 中文/花式密码族 10 项
+import EDU_T1545 from "./edu/edu-t1545.js"; // T1545 进制流与文本隐写 4 项
+import EDU_T1546 from "./edu/edu-t1546.js"; // T1546 Base/编码变体 3 项
+import EDU_T1547 from "./edu/edu-t1547.js"; // T1547 图像/文件工具纯 JS 项 2 项
 import EDU_T694 from "./edu/edu-t694.js"; // UTF-32/GB18030
 import EDU_T703 from "./edu/edu-t703.js"; // SHA-224/cSHAKE
 import EDU_REGEX from "./edu/edu-regex.js"; // 通用正则提取/替换 regexTool
@@ -199,6 +203,8 @@ import EDU_DATA_CONVERT from "./edu/edu-dataConvert.js"; // JSON / CSV / XML / Y
 import EDU_T760 from "./edu/edu-t760.js"; // bzip2Enc / extractAll
 import EDU_T711 from "./edu/edu-t711.js"; // Falcon keygen/sign
 import EDU_TEACH from "./edu/edu-teach.js"; // BFV/MPC/量子 教学三件
+import { ZK_EDU_ZH } from "./zkProofEducation.js";
+import { TEACHING_MARKUP } from "./teachingEducation.js";
 import EDU_T706 from "./edu/edu-t706.js";
 import EDU_T689T710 from "./edu/edu-t689t710.js";
 import EDU_T723 from "./edu/edu-t723.js";
@@ -210,15 +216,24 @@ import EDU_R18 from "./edu/edu-r18.js"; // lsbDeep/rasterStego/mp3stego/imageThu
 import EDU_CC_PARITY from "./edu/edu-cc-parity.js"; // CyberChef P0：cobs/lzma/tar
 import EDU_CC_P0B from "./edu/edu-cc-p0b.js"; // CyberChef P0-B：serialEnc 5 + textUtils 28 + ocr
 import EDU_OPENSSL from "./edu/edu-openssl.js"; // OpenSSL Salted__ 一步式口令加解密
+import EDU_SSSEFS from "./edu/edu-sssefs.js"; // sssEFs v1.2 兼容文件加密
+import EDU_ZUC_AEAD from './edu/edu-zuc-aead.js';
+import EDU_GMT0005 from './edu/edu-gmt0005.js';
+import EDU_SM_SELFTEST from './edu/edu-sm-selftest.js';
 import EDU_T796 from "./edu/edu-t796.js"; // CyberChef：HTTP Dechunk / 拆分颜色通道
 import EDU_T813 from "./edu/edu-t813.js"; // 10 op 科普（ipChecksum/xorChecksum/parityBit/hexToOid/oidToHex/fromHexContent/toHexContent/escapeSmartChars/removeDiacritics/stripHttpHeaders）
 import EDU_T821 from "./edu/edu-t821.js"; // 共 21 个新 op 科普
 import EDU_T842 from "./edu/edu-t842.js"; // T842：CRC 全预设 / 全部校验和 / SHA2 / CTPH / 全部哈希 / Whirlpool / LZ4 / Enigma
 import EDU_SM_ATTACKS from "./edu/edu-sm-attacks.js";
+import EDU_MODEL_TOKENIZER from './edu/edu-model-tokenizer.js';
 
 // 合并所有分片。后者不覆盖前者（分区不重叠）；重叠时以后者为准，构建期应避免。
 const EDU = Object.assign(
   {},
+  EDU_MODEL_TOKENIZER,
+  EDU_ZUC_AEAD,
+  EDU_GMT0005,
+  EDU_SM_SELFTEST,
   EDU_BASE_TEXT,
   EDU_CLASSIC,
   EDU_CRYPTO,
@@ -367,6 +382,10 @@ const EDU = Object.assign(
   EDU_P0_20261025,
   EDU_T690,
   EDU_T693,
+  EDU_T1544,
+  EDU_T1545,
+  EDU_T1546,
+  EDU_T1547,
   EDU_T694,
   EDU_T703,
   EDU_REGEX,
@@ -374,6 +393,7 @@ const EDU = Object.assign(
   EDU_T760,
   EDU_T711,
   EDU_TEACH,
+  ZK_EDU_ZH,
   EDU_T706,
   EDU_T689T710,
   EDU_T723,
@@ -385,6 +405,7 @@ const EDU = Object.assign(
   EDU_CC_PARITY,
   EDU_CC_P0B,
   EDU_OPENSSL,
+  EDU_SSSEFS,
   EDU_T796,
   EDU_T813,
   EDU_T821,
@@ -395,7 +416,8 @@ const EDU = Object.assign(
 import { ZH as INTEGRATED, HASH_VECTORS, BASE_NOTES, EXTRA_ALIASES, CRC_PARAMS } from "./edu/edu-integrated.js";
 for (const [id, [name, poly, init, reflect, xorout, out]] of Object.entries(CRC_PARAMS)) {
   EDU[id] = { ...EDU[id], what: `${name}：CRC族中的独立校验参数组，不是密码学哈希。`,
-    principle: `poly=0x${poly}, init=0x${init}, refin=refout=${reflect}, xorout=0x${xorout}。多项式写正常形式，反射实现不改变该标称值。`,
+    principle: `CRC 将位串视为 $\\mathrm{GF}(2)$ 上的多项式，用生成多项式做模 2 除法；此处列出正常形式的多项式低位值（省略最高项）。反射实现不改变该标称值。\n\n` +
+      ["```text", `poly=0x${poly}`, `init=0x${init}`, `refin=${reflect}`, `refout=${reflect}`, `xorout=0x${xorout}`, "```"].join("\n"),
     usage: "输入UTF-8文本，计算固定参数组的十六进制校验值。要换参数组请切换CRC档位；Adler-32不属于CRC族。",
     examples: [{ in: "123456789", out }], tips: ["CRC用于检错，不提供抗恶意篡改认证。CRC-64/ECMA-182不等同CRC-64/XZ。", "参考：https://reveng.sourceforge.io/crc-catalogue/all.htm"] };
 }
@@ -418,7 +440,7 @@ for (const [id, out] of Object.entries(HASH_VECTORS)) {
   const xof = id.startsWith("shake");
   EDU[id] = { ...EDU[id],
     what: `${id.toUpperCase()}：${xof ? "可扩展输出函数，不是固定长度摘要" : `${out.length * 4}位消息摘要${id === "sha3" ? "（默认256位，另有224/384/512）" : ""}`}。滑块只组织显示，各op独立；不包含HMAC/KDF。`,
-    principle: xof ? `FIPS 202海绵结构XOF。n位输出的通用碰撞强度至多min(${id === "shake128" ? 128 : 256}, n/2)，原像强度至多min(${id === "shake128" ? 128 : 256}, n)。输出变短会降低安全性；同输入的短输出是长输出前缀。` : id === "sha3" ? "FIPS 202，Keccak-f[1600]海绵结构与SHA-3域分离；不等同旧Keccak散列。" : id === "sha0" ? "1993 FIPS 180；与SHA-1的消息扩展旋转不同，已被替代。" : "FIPS 180系列分块迭代消息摘要；单向，不是可逆加密。SHA-384使用不同于SHA-512的初始值后截断，不是直接截取SHA-512摘要。",
+    principle: xof ? `FIPS 202 海绵结构 XOF。若输出 $n$ 位，通用碰撞强度至多 $\\min(${id === "shake128" ? 128 : 256}, n/2)$ 位，原像强度至多 $\\min(${id === "shake128" ? 128 : 256}, n)$ 位。同一输入的短输出是长输出前缀。` : id === "sha3" ? "FIPS 202，Keccak-f[1600]海绵结构与SHA-3域分离；不等同旧Keccak散列。" : id === "sha0" ? "1993 FIPS 180；与SHA-1的消息扩展旋转不同，已被替代。" : "FIPS 180系列分块迭代消息摘要；单向，不是可逆加密。SHA-384使用不同于SHA-512的初始值后截断，不是直接截取SHA-512摘要。",
     usage: xof ? "输入文本，选择输出字节数；以下例子固定32字节。" : "输入文本运行；SHA-0另支持inputType=hex；SHA-3位宽参数保持可见。",
     examples: [{ in: "abc", out, ...(xof ? {param: "输出32字节"} : id === "sha3" ? {param: "bits=256"} : {}) }],
     tips: ["SHA-0/SHA-1不用于新系统的抗碰撞安全用途；普通快速哈希不是口令存储KDF。", "资料：FIPS 180、FIPS 202；不要只凭摘要长度认定算法。"],
@@ -438,7 +460,7 @@ export function registerEduEn(enData) {
 }
 
 export function getEdu(opId, locale) {
-  if (locale === "en" && EDU_EN) {
+  if (locale && locale !== "zh" && locale !== "bo" && locale !== "ug" && locale !== "za-Latn" && locale !== "mn-Mong" && EDU_EN) {
     const en = EDU_EN[opId];
     if (en) return en;
   }
@@ -464,4 +486,5 @@ export function eduAliases() {
   return out;
 }
 
+for (const [id, supplement] of Object.entries(TEACHING_MARKUP)) if (EDU[id]) EDU[id] = { ...EDU[id], usage: EDU[id].usage + '\n\n' + supplement.zh };
 export default EDU;

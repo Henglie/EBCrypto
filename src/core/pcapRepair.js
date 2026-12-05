@@ -35,6 +35,13 @@
  */
 import { register } from "./registry.js";
 
+/** rawBytes 归一化：Uint8Array / ArrayBuffer / 数组 → Uint8Array；无字节返回 null。 */
+function rawBytesOf(p) {
+  const b = p && p.rawBytes;
+  if (b == null) return null;
+  return b instanceof Uint8Array ? b : new Uint8Array(b);
+}
+
 // ---- 输入 → 字节（hex / base64 / auto） ----
 function isHexStr(s) { return /^[0-9a-fA-F]+$/.test(s) && s.length % 2 === 0 && s.length >= 2; }
 function hexToBytes(s) {
@@ -357,9 +364,8 @@ function pcapRepairRun(text, p) {
   let b;
   try {
  // 拖入文件走 rawBytes 通道（acceptsBytes 约定）：直接用真字节，跳过 hex/base64 文本解析。
-    b = (p && p.rawBytes && p.rawBytes.length)
-      ? (p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes))
-      : parseInput(text, enc);
+    const rb = rawBytesOf(p);
+    b = (rb && rb.length) ? rb : parseInput(text, enc);
   }
   catch (e) { return "✗ 输入解析失败: " + (e.message || String(e)); }
 
@@ -374,13 +380,13 @@ function pcapRepairRun(text, p) {
  //       ③无 SHB 但已知块整链干净走完 → pcapng（证据强于经典链碰巧可解）
   const damagedShb = !isPcapngShbMagic(b) && b.length >= 28 && (u32(b, 4, true) === 28 || u32(b, 4, false) === 28) && bomEndian(b) !== null;
   if (isPcapngShbMagic(b) || damagedShb || pcapngNoShbCandidate(b)) {
-    const r = pcapngRepairRun(b);
+      const r = pcapngRepairRun(b);
     L.length = 0;
     L.push(r.text);
     if (r.hex !== null) {
       L.push("");
       L.push("--- 修复后 pcapng（hex，可复制喂给 pcapParse/pcapng 解析器）---");
-      L.push(r.hex.length > 200000 ? r.hex.slice(0, 200000) + "\n…(hex 过长已截断，实际 " + (r.hex.length / 2) + " 字节)" : r.hex);
+      L.push(r.hex);
     }
     return L.join("\n");
   }
@@ -527,13 +533,17 @@ function pcapRepairRun(text, p) {
   L.push("");
   L.push("--- 修复后 pcap（hex，可复制喂给 pcapParse 解析）---");
   const outHex = toHex(out);
-  L.push(outHex.length > 200000 ? outHex.slice(0, 200000) + "\n…(hex 过长已截断，实际 " + out.length + " 字节)" : outHex);
+  L.push(outHex);
 
   return L.join("\n");
 }
 
 register({
   id: "pcapRepair",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"recover"},
+  tags: ["domain:analysis","data:bytes"],
   cat: "analysis",
   name: "pcap 文件修复",
   desc: "诊断+修复损坏 pcap/pcapng：经典 pcap（非法/缺失 magic 按 record 链反推重写、全局头缺失前插标准头、字节序翻转、snaplen/version 修正、incl_len 越界截断）；pcapng 块级保守修复（SHB magic/BOM 重写、SHB 缺失前插、块长首尾失配重写、链断裂自洽重同步，歧义只诊断不补造）。输出修复后 hex",

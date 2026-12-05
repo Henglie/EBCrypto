@@ -8,7 +8,7 @@
  * - sm9Encrypt（encrypt）标识加密：加密主公钥 + uid + hid + 明文 → C1‖C3‖C2（GB/T 38635.4 口径）
  * - sm9Decrypt（decrypt）标识解密：用户加密私钥 + uid + 密文 → 明文（C3 校验失败报错）
  *
- * 双线性对内核在 pairing.js（BN 曲线 R-ate pairing，256 位安全）。协议流程逐行对照
+ * 双线性对内核在 pairing.js（BN 曲线 R-ate pairing，256 位素域；不表示256位安全强度）。协议流程逐行对照
  * github.com/emmansun/gmsm（MIT）internal/sm9/sm9.go / sm9_key.go / kat.go：
  * - 用户密钥：t1 = H1(uid‖hid)+d (mod n)；t2 = d·t1⁻¹；签名私钥 [t2]G1，加密私钥 [t2]G2；
  *   用户公钥 = [H1(uid‖hid)]G + Ppub（签名在 G2、加密在 G1）
@@ -25,7 +25,7 @@
  *
  * 北极星：算法层零 UI 依赖、纯函数、协议函数全部导出，可独立摘取当权威源。
  */
-import { register } from "./registry.js";
+import { register, registerAlias } from "./registry.js";
 import { sm3Bytes } from "./hashExt.js";
 import {
   SM9_N, G1_GEN, G2_GEN,
@@ -83,21 +83,28 @@ function uidHid(uid, hid) {
 // 密钥体系（GB/T 38635.2-2020 第 6-7 章；对照 gmsm sm9_key.go）
 // ============================================================
 // 签名主公钥 Ppub_s = [ks]G2（G2 点，仿射）
+function assertSm9Scalar(value, label) {
+  if (typeof value !== "bigint" || value < 1n || value >= N) throw new Error(`SM9：${label}须在 [1, n-1]`);
+}
 export function sm9SignMasterPub(ks) {
+  assertSm9Scalar(ks, "签名主私钥 ks");
   return g2MulAff(ks, G2_GEN);
 }
 // 加密主公钥 Ppub_e = [ke]G1（G1 点，仿射）
 export function sm9EncryptMasterPub(ke) {
+  assertSm9Scalar(ke, "加密主私钥 ke");
   return g1MulAff(ke, G1_GEN);
 }
 // 签名用户私钥 dA = [t2]G1；t2 = ks·(H1(uid‖hid)+ks)⁻¹ mod n
 export function sm9UserSignKey(ks, uid, hid) {
+  assertSm9Scalar(ks, "签名主私钥 ks");
   const t1 = modN(sm9H1(uidHid(uid, hid)) + ks);
   if (t1 === 0n) throw new Error("SM9：H1(uid‖hid)+ks ≡ 0 (mod n)，需更换签名主密钥");
   return g1MulAff(modN(ks * modInvN(t1)), G1_GEN);
 }
 // 加密用户私钥 dB = [t2]G2；t2 同上（ke 代替 ks）
 export function sm9UserEncryptKey(ke, uid, hid) {
+  assertSm9Scalar(ke, "加密主私钥 ke");
   const t1 = modN(sm9H1(uidHid(uid, hid)) + ke);
   if (t1 === 0n) throw new Error("SM9：H1(uid‖hid)+ke ≡ 0 (mod n)，需更换加密主密钥");
   return g2MulAff(modN(ke * modInvN(t1)), G2_GEN);
@@ -117,10 +124,11 @@ export function sm9UserEncryptPub(uid, hid, masterPubG1) {
 // msg：明文字节；masterPubG2：签名主公钥（G2 仿射）；userPrivG1：用户签名私钥（G1 仿射）；
 // fixedR：BigInt|null（固定 r 用于 KAT 复现，null 则随机）
 export function sm9Sign(msg, masterPubG2, userPrivG1, fixedR) {
+  if (fixedR != null) assertSm9Scalar(fixedR, "随机数 r");
   const g = pairing([G1_GEN[0], G1_GEN[1]], masterPubG2); // g = e(G1, Ppub_s)
   let rr, h, S;
   for (let attempt = 0; ; attempt++) {
-    rr = fixedR == null ? sm9RandomScalar() : modN(fixedR);
+    rr = fixedR == null ? sm9RandomScalar() : fixedR;
     if (rr === 0n) throw new Error("SM9：随机数 r 须在 [1, n-1]");
     const w = gtExp(g, rr);
     h = sm9H2(concatBytes(msg, gtMarshal(w)));
@@ -149,10 +157,11 @@ export function sm9Verify(msg, uid, hid, masterPubG2, h, S) {
 // 返回 { key, cipher }：cipher 为 C1 的 65B 非压缩（04‖x‖y）
 export function sm9WrapKey(uid, hid, masterPubG1, klen, fixedR) {
   if (!Number.isSafeInteger(klen) || klen <= 0) throw new Error("SM9：封装密钥长度需为正整数（字节）");
+  if (fixedR != null) assertSm9Scalar(fixedR, "随机数 r");
   const q = sm9UserEncryptPub(uid, hid, masterPubG1);
   let rr, c, key;
   for (let attempt = 0; ; attempt++) {
-    rr = fixedR == null ? sm9RandomScalar() : modN(fixedR);
+    rr = fixedR == null ? sm9RandomScalar() : fixedR;
     if (rr === 0n) throw new Error("SM9：随机数 r 须在 [1, n-1]");
     c = g1MulAff(rr, q); // C1 = [r]QB
     const g = pairing(masterPubG1, [G2_GEN[0], G2_GEN[1]]); // g = e(Ppub_e, G2)
@@ -182,10 +191,11 @@ export function sm9UnwrapKey(uid, cipher, userPrivG2, klen) {
 // 输出 C1‖C3‖C2：C1 = 64B 裸 x‖y（GB/T 38635.4 口径）；C3 = SM3(C2‖K2)；C2 = M⊕K1
 export function sm9Encrypt(msg, uid, hid, masterPubG1, fixedR) {
   if (!msg || msg.length === 0) throw new Error("SM9：明文不能为空");
+  if (fixedR != null) assertSm9Scalar(fixedR, "随机数 r");
   const q = sm9UserEncryptPub(uid, hid, masterPubG1);
   let rr, c1, k;
   for (let attempt = 0; ; attempt++) {
-    rr = fixedR == null ? sm9RandomScalar() : modN(fixedR);
+    rr = fixedR == null ? sm9RandomScalar() : fixedR;
     if (rr === 0n) throw new Error("SM9：随机数 r 须在 [1, n-1]");
     c1 = g1MulAff(rr, q); // C1 = [r]QB
     const g = pairing(masterPubG1, [G2_GEN[0], G2_GEN[1]]);
@@ -243,6 +253,8 @@ function kexKey(isResponder, uid, peerUID, secret, peerSecret, g1, g2, g3, keyLe
 // 一次跑完整交换流（固定 rA/rB，纯函数）：A 发起、B 响应，双向 sig 校验 + 双方导出密钥
 // 返回 { rAData, rBData, sigB, sigA, keyA, keyB }
 export function sm9KeyExchange(uidA, uidB, hid, masterPubG1, privA, privB, rA, rB, keyLen) {
+  assertSm9Scalar(rA, "发起方随机数 rA");
+  assertSm9Scalar(rB, "响应方随机数 rB");
   // A1-A4：rAData = [rA]QB
   const pubB = sm9UserEncryptPub(uidB, hid, masterPubG1);
   const rAData = g1MarshalUncompressed(g1MulAff(rA, pubB));
@@ -287,7 +299,7 @@ function encDecode(s, enc) {
   }
   return new TextEncoder().encode(s);
 }
-function encEncode(b, enc) {
+function encEncodeText(b, enc) {
   if (enc === "hex") return bytesToHex(b);
   if (enc === "base64") {
     let bin = "";
@@ -296,6 +308,14 @@ function encEncode(b, enc) {
   }
   return new TextDecoder("utf-8", { ignoreBOM: true }).decode(b);
 }
+/** 统一输出契约：text 保持旧值，bytes 供全局输出视图渲染。 */
+function encEncode(bytes, enc) {
+  const t = encEncodeText(bytes, enc);
+  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  if (t && typeof t === "object") return { ...t, bytes: t.bytes || b };
+  return { text: t, bytes: b };
+}
+
 
 /** 取 acceptsBytes 真字节通道（params.rawBytes）；无则 null。 */
 function rawBytesOf(p) {
@@ -318,8 +338,10 @@ function rawBytesOrNull(p, text) {
 function parseScalarHex(s, label) {
   const t = String(s == null ? "" : s).trim();
   if (!t) throw new Error(`缺少参数 ${label}（hex）`);
-  const clean = t.replace(/[^0-9a-fA-F]/g, "");
+  const clean = t.replace(/[\s:]/g, "").replace(/^0[xX]/, "");
   if (!clean) throw new Error(`参数 ${label} 不是合法 hex`);
+  if (!/^[0-9a-fA-F]+$/.test(clean)) throw new Error(`参数 ${label} 含非 hex 字符（仅允许 0-9a-fA-F、空白、冒号、0x 前缀）`);
+  if (clean.length % 2) throw new Error(`参数 ${label} 长度必须为偶数（当前 ${clean.length} 个 hex 字符）`);
   const v = BigInt("0x" + clean);
   if (v <= 0n || v >= N) throw new Error(`参数 ${label} 须在 [1, n-1]（32 字节 hex）`);
   return v;
@@ -329,8 +351,9 @@ function parseOptionalScalarHex(s, label) {
   return t ? parseScalarHex(t, label) : null;
 }
 function parseHid(s, def) {
-  const t = String(s == null ? "" : s).trim().replace(/^0[xX]/, "").replace(/[^0-9a-fA-F]/g, "");
+  const t = String(s == null ? "" : s).trim().replace(/[\s:]/g, "").replace(/^0[xX]/, "");
   if (!t) return def;
+  if (!/^[0-9a-fA-F]{1,2}$/.test(t)) throw new Error("SM9：hid 须为 1 字节 hex（1~2 个 hex 字符，如 01/02/03）");
   const v = parseInt(t, 16);
   if (!Number.isInteger(v) || v < 0 || v > 255) throw new Error("SM9：hid 须为 1 字节（hex，如 01/02/03）");
   return v;
@@ -357,6 +380,11 @@ function parseG2Hex(s, label) {
 // ---- 档① 密钥生成 ----
 register({
   id: "sm9KeyGen",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"generate"},
+  tags: ["domain:cryptography","purpose:key-generation"],
+
   cat: "asym",
   family: "sm9",
   familyLabel: "keygen",
@@ -399,6 +427,11 @@ register({
 // ---- 档② 签名 ----
 register({
   id: "sm9Sign",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"sign"},
+  tags: ["domain:cryptography","purpose:authentication"],
+
   acceptsBytes: true,
   cat: "asym",
   family: "sm9",
@@ -414,7 +447,7 @@ register({
     { key: "dataEnc", label: "消息编码", type: "select", default: "utf8", options: ENC_OPTS },
   ],
   run: (text, p) => {
-    const msg = rawBytesOrNull(p, text) || encDecode(text, p.dataEnc || "utf8");
+    const msg = rawBytesOf(p) || encDecode(text, p.dataEnc || "utf8");
     const masterPub = parseG2Hex(p.masterPub, "签名主公钥 Ppub_s");
     const userPriv = parseG1Hex(p.userPriv, "用户签名私钥 dA");
     const fixedR = parseOptionalScalarHex(p.fixedR, "固定 r");
@@ -430,6 +463,11 @@ register({
 // ---- 档③ 验签 ----
 register({
   id: "sm9Verify",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"verify"},
+  tags: ["domain:cryptography","purpose:authentication"],
+
   acceptsBytes: true,
   cat: "asym",
   family: "sm9",
@@ -445,7 +483,7 @@ register({
     { key: "dataEnc", label: "消息编码", type: "select", default: "utf8", options: ENC_OPTS },
   ],
   run: (text, p) => {
-    const msg = rawBytesOrNull(p, text) || encDecode(text, p.dataEnc || "utf8");
+    const msg = rawBytesOf(p) || encDecode(text, p.dataEnc || "utf8");
     const masterPub = parseG2Hex(p.masterPub, "签名主公钥 Ppub_s");
     const uid = new TextEncoder().encode(String(p.uid == null || p.uid === "" ? "Alice" : p.uid));
     const hid = parseHid(p.hid, 0x01);
@@ -456,13 +494,56 @@ register({
   },
 });
 
-// ---- 档④ 加密 ----
+// ---- 档④⑤ 加解密：canonical 单 op 双向（encode 加密 / decode 解密）----
+// 旧 sm9Encrypt / sm9Decrypt 保留为别名（不进 OPS），参数表与旧版逐项同值。
+const SM9_CIPHER_PARAMS = [
+  { key: "masterPub", dir: "encode", label: "加密主公钥 Ppub_e（hex）", type: "text", default: "", placeholder: "G1 点 65 字节（04 前缀）或 64 字节" },
+  { key: "uid", label: "收件人标识 uid", type: "text", default: "Bob", placeholder: "收件人标识（即公钥）" },
+  { key: "hid", dir: "encode", label: "hid（hex）", type: "text", default: "03", placeholder: "加密函数标识，默认 03" },
+  { key: "fixedR", dir: "encode", label: "固定 r（hex，可选）", type: "text", default: "", placeholder: "留空随机；KAT 复现用" },
+  { key: "userPriv", dir: "decode", sensitive: true, label: "用户加密私钥 dB（hex）", type: "text", default: "", placeholder: "G2 点 129 字节（04 前缀）或 128 字节" },
+  { key: "dataEnc", dir: "encode", label: "明文编码", type: "select", default: "utf8", options: ENC_OPTS },
+  { key: "outEnc", dir: "encode", label: "密文输出", type: "select", default: "hex", options: ENC_OPTS },
+];
+function sm9CipherEncode(text, p) {
+  const msg = rawBytesOf(p) || encDecode(text, p.dataEnc || "utf8");
+  const masterPub = parseG1Hex(p.masterPub, "加密主公钥 Ppub_e");
+  const uid = new TextEncoder().encode(String(p.uid == null || p.uid === "" ? "Bob" : p.uid));
+  const hid = parseHid(p.hid, 0x03);
+  const fixedR = parseOptionalScalarHex(p.fixedR, "固定 r");
+  return encEncode(sm9Encrypt(msg, uid, hid, masterPub, fixedR), p.outEnc || "hex");
+}
+function sm9CipherDecode(text, p) {
+  if (p && p.enc != null && String(p.enc).toLowerCase() !== "hex") {
+    throw new Error("enc 该参数已废弃，请改用输入视图");
+  }
+  const view = rawBytesOrNull(p, text);
+  const cipher = view || encDecode(text, "hex");
+  const userPriv = parseG2Hex(p.userPriv, "用户加密私钥 dB");
+  const uid = new TextEncoder().encode(String(p.uid == null || p.uid === "" ? "Bob" : p.uid));
+  return encEncode(sm9Decrypt(cipher, uid, userPriv), "utf8");
+}
 register({
-  id: "sm9Encrypt",
+  id: "sm9Cipher",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","data:bytes"],
+
   acceptsBytes: true,
   cat: "asym",
   family: "sm9",
-  familyLabel: "encrypt",
+  familyLabel: "cipher",
+  name: "SM9 加解密",
+  desc: "SM9 标识密码加解密（GB/T 38635.4-2020）双向：encode 用加密主公钥（G1）+ 收件人 uid 加密，输出 C1‖C3‖C2；decode 用用户加密私钥（G2）+ uid 还原明文并校验 C3",
+  params: SM9_CIPHER_PARAMS,
+  encode: sm9CipherEncode,
+  decode: sm9CipherDecode,
+});
+
+// 旧 id 兼容：*Encrypt 过去只有 run（=加密）；*Decrypt 过去只有 run（=解密）。
+registerAlias({
+  id: "sm9Encrypt", aliasOf: "sm9Cipher", dir: "encode",
   name: "SM9 加密",
   desc: "SM9 标识加密（GB/T 38635.4-2020）：加密主公钥（G1）+ 收件人 uid → 密文 C1‖C3‖C2（C1 为 64 字节 x‖y）。只需对方标识即可加密，无需对方证书；支持固定 r 复现官方向量",
   params: [
@@ -473,39 +554,19 @@ register({
     { key: "dataEnc", label: "明文编码", type: "select", default: "utf8", options: ENC_OPTS },
     { key: "outEnc", label: "密文输出", type: "select", default: "hex", options: ENC_OPTS },
   ],
-  run: (text, p) => {
-    const msg = rawBytesOrNull(p, text) || encDecode(text, p.dataEnc || "utf8");
-    const masterPub = parseG1Hex(p.masterPub, "加密主公钥 Ppub_e");
-    const uid = new TextEncoder().encode(String(p.uid == null || p.uid === "" ? "Bob" : p.uid));
-    const hid = parseHid(p.hid, 0x03);
-    const fixedR = parseOptionalScalarHex(p.fixedR, "固定 r");
-    return encEncode(sm9Encrypt(msg, uid, hid, masterPub, fixedR), p.outEnc || "hex");
-  },
-});
-
-// ---- 档⑤ 解密 ----
-register({
-  id: "sm9Decrypt",
+  encode: sm9CipherEncode, run: sm9CipherEncode,
   acceptsBytes: true,
-  cat: "asym",
-  family: "sm9",
-  familyLabel: "decrypt",
+});
+registerAlias({
+  id: "sm9Decrypt", aliasOf: "sm9Cipher", dir: "decode",
   name: "SM9 解密",
   desc: "SM9 标识解密（GB/T 38635.4-2020）：用户加密私钥（G2）+ 收件人 uid + 密文 C1‖C3‖C2 → 明文。C3 校验失败（篡改/错 uid/错私钥）即报错",
   params: [
     { sensitive: true, key: "userPriv", label: "用户加密私钥 dB（hex）", type: "text", default: "", placeholder: "G2 点 129 字节（04 前缀）或 128 字节" },
     { key: "uid", label: "收件人标识 uid", type: "text", default: "Bob", placeholder: "加密时所用标识" },
   ],
-  run: (text, p) => {
-  if (p && p.enc != null && String(p.enc).toLowerCase() !== "hex") {
-    throw new Error("enc 该参数已废弃，请改用输入视图");
-  }
-    const view = rawBytesOrNull(p, text);
-    const cipher = view || encDecode(text, "hex");
-    const userPriv = parseG2Hex(p.userPriv, "用户加密私钥 dB");
-    const uid = new TextEncoder().encode(String(p.uid == null || p.uid === "" ? "Bob" : p.uid));
-    return encEncode(sm9Decrypt(cipher, uid, userPriv), "utf8");
-  },
+  decode: sm9CipherDecode, run: sm9CipherDecode,
+  acceptsBytes: true,
 });
 
 // 标量 → 32 字节大端（补零）

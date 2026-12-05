@@ -110,12 +110,15 @@ const OID_NAME = {
   "1.3.101.112": ["Ed25519", "Ed25519"],
   "1.3.101.113": ["Ed448", "Ed448"],
   "1.2.840.10040.4.1": ["id-DSA", "dsa"],
-  // ---- EC 曲线（RFC 5480 §2.1 / SEC 2 v2）----
+  // ---- EC 曲线（RFC 5480 §2.1 / SEC 2 v2 / GM/T 0003）----
   "1.2.840.10045.3.1.7": ["prime256v1", "P-256 / secp256r1"],
   "1.3.132.0.33": ["P-224", "secp224r1"],
   "1.3.132.0.34": ["P-384", "secp384r1"],
   "1.3.132.0.35": ["P-521", "secp521r1"],
   "1.3.132.0.10": ["secp256k1", "secp256k1"],
+  "1.2.156.10197.1.301": ["sm2p256v1", "SM2 256-bit · OID 1.2.156.10197.1.301"],
+  "1.2.156.10197.1.401": ["sm3", "SM3"],
+  "1.2.156.10197.1.501": ["sm2-with-SM3", "SM2-with-SM3"],
   // ---- CRL 扩展（RFC 5280 §5.2 / §5.3）----
   "2.5.29.20": ["cRLNumber", "cRLNumber"],
   "2.5.29.27": ["deltaCRLIndicator", "deltaCRLIndicator"],
@@ -154,6 +157,7 @@ const CURVE_BITS = {
   "1.3.132.0.34": 384,
   "1.3.132.0.35": 521,
   "1.3.132.0.10": 256,
+  "1.2.156.10197.1.301": 256,
 };
 
 /** CRL reasonCode 枚举（RFC 5280 §5.3.1） */
@@ -404,10 +408,22 @@ function parseSpki(spkiNode) {
       lines.push(`公钥点 : 非压缩（SEC 1 v2 §2.3.3，0x04 ‖ X ‖ Y，${keyBytes.length} 字节）`);
       lines.push(`X      : ${bytesToHex(keyBytes.subarray(1, 1 + nb)).toUpperCase()}`);
       lines.push(`Y      : ${bytesToHex(keyBytes.subarray(1 + nb)).toUpperCase()}`);
+    } else if (keyBytes[0] === 0x04) {
+      const half = (keyBytes.length - 1) % 2 === 0 ? (keyBytes.length - 1) / 2 : 0;
+      if (nb) {
+        lines.push(`公钥点 : 非压缩（0x04），长度 ${keyBytes.length} 字节与曲线预期 ${1 + 2 * nb} 字节不符`);
+      } else if (half > 0) {
+        lines.push(`公钥点 : 非压缩（0x04 ‖ X ‖ Y，${keyBytes.length} 字节；未登记曲线域长，按对称半长 ${half} 字节拆分）`);
+        lines.push(`X      : ${bytesToHex(keyBytes.subarray(1, 1 + half)).toUpperCase()}`);
+        lines.push(`Y      : ${bytesToHex(keyBytes.subarray(1 + half)).toUpperCase()}`);
+      } else {
+        lines.push(`公钥点 : 非压缩（0x04），但总长 ${keyBytes.length} 字节无法均分 X/Y 坐标`);
+      }
     } else if (keyBytes[0] === 0x02 || keyBytes[0] === 0x03) {
       lines.push(`公钥点 : 压缩（SEC 1 v2 §2.3.1，0x0${keyBytes[0]} ‖ X，${keyBytes.length} 字节）`);
+      lines.push(`X      : ${bytesToHex(keyBytes.subarray(1)).toUpperCase()}`);
     } else {
-      lines.push(`公钥点 : 首字节 0x${keyBytes[0].toString(16)} 非 02/03/04，非常规点编码（SEC 1）`);
+      lines.push(`公钥点 : 首字节 0x${keyBytes[0].toString(16).padStart(2, "0")} 非 02/03/04，非常规点编码（SEC 1）`);
     }
     Object.assign(info, { kind: "EC", curveOid, bits: bl || null });
     return { info, lines };

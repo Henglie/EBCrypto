@@ -220,8 +220,7 @@ function mimeMultipartOp(text, p = {}) {
     head += part.type || "(无类型)";
     if (part.name) head += "  name=" + part.name;
     if (part.encoding) head += "  encoding=" + part.encoding;
-    const preview = part.decoded.length > 500 ? part.decoded.slice(0, 500) + "\n…（截断）" : part.decoded;
-    return head + "\n" + preview;
+    return head + "\n" + part.decoded;
   });
   return out.join("\n\n" + "─".repeat(20) + "\n\n");
 }
@@ -245,7 +244,11 @@ function mimeMultipartEncode(text, p = {}) {
 }
 
 register({
-  id: "mimeMultipart", cat: "text", name: "MIME multipart 解析",
+  id: "mimeMultipart",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "text", name: "MIME multipart 解析",
   desc: "解析 multipart/mixed 邮件/HTTP 体：boundary 分 part，识别 Content-Type/Transfer-Encoding（base64/QP/7bit）并解码正文；encode 方向按 | 分隔组合；mode=encodedWords 时按 RFC 2047 解码邮件头 encoded-word",
   params: [
     { key: "mode", label: "模式", type: "select", default: "multipart", options: [

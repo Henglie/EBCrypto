@@ -107,7 +107,11 @@ function phillipsRun(text, gridSpec, period, dr, dc, decode) {
 }
 
 register({
-  id: "phillips", cat: "classic", name: "Phillips 密码",
+  id: "phillips",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","data:text"], cat: "classic", name: "Phillips 密码",
   desc: "5x5 方阵周期代换：第 1 行逐次下移生成 8 阵、每块 5 字母换一阵，明文取「右下方一格」（ACA 口径）；默认即 ACA 64 字母算例方阵",
   params: [
     { key: "grid", label: "网格（25 字母串；短于 25 视为关键词，按去 J 字母表生成）", type: "text", default: ACA_SQUARE },

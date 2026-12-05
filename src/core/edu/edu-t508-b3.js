@@ -14,10 +14,10 @@ export default {
       "计数可变长（`12W` = 12 个 W）或定长 N 位（`04A`）。变长模式下重复字符本身是数字会产生二义性（`121` 读不出 12 个 1 还是 1 个 21），定长 / 打包式才能无损承载纯数字数据（dCode 页面示例：11111111111122 → 12-1,2-2）。压缩率 $\\frac{原长-编码长}{原长}$，无重复时为负。",
     usage: "默认计前式 + 变长计数。解密选同一格式即可；数字密文请切「定长计数」或「打包式」。超长行程（>10^N-1）在定长档会自动分段（300 个 A → 99A+99A+99A+3A）。",
     examples: [
-      { in: "DDDDDCCCCOOODDE", param: "计后式（dCode 官方例）", out: "D5C4O3D2E1", desc: "15 字符压成 10 字符，压缩率 33%" },
-      { in: "D5C4O3D2E1", param: "计后式解密", out: "DDDDDCCCCOOODDE", desc: "往返无损" },
-      { in: "WWWWWWWWWWWWABC", param: "计前式", out: "12W1A1B1C", desc: "变长计数 12W" },
-      { in: "AABBB", param: "打包式", out: "02410342", desc: "hex：02 41 | 03 42（计数+值字节对）" },
+      { in: "DDDDDCCCCOOODDE", param: "计后式（charFirst，dCode 官方例）：字符+计数", out: "D5C4O3D2E1", desc: "15 字符压成 10 字符，变长计数；本工具支持计后式(charFirst)与计前式(countFirst)两档", run: { dir: "encode", params: {"fmt": "charFirst", "countMode": "var"} } },
+      { in: "D5C4O3D2E1", param: "计后式解码", out: "DDDDDCCCCOOODDE", desc: "往返无损", run: { dir: "decode", params: {"fmt": "charFirst", "countMode": "var"} } },
+      { in: "WWWWWWWWWWWWABC", param: "计前式（countFirst）：计数+字符", out: "12W1A1B1C", desc: "变长计数 12W", run: { dir: "encode", params: {"fmt": "countFirst", "countMode": "var"} } },
+      { in: "AABBB", param: "打包式（packed）：hex 计数+值字节对", out: "02410342", desc: "hex：02 41 | 03 42（计数+值字节对）", run: { dir: "encode", params: {"fmt": "packed"} } },
     ],
     tips: [
       "密文形如「数字与字母交替、数字多为一两位」优先怀疑 RLE；纯数字密文则需定长/打包口径。",
@@ -90,12 +90,12 @@ export default {
   },
 
   lz4Dec: {
-    what: "LZ4 解压——把 LZ4 块格式 / 帧格式还原为原始数据。LZ4 是极致速度取向的 LZ77 族算法：压缩率换速度，解压吞吐可达数 GB/s，Linux 内核、Zstd 的快速档、数据库 WAL 都在用。帧还可以声明一段**外部字典**参与构成历史前缀。",
+    what: "LZ4 压缩 / 解压——把 LZ4 块格式 / 帧格式还原为原始数据，也能把文本或字节压成裸 block 或完整 Frame。LZ4 是极致速度取向的 LZ77 族算法：压缩率换速度，解压吞吐可达数 GB/s，Linux 内核、Zstd 的快速档、数据库 WAL 都在用。帧还可以声明一段**外部字典**参与构成历史前缀。",
     principle:
       "块格式（block format v1.0）：一串「序列」组成。每序列先来一个 token 字节——高 4 位 = 字面量长度（15 表示后跟 255 续位字节累加）、低 4 位 = 匹配长度减 4（同样 15 续位）；然后是字面量数据本体、2 字节小端偏移（1-65535，0 非法）、匹配长度续位。匹配从历史输出里按偏移逐字节拷贝（偏移小于匹配长即天然支持重叠复制）。末序列只有字面量。\n\n" +
       "帧格式：magic `04 22 4D 18`（0x184D2204）+ FLG/BD 描述字节 + 可选 8 字节内容长 + HC 头校验（xxh32 的第二字节）+ 数据块（4 字节小端尺寸，最高位置 1 = 未压缩存储块）+ `00000000` 结束标记 + 可选 xxh32 内容校验——本工具全链校验。\n\n" +
       "外部字典（LZ4 Frame Format 1.6.4）：帧描述符的 `DictID` 标志位（FLG bit0）置位时，声明另有一段帧外字节充当「已知历史前缀」。语义是——独立块（B.Indep=1）时**每块**都以同一字典起始；链接块（B.Indep=0）时字典**只在帧首用一次**，其后历史滚动为「字典 + 已解数据」。偏移是 16 位、上限 65535，所以字典只有**末 64 KB** 可达。字典本身不在帧里：规范只给一个 32 位 `Dict-ID` 作标识，**未规定**它的推导算法，必须由外部提供同一份字节。",
-    usage: "输入 hex / base64 自动识别（拖文件走原始字节通道）；格式选自动即按 magic 分流帧/块。**带外部字典的帧**：把字典字节（hex 或 base64）填进「外部字典」参数，编码档默认自动识别；无字典时本工具先尝试解码，失败才提示需要字典，不无条件拒绝。二进制结果可勾选输出为文件下载。",
+    usage: "解压：输入 hex / base64 自动识别（拖文件走原始字节通道）；格式选自动即按 magic 分流帧/块。**带外部字典的帧**：把字典字节（hex 或 base64）填进「外部字典」参数；无字典时先尝试解码，失败才提示需要字典。压缩：方向选「压缩」，格式选「块」或「帧」，输出 hex/base64；帧格式与 CyberChef/官方 lz4 互通。二进制结果可勾选输出为文件下载。",
     examples: [
       { in: "6868656c6c6f2006005068656c6c6f", param: "块格式", out: "hello hello hello hello", desc: "python lz4.block 生成：6 字面量 + 偏移 6 匹配 + 5 字面量收尾" },
       { in: "04224d187c4029000000000000004716000000cf68656c6c6f20776f726c64200c00055068656c6c6f8f08a7e9000000006035edd7", param: "帧格式（自动档）", out: "hello world hello world hello world hello", desc: "帧头校验/块校验/内容 xxh32 校验全开、全过" },
@@ -108,11 +108,11 @@ export default {
       "字典**错一个字节**就解错或校验失败（内容校验是 xxh32），不存在「近似可用」；且只有末 64 KB 参与，更早的字典字节不可达。",
       "帧声明了 `Dict-ID` 但块其实没引用字典时仍可无字典解出——本工具先试后提示，不直接拒绝。",
     ],
-    aka: ["lz4 解压", "lz4 decompress", "lz4", "lz4 块格式", "lz4 frame", "lz4 帧格式", "lz4 外部字典", "lz4 dictionary", "lz4 字典帧", "dict-id", "from lz4", "lz4 decode", "unlz4", "lz4 block format", "lz4decompress", "0x184d2204"],
+    aka: ["lz4 解压", "lz4 decompress", "lz4", "lz4 块格式", "lz4 frame", "lz4 帧格式", "lz4 外部字典", "lz4 dictionary", "lz4 字典帧", "dict-id", "from lz4", "lz4 decode", "unlz4", "lz4 block format", "lz4decompress", "0x184d2204", "lz4 压缩", "lz4 compress", "lz4 frame compress"],
   },
 
   bzip2Dec: {
-    what: "bzip2 解压——完整还原 BZh 流：三层游程 + BWT + MTF + 多表 Huffman 的经典压缩链。bzip2 以「压得比 gzip 狠、比 XZ 快」著称，Linux 发行版的源码包与 tar.bz2 取证是它的主场。老档案里那个早已废弃的**随机化（randomised）档**也一并支持。",
+    what: "bzip2 压缩 / 解压——把文本或字节压成标准 BZh 流，也能完整还原 BZh 流：三层游程 + BWT + MTF + 多表 Huffman 的经典压缩链。bzip2 以「压得比 gzip 狠、比 XZ 快」著称，Linux 发行版的源码包与 tar.bz2 取证是它的主场。老档案里那个早已废弃的**随机化（randomised）档**也一并支持。",
     principle:
       "五级流水线（解压逆序执行）：\n\n" +
       "1. RLE1：4 连同字节后跟一个计数字节（0-255 个续份）；\n" +
@@ -122,7 +122,7 @@ export default {
       "5. Huffman：2-6 棵规范树，每 50 个符号按选择子（MTF+一元码）换树；码长 5 位基值 ±1 delta 存储；EOB 收尾。\n\n" +
       "块头：48 位 magic `0x314159265359`（π）、CRC-32/BZIP2（多项式 0x04C11DB7、MSB-first）；流尾 magic `0x177245385090`（√2）+ 组合 CRC。块 CRC 与文件 CRC 双重校验，损坏立即报错。\n\n" +
       "随机化档：早期 bzip2 会在 RLE1 输出（也就是 BWT 的字节流）上逐字节异或一个比特，比特由一个 512 项常量表驱动——每读一字节先把倒计时 $rNToGo$ 减 1（减到 0 就从表里取下一项、表循环 512 项），恰等于 1 时异或比特取 1，否则取 0：$b'_j = b_j \\oplus [\\, rNToGo_j = 1 \\,]$。该块是否随机化由块头里 1 个比特标志（位于 4 字节 `BZh` 头、6 字节块 magic、4 字节块 CRC 之后）；掩码**按块复位**。",
-    usage: "hex / base64 输入自动识别；文本优先输出，二进制回退 hex（可勾选文件下载）。支持多块大文件与级联 bz2 流；带随机化位的块**自动按上述序列还原**，无需额外参数。",
+    usage: "压缩：模式选「压缩」，输入文本或文件，选择块大小 1..9 与 work factor，输出 base64/hex。解压：模式选「解压」，hex/base64 输入自动识别；文本优先输出，二进制回退 hex（可勾选文件下载）。支持多块大文件与级联 bz2 流；带随机化位的块**自动按上述序列还原**，无需额外参数。",
     examples: [
       { in: "425a68393141592653592c41d3c00000059180400006449080200021b5467a810c08f4444ab9860c34d1385dc914e14240b1074f00", param: "bzip2 -9 压缩的样例", out: "hello world hello world hello world", desc: "BZh9 → π magic → 单块 → √2 收尾" },
       { in: "425a683131415926535981b02d8b00000004002000200021184682ee48a70a12103605b160", param: "bzip2 -1 单字符", out: "A", desc: "最微小的合法流" },
@@ -135,6 +135,6 @@ export default {
       "随机化档**只有解码方向**：bzip2 ≥ 0.9.5 已移除随机化编码器，规范侧没有产出方，本工具不编造逆操作。",
       "该位只影响块内 RLE1 字节流，不碰文件头/尾 magic；损坏一律以 CRC 拒绝，不做「尽力而为」的静默输出。",
     ],
-    aka: ["bzip2 解压", "bzip2 decompress", "bunzip2", "bz2 解压", "bzip2", "bzunzip", "bzip2 randomized", "bzip2 随机化档", "randomised bzip2", "bzip2 decode", "bzh", "tar.bz2 解压", "bzip2 流", "bwt 解压", "0x314159265359"],
+    aka: ["bzip2 解压", "bzip2 decompress", "bunzip2", "bz2 解压", "bzip2", "bzunzip", "bzip2 randomized", "bzip2 随机化档", "randomised bzip2", "bzip2 decode", "bzh", "tar.bz2 解压", "bzip2 流", "bwt 解压", "0x314159265359", "bzip2 压缩", "bzip2 compress", "bz2 压缩"],
   },
 };

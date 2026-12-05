@@ -52,9 +52,15 @@ export const LOCALE_META = {
 // 就绪前退化为单语中文，warmEnglish 空闲预热后自动恢复双语注解）。
 const DICTS = { zh: { ...zh, ...supZh } };
 let _enMain = null; // en 主表原值（applyCnBase 占位比对用）
+let _paramEn = null; // 英文参数词典（懒加载，覆盖全部核心 op 参数/选项/占位符）
 async function _loadEn() {
-  const [main, sup] = await Promise.all([import("./en.js"), import("./desc_supplement_en.js")]);
+  const [main, sup, pDict] = await Promise.all([
+    import("./en.js"),
+    import("./desc_supplement_en.js"),
+    import("./paramDict.en.js").catch(() => null),
+  ]);
   _enMain = main.default || {};
+  _paramEn = (pDict && pDict.default) || null;
   DICTS.en = { ..._enMain, ...(sup.default || {}) };
   return DICTS.en;
 }
@@ -105,6 +111,16 @@ syncHtmlLangDir();
  */
 export const CN_BASE_LOCALES = new Set(["bo", "ug", "za-Latn", "mn-Mong"]);
 
+/** 当前/指定语言是否以中文为回退基底（中文 + 四门中国民族语言）。 */
+export function isCnBaseLocale(loc = _locale) {
+  return loc === "zh" || CN_BASE_LOCALES.has(loc);
+}
+
+/** 缺键/仅双语数据源的权威回退语言码：中文与民族语言回退 zh，其余 15 门国际语言回退 en。 */
+export function fallbackLocale(loc = _locale) {
+  return isCnBaseLocale(loc) ? "zh" : "en";
+}
+
 async function applyCnBase(dict) {
   if (!dict) return 0;
   // 占位比对基准是 en 主表：en 现为按需加载，先确保就绪（正常已在空闲预热完成）。
@@ -134,11 +150,16 @@ export async function ensureLoaded(loc) {
   if (_loading[loc]) return _loading[loc];
   const load = loc === "en"
     ? _loadEn()
-    : import(`./locales/${loc}.js`).then(async (m) => {
-        const dict = m.default || {};
-        if (CN_BASE_LOCALES.has(loc)) await applyCnBase(dict);
-        return dict;
-      });
+    : (CN_BASE_LOCALES.has(loc)
+      ? import(`./locales/${loc}.js`).then(async (m) => {
+          const dict = m.default || {};
+          await applyCnBase(dict);
+          return dict;
+        })
+      : Promise.all([
+          import(`./locales/${loc}.js`),
+          ensureLoaded("en").catch(() => null),
+        ]).then(([m]) => m.default || {}));
   _loading[loc] = load
     .then((dict) => { DICTS[loc] = dict; return dict; })
     .catch((err) => { console.warn(`语言包 ${loc} 加载失败，回退 en`, err); return null; });
@@ -165,7 +186,11 @@ export function warmEnglish() {
 export async function initLocale() {
   if (DICTS[_locale]) return _locale;
   const dict = await ensureLoaded(_locale);
-  if (!dict) { _locale = "en"; syncHtmlLangDir(); }
+  if (!dict) {
+    _locale = isCnBaseLocale(_locale) ? "zh" : "en";
+    if (!DICTS[_locale]) await ensureLoaded(_locale);
+    syncHtmlLangDir();
+  }
   return _locale;
 }
 
@@ -268,17 +293,148 @@ export function unmergeDict(dicts) {
 }
 
 /**
- * 取文案。缺 key 时：先回退到 zh 表（至少显示中文而非裸 key），再回退 key 本身。
+ * 取文案。缺 key 时按基底规则兜底：
+ * - 中文与四门中国民族语言：当前字典 → zh → en → key；
+ * - 其余 15 门国际语言：当前字典 → en → zh → key（避免国际界面泄漏中文）。
  * {0}{1}… 占位符按 args 顺序替换。
  */
 export function t(key, ...args) {
   const dict = DICTS[_locale] || {};
   let s = dict[key];
-  if (s == null) s = (DICTS.zh && DICTS.zh[key]) != null ? DICTS.zh[key] : key;
+  if (s == null) {
+    if (isCnBaseLocale(_locale)) {
+      s = (DICTS.zh && DICTS.zh[key]) != null ? DICTS.zh[key]
+        : (DICTS.en && DICTS.en[key]) != null ? DICTS.en[key] : key;
+    } else {
+      s = (DICTS.en && DICTS.en[key]) != null ? DICTS.en[key]
+        : (DICTS.zh && DICTS.zh[key]) != null ? DICTS.zh[key] : key;
+    }
+  }
   if (args.length) {
     s = String(s).replace(/\{(\d+)\}/g, (m, i) => (args[i] != null ? args[i] : m));
   }
   return s;
+}
+
+// 高频共用参数/选项中文原串 → 20 语言正式键（各语言原生译文优先，未命中再回退 paramDict.en.js）
+const COMMON_PARAM_KEYS = {
+  "模式": "param.common.mode",
+  "密钥": "param.common.key",
+  "密钥编码": "param.common.keyEnc",
+  "IV 编码": "param.common.ivEnc",
+  "输入编码": "param.common.inputEnc",
+  "输出编码": "param.common.outputEnc",
+  "密文编码": "param.common.cipherEnc",
+  "明文编码": "param.common.plainEnc",
+  "输入格式": "param.common.inputFmt",
+  "输出格式": "param.common.outputFmt",
+  "格式": "param.common.format",
+  "参数集": "param.common.paramSet",
+  "算法": "param.common.algorithm",
+  "方向": "param.common.direction",
+  "变体": "param.common.variant",
+  "分隔符": "param.common.delimiter",
+  "自定义码表": "param.common.customAlphabet",
+  "字母表": "param.common.alphabet",
+  "字符集": "param.common.charset",
+  "载体文本": "param.common.carrierText",
+  "输出位数": "param.common.outputBits",
+  "输出字节数": "param.common.outputBytes",
+  "字节表示": "param.common.byteRepr",
+  "公钥指数 e": "param.common.pubExpE",
+  "模数 n": "param.common.modulusN",
+  "密钥 (hex)": "param.common.keyHex",
+  "填充（ECB/CBC 用；流模式忽略）": "param.common.paddingBlock",
+  "输入编码（文本输入时）": "param.common.inputEncText",
+  "解码时移除非字母表字符": "param.common.stripNonAlpha",
+  "补齐 =（关闭即无 padding，如 JWT）": "param.common.padEquals",
+  "严格模式（解码遇非字母表字符即报错）": "param.common.strictMode",
+  "显示所有 Base64 偏移": "param.common.showB64Offsets",
+  "偏移展示：字母表": "param.common.offsetAlpha",
+  "偏移展示：标注可变/填充字符": "param.common.offsetMarkPad",
+  "UTF-8 文本": "param.common.optUtf8",
+  "自动（hex/base64/UTF-8）": "param.common.optAutoHexB64Utf8",
+  "自动（hex/base64）": "param.common.optAutoHexB64",
+  "自动识别": "param.common.optAutoDetect",
+  "自动": "param.common.optAuto",
+  "PKCS#7（末字节=填充长度）": "param.common.optPkcs7",
+  "NoPadding（要求块对齐）": "param.common.optNoPad",
+  "Zero（0x00 补齐，不可逆）": "param.common.optZeroPad",
+  "ISO 10126（随机字节 + 末字节长度）": "param.common.optIso10126",
+  "ANSI X9.23（0x00… + 末字节长度）": "param.common.optAnsiX923",
+  "Hex 十六进制": "param.common.optHexLabel",
+  "十六进制": "param.common.optHex",
+  "十进制": "param.common.optDec",
+  "二进制": "param.common.optBin",
+  "八进制": "param.common.optOct",
+  "空格": "param.common.optSpace",
+  "逗号": "param.common.optComma",
+  "分号": "param.common.optSemicolon",
+  "冒号": "param.common.optColon",
+  "换行": "param.common.optNewline",
+  "无": "param.common.optNone",
+  "Hex（默认，安全可往返）": "param.common.optHexSafe",
+  "Latin-1 二进制串（每字节一字符）": "param.common.optLatin1",
+  "自动（仅 decode：偶数 hex 否则 latin1）": "param.common.optAutoDecodeHexLatin1",
+  "编码": "param.common.optEncode",
+  "解码": "param.common.optDecode",
+  "加密": "param.common.optEncrypt",
+  "解密": "param.common.optDecrypt",
+};
+
+const _CJK_RE = /[\u4e00-\u9fff]/;
+
+function _resolveParamExact(trimmed) {
+  const ck = COMMON_PARAM_KEYS[trimmed];
+  if (ck) {
+    const dict = DICTS[_locale];
+    if (dict && dict[ck] != null) return dict[ck];
+    if (!isCnBaseLocale(_locale) && DICTS.en && DICTS.en[ck] != null) return DICTS.en[ck];
+  }
+  if (!isCnBaseLocale(_locale) && _paramEn && _paramEn[trimmed] != null) {
+    return _paramEn[trimmed];
+  }
+  return null;
+}
+
+/**
+ * 本地化 core 层声明的算法参数标签 / 选项 / 占位符 / 提示文本：
+ * - zh：原样返回（零开销）；
+ * - 4 门民族语言：命中高频共用参数键时返回本族译文，其余保持中文基底；
+ * - en 与其余 14 门国际语言：优先当前语言高频共用键 → 完整英文参数词典 paramDict.en.js →
+ *   括号/分隔符组合式兜底（支持未登记的新增或插件参数）。
+ */
+export function tParam(raw) {
+  if (raw == null || typeof raw !== "string") return raw == null ? "" : String(raw);
+  if (_locale === "zh" || !raw || !_CJK_RE.test(raw)) return raw;
+  const trimmed = raw.trim();
+  const exact = _resolveParamExact(trimmed);
+  if (exact != null) return exact;
+  if (isCnBaseLocale(_locale)) return raw;
+  // 组合式兜底：拆分外层括号 "主体（说明）" 或 "主体 (说明)"
+  const paren = /^([^（(]+?)\s*[（(]([^）)]+)[）)]$/.exec(trimmed);
+  if (paren) {
+    const head = _resolveParamExact(paren[1].trim());
+    const tail = _resolveParamExact(paren[2].trim());
+    if (head && tail) return `${head} (${tail})`;
+    if (head) return `${head} (${paren[2].trim()})`;
+    if (tail) return `${paren[1].trim()} (${tail})`;
+  }
+  // 组合式兜底：拆分 "A / B" 或 "A：B"
+  if (trimmed.includes(" / ")) {
+    const parts = trimmed.split(" / ");
+    const mapped = parts.map((p) => _resolveParamExact(p.trim()) || p.trim());
+    if (mapped.some((m, i) => m !== parts[i].trim())) return mapped.join(" / ");
+  }
+  if (trimmed.includes("：")) {
+    const idx = trimmed.indexOf("：");
+    const left = trimmed.slice(0, idx).trim();
+    const right = trimmed.slice(idx + 1).trim();
+    const ml = _resolveParamExact(left);
+    const mr = _resolveParamExact(right);
+    if (ml || mr) return `${ml || left}: ${mr || right}`;
+  }
+  return raw;
 }
 
 /**

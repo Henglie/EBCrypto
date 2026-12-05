@@ -286,7 +286,7 @@ function parseUserAgent(text) {
   const ua = String(text).trim();
   if (!ua) throw new Error("UA: 空输入");
   const out = [];
-  out.push("原始 UA:    " + (ua.length > 80 ? ua.slice(0, 80) + " …" : ua));
+  out.push("原始 UA:    " + ua);
 
  // 浏览器（顺序敏感：Edge/Opera 基于 Chromium，须先于 Chrome 判定）
   let browser = "未知", browserVer = "";
@@ -357,7 +357,11 @@ function parseUserAgent(text) {
 
 // ============ 注册 ============
 register({
-  id: "ipv4Int", cat: "radix", name: "IPv4 ↔ 整数",
+  id: "ipv4Int",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "radix", name: "IPv4 ↔ 整数",
   desc: "IPv4 点分十进制 ↔ 32 位整数（支持 0x/八进制/0b 变体，inet_aton 语义）",
   params: [
     { key: "format", label: "整数格式", type: "select", default: "dec", options: [
@@ -795,7 +799,11 @@ register({
 });
 
 register({
-  id: "macFormat", cat: "radix", name: "MAC 地址格式互转",
+  id: "macFormat",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "radix", name: "MAC 地址格式互转",
   desc: "MAC 冒号/连字符/点分/整数互转（48 位，自动识别输入格式）",
   params: [
     { key: "format", label: "输出格式", type: "select", default: "colon", options: [
@@ -811,7 +819,11 @@ register({
 });
 
 register({
-  id: "cidrCalc", cat: "radix", name: "CIDR 子网计算",
+  id: "cidrCalc",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"calculate"},
+  tags: ["domain:analysis","data:text"], cat: "radix", name: "CIDR 子网计算",
   desc: "网络/广播地址、掩码、反掩码、主机范围、IP 类与私有段判定（单向）；mode=auto 时同 CyberChef Parse IP range，支持 CIDR/连字符/列表与 IPv6",
   params: [
     { key: "mode", label: "模式", type: "select", default: "single", options: [
@@ -835,7 +847,11 @@ register({
 });
 
 register({
-  id: "userAgentParse", cat: "radix", name: "User-Agent 解析",
+  id: "userAgentParse",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"parse"},
+  tags: ["domain:analysis","data:text"], cat: "radix", name: "User-Agent 解析",
   desc: "解析 UA 字符串：浏览器/引擎/操作系统/设备类型（单向）",
   params: [],
   run: (t) => parseUserAgent(t),

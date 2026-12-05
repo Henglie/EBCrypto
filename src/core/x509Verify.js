@@ -7,18 +7,19 @@
  *           BasicConstraints、KeyUsage、SubjectKeyIdentifier、AuthorityKeyIdentifier、
  *           未知关键扩展标记。
  *   - 验签：RSA PKCS#1 v1.5（SHA-256/384/512）、ECDSA P-256/P-384/P-521（SHA-256/384/512）、
- *           Ed25519（PureEdDSA）。
+ *           Ed25519（PureEdDSA）、SM2-with-SM3（GB/T 32918 / GM/T 0015）。
  *   - 链式：叶子 → 中间 → 根，逐级用 issuer 公钥验签；issuer/subject 名称衔接；
- *           每张证书有效期；签发者 CA 位与 keyCertSign；pathLenConstraint。
+ *           每张证书有效期；签发者 CA 位与 keyCertSign；pathLenConstraint；可选离线 CRL 验签联动。
  *   - 信任锚：可选，自备完整证书（PEM）或该证书的 SHA-256 指纹；不内置系统根、不联网。
  *
  * 签名输入严格使用证书中原始 tbsCertificate 的 DER 字节切片（带绝对偏移解析），
  * 不对解码后的节点重新编码，避免「重编码不等于原始字节」造成假验签。
  *
- * 明确不做：CRL / OCSP / 策略树 / NameConstraints / 时间戳 / 系统根证书 / 网络访问。
+ * 明确不做：在线 OCSP / 策略树 / NameConstraints / 时间戳 / 系统根证书 / 网络访问 / TLCP 握手。
  * 错误分类：FORMAT_ERROR / UNKNOWN_ALGORITHM / ALGORITHM_MISMATCH / SIGNATURE_INVALID /
  *           CHAIN_BROKEN / EXPIRED / NOT_YET_VALID / CA_CONSTRAINT /
- *           ANCHOR_MISMATCH / UNKNOWN_CRITICAL_EXTENSION / NO_CERTIFICATE。
+ *           ANCHOR_MISMATCH / UNKNOWN_CRITICAL_EXTENSION / NO_CERTIFICATE /
+ *           CRL_SIGNATURE_INVALID / REVOKED。
  *
  * 纯本地、零外发；哈希走 WebCrypto（浏览器与 Node>=19 同源），验签原语复用仓内
  * ecdsa.js / ed25519.js。
@@ -26,6 +27,8 @@
 import { register } from "./registry.js";
 import { CURVES, ecdsaVerifyRaw, derToSig, hashToE, parsePoint } from "./ecdsa.js";
 import { verify as ed25519Verify } from "./ed25519.js";
+import { sm2Verify, CURVE as SM2_CURVE, onCurve as sm2OnCurve } from "./sm2.js";
+import { ensureSmModuleReady } from "./smModuleGate.js";
 
 // ============================================================
 // 错误分类
@@ -42,6 +45,8 @@ const CODE = Object.freeze({
   ANCHOR: "ANCHOR_MISMATCH",
   CRITICAL_EXT: "UNKNOWN_CRITICAL_EXTENSION",
   NO_CERT: "NO_CERTIFICATE",
+  REVOKED: "REVOKED",
+  CRL_SIG: "CRL_SIGNATURE_INVALID",
 });
 
 class X509VerifyError extends Error {
@@ -329,6 +334,7 @@ const OID = Object.freeze({
   CURVE_P256: "1.2.840.10045.3.1.7",
   CURVE_P384: "1.3.132.0.34",
   CURVE_P521: "1.3.132.0.35",
+  CURVE_SM2: "1.2.156.10197.1.301",
 });
 
 const CURVE_BY_OID = {
@@ -493,6 +499,7 @@ const SIG_ALGORITHMS = {
   "1.2.840.10045.4.3.3": { kind: "ecdsa", hash: "SHA-384", label: "ECDSA / SHA-384", oidName: "ecdsa-with-SHA384" },
   "1.2.840.10045.4.3.4": { kind: "ecdsa", hash: "SHA-512", label: "ECDSA / SHA-512", oidName: "ecdsa-with-SHA512" },
   "1.3.101.112": { kind: "ed25519", hash: null, label: "Ed25519（PureEdDSA，RFC 8410）", oidName: "id-Ed25519" },
+  "1.2.156.10197.1.501": { kind: "sm2", hash: null, label: "SM2-with-SM3（GB/T 32918 / GM/T 0015）", oidName: "sm2-with-SM3" },
 };
 
 const UNSUPPORTED_SIG = {
@@ -525,7 +532,7 @@ function resolveSigAlg(oid, where) {
     throw fmtErr(
       CODE.UNKNOWN_ALG,
       `${where}：签名算法 ${UNSUPPORTED_SIG[oid]}（OID ${oid}）不在支持范围；` +
-      "本工具仅支持 RSA PKCS#1 v1.5（SHA-256/384/512）、ECDSA P-256/384/521、Ed25519"
+      "本工具仅支持 RSA PKCS#1 v1.5（SHA-256/384/512）、ECDSA P-256/384/521、Ed25519、SM2-with-SM3"
     );
   }
   throw fmtErr(CODE.UNKNOWN_ALG, `${where}：未知签名算法 OID ${oid}`);
@@ -546,6 +553,31 @@ function assertSigParams(alg, algId, where) {
       throw fmtErr(CODE.FORMAT, `${where}：${alg.label} 的 AlgorithmIdentifier 参数必须缺省（RFC 5758 / RFC 8410）`);
     }
   }
+  if (alg.kind === "sm2") {
+    if (algId.params && (algId.params.tag !== TAG.NULL || algId.params.value.length !== 0)) {
+      throw fmtErr(CODE.FORMAT, `${where}：SM2-with-SM3 的 AlgorithmIdentifier 参数应缺省或为 NULL`);
+    }
+  }
+}
+
+function parseSm2PointBytes(keyBytes) {
+  const { p, a, b } = SM2_CURVE;
+  if (keyBytes.length === 65 && keyBytes[0] === 0x04) {
+    const x = bytesToBigInt(keyBytes.subarray(1, 33));
+    const y = bytesToBigInt(keyBytes.subarray(33, 65));
+    if (x >= p || y >= p || !sm2OnCurve(x, y)) throw fmtErr(CODE.FORMAT, "SM2 公钥点不在 sm2p256v1 曲线上");
+    return [x, y];
+  }
+  if (keyBytes.length === 33 && (keyBytes[0] === 0x02 || keyBytes[0] === 0x03)) {
+    const x = bytesToBigInt(keyBytes.subarray(1, 33));
+    if (x >= p) throw fmtErr(CODE.FORMAT, "SM2 压缩公钥 x 坐标越界");
+    const rhs = ((((x * x) % p) * x + a * x + b) % p + p) % p;
+    let y = modPow(rhs, (p + 1n) >> 2n, p);
+    if ((y & 1n) !== BigInt(keyBytes[0] & 1)) y = p - y;
+    if (!sm2OnCurve(x, y)) throw fmtErr(CODE.FORMAT, "SM2 压缩公钥点不在 sm2p256v1 曲线上");
+    return [x, y];
+  }
+  throw fmtErr(CODE.FORMAT, `SM2 公钥点格式非法（长度 ${keyBytes.length}，首字节 0x${(keyBytes[0] ?? 0).toString(16).padStart(2, "0")}）`);
 }
 
 function parseSpki(node) {
@@ -588,11 +620,24 @@ function parseSpki(node) {
       throw fmtErr(CODE.FORMAT, "EC SPKI 缺少 namedCurve OID 参数");
     }
     const curveOid = decodeOid(alg.params.value);
+    if (curveOid === OID.CURVE_SM2) {
+      const Q = parseSm2PointBytes(keyBytes);
+      return {
+        kind: "sm2",
+        curveId: "sm2p256v1",
+        curveName: "SM2 (sm2p256v1)",
+        label: "SM2 (sm2p256v1)",
+        short: "SM2",
+        Q,
+        pointHex: bytesToHex(keyBytes),
+        spki: node.raw,
+      };
+    }
     const c = CURVE_BY_OID[curveOid];
     if (!c) {
       throw fmtErr(
         CODE.UNKNOWN_ALG,
-        `EC 曲线 OID ${curveOid} 不在支持范围；本工具仅支持 P-256 / P-384 / P-521`
+        `EC 曲线 OID ${curveOid} 不在支持范围；本工具仅支持 P-256 / P-384 / P-521 / SM2 (1.2.156.10197.1.301)`
       );
     }
     let Q;
@@ -1016,8 +1061,33 @@ function verifyEd25519(cert, key) {
   return {};
 }
 
+async function verifySm2(cert, key, sm2Id = "auto") {
+  await ensureSmModuleReady();
+  let sig;
+  try {
+    sig = derToSig(cert.signature);
+  } catch (e) {
+    throw fmtErr(CODE.SIGNATURE, `SM2 签名 DER 解析失败：${e.message}`);
+  }
+  if (sig.trailing) throw fmtErr(CODE.SIGNATURE, "SM2 签名 DER 后有多余字节");
+  const mode = String(sm2Id ?? "auto");
+  const te = new TextEncoder();
+  const candidates = mode === "auto"
+    ? [
+        { label: "1234567812345678 (GM/T 0009)", bytes: te.encode("1234567812345678") },
+        { label: '"" (OpenSSL 3 default)', bytes: new Uint8Array(0) },
+      ]
+    : [{ label: mode === "" ? '""' : mode, bytes: te.encode(mode) }];
+  for (const cand of candidates) {
+    if (sm2Verify(cert.tbsDer, sig.r, sig.s, key.Q[0], key.Q[1], cand.bytes)) {
+      return { curve: key.curveName, sm2Id: cand.label, rBits: bitLength(sig.r), sBits: bitLength(sig.s) };
+    }
+  }
+  throw fmtErr(CODE.SIGNATURE, `SM2-with-SM3 验签失败（GB/T 32918.2 / GM/T 0009；尝试 ID: ${candidates.map((c) => c.label).join(" / ")}）`);
+}
+
 /** 用 issuer 的公钥验证 cert 的签名；失败抛 X509VerifyError。 */
-export async function verifyCertSignature(cert, issuer) {
+export async function verifyCertSignature(cert, issuer, opts = {}) {
   const where = `证书 ${cert.label}`;
   if (cert.tbsSigAlg.oid !== cert.sigAlg.oid) {
     throw fmtErr(
@@ -1046,8 +1116,79 @@ export async function verifyCertSignature(cert, issuer) {
     const r = verifyEcdsa(cert, issuer.publicKey, alg, digest);
     return { alg: alg.label, digest: bytesToHex(digest), ...r };
   }
+  if (alg.kind === "sm2") {
+    const r = await verifySm2(cert, issuer.publicKey, opts.sm2Id);
+    return { alg: r.sm2Id ? `${alg.label} · ${r.sm2Id}` : alg.label, digest: null, ...r };
+  }
   const r = verifyEd25519(cert, issuer.publicKey);
   return { alg: alg.label, digest: null, ...r };
+}
+
+function parseCrlDer(der, label = "CRL") {
+  const u8 = der instanceof Uint8Array ? der : new Uint8Array(der);
+  const top = readTlv(u8, 0, u8.length, `${label}.CertificateList`);
+  if (top.end !== u8.length) throw fmtErr(CODE.FORMAT, `${label}：CRL 后存在尾随字节`);
+  if (top.tag !== TAG.SEQUENCE || !top.children || top.children.length !== 3) {
+    throw fmtErr(CODE.FORMAT, `${label}：不是 X.509 CertificateList SEQUENCE`);
+  }
+  const [tbs, outerSigAlgNode, sigValueNode] = top.children;
+  if (tbs.tag !== TAG.SEQUENCE || !tbs.children || tbs.children.length < 3) {
+    throw fmtErr(CODE.FORMAT, `${label}：tbsCertList 结构非法`);
+  }
+  if (sigValueNode.tag !== TAG.BIT_STRING || !sigValueNode.value.length || sigValueNode.value[0] !== 0) {
+    throw fmtErr(CODE.FORMAT, `${label}：CRL signatureValue 格式非法`);
+  }
+  let idx = 0;
+  if (tbs.children[0].tag === TAG.INTEGER) idx = 1; // optional version v2(1)
+  const tbsSigAlg = parseAlgId(tbs.children[idx], `${label}.tbs.signature`);
+  const issuer = parseName(tbs.children[idx + 1], `${label}.issuer`);
+  const thisUpdate = parseTimeNode(tbs.children[idx + 2], `${label}.thisUpdate`);
+  let cur = idx + 3;
+  let nextUpdate = null;
+  if (tbs.children[cur] && (tbs.children[cur].tag === TAG.UTC_TIME || tbs.children[cur].tag === TAG.GENERALIZED_TIME)) {
+    nextUpdate = parseTimeNode(tbs.children[cur], `${label}.nextUpdate`);
+    cur++;
+  }
+  const revoked = new Map();
+  if (tbs.children[cur] && tbs.children[cur].tag === TAG.SEQUENCE) {
+    for (const entry of tbs.children[cur].children || []) {
+      if (entry.tag !== TAG.SEQUENCE || !entry.children || entry.children.length < 2) continue;
+      const serial = readPositiveInt(entry.children[0], `${label}.revoked.serial`);
+      const revDate = parseTimeNode(entry.children[1], `${label}.revoked.date`);
+      revoked.set(serial, { serial, serialHex: bytesToHex(entry.children[0].value), revocationDate: revDate });
+    }
+  }
+  return {
+    label,
+    tbsDer: u8.slice(tbs.start, tbs.end),
+    tbsSigAlg,
+    sigAlg: parseAlgId(outerSigAlgNode, `${label}.signatureAlgorithm`),
+    signature: sigValueNode.value.slice(1),
+    issuer,
+    thisUpdate,
+    nextUpdate,
+    revoked,
+  };
+}
+
+function loadCrls(input) {
+  const text = String(input == null ? "" : input).trim();
+  if (!text) return [];
+  if (text.includes("-----BEGIN")) {
+    const re = /-----BEGIN (X509 CRL|CRL)-----([\s\S]*?)-----END \1-----/g;
+    const out = [];
+    let m, idx = 0;
+    while ((m = re.exec(text)) !== null) {
+      out.push(parseCrlDer(base64Decode(m[2], `CRL #${++idx}`), `CRL #${idx}`));
+    }
+    if (!out.length) throw fmtErr(CODE.FORMAT, "未找到有效的 X509 CRL PEM 块");
+    return out;
+  }
+  const compact = text.replace(/^0x/i, "").replace(/[\s:]/g, "");
+  if (/^[0-9a-fA-F]+$/.test(compact) && compact.length % 2 === 0 && compact.length >= 16) {
+    return [parseCrlDer(hexToBytes(compact), "CRL (DER hex)")];
+  }
+  throw fmtErr(CODE.FORMAT, "CRL 参数无法识别（需 -----BEGIN X509 CRL----- PEM 或 DER hex）");
 }
 
 // ============================================================
@@ -1340,9 +1481,10 @@ export async function verifyX509(input, opts = {}) {
   if (result.trust === "ANCHORED" && chain.length === 1) {
     warnings.push("信任锚即叶子证书：直接信任该证书，未验证其签发链（适合证书 pinning，不是常规 CA 路径验证）");
   }
+  const sm2Id = opts.sm2Id !== undefined && opts.sm2Id !== null ? String(opts.sm2Id) : "auto";
   for (let i = 0; i + 1 < chain.length; i++) {
     try {
-      const r = await verifyCertSignature(chain[i], chain[i + 1]);
+      const r = await verifyCertSignature(chain[i], chain[i + 1], { sm2Id });
       linkChecks.push({ from: i + 1, by: i + 2, ok: true, ...r });
     } catch (e) {
       if (!(e instanceof X509VerifyError)) throw e;
@@ -1355,7 +1497,7 @@ export async function verifyX509(input, opts = {}) {
   let selfCheck = null;
   if (sameName(terminal.subject, terminal.issuer)) {
     try {
-      const r = await verifyCertSignature(terminal, terminal);
+      const r = await verifyCertSignature(terminal, terminal, { sm2Id });
       selfCheck = { ok: true, ...r };
     } catch (e) {
       if (!(e instanceof X509VerifyError)) throw e;
@@ -1436,11 +1578,50 @@ export async function verifyX509(input, opts = {}) {
     // 正常
   }
 
+  // 可选离线 CRL 验签与吊销联动检查
+  const crlChecks = [];
+  if (opts.crl && String(opts.crl).trim()) {
+    const crls = loadCrls(opts.crl);
+    for (const crl of crls) {
+      const issuerCert = chain.find((c) => sameName(c.subject, crl.issuer));
+      if (!issuerCert) {
+        crlChecks.push({ label: crl.label, issuer: crl.issuer.text, sigOk: false, revokedHits: [] });
+        errors.push({ code: CODE.CRL_SIG, message: `${crl.label} 签发者（${crl.issuer.text}）不在当前证书链中，无法验证 CRL 签名` });
+        continue;
+      }
+      let sigOk = false;
+      try {
+        await verifyCertSignature(crl, issuerCert, { sm2Id });
+        sigOk = true;
+      } catch (e) {
+        const msg = e && e.message ? e.message : String(e);
+        errors.push({ code: CODE.CRL_SIG, message: `${crl.label} 签名验证失败：${msg}` });
+      }
+      if (at.ms < crl.thisUpdate.ms) warnings.push(`${crl.label} 尚未生效（thisUpdate=${fmtUtc(crl.thisUpdate.ms)}）`);
+      if (crl.nextUpdate && at.ms > crl.nextUpdate.ms) warnings.push(`${crl.label} 已超过 nextUpdate（${fmtUtc(crl.nextUpdate.ms)}）`);
+      const revokedHits = [];
+      for (let i = 0; i < chain.length; i++) {
+        const c = chain[i];
+        if (!sameName(c.issuer, crl.issuer)) continue;
+        const hit = crl.revoked.get(c.serial);
+        if (hit) {
+          revokedHits.push({ index: i + 1, serialHex: c.serialHex, revocationDate: hit.revocationDate.ms });
+          errors.push({
+            code: CODE.REVOKED,
+            message: `#${i + 1} ${c.subject.text}（序列号 ${wrapHexColon(c.serialHex)}）已被 ${crl.label} 吊销（吊销时间 ${fmtUtc(hit.revocationDate.ms)}）`,
+          });
+        }
+      }
+      crlChecks.push({ label: crl.label, issuer: crl.issuer.text, sigOk, entryCount: crl.revoked.size, revokedHits });
+    }
+  }
+
   result.checks = {
     links: linkChecks,
     self: selfCheck,
     validity: validityChecks,
     ca: caChecks,
+    crl: crlChecks,
     unknownCritical: chain.reduce((n, c) => n + c.unknownCritical.length, 0),
   };
   result.verdict = errors.length ? "FAIL" : "PASS";
@@ -1532,6 +1713,11 @@ export function formatX509Result(result) {
   out.push(`  有效期：${validity.filter((v) => v.state === "valid").length}/${validity.length} 在有效期内`);
   const ca = result.checks.ca || [];
   out.push(`  CA 约束：${ca.filter((c) => c.ok).length}/${ca.length} 通过`);
+  if (result.checks.crl && result.checks.crl.length) {
+    const crlList = result.checks.crl;
+    const revTotal = crlList.reduce((n, r) => n + (r.revokedHits ? r.revokedHits.length : 0), 0);
+    out.push(`  离线 CRL 检查：${crlList.filter((r) => r.sigOk).length}/${crlList.length} 份 CRL 验签通过，命中吊销 ${revTotal} 张`);
+  }
   out.push(`  未处理关键扩展：${result.checks.unknownCritical || 0}`);
 
   if (result.errors.length) {
@@ -1548,8 +1734,8 @@ export function formatX509Result(result) {
   }
 
   out.push("");
-  out.push("支持：RSA PKCS#1 v1.5（SHA-256/384/512）、ECDSA P-256/P-384/P-521、Ed25519；");
-  out.push("不做：CRL/OCSP、策略树、NameConstraints、系统根内置、网络访问。");
+  out.push("支持：RSA PKCS#1 v1.5（SHA-256/384/512）、ECDSA P-256/P-384/P-521、Ed25519、SM2-with-SM3 及可选离线 CRL 验签联动；");
+  out.push("不做：在线 OCSP、策略树、NameConstraints、系统根内置、网络访问。");
   return out.join("\n");
 }
 
@@ -1564,6 +1750,8 @@ export async function x509VerifyRun(text, p = {}) {
       anchor: params.anchor,
       at: params.at,
       leaf: params.leaf,
+      crl: params.crl,
+      sm2Id: params.sm2Id,
     });
     return formatX509Result(result);
   } catch (e) {
@@ -1584,9 +1772,13 @@ export async function x509VerifyRun(text, p = {}) {
 // ============================================================
 register({
   id: "x509Verify",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"verify"},
+  tags: ["domain:cryptography","purpose:authentication","data:text"],
   cat: "asym",
   name: "X.509 证书链验签",
-  desc: "X.509 证书链验签：解析 PEM 多证书或单张 DER，逐级用签发者公钥验签（RSA PKCS#1 v1.5 SHA-256/384/512、ECDSA P-256/384/521、Ed25519），检查有效期、issuer/subject 衔接、CA 位/keyCertSign/pathLen，可自备信任锚证书或 SHA-256 指纹；不联网、不内置系统根、不做 CRL/OCSP。",
+  desc: "X.509 证书链验签：解析 PEM 多证书或单张 DER，逐级用签发者公钥验签（RSA PKCS#1 v1.5 SHA-256/384/512、ECDSA P-256/384/521、Ed25519、SM2-with-SM3），检查有效期、issuer/subject 衔接、CA 位/keyCertSign/pathLen，可选自备信任锚与离线 CRL 验签吊销联动；不联网、不内置系统根、不做在线 OCSP。",
   acceptsBytes: true,
   params: [
     { acceptFile: "text",
@@ -1608,6 +1800,21 @@ register({
       label: "叶子证书序号（0=自动）",
       type: "number",
       default: 0,
+    },
+    { acceptFile: "text",
+      key: "crl",
+      label: "离线 CRL（可选，PEM 或 DER hex，验证签名并检查吊销）",
+      labelKey: "param.x509Verify.crl",
+      type: "textarea",
+      default: "",
+      placeholder: "-----BEGIN X509 CRL----- …",
+    },
+    {
+      key: "sm2Id",
+      label: "SM2 签名者标识 ID（auto 自动匹配 GM/T 0009 与 OpenSSL 3 空 ID）",
+      labelKey: "param.x509Verify.sm2Id",
+      type: "text",
+      default: "auto",
     },
   ],
   run: x509VerifyRun,

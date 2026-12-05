@@ -26,6 +26,12 @@
 import { register } from "./registry.js";
 import { modInverse, rsaPow } from "./modern.js";
 import { assertUsableRsaExponent } from "./rsaKeyCheck.js";
+import { isProbablePrime, modPow as fastModPow } from "./primeGen.js";
+
+/** 非负底数走共享 Montgomery+窗口快路径；负底数保留 modern.js rsaPow 原语义。 */
+function powFast(base, exp, mod) {
+  return base >= 0n ? fastModPow(base, exp, mod) : rsaPow(base, exp, mod);
+}
 
 // ============================================================
 // 通用数论工具
@@ -106,6 +112,9 @@ function rsaParamsReport(text, p) {
   const qStr = String((p && p.q) || "").trim();
   if (!pStr || !qStr) throw new Error("需在参数框填入 p 和 q（十进制，主输入框不再使用）");
   const pp = BigInt(pStr), qq = BigInt(qStr);
+  if (pp === qq) throw new Error("参数 p 与 q 不能相等（RSA 要求 p≠q，否则 n 为完全平方数）");
+  if (!isProbablePrime(pp)) throw new Error(`参数 p = ${pp} 不是素数（Miller-Rabin 素性检验未通过），拒绝计算 RSA 参数`);
+  if (!isProbablePrime(qq)) throw new Error(`参数 q = ${qq} 不是素数（Miller-Rabin 素性检验未通过），拒绝计算 RSA 参数`);
   const e = assertUsableRsaExponent(BigInt(String((p && p.e) || "65537").trim()));
   const n = pp * qq;
   const phi = (pp - 1n) * (qq - 1n);
@@ -163,7 +172,7 @@ function rsaSmallEReport(text, p) {
   lines.push("");
   if (m !== null) {
     lines.push(`✓ 开根成功: m = ${m}`);
-    lines.push(`校验: m^e = ${m ** e}${n ? " mod n = " + rsaPow(m, e, n) : ""} (应 = c${n ? " mod n" : ""})`);
+    lines.push(`校验: m^e = ${m ** e}${n ? " mod n = " + powFast(m, e, n) : ""} (应 = c${n ? " mod n" : ""})`);
   } else {
     lines.push("✗ 开根失败：c 不是完全 e 次幂（可能 e 不够小，或 m^e 被模 n 截断且超出试探范围）");
   }
@@ -182,9 +191,9 @@ function commonModulusAttack(n, e1, e2, c1, c2) {
  // exp 可正可负；负 → 先求模逆再正幂
     if (exp < 0n) {
       const inv = modInverse(((base % n) + n) % n, n);
-      return rsaPow(inv, -exp, n);
+      return powFast(inv, -exp, n);
     }
-    return rsaPow(((base % n) + n) % n, exp, n);
+    return powFast(((base % n) + n) % n, exp, n);
   };
   const m = (powMod(c1, a) * powMod(c2, b)) % n;
   return { ok: true, m: ((m % n) + n) % n, a, b };
@@ -465,7 +474,7 @@ function rsaModpowReport(text, p) {
   const modStr = String((p && p.mod) || "").trim();
   if (!baseStr || !expStr || !modStr) throw new Error("需在参数框填入 base、exp、mod（十进制，主输入框不再使用）");
   const base = BigInt(baseStr), exp = BigInt(expStr), mod = BigInt(modStr);
-  const r = rsaPow(base, exp, mod);
+  const r = powFast(base, exp, mod);
   const lines = [];
   lines.push("=== 大数快速幂 ===");
   lines.push(`base = ${base}`);
@@ -480,7 +489,12 @@ function rsaModpowReport(text, p) {
 // 注册
 // ============================================================
 register({
-  id: "rsaParams", family: "rsa", familyLabel: "params",
+  id: "rsaParams",
+  metadataVersion: 1,
+  actionKind: "derive",
+  actionVerbs: {"run":"derive"},
+  tags: ["domain:cryptography","purpose:key-derivation"],
+  family: "rsa", familyLabel: "params",
   cat: "asym",
   name: "RSA 参数计算（p,q→n,φ,d）",
   desc: "由 p,q,e 推导 n、φ(n)、d、dp、dq、qinv（参数框填 p 和 q，十进制；主输入框不再使用）",
@@ -492,7 +506,12 @@ register({
   run: rsaParamsReport,
 });
 register({
-  id: "rsaSmallE", family: "rsaatk", familyLabel: "smalle",
+  id: "rsaSmallE",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography"],
+  family: "rsaatk", familyLabel: "smalle",
   cat: "crypto",
   name: "RSA 小 e 攻击（整数开根）",
   desc: "e 很小时对密文 c 开 e 次整数根恢复 m（含 c+k·n 试探应对 m^e 略大于 n）",
@@ -503,7 +522,11 @@ register({
   run: rsaSmallEReport,
 });
 register({
-  id: "rsaCommonModulus", family: "rsaatk", familyLabel: "commonmod",
+  id: "rsaCommonModulus",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:security","purpose:cryptanalysis","math:number-theory"], family: "rsaatk", familyLabel: "commonmod",
   cat: "crypto",
   name: "RSA 共模攻击",
   desc: "同一 n 同一明文 m，不同互质 e1/e2 加密 → 扩展欧几里得恢复 m（参数框填 c1 和 c2，十进制；主输入框不再使用）",
@@ -517,7 +540,12 @@ register({
   run: rsaCommonModulusReport,
 });
 register({
-  id: "rsaWiener", family: "rsaatk", familyLabel: "wiener",
+  id: "rsaWiener",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography"],
+  family: "rsaatk", familyLabel: "wiener",
   cat: "crypto",
   name: "RSA Wiener 攻击（连分数）",
   desc: "连分数展开 e/n 找收敛子，恢复小 d 密钥（适用 d < n^(1/4)/3；参数框填 e 和 n，十进制；主输入框不再使用）",
@@ -528,7 +556,11 @@ register({
   run: rsaWienerReport,
 });
 register({
-  id: "rsaFermat", family: "rsaatk", familyLabel: "fermat",
+  id: "rsaFermat",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:security","purpose:cryptanalysis","math:number-theory"], family: "rsaatk", familyLabel: "fermat",
   cat: "crypto",
   name: "费马分解（p,q 相近）",
   desc: "n = a²-b² = (a-b)(a+b)，从 ceil(√n) 递增 a 找 b²（适用 |p-q| 较小；输入框填 n）",
@@ -538,7 +570,12 @@ register({
   run: rsaFermatReport,
 });
 register({
-  id: "rsaPollard", family: "rsaatk", familyLabel: "pollard",
+  id: "rsaPollard",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography"],
+  family: "rsaatk", familyLabel: "pollard",
   cat: "crypto",
   name: "Pollard rho 分解",
   desc: "Floyd 环检测 + gcd 分解半素数 n（适合含较小因子；输入框填 n）",
@@ -548,7 +585,11 @@ register({
   run: rsaPollardReport,
 });
 register({
-  id: "rsaModinv", family: "rsa", familyLabel: "modinv",
+  id: "rsaModinv",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"encode":"calculate","decode":"calculate"},
+  tags: ["domain:cryptography","math:number-theory","data:text"], family: "rsa", familyLabel: "modinv",
   cat: "asym",
   io: "none",
   name: "模逆（a⁻¹ mod m）",
@@ -561,7 +602,11 @@ register({
   decode: modinvOp,
 });
 register({
-  id: "rsaEgcd", family: "rsa", familyLabel: "egcd",
+  id: "rsaEgcd",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"calculate"},
+  tags: ["domain:cryptography","math:number-theory","data:text"], family: "rsa", familyLabel: "egcd",
   cat: "asym",
   name: "扩展欧几里得（Bézout）",
   desc: "求 gcd(a,b) 及 Bézout 系数 x,y 使 a·x + b·y = g（参数框填 a 和 b，十进制；主输入框不再使用）",
@@ -572,7 +617,11 @@ register({
   run: rsaEgcdReport,
 });
 register({
-  id: "rsaCrt", family: "rsa", familyLabel: "crt",
+  id: "rsaCrt",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"calculate"},
+  tags: ["domain:cryptography","math:number-theory","data:text"], family: "rsa", familyLabel: "crt",
   cat: "asym",
   name: "中国剩余定理 CRT",
   desc: "合并同余方程组 x ≡ r_i mod m_i（残差、模数各一框，逗号分隔）",
@@ -586,7 +635,12 @@ register({
   run: rsaCrtReport,
 });
 register({
-  id: "rsaModpow", family: "rsa", familyLabel: "modpow",
+  id: "rsaModpow",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"calculate"},
+  tags: ["domain:mathematics"],
+  family: "rsa", familyLabel: "modpow",
   cat: "asym",
   name: "大数快速幂（base^exp mod m）",
   desc: "BigInt 模幂运算（参数框填 base、exp、mod，十进制；主输入框不再使用）",

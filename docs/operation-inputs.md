@@ -1,0 +1,202 @@
+# Operation inputs and products
+
+An operation describes an action. Its data inputs, configuration parameters,
+editor controls and output products have separate responsibilities. Semantic
+tags do not supply a missing adapter or certify that a node can execute.
+
+This document freezes the boundary that new editors must use. The current
+invocation carrier is `src/core/inputContract.js`; file products use
+`productResult.js`, and batch execution uses `batchTaskContract.js`. Existing
+operations still need individual migration and consumer verification.
+
+## Invocation carrier
+
+An invocation names the operation, its actual execution direction, a primary
+input, named fields and configuration. Preserve `encode`, `decode` and `run`
+as execution identifiers, independently of the translated action label.
+
+```js
+{
+  schemaVersion: 1,
+  opId: 'diffTool',
+  direction: 'run',
+  inputKind: 'none',
+  input: '',
+  fields: {
+    A: { kind: 'bytes', value: new Uint8Array([0, 255]), name: 'a.bin' },
+    B: { kind: 'bytes', value: new Uint8Array([0, 254]), name: 'b.bin' }
+  },
+  params: { mode: 'byte' }
+}
+```
+
+Named byte fields do not change an unused primary input into bytes. A primary
+byte input must itself contain bytes. Adapters retain the supplied filename and
+MIME type, copy the selected view's exact byte range, and reject sparse or
+out-of-range byte arrays. A zero-length file and a missing file are different.
+
+A file reference is `{ kind: 'file', value: 'relative/path.bin' }` backed by the
+request's explicitly selected `files` entries. It is not a filesystem read or a
+URL. `normalizeInput` resolves the selected bytes and rejects a missing,
+ambiguous or invalid path. A control that advertises file references must pass
+the selected-file collection through this same boundary.
+
+`normalizeInput(op, request)` normalizes the carrier;
+`legacyInvocation(op, normalized)` selects the existing operation adapter.
+Use both in acceptance tests. The latter rejects unsupported named fields;
+passing carrier validation alone does not prove the operation consumes them.
+Legacy joined fields currently require an empty text primary input and a
+lossless, explicitly defined separator. Slot-based operations consume separate
+values. Do not change one form into the other by inspecting parameter names.
+
+## Ports, parameters and editing
+
+Each proposed data port records its stable key, meaning, accepted types,
+required/optional status, empty-value policy, multiplicity, sensitivity and
+applicable directions or finite modes. Record its existing input channel and
+the adapter that consumes it. The editor's DOM identifier is an implementation
+detail, not the data port's identity.
+
+Configuration controls remain configuration when they choose an algorithm,
+format, size or behavior. A long value, a password input or file-import support
+does not establish that a parameter is a peer data input. Message/signature,
+two texts, two images and sets of files each require their own semantic review.
+Multiple inputs belong to separate ports of one operation node; displaying
+multiple ports does not require duplicating the operation or its execution.
+
+An editor adapter preserves configuration for every control kind, including
+explicit empty strings, `false` and zero. Apply defaults only to missing
+properties. If a required port permits empty values, preserve an explicit empty
+value; otherwise reject it. Reject unknown fields and conflicting legacy/new
+sources instead of choosing whichever happens to be nonempty.
+
+Draft conversion preserves approved configuration and file metadata while
+respecting the existing secret-retention policy. It does not authorize storing
+secret parameters or generated keys. Bind restoration to the operation,
+direction and current editing generation. Late file reads and late editor
+callbacks must not overwrite a newer input or another operation.
+
+The current named-slot adapter, `objectInputContract.operationFieldInvocation`,
+feeds the existing normalizer and legacy adapter. Its `fields[].fileImport`
+policy controls file selection or dropping; manual text keeps the text channel.
+The policy is `bytes`, `text` or `image`, or a finite public parameter mapping:
+
+```js
+fileImport: {
+  parameter: 'mode',
+  default: 'hash',
+  choices: { hash: 'bytes', compare: 'text' }
+}
+```
+
+The mapping names an existing nonsensitive select/bool parameter and supported
+values. Invalid policies or modes are rejected; a password never selects a
+file-import route. `bytes` preserves the complete file even if it looks like
+UTF-8 or hexadecimal. `text` uses strict UTF-8 and retains the previous value on
+failure. `image` verifies the image with the browser decoder and also retains
+the existing route for valid encoded image text files. MIME alone does not
+decide whether the input is valid. Byte fields retain name and MIME in drafts;
+editing the text invalidates that old byte channel and file metadata.
+
+Current consumers are the text/byte comparison, fuzzy-hash comparison and image
+comparison fields. The helper's grid, symbol and list fixtures do not constitute
+deployed game boards, image keyboards or complete node-port support.
+
+## Grids, symbols and structured objects
+
+Keep a grid as cells with a declared order, dimensions, domain and empty marker
+until its operation-specific adapter serializes it. Concatenating cells is only
+valid when the declared cell alphabet and parser make it unambiguous. For
+example, `[1, 10]` and `[11, 0]` cannot both become `110`. A control must either
+use a supported delimiter/structured representation or reject values the
+current operation cannot represent. Extra `rows` properties on a request do
+not create a structured consumer when the execution adapter ignores them.
+
+Symbol editors likewise preserve symbol identity and boundaries. Image assets,
+accessible labels, display glyphs and serialized tokens are separate fields.
+Do not assume one displayed image equals one Unicode character. Arbitrarily
+concatenated variable-length tokens can erase boundaries; an agreed mapping and
+parser are required. Source images must retain their recorded provenance.
+
+Lists, matrices, boards and other objects require declared parsers and actual
+editors appropriate to the operation. A JSON string in a textarea is not proof
+of a usable board. Preserve the existing text/script route through an explicit
+adapter and test that both representations execute the same operation.
+
+## Encoding ownership
+
+Record one owner for each input and output representation: the operation or its
+view adapter. Record the allowed encodings, defaults, applicable directions and
+how legacy settings map to that owner. Do not decode or encode twice.
+
+The invocation's text channel currently carries literal UTF-8 text. Raw bytes
+use the byte channel; an operation's `inputEnc` or other format setting remains
+explicit. A local capability such as Base32 may extend that operation's choices
+only after the real adapter and conflict cases are verified. It does not change
+the common view's defaults or claim every operation accepts that encoding.
+
+`ioPresentation` version 1 records that ownership beside an operation. `input`
+and `output` contain explicit `encode`, `decode` or `run` entries. Each entry
+declares `owner` (`view` or `operation`) and `defaultView`. A view-owned entry
+may map a public finite `parameter` through a complete `values` map and may
+declare local `extraViews` (`base32` or `bits`). View-owned inputs require an
+actual byte channel. An operation-owned entry keeps its named format parameter
+and literal text; it must not declare extra byte views. Sensitive parameter
+values, labels, arbitrary callbacks and text contents cannot select this policy.
+
+```js
+ioPresentation: {
+  version: 1,
+  input: {
+    decode: { owner: 'view', defaultView: 'base64', parameter: 'outEnc',
+      values: { base64: 'base64', hex: 'hex' }, extraViews: ['base32'] }
+  },
+  output: { decode: { owner: 'view', defaultView: 'text' } }
+}
+```
+
+The encoding of an internal field (DNS labels, keys or a character gradient)
+does not grant a view capability for the whole primary input or result. An
+arbitrary-length algorithm bit sequence is also distinct from a byte view whose
+bit length must be divisible by eight. Legacy operation parameters remain valid
+for direct calls and recipes. Migration coverage must be declared per operation;
+the shared presentation schema does not certify the entire registry.
+
+Undeclared outputs initially preserve their authoritative text. Explicit byte
+views use top-level bytes, or the bytes of exactly one file; multiple files need
+an explicit payload selection and are not replaced by the first file. Local
+extra views never become a global default for unrelated operations.
+
+## Products and execution status
+
+Keep result text, structured data, byte payloads and files separate from
+execution status. Every file retains its name, MIME and complete bytes; a size
+or preview URL cannot replace the payload supplied to a downstream consumer.
+Display summaries may contain `size`, but must not put a number in a `bytes`
+field or discard the authoritative product.
+
+Batch success uses `status: 'ok'`; error, cancellation, timeout and skipped tasks
+are distinct terminal states. Use the execution host's failure path for these
+states. The existing `taskFailure` and `normalizeTaskResult` define the batch
+envelope and output-budget failures. A helper that only summarizes products
+must not invent status from output text. Existing presentation heuristics still
+require separate migration and are not a node execution contract.
+
+Future named output ports must identify their actual payload locations and
+types, including multi-file selection. Do not generate stable port keys from a
+translated heading or a guessed filename. A completed execution may produce a
+valid empty value; an exception or incomplete output cannot be turned into an
+empty success.
+
+## Acceptance boundary
+
+For each migrated operation verify the real editor, carrier, legacy adapter,
+execution and product consumer together. Include peer texts and peer files,
+empty versus missing, conflicting sources, invalid bytes, grid/symbol boundary
+collisions, draft restoration and old calls. Test keyboard, touch, narrow
+layout, errors, cancellation and delayed reads where applicable.
+
+GUI, recipes, CSV, Worker, CLI/MCP and nodes must each record actual coverage.
+A successful synthetic fixture or new descriptor does not establish that all
+of those consumers are connected. Runtime declarations remain beside their
+owning operation; review evidence stays outside product tags.

@@ -14,7 +14,7 @@
  *
  * 北极星：算法零 UI 依赖、纯函数、导出核心，可被独立摘取当权威源。
  */
-import { register } from "./registry.js";
+import { register, registerAlias } from "./registry.js";
 import { sm3Bytes } from "./hashExt.js";
 import { finishBytesDecode } from "./bytesIo.js";
 import { randomBytes as randBytes } from "./randSource.js"; // 统一随机源（默认档 system 逐字节零回归）
@@ -128,21 +128,93 @@ function ptAdd(P, Q) {
   const Z3 = mod((mod((Z1 + Z2) * (Z1 + Z2), p) - Z1Z1 - Z2Z2) * H, p);
   return [X3, Y3, Z3];
 }
+/** wNAF 展开（低位到高位，数字为奇数且 |d| < 2^(w-1)）。 */
+function sm2WnafDigits(k, w) {
+  const digits = [];
+  const nw = 1n << BigInt(w);
+  const half = nw >> 1n;
+  let kk = k;
+  while (kk > 0n) {
+    let d = 0n;
+    if (kk & 1n) {
+      d = kk & (nw - 1n);
+      if (d >= half) d -= nw;
+      kk -= d;
+    }
+    digits.push(Number(d));
+    kk >>= 1n;
+  }
+  return digits;
+}
+
+/** 预计算奇数倍点表 [1P, 3P, 5P, …]（雅可比坐标）。 */
+function sm2PrecomputeOdd(Px, Py, w) {
+  const count = 1 << (w - 2);
+  const table = new Array(count);
+  const base = [mod(Px, p), mod(Py, p), 1n];
+  table[0] = base;
+  if (count > 1) {
+    const two = ptDouble(base);
+    for (let i = 1; i < count; i++) table[i] = ptAdd(table[i - 1], two);
+  }
+  return table;
+}
+
+const _sm2GTableCache = new Map();
+
+function sm2GTable(w) {
+  let t = _sm2GTableCache.get(w);
+  if (t) return t;
+  t = sm2PrecomputeOdd(Gx, Gy, w);
+  _sm2GTableCache.set(w, t);
+  return t;
+}
+
+function sm2TableAdd(R, table, d) {
+  if (d > 0) return ptAdd(R, table[(d - 1) >> 1]);
+  const T = table[(-d - 1) >> 1];
+  return ptAdd(R, [T[0], mod(p - T[1], p), T[2]]);
+}
+
+/** k·P（雅可比输出；P 为基点 G 时复用预计算表）。 */
+function ptMulW(k, Px, Py) {
+  if (k <= 0n) return [0n, 1n, 0n];
+  const w = k > (1n << 400n) ? 6 : 5;
+  const isG = Px === Gx && Py === Gy;
+  const table = isG ? sm2GTable(w) : sm2PrecomputeOdd(Px, Py, w);
+  const digits = sm2WnafDigits(k, w);
+  let R = [0n, 1n, 0n];
+  for (let i = digits.length - 1; i >= 0; i--) {
+    if (R[2] !== 0n) R = ptDouble(R);
+    if (digits[i] !== 0) R = sm2TableAdd(R, table, digits[i]);
+  }
+  return R;
+}
+
+/** k1·P + k2·G（Shamir 联合 wNAF，验签用）。 */
+function ptMulAdd2(k1, Px, Py, k2) {
+  const w = 5;
+  const t1 = (Px === Gx && Py === Gy) ? sm2GTable(w) : sm2PrecomputeOdd(Px, Py, w);
+  const t2 = sm2GTable(w);
+  const d1 = sm2WnafDigits(k1, w);
+  const d2 = sm2WnafDigits(k2, w);
+  const len = Math.max(d1.length, d2.length);
+  let R = [0n, 1n, 0n];
+  for (let i = len - 1; i >= 0; i--) {
+    if (R[2] !== 0n) R = ptDouble(R);
+    if (d1[i]) R = sm2TableAdd(R, t1, d1[i]);
+    if (d2[i]) R = sm2TableAdd(R, t2, d2[i]);
+  }
+  return R;
+}
+
 function ptMul(k, P) {
   // ⚠ 修复（2026-09-05 产品裁决）：旧版把输入 Z 强制置 1（[P0,P1,1n]），雅可比输入（Z≠1）会算出错误坐标。
   // 现对 Z≠1 的 3 元输入先转仿射；2 元仿射输入与 Z=1 输入行为不变。负 k 沿用旧语义（返回无穷远）。
   let A = P;
   if (P.length > 2 && mod(P[2], p) !== 1n) A = ptAffine(P);
   if (!A) return [0n, 1n, 0n]; // 无穷远点
-  let R = [0n, 1n, 0n];
-  let Q = [mod(A[0], p), mod(A[1], p), 1n];
-  let kk = k;
-  while (kk > 0n) {
-    if (kk & 1n) R = ptAdd(R, Q);
-    Q = ptDouble(Q);
-    kk >>= 1n;
-  }
-  return R;
+  return ptMulW(k, mod(A[0], p), mod(A[1], p));
 }
 function ptAffine(P) {
   if (P[2] === 0n) return null;
@@ -181,6 +253,9 @@ function sm2Kdf(z, klen) {
 // ENTL_A = ID_A 位长（16 位大端）
 // ============================================================
 function computeZa(ida, pubX, pubY) {
+  // GB/T 32918.2-2016 §5.5: ENTL_A is a 16-bit bit length.
+  // Byte-aligned identities therefore contain at most floor(65535/8) bytes.
+  if (ida.length > 8191) throw new Error("SM2 标识 ID_A 最多 8191 字节（ENTL_A 为 16 位比特长度）");
   const entl = new Uint8Array(2);
   const bitLen = ida.length * 8;
   entl[0] = (bitLen >>> 8) & 0xff; entl[1] = bitLen & 0xff;
@@ -253,7 +328,8 @@ function assertScalar(x, label) {
 }
 function assertPublicKey(x, y, label = "SM2 公钥") {
   if (x < 0n || x >= p || y < 0n || y >= p || !onCurve(x, y)) throw new Error(`${label} 不在 sm2p256v1 曲线上`);
-  if (ptMul(n, [x, y])[2] !== 0n) throw new Error(`${label} 阶不为 n`);
+  // sm2p256v1 的群阶 n 为素数且协因子 h=1：任意非无穷远仿射点阶必为 n，
+  // 故原 n·P 校验（恒为无穷远点）是冗余完整标量乘，这里省略以省一次点乘。
 }
 
 // ============================================================
@@ -261,7 +337,7 @@ function assertPublicKey(x, y, label = "SM2 公钥") {
 // 输入 M（字节）、私钥 dA、标识 ida → { r, s }（32 字节大端）
 // ============================================================
 function sm2Sign(m, dA, ida = defaultIda(), pubX = null, pubY = null, kFixed = null) {
-  assertScalar(dA, "SM2 私钥");
+  if (dA < 1n || dA >= n - 1n) throw new Error("SM2 签名私钥需在 [1, n-2] 范围内");
   if (kFixed != null) assertScalar(kFixed, "SM2 随机数 k");
   // 公钥可选（缺省由 dA 派生）；k 可指定（官方向量用固定 k）
   let px = pubX, py = pubY;
@@ -299,10 +375,7 @@ function sm2Verify(m, r, s, pubX, pubY, ida = defaultIda()) {
   const e = bytesToBig(sm3Bytes(concat(za, m)));
   const t = mod(r + s, n);
   if (t === 0n) return false;
-  const G = [Gx, Gy];
-  const R1 = ptMul(s, G);
-  const R2 = ptMul(t, [pubX, pubY]);
-  const point = ptAffine(ptAdd(R1, R2));
+  const point = ptAffine(ptMulAdd2(t, pubX, pubY, s)); // [t]P + [s]G
   if (!point) return false;
   return mod(e + point[0], n) === r;
 }
@@ -369,14 +442,15 @@ function sm2Decrypt(cipher, dB, format = "c1c3c2") {
 }
 
 // 随机 k ∈ [1, n-1]。SM2 私钥运算禁止弱随机降级。
-function randomK() {
+function randomK(max = n - 1n) {
   if (typeof crypto === "undefined" || typeof crypto.getRandomValues !== "function") throw new Error("当前环境无密码学安全随机源，无法执行 SM2 签名/加密/密钥交换");
   const bytes = new Uint8Array(32);
-  while (true) {
+  for (let tries = 0; tries < 256; tries++) {
     bytes.set(randBytes(bytes.length));
     const k = bytesToBig(bytes);
-    if (k >= 1n && k < n) return k;
+    if (k >= 1n && k <= max) return k;
   }
+  throw new Error("SM2 随机源连续 256 次未产生有效标量");
 }
 function defaultIda() { return new TextEncoder().encode("1234567812345678"); }
 
@@ -448,9 +522,9 @@ function defaultIda() { return new TextEncoder().encode("1234567812345678"); }
   if (kexSelf.K.length === 0) throw new Error("SM2 自检失败：KEX 协议自洽");
   // 双方共享点一致已由 sm2KeyExchange 内部断言（VA===VB）
 
-  // ⑦ 新序 C1||C2||C3（GM/T 0009-2023）往返
+  // ⑦ 新序 C1||C2||C3（GM/T 0009-2023）往返（固定测试 k，避免模块初始化消耗 RNG）
   const M3 = new TextEncoder().encode("gm0009 new order");
-  const encNew = sm2Encrypt(M3, pubX, pubY, null, "c1c2c3");
+  const encNew = sm2Encrypt(M3, pubX, pubY, k, "c1c2c3");
   const m3 = sm2Decrypt(encNew.cipher, dA, "c1c2c3");
   if (new TextDecoder().decode(m3) !== "gm0009 new order") throw new Error("SM2 自检失败：新序 C1||C2||C3 往返");
 })();
@@ -468,11 +542,19 @@ function encDecode(s, enc) {
   if (enc === "base64") { const bin = atob(s.replace(/\s/g, "")); const o = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) o[i] = bin.charCodeAt(i); return o; }
   return new TextEncoder().encode(s);
 }
-function encEncode(b, enc) {
+function encEncodeText(b, enc) {
   if (enc === "hex") return bytesToHex(b);
   if (enc === "base64") { let bin = ""; for (const x of b) bin += String.fromCharCode(x); return btoa(bin); }
   return new TextDecoder("utf-8").decode(b);
 }
+/** 统一输出契约：text 保持旧值，bytes 供全局输出视图渲染。 */
+function encEncode(bytes, enc) {
+  const t = encEncodeText(bytes, enc);
+  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  if (t && typeof t === "object") return { ...t, bytes: t.bytes || b };
+  return { text: t, bytes: b };
+}
+
 /** 输入视图 auto 兜底：hex → base64 → UTF-8（原 enc 默认 hex，保持 hex 优先）。 */
 function encAutoDecode(s) {
   const raw = String(s == null ? "" : s);
@@ -528,14 +610,16 @@ const SM2_DETECT = (text) => {
 // ---- 档① 生成密钥对 ----
 register({
   id: "sm2KeyGen",
+  metadataVersion: 1, actionKind: 'generate', actionVerbs: { run: 'generateKeyPair' },
+  tags: ['domain:cryptography', 'purpose:key-generation'],
   cat: "asym",
   family: "sm2",
   familyLabel: "keygen",
   name: "SM2 密钥对生成",
-  desc: "生成 SM2（sm2p256v1，GB/T 32918.5-2017 附录 A 基点）密钥对：私钥 d ∈ [1,n-1]，公钥 P=dG。私钥/公钥（非压缩与压缩格式）分开下载（产物协议）",
+  desc: "生成可用于签名及加密的 SM2（sm2p256v1）密钥对：私钥 d ∈ [1,n-2]（下界 1 因 d=0 公钥为无穷远点；上界 n-2 因 SM2 签名需 (1+d)⁻¹，d=n-1 无逆元；通用 ECC 签名无此项故为 [1,n-1]），公钥 P=dG。依据 GB/T 32918.2-2016 与 GB/T 32918.5-2017，私钥与公钥分开下载",
   params: [],
   run: () => {
-    const d = randomK();
+    const d = randomK(n - 2n);
     const P = ptAffine(ptMul(d, [Gx, Gy, 1n]));
     const xB = bigToBytes(P[0]), yB = bigToBytes(P[1]);
     const prefix = P[1] % 2n === 0n ? "02" : "03";
@@ -560,12 +644,60 @@ register({
   },
 });
 
-// ---- 档② 加密 ----
+// ---- 档②③ 加解密：canonical 单 op 双向（encode 加密 / decode 解密）----
+// 旧 sm2Encrypt / sm2Decrypt 保留为别名（不进 OPS：列表/搜索/计数只见一个入口），
+// 参数表与旧版逐项同值，旧配方/CSV/MCP/深链行为不变。
+const SM2_ENC_PARAMS = [
+  { key: "pubX", dir: "encode", label: "公钥 X（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
+  { key: "pubY", dir: "encode", label: "公钥 Y（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
+  { sensitive: true, key: "privKey", dir: "decode", label: "私钥 d（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
+  { key: "c1Encoding", dir: "decode", label: "C1 点编码", type: "select", default: "04", options: [{ value: "04", label: "04||x||y（65B）" }, { value: "xy", label: "x||y（64B，无04前缀）" }] },
+  { key: "format", label: "密文格式", type: "select", default: "c1c3c2", options: [
+    { value: "c1c3c2", label: "C1||C3||C2（GB/T 32918.4 序）" },
+    { value: "c1c2c3", label: "C1||C2||C3（GM/T 0009-2023 序）" },
+  ] },
+  { key: "dataEnc", dir: "encode", label: "输入编码", type: "select", default: "utf8", options: ENC_OPTS },
+  { key: "outEnc", dir: "encode", label: "输出编码", type: "select", default: "hex", options: ENC_OPTS },
+];
+function sm2CipherEncode(text, p) {
+  const data = rawBytesOf(p) || encDecode(text, p.dataEnc || "utf8");
+  const px = parseBigHex(p.pubX, "公钥 X"), py = parseBigHex(p.pubY, "公钥 Y");
+  return encEncode(sm2Encrypt(data, px, py, null, p.format || "c1c3c2").cipher, p.outEnc || "hex");
+}
+function sm2CipherDecode(text, p) {
+  if (p && p.enc != null && String(p.enc).toLowerCase() !== "hex") {
+    throw new Error("enc 该参数已废弃，请改用输入视图");
+  }
+  let data = rawBytesOrNull(p, text) || encAutoDecode(text);
+  const encoding = p.c1Encoding || "04";
+  if (!["04", "xy"].includes(encoding)) throw new Error("C1 点编码须为 04 或 xy");
+  if (encoding === "xy") data = concat(new Uint8Array([4]), data);
+  const d = parseBigHex(p.privKey, "私钥");
+  return finishBytesDecode(sm2Decrypt(data, d, p.format || "c1c3c2"), { name: "sm2-decrypted.bin" });
+}
 register({
-  id: "sm2Encrypt",
+  id: "sm2Cipher",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","data:bytes"],
+
   cat: "asym",
   family: "sm2",
-  familyLabel: "encrypt",
+  familyLabel: "cipher",
+  name: "SM2 加解密",
+  desc: "SM2 公钥加密 / 私钥解密（GB/T 32918.4-2016）双向：encode 用对方公钥 (x,y) 加密，输出 C1||C3||C2 或 C1||C2||C3 序密文；decode 用私钥 d 还原明文并按 C3 校验；密文头支持 04||x||y 与 x||y",
+  params: SM2_ENC_PARAMS,
+  detect: SM2_DETECT,
+  encode: sm2CipherEncode,
+  decode: sm2CipherDecode,
+  acceptsBytes: true,
+});
+
+// 旧 id 兼容：*Encrypt 过去只有 run（=加密）；*Decrypt 过去只有 run（=解密）。
+// 别名保留原参数表与 run 语义，深链/收藏/配方按 canonicalOpId 落到 sm2Cipher。
+registerAlias({
+  id: "sm2Encrypt", aliasOf: "sm2Cipher", dir: "encode",
   name: "SM2 加密",
   desc: "SM2 公钥加密（GB/T 32918.4-2016）：用对方公钥 (x,y) 加密，输出 C1||C3||C2 或 C1||C2||C3 序密文（hex/base64/utf8 可选）",
   params: [
@@ -578,20 +710,11 @@ register({
     { key: "dataEnc", label: "输入编码", type: "select", default: "utf8", options: ENC_OPTS },
     { key: "outEnc", label: "输出编码", type: "select", default: "hex", options: ENC_OPTS },
   ],
-  run: (text, p) => {
-    const data = rawBytesOrNull(p, text) || encDecode(text, p.dataEnc || "utf8");
-    const px = parseBigHex(p.pubX, "公钥 X"), py = parseBigHex(p.pubY, "公钥 Y");
-    return encEncode(sm2Encrypt(data, px, py, null, p.format || "c1c3c2").cipher, p.outEnc || "hex");
-  },
+  encode: sm2CipherEncode, run: sm2CipherEncode,
   acceptsBytes: true,
 });
-
-// ---- 档③ 解密 ----
-register({
-  id: "sm2Decrypt",
-  cat: "asym",
-  family: "sm2",
-  familyLabel: "decrypt",
+registerAlias({
+  id: "sm2Decrypt", aliasOf: "sm2Cipher", dir: "decode",
   name: "SM2 解密",
   desc: "SM2 私钥解密（GB/T 32918.4-2016）：输入 SM2 密文（04 前缀，hex/base64），用私钥 d 解出明文。自动适配 C1||C3||C2 / C1||C2||C3 序",
   params: [
@@ -602,40 +725,31 @@ register({
       { value: "c1c2c3", label: "C1||C2||C3（GM/T 0009-2023 序）" },
     ] },
   ],
-  detect: SM2_DETECT,
-  run: (text, p) => {
-    if (p && p.enc != null && String(p.enc).toLowerCase() !== "hex") {
-      throw new Error("enc 该参数已废弃，请改用输入视图");
-    }
-    let data = rawBytesOrNull(p, text) || encAutoDecode(text);
-    const encoding = p.c1Encoding || "04";
-    if (!["04", "xy"].includes(encoding)) throw new Error("C1 点编码须为 04 或 xy");
-    if (encoding === "xy") data = concat(new Uint8Array([4]), data);
-    const d = parseBigHex(p.privKey, "私钥");
-    return finishBytesDecode(sm2Decrypt(data, d, p.format || "c1c3c2"), { name: "sm2-decrypted.bin" });
-  },
+  decode: sm2CipherDecode, run: sm2CipherDecode,
   acceptsBytes: true,
 });
 
 // ---- 档④ 签名 ----
 register({
   id: "sm2Sign",
+  metadataVersion: 1, actionKind: 'signature', actionVerbs: { run: 'sign' },
+  tags: ['domain:cryptography', 'purpose:authentication'],
   acceptsBytes: true,
   cat: "asym",
   family: "sm2",
   familyLabel: "sign",
   name: "SM2 签名",
-  desc: "SM2 数字签名（GB/T 32918.2-2016）：ZA=SM3(ENTL||ID_A||a||b||G||P||d)，e=SM3(ZA||M)，输出 r||s（各 32 字节 hex 拼接）。填公钥 (x,y) 可按标准推导 Za，不填则按旧口径直接对 M 签",
+  desc: "SM2 数字签名（GB/T 32918.2-2016）：ZA=SM3(ENTL||ID_A||a||b||x_G||y_G||x_P||y_P)，e=SM3(ZA||M)，输出 r||s（各 32 字节 hex 拼接）。留空公钥时从私钥派生公钥，同样包含 ZA；签名私钥 d ∈ [1,n-2]，ID_A 按 UTF-8 编码后最多 8191 字节",
   params: [
     { sensitive: true, key: "privKey", label: "私钥 d（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
     { key: "ida", label: "标识 ID_A", type: "text", default: "1234567812345678", placeholder: "签名用（默认官方样例 ID）" },
-    { key: "pubX", label: "公钥 X（hex，可选）", type: "text", default: "", placeholder: "填了按标准 Za 签（推荐）" },
-    { key: "pubY", label: "公钥 Y（hex，可选）", type: "text", default: "", placeholder: "同上" },
+    { key: "pubX", label: "公钥 X（hex，可选）", type: "text", default: "", placeholder: "留空时从私钥派生公钥" },
+    { key: "pubY", label: "公钥 Y（hex，可选）", type: "text", default: "", placeholder: "填写时 X/Y 须同时提供并与私钥匹配" },
     { key: "dataEnc", label: "输入编码", type: "select", default: "utf8", options: ENC_OPTS },
     { key: "outEnc", label: "输出编码", type: "select", default: "hex", options: ENC_OPTS },
   ],
   run: (text, p) => {
-    const data = rawBytesOrNull(p, text) || encDecode(text, p.dataEnc || "utf8");
+    const data = rawBytesOf(p) || encDecode(text, p.dataEnc || "utf8");
     const d = parseBigHex(p.privKey, "私钥");
     const ida = encDecode(p.ida || "1234567812345678", "utf8");
     const px = p.pubX ? parseBigHex(p.pubX, "公钥 X") : null;
@@ -648,6 +762,8 @@ register({
 // ---- 档⑤ 验签 ----
 register({
   id: "sm2Verify",
+  metadataVersion: 1, actionKind: 'signature', actionVerbs: { run: 'verify' },
+  tags: ['domain:cryptography', 'purpose:authentication'],
   acceptsBytes: true,
   cat: "asym",
   family: "sm2",
@@ -663,7 +779,7 @@ register({
     { key: "dataEnc", label: "输入编码", type: "select", default: "utf8", options: ENC_OPTS },
   ],
   run: (text, p) => {
-    const data = rawBytesOrNull(p, text) || encDecode(text, p.dataEnc || "utf8");
+    const data = rawBytesOf(p) || encDecode(text, p.dataEnc || "utf8");
     const px = parseBigHex(p.pubX, "公钥 X"), py = parseBigHex(p.pubY, "公钥 Y");
     const ida = encDecode(p.ida || "1234567812345678", "utf8");
     const r = parseBigHex(p.r, "r"), s = parseBigHex(p.s, "s");
@@ -674,6 +790,11 @@ register({
 // ---- 档⑥ 密钥交换 ----
 register({
   id: "sm2KeyExchange",
+  metadataVersion: 1,
+  actionKind: "derive",
+  actionVerbs: {"run":"simulate"},
+  tags: ["domain:cryptography","purpose:key-derivation"],
+
   cat: "asym",
   family: "sm2",
   familyLabel: "shared",

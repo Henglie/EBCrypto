@@ -248,6 +248,10 @@ function radixAllReport(raw) {
 
 register({
   id: "radixAll",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:encoding","data:text","purpose:analysis"],
   cat: "radix",
   name: "一键多进制转换",
   desc: "单输入自动嗅探（0x/0b/0o 前缀 / 十进制 / 分隔符），一次列出 2/8/10/16/32/36/62 进制对照 + Base64 + 数值字节 + UTF-16 码元 + Unicode 码位 + 该码位 UTF-8 + 位宽；负数给 8/16/32/64 位补码；全 01 串歧义时并列多种解读。BigInt 大数无精度损失。",

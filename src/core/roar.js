@@ -94,6 +94,10 @@ function roarDecode(text, p) {
 
 register({
   id: "roar",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text","scope:esoteric"],
   cat: "fancy",
   name: "兽音译者（嗷呜啊~）",
   desc: "兽音译者 roar 4 字符 codec 变体：Unicode 码点 → 4 位 hex → 按位偏移 → codec 2 字符映射 + 前后缀包裹。codec 可自定义（4 个不重复字符）。与 yygq（就这¿/不会吧？）是不同算法",

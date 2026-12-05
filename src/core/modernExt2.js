@@ -20,6 +20,7 @@
  */
 import { register } from "./registry.js";
 import { padBytes, unpadBytes, PADDING_OPTIONS } from "./modern.js";
+import { finishBytesDecode } from "./bytesIo.js";
 
 const te = (s) => new TextEncoder().encode(s);
 const td = (b) => new TextDecoder("utf-8", { fatal: false }).decode(new Uint8Array(b));
@@ -1784,7 +1785,7 @@ function makeBlockDecode(decFn) {
     const padding = p.padding || "pkcs7";
     const rounds = p.rounds != null && p.rounds !== "" ? Number(p.rounds) : undefined;
     const wordSize = p.wordSize != null && p.wordSize !== "" ? Number(p.wordSize) : undefined;
-    return encodeOutput(decFn(data, key, { mode, iv, padding, rounds, wordSize }), "utf8");
+    return finishBytesDecode(decFn(data, key, { mode, iv, padding, rounds, wordSize }));
   };
 }
 
@@ -1792,28 +1793,44 @@ function makeBlockDecode(decFn) {
 export { rc5KeySchedule, rc5EncryptBlock, rc5DecryptBlock, ideaKeySchedule, ideaEncryptBlock, ideaDecryptKeySchedule, blowfishKeySchedule, blowfishEncryptBlock, blowfishDecryptBlock, rc6KeySchedule, rc6EncryptBlock, rc6DecryptBlock, rc6NormWordSize, rc6BlockBytes, rc6BigKeySchedule, rc6BigEncryptBlock, rc6BigDecryptBlock, cast5KeySchedule, cast5EncryptBlock, cast5DecryptBlock, twofishKeySchedule, twofishEncryptBlock, twofishDecryptBlock };
 
 register({
-  id: "rc5", family: "rc", familyLabel: "rc5", cat: "block", name: "RC5",
+  id: "rc5",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], family: "rc", familyLabel: "rc5", cat: "block", name: "RC5",
   acceptsBytes: true, desc: "RC5-32/12/16 分组密码（RFC 2040，64位块，12轮，可变密钥；支持 ECB/CBC/CFB/OFB/CTR）。ECB/CBC 支持 PKCS#7/NoPadding/Zero/Bit/ISO10126/ANSI X9.23；流模式忽略填充",
   params: blockParams(["ECB", "CBC", "CFB", "OFB", "CTR"], "1-255 字节密钥（默认 16 字节）"),
   encode: makeBlockEncode(rc5Encrypt),
   decode: makeBlockDecode(rc5Decrypt),
 });
 register({
-  id: "idea", cat: "block", name: "IDEA",
+  id: "idea",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "block", name: "IDEA",
   acceptsBytes: true, desc: "国际数据加密算法（Lai 1991，64位块，128位密钥，8.5轮，mod 2^16+1 乘法 + mod 2^16 加法 + XOR）。ECB/CBC 支持 PKCS#7/NoPadding/Zero/Bit/ISO10126/ANSI X9.23",
   params: blockParams(["ECB", "CBC"], "16 字节密钥（128 位）"),
   encode: makeBlockEncode(ideaEncrypt),
   decode: makeBlockDecode(ideaDecrypt),
 });
 register({
-  id: "blowfish", cat: "block", name: "Blowfish",
+  id: "blowfish",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "block", name: "Blowfish",
   acceptsBytes: true, desc: "Blowfish 分组密码（Schneier 1993，64位块，可变密钥4-56字节，16轮Feistel；支持 ECB/CBC/CFB/OFB/CTR）。ECB/CBC 支持 PKCS#7/NoPadding/Zero/Bit/ISO10126/ANSI X9.23；流模式忽略填充",
   params: blockParams(["ECB", "CBC", "CFB", "OFB", "CTR"], "4-56 字节密钥"),
   encode: makeBlockEncode(blowfishEncrypt),
   decode: makeBlockDecode(blowfishDecrypt),
 });
 register({
-  id: "rc6", family: "rc", familyLabel: "rc6", cat: "block", name: "RC6",
+  id: "rc6",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], family: "rc", familyLabel: "rc6", cat: "block", name: "RC6",
   acceptsBytes: true, desc: "RC6 分组密码（AES 候选，IETF draft-krovetz-rc6-rc5-vectors-00）：block=4w 位，wordSize 8..256（8 的倍数，默认 32 → 128 位块），rounds 1-255 默认 20，可变密钥。w=32 走原快路径，其它字长 BigInt。支持 ECB/CBC/CFB/OFB/CTR；ECB/CBC 支持 PKCS#7/NoPadding/Zero/Bit/ISO10126/ANSI X9.23；流模式忽略填充",
   params: [
     ...blockParams(["ECB", "CBC", "CFB", "OFB", "CTR"], "默认 16 字节；w=32 时 1-255 字节，w≠32 时 0-255 字节", 16)
@@ -1827,14 +1844,22 @@ register({
   decode: makeBlockDecode(rc6Decrypt),
 });
 register({
-  id: "cast5", family: "cast", familyLabel: "cast128", cat: "block", name: "CAST-128",
+  id: "cast5",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], family: "cast", familyLabel: "cast128", cat: "block", name: "CAST-128",
   acceptsBytes: true, desc: "CAST-128/CAST5 分组密码（RFC 2144，64位块，可变密钥5-16字节，12/16轮；支持 ECB/CBC/CFB/OFB/CTR）。ECB/CBC 支持 PKCS#7/NoPadding/Zero/Bit/ISO10126/ANSI X9.23；流模式忽略填充",
   params: blockParams(["ECB", "CBC", "CFB", "OFB", "CTR"], "5-16 字节密钥"),
   encode: makeBlockEncode(cast5Encrypt),
   decode: makeBlockDecode(cast5Decrypt),
 });
 register({
-  id: "twofish", cat: "block", name: "Twofish",
+  id: "twofish",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "block", name: "Twofish",
   acceptsBytes: true, desc: "Twofish 分组密码（Schneier 1998 AES 提案，128位块，16轮，密钥128/192/256位；支持 ECB/CBC/CFB/OFB/CTR）。ECB/CBC 支持 PKCS#7/NoPadding/Zero/Bit/ISO10126/ANSI X9.23；流模式忽略填充",
   params: blockParams(["ECB", "CBC", "CFB", "OFB", "CTR"], "16/24/32 字节密钥", 16),
   encode: makeBlockEncode(twofishEncrypt),

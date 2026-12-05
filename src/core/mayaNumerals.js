@@ -145,7 +145,11 @@ function mayaDecode(text, mode, form) {
 }
 
 register({
-  id: "mayaNumerals", cat: "radix", name: "玛雅数字",
+  id: "mayaNumerals",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "radix", name: "玛雅数字",
   desc: "非负整数 ↔ 玛雅 vigesimal 点横数字（点=1 条=5 贝壳=0，位值×20）；unicode 档用 Unicode 玛雅数字块 U+1D2E0..U+1D2F3 一字一位，dotbar 档用 . 和 -（零层写 0，工具约定）；longcount 档第三位起按 18×20=360 长纪历（uinal≤17）",
   params: [
     { key: "mode", label: "进制模式", type: "select", default: "vigesimal",

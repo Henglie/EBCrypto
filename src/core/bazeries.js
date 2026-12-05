@@ -248,6 +248,10 @@ function bazeriesDecrypt(text, params = {}) {
 // ============================================================
 register({
   id: "bazeries",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"],
   cat: "classic",
   name: "Bazeries 密码",
   desc: "5×5 方阵替换 + 数字 key 分组反转（key 转英文单词构造密钥矩阵，I/J 合并，古典密码）",

@@ -115,7 +115,11 @@ function threeSquareDecode(text, kw1, kw2, kw3, alphaMode) {
 }
 
 register({
-  id: "threeSquare", cat: "classic", name: "三方密码 Three-square",
+  id: "threeSquare",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","domain:classic","purpose:confidentiality","data:text"], cat: "classic", name: "三方密码 Three-square",
   desc: "三方密码：双字母组→三字母组（方阵1同列字母+方阵3交点+方阵2同行字母）；随机位参数化为轮转/取首，解密只看列号行号故严格可逆；默认即 dCode 官方例（ONE/TWO/THREE，去 Z），UDBJDC→CODE",
   params: [
     { key: "key1", label: "关键词1（方阵1，双字母组首字母）", type: "text", default: "ONE", placeholder: "任意英文单词" },

@@ -36,7 +36,9 @@
  * 已在能力矩阵登记「鸿蒙版该功能不可用」。
  */
 
-// ============ 白名单工具（自包含，零依赖；Worker 与主线程均可用） ============
+import { randomBytes } from "./randSource.js";
+
+// ============ 白名单工具（零 UI 依赖；Worker 与主线程均可用） ============
 
 const te = () => (typeof TextEncoder !== "undefined" ? new TextEncoder() : null);
 const td = () => (typeof TextDecoder !== "undefined" ? new TextDecoder("utf-8") : null);
@@ -266,13 +268,7 @@ export function buildHelpers(randProvider) {
 
 /** 本 realm 的系统随机字节（Worker / 主线程均可；无 CSPRNG → 显式抛错，禁静默回落）。 */
 function _realmRandBytes(n) {
-  const c = typeof globalThis !== "undefined" ? globalThis.crypto : null;
-  if (!c || typeof c.getRandomValues !== "function") {
-    throw new Error("无可用密码学安全随机源（crypto.getRandomValues 不可用）");
-  }
-  const b = new Uint8Array(n);
-  c.getRandomValues(b);
-  return b;
+  return randomBytes(n, { mode: "system" });
 }
 
 function _randLen(n) {
@@ -284,13 +280,14 @@ function _randLen(n) {
 /** [0, maxExclusive) 均匀随机整数（拒绝采样，无偏）。 */
 function _randInt(rand, maxExclusive) {
   const m = Number(maxExclusive);
-  if (!Number.isInteger(m) || m <= 0) throw new Error(`randInt: 上界须为正整数，收到 ${maxExclusive}`);
+  if (!Number.isInteger(m) || m <= 0 || m > 0x100000000) throw new Error(`randInt: 上界须为 1..2^32 的整数，收到 ${maxExclusive}`);
   const limit = Math.floor(0x100000000 / m) * m;
-  for (;;) {
+  for (let attempt = 0; attempt < 256; attempt++) {
     const b = toBytes(rand(4));
     const v = (((b[0] || 0) << 24) | ((b[1] || 0) << 16) | ((b[2] || 0) << 8) | (b[3] || 0)) >>> 0;
     if (v < limit) return v % m;
   }
+  throw new Error("randInt: rejection budget exhausted (256 attempts)");
 }
 
 /** 变量面板用的签名表（UI 只读展示 + 点击插入，见 customImplEditor）。 */
@@ -328,7 +325,7 @@ export const CUSTOM_HELPER_SIGNATURES = [
   { name: "crc32", sig: "crc32(bytes) -> number", note: "算 CRC32 校验值，跟 zip、png 用的同一套算法" },
   { name: "randBytes", sig: "randBytes(n) -> Uint8Array", note: "取 n 个随机字节。跟随「增强随机性」当前档位（系统/混合/自定义/服务器 + 鼠标熵辅助）；未开时即系统随机。" },
   { name: "randHex", sig: "randHex(n) -> string", note: "取 n 个随机字节的 hex 串（等价 hexEncode(randBytes(n))）。" },
-  { name: "randInt", sig: "randInt(maxExclusive) -> number", note: "取 [0, maxExclusive) 的均匀随机整数（拒绝采样，无偏）。" },
+  { name: "randInt", sig: "randInt(maxExclusive) -> number", note: "取 [0, maxExclusive) 的均匀随机整数；上界须为 1..2^32，拒绝采样最多 256 次，耗尽抛错。" },
 ];
 
 // ============ 沙箱：危险全局的词法遮蔽 ============
@@ -460,13 +457,61 @@ export function locateSyntaxLine(code) {
 
 // ============ 编译与执行 ============
 
+const IMPORT_TOKEN_RE = /(?<![\p{ID_Continue}$])import(?![\p{ID_Continue}$])/gu;
+// 12 个在严格模式 Script 语法下于一切调用/表达式/ASI 位置均无条件触发 SyntaxError、
+// 且在成员名/方法名/私有字段/正则命名捕获组位置均合法的保留字替身（前 7 项首尾字符满足
+// c0 >= 'i' 且 cLast <= 't'，天然保持任意正则字符类范围 [c1-import] / [import-c2] 合法）。
+const IMPORT_SENTINELS = [
+  "with", "package", "private", "protected", "public", "implements", "interface",
+  "finally", "export", "extends", "enum", "const",
+];
+
 /**
- * 编译用户代码：new Function 包装 + 危险全局词法遮蔽。
+ * 基于真实 JS 引擎严格模式解析器的动态 import() 检测（零手写词法猜想、Fail-Closed）：
+ * 在源码已通过严格模式 new Function 编译的前提下，将独立 import 词元替换为严格模式
+ * 非法关键字替身（IMPORT_SENTINELS 多替身交叉核验，避免与正则命名捕获组/类私有字段重名）：
+ *  - 字符串、模板静态文本、单/多行与 Annex B HTML 注释（<!-- / -->）、正则字面量
+ *    （含任意合法字符类范围及命名捕获组/反向引用）、成员访问（obj.import / obj?.import）
+ *    及对象/类方法简写替换后仍为合法严格模式 JS；
+ *  - 任何词法上下文中的真实动态 import(...) 表达式替换为任意替身均触发引擎无条件 SyntaxError，
+ *    从而零遗漏拦截并精确定位首个违规行号。
+ */
+function findDynamicImport(code) {
+  const src = String(code);
+  IMPORT_TOKEN_RE.lastIndex = 0;
+  if (!IMPORT_TOKEN_RE.test(src)) return null;
+  const compiles = (candidate) => {
+    try { new Function(...FN_ARGS, '"use strict";\n' + candidate); return true; }
+    catch { return false; }
+  };
+  if (IMPORT_SENTINELS.some((kw) => compiles(src.replace(IMPORT_TOKEN_RE, kw)))) {
+    return null;
+  }
+  IMPORT_TOKEN_RE.lastIndex = 0;
+  for (const m of src.matchAll(IMPORT_TOKEN_RE)) {
+    const pre = src.slice(0, m.index), post = src.slice(m.index + m[0].length);
+    if (!IMPORT_SENTINELS.some((kw) => compiles(pre + kw + post))) {
+      return { line: pre.split(/\r\n|\r|\n|\u2028|\u2029/).length };
+    }
+  }
+  return null;
+}
+
+/**
+ * 编译用户代码：new Function 包装 + 危险全局词法遮蔽 + 禁用动态 import()。
  * @returns {{fn:Function}|{error:string, line:?number, reason:?string}}
  */
 export function compileUserFn(code) {
   try {
     const fn = new Function(...FN_ARGS, '"use strict";\n' + String(code));
+    const dynImport = findDynamicImport(code);
+    if (dynImport) {
+      return {
+        error: "沙箱禁止动态 import() 调用（防止加载内部或外部模块绕过隔离）",
+        line: dynImport.line,
+        reason: "dynamicImport",
+      };
+    }
     return { fn };
   } catch (e) {
     // 语法错误：先用结构扫描给精确行（Chromium 不给位置），扫不出再退引擎行号
@@ -656,30 +701,6 @@ if (dir === "decode") {
 return input.toUpperCase().split("").filter((ch) => MORSE[ch]).map((ch) => enc(MORSE[ch])).join(SEP);`,
   },
 ];
-
-/** 通用模板（新建时的起始代码）。一段可直接运行的最小示例，把 input / params / dir / H 各演示一次。 */
-export const CUSTOM_TEMPLATE = `// 这是一个可以直接跑的示例：把 input 转成 hex 编码。
-// 试试：左边输入 hello，点「编码」→ 得到 68656c6c6f；点「解码」→ 回到 hello。
-
-// dir 告诉你现在是在编码还是解码，各写各的逻辑就行。
-if (dir === "decode") {
-  // 解码方向：hex 字符串 → 文本
-  // H.hexDecode 把 hex 串变成字节数组，H.utf8Decode 再把它变回文本。
-  return H.utf8Decode(H.hexDecode(input));
-}
-
-// 编码方向：文本 → hex 字符串
-// input 就是左边输入框的原文，直接用。
-let text = input;
-
-// params 跟上方参数栏一模一样：参数栏加一个 reverse 参数，这里就能读 params.reverse。
-// 用途举例：把字符串倒过来再编码。
-if (params.reverse === "true") {
-  text = text.split("").reverse().join("");
-}
-
-// H.utf8Encode 把文本变成字节，H.hexEncode 把字节变成 hex 串。
-return H.hexEncode(H.utf8Encode(text));`;
 
 // ============ 预设登记（插件可注入，见 pluginContext.registerCustomImpl） ============
 

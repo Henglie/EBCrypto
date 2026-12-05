@@ -9,6 +9,10 @@ import { parseHexBytes, decodeBase128 } from "./t813Common.js";
 
 register({
   id: "hexToOid",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"run":"decode"},
+  tags: ["domain:encoding","data:text"],
   cat: "asym",
   name: "十六进制 → 对象标识符",
   desc: "把 ASN.1 OBJECT IDENTIFIER 的十六进制内容（不含 06/长度）解为点分十进制，首段按 40*X+Y 还原。依据 ITU-T X.690 §8.19",

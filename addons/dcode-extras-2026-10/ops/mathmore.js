@@ -646,3 +646,7 @@ export const OPS = [
       return `x² ≡ ${a} (mod ${prime}) 的根：${r < other ? `${r} 或 ${other}` : `${other} 或 ${r}`}\n校验：${r}² mod ${prime} = ${(r * r) % prime}`;
     }, [P("ap", "a,p", "10,13")]),
 ];
+
+for (const operation of OPS) if (operation.id === 'dcode-extras-2026-10/math-happy') {
+  operation.family = 'numberTheory'; operation.familyLabel = 'Happy';
+}

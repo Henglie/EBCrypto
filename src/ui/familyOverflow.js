@@ -1,5 +1,5 @@
 import { syncSegmentedControl } from "./sharedControls.js";
-import { enterSurface } from './expressiveMotion.js';
+import { enterSurface, exitSurface } from './expressiveMotion.js';
 
 const attached = new WeakMap();
 let sequence = 0;
@@ -15,6 +15,10 @@ export function attachFamilyOverflow(root, { moreLabel, ariaLabel } = {}) {
   let disposed = false, frame = 0, popup = null, connected = root.isConnected;
   let originals = [], overflow = [];
   const saved = new Map();
+  // Intrinsic widths only change with text/font/padding, not the rail's width.
+  // Keep a bounded per-component cache; font loading invalidates it explicitly.
+  const widthCache = new WeakMap();
+  let fontRevision = 0;
   const menuId = `family-overflow-menu-${++sequence}`;
   const more = document.createElement("button"); more.type = "button"; more.className = "family-more";
   more.setAttribute("data-family-more", ""); more.setAttribute("aria-haspopup", "menu"); more.setAttribute("aria-expanded", "false"); more.setAttribute("aria-controls", menuId);
@@ -39,7 +43,10 @@ export function attachFamilyOverflow(root, { moreLabel, ariaLabel } = {}) {
   const schedule = () => { if (!disposed && !frame) frame = requestAnimationFrame(() => { frame = 0; layout(); }); };
   function close(restoreFocus = false) {
     if (!popup) return;
-    popup.remove(); popup = null; setAttr(more, "aria-expanded", "false");
+    const closing = popup;
+    popup = null; setAttr(more, "aria-expanded", "false");
+    closing.removeAttribute('id');
+    exitSurface(closing, () => closing.remove());
     document.removeEventListener("pointerdown", outside, true);
     document.removeEventListener("keydown", dismiss, true);
     if (restoreFocus && root.isConnected && !more.hidden) more.focus({ preventScroll: true });
@@ -114,21 +121,37 @@ export function attachFamilyOverflow(root, { moreLabel, ariaLabel } = {}) {
   more.addEventListener("click", toggle); more.addEventListener("keydown", launcherKeys);
 
   // Measure faithful, inert clones. Never temporarily reveal hidden source buttons or copy IDs.
-  function widths(buttons) {
+  function widths(buttons, labels = new Map()) {
     const probe = document.createElement("div"); probe.className = "family-overflow-measure";
     probe.setAttribute("aria-hidden", "true"); probe.inert = true;
     probe.style.cssText = "position:fixed;left:0;top:0;display:flex;width:max-content;max-width:none;visibility:hidden;pointer-events:none";
-    for (const button of buttons) {
-      const clone = button.cloneNode(true), css = getComputedStyle(button);
+    const result = new Array(buttons.length), missing = [];
+    const properties = ["font", "fontFeatureSettings", "letterSpacing", "wordSpacing", "paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth", "borderStyle", "boxSizing", "minWidth", "gap"];
+    const measurements = buttons.map(button => {
+      const css = getComputedStyle(button);
+      return { button, values: properties.map(key => css[key]), text: labels.get(button) ?? button.textContent };
+    });
+    for (const [index, { button, values, text }] of measurements.entries()) {
+      const key = JSON.stringify([fontRevision, text, ...values]);
+      let cache = widthCache.get(button);
+      if (!cache) { cache = new Map(); widthCache.set(button, cache); }
+      if (cache.has(key)) { result[index] = cache.get(key); continue; }
+      const clone = button.cloneNode(true);
+      if (labels.has(button)) clone.querySelector('.family-more-label').textContent = text;
       clone.hidden = false; clone.removeAttribute("id"); clone.removeAttribute("aria-hidden"); clone.tabIndex = -1;
       for (const child of clone.querySelectorAll("[id]")) child.removeAttribute("id");
-      for (const key of ["font", "fontFeatureSettings", "letterSpacing", "wordSpacing", "paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth", "borderStyle", "boxSizing", "minWidth", "gap"])
-        clone.style[key] = css[key];
+      properties.forEach((property, i) => { clone.style[property] = values[i]; });
       clone.style.display = "inline-flex"; clone.style.position = "static"; clone.style.width = "max-content"; clone.style.maxWidth = "none"; clone.style.flex = "none";
       probe.append(clone);
+      missing.push({ index, clone, cache, key });
     }
+    if (!missing.length) return result;
     document.body.append(probe);
-    const result = [...probe.children].map(button => button.getBoundingClientRect().width);
+    for (const { index, clone, cache, key } of missing) {
+      result[index] = clone.getBoundingClientRect().width;
+      if (cache.size >= 8) cache.clear();
+      cache.set(key, result[index]);
+    }
     probe.remove(); return result;
   }
   function layout() {
@@ -136,23 +159,18 @@ export function attachFamilyOverflow(root, { moreLabel, ariaLabel } = {}) {
     const focused = document.activeElement, menuFocused = popup?.contains(focused);
     collect();
     const chosen = originals.find(selected);
-    // First fit the neutral launcher, then reserve its selected label if that
-    // operation overflows. This one-way refinement cannot oscillate near a breakpoint.
-    if (label.textContent !== moreLabel) label.textContent = moreLabel;
+    // Selection never changes the visible prefix. The launcher keeps its slot;
+    // a longer selected label truncates inside the remaining space.
     const css = getComputedStyle(root), gap = parseFloat(css.columnGap) || 0;
     const available = Math.max(0, root.clientWidth - (parseFloat(css.paddingLeft) || 0) - (parseFloat(css.paddingRight) || 0));
-    const measured = widths([...originals, more]);
+    const measured = widths([...originals, more], new Map([[more, moreLabel]]));
     const total = measured.slice(0, -1).reduce((sum, width) => sum + width, 0) + Math.max(0, originals.length - 1) * gap;
     const fit = reserve => {
       let count = 0, used = Math.min(reserve, available);
       while (count < originals.length && used + measured[count] + gap <= available + .5) { used += measured[count] + gap; count++; }
       return count;
     };
-    let count = total <= available + .5 ? originals.length : fit(measured.at(-1));
-    if (chosen && originals.indexOf(chosen) >= count && count < originals.length) {
-      label.textContent = `${moreLabel} \u00b7 ${chosen.textContent.trim()}`;
-      count = fit(widths([more])[0]);
-    }
+    const count = total <= available + .5 ? originals.length : fit(measured.at(-1));
     const next = originals.slice(count);
     if (popup && (next.length !== overflow.length || next.some((button, index) => button !== overflow[index]))) close(false);
     overflow = next;
@@ -161,13 +179,14 @@ export function attachFamilyOverflow(root, { moreLabel, ariaLabel } = {}) {
       if (originals[i].hidden !== hidden) originals[i].hidden = hidden;
       if (hidden) originals[i].tabIndex = -1;
     }
-    more.hidden = !overflow.length;
+    if (more.hidden !== !overflow.length) more.hidden = !overflow.length;
     const selectedInOverflow = !!chosen && overflow.includes(chosen);
     const nextText = selectedInOverflow ? `${moreLabel} \u00b7 ${chosen.textContent.trim()}` : moreLabel;
     if (label.textContent !== nextText) label.textContent = nextText;
     if (more.classList.contains("on") !== selectedInOverflow) more.classList.toggle("on", selectedInOverflow);
-    more.title = nextText; setAttr(more, "aria-label", nextText);
-    more.style.maxWidth = `${available}px`;
+    if (more.title !== nextText) more.title = nextText;
+    setAttr(more, "aria-label", nextText);
+    if (more.style.maxWidth !== `${available}px`) more.style.maxWidth = `${available}px`;
     if (!overflow.length) close(false);
     root.scrollLeft = 0;
     syncSegmentedControl(root, false);
@@ -187,18 +206,19 @@ export function attachFamilyOverflow(root, { moreLabel, ariaLabel } = {}) {
   const route = () => close(false);
   window.addEventListener("resize", schedule); window.addEventListener("scroll", scroll, true);
   window.addEventListener("hashchange", route); window.addEventListener("popstate", route);
-  document.fonts?.addEventListener("loadingdone", schedule);
+  const fontsChanged = () => { fontRevision++; schedule(); };
+  document.fonts?.addEventListener("loadingdone", fontsChanged);
   function dispose() {
     if (disposed) return; disposed = true;
     const returnFocus = document.activeElement === more || popup?.contains(document.activeElement);
     cancelAnimationFrame(frame); close(false); observer.disconnect(); mutations.disconnect(); removal.disconnect();
     window.removeEventListener("resize", schedule); window.removeEventListener("scroll", scroll, true);
     window.removeEventListener("hashchange", route); window.removeEventListener("popstate", route);
-    document.fonts?.removeEventListener("loadingdone", schedule);
+    document.fonts?.removeEventListener("loadingdone", fontsChanged);
     more.removeEventListener("click", toggle); more.removeEventListener("keydown", launcherKeys); more.remove();
     for (const button of [...saved.keys()]) restore(button);
     root.classList.remove("family-overflow"); attached.delete(root);
-    if (root.isConnected) {
+    if (root.isConnected && !root.closest('[inert]')) {
       syncSegmentedControl(root, false);
       if (returnFocus) (originals.find(selected) || originals[0])?.focus({ preventScroll: true });
     }

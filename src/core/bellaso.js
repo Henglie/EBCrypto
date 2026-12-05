@@ -106,7 +106,11 @@ function bellasoRun(text, genKey, keyword, alphabet, N, n) {
 }
 
 register({
-  id: "bellaso", cat: "classic", name: "Bellaso 密码",
+  id: "bellaso",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "Bellaso 密码",
   desc: "1553 互反多表代换（dCode 口径）：生成密钥两半补全成互反字母表、N 张后半轮转表、按词取密钥字母选表；加密=解密；默认复现 DCODE BELLASO 例（alphabet=20）",
   params: [
     { key: "genkey", label: "生成密钥（构造字母表）", type: "text", default: "CHIAVEALFABETICA" },

@@ -106,12 +106,14 @@
     background: rgba(0, 0, 0, .45);
     opacity: 0;
     visibility: hidden;
-    transition: opacity 180ms var(--ease), visibility 0s linear 180ms;
+    pointer-events: none;
+    transition: opacity calc(200ms * var(--motion-scale, 1)) ease, visibility 0s linear calc(200ms * var(--motion-scale, 1));
   }
   .nav-drawer-mask.show {
     opacity: 1;
     visibility: visible;
-    transition: opacity 180ms var(--ease), visibility 0s;
+    pointer-events: auto;
+    transition: opacity calc(200ms * var(--motion-scale, 1)) ease, visibility 0s;
   }
 
  /* 抽屉本体：脱离 flex 布局，默认移出屏幕（visibility 隐藏同时移出 Tab 序） */
@@ -131,7 +133,7 @@
     padding: 7px 7px calc(15px + env(safe-area-inset-bottom, 0px));
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
-    transition: transform 200ms var(--ease-emph-dec), visibility 0s linear 200ms;
+    transition: transform calc(200ms * var(--motion-scale, 1)) ease, visibility 0s linear calc(200ms * var(--motion-scale, 1));
   }
   html[dir="rtl"] .sidenav,
   html[dir="rtl"] .sidenav.collapsed {
@@ -141,17 +143,17 @@
   html[dir="rtl"] .sidenav.drawer-open {
     transform: translateX(0);
     visibility: visible;
-    transition: transform 200ms var(--ease-emph-dec), visibility 0s;
+    transition: transform calc(200ms * var(--motion-scale, 1)) ease, visibility 0s;
   }
-  /* 关闭态强制退出可访问树；仅靠 visibility 过渡在部分 Chromium 会残留 visible。 */
-  .sidenav:not(.drawer-open) { visibility: hidden !important; }
+  /* Closing is inert immediately; visibility changes after the exit. */
 
  /* 减动效：直切，不播位移/透明度过渡 */
   html.reduce-motion .sidenav,
   html.reduce-motion .sidenav.collapsed,
   html.reduce-motion .sidenav.drawer-open { transition: none !important; }
   html.reduce-motion .nav-drawer-mask,
-  html.reduce-motion .nav-drawer-mask.show { transition: none !important; }
+  html.reduce-motion .nav-drawer-mask.show,
+  html:not(.spring-motion) .nav-drawer-mask { transition: none !important; }
 
  /* 抽屉内解锁 app.css 的 rail 收缩规则（兼容 main.js 仍带 .collapsed 的过渡期） */
   .sidenav.collapsed .nav-label { display: block; }

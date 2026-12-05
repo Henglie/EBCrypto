@@ -248,6 +248,10 @@ function xorshiftRecoverRun(text, p = {}) {
 
 register({
   id: "xorshiftRecover",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography","purpose:analysis","data:text"],
   cat: "analysis",
   name: "xorshift 状态恢复",
   desc: "Marsaglia xorshift32/64/128 PRNG：喂入连续输出，恢复内部状态（单寄存器版反推初始种子）并预测后续输出。32/64 需 1 个输出，128 需 4 个连续输出。CTF 高频。",

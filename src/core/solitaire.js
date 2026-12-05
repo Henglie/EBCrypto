@@ -131,6 +131,11 @@ function solitaireDecode(text, key) {
 
 register({
   id: "solitaire",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"],
+
   cat: "classic",
   name: "Solitaire 扑克流密码",
   desc: "Schneier 的手工流密码（又名 Pontifex），54 张牌演化生成密钥流，可用 keyword 排牌",

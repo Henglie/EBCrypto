@@ -81,7 +81,11 @@ function ragbabyRun(text, keyword, size, startShift, letterStep, decode) {
 }
 
 register({
-  id: "ragbaby", cat: "classic", name: "Ragbaby 密码",
+  id: "ragbaby",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","data:text"], cat: "classic", name: "Ragbaby 密码",
   desc: "多表代换：关键词字母表 + 位移随「词内位置」递增（shift=词序号+词内位置-1）；26 字母无损档 / 24 字母原始档（去 J、X）；默认复现 CIPHER 例",
   params: [
     { key: "keyword", label: "关键词（构造密钥字母表，空=标准字母表）", type: "text", default: "CIPHER" },

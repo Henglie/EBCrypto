@@ -279,6 +279,10 @@ export function mpcRun(p) {
 
 register({
   id: "mpcToy",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"simulate"},
+  tags: ["domain:cryptography","scope:simulation"],
   cat: "modern",
   name: "安全多方计算玩具（教学）",
   desc: "MPC 教学玩具：beaver 模式用三方加法分享 + Beaver 1991 乘法三元组完成一次 a×b，打印各方 share、掩码值 d/e 与重建自证，并演示单方 share 看不出明文；ot 模式模拟 1-of-2 不经意传输的「盲化 → 两条掩码消息 → 只解一条」流程。教学演示，非生产级：无 MAC/承诺/零知识证明，OT 是确定性 PRF 模拟（无 RSA/DDH 陷门，公开 seed 即可解出两条），不具备真实安全性",

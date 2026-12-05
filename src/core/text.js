@@ -86,11 +86,12 @@ function htmlEntityDecode(text) {
     (m, hex, dec, name) => {
       if (hex !== undefined) {
         const cp = parseInt(hex, 16);
-        return cp <= 0x10FFFF ? String.fromCodePoint(cp) : m;
+        // 孤立代理码点（&#xD800;）不生成非法字符串，保持原文。
+        return cp <= 0x10FFFF && !(cp >= 0xD800 && cp <= 0xDFFF) ? String.fromCodePoint(cp) : m;
       }
       if (dec !== undefined) {
         const cp = parseInt(dec, 10);
-        return cp <= 0x10FFFF && cp > 0 ? String.fromCodePoint(cp) : m;
+        return cp <= 0x10FFFF && cp > 0 && !(cp >= 0xD800 && cp <= 0xDFFF) ? String.fromCodePoint(cp) : m;
       }
       if (name !== undefined) {
         return HTML_NAMED.hasOwnProperty(name) ? HTML_NAMED[name] : m;
@@ -136,26 +137,50 @@ function unicodeEscapeEncode(text, p) {
   return out;
 }
 function unicodeEscapeDecode(text) {
-  let out = text;
- // 先解代理对 \uXXXX\uXXXX / %uXXXX%uXXXX
-  out = out.replace(/(?:\\u|%u)([0-9a-fA-F]{4})(?:\\u|%u)([0-9a-fA-F]{4})/g, (m, hi, lo) => {
-    const h = parseInt(hi, 16), l = parseInt(lo, 16);
-    if (h >= 0xD800 && h <= 0xDBFF && l >= 0xDC00 && l <= 0xDFFF) {
-      return String.fromCodePoint(0x10000 + ((h - 0xD800) << 10) + (l - 0xDC00));
+  // \u/\u% 支持精确 4/6/8 位（padding 6/8 的产物），另支持 \u{...}（1-6 位码点）。
+  // 先切成「文本段 + 转义 token」，再按相邻 token 合并代理对；孤立代理保持原文，
+  // 不产出非法字符串（旧实现 \uD800 会直接生成孤立代理）。
+  const re = /\\u\{([0-9a-fA-F]{1,6})\}|(?:\\u|%u)([0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4})/g;
+  const toks = [];
+  let last = 0, m;
+  while ((m = re.exec(text)) !== null) {
+    if (m.index > last) toks.push({ text: text.slice(last, m.index) });
+    const cp = parseInt(m[1] !== undefined ? m[1] : m[2], 16);
+    toks.push({ raw: m[0], cp, start: m.index, end: re.lastIndex });
+    last = re.lastIndex;
+  }
+  if (last < text.length) toks.push({ text: text.slice(last) });
+  let out = "";
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (t.text !== undefined) { out += t.text; continue; }
+    const isHigh = t.cp >= 0xD800 && t.cp <= 0xDBFF;
+    const isLow = t.cp >= 0xDC00 && t.cp <= 0xDFFF;
+    if (isHigh) {
+      const nx = toks[i + 1];
+      if (nx && nx.cp !== undefined && nx.start === t.end && nx.cp >= 0xDC00 && nx.cp <= 0xDFFF) {
+        out += String.fromCodePoint(0x10000 + ((t.cp - 0xD800) << 10) + (nx.cp - 0xDC00));
+        i++;
+        continue;
+      }
+      out += t.raw; // 孤立高代理：保留原文
+      continue;
     }
-    return m;
-  });
- // 单个 \uXXXX / %uXXXX
-  out = out.replace(/(?:\\u|%u)([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
- // U+XXXX（4-6 位十六进制）
-  out = out.replace(/U\+([0-9a-fA-F]{4,6})/g, (_, h) => {
+    if (isLow) { out += t.raw; continue; } // 孤立低代理：保留原文
+    if (t.cp > 0x10FFFF) { out += t.raw; continue; }
+    out += String.fromCodePoint(t.cp);
+  }
+  // U+XXXX（4-8 位十六进制，含 padding 6/8 的前导零）
+  out = out.replace(/U\+([0-9a-fA-F]{4,8})/g, (raw, h) => {
     const cp = parseInt(h, 16);
-    return cp <= 0x10FFFF ? String.fromCodePoint(cp) : _;
+    if (cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) return raw;
+    return String.fromCodePoint(cp);
   });
- // &#xHH;（HTML 数字型，兼容）
-  out = out.replace(/&#x([0-9a-fA-F]+);/g, (_, h) => {
+  // &#xHH;（HTML 数字型，兼容；孤立代理保持原文）
+  out = out.replace(/&#x([0-9a-fA-F]+);/g, (raw, h) => {
     const cp = parseInt(h, 16);
-    return cp <= 0x10FFFF ? String.fromCodePoint(cp) : _;
+    if (cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) return raw;
+    return String.fromCodePoint(cp);
   });
   return out;
 }
@@ -279,7 +304,11 @@ function xxDecode(text) {
 
 // ---- 注册 ----
 register({
-  id: "url", cat: "text", name: "URL 编码", desc: "RFC 3986 百分号编码（standard/full/plus 三模式）",
+  id: "url",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"], cat: "text", name: "URL 编码", desc: "RFC 3986 百分号编码（standard/full/plus 三模式）",
   // encode 方向吃字节（百分号编码定义在字节上）；decode 的输入本来就是 %XX 文本，不吃字节。
   acceptsBytes: true,
   params: [
@@ -301,13 +330,21 @@ register({
 });
 
 register({
-  id: "htmlEntity", cat: "text", name: "HTML 实体", desc: "命名实体（&amp; 等）+ 数字型（&#NN; / &#xHH;）",
+  id: "htmlEntity",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "text", name: "HTML 实体", desc: "命名实体（&amp; 等）+ 数字型（&#NN; / &#xHH;）",
   encode: htmlEntityEncode, decode: htmlEntityDecode,
   detect: (t) => (/&(#\d+|#x[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);/.test(t) ? 0.5 : 0),
 });
 
 register({
-  id: "unicodeEscape", cat: "text", name: "Unicode 转义", desc: "\\uXXXX / %uXXXX / U+XXXX / &#xHH;，可控制全量转义、位数与大小写",
+  id: "unicodeEscape",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "text", name: "Unicode 转义", desc: "\\uXXXX / %uXXXX / U+XXXX / &#xHH;，可控制全量转义、位数与大小写",
   params: [
     { key: "fmt", label: "格式", type: "select", default: "uXXXX",
       options: [
@@ -326,7 +363,11 @@ register({
 });
 
 register({
-  id: "quotedPrintable", cat: "text", name: "Quoted-Printable", desc: "RFC 2045（=XX 转义，软换行折叠）",
+  id: "quotedPrintable",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"], cat: "text", name: "Quoted-Printable", desc: "RFC 2045（=XX 转义，软换行折叠）",
   // encode 方向吃字节（=XX 定义在字节上）；decode 的输入本来就是 QP 文本，不吃字节。
   // textTransit：文本中转编码，仍参与一键解码（acceptsBytes 只影响输入通道，不应把它排除）。
   acceptsBytes: true, textTransit: true,
@@ -335,7 +376,11 @@ register({
 });
 
 register({
-  id: "uuencode", cat: "text", name: "UUencode", desc: "Unix-to-Unix（行首字节数+32，6-bit 映射 32-95）",
+  id: "uuencode",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"], cat: "text", name: "UUencode", desc: "Unix-to-Unix（行首字节数+32，6-bit 映射 32-95）",
   params: [
     { key: "compat", label: "兼容模式（仅数据行，0 值用反引号）", type: "bool", default: false },
   ],
@@ -346,7 +391,11 @@ register({
 });
 
 register({
-  id: "xxencode", cat: "text", name: "XXencode", desc: "XX 编码（码表 +-0-9A-Za-z，结构同 UU）",
+  id: "xxencode",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"], cat: "text", name: "XXencode", desc: "XX 编码（码表 +-0-9A-Za-z，结构同 UU）",
   params: [
     { key: "compat", label: "兼容模式（仅数据行，无 begin/end 信封）", type: "bool", default: false },
   ],

@@ -29,6 +29,7 @@
  */
 import { register } from "./registry.js";
 import { randomBytes as randBytes } from "./randSource.js"; // 统一随机源（默认档 system 逐字节零回归）
+import { modPow as fastModPow } from "./primeGen.js"; // 共享 Montgomery+窗口模幂快路径
 
 // ============================================================
 // 输入解析（宽松：千分位逗号 / 下划线 / 各种空白一律剥掉）
@@ -96,15 +97,7 @@ function modPowBig(a, b, m) {
   if (m < 1n) throw new Error("模数 m 需为 >= 1 的整数");
   if (b < 0n) throw new Error("指数 b 需为非负整数（负指数请先求模逆再 modpow）");
   if (m === 1n) return 0n;
-  let base = ((a % m) + m) % m;
-  let exp = b;
-  let result = 1n;
-  while (exp > 0n) {
-    if (exp & 1n) result = (result * base) % m;
-    exp >>= 1n;
-    base = (base * base) % m;
-  }
-  return result;
+  return fastModPow(a, b, m); // 快路径：奇数模 Montgomery+窗口，偶数模二进制；语义同上
 }
 
 /**
@@ -490,7 +483,11 @@ function listCalc(text, p) {
 }
 
 register({
-  id: "bigCalc", cat: "radix", name: "大数计算器（BigInt）",
+  id: "bigCalc",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"calculate"},
+  tags: ["domain:mathematics","purpose:calculation","math:arithmetic"], cat: "radix", name: "大数计算器（BigInt）",
   desc: "BigInt 大整数运算：四则/截断余/整数幂/模幂/模逆/gcd·extgcd·lcm/素性检验/邻素数/素因子分解（试除+Pollard rho Brent）/整数开方/位长。div 为截断除、mod 符号随被除数（同 BigInt 语义）",
   params: [
     { key: "op", label: "运算", type: "select", default: "add",

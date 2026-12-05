@@ -804,6 +804,10 @@ function unitConvRun(text, p) {
 
 register({
   id: "unitConv",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:data","purpose:conversion","data:text"],
   cat: "data",
   name: "单位换算",
   desc: "数据量 B/KB/MB/GB/TB/PB 与 KiB/MiB/GiB/TiB/PiB 两制并列（SI 1000 制 vs IEC 60027-2 1024 制，系数全部可溯源）；速率 bps/Kbps/Mbps/Gbps ↔ B/s/KB/s/MB/s（bit×8）；时间 ns~d；纯数字触发时间戳纪元对照（Unix 秒/毫秒、FILETIME、Cocoa、Chrome μs、DOS 打包，数量级自动嗅探）；频率 Hz~GHz；角度 deg/rad/gon。数据量全程 BigInt 有理数，PB 级零精度损失，精确小数与截断位明确标注。",

@@ -146,6 +146,10 @@ function nihilistDecrypt(text, p = {}) {
 
 register({
   id: "nihilistCipher",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"],
   cat: "classic",
   name: "Nihilist 密码",
   desc: "Polybius 方阵 + 关键词加数古典密码（5×5 方阵 I/J 合并，明文/密钥编码为两位数后逐位置整数相加，俄国民意党 1880s）",

@@ -128,6 +128,10 @@ async function xiongyueDecode(text) {
 // ============ 注册 ============
 register({
   id: "xiongyue",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","domain:compression","purpose:conversion","data:text"],
   cat: "cn",
   name: "熊曰",
   desc: "zlib压缩+base91+熊语字典（前缀 熊曰：呋）",

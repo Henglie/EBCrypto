@@ -195,7 +195,11 @@ function hanziToPinyinRun(text, p) {
 
 // ============ 注册 ============
 register({
-  id: "numToPinyin", cat: "cn", name: "数字转拼音",
+  id: "numToPinyin",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:encoding","data:text","scope:linguistics"], cat: "cn", name: "数字转拼音",
   desc: "数字读拼音。逐位读(1 可选 yāo)或数值读(中文数字读法，支持到兆)。调号可切换",
   params: [
     { key: "mode", label: "读法", type: "select", default: "perDigit", options: [
@@ -213,7 +217,11 @@ register({
 });
 
 register({
-  id: "hanziToPinyin", cat: "cn", name: "汉字转拼音",
+  id: "hanziToPinyin",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:encoding","data:text","scope:linguistics"], cat: "cn", name: "汉字转拼音",
   desc: "汉字转拼音（内置约300高频常用字，多音字取常见读音，表外字原样/标?）。调号可切换",
   params: [
     { key: "tone", label: "声调形式", type: "select", default: "mark", options: [

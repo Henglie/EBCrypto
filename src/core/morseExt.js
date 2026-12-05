@@ -236,7 +236,11 @@ function normalizeToUnicode(morse) {
 
 // ============ 注册 ============
 register({
-  id: "americanMorse", cat: "fancy", name: "美式摩斯码",
+  id: "americanMorse",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "美式摩斯码",
   desc: "American Morse Code（19 世纪大陆电报，含内部间隔/长划 _，字母间 / 分隔）",
   params: [],
   encode: (t) => americanMorseEncode(t),
@@ -244,7 +248,11 @@ register({
 });
 
 register({
-  id: "cnTelegraphMorse", cat: "fancy", name: "中文电码摩斯",
+  id: "cnTelegraphMorse",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "中文电码摩斯",
   desc: "4 位中文电码数字 ↔ 摩斯（每 4 位一组，中文需先查《标准电码本》）",
   params: [],
   encode: (t) => cnTelegraphEncode(t),
@@ -252,7 +260,11 @@ register({
 });
 
 register({
-  id: "tapCode", cat: "fancy", name: "敲击码 Tap Code",
+  id: "tapCode",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "敲击码 Tap Code",
   desc: "5×5 Polybius 方阵敲击码（行列数字对，空格分隔；可选 I/J 合并或 K→C 合并）",
   params: [
     { key: "merge", label: "合并约定", type: "select", default: "ij",
@@ -268,7 +280,11 @@ register({
 });
 
 register({
-  id: "semaphore", cat: "fancy", name: "旗语 Semaphore",
+  id: "semaphore",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "旗语 Semaphore",
   desc: "字母 ↔ 双旗方向对（8 方向，基于 Wikipedia Flag semaphore）",
   params: [],
   encode: (t) => semaphoreEncode(t),
@@ -276,14 +292,22 @@ register({
 });
 
 register({
-  id: "dtmf", cat: "fancy", name: "DTMF 双音多频",
+  id: "dtmf",
+  metadataVersion: 1,
+  actionKind: "identify",
+  actionVerbs: {"run":"identify"},
+  tags: ["domain:analysis","data:text"], cat: "fancy", name: "DTMF 双音多频",
   desc: "DTMF 按键 → 行列频率对（ITU-T Q.23，697-941 × 1209-1633 Hz）",
   params: [],
   run: (t) => dtmfRun(t),
 });
 
 register({
-  id: "morseRhythm", cat: "fancy", name: "摩斯节奏规范化",
+  id: "morseRhythm",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "摩斯节奏规范化",
   desc: "摩斯点划符号规范化（· − ↔ . -，支持多种点划变体）",
   params: [],
   encode: (t) => normalizeToAscii(t),

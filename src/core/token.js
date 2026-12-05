@@ -203,7 +203,7 @@ function jweIdentify(token) {
   lines.push("CEK 加密密钥(base64url, " + ekB64.length + " 字符): " + (ekB64 || "(空)"));
   lines.push("IV 初始向量(base64url, " + ivB64.length + " 字符): " + (ivB64 || "(空)"));
   lines.push("密文(base64url, " + ctB64.length + " 字符): " +
-    (ctB64 ? ctB64.slice(0, 40) + (ctB64.length > 40 ? "…" : "") : "(空)"));
+    (ctB64 || "(空)"));
   lines.push("认证标签(base64url, " + tagB64.length + " 字符): " + (tagB64 || "(空)"));
   if (header) {
     lines.push("");
@@ -235,21 +235,21 @@ function pasetoIdentify(token) {
   try { payloadRaw = b64urlDecodeText(payloadB64); } catch { payloadRaw = null; }
   if (payloadRaw && typeof payloadRaw !== "string") payloadRaw = payloadRaw.text || ""; // 非文本载荷按 hex 文本展示
   lines.push("Payload(base64url, " + payloadB64.length + " 字符): " +
-    (payloadB64 ? payloadB64.slice(0, 40) + (payloadB64.length > 40 ? "…" : "") : "(空)"));
+    (payloadB64 || "(空)"));
   if (payloadRaw) {
     const pj = parseJsonSafe(payloadRaw);
     if (pj.ok) lines.push("Payload 解码(JSON): " + prettyJson(pj.value));
-    else lines.push("Payload 解码(文本): " + payloadRaw.slice(0, 60) + (payloadRaw.length > 60 ? "…" : ""));
+    else lines.push("Payload 解码(文本): " + payloadRaw);
   }
   if (footerB64 !== undefined) {
     lines.push("Footer(base64url, " + footerB64.length + " 字符): " +
-      (footerB64 ? footerB64.slice(0, 40) + (footerB64.length > 40 ? "…" : "") : "(空)"));
+      (footerB64 || "(空)"));
     let footerRaw = null;
     try { footerRaw = b64urlDecodeText(footerB64); } catch { footerRaw = null; }
     if (footerRaw && typeof footerRaw !== "string") footerRaw = footerRaw.text || "";
     if (footerRaw) {
       const fj = parseJsonSafe(footerRaw);
-      lines.push("Footer 解码: " + (fj.ok ? prettyJson(fj.value) : footerRaw.slice(0, 60)));
+      lines.push("Footer 解码: " + (fj.ok ? prettyJson(fj.value) : footerRaw));
     }
   } else {
     lines.push("Footer: (无)");
@@ -293,6 +293,8 @@ function jwtDetect(t) {
 // ============================================================
 register({
   id: "jwt", family: "jwt", familyLabel: "parse", cat: "modern", name: "JWT", desc: "JSON Web Token 签发(HS256/384/512)/解析+验签",
+  metadataVersion: 1, actionKind: 'signature', actionVerbs: { encode: 'issue', decode: 'parseVerify' },
+  tags: ['domain:cryptography', 'data:token'],
   params: [
     { sensitive: true, key: "secret", label: "密钥", type: "text", default: "", placeholder: "HS* 验签/签发密钥" },
     { key: "alg", label: "算法", type: "select", default: "HS256", options: ["HS256", "HS384", "HS512"] },
@@ -303,6 +305,8 @@ register({
 
 register({
   id: "jwtNone", family: "jwt", familyLabel: "none", cat: "modern", name: "JWT None 攻击", desc: "alg:none 无签名 JWT 构造 / 攻击检测",
+  metadataVersion: 1, actionKind: 'signature', actionVerbs: { encode: 'construct', decode: 'inspect' },
+  tags: ['data:token', 'scope:unsigned'],
   encode: jwtNoneEncode, decode: jwtNoneDecode,
   detect: (t) => {
     const parts = String(t).trim().split(".");
@@ -316,17 +320,31 @@ register({
 });
 
 register({
-  id: "jweIdentify", cat: "modern", name: "JWE 结构识别", desc: "JWE 紧凑序列化 5 段拆解（RFC 7516）",
+  id: "jweIdentify",
+  metadataVersion: 1,
+  actionKind: "identify",
+  actionVerbs: {"run":"identify"},
+  tags: ["domain:token","purpose:inspection","data:text"], cat: "modern", name: "JWE 结构识别", desc: "JWE 紧凑序列化 5 段拆解（RFC 7516）",
+  family: "jwe", familyLabel: "identify",
   run: jweIdentify,
 });
 
 register({
-  id: "pasetoIdentify", cat: "modern", name: "PASETO 识别", desc: "PASETO 令牌结构识别（v1-v4 / local / public）",
+  id: "pasetoIdentify",
+  metadataVersion: 1,
+  actionKind: "identify",
+  actionVerbs: {"run":"identify"},
+  tags: ["domain:token","purpose:inspection","data:text"], cat: "modern", name: "PASETO 识别", desc: "PASETO 令牌结构识别（v1-v4 / local / public）",
+  family: "paseto", familyLabel: "identify",
   run: pasetoIdentify,
 });
 
 register({
-  id: "b64urlJson", cat: "data", name: "Base64url ↔ JSON", desc: "Base64url 与 JSON 互转 + 美化（不验证签名）",
+  id: "b64urlJson",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:conversion","data:text"], cat: "data", name: "Base64url ↔ JSON", desc: "Base64url 与 JSON 互转 + 美化（不验证签名）",
   encode: b64urlJsonEncode, decode: b64urlJsonDecode,
 });
 

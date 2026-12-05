@@ -637,7 +637,11 @@ function artifactLine(files, sensitive) {
 // ============================================================
 
 register({
-  id: "pemToHex", cat: "asym", name: "PEM → DER",
+  id: "pemToHex",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:encoding","data:structured"], cat: "asym", name: "PEM → DER",
   acceptsBytes: true,
   desc: "PEM（任意 BEGIN/END 标签）提取 DER 原始字节：base64 解码 + RFC 7468 §6 宽松清洗（剥空白、丢注脚行、跳过 EC PARAMETERS 参数块）。输出 DER hex 或 16 字节 hexdump。对拍可用 openssl asn1parse / xxd -r -p。附带规范 base64 与识别出的标签。不解析 DER 结构（解析见 PEM→JWK）",
   params: [
@@ -674,7 +678,11 @@ register({
 });
 
 register({
-  id: "hexToPem", cat: "asym", name: "DER → PEM",
+  id: "hexToPem",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:encoding","data:structured"], cat: "asym", name: "DER → PEM",
   acceptsBytes: true,
   desc: "DER（hex 或 base64）封装为 PEM：RFC 7468 §5.2 格式，64 字符折行。标签可选 RSA PRIVATE KEY / PRIVATE KEY / PUBLIC KEY / EC PRIVATE KEY / CERTIFICATE 或自定义。hex/base64 自动判别（auto 下全 hex 字符按 hex 处理）。附带尝试 DER 顶层解析提示（不强制合法 DER）",
   params: [
@@ -733,7 +741,11 @@ register({
 });
 
 register({
-  id: "pemToJwk", cat: "asym", name: "PEM → JWK",
+  id: "pemToJwk",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:encoding","data:structured"], cat: "asym", name: "PEM → JWK",
   desc: "PEM 私钥/公钥 → JWK JSON（RFC 7517/7518）。RSA：PKCS#1（RFC 8017 §A.1.2）/ PKCS#8（RFC 5208）/ SPKI（RFC 5280）→ n,e,d,p,q,dp,dq,qi；EC：SEC 1（RFC 5915）/ PKCS#8 / SPKI → crv,x,y,d，曲线 OID 映射 P-256/P-384/P-521（RFC 5480）+ secp256k1（RFC 8812 §3.2）。字段 base64url 无 padding（RFC 4648 §5）；缺公钥坐标时现算 d·G。附 n 位长与 x/y hex 行便于对拍 openssl -text",
   params: [],
   run: (text) => {
@@ -778,7 +790,11 @@ register({
 });
 
 register({
-  id: "jwkToPem", cat: "asym", name: "JWK → PEM",
+  id: "jwkToPem",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:encoding","data:structured"], cat: "asym", name: "JWK → PEM",
   desc: "JWK JSON → PEM。RSA 私钥出 PKCS#1 + PKCS#8 两块（RFC 8017 §A.1.2 / RFC 5208，CRT 参数缺 dp/dq/qi 时自动推导）；RSA 公钥出 SPKI（RFC 5280）。EC 私钥出 SEC 1 传统 + PKCS#8 两块（RFC 5915 / RFC 5480 §2.2，内嵌版按标准省略 [0] 曲线参数）；EC 公钥出 SPKI（BIT STRING = 04‖X‖Y）。私钥缺公钥坐标时现算 d·G 补全",
   params: [],
   run: (text) => {
@@ -835,7 +851,11 @@ register({
 });
 
 register({
-  id: "pubFromPriv", cat: "asym", name: "私钥 → 公钥",
+  id: "pubFromPriv",
+  metadataVersion: 1,
+  actionKind: "derive",
+  actionVerbs: {"run":"derive"},
+  tags: ["domain:cryptography","purpose:key-generation"], cat: "asym", name: "私钥 → 公钥",
   desc: "由私钥提取公钥（PEM 或 JWK 输入）。RSA：公钥 = (n, e)，出 SPKI PEM（RFC 5280）+ JWK（RFC 7518 §6.3.1）。EC：公钥 = d·G 椭圆曲线点乘（雅可比坐标实现），出 SPKI PEM + JWK{crv,x,y}；曲线由私钥结构 OID（RFC 5480）或 JWK crv 字段判别。输出与 openssl pkey -pubout 可逐字节对拍",
   params: [],
   run: (text) => {

@@ -74,6 +74,7 @@ import "./stegoImage2.js"; // 图像隐写扩展（PNG全块/JPEG APPn/GIF注释
 import "./imagefix.js"; // 图像尺寸修复（pngSizeRecover/jpegSizeRead/gifSizeRead，替代 pngFix，更全）
 import "./trailerCarve.js"; // 文件附加数据剥离 + binwalk 式全文魔数扫描（替代 carve）
 import "./opensslDec.js"; // OpenSSL Salted__ 一步式口令加解密
+import "./sssefs.js"; // sssEFs v1.2 兼容文件加密
 import "./foremostJs.js"; // 文件雕刻（Foremost 纯 JS 版）foremostCarve（forensic, run, 头尾魔数雕刻内嵌文件, 无 detect）
 import "./hashFrontier.js"; // 哈希前沿补遗 argon2/tiger/tiger2/kupyna（hash, run, 无 detect）
 import "./stegoText.js"; // 隐写文本检测组（零宽/同形字/规范化/空格/Bidi/字符透视，检测类 run 单向）
@@ -100,6 +101,15 @@ import "./utf32Codec.js"; // UTF-32 LE/BE（text, run）
 import "./gb18030.js"; // GB18030 严格版四字节（text, run）
 import "./machoParse.js"; // Mach-O/fat 结构解析（filefmt, run）
 import "./wasmParse.js"; // WASM 结构解析（filefmt, run）
+import "./fileHeaderRepair.js"; // 文件头检测与修复 fileHeaderRepair（filefmt, run, 双源判定+最小覆写+结构校验, acceptsBytes）
+import "./fileByteBridge.js"; // 文件↔字节桥接 fileByteBridge（filefmt, run, 9 模式合并 Bytes 字面量/进制流/Base64/hex 与文件互转, acceptsBytes）
+import "./fixedCodeCipher.js"; // 固定码表单表替换族 8 项（fancy, 双向, V8 pic_sbcipher 权威码表逐字导出）
+import "./chinaStroke.js"; // 汉字笔画码（cn, 双向, V8 china_stroke.py 3471 字笔画表）
+import "./suiyue.js"; // 随曰 AEAD（cn, 双向异步, V8 zbSuiyue PBKDF2+HKDF+AES-CTR+ChaCha20-Poly1305）
+import "./radixStringOps.js"; // 进制数值串异或族 radixStringXor/xorNumberAdd（V8 base_convert/xor_ops.py）
+import "./textStegoExtract.js"; // 文本隐写提取 cloakify/ttiDecode（V8 file_tools/text_stego.py）
+import "./encodingVariants.js"; // 编码变体 baguaCodec/zeroWidthLib/base85b（V8 bagua/zb_zero_width_lib/base85b）
+import "./imageMergeTool.js"; // 图像合并/Novel_In_Image imageMerge/novelInImage（V8 image_basic/image_data）
 import "./netcodec.js"; // 网络/协议编码组
 import "./timecodec.js"; // 时间戳/日期编码组
 import "./checkdigit.js"; // 条码/校验位组
@@ -186,6 +196,7 @@ import "./sm2.js"; // 国密 SM2 完整运算（GB/T 32918-2016：签名/验签+
 import "./sm2Attacks.js";
 import "./sm3Extension.js";
 import "./sm.js"; // 国密 ZUC 流密码（GB/T 33133.1-2016 完整实现；SM2/SM9 已独立成模块）
+import "./zucAeadOps.js";
 import "./pairing.js"; // SM9 双线性对内核（BN 曲线 R-ate pairing：Fp2/Fp4/Fp12 扩域塔 + Miller + finalExp）
 import "./sm9ops.js"; // 国密 SM9 完整运算（GB/T 38635-2020：标识密钥生成/签名/验签/加密/解密五档族）
 import "./archiveUnified.js"; // 压缩/归档归一（analysis, run 型, 复用 compress+sevenzip 纯函数）
@@ -216,6 +227,7 @@ import "./bftoolsImg.js"; // Brainloller/Braincopter 图像变体（stego）
 import "./xwing.js"; // X-Wing 混合 KEM（asym，PQC）
 import "./stegdetect.js"; // stegdetect JPEG 隐写检测（analysis）
 import "./jsteg.js";
+import "./stegox.js"; // StegoX 容器双向 stegox（stegoFile, 双向, AES-GCM+PBKDF2, 与官方站互通）
 import "./stegoOpWrappers.js"; // lsbDeep/rasterStego/mp3stego/imageThumb（stegoFile，acceptsBytes） // jsteg JPEG 系数隐写（stego）
 import "./dtmfWav.js"; // DTMF 拨号音 WAV 编/解（stego；此前仅经 audioAnalysis 间接注册，Node/Worker 闭包缺项）
 import "./morseWav.js"; // 摩斯音频解码 morseWav（audio, decode, WAV→包络→Otsu 自适应阈值→点划分类→明文, 无 detect）
@@ -224,6 +236,7 @@ import "./hqc.js"; // HQC 后量子 KEM（asym，PQC）
 import "./ntruReal.js"; // 真 NTRU（asym，PQC）
 import "./bls.js"; // BLS 签名（asym，PQC）
 import "./protocolSig.js"; // Merkle/Pedersen/Feldman/LSAG（asym，PQC）
+import "./zkProofs.js"; // Schnorr knowledge proofs and RFC 9497 batched DLEQ
 import "./ctfCipherExt.js"; // 冷门编码/换位补齐 twinHex/trollScript/asciiSum（fancy，有 detect）+ caesarBox/curveCipher（classic）
 import "./zipCrack.js"; // ZIP 弱口令爆破（analysis, run 型, 单向）
 import "./chaocipher.js"; // 混沌密码 chaocipher（classic, 双向）
@@ -415,6 +428,7 @@ import "./xoodyak.js"; // Xoodyak xoodyakHash+xoodyakAead（hash/modern, NIST LW
 import "./sshKey.js"; // OpenSSH 私钥 sshKeyParse（asym, run, openssh-key-v1+bcrypt_pbkdf）
 import "./pkcs12.js"; // PKCS#12/PFX pkcs12Parse（asym, run, RFC 7292 + PBES2/RC2）
 import "./jwkOkp.js"; // OKP JWK jwkOkpImport/jwkOkpExport（asym, 双向, RFC 8037）
+import "./modelTokenizer.js";
 import "./eccSubgroup.js"; // ECC 小子群/无效曲线 eccSubgroupAttack（crack, run）
 import "./cmsVerify.js"; // CMS/PKCS#7 SignedData 验签 cmsVerify（asym, run, RFC 5652, RSA/ECDSA）
 import "./x509Verify.js"; // X.509 证书链验签 x509Verify（asym, run, RFC 5280, RSA/ECDSA/Ed25519）
@@ -464,3 +478,5 @@ import "./detectSupplement.js"; // 编码类 detect 覆盖补齐（须在所有 
 import "./t842Crc.js"; // T842 候选：CRC Checksum 全 171 预设 + Generate all checksums（CC 对齐）
 import "./t842Hashes.js"; // T842 候选：SHA2 六档 + CTPH + Generate all hashes（CC 对齐）
 import "./t842Enigma.js"; // T842 候选：Enigma 3/4 转子全预设（CC 对齐）
+import "./gmt0005Ops.js"; // GM/T 0005-2021 随机性检测 gmt0005（analysis, run）
+import "./smSelfTest.js"; // GM/T 0028-2024 商密模块上电自检与完整性校验 smModuleSelfTest（analysis, run）

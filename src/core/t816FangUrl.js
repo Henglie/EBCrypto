@@ -16,6 +16,10 @@ function fangURL(url, dots, http, slashes) {
 
 register({
   id: "fangUrl",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:forensics","purpose:sanitization","data:text"],
   cat: "forensic",
   name: "Fang URL（还原）",
   desc: "把 Defang 后的 URL 还原：[.] → .、hxxp → http、[://] → ://；三项可分别开关。口径同 CyberChef「Fang URL」",

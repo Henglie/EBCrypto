@@ -225,7 +225,11 @@ export function lsagVerifyBytes(ringPubHexList, msg, sigObj) {
 
 // ============ op 注册 ============
 register({
-  id: "merkleProve", family: "merkle", familyLabel: "prove", cat: "asym", name: "Merkle 包含证明",
+  id: "merkleProve",
+  metadataVersion: 1,
+  actionKind: "proof",
+  actionVerbs: {"run":"prove"},
+  tags: ["domain:cryptography","purpose:integrity","data:text"], family: "merkle", familyLabel: "prove", cat: "asym", name: "Merkle 包含证明",
   desc: "SHA-256 Merkle 树：主输入每行一个叶子，参数给叶子序号（0 起）→ 输出根、叶子哈希与兄弟路径；单叶奇数位补自身（Bitcoin 口径）",
   params: [{ key: "leafIndex", label: "目标叶子序号", type: "number", default: 0 }],
   async run(t, p = {}) {
@@ -260,7 +264,11 @@ register({
 });
 
 register({
-  id: "merkleVerify", family: "merkle", familyLabel: "verify", cat: "asym", name: "Merkle 证明验证",
+  id: "merkleVerify",
+  metadataVersion: 1,
+  actionKind: "proof",
+  actionVerbs: {"run":"verify"},
+  tags: ["domain:cryptography","purpose:verification","data:structured"], family: "merkle", familyLabel: "verify", cat: "asym", name: "Merkle 证明验证",
   desc: "验证 Merkle 包含证明：主输入填叶子原文，参数填根/路径 JSON（merkleProve 产物）",
   params: [{ key: "proofJson", label: "证明 JSON", type: "textarea", default: "", placeholder: "merkleProve 输出的 proof 文件内容" }],
   async run(t, p = {}) {
@@ -279,7 +287,12 @@ register({
 });
 
 register({
-  id: "pedersenCommit", cat: "asym", name: "Pedersen 承诺",
+  id: "pedersenCommit",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"generate"},
+  actionModes: [{"when":{"verify":true},"actionKind":"analyze","verbs":{"run":"verify"}}],
+  tags: ["domain:cryptography","purpose:commitment","math:finite-field"], cat: "asym", name: "Pedersen 承诺",
   desc: "椭圆曲线 Pedersen 承诺 C = m·G + r·H（BLS12-381 G1；H 由 RFC 9380 hash-to-curve 派生，离散对数不可知 → 计算性绑定成立）：完美隐藏 m、计算性绑定。m 为十进制整数（< r），r 盲化因子留空随机；勾选验证则以承诺+明文+盲化子打开校验",
   params: [
     { key: "m", label: "承诺值 m（十进制整数，< r）", type: "number", default: 42 },
@@ -361,7 +374,11 @@ register({
 });
 
 register({
-  id: "lsagSign", family: "lsag", familyLabel: "sign", cat: "asym", name: "LSAG 环签名",
+  id: "lsagSign",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"sign"},
+  tags: ["domain:cryptography","purpose:anonymity","data:text"], family: "lsag", familyLabel: "sign", cat: "asym", name: "LSAG 环签名",
   desc: "LSAG 环签名（Liu–Wei–Wong 2004，BLS12-381 G1）：n 选一匿名签名 + key image 可链接（同私钥在同环的两签可被关联）。Hp 由 RFC 9380 hash-to-curve 生成（离散对数不可知 → 不可由公开值定位签名者）。主输入填消息；参数填环公钥列表（每行 48B 压缩 hex）、签名者私钥与其在环中的 index",
   params: [
     { acceptFile: "text", key: "ring", label: "环公钥列表（每行 96 hex 压缩 G1）", type: "textarea", default: "", placeholder: "96 hex\n96 hex\n…" },
@@ -387,7 +404,11 @@ register({
 });
 
 register({
-  id: "lsagVerify", family: "lsag", familyLabel: "verify", cat: "asym", name: "LSAG 环签名验证",
+  id: "lsagVerify",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"verify"},
+  tags: ["domain:cryptography","purpose:authenticity","data:structured"], family: "lsag", familyLabel: "verify", cat: "asym", name: "LSAG 环签名验证",
   desc: "LSAG 验签：主输入填原消息；参数填环公钥列表与签名 JSON（lsagSign 产物）。同 key image 的两签即同签者（可链接）",
   params: [
     { acceptFile: "text", key: "ring", label: "环公钥列表（每行 96 hex 压缩 G1）", type: "textarea", default: "", placeholder: "96 hex\n96 hex\n…" },

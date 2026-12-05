@@ -10,7 +10,7 @@
 // 不写回、不覆盖原始文件；导出与「用作输入」都基于当前编辑结果新建 PNG。
 
 import { icon as iconSvg } from "./icons.js";
-import { attachModalLifecycle } from "./modalLifecycle.js";
+import { attachModalLifecycle, closeModalSurface } from "./modalLifecycle.js";
 import { syncRange } from "./sharedControls.js";
 import {
   isImageLike,
@@ -223,8 +223,20 @@ function sanitizeFileName(title) {
  * @param {boolean} [opts.closeOnUse=true] 「用作输入」回调成功后是否自动关闭
  * @returns {Function & {ready: Promise, element: HTMLElement, getImage: Function}} close
  */
+function ioT(key, fallback, ...args) {
+  try {
+    if (typeof window !== "undefined" && typeof window.__ebctfT === "function") {
+      const v = window.__ebctfT(key, ...args);
+      if (v && v !== key) return v;
+    }
+  } catch {}
+  let s = fallback;
+  for (let i = 0; i < args.length; i++) s = s.replace("{" + i + "}", String(args[i]));
+  return s;
+}
+
 export function openImageOpsViewer(source, opts = {}) {
-  if (typeof document === "undefined") throw new Error("openImageOpsViewer 只能在浏览器中使用");
+  if (typeof document === "undefined") throw new Error("openImageOpsViewer requires a browser");
   if (typeof opts === "string") opts = { title: opts };
   else if (!opts || typeof opts !== "object") opts = {};
   ensureStyles();
@@ -233,7 +245,7 @@ export function openImageOpsViewer(source, opts = {}) {
   const title = String(
     opts.title ||
     (source && typeof source === "object" && source.name) ||
-    "图像查看器",
+    ioT("ui.imgops.title", "图像查看器"),
   );
   const state = {
     original: null,
@@ -266,13 +278,13 @@ export function openImageOpsViewer(source, opts = {}) {
   });
 
   const titleEl = el("div", { class: "imgops-title", text: title });
-  const metaEl = el("div", { class: "imgops-meta", text: "正在加载…" });
+  const metaEl = el("div", { class: "imgops-meta", text: ioT("ui.imgops.loading", "正在加载…") });
   const headText = el("div", { class: "imgops-head-text" }, titleEl, metaEl);
   const closeBtn = el("button", {
     type: "button",
     class: "imgops-close",
-    title: "关闭",
-    "aria-label": "关闭",
+    title: ioT("ui.env.close", "关闭"),
+    "aria-label": ioT("ui.env.close", "关闭"),
     "data-imgops": "close",
   });
   closeBtn.append(iconNode("close"));
@@ -281,12 +293,12 @@ export function openImageOpsViewer(source, opts = {}) {
   const canvas = el("canvas", {
     class: "imgops-canvas",
     role: "img",
-    "aria-label": "图像预览",
+    "aria-label": ioT("ui.imgops.preview", "图像预览"),
   });
   const ctx = canvas.getContext("2d");
   const hintEl = el("div", {
     class: "imgops-hint",
-    text: "滚轮缩放 · 拖拽平移 · 双击适应窗口 · 方向键平移 · +/- 缩放",
+    text: ioT("ui.imgops.hint", "滚轮缩放 · 拖拽平移 · 双击适应窗口 · 方向键平移 · +/- 缩放"),
   });
   const errorEl = el("div", { class: "imgops-error", hidden: "" });
   const viewport = el("div", {
@@ -295,20 +307,20 @@ export function openImageOpsViewer(source, opts = {}) {
     "data-imgops": "viewport",
   }, canvas, hintEl, errorEl);
 
-  const statusEl = el("div", { class: "imgops-status", role: "status", "aria-live": "polite", text: "正在加载图像…" });
+  const statusEl = el("div", { class: "imgops-status", role: "status", "aria-live": "polite", text: ioT("ui.imgops.loadingImage", "正在加载图像…") });
   const pixelEl = el("div", { class: "imgops-pixel", text: "" });
   const statusBar = el("div", { class: "imgops-statusbar" }, statusEl, pixelEl);
 
   const zoomLabel = el("span", { class: "imgops-zoom", "data-imgops": "zoom-label", text: "100%" });
-  const zoomOutBtn = toolButton("remove", "缩小（-）", { "data-imgops": "zoom-out" });
-  const zoomInBtn = toolButton("add", "放大（+）", { "data-imgops": "zoom-in" });
-  const fitBtn = toolButton("open_in_full", "适应窗口（0）", { "data-imgops": "fit" });
-  const actualBtn = makeButton("1:1", { class: "imgops-btn imgops-tbtn", title: "实际大小（1）", "data-imgops": "actual" }, "open_in_full");
-  const gridBtn = toolButton("grid_view", "像素网格（G）", { "data-imgops": "grid", "aria-pressed": "true" });
+  const zoomOutBtn = toolButton("remove", ioT("ui.imgops.zoomOut", "缩小（-）"), { "data-imgops": "zoom-out" });
+  const zoomInBtn = toolButton("add", ioT("ui.imgops.zoomIn", "放大（+）"), { "data-imgops": "zoom-in" });
+  const fitBtn = toolButton("open_in_full", ioT("ui.imgops.fit", "适应窗口（0）"), { "data-imgops": "fit" });
+  const actualBtn = makeButton("1:1", { class: "imgops-btn imgops-tbtn", title: ioT("ui.imgops.actual", "实际大小（1）"), "data-imgops": "actual" }, "open_in_full");
+  const gridBtn = toolButton("grid_view", ioT("ui.imgops.grid", "像素网格（G）"), { "data-imgops": "grid", "aria-pressed": "true" });
   gridBtn.classList.add("active");
-  const undoBtn = makeButton("撤销", { class: "imgops-btn imgops-tbtn", title: "撤销（Ctrl+Z）", "data-imgops": "undo" }, "history");
-  const redoBtn = makeButton("重做", { class: "imgops-btn imgops-tbtn", title: "重做（Ctrl+Shift+Z / Ctrl+Y）", "data-imgops": "redo" }, "refresh");
-  const resetBtn = makeButton("复位", { class: "imgops-btn imgops-tbtn", title: "回复到打开时的图像", "data-imgops": "reset" }, "restart_alt");
+  const undoBtn = makeButton(ioT("ui.op.undo", "撤销"), { class: "imgops-btn imgops-tbtn", title: ioT("ui.imgops.undoTip", "撤销（Ctrl+Z）"), "data-imgops": "undo" }, "history");
+  const redoBtn = makeButton(ioT("ui.op.redo", "重做"), { class: "imgops-btn imgops-tbtn", title: ioT("ui.imgops.redoTip", "重做（Ctrl+Shift+Z / Ctrl+Y）"), "data-imgops": "redo" }, "refresh");
+  const resetBtn = makeButton(ioT("ui.imgops.reset", "复位"), { class: "imgops-btn imgops-tbtn", title: ioT("ui.imgops.resetTip", "回复到打开时的图像"), "data-imgops": "reset" }, "restart_alt");
   const toolbar = el("div", { class: "imgops-toolbar" },
     zoomOutBtn, zoomLabel, zoomInBtn,
     el("span", { class: "imgops-sep", "aria-hidden": "true" }),
@@ -317,11 +329,11 @@ export function openImageOpsViewer(source, opts = {}) {
     undoBtn, redoBtn, resetBtn,
   );
 
-  const tabs = el("div", { class: "imgops-tabs", role: "tablist", "aria-label": "图像操作" });
+  const tabs = el("div", { class: "imgops-tabs", role: "tablist", "aria-label": ioT("ui.imgops.tabsAria", "图像操作") });
   const tabDefs = [
-    { id: "transform", label: "变换", icon: "sync" },
-    { id: "color", label: "调色", icon: "palette" },
-    { id: "channel", label: "通道", icon: "grid_view" },
+    { id: "transform", label: ioT("ui.imgops.tabTransform", "变换"), icon: "sync" },
+    { id: "color", label: ioT("ui.imgops.tabColor", "调色"), icon: "palette" },
+    { id: "channel", label: ioT("ui.imgops.tabChannel", "通道"), icon: "grid_view" },
   ];
   const tabButtons = new Map();
 
@@ -524,24 +536,24 @@ export function openImageOpsViewer(source, opts = {}) {
   }
 
   // 轻量看图：默认只留画布 + 底部「图标+文字」工具栏；重编辑面板收进「更多」抽屉。
-  const quickRotateBtn = makeButton("旋转", { "data-imgops": "quick-rotate", title: "顺时针旋转 90°（快捷键 R）" }, "rotate_right");
-  const quickCropBtn = makeButton("裁剪", { "data-imgops": "quick-crop", "aria-pressed": "false", title: "框选裁剪区域" }, "crop");
-  const quickCropApplyBtn = makeButton("应用", { "data-imgops": "quick-crop-apply", title: "应用当前裁剪框" }, "check");
+  const quickRotateBtn = makeButton(ioT("ui.imgops.rotate", "旋转"), { "data-imgops": "quick-rotate", title: ioT("ui.imgops.rotate90Tip", "顺时针旋转 90°（快捷键 R）") }, "rotate_right");
+  const quickCropBtn = makeButton(ioT("ui.imgops.crop", "裁剪"), { "data-imgops": "quick-crop", "aria-pressed": "false", title: ioT("ui.imgops.cropTip", "框选裁剪区域") }, "crop");
+  const quickCropApplyBtn = makeButton(ioT("ui.textMenu.apply", "应用"), { "data-imgops": "quick-crop-apply", title: ioT("ui.imgops.cropApplyTip", "应用当前裁剪框") }, "check");
   quickCropApplyBtn.disabled = true;
-  const quickCropClearBtn = makeButton("取消", { "data-imgops": "quick-crop-clear", title: "清除裁剪框" }, "close");
+  const quickCropClearBtn = makeButton(ioT("ui.expand.cancel", "取消"), { "data-imgops": "quick-crop-clear", title: ioT("ui.imgops.cropClearTip", "清除裁剪框") }, "close");
   quickCropClearBtn.disabled = true;
-  const quickFilter = el("select", { class: "imgops-quick-select", "data-imgops": "quick-filter", "aria-label": "颜色筛选" },
-    el("option", { value: "" }, "颜色筛选"),
-    el("option", { value: "gray" }, "灰度"),
-    el("option", { value: "r" }, "只看 R"),
-    el("option", { value: "g" }, "只看 G"),
-    el("option", { value: "b" }, "只看 B"),
-    el("option", { value: "a" }, "只看 A"),
+  const quickFilter = el("select", { class: "imgops-quick-select", "data-imgops": "quick-filter", "aria-label": ioT("ui.imgops.colorFilter", "颜色筛选") },
+    el("option", { value: "" }, ioT("ui.imgops.colorFilter", "颜色筛选")),
+    el("option", { value: "gray" }, ioT("ui.imgops.gray", "灰度")),
+    el("option", { value: "r" }, ioT("ui.imgops.onlyR", "只看 R")),
+    el("option", { value: "g" }, ioT("ui.imgops.onlyG", "只看 G")),
+    el("option", { value: "b" }, ioT("ui.imgops.onlyB", "只看 B")),
+    el("option", { value: "a" }, ioT("ui.imgops.onlyA", "只看 A")),
   );
-  const quickGridBtn = makeButton("网格", { "data-imgops": "quick-grid", "aria-pressed": "true", title: "像素网格（G）" }, "grid_on");
+  const quickGridBtn = makeButton(ioT("ui.imgops.gridShort", "网格"), { "data-imgops": "quick-grid", "aria-pressed": "true", title: ioT("ui.imgops.grid", "像素网格（G）") }, "grid_on");
   quickGridBtn.classList.add("active");
-  const moreBtn = makeButton("更多", { "data-imgops": "more", "aria-expanded": "false", title: "展开更多编辑功能" }, "tune");
-  const quickFilterWrap = el("label", { class: "imgops-quick-filter", title: "颜色筛选" },
+  const moreBtn = makeButton(ioT("ui.topbar.more", "更多"), { "data-imgops": "more", "aria-expanded": "false", title: ioT("ui.imgops.moreTip", "展开更多编辑功能") }, "tune");
+  const quickFilterWrap = el("label", { class: "imgops-quick-filter", title: ioT("ui.imgops.colorFilter", "颜色筛选") },
     iconNode("palette"), quickFilter);
   const quickActions = el("div", { class: "imgops-quick-actions" },
     quickRotateBtn, quickCropBtn, quickCropApplyBtn, quickCropClearBtn,
@@ -554,13 +566,13 @@ export function openImageOpsViewer(source, opts = {}) {
   const quickHistory = el("div", { class: "imgops-quick-history" }, undoBtn, redoBtn, resetBtn);
   toolbar.classList.add("imgops-quickbar");
   toolbar.setAttribute("role", "toolbar");
-  toolbar.setAttribute("aria-label", "图像查看与快速编辑");
+  toolbar.setAttribute("aria-label", ioT("ui.imgops.quickbarAria", "图像查看与快速编辑"));
   toolbar.replaceChildren(quickActions, quickZoom, quickHistory);
 
   const sheet = el("div", { class: "imgops-sheet", hidden: "" },
     el("div", { class: "imgops-sheet-head" },
-      el("span", { class: "imgops-sheet-title" }, "更多编辑"),
-      el("span", { class: "imgops-sheet-tip" }, "旋转角度 / 缩放 / 调色 / 通道 / 位平面"),
+      el("span", { class: "imgops-sheet-title" }, ioT("ui.imgops.moreTitle", "更多编辑")),
+      el("span", { class: "imgops-sheet-tip" }, ioT("ui.imgops.moreSummary", "旋转角度 / 缩放 / 调色 / 通道 / 位平面")),
     ),
     tabs, transformPanel, colorPanel, channelPanel,
   );
@@ -1100,9 +1112,7 @@ export function openImageOpsViewer(source, opts = {}) {
     if (adjustRaf) { cancelAnimationFrame(adjustRaf); adjustRaf = 0; }
     if (resizeObserver) { resizeObserver.disconnect(); resizeObserver = null; }
     window.removeEventListener("resize", onWindowResize);
-    if (lifecycle) { lifecycle.release(); lifecycle = null; }
-    overlay.classList.add("imgops-closing");
-    setTimeout(() => overlay.remove(), 200);
+    closeModalSurface(overlay);
   }
 
   function onWindowResize() {

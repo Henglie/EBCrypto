@@ -281,6 +281,7 @@ function makeAlphaSeq(samples) {
 const MAX_DEGREE = 256;
 
 register({
+  cryptoTags: ["scope:education"],
   id: "gcmForbidden",
   cat: "crack",
   family: "gcmAttack",

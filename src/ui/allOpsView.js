@@ -1,9 +1,10 @@
 import { CATEGORIES, FAMILY_NAMES, opsByCat } from "../core/registry.js";
-import { t, getLocale } from "../i18n/index.js";
+import { t, isCnBaseLocale } from "../i18n/index.js";
 import { icon } from "./icons.js";
 import { eduContentReady, eduAliasesSync } from "../core/eduContent.defer.js";
 import { synonymsOf } from "./searchSynonyms.js";
 import { setDisclosure } from './expressiveMotion.js';
+import { operationTagItems, splitTagQuery, matchesTagQuery, renderOperationTags } from './operationTags.js';
 
 const HIDDEN_OP_IDS = new Set(["cryptoTryAll"]);
 // Leave room for style/layout and first-frame corner drawing after each batch.
@@ -15,7 +16,7 @@ let _query = "";
 let _activeRefresh = null;
 
 function isZh() {
-  return String(getLocale() || "zh").toLowerCase().startsWith("zh");
+  return isCnBaseLocale();
 }
 
 function lt(key, zh, en) {
@@ -56,7 +57,9 @@ function catNameOf(cat) {
 
 function familyNameOf(op) {
   if (!op.family) return "";
-  return FAMILY_NAMES[op.family] || op.family;
+  const k = "fam.name." + op.family;
+  const v = t(k);
+  return v !== k ? v : (FAMILY_NAMES[op.family] || op.family);
 }
 
 function familyLabelOf(op) {
@@ -102,7 +105,7 @@ function buildGroups() {
     if (cat.id === "home") continue;
     const catName = catNameOf(cat);
     const rows = [];
-    for (const op of opsByCat(cat.id)) {
+    for (const op of opsByCat(cat.id, { includeReferences: true })) {
       if (!isVisibleOp(op)) continue;
       const name = nameOf(op);
       const desc = descOf(op);
@@ -119,7 +122,7 @@ function buildGroups() {
         famLabel,
         ...aka,
       ].join("\u0001"));
-      rows.push({ op, name, desc, catName, famName, famLabel, hay });
+      rows.push({ op, name, desc, catName, famName, famLabel, hay, tags: operationTagItems(op) });
     }
     if (rows.length) groups.push({ id: cat.id, name: catName, rows });
   }
@@ -127,15 +130,17 @@ function buildGroups() {
 }
 
 function filterGroups(groups, query) {
-  const terms = norm(query).split(/\s+/).filter(Boolean);
-  if (!terms.length) return groups;
+  const filter = splitTagQuery(query);
+  const terms = norm(filter.text).split(/\s+/).filter(Boolean);
+  if (!terms.length && !filter.tags.length) return groups;
   const alts = terms.map((term) => {
     const list = synonymsOf(term);
     return Array.isArray(list) && list.length ? list : [term];
   });
   const out = [];
   for (const group of groups) {
-    const rows = group.rows.filter((row) => alts.every((list) => list.some((term) => row.hay.includes(term))));
+    const rows = group.rows.filter((row) => matchesTagQuery(row.tags, filter.tags)
+      && alts.every((list) => list.some((term) => row.hay.includes(term))));
     if (rows.length) out.push({ ...group, rows });
   }
   return out;
@@ -180,7 +185,7 @@ function makeCard(row) {
   }
 
   card.append(el("div", { class: "allops-card-meta" },
-    el("span", { class: "allops-card-cat", text: row.catName }),
+    renderOperationTags(op),
     row.famLabel ? el("span", { class: "allops-card-famlbl", text: row.famLabel }) : null,
   ));
 

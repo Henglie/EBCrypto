@@ -376,6 +376,8 @@ function ensureLzResult(out, fmt) {
 // ============================================================
 register({
   id: "lzstring",
+  family: "lz",
+  familyLabel: "LZString",
   cat: "archive",
   name: "LZString 压缩 / 解压",
   desc:

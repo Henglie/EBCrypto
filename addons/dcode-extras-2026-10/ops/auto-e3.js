@@ -1455,12 +1455,22 @@ export const COVERAGE = [
   { cat: "Jeux de Nombres", name: "Solveur de Kakuro", slug: "solveur-kakuro", url: "https://www.dcode.fr/solveur-kakuro", status: "implemented", op: "e3-kakuro", note: "此前仅映射到 game-kakuro 组合枚举；现实现整盘回溯求解", tag: "upgrade" },
 ];
 
-
-
-
-
-
-
-
-
-
+// Operation semantic metadata declarations (v1, metadata only).
+const __opSemantics = Object.freeze({
+  "e3-crossword": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:analysis"]},
+  "e3-fillapix": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:analysis"]},
+  "e3-guitar": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"convert"},"tags":["domain:music","purpose:transformation"]},
+  "e3-hexword": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:analysis"]},
+  "e3-kakuro": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:analysis"]},
+  "e3-keyrecover": {"metadataVersion":1,"actionKind":"attack","actionVerbs":{"run":"attack"},"tags":["domain:cryptography","purpose:analysis"]},
+  "e3-minesweeper": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:analysis"]},
+  "e3-mrz": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"parse"},"tags":["domain:information","purpose:identification","data:text"]},
+  "e3-staff": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"convert"},"tags":["domain:music","purpose:transformation"]},
+  "e3-sudoku-regions": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:analysis"]},
+  "e3-tectonic": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:analysis"]},
+});
+for (const __op of OPS) {
+  const __short = String(__op.id || "").replace(/^dcode-extras-2026-10\//, "");
+  const __d = __opSemantics[__short];
+  if (__d) Object.assign(__op, __d);
+}

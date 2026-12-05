@@ -474,6 +474,11 @@ function opensslDecRun(text, p = {}) {
 // ============================================================
 register({
   id: "opensslDec",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"run":"decrypt"},
+  actionModes: [{"when":{"mode":"encode"},"verbs":{"run":"encrypt"}}],
+  tags: ["domain:cryptography","purpose:confidentiality"],
   cat: "block",
   name: "OpenSSL 口令加解密",
   desc:

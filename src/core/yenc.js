@@ -95,6 +95,10 @@ function yencDecode(text) {
 
 register({
   id: "yenc",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:conversion","data:bytes"],
   cat: "text",
   name: "yEnc 编 / 解码",
   desc: "yEnc（Usenet 二进制传输编码，yEnc-1.3 规范）：每字节 +42 mod 256，关键字节 NUL/CR/LF/'=' 用 '=' 转义 +64。行首 TAB/空格/'.' 保守转义。encode 取 UTF-8 字节，decode 自动跳过 =ybegin/=yend 控制行。",

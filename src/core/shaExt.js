@@ -219,7 +219,12 @@ function birthdayOp(text, p = {}) {
 }
 
 register({
-  id: "shaLengthExtend", cat: "analysis", name: "SHA 长度扩展",
+  id: "shaLengthExtend",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography"],
+  cat: "analysis", name: "SHA 长度扩展",
   desc: "SHA-1/SHA-256 长度扩展攻击：已知 (hash, 原消息长度) 伪造追加内容后的哈希（MD5 版见 hashLengthExtension）",
   params: [
     { key: "algo", label: "算法", type: "select", default: "sha256",
@@ -229,7 +234,12 @@ register({
 });
 
 register({
-  id: "birthdayCollision", cat: "analysis", name: "生日碰撞演示",
+  id: "birthdayCollision",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography","scope:education"],
+  cat: "analysis", name: "生日碰撞演示",
   desc: "截断 SHA-256 的生日碰撞（bitLen 位，期望 2^(b/2) 次）：教学演示哈希碰撞的本质",
   params: [
     { key: "bitLen", label: "截断位数", type: "number", default: 24, placeholder: "8-40" },

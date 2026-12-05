@@ -4,12 +4,19 @@
  * 存储全部在本地 localStorage；分享链接只把配方+输入压进 hash，不发网络请求。
  * 压缩走 core/compress 的 deflate-raw（原生 Streams 不可用时自动退 stored deflate）。
  */
+import { sanitizeRecipeData } from "../core/secretPolicy.js";
+import { getOp } from "../core/registry.js";
 import { streamCompress, streamDecompress } from "../core/compress.js";
 
 const SAVED_KEY = "ebctf.recipe.saved.v1";
 const DRAFT_KEY = "ebctf.recipe.draft.v1";
 export const SHARE_MAX_CODE = 12000;
 export const SHARE_INPUT_LIMIT = 1500;
+// 分享链接解压预算：生成端上限 12000 字符（≈9KB 压缩数据），解码端留足余量后设硬上限。
+export const SHARE_MAX_COMPRESSED_BYTES = 32 * 1024;
+export const SHARE_MAX_DECOMPRESSED_BYTES = 4 * 1024 * 1024;
+export const SHARE_MAX_NODES = 500;
+const SHARE_MAX_CODE_CHARS = 64 * 1024;
 
 function readJson(key, dflt) {
   try {
@@ -61,6 +68,8 @@ export function serializeRecipe(state, options = {}) {
       return node;
     }
     const node = { opId: n.opId, dir: n.dir, params: clonePlain(n.params || {}) };
+    const declared = (getOp(n.opId)?.params || []).filter(d => d && d.sensitive === true).map(d => d.key);
+    if (declared.length) node.sensitiveKeys = declared; // 无值元数据：供统一过滤层识别已声明敏感字段
     if (n.disabled) node.disabled = true;
     if (n.breakpoint) node.breakpoint = true;
     return node;
@@ -79,7 +88,8 @@ export function serializeRecipe(state, options = {}) {
     nodes,
   };
   if (!includeInput && sourceInput && !fileChannel) data.inputOmitted = true;
-  return data;
+  // 配方草稿 / 命名保存 / 分享码共用过滤层：敏感参数不落盘、不进链接。
+  return sanitizeRecipeData(data).value;
 }
 
 export function listSavedRecipes() {
@@ -138,6 +148,7 @@ export async function encodeShare(data, options = {}) {
   else delete payload.inputOmitted;
   let degraded = fileOmitted;
   if (includeInput && payload.input.length > SHARE_INPUT_LIMIT) { payload.input = ""; degraded = true; }
+  payload = sanitizeRecipeData(payload, { sensitiveKeysByOp: Object.fromEntries((payload.nodes || []).map(n => [n.opId || n.control || '', (getOp(n.opId)?.params || []).filter(d => d && d.sensitive === true).map(d => d.key)])) }).value; // 双保险：未过滤 data 也不泄露
   const pack = async (obj) => b64urlEncode(await streamCompress("deflate-raw", new TextEncoder().encode(JSON.stringify(obj))));
   let code = await pack(payload);
   if (code.length > SHARE_MAX_CODE && payload.input) { payload.input = ""; degraded = true; code = await pack(payload); }
@@ -145,11 +156,64 @@ export async function encodeShare(data, options = {}) {
   return { code, degraded, fileOmitted, inputOmitted };
 }
 
+function isPlainObject(v) {
+  return !!v && typeof v === "object" && !Array.isArray(v);
+}
+
+/** 分享节点类型校验：只放行控制节点与普通 op 节点的最小结构，其余字段由 applyRecipeData 过滤。 */
+function validateShareNodes(nodes) {
+  if (!Array.isArray(nodes)) throw new Error("分享链接格式非法：缺少配方节点数组");
+  if (nodes.length > SHARE_MAX_NODES) {
+    throw new Error(`分享链接节点数 ${nodes.length} 超过上限 ${SHARE_MAX_NODES}，已拒绝加载`);
+  }
+  for (let i = 0; i < nodes.length; i++) {
+    const n = nodes[i];
+    if (!isPlainObject(n)) throw new Error(`分享链接第 ${i + 1} 个节点类型非法`);
+    if (n.kind === "control") {
+      if (typeof n.control !== "string" || !n.control) {
+        throw new Error(`分享链接第 ${i + 1} 个控制节点缺少合法 control`);
+      }
+    } else {
+      if (typeof n.opId !== "string" || !n.opId) {
+        throw new Error(`分享链接第 ${i + 1} 个节点缺少合法 opId`);
+      }
+    }
+    if (n.dir != null && typeof n.dir !== "string") throw new Error(`分享链接第 ${i + 1} 个节点 dir 类型非法`);
+    if (n.params != null && !isPlainObject(n.params)) throw new Error(`分享链接第 ${i + 1} 个节点 params 类型非法`);
+    if (n.disabled != null && typeof n.disabled !== "boolean") throw new Error(`分享链接第 ${i + 1} 个节点 disabled 类型非法`);
+    if (n.breakpoint != null && typeof n.breakpoint !== "boolean") throw new Error(`分享链接第 ${i + 1} 个节点 breakpoint 类型非法`);
+  }
+}
+
 export async function decodeShare(code) {
-  const bytes = b64urlDecode(code);
-  const json = new TextDecoder().decode(await streamDecompress("deflate-raw", bytes));
-  const data = JSON.parse(json);
-  if (!data || data.format !== "EBCTFCodeBox-recipe" || !Array.isArray(data.nodes)) throw new Error("分享链接格式非法");
+  const s = String(code == null ? "" : code).trim();
+  if (!s) throw new Error("分享链接缺少配方数据");
+  if (s.length > SHARE_MAX_CODE_CHARS) {
+    throw new Error(`分享链接过长（${s.length} 字符，上限 ${SHARE_MAX_CODE_CHARS}），已拒绝解压`);
+  }
+  if (!/^[A-Za-z0-9_-]+$/.test(s)) throw new Error("分享链接编码非法（仅支持 base64url）");
+  let bytes;
+  try { bytes = b64urlDecode(s); }
+  catch { throw new Error("分享链接 base64url 解码失败"); }
+  if (bytes.length > SHARE_MAX_COMPRESSED_BYTES) {
+    throw new Error(`分享链接压缩数据 ${bytes.length} 字节，超过上限 ${SHARE_MAX_COMPRESSED_BYTES} 字节，已拒绝解压`);
+  }
+  let out;
+  try { out = await streamDecompress("deflate-raw", bytes); }
+  catch (e) { throw new Error("分享链接解压失败：" + (e && e.message ? e.message : String(e))); }
+  if (out.length > SHARE_MAX_DECOMPRESSED_BYTES) {
+    throw new Error(`分享链接解压结果 ${out.length} 字节，超过上限 ${SHARE_MAX_DECOMPRESSED_BYTES} 字节，已拒绝加载`);
+  }
+  let json;
+  try { json = new TextDecoder("utf-8", { fatal: true }).decode(out); }
+  catch { throw new Error("分享链接解压内容不是合法 UTF-8 文本"); }
+  let data;
+  try { data = JSON.parse(json); }
+  catch { throw new Error("分享链接内容不是合法 JSON"); }
+  if (!data || typeof data !== "object" || Array.isArray(data) || data.format !== "EBCTFCodeBox-recipe") {
+    throw new Error("分享链接格式非法");
+  }
+  validateShareNodes(data.nodes);
   return data;
 }
 

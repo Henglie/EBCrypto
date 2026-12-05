@@ -6,6 +6,7 @@ fork 后想复现构建、自己打包发行，看这里。日常开发用不到
 
 | 文件 | 干什么 | 什么时候跑 |
 |---|---|---|
+| `operation_audit_check.mjs` | 核对本地审查账本的现用ID/标签、任务全集、来源SHA、唯一主责与验收证据 | `node tools/operation_audit_check.mjs <ledger.json>`；治理校验不代替算法与界面验收 |
 | `gen_sw_assets.mjs` | 扫描 git 跟踪的 `src/` + `public/`，生成根目录 `sw-assets.js`（PWA 预缓存清单 + ASSET_REV） | **改了 src/ 或 public/ 里的任何文件后**。不跑 = 老用户离线缓存对不上 |
 | `gen_readme_ops.mjs` | 从 `src/main.js` 静态 import 闭包 + registry 重新生成 README 的「编解码全清单」op 总表 | **增删 op、改分类后**。不跑 = README 数字与实际不符 |
 | `subset_fonts.py` | 把天珩全字库 TTF 切成按 Unicode 区块的 woff2 分片（`public/fonts/`） | 只在换字库时跑。需 Python 3 + `pip install fonttools brotli`，源 TTF 自备（官网 cheonhyeong.com） |
@@ -16,16 +17,21 @@ fork 后想复现构建、自己打包发行，看这里。日常开发用不到
 | `io_mode_check.mjs` | 输入模式推导与全部字节消费端输入目标检查 | 修改注册表 / 输入区显示逻辑后 |
 | `ui_followup.mjs` | 三引擎定向验证输入框、BOM 诊断清理及代码编辑器桌面 / 手机布局 | 输入与编辑器回归复验 |
 | `custom_editor_check.mjs` | 自定义代码缩进/配对/注释/撤销/粘贴/多选、查找与IME按键、保存与测试分离、会话草稿、源码竞态、长文档行列与触屏布局 | 三引擎；含新旧行列算法微基准，不将微基准当作整机输入延迟；可用 `--screenshots-dir` 留图 |
-| `workbench_check.mjs` | 可调三分区、窄屏、多字段、PCAP 文件输入、交换与报告；`--editor-only` 检查换行/粘贴/撤销 | 操作台与编辑器变更后；`--self-test` 检查纯 Node 夹具 |
+| `workbench_check.mjs` | 可调三分区、窄屏、多字段、PCAP 文件输入、输出接下一轮输入与报告；`--editor-only` 检查换行/粘贴/撤销 | 操作台与编辑器变更后；`--self-test` 检查纯 Node 夹具 |
 | `corners_check.mjs` | 连续曲率几何与真实像素、下拉外壳、焦点和阴影；`--app-perf` 检查千卡页面 | 形状绘制变更后，分别检查 Chromium / Firefox / WebKit |
 | `interaction_perf_check.mjs` | 实页切换、千卡滚动/悬停、OP 输入、快速换算的布局读取/圆角扫描和长任务；同时核位按钮复用与双十进制结果 | 同机同浏览器前后对照；`--verify` 验有界工作量，Chromium 可加 `--profile` 输出 CPU 热点；Firefox/WebKit 不把缺失 Long Tasks API 当零长任务证据 |
-| `alignment_check.mjs` | 字符集/四种视图、编辑框间距、标题基线、代码编辑器与旧草稿迁移 | 工作台对齐变更后，三引擎分别验证明暗与 320–1440px |
+| `alignment_check.mjs` | 参数面板的输入/输出设置、编辑器工具条、主题悬停圆形、链式转换、科普图灯箱与旧草稿迁移 | 工作台对齐变更后，三引擎分别验证明暗与 320–1440px |
+| `offline_packs_check.mjs` | 实际批量缓存全部增强包、逐项核对缓存、断网刷新及取用每个包 | 本地静态服务器 + Chromium；支持 `--base-url`、`--channel` |
 | `surfaces_check.mjs` | 环境设置分组、短窗口边界、展开编辑器、非工作台圆角、菜单和报告对齐 | 三引擎真实页面；`--screenshots-dir` 留图，`--json` 输出几何证据；系统 select 弹出菜单仍由浏览器管理 |
-| `special_pages_check.mjs` | 配方/Fork/Merge、图形分区、裁剪恢复、独立字段、比例持久化、大报告/文件下载、特殊草稿、中断及清空竞态 | 三引擎；`--audit-inputs` 额外逐页核全部普通无主输入工具，使用隔离上下文 |
+| `special_pages_check.mjs` | 配方/Fork/Merge、图形分区、裁剪恢复、独立字段、比例持久化、大报告/文件下载、StegSolve 帧通道总览与批量导出、特殊草稿、中断及清空竞态 | 三引擎；`--audit-inputs` 额外逐页核全部普通无主输入工具，使用隔离上下文 |
 | `draft_binary_check.mjs` | 文件草稿字节/类型/名称、空文件、共享引用与循环结构 | 无浏览器的存储协议检查；用户运行不依赖 Node |
 | `worker_lifecycle_check.mjs` | 取消后的迟到错误、新线程归属和真实线程失败回报 | 无浏览器的客户端生命周期夹具 |
 | `apple_profile_check.mjs` | 四角原始十进制参数、限幅公式与完整路径独立对拍 | 对照 PixelCut 公开 UIKit shape_1，不以镜像近似冒充逐角原值 |
 | `first_paint_check.mjs` | 冷启动、延迟主模块、动态插入/显示、真实弹窗逐帧形状与正圆/胶囊豁免 | 三引擎；不等待固定稳定后再断言，不以隐藏整页规避首帧 |
+| `runtime_services_check.py` | 本地服务重启、真实转换、浏览器交接不等待 MCP、禁止重复开页 | `python -B tools/runtime_services_check.py`；需要 Node，浏览器系统交接使用测试替身 |
+| `launcher_startup_check.mjs` | 原生启动时可选服务挂起、静态服务先行、启动中退出和子进程回收 | `node tools/launcher_startup_check.mjs --exe <候选启动器>`；隔离根目录、临时端口，保留原始证据 |
+| `architecture_check.mjs` | 实载计算核并禁止视觉依赖，检查共享动效/控件导入边界 | `node tools/architecture_check.mjs`；不代替全算法运行或完整组件库拆分验收 |
+| `sm2_boundary_check.mjs` / `sm2_boundary_reference.py` | SM2 签验、两种密文顺序的四路互通、合法上下界、越界与篡改拒绝；附录 A.2 固定向量单列 | `node tools/sm2_boundary_check.mjs`；开发机需 Python 与 `gmssl==3.2.2`（Windows 默认 `py -3.11`，可用 `SM2_TEST_PYTHON` 覆盖）；缺依赖退出非零 |
 | `expressive_check.mjs` | M3排版/对比度、稳定按压、展开反向、浮层中断、三档节奏、减少动效、结果有效性、IME及触屏 | 三引擎；`--capture before/after --screenshots-dir <已有目录>` 获取同视口明暗截图 |
 | `drafts_check.mjs` | 切页/刷新草稿、文件字节、多字段、图像恢复、跨标签清空与完整重置 | 草稿持久化、清空和启动路由修改后，使用隔离浏览器上下文 |
 | `feedback_check.mjs` | 工作台运行/错误/取消/恢复、只读键盘语义、密码框尾端动作和 44px 触屏工具 | 本地静态服务器；支持 `--browser`、`--channel`、`--screenshots-dir`，Playwright 仅开发依赖 |
@@ -43,6 +49,8 @@ fork 后想复现构建、自己打包发行，看这里。日常开发用不到
 新增一个懒加载目录只改一边 = 该资产离线时静默 504，没有任何报错。改完必跑 `node 工具/rt_browser_ids.mjs`（⑤ 断网段验证回填）——该脚本在本地 `工具/` 目录，不在仓库里。
 
 ## pack_release 用法
+
+发版验证先运行配置对应的算法与真实入口检查。SM2 签验或加解密变更须运行上述边界检查。该命令只证明所列核心场景；密钥生成、密钥交换、调用端与侧信道另行验证。`verify` 只核包清单与版本，不代替算法或实包运行验收。
 
 ```
 node tools/pack_release.mjs stage   [--channel 吾爱破解|看雪论坛|L站|CSDN|恒烈的小窝]

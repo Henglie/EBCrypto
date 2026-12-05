@@ -1,5 +1,6 @@
 import { t } from "../i18n/index.js";
 import { icon } from "./icons.js";
+import { animateFeedback } from './expressiveMotion.js';
 
 // One compact live region per workbench; output data is never announced wholesale.
 export function createOpFeedback(output, runButton, { getInputIdentity = null } = {}) {
@@ -20,12 +21,13 @@ export function createOpFeedback(output, runButton, { getInputIdentity = null } 
   cancel.className = "op-feedback-cancel";
   cancel.textContent = t("ui.workbench.cancel");
   let timer = 0, indicatorTimer = 0, started = 0, onCancel = null, cancelRequested = false;
-  let inputIdentity;
+  let inputIdentity, stopMotion = () => {};
   const matchesInput = () => getInputIdentity && inputIdentity !== undefined && inputIdentity === getInputIdentity();
   cancel.addEventListener("click", () => { if (onCancel) { cancelRequested = true; onCancel(); } });
   element.append(glyph, message, elapsed, cancel);
   const symbols = { idle: "info", pending: "edit", stale: "edit", running: "sync", success: "check", error: "error", cancelled: "close", restored: "history" };
   function set(state, options = {}) {
+    const previousState = element.dataset.state;
     clearInterval(timer); timer = 0;
     clearTimeout(indicatorTimer); indicatorTimer = 0;
     delete element.dataset.immediate;
@@ -40,6 +42,7 @@ export function createOpFeedback(output, runButton, { getInputIdentity = null } 
     output.setAttribute("aria-busy", String(state === "running"));
     output.setAttribute("aria-invalid", String(state === "error"));
     runButton.disabled = state === "running";
+    runButton.setAttribute('aria-busy', String(state === 'running'));
     runButton.classList.toggle("pending-run", state === "pending" || state === 'stale');
     onCancel = state === "running" ? options.cancel : null;
     cancel.hidden = !onCancel;
@@ -55,10 +58,11 @@ export function createOpFeedback(output, runButton, { getInputIdentity = null } 
     }
     if ((focusedCancel || cancelRequested) && cancel.hidden && runButton.isConnected) runButton.focus({ preventScroll: true });
     cancelRequested = false;
+    if (previousState && previousState !== state) { stopMotion(); stopMotion = animateFeedback(message); }
   }
   set("idle");
   return { element, set,
     matchesInput,
     markStale() { if (!matchesInput() && output.value && ['success', 'restored', 'stale'].includes(element.dataset.state)) set('stale'); },
-    dispose() { clearInterval(timer); clearTimeout(indicatorTimer); onCancel = null; } };
+    dispose() { clearInterval(timer); clearTimeout(indicatorTimer); stopMotion(); onCancel = null; } };
 }

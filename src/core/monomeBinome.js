@@ -142,7 +142,11 @@ function monomeBinomeDecode(text, keyword, rowKeysSpec, gridMode) {
 }
 
 register({
-  id: "monomeBinome", cat: "classic", name: "Monome-Binome 单子双子",
+  id: "monomeBinome",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "Monome-Binome 单子双子",
   desc: "Polybius 族坐标替换：3 行不完整网格 + 两个行键数字，首行字母出 1 位数（monome）、后两行出 2 位数（binome）；3x10 档 28 码位（A-Z+空格+*），3x8 档 24 字母（J→I、U→V）；默认复现 dCode 例 MONOME→34363536345 / 4303536345→DINOME",
   params: [
     { key: "keyword", label: "关键词（扰动字母表，可空）", type: "text", default: "", placeholder: "留空 = 标准序 A-Z…" },

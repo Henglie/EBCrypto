@@ -50,6 +50,44 @@ import { detectAndSample } from "./symboldetect.js";
 import { decodeFindlessFromGray, decodeFindless, estimateInk, moduleInkConfidence } from "./qrFindless.js";
 import { zxingReadRgba, qrZxingFormatsOf } from "./qrZxing.js";
 import { fixQrText, qrPayloadKind } from "./qrText.js";
+import { checkLimit, withLimit } from "./limitGuard.js";
+
+const IMAGE_PIXELS_SOFT = 16 * 1024 * 1024;
+const IMAGE_PIXELS_HARD = 64 * 1024 * 1024;
+const JPEG_PIXELS_SOFT = 36 * 1024 * 1024;
+const JPEG_PIXELS_HARD = 144 * 1024 * 1024;
+
+function _isJpeg(bytes) {
+  return !!bytes && bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+}
+
+function _budgetOf(jpeg) {
+  return jpeg
+    ? { soft: JPEG_PIXELS_SOFT, hard: JPEG_PIXELS_HARD }
+    : { soft: IMAGE_PIXELS_SOFT, hard: IMAGE_PIXELS_HARD };
+}
+
+function _limitParams(params) {
+  if (params && params.params && typeof params.params === "object") return params.params;
+  if (params && typeof params === "object") return params;
+  const g = globalThis.__ebctfLimitParams;
+  return g && typeof g === "object" ? g : null;
+}
+
+function _checkPixels(pixels, label, params, jpeg = false) {
+  const n = Number(pixels);
+  const b = _budgetOf(jpeg);
+  if (!Number.isFinite(n) || n <= b.soft) return;
+  checkLimit({
+    scope: "qrscan.pixels",
+    actual: n,
+    soft: b.soft,
+    hard: b.hard,
+    params: _limitParams(params),
+    label,
+    unit: " 像素",
+  });
+}
 
 // ============================================================
 // 输入解析：dataURL / base64 / hex / 原始字节 → Uint8Array
@@ -88,10 +126,10 @@ function toBytes(input) {
 // ============================================================
 // 图片 → RGBA
 // ============================================================
-async function bytesToRgba(bytes) {
+async function bytesToRgba(bytes, params = null) {
   // PNG：走项目自带的纯 JS 解码器（Node 与浏览器都能跑）
   if (bytes.length > 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
-    const png = decodePNG(bytes);
+    const png = decodePNG(bytes, { params });
     return { width: png.width, height: png.height, data: png.data };
   }
   // 其他格式：浏览器能力（JPEG / GIF / BMP / WebP 等交给浏览器原生解码）
@@ -99,7 +137,14 @@ async function bytesToRgba(bytes) {
     throw new Error("非 PNG 图片需要浏览器环境解码（当前环境无 createImageBitmap）；请改传 PNG，或转成 PNG 后再试");
   }
   const bmp = await createImageBitmap(new Blob([bytes]));
+  try {
+    _checkPixels(bmp.width * bmp.height, `二维码 canvas ${bmp.width}×${bmp.height}`, params, _isJpeg(bytes));
+  } catch (e) {
+    bmp.close && bmp.close();
+    throw e;
+  }
   if (typeof OffscreenCanvas !== "function") {
+    bmp.close && bmp.close();
     throw new Error("当前环境缺少 OffscreenCanvas，无法取像素");
   }
   const cv = new OffscreenCanvas(bmp.width, bmp.height);
@@ -112,7 +157,8 @@ async function bytesToRgba(bytes) {
 // ============================================================
 // RGBA → 灰度（Rec.601；透明按白底合成，避免透明区被判成暗模块）
 // ============================================================
-function rgbaToGray(data, w, h) {
+function rgbaToGray(data, w, h, params = null, jpeg = false) {
+  _checkPixels(w * h, `二维码灰度 ${w}×${h}`, params, jpeg);
   const gray = new Array(w * h);
   for (let i = 0, j = 0; j < w * h; i += 4, j++) {
     const a = data[i + 3] / 255;
@@ -390,9 +436,14 @@ function scanGrayDiag(gray, w, h, opt = {}) {
 
   // 同一张图的多套二值化结果（用于互证 / 分歧检测 / 兜底）
   const bins = [];
+  const binLimit = {
+    params: opt.params || opt,
+    soft: opt.softPixels,
+    hard: opt.hardPixels,
+  };
   for (const [m, mopt] of METHODS) {
     try {
-      const b = binarize(gray, w, h, m, mopt);
+      const b = binarize(gray, w, h, m, mopt, binLimit);
       bins.push({ m, mopt, bin: b });
       diag.image.bins.push({ method: m + (mopt.window ? `(w${mopt.window})` : mopt.threshold != null ? `(t${mopt.threshold})` : ""), ok: true, threshold: b.threshold });
     } catch (e) {
@@ -754,8 +805,10 @@ function zxSourceOf(h, index) {
 }
 
 // ZXing 在病态图上可能长时间不返回（Phantom_QR 两张图会卡死主线程）。
-// 浏览器里放进独立 Worker，6s 硬超时后 terminate；Node/无 Worker 环境才回退直调。
-function zxingViaWorker(rgba, w, h, options) {
+// 浏览器里放进独立 Worker，硬超时后 terminate；Node/无 Worker 环境才回退直调。
+// timeoutMs 由调用方按「整文件总预算」裁剪，单次调用默认 6s 上限。
+const ZXING_WORKER_TIMEOUT_MS = 6000;
+function zxingViaWorker(rgba, w, h, options, timeoutMs) {
   if (typeof Worker !== "function") return Promise.resolve({ fallback: true });
   let worker;
   try {
@@ -763,6 +816,9 @@ function zxingViaWorker(rgba, w, h, options) {
   } catch {
     return Promise.resolve({ fallback: true });
   }
+  const wait = Number.isFinite(timeoutMs) && timeoutMs > 0
+    ? timeoutMs
+    : ZXING_WORKER_TIMEOUT_MS;
   return new Promise((resolve) => {
     let settled = false;
     const finish = (value) => {
@@ -772,7 +828,7 @@ function zxingViaWorker(rgba, w, h, options) {
       try { worker.terminate(); } catch { /* ignore */ }
       resolve(value);
     };
-    const timer = setTimeout(() => finish({ timeout: true, hits: [] }), 6000);
+    const timer = setTimeout(() => finish({ timeout: true, hits: [] }), Math.max(1, wait));
     worker.onmessage = (event) => finish(event.data || { hits: [] });
     worker.onerror = () => finish({ error: "worker", hits: [] });
     try {
@@ -786,11 +842,22 @@ function zxingViaWorker(rgba, w, h, options) {
 
 async function tryZxing(rgba, w, h, opt = {}) {
   if (!rgba || !w || !h) return null;
+  const deadline = Number.isFinite(opt.deadline) ? opt.deadline : null;
+  const attemptCap = Number.isFinite(opt.zxAttemptMs) && opt.zxAttemptMs > 0
+    ? opt.zxAttemptMs
+    : ZXING_WORKER_TIMEOUT_MS;
+  const remaining = () => (deadline == null ? Infinity : deadline - Date.now());
+  if (remaining() <= 0) return null;
   try {
     const formats = qrZxingFormatsOf(opt.formats);
     const workerScan = async (options) => {
-      const r = await zxingViaWorker(rgba, w, h, options);
-      if (r.fallback) return zxingReadRgba(rgba, w, h, options);
+      const left = remaining();
+      if (left <= 0) return null;
+      const r = await zxingViaWorker(rgba, w, h, options, Math.min(attemptCap, left));
+      if (r.fallback) {
+        if (remaining() <= 0) return null;
+        return zxingReadRgba(rgba, w, h, options);
+      }
       if (r.timeout || r.error) return null;
       return r.hits || [];
     };
@@ -798,6 +865,7 @@ async function tryZxing(rgba, w, h, opt = {}) {
     if (!hits || !hits.length) {
       // 失败重试：tryDownscale 对「超小图/1D 码」不友好；但超时后不再重试，避免双倍卡死。
       if (hits === null) return null;
+      if (remaining() <= 0) return null;
       hits = await workerScan({ formats, tryDownscale: false });
     }
     if (!hits || !hits.length) return null;
@@ -850,12 +918,22 @@ function zxingHitToResult(h, n) {
  */
 export async function scanRgba(rgba, w, h, opt = {}) {
   const t0 = Date.now();
+  const jpeg = !!(opt && opt.jpeg);
+  const deadline = Number.isFinite(opt.deadline) ? opt.deadline : null;
+  _checkPixels(w * h, `二维码扫描 ${w}×${h}`, opt, jpeg);
   const zxHits = await tryZxing(rgba, w, h, opt);
   if (zxHits) {
     const diag = newDiag(w, h);
     diag.zxing = { hits: zxHits };
     diag.ms = Date.now() - t0;
     return { ok: true, result: zxingHitToResult(zxHits[0], zxHits.length), diag, zxHits };
+  }
+  // 整文件总预算已用尽：不再跑自研 legacy 回退，避免后续帧继续叠加耗时。
+  if (deadline != null && Date.now() >= deadline) {
+    const diag = newDiag(w, h);
+    diag.ms = Date.now() - t0;
+    diag.legacySkipped = "budget";
+    return { ok: false, result: null, error: "扫描总预算已用尽", diag };
   }
   // 大图不走自研 legacy 回退：Phantom_QR 的 1200×800 / 2400×1600 图会让
   // scanGrayDiag 的病态路径长时间不返回。ZXing 已超时/无命中时直接交给上层
@@ -866,17 +944,31 @@ export async function scanRgba(rgba, w, h, opt = {}) {
     diag.legacySkipped = "large-image";
     return { ok: false, result: null, error: "大图跳过 legacy 回退（防卡死）", diag };
   }
-  return scanGrayDiag(rgbaToGray(rgba, w, h), w, h, opt);
+  const legacyOpt = deadline == null ? opt : Object.assign({}, opt, {
+    budgetMs: Math.min(
+      opt.budgetMs == null ? 8000 : opt.budgetMs,
+      Math.max(1, deadline - Date.now())),
+  });
+  return scanGrayDiag(rgbaToGray(rgba, w, h, opt, jpeg), w, h, legacyOpt);
 }
 
 async function qrScanImage(input, p = {}) {
   const bytes = toBytes(input);
   if (!bytes.length) throw new Error("输入为空");
 
-  const img = await bytesToRgba(bytes);
+  const img = await bytesToRgba(bytes, p);
   if (!img.width || !img.height) throw new Error("图片尺寸无效");
 
-  const r = await scanRgba(img.data, img.width, img.height, { budgetMs: p.budgetMs, formats: p.formats });
+  const jpeg = _isJpeg(bytes);
+  const budget = _budgetOf(jpeg);
+  const r = await scanRgba(img.data, img.width, img.height, {
+    budgetMs: p.budgetMs,
+    formats: p.formats,
+    jpeg,
+    params: withLimit(p, { _allowLimitOverride: true }),
+    softPixels: budget.soft,
+    hardPixels: budget.hard,
+  });
 
   if (p.report) {
     // 报告口径：成/败都返回完整诊断汇总（失败原因不再只留最后一条）

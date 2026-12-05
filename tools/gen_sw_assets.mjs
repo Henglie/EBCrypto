@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
-import { statSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { extname, join } from "node:path";
 import { execFileSync, execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -48,6 +48,7 @@ const tracked = (await gitLsFiles())
 //   清单变动时必跑：node 工具/rt_browser_ids.mjs（⑤ 断网段验证回填生效）。
 // ---------------------------------------------------------------------------
 const EXCLUDE_RULES = [
+  [/^public\/license-verifier\//, "独立授权验证器（不随产品分发）"],
   // 天珩全量四平面 th-p0/p1/p2/p16（envPanel 点按钮才 loadFontPlane；正则不匹配首屏子集
   // th-ctf-subset.woff2 —— 它被 fonts.css @font-face 直接引用，必须留在预缓存）
   [/^public\/fonts\/th\/th-p\d+\.woff2$/, "天珩全量字库平面（懒 loadFontPlane）"],
@@ -61,9 +62,8 @@ const EXCLUDE_RULES = [
   // 编码图 A0 槽位布局 sidecar（T774）：打开编码图页才 fetch；
   // 不进首屏预缓存。运行时由 sw.js 的 "/public/data/" 前缀回填（在线用过一次即离线可用）。
   [/^public\/data\/codeimage\/codeImageLayout\.bin$/, "codeImageLayout.bin（编码图页才加载）"],
-  // KaTeX：真·懒加载（katexLoader.js 单例 Promise，首次公式渲染才插 script/link；缺失降级为
-  // 原始 TeX 文本 <code class="katex-fallback">，不白屏）
-  [/^public\/vendor\/katex\//, "KaTeX dist（首次公式渲染才加载）"],
+  // KaTeX CSS、脚本与字体全部进入默认预缓存：科普公式可能在首次离线打开时
+  // 直接触发，不能依赖“先前在线用过一次”的 runtime cache。
   [/^public\/vendor\/ocr\//, "OCR 引擎/语言模型（离线包，按需安装）"],
   // 编辑器 / PGP / 条码内核：三者都是「打开对应功能才 dynamic import」
   // （customImplEditor.js / pgp.js / barcodeGen.js），缺失时各自降级或显式报错。
@@ -96,29 +96,44 @@ const EXCLUDE_RULES = [
 ];
 const isExcluded = (file) => EXCLUDE_RULES.find(([re]) => re.test(file));
 
-const kept = tracked.filter((file) => !isExcluded(file));
-const dropped = tracked.filter(isExcluded);
+// 本地删除但尚未提交的文件仍会出现在 git ls-files 里；跳过磁盘不存在的条目，
+// 否则单个删除就会让整个清单生成 ENOENT。
+const present = tracked.filter((file) => existsSync(file));
+if (present.length !== tracked.length) {
+  console.warn(`跳过 ${tracked.length - present.length} 个已从磁盘删除但仍在 git 索引中的文件`);
+}
+const kept = present.filter((file) => !isExcluded(file));
+const dropped = present.filter(isExcluded);
 
 // ---------------------------------------------------------------------------
 // T709 离线增强包清单：条目与 src/core/offlinePacks.js 的 PACKS 完全一致。
-// rev = 包内 (name + "\0" + bytes) 逐条拼接后的 sha256 前 8 位；缓存名带 rev，
-// 条目一变旧包缓存即失效。包条目不在预缓存清单里，只在用户点安装时由 SW 下载。
+// rev 按条目名和文件内容计算。JS 统一为 Git 的 LF 形式，避免不同工作区换行改变包体积或版本；
+// 二进制逐字节读取。声明 bytes 只用于体积漂移校验，不能代替内容哈希。
+// 包条目不在预缓存清单里，只在用户点安装时由 SW 下载。
 // ---------------------------------------------------------------------------
-const packRev = (p) => {
+const packRev = async (p) => {
   const h = createHash("sha256");
+  let bytes = 0;
   for (const e of p.entries) {
+    const raw = await readFile(join(process.cwd(), e.name.slice(1)));
+    const content = e.name.endsWith(".js") ? Buffer.from(raw.toString("utf8").replace(/\r\n/g, "\n")) : raw;
+    if (content.length !== e.bytes) {
+      throw new Error(`离线包体积漂移：${e.name} 声明 ${e.bytes}，实际 ${content.length}`);
+    }
+    bytes += content.length;
     h.update(e.name);
     h.update("\0");
-    h.update(String(e.bytes));
+    h.update(content);
   }
+  if (p.bytes !== bytes) throw new Error(`离线包总大小不一致：${p.id} 声明 ${p.bytes}，实际 ${bytes}`);
   return h.digest("hex").slice(0, 8);
 };
-const packsOut = PACKS.map((p) => ({
+const packsOut = await Promise.all(PACKS.map(async (p) => ({
   id: p.id,
-  rev: packRev(p),
+  rev: await packRev(p),
   bytes: p.bytes,
   entries: p.entries.map((e) => e.name),
-}));
+})));
 const packsSource = `self.__EBCTF_PACK_REV = ${JSON.stringify(packsOut.map((p) => p.id + ":" + p.rev).join(","))};\n`
   + `self.__EBCTF_PACKS = ${JSON.stringify(packsOut, null, 2)};\n`;
 
@@ -128,16 +143,6 @@ const leaked = PACKS.flatMap((p) => p.entries.map((e) => e.name.slice(1)))
 if (leaked.length) {
   throw new Error(`离线包条目仍在预缓存清单（EXCLUDE_RULES 失配）：${leaked.join(", ")}`);
 }
-// ② 声明字节必须等于磁盘实际（防止资产更新后 PACKS 数字过期）
-for (const p of PACKS) {
-  for (const e of p.entries) {
-    const actual = statSync(join(process.cwd(), e.name.slice(1))).size;
-    if (actual !== e.bytes) {
-      throw new Error(`离线包体积漂移：${e.name} 声明 ${e.bytes}，实际 ${actual}（请重跑 collect_packs.mjs 并更新 PACKS）`);
-    }
-  }
-}
-
 const assets = ["./", "./index.html", "./manifest.json", "./sw.js", "./sw-assets.js", "./sw-packs.js"]
   .concat(kept.map((file) => `./${file.replaceAll("\\", "/")}`));
 

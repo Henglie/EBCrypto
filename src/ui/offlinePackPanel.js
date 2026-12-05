@@ -8,7 +8,8 @@
 // 返回的根节点附带 refresh(nextState)：上层持久化状态变化后调用即可重绘。
 // 安装成功与否由上层落盘后通过 refresh 回灌，本面板不自行改写状态。
 
-import { PACKS, packPlan, offlineReadiness } from "../core/offlinePacks.js";
+import { packPlan, offlineReadiness } from "../core/offlinePacks.js";
+import { animateFeedback, setDisclosure } from './expressiveMotion.js';
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -41,7 +42,8 @@ const STATE_LABEL = {
 
 /**
  * @param {{ state?: object, onInstall?: (id: string) => any, onRemove?: (id: string) => any,
- *           t?: (key: string, ...args: any[]) => string, offline?: boolean }} ctx
+ *           t?: (key: string, ...args: any[]) => string, offline?: boolean,
+ *           onBusyChange?: (busy: boolean) => void }} ctx
  * @returns {HTMLElement}
  */
 export function offlinePackPanel(ctx = {}) {
@@ -64,139 +66,205 @@ export function offlinePackPanel(ctx = {}) {
 
   let state = ctx.state || { installed: {}, errors: {} };
   let pending = null;
+  let externalBusy = false;
   let actionError = null;
+  let outcome = null;
   const progress = new Map();  // packId -> { text, ratio }
+  const progressNodes = new Map();
+  const views = new Map();
+  const summary = el('p', { class: 'offline-pack-summary' });
+  const list = el('ul', { class: 'offline-pack-list' });
+  const notice = el('div', { class: 'offline-pack-notice', 'data-role': 'offline-pack-notice' });
+  const stateErrorNode = el('p', { class: 'offline-pack-error', role: 'alert', hidden: true });
+  const readinessNode = el('p');
+  notice.append(stateErrorNode);
+  if (ctx.offline === true) notice.append(el('p', { class: 'offline-pack-offline-hint', text: tr('ui.offlinePack.offlineNow', '当前处于离线状态，以下能力取决于已安装的离线包。') }));
+  notice.append(readinessNode);
+  root.append(el('header', { class: 'offline-pack-header' },
+    el('h3', { class: 'offline-pack-title', text: tr('ui.offlinePack.title', '离线包管理') }), summary), list, notice);
+
+  function setText(node, text, feedback = false) {
+    if (node.textContent === text) return;
+    node.textContent = text;
+    if (feedback && text) animateFeedback(node);
+  }
+
+  function show(node, visible) {
+    if (node.dataset.expanded === String(visible)) return;
+    node.dataset.expanded = String(visible);
+    if (root.isConnected) setDisclosure(node, visible);
+    else node.hidden = !visible;
+  }
 
   function collectError(packId) {
-    if (actionError && actionError.packId === packId) return actionError.reason;
+    if (actionError && actionError.packId === packId) return actionError;
     const err = state && state.errors && state.errors[packId];
-    return err && err.reason ? err.reason : null;
+    return err && err.reason ? { reason: err.reason } : null;
   }
 
   async function run(action, id) {
+    if (pending !== null || externalBusy) return;
     const fn = action === "install" ? ctx.onInstall : ctx.onRemove;
     if (typeof fn !== "function") {
-      actionError = { packId: id, reason: "未提供处理函数，操作未执行。" };
+      actionError = { packId: id, action, reason: tr('ui.offlinePack.noHandler', '未提供处理函数，操作未执行。') };
       render();
       return;
     }
-    pending = id;
+    pending = { id, action };
+    const trigger = views.get(id)?.[action];
+    const restoreFocus = trigger === document.activeElement;
     actionError = null;
+    outcome = null;
     progress.delete(id);
     render();
+    ctx.onBusyChange?.(true);
     try {
       await fn(id);
+      outcome = { id, action };
     } catch (e) {
       actionError = {
         packId: id,
+        action,
         reason: (e && e.message) ? e.message : String(e),
       };
     } finally {
       pending = null;
       progress.delete(id);
       render();
+      ctx.onBusyChange?.(false);
+      if (restoreFocus && root.isConnected && document.activeElement === document.body) {
+        const view = views.get(id);
+        const target = !trigger.disabled ? trigger : [view.install, view.remove].find(button => !button.disabled);
+        target?.focus({ preventScroll: true });
+      }
     }
   }
 
-  function renderPack(pack) {
-    const error = collectError(pack.id);
-    const busy = pending === pack.id;
-    const installed = pack.state === "installed";
-    const job = progress.get(pack.id);
-    const installLabel = pack.state === "partial"
-      ? tr("ui.offlinePack.continue", "继续安装")
-      : tr("ui.offlinePack.install", "安装");
-
-    return el("li", { class: "offline-pack-item", "data-pack-id": pack.id, "data-state": pack.state },
+  function createPack(pack) {
+    const meter = el('div', { class: 'offline-pack-progress', role: 'progressbar', hidden: true,
+      'aria-label': tr(`ui.offlinePack.pack.${pack.id}.name`, pack.name || pack.id),
+      'aria-valuemin': '0', 'aria-valuemax': '100' });
+    progressNodes.set(pack.id, meter);
+    // Degradation lives inside the pack card: one clamped reason line plus a
+    // collapsed impact detail, so a long OCR fallback no longer stretches a
+    // separate list (or the card) for every other pack.
+    const reason = el('p', { class: 'offline-pack-degrade-reason' });
+    const reasonFull = el('p', { class: 'offline-pack-degrade-fallback-full' });
+    const fallback = el('p', { class: 'offline-pack-degrade-fallback-full' });
+    const details = el('details', { class: 'offline-pack-degrade-detail' },
+      el('summary', { class: 'offline-pack-degrade-toggle', text: tr('ui.offlinePack.impact', '影响说明') }), reasonFull, fallback);
+    const degradeBlock = el('div', { class: 'offline-pack-degrade', 'data-degraded-pack': pack.id, hidden: true }, reason, details);
+    const badge = el('span', { class: 'offline-pack-state' });
+    const meta = el('div', { class: 'offline-pack-meta' });
+    const install = el('button', { type: 'button', class: 'offline-pack-install', 'data-action': 'install', onclick: () => run('install', pack.id) });
+    const remove = el('button', { type: 'button', class: 'offline-pack-remove', 'data-action': 'remove', onclick: () => run('remove', pack.id), text: tr('ui.offlinePack.remove', '移除') });
+    const status = el('p', { class: 'offline-pack-action-status', role: 'status', 'aria-atomic': 'true' });
+    const errorText = el('p', { class: 'offline-pack-error', role: 'alert' });
+    const error = el('div', { hidden: true }, errorText);
+    const card = el("li", { class: "offline-pack-item", "data-pack-id": pack.id },
       el("div", { class: "offline-pack-head" },
         el("strong", { class: "offline-pack-name", text: tr(`ui.offlinePack.pack.${pack.id}.name`, pack.name || pack.id) }),
         el("span", { class: "offline-pack-size", text: formatBytes(pack.bytes) }),
-        el("span", { class: `offline-pack-state is-${pack.state}`, text: tr(`ui.offlinePack.state.${pack.state}`, STATE_LABEL[pack.state]) }),
+        badge,
       ),
-      el("div", { class: "offline-pack-meta", text: `${pack.entries.length} 项`
-        + (pack.state === "partial" ? `，缺 ${pack.missingCount} 项（${formatBytes(pack.missingBytes)}）` : "")
-        + (pack.state === "installed" ? `，已装 ${formatBytes(pack.installedBytes)}` : "") }),
-      el("div", { class: "offline-pack-actions" },
-        el("button", {
-          type: "button",
-          class: "offline-pack-install",
-          disabled: installed || busy,
-          "data-action": "install",
-          onclick: () => run("install", pack.id),
-        }, busy ? (job && job.text ? job.text : tr("ui.offlinePack.installing", "安装中…")) : installLabel),
-        el("button", {
-          type: "button",
-          class: "offline-pack-remove",
-          disabled: pack.state === "missing" || busy,
-          "data-action": "remove",
-          onclick: () => run("remove", pack.id),
-        }, tr("ui.offlinePack.remove", "移除")),
-      ),
-      job
-        ? el("div", {
-            class: "offline-pack-progress",
-            role: "progressbar",
-            "aria-valuemin": "0",
-            "aria-valuemax": "100",
-            "aria-valuenow": String(Math.round((job.ratio || 0) * 100)),
-            text: job.text,
-          })
-        : null,
-      error
-        ? el("p", { class: "offline-pack-error", role: "alert", text: `${tr("ui.offlinePack.failed", "安装失败")}：${error}` })
-        : null,
+      meta, degradeBlock, el('div', { class: 'offline-pack-actions' }, install, remove), status, meter, error,
     );
+    const view = { card, badge, meta, degradeBlock, details, reason, reasonFull, fallback, install, remove, status, error, errorText };
+    views.set(pack.id, view);
+    list.append(card);
+    return view;
   }
 
   function render() {
     const plan = packPlan(state);
     const readiness = offlineReadiness(state);
     const installedBytes = plan.packs.reduce((n, p) => n + p.installedBytes, 0);
+    const degraded = new Map(readiness.degradations.map((item) => [item.packId, item]));
 
-    const notice = el("div", { class: "offline-pack-notice", "data-role": "offline-pack-notice" });
     const stateError = state && state.errors && state.errors._state;
-    if (stateError && stateError.reason) {
-      notice.append(el("p", {
-        class: "offline-pack-error",
-        role: "alert",
-        text: `${tr("ui.offlinePack.failed", "安装失败")}：${stateError.reason}`,
-      }));
-    }
-    if (ctx.offline === true) {
-      notice.append(el("p", { class: "offline-pack-offline-hint", text: tr("ui.offlinePack.offlineNow", "当前处于离线状态，以下能力取决于已安装的离线包。") }));
-    }
-    if (readiness.ready) {
-      notice.append(el("p", { class: "offline-pack-ready", text: tr("ui.offlinePack.allReady", "离线包齐全：断网后上述功能均可用。") }));
-    } else {
-      const list = el("ul", { class: "offline-pack-degradations" });
-      for (const item of readiness.degradations) {
-        list.append(el("li", { "data-degraded-pack": item.packId },
-          el("strong", { text: `${tr(`ui.offlinePack.pack.${item.packId}.name`, item.feature)}：` }),
-          el("span", { class: "offline-pack-degrade-reason", text: item.reason }),
-          el("span", { class: "offline-pack-degrade-fallback", text: ` → ${tr(`ui.offlinePack.degrade.${item.packId}.fallback`, item.fallback)}` }),
-        ));
+    stateErrorNode.hidden = !stateError?.reason;
+    if (stateError?.reason) setText(stateErrorNode, `${tr('ui.offlinePack.operationFailed', '操作失败')}：${stateError.reason}`);
+    readinessNode.className = readiness.ready ? 'offline-pack-ready' : 'offline-pack-offline-hint';
+    setText(readinessNode, readiness.ready ? tr('ui.offlinePack.allReady', '离线包齐全：断网后上述功能均可用。')
+      : tr('ui.offlinePack.degradedInCards', '有 {n} 个离线包未就绪，影响说明见对应卡片。').replace('{n}', String(readiness.degradations.length)));
+    setText(summary, `${tr('ui.offlinePack.installedVolume', '已装')} ${formatBytes(installedBytes)} / ${tr('ui.offlinePack.totalVolume', '总计')} ${formatBytes(plan.totalBytes)}`);
+    for (const pack of plan.packs) {
+      const view = views.get(pack.id) || createPack(pack);
+      const busy = pending?.id === pack.id;
+      const degrade = degraded.get(pack.id);
+      const error = collectError(pack.id);
+      view.card.dataset.state = pack.state;
+      view.card.setAttribute('aria-busy', String(busy));
+      view.badge.className = `offline-pack-state is-${pack.state}`;
+      setText(view.badge, tr(`ui.offlinePack.state.${pack.state}`, STATE_LABEL[pack.state]), true);
+      setText(view.meta, tr('ui.offlinePack.entries', '{n} 项').replace('{n}', String(pack.entries.length))
+        + (pack.state === 'partial' ? tr('ui.offlinePack.missingEntries', '，缺 {n} 项（{size}）').replace('{n}', String(pack.missingCount)).replace('{size}', formatBytes(pack.missingBytes)) : '')
+        + (pack.state === 'installed' ? tr('ui.offlinePack.installedBytes', '，已装 {size}').replace('{size}', formatBytes(pack.installedBytes)) : ''));
+      setText(view.install, pack.state === 'partial' ? tr('ui.offlinePack.continue', '继续安装') : tr('ui.offlinePack.install', '安装'));
+      view.install.disabled = pack.state === 'installed' || pending !== null || externalBusy;
+      view.remove.disabled = pack.state === 'missing' || pending !== null || externalBusy;
+      for (const action of ['install', 'remove']) view[action].setAttribute('aria-busy', String(busy && pending.action === action));
+      let status = '';
+      if (busy) status = pending.action === 'remove' ? tr('ui.offlinePack.removing', '移除中…') : tr('ui.offlinePack.installing', '安装中…');
+      else if (outcome?.id === pack.id && !error) {
+        if (outcome.action === 'install' && pack.state === 'installed') status = tr('ui.offlinePack.installedDone', '安装完成');
+        if (outcome.action === 'remove' && pack.state === 'missing') status = tr('ui.offlinePack.removedDone', '移除完成');
       }
-      notice.append(list);
+      setText(view.status, status, true);
+      if (degrade) {
+        const parts = [];
+        if (pack.state === 'partial') {
+          parts.push(tr('ui.offlinePack.reasonPartial', '部分安装：已装 {0}/{1} 项，缺 {2} 项（{3}）')
+            .replace('{0}', String(pack.installedCount))
+            .replace('{1}', String(pack.entries.length))
+            .replace('{2}', String(pack.missingCount))
+            .replace('{3}', formatBytes(pack.missingBytes)));
+        } else {
+          parts.push(tr('ui.offlinePack.reasonMissing', '未安装：{0} 项 / {1}')
+            .replace('{0}', String(pack.entries.length))
+            .replace('{1}', formatBytes(pack.bytes)));
+        }
+        const errInfo = state && state.errors && state.errors[pack.id];
+        if (errInfo && errInfo.reason) {
+          parts.push(tr('ui.offlinePack.reasonLastError', '上次安装失败：{0}').replace('{0}', String(errInfo.reason)));
+        }
+        const reason = tr(`ui.offlinePack.pack.${pack.id}.missing`, parts.join('；'));
+        const fallback = tr(`ui.offlinePack.degrade.${pack.id}.fallback`, tr(`ui.offlinePack.pack.${pack.id}.fallback`, degrade.fallback));
+        setText(view.reason, reason); view.reason.title = reason;
+        setText(view.reasonFull, reason); setText(view.fallback, fallback);
+      }
+      if (!degrade && view.degradeBlock.contains(document.activeElement)) {
+        const target = !view.install.disabled ? view.install : !view.remove.disabled ? view.remove : null;
+        target?.focus({ preventScroll: true });
+      }
+      show(view.degradeBlock, !!degrade);
+      if (error) {
+        const prefix = error.action === 'remove' ? tr('ui.offlinePack.removeFailed', '移除失败')
+          : error.action === 'install' ? tr('ui.offlinePack.failed', '安装失败') : tr('ui.offlinePack.operationFailed', '操作失败');
+        setText(view.errorText, `${prefix}：${error.reason}`);
+      }
+      show(view.error, !!error);
+      updateProgress(pack.id);
     }
+  }
 
-    root.replaceChildren(
-      el("header", { class: "offline-pack-header" },
-        el("h3", { class: "offline-pack-title", text: tr("ui.offlinePack.title", "离线包管理") }),
-        el("p", { class: "offline-pack-summary", text: `${tr("ui.offlinePack.installedVolume", "已装")} ${formatBytes(installedBytes)} / ${tr("ui.offlinePack.totalVolume", "总计")} ${formatBytes(plan.totalBytes)}` }),
-      ),
-      el("ul", { class: "offline-pack-list" }, PACKS.map((p) => {
-        const planned = plan.packs.find((x) => x.id === p.id);
-        return renderPack(planned);
-      })),
-      notice,
-    );
+  function updateProgress(packId) {
+    const node = progressNodes.get(packId), job = progress.get(packId);
+    if (!node) return;
+    if (job) {
+      setText(node, job.text);
+      node.setAttribute('aria-valuenow', String(Math.round(job.ratio * 100)));
+      node.setAttribute('aria-valuetext', job.text);
+      node.style.setProperty('--pack-progress', String(job.ratio));
+    }
+    show(node, !!job);
   }
 
   root.setProgress = (packId, text, ratio) => {
     if (!packId) return;
     if (text == null) progress.delete(packId);
-    else progress.set(packId, { text: String(text), ratio: Number.isFinite(ratio) ? ratio : 0 });
-    render();
+    else progress.set(packId, { text: String(text), ratio: Number.isFinite(ratio) ? Math.max(0, Math.min(1, ratio)) : 0 });
+    updateProgress(packId);
   };
 
   root.refresh = (nextState) => {
@@ -204,6 +272,8 @@ export function offlinePackPanel(ctx = {}) {
     actionError = null;
     render();
   };
+  Object.defineProperty(root, 'busy', { get: () => pending !== null || externalBusy });
+  root.setBusy = value => { if (externalBusy === !!value) return; externalBusy = !!value; render(); };
 
   render();
   return root;

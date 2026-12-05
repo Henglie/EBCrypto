@@ -10,6 +10,10 @@ import { bytesOf } from "./t813Common.js";
 
 register({
   id: "ipChecksum",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"calculate"},
+  tags: ["domain:networking","purpose:integrity","data:bytes"],
   cat: "hash",
   name: "TCP/IP 校验和",
   acceptsBytes: true,

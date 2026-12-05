@@ -26,30 +26,41 @@ export function attachOpWorkbench(workbench) {
   const splitter = workbench.querySelector('.op-splitter');
   const config = workbench.querySelector('.op-config');
   const landscape = matchMedia('(orientation: landscape)');
-  let width = 0, available = 0, actual = 0, minimum = 0, maximum = 0, drag = null;
+  let width = 0, splitterWidth = 0, available = 0, actual = 0, minimum = 0, maximum = 0, drag = null;
   const rtl = () => getComputedStyle(workbench).direction === 'rtl';
   const stop = () => {
     if (drag && splitter.hasPointerCapture(drag.id)) splitter.releasePointerCapture(drag.id);
     drag = null;
     workbench.classList.remove('is-resizing');
   };
-  function layout() {
-    width = workbench.getBoundingClientRect().width;
+  const attr = (node, name, value) => { if (node.getAttribute(name) !== value) node.setAttribute(name, value); };
+  function layout(entries) {
+    const observed = Array.isArray(entries);
+    if (observed) {
+      for (const entry of entries) {
+        const size = entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width;
+        if (entry.target === workbench) width = size;
+        else if (entry.target === splitter) splitterWidth = size;
+      }
+    } else width = workbench.getBoundingClientRect().width;
     const split = landscape.matches && getOpLayout() !== 'traditional';
-    workbench.dataset.layout = split ? 'split' : 'stack';
-    splitter.tabIndex = split ? 0 : -1;
-    splitter.setAttribute('aria-hidden', String(!split));
+    const modeChanged = workbench.dataset.layout !== (split ? 'split' : 'stack');
+    attr(workbench, 'data-layout', split ? 'split' : 'stack');
+    if (splitter.tabIndex !== (split ? 0 : -1)) splitter.tabIndex = split ? 0 : -1;
+    attr(splitter, 'aria-hidden', String(!split));
     if (!split) { stop(); return; }
-    available = Math.max(0, width - splitter.getBoundingClientRect().width);
+    if (!observed || modeChanged) splitterWidth = splitter.getBoundingClientRect().width;
+    available = Math.max(0, width - splitterWidth);
     minimum = Math.min(240, available * .3);
     maximum = available - minimum;
     actual = Math.max(minimum, Math.min(maximum, available * preferredRatio));
-    const ratio = available > 0 ? actual / available : .5;
-    workbench.style.setProperty('--op-config-fr', `${ratio}fr`);
-    workbench.style.setProperty('--op-data-fr', `${1 - ratio}fr`);
-    splitter.setAttribute('aria-valuemin', String(Math.ceil(minimum)));
-    splitter.setAttribute('aria-valuemax', String(Math.floor(maximum)));
-    splitter.setAttribute('aria-valuenow', String(Math.round(actual)));
+    const ratio = available > 0 ? Math.round(actual / available * 1e6) / 1e6 : .5;
+    for (const [name, value] of [['--op-config-fr', `${ratio}fr`], ['--op-data-fr', `${1 - ratio}fr`]]) {
+      if (workbench.style.getPropertyValue(name) !== value) workbench.style.setProperty(name, value);
+    }
+    attr(splitter, 'aria-valuemin', String(Math.ceil(minimum)));
+    attr(splitter, 'aria-valuemax', String(Math.floor(maximum)));
+    attr(splitter, 'aria-valuenow', String(Math.round(actual)));
   }
   const resize = value => { preferredRatio = Math.max(minimum, Math.min(maximum, value)) / (available || 1); saveRatio(key, preferredRatio); layout(); };
   const reset = () => { preferredRatio = .5; saveRatio(key, preferredRatio); layout(); };
@@ -85,6 +96,7 @@ export function attachOpWorkbench(workbench) {
   });
   const observer = new ResizeObserver(layout);
   observer.observe(workbench);
+  observer.observe(splitter);
   landscape.addEventListener('change', layout);
   window.addEventListener('resize', layout);
   window.addEventListener('ebctf:op-layout', layout);

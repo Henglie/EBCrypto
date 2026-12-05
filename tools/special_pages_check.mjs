@@ -35,7 +35,7 @@ async function record(id) {
   }), id);
 }
 async function openBatch() {
-  await page.locator('.io-pane-input .io-tools-more > summary').click();
+  await page.locator('.batch-open').focus();
   await page.locator('.batch-open').click(); await page.locator('.batch-panel').waitFor();
   await page.locator('.batch-panel').evaluate(async n => { await n.ready; });
 }
@@ -79,14 +79,13 @@ try {
   await first.locator('button[title="展开编辑"]').click(); await page.locator('.exp-textarea').fill('2,3,2');
   await page.locator('.exp-save').click(); await page.locator('.exp-dialog').waitFor({ state: 'detached' });
   check(await page.locator('#fld_residues').textContent() === '2,3,2', 'expanded field saves into the correct target');
-  check(await page.locator('.io-swap').isDisabled() && await page.locator('.io-chain').isDisabled(), 'structured fields have no invalid swap/chain target');
-  await page.locator('.io-pane-output .io-tools-more > summary').click();
-  await page.locator('.io-pane-output button[title="展开编辑"]').click();
+  check(await page.locator('.io-chain').isDisabled(), 'structured fields have no invalid chain target');
+  const outputLauncher = page.locator('.io-pane-output button[title="展开编辑"]');
+  await outputLauncher.focus(); await outputLauncher.click();
   check(await page.locator('.exp-textarea').evaluate(n => n.readOnly) && await page.locator('.exp-save').count() === 0, 'expanded result is read-only and has no writeback action');
   await page.keyboard.press('Escape'); await page.locator('.exp-dialog').waitFor({ state: 'detached' });
-  check(await page.locator('.io-pane-output .io-tools-more > summary').evaluate(n => n === document.activeElement), 'expanded result returns focus to its visible launcher');
-  await page.locator('.io-pane-output .io-tools-more > summary').click();
-  await page.locator('.io-pane-output button[title="展开编辑"]').click();
+  check(await outputLauncher.evaluate(n => n === document.activeElement && n.getBoundingClientRect().width > 0), 'expanded result returns focus to its visible launcher');
+  await outputLauncher.click();
   await clearAll(); await page.locator('.exp-dialog').waitFor({ state: 'detached' });
   check(await page.locator('#ioOut').textContent() === '', 'global clear dismisses expanded result snapshots');
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true,
@@ -134,12 +133,21 @@ try {
         const area = n.querySelector('.io-area'), head = n.querySelector('.io-pane-head');
         const box = area.getBoundingClientRect(), toolbar = head.getBoundingClientRect();
         const padding = parseFloat(getComputedStyle(area).paddingTop);
-        const tools = [...head.querySelectorAll(':scope > .io-pane-tools > button, :scope > .io-pane-tools > details > summary')]
-          .filter(n => n.getBoundingClientRect().width);
-        return !n.querySelector('.et-toolbar') && tools.every(n => {
-          const r = n.getBoundingClientRect(); return r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom;
-        }) && toolbar.bottom <= box.top + padding && head.closest('.io-editor-frame') === area.parentElement;
+        const tools = head.querySelector(':scope > .io-pane-tools'), r = tools.getBoundingClientRect();
+        const buttons = [...tools.querySelectorAll('button')];
+        return !n.querySelector('.et-toolbar, .io-tools-more') && buttons.every(n => n.getBoundingClientRect().width >= 32)
+          && r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom
+          && toolbar.bottom <= box.top + padding && head.closest('.io-editor-frame') === area.parentElement;
       }), `${label}: ${selector} tools remain inside the editor without overlapping text`);
+      const buttons = page.locator(selector + ' .io-pane-tools button');
+      check(await buttons.count() === (selector.includes('input') ? 11 : 6), `${label}: ${selector} retains every action without duplicate/hidden launchers`);
+      for (const button of await buttons.all()) {
+        await button.focus();
+        check(await button.evaluate(n => {
+          const a = n.getBoundingClientRect(), b = n.closest('.io-pane-tools').getBoundingClientRect();
+          return n === document.activeElement && a.left >= b.left - 1 && a.right <= b.right + 1;
+        }), `${label}: each tool is keyboard-scrollable into its bounded toolbar`);
+      }
     }
     check(await page.locator('.recipe-input-block .io-editor-frame > .io-pane-head > .io-pane-tools > button[title="载入文件到链头"]').count() === 1,
       `${label}: chain-head upload uses the same embedded toolbar`);
@@ -182,8 +190,10 @@ try {
   const [recipeDownload] = await Promise.all([page.waitForEvent('download'), page.locator('.recipe-output-block button[title="导出为文件"]').click()]);
   const recipeStream = await recipeDownload.createReadStream(), recipeData = []; for await (const chunk of recipeStream) recipeData.push(chunk);
   check(Buffer.concat(recipeData).toString() === 'QQ==\nQg==', 'embedded output export preserves the final result');
-  await page.locator('.recipe-output-block .io-tools-more > summary').click();
-  await page.locator('.recipe-output-block button[title="展开编辑"]').click();
+  const recipeExpand = page.locator('.recipe-output-block button[title="展开编辑"]');
+  const recipeMore = page.locator('.recipe-output-block .io-tools-more > summary');
+  if (!await recipeExpand.isVisible() && await recipeMore.isVisible()) await recipeMore.click();
+  await recipeExpand.focus(); await recipeExpand.click();
   check(await page.locator('.exp-textarea').evaluate(n => n.readOnly), 'embedded result expansion remains read-only');
   await page.keyboard.press('Escape'); await page.locator('.exp-dialog').waitFor({ state: 'detached' });
   await page.setViewportSize({ width: 320, height: 844 }); await fit('recipe mobile'); await recipeToolsFit('mobile'); await shot('recipe-mobile');
@@ -241,6 +251,20 @@ try {
   check(steg.meta.special.file.size === png.length && steg.meta.special.secondFile.size === png.length, 'both original files survive reload');
   await fit('StegSolve desktop'); await shot('stegsolve-desktop');
   await page.setViewportSize({ width: 320, height: 844 }); await fit('StegSolve mobile'); await shot('stegsolve-mobile');
+  await page.locator('.sspage-toolbar button').filter({ hasText: '帧/通道总览' }).click();
+  await page.locator('.sspage-gallery-overlay').waitFor(); await settle();
+  check((await page.locator('.sspage-gallery-tab').first().textContent()).includes('(1)'), 'gallery frame tab counts source frames');
+  await page.locator('.sspage-gallery-tab').nth(1).click(); await settle();
+  check(await page.locator('.sspage-gallery-cell').count() === 42, 'gallery lists all 42 channel transforms');
+  const [galleryZip] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('.sspage-gallery-actions button').first().click(),
+  ]);
+  let galleryZipBytes = 0;
+  const galleryStream = await galleryZip.createReadStream();
+  for await (const chunk of galleryStream) galleryZipBytes += chunk.length;
+  check(galleryZipBytes > 1000 && /stegsolve_frames_channels\.zip$/.test(galleryZip.suggestedFilename()), 'frames/channels batch export downloads a ZIP');
+  await page.keyboard.press('Escape'); await page.locator('.sspage-gallery-overlay').waitFor({ state: 'detached' });
   await clearAll();
   check(await page.locator('.sspage-drop').isVisible(), 'global clear removes canvas input');
   await page.evaluate(() => {
@@ -262,10 +286,10 @@ try {
     }) });
   }, pngData);
   await go('op/uiResultFixture'); await page.locator('.io-actions .primary').click(); await page.locator('.io-out-file-row').first().waitFor();
-  check(await page.locator('.io-out-file-row').count() === 2 && await page.locator('.io-out-file-preview').count() === 0, 'multiple products start as compact file rows');
+  check(await page.locator('.io-out-file-row').count() === 2 && await page.locator('.io-out-preview-img').count() === 1, 'multiple products show image preview inline and compact rows');
   check(await page.locator('#ioOut').evaluate(n => n.scrollHeight > n.clientHeight), 'long report scrolls inside its output editor');
-  await page.locator('.io-out-file-row details > summary').click(); await page.locator('.io-out-file-preview').waitFor();
-  check(await page.locator('.io-out-file-preview').evaluate(n => n.naturalWidth === 32), 'file preview is loaded on demand');
+  await page.waitForFunction(() => { const img = document.querySelector('.io-out-preview-img'); return img && img.complete && img.naturalWidth > 0; });
+  check(await page.locator('.io-out-preview-img').evaluate(n => n.naturalWidth === 32), 'image file preview renders inline without download');
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('.io-out-file-row').last().getByRole('button').click()]);
   const stream = await download.createReadStream(), chunks = []; for await (const chunk of stream) chunks.push(chunk);
   check(Buffer.concat(chunks).toString() === 'exact result', 'file-list download preserves exact bytes');

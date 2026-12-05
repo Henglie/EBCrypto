@@ -8,11 +8,12 @@
  *   → 动画中途打断/反向永不跳变、永不重播，天然可连点。
  *
  * API：
- *   HLSpring.to(el, {x, y, scale, opacity}, presetOrOpts) → handle { stop() }
+ *   HLSpring.to(el, {x, y, scale, opacity, width?}, presetOrOpts) → handle { stop() }
  *       presetOrOpts：字符串（见 PRESETS）或对象
  *       { stiffness, damping } / { stiffness, dampingRatio, mass=1, onRest(el) }
  *       onRest：全部属性到达目标并静止后回调（用于关闭动画后 display:none）。
- *   HLSpring.set(el, {x, y, scale, opacity})   直设状态+样式（初始化/减动效路径）
+ *   HLSpring.set(el, {x, y, scale, opacity, width?})   直设状态+样式（初始化/减动效路径）
+ *       width 仅用于绝对定位的空指示器，与 x 同步；不用于文字或模态内容。
  *   HLSpring.impulse(el, {x?: Δv, y?: Δv})     注入速度（切页「推入」感、连点蓄能）
  *   HLSpring.stop(el)                          停在当前位置（清速度，保留值）
  *   HLSpring.presets                            参数组（只读引用）
@@ -53,10 +54,10 @@
                                                    // 因半隐式欧拉数值阻尼 c+k·dt/2，名义值须更弹）
   };
 
-  var PROPS = ["x", "y", "scale", "opacity"];
-  var START = { x: 0, y: 0, scale: 1, opacity: 1 };
-  var EPS =   { x: 0.1, y: 0.1, scale: 0.001, opacity: 0.001 }; // 位移阈值：px / 无量纲
-  var VSTOP = { x: 2, y: 2, scale: 0.02, opacity: 0.02 };       // 速度阈值：单位/秒（收紧避免吞过冲尾段）
+  var PROPS = ["x", "y", "scale", "opacity", "width"];
+  var START = { x: 0, y: 0, scale: 1, opacity: 1, width: 0 };
+  var EPS =   { x: 0.1, y: 0.1, scale: 0.001, opacity: 0.001, width: 0.1 }; // 位移阈值：px / 无量纲
+  var VSTOP = { x: 2, y: 2, scale: 0.02, opacity: 0.02, width: 2 };       // 速度阈值：单位/秒（收紧避免吞过冲尾段）
 
   var states = new WeakMap();   // el → 状态（含每属性 {v, t, vel}）
   var running = new Set();      // 有活弹簧的元素
@@ -90,6 +91,8 @@
     el.style.transform = "translate(" + rnd(st.x.v) + "px," + rnd(st.y.v) + "px) scale(" +
       st.scale.v.toFixed(4) + ")";
     el.style.opacity = st.opacity.v.toFixed(4);
+    // Width is opt-in for an empty indicator; text and modal geometry stay intact.
+    if (st.width.enabled) el.style.width = Math.max(0, st.width.v).toFixed(2) + "px";
   }
   function rnd(n) { return Math.round(n * 100) / 100; }
 
@@ -100,7 +103,7 @@
     st.cfg = cfg;
     if (target) for (var i = 0; i < PROPS.length; i++) {
       var p = PROPS[i];
-      if (p in target) st[p].t = target[p];
+      if (p in target) { st[p].t = target[p]; st[p].enabled = true; }
     }
     if (global.document && document.documentElement.classList.contains("reduce-motion")) {
       set(el, target);                       // 减动效：直切终值
@@ -117,7 +120,7 @@
     var st = state(el);
     if (values) for (var i = 0; i < PROPS.length; i++) {
       var p = PROPS[i];
-      if (p in values) { st[p].v = values[p]; st[p].t = values[p]; st[p].vel = 0; }
+      if (p in values) { st[p].v = values[p]; st[p].t = values[p]; st[p].vel = 0; st[p].enabled = true; }
     }
     apply(el, st);
     running.delete(el);

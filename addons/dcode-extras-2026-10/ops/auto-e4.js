@@ -921,3 +921,25 @@ export const COVERAGE_STATS = (() => {
     unique: { implemented: uniq.implemented.size, mapped: uniq.mapped.size, blocked: uniq.blocked.size },
   };
 })();
+
+// Operation semantic metadata declarations (v1, metadata only).
+const __opSemantics = Object.freeze({
+  "e4-alphuck": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"encode":"encode","decode":"simulate"},"tags":["domain:recreation","purpose:transformation"]},
+  "e4-binaryfuck": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"encode":"encode","decode":"simulate"},"tags":["domain:recreation","purpose:transformation"]},
+  "e4-charabia": {"metadataVersion":1,"actionKind":"codec","actionVerbs":{"encode":"encode","decode":"decode"},"tags":["domain:linguistics","purpose:transformation","data:text"]},
+  "e4-codabar": {"metadataVersion":1,"actionKind":"codec","actionVerbs":{"encode":"encode","decode":"decode"},"tags":["domain:information","purpose:transformation","data:text"]},
+  "e4-code93": {"metadataVersion":1,"actionKind":"codec","actionVerbs":{"encode":"encode","decode":"decode"},"tags":["domain:information","purpose:transformation","data:text"]},
+  "e4-crypt": {"metadataVersion":1,"actionKind":"hash","actionVerbs":{"run":"hash"},"tags":["domain:cryptography","purpose:integrity","math:numbertheory"]},
+  "e4-digrafid": {"metadataVersion":1,"actionKind":"cipher","actionVerbs":{"encode":"encrypt","decode":"decrypt"},"tags":["domain:cryptography","purpose:confidentiality"]},
+  "e4-geek": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"parse"},"tags":["domain:recreation","purpose:analysis","data:text"]},
+  "e4-pairs": {"metadataVersion":1,"actionKind":"generate","actionVerbs":{"run":"construct"},"tags":["domain:recreation","purpose:generation"]},
+  "e4-pikalang": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"encode":"encode","decode":"simulate"},"tags":["domain:recreation","purpose:transformation"]},
+  "e4-postal-fr": {"metadataVersion":1,"actionKind":"codec","actionVerbs":{"encode":"encode","decode":"decode"},"tags":["domain:information","purpose:transformation","data:text"]},
+  "e4-reversefuck": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"encode":"encode","decode":"simulate"},"tags":["domain:recreation","purpose:transformation"]},
+  "e4-trevanion": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"extract"},"tags":["domain:cryptography","purpose:transformation","data:text"]},
+});
+for (const __op of OPS) {
+  const __short = String(__op.id || "").replace(/^dcode-extras-2026-10\//, "");
+  const __d = __opSemantics[__short];
+  if (__d) Object.assign(__op, __d);
+}

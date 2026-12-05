@@ -146,6 +146,10 @@ function qrFormatBruteOp(text) {
 
 register({
   id: "qrFormatBrute",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:analysis","data:image","purpose:recovery"],
   family: "qr",
   familyLabel: "formatBrute",
   cat: "image",

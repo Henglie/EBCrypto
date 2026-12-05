@@ -388,3 +388,20 @@ export const OPS = [
       return String(t).replace(/([bcdfghjklmnpqrstvwxz])av(?=[aeiouy])/gi, "$1");
     }, [SEL("dir", "方向", "enc", [{ value: "enc", label: "编码" }, { value: "dec", label: "解码" }])]),
 ];
+
+// Operation semantic metadata declarations (v1, metadata only).
+const __opSemantics = Object.freeze({
+  "txt-setops": {"metadataVersion":1,"actionKind":"compare","actionVerbs":{"run":"compare"},"tags":["domain:information","purpose:comparison","data:text"]},
+  "txt-sortchars": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"convert"},"tags":["domain:information","purpose:transformation","data:text"]},
+  "txt-sortlist": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"convert"},"tags":["domain:information","purpose:transformation","data:text"]},
+  "txt-typoglycemia": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"convert"},"tags":["domain:linguistics","purpose:transformation","data:text"]},
+  "txt-typos": {"metadataVersion":1,"actionKind":"generate","actionVerbs":{"run":"generate"},"tags":["domain:linguistics","purpose:generation","data:text"]},
+  "txt-updown": {"metadataVersion":1,"actionKind":"codec","actionVerbs":{"encode":"encode","decode":"decode"},"tags":["domain:recreation","purpose:transformation","data:text"]},
+  "txt-wordpyramid": {"metadataVersion":1,"actionKind":"generate","actionVerbs":{"run":"construct"},"tags":["domain:linguistics","purpose:generation","data:text"]},
+  "txt-zeropad": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"encode"},"tags":["domain:mathematics","purpose:transformation","data:text"],"actionModes":[{"when":{"dir":"pad"},"verbs":{"run":"encode"}},{"when":{"dir":"strip"},"verbs":{"run":"decode"}}]},
+});
+for (const __op of OPS) {
+  const __short = String(__op.id || "").replace(/^dcode-extras-2026-10\//, "");
+  const __d = __opSemantics[__short];
+  if (__d) Object.assign(__op, __d);
+}

@@ -10,6 +10,10 @@ import { bytesOf, bytesToLatin1 } from "./t813Common.js";
 
 register({
   id: "stripTcp",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"extract"},
+  tags: ["domain:networking","purpose:inspection","data:bytes"],
   cat: "forensic",
   name: "剥离 TCP 头",
   acceptsBytes: true,

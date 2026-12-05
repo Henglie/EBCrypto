@@ -24,7 +24,10 @@
  *       endpoint/auth/length/format，输出「状态报告 + 随机数」文本。
  */
 import { register } from "./registry.js";
-import { randomBytes, setRandConfig, getRandConfig, isServerReady, warmupServer } from "./randSource.js";
+import {
+  randomBytes, setRandConfig, getRandConfig, isServerReady, warmupServer,
+  beginRandExecutionContext, endRandExecutionContext,
+} from "./randSource.js";
 import { RAND_SERVER_MAX_BYTES, RAND_SERVER_DEFAULT_BYTES } from "./randServer.js";
 
 /** 档位中文标签（op 输出报告用；op 名称/描述的 i18n 由 i18n 侧落 op.randomSecure.* 键）。 */
@@ -79,7 +82,7 @@ function delimChar(name) {
   }
 }
 
-function randomIntegers(p) {
+function integerRequest(p) {
   const count = Math.max(1, Math.min(10000, Math.floor(Number(p && p.count) || 1)));
   const min = Math.ceil(Number(p && p.min != null ? p.min : 0));
   const max = Math.floor(Number(p && p.max != null ? p.max : 99));
@@ -91,16 +94,24 @@ function randomIntegers(p) {
   const range = BigInt(max) - minBig + 1n;
   if (range > MAX53) throw new Error("Range between Min and Max cannot be larger than `2^53`");
 
+  return { count, minBig, range };
+}
+
+function randomIntegers(p, request = integerRequest(p)) {
+  const { count, minBig, range } = request;
   const threshold = MAX53 - (MAX53 % range);
   const output = [];
   for (let i = 0; i < count; i++) {
     let v;
-    do {
+    let accepted = false;
+    for (let attempt = 0; attempt < 256; attempt++) {
       const buf = randomBytes(7);
       v = 0n;
       for (const b of buf) v = (v << 8n) | BigInt(b);
       v &= MAX53;
-    } while (v >= threshold);
+      if (v < threshold) { accepted = true; break; }
+    }
+    if (!accepted) throw new Error("Random integer rejection budget exhausted (256 attempts)");
     output.push(minBig + (v % range));
   }
 
@@ -111,8 +122,55 @@ function randomIntegers(p) {
   return vals.join(delim);
 }
 
+async function randomSecureRun(_text, p) {
+  const req = (p && p.mode) || "inherit";
+  // 显式档位 → 切换全局配置（inherit = 不改动，仅查看）。
+  if (req !== "inherit") {
+    setRandConfig({ mode: req, seed: p && p.seed, endpoint: p && p.endpoint, auth: p && p.auth });
+  }
+  const cfg = getRandConfig();
+  if (p && p.genMode === "integers") {
+    const request = integerRequest(p);
+    if (req !== "inherit" && cfg.mode === "server") {
+      const required = request.count * 7;
+      if (required > RAND_SERVER_MAX_BYTES) throw new Error("服务器整数请求超出单次随机池容量（最多146个）；Server integer request exceeds the single-pool capacity (maximum 146)");
+      await warmupServer({ count: Math.max(RAND_SERVER_DEFAULT_BYTES, required) });
+    }
+    return randomIntegers(p, request);
+  }
+  const len = clampLen(p && p.length);
+  const fmt = (p && p.format) === "base64" ? "base64" : "hex";
+
+  const lines = [
+    "当前档位：" + cfg.mode + " —— " + (MODE_LABEL[cfg.mode] || "未知档位"),
+    "随机源状态：" + sourceStatus(cfg),
+    "请求：" + len + " 字节 · 输出格式 " + fmt,
+    req === "inherit" ? "本次未修改档位（mode=inherit，仅查看）" : "已切换档位 → " + cfg.mode,
+  ];
+
+  let out;
+  try {
+    if (req !== "inherit" && cfg.mode === "server") {
+      // op 参数显式选了 server 档——本 op 的 setRandConfig 已使预取池失效，
+      // 先取数一次填池（用户在本 op 参数中自填 endpoint 即为主动配置的联网），
+      // 再同步消费；失败显式抛错（底层原因如实呈现），绝不回落。
+      // mode=inherit 时不在此取数：UI 运行前钩子（main.js convert）已取一次，避免重复请求。
+      await warmupServer({ count: Math.max(1, Math.min(RAND_SERVER_MAX_BYTES, len || RAND_SERVER_DEFAULT_BYTES)) });
+    }
+    out = randomBytes(len);
+  } catch (e) {
+    // 禁静默降级：取不到随机数 → 明确呈现底层原因（不回落、不返回弱随机）。
+    return lines.join("\n") + "\n\n✗ 取随机数失败：" + ((e && e.message) || String(e));
+  }
+  const body = fmt === "base64" ? bytesToB64(out) : bytesToHex(out);
+  return lines.join("\n") + "\n\n" + body;
+}
+
 register({
   id: "randomSecure", cat: "radix", name: "增强随机安全",
+  metadataVersion: 1, actionKind: 'generate', actionVerbs: { run: 'generateBytes' },
+  actionModes: [{ when: { genMode: 'integers' }, verbs: { run: 'generateIntegers' } }],
+  tags: ['purpose:random-generation', 'data:bytes'],
   desc: "查看 / 切换随机源档位、查看随机源状态、按指定长度取随机数（hex/base64）",
   params: [
     { key: "mode", label: "档位", type: "select", default: "inherit",
@@ -154,39 +212,13 @@ register({
         { value: "base64", label: "Base64" },
       ] },
   ],
-  run: async (_text, p) => {
-    const req = (p && p.mode) || "inherit";
-    // 显式档位 → 切换全局配置（inherit = 不改动，仅查看）。
-    if (req !== "inherit") {
-      setRandConfig({ mode: req, seed: p && p.seed, endpoint: p && p.endpoint, auth: p && p.auth });
-    }
-    if (p && p.genMode === "integers") return randomIntegers(p);
-    const cfg = getRandConfig();
-    const len = clampLen(p && p.length);
-    const fmt = (p && p.format) === "base64" ? "base64" : "hex";
-
-    const lines = [
-      "当前档位：" + cfg.mode + " —— " + (MODE_LABEL[cfg.mode] || "未知档位"),
-      "随机源状态：" + sourceStatus(cfg),
-      "请求：" + len + " 字节 · 输出格式 " + fmt,
-      req === "inherit" ? "本次未修改档位（mode=inherit，仅查看）" : "已切换档位 → " + cfg.mode,
-    ];
-
-    let out;
+  run: async (text, p) => {
+    // op 执行上下文：期间 setRandConfig 只改内存，绝不触发 UI 持久化。
+    beginRandExecutionContext();
     try {
-      if (req !== "inherit" && cfg.mode === "server") {
-        // op 参数显式选了 server 档——本 op 的 setRandConfig 已使预取池失效，
-        // 先取数一次填池（用户在本 op 参数中自填 endpoint 即为主动配置的联网），
-        // 再同步消费；失败显式抛错（底层原因如实呈现），绝不回落。
-        // mode=inherit 时不在此取数：UI 运行前钩子（main.js convert）已取一次，避免重复请求。
-        await warmupServer({ count: Math.max(1, Math.min(RAND_SERVER_MAX_BYTES, len || RAND_SERVER_DEFAULT_BYTES)) });
-      }
-      out = randomBytes(len);
-    } catch (e) {
-      // 禁静默降级：取不到随机数 → 明确呈现底层原因（不回落、不返回弱随机）。
-      return lines.join("\n") + "\n\n✗ 取随机数失败：" + ((e && e.message) || String(e));
+      return await randomSecureRun(text, p);
+    } finally {
+      endRandExecutionContext();
     }
-    const body = fmt === "base64" ? bytesToB64(out) : bytesToHex(out);
-    return lines.join("\n") + "\n\n" + body;
   },
 });

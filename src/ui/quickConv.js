@@ -70,17 +70,20 @@ function toast(msg) {
 }
 function isZh() {
   try {
+    if (typeof window !== "undefined" && typeof window.__ebctfIsCnBase === "function") return window.__ebctfIsCnBase();
     return (document.documentElement.getAttribute("lang") || "zh").toLowerCase().startsWith("zh");
   } catch { return true; }
 }
-// 单位的次要说明名：中文界面给中文名，其余语言给英文名（不让中文漏进其他语言）
+// 单位的次要说明名：中文/民族语言给中文名，其余国际语言给英文名（不让中文漏进其他语言）
 function unitAlt(x) {
   return isZh() ? x.zh : x.en;
 }
-// 分类 chip 标签：中文界面走 i18n/兜底；非中文优先用分类自带 en（新分类 i18n 未并入时防中文泄漏）
+// 分类 chip 标签：优先走 20 语言 i18n；缺 key 时按中文基底/英文兜底
 function catLabel(c) {
-  if (isZh()) return tt("ui.qc.cat." + c.id);
-  return c.en || tt("ui.qc.cat." + c.id);
+  const k = "ui.qc.cat." + c.id;
+  const v = tt(k);
+  if (v && v !== k && v !== QC_FALLBACK[k]) return v;
+  return isZh() ? (QC_FALLBACK[k] || c.en || c.id) : (c.en || v || c.id);
 }
 // 面板内小节标题（内联样式，不新增 app.css 类）
 function blockTitle(text) {
@@ -133,7 +136,7 @@ const QC_FALLBACK = {
   "ui.qc.bytesBE": "字节（大端）",
   "ui.qc.bytesLE": "字节（小端）",
   "ui.qc.bitmap": "位视图（点格子翻转该位）",
-  "ui.qc.bitmapWide": "字宽超过 64 位，位视图已隐藏（格子太多反而看不清）。",
+  "ui.qc.bitmapWide": "字宽超过 256 位，位视图已隐藏（格子太多反而看不清）。",
   "ui.qc.expr": "表达式",
   "ui.qc.exprPlaceholder": "如 0x401000 + 0x1234、1 << 31、rotl(0x80000000, 1)、~0 & 0xFF",
   "ui.qc.eval": "求值",
@@ -518,7 +521,7 @@ function renderBits() {
   }
   R.bitWidth = S.width; R.bitButtons = [];
   R.bitsWrap.innerHTML = "";
-  if (S.width > 64) {
+  if (S.width > 256) {
     R.bitsWrap.append(el("div", { class: "qc-hint" }, tt("ui.qc.bitmapWide")));
     return;
   }

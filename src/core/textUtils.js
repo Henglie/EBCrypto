@@ -601,11 +601,92 @@ function toKebabCaseOp(input, p) {
 // ============================================================
 // 21. Count occurrences — 照抄 operations/CountOccurrences.mjs（toggleString → mode+search）
 // ============================================================
+// 编译前结构检查：拒绝会导致灾难性回溯（ReDoS）的危险嵌套量词。
+// 判据：分组内已含可变长度量词（* / + / ? / {m,n} / {m,}），又被 * / + / {m,} 修饰，
+// 或又被大上界 {m,n} 修饰；显式预算 1000 次分组展开。正常正则不受影响。
+function readRegexQuantifier(pattern, i) {
+  const ch = pattern[i];
+  if (ch === "*" || ch === "+") return { end: i + 1, kind: "unbounded", max: Infinity };
+  if (ch === "?") return { end: i + 1, kind: "variable", max: 1 };
+  if (ch === "{") {
+    const m = /^\{(\d+)(?:,(\d*))?\}/.exec(pattern.slice(i));
+    if (!m) return null;
+    const lo = Number(m[1]);
+    let end = i + m[0].length;
+    if (m[2] === undefined) return { end, kind: "exact", max: lo };
+    if (m[2] === "") return { end, kind: "unbounded", max: Infinity };
+    const hi = Number(m[2]);
+    return { end, kind: hi === lo ? "exact" : "variable", max: hi };
+  }
+  return null;
+}
+function assertSafeCountRegex(pattern) {
+  const newFrame = (start) => ({ varLen: false, altStart: start, alts: [] });
+  const stack = [newFrame(0)];
+  let i = 0, inClass = false;
+  while (i < pattern.length) {
+    const ch = pattern[i];
+    const frame = stack[stack.length - 1];
+    if (ch === "\\") { i += 2; continue; }
+    if (inClass) {
+      if (ch === "]") inClass = false;
+      i++;
+      continue;
+    }
+    if (ch === "[") { inClass = true; i++; continue; }
+    if (ch === "(") {
+      let skip = 1;
+      if (pattern[i + 1] === "?") {
+        if (pattern[i + 2] === "<" && pattern[i + 3] !== "=" && pattern[i + 3] !== "!") {
+          const close = pattern.indexOf(">", i + 3);
+          skip = close === -1 ? 2 : close + 1 - i;
+        } else {
+          skip = pattern[i + 2] === "<" ? 4 : 3;
+        }
+      }
+      stack.push({ varLen: false });
+      i += skip;
+      continue;
+    }
+    if (ch === ")") {
+      if (stack.length > 1) {
+        const inner = stack.pop();
+        let q = readRegexQuantifier(pattern, i + 1);
+        if (q) {
+          if (pattern[q.end] === "?") q = { ...q, end: q.end + 1 }; // lazy/possessive 后缀
+          if (inner.varLen && q.kind === "unbounded") {
+            throw new Error("countOccurrences: 正则含危险嵌套量词（分组内已有可变长度量词，又被 * / + / {m,} 修饰），可能触发灾难性回溯（ReDoS），已拒绝。请改写正则或改用简单字符串模式。");
+          }
+          if (inner.varLen && q.kind === "variable" && q.max > 1000) {
+            throw new Error("countOccurrences: 正则含危险嵌套量词（分组内可变长度，又被大上界 {m,n} 修饰，展开预算超过 1000），可能触发灾难性回溯（ReDoS），已拒绝。请缩小上界或改写正则。");
+          }
+          const parent = stack[stack.length - 1];
+          parent.varLen = parent.varLen || inner.varLen || q.kind !== "exact";
+          i = q.end;
+          continue;
+        }
+        const parent = stack[stack.length - 1];
+        parent.varLen = parent.varLen || inner.varLen;
+      }
+      i++;
+      continue;
+    }
+    const q = readRegexQuantifier(pattern, i);
+    if (q) {
+      if (q.kind !== "exact") stack[stack.length - 1].varLen = true;
+      i = q.end;
+      if (pattern[i] === "?") i++;
+      continue;
+    }
+    i++;
+  }
+}
 function countOccurrencesOp(input, p) {
   p = p || {};
   const search = p.search == null ? "" : String(p.search);
   const type = p.mode || "Simple string";
   if (type === "Regex" && search) {
+    assertSafeCountRegex(search);
     try {
       const regex = new RegExp(search, "gi");
       const matches = String(input).match(regex);
@@ -986,7 +1067,11 @@ function fileTree(input, p) {
 // ============================================================
 const TEXT_UTILS_OPS = [
   {
-    id: "textSort", cat: "text", sourceFile: SRC,
+    id: "textSort",
+    metadataVersion: 1,
+    actionKind: "transform",
+    actionVerbs: {"run":"convert"},
+    tags: ["domain:text","purpose:formatting","data:text"], cat: "textProcessing", sourceFile: SRC,
     name: "排序 (Sort)", desc: "按分隔符排序（字母大小写敏感/不敏感、IP、数值、16 进制数值、长度；可倒序）",
     params: [
       { key: "delim", label: "分隔符", type: "select", default: "Line feed", options: INPUT_DELIM_OPTIONS },
@@ -1003,7 +1088,11 @@ const TEXT_UTILS_OPS = [
     run: textSort,
   },
   {
-    id: "textUnique", cat: "text", sourceFile: SRC,
+    id: "textUnique",
+    metadataVersion: 1,
+    actionKind: "transform",
+    actionVerbs: {"run":"convert"},
+    tags: ["domain:text","purpose:conversion","data:text"], cat: "textProcessing", sourceFile: SRC,
     name: "去重 (Unique)", desc: "按分隔符保序去重；可选显示每项出现次数",
     params: [
       { key: "delim", label: "分隔符", type: "select", default: "Line feed", options: INPUT_DELIM_OPTIONS },
@@ -1012,7 +1101,11 @@ const TEXT_UTILS_OPS = [
     run: textUnique,
   },
   {
-    id: "textSplit", cat: "text", sourceFile: SRC,
+    id: "textSplit",
+    metadataVersion: 1,
+    actionKind: "transform",
+    actionVerbs: {"run":"convert"},
+    tags: ["domain:text","purpose:editing","data:text"], cat: "textProcessing", sourceFile: SRC,
     name: "拆分/重组 (Split)", desc: "按拆分分隔符切开，再用连接分隔符拼回（支持 \\n \\t \\xHH 转义）",
     params: [
       { key: "splitDelim", label: "拆分分隔符", type: "text", default: "," },
@@ -1021,7 +1114,11 @@ const TEXT_UTILS_OPS = [
     run: textSplit,
   },
   {
-    id: "textHead", cat: "text", sourceFile: SRC,
+    id: "textHead",
+    metadataVersion: 1,
+    actionKind: "transform",
+    actionVerbs: {"run":"extract"},
+    tags: ["domain:text","purpose:editing","data:text"], cat: "textProcessing", sourceFile: SRC,
     name: "取前 N 项 (Head)", desc: "按分隔符取前 N 项（N 为负则保留除末尾 |N| 项外的全部）",
     params: [
       { key: "delim", label: "分隔符", type: "select", default: "Line feed", options: INPUT_DELIM_OPTIONS },
@@ -1030,7 +1127,11 @@ const TEXT_UTILS_OPS = [
     run: textHead,
   },
   {
-    id: "textTail", cat: "text", sourceFile: SRC,
+    id: "textTail",
+    metadataVersion: 1,
+    actionKind: "transform",
+    actionVerbs: {"run":"extract"},
+    tags: ["domain:text","purpose:conversion","data:text"], cat: "textProcessing", sourceFile: SRC,
     name: "取后 N 项 (Tail)", desc: "按分隔符取后 N 项（N 为负则跳过前 |N| 项）",
     params: [
       { key: "delim", label: "分隔符", type: "select", default: "Line feed", options: INPUT_DELIM_OPTIONS },
@@ -1039,7 +1140,11 @@ const TEXT_UTILS_OPS = [
     run: textTail,
   },
   {
-    id: "takeNthBytes", cat: "text", sourceFile: SRC, acceptsBytes: true,
+    id: "takeNthBytes",
+    metadataVersion: 1,
+    actionKind: "transform",
+    actionVerbs: {"run":"convert"},
+    tags: ["domain:text","purpose:editing","data:bytes"], cat: "textProcessing", sourceFile: SRC, acceptsBytes: true,
     name: "每隔 N 字节取样 (Take nth bytes)", desc: "从起始位置起每隔 N 字节取 1 字节（可逐行应用）",
     params: [
       { key: "every", label: "每隔", type: "number", default: 4 },
@@ -1049,7 +1154,11 @@ const TEXT_UTILS_OPS = [
     run: takeNthBytes,
   },
   {
-    id: "dropBytes", cat: "text", sourceFile: SRC, acceptsBytes: true,
+    id: "dropBytes",
+    metadataVersion: 1,
+    actionKind: "transform",
+    actionVerbs: {"run":"convert"},
+    tags: ["domain:text","purpose:editing","data:bytes"], cat: "textProcessing", sourceFile: SRC, acceptsBytes: true,
     name: "删除字节 (Drop bytes)", desc: "从 Start 起切掉 Length 个字节（支持负值；可逐行应用）",
     params: [
       { key: "start", label: "起始位置", type: "number", default: 0 },
@@ -1059,7 +1168,11 @@ const TEXT_UTILS_OPS = [
     run: dropBytes,
   },
   {
-    id: "dropNthBytes", cat: "text", sourceFile: SRC, acceptsBytes: true,
+    id: "dropNthBytes",
+    metadataVersion: 1,
+    actionKind: "transform",
+    actionVerbs: {"run":"convert"},
+    tags: ["domain:text","purpose:editing","data:bytes"], cat: "textProcessing", sourceFile: SRC, acceptsBytes: true,
     name: "每隔 N 字节删除 (Drop nth bytes)", desc: "从起始位置起每隔 N 字节删 1 字节（可逐行应用）",
     params: [
       { key: "every", label: "每隔", type: "number", default: 4 },
@@ -1069,7 +1182,11 @@ const TEXT_UTILS_OPS = [
     run: dropNthBytes,
   },
   {
-    id: "removeWhitespace", cat: "text", sourceFile: SRC,
+    id: "removeWhitespace",
+    metadataVersion: 1,
+    actionKind: "transform",
+    actionVerbs: {"run":"convert"},
+    tags: ["domain:text","purpose:sanitization","data:text"], cat: "textProcessing", sourceFile: SRC,
     name: "删除空白 (Remove whitespace)", desc: "可选删除空格 / CR / LF / Tab / FF / 句点",
     params: [
       { key: "spaces", label: "空格", type: "bool", default: true },
@@ -1082,19 +1199,31 @@ const TEXT_UTILS_OPS = [
     run: removeWhitespace,
   },
   {
-    id: "removeNullBytes", cat: "text", sourceFile: SRC, acceptsBytes: true,
+    id: "removeNullBytes",
+    metadataVersion: 1,
+    actionKind: "transform",
+    actionVerbs: {"run":"convert"},
+    tags: ["domain:text","purpose:sanitization","data:bytes"], cat: "textProcessing", sourceFile: SRC, acceptsBytes: true,
     name: "删除 NUL 字节 (Remove null bytes)", desc: "删除所有 0x00 字节",
     params: [],
     run: removeNullBytes,
   },
   {
-    id: "removeAnsiEscapeCodes", cat: "text", sourceFile: SRC,
+    id: "removeAnsiEscapeCodes",
+    metadataVersion: 1,
+    actionKind: "transform",
+    actionVerbs: {"run":"convert"},
+    tags: ["domain:text","purpose:sanitization","data:text"], cat: "textProcessing", sourceFile: SRC,
     name: "删除 ANSI 转义 (Remove ANSI Escape Codes)", desc: "删除 ANSI 转义序列（CSI）",
     params: [],
     run: removeAnsiEscapeCodes,
   },
   {
-    id: "addLineNumbers", cat: "text", sourceFile: SRC,
+    id: "addLineNumbers",
+    metadataVersion: 1,
+    actionKind: "transform",
+    actionVerbs: {"run":"convert"},
+    tags: ["domain:text","purpose:formatting","data:text"], cat: "textProcessing", sourceFile: SRC,
     name: "添加行号 (Add line numbers)", desc: "为每行添加行号（可设偏移）",
     params: [
       { key: "offset", label: "偏移", type: "number", default: 0 },
@@ -1102,13 +1231,21 @@ const TEXT_UTILS_OPS = [
     run: addLineNumbers,
   },
   {
-    id: "removeLineNumbers", cat: "text", sourceFile: SRC,
+    id: "removeLineNumbers",
+    metadataVersion: 1,
+    actionKind: "transform",
+    actionVerbs: {"run":"convert"},
+    tags: ["domain:text","purpose:sanitization","data:text"], cat: "textProcessing", sourceFile: SRC,
     name: "删除行号 (Remove line numbers)", desc: "删除可被简单识别的行首行号",
     params: [],
     run: removeLineNumbers,
   },
   {
-    id: "padLines", cat: "text", sourceFile: SRC,
+    id: "padLines",
+    metadataVersion: 1,
+    actionKind: "transform",
+    actionVerbs: {"run":"convert"},
+    tags: ["domain:text","purpose:formatting","data:text"], cat: "textProcessing", sourceFile: SRC,
     name: "行补齐 (Pad lines)", desc: "在每行起始/末尾补齐指定字符",
     params: [
       { key: "position", label: "位置", type: "select", default: "Start", options: [
@@ -1121,7 +1258,11 @@ const TEXT_UTILS_OPS = [
     run: padLines,
   },
   {
-    id: "toUpperCase", cat: "text", sourceFile: SRC,
+    id: "toUpperCase",
+    metadataVersion: 1,
+    actionKind: "transform",
+    actionVerbs: {"run":"convert"},
+    tags: ["domain:text","purpose:conversion","data:text"], cat: "textProcessing", sourceFile: SRC,
     name: "转大写 (To Upper case)", desc: "转大写；可限定作用域：全部 / 每词 / 每句 / 每段",
     params: [
       { key: "scope", label: "作用域", type: "select", default: "All", options: [
@@ -1134,19 +1275,31 @@ const TEXT_UTILS_OPS = [
     run: toUpperCaseOp,
   },
   {
-    id: "toLowerCase", cat: "text", sourceFile: SRC,
+    id: "toLowerCase",
+    metadataVersion: 1,
+    actionKind: "transform",
+    actionVerbs: {"run":"convert"},
+    tags: ["domain:text","purpose:conversion","data:text"], cat: "textProcessing", sourceFile: SRC,
     name: "转小写 (To Lower case)", desc: "全部转小写",
     params: [],
     run: toLowerCaseOp,
   },
   {
-    id: "swapCase", cat: "text", sourceFile: SRC,
+    id: "swapCase",
+    metadataVersion: 1,
+    actionKind: "transform",
+    actionVerbs: {"run":"convert"},
+    tags: ["domain:text","purpose:formatting","data:text"], cat: "textProcessing", sourceFile: SRC,
     name: "大小写互换 (Swap case)", desc: "大写转小写、小写转大写",
     params: [],
     run: swapCase,
   },
   {
-    id: "toCamelCase", cat: "text", sourceFile: SRC,
+    id: "toCamelCase",
+    metadataVersion: 1,
+    actionKind: "transform",
+    actionVerbs: {"run":"convert"},
+    tags: ["domain:text","purpose:conversion","data:text"], cat: "textProcessing", sourceFile: SRC,
     name: "转驼峰 (To Camel case)", desc: "转 camelCase；context aware 模式仅转换代码中的变量名",
     params: [
       { key: "smart", label: "上下文感知（仅改变量名）", type: "bool", default: false },
@@ -1154,7 +1307,11 @@ const TEXT_UTILS_OPS = [
     run: toCamelCaseOp,
   },
   {
-    id: "toSnakeCase", cat: "text", sourceFile: SRC,
+    id: "toSnakeCase",
+    metadataVersion: 1,
+    actionKind: "transform",
+    actionVerbs: {"run":"convert"},
+    tags: ["domain:text","purpose:conversion","data:text"], cat: "textProcessing", sourceFile: SRC,
     name: "转下划线 (To Snake case)", desc: "转 snake_case；context aware 模式仅转换代码中的变量名",
     params: [
       { key: "smart", label: "上下文感知（仅改变量名）", type: "bool", default: false },
@@ -1162,7 +1319,11 @@ const TEXT_UTILS_OPS = [
     run: toSnakeCaseOp,
   },
   {
-    id: "toKebabCase", cat: "text", sourceFile: SRC,
+    id: "toKebabCase",
+    metadataVersion: 1,
+    actionKind: "transform",
+    actionVerbs: {"run":"convert"},
+    tags: ["domain:text","purpose:conversion","data:text"], cat: "textProcessing", sourceFile: SRC,
     name: "转短横线 (To Kebab case)", desc: "转 kebab-case；context aware 模式仅转换代码中的变量名",
     params: [
       { key: "smart", label: "上下文感知（仅改变量名）", type: "bool", default: false },
@@ -1170,7 +1331,11 @@ const TEXT_UTILS_OPS = [
     run: toKebabCaseOp,
   },
   {
-    id: "countOccurrences", cat: "text", sourceFile: SRC,
+    id: "countOccurrences",
+    metadataVersion: 1,
+    actionKind: "analyze",
+    actionVerbs: {"run":"calculate"},
+    tags: ["domain:text","purpose:inspection","data:text"], cat: "textProcessing", sourceFile: SRC,
     name: "出现次数 (Count occurrences)", desc: "统计搜索串出现次数（正则 / 转义扩展 / 纯文本）",
     params: [
       { key: "mode", label: "模式", type: "select", default: "Simple string", options: [
@@ -1183,7 +1348,11 @@ const TEXT_UTILS_OPS = [
     run: countOccurrencesOp,
   },
   {
-    id: "expandAlphabetRange", cat: "text", sourceFile: SRC,
+    id: "expandAlphabetRange",
+    metadataVersion: 1,
+    actionKind: "transform",
+    actionVerbs: {"run":"convert"},
+    tags: ["domain:text","purpose:editing","data:text"], cat: "textProcessing", sourceFile: SRC,
     name: "展开字母表范围 (Expand alphabet range)", desc: "把 a-z 之类范围展开为字符列表（可用连接符）",
     params: [
       { key: "delim", label: "连接分隔符", type: "text", default: "" },
@@ -1191,7 +1360,11 @@ const TEXT_UTILS_OPS = [
     run: expandAlphabetRangeOp,
   },
   {
-    id: "textWrap", cat: "text", sourceFile: SRC,
+    id: "textWrap",
+    metadataVersion: 1,
+    actionKind: "transform",
+    actionVerbs: {"run":"convert"},
+    tags: ["domain:text","purpose:conversion","data:text"], cat: "textProcessing", sourceFile: SRC,
     name: "折行 (Wrap)", desc: "按指定宽度折行（\\n 分隔）",
     params: [
       { key: "width", label: "行宽", type: "number", default: 64 },
@@ -1199,7 +1372,11 @@ const TEXT_UTILS_OPS = [
     run: textWrap,
   },
   {
-    id: "xmlMinify", cat: "text", sourceFile: SRC,
+    id: "xmlMinify",
+    metadataVersion: 1,
+    actionKind: "transform",
+    actionVerbs: {"run":"convert"},
+    tags: ["domain:text","purpose:conversion","data:text"], cat: "text", sourceFile: SRC,
     name: "XML 压缩 (XML Minify)", desc: "压缩 XML（可保留注释），移植 vkbeautify.xmlmin",
     params: [
       { key: "preserveComments", label: "保留注释", type: "bool", default: false },
@@ -1207,13 +1384,21 @@ const TEXT_UTILS_OPS = [
     run: xmlMinify,
   },
   {
-    id: "htmlToText", cat: "text", sourceFile: SRC,
+    id: "htmlToText",
+    metadataVersion: 1,
+    actionKind: "transform",
+    actionVerbs: {"run":"convert"},
+    tags: ["domain:text","purpose:formatting","data:text"], cat: "textProcessing", sourceFile: SRC,
     name: "HTML 转文本 (HTML To Text)", desc: "把 HTML 输出转为纯字符串（CyberChef 中为类型转换，语义等价于恒等）",
     params: [],
     run: htmlToText,
   },
   {
-    id: "stripHtmlTags", cat: "text", sourceFile: SRC,
+    id: "stripHtmlTags",
+    metadataVersion: 1,
+    actionKind: "transform",
+    actionVerbs: {"run":"convert"},
+    tags: ["domain:text","purpose:sanitization","data:text"], cat: "textProcessing", sourceFile: SRC,
     name: "剥离 HTML 标签 (Strip HTML tags)", desc: "删除所有 HTML 标签（可选去缩进、去多余空行）",
     params: [
       { key: "removeIndentation", label: "删除缩进", type: "bool", default: true },
@@ -1222,7 +1407,11 @@ const TEXT_UTILS_OPS = [
     run: stripHtmlTags,
   },
   {
-    id: "generateUuid", cat: "radix", sourceFile: SRC,
+    id: "generateUuid",
+    metadataVersion: 1,
+    actionKind: "generate",
+    actionVerbs: {"run":"generate"},
+    tags: ["domain:data","purpose:identification","data:text"], cat: "radix", sourceFile: SRC,
     name: "生成 UUID (Generate UUID)", desc: "生成 RFC 9562 UUID（v1/v3/v4/v5/v6/v7；v3/v5 需命名空间）",
     params: [
       { key: "version", label: "版本", type: "select", default: "v4", options: [
@@ -1238,7 +1427,11 @@ const TEXT_UTILS_OPS = [
     run: generateUuid,
   },
   {
-    id: "fileTree", cat: "text", sourceFile: SRC,
+    id: "fileTree",
+    metadataVersion: 1,
+    actionKind: "transform",
+    actionVerbs: {"run":"convert"},
+    tags: ["domain:text","purpose:formatting","data:text"], cat: "textProcessing", sourceFile: SRC,
     name: "文件树 (File Tree)", desc: "把文件路径列表渲染为树形结构",
     params: [
       { key: "fileDelim", label: "路径分隔符", type: "text", default: "/" },

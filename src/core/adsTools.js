@@ -289,6 +289,11 @@ function grabDosTime(data, lfhOff) {
 // ---------- 主 op ----------
 register({
   id: "adsTool",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"analyze"},
+  actionModes: [{"when":{"mode":"scan"},"verbs":{"run":"analyze"},"actionKind":"analyze"},{"when":{"mode":"extract"},"verbs":{"run":"extract"},"actionKind":"transform"},{"when":{"mode":"delete"},"verbs":{"run":"convert"},"actionKind":"transform"},{"when":{"mode":"add"},"verbs":{"run":"embed"},"actionKind":"transform"}],
+  tags: ["domain:forensics","purpose:analysis","data:bytes"],
   cat: "filefmt",
   name: "NTFS ADS 备用数据流",
   desc: "检测/提取/删除/添加 ZIP 内嵌的 NTFS 备用数据流（ADS）。Windows 右键压缩会把 ADS 连同 NTFS 扩展字段一起打进 ZIP——「file.txt:secret」类 CTF 题的载体。纯 JS 实现替代原 ntfsstreams GUI exe。注意：浏览器拿不到主机文件系统上文件的真实 ADS，本工具作用于 ZIP 载体。",

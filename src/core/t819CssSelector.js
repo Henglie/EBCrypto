@@ -19,10 +19,14 @@ async function mods() {
 
 register({
   id: "cssSelector",
-  cat: "text",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"inspect"},
+  tags: ["domain:programming","purpose:inspection","data:text"],
+  cat: "textProcessing",
   io: "text",
   name: "CSS 选择器",
-  desc: "用 CSS 选择器从 HTML 文档中提取节点，多个结果按分隔符连接（CyberChef #54）",
+  desc: "用 CSS 选择器从 HTML 文档中提取节点，多个结果按分隔符连接",
   params: [
     { key: "query", label: "CSS 选择器", type: "text", default: "" },
     { key: "delimiter", label: "分隔符", type: "text", default: "\\n", placeholder: "\\n" },

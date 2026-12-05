@@ -259,6 +259,10 @@ function nonogramRun(text, p) {
 
 register({
   id: "nonogram",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"calculate"},
+  tags: ["domain:analysis","data:structured"],
   cat: "analysis",
   name: "数织 / Nonogram 求解",
   desc: "给行/列连续块约束求解 0/1 点阵（图案常是二维码/字符/flag）。线求解器迭代收敛，两段输入用 --- 分隔，上限 40×40",

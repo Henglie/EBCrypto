@@ -21,9 +21,8 @@
  */
 
 import { icon as iconSvg } from "./icons.js";
-import { attachModalLifecycle } from "./modalLifecycle.js";
+import { attachModalLifecycle, closeModalSurface } from "./modalLifecycle.js";
 import { attachEditHistory } from "./editHistory.js";
-import { enterSurface, exitSurface } from './expressiveMotion.js';
 
 // ---- 样式一次性注入（幂等） ----
 // export：main.js 的 openSectionView 也复用 .exp-* 遮罩/卡片样式，需在无输入框实例化的
@@ -57,6 +56,16 @@ function expandIconName() {
  * @param {(value:string)=>void} [opts.onInput] input 事件回调（含展开保存回写触发的那次）
  * @returns {HTMLDivElement} 包裹元素（class="exp-wrap"），内含 .exp-input 与 .exp-btn
  */
+function expT(key, fallback) {
+  try {
+    if (typeof window !== "undefined" && typeof window.__ebctfT === "function") {
+      const v = window.__ebctfT(key);
+      if (v && v !== key) return v;
+    }
+  } catch {}
+  return fallback;
+}
+
 export function expandableInput(opts = {}) {
   ensureExpStyles();
   const {
@@ -64,11 +73,12 @@ export function expandableInput(opts = {}) {
     type = "text",
     value = "",
     placeholder = "",
-    title = "展开",
-    modalTitle = "编辑",
-    cancelLabel = "取消",
-    saveLabel = "保存",
+    title = expT("ui.expand.title", "展开"),
+    modalTitle = expT("ui.expand.edit", "编辑"),
+    cancelLabel = expT("ui.expand.cancel", "取消"),
+    saveLabel = expT("ui.expand.save", "保存"),
     onInput,
+    showExpandButton = true,
   } = opts;
 
   const wrap = document.createElement("div");
@@ -101,7 +111,8 @@ export function expandableInput(opts = {}) {
     }, { modalTitle, cancelLabel, saveLabel });
   });
 
-  wrap.append(input, btn);
+  wrap.append(input);
+  if (showExpandButton) wrap.append(btn);
   return wrap;
 }
 
@@ -120,11 +131,13 @@ export function openExpandModal(initialValue = "", onSave, labels = {}) {
   ensureExpStyles();
   const previousFocus = document.activeElement;
   const {
-    modalTitle = "编辑",
-    cancelLabel = "取消",
-    saveLabel = "保存",
+    modalTitle = expT("ui.expand.edit", "编辑"),
+    cancelLabel = expT("ui.expand.cancel", "取消"),
+    saveLabel = expT("ui.expand.save", "保存"),
     readonly = false,
     closeOnClear = readonly,
+    onClose,
+    masked = false, revealLabel = 'Show', hideLabel = 'Hide', invalidLabel = '',
   } = labels;
 
   const overlay = document.createElement("div");
@@ -158,6 +171,7 @@ export function openExpandModal(initialValue = "", onSave, labels = {}) {
   ta.readOnly = readonly;
   ta.setAttribute("autocomplete", "off");
   ta.setAttribute("aria-label", modalTitle);
+  if (masked) ta.classList.add('is-masked');
   attachEditHistory(ta);
 
  // 底部：取消 / 保存
@@ -174,28 +188,32 @@ export function openExpandModal(initialValue = "", onSave, labels = {}) {
   foot.append(cancel);
   if (!readonly) foot.append(save);
 
-  dialog.append(head, ta, foot);
+  const errorStatus = document.createElement('div'); errorStatus.className = 'param-import-status'; errorStatus.setAttribute('role', 'status');
+  if (masked) {
+    const reveal = document.createElement('button'); reveal.type = 'button'; reveal.className = 'exp-action exp-reveal';
+    const sync = () => { const hidden = ta.classList.contains('is-masked'); reveal.textContent = hidden ? revealLabel : hideLabel; reveal.setAttribute('aria-pressed', String(!hidden)); };
+    reveal.addEventListener('click', () => { ta.classList.toggle('is-masked'); sync(); }); sync(); foot.prepend(reveal);
+  }
+  dialog.append(head, ta, errorStatus, foot);
   overlay.append(dialog);
   document.body.append(overlay);
-  enterSurface(dialog);
 
   let closed = false;
   function close() {
     if (closed) return;
     closed = true;
+    onClose?.();
     document.removeEventListener("keydown", onKey);
     window.removeEventListener("hashchange", close);
     window.removeEventListener("popstate", close);
     window.removeEventListener('ebctf:workspace-clear', close);
-    overlay.style.pointerEvents = 'none';
-    exitSurface(dialog, () => {
+    closeModalSurface(overlay, () => {
       overlay.remove();
-      if (previousFocus?.isConnected) previousFocus.focus();
     });
   }
   function commit() {
     if (closed) return;
-    if (typeof onSave === "function") onSave(ta.value);
+    if (typeof onSave === "function" && onSave(ta.value) === false) { errorStatus.textContent = invalidLabel; return; }
     close();
   }
   function onKey(e) {
@@ -214,6 +232,7 @@ export function openExpandModal(initialValue = "", onSave, labels = {}) {
 
  // 聚焦 + 光标置末尾
   requestAnimationFrame(() => {
+    if (closed || !overlay.isConnected) return;
     ta.focus();
     const len = ta.value.length;
     try { ta.setSelectionRange(len, len); } catch { /* number 型不支持忽略 */ }
@@ -235,6 +254,9 @@ const CSS = `
   align-items: stretch;
   gap: var(--sp-1);
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 .exp-input {
   flex: 1;

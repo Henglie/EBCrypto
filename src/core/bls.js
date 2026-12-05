@@ -154,7 +154,11 @@ register({
 });
 
 register({
-  id: "blsAggVerify", family: "bls", familyLabel: "aggverify", cat: "asym", name: "BLS 聚合验签",
+  id: "blsAggVerify",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"verify"},
+  tags: ["domain:cryptography","purpose:integrity"], family: "bls", familyLabel: "aggverify", cat: "asym", name: "BLS 聚合验签",
   desc: "BLS 聚合验签（basic 方案）：n 组 (pk, 消息, 签名) 聚合后一次配对检查；消息须两两互异（draft §3.1.1，防 rogue-key），逐组 KeyValidate。主输入每行一组：pk_hex 空格 签名_hex；消息放参数框逐行对应",
   params: [
     { key: "msgs", label: "消息列表（每行一条，与主输入行对应）", type: "textarea", default: "", placeholder: "消息1\n消息2\n…" },

@@ -7,11 +7,13 @@
  * - 查询只存 WeakMap 内存，不外发、不持久化；新一轮解码清空。
  * - 工具条挂在结果容器外侧，结果重渲染不会移除输入节点，焦点/光标/IME 状态不丢。
  */
-import { t, getLocale } from "../i18n/index.js";
+import { t, isCnBaseLocale } from "../i18n/index.js";
 import { getOp } from "../core/registry.js";
+import { setDisclosure } from "./expressiveMotion.js";
 
 const stateByWrap = new WeakMap();
 const MAX_QUERY = 512;
+let filterId = 0;
 const FALLBACK = {
   zh: {
     ph: "筛选结果（关键词）", count: "匹配 {0} / {1}", clear: "清空",
@@ -29,7 +31,7 @@ function tt(key, ...args) {
     if (value && value !== key) return value;
   } catch { /* 主表未接线时回退 */ }
   let en = false;
-  try { en = getLocale() === "en"; } catch { /* 默认中文 */ }
+  try { en = !isCnBaseLocale(); } catch { /* 默认中文 */ }
   const localKey = key.split(".").pop();
   let value = (en ? FALLBACK.en : FALLBACK.zh)[localKey] ?? key;
   args.forEach((arg, i) => { value = value.split(`{${i}}`).join(String(arg)); });
@@ -97,6 +99,7 @@ export function magicFilterReset(wrap) {
   if (state.caseBox) state.caseBox.checked = false;
   if (state.none && state.none.isConnected) state.none.remove();
   if (state.bar && state.bar.isConnected) state.bar.remove();
+  if (state.fields) setDisclosure(state.fields, !state.collapsed);
 }
 
 let styleInjected = false;
@@ -104,8 +107,11 @@ function ensureStyles() {
   if (styleInjected || typeof document === "undefined") return;
   const style = document.createElement("style");
   style.textContent = `
-.rf-bar { display:flex; align-items:center; gap:var(--sp-2); flex-wrap:wrap; margin:0 0 var(--sp-1) 0;
+.rf-bar { margin:0 0 var(--sp-1) 0;
   padding:var(--sp-2) var(--sp-3); background:var(--surface-1); border:1px solid var(--outline-var); border-radius:var(--r-sm); }
+.rf-heading { display:flex; align-items:center; justify-content:space-between; gap:var(--sp-2); }
+.rf-fields[hidden] { display:none; }
+.rf-fields-row { display:flex; align-items:center; flex-wrap:wrap; gap:var(--sp-2); padding-top:var(--sp-2); }
 .rf-input { flex:1 1 160px; min-width:0; max-width:320px; padding:var(--sp-1) var(--sp-2); font-size:var(--fs-sm);
   border:1px solid var(--outline-var); border-radius:var(--r-sm); background:transparent; color:inherit; outline:none; }
 .rf-input:focus { border-color:var(--primary); }
@@ -116,10 +122,13 @@ function ensureStyles() {
 .rf-count.rf-zero { color:var(--error, #b3261e); }
 .rf-clear, .rf-collapse { border:none; background:transparent; color:var(--primary); font-size:var(--fs-xs);
   cursor:pointer; padding:2px var(--sp-1); border-radius:var(--r-sm); }
-.rf-collapse { color:var(--on-surface-var); }
+.rf-collapse { color:var(--on-surface-var); min-width:32px; min-height:32px; }
+.rf-chevron { display:inline-block; transition:transform var(--motion-state, 160ms) var(--motion-ease-state, cubic-bezier(.2,0,0,1)); }
+.rf-collapse[aria-expanded="false"] .rf-chevron { transform:rotate(-90deg); }
+[dir="rtl"] .rf-collapse[aria-expanded="false"] .rf-chevron { transform:rotate(90deg); }
+.reduce-motion .rf-chevron { transition:none; }
 .rf-clear:hover, .rf-collapse:hover { background:var(--surface-2, transparent); }
 .rf-none { color:var(--on-surface-var); text-align:center; padding:var(--sp-4); }
-.rf-bar.rf-collapsed .rf-input, .rf-bar.rf-collapsed .rf-case, .rf-bar.rf-collapsed .rf-clear { display:none; }
 @media (pointer: coarse), (max-width: 600px) { .rf-input, .rf-case, .rf-clear, .rf-collapse { min-height:44px; } }
 @media (max-width: 600px) { .rf-input { flex-basis:100%; max-width:none; } .rf-bar { align-items:stretch; } }`;
   document.head.append(style);
@@ -136,10 +145,12 @@ export function magicFilterBar(wrap, matched, total) {
   if (!state) {
     state = {
       query: "", caseSensitive: false, collapsed: false,
-      bar: null, input: null, caseBox: null, count: null, collapse: null, none: null,
+      bar: null, input: null, caseBox: null, count: null, collapse: null, none: null, fields: null,
     };
     stateByWrap.set(wrap, state);
   }
+  state.matched = matched;
+  state.total = total;
 
   if (!state.bar) {
     const bar = document.createElement("div");
@@ -175,6 +186,23 @@ export function magicFilterBar(wrap, matched, total) {
     const collapse = document.createElement("button");
     collapse.type = "button";
     collapse.className = "rf-collapse";
+    const chevron = document.createElement("span");
+    chevron.className = "rf-chevron";
+    chevron.setAttribute("aria-hidden", "true");
+    chevron.textContent = "▾";
+    collapse.append(chevron);
+    const heading = document.createElement("div");
+    heading.className = "rf-heading";
+    heading.append(count, collapse);
+    const fields = document.createElement("div");
+    fields.className = "rf-fields";
+    fields.id = `result-filter-${++filterId}`;
+    fields.hidden = state.collapsed;
+    collapse.setAttribute("aria-controls", fields.id);
+    const row = document.createElement("div");
+    row.className = "rf-fields-row";
+    row.append(input, caseLabel, clear);
+    fields.append(row);
 
     let composing = false;
     const rerender = () => {
@@ -205,20 +233,21 @@ export function magicFilterBar(wrap, matched, total) {
     });
     collapse.addEventListener("click", () => {
       state.collapsed = !state.collapsed;
+      if (state.collapsed && fields.contains(document.activeElement)) collapse.focus({ preventScroll: true });
       refreshState();
+      setDisclosure(fields, !state.collapsed);
     });
 
-    bar.append(input, caseLabel, count, clear, collapse);
-    Object.assign(state, { bar, input, caseBox, count, collapse });
+    bar.append(heading, fields);
+    Object.assign(state, { bar, input, caseBox, count, collapse, fields });
   }
 
   function refreshState() {
-    state.input.value = state.query;
+    if (state.input.value !== state.query) state.input.value = state.query;
     state.caseBox.checked = state.caseSensitive;
-    state.count.textContent = tt("ui.rf.count", matched, total);
-    state.count.classList.toggle("rf-zero", !!state.query && matched === 0);
+    state.count.textContent = tt("ui.rf.count", state.matched, state.total);
+    state.count.classList.toggle("rf-zero", !!state.query && state.matched === 0);
     state.bar.classList.toggle("rf-collapsed", state.collapsed);
-    state.collapse.textContent = state.collapsed ? "▸" : "▾";
     const title = state.collapsed ? tt("ui.rf.expand") : tt("ui.rf.collapse");
     state.collapse.title = title;
     state.collapse.setAttribute("aria-label", title);

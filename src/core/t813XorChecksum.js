@@ -10,6 +10,10 @@ import { bytesOf } from "./t813Common.js";
 
 register({
   id: "xorChecksum",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"calculate"},
+  tags: ["domain:cryptography","purpose:integrity","data:bytes"],
   cat: "hash",
   name: "XOR 分块校验和",
   acceptsBytes: true,

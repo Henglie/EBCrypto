@@ -94,20 +94,22 @@ export default {
   },
 
   eccCalc: {
-    what: "椭圆曲线点运算计算器：点加、点减、标量乘、倍点，预设四条常用曲线或自定义 p/a/b/G。",
+    what: "椭圆曲线点加、点减、标量乘和倍点。内置134个具名参数与坐标模型，另有 ristretto255、decaf448 两个素数阶群；可自定义素数域参数。别名不重复计数，不同模型保留各自坐标。",
     principle:
       "椭圆曲线 $y^2 = x^3 + ax + b \\pmod{p}$ 上的点有套几何加法：两点相加是连线与曲线的第三点取负，自加即倍点。标量乘 $k \\cdot P$ 就是反复倍点相加（double-and-add）。\n\n" +
       "点支持压缩 `02/03‖X`、非压缩 `04‖X‖Y`、裸 `X‖Y`，特殊值 G（生成元）和 O（无穷远点，加法单位元）；k 支持十进制/0x hex/负数（负 k = $|k| \\cdot (-P)$）。\n\n" +
-      "做 ECDH、ECDSA、SM2 手算题时全程靠它；离散对数（从 Q 反推 d）没有工具能算，那正是安全性的来源。",
-    usage: "选运算（add/sub/mul/double）与曲线，填点 P（点加/点减再填 Q，标量乘再填 k）。自定义曲线填 p/a/b/Gx/Gy/n。",
+      "SEC 二元域使用 $y^2+xy=x^3+ax^2+b$，加法是多项式异或并按不可约多项式约简。SEC 1 压缩位为 $y/x$ 的最低位（$x=0$ 时取0），不是素数域的 y 奇偶。新增预设不盲目将标量模 n 约简，避免把余因子大于1的任意点误当成基点子群。\n\n" +
+      "参数来自 SEC 2 v1/v2、RFC 5639 §§3–4；SM2 来自 GB/T 32918.5-2017 §3 / RFC 8998 §3.2.1。旧曲线只用于兼容与研究；P-192一般离散对数强度约96位。点运算预设不等于签名、协商或密钥格式支持，本计算器为变时实现，不用于处理签名私钥。",
+    usage: "选 `add` / `sub` / `mul` / `double` 和曲线，填点 `P`；加减再填 `Q`，标量乘填整数 `k`。SEC/Brainpool等短Weierstrass及二元域使用SEC 1 hex；Edwards/Montgomery使用十进制或0x坐标 `x,y`，不等于EdDSA/X25519编码。FourQ使用精确字符串数组 `[[\"0xReX\",\"0xImX\"],[\"0xReY\",\"0xImY\"]]`。ristretto255/decaf448使用RFC 9496的32/56字节hex。所有模型可用 `G` 和 `O`；自定义素数域填 `p/a/b/Gx/Gy/n`。\n\n```text\ncurve=Pallas\nop=mul\nP=G\nk=17\n```",
     examples: [
       { in: "P=G, k=2", param: "标量乘, secp256k1", out: "非压缩 = 04c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee51ae168fea63dc339a3c58419466ceaeef7f632653266d0e1236431a950cfe52a", desc: "secp256k1 的 2G，与公开常数一致" },
       { in: "P=04c604…cfe52a（2G）", param: "倍点, secp256k1", out: "非压缩 = 04e493dbf1c10d80f3581e4904930b1404cc6c13900ee0758474fa94abe8c4cd1351ed993ea0d455b75642e2098ea51448d967ae33bfbdfe40cfe97bdc47739922", desc: "2G 再倍点 = 4G" },
     ],
     tips: [
-      "解「已知 Q 和 G 求 k」的题不是算出来的：位数小就 BSGS/暴力，大了就该换攻击思路（曲线参数有鬼：相同 a、b 或 n=p 的异常曲线）。",
+      "本工具计算给定标量与点的结果，不执行从公钥求私钥。",
+      "覆盖SEC、Brainpool、NIST模型、SM2/SM9、GOST、FRP、NUMS、Pasta、BN/BLS/BW/MNT的G1、Jubjub/BabyJubjub/Bandersnatch、FourQ、Stark及历史ANSI/WTLS/Oakley参数。研究曲线及旧制曲线不是现代协议推荐；G1点算不等于G2、配对或证明系统。",
       "结果出现 Infinity 就是撞到无穷远点（比如 P + (-P)），属正常运算结果。",
-      "自定义曲线记得填 n（子群阶），标量乘取模和负 k 都用到它。",
+      "自定义n只记录所声明的阶，不对任意点盲目约简标量；负标量计算逆点。p必须大于3且不超过1024位，标量最多4096位。",
     ],
     aka: ["椭圆曲线计算器", "ecc计算器", "ecc calculator", "点加", "点乘", "标量乘", "倍点", "point addition", "scalar multiplication", "ec point multiplication", "椭圆曲线点运算", "曲线点计算", "secp256k1计算", "生成元g", "无穷远点", "double and add"],
   },
@@ -508,7 +510,7 @@ export default {
       "还做结构一致性检查：外层 AlgorithmIdentifier 与 tbs 内应一致（RFC 5280 §4.1.2.3）。",
     usage: "粘贴证书（PEM 或 DER hex）。可选过期判定基准时间（默认当前）。对拍 openssl x509 -text。",
     examples: [
-      { in: "-----BEGIN CERTIFICATE-----（ECDSA P-256 自签证书）", out: "版本: v3 / 序列号: 52:75:71:82:…（20 字节）/ 签名算法: ecdsa-with-SHA256 / notBefore 2026-09-02 … notAfter 2026-10-02 / Issuer=Subject: CN=demo.example.com,O=EBCTF / 曲线 prime256v1 / 扩展 3 项（basicConstraints critical CA=TRUE）/ 签名值 70 字节", desc: "真实运行输出摘录" },
+      { in: "DER 十六进制（示例为 803 字节 ECDSA/RSA 自签证书，取前 32 字节展示）", param: "输入完整 DER hex，输出为多段解析报告；此处展示片段", out: "X.509 证书解析（ITU-T X.509 / RFC 5280 §4.1）", desc: "本工具只解析证书结构（版本/序列号/算法/有效期/主体/扩展）；不验签、不判定信任链是否通过，示例只截取报告标题行", run: { dir: "run", inputHex: "3082031f30820207a00302010202141f986dc922071fd2b0e198e58a20519f2a80dd9d300d06092a864886f70d01010b0500301f310d300b06035504030c0464656d6f310e300c060355040a0c054542435446301e170d3236313131373030313335345a170d3236313131383030313335345a301f310d300b06035504030c0464656d6f310e300c060355040a0c05454243544630820122300d06092a864886f70d01010105000382010f003082010a0282010100ac171e3e3313eb09a010ff8e48059a6accd56fa12cc183f23c11cc6acd3c4c16c4d38045835630c858b623109df8cc403653914b82907e9565e7ad37432ba4ee481001ab2f53c8f6a6eababe08795ae710efba6065ac1a48cfa072604be731aaa05327e536dd5e83c54222a287c6085976cf439fd092b66b462c99432560ba08f7619c37beedd74c1290de72a59e0c6a988c0b2941fec21b8d4d612eba217882c70c84472f1419ac1220511f72de3c96e170bf214672ecd9317df55c748b6b3cd22fe2f7deb848dcabec29cc9244f22f503d63e3fbadf3d443947cd0388deb47526c4b1883099cc5fa6ea687344b5ad06add9ff12da104d0eb166b9732a99ec70203010001a3533051301d0603551d0e0416041425de653085b7445d29d81bc0195ac83e53494e34301f0603551d2304183016801425de653085b7445d29d81bc0195ac83e53494e34300f0603551d130101ff040530030101ff300d06092a864886f70d01010b0500038201010052c0623d005075c351cd7817af133a3afb6928063ae9ef5cbe06939af09c730a7e72d3873456d068f4c1a1fd4d116b556c2a3fb3b9b345f13d3950a49d062090d806c60d5d43eb180578847e11a58d99e2517952d25a0b4628f1a728a93868323fbc589418d50c47302e10742ba1f0ce711a12b39cdfaa8c3d8ab1c8440493a7a017f868761d991960f8096a676b4fb9b176a73b26a722a3c818aa49aec2e0507a9e2c35e512a53d219d3b2cb276aa58de1794369b08919accafb3055f9b5da1837f74b8e909c974bda581db4403199b66e85f7dca4956ad347187b2e8fd9f8e19663511bf1e732cbfa3703f13f8226789fe4418251f54d0dba997130f108898", match: "contains" } },
     ],
     tips: [
       "CTF 证书题三连：subject 里的 flag、SAN/自定义扩展里的 flag、序列号或有效期藏信息（本文档里的 16 进制序列号、UTCTime 秒数都当过载体）。",

@@ -3,7 +3,11 @@
   display: flex; flex-wrap: nowrap; width: 100%; min-width: 0; max-width: 100%;
   overflow: hidden; white-space: nowrap; scrollbar-width: none;
 }
-.family-overflow > button { flex: 0 0 auto; }
+.family-overflow > button { flex: 0 0 auto; font-weight: 500; color: var(--on-surface); }
+.family-overflow > button.on, .family-overflow > button[aria-selected="true"] {
+  font-weight: 500; color: var(--on-primary-container);
+}
+.family-overflow > .m3-segment-thumb { background: var(--primary-container); }
 .family-overflow > button[hidden] { display: none !important; }
 .family-overflow > .family-more { flex: 0 1 auto; min-width: 44px; overflow: hidden; }
 .family-more-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -35,4 +39,6 @@
 @media (forced-colors: active) {
   .family-overflow-menu { border: 1px solid CanvasText; }
   .family-overflow-choice[aria-checked="true"] { outline: 1px solid Highlight; }
+  .family-overflow > .m3-segment-thumb { background: Highlight; }
+  .family-overflow > button.on { color: HighlightText; }
 }

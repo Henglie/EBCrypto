@@ -42,6 +42,7 @@
  * 契约：register({id, cat:"stream", name, desc, params, encode, decode})。
  */
 import { register } from "./registry.js";
+import { finishBytesDecode } from "./bytesIo.js";
 
 const SIGMA = [0x61707865, 0x3320646e, 0x79622d32, 0x6b206574]; // "expand 32-byte k"
 const TAU = [0x61707865, 0x3120646e, 0x79622d36, 0x6b206574];   // "expand 16-byte k"
@@ -242,7 +243,7 @@ function decodeInput(text, enc) {
     default: return te(text);
   }
 }
-function encodeOutput(bytes, enc) {
+function encodeOutputText(bytes, enc) {
   switch (enc) {
     case "hex": return bytesToHex(bytes);
     case "base64": return bytesToB64(bytes);
@@ -253,8 +254,18 @@ function encodeOutput(bytes, enc) {
     }
     case "utf8":
     default: return td(bytes);
-  }
+ 
+ }
 }
+/** 统一输出契约：text 保持旧值（配方/产物/文案不变），bytes 供全局输出视图渲染 hex/base64。 */
+function encodeOutput(bytes, enc) {
+  const t = encodeOutputText(bytes, enc);
+  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  // 原分支可能已返回产物对象（含 text/files）：合并而非嵌套
+  if (t && typeof t === "object") return { ...t, bytes: t.bytes || b };
+  return { text: t, bytes: b };
+}
+
 
 const ENC_OPTS = [
   { value: "hex", label: "Hex" },
@@ -310,7 +321,11 @@ function encodeInputCc(text, p) {
 }
 
 register({
-  id: "xsalsa20", cat: "stream", name: "XSalsa20",
+  id: "xsalsa20",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","data:bytes"], cat: "stream", name: "XSalsa20",
   acceptsBytes: true,
   desc: "XSalsa20 流密码（Bernstein「Extending the Salsa20 nonce」）：HSalsa20 派生 32 字节子密钥 + Salsa20，密钥 32 字节、nonce 24 字节、64 位块计数器（自反）。rounds 支持 20/12/8（默认 20；HSalsa20 与 Salsa20 同步降轮）",
   params: [
@@ -332,14 +347,14 @@ register({
   encode: (text, p) => {
     const key = decodeInput(p.key || "", p.keyEnc || "hex");
     const nonce = buildNonce(p);
-    const data = rawBytesOrNull(p, text) || encodeInputCc(text, p);
+    const data = rawBytesOf(p) || encodeInputCc(text, p);
     return encodeOutput(xsalsa20(data, key, nonce, Number((p && p.counter) || 0), Number((p && p.rounds) || 20)), p.outEnc || "base64");
   },
   decode: (text, p) => {
     const key = decodeInput(p.key || "", p.keyEnc || "hex");
     const nonce = buildNonce(p);
-    const data = rawBytesOrNull(p, String(text).trim()) || decodeInput(String(text).trim(), p.outEnc || "base64");
-    return td(xsalsa20(data, key, nonce, Number((p && p.counter) || 0), Number((p && p.rounds) || 20)));
+    const data = rawBytesOf(p) || decodeInput(String(text).trim(), p.outEnc || "base64");
+    return finishBytesDecode(xsalsa20(data, key, nonce, Number((p && p.counter) || 0), Number((p && p.rounds) || 20)));
   },
 });
 

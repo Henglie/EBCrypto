@@ -19,6 +19,7 @@
 import { register } from "./registry.js";
 import { dataURLToBytes, decodePNG, rgbaToDataURL } from "./stegoPixels.js";
 import { inflateRaw } from "./pcapDeep.js";
+import { checkLimit, isLimitError } from "./limitGuard.js";
 
 // ============ lsbImage：通用 LSB 像素隐写 ============
 // 每 channel 最低位藏 1 bit，前 32 bit 存消息字节长度（big-endian）
@@ -464,7 +465,7 @@ function imageDataToDataURL(imageData, type = "image/png") {
 // 用 createImageBitmap 把字节解成位图、画到 canvas 后 getImageData 取真 RGBA（4 字节/像素，
 // 通吃 PNG/JPG/BMP/GIF）。不填白底，尽量保留原像素——LSB/位平面提取依赖像素低位不被改动。
 // 注意：半透明像素经 canvas 往返可能因预乘 alpha 有取整误差；隐写题多为不透明图，无碍。
-async function _decodeImageToImageData(bytes) {
+async function _decodeImageToImageData(bytes, params) {
   if (typeof createImageBitmap !== "function" || typeof document === "undefined") {
     throw new Error("图像解码需要浏览器环境（createImageBitmap/canvas 不可用）");
   }
@@ -476,6 +477,18 @@ async function _decodeImageToImageData(bytes) {
     throw new Error("无法解码图片：格式不支持或文件损坏（支持 PNG/JPG/BMP/GIF）");
   }
   const w = bmp.width, h = bmp.height;
+  // 像素预算：位图已解出尺寸，但在建 canvas/取 RGBA（约 4 字节/像素）之前先确认，
+  // 避免大 JPEG/BMP/WebP/GIF 绕过 16M/64M 阈值直接分配数百 MB。取消/硬上限错误
+  // 不在此处捕获，原样上抛给 opRunClient（软阈值在非浏览器/Worker 下报确认码）。
+  checkLimit({
+    scope: "stegoImage.canvasPixels",
+    actual: w * h,
+    soft: 16 * 1024 * 1024,
+    hard: 64 * 1024 * 1024,
+    params,
+    label: `图片 canvas 解码（${_sniffImageMime(u8).replace(/^image\//, "").toUpperCase()} ${w}×${h}）`,
+    unit: "像素",
+  });
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
@@ -513,7 +526,7 @@ async function _inputImageData(text, p) {
   if (!bytes || !bytes.length) {
     throw new Error("请拖入或粘贴图片文件（支持 PNG/JPG/BMP/GIF）");
   }
-  return _decodeImageToImageData(bytes);
+  return _decodeImageToImageData(bytes, p);
 }
 
 // ============ (text, p) 适配层：把像素类算法接上 UI 的 acceptsBytes 管线 ============
@@ -532,7 +545,10 @@ async function lsbImageEncodeOp(text, p = {}) {
   const bytes = _imageInputBytes(text, p);
   if (bytes && bytes.length) {
     try { imageData = decodePNG(bytes); }
-    catch (e) { imageData = await _inputImageData(text, p); }
+    catch (e) {
+      if (isLimitError(e)) throw e;
+      imageData = await _inputImageData(text, p);
+    }
   } else {
     imageData = await _inputImageData(text, p);
   }
@@ -548,7 +564,10 @@ async function lsbImageDecodeOp(text, p = {}) {
   if (bytes && bytes.length) {
     try {
       return lsbMultiDecode(decodePNG(bytes), p);
-    } catch (e) { /* 非 PNG / 解码器不支持 → 回退 canvas */ }
+    } catch (e) {
+      // 限额取消/硬上限必须上抛；只有格式不支持才回退 canvas。
+      if (isLimitError(e)) throw e;
+    }
   }
   const imageData = await _inputImageData(text, p);
   return lsbMultiDecode(imageData, p);
@@ -586,14 +605,100 @@ async function bitplaneSlicingOp(text, p = {}) {
   return imageDataToDataURL(bitplaneSlicingTransform(imageData, p));
 }
 
+// ============ imageDiff 双图输入归一（fields 新通道 / 主输入 + params.image2 旧通道） ============
+// 与已落位的 diffTool 同口径：字段缺省才读旧通道；A 与主输入并存即冲突（不比相等）。
+// 图像 B 是必填数据（没有「空图」语义）：显式空串 / 空字节直接报错，不回退 image2。
+const IMAGE_DIFF_FIELD_KEYS = ["imageA", "imageB", "image2"]; // image2 = 旧别名，只作 B 兜底
+
+function imageDiffRawBytes(v, label) {
+  if (v instanceof Uint8Array) return v;
+  if (v instanceof ArrayBuffer) return new Uint8Array(v);
+  if (ArrayBuffer.isView(v)) return new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+  if (Array.isArray(v)) return Uint8Array.from(v);
+  throw new Error(`字段 ${label} 的字节槽需要 Uint8Array / ArrayBuffer / 字节数组`);
+}
+
+/** 归一一个图片槽；null/undefined → null（表示「未提供」，交给旧通道）。 */
+function imageDiffSlotOf(v, label) {
+  if (v == null) return null;
+  if (typeof v === "string") return { kind: "text", value: v };
+  if (v instanceof Uint8Array || v instanceof ArrayBuffer || ArrayBuffer.isView(v)) {
+    return { kind: "bytes", value: imageDiffRawBytes(v, label) };
+  }
+  if (typeof v === "object") {
+    if (v.kind === "text") {
+      if (typeof v.value !== "string") throw new Error(`字段 ${label} 的文本槽 value 必须是字符串`);
+      const encoding = v.encoding ?? "utf8";
+      if (encoding !== "utf8") throw new Error(`字段 ${label} 的文本槽编码只接受 utf8（收到 ${encoding}）：字节请用字节槽`);
+      return { kind: "text", value: v.value };
+    }
+    if (v.kind === "bytes") return { kind: "bytes", value: imageDiffRawBytes(v.value, label) };
+  }
+  throw new Error(`字段 ${label} 既不是文本槽也不是字节槽（拿到 ${JSON.stringify(v)}）`);
+}
+
+/** 槽 → 图片字节：字节槽原样（不重编码、不改名）；文本槽按 hex / base64 / dataURL 解释。 */
+function imageDiffSlotBytes(slot, label) {
+  const where = label === "imageA" ? "图像 A" : "第二张图片（图像 B）";
+  if (slot.kind === "bytes") {
+    if (!slot.value.length) throw new Error(`${where}显式为空：请选择图片文件或填入 base64/dataURL`);
+    return slot.value;
+  }
+  const bytes = _imageInputBytes(slot.value, {});
+  if (!bytes || !bytes.length) throw new Error(`${where}解析失败：请选择图片文件或填入有效的 base64/dataURL`);
+  return bytes;
+}
+
+/** @returns {null|{a:null|object,b:object,bSource:string}} null = 旧通道（无 fields 键） */
+function resolveImageDiffPair(text, p) {
+  const fields = p && p.fields;
+  if (fields == null) return null;
+  if (typeof fields !== "object" || Array.isArray(fields)) throw new Error("fields 必须是对象");
+  for (const key of Object.keys(fields)) {
+    if (!IMAGE_DIFF_FIELD_KEYS.includes(key)) throw new Error(`未知输入字段: ${key}（本算法只接受 imageA / imageB）`);
+  }
+  let a = imageDiffSlotOf(fields.imageA, "imageA");
+  let b = imageDiffSlotOf(fields.imageB, "imageB");
+  let bSource = b ? "field" : "none";
+  if (!b) { b = imageDiffSlotOf(fields.image2, "image2"); if (b) bSource = "field-alias"; }
+  const primaryText = String(text || "");
+  if (a && (primaryText.length > 0 || (p && p.rawBytes != null))) {
+    throw new Error("fields.imageA 与主输入同时给出：一个输入只允许一个来源");
+  }
+  if (a && a.kind === "text" && a.value.trim() === "") throw new Error("图像 A 显式为空：请选择图片文件或填入 base64/dataURL");
+  const legacy2 = p && p.image2 != null ? String(p.image2) : "";
+  if (b) {
+    if (b.kind === "text" && b.value.trim() === "") throw new Error("图像 B（imageB）显式为空：请选择图片文件或填入 base64/dataURL");
+    if (b.kind === "bytes" && !b.value.length) throw new Error("图像 B（imageB）显式为空：请选择图片文件或填入 base64/dataURL");
+    if (legacy2.trim() !== "" && !(b.kind === "text" && b.value.trim() === legacy2.trim())) {
+      throw new Error("fields.imageB 与 params.image2 同时给出且不一致：一个输入只允许一个来源");
+    }
+  } else if (legacy2.trim() !== "") {
+    b = { kind: "text", value: legacy2 }; bSource = "legacy-image2";
+  }
+  if (!b) throw new Error("缺少第二张图：请在图像 B 选择图片，或填入 params.image2（base64/dataURL）");
+  return { a, b, bSource };
+}
+
+async function imageDiffFieldRun(text, p) {
+  const pair = resolveImageDiffPair(text, p);
+  if (!pair) return null;
+  const imageData = pair.a
+    ? await _decodeImageToImageData(imageDiffSlotBytes(pair.a, "imageA"), p)
+    : await _inputImageData(text, p);
+  const image2 = await _decodeImageToImageData(imageDiffSlotBytes(pair.b, "imageB"), p);
+  return imageDataToDataURL(imageDiffTransform(imageData, { ...p, image2 }));
+}
+
 async function imageDiffOp(text, p = {}) {
+  if (p && p.fields != null) return imageDiffFieldRun(text, p);
   const imageData = await _inputImageData(text, p);
   const img2src = p && p.image2 ? String(p.image2).trim() : "";
   if (!img2src) throw new Error("请在「第二张图」参数中粘贴第二张图片的 base64/dataURL");
   let bytes2;
   try { bytes2 = _b64ToBytes(img2src); } catch (e) { bytes2 = new Uint8Array(0); }
   if (!bytes2.length) throw new Error("第二张图解析失败：请粘贴有效的 base64/dataURL");
-  const image2 = await _decodeImageToImageData(bytes2);
+  const image2 = await _decodeImageToImageData(bytes2, p);
   return imageDataToDataURL(imageDiffTransform(imageData, { ...p, image2 }));
 }
 
@@ -605,7 +710,12 @@ async function imageDiffOp(text, p = {}) {
 // 已逐位核实）。改用 lsbMulti 的 encode/decode（depth 1 走同一 0xFE LSB 路径），加 bitDepth
 // 参数（默认 1 = 原 lsbImage 行为）+ A 通道选项。lsbImageEncode/Decode 函数保留供测试/复用。
 register({
-  id: "lsbImage", cat: "stegoFile", name: "LSB 像素隐写",
+  id: "lsbImage",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"encode":"embed","decode":"extract"},
+  tags: ["domain:encoding","purpose:steganography","data:image"],
+  cat: "stegoFile", name: "LSB 像素隐写",
   desc: "最低有效位像素隐写（前 32 位存长度，支持 R/G/B/A 通道选择，多位深 1-3 位/通道）。提取时若图中不是本格式（位流无长度前缀），自动改按原始位流提取最长可读文本；两者都没有才报错并给出原因。",
   params: [
     { key: "channels", label: "通道", type: "select", default: "RGB",
@@ -643,7 +753,13 @@ register({
 });
 
 register({
-  id: "arnoldCat", family: "arnold", familyLabel: "transform", cat: "stegoFile", name: "Arnold 猫脸变换",
+  id: "arnoldCat",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  actionModes: [{"when":{"decode":false},"verbs":{"run":"convert"},"actionKind":"transform"},{"when":{"decode":true},"verbs":{"run":"recover"},"actionKind":"transform"}],
+  tags: ["domain:encoding","data:image"],
+  family: "arnold", familyLabel: "transform", cat: "stegoFile", name: "Arnold 猫脸变换",
   desc: "Arnold 猫脸变换置乱（支持正方形与任意矩形 M×N，参数化矩阵 [[1,a],[b,ab+1]]，a=b=1 为标准版；矩形按行模/列模分置可逆）。行优先约定：对齐首坐标=行的参考实现（Python img[row][col] 类），勾选后 a/b 按原值填，无需换序。逐通道置乱：对齐流通脚本 R/G/B 各平面独立跑猫脸的语义，alpha 通道不动",
   params: [
     { key: "iterations", label: "迭代次数", type: "number", default: 1, placeholder: "1-100" },
@@ -750,6 +866,7 @@ async function arnoldCatBruteOp(text, p = {}) {
     try {
       imageData = decodePNG(rawBytes ? rawBytes : dataURLToBytes(text));
     } catch (e) {
+      if (isLimitError(e)) throw e;
       pngReason = (e && e.message) ? e.message : String(e);
     }
   }
@@ -837,7 +954,12 @@ async function arnoldCatBruteOp(text, p = {}) {
 }
 
 register({
-  id: "arnoldCatBrute", family: "arnold", familyLabel: "crack", cat: "stegoFile", name: "Arnold 猫脸暴破",
+  id: "arnoldCatBrute",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:forensics","data:image"],
+  family: "arnold", familyLabel: "crack", cat: "stegoFile", name: "Arnold 猫脸暴破",
   desc: "全参数暴力破解：a/b/迭代次数三维范围遍历反向还原，候选缩略图网格拼图输出（随参数范围增大耗时线性增长）。可勾「枚举行优先约定」加约定枚举维：列优先∪行优先各跑一遍，行优先候选标签尾带 r",
   params: [
     { key: "aStart", label: "a 起始", type: "number", default: 1 },
@@ -853,7 +975,13 @@ register({
 });
 
 register({
-  id: "imageBasic", cat: "image", name: "图像基础操作",
+  id: "imageBasic",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  actionModes: [{"when":{"op":"solid"},"verbs":{"run":"generate"},"actionKind":"generate"},{"when":{"op":"bitplane"},"verbs":{"run":"extract"},"actionKind":"transform"}],
+  tags: ["domain:forensics","data:image"],
+  cat: "image", name: "图像基础操作",
   desc: "反色/翻转/通道分离/位平面提取/纯色图制作等图像基础变换",
   params: [
     { key: "op", label: "操作", type: "select", default: "invert",
@@ -1080,18 +1208,21 @@ function lsbMultiDecode(imageData, p = {}) {
   const chanMask = _lsbChannelMask(channels);
   const bitDepth = Math.max(1, Math.min(3, Number(p.bitDepth) || 1));
   const data = imageData.data;
+  const totalSlots = Math.floor(data.length / 4) * chanMask.length * bitDepth;
   const readBit = (g) => {
+    if (!(g >= 0) || g >= totalSlots) return 0; // 越界防护：短图/损坏长度头不得读越界
     const slot = Math.floor(g / bitDepth);
     const sub = g % bitDepth;
     const pxIdx = Math.floor(slot / chanMask.length) * 4;
     const cIdx = chanMask[slot % chanMask.length];
+    if (pxIdx + cIdx >= data.length) return 0;
     return (data[pxIdx + cIdx] >> sub) & 1;
   };
   let len = 0;
   for (let i = 0; i < 32; i++) len = (len << 1) | readBit(i);
   len >>>= 0; // 32 位无符号化：最高位为 1 时避免负长度绕过下面的上限检查
-  const totalSlots = Math.floor(data.length / 4) * chanMask.length * bitDepth;
-  const maxLen = Math.floor(totalSlots / 8);
+  // 长度头本身占前 32 个槽位，可承载的载荷字节数必须扣除这 32 位。
+  const maxLen = Math.floor(Math.max(0, totalSlots - LSB_HEADER_BITS) / 8);
   if (len === 0 || len > maxLen) {
     // 不是本 op 的「32 位长度前缀」格式 ⇒ 按原始位流再试一次。
     const raw = lsbRawPayload(readBit, totalSlots);
@@ -1397,7 +1528,12 @@ function imageDiffTransform(imageData, p = {}) {
 // lsbMultiEncode/Decode 函数保留（lsbImage 现用它们做统一实现），此处注册删除。
 
 register({
-  id: "pngText", family: "png", familyLabel: "text", cat: "image", name: "PNG 文本块读写",
+  id: "pngText",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"encode":"embed","decode":"extract"},
+  tags: ["domain:encoding","scope:format","data:image","data:file"],
+  family: "png", familyLabel: "text", cat: "image", name: "PNG 文本块读写",
   desc: "PNG tEXt/zTXt/iTXt chunk 解析与写入（操作文件字节，base64 输入输出，不经 canvas）",
   params: [
     { key: "keyword", label: "关键字", type: "text", default: "Comment", placeholder: "tEXt 关键字（1-79 字节）" },
@@ -1408,7 +1544,12 @@ register({
 });
 
 register({
-  id: "pngHeight", family: "png", familyLabel: "height", cat: "image", name: "PNG 高度修改",
+  id: "pngHeight",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:forensics","data:image","data:file"],
+  family: "png", familyLabel: "height", cat: "image", name: "PNG 高度修改",
   desc: "修改 PNG IHDR 高度（CTF 隐藏图层经典手法；操作文件字节，base64 输入输出）",
   params: [
     { key: "height", label: "新高度", type: "number", default: 0, placeholder: "0=自动 1.5 倍，或指定像素值" },
@@ -1418,7 +1559,12 @@ register({
 });
 
 register({
-  id: "exifExtract", cat: "image", name: "EXIF 提取",
+  id: "exifExtract",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"extract"},
+  tags: ["domain:forensics","data:image"],
+  cat: "image", name: "EXIF 提取",
   desc: "解析 JPEG APP1 EXIF 元数据（Make/Model/DateTime/GPS 等；操作文件字节，base64 输入）",
   params: [],
   run: exifExtractRun,
@@ -1426,7 +1572,12 @@ register({
 });
 
 register({
-  id: "bitplaneSlicing", cat: "image", name: "位平面分解",
+  id: "bitplaneSlicing",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"extract"},
+  tags: ["domain:forensics","data:image"],
+  cat: "image", name: "位平面分解",
   desc: "提取指定比特位的位平面（color 按 RGB 各通道，gray 按亮度）",
   params: [
     { key: "bit", label: "位序号", type: "number", default: 0, placeholder: "0-7（0=LSB）" },
@@ -1442,8 +1593,38 @@ register({
 });
 
 register({
-  id: "imageDiff", cat: "image", name: "图像差异对比",
-  desc: "双图逐像素运算（XOR/差值/加/与/或），找隐藏层；第二张图从参数栏粘贴 base64/dataURL",
+  id: "imageDiff",
+  metadataVersion: 1,
+  actionKind: "compare",
+  actionVerbs: {"run":"compare"},
+  actionModes: [{"when":{"mode":"add"},"verbs":{"run":"convert"},"actionKind":"transform"},{"when":{"mode":"and"},"verbs":{"run":"convert"},"actionKind":"transform"},{"when":{"mode":"or"},"verbs":{"run":"convert"},"actionKind":"transform"}],
+  tags: ["domain:forensics","purpose:comparison","data:image"],
+  cat: "image", name: "图像差异对比",
+  desc: "分别输入两张图，逐像素执行 XOR、差值、加法、AND 或 OR",
+  // 两张图同等级、不拼串，原样作为 params.fields 交给 run；旧 params.image2 仍作图 B 的兜底。
+  fieldsMode: "slots",
+  fields: [
+    {
+      key: "imageA",
+      fileImport: "image",
+      label: "图像 A",
+      labelKey: "op.imageDiff.field.a",
+      legacyArea: "ioIn:0",
+      accepts: ["text", "bytes"],
+      placeholderKey: "op.imageDiff.field.hint",
+      rows: 2,
+    },
+    {
+      key: "imageB",
+      fileImport: "image",
+      mirrorParam: "image2", // 旧通道同步：批处理 / 配方 / 分享链接仍按 params.image2 取 B
+      label: "图像 B",
+      labelKey: "op.imageDiff.field.b",
+      accepts: ["text", "bytes"],
+      placeholderKey: "op.imageDiff.field.hint",
+      rows: 2,
+    },
+  ],
   params: [
     { key: "mode", label: "运算", type: "select", default: "xor",
       options: [
@@ -1454,7 +1635,7 @@ register({
         { value: "or", label: "OR" },
       ],
     },
-    { key: "image2", label: "第二张图", type: "text", default: "", placeholder: "第二张图片的 base64/dataURL" },
+    { key: "image2", uiHidden: true, label: "第二张图", type: "text", default: "", placeholder: "第二张图片的 base64/dataURL" },
   ],
   run: imageDiffOp,
   acceptsBytes: true,
@@ -1473,4 +1654,6 @@ export {
   exifExtractRun,
   bitplaneSlicingTransform,
   imageDiffTransform,
+  resolveImageDiffPair,
+  imageDiffSlotOf,
 };

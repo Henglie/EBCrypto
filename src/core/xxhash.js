@@ -283,6 +283,10 @@ function xxhashRun(text, p = {}) {
 
 register({
   id: "xxhash",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:hash","purpose:integrity","data:bytes"],
   cat: "hash",
   name: "xxHash 极速哈希",
   desc:

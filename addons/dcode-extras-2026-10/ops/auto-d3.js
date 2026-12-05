@@ -523,7 +523,7 @@ const opJotto = runOp(
         if (hits.length > 5000) throw new Error("候选超过 5000，请再加反馈");
       }
     }
-    return hits.length ? `一致候选 ${hits.length} 个：\n${hits.slice(0, 500).join("\n")}${hits.length > 500 ? "\n…（截断到 500）" : ""}` : "无候选（反馈矛盾或词表缺失）";
+    return hits.length ? `一致候选 ${hits.length} 个：\n${hits.join("\n")}` : "无候选（反馈矛盾或词表缺失）";
   },
   [P("lang", "词典（en/fr）", "en")]
 );
@@ -576,7 +576,7 @@ const opMotus = runOp(
         if (hits.length > 5000) throw new Error("候选超过 5000，请再加反馈");
       }
     }
-    return hits.length ? `一致候选 ${hits.length} 个：\n${hits.slice(0, 500).join("\n")}${hits.length > 500 ? "\n…（截断到 500）" : ""}` : "无候选（反馈矛盾或词表缺失）";
+    return hits.length ? `一致候选 ${hits.length} 个：\n${hits.join("\n")}` : "无候选（反馈矛盾或词表缺失）";
   },
   [P("lang", "词典（en/fr）", "en")]
 );
@@ -602,7 +602,7 @@ const opPhrasefilter = runOp(
     re += "$";
     const rx = new RegExp(re, "i");
     const hits = words.filter((w) => rx.test(w));
-    return hits.length ? `模式「${pat}」候选 ${hits.length} 条：\n${hits.slice(0, 500).join("\n")}` : `模式「${pat}」无候选`;
+    return hits.length ? `模式「${pat}」候选 ${hits.length} 条：\n${hits.join("\n")}` : `模式「${pat}」无候选`;
   }
 );
 
@@ -2047,6 +2047,15 @@ const opHolecalc = runOp(
   [SEL("mode", "填什么", "numbers", [{ value: "numbers", label: "数字 0..99" }, { value: "operators", label: "运算符 + - * /" }])]
 );
 
+opCard.referenceOnly = true;
+opCard.noAuto = true;
+opCard.referenceTable = {
+  title: {zh:"法式扑克牌名称与人物",en:"French Playing-Card Names and Figures"},
+  caption: {zh:"52 张牌的花色、法文名称、缩写及传统人物对照。",en:"Suits, French names, abbreviations and traditional figures for 52 cards."},
+  columns: [{zh:"花色",en:"Suit"},{zh:"牌名",en:"Name"},{zh:"缩写",en:"Abbreviation"},{zh:"传统人物",en:"Traditional figure"}],
+  rows: CARD_SUITS.flatMap(s => CARD_RANKS.map((rank,i) => [s.sym, rank + ' de ' + s.fr, CARD_SHORT[i] + s.letter, CARD_FIGURE[CARD_SHORT[i]+s.sym] || ''])),
+};
+
 export const OPS = [
   opBoggle, opWordfind, opSpellingbee, opLetterboxed, opWordextend, opAnacyclic,
   opWordpyramid, opMissingletters, opWordregex, opWordorder, opJotto, opMotus,
@@ -2591,3 +2600,41 @@ export const COVERAGE = CATALOG.flatMap(([cat, text]) =>
     return { cat, name, slug, url, status: "blocked", reason: "台账缺失（内部错误，请报告）" };
   })
 );
+
+// Related lookup/number-theory tools share navigation, with distinct callable IDs.
+const navigationFamilies = {"d3-wordregex":["wordLookup","patterns"],"d3-wordorder":["wordLookup","neighbors"]};
+for (const op of OPS) {
+ const key = op.id.replace(/^dcode-extras-2026-10\//, '');
+ const group = navigationFamilies[key];
+ if (group) { op.family = group[0]; op.familyLabel = group[1]; }
+}
+
+// Operation semantic metadata declarations (v1, metadata only).
+const __opSemantics = Object.freeze({
+  "d3-mastermind": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
+  "d3-maze": {"metadataVersion":1,"actionKind":"generate","actionVerbs":{"run":"generate"},"tags":["data:text"]},
+  "d3-missingletters": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
+  "d3-motus": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
+  "d3-palindrome-gen": {"metadataVersion":1,"actionKind":"generate","actionVerbs":{"run":"generate"},"tags":["data:text"]},
+  "d3-passvariants": {"metadataVersion":1,"actionKind":"generate","actionVerbs":{"run":"generate"},"tags":["domain:cryptography","purpose:key-generation","data:text"]},
+  "d3-phrasefilter": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
+  "d3-portmanteau": {"metadataVersion":1,"actionKind":"generate","actionVerbs":{"run":"generate"},"tags":["data:text"]},
+  "d3-random": {"metadataVersion":1,"actionKind":"generate","actionVerbs":{"run":"generate"},"tags":["data:text"]},
+  "d3-readability": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
+  "d3-spellingbee": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
+  "d3-strings": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"extract"},"tags":["domain:forensics","data:text","data:bytes"]},
+  "d3-sudoku-n": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
+  "d3-timedilation": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:mathematics"]},
+  "d3-wordextend": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
+  "d3-wordfind": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
+  "d3-wordorder": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
+  "d3-wordpyramid": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
+  "d3-wordregex": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
+  "d3-wordsearch": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
+  "d3-zodiac": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:mathematics","data:text"]},
+});
+for (const __op of OPS) {
+  const __short = String(__op.id || "").replace(/^dcode-extras-2026-10\//, "");
+  const __d = __opSemantics[__short];
+  if (__d) Object.assign(__op, __d);
+}

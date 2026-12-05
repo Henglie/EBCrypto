@@ -89,7 +89,11 @@ export function ppDecode(src) {
 }
 
 register({
-  id: "ppencode", cat: "text", name: "ppencode",
+  id: "ppencode",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text","scope:esoteric"], cat: "text", name: "ppencode",
   desc: "Perl 关键字编码（PPEncode）：字节 → perl 关键字伪程序（256 关键字字典 + 随机候选），运行即输出原文",
   encode: ppEncode,
   decode: ppDecode,

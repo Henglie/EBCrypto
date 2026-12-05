@@ -53,6 +53,34 @@ check(node.style.transform === interrupted, "Retargeting does not reset the curr
 for (let i = 0; i < 240; i++) step(1000 / 60);
 check(xOf(node) === -40, "Retargeting settles on the new target");
 
+const indicator = { style: {} };
+const widthOf = element => Number.parseFloat(element.style.width);
+for (const pace of [0.75, 1, 1.25]) {
+  setMotionSpeed(pace, false);
+  for (const delta of [1000 / 120, 1000 / 60, 1000 / 30]) {
+    const options = { stiffness: 700, dampingRatio: 1 };
+    HLSpring.set(indicator, { x: 4, width: 80 });
+    HLSpring.to(indicator, { x: 124, width: 240 }, options);
+    let coupled = true, monotonic = true, previousX = 4, previousWidth = 80;
+    for (let frame = 0; frame < 100; frame++) {
+      step(delta);
+      const x = xOf(indicator), width = widthOf(indicator);
+      coupled &&= Math.abs((x - 4) / 120 - (width - 80) / 160) < .002;
+      monotonic &&= x >= previousX && x <= 124 && width >= previousWidth && width <= 240;
+      previousX = x; previousWidth = width;
+    }
+    check(coupled && monotonic, `${pace}/${delta}: indicator edges advance together without overshoot`);
+    HLSpring.to(indicator, { x: 4, width: 80 }, options);
+    step(delta); step(delta); step(delta);
+    const interruptedX = xOf(indicator), interruptedWidth = widthOf(indicator);
+    HLSpring.to(indicator, { x: 124, width: 240 }, options);
+    check(xOf(indicator) === interruptedX && widthOf(indicator) === interruptedWidth, `${pace}/${delta}: reversal retains both displayed dimensions`);
+    for (let frame = 0; frame < 160; frame++) step(delta);
+    check(xOf(indicator) === 124 && widthOf(indicator) === 240, `${pace}/${delta}: both edges converge after reversal`);
+  }
+}
+check(node.style.width === undefined, 'Width remains untouched for existing position/scale consumers');
+
 reduced = true;
 let immediate = 0;
 HLSpring.to(node, { x: 42 }, { preset: "bouncy250", onRest: () => immediate++ });

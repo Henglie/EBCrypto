@@ -225,7 +225,12 @@ function rc4VisualizeRun(text, p) {
 // 注册
 // ============================================================
 register({
+  cryptoTags: ["scope:education"],
   id: "rc4Visualize",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"inspect"},
+  tags: ["domain:cryptography","scope:education","data:text"],
   cat: "analysis",
   name: "RC4 KSA/PRGA 可视化",
   desc: "逐步展示 RC4 内部：KSA 打乱 S 表的 i/j/swap 明细 + 最终 S 表 + PRGA 密钥流生成过程，教学/逆向识别 KSA/PRGA 特征",

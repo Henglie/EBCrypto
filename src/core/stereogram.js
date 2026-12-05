@@ -92,7 +92,11 @@ function stereogramSolverOp(text, p = {}) {
 }
 
 register({
-  id: "stereogramSolver", cat: "stegoFile", name: "立体图求解",
+  id: "stereogramSolver",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"extract"},
+  tags: ["domain:steganography","purpose:inspection","data:image"], cat: "stegoFile", name: "立体图求解",
   desc: "Autostereogram 立体图隐写求解：图像与自身水平循环位移相减（roll+diff），正确 offset 下深度条纹显形。offset 单值精确解，留空自动扫描拼图",
   params: [
     { key: "offset", label: "offset 偏移", type: "number", default: "", placeholder: "留空 = 自动扫描" },

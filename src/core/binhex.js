@@ -323,6 +323,10 @@ function binhexDecode(text) {
 
 register({
   id: "binhex",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:transformation","data:bytes"],
   cat: "text",
   // encode 方向吃字节（BinHex 本是二进制→文本编码）；decode 输入是 BinHex 文本，不吃字节。
   acceptsBytes: true,

@@ -32,6 +32,13 @@ import { register } from "./registry.js";
 import { inflateZlib } from "./lsbExtract.js";
 import { inputToBytes } from "./compress.js";
 
+/** rawBytes 归一化：Uint8Array / ArrayBuffer / 数组 → Uint8Array；无字节返回 null。 */
+function rawBytesOf(p) {
+  const b = p && p.rawBytes;
+  if (b == null) return null;
+  return b instanceof Uint8Array ? b : new Uint8Array(b);
+}
+
 // ============ 基础工具 ============
 
 const STREAM_KW = asciiBytes("stream");
@@ -198,12 +205,13 @@ export function parsePdfObjects(data) {
 
 function pdfObjectsRun(text, p) {
   const pp = p || {};
-  if ((!text || !String(text).trim()) && !(pp.rawBytes && pp.rawBytes.length)) {
+  const rb = rawBytesOf(pp);
+  if ((!text || !String(text).trim()) && !(rb && rb.length)) {
     return "（空输入）请拖入 PDF 文件或粘贴 hex / base64 字节。";
   }
   let data;
   try {
-    data = inputToBytes(text, pp);
+    data = (rb && rb.length) ? rb : inputToBytes(text, pp);
   } catch (e) {
     return "输入解析失败：" + (e && e.message ? e.message : String(e));
   }
@@ -418,7 +426,11 @@ export function makePdf(entries) {
 // ============ register ============
 
 register({
-  id: "pdfObjects", cat: "filefmt", name: "PDF 对象解析",
+  id: "pdfObjects",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"inspect"},
+  tags: ["domain:analysis","data:structured"], cat: "filefmt", name: "PDF 对象解析",
   desc: "挖出 PDF 对象表：编号/偏移/长度/Type/Subtype/Filter/流长度逐对象列出，FlateDecode 流自动 zlib 解压并预览（页面内容流/隐藏文本/压缩 flag 藏身处）。词法容错扫描，xref 损坏、前置垃圾拼接、缺 endobj 截断件都能解",
   params: [
     { key: "inputEnc", label: "输入编码（文本输入时）", type: "select", default: "auto",

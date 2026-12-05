@@ -14,8 +14,14 @@
  */
 
 import { registerEduEn } from "./eduContent.js";
+import EDU_EN_MODEL_TOKENIZER from './edu-en/edu-model-tokenizer.en.js';
 import EDU_EN_OPENSSL from "./edu-en/edu-openssl.en.js";
+import EDU_EN_SSSEFS from "./edu-en/edu-sssefs.en.js";
+import EDU_EN_ZUC_AEAD from './edu-en/edu-zuc-aead.en.js';
+import EDU_EN_GMT0005 from './edu-en/edu-gmt0005.en.js';
+import EDU_EN_SM_SELFTEST from './edu-en/edu-sm-selftest.en.js';
 import EDU_EN_SM_ATTACKS from "./edu-en/edu-sm-attacks.en.js";
+import EDU_EN_SM2_FAMILY from "./edu-en/edu-sm2-family.en.js";
 import EDU_EN_T796 from "./edu-en/edu-t796.en.js";
 import E_EN_CTF_CIPHER_EXT from "./edu-en/edu-ctf-cipher-ext.en.js";
 
@@ -115,6 +121,8 @@ import EDU_EN_DATA_CONVERT from "./edu-en/edu-dataConvert.en.js"; // dataConvert
 import EDU_EN_T760 from "./edu-en/edu-t760.en.js"; // bzip2Enc / extractAll
 import EDU_EN_T711 from "./edu-en/edu-t711.en.js"; // Falcon keygen/sign
 import EDU_EN_TEACH from "./edu-en/edu-teach.en.js"; // teaching trio: BFV/MPC/quantum
+import { ZK_EDU_EN } from "./zkProofEducation.js";
+import { TEACHING_EDU_EN, TEACHING_MARKUP } from "./teachingEducation.js";
 import EDU_EN_T689T710 from "./edu-en/edu-t689t710.en.js";
 import EDU_EN_T723 from "./edu-en/edu-t723.en.js";
 import EDU_EN_T722 from "./edu-en/edu-t722.en.js";
@@ -125,10 +133,13 @@ import EDU_EN_HISTORICAL from "./edu-en/edu-historical-machines.en.js"; // typex
 import EDU_EN_HISTORICAL_ATTACKS from "./edu-en/edu-historical-attacks.en.js"; // bombe/multipleBombe/colossus 3
 import EDU_EN_T813 from "./edu-en/edu-t813.en.js"; // English cards for the 10-op batch
 import EDU_EN_T822 from "./edu-en/edu-t822.en.js"; // English cards for the 21-op batch
+import EDU_EN_SUPPLEMENT_A from "./edu-en/edu-supplement-a.en.js"; // base32 / x509Parse / zipCommentExtract
+import EDU_EN_SUPPLEMENT_B from "./edu-en/edu-supplement-b.en.js"; // base62 / base85 / base91 / beaufortVariant / ebcdic
 import EDU_EN_T842 from "./edu-en/edu-t842.en.js"; // English cards for the 8-op T842 batch
 
 const EDU_EN = Object.assign(
   {},
+  EDU_EN_MODEL_TOKENIZER,
   E_EN_PEMKEYS,
   E_EN_EDU_T508,
   E_EN_EDU_T508_B4,
@@ -222,6 +233,7 @@ const EDU_EN = Object.assign(
   EDU_EN_T760,
   EDU_EN_T711,
   EDU_EN_TEACH,
+  ZK_EDU_EN,
   EDU_EN_T689T710,
   EDU_EN_T723,
   EDU_EN_T722,
@@ -233,12 +245,15 @@ const EDU_EN = Object.assign(
   EDU_EN_T813,
   EDU_EN_T822,
   EDU_EN_T842,
+  EDU_EN_SUPPLEMENT_A,
+  EDU_EN_SUPPLEMENT_B,
 );
 
 import { EN as INTEGRATED, HASH_VECTORS, BASE_NOTES, EXTRA_ALIASES, CRC_PARAMS } from "./edu/edu-integrated.js";
 for (const [id, [name, poly, init, reflect, xorout, out]] of Object.entries(CRC_PARAMS)) {
   EDU_EN[id] = { ...EDU_EN[id], what: `${name}: an independent CRC parameter set, not a cryptographic hash.`,
-    principle: `poly=0x${poly}, init=0x${init}, refin=refout=${reflect}, xorout=0x${xorout}. Polynomial is written in normal form even for a reflected implementation.`,
+    principle: `CRC treats bit strings as polynomials over $\\mathrm{GF}(2)$ and performs modulo-2 division by a generator. The lower bits of the generator below are in normal notation (the leading term is implicit), even for a reflected implementation.\n\n` +
+      ["```text", `poly=0x${poly}`, `init=0x${init}`, `refin=${reflect}`, `refout=${reflect}`, `xorout=0x${xorout}`, "```"].join("\n"),
     usage: "Enter UTF-8 text to compute the hexadecimal checksum with fixed parameters. Change CRC slots for another parameter set. Adler-32 is not in this family.", examples: [{ in: "123456789", out }],
     tips: ["CRC detects errors, not malicious tampering. CRC-64/ECMA-182 is not CRC-64/XZ.", "https://reveng.sourceforge.io/crc-catalogue/all.htm"] };
 }
@@ -261,7 +276,7 @@ for (const [id, out] of Object.entries(HASH_VECTORS)) {
   const xof = id.startsWith("shake");
   EDU_EN[id] = { ...EDU_EN[id],
     what: `${id.toUpperCase()}: ${xof ? "extendable-output function" : `${out.length * 4}-bit message digest${id === "sha3" ? " at the default width (also 224/384/512)" : ""}`}. Sliders group independent operations, not HMAC/KDFs.`,
-    principle: xof ? `FIPS 202 sponge XOF. For n output bits, generic collision strength is at most min(${id === "shake128" ? 128 : 256}, n/2), and preimage strength at most min(${id === "shake128" ? 128 : 256}, n). Shortening the output reduces security. Short outputs are prefixes of longer outputs.` : id === "sha3" ? "FIPS 202 Keccak-f[1600] sponge with SHA-3 domain separation, not the legacy Keccak hash." : id === "sha0" ? "Original 1993 FIPS 180; differs from SHA-1 in message-schedule rotation and is obsolete." : "FIPS 180 iterative message hashing, not reversible encryption. SHA-384 uses different initial values before truncation, not a prefix of SHA-512.",
+    principle: xof ? `FIPS 202 sponge XOF. For $n$ output bits, generic collision strength is at most $\\min(${id === "shake128" ? 128 : 256}, n/2)$ bits and preimage strength at most $\\min(${id === "shake128" ? 128 : 256}, n)$ bits. For the same input, short outputs are prefixes of longer outputs.` : id === "sha3" ? "FIPS 202 Keccak-f[1600] sponge with SHA-3 domain separation, not the legacy Keccak hash." : id === "sha0" ? "Original 1993 FIPS 180; differs from SHA-1 in message-schedule rotation and is obsolete." : "FIPS 180 iterative message hashing, not reversible encryption. SHA-384 uses different initial values before truncation, not a prefix of SHA-512.",
     usage: xof ? "Enter text and select output bytes. The example requests 32 bytes." : "Enter text. SHA-0 also accepts inputType=hex; SHA-3 keeps its output-width parameter.",
     examples: [{ in: "abc", out, ...(xof ? {param: "32 output bytes"} : id === "sha3" ? {param: "bits=256"} : {}) }],
     tips: ["SHA-0/SHA-1 are unsuitable for new collision-resistant security uses. Fast hashes are not password-storage KDFs.", "References: FIPS 180 and FIPS 202. Digest length alone does not identify an algorithm."],
@@ -270,7 +285,39 @@ for (const [id, out] of Object.entries(HASH_VECTORS)) {
 }
 Object.assign(EDU_EN, E_EN_TOKEN_SIGNING);
 Object.assign(EDU_EN, EDU_EN_OPENSSL);
+Object.assign(EDU_EN, EDU_EN_SSSEFS);
+Object.assign(EDU_EN, EDU_EN_ZUC_AEAD);
+Object.assign(EDU_EN, EDU_EN_GMT0005);
+Object.assign(EDU_EN, EDU_EN_SM_SELFTEST);
 Object.assign(EDU_EN, EDU_EN_T796);
 Object.assign(EDU_EN, EDU_EN_SM_ATTACKS);
+Object.assign(EDU_EN, EDU_EN_SM2_FAMILY);
+EDU_EN.brainloller = {
+  what: "Brainloller stores Brainfuck instructions as colors in a PNG.",
+  principle: "This variant follows the bftools palette and a serpentine path. The black start and turn markers are not instructions; the firebrick pixel ends decoding.",
+  usage: "Encode Brainfuck text to brainloller.png. Width defaults to 16 pixels (minimum 4). Decode a PNG or a PNG data URL. Execution is off by default.",
+  examples: [{ in: "+++.", param: "Encode, width=16", out: "brainloller.png (16×1)" }],
+  tips: ["Decoding that file returns +++. without running it.", "Other Brainloller palettes are not interchangeable with this variant."],
+  aka: ["Brainloller", "Brainloller encode", "Brainloller decode", "Brainloller PNG", "Brainloller image", "Brainfuck to Brainloller", "Brainloller to Brainfuck", "bftools Brainloller", "serpentine Brainfuck PNG", "color-coded Brainfuck image", "Brainloller color palette"],
+};
+EDU_EN.braincopter = {
+  what: "Braincopter maps a PNG pixel to a Brainfuck instruction using its RGB values.",
+  principle: "The Esolang convention computes $f=(-2R+3G+B)\\bmod 11$. Values 0–7 map to instructions; the other values stop ordinary decoding. An optional gap mode can resume once.",
+  usage: "Encode to braincopter.png using a solid carrier (64×48 pixels by default, base color #804020). Decode a PNG or PNG data URL. Execution is off by default.",
+  examples: [{ in: "+++++[>+++++<-]>.", param: "Encode, default carrier", out: "braincopter.png (64×48)" }],
+  tips: ["Carrier capacity is finite. Use a larger carrier if the program does not fit.", "PNG preserves the exact pixel values used by the decoder."],
+  aka: ["Braincopter", "Braincopter encode", "Braincopter decode", "Braincopter PNG", "Braincopter image", "Brainfuck to Braincopter", "Braincopter to Brainfuck", "bftools Braincopter", "modulo-11 Brainfuck PNG", "RGB Brainfuck steganography", "Braincopter pixel formula"],
+};
+EDU_EN.ssdeep = {
+  ...EDU_EN.ssdeep,
+  what: "SSDEEP creates context-triggered piecewise hashes and compares their signatures.",
+  principle: "A rolling hash finds block boundaries. The signature has the form blocksize:hash1:hash2; comparison scores compatible signatures from 0 to 100.",
+  usage: "Generate mode reads data or a file in A. Compare mode displays independent signature fields A and B. B may be blank if A contains two lines. Legacy calls still accept textB.",
+  examples: [{ in: "Also called fuzzy hashes, Ctph can match inputs that have homologies.", param: "mode=hash, inputEnc=utf8", out: "3:AXGBicFlgVNhBGcL6wCrFQEv:AXGHsNhxLsr2C" }],
+  tips: ["Similarity scores are not proof of integrity or identity. Reference: ssdeep fuzzy.c and Kornblum (2006)."],
+  aka: ["SSDEEP", "CTPH", "context-triggered piecewise hashing", "fuzzy hash", "ssdeep signature", "ssdeep compare", "SpamSum", "rolling hash similarity", "piecewise hash comparison", "approximate file matching"],
+};
+Object.assign(EDU_EN, TEACHING_EDU_EN);
+for (const [id, supplement] of Object.entries(TEACHING_MARKUP)) if (EDU_EN[id]) EDU_EN[id] = { ...EDU_EN[id], usage: EDU_EN[id].usage + '\n\n' + supplement.en };
 registerEduEn(EDU_EN);
 export default EDU_EN;

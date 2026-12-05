@@ -288,6 +288,7 @@ register({
 
 register({
   id: "pietIdent", cat: "esolang", name: "Piet 识别", desc: "图像色块深奥语言识别（需图像本体，仅识别标注说明）",
+  family: "piet", familyLabel: "identify",
   run: pietRun,
   detect: () => 0,
 });

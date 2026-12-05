@@ -300,6 +300,7 @@ export const jwtCrackSelfTest = (async () => {
 // ============ register ============
 
 register({
+  cryptoTags: ["scope:education"],
   id: "jwtCrack", family: "jwt", familyLabel: "crack", cat: "modern", name: "JWT 密钥爆破（小字典演示）",
   desc: "HS256/384/512 签名 JWT 的弱密钥小字典演示：内置弱密钥 + 自定义 + 纯数字，重算 HMAC 签名逐个比对。本工具不做大规模爆破——大字典请用 hashcat -m 16500（https://hashcat.net）或 John the Ripper 的 JWT 格式。算法自动识别自 header（可强制指定）；RS/ES 等非对称签名拒绝",
   params: [

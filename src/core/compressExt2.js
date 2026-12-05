@@ -38,8 +38,10 @@
  * 测试：dCode 向量 + 真实 GIF/bzip2/lz4 样本对拍 + 往返 + 异常路径。
  * 红线：compress.js 等既有文件零改动；本文件只新建。输入输出全部本地计算，零外发。
  */
-import { register } from "./registry.js";
+import { register, registerAlias } from "./registry.js";
 import { inputToBytes, bytesToOutput } from "./compress.js";
+import { checkLimit, withLimit } from "./limitGuard.js";
+import { bzip2EncRun } from "./bzip2Codec.js";
 
 const te = (s) => new TextEncoder().encode(s);
 const td = (b) => new TextDecoder("utf-8", { fatal: false }).decode(new Uint8Array(b));
@@ -102,7 +104,7 @@ function rleRuns(chars) {
 function rleEncode(text, p) {
   const fmt = (p && p.fmt) || "countFirst";
   const t = String(text ?? "");
-  const raw = rawBytesOrNull(p, t);
+  const raw = rawBytesOf(p);
   if (fmt === "packed") {
     const bytes = raw || te(t);
     const out = [];
@@ -142,7 +144,7 @@ function rleDecode(text, p) {
   const fmt = (p && p.fmt) || "countFirst";
   const countMode = (p && p.countMode) || "var";
   const digits = Math.max(1, Math.min(4, Number((p && p.fixedDigits) || 2) | 0));
-  const raw = rawBytesOrNull(p, text);
+  const raw = rawBytesOf(p);
   if (fmt === "packed") {
     // 打包式只认 hex/base64（不给 UTF-8 兜底：二进制格式喂文本只会产出静默垃圾）；视图真字节优先
     const enc = (p && p.inputEnc) || "auto";
@@ -500,7 +502,7 @@ const bytesToHexLower = (arr) => Array.from(arr, (x) => x.toString(16).padStart(
 
 function lzwEncode(text, p) {
   const mode = (p && p.mode) || "gif";
-  const bytes = rawBytesOrNull(p, String(text ?? "")) || te(String(text ?? ""));
+  const bytes = rawBytesOf(p) || te(String(text ?? ""));
   if (mode === "tiff") return bytesToHexLower(lzwEncodeTiffCore(bytes));
   if (mode === "fixed") {
     const width = Math.max(9, Math.min(16, Number((p && p.fixedBits) || 12) | 0));
@@ -518,7 +520,7 @@ function lzwDecode(text, p) {
   const mode = (p && p.mode) || "gif";
   let bytes;
   try {
-    bytes = rawBytesOrNull(p, text) || inputToBytes(text, p && p.rawBytes != null ? { ...p, rawBytes: null } : p);
+    bytes = rawBytesOf(p) || inputToBytes(text, p && p.rawBytes != null ? { ...p, rawBytes: null } : p);
   } catch {
     throw new Error("LZW：输入不是合法 hex/base64（应为编码输出的 hex 位流）。");
   }
@@ -543,7 +545,7 @@ function lzwDecode(text, p) {
 }
 
 register({
-  id: "lzw", cat: "archive", name: "标准 LZW（GIF/TIFF）",
+  id: "lzw", family: "lz", familyLabel: "LZW", cat: "archive", name: "标准 LZW（GIF/TIFF）",
   acceptsBytes: true,
   desc: "经典变长码本 LZW 三档——GIF 档：LSB-first 位流、初始 256 项字节字典、clear 256 / EOD 257、9→12 位变宽；TIFF 档：MSB-first 位流 + early change（码长在码本 511/1023/2047 项时切换）、clear 256 / EOI 257、首新码 258、码本满先发 clear，条带末尾无 EOI 也容忍，输出为字节流（合法 UTF-8 给文本，否则给完整 hex）；定长档：MSB-first 定长 N 位，hex 呈现。≠ 既有 LZString op（JS 库变体，不等价）",
   params: [
@@ -796,12 +798,32 @@ function xxh32(bytes, seed = 0) {
   return h >>> 0;
 }
 
+const LZ4_OUTPUT_SOFT = 64 * 1024 * 1024;      // LZ4 解压总输出软阈值
+const LZ4_OUTPUT_HARD = 256 * 1024 * 1024;     // 确认后的硬上限
+
+/** 写入前按累计输出检查预算；ctx.params 在用户确认后置为放行，避免逐序列重复弹窗。 */
+function lz4CheckOutputBudget(ctx, nextTotal) {
+  if (!ctx || nextTotal <= LZ4_OUTPUT_SOFT) return;
+  checkLimit({
+    scope: "compressExt2.lz4.totalOutput",
+    actual: nextTotal,
+    soft: LZ4_OUTPUT_SOFT,
+    hard: LZ4_OUTPUT_HARD,
+    params: ctx.params,
+    label: "LZ4 解压总输出",
+    unit: " 字节",
+  });
+  ctx.params = withLimit(ctx.params, { _allowLimitOverride: true });
+}
+
 /**
  * LZ4 块格式解压。outBase：已累积的历史输出（链接块字典）；out：本块输出数组。
  * 返回 out。末序列允许只含字面量（宽松口径，规范允许解码器容忍）。
+ * ctx.params 透传资源确认参数；ctx 可省略。
  */
-function lz4DecompressBlockInto(src, outBase, out, label) {
+function lz4DecompressBlockInto(src, outBase, out, label, ctx) {
   let i = 0;
+  const budget = ctx && typeof ctx === "object" ? ctx : {};
   const totalLen = () => outBase.length + out.length;
   const readAt = (idx) => (idx < outBase.length ? outBase[idx] : out[idx - outBase.length]);
   while (i < src.length) {
@@ -811,10 +833,9 @@ function lz4DecompressBlockInto(src, outBase, out, label) {
       let b;
       do { if (i >= src.length) throw new Error(`${label}：字面量长度续位越界（流被截断）。`); b = src[i++]; litLen += b; } while (b === 255);
     }
-    for (let k = 0; k < litLen; k++) {
-      if (i >= src.length) throw new Error(`${label}：字面量数据不足（声明 ${litLen} 字节，流被截断）。`);
-      out.push(src[i++]);
-    }
+    if (i + litLen > src.length) throw new Error(`${label}：字面量数据不足（声明 ${litLen} 字节，流被截断）。`);
+    lz4CheckOutputBudget(budget, out.length + litLen);
+    for (let k = 0; k < litLen; k++) out.push(src[i++]);
     if (i >= src.length) break; // 末序列：只有字面量
     if (i + 2 > src.length) throw new Error(`${label}：偏移字段不足 2 字节（流被截断）。`);
     const offset = src[i] | (src[i + 1] << 8);
@@ -827,6 +848,7 @@ function lz4DecompressBlockInto(src, outBase, out, label) {
     }
     matchLen += 4;
     if (offset > totalLen()) throw new Error(`${label}：偏移 ${offset} 超出已有数据 ${totalLen()} 字节（独立块档请改自动/帧格式，或数据损坏）。`);
+    lz4CheckOutputBudget(budget, out.length + matchLen);
     const start = totalLen() - offset;
     for (let k = 0; k < matchLen; k++) out.push(readAt(start + k));
   }
@@ -853,7 +875,7 @@ function lz4History(dict, out, cap) {
  * dict：外部字典字节（Uint8Array|null）；info：可选出参，回填 { dictId }（帧描述符声明值，-1 表示无）。
  * 帧描述符带 Dict-ID 标志时，字典须与压缩时完全一致才可解（LZ4 Frame Format 1.6.4「Dictionary ID」节）。
  */
-function lz4DecompressFrame(bytes, dict, info) {
+function lz4DecompressFrame(bytes, dict, info, params) {
   if (bytes.length < 7) throw new Error("LZ4 帧：数据过短。");
   if (!((bytes[0] === 0x04) && (bytes[1] === 0x22) && (bytes[2] === 0x4D) && (bytes[3] === 0x18)))
     throw new Error("LZ4 帧：magic 不符（应为 04 22 4D 18 = 0x184D2204）。");
@@ -888,6 +910,20 @@ function lz4DecompressFrame(bytes, dict, info) {
   const hc = bytes[i++];
   const wantHc = (xxh32(bytes.subarray(4, i - 1)) >>> 8) & 0xff;
   if (hc !== wantHc) throw new Error(`LZ4 帧：头校验 HC 不符（读到 ${hc.toString(16).padStart(2, "0")}，应为 ${wantHc.toString(16).padStart(2, "0")}）——帧头损坏。`);
+  let limitParams = params;
+  if (contentSize > LZ4_OUTPUT_SOFT) {
+    checkLimit({
+      scope: "compressExt2.lz4.frameContentSize",
+      actual: contentSize,
+      soft: LZ4_OUTPUT_SOFT,
+      hard: LZ4_OUTPUT_HARD,
+      params: limitParams,
+      label: "LZ4 帧声明内容长度",
+      unit: " 字节",
+    });
+    limitParams = withLimit(limitParams, { _allowLimitOverride: true });
+  }
+  const budgetCtx = { params: limitParams };
   const out = [];
   const windowCap = 65536 + 4 * 1024 * 1024; // 链接块窗口上限（64KB 偏移 + 4MB 块）
   // 外部字典：LZ4 偏移上限 65535，故只需字典末 64KB 参与历史（更早的字节任何偏移都够不到）
@@ -910,14 +946,15 @@ function lz4DecompressFrame(bytes, dict, info) {
       if (got !== want) throw new Error(`LZ4 帧：块校验 xxh32 不符（读到 0x${want.toString(16)}，实算 0x${got.toString(16)}）——块损坏。`);
     }
     if (uncompressed) {
+      lz4CheckOutputBudget(budgetCtx, out.length + data.length);
       for (const b of data) out.push(b);
     } else if (bIndep) {
       // 独立块：每块都以同一外部字典起始（无字典即空历史）
-      lz4DecompressBlockInto(data, dictHist || [], out, "LZ4 帧");
+      lz4DecompressBlockInto(data, dictHist || [], out, "LZ4 帧", budgetCtx);
     } else {
       // 链接块：历史 = 外部字典（仅帧首一次）+ 已解数据，滚动保留 64KB+ 窗口
       const base = lz4History(dictHist, out, windowCap);
-      lz4DecompressBlockInto(data, base, out, "LZ4 帧");
+      lz4DecompressBlockInto(data, base, out, "LZ4 帧", budgetCtx);
     }
   }
   if (cCheck) {
@@ -1037,7 +1074,7 @@ function lz4DecRun(text, p) {
   let out;
   if (fmt === "block" || (fmt === "auto" && !(bytes[0] === 0x04 && bytes[1] === 0x22 && bytes[2] === 0x4D && bytes[3] === 0x18))) {
     if (bytes.length === 0) throw new Error("LZ4：输入为空。");
-    out = lz4DecompressBlockInto(bytes, [], [], "LZ4 块");
+    out = lz4DecompressBlockInto(bytes, [], [], "LZ4 块", { params: p });
   } else {
     const info = {};
     let dictBytes = null;
@@ -1049,7 +1086,7 @@ function lz4DecRun(text, p) {
       }
     }
     try {
-      out = lz4DecompressFrame(bytes, dictBytes, info);
+      out = lz4DecompressFrame(bytes, dictBytes, info, p);
     } catch (e) {
       if (info.dictId >= 0 && !(dictBytes && dictBytes.length))
         throw new Error(`${e.message}（该帧声明外部字典 Dict-ID=0x${info.dictId.toString(16).padStart(8, "0")}：请在「外部字典」参数里提供与压缩时同一份字典）`);
@@ -1067,15 +1104,29 @@ function lz4DecRun(text, p) {
   return r.mode === "text" ? r.text : "(解压成功，结果为二进制 " + outU8.length + " 字节，输出 hex)\n" + r.text;
 }
 
-const LZ4_MAX_COMPRESS_BYTES = 4 * 1024 * 1024;
+const LZ4_COMPRESS_SOFT = 64 * 1024 * 1024;    // LZ4 压缩输入软阈值
+const LZ4_COMPRESS_HARD = 256 * 1024 * 1024;   // 确认后的输入硬上限
+
+/** 压缩输入超软阈值时走统一确认；返回带 override 的参数供本 op 后续检查复用。 */
+function lz4CheckCompressBudget(actual, params) {
+  if (actual <= LZ4_COMPRESS_SOFT) return params;
+  checkLimit({
+    scope: "compressExt2.lz4.compressInput",
+    actual,
+    soft: LZ4_COMPRESS_SOFT,
+    hard: LZ4_COMPRESS_HARD,
+    params,
+    label: "LZ4 压缩输入",
+    unit: " 字节",
+  });
+  return withLimit(params, { _allowLimitOverride: true });
+}
 
 /** LZ4 Frame 压缩（与 CC lz4js compress 同输出）：FLG=0x40、BD=0x70、HC=xxh32(FLG||BD)>>8，
  * 压缩后不小于原文时按 uncompressed block（size | 0x80000000）存原文，末尾 0 结束标记。 */
-export function lz4CompressFrame(bytes) {
+export function lz4CompressFrame(bytes, params = null) {
   const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
-  if (b.length > LZ4_MAX_COMPRESS_BYTES) {
-    throw new Error(`LZ4 Frame：输入 ${b.length} 字节超过上限 ${LZ4_MAX_COMPRESS_BYTES} 字节（4 MiB）`);
-  }
+  lz4CheckCompressBudget(b.length, params);
   const header = new Uint8Array([0x04, 0x22, 0x4d, 0x18, 0x40, 0x70, 0]);
   header[6] = (xxh32(header.subarray(4, 6)) >>> 8) & 0xff;
   const parts = [header];
@@ -1111,13 +1162,11 @@ function lz4CompressRun(text, p) {
     throw new Error("LZ4 压缩：输入不是合法 hex/base64（文本请使用输入视图的文本模式）");
   }
   if (bytes.length === 0) throw new Error("LZ4 压缩：输入为空。");
-  if (bytes.length > LZ4_MAX_COMPRESS_BYTES) {
-    throw new Error(`LZ4 压缩：输入 ${bytes.length} 字节超过上限 ${LZ4_MAX_COMPRESS_BYTES} 字节（4 MiB）`);
-  }
-  const block = fmt === "frame" ? lz4CompressFrame(bytes) : Uint8Array.from(lz4CompressBlock(bytes));
+  const limitParams = lz4CheckCompressBudget(bytes.length, p);
+  const block = fmt === "frame" ? lz4CompressFrame(bytes, limitParams) : Uint8Array.from(lz4CompressBlock(bytes));
   const outEnc = (p && p.outEnc) || "hex";
-  if (outEnc === "base64") return bytesToB64Str(block);
-  if (outEnc === "hex") return bytesToHexStr(block);
+  if (outEnc === "base64") return { text: bytesToB64Str(block), bytes: block };
+  if (outEnc === "hex") return { text: bytesToHexStr(block), bytes: block };
   throw new Error(`LZ4 压缩：未知输出编码 ${JSON.stringify(outEnc)}，仅支持 hex / base64`);
 }
 
@@ -1134,9 +1183,16 @@ function lz4Run(text, p) {
 }
 
 register({
-  id: "lz4Dec", cat: "archive", name: "LZ4 压缩 / 解压",
+  id: "lz4Dec", family: "lz", familyLabel: "LZ4", cat: "archive", name: "LZ4 压缩 / 解压",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: { run: "convert" },
+  actionModes: [
+    { when: { dir: "compress" }, verbs: { run: "convert" } },
+    { when: { dir: "decompress" }, verbs: { run: "decode" } },
+  ],
   desc: "dir=decompress（默认）：块格式（token 高 4 位字面量/低 4 位匹配 + 255 续位 + 2 字节小端偏移）与帧格式（magic 0x184D2204、xxh32 头/块/内容校验）解压，支持帧外部字典；" +
-    "dir=compress：复用内部 lz4CompressBlock 产出裸块格式（block），不生成帧（frame），输出 hex/base64。hex/base64 输入自动识别",
+    "dir=compress：fmt=block 产出裸块，fmt=frame 产出完整 LZ4 Frame，输出 hex/base64。hex/base64 输入自动识别",
   params: [
     { key: "dir", label: "方向", type: "select", default: "decompress",
       options: [
@@ -1167,9 +1223,33 @@ register({
   acceptsBytes: true,
 });
 
-register({
-  id: "lz4Compress", family: "lz4", familyLabel: "compress", cat: "archive", name: "LZ4 Frame 压缩（CC 对齐）",
-  desc: "LZ4 Frame 压缩：与 CyberChef LZ4 Compress（lz4js）逐字节相同（FLG=0x40、BD=0x70、HC、uncompressed block 回退、EndMark），输出 hex/base64 或 .lz4 文件。",
+function lz4CompressFrameRun(t, p = {}) {
+  let bytes;
+  if (p.rawBytes && p.rawBytes.length) bytes = p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes);
+  else {
+    const s = String(t == null ? "" : t);
+    if (p.inputMode === "hex") {
+      const h = s.trim().replace(/^0x/i, "").replace(/\s+/g, "");
+      if (!/^[0-9a-fA-F]*$/.test(h) || h.length % 2) throw new Error("LZ4 Frame：hex 输入非法");
+      bytes = new Uint8Array(h.length / 2);
+      for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(h.slice(i * 2, i * 2 + 2), 16);
+    } else if (p.inputMode === "base64") {
+      const bin = atob(s.replace(/\s+/g, ""));
+      bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    } else bytes = new TextEncoder().encode(s);
+  }
+  const out = lz4CompressFrame(bytes, p);
+  const text = p.outEnc === "base64" ? bytesToB64Str(out) : bytesToHexStr(out);
+  if (p.toFile) return { text: "(LZ4 Frame 压缩成功，" + out.length + " 字节，已提供 .lz4 文件)\n" + text,
+    bytes: out,
+    files: [{ name: "compressed.lz4", mime: "application/octet-stream", bytes: out }] };
+  return { text, bytes: out };
+}
+
+registerAlias({
+  id: "lz4Compress", aliasOf: "lz4Dec", name: "LZ4 Frame 压缩（CC 对齐）",
+  desc: "旧 ID 兼容入口；现用统一 LZ4 压缩 / 解压。",
   params: [
     { key: "inputMode", label: "输入编码", type: "select", default: "auto", options: [
       { value: "auto", label: "自动（真字节 / UTF-8 文本）" },
@@ -1184,28 +1264,10 @@ register({
     { key: "toFile", label: "输出 .lz4 文件", type: "bool", default: false },
   ],
   acceptsBytes: true,
-  run: (t, p = {}) => {
-    let bytes;
-    if (p.rawBytes && p.rawBytes.length) bytes = p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes);
-    else {
-      const s = String(t == null ? "" : t);
-      if (p.inputMode === "hex") {
-        const h = s.trim().replace(/^0x/i, "").replace(/\s+/g, "");
-        if (!/^[0-9a-fA-F]*$/.test(h) || h.length % 2) throw new Error("LZ4 Frame：hex 输入非法");
-        bytes = new Uint8Array(h.length / 2);
-        for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(h.slice(i * 2, i * 2 + 2), 16);
-      } else if (p.inputMode === "base64") {
-        const bin = atob(s.replace(/\s+/g, ""));
-        bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      } else bytes = new TextEncoder().encode(s);
-    }
-    const out = lz4CompressFrame(bytes);
-    const text = p.outEnc === "base64" ? bytesToB64Str(out) : bytesToHexStr(out);
-    if (p.toFile) return { text: "(LZ4 Frame 压缩成功，" + out.length + " 字节，已提供 .lz4 文件)\n" + text,
-      files: [{ name: "compressed.lz4", mime: "application/octet-stream", bytes: out }] };
-    return text;
-  },
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: { run: "convert" },
+  run: lz4CompressFrameRun,
 });
 
 /* ================================================================
@@ -1358,6 +1420,9 @@ class Bz2Huffman {
   }
 }
 
+const MAX_BZ2_OUTPUT = 64 * 1024 * 1024;      // bzip2 解压总输出软阈值
+const MAX_BZ2_OUTPUT_HARD = 256 * 1024 * 1024; // 确认后的硬上限
+
 function bz2ReadBlock(r, blockSize) {
   const wantCrc = r.readBits(32) >>> 0;
   const randomised = r.readBit() === 1; // 0.9.0 时代的 randomized 档；0.9.5+ 不再产出但参考实现仍可解码
@@ -1460,7 +1525,22 @@ function bz2ReadBlock(r, blockSize) {
   }
   // 走链 + RLE1 尾游程解码（4 连同字节后跟一个计数字节）
   // 随机化档：BWT 输出流每个字节读入即异或掩码位（与参考实现同序、同位置）
-  const out = [];
+  // RLE1 解码输出用可增长 Uint8Array（不用 JS 数字数组：大块输出会放大约 8 倍）。
+  let out = new Uint8Array(Math.min(MAX_BZ2_OUTPUT_HARD, 64 * 1024));
+  let outLen = 0;
+  const pushOut = (b) => {
+    if (outLen >= MAX_BZ2_OUTPUT_HARD) {
+      throw new Error(`bzip2：单块解压输出超过 ${MAX_BZ2_OUTPUT_HARD / (1024 * 1024)} MiB 硬上限（疑似压缩炸弹），已拒绝。`);
+    }
+    if (outLen === out.length) {
+      const cap = Math.min(MAX_BZ2_OUTPUT_HARD, out.length * 2);
+      if (cap <= out.length) throw new Error(`bzip2：单块解压输出超过 ${MAX_BZ2_OUTPUT_HARD / (1024 * 1024)} MiB 硬上限（疑似压缩炸弹），已拒绝。`);
+      const next = new Uint8Array(cap);
+      next.set(out);
+      out = next;
+    }
+    out[outLen++] = b;
+  };
   let tPos = tt[origPtr] >>> 8;
   let lastByte = -1, byteRepeats = 0, repeats = 0;
   for (let used = 0; used < bufIndex; used++) {
@@ -1471,22 +1551,24 @@ function bz2ReadBlock(r, blockSize) {
     if (byteRepeats === 3) {
       repeats = b;
       byteRepeats = 0;
-      for (let k = 0; k < repeats; k++) out.push(lastByte);
+      for (let k = 0; k < repeats; k++) pushOut(lastByte);
       lastByte = -1;
       continue;
     }
     if (lastByte === b) byteRepeats++;
     else byteRepeats = 0;
     lastByte = b;
-    out.push(b);
+    pushOut(b);
   }
-  const gotCrc = bz2Crc(out);
+  const outBytes = out.slice(0, outLen);
+  const gotCrc = bz2Crc(outBytes);
   if (gotCrc !== wantCrc)
     throw new Error(`bzip2：块 CRC 不符（读到 0x${wantCrc.toString(16).padStart(8, "0")}，实算 0x${gotCrc.toString(16).padStart(8, "0")}）——数据损坏。`);
-  return { out, wantCrc };
+  return { out: outBytes, wantCrc };
 }
 
-function bz2Decompress(bytes) {
+function bz2Decompress(bytes, params) {
+  let limitParams = params;
   const r = new MsbBitReader(bytes);
   const readSetup = (needMagic) => {
     if (needMagic) {
@@ -1498,14 +1580,35 @@ function bz2Decompress(bytes) {
     return 100000 * (level - 0x30);
   };
   let blockSize = readSetup(true);
-  const outAll = [];
+  const chunks = [];
+  let total = 0;
   let fileCrc = 0;
+  const joinChunks = () => {
+    const all = new Uint8Array(total);
+    let p = 0;
+    for (const c of chunks) { all.set(c, p); p += c.length; }
+    return all;
+  };
   while (true) {
     if (r.atEnd) throw new Error("bzip2：流在块 magic 前结束（缺尾 magic，数据被截断）。");
     const magic = r.readBits(48);
     if (magic === 0x314159265359) {
       const { out, wantCrc } = bz2ReadBlock(r, blockSize);
-      for (const b of out) outAll.push(b);
+      if (total + out.length > MAX_BZ2_OUTPUT) {
+        checkLimit({
+          scope: "compressExt2.bzip2.totalOutput",
+          actual: total + out.length,
+          soft: MAX_BZ2_OUTPUT,
+          hard: MAX_BZ2_OUTPUT_HARD,
+          params: limitParams,
+          label: "bzip2 解压总输出",
+          unit: " 字节",
+        });
+        limitParams = withLimit(limitParams, { _allowLimitOverride: true });
+      }
+      const part = out;
+      chunks.push(part);
+      total += part.length;
       fileCrc = (((fileCrc << 1) | (fileCrc >>> 31)) ^ wantCrc) >>> 0;
     } else if (magic === 0x177245385090) {
       const want = r.readBits(32) >>> 0;
@@ -1519,7 +1622,7 @@ function bz2Decompress(bytes) {
         fileCrc = 0;
         continue;
       }
-      return outAll;
+      return joinChunks();
     } else {
       throw new Error(`bzip2：块 magic 非法（0x${magic.toString(16)}，应为 314159265359 或尾 177245385090）。`);
     }
@@ -1529,12 +1632,12 @@ function bz2Decompress(bytes) {
 function bzip2DecRun(text, p) {
   let bytes;
   try {
-    bytes = rawBytesOrNull(p, text) || inputToBytes(text, p && p.rawBytes != null ? { ...p, rawBytes: null } : p);
+    bytes = rawBytesOf(p) || inputToBytes(text, p && p.rawBytes != null ? { ...p, rawBytes: null } : p);
   } catch {
     throw new Error("bzip2：输入不是合法 hex/base64（应以 425a68… 即 BZh 开头）。");
   }
   if (bytes.length === 0) throw new Error("bzip2：输入为空。");
-  const out = new Uint8Array(bz2Decompress(bytes));
+  const out = new Uint8Array(bz2Decompress(bytes, p));
   const r = bytesToOutput(out);
   if (p && p.toFile && r.mode !== "text") {
     return {
@@ -1545,11 +1648,29 @@ function bzip2DecRun(text, p) {
   return r.mode === "text" ? r.text : "(解压成功，结果为二进制 " + out.length + " 字节，输出 hex)\n" + r.text;
 }
 
+function bzip2Run(text, p = {}) {
+  const mode = String(p.mode == null || p.mode === "" ? "decompress" : p.mode).toLowerCase();
+  if (mode === "compress") return bzip2EncRun(text, p);
+  if (mode === "decompress") return bzip2DecRun(text, p);
+  throw new Error(`bzip2：未知模式 ${p.mode}（合法：compress / decompress）`);
+}
+
 register({
-  id: "bzip2Dec", family: "bzip2", familyLabel: "decompress", cat: "archive", name: "bzip2 解压",
+  id: "bzip2Dec", family: "bzip2", familyLabel: "decompress", cat: "archive", name: "bzip2 压缩 / 解压",
   acceptsBytes: true,
-  desc: "完整解压链：BZh 头 + π/√2 magic + Huffman(MTF+RUNA/RUNB) + BWT 逆变换 + RLE1 尾游程 + 块/文件 CRC 校验；含 0.9.0 时代已废弃的 randomized 档（按参考实现 BZ2_rNums 表逐字节反随机化）；纯 JS 自研，hex/base64 输入自动识别",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: { run: "convert" },
+  actionModes: [
+    { when: { mode: "compress" }, verbs: { run: "convert" } },
+    { when: { mode: "decompress" }, verbs: { run: "decode" } },
+  ],
+  desc: "统一 bzip2 压缩 / 解压：压缩使用 libbzip2 1.0.8 WASM（块大小 1..9、work factor、base64/hex 输出）；解压使用完整纯 JS 链（BZh、Huffman、MTF、BWT、RLE1、CRC，兼容旧 randomized 档）。输入 ≤4 MiB，完整输出不截断。",
   params: [
+    { key: "mode", label: "模式", type: "select", default: "decompress", options: [
+      { value: "decompress", label: "解压" },
+      { value: "compress", label: "压缩" },
+    ] },
     { key: "inputEnc", label: "输入编码", type: "select", default: "auto",
       options: [
         { value: "auto", label: "自动（hex/base64/UTF-8）" },
@@ -1557,9 +1678,32 @@ register({
         { value: "base64", label: "Base64" },
         { value: "utf8", label: "UTF-8 文本" },
       ] },
+    { key: "outEnc", label: "压缩输出编码", type: "select", default: "base64", options: [
+      { value: "base64", label: "Base64" },
+      { value: "hex", label: "Hex" },
+    ] },
+    { key: "workFactor", label: "Work factor（0-250）", type: "number", default: 30 },
+    { key: "blockSize", label: "块大小 1..9（100KB × n）", type: "number", default: 5 },
     { key: "toFile", label: "二进制结果输出为文件", type: "bool", default: false },
   ],
-  run: bzip2DecRun,
+  run: bzip2Run,
+});
+
+registerAlias({
+  id: "bzip2Enc", aliasOf: "bzip2Dec", name: "bzip2 压缩",
+  desc: "旧 ID 兼容入口；现用统一 bzip2 压缩 / 解压。",
+  params: [
+    { key: "outEnc", label: "输出编码", type: "select", default: "base64", options: [
+      { value: "base64", label: "Base64" }, { value: "hex", label: "Hex" },
+    ] },
+    { key: "workFactor", label: "Work factor（0-250，CC 默认 30）", type: "number", default: 30 },
+    { key: "blockSize", label: "块大小 1..9（100KB × n）", type: "number", default: 5 },
+  ],
+  acceptsBytes: true,
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: { run: "convert" },
+  run: bzip2EncRun,
 });
 
 /* 供测试/上层复用 */

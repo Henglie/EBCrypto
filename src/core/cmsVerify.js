@@ -7,9 +7,10 @@
  *   - 多 SignerInfo 逐个验证；issuerAndSerialNumber 与 subjectKeyIdentifier 两种 sid；
  *   - signedAttrs 的 contentType / messageDigest 校验（签名输入按 RFC 5652 §5.4
  *     使用 SignedAttributes 的 DER SET OF 编码，而非 [0] IMPLICIT 标签）；
- *   - 摘要 SHA-256 / SHA-384 / SHA-512；
- *   - 签名 RSA PKCS#1 v1.5（rsaEncryption 或 sha*WithRSAEncryption）与
- *     ECDSA P-256 / P-384 / P-521（ecdsa-with-SHA256/384/512）；
+ *   - 摘要 SHA-256 / SHA-384 / SHA-512 / SM3；
+ *   - 签名 RSA PKCS#1 v1.5（rsaEncryption 或 sha*WithRSAEncryption）、
+ *     ECDSA P-256 / P-384 / P-521（ecdsa-with-SHA256/384/512）与
+ *     SM2-with-SM3（1.2.156.10197.1.301 / 1.2.156.10197.1.501）；
  *   - 证书集解析：只提取签名者证书的 subject/issuer/serial/validity/SPKI/SKID/KeyUsage，
  *     不做证书链、信任锚、CRL、OCSP、时间戳、签名策略校验。
  *
@@ -33,6 +34,9 @@ import {
 import { base64Decode, oidString } from "./pemkeys.js";
 import { CURVES, ecdsaVerifyRaw, hashToE, parsePoint } from "./ecdsa.js";
 import { modPow } from "./primeGen.js";
+import { sm3Bytes } from "./hashExt.js";
+import { sm2Verify, CURVE as SM2_CURVE, onCurve as sm2OnCurve } from "./sm2.js";
+import { ensureSmModuleReady } from "./smModuleGate.js";
 
 const MAX_INPUT_BYTES = 32 * 1024 * 1024;
 const MAX_DEPTH = 96;
@@ -205,6 +209,7 @@ const HASHES = {
   "2.16.840.1.101.3.4.2.1": { key: "sha256", norm: "SHA-256", label: "SHA-256", hLen: 32, arcs: [2, 16, 840, 1, 101, 3, 4, 2, 1] },
   "2.16.840.1.101.3.4.2.2": { key: "sha384", norm: "SHA-384", label: "SHA-384", hLen: 48, arcs: [2, 16, 840, 1, 101, 3, 4, 2, 2] },
   "2.16.840.1.101.3.4.2.3": { key: "sha512", norm: "SHA-512", label: "SHA-512", hLen: 64, arcs: [2, 16, 840, 1, 101, 3, 4, 2, 3] },
+  "1.2.156.10197.1.401": { key: "sm3", norm: "SM3", label: "SM3", hLen: 32, arcs: [1, 2, 156, 10197, 1, 401] },
 };
 
 const UNSUPPORTED_HASHES = {
@@ -223,6 +228,8 @@ const SIGNATURE_ALGS = {
   "1.2.840.10045.4.3.2": { kind: "ecdsa", label: "ecdsa-with-SHA256", hash: "sha256" },
   "1.2.840.10045.4.3.3": { kind: "ecdsa", label: "ecdsa-with-SHA384", hash: "sha384" },
   "1.2.840.10045.4.3.4": { kind: "ecdsa", label: "ecdsa-with-SHA512", hash: "sha512" },
+  "1.2.156.10197.1.501": { kind: "sm2", label: "SM2-with-SM3", hash: "sm3" },
+  "1.2.156.10197.1.301": { kind: "sm2", label: "SM2", hash: null },
 };
 
 const SIGNATURE_ALG_NAMES = {
@@ -270,6 +277,10 @@ function sigAlgLabel(oid) {
 // ============================================================
 
 async function digestBytes(hashInfo, data) {
+  if (hashInfo.key === "sm3") {
+    await ensureSmModuleReady();
+    return sm3Bytes(data);
+  }
   if (!globalThis.crypto?.subtle) throw new Error("当前环境不支持 WebCrypto，无法计算摘要");
   return new Uint8Array(await crypto.subtle.digest(hashInfo.norm, data));
 }
@@ -474,8 +485,29 @@ function parseSpki(spkiNode) {
   if (alg.oid === "1.2.840.10045.2.1") {
     if (!alg.params || alg.params.tag !== 0x06) throw new Error("EC 公钥缺曲线 OID 参数（RFC 5480 §2.1.1）");
     const curveOid = oidString(alg.params.value);
+    if (curveOid === "1.2.156.10197.1.301") {
+      const { p, a, b } = SM2_CURVE;
+      let Q;
+      if (keyBytes.length === 65 && keyBytes[0] === 0x04) {
+        const x = bytesToBigInt(keyBytes.subarray(1, 33));
+        const y = bytesToBigInt(keyBytes.subarray(33, 65));
+        if (x >= p || y >= p || !sm2OnCurve(x, y)) throw new Error("SM2 证书公钥点不在 sm2p256v1 曲线上");
+        Q = [x, y];
+      } else if (keyBytes.length === 33 && (keyBytes[0] === 0x02 || keyBytes[0] === 0x03)) {
+        const x = bytesToBigInt(keyBytes.subarray(1, 33));
+        if (x >= p) throw new Error("SM2 压缩公钥 x 坐标越界");
+        const rhs = ((((x * x) % p) * x + a * x + b) % p + p) % p;
+        let y = modPow(rhs, (p + 1n) >> 2n, p);
+        if ((y & 1n) !== BigInt(keyBytes[0] & 1)) y = p - y;
+        if (!sm2OnCurve(x, y)) throw new Error("SM2 压缩公钥点不在 sm2p256v1 曲线上");
+        Q = [x, y];
+      } else {
+        throw new Error(`SM2 证书公钥点长度非法（${keyBytes.length}B）`);
+      }
+      return { kind: "sm2", oid: alg.oid, curveOid, curveKey: "sm2p256v1", curveLabel: "SM2 (sm2p256v1)", point: Q, pointHex: bytesToHex(keyBytes), label: "SM2 (sm2p256v1)" };
+    }
     const curve = EC_CURVES[curveOid];
-    if (!curve) throw new Error(`不支持 EC 曲线 OID ${curveOid}（支持 P-256/P-384/P-521）`);
+    if (!curve) throw new Error(`不支持 EC 曲线 OID ${curveOid}（支持 P-256/P-384/P-521/SM2）`);
     const pointHex = bytesToHex(keyBytes);
     const Q = parsePoint(pointHex, CURVES[curve.key], "证书公钥点");
     return { kind: "ec", oid: alg.oid, curveOid, curveKey: curve.key, curveLabel: curve.label, point: Q, pointHex, label: `EC ${curve.label}` };
@@ -823,12 +855,12 @@ async function verifyOneSigner(signer, cms, content, pool, opts) {
   const hashInfo = HASHES[signer.digestAlg.oid];
   if (!hashInfo) {
     const known = UNSUPPORTED_HASHES[signer.digestAlg.oid];
-    errors.push(`不支持的摘要算法：${signer.digestAlg.oid}${known ? `（${known}）` : ""}；支持 SHA-256/SHA-384/SHA-512`);
+    errors.push(`不支持的摘要算法：${signer.digestAlg.oid}${known ? `（${known}）` : ""}；支持 SHA-256/SHA-384/SHA-512/SM3`);
   }
   const sigInfo = SIGNATURE_ALGS[signer.signatureAlg.oid];
   if (!sigInfo) {
     const known = SIGNATURE_ALG_NAMES[signer.signatureAlg.oid];
-    errors.push(`不支持的签名算法：${signer.signatureAlg.oid}${known ? `（${known}）` : ""}；支持 RSA PKCS#1 v1.5 与 ECDSA P-256/384/521`);
+    errors.push(`不支持的签名算法：${signer.signatureAlg.oid}${known ? `（${known}）` : ""}；支持 RSA PKCS#1 v1.5、ECDSA P-256/384/521 与 SM2-with-SM3`);
   }
   if (hashInfo && sigInfo && sigInfo.hash && sigInfo.hash !== hashInfo.key) {
     errors.push(`签名算法 ${sigInfo.label} 与摘要算法 ${hashInfo.label} 不匹配`);
@@ -897,6 +929,16 @@ async function verifyOneSigner(signer, cms, content, pool, opts) {
           const e = hashToE(signedDigest, CURVES[found.cert.spki.curveKey]);
           const r = ecdsaVerifyRaw(CURVES[found.cert.spki.curveKey], found.cert.spki.point, sig.r, sig.s, e);
           if (!r.valid) errors.push(`ECDSA 验签失败：${r.reason || "r/s 不匹配"}`);
+        }
+      } else if (sigInfo.kind === "sm2") {
+        if (found.cert.spki.kind !== "sm2") {
+          errors.push(`签名算法为 SM2，但证书公钥是 ${found.cert.spki.label}`);
+        } else {
+          await ensureSmModuleReady();
+          const sig = parseEcdsaSignatureDer(signer.signature);
+          const okStd = sm2Verify(dataToVerify, sig.r, sig.s, found.cert.spki.point[0], found.cert.spki.point[1], te.encode("1234567812345678"));
+          const okEmpty = !okStd && sm2Verify(dataToVerify, sig.r, sig.s, found.cert.spki.point[0], found.cert.spki.point[1], new Uint8Array(0));
+          if (!okStd && !okEmpty) errors.push("SM2-with-SM3 验签失败（GB/T 32918.2 / GM/T 0010）");
         }
       }
     } catch (err) {
@@ -1145,7 +1187,7 @@ register({
   familyLabel: "verify",
   cat: "asym",
   name: "CMS / PKCS#7 验签",
-  desc: "CMS/PKCS#7 SignedData 签名验证（RFC 5652）：DER/BER 解析，attached 内嵌内容与 detached 外部原文；多 SignerInfo 逐个验证，支持 issuerAndSerialNumber 与 subjectKeyIdentifier；校验 signedAttrs 的 contentType/messageDigest 并按 DER SET OF 重算签名；摘要 SHA-256/384/512，签名 RSA PKCS#1 v1.5 与 ECDSA P-256/384/521；解析签名者证书 SPKI/SKID/KeyUsage。仅本地验签，不做证书链/CRL/OCSP/时间戳",
+  desc: "CMS/PKCS#7 SignedData 签名验证（RFC 5652 / GM/T 0010）：DER/BER 解析，attached 内嵌内容与 detached 外部原文；多 SignerInfo 逐个验证，支持 issuerAndSerialNumber 与 subjectKeyIdentifier；校验 signedAttrs 的 contentType/messageDigest 并按 DER SET OF 重算签名；摘要 SHA-256/384/512/SM3，签名 RSA PKCS#1 v1.5、ECDSA P-256/384/521 与 SM2-with-SM3；解析签名者证书 SPKI/SKID/KeyUsage。仅本地验签，不做证书链/CRL/OCSP/时间戳/OFD 印章",
   params: [
     { key: "content", label: "外部原文（detached CMS 必填）", type: "textarea", default: "", placeholder: "detached 时提供被签名原文；attached 时忽略" },
     { acceptFile: "text", key: "certs", label: "补充证书（PEM，可多张）", type: "textarea", default: "", placeholder: "CMS 未内嵌证书（-nocerts）时使用" },

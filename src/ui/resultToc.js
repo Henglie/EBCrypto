@@ -1,19 +1,39 @@
 /*
- * resultToc.js — 一键解码结果缩略目录（右侧居中浮动、可收缩、同步滚动）。
- *
- * 设计：
- * - 不占中间卡片空间：position:fixed 右侧居中，默认收成一颗带计数的圆角胶囊。
- * - 点击胶囊展开目录；目录项颜色 = 卡片重要度色（confirmed=success / likely=primary /
- *   ambiguous=warning / normal=outline）。
- * - 缩略目录：每条结果除标题外还带 2 行内容预览；图片结果直接显示真缩略图。
- * - 按「最佳结果 / 候选结果 / 爆破参数 / 原文」分组折叠，分组展开状态跨刷新保留。
- * - 目录项点击 → 平滑滚动到对应卡片；页面滚动时高亮当前卡片并让目录列表自动跟随。
- * - 只吃纯数据，不反向 import main.js。
+ * Result navigation: a plate-free dot/line rail opens a grouped title list.
+ * Colors share the result verdict tokens. Group disclosure is retained during
+ * updates in this instance. Scroll/focus state belongs to this instance only.
  */
 
 import { icon } from "./icons.js";
 
 const ACTIVE_PAD = 88;
+let tocSequence = 0;
+
+function rt(key, fallback, ...args) {
+  try {
+    if (typeof window !== "undefined" && typeof window.__ebctfT === "function") {
+      const v = window.__ebctfT(key, ...args);
+      if (v && v !== key) return v;
+    }
+  } catch {}
+  let s = fallback;
+  for (let i = 0; i < args.length; i++) s = s.replace("{" + i + "}", String(args[i]));
+  return s;
+}
+
+const GROUP_KEYS = {
+  "最佳结果": "ui.rtoc.group.best",
+  "候选结果": "ui.rtoc.group.candidates",
+  "爆破参数": "ui.rtoc.group.brute",
+  "原文": "ui.rtoc.group.raw",
+  "图像分析": "ui.rtoc.group.image",
+  "隐写尝试": "ui.rtoc.group.stego",
+  "结构分析": "ui.rtoc.group.struct",
+};
+function groupLabel(key) {
+  const k = GROUP_KEYS[key];
+  return k ? rt(k, key) : key;
+}
 
 function el(tag, cls, text) {
   const n = document.createElement(tag);
@@ -24,25 +44,27 @@ function el(tag, cls, text) {
 
 export function createResultToc() {
   const root = el("aside", "rtoc");
-  root.setAttribute("aria-label", "结果目录");
+  root.setAttribute("aria-label", rt("ui.rtoc.title", "结果目录"));
 
   // 收起态：右侧居中的一列算法色点，点之间由竖线连接；点整条轨展开目录。
   const rail = el("button", "rtoc-rail");
   rail.type = "button";
-  rail.title = "展开结果目录";
-  rail.setAttribute("aria-label", "展开结果目录");
+  rail.title = rt("ui.rtoc.expand", "展开结果目录");
+  rail.setAttribute("aria-label", rt("ui.rtoc.expand", "展开结果目录"));
   rail.setAttribute("aria-expanded", "false");
 
   const panel = el("div", "rtoc-panel");
+  panel.id = "result-toc-panel-" + (++tocSequence);
+  rail.setAttribute("aria-controls", panel.id);
   panel.setAttribute("aria-hidden", "true");
   panel.inert = true;
   const head = el("div", "rtoc-head");
-  const title = el("span", "rtoc-title", "结果目录");
+  const title = el("span", "rtoc-title", rt("ui.rtoc.title", "结果目录"));
   const count = el("span", "rtoc-count", "0");
   const close = el("button", "rtoc-close");
   close.type = "button";
-  close.title = "收起目录";
-  close.setAttribute("aria-label", "收起目录");
+  close.title = rt("ui.rtoc.collapse", "收起目录");
+  close.setAttribute("aria-label", rt("ui.rtoc.collapse", "收起目录"));
   close.innerHTML = icon('close');
   head.append(title, count, close);
 
@@ -56,14 +78,23 @@ export function createResultToc() {
   let activeId = "";
   let destroyed = false;
   let raf = 0;
+  const flashes = new Map();
   const groupOpen = new Map();   // group label -> open
 
   const setExpanded = (on) => {
+    if (destroyed) return;
+    on = !!on && items.length > 0;
+    const returnFocus = !on && panel.contains(document.activeElement);
     root.classList.toggle("open", on);
     panel.setAttribute("aria-hidden", String(!on));
     panel.inert = !on;
     rail.setAttribute("aria-expanded", String(on));
-    if (on) requestAnimationFrame(() => { applyItemActive(); syncActive(); });
+    rail.tabIndex = on ? -1 : 0;
+    if (on) { close.focus({ preventScroll: true }); applyItemActive(); onScroll(); }
+    else if (returnFocus) {
+      if (items.length) rail.focus({ preventScroll: true });
+      else document.activeElement.blur();
+    }
   };
   rail.addEventListener("click", () => setExpanded(true));
   close.addEventListener("click", () => setExpanded(false));
@@ -80,19 +111,22 @@ export function createResultToc() {
     b.type = "button";
     b.dataset.target = it.id;
     b.style.setProperty("--rtoc-color", it.color || "var(--outline-var)");
-    b.setAttribute("aria-label", (it.title || ("结果 " + (i + 1))) + (it.badge ? "，" + it.badge : ""));
+    const fallbackTitle = rt("ui.rtoc.item", "结果 {0}", i + 1);
+    b.setAttribute("aria-label", (it.title || fallbackTitle) + (it.badge ? ", " + it.badge : ""));
 
     // 目录只给颜色点 + 标题；不再用文本伪造缩略图。
     const dot = el("span", "rtoc-dot");
-    const label = el("span", "rtoc-label", it.title || ("结果 " + (i + 1)));
+    const label = el("span", "rtoc-label", it.title || fallbackTitle);
     b.append(dot, label);
     if (it.badge) b.append(el("span", "rtoc-badge", it.badge));
     b.title = it.title || "";
     b.addEventListener("click", () => {
       const target = document.getElementById(it.id);
       if (!target) return;
-      target.scrollIntoView({ behavior: "smooth", block: "start" });
-      try { target.classList.add("rtoc-flash"); setTimeout(() => target.classList.remove("rtoc-flash"), 1200); } catch { /* ignore */ }
+      target.scrollIntoView({ behavior: document.documentElement.classList.contains("reduce-motion") ? "instant" : "smooth", block: "start" });
+      clearTimeout(flashes.get(target));
+      target.classList.add("rtoc-flash");
+      flashes.set(target, setTimeout(() => { target.classList.remove("rtoc-flash"); flashes.delete(target); }, 1200));
     });
     return b;
   }
@@ -104,7 +138,7 @@ export function createResultToc() {
     const summary = el("summary", "rtoc-group-head");
     const caret = el("span", "rtoc-group-caret");
     caret.innerHTML = icon('chevron_right');
-    summary.append(caret, el("span", "rtoc-group-name", key), el("span", "rtoc-group-count", String(entries.length)));
+    summary.append(caret, el("span", "rtoc-group-name", groupLabel(key)), el("span", "rtoc-group-count", String(entries.length)));
     details.append(summary);
     const body = el("div", "rtoc-group-body");
     entries.forEach(({ it, i }) => body.append(itemEl(it, i)));
@@ -116,22 +150,27 @@ export function createResultToc() {
   function update(next, opts = {}) {
     if (destroyed) return;
     items = Array.isArray(next) ? next.filter((x) => x && x.id) : [];
+    const focusedId = list.contains(document.activeElement) ? document.activeElement.dataset.target : null;
+    const focusedGroup = document.activeElement.matches?.('.rtoc-group-head') && list.contains(document.activeElement)
+      ? document.activeElement.querySelector('.rtoc-group-name')?.textContent : null;
     if (activeId && !items.some((x) => x.id === activeId)) activeId = "";
     const n = items.length;
     count.textContent = String(n);
     root.classList.toggle("empty", !n);
-    rail.replaceChildren();
+    const track = el("span", "rtoc-rail-track");
+    track.setAttribute("aria-hidden", "true");
+    rail.replaceChildren(track);
     for (const it of items) {
       const dot = el("span", "rtoc-rail-dot");
       dot.dataset.target = it.id;
       dot.style.setProperty("--rtoc-color", it.color || "var(--outline-var)");
       dot.title = it.title || "";
-      rail.append(dot);
+      track.append(dot);
     }
-    rail.setAttribute("aria-label", n ? `展开结果目录，共 ${n} 项` : "结果目录为空");
+    rail.setAttribute("aria-label", n ? rt("ui.rtoc.expandCount", "展开结果目录，共 {0} 项", n) : rt("ui.rtoc.emptyAria", "结果目录为空"));
     list.replaceChildren();
     if (!n) {
-      list.append(el("div", "rtoc-empty", "暂无结果"));
+      list.append(el("div", "rtoc-empty", rt("ui.rtoc.empty", "暂无结果")));
     } else {
       const order = ["最佳结果", "候选结果", "爆破参数", "原文", "图像分析", "隐写尝试", "结构分析"];
       const buckets = new Map();
@@ -144,24 +183,41 @@ export function createResultToc() {
       for (const key of keys) list.append(groupEl(key, buckets.get(key)));
     }
     if (activeId) applyItemActive(false);
+    if (focusedId) {
+      const nextFocus = [...list.querySelectorAll('.rtoc-item')].find(node => node.dataset.target === focusedId);
+      (nextFocus || close).focus({ preventScroll: true });
+    } else if (focusedGroup) {
+      const nextFocus = [...list.querySelectorAll('.rtoc-group-head')].find(node => node.querySelector('.rtoc-group-name')?.textContent === focusedGroup);
+      (nextFocus || close).focus({ preventScroll: true });
+    }
     if (opts.open && n) setExpanded(true);
     if (!n) setExpanded(false);
-    requestAnimationFrame(syncActive);
+    onScroll();
   }
 
   function clearActive() {
     activeId = "";
-    for (const b of list.querySelectorAll(".rtoc-item.active")) b.classList.remove("active");
+    for (const b of list.querySelectorAll(".rtoc-item.active")) { b.classList.remove("active"); b.removeAttribute("aria-current"); }
     for (const d of rail.querySelectorAll(".rtoc-rail-dot.active")) d.classList.remove("active");
   }
 
   // 面板打开时才同步列表高亮并滚动到可见区域；收起时只维护右侧轨道高亮。
   function applyItemActive(scroll = true) {
     for (const b of list.querySelectorAll(".rtoc-item")) {
-      b.classList.toggle("active", b.dataset.target === activeId);
+      const active = b.dataset.target === activeId;
+      b.classList.toggle("active", active);
+      if (active) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
     }
     for (const d of rail.querySelectorAll(".rtoc-rail-dot")) {
       d.classList.toggle("active", d.dataset.target === activeId);
+    }
+    const dot = rail.querySelector('.rtoc-rail-dot.active');
+    if (dot) {
+      const dr = dot.getBoundingClientRect(), rr = rail.getBoundingClientRect();
+      // Keep the circular halo/focus ring clear of the scroll viewport edges.
+      const pad = 20;
+      if (dr.top < rr.top + pad) rail.scrollTop += dr.top - rr.top - pad;
+      else if (dr.bottom > rr.bottom - pad) rail.scrollTop += dr.bottom - rr.bottom + pad;
     }
     if (!activeId || !root.classList.contains("open")) return;
     const active = list.querySelector(".rtoc-item.active");
@@ -183,45 +239,44 @@ export function createResultToc() {
 
   function syncActive() {
     if (destroyed || !items.length) return;
-    const fromTop = [];
+    let current = null;
     for (const it of items) {
       const node = document.getElementById(it.id);
       if (!node) continue;
       const r = node.getBoundingClientRect();
-      fromTop.push({ it, r });
+      if (!r.width || !r.height) continue;
+      if (!current || r.top <= ACTIVE_PAD) current = { it, r };
+      if (r.top > ACTIVE_PAD) break;
     }
-    if (!fromTop.length) {
+    if (!current) {
       if (activeId) clearActive();
       return;
     }
-    let current = fromTop[0];
-    for (const x of fromTop) {
-      if (x.r.top <= ACTIVE_PAD) current = x;
-      else break;
-    }
     // 滚到页面底部时最后一张卡可能低于 ACTIVE_PAD，但仍已在视口内，必须高亮它。
-    const last = fromTop[fromTop.length - 1];
-    if (last && last.r.bottom <= window.innerHeight) current = last;
+    const last = items[items.length - 1], lastNode = document.getElementById(last.id);
+    const lr = lastNode?.getBoundingClientRect();
+    if (lr?.height && lr.top >= 0 && lr.bottom <= window.innerHeight) current = { it: last, r: lr };
     if (current.it.id !== activeId) {
       activeId = current.it.id;
-      for (const d of rail.querySelectorAll(".rtoc-rail-dot")) {
-        d.classList.toggle("active", d.dataset.target === activeId);
-      }
-      if (root.classList.contains("open")) applyItemActive();
+      applyItemActive();
     }
   }
 
-  function onScroll() {
-    if (raf) return;
+  function onScroll(event) {
+    if (destroyed || (event?.target instanceof Node && root.contains(event.target)) || raf) return;
     raf = requestAnimationFrame(() => { raf = 0; syncActive(); });
   }
   window.addEventListener("scroll", onScroll, { passive: true, capture: true });
+  window.addEventListener("resize", onScroll, { passive: true });
 
   function destroy() {
     if (destroyed) return;
     destroyed = true;
     window.removeEventListener("scroll", onScroll, { capture: true });
+    window.removeEventListener("resize", onScroll);
     if (raf) cancelAnimationFrame(raf);
+    for (const [target, timer] of flashes) { clearTimeout(timer); target.classList.remove("rtoc-flash"); }
+    flashes.clear();
     root.remove();
   }
 

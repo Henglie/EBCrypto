@@ -75,6 +75,30 @@ export const FONT_PLANES = [
 const _status = new Map(FONT_PLANES.map((p) => [p.id, "idle"]));
 const _listeners = new Set();
 
+let _contentFontReady = null;
+let _contentFontSettled = false;
+
+/** Start decoding the existing content face alongside normal application work. */
+export function prepareContentFont() {
+  if (!_contentFontReady) {
+    _contentFontReady = Promise.resolve()
+      .then(() => globalThis.document?.fonts?.load('17px "Cheonhyeong"', 'A'))
+      .then(() => { _contentFontSettled = true; }, () => { _contentFontSettled = true; });
+  }
+  return _contentFontReady;
+}
+
+/** Large draft restoration can avoid a second full layout when the face is
+ * almost ready. A missing or slow font must not hold the editor indefinitely. */
+export function waitForContentFont() {
+  const ready = prepareContentFont();
+  if (_contentFontSettled) return null;
+  return new Promise(resolve => {
+    const timer = setTimeout(resolve, 200);
+    ready.then(() => { clearTimeout(timer); resolve(); });
+  });
+}
+
 function emit() {
   for (const cb of _listeners) { try { cb(); } catch { /* 单个订阅出错不影响其余 */ } }
 }

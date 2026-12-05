@@ -156,14 +156,18 @@ function sha2Run(t, p = {}) {
 
 register({
   id: "sha2",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity","data:bytes"],
   cat: "hash",
   name: "SHA-2（CC 六档）",
   desc: "SHA-2 全六档（SHA-512/384/256/224/512-256/512-224）+ Rounds，输出小写 hex；参数与 CyberChef SHA2 对齐。",
   acceptsBytes: true,
   params: [
-    { key: "size", label: "Size", type: "select", default: "512", options: ["512", "384", "256", "224", "512/256", "512/224"] },
-    { key: "rounds256", label: "Rounds（SHA-256 档）", type: "number", default: 64 },
-    { key: "rounds512", label: "Rounds（SHA-512 档）", type: "number", default: 160 },
+    { key: "size", label: "摘要长度", labelKey: "op.sha2.param.size", type: "select", default: "512", options: ["512", "384", "256", "224", "512/256", "512/224"] },
+    { key: "rounds256", label: "轮数（SHA-256 档）", labelKey: "op.sha2.param.rounds256", type: "number", default: 64 },
+    { key: "rounds512", label: "轮数（SHA-512 档）", labelKey: "op.sha2.param.rounds512", type: "number", default: 160 },
   ],
   run: sha2Run,
 });
@@ -224,7 +228,11 @@ function ctphRun(t, p = {}) {
   const bytes = raw ? (raw instanceof Uint8Array ? raw : new Uint8Array(raw)) : te(String(t == null ? "" : t));
   return ctphDigest(bytes);
 }
-register({ id: "ctph", cat: "hash", name: "CTPH（模糊哈希）", desc: "Context Triggered Piecewise Hashing（Kornblum 2006，ctph.js 同算法），输出 bi:hash1:hash2。", acceptsBytes: true, run: ctphRun });
+register({ id: "ctph",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:forensics","purpose:integrity","data:bytes"], cat: "hash", name: "CTPH（模糊哈希）", desc: "Context Triggered Piecewise Hashing（Kornblum 2006，ctph.js 同算法），输出 bi:hash1:hash2。", acceptsBytes: true, run: ctphRun });
 
 // ============================================================
 // Generate all hashes（CC 同顺序/同格式）
@@ -312,13 +320,17 @@ async function generateAllHashesRun(t, p = {}) {
 
 register({
   id: "generateAllHashes",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hashAll"},
+  tags: ["domain:cryptography","purpose:integrity","data:bytes"],
   cat: "hash",
   name: "Generate all hashes（CC 对齐）",
   desc: "CyberChef Generate all hashes 对齐：按 CC 同顺序输出 44 个摘要（含 Whirlpool 三变体、GOST、SSDEEP、CTPH），支持 Length (bits) 过滤与 Include names。",
   acceptsBytes: true,
   params: [
-    { key: "length", label: "Length (bits)", type: "select", default: "All", options: ALL_LENGTHS },
-    { key: "includeNames", label: "Include names", type: "bool", default: true },
+    { key: "length", label: "长度（位）", labelKey: "op.generateAllHashes.param.length", type: "select", default: "All", options: ALL_LENGTHS },
+    { key: "includeNames", label: "包含名称", labelKey: "op.generateAllHashes.param.includeNames", type: "bool", default: true },
   ],
   run: generateAllHashesRun,
 });

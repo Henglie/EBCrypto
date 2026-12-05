@@ -1,9 +1,9 @@
-self.__EBCTF_PACK_REV = "wasm:a8934429,fonts:e9658b79,locales:fd48a9cf,edu-en:96a107c6,ocr:303d1515";
+self.__EBCTF_PACK_REV = "wasm:5f416c08,fonts:6adb1f38,locales:6beed675,edu-en:e9cca6c2,ocr:33614b92";
 self.__EBCTF_PACKS = [
   {
     "id": "wasm",
-    "rev": "a8934429",
-    "bytes": 9490456,
+    "rev": "5f416c08",
+    "bytes": 9485980,
     "entries": [
       "/public/wasm/7zz.js",
       "/public/wasm/7zz.wasm",
@@ -27,7 +27,7 @@ self.__EBCTF_PACKS = [
   },
   {
     "id": "fonts",
-    "rev": "e9658b79",
+    "rev": "6adb1f38",
     "bytes": 32681388,
     "entries": [
       "/public/fonts/th/th-p0.woff2",
@@ -38,8 +38,8 @@ self.__EBCTF_PACKS = [
   },
   {
     "id": "locales",
-    "rev": "fd48a9cf",
-    "bytes": 3208428,
+    "rev": "6beed675",
+    "bytes": 9663325,
     "entries": [
       "/src/i18n/locales/ar.js",
       "/src/i18n/locales/bo.js",
@@ -63,9 +63,10 @@ self.__EBCTF_PACKS = [
   },
   {
     "id": "edu-en",
-    "rev": "96a107c6",
-    "bytes": 1440521,
+    "rev": "e9cca6c2",
+    "bytes": 1505471,
     "entries": [
+      "/src/core/edu-en/edu-model-tokenizer.en.js",
       "/src/core/edu-en/edu-ana-crypto-new.en.js",
       "/src/core/edu-en/edu-ana-freq.en.js",
       "/src/core/edu-en/edu-ana-geffe.en.js",
@@ -168,6 +169,7 @@ self.__EBCTF_PACKS = [
       "/src/core/edu-en/edu-t822.en.js",
       "/src/core/edu-en/edu-t842.en.js",
       "/src/core/edu-en/edu-sm-attacks.en.js",
+      "/src/core/edu-en/edu-sm2-family.en.js",
       "/src/core/edu-en/edu-teach.en.js",
       "/src/core/edu-en/edu-text-bubblebabble.en.js",
       "/src/core/edu-en/edu-text-jsescape.en.js",
@@ -176,12 +178,18 @@ self.__EBCTF_PACKS = [
       "/src/core/edu-en/edu-unified-misc.en.js",
       "/src/core/edu-en/eduImages.en.js",
       "/src/core/eduContent.en.js",
-      "/src/core/edu-en/edu-openssl.en.js"
+      "/src/core/edu-en/edu-openssl.en.js",
+      "/src/core/edu-en/edu-sssefs.en.js",
+      "/src/core/edu-en/edu-zuc-aead.en.js",
+      "/src/core/edu-en/edu-supplement-a.en.js",
+      "/src/core/edu-en/edu-gmt0005.en.js",
+      "/src/core/edu-en/edu-sm-selftest.en.js",
+      "/src/core/edu-en/edu-supplement-b.en.js"
     ]
   },
   {
     "id": "ocr",
-    "rev": "303d1515",
+    "rev": "33614b92",
     "bytes": 12642124,
     "entries": [
       "/public/vendor/ocr/tesseract.esm.min.js",

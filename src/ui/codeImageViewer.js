@@ -3,7 +3,7 @@
 // 图片走本地 public/codeimages/，IntersectionObserver 懒加载，点击看大图。
 // 自持 el/msym（icon 注水），tt/window.__ebctfT 兜底 i18n（不进主表）。零外发。
 import { icon as iconSvg } from "./icons.js";
-import { attachModalLifecycle } from "./modalLifecycle.js";
+import { attachModalLifecycle, closeModalSurface } from "./modalLifecycle.js";
 import { connectSpecialDraft, newDraftIdentity } from "./workspaceDrafts.js";
 // A0 槽位布局 sidecar：仅在打开本页时按需 fetch（public/data/codeimage/codeImageLayout.bin），
 // 不参与分类；加载失败静默回退，不影响识图。
@@ -161,7 +161,14 @@ function matches(img, q) {
   const hay = [img.cn, img.en, ...(img.alias || [])].join(" ").toLowerCase();
   return hay.includes(q.toLowerCase());
 }
-function cnName(img) { return img.cn || img.en; }
+function cnName(img) {
+  const cn = typeof window !== "undefined" && typeof window.__ebctfIsCnBase === "function"
+    ? window.__ebctfIsCnBase()
+    : String(document.documentElement?.getAttribute("lang") || "zh").toLowerCase().startsWith("zh");
+  if (cn) return img.cn || img.en;
+  if (img.en) return img.en;
+  return img.cn || img.id || "";
+}
 function thumbSrc(im) { return IMG_BASE + "codeimages/thumbs/" + im.id + ".webp"; }
 
 function loadFingerprints() {
@@ -246,7 +253,7 @@ export async function renderCodeImageViewer(container) {
     if (!im) return;
     ciState.selected = im.id;
     rec.changed();
-    openModal(im);
+    openCodeImagePreview({ src: IMG_BASE + im.file, title: cnName(im), catalogItem: im });
   }
 
   const cardById = new Map();
@@ -690,30 +697,29 @@ let _modalEl = null;
 let _lifecycle = null;
 
 function closeModal(immediate = false) {
-  if (_lifecycle) { _lifecycle.release(); _lifecycle = null; }
+  const life = _lifecycle;
+  _lifecycle = null;
   const ov = _modalEl;
   _modalEl = null;
   if (!ov) return;
-  if (immediate || ov._closing) { ov.remove(); return; }
-  ov._closing = true;
-  ov.classList.add("ci-closing");
-  ov.addEventListener("animationend", event => { if (event.target === ov) ov.remove(); });
-  setTimeout(() => { if (ov.isConnected) ov.remove(); }, 250 * (Number(document.documentElement.dataset.motionSpeed) || 1) + 80);
+  if (immediate === true) { life?.release(); ov.remove(); return; }
+  closeModalSurface(ov);
 }
 
-function openModal(im) {
+export function openCodeImagePreview({ src, title, catalogItem }) {
   closeModal(true);
   const previousFocus = document.activeElement;
 
-  const unconf = /（待确认）$/.test(im.cn);
-  const aliasStr = (im.alias || []).join("、");
+  const unconf = catalogItem && /（待确认）$/.test(catalogItem.cn);
+  const label = (title || tt("ui.ci.title")).replace(/（待确认）$/, "");
+  const aliasStr = (catalogItem?.alias || []).join("、");
 
   let scale = 1;
   let tx = 0, ty = 0;
   const MIN = 0.5, MAX = 5, STEP = 0.0015;
 
   const big = el("img", {
-    class: "ci-modal-img", alt: cnName(im), src: IMG_BASE + im.file,
+    class: "ci-modal-img", alt: title || label, src,
     draggable: "false",
   });
   big.addEventListener("error", () => big.classList.add("ci-thumb-err"));
@@ -779,25 +785,28 @@ function openModal(im) {
     onclick: () => closeModal(),
   }, msym("close"));
 
+  const meta = catalogItem && el("div", { class: "ci-modal-meta",
+    title: [catalogItem.en, aliasStr, `${catalogItem.w}×${catalogItem.h}`, catLabel(catalogItem.cat)].filter(Boolean).join(" · "),
+  },
+    catalogItem.en ? el("span", { class: "ci-modal-en" }, catalogItem.en) : null,
+    aliasStr ? el("span", { class: "ci-modal-alias" }, tt("ui.ci.alias") + "：" + aliasStr) : null,
+    el("span", { class: "ci-modal-dim" }, catalogItem.w + "×" + catalogItem.h),
+    el("span", { class: "ci-modal-cat" }, catLabel(catalogItem.cat)),
+  );
   const head = el("div", { class: "ci-modal-head" },
     el("div", { class: "ci-modal-titles" },
       el("div", { class: "ci-modal-title" },
-        cnName(im).replace(/（待确认）$/, ""),
+        label,
         unconf ? el("span", { class: "ci-badge" }, tt("ui.ci.unconfirmed")) : null,
       ),
-      el("div", { class: "ci-modal-meta", title: [im.en, aliasStr, `${im.w}×${im.h}`, catLabel(im.cat)].filter(Boolean).join(" · ") },
-        im.en ? el("span", { class: "ci-modal-en" }, im.en) : null,
-        aliasStr ? el("span", { class: "ci-modal-alias" }, tt("ui.ci.alias") + "：" + aliasStr) : null,
-        el("span", { class: "ci-modal-dim" }, im.w + "×" + im.h),
-        el("span", { class: "ci-modal-cat" }, catLabel(im.cat)),
-      ),
+      meta,
     ),
     closeBtn,
   );
 
   const dialog = el("div", {
     class: "ci-modal-dialog", role: "dialog", "aria-modal": "true",
-    "aria-label": cnName(im).replace(/（待确认）$/, ""),
+    "aria-label": label,
     onclick: (e) => e.stopPropagation(),
   }, head, stage,
     el("div", { class: "ci-modal-hint" },

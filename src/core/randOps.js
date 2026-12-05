@@ -22,6 +22,7 @@
 
 /** 消耗随机性的 op id 集合（冻结，防运行期误改）。 */
 export const RAND_OPS = Object.freeze(new Set([
+  'schnorrProof', 'dleqProof',
   // —— 现代密码·非对称：密钥生成 / 参数生成 ——
   "blsKeyGen", "dsaParamGen", "ecdsaKeyGen", "ed25519KeyGen", "x448KeyGen",
   "elgamalKeyGen", "falconKeyGen", "hqcKeyGen", "mldsaKeyGen", "mlkemKeyGen", "ntruKeyGen", "paillierKeyGen",
@@ -29,18 +30,21 @@ export const RAND_OPS = Object.freeze(new Set([
   "xmssKeyGen", "xwingKeyGen",
   // —— 现代密码·非对称：签名 / 加密 / 封装 / 交换（含随机 nonce、salt、IV）——
   "dsaSign", "ecdsaSign", "ed448Sign", "falconSign", "gostSign", "mldsaSign", "rsaSign",
-  "schnorrSign", "slhdsaSign", "sm2Sign", "sm2Encrypt", "sm2KeyExchange",
-  "hqcEncrypt", "mlkemEncaps", "ntruEncrypt", "paillierEncrypt", "xwingEncaps",
-  "x25519Shared", "lsagSign", "pedersenCommit", "feldmanVss", "jweEncrypt",
+  "schnorrSign", "slhdsaSign", "sm2Sign", "sm2Cipher", "sm2KeyExchange",
+  "hqc", "mlkemEncaps", "ntru", "paillierCipher", "xwingEncaps",
+  "x25519Shared", "lsagSign", "pedersenCommit", "feldmanVss", "jweEncrypt", "jweCipher",
   "rsaOaepEnc", "hpkeSeal",
   // —— 分组 / 流密码与对称封装（随机 IV / salt）——
-  "ascon", "fernet", "emojiAes", "yueChang", "dxBase64", "rabbit", "opensslDec",
+  "ascon", "fernet", "emojiAes", "yueChang", "dxBase64", "rabbit", "opensslDec", "sssEFs",
   // —— 口令 / 派生 / 隐写 / 共享（随机 salt / 系数）——
   "bcrypt", "shamir", "stegpy", "txtmoji", "fuyouyue", "tianshu",
+  // 随曰 salt/nonce 与 StegoX PBKDF2 salt/AES-GCM IV 均经统一随机源取数：
+  // 随曰运行时已命中审计；StegoX 需密钥早退，按静态调用点补判。二者都应让用户拿到增强随机性开关。
+  "suiyue", "stegox", "zakoMystery",
   // —— 随机数工具本体 ——
   "randomSeed", "generateUuid",
   // —— 自研 / 复古编码 / 分析工具中带随机成分（2026-10-11 已统一接入 randSource）——
-  "elgamal", "knapsack", "xiangyueEnc", "foyu", "bigCalc", "bb84Qkd", "primeInspector", "hajimiCode",
+  "elgamal", "knapsack", "xiangyue", "xiangyueEnc", "foyu", "bigCalc", "bb84Qkd", "primeInspector", "hajimiCode",
 ]));
 
 /**

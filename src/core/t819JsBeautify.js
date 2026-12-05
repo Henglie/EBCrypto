@@ -19,9 +19,13 @@ async function mods() {
 
 register({
   id: "jsBeautify",
-  cat: "text",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:programming","purpose:formatting","data:text"],
+  cat: "textProcessing",
   name: "JavaScript 美化",
-  desc: "解析并美化 JavaScript 代码，支持缩进、引号、分号与注释选项（CyberChef #239）",
+  desc: "解析并美化 JavaScript 代码，支持缩进、引号、分号与注释选项",
   params: [
     { key: "indent", label: "缩进字符串", type: "text", default: "\\t", placeholder: "\\t" },
     {

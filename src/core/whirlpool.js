@@ -268,13 +268,17 @@ export function whirlpoolVariantHex(data, variant = "Whirlpool", rounds = 10) {
 
 register({
   id: "whirlpoolHash",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:hash","purpose:integrity","data:bytes"],
   cat: "hash",
   name: "Whirlpool（CC 变体/轮数）",
   desc: "Whirlpool-0 / Whirlpool-T / Whirlpool 三变体 + Rounds 1-10，输出小写 hex；参数与 CyberChef Whirlpool 对齐。",
   acceptsBytes: true,
   params: [
-    { key: "variant", label: "Variant", type: "select", default: "Whirlpool", options: ["Whirlpool", "Whirlpool-T", "Whirlpool-0"] },
-    { key: "rounds", label: "Rounds", type: "number", default: 10 },
+    { key: "variant", label: "变体", labelKey: "op.whirlpoolHash.param.variant", type: "select", default: "Whirlpool", options: ["Whirlpool", "Whirlpool-T", "Whirlpool-0"] },
+    { key: "rounds", label: "轮数", labelKey: "op.whirlpoolHash.param.rounds", type: "number", default: 10 },
   ],
   run: (t, p = {}) => {
     const raw = p.rawBytes;
@@ -285,6 +289,10 @@ register({
 
 register({
   id: "whirlpool",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:hash","purpose:integrity","data:bytes"],
   cat: "hash",
   name: "Whirlpool",
   desc: "Whirlpool 哈希（Barreto & Rijmen，ISO/IEC 10118-3:2004）：512 位输出，Miyaguchi-Preneel 模式套 AES 风格 512 位分组密码，8x8 字节状态 10 轮。S 盒按规范用 4 位 mini-box 生成，载入时跑官方向量自检。",

@@ -27,6 +27,11 @@ function decodeParityBit(input, position) {
 
 register({
   id: "parityBit",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"run":"encode"},
+  actionModes: [{"when":{"action":"encode"},"verbs":{"run":"encode"}},{"when":{"action":"decode"},"verbs":{"run":"decode"}}],
+  tags: ["domain:encoding","purpose:integrity","data:text"],
   cat: "hash",
   name: "奇偶校验位",
   desc: "对二进制串计算偶/奇校验位：可放块首或块尾，可编码或解码，可按分隔符逐块处理。口径同 CyberChef「Parity Bit」",

@@ -233,6 +233,11 @@ function recoverPrivFromReusedNonce(e1, s1, e2, s2) {
 // ---- 档① 生成密钥对 ----
 register({
   id: "schnorrKeyGen",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"generateKeyPair"},
+  tags: ["domain:cryptography","purpose:key-generation"],
+
   cat: "asym",
   family: "schnorr",
   familyLabel: "keygen",
@@ -263,6 +268,11 @@ register({
 // ---- 档② 签名 ----
 register({
   id: "schnorrSign",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"sign"},
+  tags: ["domain:cryptography","purpose:authentication"],
+
   acceptsBytes: true,
   cat: "asym",
   family: "schnorr",
@@ -304,6 +314,11 @@ register({
 // ---- 档③ 验签 ----
 register({
   id: "schnorrVerify",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"verify"},
+  tags: ["domain:cryptography","purpose:authentication"],
+
   acceptsBytes: true,
   cat: "asym",
   family: "schnorr",
@@ -340,6 +355,11 @@ register({
 // ---- 档④ nonce 重用攻击 ----
 register({
   id: "schnorrReuseK",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography"],
+
   cat: "asym",
   family: "schnorr",
   familyLabel: "attack",

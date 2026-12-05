@@ -1,7 +1,11 @@
+import { isResultSecretOp, sanitizeReport } from "./core/secretPolicy.js";
 import { literalMatcher, groupSingleCandidates } from "./core/magic/smartCandidates.js";
 import { createTargetEditor, renderCandidateRow, highlightResult } from "./ui/smartResultView.js";
 import { classifyResult } from "./core/resultTypes.js";
 import { renderResultActions } from "./ui/resultActions.js";
+import { localTokenizerPanel } from './ui/localTokenizerPanel.js';
+import { attachParameterHints } from './ui/parameterHints.js';
+import { operationTagItems, splitTagQuery, matchesTagQuery, renderOperationTags, updateOperationTags } from './ui/operationTags.js';
 import { resultSearchState } from "./ui/resultFilter.js";
 import { loadTargetConfig } from "./core/magic/signals.js";
 /*
@@ -18,18 +22,25 @@ import { loadTargetConfig } from "./core/magic/signals.js";
  */
 import { CATEGORIES, OPS, opsByCat, getOp, defaultParams, register, familyGroup, FAMILY_NAMES, inferIoMode } from "./core/registry.js";
 import { ensureOp, ensureCat, ensureAll, preloadIdle } from "./core/lazyCore.js";
+import { isProtectedSmOp, ensureSmModuleReady } from "./core/smModuleGate.js";
 import { OP_FILE_MAP } from "./core/lazyTables.generated.js";
-import { t, tBilingual, getLocale, setLocale, locales, onLocaleChange, initLocale, warmEnglish, getDir, LOCALE_META, localeCoverage } from "./i18n/index.js";
+import { t, tBilingual, tParam, getLocale, setLocale, locales, onLocaleChange, initLocale, warmEnglish, getDir, LOCALE_META, localeCoverage, mergeDict, isCnBaseLocale, fallbackLocale } from "./i18n/index.js";
 import { downloadBytes, cloudWarnGate, fmtByteSize, isCloudDeploy } from "./ui/download.js";
-import { productFileEntries } from "./core/productResult.js";
+import { productFileEntries, PRODUCT_INLINE_MAX_BYTES, IMAGE_PREVIEW_MAX_BYTES, IMAGE_PREVIEW_MAX_COUNT, base64DecodedSize, dataUrlDecodedSize, planDataUrlMedia, resolveImageMime, imagePreviewPlan } from "./core/productResult.js";
 import { magicFilterReset, filterMagicCands, filterBruteCands, magicFilterBar } from "./ui/resultFilter.js";
 import { magicDecode } from "./core/magic/magic.js";
 import { runMagic, cancelMagic, pauseMagic, resumeMagic } from "./core/magic/magicClient.js"; // 真多线程调度（Worker 优先，降级主线程）+ 中断/暂停接管
 import { createResultToc } from "./ui/resultToc.js"; // 一键解码结果右侧浮动缩略目录
 import { batchPanel } from "./ui/batchPanel.js"; // 批处理面板（多文件 / 目录 + ZIP）
 import { planBatch as batchPlanBatch, runBatch as batchRunBatch, buildZip as batchBuildZip, makeCancelToken as batchMakeCancelToken } from "./core/batchRun.js"; // 批处理内核
+import { buildTemplate as csvBuildTemplate, tasksFromCsv as csvTasksFromCsv } from "./core/batchCsv.js"; // CSV 批量任务：模板与逐行解析
+import { resultsToCsv as csvResultsToCsv, resultsToJson as csvResultsToJson, collectArtifacts as csvCollectArtifacts, artifactsToZipEntries as csvArtifactsToZipEntries } from "./core/batchTaskExport.js"; // CSV 批量任务：结果导出
+import { createBatchTaskRunner } from "./core/batchTaskRunner.js"; // CSV 批量任务：独立 Worker 队列
 // fileAnalysis / imageAnalysis / audioAnalysis（智能分析三链，含 QR·pcap·inflate·音频子树）已改懒载，见 ensureAnalysisChains()
-import { loadLicense, OPENSOURCE_LICENSE } from "./core/license.js";
+import { loadLicense, OPENSOURCE_LICENSE, PUBLIC_KEY_B64, licensePublicKeyFingerprint } from "./core/license.js";
+import { prepareLicenseBranding, resolveLicenseBranding } from './core/licenseBranding.js';
+import { displayAppName, showLocalQuote, LOCAL_QUOTE } from './core/branding.js';
+import { refreshManifestBranding } from './ui/appBranding.js';
 import { analyze7zFile } from "./core/sevenzip.js"; // 7z 拖入文件真列表/解压（wasm 缺失降级）
 import { cryptoTryAll } from "./core/cryptoTryAll.js";
 import { bridgeHealth } from "./core/localBridge.js";
@@ -38,17 +49,22 @@ import { HLSpring } from "./ui/spring.js"; // 弹簧动效内核（总开关 ebc
 import { initTopbarMenu } from "./ui/topbarMenu.js";
 import { initMotionPreferences } from "./ui/motionPreferences.js";
 import { initSharedControls } from "./ui/sharedControls.js";
+import { createPageTransition, setNavigationExpanded, resizeNavigation } from "./ui/navigationMotion.js";
+import { operationActionLabelKey } from "./core/operationMetadata.js";
 import { attachOpWorkbench } from "./ui/opWorkbench.js";
 import { disposeSpecialWorkbenches } from "./ui/specialWorkbench.js";
 import { attachFieldTools } from "./ui/fieldTools.js";
+import { operationFieldInvocation, fieldFileImport } from "./core/objectInputContract.js";
 import { createOpFeedback } from "./ui/opFeedback.js";
+import { showToast, runControlAction } from './ui/controlFeedback.js';
+import { writeClipboardText } from './ui/clipboard.js';
 import { setupContinuousCorners } from "./ui/continuousCorners.js";
-import { initExpressiveMotion, finishExpressiveMotion } from "./ui/expressiveMotion.js";
+import { initExpressiveMotion, finishExpressiveMotion, enterSurface, exitSurface } from "./ui/expressiveMotion.js";
 import { initOpLayout } from "./ui/layoutPreferences.js";
 import { attachFamilyOverflow } from "./ui/familyOverflow.js";
 import { createWorkspaceDrafts, newDraftIdentity } from "./ui/workspaceDrafts.js";
 // pinyinSearch（拼音全拼/首字母搜索兼容层，含 58KB 数据表）已改懒载，见 ensurePinyinSearch()，首屏闭包 -29KB gz
-import { FONT_PLANES, loadFontPlane, fontStatus, onFontStatusChange, humanSize, preloadAllPlanes } from "./ui/fontLoader.js";
+import { FONT_PLANES, loadFontPlane, fontStatus, onFontStatusChange, humanSize, preloadAllPlanes, prepareContentFont, waitForContentFont } from "./ui/fontLoader.js";
 import { CTF_HOT, CTF_HOT_META } from "./core/ctfPresets.js";
 import { eduContentReady, getEduSync, eduAliasesSync } from "./core/eduContent.defer.js"; // 科普数据懒加载门面（zh 分片 1.4MB 退出首屏关键路径）
 let eduContentSettled = false; // true = 懒加载已落定（成功或失败），renderEduCard 不再等待补渲
@@ -64,11 +80,13 @@ import { renderRandSecureToggle, installRandConfig, currentRandMode, serverArmed
 import { opUsesRandom, opExternalRand, externalRandLib } from "./core/randOps.js"; // 随机性 op 白名单 + 「随机来自内置库」清单
 import { RAND_MODES, warmupServer } from "./core/randSource.js";
 import { resolveDecodeConfig, loadLastConfig, saveLastConfig } from "./core/decodeProfile.js"; // 解码强度档 → op 白名单 + 预算
+import { normalizeAudioPreviewMinutes, readFileAudioPreviewMinutes, fmtAudioPreviewMinutes } from "./core/audioPreview.js"; // 音频仅分析前 N 分钟（解码强度·文件页编辑）
 import { isExplicitRunOp, explicitRunHint, isLazyRunOp, lazyRunHint, manualRunHint } from "./core/explicitRun.js"; // 重运算 op 显式触发白名单 + 图像惰执行清单
 import { runOpOffThread, cancelOpRun, opRunBusy } from "./core/opRunClient.js"; // 重 op 独立线程执行（可取消/超时）
+import { setLimitMessageBuilder, withLimitContext } from "./core/limitGuard.js";
 import { openDecodeStrength } from "./ui/decodeStrength.js"; // 「解码强度」弹窗（5 档滑块 + 参与算法多选 + 命名方案）
 import { applyAccent, enableHctEngine, DEFAULT_ACCENT, resetAccent } from "./ui/dynamicColor.js"; // M3 动态取色（HSL 近似 + HCT 精确引擎）
-import { themeVariant } from "./ui/themePicker.js";
+import { themeVariant, applyThemeVariant } from "./ui/themePicker.js";
 import { attachEditorToolbar } from "./ui/editorToolbar.js"; // 通用编辑框工具条（记事本化，全站复用）
 import { createIoEditorFrame } from './ui/ioEditorFrame.js';
 import { attachIoCodingToolbar } from "./ui/ioCodingToolbar.js"; // 全局 I/O 编码 + 文本/字节双模
@@ -79,7 +97,7 @@ import { loadFavorites, isFavorite, toggleFavorite, openFavMenu } from "./ui/fav
 // 自定义算法（魔改）——UI 开关/编辑器 + Worker 沙箱执行（magic/穷举侧排除）
 import { renderCustomToggle } from "./ui/customImplEditor.js";
 import { getCustomImpl, listEnabledOpIds } from "./core/customImplStore.js";
-import { runCustomWithTimeout } from "./core/customImplClient.js";
+import { runCustomWithTimeout, cancelCustomImpl } from "./core/customImplClient.js";
 
 // ---------- i18n 包装 ----------
 // t 缺 key 时回退到 key 本身；这里再包一层：查不到就回退 registry 里的中文字面量
@@ -99,14 +117,35 @@ function opName(op) {
 function opNameBi(op) {
   return tBilingual("op." + op.id + ".name", op.name);
 }
+
+function familyName(famId, fallback) {
+  if (!famId) return fallback || "";
+  const k = "fam.name." + famId;
+  const s = t(k);
+  if (s !== k) return s;
+  return FAMILY_NAMES[famId] || fallback || famId;
+}
+
 // 暴露给独立视图模块（recipeView / exhaustiveView）复用，避免它们反向 import main.js
 if (typeof window !== "undefined") {
   window.__ebctfOpName = opName;
   window.__ebctfOpNameBi = opNameBi;
   window.__ebctfT = (k, ...a) => t(k, ...a);
+  window.__ebctfTParam = (s) => tParam(s);
+  window.__ebctfFamilyName = familyName;
+  window.__ebctfIsCnBase = (loc) => isCnBaseLocale(loc);
+  window.__ebctfFallbackLocale = (loc) => fallbackLocale(loc);
   window.__ebctfCatName = (id) => catNameById(id);
   window.__ebctfToast = (m) => toast(m);
 }
+// 限额确认文案走 i18n；缺 key 时 limitGuard 回退内置中文。
+setLimitMessageBuilder(({ kind, label, actual, soft, hard, unit }) => {
+  const key = kind === "hard" ? "ui.limit.hard"
+    : kind === "notice" ? "ui.limit.softNotice"
+      : "ui.limit.softConfirm";
+  const s = t(key, label, actual, unit, soft, hard);
+  return s === key ? null : s;
+});
 function opDesc(op) {
   if (!op.desc) return "";
   const k = "op." + op.id + ".desc";
@@ -117,7 +156,7 @@ function allOpsLabel() {
   const k = "ui.nav.allOps";
   const s = t(k);
   if (s !== k) return s;
-  return String(getLocale()).toLowerCase().startsWith("zh") ? "全部算法" : "All Operations";
+  return isCnBaseLocale() ? "全部算法" : "All Operations";
 }
 
 // 副作用导入：各算法模块在加载时 register 自己。新增算法模块时在此加一行。
@@ -125,6 +164,7 @@ function allOpsLabel() {
 // 编码补全组（编码一：Kuznyechik/IBAN/镜像字母/玛雅·巴比伦·埃及数字/圣书体/SGA/神秘学字母/信号旗，radix+fancy+block，多源向量对拍）
 // 取证补全组（取证一：SSDEEP 模糊哈希/LZNT1 解压/注释域提取，hash+forensic，多源对拍）
 import "./core/opensslDec.js"; // OpenSSL Salted__ 一步式口令加解密
+import "./core/sssefs.js"; // sssEFs v1.2 兼容文件加密
 import "./core/opStubs.js"; // 惰载 stub 播种（须先于 detect 四件套求值）
 import "./core/detectExt.js"; // detect 补全扩展层
 import "./core/detectExt2.js"; // detect 大表补强（82 op 补 detect，提升一把梭命中率）
@@ -162,13 +202,16 @@ function disposeStegSolveView() {
     _stegSolveMod.then((m) => { if (!stillOnPage()) m.disposeStegSolvePage(); }).catch(() => {});
   }
 }
-import { renderCodeImageViewer, disposeCodeImageViewer } from "./ui/codeImageViewer.js"; // 编码图鉴查询器（图形编码对照图）
+import { renderCodeImageViewer, disposeCodeImageViewer, openCodeImagePreview } from "./ui/codeImageViewer.js"; // 编码图鉴查询器（图形编码对照图）
 import { renderAllOpsView } from "./ui/allOpsView.js"; // 全部算法平铺矩阵页
+import { renderReferenceTable } from './ui/referenceTables.js';
 import { refreshMobileDrawerLabels } from "./ui/mobileDrawer.js"; // ≤860px 导航抽屉：自注入汉堡/遮罩；navRail() 窄屏返回 false 配合完整导航
 import { synonymsOf, expandAliases } from "./ui/searchSynonyms.js"; // 图像/视频/编码等同义词检索（只改检索，不改 op 名）
 import { exhaustiveDecode } from "./core/exhaustiveDecode.js"; // 穷举全解并入首页智能解码（末尾追加可折叠区）
 import { expandableInput, ensureExpStyles, openExpandModal } from "./ui/expandableInput.js";
-import { attachModalLifecycle } from "./ui/modalLifecycle.js"; // 密钥/IV/crib 可展开输入框 + 弹层样式注入
+import { attachParameterField } from './ui/parameterField.js';
+import { parameterFilePolicy, decodeParameterFile } from './core/parameterFile.js';
+import { attachModalLifecycle, releaseAllModals, closeModalSurface } from "./ui/modalLifecycle.js"; // 密钥/IV/crib 可展开输入框 + 弹层样式注入
 import { decompileBytes, formatResult as formatDecompileResult } from "./core/exebridge.js"; // 拖入分派用
 // 以下模块已注册 op 且有 detect 的须排在下方 detectExt3/detectSupplement 之前，避免 detect 覆盖顺序错乱。
 import "./core/detectExt3.js"; // EASY 30 op detect 补齐（须在所有 op 注册后）
@@ -183,10 +226,11 @@ function _decodeUtf8Fatal(bytes) {
   return r.text;
 }
 
-// ---------- 启动加载屏（避免白屏，最早显示，纯文字+CSS 不依赖字库/图标）----
-// 模块 import 已同步完成到此，立即盖屏 → 启动尾部渐隐。
-showLoadingScreen();
-setLoadingProgress(30, "ui.loading.core");
+// 静态壳已可见。仅异步初始化确实等得久时盖屏，避免短启动也等一次完整的退场。
+const startupLoadingTimer = setTimeout(() => {
+  showLoadingScreen();
+  setLoadingProgress(60, "ui.loading.ui");
+}, 120);
 
 // ---------- DOM 句柄 ----------
 const $nav = document.getElementById("sidenav");
@@ -203,7 +247,6 @@ const state = {
  // 首页一把梭输入缓存（切到别的菜单再回首页，输入/工具栏不丢）
   home: { input: "", crib: "", intensive: false },
   _routing: false,      // 路由驱动渲染时置位，避免 selectOp 回写 hash 造成回环
-  _animatedCats: [],    // 已放过展开动画的分类集合，防 selectOp 重渲染时二级菜单动画重放
   ioFont: 17,           // IO 框字号（会话态，不持久化），A-/A+ 调节，范围 11-28（默认 17）
   navW: 0,              // 侧栏拖拽宽度（会话态，不持久化，0=用 CSS 默认）
 };
@@ -231,6 +274,7 @@ const workspaceDrafts = createWorkspaceDrafts($ws, {
     _lastOpOutput = null; state.homeInput = "";
     document.getElementById("ioOut")?.__opFeedback?.set("idle");
     clearRecipeIO(); clearExhaustiveIO();
+    revokeTransientPreviewUrls(); revokeFilePreviewUrls();
     _inspectLoaded?.clearUniversalViewerIO(); _quickConvLoaded?.clearQuickConvIO();
     for (const selector of [".onekey-out", ".file-report", "#ioOutMedia"]) $ws.querySelector(selector)?.replaceChildren();
     for (const host of $ws.querySelectorAll(".home-hero, .onekey-out")) if (host.__toc) destroyResultToc(host);
@@ -240,6 +284,9 @@ window.addEventListener('pagehide', () => {
   const running = opRunBusy() || !!document.querySelector('.op-feedback[data-state="running"]');
   _convSeq++; // Drafts checkpoint first; unloading jobs cannot write back a late result.
   cancelOpRun();
+  cancelMagic(); // pagehide 与 op 一并取消 magic，防止后台 Worker 继续跑
+  // 切后台（visibilitychange hidden）不取消，仅页面真正卸载时释放自定义实现 Worker。
+  try { cancelCustomImpl(); } catch { /* 无在途任务/环境不支持 */ }
   if (running) document.getElementById('ioOut')?.__opFeedback?.set('cancelled');
 });
 
@@ -323,6 +370,31 @@ function exportTextAsFile(text, fname) {
  * 输出区以 ✗ 开头即记 status=error 并原样保留错误信息。
  * 报告可能含敏感数据，下载前走 cloudWarnGate 同款提示（云端部署时）。
  */
+/**
+ * 多输入框 → 一次调用的 (text, params)。
+ * 默认按 op.fieldsJoin 拼成单一输入串；op.fieldsMode === "slots" 的算法各输入同等级、不拼串，
+ * 原样放进 params.fields，并把声明了 mirrorParam 的字段同步到旧参数通道（批处理 / 配方 / 分享链接仍读它）。
+ */
+function fieldInvocation(op, values, params, areas = []) {
+  if (op.fieldsMode !== "slots") return { text: values.join(op.fieldsJoin ?? "\n"), params };
+  const next = { ...params, fields: {} };
+  op.fields.forEach((f, i) => {
+    if (f.mode && f.mode !== params.mode) return;
+    // 字段框里是载入的二进制文件时，交真字节（框内 hex 只是显示）。
+    const raw = areas[i] && areas[i]._rawBytes;
+    next.fields[f.key] = raw != null
+      ? fieldFileImport(f, params, op) === "text"
+        ? { kind: "text", value: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(raw) }
+        : { kind: "bytes", value: raw, name: areas[i]._rawFileName || "input.bin", mime: areas[i]._rawFileMime || "application/octet-stream" }
+      : { kind: "text", value: values[i] };
+    if (f.mirrorParam) { state.params[f.mirrorParam] = values[i]; delete next[f.mirrorParam]; }
+  });
+  const fields = next.fields; delete next.fields;
+  const direction = op.run ? "run" : state.dir;
+  const call = operationFieldInvocation(op, fields, next, direction);
+  return { text: call.input, params: call.params };
+}
+
 function buildOpReport(op) {
   const inEl = document.getElementById("ioIn");
   const outEl = document.getElementById("ioOut");
@@ -331,31 +403,41 @@ function buildOpReport(op) {
   else if (Array.isArray(op.fields)) {
     input = op.fields.map((f) => (document.getElementById("fld_" + f.key)?.value ?? "")).join(op.fieldsJoin ?? "\n");
   }
-  const output = outEl ? outEl.value : "";
+  const output = outEl ? outAreaFullText(outEl) : "";
   const failed = /^✗/.test(output);
-  const paramRows = (op.params || [])
-    .filter((d) => !d.sensitive)
+  const sensitiveKeys = (op.params || []).filter((d) => d && d.sensitive === true).map((d) => d.key);
+  const rawParamEntries = (op.params || [])
     .map((d) => [d.key, state.params[d.key]])
     .filter(([, v]) => v !== undefined && v !== null && String(v) !== "")
     .map(([k, v]) => [k, String(v)]);
   const catName = (CATEGORIES.find((c) => c.id === op.cat) || {}).name || op.cat;
-  const dirLabel = op.run ? "run" : (state.dir === "encode" ? "encode" : "decode");
+  const dirLabel = op.run && !(op.encode || op.decode) ? "run" : (state.dir === "encode" ? "encode" : "decode");
   const ts = new Date().toISOString();
-  const json = {
+  const rawReport = {
     app: "EBCTF CodeBox",
     version: APP_VERSION,
     generatedAt: ts,
     op: { id: op.id, name: op.name, cat: op.cat, catName, direction: dirLabel },
-    params: Object.fromEntries(paramRows),
+    params: Object.fromEntries(rawParamEntries),
     input: { length: input.length, text: input },
     output: { length: output.length, status: failed ? "error" : "ok", text: output },
   };
+  // 报告是显式下载，但仍按冻结策略剔除敏感键与结果段落；Markdown 正文与 JSON 共享同一脱敏副本，杜绝双通道泄漏。
+  const json = sanitizeReport(rawReport, {
+    opId: op.id,
+    op,
+    sensitiveKeys,
+    secretValues: (op.params || []).filter((d) => d && d.sensitive === true).map((d) => state.params[d.key]).filter(Boolean),
+  }).value;
+  const safeParamRows = Object.entries(json.params || {});
+  const safeInput = typeof json.input?.text === "string" ? json.input.text : "";
+  const safeOutput = typeof json.output?.text === "string" ? json.output.text : "";
   const fence = (s) => {
     // 围栏长度按内容里最长的连续反引号 +1，避免内容自带 ``` 破坏 Markdown
     const longest = (s.match(/`+/g) || []).reduce((m, r) => Math.max(m, r.length), 0);
     return "`".repeat(Math.max(3, longest + 1));
   };
-  const fIn = fence(input), fOut = fence(output), fJson = fence(JSON.stringify(json, null, 2));
+  const fIn = fence(safeInput), fOut = fence(safeOutput), fJson = fence(JSON.stringify(json, null, 2));
   const md = [
     "# 操作报告 · " + op.name + "（" + op.id + "）",
     "",
@@ -364,19 +446,19 @@ function buildOpReport(op) {
     "- 操作：" + op.name + "（`" + op.id + "`）",
     "- 分类：" + catName + "（`" + op.cat + "`）",
     "- 方向：" + dirLabel,
-    "- 参数：" + (paramRows.length ? paramRows.map(([k, v]) => "`" + k + "`=" + v).join("，") : "（无）"),
+    "- 参数：" + (safeParamRows.length ? safeParamRows.map(([k, v]) => "`" + k + "`=" + v).join("，") : "（无）"),
     "- 结果：" + (failed ? "失败（见输出区错误文本）" : "成功"),
     "",
-    "## 输入（" + input.length + " 字符）",
+    "## 输入（" + safeInput.length + " 字符）",
     "",
     fIn + "text",
-    input,
+    safeInput,
     fIn,
     "",
-    "## 输出（" + output.length + " 字符）",
+    "## 输出（" + safeOutput.length + " 字符）",
     "",
     fOut + "text",
-    output,
+    safeOutput,
     fOut,
     "",
     "## 机器可读",
@@ -402,73 +484,58 @@ function attachEditorShortcuts(area, opts = {}) {
   });
 }
 
-let _toastTimer = null;
-function toast(msg) {
-  document.querySelector(".toast")?.remove();
-  const t = el("div", { class: "toast" }, msg);
-  document.body.append(t);
-  clearTimeout(_toastTimer);
-  _toastTimer = setTimeout(() => t.remove(), 2000);
-}
+function toast(msg) { return showToast(msg); }
 
-// ---- 一键解码结果卡通用件（复制 / 可编辑 / 出处 / 目录着色）----
-function copyPlainText(text, okMsg) {
-  const s = String(text == null ? "" : text);
-  const done = () => toast(okMsg || t("ui.toast.copiedResult"));
-  const fallback = () => {
-    try {
-      const ta = document.createElement("textarea");
-      ta.value = s;
-      ta.style.cssText = "position:fixed;left:-9999px;top:0";
-      document.body.append(ta);
-      ta.select();
-      document.execCommand("copy");
-      ta.remove();
-      done();
-    } catch { toast("复制失败：浏览器未授予剪贴板权限"); }
-  };
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(s).then(done, fallback);
-  } else fallback();
+// ---- 一键解码结果卡通用件（只读 / 完整复制 / 出处 / 目录着色）----
+function copyPlainText(text, okMsg, button) {
+  return runControlAction(button, () => writeClipboardText(text), {
+    success: okMsg || t('ui.toast.copiedResult'), failure: t('ui.qc.copyFail'),
+  });
 }
 
 function copyBtn(getText, label) {
   return el("button", {
     type: "button", class: "ok-copy-btn", title: label || t("ui.common.clickCopy"),
-    onclick: (e) => { e.stopPropagation(); copyPlainText(getText(), t("ui.toast.copiedResult")); },
-  }, msym("content_copy"), el("span", {}, label || "复制"));
+    onclick: (e) => { e.stopPropagation(); copyPlainText(getText(), t("ui.toast.copiedResult"), e.currentTarget); },
+  }, msym("content_copy"), el("span", {}, label || t("ui.op.copy")));
 }
 
-// 可编辑结果值：默认展示截断文本，聚焦时自动换成全文；复制按钮取当前编辑后的内容。
-function editableResultValue(text, { limit = 500, className = "" } = {}) {
+let _resultValueSeq = 0;
+// 展示可截断，复制始终取原文；展开重排高亮并作废旧的异步预览任务。
+function readonlyResultValue(text, { limit = 500, className = "", signals = [], search = {} } = {}) {
   const full = String(text == null ? "" : text);
   const wrap = el("div", { class: "ok-val-wrap" });
-  const val = el("div", {
-    class: "ok-val ok-edit " + className,
-    contenteditable: "true",
-    spellcheck: "false",
-    role: "textbox",
-    "aria-multiline": "true",
-    title: "可直接编辑；复制按钮取编辑后的内容",
+  const val = ioArea({
+    id: "result-value-" + (++_resultValueSeq),
+    class: "ok-val " + className,
+    readonly: true,
+    "aria-label": t("ui.op.outTitle"),
   });
   const truncated = full.length > limit;
-  val.textContent = truncated ? full.slice(0, limit) + " …" : full;
   let expanded = !truncated;
-  val.addEventListener("focus", () => {
-    if (!expanded) { expanded = true; val.textContent = full; }
+  const render = () => highlightResult(val, full, signals, search, expanded ? Infinity : limit);
+  val.addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "a") {
+      event.preventDefault();
+      selectAllIO(val);
+    }
   });
   wrap.append(val);
+  render();
   if (truncated) {
-    const btn = el("span", { class: "ok-expand" }, t("ui.common.expand", full.length));
+    const btn = el("button", {
+      type: "button", class: "ok-expand", "aria-expanded": "false", "aria-controls": val.id,
+    }, t("ui.common.expand", full.length));
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
       expanded = !expanded;
-      if (expanded) { val.textContent = full; btn.textContent = t("ui.common.collapse"); }
-      else { val.textContent = full.slice(0, limit) + " …"; btn.textContent = t("ui.common.expand", full.length); }
+      render();
+      btn.setAttribute("aria-expanded", String(expanded));
+      btn.textContent = expanded ? t("ui.common.collapse") : t("ui.common.expand", full.length);
     });
     wrap.append(btn);
   }
-  return { wrap, val, getText: () => val.textContent, full };
+  return { wrap, val, getText: () => full };
 }
 
 let _tocCardSeq = 0;
@@ -476,6 +543,7 @@ function markTocCard(node, { title, color, badge, group } = {}) {
   node.id = node.id || "ok-toc-card-" + (++_tocCardSeq);
   node.dataset.tocTitle = title || "结果";
   node.dataset.tocColor = color || "var(--outline-var)";
+  node.style.setProperty("--result-color", node.dataset.tocColor);
   if (badge) node.dataset.tocBadge = badge;
   if (group) node.dataset.tocGroup = group;
   return node;
@@ -584,16 +652,14 @@ function cancelRecipeSingleClick(event) {
   recipeClickTimers.delete(target);
 }
 function recipeOpDoubleClick(event, opId) {
+  if (getOp(opId)?.referenceOnly) return;
   if (!isRecipeRoute() || event.ctrlKey || event.metaKey || event.button === 1) return;
   event.preventDefault();
   event.stopPropagation();
   cancelRecipeSingleClick(event);
   const result = appendRecipeOpToTail(opId);
   if (!result.ok) {
-    const zh = String(getLocale()).toLowerCase().startsWith("zh");
-    toast(result.reason === "requiresBridge"
-      ? (zh ? "外部程序不能加入配方链" : "External tools cannot be added to a recipe")
-      : (zh ? "无法加入配方链" : "Could not add operation to recipe"));
+    toast(t(result.reason === "requiresBridge" ? "ui.recipe.cannotAddExternal" : "ui.recipe.cannotAdd"));
   }
 }
 function recipeFamilyDoubleClick(event, familyId) {
@@ -617,11 +683,15 @@ function navRail() {
   if (window.innerWidth <= NAV_RAIL_BP) return false;
   return state.navCollapsed;
 }
-function renderNav() {
-  $nav.innerHTML = "";
+// 显示计数统一口径：虚拟工具（cryptoTryAll）不计入侧栏分类数/关于页功能数，
+// 与 README 的 978 op 对齐；注册表本身不动。
+function isCountedOp(op) {
+  return !!op && op.id !== "cryptoTryAll" && !op.__virtual && !op.virtual && !op.referenceOnly;
+}
+function renderNav(onlyCat = null) {
+  const host = onlyCat ? document.createDocumentFragment() : $nav;
+  if (!onlyCat) $nav.innerHTML = "";
   $nav.classList.toggle("collapsed", navRail());
- // 收起态清空动画追踪：下次展开任意分类都重新播入场动画
-  if (!state.expandedCats.length) state._animatedCats = [];
 
  // 折叠/展开开关（顶部）
   const toggle = el("div",
@@ -630,18 +700,19 @@ function renderNav() {
       onclick: toggleNav, ...keyBtn(toggleNav) },
     msym(navRail() ? "chevron_right" : "chevron_left"),
   );
-  $nav.append(toggle);
+  if (!onlyCat) host.append(toggle);
 
   let pluginGroupStarted = false;
   for (const cat of CATEGORIES) {
+    if (onlyCat && cat.id !== onlyCat) continue;
     if (cat.plugin && !pluginGroupStarted) {
       pluginGroupStarted = true;
-      $nav.append(el("div", { class: "nav-plugin-sep" }));
-      if (!navRail()) $nav.append(el("div", { class: "nav-plugin-title" }, String(getLocale()).toLowerCase().startsWith("zh") ? "扩展算法" : "Extension algorithms"));
+      host.append(el("div", { class: "nav-plugin-sep" }));
+      host.append(el("div", { class: "nav-plugin-title" }, t("ui.nav.extSection")));
     }
-    if (cat.id === "base") $nav.append(renderFavNav());
+    if (cat.id === "base" && !onlyCat) host.append(renderFavNav());
     const isHome = cat.id === "home";
-    const count = isHome ? 0 : opsByCat(cat.id).length;
+    const count = isHome ? 0 : opsByCat(cat.id, { includeReferences: true }).filter(op => isCountedOp(op) || op.referenceOnly).length;
     const curCat = state.view === "op" ? getOp(state.opId)?.cat : (state.view === "home" ? "home" : null);
     const active = curCat === cat.id;
     const expanded = state.expandedCats.includes(cat.id) && !navRail() && !isHome;
@@ -649,13 +720,14 @@ function renderNav() {
     const item = el("div",
       { class: "nav-item" + (active ? " on" : "") + (cat.pinned ? " pinned" : "") + (expanded ? " expanded" : "") + (cat.id.startsWith("bridge") ? " bridge" : ""),
         title: navRail() ? catName(cat) : "",
+        "data-nav-cat": cat.id, ...(isHome ? {} : { "aria-expanded": String(expanded) }),
         onclick: (e) => onNavClick(cat, e.currentTarget), ...keyBtn(() => onNavClick(cat)) },
       msym(cat.icon),
       el("span", { class: "nav-label" }, catName(cat)),
       count ? el("span", { class: "nav-count" }, String(count)) : null,
-      isHome || navRail() ? null : msym(expanded ? "expand_more" : "chevron_right", "nav-caret"),
+      isHome ? null : msym(expanded ? "expand_more" : "chevron_right", "nav-caret"),
     );
-    $nav.append(item);
+    host.append(item);
 
  // 配方链导航置顶项——紧贴「首页·一把梭」下方，与首页并列为顶级入口。
  // 配方链是多操作串联工作台（顶栏也有入口），这里给导航一个显眼置顶项，减少一次找。
@@ -668,7 +740,7 @@ function renderNav() {
         msym("account_tree"),
         el("span", { class: "nav-label" }, t("ui.nav.recipe")),
       );
-      $nav.append(recipeItem);
+      host.append(recipeItem);
 
  // 万能查看器导航置顶项（与智能解码并列置顶）。
       const inspectActive = state.view === "inspect";
@@ -679,7 +751,7 @@ function renderNav() {
         msym("visibility"),
         el("span", { class: "nav-label" }, t("ui.nav.inspect")),
       );
-      $nav.append(inspectItem);
+      host.append(inspectItem);
 
  // 编码图查询器导航置顶项（图形编码对照图鉴）。
       const codeimgActive = state.view === "codeimg";
@@ -690,7 +762,7 @@ function renderNav() {
         msym("menu_book"),
         el("span", { class: "nav-label" }, t("ui.nav.codeimg")),
       );
-      $nav.append(codeimgItem);
+      host.append(codeimgItem);
 
  // 快速换算导航置顶项（程序员进制联动 + 分类单位换算）。
       const quickconvActive = state.view === "quickconv";
@@ -701,20 +773,25 @@ function renderNav() {
         msym("calculate"),
         el("span", { class: "nav-label" }, t("ui.nav.quickconv")),
       );
-      $nav.append(quickconvItem);
+      host.append(quickconvItem);
+
     }
 
  // 二级菜单：展开态且非折叠时，列出该分类全部 op
     if (expanded) {
- // 仅「分类刚展开」那一刻放入场动画；已展开态下切 op（selectOp 重渲染）不重放，消除闪烁
-      const justOpened = !state._animatedCats.includes(cat.id);
-      const sub = el("div", { class: "nav-sub" + (justOpened ? " animate-in" : "") });
+      const sub = el("div", { class: "nav-sub" });
      // 算法族聚合（）：带 family 的 op 不逐条渲染，聚合为「族显示名 ×N」一条，
      // 点击进族内第一个 op（档位切换在工作区族滑块里做）。family 字段缺失时 famMap 为空，
      // 走原逐条渲染，零回归。无 family 的 op 渲染路径一字不动。
       const famMap = new Map(familyGroup(cat.id).map((g) => [g.family, g]));
       const _famDone = new Set(); // 已渲染聚合条的族（族内后续成员跳过）
-      for (const op of opsByCat(cat.id)) {
+      // 仅 StegSolve 固定在「文件隐写」二级菜单首位（高频入口）；选中项只高亮，不改顺序。
+      const _catOps = opsByCat(cat.id, { includeReferences: true });
+      if (cat.id === "stegoFile") {
+        const _stegIdx = _catOps.findIndex((o) => o.id === "stegSolve");
+        if (_stegIdx > 0) _catOps.unshift(_catOps.splice(_stegIdx, 1)[0]);
+      }
+      for (const op of _catOps) {
         if (op.family && famMap.has(op.family)) {
           if (_famDone.has(op.family)) continue;
           _famDone.add(op.family);
@@ -746,9 +823,9 @@ function renderNav() {
                 // ：族条目额外携带 family MIME → 配方链 drop 时弹选档菜单（旧口径只能拖进第一档）
                 try { e.dataTransfer.setData("application/x-ebctf-family", grp.family); } catch { /* 某些环境禁用 */ }
                 try { e.dataTransfer.setData("application/x-ebctf-op", first.id); } catch { /* 某些环境禁用 */ }
-                try { e.dataTransfer.setData("text/plain", grp.name); } catch { /* 忽略 */ }
+                try { e.dataTransfer.setData("text/plain", familyName(grp.family, grp.name)); } catch { /* 忽略 */ }
               } },
-            el("span", { class: "nav-subitem-label" }, grp.name),
+            el("span", { class: "nav-subitem-label" }, familyName(grp.family, grp.name)),
             // ×N 乘数用高亮标签（）：防误读成「两倍 xxx 算法」
             el("span", { class: "fam-count" }, "×" + grp.ops.length),
           );
@@ -766,12 +843,13 @@ function renderNav() {
  // 渲成 <a href="#/op/id">，中键/Ctrl 点可在新标签打开；左键仍走 SPA 选中
         const a = el("a",
           { class: cls, href: "#/op/" + op.id,
-            draggable: "true",   // 可拖到配方链画布追加/插入节点（不在画布 drop 则无副作用）
+            draggable: op.referenceOnly ? "false" : "true",
              title: meta ? meta.note : "",
              oncontextmenu: e => showFavoriteMenu(e, { opId: op.id }),
             onclick: (e) => recipeAwareClick(e, () => selectOp(op.id)),
             ondblclick: (e) => recipeOpDoubleClick(e, op.id),
             ondragstart: (e) => {
+              if (op.referenceOnly) { e.preventDefault(); return; }
  // 自定义 MIME 承载 opId，供 recipeView 画布识别；同带 text/plain 兜底不破坏原生行为
               if (!e.dataTransfer) return;
               e.dataTransfer.effectAllowed = "copy";
@@ -779,17 +857,18 @@ function renderNav() {
               try { e.dataTransfer.setData("text/plain", opName(op)); } catch { /* 忽略 */ }
             } },
           op.requiresBridge ? el("span", { class: "exe-badge" }, "EXE") : null,
+          op.tags?.includes('scope:local-python') ? el('span', { class: 'exe-badge python-badge', title: t('ui.op.localPython') }, 'Python') : null,
           el("span", { class: "nav-subitem-label" }, opName(op)),
         );
         sub.append(a);
-        attachTouchDragToRecipe(a, () => op.id);
+        if (!op.referenceOnly) attachTouchDragToRecipe(a, () => op.id);
       }
-      $nav.append(sub);
-      if (!state._animatedCats.includes(cat.id)) state._animatedCats.push(cat.id); // 记录已放过动画的分类
+      host.append(sub);
     }
 
-    if (cat.pinned) $nav.append(el("div", { class: "nav-sep" }));
+    if (cat.pinned) host.append(el("div", { class: "nav-sep" }));
   }
+  if (onlyCat) return host.querySelector('.nav-sub');
 }
 
 let warnedFavoriteStorage = false;
@@ -826,9 +905,18 @@ function renderFavNav() {
   const expanded = state.expandedCats.includes("fav") && !navRail();
   const toggle = () => {
     if (navRail()) { if (ops.length) selectOp(ops[0].id); return; }
-    if (expanded) state.expandedCats = state.expandedCats.filter(id => id !== "fav");
+    const collapsing = state.expandedCats.includes('fav');
+    if (collapsing) state.expandedCats = state.expandedCats.filter(id => id !== "fav");
     else state.expandedCats.push("fav");
-    renderNav();
+    const item = $nav.querySelector('.nav-fav');
+    let sub = item.nextElementSibling;
+    if (!sub?.classList.contains('nav-sub')) {
+      sub = renderFavNav().querySelector('.nav-sub'); sub.hidden = true; item.after(sub);
+    }
+    item.classList.toggle('expanded', !collapsing);
+    item.setAttribute('aria-expanded', String(!collapsing));
+    if (collapsing && sub.contains(document.activeElement)) item.focus({ preventScroll: true });
+    setNavigationExpanded(sub, !collapsing);
   };
   fragment.append(el("div", {
     class: "nav-item nav-fav" + (expanded ? " expanded" : ""),
@@ -862,10 +950,27 @@ function renderFavNav() {
 }
 
 function toggleNav() {
+  resizeNavigation($nav, $ws, () => {
   state.navCollapsed = !state.navCollapsed;
   if (state.navCollapsed) state.expandedCats = []; // 折叠时收起所有二级
   try { localStorage.setItem("ebctf_nav_collapsed", state.navCollapsed ? "1" : "0"); } catch { /* 忽略 */ }
-  renderNav();
+  $nav.classList.toggle('collapsed', navRail());
+  const toggle = $nav.querySelector('.nav-toggle');
+  toggle.title = t(navRail() ? 'ui.nav.expand' : 'ui.nav.collapse');
+  toggle.setAttribute('aria-label', toggle.title);
+  toggle.replaceChildren(msym(navRail() ? 'chevron_right' : 'chevron_left'));
+  for (const item of $nav.querySelectorAll('.nav-item')) {
+    item.title = navRail() ? item.querySelector('.nav-label')?.textContent || '' : '';
+    if (state.navCollapsed && item.classList.contains('expanded')) {
+      item.classList.remove('expanded'); item.setAttribute('aria-expanded', 'false');
+      item.querySelector('.nav-caret')?.replaceWith(msym('chevron_right', 'nav-caret'));
+      const sub = item.nextElementSibling;
+      if (sub?.classList.contains('nav-sub')) {
+        setNavigationExpanded(sub, false, { immediate: true });
+      }
+    }
+  }
+  });
 }
 
 function onNavClick(cat, itemEl) {
@@ -873,7 +978,7 @@ function onNavClick(cat, itemEl) {
     goHome();
     return;
   }
-  const ops = opsByCat(cat.id);
+  const ops = opsByCat(cat.id, { includeReferences: true });
   if (!ops.length) { toast(t("ui.op.emptyCat", catName(cat))); return; }
 
  // 折叠态（含窄屏 rail）：没地方摆二级菜单，直接跳该分类首个 op
@@ -881,58 +986,35 @@ function onNavClick(cat, itemEl) {
 
  // 展开态：点已展开的分类头 → 收起；否则展开。支持多个分类同时展开（非手风琴）。
   const collapsing = state.expandedCats.includes(cat.id);
-  // 减动效改由应用内开关（html.reduce-motion 类）驱动，不再读 OS 偏好——
-  // 部分 Windows 关闭「动画效果」会导致用户永远看不到动画（实机确诊，2026-09-09 产品裁决）
-  const noMotion = document.documentElement.classList.contains("reduce-motion");
-  const springOn = !noMotion && document.documentElement.classList.contains("spring-motion");
-  const sub = itemEl && itemEl.nextElementSibling;
-
-  if (collapsing) {
-    state.expandedCats = state.expandedCats.filter((c) => c !== cat.id);
-    // M3 高度收起动画（emphasized-accelerate）后再重渲染；无元素/减动效则立即重渲染
-    if (!noMotion && sub && sub.classList && sub.classList.contains("nav-sub")) {
-      if (springOn) {
-        // 弹簧收拉：高度仍走 CSS（弹簧内核无 height 属性），位移/透明度走弹簧
-        // （velocity carry——收拉途中反向点不跳变，安卓14 手感）；onRest+兜底双守卫防双渲染
-        sub.style.height = sub.scrollHeight + "px";
-        sub.style.transition = "height 250ms cubic-bezier(.3, 0, .8, .15)";
-        requestAnimationFrame(() => { sub.style.height = "0px"; });
-        let done = false;
-        const fin = () => { if (done) return; done = true; renderNav(); };
-        HLSpring.to(sub, { y: -8, opacity: 0 }, { preset: "dur250", onRest: () => fin() });
-        setTimeout(fin, 400);
-      } else {
-        sub.style.height = sub.scrollHeight + "px";
-        sub.style.transition = "height 250ms cubic-bezier(.3, 0, .8, .15), opacity 150ms linear";
-        requestAnimationFrame(() => { sub.style.height = "0px"; sub.style.opacity = "0"; });
-        setTimeout(renderNav, 250);
-      }
-    } else {
-      renderNav();
-    }
-    return;
+  if (collapsing) state.expandedCats = state.expandedCats.filter(c => c !== cat.id);
+  else state.expandedCats.push(cat.id);
+  const item = itemEl || [...$nav.querySelectorAll('[data-nav-cat]')].find(n => n.dataset.navCat === cat.id);
+  if (!item) return;
+  let sub = item.nextElementSibling;
+  if (!sub?.classList.contains('nav-sub')) {
+    sub = renderNav(cat.id); sub.hidden = true; item.after(sub);
   }
+  item.classList.toggle('expanded', !collapsing);
+  item.setAttribute('aria-expanded', String(!collapsing));
+  item.querySelector('.nav-caret')?.replaceWith(msym(collapsing ? 'chevron_right' : 'expand_more', 'nav-caret'));
+  if (collapsing && sub.contains(document.activeElement)) item.focus({ preventScroll: true });
+  setNavigationExpanded(sub, !collapsing);
+}
 
-  state.expandedCats = [...state.expandedCats, cat.id];
-  // ：renderNav 会重建整个导航 DOM，itemEl 随即脱离文档；先记序号，渲染后按序号取新元素
-  const navIdx = itemEl ? [...$nav.querySelectorAll(".nav-item")].indexOf(itemEl) : -1;
-  renderNav();
-  // M3 高度展开动画（emphasized-decelerate 400ms=M3 ¾ 档恰合 M3 long1 标准档；与原 fade/translate 入场叠加）
-  const newItem = navIdx >= 0 ? [...$nav.querySelectorAll(".nav-item")][navIdx] : null;
-  const sub2 = newItem && newItem.nextElementSibling;
-  if (!noMotion && sub2 && sub2.classList && sub2.classList.contains("nav-sub")) {
-    const h = sub2.scrollHeight;
-    sub2.style.transition = "none";
-    sub2.style.height = "0px";
-    if (springOn) HLSpring.set(sub2, { y: -8, opacity: 0 }); // 入场改弹簧（替换 .animate-in CSS 动画，CSS 侧已门控）
-    requestAnimationFrame(() => {
-      sub2.style.transition = "height 400ms cubic-bezier(.05, .7, .1, 1)";
-      sub2.style.height = h + "px";
-      if (springOn) HLSpring.to(sub2, { y: 0, opacity: 1 }, "dur250");
-      const done = () => { sub2.style.height = ""; sub2.style.transition = ""; };
-      sub2.addEventListener("transitionend", done, { once: true });
-      setTimeout(done, 500); // 兜底，防 transitionend 丢失导致高度卡死
-    });
+function syncOpNav(op) {
+  const item = [...$nav.querySelectorAll('[data-nav-cat]')].find(n => n.dataset.navCat === op.cat);
+  if (!item) { renderNav(); return; }
+  for (const node of $nav.querySelectorAll('.nav-item')) node.classList.toggle('on', node === item);
+  if (!navRail()) {
+    let sub = item.nextElementSibling;
+    if (!sub?.classList.contains('nav-sub')) { sub = renderNav(op.cat); item.after(sub); }
+    if (sub.hidden || sub.inert) setNavigationExpanded(sub, true);
+    item.classList.add('expanded'); item.setAttribute('aria-expanded', 'true');
+    item.querySelector('.nav-caret')?.replaceWith(msym('expand_more', 'nav-caret'));
+  }
+  for (const link of $nav.querySelectorAll('.nav-subitem')) {
+    const target = getOp(link.getAttribute('href')?.replace('#/op/', ''));
+    link.classList.toggle('on', target?.id === op.id || !!(link.classList.contains('nav-family') && op.family && target?.family === op.family));
   }
 }
 
@@ -961,10 +1043,13 @@ function selectOp(id) {
  // 惰载：stub 未落地时先按需加载算法文件，就绪后重入（列表/搜索等元数据面不受影响）。
   // 先写 hash 表明意图；加载期间用户切走/选别的 op 时，旧续体不得把页面抢回来。
   if (op.__stub) {
+    workspaceTransition.finish();
     writeHash("#/op/" + id);
     ensureOp(id).then(() => { if (location.hash === "#/op/" + id) selectOp(id); }).catch((e) => toast(String((e && e.message) || e)));
     return;
   }
+  const alias = op.__aliasOf;
+  if (alias) { selectOp(alias.id); applyAliasDirection(alias); return; }
   state.view = "op";
   state.opId = id;
   state.params = defaultParams(op);
@@ -972,7 +1057,7 @@ function selectOp(id) {
  // 单向 run 工具无方向；双向的默认 decode（CTF 场景解码为主）
   state.dir = op.decode ? "decode" : (op.encode ? "encode" : "run");
   writeHash("#/op/" + id);   // 地址栏反映当前 op，可中键多开 / 刷新保持
-  renderNav();
+  syncOpNav(op);
   renderWorkspace();
 }
 
@@ -983,10 +1068,12 @@ let _routing = false;
 let _appBootReady = false;
 // 授权信息（启动异步 loadLicense 填入；未读到前按开源自编译默认显示）。
 let _license = OPENSOURCE_LICENSE;
+let _licenseBranding = resolveLicenseBranding(OPENSOURCE_LICENSE);
+let _localToolsRoot = null;
 // 授权自定义软件名（2026-09-13 产品负责人新需求）：license payload.appName（签名保护）优先，
 // 未声明回退 i18n 内置名。消费者：顶栏品牌/页面标题/关于页应用名。
 function appDisplayName() {
-  return (_license && _license.verified && _license.appName) || null;
+  return displayAppName(getLocale(), _license);
 }
 function writeHash(h) {
   if (location.hash === h) return;
@@ -1034,12 +1121,17 @@ function applyRoute() {
     state.expandedCats = [];
     renderNav();
     renderWorkspace();
+  } else if (h === '#/references') {
+    goAllOps();
   } else if (h === "#/about") {
     state.view = "about";
     state.opId = null;
     state.expandedCats = [];
     renderNav();
     renderWorkspace();
+  } else if (h === '#/tools') {
+    state.view = 'tools'; state.opId = null; state.expandedCats = [];
+    renderNav(); renderWorkspace();
   } else if (h === "#/plugins") {
     state.view = "plugins";
     state.opId = null;
@@ -1068,20 +1160,31 @@ function applyRoute() {
   }
 }
 // 与 selectOp 相同，但不再回写 hash（本身就是被 hash 驱动进来的），防循环
+/** 旧 id 别名带方向：承接算法已选中后，把方向切到别名原本的语义（如 xiangyueEnc → 加密）。 */
+function applyAliasDirection(alias) {
+  const op = getOp(alias.id);
+  if (!op || op.__stub || state.opId !== alias.id) return;
+  if (alias.dir && typeof op[alias.dir] === "function" && state.dir !== alias.dir) {
+    state.dir = alias.dir;
+    if (_wsView === 'op' && _wsOpId === alias.id && !$ws.inert) updateDirSeg();
+  }
+}
 function selectOpFromRoute(id) {
   const op = getOp(id);
   if (!op) return;
   // 惰载：深链直达未加载 op 时先按需加载，就绪后重入；期间 hash 已变则不再抢回
   if (op.__stub) {
+    workspaceTransition.finish();
     ensureOp(id).then(() => { if (location.hash === "#/op/" + id) selectOpFromRoute(id); }).catch((e) => toast(String((e && e.message) || e)));
     return;
   }
+  if (op.__aliasOf) { selectOp(op.__aliasOf.id); applyAliasDirection(op.__aliasOf); return; }
   state.view = "op";
   state.opId = id;
   state.params = defaultParams(op);
   if (!state.expandedCats.includes(op.cat)) state.expandedCats.push(op.cat);
   state.dir = op.decode ? "decode" : (op.encode ? "encode" : "run");
-  renderNav();
+  syncOpNav(op);
   renderWorkspace();
 }
 window.addEventListener("hashchange", () => {
@@ -1092,7 +1195,10 @@ window.addEventListener("hashchange", () => {
 // ============ 工作区渲染 ============
 // 上次渲染的 view/opId——用于「真实视图切换才取消」的判定（见 renderWorkspaceInner 内）。
 let _wsView = null, _wsOpId = null;
+// 上次路由指纹（view/opId/hash）——弹层收尾只跟真实路由变化走，同视图重渲染不关闭。
+let _wsRouteKey = null;
 let disposeOpWorkbench = null;
+let mountedFamily = null;
 let _docTitleAll = false;
 function syncDocTitle() {
   const base = appDisplayName() || t("ui.brand.title");
@@ -1105,6 +1211,22 @@ function syncDocTitle() {
   }
 }
 function renderWorkspaceInner() {
+  const generation = _wsRenderGeneration;
+  // 真实路由变化（hashchange / applyRoute 切换）才收尾 body 级弹层：走各弹层 onClose
+  // （动画/objectURL），再兜底清掉未注册进生命周期的 .exp-overlay / .img-lightbox，
+  // 避免旧弹窗叠在新页面上。同视图重渲染（语言切换、edu 懒加载等）保留活动弹窗/灯箱。
+  const routeKey = `${state.view}|${state.opId || ""}|${location.hash}`;
+  if (routeKey !== _wsRouteKey) {
+    _wsRouteKey = routeKey;
+    try { releaseAllModals(); } catch { /* 单个弹层异常不影响路由 */ }
+    for (const node of Array.from(document.body.children)) {
+      if (node.classList && (node.classList.contains("exp-overlay") || node.classList.contains("img-lightbox"))) {
+        node.remove();
+      }
+    }
+    revokeTransientPreviewUrls();
+  }
+  revokeFilePreviewUrls();
   finishExpressiveMotion();
   workspaceDrafts.release();
   const draftKey = state.view === "op" ? `op:${state.opId}` : state.view;
@@ -1124,17 +1246,9 @@ function renderWorkspaceInner() {
   // hex 满载可达 13.9 万节点，不释放则逛其他视图的整段时间不可回收）
   if (state.view !== "inspect") disposeInspectView();
   if (!(state.view === "op" && state.opId === "stegSolve")) disposeStegSolveView();
- // 真实视图切换（含 op→op）即取消在途重运算——此前取消仅运行卡按钮一处调用点，
- // 切页后结果无处落地但 Worker 继续满载至自然结束（Worker 池常驻复用，terminate 后惰性
- // 重建，无破坏性）。仅在 view/opId 变化时取消：视图内重渲染（edu 懒加载/语言切换等
- // 同 view 重渲）不触发，避免误杀。
-  if (state.view !== _wsView || state.opId !== _wsOpId) {
-    _convSeq++;
-    if (opRunBusy()) cancelOpRun();
-    if (state.view !== "home" && _activeFileCtrl) { _activeFileCtrl.cancelled = true; _activeFileCtrl = null; }
-    _wsView = state.view;
-    _wsOpId = state.opId;
-  }
+  // Job cancellation happens when the navigation intent is accepted, before exit.
+  _wsView = state.view;
+  _wsOpId = state.opId;
   // 结果目录挂在 body 上，不随 $ws.innerHTML 清空；离开首页/重渲染前必须显式销毁，
   // 否则旧目录会悬浮在别的页面上，且每次回首页都会多叠一个。
   {
@@ -1148,9 +1262,17 @@ function renderWorkspaceInner() {
   }
   disposeOpWorkbench?.();
   disposeOpWorkbench = null;
+  for (const area of $ws.querySelectorAll('.io-area, textarea')) area.__ioCoding?.destroy();
+  const nextOp = state.view === 'op' ? getOp(state.opId) : null;
+  if (mountedFamily && (mountedFamily.family !== nextOp?.family || mountedFamily.cat !== nextOp?.cat || mountedFamily.locale !== getLocale())) {
+    mountedFamily.dispose?.();
+    mountedFamily = null;
+  }
+  if (mountedFamily) mountedFamily.restoreFocus = mountedFamily.root.contains(document.activeElement);
   disposeSpecialWorkbenches();
   disposeCodeImageViewer();
   disposeRecipeView();
+  _localToolsRoot?.dispose?.(); _localToolsRoot = null;
   $ws.innerHTML = "";
   if (state.view === "home") return renderHome();
   if (state.view === "all") return renderAllOpsView($ws);
@@ -1159,49 +1281,104 @@ function renderWorkspaceInner() {
   if (state.view === "inspect") {
  // 懒载：首次切入才 import；import 完成时已切走则不渲染（竞态保护）
     return loadInspectView()
-      .then((m) => { if (state.view === "inspect") { m.restoreUniversalViewerDraft?.(savedDraft?.meta?.inspect); m.renderUniversalViewer($ws); } })
+      .then((m) => { if (state.view === "inspect" && generation === _wsRenderGeneration) { m.restoreUniversalViewerDraft?.(savedDraft?.meta?.inspect); m.renderUniversalViewer($ws); } })
       .catch((e) => { console.error("[inspect] 视图懒载失败：", e); });
   }
   if (state.view === "codeimg") return renderCodeImageViewer($ws);
   if (state.view === "quickconv") {
     return loadQuickConvView()
-      .then((m) => { if (state.view === "quickconv") { m.restoreQuickConvDraft?.(savedDraft?.meta?.quickconv); m.renderQuickConv($ws); } })
+      .then((m) => { if (state.view === "quickconv" && generation === _wsRenderGeneration) { m.restoreQuickConvDraft?.(savedDraft?.meta?.quickconv); m.renderQuickConv($ws); } })
       .catch((e) => { console.error("[quickconv] 视图懒载失败：", e); });
   }
   if (state.view === "about") return renderAbout($ws);
   if (state.view === "plugins") return renderPluginsView($ws);
+  if (state.view === 'tools') {
+    const generation = _wsRenderGeneration;
+    $ws.append(el('p', { role: 'status' }, t('ui.loading.ready')));
+    return import('./ui/localToolsPage.js').then(module => {
+      if (state.view !== 'tools' || generation !== _wsRenderGeneration) return;
+      mergeDict(Object.fromEntries(['zh', 'en'].map((locale, index) => [locale,
+        Object.fromEntries(Object.entries(module.LOCAL_TOOLS_TEXT).map(([key, value]) => ['ui.localTools.' + key, value[index]]))])));
+      $ws.replaceChildren();
+      _localToolsRoot = module.renderLocalToolsPage($ws);
+    }).catch(error => {
+      if (state.view === 'tools' && generation === _wsRenderGeneration) $ws.replaceChildren(el('p', { role: 'alert' }, String(error.message || error)));
+    });
+  }
   return renderOp();
 }
 
-// 切页过渡（产品负责人 2026-09-13 二批反馈定稿：「不要弹动感，要从无到有的平滑过渡，动画要快，
-// 页面类的不要弹动」）：新内容渲染完成后容器纯淡入 150ms 无弹档——不加任何位移，杜绝弹跳感。
-// 同帧 set+to，初隐被重建内容遮住。仅 spring-motion 开时播；首屏不播；reduce-motion 下直切。
+// Page presentation is independent from job cancellation and draft ownership.
+const workspaceTransition = createPageTransition($ws);
 let _wsMotionSeen = false;
 let _wsRenderGeneration = 0;
 function renderWorkspace() {
   const first = !_wsMotionSeen;
   const generation = ++_wsRenderGeneration;
+  const changed = state.view !== _wsView || state.opId !== _wsOpId;
+  const previousOp = _wsView === 'op' ? getOp(_wsOpId) : null;
+  const nextOp = state.view === 'op' ? getOp(state.opId) : null;
+  const sameFamily = previousOp?.family && previousOp.family === nextOp?.family && previousOp.cat === nextOp.cat;
+  const operation = state.view === 'op' && _wsView === 'op' && changed && !sameFamily;
+  if (changed) {
+    workspaceDrafts.release();
+    _convSeq++;
+    clearTimeout(_paramConvertTimer);
+    if (opRunBusy()) cancelOpRun();
+    if (state.view !== 'home' && _activeFileCtrl) { _activeFileCtrl.cancelled = true; _activeFileCtrl = null; }
+    releaseAllModals();
+  }
+  _wsMotionSeen = true;
+  workspaceTransition.show(() => {
+    if (generation !== _wsRenderGeneration) return;
+    return renderWorkspaceContent(generation);
+  }, { operation, enter: !first && changed && !sameFamily, regions: workspaceMotionRegions });
+}
+function workspaceMotionRegions() {
+  return [...$ws.children].flatMap(node => {
+    // Stacked layouts reveal their vertical sections in order. The two desktop
+    // columns stay together, and input/output never animate independently.
+    if (node.matches('.op-workbench[data-layout="stack"]')) return [...node.children].filter(child => child.matches('.op-config, .op-data'));
+    if (node.matches('.plugin-page')) return [...node.children];
+    return [node];
+  });
+}
+function renderWorkspaceContent(generation) {
+  const draftKey = state.view === 'op' ? `op:${state.opId}` : state.view;
+  const draft = workspaceDrafts.get(draftKey);
+  const textLength = (draft?.areas || []).reduce((sum, area) => sum + (area.text?.length || 0), 0)
+    + Object.values(draft?.meta?.params || {}).reduce((sum, value) => sum + (typeof value === 'string' ? value.length : 0), 0);
+  // Small/empty views stay immediate. Only an existing large draft coordinates
+  // with the visual resource already loading; its full text is still restored.
+  const fontReady = textLength >= 256 * 1024 ? waitForContentFont() : null;
+  if (fontReady) return fontReady.then(() => {
+    if (generation === _wsRenderGeneration) return mountWorkspaceContent(generation);
+  });
+  return mountWorkspaceContent(generation);
+}
+function mountWorkspaceContent(generation) {
   const rendered = renderWorkspaceInner();
   const view = state.view, opId = state.opId, params = state.params;
   const bindDraft = () => {
     if (generation !== _wsRenderGeneration) return;
     let direction = state.dir;
+    const fields = view === "op" ? getOp(opId)?.fields : null;
+    const previousKeys = Object.fromEntries((fields || []).filter(f => f.legacyArea).map(f => [`fld_${f.key}:0`, f.legacyArea]));
     workspaceDrafts.bind(view === "op" ? `op:${opId}` : view, () => {
       if (state.view === view && state.opId === opId) direction = state.dir;
       return {
         params: view === "op" ? params : undefined, dir: direction,
+        sensitiveKeys: view === "op" ? (getOp(opId)?.params || []).filter(d => d && d.sensitive === true).map(d => d.key) : [],
+        resultSecret: view === "op" && isResultSecretOp(opId, getOp(opId)),
         lastMemo: view === "op" && _lastOpOutput?.opId === opId ? _lastOpOutput : undefined,
         recipeFile: view === "recipe" ? recipeState.file : undefined,
         inspect: view === "inspect" ? _inspectLoaded?.getUniversalViewerDraft() : undefined,
         quickconv: view === "quickconv" ? _quickConvLoaded?.getQuickConvDraft() : undefined,
       };
-    });
+    }, previousKeys);
   };
-  if (rendered?.then) rendered.then(bindDraft); else bindDraft();
-  _wsMotionSeen = true;
-  if (first || !document.documentElement.classList.contains("spring-motion")) return;
-  HLSpring.set($ws, { opacity: 0 });
-  HLSpring.to($ws, { opacity: 1 }, "dur150");
+  if (rendered?.then) return rendered.then(bindDraft);
+  bindDraft();
 }
 
 // 进入配方链视图
@@ -1266,9 +1443,11 @@ function goPlugins() {
 
 // 插件页渲染：懒加载面板 UI（不拖首屏），渲染进工作区容器。
 function renderPluginsView(host) {
-  import("./ui/pluginPanel.js")
-    .then(({ renderPluginsPage }) => renderPluginsPage(host))
+  const generation = _wsRenderGeneration;
+  return import("./ui/pluginPanel.js")
+    .then(({ renderPluginsPage }) => { if (state.view === 'plugins' && generation === _wsRenderGeneration) return renderPluginsPage(host); })
     .catch((e) => {
+      if (state.view !== 'plugins' || generation !== _wsRenderGeneration) return;
       host.append(el("p", { class: "plugin-empty" },
         t("ui.plugin.loadErr", e && e.message ? e.message : e)));
     });
@@ -1291,7 +1470,10 @@ function currentBatchOp() {
     name: opName(op),
     direction: dir,
     acceptsBytes: !!op.acceptsBytes,
-    run: (text, params) => fn(text, params),
+    run: async (text, params) => {
+      if (isProtectedSmOp(op.id)) await ensureSmModuleReady();
+      return fn(text, params);
+    },
   };
 }
 
@@ -1319,17 +1501,23 @@ function openBatchDialog(dt, opts) {
   if (_batchOverlay) return null;
   ensureExpStyles();
   const o = opts || {};
-  const title = (o.op && o.op.name) ? "批量处理 · " + o.op.name : "批量处理";
+  const title = (o.op && o.op.name) ? `${t("ui.batch.title")} · ${o.op.name}` : t("ui.batch.title");
   const previousFocus = document.activeElement;
   const overlay = el("div", { class: "exp-overlay batch-overlay" });
   const dialog = el("div", { class: "exp-dialog batch-dialog", role: "dialog", "aria-modal": "true", "aria-label": title });
-  const closeBtn = el("button", { type: "button", class: "exp-close", title: "关闭", "aria-label": "关闭" }, msym("close"));
+  const closeBtn = el("button", { type: "button", class: "exp-close", title: t("ui.env.close"), "aria-label": t("ui.env.close") }, msym("close"));
   const host = el("div", { class: "batch-host" });
   dialog.append(el("div", { class: "exp-head" }, el("div", { class: "exp-title" }, title), closeBtn), host);
   overlay.append(dialog);
   document.body.append(overlay);
 
   let panel;
+  // CSV 批量任务的独立 runner：首次真正执行时才建 Worker，关窗时释放（取消在途任务）。
+  let csvRunner = null;
+  const ensureCsvRunner = () => {
+    if (!csvRunner) csvRunner = createBatchTaskRunner({ concurrency: 2, timeoutMs: 60000 });
+    return csvRunner;
+  };
   try {
     panel = batchPanel({
       planBatch: batchPlanBatch,
@@ -1337,13 +1525,26 @@ function openBatchDialog(dt, opts) {
       buildZip: batchBuildZip,
       makeCancelToken: batchMakeCancelToken,
       op: o.op || null,
+      // CSV 需要完整 op 定义（params/fields/方向能力），currentBatchOp 只是执行包装。
+      opSpec: (o.op && o.op.id) ? (getOp(o.op.id) || null) : null,
       params: o.params || {},
       t,
+      buildTemplate: csvBuildTemplate,
+      tasksFromCsv: csvTasksFromCsv,
+      resultsToCsv: csvResultsToCsv,
+      resultsToJson: csvResultsToJson,
+      collectArtifacts: csvCollectArtifacts,
+      artifactsToZipEntries: csvArtifactsToZipEntries,
+      runTasks: (tasks, runOpts) => ensureCsvRunner().run(tasks, {
+        timeoutMs: runOpts && Number.isSafeInteger(runOpts.timeoutMs) ? runOpts.timeoutMs : 60000,
+        onProgress: runOpts && typeof runOpts.onProgress === "function" ? runOpts.onProgress : undefined,
+      }),
+      cancelRun: () => { try { csvRunner?.cancel(t("ui.batch.cancelReason")); } catch { /* 已释放 */ } },
       download: (bytes, name, mime) => cloudWarnGate(() => downloadBytes(bytes, name, mime)),
     });
   } catch (e) {
     overlay.remove();
-    toast("批处理面板初始化失败：" + ((e && e.message) ? e.message : String(e)));
+    toast(t("ui.batch.initFail", (e && e.message) ? e.message : String(e)));
     return null;
   }
   host.append(panel);
@@ -1355,24 +1556,25 @@ function openBatchDialog(dt, opts) {
     if (closed) return;
     // 运行中关窗会让批处理变成看不见的后台任务，先要求取消或等完成。
     if (panel.isBusy && panel.isBusy()) {
-      toast("批处理进行中：请先取消或等待完成");
+      toast(t("ui.batch.busyClose"));
       return;
     }
     closed = true;
     panel.dispose?.();
-    overlay.classList.add("exp-closing");
-    if (life) life.release();
-    setTimeout(() => {
+    // CSV runner 随窗口释放：dispose 会取消在途批次并终止其 Worker，不残留后台任务。
+    try { csvRunner?.dispose(); } catch { /* 已释放 */ }
+    csvRunner = null;
+    closeModalSurface(overlay, () => {
       overlay.remove();
       if (_batchOverlay === overlay) _batchOverlay = null;
-    }, 250);
+    });
   }
   life = attachModalLifecycle(overlay, { dialog, onClose: close, initialFocus: ".bp-drop", restoreFocusTo: previousFocus });
   closeBtn.addEventListener("click", close);
 
   if (dt) {
     Promise.resolve(panel.acceptDataTransfer(dt)).catch((e) => {
-      toast("读取拖入条目失败：" + ((e && e.message) ? e.message : String(e)));
+      toast(t("ui.batch.dropReadFail", (e && e.message) ? e.message : String(e)));
     });
   }
   if (Array.isArray(o.files) && o.files.length) panel.setFiles(o.files);
@@ -1443,15 +1645,15 @@ function renderHome() {
   }, msym("attach_file"), el("span", {}, t("ui.home.uploadFile")));
   // 批量处理入口：不抢占单文件按钮，单独一个 chip；也可直接把多个文件/文件夹拖进输入框。
   const batchBtn = el("button", {
-    class: "chip-btn batch-open", type: "button", title: "批量处理",
+    class: "chip-btn batch-open", type: "button", title: t("ui.batch.title"),
     onclick: () => openBatchDialog(null, {}),
-  }, msym("layers"), el("span", {}, "批量处理"));
+  }, msym("layers"), el("span", {}, t("ui.batch.title")));
   const toolbar = el("div", { class: "magic-toolbar" },
  // 第一行：目标特征
     el("div", { class: "magic-row" },
       targetEditor.element,
     ),
- // 第二行：密钥
+  // 第二行：密钥
     el("div", { class: "magic-row" },
       el("label", { class: "magic-crib-label" }, t("ui.home.keyLabel"), keyInput),
     ),
@@ -1464,7 +1666,6 @@ function renderHome() {
     class: "io-area home-input", placeholder: t("ui.home.placeholder"),
   });
   input.setAttribute("aria-labelledby", "homeInputLabel");
-  input.setAttribute("aria-describedby", "homeInputHint");
   input.value = state.homeInput || "";              // 恢复上次输入，切菜单再回来进度不丢
   const fileReport = el("div", { class: "file-report" });
   const outWrap = el("div", { class: "onekey-out" });
@@ -1532,12 +1733,14 @@ function renderHome() {
  // 旧法 high/n<0.30 会把中文 UTF-8 文本（高位占比远超 30%）误判成二进制转 hex。
     if (isTextFile(bytes, f.name)) {
       if (_activeFileCtrl === ctrl) _activeFileCtrl = null;
-      input.value = new TextDecoder("utf-8").decode(bytes);
+      input.value = new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
       state.homeInput = input.value;
       forceTrigger();   // 拖入/上传文本文件 = 明确意图，直接解码一次（非逐字，不卡）
       return;
     }
-    const info = await handleFile(f, fileReport, state.fileStrength, ctrl, token, { bytes });
+    const info = await handleFile(f, fileReport, state.fileStrength, ctrl, token, {
+      bytes,
+    });
     if (_activeFileCtrl === ctrl) _activeFileCtrl = null;
     if (info && info.lsbText) {
       input.value = info.lsbText;
@@ -1584,7 +1787,6 @@ function renderHome() {
       homeToolbar,
     ),
     topBanner, input,
-    el("div", { class: "home-input-hint", id: "homeInputHint" }, t("ui.home.inputHint")),
     toolbar, actions,
     el("div", { class: "home-keyboard-hint" }, t("ui.home.keyboardHint")),
   );
@@ -1617,26 +1819,26 @@ const SOFT_DEADLINE_MS = 5000;
 
 // 一键解码运行条：当前算法 + 总进度 + 暂停/继续/终止。
 // 放在 outWrap 内但由 renderOneKeySnapshot 每次重建时保留（见 __runbar）。
-const PHASE_LABEL = {
-  detect: "识别算法",
-  param: "参数扫描",
-  plain: "单层解码",
-  keyed: "密钥尝试",
-  bfs: "多层链式",
-  file: "文件分析",
-  done: "完成",
+const PHASE_KEY = {
+  detect: "ui.runbar.phase.detect",
+  param: "ui.runbar.phase.param",
+  plain: "ui.runbar.phase.plain",
+  keyed: "ui.runbar.phase.keyed",
+  bfs: "ui.runbar.phase.bfs",
+  file: "ui.runbar.phase.file",
+  done: "ui.runbar.phase.done",
 };
 function createRunBar(outWrap, opts = {}) {
-  const title = el("span", { class: "onekey-runbar-algo" }, "准备中…");
+  const title = el("span", { class: "onekey-runbar-algo" }, t("ui.runbar.preparing"));
   const pct = el("span", { class: "onekey-runbar-pct" }, "0%");
-  const pauseText = el("span", {}, "暂停");
+  const pauseText = el("span", {}, t("ui.runbar.pause"));
   const pause = el("button", { type: "button", class: "onekey-runbar-btn" }, msym("pause"), pauseText);
-  const stop = el("button", { type: "button", class: "onekey-runbar-btn danger" }, msym("stop"), el("span", {}, "终止"));
+  const stop = el("button", { type: "button", class: "onekey-runbar-btn danger" }, msym("stop"), el("span", {}, t("ui.runbar.stop")));
   const fill = el("div", { class: "onekey-progress-fill" });
   const bar = el("div", { class: "onekey-runbar", role: "status", "aria-live": "polite" },
     el("div", { class: "onekey-runbar-head" },
       msym("bolt", "onekey-runbar-glyph"),
-      el("span", { class: "onekey-runbar-title" }, opts.title || "一键解码"),
+      el("span", { class: "onekey-runbar-title" }, opts.title || t("ui.home.title")),
       title,
       pct,
       pause,
@@ -1657,18 +1859,19 @@ function createRunBar(outWrap, opts = {}) {
       lastPercent = percent;
       fill.style.width = percent + "%";
       pct.textContent = percent + "%";
-      const phase = PHASE_LABEL[p && p.phase] || (p && p.phase) || "解码中";
+      const pk = p && PHASE_KEY[p.phase];
+      const phase = pk ? t(pk) : ((p && p.phase) || t("ui.runbar.decoding"));
       const label = (p && (p.opId || p.label)) || "";
       title.textContent = label ? `${phase} · ${label}` : phase;
     },
     setLabel(txt) { if (!stopped) title.textContent = txt; },
     setPaused(on) {
       paused = !!on;
-      pauseText.textContent = paused ? "继续" : "暂停";
+      pauseText.textContent = paused ? t("ui.runbar.resume") : t("ui.runbar.pause");
       const ico = pause.querySelector(".msym");
       if (ico) ico.innerHTML = iconSvg(paused ? "play_arrow" : "pause");
       pause.classList.toggle("active", paused);
-      if (!stopped) title.textContent = paused ? "已暂停 · 可滚动查看已得结果" : "继续中…";
+      if (!stopped) title.textContent = paused ? t("ui.runbar.paused") : t("ui.runbar.resuming");
       bar.classList.toggle("paused", paused);
     },
     setDone(n) {
@@ -1678,7 +1881,7 @@ function createRunBar(outWrap, opts = {}) {
       stop.disabled = true;
       fill.style.width = "100%";
       pct.textContent = "100%";
-      title.textContent = opts.doneText ? opts.doneText(n) : `完成 · ${n} 个候选`;
+      title.textContent = opts.doneText ? opts.doneText(n) : t("ui.runbar.doneCount", n);
       bar.classList.add("done");
     },
     setStopped() {
@@ -1686,7 +1889,7 @@ function createRunBar(outWrap, opts = {}) {
       paused = false;
       pause.disabled = true;
       stop.disabled = true;
-      title.textContent = opts.stoppedText || "已终止 · 保留已得结果";
+      title.textContent = opts.stoppedText || t("ui.runbar.stopped");
       bar.classList.add("stopped");
     },
     dispose() { bar.remove(); },
@@ -1722,6 +1925,10 @@ async function runOneKey(text, outWrap, crib, strengthCfg, force = false, topBan
   outWrap.__rf_magic = null;
   outWrap.__rf_brute = null;
   outWrap.__rf_rerender = null;
+  outWrap.__rf_meta = null;
+  outWrap.__rf_pending = [];
+  outWrap.__rf_showAllBtn = null;
+  outWrap.__rf_showAll = false;
   destroyResultToc(outWrap);
   if (outWrap.__runbar) { try { outWrap.__runbar.dispose(); } catch { /* ignore */ } outWrap.__runbar = null; }
   outWrap.innerHTML = "";
@@ -1828,7 +2035,7 @@ async function runOneKey(text, outWrap, crib, strengthCfg, force = false, topBan
   clearCountdown();
   if (token !== runOneKey._token) return;  // 已有更新的输入，弃
 
-  renderMagicCands(outWrap, q, cands, crib);
+  renderMagicCands(outWrap, q, cands, crib, { final: true });
   runBar.setDone(cands.length);
   // 保留外层「一键解码」运行条直到下一次运行：多段解码（文本→图片→图片分析）
   // 期间嵌套 handleFile 会再生成自己的运行条，两层进度都可见；不再 2.5s 后提前销毁。
@@ -1856,11 +2063,11 @@ async function runOneKey(text, outWrap, crib, strengthCfg, force = false, topBan
 
   // 固定头/固定形态触发器：data:image 内嵌图、RGB 数值文本、带密钥 SNOW。
   // 这些不是普通文本编码，magic 的 decode 候选覆盖不到；单独补一段仍算「一键」。
-  try { await appendSpecialTextSections(outWrap, q, token, key); } catch { /* 特殊通道失败不影响主结果 */ }
+  try { await appendSpecialTextSections(outWrap, q, token, key, text); } catch { /* 特殊通道失败不影响主结果 */ }
 }
 
 // 固定头/固定形态补充卡片（在 magic/爆破结果之后追加；不参与主排序）。
-async function appendSpecialTextSections(outWrap, q, token, key) {
+async function appendSpecialTextSections(outWrap, q, token, key, rawText = q) {
   if (token !== runOneKey._token) return;
   const sp = await import("./core/specialInput.js");
   const imgs = sp.findDataUriImages(q);
@@ -1901,14 +2108,15 @@ async function appendSpecialTextSections(outWrap, q, token, key) {
         card.append(txt);
         const bar = el("div", { class: "file-section-actions" });
         for (const ent of productFileEntries(out)) {
-          const url = URL.createObjectURL(new Blob([ent.bytes], { type: ent.mime || "image/png" }));
-          setTimeout(() => { try { URL.revokeObjectURL(url); } catch { /* ignore */ } }, 120000);
-          if ((ent.mime || "").startsWith("image/")) {
+          const imageMime = resolveImageMime(ent.mime, ent.bytes);
+          if (imageMime && ent.bytes.length <= IMAGE_PREVIEW_MAX_BYTES) {
+            const url = URL.createObjectURL(new Blob([ent.bytes], { type: imageMime }));
             const im = el("img", {
               class: "io-out-file-preview", src: url, alt: ent.name,
               style: "max-width:min(100%,520px);max-height:420px;border-radius:6px;cursor:zoom-in;background:#fff;border:1px solid var(--outline);margin-top:8px;image-rendering:pixelated",
             });
-            im.addEventListener("click", (e) => { e.stopPropagation(); openImagePreview(url, ent.name, ent.bytes); });
+            trackTransientPreviewUrl(url, im);
+            im.addEventListener("click", (e) => { e.stopPropagation(); openImagePreview(url, ent.name, ent.bytes, imageMime); });
             card.append(im);
           }
           bar.append(el("button", {
@@ -1922,11 +2130,12 @@ async function appendSpecialTextSections(outWrap, q, token, key) {
     }
   }
 
-  if (key && sp.looksSnowText(q)) {
+  // 行尾空白是SNOW载荷，必须保留入口规范化之前的原始文本。
+  if (key && sp.looksSnowText(rawText)) {
     const op = getOp("snow");
     if (op && typeof op.decode === "function") {
       let r = null;
-      try { r = await op.decode(q, { password: key }); } catch { r = null; }
+      try { r = await op.decode(rawText, { password: key }); } catch { r = null; }
       if (r && (typeof r === "string" || (r && r.text))) {
         const text = typeof r === "string" ? r : r.text;
         const card = el("div", { class: "onekey-card onekey-special" },
@@ -1935,7 +2144,7 @@ async function appendSpecialTextSections(outWrap, q, token, key) {
             el("span", {}, "行尾空白隐写（使用工具栏密钥）"),
           ),
         );
-        const { wrap } = editableResultValue(text, { limit: 2000 });
+        const { wrap, getText } = readonlyResultValue(text, { limit: 2000 });
         card.append(wrap);
         if (r && Array.isArray(r.files)) {
           const bar = el("div", { class: "file-section-actions" });
@@ -1947,6 +2156,7 @@ async function appendSpecialTextSections(outWrap, q, token, key) {
           }
           card.append(bar);
         }
+        attachCardTools(card, getText);
         outWrap.append(markTocCard(card, { title: "SNOW 空白隐写", color: "var(--success)", badge: "命中" }));
       }
     }
@@ -1965,8 +2175,7 @@ function renderBruteResults(outWrap, q, results) {
 const _STRONG_FLAG_UI_RE = /(^|[^a-z])(flag|ctf|key|pass|hgame|moectf)[a-z0-9_]*[\{:=_]/i;
 function textHasStrongFlag(s) { return _STRONG_FLAG_UI_RE.test(String(s == null ? "" : s)); }
 
-function appendBruteResults(outWrap, results) {
-  if (!results.length) return;
+function buildBruteResultsCard(results) {
   const sec = el("details", { class: "onekey-brute" });
   // 爆破结果一律默认折叠（含凯撒 25 位移）：用户 2026-10-26 明确要求爆破参数不自动展开。
   sec.open = false;
@@ -1976,38 +2185,40 @@ function appendBruteResults(outWrap, results) {
   ));
   const list = el("div", { class: "onekey-brute-list" });
   for (const r of results) {
-    const body = r.timedOut ? t("ui.home.bruteTimeout") : (r.output.length > 1200 ? r.output.slice(0, 1200) + "…" : r.output);
+    const body = r.timedOut ? t("ui.home.bruteTimeout") : r.output;
     const item = el("details", { class: "onekey-brute-item" });
     item.append(el("summary", { class: "onekey-brute-item-sum" },
       el("span", { class: "onekey-brute-name" }, r.name),
       el("span", { class: "onekey-brute-id" }, r.id),
     ));
-    item.append(el("pre", { class: "onekey-brute-out" }, body));
+    const { wrap, getText } = readonlyResultValue(body, { limit: 1200 });
+    item.append(wrap);
+    if (!r.timedOut) attachCardTools(item, getText);
     list.append(item);
   }
   sec.append(list);
-  outWrap.append(markTocCard(sec, { title: t("ui.home.bruteTitle", results.length), color: "var(--warning)", badge: String(results.length), group: "爆破参数" }));
+  return markTocCard(sec, { title: t("ui.home.bruteTitle", results.length), color: "var(--warning)", badge: String(results.length), group: "爆破参数" });
 }
 
-// 渲染 magic 候选（供 onPartial 部分结果 + 最终结果两处复用；每次全量重渲染 outWrap）。
-// 幂等：先清空 outWrap 再画原始卡 + 摘要 + 分组卡，多次调用只是用更全的候选覆盖。
-function renderMagicCands(outWrap, q, cands, crib) {
-  outWrap.__rf_magic = { q, cands: Array.isArray(cands) ? cands : [], crib };
-  outWrap.__rf_rerender = () => renderOneKeySnapshot(outWrap);
-  renderOneKeySnapshot(outWrap);
+// 结果首屏最多渲染的卡片数；其余按需增量 append，避免上百张卡一次建 DOM。
+const RESULT_CARD_LIMIT = 50;
+
+function magicCandKey(c) {
+  const chain = Array.isArray(c && c.chain) ? c.chain.join("\u0000") : "";
+  return chain + "\u0001" + String(c && c.result != null ? c.result : "");
 }
 
-function renderOneKeySnapshot(outWrap) {
-  const snap = outWrap.__rf_magic;
-  if (!snap) return;
-  const { q, crib } = snap;
-  let cands = snap.cands.slice();
-  const brute = outWrap.__rf_brute ? outWrap.__rf_brute.results : [];
+function directCardCount(outWrap) {
+  let n = 0;
+  for (const child of outWrap.children) {
+    if (!child.classList) continue;
+    if (child.classList.contains("onekey-card") || child.classList.contains("onekey-brute")) n++;
+  }
+  return n;
+}
 
-  outWrap.innerHTML = "";
-  if (outWrap.__runbar) outWrap.append(outWrap.__runbar.element);
-  appendRawCard(outWrap, q);
-
+function prepareMagicCands(q, list, crib) {
+  const cands = list.slice();
   // Leet 假命中标记与原排序规则保持不变；筛选只取保序子集。
   const cribRe = literalMatcher(crib);
   const rawMatchesCrib = cribRe ? cribRe.test(q) : false;
@@ -2015,7 +2226,119 @@ function renderOneKeySnapshot(outWrap) {
     c._leetFalseHit = !!(cribRe && c.matchesCrib && rawMatchesCrib && c.chain.includes("leetSpeak"));
     c._cribHit = c.matchesCrib && !c._leetFalseHit;
   }
-  cands = [...cands.filter((c) => !c._leetFalseHit), ...cands.filter((c) => c._leetFalseHit)];
+  return [...cands.filter((c) => !c._leetFalseHit), ...cands.filter((c) => c._leetFalseHit)];
+}
+
+function appendMagicFactories(outWrap, factories) {
+  const btn = outWrap.__rf_showAllBtn;
+  for (const make of factories) {
+    let node = null;
+    try { node = make(); } catch { node = null; }
+    if (!node) continue;
+    if (btn && btn.parentNode === outWrap) outWrap.insertBefore(node, btn);
+    else outWrap.append(node);
+  }
+}
+
+function showAllMagicCards(outWrap) {
+  const pending = (outWrap.__rf_pending || []).splice(0);
+  outWrap.__rf_showAll = true;
+  appendMagicFactories(outWrap, pending);
+  if (outWrap.__rf_meta) outWrap.__rf_meta.cardCount += pending.length;
+  syncMagicShowAll(outWrap);
+  refreshResultToc(outWrap);
+}
+
+function syncMagicShowAll(outWrap) {
+  let btn = outWrap.__rf_showAllBtn;
+  const pending = outWrap.__rf_pending || [];
+  if (!pending.length) {
+    if (btn) { btn.remove(); outWrap.__rf_showAllBtn = null; }
+    return;
+  }
+  if (!btn) {
+    btn = el("button", { type: "button", class: "ok-copy-btn onekey-show-all" });
+    btn.addEventListener("click", () => showAllMagicCards(outWrap));
+    outWrap.__rf_showAllBtn = btn;
+    outWrap.append(btn);
+  }
+  const key = "ui.result.showAll";
+  const label = t(key, pending.length);
+  btn.textContent = label === key ? `显示全部（剩余 ${pending.length}）` : label;
+}
+
+function appendMagicCards(outWrap, factories) {
+  const meta = outWrap.__rf_meta || { cardCount: directCardCount(outWrap) };
+  outWrap.__rf_meta = meta;
+  const showAll = outWrap.__rf_showAll === true;
+  const room = showAll ? factories.length : Math.max(0, RESULT_CARD_LIMIT - meta.cardCount);
+  const now = factories.slice(0, room);
+  const later = factories.slice(room);
+  appendMagicFactories(outWrap, now);
+  meta.cardCount += now.length;
+  if (later.length) outWrap.__rf_pending.push(...later);
+  syncMagicShowAll(outWrap);
+}
+
+// 渲染 magic 候选（供 onPartial 部分结果 + 最终结果两处复用）。
+// partial 且候选只增不减时只更新统计与新增卡，不整块重建；final 或结构变化才全量重绘。
+function renderMagicCands(outWrap, q, cands, crib, opts) {
+  const nextCands = Array.isArray(cands) ? cands : [];
+  const final = !!(opts && opts.final);
+  const prev = outWrap.__rf_magic;
+  const search = resultSearchState(outWrap);
+  const canAppend = !final && prev && prev.q === q && prev.crib === crib &&
+    outWrap.__rf_meta && !search.query && isAppendOnlyCands(prev.cands, nextCands);
+  outWrap.__rf_magic = { q, cands: nextCands, crib };
+  outWrap.__rf_rerender = () => renderOneKeySnapshot(outWrap);
+  if (canAppend) {
+    appendMagicPartial(outWrap, q, nextCands, crib);
+    return;
+  }
+  renderOneKeySnapshot(outWrap);
+}
+
+function isAppendOnlyCands(prev, next) {
+  if (!Array.isArray(prev) || next.length < prev.length) return false;
+  const keys = new Set(next.map(magicCandKey));
+  for (const c of prev) if (!keys.has(magicCandKey(c))) return false;
+  return true;
+}
+
+function appendMagicPartial(outWrap, q, cands, crib) {
+  const meta = outWrap.__rf_meta;
+  const prepared = prepareMagicCands(q, cands, crib);
+  const fresh = [];
+  for (const c of prepared) {
+    const key = magicCandKey(c);
+    if (!meta.seenKeys.has(key)) { meta.seenKeys.add(key); fresh.push(c); }
+  }
+  const brute = outWrap.__rf_brute ? outWrap.__rf_brute.results : [];
+  const shown = filterMagicCands(outWrap, prepared);
+  const shownBrute = filterBruteCands(outWrap, brute);
+  magicFilterBar(outWrap, shown.length + shownBrute.length, prepared.length + brute.length);
+  if (fresh.length) {
+    const search = resultSearchState(outWrap);
+    const factories = groupSweepCands(fresh).map((g) => () =>
+      g.items.length >= 2 ? renderBruteGroupCard(g, search) : renderCandCard(g.items[0], search));
+    appendMagicCards(outWrap, factories);
+  }
+  refreshResultToc(outWrap);
+}
+
+function renderOneKeySnapshot(outWrap) {
+  const snap = outWrap.__rf_magic;
+  if (!snap) return;
+  const { q, crib } = snap;
+  const cands = prepareMagicCands(q, snap.cands, crib);
+  const brute = outWrap.__rf_brute ? outWrap.__rf_brute.results : [];
+  const showAll = outWrap.__rf_showAll === true;
+
+  outWrap.innerHTML = "";
+  if (outWrap.__runbar) outWrap.append(outWrap.__runbar.element);
+  appendRawCard(outWrap, q);
+  outWrap.__rf_showAllBtn = null;
+  outWrap.__rf_pending = [];
 
   const shown = filterMagicCands(outWrap, cands);
   const shownBrute = filterBruteCands(outWrap, brute);
@@ -2024,6 +2347,9 @@ function renderOneKeySnapshot(outWrap) {
 
   if (total) magicFilterBar(outWrap, matched, total);
   else {
+    outWrap.__rf_meta = null;
+    outWrap.__rf_pending = [];
+    if (outWrap.__rf_showAllBtn) { outWrap.__rf_showAllBtn.remove(); outWrap.__rf_showAllBtn = null; }
     outWrap.append(el("div", { class: "onekey-empty" },
       t("ui.home.empty"),
       el("div", { class: "onekey-hint" }, t("ui.home.emptyHint")),
@@ -2040,12 +2366,19 @@ function renderOneKeySnapshot(outWrap) {
     outWrap.append(renderSummaryCard(top, resultSearchState(outWrap)));
   }
 
-  const groups = groupSweepCands(shown);
-  for (const g of groups) {
-    if (g.items.length >= 2) outWrap.append(renderBruteGroupCard(g, resultSearchState(outWrap)));
-    else outWrap.append(renderCandCard(g.items[0], resultSearchState(outWrap)));
-  }
-  appendBruteResults(outWrap, shownBrute);
+  const search = resultSearchState(outWrap);
+  const factories = groupSweepCands(shown).map((g) => () =>
+    g.items.length >= 2 ? renderBruteGroupCard(g, search) : renderCandCard(g.items[0], search));
+  if (shownBrute.length) factories.push(() => buildBruteResultsCard(shownBrute));
+
+  const baseCards = directCardCount(outWrap);
+  outWrap.__rf_meta = { cardCount: baseCards, seenKeys: new Set(cands.map(magicCandKey)) };
+  outWrap.__rf_showAll = showAll;
+  const room = showAll ? factories.length : Math.max(0, RESULT_CARD_LIMIT - baseCards);
+  appendMagicFactories(outWrap, factories.slice(0, room));
+  outWrap.__rf_meta.cardCount += Math.min(room, factories.length);
+  if (factories.length > room) outWrap.__rf_pending.push(...factories.slice(room));
+  syncMagicShowAll(outWrap);
   refreshResultToc(outWrap);
 }
 
@@ -2067,69 +2400,37 @@ function renderEvidenceChips(c) {
   return row;
 }
 
-// 结果卡工具条：复制（取当前编辑内容）+ 编辑/完成切换。
-function attachCardTools(card, valEl, fullText) {
-  const tools = el("div", { class: "ok-card-tools" });
-  let editing = false;
-  const editBtn = el("button", { type: "button", class: "ok-copy-btn", title: "编辑结果" }, msym("edit"), el("span", {}, "编辑"));
-  editBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    editing = !editing;
-    if (editing) {
-      valEl.textContent = fullText;
-      valEl.setAttribute("contenteditable", "true");
-      valEl.classList.add("ok-editing");
-      valEl.focus();
-      editBtn.querySelector("span").textContent = "完成";
-    } else {
-      valEl.setAttribute("contenteditable", "false");
-      valEl.classList.remove("ok-editing");
-      editBtn.querySelector("span").textContent = "编辑";
-    }
-  });
-  tools.append(copyBtn(() => valEl.textContent), editBtn);
+// 结果动作不修改展示节点；高亮/折叠不影响复制到的原始完整结果。
+function attachCardTools(card, getText) {
+  const tools = el("div", { class: "ok-card-tools" }, copyBtn(getText));
   card.append(tools);
   return tools;
 }
 
 // 三元组摘要行——置顶展示 magic 最优候选。
 // 格式：[解码N次] 明文（截断） + 混合解码结果: op1 › op2 › op3。
-// 复用 onekey-card 样式；结果可直接编辑，复制按钮取编辑后内容。
+// 复用只读结果组件，复制与折叠/高亮的展示状态无关。
 function renderSummaryCard(c, search = {}) {
   const chainLabel = c.chain
     .map((id) => { const o = getOp(id); return o ? opNameBi(o) : id; })
     .join(" › ");
-  const isLong = c.result.length > 500;
-  const valEl = el("div", { class: "ok-val" }, isLong ? c.result.slice(0, 500) + " …" : c.result);
-  valEl.setAttribute("contenteditable", "false");
  // 高光只在「真命中 flag/crib」或用户主动搜索时出现：普通 token 里的 key/ctf
  // 子串不再染色（用户 2026-10-26 反馈高光误导）。
   const marks = (c._cribHit || c.flagPriority || (search && search.query)) ? c.signals : [];
-  highlightResult(valEl, c.result, marks, typeof search === "undefined" ? {} : search);
+  const { wrap, getText } = readonlyResultValue(c.result, { signals: marks, search });
   const card = el("div",
     { class: "onekey-card onekey-summary" + (c._cribHit ? " crib-hit" : "") },
     el("div", { class: "ok-name" },
       el("span", { class: "ok-verdict ok-verdict-" + c.verdict }, t("ui.magic.verdict." + c.verdict)),
       el("span", { class: "onekey-summary-tag" }, t("ui.home.summaryDecoded", c.chain.length)),
       el("span", { class: "onekey-summary-title" }, t("ui.home.summaryTitle"))),
-    valEl,
+    wrap,
     renderEvidenceChips(c),
     el("div", { class: "onekey-summary-chain" },
       el("span", { class: "onekey-summary-chain-label" }, t("ui.home.summaryChain") + ":"),
       el("span", { class: "onekey-summary-chain-vals" }, chainLabel)),
   );
-  if (isLong) {
-    const expandBtn = el("span", { class: "ok-expand" }, t("ui.common.expand", c.result.length));
-    let expanded = false;
-    expandBtn.addEventListener("click", (ev) => {
-      ev.stopPropagation();
-      expanded = !expanded;
-      if (expanded) { valEl.textContent = c.result; expandBtn.textContent = t("ui.common.collapse"); }
-      else { valEl.textContent = c.result.slice(0, 500) + " …"; expandBtn.textContent = t("ui.common.expand", c.result.length); }
-    });
-    card.append(expandBtn);
-  }
-  attachCardTools(card, valEl, c.result);
+  attachCardTools(card, getText);
   return markTocCard(card, {
     title: t("ui.home.summaryTitle") + " · " + t("ui.magic.verdict." + c.verdict),
     color: verdictColor(c.verdict),
@@ -2182,34 +2483,20 @@ function renderCandCard(c, search = {}) {
     .map((id) => { const o = getOp(id); return o ? opNameBi(o) : id; })
     .join(" › ");
   const cribTag = c._cribHit ? " ●" : "";
-  const isLong = c.result.length > 500;
-  const valEl = el("div", { class: "ok-val" }, isLong ? c.result.slice(0, 500) + " …" : c.result);
-  valEl.setAttribute("contenteditable", "false");
   const marks = (c._cribHit || c.flagPriority || (search && search.query)) ? c.signals : [];
-  highlightResult(valEl, c.result, marks, typeof search === "undefined" ? {} : search);
+  const { wrap, getText } = readonlyResultValue(c.result, { signals: marks, search });
   const card = el("div",
     { class: "onekey-card" + (c._cribHit ? " crib-hit" : "") },
     el("div", { class: "ok-name" },
       el("span", { class: "ok-verdict ok-verdict-" + c.verdict }, t("ui.magic.verdict." + c.verdict)),
       el("span", { class: "ok-chain" }, chainLabel),
       el("span", { class: "ok-conf" }, `${t("ui.home.confidence")} ${(c.confidence * 100).toFixed(0)}%${cribTag}`)),
-    valEl,
+    wrap,
     resultSourceLine(c, chainLabel),
     renderEvidenceChips(c),
   );
   appendResultActions(card, c.result);
-  if (isLong) {
-    const expandBtn = el("span", { class: "ok-expand" }, t("ui.common.expand", c.result.length));
-    let expanded = false;
-    expandBtn.addEventListener("click", (ev) => {
-      ev.stopPropagation();
-      expanded = !expanded;
-      if (expanded) { valEl.textContent = c.result; expandBtn.textContent = t("ui.common.collapse"); }
-      else { valEl.textContent = c.result.slice(0, 500) + " …"; expandBtn.textContent = t("ui.common.expand", c.result.length); }
-    });
-    card.append(expandBtn);
-  }
-  attachCardTools(card, valEl, c.result);
+  attachCardTools(card, getText);
   return markTocCard(card, {
     title: chainLabel || c.chain[0] || "结果",
     color: verdictColor(c.verdict),
@@ -2368,7 +2655,8 @@ function isTextFile(bytes, name = "") {
   for (let i = 0; i < n; i++) if (bytes[i] === 0) return false;
  // ③ UTF-8 无损解码检验（fatal 模式，非法字节抛错 → 二进制）。
   try {
-    _decodeUtf8Fatal(bytes.subarray(0, n));
+    // Validate the complete stream: an arbitrary byte prefix can split a UTF-8 character.
+    _decodeUtf8Fatal(bytes);
     return true;
   } catch {
  // 非 UTF-8：可能是 latin1/GBK 等单字节文本。回退到「可打印占比」判定。
@@ -2422,6 +2710,9 @@ async function handleFile(file, outWrap, fileStrength, control = null, token = 0
   const fileCfg = fileStrength && fileStrength.level
     ? fileStrength
     : (loadLastConfig("file") || { level: "normal", customIds: [] });
+  const audioPreviewMinutes = normalizeAudioPreviewMinutes(
+    opts.audioPreviewMinutes != null ? opts.audioPreviewMinutes : readFileAudioPreviewMinutes()
+  );
   const fileResolved = resolveDecodeConfig({ ...fileCfg, scope: "file" });
   const ctrl = control || { paused: false, cancelled: false };
   const myToken = isolated ? 0 : (token || ++_fileRunSeq);
@@ -2507,7 +2798,22 @@ async function handleFile(file, outWrap, fileStrength, control = null, token = 0
         extra = await chains.analyzeImageAsync(bytes, file.name, report.detected, { control: ctrl, onSection: emitImage });
         await flushSections();
       } else if (ext === "wav" || /wav|audio/i.test(mime)) {
-        extra = chains.analyzeAudio(bytes, file.name, report.detected);
+        const scopeText = audioPreviewMinutes > 0
+          ? "仅分析前 " + fmtAudioPreviewMinutes(audioPreviewMinutes) + " 分钟（WAV PCM 生效；非 WAV 仅格式识别）"
+          : "全量分析（0 = 全量；仅 WAV PCM 支持预览截断）";
+        progress(scopeText, 30);
+        extra = chains.analyzeAudio(bytes, file.name, report.detected, { previewMinutes: audioPreviewMinutes });
+        if (extra && Array.isArray(extra.sections)) {
+          extra.sections.unshift({
+            id: "audio-preview-scope",
+            title: "音频分析范围",
+            level: "info",
+            icon: "graphic_eq",
+            badge: "音频",
+            priority: 55,
+            body: scopeText,
+          });
+        }
       } else if (ext === "7z" || bytes.length >= 6 && bytes[0] === 0x37 && bytes[1] === 0x7a && bytes[2] === 0xbc && bytes[3] === 0xaf && bytes[4] === 0x27 && bytes[5] === 0x1c) {
         extra = await analyze7zFile(bytes);
       } else if (ext === "pyc" || ext === "exe" || (bytes.length >= 2 && bytes[0] === 0x4d && bytes[1] === 0x5a)) {
@@ -2799,7 +3105,7 @@ function renderFileReport(outWrap, r, opts = {}) {
       card.addEventListener("dblclick", () => openSectionView(s.title, viewAct));
     }
 
- // 二维码/条码结果：直接给可编辑文本框 + 一键复制 + 送入智能解码（不再是只读长串）。
+  // 二维码/条码结果保持只读；复制和送入智能解码均取原始识别文本。
     const isQr = /^img-qr/.test(String(s.id || "")) && !/flag/.test(String(s.id || ""));
     if (isQr) {
       let text = viewAct && typeof viewAct.text === "string" ? viewAct.text : null;
@@ -2810,39 +3116,41 @@ function renderFileReport(outWrap, r, opts = {}) {
       if (text) {
         const ta = el("textarea", {
           class: "file-qr-edit", rows: Math.min(10, Math.max(2, text.split("\n").length + 1)),
-          spellcheck: "false", "aria-label": "识别结果（可编辑）",
+          readonly: true, "aria-readonly": "true", spellcheck: "false", "aria-label": t("ui.op.outTitle"),
         });
         ta.value = text;
         const bar = el("div", { class: "file-section-actions" });
         bar.append(el("button", {
           class: "file-section-act",
-          onclick: (e) => { e.stopPropagation(); copyPlainText(ta.value, "二维码内容已复制"); },
-        }, msym("content_copy", "file-act-glyph"), el("span", {}, "复制内容")));
+          onclick: (e) => { e.stopPropagation(); copyPlainText(text, t("ui.onekey.qrCopied")); },
+        }, msym("content_copy", "file-act-glyph"), el("span", {}, t("ui.onekey.copyContent"))));
         bar.append(el("button", {
           class: "file-section-act",
           onclick: (e) => {
             e.stopPropagation();
-            if (outWrap.__sendToHome) outWrap.__sendToHome(ta.value);
-            else copyPlainText(ta.value, "已复制（未找到首页输入框）");
+            if (outWrap.__sendToHome) outWrap.__sendToHome(text);
+            else copyPlainText(text, t("ui.onekey.copiedNoHome"));
           },
-        }, msym("bolt", "file-act-glyph"), el("span", {}, "送入智能解码")));
+        }, msym("bolt", "file-act-glyph"), el("span", {}, t("ui.onekey.sendToMagic"))));
         card.append(ta, bar);
         appendQrResultActions(card, text);
       }
     }
 
- // 图片产物直接内联预览；点击优先走统一图像查看器（R7 未接线时回退灯箱）。
+ // 图片产物直接内联预览（≤24MB 走 Blob URL；更大只保留下载按钮）；点击优先走统一图像查看器。
     for (const a of previewActs) {
       const u8a = a.bytes instanceof Uint8Array ? a.bytes : new Uint8Array(a.bytes);
-      const url = URL.createObjectURL(new Blob([u8a], { type: a.mime || "image/png" }));
-      setTimeout(() => { try { URL.revokeObjectURL(url); } catch { /* ignore */ } }, 120000);
+      const previewMime = resolveImageMime(a.mime || "image/png", u8a);
+      if (!previewMime || u8a.length > IMAGE_PREVIEW_MAX_BYTES) continue;
+      const url = URL.createObjectURL(new Blob([u8a], { type: previewMime }));
       const img = el("img", {
         class: "io-out-file-preview", src: url, alt: a.filename || a.label || "preview",
         style: "max-width:min(100%,420px);max-height:320px;border-radius:6px;cursor:zoom-in;background:#fff;border:1px solid var(--outline);margin-top:8px",
       });
+      trackTransientPreviewUrl(url, img);
       img.addEventListener("click", (e) => {
         e.stopPropagation();
-        openImagePreview(url, a.filename || a.label || "", u8a);
+        openImagePreview(url, a.filename || a.label || "", u8a, previewMime);
       });
       card.append(img);
     }
@@ -2852,7 +3160,7 @@ function renderFileReport(outWrap, r, opts = {}) {
       actionBar.append(el("button", {
         class: "file-section-act",
         onclick: (e) => { e.stopPropagation(); openSectionView(s.title, viewAct); },
-      }, msym("open_in_full", "file-act-glyph"), el("span", {}, "查看全文")));
+      }, msym("open_in_full", "file-act-glyph"), el("span", {}, t("ui.onekey.viewFull"))));
     }
     const qrSection = /^img-qr/.test(String(s.id || ""));
     for (const a of copyActs) {
@@ -2861,14 +3169,14 @@ function renderFileReport(outWrap, r, opts = {}) {
       if (qrSection && !String(copyTextValue).trim()) continue;
       actionBar.append(el("button", {
         class: "file-section-act",
-        onclick: (e) => { e.stopPropagation(); copyPlainText(copyTextValue, a.label || "已复制"); },
-      }, msym("content_copy", "file-act-glyph"), el("span", {}, a.label || "复制")));
+        onclick: (e) => { e.stopPropagation(); copyPlainText(copyTextValue, a.label || t("ui.toast.copied")); },
+      }, msym("content_copy", "file-act-glyph"), el("span", {}, a.label || t("ui.op.copy"))));
     }
     for (const a of downloadActs) {
       actionBar.append(el("button", {
         class: "file-section-act",
         onclick: (e) => { e.stopPropagation(); downloadBytes(a.bytes, a.filename, a.mime); },
-      }, msym("download", "file-act-glyph"), el("span", {}, a.label || "下载")));
+      }, msym("download", "file-act-glyph"), el("span", {}, a.label || t("ui.batch.download"))));
     }
     if (lsbAct) {
       actionBar.append(el("button", {
@@ -2877,11 +3185,11 @@ function renderFileReport(outWrap, r, opts = {}) {
           e.stopPropagation();
           try {
             const mod = await import("./ui/stegSolvePage.js");
-            mod.setPendingStegSolve(r.__bytes, (r.name || "图片") + ".png");
+            mod.setPendingStegSolve(r.__bytes, (r.name || "image") + ".png");
             selectOp("stegSolve");
-          } catch (err) { toast("StegSolve 打开失败：" + ((err && err.message) || err)); }
+          } catch (err) { toast(t("ui.onekey.stegOpenFail", (err && err.message) || err)); }
         },
-      }, msym("grid_view", "file-act-glyph"), el("span", {}, "打开详细 LSB / StegSolve")));
+      }, msym("grid_view", "file-act-glyph"), el("span", {}, t("ui.onekey.openStegSolve"))));
     }
     if (actionBar.children.length) card.append(actionBar);
     const src = String(s.source || "") + " " + String(s.id || "");
@@ -2904,7 +3212,7 @@ function renderFileReport(outWrap, r, opts = {}) {
 }
 
 // 预览图点击：优先统一图像查看器（存在时），否则灯箱。
-async function openImagePreview(url, alt, bytes) {
+async function openImagePreview(url, alt, bytes, mime) {
   try {
     const mod = await import("./ui/imageOpsViewer.js");
     if (mod && typeof mod.openImageOpsViewer === "function") {
@@ -2912,7 +3220,7 @@ async function openImagePreview(url, alt, bytes) {
       return;
     }
   } catch { /* R7 未接线 → 回退灯箱 */ }
-  openImageLightbox(url, alt);
+  openImageLightbox(url, alt, { bytes, mime });
 }
 
 // section view 动作：只读查看窗（文本 pre / 图片 img），复用 expandableInput 注入的 .exp-* modal 样式。
@@ -2926,11 +3234,12 @@ function openSectionView(title, act) {
     el("button", { type: "button", class: "exp-close", title: t("ui.expand.cancel"), onclick: close }, msym("close")),
   );
   let bodyEl;
+  let objectUrl = null;
   if (act.mime && /^image\//.test(act.mime) && act.bytes) {
     const u8a = act.bytes instanceof Uint8Array ? act.bytes : new Uint8Array(act.bytes);
-    const url = URL.createObjectURL(new Blob([u8a], { type: act.mime }));
-    bodyEl = el("div", { class: "exp-view exp-view-img" }, el("img", { src: url, alt: title || "" }));
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    objectUrl = URL.createObjectURL(new Blob([u8a], { type: act.mime }));
+    bodyEl = el("div", { class: "exp-view exp-view-img" }, el("img", { src: objectUrl, alt: title || "" }));
+    trackTransientPreviewUrl(objectUrl, bodyEl);
   } else {
     const text = act.text != null ? act.text
       : (act.bytes ? new TextDecoder("utf-8").decode(act.bytes instanceof Uint8Array ? act.bytes : new Uint8Array(act.bytes)) : "");
@@ -2943,25 +3252,104 @@ function openSectionView(title, act) {
   function close() {
     if (closed) return;
     closed = true;
-    if (lifecycle) { lifecycle.release(); lifecycle = null; }
-    overlay.classList.add("exp-closing");
-    setTimeout(() => overlay.remove(), 250);
+    closeModalSurface(overlay, () => {
+      overlay.remove();
+      if (objectUrl) {
+        try { URL.revokeObjectURL(objectUrl); } catch { /* 已释放忽略 */ }
+        _transientPreviewUrls.delete(objectUrl);
+        objectUrl = null;
+      }
+    });
   }
   let lifecycle = attachModalLifecycle(overlay, { dialog, onClose: close, restoreFocusTo: previousFocus });
 }
 
-// dataURL → 字节 / MIME（出图类 op 下载复用）。
+// dataURL → 字节 / MIME（出图类 op 下载复用）。容忍 URL-safe 字母表与换行/空白。
 function dataUrlToBytes(url) {
   const comma = url.indexOf(",");
-  const b64 = comma >= 0 ? url.slice(comma + 1) : url;
+  let b64 = comma >= 0 ? url.slice(comma + 1) : url;
+  b64 = b64.replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/");
+  b64 += "=".repeat((4 - (b64.length % 4)) % 4);
   const bin = atob(b64);
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
 }
-function mimeOfDataUrl(url) {
-  const m = /^data:([^;,]+)/.exec(url);
-  return m ? m[1] : "image/png";
+const OUT_MIME_EXT = Object.freeze({
+  "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp",
+  "image/bmp": "bmp", "image/x-icon": "ico", "image/svg+xml": "svg",
+  "application/zip": "zip", "application/pdf": "pdf", "application/gzip": "gz",
+  "application/x-7z-compressed": "7z", "application/vnd.rar": "rar",
+  "application/octet-stream": "bin",
+});
+function outMediaExt(mime) {
+  return OUT_MIME_EXT[String(mime || "").toLowerCase()] || "bin";
+}
+function outMediaName(index, mime) {
+  return `${state.opId || "output"}_${index}.${outMediaExt(mime)}`;
+}
+// base64（含 URL-safe / 无 padding）→ 字节；仅供输出渲染层恢复下载内容。
+function base64TextToBytes(text) {
+  let s = String(text == null ? "" : text).replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/");
+  if (s.length % 4 === 1) throw new Error("bad base64 length");
+  s += "=".repeat((4 - (s.length % 4)) % 4);
+  return dataUrlToBytes("data:application/octet-stream;base64," + s);
+}
+function sniffOutputMime(bytes) {
+  const b = bytes;
+  const has = (...seq) => seq.every((v, i) => b[i] === v);
+  if (has(0x89, 0x50, 0x4e, 0x47)) return "image/png";
+  if (has(0xff, 0xd8, 0xff)) return "image/jpeg";
+  if (has(0x47, 0x49, 0x46, 0x38)) return "image/gif";
+  if (has(0x42, 0x4d)) return "image/bmp";
+  if (has(0x52, 0x49, 0x46, 0x46) && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return "image/webp";
+  if (has(0x50, 0x4b, 0x03, 0x04) || has(0x50, 0x4b, 0x05, 0x06)) return "application/zip";
+  if (has(0x25, 0x50, 0x44, 0x46)) return "application/pdf";
+  if (has(0x1f, 0x8b)) return "application/gzip";
+  if (has(0x37, 0x7a, 0xbc, 0xaf)) return "application/x-7z-compressed";
+  if (has(0x52, 0x61, 0x72, 0x21)) return "application/vnd.rar";
+  return "application/octet-stream";
+}
+function outMaskHint(name, size) {
+  const en = /^en/i.test(getLocale());
+  const label = name ? ` ${name}` : "";
+  return en
+    ? `[Generated file${label} (${fmtByteSize(size)}) — download below; images preview inline]`
+    : `[已生成文件${label}（${fmtByteSize(size)}），下方可下载；图片会自动预览]`;
+}
+
+// 输出文本框中的超大 base64：默认不铺满界面，换成「已生成文件」提示。
+// data URL 的下载按钮由 renderOutMedia 提供；裸 base64 在这里解成文件，交给 renderOutFiles。
+const DATA_URL_BASE64_RE_GLOBAL = /data:([\w.+-]+\/[\w.+-]+)(?:;[^,\r\n]*)?;base64,[A-Za-z0-9+/_-]+={0,2}/gi;
+const OUT_RAW_B64_MIN_CHARS = Math.ceil(PRODUCT_INLINE_MAX_BYTES / 3) * 4;
+const OUT_RAW_B64_RE = new RegExp(`[A-Za-z0-9+/_-]{${OUT_RAW_B64_MIN_CHARS},}={0,2}`, "g");
+function maskOversizedOutputText(text) {
+  const src = String(text == null ? "" : text);
+  if (src.length < OUT_RAW_B64_MIN_CHARS) return { text: src, masked: false, files: [] };
+  let seq = 0;
+  const files = [];
+  let out = src.replace(DATA_URL_BASE64_RE_GLOBAL, (url, mime) => {
+    const size = dataUrlDecodedSize(url);
+    if (size == null || size <= PRODUCT_INLINE_MAX_BYTES) return url;
+    let bytes;
+    try { bytes = dataUrlToBytes(url); } catch { return url; }
+    const name = outMediaName(++seq, mime);
+    files.push({ name, mime, bytes });
+    return outMaskHint(name, size);
+  });
+  out = out.replace(OUT_RAW_B64_RE, (run) => {
+    // 纯十六进制串（hex 输出）不是 base64，绝不按 base64 解码/掩码。
+    if (/^[0-9A-Fa-f]+$/.test(run)) return run;
+    const size = base64DecodedSize(run);
+    if (size <= PRODUCT_INLINE_MAX_BYTES) return run;
+    let bytes;
+    try { bytes = base64TextToBytes(run); } catch { return run; }
+    const mime = sniffOutputMime(bytes);
+    const name = outMediaName(++seq, mime);
+    files.push({ name, mime, bytes });
+    return outMaskHint(name, size);
+  });
+  return { text: out, masked: out !== src, files };
 }
 
 // ---- op 产物协议（产品负责人 2026-09-02 下单：全能密码学工具箱，该给文件的输出给下载按钮）----
@@ -2972,81 +3360,203 @@ function mimeOfDataUrl(url) {
 // files 为 null/空时只移除旧列表（早退/清空路径由 renderOutMedia 的 innerHTML 清空兜底）。
 // 图片类产物（如流量可读结论的键鼠轨迹/节奏 PNG）同时渲染内联预览图，直接「画出来」而非只给下载。
 let _filePreviewUrls = [];
+// 非弹窗的内联预览图 objectURL：不再用固定 120s 定时回收（会误杀仍在展示的图），
+// 改由工作区路由切换/清理时统一 revoke；弹窗/灯箱自己持有的 URL 在关闭回调里释放。
+const _transientPreviewUrls = new Set();
+const _previewUrlOwner = new Map(); // DOM 节点 → objectURL，节点被替换时自动释放
+let _previewUrlObserver = null;
+function ensurePreviewUrlObserver() {
+  if (_previewUrlObserver || typeof MutationObserver !== "function" || !document.body) return;
+  _previewUrlObserver = new MutationObserver(() => {
+    for (const [node, u] of _previewUrlOwner) {
+      if (!node.isConnected) {
+        _previewUrlOwner.delete(node);
+        _transientPreviewUrls.delete(u);
+        try { URL.revokeObjectURL(u); } catch { /* 已释放忽略 */ }
+      }
+    }
+    if (!_previewUrlOwner.size) {
+      _previewUrlObserver.disconnect();
+      _previewUrlObserver = null;
+    }
+  });
+  _previewUrlObserver.observe(document.body, { childList: true, subtree: true });
+}
+function trackTransientPreviewUrl(url, owner) {
+  if (!url) return url;
+  _transientPreviewUrls.add(url);
+  if (owner && owner.nodeType === 1) {
+    _previewUrlOwner.set(owner, url);
+    ensurePreviewUrlObserver();
+  }
+  return url;
+}
+function revokeTransientPreviewUrls() {
+  for (const u of _transientPreviewUrls) { try { URL.revokeObjectURL(u); } catch { /* 已释放忽略 */ } }
+  _transientPreviewUrls.clear();
+  _previewUrlOwner.clear();
+  if (_previewUrlObserver) { _previewUrlObserver.disconnect(); _previewUrlObserver = null; }
+}
+function revokeFilePreviewUrls() {
+  for (const u of _filePreviewUrls) { try { URL.revokeObjectURL(u); } catch { /* 已释放忽略 */ } }
+  _filePreviewUrls = [];
+}
 function renderOutFiles(container, files) {
   if (!container) return;
   const old = container.querySelector(".io-out-files");
   if (old) old.remove();
-  for (const u of _filePreviewUrls) { try { URL.revokeObjectURL(u); } catch { /* 已释放忽略 */ } }
-  _filePreviewUrls = [];
+  revokeFilePreviewUrls();
   if (!Array.isArray(files) || !files.length) return;
-  const box = el("div", { class: "io-out-files", style: "display:flex;flex-direction:column;gap:6px;margin-top:10px;align-items:flex-start" });
-  for (const { bytes, mime, name } of productFileEntries({ files })) {
-    const row = el('div', { class: 'io-out-file-row' },
-      el('div', { class: 'io-out-file-meta' }, name,
-        el('span', { class: 'io-out-file-type' }, `${mime || 'application/octet-stream'} · ${fmtByteSize(bytes.length)}`)));
-    if (mime && mime.startsWith("image/")) {
-      const preview = el('details', {}, el('summary', {}, t('ui.file.viewTitle')));
-      let image = null;
-      const loadPreview = () => {
-        if (image) return;
-        const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
-        _filePreviewUrls.push(url);
-        image = el('img', {
-          class: 'io-out-file-preview', src: url, alt: name,
-          style: 'max-width:100%;max-height:240px;object-fit:contain;cursor:zoom-in;border-radius:var(--r-md)',
-          ...keyBtn(() => openImageLightbox(url, name)),
-          onclick: () => openImageLightbox(url, name),
-        });
-        preview.append(image);
-      };
-      preview.addEventListener('toggle', () => { if (preview.open) loadPreview(); });
-      if (files.length === 1) { preview.open = true; loadPreview(); }
-      row.append(preview);
+  let entries;
+  try { entries = productFileEntries({ files }); } catch { entries = []; }
+  if (!entries.length) return;
+
+  const box = el("div", { class: "io-out-files" });
+  const previewed = new Set();
+  const imageEntries = [];
+  for (const ent of entries) {
+    const mime = resolveImageMime(ent.mime, ent.bytes);
+    if (mime) imageEntries.push({ ent, mime });
+  }
+  const imageTotal = imageEntries.length;
+  // 预览位优先给可解码的图片；大图只占剩余空位，避免第一张超限图挤掉后面能预览的图。
+  const previewEntries = imageEntries
+    .filter(({ ent, mime }) => imagePreviewPlan(mime, ent.bytes.length) === "preview")
+    .slice(0, IMAGE_PREVIEW_MAX_COUNT)
+    .map(({ ent, mime }) => ({ ent, mime, tooLarge: false }));
+  for (const { ent, mime } of imageEntries) {
+    if (previewEntries.length >= IMAGE_PREVIEW_MAX_COUNT) break;
+    if (imagePreviewPlan(mime, ent.bytes.length) !== "too-large") continue;
+    previewEntries.push({ ent, mime, tooLarge: true });
+  }
+
+  // 图片产物直接内联预览：不点下载、不展开 details。最多前 8 张；
+  // 超过 24MB 的单图只给提示与下载，避免解码把页面拖死。
+  if (previewEntries.length) {
+    const grid = el("div", { class: "io-out-previews" });
+    for (const { ent, mime, tooLarge } of previewEntries) {
+      if (tooLarge) {
+        grid.append(el("figure", { class: "io-out-preview io-out-preview-blocked" },
+          el("figcaption", { class: "io-out-preview-caption" },
+            el("span", { class: "io-out-preview-name" }, ent.name),
+            el("span", { class: "io-out-preview-sub" }, `${mime} · ${fmtByteSize(ent.bytes.length)} · ${t("ui.outFiles.tooLarge")}`))));
+        continue;
+      }
+      previewed.add(ent);
+      const url = URL.createObjectURL(new Blob([ent.bytes], { type: mime }));
+      _filePreviewUrls.push(url);
+      const sub = el("span", { class: "io-out-preview-sub" }, `${mime} · ${fmtByteSize(ent.bytes.length)}`);
+      const img = el("img", {
+        class: "io-out-preview-img", src: url, alt: ent.name, loading: "lazy",
+      });
+      img.addEventListener("load", () => {
+        if (img.naturalWidth && img.naturalHeight) {
+          sub.textContent = `${img.naturalWidth}×${img.naturalHeight} · ${mime} · ${fmtByteSize(ent.bytes.length)}`;
+        }
+      });
+      const open = () => openImagePreview(url, ent.name, ent.bytes, mime);
+      const figure = el("figure", { class: "io-out-preview" },
+        el("button", {
+          type: "button", class: "io-out-preview-open",
+          title: t("ui.file.viewTitle"), "aria-label": `${t("ui.file.viewTitle")} ${ent.name}`,
+          onclick: open, ...keyBtn(open),
+        }, img),
+        el("figcaption", { class: "io-out-preview-caption" },
+          el("span", { class: "io-out-preview-name" }, ent.name), sub));
+      img.addEventListener("error", () => figure.remove(), { once: true });
+      grid.append(figure);
+    }
+    box.append(grid);
+    if (imageTotal > IMAGE_PREVIEW_MAX_COUNT) {
+      box.append(el("div", { class: "io-out-preview-more" },
+        t("ui.outFiles.previewLimit", IMAGE_PREVIEW_MAX_COUNT, imageTotal)));
+    }
+  }
+
+  const list = el("div", { class: "io-out-file-list" });
+  for (const ent of entries) {
+    const { bytes, mime, name } = ent;
+    const row = el("div", { class: "io-out-file-row" },
+      el("div", { class: "io-out-file-meta" }, name,
+        el("span", { class: "io-out-file-type" }, `${mime || "application/octet-stream"} · ${fmtByteSize(bytes.length)}`)));
+    const imageMime = resolveImageMime(mime, bytes);
+    if (imageMime && !previewed.has(ent)) {
+      row.append(el("button", {
+        type: "button", class: "file-section-act",
+        onclick: () => openImagePreview("", name, bytes, imageMime),
+      }, msym("open_in_full", "file-act-glyph"), el("span", {}, t("ui.file.viewTitle"))));
     }
     row.append(el("button", {
       type: "button", class: "file-section-act",
       onclick: () => cloudWarnGate(() => downloadBytes(bytes, name, mime)),
     }, msym("download", "file-act-glyph"),
        el("span", {}, `${t("ui.outFiles.download")} ${name} (${fmtByteSize(bytes.length)})`)));
-    box.append(row);
+    list.append(row);
   }
-  if (box.children.length) container.append(box);
+  box.append(list);
+  container.append(box);
 }
 
-// 输出区图片渲染：扫描 op 输出文本里的 data:image/*;base64,...（出图类 op 约定：
-// qrGen 二维码 / gifFrames 逐帧 / mcMap / bin2img / imgFft / spectrogram 等），
-// 逐个渲染成可见缩略图 + 下载按钮，点缩略图走灯箱放大。无匹配则清空媒体区。
-const OUT_IMG_RE = /data:image\/(?:png|jpe?g|gif|webp|bmp);base64,[A-Za-z0-9+/]+=*/g;
-function renderOutMedia(container, text) {
+// 输出区图片渲染：扫描 op 输出文本里的 data:*;base64,...（出图类 op 约定：
+// qrGen 二维码 / gifFrames 逐帧 / mcMap / bin2img / imgFft / spectrogram 等）。
+// 超过 128KB（解码后）一律不创建 `<img>`，只给文件名/大小/下载按钮；≤128KB 仍内联缩略图。
+function renderOutMedia(container, text, opts = {}) {
   if (!container) return;
+  // 输出区重渲染 = 旧产物关闭：先释放文件预览 URL（图片节点马上会被清空）。
+  revokeFilePreviewUrls();
   container.innerHTML = "";
   if (!text) return;
-  const urls = String(text).match(OUT_IMG_RE);
-  if (!urls || !urls.length) return;
+  const plan = planDataUrlMedia(text);
+  if (!plan.length) return;
   const grid = el("div", { class: "io-out-media-grid", style: "display:flex;flex-wrap:wrap;gap:12px;margin-top:8px" });
-  const multi = urls.length > 1;
-  urls.forEach((url, i) => {
-    const img = el("img", Object.assign({
-      class: "io-out-media-img", src: url, alt: "", loading: "lazy",
-      "aria-label": t("ui.file.viewTitle"),
-      style: "max-width:180px;max-height:180px;cursor:zoom-in;border-radius:6px;image-rendering:pixelated;background:#fff",
-    }, keyBtn(() => openImageLightbox(url, ""))));
-    img.addEventListener("click", () => openImageLightbox(url, ""));
+  const fileImageSizes = opts.imageSizes || null;
+  let imagePreviews = 0;
+  plan.forEach(({ url, mime, size, kind }, i) => {
+    // 同一张图既出现在文本 dataURL 又作为文件产物返回时，只保留文件预览，避免双份。
+    if (kind === "inline-image" && fileImageSizes && size != null && fileImageSizes.has(size)) return;
+    const name = outMediaName(i + 1, mime);
+    const sizeLabel = size == null ? "?" : fmtByteSize(size);
     const dl = el("button", {
       type: "button", class: "file-section-act",
-      onclick: (e) => { e.stopPropagation(); cloudWarnGate(() => downloadBytes(dataUrlToBytes(url), (state.opId || "image") + (multi ? "_" + (i + 1) : "") + ".png", mimeOfDataUrl(url))); },
-    }, msym("download", "file-act-glyph"), el("span", {}, t("ui.op.export")));
-    grid.append(el("figure", { class: "io-out-media-cell", style: "display:flex;flex-direction:column;gap:4px;align-items:center;margin:0" }, img, dl));
+      "aria-label": `${t("ui.outFiles.download")} ${name} (${sizeLabel})`,
+      onclick: (e) => { e.stopPropagation(); cloudWarnGate(() => downloadBytes(dataUrlToBytes(url), name, mime)); },
+    }, msym("download", "file-act-glyph"),
+       el("span", {}, kind === "inline-image" ? t("ui.op.export") : t("ui.outFiles.download")));
+    if (kind === "inline-image" && imagePreviews < IMAGE_PREVIEW_MAX_COUNT) {
+      imagePreviews++;
+      const img = el("img", Object.assign({
+        class: "io-out-media-img", src: url, alt: name, loading: "lazy",
+        "aria-label": t("ui.file.viewTitle"),
+        style: "max-width:220px;max-height:220px;cursor:zoom-in;border-radius:6px;image-rendering:pixelated;background:#fff",
+      }, keyBtn(() => openImagePreview(url, name, null, mime))));
+      img.addEventListener("click", () => openImagePreview(url, name, null, mime));
+      grid.append(el("figure", { class: "io-out-media-cell", style: "display:flex;flex-direction:column;gap:4px;align-items:center;margin:0" }, img, dl));
+      return;
+    }
+    const meta = el("div", {
+      class: "io-out-media-file",
+      style: "max-width:220px;padding:8px 10px;border:1px solid var(--outline);border-radius:6px;background:var(--surface-2)",
+    },
+      el("div", { style: "font-weight:600;word-break:break-all" }, name),
+      el("div", { style: "font-size:.85em;opacity:.8" }, `${mime} · ${sizeLabel}`));
+    grid.append(el("figure", { class: "io-out-media-cell", style: "display:flex;flex-direction:column;gap:4px;align-items:center;margin:0" }, meta, dl));
   });
-  container.append(grid);
+  if (grid.children.length) container.append(grid);
 }
 
 // 图片灯箱：全屏遮罩内居中大图，点击遮罩/图片或 Esc 关闭。
 // 与 openSectionView 的小编辑弹窗分开——灯箱要尽量大 + 高保真渲染（不套 stego 的 pixelated）。
-function openImageLightbox(url, alt) {
+function openImageLightbox(url, alt, opts = {}) {
   const previousFocus = document.activeElement;
+  // 灯箱自己有独立的 objectURL 时才在关闭时 revoke；dataURL / 调用方共享的 URL 不动，
+  // 避免关闭灯箱把页面上仍在用的内联预览图打成裂图。
+  let ownUrl = null;
+  if (opts.bytes) {
+    const bytes = opts.bytes instanceof Uint8Array ? opts.bytes : new Uint8Array(opts.bytes);
+    ownUrl = URL.createObjectURL(new Blob([bytes], { type: opts.mime || "image/png" }));
+  }
   const overlay = el("div", { class: "img-lightbox", role: "dialog", "aria-modal": "true", "aria-label": alt || t("ui.file.viewTitle") });
-  const img = el("img", { class: "img-lightbox-img", src: url, alt: alt || "" });
+  const img = el("img", { class: "img-lightbox-img", src: ownUrl || url, alt: alt || "" });
   const closeBtn = el("button", { type: "button", class: "img-lightbox-close", title: t("ui.expand.cancel"), onclick: close }, msym("close"));
   overlay.append(img, closeBtn);
   document.body.append(overlay);
@@ -3054,11 +3564,31 @@ function openImageLightbox(url, alt) {
   function close() {
     if (closed) return;
     closed = true;
-    if (lifecycle) { lifecycle.release(); lifecycle = null; }
-    overlay.classList.add("img-lightbox-closing");
-    setTimeout(() => overlay.remove(), 250);
+    closeModalSurface(overlay, () => {
+      overlay.remove();
+      if (ownUrl) {
+        try { URL.revokeObjectURL(ownUrl); } catch { /* 已释放忽略 */ }
+        ownUrl = null;
+      }
+    });
   }
   let lifecycle = attachModalLifecycle(overlay, { dialog: overlay, onClose: close, closeOnBackdrop: "always", initialFocus: closeBtn, restoreFocusTo: previousFocus });
+}
+
+// 大文件字节 → hex：LUT + 分块拼接，避免 10MB 逐字节 `s += ...` 的 O(n²) 拷贝。
+const HEX_LUT = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"));
+const HEX_CHUNK = 8192;
+function bytesToHexFast(bytes) {
+  const n = bytes.length;
+  if (!n) return "";
+  let out = "";
+  for (let start = 0; start < n; start += HEX_CHUNK) {
+    const end = Math.min(start + HEX_CHUNK, n);
+    const parts = new Array(end - start);
+    for (let i = start; i < end; i++) parts[i - start] = HEX_LUT[bytes[i]];
+    out += parts.join("");
+  }
+  return out;
 }
 
 // 给任意 textarea 挂「拖入文件」能力（op 输入框继承首页智能框）：
@@ -3090,13 +3620,11 @@ async function loadFileIntoArea(ta, f, onLoaded) {
     toast(t("ui.op.droppedBytes", f.name));
   } else if (isTextFile(bytes, f.name)) {
  // 用 isTextFile（UTF-8 无损解码判定）替代高位字节占比法，避免中文 UTF-8 文本被误判成二进制转 hex。
-    ta.value = new TextDecoder("utf-8").decode(bytes);
+    ta.value = new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
     ta._isFilePlaceholder = false;
     toast(t("ui.op.droppedText", f.name));
   } else {
-    let hex = "";
-    for (let i = 0; i < bytes.length; i++) hex += bytes[i].toString(16).padStart(2, "0");
-    ta.value = hex;
+    ta.value = bytesToHexFast(bytes);
     ta._isFilePlaceholder = false;
     toast(t("ui.op.droppedHex", f.name));
   }
@@ -3144,7 +3672,9 @@ function attachDropDecode(ta, onLoaded, batchCtx) {
 // Shared by workspace family tabs and the search index.
 const FAM_LBL_ZH = { "fam.lbl.attack": "重用 k 攻击", "fam.lbl.sharedPub": "由公钥推导", "fam.lbl.homAdd": "同态加", "fam.lbl.scan": "扫描", "fam.lbl.formatBrute": "爆破", "fam.lbl.smartReport": "智能报告", "fam.lbl.rail": "经典栅栏", "fam.lbl.redefence": "Redefence 重排", "fam.lbl.compress": "压缩", "fam.lbl.decompress": "解压" };
 // 弹簧动效总开关：默认开（产品负责人 2026-09-12 真机验演示后批准第一批灰度）；'0'=整体回退 CSS 动画
-document.documentElement.classList.toggle("spring-motion", localStorage.getItem("ebctf.springMotion") !== "0");
+let _springMotionOn = true;
+try { _springMotionOn = localStorage.getItem("ebctf.springMotion") !== "0"; } catch { /* storage 被禁：用默认开 */ }
+document.documentElement.classList.toggle("spring-motion", _springMotionOn);
 initMotionPreferences();
 initOpLayout();
 initSharedControls();
@@ -3367,12 +3897,13 @@ function parseInline(text, plainMath, opts) {
 function renderOp() {
   const op = getOp(state.opId);
   if (!op) return renderHome();
+  if (op.referenceOnly) return renderReferenceTable($ws, op);
   if (op.id === "cryptoTryAll") return renderCryptoTryAll(op);
 
   const versionBits = [
-    op.isNew ? `新增于 ${op.addedIn || op.since || "本版"}` : "",
-    op.updatedIn ? `更新于 ${op.updatedIn}` : "",
-    op.since ? `批次 ${op.since}` : "",
+    op.isNew ? t("ui.op.verAdded", op.addedIn || op.since || "") : "",
+    op.updatedIn ? t("ui.op.verUpdated", op.updatedIn) : "",
+    op.since ? t("ui.op.verSince", op.since) : "",
   ].filter(Boolean);
   const versionBadge = (op.isNew || op.updatedIn)
     ? el("span", {
@@ -3382,8 +3913,9 @@ function renderOp() {
     : null;
   const head = el("div", { class: "op-head" },
     el("div", { class: "op-title" }, msym(CATEGORIES.find((c) => c.id === op.cat)?.icon || "tag"),
-      op.requiresBridge ? el("span", { class: "exe-badge" }, "EXE") : null, opName(op), versionBadge),
-    opDescEl(op),
+      op.requiresBridge ? el("span", { class: "exe-badge" }, "EXE") : null,
+      op.tags?.includes('scope:local-python') ? el('span', { class: 'exe-badge python-badge' }, t('ui.op.localPython')) : null, opName(op), versionBadge),
+    opDescEl(op), renderOperationTags(op, state.params),
   );
   $ws.append(head);
 
@@ -3401,14 +3933,20 @@ function renderOp() {
     openFavMenu(event.clientX, event.clientY, { opId: op.id, onChange: favoritesChanged });
   });
 
- // 族滑块（）：当前 op 属于某算法族 → 标题下方、方向切换上方渲染族内档位条。
- // 每档 = 一个独立 op，点档位 = selectOp(该 op.id)，工作区（参数表/IO/产物/自定义开关）随
- // selectOp 全量重渲染——不引入任何新状态机。样式复用 dir-seg 的 on 态。
- // 族字段缺失（并行添加期间）或族内不足 2 档时不渲染，其余分支零改动。滑块在页面内，
- // 与侧栏/navRail 折叠态无关，窄屏照常渲染（dir-seg CSS 自带 flex-wrap）。
+ // Family selection keeps its controls and indicator alive while the operation's
+ // parameters and draft change. It is an in-page selection, not page navigation.
   if (op.family) {
     const famGrp = familyGroup(op.cat).find((g) => g.family === op.family);
     if (famGrp && famGrp.ops.length > 1) {
+      if (mountedFamily) {
+        const { root } = mountedFamily;
+        for (const button of root.querySelectorAll('[data-family-op]')) {
+          const selected = button.dataset.familyOp === op.id;
+          button.classList.toggle('on', selected);
+          button.setAttribute('aria-pressed', String(selected));
+        }
+        $ws.append(root);
+      } else {
       const famSeg = el("div", { class: "dir-seg fam-seg", role: "group", "aria-label": famGrp.name, "data-segment-key": `family:${op.family}`,
         oncontextmenu: e => showFavoriteMenu(e, { entries: famGrp.ops.map(m => ({ opId: m.id, label: opName(m) })) }) });
      // 滚动位置记忆：任何来源的滚动（拖条/滚轮/点档）都实时入 Map，重渲染后恢复
@@ -3417,11 +3955,12 @@ function renderOp() {
         const lk = "fam.lbl." + (m.familyLabel || m.id);
         const lv = famLblText(lk); // 缺 key 回退 key 本身 → 再回退本地兜底表 → familyLabel 原值
         famSeg.append(el("button",
-          { class: m.id === op.id ? "on" : "", type: "button", "aria-pressed": String(m.id === op.id),
-            onclick: () => { if (m.id !== op.id) selectOp(m.id); } },
+          { class: m.id === op.id ? "on" : "", type: "button", "aria-pressed": String(m.id === op.id), "data-family-op": m.id,
+            onclick: () => { if (m.id !== state.opId) selectOp(m.id); } },
           lv === lk ? (m.familyLabel || m.id) : lv));
       }
       $ws.append(famSeg);
+      mountedFamily = { root: famSeg, family: op.family, cat: op.cat, locale: getLocale(), dispose: null };
      // 恢复横向滚动位置 + 选中档滚入可视缘（不 scrollIntoView——那会连页面一起滚）
       const savedScroll = _famSegScroll.get(op.family);
       if (savedScroll != null) {
@@ -3433,17 +3972,18 @@ function renderOp() {
           else if (x1 > famSeg.scrollLeft + famSeg.clientWidth - 4) famSeg.scrollLeft = x1 - famSeg.clientWidth + 4;
         }
       }
+      }
     }
   }
 
   // StegSolve 独立 op：不再挂首页一把梭，改为专用交互页面（对齐 jar 菜单/操作）。
   if (op.id === "stegSolve") {
-    loadStegSolvePage()
+    const generation = _wsRenderGeneration;
+    return loadStegSolvePage()
       .then((m) => {
-        if (state.view === "op" && state.opId === "stegSolve") m.renderStegSolvePage($ws, op);
+        if (state.view === "op" && state.opId === "stegSolve" && generation === _wsRenderGeneration) m.renderStegSolvePage($ws, op);
       })
       .catch((e) => toast("StegSolve 页面加载失败：" + ((e && e.message) || e)));
-    return;
   }
 
   // exe 型 op（requiresBridge）：无编解码语义，点即启动本机 exe / 跑 CLI。
@@ -3468,23 +4008,58 @@ function renderOp() {
   const workbench = el("div", { class: "op-workbench", "data-workbench-key": `op:${op.id}` }, config, splitter, data);
   $ws.append(workbench);
 
- // 方向切换（仅双向 op 显示）
-  const isDual = op.encode && op.decode;
-  if (isDual) {
-    const seg = el("div", { class: "dir-seg" },
-      el("button", { class: state.dir === "encode" ? "on" : "", onclick: () => { state.dir = "encode"; convert(); updateDirSeg(); } }, t("ui.op.encode")),
-      el("button", { class: state.dir === "decode" ? "on" : "", onclick: () => { state.dir = "decode"; convert(); updateDirSeg(); } }, t("ui.op.decode")),
+  // 方向切换（仅双向 op 显示）
+   const isDual = op.encode && op.decode;
+   if (isDual) {
+     const seg = el("div", { class: "dir-seg" },
+         el("button", { class: state.dir === "encode" ? "on" : "", onclick: () => { state.dir = "encode"; updateDirSeg(); convert(); } }, operationLabel(op, 'encode', state.params)),
+         el("button", { class: state.dir === "decode" ? "on" : "", onclick: () => { state.dir = "decode"; updateDirSeg(); convert(); } }, operationLabel(op, 'decode', state.params)),
     );
     seg.id = "dirSeg";
     config.append(seg);
   }
 
- // 参数栏
-  if (op.params.length) {
-    const bar = el("div", { class: "op-params" });
-    for (const d of op.params) bar.append(renderParam(op, d));
-    config.append(bar);
+  // 算法参数和输入、输出的格式设置使用同一面板。
+  const paramBar = el("div", { class: "op-params" });
+  // 统一：acceptsBytes 的 op 其"输入/输出编码"由全局视图接管，不再单独显示重复控件。
+  // 分两类：
+  //  · 输入侧（inputEnc/inEnc/dataEnc/...）：完全隐藏，由输入视图决定。
+  //  · 输出侧（outEnc/outputEnc/cipherEnc/...）：只在「加密」方向显示并改名为"输出编码（密文）"；
+  //    解密方向隐藏——因为解密时它是输入编码，由输入视图承担（消除"密文编码"一词两义）。
+  // 仅当选项都能被视图表达时才隐藏（含 dec/state/h0 这类进制，保留参数，避免丢功能）。
+  const IN_ENC_PARAM_RE = /^(inputEnc|inEnc|inputType|inputMode|msgMode|msgEnc|dataEnc|inputFormat|contentEnc|enc|input|decodeAs|srcEncoding|inputEncoding|inEncoding|plainEnc|cipherFormat)$/i;
+  const OUT_ENC_PARAM_RE = /^(outEnc|outputEnc|outFormat|cipherEnc|ctEnc|cipherEncoding|ciphertextEnc)$/i;
+  // utf16/utf16le/utf16be 由「字符集」下拉承担，不算"视图表达不了"，故可隐藏参数。
+  const VIEW_EXPRESSIBLE = new Set(["hex", "base64", "raw", "Raw", "latin1", "Latin1", "utf8", "text", "auto", "", "utf16", "utf16le", "utf16be"]);
+  // 报告型输出（值嵌在正文里）/ cc 模式开关：视图无法替代，保留参数。
+  const KEEP_OUTENC_PARAM = new Set(["f5stego", "knapsack", "rabbit"]);
+  const isViewExpressible = (d) => {
+    const opts = Array.isArray(d && d.options) ? d.options.map((o) => String(o.value)) : [];
+    if (!opts.length) return false;
+    return opts.every((v) => VIEW_EXPRESSIBLE.has(v));
+  };
+  for (const d of op.params) {
+    if (d.uiHidden) continue;
+    if (op.acceptsBytes === true && !(op.fieldsMode === "slots" && op.fields?.length) && isViewExpressible(d) && IN_ENC_PARAM_RE.test(String(d.key))) continue;
+    if (op.acceptsBytes === true && OUT_ENC_PARAM_RE.test(String(d.key))) {
+      // 输出编码：op 已返回 bytes，由全局输出视图渲染（utf16 由字符集下拉承担）。
+      // 例外：报告型输出（值嵌在报告正文里）与 cc 模式开关，视图无法替代，保留参数。
+      if (!KEEP_OUTENC_PARAM.has(op.id)) continue;
+    }
+    const control = renderParam(op, d);
+    if (isDual && (d.dir === "encode" || d.dir === "decode")) {
+      control.dataset.opDirection = d.dir;
+      control.hidden = state.dir !== d.dir;
+    }
+    paramBar.append(control);
   }
+  const inputCodingMount = el("div", { class: "io-coding-mount", "data-scope": "input", hidden: true });
+  const outputCodingMount = el("div", { class: "io-coding-mount", "data-scope": "output" });
+  paramBar.append(el("div", { class: "io-coding-settings" }, inputCodingMount, outputCodingMount));
+  config.append(paramBar);
+  if (op.tags?.includes('scope:local-python')) config.insertBefore(localTokenizerPanel({
+    controls: key => paramBar.querySelector('#p_' + key), read: () => state.params,
+  }), paramBar);
 
  // 增强随机安全（每 op 内嵌勾选框，默认不勾）。
  // 只对「会取随机字节」的 op 显示（白名单见 core/randOps.js）——Base64/摩斯/哈希等
@@ -3542,6 +4117,11 @@ function renderOp() {
   const ioMode = inferIoMode(op);
   let showInput = ioMode !== "none" || ciSelfOn || hasFields || !!op.acceptsBytes;
   const noInputNote = el("div", { class: "io-none-hint op-no-input-note" }, msym("info"), t("ui.workbench.noInput"));
+  const paramBatch = el("button", {
+    class: "chip-btn batch-open", type: "button", title: t("ui.workbench.batch"),
+    onclick: () => openBatchDialog(null, { op: currentBatchOp(), params: { ...state.params } }),
+  }, msym("layers"), el("span", {}, t("ui.workbench.batch")));
+  paramBar.append(el("div", { class: "op-param-actions" }, paramBatch));
   // Whitespace programs require literal spaces, tabs and line feeds, not rich-text DOM.
   const inArea = op.verbatimInput
     ? el("textarea", { class: "io-area", placeholder: t("ui.op.inPlaceholder"), spellcheck: "false" })
@@ -3558,22 +4138,27 @@ function renderOp() {
   const fieldAreas = [];
   if (hasFields) {
     for (const f of op.fields) {
+      const label = f.labelKey ? t(f.labelKey) : tParam(f.label);
       const ta = ioArea({
         class: "io-area io-field-area",
-        placeholder: f.placeholder || "",
-        "aria-label": f.label,
+        placeholder: f.placeholderKey ? t(f.placeholderKey) : tParam(f.placeholder || ""),
+        "aria-label": label,
       });
       ta.id = "fld_" + f.key;
+      // 旧通道里已有的值（草稿 / 分享链接 / 配方带来的参数）回填到对应字段框。
+      if (f.mirrorParam && typeof state.params[f.mirrorParam] === "string" && state.params[f.mirrorParam]) ta.value = state.params[f.mirrorParam];
       ta.style.fontSize = state.ioFont + "px";
       ta.addEventListener("keydown", (e) => {
         if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); triggerConvert(); }
       });
-      fieldAreas.push(el("div", { class: "io-field" },
+      const field = el("div", { class: "io-field" },
         el("div", { class: "io-field-head" },
-          el("label", { class: "io-field-label", for: ta.id }, f.label),
-          attachFieldTools(ta, f.label, { getEpoch: () => workspaceDrafts.epoch })),
+          el("label", { class: "io-field-label", for: ta.id }, label),
+          attachFieldTools(ta, label, { getEpoch: () => JSON.stringify([workspaceDrafts.epoch, state.dir, state.params.mode]), acceptsBytes: Array.isArray(f.accepts) && f.accepts.includes("bytes"), getFileImport: () => fieldFileImport(f, state.params, op) })),
         ta,
-      ));
+      );
+      if (f.mode) { field.dataset.fieldMode = f.mode; field.hidden = f.mode !== state.params.mode; }
+      fieldAreas.push(field);
     }
   }
 
@@ -3591,9 +4176,10 @@ function renderOp() {
 
  // 转换动作条：显式「转换/一键解码」按钮，不监听 input 实时跑。
   // encode-only 的按钮此前一律写「解码」（qrGen 实际在编码），按真实方向取文案。
-  const actLabel = isDual || op.run ? t("ui.op.convert")
-    : (op.decode ? t("ui.op.decode") : t("ui.op.encode"));
-  const runAct = el("button", { class: "act-btn primary", type: "button", "aria-keyshortcuts": "Control+Enter Meta+Enter" }, msym(isDual ? "sync_alt" : "bolt"), " " + actLabel);
+   const actionDirection = isDual ? state.dir : op.run ? 'run' : op.decode ? 'decode' : 'encode';
+   const actLabel = operationLabel(op, actionDirection, state.params, isDual || op.run ? 'ui.op.convert' : undefined);
+   const runAct = el("button", { class: "act-btn primary", type: "button", "aria-keyshortcuts": "Control+Enter Meta+Enter" },
+     msym(isDual ? "sync_alt" : "bolt"), el('span', { 'data-operation-action': '' }, actLabel));
   runAct.addEventListener("click", async () => {
     clearTimeout(_paramConvertTimer);
     runAct.classList.remove("pending-run"); // 惰执行 pending 高亮：用户已显式执行，撤掉呼吸提示
@@ -3602,7 +4188,8 @@ function renderOp() {
    // system 档 —— 违反「禁静默降级」）。此处是唯一的 Worker 入口，加档位守卫即可全覆盖。
     const customImpl = getCustomImpl(op.id);
     const useCustomImpl = customImpl && customImpl.enabled && customImpl.code && customImpl.code.trim();
-    if (isExplicitRunOp(op.id) && op.run && !op.requiresBridge && currentRandMode() === RAND_MODES.SYSTEM && !useCustomImpl) {
+    if (isExplicitRunOp(op.id) && (op.run || op.requiresWorker) && !op.requiresBridge
+      && (op.requiresWorker || currentRandMode() === RAND_MODES.SYSTEM) && !useCustomImpl) {
       const outArea = document.getElementById("ioOut");
       const mediaBox = document.getElementById("ioOutMedia");
       if (!outArea) { convert(); return; }
@@ -3613,20 +4200,26 @@ function renderOp() {
       try {
         // 与 convert() 同口径：acceptsBytes op 的拖入真字节经 params.rawBytes 透传。
         // 否则 Worker 按钮只拿到占位文案 → 空输入（流量轨迹图等产物通道失败）。
-        const runParams = (op.acceptsBytes && !hasFields && inArea && inArea._rawBytes)
+        let runParams = (op.acceptsBytes && !hasFields && inArea && inArea._rawBytes)
           ? { ...state.params, rawBytes: inArea._rawBytes, rawFileName: inArea._rawFileName }
           : { ...state.params };
         const ioCtl = inArea && inArea.__ioCoding;
-        let runInput = hasFields ? fieldAreas.map(w => w.querySelector('.io-field-area').value).join(op.fieldsJoin || '\n') : inArea.value;
+        let runInput = inArea.value;
+        if (hasFields) ({ text: runInput, params: runParams } = fieldInvocation(op, fieldAreas.map(w => w.querySelector('.io-field-area').value), runParams, fieldAreas.map(w => w.querySelector('.io-field-area'))));
         if (ioCtl) {
           const prepared = ioCtl.prepareInput(runInput, {
             params: runParams,
             acceptsBytes: !!op.acceptsBytes,
             rawBytes: !hasFields && inArea ? inArea._rawBytes : null,
+            dir: state.dir,
           });
           runInput = prepared.text;
           ioCtl.reportWarnings(prepared.warnings);
-          if (op.acceptsBytes && prepared.bytes) {
+          // 文本视图里的 rawBytes 只是 UTF-8 回编码，不能覆盖算法自己对 base64/dataURL
+          // 文本的解释（否则小番茄等 acceptsBytes op 粘贴图片 base64 会被当成 PNG 字节）。
+          // Explicit view ownership also accepts the selected text charset's
+          // bytes. Legacy operations keep their own text interpretation.
+          if (op.acceptsBytes && prepared.bytes && (prepared.source !== "text" || prepared.options.presentationOwner === 'view')) {
             runParams.rawBytes = prepared.bytes;
             runParams.rawFileName = inArea && inArea._rawFileName;
           }
@@ -3660,7 +4253,8 @@ function renderOp() {
    // 图像惰执行 op（canvas 重算系）：拖入/选文件/快捷键等自动路径不跑——填好输入后
    // 输出区放「待执行」提示 + 转换按钮呼吸高亮，点按钮才执行（恒烈 2026-10-12）。
     if (isLazyRunOp(op.id)) { markPendingRun(); return; }
-    if (isExplicitRunOp(op.id) && op.run && !op.requiresBridge && currentRandMode() === RAND_MODES.SYSTEM) runAct.click();
+    if (isExplicitRunOp(op.id) && (op.run || op.requiresWorker) && !op.requiresBridge
+      && (op.requiresWorker || currentRandMode() === RAND_MODES.SYSTEM)) runAct.click();
     else convert();
   }
  // 惰执行 pending 态：输出区占位 + 转换按钮高亮；点击按钮（runAct click）时清除。
@@ -3676,22 +4270,14 @@ function renderOp() {
     runAct.classList.add("pending-run");
     outArea.__opFeedback?.set("pending");
   }
-  const chainAct = el("button", { class: "act-btn io-chain", title: t("ui.op.chainToInput"), "aria-label": t("ui.op.chainToInput") },
+  const chainAct = el("button", { class: "act-btn io-chain", type: "button", title: t("ui.op.chainToInput"), "aria-label": t("ui.op.chainToInput") },
     msym("swap_vert"));
-  chainAct.addEventListener("click", () => { inArea.value = outArea.value; invalidateFileBytes(inArea); convert(); });
-
-  const swapAct = el("button", { class: "act-btn io-swap", title: t("ui.op.swap"), "aria-label": t("ui.op.swap") }, msym("sync_alt"));
-  swapAct.addEventListener("click", () => {
-    const input = inArea.value, output = outArea.value;
-    _convSeq++;
-    _lastOpOutput = null;
-    cancelOpRun();
+  chainAct.addEventListener("click", () => {
+    const output = outAreaFullText(outArea);
+    if (!output || _lastOpOutput?.opId !== op.id || outArea.classList.contains("error")) return;
     inArea.value = output;
     invalidateFileBytes(inArea);
-    rememberOpOutput(op.id, input, input, null, { ...state.params });
-    applyOpOutput(_lastOpOutput);
-    outArea.__opFeedback?.set("idle");
-    inArea.__ioCoding?.refresh();
+    runAct.click();
   });
 
  // 导出报告：把本次运行的 op/参数/输入/输出/错误原样落成 MD（内嵌 JSON），不推断未验证结论。
@@ -3712,6 +4298,7 @@ function renderOp() {
     ta._loadSeq = (ta._loadSeq || 0) + 1;
     ta._rawBytes = null;
     ta._rawFileName = null;
+    ta._rawFileMime = null;
     ta._isFilePlaceholder = false;
   };
   const clearInputArea = (ta) => { if (!ta) return; ta.value = ""; invalidateFileBytes(ta); };
@@ -3729,61 +4316,28 @@ function renderOp() {
     outArea.__opFeedback?.set("idle");
   };
 
-  const extraInputTools = el("details", { class: "io-tools-more" },
-    el("summary", { class: "tool-btn", title: t("ui.topbar.more"), "aria-label": t("ui.topbar.more") }, msym("expand_more")),
-    el("div", { class: "io-tools-extra" }, fontDec, fontInc,
-      el("button", {
-        class: "tool-btn batch-open", type: "button", title: t("ui.workbench.batch"), "aria-label": t("ui.workbench.batch"),
-        onclick: () => openBatchDialog(null, { op: currentBatchOp(), params: { ...state.params } }),
-      }, msym("layers")),
-      hasFields ? null : toolBtn("select_all", t("ui.op.selectAll"), () => selectAllIO(inArea)),
-      hasFields ? null : toolBtn("download", t("ui.op.export"), () => exportTextAsFile(inArea.value)),
-    ));
-  for (const [name, label, action] of [
-    ["undo", "ui.op.undo", () => inArea.__editHistory?.undo()],
-    ["redo", "ui.op.redo", () => inArea.__editHistory?.redo()],
-  ]) {
-    if (hasFields) continue;
-    const button = toolBtn(name, t(label), action);
-    button.classList.add("io-touch-tool");
-    extraInputTools.querySelector(".io-tools-extra").prepend(button);
-  }
-  const compactFile = toolBtn('cloud_upload', t('ui.op.pickFile'), () => pickFileIntoArea(inArea, triggerConvert));
-  compactFile.classList.add('io-compact-file');
-  if (!hasFields) extraInputTools.querySelector('.io-tools-extra').append(compactFile);
-  const extraOutputTools = el('details', { class: 'io-tools-more' },
-    el('summary', { class: 'tool-btn', title: t('ui.topbar.more'), 'aria-label': t('ui.topbar.more') }, msym('expand_more')),
-    el('div', { class: 'io-tools-extra' },
-      toolBtn('select_all', t('ui.op.selectAll'), () => selectAllIO(outArea)),
-      toolBtn('open_in_full', t('ui.expand.title'), () => {
-        extraOutputTools.open = false; extraOutputTools.querySelector('summary').focus({ preventScroll: true });
-        openExpandModal(outArea.value, null, { modalTitle: t('ui.op.outTitle'), cancelLabel: t('ui.ci.close'), readonly: true });
-      })));
-  for (const menu of [extraInputTools, extraOutputTools]) {
-    menu.addEventListener("click", event => {
-      if (event.target.closest("button")) {
-        menu.open = false;
-        menu.querySelector("summary").focus({ preventScroll: true });
-      }
-    });
-    menu.addEventListener("keydown", event => {
-      if (event.key === "Escape") { event.preventDefault(); menu.open = false; menu.querySelector("summary").focus(); }
-    });
-  }
-  for (const eventName of ["focusin", "pointerdown"]) workbench.addEventListener(eventName, event => {
-    // Observe the settled destination, avoiding Safari's transient BODY focus
-    // between pointer-down and the eventual button click.
-    if (!extraInputTools.contains(event.target)) extraInputTools.open = false;
-    if (!extraOutputTools.contains(event.target)) extraOutputTools.open = false;
-  });
-  const inputCodingMount = el("div", { class: "io-coding-mount io-coding-above" });
-  const outputCodingMount = el("div", { class: "io-coding-mount io-coding-below" });
+  const extraInputTools = el("div", { class: "io-tools-extra" }, fontDec, fontInc,
+    hasFields ? null : toolBtn("select_all", t("ui.op.selectAll"), () => selectAllIO(inArea)),
+    hasFields ? null : toolBtn("download", t("ui.op.export"), () => exportTextAsFile(inArea.value)),
+  );
+  const extraOutputTools = el('div', { class: 'io-tools-extra' },
+    toolBtn('select_all', t('ui.op.selectAll'), () => selectAllIO(outArea)),
+    toolBtn('open_in_full', t('ui.expand.title'), () => {
+      openExpandModal(outAreaFullText(outArea), null, { modalTitle: t('ui.op.outTitle'), cancelLabel: t('ui.ci.close'), readonly: true });
+    }));
+  const keepToolVisible = event => {
+    const tools = event.currentTarget, button = event.target.closest('button');
+    if (!button || !tools.contains(button)) return;
+    const bounds = tools.getBoundingClientRect(), rect = button.getBoundingClientRect();
+    const delta = rect.left < bounds.left ? rect.left - bounds.left : Math.max(0, rect.right - bounds.right);
+    if (delta) tools.scrollBy({ left: delta, behavior: 'instant' });
+  };
   const feedback = createOpFeedback(outArea, runAct, { getInputIdentity: () => JSON.stringify([
     inArea.value, fieldAreas.map(w => w.querySelector('.io-field-area').value),
     state.params, state.dir, inArea._rawFileName || null, inArea.__ioCoding?.getState(),
   ]) });
   const markEditedResult = event => {
-    if (event.target === outArea || event.target.closest('.io-pane-output')) return;
+    if (event.target === outArea || event.target.closest('.io-pane-output, .io-coding-mount[data-scope="output"]')) return;
     if (feedback.matchesInput()) return;
     if (feedback.element.dataset.state === 'running') {
       _convSeq++; cancelOpRun(); feedback.set('pending');
@@ -3800,12 +4354,19 @@ function renderOp() {
   outArea.__opFeedback = feedback;
   const io = el("div", { class: "io io-vert" },
   // 输入
-    el("div", { class: "io-pane io-pane-input" }, inputCodingMount,
+    el("div", { class: "io-pane io-pane-input" },
       createIoEditorFrame(t('ui.op.inTitle'),
-        el("div", { class: "io-pane-tools" },
+        el("div", { class: "io-pane-tools", onfocusin: keepToolVisible },
           hasFields ? null : toolBtn("undo", t("ui.op.undo"), () => inArea.__editHistory?.undo()),
           hasFields ? null : toolBtn("redo", t("ui.op.redo"), () => inArea.__editHistory?.redo()),
-          hasFields ? null : toolBtn("content_paste", t("ui.op.paste"), async () => { try { inArea.value = await navigator.clipboard.readText(); invalidateFileBytes(inArea); outArea.__opFeedback?.markStale(); } catch { toast(t("ui.toast.clipFail")); } }),
+          hasFields ? null : toolBtn("content_paste", t("ui.op.paste"), event => {
+            const sequence = inArea._loadSeq, epoch = workspaceDrafts.epoch;
+            runControlAction(event.currentTarget, async () => {
+              const value = await navigator.clipboard.readText();
+              if (!inArea.isConnected || sequence !== inArea._loadSeq || epoch !== workspaceDrafts.epoch) return false;
+              inArea.value = value; invalidateFileBytes(inArea); outArea.__opFeedback?.markStale();
+            }, { failure: t('ui.toast.clipFail') });
+          }),
           hasFields ? null : toolBtn("cloud_upload", t("ui.op.pickFile"), () => pickFileIntoArea(inArea, triggerConvert)),
           toolBtn("delete", t("ui.op.clear"), clearAll),
           extraInputTools,
@@ -3813,19 +4374,18 @@ function renderOp() {
       inputBody,
       ),
     ),
- // 动作条（居中）：转换 / 配方链 / 导出报告
-    el("div", { class: "io-actions" }, swapAct, runAct, chainAct),
+  // 动作条（居中）：转换 / 输出接下一轮输入
+    el("div", { class: "io-actions" }, runAct, chainAct),
  // 输出
     el("div", { class: "io-pane io-pane-output" },
       createIoEditorFrame(t('ui.op.outTitle'),
-        el("div", { class: "io-pane-tools" },
-          toolBtn("content_copy", t("ui.op.copy"), () => { navigator.clipboard?.writeText(outArea.value); toast(t("ui.toast.copied")); }),
-          toolBtn("download", t("ui.op.export"), () => exportTextAsFile(outArea.value)),
+        el("div", { class: "io-pane-tools", onfocusin: keepToolVisible },
+          toolBtn("content_copy", t("ui.op.copy"), event => copyPlainText(outAreaFullText(outArea), t('ui.toast.copied'), event.currentTarget)),
+          toolBtn("download", t("ui.op.export"), () => exportTextAsFile(outAreaFullText(outArea))),
           extraOutputTools,
         ),
       outArea,
       ),
-      outputCodingMount,
       el("div", { class: "io-report-footer" }, feedback.element, reportAct),
  // 出图类 op 的图片预览区（convert 检测输出中的 data:image URL 后填充，可预览+下载）。
       el("div", { class: "io-out-media", id: "ioOutMedia" }),
@@ -3833,29 +4393,14 @@ function renderOp() {
   );
   data.append(io);
 
-  // 全局 I/O 编码工具栏：只在主输入框存在时挂；输出框引用交给 controller 统一格式化。
-  function attachCoding() {
-    if (hasFields || !showInput) return;
-    if (inArea.__ioCoding) {
-      if (!inArea.__ioCoding.element.isConnected) inputCodingMount.append(inArea.__ioCoding.element);
-      inArea.__ioCoding.element.hidden = false;
-      return;
-    }
-    attachIoCodingToolbar(inArea, {
-      mount: inputCodingMount,
-      outArea,
-      onChange: () => triggerConvert(),
-      getOp: () => op,
-      getParams: () => state.params,
-    });
-    attachIoCodingToolbar(outArea, {
-      mount: outputCodingMount,
-      scope: "output",
-      onChange: () => rerenderOpOutput(),
-      getOp: () => op,
-      getParams: () => state.params,
-    });
-  }
+  attachIoCodingToolbar(outArea, {
+    mount: outputCodingMount,
+    scope: "output",
+    onChange: () => rerenderOpOutput(),
+    getOp: () => op,
+    getParams: () => state.params,
+    getDir: () => state.dir,
+  });
   function syncInputVisibility() {
     if (!hasFields) {
       const current = getCustomImpl(op.id);
@@ -3863,21 +4408,29 @@ function renderOp() {
       if (next !== showInput) {
         showInput = next;
         if (showInput) inputBody.replaceChildren(inArea);
-        else {
-          inputBody.replaceChildren();
-          // The controller toolbar lives beside its editor and must follow its visibility.
-        }
+        else inputBody.replaceChildren();
       }
     }
     workbench.dataset.inputMode = showInput ? (hasFields ? "fields" : "text") : "none";
     io.querySelector('.io-pane-input').hidden = !showInput;
-    if (showInput) noInputNote.remove(); else head.append(noInputNote);
-    for (const button of [swapAct, chainAct]) button.disabled = !showInput || hasFields;
+    if (showInput) {
+      noInputNote.remove();
+      io.querySelector('.io-actions').append(chainAct);
+    } else {
+      config.append(noInputNote);
+      chainAct.remove();
+    }
+    chainAct.disabled = hasFields;
     for (const button of io.querySelectorAll(".io-pane:first-child .io-pane-tools button")) button.disabled = !showInput;
-    const inputToolbar = inArea.__ioCoding?.element;
-    if (inputToolbar) inputToolbar.hidden = !showInput;
-    inputCodingMount.hidden = !showInput;
-    attachCoding();
+    inputCodingMount.hidden = !showInput || hasFields;
+    if (!inputCodingMount.hidden && !inArea.__ioCoding) attachIoCodingToolbar(inArea, {
+      mount: inputCodingMount,
+      outArea,
+      onChange: () => triggerConvert(),
+      getOp: () => op,
+      getParams: () => state.params,
+      getDir: () => state.dir,
+    });
   }
   syncInputVisibility();
 
@@ -3911,9 +4464,14 @@ function renderOp() {
 
   const stopWorkbench = attachOpWorkbench(workbench);
   const family = config.querySelector(".fam-seg");
-  const stopFamily = family ? attachFamilyOverflow(family, { moreLabel: t("ui.workbench.moreAlgorithms"), ariaLabel: family.getAttribute("aria-label") }) : null;
-  disposeOpWorkbench = () => { feedback.dispose(); stopFamily?.(); stopWorkbench(); };
-  if (inArea.isConnected && !family?.contains(document.activeElement)) inArea.focus({ preventScroll: true });
+  if (family && !mountedFamily.dispose) mountedFamily.dispose = attachFamilyOverflow(family, { moreLabel: t("ui.workbench.moreAlgorithms"), ariaLabel: family.getAttribute("aria-label") });
+  disposeOpWorkbench = () => { feedback.dispose(); stopWorkbench(); };
+  if (family && mountedFamily.restoreFocus) {
+    mountedFamily.restoreFocus = false;
+    requestAnimationFrame(() => {
+      if (family.isConnected) [...family.querySelectorAll('button.on')].find(button => !button.hidden)?.focus({ preventScroll: true });
+    });
+  } else if (inArea.isConnected && !family?.contains(document.activeElement)) inArea.focus({ preventScroll: true });
 }
 
 // ---- exe 型 op 渲染（requiresBridge）----
@@ -3963,7 +4521,7 @@ function renderExeOp(op) {
       el("div", { class: "io-pane-head" },
         el("span", { class: "io-pane-title" }, t("ui.op.launchResult")),
         el("div", { class: "io-pane-tools" },
-          toolBtn("content_copy", t("ui.op.copy"), () => { navigator.clipboard?.writeText(resultArea.value); toast(t("ui.toast.copied")); }),
+          toolBtn("content_copy", t("ui.op.copy"), event => copyPlainText(resultArea.value, t('ui.toast.copied'), event.currentTarget)),
         ),
       ),
       resultArea,
@@ -4006,24 +4564,67 @@ function renderEduCard(opId) {
  // 多段文本（"\n\n" 分段）→ 若干 <p>
   const paras = (text) => {
     const wrap = el("div", { class: "edu-paras" });
-    for (const seg of String(text).split(/\n\n+/)) {
- // 段落以块级 HTML 标签开头（table/ul/ol/pre/div/figure）→ 整段 innerHTML，不拆 <br>
-      if (/^\s*<(table|ul|ol|pre|div|figure|blockquote)\b/i.test(seg)) {
-        const block = el("div", { class: "edu-rich-block" });
-        block.innerHTML = seg;
-        linkifyDomTextNodes(block, linkOpts);
-        wrap.append(block);
+    const lines = String(text).replace(/\r\n?/g, "\n").split("\n");
+    const appendParagraphs = (source) => {
+      for (const seg of source.split(/\n\n+/).filter(Boolean)) {
+        if (/^\s*<(table|ul|ol|pre|div|figure|blockquote)\b/i.test(seg)) {
+          const block = el("div", { class: "edu-rich-block" });
+          block.innerHTML = seg;
+          linkifyDomTextNodes(block, linkOpts);
+          wrap.append(block);
+          continue;
+        }
+        const paragraph = seg.split("\n");
+        let p = null;
+        for (let i = 0; i < paragraph.length; i++) {
+          const line = paragraph[i];
+          const item = /^(\d{1,9})\.\s+(.+)$/.exec(line);
+          const next = /^(\d{1,9})\.\s+(.+)$/.exec(paragraph[i + 1] || "");
+          if (item && next && Number(next[1]) === Number(item[1]) + 1) {
+            const list = el("ol", { class: "edu-md-list", start: item[1] });
+            let cursor = i, expected = Number(item[1]);
+            for (; cursor < paragraph.length; cursor++, expected++) {
+              const entry = /^(\d{1,9})\.\s+(.+)$/.exec(paragraph[cursor]);
+              if (!entry || Number(entry[1]) !== expected) break;
+              list.append(el("li", {}, parse(entry[2])));
+            }
+            wrap.append(list);
+            p = null;
+            i = cursor - 1;
+          } else {
+            if (!p) { p = el("p", { class: "edu-para" }); wrap.append(p); }
+            else p.append(el("br"));
+            p.append(parse(line));
+          }
+        }
+      }
+    };
+    let start = 0;
+    for (let i = 0; i < lines.length; i++) {
+      const fence = /^ {0,3}(`{3,}|~{3,})(?:[\w+-]+)?\s*$/.exec(lines[i]);
+      if (fence) {
+        const closeFence = new RegExp(`^ {0,3}${fence[1][0]}{${fence[1].length},}\\s*$`);
+        const end = lines.findIndex((line, j) => j > i && closeFence.test(line));
+        if (end < 0) break; // Keep an unclosed fence literal, including subsequent lines.
+        appendParagraphs(lines.slice(start, i).join("\n"));
+        wrap.append(el("pre", { class: "edu-code-block", tabindex: "0" }, el("code", {}, lines.slice(i + 1, end).join("\n"))));
+        i = end;
+        start = end + 1;
         continue;
       }
-      const p = el("p", { class: "edu-para" });
- // 段内单换行保留为 <br>
-      const lines = seg.split(/\n/);
-      lines.forEach((ln, i) => {
-        p.append(parse(ln));
-        if (i < lines.length - 1) p.append(el("br"));
-      });
-      wrap.append(p);
+      const blockMath = /^\s*\$\$([^$]+)\$\$\s*$/.exec(lines[i]);
+      if (blockMath || /^\s*\$\$\s*$/.test(lines[i])) {
+        const end = blockMath ? i : lines.findIndex((line, j) => j > i && /^\s*\$\$\s*$/.test(line));
+        if (end < 0) continue;
+        const tex = (blockMath ? blockMath[1] : lines.slice(i + 1, end).join("\n")).trim();
+        if (!tex) continue;
+        appendParagraphs(lines.slice(start, i).join("\n"));
+        wrap.append(el("div", { class: "edu-math edu-math-block", "data-tex": tex, "data-display": "1" }));
+        i = end;
+        start = end + 1;
+      }
     }
+    appendParagraphs(lines.slice(start).join("\n"));
     return wrap;
   };
 
@@ -4037,7 +4638,7 @@ function renderEduCard(opId) {
   if (edu.what) section("ui.edu.what", paras(edu.what));
   if (edu.principle) section("ui.edu.principle", paras(edu.principle));
 
- // 对照图（图鉴里能被本 op 解析的编码，挂对照表图；纯装饰，缺图静默跳过）
+  // 对照图可打开原图；缺图静默跳过。
   const eduImg = EDU_IMAGES[opId];
   if (eduImg) {
     const imgs = Array.isArray(eduImg) ? eduImg : [eduImg];
@@ -4048,7 +4649,12 @@ function renderEduCard(opId) {
         class: "edu-img", src: im.src, alt: im.cap || "", loading: "lazy",
       });
       img.addEventListener("error", () => fig.remove());
-      fig.append(img);
+      fig.append(el("button", {
+        class: "edu-img-open", type: "button", title: t("ui.file.viewTitle"),
+        "aria-label": im.cap || t("ui.file.viewTitle"),
+        "aria-haspopup": "dialog",
+        onclick: () => openCodeImagePreview({ src: im.src, title: im.cap || t("ui.edu.chart") }),
+      }, img));
       if (im.cap) fig.append(el("figcaption", { class: "edu-img-cap" }, im.cap));
       gal.append(fig);
     }
@@ -4079,24 +4685,28 @@ function renderEduCard(opId) {
  // 示例表
   if (Array.isArray(edu.examples) && edu.examples.length) {
     const exWrap = el("div", { class: "edu-examples" });
+    const exampleValue = (value, output = false) => {
+      const code = el("code", { class: "edu-ex-val" + (output ? " edu-ex-val-out" : "") }, value);
+      return /[\r\n]/.test(String(value ?? "")) ? el("pre", { class: "edu-code-block edu-ex-block", tabindex: "0" }, code) : code;
+    };
     for (const ex of edu.examples) {
       const row = el("div", { class: "edu-example" });
       row.append(
         el("div", { class: "edu-ex-io" },
           el("span", { class: "edu-ex-tag" }, t("ui.edu.exIn")),
-          el("code", { class: "edu-ex-val" }, ex.in),
+          exampleValue(ex.in),
         ),
       );
       if (ex.param) {
         row.append(el("div", { class: "edu-ex-io" },
           el("span", { class: "edu-ex-tag" }, t("ui.edu.exParam")),
-          el("code", { class: "edu-ex-val" }, ex.param),
+          exampleValue(ex.param),
         ));
       }
       row.append(
         el("div", { class: "edu-ex-io" },
           el("span", { class: "edu-ex-tag edu-ex-tag-out" }, t("ui.edu.exOut")),
-          el("code", { class: "edu-ex-val edu-ex-val-out" }, ex.out),
+          exampleValue(ex.out, true),
         ),
       );
       if (ex.desc) { const exd = el("div", { class: "edu-ex-desc" }); exd.append(parse(ex.desc)); row.append(exd); }
@@ -4118,12 +4728,16 @@ function renderEduCard(opId) {
 
  // 别名（产品裁决 2026-09-12）：全部可检索别名以标签形式列在科普卡末尾
   if (Array.isArray(edu.aka) && edu.aka.length) {
-    const chips = el("div", { class: "edu-aka-chips" });
-    for (const a of edu.aka) chips.append(el("span", { class: "edu-aka-chip" }, a));
-    section("ui.edu.aka", chips);
+    const akaList = isCnBaseLocale() ? edu.aka : edu.aka.filter((a) => !/[\u4e00-\u9fff]/.test(a));
+    if (akaList.length) {
+      const chips = el("div", { class: "edu-aka-chips" });
+      for (const a of akaList) chips.append(el("span", { class: "edu-aka-chip" }, a));
+      section("ui.edu.aka", chips);
+    }
   }
 
-  $ws.append(card);
+  const previous = $ws.querySelector(':scope > .edu-card');
+  if (previous) previous.replaceWith(card); else $ws.append(card);
  // 懒加载渲染公式（异步；KaTeX 缺失时降级为原始 TeX，不报错）
   renderMathIn(card);
 }
@@ -4196,7 +4810,7 @@ function renderCryptoTryAll(op) {
         const card = el("div",
           { class: "onekey-card" + (c.matchesCrib ? " crib-hit" : ""),
             title: t("ui.op.copy"),
-            onclick: () => { navigator.clipboard?.writeText(c.plaintext); toast(t("ui.toast.copiedResult")); } },
+            onclick: event => copyPlainText(c.plaintext, t('ui.toast.copiedResult'), event.currentTarget) },
           el("div", { class: "ok-name" }, algoLabel + "　·　" + t("ui.home.confidence") + " " + (c.confidence * 100).toFixed(0) + "%" + cribTag),
           valEl,
         );
@@ -4233,30 +4847,37 @@ function midBtn(icon, title, onclick, primary) {
 }
 
 function updateDirSeg() {
+  updateOperationLabels();
   const seg = document.getElementById("dirSeg");
   if (!seg) return;
   const [enc, dec] = seg.querySelectorAll("button");
   enc.className = state.dir === "encode" ? "on" : "";
   dec.className = state.dir === "decode" ? "on" : "";
+  for (const control of document.querySelectorAll("#opConfig [data-op-direction]")) {
+    control.hidden = control.dataset.opDirection !== state.dir;
+  }
   // The shared segmented controller observes selection and updates its indicator.
 }
 
-function attachTextFileDrop(target, apply, accept) {
-  const over = (e) => { e.preventDefault(); target.classList.add("dragover"); };
-  const leave = () => target.classList.remove("dragover");
-  const drop = (e) => {
-    e.preventDefault();
-    target.classList.remove("dragover");
-    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-    if (!f) return;
-    const rd = new FileReader();
-    rd.onload = () => apply(String(rd.result || ""));
-    rd.readAsText(f);
-  };
-  target.addEventListener("dragover", over);
-  target.addEventListener("dragleave", leave);
-  target.addEventListener("drop", drop);
-  return target;
+function operationLabel(op, direction, params, fallback) {
+  const key = operationActionLabelKey(op, direction, params);
+  return t(key || fallback || (direction === 'run' ? 'ui.op.convert' : `ui.op.${direction}`));
+}
+
+function updateOperationLabels() {
+  if (state.view !== 'op') return;
+  const op = getOp(state.opId); if (!op) return;
+  updateOperationTags(document.querySelector('[data-op-tags]'), op, state.params);
+  const buttons = document.querySelectorAll('#dirSeg > button');
+  for (const [index, direction] of ['encode', 'decode'].entries()) {
+    const label = operationLabel(op, direction, state.params);
+    if (buttons[index] && buttons[index].textContent !== label) buttons[index].textContent = label;
+  }
+  const dual = op.encode && op.decode;
+  const direction = dual ? state.dir : op.run ? 'run' : op.decode ? 'decode' : 'encode';
+  const node = document.querySelector('[data-operation-action]');
+  const label = operationLabel(op, direction, state.params, dual || op.run ? 'ui.op.convert' : undefined);
+  if (node && node.textContent !== label) node.textContent = label;
 }
 
 const MASK_CSS_SUPPORTED = typeof document !== "undefined" && (() => {
@@ -4314,27 +4935,68 @@ const REVEALABLE_KEY_RE = /^(key|keys|dict|seed|salt|keyword|alphabet|pass|pwd|p
 function renderParam(op, d) {
   const wrap = el("div", { class: "param" });
   const id = "p_" + d.key;
+  // labelKey 优先，缺失/未翻译时经 tParam 按当前语言本地化（en/国际语言走英文参数词典兜底）；选项与占位符同理。
+  const plabel = (x) => {
+    if (!x) return "";
+    if (x.labelKey) {
+      const s = t(x.labelKey);
+      if (s && s !== x.labelKey) return s;
+    }
+    return x.label != null ? tParam(x.label) : "";
+  };
+  const pplaceholder = (x) => {
+    if (!x) return "";
+    if (x.placeholderKey) {
+      const s = t(x.placeholderKey);
+      if (s && s !== x.placeholderKey) return s;
+    }
+    return x.placeholder ? tParam(x.placeholder) : "";
+  };
+  const ptext = (x) => (x && typeof x === "object" ? (x.label != null || x.labelKey ? plabel(x) : tParam(String(x.value ?? x))) : tParam(String(x)));
+  // 参数框可按 mode 参数显隐（与字段框 data-field-mode 同一语义）：op 在 params 上声明 mode。
+  // mode 可为单值或逗号分隔的多值（同一参数框在多个模式显示）。
+  if (d.mode) { wrap.dataset.paramMode = d.mode; wrap.hidden = !String(d.mode).split(",").includes(state.params.mode); }
+  if (d.visibleWhen) {
+    const conditions = Object.entries(d.visibleWhen);
+    if (!conditions.every(([key]) => op.params.some(parameter => parameter.key === key && ['select', 'bool'].includes(parameter.type) && parameter.sensitive !== true))) throw new Error('Parameter visibility requires public finite choices');
+    wrap.dataset.conditionalParam = '';
+    wrap.__updateVisibility = () => { wrap.hidden = !conditions.every(([key, value]) => state.params[key] === value); };
+    wrap.__updateVisibility();
+  }
   if (d.type === "bool") {
     const cb = el("input", { type: "checkbox", id });
     cb.checked = !!state.params[d.key];
-    cb.addEventListener("change", () => { state.params[d.key] = cb.checked; convert("param"); });
+    cb.addEventListener("change", () => { state.params[d.key] = cb.checked; document.querySelectorAll('#workspace [data-conditional-param]').forEach(box => box.__updateVisibility?.()); convert("param"); });
     wrap.append(
       el("label", { class: "switch", for: id }, cb, el("span", { class: "track" }), el("span", { class: "knob" })),
-      el("label", { for: id }, d.label),
+      el("label", { for: id }, plabel(d)),
     );
   } else if (d.type === "select") {
     const sel = el("select", { id });
-    for (const o of d.options || []) sel.append(el("option", { value: o.value ?? o }, o.label ?? o));
+    for (const o of d.options || []) sel.append(el("option", { value: o.value ?? o }, ptext(o)));
     sel.value = state.params[d.key];
-    sel.addEventListener("change", () => { state.params[d.key] = sel.value; convert("param"); });
-    wrap.append(el("label", { for: id }, d.label), sel);
+    sel.addEventListener("change", () => {
+      state.params[d.key] = sel.value;
+      document.querySelectorAll('#workspace [data-conditional-param]').forEach(box => box.__updateVisibility?.());
+      if (d.key === "mode") {
+        for (const field of document.querySelectorAll("#workspace [data-field-mode]")) {
+          field.hidden = field.dataset.fieldMode !== sel.value;
+        }
+        for (const box of document.querySelectorAll("#workspace [data-param-mode]")) {
+          box.hidden = !String(box.dataset.paramMode).split(",").includes(sel.value);
+        }
+      }
+      convert("param");
+    });
+    wrap.append(el("label", { for: id }, plabel(d)), sel);
   } else if (d.type === "number") {
  // M3 stepper 自实现，替代浏览器原生 spinner。[−][input][＋] flex 容器。
     const min = d.min ?? null, max = d.max ?? null, step = d.step ?? 1;
     const numericSecret = !!d.sensitive || REVEALABLE_KEY_RE.test(String(d.key));
+    const ph = pplaceholder(d);
     const inp = numericSecret
-      ? makeMaskedInput({ id, inputmode: "numeric", class: "stepper-inp", placeholder: d.placeholder || "", autocomplete: "off" })
-      : el("input", { type: "text", inputmode: "numeric", id, class: "stepper-inp", placeholder: d.placeholder || "", autocomplete: "on" });
+      ? makeMaskedInput({ id, inputmode: "numeric", class: "stepper-inp", placeholder: ph, autocomplete: "off" })
+      : el("input", { type: "text", inputmode: "numeric", id, class: "stepper-inp", placeholder: ph, autocomplete: "on" });
     inp.value = state.params[d.key] ?? "";
     const clamp = (n) => {
       if (Number.isNaN(n)) return n;
@@ -4360,49 +5022,29 @@ function renderParam(op, d) {
       b.addEventListener("click", () => bump(dir));
       return b;
     };
-    const box = el("div", { class: "stepper" }, btn("remove", -1, "减"), inp, btn("add", 1, "加"));
-    if (numericSecret) wrap.append(el("label", { for: id }, d.label), el("div", { class: "param-bigbox secret-field" }, box, secretEyeButton(() => inp, () => wrap, { defaultHidden: true })));
-    else wrap.append(el("label", { for: id }, d.label), box);
+    const box = el("div", { class: "stepper" }, btn("remove", -1, t("ui.op.stepDec")), inp, btn("add", 1, t("ui.op.stepInc")));
+    if (numericSecret) wrap.append(el("label", { for: id }, plabel(d)), el("div", { class: "param-bigbox secret-field" }, box, secretEyeButton(() => inp, () => wrap, { defaultHidden: true })));
+    else wrap.append(el("label", { for: id }, plabel(d)), box);
   } else if (d.ui === "bigText" || d.type === "textarea") {
     wrap.classList.add("param-big");
     if (d.sensitive) wrap.classList.add("param-sensitive");
     const ta = el("textarea", { id, class: "param-bigta", rows: String(Math.min(10, Math.max(3, d.rows ?? 5))),
-      placeholder: d.placeholder || "", spellcheck: "false", autocomplete: "off" });
+      placeholder: pplaceholder(d), spellcheck: "false", autocomplete: "off" });
     ta.value = state.params[d.key] ?? "";
     if (d.sensitive) applyMask(ta, true); // 敏感 textarea 初始遮罩（圆点，非模糊）
     attachEditHistory(ta);
     ta.addEventListener("input", () => { state.params[d.key] = ta.value; convert("param"); });
-    const setValue = (value) => { ta.value = value; state.params[d.key] = value; convert("param"); };
-    if (d.acceptFile) attachTextFileDrop(ta, setValue);
-    const btn = el("button", { type: "button", class: "exp-btn param-bigta-btn",
-      title: t("ui.expand.title"), "aria-label": t("ui.expand.title") }, msym("open_in_full"));
-    btn.addEventListener("click", () => {
-      openExpandModal(ta.value, value => {
-        setValue(value);
-      }, { modalTitle: d.label, cancelLabel: t("ui.expand.cancel"), saveLabel: t("ui.expand.save") });
-    });
     const box = el("div", { class: "param-bigbox" + (d.sensitive ? " secret-field" : "") }, ta, d.sensitive ? secretEyeButton(() => ta, () => wrap) : null);
-    if (d.acceptFile) {
-      const fi = el("input", { type: "file", accept: ".asc,.txt,.key,.pub,.gpg,text/plain" });
-      fi.style.display = "none";
-      fi.addEventListener("change", () => { const f = fi.files && fi.files[0]; if (f) { const rd = new FileReader(); rd.onload = () => setValue(String(rd.result || "")); rd.readAsText(f); } });
-      const pick = t("ui.op.pickFile");
-      const ub = el("button", { type: "button", class: "exp-btn param-bigta-btn", title: pick, "aria-label": pick }, msym("upload"));
-      ub.addEventListener("click", () => fi.click());
-      box.append(ub, fi);
-    }
-    box.append(btn);
-    wrap.append(el("label", { for: id }, d.label), box);
+    wrap.append(el("label", { for: id }, plabel(d)), box);
   } else if (d.type === "password") {
-    const inp = makeMaskedInput({ id, placeholder: d.placeholder || "", autocomplete: "off", spellcheck: "false" });
+    const inp = makeMaskedInput({ id, placeholder: pplaceholder(d), autocomplete: "off", spellcheck: "false" });
     inp.value = state.params[d.key] ?? "";
     inp.addEventListener("input", () => { state.params[d.key] = inp.value; convert("param"); });
-    if (d.acceptFile) attachTextFileDrop(inp, (v) => { inp.value = v; state.params[d.key] = v; convert("param"); });
-    wrap.append(el("label", { for: id }, d.label),
+    wrap.append(el("label", { for: id }, plabel(d)),
       el("div", { class: "param-bigbox secret-field" }, inp, secretEyeButton(() => inp, () => wrap)));
   } else if (d.type === "image") {
  // 图片参数：可点按钮选文件、可直接拖图进框，也可粘贴 base64/dataURL（值仍是字符串）
-    const inp = el("input", { type: "text", id, placeholder: d.placeholder || "", spellcheck: "false", autocomplete: "off" });
+    const inp = el("input", { type: "text", id, placeholder: pplaceholder(d), spellcheck: "false", autocomplete: "off" });
     inp.value = state.params[d.key] ?? "";
     inp.addEventListener("input", () => { state.params[d.key] = inp.value; convert("param"); });
     const setFrom = (file) => {
@@ -4424,13 +5066,14 @@ function renderParam(op, d) {
       const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
       if (f) setFrom(f);
     });
-    wrap.append(el("label", { for: id }, d.label), el("div", { class: "param-bigbox" }, inp, btn), fi);
-  } else if (EXPANDABLE_KEYS.has(d.key)) {
+    wrap.append(el("label", { for: id }, plabel(d)), el("div", { class: "param-bigbox" }, inp, btn), fi);
+  } else if (d.ui === 'expandable' || EXPANDABLE_KEYS.has(d.key)) {
  // 密钥/IV/字典/替换表/crib 等长文本，用可展开输入框（加宽 + 展开 modal）
     const box = expandableInput({
-      id, type: "text", value: state.params[d.key] ?? "", placeholder: d.placeholder || "",
-      title: t("ui.expand.title"), modalTitle: d.label,
+      id, type: "text", value: state.params[d.key] ?? "", placeholder: pplaceholder(d),
+      title: t("ui.expand.title"), modalTitle: plabel(d),
       cancelLabel: t("ui.expand.cancel"), saveLabel: t("ui.expand.save"),
+      showExpandButton: false,
       onInput: (v) => { state.params[d.key] = v; convert("param"); },
     });
     const expInput = box.querySelector(".exp-input");
@@ -4439,9 +5082,9 @@ function renderParam(op, d) {
       if (MASK_CSS_SUPPORTED && expInput) expInput.dataset.maskCss = "1";
       const defaultHidden = !!d.sensitive;
       if (defaultHidden && expInput) applyMask(expInput, true);
-      wrap.append(el("label", { for: id }, d.label), el("div", { class: "param-bigbox secret-field" }, box, secretEyeButton(() => expInput, () => box, { defaultHidden })));
+      wrap.append(el("label", { for: id }, plabel(d)), el("div", { class: "param-bigbox secret-field" }, box, secretEyeButton(() => expInput, () => box, { defaultHidden })));
     } else {
-      wrap.append(el("label", { for: id }, d.label), box);
+      wrap.append(el("label", { for: id }, plabel(d)), box);
     }
   } else {
     const numericSecret = d.type === "number" && (!!d.sensitive || REVEALABLE_KEY_RE.test(String(d.key)));
@@ -4450,10 +5093,9 @@ function renderParam(op, d) {
     const maskedField = numericSecret || maskText;
     // 遮罩字段走 makeMaskedInput（统一圆点遮罩；不支持 CSS 时退原生 password）；可显示密钥用普通 text 起（默认可见）。
     const inp = maskedField
-      ? makeMaskedInput({ id, inputmode: numericSecret ? "numeric" : "text", placeholder: d.placeholder || "", autocomplete: "off", spellcheck: "false" })
-      : el("input", { type: "text", inputmode: numericSecret ? "numeric" : "text", id, placeholder: d.placeholder || "", autocomplete: "on", spellcheck: "false" });
+      ? makeMaskedInput({ id, inputmode: numericSecret ? "numeric" : "text", placeholder: pplaceholder(d), autocomplete: "off", spellcheck: "false" })
+      : el("input", { type: "text", inputmode: numericSecret ? "numeric" : "text", id, placeholder: pplaceholder(d), autocomplete: "on", spellcheck: "false" });
     inp.value = state.params[d.key] ?? "";
-    if (d.acceptFile) attachTextFileDrop(inp, (v) => { inp.value = v; state.params[d.key] = v; convert("param"); });
     inp.addEventListener("input", () => { state.params[d.key] = d.type === "number" ? Number(inp.value) : inp.value; convert("param"); });
     let dl = null;
     if (Array.isArray(d.datalist) && d.datalist.length) {
@@ -4474,18 +5116,31 @@ function renderParam(op, d) {
             toast(t("ui.op.localFontsDone").replace("{0}", seen.size));
           } catch (e) { toast(t("ui.op.localFontsFail").replace("{0}", String(e && e.message || e))); }
         });
-        wrap.append(el("label", { for: id }, d.label), el("div", { class: "param-bigbox" }, inp, fb, dl));
-        return wrap;
+        wrap.append(el("label", { for: id }, plabel(d)), el("div", { class: "param-bigbox" }, inp, fb, dl));
       }
     }
-    if (maskText || numericSecret) {
-      wrap.append(el("label", { for: id }, d.label), el("div", { class: "param-bigbox secret-field" }, inp, secretEyeButton(() => inp, () => wrap, { defaultHidden: true })));
+    if (inp.parentElement) {
+      // Local-font selection already mounted this field and its accessory.
+    } else if (maskText || numericSecret) {
+      wrap.append(el("label", { for: id }, plabel(d)), el("div", { class: "param-bigbox secret-field" }, inp, secretEyeButton(() => inp, () => wrap, { defaultHidden: true })));
     } else if (revealText) {
-      wrap.append(el("label", { for: id }, d.label), el("div", { class: "param-bigbox secret-field" }, inp, secretEyeButton(() => inp, () => wrap, { defaultHidden: false })));
+      wrap.append(el("label", { for: id }, plabel(d)), el("div", { class: "param-bigbox secret-field" }, inp, secretEyeButton(() => inp, () => wrap, { defaultHidden: false })));
     } else {
-      wrap.append(el("label", { for: id }, d.label), inp);
+      wrap.append(el("label", { for: id }, plabel(d)), inp);
     }
     if (dl) wrap.append(dl);
+  }
+  const file = parameterFilePolicy(d);
+  const input = wrap.querySelector(`#${CSS.escape(id)}`);
+  attachParameterHints(wrap, input, { label: plabel(d), hint: tParam(d.hint || d.description || '') });
+  if (input && ['text', 'password', 'textarea'].includes(d.type || 'text')) {
+    const expand = true;
+    if (file || expand) attachParameterField(input, {
+      container: input.closest('.param-bigbox') || input.closest('.exp-wrap') || input, expand, file,
+      title: plabel(d), text: key => t(`ui.parameterFile.${key}`), openEditor: openExpandModal,
+      getContext: () => `${state.view}/${state.opId}/${state.dir}/${_wsRenderGeneration}/${state.params.mode ?? ''}/${state.params[file?.rawEncodingParam] ?? ''}`,
+      parseFile: (bytes, options) => decodeParameterFile(bytes, file, { ...options, encoding: state.params[file?.rawEncodingParam] || 'utf8' }),
+    });
   }
   return wrap;
 }
@@ -4525,23 +5180,43 @@ function rememberOpOutput(opId, value, outText, outFiles, params) {
   _lastOpOutput = { opId, value, outText, outFiles, params: p, runId: newDraftIdentity() };
 }
 
+function outAreaFullText(outArea) {
+  if (!outArea) return "";
+  if (outArea.__fullText != null && outArea.value === outArea.__maskedText) return outArea.__fullText;
+  return outArea.value;
+}
+
 function applyOpOutput(entry) {
   const outArea = document.getElementById("ioOut");
   if (!outArea || !entry) return;
   const inArea = document.getElementById("ioIn");
   const ctl = outArea.__ioCoding || (inArea && inArea.__ioCoding);
+  let displayText;
   if (ctl) {
     const formatted = ctl.formatOutput(entry.value, { params: entry.params, op: getOp(entry.opId) });
-    outArea.value = formatted.text;
+    displayText = formatted.text;
     if (formatted.warnings && formatted.warnings.length) ctl.reportWarnings(formatted.warnings);
   } else {
-    outArea.value = entry.outText;
+    displayText = entry.outText;
   }
+  const masked = maskOversizedOutputText(displayText);
+  const files = entry.outFiles ? entry.outFiles.slice() : [];
+  if (masked.files.length) files.push(...masked.files);
+  outArea.__maskedText = masked.masked ? masked.text : null;
+  outArea.__fullText = masked.masked ? displayText : null;
+  outArea.value = masked.text;
   outArea.style.color = "";
   outArea.classList.remove("error");
   const mediaBox = document.getElementById("ioOutMedia");
-  renderOutMedia(mediaBox, entry.outText);
-  renderOutFiles(mediaBox, entry.outFiles);
+  // 掩码后的文本已把 >128KB 的 data URL 换成提示 + 文件产物，避免媒体区重复下载按钮；
+  // 未掩码时保持原行为（优先用 outText，兼容非文本视图）。
+  // 文件产物里已有同尺寸图片时，文本 dataURL 不再重复预览（gifshuffle / lsbEmbed 等）。
+  const fileImageSizes = new Set();
+  for (const ent of files) {
+    if (resolveImageMime(ent.mime, ent.bytes)) fileImageSizes.add(ent.bytes.length);
+  }
+  renderOutMedia(mediaBox, masked.masked ? masked.text : (entry.outText || masked.text), { imageSizes: fileImageSizes });
+  renderOutFiles(mediaBox, files);
 }
 
 function rerenderOpOutput() {
@@ -4551,6 +5226,7 @@ function rerenderOpOutput() {
 }
 
 async function convert(src) {
+  updateOperationLabels();
   if (src !== "param") clearTimeout(_paramConvertTimer);
   // 所有参数框的自动路径统一防抖；显式按钮/Ctrl+Enter 不走这里。
   if (src === "param" && !_paramFlush) { scheduleParamConvert(); return; }
@@ -4617,12 +5293,14 @@ async function convert(src) {
   }
   const ioViewIsText = ioEffectiveView === "text";
   let text;
+  let fieldValues = null;
   if (hasFields) {
     const vals = op.fields.map((f) => (document.getElementById("fld_" + f.key)?.value ?? ""));
  // 全空则清空输出（等价单框空输入）
     if (vals.every((v) => v === "") && (op.encode || op.decode)) { outArea.value = ""; outArea.__opFeedback?.set("idle"); renderOutMedia(document.getElementById("ioOutMedia"), ""); return; }
  // 修复：run 单向 op（keygen 类无输入）空输入是合法调用，不放行会被上面的清空分支吞掉。
-    text = vals.join(op.fieldsJoin ?? "\n");
+    fieldValues = vals;
+    text = op.fieldsMode === "slots" ? "" : vals.join(op.fieldsJoin ?? "\n");
   } else if (inArea) {
     text = inArea.value;
     // hex/base64/escaped 视图下空串是合法字节输入，不能按「空输入」早退。
@@ -4639,6 +5317,8 @@ async function convert(src) {
     ? (text, p) => runCustomWithTimeout({
         code: ci.code, dir: operationDir, input: text, params: p, rawBytes: p.rawBytes || null,
       }).then((r) => {
+        // 主线程降级没有超时硬杀能力：结果里带 warning 时必须让用户看见，不能只写 console。
+        if (r.warning) { try { ioCtl?.reportWarnings?.([r.warning]); } catch { /* 无输入工具栏时忽略 */ } }
         if (!r.ok) throw new Error(r.error + (r.line ? `（第 ${r.line} 行）` : ""));
         return r.out;
       })
@@ -4648,6 +5328,13 @@ async function convert(src) {
  // 通过 params.rawBytes 传给执行层（如 PNG 等需要真字节而非 hex 文本的 op）。
  // 未声明的 op 完全不受影响，params 里不注入 rawBytes。
   let callParams = { ...state.params };
+  try {
+    if (fieldValues && op.fieldsMode === "slots") callParams = fieldInvocation(op, fieldValues, callParams, op.fields.map((f) => document.getElementById("fld_" + f.key))).params;
+  } catch (error) {
+    outArea.value = "✗ " + error.message; outArea.classList.add("error");
+    outArea.style.color = "var(--error)"; outArea.__opFeedback?.set("error");
+    renderOutMedia(document.getElementById("ioOutMedia"), ""); return;
+  }
   if (op.acceptsBytes && !hasFields && inArea && inArea._rawBytes) {
     callParams = { ...state.params, rawBytes: inArea._rawBytes, rawFileName: inArea._rawFileName };
   }
@@ -4658,6 +5345,7 @@ async function convert(src) {
         params: callParams,
         acceptsBytes: !!op.acceptsBytes,
         rawBytes: !hasFields && inArea ? inArea._rawBytes : null,
+        dir: state.dir,
       });
     } catch (e) {
       outArea.value = "✗ " + (e.message || t("ui.toast.convertFail"));
@@ -4670,7 +5358,8 @@ async function convert(src) {
     }
     text = prepared.text;
     ioCtl.reportWarnings(prepared.warnings);
-    if (op.acceptsBytes && !hasFields && prepared.bytes) {
+    // 同 runAct：文本视图的 UTF-8 回编码不覆盖 op 对 base64/dataURL 文本的自行解释。
+    if (op.acceptsBytes && !hasFields && prepared.bytes && (prepared.source !== "text" || prepared.options.presentationOwner === 'view')) {
       callParams = { ...callParams, rawBytes: prepared.bytes, rawFileName: inArea && inArea._rawFileName };
     }
   }
@@ -4693,7 +5382,11 @@ async function convert(src) {
     outArea.style.color = "";
     outArea.classList.remove("error");
     renderOutMedia(document.getElementById("ioOutMedia"), "");
-    const out = await fn(text, callParams);
+    if (!useCi && isProtectedSmOp(op.id)) {
+      await ensureSmModuleReady();
+      if (seq !== _convSeq || !outArea.isConnected) return;
+    }
+    const out = await withLimitContext(callParams, () => fn(text, callParams));
     if (seq !== _convSeq || !outArea.isConnected) return; // 有更新的一次转换，丢弃本次
     // 产物协议：返回 {text, files:[...]} 对象 → text 进 outArea，files 渲染下载按钮；
     // 字符串返回走旧路径完全不变。
@@ -4721,7 +5414,7 @@ async function convert(src) {
 // （懒加载语言 await 拉字典 → onLocaleChange 全量重渲染）。点菜单外/再点按钮关闭。
 let _langMenu = null;
 function closeLangMenu() {
-  if (_langMenu) { _langMenu.remove(); _langMenu = null; }
+  if (_langMenu) { const closing = _langMenu; _langMenu = null; exitSurface(closing, () => closing.remove()); }
   document.removeEventListener("click", onLangOutside, true);
 }
 function onLangOutside(e) {
@@ -4761,6 +5454,7 @@ function toggleLangMenu(anchor) {
   menu.style.left = Math.max(4, left) + "px";
   menu.style.visibility = "";
   _langMenu = menu;
+  enterSurface(menu, -4);
   setTimeout(() => document.addEventListener("click", onLangOutside, true), 0);
 }
 
@@ -4793,6 +5487,7 @@ function applyThemePref(pref, persist, skipAccent) {
   document.documentElement.setAttribute("data-theme", actual);
   if (themeVariant(pref)) document.documentElement.setAttribute("data-palette", pref);
   else document.documentElement.removeAttribute("data-palette");
+  applyThemeVariant(document.documentElement, themeVariant(pref));
   const iconNode = document.querySelector("#btnTheme .msym");
   if (iconNode) iconNode.innerHTML = iconSvg(actual === "dark" ? "dark_mode" : "light_mode");
   if (persist) { try { localStorage.setItem(THEME_KEY, pref); } catch { /* 忽略 */ } }
@@ -4841,6 +5536,7 @@ try {
 
 let _pwaRefreshPending = false;
 let _pwaBarNotified = false;
+let _pwaDismissedWaiting = null;  // 用户已关闭提示条的 waiting worker
 
 // 温和版更新提示：检测到新版本 SW 已安装待命时，给可点击的更新提示条；
 // 用户点「刷新」才走 SKIP_WAITING → controllerchange → reload，绝不自动刷新。
@@ -4852,6 +5548,8 @@ function notifyNewVersion(reg, attempt) {
     if ((attempt || 0) < 20) setTimeout(() => notifyNewVersion(reg, (attempt || 0) + 1), 400);
     return;
   }
+  // 同一 waiting worker 被用户关闭过就不再骚扰；出现新版本（worker 对象变化）仍会提示。
+  if (waiting === _pwaDismissedWaiting) return;
   _pwaBarNotified = true;
   const bar = el("div", { class: "pwa-update-bar" },
     el("span", { class: "pwa-update-text" }, t("ui.pwa.updateBar")),
@@ -4865,7 +5563,12 @@ function notifyNewVersion(reg, attempt) {
     }, t("ui.pwa.updateRefresh")),
     el("button", {
       class: "pwa-update-close", type: "button", "aria-label": "×",
-      onclick: () => bar.remove(),
+      onclick: () => {
+        // 关闭只重置“已提示”标志；记住这个 waiting 版本，后续新版本仍能弹条。
+        _pwaDismissedWaiting = waiting;
+        _pwaBarNotified = false;
+        bar.remove();
+      },
     }, "×"),
   );
   document.body.append(bar);
@@ -5029,8 +5732,15 @@ function initTopbar() {
 
 // ---- 字库面板（顶栏「字库」下拉）----
 let _fontPanel = null;
+function closeFontPanel() {
+  if (!_fontPanel) return;
+  const closing = _fontPanel; _fontPanel = null;
+  closing._off?.();
+  closing._dismiss?.();
+  exitSurface(closing, () => closing.remove());
+}
 function toggleFontPanel(anchor) {
-  if (_fontPanel) { _fontPanel.remove(); _fontPanel = null; return; }
+  if (_fontPanel) { closeFontPanel(); return; }
   const panel = el("div", { class: "font-panel" });
   const rerender = () => {
     panel.innerHTML = "";
@@ -5049,11 +5759,15 @@ function toggleFontPanel(anchor) {
           : st === "error" ? t("ui.font.retry")
           : t("ui.font.load"));
       btn.addEventListener("click", () => { loadFontPlane(p.id); });
+      const fLabelKey = `ui.font.plane.${p.id}.label`;
+      const fDescKey = `ui.font.plane.${p.id}.desc`;
+      const fLabel = t(fLabelKey);
+      const fDesc = t(fDescKey);
       panel.append(el("div", { class: "font-plane" },
         el("div", { class: "font-plane-info" },
-          el("div", { class: "font-plane-label" }, loc === "en" ? p.labelEn : p.label,
+          el("div", { class: "font-plane-label" }, fLabel !== fLabelKey ? fLabel : (isCnBaseLocale(loc) ? p.label : p.labelEn),
             el("span", { class: "font-plane-size" }, humanSize(p.bytes))),
-          el("div", { class: "font-plane-desc" }, loc === "en" ? p.descEn : p.desc),
+          el("div", { class: "font-plane-desc" }, fDesc !== fDescKey ? fDesc : (isCnBaseLocale(loc) ? p.desc : p.descEn)),
         ),
         btn,
       ));
@@ -5068,15 +5782,16 @@ function toggleFontPanel(anchor) {
   const r = anchor.getBoundingClientRect();
   panel.style.top = (r.bottom + 6) + "px";
   panel.style.right = (window.innerWidth - r.right) + "px";
+  enterSurface(panel, -4);
+  const key = event => { if (event.key === 'Escape') { event.preventDefault(); closeFontPanel(); anchor.focus({ preventScroll: true }); } };
+  panel.addEventListener('keydown', key);
  // 点面板外关闭
   setTimeout(() => {
+    if (_fontPanel !== panel) return;
     const onDoc = (ev) => {
-      if (_fontPanel && !_fontPanel.contains(ev.target)) {
-        _fontPanel._off && _fontPanel._off();
-        _fontPanel.remove(); _fontPanel = null;
-        document.removeEventListener("click", onDoc);
-      }
+      if (_fontPanel === panel && !ev.composedPath().includes(panel) && !anchor.contains(ev.target)) closeFontPanel();
     };
+    panel._dismiss = () => document.removeEventListener('click', onDoc);
     document.addEventListener("click", onDoc);
   }, 0);
 }
@@ -5176,7 +5891,7 @@ function buildSearchIndex() {
   const aliases = eduAliasesSync() || {}; // 科普懒加载未就绪时无别名，索引照建（就绪后清缓存重建）
   const idx = [];
   for (const op of OPS) {
-    if (op.id === "cryptoTryAll") continue; // 虚拟 op 不进搜索
+    if (op.id === "cryptoTryAll") continue;
     const nm = opName(op);
     const ds = opDesc(op);
     const catNameText = catNameById(op.cat);
@@ -5184,7 +5899,7 @@ function buildSearchIndex() {
     const aka = expandAliases([nm, ds, catNameText, ...(aliases[op.id] || [])].join(" "), aliases[op.id] || []);
  // 算法族（）：族显示名 + 档位短名并入可检索文本，让「pgp 加密」「ML-KEM 密钥」
  // 这类「族名+档名」组合词能命中族内 op。family 字段缺失时 famName 为空串，行为同旧。
-    const famName = op.family ? (FAMILY_NAMES[op.family] || "") : "";
+    const famName = op.family ? familyName(op.family) : "";
     let famLbl = "";
     if (op.family && op.familyLabel) {
       const lk = "fam.lbl." + op.familyLabel;
@@ -5198,18 +5913,19 @@ function buildSearchIndex() {
     const hay = [nm, ...aka, ds, op.id, op.cat, catNameText, famName, famLbl, ...pyKeys].join("").toLowerCase();
  // name 保持 op 原名：评分（名称前缀命中）与短名优先 tie-break 不受族名影响，保守零回归；
  // 族显示名只用于结果渲染（r.famName → 「族名 - op名」）与所属族标注。
-    idx.push({ id: op.id, name: nm, desc: ds, cat: op.cat, aka, famName, hay, py: pyKeys });
+    idx.push({ id: op.id, name: nm, desc: ds, cat: op.cat, aka, famName, hay, py: pyKeys, tags: operationTagItems(op) });
   }
   return idx;
 }
 function searchOps(q) {
   if (!_searchIndex) _searchIndex = buildSearchIndex();
+  const tagQuery = splitTagQuery(q);
   // 中英/中数混写断开：图片base64 → 图片 base64；base64解码 → base64 解码。
   // 否则整串会被当成一个 term，与「图片转 Base64」里的空格对不上。
-  const query = q.trim().toLowerCase()
+  const query = tagQuery.text.toLowerCase()
     .replace(/([一-鿿])([a-z0-9])/g, "$1 $2")
     .replace(/([a-z0-9])([一-鿿])/g, "$1 $2");
-  if (!query) return [];
+  if (!query && !tagQuery.tags.length) return [];
  // 支持空格分词：全部词都命中才算（AND）
  // P0：剥离查询中的动作词（「3DES 解密」「JWT 伪造」「base58解码」→ 算法本体）。
  // 动作词不承载算法身份，全库 aka 也不含（BASE_NOTES 历史防泛词滤除），不剥则系统性 0 命中。
@@ -5222,6 +5938,7 @@ function searchOps(q) {
   if (stripped.length) terms = stripped;
   const scored = [];
   for (const e of _searchIndex) {
+    if (!matchesTagQuery(e.tags, tagQuery.tags)) continue;
     let ok = true;
     let score = 0;
     for (const term of terms) {
@@ -5268,6 +5985,7 @@ function initOpSearch() {
   const input = document.getElementById("opSearchInput");
   const panel = document.getElementById("opSearchPanel");
   if (!input || !panel) return;
+  input.title = t('ui.tags.searchHelp');
 
   const closePanel = () => {
     input.setAttribute("aria-expanded", "false");
@@ -5319,10 +6037,11 @@ function initOpSearch() {
       const r = s.e;
       // ：族内 op 结果显示名 =「族显示名 - op名」（命中项据此标注所属族）；非族 op 原名不变
       const dispName = r.famName ? (r.famName + " - " + r.name) : r.name;
-      const item = el("div", { class: "op-search-item", tabindex: "-1", role: "option", id: `opSearchOption${i}`, "aria-selected": "false", "data-idx": String(i), "data-opid": r.id, draggable: "true", title: t("ui.recipe.dragSearchHint"),
+      const item = el("div", { class: "op-search-item", tabindex: "-1", role: "option", id: `opSearchOption${i}`, "aria-selected": "false", "data-idx": String(i), "data-opid": r.id, draggable: getOp(r.id)?.referenceOnly ? "false" : "true", title: getOp(r.id)?.referenceOnly ? "" : t("ui.recipe.dragSearchHint"),
         oncontextmenu: e => showFavoriteMenu(e, { opId: r.id }) },
         el("div", { class: "op-search-item-main" },
           el("span", { class: "op-search-item-name" }, dispName),
+          getOp(r.id)?.tags?.includes('scope:local-python') ? el('span', { class: 'exe-badge python-badge', title: t('ui.op.localPython') }, 'Python') : null,
           el("span", { class: "op-search-item-cat" }, catNameById(r.cat)),
           isFavorite(r.id) ? el("span", { class: "op-search-item-fav", "aria-hidden": "true" }, msym("star")) : null,
         ),
@@ -5330,6 +6049,7 @@ function initOpSearch() {
       );
       // 桌面：HTML5 DnD → 配方链；mousedown 仍点选跳转。
       item.addEventListener("dragstart", (e) => {
+        if (getOp(r.id)?.referenceOnly) { e.preventDefault(); return; }
         if (!e.dataTransfer) return;
         e.dataTransfer.effectAllowed = "copy";
         try { e.dataTransfer.setData("application/x-ebctf-op", r.id); } catch { /* ignore */ }
@@ -5343,7 +6063,7 @@ function initOpSearch() {
       item.addEventListener("dblclick", (e) => recipeOpDoubleClick(e, r.id));
       item.addEventListener("mouseenter", () => { setActive(i); });
       // 触摸：长按 320ms 后拖到配方链；轻触仍选中跳转。
-      attachTouchDragToRecipe(item, () => r.id);
+      if (!getOp(r.id)?.referenceOnly) attachTouchDragToRecipe(item, () => r.id);
       panel.append(item);
     });
     if (results.length > _searchShown) {
@@ -5428,32 +6148,40 @@ function catNameById(catId) {
 // ---- 关于页：顶栏「关于」→ 居中 modal ----
 // 内容：项目名 / 作者(EternalBlaze) / 版本 / op 统计 / 技术栈 / 零外发声明 /
 // GitHub 仓库入口 / 依赖致谢 / 参考项目 / 许可。
-const REPO_URL = "https://github.com/Henglie/EBCTFCodeBox";
+const REPO_URL = "https://github.com/Henglie/EBCrypto";
 // 参考项目：写明引用/借鉴内容与地址。
 const REFERENCE_PROJECTS = [
   {
+    nameKey: "ui.about.refCyberchefName",
     name: "CyberChef（赛博厨师）",
     url: "https://github.com/gchq/CyberChef",
+    borrowKey: "ui.about.refCyberchefNote",
     borrow: "「配方链」线性管道式操作串联的交互范式借鉴自它。",
   },
   {
     name: "dCode",
     url: "https://www.dcode.fr/",
+    borrowKey: "ui.about.refDcodeNote",
     borrow: "1300+ 编码/密码工具清单交叉对照与收录判定源；多算法口径与官方示例对拍基准。",
   },
   {
+    nameKey: "ui.about.refToolsfxName",
     name: "ToolsFx（密码学工具箱）",
     url: "https://github.com/Leon406/ToolsFx",
+    borrowKey: "ui.about.refToolsfxNote",
     borrow: "部分古典/现代密码与哈希算法的纯 JS 实现思路参考自其公开实现。",
   },
   {
     name: "flowforge-crypto",
     url: "https://github.com/marlkiller/flowforge-crypto",
+    borrowKey: "ui.about.refFlowforgeNote",
     borrow: "早期评估过节点式数据流编排，最终选择更轻的线性配方链，此处记录来源。",
   },
   {
+    nameKey: "ui.about.refClipboardName",
     name: "剪贴板里有什么？ (WhatsInYourClipboard)",
     url: "https://github.com/Henglie/WhatsInYourClipboard",
+    borrowKey: "ui.about.refClipboardNote",
     borrow: "同作者的前置工程：剪贴板内容智能分类识别（格式嗅探 + 隐写透视）的思路与本工具的「一键解码」相承。",
   },
 ];
@@ -5476,17 +6204,13 @@ function openAboutLangModal() {
   dialog.append(head, list);
   overlay.append(dialog);
   document.body.append(overlay);
-  const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } };
   const onHash = () => close();
   close = () => {
-    document.removeEventListener("keydown", onKey);
     window.removeEventListener("hashchange", onHash);
-    overlay.remove();
-    try { previousFocus && previousFocus.focus && previousFocus.focus(); } catch { /* ignore */ }
+    closeModalSurface(overlay);
   };
-  document.addEventListener("keydown", onKey);
   window.addEventListener("hashchange", onHash);
-  overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
+  attachModalLifecycle(overlay, { dialog, onClose: close, initialFocus: closeBtn, restoreFocusTo: previousFocus });
   localeCoverage().then((rows) => {
     if (!overlay.isConnected) return;
     const sorted = [...rows].sort((a, b) => {
@@ -5509,7 +6233,8 @@ function renderAbout(host) {
 
  // ① 顶部 logo（软件图标）
   const logo = el("div", { class: "about-logo", "aria-hidden": "true" },
-    el("img", { class: "about-logo-img", src: "public/logo.webp", alt: "", width: "96", height: "96", loading: "lazy" }));
+    el("img", { class: "about-logo-img", src: _licenseBranding.appIcon?.dataUrl || "public/logo.webp", alt: "", width: "96", height: "96", loading: "lazy",
+      onerror: event => { if (event.target.getAttribute('src') !== 'public/logo.webp') event.target.src = 'public/logo.webp'; } }));
 
  // ② 标题（去掉 badges，只留名 + 版本号小字）
   const title = el("div", { class: "about-title" }, appDisplayName() || t("ui.about.appName"));
@@ -5532,6 +6257,8 @@ function renderAbout(host) {
   );
 
   page.append(el("div", { class: "about-hero" }, logo, title, ver, intro, repoBtn, docBtns));
+  if (showLocalQuote(getLocale())) page.append(el('blockquote', { class: 'about-local-quote', lang: 'zh-CN', dir: 'ltr' },
+    el('p', {}, '“' + LOCAL_QUOTE.text + '”'), el('footer', {}, LOCAL_QUOTE.attribution)));
 
  // 通用小节工厂
   const section = (labelKey, ...nodes) => {
@@ -5541,8 +6268,8 @@ function renderAbout(host) {
     return sec;
   };
 
- // op 统计（从 registry 动态取，含 10 大类 + 本地桥细分类）
-  const opCount = OPS.length;
+  // op 统计（从 registry 动态取，含 10 大类 + 本地桥细分类）；虚拟 cryptoTryAll 不计入。
+  const opCount = OPS.filter(isCountedOp).length;
   const catCount = CATEGORIES.filter((c) => c.id !== "home").length;
 
  // ⑤ 技术栈 + 功能规模 + 隐私（键值行）
@@ -5559,10 +6286,12 @@ function renderAbout(host) {
  // ⑥ 参考项目：写明借鉴内容 + 地址
   const refWrap = el("div", { class: "about-refs" });
   for (const r of REFERENCE_PROJECTS) {
+    const rName = r.nameKey ? ((v => v !== r.nameKey ? v : r.name)(t(r.nameKey))) : r.name;
+    const rBorrow = r.borrowKey ? ((v => v !== r.borrowKey ? v : r.borrow)(t(r.borrowKey))) : r.borrow;
     const nameNode = r.url && r.url !== "TODO"
-      ? el("a", { class: "about-ref-name", href: r.url, target: "_blank", rel: "noopener noreferrer" }, r.name)
-      : el("span", { class: "about-ref-name" }, r.name);
-    refWrap.append(el("div", { class: "about-ref" }, nameNode, el("span", { class: "about-ref-note" }, r.borrow)));
+      ? el("a", { class: "about-ref-name", href: r.url, target: "_blank", rel: "noopener noreferrer" }, rName)
+      : el("span", { class: "about-ref-name" }, rName);
+    refWrap.append(el("div", { class: "about-ref" }, nameNode, el("span", { class: "about-ref-note" }, rBorrow)));
   }
   page.append(section("ui.about.refs", refWrap));
 
@@ -5626,7 +6355,7 @@ function renderAbout(host) {
  //  avatar 可选：给了头像即用高亮胶囊（同创始人样式，带圆头像）；noteKey 可选，附贡献说明。
   const OTHER_CONTRIBUTORS = [
     { name: "小布丁", tierKey: "ui.about.tierAuthor", avatar: "public/contributors/xiaobuding.jpg" },
-    { name: "Enze", tierKey: "ui.about.tierContributor", note: String(getLocale()).toLowerCase().startsWith("zh") ? "提出配方链交互优化方案" : "Proposed the recipe-chain interaction improvements" },
+    { name: "Enze", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribEnze" },
     { name: "yy2m1a0", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribY2m1a0" },
     { name: "霍雅", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribHuoya" },
     { name: "0x0off", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contrib0x0off" },
@@ -5635,12 +6364,14 @@ function renderAbout(host) {
     { name: "jluvb", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribJluvb" },
     { name: "smile1110", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribSmile1110" },
     { name: "拉面", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribLamian" },
-    { name: "qinling072", tierKey: "ui.about.tierContributor", note: String(getLocale()).toLowerCase().startsWith("zh") ? "提出补充 OutGuess 等图像隐写算法" : "Proposed adding OutGuess and other image-steganography algorithms" },
-    { name: "cnui6", tierKey: "ui.about.tierContributor", note: String(getLocale()).toLowerCase().startsWith("zh") ? "提出 Rabbit 兼容性修复（Legacy 变体与口令支持）" : "Proposed the Rabbit compatibility fix (Legacy variant + passphrase support)" },
-    { name: "二月犬", tierKey: "ui.about.tierContributor", note: String(getLocale()).toLowerCase().startsWith("zh") ? "提出哦齁编码、哈基米加密与杂鱼密语" : "Suggested the Ohou, Hakimi and Zako meme codecs" },
-    { name: "橙子", tierKey: "ui.about.tierContributor", note: String(getLocale()).toLowerCase().startsWith("zh") ? "提出多个 Misc 逻辑代码修复" : "Proposed multiple Misc logic fixes" },
-    { name: "Tokeii", tierKey: "ui.about.tierContributor", note: String(getLocale()).toLowerCase().startsWith("zh") ? "贡献改版图标，提供各类识别模型权重支持，项目下游优化作者" : "Contributed the redesigned icon and downstream direction suggestions" },
+    { name: "qinling072", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribQinling" },
+    { name: "cnui6", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribCnui6" },
+    { name: "二月犬", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribEryuequan" },
+    { name: "橙子", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribChengzi" },
+    { name: "Tokeii", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribTokeii" },
+    { name: "江北", tierKey: "ui.about.tierFeeder", noteKey: "ui.about.contribJiangbei" },
     { name: "Jason", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribJason" },
+    { name: "星记 (starnotes-xj)", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribStarnotes" },
   ];
   for (const c of OTHER_CONTRIBUTORS) {
     const cap = el("span", { class: c.avatar ? "about-capsule about-capsule-founder" : "about-capsule" });
@@ -5657,7 +6388,7 @@ function renderAbout(host) {
 
  // ⑦.5 授权附加展示项（_license.ext）：全部文本与数据均来自 license.bin，源码不含任何字面量。
  //  无 bin 时 ext 为 null，整体跳过。结构：{ title, img, imgCap, rows:[{icon,label,value,href}] }。
-  const ext = _license.ext || null;
+  const ext = _licenseBranding.ext || null;
   if (ext && typeof ext === "object") {
     const extNodes = [];
     if (ext.img) {
@@ -5713,7 +6444,7 @@ function renderAbout(host) {
     );
   const licNodes = [];
   if (licVerified) {
-    licNodes.push(pill("verified", t("ui.about.regVerified"), _license.licensedTo || null));
+    licNodes.push(pill("verified", t("ui.about.regToLabel"), _license.licensedTo || null));
     if (_license.source) licNodes.push(pill("source", t("ui.about.regFromLabel"), _license.source));
     if (_license.issuedAt) {
       const d = new Date(_license.issuedAt);
@@ -5724,6 +6455,27 @@ function renderAbout(host) {
   } else {
     licNodes.push(pill("oss", t("ui.about.regSourceGithub"), null));
   }
+  const copyLicenseText = async (value) => {
+    try { await navigator.clipboard.writeText(value); toast(t("ui.about.keyCopied")); }
+    catch { /* The selectable value remains available for manual copying. */ }
+  };
+  const keyRow = (label, value, button) => el("div", { class: "about-key-item" },
+    el("div", { class: "about-public-key-label" }, t(label)),
+    el("div", { class: "about-key-line" }, value, button),
+  );
+  const fpNode = el("code", { class: "about-public-key-value about-public-key-fp", dir: "ltr", "aria-live": "polite" }, t("ui.about.fingerprintPending"));
+  const fpButton = el("button", { type: "button", class: "chip-btn about-key-copy",
+    onclick: () => copyLicenseText(fpNode.textContent) }, t("ui.about.copyFingerprint"));
+  fpButton.disabled = true;
+  licensePublicKeyFingerprint().then((fp) => {
+    fpNode.textContent = fp;
+    fpButton.disabled = false;
+  }).catch(() => { fpNode.textContent = t("ui.about.fingerprintUnavailable"); });
+  licNodes.push(el("div", { class: "about-public-key" },
+    keyRow("ui.about.publicKey", el("code", { class: "about-public-key-value", dir: "ltr" }, PUBLIC_KEY_B64),
+      el("button", { type: "button", class: "chip-btn about-key-copy", onclick: () => copyLicenseText(PUBLIC_KEY_B64) }, t("ui.about.copyPublicKey"))),
+    keyRow("ui.about.fingerprint", fpNode, fpButton),
+  ));
   page.append(section("ui.about.regTitle", ...licNodes));
 
  // 天珩字库版权与修改声明（作者沈天珩本人要求，法律硬约束）
@@ -5760,6 +6512,13 @@ function applyStaticI18n() {
   const set = (sel, txt) => { const n = document.querySelector(sel); if (n) n.textContent = txt; };
   const brandName = appDisplayName() || t("ui.brand.title"); // 授权 appName 覆盖（未声明用内置名）
   set(".brand-title", brandName);
+  const brandIcon = document.querySelector('.brand-icon');
+  if (brandIcon) {
+    const fallback = 'public/icons/app-icon-192.png';
+    brandIcon.src = _licenseBranding.appIcon?.dataUrl || fallback;
+    brandIcon.onerror = () => { if (brandIcon.getAttribute('src') !== fallback) brandIcon.src = fallback; };
+  }
+  refreshManifestBranding(getLocale(), _license);
   document.title = brandName;
   set("#btnUpdate .icon-btn-label", t("ui.topbar.update"));
   set("#btnLang .icon-btn-label", t("ui.topbar.lang"));
@@ -5782,6 +6541,11 @@ function applyStaticI18n() {
   setAttr("#btnTheme", "title", t("ui.topbar.theme"));
   setAttr("#btnLang", "title", t("ui.topbar.lang"));
   setAttr("#btnFont", "title", t("ui.env.btn"));
+  setAttr("#btnAbout", "title", t("ui.about.btn"));
+  setAttr("#btnAbout", "aria-label", t("ui.about.btn"));
+  setAttr("#btnPlugins", "title", t("ui.plugin.title"));
+  setAttr("#btnPlugins", "aria-label", t("ui.plugin.title"));
+  setAttr("#navResizer", "title", t("ui.topbar.navResizer"));
   setAttr("#btnAllOps", "title", allOpsLabel());
   setAttr("#btnAllOps", "aria-label", allOpsLabel());
   setAttr("#btnMoreActions", "title", t("ui.topbar.more"));
@@ -5792,13 +6556,15 @@ function applyStaticI18n() {
   refreshMobileDrawerLabels();
 }
 
-// 语言切换 → 全量重渲染（顶栏静态文案 + 导航 + 当前工作区）。
-// 切到英文时懒加载英文科普层（首次 import，后续缓存）。
+// Late education data updates only its own card, preserving editors, current
+// control focus and in-flight work after the selected interface is ready.
+function loadEnglishEducation() {
+  import('./core/eduContent.en.js').then(() => {
+    if (!isCnBaseLocale(getLocale()) && state.view === 'op' && _wsOpId === state.opId) renderEduCard(state.opId);
+  }).catch(e => console.warn('[edu-en] 英文科普层加载失败，回落中文科普：', e));
+}
 onLocaleChange((loc) => {
-  if (loc === "en") {
- // 英文科普层懒加载完成后再补一次渲染——否则本次切换的当前页 edu 因先渲染后注册而临时回落中文（P1 修复时实证的既有竞态）
-    import("./core/eduContent.en.js").then(() => renderWorkspace()).catch((e) => console.warn("[edu-en] 英文科普层加载失败，回落中文科普：", e)); // ：此静默曾掩盖 P1（分片语法错全包回落），保留回落行为只加可见性
-  }
+  if (!isCnBaseLocale(loc)) loadEnglishEducation();
   applyStaticI18n();
   renderNav();
   renderWorkspace();
@@ -5854,14 +6620,17 @@ function initNavResizer() {
 // ============ 启动 ============
 // 应用内减动效开关（默认关＝动画照常；localStorage 'ebctf.reduceMotion'='1' 开启）。
 // 必须在任何渲染前落类，保证首屏动画策略一致。OS 偏好不再自动接管（产品负责人 2026-09-09 指示）。
-if (localStorage.getItem("ebctf.reduceMotion") === "1") {
-  document.documentElement.classList.add("reduce-motion");
-}
+try {
+  if (localStorage.getItem("ebctf.reduceMotion") === "1") {
+    document.documentElement.classList.add("reduce-motion");
+  }
+} catch { /* storage 被禁：默认不开启减动效，不白屏 */ }
 initPwa();
-// 加载屏遮白屏。模块顶层 import 已完成才执行到这，故进度从「初始化界面」起步。
-setLoadingProgress(60, "ui.loading.ui");
+prepareContentFont();
+// Resolve only the selected interface dictionary alongside draft restoration.
+// Optional education data remains outside the interactive startup boundary.
+const [, initialLocale] = await Promise.all([workspaceDrafts.ready, initLocale()]);
 applyStaticI18n();
-await workspaceDrafts.ready;
 initTopbar();
 initNavResizer();
 // 窄屏边界交叉时重渲导航：桌面 rail 态与窄屏完整抽屉态随视口宽度切换（navRail()），
@@ -5884,31 +6653,23 @@ _appBootReady = true;
 applyRoute();
 // 授权：异步读 license.bin 验签，写回 _license；若当前在关于页则重渲染以显示授权信息。
 // fire-and-forget，不阻塞启动。未读到 / 验签失败时 _license 保持开源自编译默认。
-loadLicense().then((lic) => {
+loadLicense().then(async (lic) => {
   if (lic) _license = lic;
+  _licenseBranding = await prepareLicenseBranding(_license);
   if (state.view === "about") renderWorkspace();
  // 授权自带自定义软件名时刷新顶栏品牌与页面标题（启动时 license 已按内置名渲染过一遍）
   if (appDisplayName()) applyStaticI18n();
 }).catch(() => { /* 读取失败静默留开源默认 */ });
+clearTimeout(startupLoadingTimer);
 setLoadingProgress(100, "ui.loading.ready");
 hideLoadingScreen();
 // 首屏就绪后闲时预载热点批（CTF_HOT 命中源文件，不占首屏带宽）
 preloadIdle([...CTF_HOT].map(HOT_FILE_OF).filter(Boolean));
 // 空闲预热英文表（en 已改按需加载，不进主 bundle）：双语对照注解数秒内就绪。
 warmEnglish();
-// 持久化语言若是懒加载语言（非 zh）：首屏先用 zh 回退渲染，字典异步拉到后重渲染。
-// fire-and-forget，绝不阻塞启动（顶层 await 会中断后续按钮绑定，故不用）。
-// ⚠ 英文科普层必须在这里补载：它原先只在 onLocaleChange 里 import，而初始加载不触发该回调
-//   → 英文用户每次刷新都会看到中文科普（2026-10-11 实测：`ebctf_locale=en` 刷新后 rsaSign 科普仍为中文）。
-//   补上后与「切到英文」路径同口径：先等科普层注册完，再重渲染，避免先渲染后注册的竞态。
-initLocale().then(async (loc) => {
-  if (loc === "en") {
-    try { await import("./core/eduContent.en.js"); } catch (e) { console.warn("[edu-en] 英文科普层加载失败，回落中文科普：", e); }
-  }
-  if (loc && loc !== "zh") { applyStaticI18n(); renderNav(); renderWorkspace(); }
-}).catch(() => { /* 语言包加载失败静默留 zh 回退 */ });
+if (!isCnBaseLocale(initialLocale)) loadEnglishEducation();
 function HOT_FILE_OF(id) { return OP_FILE_MAP[id]; } // 热点 op → 源文件
-// 区分本地版 vs 服务器版。判据 = bridge 是否在线（通用点我启动.py 本地部署会同进程自启桥）。
+// 区分本地版 vs 服务器版。判据 = bridge 是否在线（GenericStart.py 本地部署会同进程自启桥）。
 // 本地版：桥在 → 页面加载完后后台渐进拉全量天珩 4 平面（补冷僻字，不阻塞首屏）。
 // 服务器版：桥不在 → 只留首屏子集，全量 31MB 不自动拉（省带宽/加速首屏），留环境面板手动加载。
 // ---------- M3 动态取色（种子色 → tonal 语义变量，本地纯计算零外发）----------
@@ -6051,6 +6812,13 @@ async function restorePlugins() {
  // 内置参考插件（默认不启用，用户在插件面板可一键启用；此处只登记免 URL 供恢复）
     builtins["hello-cipher"] = await import("./plugin/examples/hello-cipher/index.js");
     host.onPluginsChange(() => {
+      _searchIndex = null;
+      const match = location.hash.match(/^#\/op\/(.+)$/);
+      if (match) {
+        const id = decodeURIComponent(match[1]), op = getOp(id);
+        if ((op && (state.view !== 'op' || state.opId !== (op.__aliasOf?.id || op.id)))
+          || (!op && state.view === 'op')) { applyRoute(); return; }
+      }
       try { renderNav(); } catch { /* 忽略 */ }
       if (state.view === "all") { try { renderWorkspace(); } catch { /* 忽略 */ } }
     });

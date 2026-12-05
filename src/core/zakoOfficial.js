@@ -22,6 +22,7 @@
  * 纯逻辑，零 DOM；依赖 WebCrypto（浏览器 / Node 18+）与 compress.js 的 gzip 流。
  */
 import { register } from "./registry.js";
+import { randomBytes as randBytes } from "./randSource.js";
 import { streamCompress, streamDecompress } from "./compress.js";
 import { decodeUtf8Lossless, finishBytesDecode, b64ToBytes } from "./bytesIo.js";
 import { ZI, QI, SCENES, EA, HI, UI, WI, JI } from "./zakoOfficialData.js";
@@ -73,16 +74,6 @@ function concatBytes(...arrs) {
   const out = new Uint8Array(total);
   let off = 0;
   for (const a of arrs) { out.set(a, off); off += a.length; }
-  return out;
-}
-
-function randBytes(n) {
-  const c = globalThis.crypto;
-  if (!c || typeof c.getRandomValues !== "function") {
-    throw new Error("当前环境缺少 crypto.getRandomValues，无法生成盐/IV");
-  }
-  const out = new Uint8Array(n);
-  c.getRandomValues(out);
   return out;
 }
 
@@ -323,6 +314,10 @@ async function zakoOfficialDecode(text, p = {}) {
 
 register({
   id: "zakoMystery",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","domain:steganography","purpose:confidentiality","data:text"],
   cat: "cn",
   name: "杂鱼密语（官方版）",
   desc: "完整复刻 zako.yhgf.top 闭源算法：PBKDF2-SHA256（6万/18万/42万/80万次）+ AES-256-GCM，16B 盐 + 12B IV，密文逐字节藏进不可见变体选择器（U+FE00–FE0F / U+E0100–E01EF），可见杂鱼对话按 payload 哈希从官网场景/人设/方言词表生成。支持 ZK2/ZK3/ZK4/ZK5 头部、gzip 与旧版 V5 可见模板解码；默认密钥为官网公开值，仅体验/CTF 用",

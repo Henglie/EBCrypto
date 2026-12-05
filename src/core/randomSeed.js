@@ -27,7 +27,11 @@ function bytesToB64(b) {
 }
 
 register({
-  id: "randomSeed", cat: "radix", name: "随机种子生成",
+  id: "randomSeed",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"generateBytes"},
+  tags: ["domain:cryptography","purpose:key-generation","data:bytes"], cat: "radix", name: "随机种子生成",
   desc: "crypto CSPRNG 生成随机字节（hex/base64）",
   params: [
     { key: "length", label: "字节数", type: "number", default: 16, placeholder: "1..4096 字节" },

@@ -308,7 +308,11 @@ function byteArithDecodeOp(bytes, op, key, keyAlign) {
 
 // 1. bitReverse（自逆变换）
 register({
-  id: "bitReverse", cat: "radix", name: "位反转",
+  id: "bitReverse",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "radix", name: "位反转",
   desc: "每字节 8 位镜像翻转（bit 0↔7, 1↔6...）。encode: 文本→Hex；decode: Hex→文本。自逆变换。",
   params: [],
   encode: (t) => bytesToHex(bitReverseBytes(strToBytes(t))),
@@ -333,18 +337,18 @@ register({
   params: [
     { key: "opMode", label: "模式", type: "select", default: "rotate", options: [
       { value: "rotate", label: "循环移位（原有模式）" },
-      { value: "shiftLeft", label: "Bit shift left" },
-      { value: "shiftRight", label: "Bit shift right" },
+      { value: "shiftLeft", label: "左移", labelKey: "op.bitRotate.param.shiftLeft" },
+      { value: "shiftRight", label: "右移", labelKey: "op.bitRotate.param.shiftRight" },
     ] },
     { key: "dir", label: "方向（rotate）", type: "select", default: "left", options: [
       { value: "left", label: "循环左移" },
       { value: "right", label: "循环右移" },
     ] },
     { key: "bits", label: "位数（1-7）", type: "number", default: 1 },
-    { key: "carryThrough", label: "Carry through（跨字节 carry）", type: "bool", default: false },
-    { key: "shiftType", label: "右移类型（shiftRight）", type: "select", default: "logical", options: [
-      { value: "logical", label: "Logical shift" },
-      { value: "arithmetic", label: "Arithmetic shift" },
+    { key: "carryThrough", label: "进位贯穿（跨字节进位）", labelKey: "op.bitRotate.param.carryThrough", type: "bool", default: false },
+    { key: "shiftType", label: "右移类型", labelKey: "op.bitRotate.param.shiftType", type: "select", default: "logical", options: [
+      { value: "logical", label: "逻辑右移", labelKey: "op.bitRotate.param.logicalShift" },
+      { value: "arithmetic", label: "算术右移", labelKey: "op.bitRotate.param.arithmeticShift" },
     ] },
   ],
   encode: (t, p) => {
@@ -374,7 +378,11 @@ register({
 // mode=text（默认）：文本↔Hex，encode 文本→Hex，decode Hex→文本。
 // mode=hex：Hex↔Hex 端序交换（复刻旧 endianSwap），encode/decode 均自逆，带整组长度校验。
 register({
-  id: "byteSwap", cat: "radix", name: "字节序反转",
+  id: "byteSwap",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "radix", name: "字节序反转",
   acceptsBytes: true,
   desc: "按 2/4/8 字节分组反转字节顺序（大小端转换，自逆）。文本模式: 文本↔Hex；Hex 模式: Hex↔Hex（大小端互转，长度须为组的整数倍）。",
   params: [
@@ -432,7 +440,11 @@ register({
 
 // 5. bitPlaneExtract（run 单向，有损提取）
 register({
-  id: "bitPlaneExtract", cat: "radix", name: "位平面提取",
+  id: "bitPlaneExtract",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"extract"},
+  tags: ["domain:information","purpose:analysis","data:bytes"], cat: "radix", name: "位平面提取",
   desc: "抽取每字节指定位组成比特串（k=0 LSB .. 7 MSB）。有损单向。默认输出全部 8 个位平面。",
   params: [
     { key: "plane", label: "位平面", type: "select", default: "all", options: [
@@ -469,7 +481,11 @@ register({
 // 输出 8 位十六进制哈希值（32 位无符号）。
 // 注：单向不可逆；bitRotate（字节级）已覆盖循环移位，本 op 是 32 位哈希专用。
 register({
-  id: "ror13Hash", cat: "modern", name: "ROR13 API 哈希",
+  id: "ror13Hash",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"], cat: "modern", name: "ROR13 API 哈希",
   desc: "PE 恶意软件 API 哈希（32 位循环右移 13 累加）。对输入逐字节累加 + ROR 13，输出 8 位 hex 哈希。单向不可逆。常见 API 权威向量: LoadLibraryA=0xEC0E4E8E、GetProcAddress=0x7C0DFCAA。",
   params: [
     { key: "case", label: "大小写", type: "select", default: "asis",
@@ -515,8 +531,8 @@ register({
         { value: "add", label: "加 (x + key)" },
         { value: "sub", label: "减 (x - key)" },
         { value: "mul", label: "乘 (x * key)" },
-        { value: "and", label: "AND (x & key)" },
-        { value: "or", label: "OR (x | key)" },
+        { value: "and", label: "AND（x & key）", labelKey: "op.byteArith.param.and" },
+        { value: "or", label: "OR（x | key）", labelKey: "op.byteArith.param.or" },
         { value: "not", label: "NOT (~x，忽略 key)" },
       ] },
     { key: "key", label: "key 单字节（Decimal 且 keyText 留空时生效，0-255）", type: "number", default: 1 },
@@ -548,7 +564,11 @@ function byteReverseBytes(bytes) {
   return out;
 }
 register({
-  id: "byteReverse", cat: "radix", name: "整串字节倒序",
+  id: "byteReverse",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "radix", name: "整串字节倒序",
   acceptsBytes: true,
   desc: "整个字节流首尾倒序（File-Reverse，区别于 byteSwap 定长分组端序反转）。文本模式: 文本→倒序字节 Hex；Hex 模式: Hex↔Hex 整串倒序（自逆）。",
   params: [
@@ -556,11 +576,11 @@ register({
       { value: "text", label: "文本 → 倒序 Hex" },
       { value: "hex", label: "Hex ↔ Hex（整串倒序，自逆）" },
     ] },
-    { key: "by", label: "By（Byte / Character / Line）", type: "select", default: "byte",
+    { key: "by", label: "倒序单位（字节 / 字符 / 行）", labelKey: "op.byteReverse.param.by", type: "select", default: "byte",
       options: [
-        { value: "byte", label: "Byte" },
-        { value: "character", label: "Character" },
-        { value: "line", label: "Line" },
+        { value: "byte", label: "字节", labelKey: "op.byteReverse.param.by.byte" },
+        { value: "character", label: "字符", labelKey: "op.byteReverse.param.by.character" },
+        { value: "line", label: "行", labelKey: "op.byteReverse.param.by.line" },
       ] },
   ],
   encode: (t, p) => {

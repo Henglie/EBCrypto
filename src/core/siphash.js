@@ -160,6 +160,11 @@ function siphashRun(text, p = {}) {
 
 register({
   id: "siphash",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:digest"],
+
   cat: "hash",
   name: "SipHash-2-4 / 1-3",
   desc: "SipHash 键控 64 位 PRF/MAC（Aumasson-Bernstein 2012）：哈希表抗碰撞标准（Python/Rust 等运行时用）。16 字节密钥，输出 64 位。支持 SipHash-2-4（默认）与 SipHash-1-3。",

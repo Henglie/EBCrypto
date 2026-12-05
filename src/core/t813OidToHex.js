@@ -9,6 +9,10 @@ import { encodeBase128, bytesToHexLower } from "./t813Common.js";
 
 register({
   id: "oidToHex",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"run":"encode"},
+  tags: ["domain:encoding","data:text"],
   cat: "asym",
   name: "对象标识符 → 十六进制",
   desc: "把点分十进制 OID 编码为 ASN.1 内容字节的十六进制（首段 40*X+Y + base-128 varint）。依据 ITU-T X.690 §8.19",

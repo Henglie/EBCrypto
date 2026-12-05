@@ -3,7 +3,8 @@
  *
  * 科普卡里带数学公式（RSA 的 c=mᵉ mod n、仿射 ax+b、连分数等）。KaTeX 体积不小
  * （min.js 260KB + css + 字体），但科普卡只在用户点进某个 op 页时才可能出现
- * 首屏不需要——所以懒加载：第一次要渲染公式时才动态插入本地 <script>/<link>。
+ * 脚本和实际使用的公式字体按需加载。字体声明随页面样式提前解析，
+ * 避免恢复长文本后新增 @font-face 触发整页重复排版。
  *
  * 零外发：全部资源指向本地 public/vendor/katex/（随包分发，等同天珩字库），绝不挂 CDN。
  * 缺失降级：若 public/vendor/katex/ 不存在（用户没放 dist），renderMath 回退为
@@ -23,7 +24,7 @@ const JS_SRC = KATEX_BASE + "katex.min.js";
 let _loadPromise = null;   // 单例：多处并发调用只加载一次
 let _available = null;     // null=未知 / true=已就绪 / false=缺失降级
 
-/** 动态插入 <link>（幂等）。 */
+/** 主页面已有样式；独立使用渲染器时补齐 <link>。 */
 function ensureCss() {
   if (document.querySelector('link[data-katex]')) return;
   const link = document.createElement("link");

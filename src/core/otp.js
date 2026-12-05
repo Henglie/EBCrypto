@@ -117,7 +117,12 @@ const ALGO_OPTIONS = [
 
 // ============ 注册 ============
 register({
-  id: "hotp", cat: "modern", name: "HOTP",
+  id: "hotp",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"generate"},
+  tags: ["domain:cryptography","purpose:authentication"], cat: "modern", name: "HOTP",
+  ioPresentation: { version: 1, input: { run: { owner: 'operation', parameter: 'format', defaultView: 'text' } } },
   desc: "HOTP 计数器一次性密码（RFC 4226，input=密钥；HMAC + 动态截断）",
   params: [
     { key: "format", label: "密钥格式", type: "select", default: "base32", options: FORMAT_OPTIONS },
@@ -129,7 +134,12 @@ register({
 });
 
 register({
-  id: "totp", cat: "modern", name: "TOTP",
+  id: "totp",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"generate"},
+  tags: ["domain:cryptography","purpose:authentication"], cat: "modern", name: "TOTP",
+  ioPresentation: { version: 1, input: { run: { owner: 'operation', parameter: 'format', defaultView: 'text' } } },
   desc: "TOTP 时间一次性密码（RFC 6238，input=密钥；time=0 用当前时间）",
   params: [
     { key: "format", label: "密钥格式", type: "select", default: "base32", options: FORMAT_OPTIONS },

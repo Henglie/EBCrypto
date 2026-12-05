@@ -517,6 +517,11 @@ function bitsToOutput(bits, p) {
 
 register({
   id: "manchester",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"],
+
   acceptsBytes: true,
   cat: "fancy",
   name: "曼彻斯特编码",
@@ -538,6 +543,11 @@ register({
 
 register({
   id: "diffManchester",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"],
+
   acceptsBytes: true,
   cat: "fancy",
   name: "差分曼彻斯特编码",
@@ -560,6 +570,11 @@ register({
 
 register({
   id: "nrzi",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"],
+
   acceptsBytes: true,
   cat: "fancy",
   name: "NRZI 编码",
@@ -582,6 +597,11 @@ register({
 
 register({
   id: "miller",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"],
+
   acceptsBytes: true,
   cat: "fancy",
   name: "密勒码",
@@ -604,6 +624,11 @@ register({
 
 register({
   id: "fourB5B",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"],
+
   acceptsBytes: true,
   cat: "fancy",
   name: "4B5B 编码",
@@ -627,6 +652,11 @@ register({
 
 register({
   id: "pwmPpm",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"],
+
   acceptsBytes: true,
   cat: "fancy",
   name: "PWM/PPM 脉冲调制",

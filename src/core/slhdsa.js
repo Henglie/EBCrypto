@@ -852,6 +852,11 @@ function rawBytesOrNull(p, text) {
 
 register({
   id: "slhdsaKeyGen",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"generateKeyPair"},
+  tags: ["domain:post-quantum","math:hash-based","purpose:key-generation"],
+
   family: "slhdsa", familyLabel: "keygen",
   cat: "asym",
   name: "SLH-DSA 密钥生成",
@@ -882,6 +887,11 @@ register({
 
 register({
   id: "slhdsaSign",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"sign"},
+  tags: ["domain:post-quantum","math:hash-based","purpose:authentication"],
+
   acceptsBytes: true,
   family: "slhdsa", familyLabel: "sign",
   cat: "asym",
@@ -926,6 +936,11 @@ register({
 
 register({
   id: "slhdsaVerify",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"verify"},
+  tags: ["domain:post-quantum","math:hash-based","purpose:authentication"],
+
   acceptsBytes: true,
   family: "slhdsa", familyLabel: "verify",
   cat: "asym",

@@ -230,7 +230,11 @@ const FORMAT_OPTIONS = [
 const KEY_SELECT_OPTIONS = KEY_OPTIONS.map(function (k) { return { value: k, label: k + " 大调" }; });
 
 register({
-  id: "musicNotation", cat: "fancy", name: "音乐记号互转",
+  id: "musicNotation",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "音乐记号互转",
   desc: "音名(C4)/MIDI(60)/简谱(1)/唱名(do) 四向互转。支持 15 个大调调号，A4=440Hz。encode=from→to，decode=to→from",
   params: [
     { key: "from", label: "源格式", type: "select", default: "auto", options: FORMAT_OPTIONS },
@@ -244,7 +248,11 @@ register({
 
 // ============ 注册 op：musicInfo（音符全息信息，单向 run） ============
 register({
-  id: "musicInfo", cat: "fancy", name: "音符全息信息",
+  id: "musicInfo",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"calculate"},
+  tags: ["domain:analysis","data:text"], cat: "fancy", name: "音符全息信息",
   desc: "输入音名/MIDI/简谱/唱名，输出全部四种格式 + 频率 + 八度 + 半音偏移",
   params: [
     { key: "key", label: "调号", type: "select", default: "C", options: KEY_SELECT_OPTIONS },

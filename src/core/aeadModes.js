@@ -306,6 +306,10 @@ function aeadDecode(text, p = {}) {
 
 register({
   id: "chacha20Poly1305",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"],
   cat: "modern",
   name: "ChaCha20-Poly1305 AEAD",
   desc: "RFC 8439 AEAD_CHACHA20_POLY1305：key 32B / nonce 12B / aad 均为 hex；明文可选 UTF-8 文本或 hex，加密输出 hex（密文‖16B tag，未加分隔）；解密可直接吃该 hex 或另填 tag，tag 不符立即报错。RFC 8439 §2.8.2 官方向量校验通过。",
@@ -337,6 +341,10 @@ function poly1305Run(text, p = {}) {
 
 register({
   id: "poly1305",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"sign"},
+  tags: ["domain:cryptography","purpose:integrity"],
   cat: "hash",
   name: "Poly1305 MAC",
   desc: "RFC 8439 §2.5 Poly1305 一次性认证码：key 为 32B hex（前 16B 是 r，后 16B 是 s），消息可选 UTF-8 文本或 hex，输出 16B tag 的 hex。key 与 nonce/消息必须一次性使用；RFC 8439 §2.5.2 官方向量校验通过。",
@@ -361,6 +369,10 @@ function ghashRun(text, p = {}) {
 
 register({
   id: "ghash",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"sign"},
+  tags: ["domain:cryptography","purpose:integrity"],
   cat: "hash",
   name: "GHASH（GCM 认证哈希）",
   desc: "NIST SP 800-38D §6.4 的 GHASH：输入 H（16B hex）、AAD（hex，可空）、密文（主输入 hex），输出 16B 认证块的 hex。GCM 的最终 tag = GHASH ⊕ E_K(J0)，本 op 只算 GHASH 本身；NIST GCM Test Case 2/4 官方向量校验通过。",
@@ -426,6 +438,10 @@ function nonceReuseRun(text, p = {}) {
 
 register({
   id: "aeadNonceReuse",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography","purpose:analysis"],
   cat: "crypto",
   name: "AEAD nonce 重用（ChaCha20-Poly1305）",
   desc: "同一 key+nonce 下两条 ChaCha20-Poly1305 密文的已知明文攻击：主输入粘贴两组密文 hex（换行/竖线/逗号分隔，默认各含末尾 16B tag），再填其中一侧明文，即可恢复 ChaCha20 密钥流并解出另一侧明文；默认验证两条 tag。范围仅限 ChaCha20-Poly1305 的 keystream 重用，不含 GCM forbidden attack。",

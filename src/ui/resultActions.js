@@ -15,6 +15,8 @@
 
 import { classifyResult, sanitizeOpenUrl } from "../core/resultTypes.js";
 import { icon as iconSvg } from "./icons.js";
+import { writeClipboardText } from './clipboard.js';
+import { runControlAction } from './controlFeedback.js';
 
 const STYLE_ID = "ra-style";
 const PENDING_MS = 8000;
@@ -71,10 +73,13 @@ const UI_TEXT = {
 };
 
 function normalizeLocale(locale) {
-  if (typeof locale === "string") return /^en/i.test(locale) ? "en" : "zh";
+  if (typeof locale === "string") return /^(zh|bo|ug|za-Latn|mn-Mong)/i.test(locale) ? "zh" : "en";
+  if (typeof window !== "undefined" && typeof window.__ebctfIsCnBase === "function") {
+    return window.__ebctfIsCnBase() ? "zh" : "en";
+  }
   if (typeof document !== "undefined") {
     const lang = (document.documentElement && document.documentElement.lang) || "";
-    if (/^en/i.test(lang)) return "en";
+    if (!/^(zh|bo|ug|za-Latn|mn-Mong)/i.test(lang)) return "en";
   }
   return "zh";
 }
@@ -155,6 +160,7 @@ function hintTitle(result, hint) {
 
 function makeIcon(name) {
   const span = document.createElement("span");
+  span.setAttribute('data-control-icon', '');
   span.className = "ra-ico";
   span.setAttribute("aria-hidden", "true");
   try { span.innerHTML = iconSvg(name); } catch { /* keep empty */ }
@@ -177,25 +183,6 @@ function makeButton(action) {
   if (action.payload && action.payload.sensitive) btn.classList.add("ra-sensitive");
   if (isNetworkAction(action)) btn.classList.add("ra-network");
   return btn;
-}
-
-async function writeClipboard(text) {
-  const value = String(text == null ? "" : text);
-  if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-    try { await navigator.clipboard.writeText(value); return true; } catch { /* fall through */ }
-  }
-  if (typeof document === "undefined") return false;
-  const ta = document.createElement("textarea");
-  ta.value = value;
-  ta.setAttribute("readonly", "");
-  ta.style.cssText = "position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0";
-  document.body.appendChild(ta);
-  ta.select();
-  let ok = false;
-  try { ok = typeof document.execCommand === "function" && document.execCommand("copy"); } catch { ok = false; }
-  ta.remove();
-  if (!ok) throw new Error("clipboard-unavailable");
-  return true;
 }
 
 function openExternal(url) {
@@ -309,15 +296,14 @@ export function renderResultActions(container, text, options = {}) {
   async function handleCopy(btn, action) {
     const payload = action.payload || {};
     const value = typeof payload.text === "string" ? payload.text : "";
-    let copied = false;
-    if (options.copy !== false) {
-      try { copied = await writeClipboard(value); } catch { copied = false; }
-    }
-    if (typeof options.onCopy === "function") {
-      try { await options.onCopy(payload, action, result); } catch { /* host callback errors stay silent */ }
-    }
+    const copied = await runControlAction(btn, async () => {
+      if (options.copy !== false) await writeClipboardText(value);
+      if (typeof options.onCopy === 'function') await options.onCopy(payload, action, result);
+      else if (options.copy === false) return false;
+    });
+    if (!btn.isConnected) return;
     if (copied) flash(btn, t.copied, "ra-copied");
-    else if (options.copy !== false && typeof options.onCopy !== "function") flash(btn, t.copyFailed, "ra-error");
+    else flash(btn, t.copyFailed, "ra-error");
   }
 
   async function handleOpen(btn, action) {

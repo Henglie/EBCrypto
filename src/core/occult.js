@@ -125,7 +125,11 @@ function occultDecode(text, alphabet) {
 }
 
 register({
-  id: "occult", cat: "fancy", name: "神秘学字母四件",
+  id: "occult",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "神秘学字母四件",
   desc: "theban 档：巫师字母 24 符（J→I、V/W→U 合并，词尾 . 保留，文本 token=字母，图形层见 dCode）；lunaire 档：Katz 月相字母（Ñ→N，27 槽）；celestial/malachim 档：Agrippa 天使/玛拉基字母——拉丁↔希伯来转写（ג=C/G ו=F/U/V/W י=I/J/Y 收敛，X 无对应报错，ט/ס/צ 报错）；CELESTIAL→גהלהשתיאל",
   params: [
     { key: "alphabet", label: "字母表", type: "select", default: "theban",

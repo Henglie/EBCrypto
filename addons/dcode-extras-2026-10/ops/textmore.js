@@ -80,7 +80,7 @@ export const OPS = [
     id: "dcode-extras-2026-10/txt-numwords-en", cat: CAT,
     name: "英文数词（Numbers to Words）",
     desc: "整数 ↔ 英文数词（美式短级制，无 and：123 = one hundred twenty-three；10^15 以下）；encode=数字→词，decode=词→数字，可逆",
-    params: [{ key: "dir", label: "方向", type: "select", default: "to", options: [{ value: "to", label: "数字→英文" }, { value: "from", label: "英文→数字" }] }],
+    params: [],
     encode(text) { return toEnglishWords(big(text) ?? (() => { throw new Error("需要整数"); })()); },
     decode(text) { return fromEnglishWords(text); },
   },

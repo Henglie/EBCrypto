@@ -40,17 +40,12 @@ import {
   iroot,
 } from "./rsatool.js";
 import { lllReduce } from "./lllAttack.js";
+import { modPow as fastModPow } from "./primeGen.js"; // 共享 Montgomery+窗口快路径
 
 // ============ 通用工具 ============
 function modPow(base, exp, mod) {
-  base = ((base % mod) + mod) % mod;
-  let result = 1n;
-  while (exp > 0n) {
-    if (exp & 1n) result = (result * base) % mod;
-    base = (base * base) % mod;
-    exp >>= 1n;
-  }
-  return result;
+  if (mod === 1n) return exp > 0n ? 0n : 1n; // 保留原边界语义
+  return fastModPow(base, exp, mod); // 底数归一化 / 负指数返回 1 与原实现一致
 }
 
 function modInverse(a, m) {
@@ -1064,7 +1059,12 @@ function runBonehDurfee(text, p) {
 
 // ============ 注册 ============
 register({
-  id: "rsaDpDqLeak", family: "rsaatk", familyLabel: "dpdq", cat: "crypto", name: "RSA dp/dq 泄露求 d",
+  id: "rsaDpDqLeak",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography"],
+  family: "rsaatk", familyLabel: "dpdq", cat: "crypto", name: "RSA dp/dq 泄露求 d",
   desc: "已知 e, n, dp(=d mod p-1) → 分解 n 求 d；可选 dq 验证（参数框填 e/n/dp，十进制，dq 可选；主输入框不再使用）",
   params: [
     { key: "e", label: "公钥指数 e", type: "text", default: "", placeholder: "十进制公钥指数" },
@@ -1103,7 +1103,12 @@ register({
 });
 
 register({
-  id: "rsaCoppersmith", family: "rsaatk", familyLabel: "coppersmith", cat: "crypto", name: "RSA Coppersmith 小根攻击",
+  id: "rsaCoppersmith",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography","math:lattice"],
+  family: "rsaatk", familyLabel: "coppersmith", cat: "crypto", name: "RSA Coppersmith 小根攻击",
   desc: "stereotyped message 小根恢复（真实现：Howgrave-Graham 构格 + BigInt LLL）：已知明文前缀或后缀 + 未知字节数，构造 f(x)=(已知±x)^e−c mod n 求小根恢复完整明文；beta<1 支持根在 n 的因子上（命中给因子）",
   params: [
     { key: "n", label: "模数 n", type: "text", default: "", placeholder: "十进制模数" },
@@ -1120,7 +1125,12 @@ register({
 });
 
 register({
-  id: "rsaBonehDurfee", family: "rsaatk", familyLabel: "bonehdurfee", cat: "crypto", name: "RSA Boneh-Durfee 提示",
+  id: "rsaBonehDurfee",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"analyze"},
+  tags: ["domain:cryptography"],
+  family: "rsaatk", familyLabel: "bonehdurfee", cat: "crypto", name: "RSA Boneh-Durfee 提示",
   desc: "d < N^0.292 条件检查 + 格攻击方法说明（参数框填 n/e，十进制；主输入框不再使用）",
   params: [
     { key: "n", label: "模数 n", type: "text", default: "", placeholder: "十进制模数" },

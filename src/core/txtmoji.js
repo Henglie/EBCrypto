@@ -164,6 +164,10 @@ function txtmojiEncode(text, p = {}) {
 
 register({
   id: "txtmoji",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:steganography","purpose:confidentiality","data:text"],
   cat: "fancy",
   name: "txtmoji emoji 加密",
   desc: "txtmoji.com emoji 加密（AES-256-CBC OpenSSL + 65 emoji 表替换 + 切固定前缀）。密码为十进制/任意口令。CTF 常见「标题即密码」的表情符号密文",

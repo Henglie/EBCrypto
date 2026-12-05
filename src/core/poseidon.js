@@ -267,6 +267,10 @@ const OUTFMT_OPTS = [
 
 register({
   id: "poseidon",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","math:finite-field","purpose:integrity"],
   cat: "hash",
   name: "Poseidon",
   desc: POSEIDON_DESC,
@@ -290,6 +294,10 @@ register({
 
 register({
   id: "poseidon2",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","math:finite-field","purpose:integrity"],
   cat: "hash",
   name: "Poseidon2",
   desc: POSEIDON2_DESC,

@@ -13,10 +13,14 @@ async function format() {
 
 register({
   id: "sqlBeautify",
-  cat: "text",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:programming","purpose:formatting","data:text"],
+  cat: "textProcessing",
   io: "text",
   name: "SQL 美化",
-  desc: "缩进并美化 SQL 代码，保留 :name 绑定变量（CyberChef #383）",
+  desc: "缩进并美化 SQL 代码，保留 :name 绑定变量",
   params: [
     { key: "indent", label: "缩进字符串", type: "text", default: "\\t", placeholder: "\\t" },
   ],

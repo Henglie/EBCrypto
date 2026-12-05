@@ -559,6 +559,11 @@ async function aesCtrDecrypt(ct, key, iv) {
 
 register({
   id: "sshKeyParse",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"parse"},
+  tags: ["domain:cryptography","scope:format","data:file"],
+
   cat: "asym",
   family: "sshKey",
   familyLabel: "parse",

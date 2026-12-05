@@ -39,6 +39,13 @@
 import { register } from "./registry.js";
 import { keccak } from "./hash.js";
 
+/** 取 acceptsBytes 真字节通道（params.rawBytes）；无则 null。真字节优先于文本重解。 */
+function rawBytesOf(p) {
+  const b = p && p.rawBytes;
+  if (b == null) return null;
+  return b instanceof Uint8Array ? b : new Uint8Array(b);
+}
+
 const Q = 12289;
 // k = ⌊2^16/q⌋ = 5；k·q = 61445（HashToPoint 16 bit 采样的接受上界，spec 算法 3 第 7 行）
 const KQ = 61445;
@@ -415,8 +422,7 @@ register({
   ],
   run: (t, p) => {
     const enc = (p && p.inputEnc) === "base64" ? "base64" : "hex";
-    const raw = p && p.rawBytes;
-    const pkBytes = raw || bytesFromInput(t, enc, "公钥");
+    const pkBytes = rawBytesOf(p) || bytesFromInput(t, enc, "公钥");
     const pk = parsePublicKey(pkBytes);
     const { logn, P, h } = pk;
     let min = Q;
@@ -434,7 +440,7 @@ register({
       `长度：${pkBytes.length} 字节 = 头 1 + 系数 ${P.pkLen - 1}（${P.n} 系数 × 14 bit，MSB-first 位流，⌈14·${P.n}/8⌉ = ${P.pkLen - 1}）`,
       `系数：${P.n} 个，全部 < q = ${Q} ✓；范围 [${min}, ${max}]，均值 ${(sum / P.n).toFixed(1)}（均匀分布期望 ≈ ${Q / 2}）`,
       `前 8 个系数（十进制）：${h.slice(0, 8).join(", ")}`,
-      `多项式 h（hex，前 32 字节重打）：${toHex(Uint8Array.from(h.slice(0, 18).flatMap((v) => [v >> 8, v & 255])))} …`,
+      `多项式 h（每个系数用两个大端字节表示，Hex）：${toHex(Uint8Array.from(h.flatMap((v) => [v >> 8, v & 255])))}`,
       "",
       `说明：公钥即 h = g/f mod (x^${P.n}+1, ${Q})（NTRU 格式）；验签用配套「Falcon 验签」op。`,
     ];
@@ -461,12 +467,9 @@ register({
     throw new Error("msgEnc 该参数已废弃，请改用输入视图");
   }
     const enc = (p && p.inputEnc) === "base64" ? "base64" : "hex";
-    const rawBytes = p && p.rawBytes;
     const pkBytes = bytesFromInput(p && p.publicKey, enc, "公钥");
     const sigBytes = bytesFromInput(p && p.signature, enc, "签名");
-    const msgBytes = rawBytes != null
-      ? (rawBytes instanceof Uint8Array ? rawBytes : new Uint8Array(rawBytes))
-      : new TextEncoder().encode(String(t ?? ""));
+    const msgBytes = rawBytesOf(p) || new TextEncoder().encode(String(t ?? ""));
     // 空消息视为「未提供」（NIST 格式下消息取自 blob；提供了非空消息且不一致才报错）
     const r = falconVerifyCore(pkBytes, sigBytes, msgBytes, msgBytes.length ? msgBytes : null);
     const P = PARAMS[r.logn];
@@ -480,7 +483,7 @@ register({
       `签名封装：${fmtName}`,
       `nonce（40 字节）：${r.nonceHex}`,
       `解码系数：${r.n} 个，s2 范围 [${r.s2min}, ${r.s2max}]`,
-      `消息（${r.msgUsedHex.length / 2} 字节）：${r.msgUsedHex.length > 96 ? r.msgUsedHex.slice(0, 96) + "…" : r.msgUsedHex}`,
+      `消息（${r.msgUsedHex.length / 2} 字节）：${r.msgUsedHex}`,
       "",
       `验签方程（算法 16）：c = HashToPoint(nonce‖msg)；s1 = c − s2·h mod (x^${r.n}+1, ${Q})，居中 [-${HALF_Q}, ${HALF_Q}]`,
       `范数：‖(s1, s2)‖² = ${r.sqn.toLocaleString("en-US")} ${r.valid ? "≤" : ">"} ⌊β²⌋ = ${P.beta2.toLocaleString("en-US")} → ${r.valid ? "接受" : "拒绝"}`,

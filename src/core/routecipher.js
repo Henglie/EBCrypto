@@ -74,6 +74,10 @@ const ROUTE_OPTIONS = [
 
 register({
   id: "routeCipher",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","data:text"],
   cat: "classic",
   name: "曲路密码",
   desc: "明文填入 W 列矩阵，按蛇形/垂直路由读出（置换密码）",

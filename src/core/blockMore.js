@@ -371,6 +371,10 @@ function cast6DecryptBlock(key, ct) {
 function makeBlockOp(id, name, desc, bs, keyErr, encBlock, decBlock, fam) {
   register({
     id, cat: "block", name, desc, ...(fam ? { family: fam[0], familyLabel: fam[1] } : {}),
+    metadataVersion: 1,
+    actionKind: "cipher",
+    actionVerbs: { encode: "encrypt", decode: "decrypt" },
+    tags: ["domain:cryptography", "purpose:confidentiality"],
     params: [
       { key: "mode", label: "模式", type: "select", default: "ECB", options: ["ECB", "CBC"] },
       { key: "key", label: "密钥 (hex)", type: "text", default: "" },

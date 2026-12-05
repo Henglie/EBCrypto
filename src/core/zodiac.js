@@ -106,7 +106,11 @@ function zodiacDecode(text) {
 }
 
 register({
-  id: "zodiac", cat: "classic", name: "黄道十二宫 Z408",
+  id: "zodiac",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:cryptography","domain:classic","purpose:conversion","data:text"], cat: "classic", name: "黄道十二宫 Z408",
   desc: "Zodiac 杀手 Z408 同音替换（Harden 1969 破译子集，54 符号→字母，token 用 zodiackillerciphers 机器命名）：编码可同音轮转，J/Q/Z 无符号报错；默认解出密文首行 ILIKE…（Wikipedia/dCode 口径）",
   params: [
     { key: "selection", label: "同音选择", type: "select", default: "cycle",

@@ -4,6 +4,7 @@
 import { getOp, OPS } from "./registry.js";
 import { transitTextOf, transitPayloadOf, recipeDisplayText } from "./productResult.js";
 import { bytesToHex, bytesToEscapedText, decodeUtf8Lossless } from "./bytesIo.js";
+import { isProtectedSmOp, ensureSmModuleReady } from "./smModuleGate.js";
 
 // ---- 统一「有效输入大小」 ----
 // 文件链头的展示文本只是占位提示，自动执行闸门必须看真字节长度；
@@ -548,6 +549,9 @@ function _withTimeout(promise, ms, message) {
 async function runNodeAsync(node, inputText, params) {
   const op = getOp(node.opId);
   if (!op) throw new Error(`unknown opId: ${node.opId}`);
+  if (isProtectedSmOp(op.id) || isProtectedSmOp(node.opId)) {
+    await ensureSmModuleReady();
+  }
   params = params || node.params || {};
   const mode = nodeDirection(node, params);
   let result;
@@ -861,7 +865,9 @@ async function runFlowRange(ctx, startPos, stopPos, scopeLo, scopeEnd, entryRaw,
     const started = _nowMs();
     try {
       let out;
-      const run = Promise.resolve().then(() => runNodeAsync(node, inputText, runParams));
+      const run = Promise.resolve().then(() => ctx.executeNode
+        ? ctx.executeNode(node, inputText, runParams, nodeDirection(node, runParams), runNodeAsync)
+        : runNodeAsync(node, inputText, runParams));
       if (ctx.stepTimeoutMs > 0 && Number.isFinite(ctx.stepTimeoutMs)) {
         const remaining = ctx.deadline === Infinity ? Infinity : ctx.deadline - _nowMs();
         const limit = Math.max(1, Math.min(ctx.stepTimeoutMs, remaining === Infinity ? ctx.stepTimeoutMs : remaining));
@@ -944,6 +950,7 @@ export async function executeRecipeSteps(graph, input, opts = {}) {
     shouldStop: typeof opts.shouldStop === "function" ? opts.shouldStop : null,
     shouldBreakBefore: typeof opts.shouldBreakBefore === "function" ? opts.shouldBreakBefore : null,
     onStep: typeof opts.onStep === "function" ? opts.onStep : null,
+    executeNode: typeof opts.executeNode === 'function' ? opts.executeNode : null,
     signal: opts.signal || null,
     budgetMs: opts.budgetMs,
     stepTimeoutMs: opts.stepTimeoutMs,

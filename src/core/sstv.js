@@ -105,6 +105,12 @@ function sstvEncodeOp(input, p = {}) {
 
 register({
   id: "sstv",
+  family: "sstv", familyLabel: "encdec",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:audio","data:image","data:file"],
+
   cat: "audio",
   name: "SSTV 慢扫描电视 编/解",
   desc: "WAV 里的 SSTV 信号还原成图片：Martin M1 / Robot36 双向。decode 拖入整数 PCM WAV（FM 鉴频 + VIS 头 + 逐行再同步，抗 ±2% 时钟频偏），输出 PNG + VIS/校验/行同步诊断；encode 输入模式尺寸的 RGB hex 合成 WAV。其它模式（Scottie/PD 等）与浮点/压缩 WAV 显式拒绝",

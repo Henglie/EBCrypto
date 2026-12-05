@@ -1,8 +1,9 @@
 import { computeSignals, SIGNAL_LIMITS } from "../core/magic/signals.js";
 import { ensureExpStyles } from "./expandableInput.js";
-import { attachModalLifecycle } from "./modalLifecycle.js";
+import { attachModalLifecycle, closeModalSurface } from "./modalLifecycle.js";
+import { enterSurface, exitSurface } from './expressiveMotion.js';
 import { icon as iconSvg } from "./icons.js";
-import { getLocale } from "../i18n/index.js";
+import { getLocale, t, isCnBaseLocale } from "../i18n/index.js";
 import { createRegexEngine, DEFAULT_LIMITS } from "./targetRegexEngine.js";
 
 // ============ 真实有界正则引擎接入（/接线）============
@@ -109,7 +110,7 @@ function queueTargetHighlight(host, text, base, search, limit) {
   if (!activeTargets.length) { host.dataset.targetMatch = "skip"; return; }
   if (jobQueue.length >= 64) {
     host.dataset.targetMatch = "E_LIMIT_VIEWS";
-    host.title = "本轮目标高亮待处理视图超过 64；请缩小结果范围";
+    host.title = words().limitViews;
     return;
   }
   jobQueue.push({ host, text: String(text == null ? "" : text), base, search, limit, token });
@@ -128,13 +129,13 @@ async function drainTargetJobs() {
         highlightResultBase(job.host, job.text, [...job.base, ...tsignals], job.search, job.limit);
         const trunc = result.results.some(r => r.truncated);
         job.host.dataset.targetMatch = trunc ? "truncated" : "done";
-        if (trunc) job.host.title = "目标命中已按每目标 5000 条上限截断";
+        if (trunc) job.host.title = words().truncated;
         else job.host.title = "";
       } catch (err) {
         if (!job.host.isConnected || hostToken.get(job.host) !== job.token) continue;
         const code = (err && err.code) || "E_CONFIG";
         job.host.dataset.targetMatch = code;  // E_SYNTAX / E_FLAG / E_TIMEOUT / E_LIMIT_* 等，保留原文不伪造成功
-        job.host.title = `${code}: ${err && err.message ? err.message : "目标匹配失败"}`;
+        job.host.title = `${code}: ${err && err.message ? err.message : words().matchFailed}`;
         try { job.host.dispatchEvent(new CustomEvent("targetmatcherror", { bubbles: true, detail: { code, message: err && err.message ? err.message : "" } })); } catch {}
       }
     }
@@ -157,38 +158,55 @@ function node(tag, text, cls) {
 function node_mark(text) { return node("mark", text); }
 
 function words() {
-  return getLocale() === "zh" ? {
-    title: "目标标签", add: "添加", remove: "移除", edit: "编辑", save: "保存", cancel: "取消", label: "标签", literal: "目标字面文本",
-    saveFailed: "无法持久保存；本页仍可使用", disabled: "旧正则已停用，请改为字面目标", copy: "复制完整结果",
-    regexHint: "正则表达式，Enter 确认（真实引擎匹配）",
-    boxTitle: "一个标签=一个匹配目标。整标签点击=启用/停用；右键=编辑/删除；右侧按钮展开完整列表",
-    inputAria: "目标标签输入", literalHint: "输入目标，Enter 确认",
-    modeAria: "匹配模式（默认字面，正则显式切换）", literalBtn: "字面", regexBtn: ".* 正则",
-    expandAria: "展开目标列表", configReadFailed: "目标配置读取失败",
-    brokenConfig: "目标配置读取失败，原记录已保留：",
-    emptyExpr: "目标表达式为空", tooLong: "目标表达式超长（≤", tooLongEnd: "）",
-    enable: "启用", disable: "停用", del: "删除", invalidRegex: "正则无效",
-    enabledPrefix: "启用中：", disabledPrefix: "已停用：", deleteAria: "删除目标 ",
-    regexTarget: "正则目标", editAria: "编辑目标",
-    emptyList: "暂无目标。在下方输入框添加。", rowTitle: "点击整行切换启用/停用",
-    listAria: "目标标签列表", close: "关闭",
-    addPlaceholder: "新增目标，Enter 确认（模式随左侧全局开关）", addAria: "新增目标",
-  } : {
-    title: "Target labels", add: "Add", remove: "Remove", edit: "Edit", save: "Save", cancel: "Cancel", label: "Label", literal: "Literal target",
-    saveFailed: "Storage unavailable; usable in this view", disabled: "Legacy pattern disabled; enter a literal", copy: "Copy full result",
-    regexHint: "Regular expression, Enter to confirm (real engine match)",
-    boxTitle: "One label = one match target. Click a chip to enable/disable; right-click to edit or delete; the button on the right expands the full list.",
-    inputAria: "Target label input", literalHint: "Enter a target, press Enter to confirm",
-    modeAria: "Match mode (literal by default; switch to regex explicitly)", literalBtn: "Literal", regexBtn: ".* Regex",
-    expandAria: "Expand target list", configReadFailed: "Failed to read target config",
-    brokenConfig: "Failed to read target config; the previous record was kept: ",
-    emptyExpr: "Target expression is empty", tooLong: "Target expression too long (≤", tooLongEnd: ")",
-    enable: "Enable", disable: "Disable", del: "Delete", invalidRegex: "Invalid regular expression",
-    enabledPrefix: "Enabled: ", disabledPrefix: "Disabled: ", deleteAria: "Delete target ",
-    regexTarget: "Regex target", editAria: "Edit target",
-    emptyList: "No targets yet. Add one in the input below.", rowTitle: "Click the row to toggle enable/disable",
-    listAria: "Target label list", close: "Close",
-    addPlaceholder: "Add a target, press Enter to confirm (mode follows the global switch on the left)", addAria: "Add target",
+  const tr = (k, zh, en) => {
+    const fk = "ui.target." + k;
+    const v = t(fk);
+    if (v && v !== fk) return v;
+    return isCnBaseLocale() ? zh : en;
+  };
+  return {
+    title: tr("title", "目标标签", "Target labels"),
+    add: tr("add", "添加", "Add"),
+    remove: tr("remove", "移除", "Remove"),
+    edit: tr("edit", "编辑", "Edit"),
+    save: tr("save", "保存", "Save"),
+    cancel: tr("cancel", "取消", "Cancel"),
+    label: tr("label", "标签", "Label"),
+    literal: tr("literal", "目标字面文本", "Literal target"),
+    saveFailed: tr("saveFailed", "无法持久保存；本页仍可使用", "Storage unavailable; usable in this view"),
+    disabled: tr("disabled", "旧正则已停用，请改为字面目标", "Legacy pattern disabled; enter a literal"),
+    copy: tr("copy", "复制完整结果", "Copy full result"),
+    regexHint: tr("regexHint", "正则表达式，Enter 确认（真实引擎匹配）", "Regular expression, Enter to confirm (real engine match)"),
+    boxTitle: tr("boxTitle", "一个标签=一个匹配目标。整标签点击=启用/停用；右键=编辑/删除；右侧按钮展开完整列表", "One label = one match target. Click a chip to enable/disable; right-click to edit or delete; the button on the right expands the full list."),
+    inputAria: tr("inputAria", "目标标签输入", "Target label input"),
+    literalHint: tr("literalHint", "输入目标，Enter 确认", "Enter a target, press Enter to confirm"),
+    modeAria: tr("modeAria", "匹配模式（默认字面，正则显式切换）", "Match mode (literal by default; switch to regex explicitly)"),
+    literalBtn: tr("literalBtn", "字面", "Literal"),
+    regexBtn: tr("regexBtn", ".* 正则", ".* Regex"),
+    expandAria: tr("expandAria", "展开目标列表", "Expand target list"),
+    configReadFailed: tr("configReadFailed", "目标配置读取失败", "Failed to read target config"),
+    brokenConfig: tr("brokenConfig", "目标配置读取失败，原记录已保留：", "Failed to read target config; the previous record was kept: "),
+    emptyExpr: tr("emptyExpr", "目标表达式为空", "Target expression is empty"),
+    tooLong: tr("tooLong", "目标表达式超长（≤", "Target expression too long (≤"),
+    tooLongEnd: tr("tooLongEnd", "）", ")"),
+    enable: tr("enable", "启用", "Enable"),
+    disable: tr("disable", "停用", "Disable"),
+    del: tr("del", "删除", "Delete"),
+    invalidRegex: tr("invalidRegex", "正则无效", "Invalid regular expression"),
+    enabledPrefix: tr("enabledPrefix", "启用中：", "Enabled: "),
+    disabledPrefix: tr("disabledPrefix", "已停用：", "Disabled: "),
+    deleteAria: tr("deleteAria", "删除目标 ", "Delete target "),
+    regexTarget: tr("regexTarget", "正则目标", "Regex target"),
+    editAria: tr("editAria", "编辑目标", "Edit target"),
+    emptyList: tr("emptyList", "暂无目标。在下方输入框添加。", "No targets yet. Add one in the input below."),
+    rowTitle: tr("rowTitle", "点击整行切换启用/停用", "Click the row to toggle enable/disable"),
+    listAria: tr("listAria", "目标标签列表", "Target label list"),
+    close: tr("close", "关闭", "Close"),
+    addPlaceholder: tr("addPlaceholder", "新增目标，Enter 确认（模式随左侧全局开关）", "Add a target, press Enter to confirm (mode follows the global switch on the left)"),
+    addAria: tr("addAria", "新增目标", "Add target"),
+    limitViews: tr("limitViews", "本轮目标高亮待处理视图超过 64；请缩小结果范围", "Target highlighting exceeded 64 pending views; narrow the result scope"),
+    truncated: tr("truncated", "目标命中已按每目标 5000 条上限截断", "Target matches truncated at 5000 hits per target"),
+    matchFailed: tr("matchFailed", "目标匹配失败", "Target matching failed"),
   };
 }
 
@@ -248,7 +266,7 @@ export function createTargetEditor() {
   const seed = () => ({ targets: [
     { id: "t1", mode: "literal", expression: "flag{", enabled: true },
     { id: "t2", mode: "regex", expression: "user[0-9]{4,}", enabled: true },
-    { id: "t3", mode: "literal", expression: "TODO 私钥", enabled: false },
+    { id: "t3", mode: "literal", expression: isCnBaseLocale() ? "TODO 私钥" : "PRIVATE KEY", enabled: false },
   ] });
 
   function normalizeTarget(t) {
@@ -262,6 +280,9 @@ export function createTargetEditor() {
     let enabled = t.enabled !== false;
     const flags = String(t.flags != null ? t.flags : "");
     if (legacyPattern) { mode = "regex"; enabled = false; } // 旧 pattern：迁移为 regex 但默认停用，须用户显式启用
+    if (id === "t3" && !enabled && mode === "literal" && (expression === "TODO 私钥" || expression === "PRIVATE KEY")) {
+      expression = isCnBaseLocale() ? "TODO 私钥" : "PRIVATE KEY";
+    }
     if (!expression) throw new Error("目标表达式为空");
     if (expression.length > MAXLEN) throw new Error("目标表达式超长（≤" + MAXLEN + "）");
     if (!/^[imsu]*$/.test(flags)) throw new Error("flags 仅支持 i m s u");
@@ -458,7 +479,7 @@ html:not(.reduce-motion) .exp-overlay.exp-closing.mt575-anim .exp-dialog { anima
 
   /* ---- 右键菜单（编辑/删除/启停） ---- */
   let menu = null;
-  const closeMenu = () => { if (menu) { menu.remove(); menu = null; } };
+  const closeMenu = () => { if (menu) { const old = menu; menu = null; exitSurface(old, () => old.remove()); } };
  // 不再直接挂 document（改经 _wireMenuChannel 单例多路复用，见文件头说明）
   _wireMenuChannel();
   const _reg = { root, closeMenu, seen: false };
@@ -482,6 +503,7 @@ html:not(.reduce-motion) .exp-overlay.exp-closing.mt575-anim .exp-dialog { anima
     const r = menu.getBoundingClientRect();
     menu.style.left = Math.min(e.clientX, innerWidth - r.width - 8) + "px";
     menu.style.top = Math.min(e.clientY, innerHeight - r.height - 8) + "px";
+    enterSurface(menu, 4);
     menu.addEventListener("contextmenu", (ev) => ev.preventDefault());
     menu.addEventListener("click", (ev) => ev.stopPropagation());
   }
@@ -631,9 +653,8 @@ html:not(.reduce-motion) .exp-overlay.exp-closing.mt575-anim .exp-dialog { anima
   function closeList() {
     if (!listDialog) return;
     const ov = listDialog; listDialog = null;
-    if (listModal) { listModal.release(); listModal = null; }
-    ov.classList.add("exp-closing");
-    setTimeout(() => ov.remove(), 250);
+    listModal = null;
+    closeModalSurface(ov);
   }
   expBtn.addEventListener("click", () => {
     if (listDialog) { closeList(); return; }

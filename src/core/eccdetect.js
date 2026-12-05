@@ -22,6 +22,11 @@
 import { register } from "./registry.js";
 import { sha256Bytes } from "./baseExt.js";
 import { keccak256 } from "./hash.js";
+import { POINT_CURVE_CATALOG } from "./curveCatalog.js";
+import { NAMED_CURVES } from "./namedCurveData.js";
+import { EXTENDED_CURVES } from "./extendedCurveData.js";
+import { HISTORICAL_CURVES } from "./historicalCurveData.js";
+import { FOUR_Q } from "./fourQArithmetic.js";
 
 // ============================================================
 // 通用字节 / 编码工具
@@ -85,8 +90,7 @@ const OID_NAMES = {
   "1.3.132.0.34": "secp384r1 (P-384)",
   "1.3.132.0.35": "secp521r1 (P-521)",
   "1.3.132.0.10": "secp256k1",
-  "1.3.132.0.31": "secp192r1 (P-192)",
-  "1.3.132.0.33": "secp224r1 (P-224)",
+  ...Object.fromEntries(POINT_CURVE_CATALOG.map((c) => [c.oid, c.name])),
  // X.509 / CSR 属性
   "2.5.4.3": "commonName (CN)",
   "2.5.4.6": "countryName (C)",
@@ -256,8 +260,8 @@ function nodeTypeName(node) {
   return TAG_CLASS_NAMES[node.class] + " [" + node.tagNum + "]" + (node.constructed ? " (constructed)" : "");
 }
 
-/** 递归格式化 ASN.1 树为文本（带缩进）。 */
-function formatAsn1Tree(node, indent = 0, maxDepth = 8, truncateOctets = 32) {
+/** 递归格式化 ASN.1 树为文本；最终报告始终保留完整字段。 */
+function formatAsn1Tree(node, indent = 0) {
   const pad = "  ".repeat(indent);
   const lines = [];
   const type = nodeTypeName(node);
@@ -272,11 +276,11 @@ function formatAsn1Tree(node, indent = 0, maxDepth = 8, truncateOctets = 32) {
         break;
       case 0x03: { // BIT STRING
         const bs = decodeBitString(node.value);
-        val = `unusedBits=${bs.unusedBits}, ${bs.bytes.length} 字节` + (bs.bytes.length <= truncateOctets ? "  " + toHex(bs.bytes) : "");
+        val = `unusedBits=${bs.unusedBits}, ${bs.bytes.length} 字节  ${toHex(bs.bytes)}`.trimEnd();
         break;
       }
       case 0x04: // OCTET STRING
-        val = `${node.value.length} 字节  ${node.value.length <= truncateOctets ? toHex(node.value) : ""}`.trimEnd();
+        val = `${node.value.length} 字节  ${toHex(node.value)}`.trimEnd();
         break;
       case 0x05: // NULL
         val = "";
@@ -301,15 +305,13 @@ function formatAsn1Tree(node, indent = 0, maxDepth = 8, truncateOctets = 32) {
         val = decodeInteger(node.value).toString();
         break;
       default:
-        val = node.value.length <= truncateOctets ? toHex(node.value) : `(${node.value.length} 字节)`;
+        val = toHex(node.value);
     }
   }
   const lenTag = node.indefinite ? "indef" : node.length;
   lines.push(`${pad}${type} (${lenTag} 字节)${val ? " : " + val : ""}`);
-  if (node.children && indent < maxDepth) {
-    for (const c of node.children) lines.push(...formatAsn1Tree(c, indent + 1, maxDepth, truncateOctets));
-  } else if (node.children && indent >= maxDepth) {
-    lines.push(`${pad}  …(深度上限，省略子节点)`);
+  for (const child of node.children || []) {
+    for (const line of formatAsn1Tree(child, indent + 1)) lines.push(line);
   }
   return lines;
 }
@@ -596,20 +598,13 @@ const EC_CURVES = {
     h: "1",
     note: "NIST P-521，FIPS 186-4",
   },
-  "1.3.132.0.31": {
-    names: ["secp192r1", "P-192"],
-    oid: "1.3.132.0.31",
-    field: "Fp",
-    bits: 192,
-    h: "1",
-  },
-  "1.3.132.0.33": {
-    names: ["secp224r1", "P-224"],
-    oid: "1.3.132.0.33",
-    field: "Fp",
-    bits: 224,
-    h: "1",
-  },
+  ...Object.fromEntries(POINT_CURVE_CATALOG.map((c) => {
+    const hex = (value) => value.toString(16).toUpperCase().padStart(Math.ceil(c.bits / 8) * 2, "0");
+    return [c.oid, {
+      names: c.aliases, oid: c.oid, field: "Fp", bits: c.bits, h: String(c.h),
+      p: hex(c.p), a: hex(c.a), b: hex(c.b), n: hex(c.n), Gx: hex(c.Gx), Gy: hex(c.Gy), note: c.std,
+    }];
+  })),
   "1.3.101.112": {
     names: ["Ed25519"],
     oid: "1.3.101.112",
@@ -641,9 +636,34 @@ const EC_CURVES = {
 };
 
 // 名称 → OID 反查
-const CURVE_NAME_TO_OID = {};
+for (const c of NAMED_CURVES) {
+  const bits = c.m || c.p.toString(2).length, hex = value => value.toString(16).toUpperCase();
+  const old = EC_CURVES[c.oid];
+  EC_CURVES[c.oid] = { ...old, names: [...new Set([c.id, ...c.aliases, ...(old?.names || [])])], oid: c.oid,
+    field: c.model === 'binary' ? `GF(2^${c.m})` : 'Fp', bits, h: String(c.h),
+    ...(c.p ? { p: hex(c.p) } : { polynomial: hex(c.polynomial) }),
+    a: hex(c.a), b: hex(c.b), n: hex(c.n), Gx: hex(c.Gx), Gy: hex(c.Gy), note: c.source };
+}
+const CURVE_NAME_TO_OID = Object.create(null);
 for (const oid of Object.keys(EC_CURVES)) {
   for (const nm of EC_CURVES[oid].names) CURVE_NAME_TO_OID[nm.toLowerCase()] = oid;
+}
+for (const [name,oid] of Object.entries({p192:'1.2.840.10045.3.1.1',p224:'1.3.132.0.33',p256:'1.2.840.10045.3.1.7',p384:'1.3.132.0.34',p521:'1.3.132.0.35'})) CURVE_NAME_TO_OID[name]=oid;
+const EXTENDED_MODELS = new Map();
+for (const c of [...EXTENDED_CURVES, ...HISTORICAL_CURVES]) {
+  const hex = value => value?.toString(16).toUpperCase(), row = {
+    names: [c.id, ...c.aliases], oid: c.oid, field: c.model==='binary'?`GF(2^${c.m})`:`${c.model} over Fp`, bits: c.m||c.p.toString(2).length,
+    h: c.h==null?'not supplied':String(c.h), p: hex(c.p), polynomial:hex(c.polynomial), a: hex(c.a ?? c.A), b: hex(c.b ?? c.B), d: hex(c.d),
+    n: hex(c.n), Gx: hex(c.Gx), Gy: hex(c.Gy), note: `${c.source}; full affine model, protocol encodings are separate`,
+  };
+  for (const name of row.names) EXTENDED_MODELS.set(name.toLowerCase(),row);
+  if (c.oid) EC_CURVES[c.oid] = row;
+  for (const oid of c.aliasOids || []) EC_CURVES[oid] = { ...row, oid };
+}
+for (const [name,model,oid] of [['ed25519','Edwards25519','1.3.101.112'],['x25519','Curve25519','1.3.101.110'],['ed448','Edwards448','1.3.101.113'],['x448','Curve448','1.3.101.111']]) {
+  const row=EXTENDED_MODELS.get(model.toLowerCase());
+  EXTENDED_MODELS.set(name,{...row,names:[name,...row.names],oid,note:row.note+'; RFC 8410 algorithm OID, not namedCurve OID'});
+  EC_CURVES[oid]=EXTENDED_MODELS.get(name);
 }
 
 // ============================================================
@@ -951,6 +971,13 @@ function identifyEthAddress(text) {
 // ============================================================
 
 // ---- pemParse ----
+function appendReportFields(lines, heading, fields) {
+  const entries = Object.entries(fields || {});
+  if (!entries.length) return;
+  lines.push(heading);
+  for (const [key, value] of entries) lines.push(`  ${key}: ${String(value)}`);
+}
+
 function pemParseReport(text, p) {
  // 拖入文件走 rawBytes 通道（acceptsBytes 约定，双模文本/字节 op）：
  // PEM 是 ASCII 文本，把真字节按 latin1 还原成文本再走原 PEM 解析；
@@ -966,17 +993,11 @@ function pemParseReport(text, p) {
       const id = identifyStructure(rb, null);
       lines.push("=== DER 结构解析（拖入二进制文件）===");
       lines.push(`输入: ${rb.length} 字节`);
-      lines.push(`DER hex: ${rb.length <= 64 ? toHex(rb) : toHex(rb.slice(0, 64)) + "…(" + rb.length + " 字节)"}`);
+      lines.push(`DER hex: ${toHex(rb)}`);
       lines.push(`类型: ${id.desc}`);
-      if (id.detail && Object.keys(id.detail).length) {
-        lines.push("结构字段:");
-        for (const [k, v] of Object.entries(id.detail)) {
-          const vs = String(v);
-          lines.push(`  ${k}: ${vs.length > 80 ? vs.slice(0, 80) + "…(" + vs.length + " 字符)" : vs}`);
-        }
-      }
+      appendReportFields(lines, "结构字段:", id.detail);
       lines.push("ASN.1 树:");
-      try { lines.push(...formatAsn1Tree(parseAsn1(rb), 1, 4)); }
+      try { for (const line of formatAsn1Tree(parseAsn1(rb), 1)) lines.push(line); }
       catch (e) { lines.push("  (ASN.1 解析失败: " + e.message + ")"); }
       return lines.join("\n");
     }
@@ -995,19 +1016,12 @@ function pemParseReport(text, p) {
       lines.push("");
       lines.push(`[块 ${i + 1}] ${b.label}  ·  ${meta.desc}`);
       lines.push(`DER: ${b.der.length} 字节`);
-      lines.push(`DER hex: ${b.der.length <= 64 ? toHex(b.der) : toHex(b.der.slice(0, 64)) + "…(" + b.der.length + " 字节)"}`);
-      if (id.detail && Object.keys(id.detail).length) {
-        lines.push("结构字段:");
-        for (const [k, v] of Object.entries(id.detail)) {
-          const vs = String(v);
-          lines.push(`  ${k}: ${vs.length > 80 ? vs.slice(0, 80) + "…(" + vs.length + " 字符)" : vs}`);
-        }
-      }
- // 内嵌 ASN.1 树（前 2 层）
-      lines.push("ASN.1 顶层:");
+      lines.push(`DER hex: ${toHex(b.der)}`);
+      appendReportFields(lines, "结构字段:", id.detail);
+      lines.push("ASN.1 树:");
       try {
         const root = parseAsn1(b.der);
-        lines.push(...formatAsn1Tree(root, 1, 2));
+        for (const line of formatAsn1Tree(root, 1)) lines.push(line);
       } catch (e) { lines.push("  (ASN.1 解析失败: " + e.message + ")"); }
     }
     return lines.join("\n");
@@ -1018,17 +1032,11 @@ function pemParseReport(text, p) {
     const id = identifyStructure(der, null);
     lines.push("=== DER 结构解析（无 PEM 头）===");
     lines.push(`输入: ${der.length} 字节（自动识别为 ${/^[0-9a-fA-F\s]+$/.test(t.trim()) ? "hex" : "base64"}）`);
-    lines.push(`DER hex: ${der.length <= 64 ? toHex(der) : toHex(der.slice(0, 64)) + "…(" + der.length + " 字节)"}`);
+    lines.push(`DER hex: ${toHex(der)}`);
     lines.push(`类型: ${id.desc}`);
-    if (id.detail && Object.keys(id.detail).length) {
-      lines.push("结构字段:");
-      for (const [k, v] of Object.entries(id.detail)) {
-        const vs = String(v);
-        lines.push(`  ${k}: ${vs.length > 80 ? vs.slice(0, 80) + "…(" + vs.length + " 字符)" : vs}`);
-      }
-    }
+    appendReportFields(lines, "结构字段:", id.detail);
     lines.push("ASN.1 树:");
-    try { lines.push(...formatAsn1Tree(parseAsn1(der), 1, 4)); }
+    try { for (const line of formatAsn1Tree(parseAsn1(der), 1)) lines.push(line); }
     catch (e) { lines.push("  (ASN.1 解析失败: " + e.message + ")"); }
     return lines.join("\n");
   }
@@ -1108,7 +1116,6 @@ function asn1ParseReport(text, p) {
     }
   }
   const startIndex = Math.max(0, Number((p && p.startIndex) || 0));
-  const truncateOctets = Math.max(0, Number(p && p.truncateOctets != null ? p.truncateOctets : 32));
   if (startIndex > 0) {
     if (startIndex >= der.length) throw new Error("startIndex " + startIndex + " 超出输入长度 " + der.length);
     der = der.slice(startIndex);
@@ -1118,7 +1125,7 @@ function asn1ParseReport(text, p) {
   lines.push("=== ASN.1 DER 解析（X.690 TLV 递归）===");
   lines.push(`输入: ${der.length} 字节`);
   lines.push("");
-  lines.push(...formatAsn1Tree(root, 0, 8, truncateOctets));
+  for (const line of formatAsn1Tree(root)) lines.push(line);
   lines.push("");
   lines.push("=== 顶层节点统计 ===");
   function countNodes(n) {
@@ -1135,6 +1142,9 @@ function asn1ParseReport(text, p) {
 function ecCurveIdentReport(text) {
   const t = String(text).trim();
   const lines = [];
+  if (EXTENDED_MODELS.has(t.toLowerCase())) return formatCurve(EXTENDED_MODELS.get(t.toLowerCase())).join('\n');
+  if (/^fourq$/i.test(t)) return ['FourQ · twisted Edwards over Fp2',`p = ${FOUR_Q.p.toString(16)}`,`n = ${FOUR_Q.n.toString(16)}`,`h = ${FOUR_Q.h}`,`d = ${FOUR_Q.d.map(v=>'0x'+v.toString(16)).join(' + i*')}`,`G = ${JSON.stringify(FOUR_Q.G.map(pair=>pair.map(v=>'0x'+v.toString(16))))}`,'Microsoft FourQlib; affine [real,imaginary] coordinates, not compressed protocol bytes.'].join('\n');
+  if (/^(ristretto255|decaf448)$/i.test(t)) return [t.toLowerCase(), 'RFC 9496 prime-order group abstraction',`Canonical encoding: ${t.toLowerCase()==='ristretto255'?32:56} bytes`,'Not a named-curve OID; use its canonical group encoding, not SEC 1 or EdDSA bytes.'].join('\n');
  // 情况 1：点分 OID（如 1.3.132.0.10）
   if (/^\d+(\.\d+)+$/.test(t)) {
     const c = EC_CURVES[t];
@@ -1176,12 +1186,15 @@ function ecCurveIdentReport(text) {
   throw new Error("无法识别曲线（须为点分 OID / DER hex / 曲线名称如 secp256k1、P-256、Ed25519）");
 }
 function formatCurve(c) {
-  const out = [`OID: ${c.oid}`];
+  const out = [`名称 / Names: ${c.names?.join(' / ') || ''}`, `OID: ${c.oid || '未分配 / none assigned here'}`];
+  if (/^1\.3\.101\.(110|111|112|113)$/.test(c.oid)) out.push('RFC 8410 algorithm OID; not an EC namedCurve parameter OID.');
   if (c.field) out.push(`有限域: ${c.field}`);
   if (c.bits) out.push(`位宽: ${c.bits} bit`);
   if (c.p) out.push(`p = ${c.p}`);
+  if (c.polynomial) out.push(`Reduction polynomial (bit mask) = ${c.polynomial}`);
   if (c.a) out.push(`a = ${c.a}`);
   if (c.b) out.push(`b = ${c.b}`);
+  if (c.d) out.push(`d = ${c.d}`);
   if (c.Gx) out.push(`Gx = ${c.Gx}`);
   if (c.Gy) out.push(`Gy = ${c.Gy}`);
   if (c.n) out.push(`n (阶) = ${c.n}`);
@@ -1200,11 +1213,7 @@ function sshPubkeyParseReport(text) {
   lines.push(`blob: ${r.blob.length} 字节`);
   lines.push(`SHA256 指纹: ${sshFingerprint(r.blob)}`);
   lines.push("");
-  lines.push("字段:");
-  for (const [k, v] of Object.entries(r.fields)) {
-    const vs = String(v);
-    lines.push(`  ${k}: ${vs.length > 80 ? vs.slice(0, 80) + "…(" + vs.length + " 字符)" : vs}`);
-  }
+  appendReportFields(lines, "字段:", r.fields);
   return lines.join("\n");
 }
 
@@ -1237,7 +1246,7 @@ register({
   id: "asn1Parse",
   cat: "data",
   name: "ASN.1 TLV 解析",
-  desc: "X.690 DER 递归解析（输入 DER hex 或 base64，输出标签/长度/值树 + OID 名称）；可指定起始字节与长值截断长度；tlvMode=tlv 时按 CyberChef Parse TLV 解析通用 Key-Length-Value（可带 BER 长长度）",
+  desc: "X.690 DER 递归解析（输入 DER hex 或 base64，输出完整标签/长度/值树及 OID 名称）；可指定起始字节，或切换通用 TLV 模式（可用 BER 长度）",
   params: [
     { key: "tlvMode", label: "解析模式", type: "select", default: "der", options: [
       { value: "der", label: "ASN.1 DER 递归树" },
@@ -1247,7 +1256,6 @@ register({
     { key: "lengthSize", label: "TLV：Length size（字节）", type: "number", default: 1 },
     { key: "useBER", label: "TLV：使用 BER 长长度", type: "bool", default: false },
     { key: "startIndex", label: "起始字节偏移（DER）", type: "number", default: 0 },
-    { key: "truncateOctets", label: "截断长值（字节，默认 32，DER）", type: "number", default: 32 },
   ],
   run: asn1ParseReport,
   acceptsBytes: true,
