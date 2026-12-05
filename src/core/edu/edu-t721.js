@@ -3,7 +3,7 @@
  */
 export default {
   "cmsVerify": {
-    "what": "CMS / PKCS#7 SignedData 验签——按 RFC 5652 解析签名容器，逐个验证签名者：attached（原文内嵌在 eContent）与 detached（原文另给）、issuerAndSerialNumber 与 subjectKeyIdentifier 两种签名者标识、signedAttrs 的 contentType/messageDigest 绑定、RSA PKCS#1 v1.5 与 ECDSA P-256/384/521。它回答的是「这份 CMS 容器里的签名是否由证书私钥对指定内容签发」，不做证书链、信任锚、CRL/OCSP、时间戳或签名策略验证。",
+    "what": "CMS / PKCS#7 SignedData 验签——按 RFC 5652（并扩展支持国密 GM/T 0010 / OpenSSL 3 SM2-SM3）解析签名容器，逐个验证签名者：attached（原文内嵌在 eContent）与 detached（原文另给）、issuerAndSerialNumber 与 subjectKeyIdentifier 两种签名者标识、signedAttrs 的 contentType/messageDigest 绑定、RSA PKCS#1 v1.5、ECDSA P-256/384/521 及 SM2-with-SM3（SM3 OID 1.2.156.10197.1.401、SM2 OID 1.2.156.10197.1.301 / 1.2.156.10197.1.501）。它回答的是「这份 CMS 容器里的签名是否由证书私钥对指定内容签发」，不做证书链、信任锚、CRL/OCSP、时间戳、签名策略或国密 OFD/PDF 电子印章（GM/T 0031 / GB/T 38540 SESeal）验证。",
     "principle": "**容器结构（RFC 5652 §5）**：ContentInfo 的 contentType 为 signedData（1.2.840.113549.1.7.2），content 里是 SignedData{version, digestAlgorithms, encapContentInfo, certificates?, crls?, signerInfos}。encapContentInfo.eContentType 标明内容类型，eContent 为 [0] EXPLICIT OCTET STRING 时是 attached，缺省时是 detached。certificates 是 [0] IMPLICIT CertificateSet，本工具只取 X.509 Certificate 选择。\n\n**SignerInfo（§5.3）**：每个签名者含 version、sid、digestAlgorithm、signedAttrs?、signatureAlgorithm、signature、unsignedAttrs?。sid 为 issuerAndSerialNumber 时按证书 issuer DER 与 serial 精确匹配；为 [0] subjectKeyIdentifier 时按证书 SKID 扩展匹配。\n\n**signedAttrs 是验签的核心陷阱（§5.4）**：signedAttrs 在 SignerInfo 里用 [0] IMPLICIT 标签携带，但签名输入必须是这些属性的 **DER SET OF 编码（标签 0x31）**，不是 0xA0。contentType 属性必须等于 eContentType，messageDigest 属性必须等于对原文求 digestAlgorithm 摘要的结果。二者任一不符即失败。没有 signedAttrs 时 RFC 允许直接对原文签名；本工具默认要求 signedAttrs，可显式关闭该策略。\n\n**RSA PKCS#1 v1.5（RFC 8017 §8.2.2/§9.2）**：签名字节按 k=⌈bitlen(n)/8⌉ 定长，检查 s∈[1,n-1]，计算 $s^e \\bmod n$ 得到 EM，要求 EM = 00 01 FF…FF 00 DigestInfo，DigestInfo 内的摘要与重算摘要逐字节相等。\n\n**ECDSA（RFC 5758 §3.2）**：签名是 DER SEQUENCE{r,s}；对签名输入求摘要后取最左 bitlen(n) 位为 e，验证 $R = u_1 G + u_2 Q$ 且 $R_x \\bmod n = r$。曲线只接受 P-256/P-384/P-521。\n\n**编码与多签名者**：解析器同时接受 DER 与 BER（含不定长构造形式）；签名输入、证书与 ECDSA 签名统一重编码为 DER 后计算。多个 SignerInfo 逐个独立验证，只有全部通过才给总体 PASS。",
     "usage": "输入：CMS/PKCS#7 的 DER，支持 PEM（-----BEGIN CMS----- 或 -----BEGIN PKCS7-----）、hex、base64 三种文本形态。\n\n参数：detached 时在「外部原文」填被签名内容，编码可选 UTF-8 文本 / hex / base64；attached 时该参数忽略。「补充证书」可填多张 PEM CERTIFICATE，用于 CMS 未内嵌证书（OpenSSL -nocerts）的情况；「要求 signedAttrs」默认开，关闭后接受 RFC 5652 允许的无属性签名。\n\n输出：ContentInfo/SignedData 版本、digestAlgorithms、eContentType、attached/detached 与内容长度、证书集、CRL 有无、每个签名者的 sid/摘要算法/signedAttrs 校验/签名算法/证书 subject/有效期/公钥/内容摘要/结论与失败原因，最后给总体 PASS 或 FAIL。\n\n典型来源：OpenSSL `cms -sign`、S/MIME 签名邮件、代码/文档签名容器。",
     "examples": [
@@ -62,7 +62,7 @@ export default {
       "`-stream` 生成的是 BER 不定长编码，本工具同样支持；若只接受 DER，可加 `-noindef` 或对输出再做一次 DER 规范化。",
       "缺 signedAttrs 的 `-noattr` 样本在 RFC 5652 下是合法签名，但本工具默认按「要求 signedAttrs」拒绝；确认来源可信后再关闭该策略。",
       "边界：RSASSA-PSS、SHA-1/MD5、secp256k1 均显式报「不支持」，不会静默通过；需要这些算法时应先扩展验签原语。",
-      "本工具只验证签名与签名者证书公钥的绑定，不验证证书链、有效期策略、KeyUsage 强制、CRL/OCSP 或时间戳；生产场景应与证书链验证配合。",
+      "本工具只验证签名与签名者证书公钥的绑定（支持 RSA / ECDSA / SM2-with-SM3），不验证证书链、有效期策略、KeyUsage 强制、CRL/OCSP、时间戳或 GM/T 0031 / GB/T 38540 OFD 电子印章；生产场景应与证书链验证配合。",
       "PEM 标签常见 `CMS` 与 `PKCS7`；证书 PEM 不要直接当 CMS 输入，工具会明确提示标签不符。"
     ],
     "aka": [

@@ -1,5 +1,5 @@
 /*
- * suiyue.js — 随波逐流「随曰」加解密（双向，异步）。
+ * suiyue.js — 「随曰」水字旁汉字密文加解密（双向，异步）。
  *
  * 算法来源：V8.0.1 反编源码
  *   ctf_tools/codecs/char_cipher_4/sbzl_suiyue.py
@@ -113,7 +113,7 @@ register({
   tags: ["domain:cryptography","purpose:confidentiality","data:text"],
   cat: "cn",
   name: "随曰 cipher",
-  desc: "随波逐流随曰：PBKDF2-SHA256(50万次)+HKDF→AES-CTR→ChaCha20-Poly1305→水字旁汉字密文，空口令用源码默认密码；双向（异步）。与「随言随语」不是同一算法。",
+  desc: "随曰：PBKDF2-SHA256(50万次)+HKDF→AES-CTR→ChaCha20-Poly1305→水字旁汉字密文，空口令用内置默认密码；双向（异步）。与「随言随语」不是同一算法。",
   params: [
     { key: "password", label: "口令（留空用源码默认）", type: "text", default: "" },
     { key: "rawBase64", label: "输出标准 Base64（不转汉字）", type: "bool", default: false },

@@ -23,6 +23,7 @@ import { magicDecode } from "../core/magic/magic.js";
 import { APP_VERSION } from "../core/version.js";
 import { productFileEntries } from "../core/productResult.js";
 import { LIMIT_CONFIRM_CODE, LIMIT_HARD_CODE, LIMIT_CANCEL_CODE, withLimitContext } from "../core/limitGuard.js";
+import { isProtectedSmOp, ensureSmModuleReady } from "../core/smModuleGate.js";
 
 // MCP server 版本与项目主版本统一（全局变量，避免割裂）。
 const SERVER_VERSION = APP_VERSION;
@@ -754,6 +755,7 @@ async function dispatchMcpTool(name, args = {}) {
         else delete p._allowLimitOverride;
         if (bytes && op.acceptsBytes) p.rawBytes = bytes;
         // 运行上下文同步确认状态：嵌套解码器/解压器即使重建 params 也能收到，不会再次弹软阈值。
+        if (isProtectedSmOp(op.id) || isProtectedSmOp(args.opId)) await ensureSmModuleReady();
         const out = await withLimitContext(p, () => op[dir](input, p));
         if (out && typeof out === "object" && ("text" in out || "files" in out)) {
           const text = String(out.text ?? "");

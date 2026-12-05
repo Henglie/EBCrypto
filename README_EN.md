@@ -27,17 +27,6 @@
 > This tool is intended solely for CTF learning, competitions, and security research. Do not use it for anything illegal, for infringing on the rights of others, or for any purpose that could get you into trouble. You are responsible for all consequences of improper use.
 > If you find a bug, an incorrect algorithm result, or missing documentation, feel free to open an Issue, ideally with a sample input, the expected output, and reproduction steps.
 
-## Table of Contents
-
-- [Quick Download](#quick-download)　　　　[Changelog](#changelog)
-- [Introduction](#introduction)　　　　[Features](#features)
-- [Screenshots](#screenshots)　　　　[Running](#running)
-- [Platform Compatibility](#platform-compatibility)　　[Performance Requirements](#performance-requirements)
-- [Directory Structure](#directory-structure)　　　　[Capabilities](#capabilities)
-- [Plugins & AI Access](#plugins--ai-access)　　[License](#license)
-- [Third-party Resources & Licenses](#third-party-resources--licenses)　　[Privacy](#privacy)
-- [Keywords](#keywords)
-
 ## Quick Download
 
 > Core processing runs locally with zero upload. Unzip and double-click `Start-Windows.exe`, `Start-macOS.command`, or `Start-Linux.sh` for your platform. The native static server needs no Python; CLI / MCP still require Node.js, and Python-based tools require a local Python installation. The alternative `GenericStart.py` launcher requires Python 3.
@@ -47,16 +36,16 @@
 | Baidu Netdisk | https://pan.baidu.com/s/1Uqq_ONMBG9qA0dJvUG53Og?pwd=0000 | 0000 |
 | Quark | https://pan.quark.cn/s/3b7e573b19c0 | none |
 
-Current version **v0.2.0-beta**. The source of truth is always the GitHub repository: [github.com/Henglie/EBCrypto](https://github.com/Henglie/EBCrypto).
+Current version **v0.1.16**. The source of truth is always the GitHub repository: [github.com/Henglie/EBCrypto](https://github.com/Henglie/EBCrypto).
 
 ## Changelog
 
-**v0.2.0-beta (2026-11-11):** unified resource limits (soft confirm / hard cap / cancel / retry), structured MCP errors with a 128KB inline threshold, a local environment/tool manager page, HTTP MCP built into the launcher, unified ZIP / 7z / TAR limits, and single-executable windowed distribution in progress.
+**v0.1.16 (2026-12-05):** Chinese commercial cryptography closure (SM4-CCM, ZUC-GXM / ZUC-MUR, GM/T 0005-2021 randomness test suite, GM/T 0028-2024 software module self-test & integrity gate, X.509 SM2 certificate chain with offline CRL verification, SM2 CMS verification), full 20-language localization (4,123 isomorphic keys), 998 core operations, plus unified resource thresholds, enhanced MCP, local tool management, and security hardening.
 
-- Added: more named curves and group arithmetic, Schnorr and batched DLEQ proof generation/verification, and CSV batch support for 102 operations.
-- Fixed: UTF-8 file misclassification at byte boundaries and BOM loss, peer file inputs and named MCP inputs, server random-pool reuse, and integer-source warmup.
-- Improved: shared action and encoding-view declarations for reviewed operations; reference tables return to their original add-on categories, with agreed teaching-category exceptions preserved.
-- Validation: targeted vectors, boundaries and real entry points are checked; complete commercial-cryptography alignment, operation-wide semantic review and large-file performance work remain in progress.
+- Added: ZUC-GXM / ZUC-MUR AEAD, SM4-CCM, all 15 GM/T 0005-2021 binary randomness tests with Annex A profiles & §6 sample-set evaluation, GM/T 0028-2024 SM module KAT self-test and SHA-256 integrity state machine, SM2-with-SM3 & offline CRL verification in X.509 chain verify, SM2/SM3 in CMS verify, model tokenizer, Schnorr / batched DLEQ proofs, local tool manager, launcher HTTP MCP, and CSV batch support expanded to 102 operations.
+- Localization & docs: completed all 20 languages (including RTL and four minority languages) across 4,123 keys with independent review; added bilingual explainer cards and updated offline packs.
+- Fixes & hardening: fail-closed dynamic import isolation in custom implementations, strict report secret redaction, zero-RNG cold startup for SM2 self-check, SM2 CSR/X.509 public key parsing fixes, and unified soft/hard resource thresholds and Worker lifecycle fixes.
+- Validation: passed SM2 boundary 4-way checks (131 assertions), ZUC general-H bit-level 4-way (1,368 checks), GM/T 0005 Appendix C / third-party oracle / exact DFT + certificate/protocol 31-op suite (122 checks), and GM/T 0028 real fault-injection + multi-host Edge E2E (22 checks).
 
 Full history: [CHANGELOG.md](./CHANGELOG.md).
 
@@ -64,7 +53,7 @@ Full history: [CHANGELOG.md](./CHANGELOG.md).
 
 **EBCrypto's north star:** move from a CTF codec collection to a general cryptography toolbox — readable enough for beginners to learn each algorithm, solid enough for professionals to use in daily encryption, encoding and standards-compliance work. Stay truly cross-platform (Windows / macOS / mainstream Linux / Chinese domestic Linux / HarmonyOS and OpenHarmony) with a pure front-end, zero-egress architecture and no platform-bound dependencies. Every algorithm must be extractable as an authoritative source: no UI dependency, pure functions, comments citing the standard number, edition and reference implementation, official test vectors, and the full feature set the standard requires.
 
-Version 0.2.0 remains in development. The new single-executable windowed distribution, native HarmonyOS edition and further algorithm/documentation work follow their own milestones; the bilingual offline manual is being written and is not yet available as a complete book. Repository URL migration is separate, so current links still point to the existing repository.
+Ongoing feature development continues on the `0.2.0-beta` track (single-executable windowed distribution, native HarmonyOS edition, and the bilingual offline manual follow their respective milestones). Repository URL migration is separate, so current links still point to the existing repository.
 
 `EBCrypto` (Chinese brand: 码小妹; formerly "Henglie CTF Codebox" / EBCTFCodeBox) is a local-first toolbox built around CTF scenarios but aimed at general-purpose encoding/decoding and cryptography needs.
 
@@ -185,7 +174,7 @@ Full web servers (nginx / Apache / Caddy, …) work too; two caveats:
 
    The bundled `GenericStart.py` sends both headers by default; self-hosted servers need their own configuration. When the headers are missing, multithreaded WASM ops degrade gracefully or report unavailable — pure frontend features are unaffected.
 
-The PWA is wired through `manifest.json` and `sw.js`. The current precache list contains 990 core runtime assets (the count changes with each version; updates download changed content by checksum). Core features work offline after cache installation completes; large on-demand assets (the four Cheonhyeong font planes, WASM, IDS data, encoding charts and KaTeX) must first be loaded online or installed through an offline pack. The top-bar "Check for updates" button currently opens the version page; Service Worker activation and cross-browser offline upgrades remain under verification.
+The PWA is wired through `manifest.json` and `sw.js`. The current precache list contains 1,120 core runtime assets (the count changes with each version; updates download changed content by checksum). Core features work offline after cache installation completes; large on-demand assets (the four Cheonhyeong font planes, WASM, IDS data, encoding charts, locale shards, English explainers, and OCR packs) must first be loaded online or installed through an offline pack. The top-bar "Check for updates" button currently opens the version page; Service Worker activation and cross-browser offline upgrades remain under verification.
 
 ## Platform Compatibility
 
@@ -210,21 +199,6 @@ Requires a modern browser with ES modules, WebAssembly, Web Workers, Service Wor
 - Chrome / Edge 90+
 - Firefox 113+
 - Safari 16.4+
-
-## Performance Requirements
-
-The project is a pure frontend application — regular computation happens in the browser, with no server-side compute dependency; the few Windows local-bridge capabilities are noted separately. Requirements and suggestions per dimension:
-
-| Dimension | Minimum | Recommended | Notes |
-|---|---|---|---|
-| CPU | single core | 4 cores+ | Web Worker pool size = `min(8, navigator.hardwareConcurrency)`; more cores speed up brute force / chunked large-file work |
-| Memory | 512 MB | 1 GB+ | Cheonhyeong fonts and WASM load on demand; large-file analysis grows linearly with file size |
-| GPU | not needed | hardware acceleration on | No GPU compute; GPU-accelerated compositing improves scroll / animation smoothness |
-| Disk | keep 100 MB+ free | same | Code, fonts, WASM, and charts grow with versions — refer to the actual release package |
-| Network | connection needed for first load | stable connection | Input is never uploaded; core features work offline after PWA install |
-| Architecture | x86 / x64 / ARM all fine | same | The browser abstracts the architecture; WASM runs across them |
-
-Multithreaded WASM (`SharedArrayBuffer`) needs the cross-origin isolation headers (COOP/COEP); `GenericStart.py` sends them by default, and without them multithreaded ops fall back to single-thread or report unavailable, without affecting anything else. First paint uses HTTP/1.1 keep-alive, an early ES module entry, and lazy font loading; the complete offline assets are installed by the Service Worker in the background after the page loads.
 
 ## Directory Structure
 

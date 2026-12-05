@@ -1,4 +1,4 @@
-self.__EBCTF_ASSET_REV = "6986dbfe54bf1972";
+self.__EBCTF_ASSET_REV = "7f74247a76d3be00";
 self.__EBCTF_ASSETS = [
   "./",
   "./index.html",
@@ -325,6 +325,7 @@ self.__EBCTF_ASSETS = [
   "./src/core/edu/edu-foremost.js",
   "./src/core/edu/edu-forensic-new.js",
   "./src/core/edu/edu-gifshuffle.js",
+  "./src/core/edu/edu-gmt0005.js",
   "./src/core/edu/edu-hash-cityhash.js",
   "./src/core/edu/edu-hash-frontier.js",
   "./src/core/edu/edu-hash-xxhash.js",
@@ -369,6 +370,7 @@ self.__EBCTF_ASSETS = [
   "./src/core/edu/edu-randomSecure.js",
   "./src/core/edu/edu-regex.js",
   "./src/core/edu/edu-sm-attacks.js",
+  "./src/core/edu/edu-sm-selftest.js",
   "./src/core/edu/edu-sm2-family.js",
   "./src/core/edu/edu-sm9-family.js",
   "./src/core/edu/edu-sssefs.js",
@@ -513,6 +515,8 @@ self.__EBCTF_ASSETS = [
   "./src/core/geo.js",
   "./src/core/gifTiming.js",
   "./src/core/gifshuffle.js",
+  "./src/core/gmt0005.js",
+  "./src/core/gmt0005Ops.js",
   "./src/core/goldbug.js",
   "./src/core/gostKeyWrap.js",
   "./src/core/gostModes.js",
@@ -830,6 +834,9 @@ self.__EBCTF_ASSETS = [
   "./src/core/sm3Extension.js",
   "./src/core/sm4Attacks.js",
   "./src/core/sm9ops.js",
+  "./src/core/smIntegrityManifest.generated.js",
+  "./src/core/smModuleGate.js",
+  "./src/core/smSelfTest.js",
   "./src/core/snow.js",
   "./src/core/solitaire.js",
   "./src/core/sosemanuk.js",

@@ -522,9 +522,9 @@ function defaultIda() { return new TextEncoder().encode("1234567812345678"); }
   if (kexSelf.K.length === 0) throw new Error("SM2 自检失败：KEX 协议自洽");
   // 双方共享点一致已由 sm2KeyExchange 内部断言（VA===VB）
 
-  // ⑦ 新序 C1||C2||C3（GM/T 0009-2023）往返
+  // ⑦ 新序 C1||C2||C3（GM/T 0009-2023）往返（固定测试 k，避免模块初始化消耗 RNG）
   const M3 = new TextEncoder().encode("gm0009 new order");
-  const encNew = sm2Encrypt(M3, pubX, pubY, null, "c1c2c3");
+  const encNew = sm2Encrypt(M3, pubX, pubY, k, "c1c2c3");
   const m3 = sm2Decrypt(encNew.cipher, dA, "c1c2c3");
   if (new TextDecoder().decode(m3) !== "gm0009 new order") throw new Error("SM2 自检失败：新序 C1||C2||C3 往返");
 })();

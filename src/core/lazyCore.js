@@ -12,6 +12,7 @@
  */
 import { OP_FILE_MAP, LAZY_FILE_ORDER } from "./lazyTables.generated.js";
 import { OPS, canonicalOpId } from "./registry.js";
+import { isProtectedSmOp, ensureSmModuleReady } from "./smModuleGate.js";
 import { applyDetectPatches as replay1 } from "./detectExt.js";
 import { applyDetectPatches as replay2 } from "./detectExt2.js";
 import { applyDetectPatches as replay3 } from "./detectExt3.js";
@@ -39,12 +40,16 @@ function importFile(file) {
 
 /** 确保 op 已加载（stub 已升级为真实 op）。加载失败抛原始错误（调用方负责提示/重试）。 */
 export async function ensureOp(id) {
+  const rawId = id;
   id = canonicalOpId(id); // 旧 id 按承接算法定位源文件
   const f = OP_FILE_MAP[id];
-  if (!f) return; // 未知 id（插件）交给 getOp 兜底
+  if (!f) {
+    if (isProtectedSmOp(rawId) || isProtectedSmOp(id)) await ensureSmModuleReady();
+    return; // 未知 id（插件）交给 getOp 兜底
+  }
   const op = OPS.find((o) => o.id === id);
-  if (op && !op.__stub) return;
-  await importFile(f);
+  if (!op || op.__stub) await importFile(f);
+  if (isProtectedSmOp(rawId) || isProtectedSmOp(id)) await ensureSmModuleReady();
 }
 
 /** 确保某分类下全部 op 就绪（进入分类页时）。 */

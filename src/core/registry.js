@@ -29,6 +29,7 @@
 import { getCryptoTraits } from "./cryptoTraits.js";
 import { validateOperationMetadata } from "./operationMetadata.js";
 import { ioPresentationDeclaration } from './ioPresentation.js';
+import { guardSmOpHandlers } from "./smModuleGate.js";
 
 // ---- 分类定义（左侧菜单分组，顺序即显示顺序） ----
 export const CATEGORIES = [
@@ -176,7 +177,7 @@ export function register(op) {
       throw new Error(`op ${op.id} 的 cat "${op.cat}" 不在 CATEGORIES 中`);
     }
     op.params = op.params || [];
-    bindParamLabels(op.params);
+    bindParamLabels(op.params); guardSmOpHandlers(op);
     if (stub.detect && op.detect === undefined) op.detect = stub.detect;
    // 权威源码 URL 注入必须与完整 register 路径一致——懒载升级分支此前漏了这一步，
    // 导致全部懒载 op 无 sourceFile、「权威源码」面板静默空白（2026-10-12 恒烈真机发现）。
@@ -219,7 +220,7 @@ export function register(op) {
       throw new Error(`op ${op.id} 的参数 ${d.key} 误写了 def，应为 default`);
     }
   }
-  bindParamLabels(op.params);
+  bindParamLabels(op.params); guardSmOpHandlers(op);
   _byId.set(op.id, op);
   OPS.push(op);
   return op;
@@ -268,7 +269,7 @@ export function registerAlias(alias) {
   // an old run-only adapter without an explicit declaration for that adapter.
   validateOperationMetadata(op);
   applyTeachingCategory(op);
-  bindParamLabels(op.params);
+  bindParamLabels(op.params); guardSmOpHandlers(op);
   if (existed) { // Validation must succeed before replacing a legacy lazy stub.
     const i = OPS.indexOf(existed);
     if (i >= 0) OPS.splice(i, 1);

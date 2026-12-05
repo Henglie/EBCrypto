@@ -478,3 +478,5 @@ import "./detectSupplement.js"; // 编码类 detect 覆盖补齐（须在所有 
 import "./t842Crc.js"; // T842 候选：CRC Checksum 全 171 预设 + Generate all checksums（CC 对齐）
 import "./t842Hashes.js"; // T842 候选：SHA2 六档 + CTPH + Generate all hashes（CC 对齐）
 import "./t842Enigma.js"; // T842 候选：Enigma 3/4 转子全预设（CC 对齐）
+import "./gmt0005Ops.js"; // GM/T 0005-2021 随机性检测 gmt0005（analysis, run）
+import "./smSelfTest.js"; // GM/T 0028-2024 商密模块上电自检与完整性校验 smModuleSelfTest（analysis, run）

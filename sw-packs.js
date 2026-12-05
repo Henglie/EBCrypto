@@ -1,4 +1,4 @@
-self.__EBCTF_PACK_REV = "wasm:5f416c08,fonts:6adb1f38,locales:43be000c,edu-en:7b60a9be,ocr:33614b92";
+self.__EBCTF_PACK_REV = "wasm:5f416c08,fonts:6adb1f38,locales:6beed675,edu-en:e9cca6c2,ocr:33614b92";
 self.__EBCTF_PACKS = [
   {
     "id": "wasm",
@@ -38,8 +38,8 @@ self.__EBCTF_PACKS = [
   },
   {
     "id": "locales",
-    "rev": "43be000c",
-    "bytes": 9632330,
+    "rev": "6beed675",
+    "bytes": 9663325,
     "entries": [
       "/src/i18n/locales/ar.js",
       "/src/i18n/locales/bo.js",
@@ -63,8 +63,8 @@ self.__EBCTF_PACKS = [
   },
   {
     "id": "edu-en",
-    "rev": "7b60a9be",
-    "bytes": 1497937,
+    "rev": "e9cca6c2",
+    "bytes": 1505471,
     "entries": [
       "/src/core/edu-en/edu-model-tokenizer.en.js",
       "/src/core/edu-en/edu-ana-crypto-new.en.js",
@@ -182,6 +182,8 @@ self.__EBCTF_PACKS = [
       "/src/core/edu-en/edu-sssefs.en.js",
       "/src/core/edu-en/edu-zuc-aead.en.js",
       "/src/core/edu-en/edu-supplement-a.en.js",
+      "/src/core/edu-en/edu-gmt0005.en.js",
+      "/src/core/edu-en/edu-sm-selftest.en.js",
       "/src/core/edu-en/edu-supplement-b.en.js"
     ]
   },

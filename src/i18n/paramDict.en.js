@@ -3286,4 +3286,13 @@ export default {
   "语法": "Syntax",
   "Custom 时生效": "Active when Custom is selected",
   "如 04C11DB7": "e.g. 04C11DB7",
+  "附录 A 档位": "Annex A profile",
+  "检测方法": "Test method",
+  "有效位长（空为全部）": "Effective bit length (empty = all)",
+  "显著性水平 α": "Significance level α",
+  "单方法主参数 (m/k/d/L)": "Primary parameter (m/k/d/L)",
+  "单方法附加参数 (Q/模式)": "Extra parameter (Q / mode)",
+  "执行动作": "Action",
+  "离线 CRL（可选，PEM 或 DER hex，验证签名并检查吊销）": "Offline CRL (optional, PEM or DER hex; verifies signature and revocation)",
+  "SM2 签名者标识 ID（auto 自动匹配 GM/T 0009 与 OpenSSL 3 空 ID）": "SM2 signer ID (auto tries GM/T 0009 then OpenSSL 3 empty ID)",
 };

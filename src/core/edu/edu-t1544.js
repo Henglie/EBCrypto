@@ -64,12 +64,12 @@ export default {
     aka: ["汉字笔画码", "chinaStroke", "笔画码", "汉字笔画数", "chinafont", "笔画解密", "笔画加密", "汉字笔画", "stroke code", "中文笔画码", "笔画数密码", "china stroke"],
   },
   suiyue: {
-    what: "随曰（随波逐流）——一套把明文压成「水」字旁汉字密文的现代 AEAD 加密，带口令和认证。",
+    what: "随曰——一套把明文压成「水」字旁汉字密文的现代 AEAD 加密，带口令和认证。",
     principle: "流程：salt(16B) → PBKDF2-HMAC-SHA256(50万次) 派生 64B → HKDF 派生 AES-CTR 与 ChaCha20 两把密钥；明文 zlib 压缩 → AES-CTR → ChaCha20-Poly1305 认证加密 → 拼成 salt‖nonce‖密文‖tag → 标准 Base64 → 每个 Base64 字符查水字旁汉字表。解密先反查汉字到 Base64，再逆向三层。源码见 V8 反编 zbSuiyue/SuiYue.py。",
     usage: "口令留空则用源码内置默认密码，也可自填（加密解密须一致）。「输出标准 Base64」开关便于和其他实现互通。注意：和「随言随语」是完全不同的算法。",
     examples: [{ in: "心随性起、意随情生、时随运转、地随缘现、言随风散。", param: "口令=随曰", out: "一串水字旁汉字（如 濈澙涍湺…）", desc: "V8 源码 __main__ 示例文本" }],
     tips: ["认证加密：密码错或密文被改一个字节，解密会明确报「认证失败」，不会吐出乱码蒙混过关。", "密文里全是三点水（氵）旁汉字，这是最明显的识别特征。", "和「随言随语」只是名字像：后者是 ord 转 4 进制+字典映射，没有 AEAD。", "50 万次 PBKDF2 是故意的慢，首次加密解密会有一点延迟。", "随机 salt/nonce 意味着同一明文每次密文都不同，这是正常且安全的。"],
-    aka: ["随曰", "suiyue", "随波逐流", "随曰加密", "随曰解密", "SuiYue cipher", "水字旁密码", "三点水密文", "随曰 cipher", "suiyue crypto", "随波逐流加密", "随曰 AEAD"],
+    aka: ["随曰", "suiyue", "随曰加密", "随曰解密", "SuiYue cipher", "水字旁密码", "三点水密文", "随曰 cipher", "suiyue crypto", "随曰 AEAD", "水字旁 AEAD"],
   },
   quadoo: {
     what: "Quadoo——用盲文式的数字点位串代表字符，支持字母数字和一批标点。",

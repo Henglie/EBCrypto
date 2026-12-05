@@ -22,6 +22,7 @@ import { loadTargetConfig } from "./core/magic/signals.js";
  */
 import { CATEGORIES, OPS, opsByCat, getOp, defaultParams, register, familyGroup, FAMILY_NAMES, inferIoMode } from "./core/registry.js";
 import { ensureOp, ensureCat, ensureAll, preloadIdle } from "./core/lazyCore.js";
+import { isProtectedSmOp, ensureSmModuleReady } from "./core/smModuleGate.js";
 import { OP_FILE_MAP } from "./core/lazyTables.generated.js";
 import { t, tBilingual, tParam, getLocale, setLocale, locales, onLocaleChange, initLocale, warmEnglish, getDir, LOCALE_META, localeCoverage, mergeDict, isCnBaseLocale, fallbackLocale } from "./i18n/index.js";
 import { downloadBytes, cloudWarnGate, fmtByteSize, isCloudDeploy } from "./ui/download.js";
@@ -1469,7 +1470,10 @@ function currentBatchOp() {
     name: opName(op),
     direction: dir,
     acceptsBytes: !!op.acceptsBytes,
-    run: (text, params) => fn(text, params),
+    run: async (text, params) => {
+      if (isProtectedSmOp(op.id)) await ensureSmModuleReady();
+      return fn(text, params);
+    },
   };
 }
 
@@ -5378,6 +5382,10 @@ async function convert(src) {
     outArea.style.color = "";
     outArea.classList.remove("error");
     renderOutMedia(document.getElementById("ioOutMedia"), "");
+    if (!useCi && isProtectedSmOp(op.id)) {
+      await ensureSmModuleReady();
+      if (seq !== _convSeq || !outArea.isConnected) return;
+    }
     const out = await withLimitContext(callParams, () => fn(text, callParams));
     if (seq !== _convSeq || !outArea.isConnected) return; // 有更新的一次转换，丢弃本次
     // 产物协议：返回 {text, files:[...]} 对象 → text 进 outArea，files 渲染下载按钮；

@@ -20,6 +20,7 @@
 import { getOp, canonicalOpId } from "./registry.js";
 import { withLimitContext } from "./limitGuard.js";
 import { OP_FILE_MAP } from "./lazyTables.generated.js";
+import { isProtectedSmOp, ensureSmModuleReady } from "./smModuleGate.js";
 
 // 惰载：按 opId 只 import 其源文件；映射缺失或加载失败再回退全量 registerAll。
 let _fallbackAll = null;
@@ -62,6 +63,9 @@ async function runOne(msg) {
     return;
   }
   try {
+    if (isProtectedSmOp(opId) || isProtectedSmOp(op.id)) {
+      await ensureSmModuleReady();
+    }
     // 串行执行：单 Worker 上多个异步 op 交错会互相覆盖 __ebctfLimitParams。
     const out = await withLimitContext(params || {}, () => fn.call(op, input, params || {}));
     try {

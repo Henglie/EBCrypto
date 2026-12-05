@@ -3,6 +3,7 @@ import { OP_FILE_MAP } from './lazyTables.generated.js';
 import { withLimitContext } from './limitGuard.js';
 import { legacyInvocation, inputError } from './inputContract.js';
 import { BATCH_TASK_OPS, normalizeTask, normalizeTaskResult } from './batchTaskContract.js';
+import { isProtectedSmOp, ensureSmModuleReady } from './smModuleGate.js';
 
 /** Called only by a batch-owned execution host, never the shared workbench worker. */
 export async function executeBatchTask(request, options = {}) {
@@ -16,6 +17,9 @@ export async function executeBatchTask(request, options = {}) {
     op = getOp(request.opId);
   }
   if (!op || op.__stub) throw inputError('TASK_MODULE', 'Operation did not register');
+  if (isProtectedSmOp(op.id) || isProtectedSmOp(request.opId)) {
+    await ensureSmModuleReady();
+  }
   const task = normalizeTask(op, request, options), call = legacyInvocation(op, task);
   const output = await withLimitContext(call.params, () => op[call.direction].call(op, call.input, call.params));
   return normalizeTaskResult(task, output, options);

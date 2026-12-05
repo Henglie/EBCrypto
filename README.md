@@ -36,16 +36,16 @@
 | 百度网盘 | https://pan.baidu.com/s/1Uqq_ONMBG9qA0dJvUG53Og?pwd=0000 | 0000 |
 | 夸克网盘 | https://pan.quark.cn/s/3b7e573b19c0 | 无 |
 
-当前版本 **v0.2.0-beta**。源码始终以 GitHub 仓库为准：[github.com/Henglie/EBCrypto](https://github.com/Henglie/EBCrypto)。
+当前版本 **v0.1.16**。源码始终以 GitHub 仓库为准：[github.com/Henglie/EBCrypto](https://github.com/Henglie/EBCrypto)。
 
 ## 更新日志
 
-**v0.2.0-beta（2026-11-11）**：统一资源阈值（软确认 / 硬上限 / 取消 / 重试），MCP 结构化错误与 128KB 内联阈值，本机环境工具管理页，启动器内置 HTTP MCP，ZIP / 7z / TAR 统一阈值，单文件窗口发行准备中。
+**v0.1.16（2026-12-05）**：商密能力闭环（SM4-CCM、ZUC-GXM / ZUC-MUR、GM/T 0005-2021 随机性检测、GM/T 0028-2024 商密模块自检与完整性门禁、X.509 SM2 证书链与离线 CRL 联验、SM2 CMS 验签），20 种语言 4123 项文案全量补齐，主注册表增至 998 个算法，同步整合资源阈值、MCP 增强、本机工具管理与安全加固。
 
-- 新增功能：补充具名曲线及群点运算，新增 Schnorr 和批量 DLEQ 证明生成／验证，CSV 批处理支持扩至 102 项。
-- 修复：修正中文文件跨字节边界误判与 UTF-8 BOM 丢失、同等级文件输入及 MCP 命名输入传递、服务器随机池重用与整数预热。
-- 优化：统一已审核操作的动作与编码视图声明，参考表归回原插件分类，教学演示分类保留既定例外。
-- 验证：新增能力通过定向向量、边界和真实入口检查；完整商密对标、全部操作语义及大文件性能优化仍在推进。
+- 新增功能：新增 ZUC-GXM / ZUC-MUR、SM4-CCM、GM/T 0005-2021 全部 15 项随机性检测与 §6 样本集判据、GM/T 0028-2024 商密模块 KAT 自检与 SHA-256 完整性状态机；X.509 链验签扩展支持 SM2-with-SM3 与离线 CRL 验签联动，CMS 验签支持 SM2/SM3；新增模型分词器、Schnorr / 批量 DLEQ 证明、本机工具管理页与启动器内置 HTTP MCP，CSV 批处理扩至 102 项。
+- 多语言与文档：完成全部 20 种语言（含 RTL 与四门民族语言）4123 项文案同构补齐与独立校对；补齐新算法中英科普与离线增强包。
+- 修复与安全加固：修复自定义实现沙箱动态导入隔离、报告脱敏防密钥明文泄漏、SM2 冷启动零随机消耗、SM2 CSR/证书公钥点解析与多项算法/交互回归；完善资源软硬阈值与 Worker 生命周期。
+- 验证：商密边界与四路交叉验证、ZUC 一般 H 位级 1368 项、GM/T 0005 附录 C / 第三方对拍 / 精确 DFT 122 项、模块自检真实故障注入与浏览器/Worker/MCP 端到端 22 项全部通过。
 
 完整历史见 [CHANGELOG.md](./CHANGELOG.md)。
 
@@ -53,7 +53,7 @@
 
 **码小妹（EBCrypto）的北极星**：从 CTF 编解码转向通用密码学工具箱——既让初学者看懂每个算法，也让专业工作者拿它做日常加解密、编解码与标准合规核对。坚持超级跨平台（Windows / macOS / 主流 Linux / 国产信创 Linux / 鸿蒙与开源鸿蒙），纯前端、零外发、不引入平台绑定依赖。每一份算法实现都要能被人直接摘出来当权威源：零 UI 依赖、纯函数、注释写清标准编号＋版本＋权威实现出处、过官方测试向量、按标准要求补齐功能。
 
-0.2.0 仍在开发中。新独立窗口单文件发行、鸿蒙原生版及后续算法资料工作按各自进度推进；双语离线手册正在制作，尚未提供完整成书。仓库地址迁移另行进行，当前链接仍使用现有仓库。
+后续开发继续在 `0.2.0-beta` 线推进（独立窗口单文件发行、鸿蒙原生版与双语离线手册按各自里程碑推进）。仓库地址迁移另行进行，当前链接仍使用现有仓库。
 
 `码小妹`（英文名与仓库名 `EBCrypto`，旧名「恒烈 CTF 编码工具箱」/ EBCTFCodeBox）是一个以 CTF 场景为入口、面向通用编解码与密码学需求的本地优先工具箱。
 
@@ -174,7 +174,7 @@ nginx / Apache / Caddy 等正式 Web 服务器同样可用，需注意两点：
 
    附带的 `GenericStart.py` 已默认下发这两个头；自建服务器需自行配置。缺失这两个头时，多线程 WASM op 会优雅降级或提示不可用，纯前端功能不受影响。
 
-PWA 已接线（`manifest.json` + `sw.js`）：当前预缓存清单含 990 项核心运行资源（随版本变化，更新时按校验和增量下载），完成缓存安装后支持核心功能离线使用；大体积按需资产（天珩字库四平面、WASM、IDS 拼字数据、编码对照图、KaTeX）需先在线加载或安装对应离线包。顶栏“检查更新”目前打开版本页面；Service Worker 的版本激活与跨浏览器离线升级仍持续验证。
+PWA 已接线（`manifest.json` + `sw.js`）：当前预缓存清单含 1120 项核心运行资源（随版本变化，更新时按校验和增量下载），完成缓存安装后支持核心功能离线使用；大体积按需资产（天珩字库四平面、WASM、IDS 拼字数据、编码对照图、多语言分片、英文科普与 OCR）需先在线加载或安装对应离线包。顶栏“检查更新”目前打开版本页面；Service Worker 的版本激活与跨浏览器离线升级仍持续验证。
 
 ## 平台兼容性
 
@@ -277,7 +277,7 @@ AES、DES、3DES / TripleDES、Kuznyechik（GOST R 34.12-2015）、TEA、XTEA、
 
 ### 现代密码·流
 
-RC4、XOR、Rabbit 流密码、Salsa20、ChaCha20、FlashSwirl 闪旋、ZUC 祖冲之、A5/1 流密码、A5/2 流密码、E0 流密码、HC-128 流密码、HC-256 流密码、Sosemanuk、Spritz 流密码、VMPC 流密码、MICKEY-128 2.0、Trivium 流密码、Grain v1 流密码、Grain-128AEAD 认证加密、RC4-drop / CipherSaber-2、XSalsa20。
+RC4、XOR、Rabbit 流密码、Salsa20、ChaCha20、FlashSwirl 闪旋、ZUC 祖冲之、ZUC-GXM 鉴别式加密、ZUC-MUR 鉴别式加密、A5/1 流密码、A5/2 流密码、E0 流密码、HC-128 流密码、HC-256 流密码、Sosemanuk、Spritz 流密码、VMPC 流密码、MICKEY-128 2.0、Trivium 流密码、Grain v1 流密码、Grain-128AEAD 认证加密、RC4-drop / CipherSaber-2、XSalsa20。
 
 ### 现代密码·非对称
 
@@ -316,7 +316,7 @@ Unix 时间戳 ↔ ISO8601、Windows FILETIME ↔ ISO8601、Mac HFS+ 时间 ↔ 
 ### 分析 / 爆破
 
 XOR 单字节爆破、字符频率分布、香农熵、词频统计、汉明距离、编辑距离、等长 ASCII 对比、De Bruijn 序列、文本↔大整数、提取哈希串、大小写全排列、交替大小写、KNN 分类（新能源车 A/B）、字符串异或数字+1 穷举、哈希类型识别、维吉尼亚全自动破解、Hill 已知明文攻击、Playfair 爬山破解、频率分析（n-gram）、重合指数 IC（含分组）、Kasiski 检验、卡方检验（详细）、单表替换自动求解、凯撒/ROT 自动求位移、坐标公式求解（Plausibär）、椭圆曲线参数识别、SSTI 关键字识别、XOR crib-drag 已知明文拖动、SHA 长度扩展、字典生成、格式嗅探、flag 自动提取器、xortool 一体化（重复密钥 XOR 分析）、螺旋矩阵读取、数织 / Nonogram 求解、截断 LCG 种子恢复、Babai 最近平面（CVP）、HNP 隐藏数问题、CRC32 反向碰撞、Geffe 生成器、
-Geffe 相关攻击、pcap 文件修复、LFSR 序列恢复、xorshift 状态恢复、专用文本提取器、Haversine 球面距离。
+Geffe 相关攻击、pcap 文件修复、LFSR 序列恢复、xorshift 状态恢复、专用文本提取器、Haversine 球面距离、GM/T 0005 随机性检测、商密模块自检（GM/T 0028）。
 
 ### 密码攻击
 

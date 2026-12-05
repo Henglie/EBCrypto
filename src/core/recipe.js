@@ -4,6 +4,7 @@
 import { getOp, OPS } from "./registry.js";
 import { transitTextOf, transitPayloadOf, recipeDisplayText } from "./productResult.js";
 import { bytesToHex, bytesToEscapedText, decodeUtf8Lossless } from "./bytesIo.js";
+import { isProtectedSmOp, ensureSmModuleReady } from "./smModuleGate.js";
 
 // ---- 统一「有效输入大小」 ----
 // 文件链头的展示文本只是占位提示，自动执行闸门必须看真字节长度；
@@ -548,6 +549,9 @@ function _withTimeout(promise, ms, message) {
 async function runNodeAsync(node, inputText, params) {
   const op = getOp(node.opId);
   if (!op) throw new Error(`unknown opId: ${node.opId}`);
+  if (isProtectedSmOp(op.id) || isProtectedSmOp(node.opId)) {
+    await ensureSmModuleReady();
+  }
   params = params || node.params || {};
   const mode = nodeDirection(node, params);
   let result;
