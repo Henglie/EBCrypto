@@ -1522,15 +1522,17 @@ const RECIPE_SECRET_KEY_RE = /^(key|keys|dict|seed|salt|keyword|alphabet|pass|pw
 function renderRecipeParam(node, d, i) {
   const wrap = el("div", { class: "recipe-param" });
   const inputId = "rp_" + i + "_" + d.key;
+  const tp = (s) => (typeof window !== "undefined" && typeof window.__ebctfTParam === "function" ? window.__ebctfTParam(s) : s);
   const plabel = (x) => {
     if (!x) return "";
     if (x.labelKey) {
       const s = tt(x.labelKey);
       if (s && s !== x.labelKey) return s;
     }
-    return x.label != null ? x.label : "";
+    return x.label != null ? tp(x.label) : "";
   };
-  const ptext = (x) => (x && typeof x === "object" ? (x.label != null || x.labelKey ? plabel(x) : String(x.value ?? x)) : String(x));
+  const pph = (x) => (x && x.placeholder ? tp(x.placeholder) : "");
+  const ptext = (x) => (x && typeof x === "object" ? (x.label != null || x.labelKey ? plabel(x) : tp(String(x.value ?? x))) : tp(String(x)));
   if (d.type === "bool") {
  // M3 switch，替代原生 checkbox
  // sid 用节点下标 i（节点对象无 id 字段），避免同 op 多节点撞 id → label-for 劫持/switch 串台
@@ -1553,8 +1555,8 @@ function renderRecipeParam(node, d, i) {
     const min = d.min ?? null, max = d.max ?? null, step = d.step ?? 1;
     const numericSecret = !!d.sensitive || RECIPE_SECRET_KEY_RE.test(String(d.key || ""));
     const inp = numericSecret
-      ? makeRecipeMaskedInput({ inputmode: "numeric", id: inputId, class: "stepper-inp", placeholder: d.placeholder || "", autocomplete: "off" })
-      : el("input", { type: "text", inputmode: "numeric", id: inputId, class: "stepper-inp", placeholder: d.placeholder || "" });
+      ? makeRecipeMaskedInput({ inputmode: "numeric", id: inputId, class: "stepper-inp", placeholder: pph(d), autocomplete: "off" })
+      : el("input", { type: "text", inputmode: "numeric", id: inputId, class: "stepper-inp", placeholder: pph(d) });
     inp.value = node.params[d.key] ?? "";
     const clamp = (n) => {
       if (Number.isNaN(n)) return n;
@@ -1587,7 +1589,7 @@ function renderRecipeParam(node, d, i) {
       b.addEventListener("click", () => bump(dir));
       return b;
     };
-    const box = el("div", { class: "stepper" }, btn("remove", -1, "减"), inp, btn("add", 1, "加"));
+    const box = el("div", { class: "stepper" }, btn("remove", -1, tt("ui.op.stepDec")), inp, btn("add", 1, tt("ui.op.stepInc")));
     if (numericSecret) wrap.append(el("label", { for: inputId }, plabel(d)), el("div", { class: "param-bigbox secret-field" }, box, recipeSecretEyeButton(() => inp, { defaultHidden: true })));
     else wrap.append(el("label", { for: inputId }, plabel(d)), box);
   } else if (d.ui === "bigText" || d.type === "textarea") {
@@ -1597,7 +1599,7 @@ function renderRecipeParam(node, d, i) {
     const ta = el("textarea", {
       id: inputId, class: "param-bigta recipe-param-ta",
       rows: String(Math.min(10, Math.max(3, d.rows ?? 5))),
-      placeholder: d.placeholder || "", spellcheck: "false", autocomplete: "off",
+      placeholder: pph(d), spellcheck: "false", autocomplete: "off",
     });
     if (secretTa) { ta.dataset.maskCss = "1"; ta.classList.add("is-masked"); }
     ta.value = node.params[d.key] ?? "";
@@ -1607,7 +1609,7 @@ function renderRecipeParam(node, d, i) {
         ta, secretTa ? recipeSecretEyeButton(() => ta, { defaultHidden: true }) : null));
   } else if (d.type === "image") {
     // 图片参数：值保持字符串（dataURL/base64），可选文件或直接拖入。
-    const inp = el("input", { type: "text", id: inputId, placeholder: d.placeholder || "", spellcheck: "false", autocomplete: "off" });
+    const inp = el("input", { type: "text", id: inputId, placeholder: pph(d), spellcheck: "false", autocomplete: "off" });
     inp.value = node.params[d.key] ?? "";
     const preview = el("img", { class: "recipe-param-img-preview", alt: "" });
     const syncPreview = () => {
@@ -1645,7 +1647,7 @@ function renderRecipeParam(node, d, i) {
     wrap.append(el("label", { for: inputId }, plabel(d)), el("div", { class: "param-bigbox" }, inp, btn), fi, preview);
   } else if (d.type === "password") {
     // 口令类（type:"password"）：M3 遮罩 + 小眼睛，与主 op 页 renderParam 同口径。
-    const inp = makeRecipeMaskedInput({ id: inputId, placeholder: d.placeholder || "", autocomplete: "off", spellcheck: "false" });
+    const inp = makeRecipeMaskedInput({ id: inputId, placeholder: pph(d), autocomplete: "off", spellcheck: "false" });
     inp.value = node.params[d.key] ?? "";
     inp.addEventListener("input", () => commitRecipeParam(node, d, inp.value));
     wrap.append(el("label", { for: inputId }, plabel(d)),
@@ -1653,8 +1655,8 @@ function renderRecipeParam(node, d, i) {
   } else if (d.ui === "expandable" || EXPANDABLE_KEYS.has(d.key)) {
     // 长文本：复用通用可展开输入框（内部自带 editHistory 与 modal 样式）。
     const box = expandableInput({
-      id: inputId, type: "text", value: node.params[d.key] ?? "", placeholder: d.placeholder || "",
-      title: "展开编辑", modalTitle: plabel(d), cancelLabel: "取消", saveLabel: "保存",
+      id: inputId, type: "text", value: node.params[d.key] ?? "", placeholder: pph(d),
+      title: tt("ui.expand.title"), modalTitle: plabel(d), cancelLabel: tt("ui.expand.cancel"), saveLabel: tt("ui.expand.save"),
       showExpandButton: false,
       onInput: (v) => commitRecipeParam(node, d, v),
     });
@@ -1674,8 +1676,8 @@ function renderRecipeParam(node, d, i) {
     const maskText = !!d.sensitive;
     const revealText = !d.sensitive && keySecret;
     const inp = maskText
-      ? makeRecipeMaskedInput({ id: inputId, placeholder: d.placeholder || "", autocomplete: "off", spellcheck: "false" })
-      : el("input", { type: "text", id: inputId, placeholder: d.placeholder || "" });
+      ? makeRecipeMaskedInput({ id: inputId, placeholder: pph(d), autocomplete: "off", spellcheck: "false" })
+      : el("input", { type: "text", id: inputId, placeholder: pph(d) });
     inp.value = node.params[d.key] ?? "";
     inp.addEventListener("input", () => commitRecipeParam(node, d, inp.value));
     let dl = null;
@@ -1846,7 +1848,8 @@ async function runRecipeMagic(anchor) {
     return;
   }
   showMagicCandidates(items, src, anchor);
-  setRunStatus(tf("ui.recipe.magicCandidates", valid.length) + "：选择一条应用（第一条为最优推荐）", "normal");
+  const cnBase = typeof window !== "undefined" && typeof window.__ebctfIsCnBase === "function" ? window.__ebctfIsCnBase() : true;
+  setRunStatus(tf("ui.recipe.magicCandidates", valid.length) + (cnBase ? "：选择一条应用（第一条为最优推荐）" : ": choose one to apply (top is recommended)"), "normal");
 }
 
 function opNameOfNode(node) {
@@ -2499,9 +2502,9 @@ export function renderRecipe(container) {
   ));
 
  // 视图切换滑块：流式视图（原配方链）/ 节点视图（MT810）。节点视图首次切入才动态 import。
-  const viewSwitch = el("div", { class: "dir-seg recipe-view-switch", role: "tablist", "aria-label": "视图切换" });
-  const flowTab = el("button", { type: "button", role: "tab", class: "on", "aria-selected": "true", "data-view": "flow" }, msym("account_tree"), el("span", {}, "流式视图"));
-  const nodeTab = el("button", { type: "button", role: "tab", class: "", "aria-selected": "false", "data-view": "node" }, msym("hub"), el("span", {}, "节点视图"));
+  const viewSwitch = el("div", { class: "dir-seg recipe-view-switch", role: "tablist", "aria-label": tt("ui.recipe.viewSwitch") });
+  const flowTab = el("button", { type: "button", role: "tab", class: "on", "aria-selected": "true", "data-view": "flow" }, msym("account_tree"), el("span", {}, tt("ui.recipe.viewFlow")));
+  const nodeTab = el("button", { type: "button", role: "tab", class: "", "aria-selected": "false", "data-view": "node" }, msym("hub"), el("span", {}, tt("ui.recipe.viewNode")));
   const nodePane = el("div", { class: "recipe-node-pane" });
   let nodeHandle = null, nodeLoading = null;
   function unmountNodes() {
@@ -2528,13 +2531,15 @@ export function renderRecipe(container) {
     try {
       const mod = await import("../nodeview/index.js");
       if (attempt.signal.aborted || !wrap.isConnected) return;
-      const lang = (window.__ebctfLang && window.__ebctfLang() === "en") ? "en" : "zh";
+      const lang = (typeof window !== "undefined" && typeof window.__ebctfFallbackLocale === "function")
+        ? window.__ebctfFallbackLocale()
+        : ((window.__ebctfLang && window.__ebctfLang() === "en") ? "en" : "zh");
       const handle = await mod.mountNodeView(nodePane, { lang, graph: _nodeWorkspaceGraph, signal: attempt.signal });
       if (attempt.signal.aborted || !wrap.isConnected) { handle?.destroy(); return; }
       nodeHandle = handle;
     } catch (e) {
       if (attempt.signal.aborted || !wrap.isConnected) return;
-      nodePane.appendChild(el("p", { role: "alert", class: "recipe-node-err" }, "节点视图加载失败：" + (e && e.message || e)));
+      nodePane.appendChild(el("p", { role: "alert", class: "recipe-node-err" }, tf("ui.recipe.nodeLoadFail", (e && e.message) || e)));
       console.error("[nodeview] 挂载失败：", e);
     } finally { if (nodeLoading === attempt) nodeLoading = null; }
   }
@@ -2557,7 +2562,13 @@ export function renderRecipe(container) {
   storeRow.append(el("span", { class: "recipe-bar-label" }, tt("ui.recipe.groupStore")));
   const presetSel = el("select", { class: "recipe-preset-picker" });
   presetSel.append(el("option", { value: "" }, tt("ui.recipe.loadPreset")));
-  for (const p of PRESETS) presetSel.append(el("option", { value: p.id, title: p.desc || "" }, p.name));
+  const _isCnBase = typeof window !== "undefined" && typeof window.__ebctfIsCnBase === "function" ? window.__ebctfIsCnBase() : true;
+  for (const p of PRESETS) {
+    const pk = "ui.recipe.preset." + p.id;
+    const pl = tt(pk);
+    const pLabel = pl !== pk ? pl : p.name;
+    presetSel.append(el("option", { value: p.id, title: _isCnBase ? (p.desc || "") : (p.descEn || pLabel) }, pLabel));
+  }
   presetSel.addEventListener("change", () => { if (presetSel.value) { loadPreset(presetSel.value); presetSel.value = ""; } });
   buildRow.append(presetSel);
   buildRow.append(buildOpSearchPicker(addNode));
@@ -2600,7 +2611,7 @@ export function renderRecipe(container) {
       const hidden = wrap.classList.toggle('recipe-arguments-hidden');
       event.currentTarget.setAttribute('aria-pressed', String(hidden));
     } }, msym('tune'), tt('ui.recipe.toggleArguments')));
-  editRow.append(el("button", { class: "recipe-clear-btn", id: "recipeMagicBtn", title: "Magic 自动识别并生成配方", onclick: (e) => runRecipeMagic(e.currentTarget) }, msym("auto_awesome"), " Magic"));
+  editRow.append(el("button", { class: "recipe-clear-btn", id: "recipeMagicBtn", title: _isCnBase ? "Magic 自动识别并生成配方" : "Magic: auto-detect and build recipe", onclick: (e) => runRecipeMagic(e.currentTarget) }, msym("auto_awesome"), " Magic"));
   editRow.append(el("button", { class: "recipe-clear-btn", onclick: clearChain }, msym("delete_sweep"), " " + tt("ui.recipe.clear")));
   runRow.append(el("button", { class: "recipe-clear-btn", id: "recipeStepBtn", title: tt("ui.recipe.step"), onclick: stepRun }, msym("play_arrow"), " " + tt("ui.recipe.step")));
  // 配方导出/导入（自有 JSON 格式，非 CyberChef——op 命名体系不同无法互通）。

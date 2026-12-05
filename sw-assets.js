@@ -1,4 +1,4 @@
-self.__EBCTF_ASSET_REV = "aa6f09a70e1743fc";
+self.__EBCTF_ASSET_REV = "6986dbfe54bf1972";
 self.__EBCTF_ASSETS = [
   "./",
   "./index.html",
@@ -980,6 +980,7 @@ self.__EBCTF_ASSETS = [
   "./src/i18n/desc_supplement_zh.js",
   "./src/i18n/en.js",
   "./src/i18n/index.js",
+  "./src/i18n/paramDict.en.js",
   "./src/i18n/zh.js",
   "./src/main.js",
   "./src/nodeview/core.js",

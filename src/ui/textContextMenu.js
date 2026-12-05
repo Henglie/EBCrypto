@@ -221,11 +221,11 @@ function hanziToPinyin(text) {
 /* ============================ 菜单定义 ============================ */
 // Character input uses the shared local editor surface and modal lifecycle.
 const EDIT_ITEMS = [
-  { label: "智能分段", fn: smartParagraph },
-  { label: "删除空格与换行", fn: removeSpacesAndBreaks },
-  { label: "替换换行为空格", fn: breaksToSpaces },
-  { label: "删除换行", fn: removeBreaks },
-  { label: "删除空格", fn: removeSpaces },
+  { labelKey: "ui.textMenu.smartParagraph", label: "智能分段", fn: smartParagraph },
+  { labelKey: "ui.textMenu.removeSpacesBreaks", label: "删除空格与换行", fn: removeSpacesAndBreaks },
+  { labelKey: "ui.textMenu.breaksToSpaces", label: "替换换行为空格", fn: breaksToSpaces },
+  { labelKey: "ui.textMenu.removeBreaks", label: "删除换行", fn: removeBreaks },
+  { labelKey: "ui.textMenu.removeSpaces", label: "删除空格", fn: removeSpaces },
   { sep: true },
   { labelKey: "ui.textMenu.removeChars", inputKey: "ui.textMenu.removePrompt", fn: (text, chars) => {
       const set = new Set(chars);
@@ -235,18 +235,18 @@ const EDIT_ITEMS = [
       const set = new Set(chars);
       return Array.from(text).map(c => set.has(c) ? " " : c).join("");
     } },
-  { label: "字符去重", fn: dedupeChars },
+  { labelKey: "ui.textMenu.dedupeChars", label: "字符去重", fn: dedupeChars },
   { sep: true },
-  { label: "全部小写", fn: toLower },
-  { label: "全部大写", fn: toUpper },
-  { label: "大小写互换", fn: swapCase },
-  { label: "0/1 互换", fn: swap01 },
-  { label: "字符反转", fn: reverseStr },
-  { label: "Hex 串字节反转", fn: reverseHex },
+  { labelKey: "ui.textMenu.toLower", label: "全部小写", fn: toLower },
+  { labelKey: "ui.textMenu.toUpper", label: "全部大写", fn: toUpper },
+  { labelKey: "ui.textMenu.swapCase", label: "大小写互换", fn: swapCase },
+  { labelKey: "ui.textMenu.swap01", label: "0/1 互换", fn: swap01 },
+  { labelKey: "ui.textMenu.reverseStr", label: "字符反转", fn: reverseStr },
+  { labelKey: "ui.textMenu.reverseHex", label: "Hex 串字节反转", fn: reverseHex },
   { sep: true },
-  { label: "金额转中文大写", fn: amountToChinese },
-  { label: "汉字转拼音", fn: hanziToPinyin },
-  { label: "数字转英文", fn: numberToEnglish },
+  { labelKey: "ui.textMenu.amountToCn", label: "金额转中文大写", fn: amountToChinese },
+  { labelKey: "ui.textMenu.hanziToPinyin", label: "汉字转拼音", fn: hanziToPinyin },
+  { labelKey: "ui.textMenu.numToEn", label: "数字转英文", fn: numberToEnglish },
 ];
 
 /* ============================ 菜单 UI ============================ */
@@ -354,12 +354,12 @@ function buildMenu(items, area, opts, x, y) {
 // 无损项（只读框也给）：复制选区/全部、全选。
 function losslessItems() {
   return [
-    { label: "复制", action: (area) => {
+    { labelKey: "ui.op.copy", label: "复制", action: (area) => {
         let txt = "";
         try { const s = window.getSelection?.(); txt = s && s.toString() ? s.toString() : String(area.value ?? ""); } catch { txt = String(area.value ?? ""); }
         try { navigator.clipboard?.writeText(txt); } catch { /* 忽略 */ }
       } },
-    { label: "全选", action: (area) => {
+    { labelKey: "ui.op.selectAll", label: "全选", action: (area) => {
         try {
           if (typeof area.select === "function" && "selectionStart" in area) { area.focus(); area.select(); return; }
           const sel = window.getSelection(); if (!sel) return;

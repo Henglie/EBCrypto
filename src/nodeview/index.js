@@ -72,11 +72,19 @@ export async function mountNodeView(host, { lang, graph, signal } = {}) {
   await setNodeLang(useLang);
   if (signal?.aborted) return null;
 
-  // 工具条：Material 图标 + 短中文，不用 emoji
+  const nvT = (k, fb) => {
+    try {
+      if (typeof window !== "undefined" && typeof window.__ebctfT === "function") {
+        const v = window.__ebctfT(k);
+        if (v && v !== k) return v;
+      }
+    } catch {}
+    return fb;
+  };
   const bar = el("div", { class: "nv-toolbar" },
-    el("button", { type: "button", class: "nv-tool-btn", "data-nv-act": "run", title: tNv("nv.run") || "运行" }, msym("play_arrow"), el("span", {}, "运行")),
-    el("button", { type: "button", class: "nv-tool-btn", "data-nv-act": "add-input", title: "添加输入" }, msym("input"), el("span", {}, "输入")),
-    el("button", { type: "button", class: "nv-tool-btn", "data-nv-act": "add-output", title: "添加输出" }, msym("output"), el("span", {}, "输出")),
+    el("button", { type: "button", class: "nv-tool-btn", "data-nv-act": "run", title: nvT("ui.nv.run", tNv("nv.run") || "运行") }, msym("play_arrow"), el("span", {}, nvT("ui.nv.run", "运行"))),
+    el("button", { type: "button", class: "nv-tool-btn", "data-nv-act": "add-input", title: nvT("ui.nv.addInput", "添加输入") }, msym("input"), el("span", {}, nvT("ui.nv.input", "输入"))),
+    el("button", { type: "button", class: "nv-tool-btn", "data-nv-act": "add-output", title: nvT("ui.nv.addOutput", "添加输出") }, msym("output"), el("span", {}, nvT("ui.nv.output", "输出"))),
     el("span", { class: "nv-status", "data-nv": "status" }),
   );
 
@@ -94,7 +102,7 @@ export async function mountNodeView(host, { lang, graph, signal } = {}) {
   const canvas = createCanvas(canvasHost, {
     graph: graph ?? emptyGraph(),
     portProvider: (node) => toCanvasPortTable(node.opId, node.params || {}, node.direction),
-    locale: useLang === "en" ? "en" : "zh",
+    locale: useLang === "zh" ? "zh" : "en",
     rtl: document.documentElement.dir === "rtl",
     onEvent(type) {
       if (type === "selection-change") {
@@ -139,7 +147,7 @@ export async function mountNodeView(host, { lang, graph, signal } = {}) {
       if (st.status === "ok" && st.preview != null) parts.push(`${nodeId}: ${String(st.preview).slice(0, 120)}`);
       else if (st.status === "error") parts.push(`${nodeId}: ERROR ${st.error || ""}`);
     }
-    pre.textContent = parts.join("\n") || "(无输出节点)";
+    pre.textContent = parts.join("\n") || nvT("ui.nv.noOutput", "(无输出节点)");
     outHost.appendChild(pre);
   }
 

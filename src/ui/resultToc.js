@@ -9,6 +9,32 @@ import { icon } from "./icons.js";
 const ACTIVE_PAD = 88;
 let tocSequence = 0;
 
+function rt(key, fallback, ...args) {
+  try {
+    if (typeof window !== "undefined" && typeof window.__ebctfT === "function") {
+      const v = window.__ebctfT(key, ...args);
+      if (v && v !== key) return v;
+    }
+  } catch {}
+  let s = fallback;
+  for (let i = 0; i < args.length; i++) s = s.replace("{" + i + "}", String(args[i]));
+  return s;
+}
+
+const GROUP_KEYS = {
+  "最佳结果": "ui.rtoc.group.best",
+  "候选结果": "ui.rtoc.group.candidates",
+  "爆破参数": "ui.rtoc.group.brute",
+  "原文": "ui.rtoc.group.raw",
+  "图像分析": "ui.rtoc.group.image",
+  "隐写尝试": "ui.rtoc.group.stego",
+  "结构分析": "ui.rtoc.group.struct",
+};
+function groupLabel(key) {
+  const k = GROUP_KEYS[key];
+  return k ? rt(k, key) : key;
+}
+
 function el(tag, cls, text) {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -18,13 +44,13 @@ function el(tag, cls, text) {
 
 export function createResultToc() {
   const root = el("aside", "rtoc");
-  root.setAttribute("aria-label", "结果目录");
+  root.setAttribute("aria-label", rt("ui.rtoc.title", "结果目录"));
 
   // 收起态：右侧居中的一列算法色点，点之间由竖线连接；点整条轨展开目录。
   const rail = el("button", "rtoc-rail");
   rail.type = "button";
-  rail.title = "展开结果目录";
-  rail.setAttribute("aria-label", "展开结果目录");
+  rail.title = rt("ui.rtoc.expand", "展开结果目录");
+  rail.setAttribute("aria-label", rt("ui.rtoc.expand", "展开结果目录"));
   rail.setAttribute("aria-expanded", "false");
 
   const panel = el("div", "rtoc-panel");
@@ -33,12 +59,12 @@ export function createResultToc() {
   panel.setAttribute("aria-hidden", "true");
   panel.inert = true;
   const head = el("div", "rtoc-head");
-  const title = el("span", "rtoc-title", "结果目录");
+  const title = el("span", "rtoc-title", rt("ui.rtoc.title", "结果目录"));
   const count = el("span", "rtoc-count", "0");
   const close = el("button", "rtoc-close");
   close.type = "button";
-  close.title = "收起目录";
-  close.setAttribute("aria-label", "收起目录");
+  close.title = rt("ui.rtoc.collapse", "收起目录");
+  close.setAttribute("aria-label", rt("ui.rtoc.collapse", "收起目录"));
   close.innerHTML = icon('close');
   head.append(title, count, close);
 
@@ -85,11 +111,12 @@ export function createResultToc() {
     b.type = "button";
     b.dataset.target = it.id;
     b.style.setProperty("--rtoc-color", it.color || "var(--outline-var)");
-    b.setAttribute("aria-label", (it.title || ("结果 " + (i + 1))) + (it.badge ? "，" + it.badge : ""));
+    const fallbackTitle = rt("ui.rtoc.item", "结果 {0}", i + 1);
+    b.setAttribute("aria-label", (it.title || fallbackTitle) + (it.badge ? ", " + it.badge : ""));
 
     // 目录只给颜色点 + 标题；不再用文本伪造缩略图。
     const dot = el("span", "rtoc-dot");
-    const label = el("span", "rtoc-label", it.title || ("结果 " + (i + 1)));
+    const label = el("span", "rtoc-label", it.title || fallbackTitle);
     b.append(dot, label);
     if (it.badge) b.append(el("span", "rtoc-badge", it.badge));
     b.title = it.title || "";
@@ -111,7 +138,7 @@ export function createResultToc() {
     const summary = el("summary", "rtoc-group-head");
     const caret = el("span", "rtoc-group-caret");
     caret.innerHTML = icon('chevron_right');
-    summary.append(caret, el("span", "rtoc-group-name", key), el("span", "rtoc-group-count", String(entries.length)));
+    summary.append(caret, el("span", "rtoc-group-name", groupLabel(key)), el("span", "rtoc-group-count", String(entries.length)));
     details.append(summary);
     const body = el("div", "rtoc-group-body");
     entries.forEach(({ it, i }) => body.append(itemEl(it, i)));
@@ -140,10 +167,10 @@ export function createResultToc() {
       dot.title = it.title || "";
       track.append(dot);
     }
-    rail.setAttribute("aria-label", n ? `展开结果目录，共 ${n} 项` : "结果目录为空");
+    rail.setAttribute("aria-label", n ? rt("ui.rtoc.expandCount", "展开结果目录，共 {0} 项", n) : rt("ui.rtoc.emptyAria", "结果目录为空"));
     list.replaceChildren();
     if (!n) {
-      list.append(el("div", "rtoc-empty", "暂无结果"));
+      list.append(el("div", "rtoc-empty", rt("ui.rtoc.empty", "暂无结果")));
     } else {
       const order = ["最佳结果", "候选结果", "爆破参数", "原文", "图像分析", "隐写尝试", "结构分析"];
       const buckets = new Map();

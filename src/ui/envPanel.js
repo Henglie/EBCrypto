@@ -19,7 +19,7 @@ import { ACCENT_PRESETS, DEFAULT_ACCENT, resetAccent } from "./dynamicColor.js";
 import { icon as iconSvg } from "./icons.js";
 import { THEME_VARIANTS } from "./themePicker.js";
 import { attachModalLifecycle, closeModalSurface } from "./modalLifecycle.js";
-import { getLocale } from "../i18n/index.js";
+import { getLocale, isCnBaseLocale } from "../i18n/index.js";
 import { getMotionSpeed, setMotionSpeed } from "./motionPreferences.js";
 import { getOpLayout, setOpLayout } from "./layoutPreferences.js";
 import { clearWorkspaceDrafts, resetWorkspaceDrafts } from "./workspaceDrafts.js";
@@ -109,7 +109,7 @@ function t(key, ...a) {
     "ui.env.localToolsTitle": "Local environment tools",
     "ui.env.localToolsHint": "Inspect Python / npm libraries, runtimes, versions, installation commands and logs",
   };
-  let s = (getLocale() === "en" && localToolsEn[key]) || _ZH[key] || key;
+  let s = (!isCnBaseLocale() && localToolsEn[key]) || _ZH[key] || key;
   for (let i = 0; i < a.length; i++) s = s.replace("{" + i + "}", String(a[i]));
   return s;
 }
@@ -504,10 +504,10 @@ function renderThemeSection() {
   sec.append(group);
   for (const series of ["m3", "cn", "imported"]) {
     sec.append(el("div", { class: "env-section-title" + (series === "imported" ? " env-lovely-title" : "") }, series === "imported"
-      ? (getLocale() === "en" ? "Lovely series" : "Lovely 系列") : t("ui.env.series." + series)));
+      ? t("ui.env.series.lovely") : t("ui.env.series." + series)));
     const grid = el("div", { class: "env-variant-grid" });
     for (const variant of THEME_VARIANTS.filter(item => item.series === series)) {
-      const name = getLocale() === "en" ? variant.en : variant.zh;
+      const name = isCnBaseLocale() ? variant.zh : variant.en;
       grid.append(el("button", {
         type: "button", class: "env-variant-swatch" + (cur === variant.id ? " selected" : ""),
         "data-theme-pref": variant.id, "aria-pressed": String(cur === variant.id), title: name,
@@ -570,11 +570,14 @@ function renderAccentSection() {
     const seedNorm = normHex(p.seed);
  // 未设过时高亮默认项（DEFAULT_ACCENT），设过则按 saved 匹配
     const selected = !inPalette && (saved ? seedNorm === saved : p.seed === DEFAULT_ACCENT.seed);
+    const accentKey = "ui.accent." + p.id;
+    const accentLabel = t(accentKey);
+    const labelText = accentLabel !== accentKey ? accentLabel : p.label;
     const btn = el("button", {
       class: "env-accent-swatch" + (selected ? " selected" : ""),
       style: "background:" + p.seed,
-      title: p.label,
-      "aria-label": p.label,
+      title: labelText,
+      "aria-label": labelText,
       "aria-pressed": String(selected),
     });
     btn.addEventListener("click", () => {

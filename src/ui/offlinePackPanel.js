@@ -212,8 +212,24 @@ export function offlinePackPanel(ctx = {}) {
       }
       setText(view.status, status, true);
       if (degrade) {
-        const reason = tr(`ui.offlinePack.pack.${pack.id}.missing`, degrade.reason);
-        const fallback = tr(`ui.offlinePack.pack.${pack.id}.fallback`, degrade.fallback);
+        const parts = [];
+        if (pack.state === 'partial') {
+          parts.push(tr('ui.offlinePack.reasonPartial', '部分安装：已装 {0}/{1} 项，缺 {2} 项（{3}）')
+            .replace('{0}', String(pack.installedCount))
+            .replace('{1}', String(pack.entries.length))
+            .replace('{2}', String(pack.missingCount))
+            .replace('{3}', formatBytes(pack.missingBytes)));
+        } else {
+          parts.push(tr('ui.offlinePack.reasonMissing', '未安装：{0} 项 / {1}')
+            .replace('{0}', String(pack.entries.length))
+            .replace('{1}', formatBytes(pack.bytes)));
+        }
+        const errInfo = state && state.errors && state.errors[pack.id];
+        if (errInfo && errInfo.reason) {
+          parts.push(tr('ui.offlinePack.reasonLastError', '上次安装失败：{0}').replace('{0}', String(errInfo.reason)));
+        }
+        const reason = tr(`ui.offlinePack.pack.${pack.id}.missing`, parts.join('；'));
+        const fallback = tr(`ui.offlinePack.degrade.${pack.id}.fallback`, tr(`ui.offlinePack.pack.${pack.id}.fallback`, degrade.fallback));
         setText(view.reason, reason); view.reason.title = reason;
         setText(view.reasonFull, reason); setText(view.fallback, fallback);
       }

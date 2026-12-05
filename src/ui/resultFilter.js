@@ -7,7 +7,7 @@
  * - 查询只存 WeakMap 内存，不外发、不持久化；新一轮解码清空。
  * - 工具条挂在结果容器外侧，结果重渲染不会移除输入节点，焦点/光标/IME 状态不丢。
  */
-import { t, getLocale } from "../i18n/index.js";
+import { t, isCnBaseLocale } from "../i18n/index.js";
 import { getOp } from "../core/registry.js";
 import { setDisclosure } from "./expressiveMotion.js";
 
@@ -31,7 +31,7 @@ function tt(key, ...args) {
     if (value && value !== key) return value;
   } catch { /* 主表未接线时回退 */ }
   let en = false;
-  try { en = getLocale() === "en"; } catch { /* 默认中文 */ }
+  try { en = !isCnBaseLocale(); } catch { /* 默认中文 */ }
   const localKey = key.split(".").pop();
   let value = (en ? FALLBACK.en : FALLBACK.zh)[localKey] ?? key;
   args.forEach((arg, i) => { value = value.split(`{${i}}`).join(String(arg)); });

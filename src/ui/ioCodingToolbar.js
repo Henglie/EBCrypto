@@ -337,8 +337,10 @@ export function attachIoCodingToolbar(area, opts = {}) {
 
   const charsetSel = el("select", { class: "io-coding-select", "aria-label": t("ui.io.charset") });
   charsetSel.append(el("option", { value: "auto", title: t("ui.io.charsetAutoHint") }, t("ui.io.charsetAuto")));
+  const isCnBase = typeof window !== "undefined" && typeof window.__ebctfIsCnBase === "function" ? window.__ebctfIsCnBase() : true;
   for (const c of CHARSETS) {
-    charsetSel.append(el("option", { value: c.label, title: c.label }, c.name));
+    const label = !isCnBase && c.label === "gbk" ? "GBK (incl. GB2312)" : c.name;
+    charsetSel.append(el("option", { value: c.label, title: c.label }, label));
   }
 
   const viewSeg = el("div", { class: "io-coding-seg", role: "group", "aria-label": t("ui.io.view") });

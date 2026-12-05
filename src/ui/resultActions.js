@@ -73,10 +73,13 @@ const UI_TEXT = {
 };
 
 function normalizeLocale(locale) {
-  if (typeof locale === "string") return /^en/i.test(locale) ? "en" : "zh";
+  if (typeof locale === "string") return /^(zh|bo|ug|za-Latn|mn-Mong)/i.test(locale) ? "zh" : "en";
+  if (typeof window !== "undefined" && typeof window.__ebctfIsCnBase === "function") {
+    return window.__ebctfIsCnBase() ? "zh" : "en";
+  }
   if (typeof document !== "undefined") {
     const lang = (document.documentElement && document.documentElement.lang) || "";
-    if (/^en/i.test(lang)) return "en";
+    if (!/^(zh|bo|ug|za-Latn|mn-Mong)/i.test(lang)) return "en";
   }
   return "zh";
 }

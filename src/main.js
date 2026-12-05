@@ -23,7 +23,7 @@ import { loadTargetConfig } from "./core/magic/signals.js";
 import { CATEGORIES, OPS, opsByCat, getOp, defaultParams, register, familyGroup, FAMILY_NAMES, inferIoMode } from "./core/registry.js";
 import { ensureOp, ensureCat, ensureAll, preloadIdle } from "./core/lazyCore.js";
 import { OP_FILE_MAP } from "./core/lazyTables.generated.js";
-import { t, tBilingual, getLocale, setLocale, locales, onLocaleChange, initLocale, warmEnglish, getDir, LOCALE_META, localeCoverage, mergeDict } from "./i18n/index.js";
+import { t, tBilingual, tParam, getLocale, setLocale, locales, onLocaleChange, initLocale, warmEnglish, getDir, LOCALE_META, localeCoverage, mergeDict, isCnBaseLocale, fallbackLocale } from "./i18n/index.js";
 import { downloadBytes, cloudWarnGate, fmtByteSize, isCloudDeploy } from "./ui/download.js";
 import { productFileEntries, PRODUCT_INLINE_MAX_BYTES, IMAGE_PREVIEW_MAX_BYTES, IMAGE_PREVIEW_MAX_COUNT, base64DecodedSize, dataUrlDecodedSize, planDataUrlMedia, resolveImageMime, imagePreviewPlan } from "./core/productResult.js";
 import { magicFilterReset, filterMagicCands, filterBruteCands, magicFilterBar } from "./ui/resultFilter.js";
@@ -117,11 +117,23 @@ function opNameBi(op) {
   return tBilingual("op." + op.id + ".name", op.name);
 }
 
+function familyName(famId, fallback) {
+  if (!famId) return fallback || "";
+  const k = "fam.name." + famId;
+  const s = t(k);
+  if (s !== k) return s;
+  return FAMILY_NAMES[famId] || fallback || famId;
+}
+
 // 暴露给独立视图模块（recipeView / exhaustiveView）复用，避免它们反向 import main.js
 if (typeof window !== "undefined") {
   window.__ebctfOpName = opName;
   window.__ebctfOpNameBi = opNameBi;
   window.__ebctfT = (k, ...a) => t(k, ...a);
+  window.__ebctfTParam = (s) => tParam(s);
+  window.__ebctfFamilyName = familyName;
+  window.__ebctfIsCnBase = (loc) => isCnBaseLocale(loc);
+  window.__ebctfFallbackLocale = (loc) => fallbackLocale(loc);
   window.__ebctfCatName = (id) => catNameById(id);
   window.__ebctfToast = (m) => toast(m);
 }
@@ -143,7 +155,7 @@ function allOpsLabel() {
   const k = "ui.nav.allOps";
   const s = t(k);
   if (s !== k) return s;
-  return String(getLocale()).toLowerCase().startsWith("zh") ? "全部算法" : "All Operations";
+  return isCnBaseLocale() ? "全部算法" : "All Operations";
 }
 
 // 副作用导入：各算法模块在加载时 register 自己。新增算法模块时在此加一行。
@@ -646,10 +658,7 @@ function recipeOpDoubleClick(event, opId) {
   cancelRecipeSingleClick(event);
   const result = appendRecipeOpToTail(opId);
   if (!result.ok) {
-    const zh = String(getLocale()).toLowerCase().startsWith("zh");
-    toast(result.reason === "requiresBridge"
-      ? (zh ? "外部程序不能加入配方链" : "External tools cannot be added to a recipe")
-      : (zh ? "无法加入配方链" : "Could not add operation to recipe"));
+    toast(t(result.reason === "requiresBridge" ? "ui.recipe.cannotAddExternal" : "ui.recipe.cannotAdd"));
   }
 }
 function recipeFamilyDoubleClick(event, familyId) {
@@ -698,7 +707,7 @@ function renderNav(onlyCat = null) {
     if (cat.plugin && !pluginGroupStarted) {
       pluginGroupStarted = true;
       host.append(el("div", { class: "nav-plugin-sep" }));
-      host.append(el("div", { class: "nav-plugin-title" }, String(getLocale()).toLowerCase().startsWith("zh") ? "扩展算法" : "Extension algorithms"));
+      host.append(el("div", { class: "nav-plugin-title" }, t("ui.nav.extSection")));
     }
     if (cat.id === "base" && !onlyCat) host.append(renderFavNav());
     const isHome = cat.id === "home";
@@ -813,9 +822,9 @@ function renderNav(onlyCat = null) {
                 // ：族条目额外携带 family MIME → 配方链 drop 时弹选档菜单（旧口径只能拖进第一档）
                 try { e.dataTransfer.setData("application/x-ebctf-family", grp.family); } catch { /* 某些环境禁用 */ }
                 try { e.dataTransfer.setData("application/x-ebctf-op", first.id); } catch { /* 某些环境禁用 */ }
-                try { e.dataTransfer.setData("text/plain", grp.name); } catch { /* 忽略 */ }
+                try { e.dataTransfer.setData("text/plain", familyName(grp.family, grp.name)); } catch { /* 忽略 */ }
               } },
-            el("span", { class: "nav-subitem-label" }, grp.name),
+            el("span", { class: "nav-subitem-label" }, familyName(grp.family, grp.name)),
             // ×N 乘数用高亮标签（）：防误读成「两倍 xxx 算法」
             el("span", { class: "fam-count" }, "×" + grp.ops.length),
           );
@@ -1488,11 +1497,11 @@ function openBatchDialog(dt, opts) {
   if (_batchOverlay) return null;
   ensureExpStyles();
   const o = opts || {};
-  const title = (o.op && o.op.name) ? "批量处理 · " + o.op.name : "批量处理";
+  const title = (o.op && o.op.name) ? `${t("ui.batch.title")} · ${o.op.name}` : t("ui.batch.title");
   const previousFocus = document.activeElement;
   const overlay = el("div", { class: "exp-overlay batch-overlay" });
   const dialog = el("div", { class: "exp-dialog batch-dialog", role: "dialog", "aria-modal": "true", "aria-label": title });
-  const closeBtn = el("button", { type: "button", class: "exp-close", title: "关闭", "aria-label": "关闭" }, msym("close"));
+  const closeBtn = el("button", { type: "button", class: "exp-close", title: t("ui.env.close"), "aria-label": t("ui.env.close") }, msym("close"));
   const host = el("div", { class: "batch-host" });
   dialog.append(el("div", { class: "exp-head" }, el("div", { class: "exp-title" }, title), closeBtn), host);
   overlay.append(dialog);
@@ -1526,12 +1535,12 @@ function openBatchDialog(dt, opts) {
         timeoutMs: runOpts && Number.isSafeInteger(runOpts.timeoutMs) ? runOpts.timeoutMs : 60000,
         onProgress: runOpts && typeof runOpts.onProgress === "function" ? runOpts.onProgress : undefined,
       }),
-      cancelRun: () => { try { csvRunner?.cancel("用户取消"); } catch { /* 已释放 */ } },
+      cancelRun: () => { try { csvRunner?.cancel(t("ui.batch.cancelReason")); } catch { /* 已释放 */ } },
       download: (bytes, name, mime) => cloudWarnGate(() => downloadBytes(bytes, name, mime)),
     });
   } catch (e) {
     overlay.remove();
-    toast("批处理面板初始化失败：" + ((e && e.message) ? e.message : String(e)));
+    toast(t("ui.batch.initFail", (e && e.message) ? e.message : String(e)));
     return null;
   }
   host.append(panel);
@@ -1543,7 +1552,7 @@ function openBatchDialog(dt, opts) {
     if (closed) return;
     // 运行中关窗会让批处理变成看不见的后台任务，先要求取消或等完成。
     if (panel.isBusy && panel.isBusy()) {
-      toast("批处理进行中：请先取消或等待完成");
+      toast(t("ui.batch.busyClose"));
       return;
     }
     closed = true;
@@ -1561,7 +1570,7 @@ function openBatchDialog(dt, opts) {
 
   if (dt) {
     Promise.resolve(panel.acceptDataTransfer(dt)).catch((e) => {
-      toast("读取拖入条目失败：" + ((e && e.message) ? e.message : String(e)));
+      toast(t("ui.batch.dropReadFail", (e && e.message) ? e.message : String(e)));
     });
   }
   if (Array.isArray(o.files) && o.files.length) panel.setFiles(o.files);
@@ -1632,9 +1641,9 @@ function renderHome() {
   }, msym("attach_file"), el("span", {}, t("ui.home.uploadFile")));
   // 批量处理入口：不抢占单文件按钮，单独一个 chip；也可直接把多个文件/文件夹拖进输入框。
   const batchBtn = el("button", {
-    class: "chip-btn batch-open", type: "button", title: "批量处理",
+    class: "chip-btn batch-open", type: "button", title: t("ui.batch.title"),
     onclick: () => openBatchDialog(null, {}),
-  }, msym("layers"), el("span", {}, "批量处理"));
+  }, msym("layers"), el("span", {}, t("ui.batch.title")));
   const toolbar = el("div", { class: "magic-toolbar" },
  // 第一行：目标特征
     el("div", { class: "magic-row" },
@@ -1806,26 +1815,26 @@ const SOFT_DEADLINE_MS = 5000;
 
 // 一键解码运行条：当前算法 + 总进度 + 暂停/继续/终止。
 // 放在 outWrap 内但由 renderOneKeySnapshot 每次重建时保留（见 __runbar）。
-const PHASE_LABEL = {
-  detect: "识别算法",
-  param: "参数扫描",
-  plain: "单层解码",
-  keyed: "密钥尝试",
-  bfs: "多层链式",
-  file: "文件分析",
-  done: "完成",
+const PHASE_KEY = {
+  detect: "ui.runbar.phase.detect",
+  param: "ui.runbar.phase.param",
+  plain: "ui.runbar.phase.plain",
+  keyed: "ui.runbar.phase.keyed",
+  bfs: "ui.runbar.phase.bfs",
+  file: "ui.runbar.phase.file",
+  done: "ui.runbar.phase.done",
 };
 function createRunBar(outWrap, opts = {}) {
-  const title = el("span", { class: "onekey-runbar-algo" }, "准备中…");
+  const title = el("span", { class: "onekey-runbar-algo" }, t("ui.runbar.preparing"));
   const pct = el("span", { class: "onekey-runbar-pct" }, "0%");
-  const pauseText = el("span", {}, "暂停");
+  const pauseText = el("span", {}, t("ui.runbar.pause"));
   const pause = el("button", { type: "button", class: "onekey-runbar-btn" }, msym("pause"), pauseText);
-  const stop = el("button", { type: "button", class: "onekey-runbar-btn danger" }, msym("stop"), el("span", {}, "终止"));
+  const stop = el("button", { type: "button", class: "onekey-runbar-btn danger" }, msym("stop"), el("span", {}, t("ui.runbar.stop")));
   const fill = el("div", { class: "onekey-progress-fill" });
   const bar = el("div", { class: "onekey-runbar", role: "status", "aria-live": "polite" },
     el("div", { class: "onekey-runbar-head" },
       msym("bolt", "onekey-runbar-glyph"),
-      el("span", { class: "onekey-runbar-title" }, opts.title || "一键解码"),
+      el("span", { class: "onekey-runbar-title" }, opts.title || t("ui.home.title")),
       title,
       pct,
       pause,
@@ -1846,18 +1855,19 @@ function createRunBar(outWrap, opts = {}) {
       lastPercent = percent;
       fill.style.width = percent + "%";
       pct.textContent = percent + "%";
-      const phase = PHASE_LABEL[p && p.phase] || (p && p.phase) || "解码中";
+      const pk = p && PHASE_KEY[p.phase];
+      const phase = pk ? t(pk) : ((p && p.phase) || t("ui.runbar.decoding"));
       const label = (p && (p.opId || p.label)) || "";
       title.textContent = label ? `${phase} · ${label}` : phase;
     },
     setLabel(txt) { if (!stopped) title.textContent = txt; },
     setPaused(on) {
       paused = !!on;
-      pauseText.textContent = paused ? "继续" : "暂停";
+      pauseText.textContent = paused ? t("ui.runbar.resume") : t("ui.runbar.pause");
       const ico = pause.querySelector(".msym");
       if (ico) ico.innerHTML = iconSvg(paused ? "play_arrow" : "pause");
       pause.classList.toggle("active", paused);
-      if (!stopped) title.textContent = paused ? "已暂停 · 可滚动查看已得结果" : "继续中…";
+      if (!stopped) title.textContent = paused ? t("ui.runbar.paused") : t("ui.runbar.resuming");
       bar.classList.toggle("paused", paused);
     },
     setDone(n) {
@@ -1867,7 +1877,7 @@ function createRunBar(outWrap, opts = {}) {
       stop.disabled = true;
       fill.style.width = "100%";
       pct.textContent = "100%";
-      title.textContent = opts.doneText ? opts.doneText(n) : `完成 · ${n} 个候选`;
+      title.textContent = opts.doneText ? opts.doneText(n) : t("ui.runbar.doneCount", n);
       bar.classList.add("done");
     },
     setStopped() {
@@ -1875,7 +1885,7 @@ function createRunBar(outWrap, opts = {}) {
       paused = false;
       pause.disabled = true;
       stop.disabled = true;
-      title.textContent = opts.stoppedText || "已终止 · 保留已得结果";
+      title.textContent = opts.stoppedText || t("ui.runbar.stopped");
       bar.classList.add("stopped");
     },
     dispose() { bar.remove(); },
@@ -3108,16 +3118,16 @@ function renderFileReport(outWrap, r, opts = {}) {
         const bar = el("div", { class: "file-section-actions" });
         bar.append(el("button", {
           class: "file-section-act",
-          onclick: (e) => { e.stopPropagation(); copyPlainText(text, "二维码内容已复制"); },
-        }, msym("content_copy", "file-act-glyph"), el("span", {}, "复制内容")));
+          onclick: (e) => { e.stopPropagation(); copyPlainText(text, t("ui.onekey.qrCopied")); },
+        }, msym("content_copy", "file-act-glyph"), el("span", {}, t("ui.onekey.copyContent"))));
         bar.append(el("button", {
           class: "file-section-act",
           onclick: (e) => {
             e.stopPropagation();
             if (outWrap.__sendToHome) outWrap.__sendToHome(text);
-            else copyPlainText(text, "已复制（未找到首页输入框）");
+            else copyPlainText(text, t("ui.onekey.copiedNoHome"));
           },
-        }, msym("bolt", "file-act-glyph"), el("span", {}, "送入智能解码")));
+        }, msym("bolt", "file-act-glyph"), el("span", {}, t("ui.onekey.sendToMagic"))));
         card.append(ta, bar);
         appendQrResultActions(card, text);
       }
@@ -3146,7 +3156,7 @@ function renderFileReport(outWrap, r, opts = {}) {
       actionBar.append(el("button", {
         class: "file-section-act",
         onclick: (e) => { e.stopPropagation(); openSectionView(s.title, viewAct); },
-      }, msym("open_in_full", "file-act-glyph"), el("span", {}, "查看全文")));
+      }, msym("open_in_full", "file-act-glyph"), el("span", {}, t("ui.onekey.viewFull"))));
     }
     const qrSection = /^img-qr/.test(String(s.id || ""));
     for (const a of copyActs) {
@@ -3155,14 +3165,14 @@ function renderFileReport(outWrap, r, opts = {}) {
       if (qrSection && !String(copyTextValue).trim()) continue;
       actionBar.append(el("button", {
         class: "file-section-act",
-        onclick: (e) => { e.stopPropagation(); copyPlainText(copyTextValue, a.label || "已复制"); },
-      }, msym("content_copy", "file-act-glyph"), el("span", {}, a.label || "复制")));
+        onclick: (e) => { e.stopPropagation(); copyPlainText(copyTextValue, a.label || t("ui.toast.copied")); },
+      }, msym("content_copy", "file-act-glyph"), el("span", {}, a.label || t("ui.op.copy"))));
     }
     for (const a of downloadActs) {
       actionBar.append(el("button", {
         class: "file-section-act",
         onclick: (e) => { e.stopPropagation(); downloadBytes(a.bytes, a.filename, a.mime); },
-      }, msym("download", "file-act-glyph"), el("span", {}, a.label || "下载")));
+      }, msym("download", "file-act-glyph"), el("span", {}, a.label || t("ui.batch.download"))));
     }
     if (lsbAct) {
       actionBar.append(el("button", {
@@ -3171,11 +3181,11 @@ function renderFileReport(outWrap, r, opts = {}) {
           e.stopPropagation();
           try {
             const mod = await import("./ui/stegSolvePage.js");
-            mod.setPendingStegSolve(r.__bytes, (r.name || "图片") + ".png");
+            mod.setPendingStegSolve(r.__bytes, (r.name || "image") + ".png");
             selectOp("stegSolve");
-          } catch (err) { toast("StegSolve 打开失败：" + ((err && err.message) || err)); }
+          } catch (err) { toast(t("ui.onekey.stegOpenFail", (err && err.message) || err)); }
         },
-      }, msym("grid_view", "file-act-glyph"), el("span", {}, "打开详细 LSB / StegSolve")));
+      }, msym("grid_view", "file-act-glyph"), el("span", {}, t("ui.onekey.openStegSolve"))));
     }
     if (actionBar.children.length) card.append(actionBar);
     const src = String(s.source || "") + " " + String(s.id || "");
@@ -3887,9 +3897,9 @@ function renderOp() {
   if (op.id === "cryptoTryAll") return renderCryptoTryAll(op);
 
   const versionBits = [
-    op.isNew ? `新增于 ${op.addedIn || op.since || "本版"}` : "",
-    op.updatedIn ? `更新于 ${op.updatedIn}` : "",
-    op.since ? `批次 ${op.since}` : "",
+    op.isNew ? t("ui.op.verAdded", op.addedIn || op.since || "") : "",
+    op.updatedIn ? t("ui.op.verUpdated", op.updatedIn) : "",
+    op.since ? t("ui.op.verSince", op.since) : "",
   ].filter(Boolean);
   const versionBadge = (op.isNew || op.updatedIn)
     ? el("span", {
@@ -4124,10 +4134,10 @@ function renderOp() {
   const fieldAreas = [];
   if (hasFields) {
     for (const f of op.fields) {
-      const label = f.labelKey ? t(f.labelKey) : f.label;
+      const label = f.labelKey ? t(f.labelKey) : tParam(f.label);
       const ta = ioArea({
         class: "io-area io-field-area",
-        placeholder: f.placeholderKey ? t(f.placeholderKey) : (f.placeholder || ""),
+        placeholder: f.placeholderKey ? t(f.placeholderKey) : tParam(f.placeholder || ""),
         "aria-label": label,
       });
       ta.id = "fld_" + f.key;
@@ -4714,9 +4724,12 @@ function renderEduCard(opId) {
 
  // 别名（产品裁决 2026-09-12）：全部可检索别名以标签形式列在科普卡末尾
   if (Array.isArray(edu.aka) && edu.aka.length) {
-    const chips = el("div", { class: "edu-aka-chips" });
-    for (const a of edu.aka) chips.append(el("span", { class: "edu-aka-chip" }, a));
-    section("ui.edu.aka", chips);
+    const akaList = isCnBaseLocale() ? edu.aka : edu.aka.filter((a) => !/[\u4e00-\u9fff]/.test(a));
+    if (akaList.length) {
+      const chips = el("div", { class: "edu-aka-chips" });
+      for (const a of akaList) chips.append(el("span", { class: "edu-aka-chip" }, a));
+      section("ui.edu.aka", chips);
+    }
   }
 
   const previous = $ws.querySelector(':scope > .edu-card');
@@ -4918,16 +4931,24 @@ const REVEALABLE_KEY_RE = /^(key|keys|dict|seed|salt|keyword|alphabet|pass|pwd|p
 function renderParam(op, d) {
   const wrap = el("div", { class: "param" });
   const id = "p_" + d.key;
-  // labelKey 优先，缺失/未翻译时回退 core 里的中文 label；选项同理。
+  // labelKey 优先，缺失/未翻译时经 tParam 按当前语言本地化（en/国际语言走英文参数词典兜底）；选项与占位符同理。
   const plabel = (x) => {
     if (!x) return "";
     if (x.labelKey) {
       const s = t(x.labelKey);
       if (s && s !== x.labelKey) return s;
     }
-    return x.label != null ? x.label : "";
+    return x.label != null ? tParam(x.label) : "";
   };
-  const ptext = (x) => (x && typeof x === "object" ? (x.label != null || x.labelKey ? plabel(x) : String(x.value ?? x)) : String(x));
+  const pplaceholder = (x) => {
+    if (!x) return "";
+    if (x.placeholderKey) {
+      const s = t(x.placeholderKey);
+      if (s && s !== x.placeholderKey) return s;
+    }
+    return x.placeholder ? tParam(x.placeholder) : "";
+  };
+  const ptext = (x) => (x && typeof x === "object" ? (x.label != null || x.labelKey ? plabel(x) : tParam(String(x.value ?? x))) : tParam(String(x)));
   // 参数框可按 mode 参数显隐（与字段框 data-field-mode 同一语义）：op 在 params 上声明 mode。
   // mode 可为单值或逗号分隔的多值（同一参数框在多个模式显示）。
   if (d.mode) { wrap.dataset.paramMode = d.mode; wrap.hidden = !String(d.mode).split(",").includes(state.params.mode); }
@@ -4968,9 +4989,10 @@ function renderParam(op, d) {
  // M3 stepper 自实现，替代浏览器原生 spinner。[−][input][＋] flex 容器。
     const min = d.min ?? null, max = d.max ?? null, step = d.step ?? 1;
     const numericSecret = !!d.sensitive || REVEALABLE_KEY_RE.test(String(d.key));
+    const ph = pplaceholder(d);
     const inp = numericSecret
-      ? makeMaskedInput({ id, inputmode: "numeric", class: "stepper-inp", placeholder: d.placeholder || "", autocomplete: "off" })
-      : el("input", { type: "text", inputmode: "numeric", id, class: "stepper-inp", placeholder: d.placeholder || "", autocomplete: "on" });
+      ? makeMaskedInput({ id, inputmode: "numeric", class: "stepper-inp", placeholder: ph, autocomplete: "off" })
+      : el("input", { type: "text", inputmode: "numeric", id, class: "stepper-inp", placeholder: ph, autocomplete: "on" });
     inp.value = state.params[d.key] ?? "";
     const clamp = (n) => {
       if (Number.isNaN(n)) return n;
@@ -4996,14 +5018,14 @@ function renderParam(op, d) {
       b.addEventListener("click", () => bump(dir));
       return b;
     };
-    const box = el("div", { class: "stepper" }, btn("remove", -1, "减"), inp, btn("add", 1, "加"));
+    const box = el("div", { class: "stepper" }, btn("remove", -1, t("ui.op.stepDec")), inp, btn("add", 1, t("ui.op.stepInc")));
     if (numericSecret) wrap.append(el("label", { for: id }, plabel(d)), el("div", { class: "param-bigbox secret-field" }, box, secretEyeButton(() => inp, () => wrap, { defaultHidden: true })));
     else wrap.append(el("label", { for: id }, plabel(d)), box);
   } else if (d.ui === "bigText" || d.type === "textarea") {
     wrap.classList.add("param-big");
     if (d.sensitive) wrap.classList.add("param-sensitive");
     const ta = el("textarea", { id, class: "param-bigta", rows: String(Math.min(10, Math.max(3, d.rows ?? 5))),
-      placeholder: d.placeholder || "", spellcheck: "false", autocomplete: "off" });
+      placeholder: pplaceholder(d), spellcheck: "false", autocomplete: "off" });
     ta.value = state.params[d.key] ?? "";
     if (d.sensitive) applyMask(ta, true); // 敏感 textarea 初始遮罩（圆点，非模糊）
     attachEditHistory(ta);
@@ -5011,14 +5033,14 @@ function renderParam(op, d) {
     const box = el("div", { class: "param-bigbox" + (d.sensitive ? " secret-field" : "") }, ta, d.sensitive ? secretEyeButton(() => ta, () => wrap) : null);
     wrap.append(el("label", { for: id }, plabel(d)), box);
   } else if (d.type === "password") {
-    const inp = makeMaskedInput({ id, placeholder: d.placeholder || "", autocomplete: "off", spellcheck: "false" });
+    const inp = makeMaskedInput({ id, placeholder: pplaceholder(d), autocomplete: "off", spellcheck: "false" });
     inp.value = state.params[d.key] ?? "";
     inp.addEventListener("input", () => { state.params[d.key] = inp.value; convert("param"); });
     wrap.append(el("label", { for: id }, plabel(d)),
       el("div", { class: "param-bigbox secret-field" }, inp, secretEyeButton(() => inp, () => wrap)));
   } else if (d.type === "image") {
  // 图片参数：可点按钮选文件、可直接拖图进框，也可粘贴 base64/dataURL（值仍是字符串）
-    const inp = el("input", { type: "text", id, placeholder: d.placeholder || "", spellcheck: "false", autocomplete: "off" });
+    const inp = el("input", { type: "text", id, placeholder: pplaceholder(d), spellcheck: "false", autocomplete: "off" });
     inp.value = state.params[d.key] ?? "";
     inp.addEventListener("input", () => { state.params[d.key] = inp.value; convert("param"); });
     const setFrom = (file) => {
@@ -5044,7 +5066,7 @@ function renderParam(op, d) {
   } else if (d.ui === 'expandable' || EXPANDABLE_KEYS.has(d.key)) {
  // 密钥/IV/字典/替换表/crib 等长文本，用可展开输入框（加宽 + 展开 modal）
     const box = expandableInput({
-      id, type: "text", value: state.params[d.key] ?? "", placeholder: d.placeholder || "",
+      id, type: "text", value: state.params[d.key] ?? "", placeholder: pplaceholder(d),
       title: t("ui.expand.title"), modalTitle: plabel(d),
       cancelLabel: t("ui.expand.cancel"), saveLabel: t("ui.expand.save"),
       showExpandButton: false,
@@ -5067,8 +5089,8 @@ function renderParam(op, d) {
     const maskedField = numericSecret || maskText;
     // 遮罩字段走 makeMaskedInput（统一圆点遮罩；不支持 CSS 时退原生 password）；可显示密钥用普通 text 起（默认可见）。
     const inp = maskedField
-      ? makeMaskedInput({ id, inputmode: numericSecret ? "numeric" : "text", placeholder: d.placeholder || "", autocomplete: "off", spellcheck: "false" })
-      : el("input", { type: "text", inputmode: numericSecret ? "numeric" : "text", id, placeholder: d.placeholder || "", autocomplete: "on", spellcheck: "false" });
+      ? makeMaskedInput({ id, inputmode: numericSecret ? "numeric" : "text", placeholder: pplaceholder(d), autocomplete: "off", spellcheck: "false" })
+      : el("input", { type: "text", inputmode: numericSecret ? "numeric" : "text", id, placeholder: pplaceholder(d), autocomplete: "on", spellcheck: "false" });
     inp.value = state.params[d.key] ?? "";
     inp.addEventListener("input", () => { state.params[d.key] = d.type === "number" ? Number(inp.value) : inp.value; convert("param"); });
     let dl = null;
@@ -5106,7 +5128,7 @@ function renderParam(op, d) {
   }
   const file = parameterFilePolicy(d);
   const input = wrap.querySelector(`#${CSS.escape(id)}`);
-  attachParameterHints(wrap, input, { label: plabel(d), hint: d.hint || d.description || '' });
+  attachParameterHints(wrap, input, { label: plabel(d), hint: tParam(d.hint || d.description || '') });
   if (input && ['text', 'password', 'textarea'].includes(d.type || 'text')) {
     const expand = true;
     if (file || expand) attachParameterField(input, {
@@ -5729,11 +5751,15 @@ function toggleFontPanel(anchor) {
           : st === "error" ? t("ui.font.retry")
           : t("ui.font.load"));
       btn.addEventListener("click", () => { loadFontPlane(p.id); });
+      const fLabelKey = `ui.font.plane.${p.id}.label`;
+      const fDescKey = `ui.font.plane.${p.id}.desc`;
+      const fLabel = t(fLabelKey);
+      const fDesc = t(fDescKey);
       panel.append(el("div", { class: "font-plane" },
         el("div", { class: "font-plane-info" },
-          el("div", { class: "font-plane-label" }, loc === "en" ? p.labelEn : p.label,
+          el("div", { class: "font-plane-label" }, fLabel !== fLabelKey ? fLabel : (isCnBaseLocale(loc) ? p.label : p.labelEn),
             el("span", { class: "font-plane-size" }, humanSize(p.bytes))),
-          el("div", { class: "font-plane-desc" }, loc === "en" ? p.descEn : p.desc),
+          el("div", { class: "font-plane-desc" }, fDesc !== fDescKey ? fDesc : (isCnBaseLocale(loc) ? p.desc : p.descEn)),
         ),
         btn,
       ));
@@ -5865,7 +5891,7 @@ function buildSearchIndex() {
     const aka = expandAliases([nm, ds, catNameText, ...(aliases[op.id] || [])].join(" "), aliases[op.id] || []);
  // 算法族（）：族显示名 + 档位短名并入可检索文本，让「pgp 加密」「ML-KEM 密钥」
  // 这类「族名+档名」组合词能命中族内 op。family 字段缺失时 famName 为空串，行为同旧。
-    const famName = op.family ? (FAMILY_NAMES[op.family] || "") : "";
+    const famName = op.family ? familyName(op.family) : "";
     let famLbl = "";
     if (op.family && op.familyLabel) {
       const lk = "fam.lbl." + op.familyLabel;
@@ -6118,28 +6144,36 @@ const REPO_URL = "https://github.com/Henglie/EBCrypto";
 // 参考项目：写明引用/借鉴内容与地址。
 const REFERENCE_PROJECTS = [
   {
+    nameKey: "ui.about.refCyberchefName",
     name: "CyberChef（赛博厨师）",
     url: "https://github.com/gchq/CyberChef",
+    borrowKey: "ui.about.refCyberchefNote",
     borrow: "「配方链」线性管道式操作串联的交互范式借鉴自它。",
   },
   {
     name: "dCode",
     url: "https://www.dcode.fr/",
+    borrowKey: "ui.about.refDcodeNote",
     borrow: "1300+ 编码/密码工具清单交叉对照与收录判定源；多算法口径与官方示例对拍基准。",
   },
   {
+    nameKey: "ui.about.refToolsfxName",
     name: "ToolsFx（密码学工具箱）",
     url: "https://github.com/Leon406/ToolsFx",
+    borrowKey: "ui.about.refToolsfxNote",
     borrow: "部分古典/现代密码与哈希算法的纯 JS 实现思路参考自其公开实现。",
   },
   {
     name: "flowforge-crypto",
     url: "https://github.com/marlkiller/flowforge-crypto",
+    borrowKey: "ui.about.refFlowforgeNote",
     borrow: "早期评估过节点式数据流编排，最终选择更轻的线性配方链，此处记录来源。",
   },
   {
+    nameKey: "ui.about.refClipboardName",
     name: "剪贴板里有什么？ (WhatsInYourClipboard)",
     url: "https://github.com/Henglie/WhatsInYourClipboard",
+    borrowKey: "ui.about.refClipboardNote",
     borrow: "同作者的前置工程：剪贴板内容智能分类识别（格式嗅探 + 隐写透视）的思路与本工具的「一键解码」相承。",
   },
 ];
@@ -6244,10 +6278,12 @@ function renderAbout(host) {
  // ⑥ 参考项目：写明借鉴内容 + 地址
   const refWrap = el("div", { class: "about-refs" });
   for (const r of REFERENCE_PROJECTS) {
+    const rName = r.nameKey ? ((v => v !== r.nameKey ? v : r.name)(t(r.nameKey))) : r.name;
+    const rBorrow = r.borrowKey ? ((v => v !== r.borrowKey ? v : r.borrow)(t(r.borrowKey))) : r.borrow;
     const nameNode = r.url && r.url !== "TODO"
-      ? el("a", { class: "about-ref-name", href: r.url, target: "_blank", rel: "noopener noreferrer" }, r.name)
-      : el("span", { class: "about-ref-name" }, r.name);
-    refWrap.append(el("div", { class: "about-ref" }, nameNode, el("span", { class: "about-ref-note" }, r.borrow)));
+      ? el("a", { class: "about-ref-name", href: r.url, target: "_blank", rel: "noopener noreferrer" }, rName)
+      : el("span", { class: "about-ref-name" }, rName);
+    refWrap.append(el("div", { class: "about-ref" }, nameNode, el("span", { class: "about-ref-note" }, rBorrow)));
   }
   page.append(section("ui.about.refs", refWrap));
 
@@ -6311,7 +6347,7 @@ function renderAbout(host) {
  //  avatar 可选：给了头像即用高亮胶囊（同创始人样式，带圆头像）；noteKey 可选，附贡献说明。
   const OTHER_CONTRIBUTORS = [
     { name: "小布丁", tierKey: "ui.about.tierAuthor", avatar: "public/contributors/xiaobuding.jpg" },
-    { name: "Enze", tierKey: "ui.about.tierContributor", note: String(getLocale()).toLowerCase().startsWith("zh") ? "提出配方链交互优化方案" : "Proposed the recipe-chain interaction improvements" },
+    { name: "Enze", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribEnze" },
     { name: "yy2m1a0", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribY2m1a0" },
     { name: "霍雅", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribHuoya" },
     { name: "0x0off", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contrib0x0off" },
@@ -6320,14 +6356,14 @@ function renderAbout(host) {
     { name: "jluvb", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribJluvb" },
     { name: "smile1110", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribSmile1110" },
     { name: "拉面", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribLamian" },
-    { name: "qinling072", tierKey: "ui.about.tierContributor", note: String(getLocale()).toLowerCase().startsWith("zh") ? "提出补充 OutGuess 等图像隐写算法" : "Proposed adding OutGuess and other image-steganography algorithms" },
-    { name: "cnui6", tierKey: "ui.about.tierContributor", note: String(getLocale()).toLowerCase().startsWith("zh") ? "提出 Rabbit 兼容性修复（Legacy 变体与口令支持）" : "Proposed the Rabbit compatibility fix (Legacy variant + passphrase support)" },
-    { name: "二月犬", tierKey: "ui.about.tierContributor", note: String(getLocale()).toLowerCase().startsWith("zh") ? "提出哦齁编码、哈基米加密与杂鱼密语" : "Suggested the Ohou, Hakimi and Zako meme codecs" },
-    { name: "橙子", tierKey: "ui.about.tierContributor", note: String(getLocale()).toLowerCase().startsWith("zh") ? "提出多个 Misc 逻辑代码修复" : "Proposed multiple Misc logic fixes" },
-    { name: "Tokeii", tierKey: "ui.about.tierContributor", note: String(getLocale()).toLowerCase().startsWith("zh") ? "贡献改版图标，提供各类识别模型权重支持，项目下游优化作者" : "Contributed the redesigned icon and downstream direction suggestions" },
-    { name: "江北", tierKey: "ui.about.tierFeeder", note: String(getLocale()).toLowerCase().startsWith("zh") ? "提供海量词元用于项目开发" : "Provided massive token credits for project development" },
+    { name: "qinling072", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribQinling" },
+    { name: "cnui6", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribCnui6" },
+    { name: "二月犬", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribEryuequan" },
+    { name: "橙子", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribChengzi" },
+    { name: "Tokeii", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribTokeii" },
+    { name: "江北", tierKey: "ui.about.tierFeeder", noteKey: "ui.about.contribJiangbei" },
     { name: "Jason", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribJason" },
-    { name: "星记 (starnotes-xj)", tierKey: "ui.about.tierContributor", note: String(getLocale()).toLowerCase().startsWith("zh") ? "反馈哈希长度扩展的长度参数问题并提交修正建议" : "Reported the hash length-extension parameter issue and proposed a fix" },
+    { name: "星记 (starnotes-xj)", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribStarnotes" },
   ];
   for (const c of OTHER_CONTRIBUTORS) {
     const cap = el("span", { class: c.avatar ? "about-capsule about-capsule-founder" : "about-capsule" });
@@ -6497,6 +6533,11 @@ function applyStaticI18n() {
   setAttr("#btnTheme", "title", t("ui.topbar.theme"));
   setAttr("#btnLang", "title", t("ui.topbar.lang"));
   setAttr("#btnFont", "title", t("ui.env.btn"));
+  setAttr("#btnAbout", "title", t("ui.about.btn"));
+  setAttr("#btnAbout", "aria-label", t("ui.about.btn"));
+  setAttr("#btnPlugins", "title", t("ui.plugin.title"));
+  setAttr("#btnPlugins", "aria-label", t("ui.plugin.title"));
+  setAttr("#navResizer", "title", t("ui.topbar.navResizer"));
   setAttr("#btnAllOps", "title", allOpsLabel());
   setAttr("#btnAllOps", "aria-label", allOpsLabel());
   setAttr("#btnMoreActions", "title", t("ui.topbar.more"));
@@ -6511,11 +6552,11 @@ function applyStaticI18n() {
 // control focus and in-flight work after the selected interface is ready.
 function loadEnglishEducation() {
   import('./core/eduContent.en.js').then(() => {
-    if (getLocale() === 'en' && state.view === 'op' && _wsOpId === state.opId) renderEduCard(state.opId);
+    if (!isCnBaseLocale(getLocale()) && state.view === 'op' && _wsOpId === state.opId) renderEduCard(state.opId);
   }).catch(e => console.warn('[edu-en] 英文科普层加载失败，回落中文科普：', e));
 }
 onLocaleChange((loc) => {
-  if (loc === 'en') loadEnglishEducation();
+  if (!isCnBaseLocale(loc)) loadEnglishEducation();
   applyStaticI18n();
   renderNav();
   renderWorkspace();
@@ -6618,7 +6659,7 @@ hideLoadingScreen();
 preloadIdle([...CTF_HOT].map(HOT_FILE_OF).filter(Boolean));
 // 空闲预热英文表（en 已改按需加载，不进主 bundle）：双语对照注解数秒内就绪。
 warmEnglish();
-if (initialLocale === 'en') loadEnglishEducation();
+if (!isCnBaseLocale(initialLocale)) loadEnglishEducation();
 function HOT_FILE_OF(id) { return OP_FILE_MAP[id]; } // 热点 op → 源文件
 // 区分本地版 vs 服务器版。判据 = bridge 是否在线（GenericStart.py 本地部署会同进程自启桥）。
 // 本地版：桥在 → 页面加载完后后台渐进拉全量天珩 4 平面（补冷僻字，不阻塞首屏）。

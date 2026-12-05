@@ -161,7 +161,14 @@ function matches(img, q) {
   const hay = [img.cn, img.en, ...(img.alias || [])].join(" ").toLowerCase();
   return hay.includes(q.toLowerCase());
 }
-function cnName(img) { return img.cn || img.en; }
+function cnName(img) {
+  const cn = typeof window !== "undefined" && typeof window.__ebctfIsCnBase === "function"
+    ? window.__ebctfIsCnBase()
+    : String(document.documentElement?.getAttribute("lang") || "zh").toLowerCase().startsWith("zh");
+  if (cn) return img.cn || img.en;
+  if (img.en) return img.en;
+  return img.cn || img.id || "";
+}
 function thumbSrc(im) { return IMG_BASE + "codeimages/thumbs/" + im.id + ".webp"; }
 
 function loadFingerprints() {

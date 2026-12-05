@@ -456,7 +456,7 @@ export function registerEduEn(enData) {
 }
 
 export function getEdu(opId, locale) {
-  if (locale === "en" && EDU_EN) {
+  if (locale && locale !== "zh" && locale !== "bo" && locale !== "ug" && locale !== "za-Latn" && locale !== "mn-Mong" && EDU_EN) {
     const en = EDU_EN[opId];
     if (en) return en;
   }

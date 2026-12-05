@@ -322,11 +322,18 @@ function renderOfficial(host, installed, load, onReady) {
     for (const p of off) {
       const btn = actionButton(T('ui.plugin.enable'), 'extension', { class: 'chip-btn primary plugin-action-button', 'data-plugin-action': 'official' });
       btn.addEventListener('click', () => load(btn, p.url || `./addons/${p.id}/index.js`));
+      const cnBase = typeof window !== 'undefined' && typeof window.__ebctfIsCnBase === 'function' ? window.__ebctfIsCnBase() : true;
+      const nameKey = `ui.plugin.official.${p.id}.name`;
+      const descKey = `ui.plugin.official.${p.id}.desc`;
+      const nameLoc = T(nameKey);
+      const descLoc = T(descKey);
+      const dispName = nameLoc !== nameKey ? nameLoc : (!cnBase && p.nameEn ? p.nameEn : (p.name || p.id));
+      const dispDesc = descLoc !== descKey ? descLoc : (!cnBase && p.descriptionEn ? p.descriptionEn : (p.description || p.id));
       host.append(el("div", { class: "plugin-item" },
         el("div", { class: "plugin-item-main" },
-          el("span", { class: "plugin-item-name" }, `${p.name || p.id} `),
+          el("span", { class: "plugin-item-name" }, `${dispName} `),
           el("span", { class: "plugin-item-ver" }, `v${p.version || "?"}`),
-          el("div", { class: "plugin-item-meta" }, p.description || p.id),
+          el("div", { class: "plugin-item-meta" }, dispDesc),
         ),
         el("div", { class: "plugin-item-actions" }, btn),
       ));
@@ -927,7 +934,7 @@ function sectionOfflinePacks() {
   } catch (e) {
     _extPacksPanel = null;
     detailGroup.append(el("div", { class: "env-error", role: "alert" },
-      "离线包面板加载失败：" + ((e && e.message) || e)));
+      T("ui.offlinePack.loadFail", (e && e.message) || e)));
   }
 
   box.append(batchGroup, detailGroup);
@@ -941,7 +948,9 @@ function sectionFonts() {
   );
   const list = el("div", { class: "ext-font-list" });
   sec.append(list);
-  const isEn = String(document.documentElement && document.documentElement.getAttribute("lang") || "").startsWith("en");
+  const isCn = typeof window !== "undefined" && typeof window.__ebctfIsCnBase === "function"
+    ? window.__ebctfIsCnBase()
+    : String(document.documentElement && document.documentElement.getAttribute("lang") || "").toLowerCase().startsWith("zh");
   const rows = new Map();
   list.append(el('div', { class: 'ext-font-row subset' },
     el('div', { class: 'ext-font-main' },
@@ -955,10 +964,14 @@ function sectionFonts() {
       if (!view) {
         const status = el('span', { class: 'ext-font-status', role: 'status', 'aria-atomic': 'true' });
         const btn = el('button', { class: 'ext-font-btn', type: 'button', 'data-action': 'font-load', 'data-plane': p.id }, status);
+        const fLabelKey = `ui.font.plane.${p.id}.label`;
+        const fDescKey = `ui.font.plane.${p.id}.desc`;
+        const fLabel = T(fLabelKey);
+        const fDesc = T(fDescKey);
         const row = el('div', { class: 'ext-font-row', 'data-plane': p.id },
           el('div', { class: 'ext-font-main' },
-            el('div', { class: 'ext-font-name' }, isEn ? p.labelEn : p.label, el('span', { class: 'ext-font-size' }, humanSize(p.bytes))),
-            el('div', { class: 'ext-font-desc' }, isEn ? p.descEn : p.desc)), btn);
+            el('div', { class: 'ext-font-name' }, fLabel !== fLabelKey ? fLabel : (isCn ? p.label : p.labelEn), el('span', { class: 'ext-font-size' }, humanSize(p.bytes))),
+            el('div', { class: 'ext-font-desc' }, fDesc !== fDescKey ? fDesc : (isCn ? p.desc : p.descEn))), btn);
         view = { row, btn, status };
         rows.set(p.id, view); list.append(row);
         btn.addEventListener('click', () => {
@@ -1004,11 +1017,11 @@ function sectionMcp() {
     toast(T("ui.plugin.mcpExported"));
   } }, T("ui.plugin.mcpExport"));
 
-  const httpToken = el('input', { class: 'plugin-input', type: 'password', placeholder: '留空=不要求 token', autocomplete: 'off' });
+  const httpToken = el('input', { class: 'plugin-input', type: 'password', placeholder: T('ui.plugin.mcpTokenPh'), autocomplete: 'off' });
   const httpEnabled = el('input', { type: 'checkbox' }); httpEnabled.checked = true;
   const httpHost = el('select', { class: 'plugin-input' },
-    el('option', { value: '127.0.0.1' }, '仅本机（回环 127.0.0.1）'),
-    el('option', { value: 'lan' }, '局域网 + 回环（强制 token）'),
+    el('option', { value: '127.0.0.1' }, T('ui.plugin.mcpHttpLocal')),
+    el('option', { value: 'lan' }, T('ui.plugin.mcpHttpLan')),
   );
   const randomToken = () => {
     const bytes = systemBytes(24);
@@ -1037,14 +1050,14 @@ function sectionMcp() {
     return writeClipboardText(httpConfig.value);
   }, { pending: T('ui.plugin.copying'), success: T('ui.plugin.mcpHttpCopied'), failure: T('ui.qc.copyFail'), status: httpStatus, notify: () => {} }));
   box.append(el('section', { class: 'plugin-mcp-method' },
-    el('h4', {}, '方式一：连接版 MCP'),
-    el('p', { class: 'plugin-how-intro' }, '启动器默认回环 127.0.0.1:8182；留空 token 为无令牌，填写后使用 Bearer token。切到局域网模式会强制 token：留空时自动生成 192 位随机 token（仅本次进程有效），建议复制配置后固定到 services.mcp.token。配置写入 ebcrypto.config.json。'),
-    el('label', { class: 'plugin-inline-field' }, httpEnabled, '启动 HTTP MCP'),
+    el('h4', {}, T('ui.plugin.mcpMethod1')),
+    el('p', { class: 'plugin-how-intro' }, T('ui.plugin.mcpMethod1Intro')),
+    el('label', { class: 'plugin-inline-field' }, httpEnabled, T('ui.plugin.mcpHttpEnable')),
     el('label', { class: 'plugin-inline-field' }, 'host', httpHost),
     el('div', { class: 'plugin-token-row' },
       el('span', { class: 'plugin-token-label' }, 'token'),
       httpToken,
-      el('button', { class: 'chip-btn', type: 'button', onclick: () => { fillToken(); toast('已生成随机 token'); } }, '随机生成'),
+      el('button', { class: 'chip-btn', type: 'button', onclick: () => { fillToken(); toast(T('ui.plugin.mcpTokenGenerated')); } }, T('ui.plugin.mcpTokenGen')),
     ),
     httpConfig,
     copyHttp, httpStatus,
@@ -1053,7 +1066,7 @@ function sectionMcp() {
   // 使用方法：本地 stdio 型（无网址=正常、离线可用、零外发）+ 三步接入 + 各客户端配置文件位置。
   box.append(
     el("section", { class: "plugin-mcp-method" },
-      el('h4', {}, '方式二：描述版 MCP'),
+      el('h4', {}, T('ui.plugin.mcpMethod2')),
       el("h5", {}, T("ui.plugin.mcpHowTitle")),
       el("p", { class: "plugin-how-intro" }, T("ui.plugin.mcpHowIntro")),
       exportBtn,

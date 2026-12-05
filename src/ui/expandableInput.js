@@ -56,6 +56,16 @@ function expandIconName() {
  * @param {(value:string)=>void} [opts.onInput] input 事件回调（含展开保存回写触发的那次）
  * @returns {HTMLDivElement} 包裹元素（class="exp-wrap"），内含 .exp-input 与 .exp-btn
  */
+function expT(key, fallback) {
+  try {
+    if (typeof window !== "undefined" && typeof window.__ebctfT === "function") {
+      const v = window.__ebctfT(key);
+      if (v && v !== key) return v;
+    }
+  } catch {}
+  return fallback;
+}
+
 export function expandableInput(opts = {}) {
   ensureExpStyles();
   const {
@@ -63,10 +73,10 @@ export function expandableInput(opts = {}) {
     type = "text",
     value = "",
     placeholder = "",
-    title = "展开",
-    modalTitle = "编辑",
-    cancelLabel = "取消",
-    saveLabel = "保存",
+    title = expT("ui.expand.title", "展开"),
+    modalTitle = expT("ui.expand.edit", "编辑"),
+    cancelLabel = expT("ui.expand.cancel", "取消"),
+    saveLabel = expT("ui.expand.save", "保存"),
     onInput,
     showExpandButton = true,
   } = opts;
@@ -121,9 +131,9 @@ export function openExpandModal(initialValue = "", onSave, labels = {}) {
   ensureExpStyles();
   const previousFocus = document.activeElement;
   const {
-    modalTitle = "编辑",
-    cancelLabel = "取消",
-    saveLabel = "保存",
+    modalTitle = expT("ui.expand.edit", "编辑"),
+    cancelLabel = expT("ui.expand.cancel", "取消"),
+    saveLabel = expT("ui.expand.save", "保存"),
     readonly = false,
     closeOnClear = readonly,
     onClose,

@@ -1,5 +1,5 @@
 import { CATEGORIES, FAMILY_NAMES, opsByCat } from "../core/registry.js";
-import { t, getLocale } from "../i18n/index.js";
+import { t, isCnBaseLocale } from "../i18n/index.js";
 import { icon } from "./icons.js";
 import { eduContentReady, eduAliasesSync } from "../core/eduContent.defer.js";
 import { synonymsOf } from "./searchSynonyms.js";
@@ -16,7 +16,7 @@ let _query = "";
 let _activeRefresh = null;
 
 function isZh() {
-  return String(getLocale() || "zh").toLowerCase().startsWith("zh");
+  return isCnBaseLocale();
 }
 
 function lt(key, zh, en) {
@@ -57,7 +57,9 @@ function catNameOf(cat) {
 
 function familyNameOf(op) {
   if (!op.family) return "";
-  return FAMILY_NAMES[op.family] || op.family;
+  const k = "fam.name." + op.family;
+  const v = t(k);
+  return v !== k ? v : (FAMILY_NAMES[op.family] || op.family);
 }
 
 function familyLabelOf(op) {

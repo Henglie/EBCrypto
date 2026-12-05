@@ -22,7 +22,7 @@ import { CTF_HOT } from "../core/ctfPresets.js";
 import { pinyinKeys } from "../ui/pinyinSearch.js";
 import { synonymsOf, expandAliases } from "../ui/searchSynonyms.js";
 import { eduContentReady, eduAliasesSync } from "../core/eduContent.defer.js";
-import { t as tp, getLocale, setLocale, ensureLoaded } from "../i18n/index.js";
+import { t as tp, tParam, getLocale, isCnBaseLocale } from "../i18n/index.js";
 
 /* ============================ 界面文案（nv.*） ============================ */
 
@@ -52,15 +52,9 @@ export async function loadNvMessages(lang = "zh") {
 }
 
 async function applyLang(lang) {
-  const next = MESSAGES[lang] ? lang : "zh";
+  const effective = lang || getLocale() || "zh";
+  const next = isCnBaseLocale(effective) ? "zh" : (MESSAGES.en ? "en" : "zh");
   _lang = next;
-  if (next === "en") {
-    await ensureLoaded("en").catch(() => null);
-    if (getLocale() !== "en") await setLocale("en").catch(() => null);
-  } else if (getLocale() !== "zh") {
-    await setLocale("zh").catch(() => null);
-  }
-  try { document.documentElement.setAttribute("lang", next === "zh" ? "zh-CN" : next); } catch { /* node */ }
   _index = null;
 }
 
@@ -218,7 +212,7 @@ export function paramLabel(d) {
     const s = tp(d.labelKey);
     if (s && s !== d.labelKey) return s;
   }
-  return d.label != null ? d.label : d.key;
+  return d.label != null ? tParam(d.label) : d.key;
 }
 
 export function optionValue(o) {
@@ -231,9 +225,9 @@ export function optionLabel(o) {
       const s = tp(o.labelKey);
       if (s && s !== o.labelKey) return s;
     }
-    return o.label != null ? o.label : String(o.value);
+    return o.label != null ? tParam(o.label) : String(o.value);
   }
-  return String(o);
+  return tParam(String(o));
 }
 
 export function defaultParamValue(d) {

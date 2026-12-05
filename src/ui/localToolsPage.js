@@ -27,14 +27,17 @@ export const LOCAL_TOOLS_TEXT = {
   version: ['版本', 'Version'], mirror: ['镜像', 'Mirror'], defaultMirror: ['官方源', 'Official'], tunaMirror: ['清华镜像', 'TUNA mirror'], aliyunMirror: ['阿里云镜像', 'Aliyun mirror'], ustcMirror: ['中科大镜像', 'USTC mirror'], tencentMirror: ['腾讯云镜像', 'Tencent Cloud mirror'], path: ['路径', 'Path'], copyPath: ['复制路径', 'Copy path'],
 };
 
+function isCnBase() {
+  if (typeof globalThis.window?.__ebctfIsCnBase === 'function') return globalThis.window.__ebctfIsCnBase();
+  const lang = globalThis.document?.documentElement.lang || globalThis.navigator?.language || 'zh';
+  return /^(zh|bo|ug|za-Latn|mn-Mong)/i.test(lang);
+}
 function text(key) {
   try { const value = globalThis.window?.__ebctfT?.(`ui.localTools.${key}`); if (value && value !== `ui.localTools.${key}`) return value; } catch {}
-  const lang = globalThis.document?.documentElement.lang || globalThis.navigator?.language || 'zh';
-  return LOCAL_TOOLS_TEXT[key]?.[/^zh/i.test(lang) ? 0 : 1] || key;
+  return LOCAL_TOOLS_TEXT[key]?.[isCnBase() ? 0 : 1] || key;
 }
 function localLabel(key) {
-  const lang = globalThis.document?.documentElement.lang || globalThis.navigator?.language || 'zh';
-  return LOCAL_TOOLS_TEXT[key]?.[/^zh/i.test(lang) ? 0 : 1] || text(key);
+  return text(key);
 }
 function fmt(key, ...args) {
   return localLabel(key).replace(/\{(\d+)\}/g, (m, i) => args[i] != null ? args[i] : m);
@@ -265,7 +268,7 @@ export function renderLocalToolsPage(host, options = {}) {
             el('div', { class: 'lt-card-sub' },
               el('span', { class: 'lt-card-kind' }, localLabel(item.category)),
               badge))),
-        el('p', { class: 'lt-card-purpose' }, item.purpose),
+        el('p', { class: 'lt-card-purpose' }, isCnBase() ? item.purpose : (item.purposeEn || item.purpose)),
         el('div', { class: 'lt-card-meta' },
           el('span', { class: 'lt-meta-key' }, localLabel('package')),
           el('code', { class: 'lt-meta-value', dir: 'ltr' }, item.package)),
