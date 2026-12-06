@@ -238,3 +238,77 @@ for (const __op of OPS) {
   const __d = __opSemantics[__short];
   if (__d) Object.assign(__op, __d);
 }
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "lex-scrabble": {
+      "metadataVersion": 1,
+      "actionKind": "identify",
+      "actionVerbs": {
+        "run": "identify"
+      },
+      "tags": [
+        "domain:analysis",
+        "data:text"
+      ]
+    },
+    "lex-longest": {
+      "metadataVersion": 1,
+      "actionKind": "identify",
+      "actionVerbs": {
+        "run": "identify"
+      },
+      "tags": [
+        "domain:analysis",
+        "data:text"
+      ]
+    },
+    "lex-search": {
+      "metadataVersion": 1,
+      "actionKind": "identify",
+      "actionVerbs": {
+        "run": "identify"
+      },
+      "tags": [
+        "domain:analysis",
+        "data:text"
+      ]
+    },
+    "lex-pendu": {
+      "metadataVersion": 1,
+      "actionKind": "identify",
+      "actionVerbs": {
+        "run": "identify"
+      },
+      "tags": [
+        "domain:analysis",
+        "data:text"
+      ]
+    },
+    "lex-wordle": {
+      "metadataVersion": 1,
+      "actionKind": "identify",
+      "actionVerbs": {
+        "run": "identify"
+      },
+      "tags": [
+        "domain:analysis",
+        "data:text"
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}
+
+
+// Classification follows the current query or statistics operation.
+{
+  const op = OPS.find(value => value.id === "dcode-extras-2026-10/lex-isogram" || value.id === "lex-isogram");
+  if (!op) throw new Error('Missing operation declaration');
+  Object.assign(op, {"metadataVersion":1,"actionKind":"identify","actionVerbs":{"run":"identify"},"tags":["domain:linguistics","purpose:identification","data:text"]});
+}

@@ -715,6 +715,10 @@ function rabbitDecode(text, p) {
 // 只注册 rabbit op（modernExt.js 无此 op）。
 register({
   id: "rabbit",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","data:bytes"],
   cat: "stream",
   name: "Rabbit 流密码",
   desc: "RFC 4503 Rabbit 流密码。变体三档：CryptoJS Legacy（旧版在线工具默认，推荐）/ CryptoJS 标准 / RFC 4503 文档方向（0.1.9 及更早行为）。密钥填 32 位 hex 直用（IV 可选）；填口令或留空则按 CryptoJS OpenSSL 封装（Salted base64）加解密。decode 对 CryptoJS 密文（U2FsdGVkX1 开头）自动带空口令与常见口令尝试。",

@@ -97,14 +97,14 @@ export default {
   base58check: {
     what: "在 base58 后面接一段校验码，比特币地址就用它。抄错一个字符会校验失败，防手滑。",
     principle:
-      "先算数据的双重 SHA-256（$\\text{SHA256}(\\text{SHA256}(data))$），取前 4 字节当校验和，拼在数据后面，整体做 base58。\n\n" +
+      "先算数据的双重 SHA-256（$\\text{SHA256}(\\text{SHA256}(\\text{data}))$），取前 4 字节当校验和，拼在数据后面，整体做 base58。\n\n" +
       "解码时重算校验和比对，不一致就报错。",
     usage: "粘 base58check 串解码（会自动验校验）；编码方向把原文加校验后转 base58。码表可自定义。",
     examples: [
       { in: "tzgy3cTQ", out: "hi", desc: "尾部 4 字节是双 SHA-256 校验" },
     ],
     formulas: [
-      { tex: "checksum = \\text{SHA256}(\\text{SHA256}(payload))[0..4]", caption: "取前 4 字节附在末尾" },
+      { tex: "\\text{checksum} = \\text{SHA256}(\\text{SHA256}(\\text{payload}))[0:4]", caption: "取前 4 字节附在末尾" },
     ],
     tips: ["比特币地址、WIF 私钥都是 base58check。识别到疑似地址，用它解能顺带验真伪。"],
     aka: ["base58 check", "b58check", "比特币地址编码", "base58check编码", "Base58Check",

@@ -31,6 +31,7 @@
 import { connectSpecialDraft, newDraftIdentity } from './workspaceDrafts.js';
 import { withLimitContext } from '../core/limitGuard.js';
 import { batchCsvSection } from './batchCsvSection.js';
+import { enterSurface, animateFeedback } from './expressiveMotion.js';
 
 const FALLBACK = {
   "ui.batch.title": "批量处理",
@@ -118,14 +119,15 @@ function ensureStyles() {
     ".batch-panel .bp-head{display:flex;flex-direction:column;gap:2px}",
     ".batch-panel .bp-title{font-weight:600;font-size:15px}",
     ".batch-panel .bp-sub{color:var(--on-surface-var);font-size:var(--fs-xs,13px);line-height:1.6}",
-    ".batch-panel .bp-drop{border:1px dashed var(--outline);border-radius:var(--r-lg,16px);padding:24px;text-align:center;background:var(--surface-1);color:var(--on-surface-var)}",
+    ".batch-panel .bp-drop{border:1px dashed var(--outline);border-radius:var(--r-lg,16px);padding:24px;text-align:center;background:var(--surface-1);color:var(--on-surface-var);transition:background-color var(--motion-state,110ms) var(--tg-ease,cubic-bezier(.22,1,.36,1)),border-color var(--motion-state,110ms) var(--tg-ease,cubic-bezier(.22,1,.36,1)),color var(--motion-state,110ms) var(--tg-ease,cubic-bezier(.22,1,.36,1))}",
     ".batch-panel .bp-drop.bp-over{border-color:var(--primary);background:var(--primary-container);color:var(--on-primary-container)}",
     ".batch-panel .bp-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}",
     ".batch-panel .bp-check{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-xs,13px);color:var(--on-surface-var);cursor:pointer;user-select:none}",
     ".batch-panel .bp-check input{margin:0;accent-color:var(--primary)}",
-    ".batch-panel button{font:inherit;min-height:40px;padding:8px 16px;border-radius:var(--r-full,999px);border:0;background:var(--surface-3);color:var(--on-surface);cursor:pointer;transition:background var(--dur-short) var(--ease),transform var(--dur-short) var(--ease)}",
+    ".batch-panel button{font:inherit;min-height:40px;padding:8px 16px;border-radius:var(--r-full,999px);border:0;background:var(--surface-3);color:var(--on-surface);cursor:pointer;transition:background-color var(--motion-state,110ms) var(--tg-ease,cubic-bezier(.22,1,.36,1)),transform calc(130ms * var(--motion-scale,1)) var(--tg-ease,cubic-bezier(.22,1,.36,1))}",
     ".batch-panel button:hover:not(:disabled){background:var(--surface-hi)}",
-    ".batch-panel button:active:not(:disabled){transform:scale(.97)}",
+    ".batch-panel button:active:not(:disabled){transform:scale(.974)}",
+    "html.reduce-motion .batch-panel .bp-drop,html.reduce-motion .batch-panel button{transition:none !important;transform:none !important}",
     ".batch-panel button[disabled]{opacity:.4;cursor:not-allowed}",
     ".batch-panel button.bp-primary{background:var(--primary);color:var(--on-primary)}",
     ".batch-panel button.bp-primary:hover:not(:disabled){background:color-mix(in srgb,var(--on-primary) 8%,var(--primary))}",
@@ -303,6 +305,7 @@ export function batchPanel(ctx) {
 
   function renderNotes() {
     notesBox.textContent = notes.join("\n");
+    if (notes.length) animateFeedback(notesBox);
   }
 
   // ---- 条目装载 ----
@@ -477,6 +480,7 @@ export function batchPanel(ctx) {
         el("td", {}, dl),
       ));
     }
+    enterSurface(resultBody, 4, { duration: 155 });
   }
 
   function setBusy(v) {
@@ -703,6 +707,7 @@ export function batchPanel(ctx) {
   function updateSummary() {
     summary.textContent = t('ui.batch.summary', entries.length, entries.filter(e => e.status === 'ok').length,
       entries.filter(e => e.status === 'fail').length, entries.filter(e => e.status === 'skipped').length, entries.filter(e => e.status === 'rejected').length);
+    animateFeedback(summary);
   }
   btnClear.addEventListener("click", () => {
     if (busy) return;

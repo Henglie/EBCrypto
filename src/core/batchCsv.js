@@ -8,12 +8,14 @@
  *   3) 类型只来自冻结列定义，文本与整数样字符串不做猜测。
  */
 import { TASK_SCHEMA_VERSION } from './batchTaskContract.js';
-import { inputError } from './inputContract.js';
+import { inputError, relativeInputPath } from './inputContract.js';
 
 export const CSV_SCHEMA_VERSION = 1;
 export const CSV_BASE_COLUMNS = Object.freeze(['taskId', 'opId', 'direction', 'inputKind', 'input', 'encoding']);
 export const CSV_FIELD_PREFIX = 'field.';
 export const CSV_PARAM_PREFIX = 'param.';
+export const CSV_FIELD_KIND_PREFIX = 'fieldKind.';
+export const CSV_FIELD_ENCODING_PREFIX = 'fieldEncoding.';
 
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const fail = (code, message, extra) => {
@@ -108,6 +110,8 @@ export function parseCsvTable(text) {
 
 function columnKind(key) {
   if (CSV_BASE_COLUMNS.includes(key)) return 'base';
+  if (key.startsWith(CSV_FIELD_KIND_PREFIX)) return 'fieldKind';
+  if (key.startsWith(CSV_FIELD_ENCODING_PREFIX)) return 'fieldEncoding';
   if (key.startsWith(CSV_FIELD_PREFIX)) return 'field';
   if (key.startsWith(CSV_PARAM_PREFIX)) return 'param';
   return null;
@@ -122,6 +126,7 @@ function normalizeSchema(schema) {
     if (!col || typeof col.key !== 'string' || !col.key) fail('CSV_SCHEMA', 'Each column needs a nonempty key');
     if (byKey.has(col.key)) fail('CSV_SCHEMA', 'Duplicate schema column: ' + col.key);
     if (!columnKind(col.key)) fail('CSV_SCHEMA', 'Unknown column namespace: ' + col.key);
+    if (own(col, 'template') && typeof col.template !== 'boolean') fail('CSV_SCHEMA', 'template must be a boolean: ' + col.key);
     const type = col.type ?? 'text';
     if (!['text', 'number', 'bool', 'enum'].includes(type)) fail('CSV_SCHEMA', 'Unsupported column type: ' + type);
     if (type === 'enum' && !Array.isArray(col.options)) fail('CSV_SCHEMA', 'Enum column needs options: ' + col.key);
@@ -130,12 +135,20 @@ function normalizeSchema(schema) {
   for (const key of CSV_BASE_COLUMNS.slice(0, 2)) {
     if (!byKey.has(key)) fail('CSV_SCHEMA', 'Schema is missing required column: ' + key);
   }
+  for (const col of byKey.values()) {
+    const kind = columnKind(col.key);
+    if (kind === 'fieldKind' || kind === 'fieldEncoding') {
+      const name = col.key.slice(kind === 'fieldKind' ? CSV_FIELD_KIND_PREFIX.length : CSV_FIELD_ENCODING_PREFIX.length);
+      if (!name || !byKey.has(CSV_FIELD_PREFIX + name)) fail('CSV_SCHEMA', 'Field metadata requires a declared value column: ' + col.key);
+    }
+  }
   return { byKey, ordered: schema.columns };
 }
 
 /** 模板：数据部分只有表头与样例；说明作为独立对象返回，调用方自行展示或另存。 */
 export function buildTemplate(schema) {
-  const { byKey, ordered } = normalizeSchema(schema);
+  const { byKey, ordered: allColumns } = normalizeSchema(schema);
+  const ordered = allColumns.filter(column => column.template !== false);
   const header = ordered.map((c) => c.key).join(',');
   const sample = ordered.map((c) => {
     const col = byKey.get(c.key);
@@ -260,12 +273,19 @@ export function tasksFromCsv(text, schema, options = {}) {
       continue;
     }
     const task = { schemaVersion: TASK_SCHEMA_VERSION, taskId, opId, attempt: 1, fields: {}, params: {} };
+    const fieldKinds = new Map(), fieldEncodings = new Map();
 
     let rowFailed = false;
     for (const [key, cell] of cells) {
       if (key === 'taskId' || key === 'opId') continue;
       const col = byKey.get(key);
       const kind = columnKind(key);
+      if (kind === 'fieldKind' || kind === 'fieldEncoding') {
+        const prefix = kind === 'fieldKind' ? CSV_FIELD_KIND_PREFIX : CSV_FIELD_ENCODING_PREFIX;
+        try { (kind === 'fieldKind' ? fieldKinds : fieldEncodings).set(key.slice(prefix.length), convertCell(col, cell, where)); }
+        catch (e) { errors.push({ scope: 'row', line: row.line, code: e.code, message: e.message }); rowFailed = true; }
+        continue;
+      }
       if (kind === 'base') {
         if (key === 'input') task.input = cell.value;
         else {
@@ -323,6 +343,26 @@ export function tasksFromCsv(text, schema, options = {}) {
         continue;
       }
       task.files = [{ path, bytes: entry.bytes, name: entry.name ?? path.split('/').pop(), mime: entry.mime ?? 'application/octet-stream' }];
+    }
+    // Each operand has its own representation and selected-file identity. The
+    // primary input encoding never leaks into a second operand.
+    for (const name of new Set([...fieldKinds.keys(), ...fieldEncodings.keys()])) {
+      try {
+        if (!own(task.fields, name)) fail('CSV_FIELD_MISSING', `${where}: field metadata requires field.${name}`);
+        const kind = fieldKinds.get(name) ?? 'text', encoding = fieldEncodings.get(name) ?? '';
+        const value = task.fields[name];
+        if (kind === 'bytes') task.fields[name] = { kind, value: decodeBytes(value, encoding, `${where}: field.${name}`) };
+        else if (kind === 'file') {
+          if (encoding !== '') fail('CSV_FIELD_ENCODING', `${where}: selected files already contain bytes`);
+          const path = relativeInputPath(value), entry = fileMap?.get(path);
+          if (!entry || !(entry.bytes instanceof Uint8Array)) fail('CSV_FILE_MISSING', `${where}: file was not selected: ${path}`);
+          task.files ??= [];
+          if (!task.files.some(file => file.path === path)) task.files.push({ path, bytes: entry.bytes,
+            name: entry.name ?? path.split('/').pop(), mime: entry.mime ?? 'application/octet-stream' });
+          task.fields[name] = { kind: 'file', value: path };
+        } else if (kind !== 'text') fail('CSV_FIELD_KIND', `${where}: unsupported field kind ${kind}`);
+        else if (encoding !== '' && encoding !== 'utf8') fail('CSV_FIELD_ENCODING', `${where}: text fields are literal UTF-8`);
+      } catch (e) { errors.push({ scope: 'row', line: row.line, code: e.code || 'CSV_FIELD', message: e.message }); rowFailed = true; }
     }
     if (!Object.keys(task.fields).length) delete task.fields;
     if (!Object.keys(task.params).length) delete task.params;

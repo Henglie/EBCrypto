@@ -317,7 +317,7 @@ register({
 });
 
 register({
-  id: "feldmanVss", cat: "asym", name: "Feldman VSS",
+  id: "feldmanVss", metadataVersion: 1, actionKind: "transform", actionVerbs: {"run":"split"}, actionModes: [{"when":{"verifyMode":false},"actionKind":"transform","verbs":{"run":"split"}},{"when":{"verifyMode":true},"actionKind":"analyze","verbs":{"run":"verify"}}], tags: ["domain:cryptography","purpose:secret-sharing","data:structured"], cat: "asym", name: "Feldman VSS",
   desc: "Feldman 可验证秘密分享（t-out-of-n，BLS12-381 G1，生产级校验）：多项式 f(x)=s+a₁x+…+a_{t−1}x^{t−1}，份额 (i, f(i))，承诺 A_j=[a_j]G。秘密按十进制字符串精确解析（无精度丢失）；t 须为 ≥1 整数、n≥t、不静默扩份额。勾选验证模式校验单份份额",
   params: [
     { sensitive: true, key: "secret", label: "秘密 s（十进制整数，< 群阶 r）", type: "number", default: 20260905 },

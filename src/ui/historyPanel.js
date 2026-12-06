@@ -13,6 +13,8 @@
  * 失败一律写进面板底部的状态行（role="status"），不静默吞掉。
  */
 
+import { createNumberStepper } from "./sharedControls.js";
+
 const FALLBACK = {
   "ui.history.title": "历史",
   "ui.history.undo": "撤销",
@@ -140,13 +142,15 @@ export function historyPanel(ctx) {
   const indexLabel = document.createElement("label");
   indexLabel.className = "history-panel__index";
   indexLabel.textContent = tf("ui.history.index");
-  const indexInput = document.createElement("input");
-  indexInput.type = "number";
-  indexInput.min = "0";
-  indexInput.step = "1";
-  indexInput.value = "0";
-  indexInput.className = "history-panel__index-input";
-  indexLabel.append(indexInput);
+  const indexStepper = createNumberStepper({
+    min: 0,
+    step: 1,
+    value: "0",
+    inputClassName: "history-panel__index-input",
+    ariaLabel: tf("ui.history.index"),
+  });
+  const indexInput = indexStepper.input;
+  indexLabel.append(indexStepper.wrap);
 
   const btnStep = document.createElement("button");
   btnStep.type = "button";

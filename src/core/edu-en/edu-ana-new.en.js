@@ -20,7 +20,7 @@ export default {
     usage: "Paste suspicious request parameters, URLs, or response bodies and run it; outputs the detected delimiters, keywords, probe payloads, and the inferred template engine. The one-shot detect also invokes it automatically.",
     examples: [
       { in: "{{7*7}}", out: "Jinja2/Twig probe payload", desc: "7×7 probe; rendering to 49 confirms SSTI" },
-      { in: "${7*7}", out: "FreeMarker/JSP EL probe", desc: "${} is the FreeMarker/JSP EL delimiter" },
+      { in: "${7*7}", out: "FreeMarker/JSP EL probe", desc: "`${}` is the FreeMarker/JSP EL delimiter" },
       { in: "{{''.__class__}}", out: "Jinja2 Python sandbox escape chain", desc: "accessing __class__ is a typical Python template exploitation technique" },
     ],
     tips: [
@@ -39,7 +39,7 @@ export default {
       "CRC-32/ISO-HDLC (IEEE 802.3, same as zip/gzip) is a 32-bit checksum: reflected polynomial 0xEDB88320, init=0xFFFFFFFF, refIn/refOut=true, xorOut=0xFFFFFFFF.\n\n" +
       "With only about 4.2 billion possible values, brute-forcing all possible contents for short plaintext (≤5 bytes) and comparing CRC32 is entirely feasible:\n" +
       "- 4 printable ASCII bytes: $95^{4} \\approx 81$ million, seconds\n" +
-      "- 5 printable ASCII bytes: 95⁵ ≈ 7.7 billion, a browser doing this synchronously will stall; hard cap set to 5\n" +
+      "- 5 printable ASCII bytes: $95^{5} \\approx 7.7$ billion, a browser doing this synchronously will stall; hard cap set to 5\n" +
       "- 6 bytes reaches 730 billion, infeasible in a browser; needs offline hashcat / a custom script\n\n" +
       "This tool uses table-driven + DFS incremental computation (reusing the CRC register along the search path), about 8× faster than recomputing each candidate from scratch.",
     usage: "Fill in the target CRC32 (e.g. 0x414fa339 or 414fa339), choose the charset (printable ASCII / alphanumeric / digits only) and the plaintext length cap (default 4, hard cap 5), then click Run to enumerate matching candidates.",
@@ -48,7 +48,7 @@ export default {
       { in: "CRC32=0xd1f4eb9a, charset=lower, maxLen=4", out: '"flag"', desc: 'CRC32("flag") = 0xd1f4eb9a' },
     ],
     formulas: [
-      { tex: "\\text{CRC32} = \\bigoplus_{i}\\ \\text{table}[(c \\oplus \\text{byte}_i) \\& 0xFF] \\oplus (c \\gg 8)", caption: "table-driven CRC32 incremental computation (c is the register, reused along the DFS path)" },
+      { tex: "c \\leftarrow \\text{table}[(c \\oplus \\text{byte}_i) \\mathbin{\\&} \\mathtt{0xFF}] \\oplus (c \\gg 8),\\quad \\text{CRC32} = c \\oplus \\mathtt{0xFFFFFFFF}", caption: "table-driven CRC32 incremental computation (register c starts at 0xFFFFFFFF, reused along the DFS path)" },
     ],
     tips: [
       "Classic CTF misc format: a ZIP contains a small Stored (method=0) file whose CRC32 is known but whose content is encrypted/truncated",
@@ -104,7 +104,7 @@ export default {
       { in: "ZIP + custom dictionary flag\\nctf2024\\nadmin", out: "password: ctf2024", desc: "dictionary mode verifies one by one" },
     ],
     formulas: [
-      { tex: "\\text{key}_{i+1} = \\text{CRC32}(\\text{key}_i,\\ \\text{byte})", caption: "ZipCrypto key update (table-driven CRC32)" },
+      { tex: "k_0 \\leftarrow \\mathrm{crc32}(k_0, b),\\; k_1 \\leftarrow \\bigl((k_1 + (k_0 \\mathbin{\\&} \\mathtt{0xFF})) \\cdot 134775813 + 1\\bigr) \\bmod 2^{32},\\; k_2 \\leftarrow \\mathrm{crc32}(k_2, k_1 \\gg 24)", caption: "ZipCrypto 3-key per-byte update (PKWARE APPNOTE §6.1; crc32 is single-byte register step)" },
     ],
     tips: [
       "Frequent CTF misc format: given an encrypted ZIP whose password is a weak one (digits, common words), just enumerate",

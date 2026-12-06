@@ -20,6 +20,23 @@ import EDU_EN_SSSEFS from "./edu-en/edu-sssefs.en.js";
 import EDU_EN_ZUC_AEAD from './edu-en/edu-zuc-aead.en.js';
 import EDU_EN_GMT0005 from './edu-en/edu-gmt0005.en.js';
 import EDU_EN_SM_SELFTEST from './edu-en/edu-sm-selftest.en.js';
+import EDU_EN_RSA_SMART_AUDIT from "./edu-en/edu-rsa-smart-audit.en.js";
+import EDU_EN_ECC_WEAKNESS_AUDIT from "./edu-en/edu-ecc-weakness-audit.en.js";
+import EDU_EN_BLOCK_MODE_AUDIT from "./edu-en/edu-block-mode-audit.en.js";
+import EDU_EN_OFD_SEAL_VERIFY from "./edu-en/edu-ofd-seal-verify.en.js";
+import EDU_EN_TLCP_TLS_DERIVE from "./edu-en/edu-tlcp-tls-derive.en.js";
+import EDU_EN_OCSP_REVOCATION from "./edu-en/edu-ocsp-revocation.en.js";
+import EDU_EN_CIPHER_STEP_TRACE from "./edu-en/edu-cipher-step-trace.en.js";
+import EDU_EN_SM2_COOP_PADDING_GUESS from "./edu-en/edu-sm2-coop-padding-guess.en.js";
+import EDU_EN_PKI_CMS_RFC3161 from "./edu-en/edu-pki-cms-rfc3161.en.js";
+import EDU_EN_PROTOCOL_EVAL_SUITE from "./edu-en/edu-protocol-eval-suite.en.js";
+import EDU_EN_GM_EVAL_SCORING from "./edu-en/edu-gm-eval-scoring.en.js";
+import EDU_EN_MATRIX_KEYCONV_SM9EXT from "./edu-en/edu-matrix-keyconv-sm9ext.en.js";
+import EDU_EN_PQC_T376 from "./edu-en/edu-t376.en.js";
+import EDU_EN_PQC_HQC from "./edu-en/edu-hqc-family.en.js";
+import EDU_EN_PQC_XWING from "./edu-en/edu-xwing-family.en.js";
+import EDU_EN_PQC_XMSS_LMS from "./edu-en/edu-xmss-lms.en.js";
+import EDU_EN_PQC_NTRU_REAL from "./edu-en/edu-ntru-real.en.js";
 import EDU_EN_SM_ATTACKS from "./edu-en/edu-sm-attacks.en.js";
 import EDU_EN_SM2_FAMILY from "./edu-en/edu-sm2-family.en.js";
 import EDU_EN_T796 from "./edu-en/edu-t796.en.js";
@@ -289,6 +306,26 @@ Object.assign(EDU_EN, EDU_EN_SSSEFS);
 Object.assign(EDU_EN, EDU_EN_ZUC_AEAD);
 Object.assign(EDU_EN, EDU_EN_GMT0005);
 Object.assign(EDU_EN, EDU_EN_SM_SELFTEST);
+Object.assign(
+  EDU_EN,
+  EDU_EN_RSA_SMART_AUDIT,
+  EDU_EN_ECC_WEAKNESS_AUDIT,
+  EDU_EN_BLOCK_MODE_AUDIT,
+  EDU_EN_OFD_SEAL_VERIFY,
+  EDU_EN_TLCP_TLS_DERIVE,
+  EDU_EN_OCSP_REVOCATION,
+  EDU_EN_CIPHER_STEP_TRACE,
+  EDU_EN_SM2_COOP_PADDING_GUESS,
+  EDU_EN_PKI_CMS_RFC3161,
+  EDU_EN_PROTOCOL_EVAL_SUITE,
+  EDU_EN_GM_EVAL_SCORING,
+  EDU_EN_MATRIX_KEYCONV_SM9EXT,
+  EDU_EN_PQC_T376,
+  EDU_EN_PQC_HQC,
+  EDU_EN_PQC_XWING,
+  EDU_EN_PQC_XMSS_LMS,
+  EDU_EN_PQC_NTRU_REAL,
+);
 Object.assign(EDU_EN, EDU_EN_T796);
 Object.assign(EDU_EN, EDU_EN_SM_ATTACKS);
 Object.assign(EDU_EN, EDU_EN_SM2_FAMILY);
@@ -319,5 +356,15 @@ EDU_EN.ssdeep = {
 };
 Object.assign(EDU_EN, TEACHING_EDU_EN);
 for (const [id, supplement] of Object.entries(TEACHING_MARKUP)) if (EDU_EN[id]) EDU_EN[id] = { ...EDU_EN[id], usage: EDU_EN[id].usage + '\n\n' + supplement.en };
+import EDU_SHA3_FAMILY_EN from './edu-en/edu-sha3-family.en.js';
+import EDU_CLASSIC_DH_EN from './edu-en/edu-classic-dh.en.js';
+import EDU_ASN1_PARSE_EN from './edu-en/edu-asn1-parse.en.js';
+Object.assign(EDU_EN, EDU_SHA3_FAMILY_EN, EDU_CLASSIC_DH_EN, EDU_ASN1_PARSE_EN);
+import EDU_SYMBOL_INPUTS_EN from './edu-en/edu-symbol-inputs.en.js';
+Object.assign(EDU_EN, EDU_SYMBOL_INPUTS_EN);
+import EDU_BRAINPOOL_PROTOCOLS_EN from './edu-en/edu-brainpool-protocols.en.js';
+Object.assign(EDU_EN, EDU_BRAINPOOL_PROTOCOLS_EN);
+import EDU_SLHDSA_ALL_EN from './edu-en/edu-slhdsa-all.en.js';
+Object.assign(EDU_EN, EDU_SLHDSA_ALL_EN);
 registerEduEn(EDU_EN);
 export default EDU_EN;

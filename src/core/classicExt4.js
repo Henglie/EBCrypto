@@ -154,7 +154,11 @@ function homophonicDecode(text, p) {
 }
 
 register({
-  id: "homophonic", cat: "classic", name: "同音替换",
+  id: "homophonic",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "同音替换",
   desc: "一明文字母映射多个密文符号（00-99 数字池或自定义池）抗频率分析；密表由密钥+分配方式派生，轮转/随机两种选择",
   params: [
     { key: "pool", label: "符号池", type: "select", default: "digits2",
@@ -184,7 +188,11 @@ register({
  * A2 双重列移位 doubleTrans
  * ================================================================ */
 register({
-  id: "doubleTrans", cat: "classic", name: "双重列移位",
+  id: "doubleTrans",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "双重列移位",
   desc: "列移位连用两次（密钥1 加密后再用密钥2 加密，解密反序）；与「列移位」op 同口径（只保留 A-Z，按 key 字母序读列）",
   params: [
     { key: "key1", label: "密钥1", type: "text", default: "BATTLE" },
@@ -288,7 +296,11 @@ function polluxDecode(text, p) {
 }
 
 register({
-  id: "pollux", cat: "classic", name: "Pollux 密码",
+  id: "pollux",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "Pollux 密码",
   desc: "摩斯衍生：点/划/分隔各映射一组符号（默认 047/158/2369），轮转或随机取用；词分隔双符号（默认，可往返）或单符号",
   params: [
     { key: "mapSpec", label: "映射（点,划,分隔 三组互斥符号集）", type: "text", default: "047,158,2369" },
@@ -359,7 +371,11 @@ function morbitDecode(text, p) {
 }
 
 register({
-  id: "morbit", cat: "classic", name: "Morbit 密码",
+  id: "morbit",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "Morbit 密码",
   desc: "摩斯衍生：含分隔符的摩斯流按两位一组（9 种对），9 字符密钥按字母序定秩映射数字 1-9；奇数长补分隔符",
   params: [
     { key: "key", label: "密钥（恰好 9 字符）", type: "text", default: "MORSECODE" },
@@ -468,7 +484,11 @@ function bookDecode(text, p) {
 }
 
 register({
-  id: "bookCipher", cat: "classic", name: "书卷密码",
+  id: "bookCipher",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "书卷密码",
   desc: "Beale 式编号指向共享文本：word=全序第 N 词；line-word=第 l 行第 w 词；first/next 两种取位，宽松/严格两种匹配",
   params: [
     { key: "refText", label: "共享文本（那本「书」）", type: "textarea", default: "" },
@@ -608,7 +628,11 @@ function grilleRun(text, n, holesParam, dir, padChar, decodeMode) {
 }
 
 register({
-  id: "turningGrille", cat: "classic", name: "转动格栅",
+  id: "turningGrille",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "转动格栅",
   desc: "Fleissner 格栅：N×N 格栅 4 次 90° 旋转逐格填入/读出（顺/逆时针）；格栅串 # 孔 . 实 / seed:种子 / 空=规范形；每轨道恰 1 孔",
   params: [
     { key: "n", label: "尺寸 N（2-12）", type: "number", default: 6 },
@@ -666,7 +690,11 @@ function kennyDecode(text, p) {
 }
 
 register({
-  id: "kenny", cat: "fancy", name: "Kenny 语",
+  id: "kenny",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "Kenny 语",
   desc: "South Park Kenny 语：M=0/P=1/F=2 三进制，A=MMM … Z=FFP 每字母三音节；FFF 可作空格（扩展档）",
   params: [
     { key: "spaceMode", label: "空格档", type: "select", default: "fff",

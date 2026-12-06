@@ -674,6 +674,10 @@ function triviumDecode(hex, p) {
 }
 register({
   id: "trivium",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","data:bytes"],
   acceptsBytes: true,
   cat: "stream",
   name: "Trivium 流密码",
@@ -701,7 +705,7 @@ function grainV1Decode(hex, p) {
   return encodeOutput(bytes, (p && p.inputEnc) || "utf8");
 }
 register({
-  id: "grainV1", family: "grain", familyLabel: "grainv1",
+  id: "grainV1", metadataVersion: 1, actionKind: "cipher", actionVerbs: {"encode":"encrypt","decode":"decrypt"}, tags: ["domain:cryptography","purpose:confidentiality","data:bytes"], family: "grain", familyLabel: "grainv1",
   acceptsBytes: true,
   cat: "stream",
   name: "Grain v1 流密码",
@@ -738,7 +742,7 @@ function grain128Decode(hex, p) {
   return encodeOutput(plaintext, (p && p.inputEnc) || "utf8");
 }
 register({
-  id: "grain128aead", family: "grain", familyLabel: "grain128aead",
+  id: "grain128aead", metadataVersion: 1, actionKind: "cipher", actionVerbs: {"encode":"encrypt","decode":"decrypt"}, tags: ["domain:cryptography","purpose:confidentiality","purpose:authenticity","data:bytes"], family: "grain", familyLabel: "grain128aead",
   acceptsBytes: true,
   cat: "stream",
   name: "Grain-128AEAD 认证加密",

@@ -269,7 +269,11 @@ async function tomatoRun(text, p, inverse) {
 /* ==================== 注册 ==================== */
 
 register({
-  id: "mirageTank", cat: "stegoFile", name: "幻影坦克",
+  id: "mirageTank",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"encode":"embed","decode":"extract"},
+  tags: ["domain:steganography","data:image"], cat: "stegoFile", name: "幻影坦克",
   desc: "白底见表图、黑底见里图的 RGBA PNG（光影坦克=同物别名）：α=1−(白−黑)/255、前景=黑/α；灰度档经典精确，彩色档黑底侧精确/白底侧拟合；解码反渲染出白/黑两张图",
   params: [
     { key: "mode", label: "合成模式", type: "select", default: "gray",
@@ -303,6 +307,8 @@ register({
 
 register({
   id: "tomatoScramble", cat: "stegoFile", name: "小番茄图片混淆",
+  metadataVersion: 1, actionKind: 'cipher', actionVerbs: { encode: 'encrypt', decode: 'decrypt' },
+  tags: ['domain:cryptography', 'purpose:confidentiality', 'data:image'],
   desc: "Gilbert 广义 Hilbert 曲线像素重排 + 黄金比例偏移 round((√5−1)/2×W×H)；与流行网页版/桌面版同算法互解；RGBA 四字节整搬，输出无损 PNG；解码=精确逆映射",
   params: [
     { key: "offset", label: "偏移量（0=黄金比例自动）", type: "number", default: 0,

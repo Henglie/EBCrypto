@@ -8,7 +8,7 @@ self.onmessage = async event => {
   if (!message || message.type !== 'run') return;
   const { jobId, task, limits, allowOverLimit } = message;
   const reply = result => {
-    const buffers = [...new Set(result.files.map(f => f.bytes.buffer))];
+    const buffers = [...new Set([...(result.bytes ? [result.bytes.buffer] : []), ...result.files.map(f => f.bytes.buffer)])];
     self.postMessage({ type: 'result', jobId, taskId: task.taskId, attempt: task.attempt ?? 1, result }, buffers);
   };
   if (busy) { reply(taskFailure(task, inputError('TASK_WORKER_BUSY', 'Execution host is already running a task'))); return; }

@@ -24,13 +24,14 @@
 export const RAND_OPS = Object.freeze(new Set([
   'schnorrProof', 'dleqProof',
   // —— 现代密码·非对称：密钥生成 / 参数生成 ——
-  "blsKeyGen", "dsaParamGen", "ecdsaKeyGen", "ed25519KeyGen", "x448KeyGen",
+  "blsKeyGen", "dsaParamGen", "ecdsaKeyGen", "ed25519KeyGen", "ed448KeyGen", "x448KeyGen",
   "elgamalKeyGen", "falconKeyGen", "hqcKeyGen", "mldsaKeyGen", "mlkemKeyGen", "ntruKeyGen", "paillierKeyGen",
   "primeGen", "schnorrKeyGen", "slhdsaKeyGen", "sm2KeyGen", "x25519KeyGen",
   "xmssKeyGen", "xwingKeyGen",
   // —— 现代密码·非对称：签名 / 加密 / 封装 / 交换（含随机 nonce、salt、IV）——
   "dsaSign", "ecdsaSign", "ed448Sign", "falconSign", "gostSign", "mldsaSign", "rsaSign",
-  "schnorrSign", "slhdsaSign", "sm2Sign", "sm2Cipher", "sm2KeyExchange",
+  "schnorrSign", "slhdsaSign", "sm2Sign", "sm2CoopSign", "sm2Cipher", "sm2KeyExchange",
+  "sm9KeyEncaps", "sm9KeyExchange", "classicDh", "certIssue", "certReplace", "cmsSignEnvelope",
   "hqc", "mlkemEncaps", "ntru", "paillierCipher", "xwingEncaps",
   "x25519Shared", "lsagSign", "pedersenCommit", "feldmanVss", "jweEncrypt", "jweCipher",
   "rsaOaepEnc", "hpkeSeal",
@@ -44,7 +45,7 @@ export const RAND_OPS = Object.freeze(new Set([
   // —— 随机数工具本体 ——
   "randomSeed", "generateUuid",
   // —— 自研 / 复古编码 / 分析工具中带随机成分（2026-10-11 已统一接入 randSource）——
-  "elgamal", "knapsack", "xiangyue", "xiangyueEnc", "foyu", "bigCalc", "bb84Qkd", "primeInspector", "hajimiCode",
+  "elgamal", "knapsack", "xiangyue", "xiangyueEnc", "foyu", "bigCalc", "bb84Qkd", "primeInspector", "hajimiCode", "dataPadding",
 ]));
 
 /**

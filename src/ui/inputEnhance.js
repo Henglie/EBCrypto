@@ -369,7 +369,7 @@ const CSS = `
 .ienh-btn {
   display: inline-flex; align-items: center; gap: var(--sp-1);
   height: 32px; padding: 0 var(--sp-3);
-  border: 1px solid var(--outline-var); border-radius: var(--r-full);
+  border: 1px solid var(--outline-var); border-radius: var(--r-sm);
   background: var(--surface-2); color: var(--on-surface-var);
   font-size: var(--fs-sm); font-family: var(--font); cursor: pointer;
   transition: background var(--dur-short) var(--ease), color var(--dur-short) var(--ease), border-color var(--dur-short) var(--ease);

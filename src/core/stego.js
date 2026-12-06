@@ -621,6 +621,7 @@ register({
   ],
   encode: zeroWidthEncode, decode: zeroWidthDecode,
   detect: (t) => ([...t].some((c) => ZW_ALL_SET.has(c)) ? 0.4 : 0),
+  acceptsBytes: true,
 });
 
 register({

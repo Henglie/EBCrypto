@@ -5,14 +5,14 @@ export default {
     what: "Converts latitude/longitude between \"degrees-minutes-seconds\" (DMS) and \"decimal degrees\" (DD) notation. The `39°30'0\"N` you see on maps is degrees-minutes-seconds.",
     principle:
       "Decimal degrees to DMS: the integer part is degrees, the fractional part ×60 gives minutes (integer part), and the remainder ×60 gives seconds. Hemisphere is marked with N/S (latitude) and E/W (longitude) for sign.\n\n" +
-      "$DD = degrees + \\dfrac{minutes}{60} + \\dfrac{seconds}{3600}$, and the reverse just truncates level by level.",
+      "$\\mathrm{DD} = \\text{degrees} + \\dfrac{\\text{minutes}}{60} + \\dfrac{\\text{seconds}}{3600}$, and the reverse just truncates level by level.",
     usage: "encode turns `lat,lon` (decimal degrees) into DMS. decode turns a DMS string back into decimal degrees.",
     examples: [
       { in: "39.5,116.5", param: "Encode", out: "39°30'0\"N, 116°30'0\"E" },
       { in: "39°30'0\"N, 116°30'0\"E", param: "Decode", out: "39.5,116.5" },
     ],
     formulas: [
-      { tex: "DD = D + \\frac{M}{60} + \\frac{S}{3600}", caption: "degrees-minutes-seconds → decimal degrees" },
+      { tex: "\\mathrm{DD} = D + \\frac{M}{60} + \\frac{S}{3600}", caption: "degrees-minutes-seconds → decimal degrees" },
     ],
     tips: ["GPS devices, marine and aviation mostly use DMS; navigation apps and programming mostly use decimal degrees.", "A minus sign = south latitude / west longitude, equivalent to the S/W hemisphere marker."],
     aka: ["dms", "度分秒", "经纬度", "十进制度", "dd", "degrees minutes seconds",

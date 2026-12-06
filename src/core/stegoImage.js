@@ -426,6 +426,9 @@ function imageBasicTransform(imageData, p = {}) {
 // 在 node 测试环境无 canvas，这些函数会抛错；浏览器 UI 层使用。
 async function dataURLToImageData(dataURL) {
   if (typeof document === "undefined") {
+    if (typeof createImageBitmap === "function" && typeof OffscreenCanvas !== "undefined") {
+      return _decodeImageToImageData(_b64ToBytes(String(dataURL || "")));
+    }
     throw new Error("dataURLToImageData 需要浏览器环境（document/canvas）");
   }
   const img = new Image();
@@ -437,6 +440,35 @@ async function dataURLToImageData(dataURL) {
   const ctx = canvas.getContext("2d");
   ctx.drawImage(img, 0, 0);
   return ctx.getImageData(0, 0, img.width, img.height);
+}
+
+function _bytesToBase64Chunked(bytes) {
+  let out = "";
+  const CHUNK = 0x8000;
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    out += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+  }
+  return btoa(out);
+}
+
+async function _imageDataToDataURLAsync(imageData, type = "image/png") {
+  if (typeof document !== "undefined") return imageDataToDataURL(imageData, type);
+  if (typeof OffscreenCanvas !== "undefined") {
+    const canvas = new OffscreenCanvas(imageData.width, imageData.height);
+    const ctx = canvas.getContext("2d");
+    let id = imageData;
+    const isReal = typeof ImageData !== "undefined" && imageData instanceof ImageData;
+    if (!isReal) {
+      id = ctx.createImageData(imageData.width, imageData.height);
+      id.data.set(imageData.data);
+    }
+    ctx.putImageData(id, 0, 0);
+    const blob = await canvas.convertToBlob({ type });
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    return `data:${blob.type || type};base64,${_bytesToBase64Chunked(bytes)}`;
+  }
+  if (type === "image/png") return rgbaToDataURL(imageData.data, imageData.width, imageData.height);
+  throw new Error("imageDataToDataURL 需要浏览器环境（document/canvas）");
 }
 
 function imageDataToDataURL(imageData, type = "image/png") {
@@ -466,7 +498,8 @@ function imageDataToDataURL(imageData, type = "image/png") {
 // 通吃 PNG/JPG/BMP/GIF）。不填白底，尽量保留原像素——LSB/位平面提取依赖像素低位不被改动。
 // 注意：半透明像素经 canvas 往返可能因预乘 alpha 有取整误差；隐写题多为不透明图，无碍。
 async function _decodeImageToImageData(bytes, params) {
-  if (typeof createImageBitmap !== "function" || typeof document === "undefined") {
+  const hasCanvas = typeof document !== "undefined" || typeof OffscreenCanvas !== "undefined";
+  if (typeof createImageBitmap !== "function" || !hasCanvas) {
     throw new Error("图像解码需要浏览器环境（createImageBitmap/canvas 不可用）");
   }
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
@@ -489,7 +522,7 @@ async function _decodeImageToImageData(bytes, params) {
     label: `图片 canvas 解码（${_sniffImageMime(u8).replace(/^image\//, "").toUpperCase()} ${w}×${h}）`,
     unit: "像素",
   });
-  const canvas = document.createElement("canvas");
+  const canvas = typeof document !== "undefined" ? document.createElement("canvas") : new OffscreenCanvas(w, h);
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext("2d");
@@ -577,7 +610,7 @@ async function pixelJihadEncodeOp(text, p = {}) {
   const imageData = await _inputImageData(text, p);
   const msg = p && p.message != null ? String(p.message) : "";
   if (!msg) throw new Error("请在「待隐藏文本」参数中填入要隐藏的内容");
-  return imageDataToDataURL(pixelJihadEncode(imageData, msg, p));
+  return _imageDataToDataURLAsync(pixelJihadEncode(imageData, msg, p));
 }
 async function pixelJihadDecodeOp(text, p = {}) {
   const imageData = await _inputImageData(text, p);
@@ -586,7 +619,7 @@ async function pixelJihadDecodeOp(text, p = {}) {
 
 async function arnoldCatOp(text, p = {}) {
   const imageData = await _inputImageData(text, p);
-  return imageDataToDataURL(arnoldCatTransform(imageData, p));
+  return _imageDataToDataURLAsync(arnoldCatTransform(imageData, p));
 }
 
 async function imageBasicOp(text, p = {}) {
@@ -597,12 +630,12 @@ async function imageBasicOp(text, p = {}) {
     return rgbaToDataURL(out.data, out.width, out.height);
   }
   const imageData = await _inputImageData(text, p);
-  return imageDataToDataURL(imageBasicTransform(imageData, p));
+  return _imageDataToDataURLAsync(imageBasicTransform(imageData, p));
 }
 
 async function bitplaneSlicingOp(text, p = {}) {
   const imageData = await _inputImageData(text, p);
-  return imageDataToDataURL(bitplaneSlicingTransform(imageData, p));
+  return _imageDataToDataURLAsync(bitplaneSlicingTransform(imageData, p));
 }
 
 // ============ imageDiff 双图输入归一（fields 新通道 / 主输入 + params.image2 旧通道） ============
@@ -687,7 +720,7 @@ async function imageDiffFieldRun(text, p) {
     ? await _decodeImageToImageData(imageDiffSlotBytes(pair.a, "imageA"), p)
     : await _inputImageData(text, p);
   const image2 = await _decodeImageToImageData(imageDiffSlotBytes(pair.b, "imageB"), p);
-  return imageDataToDataURL(imageDiffTransform(imageData, { ...p, image2 }));
+  return _imageDataToDataURLAsync(imageDiffTransform(imageData, { ...p, image2 }));
 }
 
 async function imageDiffOp(text, p = {}) {
@@ -699,7 +732,7 @@ async function imageDiffOp(text, p = {}) {
   try { bytes2 = _b64ToBytes(img2src); } catch (e) { bytes2 = new Uint8Array(0); }
   if (!bytes2.length) throw new Error("第二张图解析失败：请粘贴有效的 base64/dataURL");
   const image2 = await _decodeImageToImageData(bytes2, p);
-  return imageDataToDataURL(imageDiffTransform(imageData, { ...p, image2 }));
+  return _imageDataToDataURLAsync(imageDiffTransform(imageData, { ...p, image2 }));
 }
 
 // ============ register（图像类 op 特殊：text 实际是 dataURL，UI 层适配） ============
@@ -1025,7 +1058,7 @@ async function splitChannelsOp(text, p = {}) {
   const src = await _inputImageData(text, p);
   const files = [];
   for (const out of splitChannelsTransform(src)) {
-    const url = imageDataToDataURL({ width: out.width, height: out.height, data: out.data });
+    const url = await _imageDataToDataURLAsync({ width: out.width, height: out.height, data: out.data });
     const b64 = url.slice(url.indexOf(",") + 1);
     files.push({ name: `channel_${out.ch}.png`, mime: "image/png", bytes: _b64ToBytes(b64) });
   }
@@ -1033,7 +1066,11 @@ async function splitChannelsOp(text, p = {}) {
 }
 
 register({
-  id: "splitChannels", cat: "image", name: "拆分颜色通道（R/G/B/A）",
+  id: "splitChannels",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"split"},
+  tags: ["domain:steganography","purpose:inspection","data:image"], cat: "image", name: "拆分颜色通道（R/G/B/A）",
   desc: "同 CyberChef Split Colour Channels：输入图片 → 输出 4 张 PNG（R/G/B/A 各一张，其余通道置 0）",
   params: [],
   run: splitChannelsOp,

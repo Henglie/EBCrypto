@@ -1,0 +1,1045 @@
+/* Near-full-panel floating & collapsible node workspace (Telegram flat tonal grammar, zero border soup). */
+
+/* ---- Standalone #/nodes route shell ---- */
+.workspace.ws-node-mode {
+  padding: 6px 8px 8px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.nv-route {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - var(--topbar-height, 48px) - 24px);
+  min-height: 420px;
+  min-width: 0;
+  width: 100%;
+  gap: 6px;
+}
+.workspace.ws-node-mode > .nv-route {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+}
+@media (max-width: 860px) {
+  .nv-route { height: calc(100dvh - var(--topbar-height, 48px) - 20px); }
+}
+.nv-route-title {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 2px;
+  min-height: 36px;
+}
+.nv-route-heading {
+  margin: 0;
+  font-size: var(--fs-xl, 22px);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  color: var(--on-surface, CanvasText);
+}
+.nv-route-title .dir-seg.nv-route-switch,
+.nv-route-title .dir-seg.nv-route-switch.m3-segmented {
+  --segment-height: 28px;
+  align-items: center;
+  margin: 0;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--surface-2, Canvas);
+  box-shadow: none;
+  flex: 0 0 auto;
+}
+.nv-route-title .nv-route-switch > button,
+.nv-route-title .dir-seg.nv-route-switch.m3-segmented > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: var(--fs-xs, 12px);
+  border-radius: var(--r-sm);
+}
+.nv-route-title .nv-route-switch .msym {
+  width: 15px;
+  height: 15px;
+  font-size: 15px;
+  line-height: 1;
+  pointer-events: none;
+}
+.nv-route > .nv-workbench {
+  flex: 1 1 auto;
+  min-height: 0;
+  border: 0;
+  border-radius: var(--r-md);
+  overflow: hidden;
+}
+.nv-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 10px 0 6px;
+  border-radius: var(--r-sm);
+  border: 0;
+  background: var(--surface-2, Canvas);
+  color: var(--on-surface, CanvasText);
+  font-size: var(--fs-xs, 12px);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 140ms var(--ease, ease);
+}
+.nv-back-btn:hover { background: var(--surface-3, Canvas); }
+.nv-back-btn .msym { width: 16px; height: 16px; font-size: 16px; line-height: 1; }
+
+/* ---- Core Workbench Shell ---- */
+.nv-workbench {
+  container: node-workspace / inline-size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-size: var(--fs-sm, 14px);
+  line-height: 1.4;
+  background: var(--surface, Canvas);
+  color: var(--on-surface, CanvasText);
+}
+.nv-workbench * { box-sizing: border-box; }
+.nv-workbench [hidden] { display: none !important; }
+.nv-workbench :is(input, textarea, select, button, a):focus-visible {
+  outline: 2px solid var(--primary, Highlight);
+  outline-offset: 2px;
+}
+
+/* ---- Full-Bleed Canvas Area ---- */
+.nv-workbench .nv-cols {
+  position: relative;
+  display: block;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.nv-workbench .nv-canvas-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: var(--surface, Canvas);
+  transition: box-shadow 140ms var(--ease, ease);
+}
+.nv-workbench .nv-canvas-host .nv-canvas { border-radius: 0; }
+.nv-workbench .nv-canvas-host.nv-drop-active {
+  outline: 2px dashed var(--primary, Highlight);
+  outline-offset: -4px;
+  background: color-mix(in srgb, var(--primary, Highlight) 6%, var(--surface, Canvas));
+}
+
+/* ---- Floating Collapsible Top-Left Action Dock ---- */
+.nv-workbench .nv-toolbar {
+  position: absolute;
+  top: 10px;
+  inset-inline-start: 10px;
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+  max-width: calc(100% - 134px);
+  padding: 4px;
+  background: color-mix(in srgb, var(--surface-1, Canvas) 94%, transparent);
+  border: 1px solid var(--line-subtle, color-mix(in srgb, var(--outline-var, GrayText) 48%, transparent));
+  border-radius: 10px;
+  box-shadow: var(--el-2, 0 4px 16px rgba(0, 0, 0, .14));
+}
+.nv-workbench[data-inspector="open"] .nv-toolbar {
+  max-width: calc(100% - 334px);
+}
+.nv-workbench .nv-toolbar.is-collapsed {
+  flex-wrap: nowrap;
+  max-width: calc(100% - 134px);
+}
+.nv-workbench .nv-toolbar-secondary {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.nv-workbench .nv-toolbar.is-collapsed .nv-toolbar-secondary {
+  display: none;
+}
+.nv-workbench .nv-toolbar-sep {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  margin-inline: 2px;
+  background: var(--line-subtle, color-mix(in srgb, var(--outline-var, GrayText) 45%, transparent));
+}
+
+/* Borderless tonal / ghost controls inside floating chrome & inspector */
+.nv-workbench .nv-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 30px;
+  height: 30px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--on-surface, CanvasText);
+  font-family: inherit;
+  font-size: var(--fs-xs, 12px);
+  font-weight: 500;
+  line-height: 1.25;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 120ms var(--ease, ease), color 120ms var(--ease, ease);
+}
+.nv-workbench .nv-tool-btn:hover:not(:disabled) {
+  background: var(--surface-2, color-mix(in srgb, var(--on-surface, CanvasText) 8%, transparent));
+}
+.nv-workbench .nv-tool-btn:disabled { opacity: .4; cursor: default; }
+.nv-workbench .nv-tool-btn .msym {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+  line-height: 1;
+  flex: none;
+  pointer-events: none;
+}
+.nv-workbench [data-nv-act="run"] {
+  background: var(--primary, Highlight);
+  color: var(--on-primary, HighlightText);
+  font-weight: 600;
+  padding-inline: 11px;
+}
+.nv-workbench [data-nv-act="run"]:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary, Highlight) 88%, black);
+}
+.nv-workbench [data-nv-act="cancel"] {
+  background: color-mix(in srgb, var(--error, Mark) 14%, transparent);
+  color: var(--error, Mark);
+  font-weight: 600;
+}
+.nv-workbench [data-nv-act="cancel"]:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--error, Mark) 22%, transparent);
+}
+.nv-workbench .nv-toolbar [data-nv-act="undo"] > span:last-child,
+.nv-workbench .nv-toolbar [data-nv-act="redo"] > span:last-child {
+  display: none;
+}
+.nv-workbench .nv-toolbar [data-nv-act="undo"],
+.nv-workbench .nv-toolbar [data-nv-act="redo"],
+.nv-workbench .nv-toolbar .nv-toolbar-toggle {
+  width: 30px;
+  min-width: 30px;
+  padding: 0;
+  color: var(--on-surface-var, GrayText);
+}
+.nv-workbench .nv-toolbar [data-nv-act="undo"]:hover:not(:disabled),
+.nv-workbench .nv-toolbar [data-nv-act="redo"]:hover:not(:disabled),
+.nv-workbench .nv-toolbar .nv-toolbar-toggle:hover:not(:disabled) {
+  color: var(--on-surface, CanvasText);
+}
+
+/* Editable form controls retain crisp 1px hairline borders */
+.nv-workbench .nv-select,
+.nv-workbench .nv-input,
+.nv-workbench .nv-textarea,
+.nv-workbench .nv-lib-search,
+.nv-workbench .nv-result-text {
+  background-color: var(--field-bg, var(--surface, Canvas));
+  color: var(--on-surface, CanvasText);
+  border: 1px solid var(--outline-var, GrayText);
+  border-radius: var(--r-md);
+  font-size: var(--fs-sm, 14px);
+  line-height: 1.4;
+}
+.nv-workbench .nv-select,
+.nv-workbench .nv-input,
+.nv-workbench .nv-lib-search,
+html .workspace .nv-workbench .nv-select:not([multiple]) {
+  height: 34px;
+  min-height: 34px;
+  box-sizing: border-box;
+  font-size: var(--fs-sm, 14px);
+  line-height: 1.35;
+}
+.nv-workbench .nv-input,
+.nv-workbench .nv-lib-search {
+  padding: 0 10px;
+}
+.nv-workbench .nv-select,
+html .workspace .nv-workbench .nv-select:not([multiple]) {
+  padding: 0 28px 0 10px;
+}
+
+/* Borderless compact selects inside floating toolbar (override controls.css cleanly) */
+.nv-workbench .nv-toolbar button,
+.nv-workbench .nv-toolbar .nv-tool-btn,
+.nv-workbench .nv-toolbar a.nv-tool-btn,
+.nv-workbench .nv-toolbar select,
+html .workspace .nv-workbench .nv-toolbar select:not([multiple]) {
+  height: 30px;
+  min-height: 30px;
+  box-sizing: border-box;
+  font-size: var(--fs-xs, 12px);
+  line-height: 1.25;
+}
+.nv-workbench .nv-toolbar select,
+html .workspace .nv-workbench .nv-toolbar select:not([multiple]) {
+  width: auto;
+  min-width: 78px;
+  max-width: 118px;
+  padding: 0 22px 0 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background-color: transparent;
+  background-position: right 6px center;
+  background-size: 14px 14px;
+  font-weight: 500;
+  color: var(--on-surface, CanvasText);
+}
+html[dir="rtl"] .workspace .nv-workbench .nv-toolbar select:not([multiple]) {
+  padding: 0 8px 0 22px;
+  background-position: left 6px center;
+}
+.nv-workbench .nv-toolbar select:hover,
+html .workspace .nv-workbench .nv-toolbar select:not([multiple]):hover {
+  background-color: var(--surface-2, color-mix(in srgb, var(--on-surface, CanvasText) 8%, transparent));
+}
+
+/* ---- Floating Inspector Toggle Chip (morphs into drawer close button when open) ---- */
+.nv-workbench .nv-insp-toggle {
+  position: absolute;
+  top: 10px;
+  inset-inline-end: 10px;
+  z-index: 13;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--line-subtle, color-mix(in srgb, var(--outline-var, GrayText) 48%, transparent));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface-1, Canvas) 94%, transparent);
+  box-shadow: var(--el-2, 0 4px 16px rgba(0, 0, 0, .14));
+  color: var(--on-surface, CanvasText);
+  font-family: inherit;
+  font-size: var(--fs-xs, 12px);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 120ms var(--ease, ease), color 120ms var(--ease, ease);
+}
+.nv-workbench .nv-insp-toggle:hover {
+  background: var(--surface-2, Canvas);
+}
+.nv-workbench .nv-insp-toggle .msym {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  font-size: 17px;
+  line-height: 1;
+  pointer-events: none;
+}
+.nv-workbench .nv-insp-toggle[aria-expanded="true"] {
+  top: 15px;
+  inset-inline-end: 15px;
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  box-shadow: none;
+  color: var(--on-surface-var, GrayText);
+}
+.nv-workbench .nv-insp-toggle[aria-expanded="true"]:hover {
+  background: var(--surface-2, Canvas);
+  color: var(--on-surface, CanvasText);
+}
+.nv-workbench .nv-insp-toggle[aria-expanded="true"] .nv-insp-toggle-label,
+.nv-workbench .nv-insp-toggle[aria-expanded="true"] .nv-insp-toggle-dot {
+  display: none;
+}
+
+/* ---- Floating Collapsible Right Inspector Drawer (GPU translate3d, zero canvas reflow) ---- */
+.nv-workbench .nv-side {
+  position: absolute;
+  top: 10px;
+  inset-inline-end: 10px;
+  bottom: 10px;
+  z-index: 11;
+  width: 304px;
+  max-width: calc(100% - 20px);
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface-1, Canvas);
+  border: 1px solid var(--line-subtle, color-mix(in srgb, var(--outline-var, GrayText) 48%, transparent));
+  border-radius: var(--r-lg, 10px);
+  box-shadow: var(--el-2, 0 6px 22px rgba(0, 0, 0, .18));
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  visibility: visible;
+  will-change: transform, opacity;
+  transition: transform 180ms cubic-bezier(.22, 1, .36, 1),
+    opacity 140ms cubic-bezier(.22, 1, .36, 1),
+    visibility 0s linear 0s;
+}
+.nv-workbench .nv-side.is-collapsed {
+  transform: translate3d(calc(100% + 16px), 0, 0);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform 180ms cubic-bezier(.22, 1, .36, 1),
+    opacity 120ms cubic-bezier(.4, 0, 1, 1),
+    visibility 0s linear 180ms;
+}
+html[dir="rtl"] .nv-workbench .nv-side.is-collapsed {
+  transform: translate3d(calc(-100% - 16px), 0, 0);
+}
+
+/* Keep bottom-right HUD (zoom + minimap) clear of floating drawer via GPU transform */
+.nv-workbench .nv-hud {
+  transition: transform 180ms cubic-bezier(.22, 1, .36, 1);
+  will-change: transform;
+}
+.nv-workbench[data-inspector="open"] .nv-hud {
+  transform: translate3d(-314px, 0, 0);
+}
+html[dir="rtl"] .nv-workbench[data-inspector="open"] .nv-hud {
+  transform: translate3d(314px, 0, 0);
+}
+
+.nv-side-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding-block: 4px;
+  padding-inline: 6px 40px;
+  background: var(--surface-1, Canvas);
+  border-block-end: 1px solid var(--line-subtle, color-mix(in srgb, var(--outline-var, GrayText) 45%, transparent));
+}
+.nv-side-tabs {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 2px;
+  background: var(--surface-2, Canvas);
+  border: 0;
+  border-radius: var(--r-md);
+}
+.nv-side-tabs.m3-segmented {
+  width: 100%;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--r-md);
+  box-shadow: none;
+  background: var(--surface-2, Canvas);
+  --segment-height: 28px;
+}
+.nv-side-tabs.m3-segmented > .nv-side-tab {
+  flex: 1 1 0;
+}
+.nv-side-tabs.m3-segmented > .m3-segment-thumb {
+  border-radius: var(--r-sm);
+  background: var(--primary-container, Highlight);
+  box-shadow: none;
+}
+.nv-side-tabs.m3-segmented > .nv-side-tab[aria-selected="true"] {
+  color: var(--on-primary-container, HighlightText);
+  font-weight: 600;
+}
+.nv-side-tab {
+  position: relative;
+  flex: 1 1 0;
+  height: 28px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--on-surface-var, GrayText);
+  font-family: inherit;
+  font-size: var(--fs-xs, 12px);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 140ms var(--tg-ease, ease), background 140ms var(--tg-ease, ease);
+}
+.nv-side-tab:hover { color: var(--on-surface, CanvasText); }
+.nv-side-tab[aria-selected="true"] {
+  color: var(--on-primary-container, HighlightText);
+  font-weight: 600;
+}
+.nv-side-tabs:not(.m3-segmented) .nv-side-tab[aria-selected="true"] {
+  background: var(--primary-container, Highlight);
+}
+.nv-tab-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--primary, Highlight);
+}
+.nv-tab-dot[data-state="error"] { background: var(--error, Mark); }
+
+.nv-workbench .nv-insp-host,
+.nv-workbench .nv-out-host {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px;
+  border: 0;
+}
+
+/* ---- Inspector Header & Borderless Tonal Action Strip ---- */
+.nv-detail-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-block-end: 10px;
+  min-width: 0;
+}
+.nv-detail-title {
+  margin: 0;
+  font-size: var(--fs-md, 15px);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--on-surface, CanvasText);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.nv-detail-id {
+  flex: none;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: var(--fs-xs, 12px);
+  font-weight: 400;
+  color: var(--on-surface-var, GrayText);
+}
+.nv-detail-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  margin-block: 0 12px;
+}
+.nv-detail-actions .nv-tool-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 0;
+  background: var(--surface-2, Canvas);
+  color: var(--on-surface, CanvasText);
+  font-size: var(--fs-xs, 12px);
+  font-weight: 500;
+  border-radius: var(--r-sm);
+}
+.nv-detail-actions .nv-tool-btn:hover:not(:disabled) {
+  background: var(--surface-3, Canvas);
+}
+.nv-detail-actions .nv-tool-btn[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--primary, Highlight) 16%, transparent);
+  color: var(--primary, Highlight);
+}
+.nv-detail-actions .nv-danger-btn:hover:not(:disabled) {
+  color: var(--error, Mark);
+  background: color-mix(in srgb, var(--error, Mark) 14%, transparent);
+}
+
+/* ---- Inspector Parameters (Unified with Main Op Workbench) ---- */
+.nv-workbench .nv-inspector { border: 0; background: transparent; border-radius: 0; }
+.nv-workbench .nv-insp-head { padding: 0 0 8px; }
+.nv-workbench .nv-insp-list { overflow: visible; padding: 0; }
+.nv-workbench .nv-insp-param {
+  border-top: 1px solid var(--line-subtle, color-mix(in srgb, var(--outline-var, GrayText) 45%, transparent));
+  padding: 10px 0;
+}
+.nv-workbench .nv-insp-param:first-child { border-top: 0; padding-top: 2px; }
+.nv-workbench .nv-insp-row-head,
+.nv-workbench .nv-param-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.nv-workbench .nv-insp-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--fs-sm, 13px);
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--on-surface, CanvasText);
+  overflow-wrap: break-word;
+}
+.nv-workbench .nv-promote-btn {
+  flex: 0 0 auto;
+  margin-left: 0;
+  white-space: nowrap;
+  font-size: var(--fs-xs, 12px);
+  font-weight: 500;
+  line-height: 1.2;
+  padding: 4px 8px;
+  border-radius: var(--r-sm);
+  border: 0;
+  background: var(--surface-2, Canvas);
+  color: var(--on-surface-var, GrayText);
+  cursor: pointer;
+  transition: background 120ms var(--ease, ease), color 120ms var(--ease, ease);
+}
+.nv-workbench .nv-promote-btn:hover {
+  background: var(--surface-3, Canvas);
+  color: var(--on-surface, CanvasText);
+}
+.nv-workbench .nv-promote-btn[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--primary, Highlight) 16%, transparent);
+  color: var(--primary, Highlight);
+}
+
+.nv-workbench .nv-insp-ctl {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  min-width: 0;
+}
+.nv-workbench .nv-insp-ctl-num { gap: 4px; }
+.nv-workbench .nv-insp-ctl-num .nv-input-num {
+  flex: 1 1 auto;
+  max-width: none;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.nv-workbench .nv-step-btn {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--surface-2, Canvas);
+  color: var(--on-surface, CanvasText);
+  font-size: var(--fs-sm, 14px);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 120ms var(--ease, ease);
+}
+.nv-workbench .nv-step-btn:hover:not(:disabled) { background: var(--surface-3, Canvas); }
+.nv-workbench .nv-field { display: flex; flex-direction: column; gap: 6px; margin-block: 0 12px; }
+.nv-workbench .nv-field-label {
+  font-size: var(--fs-sm, 13px);
+  font-weight: 500;
+  color: var(--on-surface, CanvasText);
+}
+.nv-workbench .nv-secret-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-block: 0 12px;
+  font-size: var(--fs-sm, 13px);
+  font-weight: 400;
+  color: var(--on-surface, CanvasText);
+  cursor: pointer;
+}
+.nv-workbench .nv-secret-toggle input { width: 15px; height: 15px; accent-color: var(--primary, Highlight); }
+.nv-workbench .nv-textarea { width: 100%; min-height: 96px; padding: 8px 10px; font-family: var(--mono, ui-monospace, monospace); font-size: var(--fs-sm, 13px); }
+.nv-workbench .nv-source-content input[type="file"] { width: 100%; min-width: 0; font-size: var(--fs-xs, 12px); }
+
+/* Unified non-overlapping .param-editor layout inside nodeview sidebar */
+.nv-workbench .param-editor {
+  display: flex;
+  flex-direction: column;
+  margin-top: 6px;
+  border: 1px solid var(--outline-var, GrayText);
+  border-radius: var(--r-md);
+  background: var(--field-bg, var(--surface, Canvas));
+  overflow: hidden;
+}
+.nv-workbench .param-editor:not(.param-editor-multiline) {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0;
+}
+.nv-workbench .param-editor:not(.param-editor-multiline) > .param-editor-source {
+  flex: none;
+  width: 100%;
+  min-width: 0;
+  margin-top: 0;
+}
+.nv-workbench .param-editor:not(.param-editor-multiline) :is(input:not([type="file"])) {
+  width: 100%;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 10px;
+  font-size: var(--fs-sm, 14px);
+  line-height: 1.4;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.nv-workbench .param-editor:not(.param-editor-multiline) .param-editor-actions {
+  position: static;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex: none;
+  height: 28px;
+  padding: 0 4px;
+  gap: 2px;
+  background: transparent;
+  border-top: 1px solid var(--line-subtle, color-mix(in srgb, var(--outline-var, GrayText) 45%, transparent));
+  border-radius: 0;
+}
+.nv-workbench .param-editor.param-editor-multiline {
+  display: flex;
+  flex-direction: column;
+}
+.nv-workbench .param-editor.param-editor-multiline > .param-editor-source {
+  width: 100%;
+  margin-top: 0;
+}
+.nv-workbench .param-editor.param-editor-multiline textarea {
+  width: 100%;
+  min-height: 76px;
+  padding: 8px 10px;
+  font-size: var(--fs-sm, 14px);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.nv-workbench .param-editor.param-editor-multiline .param-editor-actions {
+  position: static;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  height: 28px;
+  padding: 0 4px;
+  gap: 2px;
+  background: transparent;
+  border-top: 1px solid var(--line-subtle, color-mix(in srgb, var(--outline-var, GrayText) 45%, transparent));
+  border-radius: 0;
+}
+.nv-workbench .param-editor .param-editor-actions:empty { display: none; }
+.nv-workbench .param-editor :is(input:not([type="file"]), textarea):focus-visible { outline: none; }
+.nv-workbench .param-editor :is(.param-editor-btn, .secret-eye-btn) {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  min-height: 24px;
+  border: 0;
+  background: transparent;
+  border-radius: var(--r-xs);
+  color: var(--on-surface-var, GrayText);
+}
+.nv-workbench .param-editor :is(.param-editor-btn, .secret-eye-btn):hover {
+  background: var(--surface-2, Canvas);
+  color: var(--on-surface, CanvasText);
+}
+.nv-workbench .param-editor .param-editor-btn .ico { width: 15px; height: 15px; }
+.nv-workbench .param-editor .secret-eye-btn .msym {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+  line-height: 1;
+}
+.nv-workbench .param-editor .secret-eye-btn[aria-pressed="false"] { color: var(--primary, Highlight); }
+.nv-workbench .param-import-footer { margin-top: 4px; }
+.nv-workbench .param-import-footer .param-import-mode,
+html .workspace .nv-workbench .param-import-footer .param-import-mode:not([multiple]) {
+  min-height: 28px;
+  height: 28px;
+  padding: 0 26px 0 8px;
+  font-size: var(--fs-xs, 12px);
+  border-radius: var(--r-sm);
+}
+.nv-workbench .param-import-status { font-size: var(--fs-xs, 12px); }
+
+.nv-workbench .nv-insp-meta,
+.nv-workbench .nv-insp-hint,
+.nv-workbench .nv-reset-btn,
+.nv-workbench .nv-link-btn {
+  font-size: var(--fs-xs, 12px);
+  line-height: 1.35;
+}
+.nv-workbench .nv-reset-btn {
+  margin-top: 6px;
+  border: 0;
+  background: transparent;
+  opacity: .9;
+  color: var(--primary, Highlight);
+}
+.nv-workbench .nv-reset-btn:hover { text-decoration: underline; }
+
+/* ---- Output Panel ---- */
+.nv-result-picker { width: 100%; margin-bottom: 10px; }
+.nv-result-meta { margin: 0 0 8px; }
+.nv-result-content { display: flex; flex-direction: column; gap: 0; overflow-wrap: anywhere; }
+.nv-result-text {
+  resize: vertical;
+  width: 100%;
+  padding: 10px;
+  margin-bottom: 10px;
+  font-family: var(--mono, ui-monospace, Consolas, monospace);
+  font-size: var(--fs-sm, 13px);
+  line-height: 1.5;
+  min-height: 168px;
+  color: var(--on-surface, CanvasText);
+  background: var(--surface, Canvas);
+}
+.nv-muted, .nv-empty {
+  color: var(--on-surface-var, GrayText);
+  font-size: var(--fs-xs, 12px);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.nv-empty { padding: 16px 4px; margin: 0; }
+.nv-errors {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  border: 0;
+  background: color-mix(in srgb, var(--error, Mark) 10%, transparent);
+  color: var(--error, Mark);
+  font-size: var(--fs-xs, 12px);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.nv-errors p { margin: 0; }
+
+.nv-artifact {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--surface-2, Canvas);
+}
+.nv-artifact > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-xs, 12px);
+  color: var(--on-surface, CanvasText);
+}
+.nv-artifact .nv-tool-btn {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 0;
+  background: var(--surface-3, Canvas);
+  font-size: var(--fs-xs, 12px);
+  border-radius: var(--r-sm);
+}
+.nv-artifact-image { display: block; width: auto; max-width: 100%; max-height: 200px; object-fit: contain; border-radius: var(--r-sm); }
+
+/* ---- Quick-Connect Floating Popover ---- */
+.nv-quick-connect {
+  position: fixed;
+  z-index: 950;
+  width: 300px;
+  max-width: calc(100vw - 16px);
+  max-height: 360px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface-1, Canvas);
+  color: var(--on-surface, CanvasText);
+  border: 1px solid var(--line-subtle, color-mix(in srgb, var(--outline-var, GrayText) 55%, transparent));
+  border-radius: var(--r-lg);
+  box-shadow: var(--el-3, 0 10px 28px rgba(0, 0, 0, .22));
+}
+.nv-quick-connect .nv-library { height: 100%; max-height: 358px; border: 0; border-radius: 0; }
+.nv-workbench .nv-lib-item { color: var(--on-surface, CanvasText); font-size: var(--fs-sm, 14px); }
+.nv-workbench .nv-lib-item:hover,
+.nv-workbench .nv-lib-item.is-active {
+  background: color-mix(in srgb, var(--primary, Highlight) 14%, transparent);
+  color: var(--primary, Highlight);
+}
+
+/* ---- Floating Compact Bottom-Left Status Chip & Conflict Toast ---- */
+.nv-workbench .nv-footer {
+  position: absolute;
+  bottom: 10px;
+  inset-inline-start: 10px;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  max-width: min(360px, calc(100% - 220px));
+  padding: 4px 10px;
+  min-height: 26px;
+  border-radius: var(--r-md, 8px);
+  border: 1px solid var(--line-subtle, color-mix(in srgb, var(--outline-var, GrayText) 45%, transparent));
+  background: color-mix(in srgb, var(--surface-1, Canvas) 92%, transparent);
+  box-shadow: var(--el-1, 0 2px 8px rgba(0, 0, 0, .12));
+  pointer-events: none;
+}
+.nv-workbench .nv-footer:has(.nv-status:empty) { display: none; }
+.nv-workbench .nv-footer[data-state="error"] {
+  pointer-events: auto;
+  border-color: color-mix(in srgb, var(--error, Mark) 42%, transparent);
+  background: color-mix(in srgb, var(--error, Mark) 10%, var(--surface-1, Canvas));
+}
+.nv-workbench .nv-footer .nv-status {
+  font-size: var(--fs-xs, 12px);
+  line-height: 1.35;
+  color: var(--on-surface-var, GrayText);
+  overflow-wrap: anywhere;
+}
+.nv-workbench .nv-footer .nv-status[data-state="error"] { color: var(--error, Mark); }
+
+.nv-workbench .nv-conflict {
+  position: absolute;
+  top: 56px;
+  inset-inline-start: 10px;
+  z-index: 14;
+  max-width: calc(100% - 20px);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: var(--fs-xs, 12px);
+  color: var(--error, Mark);
+  background: color-mix(in srgb, var(--error, Mark) 10%, var(--surface-1, Canvas));
+  border: 1px solid color-mix(in srgb, var(--error, Mark) 38%, transparent);
+  border-radius: var(--r-md);
+  box-shadow: var(--el-2, 0 4px 16px rgba(0, 0, 0, .16));
+}
+
+.nv-node-status {
+  position: absolute;
+  inset-inline: 6px;
+  top: calc(100% + 2px);
+  font-size: var(--fs-xs, 12px);
+  font-weight: 400;
+  line-height: 1.25;
+  padding: 1px 4px;
+  color: var(--on-surface-var, GrayText);
+  max-height: 22px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.nv-node[data-status="error"],
+.nv-node[data-status="blocked"] { border-color: var(--error, Mark); }
+.nv-node[data-status="error"] .nv-node-status,
+.nv-node[data-status="blocked"] .nv-node-status { color: var(--error, Mark); }
+.nv-node[data-status="running"] {
+  border-color: var(--primary, Highlight);
+  box-shadow: 0 0 0 1px var(--primary, Highlight);
+}
+.nv-node[data-status="ok"] .nv-node-status { color: var(--primary, Highlight); }
+
+/* ---- Responsive Container Queries ---- */
+.nv-mobile-tabs { display: none; }
+
+@container node-workspace (max-width: 920px) {
+  .nv-workbench .nv-toolbar { gap: 2px; padding: 3px; }
+  .nv-workbench .nv-toolbar select,
+  html .workspace .nv-workbench .nv-toolbar select:not([multiple]) {
+    min-width: 72px;
+    max-width: 106px;
+    padding-inline: 7px 20px;
+  }
+}
+
+@container node-workspace (max-width: 840px) {
+  .nv-workbench .nv-side { width: 268px; }
+  .nv-workbench[data-inspector="open"] .nv-toolbar { max-width: calc(100% - 298px); }
+  .nv-workbench[data-inspector="open"] .nv-hud { transform: translate3d(-278px, 0, 0); }
+  html[dir="rtl"] .nv-workbench[data-inspector="open"] .nv-hud { transform: translate3d(278px, 0, 0); }
+}
+
+@container node-workspace (max-width: 640px) {
+  .nv-mobile-tabs {
+    display: flex;
+    flex: 0 0 auto;
+    padding: 4px 6px;
+    gap: 4px;
+    background: var(--surface-1, Canvas);
+    border-block-end: 1px solid var(--line-subtle, color-mix(in srgb, var(--outline-var, GrayText) 45%, transparent));
+  }
+  .nv-mobile-tabs button {
+    flex: 1;
+    height: 30px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: var(--on-surface-var, GrayText);
+    font-family: inherit;
+    font-size: var(--fs-xs, 12px);
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .nv-mobile-tabs [aria-selected="true"] {
+    background: color-mix(in srgb, var(--primary, Highlight) 14%, transparent);
+    color: var(--primary, Highlight);
+    font-weight: 600;
+  }
+  .nv-workbench .nv-toolbar { max-width: calc(100% - 116px); }
+  .nv-workbench[data-inspector="open"] .nv-toolbar { max-width: calc(100% - 116px); }
+  .nv-workbench .nv-side { width: calc(100% - 20px); }
+  .nv-workbench[data-inspector="open"] .nv-hud,
+  html[dir="rtl"] .nv-workbench[data-inspector="open"] .nv-hud {
+    transform: translate3d(0, 0, 0);
+  }
+  .nv-workbench .nv-footer { max-width: calc(100% - 150px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nv-workbench *,
+  .nv-workbench *::before,
+  .nv-workbench *::after {
+    scroll-behavior: auto;
+    transition: none !important;
+  }
+}

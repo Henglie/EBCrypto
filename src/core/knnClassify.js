@@ -599,6 +599,10 @@ function runKnnClassify(text, p) {
 
 register({
   id: "knnClassify",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"analyze"},
+  tags: ["domain:analysis","purpose:analysis","data:bytes"],
   cat: "analysis",
   name: "KNN 分类（新能源车 A/B）",
   desc: "K 近邻分类：训练集 CSV（首列 A/A车/B/B车 标签 + 数值特征）放参数，待检测 CSV（首列序号 + 数值特征）放输入框，逐行预测 A/B；支持 k、euclidean/manhattan、平票 tieBreak，输出每条预测、距离、统计，并把预测位按 MSB 解 ASCII（A=0/B=1）。拖入 GBK CSV 字节自动识别。",

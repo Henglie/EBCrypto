@@ -43,6 +43,10 @@ function albamTransform(text) {
 
 register({
   id: "albam",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"],
   cat: "fancy",
   name: "Albam 码",
   desc: "希伯来 Albam 置换的拉丁版：26 字母平分两半对位互换（A↔N..M↔Z），对合，数值等价 ROT13",

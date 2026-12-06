@@ -301,6 +301,10 @@ function dtmfDecode(text, p) {
 // ---- 注册 ----
 register({
   id: "dtmfWav",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:audio"],
   cat: "audio",
   name: "DTMF 拨号音 WAV",
   desc: "按键序列 ↔ 拨号音 WAV：encode 数字(0-9 A-D * #)→叠加行/列双正弦 16位单声道 WAV(base64)；decode WAV(base64/hex)→Goertzel 检 8 基频→按键。解码支持整数 PCM(8/16/24/32bit)/IEEE float(32/64bit)/µ-law，对标并超越 dtmf2num。",

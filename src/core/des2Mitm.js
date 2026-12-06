@@ -92,7 +92,7 @@ function des2MitmOp(text, p = {}) {
 }
 
 register({
-  id: "des2Mitm", family: "des", familyLabel: "mitm", cat: "block", name: "2DES 中间相遇",
+  id: "des2Mitm", metadataVersion: 1, actionKind: "attack", actionVerbs: {"run":"attack"}, tags: ["domain:cryptography","purpose:cryptanalysis","data:text"], family: "des", familyLabel: "mitm", cat: "block", name: "2DES 中间相遇",
   desc: "2DES 中间相遇攻击（MITM）：C=DES_k2(DES_k1(P))，forward 表 + 反向查表恢复双密钥（keyBits 控制每半密钥空间，默认 16 位；参数框填明文hex/密文hex，各 8 字节；主输入框不再使用）",
   params: [
     { key: "plainHex", label: "已知明文（hex）", type: "text", default: "", placeholder: "8 字节明文 hex，如 0011223344556677" },

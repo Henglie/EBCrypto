@@ -225,6 +225,10 @@ function cryptoAddrUnifiedReport(text) {
 // ============================================================
 register({
   id: "cryptoAddrUnified",
+  metadataVersion: 1,
+  actionKind: "identify",
+  actionVerbs: {"run":"identify"},
+  tags: ["domain:analysis","data:structured"],
   cat: "data",
   name: "加密货币地址解析",
   desc: "自动识别 BTC(P2PKH/P2SH/P2WPKH/P2WSH/P2TR) / ETH 地址类型 + 校验和验证 + 网络 + 编码方式（归一入口，只解析不生成私钥）",

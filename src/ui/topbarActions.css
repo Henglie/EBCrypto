@@ -4,7 +4,7 @@
  * topbar-responsive.css 之后加载，用 id 选择器覆盖窄屏断点的 padding。
  *
  * 目标：
- * 1. #btnRepo 只留 octocat 图标，40×40 正圆；触屏（coarse）44×44。
+ * 1. #btnRepo 只留 octocat 图标，36×36 与其余顶栏按钮严格齐平；主触屏（pointer: coarse）44×44。
  * 2. #btnUpdate 已改为外部链接，去掉 a 默认下划线，尺寸仍走 .icon-btn。
  */
 
@@ -13,9 +13,10 @@
 }
 
 #btnRepo {
-  width: 40px;
-  height: 40px;
-  flex: 0 0 40px;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  flex: 0 0 36px;
   justify-content: center;
   gap: 0;
   padding: 0;
@@ -23,14 +24,15 @@
 
 #btnRepo .octocat {
   display: block;
-  width: 22px;
-  height: 22px;
+  width: 19px;
+  height: 19px;
 }
 
-@media (pointer: coarse), (any-pointer: coarse) {
+@media (pointer: coarse) {
   #btnRepo {
     width: 44px;
     height: 44px;
+    min-height: 44px;
     flex-basis: 44px;
   }
 }

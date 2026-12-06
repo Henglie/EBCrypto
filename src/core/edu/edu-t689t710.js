@@ -5,7 +5,7 @@
 export default {
   "falconPkParse": {
     "what": "Falcon 公钥解析——把 Falcon/FN-DSA（NIST 后量子签名竞赛入选的格签名）的公钥 blob（规范 §3.11.4：1 字节头 0000 nnnn + 每系数 14 bit 大端位流）解成结构化字段：档位（Falcon-512/1024）、N、多项式 h 的系数（mod q=12289）、SHA256 指纹。验签前的第一步，也是题目给 .pub/公钥 hex 时的入口。",
-    "principle": "**公钥 = 环元素 h ∈ Z_q[x]/(x^n+1)**（q=12289，n=512/1024）：编码极简——头字节 `0000 nnnn`（低 4 位 = log2(n)，0x09 → n=512，0x0A → n=1024），其后 n 个系数各 14 bit（12289 < 2^14）按大端位流无分隔拼接，总长 1 + ⌈14n/8⌉ = 897/1793 字节。\n\n**解析时做的合法性检查**（每条都显式报错）：长度恰好匹配；头字节档位在支持范围；每个 14bit 系数值 < q=12289（越界即数据损坏——14bit 能表 16384 而合法值只到 12288，余量是天然校验位）。\n\n**h 的角色**：验证时计算 $s_2 + s_1 \\cdot h \\bmod q$ 应等于哈希到点的 c——h 是签名能被验证的全部依据（私钥不参与验证）。",
+    "principle": "**公钥 = 环元素 h ∈ Z_q[x]/(x^n+1)**（q=12289，n=512/1024）：编码极简——头字节 `0000 nnnn`（低 4 位 = log2(n)，0x09 → n=512，0x0A → n=1024），其后 n 个系数各 14 bit（12289 < 2^14）按大端位流无分隔拼接，总长 1 + ⌈14n/8⌉ = 897/1793 字节。\n\n**解析时做的合法性检查**（每条都显式报错）：长度恰好匹配；头字节档位在支持范围；每个 14bit 系数值 < q=12289（越界即数据损坏——14bit 能表 16384 而合法值只到 12288，余量是天然校验位）。\n\n**h 的角色**：验证时计算 $(s_1 + s_2 \\cdot h) \\bmod (x^n+1,\\, q)$ 应等于哈希到点的 $c$（等价地由签名中的 $s_2$ 恢复 $s_1 = (c - s_2 \\cdot h) \\bmod (x^n+1,\\, q)$）——h 是签名能被验证的全部依据（私钥不参与验证）。",
     "usage": "输入：公钥 hex（897/1793 字节 = 1794/3586 hex 字符）或 base64。\n\n输出：档位/N/q/头字节、h 的全部系数（十进制列表）、系数个数与摘要指纹；异常（长度/头字节/系数越界/hex/base64）分类报错。\n\n适用：PQC 题目给 Falcon 公钥先解析确认档位；配合「Falcon 验签」完成完整验证链。",
     "examples": [
       {
@@ -39,7 +39,8 @@ export default {
       "头字节速查：0x09 = Falcon-512、0x0A = Falcon-1024；其他低 4 位（n=256/1024 以外档）本工具不支持并明确报错。",
       "系数越界（≥12289）几乎必然是数据损坏或题目的「故意陷阱」——合法公钥不可能出现。",
       "公钥是公开材料可放心处理；验签只用到它，不需要任何私钥。",
-      "标准来源：Falcon Specification v1.2 §3.11.4（编码）与 §2.6 表 3.3（参数）；NIST Round-3 提交包 Reference_Implementation（nist.c/codec.c 口径）。"
+      "标准来源：Falcon Specification v1.2 §3.11.4（编码）与 §2.6 表 3.3（参数）；NIST Round-3 提交包 Reference_Implementation（nist.c/codec.c 口径）。",
+      "安全状态（2026-12 复核）：Falcon-512/1024（规划中的 FN-DSA / FIPS 206）标准参数未被攻破；近期研究打破的是非标候选（如 2026-07 退出的 HAWK）与降维玩具参数。生产部署仍需常时间签名实现并保持密码敏捷性。"
     ],
     "aka": [
       "Falcon 公钥解析",
@@ -61,7 +62,7 @@ export default {
   },
   "falconVerify": {
     "what": "Falcon 验签（仅验签方向）——对 Falcon/FN-DSA 签名做完整规范验证（spec 算法 16）：自动识别三种封装（规范压缩 0x39/0x3A、CT 未压缩 0x59/0x5A、NIST API signed-message KAT 风格），做哈希到点、负循环卷积、范数界三步核验，格式错与签名错分列报出。纯 JS O(n²) 卷积（无 NTT 依赖），Falcon-1024 单次验签毫秒级。",
-    "principle": "**验证三步（spec §3.10 算法 16）**：\n① **哈希到点**：$c = \\mathrm{HashToPoint}(r \\| m)$——SHAKE-256 每 16 bit 大端采样，$t < 61445$（$= \\lfloor 2^{16}/q \\rfloor \\cdot q$，拒绝采样）才接受，$c_i = t \\bmod q$（spec 算法 3）；\n② **解压与卷积**：签名给出 s2 的压缩流（每系数 = 符号位 ‖ 低 7 位 ‖ 高位一元编码，k 个 0 后接 1），解压时做三项唯一性检查（定长/禁「−0」/尾部位全零）；然后 $s_1 = c - s_2 \\cdot h \\bmod (x^n+1, q)$，系数逐个居中到 $[-6144, 6144]$；\n③ **范数界**：$\\| (s_1, s_2) \\|^2 \\le \\lfloor \\beta^2 \\rfloor$（Falcon-512 = 34 034 726，Falcon-1024 = 70 265 242，含等号）——这是格签名的安全核心：合法签名由高斯采样落界内，伪造者很难同时满足卷积等式与短范数。\n\n**封装自动识别**：头字节 `0 cc 1 nnnn`（cc=01 压缩 / 10 为 CT 12bit 定长未压缩）；NIST API 格式 = [2 字节大端 sig_len] + nonce(40) + msg + esig（esig 头 0x20+logn），消息取自 blob 内嵌。压缩流上限按官方 C 参考实现 COMPRESSED_MAXSIZE 口径，CT 恒为 1+40+12n/8。",
+    "principle": "**验证三步（spec §3.10 算法 16）**：\n① **哈希到点**：$c = \\mathrm{HashToPoint}(r \\| m)$——SHAKE-256 每 16 bit 大端采样，$t < 61445$（$= \\lfloor 2^{16}/q \\rfloor \\cdot q$，拒绝采样）才接受，$c_i = t \\bmod q$（spec 算法 3）；\n② **解压与卷积**：签名给出 s2 的压缩流（每系数 = 符号位 ‖ 低 7 位 ‖ 高位一元编码，k 个 0 后接 1），解压时做三项唯一性检查（定长/禁「−0」/尾部位全零）；然后 $s_1 = (c - s_2 \\cdot h) \\bmod (x^n+1,\\, q)$，系数逐个居中到 $[-6144, 6144]$；\n③ **范数界**：$\\| (s_1, s_2) \\|^2 \\le \\lfloor \\beta^2 \\rfloor$（Falcon-512 = 34 034 726，Falcon-1024 = 70 265 242，含等号）——这是格签名的安全核心：合法签名由高斯采样落界内，伪造者很难同时满足卷积等式与短范数。\n\n**封装自动识别**：头字节 `0 cc 1 nnnn`（cc=01 压缩 / 10 为 CT 12bit 定长未压缩）；NIST API 格式 = [2 字节大端 sig_len] + nonce(40) + msg + esig（esig 头 0x20+logn），消息取自 blob 内嵌。压缩流上限按官方 C 参考实现 COMPRESSED_MAXSIZE 口径，CT 恒为 1+40+12n/8。",
     "usage": "输入：消息（UTF-8 或 hex）+ 公钥 hex + 签名（hex/base64，三种封装自动识别）。\n\n输出：格式识别行、验证结论（有效/无效及原因：c 不匹配/范数超界）、s1/s2 范数值、性能数据；格式错（长度/头字节/「−0」/NIST 长度不符）与签名错（c 不匹配/范数超界）分开报。\n\n适用：PQC 题目验 Falcon 签名、KAT 向量自检、篡改样本分类（改消息/改系数流/改 nonce 各有不同失败表现）。验签为确定性计算，零随机、零外发。",
     "examples": [
       {
@@ -86,7 +87,7 @@ export default {
         "caption": "哈希到点（spec 算法 3）：SHAKE-256 16bit 拒绝采样"
       },
       {
-        "tex": "s_1 = c - s_2 \\cdot h \\bmod (x^n+1,\\, q)",
+        "tex": "s_1 = (c - s_2 \\cdot h) \\bmod (x^n+1,\\, q)",
         "caption": "卷积等式：负循环卷积，逐系数居中归一"
       },
       {
@@ -100,7 +101,8 @@ export default {
       "「格式错」与「签名错」分开报：前者是编码/长度/禁「−0」问题，后者是 c 不匹配或范数超界——排查时先看类别。",
       "改 nonce 等于换哈希输入 → c 全变 → 验证失败；改系数流高字位可能触发格式检查而非范数检查——两种篡改路径都试。",
       "性能口径：纯 JS 学校卷积 O(n²)，Falcon-1024 单次约 2~4ms（现代桌面，node 实测中位 2.76ms）；无需 WASM。",
-      "标准来源：Falcon Specification v1.2（算法 3/16/17/18、表 3.3）；NIST Round-3 提交包（nist.c/vrfy.c/codec.c）与 Extra/c/falcon.c（封装口径）；KAT = NIST 官方 LWC/签名提交包 KAT 文件。"
+      "标准来源：Falcon Specification v1.2（算法 3/16/17/18、表 3.3）；NIST Round-3 提交包（nist.c/vrfy.c/codec.c）与 Extra/c/falcon.c（封装口径）；KAT = NIST 官方 LWC/签名提交包 KAT 文件。",
+      "安全状态与边界（2026-12 复核）：Falcon-512/1024（FN-DSA 草案）标准参数集未被攻破（2026 理论 $n^{O(\\log n)}$ 量子算法常数远超实用尺度，HAWK 的 Module-LIP 漏洞不波及 Falcon）。注意验签只用公钥且公开确定，而生产端的签名/密钥生成则必须采用常时间与掩码实现以防高斯采样/FFT 侧信道泄露私钥。"
     ],
     "aka": [
       "Falcon 验签",
@@ -122,7 +124,7 @@ export default {
   },
   "poseidon": {
     "what": "Poseidon 素域哈希——零知识证明（ZK）系统里最常用的「ZK 友好」代数哈希之一（Grassì、Khovratovich、Rechberger、Roy、Schofnegger，USENIX Security 2021）。它不是 SHA-3：运算不在比特串上，而在素域 Z/p 的域元素上——S-box 是 x^5 幂运算、线性层是域上 Cauchy MDS 矩阵乘法，电路里只需加法门与常数乘，生成证明的成本远低于比特层哈希（SHA-3/Keccak 是比特海绵结构，两者常量与结构毫无关系）。circomlib/snarkjs 生态的事实标准（BN254）。",
-    "principle": "**HADES 结构（原论文 §2）**：状态是 t 个域元素组成的向量（t=输入数+1），总共 R_F 个全轮 + R_P 个部分轮，顺序为「前 R_F/2 全轮 → R_P 部分轮 → 后 R_F/2 全轮」，每轮三步：\n\n① **ARK**：状态逐元素加轮常量（轮常量由 Grain LFSR 自收缩生成器按实例参数派生，透明可复现）；\n② **S-box**：全轮对全部 t 个元素做 $x^5$，部分轮只对第 1 个元素做（省电路约束的关键）；\n③ **Mix**：乘 t×t Cauchy MDS 矩阵（$M_{i,j}=1/(x_i+y_j)$，保证扩散）。\n\n**S-box 判定**：$x^\\alpha$ 要求是域上置换须 $\\gcd(\\alpha, p-1)=1$；BN254 与 BLS12-381 标量域均满足 $\\gcd(3,p-1)=3$、$\\gcd(5,p-1)=1$，故取 $\\alpha=5$（论文同款口径）。\n\n**轮数（论文 Table 2，含安全边际）**：x5-POSEIDON-128 在 t=3 时 R_F=8、R_P=57；t=5 时 R_P=60。circomlib 按 128 位安全口径取 t=2→56、t=3→57、t=5→60、t=6→60。\n\n**本工具的两套常量口径**：① circomlib/IAIK 口径（BN254 t=2/3/5/6，常量由论文作者实验室 IAIK 的 Grain 官方脚本生成——本项目已用同款 Grain 生成式逐字复现全部常量佐证来源；circomlib 是 CTF/snarkjs 事实标准但非论文官方参数表）；② HorizenLabs 参考实现口径（BN254 t=3 R_P=56 与 BLS12-381 t=2/3，取自论文作者团队维护的官方仓库实例文件）。**同是「BN254 t=3」两套常量并不通用**（R_P 不同 → Grain 种子不同），对题时先确认题目用的是哪套。",
+    "principle": "**HADES 结构（原论文 §2）**：状态是 t 个域元素组成的向量（t=输入数+1），总共 R_F 个全轮 + R_P 个部分轮，顺序为「前 R_F/2 全轮 → R_P 部分轮 → 后 R_F/2 全轮」，每轮三步：\n\n① **ARK**：状态逐元素加轮常量（轮常量由 Grain LFSR 自收缩生成器按实例参数派生，透明可复现）；\n② **S-box**：全轮对全部 t 个元素做 $x^5$，部分轮只对第 1 个元素做（省电路约束的关键）；\n③ **Mix**：乘 t×t Cauchy MDS 矩阵（$M_{i,j}=(x_i+y_j)^{-1} \\in \\mathbb{F}_p$，保证扩散）。\n\n**S-box 判定**：$x^\\alpha$ 要求是域上置换须 $\\gcd(\\alpha, p-1)=1$；BN254 与 BLS12-381 标量域均满足 $\\gcd(3,p-1)=3$、$\\gcd(5,p-1)=1$，故取 $\\alpha=5$（论文同款口径）。\n\n**轮数（论文 Table 2，含安全边际）**：x5-POSEIDON-128 在 t=3 时 R_F=8、R_P=57；t=5 时 R_P=60。circomlib 按 128 位安全口径取 t=2→56、t=3→57、t=5→60、t=6→60。\n\n**本工具的两套常量口径**：① circomlib/IAIK 口径（BN254 t=2/3/5/6，常量由论文作者实验室 IAIK 的 Grain 官方脚本生成——本项目已用同款 Grain 生成式逐字复现全部常量佐证来源；circomlib 是 CTF/snarkjs 事实标准但非论文官方参数表）；② HorizenLabs 参考实现口径（BN254 t=3 R_P=56 与 BLS12-381 t=2/3，取自论文作者团队维护的官方仓库实例文件）。**同是「BN254 t=3」两套常量并不通用**（R_P 不同 → Grain 种子不同），对题时先确认题目用的是哪套。",
     "usage": "输入：1 到 t-1 个域元素（0 ≤ x < p，十进制或 hex，逗号/空白分隔），状态首格放「初始状态」（默认 0，circomlib 口径即此）；或选「尾补零」档从第 1 格起放元素（k=t 时即官方置换直通）。不足 t 的槽位补 0。\n\n输出：置换后的状态元素——默认取首个元素作为哈希值；可选「全状态」（Merkle 树多输出场景）。格式：十进制 / 32 字节大端 hex / 最短 hex。\n\n适用场景：CTF 里 circom/snarkjs 题目给出的 Poseidon 摘要（常见 77~78 位十进制或 64 位 hex）、ZK Merkle 树根/叶计算、nullifier 计算。**注意单向不可逆**，别找「解密」。",
     "examples": [
       {
@@ -151,7 +153,7 @@ export default {
         "caption": "每轮 ARK→S-box→Mix；部分轮仅对 v[0] 施加 S（HADES）"
       },
       {
-        "tex": "(M_\\mathrm{MDS})_{i,j} = \\frac{1}{x_i + y_j}",
+        "tex": "(M_\\mathrm{MDS})_{i,j} = (x_i + y_j)^{-1} \\in \\mathbb{F}_p",
         "caption": "Cauchy MDS 矩阵（论文 §2.3 口径，IAIK 官方生成式同源）"
       }
     ],
@@ -159,7 +161,7 @@ export default {
       "认题：题目出现 circom/snarkjs/gnark/ZK Merkle 树并提到 Poseidon；摘要长度 254 位内（十进制 77~78 位、hex 64 位）→ 大概率 BN254 Poseidon。",
       "⚠ 先分辨常量口径：circomlib 系（t=3 时 R_P=57）与 HorizenLabs 参考实现系（t=3 时 R_P=56）不通用——同输入不同输出不是算错了。",
       "与本工具 SHA-3 op 完全无关：SHA-3 输入字节串，Poseidon 输入域元素；把 flag 当字节塞进 Poseidon 会得到完全不同的值。若题目要求「对字符串做 Poseidon」，通常要先按题目口径把字符串转成域元素（常见：每 31 字节一块、按大端转整数）。",
-      "Merkle 树场景：论文 §4.2 建议用容量元素做域分隔（如 arity 用 $2^{arity}-1$），树高/叶子数不同则哈希不同——复算树根时确认分隔规则。",
+      "Merkle 树场景：论文 §4.2 建议用容量元素做域分隔（如 arity 用 $2^{\\mathrm{arity}}-1$），树高/叶子数不同则哈希不同——复算树根时确认分隔规则。",
       "输入是「域元素」不是字节：负数、小数、超域（≥ p）都会被本 op 显式拒绝。",
       "circomlibjs 官方向量 t=7/t=17（16 输入）本工具未收录实例档（文件体积取舍），如需可按同法扩展；t=2/3/5/6 已含全部官方向量。",
       "标准来源：USENIX Security 2021 论文（ePrint 2021/458）Table 2 与 §2/§4；常量佐证链 = IAIK Grain 官方脚本（circomlibjs 注记参数 1 0 254 <t> 8 <RP>）+ circomlibjs 官方测试向量 + HorizenLabs 官方仓库 KAT。"
@@ -214,7 +216,7 @@ export default {
         "caption": "外部/内部线性层（官方实例文件 MAT_INTERNAL 常量逐字一致）"
       },
       {
-        "tex": "\\mathrm{Poseidon2}^{\\pi}_{R_F,R_P} = M_E \\circ (\\text{full rounds}) \\circ (\\text{partial rounds with } M_I)",
+        "tex": "\\mathrm{Poseidon2}^{\\pi}_{R_F,R_P} = (\\text{full})^{R_F/2} \\circ (\\text{partial with } M_I)^{R_P} \\circ (\\text{full})^{R_F/2} \\circ M_E",
         "caption": "开头一次 M_E；全轮 ARK→x^5→M_E，部分轮仅 state[0] 进 S-box"
       },
       {
@@ -256,7 +258,7 @@ export default {
   },
   "kzgVerify": {
     "what": "KZG 多项式承诺的打开验证（EIP-4844 口径）——给定承诺 C（48 字节压缩群元）、求值点 z、声明值 y 与证明 π，用一次双线性配对恒等式判定「承诺对应的多项式在 z 处的取值确实是 y」。BLS12-381 曲线，配对取仓内 noble 实现，可信设置 G2 点用以太坊主网公开常量。KZG 是 zk-Rollup 与以太坊 danksharding 的底层组件，CTF 里出现于 EIP-4844 blob 取证与 zk 题目。",
-    "principle": "**承诺构造**：把多项式 f(X)（次数 < 4096）承诺为群元 C = f(s)·G1，其中 s 是「可信设置仪式」生成的秘密（仪式结束后销毁，公开的只有各群元点——没有任何人知道 s）。\n\n**证明构造**：要证明 p(z) = y，就给出商多项式在 s 处的承诺：q(X) = (f(X) − y)/(X − z)（整除，因为 f(z) = y），π = q(s)·G1。\n\n**验证恒等式**（配对的双线性把「多项式整除关系」变成群元等式）：\n\n$e(C - y\\cdot G_1,\\ [1]_2) = e(\\pi,\\ [s]_2 - z\\cdot [1]_2)$\n\n左边 = e((f(s) − y)·G1, G2) = e(G1,G2)^((s−z)q(s))；右边 = e(q(s)·G1, (s − z)·G2) = e(G1,G2)^(q(s)(s−z))。两边相等 ⇔ f(s) − y = (s − z)·q(s)，而 Schwartz–Zippel 引理保证 s 未知时这只能由真多项式关系成立。验证方**全程不需要多项式本身**，只有 4 个参数、一次配对。\n\n**无穷点语义**：f 为常数多项式（或零多项式）时商恒为零，π = 无穷点；此时 e(O, X) = 1，验证按 GT 单位元处理——官方向量（c-kzg-4844）专门收录了这类「正确证明 = 无穷点」的样例，实现必须特判而不是报错。\n\n**与 Pedersen/Feldman 承诺的区别**（这是本卡最重要的一节）：\n① **Pedersen 承诺** = Σmᵢ·Gᵢ（消息对群元的线性组合）：完美隐藏、同态（可加），但**只能承诺，不能证明性质**——没有配对，无法做「打开求值点」这类验证，只能整体公开消息原像。\n② **Feldman 承诺** = Σaⱼ·Gʲ（系数对固定生成元的幂）：能**公开单个系数**做验证（VSS 里用），但每次只能验系数本身，不能在任意点打开；且承诺大小随多项式次数线性增长。\n③ **KZG 承诺**：**恒定 48 字节**承诺（不管多项式多少次），配对给出**任意点打开**的能力（一次配对验证任意 z 处取值），还能做聚合证明、数据可用性采样。代价是**必须依赖可信设置**（仪式产出的 s），而 Pedersen/Feldman 无需任何仪式。\n一句话：Pedersen 是「藏」，Feldman 是「验系数」，KZG 是「任意点验值 + 恒定大小」，三者都不是加密。",
+    "principle": "**承诺构造**：把多项式 f(X)（次数 < 4096）承诺为群元 C = f(s)·G1，其中 s 是「可信设置仪式」生成的秘密（仪式结束后销毁，公开的只有各群元点——没有任何人知道 s）。\n\n**证明构造**：要证明 f(z) = y，就给出商多项式在 s 处的承诺：q(X) = (f(X) − y)/(X − z)（整除，因为 f(z) = y），π = q(s)·G1。\n\n**验证恒等式**（配对的双线性把「多项式整除关系」变成群元等式）：\n\n$e(C - y\\cdot G_1,\\ [1]_2) = e(\\pi,\\ [s]_2 - z\\cdot [1]_2)$\n\n左边 = e((f(s) − y)·G1, G2) = e(G1,G2)^((s−z)q(s))；右边 = e(q(s)·G1, (s − z)·G2) = e(G1,G2)^(q(s)(s−z))。两边相等 ⇔ f(s) − y = (s − z)·q(s)，而 Schwartz–Zippel 引理保证 s 未知时这只能由真多项式关系成立。验证方**全程不需要多项式本身**，只有 4 个参数、一次配对。\n\n**无穷点语义**：f 为常数多项式（或零多项式）时商恒为零，π = 无穷点；此时 e(O, X) = 1，验证按 GT 单位元处理——官方向量（c-kzg-4844）专门收录了这类「正确证明 = 无穷点」的样例，实现必须特判而不是报错。\n\n**与 Pedersen/Feldman 承诺的区别**（这是本卡最重要的一节）：\n① **Pedersen 承诺** = r·H + Σmᵢ·Gᵢ（带随机盲化因子 r 的群元线性组合）：完美隐藏、同态（可加），但没有双线性配对结构，本身不提供恒定大小的任意点求值证明，标准打开方式是公开盲化因子与消息原像（或配合内积证明协议）。\n② **Feldman 承诺** = (a₀·G, a₁·G, …, a_d·G)（每个系数各自承诺为群元，共 d+1 个点；乘法群写作 g^{a_j}）：常用于可验证秘密共享（VSS），可在任意点 z 验证求值 y = f(z)（检查 y·G = Σzʲ·Cⱼ），但承诺大小与验证开销均随多项式次数 O(d) 线性增长，且不含盲化因子（仅计算隐藏）。\n③ **KZG 承诺**：**恒定 48 字节**承诺（不管多项式多少次），配对给出**O(1) 任意点打开**的能力（一次配对验证任意 z 处取值），还能做聚合证明、数据可用性采样。代价是**必须依赖可信设置**（仪式产出的 s），而 Pedersen/Feldman 无需任何仪式。\n一句话：Pedersen 是「盲化隐藏」，Feldman 是「线性大小 VSS 验点」，KZG 是「恒定大小 + O(1) 任意点验值」，三者都不是加密。",
     "usage": "两种模式：\n① **手动四元组**：参数里填 commitment（0x+96 hex）、z（0x+64 hex）、y（0x+64 hex）、proof（0x+96 hex），输出 PASS/FAIL。z/y 必须是严格小于曲线阶 r 的 32 字节域元素；C/π 必须在曲线且属 r 阶子群（允许无穷点，编码 0xc000…00）。\n② **blob 侧车**：主输入粘贴完整 blob hex（131072 字节 = 262144 hex 字符），参数填 commitment 与 proof，z/y 由 Fiat-Shamir 自动派生（域分隔串 FSBLOBVERIFY_V1_，SHA-256 后大端整数模 r）——这就是 EIP-4844 verify_blob_kzg_proof 的语义。\n\n判据：PASS 表示配对恒等式成立（数据/承诺/证明三者自洽）；FAIL 表示至少一项被改过或不匹配；输入无效（长度/字符/越界/非群元）会显式报原因，不静默。验证一次约几十毫秒（两次配对）。",
     "examples": [
       {
@@ -285,7 +287,7 @@ export default {
         "caption": "验证恒等式（双线性配对，一次检查）"
       },
       {
-        "tex": "z = \\mathrm{int}_{be}(\\mathrm{SHA\\text{-}256}(\\text{“FSBLOBVERIFY\\_V1\\_”}\\|0^8\\|\\mathrm{uint64be}(4096)\\|\\mathrm{blob}\\|C))\\ \\mathrm{mod}\\ r",
+        "tex": "z = \\mathrm{int}_{be}(\\mathrm{SHA\\text{-}256}(\\text{“FSBLOBVERIFY\\_V1\\_”}\\|0^8\\|\\mathrm{uint64be}(4096)\\|\\mathrm{blob}\\|C)) \\bmod r",
         "caption": "blob 模式的 Fiat-Shamir 求值点（c-kzg compute_challenge）"
       }
     ],
@@ -324,7 +326,7 @@ export default {
   },
   "kzgCommit": {
     "what": "由 EIP-4844 blob 计算 KZG 承诺与版本哈希。blob = 131072 字节 = 4096 个 32 字节 BLS12-381 域元素（一个多项式的取值形式）；承诺 = 取值向量对主网可信设置 G1 Lagrange 点的线性组合，恒定 48 字节；版本哈希 = 0x01 ‖ SHA-256(承诺) 的后 31 字节，就是 type-3 交易里 blob_versioned_hashes 列表中的那 32 字节。可选同时生成打开证明并自验。",
-    "principle": "**blob 的多项式语义**：blob 的第 i 个 32 字节块 = 多项式 f 在 4096 阶乘法子群第 i 个单位根处的取值。注意下标是 **12 位位反转序**（c-kzg 的 FFT 友好排序 brp）——同一个 blob 用自然序解释会得到完全不同的多项式与错误承诺（这是最容易踩的坑，官方向量可证）。\n\n**承诺 = Lagrange 域线性组合**：C = Σᵢ f(ωᵢ)·[Lᵢ(τ)]·G1，其中 [Lᵢ(τ)]·G1 是可信设置第 i 个 G1 点（Lagrange 形式）。不需要先把取值转成系数（IFFT），4096 次点标量乘一次完成；本工具用 Pippenger 桶法加速，单次约 0.3~0.5 秒。\n\n**版本哈希**：$\\mathrm{vh} = \\texttt{0x01} \\| \\mathrm{SHA\\text{-}256}(C)[1..31]$——版本字节 0x01 表示 KZG（当前 EIP-4844 唯一定义版本），剩下 31 字节是承诺哈希的截断。交易里只带版本哈希，执行层用它索引 blob，共识层才验承诺与证明。\n\n**打开证明（可选输出）**：z 由 Fiat-Shamir 从 (blob, C) 派生，y = f(z) 用重心公式在取值形式下直接算（不需要系数），商多项式 q(ωᵢ) = (f(ωᵢ) − y)/(ωᵢ − z) 再做一次线性组合即 π——全程 Lagrange 域，与 c-kzg compute_blob_kzg_proof 逐字节一致（含 z 落在求值域内的洛必达分支）。\n\n**不是加密**：承诺是多对一的群元绑定——从 C 或版本哈希都还原不出 blob；它只证明「某个多项式存在且被绑定」，隐藏性来自多项式本身的不确定性，不是密钥加密。",
+    "principle": "**blob 的多项式语义**：blob 的第 i 个 32 字节块 = 多项式 f 在 4096 阶乘法子群第 i 个单位根处的取值。注意下标是 **12 位位反转序**（c-kzg 的 FFT 友好排序 brp）——同一个 blob 用自然序解释会得到完全不同的多项式与错误承诺（这是最容易踩的坑，官方向量可证）。\n\n**承诺 = Lagrange 域线性组合**：C = Σᵢ f(ωᵢ)·[Lᵢ(τ)]·G1，其中 [Lᵢ(τ)]·G1 是可信设置第 i 个 G1 点（Lagrange 形式）。不需要先把取值转成系数（IFFT），4096 次点标量乘一次完成；本工具用 Pippenger 桶法加速，单次约 0.3~0.5 秒。\n\n**版本哈希**：$\\mathrm{vh} = \\texttt{0x01} \\| \\mathrm{SHA\\text{-}256}(C)[1..31]$——版本字节 0x01 表示 KZG（当前 EIP-4844 唯一定义版本），剩下 31 字节是承诺哈希的截断。交易里只带版本哈希，执行层用它索引 blob，共识层才验承诺与证明。\n\n**打开证明（可选输出）**：z 由 Fiat-Shamir 从 (blob, C) 派生，y = f(z) 用重心公式在取值形式下直接算（不需要系数），商多项式 $q(\\omega_i) = (f(\\omega_i) - y)(\\omega_i - z)^{-1} \\in \\mathbb{F}_r$ 再做一次线性组合即 π——全程 Lagrange 域，与 c-kzg compute_blob_kzg_proof 逐字节一致（含 z 落在求值域内的洛必达分支）。\n\n**不是加密**：承诺是多对一的群元绑定——从 C 或版本哈希都还原不出 blob；它只证明「某个多项式存在且被绑定」，隐藏性来自多项式本身的不确定性，不是密钥加密。",
     "usage": "主输入粘贴 blob hex（131072 字节，可带 0x，允许空白/换行分隔）。每个 32 字节块必须是严格小于曲线阶 r 的规范域元素，越界块显式报错（c-kzg blob_to_polynomial 同口径）。\n\n输出：承诺（0x + 96 hex）+ 版本哈希（0x + 64 hex）+ 耗时。勾选「同时生成打开证明并自验」会追加 proof/z/y 三行并自动做一次配对自验（约多一倍时间）。\n\n链上核对姿势：拿交易 blob_versioned_hashes 里的 32 字节，与本地 blob 算出的版本哈希逐字节比对——一致即 blob 未被篡改。",
     "examples": [
       {
@@ -353,7 +355,7 @@ export default {
         "caption": "版本哈希（VERSIONED_HASH_VERSION_KZG = 0x01）"
       },
       {
-        "tex": "y = \\frac{z^{4096}-1}{4096}\\sum_i \\frac{\\omega^{\\mathrm{rev}_{12}(i)}\\cdot f(\\omega^{\\mathrm{rev}_{12}(i)})}{z-\\omega^{\\mathrm{rev}_{12}(i)}}",
+        "tex": "y = 4096^{-1}(z^{4096}-1)\\sum_i \\omega^{\\mathrm{rev}_{12}(i)}\\,f(\\omega^{\\mathrm{rev}_{12}(i)})\\,(z-\\omega^{\\mathrm{rev}_{12}(i)})^{-1} \\in \\mathbb{F}_r",
         "caption": "取值形式下的重心求值（免 IFFT）"
       }
     ],
@@ -521,7 +523,7 @@ export default {
   },
   "pkcs12Parse": {
     "what": "PKCS#12 / PFX 容器解析（RFC 7292）——.p12/.pfx 是「证书 + 私钥 + 属性」的口令保护打包格式（浏览器/Windows 证书导入导出、CTF misc 取证常见附件）。本 op 列出容器结构树、校验 macData 口令完整性 MAC、用口令解密 encryptedData 与加密私钥包，把证书与私钥导出为标准 PEM。不做证书链验证。",
-    "principle": "**结构（RFC 7292 §4）**：`PFX ::= SEQ{ version=3, authSafe ContentInfo, macData 可选 }`。authSafe（data 类型）内嵌 DER 的 AuthenticatedSafe = 一串 ContentInfo，每项要么是明文 data（SafeContents），要么是 encryptedData（口令加密的 SafeContents）。SafeContents 是 SafeBag 列表：keyBag（明文 PKCS#8 私钥）、pkcs8ShroudedKeyBag（加密 PKCS#8）、certBag（内嵌 X.509 证书 DER），属性带 friendlyName（BMPString）与 localKeyID（配对证书与私钥的钥匙）。\n\n**口令 KDF（RFC 7292 附录 B）**：口令转 BMPString（UTF-16BE + 0x0000 终止；空口令 = 仅终止符，与 OpenSSL 互操作实测一致）；`D`=ID 字节重复（1=密钥/2=IV/3=MAC）、盐与口令各自循环填充到 64 字节倍数拼成 I；每块输出 $A = H^r(D\\|I)$，再用 $I_j = (I_j + B + 1) \\bmod 2^v$ 反馈搅动。SHA-1 取 u=20/v=64，SHA-256 取 u=32/v=64。\n\n**算法覆盖**：传统 pbeWithSHAAnd{3-Key,2-Key}TripleDES-CBC 与 pbeWithSHAAnd{128,40}BitRC2-CBC（RC2 按 RFC 2268 全实现，含 40 位有效密钥）；现代 PBES2 = PBKDF2（PRF HMAC-SHA1/224/256/384/512）+ AES-128/192/256-CBC 或 3DES——注意 **PKCS#12 内的 PBES2 口令用原始 UTF-8 字节而非 BMPString**（RFC 8018 语义，OpenSSL 实测对拍）。MAC 密钥由 ID=3 KDF 派生，HMAC 作用于 authSafe 内容字节。",
+    "principle": "**结构（RFC 7292 §4）**：`PFX ::= SEQ{ version=3, authSafe ContentInfo, macData 可选 }`。authSafe（data 类型）内嵌 DER 的 AuthenticatedSafe = 一串 ContentInfo，每项要么是明文 data（SafeContents），要么是 encryptedData（口令加密的 SafeContents）。SafeContents 是 SafeBag 列表：keyBag（明文 PKCS#8 私钥）、pkcs8ShroudedKeyBag（加密 PKCS#8）、certBag（内嵌 X.509 证书 DER），属性带 friendlyName（BMPString）与 localKeyID（配对证书与私钥的钥匙）。\n\n**口令 KDF（RFC 7292 附录 B）**：口令转 BMPString（UTF-16BE + 0x0000 终止；空口令 = 仅终止符，与 OpenSSL 互操作实测一致）；`D`=ID 字节重复（1=密钥/2=IV/3=MAC）、盐与口令各自循环填充到 64 字节倍数拼成 I；每块输出 $A = H^r(D\\|I)$，再用 $I_j = (I_j + B + 1) \\bmod 2^{8v}$ 反馈搅动（$v$ 字节即 $8v$ 位）。SHA-1 取 u=20/v=64 字节，SHA-256 取 u=32/v=64 字节。\n\n**算法覆盖**：传统 pbeWithSHAAnd{3-Key,2-Key}TripleDES-CBC 与 pbeWithSHAAnd{128,40}BitRC2-CBC（RC2 按 RFC 2268 全实现，含 40 位有效密钥）；现代 PBES2 = PBKDF2（PRF HMAC-SHA1/224/256/384/512）+ AES-128/192/256-CBC 或 3DES——注意 **PKCS#12 内的 PBES2 口令用原始 UTF-8 字节而非 BMPString**（RFC 8018 语义，OpenSSL 实测对拍）。MAC 密钥由 ID=3 KDF 派生，HMAC 作用于 authSafe 内容字节。",
     "usage": "输入：.p12/.pfx 文件的 base64（或 hex）。参数：口令（留空按空口令尝试，很多 CTF 附件口令为空）。\n\n输出：版本/结构树、macData 的算法/迭代/校验结果、每个 bag 的类型与属性（名称、localKeyID）、证书的版本/序列号/主题/签发者/有效期、私钥算法；下方按钮下载证书 PEM（CERTIFICATE）与私钥 PEM（PRIVATE KEY）。\n\n适用：取证题给 .p12 附件让找私钥/证书、把 PFX 拆成 openssl 能吃的 PEM、验证口令是否正确（MAC 通过=口令对）。**口令只在本地处理，零外发**。",
     "examples": [
       {
@@ -542,7 +544,7 @@ export default {
     ],
     "formulas": [
       {
-        "tex": "I_j = (I_j + B + 1) \\bmod 2^{v},\\quad B = A \\text{ 重复到 } v \\text{ 字节}",
+        "tex": "I_j = (I_j + B + 1) \\bmod 2^{8v},\\quad B = A \\text{ 重复到 } v \\text{ 字节}",
         "caption": "RFC 7292 B.2 的反馈搅动步（区别于 PBKDF2 的关键）"
       },
       {
@@ -608,7 +610,7 @@ export default {
     ],
     "formulas": [
       {
-        "tex": "pk = \\mathrm{clamp}(\\mathrm{SHA512}(d)_{[0..32]})\\cdot B \\in \\mathbb{E}",
+        "tex": "pk = \\mathrm{clamp}(\\mathrm{SHA512}(d)_{[0..32)})\\cdot B \\in \\mathbb{E}",
         "caption": "Ed25519 公钥重算（RFC 8037 §4 一致性校验的依据）"
       },
       {
@@ -704,7 +706,7 @@ export default {
   },
   "gcmForbidden": {
     "what": "GCM nonce 重用攻击（教学演示）——AES-GCM 在**同一 key 下重用 nonce** 时的两段式击穿：①同 nonce ⇒ CTR 计数器流相同，已知一侧明文即可恢复密钥流解另一侧（机密性击穿）；②≥2 条同 nonce 样本可用 Joux 的 forbidden attack 从 tag 差分方程在 GF(2^128) 上**求根恢复认证子 H**，进而恢复掩码 $E_K(J_0)$，对任意新 (aad, ct) **伪造可通过验证的 tag**（认证性击穿）。独立攻击 op，不改 AEAD 原语。",
-    "principle": "**GCM 认证结构（SP 800-38D §7.1）**：$T = \\mathrm{GHASH}_H(A, C) \\oplus E_K(J_0)$，其中 $H = E_K(0^{128})$，$J_0$ 由 nonce 决定。GHASH 是 $H$ 的多项式：块序列 $B_1..B_n$（A 块‖C 块‖长度块）给出 $S(H) = \\sum_j B_j H^{n-j+1}$。\n\n**forbidden attack（Joux 2006）**：同 nonce 两条消息 ⇒ 掩码相同，$T_1 \\oplus T_2 = S_1(H) \\oplus S_2(H) = q(H)$——$q$ 是已知系数的多项式，$H$ 是它在 $\\mathrm{GF}(2^{128})$ 上的根。求根：与 $x^{2^{128}} \\oplus x$ 取 gcd 取出全部线性因子，再用痕迹映射 $\\mathrm{Tr}(\\alpha x) = \\sum_{i=0}^{127} (\\alpha x)^{2^i}$ 递归拆分（本实现的 $\\alpha$ 由样本指纹确定性派生，不消耗随机源）。每个候选 $H$ 用「全样本掩码一致性」过滤（$S_i(H) \\oplus T_i$ 必须全等，≥3 条样本几乎必唯一）。\n\n**伪造**：恢复 $H$ 后掩码 $= S_i(H) \\oplus T_i$（同 nonce ⇒ 同 $E_K(J_0)$），对任意 $(A', C')$ 计算 $T' = \\mathrm{GHASH}_H(A', C') \\oplus \\mathrm{mask}$——可通过任何标准 GCM 验证。换 nonce 或换 key 立即失效。",
+    "principle": "**GCM 认证结构（SP 800-38D §7.1）**：$T = \\mathrm{GHASH}_H(A, C) \\oplus E_K(J_0)$，其中 $H = E_K(0^{128})$，$J_0$ 由 nonce 决定。GHASH 是 $H$ 的多项式：块序列 $B_1..B_n$（A 块‖C 块‖长度块）给出 $S(H) = \\sum_j B_j H^{n-j+1}$。\n\n**forbidden attack（Joux 2006）**：同 nonce 两条消息 ⇒ 掩码相同，令 $q(X) = S_1(X) \\oplus S_2(X) \\oplus T_1 \\oplus T_2$，则 $q(H) = 0$——$q$ 是已知系数的多项式，$H$ 是它在 $\\mathrm{GF}(2^{128})$ 上的根。求根：与 $x^{2^{128}} \\oplus x$ 取 gcd 取出全部线性因子，再用痕迹映射 $\\mathrm{Tr}(\\alpha x) = \\sum_{i=0}^{127} (\\alpha x)^{2^i}$ 递归拆分（本实现的 $\\alpha$ 由样本指纹确定性派生，不消耗随机源）。每个候选 $H$ 用「全样本掩码一致性」过滤（$S_i(H) \\oplus T_i$ 必须全等，≥3 条样本几乎必唯一）。\n\n**伪造**：恢复 $H$ 后掩码 $= S_i(H) \\oplus T_i$（同 nonce ⇒ 同 $E_K(J_0)$），对任意 $(A', C')$ 计算 $T' = \\mathrm{GHASH}_H(A', C') \\oplus \\mathrm{mask}$——可通过任何标准 GCM 验证。换 nonce 或换 key 立即失效。",
     "usage": "输入（H 恢复档）：每行一条 `aadHex|ctHex|tagHex`（竖线分隔，aad 可空），至少 2 条、推荐 ≥3 条**同一 key+nonce** 的样本；参数里可给伪造目标 aad/ct。\n输入（密钥流档）：同样本 + 已知明文 hex（对应第 1 条的 ct）。\n\n输出：候选 H 与掩码（密钥流档则给密钥流与另一侧明文）；伪造 tag；失败边界全部显式报错（不同 nonce/单样本/方程退化）。\n\n适用：CTF 里题目复用 nonce 的 GCM 流量、nonce 计数器实现错误的协议流量还原。**防御 = 同一 key 下 nonce 永不重用**；这是协议误用演示，不是对 AES 的攻击。",
     "examples": [
       {
@@ -729,7 +731,7 @@ export default {
         "caption": "GCM tag 的多项式结构（SP 800-38D §7.1）"
       },
       {
-        "tex": "q(H) = T_1 \\oplus T_2 = S_1(H) \\oplus S_2(H)",
+        "tex": "q(H) = S_1(H) \\oplus S_2(H) \\oplus T_1 \\oplus T_2 = 0",
         "caption": "同 nonce 差分方程：H 是 q 在 GF(2^128) 上的根（Joux 2006）"
       },
       {
@@ -769,7 +771,7 @@ export default {
   },
   "ntruCca2Encrypt": {
     "what": "NTRU CCA-2 变体加密（hash-based SVES，教学演示）——在 EESS1/NTRUEncrypt 的 SVES 字节映射之上加「哈希绑定」：随机 b 字段与盲化多项式 r 都由**明文的 MGF1-SHA256 派生**，加密全确定；解密端重算 MGF 与恢复的 b 比对，不一致即拒绝——这是重加密校验式 CCA-2 加固的思想。底层 PKE/SVES 与「NTRU 密钥生成/加密/解密」同源。",
-    "principle": "**与普通 NTRU 加密的差异**：普通 SVES 里 b 是随机字节，解密端无法验证——密文被翻改后解密方拿到的是另一个「合法」明文（CCA-1 式）。本变体把 b 换成 $\\mathrm{MGF1\\text{-}SHA256}(\\text{参数集} \\| \\text{明文})$，r 由 $(b \\| \\text{明文})$ 哈希确定性采样，于是：\n① 加密全确定（同 (公钥, 明文) 必得同密文）——可复现、可校验；\n② 解密端恢复 M 后重算 $\\mathrm{MGF1}(\\text{明文})$ 与恢复的 b 比对——攻击者改密文 ⇒ 解出的明文变了 ⇒ b 校验失败 ⇒ 拒绝（选择密文安全的核心机制）。\n\n**底层不变（EESS1 v3.1 / P1363.1 §9.2.2/9.2.3）**：M = b‖octL‖msg‖0 → SVES 3bit→2 系数映射 → m ∈ {−1,0,1}^N；e = r∗h + m mod q（负循环卷积，q=2048）。解密 = f∗e 中心化 → mod 3 → SVES 逆映射（拒绝非法系数对）。",
+    "principle": "**与普通 NTRU 加密的差异**：普通 SVES 里 b 是随机字节，解密端无法验证——密文被翻改后解密方拿到的是另一个「合法」明文（CCA-1 式）。本变体把 b 换成 $\\mathrm{MGF1\\text{-}SHA256}(\\text{参数集} \\| \\text{明文})$，r 由 $(b \\| \\text{明文})$ 哈希确定性采样，于是：\n① 加密全确定（同 (公钥, 明文) 必得同密文）——可复现、可校验；\n② 解密端恢复 M 后重算 $\\mathrm{MGF1}(\\text{明文})$ 与恢复的 b 比对——攻击者改密文 ⇒ 解出的明文变了 ⇒ b 校验失败 ⇒ 拒绝（选择密文安全的核心机制）。\n\n**底层不变（EESS1 v3.1 / P1363.1 §9.2.2/9.2.3）**：M = b‖octL‖msg‖0 → SVES 3bit→2 系数映射 → m ∈ {−1,0,1}^N；e = (r ∗ h + m) mod q（循环卷积 mod x^N−1，q=2048）。解密 = (f ∗ e) mod q 中心化 → mod 3 → SVES 逆映射（拒绝非法系数对）。",
     "usage": "输入：明文（UTF-8）+ 公钥 hex（来自「NTRU 密钥生成」的公钥）。参数集由公钥标签字节自动识别（ees401ep1/ees401ep2/ees439ep1/ees659ep1）。\n\n输出：密文 hex（含 1 字节参数集标签），可下载。明文长度上限由参数集决定（如 ees401ep1 为 51 字节）。\n\n适用：教学演示 CCA-2 加固思想、与普通 NTRU 加密对比实验。**诚实边界**：无官方 KAT 的教学实现，生产请用 ML-KEM 等标准 KEM；确定性加密会泄露「两次发送的明文是否相同」这一等价类信息（演示口径已明示）。",
     "examples": [
       {
@@ -794,7 +796,7 @@ export default {
         "caption": "b 字段哈希派生（加密确定性的来源）"
       },
       {
-        "tex": "e = r \\ast h + m \\bmod q,\\quad r = \\mathrm{sample}(H(b \\| \\mathrm{msg}))",
+        "tex": "e = (r \\ast h + m) \\bmod q,\\quad r = \\mathrm{sample}(H(b \\| \\mathrm{msg}))",
         "caption": "盲化多项式确定性采样（EESS1 口径的 T_N 采样）"
       },
       {
@@ -808,7 +810,8 @@ export default {
       "密文第一个字节是参数集标签（01..04），解密端据此选 N/q——手改标签会被拒绝。",
       "明文上限 = mLen − db/8 − 2（如 ees401ep1 51 字节）；长数据先分片或对称压缩。",
       "与普通 NTRU 加密的密文互相兼容解密（底层 PKE 相同），但只有本变体的解密做 b 校验。",
-      "标准来源：EESS1 v3.1（SVES 编码）、IEEE P1363.1 §9.2.2/9.2.3（系数映射）、PKCS#1 v2.2 附录 B.2.1（MGF1）；hash-based 变体为教学口径自实现。"
+      "标准来源：EESS1 v3.1（SVES 编码）、IEEE P1363.1 §9.2.2/9.2.3（系数映射）、PKCS#1 v2.2 附录 B.2.1（MGF1）；hash-based 变体为教学口径自实现。",
+      "安全状态与部署边界（2026-12 复核）：本变体属无官方 KAT 的教学演示，勿用于生产；实际加密迁移应使用已定稿的标准后量子 KEM（如 ML-KEM / FIPS 203）或混合方案（如 X-Wing = X25519 + ML-KEM-768），并采用常时间/掩码实现抵御侧信道。"
     ],
     "aka": [
       "NTRU CCA-2 加密",
@@ -851,8 +854,8 @@ export default {
     ],
     "formulas": [
       {
-        "tex": "a = f \\ast e \\bmod q \\to \\mathrm{center}(a) \\to \\bmod 3 \\to M",
-        "caption": "EESS1 解密链（与 ntruReal 同源，负循环卷积）"
+        "tex": "a = (f \\ast e) \\bmod q \\;\\to\\; a_c = \\mathrm{center}(a) \\;\\to\\; a_c \\bmod 3 \\;\\to\\; M",
+        "caption": "EESS1 解密链（与 ntruReal 同源，循环卷积 mod x^N−1）"
       },
       {
         "tex": "\\mathrm{MGF1}(\\mathrm{msg}) \\stackrel{?}{=} b_{\\mathrm{rec}}",
@@ -868,7 +871,8 @@ export default {
       "与普通 NTRU 解密的对照实验：同一翻改密文，普通解密给出错误明文不报错，本变体拒绝——这就是 CCA-2 校验的价值演示。",
       "私钥与密文的参数集标签必须一致（首字节），标签即 ees401ep1..ees659ep1 的序号。",
       "解密结果同时给 hex 与 UTF-8 两种形态（非 UTF-8 时如实标注），方便对着题目 flag。",
-      "标准来源：EESS1 v3.1、IEEE P1363.1 §9.2.3、PKCS#1 v2.2 附录 B.2.1（MGF1）；变体为教学口径自实现。"
+      "标准来源：EESS1 v3.1、IEEE P1363.1 §9.2.3、PKCS#1 v2.2 附录 B.2.1（MGF1）；变体为教学口径自实现。",
+      "安全边界（2026-12 复核）：自定 hash-based SVES 变体仅供理解重加密/哈希绑定思想，不构成完整 CCA-2 生产保证；真实系统请使用标准 ML-KEM（FIPS 203）或 X-Wing 混合 KEM，并确保解封装常时间/抗侧信道实现。"
     ],
     "aka": [
       "NTRU CCA-2 解密",
@@ -890,7 +894,7 @@ export default {
   },
   "ntruCca2": {
     "what": "NTRU CCA-2 变体加解密一体（hash-based SVES，教学演示）：编码方向 b 与盲化多项式 r 都由明文 MGF1-SHA256 确定性派生；解码方向重算 MGF 与恢复的 b 比对，不一致即拒绝。底层 PKE/SVES 与「NTRU 真实参数」同源。",
-    "principle": "**与普通 NTRU 的差异**：普通 SVES 的 b 是随机字节，解密端无法验证，密文被翻改后解出的是另一个「合法」明文（CCA-1 式）。本变体把 b 换成 $\\mathrm{MGF1\\text{-}SHA256}(\\text{参数集} \\| \\text{明文})$，r 由 $(b \\| \\text{明文})$ 哈希确定性采样：① 加密全确定（同公钥+明文必得同密文）；② 解密端恢复明文后重算 MGF1 与 b 比对——攻击者改密文 ⇒ 明文变 ⇒ b 校验失败 ⇒ 拒绝。\n\n底层不变（EESS1 v3.1 / P1363.1 §9.2.2/9.2.3）：M=b‖octL‖msg‖0 → SVES 3bit→2 系数映射 → e=r∗h+m mod q；解密 f∗e 中心化 → mod 3 → SVES 逆映射。",
+    "principle": "**与普通 NTRU 的差异**：普通 SVES 的 b 是随机字节，解密端无法验证，密文被翻改后解出的是另一个「合法」明文（CCA-1 式）。本变体把 b 换成 $\\mathrm{MGF1\\text{-}SHA256}(\\text{参数集} \\| \\text{明文})$，r 由 $(b \\| \\text{明文})$ 哈希确定性采样：① 加密全确定（同公钥+明文必得同密文）；② 解密端恢复明文后重算 MGF1 与 b 比对——攻击者改密文 ⇒ 明文变 ⇒ b 校验失败 ⇒ 拒绝。\n\n底层不变（EESS1 v3.1 / P1363.1 §9.2.2/9.2.3）：M=b‖octL‖msg‖0 → SVES 3bit→2 系数映射 → e = (r ∗ h + m) mod q（循环卷积 mod x^N−1）；解密 (f ∗ e) mod q 中心化 → mod 3 → SVES 逆映射。",
     "usage": "方向滑块选「编码」= 加密：输入 UTF-8 明文 + 公钥 hex（来自「NTRU 密钥生成」），参数集由公钥标签字节自动识别。选「解码」= 解密：粘密文 hex（含 1 字节标签）与对应私钥。旧 id `ntruCca2Encrypt` / `ntruCca2Decrypt` 仍可用。诚实边界：无官方 KAT 的教学实现，生产请用 ML-KEM；确定性加密会泄露「两次明文是否相同」。",
     "examples": [
       {
@@ -908,6 +912,7 @@ export default {
       "确定性是双刃剑：可复现、可校验，但也泄露「两次发送的明文是否相同」——演示口径已明示，不要用于真实通信。",
       "解密失败先查三处：密文标签与私钥参数集是否一致、密文是否被截断、明文是否超过该参数集上限。",
       "与普通 NTRU 对比实验：同一密文改 1 bit，普通 NTRU 会安静解出损坏明文，本变体直接拒绝——这就是 CCA-2 加固的价值。",
+      "安全状态与迁移提醒（2026-12 复核）：本条目为教学实验方案，非 NIST 标准。标准化 ML-KEM（FIPS 203）、ML-DSA（FIPS 204）、SLH-DSA（FIPS 205）、HQC 与 X-Wing 混合方案在标准参数下均未被攻破；生产环境请选用上述标准并落实混合部署与常时间/掩码防护。"
     ],
     "aka": [
       "NTRU CCA-2", "NTRU CCA2", "NTRU 加解密", "NTRU 认证加密", "hash-based SVES", "NTRU 重加密校验", "确定性 NTRU", "NTRU CCA-2 双向", "ees401ep1", "NTRU 抗选择密文", "NTRU 教学演示", "NTRU 哈希绑定"
@@ -973,7 +978,7 @@ export default {
   },
   "xoodyakAead": {
     "what": "Xoodyak-AEAD——NIST 轻量级密码竞赛决赛方案 Xoodyak 的认证加密：Cyclist 双色域模式，key 16 字节、nonce 16 字节、关联数据可空、tag 固定 16 字节。加密时明文块被吸入状态（双向同规则），tag 同时认证 key/nonce/ad/密文；nonce 重复使用会泄露最多 24 字节明文等效信息（规范明文承认的界限）。",
-    "principle": "**Cyclist keyed 模式（规范 Algorithm 2/3）**：\n\n① **初始化 AbsorbKey**：吸收 $K \\| \\mathrm{id} \\| \\mathrm{enc8}(\\|\\mathrm{id}\\|)$（AEAD 里 id 即 nonce，共 16+16+1=33 字节 < Rkin−1=43），首块色 '02'；此后吸收块长 Rkin=44 字节。\n② **Absorb(ad)**：关联数据按 44 字节分块吸收，首块色 '03'、其余 '00'。\n③ **Crypt**：明文按 Rkout=24 字节分块——每块先 Up（首块色 '80'）产生密钥流，$O_i = I_i \\oplus Y_i$，再 Down 吸收**明文块**（加密解密两方向同规则，这是它与传统「吸密文」流密码的关键差异）。\n④ **Squeeze tag**：Up(16, '40') 取 16 字节 tag。\n\n**双色域**：keyed 模式下 Up 前把色字节异或进状态最后一字节（偏移 47），Down 的帧位 0x01 紧跟数据块尾——帧位+色字节共同分隔「键/AAD/明文/挤出」四种语义，这是 Xoodyak 抵抗域混淆的结构来源。\n\n**安全定位**：128 位安全强度；认证不依赖 nonce（nonce 误用只泄露等效明文，不还原 key）。",
+    "principle": "**Cyclist keyed 模式（规范 Algorithm 2/3）**：\n\n① **初始化 AbsorbKey**：吸收 $K \\| \\mathrm{id} \\| \\mathrm{enc8}(|\\mathrm{id}|)$（AEAD 里 id 即 nonce，共 16+16+1=33 字节 < Rkin−1=43），首块色 '02'；此后吸收块长 Rkin=44 字节。\n② **Absorb(ad)**：关联数据按 44 字节分块吸收，首块色 '03'、其余 '00'。\n③ **Crypt**：明文按 Rkout=24 字节分块——每块先 Up（首块色 '80'）产生密钥流，$O_i = I_i \\oplus Y_i$，再 Down 吸收**明文块**（加密解密两方向同规则，这是它与传统「吸密文」流密码的关键差异）。\n④ **Squeeze tag**：Up(16, '40') 取 16 字节 tag。\n\n**双色域**：keyed 模式下 Up 前把色字节异或进状态最后一字节（偏移 47），Down 的帧位 0x01 紧跟数据块尾——帧位+色字节共同分隔「键/AAD/明文/挤出」四种语义，这是 Xoodyak 抵抗域混淆的结构来源。\n\n**安全定位**：128 位安全强度；认证不依赖 nonce（nonce 误用只泄露等效明文，不还原 key）。",
     "usage": "参数：key 16 字节 hex、nonce 16 字节 hex（必填，一次性使用，本工具不代生成随机数）、aad（文本或 hex，可空）。\n加密方向：明文（UTF-8 文本或 hex 字节）→ 输出 hex（密文‖16 字节 tag，未加分隔）。\n解密方向：粘贴同格式 hex，key/nonce/aad 必须与加密时一致，tag 不符立即报错（不输出未验证明文）。\n\n适用场景：题目给出 Xoodyak/LWC 上下文的密文流；四元组 (key, nonce, ad, tag) 校验；轻量密码教学演示。",
     "examples": [
       {
@@ -998,7 +1003,7 @@ export default {
         "caption": "Cyclist Crypt：密钥流异或后吸收明文块（双向同规则，规范 Algorithm 3）"
       },
       {
-        "tex": "\\mathrm{AbsorbKey}\\colon \\mathrm{AbsorbAny}(K\\|\\mathrm{id}\\|\\mathrm{enc8}(\\|\\mathrm{id}\\|),\\ R_{kin},\\ \\texttt{02})",
+        "tex": "\\mathrm{AbsorbKey}\\colon \\mathrm{AbsorbAny}(K\\|\\mathrm{id}\\|\\mathrm{enc8}(|\\mathrm{id}|),\\ R_{kin},\\ \\texttt{02})",
         "caption": "键块：key‖nonce‖长度字节一次吸收，色 '02'（规范 Algorithm 3）"
       }
     ],
@@ -1053,7 +1058,7 @@ export default {
     ],
     "formulas": [
       {
-        "tex": "2P = \\left(\\frac{(u^2-1)^2}{4(u^3+Au^2+u)},\\,\\cdot\\right)",
+        "tex": "2P = \\left((u^2-1)^2\\,\\bigl(4(u^3+Au^2+u)\\bigr)^{-1},\\,\\cdot\\right) \\in E(\\mathbb{F}_p)",
         "caption": "x-only Montgomery 倍点：低阶点链式定阶的基石（2P 落 (0,0) ⇒ P 阶 4）"
       },
       {
@@ -1061,7 +1066,7 @@ export default {
         "caption": "二次特征判边：f(u)=u³+Au²+u 为 QR ⇒ 主曲线，否则扭曲"
       },
       {
-        "tex": "d \\bmod \\ell_j \\;\\xrightarrow{\\mathrm{CRT}}\\; d \\pmod{\\prod_j \\ell_j}",
+        "tex": "\\{d \\bmod \\ell_j\\} \\;\\xrightarrow{\\mathrm{CRT}}\\; d \\bmod \\prod_j \\ell_j",
         "caption": "小子群/无效曲线共用骨架：小阶点泄露余项，CRT 合成（Biehl 2000）"
       }
     ],

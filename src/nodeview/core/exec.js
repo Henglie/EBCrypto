@@ -1,26 +1,18 @@
-/*
- * exec.js — 图执行器（T951 候选，无 DOM）。
- *
- * 语义（与 MT809 执行条逐项对齐）：
- *  · 拓扑序执行（Kahn，同层按 nodes 声明序，结果稳定可复现）。
- *  · 一个节点失败只阻断它的下游；旁支继续跑。整体结果 ok=false + reason="partial-failure"，
- *    失败节点与原因逐条留在 result.errors 里（不吞错）。
- *  · 禁用节点走旁路：输入原样传给下游，不调用算法；多输入时的规则见 bypassValue()。
- *  · 每个节点记录 状态 / 耗时 / 输出预览；状态取值 idle|running|ok|error|blocked|disabled。
- *  · 缓存键 = 引擎版本 + opId + 方向 + 节点最终参数（含提升端口带来的值）+ 每个输入端口值的哈希。
- *    命中时**不调用算法**（stats.algorithmCalls 不增长），直接复用上次的端口输出。
- *  · 可取消（AbortSignal，节点间生效）；单节点超时（nodeTimeoutMs，同步算法无法中途打断，如实标注）。
- *  · 执行函数可注入（runNode）：默认 defaultRunNode 直接调用注册表里的 encode/decode/run。
- *
- * 数据类型只在端口上流动 text / bytes 两种；内核不做内容嗅探（不猜 hex 还是 UTF-8）。
- */
+/* Native node workspace module. Graph execution, editing and persistence use explicit contracts. */
 
 import { ERROR_CODES, WARNING_CODES, issue, warning } from "./errors.js";
 import { derivePorts, outputPortOf } from "./ports.js";
 import { defaultsOf, resolveOp } from "./runtime.js";
 import { stableStringify, validateGraph } from "./graph.js";
+import { normalizeInput, legacyInvocation } from '../../core/inputContract.js';
+import { RAND_OPS, RAND_OPS_EXTERNAL } from '../../core/randOps.js';
+import { isResultSecretOp } from '../../core/secretPolicy.js';
+import { withLimitContext } from '../../core/limitGuard.js';
+import { isProtectedSmOp, ensureSmModuleReady } from '../../core/smModuleGate.js';
+import { cloneValue } from './values.js';
+import { HELPER_OPS, runHelper } from './helpers.js';
 
-export const ENGINE_VERSION = "t951.1";
+export const ENGINE_VERSION = "node-graph.2";
 
 export const NODE_STATUS = Object.freeze({
   IDLE: "idle",
@@ -89,7 +81,19 @@ export function bytesOfBase64(b64) {
  */
 export function normalizeResult(out) {
   if (out == null) return { out: textValue(""), files: [] };
-  if (typeof out === "string") return { out: textValue(out), files: [] };
+  if (typeof out === "string") {
+    const imgMatch = /^data:(image\/(png|jpeg|gif|webp|bmp));base64,([A-Za-z0-9+/=\s]+)$/.exec(out.trim());
+    if (imgMatch) {
+      try {
+        const mime = imgMatch[1];
+        const ext = imgMatch[2] === "jpeg" ? "jpg" : imgMatch[2];
+        const bytes = bytesOfBase64(imgMatch[3]);
+        const files = [{ name: `output.${ext}`, mime, bytes }];
+        return { out: textValue(out, { files }), files };
+      } catch { /* fallback to plain text */ }
+    }
+    return { out: textValue(out), files: [] };
+  }
   if (typeof out === "number" || typeof out === "boolean") return { out: textValue(String(out)), files: [] };
   if (out instanceof Uint8Array) {
     const v = bytesValue(out);
@@ -106,7 +110,7 @@ export function normalizeResult(out) {
     const hasShape = "text" in out || "files" in out;
     const files = fileEntriesOf(out.files);
     if (!hasShape) return { out: textValue(JSON.stringify(out)), files: [] };
-    return { out: textValue(out.text == null ? "" : String(out.text)), files };
+    return { out: textValue(out.text == null ? "" : String(out.text), { files }), files };
   }
   return { out: textValue(String(out)), files: [] };
 }
@@ -210,7 +214,7 @@ function valuePayload(value) {
 /** 输入端口值 → 缓存用的短指纹。 */
 async function inputFingerprint(portName, value) {
   const h = await hashBytes(valuePayload(value));
-  const files = value && value.files ? value.files.map((f) => `${f.name}:${f.bytes.length}`).join("|") : "";
+  const files = value?.files ? (await Promise.all(value.files.map(async f => `${f.name}:${f.mime}:${await hashBytes(f.bytes)}`))).join('|') : '';
   return `${portName}=${value ? value.type : "none"}@${h}${files ? "#" + files : ""}`;
 }
 
@@ -231,11 +235,11 @@ export function createMemoryCache(limit = 500) {
       // LRU：命中后挪到队尾
       map.delete(key);
       map.set(key, v);
-      return v;
+      return cloneValue(v);
     },
     set(key, value) {
       this.stats.sets++;
-      map.set(key, value);
+      map.set(key, cloneValue(value));
       while (map.size > this.limit) map.delete(map.keys().next().value);
       return value;
     },
@@ -255,7 +259,6 @@ async function cacheKeyOf({ opId, direction, params, inputs, hasFiles }) {
   const parts = [`engine=${ENGINE_VERSION}`, `op=${opId}`, `dir=${direction}`];
   const clean = {};
   for (const k of Object.keys(params || {}).sort()) {
-    if (k === "rawBytes") continue;
     const v = params[k];
     if (typeof v === "function" || v === undefined) continue;
     clean[k] = v instanceof Uint8Array ? { $bytes: hexOf(v) } : v;
@@ -285,6 +288,9 @@ function castParamValue(text, def) {
         code: ERROR_CODES.E_PARAM_PORT_CAST,
       });
     }
+    if ((Number.isFinite(def?.min) && n < def.min) || (Number.isFinite(def?.max) && n > def.max)) {
+      throw Object.assign(new Error(`Parameter ${def.key} is outside its declared range`), { code: ERROR_CODES.E_PARAM_PORT_CAST });
+    }
     return n;
   }
   if (type === "bool") {
@@ -296,14 +302,15 @@ function castParamValue(text, def) {
     });
   }
   if (type === "select") {
-    const allowed = (def.options || []).map((o) => o.value);
-    if (allowed.length && !allowed.includes(raw)) {
+    const allowed = (def.options || []).map((o) => o && typeof o === 'object' ? o.value : o);
+    const index = allowed.findIndex(value => String(value) === raw);
+    if (allowed.length && index < 0) {
       throw Object.assign(
         new Error(`参数「${def.key}」只接受 ${allowed.join(" / ")}，参数端口收到 ${JSON.stringify(raw)}`),
         { code: ERROR_CODES.E_PARAM_PORT_CAST, allowed },
       );
     }
-    return raw;
+    return index >= 0 ? allowed[index] : raw;
   }
   return raw;
 }
@@ -312,7 +319,7 @@ function castParamValue(text, def) {
  * 计算节点最终参数：算法默认值 ← 节点 params ← 已接线的 param:<key> 端口值。
  * 提升端口的值是**按参数定义逐键转换**的，不存在「拼成字符串再解析」。
  */
-/** MT810 接线适配：op 是否用 slots 字段模式（字段独立进 params.fields，不拼串）。 */
+/** node workspace 接线适配：op 是否用 slots 字段模式（字段独立进 params.fields，不拼串）。 */
 function opFieldsModeSlots(node, reg) {
   const op = resolveOp(node.opId, reg);
   return !!(op && op.fieldsMode === "slots");
@@ -320,17 +327,17 @@ function opFieldsModeSlots(node, reg) {
 
 export function resolveNodeParams(node, table, portInputs, reg) {
   const op = resolveOp(node.opId, reg);
-  const params = { ...(op ? defaultsOf(op) : {}), ...(node.params || {}) };
+  const params = { ...(op ? defaultsOf(op, reg) : {}), ...(node.params || {}) };
   const promoted = {};
   const defs = new Map((op && op.params ? op.params : []).map((d) => [d.key, d]));
-  // MT810 接线适配：fieldsMode:"slots" 的 op（如现用 diffTool）各字段独立进 params.fields[key]，
+  // node workspace 接线适配：fieldsMode:"slots" 的 op（如现用 diffTool）各字段独立进 params.fields[key]，
   // 不按 fieldsJoin 拼主输入——与 src/core/inputContract.js 的 slots 口径一致。
   if (op && op.fieldsMode === "slots" && Array.isArray(op.fields)) {
     const slots = {};
     for (const f of op.fields) {
       if (!f || typeof f.key !== "string") continue;
       const v = portInputs[`field:${f.key}`];
-      if (v) slots[f.key] = { kind: v.type === "bytes" ? "bytes" : "text", value: v.type === "bytes" ? v.bytes : (v.text || "") };
+      if (v) slots[f.key] = { kind: v.type === "bytes" ? "bytes" : "text", value: v.type === "bytes" ? v.bytes : (v.text || ""), name: v.files?.[0]?.name, mime: v.files?.[0]?.mime };
       else if (node.params && node.params[f.key] != null) slots[f.key] = { kind: "text", value: String(node.params[f.key]) };
       // mirrorParam 旧通道：字段有值时清除 params 里的旧键，避免 inputContract 判「双来源冲突」
       if (f.mirrorParam && slots[f.key] != null) delete params[f.mirrorParam];
@@ -365,25 +372,17 @@ export async function defaultRunNode(node, ctx) {
     throw Object.assign(new Error(`未知算法 id：${node.opId}`), { code: ERROR_CODES.E_UNKNOWN_OP });
   }
   const params = { ...ctx.params };
-  if (ctx.input && ctx.input.bytes) params.rawBytes = ctx.input.bytes;
-  const text = ctx.input && ctx.input.text != null ? ctx.input.text : "";
-  const dir = ctx.direction;
-  if (dir === "decode") {
-    if (typeof op.decode !== "function") throw new Error(`算法 ${node.opId} 没有 decode 入口`);
-    return op.decode(text, params);
-  }
-  if (dir === "encode") {
-    if (typeof op.encode !== "function") throw new Error(`算法 ${node.opId} 没有 encode 入口`);
-    return op.encode(text, params);
-  }
-  if (dir === "run") {
-    if (typeof op.run === "function") return op.run(text, params);
-    if (typeof op.decode === "function") return op.decode(text, params); // 与 recipe.js 兼容口径一致
-    throw new Error(`算法 ${node.opId} 没有 run 入口`);
-  }
-  if (typeof op.encode === "function") return op.encode(text, params);
-  if (typeof op.run === "function") return op.run(text, params);
-  throw new Error(`算法 ${node.opId} 没有可执行入口`);
+  const fields = ctx.fields || params.fields || {};
+  delete params.fields;
+  const request = normalizeInput(op, {
+    opId: op.id, direction: ctx.direction, params, fields,
+    inputKind: ctx.input?.bytes ? 'bytes' : 'text',
+    input: ctx.input?.bytes || ctx.input?.text || '',
+    fileName: ctx.input?.fileName, mime: ctx.input?.mime,
+  });
+  const call = legacyInvocation(op, request);
+  if (isProtectedSmOp(op.id)) await ensureSmModuleReady();
+  return withLimitContext(call.params, () => op[call.direction].call(op, call.input, call.params));
 }
 
 // ---------------------------------------------------------------- 旁路
@@ -423,7 +422,7 @@ function previewOf(value, limit) {
       files: (value.files || []).map((f) => ({ name: f.name, mime: f.mime, bytes: f.bytes.length })),
     };
   }
-  return { type: "text", chars: (value.text || "").length, text: head(value.text || ""), files: [] };
+  return { type: "text", chars: (value.text || "").length, text: head(value.text || ""), files: (value.files || []).map(f => ({ name: f.name, mime: f.mime, bytes: f.bytes.length })) };
 }
 
 function readSourceInput(node, table, opts, idx) {
@@ -534,7 +533,7 @@ export async function executeGraph(graph, opts = {}) {
 
   const outputs = new Map(); // id -> { out: Value, files?: Value }
   // 先给每个节点建一条 idle 记录：取消/提前退出时，没跑到的节点也有状态可读（UI 不会拿到 undefined）
-  const records = {};
+  const records = Object.create(null);
   for (const n of graph.nodes) {
     records[n.id] = { id: n.id, opId: n.opId, status: NODE_STATUS.IDLE, ms: 0, cached: false, attempts: 0, preview: null, error: null };
   }
@@ -576,7 +575,7 @@ export async function executeGraph(graph, opts = {}) {
     }
 
     const incoming = inEdges.get(id) || [];
-    const portInputs = {};
+    const portInputs = Object.create(null);
 
     // ---- 上游阻断判定 ----
     let blockedBy = null;
@@ -601,6 +600,19 @@ export async function executeGraph(graph, opts = {}) {
         blockedWhy = `端口「${e.from.node}.${e.from.port}」没有可用的${isFilesPort ? "产物文件" : "输出"}（该算法这次没有产出${isFilesPort ? "文件" : "值"}）`;
         break;
       }
+      const destinationPort = table.inputs.find(p => p.name === e.to.port);
+      if (destinationPort && !destinationPort.accepts.includes(val.type)) {
+        blockedBy = e.from.node;
+        blockedWhy = `Actual output type ${val.type} cannot enter ${e.to.port}; add an explicit conversion`;
+        errors.push(issue(ERROR_CODES.E_TYPE_MISMATCH, blockedWhy, id));
+        break;
+      }
+      if (isFilesPort && val.files?.length > 1 && !['@file', '@output'].includes(node.opId)) {
+        blockedBy = e.from.node;
+        blockedWhy = 'Multiple files require an explicit file-selection node';
+        errors.push(issue(ERROR_CODES.E_TYPE_MISMATCH, blockedWhy, id));
+        break;
+      }
       portInputs[e.to.port] = val;
     }
 
@@ -614,7 +626,7 @@ export async function executeGraph(graph, opts = {}) {
     }
 
     // ---- 禁用：旁路 ----
-    if (node.disabled === true) {
+    if (node.disabled === true && !blockedBy) {
       const started = now();
       let bypassed;
       if (node.opId === "@input" || node.opId === "@const") {
@@ -695,7 +707,7 @@ export async function executeGraph(graph, opts = {}) {
         await emit(rec);
         continue;
       }
-      outputs.set(id, { out: val, files: null });
+      outputs.set(id, { out: val, files: val.files?.length ? bytesValue(val.files[0].bytes, { files: val.files }) : null });
       rec.status = NODE_STATUS.OK;
       rec.ms = 0;
       rec.preview = previewOf(val, previewLimit);
@@ -705,9 +717,24 @@ export async function executeGraph(graph, opts = {}) {
       continue;
     }
 
+    if (HELPER_OPS.includes(node.opId)) {
+      const started = now();
+      try {
+        const val = runHelper(node, portInputs);
+        if (val.type === 'bytes' && val.text == null) val.text = hexOf(val.bytes);
+        outputs.set(id, { out: val, files: val.files?.length ? bytesValue(val.files[0].bytes, { files: val.files }) : null });
+        rec.status = NODE_STATUS.OK; rec.preview = previewOf(val, previewLimit); stats.executed++;
+      } catch (error) {
+        rec.status = NODE_STATUS.ERROR; rec.error = { code: ERROR_CODES.E_OP_RESULT, message: error.message };
+        errors.push(issue(rec.error.code, error.message, id)); stats.failed++;
+      }
+      rec.ms = round3(now() - started); await emit(rec); continue;
+    }
+
     // ---- 算法节点 ----
     const started = now();
     rec.status = NODE_STATUS.RUNNING;
+    await emit(rec);
     let resolved;
     try {
       resolved = resolveNodeParams(node, table, portInputs, opts.registry);
@@ -726,17 +753,14 @@ export async function executeGraph(graph, opts = {}) {
     if (table.hasFields && opFieldsModeSlots(node, opts.registry)) {
       inputValue = textValue("");
     } else if (table.hasFields) {
-      const parts = table.inputs
-        .filter((p) => p.kind === "field")
-        .map((p) => (portInputs[p.name] ? portInputs[p.name].text || "" : String((node.params && node.params[p.fieldKey]) ?? "")));
-      inputValue = textValue(parts.join(table.fieldsJoin == null ? "\n" : table.fieldsJoin));
+      inputValue = textValue('');
     } else if (portInputs["in"]) {
       inputValue = portInputs["in"];
     } else {
       inputValue = textValue("");
     }
     const input = inputValue.type === "bytes"
-      ? { text: inputValue.text != null ? inputValue.text : hexOf(inputValue.bytes), bytes: inputValue.bytes }
+      ? { text: inputValue.text != null ? inputValue.text : hexOf(inputValue.bytes), bytes: inputValue.bytes, fileName: inputValue.files?.[0]?.name, mime: inputValue.files?.[0]?.mime }
       : { text: inputValue.text || "", bytes: null };
 
     const key = await cacheKeyOf({
@@ -747,7 +771,11 @@ export async function executeGraph(graph, opts = {}) {
       hasFiles: table.outputs.some((p) => p.name === "files"),
     });
 
-    const cached = cache.get(key);
+    const operation = resolveOp(node.opId, opts.registry);
+    const cacheable = !RAND_OPS.has(node.opId) && !RAND_OPS_EXTERNAL.has(node.opId)
+      && !isResultSecretOp(node.opId, operation) && operation?.deterministic !== false
+      && !operation?.requiresBridge && operation?.cacheable !== false && operation?.actionKind !== 'generate';
+    const cached = cacheable ? cache.get(key) : null;
     if (cached) {
       outputs.set(id, cached);
       rec.status = NODE_STATUS.OK;
@@ -774,17 +802,25 @@ export async function executeGraph(graph, opts = {}) {
         node,
         registry: opts.registry,
         engine: ENGINE_VERSION,
+        fields: Object.fromEntries(table.inputs.filter(p => p.kind === 'field' && portInputs[p.name]).map(p => {
+          const value = portInputs[p.name];
+          return [p.fieldKey, { kind: value.type, value: value.type === 'bytes' ? value.bytes : value.text,
+            name: value.files?.[0]?.name, mime: value.files?.[0]?.mime }];
+        })),
+        signal,
       };
       stats.algorithmCalls++;
       const call = Promise.resolve().then(() => runNode(node, ctx));
-      const out = timeoutMs > 0 ? await withTimeout(call, timeoutMs, node.opId) : await call;
+      const pending = timeoutMs > 0 ? withTimeout(call, timeoutMs, node.opId) : call;
+      const out = await abortable(pending, signal);
+      if (signal?.aborted) { cancelled = true; break; }
       const normalized = normalizeResult(out);
       const produced = {
         out: normalized.out,
         files: normalized.files.length ? bytesValue(normalized.files[0].bytes, { files: normalized.files }) : null,
       };
       outputs.set(id, produced);
-      cache.set(key, produced);
+      if (cacheable) cache.set(key, produced);
       rec.status = NODE_STATUS.OK;
       rec.ms = round3(now() - started);
       rec.preview = previewOf(normalized.out, previewLimit);
@@ -793,6 +829,7 @@ export async function executeGraph(graph, opts = {}) {
       rec.cacheKey = key;
       stats.executed++;
     } catch (e) {
+      if (signal?.aborted) { rec.status = NODE_STATUS.IDLE; cancelled = true; break; }
       rec.status = NODE_STATUS.ERROR;
       rec.error = {
         code: e && e.code ? e.code : ERROR_CODES.E_OP_RESULT,
@@ -817,21 +854,21 @@ export async function executeGraph(graph, opts = {}) {
   let terminal = null;
   if (outNodes.length === 1) terminal = outputs.has(outNodes[0].id) ? outputs.get(outNodes[0].id).out : null;
   else if (outNodes.length > 1) {
-    terminal = {};
+    terminal = Object.create(null);
     for (const n of outNodes) terminal[n.id] = outputs.has(n.id) ? outputs.get(n.id).out : null;
   } else {
     const sinks = graph.nodes.filter((n) => (outCount.get(n.id) || 0) === 0 && n.opId !== "@note" && outputs.has(n.id));
     if (sinks.length === 1) terminal = outputs.get(sinks[0].id).out;
     else if (sinks.length > 1) {
-      terminal = {};
+      terminal = Object.create(null);
       for (const n of sinks) terminal[n.id] = outputs.get(n.id).out;
     }
   }
 
-  const ok = !cancelled && stats.failed === 0 && errors.length === 0;
+  const ok = !cancelled && stats.failed === 0 && stats.blocked === 0 && errors.length === 0;
   return {
     ok,
-    reason: cancelled ? "cancelled" : stats.failed > 0 ? "partial-failure" : "ok",
+    reason: cancelled ? "cancelled" : stats.failed > 0 || stats.blocked > 0 || errors.length ? "partial-failure" : "ok",
     errors,
     warnings,
     order,
@@ -842,6 +879,17 @@ export async function executeGraph(graph, opts = {}) {
     elapsedMs: round3(now() - t0),
     stats,
   };
+}
+
+function abortable(promise, signal) {
+  if (!signal) return promise;
+  return new Promise((resolve, reject) => {
+    const abort = () => { cleanup(); reject(Object.assign(new Error('Cancelled'), { name: 'AbortError' })); };
+    const cleanup = () => signal.removeEventListener('abort', abort);
+    if (signal.aborted) return abort();
+    signal.addEventListener('abort', abort, { once: true });
+    promise.then(value => { cleanup(); resolve(value); }, error => { cleanup(); reject(error); });
+  });
 }
 
 function indexOfNode(graph, id) {

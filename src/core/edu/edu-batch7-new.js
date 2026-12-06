@@ -29,7 +29,7 @@ export default {
     ],
     formulas: [
       { tex: "b = d_2 \\cdot 7^2 + d_1 \\cdot 7 + d_0,\\qquad d_i \\in [0,6]", caption: "每个字节编码为 3 位七进制；三位可表示 0-342，覆盖全部字节值" },
-      { tex: "\\text{stream} = \\underbrace{0x80}_{\\text{协议}} \\;\\|\\; \\mathrm{varint}(|meta|) \\;\\|\\; meta \\;\\|\\; payload", caption: "控制字节最高位表示带协议；0x40 位表示 payload 已压缩" },
+      { tex: "\\text{stream} = \\underbrace{\\mathrm{0x80}}_{\\text{协议}} \\;\\|\\; \\mathrm{varint}(|\\mathrm{meta}|) \\;\\|\\; \\mathrm{meta} \\;\\|\\; \\mathrm{payload}", caption: "控制字节最高位表示带协议；0x40 位表示 payload 已压缩" },
     ],
     tips: [
       "认题：看到整段只有「哦齁♥啊呜嗯唔」七个字、且以「仙子曰：」开头，就是它；没有前缀的同类串先补上前缀再试。",
@@ -119,8 +119,8 @@ export default {
       { in: "（任意普通 emoji 文本）", out: "（报错：未找到不可见载荷 / 缺少 ZK 魔数）", desc: "普通 emoji 的 VS16 也是变体选择器，但没有 ZK 头，工具不会误判" },
     ],
     formulas: [
-      { tex: "K = \\mathrm{PBKDF2\\text{-}SHA256}(pw, salt, iter),\\quad C = \\mathrm{AES\\text{-}GCM}_K(IV, AAD=header, P)", caption: "密钥派生与认证加密；头部作为 AAD 被完整性保护" },
-      { tex: "byte\\ b \\mapsto \\begin{cases} U+FE00 + b, & b < 16 \\\\ U+E0100 + b - 16, & b \\ge 16 \\end{cases}", caption: "每个密文字节对应一个不可见变体选择器" },
+      { tex: "K = \\mathrm{PBKDF2\\text{-}SHA256}(\\mathrm{pw}, \\mathrm{salt}, \\mathrm{iter}),\\quad C = \\mathrm{AES\\text{-}GCM}_K(\\mathrm{IV}, \\mathrm{AAD}=\\mathrm{header}, P)", caption: "密钥派生与认证加密；头部作为 AAD 被完整性保护" },
+      { tex: "\\text{byte}\\ b \\mapsto \\begin{cases} \\mathrm{U{+}FE00} + b, & b < 16 \\\\ \\mathrm{U{+}E0100} + b - 16, & b \\ge 16 \\end{cases}", caption: "每个密文字节对应一个不可见变体选择器" },
     ],
     tips: [
       "认题：一段正常中文对话里夹着大量看不见的字符（复制到编辑器会显示为空白/占位符），配合「杂鱼」主题，基本就是它。",
@@ -169,7 +169,7 @@ export default {
     what: "图片转二进制点阵——「二进制转图片」的反向。把黑白点阵图按像素采样成 0/1 位流（默认暗=1、白=0），支持阈值、采样步长、按行换行、指定通道与反色。PNG 用纯 JS 解码，JPG/GIF/BMP/WebP 走浏览器解码。",
     principle:
       "**采样网格**：从偏移 `floor(scale/2)` 开始，每隔 `scale` 个像素取一个点，行列都按同样步长。编码时若把 1 位放大成 $N \\times N$ 像素，解码就把 scale 填成 $N$，正好取回原始位。\n\n" +
-      "**判黑白**：默认用亮度 $Y = 0.299R + 0.587G + 0.114B$，$Y \\le$ 阈值判为暗（1），否则为白（0）；这与「二进制转图片」的 1=黑、0=白一致。也可以直接取红/绿/蓝/Alpha 通道，或用反色把白当 1。\n\n" +
+      "**判黑白**：默认用亮度 $Y = 0.299R + 0.587G + 0.114B$，$Y \\le T$（$T$ 为阈值）判为暗（1），否则为白（0）；这与「二进制转图片」的 1=黑、0=白一致。也可以直接取红/绿/蓝/Alpha 通道，或用反色把白当 1。\n\n" +
       "**换行**：`lineWidth` 非 0 时每输出这么多位加一个换行，方便肉眼对照原图宽度；设为 0 则输出一整行。\n\n" +
       "**为什么需要它**：CTF 里常把 flag 的二进制写成黑白格，或把二维码/文字放大后让你还原位流；只有图片没有原始位串时，这个 op 就是反向入口。",
     usage:
@@ -186,8 +186,8 @@ export default {
       { in: "（白底黑字的文字图）", param: "threshold=100, invert=false", out: "文字轮廓的位流", desc: "调整阈值可去掉抗锯齿灰边" },
     ],
     formulas: [
-      { tex: "Y = 0.299R + 0.587G + 0.114B,\\qquad bit = [Y \\le T]", caption: "默认亮度判据；T 为阈值，暗像素记为 1" },
-      { tex: "bit_{x,y} = f\\bigl(I(\\lfloor scale/2 \\rfloor + x \\cdot scale,\\; \\lfloor scale/2 \\rfloor + y \\cdot scale)\\bigr)", caption: "等步长采样；偏移取步长一半，落在放大块中心" },
+      { tex: "Y = 0.299R + 0.587G + 0.114B,\\qquad \\mathrm{bit} = [Y \\le T]", caption: "默认亮度判据；T 为阈值，暗像素记为 1" },
+      { tex: "\\mathrm{bit}_{x,y} = f\\bigl(I(\\lfloor \\mathrm{scale}/2 \\rfloor + x \\cdot \\mathrm{scale},\\; \\lfloor \\mathrm{scale}/2 \\rfloor + y \\cdot \\mathrm{scale})\\bigr)", caption: "等步长采样；偏移取步长一半，落在放大块中心" },
     ],
     tips: [
       "输出全是 0 或全是 1：多半是阈值不对或图片不是黑白图；先试 `invert`，再调 threshold。",
@@ -222,7 +222,7 @@ export default {
       { tex: "\\mathrm{idx}_{\\text{row}} = y \\cdot W + x,\\qquad \\mathrm{idx}_{\\text{col}} = x \\cdot H + y", caption: "行主序与列主序的采样顺序；两者互为转置" },
     ],
     tips: [
-      "输出的行数应该是 $\\lceil W/scale \\rceil \\times \\lceil H/scale \\rceil$；对不上先查 scale。",
+      "输出的行数应该是 $\\lceil W/\\mathrm{scale} \\rceil \\times \\lceil H/\\mathrm{scale} \\rceil$；对不上先查 scale。",
       "红蓝对调：出图用了 BGR，解码端也要选 BGR。",
       "图像看起来被「转置」：换 scan（行主序 ↔ 列主序），不要怀疑数据错。",
       "有损格式（JPG）和归一化会让数值偏移；要精确还原请用 PNG 且出图时不归一化。",
@@ -237,7 +237,7 @@ export default {
   floatToDecimal: {
     what: "任意进制浮点转十进制——「十进制转任意进制浮点」的反向。解析 2/8/10/16 进制浮点串（可带正负号与 0b/0o/0x 前缀），按位权展开成十进制值，并给出指定精度。",
     principle:
-      "**位权展开**：整数部分从左到右 $v = v \\cdot base + d$；小数部分从 $base^{-1}$ 开始，每位乘当前位置的权 $d \\cdot base^{-k}$。例如二进制 `101.1` = $1\\cdot4 + 0\\cdot2 + 1\\cdot1 + 1\\cdot\\tfrac12 = 5.5$。\n\n" +
+      "**位权展开**：整数部分从左到右 $v = v \\cdot \\mathrm{base} + d$；小数部分从 $\\mathrm{base}^{-1}$ 开始，每位乘当前位置的权 $d \\cdot \\mathrm{base}^{-k}$。例如二进制 `101.1` = $1\\cdot4 + 0\\cdot2 + 1\\cdot1 + 1\\cdot\\tfrac12 = 5.5$。\n\n" +
       "**前缀与符号**：先剥正负号，再剥可选 `0b`/`0o`/`0x` 前缀；前缀不强制，但必须与所选进制一致（例如 base=16 时 `0x1A.8` 合法）。\n\n" +
       "**字符校验**：每个字符必须在所选进制范围内，否则报「非法 N 进制字符」；小数点最多一个。\n\n" +
       "**精度**：输出用 `toFixed(precision)` 后去掉尾随 0，precision 上限 64。注意 JavaScript 用 IEEE-754 双精度，超过约 15-17 位有效数字的十进制结果本身就不精确；本工具展示的是双精度值，不是任意精度小数。",
@@ -334,7 +334,7 @@ export default {
       { in: "|||||---", param: "classic, order=vh", out: "N", desc: "反向核对：3 横 5 竖解回 N，不是「O 后第 1 个辅音」", run: { dir: "decode", params: { variant: "classic", order: "vh" } } },
     ],
     formulas: [
-      { tex: "\\text{letter} = \\mathrm{V}[\\,h\\,]\\text{-th consonant after } \\mathrm{V}[\\,h\\,]", caption: "经典码：h 为元音序号（1-6），v 为其后辅音序号；v=0 时就是该元音本身" },
+      { tex: "\\text{letter}(h,v) = \\begin{cases} \\mathrm{V}[h], & v = 0 \\\\ \\text{位于 } \\mathrm{V}[h] \\text{ 后的第 } v \\text{ 个辅音}, & v \\ge 1 \\end{cases}", caption: "经典码：h 为元音序号（1-6），v 为其后辅音序号；v=0 时就是该元音本身" },
       { tex: "\\text{Samurai}: h \\leftrightarrow v", caption: "Samurai 变体交换横/竖的角色，其余规则不变" },
     ],
     tips: [

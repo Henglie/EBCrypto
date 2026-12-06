@@ -292,6 +292,7 @@ import "./ascon.js"; // Ascon-AEAD128/Hash256（modern/hash, run, NIST SP 800-23
 import "./keywrap.js"; // AES 密钥包装 aesKeyWrap（modern, run, RFC 3394/5649, 无 detect）
 import "./rsasign.js"; // RSA 签名/验签 rsaSign/rsaVerify（crypto, run, RFC 8017 PKCS#1 v1.5+PSS, 无 detect）
 import "./ed448x448.js"; // Ed448 签名+验签与 X448 ed448Sign/ed448Verify/x448KeyGen/x448Shared（asym, run, RFC 8032 §7.4 九组+RFC 7748 向量, 无 detect）
+import "./ed448KeyGen.js";
 import "./gostsign.js"; // GOST R 34.10-2012 签名/验签 gostSign/gostVerify（asym, run, RFC 7091 官方向量+pygost 对拍, 无 detect） // RSA 签名/验签 rsaSign/rsaVerify（crypto, run, RFC 8017 PKCS#1 v1.5+PSS, 无 detect）
 import "./pgp.js";
 import "./quantumBB84.js";
@@ -480,3 +481,30 @@ import "./t842Hashes.js"; // T842 候选：SHA2 六档 + CTPH + Generate all has
 import "./t842Enigma.js"; // T842 候选：Enigma 3/4 转子全预设（CC 对齐）
 import "./gmt0005Ops.js"; // GM/T 0005-2021 随机性检测 gmt0005（analysis, run）
 import "./smSelfTest.js"; // GM/T 0028-2024 商密模块上电自检与完整性校验 smModuleSelfTest（analysis, run）
+import "./rsaSmartAudit.js"; // RSA 全量智能弱点诊断 rsaWeaknessAudit（crypto, run）
+import "./eccWeaknessAudit.js"; // ECC / SM2 签名与加密弱点统一分析 eccWeaknessAudit（crypto, run）
+import "./blockModeAudit.js"; // 分组密文模式反证推演 blockModeAudit（crypto, run）
+import "./cbcMacForge.js"; // CBC-MAC 拼接伪造与偏移密钥流复用 cbcMacForge+keystreamReuse（crypto, run）
+import "./ofdSealVerify.js"; // OFD / PDF 电子签章离线验章 ofdSealVerify（asym, run）
+import "./tlsKeyDerive.js"; // TLS / TLCP PRF 与主密钥/EMS/会话密钥派生 tlsPrf+tlsKeyGen（modern, run）
+import "./tlcpAnalyze.js"; // TLCP / TLS 抓包解析与已知密钥解密 tlcpAnalyze（forensic, run）
+import "./ocspTool.js"; // OCSP 报文解析与证书撤销状态校验 ocspParse+certRevocationCheck（asym, run）
+import "./blockCipherTrace.js"; // SM4 / AES 逐轮计算过程追踪 cipherStepTrace（teaching, run）
+import "./hashGuess.js"; // 已知明文与未知摘要哈希猜测 hashGuess（analysis, run）
+import "./dataPadding.js"; // 独立分组数据填充 dataPadding（text, 双向）
+import "./sm2CoopAndZe.js"; // SM2 Z/e 值计算与两方协同签名 sm2ZeCalc+sm2CoopSign（asym, run）
+import "./rfc3161.js"; // RFC 3161 / GM/T 0033 时间戳解析 timestampTokenParse（asym, run）
+import "./certTools.js"; // X.509 证书合规性检查 certComplianceCheck（asym, run）
+import "./certIssue.js"; // 离线 CSR/CA 签发、PFX 与证书替换 certIssue+certReplace（asym, run）
+import "./cmsBuild.js"; // PKCS#7 / CMS 签名与数字信封构造解析 cmsSignEnvelope（asym, run）
+import "./apduParse.js"; // ISO/IEC 7816-4 智能卡 APDU 解析 apduParse（forensic, run）
+import "./ukeyParse.js"; // USB CCID 与智能密码钥匙报文解析 ukeyPacketParse（forensic, run）
+import "./ipsecParse.js"; // IKEv1/IKEv2/GM/T 0022 IPSec 报文解析 ipsecParse（forensic, run）
+import "./harParse.js"; // HAR 1.2 本地离线解析与安全检视 harParse（forensic, run）
+import "./gmEvalScoring.js"; // GB/T 39786 / GM/T 0115 密评量化评估评分 gmEvalScore（analysis, run）
+import "./matrixMod.js"; // 整数 / 模 m / GF(2) 矩阵运算 matrixModCalc（radix, run）
+import "./eccPointTools.js"; // SEC 1 椭圆曲线点压缩与解压 eccPointCompress（asym, 双向）
+import "./keyFormatConvert.js"; // PEM/DER/JWK/Raw 密钥格式互转 keyFormatConvert（asym, run）
+import "./sm9Ext.js"; // GM/T 0044 SM9 密钥封装与密钥协商 sm9KeyEncaps+sm9KeyExchange（asym）
+import "./classicDh.js"; // RFC 3526 经典有限域 DH 密钥协商 classicDh（asym, run）
+import "./asn1Parse.js"; // ITU-T X.690 (02/2021) 独立通用 ASN.1 / DER 解析器 asn1Parse（asym, run）

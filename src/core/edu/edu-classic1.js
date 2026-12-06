@@ -21,7 +21,7 @@ export default {
     what: "Beaufort 密码：维吉尼亚的变体，但用「密钥减明文」而不是相加。它是自反的，加密解密同一套操作。",
     principle:
       "对每个字母 $c_i = (k_{i \\bmod L} - x_i) \\bmod 26$，也就是拿密钥字母减去明文字母。\n\n" +
-      "因为是「减」，再来一次 $(k - c) = (k - (k - x)) = x$ 就回到明文，所以编码解码同形。注意它和 Vigenère 的解密（明文减密钥）不是一回事。",
+      "因为是「减」，再来一次 $(k - c) \\equiv k - (k - x) \\equiv x \\pmod{26}$ 就回到明文，所以编码解码同形。注意它和 Vigenère 的解密（密文减密钥）不是一回事。",
     usage: "填字母密钥，直接转换（编码解码同一操作）。只处理字母。",
     examples: [
       { in: "HELLO", param: "密钥=KEY", out: "DANZQ", desc: "K-H, E-E, Y-L… 逐位密钥减明文" },

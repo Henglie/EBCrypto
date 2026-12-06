@@ -1,14 +1,4 @@
-/*
- * runtime.js — 算法注册表适配层（T951 候选，无 DOM）。
- *
- * 为什么不直接 import ../../../core/registry.js：
- *  · 候选目录与最终 src/nodeview/ 的层级不同，写死相对路径在两边只能对一边；
- *  · MT810 接线时才决定用 getOp（主线程 stub + 懒载）还是 registerAll（Worker）。
- * 因此由接线方启动时 configureRegistry(registryModule) 一次注入；本模块只依赖
- * 「getOp / defaultParams / inferIoMode」这三个已存在的导出，不复制任何算法。
- *
- * 算法只通过注册表取得：本内核不 import 任何 src/core 算法文件，也不缓存算法实现。
- */
+/* Native node workspace module. Graph execution, editing and persistence use explicit contracts. */
 
 import { ERROR_CODES, throwErr } from "./errors.js";
 

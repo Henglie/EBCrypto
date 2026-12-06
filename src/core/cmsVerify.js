@@ -1182,6 +1182,10 @@ export async function cmsVerifyRun(text, p = {}) {
 
 register({
   id: "cmsVerify",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"verify"},
+  tags: ["domain:cryptography","purpose:verification","data:bytes"],
   acceptsBytes: true,
   family: "cms",
   familyLabel: "verify",

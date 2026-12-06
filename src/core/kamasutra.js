@@ -80,6 +80,10 @@ function kamasutraCode(text, params = {}) {
 // ============================================================
 register({
   id: "kamasutra",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"],
   cat: "classic",
   name: "Kamasutra 爱经密码",
   desc: "配对表替换（自反：A↔B, C↔D...，加密=解密）",

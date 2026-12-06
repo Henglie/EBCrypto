@@ -125,6 +125,14 @@ metadata. New operations must declare their actual action semantics; legacy
 entries are migrated only with recorded evidence. An unreviewed count is an
 explicit remaining audit scope, not a silent success category.
 
+Use `node tools/operation_inventory.mjs --out inventory.json` to collect the
+current built-in and official-extension inventory together. `--compare` accepts
+a previous inventory or audit ledger and reports added and retired IDs. The
+report separates action declarations, named inputs, representation ownership,
+batch rollout, language coverage and unreviewed output/node adapters. Its lazy
+import entry is not necessarily the file that defines an operation: dependency
+registration must be traced before editing a declaration.
+
 Per-operation review assignments and evidence use the separate
 [audit governance contract](operation-audits.md). Workflow state does not enter
 runtime tags or make an unreviewed input/output adapter ready for node execution.

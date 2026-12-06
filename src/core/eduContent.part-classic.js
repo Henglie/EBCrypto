@@ -30,7 +30,7 @@ export default {
       "有 24 字母版（I/J、U/V 合并）和 26 字母版两种，解题时可能要都试。",
     usage: "把 a/b 串（或先把大小写/两态特征转成 a/b）粘进来解码。编码方向把文字转 aaaaa 形式。",
     examples: [
-      { in: "aabbb aaaaa aabaa aaabb", out: "TACO", desc: "每 5 位一个字母" },
+      { in: "baabb aaaaa aaaba abbba", out: "TACO", desc: "每 5 位一个字母（26 字母版）" },
     ],
     tips: [
       "文本里大小写看起来乱、或字体有两种，数一数是不是 5 个一组——培根的典型伪装。",
@@ -100,10 +100,10 @@ export default {
 
   rot47: {
     what: "ROT47：在可见 ASCII（33~126 共 94 个字符）范围内旋转 47 位的变体，能处理字母、数字和符号，也是自反的。",
-    principle: "对可见 ASCII 码位做 $(x - 33 + 47) \\bmod 94 + 33$。旋转半个周期，所以自反。",
+    principle: "对可见 ASCII 码位做 $((x - 33 + 47) \\bmod 94) + 33$。旋转半个周期，所以自反。",
     usage: "直接粘文本一键转换（再转一次还原）。",
     examples: [
-      { in: "5=2v", out: "flag", desc: "符号也能被还原" },
+      { in: "7=28", out: "flag", desc: "数字和符号也能被还原" },
     ],
     tips: ["结果里有大量标点符号、且是可见 ASCII 全范围，考虑 ROT47 而不是 ROT13。"],
     aka: ["rot 47", "rot-47"],
@@ -125,7 +125,7 @@ export default {
     principle: "加密 $c = (a x + b) \\bmod 26$，其中 $a$ 必须与 26 互质（否则不可逆）。解密 $x = a^{-1}(c - b) \\bmod 26$。",
     usage: "填参数 a、b，粘密文解码；编码方向按 ax+b 加密。a 须与 26 互质（1,3,5,7,9,11,15,17,19,21,23,25）。",
     examples: [
-      { in: "ihgm", param: "a=5, b=8", out: "flag" },
+      { in: "hlim", param: "a=5, b=8", out: "flag" },
     ],
     formulas: [
       { tex: "c = (a x + b) \\bmod 26", caption: "加密" },
@@ -234,7 +234,7 @@ export default {
     principle: "以 QWERTY 键盘的物理排列为准，按指定方向和步数把每个键平移到相邻键。",
     usage: "填位移量和方向，粘密文解码；编码方向反向。",
     examples: [
-      { in: "gmsh", param: "左移1", out: "flag", desc: "按键盘位置还原" },
+      { in: "gash", param: "位移=1, 方向=右移", out: "flag", desc: "按键盘位置还原" },
     ],
     tips: ["解出来像乱码但字母都在键盘上挨着，试键盘漂移。"],
     aka: ["键盘位移", "keyboard shift", "键位偏移"],
@@ -256,7 +256,7 @@ export default {
     principle: "键 2=abc、3=def…每键按次数决定字母。有多种编码写法（二位数字、重复数字等）。",
     usage: "解码按模式粘数字串出字母；编码选「数字+\\|/」或「字母+长度」模式反向生成。",
     examples: [
-      { in: "33 555 55 5", out: "FLAG（按次数计）", desc: "老年机打字方式" },
+      { in: "333 555 2 4", out: "flag（按次数计）", desc: "老年机打字方式" },
     ],
     tips: ["一串 2-9 的数字、常有重复（如 222），像老手机打字，试 T9。"],
     aka: ["t9", "九宫格", "手机键盘", "keyword9"],
@@ -335,7 +335,7 @@ export default {
       { in: "（Hill 密文）", param: "2×2 或 3×3 矩阵", out: "对应明文" },
     ],
     formulas: [
-      { tex: "\\mathbf{c} = K\\mathbf{x} \\bmod 26", caption: "K 为密钥矩阵，x 为明文向量" },
+      { tex: "\\mathbf{c} = (K\\mathbf{x}) \\bmod 26", caption: "K 为密钥矩阵，x 为明文向量" },
     ],
     tips: ["密钥矩阵行列式必须与 26 互质才可逆，否则无法解密。"],
     aka: ["希尔", "hill cipher", "矩阵密码"],

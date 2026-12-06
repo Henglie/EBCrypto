@@ -5,14 +5,14 @@ export default {
     what: "经纬度在「度分秒」（DMS）和「十进制度」（DD）两种写法间互转。地图上常见的 `39°30'0\"N` 就是度分秒。",
     principle:
       "十进制度换度分秒：整数部分是度，小数×60 的整数部分是分，剩下再×60 是秒。半球用 N/S（纬度）、E/W（经度）标正负。\n\n" +
-      "$DD = 度 + \\dfrac{分}{60} + \\dfrac{秒}{3600}$，反向逐级取整即可。",
+      "$\\mathrm{DD} = \\text{度} + \\dfrac{\\text{分}}{60} + \\dfrac{\\text{秒}}{3600}$，反向逐级取整即可。",
     usage: "encode 把 `lat,lon`（十进制度）转成度分秒。decode 把度分秒串转回十进制度。",
     examples: [
       { in: "39.5,116.5", param: "编码", out: "39°30'0\"N, 116°30'0\"E" },
       { in: "39°30'0\"N, 116°30'0\"E", param: "解码", out: "39.5,116.5" },
     ],
     formulas: [
-      { tex: "DD = D + \\frac{M}{60} + \\frac{S}{3600}", caption: "度分秒 → 十进制度" },
+      { tex: "\\mathrm{DD} = D + \\frac{M}{60} + \\frac{S}{3600}", caption: "度分秒 → 十进制度" },
     ],
     tips: ["GPS 设备、航海航空多用度分秒；导航 App、编程多用十进制度。", "负号 = 南纬/西经，等价于 S/W 半球标识。"],
     aka: ["dms", "度分秒", "经纬度", "十进制度", "dd", "degrees minutes seconds",

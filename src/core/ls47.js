@@ -118,6 +118,10 @@ function process(key, input, isEncrypt) {
 
 register({
   id: "ls47",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"],
   cat: "classic",
   name: "LS47 字母牌密码",
   desc: "ElsieFour/LC4 的 7×7 扩展（49 字符含小写字母/数字/常用符号）：牌面行列随每字符旋转 + marker 混合位，状态自同步。密钥支持 49 字符排列或口令派生；Padding/Signature 与 CyberChef LS47 Encrypt 对齐（默认 0/空保持旧输出）",

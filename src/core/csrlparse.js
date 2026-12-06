@@ -842,6 +842,10 @@ function crlParseRun(text) {
 
 register({
   id: "csrParse",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"parse"},
+  tags: ["domain:cryptography","scope:format","data:text"],
   cat: "asym",
   name: "CSR 证书请求解析（PKCS#10）",
   desc: "解析 PKCS#10 证书签名请求（RFC 2986）：PEM（CERTIFICATE REQUEST / NEW CERTIFICATE REQUEST）或 DER hex 输入。输出版本/主体 DN（X.501 逐 RDN + RFC 4514 串）/公钥（RSA n 位长+e、EC 曲线+点、Ed25519）/attributes 属性（challengePassword RFC 2985 1.2.840.113549.1.9.7、extensionRequest 请求扩展展开）/签名算法+签名值，并按声明算法对 certificationRequestInfo 原始字节做一致性校验（RSA PKCS#1 v1.5 完整验签 RFC 8017 §8.2.2；ECDSA 验 r,s 结构与曲线位长）。对拍 openssl req -text -noout。负例（非 CSR PEM/截断 DER）中文报错",
@@ -851,6 +855,10 @@ register({
 
 register({
   id: "crlParse",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"parse"},
+  tags: ["domain:cryptography","scope:format","data:text"],
   cat: "asym",
   name: "X.509 CRL 吊销列表解析",
   desc: "解析 X.509 证书吊销列表（RFC 5280 §5.1 CertificateList）：PEM（X509 CRL）或 DER hex 输出。输出版本/签发者 DN/thisUpdate/nextUpdate（含过期判定）/revokedCertificates 逐条（序列号 hex+十进制、吊销日期、entry 扩展：reasonCode 吊销原因枚举 §5.3.1、invalidityDate §5.3.2）/CRL 扩展（cRLNumber、deltaCRLIndicator、AKID §5.2）/签名算法（内外两处一致性校验 §5.1.1.2）+签名值。列表循环纯解析，10 万条 revoked 内性能可接受。对拍 openssl crl -text -noout。负例（非 CRL PEM/截断 DER）中文报错",

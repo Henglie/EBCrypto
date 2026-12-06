@@ -784,6 +784,10 @@ function sevenZip2johnRun(text, p = {}) {
 // ============================================================
 register({
   id: "sevenZip2john",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"extract"},
+  tags: ["domain:archive","purpose:extraction","data:bytes"],
   cat: "crack",
   name: "7z 哈希提取（7z2john）",
   desc: "从加密 7z 提取 John/hashcat 格式 hash 串（只提取不爆破）。输出 $7z$ 格式（hashcat mode 11600）。支持 AES-256-SHA-256 加密的 7z 文件，提取 salt/IV/iterations/加密数据，输出可直接喂 john/hashcat 离线爆破",

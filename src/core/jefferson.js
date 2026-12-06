@@ -95,7 +95,11 @@ function jeffersonRun(text, orderSpec, disksSpec, offset, decode) {
 }
 
 register({
-  id: "jefferson", cat: "classic", name: "杰斐逊轮盘",
+  id: "jefferson",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "杰斐逊轮盘",
   desc: "Jefferson/Bazeries 转轮密码：圆盘排列顺序为密钥，明文对齐基准行后从偏移行读出；offset 已知故双向可逆（默认即 Wikipedia 10 盘例）",
   params: [
     { key: "key", label: "圆盘顺序（密钥，1 起逗号分隔）", type: "text", default: DEFAULT_ORDER },

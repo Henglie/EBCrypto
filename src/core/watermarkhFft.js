@@ -399,6 +399,10 @@ async function wmhDecode(text, p = {}) {
 
 register({
   id: "watermarkhFft",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"encode":"embed","decode":"extract"},
+  tags: ["domain:steganography","purpose:embedding","data:image"],
   cat: "stegoFile",
   name: "WaterMarkH 频域隐形水印",
   desc:

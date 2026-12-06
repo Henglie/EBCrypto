@@ -112,6 +112,10 @@ function jsEscapeDecode(text) {
 
 register({
   id: "jsEscape",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"],
   cat: "text",
   name: "JS escape 编码",
   desc: "旧版 JavaScript escape()/unescape() 编码；mode=string 时切换为 CyberChef Escape/Unescape string（level/quote/json/es6）",

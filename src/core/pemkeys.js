@@ -36,6 +36,7 @@ import {
 } from "./rsagen.js";
 import { ecMul, ecToAffine, modInverse } from "./ecdsaReuseK.js";
 import { CURVES } from "./ecdsa.js";
+import { BRAINPOOL_PROTOCOL_OIDS } from "./brainpoolProtocolCatalog.js";
 import { modPow } from "./primeGen.js";
 
 // ============================================================
@@ -187,9 +188,13 @@ const EC_CURVES = {
   "1.3.132.0.10": { key: "secp256k1", crv: "secp256k1", arcs: [1, 3, 132, 0, 10], std: "RFC 8812 §3.2" },
 };
 
+for (const [key, arcs] of Object.entries(BRAINPOOL_PROTOCOL_OIDS)) {
+  EC_CURVES[arcs.join(".")] = { key, crv: null, arcs, std: "RFC 5639 §§3–4" };
+}
+
 /** JWK crv → 曲线条目 */
 const CRV_TO_CURVE = {};
-for (const c of Object.values(EC_CURVES)) CRV_TO_CURVE[c.crv] = c;
+for (const c of Object.values(EC_CURVES)) if (c.crv) CRV_TO_CURVE[c.crv] = c;
 
 /** 曲线坐标字节长 = ceil(bitlen(p)/8) */
 function curveByteLen(curveKey) {
@@ -396,7 +401,7 @@ function parseKeyDer(der) {
       }
       const curveOid = oidString(ch[0].children[1].value);
       const curve = EC_CURVES[curveOid];
-      if (!curve) throw new Error(`不支持的曲线 OID ${curveOid}（支持 P-256 / P-384 / P-521 / secp256k1）`);
+      if (!curve) throw new Error(`不支持的曲线 OID ${curveOid}（支持 NIST P-256/P-384/P-521、secp256k1 与 RFC 5639 Brainpool）`);
       const [x, y] = parseEcPointFromBitString(bitBytes, curve.key);
       return { kty: "EC", curve, d: null, x, y, srcKind: "spki", srcLabel: "PUBLIC KEY", srcAlg: `id-ecPublicKey ${OID_EC_PUBLIC}` };
     }
@@ -421,7 +426,7 @@ function parseKeyDer(der) {
         }
         const curveOid = oidString(ch[1].children[1].value);
         const curve = EC_CURVES[curveOid];
-        if (!curve) throw new Error(`不支持的曲线 OID ${curveOid}（支持 P-256 / P-384 / P-521 / secp256k1）`);
+        if (!curve) throw new Error(`不支持的曲线 OID ${curveOid}（支持 NIST P-256/P-384/P-521、secp256k1 与 RFC 5639 Brainpool）`);
         const sec1 = parseEcSec1Private(derDecode(innerDer));
         if (sec1.curveOid && sec1.curveOid !== curveOid) {
           throw new Error(`曲线不一致：外层 AlgId=${curveOid}，内嵌 [0]=${sec1.curveOid}`);
@@ -443,7 +448,7 @@ function parseKeyDer(der) {
         throw new Error("EC 传统私钥（SEC 1）缺少 [0] 曲线 OID，无法确定曲线（RFC 5915 要求 namedCurve）");
       }
       const curve = EC_CURVES[sec1.curveOid];
-      if (!curve) throw new Error(`不支持的曲线 OID ${sec1.curveOid}（支持 P-256 / P-384 / P-521 / secp256k1）`);
+      if (!curve) throw new Error(`不支持的曲线 OID ${sec1.curveOid}（支持 NIST P-256/P-384/P-521、secp256k1 与 RFC 5639 Brainpool）`);
       let x, y;
       if (sec1.pubBytes) [x, y] = parseEcPointFromBitString(sec1.pubBytes, curve.key);
       else [x, y] = ecPublicFromPrivate(sec1.d, curve.key);
@@ -534,6 +539,7 @@ function partsToRsaJwk(k) {
 }
 
 function partsToEcJwk(k) {
+  if (!k.curve.crv) throw new Error("该曲线没有本工具支持的标准 JWK crv 标识，请保留 PEM/DER 格式");
   const jwk = { kty: "EC" };
   jwk.crv = k.curve.crv;
   const bl = curveByteLen(k.curve.key);
@@ -856,7 +862,7 @@ register({
   actionKind: "derive",
   actionVerbs: {"run":"derive"},
   tags: ["domain:cryptography","purpose:key-generation"], cat: "asym", name: "私钥 → 公钥",
-  desc: "由私钥提取公钥（PEM 或 JWK 输入）。RSA：公钥 = (n, e)，出 SPKI PEM（RFC 5280）+ JWK（RFC 7518 §6.3.1）。EC：公钥 = d·G 椭圆曲线点乘（雅可比坐标实现），出 SPKI PEM + JWK{crv,x,y}；曲线由私钥结构 OID（RFC 5480）或 JWK crv 字段判别。输出与 openssl pkey -pubout 可逐字节对拍",
+  desc: "由私钥提取公钥（PEM 或 JWK 输入）。RSA：公钥 = (n, e)，出 SPKI PEM（RFC 5280）+ JWK（RFC 7518 §6.3.1）。EC：公钥 = d·G 椭圆曲线点乘（雅可比坐标实现），出 SPKI PEM；有已支持的标准 crv 时另出 JWK{crv,x,y}，Brainpool仅出PEM；曲线由私钥结构 OID（RFC 5480）或 JWK crv 字段判别。输出与 openssl pkey -pubout 可逐字节对拍",
   params: [],
   run: (text) => {
     const k = parseKeyText(text);
@@ -882,20 +888,22 @@ register({
       if (k.d == null) throw new Error("输入是 EC 公钥（无 d），无需提取——需要私钥（SEC1/PKCS#8 PEM 或含 d 的 JWK）");
       const [gx, gy] = ecPublicFromPrivate(k.d, k.curve.key);
       const [x, y] = [k.x, k.y];
-      lines.push(`EC：公钥 = d·G（曲线 ${k.curve.crv}，${k.curve.std}）`);
+      lines.push(`EC：公钥 = d·G（曲线 ${k.curve.crv || k.curve.key}，${k.curve.std}）`);
       lines.push(`自检：d·G 与私钥携带公钥坐标 → ${gx === x && gy === y ? "一致" : "不一致（" + (k.srcKind === "jwk" ? "JWK 的 x/y 与 d 矛盾" : "PEM [1] 公钥与 d·G 矛盾") + "）"}`);
       const parts = { kty: "EC", curve: k.curve, d: null, x, y };
-      const tag = crvTag(k.curve.crv);
-      const jwkJson = JSON.stringify(partsToEcJwk(parts), null, 2);
+      const tag = crvTag(k.curve.crv || k.curve.key);
+      const jwkJson = k.curve.crv ? JSON.stringify(partsToEcJwk(parts), null, 2) : null;
       const pem = derToPem("PUBLIC KEY", buildEcSpkiPublicDer(parts));
       lines.push("");
-      lines.push("JWK 公钥（RFC 7518 §6.2.1）:");
-      lines.push(jwkJson);
+      if (jwkJson) {
+        lines.push("JWK 公钥（RFC 7518 §6.2.1）:");
+        lines.push(jwkJson);
+      }
       lines.push("");
       lines.push("PEM 公钥 SPKI（RFC 5480 §2.2，对拍 openssl pkey -pubout）:");
       lines.push(pem);
       files.push({ name: `ec_public_spki_${tag}.pem`, mime: "application/x-pem-file", bytes: encodeText(pem + "\n") });
-      files.push({ name: `ec_public_${tag}.jwk`, mime: "application/jwk+json", bytes: encodeText(jwkJson + "\n") });
+      if (jwkJson) files.push({ name: `ec_public_${tag}.jwk`, mime: "application/jwk+json", bytes: encodeText(jwkJson + "\n") });
     }
     lines.push(...artifactLine(files, false));
     return { text: lines.join("\n"), files };

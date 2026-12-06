@@ -26,18 +26,26 @@
 .topbar-search,
 .topbar-actions,
 .icon-btn,
-.icon-btn-label {
+.icon-btn-label,
+.update-copy,
+.update-version {
   white-space: nowrap;
 }
 /* input 元素本身不会换行，但显式声明防 placeholder 折行异常 */
 .topbar-search-input { white-space: nowrap; }
 
+/* 紧凑宽屏（601-1200px）：版本号随文字一并收起，杜绝折行或挤压 */
+@media (min-width: 601px) and (max-width: 1200px) {
+  .update-version { display: none; }
+}
+
 /* === 2. 窄屏第一档（≤860px）：按钮文字全隐藏，只留 Material Symbols 图标 === */
-/* 8 个按钮带文字在 56px 高的顶栏里 ≤860px（nav rail 60px 已生效）时必挤换行/溢出。
+/* 8 个按钮带文字在 48px 高的顶栏里 ≤860px（nav rail 60px 已生效）时必挤换行/溢出。
  * 断点 860px 与全站窄屏断点对齐（topbar-responsive.css 第 4 区 rail 同为 860px）。 */
 @media (max-width: 860px) {
- /* 隐藏所有按钮文字（含 btnRepo 的 "GitHub"） */
+ /* 隐藏所有按钮文字（含 btnRepo 的 "GitHub"）与内联版本号 */
   .icon-btn-label { display: none; }
+  .update-version { display: none; }
 
  /* 纯图标按钮收紧水平 padding，圆形占地更小，防溢出（btnTheme 本就无 label，同规则适用） */
   .icon-btn { padding: 0 var(--sp-2); }
@@ -101,7 +109,7 @@
   .nav-drawer-mask {
     display: block;
     position: fixed;
-    inset: 56px 0 0 0;
+    inset: var(--topbar-height, 48px) 0 0 0;
     z-index: 30;
     background: rgba(0, 0, 0, .45);
     opacity: 0;
@@ -120,7 +128,7 @@
   .sidenav,
   .sidenav.collapsed {
     position: fixed;
-    top: 56px;
+    top: var(--topbar-height, 48px);
     bottom: 0;
     inset-inline-start: 0;
     inset-inline-end: auto;
@@ -166,7 +174,7 @@
     padding: 0 11px;
     gap: 11px;
     justify-content: flex-start;
-    border-radius: var(--r-full);
+    border-radius: var(--r-md);
   }
  /* 触屏可点区 ≥44px；分类标题略高，二级算法项 44px */
   .sidenav .nav-item { min-height: 48px; }

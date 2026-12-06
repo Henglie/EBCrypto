@@ -272,7 +272,7 @@ const RC2_OUT_OPTS = [
 ];
 
 register({
-  id: "rc2", family: "rc", familyLabel: "rc2", cat: "block", name: "RC2",
+  id: "rc2", metadataVersion: 1, actionKind: "cipher", actionVerbs: {"encode":"encrypt","decode":"decrypt"}, tags: ["domain:cryptography","purpose:confidentiality","data:bytes"], family: "rc", familyLabel: "rc2", cat: "block", name: "RC2",
   acceptsBytes: true,
   desc: "RC2 对称加解密（RFC 2268，ECB/CBC，纯 JS，key 1..128 字节）。支持 PKCS#7/NoPadding/Zero/Bit/ISO10126/ANSI X9.23；CBC 未填 IV 时沿用全零 IV",
   params: [
@@ -344,7 +344,11 @@ export function lmHash(password) {
 }
 
 register({
-  id: "lmHash", cat: "hash", name: "LM Hash",
+  id: "lmHash",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:authentication"], cat: "hash", name: "LM Hash",
   desc: "Windows LM Hash（口令转大写→14 字节→双 DES-ECB 加密 KGS!@#$%）",
   params: [],
   run: (t) => lmHash(t),
@@ -384,7 +388,11 @@ export async function evpBytesToKey(passBytes, saltBytes, keyLen, ivLen, count, 
 }
 
 register({
-  id: "evpBytesToKey", cat: "hash", name: "EVP_BytesToKey",
+  id: "evpBytesToKey",
+  metadataVersion: 1,
+  actionKind: "derive",
+  actionVerbs: {"run":"derive"},
+  tags: ["domain:cryptography","purpose:key-derivation"], cat: "hash", name: "EVP_BytesToKey",
   desc: "OpenSSL 口令派生 key/iv（openssl enc -k 的派生算法，默认 MD5，count=1）",
   params: [
     { key: "salt", label: "盐（hex）", type: "text", default: "", placeholder: "8 字节 hex，可空" },

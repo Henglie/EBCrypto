@@ -146,14 +146,22 @@ const runningKeyDecode = (text, key) => runningKeyEncode(text, key, true);
 
 // ---- 注册 ----
 register({
-  id: "otp", cat: "classic", name: "一次一密 OTP", desc: "模 26 密钥流加减（字母表，非字节异或）；密钥须 ≥ 明文字母数",
+  id: "otp",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "一次一密 OTP", desc: "模 26 密钥流加减（字母表，非字节异或）；密钥须 ≥ 明文字母数",
   params: [{ key: "key", label: "密钥（字母流）", type: "text", default: "SECRETKEY" }],
   encode: (t, p) => otpEncode(t, (p && p.key) || "SECRETKEY"),
   decode: (t, p) => otpDecode(t, (p && p.key) || "SECRETKEY"),
 });
 
 register({
-  id: "keywordcipher", cat: "classic", name: "关键字密码", desc: "关键字去重打头 + 剩余字母顺补，构造单表替换（caseMode=upper 即原「单表置换密码」编大写/解小写行为）",
+  id: "keywordcipher",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "关键字密码", desc: "关键字去重打头 + 剩余字母顺补，构造单表替换（caseMode=upper 即原「单表置换密码」编大写/解小写行为）",
   params: [
     { key: "key", label: "关键字", type: "text", default: "KEYWORD" },
     { key: "caseMode", label: "大小写", type: "select", default: "keep",
@@ -167,7 +175,11 @@ register({
 });
 
 register({
-  id: "simplesub", cat: "classic", name: "简单替换", desc: "自定义 26 字母置换表单表替换（A-Z 依次映射到密钥表）；subMode=bytes 时提供 CyberChef Substitute 的 Plaintext/Ciphertext/Ignore case 任意字节映射",
+  id: "simplesub",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "简单替换", desc: "自定义 26 字母置换表单表替换（A-Z 依次映射到密钥表）；subMode=bytes 时提供 CyberChef Substitute 的 Plaintext/Ciphertext/Ignore case 任意字节映射",
   params: [
     { key: "subMode", label: "模式", type: "select", default: "table",
       options: [
@@ -188,7 +200,11 @@ register({
 });
 
 register({
-  id: "runningkey", cat: "classic", name: "滚动密钥", desc: "长文本作密钥的维吉尼亚（密钥流按明文字母推进）",
+  id: "runningkey",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "滚动密钥", desc: "长文本作密钥的维吉尼亚（密钥流按明文字母推进）",
   params: [{ key: "key", label: "密钥文本", type: "text", default: "THEQUICKBROWNFOX" }],
   encode: (t, p) => runningKeyEncode(t, (p && p.key) || "THEQUICKBROWNFOX"),
   decode: (t, p) => runningKeyDecode(t, (p && p.key) || "THEQUICKBROWNFOX"),

@@ -97,6 +97,10 @@ function goldbugDetect(text) {
 // ============ 件内自注册 ============
 register({
   id: "goldbug",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"],
   cat: "classic",
   name: "GoldBug 金甲虫密码",
   desc: "Poe/dCode 通行 GoldBug 符号表；可选旧版兼容表；解码统一大写，冲突字面符号以反斜杠转义",

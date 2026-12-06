@@ -37,7 +37,7 @@ export default {
   },
 
   filetime: {
-    what: "The time format used internally by Windows. In forensics challenges, timestamps dug out of the registry, $MFT, or event logs are usually this format.",
+    what: "The time format used internally by Windows. In forensics challenges, timestamps dug out of the registry, `$MFT`, or event logs are usually this format.",
     principle:
       "FILETIME is a 64-bit integer recording the number of \"100-nanosecond\" units (i.e. 0.1 microsecond per unit) elapsed since `1601-01-01T00:00:00Z`.\n\n" +
       "Why 1601? Because it's the clean start of a 400-year leap-year cycle in the Gregorian calendar, and Microsoft wanted a round starting point. To convert to the Unix epoch, first subtract the 1601→1970 difference of `11644473600` seconds. The values are enormous (a modern date is around $1.3\\times10^{17}$), so this tool uses BigInt to prevent overflow.",
@@ -48,7 +48,7 @@ export default {
       { in: "1970-01-01T00:00:00Z", param: "Direction: encode (ISO8601 → FILETIME)", out: "116444736000000000", desc: "Unix epoch 0 = 11644473600 × 10^7 (the 100ns count from 1601 to 1970)", run: { dir: "encode" } },
     ],
     formulas: [
-      { tex: "t_{unix\\_ms} = \\frac{FILETIME}{10000} - 11644473600000", caption: "Convert FILETIME (100ns) to Unix milliseconds" },
+      { tex: "t_{\\text{unix\\_ms}} = \\frac{\\text{FILETIME}}{10000} - 11644473600000", caption: "Convert FILETIME (100ns) to Unix milliseconds" },
     ],
     tips: [
       "A huge integer of about 18 digits (on the order of 1.3e17) appearing in a Windows context is basically FILETIME.",
@@ -68,7 +68,7 @@ export default {
       { in: "3692304000", out: "2021-01-01T00:00:00Z", desc: "Decode: HFS+ seconds → time" },
     ],
     formulas: [
-      { tex: "t_{unix} = t_{hfs} - 2082844800", caption: "Convert HFS+ seconds to Unix seconds" },
+      { tex: "t_{\\text{unix}} = t_{\\text{hfs}} - 2082844800", caption: "Convert HFS+ seconds to Unix seconds" },
     ],
     tips: [
       "Cocoa (2001 epoch) is also \"second-level\" — don't mix up the epochs.",
@@ -88,7 +88,7 @@ export default {
       { in: "631152000", out: "2021-01-01T00:00:00Z", desc: "Decode: Cocoa seconds → time" },
     ],
     formulas: [
-      { tex: "t_{unix} = t_{cocoa} + 978307200", caption: "Convert Cocoa seconds to Unix seconds" },
+      { tex: "t_{\\text{unix}} = t_{\\text{cocoa}} + 978307200", caption: "Convert Cocoa seconds to Unix seconds" },
     ],
     tips: [
       "Time fields in iOS SQLite databases (like SMS and call records) are often Cocoa time.",
@@ -160,7 +160,7 @@ export default {
       { in: "1970-01-01T00:00:00Z", out: "2440587.5", desc: "The JD of the Unix epoch, with .5 (midnight = half a day)" },
     ],
     formulas: [
-      { tex: "JD_{J2000.0} = 2451545.0", caption: "The common astronomical reference epoch (2000-01-01 12:00 UT)" },
+      { tex: "\\mathrm{JD}_{\\mathrm{J2000.0}} = 2451545.0", caption: "The common astronomical reference epoch (2000-01-01 12:00 UT)" },
     ],
     tips: [
       "The `.5` fraction is because the Julian Day starts at noon, so midnight is exactly half a day off.",
@@ -197,7 +197,7 @@ export default {
       { in: "13253932800000000", out: "2021-01-01T00:00:00Z", desc: "Decode: Chrome microseconds → time" },
     ],
     formulas: [
-      { tex: "t_{unix\\_ms} = \\frac{t_{chrome}}{1000} - 11644473600000", caption: "Convert Chrome microseconds to Unix milliseconds" },
+      { tex: "t_{\\text{unix\\_ms}} = \\frac{t_{\\text{chrome}}}{1000} - 11644473600000", caption: "Convert Chrome microseconds to Unix milliseconds" },
     ],
     tips: [
       "The `last_visit_time` field in Chrome's `History` SQLite database is exactly this format, ready to decode directly.",
@@ -209,15 +209,15 @@ export default {
   snowflakeId: {
     what: "The distributed unique ID invented by Twitter and widely reused by Discord and others. It encodes the \"generation time\" directly into the ID, so you can reverse out when a message/user was created.",
     principle:
-      "A Snowflake ID is a 64-bit integer, sliced by bits into four sections:\n\n" +
-      "`bits 63-22` (high 41 bits) = millisecond timestamp offset; `bits 21-17` = datacenter ID; `bits 16-12` = worker node ID; `bits 11-0` (low 12 bits) = sequence number within the same millisecond.\n\n" +
+      "A Snowflake ID is a 64-bit integer, sliced by bits into five sections:\n\n" +
+      "`bit 63` (MSB) = sign bit (always 0); `bits 62-22` (41 bits) = millisecond timestamp offset; `bits 21-17` = datacenter ID; `bits 16-12` = worker node ID; `bits 11-0` (low 12 bits) = sequence number within the same millisecond.\n\n" +
       "The timestamp is a \"millisecond offset relative to some custom epoch\", not relative to 1970. The Twitter epoch = `1288834974657` (2010-11-04), the Discord epoch = `1420070400000` (2015-01-01). Adding the epoch back gives the real Unix milliseconds. This tool's run gives a one-way parsing report.",
     usage: "Choose the epoch (Twitter / Discord / custom). Enter a Snowflake ID integer, and it outputs the extracted time, datacenter, worker node, and sequence number.",
     examples: [
       { in: "1541815603606036480", param: "epoch=discord", out: "generation time 2022-06-28T16:07:40Z / datacenter=11 / worker node=26 / sequence=0", desc: "Reversing a Discord message ID" },
     ],
     formulas: [
-      { tex: "t_{unix\\_ms} = (id \\gg 22) + epoch", caption: "Right-shift the high 41 bits to get the timestamp offset, add the epoch to get the real milliseconds" },
+      { tex: "t_{\\text{unix\\_ms}} = (\\text{id} \\gg 22) + \\text{epoch}", caption: "Right-shift 22 bits to get the 41-bit timestamp offset, add the epoch to get the real milliseconds" },
     ],
     tips: [
       "Given a Discord/Twitter message or user ID, just right-shift 22 bits and add the epoch to compute the creation time, no database needed.",

@@ -553,7 +553,11 @@ const FORMAT_PARAM = {
 };
 
 register({
-  id: "gbCharset", cat: "text", name: "GBK / GB2312 / GB18030",
+  id: "gbCharset",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "text", name: "GBK / GB2312 / GB18030",
   desc: "中文字符集 ↔ UTF-8（TextDecoder 解码 + 运行时反向建表编码）",
   // 字符集族方向与 base/hash 相反：decode 吃字节（按目标字符集解读原字节），
   // encode 只吃文本（真字节须先按严格 UTF-8 取回文本，否则显式拒绝）。
@@ -572,7 +576,11 @@ register({
 });
 
 register({
-  id: "gb2312QuWei", cat: "text", name: "GB2312 区位码",
+  id: "gb2312QuWei",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "text", name: "GB2312 区位码",
   desc: "汉字 ↔ 4 位区位码（区01-94 位01-94，字节=区位+0xA0；ASCII 透传）。无分隔符时若含连续 4 位以上数字，会自动改用换行分隔以免与区位码混淆",
   params: [
     { key: "sep", label: "分组分隔", type: "select", default: "none",
@@ -587,7 +595,11 @@ register({
 });
 
 register({
-  id: "big5", cat: "text", name: "Big5 繁体中文",
+  id: "big5",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "text", name: "Big5 繁体中文",
   desc: "Big5 ↔ UTF-8（TextDecoder + 反向建表）",
   acceptsBytes: true, // decode 吃字节；encode 只吃文本（同 gbCharset 口径）
   params: [FORMAT_PARAM],
@@ -595,7 +607,11 @@ register({
 });
 
 register({
-  id: "shiftJis", cat: "text", name: "Shift-JIS 日文",
+  id: "shiftJis",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "text", name: "Shift-JIS 日文",
   desc: "Shift-JIS ↔ UTF-8（TextDecoder + 反向建表）",
   acceptsBytes: true, // decode 吃字节；encode 只吃文本（同 gbCharset 口径）
   params: [FORMAT_PARAM],
@@ -603,7 +619,11 @@ register({
 });
 
 register({
-  id: "eucKr", cat: "text", name: "EUC-KR 韩文",
+  id: "eucKr",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "text", name: "EUC-KR 韩文",
   desc: "EUC-KR ↔ UTF-8（TextDecoder + 反向建表）",
   acceptsBytes: true, // decode 吃字节；encode 只吃文本（同 gbCharset 口径）
   params: [FORMAT_PARAM],
@@ -611,7 +631,11 @@ register({
 });
 
 register({
-  id: "latinCharset", cat: "text", name: "Latin / ISO-8859 / Windows 单字节",
+  id: "latinCharset",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "text", name: "Latin / ISO-8859 / Windows 单字节",
   desc: "ISO-8859 全系 + Windows 码页 ↔ UTF-8（单字节直映）",
   acceptsBytes: true, // decode 吃字节；encode 只吃文本（同 gbCharset 口径）
   params: [
@@ -640,7 +664,11 @@ register({
 });
 
 register({
-  id: "ebcdic", cat: "text", name: "EBCDIC",
+  id: "ebcdic",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "text", name: "EBCDIC",
   desc: "IBM EBCDIC ↔ ASCII（内嵌 037/1047 码表，默认 cp1047 含 []{}^~\\；不可表示字符显式报错，不静默落 ?）",
   acceptsBytes: true, // decode 吃字节（按 EBCDIC 码页解读）；encode 只吃文本
   params: [
@@ -656,7 +684,11 @@ register({
 });
 
 register({
-  id: "utf16", cat: "text", name: "UTF-16 BE/LE",
+  id: "utf16",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "text", name: "UTF-16 BE/LE",
   desc: "UTF-16 编解码 + BOM 处理（encode 可加 BOM，decode 自动识别 BOM）",
   acceptsBytes: true, // decode 吃字节（UTF-16 字节流）；encode 只吃文本
   params: [
@@ -673,7 +705,11 @@ register({
 });
 
 register({
-  id: "mojibakeFix", cat: "text", name: "乱码修复 (Mojibake)",
+  id: "mojibakeFix",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "text", name: "乱码修复 (Mojibake)",
   desc: "常见字符集错配还原（decode=修复，encode=制造乱码样例）；部分方向有损",
   params: [
     { key: "preset", label: "错配类型", type: "select", default: "utf8_as_cp1252",

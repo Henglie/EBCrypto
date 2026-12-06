@@ -340,12 +340,13 @@ export const RASTER_STEGO_OP = register({
 });
 
 function mp3Failure(res) {
-  const code = res && res.code ? `（${res.code}）` : "";
-  return {
-    text:
-      `❌ MP3Stego 解码失败${code}：${(res && res.reason) || "未知错误"}\n` +
-      "说明：密码错误、文件未嵌入 MP3Stego 数据、或 MPEG-2/2.5 LSF 帧都会如实失败；本 op 不返回假成功。",
-  };
+  const code = res && res.code ? res.code : "MP3STEGO_DECODE_FAILED";
+  const error = new Error(
+    `MP3Stego 解码失败（${code}）：${(res && res.reason) || "未知错误"}\n` +
+    "说明：密码错误、文件未嵌入 MP3Stego 数据、或 MPEG-2/2.5 LSF 帧都会如实失败；本 op 不返回假成功。",
+  );
+  error.code = code;
+  throw error;
 }
 
 function mp3Success(res) {
@@ -373,11 +374,19 @@ function mp3Success(res) {
     `元数据：MPEG-1 Layer III，帧 ${meta.frames ?? "?"}，候选位 ${meta.candidates ?? "?"}，` +
     `隐藏负载 ${meta.hiddenLength ?? "?"} 字节。`,
   );
-  return { text: lines.join("\n") };
+  return {
+    text: lines.join("\n"),
+    files: [{ name: "mp3stego-message.bin", mime: "application/octet-stream", bytes: res.bytes }],
+  };
 }
 
 export const MP3_STEGO_OP = register({
   id: "mp3stego",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"decode":"decrypt"},
+  tags: ["domain:steganography","purpose:confidentiality","data:bytes"],
+  actionModes: [{"when":{"extract":false},"actionKind":"transform","verbs":{"decode":"extract"}}],
   cat: "stegoFile",
   name: "MP3Stego 解码（-X -P）",
   desc:
@@ -397,7 +406,7 @@ export const MP3_STEGO_OP = register({
   decode(text, p = {}) {
     const bytes = rawBytesOf(p);
     if (!bytes) {
-      return { text: "❌ MP3Stego 解码失败：请先选择或拖入 MP3 文件（本 op 只接受原始字节，不接受文本粘贴）。" };
+      return mp3Failure({ code: "MP3STEGO_BAD_INPUT", reason: "请先选择或拖入 MP3 文件（本 op 只接受原始字节，不接受文本粘贴）。" });
     }
     const opts = {
       password: p.password == null ? "" : String(p.password),
@@ -408,7 +417,7 @@ export const MP3_STEGO_OP = register({
     try {
       res = mp3stegoDecode(bytes, opts);
     } catch (e) {
-      return { text: `❌ MP3Stego 解码失败：${e && e.message ? e.message : String(e)}` };
+      return mp3Failure({ code: "MP3STEGO_DECODE_FAILED", reason: e && e.message ? e.message : String(e) });
     }
     if (!res || !res.ok) return mp3Failure(res);
     return mp3Success(res);

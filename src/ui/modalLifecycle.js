@@ -47,6 +47,7 @@ function focusableIn(container) {
 const STACK = [];
 const ACTIVE = new Map(); // root → { close, release }，供路由切换统一收尾
 const DIALOGS = new WeakMap();
+const MODAL_MOTION = new WeakMap();
 const CLOSING = new WeakSet();
 const INERT_OWNERS = new WeakMap();
 
@@ -55,10 +56,18 @@ export function closeModalSurface(root, complete = () => root.remove()) {
   if (CLOSING.has(root)) return;
   CLOSING.add(root);
   const dialog = DIALOGS.get(root) || root;
+  const cfg = MODAL_MOTION.get(root) || {};
   let remaining = dialog === root ? 1 : 2;
   const finish = () => { if (--remaining === 0) { ACTIVE.get(root)?.release(); complete(); } };
-  exitSurface(root, finish, 0);
-  if (dialog !== root) exitSurface(dialog, finish);
+  exitSurface(root, finish, 0, { duration: cfg.isDrawer ? 185 : 170 });
+  if (dialog !== root) {
+    if (cfg.isDrawer) {
+      const rtl = getComputedStyle(dialog).direction === 'rtl';
+      exitSurface(dialog, finish, rtl ? -28 : 28, { duration: cfg.exitDuration ?? 195, scale: 1, axis: 'x' });
+    } else {
+      exitSurface(dialog, finish, cfg.exitY ?? 8, { duration: cfg.exitDuration ?? 175, scale: cfg.exitScale ?? 0.968 });
+    }
+  }
 }
 function isTopmost(root) {
   return STACK.length > 0 && STACK[STACK.length - 1] === root;
@@ -128,9 +137,23 @@ export function attachModalLifecycle(root, opts = {}) {
 
   const doc = root.ownerDocument || document;
   const dialog = o.dialog || root.querySelector("[role='dialog'],[role='alertdialog']") || root;
+  const isDrawer = o.drawer === true || (dialog !== root && dialog.matches?.(".ctd-drawer, [data-modal-drawer]"));
   DIALOGS.set(root, dialog);
-  enterSurface(root, 0);
-  if (dialog !== root) enterSurface(dialog);
+  MODAL_MOTION.set(root, {
+    isDrawer,
+    exitY: o.exitY,
+    exitScale: o.exitScale,
+    exitDuration: o.exitDuration,
+  });
+  enterSurface(root, 0, { duration: o.backdropDuration ?? (isDrawer ? 220 : 210) });
+  if (dialog !== root) {
+    if (isDrawer) {
+      const rtl = getComputedStyle(dialog).direction === "rtl";
+      enterSurface(dialog, rtl ? -36 : 36, { duration: o.enterDuration ?? 285, scale: 1, axis: "x" });
+    } else {
+      enterSurface(dialog, o.enterY ?? 12, { duration: o.enterDuration ?? 265, scale: o.scale ?? 0.955 });
+    }
+  }
   const restoreTarget = o.restoreFocus
     ? (o.restoreFocusTo || doc.activeElement || null)
     : null;

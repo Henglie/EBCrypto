@@ -26,7 +26,7 @@ export default {
       { in: "name: 张三\nage: 20\ntags:\n  - ctf\n  - crypto", param: "mode=yamlToJson, indent=2", out: "{\n  \"name\": \"张三\",\n  \"age\": 20,\n  \"tags\": [\n    \"ctf\",\n    \"crypto\"\n  ]\n}" },
     ],
     formulas: [
-      { tex: "\\text{CSV 字段} = \\begin{cases} f & f \\text{ 不含分隔符/引号/换行} \\\\ \"f''\" & \\text{否则，内部 } \" \\to \"\" \\end{cases}", caption: "RFC 4180 的字段转义规则" },
+      { tex: "\\text{CSV 字段} = \\begin{cases} f & f \\text{ 不含分隔符/引号/换行} \\\\ \\texttt{\"}f'\\texttt{\"} & \\text{否则（内部 } \\texttt{\"} \\to \\texttt{\"\"}\\text{）} \\end{cases}", caption: "RFC 4180 的字段转义规则" },
     ],
     tips: [
       "CSV 没有类型系统：JSON 里的数字、布尔、null 经 CSV 回来都会变字符串或空串；需要保类型请直接用 JSON。",

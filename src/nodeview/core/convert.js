@@ -1,17 +1,4 @@
-/*
- * convert.js — 流式配方（src/core/recipe.js 的图）↔ 节点图（格式 v1）（T951 候选，无 DOM）。
- *
- * 双向契约：
- *  · 线性/分叉（DAG、每个节点最多一个入边）配方 → 节点图 → 反向，必须**深度相等**地回到原对象
- *    （节点顺序、参数对象、连线顺序都保持；节点图里的 x/y/direction/@input 都是表示层信息）。
- *  · 凡是节点图能表达而配方不能表达的（分叉合流之外的参数端口、多入边拼接、控制节点 Jump/Fork、
- *    多字段算法、@const/@output/@note），一律返回 {ok:false, code:E_NOT_CONVERTIBLE, reasons:[...]}，
- *    逐条给出位置与原因，**绝不静默丢结构**。
- *
- * 节点图侧新增的只有输入源：配方链头输入来自 executeRecipe(graph, input) 的第二个参数，
- * 节点图必须有显式 @input 节点，所以正向转换会给每个链头补一个 id 为 "@in:<节点id>" 的 @input，
- * 反向时按同一命名与结构规则识别并移除（手写的 @input 不会被误删）。
- */
+/* Native node workspace module. Graph execution, editing and persistence use explicit contracts. */
 
 import { ERROR_CODES, issue, warning } from "./errors.js";
 import { SPECIAL_OPS, derivePorts, inputPortOf } from "./ports.js";
@@ -163,6 +150,11 @@ export function recipeToNodeGraph(recipe, opts = {}) {
       params: { ...(n.params || {}) },
       x: Number.isFinite(pos && pos.x) ? pos.x : 0,
       y: Number.isFinite(pos && pos.y) ? pos.y : 0,
+      recipeShape: {
+        params: Object.prototype.hasOwnProperty.call(n, 'params'),
+        dir: Object.prototype.hasOwnProperty.call(n, 'dir') ? n.dir : null,
+        disabled: Object.prototype.hasOwnProperty.call(n, 'disabled') ? n.disabled : null,
+      },
     };
     if (n.disabled === true) out.disabled = true;
     nodesOut.push(out);
@@ -386,6 +378,11 @@ export function nodeGraphToRecipe(graph, opts = {}) {
         }
       }
       if (n.disabled === true) node.disabled = true;
+      if (n.recipeShape) {
+        if (n.recipeShape.params === false && !Object.keys(params).length) delete node.params;
+        if (n.recipeShape.dir != null) node.dir = String(n.recipeShape.dir).toLowerCase() === n.direction ? n.recipeShape.dir : n.direction;
+        if (n.recipeShape.disabled != null && n.disabled !== true) node.disabled = false;
+      }
       nodes.push(node);
     }
   }

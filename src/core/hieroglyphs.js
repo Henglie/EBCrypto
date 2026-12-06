@@ -103,7 +103,11 @@ function hieroDecode(text) {
 }
 
 register({
-  id: "hieroglyphs", cat: "fancy", name: "圣书体字母 MdC",
+  id: "hieroglyphs",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "圣书体字母 MdC",
   desc: "拉丁字母 ↔ 埃及圣书体单字母符（Manuel de Codage，dCode 口径）：20 字母可编（A B D F G H I K L M N P Q R S T W X Y Z），C/E/J/O/U/V 无字形报错；解码收 30 字形（含 𓏭𓂝𓏲𓐝𓋔𓎛𓄡𓈙𓍿𓆓 变体）统一输出大写；SPHINX→𓋴𓊪𓉔𓇋𓈖𓐍",
   params: [],
   encode: hieroEncode,

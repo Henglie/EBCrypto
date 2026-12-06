@@ -1,4 +1,4 @@
-// BUILD-STAMP: 893e8a11bcfa0dec
+// BUILD-STAMP: 96d2276daccf4d6f
 importScripts("./sw-assets.js", "./sw-packs.js");
 
 // The asset generator synchronizes BUILD-STAMP with the resource revision.
@@ -257,6 +257,7 @@ async function reportPackStatus(msg, port, source) {
 // 在线用过一次即离线可用（rt_browser_ids.mjs ⑤ 断网段依赖此回填）。
 // ---------------------------------------------------------------------------
 const RUNTIME_CACHE_FIRST = [
+  "/src/nodeview/",
   "/public/fonts/",          // 天珩全量平面（subset 同时在预缓存，命中即回等价）
   "/public/wasm/",           // 7zz/bkcrack/asm/disasm 引擎
   "/public/data/",           // ids.dat
@@ -400,16 +401,17 @@ self.addEventListener("fetch", (event) => {
   if (siteRel === "/public/license-verifier" || siteRel.startsWith("/public/license-verifier/")) return;
 
   if (request.mode === "navigate") {
+    const shellFallback = siteRel === "/minimal.html" ? "./minimal.html" : "./index.html";
     event.respondWith((async () => {
       try {
         const response = await fetch(request);
         if (response.ok) {
           const cache = await caches.open(CACHE_NAME);
-          cache.put("./index.html", response.clone()).catch(() => {});
+          cache.put(shellFallback, response.clone()).catch(() => {});
         }
         return response;
       } catch {
-        return (await caches.match("./index.html")) ||
+        return (await caches.match(shellFallback)) ||
           new Response("离线缓存尚未安装完成。", {
             status: 503,
             headers: { "Content-Type": "text/plain; charset=utf-8" },

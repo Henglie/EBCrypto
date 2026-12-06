@@ -29,7 +29,7 @@ export default {
       { in: "THE QUICK BROWN FOX", param: "grid=DIAGONALS（关键词生成）", out: "ZTQXVHDUOYPSFAPB", desc: "关键词模式（本工具自算）" },
     ],
     formulas: [
-      { tex: "C_i = G_{((i/T) \\bmod 8)+1}\\big[(r_i+1) \\bmod 5,\\ (c_i+1) \\bmod 5\\big]", caption: "第 i 个明文字母在所属方阵中右下移一格" },
+      { tex: "C_i = G_{(\\lfloor i/T \\rfloor \\bmod 8)+1}\\big[(r_i+1) \\bmod 5,\\ (c_i+1) \\bmod 5\\big]", caption: "第 i 个明文字母在所属方阵中右下移一格" },
     ],
     tips: [
       "识别：重合指数低（0.04-0.05）但字母集至多 25 种，且每隔 5 个字母替换表就变——周期攻击按 40 字母试。",

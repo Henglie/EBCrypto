@@ -7,12 +7,13 @@
  *
  * 零外发：全部 url 指向本地 public/fonts/th/*.woff2，绝不挂 CDN。
  *
- * 双层架构（MT8）：
+ * 双层按需架构（可选视觉增强包，可整体移除）：
  * - 首屏：fonts.css 只挂 th-ctf-subset.woff2（约 1.5 MB，覆盖全项目用字 + GB2312 + 全部
- * CTF 编码表生僻字），秒开，绝不首屏拖全量。
+ * CTF 编码表生僻字），秒开，绝不首屏拖全量；移除 public/fonts/ 后自动回退系统字体。
  * - 后台：页面渲染完后 preloadAllPlanes 空闲时逐个把天珩全量 4 平面 woff2（共约 31 MB）
- * 拉进 document.fonts，补齐子集外的冷僻字。全程本地文件、零外发、不阻塞 UI。
- * - 面板：顶栏「字库」列 4 平面加载状态，用户也可手动点加载/重试。
+ * 拉进 document.fonts，补齐子集外的冷僻字。全程本地文件、零外发、不阻塞 UI；若首片缺失
+ * （如字库包已剔除），立即平稳标记 unavailable 并终止后续无效预载。
+ * - 面板：环境面板与扩展面板展示各平面状态，恢复字库后可手动点加载/重试。
  * 全量 4 平面已由 ttf 无损转 woff2（brotli），相对原 ttf 砍 64%。
  *
  * unicode-range 必须按各文件实际 cmap 拆成多段，不能按「平面号」想当然：
@@ -71,31 +72,85 @@ export const FONT_PLANES = [
   },
 ];
 
-// 加载状态：id → "idle" | "loading" | "loaded" | "error"
+// 加载状态：id → "idle" | "loading" | "loaded" | "unavailable" | "error"
 const _status = new Map(FONT_PLANES.map((p) => [p.id, "idle"]));
 const _listeners = new Set();
 
+const CONTENT_FONT_WAIT_CAP_MS = 120;
 let _contentFontReady = null;
 let _contentFontSettled = false;
+let _contentFontStatus = "idle"; // "idle" | "loading" | "loaded" | "unavailable"
+let _packUnavailable = false;
 
-/** Start decoding the existing content face alongside normal application work. */
+function hasDomFonts() {
+  return typeof globalThis.document !== "undefined" && !!globalThis.document.fonts;
+}
+
+function classifyFontError(err) {
+  if (!err) return "unavailable";
+  const name = String(err.name || "");
+  if (name === "SyntaxError" || name === "EncodingError") return "error";
+  return "unavailable";
+}
+
+/** 查询首屏内容字体子集当前状态（"idle" | "loading" | "loaded" | "unavailable"）。 */
+export function contentFontStatus() {
+  return _contentFontStatus;
+}
+
+/** 是否已探测到可选字库包未随包安装/不可用。 */
+export function isFontPackUnavailable() {
+  return _packUnavailable;
+}
+
+/** Start decoding the existing content face alongside normal application work.
+ * Settles cleanly without throwing when public/fonts/ is absent or returns 404. */
 export function prepareContentFont() {
   if (!_contentFontReady) {
+    if (!hasDomFonts() || typeof globalThis.document.fonts.load !== "function") {
+      _contentFontStatus = "unavailable";
+      _contentFontSettled = true;
+      _contentFontReady = Promise.resolve(false);
+      return _contentFontReady;
+    }
+    _contentFontStatus = "loading";
     _contentFontReady = Promise.resolve()
-      .then(() => globalThis.document?.fonts?.load('17px "Cheonhyeong"', 'A'))
-      .then(() => { _contentFontSettled = true; }, () => { _contentFontSettled = true; });
+      .then(() => globalThis.document.fonts.load('17px "Cheonhyeong"', "A"))
+      .then(
+        (faces) => {
+          const ok = Array.isArray(faces) && faces.some((f) => f && f.status === "loaded");
+          _contentFontStatus = ok ? "loaded" : "unavailable";
+          _contentFontSettled = true;
+          emit();
+          return ok;
+        },
+        () => {
+          _contentFontStatus = "unavailable";
+          _contentFontSettled = true;
+          emit();
+          return false;
+        },
+      );
   }
   return _contentFontReady;
 }
 
 /** Large draft restoration can avoid a second full layout when the face is
- * almost ready. A missing or slow font must not hold the editor indefinitely. */
-export function waitForContentFont() {
+ * almost ready. Missing or slow fonts settle immediately on failure or within 120ms max. */
+export function waitForContentFont(maxWaitMs = CONTENT_FONT_WAIT_CAP_MS) {
   const ready = prepareContentFont();
   if (_contentFontSettled) return null;
-  return new Promise(resolve => {
-    const timer = setTimeout(resolve, 200);
-    ready.then(() => { clearTimeout(timer); resolve(); });
+  const cap = Math.min(CONTENT_FONT_WAIT_CAP_MS, Math.max(0, Number(maxWaitMs) || CONTENT_FONT_WAIT_CAP_MS));
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(finish, cap);
+    ready.then(finish, finish);
   });
 }
 
@@ -120,9 +175,9 @@ export function allFontStatus() {
 }
 
 /**
- * 主动加载一个平面：new FontFace 指向本地 ttf，load 后 document.fonts.add。
+ * 主动加载一个平面：new FontFace 指向本地 woff2，load 后 document.fonts.add。
  * 加载完成后该平面全部字符即刻可用（不必等首次出现触发按需下载）。
- * 幂等：已 loaded / loading 中直接返回。
+ * 幂等：已 loaded / loading 中直接返回；字库文件缺失/404 时静默标记 unavailable，不抛未捕获异常。
  */
 export async function loadFontPlane(id) {
   const plane = FONT_PLANES.find((p) => p.id === id);
@@ -130,29 +185,36 @@ export async function loadFontPlane(id) {
   const cur = _status.get(id);
   if (cur === "loaded" || cur === "loading") return cur === "loaded";
 
+  if (typeof FontFace !== "function" || !hasDomFonts()) {
+    _status.set(id, "unavailable");
+    _packUnavailable = true;
+    emit();
+    return false;
+  }
+
   _status.set(id, "loading");
   emit();
   try {
- // 相对页面根的 url。FontFace 的 family 与 fonts.css @font-face 同名，命中同一族。
+    // 相对页面根的 url。FontFace 的 family 与 fonts.css @font-face 同名，命中同一族。
     const desc = { style: "normal", weight: "400", display: "swap" };
- // 子集单文件不限码位；全量平面按 FONT_PLANES.ranges 声明多段 unicode-range。
+    // 子集单文件不限码位；全量平面按 FONT_PLANES.ranges 声明多段 unicode-range。
     if (plane.ranges && plane.ranges.length) {
       desc.unicodeRange = plane.ranges
         .map(([lo, hi]) => `U+${lo.toString(16).toUpperCase()}-${hi.toString(16).toUpperCase()}`)
         .join(", ");
     }
-    // 绝对化：部署在子路径（GitHub Pages /仓库名/）或 hash 路由深层时，
-    // 页面相对 url 会解析到错误基址 → 404 → 状态转 error（按钮变「重试」再失败，
-    // 看起来像点不动）。对齐 katexLoader/dynamicColor 的 new URL(..., document.baseURI) 模式。
+    // 绝对化：部署在子路径或 hash 路由深层时，页面相对 url 会解析到错误基址 → 404。
     const href = new URL(plane.file, document.baseURI).href;
     const face = new FontFace("Cheonhyeong", `url("${href}") format("woff2")`, desc);
     await face.load();
     document.fonts.add(face);
+    _packUnavailable = false;
     _status.set(id, "loaded");
     emit();
     return true;
   } catch (e) {
-    _status.set(id, "error");
+    const nextStatus = classifyFontError(e);
+    _status.set(id, nextStatus);
     emit();
     return false;
   }
@@ -171,19 +233,44 @@ let _preloadStarted = false;
  * 后台渐进加载全量天珩 4 平面：首屏子集秒开后，趁浏览器空闲逐个把全量 woff2 拉进
  * document.fonts，补齐子集外的冷僻字。串行 + requestIdleCallback，绝不与首屏抢带宽
  * 不阻塞 UI。幂等：只跑一次；已 loaded 的平面自动跳过（loadFontPlane 内部幂等）。
+ * 字库包未随包安装时，首次探测不可用即平稳标记剩余平面为 unavailable 并终止后台轮询。
  * 零外发：全是本地文件。
  */
 export function preloadAllPlanes() {
   if (_preloadStarted) return;
   _preloadStarted = true;
+  if (typeof window === "undefined" || typeof FontFace !== "function" || !hasDomFonts()) {
+    _packUnavailable = true;
+    for (const p of FONT_PLANES) {
+      if (_status.get(p.id) === "idle") _status.set(p.id, "unavailable");
+    }
+    emit();
+    return;
+  }
   const idle = window.requestIdleCallback || ((fn) => setTimeout(() => fn({ timeRemaining: () => 0 }), 300));
   const queue = FONT_PLANES.map((p) => p.id);
   const step = () => {
     const id = queue.shift();
     if (!id) return;
- // 加载完（成功或失败）再排下一个，串行避免同时占满连接
-    loadFontPlane(id).finally(() => idle(step));
+    // 加载完再排下一个，串行避免同时占满连接；若首片缺失则平稳中止后续无效请求
+    loadFontPlane(id).then(
+      (ok) => {
+        if (!ok && fontStatus(id) === "unavailable") {
+          _packUnavailable = true;
+          for (const restId of queue) {
+            if (_status.get(restId) === "idle") _status.set(restId, "unavailable");
+          }
+          queue.length = 0;
+          emit();
+          return;
+        }
+        idle(step);
+      },
+      () => {
+        idle(step);
+      },
+    );
   };
- // 首屏渲染让位：等一次空闲再启动
+  // 首屏渲染让位：等一次空闲再启动
   idle(step);
 }

@@ -1,9 +1,9 @@
 export default {
   aes: {
     what: "AES 高级加密标准：当今最常用的对称加密算法——密钥长度 128/192/256 位，支持 ECB/CBC/CFB/OFB/CTR/GCM 多种模式。",
-    principle: "AES 是分组密码，把明文按 16 字节（128 位）分块，每块经 10/12/14 轮（对应 128/192/256 位密钥）变换。每轮包含 4 步：SubBytes（S-box 字节替换）、ShiftRows（行移位）、MixColumns（列混淆，$GF(2^{8})$ 矩阵乘法）、AddRoundKey（轮密钥异或）。ECB 模式每块独立加密（相同明文→相同密文，不安全），CBC/CFB/OFB/CTR 用 IV（初始向量）链接块间依赖。GCM 模式走 WebCrypto 原生加速。",
+    principle: "AES 是分组密码，把明文按 16 字节（128 位）分块，每块经 10/12/14 轮（对应 128/192/256 位密钥）变换。每轮包含 4 步：SubBytes（S-box 字节替换）、ShiftRows（行移位）、MixColumns（列混淆，$\\mathrm{GF}(2^{8})$ 矩阵乘法，末轮省略）、AddRoundKey（轮密钥异或）。ECB 模式每块独立加密（相同明文→相同密文，不安全），CBC/CFB/OFB/CTR 用 IV（初始向量）链接块间依赖。GCM 模式走 WebCrypto 原生加速。",
     formulas: [
-      { tex: "\\text{State}' = \\text{AddRoundKey}(\\text{MixColumns}(\\text{ShiftRows}(\\text{SubBytes}(\\text{State}))), K_r)", caption: "AES 每轮四步变换" },
+      { tex: "\\text{State}' = \\text{AddRoundKey}(\\text{MixColumns}(\\text{ShiftRows}(\\text{SubBytes}(\\text{State}))), K_r)", caption: "AES 每轮四步变换（末轮省略 MixColumns）" },
     ],
     usage: "输入框填明文（encode）或密文（decode）。参数选模式（ECB/CBC/...）、密钥（16/24/32 字节）、密钥编码、密文编码。ECB 不需要 IV，其他模式需要。",
     examples: [
@@ -12,7 +12,7 @@ export default {
     tips: [
       "ECB 模式相同明文块加密后相同——图片加密后能看到轮廓（经典 ECB 企鹅图），CTF 可据此识别 ECB。",
       "密钥长度必须是 16/24/32 字节，否则报错——hex 编码的 32 字符密钥 = 16 字节。",
-      "CBC 模式需要 IV（通常 16 字节零或随机），IV 错误会解出乱码但第一块可能部分正确。",
+      "CBC 模式需要 IV（通常 16 字节零或随机）；IV 错误只会让第一块解密乱码，第二块及之后仍能正常解出。",
     ],
     aka: ["AES", "Rijndael", "Advanced Encryption Standard", "FIPS 197", "高级加密标准", "AES-128", "AES-256", "AES-GCM", "AES-CBC", "对称加密"],
   },

@@ -6,7 +6,7 @@ export default {
     what: "YueChang (曰唱): a work by Feng Zhi Xia Xiang (fzxx) that compresses and encrypts text, then maps it into a string of Chinese onomatopoeic characters (啊嘶呼呀嗞…), prefixed with 「唱：」.",
     principle:
       "Essentially three steps: compress + encrypt + reskin.\n\n" +
-      "Encode: deflate the plaintext → derive an AES-GCM-256 key from the password via $PBKDF2\\text{-}SHA256$ (100,000 iterations) → encrypt (random 8-byte salt + 12-byte iv) → frame `salt||iv||ciphertext` as standard Base64 → map each of Base64's 65 characters (A-Z a-z 0-9 + / =) to a Chinese onomatopoeic character → add the prefix 「唱：」 (唱 + full-width colon).\n\n" +
+      "Encode: deflate the plaintext → derive an AES-GCM-256 key from the password via $\\text{PBKDF2-SHA256}$ (100,000 iterations) → encrypt (random 8-byte salt + 12-byte iv) → frame `salt||iv||ciphertext` as standard Base64 → map each of Base64's 65 characters (A-Z a-z 0-9 + / =) to a Chinese onomatopoeic character → add the prefix 「唱：」 (唱 + full-width colon).\n\n" +
       "Default password is `YueChang` (leave blank to use the default). Because of the random salt/iv, the same plaintext yields different ciphertext every time; integrity is guaranteed by the AES-GCM authentication tag.",
     usage: "Encode: enter text, optionally supply a password (blank uses the default YueChang), output a 「唱：…」 onomatopoeic string. Decode: paste the onomatopoeic string; the password must match the one used to encrypt.",
     examples: [
@@ -21,7 +21,7 @@ export default {
   moyue: {
     what: "MoYue (魔曰): a Chinese port of SheepChef's Abracadabra that encrypts text and disguises it as faux classical Chinese (or a plain character-substitution string); a key is required to decrypt.",
     principle:
-      "Upstream is a full encryption pipeline: $UNISHOX2/GZIP$ compression → $AES\\text{-}256\\text{-}CTR$ → Mersenne Twister PRNG → rotating large-dictionary character-table substitution → Luhn check digit.\n\n" +
+      "Upstream is a full encryption pipeline: $\\text{UNISHOX2}/\\text{GZIP}$ compression → $\\text{AES-256-CTR}$ → Mersenne Twister PRNG → rotating large-dictionary character-table substitution → Luhn check digit.\n\n" +
       "Two modes: classical simulation (classical, default, outputs text that looks like classical Chinese, with options for punctuation/parallel prose/logic style) and traditional (a plain character-substitution string, no literary style). Ciphertext from the two modes is incompatible; cross-decoding errors out, and a failed decode automatically falls back to the other mode and retries.\n\n" +
       "Default key is `ABRACADABRA`. Encode uses randomness (seeded by Date.now()), so the same plaintext gives different ciphertext each time, yet decode always recovers it; a wrong key throws 「解码失败」 (decode failed).",
     usage: "Pick a mode (classical simulation / traditional) and enter a key (default ABRACADABRA). In classical simulation you can also tune randomness (0-100), whether to add punctuation, parallel prose, and logic priority. The decode key must match.",
@@ -54,8 +54,8 @@ export default {
     what: "XiangYue (想曰) decryption: recovers XiangYue ciphertext (Chinese / Emoji / zero-width / Japanese / Korean / pictographic characters) back to plaintext; a re-encryption scheme (see the same-family 「XiangYue Encrypt」 for the encryption direction).",
     principle:
       "The ciphertext first auto-detects which mapping set it uses by character type (Chinese / Emoji / zero-width / Japanese / Korean / pictographic), reverse-maps back to Base64, then auto-detects one of two ciphertext formats:\n\n" +
-      "format1: seed(16) + ChaCha20-Poly1305 ciphertext; the master key is derived via $Argon2id$ (t=2, m=64MiB, p=1), then subkeys are derived via HKDF-SHA512 → ChaCha20-Poly1305 → AES-CTR → zlib decompress.\n\n" +
-      "format2: salt(16)+nonce(12)+ciphertext; derived via $PBKDF2\\text{-}SHA256$ (500,000 iterations), HKDF-SHA256 → ChaCha20-Poly1305 → AES-CTR → zlib.\n\n" +
+      "format1: seed(16) + ChaCha20-Poly1305 ciphertext; the master key is derived via $\\text{Argon2id}$ (t=2, m=64MiB, p=1), then subkeys are derived via HKDF-SHA512 → ChaCha20-Poly1305 → AES-CTR → zlib decompress.\n\n" +
+      "format2: salt(16)+nonce(12)+ciphertext; derived via $\\text{PBKDF2-SHA256}$ (500,000 iterations), HKDF-SHA256 → ChaCha20-Poly1305 → AES-CTR → zlib.\n\n" +
       "Built-in default password `a184f7b849ffed24d266a30298c72ef2f5ad040db73bf37151fac767630728`. The original decompiled source only had decryption; the encryption direction was implemented in this toolbox by strictly reversing the decryption chain (format1's Argon2id derivation is slow, taking a few seconds).",
     usage: "Paste XiangYue ciphertext (any mapping is auto-detected); the password defaults to the built-in one. Tick 「include detection info」 to see the detected mapping type and format. Decrypt only.",
     examples: [
@@ -71,7 +71,7 @@ export default {
     what: "XiangYue encryption: turns plaintext into XiangYue ciphertext with a choice of seven looks — Chinese / Japanese / Korean / pictographic / Emoji / zero-width / Base64 — and the output is auto-detected and recovered by the 「XiangYue」 decrypt op.",
     principle:
       "The strict reverse of the decryption chain: plaintext UTF-8 → zlib deflate → AES-CTR → ChaCha20-Poly1305 → packet assembly → Base64 → mapped to the chosen look via the mapping table.\n\n" +
-      "format2: salt(16)+nonce(12)+ciphertext, keys derived via $PBKDF2\\text{-}SHA256$ (500k iterations), ~0.3s; format1: starts with seed(16), $Argon2id$ 64MiB derivation, several seconds per run.\n\n" +
+      "format2: salt(16)+nonce(12)+ciphertext, keys derived via $\\text{PBKDF2-SHA256}$ (500k iterations), ~0.3s; format1: starts with seed(16), $\\text{Argon2id}$ 64MiB derivation, several seconds per run.\n\n" +
       "The default password is the same built-in one as the decrypt side; decryption must use the same password.",
     usage: "Enter plaintext, pick the ciphertext format (default format2) and look (default Chinese), convert to get pure ciphertext. Paste it into 「XiangYue」 decrypt to verify the round-trip (same password).",
     examples: [
@@ -102,7 +102,7 @@ export default {
   dctWatermark: {
     what: "DCT blind watermark: embeds text into an image's DCT frequency domain, virtually invisible to the eye; extraction needs no original image (truly blind). A common CTF blind-watermark challenge type.",
     principle:
-      "Apply a 2D $DCT\\text{-}II$ (discrete cosine transform) in 8×8 blocks, taking each block into the frequency domain.\n\n" +
+      "Apply a 2D $\\text{DCT-II}$ (discrete cosine transform) in 8×8 blocks, taking each block into the frequency domain.\n\n" +
       "Embed bits with QIM (quantization index modulation): quantize a mid-frequency coefficient into an odd/even bin — $q=\\text{round}(F/Q)$, adjust q's parity to match the bit to embed, $F'=q\\cdot Q$; extraction is $b=\\text{round}(F'/Q) \\bmod 2$. By default the same bit is redundantly embedded across 4 mid-frequency coefficients with $u+v=5$, and extraction uses majority voting to resist IDCT rounding noise.\n\n" +
       "payload = 32-bit length header + UTF-8 bytes. Mid-frequency coefficients avoid the DC term (visible artifacts) and high frequencies (fragile). Extraction must use the same strength Q and channel as embedding.",
     usage: "Embed direction: give an image + text, output a watermarked PNG. Extract direction: give only the image, output text. Params: strength Q (16-40, higher = more robust but more visible), embed channel (default B). Extraction must match the embedding Q/channel.",
@@ -182,7 +182,7 @@ export default {
       "2. EAN-13: a 12-digit input gets its mod-10 check digit appended; a 13-digit input is verified first; guard bars are extended using BWIPP includetext geometry\n" +
       "3. DataMatrix: arbitrary text (Chinese included) is encoded into a module matrix with ECC 200 Reed-Solomon error correction, square sizes from 10×10 upward\n\n" +
       "The PNG includes a quiet zone: 10-11 modules for 1D by default, 2 for DataMatrix — a missing quiet zone is the most common cause of scan failures.",
-    usage: "Enter the content and pick the symbology (auto/code128/ean13/upca/code39/itf14/datamatrix/pdf417/azteccode). Code128 accepts printable ASCII only; EAN-13/UPC-A/ITF-14 digits only with automatic check-digit completion/validation; Code39 is limited to 0-9 A-Z and - . space $ / + %; DataMatrix/PDF417/Aztec take any text. Output is a downloadable PNG plus a report (module width / codeword sequence / check digit). Verify by scanning it back with the QR/barcode scanner.",
+    usage: "Enter the content and pick the symbology (auto/code128/ean13/upca/code39/itf14/datamatrix/pdf417/azteccode). Code128 accepts printable ASCII only; EAN-13/UPC-A/ITF-14 digits only with automatic check-digit completion/validation; Code39 is limited to 0-9 A-Z and `- . space $ / + %`; DataMatrix/PDF417/Aztec take any text. Output is a downloadable PNG plus a report (module width / codeword sequence / check digit). Verify by scanning it back with the QR/barcode scanner.",
     examples: [
       { in: "EBCTF{barcode_not_qr}", param: "sym=code128", out: "barcode_code128.png + codeword sequence and check character" },
       { in: "211234567890", param: "sym=auto", out: "check digit 0 appended → barcode_ean13.png" },
@@ -237,11 +237,11 @@ export default {
     principle:
       "The core is EksBlowfishSetup (an expensive key schedule):\n\n" +
       "1. Initialize Blowfish state (π constants) → ExpandKey with salt + password\n" +
-      "2. Loop $2^{cost}$ times: alternate ExpandKey(0, password) and ExpandKey(0, salt) — higher cost is slower\n" +
+      "2. Loop $2^{\\text{cost}}$ times: alternate ExpandKey(0, password) and ExpandKey(0, salt) — higher cost is slower\n" +
       "3. Repeatedly encrypt the magic string `OrpheanBeholderScryDoubt` (24 bytes) for 64 rounds\n" +
       "4. Take the first 23 bytes of ciphertext and encode with bcrypt-variant Radix-64 (alphabet `./A-Za-z0-9`)\n\n" +
       "Output is the standard modular crypt format: `$2b$<cost>$<22-char salt><31-char hash>`. bcrypt only considers the first 72 bytes of the password (including trailing NUL).",
-    usage: "Generate mode: enter password, set cost (4-31, default 10), salt (blank = random), version prefix ($2b$/$2a$/$2y$). Verify mode: enter password + the $2b$... string to check, output match/no-match.",
+    usage: "Generate mode: enter password, set cost (4-31, default 10), salt (blank = random), version prefix (`$2b$`/`$2a$`/`$2y$`). Verify mode: enter password + the `$2b$...` string to check, output match/no-match.",
     examples: [
       { in: "password", param: "mode=hash cost=10", out: "$2b$10$... (60 chars)", desc: "Differs each time with a random salt" },
     ],
@@ -272,7 +272,7 @@ export default {
     what: "EVP_BytesToKey: OpenSSL's old algorithm for deriving key and IV from a passphrase — exactly what `openssl enc -k` uses. In CTF, OpenSSL-encrypted ciphertext often needs it to recover the key.",
     principle:
       "Iterative hash concatenation:\n\n" +
-      "$D_1 = \\text{Hash}(pass \\| salt)$, $D_i = \\text{Hash}(D_{i-1} \\| pass \\| salt)$.\n\n" +
+      "$D_1 = \\text{Hash}(\\text{pass} \\| \\text{salt})$, $D_i = \\text{Hash}(D_{i-1} \\| \\text{pass} \\| \\text{salt})$.\n\n" +
       "When count > 1, each block is hashed count-1 more times. Concatenate $D_1, D_2, \\dots$ to length ≥ keyLen + ivLen; the first keyLen bytes are the key, the next ivLen bytes are the IV.\n\n" +
       "Default hash is MD5 with count=1, OpenSSL's historical default (now discouraged, but a huge amount of old ciphertext still uses it).",
     usage: "Enter a passphrase, fill in salt (8-byte hex, may be empty), key byte count (e.g. 32 for AES-256), iv byte count (16 for CBC), iteration count (default 1), and hash (MD5/SHA-1/SHA-256). Output Key and IV as hex.",
@@ -305,7 +305,7 @@ export default {
     what: "Alberti cipher disk: invented by Alberti in 1467, the ancestor of polyalphabetic substitution. Two concentric disks (outer plaintext, inner ciphertext); turning the inner disk switches to a new substitution table.",
     principle:
       "The outer disk is engraved with the standard 26 letters A-Z; the inner disk with a mixed 26-letter cipher alphabet.\n\n" +
-      "Encrypt: locate a letter's index i on the outer disk → take the inner disk's $[(i + shift) \\bmod 26]$; decrypt reverses. Every period letters, the accumulated offset $shift \\mathrel{+}= periodicShift$ — this is 「turning the inner disk」, mapping the same plaintext letter to different ciphertext at different positions, i.e. polyalphabetic substitution. With periodicShift=0 it degenerates to monoalphabetic.",
+      "Encrypt: locate a letter's index i on the outer disk → take the inner disk's $[(i + \\text{shift}) \\bmod 26]$; decrypt reverses. Every period letters, the accumulated offset $\\text{shift} \\mathrel{+}= \\text{periodicShift}$ — this is 「turning the inner disk」, mapping the same plaintext letter to different ciphertext at different positions, i.e. polyalphabetic substitution. With periodicShift=0 it degenerates to monoalphabetic.",
     usage: "Params: inner disk mixed 26-letter alphabet (default QWERTZUIOPASDFGHJKLYXCVBNM), initial offset, periodic rotation step (0 = monoalphabetic), and how many letters per rotation. Non-letters pass through unchanged.",
     examples: [
       { in: "HELLO", param: "default inner disk QWERTZUIOPASDFGHJKLYXCVBNM, initialShift=0, periodicShift=0 (rotation=0 → monoalphabetic)", out: "ITSSG", desc: "This tool is the keyed-alphabet + periodic-shift variant; it has no dCode classic disk stabilis/mobilis+increment, so the official example cannot be reproduced directly", run: { dir: "encode", params: {"cipherAlphabet": "QWERTZUIOPASDFGHJKLYXCVBNM", "initialShift": 0, "periodicShift": 0} } },
@@ -436,7 +436,7 @@ export default {
     what: "VarInt (LEB128): Protobuf's variable-length integer encoding; small integers take fewer bytes. Supports unsigned and ZigZag signed. Uses BigInt for large numbers.",
     principle:
       "Unsigned LEB128 (ULEB128): each byte's high bit is the continuation flag (1 = more follows, 0 = end), the low 7 bits are data, little-endian (low byte first).\n\n" +
-      "Signed uses ZigZag before ULEB128: $n \\to (n \\ll 1) \\oplus (n \\gg 63)$, mapping small negatives to small positives (0→0, -1→1, 1→2, -2→3…) to avoid negatives becoming a long byte run.\n\n" +
+      "Signed uses ZigZag before ULEB128 (arbitrary-precision $n \\ge 0 \\mapsto 2n,\\; n < 0 \\mapsto -2n-1$, equivalent in 64-bit two's complement to $n \\mapsto (n \\ll 1) \\oplus (n \\gg 63)$), mapping small negatives to small positives (0→0, -1→1, 1→2, -2→3…) to avoid negatives becoming a long byte run.\n\n" +
       "Decode reverses: first ULEB128 unpacks bytes, then signed ZigZag restores.",
     usage: "Encode: enter a decimal integer, tick whether it's ZigZag signed, output hex bytes. Decode: enter hex, restore the integer with the same signed setting.",
     examples: [

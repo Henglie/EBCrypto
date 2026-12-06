@@ -931,7 +931,11 @@ async function _toolDecodeImageBytes(bytes, opName, p = null) {
 // 注册（cat: image）
 // ============================================================
 register({
-  id: "imageCompress", cat: "image", name: "图片压缩",
+  id: "imageCompress",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:analysis","data:image"], cat: "image", name: "图片压缩",
   desc: "图片重编码压缩：质量档 0-100 + 可选目标最大宽（最近邻缩小）+ JPEG/PNG/WebP 输出格式；JPEG/WebP 走浏览器 canvas 编码，PNG 全环境可用。输出预览 + 下载",
   params: [
     { key: "quality", label: "质量档（0-100，仅 JPEG/WebP 生效）", type: "number", default: 80 },
@@ -950,7 +954,11 @@ register({
 });
 
 register({
-  id: "imageGray", cat: "image", name: "图片黑白化",
+  id: "imageGray",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:analysis","data:image"], cat: "image", name: "图片黑白化",
   desc: "灰度化（Rec.601：0.299R+0.587G+0.114B，与 Pillow 'L' 模式同公式逐像素一致）或阈值二值化（0-255）。CTF 里把彩色载体压平后常露出位平面/纹路线索",
   params: [
     {
@@ -968,7 +976,11 @@ register({
 });
 
 register({
-  id: "imagePixelate", cat: "image", name: "图片像素化",
+  id: "imagePixelate",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:analysis","data:image"], cat: "image", name: "图片像素化",
   desc: "马赛克方块平均：按方块尺寸取块内像素均值（边缘不满块按实际面积收缩平均），输出放大回原尺寸观感即马赛克。块尺寸 1-512",
   params: [
     { key: "block", label: "方块尺寸（像素，1-512）", type: "number", default: 8 },
@@ -978,7 +990,11 @@ register({
 });
 
 register({
-  id: "imageFrosted", cat: "image", name: "图片毛玻璃",
+  id: "imageFrosted",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:analysis","data:image"], cat: "image", name: "图片毛玻璃",
   desc: "盒模糊（box blur）：水平+垂直两遍分离卷积近似高斯，边缘窗口按实际像素收缩平均，半径 1-20。观察低频结构/压掉高频隐写痕迹时用",
   params: [
     { key: "type", label: "Type（同 CyberChef）", type: "select", default: "Fast", options: [
@@ -993,7 +1009,11 @@ register({
 });
 
 register({
-  id: "imageSketch", cat: "image", name: "图片转素描",
+  id: "imageSketch",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:analysis","data:image"], cat: "image", name: "图片转素描",
   desc: "铅笔素描两档：dodge=灰度反相盒模糊后颜色减淡混合（经典算法，出白纸黑线素描）；edge=Sobel 算子边缘提取（白底黑线轮廓）。辅助辨认被色彩掩盖的图案",
   params: [
     {
@@ -1010,7 +1030,11 @@ register({
 });
 
 register({
-  id: "imageToText", cat: "image", name: "图片文字化（字符画）",
+  id: "imageToText",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:analysis","data:image"], cat: "image", name: "图片文字化（字符画）",
   desc: "亮度→字符梯度映射的字符画：输出列数 20-400 可调（纵向步长取横向 2 倍，补偿字符高宽比），三档梯度表（classic/blocks/bits）+ 反色。输出纯文本，可直接粘贴",
   params: [
     { key: "width", label: "输出列数（20-400）", type: "number", default: 80 },
@@ -1029,7 +1053,11 @@ register({
 });
 
 register({
-  id: "gifCompose", cat: "image", name: "GIF 合成",
+  id: "gifCompose",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"construct"},
+  tags: ["domain:analysis","data:image"], cat: "image", name: "GIF 合成",
   desc: "多张图片合成 GIF89a：等尺寸化到首帧（scale=拉伸 / pad=等比居中铺填充色）+ 每帧延时 + 循环次数；自实现 LZW 压缩与 NETSCAPE2.0 循环扩展，中位切分法量化 ≤256 色。GIF 多帧提取的反向闭环，出题/回炉两用",
   params: [
     { key: "delay", label: "每帧延时（毫秒，0-655350）", type: "number", default: 100 },
@@ -1135,7 +1163,12 @@ async function spriteSheetOp(text, p = {}) {
 }
 
 register({
-  id: "spriteSheet", cat: "image", name: "精灵图互转",
+  id: "spriteSheet",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"split"},
+  actionModes: [{"when":{"mode":"merge"},"verbs":{"run":"construct"}}],
+  tags: ["domain:analysis","data:image"], cat: "image", name: "精灵图互转",
   desc: "精灵图（等分网格）↔ 序列帧互转：拆帧把 N 列 × M 行网格图切成逐帧 PNG（行主序，frame_000 起）；合成把多帧（主输入首帧 + 追加行每行一个 dataURL）按每行列数拼网格，末行空位补透明。纯 JS PNG 全环境可用",
   params: [
     {

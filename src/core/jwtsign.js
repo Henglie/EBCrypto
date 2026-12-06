@@ -370,7 +370,7 @@ async function jwtVerifyRun(text, p = {}) {
 // 注册
 // ============================================================
 register({
-  id: "jwtSign", family: "jwt", familyLabel: "sign",
+  id: "jwtSign", metadataVersion: 1, actionKind: "signature", actionVerbs: {"run":"issue"}, actionModes: [{"when":{"alg":"None"},"actionKind":"signature","verbs":{"run":"construct"}}], tags: ["domain:cryptography","data:token"], family: "jwt", familyLabel: "sign",
   cat: "modern",
   name: "JWT 签发",
   desc: "JWT 签发（HS256/384/512 + RS256/384/512 + ES256/384/512 + None，RFC 7519/7518）",
@@ -387,7 +387,7 @@ register({
 });
 
 register({
-  id: "jwtVerify", family: "jwt", familyLabel: "verify",
+  id: "jwtVerify", metadataVersion: 1, actionKind: "signature", actionVerbs: {"run":"verify"}, tags: ["domain:cryptography","purpose:verification","data:token"], family: "jwt", familyLabel: "verify",
   cat: "modern",
   name: "JWT 验签",
   desc: "JWT 三段解析 + 重算签名比对（HS*/RS*/ES* + none），指出不匹配段",

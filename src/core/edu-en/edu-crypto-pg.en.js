@@ -15,13 +15,13 @@
 export default {
   // ============ crypto: Shamir's Secret Sharing ============
   shamir: {
-    what: 'Shamir\'s Secret Sharing (SSS) — split a secret into n shares such that any k shares can reconstruct it, while k-1 shares reveal nothing (information-theoretic security). Operates in $GF(2^{8})$ with polynomial $f(x) = s + a_1 x + a_2 x^2 + \\cdots + a_{k-1} x^{k-1}$.',
+    what: 'Shamir\'s Secret Sharing (SSS) — split a secret into n shares such that any k shares can reconstruct it, while k-1 shares reveal nothing (information-theoretic security). Operates in $\\mathrm{GF}(2^8)$ with polynomial $f(x) = s + a_1 x + a_2 x^2 + \\cdots + a_{k-1} x^{k-1}$.',
     principle:
-      'Adi Shamir\'s 1979 paper How to Share a Secret: the secret is encoded as the constant term of a degree-(k-1) polynomial over $GF(2^{8})$ with irreducible polynomial 0x11B (the AES field).\n' +
+      'Adi Shamir\'s 1979 paper How to Share a Secret: the secret is encoded as the constant term of a degree-(k-1) polynomial over $\\mathrm{GF}(2^8)$ with irreducible polynomial 0x11B (the AES field).\n' +
       '' +
       'Split (encode): For each secret byte s, generate a random polynomial f(x) = s + a1*x + a2*x^2 + ... + a_{k-1}*x^{k-1} with coefficients a_i drawn from crypto.getRandomValues. Evaluate at x = 1,2,...,n to produce n shares, each of the form xx:hex where xx is the x-coordinate in hex.\n' +
       '' +
-      'Combine (decode): Given at least k shares (x_i, y_i), use Lagrange interpolation to recover $f(0) = s$ for each byte position. All operations in $GF(2^{8})$ with multiplication via exp/log lookup tables and division via gfDiv(a,b) = gfMul(a, gfInv(b)).\n' +
+      'Combine (decode): Given at least k shares (x_i, y_i), use Lagrange interpolation to recover $f(0) = s$ for each byte position. All operations in $\\mathrm{GF}(2^8)$ with multiplication via exp/log lookup tables and division via gfDiv(a,b) = gfMul(a, gfInv(b)).\n' +
       '' +
       'Information-theoretically secure: fewer than k shares provide zero information about the secret, regardless of computational power. Used in HashiCorp Vault, HSM, and multi-party key management.\n',
     usage: 'Encode: Enter the secret text, set n (total shares, 2..255) and k (threshold, >= 2, <= n). Output is n lines of xx:hex shares. Decode: Paste >= k shares (lines in xx:hex format), click Decode. Lines starting with # are ignored. The x values must be hex bytes (01..ff), and all shares must be the same length.',
@@ -29,15 +29,15 @@ export default {
       { in: 'flag{s}', param: 'n=5, k=3', out: '# shamir k=3 n=5 (any 3 shares suffice)\n(this line + 5 hex shares: 01:..., 02:..., ..., 05:...)', desc: 'split the secret into 5 shares; outputs are randomized per run with crypto random coefficients — any 3 distinct shares will reconstruct flag{s} via Lagrange interpolation' },
     ],
     formulas: [
-      { tex: 'f(x) = s + a_1 x + a_2 x^2 + \\cdots + a_{k-1} x^{k-1} \\pmod{0x11B}', caption: 'Shamir polynomial over GF(2^8); s is the secret byte, a_i are random coefficients' },
-      { tex: 's = \\sum_{i=1}^k y_i \\cdot \\ell_i(0),\\quad \\ell_i(x) = \\prod_{j \\neq i} \\frac{x - x_j}{x_i - x_j}', caption: 'Lagrange interpolation at x=0 recovers the constant term' },
+      { tex: 'f(x) = s + a_1 x + a_2 x^2 + \\cdots + a_{k-1} x^{k-1} \\in \\mathrm{GF}(2^8)[x]', caption: 'Shamir polynomial over GF(2^8) (irreducible polynomial 0x11B); s is the secret byte, a_i are random coefficients' },
+      { tex: 's = \\sum_{i=1}^k y_i \\cdot \\ell_i(0),\\quad \\ell_i(x) = \\prod_{j \\neq i} (x - x_j)(x_i - x_j)^{-1} \\quad (\\text{in } \\mathrm{GF}(2^8))', caption: 'Lagrange interpolation over GF(2^8) using finite-field multiplicative inverses recovers f(0) = s' },
     ],
     tips: [
       'Each run of split produces different share values (random coefficients), but the same secret is always recoverable from any k of those shares.',
       'The first output line # shamir k=... n=... is a comment — decode ignores it automatically, so you can paste it verbatim.',
       'x coordinates are bytes (01..ff); share hex length is the same for all shares of a given secret. Mismatched lengths mean shares from different secrets.',
       'In CTF, if given a list of shares with a k value, just paste them into the decode input and click Decode.',
-      '$GF(2^{8})$ field: reduction polynomial 0x11B, generator 0x03. The same field as AES SubBytes, so the math is well-tested in hardware.',
+      '$\\mathrm{GF}(2^8)$ field: reduction polynomial 0x11B, generator 0x03. The same field as AES SubBytes, so the math is well-tested in hardware.',
     ],
     aka: [
       'shamir',
@@ -64,10 +64,10 @@ export default {
       'ECDSA signing: For message hash z, random nonce k, private key d: $r = (kG)_x \\bmod n$, $s = k^{-1}(z + r d) \\bmod n$.\n' +
       '' +
       'Attack: If two signatures reuse the same k (so r1 = r2 = r):\n' +
-      's1 = k^{-1}(z1 + r*d), s2 = k^{-1}(z2 + r*d)\n' +
-      'Subtracting: $s1 - s2 = k^{-1}(z1 - z2) \\bmod n$\n' +
-      '=> $k = (z1 - z2) \\cdot (s1 - s2)^{-1} \\bmod n$\n' +
-      'Back-substituting: $d = (s1 k - z1) \\cdot r^{-1} \\bmod n$\n' +
+      '$s_1 = k^{-1}(z_1 + r d) \\bmod n$, $s_2 = k^{-1}(z_2 + r d) \\bmod n$\n' +
+      'Subtracting: $s_1 - s_2 \\equiv k^{-1}(z_1 - z_2) \\pmod n$\n' +
+      '=> $k = (z_1 - z_2) \\cdot (s_1 - s_2)^{-1} \\bmod n$\n' +
+      'Back-substituting: $d = (s_1 k - z_1) \\cdot r^{-1} \\bmod n$\n' +
       '' +
       'ECDSA\'s s value has a low-s normalization ambiguity (both s and n-s are valid). This tool tries all 4 sign combinations. If the public key Qx/Qy is provided, it automatically verifies d*G = Q to pick the correct combination. Built-in curve parameters for secp256k1 and secp256r1.\n',
     usage: 'Enter anything in the input box (not directly used). Parameters: select the curve, provide r (common to both signatures), s1, s2, z1 (hash of message 1 as integer), z2 (hash of message 2 as integer). All values in decimal or 0x-hex. Optional: Qx/Qy for automatic verification and sign disambiguation.',
@@ -116,14 +116,14 @@ export default {
       'Use extended Euclidean algorithm to find y_p, y_q such that y_p*p + y_q*q = 1, then combine via CRT to get 4 roots.\n' +
       '' +
       'Four roots always exist. To disambiguate, this implementation appends two magic bytes 0xAB 0xCD to the plaintext before encryption. Decryption selects the root whose trailing bytes match the magic number.\n',
-    usage: 'Text mode: Enter text; the tool appends 0xAB 0xCD internally. Int mode: Enter a decimal integer m. Parameters: p and q (both primes \\equiv 3 \\pmod 4). Default demo primes: p=2147483647 ($2^{31}-1$), q=2305843009213693951 ($2^{61}-1$). Encode encrypts, decode decrypts.',
+    usage: 'Text mode: Enter text; the tool appends 0xAB 0xCD internally. Int mode: Enter a decimal integer m. Parameters: p and q (both primes $\\equiv 3 \\pmod 4$). Default demo primes: p=2147483647 ($2^{31}-1$), q=2305843009213693951 ($2^{61}-1$). Encode encrypts, decode decrypts.',
     examples: [
       { in: '42', param: 'inputMode=int, p=2147483647, q=2305843009213693951', out: 'c = m^2 mod n = 1764\nc (hex) = 0x6e4', desc: 'integer mode: 42^2 = 1764 which is less than n, so the ciphertext equals the square literally' },
       { in: 'Hello', param: 'inputMode=text', out: 'c = (large integer)\nc (hex) = 0x...', desc: 'text mode: plaintext + 0xAB 0xCD suffix converted to BigInt, then squared mod n; decode recovers Hello' },
     ],
     formulas: [
       { tex: 'c = m^2 \\bmod n,\\quad n = p \\cdot q,\\quad p \\equiv q \\equiv 3 \\pmod{4}', caption: 'Rabin encryption: squaring modulo n' },
-      { tex: 'm_p = c^{(p+1)/4} \\bmod p,\\quad m_q = c^{(q+1)/4} \\bmod q', caption: 'CRT square root extraction for Blum primes (p,q = 3 mod 4)' },
+      { tex: 'm_p = c^{(p+1)/4} \\bmod p,\\quad m_q = c^{(q+1)/4} \\bmod q', caption: 'CRT square root extraction for Blum primes ($p, q \\equiv 3 \\pmod{4}$)' },
     ],
     tips: [
       'Rabin encryption is deterministic (no randomness), making it vulnerable to chosen-plaintext attacks in pure form.',
@@ -200,7 +200,7 @@ export default {
     principle:
       'Structure: 32-round Feistel network on a 64-bit block split into two 32-bit halves (a1, a0).\n' +
       '' +
-      'Round function g[k](a): t$((a + k) \\bmod 2^{32}$) <<< 11. The t-transform splits the 32-bit word into 8 nibbles, passes each through one of 8 different 4-bit S-boxes (nibble 0 = lowest 4 bits), and recombines. S-box set: id-tc26-gost-28147-param-Z.\n' +
+      'Round function $g[k](a) = t((a + k) \\bmod 2^{32}) \\lll 11$. The t-transform splits the 32-bit word into 8 nibbles, passes each through one of 8 different 4-bit S-boxes (nibble 0 = lowest 4 bits), and recombines. S-box set: id-tc26-gost-28147-param-Z.\n' +
       '' +
       'Key schedule: The 256-bit key is split into 8 subkeys K1..K8 (each 32 bits). Rounds 1-24 use K1..K8 repeated 3 times. Rounds 25-32 use K8..K1 in reverse.\n' +
       '' +
@@ -210,7 +210,8 @@ export default {
       { in: 'fedcba9876543210', param: 'key=ffeeddccbbaa99887766554433221100f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff', out: '4ee901e5c2d8ca3d', desc: 'GOST R 34.12-2015 Appendix A.2 official test vector' },
     ],
     formulas: [
-      { tex: 'g[k](a) = t((a \\boxplus k) \\bmod 2^{32}) \\lll 11', caption: 'Magma round function: modular addition, table lookup, then 11-bit left rotation' },
+      { tex: '\\text{Feistel round: } L_{i+1}=R_i,\\ R_{i+1}=L_i \\oplus g[K_i](R_i)', caption: 'Magma Feistel round structure using 32-bit round subkey K_i' },
+      { tex: 'g[k](a) = t((a + k) \\bmod 2^{32}) \\lll 11', caption: 'Magma round function: modular addition, table lookup, then 11-bit left rotation' },
     ],
     tips: [
       'Magma/GOST uses 64-bit blocks (8 bytes). Plaintext/ciphertext must be multiples of 16 hex chars. ECB mode does not pad.',
@@ -294,7 +295,7 @@ export default {
       { in: '(empty)', param: 'variant=2-4, key=000102030405060708090a0b0c0d0e0f, inputMode=text', out: '结果 (小端 hex): 310e0edd47db6f72', desc: 'official test vector: key 0x00..0x0f with empty message produces canonical SipHash-2-4 output' },
     ],
     formulas: [
-      { tex: 'v_0 \\mathrel{+}= v_1;\\; v_1 \\lll= 13;\\; v_1 \\oplus= v_0;\\; v_0 \\lll= 32', caption: 'First column of a SipRound; 4 parallel ARX operations per round' },
+      { tex: 'v_0 \\leftarrow (v_0 + v_1) \\bmod 2^{64};\\; v_1 \\leftarrow v_1 \\lll 13;\\; v_1 \\mathrel{\\oplus}= v_0;\\; v_0 \\leftarrow v_0 \\lll 32', caption: 'First half of a SipRound; 4 parallel ARX operations per round over 64-bit words' },
     ],
     tips: [
       'SipHash-2-4 is the default and recommended variant. SipHash-1-3 for speed-critical non-crypto contexts only.',
@@ -329,7 +330,7 @@ export default {
       '2. For each of p blocks: B_i = ROMix(B_i, N) — memory-hard mixing\n' +
       '3. DK = PBKDF2-HMAC-SHA256(P, B, 1, dkLen) — final derivation\n' +
       '' +
-      'ROMix(N): The memory-hard core. Initialize V[0]=X, then for i=1..N: V[i]=X, X=BlockMix(X). Then for i=1..N: $j = \\mathrm{Integerify}(X) \\bmod N$, $X = \\mathrm{BlockMix}(X \\oplus V[j])$. Memory ~$128 r N$ bytes.\n' +
+      'ROMix(N): The memory-hard core. For $i = 0, \\dots, N-1$: $V[i] = X$, $X = \\mathrm{BlockMix}(X)$. Then for $i = 0, \\dots, N-1$: $j = \\mathrm{Integerify}(X) \\bmod N$, $X = \\mathrm{BlockMix}(X \\oplus V[j])$. Memory ~$128 r N$ bytes.\n' +
       '' +
       'BlockMix: Operates on 2r blocks of 64 bytes using Salsa20/8 core (1/4 of full Salsa20). Interleaves output for diffusion.\n' +
       '' +
@@ -339,7 +340,7 @@ export default {
       { in: 'password', param: 'passEnc=utf8, salt=NaCl, saltEnc=utf8, N=1024, r=8, p=16, dkLen=32', out: 'hex: fdbabe1c9d34...', desc: 'verified against Node.js crypto.scryptSync: password + NaCl salt, N=1024, p=16 produces deterministic 32-byte key' },
     ],
     formulas: [
-      { tex: '\\text{ROMix}(X, N):\\; V[i] = X,\\; X = \\text{BlockMix}(X)\\; \\text{for}\\; i=1..N,\\; \\text{then sequential random-access mixing}', caption: 'ROMix: memory-hard loop forcing attacker to store N blocks' },
+      { tex: '\\text{ROMix}(X, N):\\; V[i] = X,\\; X = \\text{BlockMix}(X)\\; \\text{for}\\; i=0,\\dots,N-1,\\; \\text{then sequential random-access mixing}', caption: 'ROMix: memory-hard loop forcing attacker to store N blocks' },
     ],
     tips: [
       'N dominates memory and CPU. Doubling N doubles memory. For CTF, start small (N=1024 or 16384).',
@@ -384,7 +385,7 @@ export default {
       { in: 'abc', param: 'inputMode=text, outLen=32', out: 'hex: 6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85', desc: 'BLAKE3 of abc produces the canonical 32-byte hash; multi-chunk tree boundary vectors also verified' },
     ],
     formulas: [
-      { tex: 'G(a,b,c,d,m_x,m_y):\\; a \\mathrel{+}= b + m_x;\\; d = (d \\oplus a) \\ggg 16;\\; c \\mathrel{+}= d;\\; b = (b \\oplus c) \\ggg 12', caption: 'BLAKE3 G-function (first half); completes with second message word and rotations 8,7' },
+      { tex: 'G(a,b,c,d,m_x,m_y):\\; a \\mathrel{+}= b + m_x;\\; d = (d \\oplus a) \\ggg 16;\\; c \\mathrel{+}= d;\\; b = (b \\oplus c) \\ggg 12;\\; a \\mathrel{+}= b + m_y;\\; d = (d \\oplus a) \\ggg 8;\\; c \\mathrel{+}= d;\\; b = (b \\oplus c) \\ggg 7', caption: 'Full BLAKE3 G-function (mod $2^{32}$ additions, XORs, and right rotations 16, 12, 8, 7)' },
     ],
     tips: [
       'BLAKE3 is an XOF: set outLen to produce any number of output bytes. Each length gives a different prefix, not just truncation.',
@@ -412,9 +413,9 @@ export default {
   },
   // ============ hash: Skein SHA-3 finalist hash ============
   skein: {
-    what: 'Skein — one of the five NIST SHA-3 finalists (Ferguson, Lucks, Schneier, et al., 2010). Built on its own Threefish tweakable block cipher in a Miyaguchi-Preneel construction, famed as the fastest finalist. Supports Skein-256/512/1024 states (32/64/128-byte blocks) with 224–1024-bit outputs.',
+    what: 'Skein — one of the five NIST SHA-3 finalists (Ferguson, Lucks, Schneier, et al., 2010). Built on its own Threefish tweakable block cipher in a Matyas-Meyer-Oseas UBI construction, famed as the fastest finalist. Supports Skein-256/512/1024 states (32/64/128-byte blocks) with 224–1024-bit outputs.',
     principle:
-      "Skein's compression function IS Threefish: the chaining value X (e.g. 8 64-bit words) acts as the key, the message block M_i as the plaintext, and a tweak ([T0,T1] = byte counter + block type / first / final flags) as the tweak value; encrypt, then XOR the plaintext back (Miyaguchi-Preneel):\n\n" +
+      "Skein's compression function IS Threefish: the chaining value X (e.g. 8 64-bit words) acts as the key, the message block M_i as the plaintext, and a tweak ([T0,T1] = byte counter + block type / first / final flags) as the tweak value; encrypt, then XOR the plaintext back (Matyas-Meyer-Oseas UBI):\n\n" +
       '$$X_i = \\mathrm{Threefish}_{X_{i-1},\\,T_0,T_1}(M_i) \\oplus M_i$$\n\n' +
       'The block-type field (MSG/OUT/CFG) and FINAL/FIRST flags live in the high bits of the tweak. The output stage reuses the same compression in counter mode to produce the digest block by block.',
     usage: 'Pick a variant (state-output bits, e.g. Skein-512-512) and inputMode text/hex. Enter the message, get the hex digest. In CTFs, a long hash that is neither MD5-family nor SHA-family may be Skein.',
@@ -423,13 +424,13 @@ export default {
       { in: 'abc', param: 'variant=512-512, inputMode=text', out: '8f5dd9ec798152668e35129496b029a960c9a9b88662f7f9482f110b31f9f93893ecfb25c009baad9e46737197d5630379816a886aa05526d3a70df272d96e75', desc: 'Skein-512-512 of abc, matches C reference oracle' },
     ],
     formulas: [
-      { tex: 'X_i = \\mathrm{Threefish}_{X_{i-1},T_0,T_1}(M_i) \\oplus M_i', caption: 'Skein Miyaguchi-Preneel compression (Threefish as the block cipher)' },
+      { tex: 'X_i = \\mathrm{Threefish}_{X_{i-1},T_0,T_1}(M_i) \\oplus M_i', caption: 'Skein UBI compression (Matyas-Meyer-Oseas with Threefish)' },
     ],
     tips: [
       'Skein and Threefish share one core: Threefish is the block cipher, Skein is the Merkle-Damgard shell plus counter-mode output.',
       'Of the SHA-3 finalists (Keccak/Blake/Skein/Grøstl/JH), Skein was fastest; Keccak ultimately won.',
       'The tweak block-type field is Skein\'s signature: CFG/KEY/MSG/OUT phases, enabling tree hashing and MAC natively.',
-      'Same Miyaguchi-Preneel family as Whirlpool, but Whirlpool uses an AES-style cipher and Skein uses Threefish — not interchangeable.',
+      'Related to Whirlpool\'s Miyaguchi-Preneel family, Skein uses a Matyas-Meyer-Oseas UBI mode with Threefish rather than an AES-style cipher — not interchangeable.',
     ],
     aka: [
       'skein',
@@ -469,7 +470,7 @@ export default {
       '' +
       'Key schedule: K^0 = H, K^r = rho[c^r](K^{r-1}) with round constants from S-box.\n' +
       '' +
-      'Padding: Append 0x80, zeros to length $= 32 \\bmod 64$, then 256-bit big-endian bit-length.\n' +
+      'Padding: Append 0x80, zeros to length $\\equiv 32 \\pmod{64}$, then 256-bit big-endian bit-length.\n' +
       '' +
       'Self-check: S-box must be a valid permutation; empty and abc hashes match ISO vectors.\n',
     usage: 'Enter input text (UTF-8) or hex bytes. Output is fixed 512-bit (128 hex char) digest. No parameters. One-way, irreversible. All 8 ISO test vectors verified (empty, a, abc, message digest, alphabet strings, quick brown fox, 1 million a\'s).',
@@ -510,13 +511,13 @@ export default {
     what: 'Streebog — Russian federal standard hash (GOST R 34.11-2012, RFC 6986), 512-bit output (256-bit truncation), Merkle-Damgård + 12-round compression, common in Russian CTF and Xinchuang exams.',
     principle:
       'Streebog is a 512-bit-output hash built on an internal 512-bit block cipher E:\n\n' +
-      'Compression: $g_N(h,m) = E_{LPS(h\\oplus N)}(m) \\oplus h \\oplus m$\n' +
+      'Compression: $g_N(h,m) = E_{\\mathrm{LPS}(h\\oplus N)}(m) \\oplus h \\oplus m$\n' +
       'The previous state h XOR counter N passes through LPS to derive key K; K encrypts message block m (E = 12 rounds of LPSX), then XOR back h and m (Miyaguchi-Preneel style).\n\n' +
       'Round transform LPS:\n' +
       '1. S — bytewise Pi substitution box (256 entries)\n' +
       '2. P — 64 bytes transposed as 8×8 matrix\n' +
-      '3. L — each 64-bit word through $GF(2)$ linear transform matrix A ($2^{64}$ diffusion)\n\n' +
-      'Key schedule: $K_{i+1} = LPS(K_i \\oplus C_i)$, 12 iteration constants C from golden-ratio bits.\n\n' +
+      '3. L — each 64-bit word through $\\mathrm{GF}(2)$ linear transform matrix A ($2^{64}$ diffusion)\n\n' +
+      'Key schedule: $K_{i+1} = \\mathrm{LPS}(K_i \\oplus C_i)$, with 12 fixed 512-bit round constants $C_i$ specified in RFC 6986 §7.3.\n\n' +
       'Message is compressed in 512-bit blocks right-to-left; final block padded $0^*||1||M$ with length encoding; then two more rounds over N and the checksum (sum of message blocks). 256-bit output takes the high 256 bits, with a different IV.\n\n' +
       'All RFC 6986 §10 official vectors (M1/M2 × 512/256-bit) pass.',
     usage:
@@ -525,7 +526,7 @@ export default {
       { in: '323130393837363534333231303938373635343332313039383736353433323130393837363534333231303938373635343332313039383736353433323130', param: 'len=512', out: '486f64c1917879417fef082b3381a4e2...(128 hex)', desc: 'RFC 6986 §10.1.1 official vector, 504-bit message' },
     ],
     formulas: [
-      { tex: 'g_N(h,m) = E_{LPS(h\\oplus N)}(m) \\oplus h \\oplus m', caption: 'Streebog compression: LPS-derived key encrypts message block, XOR back h and m' },
+      { tex: 'g_N(h,m) = E_{\\mathrm{LPS}(h\\oplus N)}(m) \\oplus h \\oplus m', caption: 'Streebog compression: LPS-derived key encrypts message block, XOR back h and m' },
     ],
     tips: [
       'Streebog is the Russian standard hash (equivalent of China\'s SM3); common in Russian CTF (RACTF) and Xinchuang exams.',
@@ -568,7 +569,7 @@ export default {
       { in: '00000000000000000000000000000000', param: 'keyBits=128, key=80000000000000000000000000000000', out: 'b3e2ad5608ac1b6733a7cb4fdf8f9952', desc: 'MARS-128 official vector (Crypto++ marsval.dat: key=8000.., pt=0)' },
     ],
     formulas: [
-      { tex: 'r = ((a \\lll 13) \\cdot k_2) \\lll 5;\\quad c \\mathrel{+}= m \\lll (r \\bmod 32);\\quad b \\mathrel{+}= l \\lll (r \\bmod 32)', caption: 'MARS cryptographic core CORE: multiply-high + variable rotation' },
+      { tex: 'r = ((a \\lll 13) \\cdot k_2) \\lll 5;\\quad c \\mathrel{+}= m \\lll (r \\bmod 32);\\quad r\' = r \\lll 5;\\quad b \\mathrel{+}= l \\lll (r\' \\bmod 32)', caption: 'MARS cryptographic core CORE: multiply-high + variable rotation' },
     ],
     tips: [
       'MARS key may be 128/192/256 bits; block stays 128.',
@@ -598,7 +599,7 @@ export default {
       { in: '0000000000000000', param: 'key=80000000000000000000', out: '7a00e49441461f5a', desc: 'NIST SP800-17 Table 6 official vector (key=8000.., pt=0)' },
     ],
     formulas: [
-      { tex: 'G_k(w):\\ g_3 = F[g_2 \\oplus kv_0] \\oplus g_1;\\ g_6 = F[g_5 \\oplus kv_3] \\oplus g_4', caption: 'Skipjack G permutation: 4 F-table steps (kv = rotating 4 key bytes)' },
+      { tex: 'G_k(w):\\quad g_{j+2} = F[g_{j+1} \\oplus kv_{j-1}] \\oplus g_j \\quad (j = 1,2,3,4)', caption: 'Skipjack G permutation: 4-round Feistel over F-table with 4 rotating key bytes' },
     ],
     tips: [
       'Skipjack key is fixed 80-bit (20 hex); length cannot change.',
@@ -626,7 +627,7 @@ export default {
       { in: '00000000000000000000000000000000', param: 'size=256, key=00000000000000000000000000000000, tweak=00000000000000000000000000000000', out: '84da2a1f8beaee947066ae3e3103f1ad536db1f4a1192495116b9f3ce6133fd8', desc: 'Threefish-256 all-zero key/tweak/pt official vector (Crypto++ threefish.txt)' },
     ],
     formulas: [
-      { tex: 'y_0 = x_0 + x_1;\\quad y_1 = (x_1 \\lll R) \\oplus y_0', caption: 'Threefish MIX: add + rotate-XOR' },
+      { tex: 'y_0 = (x_0 + x_1) \\bmod 2^{64};\\quad y_1 = (x_1 \\lll R) \\oplus y_0', caption: 'Threefish MIX: 64-bit modular addition + rotate-XOR' },
     ],
     tips: [
       'Threefish-256 block = 4 words (32 hex); 512 = 8 words (64 hex); 1024 = 16 words (128 hex); input must be whole blocks.',
@@ -712,13 +713,13 @@ export default {
       { in: 'abc', param: 'variant=512, inputMode=text', out: 'a05eab9c641cb901107d9880bcdf0eedb19b0073188896365921bd200225d9176cf136e7af90d67bdb05dfa3037e48b757d23a905b2270db67255b9eca982973', desc: 'JH-512 of abc, matches C oracle' },
     ],
     formulas: [
-      { tex: "H' = H \\oplus \\mathrm{E8}(H \\oplus M)", caption: 'JH compression: XOR message into first half, then apply E8 bijection' },
+      { tex: "H' = \\mathrm{E8}\\big(H \\oplus (M \\| 0^{512})\\big) \\oplus (0^{512} \\| M)", caption: 'JH F8 compression: XOR 512-bit message into first half, apply E8 bijection, then XOR into second half' },
     ],
     tips: [
       'JH is from the same generation as Keccak: one of the five SHA-3 finalists (Keccak/Blake/Skein/Grøstl/JH); Keccak ultimately won.',
       'Bitslice is JH\'s signature: the S-box is expressed as bitwise logic gates, SIMD-friendly, with very fast Intel implementations.',
       'E8 round constants also drive the S-box selection bits (cc0/cc1) — the constants are part of the "key".',
-      'JH-224 outputs only 28 bytes — 4 bytes fewer than SHA-224, aimed at low-resource environments.',
+      'JH-224 outputs 28 bytes (matching SHA-224 and 4 bytes shorter than SHA-256), aimed at low-resource environments.',
     ],
     aka: [
       'jh',
@@ -757,6 +758,9 @@ export default {
     usage: 'Enter input as UTF-8 text or hex bytes. Set number of output bytes (1..32, default 8). Output shown in hex and as decimal byte values. No key or additional parameters needed.',
     examples: [
       { in: 'abc', param: 'inputMode=text, bytes=8', out: '摘要 (hex): ac15d50e7b8c50f7', desc: 'Pearson 8-byte hash of abc using Wikipedia reference permutation table' },
+    ],
+    formulas: [
+      { tex: 'h \\leftarrow T[h \\oplus c]\\quad\\text{for each byte }c', caption: 'Pearson single-byte permutation lookup step' },
     ],
     tips: [
       'Pearson is not cryptographic — the output space is small and collisions are trivial to find.',
@@ -799,7 +803,7 @@ export default {
       { in: '(5 consecutive outputs from xorshift32 with seed 123456789)', param: 'variant=xorshift32, radix=dec, count=3', out: '恢复初始种子 = 123456789\n一致性自检: pass\n预测后续 3 个输出', desc: 'from 5 consecutive outputs, recovers seed=123456789 and correctly predicts the next 3 values' },
     ],
     formulas: [
-      { tex: 'x \\oplus= x \\ll 13;\\; x \\oplus= x \\gg 17;\\; x \\oplus= x \\ll 5', caption: 'xorshift32 triple: three XOR-shift operations produce the next state' },
+      { tex: 'x \\mathrel{\\oplus}= x \\ll 13;\\; x \\mathrel{\\oplus}= x \\gg 17;\\; x \\mathrel{\\oplus}= x \\ll 5', caption: 'xorshift32 triple: three XOR-shift operations produce the next state' },
     ],
     tips: [
       'For xorshift32/64, 1 output gives the current state. More outputs enable consistency verification.',
@@ -845,6 +849,9 @@ export default {
     examples: [
       { in: 'ABC', param: 'width=128', out: 'klm', desc: 'ABC encodes to klm: A(65)+42=107=k, B(66)+42=108=l, C(67)+42=109=m; all printable, no escaping needed' },
     ],
+    formulas: [
+      { tex: 'c_i = (b_i + 42) \\bmod 256', caption: 'yEnc base byte shift: +42 mod 256 before critical-byte escaping' },
+    ],
     tips: [
       'yEnc is a binary-to-text encoding like Base64 but specialized for Usenet with ~2% overhead vs Base64\'s ~33%.',
       'Line width can be set; CRLF line endings are added automatically.',
@@ -875,7 +882,7 @@ export default {
     principle:
       'BinHex 4.0 encodes a Macintosh file\'s resource fork, data fork, and metadata into ASCII for text-only channels.\n' +
       '' +
-      '6-bit encoding table (64 chars): !"#$%&\'()*+,-012345689@ABCDEFGHIJKLMNPQRSTUVXYZ[`abcdefhijklmpqr — deliberately missing 7, O, W, g, n, o to avoid visual ambiguity.\n' +
+      '6-bit encoding table (64 chars) — deliberately missing 7, O, W, g, n, o to avoid visual ambiguity:\n\n~~~text\n!"#$%&\'()*+,-012345689@ABCDEFGHIJKLMNPQRSTUVXYZ[`abcdefhijklmpqr\n~~~\n\n' +
       '' +
       'RLE90 compression: Marker byte 0x90. <c> 0x90 <n> means repeat byte c n times. Literal 0x90 is 0x90 0x00.\n' +
       '' +
@@ -887,6 +894,9 @@ export default {
     usage: 'Encode: Enter UTF-8 text (becomes data fork). Set filename (default file.txt). Type/creator = TEXT/CTFB. Resource fork empty. Decode: Paste BinHex document. Extracts filename, type, creator, data fork with all 3 CRC verifications.',
     examples: [
       { in: 'Hello', param: 'filename=file.txt', out: '(This file must be converted with BinHex 4.0)\n\n:(6-bit encoded data):', desc: 'encodes Hello as a complete BinHex 4.0 document with header line, colon-delimited 6-bit body, and CRC checksums' },
+    ],
+    formulas: [
+      { tex: '\\text{ch}(n) = \\mathrm{ALPHABET}[n],\\quad n \\in \\{0, 1, \\dots, 63\\}', caption: 'BinHex 4.0 6-bit alphabet table lookup' },
     ],
     tips: [
       'BinHex 4.0 is Mac-specific. Telltale sign: the (This file must be converted with BinHex 4.0) header line.',
@@ -1055,11 +1065,11 @@ export default {
     principle:
       'Serpent is a 128-bit SPN block cipher with 32 rounds and 128/192/256-bit keys.\n\n' +
       'Round structure:\n' +
-      '1. XOR with a 32-bit round key\n' +
+      '1. XOR with a 128-bit round key\n' +
       '2. One of eight 4×4 S-boxes (bit-sliced lookup, cycling S0..S7)\n' +
       '3. Linear transform: fixed bit permutation + left rotations (13/3, 1/7, 5/22)\n\n' +
       'The final round (32nd) skips the linear transform, using only S-box + XOR.\n\n' +
-      'Key schedule: pad key with a 1 bit to 256 bits → 8×32-bit words → affine recurrence $w_i = rol(w_{i-8}\\oplus w_{i-5}\\oplus w_{i-3}\\oplus w_{i-1}\\oplus 0x9E3779B9\\oplus(i-8), 11)$ producing 132 pre-keys → apply reversed-order S-boxes to get 33 round keys.\n\n' +
+      'Key schedule: pad key with a 1 bit to 256 bits → 8×32-bit words → affine recurrence $w_i = \\mathrm{rol}(w_{i-8}\\oplus w_{i-5}\\oplus w_{i-3}\\oplus w_{i-1}\\oplus \\mathrm{0x9E3779B9}\\oplus(i-8), 11)$ producing 132 pre-keys → apply reversed-order S-boxes to get 33 round keys.\n\n' +
       'All 514 NESSIE official test vectors (128/192/256-bit keys) pass.',
     usage:
       'key: 128/192/256-bit hex (32/48/64 chars).\n' +
@@ -1068,7 +1078,7 @@ export default {
       { in: '00000000000000000000000000000000', param: 'key=80000000000000000000000000000000', out: '264e5481eff42a4606abda06c0bfda3d(hex)', desc: 'NESSIE test vector, 128-bit key encryption ✓' },
     ],
     formulas: [
-      { tex: '\\text{round: } X = S_{r\\%8}(X \\oplus K_r),\\quad X = L(X)', caption: 'Serpent round: XOR round key, bit-sliced S-box, linear transform L' },
+      { tex: '\\text{round: } X = S_{r \\bmod 8}(X \\oplus K_r),\\quad X = L(X)', caption: 'Serpent round: XOR round key, bit-sliced S-box, linear transform L' },
     ],
     tips: [
       'Serpent was the AES runner-up with an ultra-conservative 32-round design; occasionally appears in CTF.',

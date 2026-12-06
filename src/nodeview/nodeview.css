@@ -1,34 +1,24 @@
-/*
- * nodeview.css — 节点画布外观（T952 候选）。
- *
- * 约定：
- *   1. 颜色一律走主题变量（--primary / --surface-* / --on-surface* / --outline* / --error），
- *      缺变量时回落到 CSS 系统色（Canvas / CanvasText / GrayText / Highlight），不写死色值；
- *      demo 直接引用现用 src/ui/theme.css，因此候选落地到产品里不会换色。
- *   2. 尺寸令牌 --nv-head-h / --nv-row-h 必须与 canvasModel.js 的 GEO 常量一致。
- *   3. 布局用逻辑属性（inset-inline-*、margin-inline-start），RTL 自动翻转。
- *   4. 节点是真实 DOM 文本，不加 user-select:none 到正文，正文可选中。
- */
+/* Native node workspace module. Graph execution, editing and persistence use explicit contracts. */
 
 .nv-canvas {
   --nv-head-h: 30px;
   --nv-row-h: 22px;
-  --nv-edge: color-mix(in srgb, var(--outline, GrayText) 72%, transparent);
+  --nv-edge: color-mix(in srgb, var(--outline, GrayText) 68%, transparent);
   --nv-edge-hi: var(--primary, Highlight);
   --nv-surface-node: var(--surface-1, Canvas);
-  --nv-surface-head: color-mix(in srgb, var(--surface-2, Canvas) 72%, transparent);
-  --nv-surface-group: color-mix(in srgb, var(--surface-3, Canvas) 46%, transparent);
-  --nv-border: var(--outline-var, color-mix(in srgb, CanvasText 26%, transparent));
+  --nv-surface-head: var(--surface-2, Canvas);
+  --nv-surface-group: color-mix(in srgb, var(--surface-2, Canvas) 44%, transparent);
+  --nv-border: var(--outline-var, color-mix(in srgb, CanvasText 22%, transparent));
   --nv-fg: var(--on-surface, CanvasText);
-  --nv-fg-dim: var(--on-surface-var, color-mix(in srgb, CanvasText 72%, transparent));
+  --nv-fg-dim: var(--on-surface-var, color-mix(in srgb, CanvasText 68%, transparent));
   --nv-accent: var(--primary, Highlight);
   --nv-accent-fg: var(--on-primary, HighlightText);
   --nv-danger: var(--error, Mark);
-  --nv-radius: var(--r-md, 12px);
-  --nv-radius-sm: var(--r-sm, 8px);
-  --nv-shadow: var(--el-2, 0 2px 6px color-mix(in srgb, CanvasText 22%, transparent));
-  --nv-dur: var(--dur-short, 150ms);
-  --nv-ease: var(--ease, ease);
+  --nv-radius: var(--r-lg, 10px);
+  --nv-radius-sm: var(--r-md, 8px);
+  --nv-shadow: var(--el-2, 0 4px 16px color-mix(in srgb, CanvasText 14%, transparent));
+  --nv-dur: var(--dur-short, 140ms);
+  --nv-ease: var(--ease, cubic-bezier(0.22, 1, 0.36, 1));
 
   position: relative;
   width: 100%;
@@ -38,7 +28,7 @@
   background: var(--surface, Canvas);
   color: var(--nv-fg);
   font-family: var(--font, system-ui, sans-serif);
-  font-size: var(--fs-sm, 13px);
+  font-size: 13px;
   border-radius: var(--nv-radius);
   isolation: isolate;
 }
@@ -47,11 +37,12 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
+  contain: layout style paint;
   touch-action: none;
   outline: none;
   cursor: default;
   background-image: radial-gradient(circle at 1px 1px,
-      color-mix(in srgb, var(--outline-var, GrayText) 62%, transparent) 1px,
+      color-mix(in srgb, var(--outline-var, GrayText) 48%, transparent) 1px,
       transparent 0);
   background-size: 24px 24px;
   background-position: 0 0;
@@ -150,27 +141,42 @@
   border: 1px solid var(--nv-border);
   border-radius: var(--nv-radius);
   color: var(--nv-fg);
-  font-size: var(--fs-xs, 12px);
+  font-size: 13px;
   line-height: 1.25;
   cursor: default;
   user-select: none;
   contain: layout style;
   pointer-events: auto;
-  box-shadow: var(--nv-shadow);
+  box-shadow: none;
+  transition: border-color var(--nv-dur) var(--nv-ease), box-shadow var(--nv-dur) var(--nv-ease);
 }
-.nv-node:hover { border-color: color-mix(in srgb, var(--nv-accent) 55%, var(--nv-border)); }
+.nv-node:hover { border-color: color-mix(in srgb, var(--nv-accent) 50%, var(--nv-border)); }
 .nv-node:focus-visible {
   outline: 2px solid var(--nv-accent);
   outline-offset: 2px;
 }
 .nv-node.is-selected {
-  outline: 2px solid var(--nv-accent);
-  outline-offset: 1px;
+  outline: 0;
   border-color: var(--nv-accent);
+  box-shadow: 0 0 0 1.5px var(--nv-accent);
+}
+/* 阻止全局 tgCardPop 动画覆盖节点 translate3d 坐标，确保直接拖拽与 120Hz 定位零抖动 */
+html .nv-canvas .nv-node {
+  animation: none !important;
 }
 .nv-canvas.is-dragging .nv-node { cursor: grabbing; }
-/* 拖动中的选中节点单独成层：避免整块 300 节点层因一次 transform 变化重绘 */
-.nv-canvas.is-dragging .nv-node.is-selected { will-change: transform; }
+/* 拖动/平移期间彻底关闭过渡并移除阴影模糊光栅开销 */
+.nv-canvas.is-dragging .nv-node,
+.nv-canvas.is-panning .nv-node,
+.nv-canvas.is-dragging .nv-edge-line,
+.nv-canvas.is-panning .nv-edge-line {
+  transition: none !important;
+}
+/* 拖动中的选中节点单独成层：避免整块节点层因一次 transform 变化重绘 */
+.nv-canvas.is-dragging .nv-node.is-selected {
+  will-change: transform;
+  box-shadow: 0 0 0 1.5px var(--nv-accent);
+}
 .nv-node.is-disabled {
   opacity: .55;
   border-style: dashed;
@@ -204,7 +210,7 @@
   justify-content: center;
   padding: 0;
   border: 0;
-  border-radius: var(--r-full, 999px);
+  border-radius: var(--r-xs);
   background: transparent;
   color: var(--nv-fg-dim);
   cursor: pointer;
@@ -224,6 +230,7 @@
 .nv-node-title {
   flex: 1 1 auto;
   min-width: 0;
+  font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -231,9 +238,8 @@
 }
 .nv-node-dir {
   flex: 0 0 auto;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--nv-fg-dim);
-  letter-spacing: .02em;
 }
 
 .nv-body {
@@ -266,8 +272,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--nv-fg-dim);
-  font-family: var(--mono, ui-monospace, monospace);
-  font-size: 10.5px;
+  font-family: var(--font, system-ui, sans-serif);
+  font-size: 12px;
+  font-weight: 400;
 }
 .nv-port-row:has(.nv-port[data-required]) .nv-port-label { color: var(--nv-fg); }
 
@@ -285,7 +292,7 @@
   justify-content: center;
   border: 0;
   background: transparent;
-  border-radius: var(--r-full, 999px);
+  border-radius: 50%;
   cursor: crosshair;
   z-index: 2;
 }
@@ -336,7 +343,7 @@
   align-items: center;
   padding-inline: 10px;
   font-weight: 600;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--warning-text, var(--nv-fg));
   border-bottom: 1px solid color-mix(in srgb, var(--warning, Mark) 26%, transparent);
 }
@@ -370,7 +377,7 @@
   align-items: center;
   padding-inline: 10px;
   cursor: grab;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--nv-fg-dim);
   border-bottom: 1px solid color-mix(in srgb, var(--nv-border) 60%, transparent);
@@ -432,9 +439,9 @@
   align-items: center;
   gap: 2px;
   padding: 3px;
-  background: color-mix(in srgb, var(--surface-2, Canvas) 92%, transparent);
-  border: 1px solid var(--nv-border);
-  border-radius: var(--r-full, 999px);
+  background: color-mix(in srgb, var(--surface-1, Canvas) 94%, transparent);
+  border: 1px solid var(--line-subtle, var(--nv-border));
+  border-radius: var(--r-md);
   box-shadow: var(--nv-shadow);
 }
 .nv-zoom-btn {
@@ -445,26 +452,26 @@
   align-items: center;
   justify-content: center;
   border: 0;
-  border-radius: var(--r-full, 999px);
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--nv-fg);
   font: inherit;
-  font-size: var(--fs-sm, 13px);
+  font-size: 13px;
   cursor: pointer;
 }
-.nv-zoom-btn:hover { background: color-mix(in srgb, var(--nv-accent) 16%, transparent); }
+.nv-zoom-btn:hover { background: color-mix(in srgb, var(--nv-accent) 14%, transparent); }
 .nv-zoom-btn:focus-visible { outline: 2px solid var(--nv-accent); outline-offset: 1px; }
-.nv-zoom-btn-text { font-size: 15px; }
-[data-nv-zoom-label] { min-width: 42px; text-align: center; font-variant-numeric: tabular-nums; }
+.nv-zoom-btn-text { font-size: 13px; }
+[data-nv-zoom-label] { min-width: 42px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
 
 .nv-minimap {
-  width: 176px;
-  height: 112px;
+  width: 156px;
+  height: 96px;
   padding: 4px;
   box-sizing: border-box;
-  background: color-mix(in srgb, var(--surface-2, Canvas) 90%, transparent);
-  border: 1px solid var(--nv-border);
-  border-radius: var(--nv-radius-sm);
+  background: color-mix(in srgb, var(--surface-1, Canvas) 94%, transparent);
+  border: 1px solid var(--line-subtle, var(--nv-border));
+  border-radius: var(--r-md);
   box-shadow: var(--nv-shadow);
   cursor: crosshair;
   touch-action: none;
@@ -496,45 +503,38 @@
   z-index: 8;
   max-width: 240px;
   padding: 6px 10px;
-  font-size: var(--fs-xs, 12px);
+  font-size: 12px;
   line-height: 1.4;
   color: var(--nv-fg);
-  background: var(--surface-4, Canvas);
+  background: var(--surface-1, Canvas);
   border: 1px solid var(--nv-danger);
-  border-radius: var(--nv-radius-sm);
+  border-radius: var(--r-md);
   box-shadow: var(--nv-shadow);
   pointer-events: none;
 }
 .nv-hint {
   position: absolute;
-  inset-block-end: 10px;
-  inset-inline-start: 12px;
-  z-index: 5;
-  max-width: 46ch;
+  width: 1px;
+  height: 1px;
   margin: 0;
-  padding: 4px 10px;
-  font-size: 11px;
-  color: var(--nv-fg-dim);
-  background: color-mix(in srgb, var(--surface-2, Canvas) 88%, transparent);
-  border-radius: var(--r-full, 999px);
-  border: 1px solid color-mix(in srgb, var(--nv-border) 70%, transparent);
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
   pointer-events: none;
 }
 
 /* ---------------------------------------------------------------- 窄屏 */
 
 @media (max-width: 520px) {
-  .nv-minimap { width: 104px; height: 72px; }
-  .nv-hint { display: none; }
+  .nv-minimap { width: 104px; height: 68px; }
   .nv-zoom-btn { min-width: 26px; height: 26px; padding: 0 6px; }
-  [data-nv-zoom-label] { min-width: 34px; font-size: 11px; }
+  [data-nv-zoom-label] { min-width: 34px; font-size: 12px; }
   .nv-hud { inset-block-end: 6px; inset-inline-end: 6px; gap: 4px; }
 }
 
 @media (max-width: 400px) {
-  .nv-minimap { width: 88px; height: 60px; }
-  .nv-node { font-size: 11px; }
-  .nv-port-label { font-size: 10px; }
+  .nv-minimap { width: 88px; height: 58px; }
 }
 
 /* ---------------------------------------------------------------- 动效 */

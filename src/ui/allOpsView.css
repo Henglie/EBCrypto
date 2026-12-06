@@ -11,7 +11,7 @@
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-4);
+  gap: var(--sp-3);
 }
 
 .allops-head {
@@ -59,11 +59,11 @@
   align-items: center;
   gap: var(--sp-2);
   padding-inline: var(--sp-3);
-  background: var(--field-bg);
-  border: 1px solid var(--outline-var);
-  border-radius: var(--r-full);
+  background: var(--surface-2);
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
   color: var(--on-surface-var);
-  transition: border-color var(--dur-short) var(--ease), background var(--dur-short) var(--ease);
+  transition: border-color var(--dur-short) var(--ease), background-color var(--dur-short) var(--ease);
 }
 
 .allops-search:focus-within {
@@ -103,17 +103,17 @@
   flex: none;
   height: 28px;
   padding-inline: var(--sp-3);
-  border: 1px solid var(--outline-var);
-  border-radius: var(--r-full);
-  background: transparent;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
   color: var(--on-surface-var);
   font-size: var(--fs-xs);
-  transition: background var(--dur-short) var(--ease), color var(--dur-short) var(--ease);
+  transition: background-color var(--dur-short) var(--ease), color var(--dur-short) var(--ease);
 }
 
 .allops-clear:hover:not(:disabled),
 .allops-clear:focus-visible {
-  background: var(--surface-hi);
+  background: var(--surface-3);
   color: var(--on-surface);
 }
 
@@ -140,8 +140,8 @@
 
 .allops-section {
   background: var(--surface-1);
-  border: 1px solid var(--outline-var);
-  border-radius: var(--r-md);
+  border: 0;
+  border-radius: var(--r-lg);
   overflow: hidden;
 }
 
@@ -191,7 +191,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--r-full);
+  border-radius: var(--r-xs);
   background: var(--surface-3);
   color: var(--on-surface-var);
   font-size: 12px;
@@ -203,7 +203,7 @@
   grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
   gap: 8px;
   padding: 10px;
-  border-top: 1px solid var(--outline-var);
+  border-top: 0;
   background: var(--surface-1);
 }
 
@@ -218,18 +218,17 @@
   flex-direction: column;
   gap: 2px;
   padding: 8px 10px;
-  background: var(--surface-2);
-  border: 1px solid var(--outline-var);
-  border-radius: 10px;
+  background: var(--surface);
+  border: 0;
+  border-radius: var(--r-md);
   color: var(--on-surface);
   text-decoration: none;
   overflow: hidden;
-  transition: background var(--dur-short) var(--ease), border-color var(--dur-short) var(--ease);
+  transition: background-color var(--dur-short) var(--ease);
 }
 
 .allops-card:hover {
-  background: var(--surface-3);
-  border-color: var(--outline);
+  background: var(--surface-2);
   color: var(--on-surface);
 }
 
@@ -265,8 +264,8 @@
   padding-inline: 6px;
   display: inline-flex;
   align-items: center;
-  border-radius: var(--r-full);
-  border: 1px solid currentColor;
+  border-radius: var(--r-xs);
+  border: 0;
   font-size: 10px;
   line-height: 1;
   white-space: nowrap;
@@ -336,7 +335,7 @@
   flex: none;
   width: 5px;
   height: 5px;
-  border-radius: var(--r-full);
+  border-radius: 50%;
   background: var(--outline);
 }
 

@@ -627,7 +627,11 @@ function gost94Hash(msg, sboxName) {
 const INPUT_PARAM = { key: "inputType", label: "输入编码", type: "select", default: "text", options: ["text", "hex"] };
 
 register({
-  id: "md6", cat: "hash", name: "MD6", family: "md", familyLabel: "MD6",
+  id: "md6",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "MD6", family: "md", familyLabel: "MD6",
   acceptsBytes: true,
   desc: "MD6 哈希（Rivest 2008 NIST SHA-3 提案，未终选无 RFC 终稿；Merkle 树结构，默认 256 位）",
   params: [
@@ -644,7 +648,11 @@ register({
 });
 
 register({
-  id: "snefru", cat: "hash", name: "Snefru",
+  id: "snefru",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "Snefru",
   acceptsBytes: true,
   desc: "Snefru 哈希（Merkle 1990，Snefru 2.5a；Size 32-480（step 32）与 Rounds 2/4/8 与 CyberChef 对齐；默认 256/8 保持项目旧输出）",
   params: [
@@ -661,7 +669,11 @@ register({
 });
 
 register({
-  id: "sha0", cat: "hash", name: "SHA-0", family: "sha", familyLabel: "SHA-0",
+  id: "sha0",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "SHA-0", family: "sha", familyLabel: "SHA-0",
   acceptsBytes: true,
   desc: "SHA-0（FIPS 180 原版 1993，被 SHA-1/FIPS 180-1 替换，仅历史兼容；与 SHA-1 唯一差异是消息扩展不旋转）；Rounds 默认 80",
   params: [
@@ -672,7 +684,11 @@ register({
 });
 
 register({
-  id: "has160", cat: "hash", name: "HAS-160",
+  id: "has160",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "HAS-160",
   acceptsBytes: true,
   desc: "HAS-160（韩国 KISA TTAS.KO-12.0011/R2，KCDSA 配套摘要，160 位）",
   params: [INPUT_PARAM],
@@ -680,7 +696,11 @@ register({
 });
 
 register({
-  id: "gostHash", family: "gostdigest", familyLabel: "gost94", cat: "hash", name: "GOST R 34.11-94",
+  id: "gostHash",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"], family: "gostdigest", familyLabel: "gost94", cat: "hash", name: "GOST R 34.11-94",
   acceptsBytes: true,
   desc: "老 GOST 哈希（RFC 5831，基于 GOST 28147-89；注意与本箱 Streebog 的 GOST R 34.11-2012 是两个不同算法）",
   params: [

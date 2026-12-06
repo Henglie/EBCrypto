@@ -7,8 +7,8 @@ export default {
   sm9KeyGen: {
     what: "生成 SM9 标识密码（IBC）的整套密钥：签名/加密两套主密钥对（KGC 保管）+ 按用户标识（如邮箱、手机号）派生的用户签名/加密私钥与公钥。",
     principle:
-      "SM9（GB/T 38635-2020）基于 BN 曲线双线性对 e(G1,G2)→GT。KGC 先生成签名主私钥 ks 与加密主私钥 ke（[1,n-1] 随机数），主公钥 Ppub_s=[ks]g2、Ppub_e=[ke]g1。\n\n" +
-      "用户私钥由标识派生：$t_1 = (H1(\\mathrm{uid} \| \\mathrm{hid}) + \\mathrm{ks})^{-1} \\cdot \\mathrm{ks} \\bmod n$，签名私钥 $d_A = [t_1] g_1$（G1 点）；加密私钥同理落在 G2。公钥就是标识本身（映射点 PA=[H1(uid‖hid)]Ppub_s+g2'）——这就是「邮箱即公钥」的标识密码：无需证书，KGC 托管私钥。",
+      "SM9（GB/T 38635-2020）基于 BN 曲线双线性对 e(G1,G2)→GT。KGC 先生成签名主私钥 ks 与加密主私钥 ke（$[1,N-1]$ 随机数），主公钥 $P_{\\mathrm{pub\\text{-}s}}=[k_s]g_2$、$P_{\\mathrm{pub\\text{-}e}}=[k_e]g_1$。\n\n" +
+      "用户私钥由标识派生：$t_1 = (H_1(\\mathrm{uid} \\parallel \\mathrm{hid}, N) + k_s) \\bmod N$，$t_2 = k_s \\cdot t_1^{-1} \\bmod N$，签名私钥 $d_A = [t_2] g_1$（G1 点）；加密私钥同理落在 G2。公钥就是标识本身（映射点 $P_A = [H_1(\\mathrm{uid} \\parallel \\mathrm{hid}, N)]g_2 + P_{\\mathrm{pub\\text{-}s}}$）——这就是「邮箱即公钥」的标识密码：无需证书，KGC 托管私钥。",
     usage:
       "参数填用户标识 uid（默认 Alice；签名 hid=01、加密 hid=03 固定），主私钥 ks/ke 留空即随机生成（KGC 口径）；填固定值可复现官方向量。输出签名/加密两套主密钥、用户私钥（⚠ 敏感）与公钥，各档 op 按注释对接。",
     examples: [
@@ -25,7 +25,7 @@ export default {
   sm9Sign: {
     what: "SM9 标识数字签名：用自己的标识私钥 dA（G1 点）对消息产出签名 (h, S)——h 是 32 字节整数，S 是 G1 曲线点（65 字节 04‖x‖y）。",
     principle:
-      "先算 g=e(g1, Ppub_s)（双线性对）。签名方取随机 $r \\in [1, n-1]$，算 $w = g^{r}$（GT 元素），$h = H2(M \\| w)$，$S = [r - h] d_A$（G1 点乘）。输出 (h,S)。\n\n" +
+      "先算 $g = e(g_1, P_{\\mathrm{pub\\text{-}s}})$（双线性对）。签名方取随机 $r \\in [1, N-1]$，算 $w = g^{r}$（GT 元素），$h = H_2(M \\parallel w, N)$，$S = [(r - h) \\bmod N] d_A$（G1 点乘，若 $(r - h) \\bmod N = 0$ 则重选 $r$）。输出 $(h, S)$。\n\n" +
       "每次 r 随机，同消息签名不同（语义安全）；r 重用/可预测时与 ECDSA 同病——可直接暴露私钥。",
     usage: "输入框填消息（编码可选），参数填签名主公钥 Ppub_s（G2，129B hex）、用户签名私钥 dA（G1，65B，由密钥生成档产出）、uid、hid（默认 01）。固定 r 可复现官方向量。输出 h、S 与拼接签名。",
     examples: [
@@ -42,7 +42,7 @@ export default {
   sm9Verify: {
     what: "SM9 标识验签：只需签名主公钥 + 签名人标识 uid（无需对方公钥证书），验证 (h,S) 是否对应该消息。",
     principle:
-      "验方算 g=e(g1,Ppub_s)，用标识派生公钥点 PA=[H1(uid‖hid)]Ppub_s+[ks 修正项]，再算 $t = g^{h}$、$w' = e(S, P_A) \\cdot t$，最后检查 $h \\stackrel{?}{=} H2(M \| w')$。双线性对的性质保证只有持 dA 的签名方能让等式成立。\n\n" +
+      "验方算 $g = e(g_1, P_{\\mathrm{pub\\text{-}s}})$，用标识派生公钥点 $P_A = [H_1(\\mathrm{uid} \\parallel \\mathrm{hid}, N)]g_2 + P_{\\mathrm{pub\\text{-}s}}$，再算 $t = g^{h}$、$w' = e(S, P_A) \\cdot t$，最后检查 $h \\stackrel{?}{=} H_2(M \\parallel w', N)$。双线性对的性质保证只有持 dA 的签名方能让等式成立。\n\n" +
       "标识密码优势在这：验签方拿 uid 就能验，不用先安全地拿到对方公钥。",
     usage: "输入框填原始消息（编码与签名时一致），参数填签名主公钥 Ppub_s、签名人 uid、hid（默认 01）、签名 h（32B hex）与 S（65B hex）。输出有效/无效。",
     examples: [
@@ -58,7 +58,7 @@ export default {
   sm9Encrypt: {
     what: "SM9 标识加密：只知道收件人的标识（邮箱/手机号）和系统加密主公钥，就能把明文加密成 C1‖C3‖C2 三段式密文——无需对方证书或公钥点。",
     principle:
-      "随机 r∈[1,n-1]；用户加密公钥点 QB=[H1(uid‖hid)]Ppub_e+g1'（由标识当场算出）。C1=[r]QB（64 字节 x‖y，不带 04 前缀）；$w = e(P_{\\mathrm{pub\_e}}, g_2)^{r}$（双线性对）；KDF(C1‖w‖uid) 派生密钥流：前段异或明文得 C2，后段 32 字节作 K2，C3=SM3(C2‖K2)（32 字节校验）。\n\n" +
+      "随机 $r \\in [1, N-1]$；用户加密公钥点 $Q_B = [H_1(\\mathrm{uid} \\parallel \\mathrm{hid}, N)]g_1 + P_{\\mathrm{pub\\text{-}e}}$（由标识当场算出）。$C_1 = [r]Q_B$（64 字节 x‖y，不带 04 前缀）；$w = e(P_{\\mathrm{pub\\text{-}e}}, g_2)^{r}$（双线性对）；KDF(C1‖w‖uid) 派生密钥流：前段异或明文得 C2，后段 32 字节作 K2，C3=SM3(C2‖K2)（32 字节校验）。\n\n" +
       "同明文每次密文不同（随机 r）；只有持有对应 uid 私钥 dB 的收件人才能从 C1 重建 w 并解开。",
     usage: "输入框填明文（编码可选），参数填加密主公钥 Ppub_e（G1，65B hex）、收件人 uid（默认 Bob）、hid（默认 03）。固定 r 可复现官方向量。输出 hex（默认）或所选编码的 C1‖C3‖C2。",
     examples: [
@@ -75,8 +75,8 @@ export default {
   sm9Decrypt: {
     what: "SM9 标识解密：用收件人的加密私钥 dB（G2 点，KGC 派发）把 C1‖C3‖C2 密文还原成明文，并自动校验 C3 完整性。",
     principle:
-      "解密方算 $w' = e(C1, d_B)$（双线性对——由 dA 派生关系保证 $w' = w = g^{r}$），KDF(C1‖w'‖uid) 重派密钥流：异或 C2 得明文，重算 C3' = SM3(C2‖K2) 比对 C3。对不上（篡改/错 uid/错私钥）直接报错。\n\n" +
-      "私钥 $d_B = [(H1(\\mathrm{uid} \| \\mathrm{hid}) + \\mathrm{ke})^{-1} \\cdot \\mathrm{ke}] g_2$ 与 uid 一一绑定——uid 不对，e(C1,dB) 就不是正确的 w，KDF 输出全错。",
+      "解密方算 $w' = e(C_1, d_B)$（双线性对——由 $d_B$ 派生关系保证 $w' = w = g^{r}$），KDF(C1‖w'‖uid) 重派密钥流：异或 C2 得明文，重算 C3' = SM3(C2‖K2) 比对 C3。对不上（篡改/错 uid/错私钥）直接报错。\n\n" +
+      "私钥 $d_B = [k_e \\cdot (H_1(\\mathrm{uid} \\parallel \\mathrm{hid}, N) + k_e)^{-1} \\bmod N] g_2$ 与 uid 一一绑定——uid 不对，e(C1,dB) 就不是正确的 w，KDF 输出全错。",
     usage: "输入框填密文（默认 hex，兼容 base64 等），参数填用户加密私钥 dB（G2，129B，04 前缀或 128B 裸）、加密时所用 uid（默认 Bob）。输出 utf8 明文。",
     examples: [
       { in: "C1‖C3‖C2 密文 hex", param: "dB=Bob 的 G2 私钥（129B），uid=Bob", out: "Chinese IBE standard", desc: "C3 校验通过才输出明文" },
@@ -92,7 +92,7 @@ export default {
   sm9Cipher: {
     what: "SM9 标识密码加解密一体：编码方向用「收件人标识 uid + 系统加密主公钥」把明文加密成 C1‖C3‖C2；解码方向用收件人的加密私钥 dB 还原明文并校验 C3。",
     principle:
-      "加密取随机 r∈[1,n-1]；用户加密公钥点 $Q_B=[H_1(\\mathrm{uid}\\|\\mathrm{hid})]P_{\\mathrm{pub\\_e}}+g_1'$ 由标识当场算出。C1=[r]QB（64 字节裸 x‖y，没有 04 前缀）；$w=e(P_{\\mathrm{pub\\_e}},g_2)^{r}$；KDF(C1‖w‖uid) 派生密钥流，前段异或明文得 C2，后段 32 字节作 K2，C3=SM3(C2‖K2)。\n\n" +
+      "加密取随机 $r \\in [1, N-1]$；用户加密公钥点 $Q_B = [H_1(\\mathrm{uid} \\parallel \\mathrm{hid}, N)]g_1 + P_{\\mathrm{pub\\text{-}e}}$ 由标识当场算出。$C_1 = [r]Q_B$（64 字节裸 x‖y，没有 04 前缀）；$w = e(P_{\\mathrm{pub\\text{-}e}}, g_2)^{r}$；KDF(C1‖w‖uid) 派生密钥流，前段异或明文得 C2，后段 32 字节作 K2，C3=SM3(C2‖K2)。\n\n" +
       "解密算 $w'=e(C_1,d_B)$——双线性对保证 $w'=w$，重派同一密钥流还原明文并重算 C3 比对，对不上（篡改/错 uid/错私钥）直接报错。私钥 dB 与 uid 一一绑定，uid 不对 KDF 输出全错。",
     usage: "方向滑块选「编码」= 加密：输入明文（utf8/hex…），填加密主公钥 Ppub_e（G1，65B hex）、收件人 uid（默认 Bob）、hid（默认 03），固定 r 可复现官方向量。选「解码」= 解密：输入密文（默认 hex），填用户加密私钥 dB（G2，129B）与加密时所用 uid。旧 id `sm9Encrypt` / `sm9Decrypt` 仍可用，自动落到对应方向。",
     examples: [

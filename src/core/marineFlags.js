@@ -91,7 +91,11 @@ function marineDecode(text, substitute) {
 }
 
 register({
-  id: "marineFlags", cat: "fancy", name: "国际信号旗文本码",
+  id: "marineFlags",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "国际信号旗文本码",
   desc: "国际海上信号旗（ICS）：一面旗一个 A-Z 字母/0-9 数字，文本 token=字符本身（旗图无 Unicode，按 dCode 内部槽名）；代旗档 substitute：组内重复的第 1..4 面旗以 k/l/m/n 代旗表示（SOS→SOk），解码反向还原并校验代旗引用；关闭档遇 k/l/m/n 报错",
   params: [
     { key: "substitute", label: "代旗（重复旗替换）", type: "bool", default: true },

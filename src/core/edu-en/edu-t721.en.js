@@ -48,12 +48,12 @@ export default {
         "caption": "The signature input is not the [0] IMPLICIT tag used inside SignerInfo"
       },
       {
-        "tex": "EM = 00 \\;\\|\\; 01 \\;\\|\\; \\mathrm{FF}^{\\ge 8} \\;\\|\\; 00 \\;\\|\\; \\mathrm{DigestInfo}",
+        "tex": "\\mathrm{EM} = 00 \\;\\|\\; 01 \\;\\|\\; \\mathrm{FF}^{\\ge 8} \\;\\|\\; 00 \\;\\|\\; \\mathrm{DigestInfo}",
         "caption": "RSA PKCS#1 v1.5 EM layout (RFC 8017 §9.2)"
       },
       {
-        "tex": "s = \\mathrm{SIG}^{e} \\bmod n, \\qquad R = u_1 G + u_2 Q, \\qquad R_x \\bmod n = r",
-        "caption": "RSA EM recovery; ECDSA verification equation (u1=e·s⁻¹, u2=r·s⁻¹)"
+        "tex": "\\mathrm{EM} = \\mathrm{SIG}^{e} \\bmod n, \\qquad R = u_1 G + u_2 Q, \\qquad R_x \\bmod n = r",
+        "caption": "RSA EM recovery; ECDSA verification equation ($u_1 = e s^{-1} \\bmod n,\\; u_2 = r s^{-1} \\bmod n$)"
       }
     ],
     "tips": [

@@ -282,6 +282,10 @@ function huffmanDecode(text, p = {}) {
 
 register({
   id: "huffmanCodec",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"],
   cat: "data",
   name: "哈夫曼编解码（通用）",
   desc: "频率档（输入统计/权重表 → 确定性 canonical 码）与用户码表档双向编解码；MSB-first 位流（hex+bitLen）；拒绝非前缀码/截断/未知符号；不定义私有文件格式",

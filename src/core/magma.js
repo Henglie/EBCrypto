@@ -205,6 +205,10 @@ function magmaDecode(text, p) { return magmaCrypt(text, p, true); }
 
 register({
   id: "magma",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","data:text"],
   cat: "block",
   name: "Magma（GOST R 34.12-2015）",
   desc: "俄罗斯联邦标准 Magma 分组密码（GOST R 34.12-2015；1989 变体 GOST 28147-89）：64 位分组 / 256 位密钥 / 32 轮 Feistel。S 盒默认 id-tc26-gost-28147-param-Z；可选 1989 TestParamSet / CryptoProParamSet / E-A / E-SC（同时切换小端字序）。模式按 GOST R 34.13-2015：CTR 半块 nonce + 低半计数器，CBC/CFB/OFB 支持多分组反馈寄存器；1989 的 CTR 为 RFC 5830 计数器模式。keyMeshing CP 按 RFC 4357 §2.3.2 每 1024 字节更新密钥。ECB/CBC 支持统一填充（默认 NoPadding，保持旧输出）。明文/密文/密钥均 hex。encode 加密 / decode 解密。",

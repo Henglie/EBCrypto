@@ -97,7 +97,7 @@ export default {
   shake128: {
     what: "SHAKE is the 'extendable output function' (XOF) in SHA-3: you decide how long the output is. SHAKE128 provides about 128-bit security strength; squeeze out as many bytes of digest as you want.",
     principle:
-      "Still the Keccak sponge construction, but the 'squeeze' phase can continue indefinitely — as many bits as you ask for. The padding tail byte is `0x1F` (unlike SHA3's `0x06`). Security strength is denoted by the number (128) and is independent of output length.",
+      "Still the Keccak sponge construction, but the 'squeeze' phase can continue indefinitely — as many bits as you ask for. The padding tail byte is `0x1F` (unlike SHA3's `0x06`). Security strength is capped at 128 bits: for a $d$-bit output, collision resistance is $\\min(128, d/2)$ bits and preimage resistance is $\\min(128, d)$ bits (FIPS 202 Table 4).",
     usage: "Enter text + the desired number of output bytes, output a hex digest of the corresponding length (one-way).",
     examples: [
       { in: "(empty string)", param: "32 bytes", out: "7f9c2ba4e88f827d616045507605853ed73b8093f6efbc88eb1a6eacfa66ef26", desc: "Squeeze 32 bytes from empty input" },

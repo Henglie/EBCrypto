@@ -25,6 +25,17 @@ export const SENSITIVE_PARAM_LIST = Object.freeze({
   sm4: Object.freeze(['key', 'iv']),
   // auth 是 Bearer 凭据；seed 决定随机序列。endpoint 经裁定为普通地址，不属秘密。
   randomSecure: Object.freeze(['auth', 'seed']),
+  sm2CoopSign: Object.freeze(['d1', 'd2', 'k1', 'k2', 'k3']),
+  sm9KeyEncaps: Object.freeze(['fixedR', 'userPriv']),
+  sm9KeyExchange: Object.freeze(['privA', 'privB', 'fixedRA', 'fixedRB']),
+  eccWeaknessAudit: Object.freeze(['k', 'd', 'd1']),
+  tlsPrf: Object.freeze(['secret']),
+  tlsKeyGen: Object.freeze(['preMasterSecret', 'masterSecret']),
+  tlcpAnalyze: Object.freeze(['keylog', 'masterSecret', 'preMasterSecret']),
+  certIssue: Object.freeze(['privKeyPem', 'caKeyPem', 'pfxPassphrase']),
+  certReplace: Object.freeze(['newPrivKeyPem', 'caKeyPem', 'intermediateKeyPem', 'rootKeyPem']),
+  cmsSignEnvelope: Object.freeze(['privKeyPem', 'signerKeyPem', 'symKeyHex']),
+  classicDh: Object.freeze(['privKey']),
 });
 
 /**
@@ -33,10 +44,10 @@ export const SENSITIVE_PARAM_LIST = Object.freeze({
  * isResultSecretOp 另支持传入 op 描述符，按 familyLabel 兜底，避免未来新增 keygen op 漏网。
  */
 export const RESULT_SECRET_OPS = Object.freeze([
-  'blsKeyGen', 'dsaParamGen', 'ecdsaKeyGen', 'ed25519KeyGen', 'elgamalKeyGen',
+  'blsKeyGen', 'classicDh', 'dsaParamGen', 'ecdsaKeyGen', 'ed25519KeyGen', 'ed448KeyGen', 'elgamalKeyGen',
   'falconKeyGen', 'hqcKeyGen', 'mldsaKeyGen', 'mlkemKeyGen', 'ntruKeyGen',
   'paillierKeyGen', 'pgpGenKeyPair', 'rsaGenKeyPair', 'schnorrKeyGen',
-  'slhdsaKeyGen', 'sm2KeyGen', 'sm9KeyGen', 'x25519KeyGen', 'x448KeyGen',
+  'slhdsaKeyGen', 'sm2CoopSign', 'sm2KeyGen', 'sm9KeyEncaps', 'sm9KeyExchange', 'sm9KeyGen', 'certIssue', 'x25519KeyGen', 'x448KeyGen',
   'xmssKeyGen', 'xwingKeyGen',
 ]);
 
@@ -67,6 +78,7 @@ function isSecretConversion(opId, params, input) {
 }
 
 function isSecretMemo(opId, memo) {
+  if (memo?.value?.sensitive === true) return true;
   if (opId !== 'jwkOkpImport') return false;
   const files = [...(Array.isArray(memo?.value?.files) ? memo.value.files : []),
     ...(Array.isArray(memo?.outFiles) ? memo.outFiles : [])];
@@ -300,7 +312,7 @@ export function sanitizeRecipeData(data, opts = {}) {
 /**
  * 报告的可持久化副本：params 剔除敏感键，input/output 剔除已知秘密值片段。
  */
-export function sanitizeReport(report, { opId = '', op = null, sensitiveKeys = [], secretValues = [] } = {}) {
+export function sanitizeReport(report, { opId = '', op = null, sensitiveKeys = [], secretValues = [], outputSensitive = false } = {}) {
   const stripped = [];
   if (!report || typeof report !== 'object') return { value: report, stripped };
   const clone = cloneValue(report);
@@ -331,7 +343,7 @@ export function sanitizeReport(report, { opId = '', op = null, sensitiveKeys = [
     }
   }
   if (clone.output && typeof clone.output.text === 'string') {
-    const red = (isResultSecretOp(opId, op) || secretConversion)
+    const red = (isResultSecretOp(opId, op) || secretConversion || clone.output.sensitive === true || Boolean(outputSensitive))
       ? '[已省略：密钥生成或私钥解析结果属于敏感材料，仅保留在本次进程内存]'
       : redactSecrets(clone.output.text, allSecrets);
     if (red !== clone.output.text) {
@@ -371,7 +383,7 @@ export function sanitizeCsvRow(opId, row, columns = [], secretValues = []) {
       }
     }
     if ('text' in value) {
-      const red = isResultSecretOp(opId)
+      const red = (isResultSecretOp(opId) || value.sensitive === true)
         ? '[已省略：密钥生成结果属于敏感材料]'
         : redactSecrets(value.text, secretValues);
       if (red !== value.text) { value.text = red; stripped.push({ path: 'text', action: 'redacted' }); }

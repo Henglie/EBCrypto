@@ -24,6 +24,8 @@
  */
 
 import { register } from "./registry.js";
+import { PEER_OPERAND_EDUCATION } from "./peerOperandEducation.js";
+import { namedTextFields, namedTextParams, legacyParameterFields, namedOperand } from "./namedTextFields.js";
 import { modInverse, rsaPow } from "./modern.js";
 import { assertUsableRsaExponent } from "./rsaKeyCheck.js";
 import { isProbablePrime, modPow as fastModPow } from "./primeGen.js";
@@ -199,10 +201,11 @@ function commonModulusAttack(n, e1, e2, c1, c2) {
   return { ok: true, m: ((m % n) + n) % n, a, b };
 }
 
-function rsaCommonModulusReport(text, p) {
+function rsaCommonModulusReport(text, p = {}) {
+  p = namedTextParams(text, p, ["c1", "c2"]);
   const c1Str = String((p && p.c1) || "").trim();
   const c2Str = String((p && p.c2) || "").trim();
-  if (!c1Str || !c2Str) throw new Error("需在参数框填入 c1 和 c2（十进制，主输入框不再使用）");
+  if (!c1Str || !c2Str) throw new Error("需分别填入密文 c1 和 c2（十进制）");
   const c1 = BigInt(c1Str), c2 = BigInt(c2Str);
   const n = BigInt(String((p && p.n) || "").trim());
   const e1 = BigInt(String((p && p.e1) || "").trim());
@@ -436,8 +439,9 @@ function crt(residues, moduli) {
   return ((x % M) + M) % M;
 }
 
-function rsaCrtReport(text) {
-  const lines0 = String(text).split(/\n+/).map((s) => s.trim()).filter(Boolean);
+function rsaCrtReport(text, p = {}) {
+  const operands = namedTextFields(text, p, ["residues", "moduli"]);
+  const lines0 = operands ? [operands.residues, operands.moduli] : String(text).split(/\n+/).map((s) => s.trim()).filter(Boolean);
   if (lines0.length < 2) throw new Error("需两行：第一行残差 r1,r2,...，第二行模数 m1,m2,...");
   const residues = lines0[0].split(/[,，\s]+/).map((s) => s.trim()).filter(Boolean).map(BigInt);
   const moduli = lines0[1].split(/[,，\s]+/).map((s) => s.trim()).filter(Boolean).map(BigInt);
@@ -522,20 +526,23 @@ register({
   run: rsaSmallEReport,
 });
 register({
-  id: "rsaCommonModulus",
+  id: "rsaCommonModulus", education: PEER_OPERAND_EDUCATION.rsaCommonModulus,
   metadataVersion: 1,
   actionKind: "attack",
   actionVerbs: {"run":"attack"},
   tags: ["domain:security","purpose:cryptanalysis","math:number-theory"], family: "rsaatk", familyLabel: "commonmod",
   cat: "crypto",
   name: "RSA 共模攻击",
-  desc: "同一 n 同一明文 m，不同互质 e1/e2 加密 → 扩展欧几里得恢复 m（参数框填 c1 和 c2，十进制；主输入框不再使用）",
+  fieldsMode: "slots",
+  fields: [namedOperand("c1", "密文 c1", { mirrorParam: "c1" }), namedOperand("c2", "密文 c2", { mirrorParam: "c2" })],
+  inputToFields: (text, params) => legacyParameterFields(text, params, ["c1", "c2"]),
+  desc: "同一 n 同一明文 m，不同互质 e1/e2 加密 → 扩展欧几里得恢复 m（密文 c1 和 c2 分别填写，十进制；模数与指数独立配置）",
   params: [
     { key: "n", label: "模数 n", type: "text", default: "", placeholder: "十进制模数" },
     { key: "e1", label: "公钥指数 e1", type: "text", default: "", placeholder: "须与 e2 互质" },
     { key: "e2", label: "公钥指数 e2", type: "text", default: "", placeholder: "须与 e1 互质" },
-    { key: "c1", label: "密文 c1", type: "text", default: "", placeholder: "e1 加密所得十进制密文" },
-    { key: "c2", label: "密文 c2", type: "text", default: "", placeholder: "e2 加密所得十进制密文" },
+    { key: "c1", uiHidden: true, label: "密文 c1", type: "text", default: "", placeholder: "e1 加密所得十进制密文" },
+    { key: "c2", uiHidden: true, label: "密文 c2", type: "text", default: "", placeholder: "e2 加密所得十进制密文" },
   ],
   run: rsaCommonModulusReport,
 });
@@ -617,7 +624,7 @@ register({
   run: rsaEgcdReport,
 });
 register({
-  id: "rsaCrt",
+  id: "rsaCrt", education: PEER_OPERAND_EDUCATION.rsaCrt,
   metadataVersion: 1,
   actionKind: "transform",
   actionVerbs: {"run":"calculate"},
@@ -626,12 +633,15 @@ register({
   name: "中国剩余定理 CRT",
   desc: "合并同余方程组 x ≡ r_i mod m_i（残差、模数各一框，逗号分隔）",
   params: [],
- // 多输入框：残差、模数分两框（逗号分隔），UI 层按 fieldsJoin 换行拼回 rsaCrtReport 的「两行」约定。
+  fieldsMode: "slots",
   fields: [
-    { key: "residues", label: "残差 r₁, r₂, …", placeholder: "例：2, 3, 2", rows: 2 },
-    { key: "moduli", label: "模数 m₁, m₂, …", placeholder: "例：3, 5, 7", rows: 2 },
+    namedOperand("residues", "残差 r₁, r₂, …", { placeholder: "例：2, 3, 2", rows: 3 }),
+    namedOperand("moduli", "模数 m₁, m₂, …", { placeholder: "例：3, 5, 7", rows: 3 }),
   ],
-  fieldsJoin: "\n",
+  inputToFields(text) {
+    const lines = String(text).split(/\r?\n/);
+    return { residues: lines.shift() || "", moduli: lines.join("\n") };
+  },
   run: rsaCrtReport,
 });
 register({

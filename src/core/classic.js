@@ -737,6 +737,10 @@ const KEY_PARAM = { key: "key", type: "text", default: "key", label: "密钥" };
 function regKey(id, name, desc, encode, decode, keyDefault, keyLabel) {
   register({
     id, cat: "classic", name, desc,
+    metadataVersion: 1,
+    actionKind: 'cipher',
+    actionVerbs: { encode: 'encrypt', decode: 'decrypt' },
+    tags: ['domain:cryptography', 'purpose:confidentiality'],
     params: [{ key: "key", label: keyLabel || "密钥", type: "text", default: keyDefault }],
     encode: (t, p) => encode(t, (p && p.key) || keyDefault),
     decode: (t, p) => decode(t, (p && p.key) || keyDefault),
@@ -753,7 +757,11 @@ regKey("nihilist", "Nihilist 虚无党", "键控 Polybius", nihilistEncode, nihi
 regKey("columnar", "列移位", "按 key 字母顺序读列", columnarEncode, columnarDecode, "ZEBRA", "密钥（单词）");
 
 register({
-  id: "hill", cat: "classic", name: "Hill 希尔", desc: "矩阵加密（默认 mod 26；可自定义字母表，模数=表长，密钥同表解析，密钥须完全平方数）",
+  id: "hill",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "Hill 希尔", desc: "矩阵加密（默认 mod 26；可自定义字母表，模数=表长，密钥同表解析，密钥须完全平方数）",
   params: [
     { key: "key", label: "密钥（数字或字母）", type: "text", default: "GYBNQKURP" },
     { key: "alphabet", label: "字母表（留空=26 大写默认；可自定义含空格/标点，如 abcdefghijklmnopqrstuvwxyz ,.）", type: "text", default: "" },
@@ -778,7 +786,11 @@ register({
 });
 
 register({
-  id: "affine", cat: "classic", name: "仿射", desc: "c=(a·x+b) mod 26（a 与 26 互质，b=0 即乘法密码）",
+  id: "affine",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "仿射", desc: "c=(a·x+b) mod 26（a 与 26 互质，b=0 即乘法密码）",
   params: [
     { key: "a", label: "a", type: "number", default: 5 },
     { key: "b", label: "b", type: "number", default: 8 },
@@ -788,7 +800,11 @@ register({
 });
 
 register({
-  id: "bifid", cat: "classic", name: "Bifid 双分", desc: "按 period 分组的 Polybius 转置",
+  id: "bifid",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "Bifid 双分", desc: "按 period 分组的 Polybius 转置",
   params: [
     { key: "key", label: "25 字母表", type: "text", default: AZ_NO_J },
     { key: "period", label: "周期", labelKey: "op.bifid.param.period", type: "number", default: 5 },
@@ -798,7 +814,11 @@ register({
 });
 
 register({
-  id: "trifid", cat: "classic", name: "Trifid 三分", desc: "3×3×3 方阵（key 须 27 字符）",
+  id: "trifid",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "Trifid 三分", desc: "3×3×3 方阵（key 须 27 字符）",
   params: [
     { key: "key", label: "27 字符密钥表", type: "text", default: "ABCDEFGHIJKLMNOPQRSTUVWXYZ." },
     { key: "period", label: "周期", labelKey: "op.trifid.param.period", type: "number", default: 5 },
@@ -809,13 +829,19 @@ register({
 
 register({
   id: "polybius", cat: "classic", name: "Polybius 方阵", desc: "5×5（J→I），字母↔坐标对",
+  metadataVersion: 1, actionKind: 'cipher', actionVerbs: { encode: 'encrypt', decode: 'decrypt' },
+  tags: ['domain:cryptography', 'purpose:confidentiality'],
   params: [{ key: "table", label: "25 字母表", type: "text", default: AZ_NO_J }],
   encode: (t, p) => polybiusEncode(t, (p && p.table) || AZ_NO_J),
   decode: (t, p) => polybiusDecode(t, (p && p.table) || AZ_NO_J),
 });
 
 register({
-  id: "adfgx", cat: "classic", name: "ADFGX", desc: "Polybius + 列移位（5×5）",
+  id: "adfgx",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "ADFGX", desc: "Polybius + 列移位（5×5）",
   params: [
     { key: "table", label: "25 字母表", type: "text", default: AZ_NO_J },
     { key: "key", label: "列移位密钥", type: "text", default: "BATTLE" },
@@ -825,7 +851,11 @@ register({
 });
 
 register({
-  id: "adfgvx", cat: "classic", name: "ADFGVX", desc: "Polybius + 列移位（6×6 含数字）",
+  id: "adfgvx",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "ADFGVX", desc: "Polybius + 列移位（6×6 含数字）",
   params: [
     { key: "table", label: "36 字母表", type: "text", default: TABLE_ADFGVX },
     { key: "key", label: "列移位密钥", type: "text", default: "BATTLE" },
@@ -835,7 +865,11 @@ register({
 });
 
 register({
-  id: "foursquare", cat: "classic", name: "FourSquare 四方", desc: "双 25 字母密钥方阵",
+  id: "foursquare",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "FourSquare 四方", desc: "双 25 字母密钥方阵",
   params: [
     { key: "key1", label: "密钥1（25 字母）", type: "text", default: "ZGPTFOIHMUWDRCNYKEQAXVSBL" },
     { key: "key2", label: "密钥2（25 字母）", type: "text", default: "MFNBDCRHSAXYOGVITUEWLQZKP" },
@@ -845,7 +879,11 @@ register({
 });
 
 register({
-  id: "graycode", cat: "classic", name: "格雷码 GrayCode",
+  id: "graycode",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:number"], cat: "classic", name: "格雷码 GrayCode",
   desc: "格雷码 g=n^(n>>1) 三模式：text=文本↔比特格雷串；num=十进制数值↔格雷二进制串（带位宽）；bytes=逐字节 g=b^(b>>1)，文本↔Gray Hex。",
   params: [
     { key: "mode", label: "模式", type: "select", default: "text", options: [

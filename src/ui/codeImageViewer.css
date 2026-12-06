@@ -48,7 +48,7 @@
   box-sizing: border-box;
   padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--outline-var);
-  border-radius: var(--r-full);
+  border-radius: var(--r-md);
   background: var(--surface-1);
   color: var(--on-surface);
   font-size: var(--fs-base);
@@ -105,8 +105,8 @@
   font-size: var(--fs-xs);
   color: var(--on-surface-var);
   background: var(--surface-3);
-  border-radius: var(--r-full);
-  padding: 1px 8px;
+  border-radius: var(--r-xs);
+  padding: 1px 6px;
 }
 .ci-tree-item.active .ci-tree-count {
   background: var(--surface-1);
@@ -230,7 +230,7 @@
   height: 44px;
   margin-inline-start: auto;
   border: none;
-  border-radius: var(--r-full);
+  border-radius: var(--r-md);
   background: color-mix(in srgb, var(--surface-2) 94%, transparent);
   color: var(--on-surface-var);
   cursor: pointer;
@@ -280,8 +280,8 @@
   max-width: calc(100% - 24px);
   flex: 0 0 auto;
   padding: 4px 12px 4px 4px;
-  border: 0;
-  border-radius: var(--r-full);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--r-lg);
   background: color-mix(in srgb, var(--surface-2) 94%, transparent);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
@@ -290,7 +290,7 @@
   text-align: center;
 }
 .ci-modal-tools { display: flex; gap: 2px; align-items: center; flex: none; }
-.ci-modal-tools button { min-width: 44px; height: 40px; padding-inline: 10px; border-radius: var(--r-full); font: inherit; color: var(--on-surface); }
+.ci-modal-tools button { min-width: 44px; height: 40px; padding-inline: 10px; border-radius: var(--r-sm); font: inherit; color: var(--on-surface); }
 .ci-modal-tools button:hover { background: var(--surface-hi); }
 .ci-modal-tools button:active { transform: scale(.96); }
 .ci-modal-tools button.ci-modal-zoom { font-variant-numeric: tabular-nums; min-width: 64px; color: var(--primary); }
@@ -338,7 +338,7 @@
   height: 32px;
   padding: 0 var(--sp-3);
   border: 1px solid var(--outline-var);
-  border-radius: var(--r-full);
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--on-surface-var);
   cursor: pointer;
@@ -418,8 +418,8 @@
 }
 .ci-rec-barcode-fmt {
   flex: none;
-  padding: 1px 8px;
-  border-radius: var(--r-full);
+  padding: 1px 7px;
+  border-radius: var(--r-xs);
   background: var(--primary-container);
   color: var(--on-primary-container);
   font-size: var(--fs-xs);
@@ -441,7 +441,7 @@
   width: 28px;
   height: 28px;
   border: none;
-  border-radius: var(--r-full);
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--on-surface-var);
   cursor: pointer;
@@ -504,7 +504,7 @@
   height: 30px;
   padding: 0 var(--sp-3);
   border: none;
-  border-radius: var(--r-full);
+  border-radius: var(--r-md);
   background: var(--primary-container);
   color: var(--on-primary-container);
   font-size: var(--fs-sm);
@@ -620,7 +620,7 @@
   inset-inline-end: 4px;
   font-size: var(--fs-xs);
   padding: 1px 6px;
-  border-radius: var(--r-full);
+  border-radius: var(--r-xs);
   background: var(--surface-3);
   color: var(--on-surface-var);
 }

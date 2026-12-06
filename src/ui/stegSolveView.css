@@ -35,7 +35,7 @@
   height: 36px;
   padding: 0 var(--sp-4);
   border: 1px solid transparent;
-  border-radius: var(--r-full);
+  border-radius: var(--r-md);
   background: transparent;
   color: var(--on-surface-var);
   font-size: var(--fs-sm);
@@ -172,7 +172,7 @@
   height: 36px;
   padding: 0 var(--sp-4);
   border: 1px solid var(--outline);
-  border-radius: var(--r-full);
+  border-radius: var(--r-md);
   background: var(--surface-2);
   color: var(--on-surface);
   font-size: var(--fs-sm);

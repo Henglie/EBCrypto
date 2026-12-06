@@ -494,14 +494,22 @@ function scytaleCrypto(text, column, dec, keyMode = "column") {
 // 注册
 // ============================================================
 register({
-  id: "aaencode", cat: "fancy", name: "颜文字 aaencode",
+  id: "aaencode",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "颜文字 aaencode",
   desc: "aaencode 颜文字 JS 风格编码（ASCII 八进制 / 非 ASCII 十六进制）",
   encode: aaencode, decode: aadecode,
   detect: (t) => (/ﾟωﾟﾉ/.test(t) && /ﾟДﾟ/.test(t) ? 0.7 : 0),
 });
 
 register({
-  id: "baudot", cat: "fancy", name: "博多码 Baudot",
+  id: "baudot",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "博多码 Baudot",
   desc: "ITA2/ITA1 博多码 5 位二进制（letters/figures 双表，模式切换）",
   params: [
     { key: "variant", label: "变体", type: "select", default: "ita2",
@@ -517,7 +525,11 @@ register({
 });
 
 register({
-  id: "type7", cat: "fancy", name: "Cisco Type7",
+  id: "type7",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "Cisco Type7",
   desc: "Cisco 密码 Type7（MAGIC_VALUES 53 项异或，seed 前缀 2 位）",
   params: [
     { key: "salt", label: "salt (0-52)", type: "number", default: 0, placeholder: "0-52" },
@@ -528,7 +540,11 @@ register({
 });
 
 register({
-  id: "decabit", cat: "fancy", name: "Decabit 脉冲码",
+  id: "decabit",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "Decabit 脉冲码",
   desc: "Decabit 10 符号 +− 脉冲编码（0-126 字符表）",
   params: [
     { key: "asNumber", label: "解码输出数字", type: "bool", default: false },
@@ -569,7 +585,11 @@ const scytaleDcodeDecode = (cipher, N, { trimFiller = false, filler = "_" } = {}
 };
 
 register({
-  id: "scytale", cat: "classic", name: "Scytale 密码棒",
+  id: "scytale",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","data:text"], cat: "classic", name: "Scytale 密码棒",
   desc: "栅格转置；密钥可按栏数或每栏字数解释。编码补 |，解码默认保留完整格子，不删除真实竖线；原长与补位无法自动区分。dCode 兼容三开关（补位符 _/剥非字母数字/裁尾填充）默认关闭，显式开启裁尾填充（dcodeTrim=true）时裁掉尾部补位，与 dCode.fr 逐字节同口径（三源对拍 36/36）",
   params: [
     { key: "column", label: "栏数", type: "number", default: 2, placeholder: "≥1" },

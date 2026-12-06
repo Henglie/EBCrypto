@@ -48,6 +48,7 @@ const tracked = (await gitLsFiles())
 //   清单变动时必跑：node 工具/rt_browser_ids.mjs（⑤ 断网段验证回填生效）。
 // ---------------------------------------------------------------------------
 const EXCLUDE_RULES = [
+  [/^src\/nodeview\//, "Node workspace (loaded on demand)"],
   [/^public\/license-verifier\//, "独立授权验证器（不随产品分发）"],
   // 天珩全量四平面 th-p0/p1/p2/p16（envPanel 点按钮才 loadFontPlane；正则不匹配首屏子集
   // th-ctf-subset.woff2 —— 它被 fonts.css @font-face 直接引用，必须留在预缓存）
@@ -143,14 +144,14 @@ const leaked = PACKS.flatMap((p) => p.entries.map((e) => e.name.slice(1)))
 if (leaked.length) {
   throw new Error(`离线包条目仍在预缓存清单（EXCLUDE_RULES 失配）：${leaked.join(", ")}`);
 }
-const assets = ["./", "./index.html", "./manifest.json", "./sw.js", "./sw-assets.js", "./sw-packs.js"]
+const assets = ["./", "./index.html", "./minimal.html", "./manifest.json", "./sw.js", "./sw-assets.js", "./sw-packs.js"]
   .concat(kept.map((file) => `./${file.replaceAll("\\", "/")}`));
 
 const hash = createHash("sha256");
 const swSource = await readFile("sw.js", "utf8");
 // Exclude the generated stamp from its own digest so regeneration is idempotent.
 const swWithoutStamp = swSource.replace(/^\/\/ BUILD-STAMP:.*\r?\n/m, "");
-for (const file of ["index.html", "manifest.json", "sw.js", ...kept]) {
+for (const file of ["index.html", "minimal.html", "manifest.json", "sw.js", ...kept]) {
   hash.update(file);
   hash.update(file === "sw.js" ? swWithoutStamp : await readFile(file));
 }

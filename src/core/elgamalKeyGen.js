@@ -39,7 +39,7 @@ function randomInRange(lo, hi) { // 均匀性教学足够：拒绝采样
 }
 
 register({
-  id: "elgamalKeyGen", family: "elgamal", familyLabel: "keygen",
+  id: "elgamalKeyGen", metadataVersion: 1, actionKind: "generate", actionVerbs: {"run":"generateKeyPair"}, tags: ["domain:cryptography","purpose:key-generation","data:text"], family: "elgamal", familyLabel: "keygen",
   cat: "asym",
   name: "ElGamal 密钥生成",
   desc: "ElGamal 公钥密钥对一键生成（HAC §8.4.1）：安全素数 p=2q+1 + 原根 g + 私钥 x + 公钥 y=g^x。产物直接配套「ElGamal」op 的加密/解密参数",

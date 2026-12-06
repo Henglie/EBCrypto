@@ -446,6 +446,11 @@ function fileHeaderRepairRun(input, p = {}) {
 
 register({
   id: "fileHeaderRepair",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"recover"},
+  tags: ["domain:analysis","data:bytes"],
+  actionModes: [{"when":{"mode":"detect"},"actionKind":"identify","verbs":{"run":"identify"}}],
   cat: "filefmt",
   name: "文件头检测与修复",
   desc: "双源判定（扩展名 + 内容嗅探）修复文件头：支持 PNG/JPEG/GIF/BMP/ZIP/RAR/7z/GZIP/PDF/TIFF/ICO/WAV/AVI/WebP/MP4/FLAC/MKV/Ogg/CFB/ELF/PE/pcap/pcapng/SQLite/WASM/tar/RTF/PSD/MP3/class 共 30 类；能识别「缺前 k 字节」与「头部坏字节」两种损伤，只覆写真正坏掉的字节，修完再做结构校验（PNG IHDR+CRC+IEND、ZIP EOCD、RIFF 长度、JPEG/GIF/PDF 结束标记、BMP 长度）；原件不动，产物另存 .repaired；小于 16 字节或损坏超限只报不修",

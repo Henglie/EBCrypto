@@ -14,8 +14,8 @@ export default {
     what: "Shamir 秘密共享——把秘密拆成 n 份分片，任取 k 份就能还原，少于 k 份则什么信息也得不到。",
     principle:
       "核心思想：用一个 $k-1$ 次多项式隐藏秘密，秘密是常数项 $a_0$，其余系数随机生成。\n\n" +
-      "分割：在有限域 $GF(2^8)$（模 $x^8+x^4+x^3+x+1$）上构造多项式 $f(x) = a_0 + a_1 x + a_2 x^2 + \\cdots + a_{k-1} x^{k-1}$，其中 $a_0$ 是秘密的每个字节，$a_1..a_{k-1}$ 是随机字节。对 $x=1,2,\\ldots,n$ 计算 $f(x)$ 得到 n 片分片，每片格式为 $(x, f(x))$ 的 hex 编码。\n\n" +
-      "合并：搜集任意 k 片 $(x_1,y_1),\\ldots,(x_k,y_k)$，用拉格朗日插值公式 $f(x) = \\sum_{j=1}^k y_j \\prod_{m\\neq j} \\frac{x - x_m}{x_j - x_m}$ 在 $GF(2^8)$ 中算出 $f(0)=a_0$，逐个字节恢复秘密。\n\n" +
+      "分割：在有限域 $\\mathrm{GF}(2^8)$（模 $x^8+x^4+x^3+x+1$）上构造多项式 $f(x) = a_0 + a_1 x + a_2 x^2 + \\cdots + a_{k-1} x^{k-1}$，其中 $a_0$ 是秘密的每个字节，$a_1..a_{k-1}$ 是随机字节。对 $x=1,2,\\ldots,n$ 计算 $f(x)$ 得到 n 片分片，每片格式为 $(x, f(x))$ 的 hex 编码。\n\n" +
+      "合并：搜集任意 k 片 $(x_1,y_1),\\ldots,(x_k,y_k)$，在有限域 $\\mathrm{GF}(2^8)$ 中以乘法逆元计算拉格朗日插值 $f(x) = \\sum_{j=1}^k y_j \\prod_{m\\neq j} (x - x_m)(x_j - x_m)^{-1}$，算出 $f(0)=a_0$，逐个字节恢复秘密。\n\n" +
       "安全保证：已知少于 $k$ 片，多项式系数不唯一，无法确定 $a_0$，信息论安全。",
     usage:
       "编码=分割：输入框填要拆分的秘密（UTF-8 文本或 hex），参数 n 是总分片数（默认 5），k 是还原所需最少片数（默认 3），点击「编码」输出 n 行 hex 分片。\n" +
@@ -26,8 +26,8 @@ export default {
       { in: "（上述 5 行中任意 3 行）", param: "mode=combine, k=3", out: "flag{s}", desc: "合并：拉格朗日插值还原原始秘密" },
     ],
     formulas: [
-      { tex: "f(x) = a_0 + a_1 x + a_2 x^2 + \\cdots + a_{k-1} x^{k-1} \\pmod{GF(2^8)}", caption: "Shamir 秘密共享的多项式构造" },
-      { tex: "f(0) = \\sum_{j=1}^{k} y_j \\prod_{m \\neq j} \\frac{x_m}{x_m - x_j}", caption: "拉格朗日插值还原常数项 $f(0)$" },
+      { tex: "f(x) = a_0 + a_1 x + a_2 x^2 + \\cdots + a_{k-1} x^{k-1} \\in \\mathrm{GF}(2^8)[x]", caption: "Shamir 秘密共享在有限域 GF(2^8) 上的多项式构造" },
+      { tex: "f(0) = \\sum_{j=1}^{k} y_j \\prod_{m \\neq j} x_m (x_m - x_j)^{-1} \\quad (\\text{in } \\mathrm{GF}(2^8))", caption: "在有限域 GF(2^8) 上以乘法逆元做拉格朗日插值还原常数项 f(0)" },
     ],
     tips: [
       "看到题面有「把秘密分成 n 份，k 份还原」、分片列表、$(k,n)$ 格式 → 直接想到 Shamir 秘密共享。",
@@ -46,7 +46,7 @@ export default {
       "ECDSA 签名：选随机 $k$，算 $R = k \\cdot G$，$r = R_x \\bmod n$；$s = k^{-1}(z + r \\cdot d) \\bmod n$，其中 $z$ 是消息哈希，$d$ 是私钥。\n\n" +
       "nonce 重用推导：已知两条签名 $(r, s_1)$ 和 $(r, s_2)$（注意 r 相同！），对消息 $m_1$（哈希 $z_1$）和 $m_2$（哈希 $z_2$）：\n" +
       "$s_1 = k^{-1}(z_1 + r d) \\bmod n$\n$s_2 = k^{-1}(z_2 + r d) \\bmod n$\n\n" +
-      "两式相减消去 $r d$ 项：$s_1 - s_2 = k^{-1}(z_1 - z_2) \\bmod n$\n" +
+      "两式相减消去 $r d$ 项：$s_1 - s_2 \\equiv k^{-1}(z_1 - z_2) \\pmod n$\n" +
       "解出 $k = (z_1 - z_2) \\cdot (s_1 - s_2)^{-1} \\bmod n$\n" +
       "代入回 $s_1$ 得 $d = r^{-1}(s_1 \\cdot k - z_1) \\bmod n$\n\n" +
       "可选的公钥校验：提供 $Q_x$、$Q_y$ 则自动验证 $Q \\stackrel{?}{=} d \\cdot G$。",
@@ -58,8 +58,8 @@ export default {
       { in: "r=0x7b516c..., s1=0x16ab..., s2=0xce60..., z1=0x1111111111111111, z2=0x2222222222222222, Qx=0xf973a..., Qy=0x4b4a...", param: "curve=secp256k1", out: "d=0x1234567890abcdef ✓", desc: "secp256k1 上的 nonce 重用攻击，从同 r 签名恢复私钥" },
     ],
     formulas: [
-      { tex: "k = (z_1 - z_2) \\cdot (s_1 - s_2)^{-1} \\pmod{n}", caption: "从同 k 签名的两条消息哈希差和 s 差求 nonce k" },
-      { tex: "d = r^{-1}(s_1 \\cdot k - z_1) \\pmod{n}", caption: "由 k 代回签名方程求私钥 d" },
+      { tex: "k = (z_1 - z_2) \\cdot (s_1 - s_2)^{-1} \\bmod n", caption: "从同 k 签名的两条消息哈希差和 s 差求 nonce k" },
+      { tex: "d = r^{-1}(s_1 \\cdot k - z_1) \\bmod n", caption: "由 k 代回签名方程求私钥 d" },
     ],
     tips: [
       "标志性特征：两条 ECDSA 签名的 r 值相同 → nonce 重用，直接上本工具恢复 d。",
@@ -90,7 +90,7 @@ export default {
       { in: "1764", param: "inputMode=int", out: "四个候选根（含 42）", desc: "解密：从 c 求平方根，输出四个候选值" },
     ],
     formulas: [
-      { tex: "c = m^2 \\bmod n,\\quad n = p \\times q", caption: "Rabin 加密：明文 m 平方模公钥 n" },
+      { tex: "c = m^2 \\bmod n,\\quad n = p \\cdot q,\\quad p \\equiv q \\equiv 3 \\pmod{4}", caption: "Rabin 加密：明文 m 平方模公钥 n" },
       { tex: "m_p = c^{(p+1)/4} \\bmod p,\\quad m_q = c^{(q+1)/4} \\bmod q", caption: "Rabin 解密：利用 $p,q \\equiv 3 \\pmod{4}$ 快速开平方" },
     ],
     tips: [
@@ -155,7 +155,8 @@ export default {
       { in: "92def06b3c130a59", param: "key=ffeeddccbbaa99887766554433221100f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff, encoding=hex, mode=ECB", out: "2b073f0494f372a0(hex)", desc: "GOST 28147-89 官方测试向量，加密验证 ✓" },
     ],
     formulas: [
-      { tex: "\\text{Feistel round: } L_{i+1}=R_i,\\ R_{i+1}=L_i \\oplus f(R_i, K_i)", caption: "Magma 的 Feistel 轮结构，每轮用 32 位子密钥 K_i" },
+      { tex: "\\text{Feistel round: } L_{i+1}=R_i,\\ R_{i+1}=L_i \\oplus g[K_i](R_i)", caption: "Magma 的 Feistel 轮结构，每轮用 32 位子密钥 K_i" },
+      { tex: "g[k](a) = t((a + k) \\bmod 2^{32}) \\lll 11", caption: "Magma 轮函数：模 $2^{32}$ 加法、8 个 4 位 S 盒查表，再循环左移 11 位" },
     ],
     tips: [
       "GOST 28147-89 在 2015 年后官方改称 Magma（GOST R 34.12-2015），CTF 里两种名字都可能出现。",
@@ -259,11 +260,11 @@ export default {
     principle:
       "Serpent 是 128 位块长的 SPN 分组密码，32 轮，密钥 128/192/256 位。\n\n" +
       "轮结构：\n" +
-      "1. 与 32 位轮密钥异或\n" +
+      "1. 与 128 位轮密钥异或\n" +
       "2. 8 个 4×4 S 盒之一（bit-sliced 查表，S0..S7 循环使用）\n" +
       "3. 线性变换：固定位排列 + 循环左移（13/3、1/7、5/22 组合）\n\n" +
       "最后一轮（第 32 轮）不做线性变换，只做 S 盒 + 异或。\n\n" +
-      "密钥调度：密钥补 1 位到 256 位 → 8 个 32 位字 → 仿射递推 $w_i = rol(w_{i-8}\\oplus w_{i-5}\\oplus w_{i-3}\\oplus w_{i-1}\\oplus 0x9E3779B9\\oplus(i-8), 11)$ 生成 132 个预密钥 → 用逆序 S 盒变换得 33 组轮密钥。\n\n" +
+      "密钥调度：密钥补 1 位到 256 位 → 8 个 32 位字 → 仿射递推 $w_i = \\mathrm{rol}(w_{i-8}\\oplus w_{i-5}\\oplus w_{i-3}\\oplus w_{i-1}\\oplus \\mathrm{0x9E3779B9}\\oplus(i-8), 11)$ 生成 132 个预密钥 → 用逆序 S 盒变换得 33 组轮密钥。\n\n" +
       "本实现已验证 NESSIE 全部 514 组官方测试向量（128/192/256 位密钥）。",
     usage:
       "参数：key 填 128/192/256 位 hex（32/48/64 字符）。\n" +
@@ -272,7 +273,7 @@ export default {
       { in: "00000000000000000000000000000000", param: "key=80000000000000000000000000000000", out: "264e5481eff42a4606abda06c0bfda3d(hex)", desc: "NESSIE 测试向量，128 位密钥加密验证 ✓" },
     ],
     formulas: [
-      { tex: "\\text{round: } X = S_{r\\%8}(X \\oplus K_r),\\quad X = L(X)", caption: "Serpent 轮：异或轮密钥 → bit-sliced S 盒 → 线性变换 L" },
+      { tex: "\\text{round: } X = S_{r \\bmod 8}(X \\oplus K_r),\\quad X = L(X)", caption: "Serpent 轮：异或轮密钥 → bit-sliced S 盒 → 线性变换 L" },
     ],
     tips: [
       "Serpent 是 AES 竞赛亚军，32 轮超多轮数，安全设计最保守；CTF 偶见。",

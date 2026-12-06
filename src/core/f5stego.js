@@ -1367,6 +1367,10 @@ function f5stegoEncodeOp(text, p) {
 // ============================================================
 register({
   id: "f5stego",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","domain:steganography","purpose:confidentiality","data:image"],
   cat: "stegoFile",
   name: "F5 JPEG 隐写 编/解",
   desc: "F5(f5stegojs 系) JPEG 隐写双向：encode 用密钥把消息经 (1,2^k-1,k) 矩阵编码+收缩写入亮度 DCT 系数并重打包 JPEG；decode 熵解码取系数 → 密钥置换 → 矩阵解码提取隐藏字节流，输出 hex/ASCII/UTF-8 + F5 容量诊断 + flag 命中。纯前端，零外发",

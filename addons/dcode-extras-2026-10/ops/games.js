@@ -1,3 +1,4 @@
+import GAME_EDUCATION from "../education/game-inputs.js";
 /*
  * dcode-extras · 谜题求解器批（对标 dCode Jeux de Société / Jeux de Nombres 未入主件部分）
  * 数独 9×9 / 24 点 / Mastermind / 幻方 已由 dcode-puzzlesolver 插件覆盖，不重复。
@@ -5,6 +6,9 @@
  */
 
 import { runOp, parseList, shuffled } from "../lib/util.js";
+import { runLatinSquare } from "../../../src/core/latinSquare.js";
+import LATIN_EDUCATION from "../education/latin-square.js";
+import TAKUZU_EDUCATION from "../education/takuzu.js";
 
 const CAT = "dcode-extras-2026-10/cat-game";
 const P = (key, label, ph) => ({ key, label, type: "text", default: "", placeholder: ph || "" });
@@ -15,7 +19,7 @@ function taquinSolve(start, size, budget) {
   const n2 = size * size;
   const goal = Array.from({ length: n2 }, (_, i) => (i + 1) % n2); // 0 = 空格
   const startKey = start.join(",");
-  if (startKey === goal.join(",")) return { moves: [], note: "已还原" };
+  if (startKey === goal.join(",")) return { moves: [], nodes: 0, note: "已还原" };
   // 可解性：逆序数奇偶（宽度奇数：逆序数须为偶）
   let inv = 0;
   const tiles = start.filter((x) => x !== 0);
@@ -61,7 +65,7 @@ function taquinSolve(start, size, budget) {
   const board = start.slice();
   const zpos0 = start.indexOf(0);
   while (bound <= 80) {
-    nodes = 0; path = [];
+    path = [];
     const b = board.slice();
     if (DFS(b, zpos0, 0, bound, 0)) return { moves: path, nodes };
     bound += 2;
@@ -70,17 +74,21 @@ function taquinSolve(start, size, budget) {
 }
 export const taquinOps = runOp("dcode-extras-2026-10/game-taquin", CAT, "数字华容道求解（Taquin）", "3×3 最优解 / 4×4 预算内解（IDA*+曼哈顿）。输入：按行空格分隔，0=空格，行间换行或 / 。输出移动数字序列",
   (t, p) => {
-    const src = String(t).replace(/\//g, "\n").trim();
+    const src = String(t).replace(/_/g, "0").replace(/\//g, "\n").trim();
+    if (src.length > 16384) throw new Error("盘面文本超过 16 KiB");
     let toks = src.split(/[\s,]+/).filter(Boolean);
-    // 兼容粘连输入：9/16/25 连写数字按字符拆
-    if (toks.length === 1 && /^\d+$/.test(toks[0]) && [9, 16, 25].includes(toks[0].length)) {
+    // Only the 3×3 format has single-digit tile identities.
+    if (toks.length === 1 && /^[0-8]{9}$/.test(toks[0])) {
       toks = [...toks[0]];
     }
+    if (!toks.every(token => /^\d+$/.test(token))) throw new Error("盘面只接受十进制整数，空格用 0 或 _");
     const nums = toks.map(Number);
-    const size = Number((p && p.size) || 0) || (nums.length === 9 ? 3 : nums.length === 16 ? 4 : nums.length === 25 ? 5 : 0);
-    if (!size) throw new Error("自动识别失败：需要 9/16/25 个数字（0=空格）");
+    const explicitSize = Number(p?.size ?? 0);
+    const size = explicitSize === 0 ? Math.sqrt(nums.length) : explicitSize;
+    if (![3, 4, 5].includes(size) || nums.length !== size * size) throw new Error("边长必须为 3/4/5，且恰好提供 N² 个数字（0=空格）");
     if (!nums.every((x) => Number.isInteger(x) && x >= 0 && x < size * size) || new Set(nums).size !== nums.length) throw new Error("数字必须是 0..N²-1 的一个排列");
-    const budget = Math.min(Number((p && p.budget) || 2e6) || 2e6, 2e7);
+    const budget = p?.budget == null || String(p.budget).trim() === "" ? 2e6 : Number(p.budget);
+    if (!Number.isSafeInteger(budget) || budget < 1 || budget > 2e7) throw new Error("节点预算必须是 1..20000000 的整数");
     const r = taquinSolve(nums, size, budget);
     if (r.unsolvable) return "该盘面不可解（逆序数奇偶性不符）";
     return `可解。最优/找到的移动序列（依次点击这些数字）：\n${r.moves.join(" → ") || "（已还原）"}\n共 ${r.moves.length} 步（搜索 ${r.nodes} 节点）`;
@@ -139,7 +147,7 @@ export const lightsoutOps = runOp("dcode-extras-2026-10/game-lightsout", CAT, "�
     for (let i = 0; i < N; i++) if (!pivots.includes(i)) free.push(i);
     const grid = [];
     for (let r = 0; r < n; r++) grid.push(clicks.slice(r * n, r * n + n).join(""));
-    return (free.length ? `解不唯一（自由变量 ${free.length} 个），以下是一个最简解：\n` : "") + grid.join("\n") + `\n共点击 ${clicks.filter(Boolean).length} 次`;
+    return (free.length ? `解不唯一（自由变量 ${free.length} 个），以下是一个可行解（不保证最少点击）：\n` : "") + grid.join("\n") + `\n共点击 ${clicks.filter(Boolean).length} 次`;
   });
 
 // ---------- Bulls & Cows ----------
@@ -300,51 +308,20 @@ export const takuzuOps = runOp("dcode-extras-2026-10/game-takuzu", CAT, "Takuzu/
   });
 
 // ---------- 拉丁方 ----------
-export const latinOps = runOp("dcode-extras-2026-10/game-latin", CAT, "拉丁方生成/校验（Carré Latin）", "生成 n 阶循环拉丁方（(i+j) mod n）；若输入网格（含 _ 空格）则校验规则或补全循环结构",
-  (t, p) => {
-    const src = String(t).trim();
-    if (/^[\d_.\s]+$/.test(src) && src.includes("_")) {
-      const rows = parseList(src).map((r) => r.replace(/[^0-9_]/g, ""));
-      const n = rows.length;
-      if (n < 2 || n > 12 || !rows.every((r) => r.length === n)) throw new Error("需要 n×n 网格（n=2..12），空格 _");
-      const missing = [];
-      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (rows[i][j] === "_") missing.push([i, j]);
-      // 单元约束传播 + 回溯
-      let nodes = 0;
-      const ok = (i, j, v, grid) => {
-        for (let k = 0; k < n; k++) { if (grid[i][k] === v && k !== j) return false; if (grid[k][j] === v && k !== i) return false; }
-        return true;
-      };
-      const grid = rows.map((r) => [...r]);
-      const rec = (idx) => {
-        if (++nodes > 1e6) throw new Error("搜索超限");
-        if (idx === missing.length) return true;
-        const [i, j] = missing[idx];
-        for (let v = 1; v <= n; v++) {
-          if (!ok(i, j, v, grid)) continue;
-          grid[i][j] = v;
-          if (rec(idx + 1)) return true;
-          grid[i][j] = "_";
-        }
-        return false;
-      };
-      const has = rec(0);
-      return has ? `补全（${missing.length} 空格）：\n${grid.map((r) => r.join("")).join("\n")}` : "无解";
-    }
-    const n = Number((p && p.n) || t) || 0;
-    if (!Number.isInteger(n) || n < 2 || n > 26) throw new Error("给 n（2..26）生成循环拉丁方，或给带 _ 的网格");
-    const sym = n <= 9;
-    const rows = [];
-    for (let i = 0; i < n; i++) {
-      const row = [];
-      for (let j = 0; j < n; j++) {
-        const v = ((i + j) % n) + 1;
-        row.push(sym ? String(v) : String.fromCharCode(64 + v));
-      }
-      rows.push(row.join(" "));
-    }
-    return `循环拉丁方 L(i,j) = (i+j) mod ${n} + 1：\n${rows.join("\n")}`;
-  }, [P("n", "阶数（生成模式）", "5")]);
+export const latinOps = runOp("dcode-extras-2026-10/game-latin", CAT, "拉丁方生成/校验（Carré Latin）", "生成 2..26 阶循环拉丁方；按行列约束校验或补全 2..12 阶网格，不要求数独宫格约束。",
+  runLatinSquare, [
+    { key: "mode", label: "操作模式", type: "select", default: "auto", uiHidden: true, options: [{ value: "auto", label: "兼容旧输入" }, { value: "solve", label: "补全棋盘" }, { value: "generate", label: "生成循环方阵" }] },
+    P("n", "阶数（生成模式，2..26）", "5"),
+  ]);
+latinOps.fieldsJoin = "\n";
+latinOps.fields = Array.from({ length: 12 }, (_, i) => ({ key: "r" + (i + 1), label: "第 " + (i + 1) + " 行", rows: 1, required: false, allowEmpty: true }));
+latinOps.inputToFields = text => {
+  const rows = String(text ?? "").replace(/\r\n?/g, "\n").trim().split("\n");
+  if (rows.length > 12) throw new Error("拉丁方求解最多 12 行；大阶数只支持生成");
+  return Object.fromEntries(rows.map((value, i) => ["r" + (i + 1), value]));
+};
+latinOps.inputEditor = { version: 1, kind: "game-grid", game: "latin", sizes: [2,3,4,5,6,7,8,9,10,11,12], defaultSize: 5, rowFields: latinOps.fields.map(field => field.key), serialization: "latin-integers", empty: 0, modeParameter: "mode" };
+latinOps.education = LATIN_EDUCATION;
 
 // ---------- 通用尺寸数独（4/6/9/12） ----------
 export const sudokuOps = runOp("dcode-extras-2026-10/game-sudoku", CAT, "数独 · 尺寸泛化（4/6/9/12）", "标准盒式数独求解：4×4(2×2 盒)、6×6(2×3)、9×9(3×3)、12×12(3×4)。输入按行，0/_/. 为空；回溯+候选最少优先（9×9 已有数独插件，此为尺寸泛化）",
@@ -536,3 +513,112 @@ for (const __op of OPS) {
   const __d = __opSemantics[__short];
   if (__d) Object.assign(__op, __d);
 }
+
+
+takuzuOps.fieldsJoin = "\n";
+takuzuOps.fields = Array.from({ length: 10 }, (_,i) => ({ key: "r" + (i + 1), label: "第 " + (i + 1) + " 行", rows: 1, required: false, allowEmpty: true }));
+takuzuOps.inputEditor = { version: 1, kind: "game-grid", game: "takuzu", sizes: [2,4,6,8,10], defaultSize: 4, rowFields: takuzuOps.fields.map(field => field.key), serialization: "takuzu-symbols", empty: null };
+takuzuOps.education = TAKUZU_EDUCATION;
+
+// Board editing is declared as data; the existing text solvers remain unchanged.
+sudokuOps.inputEditor = {
+  "version": 1,
+  "kind": "game-grid",
+  "game": "sudoku",
+  "sizes": [
+    4,
+    6,
+    9,
+    12
+  ],
+  "defaultSize": 9,
+  "rowFields": [
+    "r1",
+    "r2",
+    "r3",
+    "r4",
+    "r5",
+    "r6",
+    "r7",
+    "r8",
+    "r9",
+    "r10",
+    "r11",
+    "r12"
+  ],
+  "serialization": "sudoku-symbols",
+  "empty": 0,
+  "boxes": {
+    "4": [
+      2,
+      2
+    ],
+    "6": [
+      2,
+      3
+    ],
+    "9": [
+      3,
+      3
+    ],
+    "12": [
+      3,
+      4
+    ]
+  }
+};
+sudokuOps.education = GAME_EDUCATION["game-sudoku"];
+lightsoutOps.inputEditor = {
+  "version": 1,
+  "kind": "game-grid",
+  "game": "lightsout",
+  "sizes": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+  ],
+  "defaultSize": 5,
+  "rowFields": [
+    "r1",
+    "r2",
+    "r3",
+    "r4",
+    "r5",
+    "r6",
+    "r7",
+    "r8",
+    "r9",
+    "r10"
+  ],
+  "serialization": "binary-rows",
+  "empty": 0
+};
+lightsoutOps.education = GAME_EDUCATION["game-lightsout"];
+taquinOps.inputEditor = {
+  "version": 1,
+  "kind": "game-grid",
+  "game": "taquin",
+  "sizes": [
+    3,
+    4,
+    5
+  ],
+  "defaultSize": 4,
+  "rowFields": [
+    "r1",
+    "r2",
+    "r3",
+    "r4",
+    "r5"
+  ],
+  "serialization": "space-integers",
+  "empty": 0,
+  "sizeParameter": "size"
+};
+taquinOps.education = GAME_EDUCATION["game-taquin"];

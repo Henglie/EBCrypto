@@ -66,9 +66,16 @@ function injectStyle() {
   color: var(--on-surface, #f1e0d9);
   font-family: var(--font, "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif);
   opacity: 1;
-  transition: opacity var(--dur-medium, 250ms) var(--ease-in, cubic-bezier(.3,0,1,1));
+  transform: scale(1);
+  will-change: opacity, transform;
+  transition: opacity calc(150ms * var(--motion-scale, 1)) cubic-bezier(.22, 1, .36, 1),
+              transform calc(150ms * var(--motion-scale, 1)) cubic-bezier(.22, 1, .36, 1);
 }
-.load-screen.load-closing { opacity: 0; }
+.load-screen.load-closing {
+  opacity: 0;
+  transform: scale(0.985);
+  pointer-events: none;
+}
 
 .load-brand {
   font-size: var(--fs-2xl, 32px);
@@ -88,16 +95,22 @@ function injectStyle() {
 .load-bar-track {
   width: 100%;
   height: 6px;
-  border-radius: var(--r-full, 999px);
+  border-radius: 4px;
   background: var(--surface-3, #362e2b);
   overflow: hidden;
 }
 .load-bar-fill {
   height: 100%;
-  width: 0%;
-  border-radius: var(--r-full, 999px);
+  width: 100%;
+  border-radius: 4px;
   background: var(--primary, #f0b3a7);
-  transition: width var(--dur-medium, 250ms) var(--ease-out, cubic-bezier(0,0,0,1));
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
+  transition: transform calc(180ms * var(--motion-scale, 1)) cubic-bezier(.22, 1, .36, 1);
+}
+html[dir="rtl"] .load-bar-fill {
+  transform-origin: right center;
 }
 .load-meta {
   display: flex;
@@ -108,6 +121,16 @@ function injectStyle() {
 }
 .load-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .load-pct { font-variant-numeric: tabular-nums; margin-left: var(--sp-3, 12px); flex: 0 0 auto; }
+html.reduce-motion .load-screen {
+  transition: none !important;
+  transform: none;
+}
+html.reduce-motion .load-bar-fill {
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .load-screen, .load-bar-fill { transition: none !important; }
+}
 `;
   document.head.append(el("style", { id: STYLE_ID }, css));
 }
@@ -141,7 +164,7 @@ export function showLoadingScreen() {
 export function setLoadingProgress(pct, label) {
   if (!_screen) return;
   const p = Math.max(0, Math.min(100, Number(pct) || 0));
-  if (_fill) _fill.style.width = p + "%";
+  if (_fill) _fill.style.transform = `scaleX(${p / 100})`;
   if (_pct) _pct.textContent = Math.round(p) + "%";
   if (label != null && _label) {
  // 传入形如 "ui.loading.xxx" 的 key 则走 i18n，否则原样显示
@@ -150,15 +173,20 @@ export function setLoadingProgress(pct, label) {
   }
 }
 
-/** 淡出并移除遮罩（opacity 过渡 + 定时移除，等待时长与出场动画 --dur-4 = 250ms 对齐）。 */
+/** 淡出并移除遮罩（纯 GPU opacity+scale 150ms 非线性过渡，立即放行点击，定时移除与过渡对齐）。 */
 export function hideLoadingScreen() {
   if (!_screen) return;
   const scr = _screen;
+  scr.style.pointerEvents = "none";
   scr.classList.add("load-closing");
   if (_removeTimer) clearTimeout(_removeTimer);
-  _removeTimer = setTimeout(() => {
+  const reduced = document.documentElement.classList.contains("reduce-motion");
+  const removeNow = () => {
     if (scr && scr.parentNode) scr.remove();
     if (scr === _screen) { _screen = null; _fill = null; _label = null; _pct = null; }
     _removeTimer = 0;
-  }, 250);  // 与出场过渡时长 --dur-medium（= --dur-4，250ms）对齐，等过渡跑完再摘
+  };
+  if (reduced) { removeNow(); return; }
+  const scale = Number(document.documentElement.dataset.motionSpeed) || 1;
+  _removeTimer = setTimeout(removeNow, Math.round(160 * scale));
 }

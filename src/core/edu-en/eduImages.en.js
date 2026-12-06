@@ -30,13 +30,14 @@
  * taken from this tool's op runtime, slot-checked 363/0; provenance and licenses are archived in the project sources.md).
  */
 export default {
+  dancingMen: {"src":"public/codeimages/source-symbols/dancing-men/source-alphabet.png","cap":"Original dCode.fr chart screenshot · CC-BY. Source glyphs retained; no redraw."},
   bacon: { src: "public/codeimages/bacon.png", cap: "Bacon cipher A/B five-bit letter reference table" },
   braille: { src: "public/codeimages/braille.png", cap: "Braille 6-dot ↔ letter reference table" },
   color: { src: "public/codeimages/color.webp", cap: "Color encoding reference" },
   dna: { src: "public/codeimages/dna.webp", cap: "DNA base codon ↔ letter reference table" },
   foursquare: { src: "public/codeimages/foursquare.webp", cap: "Four-square cipher 4-grid square diagram" },
-  pigpen: { src: "public/codeimages/pigpen.webp", cap: "Pigpen cipher tic-tac-toe/cross grid ↔ letter reference" },
-  semaphore: { src: "public/codeimages/semaphore.webp", cap: "Flag semaphore ↔ letter reference table" },
+  pigpen: {"src":"public/codeimages/source-symbols/pigpen/source-alphabet.png","cap":"Original dCode.fr chart screenshot · CC-BY. Source glyphs retained; no redraw."},
+  semaphore: {"src":"public/codeimages/source-symbols/semaphore/source-alphabet.png","cap":"Original dCode.fr chart screenshot · CC-BY. Source glyphs retained; no redraw."},
   polybius: { src: "public/codeimages/polybius.svg", cap: "Polybius 5×5 square (letter → row-column coordinate)" },
   adfgx: { src: "public/codeimages/adfgx.svg", cap: "ADFGX 5×5 cipher table (letter → double code A/D/F/G/X)" },
   adfgvx: { src: "public/codeimages/adfgvx.svg", cap: "ADFGVX 6×6 cipher table (26 letters + 10 digits → double code A/D/F/G/V/X)" },
@@ -60,8 +61,5 @@ export default {
   pollux: { src: "public/codeimages/pollux.svg", cap: "Pollux cipher symbol mapping (dot/dash/separator symbol sets)" },
   morbit: { src: "public/codeimages/morbit.svg", cap: "Morbit cipher symbol-pair ↔ digit reference (rank from 9-char key)" },
   straddleCheckerboard: { src: "public/codeimages/straddle-checkerboard.svg", cap: "Straddle checkerboard 3×10 board (top row 8 high-frequency letters + two blank-column prefixes)" },
-  scoutStick: [
-    { src: "public/codeimages/scoutstickclassic.svg", cap: "Scout stick cipher, classic 26-slot chart (horizontal = vowel index, vertical = n-th consonant after it; drawn as crossed strokes)" },
-    { src: "public/codeimages/scoutsticksamurai.svg", cap: "Scout stick cipher, Samurai variant 26-slot chart (horizontal and vertical swapped)" },
-  ],
+  scoutStick: [{"src":"public/codeimages/source-symbols/scout-stick/classic-chart.png","cap":"Original image: dCode.fr · CC-BY · classic"},{"src":"public/codeimages/source-symbols/scout-stick/samurai-chart.png","cap":"Original image: dCode.fr · CC-BY · samurai"}],
 };

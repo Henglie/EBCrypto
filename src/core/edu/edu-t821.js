@@ -201,7 +201,7 @@ export default {
   },
   "haversine": {
     "what": "Haversine（半正矢）球面距离：输入两个点的纬度和经度，按地球平均半径 6371000 米计算两点沿球面的最短距离，单位是米。",
-    "principle": "公式：$a=\\sin^2(\\Delta\\varphi/2)+\\cos\\varphi_1\\cos\\varphi_2\\sin^2(\\Delta\\lambda/2)$，$d=2R\\arctan2(\\sqrt{a},\\sqrt{1-a})$。其中 $\\varphi$ 是纬度、$\\lambda$ 是经度，都要先由度转弧度；$R$ 固定为 6371000 m。\n\n输入格式必须严格是 `lat1, lng1, lat2, lng2`：四个可带负号和小数的数，逗号后最多一个空格，首尾不能有空格。纬度在前、经度在后。",
+    "principle": "公式：$a=\\sin^2(\\Delta\\varphi/2)+\\cos\\varphi_1\\cos\\varphi_2\\sin^2(\\Delta\\lambda/2)$，$d=2R\\operatorname{atan2}(\\sqrt{a},\\sqrt{1-a})$。其中 $\\varphi$ 是纬度、$\\lambda$ 是经度，都要先由度转弧度；$R$ 固定为 6371000 m。\n\n输入格式必须严格是 `lat1, lng1, lat2, lng2`：四个可带负号和小数的数，逗号后最多一个空格，首尾不能有空格。纬度在前、经度在后。",
     "usage": "无参数。输出是 `String(metres)` 的完整十进制字符串，不取整、不加单位。格式不符（缺值、制表符、多余空格）会报错 `Input must in the format lat1, lng1, lat2, lng2`。",
     "tips": [
       "输入顺序是纬度、经度；写反会得到完全不同的距离。",

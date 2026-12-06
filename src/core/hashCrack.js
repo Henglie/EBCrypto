@@ -459,6 +459,10 @@ async function hmacKeyBruteRun(hmacHash, p) {
 // ============================================================
 register({
   id: "hashTypeIdentify",
+  metadataVersion: 1,
+  actionKind: "identify",
+  actionVerbs: {"run":"identify"},
+  tags: ["domain:cryptography","purpose:identification","data:text"],
   cat: "analysis",
   name: "哈希类型识别",
   desc: "按长度+字符集+前缀识别哈希算法（MD5/SHA1/SHA256/NTLM/bcrypt/MySQL/crypt/Argon2/LDAP 等）",
@@ -468,6 +472,10 @@ register({
 
 register({
   id: "hashDictCrack",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography","purpose:recovery","data:text"],
   cat: "crypto",
   name: "哈希字典爆破（小字典演示）",
   desc: "MD5/SHA1/SHA256/NTLM/SM3 小字典验证，支持弱口令、数字和日期。SM3 需手动选择，最多 200 万次；auto 的 64 hex 仍默认 SHA-256。",
@@ -494,6 +502,10 @@ register({
 register({
   cryptoTags: ["scope:education"],
   id: "rainbowQuery",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography","purpose:cryptanalysis"],
   cat: "crypto",
   name: "彩虹表查询（本地演示小表）",
   desc: "本地弱口令演示小表：MD5/NTLM 预建，SHA/SM3 实时小字典比较；SM3 需手动选择。不下载外部彩虹表，未命中只表示不在此字典内。",
@@ -512,6 +524,10 @@ register({
 
 register({
   id: "hmacKeyBrute",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography","purpose:recovery","data:text"],
   cat: "crypto",
   name: "HMAC 密钥爆破（小字典演示）",
   desc: "给定消息与 HMAC 值，用内置弱口令／数字／日期字典验证 SHA-1/256/384/512 或 SM3 的弱密钥，最多尝试 200 万次。不是长度扩展攻击。",

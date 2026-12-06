@@ -4,7 +4,11 @@ import { withCnTable, encodeWithTable, decodeLetters, detectWubi } from "./cnLoo
 const verOf = (p) => (String(p && p.version) === "98" ? "98" : "86");
 
 register({
-  id: "wubi", cat: "cn", name: "五笔字型",
+  id: "wubi",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "cn", name: "五笔字型",
   desc: "五笔 86/98 单字全码 ↔ 汉字；字母码可空格分隔，连写自动最长匹配；同码多字按词频列候选；参数：版本 + 候选序号 + 全候选",
   params: [
     { key: "version", label: "版本", type: "select", default: "86",

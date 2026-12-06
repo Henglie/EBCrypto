@@ -49,7 +49,7 @@ function normLogn(v) {
 }
 
 register({
-  id: "falconKeyGen", family: "falcon", familyLabel: "keygen",
+  id: "falconKeyGen", metadataVersion: 1, actionKind: "generate", actionVerbs: {"run":"generateKeyPair"}, tags: ["domain:cryptography","purpose:key-generation","data:file"], family: "falcon", familyLabel: "keygen",
   cat: "asym",
   name: "Falcon 密钥生成",
   desc: "Falcon/FN-DSA 密钥生成（规范 v1.2）：logn=9/10 → n=512/1024，采样 f,g，Berd 判界，解 NTRU 方程 f·G−g·F=q，输出公钥（0x09/0x0A + 14bit 系数流）与官方三段私钥（0x59/0x5A + trim_i8(f,g,F)）。纯 JS；1024 档通常 <2s。种子留空走统一随机源，固定 48B seed 可复现。",
@@ -94,7 +94,7 @@ register({
 });
 
 register({
-  id: "falconSign", family: "falcon", familyLabel: "sign",
+  id: "falconSign", metadataVersion: 1, actionKind: "signature", actionVerbs: {"run":"sign"}, tags: ["domain:cryptography","purpose:authenticity","data:bytes"], family: "falcon", familyLabel: "sign",
   acceptsBytes: true,
   cat: "asym",
   name: "Falcon 签名",

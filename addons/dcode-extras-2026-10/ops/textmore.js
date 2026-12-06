@@ -188,3 +188,94 @@ export const OPS = [
     },
   },
 ];
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "txt-casestyle": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "convert"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "txt-wordwrap": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "convert"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "txt-numwords-en": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:number"
+      ]
+    },
+    "txt-palindrome": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": [
+        "domain:analysis",
+        "data:text"
+      ]
+    },
+    "txt-rovar": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "txt-ubbi": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}

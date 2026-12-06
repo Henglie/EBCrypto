@@ -13,7 +13,9 @@ await mkdir(base, { recursive: true });
 const fixture = await mkdtemp(join(base, 'startup 中文 '));
 await mkdir(join(fixture, 'src')); await mkdir(join(fixture, 'mcp'));
 const index = '<!doctype html><title>Isolated launcher startup</title>';
+const minimal = '<!doctype html><title>Isolated minimal launcher startup</title>';
 await writeFile(join(fixture, 'index.html'), index);
+await writeFile(join(fixture, 'minimal.html'), minimal);
 await writeFile(join(fixture, 'src/main.js'), 'export const fixture = true;');
 await writeFile(join(fixture, 'mcp/launcher-service.mjs'), `import {writeFileSync} from 'node:fs';
 writeFileSync('service-pid.txt', String(process.pid));
@@ -34,6 +36,9 @@ try {
         try { first = await request(port, '/'); break; } catch { await new Promise(r => setTimeout(r, 10)); }
       }
       assert.equal(first?.body.toString(), index, output); result.checks++;
+      const minRes = await request(port, '/minimal.html');
+      assert.equal(minRes?.status, 200, output);
+      assert.equal(minRes?.body.toString(), minimal, output); result.checks++;
       const http = performance.now() - start;
       assert(http < 1500, `Static HTTP waited for MCP: ${http} ms`); result.checks++;
       if (!early) await new Promise(r => setTimeout(r, 350));

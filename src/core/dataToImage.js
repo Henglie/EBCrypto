@@ -335,6 +335,10 @@ async function imageToDataRun(text, p = {}) {
 
 register({
   id: "imageToData",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"extract"},
+  tags: ["domain:encoding","data:image"],
   cat: "image",
   name: "图片还原数值数据",
   desc: "「数值数据渲染成图」的反向：把图片按像素采样还原成一行一个的 RGB/RGBA/灰度数值。scale 与出图时的放大倍数一致（放大 N 倍就填 N），scan/order 与出图参数一致。有损/归一化/调色板渲染无法精确逆推，只还原当前像素值",
@@ -449,6 +453,10 @@ export function dataToImageRun(text, p) {
 
 register({
   id: "dataToImage",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"generate"},
+  tags: ["domain:encoding","data:image"],
   cat: "image", family: "render", familyLabel: "data",
   name: "数值数据渲染成图",
   desc: "把「一行一个像素 / 一行一个坐标 / 一行一个数」的数值文本渲染成 PNG：自动判形态（RGB(A) 通道、坐标点集、"

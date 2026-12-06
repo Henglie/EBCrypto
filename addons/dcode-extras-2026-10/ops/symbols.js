@@ -257,3 +257,97 @@ export const pigpenOps = {
 };
 
 export const OPS = [klingonOps, hexagramOps, kaktovikUnicodeOps, brailleGS8Ops, altCodesOps, pigpenOps];
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "sym-klingon": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "sym-braille-gs8": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "sym-hexagram": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:number"
+      ]
+    },
+    "sym-kaktovik-uni": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:number"
+      ]
+    },
+    "sym-altcodes": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "sym-pigpen": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}

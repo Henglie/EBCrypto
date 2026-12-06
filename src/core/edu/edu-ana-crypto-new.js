@@ -4,7 +4,7 @@ export default {
  // analysis 类（10）
  // ============================================================
   dictGen: {
-    what: "字典生成器：按字符集+长度做笛卡尔积，或按掩码模板（@小写 !大写 #数字 $符号）批量生成候选词表。爆破/字典攻击的弹药库。",
+    what: "字典生成器：按字符集+长度做笛卡尔积，或按掩码模板（`@` 小写 `!` 大写 `#` 数字 `$` 符号）批量生成候选词表。爆破/字典攻击的弹药库。",
     principle:
       "两种模式：\n\n" +
       "① 字符集+长度：给定字符集 C 和长度 L，输出所有 $|C|^L$ 种组合（如 26 小写字母 × 长度 4 = $26^4=456976$ 条）。\n\n" +
@@ -55,7 +55,7 @@ export default {
       { in: "0011101", out: "L=3, 连接多项式 c(x)=x^3+x+1（抽头 [1,3]）", desc: "3 级 LFSR；其互反多项式（特征多项式）即 x^3+x^2+1——两种教科书口径同族，工具按连接多项式输出" },
     ],
     formulas: [
-      { tex: "s_n = \\bigoplus_{i=1}^{L} c_i\\, s_{n-i} \\pmod 2", caption: "Fibonacci LFSR 反馈递推（GF(2)）" },
+      { tex: "s_n = \\bigoplus_{i=1}^{L} c_i\\, s_{n-i}", caption: "Fibonacci LFSR 反馈递推（GF(2)）" },
     ],
     tips: [
       "需要约 2L 个连续比特才能唯一确定 L 级 LFSR。",
@@ -110,7 +110,7 @@ export default {
     what: "RC4 KSA/PRGA 可视化：把 RC4 内部两阶段逐步展开——KSA 用密钥打乱 S 表的每一步 i/j/swap，PRGA 逐字节生成密钥流的过程。教学 + 逆向识别 RC4 特征用。",
     principle:
       "RC4 分两阶段（本 op 与真实 RC4 完全一致，只加 trace 记录）：\n\n" +
-      "**KSA（密钥调度）**：S 表初始为 identity 排列 0..255，跑 256 步 $j=(j+S[i]+key[i\\bmod keylen])\\bmod 256$，每步交换 $S[i]\\leftrightarrow S[j]$，把密钥「装载」进 S 表。\n\n" +
+      "**KSA（密钥调度）**：S 表初始为 identity 排列 0..255，跑 256 步 $j=(j+S[i]+\\mathrm{key}[i\\bmod \\mathrm{keylen}])\\bmod 256$，每步交换 $S[i]\\leftrightarrow S[j]$，把密钥「装载」进 S 表。\n\n" +
       "**PRGA（密钥流生成）**：每字节 $i=(i+1)\\bmod 256$、$j=(j+S[i])\\bmod 256$，交换 $S[i]\\leftrightarrow S[j]$，输出 $K=S[(S[i]+S[j])\\bmod 256]$，与明文异或。RC4 自反：加解密同一操作。",
     usage: "填 RC4 密钥（UTF-8 或 hex）、KSA 展示步数、PRGA 生成字节数。可选填明文查看「明文 $\\oplus$ 密钥流 $=$ 密文」。输出 KSA 明细 + S 表 + PRGA 明细 + 密钥流 hex。",
     examples: [
@@ -249,14 +249,14 @@ export default {
   prngAttack: {
     what: "PRNG 破解：LCG（线性同余）参数恢复 + MT19937（Python random 引擎）状态恢复。给一串连续随机数输出，反推内部参数/状态并预测后续值。CTF crypto 高频。",
     principle:
-      "**LCG** $x_{n+1}=(ax_n+c)\\bmod m$：给 ≥3 个连续输出，用差分法——$t_n=x_{n+1}-x_n$，模数 $m=\\gcd(t_i,t_j,\\dots)$（≥5 输出才稳，否则需给 m），$a=t_1 t_0^{-1}\\bmod m$，$c=x_1-ax_0\\bmod m$。\n\n" +
+      "**LCG** $x_{n+1}=(ax_n+c)\\bmod m$：给 ≥3 个连续输出，用差分法——令 $t_n=x_{n+1}-x_n$，由 $t_{n+1} \\equiv a t_n \\pmod m$ 得 $u_n = t_{n+2}t_n - t_{n+1}^2 \\equiv 0 \\pmod m$，故模数 $m=\\gcd(|u_0|,|u_1|,\\dots)$（≥5 输出才稳，否则需给 m），进而 $a=(t_1 t_0^{-1})\\bmod m$，$c=(x_1-ax_0)\\bmod m$。\n\n" +
       "**MT19937**：Python random 用的引擎，输出经 temper 变换（4 步移位异或 11/7/15/18）。给 624 个连续 32 位输出，对每个做 untemper（逆向 4 步）恢复 624 字内部 state，再跑一轮 twist 即可预测第 625 个及后续所有输出。",
     usage: "选模式：lcg（每行一个输出数字，可选填已知模数 m）或 mt19937（624 个连续 32 位输出）。输出恢复的参数/state + 下一个预测值 + 一致性校验。",
     examples: [
       { in: "624 个 getrandbits(32) 输出", param: "mode=mt19937", out: "恢复 state + 预测第 625 个", desc: "Python random 预测" },
     ],
     formulas: [
-      { tex: "a = t_1\\,t_0^{-1}\\bmod m,\\quad c = x_1 - a x_0 \\bmod m", caption: "LCG 差分法恢复乘数与增量" },
+      { tex: "u_n = t_{n+2}t_n - t_{n+1}^2,\\quad m = \\gcd(|u_0|,|u_1|,\\dots),\\quad a = (t_1\\,t_0^{-1})\\bmod m,\\quad c = (x_1 - a x_0) \\bmod m", caption: "LCG 差分法恢复模数、乘数与增量" },
     ],
     tips: [
       "LCG 常见模数：$2^{31}$(glibc rand)、$2^{32}$、$2^{48}$、$2^{64}$。",
@@ -331,7 +331,7 @@ export default {
   des2Mitm: {
     what: "2DES 中间相遇攻击（MITM）：C = DES_k2(DES_k1(P)) 双重加密看起来是 112 位密钥，但用「中间相遇」可把复杂度降到 $2^{56} \\times 2$ 级别（每半密钥空间 b 位时 $2^{b} \\times 2$）。CTF 里 2DES 题密钥常被限制在小空间，本 op 穷举恢复 (k1, k2)。",
     principle:
-      "中间相遇：先穷举 k1 建 forward 表 { DES_k1(P) → k1 }（$2^{b}$ 条），再对每个 k2 计算 $\\mathrm{DES}_{k2}^{-1}(C)$，若命中表内值则 (k1, k2) 是候选。命中后用完整链路 C'=DES_k2(DES_k1(P)) 验证防表冲突。密钥空间 2^(2b) 降到 2^b × 2。\n\n" +
+      "中间相遇：先穷举 k1 建 forward 表 { DES_k1(P) → k1 }（$2^{b}$ 条），再对每个 k2 计算 $\\mathrm{DES}_{k2}^{-1}(C)$，若命中表内值则 (k1, k2) 是候选。命中后用完整链路 C'=DES_k2(DES_k1(P)) 验证防表冲突。密钥空间 $2^{2b}$ 降到 $2^{b} \\times 2$。\n\n" +
       "密钥编码：k1/k2 各占 keyBits 位（默认 16），大端拼 8 字节喂 DES。注意 DES 每字节最低位是校验位（被忽略），恢复出的可能是等价密钥（如 0x619F 与 0x609E 等价）。",
     usage: "输入格式：明文hex 空格 密文hex（各 8 字节）。keyBits 控制每半密钥空间（默认 16，≤20）。输出命中密钥对列表 + 耗时。",
     examples: [

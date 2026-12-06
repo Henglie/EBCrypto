@@ -306,7 +306,11 @@ function curveDecode(text, p) {
 
 // ---- 注册 ----
 register({
-  id: "twinHex", cat: "fancy", name: "Twin-Hex 双字符编码",
+  id: "twinHex",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "Twin-Hex 双字符编码",
   desc: "双字符查表编码（ASCII 32-127 的 96×96 组合表，索引转 base36 定长 3 位）。仅支持 ASCII 可见字符。",
   params: [],
   encode: (t) => twinHexEncode(t),
@@ -319,7 +323,11 @@ register({
 });
 
 register({
-  id: "trollScript", cat: "fancy", name: "TrollScript",
+  id: "trollScript",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "TrollScript",
   desc: "BrainFuck 三字符 token 方言（tro 开头 ll. 结尾，ooo/ool/olo/oll/loo/lol/llo/lll 八指令）。encode 生成 / decode 执行，步数上限 500 万。",
   params: [],
   encode: (t) => trollScriptEncode(t),
@@ -328,7 +336,11 @@ register({
 });
 
 register({
-  id: "asciiSum", cat: "fancy", name: "ASCII 前缀累加和",
+  id: "asciiSum",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "ASCII 前缀累加和",
   desc: "逐字符累加 ASCII 码得递增数列（首项 0，空格分隔）。解码取相邻差值还原。",
   params: [],
   encode: (t) => asciiSumEncode(t),
@@ -346,7 +358,11 @@ register({
 });
 
 register({
-  id: "caesarBox", cat: "classic", name: "凯撒箱换位 Caesar Box",
+  id: "caesarBox",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","data:text"], cat: "classic", name: "凯撒箱换位 Caesar Box",
   desc: "箱型（列）换位：去空格后按指定列宽逐行写入网格、再逐列读出。解密用转置列宽再走一次。注意仅当长度为列宽整数倍时可完整还原（残格时转置不是逆运算，此为算法固有性质）；空格在编码时被去除，不可还原。",
   params: [
     { key: "height", label: "列宽 height", type: "number", default: 3 },
@@ -356,7 +372,11 @@ register({
 });
 
 register({
-  id: "curveCipher", cat: "classic", name: "曲路密码 Curve Cipher",
+  id: "curveCipher",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","data:text"], cat: "classic", name: "曲路密码 Curve Cipher",
   desc: "蛇形（曲路）换位：row×col 网格按列蛇形读取，奇偶列方向相反，末尾整体反转。需 row×col = 文本长度。",
   params: [
     { key: "row", label: "行数 row", type: "number", default: 3 },

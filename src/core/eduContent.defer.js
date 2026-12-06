@@ -16,6 +16,8 @@
  *
  * 红线：纯前端零外发；不改变 eduContent.js 数据与 API 本体。
  */
+import { OPS, getOp } from './registry.js';
+import { operationEducation, operationEducationAliases } from './operationEducation.js';
 let _mod = null;
 let _aliases = null;
 let _resolveReady = null;
@@ -39,12 +41,13 @@ export function eduContentReady() {
 }
 
 export function getEduSync(opId, locale) {
-  return _mod ? _mod.getEdu(opId, locale) : undefined;
+  return operationEducation(getOp(opId), locale) || (_mod ? _mod.getEdu(opId, locale) : undefined);
 }
 
 export function eduAliasesSync() {
-  if (!_mod) return null;
-  return _aliases || (_aliases = _mod.eduAliases());
+  const registered = operationEducationAliases(OPS);
+  if (!_mod) return Object.keys(registered).length ? registered : null;
+  return { ...(_aliases || (_aliases = _mod.eduAliases())), ...registered };
 }
 
 export function registerEduEn(enData) {

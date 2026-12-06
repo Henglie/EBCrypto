@@ -143,7 +143,11 @@ function hexdumpDecode(text, p) {
 }
 
 register({
-  id: "hexdump", cat: "text", name: "Hexdump 互转（xxd）",
+  id: "hexdump",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"], cat: "text", name: "Hexdump 互转（xxd）",
   // encode 方向吃字节（转储对象是字节）；decode 输入是转储文本，不吃字节。
   acceptsBytes: true,
   desc: "xxd 风格十六进制转储 ↔ 原文本：编码方向输出「偏移: 两字节一组 hex + ASCII」三栏（与 xxd 逐字节一致，行宽/大小写可调）；解码方向容忍 xxd / hexdump -C / CyberChef 等常见格式（含 * 重复行）",
@@ -193,7 +197,11 @@ function modhexDecode(text) {
 }
 
 register({
-  id: "modhex", cat: "base", name: "Modhex（YubiKey）",
+  id: "modhex",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"], cat: "base", name: "Modhex（YubiKey）",
   desc: "YubiKey 键盘布局无关十六进制：字母表 cbdefghijklnrtuv ↔ 0-9a-f 逐位替换（UTF-8 字节流），双向；大小写不敏感，解码自动容忍常见分隔符",
   params: [
     { key: "delim", label: "输出分隔符", type: "select", default: "none",
@@ -260,7 +268,11 @@ function citrixDecode(text) {
 }
 
 register({
-  id: "citrixCtx1", cat: "base", name: "Citrix CTX1",
+  id: "citrixCtx1",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "base", name: "Citrix CTX1",
   desc: "Citrix 密码编码（.ica/思杰凭据常见）：UTF-16LE 字节链式异或 0xA5，每个结果的两个半字节各 +0x41 映射为 A-P 字符；双向",
   params: [],
   encode: citrixEncode,
@@ -375,7 +387,11 @@ function scrdecEncodeBody(plain) {
 function scrdecWrap(body) { return `#@~^AAAAAA==${body}AAAAAA==^#~@`; }
 
 register({
-  id: "scriptDecoder", cat: "filefmt", name: "MS 脚本解码（.vbe/.jse）",
+  id: "scriptDecoder",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"run":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "filefmt", name: "MS 脚本解码（.vbe/.jse）",
   desc: "还原 Microsoft 编码脚本（scrdec 算法）：#@~^ 头 + 128×3 替换表按 64 步组合序列位置解码，@& @# @* @! @$ 逃逸还原；.vbe/.jse 取证常客，单向",
   params: [],
   run: scriptDecoderRun,
@@ -563,7 +579,11 @@ function risonDecodeOp(text, p) {
 }
 
 register({
-  id: "rison", cat: "data", name: "Rison",
+  id: "rison",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:structured"], cat: "data", name: "Rison",
   desc: "面向 URI 的紧凑 JSON：() 对象、!() 数组、!t/!f/!n、标识符免引号、引号串仅 !' 与 !! 转义、指数禁 +；JSON ↔ Rison 双向，支持 O-Rison / A-Rison / URI 引用变体",
   params: [
     { key: "mode", label: "模式", type: "select", default: "value",
@@ -671,7 +691,11 @@ function unixPermsRun(text) {
 }
 
 register({
-  id: "unixPerms", cat: "radix", name: "UNIX 文件权限",
+  id: "unixPerms",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:analysis","data:text"], cat: "radix", name: "UNIX 文件权限",
   desc: "权限形态互转报告：755 / 4755 八进制 ↔ rwxr-xr-x / rwsr-xr-t 符号形 ↔ 二进制位 ↔ chmod 命令，含 setuid/setgid/sticky 特殊位与各身份明细",
   params: [],
   run: unixPermsRun,

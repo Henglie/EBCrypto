@@ -24,13 +24,14 @@
  * op 实跑，逐槽核对 363/0；来源与许可随图登记于 sources.md）。
  */
 export default {
+  dancingMen: {"src":"public/codeimages/source-symbols/dancing-men/source-alphabet.png","cap":"跳舞小人补全字母表（原站截图）；dCode.fr · CC-BY，原网页表格截图，未重绘。"},
   bacon: { src: "public/codeimages/bacon.png", cap: "培根密码 A/B 五位字母对照表" },
   braille: { src: "public/codeimages/braille.png", cap: "盲文 6 点位 ↔ 字母对照表" },
   color: { src: "public/codeimages/color.webp", cap: "颜色编码对照" },
   dna: { src: "public/codeimages/dna.webp", cap: "DNA 碱基密码子 ↔ 字母对照表" },
   foursquare: { src: "public/codeimages/foursquare.webp", cap: "四方密码 4 格方阵示意" },
-  pigpen: { src: "public/codeimages/pigpen.webp", cap: "猪圈密码井字/十字格 ↔ 字母对照" },
-  semaphore: { src: "public/codeimages/semaphore.webp", cap: "旗语 ↔ 字母对照表" },
+  pigpen: {"src":"public/codeimages/source-symbols/pigpen/source-alphabet.png","cap":"猪圈经典字母表（原站截图）；dCode.fr · CC-BY，原网页表格截图，未重绘。"},
+  semaphore: {"src":"public/codeimages/source-symbols/semaphore/source-alphabet.png","cap":"旗语正面字母表（原站截图）；dCode.fr · CC-BY，原网页表格截图，未重绘。"},
   polybius: { src: "public/codeimages/polybius.svg", cap: "波利比奥斯 5×5 方阵（字母→行列坐标）" },
   adfgx: { src: "public/codeimages/adfgx.svg", cap: "ADFGX 5×5 密码表（字母→双码 A/D/F/G/X）" },
   adfgvx: { src: "public/codeimages/adfgvx.svg", cap: "ADFGVX 6×6 密码表（26 字母+10 数字→双码 A/D/F/G/V/X）" },
@@ -54,8 +55,5 @@ export default {
   pollux: { src: "public/codeimages/pollux.svg", cap: "Pollux 密码符号映射（点/划/分隔 三组符号集）" },
   morbit: { src: "public/codeimages/morbit.svg", cap: "Morbit 密码符号对 ↔ 数字对照（9 字符密钥定秩）" },
   straddleCheckerboard: { src: "public/codeimages/straddle-checkerboard.svg", cap: "跨棋盘密码 3×10 棋盘（首行 8 高频字母 + 两空列前缀）" },
-  scoutStick: [
-    { src: "public/codeimages/scoutstickclassic.svg", cap: "童子军木棍密码·经典 26 槽对照（横=元音序号，竖=其后第几个辅音；原图为横竖交叉画法）" },
-    { src: "public/codeimages/scoutsticksamurai.svg", cap: "童子军木棍密码·Samurai 变体 26 槽对照（横竖互换）" },
-  ],
+  scoutStick: [{"src":"public/codeimages/source-symbols/scout-stick/classic-chart.png","cap":"原图：dCode.fr · CC-BY · Code Chinois 经典图"},{"src":"public/codeimages/source-symbols/scout-stick/samurai-chart.png","cap":"原图：dCode.fr · CC-BY · Samurai 变体原图（含大小写书写形）"}],
 };

@@ -8,10 +8,10 @@ export default {
     what: "RLE 行程编码（Run-Length Encoding）——最古老的压缩思想：把连续重复的字段换成「计数 + 字符」，AAAAA 存成 5A。对大面积重复的数据立竿见影，对无重复数据反而膨胀，它是 fax（G3/G4）、PCX、BMP 行压缩和 bzip2 前置 RLE 的共同祖先。",
     principle:
       "三个口径：\n\n" +
-      "- 计前式：`4A3B` = AAAABB（dCode「Nombre puis Caractère」）\n" +
-      "- 计后式：`A4B3` = AAAABB（dCode 默认，「Caractère puis Nombre」；计数 1 可省略）\n" +
+      "- 计前式：`4A3B` = AAAABBB（dCode「Nombre puis Caractère」）\n" +
+      "- 计后式：`A4B3` = AAAABBB（dCode 默认，「Caractère puis Nombre」；计数 1 可省略）\n" +
       "- 打包式：字节对 (count, value) 的 hex，如 `02410342` = AABBB（count 1-255）\n\n" +
-      "计数可变长（`12W` = 12 个 W）或定长 N 位（`04A`）。变长模式下重复字符本身是数字会产生二义性（`121` 读不出 12 个 1 还是 1 个 21），定长 / 打包式才能无损承载纯数字数据（dCode 页面示例：11111111111122 → 12-1,2-2）。压缩率 $\\frac{原长-编码长}{原长}$，无重复时为负。",
+      "计数可变长（`12W` = 12 个 W）或定长 N 位（`04A`）。变长模式下重复字符本身是数字会产生二义性（`121` 读不出 12 个 1 还是 1 个 21），定长 / 打包式才能无损承载纯数字数据（dCode 页面示例：11111111111122 → 12-1,2-2）。压缩率 $\\frac{\\text{原长}-\\text{编码长}}{\\text{原长}}$，无重复时为负。",
     usage: "默认计前式 + 变长计数。解密选同一格式即可；数字密文请切「定长计数」或「打包式」。超长行程（>10^N-1）在定长档会自动分段（300 个 A → 99A+99A+99A+3A）。",
     examples: [
       { in: "DDDDDCCCCOOODDE", param: "计后式（charFirst，dCode 官方例）：字符+计数", out: "D5C4O3D2E1", desc: "15 字符压成 10 字符，变长计数；本工具支持计后式(charFirst)与计前式(countFirst)两档", run: { dir: "encode", params: {"fmt": "charFirst", "countMode": "var"} } },
@@ -71,10 +71,10 @@ export default {
   },
 
   verhoeff: {
-    what: "Verhoeff 校验算法——用二面体群 $D_5$（正五边形的 10 个对称操作）构造的十进制校验位方案：能 100% 捕获单个数字错写，且几乎全部相邻换位错（0↔9 除外），比模 11 加权和强得多。印度 Aadhaar 身份号、德国增值税号等都在用。",
+    what: "Verhoeff 校验算法——用二面体群 $D_5$（正五边形的 10 个对称操作）构造的十进制校验位方案：能 100% 捕获单个数字错写以及全部相邻换位错（含 0↔9），比 Luhn 与模 11 加权和强得多。印度 Aadhaar 身份号、德国增值税号等都在用。",
     principle:
-      "三张表撑起一切：$d$——$D_5$ 的 10×10 凯莱表（非交换！）；$p$——8 阶循环置换 $(1\\,5\\,8\\,9\\,4\\,2\\,7\\,0)(3\\,6)$，按位序 $i \\bmod 8$ 取用；$inv$——逆元表。\n\n" +
-      "校验：数字右起逐位算 $c = d[c][\\;p[i \\bmod 8][n_i]\\;]$，全算完 $c = 0$ 即通过。生成：末尾补 0 占位跑同一循环（其余数位因此平移一位），校验位 = $inv[c]$（Wikipedia 例：236 → 2363）。",
+      "三张表撑起一切：$d$——$D_5$ 的 10×10 凯莱表（非交换！）；$p$——8 阶循环置换 $(1\\,5\\,8\\,9\\,4\\,2\\,7\\,0)(3\\,6)$，按位序 $i \\bmod 8$ 取用；$\\mathrm{inv}$——逆元表。\n\n" +
+      "校验：数字右起逐位算 $c = d[c][\\;p[i \\bmod 8][n_i]\\;]$，全算完 $c = 0$ 即通过。生成：末尾补 0 占位跑同一循环（其余数位因此平移一位），校验位 = $\\mathrm{inv}[c]$（Wikipedia 例：236 → 2363）。",
     usage: "validate 校验整串（输出通过/失败 + 应有校验位）；generate 算出并追加校验位（纯数字输出，可链式使用）；strip 校验通过后剥掉末位。输入容忍空格/连字符。",
     examples: [
       { in: "236", param: "generate", out: "2363", desc: "Wikipedia 例：校验位 = inv(2) = 3" },
@@ -83,7 +83,7 @@ export default {
     ],
     tips: [
       "长数字串（身份证式的 10-12 位）校验位不明时，把 Verhoeff / Luhn / Damm / mod 97 各试一遍是标准开局。",
-      "与 Luhn（模 10 双倍和）区分：Luhn 漏检部分换位，Verhoeff 理论上只放 0↔9 互换。",
+      "与 Luhn（模 10 双倍和）区分：Luhn 会漏检 09↔90 相邻换位，而 Verhoeff 能 100% 捕获全部单数字错写与全部相邻换位。",
       "数字右起处理是关键坑——从左起算必错。参考 Wikipedia “Verhoeff algorithm”（含完整三表）。",
     ],
     aka: ["verhoeff", "verhoeff 算法", "verhoeff 校验", "verhoeff algorithm", "verhoeff check", "二面体群校验", "d5 校验", "verhoeff checksum", "verhoeff check digit", "dihedral group 校验", "aadhaar 校验"],

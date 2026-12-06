@@ -261,6 +261,10 @@ function kuznyechikDecode(text, p) { return kuznyechikCrypt(text, p, true); }
 
 register({
   id: "kuznyechik",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","data:text"],
   cat: "block",
   name: "Kuznyechik（GOST R 34.12-2015）",
   desc: "俄罗斯联邦标准 Kuznyechik（Grasshopper）分组密码：128 位分组 / 256 位密钥 / 10 轮 LSX-SPN，密钥排程 Feistel（C=L(Vec_128(i))）。模式按 GOST R 34.13-2015：CTR 半块 nonce + 低半 64 位计数器，CBC/CFB/OFB 支持多分组反馈寄存器。keyMeshing CP 按 RFC 4357 §2.3.2 每 1024 字节更新密钥。ECB/CBC 支持统一填充（默认 NoPadding，保持旧输出）。明文/密文/密钥均 hex。encode 加密 / decode 解密。过 GOST R 34.12-2015 §A.1（RFC 7801 §5 同源）向量与 §A 模式向量。",

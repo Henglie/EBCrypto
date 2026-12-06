@@ -794,6 +794,10 @@ function office2johnRun(text, p = {}) {
 // ============================================================
 register({
   id: "office2john",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"extract"},
+  tags: ["domain:file-format","purpose:extraction","data:bytes"],
   cat: "crack",
   name: "Office 哈希提取（office2john）",
   desc: "从加密 Office 文档（.doc/.docx/.xls/.xlsx/.ppt/.pptx）提取 John/hashcat 格式 hash 串（只提取不爆破）。解析 CFB/OLE2 容器中的 EncryptionInfo 流，支持 Office 2007($office$*2007*, hashcat 9400)、2010($office$*2010*, hashcat 9500)、2013($office$*2013*, hashcat 9600)",

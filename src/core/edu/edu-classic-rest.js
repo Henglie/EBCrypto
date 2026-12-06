@@ -14,7 +14,7 @@ export default {
     principle: "使用一个字母密钥，密钥循环延伸至与明文等长。明文每个字母与对应密钥字母做模 26 加法得到密文。解密做模 26 减法。由于同一明文字母在不同位置对应不同密钥字母，频率分析被有效打散。",
     usage: "输入明文与密钥（默认 key），自动循环密钥并做模 26 加减。大小写保留，非字母字符原样输出。",
     examples: [
-      { in: "HELLO", param: { key: "KEY" }, out: "RIJVS", desc: "H+K=R, E+E=I, L+Y=J, L+K=R→修正为(11+10)%26=21=V, O+E=S" },
+      { in: "HELLO", param: { key: "KEY" }, out: "RIJVS", desc: "H+K=R, E+E=I, L+Y=J, L+K=V（(11+10) mod 26 = 21）, O+E=S" },
       { in: "RIJVS", param: { key: "KEY" }, out: "HELLO", desc: "解密为加密的逆运算" }
     ],
     formulas: [
@@ -41,10 +41,10 @@ export default {
     formulas: [
       { tex: "\\mathbf{C} = (\\mathbf{K} \\cdot \\mathbf{P}) \\bmod 26", caption: "加密：密钥矩阵 × 明文向量 mod 26" },
       { tex: "\\mathbf{P} = (\\mathbf{K}^{-1} \\cdot \\mathbf{C}) \\bmod 26", caption: "解密：逆矩阵 × 密文向量 mod 26" },
-      { tex: "\\det(\\mathbf{K}) \\perp 26", caption: "可逆条件：行列式与 26 互质" }
+      { tex: "\\gcd(\\det(\\mathbf{K}), 26) = 1", caption: "可逆条件：行列式与 26 互质" }
     ],
     tips: [
-      "密钥矩阵必须在 $\\bmod\ 26$ 下可逆（行列式与 26 互质），否则无法解密",
+      "密钥矩阵必须在模 26 下可逆（行列式与 26 互质），否则无法解密",
       "已知明文攻击可线性代数求解密钥矩阵",
       "默认密钥 GYBNQKURP 是经典的 3×3 教学矩阵",
       "中文 CTF 常见 29 字母表（26 字母+空格+逗号+句点）变体：解题先问出题人的字母表和模数；重复密钥串（如 sbzl×4）查表后行列式为 0 属数学必然，须换可逆密钥"
@@ -55,12 +55,12 @@ export default {
   },
 
   affine: {
-    what: "仿射密码（Affine Cipher），单表替换密码，是乘法密码与移位密码的组合，函数形式为 $y = ax + b \\bmod 26$。",
-    principle: "加密时对每个明文字母的序号 x 做 $y = (a \\cdot x + b) \\bmod 26$。解密用 a 的模逆 $a^{-1}$：$x = a^{-1} \\cdot (y - b) \\bmod 26$。要求 a 与 26 互质（$a \\in \{1,3,5,7,9,11,15,17,19,21,23,25\}$）。",
+    what: "仿射密码（Affine Cipher），单表替换密码，是乘法密码与移位密码的组合，函数形式为 $y = (ax + b) \\bmod 26$。",
+    principle: "加密时对每个明文字母的序号 x 做 $y = (a \\cdot x + b) \\bmod 26$。解密用 a 的模逆 $a^{-1}$：$x = a^{-1} \\cdot (y - b) \\bmod 26$。要求 a 与 26 互质（$a \\in \\{1,3,5,7,9,11,15,17,19,21,23,25\\}$）。",
     usage: "参数 a（乘数，默认 5）须与 26 互质，b（位移，默认 8）。大小写保留，非字母原样输出。",
     examples: [
       { in: "HELLO", param: { a: 5, b: 8 }, out: "RCLLA", desc: "H(7): 5×7+8=43%26=17=R; E(4):28%26=2=C; L(11):63%26=11=L" },
-      { in: "RCLLA", param: { a: 5, b: 8 }, out: "HELLO", desc: "a⁻¹=21 (5×21=105≡1), x=21×(y-8) mod 26" }
+      { in: "RCLLA", param: { a: 5, b: 8 }, out: "HELLO", desc: "a⁻¹=21（5×21=105≡1 (mod 26)），x=21×(y-8) mod 26" }
     ],
     formulas: [
       { tex: "y = (a \\cdot x + b) \\bmod 26", caption: "加密" },
@@ -81,7 +81,7 @@ export default {
     principle: "先将明文通过 5×5 Polybius 方阵（I/J 合并）映射为行列坐标对。按 period（默认 5）分块，每块将所有行坐标拼一起、列坐标拼一起，再两两配对通过方阵还原为密文。坐标的重组打乱了单表关系。",
     usage: "默认 5×5 方阵（无 J，I/J 合并），period=5。输入仅字母有效。",
     examples: [
-      { in: "HELLO", param: {}, out: "FNNVD", desc: "HELLO→坐标(23,15,31,31,34)→行23133列15314→重组配对→FNNVD" }
+      { in: "HELLO", param: {}, out: "FNNVD", desc: "HELLO→坐标(23,15,31,31,34)→行21333列35114→重组(21,33,33,51,14)→FNNVD" }
     ],
     formulas: [
       { tex: "\\text{row}_i, \\text{col}_i = \\text{divmod}(\\text{idx}_i, 5)", caption: "字母→行列坐标" },
@@ -119,18 +119,18 @@ export default {
 
   adfgvx: {
     what: "ADFGVX 密码，一战末期德军使用的字段密码，以六个字母 A/D/F/G/V/X 为行列标记的 6×6 方阵替换 + 列移位。",
-    principle: "6×6 方阵填入 A-Z 和 0-9 共 36 字符，行列用 ADFGVX 标记。第一步：明文每字符替换为两个 ADFGVX 字母（行列标记）。第二步：将中间密文按列移位密钥重排得到最终密文。本工具仅实现第一步方阵替换。",
-    usage: "默认方阵 ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789，行列标记 ADFGVX。输入字母和数字有效。",
+    principle: "6×6 方阵填入 A-Z 和 0-9 共 36 字符，行列用 ADFGVX 标记。第一步：明文每字符替换为两个 ADFGVX 字母（行列标记）。第二步：将中间密文按列移位密钥（去重后按字母序读列）重排得到最终密文。本工具完整实现两步流程。",
+    usage: "默认方阵 ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789，行列标记 ADFGVX，默认列移位密钥 BATTLE（去重为 BATLE）。输入字母和数字有效。",
     examples: [
-      { in: "HELLO", param: {}, out: "DDDXDFVFAX", desc: "H=(D,D) E=(D,X) L=(D,F) L=(D,F) O=(V,F)→各取行列标记拼接" }
+      { in: "HELLO", param: {}, out: "DDDXDFVFAX", desc: "第一步：H=DD E=AV L=DX L=DX O=FF → DDAVDXDXFF；第二步：按列密钥 BATTLE（去重 BATLE）列换位得 DDDXDFVFAX" }
     ],
     formulas: [
-      { tex: "\\text{row} = \\text{ADFGVX}[\\lfloor i/6 \\rfloor], \\quad \\text{col} = \\text{ADFGVX}[i \\bmod 6]", caption: "字符 i 在方阵中的行列标记" },
-      { tex: "\\text{密文} = \\text{列移位}(\\text{行列标记序列})", caption: "完整 ADFGVX 还需第二步列移位" }
+      { tex: "\\text{row} = \\text{ADFGVX}[\\lfloor i/6 \\rfloor], \\quad \\text{col} = \\text{ADFGVX}[i \\bmod 6]", caption: "第一步：字符 i 在 6×6 方阵中的行列标记" },
+      { tex: "\\text{密文} = \\text{列移位}(\\text{行列标记序列}, K)", caption: "第二步：按列移位密钥 K 重排得到最终密文" }
     ],
     tips: [
       "6×6 方阵容纳 36 字符（26 字母 + 10 数字），故选 6 个标记字母 ADFGVX",
-      "完整 ADFGVX 还需列移位（columnar transposition），本工具仅做方阵替换步骤",
+      "完整 ADFGVX 由方阵替换 + 列移位（columnar transposition）两步组成；本工具两步均已实现",
       "一战中被法国密码学家 Painvin 破解，是密码史里程碑"
     ],
     aka: ["ADFGVX", "ADFGX", "一战德军密码", "Painvin", "ADFGVX密码", "ADFGVX cipher",
@@ -163,7 +163,7 @@ export default {
     principle: "构造替换表 Beta：关键字去重后打头，剩余字母按字母表顺序顺补。加密：Alpha[i] → Beta[i]（Alpha 为标准 ABCDE…）。解密反向查表。",
     usage: "关键字默认 KEYWORD。大小写保留，非字母原样输出。",
     examples: [
-      { in: "HELLO", param: { key: "KEYWORD" }, out: "AOGGJ", desc: "Beta=KEYWORDBCFGHIJLMNPQSUVXZ; H→Beta[7]=A, E→Beta[4]=O, L→Beta[11]=G" },
+      { in: "HELLO", param: { key: "KEYWORD" }, out: "AOGGJ", desc: "Beta=KEYWORDABCFGHIJLMNPQSTUVXZ; H→Beta[7]=A, E→Beta[4]=O, L→Beta[11]=G, O→Beta[14]=J" },
       { in: "AOGGJ", param: { key: "KEYWORD" }, out: "HELLO", desc: "反向查表还原" }
     ],
     formulas: [
@@ -171,7 +171,7 @@ export default {
       { tex: "C = \\text{Beta}[P], \\quad P = \\text{Beta}^{-1}[C]", caption: "加解密查表" }
     ],
     tips: [
-      "关键字去重后打头是关键步骤（如 KEYWORD 的第二个 E 被去除）",
+      "关键字去重后打头是关键步骤（如 SECRET 的第二个 E 会被去除，保留 SECRT）",
       "本质是带密钥的单表替换，频率分析可破",
       "与 Playfair/Bifid 的关键字用法不同（那些用于构造方阵）"
     ],

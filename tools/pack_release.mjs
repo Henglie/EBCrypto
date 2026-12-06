@@ -53,6 +53,7 @@ const ROOT = dirname(HERE);
 // 根级单文件（✅ 必带，license.bin 除外——它按渠道动态加，见 CHANNELS）
 const INCLUDE_FILES = [
   "index.html",
+  "minimal.html",
   "manifest.json",
   "sw.js",
   "sw-assets.js",

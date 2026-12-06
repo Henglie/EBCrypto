@@ -1,4 +1,4 @@
-import { taskFailure, taskLimits, taskDataSize } from './batchTaskContract.js';
+import { taskFailure, taskLimits, taskDataSize, taskResultJson } from './batchTaskContract.js';
 import { inputError } from './inputContract.js';
 
 let nextJob = 0;
@@ -13,7 +13,13 @@ function positiveInteger(value, label, maximum) {
 function resultSize(result, task) {
   if (!result || result.schemaVersion !== 1 || result.taskId !== task.taskId || result.opId !== task.opId || result.attempt !== (task.attempt ?? 1)
     || !['ok', 'error', 'cancelled', 'timeout', 'skipped'].includes(result.status) || typeof result.text !== 'string' || !Array.isArray(result.files)) throw inputError('RESULT_PROTOCOL', 'Invalid worker result');
+  if (result.status === 'ok' && (result.error != null || result.omitted?.length)) throw inputError('RESULT_PROTOCOL', 'Successful worker result cannot carry an error or omitted output');
   let bytes = new TextEncoder().encode(result.text).byteLength;
+  if (Object.prototype.hasOwnProperty.call(result, 'bytes')) {
+    if (!(result.bytes instanceof Uint8Array)) throw inputError('RESULT_PROTOCOL', 'Invalid primary byte payload');
+    bytes += result.bytes.byteLength;
+  }
+  if (Object.prototype.hasOwnProperty.call(result, 'json')) bytes += taskResultJson(result.json).bytes;
   for (const file of result.files) {
     if (!file || typeof file.name !== 'string' || typeof file.mime !== 'string' || !(file.bytes instanceof Uint8Array) || file.size !== file.bytes.byteLength) throw inputError('RESULT_PROTOCOL', 'Invalid worker artifact');
     bytes += file.size;

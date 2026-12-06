@@ -28,6 +28,20 @@
  */
 
 import EDU_BASE_TEXT from "./eduContent.part-base.js";       // base + text + radix 家族
+import { getOp } from './registry.js';
+import { operationEducation } from './operationEducation.js';
+import EDU_RSA_SMART_AUDIT from "./edu/edu-rsa-smart-audit.js";
+import EDU_ECC_WEAKNESS_AUDIT from "./edu/edu-ecc-weakness-audit.js";
+import EDU_BLOCK_MODE_AUDIT from "./edu/edu-block-mode-audit.js";
+import EDU_OFD_SEAL_VERIFY from "./edu/edu-ofd-seal-verify.js";
+import EDU_TLCP_TLS_DERIVE from "./edu/edu-tlcp-tls-derive.js";
+import EDU_OCSP_REVOCATION from "./edu/edu-ocsp-revocation.js";
+import EDU_CIPHER_STEP_TRACE from "./edu/edu-cipher-step-trace.js";
+import EDU_SM2_COOP_PADDING_GUESS from "./edu/edu-sm2-coop-padding-guess.js";
+import EDU_PKI_CMS_RFC3161 from "./edu/edu-pki-cms-rfc3161.js";
+import EDU_PROTOCOL_EVAL_SUITE from "./edu/edu-protocol-eval-suite.js";
+import EDU_GM_EVAL_SCORING from "./edu/edu-gm-eval-scoring.js";
+import EDU_MATRIX_KEYCONV_SM9EXT from "./edu/edu-matrix-keyconv-sm9ext.js";
 import EDU_CLASSIC from "./eduContent.part-classic.js";      // fancy + classic + cn 古典/花式/中文
 import EDU_CRYPTO from "./eduContent.part-crypto.js";        // modern + hash + analysis(RSA/爆破)
 import EDU_MISC from "./eduContent.part-misc.js";            // stego + analysis(信号/网络/时间/几何/颜色)
@@ -234,6 +248,18 @@ const EDU = Object.assign(
   EDU_ZUC_AEAD,
   EDU_GMT0005,
   EDU_SM_SELFTEST,
+  EDU_RSA_SMART_AUDIT,
+  EDU_ECC_WEAKNESS_AUDIT,
+  EDU_BLOCK_MODE_AUDIT,
+  EDU_OFD_SEAL_VERIFY,
+  EDU_TLCP_TLS_DERIVE,
+  EDU_OCSP_REVOCATION,
+  EDU_CIPHER_STEP_TRACE,
+  EDU_SM2_COOP_PADDING_GUESS,
+  EDU_PKI_CMS_RFC3161,
+  EDU_PROTOCOL_EVAL_SUITE,
+  EDU_GM_EVAL_SCORING,
+  EDU_MATRIX_KEYCONV_SM9EXT,
   EDU_BASE_TEXT,
   EDU_CLASSIC,
   EDU_CRYPTO,
@@ -460,6 +486,8 @@ export function registerEduEn(enData) {
 }
 
 export function getEdu(opId, locale) {
+  const registered = operationEducation(getOp(opId), locale);
+  if (registered) return registered;
   if (locale && locale !== "zh" && locale !== "bo" && locale !== "ug" && locale !== "za-Latn" && locale !== "mn-Mong" && EDU_EN) {
     const en = EDU_EN[opId];
     if (en) return en;
@@ -469,7 +497,7 @@ export function getEdu(opId, locale) {
 
 /** 是否有科普内容。 */
 export function hasEdu(opId) {
-  return !!EDU[opId];
+  return !!EDU[opId] || !!operationEducation(getOp(opId));
 }
 
 /** 全部有科普的 opId 列表（覆盖率统计/测试用）。 */
@@ -487,4 +515,14 @@ export function eduAliases() {
 }
 
 for (const [id, supplement] of Object.entries(TEACHING_MARKUP)) if (EDU[id]) EDU[id] = { ...EDU[id], usage: EDU[id].usage + '\n\n' + supplement.zh };
+import EDU_SHA3_FAMILY from './edu/edu-sha3-family.js';
+import EDU_CLASSIC_DH from './edu/edu-classic-dh.js';
+import EDU_ASN1_PARSE from './edu/edu-asn1-parse.js';
+Object.assign(EDU, EDU_SHA3_FAMILY, EDU_CLASSIC_DH, EDU_ASN1_PARSE);
+import EDU_SYMBOL_INPUTS from './edu/edu-symbol-inputs.js';
+Object.assign(EDU, EDU_SYMBOL_INPUTS);
+import EDU_BRAINPOOL_PROTOCOLS from './edu/edu-brainpool-protocols.js';
+Object.assign(EDU, EDU_BRAINPOOL_PROTOCOLS);
+import EDU_SLHDSA_ALL from './edu/edu-slhdsa-all.js';
+Object.assign(EDU, EDU_SLHDSA_ALL);
 export default EDU;

@@ -75,11 +75,11 @@ export default {
   chaocipher: {
     what: "Chaocipher — a two-rotor permutation cipher invented by John Byrne in 1918 whose algorithm was only revealed in 2010. Two letter disks (left = ciphertext disk, right = plaintext disk) are dynamically permuted by zenith/nadir rules after each character, making the cipher nonlinear.",
     principle:
-      "Core mechanism: two disks each holding 26 distinct letters (the left disk outputs ciphertext, the right disk takes plaintext).\n" +
-      "1. Find the plaintext letter p on the right disk, note its position pn\n" +
-      "2. Take the letter at the same position pn on the left disk as the ciphertext c\n" +
-      "3. Apply the zenith permutation to both disks: split each disk into two halves centered on pn and swap them\n" +
-      "4. Apply the nadir permutation to both disks: after zenith, do a similar swap centered on the nadir position (the opposite side of the disk)\n\n" +
+      "Core mechanism: two disks each holding 26 distinct letters (left = ciphertext disk, right = plaintext disk; indices 0–25, with 0 as zenith and 13 as nadir).\n" +
+      "1. Find the plaintext letter p on the right disk, note its index idx\n" +
+      "2. Take the letter at the same index idx on the left disk as the ciphertext c\n" +
+      "3. Permute the left disk: rotate left to bring idx to position 0 (zenith), extract position 1, shift positions 2–13 left by 1, and insert the extracted letter at position 13 (nadir)\n" +
+      "4. Permute the right disk: rotate left to bring idx to position 0 and shift left 1 more step, extract position 2, shift positions 3–13 left by 1, and insert the extracted letter at position 13 (nadir)\n\n" +
       "Both disks change after every character, so the same plaintext letter encrypts to different ciphertext letters at different positions — this is the key difference from traditional polyalphabetic substitution (Vigenère).\n\n" +
       "The default disks are the alphabet from Byrne's official exhibit (STD_LEFT/STD_RIGHT), customizable. Only A-Z are processed.",
     usage: "Enter the left and right disks (default: official exhibit alphabet), enter plaintext (A-Z) and click encode to get ciphertext, or enter ciphertext and click decode to restore. Non-letters pass through unchanged.",
@@ -87,7 +87,7 @@ export default {
       { in: "WELLDONEISBETTERTHANWELSAID", param: "default disks", out: "OAHQHCNYNXTSZJRRHJBYHQKNEDC", desc: "Result with Byrne's official exhibit disks (verified by running)" },
     ],
     formulas: [
-      { tex: "c_i = \\text{left}[\\text{pos}_i],\\ \\text{盘}_{i+1} = \\text{zenith/nadir}(\\text{盘}_i)", caption: "Both disks are dynamically permuted each step, making the cipher nonlinear" },
+      { tex: "c_i = \\text{left}[\\text{pos}_i],\\ \\text{disk}_{i+1} = \\text{zenith/nadir}(\\text{disk}_i)", caption: "Both disks are dynamically permuted each step, making the cipher nonlinear" },
     ],
     tips: [
       "Chaocipher stayed silent for 90 years before its algorithm was revealed, a famous puzzle in cipher history",
@@ -105,7 +105,7 @@ export default {
       "A 3-row × 10-column board:\n" +
       "- First row: 8 high-frequency letters (e.g. ATONESIR) + 2 empty-column prefix positions (e.g. 2, 6)\n" +
       "- Second row: introduced by prefix 2, filled with 10 letters (B C D F G H J K L M)\n" +
-      "- Third row: introduced by prefix 6, filled with 10 letters (P Q U V W X Y Z . / ,)\n\n" +
+      "- Third row: introduced by prefix 6, filled with 10 characters (P Q U V W X Y Z . /)\n\n" +
       "Encoding rules:\n" +
       "- First-row letters → single digit (column number 0-9, skipping the empty-column prefix positions)\n" +
       "- Second-row letters → prefix 2 + column number (e.g. B → 20)\n" +
@@ -114,10 +114,10 @@ export default {
       "Variable-length encoding makes high-frequency letters shorter (1 digit) and low-frequency ones longer (2 digits), overall more compact than fixed length — similar in spirit to Huffman coding.",
     usage: "Enter the first-row high-frequency letters (default ATONESIR), empty-column prefixes (default 2/6), and the two lower rows (default 20 characters), enter plaintext and click encode to get a digit string, or enter a digit string and click decode to restore.",
     examples: [
-      { in: "ATTACKATDAWN", param: "default board ATONESIR/26", out: "0110212701220644", desc: "Classic Wikipedia vector: A→0, T→1, T→1, A→0, C→21, K→27, A→0, T→1, D→22, A→0, W→60, N→4" },
+      { in: "ATTACKATDAWN", param: "default board ATONESIR/26", out: "0110212701220644", desc: "Classic Wikipedia vector: A→0, T→1, T→1, A→0, C→21, K→27, A→0, T→1, D→22, A→0, W→64, N→4" },
     ],
     formulas: [
-      { tex: "\\text{首行字母} \\to \\text{col},\\ \\text{其他} \\to \\text{prefix} + \\text{col}", caption: "Variable-length encoding: high-frequency single digit, low-frequency two digits" },
+      { tex: "\\text{top-row} \\to \\text{col},\\quad \\text{other} \\to \\text{prefix} \\| \\text{col}", caption: "Variable-length encoding: high-frequency single digit, low-frequency two digits" },
     ],
     tips: [
       "The straddling checkerboard is a classic of espionage cryptography, used by several intelligence agencies during WWII",

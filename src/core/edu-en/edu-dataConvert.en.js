@@ -27,6 +27,9 @@ export default {
       { in: "<root><a>1</a><b><c>2</c></b></root>", param: "mode=xmlBeautify, indent=2", out: "<root>\n  <a>1</a>\n  <b>\n    <c>2</c>\n  </b>\n</root>" },
       { in: "name: 张三\nage: 20\ntags:\n  - ctf\n  - crypto", param: "mode=yamlToJson, indent=2", out: "{\n  \"name\": \"张三\",\n  \"age\": 20,\n  \"tags\": [\n    \"ctf\",\n    \"crypto\"\n  ]\n}" },
     ],
+    formulas: [
+      { tex: "\\text{CSV field} = \\begin{cases} f & \\text{if } f \\text{ has no delimiter/quote/newline} \\\\ \\texttt{\"}f'\\texttt{\"} & \\text{otherwise (internal } \\texttt{\"} \\to \\texttt{\"\"}\\text{)} \\end{cases}", caption: "RFC 4180 field escaping rule" },
+    ],
     tips: [
       "CSV has no types: JSON numbers, booleans and null become strings or empty cells after a round trip. Use JSON directly if types must survive.",
       "Nested objects/arrays stay as JSON text inside a CSV cell; they are not expanded with dot notation or extra columns. Flatten them yourself first if you need columns.",

@@ -176,6 +176,10 @@ function parseMacho(b) {
 
 register({
   id: "machoParse",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"parse"},
+  tags: ["domain:analysis","data:bytes"],
   cat: "filefmt",
   name: "Mach-O 结构解析",
   desc: "Mach-O / universal（fat）结构解析（Apple mach-o/loader.h 口径，只解析展示不反编译）：fat 头（cafebabe + 架构表）/单架构 slice（cputype/filetype/flags）、逐 load command（LC_SEGMENT_64 的 segments/sections、LC_MAIN 入口、LC_UUID、dylib、BUILD_VERSION 等，未知 cmd 按 cmdsize 跳过标注）。截断/越界/非法 magic 显式报错。输入文件字节或 hex",

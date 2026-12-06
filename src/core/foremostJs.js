@@ -363,7 +363,7 @@ function foremostCarveRun(text, p = {}) {
 
 // ============ register ============
 register({
-  id: "foremostCarve", cat: "forensic", name: "文件雕刻（Foremost JS）",
+  id: "foremostCarve", metadataVersion: 1, actionKind: "analyze", actionVerbs: {"run":"extract"}, tags: ["domain:forensics","purpose:extraction","data:bytes"], cat: "forensic", name: "文件雕刻（Foremost JS）",
   desc: "纯 JS 版 foremost：从混合二进制容器/磁盘镜像/流量 dump 里按头尾魔数雕刻内嵌文件。支持 JPEG/PNG/GIF/ZIP/PDF/WAV/MP3/RAR/7z，头尾配对+长度护栏防误切+截断标注+字节级去重，产物可直接下载",
   params: [
     { key: "formats", label: "启用格式（逗号分隔）", type: "text", default: "jpg,png,zip,gif,pdf",

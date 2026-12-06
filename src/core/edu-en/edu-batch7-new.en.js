@@ -33,7 +33,7 @@ export default {
     ],
     formulas: [
       { tex: "b = d_2 \\cdot 7^2 + d_1 \\cdot 7 + d_0,\\qquad d_i \\in [0,6]", caption: "Each byte becomes 3 base-7 digits; three digits span 0-342, enough for every byte value" },
-      { tex: "\\text{stream} = \\underbrace{0x80}_{\\text{协议}} \\;\\|\\; \\mathrm{varint}(|meta|) \\;\\|\\; meta \\;\\|\\; payload", caption: "The control byte's top bit marks the protocol, the 0x40 bit marks a compressed payload" },
+      { tex: "\\text{stream} = \\underbrace{\\mathrm{0x80}}_{\\text{protocol}} \\;\\|\\; \\mathrm{varint}(|\\mathrm{meta}|) \\;\\|\\; \\mathrm{meta} \\;\\|\\; \\mathrm{payload}", caption: "The control byte's top bit marks the protocol, the 0x40 bit marks a compressed payload" },
     ],
     tips: [
       "Recognition: the whole string is built from the seven characters 哦/齁/♥/啊/呜/嗯/唔 and starts with `仙子曰：` — that is this codec. If the prefix is missing, prepend it and try again.",
@@ -126,8 +126,8 @@ export default {
       { in: "（任意普通 emoji 文本）", out: "（报错：未找到不可见载荷 / 缺少 ZK 魔数）", desc: "Ordinary emoji VS16 is a variation selector too, but there is no ZK header, so the tool will not misjudge it" },
     ],
     formulas: [
-      { tex: "K = \\mathrm{PBKDF2\\text{-}SHA256}(pw, salt, iter),\\quad C = \\mathrm{AES\\text{-}GCM}_K(IV, AAD=header, P)", caption: "Key derivation and authenticated encryption; the header is integrity-protected as AAD" },
-      { tex: "byte\\ b \\mapsto \\begin{cases} U+FE00 + b, & b < 16 \\\\ U+E0100 + b - 16, & b \\ge 16 \\end{cases}", caption: "Each ciphertext byte corresponds to one invisible variation selector" },
+      { tex: "K = \\mathrm{PBKDF2\\text{-}SHA256}(\\mathrm{pw}, \\mathrm{salt}, \\mathrm{iter}),\\quad C = \\mathrm{AES\\text{-}GCM}_K(\\mathrm{IV}, \\mathrm{AAD}=\\mathrm{header}, P)", caption: "Key derivation and authenticated encryption; the header is integrity-protected as AAD" },
+      { tex: "\\text{byte}\\ b \\mapsto \\begin{cases} \\mathrm{U{+}FE00} + b, & b < 16 \\\\ \\mathrm{U{+}E0100} + b - 16, & b \\ge 16 \\end{cases}", caption: "Each ciphertext byte corresponds to one invisible variation selector" },
     ],
     tips: [
       "Recognition: a normal Chinese conversation riddled with invisible characters (they show up as blanks or placeholders in an editor) and a zako theme almost certainly means this codec.",
@@ -178,7 +178,7 @@ export default {
     what: "Image to binary bitmap — the reverse of \"binary to image\". It samples a black-and-white dot matrix into a 0/1 bit stream (dark=1, white=0 by default), supporting threshold, sampling step, per-row line breaks, channel selection and inversion. PNG is decoded in pure JS; JPG/GIF/BMP/WebP use the browser decoder.",
     principle:
       "**Sampling grid**: starting at offset `floor(scale/2)`, one pixel is taken every `scale` pixels, with the same step in rows and columns. If encoding enlarged each bit to $N \\times N$ pixels, set scale to $N$ when decoding and the original bits come back exactly.\n\n" +
-      "**Dark or light**: by default the luminance $Y = 0.299R + 0.587G + 0.114B$ is used, $Y \\le$ threshold is dark (1) and anything else is white (0), matching the 1=black, 0=white convention of \"binary to image\". You can also sample the red/green/blue/alpha channel directly, or invert so white counts as 1.\n\n" +
+      "**Dark or light**: by default the luminance $Y = 0.299R + 0.587G + 0.114B$ is used, $Y \\le T$ ($T$ = threshold) is dark (1) and anything else is white (0), matching the 1=black, 0=white convention of \"binary to image\". You can also sample the red/green/blue/alpha channel directly, or invert so white counts as 1.\n\n" +
       "**Line breaks**: when `lineWidth` is non-zero a newline is added after that many bits, which makes it easy to eyeball the original width; 0 outputs a single line.\n\n" +
       "**Why it exists**: CTF challenges often draw a flag's bits as black and white squares, or enlarge a QR code/text and ask you to recover the bit stream; when you have only the image and no original bit string, this op is the reverse entry point.",
     usage:
@@ -195,8 +195,8 @@ export default {
       { in: "（白底黑字的文字图）", param: "threshold=100, invert=false", out: "文字轮廓的位流", desc: "Adjusting the threshold removes anti-aliased gray fringes" },
     ],
     formulas: [
-      { tex: "Y = 0.299R + 0.587G + 0.114B,\\qquad bit = [Y \\le T]", caption: "Default luminance test; T is the threshold and dark pixels become 1" },
-      { tex: "bit_{x,y} = f\\bigl(I(\\lfloor scale/2 \\rfloor + x \\cdot scale,\\; \\lfloor scale/2 \\rfloor + y \\cdot scale)\\bigr)", caption: "Uniform-step sampling; the offset is half a step, landing in the centre of an enlarged block" },
+      { tex: "Y = 0.299R + 0.587G + 0.114B,\\qquad \\mathrm{bit} = [Y \\le T]", caption: "Default luminance test; T is the threshold and dark pixels become 1" },
+      { tex: "\\mathrm{bit}_{x,y} = f\\bigl(I(\\lfloor \\mathrm{scale}/2 \\rfloor + x \\cdot \\mathrm{scale},\\; \\lfloor \\mathrm{scale}/2 \\rfloor + y \\cdot \\mathrm{scale})\\bigr)", caption: "Uniform-step sampling; the offset is half a step, landing in the centre of an enlarged block" },
     ],
     tips: [
       "All-zero or all-one output: usually the wrong threshold or an image that is not black and white; try `invert` first, then adjust threshold.",
@@ -232,7 +232,7 @@ export default {
       { tex: "\\mathrm{idx}_{\\text{row}} = y \\cdot W + x,\\qquad \\mathrm{idx}_{\\text{col}} = x \\cdot H + y", caption: "Row-major and column-major sampling order; each is the other's transpose" },
     ],
     tips: [
-      "The number of output lines should be $\\lceil W/scale \\rceil \\times \\lceil H/scale \\rceil$; if it does not match, check scale first.",
+      "The number of output lines should be $\\lceil W/\\mathrm{scale} \\rceil \\times \\lceil H/\\mathrm{scale} \\rceil$; if it does not match, check scale first.",
       "Red and blue swapped: the renderer used BGR, so choose BGR on the decoding side as well.",
       "The image looks \"transposed\": switch scan (row-major ↔ column-major) instead of suspecting the data.",
       "Lossy formats (JPG) and normalization shift the values; for exact recovery use PNG and render without normalization.",
@@ -248,7 +248,7 @@ export default {
   floatToDecimal: {
     what: "Any-base float to decimal — the reverse of \"decimal to any-base float\". It parses a base 2/8/10/16 float string (optional sign and 0b/0o/0x prefix), expands it by place value into a decimal value, and reports the requested precision.",
     principle:
-      "**Place-value expansion**: the integer part accumulates left to right as $v = v \\cdot base + d$; each fractional digit is weighted by its position starting from $base^{-1}$, i.e. $d \\cdot base^{-k}$. For example binary `101.1` = $1\\cdot4 + 0\\cdot2 + 1\\cdot1 + 1\\cdot\\tfrac12 = 5.5$.\n\n" +
+      "**Place-value expansion**: the integer part accumulates left to right as $v = v \\cdot \\mathrm{base} + d$; each fractional digit is weighted by its position starting from $\\mathrm{base}^{-1}$, i.e. $d \\cdot \\mathrm{base}^{-k}$. For example binary `101.1` = $1\\cdot4 + 0\\cdot2 + 1\\cdot1 + 1\\cdot\\tfrac12 = 5.5$.\n\n" +
       "**Prefix and sign**: strip the sign first, then the optional `0b`/`0o`/`0x` prefix; the prefix is not required but must agree with the chosen base (for example with base=16, `0x1A.8` is valid).\n\n" +
       "**Character validation**: every character must be inside the chosen base, otherwise it reports \"illegal base-N character\"; at most one decimal point.\n\n" +
       "**Precision**: output uses `toFixed(precision)` with trailing zeros trimmed, precision capped at 64. Note that JavaScript uses IEEE-754 double precision, so decimal results beyond roughly 15-17 significant digits are inexact by nature; this tool shows the double value, not an arbitrary-precision decimal.",
@@ -299,9 +299,9 @@ export default {
       { in: "1010", param: "bits=4", out: "原码 -2 / 反码 -5 / 补码 -6", desc: "A 4-bit negative under the three conventions" },
     ],
     formulas: [
-      { tex: "\\text{原码} = \\begin{cases} R, & s=0 \\\\ -M, & s=1 \\end{cases}", caption: "Sign bit s and magnitude bits M" },
-      { tex: "\\text{反码} = \\begin{cases} R, & s=0 \\\\ -((2^{n-1}-1)-M), & s=1 \\end{cases}", caption: "Negative numbers invert every magnitude bit" },
-      { tex: "\\text{补码} = \\begin{cases} R, & s=0 \\\\ R-2^{n}, & s=1 \\end{cases}", caption: "The representation modern computers use" },
+      { tex: "\\text{Sign-mag} = \\begin{cases} R, & s=0 \\\\ -M, & s=1 \\end{cases}", caption: "Sign bit s and magnitude bits M" },
+      { tex: "\\text{Ones' comp.} = \\begin{cases} R, & s=0 \\\\ -((2^{n-1}-1)-M), & s=1 \\end{cases}", caption: "Negative numbers invert every magnitude bit" },
+      { tex: "\\text{Two's comp.} = \\begin{cases} R, & s=0 \\\\ R-2^{n}, & s=1 \\end{cases}", caption: "The representation modern computers use" },
     ],
     tips: [
       "Look at the top bit first: when it is 0 all three interpretations agree, so there is nothing to debate; only a 1 forces you to decide which convention the challenge uses.",
@@ -347,7 +347,7 @@ export default {
       { in: "|||||---", param: "classic, order=vh", out: "N", desc: "Reverse check: 3 horizontal + 5 vertical decodes to N, not the 1st consonant after O", run: { dir: "decode", params: { variant: "classic", order: "vh" } } },
     ],
     formulas: [
-      { tex: "\\text{letter} = \\mathrm{V}[\\,h\\,]\\text{-th consonant after } \\mathrm{V}[\\,h\\,]", caption: "Classic code: h is the vowel index (1-6) and v the consonant index after it; v=0 means the vowel itself" },
+      { tex: "\\text{letter}(h,v) = \\begin{cases} \\mathrm{V}[h], & v = 0 \\\\ v\\text{-th consonant after } \\mathrm{V}[h], & v \\ge 1 \\end{cases}", caption: "Classic code: h is the vowel index (1-6) and v the consonant index after it; v=0 means the vowel itself" },
       { tex: "\\text{Samurai}: h \\leftrightarrow v", caption: "The Samurai variant swaps the roles of horizontal and vertical bars; everything else is unchanged" },
     ],
     tips: [

@@ -13,7 +13,7 @@
   max-height: 76vh;
   overflow-y: auto;
   background: var(--surface-2);
-  border: 1px solid var(--outline-var);
+  border: 1px solid var(--line-subtle);
   border-radius: var(--r-lg);
   box-shadow: var(--el-3);
   padding: var(--sp-3);
@@ -45,13 +45,13 @@
 }
 .env-panel-title .msym { color: var(--primary); font-size: 22px; }
 .env-refresh-btn {
-  width: 32px; height: 32px; border-radius: var(--r-full);
+  width: 32px; height: 32px; border-radius: var(--r-sm);
   display: inline-flex; align-items: center; justify-content: center;
   color: var(--on-surface-var);
   transition: background var(--dur-short) var(--ease), color var(--dur-short) var(--ease);
 }
 .env-refresh-btn:hover { background: var(--surface-hi); color: var(--on-surface); }
-.env-refresh-btn:active { transform: scale(.92); }
+.env-refresh-btn:active { background: var(--surface-3); }
 .env-refresh-btn .msym { font-size: 20px; }
 
 /* 隐私声明条：主色淡底 + lock 图标，醒目但不刺眼 */
@@ -125,7 +125,7 @@
 .env-tool-version.err { color: var(--error); }
 .env-tool-tag {
   flex: none; font-size: var(--fs-xs); font-weight: 600;
-  padding: 2px var(--sp-2); border-radius: var(--r-full);
+  padding: 2px var(--sp-2); border-radius: var(--r-xs);
 }
 .env-tool-tag.ok { background: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success); }
 .env-tool-tag.miss { background: var(--surface-3); color: var(--on-surface-var); }
@@ -152,19 +152,20 @@
 .env-font-desc { font-size: var(--fs-xs); color: var(--on-surface-var); line-height: 1.4; }
 .env-font-tag {
   flex: none; font-size: var(--fs-xs); font-weight: 600;
-  padding: 2px var(--sp-2); border-radius: var(--r-full);
+  padding: 2px var(--sp-2); border-radius: var(--r-xs);
 }
 .env-font-tag.loaded { background: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success); }
 
 .env-font-btn {
   flex: none; height: 30px; padding: 0 var(--sp-3);
-  border-radius: var(--r-full);
+  border: 0;
+  border-radius: var(--r-sm);
   font-size: var(--fs-xs); font-weight: 600;
-  background: var(--surface-3); color: var(--on-surface);
-  transition: background var(--dur-short) var(--ease), transform var(--dur-short) var(--ease);
+  background: var(--surface-2); color: var(--on-surface);
+  transition: background-color var(--dur-short) var(--ease);
 }
-.env-font-btn:hover:not(:disabled) { background: var(--surface-hi); }
-.env-font-btn:active:not(:disabled) { transform: scale(.94); }
+.env-font-btn:hover:not(:disabled) { background: var(--surface-3); }
+.env-font-btn:active:not(:disabled) { background: var(--surface-hi); }
 .env-font-btn:disabled { opacity: .6; cursor: default; }
 .env-font-btn.loaded { background: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success); }
 .env-font-btn.error { background: color-mix(in srgb, var(--error) 16%, transparent); color: var(--error); }
@@ -182,7 +183,7 @@
 }
 .env-accent-swatch {
   width: 28px; height: 28px; flex: none;
-  border-radius: var(--r-full);
+  border-radius: 50%;
   border: 1px solid var(--outline-var);
   cursor: pointer;
   transition: transform var(--dur-short) var(--ease), box-shadow var(--dur-short) var(--ease);
@@ -207,27 +208,27 @@
 .env-accent-custom {
   width: 28px; height: 28px; flex: none;
   padding: 0; border: none; background: none; cursor: pointer;
-  border-radius: var(--r-full);
+  border-radius: 50%;
 }
 .env-accent-custom.selected { box-shadow: 0 0 0 2px var(--surface-2), 0 0 0 4px var(--primary); }
 /* 抹平各内核 color input 默认样式，露出纯色块 */
 .env-accent-custom::-webkit-color-swatch-wrapper { padding: 0; }
-.env-accent-custom::-webkit-color-swatch { border: 1px solid var(--outline-var); border-radius: var(--r-full); }
-.env-accent-custom::-moz-color-swatch { border: 1px solid var(--outline-var); border-radius: var(--r-full); }
+.env-accent-custom::-webkit-color-swatch { border: 1px solid var(--outline-var); border-radius: 50%; }
+.env-accent-custom::-moz-color-swatch { border: 1px solid var(--outline-var); border-radius: 50%; }
 
-/* 恢复默认：M3 小 outlined 按钮 */
+/* 恢复默认：紧凑无边 tonal 按钮 */
 .env-accent-reset {
   align-self: flex-start;
   display: inline-flex; align-items: center; gap: var(--sp-1);
   height: 30px; padding: 0 var(--sp-3); margin-top: var(--sp-1);
-  border: 1px solid var(--outline);
-  border-radius: var(--r-full);
-  background: transparent; color: var(--primary);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--surface-2); color: var(--primary);
   font-size: var(--fs-xs); font-weight: 600; cursor: pointer;
-  transition: background var(--dur-short) var(--ease), transform var(--dur-short) var(--ease);
+  transition: background-color var(--dur-short) var(--ease);
 }
-.env-accent-reset:hover { background: color-mix(in srgb, var(--primary) 8%, transparent); }
-.env-accent-reset:active { transform: scale(.96); }
+.env-accent-reset:hover { background: var(--surface-3); }
+.env-accent-reset:active { background: var(--surface-hi); }
 .env-accent-reset .msym { font-size: 16px; flex: none; }
 
 /* ============ 昼夜切换（外观区，与强调色同组） ============ */
@@ -238,19 +239,31 @@
 .env-theme-btn {
   display: inline-flex; align-items: center; gap: var(--sp-1);
   height: 34px; padding: 0 var(--sp-3);
-  border: 1px solid var(--outline);
-  border-radius: var(--r-full);
-  background: transparent; color: var(--on-surface-var);
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--surface-2); color: var(--on-surface-var);
   font-size: var(--fs-sm); font-weight: 600; cursor: pointer;
-  transition: background var(--dur-short) var(--ease), color var(--dur-short) var(--ease),
-    border-color var(--dur-short) var(--ease), transform var(--dur-short) var(--ease);
+  transition: background-color var(--dur-short) var(--ease), color var(--dur-short) var(--ease);
 }
-.env-theme-btn:hover { background: var(--surface-hi); }
-.env-theme-btn:active { transform: scale(.96); }
+.env-theme-btn:hover { background: var(--surface-3); color: var(--on-surface); }
+.env-theme-btn:active { background: var(--surface-hi); }
 .env-theme-btn .msym { font-size: 18px; flex: none; }
 .env-theme-btn.selected {
-  border-color: var(--primary); color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  color: var(--on-primary-container);
+  background: var(--primary-container);
+}
+
+/* 主题色板瓦片：默认无边 tonal，仅选中态以 inset 2px 主色环标识 */
+.env-variant-swatch {
+  border: 0;
+  background: var(--surface-2);
+  box-shadow: none;
+  transition: background-color var(--dur-short) var(--ease), box-shadow var(--dur-short) var(--ease);
+}
+.env-variant-swatch:hover { background: var(--surface-3); }
+.env-variant-swatch.selected {
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 2px var(--primary);
 }
 
 .env-motion-setting {
@@ -263,6 +276,22 @@
 .env-motion-label { font-size: var(--fs-sm); font-weight: 600; line-height: 1.35; }
 .env-motion-note { font-size: var(--fs-xs); color: var(--on-surface-var); line-height: 1.4; }
 .env-motion-setting .switch { margin-inline-start: auto; }
+.env-minimal-setting {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: var(--sp-2); margin-top: var(--sp-1);
+  border-radius: var(--r-sm); background: var(--surface-1);
+}
+.env-minimal-link,
+.env-minimal-switch {
+  text-decoration: none;
+  border: 0;
+  background: var(--surface-2);
+  color: var(--primary);
+}
+.env-minimal-link:hover,
+.env-minimal-switch:hover {
+  background: var(--surface-3);
+}
 
 /* ============ 窄屏适配（与 topbar-responsive.css 协同） ============ */
 @media (max-width: 480px) {
@@ -275,18 +304,18 @@
 }
 
 /* ============ 一键重置区（危险操作，醒目红 + M3 二次确认弹窗；恒烈 2026-08-26 需求） ============ */
-.env-reset-box { border-top: 1px solid var(--outline-var); }
+.env-reset-box { border-top: 0; }
 .env-reset-note { font-size: var(--fs-xs); color: var(--on-surface-var); margin-bottom: var(--sp-2); line-height: 1.5; }
 .env-reset-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1);
   width: 100%; height: 40px; box-sizing: border-box;
-  border: 1px solid var(--error); border-radius: var(--r-md);
+  border: 0; border-radius: var(--r-md);
   background: color-mix(in srgb, var(--error) 14%, transparent);
   color: var(--error); font-size: var(--fs-sm); font-weight: 700; cursor: pointer;
-  transition: background var(--dur-short) var(--ease), color var(--dur-short) var(--ease), transform var(--dur-short) var(--ease);
+  transition: background-color var(--dur-short) var(--ease), color var(--dur-short) var(--ease);
 }
 .env-reset-btn:hover { background: var(--error); color: #fff; }
-.env-reset-btn:active { transform: scale(.97); }
+.env-reset-btn:active { background: color-mix(in srgb, var(--error) 88%, #000); color: #fff; }
 .env-reset-btn .msym { font-size: 18px; flex: none; }
 
 /* M3 确认弹窗（遮罩 + 圆角卡片 + 居中危险图标 + 右下操作行） */
@@ -301,7 +330,7 @@
   display: flex; flex-direction: column; align-items: center; gap: var(--sp-2);
   max-width: 380px; width: 100%; box-sizing: border-box;
   padding: var(--sp-4);
-  background: var(--surface-2); border: 1px solid var(--outline-var);
+  background: var(--surface-2); border: 1px solid var(--line-subtle);
   border-radius: var(--r-xl);
   box-shadow: 0 4px 24px rgba(0, 0, 0, .18), 0 1px 4px rgba(0, 0, 0, .08);
   text-align: center;
@@ -315,7 +344,7 @@
 @keyframes env-reset-pop-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(.94) translateY(8px); } }
 .env-reset-dialog-icon {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 48px; height: 48px; border-radius: var(--r-full);
+  width: 48px; height: 48px; border-radius: var(--r-lg);
   background: color-mix(in srgb, var(--error) 15%, transparent); color: var(--error);
 }
 .env-reset-dialog-icon .msym { font-size: 26px; }
@@ -324,15 +353,15 @@
 .env-reset-dialog-actions { display: flex; justify-content: flex-end; gap: var(--sp-2); width: 100%; margin-top: var(--sp-2); }
 .env-reset-btn-cancel {
   height: 40px; padding: 0 var(--sp-4);
-  border: 1px solid var(--outline); border-radius: var(--r-full);
-  background: transparent; color: var(--on-surface-var);
+  border: 0; border-radius: var(--r-md);
+  background: var(--surface-3); color: var(--on-surface);
   font-size: var(--fs-sm); font-weight: 600; cursor: pointer;
 }
 .env-reset-btn-cancel:hover { background: var(--surface-hi); }
 .env-reset-btn-ok {
   display: inline-flex; align-items: center; gap: var(--sp-1);
   height: 40px; padding: 0 var(--sp-4);
-  border: 0; border-radius: var(--r-full);
+  border: 0; border-radius: var(--r-md);
   background: var(--error); color: #fff;
   font-size: var(--fs-sm); font-weight: 700; cursor: pointer;
 }
@@ -344,7 +373,7 @@
 }
 
 /* 环境面板内「增强随机安全」一节（控件样式主体在 app.css，此处仅本区容器） */
-.env-rand-box { border-top: 1px solid var(--outline); padding-top: var(--sp-3); }
+.env-rand-box { border-top: 0; }
 .rand-note { color: var(--on-surface-var); font-size: var(--fs-xs); line-height: 1.6; }
 .rand-body { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-1); }
 .env-rand-box .rand-mode-badge { align-self: flex-start; }

@@ -279,6 +279,10 @@ function rawBytesOf(p) {
 // ---- 档① 生成密钥对 ----
 register({
   id: "ed25519KeyGen",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"generateKeyPair"},
+  tags: ["domain:cryptography","purpose:key-generation","data:file"],
   cat: "asym",
   family: "ed25519",
   familyLabel: "keygen",
@@ -311,6 +315,10 @@ register({
 // ---- 档② 签名 ----
 register({
   id: "ed25519Sign",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"sign"},
+  tags: ["domain:cryptography","purpose:authenticity","data:bytes"],
   acceptsBytes: true,
   cat: "asym",
   family: "ed25519",
@@ -346,6 +354,10 @@ register({
 // ---- 档③ 验签 ----
 register({
   id: "ed25519Verify",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"verify"},
+  tags: ["domain:cryptography","purpose:verification","data:bytes"],
   acceptsBytes: true,
   cat: "asym",
   family: "ed25519",

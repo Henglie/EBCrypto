@@ -1,20 +1,7 @@
-/*
- * nodeCard.js — T953 节点卡片候选（算法节点 + @input/@output/@const/@note 特殊节点）。
- *
- * 合同（MT809）：
- *   算法卡片：名称、方向切换（只有一个方向的不显示切换）、端口列表（含已提升的参数端口）、
- *             状态徽标（未运行/运行中/成功/失败/被阻断/已禁用）、耗时、
- *             输出预览前 N 字符 + 「查看完整输出」、错误原文。
- *   特殊节点：@input（文本/hex/base64/文件四种来源）、@output（文本/hex/下载）、@const、@note。
- *
- * DOM 契约（check.mjs 依赖）：
- *   [data-nv="card"][data-op-id] / card-name / card-dir[data-toggle] / card-status[data-status] /
- *   card-elapsed[data-ms] / card-output[data-truncated][data-expanded] / card-view-full /
- *   card-error / card-port[data-port-id][data-port-kind][data-port-type][data-port-dir]
- *   [data-nv="special-card"][data-special] / special-error
- */
+/* Native node workspace module. Graph execution, editing and persistence use explicit contracts. */
 
 import { tNv, directionInfo, portsOf, portTypeLabel, opNameOf, PORT_TYPE } from "../core.js";
+import { animateFeedback } from "../../ui/expressiveMotion.js";
 
 export const STATUSES = ["idle", "running", "success", "error", "blocked", "disabled"];
 
@@ -143,10 +130,12 @@ export function createNodeCard(op, options = {}) {
   }
 
   function renderStatus() {
+    const prev = badge.dataset.status;
     badge.dataset.status = state.status;
     badge.dataset.nv = "card-status";
     badge.textContent = tNv("nv.status." + state.status);
     badge.className = "nv-badge nv-status-" + state.status;
+    if (prev && prev !== state.status && badge.isConnected) animateFeedback(badge);
   }
 
   function renderElapsed() {
@@ -177,10 +166,13 @@ export function createNodeCard(op, options = {}) {
 
   function renderError() {
     const has = !!state.error;
+    const prev = errPre.textContent;
     errPre.hidden = !has;
     errPre.dataset.nv = "card-error";
-    if (has) errPre.textContent = state.error;
-    else errPre.textContent = "";
+    if (has) {
+      errPre.textContent = state.error;
+      if (prev !== state.error && errPre.isConnected) animateFeedback(errPre);
+    } else errPre.textContent = "";
   }
 
   function renderDirection() {

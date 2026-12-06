@@ -28,6 +28,7 @@ import {
 } from "../core/ioCoding.js";
 import { COMMON_IO_VIEWS, ioPresentationRule, ioPresentationExtraViews } from '../core/ioPresentation.js';
 import { attachAnchoredMenu } from './anchoredMenu.js';
+import { animateFeedback } from './expressiveMotion.js';
 
 const BOM_LABELS = new Set(CHARSETS.filter((c) => c.bom).map((c) => c.label));
 
@@ -276,11 +277,11 @@ function ensureStyles() {
 .io-coding-select:focus { outline: 2px solid var(--primary); border-color: transparent; }
 .io-coding-seg {
   display: inline-flex; background: var(--surface-2);
-  border-radius: var(--r-full); padding: 4px; min-width: 0; max-width: 100%; overflow-x: auto;
+  border-radius: var(--r-md); padding: 4px; min-width: 0; max-width: 100%; overflow-x: auto;
 }
 .io-coding-seg button {
   flex-shrink: 0;
-  height: 26px; padding: 0 var(--sp-2); border-radius: var(--r-full);
+  height: 26px; padding: 0 var(--sp-2); border-radius: var(--r-sm);
   font-size: var(--fs-xs); color: var(--on-surface-var); white-space: nowrap;
 }
 .io-coding-seg.m3-segmented > button { flex: 1 0 auto; }
@@ -447,6 +448,7 @@ export function attachIoCodingToolbar(area, opts = {}) {
     status.classList.remove("warn", "error");
     if (k === "warn") status.classList.add("warn");
     else if (k === "error") status.classList.add("error");
+    if (s) animateFeedback(status);
   }
 
   function setBomTip(text) {

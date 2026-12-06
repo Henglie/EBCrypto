@@ -22,13 +22,13 @@ export default {
   rsaPollard: {
     what: "Pollard rho 分解：一种比试除快得多的整数分解算法，特别擅长把「含有一个不太大的素因子」的合数 n 拆开。",
     principle:
-      "用一个伪随机迭代 $x_{i+1}=x_i^2+c \\bmod n$ 制造一串数，靠 Floyd 龟兔判环找到两个满足 $x_i \\equiv x_j \\pmod p$ 的数（p 是某素因子）。此时 $\\gcd(|x_i-x_j|,\\,n)$ 大概率就是 p 的非平凡因子。",
+      "用一个伪随机迭代 $x_{i+1}=(x_i^2+c) \\bmod n$ 制造一串数，靠 Floyd 龟兔判环找到两个满足 $x_i \\equiv x_j \\pmod p$ 的数（p 是某素因子）。此时 $\\gcd(|x_i-x_j|,\\,n)$ 大概率就是 n 的非平凡因子（通常即 p）。",
     usage: "输入框填要分解的 n，工具跑 Pollard rho 找因子。适合半素数里含较小因子的情况。",
     examples: [
       { in: "n=8051", out: "8051 = 83 × 97" },
     ],
     formulas: [
-      { tex: "x_{i+1} = x_i^2 + c \\bmod n,\\quad p = \\gcd(|x_i - x_j|,\\, n)", caption: "Pollard rho 迭代与因子提取" },
+      { tex: "x_{i+1} = (x_i^2 + c) \\bmod n,\\quad p = \\gcd(|x_i - x_j|,\\, n)", caption: "Pollard rho 迭代与因子提取" },
     ],
     tips: [
       "n 的两个素因子都非常大且相近时，Pollard 不占优 → 改用 Fermat（rsaFermat）。",
@@ -54,9 +54,9 @@ export default {
   },
 
   rsaEgcd: {
-    what: "扩展欧几里得：在求最大公约数 $\\gcd(a,b)$ 的同时，还给出 Bézout 系数 x、y，使 $a \\cdot x + b \\cdot y = \\gcd$。求模逆、共模攻击的底层零件。",
+    what: "扩展欧几里得：在求最大公约数 $\\gcd(a,b)$ 的同时，还给出 Bézout 系数 x、y，使 $a \\cdot x + b \\cdot y = \\gcd(a,b)$。求模逆、共模攻击的底层零件。",
     principle:
-      "普通欧几里得辗转相除只得 gcd；扩展版把每步的商回代，额外解出系数 x、y。当 $\\gcd(a,b)=1$ 时，x 就是 a 模 b 的逆元。",
+      "普通欧几里得辗转相除只得 gcd；扩展版把每步的商回代，额外解出系数 x、y。当 $\\gcd(a,b)=1$ 时，$x \\bmod b$ 就是 a 模 b 的逆元。",
     usage: "参数框填 a 和 b（十进制），输出 gcd 以及满足 ax+by=g 的整数 x、y。",
     examples: [
       { in: "", param: "a=240, b=46", out: "=== 扩展欧几里得 ===\na = 240\nb = 46\ngcd(a, b) = 2\nx = -9\ny = 47\n\nBézout 等式: a·x + b·y = 2 (应 = g = 2)", desc: "240·(-9)+46·47 = 2；参数框实跑原文" },
@@ -64,7 +64,7 @@ export default {
     formulas: [
       { tex: "a\\,x + b\\,y = \\gcd(a,b)", caption: "Bézout 恒等式" },
     ],
-    tips: ["共模攻击里用它解 $a \\cdot e1 + b \\cdot e2 = 1$；求逆元时取 $x \\bmod m$ 即可。"],
+    tips: ["共模攻击里用它解 $a \\cdot e_1 + b \\cdot e_2 = 1$；求逆元时取 $x \\bmod m$ 即可。"],
     aka: ["扩展欧几里得", "extended euclidean", "egcd", "bezout", "贝祖", "扩展欧几里得算法", "贝祖系数", "bezout coefficients", "extended gcd", "ext euclid", "裴蜀定理", "ax+by=gcd", "扩展辗转相除"],
   },
 

@@ -210,7 +210,7 @@ function ensureCiCss() {
  */
 const CI_CSS = `
 /* ============ 开关行编组（产品负责人：开关与「编辑代码」是同一件事的两个入口，整组激活态） ============ */
-.ci-group{display:inline-flex;align-items:stretch;border:0;border-radius:var(--r-full);overflow:hidden;background:var(--control-track);min-height:44px;transition:background var(--dur-short) var(--ease);}
+.ci-group{display:inline-flex;align-items:stretch;border:1px solid var(--line-subtle);border-radius:var(--r-md);overflow:hidden;background:var(--control-track);min-height:40px;transition:background var(--dur-short) var(--ease);}
 .ci-group.on{border-color:var(--primary);background:color-mix(in srgb,var(--primary) 10%,var(--surface-1));}
 .ci-group .ci-seg{display:flex;align-items:center;gap:var(--sp-2);padding:0 var(--sp-3);}
 .ci-group .ci-seg+.ci-seg{border:0;}
@@ -219,7 +219,7 @@ const CI_CSS = `
 /* ⚠ .ci-badge 与 codeImageViewer.css 同名冲突（其规则 position:absolute + padding:1px 6px 会让徽标脱流/变椭圆），此处显式覆盖 */
 .ci-toggle-row .ci-badge{display:inline-block;width:10px;height:10px;padding:0;box-sizing:border-box;border-radius:50%;background:var(--surface-4);border:1px solid var(--outline);margin-inline-start:6px;flex:none;position:static;vertical-align:middle;}
 .ci-toggle-row .ci-badge.on{background:var(--primary);border-color:var(--primary);}
-.ci-edit-btn{display:inline-flex;align-items:center;gap:var(--sp-1);border:0;background:none;color:var(--on-surface);font-size:var(--fs-sm);cursor:pointer;padding:0 var(--sp-1);white-space:nowrap;border-radius:var(--r-full);}
+.ci-edit-btn{display:inline-flex;align-items:center;gap:var(--sp-1);border:0;background:none;color:var(--on-surface);font-size:var(--fs-sm);cursor:pointer;padding:0 var(--sp-2);white-space:nowrap;border-radius:var(--r-sm);}
 .ci-edit-btn:hover{color:var(--primary);}
 .ci-edit-btn .msym svg{width:18px;height:18px;}
 
@@ -304,7 +304,7 @@ const CI_CSS = `
 .ci-dialog .ci-spanel{flex:none;width:44%;max-width:520px;min-width:220px;display:flex;flex-direction:column;gap:var(--sp-1);}
 .ci-dialog .ci-spanel.hidden{display:none;}
 /* 编辑区 | 源码面板 之间的竖向分隔条（可拖拽调源码面板宽度） */
-.ci-dialog .ci-src-resize{flex:none;width:6px;cursor:col-resize;touch-action:none;background:transparent;border-radius:var(--r-full);transition:background var(--dur-short) var(--ease);margin:0 1px;}
+.ci-dialog .ci-src-resize{flex:none;width:6px;cursor:col-resize;touch-action:none;background:transparent;border-radius:var(--r-xs);transition:background var(--dur-short) var(--ease);margin:0 1px;}
 .ci-dialog .ci-src-resize:hover,.ci-dialog .ci-src-resize:active{background:color-mix(in srgb,var(--primary) 35%,transparent);}
 /* 右侧源码工具栏 = 左侧编辑区工具栏同款浮动卡片（同边距/同圆角/同底色，产品裁决两边一模一样） */
 .ci-dialog .ci-spanel-toolbar{display:flex;align-items:center;gap:4px;padding:0 0 8px;border:0;background:transparent;flex-wrap:wrap;flex:none;margin:0;}
@@ -334,7 +334,7 @@ const CI_CSS = `
 .ci-status{display:flex;align-items:center;gap:12px;padding:8px 0;font-size:12px;color:var(--on-surface-var);min-height:32px;}
 .ci-position{flex:none;font-variant-numeric:tabular-nums;color:var(--on-surface-var);}
 .ci-status-message{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.ci-draft-state{font-size:12px;color:var(--primary);padding:4px 8px;background:var(--control-track);border-radius:var(--r-full);}
+.ci-draft-state{font-size:12px;color:var(--primary);padding:4px 8px;background:var(--control-track);border-radius:var(--r-xs);}
 .ci-draft-state[hidden]{display:none;}
 .ci-status.err{color:var(--error);}
 .ci-status.ok{color:var(--success);}
@@ -355,7 +355,7 @@ const CI_CSS = `
 .ci-randwarn .msym{flex:none;font-size:15px;}
 .ci-panel-filter input{width:100%;box-sizing:border-box;height:38px;background:var(--surface-2);border:1px solid var(--outline-var);border-radius:var(--r-sm);color:var(--on-surface);padding:0 10px;font-size:12px;}
 .ci-assist-tabs{display:flex;gap:4px;padding:6px 8px;background:var(--surface-1);position:sticky;top:0;z-index:2;}
-.ci-assist-tab{flex:1;min-height:36px;border:0;border-radius:var(--r-full);background:transparent;color:var(--on-surface-var);cursor:pointer;font:inherit;font-size:12px;}
+.ci-assist-tab{flex:1;min-height:36px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--on-surface-var);cursor:pointer;font:inherit;font-size:12px;}
 .ci-assist-tab.on,.ci-assist-tab:hover{background:var(--primary-container);color:var(--on-primary-container);}
 .ci-panel [hidden]{display:none!important;}
 .ci-chip{display:block;width:100%;min-height:36px;text-align:start;background:none;border:0;color:var(--on-surface-var);padding:8px 12px;cursor:pointer;font-family:var(--mono,monospace);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:ltr;}

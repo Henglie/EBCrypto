@@ -49,6 +49,10 @@ function carbonaroTransform(text) {
 
 register({
   id: "carbonaro",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"],
   cat: "fancy",
   name: "Carbonaro 码",
   desc: "那不勒斯烧炭党单表替换，意大利语 21 字母对位互换（对合表，J K W X Y 透传）",

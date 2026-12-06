@@ -115,6 +115,10 @@ function ibanValidate(text) {
 
 register({
   id: "iban",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"encode":"calculate","decode":"verify"},
+  tags: ["domain:analysis","data:text"],
   cat: "radix",
   name: "IBAN 校验位（mod-97）",
   desc: "ISO 13616 IBAN 校验：国家长度表（89 国）+ 移位 mod-97。encode=国家代码+BBAN 生成完整 IBAN，decode=校验合法性",

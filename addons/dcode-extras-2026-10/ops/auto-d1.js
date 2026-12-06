@@ -3539,3 +3539,371 @@ export const COVERAGE_COUNTS = COVERAGE.reduce((acc, e) => {
   acc[e.status] += 1;
   return acc;
 }, { implemented: 0, mapped: 0, blocked: 0 });
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "d1-playfair": {
+      "metadataVersion": 1,
+      "actionKind": "cipher",
+      "actionVerbs": {
+        "encode": "encrypt",
+        "decode": "decrypt"
+      },
+      "tags": [
+        "domain:cryptography",
+        "purpose:confidentiality",
+        "data:text"
+      ]
+    },
+    "d1-albhed": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-prime-mult": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-mirror-digits": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-ascii-shift": {
+      "metadataVersion": 1,
+      "actionKind": "cipher",
+      "actionVerbs": {
+        "encode": "encrypt",
+        "decode": "decrypt"
+      },
+      "tags": [
+        "domain:cryptography",
+        "purpose:confidentiality",
+        "data:text"
+      ]
+    },
+    "d1-progressive-caesar": {
+      "metadataVersion": 1,
+      "actionKind": "cipher",
+      "actionVerbs": {
+        "encode": "encrypt",
+        "decode": "decrypt"
+      },
+      "tags": [
+        "domain:cryptography",
+        "purpose:confidentiality",
+        "data:text"
+      ]
+    },
+    "d1-unicode-shift": {
+      "metadataVersion": 1,
+      "actionKind": "cipher",
+      "actionVerbs": {
+        "encode": "encrypt",
+        "decode": "decrypt"
+      },
+      "tags": [
+        "domain:cryptography",
+        "purpose:confidentiality",
+        "data:text"
+      ]
+    },
+    "d1-word-pattern": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "encode": "analyze",
+        "decode": "analyze"
+      },
+      "tags": [
+        "purpose:identification",
+        "data:text"
+      ]
+    },
+    "d1-four-elements": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-wolseley": {
+      "metadataVersion": 1,
+      "actionKind": "cipher",
+      "actionVerbs": {
+        "encode": "encrypt",
+        "decode": "decrypt"
+      },
+      "tags": [
+        "domain:cryptography",
+        "purpose:confidentiality",
+        "data:text"
+      ]
+    },
+    "d1-swagman": {
+      "metadataVersion": 1,
+      "actionKind": "cipher",
+      "actionVerbs": {
+        "encode": "encrypt",
+        "decode": "decrypt"
+      },
+      "tags": [
+        "domain:cryptography",
+        "purpose:confidentiality",
+        "data:text"
+      ]
+    },
+    "d1-grandpre": {
+      "metadataVersion": 1,
+      "actionKind": "cipher",
+      "actionVerbs": {
+        "encode": "encrypt",
+        "decode": "decrypt"
+      },
+      "tags": [
+        "domain:cryptography",
+        "purpose:confidentiality",
+        "data:text"
+      ]
+    },
+    "d1-rozier": {
+      "metadataVersion": 1,
+      "actionKind": "cipher",
+      "actionVerbs": {
+        "encode": "encrypt",
+        "decode": "decrypt"
+      },
+      "tags": [
+        "domain:cryptography",
+        "purpose:confidentiality",
+        "data:text"
+      ]
+    },
+    "d1-cadran": {
+      "metadataVersion": 1,
+      "actionKind": "cipher",
+      "actionVerbs": {
+        "encode": "encrypt",
+        "decode": "decrypt"
+      },
+      "tags": [
+        "domain:cryptography",
+        "purpose:confidentiality",
+        "data:text"
+      ]
+    },
+    "d1-nomenclature": {
+      "metadataVersion": 1,
+      "actionKind": "cipher",
+      "actionVerbs": {
+        "encode": "encrypt",
+        "decode": "decrypt"
+      },
+      "tags": [
+        "domain:cryptography",
+        "purpose:confidentiality",
+        "data:text"
+      ]
+    },
+    "d1-scream": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "d1-code-claw": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-rank-anchor": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-greek-rank": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-alpha-sum": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-cv-rank": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-prime-subst": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-ascii-controls": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-tomtom": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-naknak": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-tictactoe": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-mac-option": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-modulo": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}

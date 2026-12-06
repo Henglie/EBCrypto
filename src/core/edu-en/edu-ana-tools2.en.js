@@ -59,21 +59,21 @@ export default {
     tips: [
       "32-hex in a Windows forensics scenario should first suspect NTLM (MD4 of UTF-16LE); in a web scenario, first suspect MD5.",
       "For 64-hex don't forget SM3 (Chinese national standard), common in domestic CTFs.",
-      "bcrypt ($2b$) and Argon2 are slow hashes; dictionary brute doesn't apply, they need hashcat's dedicated modes.",
+      "bcrypt (`$2b$`) and Argon2 are slow hashes; dictionary brute doesn't apply, they need hashcat's dedicated modes.",
     ],
     aka: ["哈希识别", "hash type detect", "hash identifier", "哈希算法识别", "哈希类型猜测", "hash identify", "analyse hash", "hashid", "哈希类型识别", "hash类型判断", "识别哈希算法", "哈希指纹"],
   },
 
   hashDictCrack: {
     what: "Brute-force MD5/SHA-1/SHA-256/NTLM hashes with a dictionary — take a weak-password dictionary, pure digits, or date combinations, compute the hash for each one and compare; a hit gives the plaintext.",
-    principle: "The core of dictionary brute force: pregenerate a candidate plaintext list (top 300 weak passwords / digits $0 \\sim 10^{N}$ / dates 1970-2030), compute the specified algorithm's hash for each candidate, and compare with the target. MD5/NTLM take a pure-JS synchronous fast path; SHA-1/SHA-256 take the WebCrypto async path. auto mode guesses the algorithm by length (32-bit→MD5, 40-bit→SHA-1, 64-bit→SHA-256). SHA-family auto-aborts past 2 million attempts to prevent blowup.",
+    principle: "The core of dictionary brute force: pregenerate a candidate plaintext list (top 300 weak passwords / digits $0 \\sim 10^{N}$ / dates 1970-2030), compute the specified algorithm's hash for each candidate, and compare with the target. MD5/NTLM take a pure-JS synchronous fast path; SHA-1/SHA-256 take the WebCrypto async path. auto mode guesses the algorithm by length (32-hex→MD5, 40-hex→SHA-1, 64-hex→SHA-256). SHA-family auto-aborts past 2 million attempts to prevent blowup.",
     usage: "Enter the target hash, choose the algorithm (auto guesses by length), dictionary source (top weak passwords/pure numeric/dates/all), and max digit count. Outputs hit status + plaintext + attempt count.",
     examples: [
       { in: "e10adc3949ba59abbe56e057f20f883e", param: "algo=auto, dict=numeric, maxDigits=6", out: "hit ✓ algorithm: md5 plaintext: 123456 attempts: 123457", desc: "this is the MD5 of 123456; the pure-numeric dictionary hits on the 123457th (including 0)" },
     ],
     tips: [
       "Select SM3 explicitly: its 64-hex digest has the same length as SHA-256, which auto continues to prefer. The SM3 path stops after 2 million attempts.",
-      "In auto mode, 32-bit tries MD5 first — if it's actually NTLM you must specify manually.",
+      "In auto mode, 32-hex tries MD5 first — if it's actually NTLM you must specify manually.",
       "More numeric digits = slower: 6 digits = 1 million attempts (seconds), 8 digits = 100 million attempts, needs workerPool parallelism.",
       "The top weak-password dictionary is about 300 entries, covering common weak passwords like password/123456/admin, enough for CTF.",
     ],

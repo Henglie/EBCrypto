@@ -38,41 +38,137 @@ export default {
   },
 
   hammingDistance: {
-    what: "Hamming distance: how many bits differ between two equal-length chunks of data. Used to estimate key length when breaking multi-byte XOR.",
-    principle:
-      "XOR the two strings bit by bit; the number of 1s in the result is the Hamming distance. Breaking repeating-key XOR: at the correct key length L, adjacent blocks (of L bytes each) have the smallest normalized Hamming distance — because they are XORed by the same keystream, the regularity of English plaintext shows through.",
-    usage: "Paste two equal-length texts separated by a newline; outputs the byte-level Hamming distance. When estimating XOR key length, compare normalized distances across different block lengths.",
-    examples: [
-      { in: "this is a test\nwokka wokka!!!", out: "37", desc: "The classic Cryptopals example" },
+    "what": "Compare the UTF-8 bytes of two texts and count differing bits. Equal-length inputs use bitwise Hamming distance; unequal lengths use this tool’s explicit tail penalty.",
+    "principle": "Encode A and B as UTF-8, XOR overlapping bytes, and count set bits. Each unmatched trailing byte adds 8, regardless of its value. This is a project extension to equal-length Hamming distance, not comparison after zero padding.",
+    "usage": "1. Enter texts in the independent A and B fields, or import a UTF-8 text file into each. Each field preserves its own newlines; empty texts are accepted.\n2. Run to obtain the differing-bit count, UTF-8 byte lengths and normalized ratio.\n3. Legacy calls still accept two texts separated by a newline in the main input. Use A and B fields when both texts contain multiple lines.",
+    "examples": [
+      {
+        "in": "this is a test\nwokka wokka!!!",
+        "out": "汉明距离: 37 bits\n长度: 14 vs 14\n归一化: 0.3304",
+        "desc": "Cryptopals Challenge 6 specifies the independent distance 37. The complete result currently retains Chinese field labels.",
+        "run": {
+          "dir": "run",
+          "params": {},
+          "match": "exact"
+        }
+      }
     ],
-    formulas: [{ tex: "d_H(a,b) = \\text{popcount}(a \\oplus b)", caption: "count the 1s after XOR" }],
-    tips: ["Key-length L candidates: for each L, take the first few blocks pairwise and compute normalized distance (÷L); the L with the smallest value is the most likely true key length."],
-    aka: ["hamming distance", "汉明距离", "海明距离", "hamming", "汉明", "比特距离",
-      "bit distance", "异或距离", "xor距离", "汉明重量", "hamming weight", "popcount距离"],
+    "formulas": [
+      {
+        "tex": "d=\\sum_{i=1}^{\\min(m,n)}\\operatorname{popcount}(A_i\\oplus B_i)+8|m-n|",
+        "caption": "m and n are UTF-8 byte lengths. The final term is this tool’s unequal-length extension."
+      },
+      {
+        "tex": "r=\\frac{d}{8\\max(m,n)}",
+        "caption": "The displayed ratio is the fraction of differing bits; two empty inputs give 0."
+      }
+    ],
+    "tips": [
+      "Repeating-key XOR length estimates are statistical candidates, not guaranteed keys. Cryptopals normalizes by byte block length; this page divides by bit length, giving a value eight times smaller.",
+      "A visible character can occupy several UTF-8 bytes. Reference: Cryptopals Set 1 Challenge 6."
+    ],
+    "aka": [
+      "hamming distance",
+      "汉明距离",
+      "海明距离",
+      "hamming",
+      "汉明",
+      "比特距离",
+      "bit distance",
+      "异或距离",
+      "xor距离",
+      "汉明重量",
+      "hamming weight",
+      "popcount距离"
+    ]
   },
 
   levenshtein: {
-    what: "Edit distance: the minimum number of insertions/deletions/substitutions to turn one string into another. Measures how similar two strings are.",
-    principle:
-      "Dynamic programming fills an (m+1)×(n+1) table where dp[i][j] is the minimum operations to turn prefix a[..i] into b[..j]. If characters match, inherit the top-left cell; if not, take the minimum of three directions +1.",
-    usage: "Separate two texts with a newline; outputs the minimum edit distance. Use it for fuzzy matching and finding near-identical strings.",
-    examples: [{ in: "kitten\nsitting", out: "3", desc: "k→s, e→i, append g at the end" }],
-    formulas: [
-      { tex: "dp[i][j] = \\min(dp[i-1][j]+1,\\ dp[i][j-1]+1,\\ dp[i-1][j-1]+[a_i\\ne b_j])", caption: "edit-distance recurrence" },
+    "what": "Compute the minimum insertion, deletion and substitution cost to transform A into B. Unit costs give ordinary Levenshtein edit distance.",
+    "principle": "The dynamic-programming state $D_{i,j}$ is the minimum cost to turn the first $i$ UTF-16 code units of A into the first $j$ units of B. The boundaries are $D_{i,0}=i c_d$ and $D_{0,j}=j c_i$; matching units cost zero to substitute. Comparison uses JavaScript UTF-16 code units, not Unicode code points or visible grapheme clusters.",
+    "usage": "1. Enter A and B independently or import UTF-8 text files. Multiline text and explicitly empty inputs are preserved.\n2. Set `insCost`, `delCost` and `subCost` for insertion, deletion and substitution. Each defaults to `1` and accepts zero or a nonnegative finite decimal.\n3. The output includes distance, UTF-16 lengths and a derived similarity score. Legacy main-input calls retain `sampleDelimiter`; it does not split the named A and B fields again.",
+    "examples": [
+      {
+        "in": "kitten\nsitting",
+        "out": "编辑距离: 3\n长度: 6 vs 7\n相似度: 0.5714",
+        "desc": "Replace k with s, replace e with i, and insert g, all at unit cost. Result field labels currently remain Chinese.",
+        "run": {
+          "dir": "run",
+          "params": {
+            "insCost": 1,
+            "delCost": 1,
+            "subCost": 1
+          },
+          "match": "exact"
+        }
+      }
     ],
-    aka: ["levenshtein", "编辑距离", "edit distance", "莱文斯坦距离", "字符串相似度", "levenshtein distance",
-      "最小编辑距离", "字符串距离", "模糊匹配", "相似度算法", "字符串比对", "序列相似度"],
+    "formulas": [
+      {
+        "tex": "D_{i,j}=\\min\\left(D_{i-1,j}+c_d,\\ D_{i,j-1}+c_i,\\ D_{i-1,j-1}+c_s[A_i\\ne B_j]\\right)",
+        "caption": "A → B recurrence: delete from the previous row; insert from the previous column."
+      }
+    ],
+    "aka": [
+      "levenshtein",
+      "编辑距离",
+      "edit distance",
+      "莱文斯坦距离",
+      "字符串相似度",
+      "levenshtein distance",
+      "最小编辑距离",
+      "字符串距离",
+      "模糊匹配",
+      "相似度算法",
+      "字符串比对",
+      "序列相似度"
+    ],
+    "tips": [
+      "An emoji may occupy two UTF-16 units. Combining sequences are not normalized automatically.",
+      "Unit-cost distance is symmetric; different insertion and deletion costs need not be. The displayed similarity is a derived score, not a probability."
+    ]
   },
 
   strContrast: {
-    what: "Equal-length ASCII difference comparison: subtract two equal-length texts character by character to see how much each position differs.",
-    principle:
-      "Align the two strings and compute the ASCII difference b−a per position. A constant difference → a Caesar-style uniform shift; a patterned difference → possibly the keystream of a Vigenère/stream cipher; positions with difference 0 are identical characters.",
-    usage: "Separate two equal-length texts with a newline; outputs the per-character ASCII difference sequence.",
-    examples: [{ in: "ABC\nBCD", out: "+1 +1 +1", desc: "uniform shift of 1, looks like Caesar" }],
-    tips: ["All differences equal → Caesar; periodically repeating differences → Vigenère, and the period is the key length."],
-    aka: ["string contrast", "ascii 差值", "等长对比", "字符差值", "ascii 对比", "逐字符相减",
-      "码值差", "差值序列", "char diff", "ascii diff", "字符串对比", "偏移检测"],
+    "what": "Align A and B by UTF-16 code unit and report the code-value difference and XOR at each position. ASCII is one supported subset.",
+    "principle": "Each row computes $\\Delta_i=A_i-B_i$ and $X_i=A_i\\oplus B_i$. Subtraction is A minus B. A missing position is displayed as `∅` and contributes numeric `0`; a space is displayed as `␠`. Repeated differences can suggest a relationship but do not identify a cipher by themselves.",
+    "usage": "1. Fill A and B separately or import UTF-8 text files. Empty strings, unequal lengths and multiple lines are accepted; newlines are data.\n2. Read the tab-separated table: position, A, B, `ASCII差` and `XOR`. The legacy `ASCII差` heading means UTF-16 code-value difference for non-ASCII text too.\n3. Legacy main-input calls retain newline-separated text. Use named fields for multiline values on both sides.",
+    "examples": [
+      {
+        "in": "ABC\nBCD",
+        "out": "位置\tA\tB\tASCII差\tXOR\n1\tA\tB\t-1\t0x03\n2\tB\tC\t-1\t0x01\n3\tC\tD\t-1\t0x07",
+        "desc": "Differences are -1. XOR values are 0x03, 0x01 and 0x07; the complete output retains its current Chinese headings.",
+        "run": {
+          "dir": "run",
+          "params": {},
+          "match": "exact"
+        }
+      }
+    ],
+    "tips": [
+      "ASCII and ordinary BMP characters display per code unit. Non-BMP characters are split into surrogate-pair units, so a row is not necessarily a complete character.",
+      "Use Hamming distance for UTF-8 bit differences, or edit distance for insertion, deletion and substitution costs."
+    ],
+    "aka": [
+      "string contrast",
+      "ascii 差值",
+      "等长对比",
+      "字符差值",
+      "ascii 对比",
+      "逐字符相减",
+      "码值差",
+      "差值序列",
+      "char diff",
+      "ascii diff",
+      "字符串对比",
+      "偏移检测"
+    ],
+    "formulas": [
+      {
+        "tex": "\\Delta_i=A_i-B_i,\\qquad X_i=A_i\\oplus B_i",
+        "caption": "Values are UTF-16 units; the difference is not an alphabet shift modulo 26."
+      }
+    ]
   },
 
   icAnalysis: {

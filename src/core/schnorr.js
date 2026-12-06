@@ -18,7 +18,7 @@
  * nonce 重用攻击（同一 d、同一 k 签两条不同消息 m1≠m2）：
  *   s1 = k + e1·d，s2 = k + e2·d
  *   ⇒ s1 − s2 = (e1 − e2)·d
- *   ⇒ d = (s1 − s2) / (e1 − e2) mod n
+ *   ⇒ d = (s1 − s2)·(e1 − e2)⁻¹ mod n
  *   ⇒ k = s1 − e1·d mod n
  *
  * 红线：
@@ -32,6 +32,8 @@
  *        schnorrReuseK，family:"schnorr"。
  */
 import { register } from "./registry.js";
+import { PEER_OPERAND_EDUCATION } from "./peerOperandEducation.js";
+import { namedTextFields, namedTextParams, legacyParameterFields, namedOperand } from "./namedTextFields.js";
 import { CURVES, ecMul, ecToAffine, mod, modInverse } from "./ecdsaReuseK.js";
 import { randomBytes as randBytes } from "./randSource.js"; // 统一随机源（默认档 system 逐字节零回归）
 
@@ -213,7 +215,7 @@ function schnorrVerify(Px, Py, e, s, msgBytes) {
   return ep === e;
 }
 
-// nonce 重用恢复私钥：d = (s1−s2)/(e1−e2) mod n
+// nonce 重用恢复私钥：d = (s1 − s2)·(e1 − e2)⁻¹ mod n
 function recoverPrivFromReusedNonce(e1, s1, e2, s2) {
   const den = mod(e1 - e2, N);
   if (den === 0n) throw new Error("e1 == e2，无法恢复（需两条不同消息）");
@@ -354,7 +356,7 @@ register({
 
 // ---- 档④ nonce 重用攻击 ----
 register({
-  id: "schnorrReuseK",
+  id: "schnorrReuseK", education: PEER_OPERAND_EDUCATION.schnorrReuseK,
   metadataVersion: 1,
   actionKind: "attack",
   actionVerbs: {"run":"attack"},
@@ -364,14 +366,23 @@ register({
   family: "schnorr",
   familyLabel: "attack",
   name: "Schnorr nonce 重用攻击",
-  desc: "Schnorr nonce 重用攻击（ECDSA 重用 k 的姊妹题）：同一私钥、同一 k 签两条不同消息 ⇒ d=(s1−s2)/(e1−e2) mod n，k=s1−e1·d mod n。输入两条签名 (e1,s1)(e2,s2)",
+  fieldsMode: "slots",
+  fields: [
+    namedOperand("e1", "e1", { mirrorParam: "e1" }),
+    namedOperand("s1", "s1", { mirrorParam: "s1" }),
+    namedOperand("e2", "e2", { mirrorParam: "e2" }),
+    namedOperand("s2", "s2", { mirrorParam: "s2" }),
+  ],
+  inputToFields: (text, params) => legacyParameterFields(text, params, ["e1","s1","e2","s2"]),
+  desc: "Schnorr nonce 重用攻击（ECDSA 重用 k 的姊妹题）：同一私钥、同一 k 签两条不同消息 ⇒ d = (s1 − s2)·(e1 − e2)⁻¹ mod n，k = (s1 − e1·d) mod n。输入两条签名 (e1,s1)(e2,s2)",
   params: [
-    { key: "e1", label: "e1", type: "text", default: "", placeholder: "签名1 的挑战 e" },
-    { key: "s1", label: "s1", type: "text", default: "", placeholder: "签名1 的 s" },
-    { key: "e2", label: "e2", type: "text", default: "", placeholder: "签名2 的挑战 e" },
-    { key: "s2", label: "s2", type: "text", default: "", placeholder: "签名2 的 s" },
+    { key: "e1", uiHidden: true, label: "e1", type: "text", default: "", placeholder: "签名1 的挑战 e" },
+    { key: "s1", uiHidden: true, label: "s1", type: "text", default: "", placeholder: "签名1 的 s" },
+    { key: "e2", uiHidden: true, label: "e2", type: "text", default: "", placeholder: "签名2 的挑战 e" },
+    { key: "s2", uiHidden: true, label: "s2", type: "text", default: "", placeholder: "签名2 的 s" },
   ],
   run: (_text, p) => {
+    p = namedTextParams(_text, p, ["e1","s1","e2","s2"]);
     const e1 = parseBig(p && p.e1, "e1");
     const s1 = parseBig(p && p.s1, "s1");
     const e2 = parseBig(p && p.e2, "e2");
@@ -379,7 +390,7 @@ register({
     const r = recoverPrivFromReusedNonce(e1, s1, e2, s2);
     return [
       "=== Schnorr nonce 重用攻击 ===",
-      "公式：d = (s1−s2)/(e1−e2) mod n,  k = s1 − e1·d mod n",
+      "公式：d = (s1 − s2)·(e1 − e2)⁻¹ mod n,  k = (s1 − e1·d) mod n",
       "",
       "恢复私钥 d = " + bytesToHex(bigToBytes32(r.d)),
       "恢复 nonce k = " + bytesToHex(bigToBytes32(r.k)),

@@ -2798,3 +2798,57 @@ for (const __op of OPS) {
   const __d = __opSemantics[__short];
   if (__d) Object.assign(__op, __d);
 }
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "d4-barcode1d": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "run": "encode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d4-codons": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "convert"
+      },
+      "tags": [
+        "domain:biology",
+        "data:text"
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "d4-resistor": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "convert"
+      },
+      "tags": [
+        "purpose:identification"
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}

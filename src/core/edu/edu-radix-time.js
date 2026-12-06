@@ -37,7 +37,7 @@ export default {
   },
 
   filetime: {
-    what: "Windows 系统内部用的时间格式。取证题里从注册表、$MFT、事件日志里挖出来的时间戳，多半是这种。",
+    what: "Windows 系统内部用的时间格式。取证题里从注册表、`$MFT`、事件日志里挖出来的时间戳，多半是这种。",
     principle:
       "FILETIME 是一个 64 位整数，记的是从 `1601-01-01T00:00:00Z` 起走过的「100 纳秒」个数（即 0.1 微秒为一个单位）。\n\n" +
       "为什么是 1601？因为它是格里高利历一个 400 年闰年周期的整起点，微软图个整。换算到 Unix 纪元要先减掉 1601→1970 的差值 `11644473600` 秒。数值极大（现代日期约 $1.3\\times10^{17}$），本工具用 BigInt 算防溢出。",
@@ -48,7 +48,7 @@ export default {
       { in: "1970-01-01T00:00:00Z", param: "方向：编码（ISO8601 → FILETIME）", out: "116444736000000000", desc: "Unix 纪元 0 秒 = 11644473600 × 10^7（1601→1970 的 100ns 数）", run: { dir: "encode" } },
     ],
     formulas: [
-      { tex: "t_{unix\\_ms} = \\frac{FILETIME}{10000} - 11644473600000", caption: "FILETIME(100ns) 换算到 Unix 毫秒" },
+      { tex: "t_{\\text{unix\\_ms}} = \\frac{\\text{FILETIME}}{10000} - 11644473600000", caption: "FILETIME(100ns) 换算到 Unix 毫秒" },
     ],
     tips: [
       "18 位左右的超大整数（1.3e17 量级）+ 出现在 Windows 场景，基本就是 FILETIME。",
@@ -68,7 +68,7 @@ export default {
       { in: "3692304000", out: "2021-01-01T00:00:00Z", desc: "解码：HFS+秒→时间" },
     ],
     formulas: [
-      { tex: "t_{unix} = t_{hfs} - 2082844800", caption: "HFS+ 秒换算到 Unix 秒" },
+      { tex: "t_{\\text{unix}} = t_{\\text{hfs}} - 2082844800", caption: "HFS+ 秒换算到 Unix 秒" },
     ],
     tips: [
       "同为「秒级」的还有 Cocoa（2001 纪元），别把纪元记混。",
@@ -88,7 +88,7 @@ export default {
       { in: "631152000", out: "2021-01-01T00:00:00Z", desc: "解码：Cocoa秒→时间" },
     ],
     formulas: [
-      { tex: "t_{unix} = t_{cocoa} + 978307200", caption: "Cocoa 秒换算到 Unix 秒" },
+      { tex: "t_{\\text{unix}} = t_{\\text{cocoa}} + 978307200", caption: "Cocoa 秒换算到 Unix 秒" },
     ],
     tips: [
       "iOS SQLite 数据库（如短信、通话记录）里的时间字段常是 Cocoa 时间。",
@@ -160,7 +160,7 @@ export default {
       { in: "1970-01-01T00:00:00Z", out: "2440587.5", desc: "Unix 纪元的 JD，含 .5（午夜=半天）" },
     ],
     formulas: [
-      { tex: "JD_{J2000.0} = 2451545.0", caption: "天文常用基准历元（2000-01-01 12:00 UT）" },
+      { tex: "\\mathrm{JD}_{\\mathrm{J2000.0}} = 2451545.0", caption: "天文常用基准历元（2000-01-01 12:00 UT）" },
     ],
     tips: [
       "小数 `.5` 是因为儒略日从正午起算，午夜正好差半天。",
@@ -197,7 +197,7 @@ export default {
       { in: "13253932800000000", out: "2021-01-01T00:00:00Z", desc: "解码：Chrome微秒→时间" },
     ],
     formulas: [
-      { tex: "t_{unix\\_ms} = \\frac{t_{chrome}}{1000} - 11644473600000", caption: "Chrome 微秒换算到 Unix 毫秒" },
+      { tex: "t_{\\text{unix\\_ms}} = \\frac{t_{\\text{chrome}}}{1000} - 11644473600000", caption: "Chrome 微秒换算到 Unix 毫秒" },
     ],
     tips: [
       "Chrome 的 `History` SQLite 库里 `last_visit_time` 字段就是这个格式，直接拿来解。",
@@ -209,15 +209,15 @@ export default {
   snowflakeId: {
     what: "Twitter 发明、Discord 等大量沿用的分布式唯一 ID。它把「生成时间」直接编进 ID 里，所以能反解出这条消息/用户是什么时候创建的。",
     principle:
-      "雪花 ID 是 64 位整数，按位切成四段：\n\n" +
-      "`bits 63-22`（高 41 位）= 毫秒时间戳偏移；`bits 21-17` = 数据中心 ID；`bits 16-12` = 工作节点 ID；`bits 11-0`（低 12 位）= 同毫秒内的序列号。\n\n" +
+      "雪花 ID 是 64 位整数，按位切成五段：\n\n" +
+      "`bit 63`（最高位）= 符号位（恒为 0）；`bits 62-22`（41 位）= 毫秒时间戳偏移；`bits 21-17` = 数据中心 ID；`bits 16-12` = 工作节点 ID；`bits 11-0`（低 12 位）= 同毫秒内的序列号。\n\n" +
       "时间戳是「相对某个自定义纪元的毫秒偏移」，不是相对 1970。Twitter 纪元 = `1288834974657`（2010-11-04），Discord 纪元 = `1420070400000`（2015-01-01）。加回纪元才是真实 Unix 毫秒。本工具 run 单向输出解析报告。",
     usage: "选纪元（Twitter / Discord / 自定义）。输入雪花 ID 整数，输出拆解出的时间、数据中心、工作节点、序列号。",
     examples: [
       { in: "1541815603606036480", param: "epoch=discord", out: "生成时间 2022-06-28T16:07:40Z / 数据中心=11 / 工作节点=26 / 序列号=0", desc: "Discord 消息 ID 反解" },
     ],
     formulas: [
-      { tex: "t_{unix\\_ms} = (id \\gg 22) + epoch", caption: "高 41 位右移取时间戳偏移，加纪元得真实毫秒" },
+      { tex: "t_{\\text{unix\\_ms}} = (\\text{id} \\gg 22) + \\text{epoch}", caption: "右移 22 位取 41 位时间戳偏移，加纪元得真实毫秒" },
     ],
     tips: [
       "拿到 Discord/Twitter 的消息或用户 ID，直接右移 22 位加纪元就能算出创建时间，无需数据库。",

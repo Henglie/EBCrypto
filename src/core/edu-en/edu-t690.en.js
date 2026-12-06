@@ -43,12 +43,12 @@ export default {
   rsaOaepEnc: {
     what: "RSA-OAEP encryption — the standardized RSA padding scheme (PKCS#1 v2.2, RFC 8017 §7.1). Compared with the legacy PKCS#1 v1.5 padding, OAEP mixes the plaintext with a random seed through two rounds of MGF1 masking and is provably CCA-secure in the random-oracle model (OAEP = Optimal Asymmetric Encryption Padding). Modern CTF RSA challenges that give n,e,c, `openssl pkeyutl -encrypt` defaults, and WebCrypto RSA-OAEP all use this scheme.",
     principle:
-      "**Encoding (EME-OAEP)**: the plaintext M is encoded into an $k$-byte EM ($k$ = modulus byte length):\n\n" +
-      "$EM = 0x00 \\| maskedSeed \\| maskedDB$, where $DB = lHash \\| PS \\| 0x01 \\| M$ ($lHash$ is the hash of the empty label, PS is all-zero padding, 0x01 the separator byte).\n\n" +
-      "Two masking rounds: $maskedDB = DB \\oplus MGF1(seed)$, $maskedSeed = seed \\oplus MGF1(maskedDB)$. The seed is $hLen$ random bytes.\n\n" +
-      "**Encryption**: $C = EM^e \\bmod n$, output at fixed width $k$ bytes.\n\n" +
-      "**Plaintext limit**: $k - 2hLen - 2$ bytes (190 for RSA-2048 + SHA-256); exceeding it raises a hard error — an OAEP constraint, not a tool limit.\n\n" +
-      "**MGF1**: the mask generation function, $T = Hash(seed\\|I2OSP(i,4))$ concatenated and truncated; the hash is the same one chosen for OAEP (SHA-1/SHA-256). OpenSSL, WebCrypto and Java all use the \"OAEP hash = MGF1 hash\" convention by default, and this tool interoperates byte-exactly with them.",
+      "**Encoding (EME-OAEP)**: the plaintext M is encoded into a $k$-byte EM ($k$ = modulus byte length):\n\n" +
+      "$\\mathrm{EM} = \\mathtt{0x00} \\| \\mathrm{maskedSeed} \\| \\mathrm{maskedDB}$, where $\\mathrm{DB} = \\mathrm{lHash} \\| \\mathrm{PS} \\| \\mathtt{0x01} \\| M$ ($\\mathrm{lHash}$ is the hash of the empty label, PS is all-zero padding, 0x01 the separator byte).\n\n" +
+      "Two masking rounds: $\\mathrm{maskedDB} = \\mathrm{DB} \\oplus \\mathrm{MGF1}(\\mathrm{seed})$, $\\mathrm{maskedSeed} = \\mathrm{seed} \\oplus \\mathrm{MGF1}(\\mathrm{maskedDB})$. The seed is $h_{\\mathrm{Len}}$ random bytes.\n\n" +
+      "**Encryption**: $C = \\mathrm{EM}^e \\bmod n$, output at fixed width $k$ bytes.\n\n" +
+      "**Plaintext limit**: $k - 2h_{\\mathrm{Len}} - 2$ bytes (190 for RSA-2048 + SHA-256); exceeding it raises a hard error — an OAEP constraint, not a tool limit.\n\n" +
+      "**MGF1**: the mask generation function, $T = \\mathrm{Hash}(\\mathrm{seed}\\|\\mathrm{I2OSP}(i,4))$ concatenated and truncated; the hash is the same one chosen for OAEP (SHA-1/SHA-256). OpenSSL, WebCrypto and Java all use the \"OAEP hash = MGF1 hash\" convention by default, and this tool interoperates byte-exactly with them.",
     usage:
       "Encryption: enter the plaintext; give the public key as PEM (PUBLIC KEY/SPKI or RSA PUBLIC KEY/PKCS#1) or decimal n,e; pick SHA-1 (legacy interop) or SHA-256 (modern default).\n\n" +
       "Leave `seed` empty for system randomness (every ciphertext differs — correct behavior); supply a seed to make the ciphertext fully reproducible for cross-checking RFC/OpenSSL results.\n\n" +
@@ -60,13 +60,13 @@ export default {
       { in: "a 256-byte plaintext with RSA-2048", out: "error: plaintext exceeds the 190-byte limit", desc: "k-2hLen-2 = 256-64-2 = 190; hard error on overflow" },
     ],
     formulas: [
-      { tex: "EM = 0x00 \\|\\| maskedSeed \\|\\| maskedDB,\\quad C = EM^e \\bmod n", caption: "EME-OAEP encoding + the RSAEP primitive" },
-      { tex: "|M| \\le k - 2h_{Len} - 2", caption: "Plaintext length bound; 190 bytes for RSA-2048/SHA-256" },
+      { tex: "\\mathrm{EM} = \\mathtt{0x00} \\| \\mathrm{maskedSeed} \\| \\mathrm{maskedDB},\\quad C = \\mathrm{EM}^e \\bmod n", caption: "EME-OAEP encoding + the RSAEP primitive" },
+      { tex: "|M| \\le k - 2h_{\\mathrm{Len}} - 2", caption: "Plaintext length bound; 190 bytes for RSA-2048/SHA-256" },
     ],
     tips: [
       "Recognition: an RSA ciphertext whose length ≈ the modulus and whose decryption does not start with 0x00 0x02 (the v1.5 signature) is a candidate for OAEP; challenge wording like \"padding=oaep\", \"RSAES-OAEP\", \"sha256 padding\" all point here.",
       "\"OAEP decryption failed\" has four usual causes: wrong hash setting (SHA-1↔SHA-256), wrong key, truncated/corrupted ciphertext, or it is not OAEP at all (try the v1.5 op).",
-      "For pen-and-paper challenges with c, n, e, d: recover $EM = c^d \\bmod n$ and inspect — 0x00‖maskedSeed‖maskedDB means OAEP. Manual unmasking needs MGF1; the decrypt op does it for you.",
+      "For pen-and-paper challenges with c, n, e, d: recover $\\mathrm{EM} = c^d \\bmod n$ and inspect — 0x00‖maskedSeed‖maskedDB means OAEP. Manual unmasking needs MGF1; the decrypt op does it for you.",
       "Two encryptions of the same plaintext differ because the seed is random — by design, not a bug; reproducibility requires a fixed seed.",
       "OAEP and PKCS#1 v1.5 padding bytes are entirely different and incompatible; confirm the scheme before blaming the hash setting.",
       "Standards: RFC 8017 §7.1 (v2.2, carried over from RFC 3447); Bellare & Rogaway 1994. This tool was cross-verified byte-exactly against node:crypto (OpenSSL 3) in all four directions.",
@@ -79,7 +79,7 @@ export default {
   rsaOaepDec: {
     what: "RSA-OAEP decryption — the decrypt direction of RSAES-OAEP (RFC 8017 §7.1.2): a private-key modular exponentiation recovers EM, then EME-OAEP decoding strips the masks, checks lHash and the separator byte, and returns the plaintext. Pairs with the \"RSA-OAEP encrypt\" op and interoperates with OpenSSL / WebCrypto / node:crypto at the same settings.",
     principle:
-      "**Two steps**: ① RSADP: $EM = C^d \\bmod n$, restored at fixed width $k$; ② EME-OAEP decode: split maskedSeed and maskedDB, $seed = maskedSeed \\oplus MGF1(maskedDB)$, $DB = maskedDB \\oplus MGF1(seed)$, then check that $DB$ starts with $lHash$ (hash of the empty label), followed by zeros up to a 0x01 separator byte, after which the plaintext begins.\n\n" +
+      "**Two steps**: ① RSADP: $\\mathrm{EM} = C^d \\bmod n$, restored at fixed width $k$; ② EME-OAEP decode: split maskedSeed and maskedDB, $\\mathrm{seed} = \\mathrm{maskedSeed} \\oplus \\mathrm{MGF1}(\\mathrm{maskedDB})$, $\\mathrm{DB} = \\mathrm{maskedDB} \\oplus \\mathrm{MGF1}(\\mathrm{seed})$, then check that $\\mathrm{DB}$ starts with $\\mathrm{lHash}$ (hash of the empty label), followed by zeros up to a 0x01 separator byte, after which the plaintext begins.\n\n" +
       "**Uniform error message**: every failure — lHash mismatch, missing 0x01, leading EM byte nonzero — reports the same \"OAEP decryption failed\". This follows RFC 8017 §7.1.2 and the Manger 2001 side-channel requirement (distinguishable errors give an attacker a byte-by-byte oracle). Expect the same sentence for all format failures and troubleshoot by changing parameters.\n\n" +
       "**Not the same as signature verification**: OAEP decryption applies $C^d$ (the private-key direction of encryption), unlike RSA signature verification's $S^e$. Look at the padding structure of the recovered bytes before choosing an op.",
     usage:
@@ -92,8 +92,8 @@ export default {
       { in: "a 254-byte ciphertext with k=256", out: "error: ciphertext length must equal modulus byte length k = 256", desc: "length checked first; value ≥ n gets its own error" },
     ],
     formulas: [
-      { tex: "EM = C^d \\bmod n", caption: "RSADP primitive, applied before OAEP decoding" },
-      { tex: "M = DB[k - |M| :],\\quad DB = maskedDB \\oplus MGF1(seed)", caption: "After unmasking, the 0x01 separator locates the plaintext" },
+      { tex: "\\mathrm{EM} = C^d \\bmod n", caption: "RSADP primitive, applied before OAEP decoding" },
+      { tex: "\\mathrm{DB} = \\mathrm{maskedDB} \\oplus \\mathrm{MGF1}(\\mathrm{seed}) = \\mathrm{lHash} \\| \\mathrm{PS} \\| \\mathtt{0x01} \\| M,\\quad |\\mathrm{DB}| = k - h_{\\mathrm{Len}} - 1", caption: "After unmasking, verify lHash and locate plaintext M past the 0x01 separator" },
     ],
     tips: [
       "The universal \"given d, find m\" flow: compute $m = c^d \\bmod n$ and inspect the bytes — 0x00‖maskedSeed‖maskedDB is OAEP, 0x00‖0x02‖PS‖0x00 is v1.5, bare data is textbook RSA.",
@@ -111,8 +111,8 @@ export default {
     what: "HPKE encryption (Base mode) — RFC 9180 Hybrid Public Key Encryption, the 2024 IETF standard underpinning TLS Encrypted Client Hello (ECH) and MLS message encryption. It chains \"ephemeral key pair + KEM encapsulation + KDF derivation + AEAD encryption\" into one standard pipeline that performs public-key encryption in a single call. This tool implements the fixed suite DHKEM(X25519, HKDF-SHA256) + HKDF-SHA256 + ChaCha20-Poly1305 — the RFC 9180 Appendix A.2 official vector suite.",
     principle:
       "**The three layers (§5)**:\n\n" +
-      "① **KEM encapsulation**: the sender generates an ephemeral pair $(skE, pkE)$; $dh = X25519(skE, pkR)$; LabeledExtract/Expand (\"eae_prk\" → \"shared_secret\", domain string `KEM`‖0x0020) yields $shared\\_secret$; enc = pkE travels with the ciphertext.\n\n" +
-      "② **KeySchedule**: with $shared\\_secret$ as ikm and info as context, psk_id_hash/info_hash build the key_schedule_context (first byte 0x00 in base mode); key (32B), base_nonce (12B) and exporter_secret are expanded from it. The KDF domain string is `HPKE`‖kem_id‖kdf_id‖aead_id.\n\n" +
+      "① **KEM encapsulation**: the sender generates an ephemeral pair $(\\mathrm{sk}_E, \\mathrm{pk}_E)$; $dh = \\mathrm{X25519}(\\mathrm{sk}_E, \\mathrm{pk}_R)$; LabeledExtract/Expand (\"eae_prk\" → \"shared_secret\", domain string `KEM`‖0x0020) yields $\\mathrm{shared\\_secret}$; enc = pkE travels with the ciphertext.\n\n" +
+      "② **KeySchedule**: with $\\mathrm{shared\\_secret}$ as ikm and info as context, psk_id_hash/info_hash build the key_schedule_context (first byte 0x00 in base mode); key (32B), base_nonce (12B) and exporter_secret are expanded from it. The KDF domain string is `HPKE`‖kem_id‖kdf_id‖aead_id.\n\n" +
       "③ **AEAD**: ChaCha20-Poly1305 encrypts the plaintext under key and base_nonce (seq=0), appending a 16-byte tag. Multi-packet sending increments the nonce per sequence number (this tool covers the single-packet case, nonce = base_nonce).\n\n" +
       "**Base mode**: the only authentication is \"encrypted to the public key\" (the recipient knows only the private-key holder could have addressed them); sender authentication requires PSK or Auth mode, which this tool does not implement (see the boundary note).",
     usage:
@@ -125,8 +125,8 @@ export default {
       { in: "empty plaintext", out: "error: plaintext is empty", desc: "empty plaintext is meaningless; explicit error" },
     ],
     formulas: [
-      { tex: "shared\\_secret = Expand(Extract(\\text{\"eae\\_prk\"}, dh), pk_E \\| pk_R)", caption: "KEM encapsulation core; dh = X25519(skE, pkR)" },
-      { tex: "ct = \\mathrm{ChaCha20\\text{-}Poly1305.Seal}(key, base\\_nonce, aad, pt)", caption: "AEAD layer; nonce = base_nonce (seq=0)" },
+      { tex: "\\mathrm{eae\\_prk} = \\mathrm{LabeledExtract}(\\varepsilon,\\,\\text{\"eae\\_prk\"},\\,dh),\\quad \\mathrm{shared\\_secret} = \\mathrm{LabeledExpand}(\\mathrm{eae\\_prk},\\,\\text{\"shared\\_secret\"},\\,\\mathrm{pk}_E \\| \\mathrm{pk}_R,\\,N_{\\mathrm{secret}})", caption: "KEM encapsulation core (RFC 9180 §4.1); dh = X25519(skE, pkR)" },
+      { tex: "\\mathrm{ct} = \\mathrm{ChaCha20\\text{-}Poly1305.Seal}(\\mathrm{key},\\,\\mathrm{base\\_nonce},\\,\\mathrm{aad},\\,\\mathrm{pt})", caption: "AEAD layer; nonce = base_nonce (seq=0)" },
     ],
     tips: [
       "Recognition: challenges mentioning \"hpke\", \"RFC 9180\", \"ECH\", \"Encrypted Client Hello\" or \"MLS encryption\", or handing you two separate hex blobs (enc/ct) plus an X25519 key pair, point to HPKE.",
@@ -144,7 +144,7 @@ export default {
   hpkeOpen: {
     what: "HPKE decryption (Base mode) — the recipient side of RFC 9180 (Open): re-derive shared_secret from enc (the sender's ephemeral public key) and your own private key, replay the KeySchedule to recover key/nonce, verify the ChaCha20-Poly1305 tag and release the plaintext. Same suite as \"HPKE encrypt\": DHKEM(X25519) + HKDF-SHA256 + ChaCha20-Poly1305.",
     principle:
-      "**Decap (§4.1)**: $dh = X25519(skR, enc)$; kem_context = enc‖pkR (pkR derived from the private key); the same LabeledExtract(\"eae_prk\")/LabeledExpand(\"shared_secret\") as the sender yields the identical shared_secret — once again thanks to the X25519 associativity.\n\n" +
+      "**Decap (§4.1)**: $dh = \\mathrm{X25519}(\\mathrm{sk}_R, \\mathrm{enc})$; kem_context = enc‖pkR (pkR derived from the private key); the same LabeledExtract(\"eae_prk\")/LabeledExpand(\"shared_secret\") as the sender yields the identical shared_secret — once again thanks to the X25519 associativity.\n\n" +
       "**KeySchedule replay**: identical inputs (shared_secret, info, mode=0) produce identical key/base_nonce. AEAD authentication guarantees that a one-bit change to info/aad/key, the ciphertext or the tag fails the check.\n\n" +
       "**Failure semantics**: a failed tag check reports one uniform \"decryption failed\" — it does not say whether the key, enc, info/aad or ciphertext was wrong, matching AEAD semantics and denying attackers distinguishability.",
     usage:
@@ -156,8 +156,8 @@ export default {
       { in: "an info different from the encrypting side", out: "error: HPKE decryption failed (uniform message)", desc: "info feeds the KeySchedule; a mismatch derives a different key" },
     ],
     formulas: [
-      { tex: "dh = X25519(sk_R, enc),\\quad shared\\_secret = \\mathrm{ExtractAndExpand}(dh, enc \\| pk_R)", caption: "Decap lands on the same shared_secret as Encap" },
-      { tex: "pt = \\mathrm{ChaCha20\\text{-}Poly1305.Open}(key, base\\_nonce, aad, ct)", caption: "Tag failure fails the whole operation; no partial decryption" },
+      { tex: "dh = \\mathrm{X25519}(\\mathrm{sk}_R,\\,\\mathrm{enc}),\\quad \\mathrm{shared\\_secret} = \\mathrm{ExtractAndExpand}(dh,\\,\\mathrm{enc} \\| \\mathrm{pk}_R)", caption: "Decap lands on the same shared_secret as Encap" },
+      { tex: "\\mathrm{pt} = \\mathrm{ChaCha20\\text{-}Poly1305.Open}(\\mathrm{key},\\,\\mathrm{base\\_nonce},\\,\\mathrm{aad},\\,\\mathrm{ct})", caption: "Tag failure fails the whole operation; no partial decryption" },
     ],
     tips: [
       "The input checklist for HPKE challenges: enc, ct, skR (or skE+pkR for cross-checking), info, aad — challenges usually supply all of them; fill in the empty default for whatever is missing.",

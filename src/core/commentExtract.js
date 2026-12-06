@@ -481,7 +481,11 @@ function zipCommentRun(text, p = {}) {
 // ============ register ============
 
 register({
-  id: "htmlCommentExtract", cat: "filefmt", name: "HTML 注释提取",
+  id: "htmlCommentExtract",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"extract"},
+  tags: ["domain:analysis","data:text"], cat: "filefmt", name: "HTML 注释提取",
   desc: "提取 HTML 源码里 <!-- --> 注释域（HTML Living Standard 分词语义：第一个 -->/--!> 收口、<!--> 空注释急收、<!-- 不嵌套、EOF 未闭合仍取整段）。嵌套容错模式把 <!-- 按深度计数配对（非标准约定，应对出题人手写嵌套注释）。输出逐条注释+字符偏移+未闭合标记，可选最小长度过滤。取证排查被注释掉的 flag/隐藏表单/调试信息",
   params: [
     {
@@ -498,7 +502,11 @@ register({
 });
 
 register({
-  id: "zipCommentExtract", cat: "filefmt", name: "ZIP 注释提取",
+  id: "zipCommentExtract",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"extract"},
+  tags: ["domain:analysis","data:bytes"], cat: "filefmt", name: "ZIP 注释提取",
   desc: "提取 ZIP 注释域（APPNOTE 6.3.x）：EOCD 档案注释（§4.3.16 偏移 20/22）+ 中央目录每条目注释（§4.3.7 偏移 32）。EOCD→CD 精确路径走查（不扫描压缩数据），支持拼接文件前缀修正（图片/垃圾字节+ZIP），UTF-8/EFS bit11 解码+latin1 回退+hex 原值。CTF 里 flag 藏 ZIP 注释、或注释提示后续步骤的直接取证点。无注释明示、非 ZIP/截断/RAR/ZIP64 中文报错",
   params: [],
   run: zipCommentRun,

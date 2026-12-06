@@ -44,7 +44,7 @@ export default {
  // ============ classic: Goldbug ============
   goldbug: {
     what: "The Gold-Bug cipher — Captain Kidd's cipher from Edgar Allan Poe's story 'The Gold-Bug', substituting letters with digits and special symbols.",
-    principle: "The default is the complete Poe/dCode teaching table: A5 B2 C- D† E8 F1 G3 H4 I6 J, K7 L0 M9 N* O‡ P. Q$ R( S) T; U? V¶ W] X¢ Y: Z[. This is monoalphabetic substitution, not a many-to-one cipher. Source: https://www.dcode.fr/scarabee-or-poe . The legacy mode retains this tool's former custom table and is not interchangeable with the default.",
+    principle: "The default is the complete Poe/dCode teaching table: `A5 B2 C- D† E8 F1 G3 H4 I6 J, K7 L0 M9 N* O‡ P. Q$ R( S) T; U? V¶ W] X¢ Y: Z[`. This is monoalphabetic substitution, not a many-to-one cipher. Source: https://www.dcode.fr/scarabee-or-poe . The legacy mode retains this tool's former custom table and is not interchangeable with the default.",
     usage: "Use alphabet=poe by default, or alphabet=legacy for ciphertext created by older versions of this tool. Decoded letters are uppercase. Literal symbols colliding with the selected table or a backslash are escaped with a backslash during encoding.",
     examples: [
       { in: "DCODE", out: "†-‡†8", desc: "Encode with the default table; C=-" },

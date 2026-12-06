@@ -449,6 +449,10 @@ function sshkey2johnRun(text, p = {}) {
 // ============================================================
 register({
   id: "sshkey2john",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"extract"},
+  tags: ["domain:cryptography","purpose:extraction","data:bytes"],
   cat: "crack",
   name: "SSH 私钥哈希提取（sshkey2john）",
   desc: "从 SSH 私钥（OpenSSH 新格式 / PEM 传统 RSA/DSA/EC）提取 John $sshng$ 格式 hash 串（只提取不爆破）。OpenSSH 加密用 bcrypt+AES-256；PEM 用 DEK-Info 指定的 cipher+IV。输出可直接喂 john/hashcat 离线爆破",

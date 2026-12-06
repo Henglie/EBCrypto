@@ -129,7 +129,11 @@ function b85Decode(s0, dict = B85) {
 }
 
 register({
-  id: "baguaCodec", cat: "fancy", name: "八卦符编码",
+  id: "baguaCodec",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "八卦符编码",
   desc: "8 卦 3-bit 口径三套表：☰-☷ 符号 / 乾坤汉字（按 UTF-8 字节每字节 3 位八进制）/ 震离兑乾…（按 Unicode 码点 9 位三组）。V8 char_cipher_3/bagua.py。",
   params: [
     { key: "variant", label: "解码变体", type: "select", default: "auto", options: [
@@ -141,7 +145,11 @@ register({
 });
 
 register({
-  id: "zeroWidthLib", cat: "stegoText", name: "零宽字符 zero-width-lib",
+  id: "zeroWidthLib",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"encode":"embed","decode":"extract"},
+  tags: ["domain:steganography","data:text"], cat: "stegoText", name: "零宽字符 zero-width-lib",
   desc: "6 个零宽字符的五进制隐写（U+200E/200F/200C/200D/FEFF/200B）：隐藏文本逐字符 ord→5 进制→零宽串，插在载体首字符之后；解码抽取并还原。V8 vendor/zbCrypto/zb_zero_width_lib.py。",
   params: [
     { key: "hidden", label: "要隐藏的文本（编码时填）", type: "text", default: "" },
@@ -151,7 +159,11 @@ register({
 });
 
 register({
-  id: "base85b", cat: "base", name: "Base85(b) RFC 1924",
+  id: "base85b",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"], cat: "base", name: "Base85(b) RFC 1924",
   desc: "RFC 1924 Base85（Python b85 口径，任意长度，尾组 2-4 字符）；key 可给 ≥85 字符自定义字典（取前 85 个映射到标准字典）。V8 baserot/base85b_decode.py。",
   params: [
     { key: "dict", label: "自定义字典（≥85 字符，留空用 RFC 1924 标准表）", type: "text", default: "" },

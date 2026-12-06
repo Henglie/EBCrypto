@@ -450,6 +450,11 @@ function scoutDecode(text, p = {}) {
 
 register({
   id: "scoutStick",
+  inputEditor: { version: 1, kind: "symbol-keyboard" },
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"],
   cat: "fancy",
   name: "童子军木棍密码",
   desc: "dCode 的 Code Chinois（又称 Samurai/武士码）：横线=元音序号（A/E/I/O/U/Y=1-6），竖线=该元音之后的辅音序号；例 DCODE = `|||- ||- ---- |||- --`（竖线在前）。可切 Samurai 反置与横线在前写法；非字母原样透传",
@@ -614,13 +619,21 @@ function yunyingEncode(text) {
 
 // ---- 注册 ----
 register({
-  id: "morse", cat: "fancy", name: "摩斯电码", desc: "ITU-R M.1677（字母/数字/标点，/ 分词）；不支持字符编码时原样保留，解码未知 token 也原样保留（不静默丢字）",
+  id: "morse",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "摩斯电码", desc: "ITU-R M.1677（字母/数字/标点，/ 分词）；不支持字符编码时原样保留，解码未知 token 也原样保留（不静默丢字）",
   encode: morseEncode, decode: morseDecode,
   detect: (t) => (/^[.\-/\s]+$/.test(t.trim()) && /[.-]/.test(t) && t.trim().length >= 5 ? 0.6 : 0),
 });
 
 register({
-  id: "bacon", cat: "fancy", name: "培根密码", desc: "5 位 a/b（24/26 字母两版）",
+  id: "bacon",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "培根密码", desc: "5 位 a/b（24/26 字母两版）",
   params: [
     { key: "version", label: "版本（Alphabet）", type: "select", default: "26",
       options: [
@@ -644,14 +657,22 @@ register({
 });
 
 register({
-  id: "yunying", cat: "fancy", name: "云影密码（01248）",
+  id: "yunying",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "云影密码（01248）",
   desc: "01248/云影密码：0 分隔字母，1/2/4/8 数字和映射 A=1..Z=26；encode 仅接受 A-Z，decode 严格校验每段数字和 1-26。",
   encode: yunyingEncode, decode: yunyingDecode,
   detect: (t) => (/^[01248\s]+$/.test(t.trim()) && /0/.test(t) && t.replace(/[^01248]/g, "").length >= 2 ? 0.45 : 0),
 });
 
 register({
-  id: "railFence", family: "railfence", familyLabel: "rail", cat: "classic", name: "栅栏密码", desc: "两种走法：W 型锯齿 zigzag（可带偏移量）/ Z 型传统分栏（按列写、按行读）；参数：栏数 + 模式 + 偏移量",
+  id: "railFence",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","data:text"], family: "railfence", familyLabel: "rail", cat: "classic", name: "栅栏密码", desc: "两种走法：W 型锯齿 zigzag（可带偏移量）/ Z 型传统分栏（按列写、按行读）；参数：栏数 + 模式 + 偏移量",
   params: [
     { key: "rails", label: "栏数", type: "number", default: 2, placeholder: "2-64" },
     { key: "mode", label: "模式", type: "select", default: "w",
@@ -665,7 +686,11 @@ register({
 });
 
 register({
-  id: "caesar", cat: "classic", name: "凯撒密码", desc: "指定位移量（encode +shift，decode -shift）；mode 可切递增/递减凯撒（第 x 字符位移 shift±x）；字符集可切仅字母位移，或 ASCII 可打印区 33-126 全字符位移（处理非字母也在动的变体题）",
+  id: "caesar",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "凯撒密码", desc: "指定位移量（encode +shift，decode -shift）；mode 可切递增/递减凯撒（第 x 字符位移 shift±x）；字符集可切仅字母位移，或 ASCII 可打印区 33-126 全字符位移（处理非字母也在动的变体题）",
   params: [
     { key: "shift", label: "位移量", type: "number", default: 3, placeholder: "1-25" },
     { key: "mode", label: "模式", type: "select", default: "standard",
@@ -691,25 +716,45 @@ register({
   encode: rot13, decode: rot13,
 });
 register({
-  id: "rot5", family: "rot", familyLabel: "rot5", cat: "fancy", name: "ROT5", desc: "数字移位 5（自反）",
+  id: "rot5",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], family: "rot", familyLabel: "rot5", cat: "fancy", name: "ROT5", desc: "数字移位 5（自反）",
   encode: rot5, decode: rot5,
 });
 register({
-  id: "rot18", family: "rot", familyLabel: "rot18", cat: "fancy", name: "ROT18", desc: "ROT13 + ROT5（自反）",
+  id: "rot18",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], family: "rot", familyLabel: "rot18", cat: "fancy", name: "ROT18", desc: "ROT13 + ROT5（自反）",
   encode: rot18, decode: rot18,
 });
 register({
-  id: "rot47", family: "rot", familyLabel: "rot47", cat: "fancy", name: "ROT47", desc: "ASCII 33-126 移位 47（自反）",
+  id: "rot47",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], family: "rot", familyLabel: "rot47", cat: "fancy", name: "ROT47", desc: "ASCII 33-126 移位 47（自反）",
   encode: rot47, decode: rot47,
 });
 
 register({
-  id: "atbash", cat: "fancy", name: "Atbash", desc: "字母反转（A↔Z，自反）",
+  id: "atbash",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "Atbash", desc: "字母反转（A↔Z，自反）",
   encode: atbash, decode: atbash,
 });
 
 register({
-  id: "a1z26", cat: "fancy", name: "A1Z26", desc: "字母 ↔ 数字（1-26）",
+  id: "a1z26",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "A1Z26", desc: "字母 ↔ 数字（1-26）",
   params: [
     { key: "delimiter", label: "分隔符", type: "select", default: "Auto",
       options: [
@@ -727,13 +772,21 @@ register({
 });
 
 register({
-  id: "dna", cat: "fancy", name: "DNA 编码", desc: "3 字母密码子（A/C/G/T）↔ 字符",
+  id: "dna",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "DNA 编码", desc: "3 字母密码子（A/C/G/T）↔ 字符",
   encode: dnaEncode, decode: dnaDecode,
   detect: (t) => (/^[ACGTacgt\s]+$/.test(t.trim()) && t.replace(/\s/g, "").length % 3 === 0 && t.trim().length >= 3 ? 0.4 : 0),
 });
 
 register({
-  id: "keyboard", cat: "fancy", name: "键盘坐标",
+  id: "keyboard",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "键盘坐标",
   desc: "键盘行列坐标：qwerty3=3 字母行二位连写（Q=11）；full4=4 行含数字行 R.C 点分隔（Q=2.1，0=1.10）",
   params: [
     { key: "layout", label: "布局", type: "select", default: "qwerty3",

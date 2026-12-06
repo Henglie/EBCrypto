@@ -282,13 +282,14 @@ export function resetAccent() {
  * id 'brick' 为默认，与 theme.css 砖红观感一致。
  */
 export const ACCENT_PRESETS = [
-  { id: 'brick',  label: '陶土砖红', seed: '#b0503f' },  // 默认，对齐 theme.css
-  { id: 'purple', label: '雅致紫',   seed: '#6750a4' },  // M3 baseline
-  { id: 'blue',   label: '沉静蓝',   seed: '#0061a4' },
-  { id: 'teal',   label: '松石青',   seed: '#00696d' },
-  { id: 'green',  label: '苔原绿',   seed: '#3a6a35' },
-  { id: 'amber',  label: '琥珀橙',   seed: '#8a5100' },
-  { id: 'pink',   label: '绯红粉',   seed: '#a83b62' },
+  { id: 'brick',    label: '陶土砖红',     seed: '#b0503f' },  // 默认，对齐 theme.css
+  { id: 'purple',   label: '雅致紫',       seed: '#6750a4' },  // M3 baseline
+  { id: 'blue',     label: '沉静蓝',       seed: '#0061a4' },
+  { id: 'telegram', label: 'Telegram 蓝',  seed: '#2481cc' },
+  { id: 'teal',     label: '松石青',       seed: '#00696d' },
+  { id: 'green',    label: '苔原绿',       seed: '#3a6a35' },
+  { id: 'amber',    label: '琥珀橙',       seed: '#8a5100' },
+  { id: 'pink',     label: '绯红粉',       seed: '#a83b62' },
 ];
 
 export const DEFAULT_ACCENT = ACCENT_PRESETS[0];

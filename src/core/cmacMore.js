@@ -235,6 +235,10 @@ function cmacExtRun(text, p = {}) {
 
 register({
   id: "cmacExt",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"sign"},
+  tags: ["domain:cryptography","purpose:authenticity"],
   cat: "hash",
   name: "CMAC 扩展",
   desc: "通用 CMAC 消息认证码（ISO/IEC 9797-1 / RFC 4493 结构），底层分组密码可选 Camellia/SEED/Twofish/RC6（128 位块 Rb=0x87）或 IDEA/Blowfish/CAST-128（64 位块 Rb=0x1B）。单块 KAT 逐字背书。",

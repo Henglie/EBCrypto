@@ -197,7 +197,11 @@ register({
 
 // 2. ISBN-10/13（自动识别长度）
 register({
-  id: "isbn", cat: "radix", name: "ISBN-10/13 校验位",
+  id: "isbn",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"encode":"calculate","decode":"verify"},
+  tags: ["domain:encoding","data:number"], cat: "radix", name: "ISBN-10/13 校验位",
   desc: "ISBN-10（模 11，校验位可能 X）/ ISBN-13（模 10）校验。encode=算校验位，decode=校验",
   params: [],
   encode: (t) => {
@@ -226,7 +230,11 @@ register({
 
 // 3. EAN-13
 register({
-  id: "ean13", cat: "radix", name: "EAN-13 校验位",
+  id: "ean13",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"encode":"calculate","decode":"verify"},
+  tags: ["domain:encoding","data:number"], cat: "radix", name: "EAN-13 校验位",
   desc: "EAN-13 条码校验（模 10，奇位×1 偶位×3）。encode=算校验位，decode=校验",
   params: [],
   encode: (t) => {
@@ -245,7 +253,11 @@ register({
 
 // 4. 中国身份证 18 位校验位（GB 11643）
 register({
-  id: "cnidCheck", cat: "radix", name: "身份证 18 位校验位",
+  id: "cnidCheck",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"encode":"calculate","decode":"verify"},
+  tags: ["domain:encoding","data:number"], cat: "radix", name: "身份证 18 位校验位",
   desc: "中国身份证 18 位校验位（GB 11643-1999，校验位可能 X）。encode=算校验位，decode=校验",
   params: [],
   encode: (t) => {
@@ -265,7 +277,11 @@ register({
 
 // 5. UPC-A
 register({
-  id: "upc", cat: "radix", name: "UPC-A 校验位",
+  id: "upc",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"encode":"calculate","decode":"verify"},
+  tags: ["domain:encoding","data:number"], cat: "radix", name: "UPC-A 校验位",
   desc: "UPC-A 条码校验（模 10，奇位×3 偶位×1）。encode=算校验位，decode=校验",
   params: [],
   encode: (t) => {
@@ -284,7 +300,11 @@ register({
 
 // 6. 银行卡 BIN 识别（单向 run）
 register({
-  id: "bankBin", cat: "radix", name: "银行卡 BIN 识别",
+  id: "bankBin",
+  metadataVersion: 1,
+  actionKind: "identify",
+  actionVerbs: {"run":"identify"},
+  tags: ["domain:analysis","data:number"], cat: "radix", name: "银行卡 BIN 识别",
   desc: "银行卡前 6 位 BIN 识别（卡组织 + 发卡行，单向）",
   params: [],
   run: (t) => {

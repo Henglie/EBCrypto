@@ -98,7 +98,11 @@ function egyDecode(text) {
 }
 
 register({
-  id: "egyptianNumerals", cat: "radix", name: "埃及数字",
+  id: "egyptianNumerals",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:number"], cat: "radix", name: "埃及数字",
   desc: "非负整数 ↔ 埃及圣书体加法数字（7 符号各为 10 的幂：𓏺=1 𓎆=10 𓍢=100 𓆼=1000 𓂭=10000 𓆐=100000 𓁨=1000000，按次数重复；无零，0 报错）；编码降幂规范形，解码任意顺序求和；紧凑组合字形档与分数省略（无逐条权威来源）",
   params: [],
   encode: egyEncode,

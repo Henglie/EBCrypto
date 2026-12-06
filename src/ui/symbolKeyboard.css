@@ -1,0 +1,18 @@
+.io-editor-frame .operation-symbol-input{padding-top:52px}
+.operation-symbol-input[hidden]{display:none!important}
+@media(pointer:coarse){.io-editor-frame .operation-symbol-input{padding-top:64px}}
+.symbol-keyboard{border:1px solid var(--outline-var,#d8c2bd);border-radius:var(--r-lg,12px);padding:12px;color:var(--on-surface,#231918);background:var(--surface,#fff8f6);max-width:100%;box-sizing:border-box}
+.symbol-keyboard p{margin:0 0 10px;line-height:1.5;overflow-wrap:anywhere}
+.symbol-keyboard-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:6px}
+.symbol-keyboard button{font:inherit;min-height:44px;cursor:pointer;border:1px solid var(--outline-var,#d8c2bd);border-radius:10px;background:var(--surface-1,#f6e9e6);color:inherit}
+.symbol-keyboard button:focus-visible{outline:3px solid var(--primary,#9b4740);outline-offset:2px}
+.symbol-keyboard button:disabled{cursor:default;opacity:.45}
+.symbol-keyboard-key{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 2px}
+.symbol-keyboard img{object-fit:contain;max-width:100%;flex-shrink:0;background:white}
+.symbol-keyboard-crop{display:inline-block;position:relative;overflow:hidden;background:white;flex-shrink:0}
+.symbol-keyboard-preview{min-height:54px;display:flex;align-items:center;flex-wrap:wrap;gap:3px;padding:8px;border:1px dashed var(--outline-var,#d8c2bd);border-radius:10px;margin-bottom:10px;background:white;color:#231918}
+.symbol-keyboard-space{display:inline-block;width:24px;text-align:center}
+.symbol-keyboard-tools{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.symbol-keyboard-tools button{padding:8px 12px}
+.symbol-keyboard-credit{font-size:var(--fs-xs,12px)}
+.symbol-keyboard-credit a{color:var(--primary,#9b4740)}

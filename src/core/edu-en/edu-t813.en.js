@@ -19,7 +19,7 @@ export default {
     what:
       "TCP/IP checksum: add the data as 16-bit big-endian words, fold the high half back into the low half, then take the one's complement. The result is a 16-bit hex value; this is the checksum found in IPv4, TCP and UDP headers.",
     principle:
-      "Bytes are paired into 16-bit words (an odd trailing byte occupies the low 8 bits), and all words are summed into $S$. The carry out of bit 16 is not dropped: it is added back into the low 16 bits (end-around carry) until only 16 bits remain. The checksum is the bitwise complement $c = \\overline{S}$.\n\n" +
+      "Bytes are paired into 16-bit words (an odd trailing byte occupies the high 8 bits, zero-padded on the right), and all words are summed into $S$. The carry out of bit 16 is not dropped: it is added back into the low 16 bits (end-around carry) until only 16 bits remain. The checksum is the bitwise complement $c = \\overline{S}$.\n\n" +
       "A receiver sums the checksum field along with the data and should get 0xFFFF. One's-complement addition is endian-independent and incrementally updatable, which is why routers and NICs can fix up a checksum while forwarding.",
     usage:
       "Enter the data; there are no parameters. Real bytes from the byte view are used when present, otherwise the UTF-8 encoding of the text. The output is lowercase hex, at least two digits.\n" +

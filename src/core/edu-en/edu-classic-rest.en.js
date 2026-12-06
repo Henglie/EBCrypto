@@ -13,7 +13,7 @@ export default {
     principle: "It uses a letter key, cyclically extended to the length of the plaintext. Each plaintext letter is added mod 26 to the matching key letter to get the ciphertext; decryption subtracts mod 26. Because the same plaintext letter maps to different key letters at different positions, frequency analysis is effectively broken up.",
     usage: "Enter plaintext and a key (default key), and it cycles the key and adds/subtracts mod 26 automatically. Case is preserved, non-letters pass through unchanged.",
     examples: [
-      { in: "HELLO", param: { key: "KEY" }, out: "RIJVS", desc: "H+K=R, E+E=I, L+Y=J, L+K=R→corrected to (11+10)%26=21=V, O+E=S" },
+      { in: "HELLO", param: { key: "KEY" }, out: "RIJVS", desc: "H+K=R, E+E=I, L+Y=J, L+K=V ((11+10) mod 26 = 21), O+E=S" },
       { in: "RIJVS", param: { key: "KEY" }, out: "HELLO", desc: "Decryption is the inverse of encryption" }
     ],
     formulas: [
@@ -31,7 +31,7 @@ export default {
 
   hill: {
     what: "Hill Cipher, a polygraphic substitution cipher invented by Lester S. Hill in 1929, encrypting with linear-algebra matrix operations.",
-    principle: "Plaintext letters are grouped into n-dimensional vectors, multiplied by an n×n key matrix (elements 0-25), and reduced $\\bmod 26$ to get the ciphertext. Decryption needs the inverse of the key matrix $\\bmod 26$. The matrix determinant must be coprime with 26 (invertible). Custom alphabet supported: the modulus becomes the alphabet length, and both key and plaintext characters map through the same table — spaces/punctuation can be table members (generic form of Hill 1929: $\\mathbf{C}=(\\mathbf{K}\\cdot\\mathbf{P})\\bmod m$).",
+    principle: "Plaintext letters are grouped into n-dimensional vectors, multiplied by an n×n key matrix (elements 0-25), and reduced modulo 26 to get the ciphertext. Decryption needs the inverse of the key matrix modulo 26. The matrix determinant must be coprime with 26 (invertible). Custom alphabet supported: the modulus becomes the alphabet length, and both key and plaintext characters map through the same table — spaces/punctuation can be table members (generic form of Hill 1929: $\\mathbf{C}=(\\mathbf{K}\\cdot\\mathbf{P})\\bmod m$).",
     usage: "The key is a letter or digit string whose length must be a perfect square (≥4, i.e. 2×2 and up). A letter string maps to matrix elements by A=0, B=1, …. Plaintext is padded with X if short. An alphabet parameter is available (empty = default 26 uppercase); custom tables are case-sensitive, out-of-table characters are dropped; repeated key strings may yield a singular matrix (det=0, non-invertible).",
     examples: [
       { in: "HELLO", param: { key: "GYBNQKURP" }, out: "TFJJZX", desc: "3×3 matrix [[6,24,1],[13,16,10],[20,17,15]]; HELLO is padded with X to HELLOX and encrypted in two groups" },
@@ -40,10 +40,10 @@ export default {
     formulas: [
       { tex: "\\mathbf{C} = (\\mathbf{K} \\cdot \\mathbf{P}) \\bmod 26", caption: "Encrypt: key matrix × plaintext vector mod 26" },
       { tex: "\\mathbf{P} = (\\mathbf{K}^{-1} \\cdot \\mathbf{C}) \\bmod 26", caption: "Decrypt: inverse matrix × ciphertext vector mod 26" },
-      { tex: "\\det(\\mathbf{K}) \\perp 26", caption: "Invertibility: determinant coprime with 26" }
+      { tex: "\\gcd(\\det(\\mathbf{K}), 26) = 1", caption: "Invertibility: determinant coprime with 26" }
     ],
     tips: [
-      "The key matrix must be invertible $\\bmod 26$ (determinant coprime with 26), otherwise decryption is impossible",
+      "The key matrix must be invertible modulo 26 (determinant coprime with 26), otherwise decryption is impossible",
       "A known-plaintext attack can solve for the key matrix with linear algebra",
       "The default key GYBNQKURP is the classic 3×3 teaching matrix"
     ],
@@ -53,12 +53,12 @@ export default {
   },
 
   affine: {
-    what: "Affine Cipher, a monoalphabetic substitution cipher combining a multiplicative and a shift cipher, with the form $y = ax + b \\bmod 26$.",
+    what: "Affine Cipher, a monoalphabetic substitution cipher combining a multiplicative and a shift cipher, with the form $y = (ax + b) \\bmod 26$.",
     principle: "Encryption applies $y = (a \\cdot x + b) \\bmod 26$ to each plaintext letter's index x. Decryption uses the modular inverse $a^{-1}$: $x = a^{-1} \\cdot (y - b) \\bmod 26$. Requires a coprime with 26 ($a \\in \\{1,3,5,7,9,11,15,17,19,21,23,25\\}$).",
     usage: "The parameter a (multiplier, default 5) must be coprime with 26, and b (shift, default 8). Case is preserved, non-letters pass through unchanged.",
     examples: [
       { in: "HELLO", param: { a: 5, b: 8 }, out: "RCLLA", desc: "H(7): 5×7+8=43%26=17=R; E(4):28%26=2=C; L(11):63%26=11=L" },
-      { in: "RCLLA", param: { a: 5, b: 8 }, out: "HELLO", desc: "a⁻¹=21 (5×21=105≡1), x=21×(y-8) mod 26" }
+      { in: "RCLLA", param: { a: 5, b: 8 }, out: "HELLO", desc: "a⁻¹=21 (5×21=105≡1 (mod 26)), x=21×(y-8) mod 26" }
     ],
     formulas: [
       { tex: "y = (a \\cdot x + b) \\bmod 26", caption: "Encrypt" },
@@ -79,11 +79,11 @@ export default {
     principle: "First the plaintext is mapped through a 5×5 Polybius square (I/J merged) into row-column coordinate pairs. Grouping by period (default 5), each group concatenates all row coordinates together and all column coordinates together, then re-pairs them and maps back through the square to ciphertext. Recombining the coordinates breaks the monoalphabetic relationship.",
     usage: "Default 5×5 square (no J, I/J merged), period=5. Only letters are valid input.",
     examples: [
-      { in: "HELLO", param: {}, out: "FNNVD", desc: "HELLO→coordinates(23,15,31,31,34)→rows 23133 cols 15314→recombine and re-pair→FNNVD" }
+      { in: "HELLO", param: {}, out: "FNNVD", desc: "HELLO→coordinates(23,15,31,31,34)→rows 21333 cols 35114→re-pair (21,33,33,51,14)→FNNVD" }
     ],
     formulas: [
       { tex: "\\text{row}_i, \\text{col}_i = \\text{divmod}(\\text{idx}_i, 5)", caption: "Letter → row-column coordinates" },
-      { tex: "\\text{重组}: (r_1 r_2 \\cdots c_1 c_2 \\cdots) \\to \\text{新坐标对}", caption: "Within each block, concatenate row coordinates + column coordinates, then re-pair" }
+      { tex: "\\text{recombine}: (r_1 r_2 \\cdots c_1 c_2 \\cdots) \\to \\text{new pairs}", caption: "Within each block, concatenate row coordinates + column coordinates, then re-pair" }
     ],
     tips: [
       "The larger the period the stronger the confusion; period=1 degenerates into a plain Polybius",
@@ -104,7 +104,7 @@ export default {
     ],
     formulas: [
       { tex: "\\text{code} = 5 \\cdot (\\text{row}-1) + (\\text{col}-1)", caption: "Letter index → square position" },
-      { tex: "\\text{密文} = \\text{row} \\| \\text{col}", caption: "Row and column concatenated into a two-digit number" }
+      { tex: "\\text{ciphertext} = \\text{row} \\| \\text{col}", caption: "Row and column concatenated into a two-digit number" }
     ],
     tips: [
       "I and J share a cell (5×5=25 cells hold 26 letters)",
@@ -117,18 +117,18 @@ export default {
 
   adfgvx: {
     what: "ADFGVX cipher, a field cipher used by the German army late in WWI, combining a 6×6 square substitution (rows/columns marked by the six letters A/D/F/G/V/X) with a columnar transposition.",
-    principle: "A 6×6 square is filled with A-Z and 0-9 (36 characters), rows/columns marked with ADFGVX. Step 1: each plaintext character is replaced by two ADFGVX letters (its row-column markers). Step 2: the intermediate ciphertext is rearranged by a columnar transposition key to get the final ciphertext. This tool implements only Step 1, the square substitution.",
-    usage: "Default square ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789, row/column markers ADFGVX. Letters and digits are valid input.",
+    principle: "A 6×6 square is filled with A-Z and 0-9 (36 characters), rows/columns marked with ADFGVX. Step 1: each plaintext character is replaced by two ADFGVX letters (its row-column markers). Step 2: the intermediate ciphertext is rearranged by a columnar transposition key (deduplicated and read in alphabetical column order) to get the final ciphertext. This tool implements both steps.",
+    usage: "Default square ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789, row/column markers ADFGVX, default transposition key BATTLE (deduplicated to BATLE). Letters and digits are valid input.",
     examples: [
-      { in: "HELLO", param: {}, out: "DDDXDFVFAX", desc: "H=(D,D) E=(D,X) L=(D,F) L=(D,F) O=(V,F)→take each one's row-column markers and concatenate" }
+      { in: "HELLO", param: {}, out: "DDDXDFVFAX", desc: "Step 1: H=DD E=AV L=DX L=DX O=FF → DDAVDXDXFF; Step 2: columnar transposition with BATTLE (BATLE) → DDDXDFVFAX" }
     ],
     formulas: [
-      { tex: "\\text{row} = \\text{ADFGVX}[\\lfloor i/6 \\rfloor], \\quad \\text{col} = \\text{ADFGVX}[i \\bmod 6]", caption: "Row-column markers of character i in the square" },
-      { tex: "\\text{密文} = \\text{列移位}(\\text{行列标记序列})", caption: "The full ADFGVX also needs a second columnar-transposition step" }
+      { tex: "\\text{row} = \\text{ADFGVX}[\\lfloor i/6 \\rfloor], \\quad \\text{col} = \\text{ADFGVX}[i \\bmod 6]", caption: "Step 1: row-column markers of character i in the 6×6 square" },
+      { tex: "\\text{ciphertext} = \\text{columnar}(\\text{marker sequence}, K)", caption: "Step 2: columnar transposition with key K yields the final ciphertext" }
     ],
     tips: [
       "The 6×6 square holds 36 characters (26 letters + 10 digits), hence the 6 marker letters ADFGVX",
-      "The full ADFGVX also needs a columnar transposition; this tool only does the square-substitution step",
+      "The full ADFGVX consists of square substitution + columnar transposition; this tool implements both steps",
       "It was broken by the French cryptanalyst Painvin during WWI, a milestone in cipher history"
     ],
     aka: ["ADFGVX", "ADFGX", "一战德军密码", "Painvin", "ADFGVX密码", "ADFGVX cipher",
@@ -161,7 +161,7 @@ export default {
     principle: "Build the substitution table Beta: the deduplicated keyword leads, then the remaining letters follow in alphabetical order. Encrypt: Alpha[i] → Beta[i] (Alpha is the standard ABCDE…). Decrypt by reverse lookup.",
     usage: "The keyword defaults to KEYWORD. Case is preserved, non-letters pass through unchanged.",
     examples: [
-      { in: "HELLO", param: { key: "KEYWORD" }, out: "AOGGJ", desc: "Beta=KEYWORDBCFGHIJLMNPQSUVXZ; H→Beta[7]=A, E→Beta[4]=O, L→Beta[11]=G" },
+      { in: "HELLO", param: { key: "KEYWORD" }, out: "AOGGJ", desc: "Beta=KEYWORDABCFGHIJLMNPQSTUVXZ; H→Beta[7]=A, E→Beta[4]=O, L→Beta[11]=G, O→Beta[14]=J" },
       { in: "AOGGJ", param: { key: "KEYWORD" }, out: "HELLO", desc: "Reverse lookup to restore" }
     ],
     formulas: [
@@ -169,7 +169,7 @@ export default {
       { tex: "C = \\text{Beta}[P], \\quad P = \\text{Beta}^{-1}[C]", caption: "Encrypt/decrypt by table lookup" }
     ],
     tips: [
-      "Leading with the deduplicated keyword is the key step (e.g. the second E in KEYWORD is removed)",
+      "Leading with the deduplicated keyword is the key step (e.g. the second E in SECRET is removed, leaving SECRT)",
       "It is essentially a keyed monoalphabetic substitution, breakable by frequency analysis",
       "Its keyword usage differs from Playfair/Bifid (there the keyword builds a square)"
     ],

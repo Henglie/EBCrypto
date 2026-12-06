@@ -19,6 +19,7 @@
  * [register] 编码解析（key/iv/data 的 hex|base64|utf8|latin1）+ 双向注册
  */
 import { register } from "./registry.js";
+import { CIPHER_BYTE_PRESENTATION } from "./cipherBytePresentation.js";
 import { padBytes, unpadBytes, PADDING_OPTIONS } from "./modern.js";
 import { finishBytesDecode } from "./bytesIo.js";
 
@@ -61,7 +62,7 @@ function decodeInput(text, enc) {
     default: return te(text);
   }
 }
-function encodeOutput(bytes, enc) {
+function encodeOutputText(bytes, enc) {
   switch (enc) {
     case "hex": return bytesToHex(bytes);
     case "base64": return bytesToB64(bytes);
@@ -69,6 +70,10 @@ function encodeOutput(bytes, enc) {
     case "utf8":
     default: return td(bytes);
   }
+}
+
+function encodeOutput(bytes, enc) {
+  return { text: encodeOutputText(bytes, enc), bytes: new Uint8Array(bytes) };
 }
 
 // ============================================================
@@ -1785,7 +1790,9 @@ function makeBlockDecode(decFn) {
     const padding = p.padding || "pkcs7";
     const rounds = p.rounds != null && p.rounds !== "" ? Number(p.rounds) : undefined;
     const wordSize = p.wordSize != null && p.wordSize !== "" ? Number(p.wordSize) : undefined;
-    return finishBytesDecode(decFn(data, key, { mode, iv, padding, rounds, wordSize }));
+    const bytes = decFn(data, key, { mode, iv, padding, rounds, wordSize });
+    const result = finishBytesDecode(bytes);
+    return typeof result === "string" ? { text: result, bytes } : { ...result, bytes };
   };
 }
 
@@ -1794,6 +1801,7 @@ export { rc5KeySchedule, rc5EncryptBlock, rc5DecryptBlock, ideaKeySchedule, idea
 
 register({
   id: "rc5",
+  ioPresentation: CIPHER_BYTE_PRESENTATION,
   metadataVersion: 1,
   actionKind: "cipher",
   actionVerbs: {"encode":"encrypt","decode":"decrypt"},
@@ -1805,6 +1813,7 @@ register({
 });
 register({
   id: "idea",
+  ioPresentation: CIPHER_BYTE_PRESENTATION,
   metadataVersion: 1,
   actionKind: "cipher",
   actionVerbs: {"encode":"encrypt","decode":"decrypt"},
@@ -1816,6 +1825,7 @@ register({
 });
 register({
   id: "blowfish",
+  ioPresentation: CIPHER_BYTE_PRESENTATION,
   metadataVersion: 1,
   actionKind: "cipher",
   actionVerbs: {"encode":"encrypt","decode":"decrypt"},
@@ -1827,6 +1837,7 @@ register({
 });
 register({
   id: "rc6",
+  ioPresentation: CIPHER_BYTE_PRESENTATION,
   metadataVersion: 1,
   actionKind: "cipher",
   actionVerbs: {"encode":"encrypt","decode":"decrypt"},
@@ -1845,6 +1856,7 @@ register({
 });
 register({
   id: "cast5",
+  ioPresentation: CIPHER_BYTE_PRESENTATION,
   metadataVersion: 1,
   actionKind: "cipher",
   actionVerbs: {"encode":"encrypt","decode":"decrypt"},
@@ -1856,6 +1868,7 @@ register({
 });
 register({
   id: "twofish",
+  ioPresentation: CIPHER_BYTE_PRESENTATION,
   metadataVersion: 1,
   actionKind: "cipher",
   actionVerbs: {"encode":"encrypt","decode":"decrypt"},

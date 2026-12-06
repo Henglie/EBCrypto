@@ -283,6 +283,10 @@ const MAX_DEGREE = 256;
 register({
   cryptoTags: ["scope:education"],
   id: "gcmForbidden",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography","purpose:cryptanalysis"],
   cat: "crack",
   family: "gcmAttack",
   familyLabel: "forbidden",

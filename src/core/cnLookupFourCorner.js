@@ -2,7 +2,11 @@ import { register } from "./registry.js";
 import { withCnTable, encodeWithTable, decodeDigits, detectFourCorner, CN_LOOKUP } from "./cnLookupUtil.js";
 
 register({
-  id: "fourCorner", cat: "cn", name: "四角号码",
+  id: "fourCorner",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "cn", name: "四角号码",
   desc: "四角号码 ↔ 汉字；可输 5 位（含附号）或 4 位主码，也认 4022.7 点分写法；同码字按词频列候选，默认列出全部候选；参数：位数 + 候选序号 + 全候选",
   params: [
     { key: "digits", label: "编码位数", type: "select", default: "5",

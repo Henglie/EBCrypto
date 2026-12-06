@@ -1235,6 +1235,10 @@ function ethAddressIdentReport(text) {
 // ============================================================
 register({
   id: "pemParse",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"parse"},
+  tags: ["domain:analysis","data:structured"],
   cat: "data",
   name: "PEM/DER 结构解析",
   desc: "识别 RSA/EC/Ed25519 公私钥、X.509 证书、CSR（输入 PEM 文本或 DER hex/base64）",
@@ -1242,26 +1246,14 @@ register({
   run: pemParseReport,
   acceptsBytes: true,
 });
-register({
-  id: "asn1Parse",
-  cat: "data",
-  name: "ASN.1 TLV 解析",
-  desc: "X.690 DER 递归解析（输入 DER hex 或 base64，输出完整标签/长度/值树及 OID 名称）；可指定起始字节，或切换通用 TLV 模式（可用 BER 长度）",
-  params: [
-    { key: "tlvMode", label: "解析模式", type: "select", default: "der", options: [
-      { value: "der", label: "ASN.1 DER 递归树" },
-      { value: "tlv", label: "通用 TLV（Key-Length-Value）" },
-    ] },
-    { key: "keySize", label: "TLV：Type/Key size（字节，0=无 key）", type: "number", default: 1 },
-    { key: "lengthSize", label: "TLV：Length size（字节）", type: "number", default: 1 },
-    { key: "useBER", label: "TLV：使用 BER 长长度", type: "bool", default: false },
-    { key: "startIndex", label: "起始字节偏移（DER）", type: "number", default: 0 },
-  ],
-  run: asn1ParseReport,
-  acceptsBytes: true,
-});
+// asn1Parse op registration moved to standalone src/core/asn1Parse.js;
+// asn1ParseReport remains exported below for backward-compatible library callers.
 register({
   id: "ecCurveIdent",
+  metadataVersion: 1,
+  actionKind: "identify",
+  actionVerbs: {"run":"identify"},
+  tags: ["domain:cryptography","purpose:identification","data:text"],
   cat: "analysis",
   name: "椭圆曲线参数识别",
   desc: "识别 secp256k1/P-256/Curve25519 等曲线（输入曲线名 / 点分 OID / DER OID，输出域参数 p,a,b,G,n,h）",
@@ -1270,6 +1262,10 @@ register({
 });
 register({
   id: "sshPubkeyParse",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"parse"},
+  tags: ["domain:analysis","data:structured"],
   cat: "data",
   name: "SSH 公钥解析",
   desc: "解析 ssh-rsa / ssh-ed25519 / ecdsa-sha2-* 公钥（authorized_keys 格式，拆解 base64 blob 字段 + SHA256 指纹）",
@@ -1278,6 +1274,10 @@ register({
 });
 register({
   id: "btcAddressIdent",
+  metadataVersion: 1,
+  actionKind: "identify",
+  actionVerbs: {"run":"identify"},
+  tags: ["domain:analysis","data:structured"],
   cat: "data",
   name: "比特币地址识别",
   desc: "识别 P2PKH / P2SH / P2WPKH / P2WSH / P2TR 地址类型 + 网络主测试 + Base58Check/Bech32 校验",
@@ -1286,6 +1286,10 @@ register({
 });
 register({
   id: "ethAddressIdent",
+  metadataVersion: 1,
+  actionKind: "identify",
+  actionVerbs: {"run":"identify"},
+  tags: ["domain:analysis","data:structured"],
   cat: "data",
   name: "以太坊地址识别",
   desc: "识别 0x 地址并校验 EIP-55 混合大小写（Keccak-256 哈希逐位校验，输出标准校验地址）",

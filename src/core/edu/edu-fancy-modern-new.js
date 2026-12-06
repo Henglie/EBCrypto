@@ -7,7 +7,7 @@ export default {
     what: "希伯来传统置换密码 Albam 的拉丁字母版：把 26 个字母平分两半，上下对位互换。",
     principle:
       "26 字母切成两半 `ABCDEFGHIJKLM` 和 `NOPQRSTUVWXYZ`，同位互换：A↔N、B↔O、……、M↔Z。\n\n" +
-      "半长正好是 13，所以「移半个字母表」在数值上等价于偏移 13，也就是 $c \\equiv (c+13) \\bmod 26$ —— 结果和 ROT13 完全一样。它是对合（involution）：同一张表既能加密也能解密，做两遍回到原文。",
+      "半长正好是 13，所以「移半个字母表」在数值上等价于偏移 13，也就是 $c' = (c+13) \\bmod 26$ —— 结果和 ROT13 完全一样。它是对合（involution）：同一张表既能加密也能解密，做两遍回到原文。",
     usage: "encode 和 decode 用同一张表（对合），非字母原样透传，大小写各自保留。",
     examples: [
       { in: "HELLO", out: "URYYB", desc: "A↔N…M↔Z，等价 ROT13" },
@@ -188,7 +188,7 @@ export default {
       "② Pollard's rho for logarithms：三分区可加游走 + Floyd 环检测找碰撞解出 x，$O(1)$ 空间，阶巨大时省内存。子群阶为素数时效果最佳。",
     usage: "params 填 g、h（留空则取输入框）、p、可选 order（子群阶，默认 p-1）、method（bsgs/rho）、步数上限。输出 x 及校验。",
     examples: [
-      { in: "", param: "g=2, h=22, p=29", out: "x = ...（使 2^x ≡ 22 mod 29）", desc: "BSGS 小阶直接算" },
+      { in: "", param: "g=2, h=22, p=29", out: "x = ...（使 2^x ≡ 22 (mod 29)）", desc: "BSGS 小阶直接算" },
     ],
     tips: [
       "阶小或能分解成小素数幂时 DLP 好解；order 填对了能大幅缩小搜索。",
@@ -202,8 +202,8 @@ export default {
     what: "ElGamal 公钥加密（1985）：基于离散对数难题的非对称加密，密文是一对数 (c1, c2)。",
     principle:
       "公开参数：大素数 p、原根 g。私钥 x，公钥 $y=g^x \\bmod p$。\n\n" +
-      "加密（明文 $m<p$）：随机选 $k\\in[1,p-2]$，算 $c_1=g^k \\bmod p$、$c_2=m\\cdot y^k \\bmod p$，密文 = $(c_1,c_2)$。\n\n" +
-      "解密：共享密钥 $s=c_1^x \\bmod p$，用 Fermat 小定理求逆 $s^{-1}=s^{p-2}\\bmod p$，明文 $m=c_2\\cdot s^{-1}\\bmod p$。本工具随机 k 用 crypto.getRandomValues，明文须 < p。",
+      "加密（明文 $m<p$）：随机选 $k\\in[1,p-2]$，算 $c_1=g^k \\bmod p$、$c_2=(m\\cdot y^k) \\bmod p$，密文 = $(c_1,c_2)$。\n\n" +
+      "解密：共享密钥 $s=c_1^x \\bmod p$，用 Fermat 小定理求逆 $s^{-1}=s^{p-2}\\bmod p$，明文 $m=(c_2\\cdot s^{-1})\\bmod p$。本工具随机 k 用 crypto.getRandomValues，明文须 < p。",
     usage: "加密填 p、g、y（密文格式 `c1,c2` 逗号分隔）；解密填 p、x。明文/输出编码可选 dec/hex/base64/utf8。",
     examples: [
       { in: "5", param: "p=2357, g=2, y=1185", out: "c1,c2（如 1490,2042）", desc: "同一明文每次 c1/c2 都不同（随机 k）" },
@@ -220,7 +220,7 @@ export default {
     what: "Merkle-Hellman 背包公钥加密（1978）：最早的公钥方案之一，靠超递增序列的「陷门」，后被 Shamir 攻破。",
     principle:
       "私钥：超递增序列 $w=(w_1..w_n)$（每项大于前面所有项之和）、模数 $q>\\sum w_i$、乘数 r（$\\gcd(r,q) = 1$）。公钥：$\\beta_i=(w_i\\cdot r)\\bmod q$，是个看似普通的背包。\n\n" +
-      "加密：明文按 bit 取，每 n bit 一块，密文 $c=\\sum m_i\\beta_i$。解密：算 $c'=(c\\cdot r^{-1})\\bmod q$，因为 $c'\\equiv\\sum m_i w_i$ 且这个和 < q 不截断，对超递增序列贪心（从大到小）就能唯一还原每个 bit。\n\n" +
+      "加密：明文按 bit 取，每 n bit 一块，密文 $c=\\sum m_i\\beta_i$。解密：算 $c'=(c\\cdot r^{-1})\\bmod q$，因为 $c'\\equiv\\sum m_i w_i \\pmod q$ 且这个和 < q 不截断，对超递增序列贪心（从大到小）就能唯一还原每个 bit。\n\n" +
       "安全：密度 $d=n/\\log_2(\\max\\beta_i)$，$d<0.9408$ 时 LLL 格归约几乎必然破解。原始方案已被 Shamir(1984) 攻破，仅教学/CTF 用。",
     usage: "密钥来源选 demo（内置 n=8）/ gen（填项数 n 现场生成）/ manual（手填 w,q,r 或公钥 β）。encode 输出密文块+密钥报告，decode 需回填 w/q/r。密文=逗号分隔十进制块。",
     examples: [
@@ -289,7 +289,7 @@ export default {
     what: "NSA 的 Simon 与 Speck 两族轻量级分组密码（2013）：Simon 硬件友好、Speck 软件友好，一个 op 用参数切换。",
     principle:
       "两族共享同一组尺寸（分组 32/48/64/96/128 位 × 多种密钥长），命名 `分组位/密钥位`，如 Speck64/128。块由两个 n 位字 (x,y) 组成，走 Feistel 式结构：\n\n" +
-      "Speck 是 ARX（加法-旋转-异或）：$x=(\\mathrm{ROR}(x,\\alpha)+y)\\oplus k,\\ y=\\mathrm{ROL}(y,\\beta)\\oplus x$，旋转常数 n=16 时 α=7,β=2 否则 α=8,β=3。\n\n" +
+      "Speck 是 ARX（加法-旋转-异或）：$x=\\bigl((\\mathrm{ROR}(x,\\alpha)+y)\\bmod 2^n\\bigr)\\oplus k,\\ y=\\mathrm{ROL}(y,\\beta)\\oplus x$，旋转常数 n=16 时 α=7,β=2 否则 α=8,β=3。\n\n" +
       "Simon 是 AND-rotate：$f(x)=(\\mathrm{ROL}(x,1)\\ \\&\\ \\mathrm{ROL}(x,8))\\oplus\\mathrm{ROL}(x,2)$，轮变换 $x'=y\\oplus f(x)\\oplus k$。密钥调度含 5 条 62 位常数序列 z。轮数随变体不同。本工具全程 BigInt（>32 位字避免溢出），ECB 单/多块，已过论文附录 C 官方测试向量。",
     usage: "选 algo（speck/simon）、variant（分组/密钥位如 64/128）、填 key（hex，高位字在前）。明文/密文均 hex。encode 加密 / decode 解密。数据须为块大小整数倍。",
     examples: [

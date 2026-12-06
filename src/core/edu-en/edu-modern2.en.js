@@ -6,11 +6,11 @@ export default {
       "Block length 64 bits, key 128 bits, 8.5 rounds. It mixes three operations for security: multiplication mod $2^{16}+1$, addition mod $2^{16}$, and bitwise XOR. The three come from different algebraic structures and none can simplify the others, which is the source of its resistance to analysis. Decryption uses the multiplicative/additive inverses of encryption, with round keys in reverse order.",
     usage: "Enter a 16-byte key, select the mode (CBC needs an IV), input the ciphertext to decrypt; the encode direction encrypts.",
     formulas: [
-      { tex: "\\text{multiplication mod } 2^{16}+1 = 65537", caption: "IDEA's signature modular-prime multiplication" },
+      { tex: "a \\odot b = \\bigl((a' \\cdot b') \\bmod (2^{16}+1)\\bigr) \\bmod 2^{16}", caption: "IDEA's signature modular-prime multiplication (mod $2^{16}+1=65537$, where $x'=2^{16}$ if $x=0$ else $x'=x$)" },
     ],
     tips: [
       "64-bit block → ciphertext is a multiple of 8 bytes.",
-      "Recognize the signature: multiplication $\\bmod 65537$ means IDEA.",
+      "Recognize the signature: multiplication mod $65537$ ($2^{16}+1$) means IDEA.",
     ],
     aka: ["idea", "国际数据加密算法", "pgp加密", "lai massey", "IDEA", "International Data Encryption Algorithm", "IDEA加密", "lai-massey结构", "IPES", "分组密码"],
   },

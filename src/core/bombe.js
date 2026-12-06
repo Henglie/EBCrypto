@@ -595,6 +595,10 @@ function bombeProcess(text, params = {}) {
 
 register({
   id: "bombe",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography","purpose:cryptanalysis","data:text"],
   cat: "crypto",
   name: "Bombe 图灵炸弹机",
   desc: "Enigma 已知明文 crib 攻击（3/4 转子），输出 rotor stops、部分接线板与解密预览",

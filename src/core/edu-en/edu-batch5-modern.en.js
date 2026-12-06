@@ -8,7 +8,7 @@ export default {
       "This is the signature trick of Windows shellcode / PE import-table obfuscation — malicious code doesn't store the `LoadLibraryA` string directly, but stores its ROR13 hash, and at runtime walks the export table computing hashes to compare, dodging static signature scans. One-way, irreversible; reverse-lookup relies on a preset API-name table.",
     usage: "Fill the input box with the API name (or any string), select the case param (as-is/lowercase/uppercase), click run to output an 8-digit hex hash. One-way, no decode.",
     formulas: [
-      { tex: "h \\leftarrow \\mathrm{ROR}_{13}(h) + b_i \\pmod{2^{32}}", caption: "Each byte: rotate right 13 first, then add the byte" },
+      { tex: "h \\leftarrow (\\mathrm{ROR}_{13}(h) + b_i) \\bmod 2^{32}", caption: "Each byte: rotate right 13 first, then add the byte" },
     ],
     examples: [
       { in: "LoadLibraryA", param: "case=as-is", out: "0xEC0E4E8E", desc: "The standard PE API hash vector; reverse challenges often give this value to have you reverse-lookup the API name" },
@@ -63,7 +63,7 @@ export default {
   hotp: {
     what: "HOTP — the RFC 4226 counter-based one-time password (HMAC-Based OTP), the kind your hardware token spits out on a keypress.",
     principle:
-      "Compute HMAC-SHA1 (also SHA-256/512) with key K and counter C, taking the 20-byte result. Dynamic truncation: take the low 4 bits of the last byte as offset, from offset take 4 bytes, clear the top bit to get a 31-bit integer, then mod $10^{digits}$ for the specified number of digits (usually 6), zero-padded on the left.\n\n" +
+      "Compute HMAC-SHA1 (also SHA-256/512) with key K and counter C, taking the 20-byte result. Dynamic truncation: take the low 4 bits of the last byte as offset, from offset take 4 bytes, clear the top bit to get a 31-bit integer, then mod $10^{\\text{digits}}$ for the specified number of digits (usually 6), zero-padded on the left.\n\n" +
       "The counter increments on each use, kept in sync between client and server. One-way (hash), irreversible. In the OTP ecosystem the key is Base32-encoded by default.",
     usage: "Fill the input box with the secret key (default Base32, optionally hex/utf8), fill the counter, digits (6-8), and HMAC algorithm params. Click run to output the OTP digit string. One-way, no decode.",
     formulas: [

@@ -98,7 +98,11 @@ function truncOp(text, p = {}) {
 
 register({
   cryptoTags: ["scope:education"],
-  id: "randu", cat: "analysis", name: "RANDU 弱 LCG",
+  id: "randu",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"generate"},
+  tags: ["domain:cryptography","purpose:simulation"], cat: "analysis", name: "RANDU 弱 LCG",
   desc: "RANDU（x=65539·x mod 2^31）教学演示：生成序列 + 周期性说明，经典三维空间 15 平面弱随机数",
   params: [
     { key: "seed", label: "种子 x0", type: "number", default: 1 },
@@ -108,7 +112,7 @@ register({
 });
 
 register({
-  id: "truncLcgRecover", cat: "analysis", name: "截断 LCG 种子恢复",
+  id: "truncLcgRecover", metadataVersion: 1, actionKind: "attack", actionVerbs: {"run":"recover"}, tags: ["domain:cryptography","purpose:cryptanalysis","math:number-theory","data:text"], cat: "analysis", name: "截断 LCG 种子恢复",
   desc: "mod 2^32 截断 LCG（x=a·x+c）：已知连续输出高位（k 位）穷举低未知位恢复种子（未知 ≤24 位）",
   params: [
     { key: "a", label: "乘数 a", type: "number", default: 1664525 },

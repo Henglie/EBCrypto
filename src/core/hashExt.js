@@ -867,7 +867,11 @@ function murmur3_32Hex(text, seed = 0) { return hexU32be(murmur3_32(te(text), se
 // register 层
 // ============================================================
 register({
-  id: "sm3", cat: "hash", name: "SM3", desc: "国密哈希（GB/T 32905-2016，前身 GM/T 0004-2012，256 位，国内 CTF 高频）；Length/Rounds 与 CyberChef 同名参数对齐",
+  id: "sm3",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "SM3", desc: "国密哈希（GB/T 32905-2016，前身 GM/T 0004-2012，256 位，国内 CTF 高频）；Length/Rounds 与 CyberChef 同名参数对齐",
   params: [
     { key: "length", label: "输出长度（位，32 的倍数）", type: "number", default: 256, placeholder: "默认 256" },
     { key: "rounds", label: "轮数（1-64）", type: "number", default: 64, placeholder: "默认 64" },
@@ -877,10 +881,15 @@ register({
     const length = Math.max(0, Math.min(256, Number((p && p.length != null) ? p.length : 256)));
     return toHex(sm3Bytes(p?.rawBytes ?? te(t), rounds, length));
   },
+  acceptsBytes: true,
 });
 
 register({
-  id: "ripemd160", cat: "hash", name: "RIPEMD（多档）",
+  id: "ripemd160",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "RIPEMD（多档）",
   desc: "RIPEMD 消息摘要（位宽 128/160/256/320，默认 160；160 位比特币地址用）",
   params: [
     { key: "size", label: "输出位数", type: "select", default: 160, options: [
@@ -891,6 +900,7 @@ register({
     ] },
   ],
   run: (t, p) => ripemdByBits(Number((p && p.size != null) ? p.size : 160), p?.rawBytes ?? t),
+  acceptsBytes: true,
 });
 
 const HASH_KEY_PARAMS = [
@@ -912,7 +922,11 @@ const HASH_OUT_PARAMS = { key: "outFormat", label: "输出编码", type: "select
   ] };
 
 register({
-  id: "blake2b", family: "blake", familyLabel: "blake2b", cat: "hash", name: "BLAKE2b", desc: "BLAKE2b 哈希（RFC 7693，最多 64 字节输出，默认 512 位）；可选 keyed 与 Output Encoding（Hex/Base64/Raw）",
+  id: "blake2b",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"], family: "blake", familyLabel: "blake2b", cat: "hash", name: "BLAKE2b", desc: "BLAKE2b 哈希（RFC 7693，最多 64 字节输出，默认 512 位）；可选 keyed 与 Output Encoding（Hex/Base64/Raw）",
   params: [
     { key: "hashLen", label: "输出字节数", type: "number", default: 64, placeholder: "1-64（512/384/256/160/128 位对应 64/48/32/20/16）" },
     HASH_OUT_PARAMS,
@@ -920,10 +934,15 @@ register({
   ],
   run: (t, p) => blake2b(p?.rawBytes ?? t, (p && p.hashLen) || 64,
     keyTextToBytes(p && p.keyText, p && p.keyEnc), (p && p.outFormat) || "Hex"),
+  acceptsBytes: true,
 });
 
 register({
-  id: "blake2s", family: "blake", familyLabel: "blake2s", cat: "hash", name: "BLAKE2s", desc: "BLAKE2s 哈希（RFC 7693，最多 32 字节输出，默认 256 位）；可选 keyed 与 Output Encoding（Hex/Base64/Raw）",
+  id: "blake2s",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"], family: "blake", familyLabel: "blake2s", cat: "hash", name: "BLAKE2s", desc: "BLAKE2s 哈希（RFC 7693，最多 32 字节输出，默认 256 位）；可选 keyed 与 Output Encoding（Hex/Base64/Raw）",
   params: [
     { key: "hashLen", label: "输出字节数", type: "number", default: 32, placeholder: "1-32（256/160/128 位对应 32/20/16）" },
     HASH_OUT_PARAMS,
@@ -931,41 +950,66 @@ register({
   ],
   run: (t, p) => blake2s(p?.rawBytes ?? t, (p && p.hashLen) || 32,
     keyTextToBytes(p && p.keyText, p && p.keyEnc), (p && p.outFormat) || "Hex"),
+  acceptsBytes: true,
 });
 
 // ---- 哈希扩展补全组 register ----
 register({
-  id: "adler32", cat: "hash", name: "Adler-32",
+  id: "adler32",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "Adler-32",
   desc: "Adler-32 校验和（RFC 1950，zlib 用，32 位）",
   run: (t) => adler32Hex(t),
 });
 
 register({
-  id: "crc8", cat: "hash", name: "CRC-8", family: "crc", familyLabel: "CRC-8/SMBUS",
+  id: "crc8",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "CRC-8", family: "crc", familyLabel: "CRC-8/SMBUS",
   desc: "CRC-8/SMBus（poly=0x07，8 位校验）",
   run: (t) => crc8SmbusHex(t),
 });
 
 register({
-  id: "crc8_maxim", cat: "hash", name: "CRC-8/MAXIM", family: "crc", familyLabel: "CRC-8/MAXIM-DOW",
+  id: "crc8_maxim",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "CRC-8/MAXIM", family: "crc", familyLabel: "CRC-8/MAXIM-DOW",
   desc: "CRC-8/MAXIM（Dallas 1-Wire，poly=0x31 反射，8 位校验）",
   run: (t) => crc8MaximHex(t),
 });
 
 register({
-  id: "crc64", cat: "hash", name: "CRC-64", family: "crc", familyLabel: "CRC-64/ECMA-182",
+  id: "crc64",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "CRC-64", family: "crc", familyLabel: "CRC-64/ECMA-182",
   desc: "CRC-64/ECMA-182（poly=0x42F0E1EBA9EA3693，64 位校验；与 CRC-64/XZ 参数不同）",
   run: (t) => crc64EcmaHex(t),
 });
 
 register({
-  id: "crc32c", cat: "hash", name: "CRC-32C", family: "crc", familyLabel: "CRC-32/ISCSI",
+  id: "crc32c",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "CRC-32C", family: "crc", familyLabel: "CRC-32/ISCSI",
   desc: "CRC-32C/Castagnoli（poly=0x1EDC6F41，iSCSI/ext4/SSE4.2，与 IEEE CRC32 不同）",
   run: (t) => crc32cHex(t),
 });
 
 register({
-  id: "fnv1a", cat: "hash", name: "FNV-1a",
+  id: "fnv1a",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "FNV-1a",
   desc: "FNV-1a 非加密哈希（位宽可选 32/64；32 位 offset=0x811C9DC5/prime=0x01000193，64 位 offset=0xCBF29CE484222325/prime=0x100000001B3）",
   params: [
     { key: "bits", label: "输出位数", type: "select", default: 32, options: [
@@ -980,7 +1024,11 @@ register({
 });
 
 register({
-  id: "murmur3_32", cat: "hash", name: "MurmurHash3-32",
+  id: "murmur3_32",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "MurmurHash3-32",
   desc: "MurmurHash3 x86 32 位非加密哈希（可选 seed 与 Convert to Signed；默认 hex 保持项目旧输出）",
   params: [
     { key: "seed", label: "Seed", type: "number", default: 0 },

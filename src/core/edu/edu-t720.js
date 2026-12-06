@@ -39,7 +39,7 @@ export default {
         "caption": "RSA PKCS#1 v1.5：验签方重算 EM，与 s^e mod n 恢复值逐字节比较（RFC 8017 §9.2）"
       },
       {
-        "tex": "R = u_1 G + u_2 Q,\\quad u_1 = e s^{-1},\\; u_2 = r s^{-1} \\pmod n,\\quad R_x \\bmod n \\stackrel{?}{=} r",
+        "tex": "R = u_1 G + u_2 Q,\\quad u_1 = e s^{-1} \\bmod n,\\; u_2 = r s^{-1} \\bmod n,\\quad R_x \\bmod n \\stackrel{?}{=} r",
         "caption": "ECDSA 验签方程（FIPS 186-4 §6.4）；e 取 H(tbs) 最左 bitlen(n) 位"
       },
       {

@@ -46,6 +46,7 @@ import { ensureAll } from "../core/lazyCore.js";
 import { readFileAudioPreviewMinutes, saveFileAudioPreviewMinutes, fmtAudioPreviewMinutes } from "../core/audioPreview.js";
 import { icon as iconSvg } from "./icons.js";
 import { attachModalLifecycle, closeModalSurface } from "./modalLifecycle.js";
+import { setDisclosure, enterSurface, animateFeedback } from "./expressiveMotion.js";
 
 // ---- 轻量 DOM 工具（与 envPanel.js 同形；注意 false 不当属性写，防 disabled="false" 坑）----
 function el(tag, attrs = {}, ...children) {
@@ -269,7 +270,7 @@ export function openDecodeStrength(opt = {}) {
   // ============================================================
   // 主体渲染（每次切换作用域整体重建；两套 work 状态独立保留）
   // ============================================================
-  function renderBody() {
+  function renderBody(animate = false) {
     body.innerHTML = "";
     clearTimeout(_debounce);
     const scope = activeScope;
@@ -286,7 +287,7 @@ export function openDecodeStrength(opt = {}) {
     // ---- 作用域页签（复用层数按钮样式，不新增 CSS 依赖）----
     const tabRow = el("div", { class: "ds-depth-row ds-tabs", role: "tablist", "aria-label": t("ui.ds.title") });
     const changeScope = (sc) => {
-      if (activeScope !== sc) { activeScope = sc; renderBody(); body.scrollTop = 0; }
+      if (activeScope !== sc) { activeScope = sc; renderBody(true); body.scrollTop = 0; }
       body.querySelector(`.ds-tabs [data-scope="${sc}"]`)?.focus({ preventScroll: true });
     };
     for (const sc of ["text", "file"]) {
@@ -491,8 +492,8 @@ export function openDecodeStrength(opt = {}) {
         state.open = !state.open;
         wrap.classList.toggle("open", state.open);
         head.setAttribute("aria-expanded", state.open ? "true" : "false");
-        rowsHost.hidden = !state.open;
         if (state.open && !state.built) { buildRows(g, rowsHost, search.value, idSet); state.built = true; }
+        setDisclosure(rowsHost, state.open);
       });
       groups.set(g.cat, state);
       list.append(wrap);
@@ -602,6 +603,7 @@ export function openDecodeStrength(opt = {}) {
       rebuildSel();
       sel.value = n;
       profMsg.textContent = "✓ " + n;
+      animateFeedback(profMsg);
     });
     loadBtn.addEventListener("click", () => {
       const n = sel.value;
@@ -616,7 +618,7 @@ export function openDecodeStrength(opt = {}) {
         : opsForLevel(work.level, scope);
       work.ids.clear();
       for (const id of next) work.ids.add(id);
-      renderBody();          // 载入后整体重建（档位/勾选全变）
+      renderBody(true);          // 载入后整体重建（档位/勾选全变）
       body.querySelector(".ds-prof-sel")?.focus();
     });
     delBtn.addEventListener("click", () => {
@@ -631,12 +633,14 @@ export function openDecodeStrength(opt = {}) {
       try {
         await navigator.clipboard.writeText(json);
         profMsg.textContent = t("ui.ds.exported");
+        animateFeedback(profMsg);
       } catch {
         // 剪贴板不可用（file:// 或未授权）：退化为可选中的文本框，用户自行复制
         const ta = el("textarea", { class: "ds-prof-dump", readonly: true, rows: "4" });
         ta.value = json;
         profMsg.textContent = "";
         profMsg.append(ta);
+        animateFeedback(profMsg);
         ta.select();
       }
     });
@@ -650,17 +654,24 @@ export function openDecodeStrength(opt = {}) {
       } catch {
         profMsg.textContent = t("ui.ds.importFail");
       }
+      animateFeedback(profMsg);
     });
 
-    body.append(el("div", { class: "ds-sec ds-sec-prof" },
+    const profSec = el("div", { class: "ds-sec ds-sec-prof" },
       el("div", { class: "ds-sec-title" }, msym("star"), t("ui.ds.profiles")),
       el("div", { class: "ds-prof-row" }, nameInput, saveBtn),
       el("div", { class: "ds-prof-row" }, sel, loadBtn, delBtn),
       el("div", { class: "ds-prof-row" }, expBtn, impBtn),
       profMsg,
-    ));
+    );
+    body.append(profSec);
 
     syncLevelText();
+    if (animate) {
+      enterSurface(depthSec, 6, { duration: 165 });
+      enterSurface(list, 6, { duration: 175 });
+      enterSurface(profSec, 6, { duration: 185 });
+    }
   }
 
   // 首屏先给占位：主线程惰载态下 OPS 只有一部分是真 op，直接渲染会漏算法。
@@ -678,7 +689,7 @@ export function openDecodeStrength(opt = {}) {
       text: makeWork(bundle.text, "text"),
       file: makeWork(bundle.file, "file"),
     };
-    renderBody();
+    renderBody(true);
     // 焦点进弹窗（键盘/读屏可达）
     setTimeout(() => { if (_overlay === ov && dialog.isConnected) dialog.querySelector(".ds-slider")?.focus(); }, 0);
   })();

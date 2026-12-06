@@ -23,8 +23,8 @@ export default {
       { in: "BE539007547034", param: "编码", out: "BE68539007547034", desc: "比利时经典注册表示例反推复现" },
     ],
     formulas: [
-      { tex: "\\mathrm{IBAN}_{num} \\bmod 97 = 1", caption: "校验判据（重排换数后整串取模）" },
-      { tex: "kk = 98 - \\big(\\mathrm{BBAN}\\Vert CC\\Vert 00\\big)_{num} \\bmod 97", caption: "校验位生成（ISO 13616）" },
+      { tex: "\\mathrm{IBAN}_{\\mathrm{num}} \\bmod 97 = 1", caption: "校验判据（重排换数后整串取模）" },
+      { tex: "kk = 98 - \\Big((\\mathrm{BBAN}\\Vert \\mathrm{CC}\\Vert 00)_{\\mathrm{num}} \\bmod 97\\Big)", caption: "校验位生成（ISO 13616）" },
     ],
     tips: [
       "识别：2 字母国家码开头 + 2 数字 + 10-30 位字母数字、每 4 字符分组的账号串，基本就是 IBAN；先过长度表再过 mod-97。",

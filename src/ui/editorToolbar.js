@@ -118,7 +118,7 @@ export function attachEditorToolbar(area, opts = {}) {
         editRevision++; area.value = text; if (onChange) onChange();
       }, { failure: tt('ui.toast.clipFail'), notify: toast });
     }));
-    bar.append(tbtn("delete_sweep", tt("ui.op.clear"), () => { editRevision++; area.value = ""; if (onChange) onChange(); }));
+    bar.append(tbtn("delete", tt("ui.op.clear"), () => { editRevision++; area.value = ""; if (onChange) onChange(); }));
   }
   bar.append(tbtn("content_copy", tt("ui.op.copy"), event => {
     runControlAction(event.currentTarget, () => writeClipboardText(area.value),

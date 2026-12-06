@@ -23,10 +23,11 @@ import { systemBytes } from "../core/randSource.js";
 // 离线增强包：数据/状态迁移在内核，本面板负责持久化与 SW 消息接线。
 import { PACKS, packPlan, markInstalled, markFailed } from "../core/offlinePacks.js";
 import { offlinePackPanel } from "./offlinePackPanel.js";
-import { animateFeedback, setDisclosure } from "./expressiveMotion.js";
+import { animateFeedback, enterSurface, setDisclosure } from "./expressiveMotion.js";
 import { runControlAction } from "./controlFeedback.js";
 import { writeClipboardText } from "./clipboard.js";
 import { icon } from "./icons.js";
+import { nodeViewExtensionControl } from "./nodeViewEntry.js";
 // 天珩字库：复用 fontLoader.js 的平面加载/状态订阅，不复制逻辑。
 import {
   allFontStatus, loadFontPlane, onFontStatusChange, humanSize,
@@ -208,7 +209,7 @@ export function renderPluginsPage(host) {
   // current action. A multi-source import coalesces its notifications locally.
   const pluginSection = sectionPlugins();
   _pluginSection = pluginSection;
-  pluginsHost.append(pluginSection);
+  pluginsHost.append(nodeViewExtensionControl(), pluginSection);
   pluginSection.syncBusy();
 
   offlineHost.replaceChildren(sectionOfflinePacks());
@@ -317,6 +318,7 @@ function renderOfficial(host, installed, load, onReady) {
     const off = all.filter((p) => p && p.id && !active.has(p.id));
     if (!off.length) {
       host.append(el("p", { class: "plugin-empty" }, T("ui.plugin.officialEmpty")));
+      enterSurface(host, 4, { duration: 150 });
       return;
     }
     for (const p of off) {
@@ -338,6 +340,7 @@ function renderOfficial(host, installed, load, onReady) {
         el("div", { class: "plugin-item-actions" }, btn),
       ));
     }
+    enterSurface(host, 6, { duration: 165 });
     onReady();
   });
 }
@@ -430,6 +433,7 @@ function sectionPlugins() {
         el('div', { class: 'plugin-item-actions' }, button)));
     }
     lists.replaceChildren(installed, official, pending);
+    if (!initial) enterSurface(lists, 4, { duration: 155 });
     renderOfficial(official, list, load, syncBusy);
     if (restore && document.activeElement === document.body) urlInput.focus({ preventScroll: true });
   }

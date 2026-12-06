@@ -252,19 +252,31 @@ async function hmac(algo, key, text) {
 
 // ============ 注册 ============
 register({
-  id: "md5", cat: "hash", name: "MD5", family: "md", familyLabel: "MD5", desc: "MD5 消息摘要（128 位，RFC 1321，纯 JS）",
+  id: "md5",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "MD5", family: "md", familyLabel: "MD5", desc: "MD5 消息摘要（128 位，RFC 1321，纯 JS）",
   acceptsBytes: true, textTransit: true,
   run: (t, p) => md5(p?.rawBytes ?? t),
 });
 
 register({
-  id: "md4", cat: "hash", name: "MD4", family: "md", familyLabel: "MD4", desc: "MD4 消息摘要（128 位，RFC 1320，纯 JS，NTLM 基础）",
+  id: "md4",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "MD4", family: "md", familyLabel: "MD4", desc: "MD4 消息摘要（128 位，RFC 1320，纯 JS，NTLM 基础）",
   acceptsBytes: true, textTransit: true,
   run: (t, p) => md4(p?.rawBytes ?? t),
 });
 
 register({
-  id: "sha1", cat: "hash", name: "SHA-1", family: "sha", familyLabel: "SHA-1",
+  id: "sha1",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "SHA-1", family: "sha", familyLabel: "SHA-1",
   desc: "SHA-1 消息摘要（160 位，FIPS 180-4 纯 JS）；Rounds 可调（默认 80，与 CyberChef SHA1 对齐）",
   acceptsBytes: true, textTransit: true,
   params: [
@@ -305,19 +317,31 @@ register({
 });
 
 register({
-  id: "sha384", cat: "hash", name: "SHA-384", family: "sha", familyLabel: "SHA-384", desc: "SHA-384 消息摘要（384 位，WebCrypto）",
+  id: "sha384",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "SHA-384", family: "sha", familyLabel: "SHA-384", desc: "SHA-384 消息摘要（384 位，WebCrypto）",
   acceptsBytes: true, textTransit: true,
   run: async (t, p) => sha("SHA-384", p?.rawBytes ?? t),
 });
 
 register({
-  id: "sha512", cat: "hash", name: "SHA-512", family: "sha", familyLabel: "SHA-512", desc: "SHA-512 消息摘要（512 位，WebCrypto）",
+  id: "sha512",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "SHA-512", family: "sha", familyLabel: "SHA-512", desc: "SHA-512 消息摘要（512 位，WebCrypto）",
   acceptsBytes: true, textTransit: true,
   run: async (t, p) => sha("SHA-512", p?.rawBytes ?? t),
 });
 
 register({
-  id: "hmac", cat: "hash", name: "HMAC", desc: "HMAC 消息认证码（参数：密钥 + 哈希算法，WebCrypto）",
+  id: "hmac",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"sign"},
+  tags: ["domain:cryptography","purpose:authenticity"], cat: "hash", name: "HMAC", desc: "HMAC 消息认证码（参数：密钥 + 哈希算法，WebCrypto）",
   params: [
     { key: "key", label: "密钥", type: "text", default: "", placeholder: "HMAC 密钥" },
     { key: "algo", label: "算法", type: "select", default: "SHA-256", options: [
@@ -333,19 +357,31 @@ register({
 });
 
 register({
-  id: "crc32", cat: "hash", name: "CRC32", family: "crc", familyLabel: "CRC-32/ISO-HDLC", desc: "CRC32 校验（IEEE 802.3，查表法）",
+  id: "crc32",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "CRC32", family: "crc", familyLabel: "CRC-32/ISO-HDLC", desc: "CRC32 校验（IEEE 802.3，查表法）",
   acceptsBytes: true, textTransit: true,
   run: (t, p) => crc32(p?.rawBytes ?? t),
 });
 
 register({
-  id: "crc16", cat: "hash", name: "CRC16", family: "crc", familyLabel: "CRC-16/IBM-3740", desc: "CRC16 校验（CCITT-FALSE，多项式 0x1021）",
+  id: "crc16",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "CRC16", family: "crc", familyLabel: "CRC-16/IBM-3740", desc: "CRC16 校验（CCITT-FALSE，多项式 0x1021）",
   acceptsBytes: true, textTransit: true,
   run: (t, p) => crc16(p?.rawBytes ?? t),
 });
 
 register({
-  id: "ntlm", cat: "hash", name: "NTLM", desc: "NTLM 哈希（MD4 of UTF-16LE 密码，Windows 密码存储）",
+  id: "ntlm",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:authentication"], cat: "hash", name: "NTLM", desc: "NTLM 哈希（MD4 of UTF-16LE 密码，Windows 密码存储）",
   acceptsBytes: true, textTransit: true,
   run: (t, p) => {
     if (p?.rawBytes != null) throw new Error("NTLM 仅支持文本口令输入，不支持二进制原始字节（rawBytes）");
@@ -666,7 +702,11 @@ function shake(security, text, outLen) {
 
 // ============ SHA3 / Keccak / SHAKE 注册 ============
 register({
-  id: "sha3", cat: "hash", name: "SHA-3", family: "sha", familyLabel: "SHA-3", desc: "SHA-3（FIPS 202，纯 JS Keccak，位宽可选 224/256/384/512）",
+  id: "sha3",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "SHA-3", family: "sha", familyLabel: "SHA-3", desc: "SHA-3（FIPS 202，纯 JS Keccak，位宽可选 224/256/384/512）",
   params: [
     { key: "bits", label: "输出位数", type: "select", default: 256, options: [
       { value: 224, label: "224" },
@@ -679,7 +719,11 @@ register({
   run: (t, p) => sha3(Number((p && p.bits != null) ? p.bits : 256), p?.rawBytes ?? t),
 });
 register({
-  id: "keccak256", cat: "hash", name: "Keccak（多档）",
+  id: "keccak256",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "Keccak（多档）",
   desc: "Keccak 海绵函数（原 Keccak padding 0x01，位宽 224/256/384/512，默认 256；256 位与以太坊 Keccak-256 一致）",
   params: [
     { key: "bits", label: "输出位数", type: "select", default: 256, options: [
@@ -693,7 +737,11 @@ register({
   run: (t, p) => keccakBits(Number((p && p.bits != null) ? p.bits : 256), p?.rawBytes ?? t),
 });
 register({
-  id: "shake128", cat: "hash", name: "SHAKE128", family: "shake", familyLabel: "SHAKE128", desc: "SHAKE128 可扩展输出（FIPS 202，参数：输出字节数）",
+  id: "shake128",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "SHAKE128", family: "shake", familyLabel: "SHAKE128", desc: "SHAKE128 可扩展输出（FIPS 202，参数：输出字节数）",
   params: [
     { key: "outLen", label: "输出字节数", type: "number", default: 32, placeholder: "输出字节数" },
   ],
@@ -701,7 +749,11 @@ register({
   run: (t, p) => shake(128, p?.rawBytes ?? t, (p && p.outLen != null) ? p.outLen : 32),
 });
 register({
-  id: "shake256", cat: "hash", name: "SHAKE256", family: "shake", familyLabel: "SHAKE256", desc: "SHAKE256 可扩展输出（FIPS 202，参数：输出字节数）",
+  id: "shake256",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "SHAKE256", family: "shake", familyLabel: "SHAKE256", desc: "SHAKE256 可扩展输出（FIPS 202，参数：输出字节数）",
   params: [
     { key: "outLen", label: "输出字节数", type: "number", default: 32, placeholder: "输出字节数" },
   ],

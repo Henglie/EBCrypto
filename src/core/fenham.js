@@ -105,6 +105,10 @@ function fenhamDecrypt(text, params = {}) {
 // ============================================================
 register({
   id: "fenham",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"],
   cat: "classic",
   name: "Fenham 密码",
   desc: "A-Z 字母转 7 位 ASCII 二进制，与密钥逐位 XOR（二进制输出）",

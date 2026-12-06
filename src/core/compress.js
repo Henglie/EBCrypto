@@ -1242,7 +1242,11 @@ const INPUT_ENC_PARAM = {
 // 注册
 // ============================================================
 register({
-  id: "gzipCodec", cat: "archive", name: "Gzip 解压 / 压缩",
+  id: "gzipCodec",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"], cat: "archive", name: "Gzip 解压 / 压缩",
   desc: "gzip 流双向（浏览器 DecompressionStream；输入 hex/base64/UTF-8 自动识别）",
   params: [INPUT_ENC_PARAM, OUTPUT_FILE_PARAM, COMPRESSION_TYPE_PARAM, ...GZIP_EXTRA_PARAMS],
   encode: gzipOps.encode, decode: gzipOps.decode,
@@ -1250,7 +1254,11 @@ register({
   acceptsBytes: true,
 });
 register({
-  id: "zlibCodec", cat: "archive", name: "Zlib 解压 / 压缩",
+  id: "zlibCodec",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"], cat: "archive", name: "Zlib 解压 / 压缩",
   desc: "zlib 流（含 2 字节头 + adler32 尾）双向；浏览器实测",
   params: [INPUT_ENC_PARAM, OUTPUT_FILE_PARAM, COMPRESSION_TYPE_PARAM],
   encode: zlibOps.encode, decode: zlibOps.decode,
@@ -1258,7 +1266,11 @@ register({
   acceptsBytes: true,
 });
 register({
-  id: "deflateRawCodec", cat: "archive", name: "Raw Deflate 解压 / 压缩",
+  id: "deflateRawCodec",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"], cat: "archive", name: "Raw Deflate 解压 / 压缩",
   desc: "raw deflate（无 zlib 头）双向；浏览器实测",
   params: [INPUT_ENC_PARAM, OUTPUT_FILE_PARAM, COMPRESSION_TYPE_PARAM],
   encode: deflateRawOps.encode, decode: deflateRawOps.decode,
@@ -1271,7 +1283,11 @@ register({
 // 函数本体 archiveIdentifyRun/zipListRun/tarListRun 保留 + export（供导出/测试）。
 // b64CompressedProbe 保留：扫「文本内嵌 base64 压缩流」是 archiveUnified（整体归档）不覆盖的独有场景。
 register({
-  id: "b64CompressedProbe", cat: "archive", name: "Base64 内嵌压缩流探测",
+  id: "b64CompressedProbe",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"identify"},
+  tags: ["domain:analysis","data:bytes"], cat: "archive", name: "Base64 内嵌压缩流探测",
   desc: "扫文本中 base64 段 → 解码 → magic 识别 → 尝试 gzip/zlib/deflate 解压",
   params: [
     { key: "minLen", label: "最小 base64 段长度", type: "number", default: 40, placeholder: "8-1000" },

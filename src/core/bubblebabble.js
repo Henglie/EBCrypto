@@ -102,6 +102,10 @@ function bubbleDecode(src) {
 
 register({
   id: "bubblebabble",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"],
   cat: "text",
   name: "BubbleBabble 编码",
   desc: "Antti Huima 2000 防误读编码：2 字节 → 6 字符，x 包裹 + - 分隔（如 ping → xisak-nerek-loxix）。CTF 指纹/校验和可读展示用",

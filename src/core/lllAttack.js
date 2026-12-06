@@ -402,6 +402,11 @@ function lllRun(text, p) {
 // ============================================================
 register({
   id: "lllAttack",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  actionModes: [{"when":{"mode":"knapsack"},"actionKind":"attack","verbs":{"run":"attack"}},{"when":{"mode":"general"},"actionKind":"transform","verbs":{"run":"calculate"}}],
+  tags: ["domain:cryptography","math:lattice","data:text"],
   cat: "crypto",
   name: "格基归约 LLL 攻击",
   desc: "LLL（Lenstra–Lenstra–Lovász）格基归约，精确 BigInt 有理数 GSO（δ=3/4 标准，可选 0.99）。应用A：背包低密度攻击（CJLOSS 构造，由公钥 β+密文恢复 0/1 明文，配 Merkle-Hellman）；应用B：通用整数矩阵归约求短向量。",

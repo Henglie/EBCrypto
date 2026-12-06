@@ -72,7 +72,7 @@ export default {
     what: "Number to pinyin — reads Arabic numerals as Chinese pinyin, supporting both per-digit and numeric-value reading modes.",
     principle:
       "Per-digit (perDigit): each digit is looked up in a hard-coded table `0→líng, 1→yī, 2→èr, … 9→jiǔ`, the decimal point reads `diǎn`, and the minus sign reads `fù`. In phone/house-number scenarios, 1 can read as `yāo` (yao parameter).\n\n" +
-      "Numeric value (value): first converts the integer into Chinese numeral notation (e.g. `123` → `一百二十三`), then looks up each character in the pinyin table. Supports up to the '兆' level ($10^{16}$); the algorithm is standard Chinese numeral composition: group every 4 digits, use the '千百十' places within a group, use '万亿兆' units between groups, omit the leading '一' in teens, and compress consecutive zeros.\n\n" +
+      "Numeric value (value): first converts the integer into Chinese numeral notation (e.g. `123` → `一百二十三`), then looks up each character in the pinyin table. Supports up to the '兆' ($10^{12}$) level (integers $< 10^{16}$, up to 16 digits); the algorithm is standard Chinese numeral composition: group every 4 digits, use the '千百十' places within a group, use '万亿兆' units between groups, omit the leading '一' in teens, and compress consecutive zeros.\n\n" +
       "Three tone forms: with diacritic marks (`yī`, default), numeric tone (`yi1`), and no tone (`yi`). Numeric-tone mode writes `ü` as `v` (CTF/input-method convention).",
     usage: "Choose the reading (per-digit/numeric value, default per-digit), whether 1 reads as yāo (default no), and the tone form (marks/numeric/none, default marks). Enter a number string, output pinyin.",
     examples: [

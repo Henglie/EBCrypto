@@ -40,7 +40,7 @@ function decode(text, table) {
 // 每个 op 固定一张表（码表即算法，不开放自定义以免破坏权威口径）。
 const FAMILIES = [
   { id: "backslashCipher", name: "反斜杠 Backslash 码", desc: "26 字母 → | 与 / \\ 组合 token 定长表替换（V8 backslash_codes），空格分隔，双向。", table: "backslash", cat: "fancy" },
-  { id: "slashPipe", name: "斜杠和管道码 Slash and Pipe", desc: "26 字母 → 斜杠/管道混合 token 定长表替换（V8 slashPipe_codes），空格分隔，双向。", table: "slashPipe", cat: "fancy" },
+  { id: "slashPipe", metadataVersion: 1, actionKind: 'codec', actionVerbs: { encode: 'encode', decode: 'decode' }, tags: ['domain:encoding', 'data:text'], name: "斜杠和管道码 Slash and Pipe", desc: "26 字母 → 斜杠/管道混合 token 定长表替换（V8 slashPipe_codes），空格分隔，双向。", table: "slashPipe", cat: "fancy" },
   { id: "abaddonCipher", name: "深渊天使 Abaddon", desc: "27 符号（26 字母+空格）→ ¥ µ þ 三元 token 表替换（V8 abaddon_codes），空格分隔，双向。", table: "abaddon", cat: "fancy" },
   { id: "fiveNeedle", name: "五针电报码 Five-Needle Telegraph", desc: "20 字母子集 → 五针电报点位 token 表替换（V8 fiveneedle_codes），空格分隔，双向。", table: "fiveneedle", cat: "fancy" },
   { id: "hodorCipher", name: "阿多语 Hodor Language", desc: "44 字符 → HODOR/Hodor/hodor 变体 token 表替换（V8 hodor_codes），空格分隔，双向。", table: "hodor", cat: "fancy" },
@@ -52,6 +52,10 @@ for (const f of FAMILIES) {
   const table = FIXED_CODE_TABLES[f.table];
   register({
     id: f.id,
+    metadataVersion: 1,
+    actionKind: 'codec',
+    actionVerbs: { encode: 'encode', decode: 'decode' },
+    tags: ['domain:encoding', 'data:text'],
     cat: f.cat,
     name: f.name,
     desc: f.desc,

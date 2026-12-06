@@ -182,6 +182,10 @@ function rawBytesOf(p) {
 
 register({
   id: "gostSign",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"sign"},
+  tags: ["domain:cryptography","purpose:authenticity","data:bytes"],
   acceptsBytes: true,
   family: "gost", familyLabel: "sign",
   cat: "asym",
@@ -264,6 +268,10 @@ register({
 
 register({
   id: "gostVerify",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"verify"},
+  tags: ["domain:cryptography","purpose:verification","data:bytes"],
   acceptsBytes: true,
   family: "gost", familyLabel: "verify",
   cat: "asym",

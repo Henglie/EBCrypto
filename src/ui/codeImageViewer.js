@@ -4,6 +4,7 @@
 // 自持 el/msym（icon 注水），tt/window.__ebctfT 兜底 i18n（不进主表）。零外发。
 import { icon as iconSvg } from "./icons.js";
 import { attachModalLifecycle, closeModalSurface } from "./modalLifecycle.js";
+import { enterSurface, setDisclosure, animateFeedback } from "./expressiveMotion.js";
 import { connectSpecialDraft, newDraftIdentity } from "./workspaceDrafts.js";
 // A0 槽位布局 sidecar：仅在打开本页时按需 fetch（public/data/codeimage/codeImageLayout.bin），
 // 不参与分类；加载失败静默回退，不影响识图。
@@ -169,7 +170,7 @@ function cnName(img) {
   if (img.en) return img.en;
   return img.cn || img.id || "";
 }
-function thumbSrc(im) { return IMG_BASE + "codeimages/thumbs/" + im.id + ".webp"; }
+function thumbSrc(im) { return IMG_BASE + (im.thumbnail || "codeimages/thumbs/" + im.id + ".webp"); }
 
 function loadFingerprints() {
   if (ciState.fpManifest) return Promise.resolve(ciState.fpManifest);
@@ -205,7 +206,7 @@ export async function renderCodeImageViewer(container) {
   const wrap = el("div", { class: "ci-view" });
 
   wrap.append(el("div", { class: "op-head" },
-    el("div", { class: "op-title" }, msym("image"), tt("ui.ci.title")),
+    el("div", { class: "op-title" }, tt("ui.ci.title")),
     el("div", { class: "op-desc" }, tt("ui.ci.desc")),
   ));
 
@@ -276,7 +277,7 @@ export async function renderCodeImageViewer(container) {
   function treeItem(cat, label, ic, count) {
     return el("button", {
       class: "ci-tree-item" + (ciState.activeCat === cat ? " active" : ""),
-      onclick: () => { ciState.activeCat = cat; buildTree(); applyFilter(); rec.changed(); },
+      onclick: () => { ciState.activeCat = cat; buildTree(); applyFilter(true); rec.changed(); },
     },
       msym(ic, "ci-tree-ic"),
       el("span", { class: "ci-tree-label" }, label),
@@ -319,7 +320,7 @@ export async function renderCodeImageViewer(container) {
     grid.append(frag);
   }
 
-  function applyFilter() {
+  function applyFilter(animate = false) {
     buildAllCards();
     let visible = 0;
     const q = ciState.query;
@@ -334,6 +335,7 @@ export async function renderCodeImageViewer(container) {
     if (!visible) {
       if (!empty) grid.append(el("div", { class: "ci-empty" }, tt("ui.ci.empty")));
     } else if (empty) empty.remove();
+    if (animate) enterSurface(grid, 5, { duration: 155 });
   }
 
   let sTimer = 0;
@@ -495,6 +497,7 @@ function buildRecognizePanel(onSelect) {
             selectedCandidate = im.id; onSelect?.(im);
             for (const button of result.querySelectorAll('.ci-rec-cand')) button.setAttribute('aria-pressed', String(button === card));
             sequenceHost.replaceChildren(); appendSequenceBlock(sequenceHost, r, r.sequences?.find(seq => seq.chartId === im.id));
+            enterSurface(sequenceHost, 6, { duration: 165 });
             draft?.changed();
           },
         },
@@ -516,6 +519,7 @@ function buildRecognizePanel(onSelect) {
     appendSequenceBlock(sequenceHost, r, r.sequences?.find(seq => seq.chartId === selectedCandidate) || r.sequences?.[0]);
     result.append(sequenceHost);
     result.append(el("div", { class: "ci-rec-hint" }, tt("ui.ci.rec.hint")));
+    enterSurface(result, 8, { duration: 185 });
   }
 
   function appendSequenceBlock(host, r, seq) {
@@ -568,7 +572,7 @@ function buildRecognizePanel(onSelect) {
         });
         if (!cands.length) kids.push(el("span", { class: "ci-rec-muted" }, "?"));
         candRow.append(el("span", {
-          style: "display:inline-flex;align-items:center;gap:4px;padding:1px 6px;border:1px solid var(--outline-var);border-radius:var(--r-full);",
+          style: "display:inline-flex;align-items:center;gap:4px;padding:1px 6px;border:1px solid var(--outline-var);border-radius:var(--r-xs);",
         }, kids));
       }
       block.append(candRow);
@@ -592,8 +596,9 @@ function buildRecognizePanel(onSelect) {
     const editor = el("div", { class: "ci-rec-map", hidden: "hidden" });
     const mapBtn = el("button", { class: "ci-rec-map-btn", type: "button" }, tt("ui.ci.rec.setMap"));
     mapBtn.addEventListener("click", () => {
-      editor.hidden = !editor.hidden;
-      if (!editor.childNodes.length) buildEditor();
+      const opening = editor.hidden;
+      if (opening && !editor.childNodes.length) buildEditor();
+      setDisclosure(editor, opening);
     });
     block.append(mapBtn, editor);
     if (pendingMaps[seq.chartId]) { editor.hidden = false; buildEditor(); }
@@ -724,24 +729,25 @@ export function openCodeImagePreview({ src, title, catalogItem }) {
   });
   big.addEventListener("error", () => big.classList.add("ci-thumb-err"));
 
-  function applyTransform() {
-    big.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+  function applyTransform(smooth = false) {
+    big.classList.toggle("is-zoom-anim", smooth);
+    big.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`;
     zoomValue.textContent = `${Math.round(scale * 100)}%`;
   }
-  function zoomTo(next, cx = 0, cy = 0) {
+  function zoomTo(next, cx = 0, cy = 0, smooth = false) {
     next = Math.max(MIN, Math.min(MAX, next));
     const ratio = next / scale;
     tx = cx - (cx - tx) * ratio;
     ty = cy - (cy - ty) * ratio;
     scale = next;
-    applyTransform();
+    applyTransform(smooth);
   }
-  const resetZoom = () => { scale = 1; tx = 0; ty = 0; applyTransform(); };
+  const resetZoom = () => { scale = 1; tx = 0; ty = 0; applyTransform(true); animateFeedback(zoomValue); };
   const zoomValue = el("button", {
     type: "button", class: "ci-modal-zoom", "aria-label": tt("ui.ci.zoomReset"), title: tt("ui.ci.zoomReset"), onclick: resetZoom,
   }, "100%");
-  const zoomOut = el("button", { type: "button", "aria-label": tt("ui.ci.zoomOut"), title: tt("ui.ci.zoomOut"), onclick: () => zoomTo(scale / 1.25) }, "−");
-  const zoomIn = el("button", { type: "button", "aria-label": tt("ui.ci.zoomIn"), title: tt("ui.ci.zoomIn"), onclick: () => zoomTo(scale * 1.25) }, "+");
+  const zoomOut = el("button", { type: "button", "aria-label": tt("ui.ci.zoomOut"), title: tt("ui.ci.zoomOut"), onclick: () => zoomTo(scale / 1.25, 0, 0, true) }, "−");
+  const zoomIn = el("button", { type: "button", "aria-label": tt("ui.ci.zoomIn"), title: tt("ui.ci.zoomIn"), onclick: () => zoomTo(scale * 1.25, 0, 0, true) }, "+");
 
   const stage = el("div", { class: "ci-modal-stage" }, big);
 
@@ -815,14 +821,17 @@ export function openCodeImagePreview({ src, title, catalogItem }) {
   );
   dialog.addEventListener("keydown", event => {
     if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
-    if (event.key === "+" || event.key === "=") { event.preventDefault(); zoomTo(scale * 1.25); }
-    else if (event.key === "-") { event.preventDefault(); zoomTo(scale / 1.25); }
+    if (event.key === "+" || event.key === "=") { event.preventDefault(); zoomTo(scale * 1.25, 0, 0, true); }
+    else if (event.key === "-") { event.preventDefault(); zoomTo(scale / 1.25, 0, 0, true); }
     else if (event.key === "0") { event.preventDefault(); resetZoom(); }
   });
 
   _modalEl = el("div", { class: "ci-modal-overlay" }, dialog);
   document.body.append(_modalEl);
-  _lifecycle = attachModalLifecycle(_modalEl, { dialog, onClose: closeModal, initialFocus: closeBtn, restoreFocusTo: previousFocus });
+  _lifecycle = attachModalLifecycle(_modalEl, {
+    dialog, onClose: closeModal, initialFocus: closeBtn, restoreFocusTo: previousFocus,
+    scale: 0.94, enterY: 6, enterDuration: 210, exitDuration: 145, exitScale: 0.96,
+  });
 
   applyTransform();
 }

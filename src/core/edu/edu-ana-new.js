@@ -25,7 +25,7 @@ export default {
     usage: "把可疑的请求参数、URL、响应体粘进来运行，输出识别到的定界符、关键字、探测 payload 及推断的模板引擎。一把梭的 detect 也会自动调用它。",
     examples: [
       { in: "{{7*7}}", out: "Jinja2/Twig 探测 payload", desc: "7×7 探测，渲染成 49 即确认 SSTI" },
-      { in: "${7*7}", out: "FreeMarker/JSP EL 探测", desc: "${} 是 FreeMarker/JSP EL 定界符" },
+      { in: "${7*7}", out: "FreeMarker/JSP EL 探测", desc: "`${}` 是 FreeMarker/JSP EL 定界符" },
       { in: "{{''.__class__}}", out: "Jinja2 Python 沙箱逃逸链", desc: "访问 __class__ 是 Python 模板利用的典型手法" },
     ],
     tips: [
@@ -53,7 +53,7 @@ export default {
       { in: "CRC32=0xd1f4eb9a, charset=lower, maxLen=4", out: '"flag"', desc: 'CRC32("flag") = 0xd1f4eb9a' },
     ],
     formulas: [
-      { tex: "\\text{CRC32} = \\bigoplus_{i}\\ \\text{table}[(c \\oplus \\text{byte}_i) \\& 0xFF] \\oplus (c \\gg 8)", caption: "表驱动 CRC32 增量计算（c 为寄存器，沿 DFS 路径复用）" },
+      { tex: "c \\leftarrow \\text{table}[(c \\oplus \\text{byte}_i) \\mathbin{\\&} \\mathtt{0xFF}] \\oplus (c \\gg 8),\\quad \\text{CRC32} = c \\oplus \\mathtt{0xFFFFFFFF}", caption: "表驱动 CRC32 增量计算（c 为寄存器，初值 0xFFFFFFFF，沿 DFS 路径复用）" },
     ],
     tips: [
       "CTF misc 经典题型：ZIP 里有个 Stored（method=0）的小文件，CRC32 已知但文件内容被加密/截断",
@@ -109,7 +109,7 @@ export default {
       { in: "ZIP + 自定义字典 flag\\nctf2024\\nadmin", out: "密码: ctf2024", desc: "字典模式逐个验证" },
     ],
     formulas: [
-      { tex: "\\text{key}_{i+1} = \\text{CRC32}(\\text{key}_i,\\ \\text{byte})", caption: "ZipCrypto 密钥更新（CRC32 表驱动）" },
+      { tex: "k_0 \\leftarrow \\mathrm{crc32}(k_0, b),\\; k_1 \\leftarrow \\bigl((k_1 + (k_0 \\mathbin{\\&} \\mathtt{0xFF})) \\cdot 134775813 + 1\\bigr) \\bmod 2^{32},\\; k_2 \\leftarrow \\mathrm{crc32}(k_2, k_1 \\gg 24)", caption: "ZipCrypto 三密钥逐字节更新（PKWARE APPNOTE §6.1，crc32 为单字节寄存器推进）" },
     ],
     tips: [
       "本工具只做弱口令小字典/短数字掩码快速验证，不做大规模爆破——请先用本箱 zip2john 提取 hash 串，再喂 John the Ripper（https://www.openwall.com/john）或 hashcat（-m 13600 / -m 17200-17230，https://hashcat.net）",

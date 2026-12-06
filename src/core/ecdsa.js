@@ -9,11 +9,11 @@
  *   eccCalc         ECC 点运算计算器：点加/点减/标量乘/倍点，预设曲线 + 自定义
  *
  * 标准依据（北极星：实现可当权威源）：
- *   - ECDSA 签名/验签：ANSI X9.62 / FIPS 186-4 §6.3（点运算数学）
+ *   - ECDSA 签名/验签：SEC 1 v2.0 §4.1 / FIPS 186-5 §6.4（点运算数学）
  *   - 确定 k：RFC 6979 §3.2（HMAC_DRBG），官方向量 A.2.5 逐字验证
  *   - 曲线域参数：
  *       secp256k1 — SEC 2 v2.0 §2.4.1（http://www.secg.org/sec2-v2.pdf）
- *       P-256/P-384/P-521 — FIPS 186-4 附录 D.1.2.3 / D.1.2.4 / D.1.2.5
+ *       P-256/P-384/P-521 — NIST SP 800-186 §3.2.1 (2023); Brainpool — RFC 5639 §§3–4
  *       （P-384/P-521 常量另经本机 openssl 3.5.7 `ecparam -param_enc explicit -text`
  *        输出逐字节核对，2026-09-02）
  *   - DER 签名编码：ITU-T X.690（DER：INTEGER 最小二补码 + 定长）
@@ -27,7 +27,7 @@
  *     只收字符串，shaExt.js 只导出 sha256），故按 modern.js / jwtCrack.js 既有模式
  *     直调 WebCrypto 原语（浏览器与 Node>=18 同源实现，权威性等同）
  *
- * 随机数：globalThis.crypto.getRandomValues（浏览器/Worker/Node>=19 均原生，拒绝采样无偏）。
+ * 随机数：randSource.randomBytes 统一随机源，拒绝采样无偏。
  *
  * 红线：core 层零 UI/DOM 依赖；纯本地零外发；无 emoji。
  */
@@ -39,6 +39,7 @@ import { md5Bytes, sha1Bytes } from "./hash.js";
 import { derSeq, derInt, derOctetString, derOid, derBitString, derEncode, derToPem } from "./rsagen.js";
 import { POINT_CURVE_CATALOG } from "./curveCatalog.js";
 import { NAMED_CURVES } from "./namedCurveData.js";
+import { BRAINPOOL_PROTOCOL_CURVES, BRAINPOOL_PROTOCOL_OIDS, BRAINPOOL_PROTOCOL_OPTIONS, BRAINPOOL_PROTOCOL_IDS } from "./brainpoolProtocolCatalog.js";
 import { EXTENDED_CURVES } from "./extendedCurveData.js";
 import { HISTORICAL_CURVES } from "./historicalCurveData.js";
 import { namedCurve, namedCurveRun } from "./curveArithmetic.js";
@@ -61,7 +62,7 @@ const CURVES = {
   },
   p256: { // NIST P-256 = secp256r1，a = p - 3
     name: "P-256 (secp256r1)",
-    std: "FIPS 186-4 D.1.2.3",
+    std: "NIST SP 800-186 §3.2.1.3",
     p: 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffffn,
     a: 0xffffffff00000001000000000000000000000000fffffffffffffffffffffffcn,
     b: 0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604bn,
@@ -71,7 +72,7 @@ const CURVES = {
   },
   p384: { // NIST P-384 = secp384r1，a = p - 3
     name: "P-384 (secp384r1)",
-    std: "FIPS 186-4 D.1.2.4",
+    std: "NIST SP 800-186 §3.2.1.4",
     p: 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000ffffffffn,
     a: 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000fffffffcn,
     b: 0xb3312fa7e23ee7e4988e056be3f82d19181d9c6efe8141120314088f5013875ac656398d8a2ed19d2a85c8edd3ec2aefn,
@@ -81,7 +82,7 @@ const CURVES = {
   },
   p521: { // NIST P-521 = secp521r1，a = p - 3
     name: "P-521 (secp521r1)",
-    std: "FIPS 186-4 D.1.2.5",
+    std: "NIST SP 800-186 §3.2.1.5",
     p: 0x1ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffn,
     a: 0x1fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffcn,
     b: 0x51953eb9618e1c9a1f929a21a0b68540eea2da725b99b315f3b8b489918ef109e156193951ec7e937b1652c0bd3bb1bf073573df883d2c34f1ef451fd46b503f00n,
@@ -90,12 +91,14 @@ const CURVES = {
     Gy: 0x11839296a789a3bc0045c8a5fb42c7d1bd998f54449579b446817afbd17273e662c97ee72995ef42640c550b9013fad0761353c7086a272c24088be94769fd16650n,
   },
 };
+Object.assign(CURVES, BRAINPOOL_PROTOCOL_CURVES);
 
 const CURVE_OIDS = {
   secp256k1: [1, 3, 132, 0, 10],
   p256: [1, 2, 840, 10045, 3, 1, 7],
   p384: [1, 3, 132, 0, 34],
   p521: [1, 3, 132, 0, 35],
+  ...BRAINPOOL_PROTOCOL_OIDS,
 };
 const CURVE_JWK = { secp256k1: "secp256k1", p256: "P-256", p384: "P-384", p521: "P-521" };
 const CURVE_OPTIONS = [
@@ -103,12 +106,13 @@ const CURVE_OPTIONS = [
   { value: "p256", label: "P-256 / secp256r1（NIST）" },
   { value: "p384", label: "P-384 / secp384r1（NIST）" },
   { value: "p521", label: "P-521 / secp521r1（NIST）" },
+  ...BRAINPOOL_PROTOCOL_OPTIONS,
 ];
 const POINT_CURVE_BY_ID = new Map(POINT_CURVE_CATALOG.map((curve) => [curve.id, curve]));
-const SQRT_FIELDS = new Map(POINT_CURVE_CATALOG.filter((curve) => curve.p % 4n !== 3n)
+const SQRT_FIELDS = new Map([...POINT_CURVE_CATALOG, ...Object.values(CURVES)].filter((curve) => curve.p % 4n !== 3n)
   .map((curve) => [curve, Field(curve.p)]));
 const POINT_CURVE_OPTIONS = [
-  ...CURVE_OPTIONS,
+  ...CURVE_OPTIONS.slice(0, 4),
   ...POINT_CURVE_CATALOG.map((curve) => ({
     value: curve.id,
     label: curve.legacy ? `${curve.name}（旧制兼容）` : curve.name,
@@ -321,7 +325,7 @@ async function hmacShaBytes(normName, keyBytes, dataBytes) {
 // ============================================================
 function getCurve(key) {
   const c = CURVES[key];
-  if (!c) throw new Error(`未知曲线：${key}（可选 secp256k1 / p256 / p384 / p521 / custom）`);
+  if (!c) throw new Error(`未知曲线：${key}（请选择已声明的曲线预设）`);
   return c;
 }
 
@@ -593,7 +597,7 @@ async function rfc6979K(d, h1, c, hashKey) {
 }
 
 // ============================================================
-// ECDSA 核心：哈希截断 / 签名 / 验签（FIPS 186-4 §6.3 / X9.62）
+// ECDSA 核心：哈希截断 / 签名 / 验签（FIPS 186-5 §6.4 / SEC 1 v2.0）
 // ============================================================
 function hashToE(h1, c) {
   // e = h1 最左 min(bitLen(n), hLen) 位
@@ -756,6 +760,11 @@ function b64urlBytes(u8) {
   for (const b of u8) bin += String.fromCharCode(b);
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
+function curveOid(c) {
+  const oid = CURVE_OIDS[c.key || ""];
+  if (!oid) throw new Error("曲线缺少已登记 OID，不能导出命名曲线密钥");
+  return oid;
+}
 function ecPrivateDer(c, d, Q) {
   const bl = byteLen(c.n);
   const dHex = bytesToHex(bigIntToBytes(d, bl, "d"));
@@ -763,21 +772,21 @@ function ecPrivateDer(c, d, Q) {
   return derEncode(derSeq(
     derInt(1n),
     derOctetString(hexToBytes(dHex)),
-    { tag: 0xa0, children: [derOid(CURVE_OIDS[c.key || ""] || [1, 2, 840, 10045, 3, 1, 7])] },
+    { tag: 0xa0, children: [derOid(curveOid(c))] },
     { tag: 0xa1, children: [derBitString(pub)] },
   ));
 }
 function ecPkcs8Der(c, d, Q) {
   return derEncode(derSeq(
     derInt(0n),
-    derSeq(derOid([1, 2, 840, 10045, 2, 1]), derOid(CURVE_OIDS[c.key || ""] || [1, 2, 840, 10045, 3, 1, 7])),
+    derSeq(derOid([1, 2, 840, 10045, 2, 1]), derOid(curveOid(c))),
     derOctetString(ecPrivateDer(c, d, Q)),
   ));
 }
 function ecSpkiDer(c, Q) {
   const pub = hexToBytes(fmtUncompressed(Q, c));
   return derEncode(derSeq(
-    derSeq(derOid([1, 2, 840, 10045, 2, 1]), derOid(CURVE_OIDS[c.key || ""] || [1, 2, 840, 10045, 3, 1, 7])),
+    derSeq(derOid([1, 2, 840, 10045, 2, 1]), derOid(curveOid(c))),
     derBitString(pub),
   ));
 }
@@ -796,6 +805,7 @@ function ecdsaKeyGenRun(_text, p = {}) {
     return derToPem("PUBLIC KEY", ecSpkiDer({ ...c, key: curveKey }, Q)) + "\n" + derToPem("PRIVATE KEY", ecPkcs8Der({ ...c, key: curveKey }, d, Q));
   }
   if (outFmt === "JWK") {
+    if (!CURVE_JWK[curveKey]) throw new Error("该曲线没有本工具支持的标准 JWK crv 标识，请使用 PEM 或报告/原始字节输出");
     const blp = byteLen(c.p);
     const jwk = {
       keys: [
@@ -1032,7 +1042,7 @@ function ecdsaSigConvertRun(text, p = {}) {
 function eccCalcRun(_text, p = {}) {
   if (p.curve === 'ristretto255' || p.curve === 'decaf448') return import('./primeGroupArithmetic.js').then(module => module.groupRun(_text, p));
   if (p.curve === 'FourQ') return fourQRun(_text, p);
-  if (!POINT_CURVE_BY_ID.has(p.curve) && !Object.hasOwn(CURVES, p.curve) && namedCurve(p.curve)) return namedCurveRun(_text, p);
+  if (!POINT_CURVE_BY_ID.has(p.curve) && (BRAINPOOL_PROTOCOL_IDS.includes(p.curve) || !Object.hasOwn(CURVES, p.curve)) && namedCurve(p.curve)) return namedCurveRun(_text, p);
   const opName = p.op || "add";
   let c;
   if ((p.curve || "secp256k1") === "custom") {
@@ -1126,10 +1136,14 @@ function fmtShort(P, c, bl) {
 // ============================================================
 register({
   id: "ecdsaKeyGen",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"generateKeyPair"},
+  tags: ["domain:cryptography","purpose:key-generation","data:file"],
   family: "ecdsa", familyLabel: "keygen",
   cat: "asym",
   name: "ECDSA 密钥对生成",
-  desc: "ECDSA 密钥对生成：secp256k1 / P-256 / P-384 / P-521 任选，输出私钥 d 与公钥（压缩 02/03‖X + 非压缩 04‖X‖Y 双格式），可选 PEM/DER/JWK 输出。随机源 crypto.getRandomValues 拒绝采样无偏。域参数：SEC 2 v2 / FIPS 186-4 D.1.2。",
+  desc: "ECDSA 密钥对生成：secp256k1 / P-256 / P-384 / P-521 及 RFC 5639 全部14条 Brainpool r1/t1 任选，输出私钥 d 与公钥（压缩 02/03‖X + 非压缩 04‖X‖Y 双格式），可选 PEM/DER/JWK 输出；Brainpool 使用 PEM 或原始字节，不生成缺少 crv 的 JWK。统一随机源拒绝采样无偏。域参数：SEC 2 v2 / NIST SP 800-186 / RFC 5639；低于256位的Brainpool仅供旧制兼容。",
   params: [
     { key: "curve", label: "曲线", type: "select", default: "secp256k1", options: CURVE_OPTIONS },
     { key: "pubFormat", label: "公钥主格式", type: "select", default: "uncompressed", options: [
@@ -1148,11 +1162,15 @@ register({
 
 register({
   id: "ecdsaSign",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"sign"},
+  tags: ["domain:cryptography","purpose:authenticity","data:bytes"],
   acceptsBytes: true,
   family: "ecdsa", familyLabel: "sign",
   cat: "asym",
   name: "ECDSA 签名",
-  desc: "ECDSA 签名：输入消息（text/hex/base64，默认 text）+ 私钥 d，曲线 secp256k1/P-256/P-384/P-521，哈希 SHA-256/384/512/SHA-1/MD5，k 可选 RFC 6979 确定 k（可复现）或随机 k。输出 r,s 十进制+hex、DER hex、所用 k。RFC 6979 A.2.5 官方向量逐字验证。",
+  desc: "ECDSA 签名：输入消息（text/hex/base64，默认 text）+ 私钥 d，曲线 secp256k1/P-256/P-384/P-521 及14条 Brainpool，哈希 SHA-256/384/512/SHA-1/MD5，k 可选 RFC 6979 确定 k（可复现）或随机 k。输出 r,s 十进制+hex、DER hex、所用 k。RFC 6979 A.2.5 官方向量逐字验证。",
   params: [
     { key: "curve", label: "曲线", type: "select", default: "secp256k1", options: CURVE_OPTIONS },
     { key: "hash", label: "哈希", type: "select", default: "sha256", options: [
@@ -1174,11 +1192,15 @@ register({
 
 register({
   id: "ecdsaVerify",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"verify"},
+  tags: ["domain:cryptography","purpose:verification","data:bytes"],
   acceptsBytes: true,
   family: "ecdsa", familyLabel: "verify",
   cat: "asym",
   name: "ECDSA 验签",
-  desc: "ECDSA 验签：输入消息 + 公钥（压缩/非压缩/X‖Y hex 自动识别，G=生成元）+ 签名（r;s 十进制/hex 或 DER hex 自动识别）。曲线四条任选，哈希 SHA-256/384/512/SHA-1/MD5。输出 w/u1/u2/R 全过程与合法性判定。",
+  desc: "ECDSA 验签：输入消息 + 公钥（压缩/非压缩/X‖Y hex 自动识别，G=生成元）+ 签名（r;s 十进制/hex 或 DER hex 自动识别）。18条已声明曲线任选，哈希 SHA-256/384/512/SHA-1/MD5。输出 w/u1/u2/R 全过程与合法性判定。",
   params: [
     { key: "curve", label: "曲线", type: "select", default: "secp256k1", options: CURVE_OPTIONS },
     { key: "hash", label: "哈希", type: "select", default: "sha256", options: [
@@ -1197,6 +1219,10 @@ register({
 
 register({
   id: "ecdsaSigConvert",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:cryptography","purpose:conversion","data:text"],
   family: "ecdsa", familyLabel: "convert",
   cat: "asym",
   name: "ECDSA 签名格式转换",
@@ -1219,9 +1245,13 @@ register({
 
 register({
   id: "eccCalc",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"calculate"},
+  tags: ["domain:cryptography","math:number-theory","data:text"],
   cat: "asym",
   name: "ECC 点运算",
-  desc: "椭圆曲线点加、点减、标量乘和倍点：134个具名参数/坐标模型、ristretto255/decaf448群及自定义素数域。各模型输入格式见科普；点运算不自动扩展签名、协商或配对协议。",
+  desc: "椭圆曲线点加、点减、标量乘和倍点：135个具名参数/坐标模型、ristretto255/decaf448群及自定义素数域。各模型输入格式见科普；点运算不自动扩展签名、协商或配对协议。",
   params: [
     { key: "op", label: "运算", type: "select", default: "add", options: [
       { value: "add", label: "点加 P+Q" },
@@ -1250,6 +1280,6 @@ register({
 });
 
 export {
-  CURVES, ecdsaSignRaw, ecdsaVerifyRaw, sigToDer, derToSig, rfc6979K,
+  CURVES, CURVE_OPTIONS, ecdsaSignRaw, ecdsaVerifyRaw, sigToDer, derToSig, rfc6979K,
   parsePoint, fmtCompressed, fmtUncompressed, hashToE,
 };

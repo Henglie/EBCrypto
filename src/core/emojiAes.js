@@ -189,6 +189,10 @@ function emojiAesDecode(text, p = {}) {
 // ============================================================
 register({
   id: "emojiAes",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"],
   cat: "fancy",
   name: "emoji-aes 加密",
   desc: "emoji-aes 完整版：AES-256-CBC(OpenSSL) 加密后 base64 → 65 emoji 表替换（对标 Aaron Horler emoji-aes）",

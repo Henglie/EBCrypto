@@ -68,7 +68,7 @@ export default {
       { in: "Wikipedia", out: "11e60398", desc: "维基条目里的经典示例" },
     ],
     formulas: [
-      { tex: "A = 1 + \\textstyle\\sum d_i \\bmod 65521,\\quad B = \\textstyle\\sum A_i \\bmod 65521", caption: "Adler-32 双累加器" },
+      { tex: "A = \\Bigl(1 + \\sum_i d_i\\Bigr) \\bmod 65521,\\quad B = \\Bigl(\\sum_i A_i\\Bigr) \\bmod 65521", caption: "Adler-32 双累加器" },
     ],
     tips: [
       "zlib 数据流尾部那 4 字节就是 Adler-32，可用来校验解压是否正确。",
@@ -142,7 +142,7 @@ export default {
       { in: "(空字符串, 64)", out: "0xCBF29CE484222325", desc: "空输入直接是 64 位 offset basis" },
     ],
     formulas: [
-      { tex: "h \\leftarrow (h \\oplus b_i)\\times \\mathtt{prime} \\bmod 2^{n}", caption: "FNV-1a 每字节：先异或后乘（n=32 或 64）" },
+      { tex: "h \\leftarrow \\bigl((h \\oplus b_i)\\cdot \\mathtt{prime}\\bigr) \\bmod 2^{n}", caption: "FNV-1a 每字节：先异或后乘（n=32 或 64）" },
     ],
     tips: [
       "认特征：常量 `0x811C9DC5`/`0x01000193` → 32 位；`0xCBF29CE484222325`/`0x100000001B3` → 64 位。",

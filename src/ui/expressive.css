@@ -1,18 +1,26 @@
-/* M3 editorial refinement: role, tone, containment and purposeful motion.
-   Shape geometry remains owned by the existing first-paint runtime. */
+/* Telegram Desktop / Web K / iOS motion grammar & flat surface refinement.
+ * Clean tonal layers, crisp 10px/12px radii, snappy 110-180ms easing,
+ * zero ripple, zero press-target jitter, strict reduce-motion compliance. */
 :root {
-  --motion-enter: calc(200ms * var(--motion-scale, 1));
-  --motion-exit: calc(150ms * var(--motion-scale, 1));
-  --motion-state: calc(120ms * var(--motion-scale, 1));
-  --motion-ease-state: cubic-bezier(.2, 0, 0, 1);
+  --tg-ease: cubic-bezier(.22, 1, .36, 1);
+  --tg-ease-out: cubic-bezier(.16, 1, .3, 1);
+  --tg-ease-in: cubic-bezier(.2, 0, 0, 1);
+  --tg-spring: linear(0.0000, 0.0279 4.2%, 0.0951 8.3%, 0.1828 12.5%, 0.2786 16.7%, 0.3743 20.8%, 0.4651 25.0%, 0.5482 29.2%, 0.6223 33.3%, 0.6871 37.5%, 0.7429 41.7%, 0.7902 45.8%, 0.8300 50.0%, 0.8631 54.2%, 0.8904 58.3%, 0.9127 62.5%, 0.9309 66.7%, 0.9455 70.8%, 0.9573 75.0%, 0.9667 79.2%, 0.9742 83.3%, 0.9801 87.5%, 0.9847 91.7%, 0.9883 95.8%, 1.0000);
+  --tg-spring-snappy: linear(0.0000, 0.0312 4.5%, 0.1055 9.1%, 0.2015 13.6%, 0.3049 18.2%, 0.4069 22.7%, 0.5022 27.3%, 0.5879 31.8%, 0.6631 36.4%, 0.7275 40.9%, 0.7818 45.5%, 0.8269 50.0%, 0.8640 54.5%, 0.8940 59.1%, 0.9181 63.6%, 0.9373 68.2%, 0.9524 72.7%, 0.9642 77.3%, 0.9733 81.8%, 0.9803 86.4%, 0.9857 90.9%, 0.9897 95.5%, 1.0000);
+  --tg-spring-switch: linear(0.0000, 0.0352 4.5%, 0.1189 9.1%, 0.2265 13.6%, 0.3414 18.2%, 0.4532 22.7%, 0.5560 27.3%, 0.6466 31.8%, 0.7241 36.4%, 0.7886 40.9%, 0.8411 45.5%, 0.8830 50.0%, 0.9158 54.5%, 0.9410 59.1%, 0.9600 63.6%, 0.9740 68.2%, 0.9842 72.7%, 0.9913 77.3%, 0.9961 81.8%, 0.9993 86.4%, 1.0012 90.9%, 1.0023 95.5%, 1.0000);
+  --motion-enter: calc(275ms * var(--motion-scale, 1));
+  --motion-exit: calc(175ms * var(--motion-scale, 1));
+  --motion-disclosure: calc(245ms * var(--motion-scale, 1));
+  --motion-state: calc(150ms * var(--motion-scale, 1));
+  --motion-ease-state: var(--tg-spring-snappy);
   --type-title-leading: 1.3;
-  --type-body-leading: 1.65;
+  --type-body-leading: 1.6;
   --type-label-leading: 1.45;
-  --state-hover: 8%;
+  --state-hover: 7%;
   --state-pressed: 12%;
-  --surface-control: color-mix(in srgb, var(--primary) 5%, var(--surface-2));
-  --surface-selection: color-mix(in srgb, var(--primary) 10%, var(--surface-1));
-  --elevation-floating: 0 8px 24px -8px color-mix(in srgb, var(--on-surface) 18%, transparent), var(--el-2);
+  --surface-control: var(--surface-2);
+  --surface-selection: color-mix(in srgb, var(--primary) 12%, transparent);
+  --elevation-floating: 0 6px 20px -4px rgba(0, 0, 0, .24), 0 1px 4px rgba(0, 0, 0, .10);
 }
 
 /* Chinese uses full natural spacing; numeric metadata never shifts its width. */
@@ -22,18 +30,22 @@
 }
 .op-desc, .home-hero .op-desc, .qc-desc { line-height: var(--type-body-leading); text-wrap: pretty; overflow-wrap: anywhere; }
 .op-title > .msym:first-child, .qc-title > .msym:first-child {
-  display: inline-flex; flex: 0 0 40px; width: 40px; height: 40px; padding: 9px;
-  align-items: center; justify-content: center; border-radius: var(--r-md);
+  display: inline-flex; flex: 0 0 38px; width: 38px; height: 38px; padding: 8px;
+  align-items: center; justify-content: center; border-radius: 10px;
   background: var(--primary-container); color: var(--on-primary-container);
 }
 .op-title > .msym:first-child svg, .qc-title > .msym:first-child svg { width: 22px; height: 22px; }
 .op-config .op-head { padding-block-end: 4px; }
-.op-config .op-desc { margin-top: 12px; }
-.op-config .op-params { background: var(--surface-1); padding: 20px; gap: 16px; }
+.op-config .op-desc { margin-top: 10px; }
+.op-config .op-params {
+  background: var(--surface-1); padding: 16px; gap: 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--outline-var) 45%, transparent);
+}
 .op-config .param > label:not(.switch) { line-height: var(--type-label-leading); font-weight: 500; }
 .op-config .param > label { color: var(--on-surface-var); }
 .op-config .param :is(input:not([type="checkbox"]), select, textarea) { font-variant-numeric: tabular-nums; }
-.op-config .ci-anchor { margin-block-start: 20px; }
+.op-config .ci-anchor { margin-block-start: 16px; }
 .op-config .ci-toggle-label { font-size: var(--fs-xs); color: var(--on-surface-var); }
 .op-config .ci-edit-btn { font-size: var(--fs-xs); }
 .io-pane-title { font-weight: 600; letter-spacing: normal; }
@@ -41,54 +53,295 @@
 .op-feedback, .allops-count, .nav-count, .recipe-run-status, .env-tool-version { font-variant-numeric: tabular-nums; }
 .op-feedback { gap: 8px; }
 .op-feedback [role="status"] { line-height: 1.5; }
-.op-data .io-actions > .primary { min-height: 48px; padding-inline: 24px; gap: 8px; font-weight: 600; }
-.op-data .io-actions > .io-chain { background: var(--surface-1); color: var(--on-surface-var); }
+.op-data .io-actions > .primary { min-height: 42px; padding-inline: 22px; gap: 8px; font-weight: 600; border-radius: 10px; }
+.op-data .io-actions > .io-chain { background: var(--surface-1); color: var(--on-surface-var); border-radius: 10px; }
 .op-data .io-report { font-weight: 500; }
 
-/* Nested reading surfaces have one quiet tonal step rather than extra frames. */
-.edu-card { padding: 24px; }
-.edu-card-head { gap: 12px; margin-bottom: 24px; }
+/* Family overflow rail harmonizes with Telegram segmented geometry (10px / 7px). */
+.family-overflow.m3-segmented { border-radius: 10px; }
+.family-overflow.m3-segmented > button,
+.family-overflow.m3-segmented > .m3-segment-thumb { border-radius: 7px; }
+.family-overflow.m3-segmented > .m3-segment-thumb {
+  background: var(--primary-container);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .08);
+}
+.family-overflow.m3-segmented > button.on,
+.family-overflow.m3-segmented > button[aria-selected="true"] {
+  color: var(--on-primary-container);
+  font-weight: 600;
+}
+
+/* Sidebar & disclosure chevrons rotate cleanly in CSS with zero DOM node churn. */
+.nav-caret,
+.allops-caret,
+.ds-caret,
+.rtoc-group-caret,
+.lt-group-title .lt-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: center;
+  transition: transform var(--motion-disclosure) var(--tg-spring-snappy, var(--tg-ease));
+}
+.nav-item.expanded .nav-caret,
+.allops-section-head[aria-expanded="true"] .allops-caret { transform: rotate(90deg); }
+html[dir="rtl"] .nav-caret,
+html[dir="rtl"] .allops-caret { transform: scaleX(-1); }
+html[dir="rtl"] .nav-item.expanded .nav-caret,
+html[dir="rtl"] .allops-section-head[aria-expanded="true"] .allops-caret { transform: rotate(90deg); }
+
+/* Newly registered segmented bars harmonize with Telegram sliding pill thumb. */
+html .mt575-mode.m3-segmented {
+  --segment-height: 28px;
+  padding: 2px;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+}
+html .mt575-mode.m3-segmented > button,
+html .mt575-mode.m3-segmented > button[aria-pressed="true"] {
+  background: transparent;
+  padding: 0 10px;
+  font-size: 13px;
+}
+html .mt575-mode.m3-segmented > button.on,
+html .mt575-mode.m3-segmented > button[aria-pressed="true"] {
+  color: var(--on-primary);
+  font-weight: 600;
+}
+html .ctd-block-tabs.m3-segmented {
+  --segment-height: 30px;
+  margin-bottom: 8px;
+}
+html .ctd-block-tabs.m3-segmented > button,
+html .ctd-block-tabs.m3-segmented > button.is-active {
+  border: 0;
+  background: transparent;
+}
+html .ctd-block-tabs.m3-segmented > button.on,
+html .ctd-block-tabs.m3-segmented > button.is-active {
+  color: var(--on-primary);
+  font-weight: 600;
+}
+
+/* Result TOC drawer: pure GPU transform+opacity slide/scale (replaces max-height layout reflow). */
+.rtoc-panel {
+  max-height: min(68vh, 620px);
+  border-radius: 12px;
+  transform: translate3d(14px, -50%, 0) scale(0.96);
+  transform-origin: right center;
+  will-change: opacity, transform;
+  transition: opacity var(--motion-exit) var(--tg-ease-in),
+    transform var(--motion-exit) var(--tg-ease-in),
+    visibility 0s linear var(--motion-exit);
+}
+.rtoc.open .rtoc-panel {
+  max-height: min(68vh, 620px);
+  transform: translate3d(0, -50%, 0) scale(1);
+  transition: opacity var(--motion-enter) var(--tg-spring, var(--tg-ease)),
+    transform var(--motion-enter) var(--tg-spring, var(--tg-ease)),
+    visibility 0s linear 0s;
+}
+.rtoc-flash {
+  transition: box-shadow 220ms var(--tg-ease), border-color 220ms var(--tg-ease), background-color 220ms var(--tg-ease);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 42%, transparent);
+}
+
+/* Lightbox button/keyboard zoom smoothing (disabled during live pointer drag & wheel). */
+.ci-modal-img.is-zoom-anim {
+  transition: transform calc(245ms * var(--motion-scale, 1)) var(--tg-spring-snappy, var(--tg-ease));
+}
+
+/* Flat Telegram tonal surfaces: hairline borders, no heavy card-in-card nesting. */
+.edu-card { padding: 20px; border-radius: 12px; }
+.edu-slot {
+  margin-top: 24px;
+  min-height: 112px;
+  padding: 20px;
+  border-radius: 12px;
+  background: var(--surface-1);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.edu-slot-bar {
+  height: 14px;
+  border-radius: var(--r-full);
+  background: var(--surface-2);
+}
+.edu-slot-bar.short { width: 32%; height: 18px; }
+.edu-slot-bar.wide { width: 88%; }
+.edu-slot-bar.mid { width: 64%; }
+.edu-card-head { gap: 12px; margin-bottom: 20px; }
 .edu-card-title { font-weight: 600; letter-spacing: normal; }
-.edu-sec { margin-block: 0 24px; }
+.edu-sec { margin-block: 0 20px; }
 .edu-sec:last-child { margin-bottom: 0; }
 .edu-sec-label { color: var(--primary); font-weight: 600; line-height: 1.5; }
-.edu-para { line-height: 1.8; }
-.edu-example { border: 0; background: var(--surface); padding: 16px; border-radius: var(--r-md); }
-.edu-aka-chip { border: 0; background: var(--surface-2); color: var(--on-surface-var); }
+.edu-para { line-height: 1.75; }
+.edu-example { border: 1px solid color-mix(in srgb, var(--outline-var) 45%, transparent); background: var(--surface); padding: 14px; border-radius: 10px; }
+.edu-aka-chip { border: 0; background: var(--surface-2); color: var(--on-surface-var); border-radius: 6px; }
 .allops-card-name { font-size: var(--fs-base); font-weight: 600; line-height: 1.5; }
 .allops-card-id { font-size: var(--fs-xs); opacity: 1; color: var(--on-surface-var); }
 .allops-card-meta { color: var(--on-surface-var); }
 .allops-section-count { background: var(--surface-2); font-size: var(--fs-xs); }
-.allops-card { transition: background-color var(--dur-short) var(--ease); }
 .allops-card:focus-visible { outline-offset: -3px; }
 .home-tool-hint { font-size: var(--fs-xs); line-height: 1.5; }
 .home-tool-copy { gap: 4px; }
-.home-tool-card .home-tool-icon { width: 40px; height: 40px; flex-basis: 40px; padding: 8px; }
-.env-panel, .lang-menu, .family-overflow-menu, .io-tools-extra, .op-search-panel { box-shadow: var(--elevation-floating); }
+.home-tool-card .home-tool-icon { width: 38px; height: 38px; flex-basis: 38px; padding: 8px; border-radius: 10px; }
+.env-panel, .lang-menu, .family-overflow-menu, .io-tools-extra, .op-search-panel {
+  border: 1px solid color-mix(in srgb, var(--outline-var) 60%, transparent);
+  border-radius: 10px;
+  box-shadow: var(--elevation-floating);
+}
+.family-overflow-choice { border-radius: 7px; }
 .env-panel .env-panel-head { border: 0; padding-block-end: 4px; }
 .env-panel .env-section-title { font-weight: 600; }
 .env-panel .env-privacy-note { font-weight: 500; }
 
-/* Stable full-round controls. No ripple: it was explicitly removed by product. */
+/* Rock-solid flat tonal state layers: zero press scaling, floating, or container jitter. */
 .act-btn:not(.fav-btn), .chip-btn, .btn, .recipe-bake-btn, .et-btn, .tool-btn,
-.home-tool-card, .home-tool-icon, .icon-btn {
-  transition: background-color var(--dur-short) var(--ease), color var(--dur-short) var(--ease);
+.home-tool-card, .home-tool-icon, .icon-btn, .nav-item, .nav-subitem,
+.allops-card, .edu-example,
+.qc-chip, .qc-btn, .ci-card, .ci-rec-cand, .lt-action, .lt-primary,
+.gm-btn, .gm-status-chip, .gmeval-pill, .gmeval-dak-btn, .gmeval-btn, .gmeval-domain-bar-card,
+.ctd-btn, .audit-preset-pill, .audit-chip-btn, .audit-run-btn, .audit-rchip, .ext-btn {
+  transition: background-color var(--motion-state) var(--tg-ease),
+    color var(--motion-state) var(--tg-ease),
+    border-color var(--motion-state) var(--tg-ease),
+    box-shadow var(--motion-state) var(--tg-ease),
+    filter var(--motion-state) var(--tg-ease),
+    opacity var(--motion-state) var(--tg-ease);
 }
-.act-btn:not(.fav-btn):active:not(:disabled), .chip-btn:active:not(:disabled),
-.btn:active:not(:disabled), .recipe-bake-btn:active:not(:disabled), .home-tool-card:active,
-.icon-btn:active, .et-btn:active, .tool-btn:active { transform: none; }
-:is(.act-btn, .chip-btn, .btn, .recipe-bake-btn)[data-m3-pressed="true"]:not(:disabled) {
+
+/* Neutralize any press-time scale/float wobble across interactive controls & cards. */
+:is(
+  .icon-btn, .et-btn, .tool-btn, .nav-item, .nav-subitem,
+  .act-btn, .btn, .recipe-bake-btn, .magic-run, .chip-btn,
+  .gm-btn, .gm-status-chip, .gmeval-pill, .gmeval-dak-btn, .gmeval-btn,
+  .audit-preset-pill, .audit-chip-btn, .audit-run-btn, .audit-rchip,
+  .qc-chip, .qc-btn, .ctd-btn, .lt-action, .lt-primary, .ext-btn,
+  .home-tool-card, .allops-card, .ci-card, .ci-rec-cand
+):is(:active, [data-m3-pressed="true"]) {
+  transform: none;
+}
+
+/* Clean flat tonal press feedback (darkening / state layer, zero floating or shrinking). */
+:is(.act-btn:not(.primary), .chip-btn, .btn:not(.primary):not(.btn-filled):not(.btn-tonal)):is(:active, [data-m3-pressed="true"]):not(:disabled) {
   background-color: color-mix(in srgb, var(--on-surface) var(--state-pressed), var(--surface-3));
 }
+:is(.act-btn.primary, .btn.primary, .btn-filled, .recipe-bake-btn, .magic-run, .audit-run-btn, .lt-primary):is(:active, [data-m3-pressed="true"]):not(:disabled) {
+  filter: brightness(.94);
+}
 :is(.act-btn.primary, .recipe-bake-btn, .magic-run)[data-m3-pressed="true"]:not(:disabled) {
-  background-color: color-mix(in srgb, var(--on-primary) var(--state-pressed), var(--primary)); filter: none;
+  background-color: color-mix(in srgb, var(--on-primary) var(--state-pressed), var(--primary));
+  filter: none;
+}
+:is(
+  .gm-btn, .gm-status-chip, .gmeval-btn, .gmeval-pill, .gmeval-dak-btn,
+  .audit-preset-pill, .audit-chip-btn, .audit-rchip,
+  .qc-chip, .qc-btn, .ctd-btn, .lt-action, .ext-btn
+):is(:active, [data-m3-pressed="true"]):not(:disabled) {
+  filter: brightness(.95);
 }
 :is(.tool-btn, .et-btn, .icon-btn)[data-m3-pressed="true"]:not(:disabled) {
   background-color: color-mix(in srgb, var(--on-surface) var(--state-pressed), var(--surface-1));
 }
+:is(.nav-item, .nav-subitem)[data-m3-pressed="true"]:not(.on) {
+  background-color: color-mix(in srgb, var(--on-surface) var(--state-pressed), transparent);
+}
+.nav-item.on[data-m3-pressed="true"] {
+  background-color: color-mix(in srgb, var(--on-primary-container) var(--state-pressed), var(--primary-container));
+}
+.nav-subitem.on[data-m3-pressed="true"] {
+  background-color: color-mix(in srgb, var(--primary) var(--state-pressed), transparent);
+}
+:is(.allops-card, .home-tool-card, .ci-card, .ci-rec-cand)[data-m3-pressed="true"] {
+  background-color: color-mix(in srgb, var(--on-surface) var(--state-pressed), var(--surface-2));
+  box-shadow: none;
+}
 .home-tool-card:hover, .home-tool-card:hover .home-tool-icon { transform: none; }
-.home-hero > .op-head, .home-studio, .home-tool-card, .onekey-out > .onekey-card {
-  animation: none; /* No repeated carousel-like stagger when returning to work. */
+
+/* Unified component-level Telegram nonlinear GPU entrance (eliminates flash-in across all pages). */
+@keyframes tgSurfaceEnter {
+  from { opacity: 0; transform: translate3d(0, 7px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes tgCardPop {
+  from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.988); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes tgSubtleFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+html.spring-motion:not(.reduce-motion) :is(
+  .onekey-out > .onekey-card,
+  .onekey-banner,
+  .onekey-runbar,
+  .file-verdict,
+  .file-section,
+  .smart-cand-row,
+  .smart-branch,
+  .exhaust-row,
+  .mt575-chip,
+  .mt575-li,
+  .edu-card,
+  .rc-step,
+  .recipe-step,
+  .recipe-manual-notice,
+  .recipe-bake-hint,
+  .gm-card,
+  .gm-doc-card,
+  .gm-result-card,
+  .gm-edu-entry,
+  .gmeval-banner,
+  .gmeval-comp-item,
+  .audit-group-box,
+  .audit-recovered-item,
+  .audit-banner-warn,
+  .ctd-section,
+  .ctd-round-card,
+  .ctd-warn-banner,
+  .ci-rec-preview,
+  .ci-rec-block,
+  .ci-rec-cand,
+  .plugin-item,
+  .ext-card,
+  .ext-font-row,
+  .lt-card,
+  .uv-confus-box,
+  .uv-invisible-clean,
+  .uv-ids-entry,
+  .nv-node,
+  .nv-artifact,
+  .nv-errors,
+  .nv-insp-host:not([hidden]) > .nv-detail-head,
+  .nv-out-host:not([hidden]) > *,
+  .io-product-item,
+  .io-out-file-row,
+  .io-out-preview,
+  .product-item
+) {
+  animation: tgCardPop var(--motion-enter, 180ms) var(--tg-ease, cubic-bezier(.22, 1, .36, 1)) both;
+}
+html.spring-motion:not(.reduce-motion) :is(
+  .gm-section-body,
+  .gm-subpanel,
+  .uv-pane,
+  .qc-panel,
+  .qc-subbar,
+  .allops-section,
+  .allops-empty,
+  .ci-empty,
+  .lt-empty,
+  .recipe-empty,
+  .op-format-recovery:not([hidden]),
+  .nv-quick-connect
+) {
+  animation: tgSurfaceEnter var(--motion-enter, 180ms) var(--tg-ease, cubic-bezier(.22, 1, .36, 1)) both;
+}
+html.spring-motion:not(.reduce-motion) .nv-connect-reason:not([hidden]) {
+  animation: tgSubtleFade var(--motion-exit, 130ms) var(--tg-ease, cubic-bezier(.22, 1, .36, 1)) both;
 }
 .io-area[data-result-stale="true"] { border-style: dashed; }
 .op-feedback[data-state="stale"] { color: var(--on-surface-var); }
@@ -107,38 +360,82 @@ html.reduce-motion .control-indicator, html:not(.spring-motion) .control-indicat
   background-color: var(--surface-selection); transform: none;
 }
 @keyframes m3-status-turn { to { transform: rotate(360deg); } }
-.exp-dialog, .env-panel, .lang-menu { transform-origin: 50% 0; }
+.exp-dialog, .env-panel, .lang-menu, .op-search-panel { transform-origin: 50% 0; }
 [data-m3-surface] { animation: none !important; }
-/* Semantic interactive components share stable state layers, including new pages.
-   Do not animate size/position or override the transform owned by a viewer/slider. */
+
+/* Semantic interactive components share stable state layers.
+   Do not animate size/position or override transforms owned by viewers/sliders. */
 :where(button, [role="button"], [role="tab"], [role="menuitem"], summary,
   input:not([type="range"]), textarea, select, [contenteditable="true"]):not(.cm-content) {
-  transition: background-color var(--motion-state) var(--motion-ease-state),
-    color var(--motion-state) var(--motion-ease-state),
-    border-color var(--motion-state) var(--motion-ease-state),
-    box-shadow var(--motion-state) var(--motion-ease-state);
+  transition: background-color var(--motion-state) var(--tg-ease),
+    color var(--motion-state) var(--tg-ease),
+    border-color var(--motion-state) var(--tg-ease),
+    box-shadow var(--motion-state) var(--tg-ease);
 }
 html.reduce-motion :where(button, [role="button"], [role="tab"], [role="menuitem"], summary,
-  input, textarea, select, [contenteditable="true"]) { transition: none; }
-@keyframes exp-pop { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  input, textarea, select, [contenteditable="true"]) { transition: none !important; }
+@keyframes exp-pop { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes exp-pop-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(4px); } }
 @keyframes env-pop { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 
 @media (hover: hover) and (pointer: fine) {
-  .home-tool-card:hover { background-color: var(--surface-selection); }
+  .nav-item:hover:not(.on) {
+    background-color: color-mix(in srgb, var(--on-surface) var(--state-hover), transparent);
+  }
+  .nav-subitem:hover:not(.on) {
+    background-color: color-mix(in srgb, var(--on-surface) var(--state-hover), transparent);
+    color: var(--on-surface);
+  }
+  .allops-card:hover { background-color: var(--surface-2); box-shadow: none; }
+  .home-tool-card:hover { background-color: var(--surface-selection); box-shadow: none; }
+  .edu-example:hover { background-color: color-mix(in srgb, var(--primary) 4%, var(--surface)); }
   .op-data .io-actions > .io-chain:hover:not(:disabled) { background: var(--surface-2); color: var(--on-surface); }
 }
 @media (max-width: 600px) {
-  .op-config .op-params { padding: 16px; }
-  .edu-card { padding: 20px 16px; }
+  .op-config .op-params { padding: 14px; }
+  .edu-card, .edu-slot { padding: 18px 14px; }
   .home-tool-card .home-tool-icon { width: 32px; height: 32px; flex-basis: 32px; padding: 6px; }
   .home-tool-card { gap: 8px; }
   .home-tool-hint { font-size: 12px; }
 }
 html.reduce-motion .op-feedback .msym { animation: none !important; }
 html:not(.spring-motion) .op-feedback .msym { animation: none !important; }
-html.reduce-motion :is(.home-tool-card, .act-btn, .chip-btn, .btn, .recipe-bake-btn, .tool-btn, .et-btn) { transition: none !important; }
+html.reduce-motion :is(
+  .home-tool-card, .act-btn, .chip-btn, .btn, .recipe-bake-btn, .tool-btn, .et-btn,
+  .nav-item, .nav-subitem, .nav-caret, .allops-caret, .ds-caret, .rtoc-group-caret, .lt-chevron,
+  .allops-card, .gm-card, .gm-btn, .gm-status-chip, .edu-example, .qc-chip, .qc-btn, .ci-card, .ci-rec-cand, .ci-modal-img,
+  .lt-card, .lt-action, .lt-primary, .gmeval-pill, .gmeval-dak-btn, .gmeval-btn, .gmeval-domain-bar-card,
+  .ctd-btn, .audit-preset-pill, .audit-chip-btn, .audit-run-btn, .audit-rchip, .ext-btn,
+  .rtoc-panel, .rtoc-flash, .m3-segmented > button, .m3-segment-thumb
+),
+html:not(.spring-motion) :is(.nav-caret, .allops-caret, .ds-caret, .rtoc-group-caret, .lt-chevron) {
+  transition: none !important;
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-caret, .allops-caret, .ds-caret, .rtoc-group-caret, .lt-chevron,
+  .nav-item, .nav-subitem, .allops-card, .home-tool-card,
+  .act-btn, .gm-card, .gm-btn, .gm-status-chip, .edu-example, .m3-segmented > button, .m3-segment-thumb,
+  .qc-chip, .qc-btn, .ci-card, .ci-rec-cand, .ci-modal-img,
+  .lt-card, .lt-action, .lt-primary, .gmeval-pill, .gmeval-dak-btn, .gmeval-btn, .gmeval-domain-bar-card,
+  .ctd-btn, .audit-preset-pill, .audit-chip-btn, .audit-run-btn, .audit-rchip, .ext-btn,
+  .rtoc-panel, .rtoc-flash, .op-feedback .msym, .control-indicator,
+  .onekey-out > .onekey-card, .onekey-banner, .onekey-runbar, .file-verdict, .file-section,
+  .smart-cand-row, .smart-branch, .exhaust-row, .mt575-chip, .mt575-li,
+  .edu-card, .rc-step, .recipe-step, .recipe-manual-notice, .recipe-bake-hint, .recipe-empty,
+  .gm-doc-card, .gm-result-card, .gm-edu-entry, .gm-section-body, .gm-subpanel,
+  .gmeval-banner, .gmeval-comp-item, .audit-group-box, .audit-recovered-item, .audit-banner-warn,
+  .ctd-section, .ctd-round-card, .ctd-warn-banner, .ci-rec-preview, .ci-rec-block, .ci-empty,
+  .plugin-item, .ext-card, .ext-font-row, .lt-empty, .allops-section, .allops-empty,
+  .uv-pane, .uv-confus-box, .uv-invisible-clean, .uv-ids-entry, .qc-panel, .qc-subbar,
+  .op-format-recovery, .io-product-item, .io-out-file-row, .io-out-preview, .product-item,
+  .nv-node, .nv-quick-connect, .nv-artifact, .nv-errors, .nv-connect-reason,
+  .nv-insp-host > .nv-detail-head, .nv-out-host > * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
 @media (forced-colors: active) {
   .io-area[data-result-stale="true"] { border-color: CanvasText; }
-  [data-m3-pressed="true"] { outline: 2px solid Highlight; }
+  [data-m3-pressed="true"], [data-seg-pressed="true"] { outline: 2px solid Highlight; }
 }

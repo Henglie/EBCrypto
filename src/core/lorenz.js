@@ -338,6 +338,10 @@ function lorenzProcess(text, params = {}) {
 
 register({
   id: "lorenz",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"],
   cat: "classic",
   name: "Lorenz SZ40/42 密码附件",
   desc: "德国二战 Lorenz SZ40/42a/42b：χ/ψ/μ 十二轮、ITA2 五单位异或、KH/ZMUG/BREAM 图案",

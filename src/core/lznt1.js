@@ -247,6 +247,10 @@ function lznt1Run(text, p) {
 
 register({
   id: "lznt1",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:analysis","data:bytes"],
   family: "lz",
   familyLabel: "LZNT1",
   cat: "archive",

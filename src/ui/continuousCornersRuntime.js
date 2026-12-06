@@ -429,8 +429,19 @@ function snapshot(node, style, width, height) {
   };
 }
 
+const CC_SKIP_MATCH = '.m3-segment-thumb, .m3-segmented, .switch, button, [role="tab"], [role="button"], input[type="range"], input[type="checkbox"], [data-cc-skip]:not([data-cc-skip="0"]):not([data-cc-skip="false"]), [data-cc-animating]:not([data-cc-animating="0"]):not([data-cc-animating="false"]), [data-continuous-corners="off"], [data-continuous-corners="circle"]';
+const CC_SKIP_ANCESTOR = '.m3-segment-thumb, .m3-segmented, .switch, button, [role="tab"], [role="button"], [data-cc-skip="1"], [data-cc-skip=""], [data-cc-animating="1"], [data-cc-animating=""], [data-continuous-corners="off"], [data-continuous-corners="circle"]';
+
+function isCcSkipped(node) {
+  const el = node?.nodeType === 1 ? node : node?.parentElement;
+  if (!el || el.nodeType !== 1) return false;
+  if (el.matches?.(CC_SKIP_MATCH)) return true;
+  if (el.closest?.(CC_SKIP_ANCESTOR)) return true;
+  return false;
+}
+
 function skipReason(node, paint) {
-  if (node.closest('[data-continuous-corners="off"], [data-continuous-corners="circle"]')) return 'opt-out';
+  if (isCcSkipped(node)) return 'opt-out';
   if (node.namespaceURI !== 'http://www.w3.org/1999/xhtml') return 'non-html';
   const menuAction = node.matches('#btnRepo, #btnTheme') && node.closest('.topbar-actions.actions-open');
   if (!menuAction && node.matches(CIRCLES) && Math.abs(paint.width - paint.height) < .5) return 'circle';
@@ -473,8 +484,21 @@ function setupContinuousCorners(options = {}) {
   const media = win.matchMedia('(forced-colors: active)');
   const selectOpen = win.CSS?.supports('selector(select:open)');
   const metrics = { frames: 0, measured: 0, drawn: 0, cacheHits: 0, radiusChecks: 0, selectProbes: 0 };
-  let frame = 0, discoveryTimer = 0, disposed = false, prune = false, flushing = false;
-  const schedule = () => { if (!disposed && !frame) frame = win.requestAnimationFrame(flush); };
+  let frame = 0, discoveryTimer = 0, disposed = false, prune = false, flushing = false, waitingForSpring = false;
+  const springBusy = () => !!win.HLSpring?.isRunning?.();
+  const deferUntilSpringIdle = () => {
+    if (waitingForSpring || disposed) return;
+    waitingForSpring = true;
+    win.HLSpring.onIdle(() => {
+      waitingForSpring = false;
+      if (!disposed && (dirty.size || scans.size || prune)) schedule();
+    });
+  };
+  const schedule = () => {
+    if (disposed) return;
+    if (springBusy()) { deferUntilSpringIdle(); return; }
+    if (!frame) frame = win.requestAnimationFrame(() => flush(false));
+  };
   const inRoot = node => node.isConnected && (root.nodeType === 9 || root === node || root.contains(node));
   const isCmInternal = node => {
     const el = node?.nodeType === 1 ? node : node?.parentElement;
@@ -499,32 +523,51 @@ function setupContinuousCorners(options = {}) {
     state.applied = false; state.key = ''; rememberStyle(state);
   };
   const mark = node => {
-    if (!node || node.nodeType !== 1) return;
+    if (!node || node.nodeType !== 1 || isCcSkipped(node)) return;
     const state = states.get(node);
     if (state?.visible) { dirty.add(state); schedule(); }
   };
   const resize = new win.ResizeObserver(entries => {
     for (const entry of entries) {
+      if (isCcSkipped(entry.target)) continue;
       const state = states.get(entry.target);
       if (!state) continue;
       const box = entry.borderBoxSize?.[0];
-      if (box) state.box = { inline: box.inlineSize, block: box.blockSize };
+      const nextBox = box ? { inline: box.inlineSize, block: box.blockSize } : null;
+      const prevBox = state.box;
+      if (nextBox) state.box = nextBox;
+      // Avoid redundant re-measurement on initial ResizeObserver delivery when
+      // the element was already measured and painted at the exact same size.
+      if (state.applied && state.source && nextBox &&
+          Math.abs(nextBox.inline - state.source.width) < 0.5 &&
+          Math.abs(nextBox.block - state.source.height) < 0.5 &&
+          (!prevBox || (Math.abs(nextBox.inline - prevBox.inline) < 0.5 && Math.abs(nextBox.block - prevBox.block) < 0.5))) {
+        continue;
+      }
       mark(entry.target);
     }
   });
   const intersection = new win.IntersectionObserver(entries => {
     for (const entry of entries) {
+      if (isCcSkipped(entry.target)) continue;
       const state = states.get(entry.target);
       if (!state) continue;
       rememberBounds(state, entry.boundingClientRect);
+      const wasVisible = state.visible;
       state.visible = entry.isIntersecting;
-      if (state.visible) { visible.add(state); resize.observe(state.node); dirty.add(state); }
-      else { visible.delete(state); resize.unobserve(state.node); moving.delete(state); }
+      if (state.visible) {
+        visible.add(state);
+        resize.observe(state.node);
+        // Only mark dirty when newly entering viewport or not yet painted.
+        if (!wasVisible || !state.applied) dirty.add(state);
+      } else {
+        visible.delete(state); resize.unobserve(state.node); moving.delete(state);
+      }
     }
-    if (dirty.size) flush();
+    if (dirty.size) flush(false);
   }, { rootMargin: '160px' });
   function track(node) {
-    if (isCmInternal(node)) return;
+    if (isCmInternal(node) || isCcSkipped(node)) return;
     const existing = states.get(node);
     if (existing) {
       if (!existing.visible) {
@@ -553,15 +596,17 @@ function setupContinuousCorners(options = {}) {
     }
   }
   function scan(node) {
+    if (isCcSkipped(node)) return;
     if (node.nodeType === 1 && node.matches(CANDIDATES)) track(node);
     for (const child of node.querySelectorAll?.(CANDIDATES) || []) track(child);
   }
   function affected(node, discover = true) {
     if (!node || node.nodeType !== 1) return;
-    if (isCmInternal(node)) return;
+    if (isCmInternal(node) || isCcSkipped(node)) return;
     if (discover) scans.add(node);
     for (const state of visible) if (state.node === node || node.contains(state.node)) { state.box = null; dirty.add(state); }
     for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+      if (isCcSkipped(parent)) continue;
       const state = states.get(parent); if (state?.visible) dirty.add(state);
     }
     schedule();
@@ -569,30 +614,48 @@ function setupContinuousCorners(options = {}) {
   const mutation = new win.MutationObserver(records => {
     for (const record of records) {
       if (isCmInternal(record.target)) continue;
+      if (isCcSkipped(record.target)) {
+        // If a previously tracked node dynamically opts out (e.g. data-cc-skip / data-cc-animating),
+        // release its SVG paint cleanly without dirtying ancestors or flushing animated peers.
+        const skippedState = states.get(record.target);
+        if (skippedState) {
+          restore(skippedState);
+          intersection.unobserve(skippedState.node);
+          resize.unobserve(skippedState.node);
+          states.delete(skippedState.node);
+          visible.delete(skippedState);
+          dirty.delete(skippedState);
+          moving.delete(skippedState);
+        }
+        continue;
+      }
       if (record.type === 'attributes') {
         const state = states.get(record.target);
         if (record.attributeName === 'style') {
           const current = record.target.getAttribute('style') || '';
           if (state && state.expectedStyle === current) continue;
-          // Compositor-only fades/transforms do not change corner paint or size.
+          // Compositor-only fades/transforms/containment do not change corner paint or size.
           // Sampling them used to rediscover the entire workspace every frame.
-          const paintStyle = value => (value || '').replace(/(?:^|;)\s*(?:transform|translate|scale|rotate|opacity|will-change)\s*:[^;]*(?=;|$)/gi, '').replace(/^\s*;|;\s*$/g, '').trim();
+          const paintStyle = value => (value || '').replace(/(?:^|;)\s*(?:transform|translate|scale|rotate|opacity|will-change|contain)\s*:[^;]*(?=;|$)/gi, '').replace(/^\s*;|;\s*$/g, '').trim();
           if (paintStyle(record.oldValue) === paintStyle(current)) {
             if (state) state.expectedStyle = current;
             continue;
           }
         }
-        affected(record.target, !['data-m3-pressed', 'data-result-stale', 'aria-selected', 'aria-pressed', 'aria-expanded', 'value', 'checked'].includes(record.attributeName));
+        affected(record.target, !['data-m3-pressed', 'data-seg-pressed', 'data-result-stale', 'aria-selected', 'aria-pressed', 'aria-expanded', 'value', 'checked'].includes(record.attributeName));
       } else {
-        for (const node of record.addedNodes) if (node.nodeType === 1) scans.add(node);
+        let added = false;
+        for (const node of record.addedNodes) {
+          if (node.nodeType === 1 && !isCcSkipped(node)) { scans.add(node); added = true; }
+        }
         if (record.removedNodes.length) prune = true;
-        mark(record.target);
+        if (added || record.removedNodes.length) mark(record.target);
       }
     }
     if (!dirty.size && !scans.size && !prune) return;
     // MutationObserver checkpoints run before the browser paints newly inserted
-    // nodes. Complete discovery and paint here, never defer a new box to IO/RAF.
-    flush();
+    // nodes. Complete discovery and paint here unless a spring animation is in flight.
+    flush(false);
   });
   function cached(paint) {
     const key = JSON.stringify(paint);
@@ -628,8 +691,13 @@ function setupContinuousCorners(options = {}) {
     if (selectMetrics.size > 32) selectMetrics.delete(selectMetrics.keys().next().value);
     return result;
   }
-  function flush() {
+  function flush(force = true) {
     if (disposed || flushing) return;
+    if (!force && springBusy()) {
+      if (frame) { win.cancelAnimationFrame(frame); frame = 0; }
+      deferUntilSpringIdle();
+      return;
+    }
     flushing = true;
     try {
     if (frame) win.cancelAnimationFrame(frame); frame = 0;
@@ -653,9 +721,8 @@ function setupContinuousCorners(options = {}) {
       if (now > deadline || !state.node.getAnimations().some(a => a.playState === 'running' && /radius|width|height/.test(a.transitionProperty || ''))) moving.delete(state);
       else dirty.add(state);
     }
-    // Releasing appearance during source sampling can dismiss an OS picker.
-    // Repaint that shell on its next input/change/blur/keyboard event instead.
-    const batch = [...dirty].filter(s => s.visible && inRoot(s.node) && !(selectOpen && s.node.tagName === 'SELECT' && s.node.matches(':open'))); dirty.clear();
+    // Never redraw SVGs mid-frame for elements that have opted out or are animating.
+    const batch = [...dirty].filter(s => s.visible && inRoot(s.node) && !isCcSkipped(s.node) && !(selectOpen && s.node.tagName === 'SELECT' && s.node.matches(':open'))); dirty.clear();
     if (media.matches) { for (const state of batch) { restore(state); state.reason = 'forced-colors'; } return; }
     // Three batched phases: release source paint, read every source, write SVGs.
     // Keeping the filtered transition list during measurement prevents a new
@@ -720,12 +787,13 @@ function setupContinuousCorners(options = {}) {
   const handlers = [];
   const listen = (target, event, callback) => { target.addEventListener(event, callback, { capture: true, passive: true }); handlers.push([target, event, callback]); };
   const interaction = event => {
-    if (isCmInternal(event.target)) return;
+    if (isCmInternal(event.target) || isCcSkipped(event.target)) return;
     const target = event.target, related = event.relatedTarget;
     // Hover/focus change only the two branches below their common ancestor.
     // A relatedTarget such as #workspace must never invalidate all of its cards.
     if (['pointerover', 'pointerout', 'focusin', 'focusout'].includes(event.type)) {
       for (const [start, other] of [[target, related], [related, target]]) {
+        if (isCcSkipped(start)) continue;
         let scope = null;
         for (let node = start; node?.nodeType === 1 && !node.contains(other); node = node.parentElement) {
           mark(node); if (!scope && states.has(node)) scope = node;
@@ -742,17 +810,12 @@ function setupContinuousCorners(options = {}) {
     // Checked controls commonly paint a sibling (.switch input + .track).
     // Focus/hover state layers may also belong to the immediate wrapper.
     const parent = event.target?.parentElement;
-    if (parent && parent !== doc.body && parent !== doc.documentElement) affected(parent, false);
+    if (parent && parent !== doc.body && parent !== doc.documentElement && !isCcSkipped(parent)) affected(parent, false);
   };
   for (const event of ['pointerover', 'pointerout', 'pointerdown', 'pointerup', 'pointercancel', 'focusin', 'focusout', 'input', 'change', 'keydown', 'keyup', 'toggle']) listen(doc, event, interaction);
-  listen(doc, 'transitionrun', event => {
-    if (!/radius|width|height/.test(event.propertyName)) return;
-    const state = states.get(event.target);
-    if (state?.visible) { moving.set(state, win.performance.now() + 2500); mark(state.node); }
-  });
-  // The last RAF can still sample an intermediate radius. Completion and
-  // cancellation need one final source read even when no animation is running.
-  const transitionFinished = event => { if (/radius|width|height/.test(event.propertyName)) mark(event.target); };
+  // Skip per-frame SVG regeneration during active CSS geometry transitions;
+  // only refresh cleanly on transitionend/transitioncancel for non-skipped boxes.
+  const transitionFinished = event => { if (/radius|width|height/.test(event.propertyName) && !isCcSkipped(event.target)) mark(event.target); };
   listen(doc, 'transitionend', transitionFinished);
   listen(doc, 'transitioncancel', transitionFinished);
   listen(win, 'resize', () => {
@@ -781,7 +844,7 @@ function setupContinuousCorners(options = {}) {
         if (nearViewport(state.bounds)) { state.visible = true; visible.add(state); resize.observe(state.node); dirty.add(state); }
       }
     }
-    if (dirty.size) flush();
+    if (dirty.size) flush(false);
   });
   listen(doc, 'load', event => { if (event.target.tagName === 'LINK') affected(doc.documentElement); });
   const mediaChange = () => {
@@ -793,7 +856,7 @@ function setupContinuousCorners(options = {}) {
   const api = {
     mode: 'svg',
     refresh(node = root) { if (node.nodeType === 9) affected(doc.documentElement); else affected(node); },
-    flush,
+    flush: () => flush(true),
     inspect(node) { const s = states.get(node); return s ? { applied: s.applied, visible: s.visible, reason: s.reason, source: s.source } : null; },
     stats() {
       const reasons = {}; let applied = 0;
@@ -810,7 +873,7 @@ function setupContinuousCorners(options = {}) {
     },
   };
   INSTANCES.set(root, api);
-  mutation.observe(root, { childList: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'style', 'hidden', 'open', 'disabled', 'checked', 'value', 'min', 'max', 'multiple', 'size', 'aria-selected', 'aria-pressed', 'aria-expanded', 'data-m3-pressed', 'data-result-stale', 'data-theme', 'data-palette', 'data-continuous-corners', 'dir'] });
+  mutation.observe(root, { childList: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'style', 'hidden', 'open', 'disabled', 'checked', 'value', 'min', 'max', 'multiple', 'size', 'aria-selected', 'aria-pressed', 'aria-expanded', 'data-m3-pressed', 'data-result-stale', 'data-theme', 'data-palette', 'data-continuous-corners', 'data-cc-skip', 'data-cc-animating', 'dir'] });
   if (root.nodeType !== 9) {
     // A scoped renderer still consumes inherited theme tokens and direction.
     const ancestors = { attributes: true, attributeOldValue: true, attributeFilter: ['class', 'style', 'data-theme', 'data-palette', 'dir'] };

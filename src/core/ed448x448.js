@@ -302,6 +302,10 @@ function rawBytesOf(p) {
 
 register({
   id: "ed448Sign",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"sign"},
+  tags: ["domain:cryptography","purpose:authenticity","data:bytes"],
   acceptsBytes: true,
   family: "ed448", familyLabel: "sign",
   cat: "asym",
@@ -351,6 +355,10 @@ register({
 
 register({
   id: "ed448Verify",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"verify"},
+  tags: ["domain:cryptography","purpose:verification","data:bytes"],
   acceptsBytes: true,
   family: "ed448", familyLabel: "verify",
   cat: "asym",
@@ -392,6 +400,10 @@ register({
 
 register({
   id: "x448KeyGen",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"generateKeyPair"},
+  tags: ["domain:cryptography","purpose:key-generation","data:file"],
   family: "x448", familyLabel: "keygen",
   cat: "asym",
   name: "X448 密钥生成",
@@ -423,6 +435,10 @@ register({
 
 register({
   id: "x448Shared",
+  metadataVersion: 1,
+  actionKind: "derive",
+  actionVerbs: {"run":"derive"},
+  tags: ["domain:cryptography","purpose:key-agreement","data:text"],
   family: "x448", familyLabel: "shared",
   cat: "asym",
   name: "X448 共享密钥",

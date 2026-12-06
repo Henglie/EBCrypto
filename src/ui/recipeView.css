@@ -4,43 +4,75 @@
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
-  padding: var(--sp-2) 0;
+  padding: 0;
 }
 
-/* 页头：标题/说明 + 右上角快捷键入口 */
-.recipe-head {
+/* 紧凑页头：标题 + 切换滑块紧贴单行排布 + 右侧无边框快捷键入口 */
+.recipe-view > .recipe-head {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--sp-3);
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
 }
-.recipe-head-main { min-width: 0; }
-.recipe-help-btn {
+.recipe-head-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.recipe-head .op-title {
+  flex: 0 0 auto;
+  font-size: var(--fs-xl, 22px);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  gap: 6px;
+}
+.recipe-head .op-desc {
+  margin: 0;
+  font-size: var(--fs-xs, 12px);
+  line-height: 1.35;
+  color: var(--on-surface-var);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.recipe-head .recipe-help-btn {
+  margin-inline-start: auto;
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-1);
-  padding: var(--sp-2) var(--sp-3);
-  font-size: var(--fs-sm);
+  gap: 5px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: var(--fs-xs, 12px);
+  font-weight: 500;
   color: var(--on-surface-var);
-  background: var(--surface-1);
-  border: 1px solid var(--outline-var);
-  border-radius: var(--r-full, 999px);
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-sm);
   cursor: pointer;
   white-space: nowrap;
+  transition: background var(--dur-short) var(--ease), color var(--dur-short) var(--ease);
 }
-.recipe-help-btn:hover { color: var(--primary); border-color: var(--primary); background: var(--surface-2); }
-.recipe-help-btn .msym { font-size: 18px; }
+.recipe-head .recipe-help-btn:hover { color: var(--on-surface); background: var(--surface-2); }
+.recipe-head .recipe-help-btn .msym { font-size: 16px; }
 
-/* 工具条：按构建 / 执行 / 编辑 / 管理分行 */
-.recipe-bar {
+/* 工具条：无边框 tonal 容器，减少多余轮廓线 */
+.recipe-view .recipe-bar {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: var(--sp-2);
   padding: var(--sp-3);
   background: var(--surface-1);
-  border: 1px solid var(--outline-var);
+  border: 0;
   border-radius: var(--r-lg);
 }
 .recipe-bar-row {
@@ -52,7 +84,7 @@
 }
 .recipe-bar-row + .recipe-bar-row {
   padding-top: var(--sp-2);
-  border-top: 1px solid var(--outline-var);
+  border-top: 1px solid var(--line-subtle, color-mix(in srgb, var(--outline-var) 55%, transparent));
 }
 .recipe-bar-label {
   flex: 0 0 auto;
@@ -65,21 +97,21 @@
 .recipe-preset-picker {
   flex: 1 1 180px;
   min-width: 160px;
-  padding: var(--sp-2) var(--sp-3);  /* select 左右 padding 令牌化 */
   font-size: var(--fs-sm);
   color: var(--on-surface);
-  background: var(--field-bg);
-  border: 1px solid var(--outline);
+  background-color: var(--field-bg);
+  border: 1px solid var(--outline-var);
   border-radius: var(--r-md);
   cursor: pointer;
 }
-/* 输入/select 统一 focus 态（2px primary outline，对齐 app.css 统一化规范） */
+/* 输入/select 统一 focus 态 */
 .recipe-preset-picker:focus,
-.recipe-param input[type="text"]:focus,
-.recipe-param input[type="number"]:focus,
-.recipe-param select:focus {
-  outline: 2px solid var(--primary);
-  outline-offset: -1px;
+.recipe-param > input[type="text"]:focus,
+.recipe-param > input[type="number"]:focus,
+.recipe-param > select:focus {
+  border-color: var(--primary);
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 22%, transparent);
 }
 
 /* 可搜索 op 添加器（combobox，替代旧分类下拉；桌面/触摸通用，非拖动入口） */
@@ -90,12 +122,13 @@
 }
 .recipe-op-search-input {
   width: 100%;
+  height: 38px;
   box-sizing: border-box;
-  padding: var(--sp-2) var(--sp-3);
+  padding: 0 12px;
   font-size: var(--fs-sm);
   color: var(--on-surface);
   background: var(--field-bg);
-  border: 1px solid var(--outline);
+  border: 1px solid var(--outline-var);
   border-radius: var(--r-md);
 }
 .recipe-op-search-input:focus {
@@ -139,19 +172,20 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.recipe-clear-btn {
+.recipe-view .recipe-clear-btn {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-1);
-  padding: var(--sp-2) var(--sp-3);
+  min-height: 32px;
+  padding: 5px 10px;
   font-size: var(--fs-sm);
   color: var(--on-surface);
   background: var(--surface-2);
-  border: 1px solid var(--outline);
-  border-radius: var(--r-md);
+  border: 0;
+  border-radius: var(--r-sm);
   cursor: pointer;
 }
-.recipe-clear-btn:hover { background: var(--surface-3); }
+.recipe-view .recipe-clear-btn:hover { background: var(--surface-3); }
 
 /* 手动执行按钮「执行！（Bake！）」——M3 filled 主色按钮，致敬 CyberChef */
 .recipe-bake-btn {
@@ -164,7 +198,7 @@
   color: var(--on-primary);
   background: var(--primary);
   border: none;
-  border-radius: var(--r-full, 999px);
+  border-radius: var(--r-md);
   cursor: pointer;
   transition: background var(--dur-short) var(--ease), box-shadow var(--dur-short) var(--ease);
 }
@@ -262,29 +296,29 @@
   color: var(--primary);
   padding: 2px 0;  /* 箭头微垂直间距 2px，--sp-* 最小 4px，保留 */
 }
-.recipe-arrow .msym { font-size: 20px; }
+.recipe-arrow .msym { font-size: 18px; }
 
-/* 节点卡 */
-.recipe-node {
+/* 节点卡：无外边框 tonal 卡片，减少线框堆叠 */
+.recipe-view .recipe-node {
   --result-edge: var(--primary);
-  --result-tint: 32%;
-  --result-mid-tint: 14%;
+  --result-tint: 22%;
+  --result-mid-tint: 9%;
   background-color: var(--surface-1);
   background-image: linear-gradient(to left,
     color-mix(in srgb, var(--result-edge) var(--result-tint), transparent) 0%,
-    color-mix(in srgb, var(--result-edge) var(--result-mid-tint), transparent) 30%,
-    transparent 80%);
-  border: 1px solid color-mix(in srgb, var(--result-edge) 28%, var(--outline-var));
+    color-mix(in srgb, var(--result-edge) var(--result-mid-tint), transparent) 28%,
+    transparent 72%);
+  border: 0;
   border-radius: var(--r-md);
   padding: var(--sp-3);
 }
-.recipe-node.error {
+.recipe-view .recipe-node.error {
   --result-edge: var(--error);
   background-image: linear-gradient(to left,
     color-mix(in srgb, var(--result-edge) var(--result-tint) , transparent) 0%,
-    color-mix(in srgb, var(--result-edge) var(--result-mid-tint), transparent) 30%,
-    transparent 80%);
-  border: 1px solid color-mix(in srgb, var(--result-edge) 38%, var(--outline-var));
+    color-mix(in srgb, var(--result-edge) var(--result-mid-tint), transparent) 28%,
+    transparent 72%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--error) 45%, transparent);
   color: var(--error);
   padding: var(--sp-3);
 }
@@ -314,7 +348,7 @@
   font-weight: 700;
   color: var(--on-primary);
   background: var(--primary);
-  border-radius: var(--r-full);
+  border-radius: 50%;
 }
 .recipe-node-name {
   flex: 1 1 auto;
@@ -327,11 +361,10 @@
   color: var(--on-surface);
 }
 .recipe-node-dir {
-  padding: var(--sp-1) var(--sp-2);
   font-size: var(--fs-xs);
   color: var(--on-surface);
-  background: var(--field-bg);
-  border: 1px solid var(--outline);
+  background-color: var(--field-bg);
+  border: 1px solid var(--outline-var);
   border-radius: var(--r-sm);
   cursor: pointer;
 }
@@ -359,34 +392,119 @@
 .recipe-mini-btn.danger:hover { background: color-mix(in srgb, var(--error) 14%, transparent); color: var(--error); }
 .recipe-mini-btn .msym { font-size: 18px; }
 
-/* 节点参数 */
+/* 节点参数：统一对齐 CSS Grid + 顶部标签堆叠，编辑型参数全宽占整行 */
 .recipe-node-params {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
+  gap: 10px 12px;
+  align-items: end;
   margin-top: var(--sp-2);
   padding-top: var(--sp-2);
-  border-top: 1px dashed var(--outline-var);
+  border-top: 1px solid var(--line-subtle, color-mix(in srgb, var(--outline-var) 55%, transparent));
 }
 .recipe-param {
   display: flex;
-  align-items: center;
-  gap: var(--sp-2);  /* 参数行内间距令牌化（8px） */
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
   font-size: var(--fs-sm);
   color: var(--on-surface-var);
 }
-.recipe-param label { white-space: nowrap; }
-.recipe-param input[type="text"],
-.recipe-param input[type="number"],
-.recipe-param select {
-  padding: var(--sp-1) var(--sp-2);  /* 输入框上下 padding 令牌化 */
+.recipe-param > label:not(.switch) {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.35;
   font-size: var(--fs-sm);
-  color: var(--on-surface);
-  background: var(--field-bg);
-  border: 1px solid var(--outline);
-  border-radius: var(--r-sm);
 }
-.recipe-param input[type="number"] { width: 80px; }
+.recipe-param.has-param-editor,
+.recipe-param.param-big,
+.recipe-param:has(> .param-bigbox, > .exp-wrap) {
+  grid-column: 1 / -1;
+}
+.recipe-param.has-param-editor.has-param-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+}
+.recipe-param:has(> .switch) {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  align-self: center;
+  min-height: 32px;
+}
+.recipe-param:has(> .switch) > label:not(.switch) {
+  flex: 1;
+  min-width: 0;
+}
+.recipe-param > input[type="text"],
+.recipe-param > input[type="number"],
+.recipe-param > select,
+.recipe-param .stepper .stepper-inp,
+.recipe-param .stepper .stepper-btn {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  min-height: 36px;
+  font-size: var(--fs-sm);
+  box-sizing: border-box;
+}
+.recipe-param .stepper { width: 100%; min-width: 0; }
+.recipe-param .stepper .stepper-btn { width: 36px; flex: none; }
+.recipe-param > input[type="text"],
+.recipe-param > input[type="number"] {
+  padding: 0 10px;
+  color: var(--on-surface);
+  background-color: var(--field-bg);
+  border: 1px solid var(--outline-var);
+  border-radius: var(--r-md);
+}
+.recipe-param > select {
+  color: var(--on-surface);
+  background-color: var(--field-bg);
+  border: 1px solid var(--outline-var);
+  border-radius: var(--r-md);
+}
+.recipe-param .param-editor :is(input:not([type="file"])) {
+  height: 34px;
+  min-height: 34px;
+  padding: 0 10px;
+  font-size: var(--fs-sm);
+}
+
+/* 配方链输入/输出区完全复用 opWorkbench.css 通用无边框贴边 .op-data / .io-editor-frame 体系，
+   仅保留单步预览折叠区与窄屏兼容微调。 */
+.recipe-workbench .op-data .io-pane-tools .tool-btn,
+.recipe-workbench .et-toolbar .et-btn {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+}
+.recipe-workbench .recipe-step-inspector .io-editor-frame {
+  margin-top: 8px;
+}
+@media (pointer: coarse) {
+  .recipe-param .param-editor :is(input:not([type="file"])) {
+    height: 42px;
+    min-height: 42px;
+  }
+  .recipe-workbench .op-data .io-pane-tools .tool-btn,
+  .recipe-workbench .et-toolbar .et-btn {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .recipe-workbench .op-data .io-pane-tools .tool-btn .msym,
+  .recipe-workbench .et-toolbar .et-btn .msym {
+    font-size: 18px;
+  }
+}
 
 /* 每步结果 */
 .recipe-steps {
@@ -418,18 +536,19 @@
 
 /* ============ 窄屏（<860px 与全站断点对齐）：工具条收窄 / 节点头换行 / 参数单列 ============ */
 @media (max-width: 860px) {
-  .recipe-head { gap: var(--sp-2); }
-  .recipe-help-btn { padding: var(--sp-1) var(--sp-2); }
-  .recipe-bar { padding: var(--sp-2); gap: var(--sp-1); }
+  .recipe-head-row { gap: 8px; }
+  .recipe-head .recipe-help-btn { padding: 0 8px; }
+  .recipe-view .recipe-bar { padding: var(--sp-2); gap: var(--sp-1); }
   .recipe-bar-label { flex-basis: 100%; min-width: 0; }
   .recipe-preset-picker { flex: 1 1 100%; min-width: 0; }
   .recipe-op-search { flex: 1 1 100%; min-width: 0; }
   .recipe-node-head { flex-wrap: wrap; row-gap: var(--sp-1); }
   .recipe-node-name { flex: 1 1 100%; }
   .recipe-node-ctrl { margin-inline-start: auto; }
-  .recipe-param { flex: 1 1 100%; }
-  .recipe-param label { white-space: normal; }
   .recipe-io { min-height: 100px; }
+}
+@media (max-width: 480px) {
+  .recipe-param.has-param-editor.has-param-head { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ============ 低高窗口（<640px 高）：输入区降高 ============ */
@@ -445,20 +564,20 @@
 }
 
 /* P0-3：配方参数补齐 textarea / image / datalist / 长文本展开 */
-.recipe-param.param-big { width: 100%; min-width: 0; flex-wrap: wrap; }
-.recipe-param .param-bigbox { width: min(560px, 100%); }
+.recipe-param.param-big { width: 100%; min-width: 0; }
+.recipe-param .param-bigbox { width: 100%; min-width: 0; }
 .recipe-param textarea.recipe-param-ta {
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
   resize: vertical;
   font-family: var(--mono);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   color: var(--on-surface);
   background: var(--field-bg);
-  border: 1px solid var(--outline);
-  border-radius: var(--r-sm);
-  padding: var(--sp-1) var(--sp-2);
+  border: 1px solid var(--outline-var);
+  border-radius: var(--r-md);
+  padding: 8px 10px;
 }
 .recipe-param textarea.recipe-param-ta:focus { outline: 2px solid var(--primary); outline-offset: -1px; }
 .recipe-param-img-preview {
@@ -502,7 +621,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: var(--fs-xs);
 }
 .recipe-magic-preview {
   display: block;
@@ -511,15 +630,92 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--on-surface-var);
 }
 
-/* ---- 视图切换滑块：流式视图 / 节点视图（MT810） ---- */
-.recipe-view-switch { align-items: center; }
-.recipe-view-switch button { display: inline-flex; align-items: center; gap: 6px; }
-.recipe-view-switch .msym { width: 18px; height: 18px; font-size: 18px; line-height: 1; pointer-events: none; }
+/* ---- 视图切换滑块：紧贴标题单行排布 + 节点模式近全面板布局 ---- */
+.recipe-head .dir-seg.recipe-view-switch,
+.recipe-head .dir-seg.recipe-view-switch.m3-segmented,
+.nv-route-title .dir-seg.recipe-view-switch,
+.nv-route-title .dir-seg.recipe-view-switch.m3-segmented {
+  --segment-height: 28px;
+  align-items: center;
+  margin: 0;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  box-shadow: none;
+  flex: 0 0 auto;
+}
+.recipe-view-switch > button,
+.dir-seg.recipe-view-switch.m3-segmented > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: var(--fs-xs, 12px);
+  border-radius: var(--r-sm);
+}
+.recipe-view-switch .msym {
+  width: 15px;
+  height: 15px;
+  font-size: 15px;
+  line-height: 1;
+  pointer-events: none;
+}
 .recipe-node-pane { display: none; }
-.recipe-view.node-mode > :not(.recipe-head):not(.recipe-view-switch):not(.recipe-node-pane) { display: none !important; }
-.recipe-view.node-mode > .recipe-node-pane { display: block; height: 100%; min-height: 60vh; }
+
+.workspace.ws-node-mode {
+  padding: 6px 8px 8px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.recipe-view.node-mode {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  max-width: none;
+  height: calc(100dvh - var(--topbar-height, 48px) - 24px);
+  min-height: 420px;
+  padding: 0;
+  margin: 0;
+}
+.workspace.ws-node-mode > .recipe-view.node-mode {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+}
+.recipe-view.node-mode > :not(.recipe-head):not(.recipe-node-pane) { display: none !important; }
+.recipe-view.node-mode > .recipe-head {
+  flex: 0 0 auto;
+  padding-inline: 2px;
+}
+.recipe-view.node-mode > .recipe-head .op-desc { display: none; }
+.recipe-view.node-mode > .recipe-node-pane {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+.recipe-node-pane > .nv-app { flex: 1 1 auto; min-height: 0; height: 100%; }
+@media (max-width: 860px) {
+  .recipe-view.node-mode { height: calc(100dvh - var(--topbar-height, 48px) - 20px); }
+}
+@media (max-width: 600px) {
+  .recipe-head-row { flex-wrap: wrap; gap: 6px 8px; }
+  .recipe-head .op-desc { white-space: normal; }
+  .recipe-head .recipe-help-btn > span:last-child { display: none; }
+  .recipe-head .recipe-help-btn { width: 30px; padding: 0; justify-content: center; }
+}
 .recipe-node-err { color: var(--error, Mark); padding: 12px; }

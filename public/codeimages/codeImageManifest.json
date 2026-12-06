@@ -1,6 +1,6 @@
 {
   "note": "图形编码对照表，人肉对照解码用。另 4 张 .svg（polybius/tapcode/adfgx/adfgvx）为本项目自制，补古典密码常用对照表缺口。",
-  "count": 255,
+  "count": 258,
   "images": [
     {
       "id": "25paircolorcode",
@@ -3038,10 +3038,11 @@
         "棍码"
       ],
       "cat": "symbol",
-      "file": "codeimages/scoutstickclassic.svg",
-      "w": 1120,
-      "h": 1052,
-      "lineart": true
+      "file": "codeimages/source-symbols/scout-stick/classic-chart.png",
+      "w": 628,
+      "h": 294,
+      "lineart": false,
+      "thumbnail": "codeimages/source-symbols/scout-stick/classic-chart.png"
     },
     {
       "id": "scoutsticksamurai",
@@ -3054,10 +3055,56 @@
         "横竖互换变体"
       ],
       "cat": "symbol",
-      "file": "codeimages/scoutsticksamurai.svg",
-      "w": 1120,
-      "h": 1052,
-      "lineart": true
+      "file": "codeimages/source-symbols/scout-stick/samurai-chart.png",
+      "w": 628,
+      "h": 566,
+      "lineart": false,
+      "thumbnail": "codeimages/source-symbols/scout-stick/samurai-chart.png"
+    },
+    {
+      "id": "pigpen-source-original",
+      "en": "pigpen source alphabet",
+      "cn": "猪圈经典字母表（原站截图）",
+      "alias": [
+        "pigpen",
+        "dCode original"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-symbols/pigpen/source-alphabet.png",
+      "w": 351,
+      "h": 153,
+      "lineart": false,
+      "thumbnail": "codeimages/source-symbols/pigpen/source-alphabet.png"
+    },
+    {
+      "id": "dancingmen-source-complete",
+      "en": "dancingMen source alphabet",
+      "cn": "跳舞小人补全字母表（原站截图）",
+      "alias": [
+        "dancingMen",
+        "dCode original"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-symbols/dancing-men/source-alphabet.png",
+      "w": 310,
+      "h": 161,
+      "lineart": false,
+      "thumbnail": "codeimages/source-symbols/dancing-men/source-alphabet.png"
+    },
+    {
+      "id": "semaphore-source-front",
+      "en": "semaphore source alphabet",
+      "cn": "旗语正面字母表（原站截图）",
+      "alias": [
+        "semaphore",
+        "dCode original"
+      ],
+      "cat": "flag",
+      "file": "codeimages/source-symbols/semaphore/source-alphabet.png",
+      "w": 329,
+      "h": 392,
+      "lineart": false,
+      "thumbnail": "codeimages/source-symbols/semaphore/source-alphabet.png"
     }
   ]
 }

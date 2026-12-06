@@ -66,8 +66,8 @@ export default {
     what: "PBKDF2 — a password-based key derivation function that hashes a weak password + salt many times over, stretching it into a key of a specified length.",
     principle:
       "PBKDF2 (Password-Based Key Derivation Function 2, RFC 2898/8018) iterates using a pseudo-random function PRF (usually HMAC-SHA-256):\n\n" +
-      "$$DK = T_1 \\| T_2 \\| \\cdots \\| T_{dkLen/hLen}$$\n" +
-      "where each block $T_i = F(\\text{Password}, \\text{Salt}, c, i)$, and $F$'s iteration is $U_1 = \\text{PRF}(P, S \\| i)$, $U_2 = \\text{PRF}(P, U_1)$, …, $U_c = \\text{PRF}(P, U_{c-1})$, with the final $T_i = U_1 \\oplus U_2 \\oplus \\cdots \\oplus U_c$.\n\n" +
+      "$$\\mathrm{DK} = \\mathrm{Trunc}_{\\mathrm{dkLen}}\\bigl(T_1 \\| T_2 \\| \\cdots \\| T_{\\lceil \\mathrm{dkLen}/\\mathrm{hLen} \\rceil}\\bigr)$$\n" +
+      "where each block $T_i = F(\\text{Password}, \\text{Salt}, c, i)$, and $F$'s iteration is $U_1 = \\text{PRF}(P, S \\| \\mathrm{INT}_{32\\text{BE}}(i))$, $U_2 = \\text{PRF}(P, U_1)$, …, $U_c = \\text{PRF}(P, U_{c-1})$, with the final $T_i = U_1 \\oplus U_2 \\oplus \\cdots \\oplus U_c$.\n\n" +
       "The larger the iteration count c, the slower brute-forcing becomes and the higher the security (typically 10 thousand to 100 thousand). This tool uses the native WebCrypto subtle.deriveBits implementation.",
     usage: "Enter the password (UTF-8) in the input box; for parameters, salt is the salt value, saltFormat picks the format (utf8/hex/base64), iterations is the iteration count (default 1000), keyLen is the output byte length (default 32), and hash picks the hash algorithm (SHA-1/256/384/512). Output is a hex string.",
     examples: [
@@ -89,15 +89,15 @@ export default {
     what: "HKDF — an HMAC-based key derivation function that extracts and refines a piece of input keying material (IKM) then expands it into a key of a specified length.",
     principle:
       "HKDF (HMAC-based Key Derivation Function, RFC 5869) has two steps:\n\n" +
-      "Extract: apply one HMAC over the IKM using the salt, yielding a fixed-length pseudo-random key PRK: $PRK = \\text{HMAC}(\\text{salt}, \\text{IKM})$. When salt is empty, an all-zero string is used.\n\n" +
-      "Expand: use PRK and an info context string to iteratively generate key blocks of the required length: $OKM = T(1) \\| T(2) \\| \\cdots$, where $T(0)$ is empty and $T(i) = \\text{HMAC}(PRK, T(i-1) \\| \\text{info} \\| i)$.\n\n" +
+      "Extract: apply one HMAC over the IKM using the salt, yielding a fixed-length pseudo-random key PRK: $\\mathrm{PRK} = \\text{HMAC}(\\text{salt}, \\text{IKM})$. When salt is empty, an all-zero string is used.\n\n" +
+      "Expand: use PRK and an info context string to iteratively generate key blocks of the required length: $\\mathrm{OKM} = T(1) \\| T(2) \\| \\cdots$ (truncated to target length), where $T(0)$ is empty and $T(i) = \\text{HMAC}(\\mathrm{PRK}, T(i-1) \\| \\text{info} \\| i)$.\n\n" +
       "This tool uses the native WebCrypto subtle.deriveBits implementation; IKM / salt / info all support the utf8/hex/base64 formats.",
     usage: "Enter the IKM (input keying material) in the input box; for parameters, ikmFormat picks the IKM format, salt/saltFormat set the salt (may be empty), info/infoFormat set the context (may be empty), keyLen is the output byte length (default 32), and hash picks the hash algorithm. Output is a hex string.",
     examples: [
       { in: "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b", param: "ikmFormat=hex, salt=000102030405060708090a0b0c, saltFormat=hex, info=f0f1f2f3f4f5f6f7f8f9, infoFormat=hex, keyLen=42, hash=SHA-256", out: "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865", desc: "RFC 5869 test case 1 (HKDF-SHA256)" },
     ],
     formulas: [
-      { tex: "PRK = \\text{HMAC}(\\text{salt},\\,\\text{IKM}),\\quad T(i) = \\text{HMAC}(PRK,\\,T(i{-}1)\\|\\text{info}\\|i)", caption: "HKDF's extract + expand two steps" },
+      { tex: "\\mathrm{PRK} = \\text{HMAC}(\\text{salt},\\,\\text{IKM}),\\quad T(i) = \\text{HMAC}(\\mathrm{PRK},\\,T(i{-}1)\\|\\text{info}\\|i)", caption: "HKDF's extract + expand two steps" },
     ],
     tips: [
       "HKDF suits scenarios where the IKM already has enough entropy (e.g. a DH shared secret); it does not rely on iteration for brute-force resistance.",
@@ -113,8 +113,8 @@ export default {
     principle:
       "MD2 processing flow:\n\n" +
       "1. Padding: pad the message to a multiple of 16 bytes, appending i bytes each of value i (i = 16 - len%16, always 1..16).\n\n" +
-      "2. Checksum: update a 16-byte checksum block by block, with each byte `checksum[j] ^= S[msg[off+j] ^ L]`, where L is the previous round's checksum value and S is the 256-byte pi permutation table.\n\n" +
-      "3. Main loop: a 48-byte state X; for each 16-byte block (including the appended checksum block), do 18 rounds of updates: `X[j] ^= S[t]` (t is the previous round's ending value), and after each round `t = (t + round) & 0xff`.\n\n" +
+      "2. Checksum: update a 16-byte checksum block by block, starting with L = 0 and computing `L = checksum[j] ^= S[msg[off+j] ^ L]` for each byte (updating L to the new checksum[j] every byte), where S is the 256-byte pi permutation table.\n\n" +
+      "3. Main loop: a 48-byte state X; for each 16-byte block (including the appended checksum block), reset t = 0 then run 18 rounds (round=0..17): update every byte via `t = X[j] ^= S[t]` (j=0..47), and after each round update `t = (t + round) & 0xff`.\n\n" +
       "Finally take the first 16 bytes of X as the 128-bit digest. WebCrypto does not support MD2, so this tool is a pure-JS implementation verified against the RFC 1319 appendix.",
     usage: "Enter text in the input box, click run to output the 128-bit (32-hex) digest. One-way and irreversible, no parameters.",
     examples: [

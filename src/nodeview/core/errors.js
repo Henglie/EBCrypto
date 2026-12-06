@@ -1,11 +1,4 @@
-/*
- * errors.js — 节点图内核错误码与错误对象（T951 候选，无 DOM）。
- *
- * 契约：任何拒绝都必须带「机器可读错误码 + 人话信息 + 定位路径」，
- * 不许只抛字符串，也不许吞掉（调用方永远能在 result.errors / thrown.code 里拿到）。
- *
- * 定位路径写法：nodes[2].params.key / edges[4].to.port / viewport.k
- */
+/* Native node workspace module. Graph execution, editing and persistence use explicit contracts. */
 
 export const ERROR_CODES = Object.freeze({
   // ---- 结构（图格式 v1）----

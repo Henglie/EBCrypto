@@ -19,6 +19,7 @@
  * 供「密钥+密文一键尝试」复用高层 API（makeAes / aesEncrypt / desEncrypt / rc4 / xorCrypt）。
  */
 import { register } from "./registry.js";
+import { CIPHER_BYTE_PRESENTATION } from "./cipherBytePresentation.js";
 import { finishBytesDecode } from "./bytesIo.js";
 import { bytesToBits as _bytesToBitsStd, bitsToBytes as _bitsToBytesStd } from "./bitsource.js";
 import { randomBytes as randBytes } from "./randSource.js"; // 统一随机源（默认档 system 逐字节零回归）
@@ -1208,6 +1209,7 @@ register({
 });
 register({
   id: "des",
+  ioPresentation: CIPHER_BYTE_PRESENTATION,
   metadataVersion: 1,
   actionKind: "cipher",
   actionVerbs: {"encode":"encrypt","decode":"decrypt"},
@@ -1219,6 +1221,7 @@ register({
 });
 register({
   id: "des3",
+  ioPresentation: CIPHER_BYTE_PRESENTATION,
   metadataVersion: 1,
   actionKind: "cipher",
   actionVerbs: {"encode":"encrypt","decode":"decrypt"},

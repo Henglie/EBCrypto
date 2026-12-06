@@ -78,6 +78,8 @@ export function resultsToJson(run) {
       error: r.error ?? null,
       omitted: Array.isArray(r.omitted) ? r.omitted : [],
       budget: r.budget ?? { usedBytes: 0, usedFiles: 0 },
+      ...(r.bytes instanceof Uint8Array ? { bytes: { encoding: 'hex', value: Array.from(r.bytes, byte => byte.toString(16).padStart(2, '0')).join('') } } : {}),
+      ...(Object.prototype.hasOwnProperty.call(r, 'json') ? { json: structuredClone(r.json) } : {}),
       files: meta,
     });
   }

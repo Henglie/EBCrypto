@@ -6,7 +6,7 @@ export default {
     what: "曰唱：风之暇想（fzxx）的作品，把一段文字压缩加密后，映射成一串中文拟声字（啊嘶呼呀嗞…），前缀「唱：」。",
     principle:
       "本质是「压缩 + 加密 + 换皮」三步。\n\n" +
-      "编码：原文先 deflate 压缩 → 用口令经 $PBKDF2\\text{-}SHA256$（10 万次迭代）派生出 AES-GCM-256 密钥 → 加密（随机 8 字节 salt + 12 字节 iv）→ 帧 `salt||iv||密文` 转标准 Base64 → 再把 Base64 的 65 个字符（A-Z a-z 0-9 + / =）逐个映射成一个中文拟声字 → 加前缀「唱：」（唱 + 全角冒号）。\n\n" +
+      "编码：原文先 deflate 压缩 → 用口令经 $\\text{PBKDF2-SHA256}$（10 万次迭代）派生出 AES-GCM-256 密钥 → 加密（随机 8 字节 salt + 12 字节 iv）→ 帧 `salt||iv||密文` 转标准 Base64 → 再把 Base64 的 65 个字符（A-Z a-z 0-9 + / =）逐个映射成一个中文拟声字 → 加前缀「唱：」（唱 + 全角冒号）。\n\n" +
       "口令默认 `YueChang`（留空即用默认）。因含随机 salt/iv，同一明文每次密文都不同，靠 AES-GCM 认证标签保证完整性。",
     usage: "编码：输入文本，可选填口令（留空用默认 YueChang），输出「唱：…」拟声字串。解码：粘拟声字串，口令须与加密时一致。",
     examples: [
@@ -20,7 +20,7 @@ export default {
   moyue: {
     what: "魔曰：SheepChef 的 Abracadabra 中文版移植，把文字加密后伪装成一段仿文言文（或纯字符替换串），要密钥才能解。",
     principle:
-      "上游是完整加密管线：$UNISHOX2/GZIP$ 压缩 → $AES\\text{-}256\\text{-}CTR$ → 梅森旋转（MersenneTwister）随机 → 旋转字表大字典替换 → Luhn 校验位。\n\n" +
+      "上游是完整加密管线：$\\text{UNISHOX2}/\\text{GZIP}$ 压缩 → $\\text{AES-256-CTR}$ → 梅森旋转（MersenneTwister）随机 → 旋转字表大字典替换 → Luhn 校验位。\n\n" +
       "两种模式：文言仿真（classical，默认，输出像文言文，可带标点/骈文/逻辑风格选项）和传统（traditional，纯字符替换串，无文风）。两模式密文互不兼容，交叉解码会报错，解码失败会自动回退另一模式再试。\n\n" +
       "默认密钥 `ABRACADABRA`。encode 含随机数（以 Date.now() 播种），同一明文每次密文不同，但 decode 恒定可还原；密钥错抛「解码失败」。",
     usage: "选模式（文言仿真/传统）、填密钥（默认 ABRACADABRA）。文言仿真下还可调随机程度(0-100)、是否加标点、骈文、逻辑优先。解码密钥须一致。",
@@ -52,8 +52,8 @@ export default {
     what: "想曰 XiangYue 解密：把中文/Emoji/零宽/日文/韩文/象形字密文解回原文，是重加密体系（加密方向见同族「想曰 加密」）。",
     principle:
       "密文先按字符类型自动识别是哪套映射（中文/Emoji/零宽字符/日文/韩文/象形），反查回 Base64，再自动侦测两种密文格式：\n\n" +
-      "format1：seed(16) + ChaCha20-Poly1305 密文，主密钥用 $Argon2id$（t=2, m=64MiB, p=1）派生，再 HKDF-SHA512 派生各子密钥 → ChaCha20-Poly1305 → AES-CTR → zlib 解压。\n\n" +
-      "format2：salt(16)+nonce(12)+密文，$PBKDF2\\text{-}SHA256$（50 万次）派生，HKDF-SHA256 → ChaCha20-Poly1305 → AES-CTR → zlib。\n\n" +
+      "format1：seed(16) + ChaCha20-Poly1305 密文，主密钥用 $\\text{Argon2id}$（t=2, m=64MiB, p=1）派生，再 HKDF-SHA512 派生各子密钥 → ChaCha20-Poly1305 → AES-CTR → zlib 解压。\n\n" +
+      "format2：salt(16)+nonce(12)+密文，$\\text{PBKDF2-SHA256}$（50 万次）派生，HKDF-SHA256 → ChaCha20-Poly1305 → AES-CTR → zlib。\n\n" +
       "内置默认口令 `a184f7b849ffed24d266a30298c72ef2f5ad040db73bf37151fac767630728`。原始反编译源只有解密函数，加密方向为本项目按解密链严格逆推实现（format1 的 Argon2id 派生较慢，约数秒）。",
     usage: "粘想曰密文（各种映射自动识别），口令默认内置。可勾「附带识别信息」看识别到的映射类型和格式。仅解密。",
     examples: [
@@ -68,7 +68,7 @@ export default {
     what: "想曰加密方向：把明文加密成想曰密文——中文/日文/韩文/象形/Emoji/零宽/Base64 七种外观任选，输出可被「想曰」解密自动识别还原。",
     principle:
       "解密链的严格反向：明文 UTF-8 → zlib deflate → AES-CTR → ChaCha20-Poly1305 → 组包 → Base64 → 按所选映射表输出对应外观的密文字符。\n\n" +
-      "format2：salt(16)+nonce(12)+密文，$PBKDF2\\text{-}SHA256$（50 万次）派生密钥，约 0.3 秒；format1：seed(16) 开头，$Argon2id$ 64MiB 派生，单次约数秒。\n\n" +
+      "format2：salt(16)+nonce(12)+密文，$\\text{PBKDF2-SHA256}$（50 万次）派生密钥，约 0.3 秒；format1：seed(16) 开头，$\\text{Argon2id}$ 64MiB 派生，单次约数秒。\n\n" +
       "默认口令与解密侧同源内置；解密须用同一口令。",
     usage: "输入明文，选密文格式（默认 format2）与外观（默认中文），点转换得纯密文。复制密文到「想曰」解密即可还原（口令一致）。",
     examples: [
@@ -98,7 +98,7 @@ export default {
   dctWatermark: {
     what: "DCT 盲水印：把文本嵌进图片的 DCT 频域，肉眼几乎看不出来，提取时不需要原图（真盲），是 CTF 盲水印常见题型。",
     principle:
-      "对图像做 8×8 分块的二维 $DCT\\text{-}II$（离散余弦变换），把每块转到频域。\n\n" +
+      "对图像做 8×8 分块的二维 $\\text{DCT-II}$（离散余弦变换），把每块转到频域。\n\n" +
       "用 QIM（量化索引调制）嵌 bit：把中频系数量化到奇/偶 bin —— $q=\\text{round}(F/Q)$，调 q 的奇偶匹配要嵌的 bit，$F'=q\\cdot Q$；提取时 $b=\\text{round}(F'/Q) \\bmod 2$。默认在 4 个 $u+v=5$ 的中频系数上冗余嵌同一 bit，提取时多数投票，抗 IDCT 取整噪声。\n\n" +
       "payload = 32 位长度头 + UTF-8 字节。中频系数避开 DC（显痕）和高频（脆弱）。提取必须用和嵌入相同的强度 Q 和通道。",
     usage: "嵌入方向：给图 + 文本，输出带水印 PNG。提取方向：只给图，输出文本。参数：强度 Q（16-40，越大越鲁棒越显痕）、嵌入通道（默认 B）。提取须与嵌入的 Q/通道一致。",
@@ -178,7 +178,7 @@ export default {
       "2. EAN-13：12 位输入自动补 mod-10 校验位；13 位输入先验校验位；护条（两侧加长条）按 BWIPP includetext 的几何延伸\n" +
       "3. DataMatrix：任意文本（含中文）经 ECC 200 Reed-Solomon 纠错编成模块矩阵，方形从 10×10 起自动扩档\n\n" +
       "产物 PNG 含静区（quiet zone）：1D 默认 10-11 模块、DM 默认 2 模块——静区不足是扫码失败最常见原因。",
-    usage: "输入条码内容，选符号（auto/code128/ean13/upca/code39/itf14/datamatrix/pdf417/azteccode）。Code128 仅接受可打印 ASCII；EAN-13/UPC-A/ITF-14 仅数字并自动补/验校验位；Code39 限 0-9 A-Z 与 - . 空格 $ / + %；DataMatrix/PDF417/Aztec 收任意文本。输出 PNG 下载 + 报告（模块宽/码字序列/校验位）。生成后可用「扫码」功能读回对拍。",
+    usage: "输入条码内容，选符号（auto/code128/ean13/upca/code39/itf14/datamatrix/pdf417/azteccode）。Code128 仅接受可打印 ASCII；EAN-13/UPC-A/ITF-14 仅数字并自动补/验校验位；Code39 限 0-9 A-Z 与 `- . 空格 $ / + %`；DataMatrix/PDF417/Aztec 收任意文本。输出 PNG 下载 + 报告（模块宽/码字序列/校验位）。生成后可用「扫码」功能读回对拍。",
     examples: [
       { in: "EBCTF{barcode_not_qr}", param: "sym=code128", out: "barcode_code128.png + 码字序列与校验字符" },
       { in: "211234567890", param: "sym=auto", out: "自动补校验位 0 → barcode_ean13.png" },
@@ -233,11 +233,11 @@ export default {
     principle:
       "核心是 EksBlowfishSetup（昂贵的密钥调度）：\n\n" +
       "1. 初始化 Blowfish 状态（π 常量）→ 用 salt + password 做 ExpandKey\n" +
-      "2. 循环 $2^{cost}$ 次：交替 ExpandKey(0, password) 和 ExpandKey(0, salt)——cost 越大越慢\n" +
+      "2. 循环 $2^{\\text{cost}}$ 次：交替 ExpandKey(0, password) 和 ExpandKey(0, salt)——cost 越大越慢\n" +
       "3. 反复加密魔术串 `OrpheanBeholderScryDoubt`（24 字节）64 轮\n" +
       "4. 取密文前 23 字节，用 bcrypt 变体 Radix-64（字母表 `./A-Za-z0-9`）编码\n\n" +
       "输出标准 modular crypt 格式：`$2b$<cost>$<22位salt><31位hash>`。bcrypt 只对 password 前 72 字节生效（含结尾 NUL）。",
-    usage: "生成模式：输入口令，设 cost（4-31，默认 10）、盐（留空随机）、版本前缀（$2b$/$2a$/$2y$）。校验模式：输入口令 + 待校验的 $2b$... 串，输出匹配/不匹配。",
+    usage: "生成模式：输入口令，设 cost（4-31，默认 10）、盐（留空随机）、版本前缀（`$2b$`/`$2a$`/`$2y$`）。校验模式：输入口令 + 待校验的 `$2b$...` 串，输出匹配/不匹配。",
     examples: [
       { in: "password", param: "mode=hash cost=10", out: "$2b$10$...（60 字符）", desc: "盐随机则每次不同" },
     ],
@@ -268,7 +268,7 @@ export default {
     what: "EVP_BytesToKey：OpenSSL 从口令派生 key 和 IV 的老算法，`openssl enc -k` 用的就是它。CTF 里遇到 OpenSSL 加密的密文常需要它还原密钥。",
     principle:
       "迭代哈希拼接：\n\n" +
-      "$D_1 = \\text{Hash}(pass \\| salt)$，$D_i = \\text{Hash}(D_{i-1} \\| pass \\| salt)$。\n\n" +
+      "$D_1 = \\text{Hash}(\\text{pass} \\| \\text{salt})$，$D_i = \\text{Hash}(D_{i-1} \\| \\text{pass} \\| \\text{salt})$。\n\n" +
       "count > 1 时每块再哈希 count-1 次。把 $D_1, D_2, \\dots$ 拼接到长度 ≥ keyLen + ivLen，前 keyLen 字节当 key，紧接着 ivLen 字节当 IV。\n\n" +
       "默认哈希 MD5、count=1，这是 OpenSSL 历史默认（现已不推荐，但大量旧密文仍用）。",
     usage: "输入口令，填盐（8 字节 hex，可空）、key 字节数（如 AES-256 填 32）、iv 字节数（CBC 填 16）、迭代次数（默认 1）、哈希（MD5/SHA-1/SHA-256）。输出 Key 和 IV 的 hex。",
@@ -301,7 +301,7 @@ export default {
     what: "Alberti 圆盘密码：1467 年 Alberti 发明的多表替换鼻祖，两个同心圆盘（外盘明文、内盘密文），转动内盘就换一套替换表。",
     principle:
       "外盘刻标准 26 字母 A-Z，内盘刻一个 26 字母混合表（cipher alphabet）。\n\n" +
-      "加密：字母在外盘定位到索引 i → 取内盘 $[(i + shift) \\bmod 26]$；解密反查。每处理 period 个字母，累计偏移 $shift \\mathrel{+}= periodicShift$——这就是「转动内盘」，让同一明文字母在不同位置映射到不同密文，是多表替换。periodicShift=0 时退化为单表。",
+      "加密：字母在外盘定位到索引 i → 取内盘 $[(i + \\text{shift}) \\bmod 26]$；解密反查。每处理 period 个字母，累计偏移 $\\text{shift} \\mathrel{+}= \\text{periodicShift}$——这就是「转动内盘」，让同一明文字母在不同位置映射到不同密文，是多表替换。periodicShift=0 时退化为单表。",
     usage: "参数：内盘 26 字母混合表（默认 QWERTZUIOPASDFGHJKLYXCVBNM）、初始偏移、周期转动步数（0=单表）、每几个字母转一次。非字母原样保留。",
     examples: [
       { in: "HELLO", param: "内盘默认表 QWERTZUIOPASDFGHJKLYXCVBNM，initialShift=0，periodicShift=0（转动=0 即单表）", out: "ITSSG", desc: "本工具是「密钥字母表+周期移位」变体，没有 dCode 经典盘式的 stabilis/mobilis+increment 概念，官方例不可直接复现", run: { dir: "encode", params: {"cipherAlphabet": "QWERTZUIOPASDFGHJKLYXCVBNM", "initialShift": 0, "periodicShift": 0} } },
@@ -353,7 +353,7 @@ export default {
     principle:
       "54 张牌：1-52 普通牌，53=大王(A)，54=小王(B)。每输出一个密钥流值前，牌堆演化四步：\n\n" +
       "1. 大王下移 1 位\n2. 小王下移 2 位\n3. Triple cut：以两王为界交换首尾两段\n4. Count cut：按底牌值把顶部若干张移到底牌之上\n\n" +
-      "然后看顶牌值 n，取第 n+1 张的牌值当密钥流（王牌跳过重跑），映射到 1-26。加密：明文字母(1-26) + 密钥流 $\\bmod\ 26$；解密：减。可用 keyword 预先排牌。",
+      "然后看顶牌值 n，取第 n+1 张的牌值当密钥流（王牌跳过重跑），映射到 1-26。加密：明文字母(1-26) + 密钥流 $\\bmod 26$；解密：减。可用 keyword 预先排牌。",
     usage: "可选填 keyword 密钥（预排牌堆，留空用默认牌序）。编码/解码只处理字母，非字母忽略。",
     examples: [
       { in: "AAAAAAAAAA", param: "keyword 留空", out: "EXKYIZSGEH", desc: "Schneier 官方向量" },
@@ -432,7 +432,7 @@ export default {
     what: "VarInt (LEB128)：Protobuf 用的变长整数编码，小整数占字节少。支持无符号和 ZigZag 有符号。用 BigInt 支持大数。",
     principle:
       "无符号 LEB128（ULEB128）：每字节最高位是 continuation（1=还有后续，0=结束），低 7 位是数据，小端序（低位字节在前）。\n\n" +
-      "有符号用 ZigZag 先变换再 ULEB128：$n \\to (n \\ll 1) \\oplus (n \\gg 63)$，把小的负数也映射成小的正数（0→0, -1→1, 1→2, -2→3…），避免负数变成一大串字节。\n\n" +
+      "有符号用 ZigZag 先变换再 ULEB128（任意精度定义 $n \\ge 0 \\mapsto 2n,\\; n < 0 \\mapsto -2n-1$，64 位补码下等价于 $n \\mapsto (n \\ll 1) \\oplus (n \\gg 63)$），把小的负数也映射成小的正数（0→0, -1→1, 1→2, -2→3…），避免负数变成一大串字节。\n\n" +
       "解码反过来：先 ULEB128 拆字节，有符号再 ZigZag 还原。",
     usage: "编码：输入十进制整数，勾选是否 ZigZag 有符号，输出 hex 字节。解码：输入 hex，按同样的有符号设置还原整数。",
     examples: [

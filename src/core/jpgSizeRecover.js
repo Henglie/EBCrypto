@@ -508,7 +508,11 @@ function tamperHeight(jpeg, fakeH) {
 // ============ register ============
 
 register({
-  id: "jpgSizeRecover", family: "jpeg", familyLabel: "sizerecover", cat: "image", name: "JPEG 宽高修复",
+  id: "jpgSizeRecover",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"recover"},
+  tags: ["domain:analysis","data:image"], family: "jpeg", familyLabel: "sizerecover", cat: "image", name: "JPEG 宽高修复",
   desc: "基线 JPEG 数 MCU 反推真实高度（SOF 无校验和，熵解码扫描数据数块即得；CTF 改高度藏图的 JPEG 版）+ 手动强制宽高，输出修复后 base64",
   params: [
     { key: "mode", label: "模式", type: "select", default: "auto",

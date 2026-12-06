@@ -2,9 +2,9 @@
 export default {
   aes: {
     what: "AES (Advanced Encryption Standard): today's most widely used symmetric cipher — key length 128/192/256 bits, supporting ECB/CBC/CFB/OFB/CTR/GCM modes.",
-    principle: "AES is a block cipher that splits plaintext into 16-byte (128-bit) blocks, each transformed over 10/12/14 rounds (for 128/192/256-bit keys). Each round has 4 steps: SubBytes (S-box byte substitution), ShiftRows (row shifting), MixColumns (column mixing, $GF(2^{8})$ matrix multiplication), AddRoundKey (round key XOR). ECB mode encrypts each block independently (identical plaintext → identical ciphertext, insecure); CBC/CFB/OFB/CTR use an IV (initialization vector) to chain block dependencies. GCM mode runs on native WebCrypto acceleration.",
+    principle: "AES is a block cipher that splits plaintext into 16-byte (128-bit) blocks, each transformed over 10/12/14 rounds (for 128/192/256-bit keys). Each round has 4 steps: SubBytes (S-box byte substitution), ShiftRows (row shifting), MixColumns (column mixing, $\\mathrm{GF}(2^{8})$ matrix multiplication, omitted in the final round), AddRoundKey (round key XOR). ECB mode encrypts each block independently (identical plaintext → identical ciphertext, insecure); CBC/CFB/OFB/CTR use an IV (initialization vector) to chain block dependencies. GCM mode runs on native WebCrypto acceleration.",
     formulas: [
-      { tex: "\\text{State}' = \\text{AddRoundKey}(\\text{MixColumns}(\\text{ShiftRows}(\\text{SubBytes}(\\text{State}))), K_r)", caption: "AES per-round four-step transform" },
+      { tex: "\\text{State}' = \\text{AddRoundKey}(\\text{MixColumns}(\\text{ShiftRows}(\\text{SubBytes}(\\text{State}))), K_r)", caption: "AES per-round four-step transform (MixColumns omitted in the final round)" },
     ],
     usage: "Enter plaintext (encode) or ciphertext (decode) in the input box. Params: choose mode (ECB/CBC/...), key (16/24/32 bytes), key encoding, ciphertext encoding. ECB needs no IV; other modes require one.",
     examples: [
@@ -13,7 +13,7 @@ export default {
     tips: [
       "ECB mode encrypts identical plaintext blocks identically — an encrypted image still shows its outline (the classic ECB penguin), so CTF challenges can identify ECB this way.",
       "Key length must be 16/24/32 bytes or it errors — a hex-encoded 32-char key = 16 bytes.",
-      "CBC mode needs an IV (usually 16 zero bytes or random); a wrong IV garbles output but the first block may be partly correct.",
+      "CBC mode needs an IV (usually 16 zero bytes or random); a wrong IV garbles only the first block, while blocks from the second onward still decrypt cleanly.",
     ],
     aka: ["AES", "Rijndael", "Advanced Encryption Standard", "FIPS 197", "高级加密标准", "AES-128", "AES-256", "AES-GCM", "AES-CBC", "对称加密"],
   },

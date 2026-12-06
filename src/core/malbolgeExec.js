@@ -169,7 +169,12 @@ function assemble(normalized) {
 
 /* ---- 注册（run 型单向） ---- */
 register({
-  id: "malbolgeExec", cat: "esolang", name: "Malbolge 执行",
+  id: "malbolgeExec",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"run"},
+  tags: ["domain:computation"],
+  actionModes: [{"when":{"mode":"normalize"},"verbs":{"run":"convert"}},{"when":{"mode":"assemble"},"actionKind":"codec","verbs":{"run":"encode"}}], cat: "esolang", name: "Malbolge 执行",
   family: "malbolge", familyLabel: "run",
   verbatimInput: true,
   desc: "Malbolge 解释器（Ben Olmstead 1998 三进制虚机）：执行程序输出结果，附 normalize/assemble 规范形转换；步数上限护栏防死循环，EOF 读 59048",

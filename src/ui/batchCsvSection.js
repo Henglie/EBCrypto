@@ -23,6 +23,8 @@
  */
 import { BATCH_TASK_OPS, BATCH_TASK_LIMITS } from '../core/batchTaskContract.js';
 import { operationMetadata, operationAction, operationActionLabelKey } from '../core/operationMetadata.js';
+import { createNumberStepper } from './sharedControls.js';
+import { animateFeedback, enterSurface } from './expressiveMotion.js';
 
 const FB = {
   title: 'CSV 批量任务',
@@ -101,6 +103,7 @@ export function schemaForOp(op) {
   for (const p of params) {
     if (!p || typeof p.key !== 'string') continue;
     const col = { key: 'param.' + p.key, type: 'text', note: p.label || '' };
+    if (p.uiHidden && op.fieldsMode === 'slots' && op.fields?.some(field => field.mirrorParam === p.key)) col.template = false;
     if (p.default !== undefined) { col.default = p.default; col.sample = p.default; }
     if (p.type === 'number' || p.type === 'int' || p.type === 'float') col.type = 'number';
     else if (p.type === 'bool' || p.type === 'boolean') col.type = 'bool';
@@ -120,6 +123,13 @@ export function schemaForOp(op) {
   for (const f of fields) {
     if (!f || typeof f.key !== 'string') continue;
     columns.push({ key: 'field.' + f.key, type: 'text', note: f.label || '结构化输入' });
+    if (op.fieldsMode === 'slots' && f.accepts?.includes('bytes')) {
+      const kinds = [...(f.accepts.includes('text') ? ['text'] : []), 'bytes', 'file'];
+      columns.push({ key: 'fieldKind.' + f.key, type: 'enum', options: kinds, sample: kinds[0],
+        note: 'text: literal text; bytes: encoded value; file: selected relative path' });
+      columns.push({ key: 'fieldEncoding.' + f.key, type: 'text', sample: '',
+        note: 'For bytes: hex / base64 / utf8. For file: leave empty.' });
+    }
   }
   // Explicit CSV input may provide secrets; templates never carry their values.
   const sensitiveKeys = params.filter(p => p && p.sensitive === true).map(p => p.key);
@@ -199,8 +209,16 @@ export function batchCsvSection(ctx = {}) {
   const btnCsv = el('button', { type: 'button', text: t('csv'), disabled: '' });
   const btnJson = el('button', { type: 'button', text: t('json'), disabled: '' });
   const btnZip = el('button', { type: 'button', text: t('zip'), disabled: '' });
-  const timeoutInput = el('input', { type: 'number', min: '1', max: '3600', step: '1', value: '60', class: 'bp-csv-timeout', 'aria-label': t('timeout') });
-  const timeoutLabel = el('label', { class: 'bp-sub bp-csv-timeout-label' }, el('span', { text: t('timeout') }), timeoutInput);
+  const timeoutStepper = createNumberStepper({
+    min: 1,
+    max: 3600,
+    step: 1,
+    value: '60',
+    inputClassName: 'bp-csv-timeout',
+    ariaLabel: t('timeout'),
+  });
+  const timeoutInput = timeoutStepper.input;
+  const timeoutLabel = el('label', { class: 'bp-sub bp-csv-timeout-label' }, el('span', { text: t('timeout') }), timeoutStepper.wrap);
 
   root.append(
     hint,
@@ -210,11 +228,18 @@ export function batchCsvSection(ctx = {}) {
     status, errBox, rowBox, csvInput, filesInput, dirInput,
   );
 
+  function setStatus(msg) {
+    if (status.textContent !== msg) {
+      status.textContent = msg;
+      if (msg) animateFeedback(status);
+    }
+  }
   function renderList(box, lines, more) {
     box.textContent = '';
     const max = 10;
     for (let i = 0; i < Math.min(lines.length, max); i++) box.append(el('div', { class: 'bp-err', text: lines[i] }));
     if (lines.length > max) box.append(el('div', { class: 'bp-err', text: t(more, lines.length - max) }));
+    if (lines.length > 0) enterSurface(box, 4, { duration: 150 });
   }
   function renderErrors(errors) {
     const lines = [];
@@ -237,6 +262,7 @@ export function batchCsvSection(ctx = {}) {
     const names = [...fileMap.keys()];
     const shown = names.slice(0, 6).join('、');
     fileStatus.textContent = t('filesInfo', fileMap.size, fileBytes) + '：' + shown + (names.length > 6 ? ' ' + t('filesMore', names.length - 6) : '');
+    animateFeedback(fileStatus);
   }
 
   function setBusy(v) {
@@ -268,7 +294,7 @@ export function batchCsvSection(ctx = {}) {
     }
     parsed = { ...r, name: csvName };
     run = null;
-    status.textContent = summaryText();
+    setStatus(summaryText());
     renderErrors(r.errors);
     renderRunRows();
     setBusy(busy);
@@ -307,10 +333,10 @@ export function batchCsvSection(ctx = {}) {
     try {
       const tpl = c.buildTemplate(schema);
       c.download(new TextEncoder().encode(tpl.csv), op.id + '-batch-template.csv', 'text/csv');
-      status.textContent = t('tplDone', tpl.csv.split(/\r?\n/)[0]);
+      setStatus(t('tplDone', tpl.csv.split(/\r?\n/)[0]));
       renderErrors([]);
     } catch (e) {
-      status.textContent = t('tplFail', (e && e.message) || String(e));
+      setStatus(t('tplFail', (e && e.message) || String(e)));
     }
   });
 
@@ -375,11 +401,11 @@ export function batchCsvSection(ctx = {}) {
       if (disposed || mine !== epoch) return;
       run = res;
       const s = res.stats || {};
-      status.textContent = t('done', s.ok ?? 0, s.error ?? 0, s.timeout ?? 0, s.cancelled ?? 0, s.skipped ?? 0);
+      setStatus(t('done', s.ok ?? 0, s.error ?? 0, s.timeout ?? 0, s.cancelled ?? 0, s.skipped ?? 0));
       renderRunRows();
     } catch (e) {
       if (disposed || mine !== epoch) return;
-      status.textContent = t('runFail', (e && e.message) || String(e));
+      setStatus(t('runFail', (e && e.message) || String(e)));
     } finally {
       if (!disposed && mine === epoch) setBusy(false);
     }

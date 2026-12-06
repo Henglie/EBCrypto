@@ -20,15 +20,15 @@ export default {
   },
   sm2NonceRecover: {
     what: "Recover an SM2 signing key from a leaked nonce, reused nonce, or known affine relationship between two nonces.",
-    principle: "The signing equation is s(1+d)=k-rd modulo n. Known k gives d=(k-s)/(r+s); reused k gives d=(s2-s1)/(r1+s1-r2-s2). For k2=a*k1+b, d=(s2-a*s1-b)/(a*(r1+s1)-r2-s2). Recovered scalars are checked against the signing equations and r=(e+x([k]G)) mod n, with optional public-key matching.",
-    usage: "Pick the attack condition, then fill the parameter boxes on the right: known needs r1/s1/e1 and the leaked k; reuse adds r2/s2/e2; related adds a/b; cross takes d1 plus both users' signatures (leave e empty to use the message instead). Leave the main input empty; the legacy single JSON object is still accepted. e must be SM3(ZA||M). Output d/k/public key; degenerate denominators and mismatches are rejected.",
+    principle: "The signing equation is $s(1+d) \\equiv k - rd \\pmod n$ (solved via modular multiplicative inverses, not ordinary division). Known $k$ gives $d = (k-s)(r+s)^{-1} \\bmod n$; reused $k$ gives $d = (s_2-s_1)(r_1+s_1-r_2-s_2)^{-1} \\bmod n$. For $k_2 = a k_1 + b$, $d = (s_2 - a s_1 - b)(a(r_1+s_1) - r_2 - s_2)^{-1} \\bmod n$. Recovered scalars are checked against the signing equations and $r = (e + x([k]G)) \\bmod n$, with optional public-key matching.",
+    usage: "Pick the attack condition, then fill the parameter boxes on the right: known needs r1/s1/e1 and the leaked k; reuse adds r2/s2/e2; related adds a/b; cross takes d1 plus both users' signatures (leave e empty to use the message instead). Leave the main input empty; the legacy single JSON object is still accepted. e must be SM3(ZA||M). Output d/k/public key; non-invertible scalars and mismatches are rejected.",
     examples: [{ in: "", param: "mode=known; r1/s1/e1 below, k=1 (main input left empty)", out: "d = 0000000000000000000000000000000000000000000000000000000000000001", desc: "gmssl signature of known plaintext!, ID=1234567812345678, demonstration k=1", run: {dir: "run", params: {mode: "known", r1: sig.r1, s1: sig.s1, e1: sig.e1, k: sig.k}, match: "contains"} }],
     formulas: [
       { tex: "s(1+d) \\equiv k - rd \\pmod n", caption: "SM2 signing equation (GB/T 32918.2, draft-shen section 5.2.1)" },
-      { tex: "d = \\frac{k-s}{r+s} \\bmod n", caption: "Known k: rearrange the signing equation to solve for d" },
-      { tex: "d = \\frac{s_2 - s_1}{r_1 + s_1 - r_2 - s_2} \\bmod n", caption: "Reused k across two signatures: subtract to eliminate k" },
-      { tex: "d = \\frac{s_2 - a s_1 - b}{a(r_1+s_1) - r_2 - s_2} \\bmod n", caption: "Related nonces k2 = a·k1 + b: substitute and solve for d" },
-      { tex: "r \\equiv (e + x([k]G)) \\bmod n", caption: "Recompute the ephemeral point with the recovered k and check r and the signing equation" },
+      { tex: "d = (k - s)(r + s)^{-1} \\bmod n", caption: "Known k: rearrange the signing equation and multiply by the modular inverse (r + s)^(-1) mod n" },
+      { tex: "d = (s_2 - s_1)(r_1 + s_1 - r_2 - s_2)^{-1} \\bmod n", caption: "Reused k across two signatures: subtract to eliminate k and apply modular inverse mod n" },
+      { tex: "d = (s_2 - a s_1 - b)\\bigl(a(r_1 + s_1) - r_2 - s_2\\bigr)^{-1} \\bmod n", caption: "Related nonces k2 = a·k1 + b: eliminate k1 and apply modular inverse mod n" },
+      { tex: "r = (e + x([k]G)) \\bmod n", caption: "Recompute the ephemeral point with the recovered k and check r and the signing equation" },
     ],
     tips: ["Reused SM2 k does not imply equal r. Do not apply the ECDSA repeated-r formula. Uses sm2p256v1 and split r/s integers, not DER signatures.", "The supplied digest is checked algebraically; message and ZA binding remains external. Source: draft-shen-sm2-ecdsa-02 section 5.2.1; formulas follow by rearranging the equation."],
     aka: ["SM2 signing nonce attack", "SM2 nonce reuse", "SM2 leaked k", "SM2 private key recovery", "SM2 repeated signing nonce", "SM2 related nonce", "SM2 affine nonce", "SM2 signing key extraction", "SM2 known nonce recovery", "SM2 signature equation attack"],
@@ -47,18 +47,61 @@ export default {
     aka: ["SM2 leaked encryption nonce", "SM2 known k decryption", "SM2 ephemeral scalar leak", "SM2 encryption k compromise", "SM2 public key nonce decryption", "SM2 C3 verified recovery", "SM2 ephemeral key disclosure", "SM2 encryption randomness leak", "SM2 ciphertext recovery with k", "SM2 nonce compromise decryption"],
   },
   sm3LengthExtension: {
-    what: "SM3 Merkle–Damgård length extension: continue hashing from a full digest to authenticate an appended suffix in a vulnerable prefix-MAC construction.",
-    principle: "The 256-bit digest is the final eight-word chaining state. Rebuild 0x80/zeros/64-bit big-endian length padding from the original total byte count and continue compression over append. This yields H(original||glue||append) and the glue||append suffix without learning original.",
-    usage: "Main input is append data. Supply the original 64-hex digest, decimal total original byte length including any secret (default 0), and UTF-8/hex append encoding (default UTF-8). Lengths use BigInt. Append data is limited to 1 MiB; download suffix and append it to the public original message.",
-    examples: [{ in: "d", param: "digest=66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0; originalLength=3", out: "newHash: 631665d64651d487cb4a1efd330705bf5151b3e0db48691b62681d0758784e0f", desc: "Original message abc; independently checked with OpenSSL SM3", run: {dir: "run", params: {digest: "66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0", originalLength: "3"}, match: "contains"} }],
-    formulas: [
-      { tex: "H_0 = (h_0,h_1,\\dots,h_7)", caption: "An SM3 digest is eight 32-bit chaining words; knowing it lets compression continue (sections 5.2/5.3)" },
-      { tex: "\\text{pad} = 0x80 \\, \\underbrace{00\\cdots00}_{k} \\, \\mathrm{len}_{64}(M)", caption: "Rebuild the glue padding from the original byte length: 0x80, zero fill, 64-bit big-endian length" },
-      { tex: "H' = \\mathrm{CF}(H_0,\\, \\text{pad} \\parallel \\text{append})", caption: "Continue compression from H0 over the appended block to obtain the new digest without knowing secret" },
+    "what": "SM3 Merkle–Damgård length extension: continue hashing from a full digest to authenticate an appended suffix in a vulnerable prefix-MAC construction.",
+    "principle": "The complete 256-bit SM3 digest exposes the eight 32-bit chaining words after the original message and its padding have been processed. Let $M$ be the original message, $g$ its padding and $A$ the appended data. Given $h=\\mathrm{SM3}(M)$ and the original total byte length, continue from $h$ over $A$ followed by new final padding to obtain $\\mathrm{SM3}(M\\parallel g\\parallel A)$. The state already includes the old padding $g$; do not feed $g$ into the continuation again.",
+    "usage": "Enter the appended data in the main input. Supply the original full 64-hex digest in `digest` and the original total byte length, including any secret prefix, as decimal text in `originalLength` (default `0`). Append encoding is UTF-8 or hex, default UTF-8, with a 1 MiB limit. The result contains the new digest and a `suffix` file containing the old padding followed by the appended data. Append that file unchanged to the known public message. The new final length field must count the old padding too.",
+    "examples": [
+      {
+        "in": "d",
+        "param": "digest=66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0; originalLength=3",
+        "out": "newHash: 631665d64651d487cb4a1efd330705bf5151b3e0db48691b62681d0758784e0f",
+        "desc": "Original message abc; independently checked with OpenSSL SM3",
+        "run": {
+          "dir": "run",
+          "params": {
+            "digest": "66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0",
+            "originalLength": "3"
+          },
+          "match": "contains"
+        }
+      }
     ],
-    tips: ["Applies to incorrect SM3(secret||message) prefix MACs, not HMAC-SM3. This is not collision or preimage recovery.", "The byte-length guess must be correct. Source: draft-sca-cfrg-sm3-02 sections 5.2/5.3 (historical draft)."],
-    aka: ["SM3 length extension", "SM3 prefix MAC attack", "SM3 glue padding", "SM3 state continuation", "SM3 hash continuation", "SM3 secret-prefix attack", "SM3 padding append", "SM3 MAC suffix forgery", "SM3 Merkle-Damgard extension", "SM3 digest continuation"],
+    "formulas": [
+      {
+        "tex": "h=\\mathrm{SM3}(M),\\quad g=\\mathrm{pad}(|M|)",
+        "caption": "h is the chaining state after M and its original padding g; lengths here are bytes."
+      },
+      {
+        "tex": "\\mathrm{pad}(L)=\\mathtt{80}\\parallel\\mathtt{00}^{k}\\parallel\\operatorname{BE64}(8L),\\quad k=(55-L)\\bmod 64",
+        "caption": "Padding for byte-aligned input: k is in 0–63, and the length field contains the bit length."
+      },
+      {
+        "tex": "g^{\\prime}=\\mathrm{pad}(|M|+|g|+|A|)",
+        "caption": "New final padding uses the length of M, its old padding, and the appended data together."
+      },
+      {
+        "tex": "h^{\\prime}=\\mathrm{CF}^{*}(h,A\\parallel g^{\\prime})=\\mathrm{SM3}(M\\parallel g\\parallel A)",
+        "caption": "CF* iterates over 512-bit blocks. Continuing from h must not process g a second time."
+      }
+    ],
+    "tips": [
+      "This applies to incorrect `SM3(secret || message)` prefix MACs, not HMAC-SM3. It is neither collision nor preimage recovery.",
+      "The original total length must be correct. Basis: historical public draft draft-sca-cfrg-sm3-02, sections 5.2 and 5.3; it is not an RFC."
+    ],
+    "aka": [
+      "SM3 length extension",
+      "SM3 prefix MAC attack",
+      "SM3 glue padding",
+      "SM3 state continuation",
+      "SM3 hash continuation",
+      "SM3 secret-prefix attack",
+      "SM3 padding append",
+      "SM3 MAC suffix forgery",
+      "SM3 Merkle-Damgard extension",
+      "SM3 digest continuation"
+    ]
   },
+
   sm4CtrReuse: {
     what: "Recover covered plaintext from SM4-CTR/OFB ciphertexts that reuse the same keystream, key, initial IV and stream position.",
     principle: "C=P XOR S, so S=C1 XOR P1 and P2=C2 XOR S. The tool needs no key, but the repeated-stream condition must be established externally.",
@@ -85,18 +128,58 @@ export default {
     aka: ["ZUC nonce reuse", "ZUC IV reuse", "ZUC keystream reuse", "ZUC known plaintext", "ZUC two-time pad", "ZUC keystream recovery", "ZUC repeated key and IV", "ZUC plaintext recovery", "ZUC ciphertext XOR", "EEA3 repeated keystream"],
   },
   sm4CbcBitflip: {
-    what: "Construct a chosen equal-length plaintext change in unauthenticated SM4-CBC by flipping IV or preceding ciphertext bytes.",
-    principle: "CBC decryption is P_i=D(C_i) XOR C_(i-1). XOR known XOR desired into the preceding block to change the selected bytes. The first preceding block is the IV; modifying a ciphertext block additionally corrupts its own corresponding plaintext block.",
-    usage: "Input IV(16B)||whole ciphertext blocks as hex. Supply nonempty equal-length known/desired hex and absolute plaintext byte offset (default 0). A replacement cannot cross a 16-byte boundary. Output modified IV||ciphertext and the damaged preceding plaintext block index, starting at 0.",
-    examples: [{ in: "00".repeat(16) + "681edf34d206965e86b3e94f536e4246", param: "known=01; desired=00; offset=0", out: "IV||ciphertext: 01000000000000000000000000000000681edf34d206965e86b3e94f536e4246", desc: "Official SM4 block vector with zero IV; first IV byte changes 00 to 01, rest unchanged", run: {dir: "run", params: {known: "01", desired: "00", offset: 0}, match: "contains"} }],
-    formulas: [
-      { tex: "P_i = D_k(C_i) \\oplus C_{i-1}", caption: "CBC decryption: the current block depends on the previous ciphertext (IV for the first block)" },
-      { tex: "C'_{i-1} = C_{i-1} \\oplus P_i \\oplus P'_i", caption: "To make block i decrypt to P', XOR the preceding ciphertext with P XOR P'" },
-      { tex: "P'_{i-1} = D_k(C_{i-1}) \\oplus C'_{i-2} \\ne P_{i-1}", caption: "Changing a ciphertext block also corrupts its own preceding plaintext block; the report lists damaged indices" },
+    "what": "Construct a chosen equal-length plaintext change in unauthenticated SM4-CBC by flipping IV or preceding ciphertext bytes.",
+    "principle": "CBC decryption is $P_i=D_k(C_i)\\oplus C_{i-1}$, with $C_0=IV$. XOR the difference between equal-length known and desired plaintext fragments into the corresponding bytes of the previous block. Changing the IV affects only the first plaintext block. Changing ciphertext block $C_{i-1}$ changes the target $P_i$ as intended but also changes $P_{i-1}$ unpredictably, because decryption receives the modified block $C_{i-1}^{\\prime}$.",
+    "usage": "Input hex `IV || ciphertext`: a 16-byte IV followed by complete ciphertext blocks. Supply nonempty equal-length hex fragments in `known` and `desired`, and an absolute plaintext byte `offset` (default `0`). A replacement cannot cross a 16-byte block boundary. Output includes the modified IV and ciphertext, plus the potentially damaged preceding plaintext block index, starting at `0`.",
+    "examples": [
+      {
+        "in": "00000000000000000000000000000000681edf34d206965e86b3e94f536e4246",
+        "param": "known=01; desired=00; offset=0",
+        "out": "IV||ciphertext: 01000000000000000000000000000000681edf34d206965e86b3e94f536e4246",
+        "desc": "Official SM4 block vector with zero IV; first IV byte changes 00 to 01, rest unchanged",
+        "run": {
+          "dir": "run",
+          "params": {
+            "known": "01",
+            "desired": "00",
+            "offset": 0
+          },
+          "match": "contains"
+        }
+      }
     ],
-    tips: ["Does not bypass MAC/AEAD and does not guarantee acceptable business format or padding.", "Changing a non-first block corrupts the preceding plaintext block; the report discloses it. Source: NIST SP 800-38A CBC equation."],
-    aka: ["SM4 CBC bit flipping", "SM4 IV modification", "SM4 CBC malleability", "SM4 targeted plaintext change", "SM4 CBC forgery", "SM4 preceding-block XOR", "SM4 unauthenticated CBC attack", "SM4 known plaintext modification", "SM4 CBC IV attack", "SM4 ciphertext manipulation"],
+    "formulas": [
+      {
+        "tex": "P_i=D_k(C_i)\\oplus C_{i-1},\\quad C_0=IV",
+        "caption": "CBC decryption, from NIST SP 800-38A section 6.2."
+      },
+      {
+        "tex": "C_{i-1}^{\\prime}=C_{i-1}\\oplus P_i\\oplus P_i^{\\prime}",
+        "caption": "The difference is zero outside the selected fragment; modifying the previous block gives the desired target change."
+      },
+      {
+        "tex": "P_{i-1}^{\\prime}=D_k(C_{i-1}^{\\prime})\\oplus C_{i-2},\\quad i\\ge 2",
+        "caption": "The modified block is the cipher input C′, not the earlier XOR term. This plaintext block changes unpredictably."
+      }
+    ],
+    "tips": [
+      "This describes unauthenticated CBC malleability. It does not bypass a correct MAC or AEAD check or guarantee valid application format or padding.",
+      "Changing the IV causes no preceding plaintext-block damage. Changing an actual ciphertext block requires accounting for that damage. Basis: NIST SP 800-38A section 6.2 and Appendix D."
+    ],
+    "aka": [
+      "SM4 CBC bit flipping",
+      "SM4 IV modification",
+      "SM4 CBC malleability",
+      "SM4 targeted plaintext change",
+      "SM4 CBC forgery",
+      "SM4 preceding-block XOR",
+      "SM4 unauthenticated CBC attack",
+      "SM4 known plaintext modification",
+      "SM4 CBC IV attack",
+      "SM4 ciphertext manipulation"
+    ]
   },
+
   sm4EcbCodebook: {
     what: "Recover known target blocks using a codebook of complete plaintext/ciphertext blocks under the same SM4-ECB key.",
     principle: "ECB encrypts each 16-byte block independently. Identical blocks under the same key produce identical ciphertext blocks. Codebook lookup only recovers known blocks; unmatched blocks remain UNKNOWN and conflicting mappings are rejected.",

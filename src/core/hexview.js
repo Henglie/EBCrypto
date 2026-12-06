@@ -475,6 +475,9 @@ function runHexStats(text, p) {
 
 register({
   id: "hexRange", cat: "data", name: "Hex 区间提取",
+  metadataVersion: 1, actionKind: 'analyze', actionVerbs: { run: 'inspect' },
+  actionModes: [{ when: { mode: 'take' }, actionKind: 'transform', verbs: { run: 'extract' } }],
+  tags: ['domain:analysis', 'data:bytes'],
   desc: "提取指定偏移区间的字节，多格式展示（hex/dec/oct/bin/ASCII/UTF-8）",
   params: [
     INPUT_ENC_PARAM,
@@ -496,7 +499,11 @@ register({
 });
 
 register({
-  id: "hexStats", cat: "data", name: "字节分布统计",
+  id: "hexStats",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"analyze"},
+  tags: ["domain:analysis","data:bytes"], cat: "data", name: "字节分布统计",
   desc: "字节值分布（256 桶密度网格/3 桶）+ 可打印率 + 全局/滑窗香农熵（曲线定位加密/压缩区）+ top-N 高频字节",
   params: [
     INPUT_ENC_PARAM,

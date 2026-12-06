@@ -153,7 +153,11 @@ function gematriaDecode(text, p) {
 
 // ---- 注册 ----
 register({
-  id: "gematria", cat: "classic", name: "Gematria 数值",
+  id: "gematria",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "classic", name: "Gematria 数值",
   desc: "字母↔数值：Ordinal/Pythagorean/Simple×6/Reverse/希伯来/希腊，逐字母序列+可选总和 Σ",
   params: [
     {

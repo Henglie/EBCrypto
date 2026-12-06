@@ -7,7 +7,7 @@ export default {
     what: "The Latin-alphabet version of the traditional Hebrew Albam substitution cipher: split the 26 letters into two halves and swap the paired positions.",
     principle:
       "Split the 26 letters into two halves `ABCDEFGHIJKLM` and `NOPQRSTUVWXYZ`, then swap by position: A↔N, B↔O, …, M↔Z.\n\n" +
-      "Since each half is exactly 13 letters, \"shifting by half the alphabet\" is numerically equivalent to a shift of 13, i.e. $c \\equiv (c+13) \\bmod 26$ — the result is identical to ROT13. It is an involution: the same table both encrypts and decrypts, so running it twice returns the original.",
+      "Since each half is exactly 13 letters, \"shifting by half the alphabet\" is numerically equivalent to a shift of 13, i.e. $c' = (c+13) \\bmod 26$ — the result is identical to ROT13. It is an involution: the same table both encrypts and decrypts, so running it twice returns the original.",
     usage: "encode and decode use the same table (involution); non-letters pass through unchanged, and case is preserved per character.",
     examples: [
       { in: "HELLO", out: "URYYB", desc: "A↔N…M↔Z, equivalent to ROT13" },
@@ -197,7 +197,7 @@ export default {
       "② Pollard's rho for logarithms: a three-partition additive walk + Floyd cycle detection finds a collision to solve for x, in $O(1)$ space, saving memory when the order is huge. Works best when the subgroup order is prime.",
     usage: "In params fill g, h (leave blank to take from the input box), p, optional order (subgroup order, default p-1), method (bsgs/rho), and step cap. Outputs x and a verification.",
     examples: [
-      { in: "", param: "g=2, h=22, p=29", out: "x = ...（such that 2^x ≡ 22 mod 29）", desc: "BSGS computes small orders directly" },
+      { in: "", param: "g=2, h=22, p=29", out: "x = ... (such that 2^x ≡ 22 (mod 29))", desc: "BSGS computes small orders directly" },
     ],
     tips: [
       "DLP is easy to solve when the order is small or factors into small prime powers; getting order right greatly shrinks the search.",
@@ -212,8 +212,8 @@ export default {
     what: "ElGamal public-key encryption (1985): asymmetric encryption based on the discrete-log problem, where the ciphertext is a pair of numbers (c1, c2).",
     principle:
       "Public parameters: a large prime p, a primitive root g. Private key x, public key $y=g^x \\bmod p$.\n\n" +
-      "Encryption (plaintext $m<p$): pick random $k\\in[1,p-2]$, compute $c_1=g^k \\bmod p$, $c_2=m\\cdot y^k \\bmod p$; ciphertext = $(c_1,c_2)$.\n\n" +
-      "Decryption: shared secret $s=c_1^x \\bmod p$, invert via Fermat's little theorem $s^{-1}=s^{p-2}\\bmod p$, plaintext $m=c_2\\cdot s^{-1}\\bmod p$. This tool uses crypto.getRandomValues for random k; plaintext must be < p.",
+      "Encryption (plaintext $m<p$): pick random $k\\in[1,p-2]$, compute $c_1=g^k \\bmod p$, $c_2=(m\\cdot y^k) \\bmod p$; ciphertext = $(c_1,c_2)$.\n\n" +
+      "Decryption: shared secret $s=c_1^x \\bmod p$, invert via Fermat's little theorem $s^{-1}=s^{p-2}\\bmod p$, plaintext $m=(c_2\\cdot s^{-1})\\bmod p$. This tool uses crypto.getRandomValues for random k; plaintext must be < p.",
     usage: "For encryption fill p, g, y (ciphertext format `c1,c2` comma-separated); for decryption fill p, x. Plaintext/output encoding can be dec/hex/base64/utf8.",
     examples: [
       { in: "5", param: "p=2357, g=2, y=1185", out: "c1,c2（e.g. 1490,2042）", desc: "the same plaintext gives different c1/c2 each time (random k)" },
@@ -231,7 +231,7 @@ export default {
     what: "Merkle-Hellman knapsack public-key encryption (1978): one of the earliest public-key schemes, relying on the \"trapdoor\" of a superincreasing sequence, later broken by Shamir.",
     principle:
       "Private key: a superincreasing sequence $w=(w_1..w_n)$ (each term greater than the sum of all preceding), modulus $q>\\sum w_i$, multiplier r ($\\gcd(r,q) = 1$). Public key: $\\beta_i=(w_i\\cdot r)\\bmod q$, a seemingly ordinary knapsack.\n\n" +
-      "Encryption: take plaintext bit-by-bit, n bits per block, ciphertext $c=\\sum m_i\\beta_i$. Decryption: compute $c'=(c\\cdot r^{-1})\\bmod q$; since $c'\\equiv\\sum m_i w_i$ and this sum is < q so isn't truncated, a greedy pass (largest to smallest) over the superincreasing sequence uniquely recovers each bit.\n\n" +
+      "Encryption: take plaintext bit-by-bit, n bits per block, ciphertext $c=\\sum m_i\\beta_i$. Decryption: compute $c'=(c\\cdot r^{-1})\\bmod q$; since $c'\\equiv\\sum m_i w_i \\pmod q$ and this sum is < q so isn't truncated, a greedy pass (largest to smallest) over the superincreasing sequence uniquely recovers each bit.\n\n" +
       "Security: density $d=n/\\log_2(\\max\\beta_i)$; when $d<0.9408$ LLL lattice reduction almost certainly breaks it. The original scheme was broken by Shamir (1984), so it's for teaching/CTF only.",
     usage: "Choose key source: demo (built-in n=8) / gen (enter term count n to generate on the spot) / manual (hand-enter w,q,r or public key β). encode outputs ciphertext blocks + key report, decode needs w/q/r filled back in. Ciphertext = comma-separated decimal blocks.",
     examples: [
@@ -304,7 +304,7 @@ export default {
     what: "The NSA's Simon and Speck families of lightweight block ciphers (2013): Simon is hardware-friendly, Speck is software-friendly, switched by parameter within one op.",
     principle:
       "The two families share the same set of sizes (block 32/48/64/96/128 bits × several key lengths), named `block-bits/key-bits`, e.g. Speck64/128. A block consists of two n-bit words (x,y), running a Feistel-style structure:\n\n" +
-      "Speck is ARX (add-rotate-xor): $x=(\\mathrm{ROR}(x,\\alpha)+y)\\oplus k,\\ y=\\mathrm{ROL}(y,\\beta)\\oplus x$, with rotation constants α=7,β=2 when n=16 else α=8,β=3.\n\n" +
+      "Speck is ARX (add-rotate-xor): $x=\\bigl((\\mathrm{ROR}(x,\\alpha)+y)\\bmod 2^n\\bigr)\\oplus k,\\ y=\\mathrm{ROL}(y,\\beta)\\oplus x$, with rotation constants α=7,β=2 when n=16 else α=8,β=3.\n\n" +
       "Simon is AND-rotate: $f(x)=(\\mathrm{ROL}(x,1)\\ \\&\\ \\mathrm{ROL}(x,8))\\oplus\\mathrm{ROL}(x,2)$, round transform $x'=y\\oplus f(x)\\oplus k$. The key schedule includes 5 62-bit constant sequences z. Round counts vary by variant. This tool uses BigInt throughout (>32-bit words to avoid overflow), ECB single/multi-block, and passes the official test vectors from the paper's Appendix C.",
     usage: "Choose algo (speck/simon), variant (block/key bits like 64/128), fill in key (hex, high word first). Plaintext/ciphertext are both hex. encode to encrypt / decode to decrypt. Data must be a whole multiple of the block size.",
     examples: [

@@ -11,7 +11,7 @@
 
 import { icon as iconSvg } from "./icons.js";
 import { attachModalLifecycle, closeModalSurface } from "./modalLifecycle.js";
-import { syncRange } from "./sharedControls.js";
+import { syncRange, createNumberStepper } from "./sharedControls.js";
 import {
   isImageLike,
   createHistory,
@@ -84,19 +84,26 @@ function toolButton(iconName, title, attrs = {}) {
 }
 
 function field(label, control, extraClass = "") {
+  const visual = control && control.__stepperWrap ? control.__stepperWrap : control;
   return el("label", { class: "imgops-field" + (extraClass ? " " + extraClass : "") },
     el("span", { class: "imgops-field-label", text: label }),
-    control,
+    visual,
   );
 }
 
 function numberInput(attrs = {}) {
-  return el("input", {
-    type: "number",
-    class: "imgops-input",
-    inputmode: "numeric",
-    ...attrs,
+  const { min = null, max = null, step = 1, value = "", "aria-label": ariaLabel = "", ...rest } = attrs;
+  const st = createNumberStepper({
+    min,
+    max,
+    step,
+    value,
+    ariaLabel,
+    inputClassName: "imgops-input",
+    attrs: rest,
   });
+  st.input.__stepperWrap = st.wrap;
+  return st.input;
 }
 
 function group(title, ...children) {

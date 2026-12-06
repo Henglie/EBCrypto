@@ -24,7 +24,7 @@ export default {
       { in: "MATLAB/GitHub 实验脚本逐通道打乱的彩色图", param: "勾逐通道置乱，按脚本填 a/b/约定", out: "原图复原", desc: "R/G/B 各平面独立置乱，alpha 不动" },
     ],
     formulas: [
-      { tex: "\\begin{pmatrix}x'\\\\y'\\end{pmatrix}=\\begin{pmatrix}2&1\\\\1&1\\end{pmatrix}\\begin{pmatrix}x\\\\y\\end{pmatrix}\\bmod N", caption: "Arnold 猫脸变换矩阵" },
+      { tex: "\\begin{pmatrix}x'\\\\y'\\end{pmatrix}=\\begin{pmatrix}1&1\\\\1&2\\end{pmatrix}\\begin{pmatrix}x\\\\y\\end{pmatrix}\\bmod N", caption: "Arnold 猫脸变换矩阵（a=b=1 标准形）" },
       { tex: "x'=(x+ay)\\bmod W,\\ y'=(y+b x')\\bmod H", caption: "矩形 M×N：行模/列模分置（两次剪切）" },
     ],
     tips: ["图像明显被块状打乱、且是正方形 → 试 Arnold。不知迭代次数就一直迭代，肉眼看到某次突然清晰就是复原点。", "Python 猫脸脚本打乱的图在这里解不出？多半是行/列约定不同：勾「行优先约定」，a/b 按原值填、反向还原 1 次，无需换序也无需迭代到周期。", "矩形图也能直接解：猫脸变换不限于正方形，行列模数按宽高分置。流通脚本多只支持正方形，遇到矩形置乱图先怀疑广义猫脸。", "GitHub/MATLAB 图像加密实验代码常逐通道置乱（img[:,:,i] 各跑一遍猫脸）——遇到对应产物勾「逐通道置乱」对齐（alpha 通道不参与）。"],
@@ -142,14 +142,14 @@ export default {
   arnoldCatBrute: {
     what: "Arnold 猫脸暴破：当你不知道猫脸变换的参数（a/b/迭代次数）时，穷举全部组合逐个反向还原，把候选结果拼成一张网格图，肉眼扫一遍就能找到复原图。可双约定同扫（列优先∪行优先）。",
     principle:
-      "参数化 Arnold 矩阵为 $\\begin{pmatrix}1&a\\\\b&ab+1\\end{pmatrix}\\bmod N$（行列式为 1，可逆）。正向 $\\begin{pmatrix}x'\\\\y'\\end{pmatrix}=M\\begin{pmatrix}x\\\\y\\end{pmatrix}$，反向用逆矩阵 $M^{-1}=\\begin{pmatrix}ab+1&-a\\\\-b&1\\end{pmatrix}$。暴力破解对 a、b、次数三个维度做嵌套遍历，每组参数把图逆变换并缩略排列到网格。约定枚举维：列优先（首坐标=列）与行优先（首坐标=行）两套坐标约定分别反向还原，行优先候选标签尾带 r。",
+      "参数化 Arnold 矩阵为 $M=\\begin{pmatrix}1&a\\\\b&ab+1\\end{pmatrix}$（行列式为 1，可逆）。正向 $\\begin{pmatrix}x'\\\\y'\\end{pmatrix}=M\\begin{pmatrix}x\\\\y\\end{pmatrix}\\bmod N$，反向用逆矩阵 $M^{-1}=\\begin{pmatrix}ab+1&-a\\\\-b&1\\end{pmatrix}$（模 $N$ 同余）。暴力破解对 a、b、次数三个维度做嵌套遍历，每组参数把图逆变换并缩略排列到网格。约定枚举维：列优先（首坐标=列）与行优先（首坐标=行）两套坐标约定分别反向还原，行优先候选标签尾带 r。",
     usage: "上传正方形图，设定 a/b/次数的起止范围（默认 a:1-3、b:1-3、次数:1-5 共 45 组合），输出候选网格图。约定可疑时勾「枚举行优先约定」，每个 (a,b,t) 组合再按行优先跑一遍。组合数上限 2000，别贪大。",
     examples: [
       { in: "置乱图", param: "a:1-3 b:1-3 次数:1-5", out: "45 格候选网格图", desc: "复原图在网格中的某格" },
       { in: "行优先脚本置乱图", param: "默认范围 + 勾枚举行优先约定", out: "候选标签尾带 r 的网格", desc: "双约定同扫，约定不漏" },
     ],
     formulas: [
-      { tex: "M=\\begin{pmatrix}1&a\\\\b&ab+1\\end{pmatrix},\\ M^{-1}=\\begin{pmatrix}ab+1&-a\\\\-b&1\\end{pmatrix}\\pmod N", caption: "参数化 Arnold 矩阵与逆矩阵" },
+      { tex: "M=\\begin{pmatrix}1&a\\\\b&ab+1\\end{pmatrix},\\quad M^{-1}\\equiv\\begin{pmatrix}ab+1&-a\\\\-b&1\\end{pmatrix}\\pmod{N}", caption: "参数化 Arnold 矩阵与模 N 逆矩阵" },
     ],
     tips: ["题只给图没给参数 → 先默认范围扫一遍；出现边缘溢出/网格破碎的就是候选。a=b=1 是标准猫脸（退化情形）。图必须正方形。", "扫不出候选且约定可疑（Python 参考脚本多为行优先口径）→ 勾「枚举行优先约定」双约定同扫，标签尾 r 即行优先候选。"],
     aka: ["arnold暴破", "猫脸暴破", "arnold brute force", "猫脸破解", "arnold参数破解", "猫脸暴力破解", "arnold穷举", "猫脸穷举", "arnold crack", "猫脸还原", "arnold约定枚举", "猫脸暴破行优先"],

@@ -193,13 +193,13 @@ export default {
   fibonacci: {
     what: "Replaces the \"larger Fibonacci numbers\" appearing in text back with the character corresponding to their position in the sequence. The decode side of a fun encoding that hides characters as Fibonacci numbers.",
     principle:
-      "Fibonacci sequence $F_1=1, F_2=1, F_n=F_{n-1}+F_{n-2}$. Starting from the 32nd term (to avoid harming small numbers), replaces digit strings in the text equal to $F_i$ with the character `chr(i+1)`.\n\n" +
+      "Fibonacci sequence $F_0=1, F_1=1, F_n=F_{n-1}+F_{n-2}$ (0-indexed). Starting from index $i=32$ (to avoid harming small numbers), replaces digit strings in the text equal to $F_i$ with the character `chr(i+1)`.\n\n" +
       "Replacement goes from large to small to prevent large numbers from being broken apart.",
     usage: "Paste text containing large Fibonacci numbers, run replaces them with the corresponding characters.",
     examples: [
       { in: "3524578", out: "!", desc: "F32=3524578 → chr(33)='!'" },
     ],
-    tips: ["Use this to restore a challenge where a string looks like random large integers but they're all actually Fibonacci numbers.", "Replacement only starts from the 32nd term, so small numbers (like 1, 2, 3) won't be harmed by mistake."],
+    tips: ["Use this to restore a challenge where a string looks like random large integers but they're all actually Fibonacci numbers.", "Replacement only starts from index $i=32$, so small numbers (like 1, 2, 3) won't be harmed by mistake."],
     aka: ["斐波那契解码", "fibonacci", "fib编码", "斐波那契数列", "斐波那契", "fibonacci sequence", "fib解码", "斐波那契编码", "fibonacci decode", "斐波那契数", "黄金数列", "菲波那契"],
   },
 };

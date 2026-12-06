@@ -1,3 +1,47 @@
+/* ============ 极夜黑（telegram-amoled，纯黑底 + 亮蓝强调色） ============ */
+html[data-palette="telegram-amoled"] {
+  --primary: #5eb5f7;
+  --on-primary: #061420;
+  --primary-container: #1f3b54;
+  --on-primary-container: #eaf5ff;
+  --bg: #0e0e0e;
+  --surface: #000000;
+  --surface-1: #121212;
+  --surface-2: #1c1c1e;
+  --surface-3: #242428;
+  --surface-4: #2d2d32;
+  --surface-hi: #1f3b54;
+  --workspace-bg: #000000;
+  --control-track: #1c1c1e;
+  --on-surface: #f5f5f5;
+  --on-surface-var: #8e98a3;
+  --outline: #383c42;
+  --outline-var: #222529;
+  --field-bg: #121212;
+}
+
+/* ============ 经典温和红（warm-red，保留经典陶土红暗色主题供切换） ============ */
+html[data-palette="warm-red"] {
+  --primary: #f0b3a7;
+  --on-primary: #4a1c17;
+  --primary-container: #6b2b23;
+  --on-primary-container: #ffdad1;
+  --bg: #151312;
+  --surface: #151312;
+  --surface-1: #1e1c1b;
+  --surface-2: #232120;
+  --surface-3: #2e2b2a;
+  --surface-4: #353231;
+  --surface-hi: #403d3b;
+  --workspace-bg: #151312;
+  --control-track: #2a2423;
+  --on-surface: #e8e3df;
+  --on-surface-var: #b3afac;
+  --outline: #7d7a77;
+  --outline-var: #4e4b49;
+  --field-bg: #1e1c1b;
+}
+
 /* ============ ①曜金 VIP（obsidian-gold，暗）============
  * 暖黑底 + 哑光香槟金。VIP 感来自「压暗的金 + 暖黑」，不是亮黄；
  * 金 S≈45%/L≈66%（80 档），土气红线：不上 #ffd700 系荧光金。 */

@@ -2638,3 +2638,281 @@ for (const __op of OPS) {
   const __d = __opSemantics[__short];
   if (__d) Object.assign(__op, __d);
 }
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "d3-countdown": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d3-calcspell": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "run": "encode"
+      },
+      "actionModes": [
+        {
+          "when": {
+            "dir": "decode"
+          },
+          "actionKind": "codec",
+          "verbs": {
+            "run": "decode"
+          }
+        }
+      ],
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d3-constants": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d3-birthday": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d3-date": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "data:text"
+      ],
+      "actionModes": [
+        {
+          "when": {
+            "mode": "format"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "convert"
+          }
+        }
+      ]
+    },
+    "d3-latin-date": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "convert"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d3-ami": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "run": "encode"
+      },
+      "actionModes": [
+        {
+          "when": {
+            "dir": "decode"
+          },
+          "actionKind": "codec",
+          "verbs": {
+            "run": "decode"
+          }
+        }
+      ],
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d3-chess": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "parse"
+      },
+      "tags": [
+        "purpose:identification",
+        "data:text"
+      ]
+    },
+    "d3-midi": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "convert"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text",
+        "data:bytes"
+      ],
+      "actionModes": [
+        {
+          "when": {
+            "mode": "file"
+          },
+          "actionKind": "analyze",
+          "verbs": {
+            "run": "parse"
+          }
+        }
+      ]
+    },
+    "d3-chartype": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": [
+        "purpose:identification",
+        "data:text"
+      ]
+    },
+    "d3-fakeid": {
+      "metadataVersion": 1,
+      "actionKind": "generate",
+      "actionVerbs": {
+        "run": "generate"
+      },
+      "tags": [
+        "data:text"
+      ]
+    },
+    "d3-homoglyph": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "run": "encode"
+      },
+      "actionModes": [
+        {
+          "when": {
+            "dir": "decode"
+          },
+          "actionKind": "codec",
+          "verbs": {
+            "run": "decode"
+          }
+        }
+      ],
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d3-holecalc": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "d3-boggle": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": [
+        "purpose:identification",
+        "data:text"
+      ]
+    },
+    "d3-letterboxed": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": [
+        "purpose:identification",
+        "data:text"
+      ]
+    },
+    "d3-jotto": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": [
+        "purpose:identification",
+        "data:text"
+      ]
+    },
+    "d3-anagram-gen": {
+      "metadataVersion": 1,
+      "actionKind": "generate",
+      "actionVerbs": {
+        "run": "generate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "data:text"
+      ]
+    },
+    "d3-life": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "simulate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}
+
+
+// Classification follows the current query or statistics operation.
+{
+  const op = OPS.find(value => value.id === "dcode-extras-2026-10/d3-anacyclic" || value.id === "d3-anacyclic");
+  if (!op) throw new Error('Missing operation declaration');
+  Object.assign(op, {"metadataVersion":1,"actionKind":"identify","actionVerbs":{"run":"identify"},"tags":["domain:linguistics","purpose:identification","data:text"]});
+}

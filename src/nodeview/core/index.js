@@ -1,14 +1,4 @@
-/*
- * index.js — 节点图内核候选的对外入口（T951，无 DOM）。
- *
- * MT810 接线只需：
- *   import * as registry from "./core/registry.js";
- *   import { configureRegistry, emptyGraph, executeGraph, ... } from "./nodeview/core/index.js";
- *   configureRegistry(registry);              // 一次注入（主线程 stub+懒载 / Worker 全量都行）
- *   const r = await executeGraph(graph, { inputs, cache, signal });
- *
- * 本目录不 import 任何 src/core 算法文件，也不碰 DOM；算法只经注册表取得。
- */
+/* Native node workspace module. Graph execution, editing and persistence use explicit contracts. */
 
 export { ERROR_CODES, WARNING_CODES, NodeGraphError, issue, warning, formatIssue } from "./errors.js";
 export {

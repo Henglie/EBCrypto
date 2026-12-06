@@ -31,7 +31,7 @@ export default {
     ],
     formulas: [
       { tex: "(C_1, C_2) = \\big(\\text{top}[c_2],\\ \\text{row}_K[c_1]\\big)", caption: "密文取矩形另两角，顶行角在前" },
-      { tex: "c_1 = c_2 \\Rightarrow (C_1, C_2) = \\big(\\text{top}[c_1{+}1],\\ \\text{row}_K[c_1{+}1]\\big)", caption: "竖直对退化：取正右侧一对" },
+      { tex: "c_1 = c_2 \\Rightarrow (C_1, C_2) = \\big(\\text{top}[(c_1{+}1) \\bmod 26],\\ \\text{row}_K[(c_1{+}1) \\bmod 26]\\big)", caption: "竖直对退化：取正右侧一对（按 26 循环回绕）" },
     ],
     tips: [
       "识别：密文长度恒为偶数、重合指数低（多表特征）但相邻两字母存在相关性（双字母特征）——与 Playfair 的区别是" +

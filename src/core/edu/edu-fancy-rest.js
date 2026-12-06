@@ -16,11 +16,11 @@ export default {
   },
   bacon: {
     what: "培根密码，用 a/b 五位组合表示字母",
-    principle: "将每个字母编码为 5 位 a/b 序列（a=点，b=划），26 版本 I/J 同码、U/V 同码，24 版本区分全部字母",
+    principle: "将每个字母编码为 5 位 a/b 序列（0→a，1→b）；26 字母版（Complete）区分全部 26 个字母，24 字母版（Standard）将 I/J、U/V 合并同码",
     usage: "params: version(26/24，默认26)，双向 encode/decode",
-    examples: [{ in: "HELLO", param: { version: 26 }, out: "aabbb aabaa ababb ababb abbba", desc: "26 版本培根编码，H=aabbb, E=aabaa, L=ababb" }],
+    examples: [{ in: "HELLO", param: { version: 26 }, out: "aabbb aabaa ababb ababb abbba", desc: "26 字母版培根编码，H=aabbb, E=aabaa, L=ababb, O=abbba" }],
     formulas: [{ tex: "\\text{Bacon}(c) = \\text{bin}_5(\\text{idx}(c))", caption: "字母序号转 5 位二进制，0→a, 1→b" }],
-    tips: ["26 版本共 24 组（I/J、U/V 合并）", "24 版本区分 26 个字母", "可隐藏于任意两种字体差异中"],
+    tips: ["26 字母版区分全部 26 个字母（Complete）", "24 字母版共 24 组（I/J、U/V 合并，Standard）", "可隐藏于任意两种字体差异中"],
     aka: ["培根密码", "Bacon cipher", "培根加密", "Baconian cipher", "Bacon's cipher", "培根隐写", "双字母隐写", "abab编码", "Francis Bacon", "弗朗西斯培根", "字体隐写", "biliteral cipher"]
   },
   railFence: {
@@ -36,7 +36,7 @@ export default {
     formulas: [
       { tex: "T = 2(r-1)", caption: "W 型周期 T 由栏数 r 决定（到顶/到底折返）" },
       { tex: "\\text{row}(i) = i \\bmod r", caption: "Z 型第 i 个字符落在第 i mod r 行" },
-      { tex: "\\text{offset} \\equiv \\text{offset} \\bmod T", caption: "W 型偏移量按周期取模：offset=T 与 0 等价" }
+      { tex: "\\text{offset}' = \\text{offset} \\bmod T", caption: "W 型偏移量按周期取模：offset=T 与 0 等价" }
     ],
     tips: ["rails=2 时 W 型与 Z 型结果相同，栏数 ≥3 才分岔", "CTF 常说的「W 型栅栏」是 W 型；百度百科「栅栏密码」定义的是 Z 型", "偏移量只属于 W 型：Z 型填非 0 会显式报错，不静默忽略", "偏移量按周期 T=2(r−1) 取模，offset=T 与 0 等价", "需与接收方同时约定栏数、模式与偏移量", "两种模式都只换位不改字符，密文字符集与明文完全一致"],
     aka: ["栅栏密码", "Rail Fence cipher", "篱笆密码", "锯齿密码", "railfence", "rail fence", "zigzag cipher", "Z字形密码", "W型密码", "W型栅栏", "Z型栅栏", "传统栅栏", "普通栅栏", "分栏密码", "换位密码", "栏栅密码", "曲折密码"]
@@ -141,12 +141,12 @@ export default {
     aka: ["Ook!", "猩猩语", "Ook", "ook语言", "猿语", "红毛猩猩语", "Brainfuck变体", "Ook. Ook? Ook!", "orangutan language", "三字指令语言", "BF变体", "深奥语言Ook"]
   },
   cetacean: {
-    what: "Cetacean 鲸语，二进制以 e/E 表示",
-    principle: "0 与 1 分别用 e 与 E 表示，将字符 ASCII 二进制展开为 e/E 序列",
-    usage: "无参数(1→E, 0→e)；输入二进制/文本",
-    examples: [{ in: "Hi", param: {}, out: "EEEEEEEEEeEEeEEEEEEEEEEEEeeEeEEe", desc: "H=01001000, i=01101001，转 e/E 序列" }],
-    formulas: [{ tex: "E(b) = \\begin{cases} E & b=1 \\\\ e & b=0 \\end{cases}", caption: "二进制位 1→E, 0→e" }],
-    tips: ["1→E（大写）, 0→e（小写）", "本质是二进制可视化", "鲸鱼叫声风格的编码"],
+    what: "Cetacean 鲸语，二进制以 E/e 表示",
+    principle: "0 与 1 分别用 E 与 e 表示，将每个字符的 16 位 UTF-16 二进制展开为 E/e 序列",
+    usage: "无参数(0→E, 1→e)；输入文本或 E/e 串",
+    examples: [{ in: "Hi", param: {}, out: "EEEEEEEEEeEEeEEEEEEEEEEEEeeEeEEe", desc: "H=0x0048(0000000001001000), i=0x0069(0000000001101001)，按 0→E, 1→e 展开" }],
+    formulas: [{ tex: "E(b) = \\begin{cases} E & b=0 \\\\ e & b=1 \\end{cases}", caption: "二进制位 0→E, 1→e（每字符 16 位）" }],
+    tips: ["0→E（大写）, 1→e（小写），每字符 16 位", "本质是二进制可视化", "鲸鱼叫声风格的编码"],
     aka: ["鲸语", "Cetacean", "cetacean", "鲸鱼语", "Whale language", "eE编码", "鲸语密码", "eeEE编码", "鲸鱼叫声编码", "Cetacean cipher", "二进制eE", "海豚语"]
   },
   yygq: {
@@ -154,7 +154,7 @@ export default {
     principle: "以「就这¿」「不会吧？」两种口头禅分别表示 0 和 1，将字符 ASCII 二进制展开",
     usage: "无参数(就这¿/不会吧？)；输入文本",
     examples: [{ in: "Hi", param: {}, out: "就这¿就这¿不会吧？...", desc: "H/i 的 ASCII 二进制以口头禅序列表示" }],
-    formulas: [{ tex: "E(b) = \\begin{cases} \\text{不会吧？} & b=1 \\\\ \\text{就这¿} & b=0 \\end{cases}", caption: "二进制位 1→不会吧？, 0→就这¿" }],
+    formulas: [{ tex: "E(b) = \\begin{cases} \\text{不会吧？} & b=1 \\\\ \\text{就这\\char191} & b=0 \\end{cases}", caption: "二进制位 1→不会吧？, 0→就这¿" }],
     tips: ["0→就这¿, 1→不会吧？", "网络梗衍生编码", "本质是二进制的口语化包装"],
     aka: ["嗷呜", "嗷呜啊", "兽语", "beast语", "阴阳怪气语", "yygq", "阴阳怪气", "阴阳怪气编码", "就这不会吧", "yygq编码", "阴阳语", "怪话编码", "网络梗编码", "口头禅二进制", "yin yang", "阴阳怪气密码"]
   },
@@ -396,11 +396,11 @@ export default {
   },
   manchester: {
     what: "曼彻斯特编码，每位用跳变表示",
-    principle: "每位周期中间跳变：IEEE 规约下 0 为低→高、1 为高→低（Thomas 相反）",
+    principle: "每位周期中间跳变：IEEE 规约下 0 为高→低（10）、1 为低→高（01）；G.E. Thomas 规约相反",
     usage: "params: inputFormat(auto/text/bits), convention(ieee/thomas，默认ieee)，双向",
-    examples: [{ in: "A", param: { inputFormat: "auto", convention: "ieee" }, out: "1001101010101001", desc: "A=01000001，IEEE 曼彻斯特每位 2 电平" }],
-    formulas: [{ tex: "E(b) = \\begin{cases} 10 & b=1\\ (\\text{IEEE}) \\\\ 01 & b=0\\ (\\text{IEEE}) \\end{cases}", caption: "每位映射为半位跳变" }],
-    tips: ["IEEE: 1→10, 0→01", "Thomas: 1→01, 0→10", "每位中间必有跳变"],
+    examples: [{ in: "A", param: { inputFormat: "auto", convention: "ieee" }, out: "1001101010101001", desc: "A=01000001，IEEE 曼彻斯特每位 2 电平（0→10, 1→01）" }],
+    formulas: [{ tex: "E(b) = \\begin{cases} 10 & b=0\\ (\\text{IEEE}) \\\\ 01 & b=1\\ (\\text{IEEE}) \\end{cases}", caption: "每位映射为半位跳变（G.E. Thomas 相反）" }],
+    tips: ["IEEE: 0→10, 1→01", "Thomas: 0→01, 1→10", "每位中间必有跳变"],
     aka: ["曼彻斯特码", "Manchester", "manchester", "曼彻斯特编码", "Manchester encoding", "曼码", "曼彻斯特线路码", "曼彻斯特调制", "Manchester code", "相位编码", "以太网曼码", "IEEE曼彻斯特"]
   },
   diffManchester: {
@@ -414,11 +414,11 @@ export default {
   },
   nrzi: {
     what: "NRZI 不归零反转编码",
-    principle: "遇 1 电平翻转、遇 0 电平保持，convention 决定翻转规则，initialLevel 设起点",
+    principle: "USB 规约下遇 0 电平翻转、遇 1 电平保持（Classic 规约相反）；convention 决定翻转规则，initialLevel 设起点",
     usage: "params: inputFormat, convention(usb/classic，默认usb), initialLevel，双向",
-    examples: [{ in: "A", param: { inputFormat: "auto", convention: "usb", initialLevel: 0 }, out: "11010100", desc: "A=01000001，USB 规约 NRZI，初始 0" }],
-    formulas: [{ tex: "E(b) = \\begin{cases} \\text{翻转} & b=1 \\\\ \\text{保持} & b=0 \\end{cases}", caption: "1 翻转 0 保持" }],
-    tips: ["USB: 1 翻转，0 保持", "Classic 规约相反", "initialLevel 决定起始电平"],
+    examples: [{ in: "A", param: { inputFormat: "auto", convention: "usb", initialLevel: 0 }, out: "11010100", desc: "A=01000001，USB 规约 NRZI，初始 0（0 翻转、1 保持）" }],
+    formulas: [{ tex: "E(b) = \\begin{cases} \\text{翻转} & b=0\\ (\\text{USB}) \\\\ \\text{保持} & b=1\\ (\\text{USB}) \\end{cases}", caption: "USB 规约：0 翻转，1 保持（Classic 相反）" }],
+    tips: ["USB: 0 翻转，1 保持", "Classic 规约相反（1 翻转，0 保持）", "initialLevel 决定起始电平"],
     aka: ["NRZI", "不归零反转", "nrzi", "NRZI编码", "Non-Return-to-Zero Inverted", "不归零翻转", "反向不归零", "NRZ-I", "USB编码", "反转不归零码", "NRZI line code", "不归零倒置"]
   },
   miller: {

@@ -143,6 +143,10 @@ function detectJianfan(t) {
 // ============ 注册 ============
 register({
   id: "huoxingwen",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"encode":"convert","decode":"convert"},
+  tags: ["domain:linguistics","data:text"],
   cat: "cn",
   name: "火星文",
   desc: "简体/繁体/火星文三向转换（转火星文模式）",
@@ -153,6 +157,10 @@ register({
 
 register({
   id: "jianfan",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"encode":"convert","decode":"convert"},
+  tags: ["domain:linguistics","data:text"],
   cat: "cn",
   name: "简繁转换",
   desc: "简体↔繁体转换（charPYStr/ftPYStr 字级映射表）：完全正确的简繁转换依赖词义与上下文，本表为字级映射，存在地区字形与异体字差异（如「发→發/髮」需人工判别）",

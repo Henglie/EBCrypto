@@ -148,8 +148,8 @@ function bsgs(g, h, p, n, maxSteps) {
 // ============================================================
 // Pollard's rho for logarithms
 // 在阶为 n 的循环群里，用可加游走 x_{i+1}=f(x_i) 携带 (a,b) 使 x = g^a·h^b
-// Floyd 环检测找碰撞 ⇒ g^{a1-a2} = h^{b2-b1} ⇒ x ≡ (a1-a2)/(b2-b1) (mod n)。
-// n 为素数时除法直接模逆；n 合数且 (b2-b1) 与 n 不互质时按 gcd 收缩求解。
+// Floyd 环检测找碰撞 ⇒ g^{a1-a2} = h^{b2-b1} ⇒ x ≡ (a1-a2)·(b2-b1)^{-1} (mod n)。
+// n 为素数时直接求模逆元；n 合数且 (b2-b1) 与 n 不互质时按 gcd 收缩求解。
 // O(√n) 时间、O(1) 空间。
 // ============================================================
 function pollardRhoLog(g, h, p, n, maxIter) {
@@ -282,6 +282,10 @@ function dlpRun(text, p) {
 // ============================================================
 register({
   id: "dlp",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"calculate"},
+  tags: ["domain:cryptography","purpose:cryptanalysis","math:number-theory","data:text"],
   cat: "modern",
   name: "离散对数求解（DLP）",
   desc: "求解 g^x ≡ h (mod p) 中的 x。BSGS（小阶 O(√n)）/ Pollard rho（大阶省内存）双策略，纯 BigInt。h 可填主输入框。",

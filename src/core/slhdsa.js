@@ -1,29 +1,26 @@
 /*
- * slhdsa.js — SLH-DSA（Hash-based Digital Signature Algorithm）keygen / sign / verify
+ * SLH-DSA key generation, pure signing and verification.
+ * FIPS 205 (2024-08-13), https://doi.org/10.6028/NIST.FIPS.205
  *
- * 标准：FIPS 205（final，2024-08-13）。算法号引用 FIPS 205 编号：
- *   Alg 18 = slh_keygen    Alg 19 = slh_keygen_internal
- *   Alg 21 = slh_sign      Alg 22 = slh_sign_internal（确定性）
- *   Alg 23 = slh_verify    Alg 24 = slh_verify_internal
- *   §10.2 = 签名/验签主流程，§11 = 地址结构（Table 2 参数集，Table 4 地址字段）
+ * Internal algorithms: 18 keygen, 19 sign, 20 verify.
+ * External pure interfaces: 21 keygen, 22 sign, 24 verify.
+ * HashSLH-DSA prehash interfaces (23/25) are not implemented here.
  *
- * 数学核心（与 ML-DSA/Ed25519 无共享，纯哈希树，自实现；底层不 import mldsa 数学）：
- *   WOTS+（w=16 链式哈希，§8）· FORS（t 参数树，§9）· hypertree（XMSS 层 d/T，§10.1）
- *   ADRSG 地址结构（8×uint32，§11 Table 4，SHA2 偏移见 ref/sha2_offsets.h）
- *   T_l / F / PRF / H_msg 分工（§5.3，ref/hash_sha2.c）
- * 参数组（FIPS 205 §11 Table 2，实测自 sphincsplus ref/params/*.h，与卡上数字一致）：
- *   128s n=16 h=63 d=7 FORS_H=12 FORS_T=14（全 SHA-256）
- *   128f n=16 h=66 d=22 FORS_H=6  FORS_T=33（全 SHA-256）
- *   192s n=24 h=63 d=7 FORS_H=14 FORS_T=17（H / T_l(l≥2) 用 SHA-512）
- *   256s n=32 h=64 d=8 FORS_H=14 FORS_T=22（H / T_l(l≥2) 用 SHA-512）
- *   （SPX_SHA512 宏：192s/256s 为 1，H/HMAC/MGF1 与 T_l 多块用 SHA-512；PRF/F 恒 SHA-256。）
+ * All twelve SHA2/SHAKE parameter sets are defined in Table 2 (§11).
+ * SHA2 instantiations use compressed 22-byte addresses (§11.2);
+ * SHAKE instantiations use complete 32-byte addresses (§11.1).
+ * The internal compressed storage is expanded before each SHAKE call.
+ * Hash primitives reuse the vendored pure-JavaScript SHA-2/SHAKE library.
+ * Random generation uses the shared randSource, including hedged signing.
  *
- * 验证：NIST ACVP-Server SlhdsaKeyGen/SigGen/SigVer FIPS205 官方向量全过（含负例）；node 直跑。
- *
- * op id：slhdsaKeyGen / slhdsaSign / slhdsaVerify。
+ * Historical short set names keep their SHA2 meaning and default 128s.
+ * Input representation and output files remain separate from algorithms.
  */
 
 import { register } from "./registry.js";
+import { sha256, sha512 } from "./lib/nobleGroups/hashes/sha2.js";
+import { shake256_64 as shake256 } from "./lib/nobleGroups/hashes/sha3.js";
+import { checkLimit } from "./limitGuard.js";
 import { randomBytes as randBytes } from "./randSource.js"; // 统一随机源（默认档 system 逐字节零回归）
 
 // ============================================================
@@ -89,174 +86,46 @@ function bytesEqual(a, b) {
 // 参数集（FIPS 205 §11 Table 2）
 // ============================================================
 
-const PARAM_SETS = {
-  "128s": { n: 16, h: 63, d: 7, forsHeight: 12, forsTrees: 14, sha512: false },
-  "128f": { n: 16, h: 66, d: 22, forsHeight: 6, forsTrees: 33, sha512: false },
-  "192s": { n: 24, h: 63, d: 7, forsHeight: 14, forsTrees: 17, sha512: true },
-  "256s": { n: 32, h: 64, d: 8, forsHeight: 14, forsTrees: 22, sha512: true },
-};
+const PARAM_SHAPES = Object.freeze({
+  "128s": { n: 16, h: 63, d: 7, forsHeight: 12, forsTrees: 14 },
+  "128f": { n: 16, h: 66, d: 22, forsHeight: 6, forsTrees: 33 },
+  "192s": { n: 24, h: 63, d: 7, forsHeight: 14, forsTrees: 17 },
+  "192f": { n: 24, h: 66, d: 22, forsHeight: 8, forsTrees: 33 },
+  "256s": { n: 32, h: 64, d: 8, forsHeight: 14, forsTrees: 22 },
+  "256f": { n: 32, h: 68, d: 17, forsHeight: 9, forsTrees: 35 },
+});
 
 function getSet(key) {
-  const name = String(key == null ? "128s" : key)
-    .replace(/^SLH-DSA-SHA2-/i, "").replace(/^SLH-DSA-SHAKE-/i, "")
-    .replace(/^SPHINCS\s*-/i, "").replace(/^SPHINCS\s*\+\s*-/i, "")
-    .trim();
-  const b = PARAM_SETS[name];
-  if (!b) throw new Error(`未知参数集: ${key}（可选 SLH-DSA-SHA2-128s / 128f / 192s / 256s）`);
-  const wotsLogW = 4;                       // w=16
-  const wotsLen1 = (8 * b.n) / wotsLogW;    // 2n
-  const wotsLen2 = 3;                        // n≤136 → 3（ref params.h）
-  const wotsLen = wotsLen1 + wotsLen2;
+  let name = String(key == null ? "128s" : key).trim()
+    .replace(/^SLH-DSA-/i, "").replace(/^SPHINCS\s*\+?\s*-/i, "");
+  const match = /^(?:(SHA2|SHAKE)-)?(128[fs]|192[fs]|256[fs])$/i.exec(name);
+  if (!match) throw new Error("未知 SLH-DSA 参数集；请选择 SHA2/SHAKE 的 128s/128f/192s/192f/256s/256f");
+  const family = (match[1] || "SHA2").toUpperCase(), shape = match[2].toLowerCase();
+  const b = PARAM_SHAPES[shape], shake = family === "SHAKE";
+  name = shake ? "SHAKE-" + shape : shape;
+  const wotsLogW = 4, wotsLen1 = 2 * b.n, wotsLen2 = 3, wotsLen = wotsLen1 + wotsLen2;
   const treeHeight = b.h / b.d;
-  const forsMsgBytes = Math.ceil((b.forsHeight * b.forsTrees) / 8);
-  const forsBytes = (b.forsHeight + 1) * b.forsTrees * b.n;
-  const wotsBytes = wotsLen * b.n;
-  const treeBits = treeHeight * (b.d - 1);
-  const treeBytes = Math.ceil(treeBits / 8);
-  const leafBytes = Math.ceil(treeHeight / 8);
+  const forsMsgBytes = Math.ceil(b.forsHeight * b.forsTrees / 8);
+  const forsBytes = (b.forsHeight + 1) * b.forsTrees * b.n, wotsBytes = wotsLen * b.n;
+  const treeBits = treeHeight * (b.d - 1), treeBytes = Math.ceil(treeBits / 8), leafBytes = Math.ceil(treeHeight / 8);
   const dgstBytes = forsMsgBytes + treeBytes + leafBytes;
-  return {
-    name, ...b, wotsLogW, wotsLen1, wotsLen2, wotsLen, treeHeight,
-    forsMsgBytes, forsBytes, wotsBytes, treeBits, treeBytes, leafBytes, dgstBytes,
-    pkLen: 2 * b.n,
-    skLen: 4 * b.n,
-    sigLen: b.n + forsBytes + b.d * wotsBytes + b.h * b.n,
-  };
+  return { name, family, shape, canonicalName: "SLH-DSA-" + family + "-" + shape,
+    ...b, shake, sha512: !shake && b.n >= 24,
+    wotsLogW, wotsLen1, wotsLen2, wotsLen, treeHeight, forsMsgBytes, forsBytes,
+    wotsBytes, treeBits, treeBytes, leafBytes, dgstBytes,
+    pkLen: 2 * b.n, skLen: 4 * b.n, sigLen: b.n + forsBytes + b.d * wotsBytes + b.h * b.n };
 }
 
-// ============================================================
-// SHA-256（纯 JS 32 位，FIPS 180-4）
-// ============================================================
-
-const K256 = new Uint32Array([
-  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
-]);
-
-function sha256(msg) {
-  const H = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
-  const l = msg.length;
-  const bitLen = l * 8;
-  let padLen = (56 - (l + 1) % 64 + 64) % 64;
-  const total = l + 1 + padLen + 8;
-  const padded = new Uint8Array(total);
-  padded.set(msg, 0);
-  padded[l] = 0x80;
-  const bitLenB = BigInt(bitLen);
-  for (let i = 0; i < 8; i++) padded[total - 1 - i] = Number((bitLenB >> BigInt(8 * i)) & 0xffn);
-
-  const w = new Uint32Array(64);
-  for (let off = 0; off < total; off += 64) {
-    for (let i = 0; i < 16; i++) {
-      w[i] = (padded[off + i * 4] << 24) | (padded[off + i * 4 + 1] << 16) | (padded[off + i * 4 + 2] << 8) | padded[off + i * 4 + 3];
-    }
-    for (let i = 16; i < 64; i++) {
-      const s0 = ((w[i - 15] >>> 7) | (w[i - 15] << 25)) ^ ((w[i - 15] >>> 18) | (w[i - 15] << 14)) ^ (w[i - 15] >>> 3);
-      const s1 = ((w[i - 2] >>> 17) | (w[i - 2] << 15)) ^ ((w[i - 2] >>> 19) | (w[i - 2] << 13)) ^ (w[i - 2] >>> 10);
-      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
-    }
-    let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
-    for (let i = 0; i < 64; i++) {
-      const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
-      const ch = (e & f) ^ (~e & g);
-      const t1 = (h + S1 + ch + K256[i] + w[i]) >>> 0;
-      const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
-      const maj = (a & b) ^ (a & c) ^ (b & c);
-      const t2 = (S0 + maj) >>> 0;
-      h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
-    }
-    H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
-    H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
-  }
-  const out = new Uint8Array(32);
-  for (let i = 0; i < 8; i++) {
-    out[i * 4] = (H[i] >> 24) & 0xff; out[i * 4 + 1] = (H[i] >> 16) & 0xff;
-    out[i * 4 + 2] = (H[i] >> 8) & 0xff; out[i * 4 + 3] = H[i] & 0xff;
-  }
-  return out;
+function checkMessageBytes(msg) {
+  if (!(msg instanceof Uint8Array)) throw new TypeError("SLH-DSA message must be a Uint8Array");
+  checkLimit({ scope: "slhdsa.message", actual: msg.byteLength, soft: 2097152, hard: 16777216, label: "SLH-DSA 消息", unit: "B" });
 }
 
-// ============================================================
-// SHA-512（纯 JS BigInt，FIPS 180-4；192s/256s 才用）
-// ============================================================
-const K512 = [
-  0x428a2f98d728ae22n, 0x7137449123ef65cdn, 0xb5c0fbcfec4d3b2fn, 0xe9b5dba58189dbbcn,
-  0x3956c25bf348b538n, 0x59f111f1b605d019n, 0x923f82a4af194f9bn, 0xab1c5ed5da6d8118n,
-  0xd807aa98a3030242n, 0x12835b0145706fben, 0x243185be4ee4b28cn, 0x550c7dc3d5ffb4e2n,
-  0x72be5d74f27b896fn, 0x80deb1fe3b1696b1n, 0x9bdc06a725c71235n, 0xc19bf174cf692694n,
-  0xe49b69c19ef14ad2n, 0xefbe4786384f25e3n, 0x0fc19dc68b8cd5b5n, 0x240ca1cc77ac9c65n,
-  0x2de92c6f592b0275n, 0x4a7484aa6ea6e483n, 0x5cb0a9dcbd41fbd4n, 0x76f988da831153b5n,
-  0x983e5152ee66dfabn, 0xa831c66d2db43210n, 0xb00327c898fb213fn, 0xbf597fc7beef0ee4n,
-  0xc6e00bf33da88fc2n, 0xd5a79147930aa725n, 0x06ca6351e003826fn, 0x142929670a0e6e70n,
-  0x27b70a8546d22ffcn, 0x2e1b21385c26c926n, 0x4d2c6dfc5ac42aedn, 0x53380d139d95b3dfn,
-  0x650a73548baf63den, 0x766a0abb3c77b2a8n, 0x81c2c92e47edaee6n, 0x92722c851482353bn,
-  0xa2bfe8a14cf10364n, 0xa81a664bbc423001n, 0xc24b8b70d0f89791n, 0xc76c51a30654be30n,
-  0xd192e819d6ef5218n, 0xd69906245565a910n, 0xf40e35855771202an, 0x106aa07032bbd1b8n,
-  0x19a4c116b8d2d0c8n, 0x1e376c085141ab53n, 0x2748774cdf8eeb99n, 0x34b0bcb5e19b48a8n,
-  0x391c0cb3c5c95a63n, 0x4ed8aa4ae3418acbn, 0x5b9cca4f7763e373n, 0x682e6ff3d6b2b8a3n,
-  0x748f82ee5defb2fcn, 0x78a5636f43172f60n, 0x84c87814a1f0ab72n, 0x8cc702081a6439ecn,
-  0x90befffa23631e28n, 0xa4506cebde82bde9n, 0xbef9a3f7b2c67915n, 0xc67178f2e372532bn,
-  0xca273eceea26619cn, 0xd186b8c721c0c207n, 0xeada7dd6cde0eb1en, 0xf57d4f7fee6ed178n,
-  0x06f067aa72176fban, 0x0a637dc5a2c898a6n, 0x113f9804bef90daen, 0x1b710b35131c471bn,
-  0x28db77f523047d84n, 0x32caab7b40c72493n, 0x3c9ebe0a15c9bebcn, 0x431d67c49c100d4cn,
-  0x4cc5d4becb3e42b6n, 0x597f299cfc657e2an, 0x5fcb6fab3ad6faecn, 0x6c44198c4a475817n,
-];
-const MASK64L = (1n << 64n) - 1n;
-const rotr64 = (x, n) => ((x >> n) | (x << (64n - n))) & MASK64L;
-
-function sha512(msg) {
-  let H = [0x6a09e667f3bcc908n, 0xbb67ae8584caa73bn, 0x3c6ef372fe94f82bn, 0xa54ff53a5f1d36f1n,
-    0x510e527fade682d1n, 0x9b05688c2b3e6c1fn, 0x1f83d9abfb41bd6bn, 0x5be0cd19137e2179n];
-  const l = msg.length;
-  const bitLen = BigInt(l) * 8n;
-  let padLen = (112 - (l + 1) % 128 + 128) % 128;
-  const total = l + 1 + padLen + 16;
-  const padded = new Uint8Array(total);
-  padded.set(msg, 0);
-  padded[l] = 0x80;
-  for (let i = 0; i < 8; i++) padded[total - 1 - i] = Number((bitLen >> BigInt(8 * i)) & 0xffn);
-
-  const w = new Array(80);
-  for (let off = 0; off < total; off += 128) {
-    for (let i = 0; i < 16; i++) {
-      let x = 0n;
-      for (let j = 0; j < 8; j++) x = (x << 8n) | BigInt(padded[off + i * 8 + j]);
-      w[i] = x;
-    }
-    for (let i = 16; i < 80; i++) {
-      const s0 = rotr64(w[i - 15], 1n) ^ rotr64(w[i - 15], 8n) ^ (w[i - 15] >> 7n);
-      const s1 = rotr64(w[i - 2], 19n) ^ rotr64(w[i - 2], 61n) ^ (w[i - 2] >> 6n);
-      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) & MASK64L;
-    }
-    let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
-    for (let i = 0; i < 80; i++) {
-      const S1 = rotr64(e, 14n) ^ rotr64(e, 18n) ^ rotr64(e, 41n);
-      const ch = (e & f) ^ (~e & MASK64L & g);
-      const t1 = (h + S1 + ch + K512[i] + w[i]) & MASK64L;
-      const S0 = rotr64(a, 28n) ^ rotr64(a, 34n) ^ rotr64(a, 39n);
-      const maj = (a & b) ^ (a & c) ^ (b & c);
-      const t2 = (S0 + maj) & MASK64L;
-      h = g; g = f; f = e; e = (d + t1) & MASK64L; d = c; c = b; b = a; a = (t1 + t2) & MASK64L;
-    }
-    const hv = [a, b, c, d, e, f, g, h];
-    for (let i = 0; i < 8; i++) H[i] = (H[i] + hv[i]) & MASK64L;
-  }
-  const out = new Uint8Array(64);
-  for (let i = 0; i < 8; i++) {
-    const hh = H[i];
-    for (let j = 0; j < 8; j++) out[i * 8 + j] = Number((hh >> BigInt(56 - 8 * j)) & 0xffn);
-  }
-  return out;
-}
+// SHA-2 and SHAKE256 reuse the existing vendored pure-JavaScript hash primitives.
+// FIPS 205 §11 instantiations below retain their distinct address and domain formats.
 
 // ============================================================
-// ADRSG 地址结构（FIPS 205 §11 Table 4，32B；SHA2 偏移 ref/sha2_offsets.h）
+// ADRS 地址字段（FIPS 205 §4.3；§11.2 Table 3 压缩形式）
 // ============================================================
 const ADDR_TYPE_WOTS = 0, ADDR_TYPE_WOTSPK = 1, ADDR_TYPE_HASHTREE = 2,
   ADDR_TYPE_FORSTREE = 3, ADDR_TYPE_FORSPK = 4, ADDR_TYPE_WOTSPRF = 5, ADDR_TYPE_FORSPRF = 6;
@@ -274,6 +143,17 @@ function setTreeHeight(addr, h) { addr[17] = h & 0xff; }
 function setTreeIndex(addr, idx) { const b = u32ToBytes(idx); for (let i = 0; i < 4; i++) addr[18 + i] = b[i]; }
 function copySubtreeAddr(out, inp) { for (let i = 0; i < 9; i++) out[i] = inp[i]; }
 function copyKeypairAddr(out, inp) { for (let i = 0; i < 9; i++) out[i] = inp[i]; for (let i = 10; i < 14; i++) out[i] = inp[i]; }
+// Expand the SHA2 compressed address into the full FIPS 205 32-byte address.
+// The tree address occupies 12 bytes; the high four bytes are zero for these sets.
+function fullAddress(addr) {
+  const out = new Uint8Array(32);
+  out[3] = addr[0];
+  out.set(addr.subarray(1, 9), 8);
+  out[19] = addr[9];
+  out.set(addr.subarray(10, 22), 20);
+  return out;
+}
+
 function makeCtx(s, pubSeed, skSeed) {
   return { s, pubSeed, skSeed };
 }
@@ -284,7 +164,9 @@ function thash(out, inp, inblocks, ctx, addr) {
   const s = ctx.s;
   const n = s.n;
   const data = inp.subarray(0, inblocks * n);
-  if (inblocks > 1 && s.sha512) {
+  if (s.shake) {
+    out.set(shake256(concatBytes(ctx.pubSeed, fullAddress(addr), data), { dkLen: n }));
+  } else if (inblocks > 1 && s.sha512) {
     // SHA-512 变体：pub_seed || 0^(128-n) || addr[0:22] || data
     const msg = concatBytes(ctx.pubSeed, new Uint8Array(128 - n), addr.subarray(0, ADDR_BYTES), data);
     out.set(sha512(msg).subarray(0, n));
@@ -295,9 +177,13 @@ function thash(out, inp, inblocks, ctx, addr) {
   }
 }
 
-// PRF(pk_seed, sk_seed, addr) → n 字节（恒用 SHA-256，ref hash_sha2.c prf_addr）
+// PRF returns n bytes: SHA2 uses SHA-256, SHAKE uses SHAKE256 with full ADRS.
 function prfAddr(out, ctx, addr) {
   const n = ctx.s.n;
+  if (ctx.s.shake) {
+    out.set(shake256(concatBytes(ctx.pubSeed, fullAddress(addr), ctx.skSeed), { dkLen: n }));
+    return;
+  }
   const msg = concatBytes(ctx.pubSeed, new Uint8Array(64 - n), addr.subarray(0, ADDR_BYTES), ctx.skSeed);
   out.set(sha256(msg).subarray(0, n));
 }
@@ -410,7 +296,7 @@ function treehashx1(root, authPath, ctx, leafIdx, idxOffset, treeHeight, genLeaf
     let internalIdxOffset = idxOffset;
     let internalIdx = idx;
     let internalLeaf = leafIdx;
-    let stackTop = 0; // M 修（）：内层 let h 跨不出作用域；语义=新叶已合并到的层级
+    let stackTop = 0; // Height reached by the current merged leaf.
     for (let h = 0; ; h++, internalIdx >>= 1, internalLeaf >>= 1) {
       if (h === treeHeight) { root.set(current.subarray(n, 2 * n)); return; }
       if ((internalIdx ^ internalLeaf) === 1) {
@@ -608,8 +494,12 @@ function merkleGenTopRoot(root, ctx) {
 function genMessageRandom(R, skPrf, optrand, pre, m, ctx) {
   const s = ctx.s;
   const n = s.n;
+  if (s.shake) {
+    R.set(shake256(concatBytes(skPrf, optrand, pre, m), { dkLen: n }));
+    return;
+  }
   const block = s.sha512 ? 128 : 64;
-  const hash = (x) => shaX(s, x); // M 修（代理死前未完成）：shaX 需两参（s,msg），此处取的是部分应用
+  const hash = (x) => shaX(s, x);
   const ipad = new Uint8Array(block);
   for (let i = 0; i < n; i++) ipad[i] = 0x36 ^ skPrf[i];
   for (let i = n; i < block; i++) ipad[i] = 0x36;
@@ -626,15 +516,16 @@ function genMessageRandom(R, skPrf, optrand, pre, m, ctx) {
 function hashMessage(mhash, R, pk, pre, m, ctx) {
   const s = ctx.s;
   const n = s.n;
-  const shOut = shaXOutLen(s);
-  const hash = (x) => shaX(s, x); // M 修（代理死前未完成）：shaX 需两参（s,msg），此处取的是部分应用
-  const seed = new Uint8Array(2 * n + shOut);
-  seed.set(R, 0);
-  seed.set(pk.subarray(0, n), n);           // PUB_SEED
-  const inner = hash(concatBytes(R, pk, pre, m)); // FULL_PK
-  seed.set(inner.subarray(0, shOut), 2 * n);
   const dgst = new Uint8Array(s.dgstBytes);
-  mgf1X(s, dgst, s.dgstBytes, seed);
+  if (s.shake) {
+    dgst.set(shake256(concatBytes(R, pk, pre, m), { dkLen: s.dgstBytes }));
+  } else {
+    const shOut = shaXOutLen(s), seed = new Uint8Array(2 * n + shOut);
+    seed.set(R, 0);
+    seed.set(pk.subarray(0, n), n);
+    seed.set(shaX(s, concatBytes(R, pk, pre, m)), 2 * n);
+    mgf1X(s, dgst, s.dgstBytes, seed);
+  }
   mhash.set(dgst.subarray(0, s.forsMsgBytes));
   let off = s.forsMsgBytes;
   let tree = bytesToUllBE(dgst.subarray(off, off + s.treeBytes), s.treeBytes);
@@ -677,8 +568,9 @@ export function slhdsaKeyGenBytes(setKey, seedHex) {
   return { set: s.name, s, pk, sk };
 }
 
-/** Sign（FIPS 205 §10.2 slh_sign）。rndHex 空 → 确定性（addrnd=PK.seed）；指定 → hedged。 */
+/** Pure Sign (FIPS 205 §10.2 Algorithm 22). Empty rnd selects PK.seed; the wrapper draws randomness for hedged mode. */
 export function slhdsaSignBytes(setKey, skHex, msg, ctxStr, rndHex) {
+  checkMessageBytes(msg);
   const s = getSet(setKey);
   const n = s.n;
   const sk = hexToBytes(skHex);
@@ -742,13 +634,15 @@ export function slhdsaSignBytes(setKey, skHex, msg, ctxStr, rndHex) {
   return { set: s.name, s, sig };
 }
 
-/** Verify（FIPS 205 §10.2 slh_verify）。 */
+/** Pure Verify (FIPS 205 §10.3 Algorithm 24). */
 export function slhdsaVerifyBytes(setKey, pkHex, msg, ctxStr, sigHex) {
+  checkMessageBytes(msg);
   const s = getSet(setKey);
   const n = s.n;
   const pk = hexToBytes(pkHex);
   const sig = hexToBytes(sigHex);
   const detail = { sigLen: sig.length, expectedSigLen: s.sigLen, pkLen: pk.length, expectedPkLen: s.pkLen };
+  if (pk.length !== s.pkLen) return { valid: false, reason: "公钥长度不符", ...detail };
   if (sig.length !== s.sigLen) return { valid: false, reason: "签名长度不符", ...detail };
 
   const pubSeed = pk.subarray(0, n);
@@ -808,12 +702,11 @@ export function slhdsaVerifyBytes(setKey, pkHex, msg, ctxStr, sigHex) {
 // op 包装
 // ============================================================
 
-const SET_OPTIONS = [
-  { value: "128s", label: "SLH-DSA-SHA2-128s (签名 7856B, 慢)" },
-  { value: "128f", label: "SLH-DSA-SHA2-128f (签名 17088B, 快)" },
-  { value: "192s", label: "SLH-DSA-SHA2-192s (签名 16224B, 慢)" },
-  { value: "256s", label: "SLH-DSA-SHA2-256s (签名 29792B, 慢)" },
-];
+const SET_OPTIONS = ["128s", "128f", "192s", "256s", "192f", "256f",
+  "SHAKE-128s", "SHAKE-128f", "SHAKE-192s", "SHAKE-192f", "SHAKE-256s", "SHAKE-256f"].map(value => {
+    const s = getSet(value);
+    return { value, label: s.canonicalName + " (" + s.sigLen + " B)" };
+  });
 const MSG_MODE_OPTIONS = [
   { value: "text", label: "文本 (UTF-8)" },
   { value: "hex", label: "Hex" },
@@ -821,7 +714,7 @@ const MSG_MODE_OPTIONS = [
 const ENC = new TextEncoder();
 
 function setSummary(s) {
-  return `参数集: SLH-DSA-SHA2-${s.name} (n=${s.n}, h=${s.h}, d=${s.d}, FORS_H=${s.forsHeight}, FORS_T=${s.forsTrees}, 树高=${s.treeHeight}, WOTS_LEN=${s.wotsLen})`;
+  return `参数集: ${s.canonicalName} (n=${s.n}, h=${s.h}, d=${s.d}, FORS_H=${s.forsHeight}, FORS_T=${s.forsTrees}, 树高=${s.treeHeight}, WOTS_LEN=${s.wotsLen})`;
 }
 
 function msgBytes(t, mode) {
@@ -858,9 +751,10 @@ register({
   tags: ["domain:post-quantum","math:hash-based","purpose:key-generation"],
 
   family: "slhdsa", familyLabel: "keygen",
+  io: "none",
   cat: "asym",
   name: "SLH-DSA 密钥生成",
-  desc: "FIPS 205 SLH-DSA-SHA2（后量子哈希签名）密钥对生成，种子 3n 字节可固定复现（Alg 18），纯 JS。顶层子树建房 2^树高 个 WOTS 叶子，秒级起",
+  desc: "FIPS 205 SLH-DSA（SHA2/SHAKE全部12参数集，后量子哈希签名）密钥对生成，种子3n字节可固定复现；算法18内部派生、算法21随机生成。纯JS本地计算，顶层XMSS子树求公钥根",
   params: [
     { key: "set", label: "参数集", type: "select", default: "128s", options: SET_OPTIONS },
     { sensitive: true, key: "seed", label: "种子 (hex 3n B，留空随机)", type: "text", default: "", placeholder: "SK.seed‖SK.PRF‖PK.seed，教学可固定" },
@@ -896,7 +790,7 @@ register({
   family: "slhdsa", familyLabel: "sign",
   cat: "asym",
   name: "SLH-DSA 签名",
-  desc: "FIPS 205 签名：私钥 sk + 消息（text/hex）+ 上下文 ctx(≤255B)；hedged 随机 rnd 或确定性 rnd=空（Alg 22，R=HMAC(sk_prf, addrnd‖0x00‖|ctx|‖ctx‖M)）。纯哈希树 WOTS+/FORS/hypertree 逐层建房，128s/192s/256s 生成秒级起（~10^5 次哈希），128f 快但签名大",
+  desc: "FIPS 205 签名：私钥 sk + 消息（text/hex）+ 上下文 ctx(≤255B)；hedged 随机 rnd 或确定性 rnd=PK.seed；SHA2用HMAC、SHAKE用SHAKE256生成R，按FIPS205定义进行上下文域分隔。纯哈希树 WOTS+/FORS/hypertree 逐层建房，s档签名较小但生成更慢，f档更快但签名更大（7856至49856字节）",
   params: [
     { key: "set", label: "参数集", type: "select", default: "128s", options: SET_OPTIONS },
     { sensitive: true, key: "sk", label: "私钥 sk (hex)", type: "textarea", default: "", placeholder: "密钥生成的 sk hex" },
@@ -925,7 +819,7 @@ register({
         `消息 M: ${msg.length} B（UTF-8）`,
         `签名 σ (${r.sig.length} B = R${s.n} + FORS${s.forsBytes} + ${s.d}×(WOTS${s.wotsBytes}+auth${s.treeHeight * s.n})):`,
         bytesToHex(r.sig),
-        `注意：128s/192s/256s 生成慢（秒级起），128f 快但签名大。`,
+        `注意：s档签名较小但生成更慢，f档更快但签名更大；SHA2与SHAKE不可混用。`,
       ].join("\n"),
       files: [
         { name: `slhdsa${r.set}.sig`, mime: "application/octet-stream", bytes: r.sig },
@@ -945,7 +839,7 @@ register({
   family: "slhdsa", familyLabel: "verify",
   cat: "asym",
   name: "SLH-DSA 验签",
-  desc: "FIPS 205 验签：pk + 消息 + 签名 → 合法/不合法（FORS+HT 路径重算根节点比对公钥根）；签名长度不符直接判非法",
+  desc: "FIPS 205纯SLH-DSA验签（12参数集）：pk、消息、签名与上下文重算FORS和超树根；公钥或签名长度不符判不合法，预哈希接口未实现",
   params: [
     { key: "set", label: "参数集", type: "select", default: "128s", options: SET_OPTIONS },
     { key: "pk", label: "公钥 pk (hex)", type: "text", default: "", placeholder: "密钥生成的 pk hex" },
@@ -970,4 +864,4 @@ register({
   },
 });
 
-export { getSet }; // slhdsaVerifyBytes 已于函数声明处 export（代理死亡前的重复导出行，M 清理）
+export { getSet };

@@ -1,22 +1,7 @@
-/*
- * core.js — T953 节点视图支撑层（节点库 / 节点卡片 / 检查器共用）。
- *
- * 职责（只读复用产品源码，不改产品）：
- *   1. 实载 registry（registerAll 副作用注册 978 个 op）与分类表；
- *   2. op 名/描述/分类名走产品 i18n（op.<id>.name / op.<id>.desc / cat.<id>），
- *      与算法页显示完全一致；
- *   3. 节点视图自身的界面文案（nv.*）全部集中在 i18n/zh.json、i18n/en.json，
- *      代码里不出现任何中文字面量；
- *   4. 端口模型：in / out / files / param:<key> / field:<key>，类型 text|bytes（MT809）；
- *   5. 参数校验与算法页同一套规则（见 validateParam 注释）；
- *   6. 搜索索引与全站搜索同源：直接复用 src/ui/pinyinSearch.js（拼音全拼/首字母）、
- *      src/ui/searchSynonyms.js（同义词扩展）、core/eduContent.defer.js（算法别名 aka），
- *      索引字段与打分逻辑逐行对齐 main.js buildSearchIndex/searchOps。
- *
- * 依赖边界：本文件可被三个 UI 组件静态 import；不触碰产品 DOM、不写 localStorage。
- */
+/* Native node workspace module. Graph execution, editing and persistence use explicit contracts. */
 
-import "../core/registerAll.js";
+import "../core/opStubs.js";
+import { derivePorts } from './core/ports.js';
 import { OPS, CATEGORIES, FAMILY_NAMES, getOp, inferIoMode } from "../core/registry.js";
 import { CTF_HOT } from "../core/ctfPresets.js";
 import { pinyinKeys } from "../ui/pinyinSearch.js";
@@ -47,7 +32,7 @@ export async function loadNvMessages(lang = "zh") {
     await loadMessages("zh");
     await loadMessages("en").catch(() => ({}));
     await applyLang(lang);
-  })();
+  })().catch(error => { _loadPromise = null; throw error; });
   return _loadPromise;
 }
 
@@ -61,7 +46,7 @@ async function applyLang(lang) {
 /** 切界面语言：重载 nv 表 + 同步产品 i18n（op 名/描述随语言变，与算法页一致）。 */
 export async function setNodeLang(lang) {
   await loadNvMessages("zh");
-  await loadMessages(lang).catch(() => null);
+  await loadMessages(isCnBaseLocale(lang || getLocale()) ? 'zh' : 'en');
   await applyLang(lang);
   return _lang;
 }
@@ -110,11 +95,11 @@ export function catNameOf(catId) {
 }
 
 export function categoriesWithOps() {
-  return CATEGORIES.map((c) => ({ ...c, name: catNameOf(c.id), ops: OPS.filter((o) => o.cat === c.id && !o.__stub) }))
+  return CATEGORIES.map((c) => ({ ...c, name: catNameOf(c.id), ops: OPS.filter((o) => o.cat === c.id && !o.requiresBridge) }))
     .filter((c) => c.ops.length > 0);
 }
 
-/* ============================ 端口模型（MT809） ============================ */
+/* ============================ 端口模型（node workspace） ============================ */
 
 export const PORT_TYPE = { TEXT: "text", BYTES: "bytes" };
 
@@ -145,37 +130,17 @@ export function inputSpec(op) {
  * 返回 [{ id, kind, direction, type, label, paramKey?, fieldKey? }]
  */
 export function portsOf(op, promoted = []) {
-  const out = [];
-  const spec = inputSpec(op);
-  if (spec && spec.kind === "in") {
-    out.push({ id: "in", kind: "in", direction: "in", type: spec.type, label: tNv("nv.port.in") });
-  }
-  if (op && op.acceptsBytes) {
-    out.push({ id: "files", kind: "files", direction: "in", type: PORT_TYPE.BYTES, label: tNv("nv.port.files") });
-  }
+  const table = derivePorts(op?.id);
+  if (!table) return [];
   const promotedSet = new Set(promoted || []);
-  for (const d of op.params || []) {
-    if (!promotedSet.has(d.key)) continue;
-    out.push({
-      id: "param:" + d.key, kind: "param", direction: "in", type: PORT_TYPE.TEXT,
-      label: paramLabel(d), paramKey: d.key,
-    });
-  }
-  if (spec && spec.kind === "fields") {
-    for (const f of spec.fields) {
-      out.push({
-        id: "field:" + f.key, kind: "field", direction: "in", type: PORT_TYPE.TEXT,
-        label: f.label || f.key, fieldKey: f.key,
-      });
-    }
-  }
-  out.push({ id: "out", kind: "out", direction: "out", type: PORT_TYPE.TEXT, label: tNv("nv.port.out") });
-  return out;
+  const map = (port, direction) => ({ id: port.name, kind: port.kind, direction, type: port.accepts[0], accepts: port.accepts,
+    label: port.paramKey ? paramLabel((op.params || []).find(p => p.key === port.paramKey)) : port.label || tNv('nv.port.' + port.name), paramKey: port.paramKey, fieldKey: port.fieldKey });
+  return [...table.inputs.filter(p => p.kind !== 'param' || promotedSet.has(p.paramKey)).map(p => map(p, 'in')), ...table.outputs.map(p => map(p, 'out'))];
 }
 
 /** 目标 op 是否能接住一条 type 类型的线（拖线到空白时的过滤口径）。 */
 export function acceptsWire(op, type) {
-  return portsOf(op, []).some((p) => p.direction === "in" && p.type === type);
+  return derivePorts(op.id)?.inputs.some(p => p.accepts.includes(type)) || false;
 }
 
 /** 端口的可读类型名（text/bytes 本地化）。 */
@@ -200,8 +165,8 @@ export function paramKind(d) {
   return "text";
 }
 
-/** 敏感参数识别：与 main.js REVEALABLE_KEY_RE 同名同值（含 d.sensitive 显式标记）。 */
-export const REVEALABLE_KEY_RE = /^(key|keys|dict|seed|salt|keyword|alphabet|pass|pwd|password|secret|token|nonce|iv)$/i;
+/** 敏感参数识别：仅匹配真正的密钥/凭据字段（含 d.sensitive 显式标记），不误伤 alphabet/dict 等编码表参数。 */
+export const REVEALABLE_KEY_RE = /^(key|keys|priv|privKey|seed|mnemonic|pin|hmac|auth|pass|pwd|password|secret|token)$/i;
 export function isSensitive(d) {
   return !!(d && (d.sensitive || REVEALABLE_KEY_RE.test(String(d.key))));
 }
@@ -327,7 +292,7 @@ function buildIndex() {
   const aliases = _aliasMap || {};
   const idx = [];
   for (const op of OPS) {
-    if (op.__stub) continue;           // 惰载 stub 不是可用算法
+    if (op.requiresBridge) continue;
     if (op.id === "cryptoTryAll") continue; // 虚拟 op 不进搜索（同 main.js）
     const nm = opNameOf(op);
     const ds = opDescOf(op);
@@ -422,11 +387,11 @@ let _init = null;
 export function initNodeView(lang) {
   if (_init) return _init;
   _init = (async () => {
-    await loadNvMessages(lang || "zh");
+    await loadNvMessages(lang || getLocale() || "zh");
     await ensureAliases();
     _index = null;
     return { ops: OPS.length, cats: CATEGORIES.length };
-  })();
+  })().catch(error => { _init = null; throw error; });
   return _init;
 }
 

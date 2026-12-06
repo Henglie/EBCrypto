@@ -79,7 +79,7 @@ export default {
     what: "LS47 字母牌密码：ElsieFour/LC4 的 7×7 扩展（49 字符，含小写字母/数字/常用符号），每字符牌面行列旋转 + marker 混合位。",
     principle:
       "LS47 是 Michal Buszkiewicz / Mirek Kratochvil 2017 年发布的手工密码（官方参考实现 ls47.py）：49 字符字母表（下划线 + 26 小写 + 点 + 10 数字 + , - + * / : ? ! ' ( )）排成 7×7 牌面 key，每字符恰出现一次。\n\n" +
-      "加密每个明文字符：找它在牌面坐标 pp，取 marker 处字符的固有坐标 mix，密文位置 $cp = pp + mix \\pmod{7}$；随后把 pp 所在行右旋 1 格、密文新位置所在列下旋 1 格，marker 再加密文字符固有坐标。解密是逆过程（$cp - mix$），状态更新完全一致。\n\n" +
+      "加密每个明文字符：找它在牌面坐标 pp，取 marker 处字符的固有坐标 mix，密文位置 $cp = (pp + mix) \\bmod 7$；随后把 pp 所在行右旋 1 格、密文新位置所在列下旋 1 格，marker 再加密文字符固有坐标。解密是逆过程（$(cp - mix) \\bmod 7$），状态更新完全一致。\n\n" +
       "这是状态自同步的自同步流密码式结构——牌面随着每个字符演化，所以同一明文不同实现位置输出不同。密钥可给 49 字符原始排列，也可用口令派生（derive_key）。",
     usage: "选密钥方式（口令派生默认 / 49 字符原始牌面），填密钥或口令。空格透明按下划线处理。",
     examples: [
@@ -142,7 +142,7 @@ export default {
     ],
     tips: [
       "与 X25519 的差别在长度：X448 私钥/公钥都是 56 字节，X25519 是 32 字节——认长度区分。",
-      "clamp 细节：X448 不 mask u 坐标最高位（因为 p 可被 8 整除无空闲位），与 X25519 处理不同。",
+      "clamp 细节：X448 不 mask u 坐标最高位（因为位宽 448 恰好是 8 的倍数、无空闲最高位），与 X25519 处理不同。",
       "公钥就是交换给对方的那 56 字节：拿到对方公钥用「X448 共享密钥」算共享密钥。",
     ],
     aka: ["x448密钥生成", "x448 keygen", "curve448密钥", "x448生成", "rfc 7748", "curve448", "x448密钥对", "montgomery曲线密钥", "x448 public key", "curve448 keygen", "x448生成密钥对", "keypair x448"],
@@ -169,8 +169,8 @@ export default {
   gostSign: {
     what: "GOST R 34.10-2012 数字签名（RFC 7091）：俄罗斯国标 EC 签名，哈希用 Streebog（GOST R 34.11-2012 / RFC 6986），256/512 位两参数集。",
     principle:
-      "算法（RFC 7091 §6.1 Algorithm I）建在椭圆曲线 $y^2 = x^3 + ax + b \\pmod p$ 上：私钥 $d$，公钥 $Q = d·P$（注意是正号，与许多惯例相反）。\n\n" +
-      "签名：$e = \\alpha \\bmod q$（$\\alpha$ = Streebog(M) 大端整数，$e=0$ 时置 1）；随机 $k \\in (0,q)$，$r = x(kP) \\bmod q$，$s = (r·d + k·e) \\bmod q$。签名 $\\zeta = R \\| S$ 大端（本工具 R 在前 S 在后）。\n\n" +
+      "算法（RFC 7091 §6.1 Algorithm I）建在椭圆曲线 $y^2 \\equiv x^3 + ax + b \\pmod p$ 上：私钥 $d$，公钥 $Q = d \\cdot P$（注意是正号，与许多惯例相反）。\n\n" +
+      "签名：$e = \\alpha \\bmod q$（$\\alpha$ = Streebog(M) 大端整数，$e=0$ 时置 1）；随机 $k \\in (0,q)$，$r = x(kP) \\bmod q$，$s = (r \\cdot d + k \\cdot e) \\bmod q$。签名 $\\zeta = R \\| S$ 大端（本工具 R 在前 S 在后）。\n\n" +
       "⚠ pygost 等库输出 s‖r（两半互换），互通时需交换两半——这是本工具与其他实现互操作最常见的坑。参数集：256 位用 id-GostR3410-2001-TestParamSet（= RFC 7091 §7.1 官方示例），512 位用 id-tc26-gost-3410-12-512-paramSetA。",
     usage: "选参数集（256/512）、消息格式，私钥 d 与随机数 k 可填（教学复现），留空随机。输出公钥 Q、r、s 与签名 ζ。",
     examples: [
@@ -185,10 +185,10 @@ export default {
   },
 
   gostVerify: {
-    what: "GOST R 34.10-2012 验签：公钥 Q(x,y) + 签名 ζ=R‖S + 原消息，复算 $C = z1 \\cdot P + z2 \\cdot Q$ 比对 $x(C) \\bmod q$。篡改任一环节即失败。",
+    what: "GOST R 34.10-2012 验签：公钥 Q(x,y) + 签名 ζ=R‖S + 原消息，复算 $C = z_1 \\cdot P + z_2 \\cdot Q$ 比对 $x(C) \\bmod q$。篡改任一环节即失败。",
     principle:
-      "Algorithm II（RFC 7091 §6.2）：先查 $0 < r,s < q$ 范围（攻击面拦截），算 $v = e^{-1} \\bmod q$，$z_1 = s·v \\bmod q$，$z_2 = -r·v \\bmod q$，再算 $C = z_1·P + z_2·Q$，若 $x(C) \\bmod q = r$ 则签名有效。\n\n" +
-      "这正是把签名方程 $s = rd + ke$ 用两倍点还原：$z_1 = s/e$、$z_2 = -r/e$ 时 $C = (s/e)P + (-r/e)Q = (s - rd)/e · P = kP$，$x(C)$ 应回到 $kP$ 的横坐标 $r$。\n\n" +
+      "Algorithm II（RFC 7091 §6.2）：先查 $0 < r,s < q$ 范围（攻击面拦截），算 $v = e^{-1} \\bmod q$，$z_1 = (s \\cdot v) \\bmod q$，$z_2 = (-r \\cdot v) \\bmod q$，再算 $C = z_1 \\cdot P + z_2 \\cdot Q$，若 $x(C) \\bmod q = r$ 则签名有效。\n\n" +
+      "这正是把签名方程 $s \\equiv r d + k e \\pmod q$ 逆推还原：在 $\\mathbb{Z}_q$ 中取 $z_1 = (s \\cdot e^{-1}) \\bmod q$、$z_2 = (-r \\cdot e^{-1}) \\bmod q$ 时，$C = z_1 P + z_2 Q = ((s - r d) \\cdot e^{-1} \\bmod q) P = k P$，$x(C) \\bmod q$ 应回到 $x(kP) \\bmod q = r$。\n\n" +
       "输出每一步：v、z1、z2、C 的 x 坐标再与 r 比对。公钥必须落在曲线上（onCurve 检查），否则拒绝。",
     usage: "消息 + 公钥 Q.x/Q.y（hex）+ 签名 ζ（hex，R 在前 S 在后）。参数集、消息格式须与签发一致。",
     examples: [
@@ -500,6 +500,8 @@ export default {
     tips: [
       "pk/sk 长度是指纹：44 档 pk=1312B/sk=2560B、签名 2420B；65 档更大（pk 1952B）；87 档最大。",
       "ML-DSA 已随 Chrome/OpenSSH/Signal 部署做后量子混合签名——流量分析题可能遇到。",
+      "安全状态与边界（2026-12 复核）：标准化参数 ML-DSA-44/65/87（FIPS 204）未被攻破。近期公开的 $n^{O(\\log n)}$ 结构化格量子算法需容错量子计算机且常数极高（对实用参数远超 $2^{1000}$ 量子步），无经典加速；实破仅限于已退赛的非标候选（如 2026-07 退出的 HAWK）或降维玩具实例。",
+      "工程部署建议：对高敏感证书链可采用经典 + PQC 混合签名策略，并在生产密钥生成与签名中采用常时间与掩码防护，防止物理/时序及 ML 辅助侧信道泄漏秘密向量 $s_1, s_2$。",
       "真实用 ξ 必须 CSPRNG 随机；固定种子只配教学演示。",
     ],
     aka: ["ml-dsa", "ml-dsa密钥生成", "mldsa keygen", "dilithium", "crystals-dilithium", "ml-dsa-44", "fips 204", "后量子签名", "post-quantum signature", "pqc签名", "格密码签名", "module lattice签名", "抗量子签名", "ml-dsa 密钥生成"],
@@ -508,7 +510,7 @@ export default {
   mldsaSign: {
     what: "ML-DSA 签名：私钥 sk + 消息 + 上下文 ctx → 签名 σ。hedged 随机 or 确定性 rnd=0；Fiat-Shamir with aborts。",
     principle:
-      "ML-DSA 签名是 Fiat-Shamir with aborts 结构（FIPS 204 §5.3）：对消息哈希出挑战 c，用秘密向量 $s_1, s_2$ 算候选 $z$，若 $\\|z\\|_\\infty$ 超界或 hint 不满足则「拒绝」重采——所以才叫 with aborts（拒绝采样）。c 的挑战封装在 c̃（对 c 再编码哈希，32B）。\n\n" +
+      "ML-DSA 签名是 Fiat-Shamir with aborts 结构（FIPS 204 §5.3）：对消息哈希出挑战 c，用秘密向量 $s_1, s_2$ 算候选 $z$，若 $\\|z\\|_\\infty$ 超界或 hint 不满足则「拒绝」重采——所以才叫 with aborts（拒绝采样）。c 的挑战封装在 c̃（承诺哈希，44/65/87 档分别长 32/48/64 B）。\n\n" +
       "随机性：hedged（默认）用随机 rnd（§5.4 推荐，防侧信道）；确定性 rnd=0 可复现（教学）。输出含拒绝采样轮数与 c̃、hint 数。\n\n" +
       "签名 σ = c̃ ‖ z ‖ h（z 与 hint 编码）。上下文 ctx 是域分隔符（≤255B），须与验签一致。本工具过 FIPS 204 ACVP 官方向量。",
     usage: "消息（text/hex）+ 私钥 sk（hex）+ 上下文 ctx + 参数集，随机性选 hedged / 确定性。",
@@ -519,6 +521,7 @@ export default {
       "签名长度随档位：44 档 2420B，65 档 3309B，87 档 4627B——长度可反推档位。",
       "拒绝采样轮数反映签名计算成本；轮数高说明运气不好重采多。",
       "ctx 必须与验签完全一致（包括空 vs 非空），否则验签必失败——域分隔的设计。",
+      "安全实现边界：标准 ML-DSA 参数集仍安全，但 Fiat-Shamir with aborts 的拒绝采样循环与多项式运算在生产环境必须严格常时间/掩码实现，避免侧信道暴露秘密多项式或候选 $y$。建议默认使用 hedged 随机签名；本纯 JS 工具仅作标准校验与教学。",
     ],
     aka: ["ml-dsa签名", "mldsa sign", "dilithium签名", "后量子签名生成", "fips 204签名", "ml-dsa-44签名", "格密码签名", "pqc签名", "fiat-shamir签名", "ml-dsa sign", "抗量子签名生成", "ml-dsa 签名"],
   },
@@ -526,7 +529,7 @@ export default {
   mldsaVerify: {
     what: "ML-DSA 验签：pk + 消息 + 签名 → 合法/不合法（含 sigDecode 严格结构检查、‖z‖∞ 与 hint 上限校验、c̃ 重算比对）。",
     principle:
-      "ML-DSA 验签（FIPS 204 §5.5）：对签名做严格的 sigDecode（结构/长度检查），校验 $\\|z\\|_\\infty \\le \\gamma_1 - \\beta$ 与 hint 数 `≤ ω`，重算挑战 c̃ 并与签名携带的 c̃ 比对——一致才合法。\n\n" +
+      "ML-DSA 验签（FIPS 204 §5.5）：对签名做严格的 sigDecode（结构/长度检查），校验 $\\|z\\|_\\infty < \\gamma_1 - \\beta$ 与 hint 数 `≤ ω`，重算挑战 c̃ 并与签名携带的 c̃ 比对——一致才合法。\n\n" +
       "参数集须与签发一致（pk/sig 长度按档位校验）。输出会给出签名长度是否匹配、hint 数、‖z‖∞ 与上限、结论。\n\n" +
       "它是结构化校验：不合法会报具体原因（如「签名长度不符」「c̃ 重算不符（挑战不匹配）」）。",
     usage: "消息 + 公钥 pk（hex）+ 签名 σ（hex）+ 上下文 ctx + 参数集（须与签发一致）。",
@@ -538,8 +541,9 @@ export default {
       "验签失败先看「签名长度不符」还是「c̃ 重算不符」：前者多半参数集/私钥档位不符，后者消息或签名被改。",
       "「合法」只证明签名与 (消息, 公钥) 匹配，公钥身份另由证书/密钥管理保证。",
       "ML-DSA 验证是全结构校验，别只比对签名首尾——它是格签名，c̃/z/h 任一环节错都拒。",
+      "安全状态与边界（2026-12 复核）：FIPS 204 ML-DSA-44/65/87 标准参数仍保持安全，不受 2026 年理论量子界或非标候选（HAWK 等）漏洞影响。",
     ],
-    aka: ["ml-dsa验签", "mldsa verify", "dilithium验签", "后量子验签", "fips 204验签", "ml-dsa签名验证", "格密码验签", "pqc验签", "抗量子验签", "mldsa verification", "ml-dsa verify signature"],
+    aka: ["ml-dsa验签", "mldsa verify", "dilithium验签", "后量子验签", "fips 204验签", "ml-dsa签名验证", "格密码验签", "pqc验签", "抗量子验签", "mldsa verification", "ml-dsa verify signature", "crystals-dilithium verify"],
   },
 
   slhdsaKeyGen: {
@@ -547,7 +551,7 @@ export default {
     principle:
       "SLH-DSA（Stateless Hash-Based Digital Signature Algorithm）是 NIST 2024 定稿的 FIPS 205 后量子签名标准，前身是 SPHINCS+。它不是格密码而是纯哈希树签名（stateful 的是 XMSS/LMS，SLH-DSA 是 stateless）。\n\n" +
       "结构：WOTS+（w=16 链式哈希，§8）+ FORS（t 参数树，§9）+ hypertree（XMSS 层 d/T，§10.1），全用 SHA-2 族（SHA2 变体）。密钥生成（Alg 18）把 3n 字节种子（SK.seed‖SK.PRF‖PK.seed）扩展，顶层子树建房 $2^{\\text{树高}}$ 个 WOTS 叶子。\n\n" +
-      "公钥很小（32-64B = PK.seed‖top-root），私钥 48-96B。参数集 128s/128f/192s/256s 覆盖不同安全级（128f 快但签名大 17088B，128s 慢但签名 7856B）。本工具纯 JS，秒级起。",
+      "公钥很小（2n = 32–64B = PK.seed‖top-root），私钥为 4n = 64–128B（SK.seed‖SK.PRF‖PK.seed‖top-root，由 3n = 48–96B 种子派生）。参数集 128s/128f/192s/256s 覆盖不同安全级（128f 快但签名大 17088B，128s 慢但签名 7856B）。本工具纯 JS，秒级起。",
     usage: "选参数集（128f 最快示例合适），种子 3n 字节 hex 可填（留空随机）。输出 pk/sk（hex，可下载）。",
     examples: [
       { in: "（空输入，直接运行）", param: "set=128f, seed=001122…eeff（48B 固定）", out: "参数集: SLH-DSA-SHA2-128f (n=16,h=66,d=22,FORS_H=6,FORS_T=33,树高=3,WOTS_LEN=35) / 公钥 pk (32 B) = 00112233…df49 / 私钥 sk (64 B) = 00112233…df49", desc: "node 直跑真实输出；种子固定则完全可复现" },
@@ -556,6 +560,7 @@ export default {
       "SLH-DSA 公钥极小（32/48/64B）但签名巨大（7.8KB-29KB），与 ML-DSA 的「大公钥小签名」相反——签名长度可反推是哈希系还是格系。",
       "128s/192s/256s 生成慢（秒级起甚至更久），128f 快但签名大 17088B——示例/对拍用 128f。",
       "SLH-DSA 是 stateless 哈希签名，适合担心格密码不确定性的场景。",
+      "安全状态与边界（2026-12 复核）：SLH-DSA（FIPS 205）仅依赖 SHA-2/SHAKE 哈希原语，与结构化格假设完全无关，未被攻破且免疫格密码理论量子算法与代数攻击（如 HAWK 漏洞），适合与 Ed25519/ECDSA 构成混合签名过渡或作为密码敏捷性高保证备选支柱；生产环境仍应保证 PRF 派生与树遍历的常时间及抗故障注入实现。",
     ],
     aka: ["slh-dsa", "slh-dsa密钥生成", "slhdsa keygen", "sphincs+", "sphincs plus", "slh-dsa-128s", "slh-dsa-128f", "fips 205", "后量子哈希签名", "哈希签名", "hash-based signature", "stateless签名", "抗量子签名哈希", "slh-dsa 密钥生成"],
   },
@@ -563,25 +568,26 @@ export default {
   slhdsaSign: {
     what: "SLH-DSA 签名：私钥 sk + 消息 + 上下文 ctx → 签名 σ。hedged 随机 or 确定性；纯哈希树 WOTS+/FORS/hypertree 逐层建房。",
     principle:
-      "SLH-DSA 签名（FIPS 205 §10.2，Alg 21/22）：确定性版本 R = HMAC(sk_prf, addr‖0x00‖|ctx|‖ctx‖M)，再用 R 派生 FORS 树叶密钥选择、由 hypertree 逐层签出 WOTS+ 链——各层经认证路径连接回 root，构成一棵随时可验的哈希树。\n\n" +
+      "SLH-DSA 签名（FIPS 205 §10.2，Alg 19/22）：先构造域分隔消息 $M' = \\texttt{0x00} \\| |\\mathrm{ctx}| \\| \\mathrm{ctx} \\| M$，计算随机化因子 $R = \\mathrm{PRF}_{\\mathrm{msg}}(\\mathrm{SK.prf},\\, \\mathrm{opt\\_rand},\\, M')$（确定性模式取 $\\mathrm{opt\\_rand} = \\mathrm{PK.seed}$，hedged 模式取随机 $n$ 字节；SHA2 档用截断 HMAC、SHAKE 档用 SHAKE256），再用 $R$ 派生 FORS 树叶密钥选择、由 hypertree 逐层签出 WOTS+ 链——各层经认证路径连接回 root，构成一棵随时可验的哈希树。\n\n" +
       "输出 σ = R ‖ FORS 签名 ‖ hypertree 各层 WOTS+ 签名与认证路径（长度按参数集，128f 为 17088B）。\n\n" +
       "hedged 用随机 rnd（防侧信道），确定性（rnd=空）可复现。生成耗时：128s 秒级起、128f 较快但签名大。本工具过 FIPS 205 ACVP 官方向量。",
     usage: "消息（text/hex）+ 私钥 sk（hex）+ 上下文 ctx + 参数集，随机性 hedged / 确定性。示例用 128f。",
     examples: [
-      { in: "sample", param: "set=128f, sk=（密钥生成产物）, rndMode=det", out: "签名 σ (17088 B = R16 + FORS1536 + 22×(WOTS700+auth48)) = 34176 hex 字符… + 注: 128s/192s/256s 生成慢（秒级起），128f 快但签名大", desc: "node 直跑真实输出" },
+      { in: "sample", param: "set=128f, sk=（密钥生成产物）, rndMode=det", out: "签名 σ (17088 B = R16 + FORS3696 + 22×(WOTS560+auth48)) = 34176 hex 字符… + 注: 128s/192s/256s 生成慢（秒级起），128f 快但签名大", desc: "node 直跑真实输出" },
     ],
     tips: [
       "签名时长与参数集强相关：128f 快、128s/192s/256s 慢；示例/对拍优先 128f。",
       "ctx 是域分隔符（≤255B），签发与验签必须逐字节一致。",
       "哈希树签名是 deterministic 主（rnd 可固定），同钥同文可复现——但别把可复现当 bug。",
+      "安全实现边界：FIPS 205 标准参数未受任何实破；生产签名建议使用 hedged 随机模式并加固防故障注入/侧信道（如 WOTS+ 链故障攻击可暴露链上中间值），纯 JS 实现仅供学习与向量核验。",
     ],
-    aka: ["slh-dsa签名", "slhdsa sign", "sphincs+签名", "后量子哈希签名生成", "fips 205签名", "slh-dsa-128f签名", "哈希签名生成", "stateless签名", "slhdsa signing", "抗量子签名生成哈希", "slh-dsa sign"],
+    aka: ["slh-dsa签名", "slhdsa sign", "sphincs+签名", "后量子哈希签名生成", "fips 205签名", "slh-dsa-128f签名", "哈希签名生成", "stateless签名", "slhdsa signing", "抗量子签名生成哈希", "slh-dsa sign", "sphincs plus sign"],
   },
 
   slhdsaVerify: {
     what: "SLH-DSA 验签：pk + 消息 + 签名 → 合法/不合法（FORS+HT 路径重算根节点比对公钥根）；签名长度不符直接判非法。",
     principle:
-      "SLH-DSA 验签（FIPS 205 §10.2，Alg 23/24）：先做签名长度/结构检查（不符直接判非法）；从签名中取 R，重建 FORS 树与 hypertree 各层路径，逐层哈希重算根节点，与公钥里的 top-root 比对——一致才合法。\n\n" +
+      "SLH-DSA 验签（FIPS 205 §10.2，Alg 20/24）：先做签名长度/结构检查（不符直接判非法）；从签名中取 R，重建 FORS 树与 hypertree 各层路径，逐层哈希重算根节点，与公钥里的 top-root 比对——一致才合法。\n\n" +
       "根节点重算是纯哈希运算（SHA-2 族），因此验签稳定、无条件真，不依赖格假设。\n\n" +
       "输出会给出签名长度是否匹配与结论（根节点重算一致/不符）。",
     usage: "消息 + 公钥 pk（hex）+ 签名 σ（hex）+ 上下文 ctx + 参数集（须与签发一致）。",
@@ -593,7 +599,8 @@ export default {
       "签名长度不符首查参数集/签名是否配套（128f=17088B 与 128s=7856B 差很多）。",
       "验证靠哈希树重算，不含格假设，故比 ML-DSA 更「确定性」——对拍结果稳定。",
       "「合法」只证明签名与 (消息, 公钥) 匹配，公钥身份另靠密钥管理。",
+      "安全状态（2026-12 复核）：SLH-DSA（FIPS 205）标准参数在密码学上未被攻破，且不依赖结构化格假设，适合与 ML-DSA 互为高保证签名备份。",
     ],
-    aka: ["slh-dsa验签", "slhdsa verify", "sphincs+验签", "后量子哈希验签", "fips 205验签", "slh-dsa-128f验签", "哈希签名验证", "stateless验签", "slhdsa verification", "抗量子验签哈希", "slh-dsa verify signature"],
+    aka: ["slh-dsa验签", "slhdsa verify", "sphincs+验签", "后量子哈希验签", "fips 205验签", "slh-dsa-128f验签", "哈希签名验证", "stateless验签", "slhdsa verification", "抗量子验签哈希", "slh-dsa verify signature", "sphincs plus verify"],
   },
 };

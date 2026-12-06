@@ -9,7 +9,7 @@ export default {
   },
   zucMur: {
     what: 'ZUC-MUR 是 GM/T 0001.4-2024 第7章规定的可抵抗初始向量误用的鉴别式加密机制。它使用独立H/K1/K2，适用于无法保证IV唯一的并发或确定性加密；不是只对密钥流换名称。',
-    principle: '先对 AAD、明文及位长做 GHASH 得到 $Y$。计算 $Tag=ZUC_\\tau(Y\\oplus IV,K_2)$；将tag右补0至128位，与IV异或后用K1生成明文长度的密钥流，再与明文异或。解密内部暂存明文，重新计算tag并比较，只有成功才返回。GHASH域为 $GF(2^{128})$，多项式 $x^{128}+x^7+x^2+x+1$。',
+    principle: '先对 AAD、明文及位长做 GHASH 得到 $Y$。计算 $\\mathrm{Tag}=\\mathrm{ZUC}_\\tau(Y\\oplus \\mathrm{IV},K_2)$；将tag右补0至128位，与IV异或后用K1生成明文长度的密钥流，再与明文异或。解密内部暂存明文，重新计算tag并比较，只有成功才返回。GHASH域为 $\\mathrm{GF}(2^{128})$，多项式 $x^{128}+x^7+x^2+x+1$。',
     usage: '`key` 为K1、`key2` 为K2，连同 `h` 和 `iv` 均为必填16字节hex；H/K1/K2必须独立。主输入用文本或原字节，AAD为可空hex。`tagBits` 默认128位、可选1..128位、建议至少64；`dataBits`/`aadBits` 为空时全部位有效，非整字节输入为MSB-first且末尾低位补0。输出 `ct‖tag`，解密可用独立hex `tag`。密钥只在运行内存使用，不自动缓存或从一个参数复制到其他密钥。',
     examples: [{ in: '', param: 'key=32070e0f39b7b692b4673edc3184a48e; key2=27636f4414510d62cc15cfe194ec4f6d; h=27bede74018082da87d4e5b69f18bf66; iv=2923be84e16cd6ae529049f1f1bbe9eb; tagBits=128', out: 'c0016e0772c9983d0fd9fd8c1b012845', desc: '标准附录 C.3.2：空明文、空AAD，仅输出tag' }],
     tips: ['依据 GM/T 0001.4-2024 §§5、7、附录C；底层 ZUC-128 依据 GB/T 33133.1-2016。', '允许IV重复不等于允许复用同一个值充当H/K1/K2。相同参数和明文会产生相同密文，确定性会暴露相等关系。', '认证失败不返回明文；JavaScript尽力清理暂存缓冲不构成可靠内存置零或恒定时间证明。ZUC-256/EEA/EIA是另外的能力。'],

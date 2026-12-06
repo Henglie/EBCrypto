@@ -17,7 +17,7 @@ export default {
   },
   zeroWidthLib: {
     what: "零宽字符 zero-width-lib：用 6 个不可见 Unicode 字符做五进制数字，把隐藏文本塞进一段正常文字里。",
-    principle: "隐藏文本每个字符取 Unicode 码点，转 5 进制，每位数字 0-5 依次映射到 U+200E/U+200F/U+200C/U+200D/U+FEFF/U+200B，字符间用 U+200B 分隔。编码时把整串零宽序列插在载体首字符之后，肉眼只见载体。解码时抽出零宽串，按分隔符切开，每段 5 进制还原码点。源码见 V8 vendor/zbCrypto/zb_zero_width_lib.py。",
+    principle: "隐藏文本每个字符取 Unicode 码点，转 5 进制，每位数字 0–4 依次映射到 U+200E/U+200F/U+200C/U+200D/U+FEFF（5 个零宽字符），字符间用第 6 个字符 U+200B 分隔。编码时把整串零宽序列插在载体首字符之后，肉眼只见载体。解码时抽出零宽串，按分隔符切开，每段 5 进制还原码点。源码见 V8 vendor/zbCrypto/zb_zero_width_lib.py。",
     usage: "编码：主输入填载体文本，「要隐藏的文本」参数填秘密内容。解码：把带零宽字符的载体贴进输入框直接解。",
     examples: [{ in: "hello world", param: "hidden=secret hidden", out: "h[零宽串]ello world", desc: "V8 __main__ 向量，解码得 secret hidden" }],
     tips: ["和「零宽字符隐写」不是一套：那个是 4 字符 radix-4（Misawa），这里是 6 字符五进制。", "6 个字符里混着从右到左标记（U+200F），复制时可能被编辑器重排，建议纯文本通道。", "U+FEFF 是 BOM 字符，放在中间不会被当 BOM 吃掉，但某些富文本编辑器会过滤。", "隐藏串插在首字符之后——这是源码的固定位置，不是随机插入。"],
@@ -31,7 +31,7 @@ export default {
       { in: "base85", out: "VqtS-I5h", desc: "Python base64.b85encode 权威向量" },
       { in: "flag{b85}", out: "W^7?+dtx{>eE", desc: "同上，含尾组" },
     ],
-    tips: ["和 Ascii85（<~ ~> 包裹 + z 压缩零组）不同，b85 没有包裹符也不压零组。", "和现有「Base85」op 的 IPv6 档字典相同，但那个限制 4 字节倍数，本 op 支持任意长度。", "尾组只剩 2-4 个字符是正常的，不是被截断。", "字典含 `!#$%&()*+-;<=>?@^_`{|}~` 等符号，复制时注意别被 shell 转义。"],
+    tips: ["和 Ascii85（<~ ~> 包裹 + z 压缩零组）不同，b85 没有包裹符也不压零组。", "和现有「Base85」op 的 IPv6 档字典相同，但那个限制 4 字节倍数，本 op 支持任意长度。", "尾组只剩 2-4 个字符是正常的，不是被截断。", "字典含 <code class=\"edu-code\">!#&#36;%&amp;()*+-;&lt;=&gt;?@^_&#96;{|}~</code> 等符号，复制时注意别被 shell 转义。"],
     aka: ["base85b", "Base85(b)", "RFC 1924 Base85", "b85", "b85encode", "b85decode", "Python Base85", "Base85 b", "85进制", "base85变体", "IPv6 Base85 通用档", "RFC1924"],
   },
 };

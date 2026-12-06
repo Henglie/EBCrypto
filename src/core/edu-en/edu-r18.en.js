@@ -131,7 +131,7 @@ export default {
     ],
     formulas: [
       {
-        tex: "\\text{keep}_x(x,y) = [x \\bmod d = phase],\\qquad \\text{keep}_y(x,y) = [y \\bmod d = phase]",
+        tex: "\\text{keep}_x(x,y) = [x \\bmod d = \\text{phase}],\\qquad \\text{keep}_y(x,y) = [y \\bmod d = \\text{phase}]",
         caption: "phase masks for the x/y axes; other pixels are cleared (or made transparent)",
       },
       {
@@ -177,11 +177,11 @@ export default {
       "LSF frames have a different side-info layout; this implementation only verifies MPEG-1 and reports " +
       "`MP3STEGO_LSF_UNVERIFIED` for LSF, never a fake success.",
     usage:
-      "Drag an MP3 into the input box (raw bytes only), enter the encoding password and press Decode.\n\n" +
+      "Drag an MP3 into the input box (raw bytes only), enter the encoding password and press Decrypt with decryption enabled, or Extract with it disabled.\n\n" +
       "Parameters: `password` (-P passphrase), `extract` (default true; false only extracts the 3DES ciphertext " +
       "without decrypting or gunzipping), `maxPayloadBytes` (default 4 MiB).\n\n" +
       "On success the report shows the plaintext, UTF-8 length and metadata (frames, candidate bits, hidden " +
-      "length); with `extract=false` it returns `mp3stego-payload.bin` for further analysis. Wrong/empty " +
+      "length), plus `mp3stego-message.bin` preserving every original plaintext byte. Use this download for binary contents. With `extract=false` it returns `mp3stego-payload.bin` for further analysis. Wrong/empty " +
       "password, non-MP3 input and LSF frames all produce explicit error codes.",
     examples: [
       {
@@ -215,7 +215,7 @@ export default {
         caption: "parity of the frame/granule/channel part2_3_length selected by the password PRNG",
       },
       {
-        tex: "P = \\mathrm{3DES\\text{-}CBC}_{K_1,K_2,K_3}(C),\\qquad M = \\mathrm{gunzip}(P[0:|P|-8+rem])",
+        tex: "P = \\mathrm{3DES\\text{-}CBC}_{K_1,K_2,K_3}(C),\\qquad M = \\mathrm{gunzip}(P[0:|P|-8+\\text{rem}])",
         caption: "3DES-CBC decrypt, strip padding using the final byte rem, then gunzip",
       },
     ],
@@ -276,7 +276,7 @@ export default {
     ],
     formulas: [
       {
-        tex: "\\text{thumb} = \\text{TIFF}[\\text{offset}_{0x0201}:\\text{offset}_{0x0201}+\\text{len}_{0x0202}]",
+        tex: "\\text{thumb} = \\text{TIFF}[\\text{offset}_{\\mathrm{0x0201}}:\\text{offset}_{\\mathrm{0x0201}}+\\text{len}_{\\mathrm{0x0202}}]",
         caption: "EXIF IFD1 thumbnail offset/length; JPEG thumbnails start with FF D8",
       },
       {
@@ -330,7 +330,7 @@ export default {
         "caption": "bit k of channel c (bit0 = LSB)"
       },
       {
-        "tex": "I_{out}(x,y) = I_A(x,y) \\oplus I_B(x,y)",
+        "tex": "I_{\\text{out}}(x,y) = I_A(x,y) \\oplus I_B(x,y)",
         "caption": "Image Combiner XOR example"
       }
     ],

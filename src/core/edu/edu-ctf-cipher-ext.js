@@ -18,7 +18,7 @@ export default {
       { in: "Twin Hex", out: "3x35gu14 56g", desc: "偶数长度，完整保留原文中的空格" },
     ],
     formulas: [
-      { tex: "idx(x,y) = (x - 32) \\times 96 + (y - 32)", caption: "字符对 → 码表索引（x、y 为 ASCII 码）" },
+      { tex: "\\mathrm{idx}(x,y) = (x - 32) \\times 96 + (y - 32)", caption: "字符对 → 码表索引（x、y 为 ASCII 码）" },
     ],
     tips: [
       "密文长度必为 3 的倍数，且只含 0-9a-z 和空格——这是识别特征。",

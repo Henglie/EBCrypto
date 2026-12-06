@@ -786,7 +786,12 @@ function ipTransitionReport(text, p) {
 }
 
 register({
-  id: "ipv6Format", cat: "radix", name: "IPv6 压缩/展开",
+  id: "ipv6Format",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"encode":"convert","decode":"convert"},
+  tags: ["domain:encoding","data:text"],
+  actionModes: [{"when":{"transitionMode":true},"actionKind":"analyze","verbs":{"encode":"inspect","decode":"inspect"}},{"when":{"transitionMode":false,"report":true},"actionKind":"analyze","verbs":{"encode":"inspect","decode":"inspect"}}], cat: "radix", name: "IPv6 压缩/展开",
   desc: "IPv6 规范压缩（RFC 5952）↔ 全展开 8 组 4 位十六进制；report=true 时输出 CyberChef Parse IPv6 address 同口径的 longhand/shorthand 与保留段报告",
   params: [
     { key: "report", label: "详细报告（原样输出，不压缩/展开）", type: "bool", default: false },

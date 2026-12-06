@@ -38,6 +38,8 @@
  */
 
 import { register } from "./registry.js";
+import { PEER_OPERAND_EDUCATION } from "./peerOperandEducation.js";
+import { namedTextFields, namedTextParams, legacyParameterFields, namedOperand } from "./namedTextFields.js";
 import { generatePrime, isProbablePrime } from "./primeGen.js"; // keygen 参数组生成复用（Miller-Rabin，FIPS 186-5 一致判据）
 import { randomBytes as randBytes } from "./randSource.js"; // 统一随机源（默认档 system 逐字节零回归）
 
@@ -277,10 +279,10 @@ function dsaVerify(z, r, s, p, q, g, y) {
 function attackReuseK(z1, s1, z2, s2, r, q) {
   const sDiff = mod(s1 - s2, q);
   if (sDiff === 0n) throw new Error("s1 == s2 (mod q)，无法恢复 k（消息 hash 相同或数据异常）");
- // k = (z1 - z2)/(s1 - s2) mod q
+ // k = (z1 - z2)·(s1 - s2)^{-1} mod q
   const k = mod(mod(z1 - z2, q) * modInverse(sDiff, q), q);
   if (k === 0n) throw new Error("恢复出 k=0，数据异常");
- // x = (s1·k - z1)/r mod q
+ // x = (s1·k - z1)·r^{-1} mod q
   const rInv = modInverse(r, q);
   const x = mod((mod(s1 * k, q) - mod(z1, q)) * rInv, q);
   return { k, x };
@@ -312,6 +314,10 @@ const DEMO = {
 // ---- 档① 生成密钥对/参数组 ----
 register({
   id: "dsaParamGen",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"generateKeyPair"},
+  tags: ["domain:cryptography","purpose:key-generation","data:text"],
   cat: "asym",
   family: "dsa",
   familyLabel: "keygen",
@@ -383,6 +389,10 @@ register({
 // ---- 档② 签名 ----
 register({
   id: "dsaSign",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"sign"},
+  tags: ["domain:cryptography","purpose:authenticity","data:text"],
   cat: "asym",
   family: "dsa",
   familyLabel: "sign",
@@ -445,6 +455,10 @@ register({
 // ---- 档③ 验签 ----
 register({
   id: "dsaVerify",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"verify"},
+  tags: ["domain:cryptography","purpose:verification","data:text"],
   cat: "asym",
   family: "dsa",
   familyLabel: "verify",
@@ -501,11 +515,23 @@ register({
 
 // ---- 档④ 重用 k 攻击 ----
 register({
-  id: "dsaReuseK",
+  id: "dsaReuseK", education: PEER_OPERAND_EDUCATION.dsaReuseK,
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"recover"},
+  tags: ["domain:cryptography","purpose:cryptanalysis","math:number-theory","data:text"],
   cat: "asym",
   family: "dsa",
   familyLabel: "attack",
   name: "DSA 重用 k 攻击",
+  fieldsMode: "slots",
+  fields: [
+    namedOperand("s1", "s1", { mirrorParam: "s1" }),
+    namedOperand("z1", "z1 消息1 hash", { mirrorParam: "z1", allowEmpty: true }),
+    namedOperand("s2", "s2", { mirrorParam: "s2" }),
+    namedOperand("z2", "z2 消息2 hash", { mirrorParam: "z2", allowEmpty: true }),
+  ],
+  inputToFields: (text, params) => legacyParameterFields(text, params, ["s1","z1","s2","z2"]),
   desc: "DSA nonce 重用攻击（CTF 高频）：两条签名用同一 k（表现为 r1==r2）时，k=(z1-z2)(s1-s2)⁻¹ mod q，x=(s1·k-z1)·r⁻¹ mod q。hash 支持直接整数 H(m) 或 SHA-1(消息文本)。可选填 p/g/y 反向校验",
   params: [
     {
@@ -517,15 +543,16 @@ register({
     },
     { key: "q", label: "素数 q", type: "text", default: DEMO.q, placeholder: "N 位素数（demo:47）" },
     { key: "r", label: "r（两签名公共 r）", type: "text", default: "", placeholder: "签名 r（r1==r2）" },
-    { key: "s1", label: "s1", type: "text", default: "", placeholder: "签名1 的 s" },
-    { key: "s2", label: "s2", type: "text", default: "", placeholder: "签名2 的 s" },
-    { key: "z1", label: "z1 消息1 hash", type: "text", default: "", placeholder: "整数或原文（依 hash 方式）" },
-    { key: "z2", label: "z2 消息2 hash", type: "text", default: "", placeholder: "整数或原文（依 hash 方式）" },
+    { key: "s1", uiHidden: true, label: "s1", type: "text", default: "", placeholder: "签名1 的 s" },
+    { key: "s2", uiHidden: true, label: "s2", type: "text", default: "", placeholder: "签名2 的 s" },
+    { key: "z1", uiHidden: true, label: "z1 消息1 hash", type: "text", default: "", placeholder: "整数或原文（依 hash 方式）" },
+    { key: "z2", uiHidden: true, label: "z2 消息2 hash", type: "text", default: "", placeholder: "整数或原文（依 hash 方式）" },
     { key: "p", label: "素数 p（可选校验）", type: "text", default: "", placeholder: "填 p/g/y 可校验 g^x mod p == y" },
     { key: "g", label: "生成元 g（可选校验）", type: "text", default: "", placeholder: "同上" },
     { key: "y", label: "公钥 y（可选校验）", type: "text", default: "", placeholder: "同上" },
   ],
   run: (_text, p) => {
+    p = namedTextParams(_text, p, ["s1","z1","s2","z2"]);
     const hashMode = (p && p.hashMode) || "int";
     const Q = parseBig((p && p.q) || DEMO.q, "q");
     const R = parseBig((p && p.r), "r（两签名公共 r）");

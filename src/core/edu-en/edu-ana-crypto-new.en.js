@@ -4,7 +4,7 @@ export default {
  // analysis group (10)
  // ============================================================
   dictGen: {
-    what: "Wordlist generator: builds candidate lists either as the Cartesian product of a charset and length, or from a mask template (@ lowercase, ! uppercase, # digit, $ symbol). Ammo depot for brute-force / dictionary attacks.",
+    what: "Wordlist generator: builds candidate lists either as the Cartesian product of a charset and length, or from a mask template (`@` lowercase, `!` uppercase, `#` digit, `$` symbol). Ammo depot for brute-force / dictionary attacks.",
     principle:
       "Two modes:\n\n" +
       "① Charset + length: given a charset C and length L, output all $|C|^L$ combinations (e.g. 26 lowercase letters × length 4 = $26^4=456976$ entries).\n\n" +
@@ -52,10 +52,10 @@ export default {
       "The output $L$ is the LFSR degree, and the nonzero terms of degree ≥1 in $c(x)$ are the tap positions. When $L$ approaches $N/2$ it usually means the source is not a simple LFSR.",
     usage: "Input a string of 0/1 (spaces/newlines/commas tolerated as separators). analyze mode outputs L / feedback polynomial / taps / initial state + a reproduction check; predict mode additionally extrapolates predictN more bits.",
     examples: [
-      { in: "0011101", out: "L=3, 反馈多项式 x^3 + x^2 + 1", desc: "3-stage LFSR" },
+      { in: "0011101", out: "L=3, connection polynomial c(x)=x^3+x+1 (taps [1,3])", desc: "3-stage LFSR; its reciprocal (characteristic) polynomial is x^3+x^2+1 — both textbook conventions belong to the same family, and this tool outputs the connection polynomial" },
     ],
     formulas: [
-      { tex: "s_n = \\bigoplus_{i=1}^{L} c_i\\, s_{n-i} \\pmod 2", caption: "Fibonacci LFSR feedback recurrence (GF(2))" },
+      { tex: "s_n = \\bigoplus_{i=1}^{L} c_i\\, s_{n-i}", caption: "Fibonacci LFSR feedback recurrence (GF(2))" },
     ],
     tips: [
       "About 2L consecutive bits are needed to uniquely determine an L-stage LFSR.",
@@ -110,7 +110,7 @@ export default {
     what: "RC4 KSA/PRGA visualization: unrolls RC4's two internal phases step by step — the i/j/swap of each KSA step that scrambles the S box with the key, and the byte-by-byte keystream generation of PRGA. For teaching + recognizing RC4 signatures in reverse engineering.",
     principle:
       "RC4 has two phases (this op matches real RC4 exactly, only adding trace recording):\n\n" +
-      "**KSA (key scheduling)**: the S box starts as the identity permutation 0..255, then runs 256 steps of $j=(j+S[i]+key[i\\bmod keylen])\\bmod 256$, swapping $S[i]\\leftrightarrow S[j]$ each step to \"load\" the key into the S box.\n\n" +
+      "**KSA (key scheduling)**: the S box starts as the identity permutation 0..255, then runs 256 steps of $j=(j+S[i]+\\mathrm{key}[i\\bmod \\mathrm{keylen}])\\bmod 256$, swapping $S[i]\\leftrightarrow S[j]$ each step to \"load\" the key into the S box.\n\n" +
       "**PRGA (keystream generation)**: for each byte $i=(i+1)\\bmod 256$, $j=(j+S[i])\\bmod 256$, swap $S[i]\\leftrightarrow S[j]$, output $K=S[(S[i]+S[j])\\bmod 256]$, and XOR it with the plaintext. RC4 is self-inverse: encryption and decryption are the same operation.",
     usage: "Fill in the RC4 key (UTF-8 or hex), the number of KSA steps to show, and the number of PRGA bytes to generate. Optionally provide plaintext to see \"plaintext $\\oplus$ keystream $=$ ciphertext\". Output is KSA detail + S box + PRGA detail + keystream hex.",
     examples: [
@@ -216,7 +216,7 @@ export default {
       { in: "append=admin", param: "originalHash=<md5>, originalLength=14", out: "new_hash + padding‖append", desc: "MD5 length extension" },
     ],
     formulas: [
-      { tex: "H(\\text{secret}\\Vert\\text{pad}\\Vert\\text{append}) \\;\\text{可由}\\; H(\\text{secret}),\\ |\\text{secret}| \\;\\text{算出}", caption: "Extendable without knowing secret" },
+      { tex: "H(\\text{secret}\\Vert\\text{pad}\\Vert\\text{append}) \\;\\text{computable from}\\; H(\\text{secret}),\\ |\\text{secret}|", caption: "Extendable without knowing secret" },
     ],
     tips: [
       "Defense: don't use H(secret‖msg) as a MAC — use HMAC instead.",
@@ -249,14 +249,14 @@ export default {
   prngAttack: {
     what: "PRNG cracking: LCG (linear congruential) parameter recovery + MT19937 (Python random engine) state recovery. Given a run of consecutive random outputs, recover the internal parameters/state and predict subsequent values. Very common in CTF crypto.",
     principle:
-      "**LCG** $x_{n+1}=(ax_n+c)\\bmod m$: given ≥3 consecutive outputs, use the difference method — $t_n=x_{n+1}-x_n$, modulus $m=\\gcd(t_i,t_j,\\dots)$ (stable with ≥5 outputs, otherwise m must be given), $a=t_1 t_0^{-1}\\bmod m$, $c=x_1-ax_0\\bmod m$.\n\n" +
+      "**LCG** $x_{n+1}=(ax_n+c)\\bmod m$: given ≥3 consecutive outputs, use the difference method — let $t_n=x_{n+1}-x_n$; since $t_{n+1} \\equiv a t_n \\pmod m$, $u_n = t_{n+2}t_n - t_{n+1}^2 \\equiv 0 \\pmod m$, so modulus $m=\\gcd(|u_0|,|u_1|,\\dots)$ (stable with ≥5 outputs, otherwise m must be given), $a=(t_1 t_0^{-1})\\bmod m$, and $c=(x_1-ax_0)\\bmod m$.\n\n" +
       "**MT19937**: the engine Python random uses, whose output goes through a tempering transform (4 shift-XOR steps 11/7/15/18). Given 624 consecutive 32-bit outputs, untemper each one (reversing the 4 steps) to recover the 624-word internal state, then run one twist to predict the 625th and all subsequent outputs.",
     usage: "Pick a mode: lcg (one output number per line, optionally a known modulus m) or mt19937 (624 consecutive 32-bit outputs). Output is the recovered parameters/state + the next predicted value + a consistency check.",
     examples: [
       { in: "624 个 getrandbits(32) 输出", param: "mode=mt19937", out: "恢复 state + 预测第 625 个", desc: "Python random prediction" },
     ],
     formulas: [
-      { tex: "a = t_1\\,t_0^{-1}\\bmod m,\\quad c = x_1 - a x_0 \\bmod m", caption: "LCG difference method recovers the multiplier and increment" },
+      { tex: "u_n = t_{n+2}t_n - t_{n+1}^2,\\quad m = \\gcd(|u_0|,|u_1|,\\dots),\\quad a = (t_1\\,t_0^{-1})\\bmod m,\\quad c = (x_1 - a x_0) \\bmod m", caption: "LCG difference method recovers the modulus, multiplier, and increment" },
     ],
     tips: [
       "Common LCG moduli: $2^{31}$ (glibc rand), $2^{32}$, $2^{48}$, $2^{64}$.",

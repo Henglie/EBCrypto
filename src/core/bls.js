@@ -112,7 +112,7 @@ export function blsAggVerifyBytes(pkHexList, msgList, sigHexList) {
 
 // ============ op 注册（三档族，familyLabel 复用既有 keygen/sign/verify） ============
 register({
-  id: "blsKeyGen", cat: "asym", family: "bls", familyLabel: "keygen",
+  id: "blsKeyGen", metadataVersion: 1, actionKind: "generate", actionVerbs: {"run":"generateKeyPair"}, tags: ["domain:cryptography","purpose:key-generation","data:text"], cat: "asym", family: "bls", familyLabel: "keygen",
   name: "BLS 密钥生成",
   desc: "BLS（Boneh–Lynn–Shacham）密钥生成，对齐 IETF draft-irtf-cfrg-bls-signature：BLS12-381 + RFC 9380，ciphersuite BLS_SIG_BLS12381G2_XMD:SHA-256_SSWU_RO_。sk ∈ [1,r-1]（留空按 draft KeyGen 随机），pk=[sk]G1（48B 压缩，与 ETH2 互通）",
   params: [{ sensitive: true, key: "sk", label: "私钥 sk (hex，留空随机)", type: "text", default: "", placeholder: "复现用固定私钥" }],
@@ -123,7 +123,7 @@ register({
 });
 
 register({
-  id: "blsSign", cat: "asym", family: "bls", familyLabel: "sign",
+  id: "blsSign", metadataVersion: 1, actionKind: "signature", actionVerbs: {"run":"sign"}, tags: ["domain:cryptography","purpose:authenticity","data:text"], cat: "asym", family: "bls", familyLabel: "sign",
   name: "BLS 签名",
   desc: "BLS 签名：σ = [sk]·H(m)，H 为 RFC 9380 hash_to_curve（恒定时间，官方 ciphersuite DST）。签名 σ 为 96B 压缩 G2 点；同域签名可聚合（见聚合验签）",
   params: [
@@ -138,7 +138,7 @@ register({
 });
 
 register({
-  id: "blsVerify", cat: "asym", family: "bls", familyLabel: "verify",
+  id: "blsVerify", metadataVersion: 1, actionKind: "signature", actionVerbs: {"run":"verify"}, tags: ["domain:cryptography","purpose:verification","data:text"], cat: "asym", family: "bls", familyLabel: "verify",
   name: "BLS 验签",
   desc: "BLS 验签：e(σ, G1) ?= e(H(m), pk)，含公钥 KeyValidate（非无穷远 + 子群校验）。主输入填原消息；参数填公钥（48B）与签名（96B）",
   params: [

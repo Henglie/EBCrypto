@@ -123,7 +123,11 @@ function crockfordDecode(text, p) {
 }
 
 register({
-  id: "crockford32", cat: "base", name: "Crockford Base32",
+  id: "crockford32",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"], cat: "base", name: "Crockford Base32",
   desc: "人类可读 Base32（排 I/L/O/U，o→0 i/l→1 容错，- 忽略；可选 mod 37 校验位 * ~ $ = U）；位流与 Base32 op 的 crockford 档同口径",
   params: [
     { key: "check", label: "校验位（数值 mod 37，扩展符 * ~ $ = U）", type: "bool", default: false },
@@ -177,7 +181,11 @@ function alienDecode(text, p) {
 }
 
 register({
-  id: "alienAlphabet", cat: "fancy", name: "外星字母",
+  id: "alienAlphabet",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "外星字母",
   desc: "unicode 档：26 拉丁字母 ↔ 26 个 Unicode 符号（⏃⏚☊⎅…，dCode Alien Language 表）；futurama2 档：Futurama AL2 自修改 Cᵢ=(Pᵢ+Cᵢ₋₁) mod 26（字母级，剧中字形无 Unicode）",
   params: [
     { key: "mode", label: "字母表", type: "select", default: "unicode",
@@ -267,7 +275,11 @@ function futharkDecode(text, p) {
 }
 
 register({
-  id: "futhark", cat: "fancy", name: "卢恩符文 Futhark",
+  id: "futhark",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "卢恩符文 Futhark",
   desc: "elder 24 符 / younger 16 符（fuþąrkhniastbmlʀ）；TH 双字母组（elder 另有 NG）；解码容错 ᛋᛝ 与短枝变体；多字母合流（C/K/Q→ᚲ 等）致往返有损",
   params: [
     { key: "variant", label: "体系", type: "select", default: "elder",
@@ -333,7 +345,11 @@ function rodsDecode(text, p) {
 }
 
 register({
-  id: "countingRods", cat: "cn", name: "算筹数字",
+  id: "countingRods",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:number"], cat: "cn", name: "算筹数字",
   desc: "中国算筹记数：个、百、万位用纵式 𝍠-𝍨，十、千、十万位用横式 𝍩-𝍱（一纵十横，纵横相间），0 用〇；空格分隔多个数，双向",
   params: [],
   encode: rodsEncode,
@@ -391,7 +407,11 @@ function chuckDecode(text, p) {
 }
 
 register({
-  id: "chuckUnary", cat: "fancy", name: "Chuck Norris 一元码",
+  id: "chuckUnary",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"], cat: "fancy", name: "Chuck Norris 一元码",
   desc: "字符→7/8 位 ASCII 连成位流做游程：连 N 个 1→「0」+N 个 0，连 N 个 0→「00」+N 个 0，组间空格（Codingame 同款）",
   params: [
     { key: "width", label: "ASCII 宽度", type: "select", default: 7,
@@ -505,7 +525,11 @@ function wingDecode(text, p) {
 }
 
 register({
-  id: "wingdings", cat: "fancy", name: "Wingdings 符号字体",
+  id: "wingdings",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "Wingdings 符号字体",
   desc: "明文 ↔ Wingdings 符号：unicode 档用真实码位（☺✈☠★…，Alan Wood/Adobe 表）；pua 档用 U+F020-F0FF（本机 wingding.ttf cmap 实测，Word 同款）；四字体 wingdings1/2/3/zapf",
   params: [
     { key: "font", label: "字体", type: "select", default: "wingdings1",
@@ -599,7 +623,11 @@ function cardanDecode(text, p) {
 }
 
 register({
-  id: "cardanGrille", cat: "classic", name: "卡丹格 Cardan",
+  id: "cardanGrille",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "卡丹格 Cardan",
   desc: "固定格栅掩模取字（不旋转，区别于转动格栅）：X 实格 _ 孔；fill 档孔位藏明文+随机字母补实位（dCode 主形态），hide 档掩护文本补实位（Richelieu 形态）；解密取孔位",
   params: [
     { key: "mode", label: "形态", type: "select", default: "fill",

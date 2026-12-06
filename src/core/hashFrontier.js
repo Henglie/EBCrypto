@@ -1192,6 +1192,11 @@ function argon2Compare(text, p) {
 
 register({
   id: "argon2",
+  metadataVersion: 1,
+  actionKind: "derive",
+  actionVerbs: {"run":"derive"},
+  actionModes: [{"when":{"mode":"compare"},"actionKind":"compare","verbs":{"run":"compare"}}],
+  tags: ["domain:cryptography","purpose:key-derivation"],
   acceptsBytes: true,
   cat: "hash",
   name: "Argon2 KDF（Argon2d/i/id）",
@@ -1261,6 +1266,10 @@ register({
 
 register({
   id: "tiger",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"],
   acceptsBytes: true,
   cat: "hash",
   name: "Tiger / Tiger2 哈希（192-bit）",
@@ -1279,6 +1288,10 @@ register({
 
 register({
   id: "kupyna",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"],
   acceptsBytes: true,
   cat: "hash",
   name: "Kupyna 哈希（DSTU 7564:2014）",

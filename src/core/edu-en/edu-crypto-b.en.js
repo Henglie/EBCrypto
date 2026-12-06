@@ -68,7 +68,7 @@ export default {
     what: "HC-128 — a stream cipher by Wu Hongjun (HKUST) with a 128-bit key, one of the 7 finalists of the eSTREAM project. Its core is a 512×32-bit state table, making it extremely fast in software.",
     principle:
       "Two tables P and Q of 512×32-bit words. The key and IV are expanded to fill both tables, then \"warmed up\" for 1024 steps to fully mix the state (warm-up updates XOR an extra intermediate value besides the addition).\n\n" +
-      "During keystream production each step cross-updates the two tables — P[j] is computed from P[j-10], P[j-3], P[j+1] and an h-function lookup into Q; Q symmetrically looks into P. The h1/h2 functions index two 256-entry partitions of the table with the low 16 bits (two bytes) of the input, adding the two looked-up words.\n\n" +
+      "During keystream production each step cross-updates the two tables — P[j] is computed from P[j-10], P[j-3], P[j+1] and an h-function lookup into Q; Q symmetrically looks into P. The h1/h2 functions index two 256-entry partitions of the table with bytes 0 and 2 of the input (`x & 0xFF` and `(x >>> 16) & 0xFF`), adding the two looked-up words mod $2^{32}$.\n\n" +
       "Each update simultaneously emits a 32-bit keystream word; plaintext XOR keystream gives ciphertext. The P/Q pair alternates as \"generator\" and \"helper\" table, producing strong diffusion.",
     usage: "key = 128-bit key (32 hex; default all zero). iv = 128-bit IV (32 hex; default all zero). Encode: plaintext → ciphertext hex; decode reverses. Key + IV must match exactly.",
     examples: [
@@ -88,7 +88,7 @@ export default {
     principle:
       "It is HC-128 scaled up: key+IV (512 bits total) expand into W[16..2559], split into P (512..1535) and Q (1536..2559), two 1024-word tables; 4096 warm-up steps then keystream production.\n\n" +
       "The update formula adds one extra term versus HC-128: P[j] += P[j-10] + G1(P[j-3], P[j+1], Q), where G1 contains a Q-table lookup (HC-128 has none); the H function also upgrades from 2-byte indexing to 4-byte indexing across four 256-entry partitions.\n\n" +
-      "Each keystream word is an h-table mix of P[j] XORed with terms like P[j-512]; table cross-reference is isomorphic to HC-128 but with doubled scale.",
+      "Each keystream word is `h1(P[(j-12) mod 1024], Q) ^ P[j]` (and symmetrically `h2(Q[(j-12) mod 1024], P) ^ Q[j]` when updating Q); table cross-reference is isomorphic to HC-128 but with doubled scale.",
     usage: "key = 256-bit key (64 hex; default all zero). iv = 256-bit IV (64 hex; default all zero). Encode/decode must use identical params.",
     examples: [
       { in: "HC256", param: "key=iv=all-zero (64 hex)", out: "1344bbb0ee", desc: "Measured ciphertext; decodes back" },
@@ -105,9 +105,9 @@ export default {
   sosemanuk: {
     what: "Sosemanuk — a stream cipher designed by Berbain, Billet et al. in 2008, one of the 7 eSTREAM finalists. It packs Serpent's S-boxes into an LFSR+FSM structure and is extremely fast in software.",
     principle:
-      "The LFSR holds 10 32-bit state words; its feedback polynomial embeds Serpent's S2 box for nonlinearity. The FSM (finite state machine) is two words r1/r2 with core update r2 = ROTL7(r1 × 0x54655307) — 0x54655307 is \"Sosemanuk\" read as hex, multiplication truncated to low 32 bits.\n\n" +
+      "The LFSR holds 10 32-bit state words; its feedback polynomial embeds Serpent's S2 box for nonlinearity. The FSM (finite state machine) is two words r1/r2 with core update $r_2 = \\mathrm{ROTL}_7\\bigl((r_1 \\cdot \\mathtt{0x54655307}) \\bmod 2^{32}\\bigr)$ ($\\mathtt{0x54655307}$ is the fixed FSM multiplication constant defined by the Sosemanuk spec, truncated to the low 32 bits).\n\n" +
       "Key scheduling uses a truncated Serpent key schedule expanding 100 subkey words; the IV initializes the LFSR and FSM through 3 Serpent 8-round blocks (intermediate state extracted at rounds 12/18/24).\n\n" +
-      "Every 20 steps (5 LFSR steps + 4 FSM updates + 1 Serpent S2 application) produce 20 keystream words, then a 4-word permutation outputs 16 words (64 bytes) of keystream.",
+      "Each generation block runs 5 groups of (4 LFSR/FSM steps + 1 Serpent S2 block transform), yielding 20 32-bit words (80 bytes) of keystream per 20 steps.",
     usage: "key = 128~256-bit key (32~64 hex; default 00112233445566778899aabbccddeeff). iv = 128-bit IV (32 hex; default all zero). Encode: plaintext → ciphertext hex; decode reverses.",
     examples: [
       { in: "Sosemanuk", param: "key=001122…ff (32 hex), iv=all-zero", out: "62ada57d79c333589a", desc: "Measured ciphertext; decodes back" },
@@ -115,7 +115,7 @@ export default {
     ],
     tips: [
       "Official test vector: key=A7C083FEB7 iv=00112233445566778899aabbccddeeff (note the 80-bit key) is the accepted benchmark.",
-      "Name easter egg: 0x54655307 = ASCII \"Sosemanuk\" — spotting this constant identifies it.",
+      "Signature constant: 0x54655307 (Sosemanuk's fixed FSM multiplier, bytes 'T','e','S',0x07) — spotting this constant in disassembly or source practically identifies it.",
       "The low-32-bit truncation in r2 = ROTL7(r1 × 0x54655307) is the biggest porting trap; in JS use split multiplication or BigInt to avoid float overflow.",
       "Among eSTREAM finalists it holds software speed records; it appears in challenges more often than HC-256.",
     ],
@@ -124,9 +124,9 @@ export default {
   spritz: {
     what: "Spritz — a stream cipher released in 2014 by Ron Rivest (inventor of RSA) and Jacob Schuldt as an \"improved descendant\" of RC4, fixing RC4's output bias and formalizing key setup and IV usage.",
     principle:
-      "The core is a 256-byte state array S plus six pointers i/j/k/w/z/a. Absorbing a key is not the old KSA shuffle: it goes through two phases — whip (3 rounds of N steps each, swapping S[i] and S[j] with a-dependent adjustment) then crush (2 rounds conditionally swapping S[i] with S[128+i]), guaranteeing thorough mixing.\n\n" +
+      "The core is a 256-byte state array S plus six pointers i/j/k/w/z/a. Absorbing key nibbles triggers shuffle (`whip(2N) → crush() → whip(2N) → crush() → whip(2N)`): each whip runs $2N=512$ update steps and advances step w to stay coprime with N, while each crush compares `S[v]` against `S[N-1-v]` for $v=0\\dots 127$ and swaps if the former is larger, guaranteeing thorough mixing.\n\n" +
       "Unlike the early spritz.c version, the paper version uses an a counter in absorption (key bytes are exchanged into the S[a] slot), k participates in update, and crush is a conditional swap.\n\n" +
-      "Each keystream byte is preceded by N/2 whip steps; output z = S[j+S[i]], then one \"shuffle\" step decorrelates consecutive outputs. Encryption is plaintext XOR keystream (self-inverse).",
+      "Keystream generation (drip) calls shuffle once if $a>0$, then per output byte runs one update and output: $z = S\\bigl[(j + S[(i + S[(z + k) \\bmod 256]) \\bmod 256]) \\bmod 256\\bigr]$. Encryption is plaintext XOR keystream (self-inverse).",
     usage: "key = key hex of any length (IV supported by absorbing key then IV; default key=414243 i.e. ASCII \"ABC\"). Encode: plaintext → ciphertext hex; decode reverses with the same key (including IV order).",
     examples: [
       { in: "Spritz", param: "key=414243 (ABC)", out: "24eafc688d93", desc: "Measured ciphertext; decodes back" },
@@ -144,7 +144,7 @@ export default {
     what: "VMPC — a stream cipher designed by Polish cryptographer Bartosz Zoltak in 2004, standing for Variably Modified Permutation Composition. A table-driven cipher over a 256-byte permutation, often viewed as an enhanced RC4 variant.",
     principle:
       "State is a 256-byte permutation table P plus counters s and n. Initialization (KSA) runs 768 shuffle rounds per key/IV pass: BASIC mode goes Key→IV; FULL mode re-shuffles with the key once more (Key→IV→Key), making the table more random.\n\n" +
-      "Core step: n increments; output z = P[P[P[n]] + s] (three nested permutation lookups); then P[n] and P[s] are swapped and s = P[s]... — the table evolves under \"permutation composition\" each round.\n\n" +
+      "Core step: update $s = P[(s + P[n]) \\bmod 256]$, output $z = P[(P[P[s]] + 1) \\bmod 256]$ (three nested permutation lookups), swap $P[n] \\leftrightarrow P[s]$, and advance $n = (n + 1) \\bmod 256$ — the table evolves under \"permutation composition\" each round.\n\n" +
       "Encryption is keystream XOR plaintext (self-inverse). Key length 1–64 bytes, IV 1–64 bytes.",
     usage: "key = key hex (1~64 bytes; default 414243 i.e. ASCII \"ABC\"). iv = IV hex (1~64 bytes). mode = basic/full (default basic). Encode: plaintext → ciphertext hex; decode reverses.",
     examples: [

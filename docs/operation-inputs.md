@@ -41,6 +41,16 @@ URL. `normalizeInput` resolves the selected bytes and rejects a missing,
 ambiguous or invalid path. A control that advertises file references must pass
 the selected-file collection through this same boundary.
 
+CSV keeps named operands in `field.<key>`. A byte-capable slot additionally
+offers `fieldKind.<key>` (`text`, `bytes`, or `file`) and
+`fieldEncoding.<key>` (`hex`, `base64`, or `utf8` for bytes). Missing kind columns
+retain the existing literal text route. A file value is a path in the explicitly
+selected file collection, with an empty encoding cell. Each operand resolves
+independently, preserves its filename, MIME and complete bytes, and distinguishes
+an empty file from a missing file. A primary encoding never applies to other
+fields. These columns describe the carrier; batch availability still requires
+the operation's actual execution and result consumer to pass verification.
+
 `normalizeInput(op, request)` normalizes the carrier;
 `legacyInvocation(op, normalized)` selects the existing operation adapter.
 Use both in acceptance tests. The latter rejects unsupported named fields;
@@ -48,6 +58,14 @@ passing carrier validation alone does not prove the operation consumes them.
 Legacy joined fields currently require an empty text primary input and a
 lossless, explicitly defined separator. Slot-based operations consume separate
 values. Do not change one form into the other by inspecting parameter names.
+
+An operation may provide the pure `inputToFields(text, params)` adapter when a
+legacy combined text must populate its newer peer editors. The adapter returns
+values keyed by the declared fields. The workbench uses this explicit conversion
+for older drafts, incoming text links and text examples; an existing peer draft
+takes precedence. Examples can also supply `run.fields` directly. This editing
+adapter does not alter the old computational invocation or infer a separator for
+unrelated operations.
 
 ## Ports, parameters and editing
 
@@ -167,6 +185,27 @@ views use top-level bytes, or the bytes of exactly one file; multiple files need
 an explicit payload selection and are not replaced by the first file. Local
 extra views never become a global default for unrelated operations.
 
+## Optional board editors
+
+An operation can declare a pure-data `inputEditor` with `version: 1` and a
+supported `kind`. The workbench loads its editor module only when that operation
+opens. Editors call the existing computational channel; their presence does not
+add a node port or certify recipe and CSV support.
+
+`game-grid` declarations identify the game, supported sizes, named row fields,
+serialization and optional public size parameter. `gameInputContract.js`
+validates complete board shape and cell domains, preserves the distinction
+between an empty tile and a missing value, and uses `normalizeInput` followed by
+`legacyInvocation`. Sudoku values above nine use single-symbol A/B/C rows;
+sliding puzzles use separated decimal integers. A board size selector owns its
+size parameter, so the workbench hides the duplicate parameter control.
+
+Before execution, editors must consume any programmatic carrier update in the
+same task, without waiting for a MutationObserver. Invalid restored input must
+block execution instead of reusing the preceding board.
+Clearing, replacing a draft, changing operations and disposing a workbench must
+invalidate the old editor state.
+
 ## Products and execution status
 
 Keep result text, structured data, byte payloads and files separate from
@@ -174,6 +213,16 @@ execution status. Every file retains its name, MIME and complete bytes; a size
 or preview URL cannot replace the payload supplied to a downstream consumer.
 Display summaries may contain `size`, but must not put a number in a `bytes`
 field or discard the authoritative product.
+
+The batch result carries `text`, optional `bytes`, optional `json`, and `files`
+independently. Top-level bytes retain the selected view's exact range, including
+zero length. JSON data must be finite, plain, dense and free of accessors. Every
+retained payload counts toward the output budget, and the Worker host rechecks
+that accounting. JSON export serializes primary bytes as `{ encoding: 'hex',
+value: '...' }` and retains structured JSON; downloadable files stay separate.
+An explicit product status must be one of `ok`, `error`, `cancelled`, `timeout`
+or `skipped`. A failed status without text is still a failed result. A Worker
+cannot claim `ok` while supplying an error or omitted output.
 
 Batch success uses `status: 'ok'`; error, cancellation, timeout and skipped tasks
 are distinct terminal states. Use the execution host's failure path for these

@@ -332,7 +332,11 @@ function bitShiftBytes(bytes, mode, n, type) {
 }
 
 register({
-  id: "bitRotate", cat: "radix", name: "位循环移位",
+  id: "bitRotate",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"encode":"convert","decode":"convert"},
+  tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "radix", name: "位循环移位",
   desc: "字节内循环移位 1-7 位（或 CyberChef Bit shift left/right 同口径的逐字节移位）。encode 按所选方向移；decode 反向移还原（shift 档不还原，同 CC 单向语义）。文本↔Hex。",
   params: [
     { key: "opMode", label: "模式", type: "select", default: "rotate", options: [
@@ -523,7 +527,7 @@ function byteArithReadParams(p) {
   return { op, key, keyAlign: (p && p.keyAlign) || "left" };
 }
 register({
-  id: "byteArith", cat: "modern", name: "字节算术 (mod 256)",
+  id: "byteArith", metadataVersion: 1, actionKind: "transform", actionVerbs: {"encode":"encode","decode":"decode"}, actionModes: [{"when":{"op":"and"},"actionKind":"transform","verbs":{"encode":"convert","decode":"convert"}},{"when":{"op":"or"},"actionKind":"transform","verbs":{"encode":"convert","decode":"convert"}},{"when":{"op":"not"},"actionKind":"transform","verbs":{"encode":"convert","decode":"convert"}}], tags: ["domain:cryptography","math:bitwise","purpose:transformation","data:bytes"], cat: "modern", name: "字节算术 (mod 256)",
   desc: "逐字节算术/位运算。算术档 add/sub/mul 模 256 可逆（mul 仅奇数 key 有逆元）；位运算档 and/or/not 为 CC BitwiseOp 语义（decode 不还原）。key 支持 Hex/Decimal/Binary/Base64/UTF8/Latin1 字节数组，left=周期重复、right=左补 0 对齐。",
   params: [
     { key: "op", label: "运算", type: "select", default: "add",

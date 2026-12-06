@@ -424,14 +424,14 @@ const CRYPTO_PARAMS = [
 ];
 
 register({
-  id: "flaskSessionDecode", family: "flask", familyLabel: "decode", cat: "modern", name: "Flask Session 解码",
+  id: "flaskSessionDecode", metadataVersion: 1, actionKind: "codec", actionVerbs: {"run":"decode"}, tags: ["domain:cryptography","data:token"], family: "flask", familyLabel: "decode", cat: "modern", name: "Flask Session 解码",
   desc: "解 Flask session cookie（itsdangerous v1/v2 通用：payload.timestamp.signature，payload=base64url 可选 zlib 压缩 JSON）→ JSON + 时间戳；填 secret 可顺带验签",
   params: [...CRYPTO_PARAMS],
   run: flaskSessionDecodeRun,
 });
 
 register({
-  id: "flaskSessionSign", family: "flask", familyLabel: "sign", cat: "modern", name: "Flask Session 签发",
+  id: "flaskSessionSign", metadataVersion: 1, actionKind: "signature", actionVerbs: {"run":"issue"}, actionModes: [{"when":{"digest":"none"},"actionKind":"signature","verbs":{"run":"construct"}}], tags: ["domain:cryptography","data:token"], family: "flask", familyLabel: "sign", cat: "modern", name: "Flask Session 签发",
   desc: "JSON payload + secret → 完整 Flask session cookie（itsdangerous HMAC-SHA1 默认；zlib 自动压缩按其dangerous 规则）",
   params: [
     ...CRYPTO_PARAMS,
@@ -456,7 +456,7 @@ register({
 });
 
 register({
-  id: "flaskSessionVerify", family: "flask", familyLabel: "verify", cat: "modern", name: "Flask Session 验签",
+  id: "flaskSessionVerify", metadataVersion: 1, actionKind: "signature", actionVerbs: {"run":"verify"}, tags: ["domain:cryptography","purpose:verification","data:token"], family: "flask", familyLabel: "verify", cat: "modern", name: "Flask Session 验签",
   desc: "重算 HMAC 签名常数时间比对 → 合法/不合法 + 时间戳 + maxAge 过期检查",
   params: [
     ...CRYPTO_PARAMS,

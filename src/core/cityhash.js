@@ -312,6 +312,10 @@ function cityhashRun(text, p) {
 })();
 register({
   id: "cityhash",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"encode":"hash","decode":"hash"},
+  tags: ["domain:mathematics","purpose:integrity","data:bytes"],
   cat: "hash",
   name: "CityHash 非加密哈希",
   desc: "CityHash 高速非加密哈希（Google cityhash）：CityHash32/64 + WithSeed/WithSeeds。Murmur 风格混合，非加密不抗碰撞，用于哈希表/指纹/去重。输入 text/hex，输出 hex，完全单向。已过官方 city-test 向量。",

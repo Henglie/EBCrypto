@@ -201,8 +201,8 @@ export default {
       "Haversine distance: compute the great-circle distance between two latitude/longitude points on a sphere.",
     principle:
       "The haversine formula gives the central angle between two points:\n\n" +
-      "$\\operatorname{hav}(\\Delta\\sigma)=\\operatorname{hav}(\\varphi_2-\\varphi_1)+\\cos\\varphi_1\\cos\\varphi_2\\operatorname{hav}(\\Delta\\lambda)$, where $\\operatorname{hav}(x)=\\sin^2(x/2)$.\n\n" +
-      "The distance is $d=2R\\arctan2(\\sqrt{a},\\sqrt{1-a})$ with $R=6371000$ metres. The implementation parses exactly four comma-separated decimal values — `lat1, lng1, lat2, lng2` — in degrees, converts them to radians and returns the distance as a decimal string in metres.",
+      "$a=\\operatorname{hav}(\\Delta\\sigma)=\\operatorname{hav}(\\varphi_2-\\varphi_1)+\\cos\\varphi_1\\cos\\varphi_2\\operatorname{hav}(\\Delta\\lambda)$, where $\\operatorname{hav}(x)=\\sin^2(x/2)$.\n\n" +
+      "The distance is $d=2R\\operatorname{atan2}(\\sqrt{a},\\sqrt{1-a})$ with $R=6371000$ metres. The implementation parses exactly four comma-separated decimal values — `lat1, lng1, lat2, lng2` — in degrees, converts them to radians and returns the distance as a decimal string in metres.",
     usage:
       "Enter `lat1, lng1, lat2, lng2`, for example `51.487263,-0.124323, 38.9517,-77.1467`. One space after a comma is allowed, but leading spaces, doubled spaces or a different number of values raise an error.\n" +
       "Latitude comes first, then longitude. Negative values are accepted.",

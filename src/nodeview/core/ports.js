@@ -1,38 +1,8 @@
-/*
- * ports.js — 端口推导（T951 候选，无 DOM）。
- *
- * 规则（与 MT809 冻结设计逐条对应；接线的 UI 只读这张表，不许另推一套）：
- *
- * 1) 特殊节点
- *    @input  : 无输入；输出 out。out 的类型由 params.kind 决定——
- *              text → text；hex / base64 / file → bytes（用户在源头显式选定表示法，
- *              不在下游靠内容猜是 hex 还是 UTF-8）。
- *    @const  : 无输入；输出 out，类型规则同上（kind 缺省 text）。
- *    @output : 输入 in（收 text 或 bytes）；无输出。
- *    @note   : 无端口，不参与连线。
- *
- * 2) 算法节点
- *    · in：只有算法真的用主输入时才存在（io:"none" / inferIoMode 推导为 none 时不出现）。
- *          收哪些类型由算法定义决定：acceptsBytes:true → 收 text 与 bytes；
- *          否则只收 text。bytes 交给只收文本的节点 = 连线阶段就报 E_TYPE_MISMATCH，
- *          提示插入显式转换节点（hex/base64→文本 等），不做内容嗅探。
- *    · field:<key>：算法定义里 fields 数组每个字段一个输入端口；有 fields 时不再有 in
- *          （值由各字段按 fieldsJoin 拼成主输入，与算法页同一口径）。
- *    · param:<key>：**任何参数**都可提升为端口（可提升 = promotable，非必接）。
- *          未接线时用节点自身 params[key]，接线后值来自上游；端口只收 text
- *          （参数是标量，hex 密钥/IV 由 keyEnc/ivEnc 这类参数声明解释，不在这里猜）。
- *          定义里 sensitive:true 的参数端口标记 sensitive，UI 据此遮蔽显示。
- *    · files：产物文件端口，仅在算法声明会产生文件（producesFiles / fileOutput）
- *          或接线方传入 hasFiles 提示时出现，类型 bytes。
- *    · out：所有算法输出统一为 text（算法返回字符串或 {text, files}）；
- *          真字节走 files 端口，不把字节塞进 out 再让下游解析。
- *
- * 3) 必填性：in / field:* 默认必填（未接 = E_REQUIRED_PORT_UNCONNECTED）；
- *    param:* 与 files 永远非必填。disabled 节点免检（旁路不读取输入）。
- */
+/* Native node workspace module. Graph execution, editing and persistence use explicit contracts. */
 
 import { ERROR_CODES, throwErr } from "./errors.js";
 import { allowedDirectionsOf, defaultDirectionOf, resolveOp, usesMainInput } from "./runtime.js";
+import { HELPER_OPS, helperPorts } from './helpers.js';
 
 export const SPECIAL_OPS = Object.freeze({
   INPUT: "@input",
@@ -46,6 +16,7 @@ export const SPECIAL_OP_LIST = Object.freeze([
   SPECIAL_OPS.OUTPUT,
   SPECIAL_OPS.NOTE,
   SPECIAL_OPS.CONST,
+  ...HELPER_OPS,
 ]);
 
 const SPECIAL_SET = new Set(SPECIAL_OP_LIST);
@@ -53,7 +24,7 @@ const SPECIAL_SET = new Set(SPECIAL_OP_LIST);
 export const DATA_TYPES = Object.freeze(["text", "bytes"]);
 
 export const INPUT_KINDS = Object.freeze(["text", "hex", "base64", "file"]);
-export const OUTPUT_FORMATS = Object.freeze(["text", "hex", "download"]);
+export const OUTPUT_FORMATS = Object.freeze(["text", "hex", "base64", "download"]);
 
 /** kind → 输出数据类型。hex/base64/file 在源头就是字节，text 就是文本。 */
 export function dataTypeOfKind(kind) {
@@ -77,6 +48,7 @@ function port(name, kind, accepts, extra = {}) {
 
 /** 特殊节点端口表。 */
 function specialPortTable(opId, params = {}) {
+  if (HELPER_OPS.includes(opId)) return helperPorts(opId, params);
   if (opId === SPECIAL_OPS.INPUT) {
     const kind = String(params.kind || "text");
     return {
@@ -182,7 +154,7 @@ export function derivePorts(opId, opts = {}) {
     for (const f of op.fields) {
       if (!f || typeof f.key !== "string" || !f.key) continue;
       inputs.push(
-        port(`field:${f.key}`, "field", ["text"], {
+        port(`field:${f.key}`, "field", op.fieldsMode === 'slots' && Array.isArray(f.accepts) ? f.accepts : ["text"], {
           required: f.required !== false,
           fieldKey: f.key,
           label: f.label || f.key,
@@ -209,9 +181,8 @@ export function derivePorts(opId, opts = {}) {
   const outputs = [
     port("out", "data", ["text"], { required: false, output: true, primary: true }),
   ];
-  if (declaresFiles(op, opts.hasFiles, id)) {
-    outputs.push(port("files", "files", ["bytes"], { required: false, output: true, dynamic: true }));
-  }
+  // Optional artifact channel. Existence is checked at execution time; no file is fabricated.
+  outputs.push(port("files", "files", ["bytes"], { required: false, output: true, dynamic: true }));
 
   return freezeTable({
     opId: id,
@@ -263,26 +234,15 @@ export function canConnect(outType, inPort) {
   return inPort.accepts.includes(outType);
 }
 
-/** 端口表缓存（opId + params.kind + hasFiles 维度；只为省重复推导，不影响语义）。 */
-const _cache = new Map();
-
 export function derivePortsCached(opId, opts = {}) {
-  const id = String(opId || "");
-  const kind = isSpecialOp(id) ? String((opts.params && opts.params.kind) || "text") : "";
-  const hf = typeof opts.hasFiles === "function" || opts.hasFiles instanceof Set
-    ? "fn"
-    : String(opts.hasFiles === true);
-  const dir = String(opts.direction || "");
-  const key = `${id}\u0000${kind}\u0000${hf}\u0000${dir}`;
-  if (_cache.has(key)) return _cache.get(key);
-  const t = derivePorts(id, opts);
-  if (t) _cache.set(key, t);
-  return t;
+  // Tables depend on the registry revision, loaded stubs, operation mode and adapter settings.
+  // Derivation is cheap; avoid stale global cache entries across extension changes.
+  return derivePorts(opId, opts);
 }
 
 /** 清缓存（接线方在注入新注册表/插件增删算法后调用）。 */
 export function clearPortCache() {
-  _cache.clear();
+  // Compatibility entry; tables are derived from the current registry on every request.
 }
 
 /** 供校验层使用：确保 opId 可解析，否则带人话报错。 */

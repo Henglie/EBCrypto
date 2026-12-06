@@ -39,7 +39,7 @@ export default {
         "caption": "RSA PKCS#1 v1.5: the verifier rebuilds EM and compares it byte-for-byte with s^e mod n (RFC 8017 §9.2)"
       },
       {
-        "tex": "R = u_1 G + u_2 Q,\\quad u_1 = e s^{-1},\\; u_2 = r s^{-1} \\pmod n,\\quad R_x \\bmod n \\stackrel{?}{=} r",
+        "tex": "R = u_1 G + u_2 Q,\\quad u_1 = e s^{-1} \\bmod n,\\; u_2 = r s^{-1} \\bmod n,\\quad R_x \\bmod n \\stackrel{?}{=} r",
         "caption": "ECDSA verification equation (FIPS 186-4 §6.4); e is the leftmost bitlen(n) bits of H(tbs)"
       },
       {

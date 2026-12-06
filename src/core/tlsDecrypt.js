@@ -405,6 +405,10 @@ async function tlsDecryptRun(text, p = {}) {
 
 register({
   id: "tlsDecrypt",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"run":"decrypt"},
+  tags: ["domain:forensics","domain:networking","purpose:inspection","data:bytes"],
   family: "pcap",
   familyLabel: "tls",
   cat: "forensic",

@@ -173,6 +173,11 @@ function tarRun(text, p = {}) {
 
 register({
   id: "cobs",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"run":"encode"},
+  tags: ["domain:encoding","data:bytes"],
+  actionModes: [{"when":{"dir":"decode"},"verbs":{"run":"decode"}}],
   family: "cobs",
   cat: "text",
   name: "COBS 编码 / 解码",
@@ -186,6 +191,11 @@ register({
 
 register({
   id: "lzma",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"run":"decode"},
+  tags: ["domain:encoding","data:bytes"],
+  actionModes: [{"when":{"dir":"encode"},"verbs":{"run":"encode"}}],
   family: "lz",
   familyLabel: "LZMA",
   cat: "archive",
@@ -206,6 +216,11 @@ register({
 
 register({
   id: "tar",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"inspect"},
+  tags: ["domain:encoding","data:structured"],
+  actionModes: [{"when":{"dir":"extract"},"actionKind":"transform","verbs":{"run":"extract"}},{"when":{"dir":"create"},"actionKind":"transform","verbs":{"run":"construct"}}],
   family: "tar",
   cat: "archive",
   name: "Tar 创建 / 列表 / 提取",

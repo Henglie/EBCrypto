@@ -12,6 +12,7 @@ for (const s of CORE_OP_STUBS) {
   seedStub({
     id: s.id, cat: s.cat, name: s.name, family: s.family || undefined, familyLabel: s.familyLabel || undefined,
     ...(s.requiresBridge ? { requiresBridge: true } : {}),
+    ...(s.inputEditor ? { inputEditor: s.inputEditor } : {}),
     ...(s.cryptoTags ? { cryptoTags: s.cryptoTags } : {}),
     ...(s.ioPresentation ? { ioPresentation:s.ioPresentation, acceptsBytes:s.acceptsBytes } : {}),
     ...(s.operationMetadata || {}),

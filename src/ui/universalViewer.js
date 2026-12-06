@@ -8,6 +8,7 @@
 // + ui/inputEnhance.js（invisibleReport/visualizeInvisiblesHTML）
 // 自持 el/msym（msym 须 icon 注水），window.__ebctfT/__ebctfToast 取值。零外发。
 import { icon as iconSvg } from "./icons.js";
+import { enterSurface, animateFeedback } from "./expressiveMotion.js";
 import { scan as invisScan, strip as invisStrip, INVISIBLES, TYPE_LABEL, cpLabel } from "../core/invisibles.js";
 import { invisibleReport, visualizeInvisiblesHTML } from "./inputEnhance.js";
 import { buildHexRows, byteStats } from "../core/hexview.js";
@@ -519,7 +520,7 @@ function renderInvisibleView(text) {
   const visBox = el("div", { class: "uv-invisible-viz" });
   const renderViz = () => { visBox.innerHTML = visualizeInvisiblesHTML(text, { showSpace }).html; };
   renderViz();
-  spaceCb.addEventListener("change", () => { showSpace = spaceCb.checked; renderViz(); });
+  spaceCb.addEventListener("change", () => { showSpace = spaceCb.checked; renderViz(); animateFeedback(visBox); });
 
   wrap.append(visLabel);
   wrap.append(visBox);
@@ -1050,6 +1051,7 @@ function renderRenderAllView(text) {
   cpDescChk.addEventListener("change", () => {
     uvState.renderall.cpDesc = cpDescChk.checked;
     render();
+    animateFeedback(body);
   });
   render();
 
@@ -1225,12 +1227,14 @@ function renderIdsView() {
       if (!body.isConnected) return;
       body.innerHTML = "";
       renderIdsBody(body, idx);
+      enterSurface(body, 6, { duration: 165 });
     },
     (err) => {
       if (!body.isConnected) return;
       body.innerHTML = "";
       body.append(el("div", { class: "uv-ids-error" },
         tt("ui.uv.idsLoadFail") + (err && err.message ? "（" + err.message + "）" : "")));
+      enterSurface(body, 4, { duration: 150 });
     },
   );
   return wrap;
@@ -1243,27 +1247,28 @@ function renderIdsBody(body, idx) {
     { id: "rev", label: tt("ui.uv.idsRev") },
     { id: "conv", label: tt("ui.uv.idsConv") },
   ];
-  const bar = el("div", { class: "uv-ids-subtabs" });
+  const bar = el("div", { class: "uv-ids-subtabs", "data-segment-key": "uv-ids-subtabs" });
   const pane = el("div", { class: "uv-ids-pane" });
   const btns = [];
-  const switchSub = (id) => {
+  const switchSub = (id, animate = true) => {
     idsState.sub = id;
     for (const b of btns) b.classList.toggle("active", b.dataset.sub === id);
     pane.innerHTML = "";
     pane.append(id === "fwd" ? renderIdsFwdPane(idx)
       : id === "rev" ? renderIdsRevPane(idx)
       : renderIdsConvPane(idx));
+    if (animate) enterSurface(pane, 6, { duration: 160 });
   };
   for (const t of subtabs) {
     const b = el("button", { class: "uv-ids-subtab" + (idsState.sub === t.id ? " active" : ""), "data-sub": t.id, type: "button" }, t.label);
-    b.addEventListener("click", () => switchSub(t.id));
+    b.addEventListener("click", () => switchSub(t.id, true));
     btns.push(b);
     bar.append(b);
   }
   body.append(el("div", { class: "uv-ids-desc" }, tt("ui.uv.idsDesc")));
   body.append(bar);
   body.append(pane);
-  switchSub(idsState.sub);
+  switchSub(idsState.sub, false);
 }
 
 // ---- 通用格子：上字形 + 下标签（同一盒子，中心对齐）----
@@ -1468,6 +1473,7 @@ function renderIdsRevResults(results, idx, value) {
   function rerender() {
     results.innerHTML = "";
     renderIdsRevResults(results, idx, uvState.text || "");
+    enterSurface(results, 4, { duration: 150 });
   }
 }
 
@@ -1534,7 +1540,7 @@ const IDS_CSS = `
 .uv-ids-desc{font-size:var(--fs-xs);color:var(--on-surface-var);}
 .uv-ids-error{padding:var(--sp-3);background:var(--surface-1);border:1px solid var(--error,#f44336);border-radius:var(--r-lg);color:var(--error,#f44336);font-size:var(--fs-sm);}
 .uv-ids-subtabs{display:flex;flex-wrap:wrap;gap:var(--sp-3);}
-.uv-ids-subtab{display:inline-flex;align-items:center;gap:var(--sp-1);padding:8px 18px;min-height:40px;box-sizing:border-box;border:1px solid var(--outline-var);border-radius:var(--r-full);background:var(--surface-1);color:var(--on-surface-var);font-size:var(--fs-sm);cursor:pointer;transition:background var(--dur-short) var(--ease),color var(--dur-short) var(--ease);}
+.uv-ids-subtab{display:inline-flex;align-items:center;gap:var(--sp-1);padding:8px 14px;min-height:38px;box-sizing:border-box;border:1px solid var(--outline-var);border-radius:var(--r-md);background:var(--surface-1);color:var(--on-surface-var);font-size:var(--fs-sm);cursor:pointer;transition:background var(--dur-short) var(--ease),color var(--dur-short) var(--ease);}
 .uv-ids-subtab:hover{background:var(--surface-hi);}
 .uv-ids-subtab.active{background:var(--primary);color:var(--on-primary);border-color:var(--primary);}
 .uv-ids-pane{display:flex;flex-direction:column;gap:var(--sp-4);}
@@ -1550,10 +1556,10 @@ const IDS_CSS = `
 .uv-ids-fwd-cp{font-family:var(--mono,ui-monospace,monospace);font-size:var(--fs-xs);color:var(--on-surface-var);}
 .uv-ids-entry{display:flex;flex-direction:column;gap:var(--sp-3);padding:var(--sp-3) var(--sp-4);background:var(--surface-1);border:1px solid var(--outline-var);border-radius:var(--r-lg);}
 .uv-ids-entry-top{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;}
-.uv-ids-src{display:inline-flex;align-items:center;padding:2px 10px;border:1px solid var(--outline-var);border-radius:var(--r-full);background:var(--surface-2);font-size:var(--fs-xs);font-weight:700;color:var(--primary);}
+.uv-ids-src{display:inline-flex;align-items:center;padding:2px 8px;border:1px solid var(--outline-var);border-radius:var(--r-xs);background:var(--surface-2);font-size:var(--fs-xs);font-weight:700;color:var(--primary);}
 .uv-ids-raw{font-family:var(--mono,ui-monospace,monospace);font-size:var(--fs-sm);color:var(--on-surface-var);word-break:break-all;}
 .uv-ids-tools{margin-inline-start:auto;display:flex;gap:var(--sp-2);}
-.uv-ids-mini{font-size:var(--fs-xs);padding:6px 14px;min-height:32px;box-sizing:border-box;border:1px solid var(--outline-var);border-radius:var(--r-full);background:var(--surface-2);color:var(--on-surface-var);cursor:pointer;}
+.uv-ids-mini{font-size:var(--fs-xs);padding:6px 12px;min-height:32px;box-sizing:border-box;border:1px solid var(--outline-var);border-radius:var(--r-sm);background:var(--surface-2);color:var(--on-surface-var);cursor:pointer;}
 .uv-ids-mini:hover{background:var(--surface-hi);}
 /* 分解树 */
 .uv-ids-tree{display:flex;align-items:flex-start;gap:var(--sp-3);flex-wrap:wrap;}
@@ -1576,7 +1582,7 @@ const IDS_CSS = `
 .uv-ids-cell-glyph{font-size:1.7em;line-height:1.3;color:var(--on-surface);font-family:var(--font-content),var(--font);font-feature-settings:var(--font-features);text-align:center;white-space:nowrap;}
 .uv-ids-cell-cp{font-size:10px;font-family:var(--mono,ui-monospace,monospace);color:var(--on-surface-var);text-align:center;white-space:nowrap;}
 .uv-ids-pager{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;font-size:var(--fs-sm);color:var(--on-surface-var);}
-.uv-ids-pager-btn{display:inline-flex;align-items:center;gap:5px;padding:7px 16px;min-height:36px;box-sizing:border-box;border:1px solid var(--outline-var);border-radius:var(--r-full);background:var(--surface-2);color:var(--on-surface);cursor:pointer;font-size:var(--fs-sm);}
+.uv-ids-pager-btn{display:inline-flex;align-items:center;gap:5px;padding:7px 14px;min-height:36px;box-sizing:border-box;border:1px solid var(--outline-var);border-radius:var(--r-md);background:var(--surface-2);color:var(--on-surface);cursor:pointer;font-size:var(--fs-sm);}
 .uv-ids-pager-btn:disabled{opacity:.4;cursor:default;}
 .uv-ids-pager-btn:not(:disabled):hover{background:var(--surface-hi);}
 .uv-ids-pageinfo{font-variant-numeric:tabular-nums;}
@@ -1631,7 +1637,7 @@ export function renderUniversalViewer(container) {
 
  // 标题
   wrap.append(el("div", { class: "op-head" },
-    el("div", { class: "op-title" }, msym("search"), tt("ui.uv.title")),
+    el("div", { class: "op-title" }, tt("ui.uv.title")),
     el("div", { class: "op-desc" }, tt("ui.uv.desc")),
   ));
 
@@ -1681,14 +1687,19 @@ export function renderUniversalViewer(container) {
  // 13.9 万节点的重建（100-300ms）只在输入/口径变化时发生；活节点缓存还让
  // 控件状态（cpDesc 开关/导出选项/翻页位置）跨 tab 切换自然保留。
  // ids 除外：数据异步加载，body.isConnected 守卫要求节点挂在文档内。
-  function rerender() {
+  function rerender(animate = true) {
     out.innerHTML = "";
     const tab = uvState.activeTab;
     const bytes = uvState.bytes || new Uint8Array(0);
     const text = uvState.text || "";
+    const heavy = (tab === "hex" && bytes.length > 4096) || (tab === "unicode" && text.length > 500);
     if (tab !== "ids") {
       const cache = uvState._tabCache || (uvState._tabCache = {});
-      if (cache[tab]) { out.append(cache[tab]); return; }
+      if (cache[tab]) {
+        out.append(cache[tab]);
+        if (animate) enterSurface(cache[tab], heavy ? 0 : 6, { duration: heavy ? 140 : 165 });
+        return;
+      }
     }
     const holder = el("div", { class: "uv-out-holder" });
     switch (tab) {
@@ -1701,6 +1712,7 @@ export function renderUniversalViewer(container) {
     }
     if (tab !== "ids") (uvState._tabCache || (uvState._tabCache = {}))[tab] = holder;
     out.append(holder);
+    if (animate) enterSurface(holder, heavy ? 0 : 6, { duration: heavy ? 140 : 165 });
   }
   uvState._rerender = rerender;
 
@@ -1738,7 +1750,8 @@ export function renderUniversalViewer(container) {
     statBar.textContent = bytes.length + " " + tt("ui.uv.bytes")
       + " / " + [...utf8Text].length + " " + tt("ui.uv.chars")
       + " / " + graphemes(utf8Text).length + " " + tt("ui.uv.graphemes");
-    rerender();
+    animateFeedback(statBar);
+    rerender(true);
   }
 
   runBtn.addEventListener("click", run);

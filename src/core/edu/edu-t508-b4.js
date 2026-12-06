@@ -8,7 +8,7 @@ export default {
     what: "Hexdump（十六进制转储）——把字节流按行展开成「偏移: 十六进制 + ASCII」三栏的经典视图，逆向工程与取证的标准语言。本工具的编码方向按 xxd 默认格式逐字节输出（与 Git Bash xxd 实测 diff 为空），解码方向能把 xxd / hexdump -C / CyberChef 等常见格式的转储文本还原成原始数据。",
     principle:
       "每行三栏：\n\n" +
-      "1. 偏移栏：本行第一个字节在文件中的位置，8 位十六进制（第 $k$ 行 = $k \\times$ 行宽）；\n" +
+      "1. 偏移栏：本行第一个字节在文件中的位置，8 位十六进制（第 $k$ 行 = $k \\times \\text{行宽}$）；\n" +
       "2. 十六进制栏：每字节两位 hex，**两字节一组**（xxd 特色，4 个 hex 字符一组，组间单空格）；\n" +
       "3. ASCII 栏：可打印字节（0x20-0x7E）原样显示，其余一律显示 `.`。\n\n" +
       "短行的十六进制栏会补空格，让 ASCII 列始终对齐在同一列。解码方向反过来：剥掉偏移、按 token 收集十六进制对——遇到**连续两个空格**就停（那是 ASCII 列的边界，防止把 ASCII 里的 `abcdef` 误当数据）；`*` 行表示上一行重复出现（xxd -a / hexdump 的压缩写法），按下一行偏移差补齐重复次数。",
@@ -34,7 +34,7 @@ export default {
       "例：字节 0xE6 → `e6` → `uh`。中文等多字节文本按 UTF-8 展开成字节流再逐字节替换。",
     usage: "双向即贴即用：加密方向吃任意文本（UTF-8），解密方向大小写不敏感、自动容忍空格/冒号/逗号等常见分隔符。YubiKey 官方 OTP 解码示例（ modhex → hex → 字节）即本表。",
     examples: [
-      { in: "hello", param: "默认无分隔", out: "hjhghrhrhv", desc: "h→hg、e→hg… 逐字节两位替换" },
+      { in: "hello", param: "默认无分隔", out: "hjhghrhrhv", desc: "h→hj、e→hg… 逐字节两位替换" },
       { in: "uhkgkbuhkgkbugltlkugltkc", param: "解密方向", out: "救救孩子", desc: "CyberChef 测试向量：modhex → UTF-8 中文" },
       { in: "aberystwyth", param: "默认", out: "hbhdhgidikieifiiikifhj", desc: "CyberChef 测试向量" },
     ],
@@ -51,9 +51,9 @@ export default {
     principle:
       "两步：\n\n" +
       "1. 明文按 UTF-16LE 展开成字节流（每字符 2 字节，中文占 2 对）；\n" +
-      "2. 链式异或：$temp_i = b_i \\oplus \\mathrm{0xA5} \\oplus temp_{i-1}$（$temp$ 初值 0）——每一步都掺进上一步的结果，所以同一位明文字节在不同位置密文不同；\n" +
-      "3. 每个 $temp$ 拆高/低半字节，各加 0x41 映射成 `A`-`P` 两个字母（高半字节在前）。\n\n" +
-      "解码全程反演：两位一组还原 $val$，$b_i = val_i \\oplus \\mathrm{0xA5} \\oplus val_{i-1}$，再按 UTF-16LE 拼回字符串。密文长度必为 4 的倍数。",
+      "2. 链式异或：$\\mathrm{temp}_i = b_i \\oplus \\mathrm{0xA5} \\oplus \\mathrm{temp}_{i-1}$（$\\mathrm{temp}$ 初值 0）——每一步都掺进上一步的结果，所以同一位明文字节在不同位置密文不同；\n" +
+      "3. 每个 $\\mathrm{temp}$ 拆高/低半字节，各加 0x41 映射成 `A`-`P` 两个字母（高半字节在前）。\n\n" +
+      "解码全程反演：两位一组还原 $\\mathrm{val}$，$b_i = \\mathrm{val}_i \\oplus \\mathrm{0xA5} \\oplus \\mathrm{val}_{i-1}$，再按 UTF-16LE 拼回字符串。密文长度必为 4 的倍数。",
     usage: "无参数双向。密文只认 A-P（大小写均可）。想手推校验：明文 `P`（0x50）→ 第一步 temp=0x50⊕0xA5=0xF5 → 输出 `PF`；第二字节 0x00 → temp=0xA5⊕0xF5=0x50 → 输出 `FA`，合起来 `PFFA`。",
     examples: [
       { in: "Password1", param: "编码", out: "PFFAJEDBOHECJEDBODEGIMCJPOFLJKDPKLAO", desc: "CyberChef 官方测试向量（9 字符 → 36 字母）" },
@@ -115,7 +115,7 @@ export default {
   unixPerms: {
     what: "UNIX 文件权限——`ls -l` 每行开头那 10 个字符（`-rwsr-xr-t`）与 chmod 数字（`4755`）的互转报告：属主/属组/其他各 3 位读写执行 + 3 个特殊位 setuid/setgid/sticky。取证看 webshell 权限、运维写部署脚本都用得上。",
     principle:
-      "9 个基本位分三组（u 属主 / g 属组 / o 其他），每组 rwx 按位对应 $4+2+1$：`rwxr-xr-x` = $(4{+}2{+}1)(4{+}1)(4{+}1) = 755$。\n\n" +
+      "9 个基本位分三组（u 属主 / g 属组 / o 其他），每组 rwx 按位对应 $4+2+1$：`rwxr-xr-x` 对应三组 $(4{+}2{+}1),\\ (4{+}1),\\ (4{+}1) \\to 755$。\n\n" +
       "第四位特殊位同样是加法：setuid=4（执行时换成文件属主身份）、setgid=2（换属组；用在目录上则新文件继承属组）、sticky=1（只有属主能删目录内文件，`/tmp` 就是 1777）。所以 `4755` = setuid + 755。\n\n" +
       "符号形的特殊位挤在执行位上：有执行显示 `s`/`t`，无执行显示大写 `S`/`T`——如 4644 → `rwSr--r--`（有 setuid 无执行）。开头类型位：`-` 普通文件 `d` 目录 `l` 链接 `c`/`b` 设备 `p` 管道 `s` 套接字。",
     usage: "run 型报告：输入任意一种形态（755 / 0755 / 4755 / rwxr-xr-x / drwxr-xr-t / -rwSr--r--），输出全部形态互转：符号形、带类型位、3/4 位八进制、二进制位、chmod 数字命令与符号命令、特殊位说明、各身份明细。",

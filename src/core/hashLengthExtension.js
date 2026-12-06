@@ -440,6 +440,10 @@ function hashLengthExtensionRun(text, p) {
 // ============================================================
 register({
   id: "hashLengthExtension",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography","purpose:cryptanalysis","data:text"],
   cat: "crypto",
   name: "哈希长度扩展攻击（MD5/SHA1/SHA256）",
   desc: "Merkle-Damgård 弱点：从 H(secret) 和 len(secret) 构造 H(secret||padding||append) 而不知 secret。MD5/SHA-1/SHA-256 全部纯 JS 落地（内部 state 反推 + 续压），无需 hashpump。输入按显式 hex 解析，任意非 hex 字符显式报错",

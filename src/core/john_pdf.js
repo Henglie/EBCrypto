@@ -295,6 +295,10 @@ function pdf2johnRun(text, p = {}) {
 
 register({
   id: "pdf2john",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"extract"},
+  tags: ["domain:file-format","purpose:extraction","data:bytes"],
   cat: "crack",
   name: "PDF 哈希提取（pdf2john）",
   desc: "从加密 PDF 的 /Encrypt 字典提取 John/hashcat 格式 $pdf$ hash 串（只提取不爆破）。照 openwall john 官方 pdf2john 格式，支持 R2-R6（RC4 / AES-128 / AES-256）。输出可直接喂 john/hashcat 离线爆破",

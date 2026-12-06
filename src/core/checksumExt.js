@@ -271,7 +271,12 @@ const CRC_PRESET_MAP = {
 };
 
 register({
-  id: "crcGeneric", cat: "hash", name: "通用 CRC（参数化）",
+  id: "crcGeneric",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","data:bytes"],
+  actionModes: [{"when":{"mode":"all"},"verbs":{"run":"hashAll"}}], cat: "hash", name: "通用 CRC（参数化）",
   desc: "CRC 通用计算（width/poly/init/refIn/refOut/xorOut 可配置，含 CRC-16/CRC-32 常用预设）。run 单向，输出十六进制",
   params: [
     { key: "mode", label: "模式", type: "select", default: "single", options: [
@@ -318,7 +323,11 @@ register({
 
 // 2. crc16Modbus：CRC-16/MODBUS
 register({
-  id: "crc16Modbus", family: "crc", familyLabel: "modbus", cat: "hash", name: "CRC-16/MODBUS",
+  id: "crc16Modbus",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","data:bytes"], family: "crc", familyLabel: "modbus", cat: "hash", name: "CRC-16/MODBUS",
   desc: "CRC-16/MODBUS（poly=0x8005, init=0xFFFF, refIn/refOut=true, xorOut=0x0000，Modbus RTU 用）",
   params: [],
   run: function (t) {
@@ -329,7 +338,11 @@ register({
 
 // 3. crc16CcittTrue：CRC-16/CCITT-FALSE
 register({
-  id: "crc16CcittTrue", family: "crc", familyLabel: "ccittfalse", cat: "hash", name: "CRC-16/CCITT-FALSE",
+  id: "crc16CcittTrue",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","data:bytes"], family: "crc", familyLabel: "ccittfalse", cat: "hash", name: "CRC-16/CCITT-FALSE",
   desc: "CRC-16/CCITT-FALSE（poly=0x1021, init=0xFFFF, refIn/refOut=false, xorOut=0x0000）",
   params: [],
   run: function (t) {
@@ -340,7 +353,11 @@ register({
 
 // 4. crc16Arc：CRC-16/ARC
 register({
-  id: "crc16Arc", family: "crc", familyLabel: "arc", cat: "hash", name: "CRC-16/ARC",
+  id: "crc16Arc",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","data:bytes"], family: "crc", familyLabel: "arc", cat: "hash", name: "CRC-16/ARC",
   desc: "CRC-16/ARC（poly=0x8005, init=0x0000, refIn/refOut=true, xorOut=0x0000，LHA/ARC 用）",
   params: [],
   run: function (t) {
@@ -351,7 +368,11 @@ register({
 
 // 5. crc16Xmodem：CRC-16/XMODEM
 register({
-  id: "crc16Xmodem", family: "crc", familyLabel: "xmodem", cat: "hash", name: "CRC-16/XMODEM",
+  id: "crc16Xmodem",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","data:bytes"], family: "crc", familyLabel: "xmodem", cat: "hash", name: "CRC-16/XMODEM",
   desc: "CRC-16/XMODEM（poly=0x1021, init=0x0000, refIn/refOut=false, xorOut=0x0000，XMODEM 协议用）",
   params: [],
   run: function (t) {
@@ -362,7 +383,11 @@ register({
 
 // 6. fletcher（16/32 合并）
 register({
-  id: "fletcher", cat: "hash", name: "Fletcher", acceptsBytes: true,
+  id: "fletcher",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","data:bytes"], cat: "hash", name: "Fletcher", acceptsBytes: true,
   desc: "Fletcher 校验和（位宽可选 8/16/32/64；8 位模 15，16 位按字节流模 255，32 位按 16 位字小端模 65535，64 位按 32 位字小端模 2^32-1）。输入模式 inputMode：auto（默认，纯 hex 偶数长度按字节解，否则 UTF-8）/ text（强制 UTF-8）/ hex（强制十六进制，非法输入报错）",
   params: [
     { key: "bits", label: "输出位数", type: "select", default: 16, options: [
@@ -402,7 +427,11 @@ register({
 
 // 8. bsdSum
 register({
-  id: "bsdSum", cat: "hash", name: "BSD checksum", acceptsBytes: true,
+  id: "bsdSum",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","data:bytes"], cat: "hash", name: "BSD checksum", acceptsBytes: true,
   desc: "BSD checksum（16 位寄存器逐字节右旋 1 位后累加，BSD `sum` 命令，输出 16 位）。输入模式 inputMode：auto（默认）/ text（强制 UTF-8）/ hex（强制十六进制，非法输入报错）",
   params: [],
   run: function (t, p) {
@@ -417,7 +446,11 @@ register({
 
 // 9. sysvSum
 register({
-  id: "sysvSum", cat: "hash", name: "SysV checksum", acceptsBytes: true,
+  id: "sysvSum",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","data:bytes"], cat: "hash", name: "SysV checksum", acceptsBytes: true,
   desc: "SysV checksum（按字节求和后折叠至 16 位，SysV `sum` 命令，输出 16 位）。输入模式 inputMode：auto（默认）/ text（强制 UTF-8）/ hex（强制十六进制，非法输入报错）",
   params: [],
   run: function (t, p) {

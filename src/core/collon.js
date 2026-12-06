@@ -102,7 +102,11 @@ function collonDecode(text, gridSpec, nSer) {
 }
 
 register({
-  id: "collon", cat: "classic", name: "Collon 密码",
+  id: "collon",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "Collon 密码",
   desc: "一字母→双字母组（行首+列末）再按 N 字母系列首末换位（dCode 口径）；默认网格去 J、N=2，即 dCode 例 DCODE→AAYXLAYYAZ",
   params: [
     { key: "grid", label: "网格（25 字母串；短于 25 视为关键词，按去 J 字母表生成）", type: "text", default: AZ25 },

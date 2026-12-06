@@ -369,6 +369,10 @@ function ftpExtractRun(text, p = {}) {
 
 register({
   id: "ftpExtract",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"extract"},
+  tags: ["domain:forensics","domain:networking","purpose:extraction","data:bytes"],
   family: "pcap",
   familyLabel: "ftp",
   cat: "forensic",

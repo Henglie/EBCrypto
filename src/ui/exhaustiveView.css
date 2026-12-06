@@ -135,8 +135,8 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--sp-1) var(--sp-3);
-  min-height: 52px;
-  padding: var(--sp-3) var(--sp-4);
+  min-height: 44px;
+  padding: var(--sp-2) var(--sp-3);
   cursor: pointer;
    background-color: var(--surface-1);
    background-image: linear-gradient(to left, color-mix(in srgb, var(--primary) 14%, transparent), transparent 78%);
@@ -165,8 +165,8 @@
   color: var(--on-surface-var);
   background: var(--field-bg);
   border: 1px solid var(--outline-var);
-  border-radius: var(--r-sm);
-  padding: 3px 10px;
+  border-radius: var(--r-xs);
+  padding: 2px 8px;
   overflow-wrap: anywhere;
 }
 .exhaust-algo-meta.hit { color: var(--primary); border-color: var(--primary); }

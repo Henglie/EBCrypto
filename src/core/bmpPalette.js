@@ -521,7 +521,11 @@ function bmpPaletteRun(text, p) {
 // 注册
 // ============================================================
 register({
-  id: "bmpPalette", family: "bmp", familyLabel: "palette",
+  id: "bmpPalette",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"analyze"},
+  tags: ["domain:analysis","data:image"], family: "bmp", familyLabel: "palette",
   cat: "image",
   name: "BMP 调色板隐写分析",
   desc: "解析 1/4/8-bit 索引 BMP 调色板：dump 全部项 + 抽取 LSB/索引顺序/相邻差值隐写候选 + 未用索引统计，命中 flag 高亮",

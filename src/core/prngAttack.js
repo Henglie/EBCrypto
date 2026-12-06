@@ -119,60 +119,141 @@ function bigGcd(a, b) {
  * 给定连续 LCG 输出 xs（≥3 个），可选填模数 m，恢复 (a, c, m)。
  * 返回 {a, c, m, nextPredict} 或抛错。
  *
- * 算法（差分法）：
+ * 算法（二阶行列式差分法）：
  * t_n = x_{n+1} - x_n
- * m = gcd(|t_0|, |t_1|, ..., |t_{k-2}|)（≥5 输出可稳定推 m）
- * a = t_1 * t_0^{-1} mod m
- * c = x_1 - a*x_0 mod m
+ * u_n = t_{n+2} * t_n - t_{n+1}^2 ≡ 0 (mod m)
+ * m = gcd(|u_0|, |u_1|, ..., |u_{k-4}|)（≥5 输出给出 ≥2 个 u_n；推荐 ≥6 输出以稳定消除多余倍数）
+ * a = t_{i+1} * t_i^{-1} mod m
+ * c = (x_1 - a * x_0) mod m
  *
- * 注意：差值 GCD 给出的 m 可能是真实 m 的因子（输出符号翻转或不足采样时）。
+ * 注意：二阶行列式 GCD 给出的 m 可能是真实 m 的整数倍（采样较少时）。
  * 用户给 m 更可靠。
  */
 function lcgRecover(xs, knownM) {
   if (xs.length < 3) {
-    throw new Error("LCG 恢复需至少 3 个连续输出（推荐 ≥5 个以稳定推模数）");
+    throw new Error("LCG 恢复需至少 3 个连续输出（未填模数时需 ≥5 个，推荐 ≥6 个以稳定推模数）");
   }
   const diffs = [];
   for (let i = 0; i < xs.length - 1; i++) {
     diffs.push(xs[i + 1] - xs[i]);
   }
 
+  let maxX = xs[0];
+  for (let i = 1; i < xs.length; i++) {
+    if (xs[i] > maxX) maxX = xs[i];
+  }
+
   let m;
   if (knownM && knownM > 0n) {
     m = knownM;
   } else {
- // 差值 gcd 推模数（需 ≥5 输出，即 ≥4 差值，才相对可靠）
+    // 二阶行列式 u_i = t_{i+2} * t_i - t_{i+1}^2 ≡ 0 (mod m)（需 ≥5 输出即 ≥4 差值，至少 2 个 u_i）
     if (diffs.length < 4) {
-      throw new Error("未填模数且输出 < 5 个：差值 GCD 推模数不稳定，请填已知模数（如 2^31）");
+      throw new Error("未填模数且输出 < 5 个：至少需 5 个连续输出以构造 ≥2 个 u_i = t_{i+2}·t_i - t_{i+1}² 求 GCD 推模数，请补齐输出或填已知模数（如 2^31）");
     }
-    let g = bigGcd(diffs[0] < 0n ? -diffs[0] : diffs[0], diffs[1] < 0n ? -diffs[1] : diffs[1]);
-    for (let i = 2; i < diffs.length; i++) {
-      g = bigGcd(g, diffs[i] < 0n ? -diffs[i] : diffs[i]);
+    let g = 0n;
+    for (let i = 0; i <= diffs.length - 3; i++) {
+      const u = diffs[i + 2] * diffs[i] - diffs[i + 1] * diffs[i + 1];
+      const absU = u < 0n ? -u : u;
+      if (absU > 0n) g = g === 0n ? absU : bigGcd(g, absU);
     }
-    if (g === 0n) throw new Error("差值全 0，输入可能是常数序列");
+    if (g === 0n) {
+      throw new Error("二阶行列式 u_i = t_{i+2}·t_i - t_{i+1}² 全为 0（序列呈常数或等差），无法推导模数 m");
+    }
+    if (g <= 1n || (maxX >= 0n && g <= maxX)) {
+      throw new Error(`推导出的 GCD = ${g} 不大于最大输出值 ${maxX}，输入可能并非纯 LCG 完整状态输出或存在截断，请检查输入或填写已知模数`);
+    }
     m = g;
- // gcd 给出的可能是真模数的因子。CTF 常见 m=2^31；若 g 远小，提示用户核实。
   }
 
- // a = t_1 * t_0^{-1} mod m
-  const t0 = ((diffs[0] % m) + m) % m;
-  const t1 = ((diffs[1] % m) + m) % m;
-  const invT0 = modInverse(t0, m);
-  if (invT0 === null) {
-    throw new Error("t_0 在 mod m 下不可逆（差值与模数不互素）。请核对输入或填正确模数。");
-  }
-  const a = (t1 * invT0) % m;
- // c = x_1 - a*x_0 mod m
-  const c = (((xs[1] - a * xs[0]) % m) + m) % m;
+  const normMod = (v, modVal) => ((v % modVal) + modVal) % modVal;
+  const checkMismatches = (candA, candC, candM) => {
+    const bad = [];
+    for (let i = 0; i < xs.length - 1; i++) {
+      const expected = normMod(candA * xs[i] + candC, candM);
+      if (expected !== xs[i + 1]) bad.push(i);
+    }
+    return bad;
+  };
 
- // 验证：用恢复的 (a,c,m) 检查后续输出是否一致
-  const mismatches = [];
-  for (let i = 0; i < xs.length - 1; i++) {
-    const expected = (a * xs[i] + c) % m;
-    if (expected !== xs[i + 1]) mismatches.push(i);
+  // 求解 a：优先找与 m 互素的差值 t_i，计算 a = t_{i+1} * t_i^{-1} mod m
+  let a = null;
+  let c = null;
+  let bestPair = null;
+  for (let i = 0; i < diffs.length - 1; i++) {
+    const ti = normMod(diffs[i], m);
+    const ti1 = normMod(diffs[i + 1], m);
+    if (ti === 0n) continue;
+    const inv = modInverse(ti, m);
+    if (inv !== null) {
+      const candA = (ti1 * inv) % m;
+      const candC = normMod(xs[1] - candA * xs[0], m);
+      if (a === null) {
+        a = candA;
+        c = candC;
+      }
+      if (checkMismatches(candA, candC, m).length === 0) {
+        a = candA;
+        c = candC;
+        break;
+      }
+    } else {
+      const d = bigGcd(ti, m);
+      if (!bestPair || d < bestPair.d) bestPair = { ti, ti1, d };
+    }
   }
- // 预测下一个
-  const nextPredict = (a * xs[xs.length - 1] + c) % m;
+
+  // 若所有差值均与 m 不互素（如 d = gcd(t_i, m) > 1），当 d | t_{i+1} 且 d 较小时枚举同余解
+  if (a === null && bestPair && bestPair.ti1 % bestPair.d === 0n && bestPair.d <= 4096n) {
+    const { ti, ti1, d } = bestPair;
+    const mReduced = m / d;
+    const inv = modInverse(ti / d, mReduced);
+    if (inv !== null) {
+      const a0 = ((ti1 / d) * inv) % mReduced;
+      for (let j = 0n; j < d; j++) {
+        const candA = a0 + j * mReduced;
+        const candC = normMod(xs[1] - candA * xs[0], m);
+        if (a === null) {
+          a = candA;
+          c = candC;
+        }
+        if (checkMismatches(candA, candC, m).length === 0) {
+          a = candA;
+          c = candC;
+          break;
+        }
+      }
+    }
+  }
+
+  if (a === null) {
+    throw new Error("所有相邻差值 t_i 在 mod m 下均不可逆（与模数不互素）。请核对输入或填正确模数。");
+  }
+
+  // 若未提供 m 且推出的是 m 的整数倍（k·m），利用残差 r_i = (a*x_i + c) - x_{i+1} 精炼消除多余倍数 k
+  let mismatches = checkMismatches(a, c, m);
+  if (!(knownM && knownM > 0n) && mismatches.length > 0) {
+    let refined = m;
+    for (let i = 0; i < xs.length - 1; i++) {
+      const rem = a * xs[i] + c - xs[i + 1];
+      const absRem = rem < 0n ? -rem : rem;
+      if (absRem > 0n) refined = bigGcd(refined, absRem);
+    }
+    if (refined < m && refined > 1n && (maxX < 0n || refined > maxX)) {
+      const refA = normMod(a, refined);
+      const refC = normMod(c, refined);
+      const refMis = checkMismatches(refA, refC, refined);
+      if (refMis.length < mismatches.length) {
+        m = refined;
+        a = refA;
+        c = refC;
+        mismatches = refMis;
+      }
+    }
+  }
+
+  // 预测下一个
+  const nextPredict = normMod(a * xs[xs.length - 1] + c, m);
 
   return { a, c, m, nextPredict, mismatches };
 }
@@ -348,7 +429,7 @@ function prngAttackRun(text, p) {
       }
       if (!knownM) {
         lines.push("");
-        lines.push("⚠ 模数由差值 GCD 推出，可能是真实模数的因子。若结果异常请填已知模数重试。");
+        lines.push("⚠ 模数由二阶行列式 u_i = t_{i+2}·t_i - t_{i+1}² 的 GCD 推出，采样较少时可能是真实模数的整数倍。若结果异常请增加输出个数或填已知模数重试。");
         lines.push("  CTF 常见 LCG 模数：2^31 (glibc rand)、2^32、2^48、2^64。");
       }
     } catch (e) {

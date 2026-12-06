@@ -15,11 +15,11 @@ export default {
   },
   bacon: {
     what: "Bacon cipher — represents each letter with a 5-position a/b combination.",
-    principle: "Each letter is encoded as a 5-symbol a/b sequence (a=dot, b=dash). The 26-letter variant merges I/J and U/V; the 24-letter variant distinguishes all letters.",
+    principle: "Each letter is encoded as a 5-symbol a/b sequence (0→a, 1→b). The 26-letter variant (Complete) distinguishes all 26 letters; the 24-letter variant (Standard) merges I/J and U/V.",
     usage: "params: version(26/24, default 26). Bidirectional encode/decode.",
-    examples: [{ in: "HELLO", param: { version: 26 }, out: "aabbb aabaa ababb ababb abbba", desc: "26-letter Bacon: H=aabbb, E=aabaa, L=ababb." }],
+    examples: [{ in: "HELLO", param: { version: 26 }, out: "aabbb aabaa ababb ababb abbba", desc: "26-letter Bacon: H=aabbb, E=aabaa, L=ababb, O=abbba." }],
     formulas: [{ tex: "\\text{Bacon}(c) = \\text{bin}_5(\\text{idx}(c))", caption: "Letter index to 5-bit binary, 0→a, 1→b." }],
-    tips: ["The 26-letter variant has 24 groups (I/J and U/V merged).", "The 24-letter variant distinguishes all 26 letters.", "Can be hidden inside any difference between two typefaces."],
+    tips: ["The 26-letter variant (Complete) distinguishes all 26 letters.", "The 24-letter variant (Standard) has 24 groups (I/J and U/V merged).", "Can be hidden inside any difference between two typefaces."],
     aka: ["培根密码", "Bacon cipher", "培根加密", "Baconian cipher", "Bacon's cipher", "培根隐写", "双字母隐写", "abab编码", "Francis Bacon", "弗朗西斯培根", "字体隐写", "biliteral cipher"]
   },
   railFence: {
@@ -35,7 +35,7 @@ export default {
     formulas: [
       { tex: "T = 2(r-1)", caption: "W mode period T is set by the rail count r (bounce at top and bottom)." },
       { tex: "\\text{row}(i) = i \\bmod r", caption: "In Z mode character i lands on rail i mod r." },
-      { tex: "\\text{offset} \\equiv \\text{offset} \\bmod T", caption: "The W-mode offset is taken modulo T: offset=T equals 0." }
+      { tex: "\\text{offset}' = \\text{offset} \\bmod T", caption: "The W-mode offset is taken modulo T: offset=T equals 0." }
     ],
     tips: ["With rails=2, W and Z produce identical output; they diverge at 3 or more rails.", "What CTF write-ups call a W-type rail fence is W mode; the Baidu Baike definition of 栅栏密码 is Z mode.", "The offset belongs to W mode only: a non-zero offset in Z mode raises an explicit error instead of being ignored.", "The offset is modulo T=2(r−1), so offset=T equals 0.", "Rail count, mode and offset must all be agreed on with the receiver.", "Both modes only permute characters — the ciphertext uses exactly the plaintext's character set."],
     aka: ["栅栏密码", "Rail Fence cipher", "篱笆密码", "锯齿密码", "railfence", "rail fence", "zigzag cipher", "Z字形密码", "W型密码", "W型栅栏", "Z型栅栏", "传统栅栏", "普通栅栏", "分栏密码", "换位密码", "栏栅密码", "曲折密码"]
@@ -72,13 +72,13 @@ export default {
     principle: "Letters are substituted with ROT13 and digits with ROT5; combined, the result is self-inverse.",
     usage: "No parameters, self-inverse; letters and digits are handled together.",
     examples: [{ in: "ABC123", param: {}, out: "NOP678", desc: "Letters ABC→NOP, digits 123→678." }],
-    formulas: [{ tex: "E(c) = \\begin{cases} (c+13)\\bmod 26 & \\text{字母} \\\\ (c+5)\\bmod 10 & \\text{数字} \\end{cases}", caption: "Letters use ROT13, digits use ROT5." }],
+    formulas: [{ tex: "E(c) = \\begin{cases} (c+13)\\bmod 26 & \\text{letter} \\\\ (c+5)\\bmod 10 & \\text{digit} \\end{cases}", caption: "Letters use ROT13, digits use ROT5." }],
     tips: ["Self-inverse: run it again to recover the original.", "It's the combination of ROT13 and ROT5.", "Has no effect on symbols."],
     aka: ["ROT18", "组合位移", "rot 18", "rot-18", "ROT-18", "ROT13+ROT5", "字母数字位移", "旋转18", "ROT18解码", "混合ROT", "字母数字混合位移", "ROT13加ROT5"]
   },
   rot47: {
     what: "ROT47 — a self-inverse substitution shifting printable ASCII by 47.",
-    principle: "Shifts all 94 printable ASCII characters (33-126) by 47 ($\\bmod 94$); shifting by 47 again restores the original.",
+    principle: "Shifts all 94 printable ASCII characters (33-126) by 47 (modulo 94); shifting by 47 again restores the original.",
     usage: "No parameters, self-inverse; covers all printable ASCII.",
     examples: [{ in: "Hello", param: {}, out: "w6==@", desc: "H→w, e→6, l→=, l→=, o→@." }],
     formulas: [{ tex: "E(x) = ((x - 33 + 47) \\bmod 94) + 33", caption: "Shift by 47 within the printable ASCII range." }],
@@ -126,7 +126,7 @@ export default {
     principle: "Just 8 instructions + - > < . , [ ] operate on a one-dimensional byte array and a pointer. + increments the current cell, . outputs it.",
     usage: "Encode generates standard code; decode executes it. ReverseFuck dialect compatibility (esolangs.org: -<->+, ><-><, ]<->[, ,<->. — all four pairs mirrored) is enabled by default, including Magic calls without parameters; set swapRerun=false to keep the plain path. An orphan closing bracket triggers the mirrored swap plus bracket-structure validation within one five-million-step budget; verified against real CTF challenges such as NoobCTF 'WhatThe#' (21/21).",
     examples: [{ in: "Hi", param: {}, out: "++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++.+++++++++++++++++++++++++++++++++.", desc: "72 pluses output H; 33 more pluses output i." }],
-    formulas: [{ tex: "\\text{cell} += 1\\ (\\text{当} +),\\ \\text{output}(\\text{cell})\\ (\\text{当} .)", caption: "+ increments the cell, . outputs the cell's current value." }],
+    formulas: [{ tex: "\\text{cell} += 1\\ (\\text{on } +),\\ \\text{output}(\\text{cell})\\ (\\text{on } .)", caption: "+ increments the cell, . outputs the cell's current value." }],
     tips: ["8 instructions: + - > < . , [ ]", "30,000 wrapping 8-bit cells; output is decoded as UTF-8.", "Compatibility swaps -/+ , >/< , ]/[ and comma/dot. Commas on the swapped path are no-ops. This is not standard Brainfuck and cannot identify every bracket-free substituted program."],
     aka: ["Brainfuck", "BF 语言", "brainfuck", "BF", "脑残语言", "布莱恩福克", "b***fuck", "极简语言", "esoteric language", "深奥编程语言", "图灵完备语言", "八指令语言"]
   },
@@ -140,12 +140,12 @@ export default {
     aka: ["Ook!", "猩猩语", "Ook", "ook语言", "猿语", "红毛猩猩语", "Brainfuck变体", "Ook. Ook? Ook!", "orangutan language", "三字指令语言", "BF变体", "深奥语言Ook"]
   },
   cetacean: {
-    what: "Cetacean (whale language) — represents binary using e/E.",
-    principle: "0 and 1 are written as e and E respectively, expanding a character's ASCII binary into an e/E sequence.",
-    usage: "No parameters (1→E, 0→e); input can be binary or text.",
-    examples: [{ in: "Hi", param: {}, out: "EEEEEEEEEeEEeEEEEEEEEEEEEeeEeEEe", desc: "H=01001000, i=01101001, converted to an e/E sequence." }],
-    formulas: [{ tex: "E(b) = \\begin{cases} E & b=1 \\\\ e & b=0 \\end{cases}", caption: "Binary bit 1→E, 0→e." }],
-    tips: ["1→E (uppercase), 0→e (lowercase).", "It's essentially a binary visualization.", "An encoding styled after whale calls."],
+    what: "Cetacean (whale language) — represents binary using E/e.",
+    principle: "0 and 1 are written as E and e respectively, expanding each character's 16-bit UTF-16 binary into an E/e sequence.",
+    usage: "No parameters (0→E, 1→e); input text or an E/e string.",
+    examples: [{ in: "Hi", param: {}, out: "EEEEEEEEEeEEeEEEEEEEEEEEEeeEeEEe", desc: "H=0x0048 (0000000001001000), i=0x0069 (0000000001101001), mapped via 0→E, 1→e." }],
+    formulas: [{ tex: "E(b) = \\begin{cases} E & b=0 \\\\ e & b=1 \\end{cases}", caption: "Binary bit 0→E, 1→e (16 bits per character)." }],
+    tips: ["0→E (uppercase), 1→e (lowercase), 16 bits per character.", "It's essentially a binary visualization.", "An encoding styled after whale calls."],
     aka: ["鲸语", "Cetacean", "cetacean", "鲸鱼语", "Whale language", "eE编码", "鲸语密码", "eeEE编码", "鲸鱼叫声编码", "Cetacean cipher", "二进制eE", "海豚语"]
   },
   yygq: {
@@ -153,7 +153,7 @@ export default {
     principle: "Uses the two catchphrases 「就这¿」 and 「不会吧？」 to represent 0 and 1, expanding a character's ASCII binary.",
     usage: "No parameters (就这¿ / 不会吧？); text input.",
     examples: [{ in: "Hi", param: {}, out: "就这¿就这¿不会吧？...", desc: "The ASCII binary of H/i expressed as a catchphrase sequence." }],
-    formulas: [{ tex: "E(b) = \\begin{cases} \\text{不会吧？} & b=1 \\\\ \\text{就这¿} & b=0 \\end{cases}", caption: "Binary bit 1→不会吧？, 0→就这¿." }],
+    formulas: [{ tex: "E(b) = \\begin{cases} \\text{不会吧？} & b=1 \\\\ \\text{就这\\char191} & b=0 \\end{cases}", caption: "Binary bit 1→不会吧？, 0→就这¿." }],
     tips: ["0→就这¿, 1→不会吧？", "An encoding derived from an internet meme.", "Essentially a colloquial wrapper around binary."],
     aka: ["嗷呜", "嗷呜啊", "兽语", "beast语", "阴阳怪气语", "yygq", "阴阳怪气", "阴阳怪气编码", "就这不会吧", "yygq编码", "阴阳语", "怪话编码", "网络梗编码", "口头禅二进制", "yin yang", "阴阳怪气密码"]
   },
@@ -395,11 +395,11 @@ export default {
   },
   manchester: {
     what: "Manchester encoding — each bit represented by a transition.",
-    principle: "A transition occurs mid-bit-period: under the IEEE convention, 0 is low→high and 1 is high→low (Thomas is the opposite).",
+    principle: "A transition occurs mid-bit-period: under the IEEE convention, 0 is high→low (10) and 1 is low→high (01); G.E. Thomas is the opposite.",
     usage: "params: inputFormat(auto/text/bits), convention(ieee/thomas, default ieee). Bidirectional.",
-    examples: [{ in: "A", param: { inputFormat: "auto", convention: "ieee" }, out: "1001101010101001", desc: "A=01000001, IEEE Manchester uses 2 levels per bit." }],
-    formulas: [{ tex: "E(b) = \\begin{cases} 10 & b=1\\ (\\text{IEEE}) \\\\ 01 & b=0\\ (\\text{IEEE}) \\end{cases}", caption: "Each bit maps to a half-bit transition." }],
-    tips: ["IEEE: 1→10, 0→01.", "Thomas: 1→01, 0→10.", "Every bit has a mid-period transition."],
+    examples: [{ in: "A", param: { inputFormat: "auto", convention: "ieee" }, out: "1001101010101001", desc: "A=01000001, IEEE Manchester uses 2 levels per bit (0→10, 1→01)." }],
+    formulas: [{ tex: "E(b) = \\begin{cases} 10 & b=0\\ (\\text{IEEE}) \\\\ 01 & b=1\\ (\\text{IEEE}) \\end{cases}", caption: "Each bit maps to a half-bit transition (G.E. Thomas is the opposite)." }],
+    tips: ["IEEE: 0→10, 1→01.", "Thomas: 0→01, 1→10.", "Every bit has a mid-period transition."],
     aka: ["曼彻斯特码", "Manchester", "manchester", "曼彻斯特编码", "Manchester encoding", "曼码", "曼彻斯特线路码", "曼彻斯特调制", "Manchester code", "相位编码", "以太网曼码", "IEEE曼彻斯特"]
   },
   diffManchester: {
@@ -407,17 +407,17 @@ export default {
     principle: "A transition at the start of a bit means 0, no transition means 1, and there is always a mid-bit transition; initialLevel sets the starting point.",
     usage: "params: inputFormat, initialLevel(0/1, default 0). Bidirectional.",
     examples: [{ in: "A", param: { inputFormat: "auto", initialLevel: 0 }, out: "1001010101010110", desc: "A=01000001, differential Manchester with initialLevel=0." }],
-    formulas: [{ tex: "E(b) = \\begin{cases} \\text{跳变} & b=0 \\\\ \\text{不跳变} & b=1 \\end{cases}", caption: "A transition-or-not at the bit start distinguishes 0/1." }],
+    formulas: [{ tex: "E(b) = \\begin{cases} \\text{transition} & b=0 \\\\ \\text{no transition} & b=1 \\end{cases}", caption: "A transition-or-not at the bit start distinguishes 0/1." }],
     tips: ["Transition at bit start = 0, no transition = 1.", "There's always a mid-bit transition (clock).", "initialLevel sets the starting level."],
     aka: ["差分曼彻斯特", "Diff Manchester", "diffManchester", "差分曼彻斯特编码", "Differential Manchester", "差分曼码", "差分曼彻斯特码", "DM编码", "差分相位编码", "differential manchester encoding", "令牌环编码", "差曼码"]
   },
   nrzi: {
     what: "NRZI — Non-Return-to-Zero Inverted encoding.",
-    principle: "On a 1 the level flips, on a 0 the level holds; convention sets the flip rule and initialLevel sets the starting point.",
+    principle: "Under the USB convention a 0 flips the level and a 1 holds it (Classic is the opposite); convention sets the flip rule and initialLevel sets the starting point.",
     usage: "params: inputFormat, convention(usb/classic, default usb), initialLevel. Bidirectional.",
-    examples: [{ in: "A", param: { inputFormat: "auto", convention: "usb", initialLevel: 0 }, out: "11010100", desc: "A=01000001, USB-convention NRZI, initial 0." }],
-    formulas: [{ tex: "E(b) = \\begin{cases} \\text{翻转} & b=1 \\\\ \\text{保持} & b=0 \\end{cases}", caption: "1 flips, 0 holds." }],
-    tips: ["USB: 1 flips, 0 holds.", "The Classic convention is the opposite.", "initialLevel sets the starting level."],
+    examples: [{ in: "A", param: { inputFormat: "auto", convention: "usb", initialLevel: 0 }, out: "11010100", desc: "A=01000001, USB-convention NRZI, initial 0 (0 flips, 1 holds)." }],
+    formulas: [{ tex: "E(b) = \\begin{cases} \\text{flip} & b=0\\ (\\text{USB}) \\\\ \\text{hold} & b=1\\ (\\text{USB}) \\end{cases}", caption: "USB convention: 0 flips, 1 holds (Classic is the opposite)." }],
+    tips: ["USB: 0 flips, 1 holds.", "The Classic convention is the opposite (1 flips, 0 holds).", "initialLevel sets the starting level."],
     aka: ["NRZI", "不归零反转", "nrzi", "NRZI编码", "Non-Return-to-Zero Inverted", "不归零翻转", "反向不归零", "NRZ-I", "USB编码", "反转不归零码", "NRZI line code", "不归零倒置"]
   },
   miller: {
@@ -425,7 +425,7 @@ export default {
     principle: "A 1 transitions mid-bit, a 0 does not transition mid-bit, and consecutive 0s transition at the bit boundary; initialLevel sets the starting point.",
     usage: "params: inputFormat, initialLevel(default 0). Bidirectional.",
     examples: [{ in: "A", param: { inputFormat: "auto", initialLevel: 0 }, out: "0001110011001110", desc: "A=01000001, Miller code with initialLevel=0." }],
-    formulas: [{ tex: "E(b) = \\begin{cases} \\text{中间跳变} & b=1 \\\\ \\text{中间不跳变} & b=0 \\end{cases}", caption: "1 transitions mid-bit; 0 depends on the previous bit to decide a boundary transition." }],
+    formulas: [{ tex: "E(b) = \\begin{cases} \\text{mid-bit transition} & b=1 \\\\ \\text{no mid-bit transition} & b=0 \\end{cases}", caption: "1 transitions mid-bit; 0 depends on the previous bit to decide a boundary transition." }],
     tips: ["1 transitions mid-bit.", "Consecutive 0s transition at the boundary.", "Relatively bandwidth-efficient."],
     aka: ["Miller 码", "延迟编码", "miller", "密勒码", "Miller code", "Miller编码", "Delay encoding", "密勒编码", "MFM相关", "延迟调制", "Miller cipher", "密勒延迟码"]
   },
@@ -443,7 +443,7 @@ export default {
     principle: "PWM (pulse-width modulation) represents bits by pulse width, PPM (pulse-position modulation) represents bits by pulse position; mode switches between them.",
     usage: "params: inputFormat, mode(pwm/ppm, default pwm). Bidirectional.",
     examples: [{ in: "A", param: { inputFormat: "auto", mode: "pwm" }, out: "101101010101010110", desc: "A=01000001, PWM-mode pulse-width encoding." }],
-    formulas: [{ tex: "E(b) = \\begin{cases} \\text{宽脉冲/窄脉冲} & \\text{PWM} \\\\ \\text{脉冲位置} & \\text{PPM} \\end{cases}", caption: "PWM modulates width, PPM modulates position." }],
+    formulas: [{ tex: "E(b) = \\begin{cases} \\text{wide/narrow pulse} & \\text{PWM} \\\\ \\text{pulse position} & \\text{PPM} \\end{cases}", caption: "PWM modulates width, PPM modulates position." }],
     tips: ["PWM: 1 wide pulse, 0 narrow pulse.", "PPM: pulse position represents the bit.", "mode switches between the two modulations."],
     aka: ["脉宽/脉位调制", "PWM/PPM", "pwmPpm", "PWM", "PPM", "脉宽调制", "脉位调制", "pulse width modulation", "pulse position modulation", "脉冲宽度调制", "脉冲位置调制", "PWM PPM编码"]
   },

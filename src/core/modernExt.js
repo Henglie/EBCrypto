@@ -1555,6 +1555,10 @@ function makeStreamCipherOp(fn, keyHint, nonceHint, integerNonceLen = 8) {
   };
   register({
     id: "xorStrings",
+    metadataVersion: 1,
+    actionKind: "cipher",
+    actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+    tags: ["domain:cryptography","purpose:confidentiality","data:bytes"],
     acceptsBytes: true, cat: "modern", name: "XOR 循环补齐", desc: "循环异或：明文与密钥短侧各自循环补齐到较长一侧再异或（自反）",
     params: [
       { key: "key", label: "密钥", type: "text", default: "", placeholder: "密钥（可短于明文，循环补齐）" },

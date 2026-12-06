@@ -12,28 +12,19 @@ export default {
     aka: ["证书格式", "pem", "der", "pem解析", "密钥解析", "证书解析", "privacy enhanced mail", "PEM格式", "DER编码", "x.509证书", "certificate parse", "PEM结构解析", "-----BEGIN-----"],
   },
 
-  asn1Parse: {
-    what: "ASN.1 TLV parsing: almost all certificates, keys, and protocol data are underlyingly ASN.1's nested 'Tag-Length-Value' structure; this tool expands it into a readable tree.",
-    principle:
-      "In DER encoding each node is a TLV triple: Tag (type, e.g. SEQUENCE/INTEGER/OID), Length (may be multi-byte), Value (content, which may nest further TLVs). Recursive parsing reconstructs the whole structure tree, and OIDs are translated into human-readable names (e.g. 1.2.840.113549.1.1.1 = rsaEncryption).",
-    usage: "Paste DER as hex/Base64 or drop a DER file to see its full tag/length/value tree, long hex values, and OID names. The legacy `truncateOctets` recipe parameter no longer shortens results.",
-    examples: [
-      { in: "30 06 02 01 05 02 01 03", out: "SEQUENCE { INTEGER 5, INTEGER 3 }", desc: "a sequence containing two integers" },
-    ],
-    tips: ["For a binary key/protocol packet you can't read, throw it at ASN.1 parsing first to see the structure. Common tags: 0x30 SEQUENCE, 0x02 INTEGER, 0x06 OID."],
-    aka: ["asn1", "asn.1", "tlv", "der解析", "x.690", "abstract syntax notation one", "抽象语法记法", "tag length value", "标签长度值", "ASN.1解析", "TLV解析", "DER TLV"],
-  },
+  // asn1Parse edu moved to standalone ./edu-asn1-parse.en.js
+
 
   ecCurveIdent: {
     what: "Elliptic-curve parameter identification: given a curve name, OID, or DER, recognize whether it's secp256k1, P-256, or Curve25519, and list the domain parameters p, a, b, base point G, order n, etc.",
     principle:
-      "Elliptic-curve cryptography is built on the equation $y^2 = x^3 + ax + b \\pmod p$. Each standard curve is defined by a fixed set of parameters (p,a,b,G,n,h) and has a unique OID. The tool matches the built-in curve library by name/OID and fills in the full parameter set.",
+      "Elliptic-curve cryptography is built on the equation $y^2 \\equiv x^3 + ax + b \\pmod{p}$. Each standard curve is defined by a fixed set of parameters (p,a,b,G,n,h) and has a unique OID. The tool matches the built-in curve library by name/OID and fills in the full parameter set.",
     usage: "Enter a curve name (e.g. secp256k1), a dotted OID, or a DER OID; outputs that curve's domain parameters.",
     examples: [
       { in: "secp256k1", out: "p, a=0, b=7, G, n, h=1", desc: "the curve used by Bitcoin/Ethereum" },
     ],
     formulas: [
-      { tex: "y^2 = x^3 + a x + b \\pmod p", caption: "short Weierstrass form elliptic-curve equation" },
+      { tex: "y^2 \\equiv x^3 + a x + b \\pmod{p}", caption: "short Weierstrass form elliptic-curve equation" },
     ],
     tips: ["For ECC challenges identify the curve first: secp256k1 (a=0,b=7) is the crypto-currency standard; P-256 is common in TLS; Curve25519 uses the Montgomery form."],
     aka: ["椭圆曲线", "ec curve", "secp256k1", "曲线识别", "ecc参数", "elliptic curve", "curve identification", "P-256", "curve25519", "曲线参数", "域参数", "曲线OID识别"],

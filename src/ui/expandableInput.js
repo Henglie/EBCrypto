@@ -86,7 +86,8 @@ export function expandableInput(opts = {}) {
 
   const input = document.createElement("input");
   input.className = "exp-input";
-  input.type = type === "number" ? "number" : "text";
+  input.type = "text";
+  if (type === "number") input.inputMode = "decimal";
   if (id) input.id = id;
   input.placeholder = placeholder;
   input.value = value == null ? "" : String(value);
@@ -138,13 +139,14 @@ export function openExpandModal(initialValue = "", onSave, labels = {}) {
     closeOnClear = readonly,
     onClose,
     masked = false, revealLabel = 'Show', hideLabel = 'Hide', invalidLabel = '',
+    compact = false,
   } = labels;
 
   const overlay = document.createElement("div");
   overlay.className = "exp-overlay";
 
   const dialog = document.createElement("div");
-  dialog.className = "exp-dialog exp-editor-dialog";
+  dialog.className = "exp-dialog exp-editor-dialog" + (compact ? " exp-editor-compact" : "");
   dialog.setAttribute("role", "dialog");
   dialog.setAttribute("aria-modal", "true");
   dialog.setAttribute("aria-label", modalTitle);
@@ -173,10 +175,34 @@ export function openExpandModal(initialValue = "", onSave, labels = {}) {
   ta.setAttribute("aria-label", modalTitle);
   if (masked) ta.classList.add('is-masked');
   attachEditHistory(ta);
+  if (!compact) {
+    import("./textContextMenu.js").then(({ attachTextContextMenu }) => {
+      if (ta.isConnected) attachTextContextMenu(ta, { readonly, onChange: () => syncMeta() });
+    }).catch(() => {});
+  }
 
- // 底部：取消 / 保存
+  const metaEl = document.createElement("span");
+  metaEl.className = "exp-meta";
+  const te = typeof TextEncoder === "function" ? new TextEncoder() : null;
+  const syncMeta = () => {
+    if (compact) return;
+    const v = ta.value || "";
+    const lines = v ? v.split(/\r?\n/).length : 0;
+    const bytes = te ? te.encode(v).length : v.length;
+    const isZh = /^zh|^bo|^ug|^za|^mn/i.test(document.documentElement.lang || "zh");
+    metaEl.textContent = isZh
+      ? `${lines} 行 · ${v.length} 字符 · ${bytes} B`
+      : `${lines} lines · ${v.length} chars · ${bytes} B`;
+  };
+  if (!compact) {
+    syncMeta();
+    ta.addEventListener("input", syncMeta);
+  }
+
+ // 底部：统计信息 + 取消 / 保存
   const foot = document.createElement("div");
   foot.className = "exp-foot";
+  if (!compact) foot.append(metaEl);
   const cancel = document.createElement("button");
   cancel.type = "button";
   cancel.className = "exp-action exp-cancel";
@@ -321,11 +347,38 @@ const CSS = `
   to   { opacity: 0; transform: scale(.96) translateY(8px); }
 }
 
+.exp-dialog.exp-editor-dialog {
+  width: min(1320px, calc(100vw - 32px));
+  max-width: 1440px;
+  height: min(860px, calc(100dvh - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+  padding: 16px 20px;
+}
+.exp-dialog.exp-editor-dialog.exp-editor-compact {
+  width: 100%;
+  max-width: 560px;
+  height: auto;
+  max-height: 82vh;
+  padding: var(--sp-5);
+}
+@media (max-width: 860px) {
+  .exp-overlay:has(.exp-editor-dialog:not(.exp-editor-compact)) { padding: 0; }
+  .exp-dialog.exp-editor-dialog:not(.exp-editor-compact) {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+}
+
 .exp-head {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  margin-bottom: var(--sp-4);
+  margin-bottom: 12px;
+  flex: none;
 }
 .exp-title {
   flex: 1;
@@ -336,7 +389,7 @@ const CSS = `
 .exp-close {
   flex: none;
   width: 36px; height: 36px;
-  border-radius: var(--r-full);
+  border-radius: var(--r-md);
   display: inline-flex; align-items: center; justify-content: center;
   color: var(--on-surface-var);
   background: transparent;
@@ -349,36 +402,53 @@ const CSS = `
 
 .exp-textarea {
   width: 100%;
-  min-height: 180px;
-  max-height: 52vh;
-  resize: vertical;
+  flex: 1 1 0%;
+  min-height: 0;
+  resize: none;
   box-sizing: border-box;
-  font-family: var(--mono);
-  font-size: var(--fs-base);
-  line-height: 1.5;
+  font-family: var(--io-font, var(--mono));
+  font-size: var(--fs-md, 15px);
+  line-height: 1.65;
+  tab-size: 4;
   color: var(--on-surface);
   background: var(--surface);
   border: 1px solid var(--outline-var);
   border-radius: var(--r-md);
-  padding: var(--sp-3);
+  padding: 14px 16px;
   outline: none;
   transition: border-color var(--dur-short) var(--ease);
+}
+.exp-editor-compact .exp-textarea {
+  flex: 0 0 auto;
+  min-height: 140px;
+  max-height: 45vh;
+  resize: vertical;
+  font-size: var(--fs-base);
 }
 .exp-textarea:focus { border-color: var(--primary); }
 
 .exp-foot {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: var(--sp-2);
-  margin-top: var(--sp-4);
+  margin-top: 12px;
+  flex: none;
 }
+.exp-meta {
+  margin-inline-end: auto;
+  font-size: var(--fs-xs, 12px);
+  color: var(--on-surface-var);
+  font-variant-numeric: tabular-nums;
+}
+.exp-editor-dialog > .param-import-status:empty { display: none; }
 .exp-action {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-2);
   height: 40px;
   padding: 0 var(--sp-4);
-  border-radius: var(--r-full);
+  border-radius: var(--r-md);
   font-size: var(--fs-base);
   font-weight: 600;
   cursor: pointer;

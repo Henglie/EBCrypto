@@ -620,6 +620,10 @@ function caesarBrute(text, p) {
 // ============================================================
 register({
   id: "freqAnalysis",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"analyze"},
+  tags: ["domain:analysis","purpose:analysis","data:text"],
   cat: "analysis",
   name: "频率分析（n-gram）",
   desc: "单字母/双字母/三字母频率统计 + 出图数据（ASCII 条形图 + JSON 数据）",
@@ -642,6 +646,10 @@ register({
 });
 register({
   id: "icAnalysis",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"analyze"},
+  tags: ["domain:analysis","purpose:analysis","data:text"],
   cat: "analysis",
   name: "重合指数 IC（含分组）",
   desc:
@@ -653,6 +661,10 @@ register({
 });
 register({
   id: "kasiskiTest",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"analyze"},
+  tags: ["domain:analysis","purpose:analysis","data:text"],
   cat: "analysis",
   name: "Kasiski 检验",
   desc: "重复 n-gram 间隔 GCD → Vigenère 密钥长度候选",
@@ -664,6 +676,10 @@ register({
 });
 register({
   id: "chiSquareAnalysis",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"analyze"},
+  tags: ["domain:analysis","purpose:analysis","data:text"],
   cat: "analysis",
   name: "卡方检验（详细）",
   desc: "密文 vs 英语字母频率的卡方检验（字母级观测/期望对比表）；mode=bytes 时为 CyberChef 同口径的 256 桶字节分布卡方值",
@@ -677,6 +693,10 @@ register({
 });
 register({
   id: "subCipherSolver",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography","purpose:cryptanalysis","data:text"],
   cat: "analysis",
   name: "单表替换自动求解",
   desc: "N-gram 适应度爬山（迭代局部搜索）自动破解单表替换密码，可锁定已知映射加速",
@@ -700,6 +720,10 @@ register({
 });
 register({
   id: "caesarBrute",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography","purpose:cryptanalysis","data:text"],
   cat: "analysis",
   name: "凯撒/ROT 自动求位移",
   desc: "对 0-25 位移逐一打分（卡方 + 四元组），自动找最佳位移并输出排名 + ROT47；bruteMode=rot13/rot47 时按 CyberChef 同口径枚举可能位移（可过滤 crib）",

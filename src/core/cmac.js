@@ -336,7 +336,7 @@ function kmacRun(text, p = {}) {
 // 注册
 // ============================================================
 register({
-  id: "aesCmac", family: "aes", familyLabel: "cmac",
+  id: "aesCmac", metadataVersion: 1, actionKind: "signature", actionVerbs: {"run":"sign"}, tags: ["domain:cryptography","purpose:integrity","data:bytes"], family: "aes", familyLabel: "cmac",
   acceptsBytes: true,
   cat: "block",
   name: "AES-CMAC",
@@ -349,7 +349,7 @@ register({
 });
 
 register({
-  id: "sm4Cmac", family: "sm4", familyLabel: "cmac",
+  id: "sm4Cmac", metadataVersion: 1, actionKind: "signature", actionVerbs: {"run":"sign"}, tags: ["domain:cryptography","purpose:integrity","data:bytes"], family: "sm4", familyLabel: "cmac",
   acceptsBytes: true,
   cat: "block",
   name: "SM4-CMAC",
@@ -362,6 +362,10 @@ register({
 
 register({
   id: "kmac",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"sign"},
+  tags: ["domain:cryptography","purpose:authenticity"],
   acceptsBytes: true,
   cat: "hash",
   name: "KMAC",

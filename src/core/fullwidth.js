@@ -58,6 +58,10 @@ function fullwidthDetect(t) {
 
 register({
   id: "fullwidth",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"],
   cat: "text",
   name: "全角密码",
   desc: "ASCII 半角 ↔ 全角（含空格），偏移 0xFEE0",

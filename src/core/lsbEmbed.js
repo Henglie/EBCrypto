@@ -224,7 +224,11 @@ export function makeSolidPng(width, height, rgba) {
 // ============ register ============
 
 register({
-  id: "lsbEmbed", cat: "stegoFile", name: "LSB 嵌入（出题）",
+  id: "lsbEmbed",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"embed"},
+  tags: ["domain:steganography","data:image"], cat: "stegoFile", name: "LSB 嵌入（出题）",
   desc: "把载荷文本写进封面图（PNG/BMP）指定位平面的最低有效位，生成隐写图 PNG（通道顺序/位平面/位序与 zstegScan 一一对应，出 misc 题用）",
   params: [
     { key: "inputEnc", label: "封面输入编码（文本输入时）", type: "select", default: "auto",

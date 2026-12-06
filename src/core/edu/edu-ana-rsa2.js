@@ -12,7 +12,7 @@ export default {
     formulas: [
       { tex: "p = \\gcd\\big(g^{\\,e\\cdot dp} - g,\\ n\\big)", caption: "g 为任取底数，多数情况得非平凡因子 p" },
     ],
-    tips: ["题面出现 dp、dmp1（PEM 里的 CRT 参数）单独给出 → 就是这题。dp 远小于 p，是它能被利用的关键。"],
+    tips: ["题面出现 dp、dmp1（PEM 里的 CRT 参数）单独给出 → 就是这题。$dp < p$ 远小于 n 且满足 $e \\cdot dp - 1 = k(p-1)$（$1 \\le k < e$），小 e 时可直接枚举 k 或用 $\\gcd(g^{\\,e\\cdot dp}-g,\\,n)$ 挖出 p。"],
     aka: ["dp leak", "dq leak", "dp泄露", "crt参数泄露", "dp dq leak", "RSA dp泄露",
       "CRT参数攻击", "dmp1 dmq1", "dp dq攻击", "dp leak attack", "私钥碎片泄露", "CRT指数泄露"],
   },
@@ -68,7 +68,7 @@ export default {
   rsaBonehDurfee: {
     what: "Boneh-Durfee 攻击：Wiener 攻击的加强版，把「小私钥可破」的门槛从 $d < N^{0.25}$ 推高到 $d < N^{0.292}$，更多小 d 的题都能拿下。",
     principle:
-      "当私钥 $d < N^{0.292}$ 时，可把求 d 的问题化成一个二元模方程 $f(x,y)\\equiv 0$，用 Coppersmith 式的格约化（LLL）求小根解出 d，不必分解 n。\n\n" +
+      "当私钥 $d < N^{0.292}$ 时，可把求 d 的问题化成一个二元模方程 $f(x,y)\\equiv 0 \\pmod e$，用 Coppersmith 式的格约化（LLL）求小根解出 d，不必分解 n。\n\n" +
       "本工具检查 d 是否落在可攻击的门槛内，并说明格构造方法；实际求解需 SageMath 跑格约化脚本。",
     usage: "填 e、n（若已知 d 位数上界），工具判断是否满足 $d < N^{0.292}$ 并给出方法说明。",
     examples: [

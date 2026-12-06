@@ -1,0 +1,669 @@
+/*
+ * gmProjectView.css — Telegram-clean flat surface layout for GM Evaluation Project Workflow.
+ * Semantic design tokens only (auto-adapts to Day Light & Night Dark themes).
+ * Rectangular geometry (border-radius <= 12px), restrained borders, zero glassmorphism, zero press float.
+ */
+
+.gmp-view {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--on-surface);
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.gmp-view *,
+.gmp-view *::before,
+.gmp-view *::after {
+  box-sizing: border-box;
+}
+
+.gmp-view [hidden] {
+  display: none !important;
+}
+
+/* ---- Disclaimer strip ---- */
+.gmp-disclaimer {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--outline-var);
+  background: var(--surface-1);
+  color: var(--on-surface-var);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+}
+
+.gmp-disclaimer .msym {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 1px;
+  color: var(--primary);
+  flex: none;
+}
+
+.gmp-disclaimer .ico {
+  width: 15px;
+  height: 15px;
+}
+
+.gmp-disclaimer-meta {
+  font-family: var(--mono);
+  color: var(--on-surface-var);
+  opacity: 0.85;
+  margin-inline-start: 6px;
+}
+
+/* ---- Top bar (project selector + actions) ---- */
+.gmp-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--r-lg);
+  background: var(--surface-1);
+  border: 0;
+}
+
+.gmp-toolbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.gmp-proj-select {
+  min-width: 210px;
+  max-width: 340px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--outline-var);
+  background: var(--field-bg, var(--surface));
+  color: var(--on-surface);
+  font-family: var(--font);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+/* ---- KPI summary strip ---- */
+.gmp-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 8px;
+}
+
+.gmp-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 11px;
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+  border: 0;
+  min-width: 0;
+}
+
+.gmp-kpi-label {
+  font-size: var(--fs-xs);
+  color: var(--on-surface-var);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gmp-kpi-val {
+  font-size: var(--fs-lg, 18px);
+  font-weight: 600;
+  font-family: var(--mono);
+  line-height: 1.2;
+  color: var(--on-surface);
+}
+
+.gmp-kpi-sub {
+  font-size: var(--fs-xs);
+  color: var(--on-surface-var);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gmp-kpi[data-tone="ok"] .gmp-kpi-val {
+  color: var(--success);
+}
+
+.gmp-kpi[data-tone="warn"] .gmp-kpi-val {
+  color: var(--warning-text, var(--warning));
+}
+
+.gmp-kpi[data-tone="err"] .gmp-kpi-val {
+  color: var(--error);
+}
+
+.gmp-kpi[data-tone="accent"] .gmp-kpi-val {
+  color: var(--primary);
+}
+
+/* ---- Sub-view segmented nav ---- */
+.gmp-nav-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gmp-subtabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.gmp-subtabs::-webkit-scrollbar {
+  display: none;
+}
+
+.gmp-subtabs > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--on-surface-var);
+  font-family: var(--font);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-short, 150ms) var(--ease, ease),
+              color var(--dur-short, 150ms) var(--ease, ease);
+}
+
+.gmp-subtabs > button:hover {
+  background: color-mix(in srgb, var(--on-surface) 7%, transparent);
+  color: var(--on-surface);
+}
+
+.gmp-subtabs > button.on {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  font-weight: 600;
+}
+
+.gmp-subtabs > button:active {
+  transform: none;
+}
+
+.gmp-subtabs > button .ico {
+  width: 14px;
+  height: 14px;
+}
+
+/* ---- Cards & Forms ---- */
+.gmp-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--r-lg);
+  background: var(--surface-1);
+  border: 0;
+  min-width: 0;
+}
+
+.gmp-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gmp-card-title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--on-surface);
+}
+
+.gmp-card-title .ico {
+  width: 16px;
+  height: 16px;
+  color: var(--primary);
+}
+
+.gmp-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 10px 12px;
+  align-items: end;
+}
+
+.gmp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.gmp-field.wide {
+  grid-column: 1 / -1;
+}
+
+.gmp-label {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--on-surface-var);
+}
+
+.gmp-input,
+.gmp-select,
+.gmp-textarea {
+  width: 100%;
+  min-width: 0;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--outline-var);
+  background: var(--field-bg, var(--surface));
+  color: var(--on-surface);
+  font-family: var(--font);
+  font-size: var(--fs-sm);
+  transition: border-color var(--dur-short, 150ms) var(--ease, ease);
+}
+
+.gmp-input,
+.gmp-select {
+  height: 34px;
+  padding: 0 9px;
+}
+
+.gmp-textarea {
+  min-height: 70px;
+  padding: 7px 9px;
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.gmp-input.mono,
+.gmp-textarea.mono {
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+}
+
+.gmp-input:focus-visible,
+.gmp-select:focus-visible,
+.gmp-textarea:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -1px;
+  border-color: var(--primary);
+}
+
+/* ---- Buttons ---- */
+.gmp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: var(--r-sm);
+  border: 0;
+  background: var(--surface-2);
+  color: var(--on-surface);
+  font-family: var(--font);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-short, 150ms) var(--ease, ease),
+              color var(--dur-short, 150ms) var(--ease, ease),
+              filter var(--dur-short, 150ms) var(--ease, ease);
+}
+
+.gmp-btn:hover:not(:disabled) {
+  background: var(--surface-3);
+}
+
+.gmp-btn:active:not(:disabled) {
+  background: var(--surface-4);
+  transform: none;
+}
+
+.gmp-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.gmp-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.gmp-btn.primary {
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 600;
+}
+
+.gmp-btn.primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+  background: var(--primary);
+}
+
+.gmp-btn.primary:active:not(:disabled) {
+  filter: brightness(0.94);
+  background: var(--primary);
+  transform: none;
+}
+
+.gmp-btn.tonal {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+.gmp-btn.danger {
+  background: color-mix(in srgb, var(--error) 14%, var(--surface-2));
+  color: var(--error);
+}
+
+.gmp-btn.danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--error) 22%, var(--surface-2));
+}
+
+.gmp-btn .ico {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+/* ---- Status badges & filter chips ---- */
+.gmp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: var(--r-xs);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--surface-2);
+  color: var(--on-surface-var);
+}
+
+.gmp-badge[data-status="compliant"],
+.gmp-badge.ok {
+  background: color-mix(in srgb, var(--success) 16%, transparent);
+  color: var(--success);
+}
+
+.gmp-badge[data-status="partial"],
+.gmp-badge[data-status="missing_evidence"],
+.gmp-badge.warn {
+  background: color-mix(in srgb, var(--warning) 18%, transparent);
+  color: var(--warning-text, var(--warning));
+}
+
+.gmp-badge[data-status="non_compliant"],
+.gmp-badge.err {
+  background: color-mix(in srgb, var(--error) 16%, transparent);
+  color: var(--error);
+}
+
+.gmp-badge[data-status="untested"],
+.gmp-badge[data-status="not_applicable"] {
+  background: var(--surface-3);
+  color: var(--on-surface-var);
+}
+
+.gmp-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.gmp-chip {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--r-sm);
+  border: 0;
+  background: var(--surface-2);
+  color: var(--on-surface-var);
+  font-family: var(--font);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.gmp-chip:hover {
+  background: var(--surface-3);
+  color: var(--on-surface);
+}
+
+.gmp-chip.on {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  font-weight: 600;
+}
+
+.gmp-chip:active {
+  transform: none;
+}
+
+/* ---- Worksheet cards ---- */
+.gmp-ws-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gmp-ws-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 15px;
+  border-radius: var(--r-lg);
+  background: var(--surface-1);
+  border: 1px solid var(--outline-var);
+  min-width: 0;
+}
+
+.gmp-ws-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gmp-ws-title {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--on-surface);
+}
+
+.gmp-ws-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.gmp-ws-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  min-width: 0;
+}
+
+.gmp-ws-pane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--on-surface);
+}
+
+.gmp-ws-output {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: var(--surface-1);
+  border: 1px solid var(--outline-var);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 140px;
+  overflow: auto;
+}
+
+/* ---- Evidence & Target tables ---- */
+.gmp-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: var(--r-md);
+  border: 1px solid var(--outline-var);
+  background: var(--surface-1);
+}
+
+.gmp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-xs);
+}
+
+.gmp-table th,
+.gmp-table td {
+  padding: 8px 10px;
+  text-align: start;
+  border-bottom: 1px solid var(--outline-var);
+  vertical-align: top;
+}
+
+.gmp-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.gmp-table th {
+  background: var(--surface-2);
+  color: var(--on-surface-var);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.gmp-mono {
+  font-family: var(--mono);
+  word-break: break-all;
+}
+
+.gmp-ev-excerpt {
+  max-width: 320px;
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  color: var(--on-surface-var);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Standards checkbox grid ---- */
+.gmp-std-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 6px 10px;
+}
+
+.gmp-std-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.gmp-std-item code {
+  font-family: var(--mono);
+  font-weight: 600;
+  color: var(--on-surface);
+}
+
+.gmp-ev-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.gmp-ev-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: var(--r-xs);
+  background: var(--surface-2);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.gmp-disclosure-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+/* ---- Motion accessibility ---- */
+html.reduce-motion .gmp-view *,
+html.reduce-motion .gmp-view *::before,
+html.reduce-motion .gmp-view *::after {
+  transition-duration: 0s !important;
+}
+
+@media (max-width: 900px) {
+  .gmp-ws-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .gmp-card,
+  .gmp-ws-card {
+    padding: 11px 12px;
+  }
+  .gmp-proj-select {
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+  }
+  .gmp-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -716,7 +716,7 @@ export function hqcDecapsBytes(setKey, dk, ct) {
 const SET_OPTIONS = ["128", "192", "256"];
 
 register({
-  id: "hqcKeyGen", family: "hqc", familyLabel: "keygen",
+  id: "hqcKeyGen", metadataVersion: 1, actionKind: "generate", actionVerbs: {"run":"generateKeyPair"}, tags: ["domain:cryptography","purpose:key-generation","data:file"], family: "hqc", familyLabel: "keygen",
   cat: "asym",
   name: "HQC 密钥生成",
   desc: "HQC-128/192/256（NIST 第四轮后量子 KEM，基于准循环伴随式译码）密钥对生成，seed 可固定复现。纯 JS 实现",
@@ -796,7 +796,7 @@ const hqcDecRun = (t, p = {}) => {
 
 // ============ 合并后的双向 op（旧 hqcEncrypt/hqcDecrypt 变别名；核心函数未改） ============
 register({
-  id: "hqc", cat: "asym",
+  id: "hqc", metadataVersion: 1, actionKind: "cipher", actionVerbs: {"encode":"encrypt","decode":"decrypt"}, tags: ["domain:cryptography","purpose:confidentiality","data:text"], cat: "asym",
   family: "hqc", familyLabel: "encdec",
   name: "HQC 加解密",
   desc: "HQC-128/192/256（NIST 第四轮后量子 KEM，基于码的 KEM）双向：encode 用公钥 ek 封装明文→密文 c + 共享密钥 SS(32B)；decode 用私钥 dk + 密文解封装→SS 与明文（篡改走隐式拒绝）。密钥生成见「HQC 密钥生成」",

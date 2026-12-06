@@ -1,4 +1,6 @@
 export const THEME_VARIANTS = [
+  { id: "telegram-amoled", zh: "极夜黑", en: "AMOLED Black", dark: true, series: "m3", swatch: ["#5eb5f7", "#000000"] },
+  { id: "warm-red", zh: "经典温和红", en: "Classic Warm Red", dark: true, series: "m3", swatch: ["#f0b3a7", "#151312"] },
   { id: "google-blue", zh: "谷歌蓝", en: "Google Blue", dark: true, series: "m3", swatch: ["#a8c7fa", "#10141b"] },
   { id: "evergreen", zh: "常青", en: "Evergreen", dark: true, series: "m3", swatch: ["#9cd9a3", "#0d130e"] },
   { id: "lavender", zh: "薰衣草", en: "Lavender", dark: false, series: "m3", swatch: ["#6750a4", "#fef7ff"] },

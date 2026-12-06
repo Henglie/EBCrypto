@@ -1,9 +1,7 @@
 {
   "schema": 1,
   "scope": "Current Web UI and node-view UI; new modules require an explicit owner before integration",
-  "deferred": [
-    "Node-canvas collapse height/port/edge coordinated geometry: integrate after the node reconstruction contract is frozen; direct manipulation remains immediate"
-  ],
+  "deferred": [],
   "groups": {
     "motion-runtime": {
       "behavior": "Shared timeline ownership, preference, segmentation or modal lifecycle; no business timing",
@@ -42,7 +40,9 @@
         "recipeView",
         "smartResultView",
         "stegSolvePage",
-        "stegSolveView"
+        "stegSolveView",
+        "networkConsentModal",
+        "cipherTraceDrawer"
       ]
     },
     "state-controls-and-view": {
@@ -53,7 +53,6 @@
         "batchCsvSection",
         "customCodeInput",
         "editorToolbar",
-        "exhaustiveView",
         "fieldTools",
         "historyPanel",
         "inputEnhance",
@@ -73,7 +72,17 @@
         "resultToc",
         "specialWorkbench",
         "universalViewer",
-        "localTokenizerPanel"
+        "localTokenizerPanel",
+        "cryptoAuditView",
+        "gmEvalView",
+        "quickConvFourWay",
+        "sideNav",
+        "eduCardView",
+        "gmComplianceView",
+        "gmProjectView",
+        "gameInputEditor",
+        "symbolKeyboard",
+        "operationSymbolInput"
       ]
     },
     "existing-explicit-owner": {
@@ -86,7 +95,6 @@
     "node-public-interaction": {
       "behavior": "Shared semantic controls, parameter-region fade and category disclosure; canvas geometry is explicitly deferred",
       "modules": [
-        "../nodeview/ui/canvas",
         "../nodeview/ui/inspector",
         "../nodeview/ui/library",
         "../nodeview/ui/nodeCard"
@@ -96,7 +104,8 @@
       "behavior": "UI model/history functions have no interactive surface; callers own motion",
       "modules": [
         "../nodeview/ui/canvasHistory",
-        "../nodeview/ui/canvasModel"
+        "../nodeview/ui/canvasModel",
+        "../nodeview/ui/dom"
       ]
     },
     "non-interactive-support": {
@@ -125,7 +134,23 @@
     },
     "static-reference-page": {
       "behavior": "Native document tables and anchor navigation; the application page transition owns presentation and no component timeline is added",
-      "modules": ["referenceTables"]
+      "modules": [
+        "referenceTables"
+      ]
+    },
+    "node-workspace-controls": {
+      "behavior": "Native controls and shared surface entry; direct graph manipulation is immediate and workers never wait on visual transitions",
+      "modules": [
+        "nodeViewEntry",
+        "../nodeview/ui/workspaceInspector",
+        "../nodeview/ui/outputPanel"
+      ]
+    },
+    "node-canvas-geometry": {
+      "behavior": "Canvas owns synchronized node-height and wire-anchor collapse animation; reversal starts from the presented frame, reduced motion settles immediately; direct pointer manipulation remains immediate",
+      "modules": [
+        "../nodeview/ui/canvas"
+      ]
     }
   }
 }

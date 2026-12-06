@@ -142,7 +142,7 @@ export default {
     usage: "encode: input text → output `BWTstring|primary` (separator configurable); sentinel mode outputs a BWT string containing `$`. decode: input the same format → restore. Note sentinel mode requires the original text not contain `$`.",
     examples: [
       { in: "banana", param: "no sentinel (separator |): output = BWT string|primary", out: "nnbaaa|3", desc: "BWT string=nnbaaa, primary=3; this tool appends separator and index, unlike sites that output only the BWT string", run: { dir: "encode", params: {"eofSentinel": false, "separator": "|"} } },
-      { in: "banana", param: "sentinel mode (add $)", out: "annb$aa", desc: "The position of $ is the implicit primary; decode drops the trailing $", run: { dir: "encode", params: {"eofSentinel": true} } },
+      { in: "banana", param: "sentinel mode (add $)", out: "annb$aa", desc: "The position of `$` is the implicit primary; decode drops the trailing `$`", run: { dir: "encode", params: {"eofSentinel": true} } },
     ],
     tips: [
       "Reversible, not encrypting — in CTF it's often a preprocessing layer for compression or steganography; a \"shuffled string + index\" look like `nnbaaa|number` is it.",

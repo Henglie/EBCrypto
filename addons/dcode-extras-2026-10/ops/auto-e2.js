@@ -1999,3 +1999,26 @@ for (const __op of OPS) {
   const __d = __opSemantics[__short];
   if (__d) Object.assign(__op, __d);
 }
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "e2-emirp": {
+      "metadataVersion": 1,
+      "actionKind": "generate",
+      "actionVerbs": {
+        "run": "generate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "purpose:identification",
+        "math:numbertheory"
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}

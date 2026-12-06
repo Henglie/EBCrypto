@@ -11,6 +11,7 @@
  * 大小写全排列/爆破类有输入长度上限防爆（超长给警告）。
  */
 import { register } from "./registry.js";
+import { TEXT_PAIR_FIELDS, textPairInput, textPairLegacyFields, textPairDelimiter } from "./textPairInput.js";
 
 const te = (s) => new TextEncoder().encode(s);
 
@@ -137,10 +138,12 @@ function hammingDistance(a, b) {
 // ============ levenshtein（编辑距离，DP）============
 function levenshtein(a, b, insCost = 1, delCost = 1, subCost = 1) {
   const ins = Number(insCost), del = Number(delCost), sub = Number(subCost);
-  if (ins < 0 || del < 0 || sub < 0) throw new Error("Levenshtein 代价不能为负");
+  if ([ins, del, sub].some(value => !Number.isFinite(value) || value < 0)) throw new Error("Levenshtein 代价须为有限非负数");
   const m = a.length, n = b.length;
-  if (m === 0) return `编辑距离: ${n}\n长度: 0 vs ${n}\n相似度: ${(1 - n / n).toFixed(4)}`;
-  if (n === 0) return `编辑距离: ${m}\n长度: ${m} vs 0\n相似度: ${(1 - m / m).toFixed(4)}`;
+  if (m === 0 || n === 0) {
+    const distance = m === 0 ? n * ins : m * del;
+    return `编辑距离: ${distance}\n长度: ${m} vs ${n}\n相似度: ${(1 - distance / (Math.max(m, n) || 1)).toFixed(4)}`;
+  }
   const prev = new Array(n + 1);
   const curr = new Array(n + 1);
   for (let j = 0; j <= n; j++) prev[j] = j * ins;
@@ -148,7 +151,7 @@ function levenshtein(a, b, insCost = 1, delCost = 1, subCost = 1) {
     curr[0] = i * del;
     for (let j = 1; j <= n; j++) {
       const c = a[i - 1] === b[j - 1] ? 0 : sub;
-      curr[j] = Math.min(prev[j] + ins, curr[j - 1] + del, prev[j - 1] + c);
+      curr[j] = Math.min(prev[j] + del, curr[j - 1] + ins, prev[j - 1] + c);
     }
     for (let j = 0; j <= n; j++) prev[j] = curr[j];
   }
@@ -160,9 +163,9 @@ function levenshtein(a, b, insCost = 1, delCost = 1, subCost = 1) {
 function strContrast(text, p) {
  // 输入用分隔符分两段（默认换行）
   const sep = (p && p.sep) || "\n";
-  const parts = text.split(sep);
-  if (parts.length < 2) return "请输入两行文本（用换行分隔）";
-  const a = parts[0], b = parts.slice(1).join(sep);
+  const pair = textPairInput(text, p || {}, sep, sep);
+  if (!pair) return "请输入两行文本（用换行分隔）";
+  const [a, b] = pair;
   const len = Math.max(a.length, b.length);
   const lines = ["位置\tA\tB\tASCII差\tXOR"];
   for (let i = 0; i < len; i++) {
@@ -342,6 +345,7 @@ register({
     { key: "crib", label: "已知明文片段", labelKey: "op.xorBrute.param.crib", type: "text", default: "" },
   ],
   run: xorBrute,
+  acceptsBytes: true,
 });
 register({
   id: "freqDist",
@@ -390,12 +394,15 @@ register({
   actionKind: "compare",
   actionVerbs: {"run":"compare"},
   tags: ["domain:information","purpose:comparison","data:text"], cat: "analysis", name: "汉明距离",
-  desc: "两段文本的字节级汉明距离（破 XOR key 长，用换行分隔两段）",
+  desc: "分别输入两段文本，计算 UTF-8 字节的比特差异；支持多行文本和文本文件",
+  fieldsMode: "slots",
+  fields: TEXT_PAIR_FIELDS,
+  inputToFields: text => textPairLegacyFields(text),
   params: [],
-  run: (t) => {
-    const parts = t.split(/\r?\n/);
-    if (parts.length < 2) return "请输入两行文本（用换行分隔）";
-    return hammingDistance(parts[0], parts.slice(1).join("\n"));
+  run: (t, p = {}) => {
+    const pair = textPairInput(t, p);
+    if (!pair) return "请输入两行文本（用换行分隔）";
+    return hammingDistance(...pair);
   },
 });
 register({
@@ -404,14 +411,21 @@ register({
   actionKind: "compare",
   actionVerbs: {"run":"compare"},
   tags: ["domain:linguistics","purpose:comparison","data:text"], cat: "analysis", name: "编辑距离",
-  desc: "Levenshtein 编辑距离（插入/删除/替换，DP）；Sample delimiter 与三类代价与 CyberChef 对齐，默认输出保持旧格式",
+  desc: "分别输入两段文本，计算插入、删除和替换的最小总代价；支持多行文本",
+  fieldsMode: "slots",
+  fields: TEXT_PAIR_FIELDS,
+  inputToFields: (text, params = {}) => textPairLegacyFields(text, textPairDelimiter(params.sampleDelimiter)),
   params: [
-    { key: "sampleDelimiter", label: "样本分隔符", labelKey: "op.levenshtein.param.sampleDelimiter", type: "text", default: "\\n", placeholder: "默认 \\n" },
+    { key: "sampleDelimiter", label: "样本分隔符", labelKey: "op.levenshtein.param.sampleDelimiter", type: "text", default: "\\n", placeholder: "默认 \\n", uiHidden: true },
     { key: "insCost", label: "插入代价", labelKey: "op.levenshtein.param.insCost", type: "number", default: 1 },
     { key: "delCost", label: "删除代价", labelKey: "op.levenshtein.param.delCost", type: "number", default: 1 },
     { key: "subCost", label: "替换代价", labelKey: "op.levenshtein.param.subCost", type: "number", default: 1 },
   ],
   run: (t, p) => {
+    if (p && Object.prototype.hasOwnProperty.call(p, 'fields')) {
+      const [a, b] = textPairInput(t, p);
+      return levenshtein(a, b, p.insCost ?? 1, p.delCost ?? 1, p.subCost ?? 1);
+    }
     const delim = String((p && p.sampleDelimiter) || "\\n");
     let parts;
     if (delim === "\\n") {
@@ -435,6 +449,9 @@ register({
   actionVerbs: {"run":"compare"},
   tags: ["domain:information","purpose:comparison","data:text"], cat: "analysis", name: "等长 ASCII 对比",
   desc: "逐字符对比两段文本的 ASCII 差值",
+  fieldsMode: "slots",
+  fields: TEXT_PAIR_FIELDS,
+  inputToFields: (text, params = {}) => textPairLegacyFields(text, params.sep || '\n', params.sep || '\n'),
   params: [],
   run: strContrast,
 });

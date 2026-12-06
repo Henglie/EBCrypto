@@ -280,6 +280,10 @@ function geffeTapsHeader(p) {
 // ---- op① 生成 keystream ----
 register({
   id: "geffeGenerate",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"generate"},
+  tags: ["domain:cryptography","purpose:generation","data:text"],
   cat: "analysis",
   name: "Geffe 生成器",
   desc: "Geffe 组合生成器（Geffe 1973）：3 个 LFSR + 非线性组合函数 f=x1x2⊕x2x3⊕x3 输出 keystream。已知 3 LFSR 抽头+初态+输出长度 → keystream（自验/构造测试用；可接「Geffe 相关攻击」验证还原初态）",
@@ -321,6 +325,10 @@ register({
 // ---- op② 相关攻击 ----
 register({
   id: "geffeAttack",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography","purpose:cryptanalysis","data:text"],
   cat: "analysis",
   name: "Geffe 相关攻击",
   desc: "Geffe 生成器相关攻击（Siegenthaler 1984）：f 与 x1/x3 相关性 P=3/4>1/2，穷举 2^L 初态按匹配率恢复 L1/L3（正确 ≈0.75，错误 ≈0.5）；LFSR2 P=0.5 无相关性，可选 bruteL2 穷举+L1/L3 验证。输入 keystream + 3 LFSR 抽头",

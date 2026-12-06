@@ -237,7 +237,11 @@ function rleDecode(text, p) {
 }
 
 register({
-  id: "rle", cat: "archive", name: "RLE 行程编码",
+  id: "rle",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"], cat: "archive", name: "RLE 行程编码",
   acceptsBytes: true,
   desc: "游程编码：计前式 4A3B=AAAABB / 计后式 A4B3 / 打包式 count+value 字节对(hex)；变长或定长计数，双向",
   params: [
@@ -545,7 +549,11 @@ function lzwDecode(text, p) {
 }
 
 register({
-  id: "lzw", family: "lz", familyLabel: "LZW", cat: "archive", name: "标准 LZW（GIF/TIFF）",
+  id: "lzw",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"], family: "lz", familyLabel: "LZW", cat: "archive", name: "标准 LZW（GIF/TIFF）",
   acceptsBytes: true,
   desc: "经典变长码本 LZW 三档——GIF 档：LSB-first 位流、初始 256 项字节字典、clear 256 / EOD 257、9→12 位变宽；TIFF 档：MSB-first 位流 + early change（码长在码本 511/1023/2047 项时切换）、clear 256 / EOI 257、首新码 258、码本满先发 clear，条带末尾无 EOI 也容忍，输出为字节流（合法 UTF-8 给文本，否则给完整 hex）；定长档：MSB-first 定长 N 位，hex 呈现。≠ 既有 LZString op（JS 库变体，不等价）",
   params: [
@@ -647,7 +655,11 @@ function eliasDecode(text, p) {
 }
 
 register({
-  id: "elias", cat: "archive", name: "Elias Gamma/Delta 编码",
+  id: "elias",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:number"], cat: "archive", name: "Elias Gamma/Delta 编码",
   desc: " universal 前缀码：gamma = ⌊log₂x⌋ 个 0 + 二进制原码；delta = gamma(⌊log₂x⌋+1) + 尾段。正整数 ↔ 位串双向",
   params: [
     { key: "mode", label: "编码族", type: "select", default: "gamma",
@@ -740,7 +752,12 @@ function verhoeffRun(text, p) {
 }
 
 register({
-  id: "verhoeff", cat: "hash", name: "Verhoeff 校验",
+  id: "verhoeff",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"verify"},
+  tags: ["domain:mathematics","data:number"],
+  actionModes: [{"when":{"mode":"generate"},"actionKind":"generate","verbs":{"run":"generate"}},{"when":{"mode":"strip"},"actionKind":"transform","verbs":{"run":"convert"}}], cat: "hash", name: "Verhoeff 校验",
   desc: "二面体群 D₅ 五阶校验位算法（d 乘法表 + p 置换表 + inv 逆表）：validate 校验 / generate 算校验位 / strip 去校验位；捕获全部单字错误与大多数换位错误",
   params: [
     { key: "mode", label: "模式", type: "select", default: "validate",

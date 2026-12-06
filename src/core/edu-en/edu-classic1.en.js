@@ -22,7 +22,7 @@ export default {
     what: "Beaufort cipher: a Vigenère variant that uses 'key minus plaintext' instead of addition. It is reciprocal — the same operation both encrypts and decrypts.",
     principle:
       "For each letter $c_i = (k_{i \\bmod L} - x_i) \\bmod 26$, i.e. subtract the plaintext letter from the key letter.\n\n" +
-      "Because it subtracts, running it again $(k - c) = (k - (k - x)) = x$ returns the plaintext, so encoding and decoding are identical. Note this is NOT the same as Vigenère decryption (plaintext minus key).",
+      "Because it subtracts, running it again $(k - c) \\equiv k - (k - x) \\equiv x \\pmod{26}$ returns the plaintext, so encoding and decoding are identical. Note this is NOT the same as Vigenère decryption (ciphertext minus key).",
     usage: "Enter a letter key and convert directly (encode and decode are the same operation). Only letters are processed.",
     examples: [
       { in: "HELLO", param: "key=KEY", out: "DANZQ", desc: "K-H, E-E, Y-L… key minus plaintext, letter by letter" },

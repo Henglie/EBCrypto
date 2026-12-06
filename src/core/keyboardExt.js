@@ -347,7 +347,11 @@ function arrowDecode(text, p) {
 
 // ============ 注册 ============
 register({
-  id: "layoutMap", cat: "fancy", name: "键盘布局映射",
+  id: "layoutMap",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "键盘布局映射",
   desc: "QWERTY ↔ Dvorak ↔ Colemak 物理键位置换（47 键双射，大小写保留）",
   params: [
     { key: "layout", label: "目标布局", type: "select", default: "dvorak",
@@ -362,7 +366,11 @@ register({
 });
 
 register({
-  id: "t9Phone", cat: "fancy", name: "手机九宫格 T9",
+  id: "t9Phone",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "手机九宫格 T9",
   desc: "手机 T9 键盘编码：twoDigit=二位固定（键号+按次，a=21 … z=94，空格=00）；multitap=多击（2=a 22=b 222=c，空格分词，0=空格）",
   params: [
     { key: "mode", label: "模式", type: "select", default: "twoDigit",
@@ -390,7 +398,11 @@ register({
 // kbdFullCoordEncode/Decode 函数仍导出供测试/复用。
 
 register({
-  id: "stenoLetter", cat: "fancy", name: "Steno 速记字母",
+  id: "stenoLetter",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "Steno 速记字母",
   desc: "速记机字母和弦（Plover 拼写形 fingerspelling，A-Z ↔ 单 stroke，空格分词）",
   params: [],
   encode: stenoEncode,
@@ -398,7 +410,11 @@ register({
 });
 
 register({
-  id: "arrowKey", cat: "fancy", name: "方向键编码",
+  id: "arrowKey",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "方向键编码",
   desc: "↑↓←→ ↔ WASD / UDLR / 数字小键盘（参数选方案，同方案往返无损）",
   params: [
     { key: "scheme", label: "字母方案", type: "select", default: "wasd",

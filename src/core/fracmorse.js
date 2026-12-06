@@ -107,7 +107,11 @@ function fracMorseDecode(text, key = "ROUNDTABLECFGHIJKMPQSVWXYZ") {
 }
 
 register({
-  id: "fracmorse", cat: "fancy", name: "分数摩斯 FracMorse",
+  id: "fracmorse",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "fancy", name: "分数摩斯 FracMorse",
   desc: "明文转摩斯后按三元组分块，映射到 26 字母密钥表（pycipher FracMorse）",
   params: [{ key: "key", label: "26 字母表或关键字", type: "text", default: "ROUNDTABLECFGHIJKMPQSVWXYZ" }],
   encode: (t, p) => fracMorseEncode(t, (p && p.key) || "ROUNDTABLECFGHIJKMPQSVWXYZ"),

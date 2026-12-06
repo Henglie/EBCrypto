@@ -187,7 +187,7 @@ register({
 });
 
 register({
-  id: "pgpSign", cat: "asym",
+  id: "pgpSign", metadataVersion: 1, actionKind: "signature", actionVerbs: {"run":"sign"}, tags: ["domain:cryptography","purpose:authenticity","data:text"], cat: "asym",
   family: "pgp", familyLabel: "sign", name: "PGP 签名",
   desc: "PGP 签名（RFC 4880，openpgp.js）：明文 + 私钥块 → cleartext signed（可读签名文本）；产物 .sig",
   params: [
@@ -259,7 +259,7 @@ register({
 });
 
 register({
-  id: "pgpEncryptAndSign", cat: "asym",
+  id: "pgpEncryptAndSign", metadataVersion: 1, actionKind: "cipher", actionVerbs: {"run":"encrypt"}, tags: ["domain:cryptography","purpose:confidentiality","purpose:authenticity","data:text"], cat: "asym",
   family: "pgp", familyLabel: "encSign", name: "PGP 加密并签名",
   desc: "PGP 加密并签名（先签后加密，openpgp.js）：明文 + 对方公钥 + 本方私钥 → 密文（内嵌签名）",
   params: [
@@ -281,7 +281,7 @@ register({
 });
 
 register({
-  id: "pgpDecryptAndVerify", cat: "asym",
+  id: "pgpDecryptAndVerify", metadataVersion: 1, actionKind: "cipher", actionVerbs: {"run":"decrypt"}, tags: ["domain:cryptography","purpose:confidentiality","purpose:verification","data:text"], cat: "asym",
   family: "pgp", familyLabel: "decVerify", name: "PGP 解密并验签",
   desc: "PGP 解密并验签（openpgp.js）：密文 + 本方私钥 + 签名者公钥 → 明文 + 验签结论",
   params: [

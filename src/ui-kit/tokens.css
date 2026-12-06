@@ -1,0 +1,76 @@
+/*
+ * src/ui-kit/tokens.css — Standalone Compact Geometry & Nonlinear GPU Motion Tokens.
+ *
+ * Drop-in stylesheet for any external project consuming src/ui-kit/index.js:
+ *   - ZERO application color theme coupling
+ *   - ZERO custom or bundled font file dependencies (system font stacks only)
+ *   - ZERO network / CDN references
+ *   - Compact Telegram-native radii & nonlinear deceleration curves
+ */
+
+:root {
+  /* ---- Compact Telegram-Native Geometry Scale ---- */
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 10px;
+  --r-xl: 12px;
+  --r-full: 999px;
+
+  /* ---- Spacing Scale ---- */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+
+  /* ---- Compact Control & Chrome Metrics ---- */
+  --nav-item-height: 36px;
+  --topbar-height: 48px;
+
+  /* ---- Nonlinear GPU Motion Curves ---- */
+  --motion-scale: 1;
+  --tg-ease: cubic-bezier(.22, 1, .36, 1);
+  --tg-ease-out: cubic-bezier(.16, 1, .3, 1);
+  --tg-ease-in: cubic-bezier(.4, 0, 1, 1);
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  --ease-emph: cubic-bezier(.22, 1, .36, 1);
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+  --ease-in: cubic-bezier(.4, 0, 1, 1);
+
+  /* ---- Scaled Motion Durations ---- */
+  --dur-1: calc(75ms * var(--motion-scale));
+  --dur-2: calc(150ms * var(--motion-scale));
+  --dur-3: calc(200ms * var(--motion-scale));
+  --dur-4: calc(250ms * var(--motion-scale));
+  --dur: var(--dur-2);
+  --dur-short: var(--dur-2);
+  --dur-medium: var(--dur-4);
+
+  --motion-enter: calc(180ms * var(--motion-scale));
+  --motion-exit: calc(130ms * var(--motion-scale));
+  --motion-disclosure: calc(160ms * var(--motion-scale));
+  --motion-state: calc(110ms * var(--motion-scale));
+  --motion-ease-state: var(--tg-ease);
+
+  /* ---- Typography Leading & Interaction Opacity Rhythm ---- */
+  --type-title-leading: 1.3;
+  --type-body-leading: 1.6;
+  --type-label-leading: 1.45;
+  --state-hover: 7%;
+  --state-pressed: 12%;
+
+  /* ---- Floating Surface Shadow ---- */
+  --elevation-floating: 0 6px 20px -4px rgba(0, 0, 0, .24), 0 1px 4px rgba(0, 0, 0, .10);
+
+  /* ---- Font-Zero System Fallback Stacks (No Bundled Fonts Required) ---- */
+  --ui-kit-font-sans: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei UI",
+    "PingFang SC", "Noto Sans CJK SC", sans-serif;
+  --ui-kit-font-mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
+}
+
+/* Explicit reduced-motion preference collapses CSS transition cadence cleanly. */
+html.reduce-motion {
+  --motion-scale: 0;
+}

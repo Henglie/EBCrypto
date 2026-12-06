@@ -1,7 +1,7 @@
 import { computeSignals, SIGNAL_LIMITS } from "../core/magic/signals.js";
 import { ensureExpStyles } from "./expandableInput.js";
 import { attachModalLifecycle, closeModalSurface } from "./modalLifecycle.js";
-import { enterSurface, exitSurface } from './expressiveMotion.js';
+import { enterSurface, exitSurface, animateFeedback } from './expressiveMotion.js';
 import { icon as iconSvg } from "./icons.js";
 import { getLocale, t, isCnBaseLocale } from "../i18n/index.js";
 import { createRegexEngine, DEFAULT_LIMITS } from "./targetRegexEngine.js";
@@ -377,7 +377,7 @@ export function createTargetEditor() {
     st.id = "mt575-tags-style";
     st.textContent = `
 .mt575-row { display:flex; align-items:center; gap:var(--sp-2); width:100%; min-width:0; }
-.mt575-label { font-size:var(--fs-base); color:var(--on-surface-var); flex:none; }
+.mt575-label { font-size:var(--fs-sm); color:var(--on-surface-var); flex:none; }
 .mt575-box { flex:1; min-width:120px; display:flex; flex-wrap:wrap; align-items:center; gap:6px;
   padding:calc(var(--sp-2) - 2px) var(--sp-3); cursor:text;
   background:var(--field-bg); border:1px solid var(--outline-var); border-radius:var(--r-sm);
@@ -397,33 +397,25 @@ export function createTargetEditor() {
 .mt575-x { border:0; background:none; color:var(--on-surface-var); cursor:pointer; font-size:14px;
   line-height:1; padding:2px 4px; flex:none; border-radius:var(--r-sm); }
 .mt575-x:hover { color:var(--on-surface); background:var(--surface-3); }
-.mt575-in { flex:1 1 120px; min-width:80px; border:0; background:transparent; color:var(--on-surface);
-  font-size:var(--fs-base); outline:none; padding:2px 0; }
+.mt575-in { flex:1 1 160px; min-width:155px; border:0; background:transparent; color:var(--on-surface);
+  font-size:var(--fs-sm); outline:none; padding:2px 0; }
 .mt575-in::placeholder { color:var(--on-surface-var); }
 .mt575-in[aria-invalid="true"] { outline:1px solid var(--primary); }
 .mt575-mode { display:inline-flex; border:1px solid var(--outline-var); border-radius:var(--r-sm);
   overflow:hidden; flex:none; }
-.mt575-mode button { border:0; background:var(--field-bg); color:var(--on-surface-var); font-size:13px;
+.mt575-mode button { border:0; background:var(--field-bg); color:var(--on-surface-var); font-size:var(--fs-sm);
   padding:4px 10px; cursor:pointer; }
 .mt575-mode button[aria-pressed="true"] { background:var(--surface-hi); color:var(--primary); }
 .mt582-status { font-size:12px; color:var(--primary); min-height:18px; margin-top:6px; }
 .mt575-list-status { font-size:12px; color:var(--primary); min-height:18px; margin-top:6px; }
 /* 右键菜单 */
 .mt575-menu { position:fixed; z-index:130; min-width:140px; padding:4px; display:flex; flex-direction:column;
-  background:var(--surface-2); border:1px solid var(--outline-var); border-radius:var(--r-sm);
-  box-shadow:var(--el-2);
-  animation: mt575-menu-in var(--dur-short) var(--ease-out); }
-@keyframes mt575-menu-in { from { opacity: 0; transform: scale(.97) translateY(-2px); } to { opacity: 1; transform: none; } }
+  background:var(--surface-2); border:1px solid color-mix(in srgb, var(--outline-var) 60%, transparent); border-radius:10px;
+  box-shadow:var(--elevation-floating, var(--el-2)); }
 .mt575-menu button { display:flex; align-items:center; gap:var(--sp-2); border:0; background:none;
   color:var(--on-surface); font-size:14px; text-align:start; padding:8px 12px; cursor:pointer;
-  border-radius:var(--r-sm); }
+  border-radius:7px; }
 .mt575-menu button:hover { background:var(--surface-hi); }
-/* 展开列表：遮罩/卡片/动画复用项目 exp-overlay/exp-dialog（通用过渡），此处只管列表内部。
- * 动画口径对齐应用内开关（html.reduce-motion），不受 OS 级 prefers-reduced-motion 静默。 */
-html:not(.reduce-motion) .exp-overlay.mt575-anim { animation: exp-fade var(--dur-medium) var(--ease-out); }
-html:not(.reduce-motion) .exp-overlay.exp-closing.mt575-anim { animation: exp-fade-out var(--dur-4) var(--ease-in) forwards; }
-html:not(.reduce-motion) .exp-dialog.mt575-anim { animation: exp-pop var(--dur-medium) var(--ease-out); }
-html:not(.reduce-motion) .exp-overlay.exp-closing.mt575-anim .exp-dialog { animation: exp-pop-out var(--dur-4) var(--ease-in) forwards; }
 .mt575-list-scroll { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; gap:var(--sp-2); }
 .mt575-li { display:flex; align-items:center; gap:var(--sp-2); padding:6px 8px; min-height:44px;
   background:var(--field-bg); border:1px solid var(--outline-var); border-radius:var(--r-sm); cursor:pointer; }
@@ -432,7 +424,7 @@ html:not(.reduce-motion) .exp-overlay.exp-closing.mt575-anim .exp-dialog { anima
 .mt575-li .txt { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--on-surface); }
 .mt575-li[aria-pressed="false"] .txt { text-decoration:line-through; color:var(--on-surface-var); }
 .mt575-li .act { flex:none; border:1px solid var(--outline); background:var(--surface-3);
-  color:var(--on-surface); border-radius:var(--r-full); padding:7px 16px; font-size:13px;
+  color:var(--on-surface); border-radius:var(--r-md); padding:7px 16px; font-size:13px;
   font-weight:600; cursor:pointer; line-height:1;
   transition: background var(--dur-short) var(--ease), color var(--dur-short) var(--ease), border-color var(--dur-short) var(--ease); }
 .mt575-li .act:hover { background:var(--surface-hi); border-color:var(--on-surface-var); }
@@ -455,9 +447,12 @@ html:not(.reduce-motion) .exp-overlay.exp-closing.mt575-anim .exp-dialog { anima
   const notify = () => { draw(); drawList(); };
 
   const syncMode = () => {
-    mLit.setAttribute("aria-pressed", curMode === "literal" ? "true" : "false");
-    mRe.setAttribute("aria-pressed", curMode === "regex" ? "true" : "false");
-    input.placeholder = curMode === "regex" ? words().regexHint : words().literalHint;
+    const isLit = curMode === "literal";
+    mLit.classList.toggle("on", isLit);
+    mRe.classList.toggle("on", !isLit);
+    mLit.setAttribute("aria-pressed", isLit ? "true" : "false");
+    mRe.setAttribute("aria-pressed", !isLit ? "true" : "false");
+    input.placeholder = !isLit ? words().regexHint : words().literalHint;
   };
   mLit.addEventListener("click", () => { if (disposed) return; curMode = "literal"; syncMode(); input.focus(); });
   mRe.addEventListener("click", () => { if (disposed) return; curMode = "regex"; syncMode(); input.focus(); });
@@ -479,7 +474,15 @@ html:not(.reduce-motion) .exp-overlay.exp-closing.mt575-anim .exp-dialog { anima
 
   /* ---- 右键菜单（编辑/删除/启停） ---- */
   let menu = null;
-  const closeMenu = () => { if (menu) { const old = menu; menu = null; exitSurface(old, () => old.remove()); } };
+  let menuDir = -6;
+  const closeMenu = () => {
+    if (menu) {
+      const old = menu;
+      const dir = menuDir > 0 ? 4 : -4;
+      menu = null;
+      exitSurface(old, () => old.remove(), dir, { scale: 0.97, duration: 115 });
+    }
+  };
  // 不再直接挂 document（改经 _wireMenuChannel 单例多路复用，见文件头说明）
   _wireMenuChannel();
   const _reg = { root, closeMenu, seen: false };
@@ -501,9 +504,14 @@ html:not(.reduce-motion) .exp-overlay.exp-closing.mt575-anim .exp-dialog { anima
     mk(words().del, () => { config.targets = config.targets.filter((o) => o !== t); save(); notify(); });
     document.body.appendChild(menu);
     const r = menu.getBoundingClientRect();
-    menu.style.left = Math.min(e.clientX, innerWidth - r.width - 8) + "px";
-    menu.style.top = Math.min(e.clientY, innerHeight - r.height - 8) + "px";
-    enterSurface(menu, 4);
+    let nx = e.clientX, ny = e.clientY, flipX = false, flipY = false;
+    if (nx + r.width > innerWidth - 8) { nx = Math.max(8, innerWidth - r.width - 8); flipX = true; }
+    if (ny + r.height > innerHeight - 8) { ny = Math.max(8, innerHeight - r.height - 8); flipY = true; }
+    menu.style.left = nx + "px";
+    menu.style.top = ny + "px";
+    menu.style.transformOrigin = `${flipY ? "bottom" : "top"} ${flipX ? "right" : "left"}`;
+    menuDir = flipY ? 6 : -6;
+    enterSurface(menu, menuDir, { scale: 0.97, duration: 165 });
     menu.addEventListener("contextmenu", (ev) => ev.preventDefault());
     menu.addEventListener("click", (ev) => ev.stopPropagation());
   }
@@ -515,6 +523,7 @@ html:not(.reduce-motion) .exp-overlay.exp-closing.mt575-anim .exp-dialog { anima
       try { await validateTarget(t); if (disposed) return; }
       catch (e) {
         statusEl.textContent = (e && e.code ? e.code + " " : "") + (e && e.message ? e.message : words().invalidRegex);
+        animateFeedback(statusEl);
         const c = box.querySelectorAll(".mt575-chip");
         const idx = config.targets.indexOf(t);
         if (c[idx]) c[idx].setAttribute("aria-invalid", "true");
@@ -702,6 +711,7 @@ html:not(.reduce-motion) .exp-overlay.exp-closing.mt575-anim .exp-dialog { anima
         statusEl.textContent = (e && e.code ? e.code + " " : "") + (e && e.message ? e.message : words().invalidRegex);
         addIn.setAttribute("aria-invalid", "true");
         listStatus.textContent = statusEl.textContent;
+        animateFeedback(listStatus);
       } finally { saving = false; }
     };
     addBtn.addEventListener("click", doAdd);
@@ -736,6 +746,7 @@ html:not(.reduce-motion) .exp-overlay.exp-closing.mt575-anim .exp-dialog { anima
       config.targets.push(t); input.value = ""; statusEl.textContent = ""; save(); notify();
     } catch (e) {
       statusEl.textContent = (e && e.code ? e.code + " " : "") + (e && e.message ? e.message : words().invalidRegex);
+      animateFeedback(statusEl);
       input.setAttribute("aria-invalid", "true");
     } finally { saving = false; }
   }

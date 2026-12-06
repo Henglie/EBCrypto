@@ -657,6 +657,10 @@ function rar2johnRun(text, p = {}) {
 
 register({
   id: "rar2john",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"extract"},
+  tags: ["domain:archive","purpose:extraction","data:bytes"],
   cat: "crack",
   name: "RAR 哈希提取（rar2john）",
   desc: "从 RAR3/RAR5 加密文件提取 hash 串（$RAR3$/$rar5$），输出可直接喂给 john/hashcat。只提取不爆破",

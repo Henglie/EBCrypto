@@ -248,7 +248,15 @@ export function operationActionLabelKey(op, direction, params = {}) {
   const metadata = operationMetadata(op, params);
   const verb = metadata.actions.find(action => action.direction === direction)?.verb;
   if (!verb) return null;
-  return metadata.actionKind === 'proof' && verb === 'verify' ? 'ui.action.verifyProof' : `ui.action.${verb}`;
+  return operationVerbLabelKey(verb, metadata.actionKind);
+}
+
+export function operationVerbLabelKey(verb, actionKind) {
+  if (verb === 'verify') {
+    if (actionKind === 'proof') return 'ui.action.verifyProof';
+    if (actionKind !== 'signature') return 'ui.action.validate';
+  }
+  return `ui.action.${verb}`;
 }
 
 /** A serializable declaration for lazy metadata and external schemas. Mode

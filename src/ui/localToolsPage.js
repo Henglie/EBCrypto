@@ -2,6 +2,7 @@ import { LOCAL_TOOL_CATALOG, LOCAL_TOOLS_SCHEMA, LOCAL_TOOL_MIRRORS } from '../c
 import { bridgeHealth } from '../core/localBridge.js';
 import { icon as iconSvg } from './icons.js';
 import { attachModalLifecycle, closeModalSurface } from './modalLifecycle.js';
+import { enterSurface, animateFeedback } from './expressiveMotion.js';
 
 export const LOCAL_TOOLS_TEXT = {
   title: ['本机环境工具管理', 'Local environment tools'],
@@ -145,27 +146,34 @@ export function renderLocalToolsPage(host, options = {}) {
     if (!values.length) select.append(el('option', { value: '' }, text('none')));
     select.value = selected || ''; select.disabled = !values.length;
   }
+  function setStatus(msg, state) {
+    if (state !== undefined) status.dataset.state = state;
+    if (status.textContent !== msg) {
+      status.textContent = msg;
+      if (msg) animateFeedback(status);
+    }
+  }
   async function detect(force = false) {
-    const token = ++sequence; refresh.disabled = true; status.textContent = text('checking'); status.dataset.state = 'busy';
+    const token = ++sequence; refresh.disabled = true; setStatus(text('checking'), 'busy');
     try {
       if (!options.request && !data) { const health = await bridgeHealth(); if (!health.ok) throw new Error(text('static')); }
       const result = await call('detect', { refresh: force, ...(python.value ? { pythonId: python.value } : {}), ...(node.value ? { nodeId: node.value } : {}), ...(scope.value ? { npmScope: scope.value } : {}) });
-      if (dead || token !== sequence) return; data = result; status.textContent = text('connected'); status.dataset.state = 'ok';
+      if (dead || token !== sequence) return; data = result; setStatus(text('connected'), 'ok');
     } catch (error) {
-      if (!dead && token === sequence) { data = null; status.dataset.state = 'error'; status.textContent = `${text('static')} ${error.message === text('static') ? '' : error.message}`.trim(); }
+      if (!dead && token === sequence) { data = null; setStatus(`${text('static')} ${error.message === text('static') ? '' : error.message}`.trim(), 'error'); }
     } finally {
       if (!dead && token === sequence) {
         refresh.disabled = false;
         setOptions(python, data?.interpreters?.map(value => [value.id, `${value.default ? text('default') + ' · ' : ''}${value.version} · ${value.path}`]) || [], data?.selected?.pythonId);
         setOptions(node, data?.nodes?.map(value => [value.id, value.path]) || [], data?.selected?.nodeId);
         setOptions(scope, data?.npmScopes?.map(value => [value.id, `${value.id === 'managed' ? text('managed') : text('readonly')} · ${value.path}`]) || [['managed', text('managed')]], data?.selected?.npmScope || 'managed');
-        renderCards();
+        renderCards(true);
       }
     }
   }
   async function copyText(value) {
-    try { await navigator.clipboard.writeText(value); status.textContent = text('copied'); status.dataset.state = 'ok'; }
-    catch { status.textContent = text('copyFailed'); status.dataset.state = 'error'; }
+    try { await navigator.clipboard.writeText(value); setStatus(text('copied'), 'ok'); }
+    catch { setStatus(text('copyFailed'), 'error'); }
   }
   function targetArgs(item) {
     return item.kind === 'pip'
@@ -233,14 +241,18 @@ export function renderLocalToolsPage(host, options = {}) {
     }
     return '';
   }
-  function renderCards() {
+  function renderCards(animate = false) {
     const query = search.value.trim().toLocaleLowerCase();
     const order = ['runtime', 'crypto', 'math', 'general']; const levels = { common: 0, intermediate: 1 };
     const list = LOCAL_TOOL_CATALOG.filter(item => (category.value === 'all' || category.value === item.category) && (level.value === 'anyLevel' || level.value === item.level) && [item.name, item.package, ...item.modules, item.purpose, item.purposeEn].join(' ').toLocaleLowerCase().includes(query))
       .sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category) || (levels[a.level] ?? 9) - (levels[b.level] ?? 9) || a.name.localeCompare(b.name));
     resultCount.textContent = `${list.length} / ${LOCAL_TOOL_CATALOG.length} ${localLabel('count')}`;
     grid.replaceChildren();
-    if (!list.length) { grid.append(el('p', { class: 'lt-empty' }, text('noMatches'))); return; }
+    if (!list.length) {
+      grid.append(el('p', { class: 'lt-empty' }, text('noMatches')));
+      if (animate) enterSurface(grid, 5, { duration: 155 });
+      return;
+    }
     let current = null;
     for (const item of list) {
       if (!current || current.id !== item.category) {
@@ -282,8 +294,10 @@ export function renderLocalToolsPage(host, options = {}) {
         installable ? el('details', { class: 'lt-command-details' }, el('summary', {}, icon('terminal'), el('span', {}, localLabel('installCommand'))), commandBlock) : null);
       current.body.append(card); current.count.textContent = `${current.total} ${localLabel('count')}`;
     }
+    if (animate) enterSurface(grid, 6, { duration: 165 });
   }
-  for (const fieldNode of [search, category, level]) fieldNode.addEventListener(fieldNode === search ? 'input' : 'change', renderCards);
+  search.addEventListener('input', () => renderCards(false));
+  for (const fieldNode of [category, level]) fieldNode.addEventListener('change', () => renderCards(true));
   for (const fieldNode of [python, node, scope]) fieldNode.addEventListener('change', () => detect(true));
   const observer = new MutationObserver(() => { if (!root.isConnected) root.dispose(); }); observer.observe(host, { childList: true });
   root.dispose = () => { dead = true; sequence++; controllers.forEach(value => value.abort()); observer.disconnect(); };

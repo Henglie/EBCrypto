@@ -92,14 +92,14 @@ function ensureStyles() {
 .ra-row { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:6px;
   font-size:13px; line-height:1.35; min-width:0; }
 .ra-kind, .ra-host { display:inline-flex; align-items:center; gap:4px; min-width:0; max-width:100%;
-  padding:2px 8px; border-radius:999px; border:1px solid var(--outline-var, rgba(128,128,128,.3));
+  padding:2px 8px; border-radius:var(--r-xs, 4px); border:1px solid var(--outline-var, rgba(128,128,128,.3));
   background:var(--surface-3, rgba(128,128,128,.1)); color:var(--on-surface-var, #555); }
 .ra-kind { font-weight:600; }
 .ra-host { color:var(--on-surface, #111); font-weight:600; overflow-wrap:anywhere; word-break:break-word; }
 .ra-ico { display:inline-flex; width:1em; height:1em; flex:none; }
 .ra-ico svg { width:1em; height:1em; display:block; }
 .ra-btn { display:inline-flex; align-items:center; gap:4px; min-width:0; max-width:100%;
-  padding:3px 9px; border-radius:999px; border:1px solid var(--outline, rgba(128,128,128,.5));
+  padding:3px 9px; border-radius:var(--r-sm, 6px); border:1px solid var(--outline, rgba(128,128,128,.5));
   background:var(--surface-2, #fff); color:var(--on-surface, #111);
   font:inherit; font-size:12.5px; line-height:1.3; cursor:pointer; }
 .ra-btn:hover { background:var(--surface-hi, rgba(128,128,128,.15)); }

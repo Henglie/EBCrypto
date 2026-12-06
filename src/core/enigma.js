@@ -211,6 +211,10 @@ function enigmaProcess(text, params = {}) {
 // ============================================================
 register({
   id: "enigma",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"],
   cat: "classic",
   name: "Enigma 恩尼格玛机",
   desc: "德军 Enigma I 三转子密码机（转子 I-V + 反射器 B/C + 环设置 + 插线板，自反）",

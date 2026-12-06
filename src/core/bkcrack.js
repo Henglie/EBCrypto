@@ -444,6 +444,11 @@ async function bkcrackRun(text, p) {
 // ============================================================
 register({
   id: "bkcrackAttack",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  actionModes: [{"when":{"mode":"recover"},"actionKind":"attack","verbs":{"run":"attack"}},{"when":{"mode":"decrypt"},"actionKind":"attack","verbs":{"run":"attack"}},{"when":{"mode":"decryptKeys"},"actionKind":"cipher","verbs":{"run":"decrypt"}},{"when":{"mode":"recoverPassword"},"actionKind":"attack","verbs":{"run":"recover"}}],
+  tags: ["domain:archive","purpose:recovery","data:bytes"],
   cat: "crack",
   name: "ZipCrypto 已知明文攻击 (bkcrack)",
   desc: "ZIP 传统 ZipCrypto 加密的杀手锏（开源工具 bkcrack 的本地 WASM 封装，代码来源 kimci86/bkcrack，https://github.com/kimci86/bkcrack）：给出某条目 ≥12 字节连续已知明文，恢复内部密钥态并解密全档，无视密码长度（非 AES）。四种模式：明文攻击求密钥 / 攻击+解密 / 已知密钥态解密（-k）/ 已知密钥态暴力恢复密码（-k -r）。放置 public/wasm/bkcrack.js 后启用，wasm 缺失自动降级。⚠ CPU 密集，数秒~几十分钟、峰值内存 300-500MB。并行线程默认 1（浏览器 wasm 多线程实测更慢；可按机器调高）。",

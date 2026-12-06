@@ -25,8 +25,10 @@ const PROTECTED_FILES = [
   "zucAead.js",
   "zucAeadOps.js",
   "sm2.js",
+  "sm2CoopAndZe.js",
   "pairing.js",
   "sm9ops.js",
+  "sm9Ext.js",
 ];
 
 const files = PROTECTED_FILES.map((rel) => {

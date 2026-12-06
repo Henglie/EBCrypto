@@ -239,7 +239,11 @@ function stemBranchOpDecode(text, p) {
 }
 
 register({
-  id: "stemBranch", cat: "cn", name: "天干地支",
+  id: "stemBranch",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:number"], cat: "cn", name: "天干地支",
   desc: "六十甲子编码（mode 切 base60 大整数 / era 编号映射；era 兼容参考实现错别字字典并自动检测）",
   params: [
     { key: "mode", label: "模式", type: "select", default: "auto",
@@ -258,7 +262,11 @@ register({
 });
 
 register({
-  id: "baiJiaXing", cat: "cn", name: "百家姓", desc: "汉字 ↔ base64 字符映射（赵钱孙李…）",
+  id: "baiJiaXing",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "cn", name: "百家姓", desc: "汉字 ↔ base64 字符映射（赵钱孙李…）",
   encode: baiJiaXingEncode, decode: baiJiaXingDecode,
   detect: (t) => {
     const chars = t.replace(/\s/g, "");
@@ -268,7 +276,11 @@ register({
 });
 
 register({
-  id: "element", cat: "cn", name: "元素周期表", desc: "元素符号 ↔ 序号 ↔ 字符（H=1…Og=118）",
+  id: "element",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "cn", name: "元素周期表", desc: "元素符号 ↔ 序号 ↔ 字符（H=1…Og=118）",
   encode: elementEncode, decode: elementDecode,
   detect: (t) => {
     const tokens = t.trim().split(/\s+/).filter(Boolean);
@@ -278,7 +290,11 @@ register({
 });
 
 register({
-  id: "foyu", cat: "cn", name: "佛曰", desc: "keyfc 与佛论禅 V1：UTF-16LE + 固定密钥 AES-256-CBC + 咒字映射；不支持如是我闻V2及旧自创方言",
+  id: "foyu",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:obfuscation","data:text"], cat: "cn", name: "佛曰", desc: "keyfc 与佛论禅 V1：UTF-16LE + 固定密钥 AES-256-CBC + 咒字映射；不支持如是我闻V2及旧自创方言",
   encode: foyuEncode, decode: foyuDecode,
   detect: (t) => (t.trim().startsWith("佛曰：") || t.trim().startsWith("佛曰:") ? 0.7 : 0),
 });

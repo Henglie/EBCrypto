@@ -123,7 +123,11 @@ function novelDecode(text) {
 }
 
 register({
-  id: "imageMerge", cat: "image", name: "图片横/纵/方形合并",
+  id: "imageMerge",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:analysis","data:image"], cat: "image", name: "图片横/纵/方形合并",
   desc: "逐行粘贴多张 PNG，横向接成一条 / 纵向接成一列 / 方形两种排布各出一张（V8 image_basic.py images_merge_x/y/xy）；按 max 宽高步进，输出 PNG 下载产物。",
   params: [
     { key: "mode", label: "合并方式", type: "select", default: "x", options: [
@@ -134,7 +138,12 @@ register({
 });
 
 register({
-  id: "novelInImage", cat: "image", name: "Novel_In_Image 文字↔图片",
+  id: "novelInImage",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"embed"},
+  actionModes: [{"when":{"dir":"dec"},"verbs":{"run":"extract"}}],
+  tags: ["domain:steganography","data:image"], cat: "image", name: "Novel_In_Image 文字↔图片",
   desc: "每像素存 1 字符：R=0、G=ord>>8、B=ord&255，全黑像素为终止符（V8 image_data.py image_to_novel/novel_to_image）；PNG 双向。",
   params: [
     { key: "dir", label: "方向", type: "select", default: "enc", options: [
@@ -183,7 +192,11 @@ function nearestExtractRun(text, p) {
 }
 
 register({
-  id: "nearestExtract", cat: "image", name: "近邻法图片隐写提取",
+  id: "nearestExtract",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:analysis","data:image"], cat: "image", name: "近邻法图片隐写提取",
   desc: "最近邻降采样到 N%（key=10 或 0.1 表示 10%，留空出 10%~50% 五张），让「隔 N 像素藏的小图」显现；采样索引 floor(i*step+step/2) 等价 PIL resize(NEAREST)，纯 JS PNG。",
   params: [
     { key: "scale", label: "缩小比例（10=10%，留空出五张）", type: "text", default: "" },

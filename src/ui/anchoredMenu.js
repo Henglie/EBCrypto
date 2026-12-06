@@ -5,7 +5,7 @@ let sequence = 0;
 /** A menu owns its presentation and focus; item callbacks own application values.
  * Portaling the surface keeps it outside segmented/scroll-container clipping. */
 export function attachAnchoredMenu(trigger, menu) {
-  let expanded = false, frame = 0, disposed = false;
+  let expanded = false, frame = 0, disposed = false, openUp = false;
   menu.id ||= `control-menu-${++sequence}`;
   menu.hidden = true;
   menu.setAttribute('role', 'menu');
@@ -23,12 +23,14 @@ export function attachAnchoredMenu(trigger, menu) {
     menu.dir = getComputedStyle(trigger).direction;
     const below = innerHeight - anchor.bottom - 12, above = anchor.top - 12;
     const up = below < Math.min(menu.scrollHeight, 180) && above > below;
+    openUp = up;
     menu.style.maxHeight = `${Math.max(44, up ? above : below)}px`;
     menu.style.maxWidth = `${Math.max(0, innerWidth - 16)}px`;
     const box = menu.getBoundingClientRect();
     const left = menu.dir === 'rtl' ? anchor.left : anchor.right - box.width;
     menu.style.left = `${Math.max(8, Math.min(innerWidth - box.width - 8, left))}px`;
     menu.style.top = `${Math.max(8, up ? anchor.top - box.height - 4 : anchor.bottom + 4)}px`;
+    menu.style.transformOrigin = `${up ? 'bottom' : 'top'} ${menu.dir === 'rtl' ? 'left' : 'right'}`;
   }
   const schedule = event => {
     if (event && menu.contains(event.target)) return;
@@ -59,7 +61,7 @@ export function attachAnchoredMenu(trigger, menu) {
     if (!menu.isConnected) document.body.append(menu);
     position();
     if (!expanded) return;
-    enterSurface(menu, 6);
+    enterSurface(menu, openUp ? 6 : -6, { scale: 0.97, duration: 170 });
     if (!wasExpanded) listen(true);
     const choices = items();
     for (const item of choices) item.tabIndex = -1;
@@ -71,7 +73,7 @@ export function attachAnchoredMenu(trigger, menu) {
     expanded = false;
     trigger.setAttribute('aria-expanded', 'false');
     listen(false);
-    exitSurface(menu, () => { menu.hidden = true; menu.remove(); });
+    exitSurface(menu, () => { menu.hidden = true; menu.remove(); }, openUp ? 4 : -4, { scale: 0.97, duration: 120 });
     if (restoreFocus && trigger.isConnected && !trigger.disabled) trigger.focus({ preventScroll: true });
   }
   const toggle = event => { event.stopPropagation(); expanded ? close() : open(); };

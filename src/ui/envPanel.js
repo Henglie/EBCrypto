@@ -28,6 +28,15 @@ import { enterSurface, exitSurface } from './expressiveMotion.js';
 import { renderRandSecureSection } from "./randSecurePanel.js";
 // 仅用于全局 pack-miss 提示（离线包缺失时告知用户）；离线包管理 UI 已迁至扩展面板。
 import { PACKS } from "../core/offlinePacks.js";
+// 可选字库平面状态（纯视觉增强包，缺失时平静展示系统字体回退并保留重试入口）。
+import {
+  allFontStatus,
+  contentFontStatus,
+  isFontPackUnavailable,
+  loadFontPlane,
+  onFontStatusChange,
+  humanSize,
+} from "./fontLoader.js";
 
 const ACCENT_KEY = "ebctf.accent";  // 与 main.js 一致，仅读取判当前选中态
 
@@ -97,6 +106,31 @@ const _ZH = {
   "ui.env.resetConfirmBody": "将清除 Cookie、缓存与全部本地数据（自定义实现 / 方案 / 设置都会消失），随后强制刷新。此操作不可撤销。",
   "ui.env.resetConfirmOk": "确认重置",
   "ui.env.resetCancel": "取消",
+  // ---- 可选字库状态（移除 public/fonts/ 时平静回退系统字体，保留重试入口）----
+  "ui.env.fontsTitle": "可选字库（天珩全字库）",
+  "ui.env.fontsNote": "纯视觉增强包，可完整移除而不影响后端计算、极简模式与 SVG 图标。",
+  "ui.env.fontSubset": "首屏子集",
+  "ui.env.fontUnavailable": "未安装（已回退系统字体）",
+  "ui.env.fontError": "加载异常（已回退系统字体）",
+  "ui.env.fontIdle": "按需加载",
+  "ui.env.fontLoaded": "已加载",
+  "ui.env.fontLoading": "加载中…",
+  "ui.env.fontLoad": "加载",
+  "ui.env.fontRetry": "重试",
+};
+const _EN = {
+  "ui.env.localToolsTitle": "Local environment tools",
+  "ui.env.localToolsHint": "Inspect Python / npm libraries, runtimes, versions, installation commands and logs",
+  "ui.env.fontsTitle": "Optional Font Pack (Tianheng)",
+  "ui.env.fontsNote": "Optional visual pack; safe to remove without affecting core calculation, minimal UI, or SVG icons.",
+  "ui.env.fontSubset": "First-paint subset",
+  "ui.env.fontUnavailable": "Not bundled (system font)",
+  "ui.env.fontError": "Load failed (system font)",
+  "ui.env.fontIdle": "On demand",
+  "ui.env.fontLoaded": "Loaded",
+  "ui.env.fontLoading": "Loading…",
+  "ui.env.fontLoad": "Load",
+  "ui.env.fontRetry": "Retry",
 };
 function t(key, ...a) {
   try {
@@ -105,11 +139,7 @@ function t(key, ...a) {
       if (v && v !== key) return v;
     }
   } catch { /* 回退 */ }
-  const localToolsEn = {
-    "ui.env.localToolsTitle": "Local environment tools",
-    "ui.env.localToolsHint": "Inspect Python / npm libraries, runtimes, versions, installation commands and logs",
-  };
-  let s = (!isCnBaseLocale() && localToolsEn[key]) || _ZH[key] || key;
+  let s = (!isCnBaseLocale() && _EN[key]) || _ZH[key] || key;
   for (let i = 0; i < a.length; i++) s = s.replace("{" + i + "}", String(a[i]));
   return s;
 }
@@ -161,6 +191,7 @@ async function detectEnvironment() {
 let _panel = null;
 let _detecting = false;
 let _offDocClick = null;   // 点外关闭监听（性能审计 M3：所有关闭路径统一自摘，防随开合次数累积）
+let _offFont = null;       // 字库状态订阅（关闭面板时摘除）
 let _positionAnchor = null;
 const repositionPanel = () => { if (_positionAnchor) positionPanel(_positionAnchor); };
 
@@ -200,7 +231,8 @@ export function openEnvPanel(anchor) {
   window.visualViewport?.addEventListener("resize", repositionPanel);
   window.visualViewport?.addEventListener("scroll", repositionPanel);
  // 首次渲染：检测中态
-  _panel.append(renderPanelContent({ mode: "detecting" }));
+  if (_offFont) { _offFont(); _offFont = null; }
+  _panel.append(renderPanelContent({ mode: "detecting" }, (off) => { _offFont = off; }));
   enterSurface(_panel, -4);
   // 触发懒检测
   runDetect();
@@ -231,6 +263,7 @@ export function closeEnvPanel() {
   window.visualViewport?.removeEventListener("scroll", repositionPanel);
   _positionAnchor = null;
   if (_offDocClick) { document.removeEventListener("click", _offDocClick); _offDocClick = null; }
+  if (_offFont) { _offFont(); _offFont = null; }
   if (_panel) { const closing = _panel; _panel = null; exitSurface(closing, () => closing.remove()); }
   _detecting = false;
 }
@@ -239,9 +272,10 @@ export function closeEnvPanel() {
 export function renderEnvPanel(container) {
   const host = container || document.getElementById("envHost");
   if (!host) return null;
+  if (typeof host._offEnvFont === "function") { host._offEnvFont(); host._offEnvFont = null; }
   host.innerHTML = "";
   const root = el("div", { class: "env-panel env-panel-inline" });
-  root.append(renderPanelContent({ mode: "detecting" }));
+  root.append(renderPanelContent({ mode: "detecting" }, (off) => { host._offEnvFont = off; }));
   host.append(root);
   runDetect(root);
   return root;
@@ -281,7 +315,7 @@ async function runDetect(root) {
 }
 
 // ---- 面板内容拼装 ----
-function renderPanelContent(state) {
+function renderPanelContent(state, registerFontOff) {
   const wrap = el("div", { class: "env-panel-inner" });
  // 头：标题 + 隐私声明 + 刷新按钮
   wrap.append(
@@ -307,6 +341,8 @@ function renderPanelContent(state) {
       location.hash = "#/plugins";
     } }, msym("hub"), t("ui.env.mcpTitle")),
     el("div", { class: "env-mode-note" }, t("ui.env.mcpHint"))));
+ // 可选字库状态区（移除 public/fonts/ 时平静展示系统字体回退，保留重试入口）
+  wrap.append(renderFontSection(registerFontOff));
  // 增强随机安全区（全局随机源档位 + 配置 + 服务器测试连接）
   wrap.append(renderRandSecureSection());
   // 昼夜切换区（与强调色同属「外观」，放一起）
@@ -328,6 +364,102 @@ function renderPanelContent(state) {
  // 一键重置区（危险操作，面板底部，产品负责人 2026-08-26 需求）
   wrap.append(renderResetSection());
   return wrap;
+}
+
+// ---- 可选字库状态区（Font-Zero 优雅回退 + 恢复后可重试）----
+function renderFontSection(registerOff) {
+  const sec = el("div", { class: "env-section env-font-box", "data-role": "env-font-section" });
+  sec.append(
+    el("div", { class: "env-section-title" }, msym("font_download"), t("ui.env.fontsTitle")),
+    el("div", { class: "env-mode-note" }, t("ui.env.fontsNote")),
+  );
+  const isCn = isCnBaseLocale();
+  const subsetDesc = el("div", { class: "env-font-desc" });
+  const subsetTag = el("span", { class: "env-font-tag", role: "status", "aria-atomic": "true" });
+  const subsetRow = el("div", { class: "env-font-row subset", "data-plane": "subset" },
+    el("div", { class: "env-font-info" },
+      el("div", { class: "env-font-label" }, t("ui.env.fontSubset"), el("span", { class: "env-font-size" }, "1.5 MB")),
+      subsetDesc),
+    subsetTag);
+  sec.append(subsetRow);
+
+  const rows = new Map();
+  const paint = () => {
+    const planes = allFontStatus();
+    const subSt = contentFontStatus();
+    const packMissing = isFontPackUnavailable()
+      || (subSt === "unavailable" && planes.every((p) => p.status !== "loaded"));
+    subsetRow.dataset.state = packMissing ? "unavailable" : subSt;
+    subsetTag.className = "env-font-tag" + (subSt === "loaded" ? " loaded" : "");
+    subsetTag.textContent = subSt === "loaded"
+      ? t("ui.env.fontLoaded")
+      : subSt === "loading"
+        ? t("ui.env.fontLoading")
+        : packMissing
+          ? t("ui.env.fontUnavailable")
+          : t("ui.env.fontIdle");
+    subsetDesc.textContent = packMissing
+      ? t("ui.env.fontUnavailable")
+      : (isCn ? "常用字 + 全部 CTF 编码表生僻字（缺包时自动回退系统字体）" : "Common glyphs & CTF tables (falls back to system font if absent)");
+
+    for (const p of planes) {
+      const st = p.status;
+      let view = rows.get(p.id);
+      if (!view) {
+        const desc = el("div", { class: "env-font-desc" });
+        const btn = el("button", {
+          type: "button",
+          class: "env-font-btn",
+          "data-action": "env-font-load",
+          "data-plane": p.id,
+        });
+        const row = el("div", { class: "env-font-row", "data-plane": p.id },
+          el("div", { class: "env-font-info" },
+            el("div", { class: "env-font-label" },
+              isCn ? p.label : p.labelEn,
+              el("span", { class: "env-font-size" }, humanSize(p.bytes))),
+            desc),
+          btn);
+        btn.addEventListener("click", () => {
+          const hadFocus = btn === document.activeElement;
+          loadFontPlane(p.id).finally(() => {
+            if (hadFocus && btn.isConnected && !btn.disabled && document.activeElement === document.body) {
+              btn.focus({ preventScroll: true });
+            }
+          });
+        });
+        view = { row, desc, btn };
+        rows.set(p.id, view);
+        sec.append(row);
+      }
+      view.row.dataset.state = st;
+      view.desc.textContent = st === "unavailable"
+        ? t("ui.env.fontUnavailable")
+        : st === "error"
+          ? t("ui.env.fontError")
+          : (isCn ? p.desc : p.descEn);
+      view.btn.disabled = st === "loaded" || st === "loading";
+      view.btn.classList.toggle("loaded", st === "loaded");
+      // "unavailable" 表示可选字库未随包安装，保持平静中性按钮，不触发红色报错恐慌
+      view.btn.classList.toggle("error", st === "error");
+      view.btn.setAttribute("aria-busy", String(st === "loading"));
+      view.btn.textContent = st === "loaded"
+        ? t("ui.env.fontLoaded")
+        : st === "loading"
+          ? t("ui.env.fontLoading")
+          : (st === "unavailable" || st === "error")
+            ? t("ui.env.fontRetry")
+            : t("ui.env.fontLoad");
+    }
+  };
+  paint();
+  let off = null;
+  off = onFontStatusChange(() => {
+    if (!sec.isConnected) { off?.(); return; }
+    paint();
+  });
+  if (typeof registerOff === "function") registerOff(off);
+  return sec;
 }
 
 // ---- 一键重置（危险区）：醒目红按钮 + M3 二次确认弹窗 → 清数据 + 强刷 ----
@@ -550,6 +682,19 @@ function renderThemeSection() {
       el("span", { class: "env-motion-label" }, t("ui.env.reduceMotion")),
       el("span", { class: "env-motion-note", id: "envReduceMotionNote" }, t("ui.env.reduceMotionNote"))),
     el("span", { class: "switch" }, reduced, el("span", { class: "track" }), el("span", { class: "knob" }))));
+  const minimalLink = el("a", {
+    class: "env-accent-reset env-minimal-switch",
+    id: "envMinimalUiLink",
+    href: "minimal.html" + (typeof location !== "undefined" ? (location.hash || "#/home") : "#/home"),
+    title: isCnBaseLocale()
+      ? "切换到纯浏览器原生控件、无背景、无主题、零字体依赖的极简原生界面（保留当前页面）"
+      : "Switch to zero-theme native browser controls UI (preserves current route)",
+  }, msym("terminal"), el("span", {}, isCnBaseLocale() ? "切换到极简原生 UI（无主题 · 纯原生控件）" : "Switch to Minimal Native UI"));
+  sec.append(el("div", { class: "env-minimal-setting" },
+    minimalLink,
+    el("div", { class: "env-accent-note" }, isCnBaseLocale()
+      ? "独立调用无头引擎，零 UI 框架、零主题背景、零字体依赖；不改动当前顶栏按钮。"
+      : "Runs directly on the headless engine with native HTML controls and zero theme/font dependencies.")));
   return sec;
 }
 

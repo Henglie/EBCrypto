@@ -101,6 +101,11 @@ const GROUPS = [
     anchors: ["取证", "流量", "数据包", "pcap", "forensic", "traffic"],
     words: ["取证", "流量", "流量分析", "数据包", "抓包", "包分析", "取證", "數據包", "pcap", "forensic", "traffic"],
   },
+  {
+    key: "tryAll",
+    anchors: ["尝试所有", "一键尝试", "try-all", "try all", "cryptotryall"],
+    words: ["尝试所有", "一键尝试", "一把梭", "密码试解", "嘗試所有", "一鍵嘗試", "try-all", "try all", "tryall", "cryptotryall"],
+  },
 ];
 
 const WORD_INDEX = new Map();

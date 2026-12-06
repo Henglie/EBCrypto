@@ -1,12 +1,19 @@
-import { CATEGORIES, FAMILY_NAMES, opsByCat } from "../core/registry.js";
+import { CATEGORIES, FAMILY_NAMES, opsByCat, getOp } from "../core/registry.js";
 import { t, isCnBaseLocale } from "../i18n/index.js";
 import { icon } from "./icons.js";
 import { eduContentReady, eduAliasesSync } from "../core/eduContent.defer.js";
 import { synonymsOf } from "./searchSynonyms.js";
-import { setDisclosure } from './expressiveMotion.js';
+import { setDisclosure, enterSurface, animateFeedback } from './expressiveMotion.js';
 import { operationTagItems, splitTagQuery, matchesTagQuery, renderOperationTags } from './operationTags.js';
 
-const HIDDEN_OP_IDS = new Set(["cryptoTryAll"]);
+const HIDDEN_OP_IDS = new Set();
+// Cross-list practical attack operations held in `teaching` under domain categories
+// without mutating `op.cat`, keeping operation_metadata_check parity intact.
+const CROSS_LISTED_BY_CAT = {
+  crypto: ["gcmForbidden", "pbeAesBrute", "rainbowQuery", "eccSubgroupAttack"],
+  crack: ["gcmForbidden", "jwtCrack", "pbeAesBrute", "rainbowQuery"],
+  modern: ["jwtCrack"],
+};
 // Leave room for style/layout and first-frame corner drawing after each batch.
 const CARD_CHUNK = 40;
 
@@ -122,7 +129,30 @@ function buildGroups() {
         famLabel,
         ...aka,
       ].join("\u0001"));
-      rows.push({ op, name, desc, catName, famName, famLabel, hay, tags: operationTagItems(op) });
+      rows.push({ op, name, desc, catName, famName, famLabel, hay, tags: operationTagItems(op), crossListed: false });
+    }
+    const existingIds = new Set(rows.map((r) => r.op.id));
+    for (const xrefId of CROSS_LISTED_BY_CAT[cat.id] || []) {
+      if (existingIds.has(xrefId)) continue;
+      const op = getOp(xrefId);
+      if (!isVisibleOp(op)) continue;
+      const name = nameOf(op);
+      const desc = descOf(op);
+      const aka = Array.isArray(aliases[op.id]) ? aliases[op.id] : [];
+      const famName = familyNameOf(op);
+      const famLabel = familyLabelOf(op);
+      const hay = norm([
+        name,
+        op.id,
+        desc,
+        op.cat,
+        catName,
+        famName,
+        famLabel,
+        ...aka,
+      ].join("\u0001"));
+      rows.push({ op, name, desc, catName, famName, famLabel, hay, tags: operationTagItems(op), crossListed: true });
+      existingIds.add(xrefId);
     }
     if (rows.length) groups.push({ id: cat.id, name: catName, rows });
   }
@@ -167,6 +197,9 @@ function makeCard(row) {
   );
   if (op.requiresBridge) {
     head.append(el("span", { class: "allops-badge allops-badge-exe", text: "EXE" }));
+  }
+  if (row.crossListed) {
+    head.append(el("span", { class: "allops-badge", text: lt("ui.allops.crossListed", "关联入口", "Cross-listed") }));
   }
   if (op.family) {
     const fam = el("span", {
@@ -273,8 +306,13 @@ export function renderAllOpsView(host, options = {}) {
   host.append(page);
 
   const refreshCount = (matched, total) => {
-    count.textContent = fmt(countTemplate, matched, total);
+    const next = fmt(countTemplate, matched, total);
+    if (count.textContent !== next) {
+      count.textContent = next;
+      if (filterRuns > 0) animateFeedback(count);
+    }
   };
+  let filterRuns = 0;
   let sections = [];
   const refreshBulk = () => {
     collapseAll.disabled = !sections.some(section => !section.node.classList.contains("is-collapsed"));
@@ -330,7 +368,7 @@ export function renderAllOpsView(host, options = {}) {
         "aria-expanded": String(!collapsed),
         "aria-controls": gridId,
       },
-        makeIcon(collapsed ? "chevron_right" : "expand_more", "allops-caret"),
+        makeIcon("chevron_right", "allops-caret"),
         el("span", { class: "allops-section-name", text: group.name }),
         el("span", { class: "allops-section-count", text: String(group.rows.length) }),
       );
@@ -341,8 +379,6 @@ export function renderAllOpsView(host, options = {}) {
         setDisclosure(grid, !next);
         header.setAttribute("aria-expanded", String(!next));
         header.setAttribute("aria-label", (next ? expandLabel : collapseLabel) + " · " + group.name);
-        const caret = header.querySelector(".allops-caret");
-        if (caret) caret.innerHTML = icon(next ? "chevron_right" : "expand_more");
         const collapsedSet = query ? _searchCollapsed : _collapsed;
         if (next) collapsedSet.add(group.id);
         else collapsedSet.delete(group.id);
@@ -356,6 +392,7 @@ export function renderAllOpsView(host, options = {}) {
       queue.push({ grid, rows: group.rows });
     }
     body.append(fragment);
+    if (filterRuns++ > 0) enterSurface(body, 6, { duration: 155 });
     refreshBulk();
 
     let queueIndex = 0;

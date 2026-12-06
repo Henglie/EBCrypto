@@ -7,11 +7,11 @@ export default {
   chacha20Poly1305: {
     what: "The RFC 8439 AEAD (authenticated encryption with associated data): ChaCha20 encrypts, Poly1305 authenticates. TLS 1.3, WireGuard and QUIC use it; a key+nonce pair must never encrypt two messages.",
     principle:
-      "ChaCha20 arranges a 32-byte key, 12-byte nonce and 32-bit block counter into a state matrix, runs 20 rounds and produces a 64-byte keystream block; the counter starts at 1, and $C = P \\oplus KS$.\n\nThe one-time Poly1305 key $otk$ is the first 32 bytes of block 0; Poly1305 authenticates `AAD ‖ pad16(AAD) ‖ C ‖ pad16(C) ‖ le64(|AAD|) ‖ le64(|C|)` into a 16-byte tag. Decryption must verify the tag before returning plaintext.",
+      "ChaCha20 arranges a 32-byte key, 12-byte nonce and 32-bit block counter into a state matrix, runs 20 rounds and produces a 64-byte keystream block; the counter starts at 1, and $C = P \\oplus \\mathrm{KS}$.\n\nThe one-time Poly1305 key $\\mathrm{otk}$ is the first 32 bytes of block 0; Poly1305 authenticates `AAD ‖ pad16(AAD) ‖ C ‖ pad16(C) ‖ le64(|AAD|) ‖ le64(|C|)` into a 16-byte tag. Decryption must verify the tag before returning plaintext.",
     usage:
       "Encrypt: fill `key` (32B hex), `nonce` (12B hex), `aad` (hex, optional), choose text/hex input, and get `ciphertext‖16B tag` as hex.\n\nDecrypt: paste `ciphertext‖tag`, or provide the 16B tag separately; a bad tag fails immediately.",
     examples: [
-      { in: "hello", param: "key=000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f, nonce=000102030405060708090a0b, aad=empty, inputMode=text", out: "e19e646c46f5939695c670586d63a69f58c41396dd", desc: "10B ciphertext + 16B tag; flipping any bit makes decryption fail" },
+      { in: "hello", param: "key=000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f, nonce=000102030405060708090a0b, aad=empty, inputMode=text", out: "e19e646c46f5939695c670586d63a69f58c41396dd", desc: "5B ciphertext + 16B tag; flipping any bit makes decryption fail" },
       { in: "e19e646c46f5939695c670586d63a69f58c41396dd", param: "same key/nonce, aad=empty", out: "hello", desc: "Reverse direction" },
     ],
     tips: [
@@ -29,7 +29,7 @@ export default {
   poly1305: {
     what: "Poly1305 is Bernstein's one-time message authentication code, producing a 16-byte tag. It authenticates but does not encrypt; inside ChaCha20-Poly1305 it seals the ciphertext.",
     principle:
-      "The 32-byte one-time key splits into r (first 16 bytes, clamped) and s (last 16 bytes). The message is split into 16-byte blocks, each padded with a 1 bit and read as a little-endian integer, then iterated over the prime $p = 2^{130}-5$: $acc \\leftarrow ((acc + m_i) \\cdot r) \\bmod p$; finally $tag = (acc + s) \\bmod 2^{128}$.",
+      "The 32-byte one-time key splits into r (first 16 bytes, clamped) and s (last 16 bytes). The message is split into 16-byte blocks, each padded with a 1 bit and read as a little-endian integer, then iterated over the prime $p = 2^{130}-5$: $\\mathrm{acc} \\leftarrow ((\\mathrm{acc} + m_i) \\cdot r) \\bmod p$; finally $\\mathrm{tag} = (\\mathrm{acc} + s) \\bmod 2^{128}$.",
     usage: "Fill `key` (32B hex), enter the message, choose text/hex input, and get a 16-byte tag in hex. MAC only; there is no inverse.",
     examples: [
       { in: "Cryptographic Forum Research Group", param: "key=85d6be7857556d337f4452fe42d506a80103808afb0db2fd4abff6af4149f51b, inputMode=text", out: "a8061dc1305136c6c22b8baf0c0127a9", desc: "RFC 8439 §2.5.2 official vector" },
@@ -68,7 +68,7 @@ export default {
   aeadNonceReuse: {
     what: "Shows what happens when ChaCha20-Poly1305 encrypts two messages with the same key+nonce: both ciphertexts share the keystream and the Poly1305 one-time key; knowing one plaintext recovers the other.",
     principle:
-      "With the same key+nonce, $C_1 = P_1 \\oplus KS$ and $C_2 = P_2 \\oplus KS$, so $C_1 \\oplus C_2 = P_1 \\oplus P_2$. Knowing $P_1$ recovers $KS = C_1 \\oplus P_1$, then $P_2 = C_2 \\oplus KS$. Both tags still verify because authentication cannot stop cross-message recovery.",
+      "With the same key+nonce, $C_1 = P_1 \\oplus \\mathrm{KS}$ and $C_2 = P_2 \\oplus \\mathrm{KS}$, so $C_1 \\oplus C_2 = P_1 \\oplus P_2$. Knowing $P_1$ recovers $\\mathrm{KS} = C_1 \\oplus P_1$, then $P_2 = C_2 \\oplus \\mathrm{KS}$. Both tags still verify because authentication cannot stop cross-message recovery.",
     usage: "Paste two ciphertext hex strings (newline/pipe/comma separated, each ending in a 16B tag); fill the shared `key`/`nonce`/`aad`; choose `knownMode` and put the plaintext for ct1 in `known`. Outputs the recovered keystream, P2 and tag-verification result.",
     examples: [
       { in: "e88f7c614a7c8521c3a35b92ef73af52a0bc4333b0f2169aa931fc88514e\nfb9e7c724c76d160d9ec48d2b9339a7cbaca5de56e7bc7805eac3137fc", param: "key=000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f, nonce=000102030405060708090a0b, aad=empty, known=attack at dawn", out: "retreat now!!", desc: "Recovered P2; both tags verify" },
@@ -99,6 +99,7 @@ export default {
       "PKCS#8 may store a seed form (ML-DSA 32B, ML-KEM 64B), much shorter than the expanded private key.",
       "CERTIFICATE is not parsed; extract SPKI first.",
       "Without an OID, call it a candidate, not an identification.",
+      "Standard & security status (2026-12 verified): standardized ML-KEM (FIPS 203), ML-DSA (FIPS 204), and SLH-DSA (FIPS 205) remain unbroken at standardized parameters; deploy finalized standards or hybrid X-Wing rather than withdrawn or non-standardized candidates (such as HAWK).",
     ],
     aka: ["PQC blob parser", "post-quantum blob parser", "ML-KEM length identification", "ML-DSA length identification",
       "SLH-DSA length identification", "PQC public key length", "PQC private key length", "PQC signature length", "Kyber blob", "Dilithium blob",
@@ -119,6 +120,7 @@ export default {
       "Ternary -1 is 10, not two's-complement 11; 11 is rejected on unpack.",
       "The bitstream is this tool's big-endian convention, matching the existing real-parameter NTRU op; it is not claimed to be the EESS wire format.",
       "The tag is this tool's parameter-set identifier, not ASN.1/OID.",
+      "Scope note (2026-12 verified): EESS NTRU coefficient packing is for legacy format inspection and study; production post-quantum KEMs should use standardized ML-KEM (FIPS 203) or hybrid X-Wing with constant-time, masked implementations.",
     ],
     aka: ["NTRU coefficient packing", "NTRU bit-pack", "NTRU pack", "EESS coefficient encoding",
       "NTRU 11-bit coefficient", "NTRU 2-bit ternary coefficient", "NTRU private key packing", "NTRU public key packing", "NTRU coefficient serialization",
@@ -133,7 +135,7 @@ export default {
       { in: "000007ff802007003ff8… (552B)", param: "set=ees401ep2, field=q, tag=false", out: "0 1 2047 2 3 1024 2047 0 …", desc: "Round-trips with ntruPack" },
       { in: "11… (ternary contains 11)", param: "set=ees401ep2, field=ternary", out: "Illegal ternary encoding 11", desc: "Exception surface" },
     ],
-    tips: ["The decoded length must exactly match the parameter set; extra bytes are errors.", "With tag enabled, the 1-byte parameter-set tag is checked first.", "Ternary 11 is illegal, not -1.", "This is coefficient deserialization only, not CCA-2/SVES."],
+    tips: ["The decoded length must exactly match the parameter set; extra bytes are errors.", "With tag enabled, the 1-byte parameter-set tag is checked first.", "Ternary 11 is illegal, not -1.", "This is coefficient deserialization only, not CCA-2/SVES.", "For production PQC key encapsulation, use constant-time standardized ML-KEM (FIPS 203) or hybrid X-Wing."],
     aka: ["NTRU coefficient unpacking", "NTRU bit-unpack", "NTRU unpack", "EESS coefficient decoding",
       "NTRU 11-bit unpack", "NTRU ternary coefficient unpack", "NTRU private key unpack", "NTRU public key unpack", "NTRU coefficient deserialization",
       "EESS1 parameter unpack", "NTRU polynomial unpack", "NTRU coefficient decoder"],
@@ -180,7 +182,7 @@ export default {
 
   floatToDecimal: {
     what: "Converts a base 2–36 fraction or repeating decimal to an exact decimal value and fraction; supports signs, matching 0b/0o/0d/0x prefixes and cycles such as 0.(3).",
-    principle: "Expand by place value into an exact rational: integer part $v = v \\cdot base + d$, fractional digits $d \\cdot base^{-k}$; a cycle is parsed as a geometric series. Output shows the decimal value and exact fraction, marking cycles/truncation.",
+    principle: "Expand by place value into an exact rational: integer part $v = v \\cdot \\mathrm{base} + d$, fractional digits $d \\cdot \\mathrm{base}^{-k}$; a cycle is parsed as a geometric series. Output shows the decimal value and exact fraction, marking cycles/truncation.",
     usage: "`base` is the input base (2–36); `precision` is the output decimal places (0–2048). The input may have a prefix, sign or cycle.",
     examples: [
       { in: "0b101.1", param: "base=2, precision=8", out: "Base-2 float: 0b101.1\nDecimal: 5.5\nPrecision: 8 decimal places (max 2048)\nExact fraction: 11/2 (BigInt rational, no floating-point error)", desc: "4+0+1+0.5=5.5" },

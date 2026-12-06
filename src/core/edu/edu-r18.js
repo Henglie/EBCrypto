@@ -119,7 +119,7 @@ export default {
     ],
     formulas: [
       {
-        tex: "\\text{keep}_x(x,y) = [x \\bmod d = phase],\\qquad \\text{keep}_y(x,y) = [y \\bmod d = phase]",
+        tex: "\\text{keep}_x(x,y) = [x \\bmod d = \\text{phase}],\\qquad \\text{keep}_y(x,y) = [y \\bmod d = \\text{phase}]",
         caption: "x/y 两个轴的相位掩码；不满足的像素清零（或透明）",
       },
       {
@@ -161,10 +161,10 @@ export default {
       "不会把随机字节当明文返回。MPEG-2/2.5 LSF 帧的 side info 布局不同，本实现只验证了 MPEG-1，" +
       "遇到 LSF 会直接报 `MP3STEGO_LSF_UNVERIFIED`，不假成功。",
     usage:
-      "把 MP3 拖进输入框（本 op 只接受原始字节），填编码时用的密码，点「解码」。\n\n" +
+      "把 MP3 拖进输入框（本 op 只接受原始字节），填编码时用的密码；打开「解密并解压」时点「解密」，关闭时点「提取」。\n\n" +
       "参数：`password`（-P 口令）、`extract`（默认 true；false 时只提取 3DES 密文负载，不解密不 gunzip）、" +
       "`maxPayloadBytes`（默认 4 MiB）。\n\n" +
-      "成功时输出明文、UTF-8 长度和元数据（帧数、候选位数、隐藏长度）；" +
+      "成功时输出明文预览、UTF-8 长度和元数据（帧数、候选位数、隐藏长度），并返回保留原始字节的 `mp3stego-message.bin`；二进制内容以下载文件为准。" +
       "`extract=false` 时返回 `mp3stego-payload.bin` 供进一步分析。密码错误、空密码、非 MP3、LSF 帧都会给出明确错误码。",
     examples: [
       {
@@ -198,7 +198,7 @@ export default {
         caption: "被密码 PRNG 选中的帧/granule/channel 的 part2_3_length 奇偶位",
       },
       {
-        tex: "P = \\mathrm{3DES\\text{-}CBC}_{K_1,K_2,K_3}(C),\\qquad M = \\mathrm{gunzip}(P[0:|P|-8+rem])",
+        tex: "P = \\mathrm{3DES\\text{-}CBC}_{K_1,K_2,K_3}(C),\\qquad M = \\mathrm{gunzip}(P[0:|P|-8+\\text{rem}])",
         caption: "3DES-CBC 解密后按末字节 rem 去掉填充，再 gzip 解压",
       },
     ],
@@ -255,7 +255,7 @@ export default {
     ],
     formulas: [
       {
-        tex: "\\text{thumb} = \\text{TIFF}[\\text{offset}_{0x0201}:\\text{offset}_{0x0201}+\\text{len}_{0x0202}]",
+        tex: "\\text{thumb} = \\text{TIFF}[\\text{offset}_{\\mathrm{0x0201}}:\\text{offset}_{\\mathrm{0x0201}}+\\text{len}_{\\mathrm{0x0202}}]",
         caption: "EXIF IFD1 的缩略图偏移/长度；JPEG 缩略图以 FF D8 开头",
       },
       {
@@ -308,7 +308,7 @@ export default {
         "caption": "通道 c 的像素 p 取第 k 位（bit0=LSB）"
       },
       {
-        "tex": "I_{out}(x,y) = I_A(x,y) \\oplus I_B(x,y)",
+        "tex": "I_{\\text{out}}(x,y) = I_A(x,y) \\oplus I_B(x,y)",
         "caption": "Image Combiner 的 XOR 模式示例"
       }
     ],
@@ -402,7 +402,7 @@ export default {
       {
         "in": "880810421",
         "out": "PIG",
-        "desc": "88=16(P), 8=8(H)? 按标准分段示例应以实际分隔为准；本工具按 0 分段，880810421 → PIG。"
+        "desc": "按 0 分段求和：88=16(P)、81=9(I)、421=7(G) → PIG。"
       },
       {
         "in": "ALICE",

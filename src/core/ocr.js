@@ -302,6 +302,10 @@ export async function run(input, params = {}) {
  */
 export const OCR_OP = {
   id: "ocr",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"extract"},
+  tags: ["domain:analysis","data:image"],
   cat: "image",
   name: "OCR 文字识别（英文 / 简体中文）",
   desc: "图片转文字，支持 png/jpg/bmp/pbm。识别语言可选 英文(eng) / 简体中文(chi_sim) / 中英混合(eng+chi_sim)。"

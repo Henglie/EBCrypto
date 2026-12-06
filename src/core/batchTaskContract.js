@@ -5,7 +5,8 @@ export const TASK_SCHEMA_VERSION = 1;
 export const BATCH_TASK_LIMITS = Object.freeze({ maxTasks: 200, maxInputBytes: 8 * 1024 * 1024, maxTotalInputBytes: 32 * 1024 * 1024, maxTextBytes: 8 * 1024 * 1024,
   maxFiles: 200, maxFileBytes: 8 * 1024 * 1024, maxTotalBytes: 32 * 1024 * 1024 });
 // An explicit rollout scope, not a heuristic claim that every registered op works.
-// Every id below passed tools/batch_rollout_probe.mjs (batch == single == sourced expectation).
+// Entries require batch/single equivalence and fixed expected outputs; named
+// comparison operands additionally pass the CSV peer-input consumer checks.
 export const BATCH_TASK_OPS = Object.freeze([
   'a1z26', 'addLineNumbers', 'adler32', 'aes', 'aesCmac', 'aesKeyWrap', 'affine', 'albam',
   'alternatingCaps', 'aria', 'asciiOffset', 'asciiSum', 'atbash', 'autokey', 'b64urlJson', 'babaiCvp',
@@ -14,10 +15,10 @@ export const BATCH_TASK_OPS = Object.freeze([
   'big5', 'binPad', 'bitReverse', 'blake2b', 'blake2s', 'blowfish', 'braille', 'bsdSum',
   'byteReverse', 'caesar', 'cborEncode', 'chacha20', 'chineseNum', 'color', 'columnar', 'crc16',
   'crc16Arc', 'crc16CcittTrue', 'crc16Modbus', 'crc16Xmodem', 'crc32', 'crc32c', 'crc64', 'crc8', 'crc8_maxim', 'crockford32', 'des', 'des3',
-  'diffTool', 'gifFrames', 'gronsfeld', 'hmac', 'htmlEntity', 'md4', 'md5', 'morse',
+  'diffTool', 'dsaReuseK', 'ecdsaReuseK', 'gifFrames', 'gronsfeld', 'hammingDistance', 'hmac', 'htmlEntity', 'levenshtein', 'md4', 'md5', 'morse',
   'playfair', 'punycode', 'quotedPrintable', 'rabbit', 'railFence', 'rc4', 'ripemd160', 'rot13',
-  'rot47', 'rsaCrt', 'rsaModpow', 'salsa20', 'scytale', 'sha1', 'sha224', 'sha256', 'sha3',
-  'sha384', 'sha512', 'shake128', 'shake256', 'sm3', 'sm4', 'tea', 'unicodeEscape', 'url', 'uuencode',
+  'rot47', 'rsaCommonModulus', 'rsaCrt', 'rsaModpow', 'salsa20', 'schnorrReuseK', 'scytale', 'sha1', 'sha224', 'sha256', 'sha3',
+  'sha384', 'sha512', 'shake128', 'shake256', 'sm3', 'sm4', 'strContrast', 'tea', 'unicodeEscape', 'url', 'uuencode',
   'vigenere', 'whirlpool', 'xor', 'xtea', 'xxencode', 'xxtea', 'z85'
 ]);
 const encoder = new TextEncoder();
@@ -69,44 +70,76 @@ export function taskFailure(task, error, status = 'error') {
     status, text: '', files: [], error: { code: e.code || 'TASK_ERROR', message: e.message, ...(e.meta ? { meta: e.meta } : {}) }, omitted: [], budget: { usedBytes: 0, usedFiles: 0 } };
 }
 
+/** Validate and copy structured output without coercing unsupported values. */
+export function taskResultJson(value) {
+  const visit = (v, stack = new Set()) => {
+    if (v === null || typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))) return;
+    if (!v || typeof v !== 'object' || stack.has(v) || (!Array.isArray(v) && ![Object.prototype, null].includes(Object.getPrototypeOf(v)))) fail('RESULT_TYPE', 'Expected plain finite JSON data');
+    if (Array.isArray(v) && Object.getPrototypeOf(v) !== Array.prototype) fail('RESULT_TYPE', 'Expected a plain JSON array');
+    if (Array.isArray(v) && Reflect.ownKeys(v).length !== v.length + 1) fail('RESULT_TYPE', 'Expected a dense JSON array');
+    if (Array.isArray(v)) for (let index = 0; index < v.length; index++) if (!own(v, index)) fail('RESULT_TYPE', 'Expected a dense JSON array');
+    stack.add(v);
+    for (const key of Reflect.ownKeys(v)) {
+      if (Array.isArray(v) && key === 'length') continue;
+      const property = Object.getOwnPropertyDescriptor(v, key);
+      if (typeof key !== 'string' || !property.enumerable || !own(property, 'value')) fail('RESULT_TYPE', 'Structured output must contain JSON data properties');
+      visit(property.value, stack);
+    }
+    stack.delete(v);
+  };
+  visit(value);
+  const text = JSON.stringify(value);
+  if (text === undefined) fail('RESULT_TYPE', 'Unsupported structured output');
+  return { text, value: JSON.parse(text), bytes: encoder.encode(text).byteLength };
+}
+
 /** A result is complete inside its budget; any dropped content makes it an error. */
 export function normalizeTaskResult(task, value, options = {}) {
   const limits = taskLimits(options.limits);
   const result = { schemaVersion: TASK_SCHEMA_VERSION, taskId: task.taskId, attempt: task.attempt ?? 1, opId: task.opId,
     status: 'ok', text: '', files: [], error: null, omitted: [], budget: { usedBytes: 0, usedFiles: 0 } };
-  let files = [];
+  let files = [], primaryBytes = null, structured = null;
   const isBytes = value instanceof ArrayBuffer || ArrayBuffer.isView(value);
   if (typeof value === 'string') result.text = value;
   else if (isBytes) files = [{ name: 'result.bin', bytes: value }];
-  else if (value && typeof value === 'object' && !Array.isArray(value) && (own(value, 'text') || own(value, 'files'))) {
+  else if (value && typeof value === 'object' && !Array.isArray(value) && (['text', 'files', 'bytes', 'json', 'error'].some(key => own(value, key))
+      || ['ok', 'error', 'cancelled', 'timeout', 'skipped'].includes(value.status))) {
+    if (own(value, 'status') && !['ok', 'error', 'cancelled', 'timeout', 'skipped'].includes(value.status)) fail('RESULT_STATUS', 'Unknown execution status');
     if (own(value, 'text') && typeof value.text !== 'string') fail('RESULT_TEXT', 'Product text must be a string');
     if (own(value, 'files') && !Array.isArray(value.files)) fail('RESULT_FILES', 'Product files must be an array');
     result.text = value.text ?? ''; files = value.files ?? [];
+    if (own(value, 'json')) structured = taskResultJson(value.json);
+    if (own(value, 'bytes')) {
+      const length = Array.isArray(value.bytes) ? value.bytes.length : value.bytes?.byteLength;
+      if (!Number.isSafeInteger(length)) fail('RESULT_BYTES', 'Primary bytes require a byte array');
+      if (length > limits.maxTotalBytes) result.omitted.push({ kind: 'bytes', bytes: length, reason: 'RESULT_BUDGET' });
+      else primaryBytes = inputBytes(value.bytes);
+    }
+    if (['cancelled', 'timeout', 'skipped'].includes(value.status)) {
+      result.status = value.status;
+      result.error = { code: 'RESULT_' + value.status.toUpperCase(), message: typeof value.error === 'string' ? value.error : 'Operation ' + value.status };
+    }
     if (value.error || value.status === 'error') {
-      result.status = 'error'; result.error = { code: 'RESULT_ERROR', message: typeof value.error === 'string' ? value.error : 'Operation returned an error' };
+      if (result.status === 'ok') result.status = 'error';
+      result.error = { code: typeof value.error?.code === 'string' ? value.error.code : result.error?.code || 'RESULT_ERROR',
+        message: typeof value.error === 'string' ? value.error : typeof value.error?.message === 'string' ? value.error.message : result.error?.message || 'Operation returned an error' };
     }
   } else if (value !== undefined && value !== null) {
-    try {
-      const validate = (v, stack = new Set()) => {
-        if (v === null || typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))) return;
-        if (!v || typeof v !== 'object' || stack.has(v) || (!Array.isArray(v) && ![Object.prototype, null].includes(Object.getPrototypeOf(v)))) fail('RESULT_TYPE', 'Expected plain finite JSON data');
-        stack.add(v); for (const member of Object.values(v)) validate(member, stack); stack.delete(v);
-      };
-      validate(value);
-      // Preserve plain JSON as data as well as its readable representation.
-      const json = JSON.stringify(value, (_key, v) => {
-        if (typeof v === 'function' || typeof v === 'symbol' || typeof v === 'undefined' || typeof v === 'bigint' || (typeof v === 'number' && !Number.isFinite(v))) fail('RESULT_TYPE', 'Unsupported JSON result member');
-        return v;
-      });
-      if (json === undefined) fail('RESULT_TYPE', 'Unsupported operation result');
-      result.text = json;
-      if (encoder.encode(json).byteLength <= Math.min(limits.maxTextBytes, limits.maxTotalBytes)) result.json = JSON.parse(json);
-    } catch (e) { fail('RESULT_TYPE', e.message); }
+    structured = taskResultJson(value);
+    result.text = structured.text;
   } else fail('RESULT_TYPE', 'Null/undefined operation results are not successful output');
   const textBytes = encoder.encode(result.text).byteLength;
   if (textBytes > limits.maxTextBytes || textBytes > limits.maxTotalBytes) {
     result.text = ''; result.omitted.push({ kind: 'text', bytes: textBytes, reason: 'RESULT_BUDGET' });
   } else result.budget.usedBytes = textBytes;
+  if (primaryBytes !== null) {
+    if (primaryBytes.byteLength + result.budget.usedBytes > limits.maxTotalBytes) result.omitted.push({ kind: 'bytes', bytes: primaryBytes.byteLength, reason: 'RESULT_BUDGET' });
+    else { result.bytes = primaryBytes; result.budget.usedBytes += primaryBytes.byteLength; }
+  }
+  if (structured !== null) {
+    if (structured.bytes + result.budget.usedBytes > limits.maxTotalBytes) result.omitted.push({ kind: 'json', bytes: structured.bytes, reason: 'RESULT_BUDGET' });
+    else { result.json = structured.value; result.budget.usedBytes += structured.bytes; }
+  }
   const count = Math.min(files.length, limits.maxFiles);
   for (let i = 0; i < count; i++) {
     const file = files[i];

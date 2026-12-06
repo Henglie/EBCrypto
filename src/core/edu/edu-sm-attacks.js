@@ -20,15 +20,15 @@ export default {
   },
   sm2NonceRecover: {
     what: "SM2 签名的临时随机数泄露、复用、已知仿射关联时，恢复签名私钥。",
-    principle: "GB/T 32918.2 签名满足 s(1+d)=k-rd (mod n)。已知 k：d=(k-s)/(r+s)；复用 k：d=(s2-s1)/(r1+s1-r2-s2)。若 k2=a*k1+b，则 d=(s2-a*s1-b)/(a*(r1+s1)-r2-s2)。恢复后逐条检查 r=(e+x([k]G)) mod n 与签名方程，可选 publicKey 再比对。",
-    usage: "选攻击条件后，在右侧参数框逐项填 hex：known 填 r1/s1/e1 和泄露的 k；reuse 再填 r2/s2/e2；related 另填 a/b；cross 填 d1 与两用户签名（e 可留空改用原文）。主输入留空即可；旧版整份 JSON 放主输入仍兼容。e 必须是完整 e=SM3(ZA||M)。输出 d/k/公钥；退化分母或校验失败明确拒绝。",
+    principle: "GB/T 32918.2 签名满足 $s(1+d) \\equiv k - rd \\pmod n$（模运算下以乘法逆元求解，不用普通除法）。已知 $k$：$d = (k-s)(r+s)^{-1} \\bmod n$；复用 $k$：$d = (s_2-s_1)(r_1+s_1-r_2-s_2)^{-1} \\bmod n$。若 $k_2 = a k_1 + b$，则 $d = (s_2 - a s_1 - b)(a(r_1+s_1) - r_2 - s_2)^{-1} \\bmod n$。恢复后逐条检查 $r = (e + x([k]G)) \\bmod n$ 与签名方程，可选 publicKey 再比对。",
+    usage: "选攻击条件后，在右侧参数框逐项填 hex：known 填 r1/s1/e1 和泄露的 k；reuse 再填 r2/s2/e2；related 另填 a/b；cross 填 d1 与两用户签名（e 可留空改用原文）。主输入留空即可；旧版整份 JSON 放主输入仍兼容。e 必须是完整 e=SM3(ZA||M)。输出 d/k/公钥；模逆不存在（标量与 n 不互素）或校验失败明确拒绝。",
     examples: [{ in: "", param: "mode=known；r1/s1/e1 见下，k=1（主输入留空）", out: "d = 0000000000000000000000000000000000000000000000000000000000000001", desc: "gmssl 对 known plaintext! 的签名，默认 ID=1234567812345678，演示 k=1", run: {dir: "run", params: {mode: "known", r1: sig.r1, s1: sig.s1, e1: sig.e1, k: sig.k}, match: "contains"} }],
     formulas: [
       { tex: "s(1+d) \\equiv k - rd \\pmod n", caption: "SM2 签名方程（GB/T 32918.2，draft-shen §5.2.1）" },
-      { tex: "d = \\frac{k-s}{r+s} \\bmod n", caption: "已知 k：由签名方程移项直接解出私钥 d" },
-      { tex: "d = \\frac{s_2 - s_1}{r_1 + s_1 - r_2 - s_2} \\bmod n", caption: "两次签名复用 k：两式相减消去 k" },
-      { tex: "d = \\frac{s_2 - a s_1 - b}{a(r_1+s_1) - r_2 - s_2} \\bmod n", caption: "关联随机数 k2 = a·k1 + b：代入后解 d" },
-      { tex: "r \\equiv (e + x([k]G)) \\bmod n", caption: "恢复后用给定 k 重算临时点，核对 r 与签名方程" },
+      { tex: "d = (k - s)(r + s)^{-1} \\bmod n", caption: "已知 k：由签名方程移项并对 (r + s) 求模 n 乘法逆元解出私钥 d" },
+      { tex: "d = (s_2 - s_1)(r_1 + s_1 - r_2 - s_2)^{-1} \\bmod n", caption: "两次签名复用 k：两式相减消去 k，再乘模 n 乘法逆元解出 d" },
+      { tex: "d = (s_2 - a s_1 - b)\\bigl(a(r_1 + s_1) - r_2 - s_2\\bigr)^{-1} \\bmod n", caption: "关联随机数 k2 = a·k1 + b：代入消去 k1 后乘模 n 乘法逆元解出 d" },
+      { tex: "r = (e + x([k]G)) \\bmod n", caption: "恢复后用给定 k 重算临时点，核对 r 与签名方程" },
     ],
     tips: ["SM2 同 k 不要求 r 相同，不套用 ECDSA 的重复 r 公式。默认 sm2p256v1，不接受 DER 签名；r/s 拆为 hex。", "仅验证所给 e 的方程，消息和 ZA 的绑定仍由输入者确认。来源：draft-shen-sm2-ecdsa-02 §5.2.1；公式直接移项推导。"],
     aka: ["SM2 签名随机数攻击", "SM2 nonce reuse", "SM2 k 泄露", "SM2 private key recovery", "SM2 重复签名随机数", "SM2 related nonce", "SM2 关联随机数", "SM2 affine nonce", "国密签名私钥恢复", "SM2 leaked k", "SM2 signing key extraction"],
@@ -47,18 +47,61 @@ export default {
     aka: ["SM2 加密随机数泄露", "SM2 leaked encryption nonce", "SM2 known k decryption", "SM2 临时密钥泄露", "SM2 k 泄露解密", "SM2 ephemeral scalar leak", "SM2 公钥加 k 解密", "SM2 C3 校验解密", "国密随机数泄露解密", "SM2 encryption k compromise"],
   },
   sm3LengthExtension: {
-    what: "SM3 的 Merkle–Damgård 长度扩展：从完整摘要继续压缩，构造追加数据后的摘要。",
-    principle: "SM3 最终摘要就是 8 个 32 位内部状态字。已知原始总字节数，重建 0x80/零/64 位大端长度填充，以该状态继续压缩 append。输出 H(original||glue||append) 与 glue||append，无需知道 original。",
-    usage: "主输入为追加数据；参数填原始 64 hex 摘要、含 secret 的总字节数（十进制文本，默认 0）、追加数据 UTF-8/hex（默认 UTF-8）。长度用 BigInt，追加最多 1 MiB；下载 suffix 后附在已知公开消息后。",
-    examples: [{ in: "d", param: "digest=66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0; originalLength=3", out: "newHash: 631665d64651d487cb4a1efd330705bf5151b3e0db48691b62681d0758784e0f", desc: "原消息 abc；OpenSSL SM3 独立核对", run: {dir: "run", params: {digest: "66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0", originalLength: "3"}, match: "contains"} }],
-    formulas: [
-      { tex: "H_0 = (h_0,h_1,\\dots,h_7)", caption: "SM3 摘要就是 8 个 32 位链接状态字；已知完整摘要即可续算（§5.2/5.3）" },
-      { tex: "\\text{pad} = 0x80 \\, \\underbrace{00\\cdots00}_{k} \\, \\mathrm{len}_{64}(M)", caption: "按原始总字节数重建 0x80 + 零填充 + 64 位大端长度，即 glue padding" },
-      { tex: "H' = \\mathrm{CF}(H_0,\\, \\text{pad} \\parallel \\text{append})", caption: "以原状态 H0 为初值继续压缩追加块，得新摘要，无需知道 secret" },
+    "what": "SM3 的 Merkle–Damgård 长度扩展：从完整摘要继续压缩，构造追加数据后的摘要。",
+    "principle": "SM3 的完整 256 位摘要给出处理完原消息及其填充后的 8 个 32 位链接状态字。设原消息为 $M$，原填充为 $g$，追加数据为 $A$。已知 $h=\\mathrm{SM3}(M)$ 与原始总字节数，就能从 $h$ 继续压缩 $A$ 和新的末尾填充，得到 $\\mathrm{SM3}(M\\parallel g\\parallel A)$。原填充 $g$ 已包含在 $h$ 对应的历史状态中，不能再次送入继续压缩的块序列。",
+    "usage": "主输入填写追加数据。`digest` 填原始 64 个 hex 字符的完整摘要；`originalLength` 是包含秘密前缀的原始总字节数，以十进制文本填写，默认 `0`。追加数据可选 UTF-8 或 hex，默认 UTF-8，上限 1 MiB。输出新摘要，以及原填充与追加数据组成的 `suffix` 文件；把该文件原样附到已知公开消息之后。长度按整数精确计算，新末尾填充的长度字段还要计入旧填充。",
+    "examples": [
+      {
+        "in": "d",
+        "param": "digest=66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0; originalLength=3",
+        "out": "newHash: 631665d64651d487cb4a1efd330705bf5151b3e0db48691b62681d0758784e0f",
+        "desc": "原消息 abc；OpenSSL SM3 独立核对",
+        "run": {
+          "dir": "run",
+          "params": {
+            "digest": "66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0",
+            "originalLength": "3"
+          },
+          "match": "contains"
+        }
+      }
     ],
-    tips: ["仅错误的 SM3(secret||message) 前缀 MAC 受此构造影响，不适用于 HMAC-SM3，也不是碰撞/原像破解。", "总长度须猜对；不确定密钥长度须分别尝试。来源：draft-sca-cfrg-sm3-02 §5.2/5.3（历史草案）。"],
-    aka: ["SM3 长度扩展", "SM3 length extension", "SM3 prefix MAC", "SM3 前缀 MAC 伪造", "SM3 glue padding", "SM3 状态续算", "国密哈希长度扩展", "SM3 hash continuation", "SM3 secret-prefix attack", "SM3 padding append"],
+    "formulas": [
+      {
+        "tex": "h=\\mathrm{SM3}(M),\\quad g=\\mathrm{pad}(|M|)",
+        "caption": "h 是处理完 M 与原填充 g 后的链接状态；长度以字节计。"
+      },
+      {
+        "tex": "\\mathrm{pad}(L)=\\mathtt{80}\\parallel\\mathtt{00}^{k}\\parallel\\operatorname{BE64}(8L),\\quad k=(55-L)\\bmod 64",
+        "caption": "字节对齐输入的填充；k 取 0 至 63，长度字段保存原长度的比特数。"
+      },
+      {
+        "tex": "g^{\\prime}=\\mathrm{pad}(|M|+|g|+|A|)",
+        "caption": "追加后新末尾填充使用 M、旧填充和追加数据的总长度。"
+      },
+      {
+        "tex": "h^{\\prime}=\\mathrm{CF}^{*}(h,A\\parallel g^{\\prime})=\\mathrm{SM3}(M\\parallel g\\parallel A)",
+        "caption": "CF* 表示逐个 512 位块继续迭代；从 h 出发不再重复处理 g。"
+      }
+    ],
+    "tips": [
+      "此构造针对错误的 `SM3(secret || message)` 前缀 MAC，不适用于 HMAC-SM3，也不是碰撞或原像恢复。",
+      "原始总长度必须猜对。依据：SM3 历史公开草案 draft-sca-cfrg-sm3-02 §5.2、§5.3；该草案不是正式 RFC。"
+    ],
+    "aka": [
+      "SM3 长度扩展",
+      "SM3 length extension",
+      "SM3 prefix MAC",
+      "SM3 前缀 MAC 伪造",
+      "SM3 glue padding",
+      "SM3 状态续算",
+      "国密哈希长度扩展",
+      "SM3 hash continuation",
+      "SM3 secret-prefix attack",
+      "SM3 padding append"
+    ]
   },
+
   sm4CtrReuse: {
     what: "SM4-CTR/OFB 在同一 key、同一初始 IV 和相同流位置复用密钥流时，已知明文解另一侧。",
     principle: "流式模式 C=P XOR S；S=C1 XOR P1，可解 P2=C2 XOR S。不需密钥，但成立条件必须由外部确认。",
@@ -85,18 +128,58 @@ export default {
     aka: ["ZUC nonce reuse", "ZUC IV 重用", "祖冲之密钥流复用", "ZUC known plaintext", "ZUC 已知明文攻击", "ZUC two-time pad", "ZUC keystream recovery", "ZUC 同密钥同 IV", "祖冲之明文恢复", "ZUC ciphertext XOR"],
   },
   sm4CbcBitflip: {
-    what: "SM4-CBC 未认证密文的位翻转构造：修改 IV 或前一密文块，定点替换一段已知明文。",
-    principle: "CBC 解密 P_i=D(C_i) XOR C_(i-1)。将前置块异或 known XOR desired 即可令当前片段变为 desired；首块前置块是 IV。若改密文块，会使其自身对应的前一明文块不可预测。",
-    usage: "主输入 IV(16B)||完整密文 hex；填非空等长的 known/desired hex 与明文绝对字节偏移（默认 0）。一次片段不得跨 16B 块；输出修改后的 IV||ciphertext 与损坏块索引（从 0 起）。",
-    examples: [{ in: "00".repeat(16) + "681edf34d206965e86b3e94f536e4246", param: "known=01; desired=00; offset=0", out: "IV||ciphertext: 01000000000000000000000000000000681edf34d206965e86b3e94f536e4246", desc: "官方 SM4 块向量，IV=0；首字节 00→01（IV 首字节变 01，其余不变）", run: {dir: "run", params: {known: "01", desired: "00", offset: 0}, match: "contains"} }],
-    formulas: [
-      { tex: "P_i = D_k(C_i) \\oplus C_{i-1}", caption: "CBC 解密：当前明文依赖前一块密文（首块前置块是 IV）" },
-      { tex: "C'_{i-1} = C_{i-1} \\oplus P_i \\oplus P'_i", caption: "要让第 i 块明文变成 P'，把前置块异或 P⊕P'" },
-      { tex: "P'_{i-1} = D_k(C_{i-1}) \\oplus C'_{i-2} \\ne P_{i-1}", caption: "改密文块会连带破坏它自身对应的前一块明文，报告列出损坏块索引" },
+    "what": "SM4-CBC 未认证密文的位翻转构造：修改 IV 或前一密文块，定点替换一段已知明文。",
+    "principle": "CBC 解密满足 $P_i=D_k(C_i)\\oplus C_{i-1}$，约定 $C_0=IV$。要将目标片段从已知明文改为等长目标明文，在前一块对应位置异或两段明文的差。修改 IV 仅影响首明文块；修改密文块 $C_{i-1}$，除了按预期改变 $P_i$，还会使 $P_{i-1}$ 不可控地改变，因为解密函数收到的是修改后的 $C_{i-1}^{\\prime}$。",
+    "usage": "主输入是 `IV || ciphertext` 的 hex：16 字节 IV 后必须跟完整的密文分组。`known` 和 `desired` 分别填写非空、等长的已知片段与目标片段 hex；`offset` 是从明文开头计数的字节偏移，默认 `0`。替换片段不能跨越 16 字节分组边界。输出改写后的 IV 与密文，以及可能受损的前一明文块索引（从 `0` 起）。",
+    "examples": [
+      {
+        "in": "00000000000000000000000000000000681edf34d206965e86b3e94f536e4246",
+        "param": "known=01; desired=00; offset=0",
+        "out": "IV||ciphertext: 01000000000000000000000000000000681edf34d206965e86b3e94f536e4246",
+        "desc": "官方 SM4 块向量，IV=0；首字节 00→01（IV 首字节变 01，其余不变）",
+        "run": {
+          "dir": "run",
+          "params": {
+            "known": "01",
+            "desired": "00",
+            "offset": 0
+          },
+          "match": "contains"
+        }
+      }
     ],
-    tips: ["不会绕过 MAC/AEAD，不保证篡改后业务格式/填充被接受。", "非首块会破坏前一明文块，报告明确列出。来源：NIST SP 800-38A CBC 解密方程。"],
-    aka: ["SM4 CBC bit flipping", "SM4 CBC 位翻转", "SM4 IV 篡改", "SM4 CBC malleability", "国密 CBC 篡改", "SM4 明文定点替换", "SM4 CBC forgery", "SM4 前置块异或", "SM4 CBC 未认证攻击", "SM4 known plaintext modification"],
+    "formulas": [
+      {
+        "tex": "P_i=D_k(C_i)\\oplus C_{i-1},\\quad C_0=IV",
+        "caption": "CBC 解密方程，依据 NIST SP 800-38A §6.2。"
+      },
+      {
+        "tex": "C_{i-1}^{\\prime}=C_{i-1}\\oplus P_i\\oplus P_i^{\\prime}",
+        "caption": "目标片段外的差值为零；修改前一块使目标片段得到期望变化。"
+      },
+      {
+        "tex": "P_{i-1}^{\\prime}=D_k(C_{i-1}^{\\prime})\\oplus C_{i-2},\\quad i\\ge 2",
+        "caption": "被改的是解密函数的输入 C′，而不是更前面的异或项；该块的变化不可控。"
+      }
+    ],
+    "tips": [
+      "只描述未认证 CBC 的可塑性；不能绕过正确的 MAC 或 AEAD 验证，也不保证修改后业务格式或填充有效。",
+      "修改 IV 不存在前一明文块的损坏；修改实际密文块时必须考虑前一块损坏。依据：NIST SP 800-38A §6.2 与附录 D。"
+    ],
+    "aka": [
+      "SM4 CBC bit flipping",
+      "SM4 CBC 位翻转",
+      "SM4 IV 篡改",
+      "SM4 CBC malleability",
+      "国密 CBC 篡改",
+      "SM4 明文定点替换",
+      "SM4 CBC forgery",
+      "SM4 前置块异或",
+      "SM4 CBC 未认证攻击",
+      "SM4 known plaintext modification"
+    ]
   },
+
   sm4EcbCodebook: {
     what: "同一 SM4-ECB 密钥下，把已知完整明密文块建成码本，恢复目标密文中的已知块。",
     principle: "ECB 每个 16B 块独立加密，同一 key 下相同明文块生成相同密文块。码本反查只恢复已知块，未匹配标 UNKNOWN，冲突明密文对拒绝。",

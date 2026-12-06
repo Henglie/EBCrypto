@@ -845,7 +845,9 @@ export const OPS = [
     (t, p) => {
       const raw = String((p && p.nums) || t || "");
       assertBudget("chars", raw.length, "统计输入文本");
-      const xs = parseNums(raw);
+      const tokens = raw.trim().split(/[\s,;]+/).filter(Boolean);
+      const xs = tokens.map(Number);
+      if (xs.some(value => !Number.isFinite(value))) throw new Error("统计样本必须全部为有限数字");
       if (xs.length < 1) throw new Error("至少 1 个数字");
       assertBudget("items", xs.length, "统计样本数");
       assertBudget("steps", xs.length * 4, "统计遍历");
@@ -971,4 +973,342 @@ for (const op of OPS) {
  const key = op.id.replace(/^dcode-extras-2026-10\//, '');
  const group = navigationFamilies[key];
  if (group) { op.family = group[0]; op.familyLabel = group[1]; }
+}
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "math-kaprekar": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:number-theory"
+      ]
+    },
+    "math-carmichael": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:number-theory"
+      ]
+    },
+    "math-pascal": {
+      "metadataVersion": 1,
+      "actionKind": "generate",
+      "actionVerbs": {
+        "run": "generate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:sequence"
+      ]
+    },
+    "math-pythagorean": {
+      "metadataVersion": 1,
+      "actionKind": "generate",
+      "actionVerbs": {
+        "run": "generate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:number-theory"
+      ]
+    },
+    "math-primecount": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:number-theory"
+      ]
+    },
+    "math-digitsum": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:arithmetic"
+      ]
+    },
+    "math-bell": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:combinatorics"
+      ]
+    },
+    "math-factorial": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:arithmetic"
+      ]
+    },
+    "math-negabase": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "run": "encode"
+      },
+      "tags": [
+        "domain:encoding",
+        "math:number-theory"
+      ],
+      "actionModes": [
+        {
+          "when": {
+            "dir": "from"
+          },
+          "actionKind": "codec",
+          "verbs": {
+            "run": "decode"
+          }
+        }
+      ]
+    },
+    "math-fraction": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:arithmetic"
+      ]
+    },
+    "math-wordvalue": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:arithmetic"
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "math-lychrel": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:number-theory"
+      ]
+    },
+    "math-partitions": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:combinatorics"
+      ]
+    },
+    "math-primorial": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:number-theory"
+      ]
+    },
+    "math-derangement": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:combinatorics"
+      ]
+    },
+    "math-doublefactorial": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:arithmetic"
+      ]
+    },
+    "math-vonmangoldt": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:number-theory"
+      ]
+    },
+    "math-v2adic": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:number-theory"
+      ]
+    },
+    "math-knuth": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:arithmetic"
+      ]
+    },
+    "math-lookandsay": {
+      "metadataVersion": 1,
+      "actionKind": "generate",
+      "actionVerbs": {
+        "run": "generate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:sequence"
+      ]
+    },
+    "math-primenear": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:number-theory"
+      ]
+    },
+    "math-binom": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:combinatorics"
+      ]
+    },
+    "math-factorialscale": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:arithmetic"
+      ]
+    },
+    "math-rpn": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:arithmetic"
+      ]
+    },
+    "math-basefactorial": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "convert"
+      },
+      "tags": [
+        "domain:encoding",
+        "math:number-theory"
+      ]
+    },
+    "math-benford": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:statistics"
+      ]
+    },
+    "math-sydney": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:sequence"
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}
+
+
+// Classification follows the current query or statistics operation.
+{
+  const op = OPS.find(value => value.id === "dcode-extras-2026-10/math-stats" || value.id === "math-stats");
+  if (!op) throw new Error('Missing operation declaration');
+  Object.assign(op, {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:mathematics","math:statistics"]});
 }

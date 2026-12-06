@@ -72,6 +72,10 @@ const result = await real.run(requests);
 check('eight real module-worker operations succeed in input order', () => { assert.equal(result.stats.ok, 8); assert.deepEqual(result.results.map(r => r.taskId), requests.map(r => r.taskId)); });
 check('RFC4648 and RFC1321 independent vectors survive worker transport', () => { assert.equal(result.results[0].text, 'Zm9v'); assert.equal(result.results[1].text, '900150983cd24fb0d6963f7d28e17f72'); });
 check('NIST SP800-38A key/IV vector survives worker transport', () => assert.equal(result.results[2].text, '7649abac8119b246cee98e9b12e9197d'));
+check('NIST ciphertext also survives as distinct primary bytes', () => {
+  assert.deepEqual(result.results[2].bytes, new Uint8Array(Buffer.from('7649abac8119b246cee98e9b12e9197d', 'hex')));
+  assert.equal(result.results[2].budget.usedBytes, 48);
+});
 check('GIF ZIP plus both PNG files survive transport', () => {
   const files = result.results[7].files; assert.equal(files.length, 3);
   const zip = files.find(f => f.name.endsWith('.zip')); assert(zip); assert.deepEqual([...zip.bytes.slice(0, 4)], [80, 75, 3, 4]);

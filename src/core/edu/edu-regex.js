@@ -27,7 +27,7 @@ export default {
       "**extract 模式**（默认）：填 `pattern`，用 `group` 选要取什么——`0` 取整段（默认）、`1..n` 取第 n 个捕获组、`all` 把一次匹配的所有组用制表符连起来；" +
       "`dedupe` 去重（保首次出现顺序）、`firstOnly` 只要第一条、`sep` 指定分隔符（支持 `\\n` `\\t` 字面量转义）。\n\n" +
       "**replace 模式**：填 `pattern` 与 `replacement`，替换串里 `$1..$9` 是捕获组、`$&` 是整段匹配、`$$` 是字面量 `$`；" +
-      "组号超出实际捕获组数、或 `$` 后跟不认识的形式（`$0`、`` $` ``、末尾孤立 `$`）都**原样保留**，不会被静默吞成空串。\n\n" +
+      "组号超出实际捕获组数、或 `$` 后跟不认识的形式（`$0`、<code class=\"edu-code\">&#36;&#96;</code>、末尾孤立 `$`）都**原样保留**，不会被静默吞成空串。\n\n" +
       "**常见用法**：抽 flag（`flag\\{[^}]+\\}`）、抽 32 位 hex（`[0-9a-f]{32}`）、抽 IP（`(\\d{1,3}\\.){3}\\d{1,3}`）、" +
       "按 `key=value` 拆字段、把日期 `2026-10-26` 改写成 `26/10/2026`。\n\n" +
       "**边界**：pattern ≤ 256 字符、输入 ≤ 100000 字符、最多 5000 条匹配/替换。空模式、非法正则、**零匹配一律显式报错**——" +
@@ -38,18 +38,18 @@ export default {
       { in: "k1=v1", param: "extract：group=all，一次匹配的全部组用制表符连接", out: "k1\tv1", desc: "全部组", run: { dir: "run", params: {"mode": "extract", "pattern": "([a-z0-9]+)=([a-z0-9]+)", "group": "all"} } },
       { in: "a b a c", param: "extract：pattern=[a-c]，dedupe=true 去重且保首次顺序", out: "a\nb\nc", desc: "去重", run: { dir: "run", params: {"mode": "extract", "pattern": "[a-c]", "dedupe": true} } },
       { in: "2026-10-26", param: "replace：pattern=(\\d{4})-(\\d{2})-(\\d{2})，replacement=$3/$2/$1", out: "26/10/2026", desc: "替换模式", run: { dir: "run", params: {"mode": "replace", "pattern": "(\\d{4})-(\\d{2})-(\\d{2})", "replacement": "$3/$2/$1", "replaceMode": "regex"} } },
-      { in: "abc", param: "replace：pattern=b，replacement=[$&]，$& 代表整段匹配", out: "a[b]c", desc: "整段匹配引用", run: { dir: "run", params: {"mode": "replace", "pattern": "b", "replacement": "[$&]", "replaceMode": "regex"} } },
+      { in: "abc", param: "replace：pattern=b，replacement=[$&]", out: "a[b]c", desc: "整段匹配引用（`$&` 代表整段匹配）", run: { dir: "run", params: {"mode": "replace", "pattern": "b", "replacement": "[$&]", "replaceMode": "regex"} } },
     ],
     formulas: [
       { tex: "\\text{extract}(s,p,g)=\\mathrm{join}(\\mathit{sep},\\ \\{m[g]\\mid m\\in\\mathrm{exec}_{g}(p,s)\\})", caption: "提取 = 逐次全局匹配后按 group 取值，用 sep 连接" },
-      { tex: "\\text{replace}(s,p,r)=s_0\\,r^{\\ast}\\,s_1\\,r^{\\ast}\\cdots", caption: "替换 = 未匹配段与展开后的替换串交替拼接（$n 取第 n 组）" },
+      { tex: "\\text{replace}(s,p,r)=s_0\\,r^{\\ast}\\,s_1\\,r^{\\ast}\\cdots", caption: "替换 = 未匹配段与展开后的替换串交替拼接（`$n` 取第 n 组）" },
     ],
     tips: [
       "抽 flag 用 `flag\\{[^}]+\\}` 比 `flag\\{.*\\}` 稳：`.*` 在 `s` 标志缺失时不跨行，跨行要加 `s`。",
       "要「只取第一处」别去掉 `g` 标志就完事——那会让 `exec` 停在第一处但语义依赖 lastIndex；本 op 的 `firstOnly` 是显式参数，行为可预期。",
       "看到「不支持嵌套量词」先看是哪种：内层 `*`/`+` 是真危险（改写成分步提取）；内层 `{2}` 这类定长是放行的；若被拒的是 `(abc|abd)+`，那是首字符判据的保守误伤，改写为 `abc|abd` 展开即可。",
       "零匹配报错不是 bug：链式配方里静默透传会掩盖上游解码错误，报错能让你立刻定位是哪一步没对上。",
-      "替换串里的 `$` 要字面量就写 `$$`；`$0`/`` $` ``/`$'` 本 op 不支持（原样保留），别指望它们有 JS `String.replace` 的特殊含义。",
+      "替换串里的 `$` 要字面量就写 `$$`；`$0`/<code class=\"edu-code\">&#36;&#96;</code>/`$'` 本 op 不支持（原样保留），别指望它们有 JS `String.replace` 的特殊含义。",
       "正则只在本机执行，不上传任何内容；也没有 eval/动态代码。",
     ],
     aka: [

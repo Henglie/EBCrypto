@@ -256,7 +256,11 @@ function run(input, p = {}) {
 }
 
 register({
-  id: "fileByteBridge", cat: "filefmt", name: "文件↔字节桥接",
+  id: "fileByteBridge",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:encoding","data:bytes"], cat: "filefmt", name: "文件↔字节桥接",
   desc: "把磁盘文件与字节/编码串互相转换的一站式入口，合并 9 个同类能力：Bytes 字面量(b'\\xNN')↔文本、文件→Bytes 字面量、文件→文本（UTF-8/GBK/latin-1 依次试，不硬切行）、文件→2/8/16 进制流（每字节定宽）、文件→Base64、Base64→文件、Hex→文件、Hex→.hex 文件。Base64/Hex 产物按魔数自动识别扩展名，也可手动指定；输入支持拖文件（rawBytes）或文本/hex；产物走下载通道，不直接写磁盘",
   params: [
     { key: "mode", label: "模式", type: "select", default: "fileToBytes", options: MODES.map(([value, label]) => ({ value, label })) },

@@ -13,15 +13,15 @@ export default {
   },
   paillierEncrypt: {
     what: "Paillier 公钥加密：用公钥 (n,g) 把明文 m 加成密文 $c = g^{m} \\cdot r^{n} \\bmod n^{2}$。",
-    principle: "随机数 r 使同一明文每次密文都不同（语义安全）。核心性质：$E(m1) \\cdot E(m2) \\bmod n^{2} = E(m1+m2)$——密文相乘等于明文相加，这是加法同态的来源。",
+    principle: "随机数 r 使同一明文每次密文都不同（语义安全）。核心性质：$D(E(m_1) \\cdot E(m_2) \\bmod n^{2}) = (m_1 + m_2) \\bmod n$——密文相乘再解密等于明文相加，这是加法同态的来源。",
     usage: "输入框填要加密的明文（十进制整数或按实现口径的编码），参数填 n 与 g（g 留空按 n+1）。输出十进制密文。",
     examples: [{ in: "15", param: "n=Paillier 密钥对的 n，g=n+1", out: "密文 = 84213…（大十进制数）", desc: "每次运行密文不同（随机 r）" }],
-    tips: ["CTF 里出现「密文相乘后解密」几乎就是 Paillier。", "两条密文相乘再解密 = 明文相加，减密文 = 相减。", "明文必须 < n。"],
+    tips: ["CTF 里出现「密文相乘后解密」几乎就是 Paillier。", "两条密文相乘再解密 = 明文相加，乘以密文模 $n^2$ 逆元 = 明文相减。", "明文必须 < n。"],
     aka: ["Paillier 加密", "Paillier encrypt", "paillier 公钥加密", "同态加密加密", "Paillier-79 加密", "加法同态加密", "Paillier ciphertext", "paillier 加密算法", "同态公钥加密", "Paillier n g 加密", "paillier 明文加密", "Paillier 加密 CTF"],
   },
   paillierDecrypt: {
     what: "Paillier 私钥解密：用 λ、μ 从密文 c 还原明文 m。",
-    principle: "$c^{\\lambda} \\bmod n^{2}$ 的结果里 $n^{2}$ 项被吸收，剩下（$1 + m \\cdot n \\cdot \\lambda$ 相关项)，乘 $\\mu \\bmod n$ 即得 m。λ 与 μ 正是为抵消模 $n^{2}$ 结构而设计的私钥分量。",
+    principle: "先算 $u = c^{\\lambda} \\bmod n^{2}$（当取 $g = n + 1$ 时满足 $u \\equiv 1 + m \\cdot \\lambda \\cdot n \\pmod{n^{2}}$），经 $L(u) = (u - 1) / n$（精确整除）提取 $m \\cdot \\lambda$，再算 $m = (L(u) \\cdot \\mu) \\bmod n$ 还原明文（其中 $\\mu = L(g^{\\lambda} \\bmod n^{2})^{-1} \\bmod n$）。λ 与 μ 正是为抵消模 $n^{2}$ 结构而设计的私钥分量。",
     usage: "输入框填密文（十进制），参数填 n、λ、μ（密钥对输出的三个值）。输出明文。",
     examples: [{ in: "84213…（密文）", param: "n/λ/μ 来自密钥对", out: "15", desc: "还原加密时的明文" }],
     tips: ["解出来是乱码大数？多半是 n/λ/μ 三者不配对。", "同态相乘后的密文用同一组 λ/μ 解密即可得到明文之和。"],
@@ -29,7 +29,7 @@ export default {
   },
   paillierCipher: {
     what: "Paillier 同态加解密一体：编码方向用公钥 (n,g) 把明文 m 加密成 $c=g^{m} r^{n} \\bmod n^{2}$；解码方向用私钥 (λ,μ) 还原明文。",
-    principle: "加密取随机 r（gcd(r,n)=1），同一明文每次密文不同（语义安全）。核心性质：$E(m_1)\\cdot E(m_2) \\bmod n^{2}=E(m_1+m_2)$——密文相乘等于明文相加，这是加法同态的来源。解密算 $c^{\\lambda} \\bmod n^{2}$，乘 μ 抵消模 n² 结构后取回 m。",
+    principle: "加密取随机 r（gcd(r,n)=1），同一明文每次密文不同（语义安全）。核心性质：$D(E(m_1) \\cdot E(m_2) \\bmod n^{2}) = (m_1 + m_2) \\bmod n$——密文相乘再解密等于明文相加，这是加法同态的来源。解密算 $u = c^{\\lambda} \\bmod n^{2}$、$L(u) = (u-1)/n$，再算 $m = (L(u) \\cdot \\mu) \\bmod n$ 取回 m。",
     usage: "方向滑块选「编码」= 加密：输入十进制明文 m（须 < n），填公钥 n 与 g（g 留空按 n+1）。选「解码」= 解密：输入十进制密文 c（须 < n²），填 n、λ、μ。旧 id `paillierEncrypt` / `paillierDecrypt` 仍可用，自动落到对应方向。",
     examples: [
       { in: "15", param: "编码：n=密钥对的 n，g=n+1", out: "密文 = 84213…（大十进制数）", desc: "每次运行密文不同（随机 r）" },
@@ -37,7 +37,7 @@ export default {
     ],
     tips: [
       "CTF 里出现「密文相乘后解密」几乎就是 Paillier。",
-      "两条密文相乘再解密 = 明文相加，密文相除 = 明文相减。",
+      "两条密文相乘再解密 = 明文相加，乘以密文模 $n^2$ 逆元 = 明文相减。",
       "明文必须 < n；密文必须 < n²，超界会直接报错。",
       "解出来是乱码大数？多半是 n/λ/μ 三者不配对。",
     ],
@@ -45,15 +45,15 @@ export default {
   },
   paillierHomAdd: {
     what: "Paillier 同态加：把两条密文相乘，得到「明文之和」的新密文——全程不解密。",
-    principle: "$E(m1) \\cdot E(m2) = g^{(m1+m2)} \\cdot (r1 r2)^{n} \\bmod n^{2}$，恰好是 m1+m2 的合法密文。乘以 $E(-m)$ 则等价于减法；与明文常数 k 的 k 次幂等价于加常数。",
+    principle: "$E(m_1) \\cdot E(m_2) \\equiv g^{m_1+m_2} \\cdot (r_1 r_2)^{n} \\pmod{n^{2}}$，恰好是 $(m_1 + m_2) \\bmod n$ 的合法密文。乘以 $E(m_2)^{-1} \\bmod n^{2}$ 等价于明文相减；密文做 $k$ 次模幂 $E(m)^{k} \\bmod n^{2}$ 等价于明文乘常数 $k$（加常数 $k$ 则乘以 $g^{k} \\bmod n^{2}$）。",
     usage: "输入框按行填两条密文（十进制，每行一条），参数填 n。输出一条新密文，用对应 λ/μ 解密即得两明文之和。",
     examples: [{ in: "密文A（一行）\\n密文B（一行）", param: "n=同批密钥对", out: "同态密文 = …", desc: "解密后 = 明文A + 明文B" }],
-    tips: ["CTF「电子投票不泄露票面」类题的标准戏法。", "密文相乘要在 $\\bmod\\ n^{2}$ 下进行，本工具已封装。", "注意同态加要求两条密文来自同一公钥。"],
+    tips: ["CTF「电子投票不泄露票面」类题的标准戏法。", "密文相乘要在模 $n^{2}$ 下进行，本工具已封装。", "注意同态加要求两条密文来自同一公钥。"],
     aka: ["Paillier 同态加", "Paillier homomorphic add", "paillier 密文相加", "同态加法", "Paillier homAdd", "加法同态演示", "paillier 密文乘", "同态性质演示", "Paillier ciphertext addition", "paillier 同态运算", "密文相乘明文相加", "Paillier 同态加法"],
   },
   dsaParamGen: {
     what: "生成 DSA 参数组与密钥对：p、q、g 公共参数 + 私钥 x + 公钥 $y=g^{x} \\bmod p$。",
-    principle: "q 是 p-1 的大素因子（子群阶），g=$h^{((p-1)/q)} \\bmod p$ 生成 q 阶子群。私钥 x 随机取自 $[1,\\ q-1]$，公钥 $y=g^{x} \\bmod p$。签名安全依赖离散对数难题。",
+    principle: "q 是 p-1 的大素因子（子群阶），$g = h^{(p-1)/q} \\bmod p$ 生成 q 阶子群。私钥 x 随机取自 $[1,\\ q-1]$，公钥 $y=g^{x} \\bmod p$。签名安全依赖离散对数难题。",
     usage: "选参数强度（2048/256 为现代标准，1024/160 仅教学演示）点运行。小参数组合方便手算验证。",
     examples: [{ in: "（无需输入）", param: "ln=2048/256", out: "p = …\nq = …\ng = …\nx = …\ny = …", desc: "2048 位生成需数秒" }],
     tips: ["CTF 小参数题（如 p=283,q=47）直接手算可行——先试爆 q。", "g=1 是常见坑题：整个子群退化，签名毫无安全性。", "x 很小可直接枚举。"],
@@ -61,10 +61,10 @@ export default {
   },
   dsaSign: {
     what: "DSA 数字签名：对消息哈希 z 用私钥 x 产出 (r,s) 两个数。",
-    principle: "随机取 nonce k，$r = (g^{k} \\bmod p) \\bmod q$，$s = k^{-1}(z + x \\cdot r) \\bmod q$。r、s 都在 $\\bmod\\ q$ 下。k 必须每次不同且保密——重用或泄露 k 可直接解出私钥 x。",
+    principle: "随机取 nonce k，$r = (g^{k} \\bmod p) \\bmod q$，$s = k^{-1}(z + x \\cdot r) \\bmod q$。r、s 均落在 $\\mathbb{Z}_q$ 中。k 必须每次不同且保密——重用或泄露 k 可直接解出私钥 x。",
     usage: "输入消息（hashMode 选 SHA-1(文本) 或直接给整数 z），填 p/q/g/x（小参数可用默认示例），k 留空随机或指定复现。输出 r、s。",
     examples: [{ in: "12345", param: "p=283,q=47,g=60,x=24,k=7（演示参数）", out: "r = 28\\ns = 40\\n自检验签 ✓ 通过", desc: "小参数可直接手算对拍" }],
-    tips: ["CTF 最爱考 k 重用：两条签名共用 k 时 $x = (s1-s2)^{-1}\\ldots$ 见「重用 k 攻击」档。", "r=0 或 s=0 必须重签（规范要求），出现即随机数异常。", "验证题先检查 y 是否 $= g^{x} \\bmod p$。"],
+    tips: ["CTF 最爱考 k 重用：两条签名共用 k 时 $k = (z_1 - z_2)(s_1 - s_2)^{-1} \\bmod q$，进而恢复私钥 $x$（见「重用 k 攻击」档）。", "r=0 或 s=0 必须重签（规范要求），出现即随机数异常。", "验证题先检查是否满足 $y = g^{x} \\bmod p$。"],
     aka: ["DSA 签名", "DSA sign", "数字签名算法签名", "DSA-186 签名", "dsa r s", "DSA 数字签名", "dsa 签名算法", "DSA 消息签名", "数字签名标准 DSS", "dsa signature", "DSA 私钥签名", "dsa 签名 CTF"],
   },
   dsaVerify: {
@@ -77,7 +77,7 @@ export default {
   },
   dsaReuseK: {
     what: "DSA nonce 重用攻击：两条签名共用同一个 k 时，直接解出私钥 x。",
-    principle: "$s = k^{-1}(z + x r) \\bmod q$ → $k = (z1-z2)/(s1-s2) \\bmod q$，再由 $x = (s1 \\cdot k - z1)/r \\bmod q$。两条签名、四行算式，私钥到手。索尼 PS3 固件签名当年就倒在这个坑上。",
+    principle: "$s = k^{-1}(z + x r) \\bmod q$ → $k = (z_1 - z_2)(s_1 - s_2)^{-1} \\bmod q$，再由 $x = (s_1 k - z_1) r^{-1} \\bmod q$。两条签名、两步模逆，私钥到手。索尼 PS3 固件签名当年就倒在这个坑上。",
     usage: "输入两组签名的 z1/z2（hash 整数）与 r、s1、s2，填 q（p/g/y 可选，用于校验恢复的 x）。输出恢复的 k 与 x。",
     examples: [{ in: "（参数即签名对）", param: "q=47,r=28,s1=40,s2=…,z1=12345,z2=67890", out: "k = …\\nx = 24", desc: "恢复的 x 与签发私钥一致" }],
     tips: ["判断线索：两条不同消息的签名 r 相同 ⇒ k 重用实锤。", "ECDSA 同理可攻击（公式变体），思路一致。", "s1=s2 说明 z1=z2（同一消息），此时无法恢复。"],
@@ -88,20 +88,20 @@ export default {
     principle: "Schnorr 是最简洁的基于离散对数的签名方案（也是 Ed25519 的思想源头）：公钥就是私钥的一次单向映射，安全性归于离散对数难题。",
     usage: "点运行生成密钥对。输出私钥 d 与公钥 (Px,Py)，hex 格式，可直接粘进签名/验签档。",
     examples: [{ in: "（无需输入）", param: "—", out: "私钥 d = …\\n公钥 Px = …\\n公钥 Py = …", desc: "每次随机" }],
-    tips: ["Schnorr 签名比 ECDSA 短、可证明安全、天然支持聚合（MuSig）。", "本工具用小素数域演示口径，曲线版思路一致。"],
+    tips: ["Schnorr 签名比 ECDSA 短、可证明安全、天然支持聚合（MuSig）。", "本工具使用 secp256k1 曲线经典 $(e, s)$ 教学口径（非 BIP-340 规范）。"],
     aka: ["Schnorr 密钥生成", "Schnorr keygen", "schnorr 密钥对", "施诺尔签名密钥", "Schnorr 公私钥", "schnorr 密钥生成", "Schnorr signature keygen", "schnorr 算法密钥", "Schnorr 私钥生成", "schnorr key pair", "肖勒尔密钥", "Schnorr 密钥下载"],
   },
   schnorrSign: {
     what: "Schnorr 签名：对消息产出 (e,s)——e 是挑战哈希，s 是响应。",
-    principle: "取随机 nonce k，$R = k \\cdot G$；$e = H(R \\| M)$；$s = k + d \\cdot e$。验证方用 $s \\cdot G = R + e \\cdot P$ 检验。 nonce k 同样不能重用——重用即泄露私钥（两条签名相减消掉 k）。",
+    principle: "取随机 nonce $k$，$R = k \\cdot G$；$e = H(R_x \\| P_x \\| M) \\bmod n$；$s = (k + d \\cdot e) \\bmod n$。验证方用 $s \\cdot G = R + e \\cdot P$ 检验。nonce $k$ 同样不能重用——重用即泄露私钥（两条签名相减消掉 $k$）。",
     usage: "输入消息，填私钥 d（hex），nonce 留空随机（CTF 重现题可指定）。输出 e、s（hex）。",
     examples: [{ in: "alpha", param: "priv=密钥对的 d", out: "e = …\\ns = …", desc: "nonce 指定可用于复现攻击" }],
-    tips: ["CTF 给两条签名让你求私钥？先算 $e1 - e2$ 与 $s1 - s2$。", "$s \\cdot G = R + e \\cdot P$ 的线性结构使 Schnorr 天然适合聚合签名。", "同一 nonce 签两条消息 = 私钥直接到手。"],
+    tips: ["CTF 给两条签名让你求私钥？先算 $e_1 - e_2$ 与 $s_1 - s_2$。", "$s \\cdot G = R + e \\cdot P$ 的线性结构使 Schnorr 天然适合聚合签名。", "同一 nonce 签两条消息 = 私钥直接到手。"],
     aka: ["Schnorr 签名", "Schnorr sign", "schnorr 签名算法", "施诺尔签名", "Schnorr-91 签名", "schnorr e s", "Schnorr digital signature", "schnorr 消息签名", "schnorr 签名 CTF", "Schnorr 私钥签名", "schnorr signature scheme", "schnorr 线性签名"],
   },
   schnorrVerify: {
     what: "Schnorr 验签：用公钥 P 检查 $s \\cdot G = R + e \\cdot P$ 是否成立。",
-    principle: "把签名代入线性方程重算：若 $s = k + d \\cdot e$，则 $s \\cdot G = k \\cdot G + e \\cdot d \\cdot G = R + e \\cdot P$，等式成立。任何一处被篡改等式即破裂——Schnorr 的安全性正是这个线性关系的零知识性。",
+    principle: "把签名代入线性方程重算：若 $s = (k + d \\cdot e) \\bmod n$，则 $s \\cdot G = k \\cdot G + e \\cdot d \\cdot G = R + e \\cdot P$，等式成立。任何一处被篡改等式即破裂——Schnorr 的安全性正是这个线性关系的零知识性。",
     usage: "输入消息，填公钥 Px/Py 与签名 e/s（hex）。输出 ✓/✗。",
     examples: [{ in: "alpha", param: "Px/Py 来自密钥对，e/s 来自签名", out: "✓ 签名有效", desc: "消息改一字即失效" }],
     tips: ["验签不过先确认 e/s 是 hex 还是十进制口径。", "本工具会打印重算的中间点，方便对拍。", "CTF 里「伪造签名」题多为求解离散对数或 nonce 泄露，不是硬碰验签。"],
@@ -109,7 +109,7 @@ export default {
   },
   schnorrReuseK: {
     what: "Schnorr nonce 重用攻击：两条签名共用 nonce 时，由线性方程直接解出私钥 d。",
-    principle: "$s_1 = k + e_1 \\cdot d$，$s_2 = k + e_2 \\cdot d$ → 相减消掉 k：$d = (s_1 - s_2)/(e_1 - e_2)$。一次除法，私钥到手——这就是为什么签名实现必须用密码学安全随机数生成 nonce。",
+    principle: "$s_1 \\equiv k + e_1 d \\pmod n$，$s_2 \\equiv k + e_2 d \\pmod n$ → 相减消掉 $k$：$d = (s_1 - s_2)(e_1 - e_2)^{-1} \\bmod n$。一次模逆运算，私钥到手——这就是为什么签名实现必须用密码学安全随机数生成 nonce。",
     usage: "输入两条签名的 e1/s1、e2/s2（hex）。输出恢复的私钥 d（hex）与 nonce k。",
     examples: [{ in: "（参数即两条签名）", param: "e1/s1/e2/s2 来自同密钥同 nonce 双签", out: "恢复私钥 d = …", desc: "与签发私钥一致" }],
     tips: ["2010 年索尼 PS3 代码签名、2013 年安卓比特币钱包事故都是这个洞。", "判断线索：不同消息的签名却共享同一 R 值。", "部分泄露 nonce（哪怕几位）也能用格攻击扩展恢复——见格攻击档。"],
@@ -125,7 +125,7 @@ export default {
   },
   ed25519Sign: {
     what: "Ed25519 签名：对消息产出 64 字节签名 R||S（RFC 8032）。",
-    principle: "$r = \\mathrm{SHA512}(\\mathrm{prefix} \\| M)$ 派生确定性 nonce，$R = r \\cdot B$，$k = \\mathrm{SHA512}(R \\| A \\| M)$，$S = (r + k \\cdot \\mathrm{scalar}) \\bmod L$。签名只依赖消息与私钥，不依赖随机数——杜绝了 nonce 重用类事故。",
+    principle: "$r = \\mathrm{SHA512}(\\mathrm{prefix} \\| M) \\bmod L$ 派生确定性 nonce，$R = r \\cdot B$，$k = \\mathrm{SHA512}(R \\| A \\| M) \\bmod L$，$S = (r + k \\cdot \\mathrm{scalar}) \\bmod L$。签名只依赖消息与私钥，不依赖随机数——杜绝了 nonce 重用类事故。",
     usage: "输入消息（text 口径），填私钥（32B hex）。输出签名 64B hex 与公钥。",
     examples: [
       { in: "ed-msg", param: "priv=密钥对私钥", out: "签名 (64B) = …\\n公钥 = …", desc: "同输入同输出（确定性）" },
@@ -136,7 +136,7 @@ export default {
   },
   ed25519Verify: {
     what: "Ed25519 验签：用公钥校验 64 字节签名 R||S 对消息是否有效。",
-    principle: "检查 $[S]B = R + [k]A$（$k = \\mathrm{SHA512}(R \\| A \\| M)$）。方程由编码后点参与，含 canonical 编码检查——非规范编码的 malleability 是 CTF 常见考点。",
+    principle: "检查 $[S]B = R + [k]A$（$k = \\mathrm{SHA512}(R \\| A \\| M) \\bmod L$）。方程由编码后点参与，含 canonical 编码检查——非规范编码的 malleability 是 CTF 常见考点。",
     usage: "输入消息，填公钥与签名（32B+64B hex）。输出 ✓/✗。",
     examples: [{ in: "ed-msg", param: "pub/sig 来自签发", out: "✓ 签名有效", desc: "改一位即失效" }],
     tips: ["验签失败先确认消息字节口径（text 还是 hex）。", "「签名可塑性（malleability）」题：$S \\ge L$ 时的非规范签名是否被接受——RFC 8032 要求拒绝。", "公钥被换则必然失效，除非攻击者重签。"],
@@ -144,7 +144,7 @@ export default {
   },
   x25519KeyGen: {
     what: "生成 X25519 密钥对：32 字节私钥（clamped 标量）+ 32 字节公钥（Montgomery 曲线点 u 坐标）。",
-    principle: "X25519 是 Curve25519 上的 Diffie-Hellman 密钥交换（RFC 7748）：公钥 $= \\mathrm{clamp}(\\text{私钥}) \\cdot G$。clamping 会强制清位/置位，保证标量在安全子群内——这就是为什么私钥最高/低几位看起来「固定」。",
+    principle: "X25519 是 Curve25519 上的 Diffie-Hellman 密钥交换（RFC 7748）：公钥为 $\\mathrm{clamp}(\\text{私钥}) \\cdot G$ 的 $u$ 坐标。clamping 会强制清位/置位，保证标量在安全子群内——这就是为什么私钥最高/低几位看起来「固定」。",
     usage: "可选填 32 字节私钥（留空随机）。输出私钥/公钥 hex。",
     examples: [{ in: "（留空随机）", param: "—", out: "私钥 (32B, hex) = …\\n公钥 (32B, hex) = …", desc: "公钥=u 坐标，无 y 分量" }],
     tips: ["X25519 只交换 u 坐标（32 字节），比传统 ECDH 参数简单得多。", "公钥无压缩/非压缩之分——就是 32 字节。", "与 Ed25519 同曲线不同坐标表示，密钥不可直接互换。"],
@@ -176,7 +176,7 @@ export default {
   },
   geffeAttack: {
     what: "Geffe 相关攻击：利用输出与 L1/L3 的 3/4 相关性，从密钥流反推各 LFSR 状态。",
-    principle: "枚举 L1 的全部状态（$2^{n1}$，级数短时可行），统计「若 L1 为真则输出应吻合」的一致度，吻合率 $\\approx 3/4$ 的就是正确状态；同样手法再破 L3，最后 L2 只剩 1/2 相关但已可由剩余位解出。相关攻击的思想由此而生。",
+    principle: "枚举 L1 的全部状态（$2^{n_1}$，级数短时可行），统计「若 L1 为真则输出应吻合」的一致度，吻合率 $\\approx 3/4$ 的就是正确状态；同样手法再破 L3，最后 L2 只剩 1/2 相关但已可由剩余位解出。相关攻击的思想由此而生。",
     usage: "输入一段密钥流（≥ 数倍于最长 LFSR 级数的比特），填三条 LFSR 抽头。输出各 LFSR 恢复状态与置信度。可选暴力 L2 模式。",
     examples: [{ in: "010110…（密钥流）", param: "抽头同生成器", out: "L1 状态 = …（相关度 0.7x）\\nL3 状态 = …", desc: "密钥流越长置信度越高" }],
     tips: ["这是「divide and conquer」的教科书案例——别对着整体周期硬爆。", "密钥流长度不足会多候选，工具会列出并列候选。", "相关度 3/4 决定所需密钥流量级 $\\approx 40 \\cdot n$ 比特。"],

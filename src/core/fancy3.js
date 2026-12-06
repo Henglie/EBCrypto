@@ -13,6 +13,7 @@
  * 每个 encode/decode 用往返测试验证。
  */
 import { register } from "./registry.js";
+import { encodePigpen, decodePigpen } from "./pigpenVariants.js";
 
 const te = (s) => [...new TextEncoder().encode(s)];
 const td = (b) => new TextDecoder("utf-8").decode(new Uint8Array(b));
@@ -405,19 +406,8 @@ const PIGPEN_REV = {};
   }
 })();
 
-function pigpenEncode(text) {
-  return [...text.toUpperCase()].map((ch) => {
-    if (ch in PIGPEN_MAP) return PIGPEN_MAP[ch];
-    return ch; // 非字母原样
-  }).join(" ");
-}
-function pigpenDecode(text) {
-  return text.trim().split(/[\s,;]+/).filter(Boolean).map((tok) => {
-    const t = tok.toUpperCase();
-    if (t in PIGPEN_REV) return PIGPEN_REV[t];
-    return tok; // 未识别原样
-  }).join("");
-}
+function pigpenEncode(text, params) { return encodePigpen(text, params); }
+function pigpenDecode(text, params) { return decodePigpen(text, params); }
 
 // ============ 键盘漂移 keyboardShift（QWERTY 三行循环移位） ============
 const KBD_ROWS = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
@@ -471,7 +461,11 @@ function malbolgeRun(text) {
 
 // ---- 注册 ----
 register({
-  id: "whitespace", cat: "esolang", name: "Whitespace",
+  id: "whitespace",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "esolang", name: "Whitespace",
   verbatimInput: true,
   desc: "space/tab/newline 栈机语言（栈/算术/堆/流控/IO，100 万步上限，整数绝对值不超过 2^53-1）",
   params: [
@@ -488,7 +482,14 @@ register({
 });
 
 register({
-  id: "pigpen", cat: "fancy", name: "猪圈密码 Pigpen", desc: "3 区栅格 26 字母（token 文字描述版 1A-3H）",
+  id: "pigpen",
+  inputEditor: { version: 1, kind: "symbol-keyboard" },
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "猪圈密码 Pigpen", desc: "原图猪圈字母表与九种排列；1A–3H 是原图槽位的兼容文本表示，非几何名称。",
+  params: [{ key: "variant", label: "字母排列", labelKey: "op.pigpen.variant", type: "select", control: "segmented", default: "0",
+    options: Array.from({length:9}, (_, index) => ({ value: String(index), label: index === 0 ? "Original" : index === 7 ? "Agrippa" : index === 8 ? "La Buse" : "V" + index, labelKey: "op.pigpen.layout" + index })) }],
   encode: pigpenEncode, decode: pigpenDecode,
   detect: (t) => {
     const toks = t.trim().split(/[\s,;]+/).filter(Boolean);
@@ -500,6 +501,8 @@ register({
 
 register({
   id: "keyboardShift", cat: "fancy", name: "键盘漂移", desc: "QWERTY 三行循环移位（参数：位移量 + 方向）",
+  metadataVersion: 1, actionKind: 'cipher', actionVerbs: { encode: 'encrypt', decode: 'decrypt' },
+  tags: ['domain:cryptography', 'purpose:confidentiality'],
   params: [
     { key: "shift", label: "位移量", type: "number", default: 1, placeholder: "1-9" },
     { key: "direction", label: "方向", type: "select", default: "right",
@@ -513,7 +516,11 @@ register({
 });
 
 register({
-  id: "malbolge", cat: "esolang", name: "Malbolge 识别", desc: "深奥语言装载形式检查（忽略空白，按位置校验指令；仅识别不执行）",
+  id: "malbolge",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"verify"},
+  tags: ["domain:computation"], cat: "esolang", name: "Malbolge 识别", desc: "深奥语言装载形式检查（忽略空白，按位置校验指令；仅识别不执行）",
   family: "malbolge", familyLabel: "identify",
   run: malbolgeRun,
   detect: text => { const result = malbolgeInspect(text); return result.ok && result.length >= 20 ? 0.2 : 0; },

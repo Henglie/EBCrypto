@@ -1,43 +1,32 @@
-/*
- * library.js — T953 节点库候选（分类树 + 同源搜索 + 键盘操作 + 端口类型过滤）。
- *
- * 合同（MT809）：
- *   - 按现用分类树列出全部已注册算法（CATEGORIES 顺序，空分类不出现）；
- *   - 搜索与全站搜索同源：直接调用 core.js 的 searchOps（索引字段/打分与 main.js 一致，
- *     拼音表与别名表都来自产品模块），中文、拼音首字母、英文、别名四路命中；
- *   - ↑↓ 移动、Enter 添加节点、Esc 关闭；
- *   - 拖线到空白处调用 setPortFilter('text'|'bytes')：只列出能接该端口类型的算法。
- *
- * DOM 契约（check.mjs 依赖）：
- *   [data-nv="library"] / lib-search / lib-count / lib-compat / lib-compat-note /
- *   lib-compat-clear / lib-cat[data-cat] / lib-cat-toggle / lib-item[data-op-id] / lib-empty
- */
+/* Native node workspace module. Graph execution, editing and persistence use explicit contracts. */
 
 import {
   tNv, categoriesWithOps, opNameOf, opDescOf, searchOps, acceptsWire, portTypeLabel, PORT_TYPE,
 } from "../core.js";
-import { setDisclosure } from '../../ui/expressiveMotion.js';
+import { setDisclosure, enterSurface } from '../../ui/expressiveMotion.js';
 
 const FILTERABLE = new Set([PORT_TYPE.TEXT, PORT_TYPE.BYTES]);
 
-export function createLibrary({ onAdd, portFilter = null, query = "" } = {}) {
+export function createLibrary({ onAdd, portFilter = null, query = "", compact = false, maxCompactItems = 40 } = {}) {
   const state = {
     query: String(query || ""),
     filter: FILTERABLE.has(portFilter) ? portFilter : null,
     active: -1,
     collapsed: new Set(),
     items: [], // 当前可见 op 列表（DOM 顺序）
+    compact: Boolean(compact),
+    maxCompactItems: Math.max(10, Number(maxCompactItems) || 40),
   };
 
   const root = document.createElement("section");
-  root.className = "nv-library";
+  root.className = state.compact ? "nv-library nv-library-compact" : "nv-library";
   root.dataset.nv = "library";
 
   const head = document.createElement("header");
   head.className = "nv-lib-head";
   const title = document.createElement("h3");
   title.dataset.nv = "lib-title";
-  title.textContent = tNv("nv.lib.title");
+  title.textContent = tNv(state.compact ? "nv.work.quickConnect" : "nv.lib.title");
   const count = document.createElement("span");
   count.className = "nv-count";
   count.dataset.nv = "lib-count";
@@ -110,7 +99,7 @@ export function createLibrary({ onAdd, portFilter = null, query = "" } = {}) {
 
   function render() {
     // 静态文案每次重绘都重取，语言切换后无需重建组件
-    title.textContent = tNv("nv.lib.title");
+    title.textContent = tNv(state.compact ? "nv.work.quickConnect" : "nv.lib.title");
     search.placeholder = tNv("nv.lib.searchPlaceholder");
     search.setAttribute("aria-label", tNv("nv.lib.searchPlaceholder"));
     compatClear.textContent = tNv("nv.lib.compatClear");
@@ -143,6 +132,15 @@ export function createLibrary({ onAdd, portFilter = null, query = "" } = {}) {
       head2.className = "nv-lib-results-head";
       head2.textContent = tNv("nv.lib.resultCount", shown.length);
       wrap.append(head2);
+      for (const op of shown) wrap.append(itemButton(op));
+      body.append(wrap);
+      if (root.isConnected) enterSurface(wrap, 4, { duration: 145 });
+    } else if (state.compact) {
+      // 快捷接驳浮层仅渲染前 N 项平面列表，不重复渲染一整套分类侧栏菜单（主分类浏览统一复用左侧 #sidenav）。
+      shown = all.slice(0, state.maxCompactItems);
+      const wrap = document.createElement("div");
+      wrap.className = "nv-lib-results";
+      wrap.dataset.nv = "lib-results";
       for (const op of shown) wrap.append(itemButton(op));
       body.append(wrap);
     } else {
@@ -320,6 +318,7 @@ export function createLibrary({ onAdd, portFilter = null, query = "" } = {}) {
     focus() { search.focus(); },
     searchInput: search,
     rerender: render,
+    destroy() { clearTimeout(timer); root.remove(); state.items = []; },
   };
 
   render();

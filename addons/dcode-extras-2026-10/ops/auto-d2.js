@@ -4465,3 +4465,1186 @@ for (const op of OPS) {
  const group = navigationFamilies[key];
  if (group) { op.family = group[0]; op.familyLabel = group[1]; }
 }
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "d2-bignum": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d2-baseconv": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "run": "encode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ],
+      "actionModes": [
+        {
+          "when": {
+            "mode": "from"
+          },
+          "actionKind": "codec",
+          "verbs": {
+            "run": "decode"
+          }
+        }
+      ]
+    },
+    "d2-zeckendorf": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "run": "encode"
+      },
+      "actionModes": [
+        {
+          "when": {
+            "mode": "decode"
+          },
+          "actionKind": "codec",
+          "verbs": {
+            "run": "decode"
+          }
+        }
+      ],
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d2-complex": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d2-factor-tools": {
+      "metadataVersion": 1,
+      "actionKind": "generate",
+      "actionVerbs": {
+        "run": "generate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ],
+      "actionModes": [
+        {
+          "when": {
+            "mode": "fermat"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        },
+        {
+          "when": {
+            "mode": "two-factors"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        },
+        {
+          "when": {
+            "mode": "sumsquares"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        }
+      ]
+    },
+    "d2-modular": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ],
+      "actionModes": [
+        {
+          "when": {
+            "mode": "dh"
+          },
+          "actionKind": "derive",
+          "verbs": {
+            "run": "derive"
+          }
+        }
+      ]
+    },
+    "d2-fraction-periodic": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "run": "convert"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d2-listcalc": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ],
+      "actionModes": [
+        {
+          "when": {
+            "mode": "subsetsum"
+          },
+          "actionKind": "generate",
+          "verbs": {
+            "run": "generate"
+          }
+        }
+      ]
+    },
+    "d2-holecalc": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d2-numfmt": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "convert"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ],
+      "actionModes": [
+        {
+          "when": {
+            "mode": "powers10"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        },
+        {
+          "when": {
+            "mode": "scale"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        },
+        {
+          "when": {
+            "mode": "encadrement"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        },
+        {
+          "when": {
+            "mode": "sign"
+          },
+          "actionKind": "identify",
+          "verbs": {
+            "run": "identify"
+          }
+        },
+        {
+          "when": {
+            "mode": "parity"
+          },
+          "actionKind": "identify",
+          "verbs": {
+            "run": "identify"
+          }
+        },
+        {
+          "when": {
+            "mode": "set"
+          },
+          "actionKind": "identify",
+          "verbs": {
+            "run": "identify"
+          }
+        },
+        {
+          "when": {
+            "mode": "digitrank"
+          },
+          "actionKind": "identify",
+          "verbs": {
+            "run": "identify"
+          }
+        }
+      ]
+    },
+    "d2-constants": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ],
+      "actionModes": [
+        {
+          "when": {
+            "mode": "search"
+          },
+          "actionKind": "analyze",
+          "verbs": {
+            "run": "analyze"
+          }
+        }
+      ]
+    },
+    "d2-solver24": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d2-primes": {
+      "metadataVersion": 1,
+      "actionKind": "identify",
+      "actionVerbs": {
+        "run": "identify"
+      },
+      "tags": [
+        "domain:mathematics"
+      ],
+      "actionModes": [
+        {
+          "when": {
+            "mode": "factor"
+          },
+          "actionKind": "analyze",
+          "verbs": {
+            "run": "analyze"
+          }
+        },
+        {
+          "when": {
+            "mode": "list"
+          },
+          "actionKind": "generate",
+          "verbs": {
+            "run": "generate"
+          }
+        },
+        {
+          "when": {
+            "mode": "count"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        },
+        {
+          "when": {
+            "mode": "nth"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        },
+        {
+          "when": {
+            "mode": "next"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        },
+        {
+          "when": {
+            "mode": "prev"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        },
+        {
+          "when": {
+            "mode": "nearest"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        }
+      ]
+    },
+    "d2-numbertheory": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ],
+      "actionModes": [
+        {
+          "when": {
+            "mode": "coprime"
+          },
+          "actionKind": "identify",
+          "verbs": {
+            "run": "identify"
+          }
+        }
+      ]
+    },
+    "d2-permutations": {
+      "metadataVersion": 1,
+      "actionKind": "generate",
+      "actionVerbs": {
+        "run": "generate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ],
+      "actionModes": [
+        {
+          "when": {
+            "mode": "count"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        },
+        {
+          "when": {
+            "mode": "arrangements"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        },
+        {
+          "when": {
+            "mode": "arrangements-rep"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        },
+        {
+          "when": {
+            "mode": "rank"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        }
+      ]
+    },
+    "d2-combinations": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ],
+      "actionModes": [
+        {
+          "when": {
+            "mode": "list"
+          },
+          "actionKind": "generate",
+          "verbs": {
+            "run": "generate"
+          }
+        },
+        {
+          "when": {
+            "mode": "withrep"
+          },
+          "actionKind": "generate",
+          "verbs": {
+            "run": "generate"
+          }
+        },
+        {
+          "when": {
+            "mode": "unrank"
+          },
+          "actionKind": "generate",
+          "verbs": {
+            "run": "generate"
+          }
+        },
+        {
+          "when": {
+            "mode": "cartesian"
+          },
+          "actionKind": "generate",
+          "verbs": {
+            "run": "generate"
+          }
+        },
+        {
+          "when": {
+            "mode": "partitions"
+          },
+          "actionKind": "generate",
+          "verbs": {
+            "run": "generate"
+          }
+        }
+      ]
+    },
+    "d2-probability": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d2-schedule": {
+      "metadataVersion": 1,
+      "actionKind": "generate",
+      "actionVerbs": {
+        "run": "generate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "data:text"
+      ]
+    },
+    "d2-random": {
+      "metadataVersion": 1,
+      "actionKind": "generate",
+      "actionVerbs": {
+        "run": "generate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "data:text"
+      ]
+    },
+    "d2-matrix": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d2-eigen": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d2-poly": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d2-equation": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ],
+      "actionModes": [
+        {
+          "when": {
+            "mode": "equality"
+          },
+          "actionKind": "compare",
+          "verbs": {
+            "run": "compare"
+          }
+        }
+      ]
+    },
+    "d2-boolean": {
+      "metadataVersion": 1,
+      "actionKind": "generate",
+      "actionVerbs": {
+        "run": "generate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ],
+      "actionModes": [
+        {
+          "when": {
+            "mode": "eval"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        },
+        {
+          "when": {
+            "mode": "simplify"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        },
+        {
+          "when": {
+            "mode": "dual"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "convert"
+          }
+        }
+      ]
+    },
+    "d2-integral": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d2-function": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ],
+      "actionModes": [
+        {
+          "when": {
+            "mode": "monotonic"
+          },
+          "actionKind": "analyze",
+          "verbs": {
+            "run": "analyze"
+          }
+        },
+        {
+          "when": {
+            "mode": "parity"
+          },
+          "actionKind": "analyze",
+          "verbs": {
+            "run": "analyze"
+          }
+        },
+        {
+          "when": {
+            "mode": "asymptote"
+          },
+          "actionKind": "analyze",
+          "verbs": {
+            "run": "analyze"
+          }
+        },
+        {
+          "when": {
+            "mode": "domain"
+          },
+          "actionKind": "analyze",
+          "verbs": {
+            "run": "analyze"
+          }
+        },
+        {
+          "when": {
+            "mode": "domain-deriv"
+          },
+          "actionKind": "analyze",
+          "verbs": {
+            "run": "analyze"
+          }
+        },
+        {
+          "when": {
+            "mode": "period"
+          },
+          "actionKind": "analyze",
+          "verbs": {
+            "run": "analyze"
+          }
+        },
+        {
+          "when": {
+            "mode": "table"
+          },
+          "actionKind": "generate",
+          "verbs": {
+            "run": "generate"
+          }
+        },
+        {
+          "when": {
+            "mode": "inverse"
+          },
+          "actionKind": "generate",
+          "verbs": {
+            "run": "generate"
+          }
+        }
+      ]
+    },
+    "d2-interpolation": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d2-line": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d2-root": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d2-angle": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "convert"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d2-triangle": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d2-pick": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d2-coords": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "convert"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d2-koch": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d2-stats": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": [
+        "domain:mathematics"
+      ],
+      "actionModes": [
+        {
+          "when": {
+            "mode": "mean"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        },
+        {
+          "when": {
+            "mode": "arithmetic"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        },
+        {
+          "when": {
+            "mode": "median"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        },
+        {
+          "when": {
+            "mode": "mode"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        },
+        {
+          "when": {
+            "mode": "variance"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        },
+        {
+          "when": {
+            "mode": "stddev"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        },
+        {
+          "when": {
+            "mode": "geometric"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        },
+        {
+          "when": {
+            "mode": "harmonic"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        },
+        {
+          "when": {
+            "mode": "weighted"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        },
+        {
+          "when": {
+            "mode": "quantile"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        },
+        {
+          "when": {
+            "mode": "quartiles"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        },
+        {
+          "when": {
+            "mode": "quartile"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        }
+      ]
+    },
+    "d2-percent": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d2-color": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ],
+      "actionModes": [
+        {
+          "when": {
+            "mode": "hex2rgb"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "convert"
+          }
+        },
+        {
+          "when": {
+            "mode": "rgb2hex"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "convert"
+          }
+        },
+        {
+          "when": {
+            "mode": "int2rgb"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "convert"
+          }
+        },
+        {
+          "when": {
+            "mode": "rgb2int"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "convert"
+          }
+        }
+      ]
+    },
+    "d2-atomic": {
+      "metadataVersion": 1,
+      "actionKind": "identify",
+      "actionVerbs": {
+        "run": "identify"
+      },
+      "actionModes": [
+        {
+          "when": {
+            "mode": "config"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        },
+        {
+          "when": {
+            "mode": "encode"
+          },
+          "actionKind": "codec",
+          "verbs": {
+            "run": "encode"
+          }
+        },
+        {
+          "when": {
+            "mode": "decode"
+          },
+          "actionKind": "codec",
+          "verbs": {
+            "run": "decode"
+          }
+        }
+      ],
+      "tags": [
+        "domain:chemistry"
+      ]
+    },
+    "d2-radioactivity": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d2-series": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ],
+      "actionModes": [
+        {
+          "when": {
+            "mode": "cf"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "convert"
+          }
+        },
+        {
+          "when": {
+            "mode": "sqrtcf"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "convert"
+          }
+        }
+      ]
+    },
+    "d2-graph": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": [
+        "domain:mathematics"
+      ],
+      "actionModes": [
+        {
+          "when": {
+            "mode": "pyramid"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "calculate"
+          }
+        }
+      ]
+    },
+    "d2-biology": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "convert"
+      },
+      "actionModes": [
+        {
+          "when": {
+            "mode": "life"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "simulate"
+          }
+        }
+      ],
+      "tags": [
+        "domain:biology",
+        "data:text"
+      ]
+    },
+    "d2-plot": {
+      "metadataVersion": 1,
+      "actionKind": "generate",
+      "actionVerbs": {
+        "run": "generate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "data:text"
+      ]
+    },
+    "d2-dft": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d2-special": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "d2-quadratic": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d2-magic-square": {
+      "metadataVersion": 1,
+      "actionKind": "generate",
+      "actionVerbs": {
+        "run": "generate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d2-cryptarithm": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d2-expression": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d2-relativity": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d2-laplace": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}
