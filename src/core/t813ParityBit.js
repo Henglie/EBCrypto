@@ -34,7 +34,7 @@ register({
   tags: ["domain:encoding","purpose:integrity","data:text"],
   cat: "hash",
   name: "奇偶校验位",
-  desc: "对二进制串计算偶/奇校验位：可放块首或块尾，可编码或解码，可按分隔符逐块处理。口径同 CyberChef「Parity Bit」",
+  desc: "对二进制串计算偶/奇校验位：可放块首或块尾，可编码或解码，可按分隔符逐块处理（Parity Bit）",
   params: [
     { key: "mode", label: "校验类型", type: "select", default: "even", options: [
       { value: "even", label: "偶校验（Even Parity）" },

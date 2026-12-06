@@ -634,10 +634,16 @@ const CANONICAL_ALIAS = {
   knownprefix: "knownPrefix", known_prefix: "knownPrefix", prefix: "knownPrefix",
   knownsuffix: "knownSuffix", known_suffix: "knownSuffix", suffix: "knownSuffix",
   unknownbytes: "unknownBytes", unknown_bytes: "unknownBytes",
-  unknownbits: "unknownBits", unknown_bits: "unknownBits", kbits: "unknownBits", shift: "unknownBits",
+  unknownbits: "unknownBits", unknown_bits: "unknownBits", kbits: "unknownBits", k_bits: "unknownBits", shift: "unknownBits",
+  unknown_low_bits: "unknownBits", unknownlowbits: "unknownBits", low_bits: "unknownBits", lowbits: "unknownBits",
+  unknown_high_bits: "unknownBits", unknownhighbits: "unknownBits", high_bits: "unknownBits", highbits: "unknownBits",
   phigh: "pHigh", p_high: "pHigh", pmsb: "pHigh", p_msb: "pHigh",
   plow: "pLow", p_low: "pLow", plsb: "pLow", p_lsb: "pLow",
   pbits: "pBits", p_bits: "pBits",
+  padbits: "padBits", pad_bits: "padBits",
+  deltashiftbits: "deltaShiftBits", delta_shift_bits: "deltaShiftBits", deltabits: "deltaShiftBits", delta_bits: "deltaShiftBits",
+  deltabase: "deltaBase", delta_base: "deltaBase", d0: "deltaBase",
+  counter: "counter", counters: "counter", offset: "counter", offsets: "counter",
   beta: "beta",
   a: "a", b: "b", diff: "diff", delta: "delta",
   k: "k", s: "s", z: "z",
@@ -650,7 +656,29 @@ const TEXT_OR_BYTES_KEYS = new Set([
 
 function normalizeVarName(rawName) {
   const clean = rawName.trim();
-  // Match indexed variables: n1, n_1, n[1], N1, c_2, etc.
+  const low = clean.toLowerCase();
+  // Exact alias match first (so snake_case names like unknown_low_bits / d0 / p_high stay intact).
+  if (CANONICAL_ALIAS[low]) {
+    if (low === "counters" || low === "offsets") {
+      return { canonical: "counter", isList: true, index: null, rawKey: clean };
+    }
+    return { canonical: CANONICAL_ALIAS[low], index: null, rawKey: clean };
+  }
+  // Double-indexed variables such as c1_1, c1_2, ct2_3, c_1_2 (group index + sub-index).
+  const subIdxMatch = /^([A-Za-z]+?)_?(\d+)_(\d+)$/.exec(clean);
+  if (subIdxMatch) {
+    const baseRaw = subIdxMatch[1].toLowerCase();
+    const mapped = CANONICAL_ALIAS[baseRaw];
+    if (mapped === "c" || mapped === "ct" || mapped === "counter") {
+      return {
+        canonical: mapped === "ct" ? "c" : mapped,
+        index: subIdxMatch[2],
+        subIndex: Number(subIdxMatch[3]),
+        rawKey: clean,
+      };
+    }
+  }
+  // Match indexed variables: n1, n_1, n[1], N1, c_2, counter1, etc.
   const idxMatch = /^([A-Za-z][A-Za-z0-9]*?)(?:_?(\d+)|\[(\d+)\])$/.exec(clean);
   if (idxMatch) {
     const baseRaw = idxMatch[1].toLowerCase();
@@ -661,12 +689,11 @@ function normalizeVarName(rawName) {
     }
     return { canonical: baseRaw, index, rawKey: clean };
   }
-  const low = clean.toLowerCase();
   if (low === "ns" || low === "n_list") return { canonical: "n", isList: true, rawKey: clean };
   if (low === "cs" || low === "c_list") return { canonical: "c", isList: true, rawKey: clean };
   if (low === "es" || low === "e_list") return { canonical: "e", isList: true, rawKey: clean };
   if (low === "ps" || low === "factors" || low === "primes") return { canonical: "factors", isList: true, rawKey: clean };
-  return { canonical: CANONICAL_ALIAS[low] || clean, index: null, rawKey: clean };
+  return { canonical: clean, index: null, rawKey: clean };
 }
 
 function unquoteScalar(rawVal) {
@@ -1120,6 +1147,7 @@ export function parseCryptoParams(rawText) {
   const vars = {};
   const rawVars = {};
   const numberedGroups = new Map();
+  const subCipherGroups = new Map();
   const blockGroups = [];
   let currentBlock = {};
   const listFields = {};
@@ -1141,10 +1169,10 @@ export function parseCryptoParams(rawText) {
 
   function assignParsedField(rawName, rawValue) {
     const norm = normalizeVarName(rawName);
-    const { canonical, index, isList } = norm;
+    const { canonical, index, subIndex, isList } = norm;
     const rawStr = typeof rawValue === "string" ? rawValue : JSON.stringify(rawValue);
 
-    // Handle list assignment: ns = [...], cs = [...], es = [...], factors = [...]
+    // Handle list assignment: ns = [...], cs = [...], es = [...], factors = [...], counter1 = [...]
     if (isList || (typeof rawValue === "string" && rawValue.trim().startsWith("[") && rawValue.trim().endsWith("]")) || Array.isArray(rawValue)) {
       const items = Array.isArray(rawValue) ? rawValue : parseListItems(rawValue);
       const parsedItems = [];
@@ -1155,8 +1183,14 @@ export function parseCryptoParams(rawText) {
         else warnings.push(`List item in ${rawName} could not parse as integer: ${String(item).slice(0, 32)}`);
       }
       if (parsedItems.length > 0) {
-        listFields[canonical] = parsedItems;
-        vars[`${canonical}List`] = parsedItems;
+        if (index !== null && index !== undefined) {
+          const grp = getNumberedGroup(index);
+          grp[`${canonical}List`] = parsedItems;
+          vars[`${canonical}${index}`] = parsedItems;
+        } else {
+          listFields[canonical] = parsedItems;
+          vars[`${canonical}List`] = parsedItems;
+        }
         rawVars[rawName] = rawStr;
         return true;
       }
@@ -1172,7 +1206,7 @@ export function parseCryptoParams(rawText) {
       const f = Number(unquoted.value);
       if (Number.isFinite(f) && f > 0 && f <= 1) valToStore = f;
       else warnings.push(`Invalid beta value: ${unquoted.value}`);
-    } else if (canonical === "unknownBytes" || canonical === "unknownBits" || canonical === "pBits") {
+    } else if (canonical === "unknownBytes" || canonical === "unknownBits" || canonical === "pBits" || canonical === "padBits" || canonical === "deltaShiftBits") {
       const bi = parseFlexibleBigInt(unquoted.value);
       if (bi.ok && bi.value >= 0n && bi.value <= 100000n) valToStore = Number(bi.value);
       else warnings.push(`Invalid bit/byte count for ${rawName}: ${unquoted.value}`);
@@ -1202,6 +1236,15 @@ export function parseCryptoParams(rawText) {
     }
 
     rawVars[rawName] = rawStr;
+
+    if (subIndex !== undefined && index !== null && index !== undefined) {
+      const key = String(index);
+      getNumberedGroup(key);
+      if (!subCipherGroups.has(key)) subCipherGroups.set(key, []);
+      subCipherGroups.get(key).push({ canonical, subIndex, value: valToStore });
+      vars[rawName] = valToStore;
+      return true;
+    }
 
     if (index !== null && index !== undefined) {
       const grp = getNumberedGroup(index);
@@ -1339,36 +1382,107 @@ export function parseCryptoParams(rawText) {
     blockGroups.push({ ...currentBlock, source: `block:${blockGroups.length}` });
   }
 
+  // Promote small integer k <= 512 to unknownBits when co-occurring with partial prime bits.
+  if (vars.unknownBits === undefined && typeof vars.k === "bigint" && vars.k > 0n && vars.k <= 512n &&
+      (vars.pHigh !== undefined || vars.pLow !== undefined)) {
+    vars.unknownBits = Number(vars.k);
+  }
+
   // Assemble unified groups[]
   const groups = [];
 
-  // List-style groups (ns / cs / es)
+  // List-style groups (ns / cs / es / counter)
   const listLen = Math.max(
     listFields.n?.length || 0,
     listFields.c?.length || 0,
     listFields.e?.length || 0
   );
   if (listLen > 0) {
+    const counters = Array.isArray(listFields.counter) ? listFields.counter : null;
+    const bStep = counters && counters.length >= 2 ? counters[1] - counters[0] : undefined;
+    if (bStep !== undefined) {
+      if (vars.a === undefined) vars.a = 1n;
+      if (vars.b === undefined) vars.b = bStep;
+    }
     for (let i = 0; i < listLen; i++) {
+      const cnt = counters && counters[i] !== undefined ? counters[i] : undefined;
+      const bLocal = counters && i > 0 && counters[i] !== undefined && counters[i - 1] !== undefined
+        ? counters[i] - counters[i - 1]
+        : bStep;
       groups.push({
         index: groups.length,
         source: `list:${i}`,
         ...(listFields.n?.[i] !== undefined ? { n: listFields.n[i] } : vars.n !== undefined ? { n: vars.n, inheritedN: true } : {}),
         ...(listFields.e?.[i] !== undefined ? { e: listFields.e[i] } : vars.e !== undefined ? { e: vars.e, inheritedE: true } : {}),
         ...(listFields.c?.[i] !== undefined ? { c: listFields.c[i] } : {}),
+        ...(cnt !== undefined ? { counter: cnt } : {}),
+        ...(bLocal !== undefined ? { a: 1n, b: bLocal } : {}),
       });
     }
   }
 
-  // Numbered groups (n1/e1/c1, n2/e2/c2)
+  // Numbered groups (n1/e1/c1, n2/e2/c2, or double-indexed n1 + counter1 + c1_1/c1_2/c1_3)
   const numberedEntries = [...numberedGroups.entries()].sort((a, b) => Number(a[0]) - Number(b[0]));
   // Check whether numbered p1, p2 are multi-prime factors of a single n instead of separate groups.
-  const hasGroupKeys = numberedEntries.some(([, g]) => g.n !== undefined || g.c !== undefined || g.e !== undefined || g.r !== undefined || g.s !== undefined || g.z !== undefined);
+  const hasGroupKeys = numberedEntries.some(([idxKey, g]) =>
+    g.n !== undefined || g.c !== undefined || g.e !== undefined || g.r !== undefined ||
+    g.s !== undefined || g.z !== undefined || Array.isArray(g.cList) || subCipherGroups.has(idxKey)
+  );
   const onlyFactorsNumbered = !hasGroupKeys && numberedEntries.length >= 2 && numberedEntries.every(([, g]) => g.p !== undefined && Object.keys(g).length === 2);
   if (onlyFactorsNumbered && vars.n !== undefined) {
     vars.factors = numberedEntries.map(([, g]) => g.p);
   } else if (numberedEntries.length > 0) {
-    for (const [, g] of numberedEntries) {
+    const sharedCounters = Array.isArray(listFields.counter) && listFields.counter.length >= 2 ? listFields.counter : null;
+    for (let entryPos = 0; entryPos < numberedEntries.length; entryPos++) {
+      const [idxKey, g] = numberedEntries[entryPos];
+      const baseN = g.n !== undefined ? g.n : (vars.n !== undefined && blockGroups.length <= 1 ? vars.n : undefined);
+      const inheritedN = g.n === undefined && baseN !== undefined;
+      const baseE = g.e !== undefined ? g.e : (vars.e !== undefined && blockGroups.length <= 1 ? vars.e : undefined);
+      const inheritedE = g.e === undefined && baseE !== undefined;
+
+      const subEntries = subCipherGroups.get(idxKey) || [];
+      const subCs = subEntries.filter((it) => it.canonical === "c").sort((a, b) => a.subIndex - b.subIndex);
+      const subCountersFromItems = subEntries.filter((it) => it.canonical === "counter").sort((a, b) => a.subIndex - b.subIndex).map((it) => it.value);
+      const cSeries = subCs.length > 0
+        ? subCs.map((it) => ({ c: it.value, subIndex: it.subIndex }))
+        : Array.isArray(g.cList)
+          ? g.cList.map((val, i) => ({ c: val, subIndex: i + 1 }))
+          : null;
+
+      if (cSeries && cSeries.length > 0) {
+        const counters = Array.isArray(g.counterList)
+          ? g.counterList
+          : subCountersFromItems.length > 0
+            ? subCountersFromItems
+            : (numberedEntries.length === 1 && sharedCounters ? sharedCounters : null);
+        const bStep = counters && counters.length >= 2 ? counters[1] - counters[0] : undefined;
+        if (bStep !== undefined) {
+          if (vars.a === undefined) vars.a = 1n;
+          if (vars.b === undefined) vars.b = bStep;
+        }
+        for (let k = 0; k < cSeries.length; k++) {
+          const cnt = counters && counters[k] !== undefined ? counters[k] : undefined;
+          const bLocal = counters && k > 0 && counters[k] !== undefined && counters[k - 1] !== undefined
+            ? counters[k] - counters[k - 1]
+            : bStep;
+          groups.push({
+            index: groups.length,
+            source: `numbered:${idxKey}_${cSeries[k].subIndex}`,
+            seriesKey: idxKey,
+            ...(baseN !== undefined ? { n: baseN, ...(inheritedN ? { inheritedN: true } : {}) } : {}),
+            ...(baseE !== undefined ? { e: baseE, ...(inheritedE ? { inheritedE: true } : {}) } : {}),
+            c: cSeries[k].c,
+            ...(cnt !== undefined ? { counter: cnt } : {}),
+            ...(bLocal !== undefined ? { a: 1n, b: bLocal } : {}),
+            ...(g.p !== undefined ? { p: g.p } : vars.p !== undefined && blockGroups.length <= 1 ? { p: vars.p } : {}),
+            ...(g.q !== undefined ? { q: g.q } : vars.q !== undefined && blockGroups.length <= 1 ? { q: vars.q } : {}),
+            ...(g.d !== undefined ? { d: g.d } : vars.d !== undefined && blockGroups.length <= 1 ? { d: vars.d } : {}),
+            ...(g.phi !== undefined ? { phi: g.phi } : vars.phi !== undefined && blockGroups.length <= 1 ? { phi: vars.phi } : {}),
+          });
+        }
+        continue;
+      }
+
       const grp = {
         index: groups.length,
         ...g,
@@ -1385,6 +1499,18 @@ export function parseCryptoParams(rawText) {
       if (grp.q === undefined && vars.q !== undefined && blockGroups.length <= 1) grp.q = vars.q;
       if (grp.d === undefined && vars.d !== undefined && blockGroups.length <= 1) grp.d = vars.d;
       if (grp.phi === undefined && vars.phi !== undefined && blockGroups.length <= 1) grp.phi = vars.phi;
+      // Attach top-level counter[] to numbered c1, c2, c3 when sharing a modulus
+      if (sharedCounters && grp.c !== undefined && grp.counter === undefined && sharedCounters[entryPos] !== undefined) {
+        grp.counter = sharedCounters[entryPos];
+        const bStep = sharedCounters[1] - sharedCounters[0];
+        const bLocal = entryPos > 0 && sharedCounters[entryPos - 1] !== undefined
+          ? sharedCounters[entryPos] - sharedCounters[entryPos - 1]
+          : bStep;
+        if (grp.a === undefined) grp.a = 1n;
+        if (grp.b === undefined) grp.b = bLocal;
+        if (vars.a === undefined) vars.a = 1n;
+        if (vars.b === undefined) vars.b = bStep;
+      }
       groups.push(grp);
     }
   }

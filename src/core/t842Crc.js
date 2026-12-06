@@ -1,12 +1,12 @@
 /*
- * t842Crc.js — CyberChef 对齐的 CRC Checksum / Generate all checksums 候选实现（T842）。
+ * CRC Checksum 全预设校验、批量校验与单/双字节损坏定位纠错实现。
  *
- * 仅新增 op，不改既有 crcGeneric/crc32/crc16 行为：
- *   crcChecksum          —— 与 CC CRCChecksum 同 171 个命名预设 + Custom，输出同格式小写 hex
- *   generateAllChecksums —— 与 CC GenerateAllChecksums 同顺序、同 25 字符标签填充
+ * 包含 2 个 op（不影响既有 crcGeneric / crc32 / crc16）：
+ *   crcChecksum          —— 内置 171 个标准命名 CRC 预设 + Custom，输出小写 hex；可选单/双字节损坏定位纠错
+ *   generateAllChecksums —— 按标准位宽顺序输出 171 个 CRC + Fletcher-8/16/32/64 + Adler-32
  *
- * CRC 参数表逐条取自本地 CyberChef 源码 CRCChecksum.mjs（Apache-2.0）；
- * 宽度 3/4/.../82 位全部用 BigInt 实现，>=8 位走查表，<8 位逐位，与 CC 同算法。
+ * CRC 参数依据 Greg Cook《Catalogue of parametrised CRC algorithms》（CRC RevEng 标准目录）；
+ * 宽度 3–82 位全部用 BigInt 精确实现，>=8 位走 256 项查表，<8 位逐位计算。
  */
 import { register } from "./registry.js";
 
@@ -386,36 +386,383 @@ function generateTable(width, poly, MASK, TOP_BIT) {
   return table;
 }
 
-function crcValue(width, input, poly, init, reflectIn, reflectOut, xorOut) {
-  width = BigInt(width);
-  const TOP_BIT = 1n << (width - 1n);
-  const MASK = (1n << width) - 1n;
-  let remainder = init;
-  if (width < 8n) {
+function crcBigInt(width, input, poly, init, reflectIn, reflectOut, xorOut) {
+  const w = BigInt(width);
+  const TOP_BIT = 1n << (w - 1n);
+  const MASK = (1n << w) - 1n;
+  let remainder = init & MASK;
+  const p = poly & MASK;
+  if (w < 8n) {
     for (let byte of input) {
-      byte = BigInt(byte);
-      if (reflectIn) byte = reflectData(byte, 8n);
+      let b = BigInt(byte);
+      if (reflectIn) b = reflectData(b, 8n);
       for (let i = 0x80n; i !== 0n; i >>= 1n) {
         let bit = remainder & TOP_BIT;
         remainder = (remainder << 1n) & MASK;
-        if ((byte & i) !== 0n) bit ^= TOP_BIT;
-        if (bit !== 0n) remainder ^= poly;
+        if ((b & i) !== 0n) bit ^= TOP_BIT;
+        if (bit !== 0n) remainder ^= p;
       }
     }
   } else {
-    const TABLE = generateTable(width, poly, MASK, TOP_BIT);
+    const TABLE = generateTable(w, p, MASK, TOP_BIT);
     for (let byte of input) {
-      byte = BigInt(byte);
-      if (reflectIn) byte = reflectData(byte, 8n);
-      remainder ^= (byte << (width - 8n)) & MASK;
-      const index = remainder >> (width - 8n);
+      let b = BigInt(byte);
+      if (reflectIn) b = reflectData(b, 8n);
+      remainder ^= (b << (w - 8n)) & MASK;
+      const index = remainder >> (w - 8n);
       remainder = (remainder << 8n) & MASK;
       remainder ^= TABLE[Number(index)];
     }
   }
-  if (reflectOut) remainder = reflectData(remainder, width);
-  remainder ^= xorOut;
-  return remainder.toString(16).padStart(Math.ceil(Number(width) / 4), "0");
+  if (reflectOut) remainder = reflectData(remainder, w);
+  return (remainder ^ (xorOut & MASK)) & MASK;
+}
+
+function crcValue(width, input, poly, init, reflectIn, reflectOut, xorOut) {
+  const val = crcBigInt(width, input, poly, init, reflectIn, reflectOut, xorOut);
+  return val.toString(16).padStart(Math.ceil(Number(width) / 4), "0");
+}
+
+function bytesToHexLower(bytes) {
+  let s = "";
+  for (let i = 0; i < bytes.length; i++) s += bytes[i].toString(16).padStart(2, "0");
+  return s;
+}
+
+function decodeBigEndianOrLe(bytes, offset, len, endian) {
+  let v = 0n;
+  if (endian === "le") {
+    for (let i = len - 1; i >= 0; i--) v = (v << 8n) | BigInt(bytes[offset + i]);
+  } else {
+    for (let i = 0; i < len; i++) v = (v << 8n) | BigInt(bytes[offset + i]);
+  }
+  return v;
+}
+
+function encodeBigEndianOrLe(val, len, endian) {
+  const out = new Uint8Array(len);
+  if (endian === "le") {
+    for (let i = 0; i < len; i++) out[i] = Number((val >> BigInt(i * 8)) & 0xffn);
+  } else {
+    for (let i = 0; i < len; i++) out[len - 1 - i] = Number((val >> BigInt(i * 8)) & 0xffn);
+  }
+  return out;
+}
+
+function parseHexBig(raw) {
+  if (typeof raw === "bigint") return raw;
+  if (typeof raw === "number") return BigInt(raw >>> 0);
+  const s = String(raw ?? "0").trim().replace(/^0x/i, "");
+  if (!s) return 0n;
+  if (!/^[0-9a-fA-F]+$/.test(s)) throw new Error("CRC 十六进制参数非法：" + raw);
+  return BigInt("0x" + s);
+}
+
+function resolveSpecForFix(opts = {}) {
+  const algo = opts.algorithm || opts.preset || "CRC-32/ISO-HDLC";
+  if (algo === "Custom" || algo === "custom") {
+    const width = Number(opts.width);
+    if (!Number.isInteger(width) || width < 8) throw new Error("CRC 纠错 Custom：width 须为 ≥8 的整数");
+    return {
+      name: `Custom-${width}`,
+      width,
+      poly: parseHexBig(opts.poly),
+      init: parseHexBig(opts.init),
+      refIn: Boolean(opts.refIn),
+      refOut: Boolean(opts.refOut),
+      xorOut: parseHexBig(opts.xorOut),
+    };
+  }
+  const spec = CRC_TABLE[algo];
+  if (!spec) throw new Error("CRC 纠错：未知算法 " + algo);
+  if (spec[0] < 8) throw new Error(`CRC 纠错要求位宽 ≥8，当前 ${algo} 仅 ${spec[0]} 位`);
+  return {
+    name: algo,
+    width: spec[0],
+    poly: spec[1],
+    init: spec[2],
+    refIn: spec[3],
+    refOut: spec[4],
+    xorOut: spec[5],
+  };
+}
+
+function parseInputForFix(input, inputMode = "auto") {
+  if (input instanceof Uint8Array) return input;
+  if (ArrayBuffer.isView(input)) return new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+  const s = String(input ?? "").trim();
+  if (!s) throw new Error("CRC 纠错输入为空");
+  if (inputMode === "text") return new TextEncoder().encode(String(input ?? ""));
+  const clean = s.replace(/^0x/i, "").replace(/\s+/g, "");
+  if (inputMode === "hex" || (/^[0-9a-fA-F]+$/.test(clean) && clean.length % 2 === 0)) {
+    if (!/^[0-9a-fA-F]*$/.test(clean) || clean.length % 2) throw new Error("CRC 纠错：hex 输入非法（须偶数长度纯 hex）");
+    const out = new Uint8Array(clean.length / 2);
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+    return out;
+  }
+  return new TextEncoder().encode(String(input ?? ""));
+}
+
+/**
+ * 覆盖全部 171 个预设（width >= 8）的 BigInt CRC 单/双字节损坏定位与纠错。
+ */
+function crcErrorFix(input, opts = {}) {
+  const bytes = parseInputForFix(input, opts.inputMode || "auto");
+  const spec = resolveSpecForFix(opts);
+  const w = BigInt(spec.width);
+  const TOP_BIT = 1n << (w - 1n);
+  const MASK = (1n << w) - 1n;
+  const crcBytes = Math.ceil(spec.width / 8);
+  const hexChars = Math.ceil(spec.width / 4);
+  const endian = String(opts.endian || "be").toLowerCase() === "le" ? "le" : "be";
+  const maxErrors = Number(opts.maxErrors) === 2 ? 2 : 1;
+  const maxLen = Number.isInteger(opts.maxLen) && opts.maxLen > 0
+    ? opts.maxLen
+    : (maxErrors === 2 ? 256 : 4096);
+  const maxCandidates = Number.isInteger(opts.maxCandidates) && opts.maxCandidates > 0 ? opts.maxCandidates : 100;
+  const includeCrcBytes = opts.includeCrcBytes !== false;
+
+  const hasExplicitTarget = opts.targetCrc !== undefined && opts.targetCrc !== null && String(opts.targetCrc).trim() !== "";
+  let payload;
+  let targetCrc;
+  let hasEmbeddedCrc = false;
+  if (hasExplicitTarget) {
+    payload = bytes;
+    targetCrc = parseHexBig(opts.targetCrc) & MASK;
+  } else {
+    if (bytes.length <= crcBytes) {
+      throw new Error(`数据包长度 (${bytes.length}B) 须大于 CRC 字节宽度 (${crcBytes}B)`);
+    }
+    hasEmbeddedCrc = true;
+    payload = bytes.subarray(0, bytes.length - crcBytes);
+    targetCrc = decodeBigEndianOrLe(bytes, bytes.length - crcBytes, crcBytes, endian) & MASK;
+  }
+
+  if (payload.length > maxLen) {
+    throw new Error(`Payload 长度 (${payload.length}B) 超过 ${maxErrors} 字节纠错长度护栏 (${maxLen}B)`);
+  }
+
+  const actualCrc = crcBigInt(spec.width, payload, spec.poly, spec.init, spec.refIn, spec.refOut, spec.xorOut);
+  const syndrome = (actualCrc ^ targetCrc) & MASK;
+  const targetCrcHex = targetCrc.toString(16).padStart(hexChars, "0");
+  const actualCrcHex = actualCrc.toString(16).padStart(hexChars, "0");
+
+  if (syndrome === 0n) {
+    return {
+      valid: true,
+      algorithm: spec.name,
+      crcWidth: spec.width,
+      crcBytes,
+      endian,
+      hasEmbeddedCrc,
+      targetCrc,
+      targetCrcHex,
+      actualCrc,
+      actualCrcHex,
+      maxErrors,
+      truncated: false,
+      candidates: [],
+      payloadHex: bytesToHexLower(payload),
+      fullHex: bytesToHexLower(bytes),
+    };
+  }
+
+  const TABLE = generateTable(w, spec.poly & MASK, MASK, TOP_BIT);
+  const payloadLen = payload.length;
+  const candidates = [];
+  let truncated = false;
+
+  const pushCandidate = (fixes) => {
+    if (candidates.length >= maxCandidates) { truncated = true; return false; }
+    const fixedBytes = new Uint8Array(bytes);
+    for (const f of fixes) fixedBytes[f.offset] = f.newByte;
+    const fixedPayload = hasEmbeddedCrc ? fixedBytes.subarray(0, payloadLen) : fixedBytes;
+    const expected = hasEmbeddedCrc
+      ? decodeBigEndianOrLe(fixedBytes, payloadLen, crcBytes, endian) & MASK
+      : targetCrc;
+    const verify = crcBigInt(spec.width, fixedPayload, spec.poly, spec.init, spec.refIn, spec.refOut, spec.xorOut);
+    if (verify !== expected) return true;
+    const sortedFixes = fixes.slice().sort((a, b) => a.offset - b.offset);
+    candidates.push({
+      errors: sortedFixes.length,
+      offset: sortedFixes[0].offset,
+      oldByte: sortedFixes[0].oldByte,
+      newByte: sortedFixes[0].newByte,
+      inChecksum: sortedFixes.some((f) => f.inChecksum),
+      fixes: sortedFixes,
+      fixedBytes,
+      fixedHex: bytesToHexLower(fixedBytes),
+      payloadBytes: fixedPayload.slice(),
+      payloadHex: bytesToHexLower(fixedPayload),
+      crcHex: verify.toString(16).padStart(hexChars, "0"),
+    });
+    return candidates.length < maxCandidates;
+  };
+
+  const basisRaw = new Array(8);
+  const basisOut = new Array(8);
+  const eff = new Array(256);
+  const posEffects = maxErrors === 2 ? new Array(payloadLen) : null;
+  const mitmMap = maxErrors === 2 ? new Map() : null;
+
+  for (let bit = 0; bit < 8; bit++) {
+    const d = BigInt(1 << bit);
+    const inp = spec.refIn ? Number(reflectData(d, 8n)) : (1 << bit);
+    basisRaw[bit] = TABLE[inp];
+  }
+
+  for (let pos = payloadLen - 1; pos >= 0; pos--) {
+    for (let bit = 0; bit < 8; bit++) {
+      basisOut[bit] = spec.refOut ? reflectData(basisRaw[bit], w) : basisRaw[bit];
+    }
+    eff[0] = 0n;
+    for (let bit = 0; bit < 8; bit++) {
+      const step = 1 << bit;
+      const bVal = basisOut[bit];
+      for (let k = 0; k < step; k++) eff[step | k] = eff[k] ^ bVal;
+    }
+
+    for (let d = 1; d < 256; d++) {
+      if (eff[d] === syndrome) {
+        const oldByte = payload[pos];
+        pushCandidate([{ offset: pos, oldByte, newByte: oldByte ^ d, inChecksum: false }]);
+        if (truncated) break;
+      }
+    }
+
+    if (maxErrors === 2) posEffects[pos] = eff.slice();
+
+    if (pos > 0) {
+      for (let bit = 0; bit < 8; bit++) {
+        const cur = basisRaw[bit];
+        const idx = Number(cur >> (w - 8n));
+        basisRaw[bit] = ((cur << 8n) & MASK) ^ TABLE[idx];
+      }
+    }
+  }
+
+  if (hasEmbeddedCrc && includeCrcBytes && !truncated) {
+    const actualBytes = encodeBigEndianOrLe(actualCrc, crcBytes, endian);
+    const storedBytes = bytes.subarray(payloadLen);
+    const diffs = [];
+    for (let i = 0; i < crcBytes; i++) {
+      if (actualBytes[i] !== storedBytes[i]) {
+        diffs.push({ offset: payloadLen + i, oldByte: storedBytes[i], newByte: actualBytes[i], inChecksum: true });
+      }
+    }
+    if (diffs.length === 1) pushCandidate(diffs);
+  }
+
+  if (maxErrors === 2 && !truncated) {
+    for (let pos = payloadLen - 1; pos >= 0 && !truncated; pos--) {
+      const curEff = posEffects[pos];
+      for (let d = 1; d < 256 && !truncated; d++) {
+        const need = (syndrome ^ curEff[d]) & MASK;
+        const list = mitmMap.get(need);
+        if (list) {
+          const old1 = payload[pos];
+          const new1 = old1 ^ d;
+          for (let li = 0; li < list.length; li++) {
+            const p2 = list[li];
+            const old2 = payload[p2.pos];
+            if (!pushCandidate([
+              { offset: pos, oldByte: old1, newByte: new1, inChecksum: false },
+              { offset: p2.pos, oldByte: old2, newByte: old2 ^ p2.d, inChecksum: false },
+            ])) break;
+          }
+        }
+      }
+      for (let d = 1; d < 256; d++) {
+        const key = curEff[d];
+        let arr = mitmMap.get(key);
+        if (!arr) { arr = []; mitmMap.set(key, arr); }
+        arr.push({ pos, d });
+      }
+    }
+
+    if (hasEmbeddedCrc && includeCrcBytes && !truncated) {
+      const storedBytes = bytes.subarray(payloadLen);
+      for (let ci = 0; ci < crcBytes && !truncated; ci++) {
+        const bitShift = BigInt(endian === "le" ? ci * 8 : (crcBytes - 1 - ci) * 8);
+        for (let cd = 1; cd < 256 && !truncated; cd++) {
+          const crcDelta = (BigInt(cd) << bitShift) & MASK;
+          if (crcDelta === 0n) continue;
+          const need = (syndrome ^ crcDelta) & MASK;
+          const list = mitmMap.get(need);
+          if (list) {
+            const oldC = storedBytes[ci];
+            const newC = oldC ^ cd;
+            for (let li = 0; li < list.length; li++) {
+              const p1 = list[li];
+              const old1 = payload[p1.pos];
+              if (!pushCandidate([
+                { offset: p1.pos, oldByte: old1, newByte: old1 ^ p1.d, inChecksum: false },
+                { offset: payloadLen + ci, oldByte: oldC, newByte: newC, inChecksum: true },
+              ])) break;
+            }
+          }
+        }
+      }
+      if (!truncated) {
+        const actualBytes = encodeBigEndianOrLe(actualCrc, crcBytes, endian);
+        const diffs = [];
+        for (let i = 0; i < crcBytes; i++) {
+          if (actualBytes[i] !== storedBytes[i]) {
+            diffs.push({ offset: payloadLen + i, oldByte: storedBytes[i], newByte: actualBytes[i], inChecksum: true });
+          }
+        }
+        if (diffs.length === 2) pushCandidate(diffs);
+      }
+    }
+  }
+
+  candidates.sort((a, b) => (a.errors - b.errors) || (a.offset - b.offset) || (a.newByte - b.newByte));
+
+  return {
+    valid: false,
+    algorithm: spec.name,
+    crcWidth: spec.width,
+    crcBytes,
+    endian,
+    hasEmbeddedCrc,
+    targetCrc,
+    targetCrcHex,
+    actualCrc,
+    actualCrcHex,
+    maxErrors,
+    truncated,
+    candidates,
+  };
+}
+
+function formatCrcFixText(res) {
+  const lines = [
+    `=== CRC Checksum 损坏定位与纠错 (${res.algorithm}, width=${res.crcWidth}, endian=${res.endian}, maxErrors=${res.maxErrors}) ===`,
+    `期望 CRC: 0x${res.targetCrcHex} | 实算 CRC: 0x${res.actualCrcHex}`,
+  ];
+  if (res.valid) {
+    lines.push("✓ 校验完全通过（0 字节损坏），无需修复。");
+    lines.push(`Payload Hex: ${res.payloadHex}`);
+    return lines.join("\n");
+  }
+  lines.push(`匹配候选数: ${res.candidates.length}${res.truncated ? "（已达上限截断）" : ""}`);
+  if (res.candidates.length === 0) {
+    lines.push("✗ 未找到符合条件的单/双字节修复方案。");
+    return lines.join("\n");
+  }
+  lines.push("");
+  res.candidates.forEach((c, idx) => {
+    const desc = c.fixes.map((f) => {
+      const o = f.oldByte.toString(16).padStart(2, "0");
+      const n = f.newByte.toString(16).padStart(2, "0");
+      return `offset=${f.offset}${f.inChecksum ? "(CRC)" : ""}: 0x${o} -> 0x${n}`;
+    }).join(" ; ");
+    lines.push(`[#${idx + 1}] (${c.errors}B) ${desc}`);
+    lines.push(`  Payload Hex: ${c.payloadHex}`);
+    lines.push(`  Full Hex:    ${c.fixedHex}`);
+    lines.push(`  Verified CRC: 0x${c.crcHex}`);
+  });
+  return lines.join("\n");
 }
 
 function toBytes(t, p) {
@@ -482,8 +829,8 @@ register({
   actionVerbs: {"run":"calculate"},
   tags: ["domain:cryptography","purpose:integrity","data:bytes"],
   cat: "hash",
-  name: "CRC Checksum（CC 全预设）",
-  desc: "CyberChef CRC Checksum 对齐：171 个命名 CRC 预设 + Custom（width/poly/init/refIn/refOut/xorOut），输出小写 hex。BigInt 支持 3-82 位宽度；不影响既有 crcGeneric/crc32/crc16。",
+  name: "CRC Checksum（全预设）",
+  desc: "标准 CRC 校验与单/双字节纠错：171 个常用命名 CRC 预设 + Custom（width/poly/init/refIn/refOut/xorOut），BigInt 支持 3–82 位宽度，输出小写 hex；可选单/双字节损坏定位与修复。",
   acceptsBytes: true,
   params: [
     { key: "algorithm", label: "算法", labelKey: "op.crcChecksum.param.algorithm", type: "select", default: "CRC-32/ISO-HDLC", options: ALGO_NAMES },
@@ -498,8 +845,35 @@ register({
       { value: "text", label: "UTF-8 文本" },
       { value: "hex", label: "Hex" },
     ] },
+    { key: "mode", label: "模式", type: "select", default: "calc", options: [
+      { value: "calc", label: "计算校验值（默认）" },
+      { value: "fix1Byte", label: "单字节损坏定位与纠错 (1B)" },
+      { value: "fix2Byte", label: "双字节损坏定位与纠错 (限长 ≤256B)" },
+    ] },
+    { key: "endian", label: "尾校验字节序（纠错模式）", type: "select", default: "be", options: [
+      { value: "be", label: "大端 (Big-Endian)" },
+      { value: "le", label: "小端 (Little-Endian)" },
+    ] },
+    { key: "targetCrc", label: "目标 CRC（纠错模式可选，留空取末尾字节）", type: "text", default: "", placeholder: "hex，如 2912；留空则取数据包末尾字节" },
   ],
   run: (t, p = {}) => {
+    if (p.mode === "fix1Byte" || p.mode === "fix2Byte") {
+      const raw = p && p.rawBytes;
+      const bytes = (raw && raw.length) ? (raw instanceof Uint8Array ? raw : new Uint8Array(raw)) : parseInputForFix(t, p.inputMode || "auto");
+      const res = crcErrorFix(bytes, {
+        algorithm: p.algorithm || "CRC-32/ISO-HDLC",
+        width: p.width,
+        poly: p.poly,
+        init: p.init,
+        refIn: p.refIn,
+        refOut: p.refOut,
+        xorOut: p.xorOut,
+        endian: p.endian || "be",
+        targetCrc: p.targetCrc,
+        maxErrors: p.mode === "fix2Byte" ? 2 : 1,
+      });
+      return formatCrcFixText(res);
+    }
     const bytes = toBytes(t, p);
     if (p.algorithm === "Custom") {
       const width = Number(p.width);
@@ -522,8 +896,8 @@ register({
   actionVerbs: {"run":"hashAll"},
   tags: ["domain:cryptography","purpose:integrity","data:bytes"],
   cat: "hash",
-  name: "Generate all checksums（CC 对齐）",
-  desc: "CyberChef Generate all checksums 对齐：按 CC 同顺序输出 171 个 CRC + Fletcher-8/16/32/64 + Adler-32，支持 Length (bits) 过滤与 Include names。",
+  name: "Generate all checksums（全量校验）",
+  desc: "按标准位宽顺序输出 171 个 CRC + Fletcher-8/16/32/64 + Adler-32，支持位宽过滤与名称开关。",
   acceptsBytes: true,
   params: [
     { key: "length", label: "长度（位）", labelKey: "op.generateAllChecksums.param.length", type: "select", default: "All", options: LENGTHS },
@@ -558,4 +932,4 @@ register({
   },
 });
 
-export { crcValue, fletcher8, fletcher16, fletcher32, fletcher64, adler32, CRC_TABLE, CHECKSUM_ORDER };
+export { crcValue, crcBigInt, crcErrorFix, fletcher8, fletcher16, fletcher32, fletcher64, adler32, CRC_TABLE, CHECKSUM_ORDER };

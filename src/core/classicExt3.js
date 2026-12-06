@@ -179,12 +179,12 @@ register({
   metadataVersion: 1,
   actionKind: "cipher",
   actionVerbs: {"encode":"encrypt","decode":"decrypt"},
-  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "简单替换", desc: "自定义 26 字母置换表单表替换（A-Z 依次映射到密钥表）；subMode=bytes 时提供 CyberChef Substitute 的 Plaintext/Ciphertext/Ignore case 任意字节映射",
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "简单替换", desc: "自定义 26 字母置换表单表替换（A-Z 依次映射到密钥表）；subMode=bytes 时提供 Plaintext/Ciphertext/Ignore case 任意字节映射",
   params: [
     { key: "subMode", label: "模式", type: "select", default: "table",
       options: [
         { value: "table", label: "26 字母置换表（旧行为）" },
-        { value: "bytes", label: "任意字节映射（CyberChef Substitute）" },
+        { value: "bytes", label: "任意字节映射（Plaintext/Ciphertext 替换）" },
       ] },
     { key: "key", label: "26 字母置换表（table 模式）", type: "text", default: "AJPCZWRLFBDKOTYUQGENHXMIVS" },
     { key: "plaintext", label: "Plaintext（bytes 模式）", type: "text", default: "ABCDEFGHIJKLMNOPQRSTUVWXYZ" },

@@ -508,3 +508,7 @@ import "./keyFormatConvert.js"; // PEM/DER/JWK/Raw 密钥格式互转 keyFormatC
 import "./sm9Ext.js"; // GM/T 0044 SM9 密钥封装与密钥协商 sm9KeyEncaps+sm9KeyExchange（asym）
 import "./classicDh.js"; // RFC 3526 经典有限域 DH 密钥协商 classicDh（asym, run）
 import "./asn1Parse.js"; // ITU-T X.690 (02/2021) 独立通用 ASN.1 / DER 解析器 asn1Parse（asym, run）
+import "./miscTriage.js"; // 多文件 Misc 综合体检、批量频率矩阵与批量尾部剥离拼接 miscTriage+batchFreqMatrix+batchCarveConcat（forensic/analysis, run）
+import "./cryptoMiscVisual.js"; // ECB 块频可视化与已知明文码本对照替换 ecbVisualize+codebookMap（crypto, run）
+import "./mp3FrameStego.js"; // MP3 帧位与结构隐写分析 mp3FrameAnalyze（audio, run）
+import "./hajimiCipher.js"; // 哈基密文（哈基密语加密器）hajimiCipher（cn, ChaCha20-Poly1305 AEAD + zlib + X25519/Ed25519 + v1 Base64）

@@ -58,24 +58,31 @@ const ZW_SET = new Set(ZW_CHARS);
 // 自选字符集——默认兼容原码表，扩展集用更多零宽字符提高 radix 缩短编码
 const ZW_CHARSETS = {
   default: ZW_CHARS, // radix-4，原码表（U+200C/200D/202C/FEFF），8 字符/charCode
+  binary2: ["\u200b", "\u200c"], // radix-2，2 符号纯二进制（8-bit/字节，U+200B=0, U+200C=1）
+  auto: null, // 自动探测预设（解码自动聚类/双极性/预设回退；编码沿用 default）
   extended8: ["\u200b", "\u200c", "\u200d", "\u200e", "\u200f", "\u202c", "\u2060", "\ufeff"], // radix-8，6 字符/charCode
   full12: ["\u200b", "\u200c", "\u200d", "\u200e", "\u200f", "\u202a", "\u202c", "\u2060", "\u2061", "\u2062", "\u2063", "\ufeff"], // radix-12，5 字符/charCode
  // 对齐 offdev/zwsp-steg-js 两个预设（与其 MODE_FULL / MODE_ZWSP 兼容）：
   zwspFull5: ["\u200b", "\u200c", "\u200d", "\u200e", "\u200f"], // radix-5，7 字符/charCode
   zwsp3: ["\u200b", "\u200c", "\u200d"], // radix-3，11 字符/charCode
 };
+const ZW_INVISIBLE_RE = /^[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]$/;
 // detect 用全量并集（检测任何已知零宽字符，不限字符集）
-const ZW_ALL_SET = new Set([...ZW_CHARSETS.default, ...ZW_CHARSETS.extended8, ...ZW_CHARSETS.full12]);
+const ZW_ALL_SET = new Set([
+  ...ZW_CHARSETS.default, ...ZW_CHARSETS.binary2, ...ZW_CHARSETS.extended8, ...ZW_CHARSETS.full12,
+]);
 
 function zwGetCharset(p = {}) {
-  if (!p.customChars) return ZW_CHARSETS[p.charset] || ZW_CHARSETS.default;
+  if (!p.customChars) {
+    if (p.charset === "auto") return ZW_CHARSETS.default;
+    return ZW_CHARSETS[p.charset] || ZW_CHARSETS.default;
+  }
   // Match the reference's UTF-16 code-unit alphabet, not supplementary code points.
   const chars = String(p.customChars).split("");
   if (chars.length < 2 || chars.length > 36 || new Set(chars).size !== chars.length) throw new Error("自定义字符集须为2..36个不重复的BMP字符");
-  const invisible = /^[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]$/;
   for (const c of chars) {
     if (/[\ud800-\udfff]/.test(c)) throw new Error("自定义字符集不支持代理码元");
-    if (!p.allowNonInvisible && !invisible.test(c)) throw new Error("字符不在本产品默认不可见字符集内；高级用途可显式允许可见字符");
+    if (!p.allowNonInvisible && !ZW_INVISIBLE_RE.test(c)) throw new Error("字符不在本产品默认不可见字符集内；高级用途可显式允许可见字符");
   }
   return chars;
 }
@@ -151,14 +158,122 @@ function zwDecodeBytes(zwStr, chars = ZW_CHARS) {
   return bytes;
 }
 
+function zwTextScore(str) {
+  if (typeof str !== "string" || !str.length) return -1;
+  let printable = 0;
+  let asciiPrint = 0;
+  let bad = 0;
+  let len = 0;
+  for (const ch of str) {
+    len++;
+    const cp = ch.codePointAt(0);
+    if (cp === 0 || (cp < 0x20 && cp !== 0x09 && cp !== 0x0a && cp !== 0x0d) || (cp >= 0x7f && cp <= 0x9f)) {
+      bad++;
+    } else if (cp >= 0x20 && cp <= 0x7e) {
+      printable++;
+      asciiPrint++;
+    } else if (
+      cp === 0x09 || cp === 0x0a || cp === 0x0d ||
+      (cp >= 0x4e00 && cp <= 0x9fff) ||
+      (cp >= 0x3000 && cp <= 0x303f) ||
+      (cp >= 0xff00 && cp <= 0xffef) ||
+      (cp >= 0x00a0 && cp <= 0x024f)
+    ) {
+      printable++;
+    } else {
+      bad += 0.5;
+    }
+  }
+  if (!len) return -1;
+  const ratio = printable / len;
+  if (ratio < 0.75) return -1;
+  if (bad > 0 && ratio < 0.85) return -1;
+  return ratio * 100 + (asciiPrint / len) * 10 - (bad / len) * 50;
+}
+
+function zwSmartAutoDecode(text, p = {}) {
+  const invChars = [];
+  const freq = new Map();
+  for (const ch of String(text == null ? "" : text)) {
+    if (ZW_INVISIBLE_RE.test(ch)) {
+      invChars.push(ch);
+      freq.set(ch, (freq.get(ch) || 0) + 1);
+    }
+  }
+  if (!invChars.length) return null;
+
+  let best = null;
+  const consider = (decoded, coverage, bonus = 0) => {
+    const base = zwTextScore(decoded);
+    if (base < 0) return;
+    const score = base + coverage * 20 + bonus;
+    if (!best || score > best.score) best = { text: decoded, score, base };
+  };
+
+  const tryBinaryPair = (pair) => {
+    const [a, b] = pair;
+    let bitsSeq = "";
+    for (const ch of invChars) if (ch === a || ch === b) bitsSeq += ch;
+    if (bitsSeq.length < 8 || bitsSeq.length % 8 !== 0) return;
+    const otherCount = invChars.length - bitsSeq.length;
+    if (otherCount > Math.max(4, Math.ceil(bitsSeq.length * 0.15))) return;
+    const cov = bitsSeq.length / invChars.length;
+    for (const ordered of [[a, b], [b, a]]) {
+      try {
+        const u8 = zwDecodeBytes(bitsSeq, ordered);
+        const decoded = _decodeUtf8Fatal(u8);
+        const stdBonus = (ordered[0] === "\u200b" && ordered[1] === "\u200c") ? 1 : 0;
+        consider(decoded, cov, stdBonus);
+      } catch { /* 非法 UTF-8 或长度异常 */ }
+    }
+  };
+
+  // 1) 频次聚类：优先识别主体为 2 种零宽字符的 8-bit 二进制隐写（自动剔除首尾少量定界符如 \u2060）
+  if (freq.size >= 2) {
+    const sorted = [...freq.entries()].sort((a, b) => b[1] - a[1]);
+    const top2 = [sorted[0][0], sorted[1][0]];
+    const top2Count = sorted[0][1] + sorted[1][1];
+    const others = sorted.slice(2);
+    const maxNoisePerSym = Math.max(4, Math.ceil(top2Count * 0.15));
+    if (others.every(([, c]) => c <= maxNoisePerSym)) {
+      tryBinaryPair(top2);
+    }
+    // 短载荷时首尾定界符可能与某位频次打平，显式再试标准 U+200B/U+200C 组合
+    if (freq.has("\u200b") && freq.has("\u200c")) {
+      tryBinaryPair(["\u200b", "\u200c"]);
+    }
+  }
+
+  // 2) 依次回退其他预设（default / zwspFull5 / zwsp3 / extended8 / full12）
+  const presetOrder = ["default", "zwspFull5", "zwsp3", "extended8", "full12"];
+  for (const name of presetOrder) {
+    const chars = ZW_CHARSETS[name];
+    const set = new Set(chars);
+    let zw = "";
+    for (const ch of invChars) if (set.has(ch)) zw += ch;
+    if (!zw) continue;
+    const cov = zw.length / invChars.length;
+    try {
+      const decoded = p.binary
+        ? _decodeUtf8Fatal(zwDecodeBytes(zw, chars))
+        : zwDecodePayload(zw, chars);
+      consider(decoded, cov, name === "default" ? 0.5 : 0);
+    } catch { /* 不匹配该预设 */ }
+  }
+
+  return best;
+}
+
 function zeroWidthEncode(text, p = {}) {
   const cover = p.cover || "";
+  const isBinary2 = !p.customChars && p.charset === "binary2";
+  const useBinary = !!p.binary || isBinary2;
   const chars = zwGetCharset(p);
   if ([...String(cover)].some(c => chars.includes(c))) throw new Error("载体含所选编码字符，会污染隐藏载荷");
-  const codelen = p.binary ? zwCodelenBinary(chars) : zwCodelen(chars);
+  const codelen = useBinary ? zwCodelenBinary(chars) : zwCodelen(chars);
   let payload;
-  if (p.binary) {
-   // 二进制模式：拖入文件走 rawBytes（acceptsBytes 约定），无文件则按文本 UTF-8 字节
+  if (useBinary) {
+   // 二进制模式（含 binary2 8-bit/字节）：拖入文件走 rawBytes（acceptsBytes 约定），无文件则按文本 UTF-8 字节
     const bytes = (p.rawBytes && p.rawBytes.length) ? p.rawBytes : new TextEncoder().encode(String(text ?? ""));
     payload = zwEncodeBytes(bytes, chars);
   } else {
@@ -180,24 +295,89 @@ function zeroWidthEncode(text, p = {}) {
   return out;
 }
 
+function zwDecodeBytesResult(zw, chars) {
+  const u8 = zwDecodeBytes(zw, chars);
+  try {
+    return _decodeUtf8Fatal(u8);
+  } catch {
+    return {
+      text: "(二进制负载，" + u8.length + " 字节，点击下载)",
+      files: [{ name: "zerowidth_payload.bin", mime: "application/octet-stream", bytes: Array.from(u8) }],
+    };
+  }
+}
+
 function zeroWidthDecode(text, p = {}) {
+  // 1) customChars 显式指定：严格按 customChars 解码，不回退
+  if (p && p.customChars) {
+    const chars = zwGetCharset(p);
+    const charSet = new Set(chars);
+    let zw = "";
+    for (const ch of text) if (charSet.has(ch)) zw += ch;
+    if (!zw) throw new Error("未检测到零宽字符（自定义字符集）");
+    return p.binary ? zwDecodeBytesResult(zw, chars) : zwDecodePayload(zw, chars);
+  }
+
+  const preset = (p && p.charset) || "default";
+
+  // 2) binary2：严格按 8 bit/byte（U+200B=0, U+200C=1）解码，自动忽略外围不可见定界符（如 U+2060）
+  if (preset === "binary2") {
+    const chars = ZW_CHARSETS.binary2;
+    const charSet = new Set(chars);
+    let zw = "";
+    for (const ch of text) if (charSet.has(ch)) zw += ch;
+    if (!zw) throw new Error("未检测到零宽字符（字符集：binary2）");
+    return zwDecodeBytesResult(zw, chars);
+  }
+
+  // 3) auto：智能聚类 + 双极性 2 符号 8-bit 试解 + 全预设自动择优
+  if (preset === "auto") {
+    const auto = zwSmartAutoDecode(text, p);
+    if (auto) return auto.text;
+    throw new Error("未检测到可识别的零宽隐写载荷（字符集：auto）");
+  }
+
+  // 4) 默认/显式预设解码
   const chars = zwGetCharset(p);
   const charSet = new Set(chars);
   let zw = "";
-  for (const ch of text) if (charSet.has(ch)) zw += ch;
-  if (!zw) throw new Error("未检测到零宽字符（字符集：" + (p.charset || "default") + "）");
-  if (p.binary) {
-    const u8 = zwDecodeBytes(zw, chars);
-    try {
-      return _decodeUtf8Fatal(u8);
-    } catch {
-      return {
-        text: "(二进制负载，" + u8.length + " 字节，点击下载)",
-        files: [{ name: "zerowidth_payload.bin", mime: "application/octet-stream", bytes: Array.from(u8) }],
-      };
-    }
+  let hasOtherInvisible = false;
+  for (const ch of text) {
+    if (charSet.has(ch)) zw += ch;
+    else if (ZW_INVISIBLE_RE.test(ch)) hasOtherInvisible = true;
   }
-  return zwDecodePayload(zw, chars);
+
+  const allowAutoFallback = preset === "default";
+  if (!zw) {
+    if (allowAutoFallback && hasOtherInvisible) {
+      const auto = zwSmartAutoDecode(text, p);
+      if (auto && auto.base >= 75) return auto.text;
+    }
+    throw new Error("未检测到零宽字符（字符集：" + preset + "）");
+  }
+
+  let primaryErr = null;
+  let primaryRes = null;
+  try {
+    primaryRes = p.binary ? zwDecodeBytesResult(zw, chars) : zwDecodePayload(zw, chars);
+  } catch (e) {
+    primaryErr = e;
+  }
+
+  if (!primaryErr) {
+    // 若 default 碰巧整除但文本含其他零宽字符（如 U+200B）且解出不可打印/全 NUL，则回退智能探测
+    if (allowAutoFallback && !p.binary && hasOtherInvisible && zwTextScore(primaryRes) < 0) {
+      const auto = zwSmartAutoDecode(text, p);
+      if (auto && auto.base >= 75) return auto.text;
+    }
+    return primaryRes;
+  }
+
+  if (allowAutoFallback) {
+    const auto = zwSmartAutoDecode(text, p);
+    if (auto && auto.base >= 75) return auto.text;
+  }
+  throw primaryErr;
 }
 
 // ============================================================
@@ -611,7 +791,9 @@ register({
     { key: "customChars", label: "自定义字符集（2..36个不重复BMP字符，优先于预设）", type: "text", default: "" },
     { key: "allowNonInvisible", label: "高级：允许可见字符（改变载体外观）", type: "bool", default: false },
     { key: "charset", label: "字符集", type: "select", default: "default", options: [
-      { value: "default", label: "默认（U+200C/200D/202C/FEFF，radix-4，8 字符/字）" },
+      { value: "default", label: "默认（U+200C/200D/202C/FEFF，radix-4，8 字符/字；解码失败自动探测）" },
+      { value: "auto", label: "自动探测（频次聚类 2 符号双极性 8-bit + 预设回退）" },
+      { value: "binary2", label: "2 符号二进制（U+200B=0, U+200C=1，8-bit/字节）" },
       { value: "extended8", label: "扩展 8（+U+200B/200E/200F/2060，radix-8，6 字符/字）" },
       { value: "full12", label: "全量 12（+U+202A/2061/2062/2063，radix-12，5 字符/字）" },
       { value: "zwspFull5", label: "zwsp-steg FULL 5（U+200B/200C/200D/200E/200F，radix-5，7 字符/字）" },
@@ -701,7 +883,7 @@ export {
   zwTagsEncode, zwTagsDecode,
   zwVarSelEncode, zwVarSelDecode,
   emojiSubstEncode, emojiSubstDecode,
-  ZW_CHARS, EMOJI_INIT,
+  ZW_CHARS, ZW_CHARSETS, EMOJI_INIT,
   tadpoleEncode, tadpoleDecode,
   TADPOLE_RANDS, TADPOLE_CHAR_RANGE,
 };

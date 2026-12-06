@@ -871,7 +871,7 @@ register({
   metadataVersion: 1,
   actionKind: "hash",
   actionVerbs: {"run":"hash"},
-  tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "SM3", desc: "国密哈希（GB/T 32905-2016，前身 GM/T 0004-2012，256 位，国内 CTF 高频）；Length/Rounds 与 CyberChef 同名参数对齐",
+  tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "SM3", desc: "国密哈希（GB/T 32905-2016，前身 GM/T 0004-2012，256 位，国内 CTF 高频）；支持 Length 与 Rounds 参数配置",
   params: [
     { key: "length", label: "输出长度（位，32 的倍数）", type: "number", default: 256, placeholder: "默认 256" },
     { key: "rounds", label: "轮数（1-64）", type: "number", default: 64, placeholder: "默认 64" },

@@ -637,7 +637,7 @@ register({
   params: [
     { key: "bits", label: "摘要位数", type: "select", default: 256, options: [128, 160, 192, 224, 256, 320, 384, 448, 512] },
     { key: "levels", label: "Levels（L，MD6 树层数）", type: "number", default: 64, placeholder: "默认 64（CC 默认）" },
-    { key: "key", label: "Key（UTF-8，≤64 字节，可留空）", type: "text", default: "", placeholder: "CyberChef MD6 Key" },
+    { key: "key", label: "Key（UTF-8，≤64 字节，可留空）", type: "text", default: "", placeholder: "MD6 Key（可选）" },
     INPUT_PARAM,
   ],
   run: (t, p) => {
@@ -654,7 +654,7 @@ register({
   actionVerbs: {"run":"hash"},
   tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "Snefru",
   acceptsBytes: true,
-  desc: "Snefru 哈希（Merkle 1990，Snefru 2.5a；Size 32-480（step 32）与 Rounds 2/4/8 与 CyberChef 对齐；默认 256/8 保持项目旧输出）",
+  desc: "Snefru 哈希（Merkle 1990，Snefru 2.5a；支持 Size 32-480 步长 32 与 Rounds 2/4/8；默认 256/8 保持兼容输出）",
   params: [
     { key: "size", label: "输出位数（32-480，步长 32）", labelKey: "op.snefru.param.size", type: "number", default: 256, placeholder: "默认 256" },
     { key: "rounds", label: "轮数", labelKey: "op.snefru.param.rounds", type: "select", default: "8",

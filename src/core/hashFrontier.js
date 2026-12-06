@@ -1204,7 +1204,7 @@ register({
   params: [
     { key: "mode", label: "模式", type: "select", default: "derive", options: [
       { value: "derive", label: "派生（原有模式）" },
-      { value: "compare", label: "比对 PHC hash（同 CyberChef Argon2 compare）" },
+      { value: "compare", label: "比对 PHC hash（Argon2 校验）" },
     ] },
     { key: "encodedHash", label: "Encoded hash（compare 模式）", type: "text", default: "", placeholder: "$argon2id$v=19$m=...$salt$hash" },
     { key: "type", label: "类型", type: "select", default: "argon2id", options: [

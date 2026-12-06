@@ -726,7 +726,7 @@ register({
     { key: "rabbitMode", label: "参数口径", type: "select", default: "classic",
       options: [
         { value: "classic", label: "项目既有（CryptoJS 封装 / 32 位 hex / 口令）" },
-        { value: "cc", label: "CyberChef Rabbit（16 字节 key + 可选 8 字节 IV）" },
+        { value: "cc", label: "标准 Rabbit（16 字节 key + 可选 8 字节 IV）" },
       ] },
     { key: "variant", label: "算法变体（classic）", type: "select", default: "legacy",
       options: [

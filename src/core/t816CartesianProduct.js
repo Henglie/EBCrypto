@@ -23,7 +23,7 @@ register({
   cat: "data",
   io: "text",
   name: "笛卡尔积",
-  desc: "把输入按样本分隔符分成多组、按元素分隔符切分，输出全部组合（(a,b) 形式）。少于两组报错。口径同 CyberChef「Cartesian Product」",
+  desc: "把输入按样本分隔符分成多组、按元素分隔符切分，输出全部组合（(a,b) 形式）。少于两组报错（Cartesian Product）",
   params: [
     { key: "sampleDelimiter", label: "样本分隔符", type: "text", default: "\\n\\n", placeholder: "默认两个换行" },
     { key: "itemDelimiter", label: "元素分隔符", type: "text", default: ",", placeholder: "如 , 或空格" },

@@ -173,7 +173,7 @@ function binLookup(cardNum) {
 // 1. Luhn（信用卡/IMEI 通用）
 register({
   id: "luhn", cat: "radix", name: "Luhn 校验位",
-  desc: "Luhn 校验（信用卡/IMEI，ISO/IEC 7812）。encode=算校验位，decode=校验合法性；Radix≠10 时走 Luhn mod N（同 CyberChef Luhn Checksum 报告格式）",
+  desc: "Luhn 校验（信用卡/IMEI，ISO/IEC 7812）。encode=算校验位，decode=校验合法性；Radix≠10 时走 Luhn mod N 并输出标准校验报告",
   params: [
     { key: "radix", label: "Radix（默认 10；Luhn mod N 须偶数 2-36）", type: "number", default: 10 },
   ],

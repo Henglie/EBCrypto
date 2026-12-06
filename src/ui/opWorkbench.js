@@ -36,19 +36,28 @@ export function attachOpWorkbench(workbench) {
   const attr = (node, name, value) => { if (node.getAttribute(name) !== value) node.setAttribute(name, value); };
   function layout(entries) {
     const observed = Array.isArray(entries);
-    if (observed) {
-      for (const entry of entries) {
-        const size = entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width;
-        if (entry.target === workbench) width = size;
-        else if (entry.target === splitter) splitterWidth = size;
-      }
-    } else width = workbench.getBoundingClientRect().width;
     const split = landscape.matches && getOpLayout() !== 'traditional';
     const modeChanged = workbench.dataset.layout !== (split ? 'split' : 'stack');
     attr(workbench, 'data-layout', split ? 'split' : 'stack');
     if (splitter.tabIndex !== (split ? 0 : -1)) splitter.tabIndex = split ? 0 : -1;
     attr(splitter, 'aria-hidden', String(!split));
     if (!split) { stop(); return; }
+    // Pre-apply preferred split tracks before the first geometric read so a single
+    // layout pass satisfies both workbench measurement and downstream microtask reads.
+    if (!workbench.style.getPropertyValue('--op-config-fr')) {
+      const seed = Math.round(preferredRatio * 1e6) / 1e6;
+      workbench.style.setProperty('--op-config-fr', `${seed}fr`);
+      workbench.style.setProperty('--op-data-fr', `${1 - seed}fr`);
+    }
+    if (observed) {
+      for (const entry of entries) {
+        const size = entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width;
+        if (entry.target === workbench) width = size;
+        else if (entry.target === splitter) splitterWidth = size;
+      }
+    } else {
+      width = workbench.getBoundingClientRect().width;
+    }
     if (!observed || modeChanged) splitterWidth = splitter.getBoundingClientRect().width;
     available = Math.max(0, width - splitterWidth);
     minimum = Math.min(240, available * .3);
@@ -94,13 +103,29 @@ export function attachOpWorkbench(workbench) {
       const start = drag.width; stop(); resize(start);
     }
   });
-  const observer = new ResizeObserver(layout);
-  observer.observe(workbench);
-  observer.observe(splitter);
+  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(layout) : null;
+  if (observer) {
+    observer.observe(workbench);
+    observer.observe(splitter);
+  }
   landscape.addEventListener('change', layout);
   window.addEventListener('resize', layout);
   window.addEventListener('ebctf:op-layout', layout);
-  layout();
+  if (observer) {
+    // Seed split mode & track ratio synchronously without forcing a layout pass;
+    // ResizeObserver delivers exact geometry before first paint.
+    const split = landscape.matches && getOpLayout() !== 'traditional';
+    attr(workbench, 'data-layout', split ? 'split' : 'stack');
+    if (splitter.tabIndex !== (split ? 0 : -1)) splitter.tabIndex = split ? 0 : -1;
+    attr(splitter, 'aria-hidden', String(!split));
+    if (split) {
+      const seed = Math.round(preferredRatio * 1e6) / 1e6;
+      workbench.style.setProperty('--op-config-fr', `${seed}fr`);
+      workbench.style.setProperty('--op-data-fr', `${1 - seed}fr`);
+    }
+  } else {
+    layout();
+  }
   // IO keeps focus without scrolling the workspace past its operation title.
   const focusConfig = event => {
     if (workbench.dataset.layout !== 'split') return;
@@ -110,7 +135,7 @@ export function attachOpWorkbench(workbench) {
   };
   config.addEventListener('focusin', focusConfig);
   return () => {
-    stop(); observer.disconnect();
+    stop(); observer?.disconnect();
     landscape.removeEventListener('change', layout);
     window.removeEventListener('resize', layout);
     window.removeEventListener('ebctf:op-layout', layout);

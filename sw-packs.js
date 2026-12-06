@@ -1,9 +1,9 @@
-self.__EBCTF_PACK_REV = "nodes:df75b74a,wasm:5f416c08,fonts:6adb1f38,locales:dc83b1ed,edu-en:e0b7f98f,ocr:33614b92";
+self.__EBCTF_PACK_REV = "nodes:267a5447,wasm:5f416c08,fonts:6adb1f38,locales:dc83b1ed,edu-en:1514c63c,ocr:33614b92";
 self.__EBCTF_PACKS = [
   {
     "id": "nodes",
-    "rev": "df75b74a",
-    "bytes": 431165,
+    "rev": "267a5447",
+    "bytes": 432623,
     "entries": [
       "/src/nodeview/core.js",
       "/src/nodeview/core/convert.js",
@@ -103,11 +103,13 @@ self.__EBCTF_PACKS = [
   },
   {
     "id": "edu-en",
-    "rev": "e0b7f98f",
-    "bytes": 1811206,
+    "rev": "1514c63c",
+    "bytes": 1846796,
     "entries": [
       "/src/core/edu-en/edu-symbol-inputs.en.js",
       "/src/core/edu-en/edu-brainpool-protocols.en.js",
+      "/src/core/edu-en/edu-misc-crypto-202612.en.js",
+      "/src/core/edu-en/edu-hajimi-cipher.en.js",
       "/src/core/edu-en/edu-slhdsa-all.en.js",
       "/src/core/edu-en/edu-ana-crypto-new.en.js",
       "/src/core/edu-en/edu-ana-freq.en.js",

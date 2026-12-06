@@ -43,6 +43,7 @@
 import { OPS, register } from "./registry.js";
 import { bytesToB64 } from "./bytesIo.js";
 import { checkLimit, withLimit, isLimitError } from "./limitGuard.js";
+import { isWavBytes, ensureWavBytes } from "./audioDecodeHelper.js";
 
 // ============ ITU-R M.1677-1 码表（与 fancy.js id:"morse" 同源，保持一致） ============
 const MORSE = {
@@ -819,6 +820,9 @@ async function morseWavOpDecode(text, p) {
     bytes = (params.rawBytes && params.rawBytes.length)
       ? toU8(params.rawBytes instanceof Uint8Array ? params.rawBytes : new Uint8Array(params.rawBytes))
       : toBytes(text);
+    if (!isWavBytes(bytes) && (typeof globalThis.AudioContext === "function" || typeof globalThis.webkitAudioContext === "function" || typeof globalThis.OfflineAudioContext === "function")) {
+      bytes = await ensureWavBytes(bytes);
+    }
   } catch (e) {
     return "摩斯音频解析失败: " + e.message;
   }

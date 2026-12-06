@@ -188,8 +188,8 @@
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: color var(--dur-short, 150ms) var(--ease, ease),
-              background var(--dur-short, 150ms) var(--ease, ease);
+  transition: color calc(190ms * var(--motion-scale, 1)) var(--tg-ease, cubic-bezier(.22, 1, .36, 1)),
+              background-color calc(120ms * var(--motion-scale, 1)) var(--tg-ease, cubic-bezier(.22, 1, .36, 1));
 }
 
 .gm-tabs > button:hover,
@@ -207,13 +207,13 @@
 .gm-tabs.m3-segmented > button[aria-selected="true"] {
   background: transparent;
   color: var(--on-primary);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .gm-tabs:not(.m3-segmented) > button.on {
   background: var(--primary);
   color: var(--on-primary);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .gm-tabs > button .ico {
@@ -252,13 +252,13 @@
 .gm-subtabs.m3-segmented > button[aria-selected="true"] {
   background: transparent;
   color: var(--on-primary-container);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .gm-subtabs:not(.m3-segmented) > button.on {
   background: var(--primary-container);
   color: var(--on-primary-container);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 /* ---- Stage & borderless flat tonal cards (10px radius, zero box-in-box wireframes) ---- */
@@ -1096,8 +1096,8 @@ html .workspace .gm-select:not([multiple]) {
   font-weight: 500;
   text-align: start;
   cursor: pointer;
-  transition: background-color var(--dur-short, 150ms) var(--ease, ease),
-              color var(--dur-short, 150ms) var(--ease, ease);
+  transition: background-color calc(180ms * var(--motion-scale, 1)) var(--tg-spring-snappy, var(--tg-ease, cubic-bezier(.22, 1, .36, 1))),
+              color calc(180ms * var(--motion-scale, 1)) var(--tg-spring-snappy, var(--tg-ease, cubic-bezier(.22, 1, .36, 1)));
 }
 
 .gm-chapter-tab:hover {
@@ -1108,7 +1108,7 @@ html .workspace .gm-select:not([multiple]) {
 .gm-chapter-tab.on {
   background: var(--primary-container);
   color: var(--on-primary-container);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .gm-chapter-tab:active {

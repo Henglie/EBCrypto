@@ -15,7 +15,7 @@ register({
   tags: ["domain:analysis","math:geodesy","data:text"],
   cat: "analysis",
   name: "Haversine 球面距离",
-  desc: "输入 lat1,lng1,lat2,lng2（逗号分隔四值），按 Haversine 公式与 R=6371000 m 输出两点球面距离（米）。口径同 CyberChef「Haversine distance」",
+  desc: "输入 lat1,lng1,lat2,lng2（逗号分隔四值），按 Haversine 公式与 R=6371000 m 输出两点球面距离（米）（Haversine distance）",
   params: [],
   run(text) {
     const input = String(text == null ? "" : text);

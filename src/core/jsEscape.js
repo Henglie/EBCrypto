@@ -118,11 +118,11 @@ register({
   tags: ["domain:encoding","data:text"],
   cat: "text",
   name: "JS escape 编码",
-  desc: "旧版 JavaScript escape()/unescape() 编码；mode=string 时切换为 CyberChef Escape/Unescape string（level/quote/json/es6）",
+  desc: "旧版 JavaScript escape()/unescape() 编码；mode=string 时切换为标准字符串转义/反转义（level/quote/json/es6）",
   params: [
     { key: "mode", label: "模式", type: "select", default: "legacy", options: [
       { value: "legacy", label: "旧版 escape()/unescape()（原有模式）" },
-      { value: "string", label: "CyberChef Escape/Unescape string" },
+      { value: "string", label: "标准字符串转义（Escape/Unescape string）" },
     ] },
     { key: "level", label: "Escape level", type: "select", default: "Special chars", options: [
       { value: "Special chars", label: "Special chars" },

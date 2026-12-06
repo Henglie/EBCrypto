@@ -647,7 +647,7 @@ export function renderGmProjectView(host, options = {}) {
     root.append(kpiGrid);
 
     // 4. Sub-view navigation + bidirectional scoring sync buttons
-    const subtabs = el("div", { class: "gmp-subtabs", role: "tablist" });
+    const subtabs = el("div", { class: "gmp-subtabs", role: "tablist", "data-segment-key": "gmp-subtabs" });
     const subDef = [
       { id: "worksheets", label: tr.pair(`工作单 (${project.worksheets.length})`, `Worksheets (${project.worksheets.length})`), icon: "check_circle" },
       { id: "targets", label: tr.pair(`测评对象 (${project.targets.length})`, `Targets (${project.targets.length})`), icon: "layers" },

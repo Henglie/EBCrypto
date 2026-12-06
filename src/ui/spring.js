@@ -47,11 +47,12 @@
 
   var states = new WeakMap();
   var running = new Set();
+  var externalRunning = new Set();
   var idleCallbacks = new Set();
   var rafId = 0, lastT = 0;
 
   function notifyIdle() {
-    if (running.size || !idleCallbacks.size) return;
+    if (running.size || externalRunning.size || !idleCallbacks.size) return;
     var cbs = Array.from(idleCallbacks);
     idleCallbacks.clear();
     for (var i = 0; i < cbs.length; i++) {
@@ -96,8 +97,11 @@
     el.style.transform = "translate(" + rnd(st.x.v) + "px," + rnd(st.y.v) + "px) translateZ(0) scale(" +
       st.scale.v.toFixed(4) + ")";
     el.style.opacity = st.opacity.v.toFixed(4);
-    // Width is opt-in for an empty indicator; text and modal geometry stay intact.
-    if (st.width.enabled) el.style.width = Math.max(0, st.width.v).toFixed(2) + "px";
+    // Width is opt-in for an empty indicator; skip redundant writes when unchanged.
+    if (st.width.enabled) {
+      var nextW = Math.max(0, st.width.v).toFixed(2) + "px";
+      if (el.style.width !== nextW) el.style.width = nextW;
+    }
   }
 
   // Exact closed-form analytical solution for u'' + c*u' + k*u = 0 (u = v - target).
@@ -198,7 +202,7 @@
     }
     apply(el, st);
     running.delete(el);
-    if (!running.size) notifyIdle();
+    if (!running.size && !externalRunning.size) notifyIdle();
   }
 
   /* Inject additive velocity without altering position or target. */
@@ -219,7 +223,7 @@
     if (!st) return;
     for (var i = 0; i < PROPS.length; i++) st[PROPS[i]].vel = 0;
     running.delete(el);
-    if (!running.size) notifyIdle();
+    if (!running.size && !externalRunning.size) notifyIdle();
   }
 
   function tick(now) {
@@ -246,13 +250,20 @@
       }
     });
     if (running.size) rafId = requestAnimationFrame(tick);
-    else { rafId = 0; lastT = 0; notifyIdle(); }
+    else { rafId = 0; lastT = 0; if (!externalRunning.size) notifyIdle(); }
   }
 
-  function isRunning() { return running.size > 0; }
+  function isRunning() { return running.size > 0 || externalRunning.size > 0; }
+  function beginExternal(token) {
+    if (token != null) externalRunning.add(token);
+  }
+  function endExternal(token) {
+    if (token != null) externalRunning.delete(token);
+    if (!running.size && !externalRunning.size) notifyIdle();
+  }
   function onIdle(cb) {
     if (typeof cb !== "function") return;
-    if (!running.size) cb();
+    if (!running.size && !externalRunning.size) cb();
     else idleCallbacks.add(cb);
   }
 
@@ -264,6 +275,8 @@
     impulse: impulse,
     stop: stop,
     isRunning: isRunning,
+    beginExternal: beginExternal,
+    endExternal: endExternal,
     onIdle: onIdle,
     presets: PRESETS
   };

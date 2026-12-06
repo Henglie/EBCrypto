@@ -792,7 +792,7 @@ register({
   actionVerbs: {"encode":"convert","decode":"convert"},
   tags: ["domain:encoding","data:text"],
   actionModes: [{"when":{"transitionMode":true},"actionKind":"analyze","verbs":{"encode":"inspect","decode":"inspect"}},{"when":{"transitionMode":false,"report":true},"actionKind":"analyze","verbs":{"encode":"inspect","decode":"inspect"}}], cat: "radix", name: "IPv6 压缩/展开",
-  desc: "IPv6 规范压缩（RFC 5952）↔ 全展开 8 组 4 位十六进制；report=true 时输出 CyberChef Parse IPv6 address 同口径的 longhand/shorthand 与保留段报告",
+  desc: "IPv6 规范压缩（RFC 5952）↔ 全展开 8 组 4 位十六进制；report=true 时输出标准 longhand/shorthand 与保留地址段解析报告",
   params: [
     { key: "report", label: "详细报告（原样输出，不压缩/展开）", type: "bool", default: false },
     { key: "transitionMode", label: "IPv6 Transition Addresses（同 CC）", type: "bool", default: false },
@@ -829,7 +829,7 @@ register({
   actionKind: "analyze",
   actionVerbs: {"run":"calculate"},
   tags: ["domain:analysis","data:text"], cat: "radix", name: "CIDR 子网计算",
-  desc: "网络/广播地址、掩码、反掩码、主机范围、IP 类与私有段判定（单向）；mode=auto 时同 CyberChef Parse IP range，支持 CIDR/连字符/列表与 IPv6",
+  desc: "网络/广播地址、掩码、反掩码、主机范围、IP 类与私有段判定（单向）；mode=auto 时支持 CIDR/连字符/列表与 IPv6 地址区间解析",
   params: [
     { key: "mode", label: "模式", type: "select", default: "single", options: [
       { value: "single", label: "单条 CIDR 详细计算" },

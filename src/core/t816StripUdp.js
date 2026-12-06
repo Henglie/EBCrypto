@@ -17,7 +17,7 @@ register({
   cat: "forensic",
   name: "剥离 UDP 头",
   acceptsBytes: true,
-  desc: "跳过固定 8 字节 UDP 头，输出载荷字节；不足 8 字节报错。口径同 CyberChef「Strip UDP header」",
+  desc: "跳过固定 8 字节 UDP 头，输出载荷字节；不足 8 字节报错（Strip UDP header）",
   params: [],
   run(text, p) {
     const HEADER_LEN = 8;

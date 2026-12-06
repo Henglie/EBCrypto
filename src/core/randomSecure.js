@@ -186,7 +186,7 @@ register({
     { key: "auth", label: "鉴权头", type: "text", default: "", placeholder: "server 档可选鉴权（如 Bearer …）" },
     { key: "genMode", label: "生成模式", type: "select", default: "bytes", options: [
       { value: "bytes", label: "随机字节（原有模式）" },
-      { value: "integers", label: "随机整数（同 CyberChef Pseudo-Random Integer Generator）" },
+      { value: "integers", label: "随机整数（Pseudo-Random Integer Generator）" },
     ] },
     { key: "count", label: "整数个数", type: "number", default: 1 },
     { key: "min", label: "整数最小值", type: "number", default: 0 },

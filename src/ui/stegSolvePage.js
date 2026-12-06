@@ -27,7 +27,11 @@ import {
   decodeImageFrames,
   imageToPNG,
   imageToPNGCompressed,
+  findMagicOffsets,
+  flipImageRGBA,
+  diffFramesRGBA,
 } from "../core/stegSolve.js";
+import { inspect as inspectBridge } from "../engine/views.js";
 
 const STYLE_ID = "stegsolve-page-styles";
 let _active = null;
@@ -241,6 +245,9 @@ export function renderStegSolvePage(host, op) {
     format: "",
     frames: [],
     frameIndex: 0,
+    frameFlipH: false,
+    frameFlipV: false,
+    frameDiffPrev: false,
     sourceImage: null,
     transformIndex: 0,
     zoom: 100,
@@ -358,6 +365,7 @@ export function renderStegSolvePage(host, op) {
   const previewBtn = btn(ssT("ui.stegsolve.preview", "预览"), "visibility");
   const saveTextBtn = btn(ssT("ui.stegsolve.saveText", "保存文本"), "save");
   const saveBinBtn = btn(ssT("ui.stegsolve.saveBin", "保存 Bin"), "download");
+  const extractMagicBar = el("div", { class: "sspage-magic-bar", hidden: true });
   const extractOut = el("pre", { class: "sspage-extract-out", text: ssT("ui.stegsolve.extractHint", "选择位平面后点「预览」。") });
   const extractCount = el("span", { class: "sspage-count", text: ssT("ui.stegsolve.selectedBits", "已选 {0} 位", 0) });
   const extractPanel = el("section", { class: "sspage-panel", "data-panel": "extract", hidden: "" },
@@ -371,6 +379,7 @@ export function renderStegSolvePage(host, op) {
       quickLsb, extractCount,
     ),
     el("div", { class: "sspage-actions" }, previewBtn, saveTextBtn, saveBinBtn),
+    extractMagicBar,
     extractOut,
   );
   const syncExtractChecks = () => {
@@ -391,6 +400,40 @@ export function renderStegSolvePage(host, op) {
     syncExtractChecks(); syncExtractCount();
   });
   let lastExtract = null;
+  function renderExtractMagicHits(bytes) {
+    extractMagicBar.replaceChildren();
+    if (!bytes || !bytes.length) { extractMagicBar.hidden = true; return; }
+    const hits = findMagicOffsets(bytes, 12);
+    if (!hits.length) { extractMagicBar.hidden = true; return; }
+    extractMagicBar.append(
+      el("div", { class: "sspage-magic-title" },
+        msym("bolt"),
+        el("span", {}, `${ssT("ui.stegsolve.magicHits", "内嵌文件魔数命中")} (${hits.length})`),
+      ),
+      el("div", { class: "sspage-magic-list" },
+        ...hits.map((h) => {
+          const hexOff = "0x" + h.offset.toString(16);
+          const sliced = bytes.subarray(h.offset);
+          const carvedName = `${safeName(state.name)}_0x${h.offset.toString(16)}.${h.ext}`;
+          return el("div", { class: "sspage-magic-item" },
+            el("span", { class: "sspage-magic-badge", text: `${h.format} @ ${hexOff} (${sliced.length} B)` }),
+            el("button", {
+              type: "button", class: "sspage-mini",
+              onclick: () => downloadBytes(sliced, carvedName, h.mime),
+            }, msym("download"), el("span", {}, ssT("ui.stegsolve.carveFrom", "从 {0} 截断保存 .{1}", hexOff, h.ext))),
+            el("button", {
+              type: "button", class: "sspage-mini",
+              onclick: () => {
+                inspectBridge.setPendingFiles([{ name: carvedName, bytes: new Uint8Array(sliced), lastModified: Date.now() }]);
+                location.hash = "#/inspect";
+              },
+            }, msym("search"), el("span", {}, ssT("ui.stegsolve.sendToTriage", "送入综合体检"))),
+          );
+        }),
+      ),
+    );
+    extractMagicBar.hidden = false;
+  }
   function runExtract() {
     if (!state.sourceImage) { status("请先打开图像", "warn"); return null; }
     try {
@@ -408,9 +451,11 @@ export function renderStegSolvePage(host, op) {
       extractOut.textContent = res.selectedBits
         ? `提取 ${res.bytes.length} 字节（${res.selectedBits} bit/px）${res.previewTruncated ? "\n预览仅显示前 64 KB，保存仍为完整内容。" : ""}\n\n${preview}`
         : preview;
+      renderExtractMagicHits(res.selectedBits ? res.bytes : null);
       status(`Data Extract：${res.bytes.length} 字节 · ${res.selectedBits} bit/px`, "ok");
       return res;
     } catch (e) {
+      extractMagicBar.hidden = true;
       status(String(e.message || e), "error");
       return null;
     }
@@ -433,24 +478,53 @@ export function renderStegSolvePage(host, op) {
   const frameLabel = el("span", { class: "sspage-transform-label", text: "- / -" });
   const framePrev = el("button", { type: "button", class: "sspage-nav", title: ssL("上一帧", "Previous frame"), "aria-label": ssL("上一帧", "Previous frame") }, msym("chevron_left"));
   const frameNext = el("button", { type: "button", class: "sspage-nav", title: ssL("下一帧", "Next frame"), "aria-label": ssL("下一帧", "Next frame") }, msym("chevron_right"));
+  const frameFlipHChk = el("input", { type: "checkbox", class: "sspage-check" });
+  const frameFlipVChk = el("input", { type: "checkbox", class: "sspage-check" });
+  const frameDiffChk = el("input", { type: "checkbox", class: "sspage-check" });
   const frameSave = btn(ssL("保存当前帧", "Save current frame"), "download");
   const framePanel = el("section", { class: "sspage-panel", "data-panel": "frame", hidden: "" },
-    el("div", { class: "sspage-viewbar" }, framePrev, frameLabel, frameNext, el("span", { class: "sspage-grow" }), frameSave),
+    el("div", { class: "sspage-viewbar" },
+      framePrev, frameLabel, frameNext,
+      el("label", { class: "sspage-inline" }, frameFlipHChk, el("span", {}, ssT("ui.stegsolve.flipH", "水平镜像"))),
+      el("label", { class: "sspage-inline" }, frameFlipVChk, el("span", {}, ssT("ui.stegsolve.flipV", "垂直镜像"))),
+      el("label", { class: "sspage-inline" }, frameDiffChk, el("span", {}, ssT("ui.stegsolve.diffPrev", "相邻帧差"))),
+      el("span", { class: "sspage-grow" }),
+      frameSave,
+    ),
     frameViewport,
-    el("p", { class: "sspage-tip" }, ssL("帧浏览使用原始图像；←/→ 切换帧。", "Frame browser uses the original image; use ←/→ to switch frames.")),
+    el("p", { class: "sspage-tip" }, ssL("帧浏览支持 GIF / APNG 逐帧查看、水平/垂直镜像纠偏与相邻帧差分；←/→ 切换帧。", "Frame browser supports GIF/APNG stepping, horizontal/vertical mirror flip, and adjacent frame diff; use ←/→ to step.")),
   );
+  let _lastRenderedFrame = null;
+  function getProcessedFrame(idx) {
+    const n = state.frames.length;
+    if (!n) return null;
+    const cur = state.frames[idx];
+    let img = cur;
+    if (state.frameDiffPrev && idx > 0) {
+      img = diffFramesRGBA(state.frames[idx - 1], cur, 4);
+    }
+    if (state.frameFlipH && state.frameFlipV) img = flipImageRGBA(img, "both");
+    else if (state.frameFlipH) img = flipImageRGBA(img, "horizontal");
+    else if (state.frameFlipV) img = flipImageRGBA(img, "vertical");
+    return img;
+  }
   function renderFrame() {
     const n = state.frames.length;
-    if (!n) { frameLabel.textContent = "- / -"; return; }
+    if (!n) { _lastRenderedFrame = null; frameLabel.textContent = "- / -"; return; }
     state.frameIndex = ((state.frameIndex % n) + n) % n;
-    const frame = state.frames[state.frameIndex];
+    const frame = getProcessedFrame(state.frameIndex);
+    _lastRenderedFrame = frame;
     paint(frameCanvas, frame);
-    frameLabel.textContent = `${state.frameIndex + 1} / ${n} · ${frame.width}×${frame.height}`;
+    const flags = [state.frameFlipH ? "FlipH" : "", state.frameFlipV ? "FlipV" : "", state.frameDiffPrev ? "Diff" : ""].filter(Boolean);
+    frameLabel.textContent = `${state.frameIndex + 1} / ${n} · ${frame.width}×${frame.height}${flags.length ? " · " + flags.join("+") : ""}`;
   }
+  frameFlipHChk.addEventListener("change", () => { state.frameFlipH = frameFlipHChk.checked; renderFrame(); });
+  frameFlipVChk.addEventListener("change", () => { state.frameFlipV = frameFlipVChk.checked; renderFrame(); });
+  frameDiffChk.addEventListener("change", () => { state.frameDiffPrev = frameDiffChk.checked; renderFrame(); });
   framePrev.addEventListener("click", () => { state.frameIndex--; renderFrame(); });
   frameNext.addEventListener("click", () => { state.frameIndex++; renderFrame(); });
   frameSave.addEventListener("click", () => {
-    const frame = state.frames[state.frameIndex];
+    const frame = _lastRenderedFrame || state.frames[state.frameIndex];
     if (!frame) return;
     downloadPNG(frame, safeName(state.name) + `_frame${state.frameIndex + 1}.png`);
   });
@@ -1061,7 +1135,7 @@ export function renderStegSolvePage(host, op) {
   workbench.config.append(toolbar, fileInput, drop, tabBar);
   for (const def of tabDefs) {
     const panel = panels[def.id], controls = el('div', { class: 'sspage-controls', 'data-controls': def.id });
-    for (const child of [...panel.children]) if (!child.matches('.sspage-viewport, .sspage-extract-out')) controls.append(child);
+    for (const child of [...panel.children]) if (!child.matches('.sspage-viewport, .sspage-extract-out, .sspage-magic-bar')) controls.append(child);
     controls.hidden = def.id !== state.tab;
     controlPanels.set(def.id, controls); workbench.config.append(controls); workbench.data.append(panel);
   }

@@ -473,9 +473,9 @@ html.reduce-motion .gmeval-bar-fill { transition: none !important; }
   font-size: var(--fs-xs);
   font-weight: 500;
   cursor: pointer;
-  transition: background-color var(--dur-short) var(--ease),
-              color var(--dur-short) var(--ease),
-              filter var(--dur-short) var(--ease);
+  transition: background-color calc(180ms * var(--motion-scale, 1)) var(--tg-ease, var(--ease)),
+              color calc(180ms * var(--motion-scale, 1)) var(--tg-ease, var(--ease)),
+              filter calc(180ms * var(--motion-scale, 1)) var(--tg-ease, var(--ease));
 }
 .gmeval-pill:hover:not(:disabled) {
   background: var(--surface-3);
@@ -492,7 +492,7 @@ html.reduce-motion .gmeval-bar-fill { transition: none !important; }
 .gmeval-pill[aria-pressed="true"] {
   background: var(--primary-container);
   color: var(--on-primary-container);
-  font-weight: 600;
+  font-weight: 500;
 }
 .gmeval-pill[aria-pressed="true"]:hover:not(:disabled) {
   background: var(--primary-container);

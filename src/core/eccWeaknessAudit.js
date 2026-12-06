@@ -209,6 +209,13 @@ function isBlank(v) {
   return v === undefined || v === null || (typeof v === "string" && v.trim() === "");
 }
 
+function firstPresent(...vals) {
+  for (const v of vals) {
+    if (!isBlank(v)) return v;
+  }
+  return null;
+}
+
 function padHex(v, byteLen) {
   if (v < 0n) throw new Error("Cannot encode negative scalar as fixed-width hex");
   const hex = v.toString(16);
@@ -302,6 +309,544 @@ function decodeHexOrBase64Bytes(raw, label = "bytes") {
     return base64Decode(s);
   }
   throw new Error(`${label}: expected even-length hex or valid Base64`);
+}
+
+function modSqrtPrime(a, p) {
+  const x = mod(a, p);
+  if (x === 0n) return 0n;
+  if (p % 4n === 3n) {
+    const r = modPow(x, (p + 1n) >> 2n, p);
+    return mod(r * r, p) === x ? r : null;
+  }
+  if (p === P224_CATALOG.p) {
+    try { return P224_SQRT_FIELD.sqrt(x); } catch { return null; }
+  }
+  try {
+    const F = Field(p);
+    const r = F.sqrt(x);
+    return mod(r * r, p) === x ? r : null;
+  } catch {
+    return null;
+  }
+}
+
+function batchModInverse(arr, p) {
+  const n = arr.length;
+  const out = new Array(n).fill(0n);
+  if (n === 0) return out;
+  const prefix = new Array(n);
+  let acc = 1n;
+  for (let i = 0; i < n; i++) {
+    const v = mod(arr[i], p);
+    prefix[i] = acc;
+    if (v !== 0n) acc = (acc * v) % p;
+  }
+  let invAcc = acc === 0n ? 0n : modInverse(acc, p);
+  for (let i = n - 1; i >= 0; i--) {
+    const v = mod(arr[i], p);
+    if (v === 0n) {
+      out[i] = 0n;
+    } else {
+      out[i] = (invAcc * prefix[i]) % p;
+      invAcc = (invAcc * v) % p;
+    }
+  }
+  return out;
+}
+
+function parseCoordPair(raw, label, numberFormat = "auto") {
+  if (raw === undefined || raw === null) return null;
+  if (Array.isArray(raw)) {
+    if (raw.length !== 2) throw new Error(`${label}: expected [x, y] pair`);
+    return [
+      parseFlexibleBigInt(raw[0], `${label}.x`, numberFormat),
+      parseFlexibleBigInt(raw[1], `${label}.y`, numberFormat),
+    ];
+  }
+  if (typeof raw === "object") {
+    const xr = raw.x ?? raw[0];
+    const yr = raw.y ?? raw[1];
+    if (isBlank(xr) || isBlank(yr)) throw new Error(`${label}: point object missing x/y`);
+    return [
+      parseFlexibleBigInt(xr, `${label}.x`, numberFormat),
+      parseFlexibleBigInt(yr, `${label}.y`, numberFormat),
+    ];
+  }
+  const s = String(raw).trim();
+  if (!s) return null;
+  const stripped = s.replace(/^\s*[\[(]\s*/, "").replace(/\s*[\])]\s*$/, "");
+  const parts = stripped.split(/[,;]+/).map((t) => t.trim()).filter(Boolean);
+  if (parts.length !== 2) throw new Error(`${label}: expected coordinate pair "(x, y)"`);
+  return [
+    parseFlexibleBigInt(parts[0], `${label}.x`, numberFormat),
+    parseFlexibleBigInt(parts[1], `${label}.y`, numberFormat),
+  ];
+}
+
+function parseCoordPairList(raw, label, numberFormat = "auto") {
+  if (raw === undefined || raw === null) return [];
+  if (typeof raw === "string") {
+    const s = raw.trim();
+    if (!s) return [];
+    const normalized = s.replace(/\(/g, "[").replace(/\)/g, "]");
+    let parsed;
+    try {
+      parsed = parseBigIntSafeJson(normalized);
+    } catch {
+      return [parseCoordPair(s, label, numberFormat)];
+    }
+    return parseCoordPairList(parsed, label, numberFormat);
+  }
+  if (Array.isArray(raw)) {
+    if (raw.length === 0) return [];
+    if (raw.length === 2 && !Array.isArray(raw[0]) && typeof raw[0] !== "object") {
+      return [parseCoordPair(raw, label, numberFormat)];
+    }
+    return raw.map((item, idx) => parseCoordPair(item, `${label}[${idx}]`, numberFormat));
+  }
+  return [parseCoordPair(raw, label, numberFormat)];
+}
+
+function bigToMinBytes(v) {
+  if (v <= 0n) return new Uint8Array([0]);
+  let hex = v.toString(16);
+  if (hex.length % 2) hex = "0" + hex;
+  return hexToBytes(hex);
+}
+
+function isPrintableAsciiBytes(u8) {
+  if (!u8 || !u8.length) return false;
+  for (let i = 0; i < u8.length; i++) {
+    const b = u8[i];
+    if (b < 0x20 || b > 0x7e) return false;
+  }
+  return true;
+}
+
+function parseBigIntSafeJson(text) {
+  const safe = String(text).replace(
+    /"(?:\\.|[^"\\])*"|(-?\b\d{16,}\b)(?=\s*[,}\]])/g,
+    (m, num) => (num !== undefined ? `"${num}"` : m),
+  );
+  return JSON.parse(safe);
+}
+
+// ============================================================
+// 3A. Twisted Edwards 曲线算术与 BSGS（a*x^2 + y^2 ≡ 1 + d*x^2*y^2 mod p）
+// ============================================================
+export function edwardsOnCurve(p, a, d, x, y) {
+  const xm = mod(x, p);
+  const ym = mod(y, p);
+  const x2 = (xm * xm) % p;
+  const y2 = (ym * ym) % p;
+  const lhs = mod(a * x2 + y2, p);
+  const rhs = mod(1n + ((d * x2) % p) * y2, p);
+  return lhs === rhs;
+}
+
+export function edwardsNeg(p, P) {
+  return [mod(-P[0], p), mod(P[1], p)];
+}
+
+export function edwardsAdd(p, a, d, P, Q) {
+  const [x1, y1] = P;
+  const [x2, y2] = Q;
+  const x1y2 = (x1 * y2) % p;
+  const y1x2 = (y1 * x2) % p;
+  const y1y2 = (y1 * y2) % p;
+  const x1x2 = (x1 * x2) % p;
+  const t = (((d * x1x2) % p) * y1y2) % p;
+  const denX = mod(1n + t, p);
+  const denY = mod(1n - t, p);
+  if (denX === 0n || denY === 0n) {
+    throw new Error("Twisted Edwards affine addition hit zero denominator");
+  }
+  const x3 = mod((x1y2 + y1x2) * modInverse(denX, p), p);
+  const y3 = mod((y1y2 - a * x1x2) * modInverse(denY, p), p);
+  return [x3, y3];
+}
+
+function edToExt(P, p) {
+  const x = mod(P[0], p);
+  const y = mod(P[1], p);
+  return [x, y, 1n, (x * y) % p];
+}
+
+function edExtAdd(P, Q, a, d, p) {
+  const [X1, Y1, Z1, T1] = P;
+  const [X2, Y2, Z2, T2] = Q;
+  const A = (X1 * X2) % p;
+  const B = (Y1 * Y2) % p;
+  const C = (((T1 * d) % p) * T2) % p;
+  const D = (Z1 * Z2) % p;
+  const E = mod((X1 + Y1) * (X2 + Y2) - A - B, p);
+  const F = mod(D - C, p);
+  const G = mod(D + C, p);
+  const H = mod(B - a * A, p);
+  return [(E * F) % p, (G * H) % p, (F * G) % p, (E * H) % p];
+}
+
+function edExtDouble(P, a, p) {
+  const [X1, Y1, Z1] = P;
+  const A = (X1 * X1) % p;
+  const B = (Y1 * Y1) % p;
+  const C = (2n * Z1 * Z1) % p;
+  const D = mod(a * A, p);
+  const E = mod((X1 + Y1) * (X1 + Y1) - A - B, p);
+  const G = mod(D + B, p);
+  const F = mod(G - C, p);
+  const H = mod(D - B, p);
+  return [(E * F) % p, (G * H) % p, (F * G) % p, (E * H) % p];
+}
+
+function edExtToAffine(P, p) {
+  const invZ = modInverse(P[2], p);
+  return [(P[0] * invZ) % p, (P[1] * invZ) % p];
+}
+
+export function edwardsScalarMul(p, a, d, k, P) {
+  let e = BigInt(k);
+  let base = edToExt(P, p);
+  if (e < 0n) {
+    e = -e;
+    base = [mod(-base[0], p), base[1], base[2], mod(-base[3], p)];
+  }
+  let R = [0n, 1n, 1n, 0n];
+  while (e > 0n) {
+    if (e & 1n) R = edExtAdd(R, base, a, d, p);
+    e >>= 1n;
+    if (e > 0n) base = edExtDouble(base, a, p);
+  }
+  return edExtToAffine(R, p);
+}
+
+export function edwardsBsgs(p, a, d, G, P, opts = {}) {
+  const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
+  const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+  const startK = opts.startK != null ? BigInt(opts.startK) : 0n;
+  const endK = opts.endK != null ? BigInt(opts.endK) : null;
+  const maxSteps = Math.max(16, Math.min(262144, Math.floor(Number(opts.maxSteps || 65536))));
+  const maxMs = Number.isFinite(Number(opts.maxMs)) && Number(opts.maxMs) > 0 ? Number(opts.maxMs) : 20000;
+  const signal = opts.signal;
+
+  let mStep = maxSteps;
+  let giantLimit = maxSteps;
+  if (endK !== null) {
+    const span = endK - startK + 1n;
+    if (span <= 0n) return { ok: false, reason: "endK < startK", elapsedMs: 0 };
+    const sq = Number(BigInt(Math.ceil(Math.sqrt(Number(span <= 9007199254740991n ? span : 9007199254740991n)))));
+    mStep = Math.max(1, Math.min(maxSteps, sq));
+    const gNeed = Number((span + BigInt(mStep) - 1n) / BigInt(mStep));
+    giantLimit = Math.max(1, Math.min(maxSteps, gNeed));
+  }
+
+  const Gext = edToExt(G, p);
+  const baby = new Map();
+  const BATCH = 512;
+
+  // Baby steps: j*G for j = 0 .. mStep-1
+  let cur = [0n, 1n, 1n, 0n];
+  for (let baseJ = 0; baseJ < mStep; baseJ += BATCH) {
+    if (signal?.aborted) return { ok: false, cancelled: true, reason: "Aborted via AbortSignal", elapsedMs: Number((now() - t0).toFixed(2)) };
+    if (now() - t0 > maxMs) return { ok: false, reason: `BSGS baby-step exceeded ${maxMs} ms budget`, elapsedMs: Number((now() - t0).toFixed(2)) };
+    const cnt = Math.min(BATCH, mStep - baseJ);
+    const pts = new Array(cnt);
+    const zs = new Array(cnt);
+    for (let t = 0; t < cnt; t++) {
+      pts[t] = cur;
+      zs[t] = cur[2];
+      cur = edExtAdd(cur, Gext, a, d, p);
+    }
+    const invs = batchModInverse(zs, p);
+    for (let t = 0; t < cnt; t++) {
+      const invZ = invs[t];
+      const x = (pts[t][0] * invZ) % p;
+      const y = (pts[t][1] * invZ) % p;
+      const key = `${x}:${y}`;
+      if (!baby.has(key)) baby.set(key, baseJ + t);
+    }
+  }
+
+  // Giant step = -mStep * G
+  const negStep = [mod(-cur[0], p), cur[1], cur[2], mod(-cur[3], p)];
+  let gamma = edToExt(P, p);
+  if (startK > 0n) {
+    const shiftPt = edwardsScalarMul(p, a, d, startK, G);
+    gamma = edExtAdd(gamma, edToExt(edwardsNeg(p, shiftPt), p), a, d, p);
+  }
+
+  for (let baseI = 0; baseI < giantLimit; baseI += BATCH) {
+    if (signal?.aborted) return { ok: false, cancelled: true, reason: "Aborted via AbortSignal", elapsedMs: Number((now() - t0).toFixed(2)) };
+    if (now() - t0 > maxMs) return { ok: false, reason: `BSGS giant-step exceeded ${maxMs} ms budget`, elapsedMs: Number((now() - t0).toFixed(2)) };
+    const cnt = Math.min(BATCH, giantLimit - baseI);
+    const pts = new Array(cnt);
+    const zs = new Array(cnt);
+    for (let t = 0; t < cnt; t++) {
+      pts[t] = gamma;
+      zs[t] = gamma[2];
+      gamma = edExtAdd(gamma, negStep, a, d, p);
+    }
+    const invs = batchModInverse(zs, p);
+    for (let t = 0; t < cnt; t++) {
+      const invZ = invs[t];
+      const x = (pts[t][0] * invZ) % p;
+      const y = (pts[t][1] * invZ) % p;
+      const j = baby.get(`${x}:${y}`);
+      if (j !== undefined) {
+        const kCand = startK + BigInt(baseI + t) * BigInt(mStep) + BigInt(j);
+        if (endK !== null && kCand > endK) continue;
+        const chk = edwardsScalarMul(p, a, d, kCand, G);
+        if (chk[0] === mod(P[0], p) && chk[1] === mod(P[1], p)) {
+          return {
+            ok: true,
+            k: kCand,
+            babySteps: mStep,
+            giantSteps: baseI + t + 1,
+            elapsedMs: Number((now() - t0).toFixed(2)),
+          };
+        }
+      }
+    }
+  }
+
+  return {
+    ok: false,
+    babySteps: mStep,
+    giantSteps: giantLimit,
+    elapsedMs: Number((now() - t0).toFixed(2)),
+    reason: `k not found in Twisted Edwards BSGS range [${startK}, ${startK + BigInt(mStep) * BigInt(giantLimit) - 1n}]`,
+  };
+}
+
+// ============================================================
+// 3B. Weierstrass 快速 BSGS（Jacobian 混合加 + Montgomery 批量逆 + x 对称）
+// ============================================================
+function ecMixAddAffine(Q, Bx, By, a, p) {
+  if (Q[2] === 0n) return [Bx, By, 1n];
+  const [X1, Y1, Z1] = Q;
+  const Z1Z1 = (Z1 * Z1) % p;
+  const U2 = (Bx * Z1Z1) % p;
+  const S2 = (By * Z1 % p) * Z1Z1 % p;
+  if (X1 === U2) {
+    if (Y1 !== S2) return [0n, 1n, 0n];
+    return ecPointDouble(Q, a, p);
+  }
+  const H = mod(U2 - X1, p);
+  const HH = (H * H) % p;
+  const I = (4n * HH) % p;
+  const J = (H * I) % p;
+  const rr = mod(2n * (S2 - Y1), p);
+  const V = (X1 * I) % p;
+  const X3 = mod(rr * rr - J - 2n * V, p);
+  const Y3 = mod(rr * (V - X3) - 2n * Y1 * J, p);
+  const Z3 = mod(((Z1 + H) * (Z1 + H) - Z1Z1 - HH), p);
+  return [X3, Y3, Z3];
+}
+
+function ecMulNoOrderMod(curve, k, Px = curve.Gx, Py = curve.Gy) {
+  let e = BigInt(k);
+  if (e === 0n) return null;
+  let Qx = mod(Px, curve.p);
+  let Qy = mod(Py, curve.p);
+  if (e < 0n) {
+    e = -e;
+    Qy = mod(-Qy, curve.p);
+  }
+  let R = [0n, 1n, 0n];
+  let Q = [Qx, Qy, 1n];
+  while (e > 0n) {
+    if (e & 1n) R = ecPointAdd(R, Q, curve.a, curve.p);
+    e >>= 1n;
+    if (e > 0n) Q = ecPointDouble(Q, curve.a, curve.p);
+  }
+  return ecToAffine(R, curve.p);
+}
+
+export function weierstrassBsgs(curve, target, opts = {}) {
+  const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
+  const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+  const { p, a, b, Gx, Gy } = curve;
+  const startK = opts.startK != null ? BigInt(opts.startK) : 1n;
+  const endK = opts.endK != null ? BigInt(opts.endK) : null;
+  const maxSteps = Math.max(16, Math.min(131072, Math.floor(Number(opts.maxSteps || 65536))));
+  const maxMs = Number.isFinite(Number(opts.maxMs)) && Number(opts.maxMs) > 0 ? Number(opts.maxMs) : 20000;
+  const signal = opts.signal;
+
+  // Target can be full point [Tx, Ty] or x-only scalar Tx (e.g. ECDSA r)
+  let xOnly = false;
+  let targetPt = null;
+  let targetR = null;
+  if (Array.isArray(target)) {
+    targetPt = [mod(target[0], p), mod(target[1], p)];
+    if (!onCurve(curve, targetPt[0], targetPt[1])) {
+      return { ok: false, reason: "Target point is not on curve", elapsedMs: 0 };
+    }
+  } else {
+    xOnly = true;
+    targetR = mod(BigInt(target), curve.n || p);
+    let candX = BigInt(target);
+    let y = null;
+    if (candX >= 0n && candX < p) {
+      y = modSqrtPrime(candX * candX * candX + a * candX + b, p);
+    }
+    if (y === null && curve.n && candX + curve.n < p) {
+      candX = candX + curve.n;
+      y = modSqrtPrime(candX * candX * candX + a * candX + b, p);
+    }
+    if (y === null) {
+      return { ok: false, reason: "Target x-coordinate does not lift to a valid curve point", elapsedMs: 0 };
+    }
+    targetPt = [candX, y];
+  }
+
+  // Because of x-symmetry (±j), each giant step covers 2*mStep values!
+  // For span W, choose mStep ≈ ceil(sqrt(W / 2)) capped by maxSteps.
+  let mStep = Math.min(maxSteps, xOnly ? 32768 : 65536);
+  let giantLimit = maxSteps;
+  if (endK !== null) {
+    const span = endK - startK + 1n;
+    if (span <= 0n) return { ok: false, reason: "endK < startK", elapsedMs: 0 };
+    const halfSpan = span <= 18014398509481982n ? Number(span) / 2 : 9007199254740991;
+    mStep = Math.max(1, Math.min(maxSteps, Math.ceil(Math.sqrt(halfSpan))));
+    const gNeed = Number((span + BigInt(2 * mStep) - 1n) / BigInt(2 * mStep)) + 1;
+    giantLimit = Math.max(1, Math.min(maxSteps, gNeed));
+  } else if (opts.maxSteps) {
+    mStep = maxSteps;
+    giantLimit = maxSteps;
+  }
+  if (curve.n && curve.n > 4n && BigInt(2 * mStep) >= curve.n) {
+    mStep = Math.max(1, Number((curve.n - 1n) / 2n));
+  }
+
+  const verifyCand = (kCand) => {
+    if (kCand < startK) return false;
+    if (endK !== null && kCand > endK) return false;
+    if (curve.n && kCand >= curve.n) return false;
+    const R = ecMulNoOrderMod(curve, kCand);
+    if (!R) return false;
+    if (xOnly) return mod(R[0], curve.n || p) === targetR;
+    return R[0] === targetPt[0] && R[1] === targetPt[1];
+  };
+
+  // Baby steps: x([j]G) -> j for j = 0..mStep
+  const baby = new Map();
+  const BATCH = 512;
+  let cur = [Gx, Gy, 1n]; // j = 1
+  let lastPt = [Gx, Gy, 1n];
+
+  for (let baseJ = 1; baseJ <= mStep; baseJ += BATCH) {
+    if (signal?.aborted) return { ok: false, cancelled: true, reason: "Aborted via AbortSignal", elapsedMs: Number((now() - t0).toFixed(2)) };
+    if (now() - t0 > maxMs) return { ok: false, reason: `BSGS baby-step exceeded ${maxMs} ms budget`, elapsedMs: Number((now() - t0).toFixed(2)) };
+    const cnt = Math.min(BATCH, mStep - baseJ + 1);
+    const pts = new Array(cnt);
+    const zs = new Array(cnt);
+    for (let t = 0; t < cnt; t++) {
+      pts[t] = cur;
+      zs[t] = cur[2];
+      lastPt = cur;
+      if (baseJ + t < mStep) cur = ecMixAddAffine(cur, Gx, Gy, a, p);
+    }
+    const invs = batchModInverse(zs, p);
+    for (let t = 0; t < cnt; t++) {
+      if (zs[t] === 0n) continue;
+      const iz = invs[t];
+      const x = (pts[t][0] * ((iz * iz) % p)) % p;
+      if (!baby.has(x)) baby.set(x, baseJ + t);
+    }
+  }
+
+  // Giant step = -[2*mStep]G (affine for fast mixed addition)
+  const stepPt = ecToAffine(ecPointDouble(lastPt, a, p), p);
+  if (!stepPt) {
+    return { ok: false, reason: "Step point [2M]G hit point at infinity", elapsedMs: Number((now() - t0).toFixed(2)) };
+  }
+  const negStepX = stepPt[0];
+  const negStepY = mod(-stepPt[1], p);
+  const stepWidth = BigInt(2 * mStep);
+
+  // Shift target by -startK * G so we search offset in [0, span-1]
+  let basePos = [targetPt[0], targetPt[1], 1n];
+  let baseNeg = [targetPt[0], mod(-targetPt[1], p), 1n];
+  if (startK > 0n) {
+    const sh = ecMulNoOrderMod(curve, startK);
+    if (sh) {
+      const shNegX = sh[0];
+      const shNegY = mod(-sh[1], p);
+      basePos = ecMixAddAffine(basePos, shNegX, shNegY, a, p);
+      if (xOnly) baseNeg = ecMixAddAffine(baseNeg, shNegX, shNegY, a, p);
+    }
+  }
+
+  let curPos = basePos;
+  let curNeg = baseNeg;
+
+  for (let baseI = 0; baseI < giantLimit; baseI += BATCH) {
+    if (signal?.aborted) return { ok: false, cancelled: true, reason: "Aborted via AbortSignal", elapsedMs: Number((now() - t0).toFixed(2)) };
+    if (now() - t0 > maxMs) return { ok: false, reason: `BSGS giant-step exceeded ${maxMs} ms budget`, elapsedMs: Number((now() - t0).toFixed(2)) };
+    const cnt = Math.min(BATCH, giantLimit - baseI);
+    const totalPts = xOnly ? cnt * 2 : cnt;
+    const pts = new Array(totalPts);
+    const zs = new Array(totalPts);
+    const metaI = new Array(totalPts);
+
+    for (let t = 0; t < cnt; t++) {
+      const iVal = baseI + t;
+      if (curPos[2] === 0n) {
+        const k0 = startK + BigInt(iVal) * stepWidth;
+        if (verifyCand(k0)) {
+          return { ok: true, k: k0, babySteps: mStep, giantSteps: iVal + 1, elapsedMs: Number((now() - t0).toFixed(2)) };
+        }
+      }
+      pts[t] = curPos;
+      zs[t] = curPos[2];
+      metaI[t] = iVal;
+      curPos = ecMixAddAffine(curPos, negStepX, negStepY, a, p);
+
+      if (xOnly) {
+        if (curNeg[2] === 0n) {
+          const k0 = startK + BigInt(iVal) * stepWidth;
+          if (verifyCand(k0)) {
+            return { ok: true, k: k0, babySteps: mStep, giantSteps: iVal + 1, elapsedMs: Number((now() - t0).toFixed(2)) };
+          }
+        }
+        pts[cnt + t] = curNeg;
+        zs[cnt + t] = curNeg[2];
+        metaI[cnt + t] = iVal;
+        curNeg = ecMixAddAffine(curNeg, negStepX, negStepY, a, p);
+      }
+    }
+
+    const invs = batchModInverse(zs, p);
+    for (let idx = 0; idx < totalPts; idx++) {
+      if (zs[idx] === 0n) continue;
+      const iz = invs[idx];
+      const x = (pts[idx][0] * ((iz * iz) % p)) % p;
+      const j = baby.get(x);
+      if (j !== undefined) {
+        const center = startK + BigInt(metaI[idx]) * stepWidth;
+        for (const kCand of [center + BigInt(j), center - BigInt(j)]) {
+          if (verifyCand(kCand)) {
+            return {
+              ok: true,
+              k: kCand,
+              babySteps: mStep,
+              giantSteps: metaI[idx] + 1,
+              elapsedMs: Number((now() - t0).toFixed(2)),
+            };
+          }
+        }
+      }
+    }
+  }
+
+  const maxReached = endK !== null ? endK : (startK + BigInt(giantLimit) * stepWidth);
+  return {
+    ok: false,
+    babySteps: mStep,
+    giantSteps: giantLimit,
+    elapsedMs: Number((now() - t0).toFixed(2)),
+    reason: `k not found in Weierstrass BSGS range [${startK}, ${maxReached}]`,
+  };
 }
 
 // ============================================================
@@ -903,6 +1448,7 @@ function parseSm2CipherContainer(rawCipher, opts = {}) {
 // 6. 参数归一化与实时推荐（recommendEccAttacks）
 // ============================================================
 const ATTACK_META = Object.freeze({
+  edwards_elgamal_bsgs: { id: "edwards_elgamal_bsgs", nameZh: "Twisted Edwards BSGS 与 ElGamal 解密 (edwards_elgamal_bsgs)", nameEn: "Twisted Edwards BSGS & ElGamal Decryption (edwards_elgamal_bsgs)", basePriority: 96 },
   rrss_d: { id: "rrss_d", nameZh: "Nonce 复用恢复私钥 (rrss_d)", nameEn: "Nonce Reuse Recovery (rrss_d)", basePriority: 100 },
   eess_d: { id: "eess_d", nameZh: "SM2 无 r 复用 k 攻击 (eess_d)", nameEn: "SM2 r-Omitted Nonce Reuse (eess_d)", basePriority: 95 },
   linear_k_d: { id: "linear_k_d", nameZh: "仿射关联 Nonce 攻击 (linear_k_d)", nameEn: "Affine Nonce Relation (linear_k_d)", basePriority: 90 },
@@ -911,9 +1457,11 @@ const ATTACK_META = Object.freeze({
   sm2_coop_attack: { id: "sm2_coop_attack", nameZh: "SM2 两方协同签名攻击 (sm2_coop_attack)", nameEn: "SM2 2-Party Collaborative Attack (sm2_coop_attack)", basePriority: 85 },
   sm2_cipher_inspect: { id: "sm2_cipher_inspect", nameZh: "SM2 密文结构诊断 (sm2_cipher_inspect)", nameEn: "SM2 Ciphertext Structure Inspection (sm2_cipher_inspect)", basePriority: 70 },
   sm2_weak_k_brute: { id: "sm2_weak_k_brute", nameZh: "SM2 弱随机数 k 区间搜索 (sm2_weak_k_brute)", nameEn: "SM2 Weak Encryption Nonce Search (sm2_weak_k_brute)", basePriority: 60 },
+  bsgs_weierstrass: { id: "bsgs_weierstrass", nameZh: "Weierstrass BSGS 小私钥/小 Nonce 求解 (bsgs_weierstrass)", nameEn: "Weierstrass BSGS Discrete Log Recovery (bsgs_weierstrass)", basePriority: 58 },
 });
 
 const DEFAULT_EXEC_ORDER = [
+  "edwards_elgamal_bsgs",
   "rsk_d",
   "rsd_k",
   "rrss_d",
@@ -922,23 +1470,99 @@ const DEFAULT_EXEC_ORDER = [
   "sm2_coop_attack",
   "sm2_cipher_inspect",
   "sm2_weak_k_brute",
+  "bsgs_weierstrass",
 ];
 
 function normalizeAuditContext(rawInput = {}) {
   const src = rawInput && typeof rawInput === "object" ? rawInput : {};
   const numberFormat = String(src.numberFormat || "auto").toLowerCase();
-  let curve = resolveCurve(src.curve);
+  const modeLower = String(src.mode || "").trim().toLowerCase();
+  const curveLower = String(src.curve || "").trim().toLowerCase();
+
+  // Detect Twisted Edwards input: explicit mode/curve OR (p + d/edD + G without Weierstrass b)
+  const isEdwardsInput = modeLower === "edwards_elgamal_bsgs"
+    || curveLower.includes("edwards")
+    || (!isBlank(src.edD) || !isBlank(src.edP))
+    || (!isBlank(src.p) && isBlank(src.b) && (!isBlank(src.d) || !isBlank(src.edD)) && (src.G != null || (!isBlank(src.Gx) && !isBlank(src.Gy))));
+
+  if (isEdwardsInput) {
+    const edP = parseOptionalScalar(src.edP ?? src.p, "edwards.p", numberFormat);
+    const edA = parseOptionalScalar(src.edA ?? src.a, "edwards.a", numberFormat) ?? 1n;
+    const edD = parseOptionalScalar(src.edD ?? src.D ?? src.d, "edwards.d", numberFormat);
+    const edG = parseCoordPair(src.G ?? (!isBlank(src.Gx) && !isBlank(src.Gy) ? [src.Gx, src.Gy] : null), "G", numberFormat);
+    const edPub = parseCoordPair(src.P ?? src.Q ?? src.pubPoint ?? (!isBlank(src.Px) && !isBlank(src.Py) ? [src.Px, src.Py] : null), "P", numberFormat);
+    const edC1 = parseCoordPair(src.C1 ?? src.c1 ?? (!isBlank(src.C1x) && !isBlank(src.C1y) ? [src.C1x, src.C1y] : null), "C1", numberFormat);
+    const edC2List = parseCoordPairList(src.C2 ?? src.c2, "C2", numberFormat);
+    const startK = parseOptionalScalar(src.startK, "startK", numberFormat) ?? 0n;
+    const endK = parseOptionalScalar(src.endK, "endK", numberFormat);
+    const maxSteps = !isBlank(src.maxSteps) ? Number(src.maxSteps) : 65536;
+    const curve = {
+      id: "twisted-edwards",
+      nameZh: "Twisted Edwards",
+      nameEn: "Twisted Edwards",
+      scheme: "edwards",
+      p: edP,
+      a: edA,
+      d: edD,
+      bits: edP ? edP.toString(2).length : 0,
+      coordBytes: edP ? Math.ceil(edP.toString(2).length / 8) : 4,
+      orderBytes: edP ? Math.ceil(edP.toString(2).length / 8) : 4,
+    };
+    return {
+      src, curve, numberFormat, isEdwards: true,
+      edwards: { p: edP, a: edA, d: edD, G: edG, P: edPub, C1: edC1, C2: edC2List },
+      pubInfo: null, pubError: null, pub1Info: null, pub2Info: null,
+      r1: null, s1: null, z1: null, r2: null, s2: null, z2: null,
+      m1Raw: null, explicitZ1: false,
+      hasA: false, hasB: false, aCoef: null, bCoef: null,
+      k: null, d: null, d1: null, k1Coop: null, k2Coop: null, k3Coop: null, s2Coop: null, s3Coop: null,
+      rawCipher: null, hasCipher: false,
+      cipherOrder: "auto", c1Encoding: "auto", coopFormula: "auto",
+      startK, endK, maxSteps, bsgsRequested: true,
+    };
+  }
+
+  // Detect Custom Weierstrass curve: p + b + G (or Gx, Gy)
+  let curve = null;
+  let isCustomWeierstrass = false;
+  if (!isBlank(src.p) && !isBlank(src.b) && (src.G != null || (!isBlank(src.Gx) && !isBlank(src.Gy)))) {
+    const cp = parseFlexibleBigInt(src.p, "p", numberFormat);
+    const ca = parseOptionalScalar(src.a, "a", numberFormat) ?? 0n;
+    const cb = parseFlexibleBigInt(src.b, "b", numberFormat);
+    const cG = parseCoordPair(src.G ?? [src.Gx, src.Gy], "G", numberFormat);
+    const cn = parseOptionalScalar(src.n ?? src.order, "n", numberFormat) ?? cp;
+    const bits = cp.toString(2).length;
+    curve = {
+      id: "custom-weierstrass",
+      nameZh: "Custom Weierstrass",
+      nameEn: "Custom Weierstrass",
+      scheme: "ecdsa",
+      bits,
+      coordBytes: Math.ceil(bits / 8),
+      orderBytes: Math.ceil(cn.toString(2).length / 8),
+      p: cp, a: ca, b: cb, n: cn, Gx: cG[0], Gy: cG[1],
+      defaultHash: "sha256",
+    };
+    isCustomWeierstrass = true;
+  } else {
+    curve = resolveCurve(src.curve);
+  }
 
   let pubInfo = null;
   let pubError = null;
-  const rawPub = src.pubkey ?? src.publicKey ?? src.pub ?? (
-    !isBlank(src.Qx) && !isBlank(src.Qy) ? { x: src.Qx, y: src.Qy }
-      : !isBlank(src.pubX) && !isBlank(src.pubY) ? { x: src.pubX, y: src.pubY }
-        : null
+  const rawPub = firstPresent(
+    src.pubkey, src.publicKey, src.pub, src.P, src.Q,
+    !isBlank(src.Qx) && !isBlank(src.Qy) ? { x: src.Qx, y: src.Qy } : null,
+    !isBlank(src.Px) && !isBlank(src.Py) ? { x: src.Px, y: src.Py } : null,
+    !isBlank(src.pubX) && !isBlank(src.pubY) ? { x: src.pubX, y: src.pubY } : null,
   );
   if (rawPub !== null && rawPub !== undefined && !(typeof rawPub === "string" && rawPub.trim() === "")) {
     try {
-      pubInfo = extractPublicKey(rawPub, curve);
+      if (Array.isArray(rawPub) && rawPub.length === 2) {
+        pubInfo = extractPublicKey({ x: rawPub[0], y: rawPub[1] }, curve);
+      } else {
+        pubInfo = extractPublicKey(rawPub, curve);
+      }
       if (!curve) curve = CURVE_DEFS[pubInfo.curve];
     } catch (e) {
       pubError = e.message;
@@ -963,7 +1587,7 @@ function normalizeAuditContext(rawInput = {}) {
     } catch { /* validated if coop uses it */ }
   }
 
-  const rawCipher = src.ciphertext ?? src.cipher ?? src.c1 ?? null;
+  const rawCipher = firstPresent(src.ciphertext, src.cipher, src.c1);
   const hasCipher = rawCipher instanceof Uint8Array
     ? rawCipher.length > 0
     : !isBlank(rawCipher);
@@ -971,15 +1595,27 @@ function normalizeAuditContext(rawInput = {}) {
   const hasCoopSignals = !isBlank(src.s3Coop) || !isBlank(src.coopS3) || !isBlank(src.s3)
     || !isBlank(src.s2Coop) || !isBlank(src.coopS2) || !isBlank(src.d1);
 
+  // Peek scalar magnitudes if curve is still auto so P-384 / P-521 signatures don't mis-default to P-256
   if (!curve) {
     if (hasCipher || hasCoopSignals) curve = CURVE_DEFS.sm2p256v1;
     else if (!isBlank(src.e1) || !isBlank(src.e2) || !isBlank(src.e)) curve = CURVE_DEFS.sm2p256v1;
-    else curve = CURVE_DEFS.p256;
+    else {
+      const rPeek = parseOptionalScalar(firstPresent(src.r1, src.r), "r1", numberFormat);
+      const sPeek = parseOptionalScalar(firstPresent(src.s1, src.s), "s1", numberFormat);
+      const maxRS = (rPeek ?? 0n) > (sPeek ?? 0n) ? (rPeek ?? 0n) : (sPeek ?? 0n);
+      if (maxRS > CURVE_DEFS.p256.n) {
+        curve = maxRS < CURVE_DEFS.p384.n ? CURVE_DEFS.p384 : CURVE_DEFS.p521;
+      } else {
+        curve = CURVE_DEFS.p256;
+      }
+    }
   }
 
   if (!pubInfo && pubError && /^Ambiguous public key/.test(pubError)) {
     try {
-      pubInfo = extractPublicKey(rawPub, curve);
+      pubInfo = Array.isArray(rawPub) && rawPub.length === 2
+        ? extractPublicKey({ x: rawPub[0], y: rawPub[1] }, curve)
+        : extractPublicKey(rawPub, curve);
       pubError = null;
     } catch (e2) {
       pubError = e2.message;
@@ -987,19 +1623,21 @@ function normalizeAuditContext(rawInput = {}) {
   }
 
   // Parse signature 1 & 2 (merge single-sig aliases r, s, z, e, sig1, sig2)
-  const parsedSig1 = src.sig1 ? parseSignatureTuple(src.sig1, curve, numberFormat)
-    : src.sig ? parseSignatureTuple(src.sig, curve, numberFormat) : null;
-  const parsedSig2 = src.sig2 ? parseSignatureTuple(src.sig2, curve, numberFormat) : null;
+  const parsedSig1 = !isBlank(src.sig1) ? parseSignatureTuple(src.sig1, curve, numberFormat)
+    : !isBlank(src.sig) ? parseSignatureTuple(src.sig, curve, numberFormat) : null;
+  const parsedSig2 = !isBlank(src.sig2) ? parseSignatureTuple(src.sig2, curve, numberFormat) : null;
 
-  const r1 = parseOptionalScalar(src.r1 ?? src.r ?? parsedSig1?.r, "r1", numberFormat);
-  const s1 = parseOptionalScalar(src.s1 ?? src.s ?? parsedSig1?.s, "s1", numberFormat);
-  let z1 = parseOptionalScalar(src.z1 ?? src.e1 ?? src.z ?? src.e ?? parsedSig1?.z, "z1/e1", numberFormat);
-  const r2 = parseOptionalScalar(src.r2 ?? parsedSig2?.r, "r2", numberFormat);
-  const s2 = parseOptionalScalar(src.s2 ?? parsedSig2?.s, "s2", numberFormat);
-  let z2 = parseOptionalScalar(src.z2 ?? src.e2 ?? parsedSig2?.z, "z2/e2", numberFormat);
+  const r1 = parseOptionalScalar(firstPresent(src.r1, src.r, parsedSig1?.r), "r1", numberFormat);
+  const s1 = parseOptionalScalar(firstPresent(src.s1, src.s, parsedSig1?.s), "s1", numberFormat);
+  const explicitZ1Raw = firstPresent(src.z1, src.e1, src.z, src.e, parsedSig1?.z);
+  const explicitZ1 = !isBlank(explicitZ1Raw);
+  let z1 = parseOptionalScalar(explicitZ1Raw, "z1/e1", numberFormat);
+  const r2 = parseOptionalScalar(firstPresent(src.r2, parsedSig2?.r), "r2", numberFormat);
+  const s2 = parseOptionalScalar(firstPresent(src.s2, parsedSig2?.s), "s2", numberFormat);
+  let z2 = parseOptionalScalar(firstPresent(src.z2, src.e2, parsedSig2?.z), "z2/e2", numberFormat);
 
-  const m1Raw = src.m1 ?? src.msg1 ?? src.message1 ?? parsedSig1?.msg;
-  const m2Raw = src.m2 ?? src.msg2 ?? src.message2 ?? parsedSig2?.msg;
+  const m1Raw = firstPresent(src.m1, src.msg1, src.message1, parsedSig1?.msg);
+  const m2Raw = firstPresent(src.m2, src.msg2, src.message2, parsedSig2?.msg);
   if (z1 === null && !isBlank(m1Raw)) {
     if (curve.scheme === "ecdsa") z1 = ecdsaHashMessageToInt(curve, m1Raw, src.hashAlg);
     else if (pubInfo) z1 = sm2HashMessageToInt(m1Raw, pubInfo, src.id1 ?? src.ida);
@@ -1009,34 +1647,38 @@ function normalizeAuditContext(rawInput = {}) {
     else if (pubInfo) z2 = sm2HashMessageToInt(m2Raw, pubInfo, src.id2 ?? src.ida);
   }
 
-  const aRaw = src.a;
-  const bRaw = src.b;
+  const aRaw = isCustomWeierstrass ? null : src.a;
+  const bRaw = isCustomWeierstrass ? null : src.b;
   const hasA = !isBlank(aRaw);
   const hasB = !isBlank(bRaw);
   const aCoef = hasA ? parseFlexibleBigInt(aRaw, "a", numberFormat) : (hasB ? 1n : null);
   const bCoef = hasB ? parseFlexibleBigInt(bRaw, "b", numberFormat) : (hasA ? 0n : null);
 
   const k = parseOptionalScalar(src.k, "k", numberFormat);
-  const d = parseOptionalScalar(src.d ?? src.privKey, "d", numberFormat);
+  const d = parseOptionalScalar(firstPresent(src.d, src.privKey), "d", numberFormat);
   const d1 = parseOptionalScalar(src.d1, "d1", numberFormat);
   const k1Coop = parseOptionalScalar(src.k1, "k1", numberFormat);
   const k2Coop = parseOptionalScalar(src.k2, "k2", numberFormat);
   const k3Coop = parseOptionalScalar(src.k3, "k3", numberFormat);
 
-  const s3Coop = parseOptionalScalar(src.s3Coop ?? src.coopS3 ?? src.s3, "s3", numberFormat);
+  const s3Coop = parseOptionalScalar(firstPresent(src.s3Coop, src.coopS3, src.s3), "s3", numberFormat);
   const s2Coop = parseOptionalScalar(
-    src.s2Coop ?? src.coopS2 ?? (s3Coop !== null ? src.s2 : null),
+    firstPresent(src.s2Coop, src.coopS2, s3Coop !== null ? src.s2 : null),
     "s2Coop",
     numberFormat,
   );
 
   const startK = parseOptionalScalar(src.startK, "startK", numberFormat) ?? 1n;
   const endK = parseOptionalScalar(src.endK, "endK", numberFormat);
+  const maxSteps = !isBlank(src.maxSteps) ? Number(src.maxSteps) : 65536;
+  const bsgsRequested = modeLower === "bsgs_weierstrass" || !isBlank(src.maxSteps) || !isBlank(src.bsgsBits) || isCustomWeierstrass;
 
   return {
     src,
     curve,
     numberFormat,
+    isEdwards: false,
+    edwards: null,
     pubInfo,
     pubError,
     pub1Info,
@@ -1047,6 +1689,8 @@ function normalizeAuditContext(rawInput = {}) {
     r2,
     s2,
     z2,
+    m1Raw,
+    explicitZ1,
     hasA,
     hasB,
     aCoef,
@@ -1066,6 +1710,8 @@ function normalizeAuditContext(rawInput = {}) {
     coopFormula: String(src.coopFormula || "auto").toLowerCase(),
     startK,
     endK,
+    maxSteps,
+    bsgsRequested,
   };
 }
 
@@ -1311,6 +1957,31 @@ export function recommendEccAttacks(input = {}) {
         missingParams: ["ciphertext/c1"],
       });
     }
+  }
+
+  // 9. edwards_elgamal_bsgs
+  {
+    const ed = ctx.edwards;
+    const missing = !ctx.isEdwards
+      ? ["p", "d", "G", "P"]
+      : buildMissing([["p", ed?.p !== null], ["d", ed?.d !== null], ["G", ed?.G !== null], ["P", ed?.P !== null]]);
+    const readiness = ctx.isEdwards && missing.length === 0 ? "high_hit" : "missing_param";
+    const priority = readiness === "high_hit" ? 115 : 8;
+    const reason = readiness === "high_hit"
+      ? `Twisted Edwards (p=${ed.p}, a=${ed.a}, d=${ed.d}) ready for BSGS private key recovery${ed.C1 && ed.C2.length ? ` + ${ed.C2.length} ElGamal point decryption(s)` : ""}.`
+      : `Missing ${missing.join(", ")} for Twisted Edwards BSGS / ElGamal attack.`;
+    attacks.push({ ...ATTACK_META.edwards_elgamal_bsgs, readiness, priority, reason, ...(missing.length ? { missingParams: missing } : {}) });
+  }
+
+  // 10. bsgs_weierstrass
+  {
+    const hasTarget = !ctx.isEdwards && (r1 !== null || pubInfo !== null || hasCipher);
+    const readiness = hasTarget ? (ctx.bsgsRequested ? "high_hit" : "ready") : "missing_param";
+    const priority = readiness === "high_hit" ? 98 : hasTarget ? 55 : 10;
+    const reason = hasTarget
+      ? `Weierstrass BSGS ready on ${curve.id} (up to 2^32 range by default) for small nonce k or small private key d.`
+      : "Requires target signature r1, public key point, or SM2 C1 on a Weierstrass curve.";
+    attacks.push({ ...ATTACK_META.bsgs_weierstrass, readiness, priority, reason, ...(hasTarget ? [] : { missingParams: ["r1 or pubkey or C1"] }) });
   }
 
   const rank = { high_hit: 3, ready: 2, missing_param: 1 };
@@ -2006,6 +2677,300 @@ function sm2MixAddG(Q, Gx, Gy, a, p) {
   return [X3, Y3, Z3];
 }
 
+function runEdwardsElgamalBsgs(ctx, signal) {
+  if (!ctx.isEdwards || !ctx.edwards) {
+    return { status: "not_applicable", reason: "No Twisted Edwards curve parameters (p, d, G, P) provided." };
+  }
+  const { p, a, d, G, P, C1, C2 } = ctx.edwards;
+  if (p === null || d === null || !G || !P) {
+    return { status: "not_applicable", reason: "Twisted Edwards BSGS requires p, d, base point G, and public key point P." };
+  }
+  if (!edwardsOnCurve(p, a, d, G[0], G[1])) {
+    return { status: "not_applicable", reason: `Base point G=(${G[0]}, ${G[1]}) is not on Twisted Edwards curve (${a}*x^2 + y^2 ≡ 1 + ${d}*x^2*y^2 mod ${p}).` };
+  }
+  if (!edwardsOnCurve(p, a, d, P[0], P[1])) {
+    return { status: "not_applicable", reason: `Public key point P=(${P[0]}, ${P[1]}) is not on Twisted Edwards curve.` };
+  }
+
+  const bsgsRes = edwardsBsgs(p, a, d, G, P, {
+    startK: ctx.startK,
+    endK: ctx.endK,
+    maxSteps: ctx.maxSteps || 65536,
+    signal,
+  });
+  if (bsgsRes.cancelled) {
+    return { status: "cancelled", reason: bsgsRes.reason, recovered: { verified: false, flags: ["cancelled"] } };
+  }
+  if (!bsgsRes.ok) {
+    return { status: "not_found_in_budget", reason: bsgsRes.reason, recovered: { verified: false, flags: ["not_found_in_budget"] } };
+  }
+
+  const k = bsgsRes.k;
+  const recovered = {
+    k: padHex(k, Math.max(4, ctx.curve.orderBytes)),
+    kDec: k.toString(10),
+    verified: true,
+    flags: ["edwards_bsgs_verified"],
+  };
+
+  let decryptNote = "";
+  if (C1 && C2.length > 0) {
+    if (!edwardsOnCurve(p, a, d, C1[0], C1[1])) {
+      return {
+        status: "heuristic_warn",
+        reason: `Recovered k = ${k}, but C1 is not on Twisted Edwards curve.`,
+        recovered: { ...recovered, flags: [...recovered.flags, "invalid_c1_point"] },
+      };
+    }
+    const shared = edwardsScalarMul(p, a, d, k, C1);
+    const negShared = edwardsNeg(p, shared);
+    const decPoints = [];
+    const xCoords = [];
+    for (let i = 0; i < C2.length; i++) {
+      const M = edwardsAdd(p, a, d, C2[i], negShared);
+      decPoints.push([M[0].toString(10), M[1].toString(10)]);
+      xCoords.push(Number(M[0] <= 9007199254740991n ? M[0] : M[0].toString(10)));
+    }
+    recovered.sharedSecret = [shared[0].toString(10), shared[1].toString(10)];
+    recovered.points = decPoints;
+    recovered.xCoords = xCoords;
+    recovered.flags.push("edwards_elgamal_decrypted");
+    decryptNote = `; decrypted ${decPoints.length} ElGamal point(s), xCoords=[${xCoords.join(", ")}]`;
+  }
+
+  return {
+    status: "verified_recovered",
+    reason: `Twisted Edwards BSGS recovered k = ${k} (${bsgsRes.babySteps} baby, ${bsgsRes.giantSteps} giant, ${bsgsRes.elapsedMs} ms, k*G == P verified)${decryptNote}.`,
+    recovered,
+  };
+}
+
+function runBsgsWeierstrass(ctx, opts = {}) {
+  if (ctx.isEdwards) {
+    return { status: "not_applicable", reason: "Input uses Twisted Edwards curve; use edwards_elgamal_bsgs." };
+  }
+  const { curve, pubInfo, r1, s1, z1, d, m1Raw, explicitZ1, hasCipher } = ctx;
+  const signal = opts.signal;
+  const maxSteps = Math.max(16, Math.min(131072, Math.floor(Number(opts.maxSteps || ctx.maxSteps || 65536))));
+
+  let target = null;
+  let targetKind = null;
+  let sm2Parsed = null;
+
+  if (r1 !== null) {
+    if (curve.scheme === "sm2") {
+      if (z1 === null) {
+        return { status: "not_applicable", reason: "SM2 signature BSGS requires digest e1/z1 alongside r1 to derive [k]G.x = (r1 - e1) mod n." };
+      }
+      target = mod(r1 - z1, curve.n);
+      targetKind = "sm2_sig_k";
+    } else {
+      target = mod(r1, curve.n);
+      targetKind = "ecdsa_sig_k";
+    }
+  } else if (hasCipher && curve.scheme === "sm2") {
+    try {
+      sm2Parsed = parseSm2CipherContainer(ctx.rawCipher, { cipherOrder: ctx.cipherOrder, c1Encoding: ctx.c1Encoding });
+    } catch (e) {
+      return { status: "not_applicable", reason: `Invalid SM2 ciphertext/C1: ${e.message}` };
+    }
+    if (!sm2Parsed.c1Valid || !sm2Parsed.c1Point) {
+      return { status: "not_applicable", reason: "SM2 ciphertext C1 is not a valid curve point." };
+    }
+    target = sm2Parsed.c1Point;
+    targetKind = "sm2_c1_k";
+  } else if (pubInfo) {
+    target = [pubInfo.x, pubInfo.y];
+    targetKind = "pubkey_d";
+  } else {
+    return { status: "not_applicable", reason: "Requires signature r1, public key point, or SM2 C1 for Weierstrass BSGS." };
+  }
+
+  const bsgsRes = weierstrassBsgs(curve, target, {
+    startK: ctx.startK,
+    endK: ctx.endK,
+    maxSteps,
+    signal,
+  });
+  if (bsgsRes.cancelled) {
+    return { status: "cancelled", reason: bsgsRes.reason, recovered: { verified: false, flags: ["cancelled"] } };
+  }
+  if (!bsgsRes.ok) {
+    return { status: "not_found_in_budget", reason: bsgsRes.reason, recovered: { verified: false, flags: ["not_found_in_budget"] } };
+  }
+
+  const scalar = bsgsRes.k;
+  const n = curve.n;
+
+  if (targetKind === "pubkey_d") {
+    return {
+      status: "verified_recovered",
+      reason: `Weierstrass BSGS on ${curve.id} recovered private key d = ${scalar} (${bsgsRes.elapsedMs} ms, [d]G == P verified).`,
+      recovered: {
+        d: padHex(scalar, curve.orderBytes),
+        dDec: scalar.toString(10),
+        verified: true,
+        flags: ["bsgs_verified", "pubkey_verified"],
+      },
+    };
+  }
+
+  if (targetKind === "sm2_c1_k") {
+    const recovered = {
+      k: padHex(scalar, curve.orderBytes),
+      kDec: scalar.toString(10),
+      verified: true,
+      flags: ["bsgs_verified", "c1_point_verified"],
+    };
+    if (ctx.pubInfo && sm2Parsed.hasTail && sm2Parsed.orders.length) {
+      const S = ecMulAffine(curve, scalar, ctx.pubInfo.x, ctx.pubInfo.y);
+      if (S) {
+        const z = concatBytes(bigToFixedBytes(S[0], 32), bigToFixedBytes(S[1], 32));
+        for (const ord of sm2Parsed.orders) {
+          if (ord.c2.length === 0) continue;
+          const t = sm2Kdf(z, ord.c2.length * 8);
+          if (!t.some(Boolean)) continue;
+          const m = new Uint8Array(ord.c2.length);
+          for (let i = 0; i < ord.c2.length; i++) m[i] = ord.c2[i] ^ t[i];
+          const u = sm3Bytes(concatBytes(z.subarray(0, 32), m, z.subarray(32)));
+          let eq = true;
+          for (let i = 0; i < 32; i++) if (u[i] !== ord.c3[i]) { eq = false; break; }
+          if (eq) {
+            recovered.plaintextHex = bytesToHex(m);
+            const utf8 = decodeUtf8Lossless(m);
+            if (utf8.ok) recovered.plaintextUtf8 = utf8.text;
+            recovered.flags.push("c3_verified", `layout_${ord.order}`);
+            break;
+          }
+        }
+      }
+    }
+    return {
+      status: "verified_recovered",
+      reason: `Weierstrass BSGS on ${curve.id} recovered SM2 encryption nonce k = ${scalar} (${bsgsRes.elapsedMs} ms, [k]G == C1 verified).`,
+      recovered,
+    };
+  }
+
+  // Signature nonce k recovered (ecdsa_sig_k or sm2_sig_k)
+  const recovered = {
+    k: padHex(scalar, curve.orderBytes),
+    kDec: scalar.toString(10),
+    verified: true,
+    flags: ["bsgs_verified", "ec_point_verified"],
+  };
+  let extraNote = "";
+
+  if (targetKind === "sm2_sig_k" && s1 !== null) {
+    const den = mod(s1 + r1, n);
+    if (den !== 0n) {
+      const dRec = mod(mod(scalar - s1, n) * modInverse(den, n), n);
+      if (dRec >= 1n && dRec < n - 1n) {
+        const pubCheck = checkPubkeyMatch(curve, dRec, pubInfo);
+        if (!pubCheck.checked || pubCheck.matched) {
+          recovered.d = padHex(dRec, curve.orderBytes);
+          if (pubCheck.matched) recovered.flags.push("pubkey_verified");
+          extraNote = ` and SM2 private key d`;
+        }
+      }
+    }
+  } else if (targetKind === "ecdsa_sig_k" && s1 !== null) {
+    const halfBits = Math.floor(curve.bits / 2);
+    const tryCompactPrintable = (val) => {
+      if (val <= 0n || val.toString(2).length > halfBits) return null;
+      const bytes = bigToMinBytes(val);
+      if (isPrintableAsciiBytes(bytes)) {
+        return { bytes, hex: bytesToHex(bytes), text: String.fromCharCode(...bytes) };
+      }
+      const dec = decodeUtf8Lossless(bytes);
+      if (dec.ok && !bytes.includes(0x00) && bytes.length >= 4) {
+        return { bytes, hex: bytesToHex(bytes), text: dec.text };
+      }
+      return null;
+    };
+
+    if (d !== null) {
+      // Known private key d -> recover message scalar z = (s*k - r*d) mod n
+      let zRec = mod(s1 * scalar - r1 * d, n);
+      let decoded = tryCompactPrintable(zRec);
+      if (!decoded) {
+        const zNeg = mod((-s1) * scalar - r1 * d, n);
+        const decNeg = tryCompactPrintable(zNeg);
+        if (decNeg) { zRec = zNeg; decoded = decNeg; }
+      }
+      recovered.d = padHex(d, curve.orderBytes);
+      recovered.z = zRec.toString(16);
+      if (decoded) {
+        recovered.plaintextHex = decoded.hex;
+        recovered.plaintextUtf8 = decoded.text;
+        recovered.flags.push("ecdsa_z_recovered");
+        extraNote = ` and recovered z = ${JSON.stringify(decoded.text)}`;
+      } else {
+        extraNote = ` and recovered z = 0x${recovered.z}`;
+      }
+    } else {
+      // Check if raw m1 string was actually used as private key d (e.g. d = bytes_to_long(m1), z = secret)
+      let specialHit = false;
+      if (!explicitZ1 && !isBlank(m1Raw) && !pubInfo) {
+        const m1Bytes = m1Raw instanceof Uint8Array ? m1Raw : new TextEncoder().encode(String(m1Raw));
+        const m1Int = bytesToBig(m1Bytes);
+        if (m1Int > 0n && m1Int < n) {
+          for (const S of [s1, mod(-s1, n)]) {
+            const zCand = mod(S * scalar - r1 * m1Int, n);
+            const dec = tryCompactPrintable(zCand);
+            if (dec) {
+              recovered.d = padHex(m1Int, curve.orderBytes);
+              recovered.z = zCand.toString(16);
+              recovered.plaintextHex = dec.hex;
+              recovered.plaintextUtf8 = dec.text;
+              recovered.flags.push("ecdsa_msg_part_recovered");
+              extraNote = ` and recovered second part ${JSON.stringify(dec.text)} (using d = int(m1))`;
+              specialHit = true;
+              break;
+            }
+          }
+          if (!specialHit) {
+            const rInv = modInverse(r1, n);
+            for (const S of [s1, mod(-s1, n)]) {
+              const dCand = mod(mod(S * scalar - m1Int, n) * rInv, n);
+              const dec = tryCompactPrintable(dCand);
+              if (dec) {
+                recovered.d = padHex(dCand, curve.orderBytes);
+                recovered.plaintextHex = dec.hex;
+                recovered.plaintextUtf8 = dec.text;
+                recovered.flags.push("ecdsa_d_plaintext_recovered");
+                extraNote = ` and recovered private key plaintext ${JSON.stringify(dec.text)} (using z = int(m1))`;
+                specialHit = true;
+                break;
+              }
+            }
+          }
+        }
+      }
+      if (!specialHit && z1 !== null) {
+        const rInv = modInverse(r1, n);
+        for (const [S, tag] of [[s1, "+s"], [mod(-s1, n), "-s"]]) {
+          const dRec = mod(mod(S * scalar - z1, n) * rInv, n);
+          if (dRec < 1n || dRec >= n) continue;
+          const pubCheck = checkPubkeyMatch(curve, dRec, pubInfo);
+          if (pubCheck.checked && !pubCheck.matched) continue;
+          recovered.d = padHex(dRec, curve.orderBytes);
+          if (pubCheck.matched) recovered.flags.push("pubkey_verified");
+          if (tag === "-s") recovered.flags.push("low_s_flipped");
+          extraNote = ` and derived private key d (${tag})`;
+          break;
+        }
+      }
+    }
+  }
+
+  return {
+    status: "verified_recovered",
+    reason: `Weierstrass BSGS on ${curve.id} recovered nonce k = ${scalar} (${bsgsRes.babySteps} baby, ${bsgsRes.giantSteps} giant, ${bsgsRes.elapsedMs} ms)${extraNote}.`,
+    recovered,
+  };
+}
+
 function runSm2WeakKBrute(ctx, maxKRange, signal) {
   if (ctx.curve.scheme !== "sm2") {
     return { status: "not_applicable", reason: "SM2 weak-k encryption search applies only to curve sm2p256v1." };
@@ -2024,7 +2989,9 @@ function runSm2WeakKBrute(ctx, maxKRange, signal) {
   }
 
   const sm2 = CURVE_DEFS.sm2p256v1;
-  const budget = Math.max(1, Math.min(1000000, Math.floor(Number(maxKRange || 100000))));
+  const maxRangeCap = 4294967296;
+  const rawMax = Math.floor(Number(maxKRange || 100000));
+  const budget = Math.max(1, Math.min(maxRangeCap, Number.isFinite(rawMax) ? rawMax : 100000));
   const startK = ctx.startK;
   if (startK < 1n || startK >= sm2.n) {
     return { status: "not_applicable", reason: "startK must be in [1, n-1]." };
@@ -2033,48 +3000,75 @@ function runSm2WeakKBrute(ctx, maxKRange, signal) {
     return { status: "not_applicable", reason: "endK must be >= startK." };
   }
 
-  const requestedSteps = ctx.endK !== null ? (ctx.endK - startK + 1n) : BigInt(budget);
-  const steps = Number(requestedSteps < BigInt(budget) ? requestedSteps : BigInt(budget));
+  let spanBig;
+  if (ctx.endK !== null) {
+    const req = ctx.endK - startK + 1n;
+    if (budget === 100000 && req <= BigInt(maxRangeCap)) {
+      spanBig = req;
+    } else {
+      spanBig = req < BigInt(budget) ? req : BigInt(budget);
+    }
+  } else {
+    spanBig = BigInt(budget);
+  }
   const [c1x, c1y] = parsed.c1Point;
   const { p, a, Gx, Gy } = sm2;
 
-  let Q;
-  if (startK === 1n) {
-    Q = [Gx, Gy, 1n];
-  } else {
-    const startAffine = ecMulAffine(sm2, startK);
-    Q = startAffine ? [startAffine[0], startAffine[1], 1n] : [0n, 1n, 0n];
-  }
-
   let foundK = null;
-  for (let step = 0; step < steps; step++) {
-    if ((step & 255) === 0 && signal?.aborted) {
+  if (spanBig > 4096n) {
+    const bsgsRes = weierstrassBsgs(sm2, parsed.c1Point, {
+      startK,
+      endK: startK + spanBig - 1n,
+      maxSteps: Math.max(64, Math.min(65536, ctx.maxSteps || 65536)),
+      signal,
+    });
+    if (bsgsRes.cancelled) {
       return {
         status: "cancelled",
-        reason: `Weak-k brute force cancelled after ${step} step(s).`,
+        reason: `Weak-k BSGS search cancelled.`,
         recovered: { verified: false, flags: ["cancelled"] },
       };
     }
-    if (Q[2] !== 0n) {
-      const Z2 = mod(Q[2] * Q[2], p);
-      if (mod(Q[0] - c1x * Z2, p) === 0n) {
-        const Z3 = mod(Z2 * Q[2], p);
-        if (mod(Q[1] - c1y * Z3, p) === 0n) {
-          foundK = startK + BigInt(step);
-          break;
+    if (bsgsRes.ok) foundK = bsgsRes.k;
+  } else {
+    const steps = Number(spanBig);
+    let Q;
+    if (startK === 1n) {
+      Q = [Gx, Gy, 1n];
+    } else {
+      const startAffine = ecMulAffine(sm2, startK);
+      Q = startAffine ? [startAffine[0], startAffine[1], 1n] : [0n, 1n, 0n];
+    }
+
+    for (let step = 0; step < steps; step++) {
+      if ((step & 255) === 0 && signal?.aborted) {
+        return {
+          status: "cancelled",
+          reason: `Weak-k brute force cancelled after ${step} step(s).`,
+          recovered: { verified: false, flags: ["cancelled"] },
+        };
+      }
+      if (Q[2] !== 0n) {
+        const Z2 = mod(Q[2] * Q[2], p);
+        if (mod(Q[0] - c1x * Z2, p) === 0n) {
+          const Z3 = mod(Z2 * Q[2], p);
+          if (mod(Q[1] - c1y * Z3, p) === 0n) {
+            foundK = startK + BigInt(step);
+            break;
+          }
         }
       }
-    }
-    if (step + 1 < steps) {
-      Q = sm2MixAddG(Q, Gx, Gy, a, p);
+      if (step + 1 < steps) {
+        Q = sm2MixAddG(Q, Gx, Gy, a, p);
+      }
     }
   }
 
   if (foundK === null) {
-    const reached = startK + BigInt(steps - 1);
+    const reached = startK + spanBig - 1n;
     return {
       status: "not_found_in_budget",
-      reason: `k not found in [${startK}, ${reached}] (budget=${steps}).`,
+      reason: `k not found in [${startK}, ${reached}] (budget=${spanBig}).`,
       recovered: { verified: false, flags: ["not_found_in_budget"] },
     };
   }
@@ -2171,8 +3165,14 @@ export function analyzeEccWeaknesses(input = {}, opts = {}) {
   const mergeRecovered = (part) => {
     if (!part) return;
     if (part.d && !recovered.d) recovered.d = part.d;
+    if (part.dDec && !recovered.dDec) recovered.dDec = part.dDec;
     if (part.d2 && !recovered.d2) recovered.d2 = part.d2;
     if (part.k && !recovered.k) recovered.k = part.k;
+    if (part.kDec && !recovered.kDec) recovered.kDec = part.kDec;
+    if (part.z && !recovered.z) recovered.z = part.z;
+    if (part.sharedSecret && !recovered.sharedSecret) recovered.sharedSecret = part.sharedSecret;
+    if (part.points && !recovered.points) recovered.points = part.points;
+    if (part.xCoords && !recovered.xCoords) recovered.xCoords = part.xCoords;
     if (part.plaintextHex && !recovered.plaintextHex) recovered.plaintextHex = part.plaintextHex;
     if (part.plaintextUtf8 !== undefined && recovered.plaintextUtf8 === undefined) recovered.plaintextUtf8 = part.plaintextUtf8;
     if (part.verified !== undefined) {
@@ -2183,6 +3183,7 @@ export function analyzeEccWeaknesses(input = {}, opts = {}) {
     }
   };
 
+  const explicitSelected = Array.isArray(opts?.selectedAttacks) && opts.selectedAttacks.length > 0;
   for (const attackId of selected) {
     const meta = ATTACK_META[attackId];
     const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
@@ -2209,6 +3210,7 @@ export function analyzeEccWeaknesses(input = {}, opts = {}) {
       (["rsk_d", "rrss_d", "eess_d", "linear_k_d"].includes(attackId) && dAlreadyVerified)
       || (attackId === "rsd_k" && kAlreadyVerified && (ctx.d !== null || dAlreadyVerified))
       || (attackId === "sm2_coop_attack" && d2AlreadyVerified)
+      || (attackId === "bsgs_weierstrass" && (kAlreadyVerified || dAlreadyVerified))
     ) {
       diagnostics.push({
         attackId,
@@ -2221,7 +3223,8 @@ export function analyzeEccWeaknesses(input = {}, opts = {}) {
     }
 
     let outcome;
-    if (attackId === "rrss_d") outcome = runRrssD(ctx);
+    if (attackId === "edwards_elgamal_bsgs") outcome = runEdwardsElgamalBsgs(ctx, signal);
+    else if (attackId === "rrss_d") outcome = runRrssD(ctx);
     else if (attackId === "eess_d") outcome = runEessD(ctx);
     else if (attackId === "linear_k_d") outcome = runLinearKD(ctx);
     else if (attackId === "rsk_d") outcome = runRskD(ctx);
@@ -2229,6 +3232,13 @@ export function analyzeEccWeaknesses(input = {}, opts = {}) {
     else if (attackId === "sm2_coop_attack") outcome = runSm2CoopAttack(ctx, recovered);
     else if (attackId === "sm2_cipher_inspect") outcome = runSm2CipherInspect(ctx);
     else if (attackId === "sm2_weak_k_brute") outcome = runSm2WeakKBrute(ctx, maxKRange, signal);
+    else if (attackId === "bsgs_weierstrass") {
+      if (!explicitSelected && !ctx.bsgsRequested) {
+        outcome = { status: "not_applicable", reason: "BSGS not auto-triggered without bsgs_weierstrass mode or explicit maxSteps/custom curve." };
+      } else {
+        outcome = runBsgsWeierstrass(ctx, { maxSteps: opts?.maxSteps ?? ctx.maxSteps, signal });
+      }
+    }
 
     diagnostics.push({
       attackId,
@@ -2263,7 +3273,8 @@ export function analyzeEccWeaknesses(input = {}, opts = {}) {
   const summaryParts = [`curve=${ctx.curve.id}`];
   if (recovered.d) summaryParts.push(`recovered d=${recovered.d}`);
   if (recovered.d2) summaryParts.push(`recovered d2=${recovered.d2}`);
-  if (recovered.k) summaryParts.push(`recovered k=${recovered.k}`);
+  if (recovered.k) summaryParts.push(`recovered k=${recovered.kDec ? `${recovered.kDec} (0x${recovered.k})` : recovered.k}`);
+  if (recovered.xCoords?.length) summaryParts.push(`xCoords=[${recovered.xCoords.join(", ")}]`);
   if (recovered.plaintextUtf8 !== undefined) summaryParts.push(`plaintext=${JSON.stringify(recovered.plaintextUtf8)}`);
   else if (recovered.plaintextHex) summaryParts.push(`plaintextHex=${recovered.plaintextHex}`);
   if (!recovered.d && !recovered.d2 && !recovered.k && !recovered.plaintextHex) {
@@ -2292,8 +3303,10 @@ const MODE_OPTIONS = [
   { value: "rsk_d", label: "已知 k 求私钥 d (rsk_d)", labelKey: "op.eccWeaknessAudit.mode.rsk_d" },
   { value: "rsd_k", label: "已知私钥 d 求 k (rsd_k)", labelKey: "op.eccWeaknessAudit.mode.rsd_k" },
   { value: "sm2_coop_attack", label: "SM2 两方协同签名攻击", labelKey: "op.eccWeaknessAudit.mode.sm2_coop_attack" },
-  { value: "sm2_weak_k_brute", label: "SM2 弱加密 k 搜索", labelKey: "op.eccWeaknessAudit.mode.sm2_weak_k_brute" },
+  { value: "sm2_weak_k_brute", label: "SM2 弱加密 k 搜索 (BSGS 加速)", labelKey: "op.eccWeaknessAudit.mode.sm2_weak_k_brute" },
   { value: "sm2_cipher_inspect", label: "SM2 密文结构诊断", labelKey: "op.eccWeaknessAudit.mode.sm2_cipher_inspect" },
+  { value: "bsgs_weierstrass", label: "Weierstrass BSGS 小私钥/小 Nonce (bsgs_weierstrass)" },
+  { value: "edwards_elgamal_bsgs", label: "Twisted Edwards BSGS 与 ElGamal 解密 (edwards_elgamal_bsgs)" },
 ];
 
 const CURVE_SELECT_OPTIONS = [
@@ -2319,11 +3332,15 @@ function formatAuditReport(res, rec) {
     for (const a of rec.advisories) lines.push(`  - ${a}`);
     lines.push("");
   }
-  if (res.recovered && (res.recovered.d || res.recovered.d2 || res.recovered.k || res.recovered.plaintextHex)) {
+  if (res.recovered && (res.recovered.d || res.recovered.d2 || res.recovered.k || res.recovered.plaintextHex || res.recovered.xCoords?.length)) {
     lines.push("[恢复结果]");
-    if (res.recovered.d) lines.push(`  私钥 d         = ${res.recovered.d}`);
+    if (res.recovered.d) lines.push(`  私钥 d         = ${res.recovered.d}${res.recovered.dDec ? ` (dec: ${res.recovered.dDec})` : ""}`);
     if (res.recovered.d2) lines.push(`  服务端份额 d2  = ${res.recovered.d2}`);
-    if (res.recovered.k) lines.push(`  随机数 k       = ${res.recovered.k}`);
+    if (res.recovered.k) lines.push(`  随机数 k       = ${res.recovered.k}${res.recovered.kDec ? ` (dec: ${res.recovered.kDec})` : ""}`);
+    if (res.recovered.z) lines.push(`  摘要/消息 z    = 0x${res.recovered.z}`);
+    if (res.recovered.sharedSecret) lines.push(`  共享点 k*C1    = (${res.recovered.sharedSecret[0]}, ${res.recovered.sharedSecret[1]})`);
+    if (res.recovered.xCoords?.length) lines.push(`  解密点 x 坐标  = [${res.recovered.xCoords.join(", ")}]`);
+    if (res.recovered.points?.length) lines.push(`  解密点坐标     = ${res.recovered.points.map((pt) => `(${pt[0]}, ${pt[1]})`).join(", ")}`);
     if (res.recovered.plaintextHex) lines.push(`  明文 (Hex)     = ${res.recovered.plaintextHex}`);
     if (res.recovered.plaintextUtf8 !== undefined) lines.push(`  明文 (UTF-8)   = ${res.recovered.plaintextUtf8}`);
     lines.push(`  校验状态       = ${res.recovered.verified ? "已验证通过" : "启发式/未完整校验"}`);
@@ -2361,6 +3378,7 @@ function isNeutralDefaultParam(key, val) {
   if (["mode", "curve", "numberFormat", "cipherOrder"].includes(key) && String(val).toLowerCase() === "auto") return true;
   if (key === "startK" && String(val).trim() === "1") return true;
   if (key === "maxKRange" && Number(val) === 100000) return true;
+  if (key === "maxSteps" && Number(val) === 65536) return true;
   if (key === "outputFormat" && String(val) === "report") return true;
   return false;
 }
@@ -2390,7 +3408,7 @@ function eccWeaknessAuditRun(text, p = {}) {
       if (isBlank(merged.pubkey)) merged.pubkey = asText.text;
     } else if (asText.ok && asText.text.trim().startsWith("{")) {
       let json;
-      try { json = JSON.parse(asText.text); }
+      try { json = parseBigIntSafeJson(asText.text); }
       catch (e) { throw new Error(`主输入 JSON 解析失败：${e.message}`); }
       if (!json || typeof json !== "object" || Array.isArray(json)) throw new Error("输入 JSON 必须为对象");
       mergeJsonIntoParams(merged, json);
@@ -2409,7 +3427,7 @@ function eccWeaknessAuditRun(text, p = {}) {
   } else if (trimmed) {
     if (trimmed.startsWith("{")) {
       let json;
-      try { json = JSON.parse(trimmed); }
+      try { json = parseBigIntSafeJson(trimmed); }
       catch (e) { throw new Error(`主输入 JSON 解析失败：${e.message}`); }
       if (!json || typeof json !== "object" || Array.isArray(json)) {
         throw new Error("主输入 JSON 必须为键值对对象");
@@ -2441,6 +3459,7 @@ function eccWeaknessAuditRun(text, p = {}) {
 
   const opts = {
     maxKRange: merged.maxKRange != null && String(merged.maxKRange).trim() !== "" ? Number(merged.maxKRange) : 100000,
+    maxSteps: merged.maxSteps != null && String(merged.maxSteps).trim() !== "" ? Number(merged.maxSteps) : 65536,
     ...(mode !== "auto" ? { selectedAttacks: [mode] } : {}),
   };
   const res = analyzeEccWeaknesses(merged, opts);
@@ -2466,7 +3485,7 @@ register({
   io: "text",
   autoRun: false,
   name: "ECC / SM2 弱点审计与攻击恢复",
-  desc: "针对 SM2、NIST P-224/P-256/P-384/P-521 与 secp256k1 的签名与加密弱点统一审计：支持公钥提取（Hex/Base64/PEM SPKI/X.509）、实时推荐、nonce 复用（rrss_d/eess_d）、仿射 nonce（linear_k_d）、已知 k/d 互推（rsk_d/rsd_k）、SM2 协同签名攻击（k3=k2/rsd1_d2）、弱加密 k 区间搜索及密文结构诊断。",
+  desc: "针对 SM2、NIST P-224/P-256/P-384/P-521、secp256k1、自定义 Weierstrass 与 Twisted Edwards 曲线的签名与加密弱点统一审计：支持公钥提取（Hex/Base64/PEM SPKI/X.509）、实时推荐、nonce 复用（rrss_d/eess_d）、仿射 nonce（linear_k_d）、已知 k/d 互推（rsk_d/rsd_k）、SM2 协同签名攻击（k3=k2/rsd1_d2）、BSGS 离散对数求解（bsgs_weierstrass/edwards_elgamal_bsgs）、弱加密 k 加速搜索及密文结构诊断。",
   params: [
     { key: "mode", label: "审计模式", labelKey: "op.eccWeaknessAudit.param.mode", type: "select", default: "auto", options: MODE_OPTIONS },
     { key: "curve", label: "椭圆曲线", labelKey: "op.eccWeaknessAudit.param.curve", type: "select", default: "auto", options: CURVE_SELECT_OPTIONS },
@@ -2495,8 +3514,11 @@ register({
       { value: "c1c3c2", label: "C1||C3||C2 (GB/T 32918.4)", labelKey: "op.eccWeaknessAudit.cipherOrder.c1c3c2" },
       { value: "c1c2c3", label: "C1||C2||C3 (GM/T 0009-2023)", labelKey: "op.eccWeaknessAudit.cipherOrder.c1c2c3" },
     ] },
-    { key: "startK", label: "弱 k 搜索起点 startK", labelKey: "op.eccWeaknessAudit.param.startK", type: "text", default: "1", placeholder: "默认 1" },
-    { key: "maxKRange", label: "弱 k 搜索步数上限", labelKey: "op.eccWeaknessAudit.param.maxKRange", type: "number", default: 100000, min: 1, max: 1000000 },
+    { key: "startK", label: "弱 k / BSGS 搜索起点 startK", labelKey: "op.eccWeaknessAudit.param.startK", type: "text", default: "1", placeholder: "默认 1" },
+    { key: "endK", label: "弱 k / BSGS 搜索终点 endK（可选）", type: "text", default: "", placeholder: "留空按 maxKRange / maxSteps^2 上限" },
+    { key: "maxKRange", label: "弱 k 搜索步数上限", labelKey: "op.eccWeaknessAudit.param.maxKRange", type: "number", default: 100000, min: 1, max: 4294967296 },
+    { key: "maxSteps", label: "BSGS 单边步数上限 maxSteps", type: "number", default: 65536, min: 16, max: 131072, placeholder: "默认 65536（覆盖 2^32 范围）" },
+    { key: "m1", label: "签名1 原文消息 m1（可选）", type: "text", default: "", placeholder: "原始字符串消息（ECDSA/BSGS 自动哈希或片段推导）" },
     { key: "outputFormat", label: "输出格式", labelKey: "op.eccWeaknessAudit.param.outputFormat", type: "select", default: "report", options: [
       { value: "report", label: "中文诊断报告", labelKey: "op.eccWeaknessAudit.outputFormat.report" },
       { value: "json", label: "结构化 JSON", labelKey: "op.eccWeaknessAudit.outputFormat.json" },

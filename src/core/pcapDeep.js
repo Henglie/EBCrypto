@@ -1284,7 +1284,7 @@ register({
   actionVerbs: {"run":"convert"},
   tags: ["domain:analysis","data:bytes"], family: "pcap", familyLabel: "dechunk",
   cat: "forensic", name: "HTTP 分块解码（Dechunk）",
-  desc: "同 CyberChef Dechunk HTTP response：输入 chunked 编码的 HTTP body（或整段 response），去掉 chunk 长度行与 CRLF，拼出原始响应体",
+  desc: "HTTP 分块传输解码（Dechunk HTTP response）：输入 chunked 编码的 HTTP body（或整段 response），去掉 chunk 长度行与 CRLF，拼出原始响应体",
   params: [
     { key: "inputEnc", label: "输入编码", type: "select", default: "auto", options: [
       { value: "hex", label: "Hex 十六进制" }, { value: "base64", label: "Base64" }, { value: "auto", label: "自动识别" }, { value: "raw", label: "Raw 文本" },

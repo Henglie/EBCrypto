@@ -40,6 +40,7 @@ import { createBatchTaskRunner } from "./core/batchTaskRunner.js"; // CSV 批量
 import { loadLicense, OPENSOURCE_LICENSE, PUBLIC_KEY_B64, licensePublicKeyFingerprint } from "./core/license.js";
 import { prepareLicenseBranding, resolveLicenseBranding } from './core/licenseBranding.js';
 import { displayAppName, showLocalQuote, LOCAL_QUOTE } from './core/branding.js';
+import { OTHER_CONTRIBUTORS } from './core/contributors.js';
 import { refreshManifestBranding } from './ui/appBranding.js';
 import { analyze7zFile } from "./core/sevenzip.js"; // 7z 拖入文件真列表/解压（wasm 缺失降级）
 import { cryptoTryAll } from "./core/cryptoTryAll.js";
@@ -4750,6 +4751,35 @@ function renderOp(inputEditorModule = null) {
     formatRecoveryEl.hidden = false;
   };
   outArea.__syncFormatRecovery = syncFormatRecovery;
+  const b64StegHintEl = el("div", { class: "op-format-recovery", hidden: true });
+  const syncB64StegHint = (rawInput = "") => {
+    b64StegHintEl.replaceChildren();
+    b64StegHintEl.hidden = true;
+    if (op.id !== "base64" || state.dir !== "decode" || !rawInput || rawInput.length < 4) return;
+    import("./core/base.js").then((mod) => {
+      if (!b64StegHintEl.isConnected || state.opId !== "base64" || state.dir !== "decode") return;
+      if (typeof mod.detectBase64StegoBits !== "function") return;
+      const info = mod.detectBase64StegoBits(rawInput);
+      if (!info || !info.hasStego) return;
+      const preview = info.decodedPreview ? `「${info.decodedPreview.slice(0, 64)}」` : "(binary bits)";
+      const hintMsg = t("ui.b64steg.hint", info.linesWithHidden, info.bitCount, preview);
+      b64StegHintEl.replaceChildren(
+        el("div", { class: "op-format-recovery-title" }, msym("visibility"), el("span", {}, hintMsg)),
+        el("div", { class: "op-format-recovery-actions" },
+          el("button", {
+            type: "button", class: "chip-btn",
+            onclick: () => {
+              _pendingOpInput = { opId: "base64steg", text: rawInput };
+              _pendingOpRun = true;
+              selectOp("base64steg");
+            },
+          }, msym("bolt"), el("span", {}, t("ui.b64steg.open"))),
+        ),
+      );
+      b64StegHintEl.hidden = false;
+    }).catch(() => {});
+  };
+  outArea.__syncB64StegHint = syncB64StegHint;
 
   const io = el("div", { class: "io io-vert" },
   // 输入
@@ -4815,6 +4845,7 @@ function renderOp(inputEditorModule = null) {
       ),
       el("div", { class: "io-report-footer" }, feedback.element, reportAct),
       formatRecoveryEl,
+      b64StegHintEl,
  // 出图类 op 的图片预览区（convert 检测输出中的 data:image URL 后填充，可预览+下载）。
       el("div", { class: "io-out-media", id: "ioOutMedia" }),
     ),
@@ -5698,6 +5729,7 @@ async function convert(src) {
     rememberOpOutput(op.id, out, outText, outFiles, callParams);
     applyOpOutput(_lastOpOutput);
     outArea.__opFeedback?.set("success");
+    outArea.__syncB64StegHint?.(op.id === "base64" && state.dir === "decode" ? text : "");
   } catch (e) {
     if (seq !== _convSeq || !outArea.isConnected) return;
     _lastOpOutput = null;
@@ -5708,6 +5740,7 @@ async function convert(src) {
     renderOutMedia(document.getElementById("ioOutMedia"), "");
     outArea.__opFeedback?.set("error");
     outArea.__syncFormatRecovery?.(e.message || "");
+    outArea.__syncB64StegHint?.("");
   }
 }
 
@@ -6158,6 +6191,33 @@ function ensurePinyinSearch() {
   }).catch(() => { _pinyinLoading = null; });
 }
 eduContentReady().then(() => { _searchIndex = null; }); // 科普别名就绪后清缓存，下次搜索重建含 aka 的索引
+function _searchParamText(op) {
+  const list = op.params || op.actionParams || [];
+  if (!Array.isArray(list) || !list.length) return "";
+  const out = [];
+  for (const p of list) {
+    if (!p) continue;
+    if (p.key) out.push(p.key);
+    if (p.label) out.push(p.label);
+    if (Array.isArray(p.options)) {
+      for (const opt of p.options) {
+        if (opt && typeof opt === "object") {
+          if (opt.value != null) out.push(String(opt.value));
+          if (opt.label != null) out.push(String(opt.label));
+        } else if (opt != null) out.push(String(opt));
+      }
+    }
+  }
+  return out.join(" ").toLowerCase();
+}
+function _searchWordHit(hay, term) {
+  if (!hay || !term) return false;
+  if (/^[a-z0-9_-]+$/i.test(term)) {
+    const esc = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`(?:^|[^a-z0-9])${esc}(?:$|[^a-z0-9])`, "i").test(hay);
+  }
+  return hay.includes(term);
+}
 function buildSearchIndex() {
   const aliases = eduAliasesSync() || {}; // 科普懒加载未就绪时无别名，索引照建（就绪后清缓存重建）
   const idx = [];
@@ -6165,8 +6225,9 @@ function buildSearchIndex() {
     const nm = opName(op);
     const ds = opDesc(op);
     const catNameText = catNameById(op.cat);
+    const paramText = _searchParamText(op);
     // 只做检索别名注入：op 名不变；强特征词命中才注入整组，避免「片段」等弱词误扩。
-    const aka = expandAliases([nm, ds, catNameText, ...(aliases[op.id] || [])].join(" "), aliases[op.id] || []);
+    const aka = expandAliases([nm, ds, catNameText, op.id, paramText, ...(aliases[op.id] || [])].join(" "), aliases[op.id] || []);
  // 算法族（）：族显示名 + 档位短名并入可检索文本，让「pgp 加密」「ML-KEM 密钥」
  // 这类「族名+档名」组合词能命中族内 op。family 字段缺失时 famName 为空串，行为同旧。
     const famName = op.family ? familyName(op.family) : "";
@@ -6176,20 +6237,30 @@ function buildSearchIndex() {
       const lv = famLblText(lk);
       famLbl = lv === lk ? "" : lv; // 缺 key 回退空串，不把裸 key 混进检索文本
     }
- // 拼一条可小写匹配的检索串：名称 + 别名 + 描述 + id + 分类 + 族名 + 档名
+ // 拼一条可小写匹配的检索串：名称 + 别名 + 描述 + id + 分类 + 族名 + 档名 + 参数选项
  // ：中文名/中文别名的拼音全拼+首字母序列并入（ksmm/kaisamima 命中凯撒密码）；
  // 派生序列不回写 aka（双轨），非中文串返回空集零开销。
     const pyKeys = _pinyinKeysFn ? _pinyinKeysFn(nm, aka) : [];
-    const hay = [nm, ...aka, ds, op.id, op.cat, catNameText, famName, famLbl, ...pyKeys].join("").toLowerCase();
+    const nmL = nm.toLowerCase();
+    const nmCompact = nmL.replace(/\s+/g, "");
+    const akaL = aka.map((a) => String(a || "").toLowerCase());
+    const akaCompact = akaL.map((a) => a.replace(/\s+/g, ""));
+    const haySpaced = [nm, ...aka, ds, op.id, op.cat, catNameText, famName, famLbl, paramText, ...pyKeys].join(" ").toLowerCase();
+    const hay = haySpaced.replace(/\s+/g, "");
  // name 保持 op 原名：评分（名称前缀命中）与短名优先 tie-break 不受族名影响，保守零回归；
  // 族显示名只用于结果渲染（r.famName → 「族名 - op名」）与所属族标注。
-    idx.push({ id: op.id, name: nm, desc: ds, cat: op.cat, aka, famName, hay, py: pyKeys, tags: operationTagItems(op) });
+    idx.push({
+      id: op.id, idL: op.id.toLowerCase(), name: nm, nmL, nmCompact, desc: ds, dsL: ds.toLowerCase(),
+      cat: op.cat, aka, akaL, akaCompact, famName, paramText, hay, haySpaced, py: pyKeys, tags: operationTagItems(op),
+    });
   }
   return idx;
 }
 function searchOps(q) {
   if (!_searchIndex) _searchIndex = buildSearchIndex();
   const tagQuery = splitTagQuery(q);
+  const compactQuery = tagQuery.text.toLowerCase().replace(/\s+/g, "");
+  const wholeSyns = compactQuery.length >= 2 ? synonymsOf(compactQuery) : [];
   // 中英/中数混写断开：图片base64 → 图片 base64；base64解码 → base64 解码。
   // 否则整串会被当成一个 term，与「图片转 Base64」里的空格对不上。
   const query = tagQuery.text.toLowerCase()
@@ -6209,32 +6280,47 @@ function searchOps(q) {
   const scored = [];
   for (const e of _searchIndex) {
     if (!matchesTagQuery(e.tags, tagQuery.tags)) continue;
+    let compactBonus = 0;
+    if (compactQuery) {
+      if (e.idL === compactQuery || e.nmCompact === compactQuery) compactBonus = 140;
+      else if (e.akaCompact.includes(compactQuery)) compactBonus = 115;
+      else if (wholeSyns.some((w) => {
+        const wc = w.replace(/\s+/g, "");
+        return wc && (e.idL === wc || e.nmCompact === wc || e.akaCompact.includes(wc));
+      })) compactBonus = 95;
+      else if (e.nmCompact.includes(compactQuery)) compactBonus = 70;
+    }
     let ok = true;
     let score = 0;
     for (const term of terms) {
-      // 同义词扩展：组内 OR，词间仍 AND；取组内最高命中分，不改原词优先级。
+      // 同义词扩展：组内 OR，词间仍 AND；取组内最高命中分，优先整词/精确别名避免 apng 误让 pcapng 霸榜。
       const alts = synonymsOf(term);
       let best = -1;
       for (const alt of alts) {
         if (!alt) continue;
-        const pos = e.hay.indexOf(alt);
-        if (pos < 0) continue;
- // 名称开头命中给高分，别名/描述命中给低分
- // ：拼音键前缀命中（ksmm/ksm m 这类首字母查询的本体命中）介于别名与兜底之间，
- // 让「想曰 xy」强于恰好在中段含 xy 的无关 op；键中段命中仍走 hay 兜底 +10。
-        const nmPos = e.name.toLowerCase().indexOf(alt);
-        let s;
-        if (nmPos === 0) s = 100;
-        else if (nmPos > 0) s = 40;
-        else if (e.aka.some((a) => a.toLowerCase().includes(alt))) s = 30;
-        else if (e.py && e.py.some((k) => k.startsWith(alt))) s = 20;
+        const altComp = alt.replace(/\s+/g, "");
+        if (e.hay.indexOf(altComp) < 0 && e.haySpaced.indexOf(alt) < 0) continue;
+        const isOrig = alt === term;
+        const mult = isOrig ? 1 : 0.72;
+        let s = 10;
+        if (e.idL === alt || e.nmL === alt || e.nmCompact === altComp) s = 110;
+        else if (e.akaL.includes(alt) || e.akaCompact.includes(altComp)) s = 92;
+        else if (e.nmL.startsWith(alt) || e.idL.startsWith(alt)) s = 80;
+        else if (_searchWordHit(e.nmL, alt) || _searchWordHit(e.idL, alt)) s = 64;
+        else if (e.akaL.some((a) => _searchWordHit(a, alt))) s = 52;
+        else if (_searchWordHit(e.paramText, alt)) s = 44;
+        else if (e.py && e.py.some((k) => k.startsWith(alt))) s = 32;
+        else if (_searchWordHit(e.dsL, alt)) s = 26;
+        else if (e.nmL.includes(alt) || e.nmCompact.includes(altComp)) s = 20;
         else s = 10;
+        s = Math.round(s * mult);
         if (s > best) best = s;
       }
       if (best < 0) { ok = false; break; }
       score += best;
     }
-    if (ok) {
+    if (ok || compactBonus > 0) {
+      score += compactBonus;
  // 产品负责人 2026-09-02：常用 op（CTF_HOT）搜索加权——修「RSA 密钥对生成」被注册序靠前的
  // 攻击类变体（同 100 分）挤出候选位的 bug；同分再按短名优先（入口级 op 排变体长尾前）。
       score += CTF_HOT.has(e.id) ? 25 : 0;
@@ -6258,6 +6344,11 @@ function initOpSearch() {
   input.title = t('ui.tags.searchHelp');
 
   const closePanel = () => {
+    if (!panel.classList.contains("open") && !_searchPanelClosing) {
+      if (input.getAttribute("aria-expanded") !== "false") input.setAttribute("aria-expanded", "false");
+      return;
+    }
+    if (_searchPanelClosing) return;
     input.setAttribute("aria-expanded", "false");
     input.removeAttribute("aria-activedescendant");
     const gen = ++_searchPanelGen;
@@ -6622,30 +6713,7 @@ function renderAbout(host) {
       el("span", { class: "about-capsule-role" }, t("ui.about.founderBadge")),
     ),
   );
- // 后续贡献者追加到此数组：{ name, tierKey, avatar?, noteKey? }。
- //  tierKey 阶梯：tierAuthor（作者）/ tierDeveloper（开发者）/ tierContributor（贡献者）/ tierFeeder（投喂者）；
- //  founderBadge（创始人·作者）为创始人专属，见上方头像胶囊。
- //  avatar 可选：给了头像即用高亮胶囊（同创始人样式，带圆头像）；noteKey 可选，附贡献说明。
-  const OTHER_CONTRIBUTORS = [
-    { name: "小布丁", tierKey: "ui.about.tierAuthor", avatar: "public/contributors/xiaobuding.jpg" },
-    { name: "Enze", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribEnze" },
-    { name: "yy2m1a0", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribY2m1a0" },
-    { name: "霍雅", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribHuoya" },
-    { name: "0x0off", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contrib0x0off" },
-    { name: "懒羊羊大王", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribLyy" },
-    { name: "风之暇想", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribFzxx" },
-    { name: "jluvb", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribJluvb" },
-    { name: "smile1110", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribSmile1110" },
-    { name: "拉面", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribLamian" },
-    { name: "qinling072", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribQinling" },
-    { name: "cnui6", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribCnui6" },
-    { name: "二月犬", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribEryuequan" },
-    { name: "橙子", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribChengzi" },
-    { name: "Tokeii", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribTokeii" },
-    { name: "江北", tierKey: "ui.about.tierFeeder", noteKey: "ui.about.contribJiangbei" },
-    { name: "Jason", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribJason" },
-    { name: "星记 (starnotes-xj)", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribStarnotes" },
-  ];
+  // 后续贡献者列表集中维护在 src/core/contributors.js（主 UI 与极简 UI 共享单一数据源）。
   for (const c of OTHER_CONTRIBUTORS) {
     const cap = el("span", { class: c.avatar ? "about-capsule about-capsule-founder" : "about-capsule" });
     if (c.avatar) cap.append(el("img", { class: "about-capsule-avatar", src: c.avatar, alt: "", loading: "lazy" }));

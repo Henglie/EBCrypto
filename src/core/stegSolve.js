@@ -1219,6 +1219,192 @@ export function stereogramXor(image, offset = 0) {
   return { width: w, height: h, data: out };
 }
 
+// ============================================================
+// Data Extract 魔数扫描 / 图像镜像翻转 / 帧差分纯函数
+// ============================================================
+
+const MAGIC_SIGNATURES = [
+  { format: "PNG",    ext: "png",    mime: "image/png",                  sig: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] },
+  { format: "ZIP",    ext: "zip",    mime: "application/zip",            sig: [0x50, 0x4b, 0x03, 0x04] },
+  { format: "JPEG",   ext: "jpg",    mime: "image/jpeg",                 sig: [0xff, 0xd8, 0xff] },
+  { format: "GIF",    ext: "gif",    mime: "image/gif",                  sig: [0x47, 0x49, 0x46, 0x38, 0x39, 0x61] },
+  { format: "GIF",    ext: "gif",    mime: "image/gif",                  sig: [0x47, 0x49, 0x46, 0x38, 0x37, 0x61] },
+  { format: "GIF",    ext: "gif",    mime: "image/gif",                  sig: [0x47, 0x49, 0x46, 0x38] },
+  { format: "7Z",     ext: "7z",     mime: "application/x-7z-compressed", sig: [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c] },
+  { format: "GZIP",   ext: "gz",     mime: "application/gzip",           sig: [0x1f, 0x8b, 0x08] },
+  { format: "RAR",    ext: "rar",    mime: "application/vnd.rar",        sig: [0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x01, 0x00] },
+  { format: "RAR",    ext: "rar",    mime: "application/vnd.rar",        sig: [0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x00] },
+  { format: "RAR",    ext: "rar",    mime: "application/vnd.rar",        sig: [0x52, 0x61, 0x72, 0x21] },
+  { format: "PDF",    ext: "pdf",    mime: "application/pdf",            sig: [0x25, 0x50, 0x44, 0x46] },
+  { format: "ELF",    ext: "elf",    mime: "application/x-elf",          sig: [0x7f, 0x45, 0x4c, 0x46] },
+  { format: "SQLite", ext: "sqlite", mime: "application/vnd.sqlite3",    sig: [0x53, 0x51, 0x4c, 0x69, 0x74, 0x65, 0x20, 0x66, 0x6f, 0x72, 0x6d, 0x61, 0x74, 0x20, 0x33, 0x00] },
+  { format: "BZIP2",  ext: "bz2",    mime: "application/x-bzip2",        sig: [0x42, 0x5a, 0x68] },
+  { format: "XZ",     ext: "xz",     mime: "application/x-xz",           sig: [0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00] },
+  { format: "ZSTD",   ext: "zst",    mime: "application/zstd",           sig: [0x28, 0xb5, 0x2f, 0xfd] },
+  { format: "OGG",    ext: "ogg",    mime: "audio/ogg",                  sig: [0x4f, 0x67, 0x67, 0x53] },
+  { format: "FLAC",   ext: "flac",   mime: "audio/flac",                 sig: [0x66, 0x4c, 0x61, 0x43] },
+  { format: "MP3",    ext: "mp3",    mime: "audio/mpeg",                 sig: [0x49, 0x44, 0x33] },
+  { format: "PCAP",   ext: "pcap",   mime: "application/vnd.tcpdump.pcap", sig: [0xd4, 0xc3, 0xb2, 0xa1] },
+  { format: "PCAP",   ext: "pcap",   mime: "application/vnd.tcpdump.pcap", sig: [0xa1, 0xb2, 0xc3, 0xd4] },
+  { format: "PCAPNG", ext: "pcapng", mime: "application/octet-stream",   sig: [0x0a, 0x0d, 0x0d, 0x0a] },
+];
+
+const MAGIC_BUCKETS = (() => {
+  const m = new Map();
+  for (const item of MAGIC_SIGNATURES) {
+    const b0 = item.sig[0];
+    let list = m.get(b0);
+    if (!list) { list = []; m.set(b0, list); }
+    list.push({
+      ...item,
+      magicHex: item.sig.map((v) => v.toString(16).padStart(2, "0")).join("").toUpperCase(),
+    });
+  }
+  for (const list of m.values()) list.sort((a, b) => b.sig.length - a.sig.length);
+  return m;
+})();
+
+const RIFF_SUBTYPES = [
+  { format: "WAV",  ext: "wav",  mime: "audio/wav",       tag: [0x57, 0x41, 0x56, 0x45], magicHex: "52494646..57415645" },
+  { format: "WEBP", ext: "webp", mime: "image/webp",      tag: [0x57, 0x45, 0x42, 0x50], magicHex: "52494646..57454250" },
+  { format: "AVI",  ext: "avi",  mime: "video/x-msvideo", tag: [0x41, 0x56, 0x49, 0x20], magicHex: "52494646..41564920" },
+];
+
+function _matchSig(b, off, sig) {
+  if (off + sig.length > b.length) return false;
+  for (let i = 0; i < sig.length; i++) if (b[off + i] !== sig[i]) return false;
+  return true;
+}
+
+function _magicPreview(b, off, len = 32) {
+  const end = Math.min(b.length, off + len);
+  let s = "";
+  for (let i = off; i < end; i++) {
+    const c = b[i];
+    s += (c >= 0x20 && c <= 0x7e) ? String.fromCharCode(c) : ".";
+  }
+  return s;
+}
+
+/**
+ * 在字节流中扫描常见文件魔数偏移（ZIP/PNG/JPEG/GIF/7Z/GZIP/RAR/PDF/ELF/WAV/SQLite 等）。
+ * @param {Uint8Array|ArrayBuffer|ArrayBufferView|number[]} bytes
+ * @param {number} maxHits 最多返回命中数（默认 32）
+ * @returns {Array<{offset:number,format:string,ext:string,mime:string,magicHex:string,preview:string}>}
+ */
+export function findMagicOffsets(bytes, maxHits = 32) {
+  const b = u8(bytes);
+  const cap = Math.max(0, Math.floor(Number(maxHits) || 0));
+  if (!b.length || !cap) return [];
+  const hits = [];
+  for (let off = 0; off < b.length && hits.length < cap; off++) {
+    const first = b[off];
+    if (first === 0x52 && off + 12 <= b.length && b[off + 1] === 0x49 && b[off + 2] === 0x46 && b[off + 3] === 0x46) {
+      let matchedRiff = false;
+      for (const sub of RIFF_SUBTYPES) {
+        if (_matchSig(b, off + 8, sub.tag)) {
+          hits.push({
+            offset: off,
+            format: sub.format,
+            ext: sub.ext,
+            mime: sub.mime,
+            magicHex: sub.magicHex,
+            preview: _magicPreview(b, off),
+          });
+          matchedRiff = true;
+          break;
+        }
+      }
+      if (matchedRiff) continue;
+    }
+    const bucket = MAGIC_BUCKETS.get(first);
+    if (!bucket) continue;
+    for (const item of bucket) {
+      if (_matchSig(b, off, item.sig)) {
+        hits.push({
+          offset: off,
+          format: item.format,
+          ext: item.ext,
+          mime: item.mime,
+          magicHex: item.magicHex,
+          preview: _magicPreview(b, off),
+        });
+        break;
+      }
+    }
+  }
+  return hits;
+}
+
+/**
+ * RGBA 图像镜像翻转纯函数。
+ * @param {{width:number,height:number,data:Uint8ClampedArray|Uint8Array}} image
+ * @param {"horizontal"|"vertical"|"both"} axis 翻转轴（默认 "horizontal"）
+ * @returns {{width:number,height:number,data:Uint8ClampedArray}}
+ */
+export function flipImageRGBA(image, axis = "horizontal") {
+  if (!image || !image.data || !image.width || !image.height) {
+    throw new Error("镜像翻转需要已解码 RGBA 图像 {width, height, data}");
+  }
+  const mode = String(axis || "horizontal").toLowerCase();
+  const flipH = mode === "horizontal" || mode === "h" || mode === "x" || mode === "both" || mode === "hv" || mode === "xy";
+  const flipV = mode === "vertical" || mode === "v" || mode === "y" || mode === "both" || mode === "hv" || mode === "xy";
+  if (!flipH && !flipV) {
+    throw new Error(`不支持的翻转轴：${axis}（可选 horizontal / vertical / both）`);
+  }
+  const w = image.width, h = image.height, src = image.data;
+  const out = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const dy = flipV ? (h - 1 - y) : y;
+    const srcRow = y * w;
+    const dstRow = dy * w;
+    for (let x = 0; x < w; x++) {
+      const dx = flipH ? (w - 1 - x) : x;
+      const si = (srcRow + x) * 4;
+      const di = (dstRow + dx) * 4;
+      out[di] = src[si];
+      out[di + 1] = src[si + 1];
+      out[di + 2] = src[si + 2];
+      out[di + 3] = src[si + 3];
+    }
+  }
+  return { width: w, height: h, data: out };
+}
+
+/**
+ * 计算两帧 RGBA 图像像素绝对差（不透明输出图），快速定位动图帧间藏字。
+ * @param {{width:number,height:number,data:Uint8ClampedArray|Uint8Array}} frameA
+ * @param {{width:number,height:number,data:Uint8ClampedArray|Uint8Array}} frameB
+ * @param {number} gain 差分增益系数（默认 1，可放大微弱像素差）
+ * @returns {{width:number,height:number,data:Uint8ClampedArray,changedPixels:number}}
+ */
+export function diffFramesRGBA(frameA, frameB, gain = 1) {
+  if (!frameA || !frameB || !frameA.data || !frameB.data) {
+    throw new Error("帧差分需要两帧已解码 RGBA 图像");
+  }
+  if (frameA.width !== frameB.width || frameA.height !== frameB.height) {
+    throw new Error(`帧尺寸不一致：${frameA.width}×${frameA.height} 与 ${frameB.width}×${frameB.height}`);
+  }
+  const w = frameA.width, h = frameA.height;
+  const a = frameA.data, b = frameB.data;
+  const g = Number.isFinite(Number(gain)) && Number(gain) > 0 ? Number(gain) : 1;
+  const out = new Uint8ClampedArray(w * h * 4);
+  let changedPixels = 0;
+  for (let i = 0; i < w * h; i++) {
+    const o = i * 4;
+    const dr = Math.abs(a[o] - b[o]);
+    const dg = Math.abs(a[o + 1] - b[o + 1]);
+    const db = Math.abs(a[o + 2] - b[o + 2]);
+    const da = Math.abs(a[o + 3] - b[o + 3]);
+    if (dr || dg || db || da) changedPixels++;
+    out[o] = Math.min(255, Math.round(dr * g));
+    out[o + 1] = Math.min(255, Math.round(dg * g));
+    out[o + 2] = Math.min(255, Math.round(db * g));
+    out[o + 3] = 255;
+  }
+  return { width: w, height: h, data: out, changedPixels };
+}
+
 export { decodePNG, encodePNG, rgbaToDataURL, dataURLToBytes };
 
 export default {
@@ -1248,6 +1434,9 @@ export default {
   formatExtractPreview,
   combineStegSolveImages,
   stereogramXor,
+  findMagicOffsets,
+  flipImageRGBA,
+  diffFramesRGBA,
   decodePNG,
   encodePNG,
   rgbaToDataURL,

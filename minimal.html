@@ -4,18 +4,20 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>码小妹 · EBCrypto — 极简原生模式</title>
-  <meta name="description" content="码小妹 · EBCrypto 极简原生浏览器控件界面：零框架、零主题、零字体依赖、纯前端零外发。" />
+  <meta name="description" content="码小妹 · EBCrypto 极简原生浏览器控件界面：与完整版排版、操作逻辑及全部功能 100% 一致，零框架、零主题、零字体依赖、纯前端零外发。" />
   <link rel="icon" type="image/png" sizes="32x32" href="public/icons/app-icon-32.png" />
   <link rel="stylesheet" href="src/ui-minimal/layout.css" />
   <script type="module" src="src/ui-minimal/app.js"></script>
 </head>
 <body>
-  <header class="min-header" id="minHeader">
-    <div class="min-brand-wrap">
-      <strong id="minBrand">码小妹 · EBCrypto v0.2.0-beta · 极简原生模式</strong>
+  <!-- ============ 顶栏（与 index.html 1:1 同构） ============ -->
+  <header class="min-topbar" id="minTopbar">
+    <div class="min-topbar-brand">
+      <img src="public/icons/app-icon-32.png" alt="" width="24" height="24" />
+      <a href="#/home" id="minBrand" class="min-brand-link">码小妹</a>
     </div>
 
-    <div class="min-search-wrap" id="minSearchWrap">
+    <div class="min-topbar-search" id="minSearchWrap">
       <input
         type="search"
         id="minSearch"
@@ -23,60 +25,48 @@
         aria-autocomplete="list"
         aria-expanded="false"
         aria-controls="minSearchResults"
-        aria-label="搜索全部算法"
-        placeholder="搜索全部算法（中文 / 英文 / 别名 / #标签）[Ctrl+K 或 /]"
+        aria-label="搜索编解码 / 加解密"
+        placeholder="搜索编解码 / 加解密（中文 / 拼音 / 英文 / 别名 / #标签）"
         autocomplete="off"
         spellcheck="false"
       />
+      <kbd aria-hidden="true">Ctrl K</kbd>
       <dialog id="minSearchResults" class="min-search-results" role="listbox" aria-label="算法搜索结果"></dialog>
     </div>
 
-    <nav class="min-top-nav" id="minTopNav" aria-label="主导航">
-      <a href="#/home" data-route="home">首页一把梭</a>
-      <a href="#/gm" data-route="gm">国密合规</a>
-      <a href="#/recipe" data-route="recipe">配方链</a>
-      <a href="#/quickconv" data-route="quickconv">快速换算</a>
-      <a href="#/inspect" data-route="inspect">字符分析</a>
-      <a href="#/all" data-route="all">全部算法</a>
-      <a href="#/plugins" data-route="plugins">扩展</a>
-      <a href="#/about" data-route="about">关于</a>
-    </nav>
-
-    <div class="min-header-right">
-      <label class="min-inline-label" for="minLang" id="minLangLabel">语言</label>
-      <select id="minLang" aria-label="界面语言"></select>
+    <div class="min-topbar-actions" id="minTopbarActions">
+      <a href="#/all" id="minBtnAllOps">全部算法</a>
+      <a href="#/about" id="minBtnAbout">关于</a>
+      <button type="button" id="minBtnEnv">环境</button>
+      <a href="#/plugins" id="minBtnPlugins">扩展</a>
+      <select id="minLang" aria-label="语言 / Language"></select>
+      <a id="minBtnUpdate" href="https://pan.quark.cn/s/8b85e4a2d220" target="_blank" rel="noopener noreferrer">
+        <span id="minBtnUpdateLabel">检查更新</span>
+        <small id="minAppVer">v0.2.0-beta</small>
+      </a>
+      <a id="minBtnRepo" href="https://github.com/Henglie/EBCrypto" target="_blank" rel="noopener noreferrer">GitHub</a>
       <a id="switchToTelegram" href="index.html#/home">完整界面</a>
     </div>
   </header>
 
-  <div class="min-shell">
-    <aside class="min-sidebar" aria-label="算法分类目录">
-      <div class="min-sidebar-tools">
-        <input
-          type="search"
-          id="navFilter"
-          aria-label="过滤侧栏算法"
-          placeholder="过滤侧栏分类与算法..."
-          autocomplete="off"
-          spellcheck="false"
-        />
-        <select id="minQuickJump" aria-label="快速跳转最近使用与收藏">
-          <option value="">快速跳转（最近 / 收藏）...</option>
-        </select>
-      </div>
-      <nav id="minSidebarNav" aria-label="全量算法列表"></nav>
-    </aside>
-
-    <main id="minMain" class="min-main" tabindex="-1">
+  <!-- ============ 双栏主壳（与 index.html 1:1 同构：可折叠可拖拽侧栏 + 中心工作区） ============ -->
+  <div class="min-layout" id="minLayout">
+    <nav class="min-sidenav" id="minSidenav" aria-label="算法分类导航"></nav>
+    <div
+      class="min-nav-resizer"
+      id="minNavResizer"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="拖动调整侧栏宽度"
+      tabindex="0"
+      title="拖动调整侧栏宽度（双击重置）"
+    ></div>
+    <main class="min-workspace" id="minWorkspace" tabindex="-1">
       <p>正在加载算法引擎...</p>
     </main>
   </div>
 
-  <footer class="min-footer">
-    <small id="minFooterText">码小妹 · EBCrypto — 零框架 / 零主题 / 零自定义字体 / 100% 浏览器原生控件</small>
-    <p id="minShortcuts" class="min-shortcuts"></p>
-  </footer>
-
+  <!-- ============ 强制联网确认弹窗（Fail-Closed） ============ -->
   <dialog id="minConsentDialog" aria-labelledby="minConsentTitle">
     <form method="dialog">
       <h2 id="minConsentTitle">确认联网请求</h2>
@@ -87,6 +77,15 @@
         <button type="submit" value="confirm" id="minConsentConfirm">确认发送</button>
       </menu>
     </form>
+  </dialog>
+
+  <!-- ============ 通用原生模态弹窗（环境 / 解码强度 / 目标正则 / 批处理 / 自定义实现 / 步进追踪 / 展开编辑） ============ -->
+  <dialog id="minModalDialog" class="min-modal-dialog" aria-labelledby="minModalTitle">
+    <header class="min-modal-header">
+      <h2 id="minModalTitle"></h2>
+      <button type="button" id="minModalClose" aria-label="关闭">×</button>
+    </header>
+    <div id="minModalBody" class="min-modal-body"></div>
   </dialog>
 </body>
 </html>

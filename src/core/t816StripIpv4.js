@@ -17,7 +17,7 @@ register({
   cat: "forensic",
   name: "剥离 IPv4 头",
   acceptsBytes: true,
-  desc: "按 IHL（首字节低 4 位 × 4）跳过 IPv4 头，输出载荷字节；不足最小 20 字节或不足 IHL 长度时报错。口径同 CyberChef「Strip IPv4 header」",
+  desc: "按 IHL（首字节低 4 位 × 4）跳过 IPv4 头，输出载荷字节；不足最小 20 字节或不足 IHL 长度时报错（Strip IPv4 header）",
   params: [],
   run(text, p) {
     const MIN_HEADER_LEN = 20;

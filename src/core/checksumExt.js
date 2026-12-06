@@ -249,6 +249,401 @@ function toHex(n, width) {
   return (n >>> 0).toString(16).toUpperCase().padStart(chars, "0");
 }
 
+// ============ 通用 CRC 损坏定位与纠错（1 字节 / 限长 2 字节） ============
+const CRC_ALIAS_MAP = {
+  "crc-16/modbus": "crc16Modbus",
+  "crc16/modbus": "crc16Modbus",
+  "crc16modbus": "crc16Modbus",
+  "crc-16/ccitt-false": "crc16CcittFalse",
+  "crc16/ccitt-false": "crc16CcittFalse",
+  "crc16ccittfalse": "crc16CcittFalse",
+  "crc16ccitttrue": "crc16CcittFalse",
+  "crc-16/arc": "crc16Arc",
+  "crc16/arc": "crc16Arc",
+  "crc16arc": "crc16Arc",
+  "crc-16/xmodem": "crc16Xmodem",
+  "crc16/xmodem": "crc16Xmodem",
+  "crc16xmodem": "crc16Xmodem",
+  "crc-32": "crc32",
+  "crc-32/iso-hdlc": "crc32",
+  "crc32": "crc32",
+  "crc-32c": "crc32c",
+  "crc-32/iscsi": "crc32c",
+  "crc-32/castagnoli": "crc32c",
+  "crc32c": "crc32c",
+};
+
+function resolveCrcOptsForFix(opts = {}) {
+  const keyRaw = opts.preset || opts.algorithm;
+  if (keyRaw && String(keyRaw).toLowerCase() !== "custom") {
+    if (CRC_PRESET_MAP[keyRaw]) return { ...CRC_PRESET_MAP[keyRaw] };
+    const mapped = CRC_ALIAS_MAP[String(keyRaw).trim().toLowerCase()];
+    if (mapped && CRC_PRESET_MAP[mapped]) return { ...CRC_PRESET_MAP[mapped] };
+    if (opts.width == null && opts.poly == null) {
+      throw new Error("未知 CRC 预设：" + keyRaw);
+    }
+  }
+  const width = Math.floor(Number(opts.width != null ? opts.width : 16));
+  if (!Number.isInteger(width) || width < 8 || width > 32) {
+    throw new Error("CRC 纠错位宽须为 8..32，得到 " + width);
+  }
+  return {
+    width,
+    poly: typeof opts.poly === "number" ? opts.poly : parseHexOrDec(opts.poly != null ? opts.poly : "0x1021"),
+    init: typeof opts.init === "number" ? opts.init : parseHexOrDec(opts.init != null ? opts.init : "0xFFFF"),
+    refIn: Boolean(opts.refIn),
+    refOut: Boolean(opts.refOut),
+    xorOut: typeof opts.xorOut === "number" ? opts.xorOut : parseHexOrDec(opts.xorOut != null ? opts.xorOut : "0x0000"),
+  };
+}
+
+function bytesToHexLower(bytes) {
+  let out = "";
+  for (let i = 0; i < bytes.length; i++) out += bytes[i].toString(16).padStart(2, "0");
+  return out;
+}
+
+function parseFixInputBytes(input) {
+  if (input instanceof Uint8Array) return input;
+  if (ArrayBuffer.isView(input)) return new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+  if (Array.isArray(input)) return Uint8Array.from(input);
+  const s = String(input ?? "").trim();
+  if (!s) throw new Error("CRC 纠错输入为空");
+  const stripped = s.replace(/^0[xX]/, "").replace(/\s+/g, "");
+  if (/^[0-9a-fA-F]+$/.test(stripped) && stripped.length % 2 === 0) {
+    return parseHexStrict(stripped);
+  }
+  return new TextEncoder().encode(String(input));
+}
+
+function encodeCrcBytes(val, crcBytes, endian) {
+  const out = new Uint8Array(crcBytes);
+  const u = val >>> 0;
+  if (endian === "le") {
+    for (let i = 0; i < crcBytes; i++) out[i] = (u >>> (i * 8)) & 0xff;
+  } else {
+    for (let i = 0; i < crcBytes; i++) out[crcBytes - 1 - i] = (u >>> (i * 8)) & 0xff;
+  }
+  return out;
+}
+
+function decodeCrcBytes(bytes, offset, crcBytes, endian) {
+  let v = 0;
+  if (endian === "le") {
+    for (let i = crcBytes - 1; i >= 0; i--) v = ((v << 8) | bytes[offset + i]) >>> 0;
+  } else {
+    for (let i = 0; i < crcBytes; i++) v = ((v << 8) | bytes[offset + i]) >>> 0;
+  }
+  return v >>> 0;
+}
+
+function buildShiftZeroTable(width, poly, mask, highBit) {
+  const table = new Uint32Array(256);
+  const shift = width - 8;
+  for (let b = 0; b < 256; b++) {
+    let crc = ((b << shift) & mask) >>> 0;
+    for (let i = 0; i < 8; i++) {
+      if (crc & highBit) crc = (((crc << 1) ^ poly) & mask) >>> 0;
+      else crc = ((crc << 1) & mask) >>> 0;
+    }
+    table[b] = crc;
+  }
+  return table;
+}
+
+/**
+ * 通用 CRC 单字节（及限长双字节）损坏定位与纠错。
+ * 利用 CRC 在 GF(2) 上的线性性在 O(256·L) 内定位所有候选并逐一用 crcCompute 复验。
+ *
+ * @param {Uint8Array|string} input 完整数据包（payload + 尾校验）或纯 payload（配合 targetCrc）
+ * @param {object} [opts]
+ *   - preset/algorithm: 预设名（如 "crc16CcittFalse" / "CRC-16/CCITT-FALSE" / "crc32"）
+ *   - width/poly/init/refIn/refOut/xorOut: 自定义 CRC 参数
+ *   - targetCrc: 可选显式期望 CRC（十进制/0x/hex 串或整数）；留空则取末尾 ceil(width/8) 字节
+ *   - endian: "be"（默认大端）| "le"（小端）
+ *   - maxErrors: 1（默认单字节）| 2（限长双字节）
+ *   - maxLen: 长度护栏（默认 1B=4096, 2B=256）
+ *   - maxCandidates: 最大返回候选数（默认 100）
+ *   - includeCrcBytes: 尾校验内嵌时是否同时检查校验字节自身损坏（默认 true）
+ */
+function crcErrorFix(input, opts = {}) {
+  const bytes = parseFixInputBytes(input);
+  const crcOpts = resolveCrcOptsForFix(opts);
+  const width = crcOpts.width;
+  const mask = (width === 32) ? 0xFFFFFFFF : ((1 << width) - 1);
+  const highBit = (1 << (width - 1)) >>> 0;
+  const crcBytes = Math.ceil(width / 8);
+  const endian = String(opts.endian || "be").toLowerCase() === "le" ? "le" : "be";
+  const maxErrors = Number(opts.maxErrors) === 2 ? 2 : 1;
+  const maxLen = Number.isInteger(opts.maxLen) && opts.maxLen > 0
+    ? opts.maxLen
+    : (maxErrors === 2 ? 256 : 4096);
+  const maxCandidates = Number.isInteger(opts.maxCandidates) && opts.maxCandidates > 0 ? opts.maxCandidates : 100;
+  const includeCrcBytes = opts.includeCrcBytes !== false;
+
+  const hasExplicitTarget = opts.targetCrc !== undefined && opts.targetCrc !== null && String(opts.targetCrc).trim() !== "";
+  let payload;
+  let targetCrc;
+  let hasEmbeddedCrc = false;
+  if (hasExplicitTarget) {
+    payload = bytes;
+    if (typeof opts.targetCrc === "number") {
+      targetCrc = (opts.targetCrc & mask) >>> 0;
+    } else {
+      const ts = String(opts.targetCrc).trim();
+      const parsed = /^0[xX][0-9a-fA-F]+$/.test(ts)
+        ? parseInt(ts.slice(2), 16)
+        : (/^[0-9a-fA-F]+$/.test(ts) ? parseInt(ts, 16) : parseHexOrDec(ts));
+      targetCrc = (parsed & mask) >>> 0;
+    }
+  } else {
+    if (bytes.length <= crcBytes) {
+      throw new Error(`数据包长度 (${bytes.length}B) 须大于 CRC 字节宽度 (${crcBytes}B)`);
+    }
+    hasEmbeddedCrc = true;
+    payload = bytes.subarray(0, bytes.length - crcBytes);
+    targetCrc = (decodeCrcBytes(bytes, bytes.length - crcBytes, crcBytes, endian) & mask) >>> 0;
+  }
+
+  if (payload.length > maxLen) {
+    throw new Error(`Payload 长度 (${payload.length}B) 超过 ${maxErrors} 字节纠错长度护栏 (${maxLen}B)`);
+  }
+
+  const actualCrc = (crcCompute(payload, crcOpts) & mask) >>> 0;
+  const syndrome = ((actualCrc ^ targetCrc) & mask) >>> 0;
+  const targetCrcHex = toHex(targetCrc, width).toLowerCase();
+  const actualCrcHex = toHex(actualCrc, width).toLowerCase();
+
+  if (syndrome === 0) {
+    return {
+      valid: true,
+      crcWidth: width,
+      crcBytes,
+      endian,
+      hasEmbeddedCrc,
+      targetCrc,
+      targetCrcHex,
+      actualCrc,
+      actualCrcHex,
+      maxErrors,
+      truncated: false,
+      candidates: [],
+      payloadHex: bytesToHexLower(payload),
+      fullHex: bytesToHexLower(bytes),
+    };
+  }
+
+  const shiftZeroTable = buildShiftZeroTable(width, crcOpts.poly & mask, mask, highBit);
+  const shiftW = width - 8;
+  const payloadLen = payload.length;
+  const candidates = [];
+  let truncated = false;
+
+  const pushCandidate = (fixes) => {
+    if (candidates.length >= maxCandidates) { truncated = true; return false; }
+    const fixedBytes = new Uint8Array(bytes);
+    for (const f of fixes) fixedBytes[f.offset] = f.newByte;
+    const fixedPayload = hasEmbeddedCrc ? fixedBytes.subarray(0, payloadLen) : fixedBytes;
+    const expected = hasEmbeddedCrc
+      ? (decodeCrcBytes(fixedBytes, payloadLen, crcBytes, endian) & mask) >>> 0
+      : targetCrc;
+    const verify = (crcCompute(fixedPayload, crcOpts) & mask) >>> 0;
+    if (verify !== expected) return true;
+    const sortedFixes = fixes.slice().sort((a, b) => a.offset - b.offset);
+    candidates.push({
+      errors: sortedFixes.length,
+      offset: sortedFixes[0].offset,
+      oldByte: sortedFixes[0].oldByte,
+      newByte: sortedFixes[0].newByte,
+      inChecksum: sortedFixes.some((f) => f.inChecksum),
+      fixes: sortedFixes,
+      fixedBytes,
+      fixedHex: bytesToHexLower(fixedBytes),
+      payloadBytes: fixedPayload.slice(),
+      payloadHex: bytesToHexLower(fixedPayload),
+      crcHex: toHex(verify, width).toLowerCase(),
+    });
+    return candidates.length < maxCandidates;
+  };
+
+  // 线性基：对每个 payload 位置计算 8 个比特基对最终 CRC 的异或贡献
+  const basisRaw = new Uint32Array(8);
+  const basisOut = new Uint32Array(8);
+  const eff = new Uint32Array(256);
+  // 若 maxErrors===2，按位置逆序维护 meet-in-the-middle 映射表
+  const mitmMap = maxErrors === 2 ? new Map() : null;
+
+  for (let bit = 0; bit < 8; bit++) {
+    const d = 1 << bit;
+    const inp = crcOpts.refIn ? reflect8(d) : d;
+    basisRaw[bit] = shiftZeroTable[inp];
+  }
+
+  const posEffects = maxErrors === 2 ? new Array(payloadLen) : null;
+
+  for (let pos = payloadLen - 1; pos >= 0; pos--) {
+    for (let bit = 0; bit < 8; bit++) {
+      basisOut[bit] = crcOpts.refOut ? ((reflect(basisRaw[bit], width) & mask) >>> 0) : basisRaw[bit];
+    }
+    eff[0] = 0;
+    for (let bit = 0; bit < 8; bit++) {
+      const step = 1 << bit;
+      const bVal = basisOut[bit];
+      for (let k = 0; k < step; k++) eff[step | k] = (eff[k] ^ bVal) >>> 0;
+    }
+
+    // 1 字节 payload 损坏匹配
+    for (let d = 1; d < 256; d++) {
+      if (eff[d] === syndrome) {
+        const oldByte = payload[pos];
+        pushCandidate([{ offset: pos, oldByte, newByte: oldByte ^ d, inChecksum: false }]);
+        if (truncated) break;
+      }
+    }
+
+    if (maxErrors === 2) {
+      posEffects[pos] = new Uint32Array(eff);
+    }
+
+    // 推进 8 个基向量一字节（乘 x^8 mod poly）
+    if (pos > 0) {
+      for (let bit = 0; bit < 8; bit++) {
+        const cur = basisRaw[bit];
+        basisRaw[bit] = ((((cur << 8) & mask) ^ shiftZeroTable[(cur >>> shiftW) & 0xff]) & mask) >>> 0;
+      }
+    }
+  }
+
+  // 1 字节尾校验损坏检查
+  if (hasEmbeddedCrc && includeCrcBytes && !truncated) {
+    const actualBytes = encodeCrcBytes(actualCrc, crcBytes, endian);
+    const storedBytes = bytes.subarray(payloadLen);
+    const diffs = [];
+    for (let i = 0; i < crcBytes; i++) {
+      if (actualBytes[i] !== storedBytes[i]) {
+        diffs.push({ offset: payloadLen + i, oldByte: storedBytes[i], newByte: actualBytes[i], inChecksum: true });
+      }
+    }
+    if (diffs.length === 1) pushCandidate(diffs);
+  }
+
+  // 2 字节损坏（Meet-in-the-Middle：2B payload / 1B payload + 1B CRC / 2B CRC）
+  if (maxErrors === 2 && !truncated) {
+    // 2a: 2 字节都在 payload 中
+    for (let pos = payloadLen - 1; pos >= 0 && !truncated; pos--) {
+      const curEff = posEffects[pos];
+      for (let d = 1; d < 256 && !truncated; d++) {
+        const need = ((syndrome ^ curEff[d]) & mask) >>> 0;
+        const list = mitmMap.get(need);
+        if (list) {
+          const old1 = payload[pos];
+          const new1 = old1 ^ d;
+          for (let li = 0; li < list.length; li++) {
+            const p2 = list[li];
+            const old2 = payload[p2.pos];
+            if (!pushCandidate([
+              { offset: pos, oldByte: old1, newByte: new1, inChecksum: false },
+              { offset: p2.pos, oldByte: old2, newByte: old2 ^ p2.d, inChecksum: false },
+            ])) break;
+          }
+        }
+      }
+      for (let d = 1; d < 256; d++) {
+        const key = curEff[d];
+        let arr = mitmMap.get(key);
+        if (!arr) { arr = []; mitmMap.set(key, arr); }
+        arr.push({ pos, d });
+      }
+    }
+
+    // 2b: 1 字节在 payload + 1 字节在尾校验
+    if (hasEmbeddedCrc && includeCrcBytes && !truncated) {
+      const storedBytes = bytes.subarray(payloadLen);
+      for (let ci = 0; ci < crcBytes && !truncated; ci++) {
+        const bitShift = endian === "le" ? ci * 8 : (crcBytes - 1 - ci) * 8;
+        for (let cd = 1; cd < 256 && !truncated; cd++) {
+          const crcDelta = ((cd << bitShift) & mask) >>> 0;
+          if (crcDelta === 0) continue;
+          const need = ((syndrome ^ crcDelta) & mask) >>> 0;
+          const list = mitmMap.get(need);
+          if (list) {
+            const oldC = storedBytes[ci];
+            const newC = oldC ^ cd;
+            for (let li = 0; li < list.length; li++) {
+              const p1 = list[li];
+              const old1 = payload[p1.pos];
+              if (!pushCandidate([
+                { offset: p1.pos, oldByte: old1, newByte: old1 ^ p1.d, inChecksum: false },
+                { offset: payloadLen + ci, oldByte: oldC, newByte: newC, inChecksum: true },
+              ])) break;
+            }
+          }
+        }
+      }
+
+      // 2c: 2 字节都在尾校验
+      if (!truncated) {
+        const actualBytes = encodeCrcBytes(actualCrc, crcBytes, endian);
+        const diffs = [];
+        for (let i = 0; i < crcBytes; i++) {
+          if (actualBytes[i] !== storedBytes[i]) {
+            diffs.push({ offset: payloadLen + i, oldByte: storedBytes[i], newByte: actualBytes[i], inChecksum: true });
+          }
+        }
+        if (diffs.length === 2) pushCandidate(diffs);
+      }
+    }
+  }
+
+  // 按错误字节数升序、首偏移升序排序
+  candidates.sort((a, b) => (a.errors - b.errors) || (a.offset - b.offset) || (a.newByte - b.newByte));
+
+  return {
+    valid: false,
+    crcWidth: width,
+    crcBytes,
+    endian,
+    hasEmbeddedCrc,
+    targetCrc,
+    targetCrcHex,
+    actualCrc,
+    actualCrcHex,
+    maxErrors,
+    truncated,
+    candidates,
+  };
+}
+
+function formatCrcFixReport(res, label) {
+  const lines = [
+    `=== CRC 损坏定位与纠错 (${label}, width=${res.crcWidth}, endian=${res.endian}, maxErrors=${res.maxErrors}) ===`,
+    `期望 CRC: 0x${res.targetCrcHex} | 实算 CRC: 0x${res.actualCrcHex}`,
+  ];
+  if (res.valid) {
+    lines.push("✓ 校验完全通过（0 字节损坏），无需修复。");
+    lines.push(`Payload Hex: ${res.payloadHex}`);
+    return lines.join("\n");
+  }
+  lines.push(`匹配候选数: ${res.candidates.length}${res.truncated ? "（已达上限截断）" : ""}`);
+  if (res.candidates.length === 0) {
+    lines.push("✗ 未找到符合条件的单/双字节修复方案（可能损坏超过限定字节数，或 CRC 参数/字节序不匹配）。");
+    return lines.join("\n");
+  }
+  lines.push("");
+  res.candidates.forEach((c, idx) => {
+    const desc = c.fixes.map((f) => {
+      const o = f.oldByte.toString(16).padStart(2, "0");
+      const n = f.newByte.toString(16).padStart(2, "0");
+      return `offset=${f.offset}${f.inChecksum ? "(CRC)" : ""}: 0x${o} -> 0x${n}`;
+    }).join(" ; ");
+    lines.push(`[#${idx + 1}] (${c.errors}B) ${desc}`);
+    lines.push(`  Payload Hex: ${c.payloadHex}`);
+    lines.push(`  Full Hex:    ${c.fixedHex}`);
+    lines.push(`  Verified CRC: 0x${c.crcHex}`);
+  });
+  return lines.join("\n");
+}
+
 // ============ 注册 op ============
 
 // 1. crcGeneric：通用 CRC（参数化 width/poly/init/refIn/refOut/xorOut）
@@ -277,11 +672,13 @@ register({
   actionVerbs: {"run":"hash"},
   tags: ["domain:cryptography","data:bytes"],
   actionModes: [{"when":{"mode":"all"},"verbs":{"run":"hashAll"}}], cat: "hash", name: "通用 CRC（参数化）",
-  desc: "CRC 通用计算（width/poly/init/refIn/refOut/xorOut 可配置，含 CRC-16/CRC-32 常用预设）。run 单向，输出十六进制",
+  desc: "CRC 通用计算与单/双字节损坏定位纠错（width/poly/init/refIn/refOut/xorOut 可配置，含 CRC-16/CRC-32 常用预设）。",
   params: [
     { key: "mode", label: "模式", type: "select", default: "single", options: [
       { value: "single", label: "单预设（原有模式）" },
-      { value: "all", label: "Generate all checksums（全部预设）" },
+      { value: "all", label: "全部预设" },
+      { value: "fix1Byte", label: "单字节损坏定位与纠错 (1B)" },
+      { value: "fix2Byte", label: "双字节损坏定位与纠错 (限长 ≤256B)" },
     ] },
     { key: "includeNames", label: "全预设：包含名称", type: "bool", default: true },
     { key: "preset", label: "预设", type: "select", default: "crc16Modbus", options: CRC_PRESETS },
@@ -291,9 +688,32 @@ register({
     { key: "refIn", label: "输入反射", type: "bool", default: true },
     { key: "refOut", label: "输出反射", type: "bool", default: true },
     { key: "xorOut", label: "输出异或（0x 十六进制）", type: "text", default: "0x0000", placeholder: "如 0x0000" },
+    { key: "endian", label: "尾校验字节序（纠错模式）", type: "select", default: "be", options: [
+      { value: "be", label: "大端 (Big-Endian)" },
+      { value: "le", label: "小端 (Little-Endian)" },
+    ] },
+    { key: "targetCrc", label: "目标 CRC（纠错模式可选，留空取末尾字节）", type: "text", default: "", placeholder: "如 0x2912；留空则取数据包末尾 2B/4B" },
   ],
   run: function (t, p) {
-    const bytes = strToBytes(t);
+    const raw = rawBytesOrNull(p, t);
+    if (p && (p.mode === "fix1Byte" || p.mode === "fix2Byte")) {
+      const inputBytes = raw != null ? raw : parseFixInputBytes(t);
+      const fixRes = crcErrorFix(inputBytes, {
+        preset: p.preset,
+        width: p.width,
+        poly: p.poly,
+        init: p.init,
+        refIn: p.refIn,
+        refOut: p.refOut,
+        xorOut: p.xorOut,
+        endian: p.endian || "be",
+        targetCrc: p.targetCrc,
+        maxErrors: p.mode === "fix2Byte" ? 2 : 1,
+      });
+      const label = (p.preset && p.preset !== "custom") ? p.preset : `custom-${fixRes.crcWidth}`;
+      return formatCrcFixReport(fixRes, label);
+    }
+    const bytes = raw != null ? raw : strToBytes(t);
     if (p && p.mode === "all") {
       const names = Object.keys(CRC_PRESET_MAP);
       return names.map((name) => {
@@ -464,7 +884,7 @@ register({
 });
 
 export {
-  crcCompute, fletcher16, fletcher32, bsdSum, sysvSum,
+  crcCompute, crcErrorFix, fletcher16, fletcher32, bsdSum, sysvSum,
   reflect8, reflect, strToBytes, parseHexOrDec, toHex,
   CRC_PRESET_MAP, CRC_PRESETS,
 };

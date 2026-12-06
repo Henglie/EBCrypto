@@ -257,15 +257,33 @@ function caesarShift(text, shift) {
   });
 }
 // encode +shift，decode -shift（互逆）
-// 递增/递减凯撒：第 x 字符位移 shift±x（参考实现 mode3/mode4 的字母版；非字母原样）
-function caesarProgressive(text, shift, isEncode, isDec, charset) {
+// 递增/递减凯撒：第 k 步位移 shift±k*step（advanceOn=all 按全部字符下标推进；alpha 仅字母推进）
+function caesarProgressive(text, shift, isEncode, isDec, charset, step = 1, advanceOn = "all") {
   const mod = charset === "ascii" ? 94 : 26;
   const s = ((shift % mod) + mod) % mod;
+  const st = Number.isFinite(step) ? step : 1;
   const shiftFn = charset === "ascii" ? caesarShiftAscii : caesarShift;
+  const alphaOnly = advanceOn === "alpha";
   let out = "";
+  let k = 0;
   for (let x = 0; x < text.length; x++) {
-    const delta = isDec ? s - x : s + x;
-    out += shiftFn(text[x], isEncode ? delta : -delta);
+    const ch = text[x];
+    if (alphaOnly) {
+      const code = ch.charCodeAt(0);
+      const isAlpha = (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+      if (!isAlpha) {
+        out += charset === "ascii"
+          ? shiftFn(ch, isEncode ? (isDec ? s - k * st : s + k * st) : -(isDec ? s - k * st : s + k * st))
+          : ch;
+        continue;
+      }
+      const delta = isDec ? s - k * st : s + k * st;
+      out += shiftFn(ch, isEncode ? delta : -delta);
+      k++;
+    } else {
+      const delta = isDec ? s - x * st : s + x * st;
+      out += shiftFn(ch, isEncode ? delta : -delta);
+    }
   }
   return out;
 }
@@ -279,20 +297,29 @@ function caesarShiftAscii(text, s) {
     return String.fromCharCode(33 + ((((code - 33 + s) % 94) + 94) % 94));
   }).join("");
 }
+function caesarNumParam(v, fallback) {
+  if (v === undefined || v === null || v === "") return fallback;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+}
 function caesarEncode(t, p) {
-  const shift = Number((p && p.shift) || 3);
+  const shift = caesarNumParam(p && p.shift, 3);
   const mode = (p && p.mode) || "standard";
   const charset = (p && p.charset) || "alpha";
-  if (mode === "progInc") return caesarProgressive(t, shift, true, false, charset);
-  if (mode === "progDec") return caesarProgressive(t, shift, true, true, charset);
+  const step = caesarNumParam(p && p.step, 1);
+  const advanceOn = (p && p.advanceOn) || "all";
+  if (mode === "progInc") return caesarProgressive(t, shift, true, false, charset, step, advanceOn);
+  if (mode === "progDec") return caesarProgressive(t, shift, true, true, charset, step, advanceOn);
   return charset === "ascii" ? caesarShiftAscii(t, shift) : caesarShift(t, shift);
 }
 function caesarDecode(t, p) {
-  const shift = Number((p && p.shift) || 3);
+  const shift = caesarNumParam(p && p.shift, 3);
   const mode = (p && p.mode) || "standard";
   const charset = (p && p.charset) || "alpha";
-  if (mode === "progInc") return caesarProgressive(t, shift, false, false, charset);
-  if (mode === "progDec") return caesarProgressive(t, shift, false, true, charset);
+  const step = caesarNumParam(p && p.step, 1);
+  const advanceOn = (p && p.advanceOn) || "all";
+  if (mode === "progInc") return caesarProgressive(t, shift, false, false, charset, step, advanceOn);
+  if (mode === "progDec") return caesarProgressive(t, shift, false, true, charset, step, advanceOn);
   return charset === "ascii" ? caesarShiftAscii(t, -shift) : caesarShift(t, -shift);
 }
 
@@ -323,7 +350,7 @@ function atbash(text) {
 }
 
 // ============ A1Z26（数字 ↔ 字母） ============
-// delimiter：CC A1Z26 的 Delimiter 参数（Space/Comma/Semi-colon/Colon/LF/CRLF）。
+// delimiter：A1Z26 的分隔符参数（Space/Comma/Semi-colon/Colon/LF/CRLF）。
 // auto 为项目兼容档：encode 用空格、decode 沿用旧的宽分隔（空白/逗号/点/连字符），保证旧配方不回归。
 const A1Z26_DELIMS = {
   Auto: null,
@@ -522,7 +549,7 @@ function dnaDecode(text) {
   return out;
 }
 
-// ============ 键盘坐标（C7-P14 合并：吸收 kbdFullCoord）============
+// ============ 键盘坐标（合并含数字行坐标布局）============
 // layout=qwerty3（默认）：3 字母行 QWERTYUIOP/ASDFGHJKL/ZXCVBNM，二位连写 R+C（Q=11）。
 // layout=full4：4 行含数字行，"R.C" 点分隔（Q=2.1，1=1.1，0=1.10），列可到 10 故必须点分。
 const KBD_ROWS = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
@@ -690,14 +717,20 @@ register({
   metadataVersion: 1,
   actionKind: "cipher",
   actionVerbs: {"encode":"encrypt","decode":"decrypt"},
-  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "凯撒密码", desc: "指定位移量（encode +shift，decode -shift）；mode 可切递增/递减凯撒（第 x 字符位移 shift±x）；字符集可切仅字母位移，或 ASCII 可打印区 33-126 全字符位移（处理非字母也在动的变体题）",
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "凯撒密码", desc: "指定位移量（encode +shift，decode -shift）；mode 可切递增/递减凯撒（第 k 步位移 shift±k*step，支持自定义步长与仅字母推进）；字符集可切仅字母位移，或 ASCII 可打印区 33-126 全字符位移（处理非字母也在动的变体题）",
   params: [
-    { key: "shift", label: "位移量", type: "number", default: 3, placeholder: "1-25" },
+    { key: "shift", label: "位移量", type: "number", default: 3, placeholder: "0-25" },
     { key: "mode", label: "模式", type: "select", default: "standard",
       options: [
         { value: "standard", label: "标准（固定位移）" },
-        { value: "progInc", label: "递增凯撒（第 x 字符位移 shift+x）" },
-        { value: "progDec", label: "递减凯撒（第 x 字符位移 shift-x）" },
+        { value: "progInc", label: "递增凯撒（第 k 步位移 shift+k*step）" },
+        { value: "progDec", label: "递减凯撒（第 k 步位移 shift-k*step）" },
+      ] },
+    { key: "step", label: "递增/递减步长", type: "number", default: 1, placeholder: "非零整数，如 1、2、-2" },
+    { key: "advanceOn", label: "递增推进方式", type: "select", default: "all",
+      options: [
+        { value: "all", label: "按全部字符下标推进（兼容默认）" },
+        { value: "alpha", label: "仅字母推进（跳过数字与符号）" },
       ] },
     { key: "charset", label: "字符集", type: "select", default: "alpha",
       options: [
@@ -811,7 +844,7 @@ export {
   baconEncode, baconDecode, BACON24, BACON26, BACON24_ALPHA,
   yunyingEncode, yunyingDecode,
   railFenceEncode, railFenceDecode,
-  caesarShift, rot13, rot5, rot18, rot47, atbash,
+  caesarShift, caesarProgressive, caesarEncode, caesarDecode, rot13, rot5, rot18, rot47, atbash,
   a1z26Encode, a1z26Decode,
   scoutEncode, scoutDecode, SCOUT_VOWELS, SCOUT_AFTER,
   dnaEncode, dnaDecode, DNA_MAP, DNA_REV,

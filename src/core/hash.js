@@ -277,7 +277,7 @@ register({
   actionKind: "hash",
   actionVerbs: {"run":"hash"},
   tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "SHA-1", family: "sha", familyLabel: "SHA-1",
-  desc: "SHA-1 消息摘要（160 位，FIPS 180-4 纯 JS）；Rounds 可调（默认 80，与 CyberChef SHA1 对齐）",
+  desc: "SHA-1 消息摘要（160 位，FIPS 180-4 纯 JS）；Rounds 可调（默认 80 轮）",
   acceptsBytes: true, textTransit: true,
   params: [
     { key: "rounds", label: "轮数", labelKey: "op.sha1.param.rounds", type: "number", default: 80, placeholder: "默认 80（最小 16）" },
@@ -290,7 +290,7 @@ register({
 });
 
 register({
-  id: "sha256", cat: "hash", name: "SHA-256", family: "sha", familyLabel: "SHA-256", desc: "SHA-256 消息摘要（256 位，WebCrypto）；mode=all 时输出全部可用摘要（同 CyberChef Generate all hashes）",
+  id: "sha256", cat: "hash", name: "SHA-256", family: "sha", familyLabel: "SHA-256", desc: "SHA-256 消息摘要（256 位，WebCrypto）；mode=all 时批量输出全部可用摘要",
   metadataVersion: 1, actionKind: 'hash', actionVerbs: { run: 'hash' },
   actionModes: [{ when: { mode: 'all' }, verbs: { run: 'hashAll' } }],
   tags: ['domain:cryptography', 'purpose:digest', 'data:bytes'],

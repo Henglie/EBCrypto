@@ -34,10 +34,7 @@
 /* input 元素本身不会换行，但显式声明防 placeholder 折行异常 */
 .topbar-search-input { white-space: nowrap; }
 
-/* 紧凑宽屏（601-1200px）：版本号随文字一并收起，杜绝折行或挤压 */
-@media (min-width: 601px) and (max-width: 1200px) {
-  .update-version { display: none; }
-}
+/* 紧凑宽屏（≤860px 收成纯图标时隐藏版本号；861px+ 版本号紧贴文字下方不占额外横宽） */
 
 /* === 2. 窄屏第一档（≤860px）：按钮文字全隐藏，只留 Material Symbols 图标 === */
 /* 8 个按钮带文字在 48px 高的顶栏里 ≤860px（nav rail 60px 已生效）时必挤换行/溢出。

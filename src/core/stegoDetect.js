@@ -24,7 +24,7 @@
  * 红线：算法层零 UI 依赖（仅 import registry + 各算法模块）；零外发；件内自注册；报告无 emoji。
  */
 import { register } from "./registry.js";
-import { zwScan, confusablesScan, unicodeNormalize, whitespaceScan, bidiScan, charInspect } from "./stegoText.js";
+import { zwScan, confusablesScan, unicodeNormalize, whitespaceScan, bidiScan, charInspect, INVISIBLE_NAMES, cpLabel } from "./stegoText.js";
 import { invisibleViz } from "./invisibles.js";
 import { skeletonReport } from "./confusables.js";
 import { stegoQuickScan } from "./stegoQuickScan.js";
@@ -33,10 +33,10 @@ import { zstegRun } from "./zstegScan.js";
 
 // mode → 下拉显示名（文本 / 文件两类混排，靠后缀标注载体）
 const MODE_OPTIONS = [
-  { value: "zwScan", label: "零宽 / 不可见字符扫描（文本）" },
+  { value: "zwScan", label: "零宽 / 不可见字符扫描 + 二元自动试解（文本）" },
   { value: "confusablesScan", label: "同形异义字检测（文本）" },
   { value: "unicodeNormalize", label: "Unicode 规范化对比（文本）" },
-  { value: "normaliseUnicode", label: "Normalise Unicode（输出规范化文本，同 CyberChef）" },
+  { value: "normaliseUnicode", label: "Normalise Unicode（输出规范化文本）" },
   { value: "whitespaceScan", label: "空白字符隐写检测（文本）" },
   { value: "bidiScan", label: "双向控制符检测 / Trojan Source（文本）" },
   { value: "charInspect", label: "字符属性透视（文本）" },
@@ -44,8 +44,200 @@ const MODE_OPTIONS = [
   { value: "confusablesSkeleton", label: "同形字骨架归一化（文本）" },
   { value: "stegoQuickScan", label: "图片隐写快速结构分析（PNG/JPEG/GIF）" },
   { value: "stegdetect", label: "JPEG DCT 隐写统计检测" },
-  { value: "zstegScan", label: "LSB 全组合扫描（PNG/BMP）" },
+  { value: "zstegScan", label: "PNG/BMP 联合隐写扫描（元数据 / 尾挂 / LSB）" },
 ];
+
+const KNOWN_ZW_DELIMS = new Set([0x2060, 0xfeff, 0x200d]);
+
+function _isPrintableCodePoint(cp) {
+  if (cp === 0xfffd) return false;
+  if ((cp >= 0x20 && cp <= 0x7e) || cp === 0x09 || cp === 0x0a || cp === 0x0d) return true;
+  if (cp >= 0x4e00 && cp <= 0x9fff) return true;
+  if (cp >= 0x3000 && cp <= 0x303f) return true;
+  if (cp >= 0xff00 && cp <= 0xffef) return true;
+  if (cp >= 0x00a1 && cp <= 0x024f) return true;
+  return false;
+}
+
+function _textPrintableStats(str) {
+  const chars = [...str];
+  if (!chars.length) return { ratio: 0, asciiScore: 0 };
+  let printable = 0, asciiWord = 0;
+  for (const ch of chars) {
+    const cp = ch.codePointAt(0);
+    if (_isPrintableCodePoint(cp)) printable++;
+    if ((cp >= 0x41 && cp <= 0x5a) || (cp >= 0x61 && cp <= 0x7a) || (cp >= 0x30 && cp <= 0x39)
+      || cp === 0x20 || cp === 0x7b || cp === 0x7d || cp === 0x5f || cp === 0x2d) {
+      asciiWord++;
+    }
+  }
+  return { ratio: printable / chars.length, asciiScore: asciiWord / chars.length };
+}
+
+/**
+ * 2 符号二元零宽自动试解：
+ * 提取文本中的不可见格式字符序列，剔除首尾少量定界符（如 U+2060/U+FEFF）或
+ * 明确的低频分组分隔符；若主体恰含 2 种零宽字符且长度 >= 8，双向尝试 A=0/B=1 与
+ * A=1/B=0 按 8-bit MSB-first 打包为 UTF-8，保留可打印率 >= 75% 的明文候选。
+ */
+function autoDecodeBinaryZeroWidth(text) {
+  const s = String(text ?? "");
+  const seq = [];
+  const counts = new Map();
+  for (const ch of s) {
+    const cp = ch.codePointAt(0);
+    if (INVISIBLE_NAMES[cp]) {
+      seq.push(cp);
+      counts.set(cp, (counts.get(cp) || 0) + 1);
+    }
+  }
+  const distinctCps = [...counts.keys()];
+  if (seq.length < 8 || distinctCps.length < 2) {
+    return { totalInvisible: seq.length, distinctCps, bodyLength: 0, strippedDelimiters: [], twoSymbol: false, candidates: [] };
+  }
+
+  let body = seq;
+  const strippedDelimiters = [];
+
+  if (distinctCps.length > 2) {
+    // 1) 尝试剔除首尾少量定界符（如 U+2060/U+FEFF 或仅在首尾少量出现的符号）
+    const edgeSet = new Set();
+    for (const cp of distinctCps) {
+      const cnt = counts.get(cp) || 0;
+      const atEdge = seq[0] === cp || seq[seq.length - 1] === cp;
+      if (atEdge && (KNOWN_ZW_DELIMS.has(cp) || cnt <= 4 || cnt <= seq.length * 0.1)) {
+        edgeSet.add(cp);
+      }
+    }
+    if (edgeSet.size) {
+      let lo = 0, hi = seq.length;
+      const removed = new Map();
+      while (lo < hi && edgeSet.has(seq[lo])) {
+        removed.set(seq[lo], (removed.get(seq[lo]) || 0) + 1);
+        lo++;
+      }
+      while (hi > lo && edgeSet.has(seq[hi - 1])) {
+        removed.set(seq[hi - 1], (removed.get(seq[hi - 1]) || 0) + 1);
+        hi--;
+      }
+      const trimmed = seq.slice(lo, hi);
+      if (new Set(trimmed).size === 2) {
+        body = trimmed;
+        for (const [cp, cnt] of removed.entries()) strippedDelimiters.push({ cp, count: cnt, mode: "edge" });
+      }
+    }
+  }
+
+  if (new Set(body).size > 2) {
+    // 2) 兜底：若存在 3 种不可见字符且其中一种为常见定界/分隔符（U+2060/U+FEFF/U+200D）
+    //    且过滤它后主体恰剩 2 种字符，则剥离该定界符再试解
+    const bodyCounts = new Map();
+    for (const cp of body) bodyCounts.set(cp, (bodyCounts.get(cp) || 0) + 1);
+    const bodyKeys = [...bodyCounts.keys()];
+    if (bodyKeys.length === 3) {
+      const delimCand = bodyKeys
+        .filter((cp) => KNOWN_ZW_DELIMS.has(cp))
+        .sort((a, b) => (bodyCounts.get(a) || 0) - (bodyCounts.get(b) || 0))[0];
+      if (delimCand != null) {
+        const filtered = body.filter((cp) => cp !== delimCand);
+        if (new Set(filtered).size === 2) {
+          strippedDelimiters.push({ cp: delimCand, count: bodyCounts.get(delimCand) || 0, mode: "delim" });
+          body = filtered;
+        }
+      }
+    }
+  }
+
+  const bodyUnique = [];
+  for (const cp of body) {
+    if (!bodyUnique.includes(cp)) bodyUnique.push(cp);
+  }
+  if (bodyUnique.length !== 2 || body.length < 8) {
+    return {
+      totalInvisible: seq.length, distinctCps, bodyLength: body.length,
+      strippedDelimiters, twoSymbol: false, candidates: [],
+    };
+  }
+
+  const [symA, symB] = bodyUnique;
+  const candidates = [];
+  const pairs = [
+    [symA, symB],
+    [symB, symA],
+  ];
+  for (const [zeroCp, oneCp] of pairs) {
+    const byteLen = Math.floor(body.length / 8);
+    if (byteLen <= 0) continue;
+    const bytes = new Uint8Array(byteLen);
+    for (let i = 0; i < byteLen; i++) {
+      let v = 0;
+      for (let b = 0; b < 8; b++) {
+        v = (v << 1) | (body[i * 8 + b] === oneCp ? 1 : 0);
+      }
+      bytes[i] = v;
+    }
+    let decoded = "";
+    let validUtf8 = true;
+    try {
+      decoded = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      validUtf8 = false;
+      decoded = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+    }
+    const { ratio, asciiScore } = _textPrintableStats(decoded);
+    if (decoded.length > 0 && ratio >= 0.75) {
+      candidates.push({
+        zeroCp,
+        oneCp,
+        mapping: `${cpLabel(zeroCp)}=0, ${cpLabel(oneCp)}=1`,
+        text: decoded,
+        bytes,
+        bitLength: body.length,
+        printableRatio: ratio,
+        asciiScore,
+        validUtf8,
+      });
+    }
+  }
+
+  candidates.sort((a, b) => {
+    if (a.validUtf8 !== b.validUtf8) return a.validUtf8 ? -1 : 1;
+    if (Math.abs(b.printableRatio - a.printableRatio) > 1e-6) return b.printableRatio - a.printableRatio;
+    return b.asciiScore - a.asciiScore;
+  });
+
+  return {
+    totalInvisible: seq.length,
+    distinctCps,
+    bodyLength: body.length,
+    strippedDelimiters,
+    twoSymbol: true,
+    candidates,
+  };
+}
+
+function zwScanEnhanced(text, p = {}) {
+  const base = zwScan(text, p);
+  const auto = autoDecodeBinaryZeroWidth(text);
+  if (!auto.twoSymbol && !auto.candidates.length) return base;
+  const lines = [base, "", "--- 2 符号二元零宽自动试解 ---"];
+  if (auto.strippedDelimiters.length) {
+    const dDesc = auto.strippedDelimiters.map((d) => `${cpLabel(d.cp)} ×${d.count}`).join("、");
+    lines.push(`已剔除定界符：${dDesc}（主体 ${auto.bodyLength} 比特）`);
+  } else {
+    lines.push(`主体共 ${auto.bodyLength} 比特`);
+  }
+  if (auto.candidates.length) {
+    lines.push(`自动反解候选明文（共 ${auto.candidates.length} 组，可打印率 ≥ 75%）：`);
+    auto.candidates.forEach((c, idx) => {
+      lines.push(`  [${idx + 1}] ${c.mapping}（可打印率 ${(c.printableRatio * 100).toFixed(1)}%，${c.bytes.length} 字节${c.validUtf8 ? "" : "，含非严格 UTF-8"}）：`);
+      lines.push(`      ${c.text}`);
+    });
+  } else {
+    lines.push("（双向 8-bit UTF-8 试解可打印率均 < 75%，未生成可读候选明文）");
+  }
+  return lines.join("\n");
+}
 
 // ============================================================
 // run 主入口：按 mode 分派到原实现（逐字节同输出）
@@ -64,7 +256,7 @@ function stegoDetectRun(text, p = {}) {
  // 否则下游 `rawBytes.length` 为 undefined（ArrayBuffer）或长度 0（DataView）会退回文本层。
   const rawBytes = rawBytesOf(p) ?? undefined;
   switch (mode) {
-    case "zwScan": return zwScan(text, {});
+    case "zwScan": return zwScanEnhanced(text, {});
     case "confusablesScan": return confusablesScan(text, {});
     case "unicodeNormalize": return unicodeNormalize(text, { form: p.form });
     case "normaliseUnicode": {
@@ -99,7 +291,7 @@ register({
   id: "stegoDetect",
   cat: "data",
   name: "隐写检测（文本 / 文件）",
-  desc: "统一隐写检测入口，mode 细分 11 种分析：文本侧零宽/不可见字符扫描、同形异义字、Unicode 规范化、空白隐写、双向控制符（Trojan Source）、字符属性透视、不可见字符可视化；文件侧 PNG/JPEG/GIF 结构快速分析、JPEG DCT 卡方检测、PNG/BMP LSB 全组合扫描。只分析不改写载体，纯前端零外发。",
+  desc: "统一隐写检测入口，mode 细分 12 种分析：文本侧零宽/不可见字符扫描（含 2 符号二元自动反解）、同形异义字、Unicode 规范化、空白隐写、双向控制符（Trojan Source）、字符属性透视、不可见字符可视化；文件侧 PNG/JPEG/GIF 结构快速分析、JPEG DCT 卡方检测、PNG/BMP 元数据+尾挂+LSB 联合扫描。只分析不改写载体，纯前端零外发。",
   acceptsBytes: true,
   params: [
     { key: "mode", label: "检测模式", type: "select", default: "zwScan", options: MODE_OPTIONS },
@@ -141,4 +333,4 @@ register({
   run: stegoDetectRun,
 });
 
-export { stegoDetectRun, MODE_OPTIONS };
+export { stegoDetectRun, MODE_OPTIONS, autoDecodeBinaryZeroWidth, zwScanEnhanced };

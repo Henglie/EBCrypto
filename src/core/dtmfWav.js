@@ -12,6 +12,7 @@
  * 与 audiostego.js 的 dtmfDecode(仅解码 run) 区别：本 op 双向，opId 独立。
  */
 import { register } from "./registry.js";
+import { isWavBytes, ensureWavBytes } from "./audioDecodeHelper.js";
 
 const ROW = [697, 770, 852, 941];
 const COL = [1209, 1336, 1477, 1633];
@@ -234,6 +235,9 @@ function dtmfDecode(text, p) {
   const wavBytes = (p && p.rawBytes && p.rawBytes.length)
     ? (p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes))
     : toBytes(text);
+  if (!isWavBytes(wavBytes) && (typeof globalThis.AudioContext === "function" || typeof globalThis.webkitAudioContext === "function" || typeof globalThis.OfflineAudioContext === "function")) {
+    return ensureWavBytes(wavBytes).then((decodedWav) => dtmfDecode("", { ...(p || {}), rawBytes: decodedWav }));
+  }
   const { sig, sampleRate } = parseWavPcm(wavBytes);
   const sr = sampleRate;
   if (sr <= 0) throw new Error("DTMF 解码: 采样率非法");

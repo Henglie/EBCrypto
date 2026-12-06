@@ -966,7 +966,7 @@ register({
       options: [
         { value: "gray", label: "灰度（256 级）" },
         { value: "binary", label: "二值（黑白，配阈值）" },
-        { value: "sepia", label: "Sepia（棕褐色，同 CyberChef Image Filter）" },
+        { value: "sepia", label: "Sepia（棕褐色滤镜）" },
       ],
     },
     { key: "threshold", label: "二值化阈值（0-255，仅 binary 生效）", type: "number", default: 128 },
@@ -997,7 +997,7 @@ register({
   tags: ["domain:analysis","data:image"], cat: "image", name: "图片毛玻璃",
   desc: "盒模糊（box blur）：水平+垂直两遍分离卷积近似高斯，边缘窗口按实际像素收缩平均，半径 1-20。观察低频结构/压掉高频隐写痕迹时用",
   params: [
-    { key: "type", label: "Type（同 CyberChef）", type: "select", default: "Fast", options: [
+    { key: "type", label: "模糊核类型（Type）", type: "select", default: "Fast", options: [
       { value: "Fast", label: "Fast（盒模糊，项目旧行为）" },
       { value: "Gaussian", label: "Gaussian（真高斯核）" },
     ] },

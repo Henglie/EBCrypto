@@ -544,7 +544,7 @@ html .nv-workbench .param-editor:not(.param-editor-headed) :is(.param-editor-btn
 @supports not (-webkit-text-security: disc) {
   .exp-textarea.is-masked { color: transparent; caret-color: var(--on-surface); text-shadow: 0 0 0 var(--on-surface); }
 }
-@media (prefers-reduced-motion: reduce) { .param-editor, .param-editor button, .param-head-tools button { transition: none; } }
+html.reduce-motion :is(.param-editor, .param-editor button, .param-head-tools button) { transition: none; }
 html.reduce-motion :is(.param-editor, .param-editor button, .param-head-tools button),
 html:not(.spring-motion) :is(.param-editor, .param-editor button, .param-head-tools button) { transition: none; }
 .act-btn.fav-btn { flex: 0 0 36px; width: 36px; height: 36px; min-width: 36px; min-height: 36px; max-width: 36px; max-height: 36px; padding: 0; border-radius: var(--r-md); margin-inline-start: auto; justify-content: center; background: transparent; }
@@ -734,8 +734,8 @@ html:not(.spring-motion) :is(.param-editor, .param-editor button, .param-head-to
 
 /* ---- 方向指示 ---- */
 .dir-seg { display: inline-flex; background: var(--surface-2); border-radius: var(--r-md); padding: 3px; margin-bottom: var(--sp-3); }
-.dir-seg button { height: 32px; padding: 0 var(--sp-4); border-radius: var(--r-sm); font-size: var(--fs-sm); color: var(--on-surface-var); transition: all var(--dur-short) var(--ease); }
-.dir-seg button.on { background: var(--primary); color: var(--on-primary); font-weight: 600; }
+.dir-seg button { height: 32px; padding: 0 var(--sp-4); border-radius: var(--r-sm); font-size: var(--fs-sm); font-weight: 500; color: var(--on-surface-var); transition: color calc(190ms * var(--motion-scale, 1)) var(--tg-ease, var(--ease)), background-color calc(120ms * var(--motion-scale, 1)) var(--tg-ease, var(--ease)); }
+.dir-seg:not(.m3-segmented) button.on { background: var(--primary); color: var(--on-primary); font-weight: 500; }
 
 /* 族滑块：多档位（CRC 10 档 / RSA 攻击 13 档等）改单行横向滚动，
    不再溢出屏幕或与参数区穿模；覆盖窄屏 .dir-seg 的 wrap 规则（更高特异性）。 */

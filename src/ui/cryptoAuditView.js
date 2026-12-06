@@ -1050,7 +1050,7 @@ function ensureStyles() {
 .audit-preset-pill.active {
   background: var(--primary-container, rgba(168, 68, 56, 0.22));
   color: var(--on-primary-container, inherit);
-  font-weight: 600;
+  font-weight: 500;
 }
 .audit-preset-pill.active:hover {
   background: var(--primary-container, rgba(168, 68, 56, 0.22));

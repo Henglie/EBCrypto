@@ -1389,7 +1389,7 @@ const TEXT_UTILS_OPS = [
     actionKind: "transform",
     actionVerbs: {"run":"convert"},
     tags: ["domain:text","purpose:formatting","data:text"], cat: "textProcessing", sourceFile: SRC,
-    name: "HTML 转文本 (HTML To Text)", desc: "把 HTML 输出转为纯字符串（CyberChef 中为类型转换，语义等价于恒等）",
+    name: "HTML 转文本 (HTML To Text)", desc: "把 HTML 输出转为纯字符串（类型转换，语义等价于恒等）",
     params: [],
     run: htmlToText,
   },

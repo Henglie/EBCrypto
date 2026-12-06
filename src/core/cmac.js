@@ -131,7 +131,7 @@ function cmacGeneric(encBlock, msg, rb) {
 /** AES-CMAC（RFC 4493）。key 16/24/32 字节。 */
 export function aesCmacBytes(key, msg) {
   if (key.length !== 16 && key.length !== 24 && key.length !== 32) {
-    throw new Error(`AES-CMAC 密钥须为 16/24/32 字节（AES-128/192/256，同 CyberChef CMAC AES），当前 ${key.length} 字节`);
+    throw new Error(`AES-CMAC 密钥须为 16/24/32 字节（AES-128/192/256），当前 ${key.length} 字节`);
   }
   const { encBlock } = makeAes(key);
   return cmacGeneric(encBlock, msg, 0x87);

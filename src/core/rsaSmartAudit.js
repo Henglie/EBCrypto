@@ -26,6 +26,8 @@ import {
   dpLeakFactor,
   dpDqLeak,
   coppersmithStereotyped,
+  coppersmithFactorPCore,
+  coppersmithShortPadCore,
 } from "./rsatoolExt.js";
 import { batchGcdAttack } from "./rsaBatchGcd.js";
 import { hastadAttack } from "./rsaHastad.js";
@@ -157,6 +159,29 @@ function buildPlaintextEntry(groupIndex, mBigInt) {
     }
   }
 
+  // Fallback for binary-padded plaintexts (e.g., short-pad or custom framing): scan printable ASCII runs for flags
+  if (flags.length === 0) {
+    let cur = "";
+    for (let i = 0; i < bytes.length; i++) {
+      const b = bytes[i];
+      if (b >= 0x20 && b <= 0x7e) {
+        cur += String.fromCharCode(b);
+      } else {
+        if (cur.length >= 6) {
+          for (const fl of extractFlagsFromText(cur)) {
+            if (!flagSeen.has(fl)) { flagSeen.add(fl); flags.push(fl); }
+          }
+        }
+        cur = "";
+      }
+    }
+    if (cur.length >= 6) {
+      for (const fl of extractFlagsFromText(cur)) {
+        if (!flagSeen.has(fl)) { flagSeen.add(fl); flags.push(fl); }
+      }
+    }
+  }
+
   const out = { groupIndex, mBigInt, mHex, flags };
   if (utf8 !== undefined) out.utf8 = utf8;
   if (ascii !== undefined) out.ascii = ascii;
@@ -216,17 +241,58 @@ function normalizeAuditInput(input) {
       };
     }
     // Plain object { n, e, c, ... } or { groups: [...] }
+    const OBJ_KEY_ALIAS = {
+      p_high: "pHigh", phigh: "pHigh", p_msb: "pHigh", pmsb: "pHigh",
+      p_low: "pLow", plow: "pLow", p_lsb: "pLow", plsb: "pLow",
+      unknown_low_bits: "unknownBits", unknownlowbits: "unknownBits",
+      unknown_high_bits: "unknownBits", unknownhighbits: "unknownBits",
+      unknown_bits: "unknownBits", unknownbits: "unknownBits",
+      low_bits: "unknownBits", lowbits: "unknownBits",
+      high_bits: "unknownBits", highbits: "unknownBits",
+      k_bits: "unknownBits", kbits: "unknownBits",
+      p_bits: "pBits", pbits: "pBits",
+      unknown_bytes: "unknownBytes", unknownbytes: "unknownBytes",
+      pad_bits: "padBits", padbits: "padBits",
+      delta_shift_bits: "deltaShiftBits", deltashiftbits: "deltaShiftBits", delta_bits: "deltaShiftBits",
+      delta_base: "deltaBase", deltabase: "deltaBase", d0: "deltaBase",
+      known_prefix: "knownPrefix", known_suffix: "knownSuffix",
+      counters: "counter", offsets: "counter", offset: "counter",
+      delta: "b", diff: "b",
+    };
+    const NUM_KEYS = new Set(["unknownBytes", "unknownBits", "pBits", "beta", "padBits", "deltaShiftBits"]);
     const vars = {};
-    for (const [k, v] of Object.entries(input)) {
-      if (k === "groups" || k === "text") continue;
+    const numberedC = [];
+    let counterList = null;
+    for (const [rawK, v] of Object.entries(input)) {
+      if (rawK === "groups" || rawK === "text") continue;
       if (v === undefined || v === null) continue;
       if (typeof v === "string" && !v.trim()) continue;
+      const k = OBJ_KEY_ALIAS[rawK.toLowerCase()] || rawK;
+      if ((k === "counter" || /^counter\d+$/i.test(rawK)) && Array.isArray(v)) {
+        const arr = v.map(toBigOpt).filter((x) => x !== undefined);
+        if (arr.length) counterList = arr;
+        continue;
+      }
+      if ((rawK === "cs" || rawK === "ciphers" || rawK === "c_list") && Array.isArray(v)) {
+        v.forEach((item, idx) => {
+          const bi = toBigOpt(item);
+          if (bi !== undefined) numberedC.push({ idx, c: bi });
+        });
+        continue;
+      }
+      const cm = /^c(?:_?\d+)?_(\d+)$/i.exec(rawK) || /^c(\d+)$/i.exec(rawK);
+      if (cm) {
+        const bi = toBigOpt(v);
+        if (bi !== undefined) numberedC.push({ idx: Number(cm[1]), c: bi });
+        continue;
+      }
       if (typeof v === "bigint") vars[k] = v;
       else if (["knownPrefix", "knownSuffix", "hint"].includes(k)) {
         if (k === "hint") vars[k] = toBigOpt(v) ?? v;
         else vars[k] = v;
-      } else if (["unknownBytes", "unknownBits", "pBits", "beta"].includes(k)) {
-        vars[k] = Number(v);
+      } else if (NUM_KEYS.has(k)) {
+        const num = Number(v);
+        if (Number.isFinite(num)) vars[k] = num;
       } else if (k === "factors" && Array.isArray(v)) {
         vars.factors = v.map(toBigOpt).filter((x) => x !== undefined);
       } else {
@@ -234,23 +300,51 @@ function normalizeAuditInput(input) {
         if (bi !== undefined) vars[k] = bi;
       }
     }
-    const groups = Array.isArray(input.groups)
-      ? input.groups.map((g, idx) => ({
-          index: idx,
-          source: `input:${idx}`,
-          n: toBigOpt(g.n) ?? vars.n,
-          e: toBigOpt(g.e) ?? vars.e,
-          c: toBigOpt(g.c),
-          p: toBigOpt(g.p) ?? vars.p,
-          q: toBigOpt(g.q) ?? vars.q,
-          d: toBigOpt(g.d) ?? vars.d,
-          phi: toBigOpt(g.phi) ?? vars.phi,
-          dp: toBigOpt(g.dp) ?? vars.dp,
-          dq: toBigOpt(g.dq) ?? vars.dq,
-          b: toBigOpt(g.b) ?? vars.b,
-          a: toBigOpt(g.a) ?? vars.a,
-        }))
-      : [{ index: 0, source: "input:0", ...vars }];
+    if (vars.unknownBits === undefined && typeof vars.k === "bigint" && vars.k > 0n && vars.k <= 512n && (vars.pHigh !== undefined || vars.pLow !== undefined)) {
+      vars.unknownBits = Number(vars.k);
+    }
+    if (counterList && counterList.length >= 2 && vars.b === undefined) {
+      vars.a = vars.a ?? 1n;
+      vars.b = counterList[1] - counterList[0];
+    }
+
+    let groups;
+    if (Array.isArray(input.groups)) {
+      groups = input.groups.map((g, idx) => ({
+        index: idx,
+        source: `input:${idx}`,
+        n: toBigOpt(g.n) ?? vars.n,
+        e: toBigOpt(g.e) ?? vars.e,
+        c: toBigOpt(g.c),
+        p: toBigOpt(g.p) ?? vars.p,
+        q: toBigOpt(g.q) ?? vars.q,
+        d: toBigOpt(g.d) ?? vars.d,
+        phi: toBigOpt(g.phi) ?? vars.phi,
+        dp: toBigOpt(g.dp) ?? vars.dp,
+        dq: toBigOpt(g.dq) ?? vars.dq,
+        b: toBigOpt(g.b) ?? vars.b,
+        a: toBigOpt(g.a) ?? vars.a,
+        ...(g.counter !== undefined ? { counter: toBigOpt(g.counter) } : {}),
+      }));
+    } else if (numberedC.length >= 2 || (vars.c !== undefined && numberedC.length >= 1)) {
+      numberedC.sort((a, b) => a.idx - b.idx);
+      const cItems = vars.c !== undefined ? [vars.c, ...numberedC.map((x) => x.c)] : numberedC.map((x) => x.c);
+      groups = cItems.map((cVal, idx) => {
+        const g = { index: idx, source: `input:${idx}`, ...vars, c: cVal };
+        if (counterList && idx < counterList.length) {
+          g.counter = counterList[idx];
+          if (idx > 0) {
+            g.a = 1n;
+            g.b = counterList[idx] - counterList[idx - 1];
+          }
+        }
+        return g;
+      });
+    } else {
+      const single = { index: 0, source: "input:0", ...vars };
+      if (single.c === undefined && numberedC.length === 1) single.c = numberedC[0].c;
+      groups = [single];
+    }
     return { ok: true, vars, rawVars: {}, groups, pemKeys: [], warnings: [], errors: [] };
   }
   return {
@@ -952,11 +1046,13 @@ const ATTACK_CATALOG = [
   { id: "dp_dq_leak", nameZh: "dp/dq CRT 私钥碎片泄露攻击", nameEn: "dp / dq CRT Exponent Leak", basePriority: 92 },
   { id: "common_modulus", nameZh: "共模攻击与广义小 gcd 共模开根", nameEn: "Common Modulus & Small-GCD Attack", basePriority: 90 },
   { id: "hastad_broadcast", nameZh: "Håstad 低指数广播攻击", nameEn: "Håstad Broadcast Attack", basePriority: 88 },
+  { id: "linear_pad_diff", nameZh: "e=3 连续线性填充差分攻击", nameEn: "e=3 Linear-Padding Finite-Difference Attack", basePriority: 87 },
   { id: "franklin_reiter", nameZh: "Franklin-Reiter 相关消息多项式 GCD", nameEn: "Franklin-Reiter Related-Message Attack", basePriority: 86 },
   { id: "small_e", nameZh: "小公钥指数 e 开根攻击", nameEn: "Small Public Exponent Root Attack", basePriority: 84 },
   { id: "prime_power_gcd_phi", nameZh: "素数幂模数 (p^k) 与小 gcd(e, φ) 求解", nameEn: "Prime-Power (n=p^k) & Small gcd(e, φ) Solver", basePriority: 82 },
   { id: "wiener", nameZh: "Wiener 连分数小私钥攻击", nameEn: "Wiener Continued-Fraction Attack", basePriority: 78 },
   { id: "coppersmith_partial_p", nameZh: "Coppersmith 部分 p (MSB/LSB) 格分解", nameEn: "Coppersmith Partial-p (MSB/LSB) Attack", basePriority: 74 },
+  { id: "coppersmith_short_pad", nameZh: "Coppersmith Short Pad 短填充结式格攻击", nameEn: "Coppersmith Short-Pad Resultant Lattice Attack", basePriority: 73 },
   { id: "coppersmith_stereotyped", nameZh: "Coppersmith 已知前后缀小根攻击", nameEn: "Coppersmith Stereotyped Message Attack", basePriority: 72 },
   { id: "fermat", nameZh: "Fermat 相近素数分解", nameEn: "Fermat Close-Primes Factorization", basePriority: 65 },
   { id: "pollard_pm1", nameZh: "Pollard p-1 光滑素因子分解", nameEn: "Pollard p-1 Smooth Factorization", basePriority: 60 },
@@ -1153,6 +1249,27 @@ export function recommendRsaAttacks(input) {
     hastadHighHit ? [] : ["e ciphertexts (n_i, c_i)"]
   );
 
+  // 6b. linear_pad_diff (e=3 with >= 3 same-modulus ciphertexts and linear/counter offsets)
+  let lpdHigh = false;
+  let lpdReady = false;
+  for (const list of sameNMap.values()) {
+    const e3List = list.filter((g) => g.e === 3n && g.c !== undefined);
+    if (e3List.length >= 3) {
+      if (e3List.some((g) => g.counter !== undefined || g.b !== undefined) || vars.b !== undefined) {
+        lpdHigh = true;
+      } else {
+        lpdReady = true;
+      }
+    }
+  }
+  pushRec(
+    byId.linear_pad_diff,
+    lpdHigh ? "high_hit" : lpdReady ? "ready" : "missing_param",
+    byId.linear_pad_diff.basePriority,
+    lpdHigh ? "3+ same-modulus e=3 ciphertexts with linear/counter offsets detected; direct 2nd-order finite-difference recovery ready." : lpdReady ? "3+ same-modulus e=3 ciphertexts detected; can probe unit/equal-step linear padding." : "Requires 3 same-modulus e=3 ciphertexts with linear counter offsets.",
+    (lpdHigh || lpdReady) ? [] : ["n", "e=3", "c1", "c2", "c3"]
+  );
+
   // 7. franklin_reiter
   let frHigh = false;
   let frMissing = false;
@@ -1211,6 +1328,25 @@ export function recommendRsaAttacks(input) {
     byId.coppersmith_partial_p.basePriority,
     hasPartialP ? "Partial bits of prime factor p (MSB/LSB/hint) detected; Howgrave-Graham + LLL applicable." : "Requires n and partial p bits (pHigh / pLow / hint).",
     hasPartialP ? [] : ["n", "pHigh or pLow"]
+  );
+
+  // 11b. coppersmith_short_pad
+  let spPairCount = 0;
+  for (const list of sameNMap.values()) {
+    const e3List = list.filter((g) => g.e === 3n && g.c !== undefined);
+    if (e3List.length >= 2) spPairCount++;
+  }
+  const hasSpHints = vars.padBits !== undefined || vars.deltaShiftBits !== undefined || vars.deltaBase !== undefined;
+  pushRec(
+    byId.coppersmith_short_pad,
+    (spPairCount > 0 && hasSpHints) ? "high_hit" : spPairCount > 0 ? "ready" : "missing_param",
+    (spPairCount > 0 && hasSpHints) ? 85 : byId.coppersmith_short_pad.basePriority,
+    (spPairCount > 0 && hasSpHints)
+      ? "Same-modulus e=3 ciphertext pair with short-pad bounds detected; 9-deg resultant + BigFloat LLL + Franklin-Reiter ready."
+      : spPairCount > 0
+        ? "Same-modulus e=3 ciphertext pair detected; Short Pad resultant lattice attack applicable if plaintext difference is small."
+        : "Requires two same-modulus e=3 ciphertexts with small unknown pad difference.",
+    spPairCount > 0 ? [] : ["n", "e=3", "c1", "c2"]
   );
 
   // 12. coppersmith_stereotyped
@@ -1734,6 +1870,125 @@ export function analyzeRsaWeaknesses(input, opts = {}) {
       continue;
     }
 
+    if (id === "linear_pad_diff") {
+      const byN = new Map();
+      for (const g of groups) {
+        if (g.n === undefined || g.e !== 3n || g.c === undefined) continue;
+        const k = g.n.toString();
+        if (!byN.has(k)) byN.set(k, []);
+        byN.get(k).push(g);
+      }
+      let applicable = false;
+      let hit = false;
+      const usedIdx = [];
+      let reason = "Requires 3 same-modulus e=3 ciphertexts with linear/counter padding.";
+
+      for (const list of byN.values()) {
+        if (list.length < 3) continue;
+        const n = list[0].n;
+        applicable = true;
+
+        // Case A: Explicit counter values on >= 3 ciphertexts (supports arbitrary 3 distinct offsets)
+        const withCounter = list.filter((g) => g.counter !== undefined);
+        const uniqCounter = [];
+        const seenCounter = new Set();
+        for (const g of withCounter) {
+          const ck = g.counter.toString();
+          if (!seenCounter.has(ck)) {
+            seenCounter.add(ck);
+            uniqCounter.push(g);
+          }
+        }
+        let solvedN = false;
+        if (uniqCounter.length >= 3) {
+          const [g0, g1, g2] = uniqCounter;
+          const d0 = g0.counter;
+          const d1 = g1.counter;
+          const d2 = g2.counter;
+          const diff01 = modNorm(d1 - d0, n);
+          const diff12 = modNorm(d2 - d1, n);
+          const diff02 = modNorm(d2 - d0, n);
+          const inv01 = tryModInv(diff01, n);
+          const inv12 = tryModInv(diff12, n);
+          const inv02 = tryModInv(diff02, n);
+          const inv3 = tryModInv(3n, n);
+          const badInv = [inv01, inv12, inv02, inv3].find((r) => !r.ok);
+          if (badInv) {
+            if (badInv.gcd > 1n && badInv.gcd < n) {
+              decryptGroupsForN(n, { p: badInv.gcd, q: n / badInv.gcd }, checkStop);
+              usedIdx.push(g0.index, g1.index, g2.index);
+              hit = true;
+              solvedN = true;
+              reason = "Denominator non-invertibility during linear-pad divided difference factored modulus n.";
+            }
+          } else {
+            const q01 = modNorm(modNorm(g1.c - g0.c, n) * inv01.inv, n);
+            const q12 = modNorm(modNorm(g2.c - g1.c, n) * inv12.inv, n);
+            const t = modNorm(modNorm(q12 - q01, n) * inv02.inv, n);
+            const mCand = modNorm(modNorm(t - (d0 + d1 + d2), n) * inv3.inv, n);
+            const ok3 = [g0, g1, g2].every((g) => powMod(mCand + g.counter, 3n, n) === modNorm(g.c, n));
+            if (ok3) {
+              for (const g of list) {
+                if (g.counter !== undefined && powMod(mCand + g.counter, 3n, n) === modNorm(g.c, n)) {
+                  recordPlaintext(g.index, mCand);
+                  usedIdx.push(g.index);
+                }
+              }
+              hit = true;
+              solvedN = true;
+              reason = `2nd-order finite difference over 3 counter-padded e=3 ciphertexts recovered pure M (counter subtracted & verified).`;
+            }
+          }
+        }
+
+        // Case B: Equal-step finite difference without explicit counter values: M+d1 = (c0 - 2*c1 + c2) * (6*Delta^2)^-1 mod n
+        if (!solvedN) {
+          const [g0, g1, g2] = list;
+          const stepCands = [];
+          for (const cand of [g1.b, g2.b, vars.b, 1n]) {
+            if (typeof cand === "bigint" && cand !== 0n && !stepCands.includes(cand)) {
+              stepCands.push(cand);
+            }
+          }
+          for (const delta of stepCands) {
+            const denom = modNorm(6n * delta * delta, n);
+            const invDen = tryModInv(denom, n);
+            if (!invDen.ok) {
+              if (invDen.gcd > 1n && invDen.gcd < n) {
+                decryptGroupsForN(n, { p: invDen.gcd, q: n / invDen.gcd }, checkStop);
+                usedIdx.push(g0.index, g1.index, g2.index);
+                hit = true;
+                solvedN = true;
+                reason = "Non-invertible 6*Δ^2 factored modulus n.";
+                break;
+              }
+              continue;
+            }
+            const num = modNorm(g0.c - 2n * g1.c + g2.c, n);
+            const yMid = modNorm(num * invDen.inv, n);
+            const m0 = modNorm(yMid - delta, n);
+            const m2 = modNorm(yMid + delta, n);
+            if (
+              powMod(m0, 3n, n) === modNorm(g0.c, n) &&
+              powMod(yMid, 3n, n) === modNorm(g1.c, n) &&
+              powMod(m2, 3n, n) === modNorm(g2.c, n)
+            ) {
+              recordPlaintext(g0.index, m0);
+              recordPlaintext(g1.index, yMid);
+              recordPlaintext(g2.index, m2);
+              usedIdx.push(g0.index, g1.index, g2.index);
+              hit = true;
+              solvedN = true;
+              reason = `Equal-step (Δ=${delta}) 2nd-order finite difference over 3 e=3 ciphertexts recovered and verified plaintexts.`;
+              break;
+            }
+          }
+        }
+      }
+      pushDiag(meta, [...new Set(usedIdx)], hit ? "verified_recovered" : applicable ? "not_found_in_budget" : "not_applicable", reason, stepT0);
+      continue;
+    }
+
     if (id === "franklin_reiter") {
       const byN = new Map();
       for (const g of groups) {
@@ -1757,7 +2012,9 @@ export function analyzeRsaWeaknesses(input, opts = {}) {
             const g2 = list[j];
             if (g1.e > 31n || g2.e > 31n || g1.e < 2n || g2.e < 2n) continue;
             const a = g2.a ?? g1.a ?? aDefault;
-            const b = g2.b ?? g1.b ?? bDefault;
+            const b = (g1.counter !== undefined && g2.counter !== undefined)
+              ? (g2.counter - g1.counter)
+              : (g2.b ?? g1.b ?? bDefault);
             if (b === undefined || a % g1.n === 0n) continue;
             applicable = true;
 
@@ -1776,8 +2033,14 @@ export function analyzeRsaWeaknesses(input, opts = {}) {
               } else {
                 const mFirst = swapped ? res.m2 : res.m1;
                 const mSecond = swapped ? res.m1 : res.m2;
-                recordPlaintext(g1.index, mFirst);
-                recordPlaintext(g2.index, mSecond);
+                if (g1.counter !== undefined && g2.counter !== undefined && mFirst >= g1.counter) {
+                  const pureM = modNorm(mFirst - g1.counter, g1.n);
+                  recordPlaintext(g1.index, pureM);
+                  recordPlaintext(g2.index, pureM);
+                } else {
+                  recordPlaintext(g1.index, mFirst);
+                  recordPlaintext(g2.index, mSecond);
+                }
                 usedIdx.push(g1.index, g2.index);
                 hit = true;
                 reason = `Franklin-Reiter polynomial GCD over Z_n[x] recovered and verified m1, m2.`;
@@ -1801,8 +2064,9 @@ export function analyzeRsaWeaknesses(input, opts = {}) {
         // Exact integer root first (reuses smallEAttack(c, e, 0n) or bounded)
         let m = smallEAttack(g.c, g.e, 0n);
         if (m === null && g.n && g.e <= 19n) {
+          const wrapBudgetMs = Math.min(450, Math.max(120, maxMs * 0.15));
           for (let k = 1n; k <= 20000n; k++) {
-            if ((Number(k) & 255) === 0 && checkStop()) break;
+            if ((Number(k) & 127) === 0 && (checkStop() || (performance.now() - stepT0 > wrapBudgetMs))) break;
             const cand = g.c + k * g.n;
             const r = iroot(cand, g.e);
             if (r ** g.e === cand) {
@@ -1948,88 +2212,126 @@ export function analyzeRsaWeaknesses(input, opts = {}) {
         const nBits = bitLenOf(n);
         const pBitsEst = vars.pBits || Math.ceil(nBits / 2);
         const beta = typeof vars.beta === "number" ? vars.beta : 0.49;
-        const dimCap = 16;
 
-        // Candidate reconstructions of (A, X, reconstructP)
-        const attempts = [];
-        if (vars.pHigh !== undefined && typeof vars.pHigh === "bigint") {
-          const ph = vars.pHigh;
-          const phBits = bitLenOf(ph);
-          if (vars.unknownBits !== undefined) {
-            const uBits = Number(vars.unknownBits);
-            const X = 1n << BigInt(Math.max(1, uBits));
-            const pKnown = phBits < pBitsEst - 8 ? (ph << BigInt(uBits)) : ph;
-            attempts.push({ A: pKnown, X, reconstructP: (x) => pKnown + x });
-          } else if (phBits >= Math.floor(nBits * 0.4)) {
-            // Aligned pHigh: infer unknown low bits from trailing zeros or half-of-p cap
-            let tz = 0;
-            let tmp = ph;
-            while (tmp > 0n && (tmp & 1n) === 0n) { tz++; tmp >>= 1n; }
-            const uGuess = tz >= 8 ? tz : Math.max(8, Math.floor(pBitsEst * 0.4));
-            attempts.push({ A: ph, X: 1n << BigInt(uGuess), reconstructP: (x) => ph + x });
-          } else {
-            // Shifted p >> k: try k around pBitsEst - phBits
-            const kBase = Math.max(1, pBitsEst - phBits);
-            for (const dk of [0, -1, 1]) {
-              const k = kBase + dk;
-              if (k > 0 && k < pBitsEst) {
-                const pKnown = ph << BigInt(k);
-                attempts.push({ A: pKnown, X: 1n << BigInt(k), reconstructP: (x) => pKnown + x });
-              }
-            }
-          }
-        }
-
-        if (vars.pLow !== undefined && typeof vars.pLow === "bigint") {
-          const pl = vars.pLow;
-          const kCandidates = new Set();
-          if (vars.unknownBits !== undefined) {
-            kCandidates.add(Math.max(1, pBitsEst - Number(vars.unknownBits)));
-          }
-          const rawPl = rawVars.pLow || rawVars.p_low || rawVars.pLsb || rawVars.p_lsb || "";
-          const hexM = /^(?:0x)?([0-9a-fA-F_]+)$/.exec(String(rawPl).replace(/['"\s]/g, ""));
-          if (hexM && /^0x/i.test(String(rawPl).trim())) {
-            kCandidates.add(hexM[1].replace(/_/g, "").length * 4);
-          }
-          kCandidates.add(bitLenOf(pl));
-          kCandidates.add(Math.ceil(bitLenOf(pl) / 8) * 8);
-          for (const kBits of kCandidates) {
-            if (kBits <= 0 || kBits >= pBitsEst) continue;
-            const K = 1n << BigInt(kBits);
-            const invRes = tryModInv(K, n);
-            if (!invRes.ok) continue;
-            const A = modNorm(pl * invRes.inv, n);
-            const X = 1n << BigInt(Math.max(1, pBitsEst - kBits + 1));
-            attempts.push({ A, X, reconstructP: (x) => pl + K * x });
-          }
-        }
-
-        if (!attempts.length && typeof vars.hint === "bigint" && vars.hint > 1n) {
-          const h = vars.hint;
-          const hBits = bitLenOf(h);
-          if (hBits >= Math.floor(nBits * 0.25) && hBits < pBitsEst - 4) {
-            const k = pBitsEst - hBits;
-            const pKnown = h << BigInt(k);
-            attempts.push({ A: pKnown, X: 1n << BigInt(k), reconstructP: (x) => pKnown + x });
-          }
-        }
-
-        if (!attempts.length) continue;
+        const hasHigh = vars.pHigh !== undefined && typeof vars.pHigh === "bigint";
+        const hasLow = vars.pLow !== undefined && typeof vars.pLow === "bigint";
+        const hasHint = !hasHigh && !hasLow && typeof vars.hint === "bigint" && vars.hint > 1n;
+        if (!hasHigh && !hasLow && !hasHint) continue;
         applicable = true;
 
-        for (const att of attempts) {
-          if (checkStop()) break;
-          const res = coppersmithPartialPRun(n, att.A, att.X, beta, dimCap, att.reconstructP, checkStop);
-          if (res && res.p * res.q === n) {
+        const remMs = Math.max(500, deadline - performance.now());
+        if (hasHigh || hasLow) {
+          let uBits = vars.unknownBits !== undefined ? Number(vars.unknownBits) : undefined;
+          if (uBits === undefined && hasLow) {
+            const rawPl = rawVars.pLow || rawVars.p_low || rawVars.pLsb || rawVars.p_lsb || "";
+            const hexM = /^(?:0x)?([0-9a-fA-F_]+)$/.exec(String(rawPl).replace(/['"\s]/g, ""));
+            if (hexM && /^0x/i.test(String(rawPl).trim())) {
+              const knownL = hexM[1].replace(/_/g, "").length * 4;
+              if (knownL > 0 && knownL < pBitsEst) uBits = pBitsEst - knownL;
+            }
+          }
+          const res = coppersmithFactorPCore(n, {
+            pHigh: hasHigh ? vars.pHigh : null,
+            pLow: hasLow ? vars.pLow : null,
+            unknownBits: uBits,
+            pBits: pBitsEst,
+            beta,
+            dimCap: 20,
+            maxMs: remMs,
+            checkAbort: checkStop,
+          });
+          if (res.ok && res.p * res.q === n) {
             decryptGroupsForN(n, { p: res.p, q: res.q }, checkStop);
             usedIdx.push(g.index);
             hit = true;
-            reason = `Coppersmith Partial-p (dim ${res.dims}) factored n cleanly.`;
-            break;
+            reason = `Coppersmith Partial-p (${res.modeTag}, dim ${res.dims}) factored n cleanly in ${res.elapsedMs} ms.`;
+            continue;
+          }
+        }
+
+        if (!hit && hasHint && !checkStop()) {
+          const h = vars.hint;
+          const hBits = bitLenOf(h);
+          if (hBits >= Math.floor(nBits * 0.25) && hBits < pBitsEst - 2) {
+            const res = coppersmithFactorPCore(n, {
+              pHigh: h,
+              pBits: pBitsEst,
+              beta,
+              dimCap: 20,
+              maxMs: Math.max(500, deadline - performance.now()),
+              checkAbort: checkStop,
+            });
+            if (res.ok && res.p * res.q === n) {
+              decryptGroupsForN(n, { p: res.p, q: res.q }, checkStop);
+              usedIdx.push(g.index);
+              hit = true;
+              reason = `Coppersmith Partial-p hint (${res.modeTag}, dim ${res.dims}) factored n cleanly.`;
+            }
           }
         }
       }
       pushDiag(meta, usedIdx, hit ? "verified_recovered" : isAborted() ? "cancelled" : applicable ? "not_found_in_budget" : "not_applicable", reason, stepT0);
+      continue;
+    }
+
+    if (id === "coppersmith_short_pad") {
+      const byN = new Map();
+      for (const g of groups) {
+        if (g.n === undefined || g.e !== 3n || g.c === undefined) continue;
+        if (plainByGroup.has(g.index)) continue;
+        const k = g.n.toString();
+        if (!byN.has(k)) byN.set(k, []);
+        byN.get(k).push(g);
+      }
+      let applicable = false;
+      let hit = false;
+      const usedIdx = [];
+      let reason = "Requires two same-modulus e=3 ciphertexts with small unknown short-pad difference.";
+      const hasSpHints = vars.padBits !== undefined || vars.deltaShiftBits !== undefined || vars.deltaBase !== undefined;
+
+      for (const list of byN.values()) {
+        if (list.length < 2 || checkStop()) continue;
+        const g1 = list[0];
+        const g2 = list[1];
+        if (g1.c === g2.c) continue;
+        applicable = true;
+        const n = g1.n;
+        const nBits = bitLenOf(n);
+        const remMs = Math.max(800, deadline - performance.now());
+        const padBits = vars.padBits !== undefined
+          ? Number(vars.padBits)
+          : vars.unknownBits !== undefined && !vars.pHigh && !vars.pLow
+            ? Number(vars.unknownBits)
+            : nBits <= 640
+              ? Math.max(8, Math.min(40, Math.floor(nBits / 12)))
+              : Math.min(48, Math.floor(nBits / 18));
+        const dimCap = hasSpHints ? 24 : (nBits <= 640 ? 20 : 16);
+        const res = coppersmithShortPadCore(n, 3n, g1.c, g2.c, {
+          deltaBase: vars.deltaBase,
+          deltaShiftBits: vars.deltaShiftBits,
+          padBits,
+          dimCap,
+          maxMs: remMs,
+          checkAbort: checkStop,
+        });
+        if (res.ok) {
+          if (res.factor) {
+            decryptGroupsForN(n, { p: res.factor, q: n / res.factor }, checkStop);
+            usedIdx.push(g1.index, g2.index);
+            hit = true;
+            reason = `Coppersmith Short Pad (dim ${res.dims}) factored modulus n during GCD.`;
+          } else {
+            recordPlaintext(g1.index, res.m1, (mv) => powMod(mv, 3n, n) === modNorm(g1.c, n));
+            recordPlaintext(g2.index, res.m2, (mv) => powMod(mv, 3n, n) === modNorm(g2.c, n));
+            usedIdx.push(g1.index, g2.index);
+            hit = true;
+            reason = `Coppersmith Short Pad (dim ${res.dims}, LLL ${res.lllMs} ms) + Franklin-Reiter recovered and verified m1, m2.`;
+          }
+        } else if (res.reason) {
+          reason = res.reason;
+        }
+      }
+      pushDiag(meta, [...new Set(usedIdx)], hit ? "verified_recovered" : isAborted() ? "cancelled" : applicable ? "not_found_in_budget" : "not_applicable", reason, stepT0);
       continue;
     }
 
@@ -2428,7 +2730,7 @@ register({
   family: "rsaatk",
   familyLabel: "smartAudit",
   name: "RSA 弱点智能审计与自动攻破",
-  desc: "从自由粘贴文本（Python 赋值/字典/列表、JSON、PEM/DER X.509 证书与密钥）自动提取 RSA 参数并编排 14+ 类弱点审计与验证攻破（含 Batch GCD、共模/广义共模、小 e、Håstad、Franklin-Reiter、Wiener、Fermat、Pollard p-1/rho、dp/dq 泄露、素数幂 p^k 与小 gcd(e,φ)、Coppersmith partial-p/stereotyped），自动解码 UTF-8/ASCII 与 flag。",
+  desc: "从自由粘贴文本（Python 赋值/字典/列表、JSON、PEM/DER X.509 证书与密钥）自动提取 RSA 参数并编排 16 类弱点审计与验证攻破（含 Batch GCD、共模/广义共模、小 e、Håstad、e=3 线性填充差分、Franklin-Reiter、Wiener、Fermat、Pollard p-1/rho、dp/dq 泄露、素数幂 p^k 与小 gcd(e,φ)、Coppersmith partial-p/Short Pad/stereotyped），自动解码 UTF-8/ASCII 与 flag。",
   acceptsBytes: true,
   noAuto: true,
   params: [

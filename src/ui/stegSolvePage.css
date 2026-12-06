@@ -60,16 +60,27 @@
   color: var(--on-surface-var);
   font-family: inherit;
   font-size: var(--fs-sm, 14px);
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
-  transition: background var(--dur-short) var(--ease), color var(--dur-short) var(--ease);
+  transition: background-color calc(140ms * var(--motion-scale, 1)) var(--tg-ease, var(--ease)), color calc(190ms * var(--motion-scale, 1)) var(--tg-ease, var(--ease));
 }
 .sspage-tab .msym { font-size: 18px; }
 .sspage-tab:hover { background: var(--surface-hi); color: var(--on-surface); }
-.sspage-tab.active {
+.sspage-tabs:not(.m3-segmented) .sspage-tab.active {
   background: var(--primary-container);
   border-color: color-mix(in srgb, var(--primary) 42%, transparent);
   color: var(--on-primary-container);
+}
+.sspage-tabs.m3-segmented > .m3-segment-thumb {
+  background: var(--primary-container);
+  box-shadow: none;
+}
+.sspage-tabs.m3-segmented > .sspage-tab.active,
+.sspage-tabs.m3-segmented > .sspage-tab.active:hover {
+  background: transparent;
+  border-color: transparent;
+  color: var(--on-primary-container);
+  font-weight: 500;
 }
 
 .sspage-panel {
@@ -174,9 +185,13 @@
   background: var(--surface-2);
   color: var(--on-surface-var);
   font-family: var(--mono, monospace);
+  font-weight: 600;
   cursor: pointer;
+  transition: background-color calc(160ms * var(--motion-scale, 1)) var(--tg-ease, var(--ease)),
+    border-color calc(160ms * var(--motion-scale, 1)) var(--tg-ease, var(--ease)),
+    color calc(160ms * var(--motion-scale, 1)) var(--tg-ease, var(--ease));
 }
-.sspage-bit.on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); font-weight: 700; }
+.sspage-bit.on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); font-weight: 600; }
 .sspage-mini {
   display: inline-flex;
   align-items: center;
@@ -313,10 +328,14 @@
   min-height: 36px; padding: 0 16px;
   border: 1px solid var(--outline-var); border-radius: var(--r-md);
   background: var(--surface-2); color: var(--on-surface-var);
-  font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer;
+  font: inherit; font-size: var(--fs-sm); font-weight: 500; cursor: pointer;
+  transition: background-color calc(140ms * var(--motion-scale, 1)) var(--tg-ease, var(--ease)), color calc(190ms * var(--motion-scale, 1)) var(--tg-ease, var(--ease));
 }
 .sspage-gallery-tab:hover { background: var(--surface-hi); color: var(--on-surface); }
-.sspage-gallery-tab.active { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.sspage-gallery-tabs:not(.m3-segmented) .sspage-gallery-tab.active { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.sspage-gallery-tabs.m3-segmented > .sspage-gallery-tab { border-color: transparent; background: transparent; }
+.sspage-gallery-tabs.m3-segmented > .sspage-gallery-tab.active,
+.sspage-gallery-tabs.m3-segmented > .sspage-gallery-tab.active:hover { background: transparent; border-color: transparent; color: var(--on-primary); font-weight: 500; }
 .sspage-gallery-grid {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 10px; align-content: start; min-height: 0; flex: 1 1 auto;
@@ -366,4 +385,23 @@
   .sspage-gallery-grid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); padding: 10px 12px; }
   .sspage-gallery-thumb { height: 100px; }
   .sspage-gallery-tabs { padding: 10px 12px 0; }
+}
+.sspage-magic-bar[hidden] { display: none !important; }
+.sspage-magic-bar {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--primary) 42%, var(--outline-var));
+  border-radius: var(--r-md); background: var(--surface-2);
+}
+.sspage-magic-title {
+  display: flex; align-items: center; gap: 6px;
+  font-size: var(--fs-sm); font-weight: 600; color: var(--primary);
+}
+.sspage-magic-list { display: flex; flex-direction: column; gap: 6px; }
+.sspage-magic-item {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+}
+.sspage-magic-badge {
+  font-family: var(--mono, monospace); font-size: var(--fs-xs); font-weight: 600;
+  padding: 3px 8px; border-radius: var(--r-xs);
+  background: var(--primary-container); color: var(--on-primary-container);
 }

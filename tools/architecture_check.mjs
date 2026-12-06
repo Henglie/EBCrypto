@@ -94,8 +94,9 @@ const hook = registerHooks({
       );
     }
     if (layer === 'engine') {
+      const isHeadlessNodeview = /\/src\/nodeview\/(core\/|flowBridge\.js$|workspaceStore\.js$|workerClient\.js$)/.test(path);
       assert(
-        !/\/src\/(ui|ui-kit|ui-minimal|nodeview)\/|\/public\/fonts\//.test(path),
+        !(/\/src\/(ui|ui-kit|ui-minimal)\/|\/public\/fonts\//.test(path) || (/\/src\/nodeview\//.test(path) && !isHeadlessNodeview)),
         `Headless engine imports a UI or font dependency: ${path}`,
       );
     }
@@ -152,21 +153,55 @@ try {
   }
   assert(!/@font-face|public\/fonts|Cheonhyeong/i.test(uiKitTokens), 'src/ui-kit/tokens.css must have zero font-file dependencies');
 
-  // +1. Ultra-minimal native browser controls shell (exclusively ../engine/)
-  const minimalAppSource = await readFile(new URL('../src/ui-minimal/app.js', import.meta.url), 'utf8');
-  const minimalImports = extractModuleSpecifiers(minimalAppSource);
-  assert(minimalImports.length > 0, 'src/ui-minimal/app.js must import ../engine/');
-  for (const spec of minimalImports) {
-    assert(
-      /^\.\.\/engine\/[^'"]+$/.test(spec),
-      `src/ui-minimal/app.js may import ONLY ../engine/, found: ${spec}`,
-    );
+  // +1. Ultra-minimal native browser controls shell (recursive: ONLY intra-ui-minimal or ../engine/)
+  async function listFilesRecursive(dirUrl) {
+    const out = [];
+    for (const entry of await readdir(dirUrl, { withFileTypes: true })) {
+      const child = new URL(entry.isDirectory() ? entry.name + '/' : entry.name, dirUrl);
+      if (entry.isDirectory()) out.push(...await listFilesRecursive(child));
+      else out.push(child);
+    }
+    return out;
   }
+  const minimalRoot = new URL('../src/ui-minimal/', import.meta.url);
+  const minimalFiles = await listFilesRecursive(minimalRoot);
+  const minimalJsFiles = minimalFiles.filter((u) => u.pathname.endsWith('.js'));
+  const minimalCssFiles = minimalFiles.filter((u) => u.pathname.endsWith('.css'));
+  assert(minimalJsFiles.length > 0, 'src/ui-minimal/ must contain at least app.js');
+  const minimalImports = [];
+  let hasEngineImport = false;
+  for (const jsUrl of minimalJsFiles) {
+    const src = await readFile(jsUrl, 'utf8');
+    assert(
+      !/ebctf_recent_ops/i.test(src),
+      `${jsUrl.pathname} violates agent.md §7.1 no-history redline (found ebctf_recent_ops)`,
+    );
+    const specs = extractModuleSpecifiers(src);
+    for (const spec of specs) {
+      assert(
+        spec.startsWith('./') || spec.startsWith('../'),
+        `${jsUrl.pathname} may only use relative imports, found: ${spec}`,
+      );
+      const resolved = new URL(spec, jsUrl).pathname;
+      const inMinimal = resolved.startsWith(minimalRoot.pathname);
+      const inEngine = resolved.startsWith(new URL('../src/engine/', import.meta.url).pathname);
+      assert(
+        inMinimal || inEngine,
+        `${jsUrl.pathname} may import ONLY intra-ui-minimal or src/engine/, found: ${spec} -> ${resolved}`,
+      );
+      if (inEngine) hasEngineImport = true;
+      minimalImports.push(spec);
+    }
+  }
+  assert(hasEngineImport, 'src/ui-minimal/** must import from src/engine/');
   const minimalHtml = await readFile(new URL('../minimal.html', import.meta.url), 'utf8');
-  const minimalCss = await readFile(new URL('../src/ui-minimal/layout.css', import.meta.url), 'utf8');
+  let minimalStyleBundle = minimalHtml;
+  for (const cssUrl of minimalCssFiles) {
+    minimalStyleBundle += '\n' + await readFile(cssUrl, 'utf8');
+  }
   assert(
-    !/src\/ui\/|src\/ui-kit\/|public\/fonts|@font-face|Cheonhyeong/i.test(minimalHtml + '\n' + minimalCss),
-    'minimal.html and src/ui-minimal/layout.css must have zero UI/ui-kit/font dependencies',
+    !/src\/ui\/|src\/ui-kit\/|public\/fonts|@font-face|Cheonhyeong/i.test(minimalStyleBundle),
+    'minimal.html and src/ui-minimal/**/*.css must have zero UI/ui-kit/font dependencies',
   );
 
   // Guard: forbid browser-native <input type="number"> spinners in main UI (use createNumberStepper)

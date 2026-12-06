@@ -284,8 +284,9 @@ function ensureStyles() {
   height: 26px; padding: 0 var(--sp-2); border-radius: var(--r-sm);
   font-size: var(--fs-xs); color: var(--on-surface-var); white-space: nowrap;
 }
-.io-coding-seg.m3-segmented > button { flex: 1 0 auto; }
-.io-coding-seg button.on { background: var(--primary); color: var(--on-primary); font-weight: 600; }
+.io-coding-seg.m3-segmented > button { flex: 1 0 auto; font-weight: 500; }
+.io-coding-seg:not(.m3-segmented) button.on { background: var(--primary); color: var(--on-primary); font-weight: 500; }
+.io-coding-seg.m3-segmented > button.on { background: transparent; color: var(--on-primary); font-weight: 500; }
 .io-coding-seg.m3-segmented { flex-shrink: 1; }
 .io-coding-bom {
   display: inline-flex; align-items: center;

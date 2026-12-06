@@ -43,7 +43,7 @@ register({
   cat: "forensic",
   name: "YARA 规则扫描",
   acceptsBytes: true,
-  desc: "用 YARA 规则匹配字节：支持文本/十六进制/正则模式、meta 与 console 模块；报告格式与 CyberChef「YARA Rules」一致",
+  desc: "用 YARA 规则匹配字节：支持文本/十六进制/正则模式、meta 与 console 模块，输出标准 YARA 命中报告",
   params: [
     { key: "rules", label: "规则", labelKey: "op.yaraScan.param.rules", type: "textarea", default: "", rows: 5, placeholder: "rule demo { strings: $a = \"flag\" condition: $a }" },
     { key: "showStrings", label: "显示匹配串", labelKey: "op.yaraScan.param.showStrings", type: "bool", default: false },

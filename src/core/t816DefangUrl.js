@@ -33,7 +33,7 @@ register({
   cat: "forensic",
   io: "text",
   name: "Defang URL",
-  desc: "把 URL/域名改写成不可直接点击的 IOC 形式：. → [.]、http → hxxp、:// → [://]；可只处理完整 URL、域名或全文。口径同 CyberChef「Defang URL」",
+  desc: "把 URL/域名改写成不可直接点击的 IOC 形式：. → [.]、http → hxxp、:// → [://]；可只处理完整 URL、域名或全文（Defang URL）",
   params: [
     { key: "dots", label: "转义点号（. → [.]）", type: "bool", default: true },
     { key: "http", label: "转义 http（http → hxxp）", type: "bool", default: true },

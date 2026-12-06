@@ -354,9 +354,12 @@ const CI_CSS = `
 .ci-randwarn{display:flex;align-items:flex-start;gap:6px;margin:8px 8px 4px;padding:6px 8px;border:1px solid var(--outline-var);border-radius:var(--r-sm);color:var(--warning);font-size:11.5px;line-height:1.6;}
 .ci-randwarn .msym{flex:none;font-size:15px;}
 .ci-panel-filter input{width:100%;box-sizing:border-box;height:38px;background:var(--surface-2);border:1px solid var(--outline-var);border-radius:var(--r-sm);color:var(--on-surface);padding:0 10px;font-size:12px;}
-.ci-assist-tabs{display:flex;gap:4px;padding:6px 8px;background:var(--surface-1);position:sticky;top:0;z-index:2;}
-.ci-assist-tab{flex:1;min-height:36px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--on-surface-var);cursor:pointer;font:inherit;font-size:12px;}
-.ci-assist-tab.on,.ci-assist-tab:hover{background:var(--primary-container);color:var(--on-primary-container);}
+.ci-assist-tabs{display:flex;gap:4px;padding:4px;background:var(--surface-1);position:sticky;top:0;z-index:2;}
+.ci-assist-tabs.m3-segmented{position:sticky;top:0;z-index:2;padding:4px;--segment-height:36px;border-radius:var(--r-sm);background:var(--surface-1);}
+.ci-assist-tabs.m3-segmented>.m3-segment-thumb{background:var(--primary-container);border-radius:var(--r-sm);box-shadow:none;}
+.ci-assist-tab{flex:1;min-height:36px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--on-surface-var);cursor:pointer;font:inherit;font-size:12px;font-weight:500;}
+.ci-assist-tabs:not(.m3-segmented) .ci-assist-tab.on,.ci-assist-tab:hover{background:var(--primary-container);color:var(--on-primary-container);}
+.ci-assist-tabs.m3-segmented>.ci-assist-tab.on,.ci-assist-tabs.m3-segmented>.ci-assist-tab.on:hover{background:transparent;color:var(--on-primary-container);font-weight:500;}
 .ci-panel [hidden]{display:none!important;}
 .ci-chip{display:block;width:100%;min-height:36px;text-align:start;background:none;border:0;color:var(--on-surface-var);padding:8px 12px;cursor:pointer;font-family:var(--mono,monospace);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:ltr;}
 .ci-chip:hover{background:color-mix(in srgb,var(--primary) 18%,transparent);color:var(--on-primary-container);}

@@ -1035,11 +1035,9 @@ html .workspace .nv-workbench .param-import-footer .param-import-mode:not([multi
   .nv-workbench .nv-footer { max-width: calc(100% - 150px); }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .nv-workbench *,
-  .nv-workbench *::before,
-  .nv-workbench *::after {
-    scroll-behavior: auto;
-    transition: none !important;
-  }
+html.reduce-motion .nv-workbench *,
+html.reduce-motion .nv-workbench *::before,
+html.reduce-motion .nv-workbench *::after {
+  scroll-behavior: auto;
+  transition: none !important;
 }

@@ -17,7 +17,7 @@ register({
   cat: "forensic",
   name: "剥离 TCP 头",
   acceptsBytes: true,
-  desc: "按 Data Offset（第 12 字节高 4 位 × 4）跳过 TCP 头，输出载荷字节；不足 20 字节或不足数据偏移时报错。口径同 CyberChef「Strip TCP header」",
+  desc: "按 Data Offset（第 12 字节高 4 位 × 4）跳过 TCP 头，输出载荷字节；不足 20 字节或不足数据偏移时报错（Strip TCP header）",
   params: [],
   run(text, p) {
     const MIN_HEADER_LEN = 20;

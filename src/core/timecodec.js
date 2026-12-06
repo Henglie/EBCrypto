@@ -338,7 +338,7 @@ register({
       { value: "sec", label: "秒" },
       { value: "ms", label: "毫秒" },
       { value: "us", label: "微秒" },
-      { value: "ns", label: "纳秒（同 CyberChef Nanoseconds (ns)）" },
+      { value: "ns", label: "纳秒（Nanoseconds (ns)）" },
     ] },
     { key: "treatAsUTC", label: "按 UTC 解析（关闭=本地时区）", type: "bool", default: true },
     { key: "showParsed", label: "附带解析出的 UTC 日期时间", type: "bool", default: false },

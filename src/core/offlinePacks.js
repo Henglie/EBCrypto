@@ -23,7 +23,7 @@
 export const PACKS = [
 {
   "id": "nodes",
-  "bytes": 431165,
+  "bytes": 432623,
   "entries": [
     {
       "name": "/src/nodeview/core.js",
@@ -91,11 +91,11 @@ export const PACKS = [
     },
     {
       "name": "/src/nodeview/nodeview-ui.css",
-      "bytes": 15690
+      "bytes": 17174
     },
     {
       "name": "/src/nodeview/nodeview.css",
-      "bytes": 14942
+      "bytes": 14915
     },
     {
       "name": "/src/nodeview/operationWorker.js",
@@ -143,7 +143,7 @@ export const PACKS = [
     },
     {
       "name": "/src/nodeview/workbench.css",
-      "bytes": 30435
+      "bytes": 30436
     },
     {
       "name": "/src/nodeview/workbench.js",
@@ -219,10 +219,12 @@ export const PACKS = [
   },
   {
     id: "edu-en",
-    bytes: 1811206,
+    bytes: 1846796,
     entries: [
       { name: "/src/core/edu-en/edu-symbol-inputs.en.js", bytes: 11149 },
       { name: "/src/core/edu-en/edu-brainpool-protocols.en.js", bytes: 12009 },
+      { name: "/src/core/edu-en/edu-misc-crypto-202612.en.js", bytes: 22682 },
+      { name: "/src/core/edu-en/edu-hajimi-cipher.en.js", bytes: 12665 },
       { name: "/src/core/edu-en/edu-slhdsa-all.en.js", bytes: 9261 },
       { name: "/src/core/edu-en/edu-ana-crypto-new.en.js", bytes: 34724 },
       { name: "/src/core/edu-en/edu-ana-freq.en.js", bytes: 20080 },
@@ -362,7 +364,7 @@ export const PACKS = [
       { name: "/src/core/edu-en/edu-xwing-family.en.js", bytes: 6561 },
       { name: "/src/core/edu-en/edu-zuc-aead.en.js", bytes: 4517 },
       { name: "/src/core/edu-en/eduImages.en.js", bytes: 6149 },
-      { name: "/src/core/eduContent.en.js", bytes: 22147 },
+      { name: "/src/core/eduContent.en.js", bytes: 22390 },
     ],
   },
   {

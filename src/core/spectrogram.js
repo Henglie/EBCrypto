@@ -30,6 +30,7 @@ import { register } from "./registry.js";
 import { parseWav, readPcmSamples, inputToBytes } from "./audiostego.js";
 import { rgbaToDataURL } from "./mcMap.js";
 import { checkLimit, withLimit } from "./limitGuard.js";
+import { isWavBytes, ensureWavBytes } from "./audioDecodeHelper.js";
 
 const AUDIO_BYTES_SOFT = 128 * 1024 * 1024;
 const AUDIO_BYTES_HARD = 512 * 1024 * 1024;
@@ -180,7 +181,14 @@ function spectrogramRun(text, p) {
       : inputToBytes(text, p);
   }
   catch (e) { return "✗ 输入解析失败: " + (e.message || String(e)); }
-  if (!bytes || bytes.length < 44) return "✗ 数据太短，非有效 WAV（需含 44 字节以上 RIFF 头）。";
+  if (!bytes || bytes.length < 16) return "✗ 数据太短，非有效音频文件。";
+  if (!isWavBytes(bytes) && (typeof globalThis.AudioContext === "function" || typeof globalThis.webkitAudioContext === "function" || typeof globalThis.OfflineAudioContext === "function")) {
+    return ensureWavBytes(bytes).then(
+      (wavBytes) => spectrogramRun("", { ...(p || {}), rawBytes: wavBytes }),
+      (e) => "✗ 音频解码失败: " + (e && e.message ? e.message : String(e)),
+    );
+  }
+  if (bytes.length < 44) return "✗ 数据太短，非有效 WAV（需含 44 字节以上 RIFF 头）。";
 
   let limitParams = (p && typeof p === "object") ? p : null;
   if (bytes.length > AUDIO_BYTES_SOFT) {

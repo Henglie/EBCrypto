@@ -162,6 +162,81 @@ function findPrefixGap(data, segs) {
   return 0;
 }
 
+const ZIP_LFH_VERSIONS = new Set([10, 11, 20, 21, 25, 27, 45, 46, 50, 51, 52, 61, 62, 63]);
+const ZIP_LFH_METHODS = new Set([0, 1, 6, 8, 9, 12, 14, 93, 95, 98, 99]);
+
+/**
+ * 检测 ZIP 是否缺失本地文件头前 4 字节签名（50 4B 03 04），即从原偏移 +4（version needed）起头。
+ * 同时区分「缺前 4 字节（须前置插入）」与「前 4 字节被原地覆写破坏（CDH 仍在声明偏移处，须原地覆写）」。
+ */
+function detectHeadlessZip(data) {
+  if (!data || data.length < 6) return { match: false, strong: false, reason: "" };
+  if (data[0] === 0x50 && data[1] === 0x4b &&
+    ((data[2] === 0x03 && data[3] === 0x04) ||
+     (data[2] === 0x05 && data[3] === 0x06) ||
+     (data[2] === 0x07 && data[3] === 0x08))) {
+    return { match: false, strong: false, reason: "" };
+  }
+  const verLo = data[0], verHi = data[1];
+  const flags = data[2] | (data[3] << 8);
+  const method = data[4] | (data[5] << 8);
+  const lfhFieldsOk = ZIP_LFH_VERSIONS.has(verLo) && verHi <= 20
+    && (flags & 0xd780) === 0
+    && ZIP_LFH_METHODS.has(method);
+
+  let eocd = -1;
+  if (data.length >= 22) {
+    const start = Math.max(0, data.length - 65557);
+    for (let i = data.length - 22; i >= start; i--) {
+      if (data[i] === 0x50 && data[i + 1] === 0x4b && data[i + 2] === 0x05 && data[i + 3] === 0x06) {
+        eocd = i;
+        break;
+      }
+    }
+  }
+  if (eocd >= 0) {
+    const count = data[eocd + 10] | (data[eocd + 11] << 8);
+    const cdSize = (data[eocd + 12] | (data[eocd + 13] << 8) | (data[eocd + 14] << 16) | (data[eocd + 15] * 0x1000000)) >>> 0;
+    const cdOff = (data[eocd + 16] | (data[eocd + 17] << 8) | (data[eocd + 18] << 16) | (data[eocd + 19] * 0x1000000)) >>> 0;
+    const cdhAtOrig = cdOff + 4 <= data.length
+      && data[cdOff] === 0x50 && data[cdOff + 1] === 0x4b && data[cdOff + 2] === 0x01 && data[cdOff + 3] === 0x02;
+    const cdhAtShift4 = cdOff >= 4 && cdOff - 4 + 46 <= data.length
+      && data[cdOff - 4] === 0x50 && data[cdOff - 3] === 0x4b && data[cdOff - 2] === 0x01 && data[cdOff - 1] === 0x02;
+    if (count > 0 && cdSize > 0 && !cdhAtOrig && cdhAtShift4) {
+      return { match: true, strong: true, reason: "EOCD 声明中央目录偏移恰多 4 字节且偏移 -4 处命中 CDH（50 4B 01 02）" };
+    }
+    if (cdhAtOrig) {
+      return { match: false, strong: false, reason: "" };
+    }
+    if (lfhFieldsOk) {
+      return { match: true, strong: true, reason: "含 ZIP EOCD 且开头符合 LFH 偏移 +4 字段特征" };
+    }
+  }
+
+  if (!lfhFieldsOk) return { match: false, strong: false, reason: "" };
+
+  const commonVerMethod = verHi === 0 && (verLo === 0x14 || verLo === 0x0a || verLo === 0x2d)
+    && (method === 0 || method === 8 || method === 99);
+  if (data.length >= 26) {
+    const nameLen = data[22] | (data[23] << 8);
+    const extraLen = data[24] | (data[25] << 8);
+    if (nameLen >= 1 && nameLen <= 260 && 26 + nameLen + extraLen <= data.length) {
+      let asciiName = true;
+      for (let i = 0; i < nameLen; i++) {
+        const b = data[26 + i];
+        if (b < 0x20 || b === 0x7f) { asciiName = false; break; }
+      }
+      if (asciiName) {
+        return { match: true, strong: true, reason: "开头符合 ZIP LFH（偏移 +4 起：version/flags/method 与文件名结构）" };
+      }
+    }
+  }
+  if (commonVerMethod && data.length >= MIN_REPAIR_LEN) {
+    return { match: true, strong: true, reason: "开头符合 ZIP LFH 偏移 +4 特征（缺失前 4 字节 50 4B 03 04）" };
+  }
+  return { match: true, strong: false, reason: "开头近似 ZIP LFH 偏移 +4 特征" };
+}
+
 function sigLen(segs) {
   return segs.reduce((s, x) => s + x.hex.length / 2, 0);
 }
@@ -205,6 +280,15 @@ function sniff(data) {
         best = { status: "gap", gap: k, diffs: 0, segs, score };
       }
       break;
+    }
+    if (fmt.id === "zip" && (!best || best.status === "corrupt") && data.length >= MIN_REPAIR_LEN) {
+      const hz = detectHeadlessZip(data);
+      if (hz.match) {
+        const score = hz.strong ? 920 : 850;
+        if (!best || score > best.score) {
+          best = { status: "gap", gap: 4, diffs: 0, segs: fmt.fixed, score, strongGap: hz.strong, gapReason: hz.reason };
+        }
+      }
     }
     if (best) out.push({ fmt, ...best });
   }
@@ -259,8 +343,17 @@ function verifyZip(b) {
   if (eocd < 0) return { ok: false, notes: ["未找到 EOCD（PK\\x05\\x06），归档不完整"] };
   const commentLen = b[eocd + 20] | (b[eocd + 21] << 8);
   notes.push(`EOCD 位于偏移 ${eocd}，注释 ${commentLen} 字节`);
-  const ok = eocd + 22 + commentLen === b.length;
+  let ok = eocd + 22 + commentLen === b.length;
   notes.push(ok ? "EOCD 位置与文件长度自洽" : "EOCD 之后仍有数据（尾部被追加或长度字段异常）");
+  const entryCount = b[eocd + 10] | (b[eocd + 11] << 8);
+  const cdSize = (b[eocd + 12] | (b[eocd + 13] << 8) | (b[eocd + 14] << 16) | (b[eocd + 15] * 0x1000000)) >>> 0;
+  const cdOff = (b[eocd + 16] | (b[eocd + 17] << 8) | (b[eocd + 18] << 16) | (b[eocd + 19] * 0x1000000)) >>> 0;
+  if (entryCount > 0 && cdSize > 0 && entryCount !== 0xffff && cdOff !== 0xffffffff) {
+    const cdOk = cdOff + 4 <= b.length
+      && b[cdOff] === 0x50 && b[cdOff + 1] === 0x4b && b[cdOff + 2] === 0x01 && b[cdOff + 3] === 0x02;
+    notes.push(cdOk ? `中央目录（CDH）位于声明偏移 ${cdOff}（自洽）` : `声明中央目录偏移 ${cdOff} 处未见 PK\\x01\\x02（可能存在前缀缺失或偏移错位）`);
+    ok = ok && cdOk;
+  }
   return { ok, notes };
 }
 
@@ -325,6 +418,7 @@ function fileHeaderRepairRun(input, p = {}) {
   const fileName = baseName(p.rawFileName || p.fileName || "");
   const { ext, id: extFormatId } = formatOfExt(fileName);
   const mode = p.mode === "detect" ? "detect" : "repair";
+  const repairStrategy = (p.repairStrategy === "overwrite" || p.repairStrategy === "prepend") ? p.repairStrategy : "auto";
   const maxMB = Math.max(1, Number(p.maxMB) || 64);
   const forced = p.format && p.format !== "auto" ? FORMAT_BY_ID.get(String(p.format)) : null;
 
@@ -343,8 +437,44 @@ function fileHeaderRepairRun(input, p = {}) {
   // 内容嗅探
   const cands = sniff(data);
   lines.push(`内容嗅探：${cands.length ? cands.slice(0, 3).map(describeCandidate).join("；") : "未识别出已知格式"}`);
-  const primary = forced ? { fmt: forced, ...(cands.find((c) => c.fmt.id === forced.id) || { status: "unknown", diffs: 0 }) } : cands[0];
-  if (forced) lines.push(`已按参数强制指定格式：${forced.label}`);
+
+  let primary = null;
+  if (forced) {
+    lines.push(`已按参数强制指定格式：${forced.label}`);
+    const matched = cands.find((c) => c.fmt.id === forced.id);
+    if (matched) {
+      primary = { fmt: forced, ...matched };
+    } else if (forced.id === "zip") {
+      const hz = detectHeadlessZip(data);
+      if (hz.match || repairStrategy === "prepend") {
+        primary = {
+          fmt: forced, status: "gap", gap: 4, diffs: 0, segs: forced.fixed, score: 900,
+          strongGap: true, gapReason: hz.match ? hz.reason : "显式指定 ZIP 前置插入修复",
+        };
+      } else {
+        const r = diffSegments(data, forced.fixed);
+        primary = {
+          fmt: forced, status: "corrupt",
+          diffs: r.short ? (forced.fixed[0].hex.length / 2) : r.diffs.length,
+          segs: forced.fixed, score: 0, forcedRepair: true,
+        };
+      }
+    } else if (repairStrategy === "prepend" && forced.fixed[0] && forced.fixed[0].off === 0) {
+      primary = {
+        fmt: forced, status: "gap", gap: forced.fixed[0].hex.length / 2, diffs: 0,
+        segs: forced.fixed, score: 0, strongGap: true, gapReason: "显式指定前置插入修复",
+      };
+    } else {
+      const r = diffSegments(data, forced.fixed);
+      primary = {
+        fmt: forced, status: "corrupt",
+        diffs: r.short ? sigLen(forced.fixed) : r.diffs.length,
+        segs: forced.fixed, score: 0, forcedRepair: true,
+      };
+    }
+  } else {
+    primary = cands[0] || null;
+  }
 
   if (!primary || primary.status === "unknown") {
     lines.push("");
@@ -360,11 +490,12 @@ function fileHeaderRepairRun(input, p = {}) {
   }
   // 弱证据门槛：短签名「只差 1~2 字节」或用尾部几个字节对齐，都极易撞上别的格式。
   //   实测反例：TTF(00 01 00 00) 被认成 ICO 缺 1 字节；pyc(cb0d0d0a) 被认成 pcapng 差 1 字节；
-  //   纯文本被认成 PE 差 1 字节。故：坏字节必须先由扩展名/显式参数背书；缺头要有 ≥6 字节证据。
-  const firstSeg = primary.segs ? primary.segs.slice().sort((a, b) => a.off - b.off)[0] : null;
+  //   纯文本被认成 PE 差 1 字节。故：坏字节必须先由扩展名/显式参数背书；缺头要有 ≥6 字节证据或强结构实证。
+  const segList = primary.segs || fmt.fixed;
+  const firstSeg = segList.slice().sort((a, b) => a.off - b.off)[0] || null;
   const gapEvidence = primary.status === "gap" && firstSeg ? firstSeg.hex.length / 2 - primary.gap : 0;
   const trusted = !!forced || !!(extFmt && extFmt.id === fmt.id);
-  const weak = !trusted && (primary.status === "corrupt" || (primary.status === "gap" && gapEvidence < 6));
+  const weak = !trusted && !primary.strongGap && (primary.status === "corrupt" || (primary.status === "gap" && gapEvidence < 6));
 
   const before = structureCheck(fmt, data);
   lines.push("");
@@ -384,34 +515,51 @@ function fileHeaderRepairRun(input, p = {}) {
     detail = `文件 ${(data.length / 1048576).toFixed(1)}MB 超过处理上限 ${maxMB}MB：只检测不修复（避免整份复制占内存）`;
   } else if (mode === "detect") {
     detail = "仅检测模式：已给出判定，未生成产物";
-  } else if (primary.status === "gap" && primary.gap > 0) {
-    const lead = bytesOfHex(primary.segs.slice().sort((a, b) => a.off - b.off)[0].hex).subarray(0, primary.gap);
-    repaired = new Uint8Array(lead.length + data.length);
-    repaired.set(lead, 0);
-    repaired.set(data, lead.length);
-    action = "prepend";
-    detail = `补齐缺失的 ${primary.gap} 字节签名（${Array.from(lead).map((b) => b.toString(16).padStart(2, "0")).join(" ")}）`;
   } else if (weak) {
     detail = primary.status === "gap"
       ? `只对上 ${gapEvidence} 字节签名（证据不足 6 字节），扩展名也不支持 ${fmt.label}：按低置信处理，不做猜测式补头。可把「格式」参数显式指定后再试`
       : `内容只是「近似」${fmt.label}（差 ${primary.diffs} 字节），扩展名也不支持该格式：按低置信处理，不做猜测式改写。可把「格式」参数显式指定为该类型后再试`;
-  } else if (primary.status === "corrupt" && primary.diffs > 0 && primary.diffs <= MAX_FIX_BYTES) {
-    const out = new Uint8Array(data);
-    const changed = [];
-    for (const seg of primary.segs) {
-      const want = bytesOfHex(seg.hex);
-      for (let i = 0; i < want.length; i++) {
-        if (out[seg.off + i] !== want[i]) {
-          changed.push(`${seg.off + i}: ${out[seg.off + i].toString(16).padStart(2, "0")} → ${want[i].toString(16).padStart(2, "0")}`);
-          out[seg.off + i] = want[i];
+  } else if (
+    repairStrategy === "prepend" ||
+    (repairStrategy === "auto" && primary.status === "gap" && primary.gap > 0)
+  ) {
+    if (firstSeg && firstSeg.off === 0) {
+      const fullLead = bytesOfHex(firstSeg.hex);
+      const leadLen = (primary.status === "gap" && primary.gap > 0) ? primary.gap : fullLead.length;
+      const lead = fullLead.subarray(0, leadLen);
+      repaired = new Uint8Array(lead.length + data.length);
+      repaired.set(lead, 0);
+      repaired.set(data, lead.length);
+      action = "prepend";
+      detail = `前置插入缺失的 ${lead.length} 字节签名（${Array.from(lead).map((b) => b.toString(16).padStart(2, "0")).join(" ")}）`
+        + (primary.gapReason ? `（${primary.gapReason}）` : "");
+    } else {
+      detail = `${fmt.label} 的固定签名不在偏移 0 处，无法执行前置插入；请改用「原地覆写」策略`;
+    }
+  } else {
+    const r = diffSegments(data, segList);
+    if (r.short) {
+      detail = `文件长度不足以覆写 ${fmt.label} 全部固定签名段`;
+    } else if (r.diffs.length === 0) {
+      detail = "签名完整，无需修复";
+    } else if (forced || repairStrategy === "overwrite" || r.diffs.length <= MAX_FIX_BYTES) {
+      const out = new Uint8Array(data);
+      const changed = [];
+      for (const seg of segList) {
+        const want = bytesOfHex(seg.hex);
+        for (let i = 0; i < want.length; i++) {
+          if (out[seg.off + i] !== want[i]) {
+            changed.push(`${seg.off + i}: ${out[seg.off + i].toString(16).padStart(2, "0")} → ${want[i].toString(16).padStart(2, "0")}`);
+            out[seg.off + i] = want[i];
+          }
         }
       }
+      repaired = out;
+      action = "overwrite";
+      detail = `覆写 ${changed.length} 个损坏字节（${changed.join("，")}）——只动坏字节，不整段重写`;
+    } else {
+      detail = `头部损坏 ${r.diffs.length} 字节，超过自动修复上限 ${MAX_FIX_BYTES}；不做猜测式改写`;
     }
-    repaired = out;
-    action = "overwrite";
-    detail = `覆写 ${changed.length} 个损坏字节（${changed.join("，")}）——只动坏字节，不整段重写`;
-  } else {
-    detail = `头部损坏 ${primary.diffs} 字节，超过自动修复上限 ${MAX_FIX_BYTES}；不做猜测式改写`;
   }
 
   lines.push("");
@@ -463,6 +611,11 @@ register({
       { value: "auto", label: "自动" },
       ...FORMATS.map((f) => ({ value: f.id, label: f.label })),
     ] },
+    { key: "repairStrategy", label: "修复策略", type: "select", default: "auto", options: [
+      { value: "auto", label: "自动判定（缺头前置插入，坏字节原地覆写）" },
+      { value: "overwrite", label: "原地覆写（仅改写头部签名字节）" },
+      { value: "prepend", label: "前置插入（在文件开头插入缺失/完整签名）" },
+    ] },
     { key: "suffix", label: "产物后缀", type: "text", default: ".repaired" },
     { key: "maxMB", label: "处理上限（MB）", type: "number", default: 64 },
   ],
@@ -470,4 +623,4 @@ register({
   acceptsBytes: true,
 });
 
-export { fileHeaderRepairRun, FORMATS, sniff, structureCheck, findPrefixGap, crc32 };
+export { fileHeaderRepairRun, FORMATS, sniff, structureCheck, findPrefixGap, detectHeadlessZip, crc32 };

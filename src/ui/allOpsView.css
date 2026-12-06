@@ -431,11 +431,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .allops-search,
-  .allops-clear,
-  .allops-section-head,
-  .allops-card {
-    transition: none;
-  }
+html.reduce-motion :is(.allops-search, .allops-clear, .allops-section-head, .allops-card) {
+  transition: none;
 }

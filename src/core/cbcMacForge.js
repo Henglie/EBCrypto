@@ -421,13 +421,138 @@ function printableAsciiView(bytes) {
   return { ascii, printable, ratio: bytes.length ? printable / bytes.length : 0 };
 }
 
+const MULTI_CRIB_RULE_RE = /^\s*#?(\d+)\s*:\s*(\d+)\s*:(.*)$/;
+
+// 标准英文字母与空格频度权重（用于自动空格攻击在对称候选间区分 0x20 与字母）
+const ENGLISH_BYTE_FREQ = (() => {
+  const table = new Float64Array(256).fill(-50.0);
+  for (let b = 0x20; b <= 0x7e; b++) table[b] = -3.0;
+  table[0x20] = 16.0;
+  const letters = {
+    E: 12.7, T: 9.1, A: 8.2, O: 7.5, I: 7.0, N: 6.7, S: 6.3, H: 6.1, R: 6.0, D: 4.3,
+    L: 4.0, C: 2.8, U: 2.8, M: 2.4, W: 2.4, F: 2.2, G: 2.0, Y: 2.0, P: 1.9, B: 1.5,
+    V: 1.0, K: 0.8, J: 0.15, X: 0.15, Q: 0.10, Z: 0.07,
+  };
+  for (const [ch, w] of Object.entries(letters)) {
+    const u = ch.charCodeAt(0);
+    table[u] = w;
+    table[u + 32] = w;
+  }
+  for (let d = 0x30; d <= 0x39; d++) table[d] = 2.5;
+  for (const p of [0x5f, 0x7b, 0x7d, 0x2d, 0x2e, 0x2c, 0x27, 0x21, 0x3f, 0x3a, 0x3b, 0x28, 0x29]) {
+    table[p] = 1.5;
+  }
+  return table;
+})();
+
+function isAsciiAlpha(b) {
+  return (b >= 0x41 && b <= 0x5a) || (b >= 0x61 && b <= 0x7a);
+}
+
+function isAsciiPrintable(b) {
+  return b >= 0x20 && b <= 0x7e;
+}
+
 /**
- * 多密文同密钥流 Crib 同步传播：
- *   已知某行 cribLine 在偏移 cribOffset 处为 crib，提取密钥流并同步解密所有密文行对应位置。
+ * 解析多行 Crib 规则：支持每行 `lineIdx:offset:plaintext` 或 `#lineIdx:offset:plaintext`。
+ * 若输入为旧版单行纯文本（不匹配规则格式），返回 null 以走完全兼容的旧单段路径。
+ */
+export function parseMultiCribRules(cribInput, ptEnc = "utf8") {
+  if (cribInput instanceof Uint8Array || ArrayBuffer.isView(cribInput) || Array.isArray(cribInput)) {
+    return null;
+  }
+  const raw = String(cribInput ?? "");
+  if (!raw.trim()) return [];
+  const lines = raw.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  if (!lines.length) return [];
+  const parsed = [];
+  for (const line of lines) {
+    const m = line.match(MULTI_CRIB_RULE_RE);
+    if (!m) return null;
+    const lineIdx = Number(m[1]);
+    const offset = Number(m[2]);
+    const payloadStr = m[3];
+    if (!Number.isSafeInteger(lineIdx) || !Number.isSafeInteger(offset)) return null;
+    const bytes = parseEncodedBytes(payloadStr, ptEnc, `Crib 规则 #${lineIdx}:${offset}`);
+    if (!bytes.length) {
+      throw new Error(`Crib 规则 #${lineIdx}:${offset} 明文片段为空`);
+    }
+    parsed.push({ line: lineIdx, offset, text: payloadStr, bytes });
+  }
+  return parsed;
+}
+
+function inferColumnKeystreamBySpaceAttack(ciphers, pos, caseBias = 0) {
+  const active = [];
+  for (let i = 0; i < ciphers.length; i++) {
+    if (pos < ciphers[i].length) active.push(ciphers[i][pos]);
+  }
+  const n = active.length;
+  if (n < 3) return null;
+
+  const seen = new Set();
+  let bestScore = -Infinity;
+  let bestCand = null;
+
+  for (let i = 0; i < n; i++) {
+    const b = active[i];
+    if (seen.has(b)) continue;
+    seen.add(b);
+    const candK = b ^ 0x20;
+    let alphaHits = 0;
+    let zeroHits = 0;
+    let printableCount = 0;
+    let colScore = 0;
+    for (let j = 0; j < n; j++) {
+      const dec = active[j] ^ candK;
+      if (isAsciiPrintable(dec)) printableCount++;
+      let s = ENGLISH_BYTE_FREQ[dec];
+      if (caseBias > 0 && dec >= 0x61 && dec <= 0x7a) s *= 0.45;
+      else if (caseBias < 0 && dec >= 0x41 && dec <= 0x5a) s *= 0.7;
+      colScore += s;
+      if (j === i) continue;
+      const x = b ^ active[j];
+      if (isAsciiAlpha(x)) alphaHits++;
+      else if (x === 0) zeroHits++;
+    }
+    const votes = alphaHits + zeroHits;
+    const ratio = votes / (n - 1);
+    const minZeros = Math.max(2, Math.ceil((n - 1) * 0.6));
+    if (printableCount === n && ratio >= 0.65 && (alphaHits >= 1 || zeroHits >= minZeros)) {
+      const total = colScore + votes * 2.0;
+      if (total > bestScore) {
+        bestScore = total;
+        bestCand = {
+          keyByte: candK,
+          votes,
+          alphaHits,
+          zeroHits,
+          ratio,
+          score: total,
+        };
+      }
+    }
+  }
+  return bestCand;
+}
+
+function formatMaskedKeystreamHex(ks, knownMask) {
+  const parts = new Array(ks.length);
+  for (let i = 0; i < ks.length; i++) {
+    parts[i] = knownMask[i] ? ks[i].toString(16).padStart(2, "0") : "??";
+  }
+  return parts.join("");
+}
+
+/**
+ * 多密文同密钥流 Crib 同步传播（支持多行规则 `lineIdx:offset:plaintext` 叠加与自动空格攻击）：
+ *   - 旧单行纯文本 crib + cribLine + cribOffset 且未开启 autoSpaceAttack 时保持原有返回结构与行为 100% 不变；
+ *   - 开启多行规则或 autoSpaceAttack 时，将多处已知明文片段与空格攻击推断合并到同一密钥流并显式报告冲突。
  */
 export function keystreamMultiCrib(opts = {}) {
   const ctEnc = opts.ctEnc || "auto";
   const ptEnc = opts.ptEnc || "utf8";
+  const autoSpaceAttack = Boolean(opts.autoSpaceAttack);
   const rawLines = Array.isArray(opts.ciphers)
     ? opts.ciphers
     : String(opts.ciphers ?? "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
@@ -441,55 +566,209 @@ export function keystreamMultiCrib(opts = {}) {
     return b;
   });
 
-  const crib = parseEncodedBytes(opts.crib ?? "", ptEnc, "crib");
-  if (!crib.length) throw new Error("multi_crib 模式要求提供非空 crib");
+  const parsedRules = parseMultiCribRules(opts.crib, ptEnc);
+  const isRuleList = Array.isArray(parsedRules);
 
-  const cribLine = checkOffset(opts.cribLine, "cribLine");
-  const cribOffset = checkOffset(opts.cribOffset, "cribOffset");
-  if (cribLine >= ciphers.length) {
-    throw new Error(`cribLine (${cribLine}) 越界（共 ${ciphers.length} 条密文，索引 0..${ciphers.length - 1}）`);
-  }
-  const anchor = ciphers[cribLine];
-  if (cribOffset + crib.length > anchor.length) {
-    throw new Error(`crib 范围 [${cribOffset}, ${cribOffset + crib.length}) 越出第 ${cribLine} 行密文长度 (${anchor.length})`);
-  }
+  // 完全保留旧版单段 crib 路径（单行纯文本且未启用 autoSpaceAttack）
+  if (!isRuleList && !autoSpaceAttack) {
+    const crib = parseEncodedBytes(opts.crib ?? "", ptEnc, "crib");
+    if (!crib.length) throw new Error("multi_crib 模式要求提供非空 crib");
 
-  const keystreamSegment = new Uint8Array(crib.length);
-  for (let i = 0; i < crib.length; i++) keystreamSegment[i] = anchor[cribOffset + i] ^ crib[i];
+    const cribLine = checkOffset(opts.cribLine, "cribLine");
+    const cribOffset = checkOffset(opts.cribOffset, "cribOffset");
+    if (cribLine >= ciphers.length) {
+      throw new Error(`cribLine (${cribLine}) 越界（共 ${ciphers.length} 条密文，索引 0..${ciphers.length - 1}）`);
+    }
+    const anchor = ciphers[cribLine];
+    if (cribOffset + crib.length > anchor.length) {
+      throw new Error(`crib 范围 [${cribOffset}, ${cribOffset + crib.length}) 越出第 ${cribLine} 行密文长度 (${anchor.length})`);
+    }
 
-  const rows = ciphers.map((ct, idx) => {
-    if (cribOffset >= ct.length) {
+    const keystreamSegment = new Uint8Array(crib.length);
+    for (let i = 0; i < crib.length; i++) keystreamSegment[i] = anchor[cribOffset + i] ^ crib[i];
+
+    const rows = ciphers.map((ct, idx) => {
+      if (cribOffset >= ct.length) {
+        return {
+          line: idx,
+          byteLen: ct.length,
+          coveredLen: 0,
+          recovered: new Uint8Array(0),
+          ascii: "",
+          hex: "",
+          printableRatio: 0,
+        };
+      }
+      const coveredLen = Math.min(crib.length, ct.length - cribOffset);
+      const recovered = new Uint8Array(coveredLen);
+      for (let i = 0; i < coveredLen; i++) recovered[i] = ct[cribOffset + i] ^ keystreamSegment[i];
+      const view = printableAsciiView(recovered);
       return {
         line: idx,
         byteLen: ct.length,
-        coveredLen: 0,
-        recovered: new Uint8Array(0),
-        ascii: "",
-        hex: "",
-        printableRatio: 0,
+        coveredLen,
+        recovered,
+        ascii: view.ascii,
+        hex: bytesToHex(recovered),
+        printableRatio: view.ratio,
       };
+    });
+
+    return {
+      mode: "multi_crib",
+      multiRule: false,
+      autoSpaceAttack: false,
+      cribLine,
+      cribOffset,
+      cribLen: crib.length,
+      keystreamSegment,
+      conflicts: [],
+      rows,
+    };
+  }
+
+  // 增强路径：多行 Crib 规则叠加 和/或 自动空格攻击
+  const rules = [];
+  if (isRuleList) {
+    for (const r of parsedRules) rules.push(r);
+  } else {
+    const crib = parseEncodedBytes(opts.crib ?? "", ptEnc, "crib");
+    if (crib.length > 0) {
+      const cribLine = checkOffset(opts.cribLine, "cribLine");
+      const cribOffset = checkOffset(opts.cribOffset, "cribOffset");
+      rules.push({ line: cribLine, offset: cribOffset, text: String(opts.crib ?? ""), bytes: crib });
     }
-    const coveredLen = Math.min(crib.length, ct.length - cribOffset);
-    const recovered = new Uint8Array(coveredLen);
-    for (let i = 0; i < coveredLen; i++) recovered[i] = ct[cribOffset + i] ^ keystreamSegment[i];
-    const view = printableAsciiView(recovered);
+  }
+
+  if (rules.length === 0 && !autoSpaceAttack) {
+    throw new Error("multi_crib 模式要求提供非空 crib，或启用自动空格攻击 (autoSpaceAttack)");
+  }
+  if (rules.length === 0 && autoSpaceAttack && ciphers.length < 3) {
+    throw new Error("自动空格攻击至少需要 3 条同密钥流密文");
+  }
+
+  let maxLen = 0;
+  for (const ct of ciphers) if (ct.length > maxLen) maxLen = ct.length;
+  const keystream = new Uint8Array(maxLen);
+  const knownMask = new Uint8Array(maxLen); // 0=未知, 1=Crib, 2=自动空格攻击
+  const sources = new Array(maxLen).fill(null);
+  const conflicts = [];
+  let cribCovered = 0;
+
+  for (let rIdx = 0; rIdx < rules.length; rIdx++) {
+    const r = rules[rIdx];
+    if (r.line < 0 || r.line >= ciphers.length) {
+      throw new Error(`Crib 规则 #${rIdx + 1} 的行号 (${r.line}) 越界（共 ${ciphers.length} 条密文，索引 0..${ciphers.length - 1}）`);
+    }
+    const anchor = ciphers[r.line];
+    if (r.offset < 0 || r.offset + r.bytes.length > anchor.length) {
+      throw new Error(`Crib 规则 #${rIdx + 1} 范围 [${r.offset}, ${r.offset + r.bytes.length}) 越出第 ${r.line} 行密文长度 (${anchor.length})`);
+    }
+    for (let i = 0; i < r.bytes.length; i++) {
+      const pos = r.offset + i;
+      const kByte = anchor[pos] ^ r.bytes[i];
+      if (knownMask[pos] === 1) {
+        if (keystream[pos] !== kByte) {
+          conflicts.push({
+            pos,
+            prevKeystreamByte: keystream[pos],
+            newKeystreamByte: kByte,
+            prevRule: sources[pos],
+            newRule: { ruleIndex: rIdx, line: r.line, offset: r.offset },
+          });
+        }
+      } else {
+        keystream[pos] = kByte;
+        knownMask[pos] = 1;
+        sources[pos] = { ruleIndex: rIdx, line: r.line, offset: r.offset };
+        cribCovered++;
+      }
+    }
+  }
+
+  // 若已知 Crib 呈现明显全大写/全小写风格，用作温和先验（不阻断混合大小写）
+  let upperCnt = 0, lowerCnt = 0;
+  for (let pos = 0; pos < maxLen; pos++) {
+    if (knownMask[pos] !== 1) continue;
+    for (const ct of ciphers) {
+      if (pos >= ct.length) continue;
+      const b = ct[pos] ^ keystream[pos];
+      if (b >= 0x41 && b <= 0x5a) upperCnt++;
+      else if (b >= 0x61 && b <= 0x7a) lowerCnt++;
+    }
+  }
+  const caseBias = upperCnt > lowerCnt * 3 && upperCnt >= 10 ? 1
+    : (lowerCnt > upperCnt * 3 && lowerCnt >= 10 ? -1 : 0);
+
+  let spaceAttackCovered = 0;
+  const spaceAttackCols = [];
+  if (autoSpaceAttack && ciphers.length >= 3) {
+    for (let pos = 0; pos < maxLen; pos++) {
+      if (knownMask[pos] !== 0) continue;
+      const inferred = inferColumnKeystreamBySpaceAttack(ciphers, pos, caseBias);
+      if (inferred) {
+        keystream[pos] = inferred.keyByte;
+        knownMask[pos] = 2;
+        spaceAttackCovered++;
+        spaceAttackCols.push({ pos, ...inferred });
+      }
+    }
+  }
+
+  const rows = ciphers.map((ct, idx) => {
+    const recovered = new Uint8Array(ct.length);
+    let coveredLen = 0;
+    let printable = 0;
+    let ascii = "";
+    const hexParts = new Array(ct.length);
+    for (let pos = 0; pos < ct.length; pos++) {
+      if (knownMask[pos]) {
+        const b = ct[pos] ^ keystream[pos];
+        recovered[pos] = b;
+        coveredLen++;
+        if (b >= 0x20 && b <= 0x7e) {
+          ascii += String.fromCharCode(b);
+          printable++;
+        } else {
+          ascii += ".";
+        }
+        hexParts[pos] = b.toString(16).padStart(2, "0");
+      } else {
+        ascii += "?";
+        hexParts[pos] = "??";
+      }
+    }
     return {
       line: idx,
       byteLen: ct.length,
       coveredLen,
       recovered,
-      ascii: view.ascii,
-      hex: bytesToHex(recovered),
-      printableRatio: view.ratio,
+      ascii,
+      text: ascii,
+      hex: hexParts.join(""),
+      printableRatio: coveredLen ? printable / coveredLen : 0,
     };
   });
 
+  const firstRule = rules[0] || { line: 0, offset: 0, bytes: new Uint8Array(0) };
   return {
     mode: "multi_crib",
-    cribLine,
-    cribOffset,
-    cribLen: crib.length,
-    keystreamSegment,
+    multiRule: true,
+    autoSpaceAttack,
+    cribLine: firstRule.line,
+    cribOffset: firstRule.offset,
+    cribLen: firstRule.bytes.length,
+    rules: rules.map((r) => ({ line: r.line, offset: r.offset, len: r.bytes.length })),
+    conflicts,
+    maxLen,
+    cribCovered,
+    spaceAttackCovered,
+    totalCovered: cribCovered + spaceAttackCovered,
+    keystream,
+    knownMask,
+    keystreamSegment: keystream,
+    keystreamMaskedHex: formatMaskedKeystreamHex(keystream, knownMask),
+    spaceAttackCols,
     rows,
   };
 }
@@ -629,7 +908,7 @@ register({
   tags: ["domain:cryptography", "purpose:analysis", "data:bytes"],
   cat: "crypto",
   name: "流密钥复用恢复与篡改 (CTR/OFB/流密码)",
-  desc: "同一 key+IV/nonce 复用下的密钥流工具组：支持四偏移量密钥流恢复解密 (recover_decrypt)、定向位翻转篡改 (tamper) 与多密文 Crib 同步传播 (multi_crib)。",
+  desc: "同一 key+IV/nonce 复用下的密钥流工具组：支持四偏移量密钥流恢复解密 (recover_decrypt)、定向位翻转篡改 (tamper) 与多密文多 Crib 叠加及自动空格攻击 (multi_crib)。",
   io: "text",
   autoRun: false,
   acceptsBytes: true,
@@ -659,9 +938,10 @@ register({
     { key: "pt1Offset", label: "pt1 字节偏移 (pt1Offset)", type: "number", default: 0, min: 0 },
     { key: "ct2Offset", label: "ct2 字节偏移 (ct2Offset)", type: "number", default: 0, min: 0 },
     { key: "ksOffset", label: "密钥流字节偏移 (ksOffset)", type: "number", default: 0, min: 0 },
-    { key: "crib", label: "Crib 片段（multi_crib 用）", type: "text", default: "", placeholder: "已知或猜测明文片段" },
-    { key: "cribLine", label: "Crib 所在行号（0 起，multi_crib 用）", type: "number", default: 0, min: 0 },
-    { key: "cribOffset", label: "Crib 行内字节偏移（0 起，multi_crib 用）", type: "number", default: 0, min: 0 },
+    { key: "crib", label: "Crib 片段或多行规则（multi_crib，支持 lineIdx:offset:plaintext）", type: "textarea", rows: 3, default: "", placeholder: "单行明文（配合下方行号/偏移），或多行规则如 0:0:DEAR FRIEND" },
+    { key: "cribLine", label: "Crib 所在行号（0 起，单行模式用）", type: "number", default: 0, min: 0 },
+    { key: "cribOffset", label: "Crib 行内字节偏移（0 起，单行模式用）", type: "number", default: 0, min: 0 },
+    { key: "autoSpaceAttack", label: "自动空格攻击（multi_crib，≥3 条密文推断 0x20）", type: "bool", default: false },
     { key: "outEnc", label: "篡改密文输出编码（tamper 用）", type: "select", default: "hex", options: [
       { value: "hex", label: "Hex" }, { value: "base64", label: "Base64" },
     ] },
@@ -737,22 +1017,47 @@ register({
         crib: params.crib,
         cribLine: params.cribLine ?? 0,
         cribOffset: params.cribOffset ?? 0,
+        autoSpaceAttack: Boolean(params.autoSpaceAttack),
         ctEnc,
         ptEnc,
       });
+      if (!res.multiRule) {
+        const lines = [
+          "=== 多密文同密钥流 Crib 同步传播 (multi_crib) ===",
+          `anchor: line #${res.cribLine}, offset=${res.cribOffset}, len=${res.cribLen}B`,
+          `Keystream[${res.cribOffset}..${res.cribOffset + res.cribLen}): ${bytesToHex(res.keystreamSegment)}`,
+          "",
+          "Line | Len  | Cov  | Printable | ASCII                | Hex",
+          "-----+------+------+-----------+----------------------+--------------------------------",
+        ];
+        for (const r of res.rows) {
+          const pct = `${Math.round(r.printableRatio * 100)}%`.padStart(4);
+          lines.push(
+            `#${String(r.line).padEnd(3)} | ${String(r.byteLen).padStart(4)} | ${String(r.coveredLen).padStart(4)} | ${pct.padEnd(9)} | ${r.ascii.padEnd(20)} | ${r.hex}`,
+          );
+        }
+        return lines.join("\n");
+      }
+
       const lines = [
-        "=== 多密文同密钥流 Crib 同步传播 (multi_crib) ===",
-        `anchor: line #${res.cribLine}, offset=${res.cribOffset}, len=${res.cribLen}B`,
-        `Keystream[${res.cribOffset}..${res.cribOffset + res.cribLen}): ${bytesToHex(res.keystreamSegment)}`,
-        "",
-        "Line | Len  | Cov  | Printable | ASCII                | Hex",
-        "-----+------+------+-----------+----------------------+--------------------------------",
+        "=== 多密文同密钥流多 Crib 叠加 / 自动空格攻击 (multi_crib) ===",
+        `规则数: ${res.rules.length} | 自动空格攻击: ${res.autoSpaceAttack ? "ON" : "OFF"} | 覆盖: ${res.totalCovered}/${res.maxLen}B (Crib=${res.cribCovered}B, SpaceAttack=${res.spaceAttackCovered}B)`,
       ];
+      if (res.conflicts.length > 0) {
+        lines.push(`⚠ 检测到 ${res.conflicts.length} 处密钥流冲突（请核对对应偏移的 Crib 规则）：`);
+        for (const cf of res.conflicts.slice(0, 20)) {
+          lines.push(
+            `  offset=${cf.pos}: 0x${cf.prevKeystreamByte.toString(16).padStart(2, "0")} (rule #${cf.prevRule.ruleIndex + 1} line #${cf.prevRule.line}) vs 0x${cf.newKeystreamByte.toString(16).padStart(2, "0")} (rule #${cf.newRule.ruleIndex + 1} line #${cf.newRule.line})`,
+          );
+        }
+      } else {
+        lines.push("冲突检测: 0 处冲突 ✓");
+      }
+      lines.push(`Keystream Hex (??=未知): ${res.keystreamMaskedHex}`);
+      lines.push("");
       for (const r of res.rows) {
-        const pct = `${Math.round(r.printableRatio * 100)}%`.padStart(4);
-        lines.push(
-          `#${String(r.line).padEnd(3)} | ${String(r.byteLen).padStart(4)} | ${String(r.coveredLen).padStart(4)} | ${pct.padEnd(9)} | ${r.ascii.padEnd(20)} | ${r.hex}`,
-        );
+        const pct = `${Math.round(r.printableRatio * 100)}%`;
+        lines.push(`#${r.line} [${r.coveredLen}/${r.byteLen}B, printable=${pct}]: ${r.ascii}`);
       }
       return lines.join("\n");
     }

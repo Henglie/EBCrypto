@@ -1254,7 +1254,7 @@ const XOR_PARAMS = [
   { key: "key", label: "密钥", type: "text", default: "ctf", placeholder: "密钥" },
   { key: "keyEnc", label: "密钥编码", type: "select", default: "utf8", options: ENC_OPTS },
   { key: "outEnc", label: "密文编码", type: "select", default: "base64", options: OUT_OPTS },
-  { key: "scheme", label: "Scheme（同 CyberChef）", type: "select", default: "Standard", options: [
+  { key: "scheme", label: "Scheme（异或模式）", type: "select", default: "Standard", options: [
     { value: "Standard", label: "Standard" },
     { value: "Input differential", label: "Input differential" },
     { value: "Output differential", label: "Output differential" },

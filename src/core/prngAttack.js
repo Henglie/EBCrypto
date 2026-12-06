@@ -30,7 +30,7 @@
  * -7 untemper：Python random 源码 + ctf-wiki crypto/prng/problem
  */
 import { register } from "./registry.js";
-import { hexToBytes, bytesToHex } from "./bytesIo.js";
+import { hexToBytes, bytesToHex, b64ToBytes, decodeUtf8Lossless, bytesToEscapedText } from "./bytesIo.js";
 
 // Microsoft UCRT rand(): state=214013*state+2531011, (state>>16)&32767.
 // Taking rand()%256 hides the high eight seed bits for every future byte.
@@ -379,6 +379,421 @@ function temper(y) {
 }
 
 // ============================================================
+// CPython MT19937（Modules/_randommodule.c: init_by_array）与时间窗口 XOR 爆破
+// ============================================================
+const PY_MT_BASE = (() => {
+  const base = new Uint32Array(MT_N);
+  base[0] = 19650218;
+  for (let mti = 1; mti < MT_N; mti++) {
+    const prev = base[mti - 1];
+    base[mti] = (Math.imul(1812433253, prev ^ (prev >>> 30)) + mti) >>> 0;
+  }
+  return base;
+})();
+
+const PY_MT_MAG01 = new Uint32Array([0, 0x9908b0df]);
+const PY_TE = new TextEncoder();
+
+function intSeedToPyKey(seed) {
+  let n = typeof seed === "bigint" ? seed : BigInt(seed);
+  if (n < 0n) n = -n;
+  if (n === 0n) return Uint32Array.of(0);
+  const words = [];
+  while (n > 0n) {
+    words.push(Number(n & 0xffffffffn));
+    n >>= 32n;
+  }
+  return Uint32Array.from(words);
+}
+
+function pyMtSeedInto(mt, key) {
+  mt.set(PY_MT_BASE);
+  let i = 1;
+  let j = 0;
+  const keyLen = key.length;
+  let k = MT_N > keyLen ? MT_N : keyLen;
+  for (; k > 0; k--) {
+    const prev = mt[i - 1];
+    mt[i] = ((mt[i] ^ Math.imul(prev ^ (prev >>> 30), 1664525)) + key[j] + j) >>> 0;
+    i++;
+    j++;
+    if (i >= MT_N) {
+      mt[0] = mt[MT_N - 1];
+      i = 1;
+    }
+    if (j >= keyLen) j = 0;
+  }
+  for (k = MT_N - 1; k > 0; k--) {
+    const prev = mt[i - 1];
+    mt[i] = ((mt[i] ^ Math.imul(prev ^ (prev >>> 30), 1566083941)) - i) >>> 0;
+    i++;
+    if (i >= MT_N) {
+      mt[0] = mt[MT_N - 1];
+      i = 1;
+    }
+  }
+  mt[0] = 0x80000000;
+}
+
+function pyMtTwist(mt) {
+  let kk = 0;
+  for (; kk < MT_N - MT_M; kk++) {
+    const y = (mt[kk] & 0x80000000) | (mt[kk + 1] & 0x7fffffff);
+    mt[kk] = (mt[kk + MT_M] ^ (y >>> 1) ^ PY_MT_MAG01[y & 1]) >>> 0;
+  }
+  for (; kk < MT_N - 1; kk++) {
+    const y = (mt[kk] & 0x80000000) | (mt[kk + 1] & 0x7fffffff);
+    mt[kk] = (mt[kk + (MT_M - MT_N)] ^ (y >>> 1) ^ PY_MT_MAG01[y & 1]) >>> 0;
+  }
+  const y = (mt[MT_N - 1] & 0x80000000) | (mt[0] & 0x7fffffff);
+  mt[MT_N - 1] = (mt[MT_M - 1] ^ (y >>> 1) ^ PY_MT_MAG01[y & 1]) >>> 0;
+}
+
+function pyMtTemper32(y) {
+  y ^= (y >>> 11);
+  y ^= (y << 7) & 0x9d2c5680;
+  y ^= (y << 15) & 0xefc60000;
+  y ^= (y >>> 18);
+  return y >>> 0;
+}
+
+/**
+ * 创建与 CPython random.Random(seed) 逐位一致的 MT19937 实例（Modules/_randommodule.c）。
+ * 支持任意非负/负整数（Number / BigInt），按小端 32-bit 字数组走 init_by_array（0 传 [0]）。
+ */
+export function createPythonMt19937(seed) {
+  const mt = new Uint32Array(MT_N);
+  pyMtSeedInto(mt, intSeedToPyKey(seed));
+  let index = MT_N;
+
+  function nextUint32() {
+    if (index >= MT_N) {
+      pyMtTwist(mt);
+      index = 0;
+    }
+    return pyMtTemper32(mt[index++]);
+  }
+
+  function getrandbits(k) {
+    if (!Number.isInteger(k) || k < 0) throw new Error("getrandbits 参数 k 必须为非负整数");
+    if (k === 0) return 0;
+    if (k <= 32) return (nextUint32() >>> (32 - k)) >>> 0;
+    let remaining = k;
+    let out = 0n;
+    let shift = 0n;
+    while (remaining > 0) {
+      let r = nextUint32();
+      if (remaining < 32) r = r >>> (32 - remaining);
+      out |= BigInt(r) << shift;
+      shift += 32n;
+      remaining -= 32;
+    }
+    return out;
+  }
+
+  function getrandbits8() {
+    return (nextUint32() >>> 24) & 0xff;
+  }
+
+  // CPython Lib/random.py: randint(0, 255) -> _randbelow_with_getrandbits(256)
+  // bit_length(256) === 9，采用 9 位无偏拒绝采样。
+  function randint255() {
+    while (true) {
+      const r = (nextUint32() >>> 23) & 0x1ff;
+      if (r < 256) return r;
+    }
+  }
+
+  // CPython Lib/random.py: randbytes(n) -> getrandbits(n * 8).to_bytes(n, 'little')
+  function randbytes(n) {
+    if (!Number.isInteger(n) || n < 0) throw new Error("randbytes 长度必须为非负整数");
+    const out = new Uint8Array(n);
+    let pos = 0;
+    const fullWords = n >>> 2;
+    for (let w = 0; w < fullWords; w++) {
+      const r = nextUint32();
+      out[pos++] = r & 0xff;
+      out[pos++] = (r >>> 8) & 0xff;
+      out[pos++] = (r >>> 16) & 0xff;
+      out[pos++] = (r >>> 24) & 0xff;
+    }
+    const rem = n & 3;
+    if (rem > 0) {
+      const r = nextUint32() >>> (32 - rem * 8);
+      for (let j = 0; j < rem; j++) out[pos++] = (r >>> (8 * j)) & 0xff;
+    }
+    return out;
+  }
+
+  function streamBytes(length, streamMode = "getrandbits8") {
+    if (!Number.isInteger(length) || length < 0) throw new Error("流长度必须为非负整数");
+    if (streamMode === "randbytes") return randbytes(length);
+    const out = new Uint8Array(length);
+    if (streamMode === "getrandbits8") {
+      for (let i = 0; i < length; i++) out[i] = getrandbits8();
+      return out;
+    }
+    if (streamMode === "randint255") {
+      for (let i = 0; i < length; i++) out[i] = randint255();
+      return out;
+    }
+    throw new Error("不支持的 streamMode: " + streamMode + "（支持 getrandbits8 / randint255 / randbytes）");
+  }
+
+  return { mt, nextUint32, getrandbits, getrandbits8, randint255, randbytes, streamBytes };
+}
+
+/** 快捷导出：生成 CPython random.seed(seed) 对应的前 length 字节密钥流。 */
+export function pythonMt19937Stream(seed, length, streamMode = "getrandbits8") {
+  return createPythonMt19937(seed).streamBytes(length, streamMode);
+}
+
+/**
+ * 解析种子边界值：支持 Unix 整数时间戳（十进制 / 0x 十六进制）与常见日期时间字符串
+ * （如 "2026-11-12 20:26"、"2026-11-12 20:26:37"、"2026-11-12T20:26:00+08:00"、"2026-11-12T12:26:00Z"）。
+ */
+export function parseSeedTimestamp(raw, label = "seed") {
+  if (typeof raw === "number") {
+    if (!Number.isSafeInteger(raw)) throw new Error(`${label} 必须为安全整数`);
+    return { value: raw, isDate: false, hasSeconds: true, hasTime: true };
+  }
+  if (typeof raw === "bigint") {
+    const n = Number(raw);
+    if (!Number.isSafeInteger(n)) throw new Error(`${label} 超出安全整数范围`);
+    return { value: n, isDate: false, hasSeconds: true, hasTime: true };
+  }
+  const s = String(raw ?? "").trim();
+  if (!s) return null;
+  if (/^-?\d+$/.test(s)) {
+    const n = Number(s);
+    if (!Number.isSafeInteger(n)) throw new Error(`${label} 整数超出范围: ${s}`);
+    return { value: n, isDate: false, hasSeconds: true, hasTime: true };
+  }
+  if (/^0[xX][0-9a-fA-F]+$/.test(s)) {
+    const n = Number(BigInt(s));
+    if (!Number.isSafeInteger(n)) throw new Error(`${label} 十六进制超出安全整数范围: ${s}`);
+    return { value: n, isDate: false, hasSeconds: true, hasTime: true };
+  }
+  // 带时区偏移 / Z 的 ISO 格式直接交 Date.parse
+  if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(s)) {
+    const ms = Date.parse(s.replace(" ", "T"));
+    if (!Number.isFinite(ms)) throw new Error(`${label} 日期时间无法解析: ${s}`);
+    const hasSeconds = /:\d{2}:\d{2}/.test(s);
+    return { value: Math.floor(ms / 1000), isDate: true, hasSeconds, hasTime: true };
+  }
+  // 本地日期时间 YYYY-MM-DD[ HH:MM[:SS]] 或 YYYY/MM/DD[ HH:MM[:SS]]
+  const dm = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+  if (dm) {
+    const y = Number(dm[1]), mo = Number(dm[2]), d = Number(dm[3]);
+    const hasTime = dm[4] !== undefined;
+    const h = hasTime ? Number(dm[4]) : 0;
+    const mi = hasTime ? Number(dm[5]) : 0;
+    const hasSeconds = dm[6] !== undefined;
+    const sec = hasSeconds ? Number(dm[6]) : 0;
+    const dt = new Date(y, mo - 1, d, h, mi, sec, 0);
+    if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) {
+      throw new Error(`${label} 日期无效: ${s}`);
+    }
+    return { value: Math.floor(dt.getTime() / 1000), isDate: true, hasSeconds, hasTime };
+  }
+  const fallbackMs = Date.parse(s);
+  if (Number.isFinite(fallbackMs)) {
+    return { value: Math.floor(fallbackMs / 1000), isDate: true, hasSeconds: /:\d{2}:\d{2}/.test(s), hasTime: /:/.test(s) };
+  }
+  throw new Error(`${label} 格式无法识别（支持 Unix 整数时间戳或日期时间如 2026-11-12 20:26）: ${s}`);
+}
+
+function parsePrngCipherInput(input) {
+  if (input instanceof Uint8Array) return input;
+  if (ArrayBuffer.isView(input)) return new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+  const s = String(input ?? "").trim();
+  if (!s) throw new Error("密文输入不能为空（支持 Hex 或 Base64）");
+  const cleanHex = s.replace(/^0[xX]/, "").replace(/\s+/g, "");
+  if (/^[0-9a-fA-F]+$/.test(cleanHex) && cleanHex.length % 2 === 0) {
+    return hexToBytes(cleanHex);
+  }
+  try {
+    return b64ToBytes(s.replace(/\s+/g, ""));
+  } catch {
+    throw new Error("密文无法按 Hex（偶数长度）或 Base64 解析");
+  }
+}
+
+function containsSubBytes(haystack, needle) {
+  const nLen = needle.length;
+  if (nLen === 0) return true;
+  const limit = haystack.length - nLen;
+  if (limit < 0) return false;
+  const first = needle[0];
+  outer: for (let i = 0; i <= limit; i++) {
+    if (haystack[i] !== first) continue;
+    for (let j = 1; j < nLen; j++) {
+      if (haystack[i + j] !== needle[j]) continue outer;
+    }
+    return true;
+  }
+  return false;
+}
+
+function isAllPrintableAscii(buf) {
+  for (let i = 0; i < buf.length; i++) {
+    const b = buf[i];
+    if (!((b >= 0x20 && b <= 0x7e) || b === 0x09 || b === 0x0a || b === 0x0d)) return false;
+  }
+  return true;
+}
+
+/**
+ * CPython MT19937 时间窗口种子 XOR 爆破。
+ * 枚举 [seedStart, seedEnd] 内每个整数种子，按 streamMode 生成密钥流并与密文逐字节异或，
+ * 按 crib（明文字串、/regex/flags 或空串全可打印 ASCII 筛选）命中候选。
+ */
+export function brutePythonMt19937Xor(cipherInput, opts = {}) {
+  const cipher = parsePrngCipherInput(cipherInput);
+  if (cipher.length === 0 || cipher.length > 65536) {
+    throw new Error("密文长度须在 1..65536 字节之间");
+  }
+  const streamMode = String(opts.streamMode || "getrandbits8");
+  if (!["getrandbits8", "randint255", "randbytes"].includes(streamMode)) {
+    throw new Error("streamMode 仅支持 getrandbits8 / randint255 / randbytes");
+  }
+  const maxIterRaw = opts.maxIter == null || opts.maxIter === "" ? 100000 : Number(opts.maxIter);
+  if (!Number.isInteger(maxIterRaw) || maxIterRaw < 1 || maxIterRaw > 1000000) {
+    throw new Error("maxIter 必须为 1..1000000 的整数");
+  }
+
+  const startParsed = parseSeedTimestamp(opts.seedStart, "seedStart");
+  if (!startParsed) {
+    throw new Error("请填写起始种子或时间 seedStart（如 1794486360 或 2026-11-12 20:26）");
+  }
+  const endParsed = parseSeedTimestamp(opts.seedEnd, "seedEnd");
+  let seedStart = startParsed.value;
+  let seedEnd;
+  if (!endParsed) {
+    if (startParsed.isDate && !startParsed.hasTime) seedEnd = seedStart + 86399;
+    else if (startParsed.isDate && !startParsed.hasSeconds) seedEnd = seedStart + 60;
+    else seedEnd = seedStart + 60;
+  } else {
+    seedEnd = endParsed.value;
+    if (endParsed.isDate && !endParsed.hasSeconds && seedEnd === seedStart) {
+      seedEnd = endParsed.hasTime ? seedStart + 59 : seedStart + 86399;
+    }
+  }
+  if (seedEnd < seedStart) {
+    throw new Error(`时间窗口非法：seedEnd (${seedEnd}) 小于 seedStart (${seedStart})`);
+  }
+  const totalSeeds = seedEnd - seedStart + 1;
+  if (totalSeeds > maxIterRaw) {
+    throw new Error(`种子窗口共 ${totalSeeds} 个，超过 maxIter=${maxIterRaw} 护栏；请缩小时间范围或调高 maxIter（硬上限 1000000）`);
+  }
+
+  const cribStr = String(opts.crib ?? "");
+  let matcher;
+  if (!cribStr) {
+    matcher = (plain) => isAllPrintableAscii(plain);
+  } else {
+    const rm = cribStr.match(/^\/(.+)\/([gimsuy]*)$/);
+    if (rm) {
+      let re;
+      try {
+        re = new RegExp(rm[1], rm[2].replace(/[gy]/g, ""));
+      } catch (e) {
+        throw new Error("crib 正则非法：" + (e.message || String(e)));
+      }
+      matcher = (plain) => {
+        const dec = decodeUtf8Lossless(plain);
+        return dec.ok && re.test(dec.text);
+      };
+    } else {
+      const needle = PY_TE.encode(cribStr);
+      matcher = (plain) => containsSubBytes(plain, needle);
+    }
+  }
+
+  const maxMatches = Number.isInteger(opts.maxMatches) && opts.maxMatches > 0 ? opts.maxMatches : 50;
+  const mt = new Uint32Array(MT_N);
+  const key1 = new Uint32Array(1);
+  const key2 = new Uint32Array(2);
+  const ks = new Uint8Array(cipher.length);
+  const plain = new Uint8Array(cipher.length);
+  const matches = [];
+  let truncated = false;
+
+  const fillStream = (len) => {
+    let idx = MT_N;
+    const next32 = () => {
+      if (idx >= MT_N) { pyMtTwist(mt); idx = 0; }
+      return pyMtTemper32(mt[idx++]);
+    };
+    if (streamMode === "getrandbits8") {
+      for (let i = 0; i < len; i++) ks[i] = (next32() >>> 24) & 0xff;
+    } else if (streamMode === "randint255") {
+      for (let i = 0; i < len; i++) {
+        let r;
+        do { r = (next32() >>> 23) & 0x1ff; } while (r >= 256);
+        ks[i] = r;
+      }
+    } else {
+      let pos = 0;
+      const fullWords = len >>> 2;
+      for (let w = 0; w < fullWords; w++) {
+        const r = next32();
+        ks[pos++] = r & 0xff;
+        ks[pos++] = (r >>> 8) & 0xff;
+        ks[pos++] = (r >>> 16) & 0xff;
+        ks[pos++] = (r >>> 24) & 0xff;
+      }
+      const rem = len & 3;
+      if (rem > 0) {
+        const r = next32() >>> (32 - rem * 8);
+        for (let j = 0; j < rem; j++) ks[pos++] = (r >>> (8 * j)) & 0xff;
+      }
+    }
+  };
+
+  for (let s = seedStart; s <= seedEnd; s++) {
+    const absVal = s < 0 ? -s : s;
+    if (absVal <= 0xffffffff) {
+      key1[0] = absVal >>> 0;
+      pyMtSeedInto(mt, key1);
+    } else {
+      key2[0] = absVal & 0xffffffff;
+      key2[1] = Math.floor(absVal / 0x100000000) >>> 0;
+      pyMtSeedInto(mt, key2);
+    }
+    fillStream(cipher.length);
+    for (let i = 0; i < cipher.length; i++) plain[i] = cipher[i] ^ ks[i];
+    if (matcher(plain)) {
+      const dec = decodeUtf8Lossless(plain);
+      const isoUtc = (s >= 0 && s <= 4102444800) ? new Date(s * 1000).toISOString() : "";
+      matches.push({
+        seed: s,
+        isoUtc,
+        plaintext: dec.ok ? dec.text : bytesToEscapedText(plain),
+        plaintextBytes: plain.slice(),
+        plaintextHex: bytesToHex(plain),
+        keystreamHex: bytesToHex(ks),
+      });
+      if (matches.length >= maxMatches) {
+        truncated = s < seedEnd;
+        break;
+      }
+    }
+  }
+
+  return {
+    checked: totalSeeds,
+    seedStart,
+    seedEnd,
+    streamMode,
+    cipherLen: cipher.length,
+    crib: cribStr,
+    truncated,
+    matches,
+  };
+}
+
+// ============================================================
 // run：主入口
 // ============================================================
 function prngAttackRun(text, p) {
@@ -388,6 +803,32 @@ function prngAttackRun(text, p) {
     return ["MSVCRT rand()%256 连续字节恢复 / Byte-output recovery", `候选 seed mod 2^24: ${candidates.length}`,
       ...candidates.flatMap(c => [`seed mod 2^24 = ${c.seed24} (0x${c.seed24.toString(16).padStart(6, "0")})`, `YYYYMMDD candidates = ${c.dates.join(", ") || "none in selected range"}`, `next bytes = ${bytesToHex(c.prediction)}`]),
       "每个低24位候选有256个不可区分的32位seed；只有日期等外部约束可进一步确定。不是glibc rand。"].join("\n");
+  }
+  if (mode === "pythonMt19937") {
+    const res = brutePythonMt19937Xor(text, {
+      streamMode: p && p.streamMode,
+      seedStart: p && p.seedStart,
+      seedEnd: p && p.seedEnd,
+      crib: p && p.crib,
+      maxIter: p && p.maxIter,
+    });
+    const out = [
+      "=== Python random (MT19937 init_by_array) 时间窗口种子 XOR 爆破 ===",
+      `窗口: [${res.seedStart}, ${res.seedEnd}]（共 ${res.checked} 个种子） | streamMode=${res.streamMode} | cipher=${res.cipherLen}B`,
+      `匹配规则: ${res.crib ? res.crib : "全可打印 ASCII"} | 命中数: ${res.matches.length}${res.truncated ? "（已达返回上限）" : ""}`,
+      "",
+    ];
+    if (res.matches.length === 0) {
+      out.push("✗ 窗口内未找到匹配种子。请检查时间时区、streamMode（getrandbits8 / randint255 / randbytes）或放宽 crib。");
+    } else {
+      for (const m of res.matches) {
+        out.push(`✓ seed = ${m.seed}${m.isoUtc ? ` (${m.isoUtc})` : ""}`);
+        out.push(`  明文: ${m.plaintext}`);
+        out.push(`  明文 Hex: ${m.plaintextHex}`);
+        out.push(`  密钥流 Hex: ${m.keystreamHex}`);
+      }
+    }
+    return out.join("\n");
   }
   const lines = [];
   lines.push("=== PRNG 破解（" + (mode === "lcg" ? "LCG 参数恢复" : "MT19937 状态恢复") + "） ===");
@@ -479,7 +920,7 @@ register({
   tags: ["domain:security","purpose:cryptanalysis","data:text"],
   cat: "crypto",
   name: "PRNG 破解（LCG / MT19937）",
-  desc: "LCG 参数恢复（差分法推 a/c/m，可填已知模数）+ MT19937 状态恢复（624 输出 untemper + 预测下一值，Python random 标准）",
+  desc: "LCG 参数恢复（差分法推 a/c/m，可填已知模数）+ MT19937 状态恢复（624 输出 untemper + 预测下一值）+ MSVCRT 字节截断恢复 + Python MT19937（init_by_array）时间窗口种子 XOR 爆破",
   params: [
     {
       key: "mode", label: "模式", type: "select", default: "lcg",
@@ -487,12 +928,25 @@ register({
         { value: "lcg", label: "LCG 完整状态输出参数恢复" },
         { value: "mt19937", label: "MT19937 状态恢复（Python random）" },
         { value: "msvcrtBytes", label: "MSVCRT rand()%256 字节截断／日期seed恢复" },
+        { value: "pythonMt19937", label: "Python random (MT19937) 时间窗口种子 XOR 爆破" },
       ],
     },
     { key: "modulus", label: "已知模数 m（LCG 可选，留空自动推）", type: "text", default: "", placeholder: "如 2147483648 (2^31) 或 0x80000000，留空自动推" },
     { key: "yearStart", label: "日期seed起始年（MSVCRT）", type: "number", default: 2020 },
     { key: "yearEnd", label: "日期seed结束年（MSVCRT，最多200年）", type: "number", default: 2030 },
     { key: "predictBytes", label: "预测后续字节数（MSVCRT）", type: "number", default: 16, min: 0, max: 256 },
+    {
+      key: "streamMode", label: "Python 字节流方式（pythonMt19937）", type: "select", default: "getrandbits8",
+      options: [
+        { value: "getrandbits8", label: "getrandbits(8)（高 8 位）" },
+        { value: "randint255", label: "randint(0, 255)（9 位拒绝采样）" },
+        { value: "randbytes", label: "randbytes(n)（小端批量字节）" },
+      ],
+    },
+    { key: "seedStart", label: "起始种子/时间（pythonMt19937）", type: "text", default: "", placeholder: "Unix 整数时间戳或日期如 2026-11-12 20:26" },
+    { key: "seedEnd", label: "结束种子/时间（pythonMt19937，留空自动推 1 分钟）", type: "text", default: "", placeholder: "如 1794486420 或 2026-11-12 20:27" },
+    { key: "crib", label: "目标明文匹配（pythonMt19937，支持 /regex/i）", type: "text", default: "flag{", placeholder: "如 flag{ 或 /CTF\\{.*\\}/i，留空按全可打印 ASCII 筛选" },
+    { key: "maxIter", label: "最大枚举种子数护栏（pythonMt19937）", type: "number", default: 100000, min: 1, max: 1000000 },
   ],
   run: prngAttackRun,
 });

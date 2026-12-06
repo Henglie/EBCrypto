@@ -627,7 +627,7 @@ export function createEduCardController(deps) {
     return card;
   }
 
-  function mountBuiltCard(host, opId, edu, guard) {
+  function mountBuiltCard(host, opId, edu, guard, deferMath = false) {
     if (!guard()) return;
     const card = buildEduCardElement(opId, edu);
     if (!guard()) return;
@@ -644,10 +644,20 @@ export function createEduCardController(deps) {
           if (!guard() || !card.isConnected) return;
           renderMathIn(card);
         };
+        const queuePaint = () => {
+          if (deferMath && typeof requestAnimationFrame === "function") {
+            pendingRaf = requestAnimationFrame(() => {
+              pendingRaf = 0;
+              paintMath();
+            });
+          } else {
+            paintMath();
+          }
+        };
         if (typeof window !== "undefined" && window.HLSpring?.isRunning?.() && typeof window.HLSpring.onIdle === "function") {
-          window.HLSpring.onIdle(paintMath);
+          window.HLSpring.onIdle(queuePaint);
         } else {
-          paintMath();
+          queuePaint();
         }
       });
     }
@@ -659,7 +669,17 @@ export function createEduCardController(deps) {
       fn();
     };
     if (typeof window !== "undefined" && window.HLSpring?.isRunning?.() && typeof window.HLSpring.onIdle === "function") {
-      window.HLSpring.onIdle(run);
+      window.HLSpring.onIdle(() => {
+        if (!guard()) return;
+        if (typeof requestAnimationFrame === "function") {
+          pendingRaf = requestAnimationFrame(() => {
+            pendingRaf = 0;
+            run();
+          });
+        } else {
+          run();
+        }
+      });
     } else {
       run();
     }
@@ -692,7 +712,7 @@ export function createEduCardController(deps) {
         }
         pendingRaf = requestAnimationFrame(() => {
           pendingRaf = 0;
-          scheduleAfterSpring(() => mountBuiltCard(host, opId, resolved, guard), guard);
+          scheduleAfterSpring(() => mountBuiltCard(host, opId, resolved, guard, true), guard);
         });
       });
       return;
@@ -715,7 +735,7 @@ export function createEduCardController(deps) {
       if (!guard()) return;
       pendingTimer = setTimeout(() => {
         pendingTimer = 0;
-        scheduleAfterSpring(() => mountBuiltCard(host, opId, edu, guard), guard);
+        scheduleAfterSpring(() => mountBuiltCard(host, opId, edu, guard, true), guard);
       }, 0);
     });
   }

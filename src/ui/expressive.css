@@ -7,7 +7,7 @@
   --tg-ease-in: cubic-bezier(.2, 0, 0, 1);
   --tg-spring: linear(0.0000, 0.0279 4.2%, 0.0951 8.3%, 0.1828 12.5%, 0.2786 16.7%, 0.3743 20.8%, 0.4651 25.0%, 0.5482 29.2%, 0.6223 33.3%, 0.6871 37.5%, 0.7429 41.7%, 0.7902 45.8%, 0.8300 50.0%, 0.8631 54.2%, 0.8904 58.3%, 0.9127 62.5%, 0.9309 66.7%, 0.9455 70.8%, 0.9573 75.0%, 0.9667 79.2%, 0.9742 83.3%, 0.9801 87.5%, 0.9847 91.7%, 0.9883 95.8%, 1.0000);
   --tg-spring-snappy: linear(0.0000, 0.0312 4.5%, 0.1055 9.1%, 0.2015 13.6%, 0.3049 18.2%, 0.4069 22.7%, 0.5022 27.3%, 0.5879 31.8%, 0.6631 36.4%, 0.7275 40.9%, 0.7818 45.5%, 0.8269 50.0%, 0.8640 54.5%, 0.8940 59.1%, 0.9181 63.6%, 0.9373 68.2%, 0.9524 72.7%, 0.9642 77.3%, 0.9733 81.8%, 0.9803 86.4%, 0.9857 90.9%, 0.9897 95.5%, 1.0000);
-  --tg-spring-switch: linear(0.0000, 0.0352 4.5%, 0.1189 9.1%, 0.2265 13.6%, 0.3414 18.2%, 0.4532 22.7%, 0.5560 27.3%, 0.6466 31.8%, 0.7241 36.4%, 0.7886 40.9%, 0.8411 45.5%, 0.8830 50.0%, 0.9158 54.5%, 0.9410 59.1%, 0.9600 63.6%, 0.9740 68.2%, 0.9842 72.7%, 0.9913 77.3%, 0.9961 81.8%, 0.9993 86.4%, 1.0012 90.9%, 1.0023 95.5%, 1.0000);
+  --tg-spring-switch: linear(0.0000, 0.0317 3.6%, 0.1112 7.1%, 0.2189 10.7%, 0.3395 14.3%, 0.4617 17.9%, 0.5777 21.4%, 0.6826 25%, 0.7736 28.6%, 0.8496 32.1%, 0.9108 35.7%, 0.9581 39.3%, 0.9931 42.9%, 1.0176 46.4%, 1.0333 50%, 1.0422 53.6%, 1.0457 57.1%, 1.0454 60.7%, 1.0425 64.3%, 1.0380 67.9%, 1.0326 71.4%, 1.0270 75%, 1.0215 78.6%, 1.0164 82.1%, 1.0120 85.7%, 1.0082 89.3%, 1.0051 92.9%, 1.0027 96.4%, 1.0000);
   --motion-enter: calc(275ms * var(--motion-scale, 1));
   --motion-exit: calc(175ms * var(--motion-scale, 1));
   --motion-disclosure: calc(245ms * var(--motion-scale, 1));
@@ -68,7 +68,7 @@
 .family-overflow.m3-segmented > button.on,
 .family-overflow.m3-segmented > button[aria-selected="true"] {
   color: var(--on-primary-container);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 /* Sidebar & disclosure chevrons rotate cleanly in CSS with zero DOM node churn. */
@@ -107,7 +107,7 @@ html .mt575-mode.m3-segmented > button[aria-pressed="true"] {
 html .mt575-mode.m3-segmented > button.on,
 html .mt575-mode.m3-segmented > button[aria-pressed="true"] {
   color: var(--on-primary);
-  font-weight: 600;
+  font-weight: 500;
 }
 html .ctd-block-tabs.m3-segmented {
   --segment-height: 30px;
@@ -121,7 +121,7 @@ html .ctd-block-tabs.m3-segmented > button.is-active {
 html .ctd-block-tabs.m3-segmented > button.on,
 html .ctd-block-tabs.m3-segmented > button.is-active {
   color: var(--on-primary);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 /* Result TOC drawer: pure GPU transform+opacity slide/scale (replaces max-height layout reflow). */
@@ -203,14 +203,15 @@ html .ctd-block-tabs.m3-segmented > button.is-active {
 .home-tool-card, .home-tool-icon, .icon-btn, .nav-item, .nav-subitem,
 .allops-card, .edu-example,
 .qc-chip, .qc-btn, .ci-card, .ci-rec-cand, .lt-action, .lt-primary,
-.gm-btn, .gm-status-chip, .gmeval-pill, .gmeval-dak-btn, .gmeval-btn, .gmeval-domain-bar-card,
+.gm-btn, .gm-status-chip, .gm-chapter-tab, .gmp-btn, .gmp-chip,
+.gmeval-pill, .gmeval-dak-btn, .gmeval-btn, .gmeval-domain-bar-card,
 .ctd-btn, .audit-preset-pill, .audit-chip-btn, .audit-run-btn, .audit-rchip, .ext-btn {
-  transition: background-color var(--motion-state) var(--tg-ease),
-    color var(--motion-state) var(--tg-ease),
-    border-color var(--motion-state) var(--tg-ease),
-    box-shadow var(--motion-state) var(--tg-ease),
-    filter var(--motion-state) var(--tg-ease),
-    opacity var(--motion-state) var(--tg-ease);
+  transition: background-color calc(180ms * var(--motion-scale, 1)) var(--tg-spring-snappy, var(--tg-ease)),
+    color calc(180ms * var(--motion-scale, 1)) var(--tg-spring-snappy, var(--tg-ease)),
+    border-color calc(180ms * var(--motion-scale, 1)) var(--tg-spring-snappy, var(--tg-ease)),
+    box-shadow calc(180ms * var(--motion-scale, 1)) var(--tg-spring-snappy, var(--tg-ease)),
+    filter calc(140ms * var(--motion-scale, 1)) var(--tg-ease),
+    opacity calc(150ms * var(--motion-scale, 1)) var(--tg-ease);
 }
 
 /* Neutralize any press-time scale/float wobble across interactive controls & cards. */
@@ -412,29 +413,8 @@ html:not(.spring-motion) :is(.nav-caret, .allops-caret, .ds-caret, .rtoc-group-c
   transition: none !important;
   animation: none !important;
 }
-@media (prefers-reduced-motion: reduce) {
-  .nav-caret, .allops-caret, .ds-caret, .rtoc-group-caret, .lt-chevron,
-  .nav-item, .nav-subitem, .allops-card, .home-tool-card,
-  .act-btn, .gm-card, .gm-btn, .gm-status-chip, .edu-example, .m3-segmented > button, .m3-segment-thumb,
-  .qc-chip, .qc-btn, .ci-card, .ci-rec-cand, .ci-modal-img,
-  .lt-card, .lt-action, .lt-primary, .gmeval-pill, .gmeval-dak-btn, .gmeval-btn, .gmeval-domain-bar-card,
-  .ctd-btn, .audit-preset-pill, .audit-chip-btn, .audit-run-btn, .audit-rchip, .ext-btn,
-  .rtoc-panel, .rtoc-flash, .op-feedback .msym, .control-indicator,
-  .onekey-out > .onekey-card, .onekey-banner, .onekey-runbar, .file-verdict, .file-section,
-  .smart-cand-row, .smart-branch, .exhaust-row, .mt575-chip, .mt575-li,
-  .edu-card, .rc-step, .recipe-step, .recipe-manual-notice, .recipe-bake-hint, .recipe-empty,
-  .gm-doc-card, .gm-result-card, .gm-edu-entry, .gm-section-body, .gm-subpanel,
-  .gmeval-banner, .gmeval-comp-item, .audit-group-box, .audit-recovered-item, .audit-banner-warn,
-  .ctd-section, .ctd-round-card, .ctd-warn-banner, .ci-rec-preview, .ci-rec-block, .ci-empty,
-  .plugin-item, .ext-card, .ext-font-row, .lt-empty, .allops-section, .allops-empty,
-  .uv-pane, .uv-confus-box, .uv-invisible-clean, .uv-ids-entry, .qc-panel, .qc-subbar,
-  .op-format-recovery, .io-product-item, .io-out-file-row, .io-out-preview, .product-item,
-  .nv-node, .nv-quick-connect, .nv-artifact, .nv-errors, .nv-connect-reason,
-  .nv-insp-host > .nv-detail-head, .nv-out-host > * {
-    transition: none !important;
-    animation: none !important;
-  }
-}
+/* Reduced motion is strictly controlled by the in-app html.reduce-motion preference
+   (app.css:1968 & expressiveMotion.js:3), never silently forced off by OS flags. */
 @media (forced-colors: active) {
   .io-area[data-result-stale="true"] { border-color: CanvasText; }
   [data-m3-pressed="true"], [data-seg-pressed="true"] { outline: 2px solid Highlight; }

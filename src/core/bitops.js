@@ -337,7 +337,7 @@ register({
   actionKind: "transform",
   actionVerbs: {"encode":"convert","decode":"convert"},
   tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "radix", name: "位循环移位",
-  desc: "字节内循环移位 1-7 位（或 CyberChef Bit shift left/right 同口径的逐字节移位）。encode 按所选方向移；decode 反向移还原（shift 档不还原，同 CC 单向语义）。文本↔Hex。",
+  desc: "字节内循环移位 1-7 位（或逐字节左右逻辑/算术移位）。encode 按所选方向移；decode 反向移还原（shift 档按单向语义执行）。文本↔Hex。",
   params: [
     { key: "opMode", label: "模式", type: "select", default: "rotate", options: [
       { value: "rotate", label: "循环移位（原有模式）" },
@@ -393,7 +393,7 @@ register({
     { key: "mode", label: "模式", type: "select", default: "text", options: [
       { value: "text", label: "文本 ↔ Hex" },
       { value: "hex", label: "Hex ↔ Hex（大小端）" },
-      { value: "raw", label: "Raw ↔ Raw（同 CyberChef Data format=Raw）" },
+      { value: "raw", label: "Raw ↔ Raw（原始字节直出）" },
     ] },
     { key: "group", label: "分组字节数", type: "select", default: 2, options: [
       { value: 2, label: "2 字节（16 位）" },

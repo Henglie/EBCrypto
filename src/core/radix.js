@@ -584,12 +584,12 @@ register({
   metadataVersion: 1,
   actionKind: "codec",
   actionVerbs: {"encode":"encode","decode":"decode"},
-  tags: ["domain:encoding","data:text","purpose:representation"], cat: "radix", name: "BCD 码", desc: "十进制数字串↔BCD 十六进制串；mode=cc 时同 CyberChef From/To BCD（7 种 Scheme/Packed/Signed/Nibbles·Bytes·Raw）",
+  tags: ["domain:encoding","data:text","purpose:representation"], cat: "radix", name: "BCD 码", desc: "十进制数字串↔BCD 十六进制串；mode=cc 时支持扩展 BCD（7 种 Scheme/Packed/Signed/Nibbles·Bytes·Raw）",
   params: [
     { key: "compat", label: "兼容模式（二进制半字节，空格分隔）", type: "bool", default: false },
     { key: "mode", label: "模式", type: "select", default: "legacy", options: [
       { value: "legacy", label: "项目旧口径（hex 半字节）" },
-      { value: "cc", label: "CyberChef BCD（Scheme/Packed/Signed/格式）" },
+      { value: "cc", label: "扩展 BCD（Scheme/Packed/Signed/格式）" },
     ] },
     { key: "scheme", label: "编码方案", labelKey: "op.bcd.param.scheme", type: "select", default: "8 4 2 1",
       options: Object.keys(BCD_SCHEMES).map((v) => ({ value: v, label: v })) },

@@ -247,8 +247,8 @@ register({
       ],
     },
     { key: "showOffset", label: "显示偏移", type: "bool", default: false },
-    { key: "ccMode", label: "CyberChef Strings 输出（纯字符串，不含报告头）", type: "bool", default: false },
-    { key: "matchType", label: "cc：Match type", type: "select", default: "All printable chars (A)",
+    { key: "ccMode", label: "纯字符串输出（不含报告头）", type: "bool", default: false },
+    { key: "matchType", label: "纯输出字符集（Match type）", type: "select", default: "All printable chars (A)",
       options: [
         { value: "All printable chars (A)", label: "All printable chars (A)" },
         { value: "Alphanumeric + punctuation (A)", label: "Alphanumeric + punctuation (A)" },

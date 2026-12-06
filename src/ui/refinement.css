@@ -18,10 +18,10 @@
 .brand-icon { width: 34px; height: 34px; border-radius: var(--r-md); }
 .brand-title { font-weight: 600; letter-spacing: 0; }
 .brand-text { justify-content: center; }
-.update-copy { display: inline-flex; align-items: baseline; gap: 5px; min-width: 0; font-size: var(--fs-sm); line-height: 1; }
+.update-copy { position: relative; display: inline-block; min-width: 0; font-size: var(--fs-sm); line-height: 1.15; }
 .update-version {
-  position: static;
-  color: var(--on-surface-var); font-size: var(--fs-xs); opacity: .72; line-height: 1;
+  position: absolute; inset-block-start: 100%; inset-inline-start: 0;
+  color: var(--on-surface-var); font-size: 9px; opacity: .78; line-height: 1;
   white-space: nowrap; font-variant-numeric: tabular-nums;
 }
 .topbar-brand { flex-shrink: 0; }
@@ -321,7 +321,7 @@ html.reduce-motion .batch-panel button:active { transform: none; }
   }
   .topbar-actions .icon-btn-label, .compact-action-label { display: block; font-size: var(--fs-xs); white-space: normal; text-align: center; line-height: 1.4; }
   .topbar-actions .update-copy { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: var(--fs-xs); }
-  .topbar-actions .update-version { display: inline; font-size: var(--fs-xs); }
+  .topbar-actions .update-version { position: static; display: inline; font-size: var(--fs-xs); }
   .topbar-actions #btnRepo::after { content: "GitHub"; font-size: var(--fs-xs); }
   .nav-drawer-mask { inset-block-start: var(--topbar-height); }
   .sidenav, .sidenav.collapsed { top: var(--topbar-height); }

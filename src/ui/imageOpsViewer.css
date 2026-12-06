@@ -829,11 +829,6 @@
   .imgops-sheet .imgops-tab { height: 40px; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .imgops-overlay,
-  .imgops-dialog,
-  .imgops-overlay.imgops-closing,
-  .imgops-overlay.imgops-closing .imgops-dialog {
-    animation: none;
-  }
+html.reduce-motion :is(.imgops-overlay, .imgops-dialog, .imgops-overlay.imgops-closing, .imgops-overlay.imgops-closing .imgops-dialog) {
+  animation: none;
 }

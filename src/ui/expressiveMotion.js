@@ -292,25 +292,65 @@ export function initExpressiveMotion() {
     setDetailsExpanded(details, !(detailsStates.get(details)?.expanded ?? details.open));
   });
   const pressed = new Map();
+  const switchAnims = new WeakMap();
   const eligible = target => {
-    const node = target?.closest?.(controls) || target?.closest?.('label')?.control;
+    const sw = target?.closest?.('.switch, .nv-switch');
+    const node = sw?.querySelector?.('input[type="checkbox"]')
+      || target?.closest?.(controls)
+      || target?.closest?.('label')?.control;
     return node && !node.closest('[inert]') && !node.disabled && !node.matches(':disabled') && node.getAttribute('aria-disabled') !== 'true' ? node : null;
   };
-  const clear = key => { const node = pressed.get(key); if (node) { pressed.delete(key); if (![...pressed.values()].includes(node)) node.removeAttribute('data-m3-pressed'); } };
+  const clear = key => {
+    const entry = pressed.get(key);
+    if (entry) {
+      pressed.delete(key);
+      if (![...pressed.values()].some(item => item.node === entry.node)) entry.node.removeAttribute('data-m3-pressed');
+    }
+  };
   const clearAll = () => { for (const key of [...pressed.keys()]) clear(key); };
   document.addEventListener('pointerdown', event => {
     if (event.button !== 0) return;
     const node = eligible(event.target); if (!node) return;
-    clear(event.pointerId); pressed.set(event.pointerId, node); node.setAttribute('data-m3-pressed', 'true');
+    const scope = event.target?.closest?.('.switch, .nv-switch') || event.target?.closest?.('label') || node;
+    clear(event.pointerId); pressed.set(event.pointerId, { node, scope }); node.setAttribute('data-m3-pressed', 'true');
   }, true);
   for (const name of ['pointerup', 'pointercancel']) document.addEventListener(name, event => clear(event.pointerId), true);
   document.addEventListener('pointerout', event => {
-    const node = pressed.get(event.pointerId);
-    if (node && !node.contains(event.relatedTarget)) clear(event.pointerId);
+    const entry = pressed.get(event.pointerId);
+    if (entry && !entry.scope.contains(event.relatedTarget)) clear(event.pointerId);
+  }, true);
+  // Mid-flight liquid droplet stretch on every switch toggle (even quick taps, label clicks, or Spacebar).
+  document.addEventListener('change', event => {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement) || input.type !== 'checkbox' || input.disabled) return;
+    const sw = input.closest('.switch, .nv-switch');
+    const knob = sw?.querySelector('.knob, .nv-switch-knob');
+    if (!knob || typeof knob.animate !== 'function') return;
+    const prev = switchAnims.get(knob);
+    if (prev) { try { prev.cancel(); } catch { /* ignore */ } switchAnims.delete(knob); }
+    if (!motionAllowed()) return;
+    const restW = 18;
+    const curW = Math.max(restW, Math.min(24, knob.getBoundingClientRect().width || restW));
+    const peakW = 23.5;
+    const anim = knob.animate([
+      { width: `${curW.toFixed(2)}px`, offset: 0 },
+      { width: `${peakW}px`, offset: 0.28 },
+      { width: `${restW}px`, offset: 1 },
+    ], {
+      duration: Math.round(280 * getMotionSpeed()),
+      easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+    });
+    switchAnims.set(knob, anim);
+    const entry = { stop() { try { anim.cancel(); } catch { /* ignore */ } running.delete(entry); if (switchAnims.get(knob) === anim) switchAnims.delete(knob); } };
+    running.add(entry);
+    anim.onfinish = anim.oncancel = () => {
+      running.delete(entry);
+      if (switchAnims.get(knob) === anim) switchAnims.delete(knob);
+    };
   }, true);
   document.addEventListener('keydown', event => {
     if (event.repeat || event.isComposing || ![' ', 'Enter'].includes(event.key) || !event.target.matches?.(controls)) return;
-    const node = eligible(event.target); if (node) { pressed.set('keyboard', node); node.setAttribute('data-m3-pressed', 'true'); }
+    const node = eligible(event.target); if (node) { pressed.set('keyboard', { node, scope: node }); node.setAttribute('data-m3-pressed', 'true'); }
   }, true);
   document.addEventListener('keyup', () => clear('keyboard'), true);
   document.addEventListener('focusout', () => clear('keyboard'), true);
@@ -319,6 +359,6 @@ export function initExpressiveMotion() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) { clearAll(); finishExpressiveMotion(); } });
   new MutationObserver(() => {
     if (!motionAllowed()) finishExpressiveMotion();
-    for (const [key, node] of pressed) if (!node.isConnected || node.disabled) clear(key);
+    for (const [key, entry] of pressed) if (!entry.node.isConnected || entry.node.disabled) clear(key);
   }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 }

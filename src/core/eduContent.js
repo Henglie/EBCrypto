@@ -525,4 +525,8 @@ import EDU_BRAINPOOL_PROTOCOLS from './edu/edu-brainpool-protocols.js';
 Object.assign(EDU, EDU_BRAINPOOL_PROTOCOLS);
 import EDU_SLHDSA_ALL from './edu/edu-slhdsa-all.js';
 Object.assign(EDU, EDU_SLHDSA_ALL);
+import EDU_MISC_CRYPTO_202612 from './edu/edu-misc-crypto-202612.js';
+Object.assign(EDU, EDU_MISC_CRYPTO_202612);
+import EDU_HAJIMI_CIPHER from './edu/edu-hajimi-cipher.js';
+Object.assign(EDU, EDU_HAJIMI_CIPHER);
 export default EDU;

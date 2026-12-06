@@ -561,7 +561,100 @@ function rotBruteReport(text, p, kind) {
   return result.join("\n");
 }
 
+function caesarProgressiveDecode(text, shift, step, advanceOn) {
+  const alphaOnly = advanceOn === "alpha";
+  let out = "";
+  let k = 0;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code >= 65 && code <= 90) {
+      const idx = alphaOnly ? k++ : i;
+      const delta = shift + idx * step;
+      const s = (((-delta) % 26) + 26) % 26;
+      out += String.fromCharCode(((code - 65 + s) % 26) + 65);
+    } else if (code >= 97 && code <= 122) {
+      const idx = alphaOnly ? k++ : i;
+      const delta = shift + idx * step;
+      const s = (((-delta) % 26) + 26) % 26;
+      out += String.fromCharCode(((code - 97 + s) % 26) + 97);
+    } else {
+      out += text[i];
+    }
+  }
+  return out;
+}
+
+function chiSquareLetters(upperAlpha) {
+  const n = upperAlpha.length;
+  if (!n) return Infinity;
+  const freq = new Array(26).fill(0);
+  for (let i = 0; i < n; i++) freq[upperAlpha.charCodeAt(i) - 65]++;
+  let chi = 0;
+  for (let i = 0; i < 26; i++) {
+    const expected = (UNIGRAM_EN[i] / 100) * n;
+    if (expected > 0) chi += Math.pow(freq[i] - expected, 2) / expected;
+  }
+  return chi;
+}
+
+const PROG_STEPS = [-5, -4, -3, -2, -1, 1, 2, 3, 4, 5];
+const PROG_ADVANCES = ["alpha", "all"];
+
+function progressiveBruteReport(text, p) {
+  const s = String(text == null ? "" : text);
+  const cleanS = cleanAlpha(s);
+  if (cleanS.length === 0) return "递增/递减凯撒网格搜索: 输入无字母";
+  const crib = String((p && p.crib) || "");
+  const cribLower = crib.toLowerCase();
+  const sample = s.length > 4000 ? s.slice(0, 4000) : s;
+
+  const candidates = [];
+  for (const advanceOn of PROG_ADVANCES) {
+    for (const step of PROG_STEPS) {
+      for (let shift = 0; shift < 26; shift++) {
+        const decrypted = caesarProgressiveDecode(sample, shift, step, advanceOn);
+        if (cribLower && !decrypted.toLowerCase().includes(cribLower)) continue;
+        const alphaOnly = cleanAlpha(decrypted);
+        const quad = scoreQuad(alphaOnly);
+        const chi = chiSquareLetters(alphaOnly);
+        candidates.push({ shift, step, advanceOn, decrypted, quad, chi });
+      }
+    }
+  }
+
+  const lines = [];
+  lines.push("=== 递增/递减凯撒网格搜索（shift 0..25 × step ±1..±5 × advanceOn）===");
+  lines.push(`密文字母数: ${cleanS.length}，网格总数: 520${crib ? `，Crib 过滤「${crib}」命中: ${candidates.length}` : ""}`);
+  if (candidates.length === 0) {
+    lines.push("");
+    lines.push(`未找到包含 Crib「${crib}」的候选；请清空 Crib 或放宽关键词后重试。`);
+    return lines.join("\n");
+  }
+
+  candidates.sort((a, b) => (b.quad - a.quad) || (a.chi - b.chi));
+  const best = candidates[0];
+  const topN = candidates.slice(0, 20);
+  lines.push(
+    `最佳候选: shift=${best.shift}, step=${best.step}, advanceOn=${best.advanceOn}（四元组得分 ${best.quad.toFixed(2)}, 卡方 ${best.chi.toFixed(2)}）`
+  );
+  lines.push("");
+  lines.push(`=== Top ${topN.length} 排名（按四元组得分降序，卡方升序）===`);
+  lines.push("排名\t参数\t四元组分\t卡方\t解密预览（前 80 字符）");
+  for (let i = 0; i < topN.length; i++) {
+    const r = topN[i];
+    const preview = r.decrypted.replace(/[\r\n]+/g, " ").slice(0, 80);
+    lines.push(`${i + 1}\tshift=${r.shift}, step=${r.step}, advanceOn=${r.advanceOn}\t${r.quad.toFixed(2)}\t${r.chi.toFixed(2)}\t${preview}`);
+  }
+  lines.push("");
+  lines.push(`=== 最佳解密（shift=${best.shift}, step=${best.step}, advanceOn=${best.advanceOn}）===`);
+  lines.push(s.length > 4000 ? caesarProgressiveDecode(s, best.shift, best.step, best.advanceOn) : best.decrypted);
+  lines.push("");
+  lines.push("提示: step > 0 对应凯撒 progInc（位移递增）；step < 0 对应 progInc 负步长或 progDec 正步长（位移递减）。");
+  return lines.join("\n");
+}
+
 function caesarBrute(text, p) {
+  if (p && p.bruteMode === "progressive") return progressiveBruteReport(text, p);
   if (p && p.bruteMode === "rot13") return rotBruteReport(text, p, "rot13");
   if (p && p.bruteMode === "rot47") return rotBruteReport(text, p, "rot47");
   const s = text;
@@ -682,11 +775,11 @@ register({
   tags: ["domain:analysis","purpose:analysis","data:text"],
   cat: "analysis",
   name: "卡方检验（详细）",
-  desc: "密文 vs 英语字母频率的卡方检验（字母级观测/期望对比表）；mode=bytes 时为 CyberChef 同口径的 256 桶字节分布卡方值",
+  desc: "密文 vs 英语字母频率的卡方检验（字母级观测/期望对比表）；mode=bytes 时计算标准 256 桶字节分布卡方值",
   params: [
     { key: "mode", label: "模式", type: "select", default: "letters", options: [
       { value: "letters", label: "字母级（vs 英语频率，详细报告）" },
-      { value: "bytes", label: "字节分布（256 桶卡方值，同 CyberChef）" },
+      { value: "bytes", label: "字节分布（256 桶标准卡方值）" },
     ] },
   ],
   run: chiSquareAnalysis,
@@ -726,10 +819,11 @@ register({
   tags: ["domain:cryptography","purpose:cryptanalysis","data:text"],
   cat: "analysis",
   name: "凯撒/ROT 自动求位移",
-  desc: "对 0-25 位移逐一打分（卡方 + 四元组），自动找最佳位移并输出排名 + ROT47；bruteMode=rot13/rot47 时按 CyberChef 同口径枚举可能位移（可过滤 crib）",
+  desc: "对 0-25 位移逐一打分（卡方 + 四元组），自动找最佳位移并输出排名 + ROT47；bruteMode 可选递增/递减凯撒网格搜索，或枚举 ROT13/ROT47 全部位移（均支持 crib 过滤）",
   params: [
     { key: "bruteMode", label: "模式", type: "select", default: "auto", options: [
       { value: "auto", label: "自动求位移（打分排名）" },
+      { value: "progressive", label: "递增/递减凯撒网格搜索" },
       { value: "rot13", label: "ROT13 爆破（1..25）", labelKey: "op.caesarBrute.param.rot13Brute" },
       { value: "rot47", label: "ROT47 爆破（1..93）", labelKey: "op.caesarBrute.param.rot47Brute" },
     ] },

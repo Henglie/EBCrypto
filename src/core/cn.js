@@ -112,6 +112,58 @@ function baiJiaXingDecode(text) {
 // ============ 元素周期表（符号 ↔ 序号 ↔ 字符） ============
 // 修正 cnCiphers.js bug：30 号 Zn 锌（原误写 Zi）、53 号 I 碘（原误写 In）
 const PERIOD = "H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U Np Pu Am Cm Bk Cf Es Fm Md No Lr Rf Db Sg Bh Hs Mt Ds Rg Cn Nh Fl Mc Lv Ts Og".split(" ");
+const PERIOD_MAP = new Map();
+for (let i = 0; i < PERIOD.length; i++) PERIOD_MAP.set(PERIOD[i], i + 1);
+
+function splitElementToken(token) {
+  if (!token) return [];
+  if (PERIOD_MAP.has(token)) return [token];
+  // 无分隔符驼峰粘连元素符号串：按 /[A-Z][a-z]*/g 无损切分并逐项校验
+  if (/^[A-Z][A-Za-z]*$/.test(token)) {
+    const parts = token.match(/[A-Z][a-z]*/g);
+    if (parts && parts.join("") === token && parts.every((sym) => PERIOD_MAP.has(sym))) {
+      return parts;
+    }
+  }
+  // 回退：贪心 2 字符 → 1 字符匹配（兼容连续大写元素名，带记忆化防回溯退化）
+  if (!/^[A-Za-z]+$/.test(token)) return null;
+  const n = token.length;
+  const memo = new Map();
+  function matchFrom(pos) {
+    if (pos === n) return [];
+    if (memo.has(pos)) return memo.get(pos);
+    if (pos + 2 <= n) {
+      const two = token.slice(pos, pos + 2);
+      let sym2 = null;
+      if (PERIOD_MAP.has(two)) {
+        sym2 = two;
+      } else if (two[0] >= "A" && two[0] <= "Z" && two[1] >= "A" && two[1] <= "Z") {
+        const norm = two[0] + two[1].toLowerCase();
+        if (PERIOD_MAP.has(norm)) sym2 = norm;
+      }
+      if (sym2) {
+        const rest = matchFrom(pos + 2);
+        if (rest) {
+          const res = [sym2, ...rest];
+          memo.set(pos, res);
+          return res;
+        }
+      }
+    }
+    const one = token[pos];
+    if (PERIOD_MAP.has(one)) {
+      const rest = matchFrom(pos + 1);
+      if (rest) {
+        const res = [one, ...rest];
+        memo.set(pos, res);
+        return res;
+      }
+    }
+    memo.set(pos, null);
+    return null;
+  }
+  return matchFrom(0);
+}
 
 function elementEncode(text) {
   return [...text].map((ch) => {
@@ -122,11 +174,14 @@ function elementEncode(text) {
 }
 
 function elementDecode(text) {
-  return text.trim().split(/\s+/).filter(Boolean).map((sym) => {
-    const idx = PERIOD.indexOf(sym);
-    if (idx === -1) throw new Error("未知元素: " + sym);
-    return String.fromCharCode(idx + 1);
-  }).join("");
+  const tokens = String(text == null ? "" : text).trim().split(/\s+/).filter(Boolean);
+  let out = "";
+  for (const tk of tokens) {
+    const syms = splitElementToken(tk);
+    if (!syms) throw new Error("未知元素: " + tk);
+    for (const sym of syms) out += String.fromCharCode(PERIOD_MAP.get(sym));
+  }
+  return out;
 }
 
 // ROT8000 已迁至 core/rotspecial.js（逐字复刻 rottytooth/rot8000 权威 transitions 表）
@@ -280,12 +335,20 @@ register({
   metadataVersion: 1,
   actionKind: "codec",
   actionVerbs: {"encode":"encode","decode":"decode"},
-  tags: ["domain:encoding","data:text"], cat: "cn", name: "元素周期表", desc: "元素符号 ↔ 序号 ↔ 字符（H=1…Og=118）",
+  tags: ["domain:encoding","data:text"], cat: "cn", name: "元素周期表", desc: "元素符号 ↔ 序号 ↔ 字符（H=1…Og=118，解码支持空格分隔与无空格驼峰粘连符号串）",
   encode: elementEncode, decode: elementDecode,
   detect: (t) => {
-    const tokens = t.trim().split(/\s+/).filter(Boolean);
-    if (!tokens.length) return 0;
-    return tokens.every((tk) => PERIOD.includes(tk)) ? 0.3 : 0;
+    const s = String(t == null ? "" : t).trim();
+    if (!s) return 0;
+    const tokens = s.split(/\s+/).filter(Boolean);
+    if (tokens.every((tk) => PERIOD_MAP.has(tk))) return 0.3;
+    if (tokens.length === 1 && s.length >= 4 && /^[A-Z][A-Za-z]*$/.test(s)) {
+      const parts = s.match(/[A-Z][a-z]*/g);
+      if (parts && parts.length >= 2 && parts.join("") === s && parts.every((sym) => PERIOD_MAP.has(sym))) {
+        return 0.35;
+      }
+    }
+    return 0;
   },
 });
 

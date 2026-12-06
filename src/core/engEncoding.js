@@ -138,7 +138,7 @@ function hexdumpDecode(text, p) {
     if (offset !== null) prev = { offset, bytes };
   }
   if (!out.length)
-    throw new Error("Hexdump：没有解析出任何十六进制字节——请确认输入是 xxd / hexdump -C / CyberChef 风格的转储文本（纯 hex 字节串请用 Hex 编码 op）。");
+    throw new Error("Hexdump：没有解析出任何十六进制字节——请确认输入是 xxd / hexdump -C 等标准十六进制转储文本（纯 hex 字节串请用 Hex 编码 op）。");
   return utf8Text(Uint8Array.from(out));
 }
 
@@ -150,7 +150,7 @@ register({
   tags: ["domain:encoding","data:bytes"], cat: "text", name: "Hexdump 互转（xxd）",
   // encode 方向吃字节（转储对象是字节）；decode 输入是转储文本，不吃字节。
   acceptsBytes: true,
-  desc: "xxd 风格十六进制转储 ↔ 原文本：编码方向输出「偏移: 两字节一组 hex + ASCII」三栏（与 xxd 逐字节一致，行宽/大小写可调）；解码方向容忍 xxd / hexdump -C / CyberChef 等常见格式（含 * 重复行）",
+  desc: "xxd 风格十六进制转储 ↔ 原文本：编码方向输出「偏移: 两字节一组 hex + ASCII」三栏（与 xxd 逐字节一致，行宽/大小写可调）；解码方向容忍 xxd / hexdump -C 等常见转储格式（含 * 重复行）",
   params: [
     { key: "width", label: "每行字节数（1-512）", type: "number", default: 16 },
     { key: "upperCase", label: "十六进制大写", type: "bool", default: false },

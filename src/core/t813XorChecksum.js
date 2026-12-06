@@ -17,7 +17,7 @@ register({
   cat: "hash",
   name: "XOR 分块校验和",
   acceptsBytes: true,
-  desc: "把输入按块大小分块，逐列异或后输出等长十六进制。口径同 CyberChef「XOR Checksum」",
+  desc: "把输入按块大小分块，逐列异或后输出等长十六进制（XOR Checksum）",
   params: [
     { key: "blockSize", label: "块大小（字节）", type: "number", default: 4, placeholder: "正整数" },
   ],

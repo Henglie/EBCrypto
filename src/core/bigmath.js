@@ -516,7 +516,7 @@ register({
       placeholder: "二元运算第二操作数；modpow 的指数" },
     { key: "m", label: "m 模数（modpow/modinv 必填）", type: "text", default: "",
       placeholder: "十进制，>= 1" },
-    { key: "listMode", label: "列表运算（十进制小数/0x 整数，同 CyberChef Sum/Subtract/Multiply/Divide/Mean/Median）", type: "select", default: "",
+    { key: "listMode", label: "列表运算（十进制小数/0x 整数，支持 Sum/Subtract/Multiply/Divide/Mean/Median）", type: "select", default: "",
       options: [
         { value: "", label: "不启用（走上方 a/b 参数）" },
         { value: "sum", label: "Sum（求和）" },
@@ -527,7 +527,7 @@ register({
         { value: "mean", label: "Mean（算术平均，整数截断）" },
         { value: "median", label: "Median（中位数，整数截断）" },
       ] },
-    { key: "modulus", label: "MOD：Modulus（同 CyberChef，默认 2）", type: "number", default: 2 },
+    { key: "modulus", label: "MOD：Modulus（模数，默认 2）", type: "number", default: 2 },
     { key: "delimiter", label: "列表分隔符", type: "select", default: "Space",
       options: [
         { value: "Space", label: "Space" },

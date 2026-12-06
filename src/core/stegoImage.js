@@ -1071,7 +1071,7 @@ register({
   actionKind: "transform",
   actionVerbs: {"run":"split"},
   tags: ["domain:steganography","purpose:inspection","data:image"], cat: "image", name: "拆分颜色通道（R/G/B/A）",
-  desc: "同 CyberChef Split Colour Channels：输入图片 → 输出 4 张 PNG（R/G/B/A 各一张，其余通道置 0）",
+  desc: "拆分颜色通道（Split Colour Channels）：输入图片 → 输出 4 张 PNG（R/G/B/A 各一张，其余通道置 0）",
   params: [],
   run: splitChannelsOp,
   acceptsBytes: true,

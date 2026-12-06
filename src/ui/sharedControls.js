@@ -1,7 +1,7 @@
 import { HLSpring } from "./spring.js";
 import { icon } from "./icons.js";
 
-const SEGMENTS = ".dir-seg, .uv-tabs, .qc-tabs, .ds-tabs, .ds-depth-row, .io-coding-seg, .uv-ids-subtabs, .imgops-tabs, .stegsolve-tabs, .sspage-tabs, .sspage-gallery-tabs, .audit-tabs, .gm-tabs, .gm-subtabs, .nv-side-tabs, .nv-mobile-tabs, .ctd-block-tabs, .mt575-mode";
+const SEGMENTS = ".dir-seg, .uv-tabs, .qc-tabs, .ds-tabs, .ds-depth-row, .io-coding-seg, .uv-ids-subtabs, .imgops-tabs, .stegsolve-tabs, .sspage-tabs, .sspage-gallery-tabs, .audit-tabs, .gm-tabs, .gm-subtabs, .gmp-subtabs, .ci-assist-tabs, .nv-side-tabs, .nv-mobile-tabs, .ctd-block-tabs, .mt575-mode";
 const instances = new WeakMap();
 const positions = new Map();
 let activeCount = 0;
@@ -11,6 +11,73 @@ const pending = new Map();
 let syncFrame = 0;
 const microPending = new Map();
 let microScheduled = false;
+
+// Analytical damped harmonic oscillator for WAAPI thumb glide:
+// - Equal-width switches animate pure GPU-compositor `transform: translate3d(...)` only.
+// - Unequal-width switches animate `transform: translate3d(...)` + `width` inside the thumb's
+//   `contain: layout style paint` box (avoids border-radius squishing AND Chromium's non-uniform
+//   `scaleX` compositor re-rasterization stall while keeping zero external layout reflow).
+const THUMB_STIFFNESS = 1100;
+const THUMB_DAMPING_RATIO = 0.96;
+const THUMB_BASE_DURATION_MS = 195;
+const THUMB_KEYFRAME_STEPS = 32;
+
+function readMotionSpeed() {
+  const s = Number(document.documentElement.dataset.motionSpeed);
+  return s === 0.75 || s === 1.25 ? s : 1;
+}
+
+function evalThumbOscillator(x0, x1, v0, k, zeta, t) {
+  const u0 = x0 - x1;
+  if (Math.abs(u0) < 1e-6 && Math.abs(v0) < 1e-6) return { v: x1, vel: 0 };
+  const w0 = Math.sqrt(k);
+  let u, vel;
+  if (zeta < 1 - 1e-6) {
+    const gamma = zeta * w0;
+    const wd = w0 * Math.sqrt(1 - zeta * zeta);
+    const decay = Math.exp(-gamma * t);
+    const cosd = Math.cos(wd * t);
+    const sind = Math.sin(wd * t);
+    const A = u0;
+    const B = (v0 + gamma * u0) / wd;
+    u = decay * (A * cosd + B * sind);
+    vel = decay * ((B * wd - A * gamma) * cosd - (A * wd + B * gamma) * sind);
+  } else {
+    const decay = Math.exp(-w0 * t);
+    const B = v0 + w0 * u0;
+    u = decay * (u0 + B * t);
+    vel = decay * (v0 - w0 * B * t);
+  }
+  return { v: x1 + u, vel };
+}
+
+function buildThumbKeyframes(x0, w0, vx0, vw0, x1, w1, speed) {
+  const k = THUMB_STIFFNESS / (speed * speed);
+  const durationMs = Math.round(THUMB_BASE_DURATION_MS * speed);
+  const widthChanging = Math.abs(w1 - w0) >= 0.5 || Math.abs(vw0) > 2;
+  const frames = new Array(THUMB_KEYFRAME_STEPS + 1);
+  for (let i = 0; i <= THUMB_KEYFRAME_STEPS; i++) {
+    const ratio = i / THUMB_KEYFRAME_STEPS;
+    if (i === THUMB_KEYFRAME_STEPS) {
+      frames[i] = widthChanging
+        ? { transform: `translate3d(${x1.toFixed(2)}px, 0, 0)`, width: `${Math.max(0, w1).toFixed(2)}px` }
+        : { transform: `translate3d(${x1.toFixed(2)}px, 0, 0)` };
+    } else {
+      const t = (durationMs * ratio) / 1000;
+      const sxState = evalThumbOscillator(x0, x1, vx0, k, THUMB_DAMPING_RATIO, t);
+      if (widthChanging) {
+        const swState = evalThumbOscillator(w0, w1, vw0, k, THUMB_DAMPING_RATIO, t);
+        frames[i] = {
+          transform: `translate3d(${sxState.v.toFixed(2)}px, 0, 0)`,
+          width: `${Math.max(1, swState.v).toFixed(2)}px`,
+        };
+      } else {
+        frames[i] = { transform: `translate3d(${sxState.v.toFixed(2)}px, 0, 0)` };
+      }
+    }
+  }
+  return { frames, durationMs, k };
+}
 
 function scheduleSync(control, animate = false) {
   pending.set(control, pending.get(control) || animate);
@@ -43,9 +110,13 @@ function scheduleMicroSync(control, animate = true) {
 }
 
 const resize = typeof ResizeObserver === "function" ? new ResizeObserver(entries => {
-  for (const { target } of entries) {
-    const control = instances.get(target);
-    if (control) scheduleSync(control, false);
+  for (const entry of entries) {
+    const control = instances.get(entry.target);
+    if (!control) continue;
+    const w = Math.round(entry.contentRect?.width ?? 0);
+    if (control._obsW === w && !control.initial && !control.thumb.hidden) continue;
+    control._obsW = w;
+    scheduleSync(control, false);
   }
 }) : null;
 
@@ -93,6 +164,8 @@ class SegmentedControl {
         root.matches(".nv-side-tabs, .nv-mobile-tabs") ? "nv-inspector-tabs" :
         root.matches(".sspage-gallery-tabs") ? "sspage-gallery-tabs" :
         root.matches(".gm-tabs") ? "gm-hub-tabs" :
+        root.matches(".gmp-subtabs") ? "gmp-subtabs" :
+        root.matches(".ci-assist-tabs") ? "ci-assist-tabs" :
         root.matches(".ctd-block-tabs") ? "ctd-block-tabs" :
         root.matches(".mt575-mode") ? "mt575-mode" : "");
     root.classList.add("m3-segmented");
@@ -105,6 +178,10 @@ class SegmentedControl {
     this.thumb.setAttribute("data-cc-skip", "1");
     this.thumb.setAttribute("data-continuous-corners", "off");
     this.thumb.style.contain = "layout style paint";
+    this.thumb.style.transformOrigin = "0 0";
+    this._anim = null;
+    this._animMeta = null;
+    this._state = { x: 0, width: 0, vx: 0, vw: 0 };
     root.append(this.thumb);
 
     this._pressedBtn = null;
@@ -151,14 +228,84 @@ class SegmentedControl {
       buttons.find(button => button.getAttribute("aria-pressed") === "true");
     return { buttons, selected, x: selected?.offsetLeft, width: selected?.offsetWidth, top: selected?.offsetTop, height: selected?.offsetHeight };
   }
+  getLiveState() {
+    if (this._anim && this._animMeta) {
+      const meta = this._animMeta;
+      const rawMs = typeof this._anim.currentTime === "number"
+        ? this._anim.currentTime
+        : Math.max(0, performance.now() - meta.startT);
+      const t = Math.max(0, Math.min(meta.durationMs, rawMs)) / 1000;
+      const sx = evalThumbOscillator(meta.x0, meta.x1, meta.vx0, meta.k, THUMB_DAMPING_RATIO, t);
+      const sw = evalThumbOscillator(meta.w0, meta.w1, meta.vw0, meta.k, THUMB_DAMPING_RATIO, t);
+      return { x: sx.v, width: Math.max(0, sw.v), vx: sx.vel, vw: sw.vel };
+    }
+    return { ...this._state };
+  }
+  cancelAnim(keepExternal = false) {
+    if (this._anim) {
+      const anim = this._anim;
+      this._anim = null;
+      this._animMeta = null;
+      anim.onfinish = null;
+      anim.oncancel = null;
+      try { anim.cancel(); } catch { /* ignore */ }
+    }
+    if (!keepExternal) HLSpring.endExternal?.(this);
+    this.moving = false;
+  }
+  snapThumb(x, width) {
+    this.cancelAnim();
+    this.thumb.style.willChange = "";
+    this._state = { x, width, vx: 0, vw: 0 };
+    HLSpring.set(this.thumb, { x, width });
+  }
+  glideThumb(x0, w0, vx0, vw0, x1, w1) {
+    if (typeof this.thumb.animate !== "function") {
+      this.snapThumb(x1, w1);
+      this.savePosition({ x: x1, width: w1, vx: 0, vw: 0 });
+      return;
+    }
+    HLSpring.beginExternal?.(this);
+    this.cancelAnim(true);
+    const speed = readMotionSpeed();
+    const { frames, durationMs, k } = buildThumbKeyframes(x0, w0, vx0, vw0, x1, w1, speed);
+    // Set final resting width & transform once (zero external layout reflow).
+    HLSpring.set(this.thumb, { x: x1, width: w1 });
+    this.thumb.style.willChange = "transform";
+    this._state = { x: x1, width: w1, vx: 0, vw: 0 };
+    const anim = this.thumb.animate(frames, { duration: durationMs, easing: "linear", fill: "both" });
+    this._anim = anim;
+    this._animMeta = { x0, w0, vx0, vw0, x1, w1, k, durationMs, startT: performance.now() };
+    this.moving = true;
+    this.savePosition({ x: x1, width: w1, vx: 0, vw: 0 });
+    anim.onfinish = () => {
+      if (this._anim !== anim) return;
+      this._anim = null;
+      this._animMeta = null;
+      this.moving = false;
+      this.thumb.style.willChange = "";
+      try { anim.cancel(); } catch { /* ignore */ }
+      HLSpring.endExternal?.(this);
+      this._state = { x: x1, width: w1, vx: 0, vw: 0 };
+      this.savePosition(this._state);
+    };
+    anim.oncancel = () => {
+      if (this._anim !== anim) return;
+      this._anim = null;
+      this._animMeta = null;
+      this.moving = false;
+      this.thumb.style.willChange = "";
+      HLSpring.endExternal?.(this);
+    };
+  }
   savePosition(live) {
     if (!this.key) return;
-    const st = live || HLSpring.getState(this.thumb);
+    const st = live || this.getLiveState();
     positions.set(this.key, {
       x: st.x,
       width: st.width,
       vx: st.vx || 0,
-      vw: st.vwidth || 0,
+      vw: st.vw || 0,
       t: performance.now(),
       owner: this,
     });
@@ -221,6 +368,7 @@ class SegmentedControl {
       && !document.documentElement.classList.contains("reduce-motion") && !document.hidden;
     const speed = document.documentElement.dataset.motionSpeed;
     const wasInitial = this.initial;
+    let carryStart = null;
     if (this.initial) {
       const previous = this.key ? positions.get(this.key) : undefined;
       const now = performance.now();
@@ -232,43 +380,32 @@ class SegmentedControl {
       const maxPrevX = Math.max(0, trackMax - Math.max(width, clampedW));
       const clampedX = rawPrevX != null ? Math.max(0, Math.min(rawPrevX, maxPrevX)) : null;
       const canCarry = spring && clampedX != null;
-      HLSpring.set(this.thumb, {
-        x: canCarry ? clampedX : x,
-        width: canCarry ? clampedW : width,
-      });
-      if (canCarry && previous && (now - (previous.t ?? 0) < 500) && (previous.vx || previous.vw)) {
-        HLSpring.setVelocity(this.thumb, { x: previous.vx || 0, width: previous.vw || 0 });
-      }
+      const keepVel = canCarry && previous && (now - (previous.t ?? 0) < 500);
+      const startVx = keepVel ? (previous.vx || 0) : 0;
+      const startVw = keepVel ? (previous.vw || 0) : 0;
       this.initial = false;
-      const hadMomentum = canCarry && previous && (Math.abs(previous.vx || 0) > 2 || Math.abs(previous.vw || 0) > 2);
+      const hadMomentum = canCarry && (Math.abs(startVx) > 2 || Math.abs(startVw) > 2);
       animate = canCarry && (Math.abs(clampedX - x) > 0.2 || Math.abs(clampedW - width) > 0.2 || hadMomentum);
+      if (animate) {
+        carryStart = { x: clampedX, width: clampedW, vx: startVx, vw: startVw };
+      } else {
+        this.snapThumb(x, width);
+      }
     }
     const selectionChanged = !wasInitial && (this.lastX !== x || this.lastWidth !== width);
     if (this.lastX !== x || this.lastWidth !== width || this.lastSpring !== spring || this.lastSpeed !== speed || (wasInitial && animate)) {
       if (spring && (animate || this.moving)) {
-        this.moving = true;
-        if (this.thumb.style.willChange !== "transform, width") this.thumb.style.willChange = "transform, width";
-        HLSpring.to(this.thumb, { x, width }, {
-          preset: "pill",
-          onUpdate: (_el, st) => {
-            this.savePosition(st);
-          },
-          onRest: () => {
-            this.moving = false;
-            this.thumb.style.willChange = "";
-            this.savePosition({ x, width, vx: 0, vwidth: 0 });
-          },
-        });
+        const live = carryStart || this.getLiveState();
+        this.glideThumb(live.x, live.width || width, live.vx || 0, live.vw || 0, x, width);
       } else {
-        this.moving = false;
-        this.thumb.style.willChange = "";
-        HLSpring.set(this.thumb, { x, width });
-        this.savePosition({ x, width, vx: 0, vwidth: 0 });
+        this.snapThumb(x, width);
+        this.savePosition({ x, width, vx: 0, vw: 0 });
       }
       this.lastX = x; this.lastWidth = width; this.lastSpring = spring; this.lastSpeed = speed;
     } else if (!this.moving) {
-      this.savePosition({ x, width, vx: 0, vwidth: 0 });
+      this.savePosition({ x, width, vx: 0, vw: 0 });
     }
+    this._obsW = Math.round(this.root.clientWidth);
     this.scrollSelectedIntoView(selected, x, width, animate && spring, selectionChanged);
     if (this.key && pendingFocus === this.key && !this.root.closest("[inert]")) {
       // The new route's DOM and overflow visibility must settle before focus is
@@ -319,6 +456,7 @@ class SegmentedControl {
     this.root.removeEventListener("keydown", this._onKeydown);
     this.root.removeEventListener("family-overflow-select", this._onOverflowSelect);
     this.thumb.style.willChange = "";
+    this.cancelAnim();
     HLSpring.stop(this.thumb);
   }
 }
@@ -401,6 +539,10 @@ export function initSharedControls() {
   new MutationObserver(preferencesChanged).observe(document.documentElement,
     { attributes: true, attributeFilter: ["class", "data-motion-speed"] });
   document.addEventListener("visibilitychange", preferencesChanged);
+  document.addEventListener("load", event => {
+    if (event.target?.tagName === "LINK") preferencesChanged();
+  }, true);
+  document.fonts?.addEventListener?.("loadingdone", preferencesChanged);
   new MutationObserver(records => {
     const changed = new Map();
     const schedule = (control, animate) => { if (control) changed.set(control, changed.get(control) || animate); };

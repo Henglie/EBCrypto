@@ -189,12 +189,38 @@
     width: 34px; height: 34px; border-radius: var(--r-sm); border: 0;
     background: var(--nv-panel-2); color: var(--nv-text); font-size: var(--fs-sm, 14px); cursor: pointer;
   }
-  .nv-switch { position: relative; display: inline-flex; align-items: center; width: 40px; height: 22px; cursor: pointer; }
+  .nv-switch {
+    position: relative; display: inline-flex; align-items: center; width: 44px; height: 24px;
+    cursor: pointer; contain: layout style; -webkit-tap-highlight-color: transparent;
+  }
   .nv-switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
-  .nv-switch-track { position: absolute; inset: 0; border-radius: var(--r-full); background: color-mix(in srgb, var(--nv-dim) 32%, transparent); transition: background .15s; }
-  .nv-switch-knob { position: absolute; width: 16px; height: 16px; border-radius: 50%; background: var(--surface, Canvas); left: 3px; box-shadow: 0 1px 2px rgba(0,0,0,.22); transition: transform .15s; }
+  .nv-switch-track {
+    position: absolute; inset: 0; border-radius: var(--r-full);
+    background: color-mix(in srgb, var(--nv-dim) 32%, transparent);
+    transition: background-color calc(300ms * var(--motion-scale, 1)) var(--tg-ease, cubic-bezier(.22, 1, .36, 1));
+  }
+  .nv-switch-knob {
+    position: absolute; width: 18px; height: 18px; border-radius: var(--r-full);
+    background: #ffffff; inset-inline-start: 3px; top: 3px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.24), 0 0 0 0.5px rgba(0,0,0,.06);
+    transform: translate3d(0, 0, 0); will-change: transform;
+    transition:
+      transform calc(420ms * var(--motion-scale, 1)) var(--tg-spring-switch, cubic-bezier(.34, 1.38, .64, 1)),
+      width calc(220ms * var(--motion-scale, 1)) var(--tg-ease, cubic-bezier(.22, 1, .36, 1)),
+      background-color calc(280ms * var(--motion-scale, 1)) var(--tg-ease, cubic-bezier(.22, 1, .36, 1));
+  }
   .nv-switch input:checked ~ .nv-switch-track { background: var(--nv-accent); }
-  .nv-switch input:checked ~ .nv-switch-knob { transform: translateX(18px); }
+  .nv-switch input:checked ~ .nv-switch-knob { transform: translate3d(20px, 0, 0); background: var(--on-primary, #ffffff); }
+  html[dir="rtl"] .nv-switch input:checked ~ .nv-switch-knob { transform: translate3d(-20px, 0, 0); }
+  .nv-switch input[data-m3-pressed="true"]:not(:disabled) ~ .nv-switch-knob {
+    width: 24px; transform: translate3d(0, 0, 0);
+    transition:
+      transform calc(160ms * var(--motion-scale, 1)) var(--tg-ease, cubic-bezier(.22, 1, .36, 1)),
+      width calc(160ms * var(--motion-scale, 1)) var(--tg-ease, cubic-bezier(.22, 1, .36, 1));
+  }
+  .nv-switch input:checked[data-m3-pressed="true"]:not(:disabled) ~ .nv-switch-knob { width: 24px; transform: translate3d(14px, 0, 0); }
+  html[dir="rtl"] .nv-switch input:checked[data-m3-pressed="true"]:not(:disabled) ~ .nv-switch-knob { width: 24px; transform: translate3d(-14px, 0, 0); }
+  html.reduce-motion .nv-switch-track, html.reduce-motion .nv-switch-knob { transition: none !important; }
   .nv-insp-meta { font-size: var(--fs-xs, 12px); color: var(--nv-dim); margin-top: 4px; }
   .nv-insp-meta[hidden] { display: none; }
   .nv-insp-hint { font-size: var(--fs-xs, 12px); color: var(--nv-warn); margin-top: 4px; }

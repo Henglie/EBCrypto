@@ -320,7 +320,7 @@ register({
       key: "wireMode", label: "参数口径", type: "select", default: "report",
       options: [
         { value: "report", label: "项目既有报告（原有模式）" },
-        { value: "cc", label: "CyberChef AES Key Wrap/Unwrap（Key/IV toggle + Input/Output）" },
+        { value: "cc", label: "标准 AES Key Wrap/Unwrap（Key/IV 编码切换 + Input/Output）" },
       ],
     },
     {

@@ -539,8 +539,6 @@ html .nv-canvas .nv-node {
 
 /* ---------------------------------------------------------------- 动效 */
 
-@media (prefers-reduced-motion: reduce) {
-  .nv-canvas * { transition: none !important; }
-}
+html.reduce-motion .nv-canvas * { transition: none !important; }
 
 .nv-canvas [hidden] { display: none !important; }

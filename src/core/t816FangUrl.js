@@ -22,7 +22,7 @@ register({
   tags: ["domain:forensics","purpose:sanitization","data:text"],
   cat: "forensic",
   name: "Fang URL（还原）",
-  desc: "把 Defang 后的 URL 还原：[.] → .、hxxp → http、[://] → ://；三项可分别开关。口径同 CyberChef「Fang URL」",
+  desc: "把 Defang 后的 URL 还原：[.] → .、hxxp → http、[://] → ://；三项可分别开关（Fang URL）",
   params: [
     { key: "dots", label: "还原 [.]", type: "bool", default: true },
     { key: "http", label: "还原 hxxp", type: "bool", default: true },

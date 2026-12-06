@@ -123,17 +123,34 @@ function inputToBytes(text, p) {
   if (p && p.rawBytes != null) {
     return p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes);
   }
+  if (text != null && typeof text === "object") {
+    if (text instanceof Uint8Array) return text;
+    if (text.bytes != null) return text.bytes instanceof Uint8Array ? text.bytes : new Uint8Array(text.bytes);
+    if (Array.isArray(text.files) && text.files.length === 1 && text.files[0] && text.files[0].bytes != null) {
+      const fb = text.files[0].bytes;
+      return fb instanceof Uint8Array ? fb : new Uint8Array(fb);
+    }
+    if (typeof text.text === "string") text = text.text;
+  }
   const enc = (p && p.inputEnc) || "auto";
-  const s = String(text).trim().replace(/\s+/g, "");
+  const rawStr = String(text == null ? "" : text);
+  let candidate = rawStr;
+  // 兼容可能残留的括号状态注释首行（如 "(...)\n<hex>"），不把注释误当数据
+  if (enc !== "utf8" && /^\([^)\r\n]*\)\r?\n/.test(rawStr)) {
+    const body = rawStr.replace(/^\([^)\r\n]*\)\r?\n/, "");
+    const compactBody = body.trim().replace(/\s+/g, "");
+    if (isHex(compactBody) || (enc !== "hex" && isB64(compactBody))) candidate = body;
+  }
+  const s = candidate.trim().replace(/\s+/g, "");
   if (enc === "hex") { if (!isHex(s)) throw new Error("输入不是合法 hex（偶数长度 0-9a-f）"); return hexToBytes(s); }
   if (enc === "base64") { try { return b64ToBytes(s); } catch { throw new Error("输入不是合法 base64"); } }
-  if (enc === "utf8") return te(text);
+  if (enc === "utf8") return te(rawStr);
  // auto：优先 hex，其次 base64，最后 UTF-8
   if (isHex(s)) return hexToBytes(s);
   if (isB64(s)) { try { return b64ToBytes(s); } catch { /* fall through */ } }
  // base64url（含 - 或 _，无法走标准 base64）
   if (isB64Url(s) && /[\-_]/.test(s)) { try { return b64urlToBytes(s); } catch { /* fall through */ } }
-  return te(text);
+  return te(rawStr);
 }
 
 /** 字节 → 输出文本：可打印率高 → UTF-8 文本，否则 hex。返回 {text, mode}。 */
@@ -369,7 +386,7 @@ const ENCODE_FILE_META = {
   "deflate-raw": { name: "out.deflate", mime: "application/octet-stream" },
 };
 
-// Fixed-Huffman raw deflate（RFC 1951 BTYPE=01，全字面量）；CC Fixed 档用。
+// Fixed-Huffman raw deflate（RFC 1951 BTYPE=01，全字面量）；Fixed Huffman 档用。
 function deflateFixedRaw(data) {
   const out = [];
   let bit = 0, n = 0;
@@ -469,23 +486,19 @@ function makeCompressOps(format, label) {
     }
     const r = bytesToOutput(out);
     if (p && p.toFile && r.mode !== "text") {
-      // P2：二进制解压产物走 files 协议给下载。默认关——本 op 参与 magic
-      // 一键解码（Worker 路径不认对象返回，registry 红线），仅用户显式开启时
-      // 改变返回形态，detect/配方默认路径零变化。
+      // 二进制解压产物走 files 协议供下载；text 保持纯 hex 无损形态（通过配方链护栏且可直接继续串联）。
       return {
-        text: "(解压成功，结果为二进制 " + out.length + " 字节，已提供完整文件下载；hex 预览前 4096 字节)\n" + r.text,
+        text: r.text,
         files: [{ name: "decompressed.bin", mime: "application/octet-stream", bytes: out }],
       };
     }
-    return r.mode === "text"
-      ? r.text
-      : "(解压成功，但结果非可打印文本，输出 hex)\n" + r.text;
+    return r.text;
   }
   return { encode, decode };
 }
 
 const OUTPUT_FILE_PARAM = { key: "toFile", label: "二进制结果输出为文件", type: "bool", default: false };
-const COMPRESSION_TYPE_PARAM = { key: "compressionType", label: "Compression type（同 CyberChef）", type: "select", default: "Dynamic Huffman Coding", options: [
+const COMPRESSION_TYPE_PARAM = { key: "compressionType", label: "压缩方式（Compression type）", type: "select", default: "Dynamic Huffman Coding", options: [
   { value: "Dynamic Huffman Coding", label: "Dynamic Huffman Coding（默认，原生流）" },
   { value: "Fixed Huffman Coding", label: "Fixed Huffman Coding（全字面量固定表）" },
   { value: "None (Store)", label: "None (Store)" },
