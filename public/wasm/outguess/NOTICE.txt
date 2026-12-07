@@ -6,9 +6,11 @@ This directory contains a WebAssembly build of OutGuess 0.4, compiled from
   resurrecting-open-source-projects/outguess
   commit 24810e14327c2bbeedeaadd3e24491f2a4425c02
 
-The upstream sources are unmodified.  Only two generated build headers
-(src/config.h and src/jpeg-6b-steg/jconfig.h) were added outside the
-upstream tree; see ../wasm-build/build_wasm.py.
+The upstream sources carry a minimal 3-point bounds-safety patch in src/outguess.c
+(reject truncated seeds when steg_embedchunk/steg_embed exhaust bitmap->bits and
+guard steg_retrbyte against out-of-bounds bit reads), preserving full wire-format
+compatibility with OutGuess 0.4, plus two generated build headers (src/config.h
+and src/jpeg-6b-steg/jconfig.h).
 
 ----------------------------------------------------------------------------
 OutGuess (BSD-4-Clause) - REQUIRED ACKNOWLEDGEMENT, do not remove
@@ -63,9 +65,8 @@ src/jpeg-6b-steg/jmemdosa.asm (MS-DOS only).
 Honesty note
 ----------------------------------------------------------------------------
 
-This is a technical candidate, not a released product, and it is NOT wired
-into the application.  "OutGuess 0.4" is a specific historical version of an
-archived upstream project; this build does not claim compatibility with
-OutGuess 0.2 / 0.13, with steghide, or with any other steganography tool.
-The embedded payload carries no MAC: producing N bytes back does NOT prove
-the passphrase was correct.
+This build is wired into the application as a local single-threaded WASM engine.
+"OutGuess 0.4" is a specific historical version of an archived upstream project;
+this build does not claim compatibility with OutGuess 0.2 / 0.13, with steghide,
+or with any other steganography tool. The embedded payload carries no MAC:
+producing N bytes back does NOT prove the passphrase was correct.

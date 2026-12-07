@@ -59,6 +59,33 @@ sensitive parameters and cannot overlap. Defaults come from the existing
 parameter descriptor. Unknown values do not create new executable directions.
 No runtime callback or user content is serialized into this declaration.
 
+For a legacy automatic path whose action depends on input content, declare
+`actionDefault: 'unreviewed'` instead of base `actionKind` / `actionVerbs`.
+This explicit opt-in requires a nonempty `actionModes` array, and every mode
+must provide its own `actionKind` and verbs for **all** executable directions.
+Only an exact match on public finite settings is reviewed. An unmatched setting,
+including the legacy `auto` choice, stays `unreviewed` with null action semantics;
+it does not inherit a guessed encryption, analysis or conversion label.
+
+```js
+metadataVersion: 1,
+actionDefault: 'unreviewed',
+actionModes: [
+  { when: { protection: 'plain' }, actionKind: 'transform',
+    verbs: { encode: 'embed', decode: 'extract' } },
+  { when: { protection: 'encrypted' }, actionKind: 'cipher',
+    verbs: { encode: 'encrypt', decode: 'decrypt' } },
+],
+```
+
+The operation separately declares the public `protection` parameter and enforces
+its execution policy. The metadata resolver never reads a password or payload
+to pick the mode. An operation with an automatic default is still counted as
+unreviewed at that default; reviewed explicit modes are reported separately.
+Keeping this distinction prevents partial migration from appearing as full
+operation coverage. Run `node tools/operation_action_modes_check.mjs` when
+changing this boundary, in addition to the registry and consumer checks.
+
 Registry validation rejects malformed declarations before registering an
 operation. Lazy stubs carry the same declaration, supported direction names and
 only the categorical parameter definitions needed for mode resolution. A stub

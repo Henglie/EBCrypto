@@ -27,6 +27,7 @@
 import { register } from "./registry.js";
 import { padBytes, unpadBytes, PADDING_OPTIONS } from "./modern.js";
 import { finishBytesDecode } from "./bytesIo.js";
+import { BLOCK_REPRESENTATION, EXPLICIT_STREAM_REPRESENTATION, PAIRED_REPRESENTATION, cipherByteEntry } from "./cipherRepresentation.js";
 
 const te = (s) => new TextEncoder().encode(s);
 const td = (b) => new TextDecoder("utf-8", { fatal: false }).decode(new Uint8Array(b));
@@ -1394,13 +1395,15 @@ function makeBlockOp(encFn, decFn) {
   const { encode, decode } = makeBlockOp(teaEncrypt, teaDecrypt);
   register({
     id: "tea",
+    ioPresentation: BLOCK_REPRESENTATION,
     metadataVersion: 1,
     actionKind: "cipher",
     actionVerbs: {"encode":"encrypt","decode":"decrypt"},
     tags: ["domain:cryptography","purpose:confidentiality"],
     acceptsBytes: true, family: "tea", familyLabel: "tea", cat: "block", name: "TEA", desc: "Tiny Encryption Algorithm（64位块，128位密钥，32轮 Feistel，Wheeler 1994；支持 ECB/CBC/CFB/OFB/CTR）。ECB/CBC 支持 PKCS#7/NoPadding/Zero/Bit/ISO10126/ANSI X9.23；流模式忽略填充",
     params: blockParams(["ECB", "CBC", "CFB", "OFB", "CTR"], "16 字节密钥"),
-    encode, decode,
+    encode: cipherByteEntry(encode),
+    decode: cipherByteEntry(decode, (text, p) => decodeInput(text, p.outEnc || "base64"), true),
   });
 }
 // XTEA
@@ -1408,6 +1411,7 @@ function makeBlockOp(encFn, decFn) {
   const { encode, decode } = makeBlockOp(xteaEncrypt, xteaDecrypt);
   register({
     id: "xtea",
+    ioPresentation: BLOCK_REPRESENTATION,
     metadataVersion: 1,
     actionKind: "cipher",
     actionVerbs: {"encode":"encrypt","decode":"decrypt"},
@@ -1417,7 +1421,8 @@ function makeBlockOp(encFn, decFn) {
       ...blockParams(["ECB", "CBC", "CFB", "OFB", "CTR"], "16 字节密钥"),
       { key: "rounds", label: "轮数（默认 32）", type: "number", default: 32, min: 1, max: 255, step: 1 },
     ],
-    encode, decode,
+    encode: cipherByteEntry(encode),
+    decode: cipherByteEntry(decode, (text, p) => decodeInput(text, p.outEnc || "base64"), true),
   });
 }
 // XXTEA（无 mode，整个数据一次性加密）
@@ -1434,6 +1439,7 @@ function makeBlockOp(encFn, decFn) {
   };
   register({
     id: "xxtea",
+    ioPresentation: BLOCK_REPRESENTATION,
     metadataVersion: 1,
     actionKind: "cipher",
     actionVerbs: {"encode":"encrypt","decode":"decrypt"},
@@ -1444,7 +1450,8 @@ function makeBlockOp(encFn, decFn) {
       { key: "keyEnc", label: "密钥编码", type: "select", default: "utf8", options: ENC_OPTS },
       { key: "outEnc", label: "密文编码", type: "select", default: "base64", options: ENC_OPTS },
     ],
-    encode, decode,
+    encode: cipherByteEntry(encode),
+    decode: cipherByteEntry(decode, (text, p) => decodeInput(text, p.outEnc || "base64"), true),
   });
 }
 // SM4（国密，GB/T 32907-2016 / 前身 GM/T 0002-2012）
@@ -1518,24 +1525,28 @@ function makeStreamCipherOp(fn, keyHint, nonceHint, integerNonceLen = 8) {
   const { params, encode, decode } = makeStreamCipherOp(salsa20, "16 或 32 字节密钥", "8 字节 nonce", 8);
   register({
     id: "salsa20",
+    ioPresentation: EXPLICIT_STREAM_REPRESENTATION,
     metadataVersion: 1,
     actionKind: "cipher",
     actionVerbs: {"encode":"encrypt","decode":"decrypt"},
     tags: ["domain:cryptography","purpose:confidentiality"],
     acceptsBytes: true, cat: "stream", name: "Salsa20", desc: "Salsa20 流密码（Bernstein，key 16/32 字节，nonce 8 字节，64位块计数器；rounds 20/12/8）",
-    params, encode, decode,
+    params, encode: cipherByteEntry(encode, (text, p) => decodeInput(text, p.inEnc || "utf8")),
+    decode: cipherByteEntry(decode, (text, p) => decodeInput(text, p.inEnc || p.outEnc || "base64"), true),
   });
 }
 {
   const { params, encode, decode } = makeStreamCipherOp(chacha20, "32 字节密钥", "12 字节（RFC 8439）或 8 字节（原版）nonce", 12);
   register({
     id: "chacha20",
+    ioPresentation: EXPLICIT_STREAM_REPRESENTATION,
     metadataVersion: 1,
     actionKind: "cipher",
     actionVerbs: {"encode":"encrypt","decode":"decrypt"},
     tags: ["domain:cryptography","purpose:confidentiality"],
     acceptsBytes: true, cat: "stream", name: "ChaCha20", desc: "ChaCha20 流密码（key 32 字节；nonce 12 字节 RFC 8439 / 8 字节原版 64 位计数器；rounds 20/12/8）",
-    params, encode, decode,
+    params, encode: cipherByteEntry(encode, (text, p) => decodeInput(text, p.inEnc || "utf8")),
+    decode: cipherByteEntry(decode, (text, p) => decodeInput(text, p.inEnc || p.outEnc || "base64"), true),
   });
 }
 
@@ -1555,6 +1566,7 @@ function makeStreamCipherOp(fn, keyHint, nonceHint, integerNonceLen = 8) {
   };
   register({
     id: "xorStrings",
+    ioPresentation: PAIRED_REPRESENTATION,
     metadataVersion: 1,
     actionKind: "cipher",
     actionVerbs: {"encode":"encrypt","decode":"decrypt"},
@@ -1566,7 +1578,8 @@ function makeStreamCipherOp(fn, keyHint, nonceHint, integerNonceLen = 8) {
       { key: "inEnc", label: "明文编码", type: "select", default: "utf8", options: ENC_OPTS },
       { key: "outEnc", label: "密文编码", type: "select", default: "hex", options: ENC_OPTS },
     ],
-    encode, decode,
+    encode: cipherByteEntry(encode),
+    decode: cipherByteEntry(decode, (text, p) => decodeInput(text, p.outEnc || "hex"), true),
   });
 }
 

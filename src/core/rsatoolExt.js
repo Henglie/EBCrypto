@@ -193,29 +193,42 @@ function runDpDqLeak(text, p) {
   return lines.join("\n");
 }
 
+function parseOracleBigInt(raw, label, { min = 0n, max = null, oddRequired = false } = {}) {
+  const s = String(raw ?? "").trim();
+  if (!s) throw new Error(`缺少${label}`);
+  if (!/^(?:\d+|0x[0-9a-fA-F]+)$/i.test(s)) {
+    throw new Error(`${label} 必须为非负整数（十进制或 0x 十六进制）`);
+  }
+  const val = BigInt(s);
+  if (val < min) throw new Error(`${label} 必须 >= ${min}`);
+  if (max !== null && val > max) throw new Error(`${label} 必须 < ${max + 1n}`);
+  if (oddRequired && (val & 1n) === 0n) throw new Error(`${label} 必须为奇数（RSA 模数要求奇整数）`);
+  return val;
+}
+
+function oracleProductError(code, message, text = message, json = {}) {
+  return {
+    status: "error",
+    error: { code, message },
+    text: String(text || message),
+    json,
+  };
+}
+
 // ============ 2. LSB Oracle 攻击（真实现） ============
-/**
- * RSA LSB Oracle 攻击（模拟模式：已知 m 时本地模拟 oracle，逐位恢复并验证）。
- * @param {bigint} n
- * @param {bigint} e
- * @param {bigint} c
- * @param {bigint} m 明文（模拟 oracle 用）
- * @param {number} maxBits 最多恢复位数
- * @returns {string} 多行报告
- */
-export function lsbOracleAttack(n, e, c, m, maxBits = 0) {
-  const nBits = Number(n.toString(2).length);
+function lsbOracleAttackCore(n, e, c, m, maxBits = 0) {
+  const nBits = bigBitLen(n);
   const limit = maxBits > 0 ? Math.min(maxBits, nBits) : nBits;
   const twoE = modPow(2n, e, n);
- // 口径：第 i 轮（i≥1）响应 = LSB(m·2^i mod n) = floor(m·2^i/n) 的奇偶（n 奇）→ 决定第 i 次对分。
- // 第 0 轮响应 LSB(m) 本身不携带对分信息（floor(m/n)=0 恒），仅用于收尾修正/校验。
- // 恢复用精确网格：K_i = k_i 的二进制（b_1..b_i），m ∈ [n·K/2^N, n·(K+1)/2^N)，N=nBits-1。
+  // 口径：第 i 轮（i≥1）响应 = LSB(m·2^i mod n) = floor(m·2^i/n) 的奇偶（n 奇）→ 决定第 i 次对分。
+  // 第 0 轮响应 LSB(m) 本身不携带对分信息（floor(m/n)=0 恒），仅用于收尾修正/校验。
+  // 恢复用精确网格：K_i = k_i 的二进制（b_1..b_i），m ∈ [n·K/2^N, n·(K+1)/2^N)，N=nBits-1。
   let cCur = c;
   let K = 0n;
   const steps = [];
   for (let i = 1; i < limit; i++) {
     cCur = (cCur * twoE) % n;
- // 模拟 oracle: Dec(cCur) = m * 2^i mod n 的最低位
+    // 模拟 oracle: Dec(cCur) = m * 2^i mod n 的最低位
     const shifted = (m * modPow(2n, BigInt(i), n)) % n;
     const bit = shifted & 1n;
     K = K * 2n + bit;
@@ -227,16 +240,33 @@ export function lsbOracleAttack(n, e, c, m, maxBits = 0) {
       steps.push("  ... (省略中间步骤) ...");
     }
   }
- // 终态：N = limit-1 次对分 → 区间宽 n/2^N < 2 → 候选 {⌊n·K/2^N⌋, +1}，LSB 奇偶 + m^e ≡ c 校验定夺
+  // 终态：N = limit-1 次对分 → 精确网格 [ceil(n·K/2^N), floor((n·(K+1)-1)/2^N)]，结合 LSB(m) 与 m^e ≡ c 定夺
   const N2 = BigInt(Math.max(1, limit - 1));
-  const c0 = (n * K) >> N2;
-  const cands = [c0, c0 + 1n];
-  let finalM = c0;
-  for (const cand of cands) {
-    if (cand >= 0n && cand < n && modPow(cand, e, n) === c) { finalM = cand; break; }
+  const pow2N = 1n << N2;
+  const loExact = limit <= 1 ? 0n : divCeil(n * K, pow2N);
+  const hiExact = limit <= 1 ? (n - 1n) : divFloor(n * (K + 1n) - 1n, pow2N);
+  const lsb0 = m & 1n;
+  let finalM = null;
+  if (limit > 1) {
+    for (let cand = loExact; cand <= hiExact; cand++) {
+      if (cand >= 0n && cand < n && (cand & 1n) === lsb0 && modPow(cand, e, n) === c) {
+        finalM = cand;
+        break;
+      }
+    }
+    if (finalM === null) {
+      for (let cand = loExact; cand <= hiExact; cand++) {
+        if (cand >= 0n && cand < n && modPow(cand, e, n) === c) {
+          finalM = cand;
+          break;
+        }
+      }
+    }
   }
-  const correct = finalM === m;
-  let lines = [
+  const verified = finalM !== null && modPow(finalM, e, n) === c;
+  const matched = finalM !== null && finalM === m && verified;
+  const displayM = finalM !== null ? finalM : loExact;
+  const lines = [
     "LSB Oracle 攻击（模拟模式，已知明文验证）",
     `  n = ${n}`,
     `  e = ${e}`,
@@ -245,60 +275,104 @@ export function lsbOracleAttack(n, e, c, m, maxBits = 0) {
     "",
     ...steps.slice(0, Math.min(steps.length, 25)),
     "",
-    `恢复明文 m = ${finalM}`,
+    `恢复明文 m = ${displayM}`,
+    `实际明文 m = ${m}`,
+    `匹配: ${matched ? "✓ 成功" : "✗ 失败"}`,
+    `校验: m^e mod n ${verified ? "≡ c ✓" : "≠ c ✗"}`,
+    "",
+    "原理: oracle(Dec(c')) 返回明文最低位。c' = c * 2^e mod n → Dec(c') = 2m mod n。",
+    "     若 2m < n → LSB=0, m ∈ [0, n/2)；若 2m ≥ n → LSB=1, m ∈ [n/2, n)。",
+    "     每次乘 2（密文乘 2^e），二分逼近明文区间，log2(n) 轮恢复全部位。",
   ];
-  lines.push(`实际明文 m = ${m}`);
-  lines.push(`匹配: ${correct ? "✓ 成功" : "✗ 失败"}`);
-  lines.push(`校验: m^e mod n ${modPow(finalM, e, n) === c ? "≡ c ✓" : "≠ c ✗"}`);
-  lines.push("");
-  lines.push("原理: oracle(Dec(c')) 返回明文最低位。c' = c * 2^e mod n → Dec(c') = 2m mod n。");
-  lines.push("     若 2m < n → LSB=0, m ∈ [0, n/2)；若 2m ≥ n → LSB=1, m ∈ [n/2, n)。");
-  lines.push("     每次乘 2（密文乘 2^e），二分逼近明文区间，log2(n) 轮恢复全部位。");
-  return lines.join("\n");
+  const text = lines.join("\n");
+  if (!matched) {
+    return oracleProductError(
+      "RSA_LSB_SIM_FAILED",
+      "模拟恢复结果与给定明文或 m^e mod n === c 校验不匹配",
+      text,
+      { mode: "simulate", matched: false, verified, rounds: limit },
+    );
+  }
+  return {
+    status: "ok",
+    text,
+    json: { mode: "simulate", matched: true, verified: true, rounds: limit },
+  };
 }
 
 /**
- * LSB Oracle 攻击（真实模式：用户粘贴逐轮 oracle 响应序列）。
- * 响应序列 = 每轮一位 0/1（第 i 轮对应查询 c·(2^e)^i mod n 的解密最低位），
- * 支持每行一位或连续 0/1 串（解析时忽略空白与其他字符）。
+ * RSA LSB Oracle 攻击（模拟模式：已知 m 时本地模拟 oracle，逐位恢复并验证）。
  * @param {bigint} n
  * @param {bigint} e
  * @param {bigint} c
- * @param {string} oracleLog 响应序列文本
+ * @param {bigint} m 明文（模拟 oracle 用）
+ * @param {number} maxBits 最多恢复位数
  * @returns {string} 多行报告
  */
-export function lsbOracleFromLog(n, e, c, oracleLog) {
-  const nBits = Number(n.toString(2).length);
-  const matches = String(oracleLog || "").match(/[01]/g) || [];
-  const bits = matches.map((ch) => BigInt(ch));
+export function lsbOracleAttack(n, e, c, m, maxBits = 0) {
+  return lsbOracleAttackCore(n, e, c, m, maxBits).text;
+}
+
+function lsbOracleFromLogCore(n, e, c, oracleLog) {
+  const nBits = bigBitLen(n);
+  const rawLog = String(oracleLog ?? "");
+  const compact = rawLog.replace(/\s+/g, "");
   const lines = [];
   lines.push("LSB Oracle 攻击（oracle 响应序列模式）");
   lines.push(`  n = ${n}`);
   lines.push(`  e = ${e}`);
   lines.push(`  c = ${c}`);
-  lines.push(`  解析到响应位: ${bits.length} 个（需要 ${nBits} 轮）`);
-  if (bits.length === 0) {
+
+  if (!compact) {
+    lines.push("  解析到响应位: 0 个（需要 " + nBits + " 轮）");
     lines.push("");
     lines.push("× 响应序列为空：请在 oracleLog 参数粘贴逐轮 oracle 响应（每轮一位 0/1，每行一轮）。");
-    lines.push(`  第 i 轮查询 = c·(2^e)^i mod n，响应 = 该密文解密结果的最低位。`);
+    lines.push("  第 i 轮查询 = c·(2^e)^i mod n，响应 = 该密文解密结果的最低位。");
     lines.push(`  共需 ${nBits} 轮（n 的位长）。`);
-    return lines.join("\n");
+    return oracleProductError(
+      "RSA_LSB_EMPTY_LOG",
+      `oracleLog 为空；需要 ${nBits} 轮 0/1 响应`,
+      lines.join("\n"),
+      { mode: "recover", parsedBits: 0, requiredRounds: nBits },
+    );
   }
+
+  if (!/^[01]+$/.test(compact)) {
+    lines.push(`  解析失败：含非 0/1 字符（需要 ${nBits} 轮纯 0/1 响应）`);
+    lines.push("");
+    lines.push("× oracleLog 格式非法：仅允许 0、1 与空白分隔符（空格/换行）。");
+    return oracleProductError(
+      "RSA_LSB_INVALID_LOG",
+      "oracleLog 含非 0/1 非法字符；仅允许 0、1 与空白分隔",
+      lines.join("\n"),
+      { mode: "recover", parsedBits: 0, requiredRounds: nBits },
+    );
+  }
+
+  const bits = Array.from(compact, (ch) => BigInt(ch));
+  lines.push(`  解析到响应位: ${bits.length} 个（需要 ${nBits} 轮）`);
+
   if (bits.length < nBits) {
     lines.push("");
     lines.push(`× 响应不足：需要 ${nBits} 轮（n 的位长），实际只有 ${bits.length} 轮，还差 ${nBits - bits.length} 轮。`);
     lines.push("  请补齐剩余轮次的 oracle 响应后再运行。");
     lines.push(`  第 ${bits.length} 轮（下一轮）查询密文 = c·(2^e)^${bits.length} mod n。`);
-    return lines.join("\n");
+    return oracleProductError(
+      "RSA_LSB_SHORT_LOG",
+      `响应不足：需要 ${nBits} 轮（n 的位长），实际只有 ${bits.length} 轮，还差 ${nBits - bits.length} 轮`,
+      lines.join("\n"),
+      { mode: "recover", parsedBits: bits.length, requiredRounds: nBits, remainingRounds: nBits - bits.length },
+    );
   }
   if (bits.length > nBits) {
     lines.push(`  响应多于需要，取前 ${nBits} 位（多余 ${bits.length - nBits} 位忽略）。`);
   }
- // 口径：响应第 i 个（i 从 0）= LSB(c·(2^i)^e mod n 的解密) = LSB(m·2^i mod n)。
- // i=0 → LSB(m)，不携带对分信息（floor(m/n)=0 恒），留作收尾修正；
- // i≥1 → floor(m·2^i/n) 的奇偶 → 依次决定第 i 次对分。
- // 恢复用精确网格：K = b_1..b_N 的二进制（N = nBits-1），m ∈ [n·K/2^N, n·(K+1)/2^N)（宽 <2），
- // 终态候选 {⌊n·K/2^N⌋, +1}，用第 0 位奇偶 + m^e ≡ c mod n 校验定夺（避免逐轮取整漂移）。
+
+  // 口径：响应第 i 个（i 从 0）= LSB(c·(2^i)^e mod n 的解密) = LSB(m·2^i mod n)。
+  // i=0 → LSB(m)，不携带对分信息（floor(m/n)=0 恒），留作收尾修正；
+  // i≥1 → floor(m·2^i/n) 的奇偶 → 依次决定第 i 次对分。
+  // 恢复用精确网格：K = b_1..b_N 的二进制（N = nBits-1），m ∈ [n·K/2^N, n·(K+1)/2^N)（宽 <2），
+  // 终态候选在整数闭区间 [ceil(n·K/2^N), floor((n·(K+1)-1)/2^N)] 内结合第 0 位奇偶 + m^e ≡ c 定夺。
   const twoE = modPow(2n, e, n);
   let cCur = c;
   let K = 0n;
@@ -316,18 +390,15 @@ export function lsbOracleFromLog(n, e, c, oracleLog) {
       shown.push("  ...（中间轮次省略）...");
     }
   }
- // 终态：精确网格候选 + 第 0 位奇偶 + m^e ≡ c 校验
   const lsb0 = bits[0];
-  const c0 = (n * K) >> BigInt(N);
-  const cands = [c0, c0 + 1n];
+  const pow2N = 1n << BigInt(N);
+  const loExact = N <= 0 ? 0n : divCeil(n * K, pow2N);
+  const hiExact = N <= 0 ? (n - 1n) : divFloor(n * (K + 1n) - 1n, pow2N);
   let m = null;
-  for (const cand of cands) {
-    if (cand >= 0n && cand < n && (cand & 1n) === lsb0 && modPow(cand, e, n) === c) { m = cand; break; }
-  }
-  if (m === null) {
- // 奇偶口径不一致时退化为纯 m^e 校验
-    for (const cand of cands) {
-      if (cand >= 0n && cand < n && modPow(cand, e, n) === c) { m = cand; break; }
+  for (let cand = loExact; cand <= hiExact; cand++) {
+    if (cand >= 0n && cand < n && (cand & 1n) === lsb0 && modPow(cand, e, n) === c) {
+      m = cand;
+      break;
     }
   }
   lines.push("");
@@ -335,58 +406,210 @@ export function lsbOracleFromLog(n, e, c, oracleLog) {
   lines.push(...shown);
   lines.push("");
   if (m !== null) {
-    const k = Math.ceil(Number(n.toString(2).length) / 8);
+    const k = Math.ceil(nBits / 8);
     const mb = bigToBytes(m, k);
+    const recoveredDec = m.toString();
+    const recoveredHex = "0x" + bytesToHexStr(mb);
     lines.push("=== 攻击成功 ===");
-    lines.push(`恢复明文 m = ${m}`);
-    lines.push(`hex = 0x${bytesToHexStr(mb)}`);
+    lines.push(`恢复明文 m = ${recoveredDec}`);
+    lines.push(`hex = ${recoveredHex}`);
     lines.push(`UTF-8 尝试: ${bytesToUtf8Safe(mb)}`);
-    lines.push(`校验: m^e mod n ≡ c ✓`);
-  } else {
-    lines.push("× 二分完成但候选均未通过校验。");
-    lines.push(`  终态精确网格下界 ${c0}（候选 c0 / c0+1）`);
-    lines.push("  请确认响应序列口径：第 i 个响应 = LSB(c·(2^i)^e mod n 的解密)，i 从 0 计（第 0 个 = c 本身的 LSB(m)）。");
+    lines.push("校验: m^e mod n ≡ c ✓");
+    lines.push("");
+    lines.push("原理: 第 i 轮（i≥1）查询 c·(2^e)^i mod n，Dec = 2^i·m mod n，其最低位 = floor(2^i·m/n) 的奇偶，");
+    lines.push("     给出 m 落在当前区间的上/下半区；第 0 轮响应 LSB(m) 用于终态奇偶修正。");
+    return {
+      status: "ok",
+      text: lines.join("\n"),
+      json: {
+        mode: "recover",
+        recoveredDec,
+        recoveredHex,
+        verified: true,
+        rounds: nBits,
+      },
+    };
   }
+  lines.push("× 二分完成但候选均未通过校验。");
+  lines.push(`  终态精确网格区间 [${loExact}, ${hiExact}]`);
+  lines.push("  请确认响应序列口径：第 i 个响应 = LSB(c·(2^i)^e mod n 的解密)，i 从 0 计（第 0 个 = c 本身的 LSB(m)）。");
   lines.push("");
   lines.push("原理: 第 i 轮（i≥1）查询 c·(2^e)^i mod n，Dec = 2^i·m mod n，其最低位 = floor(2^i·m/n) 的奇偶，");
   lines.push("     给出 m 落在当前区间的上/下半区；第 0 轮响应 LSB(m) 用于终态奇偶修正。");
-  return lines.join("\n");
+  return oracleProductError(
+    "RSA_LSB_VERIFY_FAILED",
+    "二分恢复候选未通过 LSB(m) 与 m^e mod n === c 校验",
+    lines.join("\n"),
+    {
+      mode: "recover",
+      recoveredDec: null,
+      recoveredHex: null,
+      verified: false,
+      rounds: nBits,
+    },
+  );
+}
+
+/**
+ * LSB Oracle 攻击（真实模式：用户粘贴逐轮 oracle 响应序列）。
+ * 响应序列 = 每轮一位 0/1（第 i 轮对应查询 c·(2^e)^i mod n 的解密最低位），
+ * 支持每行一位或连续 0/1 串（解析时忽略空白）。
+ * @param {bigint} n
+ * @param {bigint} e
+ * @param {bigint} c
+ * @param {string} oracleLog 响应序列文本
+ * @returns {string} 多行报告
+ */
+export function lsbOracleFromLog(n, e, c, oracleLog) {
+  return lsbOracleFromLogCore(n, e, c, oracleLog).text;
+}
+
+function lsbOracleExplain(n, e, c) {
+  const nBits = n !== null ? bigBitLen(n) : null;
+  const lines = ["LSB Oracle 攻击"];
+  if (n !== null) lines.push(`  n = ${n} (${nBits} bits)`);
+  if (e !== null) lines.push(`  e = ${e}`);
+  if (c !== null) lines.push(`  c = ${c}`);
+  lines.push("");
+  lines.push("两种用法（可通过 mode 显式切换 recover / simulate）：");
+  lines.push(
+    `  1. oracleLog（recover 模式）：粘贴逐轮 oracle 响应序列（每轮一位 0/1，每行一轮；连续 0/1 串亦可），` +
+    (nBits !== null ? `\n     共需 ${nBits} 位（n 的位长）。` : "\n     共需 bitLen(n) 位。"),
+  );
+  lines.push("     第 i 个响应 = LSB(c·(2^e)^i mod n 的解密)，i 从 0 计：第 0 个 = LSB(m)，第 i≥1 个决定第 i 次区间对分。");
+  lines.push("  2. m（simulate 模式）：仅用于本地测试时提供已知明文 m 模拟 oracle 并验证二分正确性（非模拟模式不读取也不回显 m）。");
+  lines.push("");
+  lines.push("原理：c' = c·2^e mod n → Dec(c') = 2m mod n；LSB(2m mod n) = floor(2m/n) 的奇偶 →");
+  lines.push("     LSB=0 → m ∈ 下半区，LSB=1 → m ∈ 上半区。逐轮密文乘 2^e、区间对分，log2(n) 轮收敛。");
+  return {
+    status: "ok",
+    text: lines.join("\n"),
+    json: {
+      mode: "explain",
+      hasParams: Boolean(n !== null || e !== null || c !== null),
+      modulusBits: nBits,
+      requiredRounds: nBits,
+      eProvided: e !== null,
+      cProvided: c !== null,
+    },
+  };
 }
 
 function runLsbOracle(text, p) {
-  const nStr = String((p && p.n) || "").trim();
-  const eStr = String((p && p.e) || "").trim();
-  const cStr = String((p && p.c) || "").trim();
-  const mStr = String((p && p.m) || "").trim();
-  const logStr = String((p && p.oracleLog) || "");
-  if (!nStr || !eStr || !cStr) return "需在参数框填入 n、e、c（十进制）；oracle 响应序列或 m 二选一";
-  const n = BigInt(nStr), e = BigInt(eStr), c = BigInt(cStr);
-  const maxBits = Number((p && p.maxBits) || 0);
+  const params = p && typeof p === "object" ? p : {};
+  const hasMode = Object.prototype.hasOwnProperty.call(params, "mode") && params.mode !== undefined;
+  const mode = hasMode ? params.mode : "auto";
+  if (!["auto", "explain", "recover", "simulate"].includes(mode)) {
+    return oracleProductError(
+      "RSA_LSB_UNKNOWN_MODE",
+      `未知运行模式: ${String(mode)}（允许 auto / explain / recover / simulate）`,
+      `未知运行模式: ${String(mode)}（允许 auto / explain / recover / simulate）`,
+      { mode: String(mode), errorCode: "RSA_LSB_UNKNOWN_MODE" },
+    );
+  }
+
+  let maxBits = 0;
+  if (params.maxBits !== undefined && params.maxBits !== "" && params.maxBits !== null) {
+    const rawMaxBits = Number(params.maxBits);
+    if (!Number.isFinite(rawMaxBits) || !Number.isInteger(rawMaxBits) || rawMaxBits < 0) {
+      return oracleProductError(
+        "RSA_LSB_INVALID_PARAMS",
+        "maxBits 必须为非负整数（0 表示自动取 n 的位长）",
+        "参数解析失败：maxBits 必须为非负整数",
+        { mode, errorCode: "RSA_LSB_INVALID_PARAMS" },
+      );
+    }
+    maxBits = rawMaxBits;
+  }
+
+  const nStr = String(params.n ?? "").trim();
+  const eStr = String(params.e ?? "").trim();
+  const cStr = String(params.c ?? "").trim();
+  const mStr = String(params.m ?? "").trim();
+  const logStr = String(params.oracleLog ?? "");
+
+  if (mode === "explain") {
+    let n = null, e = null, c = null;
+    try {
+      if (nStr) n = parseOracleBigInt(nStr, "模数 n", { min: 3n, oddRequired: true });
+      if (eStr) e = parseOracleBigInt(eStr, "公钥指数 e", { min: 1n });
+      if (cStr) c = parseOracleBigInt(cStr, "密文 c", { min: 0n, max: n !== null ? n - 1n : null });
+    } catch (err) {
+      const msg = err && err.message ? err.message : String(err);
+      return oracleProductError("RSA_LSB_INVALID_PARAMS", msg, `参数解析失败：${msg}`, { mode: "explain", errorCode: "RSA_LSB_INVALID_PARAMS" });
+    }
+    return lsbOracleExplain(n, e, c);
+  }
+
+  if (!nStr || !eStr || !cStr) {
+    const msg = "需在参数框填入 n、e、c（十进制）；recover 模式需填 oracleLog，simulate 模式需填模拟明文 m";
+    return oracleProductError("RSA_LSB_INVALID_PARAMS", msg, msg, { mode, errorCode: "RSA_LSB_INVALID_PARAMS" });
+  }
+
+  let n, e, c;
+  try {
+    n = parseOracleBigInt(nStr, "模数 n", { min: 3n, oddRequired: true });
+    e = parseOracleBigInt(eStr, "公钥指数 e", { min: 1n });
+    c = parseOracleBigInt(cStr, "密文 c", { min: 0n, max: n - 1n });
+  } catch (err) {
+    const msg = err && err.message ? err.message : String(err);
+    return oracleProductError("RSA_LSB_INVALID_PARAMS", msg, `参数解析失败：${msg}`, { mode, errorCode: "RSA_LSB_INVALID_PARAMS" });
+  }
+
+  if (mode === "recover") {
+    return lsbOracleFromLogCore(n, e, c, logStr);
+  }
+
+  if (mode === "simulate") {
+    if (!mStr) {
+      return oracleProductError(
+        "RSA_LSB_MISSING_M",
+        "simulate 模式必须提供已知明文 m（仅用于本地模拟验证）",
+        "simulate 模式缺少参数 m：请填入 0 <= m < n 且满足 m^e mod n === c 的明文整数",
+        { mode: "simulate", matched: false, verified: false, rounds: 0 },
+      );
+    }
+    let m;
+    try {
+      m = parseOracleBigInt(mStr, "模拟明文 m", { min: 0n });
+    } catch (err) {
+      const msg = err && err.message ? err.message : String(err);
+      return oracleProductError("RSA_LSB_INVALID_PARAMS", msg, `参数解析失败：${msg}`, { mode: "simulate", matched: false, verified: false, rounds: 0 });
+    }
+    if (m >= n || modPow(m, e, n) !== c) {
+      return oracleProductError(
+        "RSA_LSB_MISMATCH",
+        "给定明文 m 不满足 0 <= m < n 且 m^e mod n === c",
+        "simulate 前置校验失败：给定明文 m 不满足 0 <= m < n 且 m^e mod n === c。",
+        { mode: "simulate", matched: false, verified: false, rounds: 0 },
+      );
+    }
+    return lsbOracleAttackCore(n, e, c, m, maxBits);
+  }
+
+  // mode === "auto"：保留旧版自动分派，但非法/不足响应与不匹配明文均显式报 error
   if (logStr && logStr.trim()) {
-    return lsbOracleFromLog(n, e, c, logStr);
+    return lsbOracleFromLogCore(n, e, c, logStr);
   }
   if (mStr) {
-    const m = BigInt(mStr);
-    return lsbOracleAttack(n, e, c, m, maxBits);
+    let m;
+    try {
+      m = parseOracleBigInt(mStr, "模拟明文 m", { min: 0n });
+    } catch (err) {
+      const msg = err && err.message ? err.message : String(err);
+      return oracleProductError("RSA_LSB_INVALID_PARAMS", msg, `参数解析失败：${msg}`, { mode: "simulate", matched: false, verified: false, rounds: 0 });
+    }
+    if (m >= n || modPow(m, e, n) !== c) {
+      return oracleProductError(
+        "RSA_LSB_MISMATCH",
+        "给定明文 m 不满足 0 <= m < n 且 m^e mod n === c",
+        "simulate 前置校验失败：给定明文 m 不满足 0 <= m < n 且 m^e mod n === c。",
+        { mode: "simulate", matched: false, verified: false, rounds: 0 },
+      );
+    }
+    return lsbOracleAttackCore(n, e, c, m, maxBits);
   }
- // 两者都没给：方法说明
-  const nBits = Number(n.toString(2).length);
-  let lines = [
-    "LSB Oracle 攻击",
-    `  n = ${n}`,
-    `  e = ${e}`,
-    `  c = ${c}`,
-    "",
-    "两种用法（参数框二选一）：",
-    `  1. oracleLog：粘贴逐轮 oracle 响应序列（每轮一位 0/1，每行一轮；连续 0/1 串亦可），`,
-    `     共需 ${nBits} 位（n 的位长）。第 i 个响应 = LSB(c·(2^e)^i mod n 的解密)，i 从 0 计：`,
-    "     第 0 个 = LSB(m)（终态修正用），第 i≥1 个决定第 i 次区间对分。",
-    "  2. m：填入实际明文进入本地模拟模式（自带 oracle 验证攻击正确性）。",
-    "",
-    "原理：c' = c·2^e mod n → Dec(c') = 2m mod n；LSB(2m mod n) = floor(2m/n) 的奇偶 →",
-    "     LSB=0 → m ∈ 下半区，LSB=1 → m ∈ 上半区。逐轮密文乘 2^e、区间对分，log2(n) 轮收敛。",
-  ];
-  return lines.join("\n");
+  return lsbOracleExplain(n, e, c);
 }
 
 // ============ 3. Bleichenbacher 攻击（真实现：双角色本地模拟） ============
@@ -402,7 +625,6 @@ function isPkcsV15(mm, k) {
   if (bytes[0] !== 0x00 || bytes[1] !== 0x02) return false;
   let j = 2;
   while (j < k && bytes[j] !== 0x00) {
-    if (bytes[j] === 0x00) break; // PS 中不允许 00（循环条件已保证，此处双保险）
     j++;
   }
   if (j >= k) return false;      // 没找到 00 分隔符
@@ -411,25 +633,31 @@ function isPkcsV15(mm, k) {
 
 /**
  * 解析 serverKey（hex）：单个大数 = 私钥 d；含分隔符（, ; : 空白 / -）= p,q。
+ * 错误消息绝不回显原始私钥或因子。
  * @returns {{d: bigint}}
  */
 function parseServerKey(hexStr, n, e) {
-  let s = String(hexStr || "").trim().replace(/^0x/i, "");
-  if (!s) throw new Error("serverKey 为空");
-  let parts;
-  if (/[,;:\s-]/.test(s)) {
-    parts = s.split(/[,;:\s-]+/).filter(Boolean);
-    if (parts.length !== 2) throw new Error("serverKey p,q 格式：两个 hex 数用逗号/分号/冒号分隔");
+  const trimmed = String(hexStr || "").trim();
+  if (!trimmed) throw new Error("serverKey 为空");
+  if (/[,;:\s-]/.test(trimmed)) {
+    const parts = trimmed.split(/[,;:\s-]+/).filter(Boolean).map((part) => part.replace(/^0x/i, ""));
+    if (parts.length !== 2) throw new Error("serverKey p,q 格式：需提供两个由逗号/分号/冒号分隔的 hex 素因子");
+    if (!parts[0] || !parts[1] || !/^[0-9a-fA-F]+$/.test(parts[0]) || !/^[0-9a-fA-F]+$/.test(parts[1])) {
+      throw new Error("serverKey p,q 含非法 hex 字符");
+    }
     const p = BigInt("0x" + parts[0]);
     const q = BigInt("0x" + parts[1]);
-    if (p * q !== n) throw new Error("p·q ≠ n：serverKey 与模数不匹配");
+    if (p <= 1n || q <= 1n || p * q !== n) throw new Error("p·q ≠ n：serverKey 与模数不匹配");
     const phi = (p - 1n) * (q - 1n);
     const d = modInverse(e, phi);
+    if (d < 1n) throw new Error("派生私钥 d 非法");
     return { d };
   }
-  s = s.replace(/\s+/g, "");
-  if (!/^[0-9a-fA-F]+$/.test(s)) throw new Error("serverKey 含非法 hex 字符");
-  return { d: BigInt("0x" + s) };
+  const s = trimmed.replace(/^0x/i, "").replace(/\s+/g, "");
+  if (!s || !/^[0-9a-fA-F]+$/.test(s)) throw new Error("serverKey 含非法 hex 字符");
+  const d = BigInt("0x" + s);
+  if (d < 1n) throw new Error("serverKey 私钥 d 必须 >= 1");
+  return { d };
 }
 
 /**
@@ -448,24 +676,33 @@ function mergeIntervals(list) {
   return out;
 }
 
-/**
- * Bleichenbacher 攻击主循环（标准 Step 1 / 2a / 2b / 2c / 3 / 4）。
- * oracle：本地模拟——m0 = c^d mod n 预计算一次，查询 s 的解密 = m0·s mod n
- * （恒等式 (c·s^e)^d ≡ m0·s mod n，gcd(s,n)=1 时精确成立）。
- * @returns {string} 多行报告
- */
-export function bleichenbacherAttack(n, e, c, d, maxS) {
-  const k = Math.ceil(Number(n.toString(2).length) / 8);
-  const B = 1n << BigInt(8 * (k - 2));
+function bleichenbacherAttackCore(n, e, c, d, maxS) {
+  const nBits = bigBitLen(n);
+  const k = Math.ceil(nBits / 8);
+  const maxSBig = BigInt(maxS);
   const lines = [];
   lines.push("Bleichenbacher PKCS#1 v1.5 Padding Oracle 攻击（双角色本地模拟）");
   lines.push(`  n = ${n} (${k} 字节)`);
   lines.push(`  e = ${e}`);
   lines.push(`  c = ${c}`);
-  lines.push(`  B = 2^(8·(${k}-2)) = 2^${8 * (k - 2)}`);
-  lines.push(`  maxS 护栏 = ${maxS} 次 oracle 查询`);
 
- // oracle 侧：本地模拟私钥解密
+  if (k < 12) {
+    lines.push(`  maxS 护栏 = ${maxSBig} 次 oracle 查询`);
+    lines.push("");
+    lines.push(`× 模数长度过小（${k} 字节 < 12 字节）：无法满足 PKCS#1 v1.5 最小填充 0x00 02 + PS(>=8) + 0x00 + 明文。`);
+    return oracleProductError(
+      "RSA_BLEICHENBACHER_PRECONDITION",
+      `模数长度 ${k} 字节过小（PKCS#1 v1.5 至少需要 12 字节）`,
+      lines.join("\n"),
+      { mode: "simulate", modulusBytes: k, preconditionOk: false },
+    );
+  }
+
+  const B = 1n << BigInt(8 * (k - 2));
+  lines.push(`  B = 2^(8·(${k}-2)) = 2^${8 * (k - 2)}`);
+  lines.push(`  maxS 护栏 = ${maxSBig} 次 oracle 查询`);
+
+  // oracle 侧：本地模拟私钥解密
   const m0 = modPow(c, d, n);
   const m0Ok = isPkcsV15(m0, k);
   lines.push(`  oracle 侧解密 c^d mod n ${m0Ok ? "是合法 PKCS#1 v1.5 padding ✓（攻击前提成立）" : "不是合法 PKCS#1 v1.5 padding ✗（m 不在 [2B,3B)，攻击无法收敛）"}`);
@@ -473,9 +710,14 @@ export function bleichenbacherAttack(n, e, c, d, maxS) {
     lines.push("");
     lines.push("说明：Bleichenbacher 攻击要求原始明文本身 padding 合法（m ∈ [2B, 3B-1]）。");
     lines.push("      请用 0x0002||随机非零 PS(≥8)||0x00||message 构造合法密文再试。");
-    return lines.join("\n");
+    return oracleProductError(
+      "RSA_BLEICHENBACHER_PRECONDITION",
+      "oracle 侧解密 c^d mod n 不满足 PKCS#1 v1.5 padding 前提（m 不在 [2B, 3B) 或格式非法）",
+      lines.join("\n"),
+      { mode: "simulate", modulusBytes: k, preconditionOk: false },
+    );
   }
- // 模拟 oracle：查询 s → Dec(c·s^e) = m0·s mod n（精确恒等式，见文件头注释）
+  // 模拟 oracle：查询 s → Dec(c·s^e) = m0·s mod n（精确恒等式，见文件头注释）
   const oracle = (s) => isPkcsV15((m0 * s) % n, k);
 
   let intervals = [[2n * B, 3n * B - 1n]];
@@ -491,19 +733,19 @@ export function bleichenbacherAttack(n, e, c, d, maxS) {
 
   while (true) {
     round++;
- // ---- Step 2：寻找下一个 s ----
+    // ---- Step 2：寻找下一个 s ----
     let sNew = null;
     if (round === 1 || intervals.length >= 2) {
- // Step 1 / 2b：从 ceil(n/3B)（首轮）或 s+1（多区间）线性扫描
-      let cand = round === 1 ? n / (3n * B) + 1n : s + 1n;
+      // Step 1 / 2b：从 ceil(n/3B)（首轮）或 s+1（多区间）线性扫描
+      let cand = round === 1 ? divCeil(n, 3n * B) : s + 1n;
       while (true) {
-        if (oracle(cand)) { sNew = cand; break; }
+        if (BigInt(queries) >= maxSBig) { aborted = true; break; }
         queries++;
-        if (queries > maxS) { aborted = true; break; }
+        if (oracle(cand)) { sNew = cand; break; }
         cand += 1n;
       }
     } else {
- // Step 2c：单区间 [a,b]（a<b），按论文公式逐 r 扫描
+      // Step 2c：单区间 [a,b]（a<b），按论文公式逐 r 扫描
       const [a, b] = intervals[0];
       let r = divCeil(2n * (b * s - 2n * B), n);
       outer:
@@ -512,9 +754,9 @@ export function bleichenbacherAttack(n, e, c, d, maxS) {
         const hi = divFloor(3n * B - 1n + r * n, a);
         let cand = lo > s + 1n ? lo : s + 1n;
         for (; cand <= hi; cand++) {
-          if (oracle(cand)) { sNew = cand; break outer; }
+          if (BigInt(queries) >= maxSBig) { aborted = true; break outer; }
           queries++;
-          if (queries > maxS) { aborted = true; break outer; }
+          if (oracle(cand)) { sNew = cand; break outer; }
         }
         r++;
         if (r > 4n * B + 16n) break; // 病态防护（理论上到不了）
@@ -524,7 +766,7 @@ export function bleichenbacherAttack(n, e, c, d, maxS) {
     s = sNew;
     if (sTrace.length < 8 || sTrace.length % 50 === 0) sTrace.push(s);
 
- // ---- Step 3：区间收缩 / 合并 ----
+    // ---- Step 3：区间收缩 / 合并 ----
     const newIntervals = [];
     for (const [a, b] of intervals) {
       const rMin = divCeil(a * s - 3n * B + 1n, n);
@@ -542,7 +784,7 @@ export function bleichenbacherAttack(n, e, c, d, maxS) {
     let width = 0n;
     for (const [a, b] of intervals) width += b - a + 1n;
 
- // ---- Step 4：单点区间 → 解出 m ----
+    // ---- Step 4：单点区间 → 解出 m ----
     if (intervals.length === 1 && intervals[0][0] === intervals[0][1]) {
       mFound = intervals[0][0];
       break;
@@ -565,71 +807,249 @@ export function bleichenbacherAttack(n, e, c, d, maxS) {
     if (progress.length > 6) lines.push(`  ...（共 ${progress.length} 条快照，略）`);
   }
   lines.push("");
+
+  let resultStatus = "error";
+  let resultError = null;
+  let resultJson = null;
+
   if (mFound !== null) {
- // 最终校验：m^e ≡ c mod n
+    // 最终校验：m^e ≡ c mod n
     const ok = modPow(mFound, e, n) === c;
     const mb = bigToBytes(mFound, k);
+    const recoveredDec = mFound.toString();
+    const recoveredHex = "0x" + bytesToHexStr(mb);
     lines.push(ok ? "=== 攻击成功 ===" : "=== 结束（校验未通过）===");
     lines.push(`轮数: ${round}`);
-    lines.push(`oracle 查询总数: ${queries + 1}`);
+    lines.push(`oracle 查询总数: ${queries}`);
     lines.push(`最终区间: [${intervals[0][0]}, ${intervals[0][1]}]`);
-    lines.push(`恢复明文 m = ${mFound}`);
-    lines.push(`hex = 0x${bytesToHexStr(mb)}`);
+    lines.push(`恢复明文 m = ${recoveredDec}`);
+    lines.push(`hex = ${recoveredHex}`);
     lines.push(`UTF-8 尝试: ${bytesToUtf8Safe(mb)}`);
     lines.push(`校验: m^e mod n ${ok ? "≡ c ✓" : "≠ c ✗"}`);
+    if (ok) {
+      resultStatus = "ok";
+      resultJson = {
+        mode: "simulate",
+        queries,
+        rounds: round,
+        converged: true,
+        verified: true,
+        recoveredDec,
+        recoveredHex,
+      };
+    } else {
+      resultStatus = "error";
+      resultError = {
+        code: "RSA_BLEICHENBACHER_VERIFY_FAILED",
+        message: "收敛结果未通过 m^e mod n === c 校验（请确认 serverKey 与公钥匹配）",
+      };
+      resultJson = {
+        mode: "simulate",
+        queries,
+        rounds: round,
+        converged: true,
+        verified: false,
+      };
+    }
   } else if (aborted) {
-    lines.push(`× 达到 maxS 护栏（${maxS} 次查询），攻击中止。`);
+    lines.push(`× 达到 maxS 护栏（${maxSBig} 次查询），攻击中止。`);
     lines.push(`轮数: ${round} · 已用查询: ${queries} · 当前 s = ${s}`);
     lines.push(`当前区间（${intervals.length} 个）:`);
     for (const [a, b] of intervals.slice(0, 5)) lines.push(`  [${a}, ${b}] 宽 ${b - a + 1n}`);
     lines.push("建议：增大 maxS（1024-bit 通常需 ~2^20 次查询），或确认 oracle 侧私钥正确。");
+    resultStatus = "timeout";
+    resultError = {
+      code: "RSA_BLEICHENBACHER_BUDGET",
+      message: `达到 maxS 护栏（${maxSBig} 次查询），模拟在收敛前中止`,
+    };
+    resultJson = {
+      mode: "simulate",
+      queries,
+      maxS: Number(maxSBig),
+      rounds: round,
+      converged: false,
+      verified: false,
+      intervalCount: intervals.length,
+    };
   } else {
     lines.push(`× 循环异常终止（轮数 ${round}，查询 ${queries}）。`);
+    resultStatus = "error";
+    resultError = {
+      code: "RSA_BLEICHENBACHER_FAILED",
+      message: "Bleichenbacher 区间归约未收敛",
+    };
+    resultJson = {
+      mode: "simulate",
+      queries,
+      rounds: round,
+      converged: false,
+      verified: false,
+    };
   }
+
   lines.push("");
   lines.push("原理：oracle 只回答 padding 合法与否。构造 c' = c·s^e mod n 使 Dec(c') = m·s mod n 落在");
   lines.push("     [2B,3B) → 以 s 反解 m 的可行区间；Step 3 收缩合并区间，直到区间收缩为单点即 m。");
-  return lines.join("\n");
+  return {
+    status: resultStatus,
+    ...(resultError ? { error: resultError } : {}),
+    text: lines.join("\n"),
+    json: resultJson,
+  };
+}
+
+/**
+ * Bleichenbacher 攻击主循环（标准 Step 1 / 2a / 2b / 2c / 3 / 4）。
+ * oracle：本地模拟——m0 = c^d mod n 预计算一次，查询 s 的解密 = m0·s mod n
+ * （恒等式 (c·s^e)^d ≡ m0·s mod n，gcd(s,n)=1 时精确成立）。
+ * @returns {string} 多行报告
+ */
+export function bleichenbacherAttack(n, e, c, d, maxS) {
+  return bleichenbacherAttackCore(n, e, c, d, maxS).text;
+}
+
+function bleichenbacherExplain(n, e, c) {
+  const modulusBytes = n !== null ? Math.ceil(bigBitLen(n) / 8) : null;
+  const bExponent = modulusBytes !== null && modulusBytes >= 2 ? 8 * (modulusBytes - 2) : null;
+  const B = bExponent !== null ? (1n << BigInt(bExponent)) : null;
+  const twoB = B !== null ? (2n * B).toString() : null;
+  const threeBMinus1 = B !== null ? (3n * B - 1n).toString() : null;
+  const maxMessageBytes = modulusBytes !== null ? modulusBytes - 11 : null;
+  const preconditionEligible = modulusBytes !== null ? modulusBytes >= 12 : null;
+
+  const lines = ["Bleichenbacher PKCS#1 v1.5 Padding Oracle 攻击"];
+  if (n !== null) lines.push(`  n = ${n} (${modulusBytes} 字节)`);
+  if (e !== null) lines.push(`  e = ${e}`);
+  if (c !== null) lines.push(`  c = ${c}`);
+  lines.push("");
+  lines.push("本次仅输出 PKCS#1 v1.5 参数边界与攻击前提（不使用也不读取私钥）：");
+  lines.push("  PKCS#1 v1.5 格式：0x00 02 <PS≥8字节非零> 0x00 <message>");
+  if (modulusBytes !== null) {
+    if (modulusBytes >= 2) {
+      lines.push(`  B = 2^(8·(${modulusBytes}-2)) = 2^${bExponent}（padding 下界），初始明文区间 [2B, 3B-1]`);
+    } else {
+      lines.push(`  模数仅 ${modulusBytes} 字节（不足 2 字节，无法定义 PKCS#1 v1.5 B 边界）`);
+    }
+    lines.push(`  明文最大长度: ${maxMessageBytes} 字节${modulusBytes < 12 ? "（模数 < 12 字节，无法容纳最小合法 PKCS#1 v1.5 填充）" : ""}`);
+  } else {
+    lines.push("  B = 2^(8·(k-2))（k 为模数字节长），初始明文区间 [2B, 3B-1]，模数至少需 12 字节");
+  }
+  lines.push("");
+  lines.push("本地模拟需在 simulate 模式并在 serverKey 填入 oracle 侧私钥（hex）：");
+  lines.push("  · 私钥 d（单个 hex 大数），或");
+  lines.push("  · p,q（两个 hex 数，逗号分隔）——自动算 d");
+  lines.push("");
+  lines.push("填入后本工具在本地运行标准 Bleichenbacher 区间归约循环（Step 1/2a/2b/2c/3/4）模拟解出 m：");
+  lines.push("  s1 从 ceil(n/3B) 起线性扫描找 PKCS 合规 s；随后按论文公式收缩/合并区间；");
+  lines.push("  区间收缩为单点即明文。maxS 护栏默认 100 万次查询防卡死，每 5000 次查询输出进度快照。");
+
+  return {
+    status: "ok",
+    text: lines.join("\n"),
+    json: {
+      mode: "explain",
+      modulusBytes,
+      bExponent,
+      twoB,
+      threeBMinus1,
+      maxMessageBytes,
+      preconditionEligible,
+    },
+  };
 }
 
 function runBleichenbacher(text, p) {
-  const nStr = String((p && p.n) || "").trim();
-  const eStr = String((p && p.e) || "").trim();
-  const cStr = String((p && p.c) || "").trim();
-  const keyStr = String((p && p.serverKey) || "").trim();
-  const maxS = Math.max(1000, Number((p && p.maxS) || 1000000));
-  if (!nStr || !eStr || !cStr) return "需在参数框填入 n、e、c（十进制）+ serverKey（hex：私钥 d，或 p,q 用逗号分隔）";
-  const n = BigInt(nStr), e = BigInt(eStr), c = BigInt(cStr);
-  if (!keyStr) {
-    const nBytes = Math.ceil(Number(n.toString(2).length) / 8);
-    let lines = [
-      "Bleichenbacher PKCS#1 v1.5 Padding Oracle 攻击",
-      `  n = ${n} (${nBytes} 字节)`,
-      `  e = ${e}`,
-      `  c = ${c}`,
-      "",
-      "本次未提供 serverKey，仅输出参数与攻击前提：",
-      "  PKCS#1 v1.5 格式：0x00 02 <PS≥8字节非零> 0x00 <message>",
-      `  B = 2^(8·(${nBytes}-2)) = 2^${8 * (nBytes - 2)}（padding 下界），初始明文区间 [2B, 3B-1]`,
-      `  明文最大长度: ${nBytes - 11} 字节`,
-      "",
-      "完整攻击需在 serverKey 填入 oracle 侧私钥（hex）：",
-      "  · 私钥 d（单个 hex 大数），或",
-      "  · p,q（两个 hex 数，逗号分隔）——自动算 d",
-      "",
-      "填入后本工具即运行标准 Bleichenbacher 区间归约循环（Step 1/2a/2b/2c/3/4）解出 m：",
-      "  s1 从 ceil(n/3B) 起线性扫描找 PKCS 合规 s；随后按论文公式收缩/合并区间；",
-      "  区间收缩为单点即明文。maxS 护栏默认 100 万次查询防卡死，每 5000 次查询输出进度快照。",
-    ];
-    return lines.join("\n");
+  const params = p && typeof p === "object" ? p : {};
+  const hasMode = Object.prototype.hasOwnProperty.call(params, "mode") && params.mode !== undefined;
+  const mode = hasMode ? params.mode : "auto";
+  if (!["auto", "explain", "simulate"].includes(mode)) {
+    return oracleProductError(
+      "RSA_BLEICHENBACHER_UNKNOWN_MODE",
+      `未知运行模式: ${String(mode)}（允许 auto / explain / simulate）`,
+      `未知运行模式: ${String(mode)}（允许 auto / explain / simulate）`,
+      { mode: String(mode), errorCode: "RSA_BLEICHENBACHER_UNKNOWN_MODE" },
+    );
   }
+
+  const nStr = String(params.n ?? "").trim();
+  const eStr = String(params.e ?? "").trim();
+  const cStr = String(params.c ?? "").trim();
+  const keyStr = String(params.serverKey ?? "").trim();
+
+  if (mode === "explain") {
+    if (keyStr) {
+      const msg = "explain 模式仅做 PKCS#1 v1.5 前提分析，不接受也不使用 serverKey；如需本地模拟请切换 simulate 模式";
+      return oracleProductError(
+        "RSA_BLEICHENBACHER_KEY_CONFLICT",
+        msg,
+        msg,
+        { mode: "explain", errorCode: "RSA_BLEICHENBACHER_KEY_CONFLICT" },
+      );
+    }
+    let n = null, e = null, c = null;
+    try {
+      if (nStr) n = parseOracleBigInt(nStr, "模数 n", { min: 3n });
+      if (eStr) e = parseOracleBigInt(eStr, "公钥指数 e", { min: 1n });
+      if (cStr) c = parseOracleBigInt(cStr, "密文 c", { min: 0n, max: n !== null ? n - 1n : null });
+    } catch (err) {
+      const msg = err && err.message ? err.message : String(err);
+      return oracleProductError("RSA_BLEICHENBACHER_INVALID_PARAMS", msg, `参数解析失败：${msg}`, { mode: "explain", errorCode: "RSA_BLEICHENBACHER_INVALID_PARAMS" });
+    }
+    return bleichenbacherExplain(n, e, c);
+  }
+
+  if (!nStr || !eStr || !cStr) {
+    const msg = "需在参数框填入 n、e、c（十进制）+ serverKey（hex：私钥 d，或 p,q 用逗号分隔）";
+    return oracleProductError("RSA_BLEICHENBACHER_INVALID_PARAMS", msg, msg, { mode, errorCode: "RSA_BLEICHENBACHER_INVALID_PARAMS" });
+  }
+
+  let n, e, c;
+  try {
+    n = parseOracleBigInt(nStr, "模数 n", { min: 3n });
+    e = parseOracleBigInt(eStr, "公钥指数 e", { min: 1n });
+    c = parseOracleBigInt(cStr, "密文 c", { min: 0n, max: n - 1n });
+  } catch (err) {
+    const msg = err && err.message ? err.message : String(err);
+    return oracleProductError("RSA_BLEICHENBACHER_INVALID_PARAMS", msg, `参数解析失败：${msg}`, { mode, errorCode: "RSA_BLEICHENBACHER_INVALID_PARAMS" });
+  }
+
+  let maxS = 1000000;
+  if (params.maxS !== undefined && params.maxS !== "" && params.maxS !== null) {
+    const rawMaxS = Number(params.maxS);
+    if (!Number.isFinite(rawMaxS) || !Number.isInteger(rawMaxS) || rawMaxS < 1) {
+      return oracleProductError(
+        "RSA_BLEICHENBACHER_INVALID_PARAMS",
+        "maxS 必须为有限正整数（>= 1）",
+        "参数解析失败：maxS 必须为有限正整数（>= 1）",
+        { mode, errorCode: "RSA_BLEICHENBACHER_INVALID_PARAMS" },
+      );
+    }
+    maxS = rawMaxS;
+  }
+
+  if (mode === "auto" && !keyStr) {
+    return bleichenbacherExplain(n, e, c);
+  }
+
+  if (!keyStr) {
+    const msg = "simulate 模式必须提供 serverKey（hex：私钥 d，或 p,q 逗号分隔）";
+    return oracleProductError("RSA_BLEICHENBACHER_BAD_KEY", msg, msg, { mode: "simulate", errorCode: "RSA_BLEICHENBACHER_BAD_KEY" });
+  }
+
   let d;
   try {
     ({ d } = parseServerKey(keyStr, n, e));
   } catch (err) {
-    return "serverKey 解析失败：" + (err && err.message ? err.message : String(err));
+    const msg = err && err.message ? err.message : String(err);
+    return oracleProductError(
+      "RSA_BLEICHENBACHER_BAD_KEY",
+      `serverKey 解析失败：${msg}`,
+      `serverKey 解析失败：${msg}`,
+      { mode: "simulate", errorCode: "RSA_BLEICHENBACHER_BAD_KEY" },
+    );
   }
-  return bleichenbacherAttack(n, e, c, d, BigInt(maxS));
+
+  return bleichenbacherAttackCore(n, e, c, d, BigInt(maxS));
 }
 
 // ============ 4. Coppersmith 小根攻击（真实现：Howgrave-Graham + LLL） ============
@@ -2332,23 +2752,71 @@ register({
 });
 
 register({
-  id: "rsaLsbOracle", family: "rsaatk", familyLabel: "lsb", cat: "crypto", name: "RSA LSB Oracle 攻击",
-  desc: "LSB Oracle 逐位二分恢复明文。两种用法：①oracleLog 粘贴逐轮 oracle 响应（0/1，每行一轮，共 n 位长轮数）按标准二分恢复 m；②填 m 进入本地模拟验证。参数框填 n/e/c（十进制）",
+  id: "rsaLsbOracle",
+  metadataVersion: 1,
+  actionDefault: "unreviewed",
+  tags: ["domain:cryptography", "purpose:cryptanalysis", "math:number-theory"],
+  actionModes: [
+    { when: { mode: "explain" }, actionKind: "analyze", verbs: { run: "analyze" } },
+    { when: { mode: "recover" }, actionKind: "attack", verbs: { run: "attack" } },
+    { when: { mode: "simulate" }, actionKind: "analyze", verbs: { run: "simulate" } },
+  ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", optional: true },
+      { key: "status", source: "status", format: "text" },
+    ],
+  },
+  family: "rsaatk", familyLabel: "lsb", cat: "crypto", name: "RSA LSB Oracle 攻击",
+  desc: "LSB Oracle 逐位二分恢复明文。显式模式：explain 讲原理前提、recover 用 oracleLog 恢复明文、simulate 用已知测试明文 m 本地模拟验证；auto 保留兼容自动分派。",
   params: [
+    {
+      key: "mode", label: "运行模式", type: "select", default: "auto",
+      options: [
+        { value: "auto", label: "auto（兼容自动分派）" },
+        { value: "explain", label: "explain（原理与前提说明）" },
+        { value: "recover", label: "recover（按 oracleLog 恢复明文）" },
+        { value: "simulate", label: "simulate（已知测试明文 m 本地模拟）" },
+      ],
+    },
     { key: "n", label: "模数 n", type: "text", default: "", placeholder: "十进制模数" },
     { key: "e", label: "公钥指数 e", type: "text", default: "", placeholder: "十进制公钥指数" },
     { key: "c", label: "密文 c", type: "text", default: "", placeholder: "c = m^e mod n，十进制" },
     { key: "oracleLog", label: "oracle 响应序列（每轮一位 0/1，每行一轮）", type: "text", default: "", placeholder: "第 i 轮 = c·(2^e)^i mod n 的解密最低位；共需 n 的位长轮；连续 0/1 串亦可" },
-    { key: "m", label: "实际明文 m（可选，模拟模式）", type: "text", default: "", placeholder: "填入后本地模拟 oracle 并验证（oracleLog 优先）" },
+    { key: "m", label: "模拟用测试明文 m（仅 simulate/auto 模拟分派读取，非模拟模式不读取不回显）", type: "text", default: "", placeholder: "仅本地模拟时填入已知明文验证（非模拟模式留空且绝不回显）" },
     { key: "maxBits", label: "最多恢复位数（0=自动 n 的位数）", type: "number", default: 0, placeholder: "0=自动" },
   ],
   run: runLsbOracle,
 });
 
 register({
-  id: "rsaBleichenbacher", family: "rsaatk", familyLabel: "bleichenbacher", cat: "crypto", name: "RSA Bleichenbacher 攻击",
-  desc: "PKCS#1 v1.5 padding oracle 区间归约攻击（真实现）：serverKey 填 oracle 侧私钥（hex：d，或 p,q 逗号分隔）本地模拟判定，标准 Bleichenbacher 循环解出 m；maxS 护栏默认 100 万次查询，每 5000 次输出进度",
+  id: "rsaBleichenbacher",
+  metadataVersion: 1,
+  actionDefault: "unreviewed",
+  tags: ["domain:cryptography", "purpose:cryptanalysis", "math:number-theory"],
+  actionModes: [
+    { when: { mode: "explain" }, actionKind: "analyze", verbs: { run: "analyze" } },
+    { when: { mode: "simulate" }, actionKind: "analyze", verbs: { run: "simulate" } },
+  ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", optional: true },
+      { key: "status", source: "status", format: "text" },
+    ],
+  },
+  family: "rsaatk", familyLabel: "bleichenbacher", cat: "crypto", name: "RSA Bleichenbacher 攻击",
+  desc: "PKCS#1 v1.5 padding oracle 区间归约攻击（本地模拟）：explain 输出前提与区间边界（拒绝 serverKey）；simulate 需在 serverKey 填 oracle 侧私钥（hex：d 或 p,q）本地模拟判定，maxS 护栏默认 100 万次查询。",
   params: [
+    {
+      key: "mode", label: "运行模式", type: "select", default: "auto",
+      options: [
+        { value: "auto", label: "auto（兼容自动分派）" },
+        { value: "explain", label: "explain（PKCS#1 v1.5 前提与边界分析）" },
+        { value: "simulate", label: "simulate（本地私钥模拟 padding oracle）" },
+      ],
+    },
     { key: "n", label: "模数 n", type: "text", default: "", placeholder: "十进制模数" },
     { key: "e", label: "公钥指数 e", type: "text", default: "", placeholder: "十进制公钥指数" },
     { key: "c", label: "密文 c", type: "text", default: "", placeholder: "c = m^e mod n（m 须为合法 PKCS#1 v1.5 padding），十进制" },

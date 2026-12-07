@@ -11,6 +11,16 @@ const checks = [];
 const ok = (name, cond, detail) => checks.push({ name, status: cond ? 'PASS' : 'FAIL', ...(detail ? { detail } : {}) });
 const err = (r, code) => r.errors.some((e) => e.code === code);
 
+const emptyEnumSchema = { columns: [
+  { key: 'taskId', type: 'text', required: true },
+  { key: 'opId', type: 'text', required: true },
+  { key: 'param.inEnc', type: 'enum', options: ['', 'hex'], default: 'hex' },
+] };
+const emptyEnum = tasksFromCsv('taskId,opId,param.inEnc\na,rc4,\n', emptyEnumSchema);
+ok('Explicit empty enum member is preserved, not replaced by its default', emptyEnum.errors.length === 0 && emptyEnum.tasks[0].params.inEnc === '');
+const nonemptyEnum = tasksFromCsv('taskId,opId,param.inEnc\na,rc4,\n', { columns: emptyEnumSchema.columns.map(col => col.key === 'param.inEnc' ? { ...col, options: ['hex'] } : col) });
+ok('Empty enum remains invalid unless explicitly declared', err(nonemptyEnum, 'CSV_EMPTY_VALUE') && nonemptyEnum.tasks.length === 0);
+
 const schema = {
   columns: [
     { key: 'taskId', type: 'text', required: true },

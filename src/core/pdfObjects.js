@@ -203,22 +203,26 @@ export function parsePdfObjects(data) {
 
 // ============ op run ============
 
-function pdfObjectsRun(text, p) {
+function pdfObjectsResult(text, p) {
   const pp = p || {};
   const rb = rawBytesOf(pp);
   if ((!text || !String(text).trim()) && !(rb && rb.length)) {
-    return "（空输入）请拖入 PDF 文件或粘贴 hex / base64 字节。";
+    const out = "（空输入）请拖入 PDF 文件或粘贴 hex / base64 字节。";
+    return { status: "error", error: { code: "PDF_EMPTY_INPUT", message: out }, text: out };
   }
   let data;
   try {
     data = (rb && rb.length) ? rb : inputToBytes(text, pp);
   } catch (e) {
-    return "输入解析失败：" + (e && e.message ? e.message : String(e));
+    const msg = e && e.message ? e.message : String(e);
+    const out = "输入解析失败：" + msg;
+    return { status: "error", error: { code: "PDF_INPUT_PARSE", message: msg }, text: out };
   }
 
   const headerOff = pdfHeaderOffset(data);
   if (headerOff < 0) {
-    return `不是 PDF 文件（前 ${Math.min(1024, data.length)} 字节内未找到 %PDF- 头），输入 ${data.length} 字节。`;
+    const out = `不是 PDF 文件（前 ${Math.min(1024, data.length)} 字节内未找到 %PDF- 头），输入 ${data.length} 字节。`;
+    return { status: "error", error: { code: "PDF_INVALID_HEADER", message: out }, text: out };
   }
   const objects = parsePdfObjects(data) || [];
   const version = pdfVersionAt(data, headerOff);
@@ -231,9 +235,39 @@ function pdfObjectsRun(text, p) {
     `共 ${objects.length} 个对象 / ${streamObjs.length} 个流，输入 ${data.length} 字节）`
   );
   lines.push("");
+
+  const entries = objects.map((o) => {
+    const st = o.stream;
+    return {
+      number: o.number,
+      generation: o.generation,
+      offset: o.offset,
+      length: o.contentEnd - o.contentStart,
+      type: o.typ || null,
+      subtype: o.subtype || null,
+      filter: o.filter || null,
+      hasStream: !!st,
+      streamOffset: st ? st.start : null,
+      streamLength: st ? st.end - st.start : null,
+    };
+  });
+
   if (objects.length === 0) {
     lines.push("找到 %PDF- 头但未扫到任何「N M obj」对象。文件可能损坏，或对象全在压缩对象流（/Type /ObjStm）里——可看流内容段的 ObjStm 解压预览。");
-    return lines.join("\n");
+    return {
+      status: "ok",
+      text: lines.join("\n"),
+      json: {
+        format: "PDF",
+        version: version || null,
+        headerOffset: headerOff,
+        size: data.length,
+        objectCount: 0,
+        streamCount: 0,
+        decodeFlate,
+        entries,
+      },
+    };
   }
 
   for (const o of objects) {
@@ -262,7 +296,24 @@ function pdfObjectsRun(text, p) {
     lines.push(`obj ${id}  stream @ 0x${st.start.toString(16).padStart(8, "0")}  raw ${raw.length} 字节${decPart}  filter=${o.filter || "-"}`);
     lines.push(`  ${asciiPreview(effective, 200) || "（空流）"}`);
   }
-  return lines.join("\n");
+  return {
+    status: "ok",
+    text: lines.join("\n"),
+    json: {
+      format: "PDF",
+      version: version || null,
+      headerOffset: headerOff,
+      size: data.length,
+      objectCount: objects.length,
+      streamCount: streamObjs.length,
+      decodeFlate,
+      entries,
+    },
+  };
+}
+
+function pdfObjectsRun(text, p) {
+  return pdfObjectsResult(text, p).text;
 }
 
 // ============ 测试构造器（供回归脚本） ============
@@ -427,6 +478,11 @@ export function makePdf(entries) {
 
 register({
   id: "pdfObjects",
+  outputPorts: { version: 1, ports: [
+    { key: "summary", source: "json", format: "json", labelKey: "ui.output.summary" },
+    { key: "entries", source: "json", path: ["entries"], format: "json", labelKey: "ui.output.entries" },
+    { key: "status", source: "status", format: "text", labelKey: "ui.output.status" },
+  ] },
   metadataVersion: 1,
   actionKind: "analyze",
   actionVerbs: {"run":"inspect"},
@@ -443,7 +499,7 @@ register({
     },
     { key: "decodeFlate", label: "解压 FlateDecode 流", type: "bool", default: true },
   ],
-  run: pdfObjectsRun,
+  run: pdfObjectsResult,
   acceptsBytes: true,
 });
 

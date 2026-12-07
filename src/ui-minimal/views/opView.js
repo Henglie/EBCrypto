@@ -39,6 +39,7 @@ import {
   renderParamForm,
   renderSymbolKeyboard,
   renderGameGridEditor,
+  renderFeedbackHistoryEditor,
   renderStegSolveWorkbench,
   renderCsvBatchSection,
 } from "../components/specialEditors.js";
@@ -116,7 +117,19 @@ export async function renderOpView(host, rawOpId, query) {
   const badges = [];
   if (spec.requiresBridge) badges.push(el("span", { class: "min-badge" }, "EXE"));
   if (spec.scope === "local-python") badges.push(el("span", { class: "min-badge" }, "Local Python"));
-  for (const tg of (spec.tags || []).slice(0, 6)) badges.push(el("span", { class: "min-badge" }, tg));
+
+  const tagsRow = el("div", { class: "min-row operation-tags", "data-op-tags": op.id });
+  let lastTagIdentity = "";
+  const syncTags = () => {
+    const items = engine.operationTagItems(op, paramValues);
+    const identity = JSON.stringify(items.map(({ id, label }) => [id, label]));
+    if (identity === lastTagIdentity) return;
+    lastTagIdentity = identity;
+    tagsRow.replaceChildren(...items.map((item) =>
+      el("span", { class: "min-badge operation-tag", "data-tag": item.id, title: item.id }, "#" + item.label),
+    ));
+  };
+  syncTags();
 
   const header = el("header", { class: "min-op-header" },
     el("div", { class: "min-op-title-row" },
@@ -124,6 +137,7 @@ export async function renderOpView(host, rawOpId, query) {
       el("code", null, op.id),
       ...badges,
     ),
+    tagsRow,
     el("div", { class: "min-row" },
       favBtn,
       el("button", {
@@ -211,6 +225,7 @@ export async function renderOpView(host, rawOpId, query) {
             onchange: () => {
               currentDir = d.direction;
               refreshParams();
+              syncTags();
               syncPrimaryLabel();
               persistDraft();
               if (spec.autoRun && !spec.isExplicitRun && !spec.isLazyRun) runOp();
@@ -229,7 +244,13 @@ export async function renderOpView(host, rawOpId, query) {
   const paramHost = el("div");
   let paramTimer = null;
   const refreshParams = () => {
+    syncIoControls();
+    syncTags();
+    for (const field of spec.fields || []) if (fieldContainers.has(field.key)) fieldContainers.get(field.key).hidden = !activeField(field);
     renderParamForm(paramHost, engine.getOpViewSpec(op, paramValues), paramValues, currentDir, () => {
+      syncIoControls();
+      syncTags();
+      for (const field of spec.fields || []) if (fieldContainers.has(field.key)) fieldContainers.get(field.key).hidden = !activeField(field);
       renderDirControls();
       syncPrimaryLabel();
       persistDraft();
@@ -249,8 +270,8 @@ export async function renderOpView(host, rawOpId, query) {
   const uniqueInViews = [...new Set(inViews)];
   const uniqueOutViews = [...new Set(outViews)];
 
-  const inViewSel = el("select", { disabled: ownsInEnc }, ...uniqueInViews.map((v) => el("option", { value: v }, v)));
-  const outViewSel = el("select", { disabled: ownsOutEnc }, ...uniqueOutViews.map((v) => el("option", { value: v }, v)));
+  const inViewSel = el("select", { disabled: ownsInEnc, 'data-io-view': 'input' }, ...uniqueInViews.map((v) => el("option", { value: v }, v)));
+  const outViewSel = el("select", { disabled: ownsOutEnc, 'data-io-view': 'output' }, ...uniqueOutViews.map((v) => el("option", { value: v }, v)));
   const charsetOpts = [{ label: "auto" }, ...(engine.io.CHARSETS || [])];
   const inCharsetSel = el("select", null, ...charsetOpts.map((c) => el("option", { value: c.label }, c.label)));
   const outCharsetSel = el("select", null, ...charsetOpts.map((c) => el("option", { value: c.label }, c.label)));
@@ -259,6 +280,25 @@ export async function renderOpView(host, rawOpId, query) {
     el("option", { value: "lsb" }, "LSB"),
   );
   const keepBomChk = el("input", { type: "checkbox" });
+  const ioControlKeys = { input: null, output: null };
+  function syncIoControls() {
+    for (const [scope, select, charset, legacyOwned] of [
+      ['input', inViewSel, inCharsetSel, ownsInEnc], ['output', outViewSel, outCharsetSel, ownsOutEnc],
+    ]) {
+      const rule = engine.io.ioPresentationRule(op, scope, currentDir, paramValues);
+      const views = ['text', 'hex', 'base64', 'escaped', ...(rule?.extraViews || [])];
+      const key = JSON.stringify([currentDir, rule]);
+      const owned = rule ? rule.owner === 'operation' : legacyOwned;
+      select.disabled = owned; charset.disabled = owned;
+      if (ioControlKeys[scope] !== key) {
+        select.replaceChildren(...views.map(value => el('option', { value }, value)));
+        select.value = owned ? 'text' : rule?.defaultView || 'text';
+        ioControlKeys[scope] = key;
+      }
+      if (owned) select.value = 'text';
+    }
+    keepBomChk.disabled = inViewSel.disabled && outViewSel.disabled;
+  }
 
   const ioCodingBox = spec.ioMode === "none" ? null : el("details", null,
     el("summary", null, L("I/O 编码与视图设置", "I/O Encoding & View")),
@@ -335,6 +375,18 @@ export async function renderOpView(host, rawOpId, query) {
   // ================= RIGHT DATA COLUMN (Input -> Action Bar -> Output) =================
   const specialInputHost = el("div");
   const fieldsMap = new Map();
+  const fieldContainers = new Map();
+  const activeField = field => (!field.mode || String(field.mode).split(',').includes(String(paramValues.mode)))
+    && (!Array.isArray(field.directions) || field.directions.includes(currentDir));
+  const setFieldValue = (area, value) => {
+    area._loadGeneration = (area._loadGeneration || 0) + 1;
+    area._slot = null;
+    if (value && typeof value === 'object' && value.kind === 'bytes') {
+      const bytes = value.value instanceof Uint8Array ? value.value : Uint8Array.from(value.value || []);
+      area._slot = { kind: 'bytes', value: bytes, name: value.name || 'input.bin', mime: value.mime || 'application/octet-stream' };
+      area.value = engine.io.bytesToHex(bytes);
+    } else area.value = String(value && typeof value === 'object' && value.kind === 'text' ? value.value : value ?? '');
+  };
   const qIn = query?.get("input");
 
   const inTa = el("textarea", {
@@ -345,7 +397,9 @@ export async function renderOpView(host, rawOpId, query) {
     value: qIn != null ? qIn : (draft.input || ""),
   });
   const inCount = el("small");
+  let feedbackEditor = null;
   const updateInCount = () => {
+    feedbackEditor?.sync();
     const s = inTa.value;
     inCount.textContent = `${[...s].length} ${L("字符", "chars")} · ${new TextEncoder().encode(s).length} B` + (currentFileName ? ` · ${L("文件", "File")}: ${currentFileName} (${formatBytes(currentFileBytes?.length || 0)})` : "");
   };
@@ -370,45 +424,73 @@ export async function renderOpView(host, rawOpId, query) {
   let inputSection = null;
   if (Array.isArray(spec.fields) && spec.fields.length > 0) {
     const fieldsFs = el("fieldset", null, el("legend", null, L(`多槽位输入（${spec.fields.length} 项）`, `Multi-Slot Input (${spec.fields.length} fields)`)));
-    const savedFields = draft.fields || {};
+    let savedFields = draft.fields;
+    if (!savedFields && typeof op.inputToFields === "function") {
+      try { savedFields = op.inputToFields(inTa.value, paramValues); } catch { savedFields = {}; }
+    }
+    savedFields ||= {};
+    if (spec.fieldsMode === "slots") inTa.value = "";
     for (const f of spec.fields) {
       const fKey = f.key || f.name || f.id;
-      const fLabel = f.label || fKey;
+      const fLabel = f.labelKey ? engine.i18n.t(f.labelKey) : f.label || fKey;
       const ta = el("textarea", {
         rows: "3",
         spellcheck: "false",
         placeholder: f.placeholder || fLabel,
-        value: String(savedFields[fKey] ?? f.default ?? ""),
-        oninput: () => persistDraft(),
+        id: 'fld_' + fKey,
+        oninput: event => { event.currentTarget._slot = null; event.currentTarget._loadGeneration++; event.currentTarget.setCustomValidity(""); persistDraft(); },
       });
+      setFieldValue(ta, savedFields[fKey] ?? f.default ?? '');
       fieldsMap.set(fKey, ta);
       const slotFile = el("input", { type: "file", style: { display: "none" } });
-      slotFile.addEventListener("change", async () => {
-        const file = slotFile.files?.[0];
+      const loadFieldFile = async file => {
         if (!file) return;
-        const bytes = new Uint8Array(await file.arrayBuffer());
+        const generation = ++ta._loadGeneration;
+        const context = JSON.stringify([currentDir, paramValues.mode]);
+        const isCurrent = () => ta.isConnected && generation === ta._loadGeneration && context === JSON.stringify([currentDir, paramValues.mode]);
         try {
-          const dec = engine.paramFile.fieldFileImport ? engine.paramFile.fieldFileImport(f, bytes, { fileName: file.name }) : null;
-          ta.value = typeof dec === "string" ? dec : (dec?.text ?? new TextDecoder("utf-8", { fatal: false }).decode(bytes));
-        } catch {
-          ta.value = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
-        }
-        persistDraft();
-        slotFile.value = "";
-      });
-      fieldsFs.append(
-        el("div", { class: "min-field min-field-wide" },
-          el("div", { class: "min-field-head" },
-            el("label", null, fLabel),
-            el("div", { class: "min-row", style: { margin: "0" } },
-              el("button", { type: "button", onclick: () => slotFile.click() }, L("文件", "File")),
-              el("button", { type: "button", onclick: () => openExpandEditorDialog({ title: fLabel, value: ta.value, onSave: (v) => { ta.value = v; persistDraft(); } }) }, L("展开", "Expand")),
-              slotFile,
-            ),
+          if (file.size > 8 * 1024 * 1024) throw new Error(L('输入文件不能超过 8 MiB。', 'Input file exceeds 8 MiB.'));
+          const policy = engine.paramFile.fieldFileImport(f, paramValues, op);
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          if (!isCurrent()) return;
+          let value;
+          if (policy === 'text') value = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+          else if (policy === 'bytes') value = { kind: 'bytes', value: bytes, name: file.name, mime: file.type || 'application/octet-stream' };
+          else if (policy === 'image') {
+            try {
+              const bitmap = await createImageBitmap(new Blob([bytes])); bitmap.close();
+              value = { kind: 'bytes', value: bytes, name: file.name, mime: file.type || 'application/octet-stream' };
+            } catch {
+              const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes).trim();
+              let encoded;
+              if (/^data:image\/[a-z0-9.+-]+;base64,/i.test(text)) encoded = engine.io.b64ToBytes(text.slice(text.indexOf(',') + 1));
+              else if (/^(?:[a-f0-9]{2}\s*)+$/i.test(text)) encoded = engine.io.hexToBytes(text);
+              else if (/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(text.replace(/\s/g, '')) && text.replace(/\s/g, '').length) encoded = engine.io.b64ToBytes(text.replace(/\s/g, ''));
+              else throw new Error(L('文件不是可解码图片或本地图片编码文本。', 'Expected an image or locally encoded image text.'));
+              const bitmap = await createImageBitmap(new Blob([encoded])); bitmap.close(); value = text;
+            }
+          } else throw new Error(L('此字段未声明文件导入方式。', 'File import is not declared for this field.'));
+          if (!isCurrent()) return;
+          setFieldValue(ta, value); ta.setCustomValidity(''); persistDraft();
+        } catch (error) {
+          if (isCurrent()) { ta.setCustomValidity(String(error.message || error)); ta.reportValidity(); }
+        } finally { slotFile.value = ''; }
+      };
+      slotFile.addEventListener('change', () => loadFieldFile(slotFile.files?.[0]));
+      ta.addEventListener('dragover', event => event.preventDefault());
+      ta.addEventListener('drop', event => { event.preventDefault(); loadFieldFile(event.dataTransfer?.files?.[0]); });
+      const fieldContainer = el("div", { class: "min-field min-field-wide", hidden: !activeField(f) },
+        el("div", { class: "min-field-head" },
+          el("label", { for: ta.id }, fLabel),
+          el("div", { class: "min-row", style: { margin: "0" } },
+            el("button", { type: "button", onclick: () => slotFile.click() }, L("文件", "File")),
+            el("button", { type: "button", onclick: () => openExpandEditorDialog({ title: fLabel, value: ta.value, onSave: v => { setFieldValue(ta, v); persistDraft(); } }) }, L("展开", "Expand")),
+            slotFile,
           ),
-          ta,
-        ),
+        ), ta,
       );
+      fieldContainers.set(fKey, fieldContainer);
+      fieldsFs.append(fieldContainer);
     }
     inputSection = fieldsFs;
   } else if (spec.ioMode !== "none") {
@@ -475,6 +557,9 @@ export async function renderOpView(host, rawOpId, query) {
   if (spec.inputEditor?.kind === "game-grid" || /^dcode-extras-.*\/game-/.test(op.id) || ["sudoku", "lightsOut", "taquin", "latinSquare", "takuzu"].includes(op.id)) {
     renderGameGridEditor(specialInputHost, op, () => inTa.value, (v) => { inTa.value = v; updateInCount(); persistDraft(); });
   }
+
+  feedbackEditor = await renderFeedbackHistoryEditor(specialInputHost, op, () => inTa.value, value => { inTa.value = value; currentFileBytes = null; currentFileName = ""; updateInCount(); persistDraft(); }, () => runOp());
+  if (feedbackEditor) { const details = el("details", null, el("summary", null, L("导入或查看文本", "Import or view text"))); inTa.replaceWith(details); details.append(inTa); }
 
   // Centered Action Bar (Primary Run + Cancel + Swap + Step Trace!)
   const runBtn = el("button", { type: "button", class: "act-btn primary", onclick: () => runOp() });
@@ -578,7 +663,11 @@ export async function renderOpView(host, rawOpId, query) {
   function collectFields() {
     if (!fieldsMap.size) return null;
     const obj = {};
-    for (const [k, ta] of fieldsMap) obj[k] = ta.value;
+    for (const [k, ta] of fieldsMap) {
+      const field = spec.fields.find(item => item.key === k);
+      if (!activeField(field)) continue;
+      obj[k] = ta._slot ? { ...ta._slot, value: Array.from(ta._slot.value) } : ta.value;
+    }
     return obj;
   }
 
@@ -592,6 +681,7 @@ export async function renderOpView(host, rawOpId, query) {
   }
 
   async function runOp() {
+    try { feedbackEditor?.prepare(); } catch (error) { outTa.value = error.message; statusOut.textContent = error.message; outTa.classList.add("error"); return; }
     const seq = ++runSeq;
     statusOut.textContent = L("运算中...", "Running...");
     warnBox.replaceChildren();
@@ -659,7 +749,7 @@ export async function renderOpView(host, rawOpId, query) {
         } }, L("一键补齐 Base64 填充并重试", "Fix Base64 Padding & Retry")));
       }
       if (sugg.length) warnBox.append(el("div", { class: "min-row" }, el("strong", null, L("格式修复建议：", "Quick Fix: ")), ...sugg));
-      return;
+      if (!res.text && !res.files?.length) return;
     }
 
     fullOutputText = res.text || "";
@@ -669,7 +759,7 @@ export async function renderOpView(host, rawOpId, query) {
       outTa.value = fullOutputText;
     }
 
-    statusOut.textContent = L(
+    if (res.ok) statusOut.textContent = L(
       `成功 (${res.elapsedMs} ms) · ${[...fullOutputText].length} 字符 · ${res.files?.length || 0} 个产物`,
       `OK (${res.elapsedMs} ms) · ${[...fullOutputText].length} chars · ${res.files?.length || 0} file(s)`,
     );
@@ -754,7 +844,7 @@ export async function renderOpView(host, rawOpId, query) {
     if (run.fields && typeof run.fields === "object") {
       for (const [k, v] of Object.entries(run.fields)) {
         const ta = fieldsMap.get(k);
-        if (ta) ta.value = String(v ?? "");
+        if (ta) setFieldValue(ta, v);
       }
     }
     if (run.inputHex) {
@@ -769,6 +859,11 @@ export async function renderOpView(host, rawOpId, query) {
       currentFileBytes = null;
       currentFileName = "";
       inTa.value = String(ex.in);
+    }
+    if (fieldsMap.size && !run.fields && typeof op.inputToFields === "function") {
+      const converted = op.inputToFields(inTa.value, paramValues);
+      for (const [key, area] of fieldsMap) setFieldValue(area, converted[key] ?? '');
+      if (spec.fieldsMode === "slots") inTa.value = "";
     }
     renderDirControls();
     refreshParams();
@@ -818,6 +913,9 @@ async function renderReferenceOnlyView(host, op, spec) {
     el("p", null, spec.desc || L("静态参考对照表（无输入输出、不参与自动解码或配方链）。", "Static reference table (read-only).")),
     el("pre", null, el("code", null, out.ok ? out.text : out.error)),
   );
+  const referenceEducation = el("div", { class: "reference-education" });
+  host.append(referenceEducation);
+  await renderEduCard(referenceEducation, op.id);
 }
 
 /* ============ Virtual Op: cryptoTryAll ============ */

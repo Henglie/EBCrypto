@@ -197,6 +197,7 @@ import "./sm2Attacks.js";
 import "./sm3Extension.js";
 import "./sm.js"; // 国密 ZUC 流密码（GB/T 33133.1-2016 完整实现；SM2/SM9 已独立成模块）
 import "./zucAeadOps.js";
+import "./zuc256.js"; // 128-EEA3 / 128-EIA3 / ZUC-256 / ZUC-256-MAC（3GPP TS 35.221 / GB/T 33133.2-.3 / ZUC-256 v1.1）
 import "./pairing.js"; // SM9 双线性对内核（BN 曲线 R-ate pairing：Fp2/Fp4/Fp12 扩域塔 + Miller + finalExp）
 import "./sm9ops.js"; // 国密 SM9 完整运算（GB/T 38635-2020：标识密钥生成/签名/验签/加密/解密五档族）
 import "./archiveUnified.js"; // 压缩/归档归一（analysis, run 型, 复用 compress+sevenzip 纯函数）
@@ -512,3 +513,7 @@ import "./miscTriage.js"; // 多文件 Misc 综合体检、批量频率矩阵与
 import "./cryptoMiscVisual.js"; // ECB 块频可视化与已知明文码本对照替换 ecbVisualize+codebookMap（crypto, run）
 import "./mp3FrameStego.js"; // MP3 帧位与结构隐写分析 mp3FrameAnalyze（audio, run）
 import "./hajimiCipher.js"; // 哈基密文（哈基密语加密器）hajimiCipher（cn, ChaCha20-Poly1305 AEAD + zlib + X25519/Ed25519 + v1 Base64）
+import "./handCiphersModern.js"; // 现代手工/纸笔密码组 lc4+gromark+mirdek+diana+ciphersaber（classic, 双向）
+import "./coldWarHandCiphers.js"; // 冷战/二战手工栅格与条带/机械盘组 secom+rs44+m138a+kryha（classic, 双向）
+import "./coldWarRotors.js"; // 冷战多转子核心密码机 fialka (Фиалка М-125)+kl7 (TSEC/KL-7 / K7-L)（classic, 双向）
+import "./classicMachinesExt.js"; // 二战与战后经典机械密码机 purple+nema+sg41+hebern+cx52（classic, 双向）

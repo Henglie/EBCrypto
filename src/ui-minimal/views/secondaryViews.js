@@ -33,7 +33,7 @@ export function renderAllOpsView(host) {
   const render = () => {
     const q = searchInp.value.trim();
     if (q) {
-      const hits = engine.searchOps(q, { limit: 250 });
+      const hits = engine.searchOps(q, { limit: 0 });
       countOut.textContent = L(`匹配 ${hits.length} 项算法`, `Matched ${hits.length} operations`);
       listHost.replaceChildren(
         el("div", { class: "min-card-list" },
@@ -43,6 +43,11 @@ export function renderAllOpsView(host) {
             el("code", null, h.id),
             el("div", null, el("small", null, `${h.catName}${h.referenceOnly ? " · [Ref]" : ""}`)),
             h.desc ? el("p", null, el("small", null, h.desc)) : null,
+            el("div", { class: "min-row operation-tags", "data-op-tags": h.id },
+              ...engine.operationTagItems(h.op).map((item) =>
+                el("span", { class: "min-badge operation-tag", "data-tag": item.id, title: item.id }, "#" + item.label),
+              ),
+            ),
           )),
         ),
       );
@@ -89,10 +94,11 @@ export async function renderPluginsView(host) {
   appState.recipeQuickAdd = null;
   host.replaceChildren(el("h1", null, L("扩展插件、离线包与 MCP 服务", "Extensions, Offline Packs & MCP")));
 
-  const [pluginHost, offlineMod, mcpMod] = await Promise.all([
+  const [pluginHost, offlineMod, mcpMod, mcpRuntime] = await Promise.all([
     engine.plugins.loadHost(),
     engine.plugins.loadOfflinePacks(),
     engine.plugins.loadMcpBridge(),
+    engine.plugins.loadMcpRuntime(),
   ]);
 
   const statusOut = el("output");
@@ -191,7 +197,246 @@ export async function renderPluginsView(host) {
     );
   });
 
-  // 5. MCP Manifest & Stdio Config
+  // 5. MCP Connected HTTP (Method 1) & Local Stdio / Manifest (Method 2) — 1:1 parity with normal UI
+  let mcpSnap = null;
+  let mcpTokenClear = false;
+  let mcpFormHydrated = false;
+  let mcpBusy = false;
+
+  const mcpBadge = el("span", { class: "min-badge", "data-role": "mcp-runtime-badge" }, L("正在检测本地启动器状态…", "Checking local launcher status…"));
+  const mcpDetail = el("div");
+  const mcpMeta = el("div", { hidden: true });
+  const mcpStatusBox = el("div", {
+    "data-role": "mcp-runtime-status",
+    "data-mcp-mode": "checking",
+    "data-mcp-state": "checking",
+    role: "status",
+    "aria-live": "polite",
+  }, el("div", { class: "min-row" }, el("strong", null, L("运行状态：", "Runtime status: ")), mcpBadge), mcpDetail, mcpMeta);
+
+  const mcpEnabledChk = el("input", { type: "checkbox", checked: true, "data-mcp-field": "enabled" });
+  const mcpHostSel = el("select", { "data-mcp-field": "host", "aria-label": "host" },
+    el("option", { value: "127.0.0.1" }, L("仅本机（回环 127.0.0.1）", "Localhost only (127.0.0.1)")),
+    el("option", { value: "lan" }, L("局域网 + 回环（强制 token）", "LAN + loopback (token required)")),
+  );
+  const mcpPortInp = el("input", {
+    type: "number",
+    min: "0",
+    max: "65535",
+    step: "1",
+    value: String(mcpRuntime.MCP_HTTP_DEFAULTS.port),
+    "data-mcp-field": "port",
+    "aria-label": L("端口", "Port"),
+    style: { width: "7rem" },
+  });
+  const mcpTokenInp = el("input", {
+    type: "password",
+    autocomplete: "off",
+    placeholder: L("留空=不要求 token", "Leave blank for no token"),
+    "data-mcp-field": "token",
+    style: { width: "16rem" },
+  });
+  const mcpTokenHint = el("p", { hidden: true });
+  const mcpClearTokBtn = el("button", { type: "button", hidden: true, "data-action": "clear-mcp-token" }, L("清除令牌", "Clear token"));
+  const mcpGenTokBtn = el("button", { type: "button", "data-action": "gen-mcp-token" }, L("随机生成", "Generate"));
+  const mcpActionOut = el("p", { role: "status", "aria-live": "polite", "data-role": "mcp-action-status" });
+  const mcpDraftPre = el("textarea", { rows: "9", readonly: true, spellcheck: "false", dir: "ltr", "data-role": "mcp-config-draft", style: { width: "100%" } });
+
+  const mcpApplyBtn = el("button", { type: "button", hidden: true, "data-action": "apply-mcp-http" }, L("保存并应用", "Save & Apply"));
+  const mcpRestartBtn = el("button", { type: "button", hidden: true, "data-action": "restart-mcp-http" }, L("重启服务", "Restart service"));
+  const mcpRefreshBtn = el("button", { type: "button", hidden: true, "data-action": "refresh-mcp-http" }, L("刷新状态", "Refresh status"));
+  const mcpCopyHttpBtn = el("button", { type: "button", "data-action": "copy-mcp-http" }, L("复制连接配置", "Copy connection config"));
+
+  const mcpTokenAction = () => {
+    if (mcpTokenInp.value.length > 0) return "set";
+    if (mcpSnap?.writable && mcpSnap.config?.tokenConfigured) return mcpTokenClear ? "clear" : "keep";
+    return "set";
+  };
+
+  const updateMcpDraft = () => {
+    const saved = Boolean(mcpSnap?.writable && mcpSnap.config?.tokenConfigured);
+    mcpClearTokBtn.hidden = !saved;
+    if (saved) {
+      mcpClearTokBtn.textContent = mcpTokenClear ? L("保留原令牌", "Keep saved") : L("清除令牌", "Clear token");
+      mcpTokenHint.hidden = false;
+      mcpTokenHint.textContent = mcpTokenClear
+        ? L("将在保存并应用时清除已保存令牌。", "Saved token will be cleared when you save & apply.")
+        : L(`当前已配置令牌（${mcpSnap.config.tokenLength || 0} 字符）；留空保留原令牌，输入新值可替换。`, `A token is configured (${mcpSnap.config.tokenLength || 0} chars); leave blank to keep or enter a new value.`);
+    } else {
+      mcpTokenHint.hidden = true;
+      mcpTokenHint.textContent = "";
+    }
+    const parsedPort = /^\d+$/.test(String(mcpPortInp.value).trim()) ? Number(mcpPortInp.value) : mcpRuntime.MCP_HTTP_DEFAULTS.port;
+    mcpDraftPre.value = mcpRuntime.buildMcpConfigJson({
+      enabled: mcpEnabledChk.checked,
+      host: mcpHostSel.value,
+      port: parsedPort,
+      token: mcpTokenInp.value,
+      workspace: mcpSnap?.config?.workspace || mcpRuntime.MCP_HTTP_DEFAULTS.workspace,
+      timeoutMs: mcpSnap?.config?.timeoutMs || mcpRuntime.MCP_HTTP_DEFAULTS.timeoutMs,
+      tokenKeptPlaceholder: mcpTokenAction() === "keep",
+    });
+  };
+
+  const ensureMinLanToken = () => {
+    const hasExisting = Boolean(mcpSnap?.writable && mcpSnap.config?.tokenConfigured && !mcpTokenClear);
+    if (mcpHostSel.value === "lan" && !mcpTokenInp.value.trim() && !hasExisting) {
+      mcpTokenClear = false;
+      mcpTokenInp.value = mcpRuntime.generateMcpToken();
+      updateMcpDraft();
+    }
+  };
+
+  const setMcpBusy = (flag) => {
+    mcpBusy = flag;
+    mcpApplyBtn.disabled = flag;
+    mcpRestartBtn.disabled = flag;
+    mcpRefreshBtn.disabled = flag;
+  };
+
+  const renderMcpSnap = (snap, hydrate = false) => {
+    mcpSnap = snap;
+    const mode = snap.writable ? "launcher" : "static";
+    mcpStatusBox.dataset.mcpMode = mode;
+    mcpStatusBox.dataset.mcpState = snap.state || mode;
+    const labels = {
+      ready: L("运行中", "Running"),
+      disabled: L("已禁用", "Disabled"),
+      unavailable: L("不可用", "Unavailable"),
+      stopped: L("已停止", "Stopped"),
+      static: L("静态部署（只读配置）", "Static deployment (read-only config)"),
+    };
+    mcpBadge.textContent = labels[snap.state] || snap.state || labels.static;
+    mcpApplyBtn.hidden = !snap.writable;
+    mcpRestartBtn.hidden = !snap.writable;
+    mcpRefreshBtn.hidden = !snap.writable;
+
+    const parts = [];
+    if (!snap.writable) {
+      parts.push(L("当前页面未连接本地启动器管理接口；复制 JSON 不会自动生效，请手动写入 ebcrypto.config.json 后重启启动器或运行 node mcp/server.mjs --http。", "Not connected to local launcher API; copying JSON does NOT apply automatically. Write ebcrypto.config.json and restart the launcher or run node mcp/server.mjs --http."));
+    } else {
+      parts.push(L(`已连接本地启动器受控接口（${snap.launcher || "launcher"}）→ ${snap.configFile || "ebcrypto.config.json"}`, `Connected to launcher API (${snap.launcher || "launcher"}) → ${snap.configFile || "ebcrypto.config.json"}`));
+      if (snap.url) parts.push(L(`当前监听地址：${snap.url}`, `Active endpoint: ${snap.url}`));
+      if (snap.state === "ready") {
+        parts.push(snap.tokenAuto
+          ? L("认证：进程临时随机 Token", "Auth: Ephemeral auto token")
+          : (snap.tokenRequired ? L("认证：Bearer Token 保护", "Auth: Bearer token required") : L("认证：无令牌（仅回环访问）", "Auth: No token (loopback only)")));
+      }
+      if (snap.error) parts.push(snap.error);
+    }
+    mcpDetail.textContent = parts.join(" · ");
+
+    const notes = [];
+    if (snap.cliNoMcp) notes.push(L("当前启动器带 --no-mcp 参数，HTTP MCP 已被启动参数禁用。", "Launcher started with --no-mcp."));
+    if (snap.configError) notes.push(L(`配置文件读取错误：${snap.configError}`, `Config error: ${snap.configError}`));
+    if (Array.isArray(snap.envOverrides) && snap.envOverrides.length) {
+      notes.push(L(`环境变量覆盖生效（${snap.envOverrides.join(", ")}）`, `Env overrides active (${snap.envOverrides.join(", ")})`));
+    }
+    mcpMeta.hidden = !notes.length;
+    mcpMeta.textContent = notes.join(" ");
+
+    if (hydrate && snap.writable && snap.config) {
+      mcpFormHydrated = true;
+      mcpEnabledChk.checked = snap.config.enabled !== false;
+      const cfgHost = snap.config.host || "127.0.0.1";
+      if (![...mcpHostSel.options].some((o) => o.value === cfgHost)) {
+        mcpHostSel.append(el("option", { value: cfgHost }, cfgHost));
+      }
+      mcpHostSel.value = cfgHost;
+      mcpPortInp.value = String(snap.config.port ?? 8182);
+      mcpTokenClear = false;
+    }
+    updateMcpDraft();
+  };
+
+  const loadMcpRuntime = async (hydrate = false) => {
+    const snap = await mcpRuntime.fetchMcpRuntimeStatus();
+    if (!host.isConnected) return snap;
+    renderMcpSnap(snap, hydrate || !mcpFormHydrated);
+    return snap;
+  };
+
+  mcpEnabledChk.addEventListener("change", updateMcpDraft);
+  mcpPortInp.addEventListener("input", updateMcpDraft);
+  mcpHostSel.addEventListener("change", () => { ensureMinLanToken(); updateMcpDraft(); });
+  mcpTokenInp.addEventListener("input", () => { if (mcpTokenInp.value.length > 0) mcpTokenClear = false; updateMcpDraft(); });
+  mcpGenTokBtn.addEventListener("click", () => { mcpTokenClear = false; mcpTokenInp.value = mcpRuntime.generateMcpToken(); updateMcpDraft(); mcpActionOut.textContent = L("已生成随机 token（尚未写入）", "Random token generated (not saved yet)"); });
+  mcpClearTokBtn.addEventListener("click", () => { mcpTokenClear = !mcpTokenClear; if (mcpTokenClear) mcpTokenInp.value = ""; updateMcpDraft(); });
+  mcpCopyHttpBtn.addEventListener("click", () => {
+    ensureMinLanToken();
+    updateMcpDraft();
+    copyText(mcpDraftPre.value, mcpCopyHttpBtn);
+    mcpActionOut.textContent = L("配置草稿已复制（尚未写入文件或生效）", "Config draft copied (not written or applied yet)");
+  });
+  mcpApplyBtn.addEventListener("click", async () => {
+    if (mcpBusy || !mcpSnap?.writable) return;
+    ensureMinLanToken();
+    const tokenAction = mcpTokenAction();
+    const checked = mcpRuntime.validateMcpHttpForm({
+      enabled: mcpEnabledChk.checked,
+      host: mcpHostSel.value,
+      port: Number(mcpPortInp.value),
+      timeoutMs: mcpSnap?.config?.timeoutMs || 30000,
+      workspace: mcpSnap?.config?.workspace || ".",
+      tokenAction,
+      ...(tokenAction === "set" ? { token: mcpTokenInp.value } : {}),
+    });
+    if (!checked.ok) {
+      mcpActionOut.textContent = L(`应用配置失败：${checked.error}`, `Failed to apply: ${checked.error}`);
+      return;
+    }
+    setMcpBusy(true);
+    mcpActionOut.textContent = L("正在写入配置并重启服务…", "Saving config and restarting service…");
+    try {
+      const next = await mcpRuntime.saveMcpRuntimeConfig(checked.value);
+      if (!host.isConnected) return;
+      mcpTokenInp.value = "";
+      mcpTokenClear = false;
+      renderMcpSnap(next, true);
+      if (next.cliNoMcp) {
+        mcpActionOut.textContent = L(`配置已写入 ${next.configFile}，但启动器带 --no-mcp 参数。`, `Saved to ${next.configFile}, but --no-mcp is active.`);
+      } else if (next.state === "ready") {
+        mcpActionOut.textContent = L(`配置已写入并重启生效：${next.url}`, `Saved & restarted: ${next.url}`);
+      } else if (next.state === "disabled") {
+        mcpActionOut.textContent = L("配置已写入：HTTP MCP 服务已禁用并停止。", "Saved: HTTP MCP disabled and stopped.");
+      } else {
+        mcpActionOut.textContent = L(`配置已写入，但服务未能启动：${next.error || next.state}`, `Saved, but service failed to start: ${next.error || next.state}`);
+      }
+    } catch (e) {
+      if (!host.isConnected) return;
+      mcpActionOut.textContent = L(`应用配置失败：${e?.message || e}`, `Failed to apply: ${e?.message || e}`);
+    } finally {
+      setMcpBusy(false);
+    }
+  });
+  mcpRestartBtn.addEventListener("click", async () => {
+    if (mcpBusy || !mcpSnap?.writable) return;
+    setMcpBusy(true);
+    mcpActionOut.textContent = L("正在重启 HTTP MCP 服务…", "Restarting HTTP MCP service…");
+    try {
+      const next = await mcpRuntime.restartMcpRuntime();
+      if (!host.isConnected) return;
+      renderMcpSnap(next, true);
+      mcpActionOut.textContent = next.state === "ready"
+        ? L(`服务状态已更新：${next.url}`, `Service updated: ${next.url}`)
+        : (next.state === "disabled"
+          ? L("HTTP MCP 服务当前已禁用。", "HTTP MCP is disabled.")
+          : L(`服务未能启动：${next.error || next.state}`, `Failed to start: ${next.error || next.state}`));
+    } catch (e) {
+      if (!host.isConnected) return;
+      mcpActionOut.textContent = L(`重启失败：${e?.message || e}`, `Restart failed: ${e?.message || e}`);
+    } finally {
+      setMcpBusy(false);
+    }
+  });
+  mcpRefreshBtn.addEventListener("click", async () => {
+    if (mcpBusy) return;
+    setMcpBusy(true);
+    try { await loadMcpRuntime(true); } finally { setMcpBusy(false); }
+  });
+  updateMcpDraft();
+
+  const manifestSnap = mcpMod.exportManifest ? mcpMod.exportManifest() : { tools: mcpMod.MCP_TOOLS || [], resources: [], stats: { ops: 0 } };
   const mcpManifestPre = el("pre");
   const showMcp = () => {
     try {
@@ -225,14 +470,37 @@ export async function renderPluginsView(host) {
         ),
       ),
     ),
-    el("fieldset", null,
-      el("legend", null, L("本地 MCP 接口与 AI 工具清单", "Local MCP Bridge & Manifest")),
+    el("fieldset", { "data-role": "mcp-method-http" },
+      el("legend", null, L("方式一：连接版 MCP（HTTP 状态与配置）", "Method 1: Connected HTTP MCP")),
+      mcpStatusBox,
+      el("div", { class: "min-row" },
+        el("label", null, mcpEnabledChk, " ", L("启动 HTTP MCP", "Enable HTTP MCP")),
+        el("label", null, "host ", mcpHostSel),
+        el("label", null, L("端口 ", "Port "), mcpPortInp),
+      ),
+      el("div", { class: "min-row" },
+        el("label", null, "token ", mcpTokenInp),
+        mcpGenTokBtn,
+        mcpClearTokBtn,
+      ),
+      mcpTokenHint,
+      el("div", { class: "min-row" }, mcpApplyBtn, mcpRestartBtn, mcpRefreshBtn, mcpCopyHttpBtn),
+      mcpActionOut,
+      el("p", null, el("small", null, L("配置草稿预览（ebcrypto.config.json · 复制不等于生效）", "Config draft preview (ebcrypto.config.json · copying does not apply)"))),
+      mcpDraftPre,
+    ),
+    el("fieldset", { "data-role": "mcp-method-stdio" },
+      el("legend", null, L("方式二：描述版 MCP（本地 stdio 与工具清单）", "Method 2: Local Stdio & Manifest MCP")),
+      el("p", { "data-role": "mcp-manifest-counts" },
+        L(`当前共暴露 ${manifestSnap.tools?.length || 0} 个工具、${manifestSnap.resources?.length || 0} 个资源，覆盖 ${manifestSnap.stats?.ops || 0} 项可见算子。本地 stdio 无网址、离线可用、零外发。`,
+          `Exposes ${manifestSnap.tools?.length || 0} tools and ${manifestSnap.resources?.length || 0} resources across ${manifestSnap.stats?.ops || 0} visible ops. Local stdio requires no URL and is zero-outbound.`)),
       el("div", { class: "min-row" },
         el("button", { type: "button", onclick: showMcp }, L("预览 MCP Manifest", "Preview MCP Manifest")),
         el("button", {
           type: "button",
+          "data-action": "copy-mcp-stdio",
           onclick: () => {
-            const cfg = mcpMod.configForStdioServer ? mcpMod.configForStdioServer() : { command: "node", args: ["mcp/server.mjs"] };
+            const cfg = mcpRuntime.buildMcpStdioConfig();
             copyText(JSON.stringify(cfg, null, 2));
             statusOut.textContent = L("已复制 MCP stdio 配置 ✓", "Copied MCP stdio config ✓");
           },
@@ -248,64 +516,371 @@ export async function renderPluginsView(host) {
       mcpManifestPre,
     ),
   );
+  queueMicrotask(() => { loadMcpRuntime(true).catch(() => {}); });
 }
 
-/* ============ #/tools (Local Tools Manager) ============ */
+/* ============ #/tools (Local Tools Manager — 1:1 parity with normal UI & local_tools.py) ============ */
 export async function renderLocalToolsView(host) {
   appState.recipeQuickAdd = null;
   const catMod = await engine.views.special.loadLocalToolCatalog();
   const catalog = catMod.LOCAL_TOOL_CATALOG || [];
-  const mirrors = catMod.LOCAL_TOOL_MIRRORS || [];
+  const schema = catMod.LOCAL_TOOLS_SCHEMA || 1;
+  const formatCmd = catMod.formatLocalToolCommand;
+  const formatArgv = catMod.formatLocalToolArgv;
 
-  const mirrorList = Array.isArray(mirrors)
-    ? mirrors
-    : Object.entries(mirrors || {}).map(([k, v]) => ({ id: k, name: (typeof v === "object" && v ? (v.label || v.name || k) : k) }));
+  const mirrorOpts = [
+    ["default", L("官方源", "Official")],
+    ["tuna", L("清华镜像", "TUNA mirror")],
+    ["aliyun", L("阿里云镜像", "Aliyun mirror")],
+    ["ustc", L("中科大镜像", "USTC mirror")],
+    ["tencent", L("腾讯云镜像", "Tencent Cloud mirror")],
+  ];
 
-  const mirrorSel = el("select", null,
-    ...mirrorList.map((m) => el("option", { value: m.id || String(m) }, m.name || m.id || String(m))),
+  let data = null;
+  let dead = false;
+  let seq = 0;
+  let mirror = "default";
+  let busy = "";
+  let activeJobId = null;
+
+  const statusOut = el("p", { role: "status", "aria-live": "polite" }, L("正在读取本机元数据…", "Reading local metadata…"));
+  const countOut = el("small");
+  const pySel = el("select", { "aria-label": L("Python 解释器", "Python interpreter") }, el("option", { value: "" }, L("未发现", "Not found")));
+  const nodeSel = el("select", { "aria-label": L("Node 运行时", "Node runtime") }, el("option", { value: "" }, L("未发现", "Not found")));
+  const scopeSel = el("select", { "aria-label": L("npm 检测范围", "npm detection scope") }, el("option", { value: "managed" }, L("应用专用目录", "App-managed directory")));
+  const mirrorSel = el("select", { id: "lt-mirror", "aria-label": L("镜像源", "Mirror") }, ...mirrorOpts.map(([v, lbl]) => el("option", { value: v }, lbl)));
+  const searchInp = el("input", { type: "search", placeholder: L("搜索名称、分发包、模块或用途", "Search names, distributions, modules or purpose") });
+  const catSel = el("select", { "aria-label": L("分类", "Category") },
+    el("option", { value: "all" }, L("全部分类", "All categories")),
+    el("option", { value: "runtime" }, L("运行环境", "Runtimes")),
+    el("option", { value: "crypto" }, L("密码学", "Cryptography")),
+    el("option", { value: "math" }, L("数学", "Mathematics")),
+    el("option", { value: "general" }, L("泛密码学 / 二进制", "General / binary")),
   );
-  const bridgeOut = el("p", null, L("正在探测本机桥接与已安装工具...", "Probing local bridge & installed tools..."));
+  const levelSel = el("select", { "aria-label": L("频度", "Level") },
+    el("option", { value: "any" }, L("全部频度", "All levels")),
+    el("option", { value: "common" }, L("常用", "Common")),
+    el("option", { value: "intermediate" }, L("中度常用", "Intermediate")),
+  );
+  const refreshBtn = el("button", { type: "button", onclick: () => detect(true) }, L("重新检测", "Detect again"));
+
+  const jobTitle = el("strong");
+  const jobBadge = el("span", { class: "min-badge" });
+  const jobCmdCode = el("code");
+  const jobLogPre = el("pre");
+  const jobCancelBtn = el("button", { type: "button", hidden: true, onclick: () => cancelJob() }, L("取消任务", "Cancel job"));
+  const jobCopyLogBtn = el("button", { type: "button", onclick: () => copyText(jobLogPre.textContent || "", jobCopyLogBtn) }, L("复制日志", "Copy log"));
+  const jobDismissBtn = el("button", { type: "button", onclick: () => { jobBox.hidden = true; } }, L("关闭日志", "Dismiss log"));
+  const jobBox = el("fieldset", { hidden: true, "data-lt-job-panel": "1" },
+    el("legend", null, L("任务日志", "Job log")),
+    el("div", { class: "min-row" }, jobTitle, jobBadge, jobCancelBtn, jobCopyLogBtn, jobDismissBtn),
+    el("div", null, el("small", null, L("执行参数：", "Command argv: ")), jobCmdCode),
+    jobLogPre,
+  );
   const tblHost = el("div", { class: "min-table-wrap" });
 
-  let probeData = null;
-  try {
-    const h = await engine.env.bridgeHealth();
-    if (h && h.ok) {
-      const r = await fetch("http://127.0.0.1:8181/api/local-tools/list", { cache: "no-store", credentials: "omit" });
-      if (r.ok) probeData = await r.json();
+  async function api(action, payload) {
+    const res = await fetch(`http://127.0.0.1:8181/api/local-tools/${action}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      cache: "no-store",
+      credentials: "omit",
+    });
+    const val = await res.json().catch(() => null);
+    if (!res.ok || !val?.ok || val.schema !== schema) throw new Error(val?.error || `HTTP ${res.status}`);
+    return val;
+  }
+
+  function setOpts(sel, pairs, selected) {
+    sel.replaceChildren(...pairs.map(([v, lbl]) => el("option", { value: v }, lbl)));
+    if (!pairs.length) sel.append(el("option", { value: "" }, L("未发现", "Not found")));
+    sel.value = selected || "";
+    sel.disabled = !pairs.length;
+  }
+
+  function isReadonlyScope() {
+    const s = data?.selected?.npmScope;
+    return !!data && ((s && s !== "managed") || data.install?.npm === false);
+  }
+
+  function disabledReason(item, action) {
+    if (!data) return L("本地工具 API 不可用（纯静态目录模式）。", "Local tools API unavailable (static catalog mode).");
+    if (item.kind === "npm") {
+      if (isReadonlyScope()) return L("当前 npm 范围为只读检测，切回「应用专用目录」后可安装或卸载。", "Selected npm scope is read-only; switch to App-managed directory to install or uninstall.");
+      if (!data.selected?.nodeId) return L("未检测到可用 Node / npm 运行时。", "No usable Node / npm runtime detected.");
     }
-  } catch { /* pure frontend mode */ }
+    if (item.kind === "pip") {
+      if (!data.selected?.pythonId || data.pipAvailable === false || data.install?.pip === false) return L("未检测到可用 Python / pip 解释器。", "No usable Python / pip interpreter detected.");
+    }
+    if (action === "uninstall") return L("当前环境不支持卸载。", "Uninstall unavailable in current environment.");
+    return L("本地工具 API 不可用。", "Local tools API unavailable.");
+  }
 
-  bridgeOut.textContent = probeData
-    ? L(`本机工具服务在线（检测到 ${Object.keys(probeData.installed || probeData.tools || {}).length} 项元数据）`, "Local tools service online.")
-    : L("未检测到本机工具管理服务（纯前端模式下可查看完整工具目录并复制离线安装命令）。", "Local bridge offline (catalog & install commands still available).");
+  function installReady(item) {
+    if (!data) return false;
+    return item.kind === "pip"
+      ? !!data.selected?.pythonId && data.pipAvailable !== false && data.install?.pip !== false
+      : !!data.selected?.nodeId && !isReadonlyScope();
+  }
 
-  const rows = catalog.map((item) => {
-    const cmd = item.installCmd || (item.kind === "pip" && item.package ? `pip install ${item.package}` : item.kind === "npm" && item.package ? `npm install -g ${item.package}` : (item.package || ""));
-    const installed = Boolean(probeData?.installed?.[item.id] || probeData?.tools?.[item.id]?.installed);
-    const copyBtn = el("button", { type: "button", onclick: () => copyText(cmd, copyBtn) }, L("复制命令", "Copy Cmd"));
-    return el("tr", null,
-      el("td", null, el("strong", null, item.name || item.id), el("div", null, el("small", null, isZh() ? (item.purpose || "") : (item.purposeEn || item.purpose || "")))),
-      el("td", null, `${item.category || ""} (${item.kind || ""})`),
-      el("td", null, installed ? L("已安装 ✓", "Installed ✓") : L("未检测", "Not Detected")),
-      el("td", null, el("code", null, cmd)),
-      el("td", null, cmd ? copyBtn : "-"),
+  function uninstallReady(item) {
+    if (!data || data.tools?.[item.id]?.status !== "installed") return false;
+    return item.kind === "pip"
+      ? data.install?.uninstallPip !== false && !!data.selected?.pythonId
+      : data.install?.uninstallNpm !== false && !!data.selected?.nodeId && !isReadonlyScope();
+  }
+
+  function confirmNativeDialog(titleText, bodyText) {
+    return new Promise((resolve) => {
+      const dlg = el("dialog", null,
+        el("h3", null, titleText),
+        el("p", null, bodyText),
+        el("div", { class: "min-row" },
+          el("button", { type: "button", onclick: () => { dlg.close("cancel"); } }, L("取消", "Cancel")),
+          el("button", { type: "button", onclick: () => { dlg.close("confirm"); } }, L("确认卸载", "Uninstall")),
+        ),
+      );
+      dlg.addEventListener("close", () => {
+        const ok = dlg.returnValue === "confirm";
+        dlg.remove();
+        resolve(ok);
+      }, { once: true });
+      document.body.append(dlg);
+      dlg.showModal();
+    });
+  }
+
+  function renderJob(item, action, st, fallbackCmd) {
+    const stateName = st?.state || "running";
+    jobBox.hidden = false;
+    jobBox.dataset.state = stateName;
+    jobTitle.textContent = `${action === "uninstall" ? L("卸载", "Uninstall") : L("安装", "Install")} · ${item.name} (${item.package})`;
+    const labels = {
+      running: L("运行中", "Running"),
+      cancelling: L("正在取消…", "Cancelling…"),
+      succeeded: L("已完成", "Succeeded"),
+      cancelled: L("已取消", "Cancelled"),
+      failed: L("失败", "Failed"),
+    };
+    jobBadge.textContent = labels[stateName] || stateName;
+    jobCmdCode.textContent = st?.plan?.argv?.length ? formatArgv(st.plan.argv) : fallbackCmd;
+    jobLogPre.textContent = (typeof st?.log === "string" && st.log.length)
+      ? st.log
+      : (stateName === "running" || stateName === "cancelling" ? L("等待命令输出…", "Waiting for command output…") : (st?.reason || ""));
+    const active = stateName === "running" || stateName === "cancelling";
+    jobCancelBtn.hidden = !active;
+    jobCancelBtn.disabled = stateName !== "running" || !activeJobId;
+    jobCancelBtn.textContent = stateName === "cancelling" ? L("正在取消…", "Cancelling…") : L("取消任务", "Cancel job");
+    jobDismissBtn.hidden = active;
+  }
+
+  async function cancelJob() {
+    if (!activeJobId) return;
+    jobCancelBtn.disabled = true;
+    jobCancelBtn.textContent = L("正在取消…", "Cancelling…");
+    statusOut.textContent = L("正在取消…", "Cancelling…");
+    try {
+      const res = await api("cancel", { jobId: activeJobId });
+      if (res?.job) {
+        jobBox.dataset.state = res.job.state || "cancelling";
+        jobBadge.textContent = L("正在取消…", "Cancelling…");
+        if (typeof res.job.log === "string" && res.job.log.length) jobLogPre.textContent = res.job.log;
+      }
+    } catch (e) {
+      statusOut.textContent = L("操作失败：", "Operation failed: ") + (e?.message || e);
+    }
+  }
+
+  async function runJob(item, action, trigger) {
+    if (busy) return;
+    busy = item.id;
+    trigger.disabled = true;
+    const orig = trigger.textContent;
+    trigger.textContent = action === "uninstall" ? L("正在卸载…", "Uninstalling…") : L("正在安装…", "Installing…");
+    const targetArgs = item.kind === "pip"
+      ? { pythonId: data?.selected?.pythonId }
+      : { nodeId: data?.selected?.nodeId, npmScope: data?.selected?.npmScope || "managed" };
+    const fallbackCmd = formatCmd(item, { action, mirror, data });
+    try {
+      const started = await api(action, { id: item.id, mirror, ...targetArgs });
+      let st = started.job;
+      activeJobId = st?.jobId || null;
+      statusOut.textContent = `${action === "uninstall" ? L("正在卸载…", "Uninstalling…") : L("正在安装…", "Installing…")} ${item.package}`;
+      renderJob(item, action, st, fallbackCmd);
+      while (st && ["running", "cancelling"].includes(st.state)) {
+        await new Promise((r) => setTimeout(r, 350));
+        st = (await api("job", { jobId: st.jobId })).job;
+        if (dead) return;
+        renderJob(item, action, st, fallbackCmd);
+      }
+      activeJobId = null;
+      renderJob(item, action, st, fallbackCmd);
+      if (st?.state === "succeeded") {
+        statusOut.textContent = action === "uninstall" ? L("卸载完成，正在刷新检测", "Uninstalled; refreshing detection") : L("安装完成，正在刷新检测", "Installed; refreshing detection");
+        await detect(true, { keepStatus: true });
+      } else if (st?.state === "cancelled") {
+        statusOut.textContent = L("操作已取消", "Operation cancelled");
+        await detect(true, { keepStatus: true });
+      } else {
+        throw new Error(st?.reason || L("操作失败", "Operation failed"));
+      }
+    } catch (e) {
+      activeJobId = null;
+      statusOut.textContent = `${L("操作失败", "Operation failed")}: ${e?.message || e}`;
+    } finally {
+      activeJobId = null;
+      busy = "";
+      trigger.disabled = false;
+      trigger.textContent = orig;
+    }
+  }
+
+  function renderTable() {
+    const q = searchInp.value.trim().toLowerCase();
+    const order = ["runtime", "crypto", "math", "general"];
+    const levels = { common: 0, intermediate: 1 };
+    const list = catalog.filter((item) =>
+      (catSel.value === "all" || catSel.value === item.category)
+      && (levelSel.value === "any" || levelSel.value === item.level)
+      && [item.name, item.package, ...(item.modules || []), item.purpose, item.purposeEn].join(" ").toLowerCase().includes(q)
+    ).sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category) || (levels[a.level] ?? 9) - (levels[b.level] ?? 9) || a.name.localeCompare(b.name));
+
+    countOut.textContent = `${list.length} / ${catalog.length} ${L("项目", "items")}`;
+    if (!list.length) {
+      tblHost.replaceChildren(el("p", null, L("没有匹配项目", "No matching items")));
+      return;
+    }
+
+    const rows = list.map((item) => {
+      const info = data?.tools?.[item.id];
+      const st = info?.status || "unknown";
+      const installable = item.kind === "pip" || item.kind === "npm";
+      const cmdAction = st === "installed" ? "uninstall" : "install";
+      const cmd = installable ? formatCmd(item, { action: cmdAction, mirror, data }) : "";
+      const stText = {
+        installed: L("已安装 ✓", "Installed ✓"),
+        missing: L("未发现", "Not found"),
+        unavailable: L("环境不可用", "Environment unavailable"),
+        error: L("检测失败", "Detection failed"),
+        unknown: L("未检测", "Not detected"),
+      }[st] || st;
+      const copyBtn = cmd ? el("button", { type: "button", onclick: () => copyText(cmd, copyBtn) }, L("复制指令", "Copy Cmd")) : null;
+      const installBtn = installable && st !== "installed"
+        ? el("button", {
+          type: "button",
+          disabled: !installReady(item),
+          title: installReady(item) ? "" : disabledReason(item, "install"),
+          onclick: () => runJob(item, "install", installBtn),
+        }, L("一键安装", "Install"))
+        : null;
+      const uninstallBtn = installable && st === "installed"
+        ? el("button", {
+          type: "button",
+          disabled: !uninstallReady(item),
+          title: uninstallReady(item) ? "" : disabledReason(item, "uninstall"),
+          onclick: async () => {
+            const ok = await confirmNativeDialog(
+              L("确认卸载", "Confirm uninstall"),
+              L(`将从本机环境移除 ${item.name}（${item.package}）。此操作会修改系统已安装的包，确定继续？`, `Remove ${item.name} (${item.package}) from the local environment?`),
+            );
+            if (ok && !dead) await runJob(item, "uninstall", uninstallBtn);
+          },
+        }, L("卸载", "Uninstall"))
+        : null;
+      return el("tr", { "data-tool-id": item.id, "data-state": st },
+        el("td", null,
+          el("strong", null, item.name || item.id),
+          el("div", null, el("small", null, isZh() ? (item.purpose || "") : (item.purposeEn || item.purpose || ""))),
+          info?.version ? el("div", null, el("small", null, `${L("版本", "Version")}: ${info.version}`)) : null,
+        ),
+        el("td", null, `${item.category || ""} (${item.kind || ""})`),
+        el("td", null, stText),
+        el("td", null, cmd ? el("code", null, cmd) : el("small", null, L("由系统或官网安装", "Install via OS / official site"))),
+        el("td", null, el("div", { class: "min-row" },
+          el("a", { href: item.url, target: "_blank", rel: "noopener noreferrer", referrerpolicy: "no-referrer" }, L("官网", "Site")),
+          installBtn,
+          uninstallBtn,
+          copyBtn,
+        )),
+      );
+    });
+
+    tblHost.replaceChildren(
+      el("table", null,
+        el("thead", null, el("tr", null,
+          el("th", null, L("工具", "Tool")),
+          el("th", null, L("分类", "Category")),
+          el("th", null, L("状态", "Status")),
+          el("th", null, L("安装 / 卸载指令", "Install / Uninstall Command")),
+          el("th", null, L("操作", "Action")),
+        )),
+        el("tbody", null, ...rows),
+      ),
     );
-  });
+  }
 
-  tblHost.replaceChildren(
-    el("table", null,
-      el("thead", null, el("tr", null, el("th", null, L("工具", "Tool")), el("th", null, L("分类", "Category")), el("th", null, L("状态", "Status")), el("th", null, L("安装命令", "Install Command")), el("th", null, L("操作", "Action")))),
-      el("tbody", null, ...rows),
-    ),
-  );
+  async function detect(force = false, { keepStatus = false } = {}) {
+    const token = ++seq;
+    refreshBtn.disabled = true;
+    if (!keepStatus) statusOut.textContent = L("正在读取本机元数据…", "Reading local metadata…");
+    try {
+      if (!data) {
+        const h = await engine.env.bridgeHealth();
+        if (!h?.ok) throw new Error(L("本地工具 API 不可用（纯前端静态模式）。", "Local tools API unavailable (static catalog mode)."));
+      }
+      const res = await api("detect", {
+        refresh: force,
+        ...(pySel.value ? { pythonId: pySel.value } : {}),
+        ...(nodeSel.value ? { nodeId: nodeSel.value } : {}),
+        ...(scopeSel.value ? { npmScope: scopeSel.value } : {}),
+      });
+      if (dead || token !== seq) return;
+      data = res;
+      if (!keepStatus) statusOut.textContent = L("本地元数据检测已完成", "Local metadata detection completed");
+    } catch (e) {
+      if (!dead && token === seq) {
+        data = null;
+        statusOut.textContent = e?.message || L("本地工具 API 不可用（纯前端静态模式）。", "Local tools API unavailable.");
+      }
+    } finally {
+      if (!dead && token === seq) {
+        refreshBtn.disabled = false;
+        setOpts(pySel, data?.interpreters?.map((v) => [v.id, `${v.default ? L("默认 · ", "Default · ") : ""}${v.version} · ${v.path}`]) || [], data?.selected?.pythonId);
+        setOpts(nodeSel, data?.nodes?.map((v) => [v.id, v.path]) || [], data?.selected?.nodeId);
+        setOpts(scopeSel, data?.npmScopes?.map((v) => [v.id, `${v.id === "managed" ? L("应用专用目录", "App-managed directory") : L("只读检测", "Read-only inspection")} · ${v.path}`]) || [["managed", L("应用专用目录", "App-managed directory")]], data?.selected?.npmScope || "managed");
+        renderTable();
+      }
+    }
+  }
+
+  mirrorSel.addEventListener("change", () => { mirror = mirrorSel.value || "default"; renderTable(); });
+  searchInp.addEventListener("input", renderTable);
+  catSel.addEventListener("change", renderTable);
+  levelSel.addEventListener("change", renderTable);
+  pySel.addEventListener("change", () => detect(true));
+  nodeSel.addEventListener("change", () => detect(true));
+  scopeSel.addEventListener("change", () => detect(true));
+
+  const obs = new MutationObserver(() => { if (!tblHost.isConnected) { dead = true; obs.disconnect(); } });
+  obs.observe(host, { childList: true });
 
   host.replaceChildren(
-    el("h1", null, L("本机工具管理（可选扩展）", "Local Tools Manager (Optional)")),
-    bridgeOut,
-    el("div", { class: "min-row" }, el("label", null, L("镜像源：", "Mirror: "), mirrorSel)),
+    el("h1", null, L("本机环境工具管理", "Local Environment Tools")),
+    el("p", null, el("small", null, L("检测只读取本机元数据，不导入第三方模块、不联网；安装与卸载使用固定分发包目录。", "Detection reads local metadata only without importing third-party modules or using the network."))),
+    el("div", { class: "min-row" }, statusOut, countOut, refreshBtn),
+    jobBox,
+    el("div", { class: "min-row" },
+      el("label", null, L("Python：", "Python: "), pySel),
+      el("label", null, L("Node：", "Node: "), nodeSel),
+      el("label", null, L("npm 范围：", "npm scope: "), scopeSel),
+      el("label", null, L("镜像源：", "Mirror: "), mirrorSel),
+    ),
+    el("div", { class: "min-row" }, searchInp, catSel, levelSel),
     tblHost,
   );
+  renderTable();
+  await detect(false);
 }
 
 /* ============ #/about (Full Parity About Page, MT746 5-CN-Locale Quote Compliance) ============ */

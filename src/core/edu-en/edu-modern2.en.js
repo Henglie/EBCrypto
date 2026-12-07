@@ -16,17 +16,54 @@ export default {
   },
 
   blowfish: {
-    what: "A free block cipher designed by Schneier, with a flexible key length (4-56 bytes); the bcrypt password hash grew out of it.",
-    principle:
-      "Block length 64 bits, 16 Feistel rounds. The core is a P-array (18 subkeys) and four S-boxes (256 entries each), all computed from the key through a fairly time-consuming initialization. Encryption is 16 rounds of 'F function + XOR subkey'. The slow initialization is exactly the source of bcrypt's brute-force resistance.",
-    usage: "Enter a key (any length 4-56 bytes), select the mode (CBC needs an IV), input the ciphertext to decrypt; the encode direction encrypts.",
-    tips: [
-      "64-bit block → ciphertext is a multiple of 8 bytes.",
-      "The variable-length key is its conspicuous feature distinguishing it from fixed-length AES/DES.",
+    "what": "Blowfish is Bruce Schneier’s 64-bit block cipher with 16 Feistel rounds and variable 4–56-byte keys. This operation provides ECB, CBC, CFB, OFB and CTR compatibility modes.",
+    "principle": "Key expansion initializes an 18-entry P-array and four S-boxes of 256 entries. The 64-bit input is split into 32-bit halves; rounds mix subkeys and the F function shown below. Sources: [Schneier’s paper](https://www.schneier.com/academic/archives/1994/09/description_of_a_new.html) and [published test vectors](https://www.schneier.com/wp-content/uploads/2015/12/vectors-2.txt).\n\nOrdinary Blowfish setup has a fixed cost. bcrypt uses **EksBlowfish** with a salt and adjustable repeated expansion; its password-guessing cost is not equivalent to one ordinary Blowfish initialization. See the [Provos–Mazières algorithm](https://www.usenix.org/legacy/events/usenix99/provos/provos_html/node4.html).",
+    "formulas": [
+      {
+        "tex": "F(x)=\\left(\\left(\\left((S_1[a]+S_2[b])\\bmod 2^{32}\\right)\\oplus S_3[c]\\right)+S_4[d]\\right)\\bmod 2^{32}",
+        "caption": "S-box entries are 32-bit words; the parentheses make the XOR-before-final-addition order explicit."
+      }
     ],
-    aka: ["blowfish", "河豚密码", "schneier", "Blowfish", "布劳菲什", "Blowfish加密", "变长密钥密码", "bcrypt基础", "Feistel分组密码", "Bruce Schneier"],
+    "usage": "`keyEnc` defaults to `utf8`; the key is initially empty. Choose `hex` for published byte vectors. `mode` defaults to `CBC`; every mode except ECB requires an 8-byte IV, decoded with `ivEnc=hex` by default. `padding=pkcs7` applies to ECB/CBC; CFB/OFB/CTR ignore it.\n\n`encode` encrypts and `decode` decrypts. The workbench byte views own message representations, including local Base32 support; `keyEnc` and `ivEnc` control only their respective fields. Direct calls retain `outEnc=base64|hex`, defaulting to `base64`.\n\n```text\nmode=ECB\nkeyEnc=hex\nkey=0000000000000000\npadding=none\nplaintext(hex)=0000000000000000\n```",
+    "examples": [
+      {
+        "in": "0000000000000000",
+        "param": "key=0000000000000000, keyEnc=hex, mode=ECB, padding=none, outEnc=hex",
+        "out": "4ef997456198dd78",
+        "desc": "Eric Young’s all-zero key/plaintext vector published on Schneier’s site; the input is eight zero bytes.",
+        "run": {
+          "dir": "encode",
+          "inputHex": "0000000000000000",
+          "params": {
+            "key": "0000000000000000",
+            "keyEnc": "hex",
+            "mode": "ECB",
+            "iv": "",
+            "ivEnc": "hex",
+            "padding": "none",
+            "outEnc": "hex"
+          }
+        }
+      }
+    ],
+    "tips": [
+      "ECB/CBC ciphertext is a multiple of 8 bytes. CFB/OFB/CTR accept arbitrary byte lengths, so their ciphertext need not be a multiple of 8.",
+      "The 64-bit block size imposes a birthday bound; this is a compatibility algorithm, not a recommendation for new high-volume designs. There is no authentication tag.",
+      "A padding error, wrong IV, wrong key and incorrect representation are different problems; readable text is not proof of correct decryption."
+    ],
+    "aka": [
+      "blowfish",
+      "河豚密码",
+      "schneier",
+      "Blowfish",
+      "布劳菲什",
+      "Blowfish加密",
+      "变长密钥密码",
+      "bcrypt基础",
+      "Feistel分组密码",
+      "Bruce Schneier"
+    ]
   },
-
   rc6: {
     what: "RC5's successor, once one of the AES finalists. The block widened to 128 bits and it processes two lanes of data in parallel.",
     principle:

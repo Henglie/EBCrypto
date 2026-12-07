@@ -10,6 +10,7 @@ import {
   L,
   copyText,
   downloadText,
+  downloadBytes,
   appState,
 } from "../lib/ctx.js";
 
@@ -36,7 +37,7 @@ export async function renderNodeGraphView(host, { initialFlowState = null, embed
   let graph;
   if (initialFlowState && Array.isArray(initialFlowState.nodes) && initialFlowState.nodes.length) {
     try {
-      const converted = flowBridge.flowToGraph(initialFlowState);
+      const converted = await flowBridge.flowToGraph(initialFlowState);
       graph = converted?.graph || core.emptyGraph();
     } catch {
       graph = core.emptyGraph();
@@ -60,9 +61,13 @@ export async function renderNodeGraphView(host, { initialFlowState = null, embed
     if (c2.ok) graph = c2.graph;
   }
 
+  for (const node of graph.nodes) if (!node.opId.startsWith('@')) await engine.ensureOp(node.opId);
   let selectedNodeId = graph.nodes[0]?.id || null;
   let lastExecResult = null;
-  const saveGraph = () => { try { store.save?.(graph); } catch { /* ignore */ } };
+  let activeRunner = null;
+  let running = false, executionGeneration = 0;
+  const cancelComputation = () => { executionGeneration++; activeRunner?.cancel(); };
+  const saveGraph = () => { cancelComputation(); try { store.save?.(graph); } catch { /* ignore */ } };
 
   const statusOut = el("output", null, L("就绪（纯原生无头节点图）", "Ready (Native Headless Node Graph)"));
   const stageHost = el("div", { class: "min-nv-stage" });
@@ -97,10 +102,28 @@ export async function renderNodeGraphView(host, { initialFlowState = null, embed
 
   const srcSel = el("select");
   const dstSel = el("select");
+  const srcPortSel = el('select', { 'aria-label': L('源输出端口', 'Source output port'), 'data-node-port': 'source' });
+  const dstPortSel = el('select', { 'aria-label': L('目标输入端口', 'Destination input port'), 'data-node-port': 'destination' });
+  const portLabel = port => port.labelKey ? engine.i18n.t(port.labelKey) : port.label || port.name;
+  const refreshPorts = () => {
+    for (const [nodeSelect, portSelect, side] of [[srcSel, srcPortSel, 'outputs'], [dstSel, dstPortSel, 'inputs']]) {
+      const node = graph.nodes.find(n => n.id === nodeSelect.value);
+      const ports = node ? core.derivePorts(node.opId, { direction: node.direction, params: node.params })?.[side] || [] : [];
+      const prior = portSelect.value;
+      portSelect.replaceChildren(...ports.map(port => el('option', { value: port.name }, `${portLabel(port)} · ${port.name} (${port.accepts.join('/')})`)));
+      if (ports.some(port => port.name === prior)) portSelect.value = prior;
+    }
+  };
+  srcSel.addEventListener('change', refreshPorts);
+  dstSel.addEventListener('change', refreshPorts);
   const refreshNodeSelectors = () => {
     const opts = () => graph.nodes.map((n) => el("option", { value: n.id }, `${n.id}: ${n.opId}`));
+    const source = srcSel.value, destination = dstSel.value;
     srcSel.replaceChildren(...opts());
     dstSel.replaceChildren(...opts());
+    if (graph.nodes.some(n => n.id === source)) srcSel.value = source;
+    if (graph.nodes.some(n => n.id === destination)) dstSel.value = destination;
+    refreshPorts();
   };
 
   function redrawStage() {
@@ -273,39 +296,72 @@ export async function renderNodeGraphView(host, { initialFlowState = null, embed
   }
 
   async function executeCurrentGraph() {
+    if (running) return;
+    running = true;
+    const generation = ++executionGeneration;
     statusOut.textContent = L("正在执行节点图...", "Executing node graph...");
     outputHost.replaceChildren();
+    let observer = null;
     try {
       for (const n of graph.nodes) {
         if (!n.opId.startsWith("@")) await engine.ensureOp(n.opId);
       }
-      const res = await core.executeGraph(graph, {});
+      const [worker, plugins] = await Promise.all([engine.nodeview.loadWorkerClient(), engine.plugins.loadHost()]);
+      if (generation !== executionGeneration || !outputHost.isConnected) return;
+      const sourceMap = {};
+      const config = plugins.exportConfig();
+      for (const plugin of plugins.listPlugins()) {
+        const source = config.sources[plugin.id] || engine.plugins.builtinAddons.find(item => item.id === plugin.id)?.url;
+        if (!source) continue;
+        const url = new URL(source, source.startsWith('./addons/') ? location.href : new URL('../../plugin/', import.meta.url));
+        if (url.origin === location.origin) sourceMap[plugin.id] = url.href;
+      }
+      activeRunner = worker.createGraphRunner({ sources: () => sourceMap });
+      observer = new MutationObserver(() => { if (!outputHost.isConnected) activeRunner?.cancel(); });
+      observer.observe(document.body, { childList: true, subtree: true });
+      const res = await activeRunner.run(graph);
+      if (!outputHost.isConnected) return;
+      if (generation !== executionGeneration) { statusOut.textContent = L('已取消计算', 'Computation cancelled'); return; }
+      if (res.cancelled) { statusOut.textContent = L('已取消计算', 'Computation cancelled'); return; }
       lastExecResult = res;
       statusOut.textContent = res.ok
         ? L(`节点图执行完成 (${res.elapsedMs} ms) ✓`, `Graph executed (${res.elapsedMs} ms) ✓`)
         : L(`节点图执行出错：${(res.errors || []).map((e) => e.message).join("；")}`, `Errors: ${(res.errors || []).map((e) => e.message).join("; ")}`);
       redrawStage();
 
-      const outNodes = graph.nodes.filter((n) => n.opId === "@output");
-      const targets = outNodes.length ? outNodes : [graph.nodes[graph.nodes.length - 1]].filter(Boolean);
+      const targets = graph.nodes.filter(n => res.outputs?.has(n.id));
       const cards = [];
       for (const n of targets) {
         const entry = res.outputs?.get ? res.outputs.get(n.id) : null;
-        const val = entry?.out ?? res.terminal;
+        const val = entry?.out;
         const text = typeof val === "string"
           ? val
           : (val?.text ?? (val?.bytes ? engine.io.bytesToHex(val.bytes, { space: true }) : JSON.stringify(val ?? "", null, 2)));
-        cards.push(
-          el("fieldset", null,
+        const card = el("fieldset", { 'data-node-result': n.id },
             el("legend", null, `${n.id} (${n.opId})`),
             el("pre", null, el("code", null, String(text || "").slice(0, 8000))),
             el("button", { type: "button", onclick: () => copyText(String(text || "")) }, L("复制", "Copy")),
-          ),
-        );
+          );
+        const table = core.derivePorts(n.opId, { direction: n.direction, params: n.params });
+        for (const port of table?.outputs || []) {
+          if (port.name === 'out' || port.name === 'files' || !entry?.[port.name]) continue;
+          const value = entry[port.name];
+          const display = value.type === 'bytes' ? engine.io.bytesToHex(value.bytes) : value.text;
+          card.append(el('details', { 'data-result-port': port.name },
+            el('summary', null, portLabel(port)), el('pre', null, el('code', null, display)),
+            el('button', { type: 'button', onclick: () => copyText(display) }, L('复制', 'Copy'))));
+        }
+        for (const file of entry?.files?.files || val?.files || []) {
+          card.append(el('button', { type: 'button', 'data-node-file': file.name,
+            onclick: () => downloadBytes(file.bytes, file.name, file.mime) }, `${L('下载', 'Download')} ${file.name} (${file.bytes.length} B)`));
+        }
+        cards.push(card);
       }
       outputHost.replaceChildren(...cards);
     } catch (e) {
       statusOut.textContent = L("执行失败：", "Execution error: ") + (e?.message || e);
+    } finally {
+      observer?.disconnect(); activeRunner?.destroy(); activeRunner = null; running = false;
     }
   }
 
@@ -316,6 +372,7 @@ export async function renderNodeGraphView(host, { initialFlowState = null, embed
     try {
       const imp = core.importGraphJSON(await f.text());
       graph = imp.graph || imp;
+      for (const node of graph.nodes) if (!node.opId.startsWith('@')) await engine.ensureOp(node.opId);
       selectedNodeId = graph.nodes[0]?.id || null;
       saveGraph();
       redrawAll();
@@ -336,6 +393,7 @@ export async function renderNodeGraphView(host, { initialFlowState = null, embed
         opSel,
         el("button", { type: "button", onclick: () => addNodeToCanvas(opSel.value) }, L("+ 添加节点", "+ Add Node")),
         el("button", { type: "button", onclick: executeCurrentGraph }, L("▶ 运行节点图", "▶ Run Graph")),
+        el('button', { type: 'button', onclick: cancelComputation }, L('取消计算', 'Cancel computation')),
         el("button", {
           type: "button",
           onclick: () => downloadText(core.exportGraphJSON(graph), "ebcrypto-nodegraph.json", "application/json"),
@@ -350,15 +408,17 @@ export async function renderNodeGraphView(host, { initialFlowState = null, embed
       el("div", { class: "min-row" },
         el("strong", null, L("连线：", "Connect: ")),
         srcSel,
+        srcPortSel,
         " → ",
         dstSel,
+        dstPortSel,
         el("button", {
           type: "button",
           onclick: () => {
             const s = graph.nodes.find((n) => n.id === srcSel.value);
             const d = graph.nodes.find((n) => n.id === dstSel.value);
             if (!s || !d || s.id === d.id) return;
-            const res = core.connect(graph, { node: s.id, port: "out" }, { node: d.id, port: "in" });
+            const res = core.connect(graph, { node: s.id, port: srcPortSel.value }, { node: d.id, port: dstPortSel.value });
             if (res.ok) {
               graph = res.graph;
               saveGraph();

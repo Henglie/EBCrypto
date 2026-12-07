@@ -1,8 +1,23 @@
 import assert from 'node:assert/strict';
 import { normalizeTaskResult } from '../src/core/batchTaskContract.js';
-import { resultsToJson, collectArtifacts } from '../src/core/batchTaskExport.js';
+import { resultsToJson, resultsToCsv, collectArtifacts } from '../src/core/batchTaskExport.js';
 const task = { taskId: 'result', opId: 'base64', attempt: 1 }, checks = [];
 function check(name, run) { run(); checks.push(name); }
+check('Product warnings survive both worker normalization and JSON/CSV export', () => {
+  const first = normalizeTaskResult(task, { text: 'partial display', warnings: ['Use original bytes'], bytes: [1, 2, 3] });
+  const second = normalizeTaskResult(task, first);
+  assert.deepEqual(second.warnings, ['Use original bytes']);
+  assert.deepEqual(resultsToJson([second]).results[0].warnings, second.warnings);
+  assert(resultsToCsv([second]).includes('Use original bytes'));
+  const limited = normalizeTaskResult(task, { text: '', warnings: ['too long'] }, { limits: { maxTotalBytes: 1 } });
+  assert.equal(limited.status, 'error'); assert.equal(limited.omitted[0].kind, 'warnings');
+});
+check('Warning accessors, sparse arrays and nonstrings are rejected without invocation', () => {
+  let calls = 0; const value = { text: '' };
+  Object.defineProperty(value, 'warnings', { enumerable: true, get() { calls++; return []; } });
+  assert.throws(() => normalizeTaskResult(task, value)); assert.equal(calls, 0);
+  for (const warnings of [new Array(1), [1], 'warning']) assert.throws(() => normalizeTaskResult(task, { text: '', warnings }));
+});
 const source = new Uint8Array([9, 0, 255, 8]);
 const result = normalizeTaskResult(task, { text: '00ff', bytes: source.subarray(1, 3), files: [
   { name: 'a.bin', mime: 'application/x-test', bytes: new Uint8Array([17]) },
@@ -48,5 +63,20 @@ check('Compound structured output is retained and budgeted', () => {
   const value = normalizeTaskResult(task, { text: 'summary', json: { answer: 3 } });
   assert.deepEqual(value.json, { answer: 3 }); assert.equal(value.budget.usedBytes, 19);
   assert.equal(normalizeTaskResult(task, { text: '', json: { answer: 3 } }, { limits: { maxTotalBytes: 11 } }).status, 'error');
+});
+check('Explicit sensitivity survives worker and host normalization', () => {
+  const first = normalizeTaskResult(task, { text: 'synthetic private material', files: [], sensitive: true });
+  const second = normalizeTaskResult(task, first);
+  assert.equal(first.sensitive, true);
+  assert.equal(second.sensitive, true);
+  assert.equal(normalizeTaskResult(task, { text: 'public', sensitive: false }).sensitive, undefined);
+});
+check('Sensitivity rejects getters and nonboolean flags without invoking accessors', () => {
+  let touched = false;
+  const accessor = { text: 'synthetic' };
+  Object.defineProperty(accessor, 'sensitive', { enumerable: true, get() { touched = true; return true; } });
+  assert.throws(() => normalizeTaskResult(task, accessor), e => e.code === 'RESULT_SENSITIVE');
+  assert.equal(touched, false);
+  assert.throws(() => normalizeTaskResult(task, { text: 'synthetic', sensitive: 'true' }), e => e.code === 'RESULT_SENSITIVE');
 });
 console.log(JSON.stringify({ verdict: 'PASS', checks: checks.length, coverage: checks }));

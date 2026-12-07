@@ -17,9 +17,16 @@ import {
   exportConfig, importConfig, isRemoteSource, isSupportedSource, listPendingRemote,
 } from "../plugin/pluginHost.js";
 import { exportManifest } from "../plugin/mcpBridge.js";
-// MCP HTTP token 是本地服务的持有者凭据（LAN 模式强制），必须始终来自系统熵；
-// 不能受用户在「增强随机性」里设置的固定种子控制，否则 token 可预测/碰撞。
-import { systemBytes } from "../core/randSource.js";
+import {
+  MCP_HTTP_DEFAULTS,
+  generateMcpToken,
+  validateMcpHttpForm,
+  buildMcpConfigJson,
+  buildMcpStdioConfig,
+  fetchMcpRuntimeStatus,
+  saveMcpRuntimeConfig,
+  restartMcpRuntime,
+} from "../core/mcpRuntimeClient.js";
 // 离线增强包：数据/状态迁移在内核，本面板负责持久化与 SW 消息接线。
 import { PACKS, packPlan, markInstalled, markFailed } from "../core/offlinePacks.js";
 import { offlinePackPanel } from "./offlinePackPanel.js";
@@ -27,6 +34,7 @@ import { animateFeedback, enterSurface, setDisclosure } from "./expressiveMotion
 import { runControlAction } from "./controlFeedback.js";
 import { writeClipboardText } from "./clipboard.js";
 import { icon } from "./icons.js";
+import { createNumberStepper } from "./sharedControls.js";
 import { nodeViewExtensionControl } from "./nodeViewEntry.js";
 // 天珩字库：复用 fontLoader.js 的平面加载/状态订阅，不复制逻辑。
 import {
@@ -1006,74 +1014,401 @@ function sectionFonts() {
  * 3. MCP 区
  * ===================================================================== */
 function sectionMcp() {
-  // MCP：一级标题由 ext-group-mcp 提供，这里只保留说明 + 操作 + 用法。
+  // MCP：一级标题由 ext-group-mcp 提供，这里只保留说明 + 方式一（连接版）+ 方式二（描述版）+ 最简提示词。
   const box = el("div", { class: "plugin-sect" });
   box.append(
     el("p", { class: "plugin-empty" }, T("ui.plugin.mcpNote")),
   );
-  // 导出能力清单属于「描述版 MCP」：按钮在下方方式二分组内渲染。
-  const exportBtn = el("button", { class: "chip-btn", onclick: () => {
+
+  // ---- 方式一：连接版 MCP（真实状态 + 本地启动器受控配置写入 / 静态部署只读复制）----
+  let runtime = null;
+  let tokenClearRequested = false;
+  let formHydrated = false;
+  let busy = false;
+
+  const statusBadge = el("span", { class: "plugin-mcp-badge", "data-state": "checking" }, T("ui.plugin.mcpStateChecking"));
+  const statusDetail = el("div", { class: "plugin-mcp-detail" });
+  const statusMeta = el("div", { class: "plugin-mcp-meta" });
+  const statusBanner = el("div", {
+    class: "plugin-mcp-status-card",
+    "data-role": "mcp-runtime-status",
+    "data-mcp-mode": "checking",
+    "data-mcp-state": "checking",
+    role: "status",
+    "aria-live": "polite",
+  },
+    el("div", { class: "plugin-mcp-status-head" },
+      el("span", { class: "plugin-mcp-status-label" }, T("ui.plugin.mcpHttpStatusLabel")),
+      statusBadge,
+    ),
+    statusDetail,
+    statusMeta,
+  );
+
+  const httpEnabled = el("input", { type: "checkbox", "data-mcp-field": "enabled" });
+  httpEnabled.checked = true;
+  const httpHost = el("select", { class: "plugin-input", "data-mcp-field": "host" },
+    el("option", { value: "127.0.0.1" }, T("ui.plugin.mcpHttpLocal")),
+    el("option", { value: "lan" }, T("ui.plugin.mcpHttpLan")),
+  );
+  const portStepper = createNumberStepper({
+    value: MCP_HTTP_DEFAULTS.port,
+    min: 0,
+    max: 65535,
+    step: 1,
+    className: "plugin-port-input",
+    ariaLabel: T("ui.plugin.mcpHttpPort"),
+    attrs: { "data-mcp-field": "port" },
+  });
+  const httpPort = portStepper.input;
+  const httpToken = el("input", {
+    class: "plugin-input",
+    type: "password",
+    placeholder: T("ui.plugin.mcpTokenPh"),
+    autocomplete: "off",
+    "data-mcp-field": "token",
+  });
+  const tokenHint = el("p", { class: "plugin-mcp-token-hint", hidden: true });
+  const clearTokenBtn = el("button", {
+    class: "chip-btn",
+    type: "button",
+    hidden: true,
+    "data-action": "clear-mcp-token",
+  }, T("ui.plugin.mcpTokenClear"));
+  const genTokenBtn = el("button", {
+    class: "chip-btn",
+    type: "button",
+    "data-action": "gen-mcp-token",
+  }, T("ui.plugin.mcpTokenGen"));
+  const httpConfig = el("textarea", {
+    class: "plugin-prompt",
+    rows: "9",
+    readonly: "readonly",
+    spellcheck: "false",
+    dir: "ltr",
+    "data-role": "mcp-config-draft",
+  });
+  const httpStatus = actionStatus();
+  const applyBtn = actionButton(T("ui.plugin.mcpApply"), "check", {
+    class: "chip-btn primary plugin-action-button",
+    "data-action": "apply-mcp-http",
+    hidden: true,
+  });
+  const restartBtn = actionButton(T("ui.plugin.mcpRestart"), "refresh", {
+    class: "chip-btn plugin-action-button",
+    "data-action": "restart-mcp-http",
+    hidden: true,
+  });
+  const refreshBtn = actionButton(T("ui.plugin.mcpRefresh"), "refresh", {
+    class: "chip-btn plugin-action-button",
+    "data-action": "refresh-mcp-http",
+    hidden: true,
+  });
+  const copyHttp = actionButton(T("ui.plugin.mcpHttpCopy"), "content_copy", {
+    class: "chip-btn plugin-action-button",
+    "data-action": "copy-mcp-http",
+  });
+
+  const currentTokenAction = () => {
+    if (httpToken.value.length > 0) return "set";
+    if (runtime?.writable && runtime.config?.tokenConfigured) {
+      return tokenClearRequested ? "clear" : "keep";
+    }
+    return "set";
+  };
+
+  const updateTokenHint = () => {
+    const saved = Boolean(runtime?.writable && runtime.config?.tokenConfigured);
+    clearTokenBtn.hidden = !saved;
+    if (!saved) {
+      tokenHint.hidden = true;
+      tokenHint.textContent = "";
+      return;
+    }
+    clearTokenBtn.textContent = tokenClearRequested ? T("ui.plugin.mcpTokenKeep") : T("ui.plugin.mcpTokenClear");
+    tokenHint.hidden = false;
+    tokenHint.textContent = tokenClearRequested
+      ? T("ui.plugin.mcpTokenClearedHint")
+      : T("ui.plugin.mcpTokenSavedHint", runtime.config.tokenLength || 0);
+  };
+
+  const updateHttpConfig = () => {
+    const parsedPort = /^\d+$/.test(String(httpPort.value).trim())
+      ? Number(httpPort.value)
+      : MCP_HTTP_DEFAULTS.port;
+    const kept = currentTokenAction() === "keep";
+    httpConfig.value = buildMcpConfigJson({
+      enabled: httpEnabled.checked,
+      host: httpHost.value,
+      port: parsedPort,
+      token: httpToken.value,
+      workspace: runtime?.config?.workspace || MCP_HTTP_DEFAULTS.workspace,
+      timeoutMs: runtime?.config?.timeoutMs || MCP_HTTP_DEFAULTS.timeoutMs,
+      tokenKeptPlaceholder: kept,
+    });
+    updateTokenHint();
+  };
+
+  const fillToken = () => {
+    tokenClearRequested = false;
+    httpToken.value = generateMcpToken();
+    updateHttpConfig();
+  };
+  const ensureLanToken = () => {
+    const hasExisting = Boolean(runtime?.writable && runtime.config?.tokenConfigured && !tokenClearRequested);
+    if (httpHost.value === "lan" && !httpToken.value.trim() && !hasExisting) fillToken();
+  };
+
+  const setBusy = (next) => {
+    busy = next;
+    applyBtn.disabled = next;
+    restartBtn.disabled = next;
+    refreshBtn.disabled = next;
+  };
+
+  const renderRuntimeStatus = (snap, hydrateForm = false) => {
+    runtime = snap;
+    const mode = snap.writable ? "launcher" : "static";
+    statusBanner.dataset.mcpMode = mode;
+    statusBanner.dataset.mcpState = snap.state || mode;
+    statusBadge.dataset.state = snap.state || mode;
+
+    const stateMap = {
+      ready: T("ui.plugin.mcpStateReady"),
+      disabled: T("ui.plugin.mcpStateDisabled"),
+      unavailable: T("ui.plugin.mcpStateUnavailable"),
+      stopped: T("ui.plugin.mcpStateStopped"),
+      static: T("ui.plugin.mcpStateStatic"),
+    };
+    statusBadge.textContent = stateMap[snap.state] || snap.state || T("ui.plugin.mcpStateStatic");
+
+    applyBtn.hidden = !snap.writable;
+    restartBtn.hidden = !snap.writable;
+    refreshBtn.hidden = !snap.writable;
+    copyHttp.classList.toggle("primary", !snap.writable);
+
+    const detailParts = [];
+    if (!snap.writable) {
+      detailParts.push(T("ui.plugin.mcpStaticNotice"));
+    } else {
+      detailParts.push(T("ui.plugin.mcpLauncherNotice", snap.launcher || "launcher", snap.configFile || "ebcrypto.config.json"));
+      if (snap.url) detailParts.push(`${T("ui.plugin.mcpEndpointLabel")}：${snap.url}`);
+      if (snap.state === "ready") {
+        detailParts.push(
+          snap.tokenAuto
+            ? T("ui.plugin.mcpAuthTokenAuto")
+            : (snap.tokenRequired ? T("ui.plugin.mcpAuthToken") : T("ui.plugin.mcpAuthNone")),
+        );
+      }
+      if (snap.error) detailParts.push(snap.error);
+    }
+    statusDetail.textContent = detailParts.join(" · ");
+
+    const metaNotes = [];
+    if (snap.cliNoMcp) metaNotes.push(T("ui.plugin.mcpCliNoMcpNote"));
+    if (snap.configError) metaNotes.push(T("ui.plugin.mcpConfigErrNote", snap.configError));
+    if (Array.isArray(snap.envOverrides) && snap.envOverrides.length) {
+      metaNotes.push(T("ui.plugin.mcpEnvOverrideNote", snap.envOverrides.join(", ")));
+    }
+    statusMeta.hidden = !metaNotes.length;
+    statusMeta.textContent = metaNotes.join(" ");
+
+    if (hydrateForm && snap.writable && snap.config) {
+      formHydrated = true;
+      httpEnabled.checked = snap.config.enabled !== false;
+      const cfgHost = snap.config.host || MCP_HTTP_DEFAULTS.host;
+      if (cfgHost === "127.0.0.1" || cfgHost === "lan") {
+        httpHost.value = cfgHost;
+      } else {
+        if (![...httpHost.options].some((o) => o.value === cfgHost)) {
+          httpHost.append(el("option", { value: cfgHost }, cfgHost));
+        }
+        httpHost.value = cfgHost;
+      }
+      httpPort.value = String(snap.config.port ?? MCP_HTTP_DEFAULTS.port);
+      tokenClearRequested = false;
+    }
+    updateHttpConfig();
+  };
+
+  const refreshRuntime = async (hydrate = false) => {
+    const snap = await fetchMcpRuntimeStatus();
+    if (!box.isConnected) return snap;
+    renderRuntimeStatus(snap, hydrate || !formHydrated);
+    return snap;
+  };
+
+  httpToken.addEventListener("input", () => {
+    if (httpToken.value.length > 0) tokenClearRequested = false;
+    updateHttpConfig();
+  });
+  httpEnabled.addEventListener("change", updateHttpConfig);
+  httpPort.addEventListener("input", updateHttpConfig);
+  httpHost.addEventListener("change", () => { ensureLanToken(); updateHttpConfig(); });
+  genTokenBtn.addEventListener("click", () => { fillToken(); toast(T("ui.plugin.mcpTokenGenerated")); });
+  clearTokenBtn.addEventListener("click", () => {
+    tokenClearRequested = !tokenClearRequested;
+    if (tokenClearRequested) httpToken.value = "";
+    updateHttpConfig();
+  });
+
+  applyBtn.addEventListener("click", async () => {
+    if (busy || !runtime?.writable) return;
+    ensureLanToken();
+    const tokenAction = currentTokenAction();
+    const rawPayload = {
+      enabled: httpEnabled.checked,
+      host: httpHost.value,
+      port: Number(httpPort.value),
+      timeoutMs: runtime?.config?.timeoutMs || MCP_HTTP_DEFAULTS.timeoutMs,
+      workspace: runtime?.config?.workspace || MCP_HTTP_DEFAULTS.workspace,
+      tokenAction,
+      ...(tokenAction === "set" ? { token: httpToken.value } : {}),
+    };
+    const checked = validateMcpHttpForm(rawPayload);
+    if (!checked.ok) {
+      httpStatus.dataset.state = "error";
+      updateText(httpStatus, T("ui.plugin.mcpApplyErr", checked.error), true);
+      return;
+    }
+    setBusy(true);
+    httpStatus.dataset.state = "pending";
+    updateText(httpStatus, T("ui.plugin.mcpApplying"), true);
+    try {
+      const next = await saveMcpRuntimeConfig(checked.value);
+      if (!box.isConnected) return;
+      httpToken.value = "";
+      tokenClearRequested = false;
+      renderRuntimeStatus(next, true);
+      if (next.cliNoMcp) {
+        httpStatus.dataset.state = "info";
+        updateText(httpStatus, T("ui.plugin.mcpAppliedCliNoMcp", next.configFile), true);
+      } else if (next.state === "ready") {
+        httpStatus.dataset.state = "success";
+        updateText(httpStatus, T("ui.plugin.mcpAppliedReady", next.url), true);
+      } else if (next.state === "disabled") {
+        httpStatus.dataset.state = "success";
+        updateText(httpStatus, T("ui.plugin.mcpAppliedDisabled"), true);
+      } else {
+        httpStatus.dataset.state = "error";
+        updateText(httpStatus, T("ui.plugin.mcpAppliedUnavailable", next.error || next.state), true);
+      }
+    } catch (e) {
+      if (!box.isConnected) return;
+      httpStatus.dataset.state = "error";
+      updateText(httpStatus, T("ui.plugin.mcpApplyErr", e?.message || String(e)), true);
+    } finally {
+      setBusy(false);
+    }
+  });
+
+  restartBtn.addEventListener("click", async () => {
+    if (busy || !runtime?.writable) return;
+    setBusy(true);
+    httpStatus.dataset.state = "pending";
+    updateText(httpStatus, T("ui.plugin.mcpRestarting"), true);
+    try {
+      const next = await restartMcpRuntime();
+      if (!box.isConnected) return;
+      renderRuntimeStatus(next, true);
+      if (next.state === "ready") {
+        httpStatus.dataset.state = "success";
+        updateText(httpStatus, T("ui.plugin.mcpRestarted", next.url), true);
+      } else if (next.state === "disabled") {
+        httpStatus.dataset.state = "success";
+        updateText(httpStatus, T("ui.plugin.mcpAppliedDisabled"), true);
+      } else {
+        httpStatus.dataset.state = "error";
+        updateText(httpStatus, T("ui.plugin.mcpAppliedUnavailable", next.error || next.state), true);
+      }
+    } catch (e) {
+      if (!box.isConnected) return;
+      httpStatus.dataset.state = "error";
+      updateText(httpStatus, T("ui.plugin.mcpApplyErr", e?.message || String(e)), true);
+    } finally {
+      setBusy(false);
+    }
+  });
+
+  refreshBtn.addEventListener("click", async () => {
+    if (busy) return;
+    setBusy(true);
+    try { await refreshRuntime(true); } finally { setBusy(false); }
+  });
+
+  copyHttp.addEventListener("click", () => runControlAction(copyHttp, () => {
+    ensureLanToken();
+    updateHttpConfig();
+    return writeClipboardText(httpConfig.value);
+  }, {
+    pending: T("ui.plugin.copying"),
+    success: () => T("ui.plugin.mcpHttpCopiedDraft"),
+    failure: T("ui.qc.copyFail"),
+    status: httpStatus,
+    notify: () => {},
+  }));
+
+  updateHttpConfig();
+  box.append(el("section", { class: "plugin-mcp-method", "data-role": "mcp-method-http" },
+    el("h4", {}, T("ui.plugin.mcpMethod1")),
+    el("p", { class: "plugin-how-intro" }, T("ui.plugin.mcpMethod1Intro")),
+    statusBanner,
+    el("label", { class: "plugin-inline-field" }, httpEnabled, T("ui.plugin.mcpHttpEnable")),
+    el("div", { class: "plugin-mcp-grid" },
+      el("label", { class: "plugin-inline-field" }, "host", httpHost),
+      el("label", { class: "plugin-inline-field" }, T("ui.plugin.mcpHttpPort"), portStepper.wrap),
+    ),
+    el("div", { class: "plugin-token-row" },
+      el("span", { class: "plugin-token-label" }, "token"),
+      httpToken,
+      genTokenBtn,
+      clearTokenBtn,
+    ),
+    tokenHint,
+    el("div", { class: "plugin-mcp-actions" }, applyBtn, restartBtn, refreshBtn, copyHttp),
+    httpStatus,
+    el("div", { class: "plugin-mcp-draft-label" }, T("ui.plugin.mcpDraftTitle")),
+    httpConfig,
+  ));
+
+  // 延迟一拍执行真实状态探测，确保节点已挂载且不阻塞首帧
+  queueMicrotask(() => { refreshRuntime(true).catch(() => {}); });
+
+  // ---- 方式二：描述版 MCP（本地 stdio + 能力清单 JSON）----
+  const manifestSnap = exportManifest();
+  const stdioStatus = actionStatus();
+  const exportBtn = actionButton(T("ui.plugin.mcpExport"), "download", {
+    class: "chip-btn plugin-action-button",
+    "data-action": "export-mcp-manifest",
+  });
+  exportBtn.addEventListener("click", () => {
     const manifest = exportManifest();
     const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: "application/json" });
     const a = el("a", { href: URL.createObjectURL(blob), download: "ebctf-mcp-manifest.json" });
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     toast(T("ui.plugin.mcpExported"));
-  } }, T("ui.plugin.mcpExport"));
+  });
+  const copyStdioBtn = actionButton(T("ui.plugin.mcpCopyStdio"), "content_copy", {
+    class: "chip-btn plugin-action-button",
+    "data-action": "copy-mcp-stdio",
+  });
+  copyStdioBtn.addEventListener("click", () => runControlAction(copyStdioBtn,
+    () => writeClipboardText(JSON.stringify(buildMcpStdioConfig(), null, 2)),
+    { pending: T("ui.plugin.copying"), success: T("ui.plugin.mcpStdioCopied"), failure: T("ui.qc.copyFail"), status: stdioStatus, notify: () => {} }));
 
-  const httpToken = el('input', { class: 'plugin-input', type: 'password', placeholder: T('ui.plugin.mcpTokenPh'), autocomplete: 'off' });
-  const httpEnabled = el('input', { type: 'checkbox' }); httpEnabled.checked = true;
-  const httpHost = el('select', { class: 'plugin-input' },
-    el('option', { value: '127.0.0.1' }, T('ui.plugin.mcpHttpLocal')),
-    el('option', { value: 'lan' }, T('ui.plugin.mcpHttpLan')),
-  );
-  const randomToken = () => {
-    const bytes = systemBytes(24);
-    let raw = '';
-    for (const b of bytes) raw += String.fromCharCode(b);
-    return btoa(raw).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  };
-  const httpConfig = el('textarea', { class: 'plugin-prompt', rows: '9', readonly: 'readonly', spellcheck: 'false', dir: 'ltr' });
-  const updateHttpConfig = () => {
-    const token = httpToken.value;
-    httpConfig.value = JSON.stringify({ services: { mcp: {
-      enabled: httpEnabled.checked, host: httpHost.value, port: 8182, token,
-      workspace: '.', timeoutMs: 30000,
-    } } }, null, 2);
-  };
-  const fillToken = () => { httpToken.value = randomToken(); updateHttpConfig(); };
-  const ensureLanToken = () => { if (httpHost.value === 'lan' && !httpToken.value.trim()) fillToken(); };
-  httpToken.addEventListener('input', updateHttpConfig);
-  httpEnabled.addEventListener('change', updateHttpConfig);
-  httpHost.addEventListener('change', () => { ensureLanToken(); updateHttpConfig(); });
-  updateHttpConfig();
-  const httpStatus = actionStatus();
-  const copyHttp = actionButton(T('ui.plugin.mcpHttpCopy'), 'content_copy', { class: 'chip-btn primary plugin-action-button', 'data-action': 'copy-mcp-http' });
-  copyHttp.addEventListener('click', () => runControlAction(copyHttp, () => {
-    ensureLanToken();
-    return writeClipboardText(httpConfig.value);
-  }, { pending: T('ui.plugin.copying'), success: T('ui.plugin.mcpHttpCopied'), failure: T('ui.qc.copyFail'), status: httpStatus, notify: () => {} }));
-  box.append(el('section', { class: 'plugin-mcp-method' },
-    el('h4', {}, T('ui.plugin.mcpMethod1')),
-    el('p', { class: 'plugin-how-intro' }, T('ui.plugin.mcpMethod1Intro')),
-    el('label', { class: 'plugin-inline-field' }, httpEnabled, T('ui.plugin.mcpHttpEnable')),
-    el('label', { class: 'plugin-inline-field' }, 'host', httpHost),
-    el('div', { class: 'plugin-token-row' },
-      el('span', { class: 'plugin-token-label' }, 'token'),
-      httpToken,
-      el('button', { class: 'chip-btn', type: 'button', onclick: () => { fillToken(); toast(T('ui.plugin.mcpTokenGenerated')); } }, T('ui.plugin.mcpTokenGen')),
-    ),
-    httpConfig,
-    copyHttp, httpStatus,
-  ));
-
-  // 使用方法：本地 stdio 型（无网址=正常、离线可用、零外发）+ 三步接入 + 各客户端配置文件位置。
   box.append(
-    el("section", { class: "plugin-mcp-method" },
-      el('h4', {}, T('ui.plugin.mcpMethod2')),
+    el("section", { class: "plugin-mcp-method", "data-role": "mcp-method-stdio" },
+      el("h4", {}, T("ui.plugin.mcpMethod2")),
       el("h5", {}, T("ui.plugin.mcpHowTitle")),
       el("p", { class: "plugin-how-intro" }, T("ui.plugin.mcpHowIntro")),
-      exportBtn,
+      el("p", { class: "plugin-mcp-counts", "data-role": "mcp-manifest-counts" },
+        T("ui.plugin.mcpManifestCounts",
+          manifestSnap.tools?.length || 0,
+          manifestSnap.resources?.length || 0,
+          manifestSnap.stats?.ops || 0)),
+      el("div", { class: "plugin-mcp-actions" }, exportBtn, copyStdioBtn),
+      stdioStatus,
       el("ol", { class: "plugin-how-steps" },
         el("li", {}, T("ui.plugin.mcpHowStep1")),
         el("li", {}, T("ui.plugin.mcpHowStep2")),
@@ -1107,9 +1442,9 @@ function sectionMcp() {
   });
   buildPrompt();
   const promptStatus = actionStatus();
-  const copyPrompt = actionButton(T('ui.plugin.mcpPromptCopy'), 'content_copy', { class: 'chip-btn primary plugin-action-button', 'data-action': 'copy-mcp-prompt' });
-  copyPrompt.addEventListener('click', () => runControlAction(copyPrompt, () => writeClipboardText(promptTa.value),
-    { pending: T('ui.plugin.copying'), success: T('ui.plugin.mcpPromptCopied'), failure: T('ui.qc.copyFail'), status: promptStatus, notify: () => {} }));
+  const copyPrompt = actionButton(T("ui.plugin.mcpPromptCopy"), "content_copy", { class: "chip-btn primary plugin-action-button", "data-action": "copy-mcp-prompt" });
+  copyPrompt.addEventListener("click", () => runControlAction(copyPrompt, () => writeClipboardText(promptTa.value),
+    { pending: T("ui.plugin.copying"), success: T("ui.plugin.mcpPromptCopied"), failure: T("ui.qc.copyFail"), status: promptStatus, notify: () => {} }));
   box.append(
     el("div", { class: "plugin-how" },
       el("h5", {}, T("ui.plugin.mcpPromptTitle")),

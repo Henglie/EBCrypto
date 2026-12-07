@@ -12,7 +12,7 @@
  * 产物协议：{ text, files:[{name,mime,bytes}] }（协议）；私钥产物标 ⚠ 敏感。
  * 北极星：算法实现交给经广泛使用的 openpgp.js（权威源），本文件只做参数封装与产物化。
  */
-import { register } from "./registry.js";
+import { register, registerAlias } from "./registry.js";
 
 let _lib = null;
 async function lib() {
@@ -115,75 +115,90 @@ register({
   },
 });
 
+const pgpEncRun = async (text, p = {}) => {
+  const o = await lib();
+  const opts = {
+    message: await o.createMessage({ text: String(text ?? "") }),
+    encryptionKeys: await o.readKey({ armoredKey: p.pubKey }),
+    format: "armored",
+  };
+  if (p.signPriv && p.signPriv.trim()) {
+    opts.signingKeys = await readPriv(p.signPriv, p.signPass || undefined);
+  }
+  const armored = await o.encrypt(opts);
+  const text2 = [
+    "=== PGP 加密" + (p.signPriv && p.signPriv.trim() ? "（附带签名）" : "") + " ===",
+    `明文 ${enc.encode(String(text ?? "")).length} 字节 → 密文 ${armored.length} 字符`,
+    "",
+    armored,
+  ].join("\n");
+  return emit(text2, [fileOf(ENC_FILE.name, ENC_FILE.mime, armored)]);
+};
+
+const pgpDecRun = async (text, p = {}) => {
+  const o = await lib();
+  const msg = await o.readMessage({ armoredMessage: String(text ?? "") });
+  const { data, signatures } = await o.decrypt({
+    message: msg,
+    decryptionKeys: await readPriv(p.privKey, p.passphrase || undefined),
+    format: "utf8",
+  });
+  const lines = [
+    "=== PGP 解密成功 ===",
+    `明文 ${enc.encode(data).length} 字节：`,
+    "",
+    data,
+  ];
+  if (signatures && signatures.length) {
+    for (const sig of signatures) {
+      let s = "签名：未验证（无签名者公钥）";
+      try { s = (await sig.verified) ? "签名：已验证 ✓（附带的签名有效）" : "签名：无效 ✗"; } catch { /* 保持未验证 */ }
+      lines.push(s);
+    }
+  }
+  return emit(lines.join("\n"), []);
+};
+
 register({
-  id: "pgpEncrypt",
+  id: "pgp",
   metadataVersion: 1,
   actionKind: "cipher",
-  actionVerbs: {"run":"encrypt"},
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
   tags: ["domain:cryptography","purpose:confidentiality"], cat: "asym",
-  family: "pgp", familyLabel: "encrypt", name: "PGP 加密",
+  family: "pgp", familyLabel: "cipher", name: "PGP 加解密",
+  desc: "PGP 双向（openpgp.js v5.11.3，RFC 4880）：encode 明文 + 对方公钥块 → ASCII Armor 密文（可选附带签名）；decode 密文 + 本方私钥块（+口令）→ 明文（带签名则给出验签结论）。密钥生成/签名/验签/解析仍用各自独立 op",
+  params: [
+    { key: "pubKey", dir: "encode", label: "对方公钥块（ASCII Armor，仅加密）", type: "textarea", default: "", acceptFile: "text", placeholder: "-----BEGIN PGP PUBLIC KEY BLOCK-----" },
+    { key: "signPriv", dir: "encode", label: "附带签名的私钥块（可选，仅加密）", type: "textarea", default: "", sensitive: true, acceptFile: "text" },
+    { key: "signPass", dir: "encode", label: "签名私钥口令（可选，仅加密）", type: "password", default: "", sensitive: true },
+    { key: "privKey", dir: "decode", label: "私钥块（ASCII Armor，仅解密）", type: "textarea", default: "", sensitive: true, acceptFile: "text" },
+    { key: "passphrase", dir: "decode", label: "私钥口令（可空，仅解密）", type: "password", default: "", sensitive: true },
+  ],
+  encode: pgpEncRun,
+  decode: pgpDecRun,
+});
+
+registerAlias({
+  id: "pgpEncrypt", aliasOf: "pgp", dir: "encode",
+  name: "PGP 加密",
   desc: "PGP 加密（RFC 4880 CFB/EAX，openpgp.js）：明文 + 公钥块 → ASCII Armor 密文；可选附带私钥签名（先签后加）",
   params: [
     { key: "pubKey", label: "对方公钥块（ASCII Armor）", type: "textarea", default: "", acceptFile: "text", placeholder: "-----BEGIN PGP PUBLIC KEY BLOCK-----" },
     { key: "signPriv", label: "附带签名的私钥块（可选）", type: "textarea", default: "", sensitive: true, acceptFile: "text" },
     { key: "signPass", label: "签名私钥口令（可选）", type: "password", default: "", sensitive: true },
   ],
-  run: async (text, p) => {
-    const o = await lib();
-    const opts = {
-      message: await o.createMessage({ text: String(text ?? "") }),
-      encryptionKeys: await o.readKey({ armoredKey: p.pubKey }),
-      format: "armored",
-    };
-    if (p.signPriv && p.signPriv.trim()) {
-      opts.signingKeys = await readPriv(p.signPriv, p.signPass || undefined);
-    }
-    const armored = await o.encrypt(opts);
-    const text2 = [
-      "=== PGP 加密" + (p.signPriv && p.signPriv.trim() ? "（附带签名）" : "") + " ===",
-      `明文 ${enc.encode(String(text ?? "")).length} 字节 → 密文 ${armored.length} 字符`,
-      "",
-      armored,
-    ].join("\n");
-    return emit(text2, [fileOf(ENC_FILE.name, ENC_FILE.mime, armored)]);
-  },
+  encode: pgpEncRun, run: pgpEncRun,
 });
 
-register({
-  id: "pgpDecrypt",
-  metadataVersion: 1,
-  actionKind: "cipher",
-  actionVerbs: {"run":"decrypt"},
-  tags: ["domain:cryptography","purpose:confidentiality"], cat: "asym",
-  family: "pgp", familyLabel: "decrypt", name: "PGP 解密",
+registerAlias({
+  id: "pgpDecrypt", aliasOf: "pgp", dir: "decode",
+  name: "PGP 解密",
   desc: "PGP 解密（openpgp.js）：ASCII Armor 密文 + 私钥块（+口令）→ 明文；密文若带签名顺带给出验签结果",
   params: [
     { key: "privKey", label: "私钥块（ASCII Armor）", type: "textarea", default: "", sensitive: true, acceptFile: "text" },
     { key: "passphrase", label: "私钥口令（可空）", type: "password", default: "", sensitive: true },
   ],
-  run: async (text, p) => {
-    const o = await lib();
-    const msg = await o.readMessage({ armoredMessage: String(text ?? "") });
-    const { data, signatures } = await o.decrypt({
-      message: msg,
-      decryptionKeys: await readPriv(p.privKey, p.passphrase || undefined),
-      format: "utf8",
-    });
-    const lines = [
-      "=== PGP 解密成功 ===",
-      `明文 ${enc.encode(data).length} 字节：`,
-      "",
-      data,
-    ];
-    if (signatures && signatures.length) {
-      for (const sig of signatures) {
-        let s = "签名：未验证（无签名者公钥）";
-        try { s = (await sig.verified) ? "签名：已验证 ✓（附带的签名有效）" : "签名：无效 ✗"; } catch { /* 保持未验证 */ }
-        lines.push(s);
-      }
-    }
-    return emit(lines.join("\n"), []);
-  },
+  decode: pgpDecRun, run: pgpDecRun,
 });
 
 register({

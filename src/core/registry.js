@@ -29,6 +29,7 @@
 import { getCryptoTraits } from "./cryptoTraits.js";
 import { validateOperationMetadata } from "./operationMetadata.js";
 import { ioPresentationDeclaration } from './ioPresentation.js';
+import { operationOutputDeclaration } from './operationOutputs.js';
 import { guardSmOpHandlers } from "./smModuleGate.js";
 
 // ---- 分类定义（左侧菜单分组，顺序即显示顺序） ----
@@ -143,6 +144,7 @@ export function seedStub(stub) {
   }
   validateOperationMetadata(stub, { stub: true });
   ioPresentationDeclaration(stub, { stub: true });
+  operationOutputDeclaration(stub, { stub: true });
   // 真实 op 已先注册（如工具按序加载、Worker 全量路径）→ 无需 stub，静默跳过（任意加载序安全）
   const existed = _byId.get(stub.id);
   if (existed && !existed.__stub) return existed;
@@ -165,6 +167,7 @@ export function register(op) {
   }
   validateOperationMetadata(op);
   ioPresentationDeclaration(op);
+  operationOutputDeclaration(op);
   Object.assign(op, getCryptoTraits(op.id));
   validateOperationMetadata(op);
   applyTeachingCategory(op);
@@ -236,6 +239,7 @@ const LEGACY_OP_IDS = {
   brainlollerEncode: "brainloller", brainlollerDecode: "brainloller",
   braincopterEncode: "braincopter", braincopterDecode: "braincopter",
   jweEncrypt: "jweCipher", jweDecrypt: "jweCipher",
+  pgpEncrypt: "pgp", pgpDecrypt: "pgp",
   ntruEncrypt: "ntru", ntruDecrypt: "ntru",
   chinesecode: "scoutStick",
   hqcEncrypt: "hqc", hqcDecrypt: "hqc",
@@ -256,6 +260,7 @@ export function registerAlias(alias) {
   }
   validateOperationMetadata(alias);
   ioPresentationDeclaration(alias);
+  operationOutputDeclaration(alias);
   const target = _byId.get(alias.aliasOf);
   if (!target || target.__stub) throw new Error(`别名 ${alias.id} 的承接算法未注册: ${alias.aliasOf}`);
   const existed = _byId.get(alias.id);

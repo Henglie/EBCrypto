@@ -28,6 +28,7 @@ import { enterSurface, exitSurface } from './expressiveMotion.js';
 import { renderRandSecureSection } from "./randSecurePanel.js";
 // 仅用于全局 pack-miss 提示（离线包缺失时告知用户）；离线包管理 UI 已迁至扩展面板。
 import { PACKS } from "../core/offlinePacks.js";
+import { fetchMcpRuntimeStatus } from "../core/mcpRuntimeClient.js";
 // 可选字库平面状态（纯视觉增强包，缺失时平静展示系统字体回退并保留重试入口）。
 import {
   allFontStatus,
@@ -117,6 +118,11 @@ const _ZH = {
   "ui.env.fontLoading": "加载中…",
   "ui.env.fontLoad": "加载",
   "ui.env.fontRetry": "重试",
+  "ui.env.mcpStatusReady": "HTTP MCP：运行中 · {0}",
+  "ui.env.mcpStatusDisabled": "HTTP MCP：已禁用",
+  "ui.env.mcpStatusUnavailable": "HTTP MCP：不可用（{0}）",
+  "ui.env.mcpStatusStopped": "HTTP MCP：已停止",
+  "ui.env.mcpStatusStatic": "HTTP MCP：静态部署（仅复制配置，无本地受控接口）",
 };
 const _EN = {
   "ui.env.localToolsTitle": "Local environment tools",
@@ -131,6 +137,11 @@ const _EN = {
   "ui.env.fontLoading": "Loading…",
   "ui.env.fontLoad": "Load",
   "ui.env.fontRetry": "Retry",
+  "ui.env.mcpStatusReady": "HTTP MCP: Running · {0}",
+  "ui.env.mcpStatusDisabled": "HTTP MCP: Disabled",
+  "ui.env.mcpStatusUnavailable": "HTTP MCP: Unavailable ({0})",
+  "ui.env.mcpStatusStopped": "HTTP MCP: Stopped",
+  "ui.env.mcpStatusStatic": "HTTP MCP: Static deployment (copy config only, no local control API)",
 };
 function t(key, ...a) {
   try {
@@ -298,12 +309,23 @@ function positionPanel(anchor) {
 }
 
 // 触发懒检测（面板已打开）
+function formatMcpEnvStatus(snap) {
+  if (!snap || !snap.writable) return t("ui.env.mcpStatusStatic");
+  if (snap.state === "ready") return t("ui.env.mcpStatusReady", snap.url || "127.0.0.1");
+  if (snap.state === "disabled") return t("ui.env.mcpStatusDisabled");
+  if (snap.state === "unavailable") return t("ui.env.mcpStatusUnavailable", snap.error || "unavailable");
+  return t("ui.env.mcpStatusStopped");
+}
+
 async function runDetect(root) {
   if (_detecting) return;
   _detecting = true;
   const target = root || _panel;
   if (!target) { _detecting = false; return; }
-  const result = await detectEnvironment();
+  const [result, mcpSnap] = await Promise.all([
+    detectEnvironment(),
+    fetchMcpRuntimeStatus().catch(() => null),
+  ]);
   _detecting = false;
   if (!target || !target.isConnected) return;  // 面板已关
  // 替换检测区（保留字库区不重渲染）
@@ -311,6 +333,11 @@ async function runDetect(root) {
   if (detectBox) {
     detectBox.innerHTML = "";
     detectBox.append(renderDetectContent(result));
+  }
+  const mcpStatusEl = target.querySelector("[data-role='env-mcp-status']");
+  if (mcpStatusEl && mcpSnap) {
+    mcpStatusEl.dataset.mcpState = mcpSnap.state || (mcpSnap.writable ? "stopped" : "static");
+    mcpStatusEl.textContent = formatMcpEnvStatus(mcpSnap);
   }
 }
 
@@ -340,6 +367,7 @@ function renderPanelContent(state, registerFontOff) {
       closeEnvPanel();
       location.hash = "#/plugins";
     } }, msym("hub"), t("ui.env.mcpTitle")),
+    el("div", { class: "env-mode-note", "data-role": "env-mcp-status", role: "status" }, t("ui.env.detecting")),
     el("div", { class: "env-mode-note" }, t("ui.env.mcpHint"))));
  // 可选字库状态区（移除 public/fonts/ 时平静展示系统字体回退，保留重试入口）
   wrap.append(renderFontSection(registerFontOff));

@@ -102,7 +102,7 @@ register({
   metadataVersion: 1,
   actionKind: "generate",
   actionVerbs: {"run":"generate"},
-  tags: ["domain:cryptography","purpose:simulation"], cat: "analysis", name: "RANDU 弱 LCG",
+  tags: ["domain:cryptography","scope:simulation"], cat: "analysis", name: "RANDU 弱 LCG",
   desc: "RANDU（x=65539·x mod 2^31）教学演示：生成序列 + 周期性说明，经典三维空间 15 平面弱随机数",
   params: [
     { key: "seed", label: "种子 x0", type: "number", default: 1 },

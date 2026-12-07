@@ -24,6 +24,7 @@ import {
   operationMetadata,
   operationTags,
   operationActionLabelKey,
+  operationVerbLabelKey,
   operationDirections,
 } from "../core/operationMetadata.js";
 import {
@@ -70,7 +71,11 @@ import {
   imagePreviewPlan,
 } from "../core/productResult.js";
 import { classifyResult } from "../core/resultTypes.js";
-import { operationFieldInvocation, fieldFileImport } from "../core/objectInputContract.js";
+import { productExecutionStatus, productWarnings } from "../core/productStatus.js";
+import { BATCH_TASK_OPS, BATCH_TASK_LIMITS } from "../core/batchTaskContract.js";
+import { schemaForOp as csvSchemaForOp } from "../core/batchCsvSchema.js";
+import { fieldFileImport } from "../core/objectInputContract.js";
+import { activeFieldsForDirection, normalizeInput, legacyInvocation, inputBytes } from "../core/inputContract.js";
 import { withLimitContext } from "../core/limitGuard.js";
 import { isProtectedSmOp, ensureSmModuleReady, getSmModuleStatus } from "../core/smModuleGate.js";
 import { isExplicitRunOp, explicitRunHint, isLazyRunOp, lazyRunHint } from "../core/explicitRun.js";
@@ -149,6 +154,8 @@ import {
   buildZip,
   makeCancelToken,
 } from "../core/batchRun.js";
+import { createFileBatchRunner } from "../core/fileBatchRunner.js";
+import { fileBatchArtifacts, normalizeFileBatchProduct } from "../core/fileBatchProducts.js";
 import { APP_VERSION } from "../core/version.js";
 import {
   loadLicense,
@@ -330,7 +337,7 @@ export function getOpViewSpec(opOrId, params = {}) {
     const options = Array.isArray(p.options)
       ? p.options.map((opt) =>
           typeof opt === "object" && opt !== null
-            ? { value: opt.value, label: tParam(opt.label ?? opt.value) }
+            ? { value: opt.value, label: opt.labelKey && t(opt.labelKey) !== opt.labelKey ? t(opt.labelKey) : tParam(opt.label ?? opt.value) }
             : { value: opt, label: tParam(String(opt)) }
         )
       : null;
@@ -406,7 +413,7 @@ export function getOpViewSpec(opOrId, params = {}) {
     usesRandom: opUsesRandom(op.id),
     externalRand: opExternalRand(op.id),
     externalRandLib: externalRandLib(op.id),
-    isSecretOutput: isResultSecretOp(op),
+    isSecretOutput: isResultSecretOp(op.id, op),
     isSecretInput: SECRET_INPUT_OPS.includes(op.id),
     fields: op.fields || null,
     fieldsMode: op.fieldsMode || null,
@@ -436,20 +443,52 @@ function hasWordMatch(hay, term) {
   return hay.includes(term);
 }
 
+function normTagTerm(value) {
+  const s = safeStr(value);
+  try { return s.normalize("NFKC").toLowerCase(); } catch { return s.toLowerCase(); }
+}
+
+/** Localized tag items (id, label, search terms) matching Normal UI operationTags.js, zero DOM. */
+export function operationTagItems(op, params = {}) {
+  const actionKind = operationMetadata(op, params).actionKind;
+  return operationTags(op, params).map((id) => {
+    const split = id.indexOf(":");
+    const axis = id.slice(0, split);
+    const value = id.slice(split + 1);
+    const key = axis === "category" ? "cat." + value
+      : axis === "family" ? "fam.name." + value
+      : axis === "verb" ? operationVerbLabelKey(value, actionKind)
+      : "tag." + id;
+    const translated = t(key);
+    const label = translated !== key ? translated
+      : axis === "family" ? FAMILY_NAMES[value] || value
+      : axis === "category" ? CATEGORIES.find((cat) => cat.id === value)?.name || value
+      : value;
+    return { id, label, terms: [id, value, label].map(normTagTerm) };
+  });
+}
+
+function splitTagQueryTokens(query) {
+  const tags = [];
+  const text = safeStr(query).replace(/(^|\s)#([^\s#]+)/g, (_match, space, term) => {
+    tags.push(normTagTerm(term));
+    return space;
+  }).trim();
+  return { tags, text };
+}
+
+function matchesTagItems(items, tags) {
+  return tags.every((term) => items.some((item) =>
+    term.includes(":") ? item.terms[0] === term : item.terms.some((value) => value.includes(term))
+  ));
+}
+
 /** Expand search tokens with CJK/ASCII splitting, action-word stripping & shared synonym groups. */
 function expandQueryTokens(rawQuery) {
-  const rawLower = safeStr(rawQuery).trim().toLowerCase();
-  if (!rawLower) return { textTerms: [], tagTerms: [], compactQuery: "" };
-  const parts = [];
-  const tagTerms = [];
-  for (const tok of rawLower.split(/\s+/).filter(Boolean)) {
-    if (tok.startsWith("#") && tok.length > 1) {
-      tagTerms.push(tok.slice(1));
-    } else {
-      parts.push(tok);
-    }
-  }
-  const joinedText = parts.join(" ");
+  const split = splitTagQueryTokens(rawQuery);
+  const tagTerms = split.tags;
+  const joinedText = split.text.toLowerCase();
+  if (!joinedText && !tagTerms.length) return { textTerms: [], tagTerms: [], compactQuery: "" };
   const compactQuery = joinedText.replace(/\s+/g, "");
   const splitParts = splitCjkAscii(joinedText).split(/\s+/).filter(Boolean);
   const stripped = splitParts
@@ -529,15 +568,11 @@ export function searchOps(query, { limit = 60, catId = null } = {}) {
     const opAliases = expandedAliases.map((a) => safeStr(a).toLowerCase());
     const opAliasesCompact = opAliases.map((a) => a.replace(/\s+/g, ""));
     const pyKeys = getOpPinyinKeys(op, rawAliases);
-    const tags = operationTags(op).map((x) => x.toLowerCase());
+    const tagItems = operationTagItems(op);
+    const tags = tagItems.map((x) => x.id.toLowerCase());
     const displayLabel = famName && !nameL.includes(famName.toLowerCase()) ? `${famName} - ${opName(op)}` : opName(op);
 
-    if (tagTerms.length > 0) {
-      const okTags = tagTerms.every((tt) =>
-        tags.some((tItem) => tItem.includes(tt)) || idL.includes(tt) || op.cat.toLowerCase().includes(tt)
-      );
-      if (!okTags) continue;
-    }
+    if (tagTerms.length > 0 && !matchesTagItems(tagItems, tagTerms)) continue;
 
     if (textTerms.length === 0) {
       scored.push({
@@ -736,19 +771,20 @@ export async function executeOp(opId, opts = {}) {
     }
 
     const baseParams = { ...defaultParams(op), ...(opts.params || {}) };
-    const inputView = opts.inputView || "text";
+    const inputRule = ioPresentationRule(op, 'input', dir, baseParams);
+    const outputRule = ioPresentationRule(op, 'output', dir, baseParams);
+    const inputView = inputRule?.owner === 'operation' ? 'text' : opts.inputView || inputRule?.defaultView || 'text';
     const inputCharset = opts.inputCharset || "auto";
-    const outputView = opts.outputView || "text";
+    const outputView = outputRule?.owner === 'operation' ? 'text' : opts.outputView || outputRule?.defaultView || 'text';
     const outputCharset = opts.outputCharset || "auto";
     const keepBom = Boolean(opts.keepBom);
     const bitOrder = normalizeBitOrder(opts.bitOrder || "msb");
+    for (const [scope, rule, view] of [['input', inputRule, inputView], ['output', outputRule, outputView]]) {
+      if (rule && ![...COMMON_IO_VIEWS, ...(rule.extraViews || [])].includes(view)) throw new Error(`Unsupported ${scope} representation: ${view}`);
+    }
 
     let textInput = safeStr(opts.input);
-    let rawBytes = opts.rawBytes instanceof Uint8Array
-      ? opts.rawBytes
-      : opts.rawBytes
-        ? new Uint8Array(opts.rawBytes)
-        : null;
+    let rawBytes = opts.rawBytes == null ? null : inputBytes(opts.rawBytes);
 
     if (!rawBytes && inputView !== "text") {
       const parsedBytes = viewToBytes(textInput, inputView, { bitOrder });
@@ -759,14 +795,10 @@ export async function executeOp(opId, opts = {}) {
         textInput = dec.text;
         if (dec.warnings?.length) warnings.push(...dec.warnings);
       }
-    } else if (!rawBytes && op.acceptsBytes && textInput.length > 0) {
+    } else if (!rawBytes && op.acceptsBytes && textInput.length > 0 && inputRule?.owner !== "operation") {
       const cs = inputCharset === "auto" ? "utf-8" : normalizeCharset(inputCharset);
-      try {
-        const enc = encodeText(textInput, { charset: cs, keepBom });
-        rawBytes = enc.bytes;
-      } catch {
-        rawBytes = TE.encode(textInput);
-      }
+      const enc = encodeText(textInput, { charset: cs, keepBom });
+      rawBytes = enc.bytes;
     }
 
     const runParams = {
@@ -779,15 +811,10 @@ export async function executeOp(opId, opts = {}) {
     let invocationInput = textInput;
     let invocationParams = runParams;
     if (opts.fields && typeof opts.fields === "object" && Object.keys(opts.fields).length > 0) {
-      try {
-        const adapted = operationFieldInvocation(op, dir, { fields: opts.fields, params: runParams });
-        if (adapted) {
-          invocationInput = adapted.input ?? invocationInput;
-          invocationParams = adapted.params ?? invocationParams;
-        }
-      } catch {
-        invocationParams = { ...runParams, ...opts.fields };
-      }
+      const normalized = normalizeInput(op, { schemaVersion: 1, opId: op.id, direction: dir, inputKind: rawBytes ? "bytes" : "text", input: rawBytes || textInput, fileName: opts.fileName, mime: opts.fileMime, fields: opts.fields, params: runParams, ...(opts.files ? { files: opts.files } : {}) });
+      const adapted = legacyInvocation(op, normalized);
+      invocationInput = adapted.input;
+      invocationParams = adapted.params;
     }
 
     const rawResult = await withLimitContext(
@@ -796,6 +823,7 @@ export async function executeOp(opId, opts = {}) {
     );
 
     const files = productFileEntries(rawResult);
+    warnings.push(...productWarnings(rawResult));
     let outputText = "";
     let outputBytes = null;
 
@@ -806,6 +834,7 @@ export async function executeOp(opId, opts = {}) {
       const loss = decodeUtf8Lossless(rawResult);
       outputText = loss.ok ? loss.text : bytesToHex(rawResult);
     } else if (rawResult && typeof rawResult === "object") {
+      if (rawResult.bytes instanceof Uint8Array) outputBytes = rawResult.bytes;
       if (typeof rawResult.text === "string") outputText = rawResult.text;
       else if (rawResult.bytes instanceof Uint8Array) {
         outputBytes = rawResult.bytes;
@@ -819,8 +848,9 @@ export async function executeOp(opId, opts = {}) {
 
     let displayOutput = outputText;
     if (outputView !== "text") {
-      const bytesForView = outputBytes || (files.length === 1 && !outputText ? files[0].bytes : TE.encode(outputText));
-      displayOutput = bytesToView(bytesForView, outputView, { bitOrder });
+      const bytesForView = outputBytes || (files.length === 1 && !outputText ? files[0].bytes : null);
+      if (bytesForView) displayOutput = bytesToView(bytesForView, outputView, { bitOrder });
+      else warnings.push(t('ui.io.textOutputNoop', outputView));
     }
 
     const mediaPlan = planDataUrlMedia(outputText);
@@ -837,8 +867,10 @@ export async function executeOp(opId, opts = {}) {
 
     const elapsedMs = Math.round(((typeof performance !== "undefined" ? performance.now() : Date.now()) - start) * 100) / 100;
 
+    const productState = productExecutionStatus(rawResult);
     return {
-      ok: true,
+      ok: productState.status === "ok",
+      status: productState.status,
       opId: op.id,
       dir,
       text: displayOutput,
@@ -849,8 +881,8 @@ export async function executeOp(opId, opts = {}) {
       classification: classifyResult(rawResult),
       elapsedMs,
       warnings,
-      isSecretOutput: isResultSecretOp(op),
-      error: null,
+      isSecretOutput: rawResult?.sensitive === true || isResultSecretOp(op.id, op),
+      error: productState.error?.message || null,
     };
   } catch (err) {
     const elapsedMs = Math.round(((typeof performance !== "undefined" ? performance.now() : Date.now()) - start) * 100) / 100;
@@ -878,7 +910,7 @@ export async function executeOp(opId, opts = {}) {
  */
 export function buildOpReport({ opId, dir, input = "", fileName = "", params = {}, result }) {
   const op = getOp(opId);
-  const secretOut = Boolean(result?.isSecretOutput || (op && isResultSecretOp(op)));
+  const secretOut = Boolean(result?.isSecretOutput || (op && isResultSecretOp(op.id, op)));
   const { value: payload, stripped } = sanitizeReport({
     tool: "EBCrypto",
     version: APP_VERSION,
@@ -1125,6 +1157,7 @@ export const gm = {
 export const plugins = {
   loadHost: viewsPlugins.loadHost,
   loadMcpBridge: viewsPlugins.loadMcpBridge,
+  loadMcpRuntime: viewsPlugins.loadMcpRuntime,
   loadOfflinePacks: viewsPlugins.loadOfflinePacks,
   builtinAddons: [
     {
@@ -1181,6 +1214,9 @@ export const smart = {
 
 /** Batch CSV & multi-file batch APIs. */
 export const batch = {
+  verifiedOps: BATCH_TASK_OPS,
+  limits: BATCH_TASK_LIMITS,
+  schemaForOp: csvSchemaForOp,
   buildTemplate: csvBuildTemplate,
   tasksFromCsv: csvTasksFromCsv,
   resultsToCsv: csvResultsToCsv,
@@ -1188,6 +1224,9 @@ export const batch = {
   collectArtifacts: csvCollectArtifacts,
   artifactsToZipEntries: csvArtifactsToZipEntries,
   createBatchTaskRunner,
+  createFileBatchRunner,
+  fileBatchArtifacts,
+  normalizeFileBatchProduct,
   planBatch,
   runBatch,
   buildZip,
@@ -1250,6 +1289,8 @@ export function createToolboxEngine() {
     opNameBi,
     opDesc,
     actionLabel,
+    operationTagItems,
+    activeFieldsForDirection,
     searchOps,
     executeOp,
     runOpOffThread,

@@ -598,11 +598,49 @@ function headerLines(h) {
   return lines;
 }
 
+function toJsonUint(v) {
+  if (typeof v !== "bigint") return v;
+  return v <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(v) : String(v);
+}
+
+function headerJson(h) {
+  if (!h || !h.ok) return { ok: false, error: h && h.error ? String(h.error) : "Invalid 7z header" };
+  const out = {
+    ok: true,
+    versionMajor: h.versionMajor,
+    versionMinor: h.versionMinor,
+    startHeaderCRC: h.startHeaderCRC,
+    startHeaderCRCCalc: h.startHeaderCRCCalc,
+    startHeaderCRCOk: h.startHeaderCRCOk,
+    nextHeaderOffset: toJsonUint(h.nextHeaderOffset),
+    nextHeaderAbs: toJsonUint(h.nextHeaderAbs),
+    nextHeaderSize: toJsonUint(h.nextHeaderSize),
+    nextHeaderCRC: h.nextHeaderCRC,
+    expectedTotal: toJsonUint(h.expectedTotal),
+    nextHeaderPresent: !!h.nextHeaderPresent,
+  };
+  if (h.nextHeaderPresent) {
+    out.nextHeaderCRCCalc = h.nextHeaderCRCCalc;
+    out.nextHeaderCRCOk = !!h.nextHeaderCRCOk;
+  }
+  return out;
+}
+
 // ============================================================
 // 主 op：run 单向（识别 + 头解析 +（可用则）wasm 列表/解压）
 // ============================================================
-async function sevenZipRun(text, p) {
-  const bytes = inputToBytes(text, p);
+async function sevenZipResult(text, p) {
+  let bytes;
+  try {
+    bytes = inputToBytes(text, p);
+  } catch (e) {
+    const msg = e && e.message ? e.message : String(e);
+    return {
+      status: "error",
+      error: { code: "SEVENZIP_INPUT_PARSE", message: msg },
+      text: "输入解析失败：" + msg,
+    };
+  }
   const lines = [];
   lines.push("=== 7-Zip (.7z) 分析 ===");
   lines.push("输入长度: " + bytes.length + " 字节");
@@ -612,7 +650,11 @@ async function sevenZipRun(text, p) {
   if (!is7z(bytes)) {
     lines.push("✗ 未命中 7z 签名（应为 37 7A BC AF 27 1C）");
     lines.push("提示: 确认输入为 .7z 字节流（hex/base64 编码）。其它归档请用「归档 / 压缩流识别」op。");
-    return lines.join("\n");
+    return {
+      status: "error",
+      error: { code: "SEVENZIP_INVALID_MAGIC", message: "未命中 7z 签名（应为 37 7A BC AF 27 1C）" },
+      text: lines.join("\n"),
+    };
   }
   lines.push("✓ 命中 7z 签名（37 7A BC AF 27 1C）");
   lines.push("");
@@ -635,7 +677,12 @@ async function sevenZipRun(text, p) {
     lines.push("    文件: public/wasm/7zz.js + public/wasm/7zz.wasm");
     lines.push("    来源: npm 包 7z-wasm（emscripten 编译的 7-Zip CLI，MODULARIZE 产物）");
     lines.push("    零外发: 资源随包本地分发，绝不 CDN。");
-    return lines.join("\n");
+    return {
+      status: h.ok ? "ok" : "error",
+      ...(h.ok ? {} : { error: { code: "SEVENZIP_INVALID_HEADER", message: h.error || "Invalid 7z header" } }),
+      text: lines.join("\n"),
+      json: { valid: h.ok, mode, wasmAvailable: false, header: headerJson(h) },
+    };
   }
 
  // ---- wasm 可用：输出 7z CLI 结果 ----
@@ -644,7 +691,12 @@ async function sevenZipRun(text, p) {
   if (!res.ok) {
     lines.push("");
     lines.push("✗ 7z 报告失败（退出码 " + res.code + "）：坏头/截断/密码错误均如实失败，不产出半解文件。");
-    return lines.join("\n");
+    return {
+      status: "error",
+      error: { code: "SEVENZIP_FAILED", message: `7z 执行失败（退出码 ${res.code}）` },
+      text: lines.join("\n"),
+      json: { valid: h.ok, mode, wasmAvailable: true, exitCode: res.code, header: headerJson(h) },
+    };
   }
   if (mode === "extract") {
     lines.push("");
@@ -666,9 +718,31 @@ async function sevenZipRun(text, p) {
       }
     });
     if (res.files.length > 3) lines.push("\n（其余 " + (res.files.length - 3) + " 个省略预览，全部可在下方下载）");
-    return { text: lines.join("\n"), files: outFiles };
+    return {
+      status: "ok",
+      text: lines.join("\n"),
+      files: outFiles,
+      json: {
+        valid: h.ok,
+        mode: "extract",
+        wasmAvailable: true,
+        header: headerJson(h),
+        fileCount: outFiles.length,
+        entries: outFiles.map((f, i) => ({ index: i + 1, name: f.name, mime: f.mime, size: f.bytes.length })),
+      },
+    };
   }
-  return lines.join("\n");
+  return {
+    status: h.ok ? "ok" : "error",
+    ...(h.ok ? {} : { error: { code: "SEVENZIP_INVALID_HEADER", message: h.error || "Invalid 7z header" } }),
+    text: lines.join("\n"),
+    json: { valid: h.ok, mode: "list", wasmAvailable: true, header: headerJson(h), stdout: res.stdout || "" },
+  };
+}
+
+async function sevenZipRun(text, p) {
+  const res = await sevenZipResult(text, p);
+  return res.files ? { text: res.text, files: res.files } : res.text;
 }
 
 // ============================================================
@@ -697,6 +771,11 @@ const INPUT_ENC_PARAM = {
 
 register({
   id: "sevenZipExtract",
+  outputPorts: { version: 1, ports: [
+    { key: "summary", source: "json", format: "json", labelKey: "ui.output.summary" },
+    { key: "entries", source: "json", path: ["entries"], format: "json", optional: true, labelKey: "ui.output.entries" },
+    { key: "status", source: "status", format: "text", labelKey: "ui.output.status" },
+  ] },
   metadataVersion: 1,
   actionKind: "analyze",
   actionVerbs: {"run":"inspect"},
@@ -717,7 +796,7 @@ register({
     },
     { sensitive: true, key: "password", label: "密码（可空）", type: "password", default: "", placeholder: "加密档案填密码" },
   ],
-  run: sevenZipRun,
+  run: sevenZipResult,
   detect: sevenZipDetect,
   acceptsBytes: true,
 });

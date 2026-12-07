@@ -726,7 +726,7 @@ register({
   metadataVersion: 1,
   actionKind: "transform",
   actionVerbs: { run: "calculate" },
-  tags: ["domain:math", "math:linear-algebra", "data:structured"],
+  tags: ["domain:mathematics", "math:linear-algebra", "data:structured"],
   cat: "radix",
   name: "矩阵模运算 / 线性代数计算",
   desc: "高精度 BigInt 矩阵计算：支持模算术 Z/mZ（含合数模 SL_n(Z) 消元）、精确整数 Z（Bareiss）与二元域 GF(2) 上的乘/加/减/行列式/求逆/RREF/转置/快速幂。",

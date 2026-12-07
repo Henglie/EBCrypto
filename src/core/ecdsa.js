@@ -42,6 +42,7 @@ import { NAMED_CURVES } from "./namedCurveData.js";
 import { BRAINPOOL_PROTOCOL_CURVES, BRAINPOOL_PROTOCOL_OIDS, BRAINPOOL_PROTOCOL_OPTIONS, BRAINPOOL_PROTOCOL_IDS } from "./brainpoolProtocolCatalog.js";
 import { EXTENDED_CURVES } from "./extendedCurveData.js";
 import { HISTORICAL_CURVES } from "./historicalCurveData.js";
+import { RESEARCH_CURVES } from "./researchCurveData.js";
 import { namedCurve, namedCurveRun } from "./curveArithmetic.js";
 import { fourQRun } from "./fourQArithmetic.js";
 import { Field } from "./lib/noble/abstract/modular.js";
@@ -122,7 +123,10 @@ const POINT_CURVE_OPTIONS = [
     .map(curve => ({ value: curve.id, label: `${curve.id}${curve.model === 'binary' ? ' · GF(2^' + curve.m + ')' : ''}` })),
   ...EXTENDED_CURVES.map(curve => ({ value: curve.id, label: `${curve.id} · ${curve.model}` })),
   ...HISTORICAL_CURVES.map(curve => ({ value: curve.id, label: `${curve.id} · ${curve.model}` })),
+  ...RESEARCH_CURVES.map(curve => ({ value: curve.id, label: `${curve.id} · ${curve.model}` })),
   { value: "FourQ", label: "FourQ · Edwards over Fp2" },
+  { value: "jq255s", label: "jq255s · prime-order group" },
+  { value: "jq255e", label: "jq255e · prime-order group" },
   { value: "ristretto255", label: "ristretto255 · RFC 9496 group" },
   { value: "decaf448", label: "decaf448 · RFC 9496 group" },
   { value: "custom", label: "自定义 p/a/b/Gx/Gy/n", labelKey: "op.eccCalc.curve.custom" },
@@ -1040,6 +1044,7 @@ function ecdsaSigConvertRun(text, p = {}) {
 // op 5 · eccCalc（cat: modern）
 // ============================================================
 function eccCalcRun(_text, p = {}) {
+  if (p.curve === 'jq255s' || p.curve === 'jq255e') return import('./jq255Arithmetic.js').then(module => module.jq255Run(_text, p));
   if (p.curve === 'ristretto255' || p.curve === 'decaf448') return import('./primeGroupArithmetic.js').then(module => module.groupRun(_text, p));
   if (p.curve === 'FourQ') return fourQRun(_text, p);
   if (!POINT_CURVE_BY_ID.has(p.curve) && (BRAINPOOL_PROTOCOL_IDS.includes(p.curve) || !Object.hasOwn(CURVES, p.curve)) && namedCurve(p.curve)) return namedCurveRun(_text, p);
@@ -1251,7 +1256,7 @@ register({
   tags: ["domain:cryptography","math:number-theory","data:text"],
   cat: "asym",
   name: "ECC 点运算",
-  desc: "椭圆曲线点加、点减、标量乘和倍点：135个具名参数/坐标模型、ristretto255/decaf448群及自定义素数域。各模型输入格式见科普；点运算不自动扩展签名、协商或配对协议。",
+  desc: "椭圆曲线点加、点减、标量乘和倍点：具名参数与坐标模型、ristretto255/decaf448及jq255s/jq255e素数阶群、自定义素数域。各模型输入格式见科普；点运算不自动扩展签名、协商或配对协议。",
   params: [
     { key: "op", label: "运算", type: "select", default: "add", options: [
       { value: "add", label: "点加 P+Q" },

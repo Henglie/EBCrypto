@@ -57,7 +57,7 @@ import { operationActionLabelKey } from "./core/operationMetadata.js";
 import { attachOpWorkbench } from "./ui/opWorkbench.js";
 import { disposeSpecialWorkbenches } from "./ui/specialWorkbench.js";
 import { attachFieldTools } from "./ui/fieldTools.js";
-import { operationFieldInvocation, fieldFileImport } from "./core/objectInputContract.js";
+import { activeFieldsForDirection, operationFieldInvocation, fieldFileImport } from "./core/objectInputContract.js";
 import { ioParameterViewOwned } from "./core/ioPresentation.js";
 import { createOpFeedback } from "./ui/opFeedback.js";
 import { showToast, runControlAction } from './ui/controlFeedback.js';
@@ -84,6 +84,7 @@ import { RAND_MODES, warmupServer } from "./core/randSource.js";
 import { resolveDecodeConfig, loadLastConfig, saveLastConfig } from "./core/decodeProfile.js"; // 解码强度档 → op 白名单 + 预算
 import { normalizeAudioPreviewMinutes, readFileAudioPreviewMinutes, fmtAudioPreviewMinutes } from "./core/audioPreview.js"; // 音频仅分析前 N 分钟（解码强度·文件页编辑）
 import { isExplicitRunOp, explicitRunHint, isLazyRunOp, lazyRunHint, manualRunHint } from "./core/explicitRun.js"; // 重运算 op 显式触发白名单 + 图像惰执行清单
+import { productExecutionStatus, productWarnings } from "./core/productStatus.js";
 import { runOpOffThread, cancelOpRun, opRunBusy } from "./core/opRunClient.js"; // 重 op 独立线程执行（可取消/超时）
 import { setLimitMessageBuilder, withLimitContext } from "./core/limitGuard.js";
 import { openDecodeStrength } from "./ui/decodeStrength.js"; // 「解码强度」弹窗（5 档滑块 + 参与算法多选 + 命名方案）
@@ -404,8 +405,13 @@ function exportTextAsFile(text, fname) {
  */
 function fieldInvocation(op, values, params, areas = []) {
   if (op.fieldsMode !== "slots") return { text: values.join(op.fieldsJoin ?? "\n"), params };
+  const direction = op.run ? "run" : state.dir;
   const next = { ...params, fields: {} };
   op.fields.forEach((f, i) => {
+    if (Array.isArray(f.directions) && !f.directions.includes(direction)) {
+      if (f.mirrorParam) delete next[f.mirrorParam];
+      return;
+    }
     if (f.mode && f.mode !== params.mode) return;
     // 字段框里是载入的二进制文件时，交真字节（框内 hex 只是显示）。
     const raw = areas[i] && areas[i]._rawBytes;
@@ -417,7 +423,6 @@ function fieldInvocation(op, values, params, areas = []) {
     if (f.mirrorParam) { state.params[f.mirrorParam] = values[i]; delete next[f.mirrorParam]; }
   });
   const fields = next.fields; delete next.fields;
-  const direction = op.run ? "run" : state.dir;
   const call = operationFieldInvocation(op, fields, next, direction);
   return { text: call.input, params: call.params };
 }
@@ -4180,6 +4185,7 @@ function renderOp(inputEditorModule = null) {
   const op = getOp(state.opId);
   const editorModulePath = {
     'game-grid': './ui/gameInputEditor.js',
+    'feedback-history': './ui/gameInputEditor.js',
     'symbol-keyboard': './ui/operationSymbolInput.js',
   }[op?.inputEditor?.kind];
   if (editorModulePath && !inputEditorModule) {
@@ -4191,7 +4197,14 @@ function renderOp(inputEditorModule = null) {
     });
   }
   if (!op) return renderHome();
-  if (op.referenceOnly) return renderReferenceTable($ws, op);
+  if (op.referenceOnly) {
+    renderReferenceTable($ws, op);
+    const referenceEducation = el("div", { class: "reference-education" });
+    $ws.append(referenceEducation);
+    const generation = _wsRenderGeneration;
+    eduCardController.mountDeferred(referenceEducation, op.id, { immediate: true, isCurrent: () => state.view === "op" && state.opId === op.id && _wsRenderGeneration === generation });
+    return;
+  }
   if (op.id === "cryptoTryAll") return renderCryptoTryAll(op);
 
   const versionBits = [
@@ -4372,7 +4385,10 @@ function renderOp(inputEditorModule = null) {
     if (hasFields) {
       for (const field of fieldAreas) {
         const m = field.dataset.fieldMode;
-        if (m) field.hidden = m !== state.params.mode;
+        const dirs = field.dataset.fieldDirections ? field.dataset.fieldDirections.split(",") : null;
+        const modeHidden = Boolean(m && m !== state.params.mode);
+        const dirHidden = Boolean(dirs && !dirs.includes(state.dir));
+        if (m || dirs) field.hidden = modeHidden || dirHidden;
       }
     }
     inputCodingMount.hidden = !showInput || hasFields;
@@ -4490,7 +4506,13 @@ function renderOp(inputEditorModule = null) {
           attachFieldTools(ta, label, { getEpoch: () => JSON.stringify([workspaceDrafts.epoch, state.dir, state.params.mode]), acceptsBytes: Array.isArray(f.accepts) && f.accepts.includes("bytes"), getFileImport: () => fieldFileImport(f, state.params, op) })),
         ta,
       );
-      if (f.mode) { field.dataset.fieldMode = f.mode; field.hidden = f.mode !== state.params.mode; }
+      if (f.mode) field.dataset.fieldMode = f.mode;
+      if (Array.isArray(f.directions)) field.dataset.fieldDirections = f.directions.join(",");
+      if (f.mode || Array.isArray(f.directions)) {
+        const modeHidden = Boolean(f.mode && f.mode !== state.params.mode);
+        const dirHidden = Boolean(Array.isArray(f.directions) && !f.directions.includes(state.dir));
+        field.hidden = modeHidden || dirHidden;
+      }
       fieldAreas.push(field);
     }
   }
@@ -4565,7 +4587,7 @@ function renderOp(inputEditorModule = null) {
         if (out && typeof out === "object") { outText = out.text != null ? out.text : ""; outFiles = "files" in out ? productFileEntries(out) : null; }
         rememberOpOutput(op.id, out, outText, outFiles, runParams);
         applyOpOutput(_lastOpOutput);
-        outArea.__opFeedback?.set("success");
+        outArea.__opFeedback?.set(productExecutionStatus(out).status === "ok" ? "success" : "error");
       } catch (e) {
         if (seq !== _convSeq || !outArea.isConnected) return;
         _lastOpOutput = null;
@@ -4851,6 +4873,7 @@ function renderOp(inputEditorModule = null) {
     ),
   );
   data.append(io);
+  const historyEditor = inputEditorModule?.attachFeedbackHistoryEditor?.({ container: inputBody, input: inArea, op, onRun: () => runAct.click(), onEdit: () => { invalidateFileBytes(inArea); workspaceDrafts.save(); }, locale: getLocale() });
   const gameEditor = inputEditorModule?.mountGameInputEditor?.({
     container: inputBody, op, fieldAreas, getParams: () => state.params,
     onParamsChange: patch => { Object.assign(state.params, patch); },
@@ -4940,7 +4963,7 @@ function renderOp(inputEditorModule = null) {
   const stopWorkbench = attachOpWorkbench(workbench);
   const family = config.querySelector(".fam-seg");
   if (family && !mountedFamily.dispose) mountedFamily.dispose = attachFamilyOverflow(family, { moreLabel: t("ui.workbench.moreAlgorithms"), ariaLabel: family.getAttribute("aria-label") });
-  disposeOpWorkbench = () => { symbolInput?.destroy(); gameEditor?.dispose(); feedback.dispose(); stopWorkbench(); };
+  disposeOpWorkbench = () => { symbolInput?.destroy(); historyEditor?.dispose(); gameEditor?.dispose(); feedback.dispose(); stopWorkbench(); };
   if (family && mountedFamily.restoreFocus) {
     mountedFamily.restoreFocus = false;
     requestAnimationFrame(() => {
@@ -5122,6 +5145,11 @@ function updateDirSeg() {
   for (const control of document.querySelectorAll("#opConfig [data-op-direction]")) {
     control.hidden = control.dataset.opDirection !== state.dir;
   }
+  for (const field of document.querySelectorAll("#workspace [data-field-directions]")) {
+    const dirs = field.dataset.fieldDirections.split(",");
+    const modeHidden = Boolean(field.dataset.fieldMode && field.dataset.fieldMode !== state.params.mode);
+    field.hidden = !dirs.includes(state.dir) || modeHidden;
+  }
   // The shared segmented controller observes selection and updates its indicator.
 }
 
@@ -5133,6 +5161,7 @@ function operationLabel(op, direction, params, fallback) {
 function updateOperationLabels() {
   if (state.view !== 'op') return;
   const op = getOp(state.opId); if (!op) return;
+  for (const id of ['ioIn', 'ioOut']) document.getElementById(id)?.__ioCoding?.refresh();
   document.getElementById('ioIn')?.__symbolInput?.refresh();
   updateOperationTags(document.querySelector('[data-op-tags]'), op, state.params);
   const buttons = document.querySelectorAll('#dirSeg > button');
@@ -5253,7 +5282,10 @@ function renderParam(op, d) {
       state.params[d.key] = current;
       document.querySelectorAll('#workspace [data-conditional-param]').forEach(box => box.__updateVisibility?.());
       if (d.key === "mode") {
-        for (const field of document.querySelectorAll("#workspace [data-field-mode]")) field.hidden = field.dataset.fieldMode !== current;
+        for (const field of document.querySelectorAll("#workspace [data-field-mode]")) {
+          const dirs = field.dataset.fieldDirections ? field.dataset.fieldDirections.split(",") : null;
+          field.hidden = field.dataset.fieldMode !== current || Boolean(dirs && !dirs.includes(state.dir));
+        }
         for (const box of document.querySelectorAll("#workspace [data-param-mode]")) box.hidden = !String(box.dataset.paramMode).split(",").includes(current);
       }
       convert("param");
@@ -5268,7 +5300,8 @@ function renderParam(op, d) {
       document.querySelectorAll('#workspace [data-conditional-param]').forEach(box => box.__updateVisibility?.());
       if (d.key === "mode") {
         for (const field of document.querySelectorAll("#workspace [data-field-mode]")) {
-          field.hidden = field.dataset.fieldMode !== sel.value;
+          const dirs = field.dataset.fieldDirections ? field.dataset.fieldDirections.split(",") : null;
+          field.hidden = field.dataset.fieldMode !== sel.value || Boolean(dirs && !dirs.includes(state.dir));
         }
         for (const box of document.querySelectorAll("#workspace [data-param-mode]")) {
           box.hidden = !String(box.dataset.paramMode).split(",").includes(sel.value);
@@ -5509,7 +5542,7 @@ function applyOpOutput(entry) {
   if (ctl) {
     const formatted = ctl.formatOutput(entry.value, { params: entry.params, op: getOp(entry.opId) });
     displayText = formatted.text;
-    if (formatted.warnings && formatted.warnings.length) ctl.reportWarnings(formatted.warnings);
+    ctl.reportWarnings([...(formatted.warnings || []), ...productWarnings(entry.value)]);
   } else {
     displayText = entry.outText;
   }
@@ -5519,9 +5552,10 @@ function applyOpOutput(entry) {
   outArea.__maskedText = masked.masked ? masked.text : null;
   outArea.__fullText = masked.masked ? displayText : null;
   outArea.value = masked.text;
-  outArea.style.color = "";
-  outArea.classList.remove("error");
-  outArea.__syncFormatRecovery?.("");
+  const productState = productExecutionStatus(entry.value);
+  outArea.style.color = productState.status === "ok" ? "" : "var(--error)";
+  outArea.classList.toggle("error", productState.status !== "ok");
+  outArea.__syncFormatRecovery?.(productState.error?.message || "");
   const mediaBox = document.getElementById("ioOutMedia");
   // 掩码后的文本已把 >128KB 的 data URL 换成提示 + 文件产物，避免媒体区重复下载按钮；
   // 未掩码时保持原行为（优先用 outText，兼容非文本视图）。
@@ -5609,6 +5643,8 @@ async function convert(src) {
   const ioViewIsText = ioEffectiveView === "text";
   let text;
   let fieldValues = null;
+  try { inArea?.__feedbackHistory?.prepare(); }
+  catch (error) { outArea.value = error.message; outArea.classList.add("error"); outArea.__opFeedback?.set("error"); return; }
   const gameEditor = document.querySelector("#workspace .io-input-body")?.__gameInputEditor;
   if (gameEditor) {
     try { gameEditor.prepare(); }
@@ -5616,8 +5652,13 @@ async function convert(src) {
   }
   if (hasFields) {
     const vals = op.fields.map((f) => (document.getElementById("fld_" + f.key)?.value ?? ""));
+    const activeFields = activeFieldsForDirection(op, operationDir);
+    const activeEmpty = activeFields.every((f) => {
+      const area = document.getElementById("fld_" + f.key);
+      return (!area || !area._rawBytes) && (area?.value ?? "") === "";
+    });
  // 全空则清空输出（等价单框空输入）
-    if (vals.every((v) => v === "") && (op.encode || op.decode)) { outArea.value = ""; outArea.__opFeedback?.set("idle"); renderOutMedia(document.getElementById("ioOutMedia"), ""); return; }
+    if (activeEmpty && (op.encode || op.decode)) { outArea.value = ""; outArea.__opFeedback?.set("idle"); renderOutMedia(document.getElementById("ioOutMedia"), ""); return; }
  // 修复：run 单向 op（keygen 类无输入）空输入是合法调用，不放行会被上面的清空分支吞掉。
     fieldValues = vals;
     text = op.fieldsMode === "slots" ? "" : vals.join(op.fieldsJoin ?? "\n");
@@ -5728,7 +5769,7 @@ async function convert(src) {
     }
     rememberOpOutput(op.id, out, outText, outFiles, callParams);
     applyOpOutput(_lastOpOutput);
-    outArea.__opFeedback?.set("success");
+    outArea.__opFeedback?.set(productExecutionStatus(out).status === "ok" ? "success" : "error");
     outArea.__syncB64StegHint?.(op.id === "base64" && state.dir === "decode" ? text : "");
   } catch (e) {
     if (seq !== _convSeq || !outArea.isConnected) return;

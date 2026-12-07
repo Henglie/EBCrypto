@@ -306,7 +306,7 @@ register({
 register({
   id: "jwtNone", family: "jwt", familyLabel: "none", cat: "modern", name: "JWT None 攻击", desc: "alg:none 无签名 JWT 构造 / 攻击检测",
   metadataVersion: 1, actionKind: 'signature', actionVerbs: { encode: 'construct', decode: 'inspect' },
-  tags: ['data:token', 'scope:unsigned'],
+  tags: ['domain:cryptography', 'data:token', 'scope:unsigned'],
   encode: jwtNoneEncode, decode: jwtNoneDecode,
   detect: (t) => {
     const parts = String(t).trim().split(".");

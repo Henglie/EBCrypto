@@ -58,6 +58,29 @@ function slot(kind, value, info, files) {
   return { kind: 'text', value, encoding: info.encoding ?? 'utf8' };
 }
 
+function fieldDirections(field) {
+  const desc = Object.getOwnPropertyDescriptor(field, 'directions');
+  if (!desc) {
+    if ('directions' in field) fail('INPUT_FIELD_DIRECTION', 'Field directions must be an own data property: ' + field.key);
+    return null;
+  }
+  if (!own(desc, 'value') || !desc.enumerable) fail('INPUT_FIELD_DIRECTION', 'Field directions must be an enumerable data property: ' + field.key);
+  const dirs = desc.value;
+  if (dirs === undefined) return null;
+  if (!Array.isArray(dirs) || !dirs.length || dirs.some(d => !['encode', 'decode', 'run'].includes(d)) || new Set(dirs).size !== dirs.length) {
+    fail('INPUT_FIELD_DIRECTION', 'Invalid field directions declaration: ' + field.key);
+  }
+  return dirs;
+}
+export function activeFieldsForDirection(op, direction) {
+  if (!op || !Array.isArray(op.fields)) return [];
+  return op.fields.filter(field => {
+    if (!field || typeof field.key !== 'string') return false;
+    const dirs = fieldDirections(field);
+    return !dirs || !direction || dirs.includes(direction);
+  });
+}
+
 /** Missing properties use defaults; explicit empty/false/zero never do. */
 export function normalizeInput(op, request = {}) {
   record(request, 'request');
@@ -85,6 +108,15 @@ export function normalizeInput(op, request = {}) {
   for (const [key, value] of Object.entries(fieldValues)) {
     if (typeof value === 'string') fields[key] = slot('text', value, {}, files);
     else { record(value, 'field'); fields[key] = slot(value.kind, value.value, value, files); }
+  }
+  if (op.fieldsMode === 'slots' && Array.isArray(op.fields)) {
+    const declared = new Map(op.fields.map(field => [field.key, field]));
+    for (const key of Object.keys(fields)) {
+      const descriptor = declared.get(key);
+      if (!descriptor) continue;
+      const dirs = fieldDirections(descriptor);
+      if (dirs && !dirs.includes(direction)) fail('INPUT_FIELD_DIRECTION', `Field ${key} is not allowed for direction: ${direction}`);
+    }
   }
   // This alias is explicit and operation-specific, never guessed from param names.
   if (op.id === 'diffTool' && !own(fields, 'textB') && own(params, 'textB')) fields.textB = slot('text', params.textB, {}, files);
@@ -132,11 +164,37 @@ export function legacyInvocation(op, normalized) {
     for (const key of names) {
       const descriptor = allowed.get(key), value = fields[key];
       if (!descriptor) fail('INPUT_FIELD_UNKNOWN', 'Unknown structured field: ' + key);
+      const dirs = fieldDirections(descriptor);
+      if (dirs && !dirs.includes(normalized.direction)) {
+        fail('INPUT_FIELD_DIRECTION', `Field ${key} is not allowed for direction: ${normalized.direction}`);
+      }
       if (!descriptor.accepts?.includes(value.kind) || (value.kind === 'text' && value.encoding !== 'utf8')) {
         fail('INPUT_FIELD_ADAPTER', 'Unsupported slot type or encoding: ' + key);
       }
       slots[key] = value.kind === 'text' ? { kind: 'text', value: value.value }
         : { kind: 'bytes', value: inputBytes(value.value), name: value.name, mime: value.mime };
+    }
+    if (own(slots, 'carrier')) {
+      if (normalized.inputKind === 'bytes' || text !== '') {
+        fail('INPUT_CONFLICT', 'Field carrier and the primary input cannot both be supplied');
+      }
+      const carrier = slots.carrier;
+      if (carrier.kind === 'bytes') {
+        if (op.acceptsBytes !== true) fail('INPUT_BYTE_ADAPTER', 'Operation has no declared byte-input adapter');
+        p.rawBytes = inputBytes(carrier.value);
+        p.rawFileName = carrier.name;
+        text = bytesToHex(p.rawBytes);
+      } else {
+        text = carrier.value;
+      }
+    }
+    for (const descriptor of op.fields) {
+      if (!descriptor.mirrorParam || !own(slots, descriptor.key)) continue;
+      const mp = descriptor.mirrorParam, slotVal = slots[descriptor.key], paramVal = p[mp];
+      if (paramVal != null && paramVal !== '' && (slotVal.kind !== 'text' || slotVal.value !== paramVal)) {
+        fail('INPUT_CONFLICT', `Field ${descriptor.key} and parameter ${mp} cannot both be supplied`);
+      }
+      if (slotVal.kind === 'text') p[mp] = slotVal.value;
     }
     p.fields = slots;
   } else if (Array.isArray(op.fields) && names.length) {

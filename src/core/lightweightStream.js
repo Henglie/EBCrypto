@@ -672,8 +672,20 @@ function triviumDecode(hex, p) {
   const bytes = TG.decrypt("trivium", keyBits, ivBits, rawBytesOrNull(p, hex) || hexToBytes(hex));
   return encodeOutput(bytes, (p && p.inputEnc) || "utf8");
 }
+const LIGHTWEIGHT_STREAM_PRESENTATION = {
+  version: 1,
+  input: {
+    encode: { owner: "view", defaultView: "text", parameter: "inputEnc", values: { utf8: "text", hex: "hex", base64: "base64" } },
+    decode: { owner: "view", defaultView: "hex" },
+  },
+  output: {
+    decode: { owner: "view", defaultView: "text", parameter: "inputEnc", values: { utf8: "text", hex: "hex", base64: "base64" } },
+  },
+};
+
 register({
   id: "trivium",
+  ioPresentation: LIGHTWEIGHT_STREAM_PRESENTATION,
   metadataVersion: 1,
   actionKind: "cipher",
   actionVerbs: {"encode":"encrypt","decode":"decrypt"},
@@ -705,7 +717,7 @@ function grainV1Decode(hex, p) {
   return encodeOutput(bytes, (p && p.inputEnc) || "utf8");
 }
 register({
-  id: "grainV1", metadataVersion: 1, actionKind: "cipher", actionVerbs: {"encode":"encrypt","decode":"decrypt"}, tags: ["domain:cryptography","purpose:confidentiality","data:bytes"], family: "grain", familyLabel: "grainv1",
+  id: "grainV1", ioPresentation: LIGHTWEIGHT_STREAM_PRESENTATION, metadataVersion: 1, actionKind: "cipher", actionVerbs: {"encode":"encrypt","decode":"decrypt"}, tags: ["domain:cryptography","purpose:confidentiality","data:bytes"], family: "grain", familyLabel: "grainv1",
   acceptsBytes: true,
   cat: "stream",
   name: "Grain v1 流密码",
@@ -742,7 +754,7 @@ function grain128Decode(hex, p) {
   return encodeOutput(plaintext, (p && p.inputEnc) || "utf8");
 }
 register({
-  id: "grain128aead", metadataVersion: 1, actionKind: "cipher", actionVerbs: {"encode":"encrypt","decode":"decrypt"}, tags: ["domain:cryptography","purpose:confidentiality","purpose:authenticity","data:bytes"], family: "grain", familyLabel: "grain128aead",
+  id: "grain128aead", ioPresentation: LIGHTWEIGHT_STREAM_PRESENTATION, metadataVersion: 1, actionKind: "cipher", actionVerbs: {"encode":"encrypt","decode":"decrypt"}, tags: ["domain:cryptography","purpose:confidentiality","purpose:authenticity","data:bytes"], family: "grain", familyLabel: "grain128aead",
   acceptsBytes: true,
   cat: "stream",
   name: "Grain-128AEAD 认证加密",

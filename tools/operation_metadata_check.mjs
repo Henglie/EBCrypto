@@ -6,6 +6,7 @@ import { OPS, CATEGORIES } from '../src/core/registry.js';
 import { getCryptoTraits } from '../src/core/cryptoTraits.js';
 import { CORE_OP_STUBS } from '../src/core/lazyTables.generated.js';
 import { operationMetadata, operationMetadataDeclaration, operationTags, validateOperationMetadata } from '../src/core/operationMetadata.js';
+import { operationOutputDeclaration } from '../src/core/operationOutputs.js';
 const stubs = new Map(CORE_OP_STUBS.map(stub => [stub.id, stub]));
 let declared = 0;
 for (const op of OPS) {
@@ -13,6 +14,7 @@ for (const op of OPS) {
   const metadata = operationMetadata(op);
   if (metadata.status === 'declared') declared++;
   const stub = stubs.get(op.id); assert(stub, `Missing lazy stub: ${op.id}`);
+  assert.deepEqual(stub.outputPorts || null, operationOutputDeclaration(op) && JSON.parse(JSON.stringify(operationOutputDeclaration(op))), `Lazy output declaration differs: ${op.id}`);
   const classification = { id:stub.id,cat:stub.cat,family:stub.family || undefined,...(stub.cryptoTags ? {cryptoTags:stub.cryptoTags}:{}),__stub:true,
     ...stub.operationMetadata,...getCryptoTraits(stub.id),availableDirections:stub.availableDirections || [],params:stub.actionParams || [] };
   assert.deepEqual(operationTags(classification), operationTags(op), `Lazy classification differs: ${op.id}`);

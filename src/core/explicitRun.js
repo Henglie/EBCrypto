@@ -57,7 +57,7 @@ export const EXPLICIT_RUN_OPS = [
   "bombe", "multipleBombe", "colossus",
   "lzma", "tar", "ocr",
   // PGP 全家：涉及私钥/口令且耗时，禁止边输边跑
-  "pgpGenKeyPair", "pgpEncrypt", "pgpDecrypt", "pgpSign", "pgpVerify",
+  "pgpGenKeyPair", "pgp", "pgpEncrypt", "pgpDecrypt", "pgpSign", "pgpVerify",
   "pgpEncryptAndSign", "pgpDecryptAndVerify", "pgpParseKey",
   // 作者已标注 noAuto 的重 op（工具页同样要显式触发）
   "qrFormatBrute", "xiangyue", "xiangyueEnc", "adsTool",

@@ -59,6 +59,7 @@ export const special = {
   loadSymbolCatalog: () => import("../core/symbolInputCatalog.js"),
   loadSymbolAdapter: () => import("../core/symbolInputAdapter.js"),
   loadGameContract: () => import("../core/gameInputContract.js"),
+  loadBullsHistory: () => import("../core/bullsCowsHistory.js"),
   loadLocalTokenizer: () => import("../core/localTokenizerClient.js"),
   loadLocalToolCatalog: () => import("../core/localToolCatalog.js"),
   loadExeBridge: () => import("../core/exebridge.js"),
@@ -84,6 +85,7 @@ export const recipe = {
 export const extraPlugins = {
   loadHost: () => import("../plugin/pluginHost.js"),
   loadMcpBridge: () => import("../plugin/mcpBridge.js"),
+  loadMcpRuntime: () => import("../core/mcpRuntimeClient.js"),
   loadOfflinePacks: () => import("../core/offlinePacks.js"),
 };
 

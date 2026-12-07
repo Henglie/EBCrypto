@@ -1,7 +1,8 @@
 /*
  * outguess.js — OutGuess 0.4 隐写双向（单线程 WASM + 模块 Worker）
  *
- * 内核 = outguess 0.4（固定提交 24810e14）编译的单线程 WASM，上游算法源码零改动；
+ * 内核 = outguess 0.4（固定提交 24810e14）编译的单线程 WASM，附 3 处边界安全补丁
+ * （steg_embedchunk 缺位返回 0、steg_embed 尾余拒绝、steg_retrbyte 越界检查，零协议改动）；
  * 引擎、胶水与许可原文（BSD-4-Clause 强制署名 + IJG 通知）在 public/wasm/outguess/。
  *
  * 契约要点（原生 + WASM 四路对拍实测）：
@@ -27,7 +28,7 @@ function _decodeUtf8Fatal(bytes) {
 
 // 懒加载 worker 不在 sw-assets REV 清单内，运行时 cache-first 会供旧缓存——
 // URL 带击穿参数（worker 内容变更时必须 bump 此 token），强制绕开旧缓存。
-const WORKER_URL = new URL("../../public/wasm/outguess/outguess.worker.js?v=20260927b", import.meta.url).href;
+const WORKER_URL = new URL("../../public/wasm/outguess/outguess.worker.js?v=20261207a", import.meta.url).href;
 const JOB_TIMEOUT_MS = 120000;
 const BS = String.fromCharCode(92);
 const RE_WS = new RegExp(BS + "s+", "g");
@@ -199,6 +200,10 @@ async function ogDecode(text, p = {}) {
 
 register({
   id: "outguess",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: { encode: "encrypt", decode: "decrypt" },
+  tags: ["domain:steganography", "purpose:confidentiality", "data:image"],
   cat: "stegoFile",
   name: "OutGuess 隐写（双向）",
   desc:

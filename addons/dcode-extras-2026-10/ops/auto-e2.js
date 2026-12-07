@@ -1974,24 +1974,24 @@ export const OPS = OPS_CORE.concat(OPS_MATRIX, OPS_MATH2, OPS_EXTRA);
 
 // Operation semantic metadata declarations (v1, metadata only).
 const __opSemantics = Object.freeze({
-  "e2-bernoulli": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:mathematics","purpose:calculation","math:numbertheory"]},
+  "e2-bernoulli": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:mathematics","purpose:calculation","math:number-theory"]},
   "e2-cmatconj": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:mathematics","purpose:calculation","math:matrix"]},
-  "e2-eulerian": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:mathematics","purpose:calculation","math:numbertheory"]},
+  "e2-eulerian": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:mathematics","purpose:calculation","math:number-theory"]},
   "e2-fillapix": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:analysis"]},
   "e2-graphalgo": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:mathematics","purpose:calculation","math:graph"]},
   "e2-hermite": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:mathematics","purpose:calculation","math:matrix"]},
   "e2-invlaplace": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:mathematics","purpose:calculation","math:series"]},
   "e2-matrixexp": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:mathematics","purpose:calculation","math:matrix"]},
-  "e2-negafib": {"metadataVersion":1,"actionKind":"codec","actionVerbs":{"run":"encode"},"tags":["domain:mathematics","purpose:transformation","math:numbertheory"],"actionModes":[{"when":{"mode":"encode"},"verbs":{"run":"encode"}},{"when":{"mode":"decode"},"verbs":{"run":"decode"}}]},
+  "e2-negafib": {"metadataVersion":1,"actionKind":"codec","actionVerbs":{"run":"encode"},"tags":["domain:mathematics","purpose:transformation","math:number-theory"],"actionModes":[{"when":{"mode":"encode"},"verbs":{"run":"encode"}},{"when":{"mode":"decode"},"verbs":{"run":"decode"}}]},
   "e2-ode": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:mathematics","purpose:calculation","math:numerical"]},
   "e2-quaternion": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:mathematics","purpose:calculation","math:algebra"]},
   "e2-schur": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:mathematics","purpose:calculation","math:matrix"]},
   "e2-shapes": {"metadataVersion":1,"actionKind":"identify","actionVerbs":{"run":"identify"},"tags":["domain:mathematics","purpose:identification","math:geometry"]},
-  "e2-stirling1": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:mathematics","purpose:calculation","math:numbertheory"]},
+  "e2-stirling1": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:mathematics","purpose:calculation","math:number-theory"]},
   "e2-sudoku-regions": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:analysis"]},
   "e2-taylor": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:mathematics","purpose:calculation","math:series"]},
   "e2-trigonal": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:mathematics","purpose:calculation","math:matrix"]},
-  "e2-ulam": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:mathematics","purpose:calculation","math:numbertheory"]},
+  "e2-ulam": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:mathematics","purpose:calculation","math:number-theory"]},
   "e2-wheeling": {"metadataVersion":1,"actionKind":"generate","actionVerbs":{"run":"construct"},"tags":["domain:mathematics","purpose:generation","math:combinatorics"]},
 });
 for (const __op of OPS) {
@@ -2013,7 +2013,7 @@ for (const __op of OPS) {
       "tags": [
         "domain:mathematics",
         "purpose:identification",
-        "math:numbertheory"
+        "math:number-theory"
       ]
     }
   };

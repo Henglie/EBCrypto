@@ -431,117 +431,84 @@ export function openTargetRegexDialog(onChange) {
 
 /* ============ 4. Multi-File / Folder Batch Dialog (mirrors src/ui/batchPanel.js) ============ */
 export function openMultiFileBatchDialog({ opId = null, dir = "decode", params = {} } = {}) {
-  const title = opId
-    ? L(`多文件批处理 · ${engine.opName(engine.getOp(opId) || { id: opId, name: opId })}`, `Multi-File Batch · ${opId}`)
-    : L("多文件批处理 · 首页自动识别", "Multi-File Batch · Auto Decode");
-
+  const title = opId ? L("多文件批处理 · " + engine.opName(engine.getOp(opId) || { id: opId, name: opId }), "Multi-File Batch · " + opId)
+    : L("多文件批处理", "Multi-File Batch");
   openModal(title, (body, close) => {
-    let selectedFiles = [];
-    let cancelToken = null;
-    let lastResults = [];
-
+    let selectedFiles = [], cancelToken = null, lastResults = [], busy = false;
+    const runner = engine.batch.createFileBatchRunner({ concurrency: 1, timeoutMs: 60000 });
     const fileInp = el("input", { type: "file", multiple: true });
     const dirInp = el("input", { type: "file", multiple: true, webkitdirectory: true });
-    const infoOut = el("p", null, L("请选择最多 500 个文件或整个文件夹。", "Select up to 500 files or a folder."));
+    const infoOut = el("p", null, L("选择文件或文件夹；每项保留全部产物与处理状态。", "Select files or a folder; every artifact and execution status is retained."));
     const progEl = el("progress", { value: "0", max: "100", style: { width: "100%" } });
     const tableWrap = el("div", { class: "min-table-wrap" });
-
-    const setFiles = (fileList) => {
-      selectedFiles = Array.from(fileList || []).slice(0, 500);
-      infoOut.textContent = L(`已选 ${selectedFiles.length} 个文件（总计 ${formatBytes(selectedFiles.reduce((s, f) => s + f.size, 0))}）`, `${selectedFiles.length} files selected (${formatBytes(selectedFiles.reduce((s, f) => s + f.size, 0))})`);
+    const setFiles = list => {
+      if (busy) return;
+      selectedFiles = Array.from(list || []);
+      infoOut.textContent = L("已选 " + selectedFiles.length + " 个文件", selectedFiles.length + " files selected");
     };
     fileInp.addEventListener("change", () => setFiles(fileInp.files));
     dirInp.addEventListener("change", () => setFiles(dirInp.files));
-
     const runBtn = el("button", { type: "button" }, L("开始批量处理", "Run Batch"));
     const cancelBtn = el("button", { type: "button", disabled: true }, L("停止", "Cancel"));
     const zipBtn = el("button", { type: "button", disabled: true }, L("打包下载 ZIP", "Download ZIP"));
-
-    runBtn.addEventListener("click", async () => {
-      if (!selectedFiles.length) return;
-      runBtn.disabled = true;
-      cancelBtn.disabled = false;
-      zipBtn.disabled = true;
-      cancelToken = engine.batch.makeCancelToken();
-      lastResults = [];
-      progEl.max = selectedFiles.length;
-      progEl.value = 0;
-
+    function stop() { cancelToken?.cancel(L("用户取消", "Cancelled")); runner.cancel(); }
+    function renderRows() {
       const tbody = el("tbody");
-      tableWrap.replaceChildren(
-        el("table", null,
-          el("thead", null, el("tr", null, el("th", null, L("文件", "File")), el("th", null, L("状态", "Status")), el("th", null, L("结果预览", "Preview")))),
-          tbody,
-        ),
-      );
-
-      for (let i = 0; i < selectedFiles.length; i++) {
-        if (cancelToken.cancelled) break;
-        const f = selectedFiles[i];
-        const rawBytes = new Uint8Array(await f.arrayBuffer());
-        let ok = false;
-        let outText = "";
-        let outBytes = null;
-        try {
-          if (opId) {
-            const res = await engine.executeOp(opId, { dir, rawBytes, input: new TextDecoder("utf-8", { fatal: false }).decode(rawBytes), fileName: f.name, fileMime: f.type, params });
-            ok = res.ok;
-            outText = res.ok ? res.text : res.error;
-            if (res.files?.length === 1) outBytes = res.files[0].bytes;
-          } else {
-            const text = new TextDecoder("utf-8", { fatal: false }).decode(rawBytes);
-            const hits = await engine.smart.magicDecode(text, { maxDepth: 3 });
-            ok = true;
-            outText = hits && hits.length ? `${hits[0].path?.join(" -> ") || "hit"}: ${String(hits[0].text || "").slice(0, 180)}` : L("未自动命中", "No auto hit");
-          }
-        } catch (e) {
-          ok = false;
-          outText = String(e?.message || e);
+      tableWrap.replaceChildren(el("table", null,
+        el("thead", null, el("tr", null, ...[L("文件", "File"), L("状态", "Status"), L("结果预览", "Preview"), L("下载", "Download")].map(label => el("th", null, label)))), tbody));
+      for (const row of lastResults) {
+        const product = row.out || { status: row.status || 'error', text: '', files: [], error: { code: row.errorCode || 'BATCH_ERROR', message: row.error || '' } };
+        const downloads = el("div", { class: "min-row" });
+        for (const artifact of engine.batch.fileBatchArtifacts([{ ...row, out: product }])) {
+          const name = artifact.name.split("/").pop();
+          downloads.append(el("button", { type: "button", "data-batch-artifact": artifact.kind,
+            onclick: () => downloadBytes(artifact.bytes, name, artifact.mime) }, name));
         }
-        lastResults.push({ name: f.name, ok, text: outText, bytes: outBytes });
-        tbody.append(
-          el("tr", null,
-            el("td", null, f.webkitRelativePath || f.name),
-            el("td", null, ok ? "OK" : "ERR"),
-            el("td", null, el("code", null, String(outText || "").slice(0, 200))),
-          ),
-        );
-        progEl.value = i + 1;
+        tbody.append(el("tr", null, el("td", null, row.name), el("td", null, row.status || (row.ok ? 'ok' : 'error')),
+          el("td", null, el("pre", null, (product.text || row.error || '').slice(0,300))), el("td", null, downloads)));
       }
-
-      runBtn.disabled = false;
-      cancelBtn.disabled = true;
-      zipBtn.disabled = lastResults.length === 0;
-      infoOut.textContent = L(`批处理完成：${lastResults.filter((r) => r.ok).length}/${lastResults.length} 成功`, `Finished: ${lastResults.filter((r) => r.ok).length}/${lastResults.length} succeeded`);
+    }
+    runBtn.addEventListener("click", async () => {
+      if (!selectedFiles.length || busy) return;
+      busy = true; runBtn.disabled = fileInp.disabled = dirInp.disabled = true;
+      cancelBtn.disabled = false; zipBtn.disabled = true;
+      cancelToken = engine.batch.makeCancelToken(); lastResults = []; progEl.value = 0;
+      const plan = engine.batch.planBatch(selectedFiles.map((file,i) => ({ id: 'file-'+i, name: file.webkitRelativePath || file.name,
+        size: file.size, type: file.type, file, ...(file.size === 0 ? { bytes: new Uint8Array() } : {}) })));
+      progEl.max = plan.stats.accepted;
+      lastResults = plan.rejected.map(row => ({ id: row.id, name: row.name, status: 'skipped', ok: false, error: row.reason, errorCode: 'INPUT_PREFLIGHT' }));
+      try {
+        if (opId) await engine.ensureOp(opId);
+        const op = opId ? engine.getOp(opId) : null;
+        const direction = op && typeof op[dir] === 'function' ? dir : op && typeof op.run === 'function' ? 'run' : 'encode';
+        const run = await engine.batch.runBatch(plan, async item => {
+          const file = item.payload.file, bytes = new Uint8Array(await file.arrayBuffer());
+          if (cancelToken.cancelled) return { status: 'cancelled', text: '', files: [], error: 'Cancelled' };
+          const input = op?.acceptsBytes ? bytes : new TextDecoder('utf-8', { fatal:true,ignoreBOM:true }).decode(bytes);
+          const run = await runner.run([{ taskId:item.id,opId:opId||'@file-batch-auto', direction,inputKind:op?.acceptsBytes?'bytes':'text',input,
+            fileName:file.name,mime:file.type,params }]);
+          return run.results[0];
+        }, { cancelToken, concurrency:1, onProgress:(_item,row) => { lastResults.push(row); progEl.value++; renderRows(); } });
+        lastResults = [...plan.rejected.map(row=>({id:row.id,name:row.name,status:'skipped',ok:false,error:row.reason,errorCode:'INPUT_PREFLIGHT'})), ...run.results]
+          .sort((a,b)=>Number(a.id.slice(5))-Number(b.id.slice(5)));
+        infoOut.textContent = L("完成：成功 " + run.stats.ok + "，失败 " + run.stats.failed + "，取消未执行 " + run.stats.skipped + "，预检拒绝 " + plan.rejected.length,
+          "Complete: " + run.stats.ok + " ok, " + run.stats.failed + " failed, " + run.stats.skipped + " not dispatched, " + plan.rejected.length + " rejected");
+      } catch(error) { infoOut.textContent = String(error?.message || error); }
+      finally { busy=false;runBtn.disabled=fileInp.disabled=dirInp.disabled=false;cancelBtn.disabled=true;zipBtn.disabled=!lastResults.length;renderRows(); }
     });
-
-    cancelBtn.addEventListener("click", () => {
-      if (cancelToken) cancelToken.cancel();
-    });
-
+    cancelBtn.addEventListener("click", stop);
     zipBtn.addEventListener("click", () => {
-      const te = new TextEncoder();
-      const entries = lastResults.map((r, idx) => ({
-        name: `${String(idx + 1).padStart(3, "0")}_${r.name}${r.bytes ? "" : ".txt"}`,
-        bytes: r.bytes || te.encode(String(r.text || "")),
-      }));
-      const zipBytes = engine.batch.buildZip(entries);
-      downloadBytes(zipBytes, `ebcrypto-batch-${opId || "home"}.zip`, "application/zip");
+      try {
+        const rows=lastResults.map(row=>({...row,out:row.out||{status:row.status||'error',text:'',files:[],error:{code:row.errorCode||'BATCH_ERROR',message:row.error||''}}}));
+        downloadBytes(engine.batch.buildZip(engine.batch.fileBatchArtifacts(rows)), 'batch-results.zip', 'application/zip');
+      } catch(error) { infoOut.textContent=String(error?.message||error); }
     });
-
-    body.append(
-      el("div", { class: "min-row" },
-        el("label", null, L("选多文件：", "Files: "), fileInp),
-        el("label", null, L("选文件夹：", "Folder: "), dirInp),
-      ),
-      infoOut,
-      progEl,
-      el("div", { class: "min-row" }, runBtn, cancelBtn, zipBtn, el("button", { type: "button", onclick: close }, L("关闭", "Close"))),
-      tableWrap,
-    );
-    return () => { if (cancelToken) cancelToken.cancel(); };
+    body.append(el("div",{class:"min-row"},el("label",null,L("选多文件：","Files: "),fileInp),el("label",null,L("选文件夹：","Folder: "),dirInp)),
+      infoOut,progEl,el("div",{class:"min-row"},runBtn,cancelBtn,zipBtn,el("button",{type:"button",onclick:()=>{stop();close();}},L("关闭","Close"))),tableWrap);
+    return () => { stop();runner.dispose(); };
   });
 }
+
 
 /* ============ 5. Custom Impl Editor Dialog ============ */
 export function openCustomImplDialog(opId, onSaved) {

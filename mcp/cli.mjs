@@ -24,14 +24,16 @@ import { resolve, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const BRIDGE = new URL("../src/plugin/mcpBridge.js", import.meta.url);
+const VERSION = new URL("../src/core/version.js", import.meta.url);
 const { createWorkerToolRunner } = await import("./server.mjs");
 const { resolveCallTimeoutMs, timeoutToolResult } = await import(BRIDGE.href);
+const { APP_VERSION } = await import(VERSION.href);
 
 function usage() {
   const text = `EBCrypto / 码小妹 CLI（与 MCP 同一能力面；需要 Node.js）
 
 命令：
-  list     列 op          [--cat <分类>] [--keyword <词>] [--unsafe]
+  list     列 op          [--cat <分类>] [--keyword <词>] [--offset N] [--limit N] [--compact] [--unsafe]
   schema   查 op 参数      --op <opId>
   detect   编码识别        --input <文本> | --file <路径>
   magic    一键解码        --input <文本> | --file <路径> [--crib <片段>] [--depth 3] [--intensive]
@@ -41,8 +43,10 @@ function usage() {
                           产物 >128KB 时必须给 --out，否则显式报错（不静默丢内容）
                           带 --out 时文本结果同时写入 <目录>/result.txt
   read     读本地文件      --file <路径> [--max-bytes N] [--encoding auto|utf8|hex|base64]
+  version  显示版本        [--json]（亦支持 -v / --version）
 
 全局：--json（原始 MCP JSON 输出）
+      --with-addons（按需加载随包官方扩展 409 项算子；默认关闭以保持主库计数）
       --timeout <ms>（单次调用总超时，默认 30s；0=不限时）
 入口：bin/ebcrypto.cmd（Windows）；sh bin/ebcrypto.sh（POSIX）。二者是包装脚本，仍需 Node。
 服务：node mcp/server.mjs --http [--config ebcrypto.config.json]；默认 stdio 入口保留。
@@ -56,7 +60,7 @@ function parseArgs(argv) {
     const a = argv[i];
     if (!a.startsWith("--")) { out._.push(a); continue; }
     const key = a.slice(2);
-    if (key === "json" || key === "unsafe" || key === "intensive" || key === "base64" || key === "stdin" || key === "allow-over-limit") {
+    if (key === "json" || key === "unsafe" || key === "intensive" || key === "base64" || key === "stdin" || key === "allow-over-limit" || key === "compact" || key === "with-addons") {
       out[key] = true;
       continue;
     }
@@ -118,14 +122,25 @@ async function persistTextResult(r, outDir) {
 async function main() {
   const argv = process.argv.slice(2);
   const cmd = argv.shift();
-  // 空调用属用法错误，按惯例 exit 2；显式 -h/--help 是主动求助，保持 exit 0。
+  // 空调用属用法错误，按惯例 exit 2；显式 -h/--help 或 -v/--version/version 是主动查询，保持 exit 0。
   if (!cmd) { usage(); process.exitCode = 2; return; }
   if (cmd === "-h" || cmd === "--help") { usage(); return; }
+  if (cmd === "-v" || cmd === "--version" || cmd === "version") {
+    const wantJson = argv.includes("--json");
+    if (wantJson) {
+      process.stdout.write(JSON.stringify({ name: "ebcrypto", version: APP_VERSION, node: process.versions.node, platform: process.platform, arch: process.arch }, null, 2) + "\n");
+    } else {
+      process.stdout.write(`EBCrypto CLI v${APP_VERSION} (Node ${process.versions.node})\n`);
+    }
+    return;
+  }
   let args;
   try { args = parseArgs(argv); } catch (e) { process.stderr.write(String(e.message) + "\n"); usage(); process.exitCode = 2; return; }
 
   // --unsafe 恢复旧能力：只在当前 CLI 进程内设置宿主 env，mcpBridge 仍不认请求参数 allowUnsafe。
   if (args.unsafe) process.env.EBCTF_MCP_UNSAFE = "1";
+  // --with-addons 按需加载随包官方扩展（仅当前 CLI 子进程，默认关闭）。
+  if (args["with-addons"]) process.env.EBCTF_MCP_OFFICIAL_ADDONS = "1";
   if (args.timeout !== undefined && (!/^\d+$/.test(args.timeout) || !Number.isSafeInteger(Number(args.timeout)) || Number(args.timeout) > 2147483647)) {
     process.stderr.write("--timeout must be an integer in 0..2147483647\n");
     process.exitCode = 2;
@@ -136,6 +151,23 @@ async function main() {
   if (cmd === "list") {
     tool = "ebctf_list_ops";
     payload = { cat: args.cat, keyword: args.keyword, includeUnsafe: !!args.unsafe };
+    if (args.compact) payload.compact = true;
+    if (args.offset !== undefined) {
+      if (!/^\d+$/.test(args.offset) || !Number.isSafeInteger(Number(args.offset))) {
+        process.stderr.write("--offset must be a non-negative integer\n");
+        process.exitCode = 2;
+        return;
+      }
+      payload.offset = Number(args.offset);
+    }
+    if (args.limit !== undefined) {
+      if (!/^\d+$/.test(args.limit) || Number(args.limit) < 1 || !Number.isSafeInteger(Number(args.limit))) {
+        process.stderr.write("--limit must be a positive integer\n");
+        process.exitCode = 2;
+        return;
+      }
+      payload.limit = Number(args.limit);
+    }
   } else if (cmd === "schema") {
     if (!args.op) { usage(); process.exitCode = 2; return; }
     tool = "ebctf_op_schema";

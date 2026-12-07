@@ -24,6 +24,7 @@
  * 红线：算法层零 UI 依赖（仅 import registry + 各算法模块）；零外发；件内自注册；报告无 emoji。
  */
 import { register } from "./registry.js";
+import { DETECTION_EDUCATION } from "./detectionActionEducation.js";
 import { zwScan, confusablesScan, unicodeNormalize, whitespaceScan, bidiScan, charInspect, INVISIBLE_NAMES, cpLabel } from "./stegoText.js";
 import { invisibleViz } from "./invisibles.js";
 import { skeletonReport } from "./confusables.js";
@@ -252,6 +253,13 @@ function rawBytesOf(p) {
 
 function stegoDetectRun(text, p = {}) {
   const mode = p.mode || "zwScan";
+  const zstegAction = p.zstegAction ?? "auto";
+  if (!["auto", "scan", "extract"].includes(zstegAction)) throw new Error("Unknown LSB action");
+  if (mode === "zstegScan") {
+    const combo = String(p.exportCombo ?? "").trim();
+    if (zstegAction === "scan" && combo) throw new Error("Scan mode does not accept an extraction combination");
+    if (zstegAction === "extract" && !combo) throw new Error("Extract mode requires a bit/channel/order combination");
+  }
  // 文件类 mode 共用：把 ArrayBuffer / DataView / 数组统一成 Uint8Array 再下传，
  // 否则下游 `rawBytes.length` 为 undefined（ArrayBuffer）或长度 0（DataView）会退回文本层。
   const rawBytes = rawBytesOf(p) ?? undefined;
@@ -289,6 +297,11 @@ function stegoDetectRun(text, p = {}) {
 // ============================================================
 register({
   id: "stegoDetect",
+  education: DETECTION_EDUCATION.stegoDetect,
+  metadataVersion: 1,
+  actionDefault: "unreviewed",
+  actionModes: [{"when":{"mode":"zwScan"},"actionKind":"analyze","verbs":{"run":"analyze"}},{"when":{"mode":"confusablesScan"},"actionKind":"analyze","verbs":{"run":"analyze"}},{"when":{"mode":"unicodeNormalize"},"actionKind":"analyze","verbs":{"run":"analyze"}},{"when":{"mode":"normaliseUnicode"},"actionKind":"transform","verbs":{"run":"convert"}},{"when":{"mode":"whitespaceScan"},"actionKind":"analyze","verbs":{"run":"analyze"}},{"when":{"mode":"bidiScan"},"actionKind":"analyze","verbs":{"run":"analyze"}},{"when":{"mode":"charInspect"},"actionKind":"analyze","verbs":{"run":"analyze"}},{"when":{"mode":"invisibleViz"},"actionKind":"analyze","verbs":{"run":"analyze"}},{"when":{"mode":"confusablesSkeleton"},"actionKind":"analyze","verbs":{"run":"analyze"}},{"when":{"mode":"stegoQuickScan"},"actionKind":"analyze","verbs":{"run":"analyze"}},{"when":{"mode":"stegdetect"},"actionKind":"analyze","verbs":{"run":"analyze"}},{"when":{"mode":"zstegScan","zstegAction":"scan"},"actionKind":"analyze","verbs":{"run":"analyze"}},{"when":{"mode":"zstegScan","zstegAction":"extract"},"actionKind":"transform","verbs":{"run":"extract"}}],
+  tags: ["domain:analysis", "purpose:steganography"],
   cat: "data",
   name: "隐写检测（文本 / 文件）",
   desc: "统一隐写检测入口，mode 细分 12 种分析：文本侧零宽/不可见字符扫描（含 2 符号二元自动反解）、同形异义字、Unicode 规范化、空白隐写、双向控制符（Trojan Source）、字符属性透视、不可见字符可视化；文件侧 PNG/JPEG/GIF 结构快速分析、JPEG DCT 卡方检测、PNG/BMP 元数据+尾挂+LSB 联合扫描。只分析不改写载体，纯前端零外发。",
@@ -324,6 +337,11 @@ register({
         { value: "utf8", label: "UTF-8 文本" },
       ],
     },
+    { key: "zstegAction", label: "LSB 操作", labelKey: "ui.detectionMode.lsb", type: "select", default: "auto", visibleWhen: { mode: "zstegScan" }, options: [
+      { value: "auto", label: "兼容自动模式", labelKey: "ui.actionMode.auto" },
+      { value: "scan", label: "扫描分析", labelKey: "ui.detectionMode.scan" },
+      { value: "extract", label: "提取指定组合", labelKey: "ui.detectionMode.extract" },
+    ] },
     { key: "maxBit", label: "最大 bit 位（zstegScan，0..7）", type: "number", default: 0 },
     { key: "columnMajor", label: "含列优先遍历（zstegScan）", type: "bool", default: false },
     { key: "flagRegex", label: "flag 正则（zstegScan，空=不加成）", type: "text", default: "flag\\{" },

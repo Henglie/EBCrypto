@@ -29,9 +29,11 @@
  */
 
 import { connectSpecialDraft, newDraftIdentity } from './workspaceDrafts.js';
-import { withLimitContext } from '../core/limitGuard.js';
 import { batchCsvSection } from './batchCsvSection.js';
 import { enterSurface, animateFeedback } from './expressiveMotion.js';
+import { createFileBatchRunner } from '../core/fileBatchRunner.js';
+import { fileBatchArtifacts, normalizeFileBatchProduct } from '../core/fileBatchProducts.js';
+import { isResultSecretOp, isSensitiveParamKey, sanitizeReport } from '../core/secretPolicy.js';
 
 const FALLBACK = {
   "ui.batch.title": "批量处理",
@@ -217,6 +219,7 @@ export function batchPanel(ctx) {
   const notes = [];
   let draft = null, generation = 0, disposed = false, binaryKey = newDraftIdentity();
   let allowAllRun = false;
+  const fileRunner = createFileBatchRunner({ concurrency: 1, timeoutMs: 60000 });
 
   function note(msg) {
     notes.push(msg);
@@ -442,10 +445,7 @@ export function batchPanel(ctx) {
     }
     for (let i = 0; i < entries.length; i++) {
       const e = entries[i];
-      const dl = el("button", { type: "button", text: t("ui.batch.download"), disabled: !e.bytes });
-      dl.addEventListener("click", () => {
-        if (e.bytes) downloadBytes(e.bytes, e.out && e.out.name ? e.out.name : e.name);
-      });
+      const dl = productDownloads(e);
       const st = el("td", { class: statusClass(e) }, statusText(e));
       if (e.reason) st.append(el("div", { class: "bp-err", text: e.reason }));
       listBody.append(el("tr", {},
@@ -469,10 +469,7 @@ export function batchPanel(ctx) {
       const cell = el("td", { class: ok ? "bp-ok" : (r.skipped ? "bp-skip" : "bp-fail") },
         ok ? t("ui.batch.st.ok") : (r.skipped ? t("ui.batch.st.skipped") : t("ui.batch.st.fail")));
       if (!ok && r.error) cell.append(el("div", { class: "bp-err", text: r.error }));
-      const dl = el("button", { type: "button", text: t("ui.batch.download"), disabled: !(owner && owner.bytes) });
-      dl.addEventListener("click", () => {
-        if (owner && owner.bytes) downloadBytes(owner.bytes, owner.name);
-      });
+      const dl = owner ? productDownloads(owner) : el('span');
       resultBody.append(el("tr", {},
         el("td", { class: "bp-name", text: owner ? owner.name : r.id }),
         cell,
@@ -518,16 +515,46 @@ export function batchPanel(ctx) {
     }
   }
 
-  async function applyOp(bytes) {
+  function productDownloads(entry) {
+    const box = el('div', { class: 'bp-row' });
+    const product = entry.out || (['fail','skipped','rejected'].includes(entry.status)
+      ? { status: entry.status === 'skipped' ? 'skipped' : 'error', text:'', files:[], error:entry.reason || 'Failed' } : null);
+    if (!product) return box;
+    for (const artifact of fileBatchArtifacts([{ id: entry.id, name: entry.name, out: product }])) {
+      const name = artifact.name.split('/').pop();
+      const button = el('button', { type: 'button', text: t('ui.batch.download') + ' · ' + name, 'data-batch-artifact': artifact.kind });
+      button.addEventListener('click', () => downloadBytes(artifact.bytes, name, artifact.mime));
+      box.append(button);
+    }
+    return box;
+  }
+
+  function captureBatchDraft() {
+    const op = c.opSpec || c.op, sensitive = (op?.params || []).filter(p => p.sensitive || p.type === 'password').map(p => p.key);
+    const params = Object.fromEntries(Object.entries(c.params || {}).filter(([key]) => !isSensitiveParamKey(op?.id, key, sensitive)));
+    const policy = sanitizeReport({ params: c.params || {}, output: { text: 'batch product' } }, { opId:op?.id, op, sensitiveKeys:sensitive });
+    const privateResult = entries.some(entry => entry.out?.sensitive === true)
+      || isResultSecretOp(op?.id, op) || policy.stripped.some(row => row.path === 'output.text')
+      || Object.entries(c.params || {}).some(([key, value]) =>
+        isSensitiveParamKey(op?.id, key, sensitive) && value !== '' && value != null);
+    return { binaryKey, params, notes: privateResult ? [] : notes, planStats: lastPlan?.stats,
+      entries: privateResult ? entries.map(entry => ({ id:entry.id,name:entry.name,size:entry.size,type:entry.type,
+        status:'pending',reason:'',out:null,bytes:null,ms:0 })) : entries,
+      lastRun: privateResult ? null : lastRun };
+  }
+
+  async function applyOp(bytes, name, id) {
     const op = c.op;
     if (!op || (typeof op.run !== "function" && typeof op.encode !== "function" && typeof op.decode !== "function")) {
-      return { bytes, text: "", note: t("ui.batch.noOp") };
+      return normalizeFileBatchProduct({ taskId: id }, { files: [{ name, bytes }], text: t('ui.batch.noOp') });
     }
     const params = Object.assign({}, c.params || {});
     if (allowAllRun) params._allowLimitOverride = true;
     const wantDecode = params.__dir === "decode";
     // 明确的方向优先于 run：双向算法保留的兼容 run 不得把「加密」带去解密。
-    const dir = op.direction || params.__dir;
+    const requested = op.direction || params.__dir;
+    const spec = c.opSpec || op;
+    const dir = typeof spec[requested] === 'function' ? requested : typeof spec.run === 'function' ? 'run' : typeof spec.encode === 'function' ? 'encode' : 'decode';
     const directed = dir === "encode" ? op.encode : dir === "decode" ? op.decode : null;
     const fn = (typeof directed === "function") ? directed
       : (typeof op.run === "function") ? op.run : (wantDecode ? op.decode : op.encode);
@@ -537,30 +564,14 @@ export function batchPanel(ctx) {
       params.rawBytes = bytes;
     } else {
       const dec = decodeStrict(bytes);
-      if (!dec.ok) return { bytes, text: "", note: t("ui.batch.st.binary") };
+      if (!dec.ok) return normalizeFileBatchProduct({ taskId: id, opId: op.id }, { status: 'skipped',
+        text: t('ui.batch.st.binary'), error: { code: 'INPUT_UTF8', message: dec.reason }, files: [{ name, bytes }] });
       input = dec.text;
     }
-    // 部分 op（bzip2Enc / scrypt / bcrypt 等）是异步实现；withLimitContext
-    // 会 await，避免把 Promise 当未知返回静默退化成「原样打包」。
-    let res = await withLimitContext(params, () => fn(input, params));
-    if (typeof res === "string") {
-      const enc = new TextEncoder().encode(res);
-      return { bytes: enc, text: res, note: "" };
-    }
-    if (res && typeof res === "object") {
-      const text = (typeof res.text === "string") ? res.text : "";
-      let outBytes = null;
-      let note = "";
-      if (Array.isArray(res.files) && res.files.length) {
-        const f0 = res.files[0];
-        if (f0 && f0.bytes) outBytes = (f0.bytes instanceof Uint8Array) ? f0.bytes : new Uint8Array(f0.bytes);
-        if (res.files.length > 1) note = t("ui.batch.multiOut", res.files.length);
-      }
-      if (!outBytes) outBytes = new TextEncoder().encode(text);
-      return { bytes: outBytes, text, note };
-    }
-    if (res instanceof Uint8Array) return { bytes: res, text: "", note: "" };
-    return { bytes, text: "", note: t("ui.batch.noResult") };
+    delete params.rawBytes;
+    const run = await fileRunner.run([{ taskId: id, opId: op.id, direction: dir, inputKind: op.acceptsBytes ? 'bytes' : 'text', input: op.acceptsBytes ? bytes : input,
+      fileName: name, params }], { allowOverLimit: allowAllRun });
+    return run.results[0];
   }
 
   async function start() {
@@ -571,7 +582,7 @@ export function batchPanel(ctx) {
     }
     // 空文件是用户明确选中的真实条目（不是空目录）：显式给一个长度 0 的 bytes，
     // 让预检区分「0 字节文件」与「没有任何内容的空条目」。
-    const pending = entries.filter(e => e.status !== 'ok' || !e.bytes);
+    const pending = entries.filter(e => e.status !== 'ok' || !e.out);
     if (!pending.length) return;
     const epoch = ++generation;
     const plan = c.planBatch(pending.map((e) => ({
@@ -619,16 +630,12 @@ export function batchPanel(ctx) {
         }
         const bytes = new Uint8Array(buf);
         if (epoch !== generation || disposed) throw new Error(t('ui.batch.cancelReason'));
-        const applied = await applyOp(bytes, owner.name);
+        const applied = await applyOp(bytes, owner.name, owner.id);
         if (epoch !== generation || disposed) throw new Error(t('ui.batch.cancelReason'));
-        owner.out = { name: owner.name, text: applied.text, note: applied.note };
-        owner.bytes = applied.bytes;
-        owner.status = 'ok'; binaryKey = newDraftIdentity(); draft?.changed();
-        if (applied.note) owner.reason = applied.note;
         // 让出一次事件循环：纯 JS op 与 File.arrayBuffer 的 Promise 会连成微任务链，
         // 不让出的话定时器/取消点击要等整批跑完才处理，取消按钮形同虚设。
         await new Promise((resolve) => setTimeout(resolve, 0));
-        return { size: applied.bytes.length };
+        return applied;
       }, { concurrency: 1, cancelToken: token });
     } catch (e) {
       if (epoch !== generation || disposed) return;
@@ -646,6 +653,8 @@ export function batchPanel(ctx) {
       const r = run.results[i];
       const owner = byId.get(r.id);
       if (!owner) continue;
+      owner.out = r.out;
+      owner.bytes = r.out?.bytes || null;
       owner.ms = r.ms;
       if (r.skipped) {
         owner.status = "skipped";
@@ -664,14 +673,15 @@ export function batchPanel(ctx) {
   }
 
   function makeZip() {
-    const rows = entries.filter((e) => e.status === "ok" && e.bytes);
+    const rows = entries.filter(e => e.out || ['fail','skipped','rejected'].includes(e.status))
+      .map(e => ({ ...e, out:e.out || { status:e.status === 'skipped' ? 'skipped' : 'error',text:'',files:[],error:e.reason || 'Failed' } }));
     if (!rows.length) {
       note(t("ui.batch.zipEmpty"));
       return;
     }
     const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
     try {
-      const bytes = c.buildZip(rows.map((e) => ({ name: e.name, bytes: e.bytes })));
+      const bytes = c.buildZip(fileBatchArtifacts(rows));
       downloadBytes(bytes, t("ui.batch.zipName", stamp), "application/zip");
     } catch (e) {
       note(t("ui.batch.zipFail", (e && e.message) ? e.message : String(e)));
@@ -696,10 +706,11 @@ export function batchPanel(ctx) {
   btnCancel.addEventListener("click", () => {
     if (token) token.cancel(t("ui.batch.cancelReason"));
     else note(t("ui.batch.needCore", "makeCancelToken"));
+    fileRunner.cancel(t('ui.batch.cancelReason'));
   });
   btnZip.addEventListener("click", makeZip);
   function clearQueue() {
-    generation++; token?.cancel(t('ui.batch.cancelReason')); token = null; setBusy(false);
+    generation++; token?.cancel(t('ui.batch.cancelReason')); fileRunner.cancel(); token = null; setBusy(false);
     binaryKey = newDraftIdentity();
     entries = []; lastPlan = lastRun = null; notes.length = 0;
     renderNotes(); renderList(); renderResults(null); summary.textContent = '';
@@ -751,14 +762,14 @@ export function batchPanel(ctx) {
     entries: entries.map((e) => ({
       id: e.id, name: e.name, size: e.size, status: e.status, reason: e.reason, ms: e.ms,
       bytes: e.bytes ? e.bytes.length : 0,
-      out: e.out ? { name: e.out.name, text: e.out.text, note: e.out.note } : null,
+      out: e.out ? { status: e.out.status, text: e.out.text, error: e.out.error, files: (e.out.files || []).map(f => ({ name: f.name, size: f.bytes?.length })) } : null,
     })),
     plan: lastPlan ? lastPlan.stats : null,
     run: lastRun ? lastRun.stats : null,
     notes: notes.slice(),
   });
   draft = connectSpecialDraft(`batch:${c.op?.id || 'files'}:${c.op?.direction || c.params?.__dir || 'encode'}`, root, {
-    capture: () => ({ binaryKey, entries, params: c.params, notes, planStats: lastPlan?.stats, lastRun }),
+    capture: captureBatchDraft,
     restore(saved, current) {
       if (!saved || entries.length || !current() || disposed) return;
       binaryKey = saved.binaryKey || newDraftIdentity();
@@ -768,7 +779,7 @@ export function batchPanel(ctx) {
         reason: e.status === 'running' ? t('ui.batch.interrupted') : e.reason,
       }));
       for (const entry of entries) {
-        if (!(entry.file instanceof Blob) && !(entry.status === 'ok' && entry.bytes)) {
+        if (!(entry.file instanceof Blob) && !entry.out) {
           entry.status = 'fail'; entry.reason = t('ui.workbench.draftStorageError');
         }
       }
@@ -779,6 +790,6 @@ export function batchPanel(ctx) {
     clear: clearQueue,
   });
   root.ready = draft.ready;
-  root.dispose = () => { allowAllRun = false; draft.dispose(); disposed = true; generation++; token?.cancel(t('ui.batch.cancelReason')); csvNode?.dispose?.(); };
+  root.dispose = () => { allowAllRun = false; draft.dispose(); disposed = true; generation++; token?.cancel(t('ui.batch.cancelReason')); fileRunner.dispose(); csvNode?.dispose?.(); };
   return root;
 }

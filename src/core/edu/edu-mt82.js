@@ -192,22 +192,49 @@ export default {
   },
 
   lsbEmbed: {
-    what: "把一段文本藏进图片像素的最低有效位生成隐写图——出 misc 题的常见手法。",
-    principle:
-      "封面解码成 RGBA 像素（PNG 8bit 非隔行 / BMP 24·32bit 未压缩），选一个位平面（默认 0=最低位）与若干通道（R/G/B/A），按行主序把载荷每个 bit 依位序写进样例该位。\n\n" +
-      "图色差肉眼不可辨，但可按同参数提取回；容量需 载荷字节×8 $\\le$ 像素数×通道数。",
-    usage: "拖入封面图，填「载荷」文本，设通道/位平面/位序，输出 data URL 直接存做隐写图。",
-    examples: [
-      { in: "payload=flag{txt} + channels=RGB + bit=0", out: "隐写图（data:image/png;base64,...），zstegScan 以 bit0 rgb msb 解回", desc: "嵌入→可提取闭环" },
+    "what": "把 UTF-8 载荷文本逐位写入 PNG/BMP 解码像素，生成完整无损 PNG 文件。当前界面用主输入接封面，`payload` 参数接待隐藏文本；两份数据仍是不同对象，尚未改为两个同级数据框。",
+    "principle": "按行主序遍历像素，再按 `channels` 指定次序访问 R/G/B/A。每个所选通道只改一个位平面，默认 `bit=0` 为最低位；`msbFirst=true` 表示每个载荷字节先写高位。嵌入规则为 $v^{\\prime}=(v\\mathbin{\\&}\\neg(1\\ll b))\\mathbin{|}(m\\ll b)$，其中 $m\\in\\{0,1\\}$。容量为 $B=WH|C|$ 位，允许的文本字节数至多 $\\lfloor B/8\\rfloor$。它不额外写入长度或终止符，也不加密。\n\n采用 PNG 的无损像素存储；[PNG 规范](https://www.w3.org/TR/png-3/)描述载体格式，[zsteg 原作者项目](https://github.com/zed-0xff/zsteg)说明对应位平面、通道顺序与位序的提取方法。",
+    "usage": "主输入载入 PNG/BMP 文件，或按 `inputEnc=auto|hex|base64|utf8` 输入其字节表示（默认 `auto`）；文件导入直接保留字节，`inputEnc` 不作用于载荷。`payload` 默认空，按 UTF-8 编码；`channels=RGB`、`bit=0`、`msbFirst=true` 为默认。\n\n```text\npayload=hi\nchannels=RGB\nbit=0\nmsbFirst=true\n```\n\n4×4 RGB 封面可容纳 48 位；`hi` 占 16 位。运行后下载完整 `stego_lsb_4x4.png`；输出区 data URL 是最长边 256 像素的缩略预览，不能代替完整文件用于提取。",
+    "examples": [
+      {
+        "in": "89504e470d0a1a0a0000000d4948445200000004000000040802000000269309290000001349444154789c634c494961800126380b2f07003b9c0134aa2c04820000000049454e44ae426082",
+        "param": "inputEnc=hex, payload=hi, channels=RGB, bit=0, msbFirst=true",
+        "out": "完整 4×4 PNG；按 bit0/RGB/MSB 读取，前 16 位为 6869（hi）。",
+        "desc": "封面由独立 Pillow 生成；载荷与文件内容按实际像素提取验证。",
+        "run": {
+          "dir": "run",
+          "inputHex": "89504e470d0a1a0a0000000d4948445200000004000000040802000000269309290000001349444154789c634c494961800126380b2f07003b9c0134aa2c04820000000049454e44ae426082",
+          "params": {
+            "inputEnc": "hex",
+            "payload": "hi",
+            "channels": "RGB",
+            "bit": 0,
+            "msbFirst": true
+          }
+        }
+      }
     ],
-    tips: [
-      "出题务必无损封面（PNG），JPEG 有损会污染最低位。",
-      "用与读侧完全相同的 通道序/位平面/位序，否则提取错位。",
-      "只读原图，不改源文件。",
+    "tips": [
+      "只支持当前解析器可处理的 PNG/BMP 子集；JPEG、缩放、调色或有损重编码会破坏载荷。",
+      "高位平面和 Alpha 通道可能明显改变外观或透明度，不能笼统保证肉眼不可见。",
+      "提取侧必须匹配通道顺序、位平面和位序，并知道载荷长度；剩余像素不是自动终止标记。",
+      "输出是新文件，输入封面不会被写回。"
     ],
-    aka: ["lsb 嵌入", "lsb stego 出题", "最低有效位写入", "隐写图生成", "lsb 写入", "图片隐写嵌入", "payload 嵌入", "隐藏文本到图片", "位平面写入", "lsb 编码", "stego 生成", "出题隐写", "cover 隐写", "数据隐藏图片", "lsb 隐写"],
+    "aka": [
+      "LSB 嵌入",
+      "LSB steganography",
+      "least significant bit embedding",
+      "最低有效位写入",
+      "位平面嵌入",
+      "PNG payload embedding",
+      "像素隐写",
+      "RGB bit-plane writer",
+      "LSB stego image",
+      "载荷文本嵌入",
+      "无损图像隐写",
+      "image steganography"
+    ]
   },
-
   zipCreate: {
     what: "把一段数据打包成单文件 ZIP，指定内部文件名与压缩方式（Deflated/Stored）——出 misc 题的收口手法。",
     principle:
@@ -227,19 +254,42 @@ export default {
   },
 
   deepsoundExtract: {
-    what: "DeepSound 是 Windows 端音频隐写工具，把文件藏进 16-bit PCM WAV 采样的低位——题目 WAV「能正常播放但大小可疑」时先想它。",
-    principle:
-      "秘密数据藏进采样低 1/2/4 位（质量模式 2/4/8 决定），data 块头部有 104 载体字节的 DSC2/DSCF 头（版本+质量模式+AES 标志），其后是记录链（DSSF+文件名+大端长度）。\n\n" +
-      "加密时 AES-256-ECB，密钥 = SHA-256(UTF-16LE(密码))。头不固定在 data 起点，按 352800 载体字节逐字节滑动扫描定位。",
-    usage: "拖入 WAV，若是加密文件填密码，运行列出全部隐藏文件并给预览与 base64。",
-    examples: [
-      { in: "DSC2 mode4 加密 WAV", out: "DeepSound DSC2 · 质量模式 4 · AES-256 加密 / 共 1 个隐藏文件： - flag.txt (18 字节)", desc: "版本/模式/加密态 + 文件清单" },
+    "what": "从 WAV 载体提取 DeepSound 隐藏文件，识别 `DSCF` 与 `DSC2` 记录及可选 AES-256 加密。本入口只提取，不提供原工具的音频转换或完整嵌入界面。",
+    "principle": "在 WAV `data` 区前 352800 个载体字节逐偏移找头；头总是按 mode 4 解码。明文头 6 个秘密字节占 24 个载体字节，加密头 26 个秘密字节占 104 个载体字节。质量模式 **2/4/8 是每个秘密字节占用的载体字节数**：mode 2 取每个 16 位样本的整个低字节，mode 4 拼两个样本各低 4 位，mode 8 拼四个样本各低 2 位；不是“1/2/4 位”。\n\n记录区包含 32 字节 `DSSF` 头、内容和填充/结束标记，声明文件长度为大端。加密记录使用 AES-256-ECB。`DSC2` 的密钥为 $K=\\operatorname{SHA256}(\\operatorname{UTF16LE}(password))$；旧 `DSCF` 用 ASCII 密码右补零至 32 字节。两个版本的口令派生不能混用。\n\n[原作者官方仓库](https://github.com/Jpinsoft/DeepSound/tree/4537e0c7d604da327d7a2f56063a615e28199991)说明版本与 Unicode 密码升级，其公开 Steganography 组件与 [Openwall 的提取脚本](https://github.com/openwall/john/blob/bleeding-jumbo/run/deepsound2john.py)分别核对头布局/密钥分支和质量模式；Openwall 脚本只提取口令校验值，不是完整文件解密器。",
+    "usage": "主输入导入 WAV 原文件，或选择 `inputEnc=auto|hex|base64|utf8` 输入字节表示，默认 `auto`。`password` 默认空，加密记录需填写。文件名、完整字节与 MIME 作为各自下载产物保留；正文只提供有界文本预览，二进制不强行当文本。\n\n```text\nDSC2/DSCF header -> DSSF record header -> file bytes -> next record\nmode 2: 8 low bits per 16-bit sample\nmode 4: 4 low bits per 16-bit sample\nmode 8: 2 low bits per 16-bit sample\n```",
+    "examples": [
+      {
+        "in": "UklGRgwBAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YegAAACEgISAhYCDgISAg4CDgIKAgICEgICAgICEgISAhYCDgIWAg4CEgIaAhoCBgIKAjoCHgISAh4CIgIeAhICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIKAgICAgICAgICAgICAgICAgIaAiICGgImAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgISAhICFgIOAhYCDgISAhoAAAAAAAAAAAAAAAAAAAAAA",
+        "param": "inputEnc=base64, password=(empty)",
+        "out": "DeepSound DSC2，mode 4，未加密；下载 a.txt，2 字节 6869（hi）。",
+        "desc": "独立 Python 按公开布局构造的小型格式夹具，不冒称原版程序生成文件。",
+        "run": {
+          "dir": "run",
+          "params": {
+            "inputEnc": "base64",
+            "password": ""
+          }
+        }
+      }
     ],
-    tips: [
-      "报「未找到头」先确认是 PCM WAV（MP3/其他容器不行）。",
-      "错密码与缺密码报错不同可区分。",
-      "配合音频 LSB 分析（audiostego）先探低位是否有料。",
+    "tips": [
+      "旧 DSCF 应使用不超过 32 字节的 ASCII 口令；本实现对超长截断、非 ASCII 替换，不等于 Unicode 密码支持。",
+      "当前解析器不验证头内 20 字节口令校验区，也不提供认证标签；DSSF 命中不是完整性认证。",
+      "未找到头、缺密码、解密后缺 DSSF 是不同失败。头有效但无完整记录可能只是截断；完整性不能仅凭输出文件数判断。",
+      "当前直接输入为 WAV，不能把 MP3/FLAC/WMA 原文件当作已支持载体。样例只验证明确的格式路径，不代表所有原工具版本四路互通。"
     ],
-    aka: ["deepsound", "deepsound 提取", "deepsound 解密", "deepsound extract", "deepsound 音频隐写", "wav 隐写提取", "音频隐写提取", "wav lsb 提取", "音频低位提取", "deepsound 破解", "声音隐写", "dsc2", "dscf", "pcm 隐写", "deepsound 导出"],
-  },
-};
+    "aka": [
+      "DeepSound",
+      "DeepSound extract",
+      "DeepSound 提取",
+      "DeepSound 解密",
+      "DSC2",
+      "DSCF",
+      "DSSF records",
+      "WAV steganography",
+      "PCM audio steganography",
+      "音频隐写提取",
+      "DeepSound AES-256",
+      "DeepSound hidden files"
+    ]
+  },};

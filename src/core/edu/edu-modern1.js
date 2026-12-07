@@ -22,7 +22,7 @@ export default {
     principle:
       "块长 64 位（两个 32 位字），密钥 128 位（四个 32 位字），32 轮 Feistel。每轮把两个半块互相搅拌，累加一个魔数常量 delta = `0x9E3779B9`（黄金比例 $2^{32}/\\phi$）。\n\n" +
       "结构简单也带来弱点：存在等价密钥、相关密钥问题，别用在真实安全场景。",
-    usage: "填 128 位密钥（16 字节），输入密文解密；编码方向加密。",
+    usage: "填 128 位密钥（16 字节），输入密文解密；编码方向加密。\n\n加密输入可用文本或显式字节视图；`outEnc` 统一控制加密输出及解密密文输入，完整保留 UTF-8、Hex、Base64、Latin1，由算法解释一次。密钥与 IV 的编码各自保留。解密返回无损文本及完整字节，文件输入不因长得像 Hex 字符串而被再次解码。Latin1 首尾空白保留；任意二进制密文应使用 Hex/Base64 或原文件，UTF-8 文字显示不能保证表示所有字节。",
     formulas: [
       { tex: "\\text{sum} \\mathrel{+}= \\delta,\\quad \\delta = \\mathtt{0x9E3779B9}", caption: "每轮累加的黄金比例常数" },
     ],
@@ -37,7 +37,7 @@ export default {
     what: "TEA 的补丁版（eXtended TEA），修掉了 TEA 的相关密钥缺陷，密钥调度更讲究。逆向题常和 TEA 一起考。",
     principle:
       "同样 64 位块、128 位密钥、32 轮，仍用 delta = `0x9E3779B9`。区别在每轮用 sum 的不同位去挑密钥字（`key[(sum>>11)&3]` 这类），而不是像 TEA 那样固定顺序，密钥混得更均匀。",
-    usage: "填 16 字节密钥，输入密文解密；编码方向加密。",
+    usage: "填 16 字节密钥，输入密文解密；编码方向加密。\n\n加密输入可用文本或显式字节视图；`outEnc` 统一控制加密输出及解密密文输入，完整保留 UTF-8、Hex、Base64、Latin1，由算法解释一次。密钥与 IV 的编码各自保留。解密返回无损文本及完整字节，文件输入不因长得像 Hex 字符串而被再次解码。Latin1 首尾空白保留；任意二进制密文应使用 Hex/Base64 或原文件，UTF-8 文字显示不能保证表示所有字节。",
     tips: [
       "和 TEA 长得几乎一样，区分点在密钥索引：XTEA 用 `sum` 移位算下标，TEA 直接按 0/1 取。",
       "同样认 `0x9E3779B9`。",
@@ -49,12 +49,12 @@ export default {
     what: "TEA 家族的「整块一起加密」版（Corrected Block TEA）。不是一块块处理，而是把整段数据当成一个大数组统一搅拌。",
     principle:
       "数据按 32 位字排成数组（至少 2 个字，即 ≥8 字节），128 位密钥。轮数随长度变：$6 + \\lfloor 52/n \\rfloor$ 轮（n 为字数）。核心是那个 MX 混合函数，同样带 delta = `0x9E3779B9`。因为全数组耦合，改一个字会扩散影响所有字。",
-    usage: "填 16 字节密钥，输入密文（≥8 字节）解密；编码方向加密。",
+    usage: "填 16 字节密钥，输入密文（≥8 字节）解密；编码方向加密。\n\n加密输入可用文本或显式字节视图；`outEnc` 统一控制加密输出及解密密文输入，完整保留 UTF-8、Hex、Base64、Latin1，由算法解释一次。密钥与 IV 的编码各自保留。解密返回无损文本及完整字节，文件输入不因长得像 Hex 字符串而被再次解码。Latin1 首尾空白保留；任意二进制密文应使用 Hex/Base64 或原文件，UTF-8 文字显示不能保证表示所有字节。 公开入口为短数据和空输入自动作 PKCS#7 填充到8字节边界；底层无填充函数才要求至少8字节且4字节对齐。",
     formulas: [
       { tex: "\\text{rounds} = 6 + \\lfloor 52/n \\rfloor", caption: "轮数随数据字数 n 变化" },
     ],
     tips: [
-      "数据不足 8 字节它不干活，太短的输入直接原样返回。",
+      "公开加密入口先作 PKCS#7 填充，短文本和空输入都生成合法密文；无填充底层函数才拒绝不足8字节或未按4字节对齐的数据。",
       "同一密钥，整段密文一处出错会导致大面积解不出 —— 因为全数组耦合。",
     ],
     aka: ["corrected block tea", "xxtea密码", "block tea", "xxtea", "修正块tea", "xxtea算法", "xxtea cipher", "整块tea", "0x9e3779b9", "corrected block tiny encryption algorithm", "块tea加密"],
@@ -76,22 +76,56 @@ export default {
   },
 
   salsa20: {
-    what: "Bernstein 设计的流密码，速度快、结构清爽。ChaCha20 就是它的改良兄弟。",
-    principle:
-      "以 key（16 或 32 字节）+ nonce（8 字节）+ 块计数器搭一个 64 字节初始状态，反复跑 20 轮 quarter-round（加法、异或、循环移位）生成密钥流，再和明文逐字节异或。流密码天然自反：同参数再跑一遍密文即得明文。",
-    usage: "填 key 与 8 字节 nonce，输入密文异或还原明文（编解码同形）。",
-    tips: [
-      "流密码，密文和明文等长（无填充），这点和分组密码不一样。",
-      "nonce 8 字节是 Salsa20 特征；若 nonce 是 12 字节那多半是 ChaCha20。",
+    "what": "Daniel J. Bernstein 设计的 Salsa20 流密码。本入口支持 16/32 字节密钥、8 字节 nonce，以及 20/12/8 轮；默认完整 Salsa20/20。它生成密钥流，不提供认证标签。",
+    "principle": "状态由 16 个 32 位字组成：常量、密钥、nonce 和块计数器按小端装入。加法、异或与循环左移组成 quarter-round，列轮与行轮交替；20 轮相当于 10 个 double-round，并与初始状态逐字相加，产生 64 字节密钥流。加法取模 $2^{32}$。\n\n加解密都计算 $C_i=P_i\\oplus S_i$，故 $P_i=C_i\\oplus S_i$；这是密钥流异或自反，不是“无密钥编码”。来源：[作者规范](https://cr.yp.to/snuffle/spec.pdf)，§§3–10。",
+    "usage": "`keyEnc=hex`、`nonceEnc=hex` 为默认；`nonceType=encoded` 按编码解析 nonce，`integer` 把整数转成 8 字节小端。密钥与 nonce 默认空，必须填有效长度。`counter=0` 是起始的 **64 字节块号**，不是字节偏移；JavaScript 数字不能精确表示全部 64 位整数，完整 nonce 值优先用 hex。\n\n加密入口 `encode`：`inEnc` 留空时输入 UTF-8；解密入口 `decode`：`inEnc` 留空时按 `outEnc` 读取密文。`outEnc` 默认 `base64`。这些文本表示参数与 `keyEnc`/`nonceEnc` 独立；导入文件走原字节通道。\n\n```text\nrounds=20\ncounter=0\ninEnc=utf8\noutEnc=hex\n```",
+    "examples": [
+      {
+        "in": "hello",
+        "param": "32-byte zero key; 8-byte zero nonce; rounds=20; counter=0; outEnc=hex",
+        "out": "f2f29a37f4",
+        "desc": "固定零密钥例仅用于复现；Python PyCryptodome Salsa20 独立计算。",
+        "run": {
+          "dir": "encode",
+          "params": {
+            "key": "0000000000000000000000000000000000000000000000000000000000000000",
+            "keyEnc": "hex",
+            "nonce": "0000000000000000",
+            "nonceType": "encoded",
+            "nonceEnc": "hex",
+            "counter": 0,
+            "rounds": "20",
+            "inEnc": "utf8",
+            "outEnc": "hex"
+          }
+        }
+      }
     ],
-    aka: ["salsa20", "salsa", "bernstein流密码", "salsa20流密码", "salsa cipher", "djb salsa", "salsa20算法", "daniel bernstein", "quarter round流密码", "salsa流密码", "estream salsa"],
+    "tips": [
+      "同一密钥下不得复用相同 nonce 与重叠计数器范围；两段密文异或会消去同一密钥流。",
+      "明密文按字节等长且无填充；该性质不代表防篡改。需要认证时应使用完整协议。",
+      "8/12 轮是明确的减轮变体，不能把它们声称为默认 20 轮。",
+      "Salsa20 的 nonce 长度本身不足以唯一识别算法；ChaCha 也存在使用 8 字节 nonce 的历史变体。"
+    ],
+    "aka": [
+      "salsa20",
+      "salsa",
+      "bernstein流密码",
+      "salsa20流密码",
+      "salsa cipher",
+      "djb salsa",
+      "salsa20算法",
+      "daniel bernstein",
+      "quarter round流密码",
+      "salsa流密码",
+      "estream salsa"
+    ]
   },
-
   chacha20: {
     what: "Salsa20 的升级版流密码，扩散更好、软件实现更快，TLS、WireGuard、现代协议的常客（RFC 8439）。",
     principle:
       "state 是 4×4 的 32 位字矩阵：常量 `expand 32-byte k` + key(32 字节) + 计数器 + nonce(12 字节)。跑 20 轮 quarter-round 打乱后与初始态相加，输出 64 字节密钥流块，和明文异或。同样自反。",
-    usage: "填 32 字节 key 与 12 字节 nonce，输入密文异或还原明文。",
+    usage: "填 32 字节 key 与 12 字节 nonce，输入密文异或还原明文。\n\n`inEnc` 留空时，加密输入为 UTF-8，解密输入跟随 `outEnc`；显式选择 UTF-8、Hex、Base64 或 Latin1 时，由算法直接解释一次。`outEnc` 控制加密文本表示，解密输出保留完整字节并默认显示无损文本。密钥、nonce、计数器和轮数均独立，不能随消息编码隐式更改。文件绕过文本解析，Latin1 的首尾空白不裁剪。\n\n`inEnc` 留空时，加密输入为 UTF-8，解密输入跟随 `outEnc`；显式选择 UTF-8、Hex、Base64 或 Latin1 时，由算法直接解释一次。`outEnc` 控制加密文本表示，解密输出保留完整字节并默认显示无损文本。密钥、nonce、计数器和轮数均独立，不能随消息编码隐式更改。文件绕过文本解析，Latin1 的首尾空白不裁剪。",
     tips: [
       "认特征：32 字节 key + 12 字节 nonce + 常量串 `expand 32-byte k`。",
       "常和 Poly1305 组成 AEAD（ChaCha20-Poly1305），那种带 16 字节认证标签。",

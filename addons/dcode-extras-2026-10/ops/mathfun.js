@@ -10,6 +10,8 @@ import {
   factorialBudgetBytes, factorialBigAsync, factorialBigSync, formatBytes, firstPrimes, productTreeBig,
 } from "../lib/util.js";
 
+import { CANTOR_EDUCATION } from "../education/cantor.js";
+
 const CAT = "dcode-extras-2026-10/cat-math";
 const P = (key, label, ph) => ({ key, label, type: "text", default: "", placeholder: ph || "" });
 
@@ -130,16 +132,23 @@ export const OPS = [
 
   runOp("dcode-extras-2026-10/math-armstrong", CAT, "Armstrong 自恋数判定", "各位数字的 n 次幂之和是否等于自身（153=1³+5³+3³）；附区间列举",
     (t, p) => {
-      const src = String((p && p.n) || t).trim();
-      if (/^\d+$/.test(src)) {
+      const mode = p && Object.prototype.hasOwnProperty.call(p, "mode") ? String(p.mode) : "auto";
+      if (!["auto", "check", "list"].includes(mode)) throw new Error(`未知模式 ${mode}（支持 auto/check/list）`);
+      const src = String((p && p.n) || t || "").trim();
+      const single = /^\d+$/.test(src);
+      if (mode === "check" && !single) throw new Error("单数判定模式仅接受单个非负整数 n");
+      if (mode === "check" || (mode === "auto" && single)) {
         const L = src.length;
         assertBudget("chars", L * L + L * 8 + 50, "Armstrong 判定输出（每位 L 位幂值）");
         assertBudget("bigSteps", L * Math.max(1, Math.log2(L + 1)) * Math.max(1, Math.ceil(L / 9)), "Armstrong 大数幂运算");
         const n = BigInt(src), k = BigInt(L), s = [...src].reduce((a, c) => a + BigInt(c) ** k, 0n);
         return s === n ? `${n} 是 ${L} 位 Armstrong 数（${[...src].map((c) => `${c}^${L}`).join(" + ")} = ${n}）` : `${n} 不是 Armstrong 数（各位 ${L} 次幂和 = ${s}）`;
       }
-      const [a, b] = src.split(/\s*[,~到]\s*/).map(Number);
-      if (!Number.isInteger(a) || !Number.isInteger(b) || b < a) throw new Error("给单个整数做判定，或给区间 a,b");
+      const parts = src.split(/\s*[,~到]\s*/);
+      const [a, b] = parts.map(Number);
+      if (parts.length !== 2 || !parts.every((x) => /^-?\d+$/.test(x)) || !Number.isInteger(a) || !Number.isInteger(b) || b < a) {
+        throw new Error(mode === "list" ? "区间列举模式需要区间 a,b（a ≤ b）" : "给单个整数做判定，或给区间 a,b");
+      }
       if (b > Number.MAX_SAFE_INTEGER) throw new Error("区间端点需 ≤ 2^53-1（JS 可精确枚举的整数域）");
       const count = b - a + 1, digits = String(b).length;
       assertBudget("steps", count * digits, `Armstrong 区间 ${a}..${b} 逐数判定`);
@@ -151,23 +160,38 @@ export const OPS = [
       }
       assertBudget("chars", hits.length * (digits + 8) + 80, `Armstrong 区间 ${a}..${b} 结果输出`);
       return `[${a},${b}] 内 Armstrong 数（${hits.length} 个）：${hits.join(", ") || "无"}`;
-    }, [P("n", "n 或区间 a,b", "如 153 或 100,10000")]),
+    }, [
+      P("n", "n 或区间 a,b", "如 153 或 100,10000"),
+      { key: "mode", label: "模式", type: "select", default: "auto", options: [
+        { value: "auto", label: "兼容自动模式（单数判定 / 区间列举）" },
+        { value: "check", label: "单数判定" },
+        { value: "list", label: "区间列举" },
+      ] },
+    ]),
 
   runOp("dcode-extras-2026-10/math-harshad", CAT, "Harshad 数判定", "位和整除自身（18/(1+8)=2）；附区间列举",
     (t, p) => {
-      const src = String((p && p.n) || t).trim();
+      const mode = p && Object.prototype.hasOwnProperty.call(p, "mode") ? String(p.mode) : "auto";
+      if (!["auto", "check", "list"].includes(mode)) throw new Error(`未知模式 ${mode}（支持 auto/check/list）`);
+      const src = String((p && p.n) || t || "").trim();
       const digitSumBig = (x) => { let s = 0n; for (const c of x.toString()) s += BigInt(c.charCodeAt(0) - 48); return s; };
-      if (/^\d+$/.test(src)) {
+      const single = /^\d+$/.test(src);
+      if (mode === "check" && !single) throw new Error("单数判定模式仅接受单个非负整数 n");
+      if (mode === "check" || (mode === "auto" && single)) {
         assertBudget("chars", src.length, "Harshad 输入位数");
         assertBudget("steps", src.length, "Harshad 位和判定");
         const n = big(src);
+        if (n === 0n) throw new Error("Harshad 数定义在正整数上（n ≥ 1）");
         const s = digitSumBig(n);
         return n % s === 0n
           ? `${n} 是 Harshad 数（位和 ${s}，${n}/${s}=${n / s}）`
           : `${n} 不是 Harshad 数（位和 ${s}，不整除）`;
       }
-      const [a, b] = src.split(/\s*[,~到]\s*/).map(Number);
-      if (!Number.isInteger(a) || !Number.isInteger(b) || b < a) throw new Error("给单个整数，或区间 a,b");
+      const parts = src.split(/\s*[,~到]\s*/);
+      const [a, b] = parts.map(Number);
+      if (parts.length !== 2 || !parts.every((x) => /^-?\d+$/.test(x)) || !Number.isInteger(a) || !Number.isInteger(b) || b < a) {
+        throw new Error(mode === "list" ? "区间列举模式需要区间 a,b（a ≤ b）" : "给单个整数，或区间 a,b");
+      }
       if (b > Number.MAX_SAFE_INTEGER) throw new Error("区间端点需 ≤ 2^53-1（JS 可精确枚举的整数域）");
       const lo = Math.max(1, a);
       if (b < lo) return `[${a},${b}] 内 Harshad 数（0 个）：`;
@@ -180,7 +204,14 @@ export const OPS = [
       }
       assertBudget("chars", hits.length * (digits + 6) + 80, `Harshad 区间 ${a}..${b} 结果输出`);
       return `[${a},${b}] 内 Harshad 数（${hits.length} 个）：${hits.join(", ")}`;
-    }, [P("n", "n 或区间 a,b", "如 18 或 1,100")]),
+    }, [
+      P("n", "n 或区间 a,b", "如 18 或 1,100"),
+      { key: "mode", label: "模式", type: "select", default: "auto", options: [
+        { value: "auto", label: "兼容自动模式（单数判定 / 区间列举）" },
+        { value: "check", label: "单数判定" },
+        { value: "list", label: "区间列举" },
+      ] },
+    ]),
 
   runOp("dcode-extras-2026-10/math-carmichael", CAT, "Carmichael 数判定", "合数且对全部互素 a 满足 aⁿ⁻¹≡1 (mod n)（561/1105/1729）；用 Korselt 判据：无平方因子且 p−1 | n−1",
     (t, p) => {
@@ -1110,6 +1141,64 @@ for (const op of OPS) {
         "domain:mathematics",
         "math:arithmetic"
       ]
+    },
+    "math-armstrong": {
+      "metadataVersion": 1,
+      "actionDefault": "unreviewed",
+      "actionModes": [
+        {
+          "when": {
+            "mode": "check"
+          },
+          "actionKind": "analyze",
+          "verbs": {
+            "run": "verify"
+          }
+        },
+        {
+          "when": {
+            "mode": "list"
+          },
+          "actionKind": "generate",
+          "verbs": {
+            "run": "generate"
+          }
+        }
+      ],
+      "tags": [
+        "domain:mathematics",
+        "math:number-theory",
+        "data:number"
+      ]
+    },
+    "math-harshad": {
+      "metadataVersion": 1,
+      "actionDefault": "unreviewed",
+      "actionModes": [
+        {
+          "when": {
+            "mode": "check"
+          },
+          "actionKind": "analyze",
+          "verbs": {
+            "run": "verify"
+          }
+        },
+        {
+          "when": {
+            "mode": "list"
+          },
+          "actionKind": "generate",
+          "verbs": {
+            "run": "generate"
+          }
+        }
+      ],
+      "tags": [
+        "domain:mathematics",
+        "math:number-theory",
+        "data:number"
+      ]
     }
   };
   for (const op of OPS) {
@@ -1311,4 +1400,17 @@ for (const op of OPS) {
   const op = OPS.find(value => value.id === "dcode-extras-2026-10/math-stats" || value.id === "math-stats");
   if (!op) throw new Error('Missing operation declaration');
   Object.assign(op, {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:mathematics","math:statistics"]});
+}
+
+// Ranking and unranking convert between two representations of a permutation.
+{
+  const op = OPS.find(value => value.id === "dcode-extras-2026-10/math-cantor");
+  if (!op) throw new Error("Missing permutation rank operation");
+  Object.assign(op, {
+    metadataVersion: 1,
+    actionKind: "transform",
+    actionVerbs: { run: "convert" },
+    tags: ["domain:mathematics", "math:combinatorics"],
+    education: CANTOR_EDUCATION,
+  });
 }

@@ -94,26 +94,32 @@ export default {
   },
 
   eccCalc: {
-    what: "椭圆曲线点加、点减、标量乘和倍点。内置135个具名参数与坐标模型，另有 ristretto255、decaf448 两个素数阶群；可自定义素数域参数。别名不重复计数，不同模型保留各自坐标。",
+    what: "椭圆曲线点加、点减、标量乘和倍点。内置155个具名参数与坐标模型，另有 ristretto255、decaf448、jq255s、jq255e 四个素数阶群；可自定义素数域参数。别名不重复计数，不同模型保留各自坐标。",
     principle:
       "椭圆曲线 $y^2 \\equiv x^3 + ax + b \\pmod{p}$ 上的点有套几何加法：两点相加是连线与曲线的第三点取负，自加即倍点。标量乘 $k \\cdot P$ 就是反复倍点相加（double-and-add）。\n\n" +
       "点支持压缩 `02/03‖X`、非压缩 `04‖X‖Y`、裸 `X‖Y`，特殊值 G（生成元）和 O（无穷远点，加法单位元）；k 支持十进制/0x hex/负数（负 k = $|k| \\cdot (-P)$）。\n\n" +
       "SEC 二元域使用 $y^2+xy=x^3+ax^2+b$，加法是多项式异或并按不可约多项式约简。SEC 1 压缩位为 $y \\cdot x^{-1} \\in \\mathbb{F}_{2^m}$ 的最低位（$x=0$ 时取0），不是素数域的 y 奇偶。新增预设不盲目将标量模 n 约简，避免把余因子大于1的任意点误当成基点子群。\n\n" +
-      "参数来自 SEC 2 v1/v2、RFC 5639 §§3–4；SM2 来自 GB/T 32918.5-2017 §3 / RFC 8998 §3.2.1。旧曲线只用于兼容与研究；P-192一般离散对数强度约96位。点运算预设不等于签名、协商或密钥格式支持，本计算器为变时实现，不用于处理签名私钥。",
-    usage: "选 `add` / `sub` / `mul` / `double` 和曲线，填点 `P`；加减再填 `Q`，标量乘填整数 `k`。SEC/Brainpool等短Weierstrass及二元域使用SEC 1 hex；Edwards/Montgomery使用十进制或0x坐标 `x,y`，不等于EdDSA/X25519编码。FourQ使用精确字符串数组 `[[\"0xReX\",\"0xImX\"],[\"0xReY\",\"0xImY\"]]`。ristretto255/decaf448使用RFC 9496的32/56字节hex。所有模型可用 `G` 和 `O`；自定义素数域填 `p/a/b/Gx/Gy/n`。\n\n```text\ncurve=Pallas\nop=mul\nP=G\nk=17\n```",
+      "参数来自 SEC 2 v1/v2、RFC 5639 §§3–4、NIST SP 800-186、SafeCurves、Arkworks 与 MIRACL Core；SM2 来自 GB/T 32918.5-2017 §3 / RFC 8998 §3.2.1。旧曲线与教学曲线只用于兼容与研究；P-192 一般离散对数强度约96位，`SafeCurves-Anomalous`（$n=p$）完全不安全。点运算预设不等于签名、协商、G2 或配对协议支持，本计算器为变时实现，不用于处理签名私钥。",
+    usage: "选 `add` / `sub` / `mul` / `double` 和曲线，填点 `P`；加减再填 `Q`，标量乘填整数 `k`。SEC/Brainpool等短Weierstrass及二元域使用SEC 1 hex；Edwards/Montgomery使用十进制或0x坐标 `x,y`，不等于EdDSA/X25519编码。FourQ使用精确字符串数组 `[[\"0xReX\",\"0xImX\"],[\"0xReY\",\"0xImY\"]]`。ristretto255/decaf448使用RFC 9496的32/56字节hex。jq255s/jq255e使用各自规范的32字节hex编码（域元素按小端排列），不填SEC 1前缀、仿射坐标或do255字节。所有模型可用 `G` 和 `O`；自定义素数域填 `p/a/b/Gx/Gy/n`。\n\n```text\ncurve=Pallas\nop=mul\nP=G\nk=17\n```",
     examples: [
+      {"in":"","param":"curve=jq255s, op=mul, P=G, k=2","out":"8f98e9f272d01d4cf1b661debb86bd1acf0278a718d493da1296a7638b13bb10","desc":"jq255s 的 2G，由原作者 Python 与 Go 独立实现复算。","run":{"dir":"run","params":{"curve":"jq255s","op":"mul","P":"G","k":"2"},"match":"contains"}},
+      {"in":"","param":"curve=C13318, op=mul, P=G, k=2","out":"0478cb271ee27ce959e8aa3588943f246015f66434292dfbe1cd36384760c5a96a30f0533a94780044196584ce00322c07d139cf1cfafcfa6007772661131831aa","desc":"C13318 的 2G；使用固定上游实现独立计算。","run":{"dir":"run","params":{"curve":"C13318","op":"mul","P":"G","k":"2"},"match":"contains"}},
+      {"in":"","param":"curve=GOLDILOCKS, op=mul, P=G, k=2","out":"0x49dcbc5c6c0cce2c1419a17226f929ea255a09cf4e0891c693fda4be70c74cc301b7bdf1515dd8ba21aee1798949e120e2ce42ac48ba7f30,0xd49077e4accde527164b33a5de021b979cb7c02f0457d845c90dc3227b8a5bc1c0d8f97ea1ca9472b5d444285d0d4f5b32e236f86de51839","desc":"MIRACL 早期 GOLDILOCKS 的 2G（等于 RFC 8032 Edwards448 的 4G），由独立 Python 实现复算核对。","run":{"dir":"run","params":{"curve":"GOLDILOCKS","op":"mul","P":"G","k":"2"},"match":"contains"}},
       { in: "P=G, k=2", param: "标量乘, secp256k1", out: "非压缩 = 04c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee51ae168fea63dc339a3c58419466ceaeef7f632653266d0e1236431a950cfe52a", desc: "secp256k1 的 2G，与公开常数一致" },
       {"in":"","param":"curve=secq256k1, op=mul, P=G, k=7","out":"04fe60ee504a86133e310f6effc6ae4d04284d73ddb661c946eebc77086a8551c1d34d28c6196fd290e0e25b4754f4b82ff03d037c6d06548962d3b67a4b452e38","run":{"dir":"run","params":{"curve":"secq256k1","op":"mul","P":"G","k":"7"},"match":"contains"},"desc":"secq256k1 的 7G；由独立参考实现计算并逐字节验证。"},
       { in: "P=04c604…cfe52a（2G）", param: "倍点, secp256k1", out: "非压缩 = 04e493dbf1c10d80f3581e4904930b1404cc6c13900ee0758474fa94abe8c4cd1351ed993ea0d455b75642e2098ea51448d967ae33bfbdfe40cfe97bdc47739922", desc: "2G 再倍点 = 4G" },
     ],
     tips: [
       "本工具计算给定标量与点的结果，不执行从公钥求私钥。",
+      "jq255s 与 jq255e 是素数阶商群，不是新增两个普通仿射模型。其 Jacobi 四次曲线分别为 $e^2=-u^4+2u^2+1$ 与 $e^2=8u^4+1$，代表点 $(e,u)$ 与 $(-e,-u)$ 表示同一群元素。编码取偶数 $e$ 对应的 $u$，按小端写成32字节。全零是单位元，本点算器允许，但不能作为 ECDH 公钥。标量（含负数）按素数群阶约简，输入限制4096位。依据 [Pornin 2022 第5–6节](https://doubleodd.group/doubleodd-jq.pdf)。本实现仅提供公开数据的变时群运算，未接 jq255 的 ECDH、Schnorr 签名或哈希到曲线；jq255 与旧 do255 编码不能互换。",
+      "MIRACL 研究预设涵盖 HIFIVE、C13318、C1665、MDC、Tweedledum/Tweedledee、GOLDILOCKS、BN254CX、FP256BN/FP512BN、BN462/BN158 及 BLS12/24/48 的公开 G1 点算。参数取自 [固定版本原始参数表](https://github.com/miracl/core/tree/a6df6733c1ad1ad0918306abd0c3983b4cd4a58c/javascript/src)。其中 `GOLDILOCKS`（别名 `MIRACL-GOLDILOCKS`）保留 MIRACL 2023 年改用 RFC 8032 基点之前的生成元约定：与 `Edwards448` 共用同一方程 $x^2+y^2 \\equiv 1 - 39081x^2y^2 \\pmod{p}$ 与素阶 $n$，但基点满足 $G_{\\text{GOLDILOCKS}} = 2 \\cdot G_{\\text{Edwards448}}$（且 $G_x \\equiv -\\sqrt{5}/3 \\pmod{p}$），不与 RFC 8032 `Edwards448`（也是 MIRACL 现行 `ED448`）或 SafeCurves 论文基点（$G_y = 19$）静默合并。`h` 是完整群余因子；C1665、BN158 仅作历史研究；这些预设不增加 ECDSA、ECDH、G2 或配对能力。",
+      "`SafeCurves-Anomalous`（别名 `Anomalous`）是 SafeCurves 公开的反常曲线教学样本（204 位素域且 $n = p$、迹 $t = 1$）：**完全不安全**，Smart / Semaev / Satoh–Araki 的 $p$-adic 加法迁移攻击可在线性时间内攻破 ECDLP。仅限教学、CTF 演练与 Smart 攻击基准对照，严禁用于任何真实密码场景。",
       "secq256k1 与 secp256k1 的基域和标量域互换；它是独立的研究曲线，不是 SEC 2 标准曲线。参数取自 [Arkworks 固定版本](https://github.com/arkworks-rs/algebra/blob/722284bc16aaf3eae2c49a28840477745b37ac46/curves/secq256k1/src/curves/mod.rs)，本工具仅提供公开点运算。",
-      "覆盖SEC、Brainpool、NIST模型、SM2/SM9、GOST、FRP、NUMS、Pasta、BN/BLS/BW/MNT的G1、Jubjub/BabyJubjub/Bandersnatch、FourQ、Stark及历史ANSI/WTLS/Oakley参数。研究曲线及旧制曲线不是现代协议推荐；G1点算不等于G2、配对或证明系统。",
+      "覆盖SEC、Brainpool、NIST模型、SM2/SM9、GOST、FRP、NUMS、Pasta、BN/BLS/BW/MNT的G1、Jubjub/BabyJubjub/Bandersnatch、FourQ、Stark、MIRACL（含 GOLDILOCKS）、SafeCurves（含不安全教学曲线 Anomalous）及历史ANSI/WTLS/Oakley参数。研究曲线及旧制曲线不是现代协议推荐；G1点算不等于G2、配对或证明系统。",
       "结果出现 Infinity 就是撞到无穷远点（比如 P + (-P)），属正常运算结果。",
       "自定义n只记录所声明的阶，不对任意点盲目约简标量；负标量计算逆点。p必须大于3且不超过1024位，标量最多4096位。",
     ],
-    aka: ["椭圆曲线计算器", "ecc计算器", "ecc calculator", "点加", "点乘", "标量乘", "倍点", "point addition", "scalar multiplication", "ec point multiplication", "椭圆曲线点运算", "曲线点计算", "secp256k1计算", "生成元g", "无穷远点", "double and add"],
+    aka: ["椭圆曲线计算器", "ecc计算器", "ecc calculator", "点加", "点乘", "标量乘", "倍点", "point addition", "scalar multiplication", "ec point multiplication", "椭圆曲线点运算", "曲线点计算", "secp256k1计算", "生成元g", "无穷远点", "double and add", "jq255s", "jq255e", "Jacobi quartic", "double-odd group", "GOLDILOCKS", "MIRACL-GOLDILOCKS", "SafeCurves-Anomalous", "Anomalous"],
   },
 
   bigCalc: {

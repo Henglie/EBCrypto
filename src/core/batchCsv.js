@@ -209,6 +209,7 @@ function decodeBytes(value, encoding, where) {
 
 function convertCell(col, cell, where) {  const v = cell.value;
   if (col.type === 'text') return v;
+  if (col.type === 'enum' && v === '' && col.options.includes('')) return '';
   if (v === '') fail('CSV_EMPTY_VALUE', `${where}: ${col.key} requires a value, an empty cell is not a number/bool/enum`);
   if (col.type === 'number') {
     if (!/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(v)) fail('CSV_NUMBER', `${where}: ${col.key} is not a finite decimal number`);

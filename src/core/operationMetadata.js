@@ -6,7 +6,7 @@ export const ACTION_VERBS = Object.freeze(['encode', 'decode', 'run', 'encrypt',
   'construct', 'inspect', 'hash', 'hashAll', 'derive', 'generate', 'generateKeyPair', 'generateBytes', 'generateIntegers', 'compare', 'extract', 'identify', 'analyze', 'attack', 'convert',
   'calculate', 'split', 'recover', 'embed', 'simulate', 'prove']);
 const DIRECTIONS = ['encode', 'decode', 'run'];
-const METADATA_KEYS = ['metadataVersion', 'actionKind', 'actionVerbs', 'actionModes', 'tags'];
+const METADATA_KEYS = ['metadataVersion', 'actionKind', 'actionVerbs', 'actionDefault', 'actionModes', 'tags'];
 const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
 const object = value => !!value && (typeof value === 'object' || typeof value === 'function');
 const plain = value => !!value && typeof value === 'object' && !Array.isArray(value)
@@ -164,10 +164,17 @@ function inspectMetadata(op, { stub = false, registration = false } = {}) {
     if (!directions.length || new Set(directions).size !== directions.length || directions.some(direction => !DIRECTIONS.includes(direction))) fail(op, 'stub directions must be a unique execution-direction array');
   }
   const directions = directionData(op, stub);
+  const conditional = own(metadata, 'actionDefault');
+  if (conditional && (metadata.actionDefault !== 'unreviewed' || own(metadata, 'actionKind') || own(metadata, 'actionVerbs'))) {
+    fail(op, 'actionDefault must be unreviewed and cannot coexist with base actions');
+  }
+  if (conditional && (!own(metadata, 'actionModes') || !Array.isArray(metadata.actionModes) || !metadata.actionModes.length)) {
+    fail(op, 'an unreviewed default requires complete categorical action modes');
+  }
   if (own(metadata, 'actionKind')) {
     if (!ACTION_KINDS.includes(metadata.actionKind)) fail(op, 'unknown actionKind');
     validateVerbs(op, metadata.actionVerbs, directions, true);
-  } else if (own(metadata, 'actionVerbs') || own(metadata, 'actionModes')) fail(op, 'actions require an explicit actionKind');
+  } else if (own(metadata, 'actionVerbs') || (!conditional && own(metadata, 'actionModes'))) fail(op, 'actions require an explicit actionKind or unreviewed default');
   if (own(metadata, 'tags')) {
     const tags = dataArray(op, metadata.tags, 'tags');
     if (new Set(tags).size !== tags.length || tags.some(tag => typeof tag !== 'string' || !/^(domain|purpose|scope|data|math):[a-z0-9]+(?:-[a-z0-9]+)*$/.test(tag))) fail(op, 'tags must be unique, namespaced semantic tokens');
@@ -180,8 +187,9 @@ function inspectMetadata(op, { stub = false, registration = false } = {}) {
     const when = dataProperty(op, mode, 'when', true), verbs = dataProperty(op, mode, 'verbs', true);
     dataProperty(op, mode, 'actionKind');
     if (!plain(when) || !Object.keys(when).length) fail(op, 'mode requires exact categorical conditions');
+    if (conditional && !own(mode, 'actionKind')) fail(op, 'conditional action modes require an explicit actionKind');
     if (own(mode, 'actionKind') && !ACTION_KINDS.includes(mode.actionKind)) fail(op, 'unknown mode actionKind');
-    validateVerbs(op, verbs, directions, false);
+    validateVerbs(op, verbs, directions, conditional);
     for (const [key, value] of Object.entries(when)) {
       const { values } = publicParameterDomain(op, key, params);
       if (!scalar(value)) fail(op, `mode settings for ${key} must be finite JSON scalar choices`);
@@ -207,11 +215,12 @@ export function validateOperationMetadata(op, { stub = false } = {}) {
 export function operationMetadata(op, params = {}) {
   const checked = op ? inspectMetadata(op) : { metadata: {}, directions: [], params: null };
   const declaration = checked.metadata, directions = checked.directions;
-  const reviewed = own(declaration, 'actionKind') && own(declaration, 'actionVerbs');
-  const mode = reviewed ? declaration.actionModes?.find(entry => Object.entries(entry.when).every(([key, expected]) => {
+  const baseReviewed = own(declaration, 'actionKind') && own(declaration, 'actionVerbs');
+  const mode = declaration.actionModes?.find(entry => Object.entries(entry.when).every(([key, expected]) => {
     const value = readOwnParameterValue(op, params, key, dataProperty(op, checked.params.get(key), 'default'));
     return value === expected;
-  })) : null;
+  }));
+  const reviewed = baseReviewed || !!mode;
   const verbs = reviewed ? { ...declaration.actionVerbs, ...mode?.verbs } : {};
   const tags = [...new Set([...(op?.cryptoTags || []), ...(declaration.tags || [])])];
   const actionKind = reviewed ? mode?.actionKind || declaration.actionKind : null;
@@ -267,6 +276,7 @@ export function operationMetadataDeclaration(op) {
   if (!own(metadata, 'metadataVersion')) return {};
   return {
     metadataVersion: OP_METADATA_VERSION,
+    ...(metadata.actionDefault ? { actionDefault: metadata.actionDefault } : {}),
     ...(metadata.actionKind ? { actionKind: metadata.actionKind, actionVerbs: { ...metadata.actionVerbs } } : {}),
     ...(metadata.tags ? { tags: [...metadata.tags] } : {}),
     ...(metadata.actionModes ? { actionModes: metadata.actionModes.map(mode => ({ when: { ...mode.when }, verbs: { ...mode.verbs },

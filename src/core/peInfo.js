@@ -121,19 +121,25 @@ export function parsePeInfo(data) {
 
 // ============ op run ============
 
-function peInfoRun(text, p) {
+function peInfoResult(text, p) {
   const pp = p || {};
   const rb = rawBytesOf(pp);
   if ((!text || !String(text).trim()) && !(rb && rb.length)) {
-    return "（空输入）请拖入 PE 可执行文件（.exe/.dll）或粘贴 hex / base64 字节。";
+    const out = "（空输入）请拖入 PE 可执行文件（.exe/.dll）或粘贴 hex / base64 字节。";
+    return { status: "error", error: { code: "PE_EMPTY_INPUT", message: out }, text: out };
   }
   let data;
   try { data = (rb && rb.length) ? rb : inputToBytes(text, pp); }
-  catch (e) { return "输入解析失败：" + (e && e.message ? e.message : String(e)); }
+  catch (e) {
+    const msg = e && e.message ? e.message : String(e);
+    const out = "输入解析失败：" + msg;
+    return { status: "error", error: { code: "PE_INPUT_PARSE", message: msg }, text: out };
+  }
 
   const info = parsePeInfo(data);
   if (!info) {
-    return `不是 MZ/PE 可执行文件（缺 MZ 头或 PE\0\0 签名），输入 ${data.length} 字节。`;
+    const out = `不是 MZ/PE 可执行文件（缺 MZ 头或 PE\0\0 签名），输入 ${data.length} 字节。`;
+    return { status: "error", error: { code: "PE_INVALID_MAGIC", message: out }, text: out };
   }
   const lines = [];
   lines.push("格式：PE");
@@ -144,7 +150,29 @@ function peInfoRun(text, p) {
   lines.push(`入口(RVA)：0x${info.entryRva.toString(16)}`);
   lines.push(`镜像基址：0x${info.imageBase.toString(16)}`);
   lines.push(`节区：${info.numSections} 个`);
-  return lines.join("\n");
+  return {
+    status: "ok",
+    text: lines.join("\n"),
+    json: {
+      format: "PE",
+      size: data.length,
+      arch: info.arch,
+      bits: info.bits,
+      type: info.type,
+      subsystem: info.subsystem,
+      entryRva: info.entryRva,
+      entryRvaHex: `0x${info.entryRva.toString(16)}`,
+      imageBase: info.imageBase,
+      imageBaseHex: `0x${info.imageBase.toString(16)}`,
+      isLib: info.isLib,
+      numSections: info.numSections,
+      magic: info.magic,
+    },
+  };
+}
+
+function peInfoRun(text, p) {
+  return peInfoResult(text, p).text;
 }
 
 // ============ 测试构造器（供回归脚本） ============
@@ -271,6 +299,10 @@ export function makePe(o = {}) {
 
 register({
   id: "peInfo",
+  outputPorts: { version: 1, ports: [
+    { key: "summary", source: "json", format: "json", labelKey: "ui.output.summary" },
+    { key: "status", source: "status", format: "text", labelKey: "ui.output.status" },
+  ] },
   metadataVersion: 1,
   actionKind: "analyze",
   actionVerbs: {"run":"inspect"},
@@ -286,7 +318,7 @@ register({
       ],
     },
   ],
-  run: peInfoRun,
+  run: peInfoResult,
   acceptsBytes: true,
 });
 

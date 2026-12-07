@@ -131,7 +131,7 @@ if (process.argv.includes("--browser")) {
   const names = ["index.html", "verifier.js", "images.js", "ui.js", "style.css"];
   for (const name of names) staticFiles.set(`/public/license-verifier/${name}`, readFileSync(join(root, "public/license-verifier", name)));
   for (const name of ["index.html", "issuer-ui.js", "licensePayload.js"]) staticFiles.set(`/授权/${name}`, readFileSync(join(root, "授权", name)));
-  for (const name of ["license.js", "licenseBranding.js"]) staticFiles.set(`/src/core/${name}`, readFileSync(join(root, "src/core", name)));
+  for (const name of ["license.js", "licenseBranding.js", "licenseVerifier.js"]) staticFiles.set(`/src/core/${name}`, readFileSync(join(root, "src/core", name)));
   const denied = [];
   const server = createServer((req, res) => {
     const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);

@@ -73,7 +73,7 @@ Core design:
 
 - **Local-first · zero upload**: Native ES modules, no framework, no build step. Core codecs run in-browser and never upload your input; "external link" ops only generate URLs. PWA updates fetch site assets only, the local bridge only talks to `127.0.0.1`, and external AI is only used after you configure an endpoint yourself.
 - **One-shot smart decoding**: Paste or drop content; it detects possible encoding chains and returns ranked decode candidates, with crib-based filtering and deep brute force.
-- **1000+ registered operations · 28 categories**: covering encodings, text processing, classical and modern cryptography, lattice and post-quantum cryptography, zero-knowledge proofs, hashes, cryptanalysis, files and media, steganography, and teaching demonstrations. The [complete operation list](./README.md#编解码全清单一千多种--28-分类) is generated from the registry; hundreds more operations are available through the optional official add-on.
+- **1000+ registered operations · 28 categories**: covering encodings, text processing, classical and modern cryptography, lattice and post-quantum cryptography, zero-knowledge proofs, hashes, cryptanalysis, files and media, steganography, and teaching demonstrations. The [complete operation list](./README.md#编解码全清单) is generated from the registry; hundreds more operations are available through the optional official add-on.
 - **Decoding-strength quartet** (v0.1.2): strength levels + custom algorithm pool + a **separate brute-force channel** (XOR / Caesar / dictionary / rainbow-table / HMAC / PBE / Playfair / ZIP / CRC32 / bkcrack — results are grouped separately so they don't pollute the main ranking) + **decode depth 1–3**.
 - **Lenient matching mode** (v0.1.2): at the Enhanced / Very Strong / Maximum / Custom levels, algorithms are admitted by character-class count alone, so variant-encoding challenges (a "meow" table for 0/1, emoji-as-binary) also participate; Default / Fast keep strict domain detection.
 - **Key + ciphertext one-shot attack**: given ciphertext and a key, automatically enumerates AES / DES / 3DES / RC4 / XOR / Fernet × cipher modes × encoding combinations.
@@ -110,7 +110,7 @@ Core design:
     <td><img src="docs/images/edu-card-demo.png" alt="Crypto explainer card" /></td>
   </tr>
   <tr>
-    <td align="center"><i>Encoding chart gallery · 253 reference tables</i></td>
+    <td align="center"><i>Encoding chart gallery · 258 reference tables</i></td>
     <td align="center"><i>Every algorithm ships with an edu explainer card</i></td>
   </tr>
   <tr>
@@ -217,7 +217,7 @@ public/
 
 ## Capabilities
 
-> The [complete operation list](./README.md#编解码全清单一千多种--28-分类) remains in the main README and is generated from the registry. The in-app "All algorithms" page provides interactive search.
+> The [complete operation list](./README.md#编解码全清单) remains in the main README and is generated from the registry. The in-app "All algorithms" page provides interactive search.
 
 | Capability group | Examples |
 |---|---|
@@ -252,7 +252,7 @@ Third parties can write plugins with zero main-project changes: a plugin is a st
 
 ### For External AI (MCP / Skills)
 
-The toolbox's capability surface can be exposed to MCP-capable AI clients or agents — local processes throughout, zero upload. The single source of truth lives in `src/plugin/mcpBridge.js`, exposing 6 MCP tools (list categories, list ops, op param schema, detect encodings, run an op, one-shot smart decode) and 3 MCP resources (`ebctf://ops` full op list, `ebctf://categories` category overview, `ebctf://guide` solving guide). The in-browser AI panel, the Node stdio server, and the CLI Skill all reuse the same definition.
+The toolbox's capability surface can be exposed to MCP-capable AI clients or agents — local processes throughout, zero upload. The single source of truth lives in `src/plugin/mcpBridge.js`, exposing 7 MCP tools (list categories, list ops, op param schema, detect encodings, run an op, read local file `ebctf_read_file`, one-shot smart decode) and 3 MCP resources (`ebctf://ops` full op list, `ebctf://categories` category overview, `ebctf://guide` solving guide). The in-browser AI panel, the Node stdio server, and the CLI Skill all reuse the same definition.
 
 - MCP server (Claude Desktop et al.): [`mcp/README.md`](./mcp/README.md)
 - Skill (Claude Code / CLI agents): [`skills/ebctf-decode/`](./skills/ebctf-decode/)
@@ -289,6 +289,7 @@ The list below follows the order of the "Authors & Contributors" section of the 
 - Tokeii: contributed the redesigned icon and downstream optimizations.
 - Jason: proposed adding cryptanalysis tools for Chinese cryptographic standards.
 - [星记 (starnotes-xj)](https://github.com/starnotes-xj): reported the hash length-extension parameter issue and proposed a fix ([#9](https://github.com/Henglie/EBCrypto/pull/9)).
+- [kevinfaustino80-oss](https://github.com/kevinfaustino80-oss): suggested adding the Hajimi Cipher and modern hand / multi-rotor cipher machines including LC4, Fialka M-125, and TSEC/KL-7 ([#10](https://github.com/Henglie/EBCrypto/issues/10), [#11](https://github.com/Henglie/EBCrypto/issues/11)).
 
 ## Community
 

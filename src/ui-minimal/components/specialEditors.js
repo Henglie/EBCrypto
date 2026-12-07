@@ -476,6 +476,65 @@ export async function renderGameGridEditor(host, op, getInputText, setInputText)
   } catch { /* fallback to plain textarea */ }
 }
 
+export async function renderFeedbackHistoryEditor(host, op, getText, setText, onRun) {
+  if (op.inputEditor?.kind !== 'feedback-history' || op.inputEditor?.game !== 'bulls-cows') return null;
+  const contract = await engine.views.special.loadBullsHistory();
+  const locale = L('zh', 'en');
+  const makeEditor = () => {
+  const text = (zh, en) => locale === 'zh' ? zh : en;
+  const root = document.createElement('section'); root.className = 'feedback-history'; root.dataset.feedbackHistory = 'bulls-cows';
+  const hint = document.createElement('p'); hint.textContent = text('每行填写一次猜测。A：数字和位置正确；B：数字正确但位置不对。3 至 6 位，保留前导 0。', 'One guess per row. A: correct digit and position. B: correct digit elsewhere. Use 3–6 digits; leading zeros are preserved.');
+  const rowsHost = document.createElement('div'); rowsHost.className = 'feedback-history-rows';
+  const status = document.createElement('p'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
+  const actions = document.createElement('div'); actions.className = 'game-grid-toolbar';
+  const makeButton = (label, action, key) => { const button = document.createElement('button'); button.type = 'button'; button.className = 'chip-btn'; button.textContent = label; button.dataset.historyAction = key; button.addEventListener('click', action); return button; };
+  let rows = [], lastText = null, sourceError = null, writing = false, disposed = false;
+  const empty = () => ({ guess: '', bulls: '', cows: '' });
+  function notify(error = null) { sourceError = error; status.textContent = error ? contract.bullsHistoryError(error, locale) : text('历史记录可求解。', 'History is ready to solve.'); status.classList.toggle('error', !!error); status.dataset.valid = String(!error); }
+  function validate() { try { contract.validateBullsHistory(rows); notify(); } catch (error) { notify(error); } }
+  function write() { writing = true; lastText = contract.serializeBullsHistory(rows); try { setText(lastText); } finally { writing = false; } validate(); }
+  function render() {
+    rowsHost.replaceChildren();
+    rows.forEach((row, index) => {
+      const line = document.createElement('div'); line.className = 'feedback-history-row'; line.dataset.historyRow = String(index);
+      for (const [key, title] of [['guess', text('猜测', 'Guess')], ['bulls', 'A'], ['cows', 'B']]) {
+        const label = document.createElement('label'); label.textContent = title;
+        const field = document.createElement('input'); field.type = 'text'; field.inputMode = 'numeric'; field.autocomplete = 'off'; field.spellcheck = false; field.dataset.historyField = key; field.value = row[key];
+        field.setAttribute('aria-label', text(`第 ${index + 1} 行 ${title}`, `Row ${index + 1} ${title}`)); field.size = key === 'guess' ? 6 : 2;
+        field.addEventListener('input', () => { if (disposed || !refreshBeforeEdit()) return; rows[index][key] = field.value; write(); });
+        label.append(field); line.append(label);
+      }
+      line.append(makeButton(text('删除', 'Remove'), () => { if (!refreshBeforeEdit()) return; rows.splice(index, 1); if (!rows.length) rows.push(empty()); render(); write(); }, 'remove'));
+      rowsHost.append(line);
+    });
+  }
+  function sync() {
+    if (disposed || writing) return true;
+    const current = String(getText() ?? '');
+    if (current === lastText) return !sourceError;
+    lastText = current;
+    try { rows = contract.parseBullsHistory(current); if (!rows.length) rows = [empty()]; render(); validate(); return true; }
+    catch (error) { rows = []; rowsHost.replaceChildren(); notify(error); return false; }
+  }
+  function refreshBeforeEdit() {
+    if (String(getText() ?? '') === lastText) return true;
+    // Programmatic paste/example restoration owns the carrier before a stale row edit.
+    sync(); return false;
+  }
+  actions.append(makeButton(text('增加一行', 'Add row'), () => { if (!refreshBeforeEdit()) return; if (sourceError && !rows.length) return; if (rows.length >= contract.BULLS_HISTORY_MAX_ROWS) { notify(Object.assign(new Error('Use at most 100 history rows.'), { code: 'BULLS_HISTORY_ROWS' })); return; } rows.push(empty()); render(); write(); rowsHost.lastElementChild?.querySelector('input')?.focus(); }, 'add'));
+  actions.append(makeButton(text('载入示例', 'Load example'), () => { rows = [{ guess: '0123', bulls: '4', cows: '0' }]; render(); write(); }, 'example'));
+  actions.append(makeButton(text('清空历史', 'Clear history'), () => { rows = [empty()]; writing = true; lastText = ''; try { setText(''); } finally { writing = false; } render(); validate(); }, 'clear'));
+  actions.append(makeButton(text('从文本刷新', 'Refresh from text'), () => { lastText = null; sync(); }, 'sync'));
+  root.append(hint, rowsHost, actions, status);
+  root.addEventListener('keydown', event => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); onRun(); } });
+  sync();
+  return { element: root, sync, prepare() { sync(); if (sourceError) throw Object.assign(new Error(contract.bullsHistoryError(sourceError, locale)), { code: sourceError.code }); contract.validateBullsHistory(rows); return contract.serializeBullsHistory(rows); }, dispose() { disposed = true; root.remove(); } };
+  };
+  const editor = makeEditor();
+  host.append(editor.element);
+  return editor;
+}
+
 /* ============ 4. StegSolve 42-Transform Interactive Canvas Viewer ============ */
 export async function renderStegSolveWorkbench(host) {
   host.replaceChildren(el("h1", null, L("StegSolve · 图像位平面与通道分析", "StegSolve · Image Plane & Channel Analyzer")));
@@ -721,86 +780,83 @@ export async function renderStegSolveWorkbench(host) {
   }
 }
 
-/* ============ 5. CSV Batch Runner (uses engine.batch.createBatchTaskRunner) ============ */
+/* CSV uses the same schema, runner and product exports as the main workbench. */
 export function renderCsvBatchSection(host, op, dir, baseParams) {
-  const det = el("details", null,
-    el("summary", null, L("CSV 表格批量任务（逐行参数 / 完整产物 ZIP）", "CSV Table Batch Runner (Per-Row Params & ZIP Artifacts)")),
-  );
-  const csvTa = el("textarea", { rows: "5", spellcheck: "false", placeholder: L("粘贴 CSV，或点「生成模板」", "Paste CSV or click Generate Template") });
-  const statusOut = el("output");
+  const det = el("details", { class: "min-csv" }, el("summary", null,
+    L("CSV 表格批量任务（逐行参数 / 完整产物 ZIP）", "CSV Table Batch Runner (Per-Row Params & ZIP Artifacts)")));
+  const schema = engine.batch.schemaForOp(op);
+  const csvTa = el("textarea", { rows: "5", spellcheck: "false", placeholder: L("粘贴 CSV，或生成模板", "Paste CSV or generate a template") });
+  const statusOut = el("output", { class: "min-csv-status" });
+  const fileOut = el("p", { class: "min-csv-files" });
   const outWrap = el("div", { class: "min-table-wrap" });
-  let lastResults = [];
-
-  det.append(
-    el("div", { class: "min-row" },
-      el("button", {
-        type: "button",
-        onclick: () => {
-          try {
-            csvTa.value = engine.batch.buildTemplate(op, { dir, params: baseParams });
-            statusOut.textContent = L("已生成模板 ✓", "Template generated ✓");
-          } catch (e) {
-            statusOut.textContent = String(e?.message || e);
-          }
-        },
-      }, L("生成模板", "Template")),
-      el("button", {
-        type: "button",
-        onclick: async () => {
-          try {
-            const parsed = engine.batch.tasksFromCsv(csvTa.value, op, { defaultDir: dir, defaultParams: baseParams });
-            const tasks = parsed.tasks || parsed;
-            const runner = engine.batch.createBatchTaskRunner();
-            const runOut = await runner.run(tasks, {
-              onProgress: (p) => { statusOut.textContent = `${p.done}/${p.total}`; },
-            });
-            lastResults = runOut.results || runOut || [];
-            statusOut.textContent = L(`完成：${lastResults.filter((r) => r.ok !== false).length}/${lastResults.length}`, `Done: ${lastResults.filter((r) => r.ok !== false).length}/${lastResults.length}`);
-            outWrap.replaceChildren(
-              el("table", null,
-                el("thead", null, el("tr", null, el("th", null, "#"), el("th", null, L("状态", "Status")), el("th", null, L("输出", "Output")))),
-                el("tbody", null,
-                  ...lastResults.map((r, i) => el("tr", null,
-                    el("td", null, String(i + 1)),
-                    el("td", null, r.ok === false ? "ERR" : "OK"),
-                    el("td", null, el("code", null, String(r.error || r.text || r.output || "").slice(0, 240))),
-                  )),
-                ),
-              ),
-            );
-          } catch (e) {
-            statusOut.textContent = L("批处理失败：", "Batch failed: ") + (e?.message || e);
-          }
-        },
-      }, L("执行 CSV 批处理", "Run CSV Batch")),
-      el("button", {
-        type: "button",
-        onclick: () => {
-          if (!lastResults.length) return;
-          downloadText(engine.batch.resultsToCsv(lastResults), `batch-${op.id}.csv`, "text/csv;charset=utf-8");
-        },
-      }, L("导出 CSV", "Export CSV")),
-      el("button", {
-        type: "button",
-        onclick: () => {
-          if (!lastResults.length) return;
-          downloadText(engine.batch.resultsToJson(lastResults), `batch-${op.id}.json`, "application/json;charset=utf-8");
-        },
-      }, L("导出 JSON", "Export JSON")),
-      el("button", {
-        type: "button",
-        onclick: () => {
-          if (!lastResults.length) return;
-          const arts = engine.batch.collectArtifacts(lastResults);
-          const entries = engine.batch.artifactsToZipEntries(arts);
-          if (!entries.length) { statusOut.textContent = L("无二进制产物可打包", "No binary artifacts"); return; }
-          downloadBytes(engine.batch.buildZip(entries), `batch-${op.id}-artifacts.zip`, "application/zip");
-        },
-      }, L("打包产物 ZIP", "Export ZIP")),
-    ),
-    csvTa,
-    statusOut,
-    outWrap,
-  );
+  const csvInput = el("input", { type: "file", accept: ".csv,text/csv", class: "min-csv-input" });
+  const filesInput = el("input", { type: "file", multiple: true, class: "min-csv-files-input" });
+  const directoryInput = el("input", { type: "file", multiple: true, webkitdirectory: true, class: "min-csv-dir-input" });
+  const files = new Map();
+  let results = [], runner = null, generation = 0;
+  const showError = e => { statusOut.textContent = String(e?.message || e); };
+  const setCsv = async file => {
+    const token = ++generation;
+    try { const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+      if (token === generation && host.isConnected) { csvTa.value = text; results = []; statusOut.textContent = file.name; }
+    } catch (e) { showError(e); }
+  };
+  csvInput.addEventListener("change", () => { if (csvInput.files[0]) setCsv(csvInput.files[0]); });
+  const addFiles = async list => {
+    const token = generation;
+    try {
+      for (const file of Array.from(list || [])) {
+        const path = file.webkitRelativePath ? file.webkitRelativePath.split('/').slice(1).join('/') : file.name;
+        if (!path || /[\x00-\x1f\x7f\\:]/.test(path) || path.startsWith('/') || path.split('/').some(p => !p || p === '.' || p === '..')) throw new Error(L("无效的文件相对路径", "Invalid relative file path"));
+        if (file.size > engine.batch.limits.maxFileBytes) throw new Error(L("单文件超过批量限制", "File exceeds the batch limit"));
+        const total = [...files.values()].reduce((n, f) => n + f.bytes.length, 0) - (files.get(path)?.bytes.length || 0) + file.size;
+        if (total > engine.batch.limits.maxTotalInputBytes) throw new Error(L("所选文件超过总量限制", "Selected files exceed the total limit"));
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        if (token !== generation || !host.isConnected) return;
+        files.set(path, { bytes, name: file.name, mime: file.type || 'application/octet-stream' });
+      }
+      fileOut.textContent = L("已选：", "Selected: ") + [...files.keys()].join(', ');
+      results = [];
+    } catch (e) { showError(e); }
+  };
+  filesInput.addEventListener("change", () => addFiles(filesInput.files));
+  directoryInput.addEventListener("change", () => addFiles(directoryInput.files));
+  det.addEventListener("dragover", e => { e.preventDefault(); });
+  det.addEventListener("drop", async e => { e.preventDefault(); if (runner) return; const dropped = Array.from(e.dataTransfer?.files || []); const csv = dropped.find(f => /\.csv$/i.test(f.name)); if (csv) await setCsv(csv); await addFiles(dropped.filter(f => f !== csv)); });
+  const template = () => engine.batch.buildTemplate(schema).csv;
+  const templateBtn = el("button", { type: "button", onclick: () => { csvTa.value = template(); results = []; statusOut.textContent = L("已生成模板", "Template generated"); } }, L("生成模板", "Template"));
+  const downloadBtn = el("button", { type: "button", onclick: () => downloadText(template(), `${op.id}-batch-template.csv`, "text/csv;charset=utf-8") }, L("下载模板", "Download Template"));
+  const cancelBtn = el("button", { type: "button", disabled: true, onclick: () => runner?.cancel() }, L("取消", "Cancel"));
+  const runBtn = el("button", { type: "button", disabled: !engine.batch.verifiedOps.includes(op.id), onclick: async () => {
+    if (runner) return;
+    try {
+      const parsed = engine.batch.tasksFromCsv(csvTa.value, schema, { ops: engine.batch.verifiedOps, files });
+      if (parsed.errors.length) { results = []; throw new Error(parsed.errors.map(e => `${e.code}: ${e.message}`).join('\n')); }
+      if (!parsed.tasks.length) throw new Error(L("没有可执行行", "No executable rows"));
+      runner = engine.batch.createBatchTaskRunner(); cancelBtn.disabled = false; runBtn.disabled = true;
+      filesInput.disabled = directoryInput.disabled = csvInput.disabled = csvTa.disabled = templateBtn.disabled = downloadBtn.disabled = true;
+      const run = await runner.run(parsed.tasks, { onProgress: p => { if (host.isConnected) statusOut.textContent = `${p.index + 1}/${parsed.tasks.length}`; } });
+      if (!host.isConnected) return;
+      results = run.results;
+      statusOut.textContent = L(`完成：${results.filter(r => r.status === 'ok').length}/${results.length} 成功`, `Done: ${results.filter(r => r.status === 'ok').length}/${results.length} succeeded`);
+      outWrap.replaceChildren(el("table", null, el("thead", null, el("tr", null,
+        el("th", null, "taskId"), el("th", null, L("状态", "Status")), el("th", null, L("输出 / 文件", "Output / Files")))),
+        el("tbody", null, ...results.map(r => el("tr", { 'data-task-status': r.status }, el("td", null, r.taskId), el("td", null, r.status),
+          el("td", null, el("code", null, String(r.error?.message || r.text || '').slice(0, 240)),
+            ...(r.warnings || []).map(message => el('p', { role: 'status' }, message)),
+            ...r.files.map(f => el("button", { type: "button", onclick: () => downloadBytes(f.bytes, f.name, f.mime) }, `${f.name} (${f.bytes.length})`))))))));
+    } catch (e) { showError(e); }
+    finally { runner?.dispose(); runner = null; cancelBtn.disabled = true; runBtn.disabled = !engine.batch.verifiedOps.includes(op.id);
+      filesInput.disabled = directoryInput.disabled = csvInput.disabled = csvTa.disabled = templateBtn.disabled = downloadBtn.disabled = false; }
+  } }, L("执行 CSV 批处理", "Run CSV Batch"));
+  const exports = el("div", { class: "min-row" },
+    el("button", { type: "button", onclick: () => { if (results.length) downloadText(engine.batch.resultsToCsv(results), `batch-${op.id}.csv`, "text/csv;charset=utf-8"); } }, L("导出 CSV", "Export CSV")),
+    el("button", { type: "button", onclick: () => { if (results.length) downloadText(JSON.stringify(engine.batch.resultsToJson(results), null, 2), `batch-${op.id}.json`, "application/json;charset=utf-8"); } }, L("导出 JSON", "Export JSON")),
+    el("button", { type: "button", onclick: () => { if (!results.length) return; const entries = engine.batch.artifactsToZipEntries(engine.batch.collectArtifacts(results)); if (entries.length) downloadBytes(engine.batch.buildZip(entries), `batch-${op.id}-artifacts.zip`, "application/zip"); } }, L("打包产物 ZIP", "Export ZIP")));
+  det.append(el("p", null, L("文件行填 inputKind=file、input=所选相对路径，encoding 留空；每行文件产物独立保留。", "For file rows use inputKind=file, input=selected relative path and an empty encoding. Products remain separate per row.")),
+    el("div", { class: "min-row" }, templateBtn, downloadBtn, runBtn, cancelBtn),
+    el("label", null, L("导入 CSV：", "Import CSV: "), csvInput),
+    el("label", null, L("选择文件：", "Select files: "), filesInput), el("label", null, L("选择目录：", "Select folder: "), directoryInput),
+    fileOut, csvTa, exports, statusOut, outWrap);
   host.append(det);
 }

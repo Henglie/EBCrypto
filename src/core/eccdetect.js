@@ -26,7 +26,9 @@ import { POINT_CURVE_CATALOG } from "./curveCatalog.js";
 import { NAMED_CURVES } from "./namedCurveData.js";
 import { EXTENDED_CURVES } from "./extendedCurveData.js";
 import { HISTORICAL_CURVES } from "./historicalCurveData.js";
+import { RESEARCH_CURVES } from "./researchCurveData.js";
 import { FOUR_Q } from "./fourQArithmetic.js";
+import { JQ255_GROUPS, jq255Multiply } from "./jq255Arithmetic.js";
 
 // ============================================================
 // 通用字节 / 编码工具
@@ -650,7 +652,7 @@ for (const oid of Object.keys(EC_CURVES)) {
 }
 for (const [name,oid] of Object.entries({p192:'1.2.840.10045.3.1.1',p224:'1.3.132.0.33',p256:'1.2.840.10045.3.1.7',p384:'1.3.132.0.34',p521:'1.3.132.0.35'})) CURVE_NAME_TO_OID[name]=oid;
 const EXTENDED_MODELS = new Map();
-for (const c of [...EXTENDED_CURVES, ...HISTORICAL_CURVES]) {
+for (const c of [...EXTENDED_CURVES, ...HISTORICAL_CURVES, ...RESEARCH_CURVES]) {
   const hex = value => value?.toString(16).toUpperCase(), row = {
     names: [c.id, ...c.aliases], oid: c.oid, field: c.model==='binary'?`GF(2^${c.m})`:`${c.model} over Fp`, bits: c.m||c.p.toString(2).length,
     h: c.h==null?'not supplied':String(c.h), p: hex(c.p), polynomial:hex(c.polynomial), a: hex(c.a ?? c.A), b: hex(c.b ?? c.B), d: hex(c.d),
@@ -1139,11 +1141,79 @@ function asn1ParseReport(text, p) {
 }
 
 // ---- ecCurveIdent ----
+function normCurveHex(v) {
+  if (v == null || v === "") return null;
+  const clean = String(v).trim().replace(/^0x/i, "");
+  if (!/^[0-9a-f]+$/i.test(clean)) return null;
+  return BigInt("0x" + clean).toString(16).toUpperCase();
+}
+function parseCurveParamQuery(text) {
+  if (!text.includes("=")) return null;
+  const tokens = text.split(/[\r\n,;]+/).map((s) => s.trim()).filter(Boolean);
+  const query = Object.create(null);
+  let count = 0;
+  for (const tok of tokens) {
+    const m = tok.match(/^(p|a|b|d|n|h|gx|gy|polynomial)\s*=\s*(.+)$/i);
+    if (!m) return null;
+    const key = m[1].toLowerCase();
+    const raw = m[2].trim().replace(/\s+/g, "");
+    if (!raw) return null;
+    const vals = new Set();
+    if (/^0x[0-9a-f]+$/i.test(raw)) {
+      vals.add(BigInt(raw).toString(16).toUpperCase());
+    } else if (/^[0-9]+$/.test(raw)) {
+      vals.add(BigInt(raw).toString(16).toUpperCase());
+      if (raw.length > 1) vals.add(BigInt("0x" + raw).toString(16).toUpperCase());
+    } else if (/^[0-9a-f]+$/i.test(raw)) {
+      vals.add(BigInt("0x" + raw).toString(16).toUpperCase());
+    } else {
+      return null;
+    }
+    query[key] = vals;
+    count++;
+  }
+  return count ? query : null;
+}
+function matchCurvesByParams(query) {
+  const seen = new Set();
+  const candidates = [];
+  for (const row of [...EXTENDED_MODELS.values(), ...Object.values(EC_CURVES)]) {
+    const sig = [
+      row.field || "",
+      normCurveHex(row.p || row.polynomial) || "",
+      normCurveHex(row.a) || "",
+      normCurveHex(row.b) || "",
+      normCurveHex(row.d) || "",
+      normCurveHex(row.n) || "",
+      normCurveHex(row.Gx) || "",
+      normCurveHex(row.Gy) || "",
+    ].join("|");
+    if (seen.has(sig)) continue;
+    seen.add(sig);
+    candidates.push(row);
+  }
+  const fieldVal = (row, k) => {
+    if (k === "h") {
+      if (row.h == null || !/^[0-9]+$/.test(String(row.h))) return null;
+      return BigInt(row.h).toString(16).toUpperCase();
+    }
+    const raw = k === "gx" ? row.Gx : k === "gy" ? row.Gy : row[k];
+    return normCurveHex(raw);
+  };
+  return candidates.filter((row) => Object.entries(query).every(([k, vals]) => {
+    const rv = fieldVal(row, k);
+    return rv !== null && vals.has(rv);
+  }));
+}
 function ecCurveIdentReport(text) {
   const t = String(text).trim();
   const lines = [];
   if (EXTENDED_MODELS.has(t.toLowerCase())) return formatCurve(EXTENDED_MODELS.get(t.toLowerCase())).join('\n');
   if (/^fourq$/i.test(t)) return ['FourQ · twisted Edwards over Fp2',`p = ${FOUR_Q.p.toString(16)}`,`n = ${FOUR_Q.n.toString(16)}`,`h = ${FOUR_Q.h}`,`d = ${FOUR_Q.d.map(v=>'0x'+v.toString(16)).join(' + i*')}`,`G = ${JSON.stringify(FOUR_Q.G.map(pair=>pair.map(v=>'0x'+v.toString(16))))}`,'Microsoft FourQlib; affine [real,imaginary] coordinates, not compressed protocol bytes.'].join('\n');
+  if (/^jq255[es]$/i.test(t)) {
+    const group=JQ255_GROUPS[t.toLowerCase()];
+    return [group.id, 'Double-odd Jacobi-quartic prime-order quotient group', `p = ${group.p.toString(16)}`, `r = ${group.n.toString(16)}`, group.id==='jq255s'?'e^2 = -u^4 + 2*u^2 + 1':'e^2 = 8*u^4 + 1', `G (canonical encoding) = ${jq255Multiply(group.id,'G',1n)}`, 'Canonical encoding: 32 bytes, little-endian u after normalizing e to even.', 'Neutral: 32 zero bytes; not a valid ECDH/public key.', 'No named-curve OID assigned here; not SEC 1, do255 or EdDSA encoding.', 'Thomas Pornin, Double-Odd Jacobi Quartic (2022), sections 5-6; public group arithmetic only.'].join('\n');
+  }
   if (/^(ristretto255|decaf448)$/i.test(t)) return [t.toLowerCase(), 'RFC 9496 prime-order group abstraction',`Canonical encoding: ${t.toLowerCase()==='ristretto255'?32:56} bytes`,'Not a named-curve OID; use its canonical group encoding, not SEC 1 or EdDSA bytes.'].join('\n');
  // 情况 1：点分 OID（如 1.3.132.0.10）
   if (/^\d+(\.\d+)+$/.test(t)) {
@@ -1183,11 +1253,39 @@ function ecCurveIdentReport(text) {
     lines.push(...formatCurve(c));
     return lines.join("\n");
   }
-  throw new Error("无法识别曲线（须为点分 OID / DER hex / 曲线名称如 secp256k1、P-256、Ed25519）");
+ // 情况 4：显式域参数键值对匹配（如 p=..., a=..., b=... 或 p=..., Gx=...）
+  const paramQuery = parseCurveParamQuery(t);
+  if (paramQuery) {
+    const matches = matchCurvesByParams(paramQuery);
+    lines.push("=== 椭圆曲线识别（参数匹配 / Parameter Match）===");
+    if (!matches.length) {
+      lines.push("未在内置曲线库中匹配到完全一致的参数组。");
+      return lines.join("\n");
+    }
+    if (matches.length === 1) {
+      lines.push(...formatCurve(matches[0]));
+      return lines.join("\n");
+    }
+    lines.push(`匹配到 ${matches.length} 个模型（可补充 a/b/d/Gx/Gy 进一步区分）：`);
+    for (const m of matches) {
+      lines.push("");
+      lines.push(...formatCurve(m));
+    }
+    return lines.join("\n");
+  }
+  throw new Error("无法识别曲线（须为点分 OID / DER hex / 曲线名称如 secp256k1、P-256、Ed25519 或 p=... 参数键值对）");
 }
 function formatCurve(c) {
   const out = [`名称 / Names: ${c.names?.join(' / ') || ''}`, `OID: ${c.oid || '未分配 / none assigned here'}`];
   if (/^1\.3\.101\.(110|111|112|113)$/.test(c.oid)) out.push('RFC 8410 algorithm OID; not an EC namedCurve parameter OID.');
+  if (c.p && c.n && normCurveHex(c.p) === normCurveHex(c.n)) {
+    out.push("安全警告 / SECURITY WARNING: COMPLETELY INSECURE — anomalous curve (n = p, trace t = 1). Smart's p-adic additive transfer attack (Smart 1999 / Semaev 1998 / Satoh-Araki 1998) solves ECDLP in linear time. Educational / Smart-attack benchmark ONLY — NEVER use for cryptography.");
+  }
+  if (c.names?.includes('GOLDILOCKS')) {
+    out.push("生成元说明 / Generator note: Uses MIRACL Core pre-2023 GOLDILOCKS base point G_GOLDILOCKS = 2·G_Edwards448 (Gx = -sqrt(5)/3 mod p), distinct from RFC 8032 Edwards448 (also active MIRACL Core ED448) and SafeCurves paper generator (Gy = 19). Same equation x^2+y^2 = 1 - 39081·x^2·y^2 mod p and order n.");
+  } else if (c.names?.includes('Edwards448')) {
+    out.push("生成元说明 / Generator note: Uses the RFC 8032 / NIST SP 800-186 base point (also active MIRACL Core ED448), distinct from MIRACL pre-2023 GOLDILOCKS (2·G, query GOLDILOCKS) and SafeCurves Ed448-Goldilocks paper generator (Gy = 19).");
+  }
   if (c.field) out.push(`有限域: ${c.field}`);
   if (c.bits) out.push(`位宽: ${c.bits} bit`);
   if (c.p) out.push(`p = ${c.p}`);

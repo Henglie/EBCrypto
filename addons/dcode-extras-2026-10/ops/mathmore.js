@@ -243,10 +243,14 @@ const SEL = (key, label, def, opts) => ({ key, label, type: "select", default: d
 export const OPS = [
   runOp("dcode-extras-2026-10/math-happy", CAT, "快乐数（Happy Numbers）", "反复把各位数字平方求和，最终到 1 为快乐数（A007770：1,7,10,13,19,23,28,31,32,44…）；支持单数判定或区间列举",
     (t, p) => {
+      const mode = p && Object.prototype.hasOwnProperty.call(p, "mode") ? String(p.mode) : "auto";
+      if (!["auto", "check", "list"].includes(mode)) throw new Error(`未知模式 ${mode}（支持 auto/check/list）`);
       const src = String((p && p.n) || t || "").trim();
       assertBudget("chars", src.length, "快乐数输入");
       const iv = parseInterval(src);
-      if (iv) {
+      if (mode === "list" && !iv) throw new Error("区间列举模式需要区间 a,b（如 1,100）");
+      if (mode === "check" && iv) throw new Error("单数判定模式仅接受单个正整数 n");
+      if (mode === "list" || (mode === "auto" && iv)) {
         const [a, b] = iv;
         if (a < 1n || b < a) throw new Error("区间需满足 1 ≤ a ≤ b");
         const span = b - a + 1n;
@@ -274,7 +278,14 @@ export const OPS = [
       return r.happy
         ? `${n} 是快乐数（${r.steps} 步到达 1）\n${body}`
         : `${n} 不是快乐数（${r.steps} 步后进入循环）\n${body}`;
-    }, [P("n", "n 或区间 a,b", "19 或 1,100")]),
+    }, [
+      P("n", "n 或区间 a,b", "19 或 1,100"),
+      SEL("mode", "模式", "auto", [
+        { value: "auto", label: "兼容自动模式（单数判定 / 区间列举）" },
+        { value: "check", label: "单数判定" },
+        { value: "list", label: "区间列举" },
+      ]),
+    ]),
 
   runOp("dcode-extras-2026-10/math-aliquot", CAT, "真因子和与完全/过剩/不足数", "s(n)=除自身外全部因子之和；s(n)=n 完全数（6/28/496）、s(n)>n 过剩数、s(n)<n 不足数",
     (t, p) => {
@@ -557,9 +568,12 @@ export const OPS = [
 
   runOp("dcode-extras-2026-10/math-thuemorse", CAT, "Thue–Morse 序列", "t(i)=i 的二进制 1 的个数奇偶；前 16 位 0110100110010110（A010060）；可给 check 串校验前缀",
     (t, p) => {
-      const n = Number((p && p.n) || t) || 0;
-      const chk = String((p && p.check) || "").trim();
-      if (chk) {
+      const mode = p && Object.prototype.hasOwnProperty.call(p, "mode") ? String(p.mode) : "auto";
+      if (!["auto", "generate", "verify"].includes(mode)) throw new Error(`未知模式 ${mode}（支持 auto/generate/verify）`);
+      const chkParam = String((p && p.check) || "").trim();
+      if (mode === "verify" || (mode === "auto" && chkParam)) {
+        const chk = mode === "verify" ? String((p && p.check) || t || "").trim() : chkParam;
+        if (!chk) throw new Error("校验模式需要提供 0/1 串");
         if (!/^[01]+$/.test(chk)) throw new Error("check 只能是 0/1 串");
         assertBudget("chars", chk.length, "校验串");
         assertBudget("steps", chk.length + 1, "Thue–Morse 前缀校验");
@@ -576,6 +590,7 @@ export const OPS = [
         return badCount ? `不是 Thue–Morse 前缀：第 ${bad.join(",")} 位不符（共 ${badCount} 处）` : `是 Thue–Morse 前缀（${chk.length} 位全部符合）`;
       }
       const src = String((p && p.n) || t || "").trim();
+      const n = Number(src) || 0;
       assertBudget("chars", src.length, "n 输入");
       if (!Number.isSafeInteger(n) || n < 1) throw new Error("n 需为正安全整数");
       assertBudget("chars", n + 64, "Thue–Morse 输出");
@@ -593,7 +608,15 @@ export const OPS = [
         parts.push(s);
       }
       return `前 ${n} 位 Thue–Morse：${parts.join("")}\n校验式：t(i) = popcount(i) mod 2`;
-    }, [P("n", "位数 n", "16"), P("check", "校验 0/1 串（可选）", "")]),
+    }, [
+      SEL("mode", "模式", "auto", [
+        { value: "auto", label: "兼容自动模式（有 check 则校验 / 否则生成）" },
+        { value: "generate", label: "生成前 n 位" },
+        { value: "verify", label: "校验前缀" },
+      ]),
+      P("n", "位数 n", "16"),
+      P("check", "校验 0/1 串（可选）", ""),
+    ]),
 
   runOp("dcode-extras-2026-10/math-matrix", CAT, "矩阵行列式 / 秩 / 逆（有理数精确）", "分数消元，BigInt 有理数精确计算；输入每行一项、元素空格/逗号分隔，支持 a/b 与十进制小数；最大 12×12",
     (t, p) => {
@@ -818,6 +841,64 @@ for (const operation of OPS) if (operation.id === 'dcode-extras-2026-10/math-hap
       "tags": [
         "domain:mathematics",
         "math:number-theory"
+      ]
+    },
+    "math-happy": {
+      "metadataVersion": 1,
+      "actionDefault": "unreviewed",
+      "actionModes": [
+        {
+          "when": {
+            "mode": "check"
+          },
+          "actionKind": "analyze",
+          "verbs": {
+            "run": "verify"
+          }
+        },
+        {
+          "when": {
+            "mode": "list"
+          },
+          "actionKind": "generate",
+          "verbs": {
+            "run": "generate"
+          }
+        }
+      ],
+      "tags": [
+        "domain:mathematics",
+        "math:number-theory",
+        "data:number"
+      ]
+    },
+    "math-thuemorse": {
+      "metadataVersion": 1,
+      "actionDefault": "unreviewed",
+      "actionModes": [
+        {
+          "when": {
+            "mode": "generate"
+          },
+          "actionKind": "generate",
+          "verbs": {
+            "run": "generate"
+          }
+        },
+        {
+          "when": {
+            "mode": "verify"
+          },
+          "actionKind": "analyze",
+          "verbs": {
+            "run": "verify"
+          }
+        }
+      ],
+      "tags": [
+        "domain:mathematics",
+        "math:sequence",
+        "data:text"
       ]
     }
   };

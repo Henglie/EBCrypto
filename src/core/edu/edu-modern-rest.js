@@ -53,7 +53,7 @@ export default {
   rc4: {
     what: "RC4 流密码：用密钥初始化一个 256 字节状态表，然后逐字节生成伪随机密钥流与明文异或——自反（加解密同一操作），曾用于 WEP/TLS。",
     principle: "RC4 分两步：① KSA（Key Scheduling Algorithm）：用密钥打乱 S[0..255] 初始排列；② PRGA（Pseudo-Random Generation Algorithm）：每次交换 S[i] 和 S[j] 生成一个伪随机字节，与明文字节异或。KSA: `j = (j + S[i] + key[i % keylen]) % 256`，PRGA: `j = (j + S[i]) % 256`。加解密同一函数（XOR 自反）。",
-    usage: "输入框填明文（encode）或密文（decode）。参数填密钥（任意长）、密钥编码、密文编码。encode 和 decode 用相同密钥。",
+    usage: "输入框填明文（encode）或密文（decode）。参数填密钥（任意长）、密钥编码、密文编码。encode 和 decode 用相同密钥。\n\n`inEnc` 由算法解释：留空时，加密按 UTF-8，解密跟随 `outEnc`；显式选项包括 UTF-8、Hex、Base64、Latin1、UTF-16/BE/LE。密钥的 `keyEnc` 独立保留，不跟随消息。输入文件直接使用原字节，不再次解析。加密输出格式由 `outEnc` 控制，解密默认显示无损文本并保留字节。UTF-16 文字无法表达最后一个单字节，奇数长度会提示；完整密文保存在字节产物中，跨工具传递应选 Hex/Base64 或原字节。",
     examples: [
       { in: "Hello", param: "key='Key', outEnc=hex", out: "a3fa1bedd8", desc: "RC4('Hello', 'Key') → 5 字节密文" },
     ],
@@ -72,7 +72,7 @@ export default {
     formulas: [
       { tex: "c_i = m_i \\oplus k_{i \\bmod n}", caption: "XOR 加密：密钥循环重复异或" },
     ],
-    usage: "输入框填明文（encode）或密文（decode）。参数填密钥、密钥编码、密文编码。",
+    usage: "输入框填明文（encode）或密文（decode）。参数填密钥、密钥编码、密文编码。\n\n消息输入与输出由各自的字节视图控制，`outEnc` 的旧 Hex/Base64 值仍供脚本、配方和 CSV 使用；界面不再重复显示这一编码参数。`keyEnc` 始终只解释密钥。此算法局部提供 Base32，其他算法的通用选项不变。导入文件与手选 Hex/Base64/Base32 视图都只转换一次，空字节载荷保留为空。",
     examples: [
       { in: "Hello", param: "key='ABC', outEnc=hex", out: "09272f2d2d", desc: "H⊕A=0x09 e⊕B=0x27 l⊕C=0x2f l⊕A=0x2d o⊕B=0x2d" },
     ],
@@ -107,13 +107,13 @@ export default {
   xorStrings: {
     what: "XOR 循环补齐：明文和密钥短的一侧循环补齐到长的一侧再逐字节异或，自反。",
     principle: "与普通 XOR 不同：xorStrings 把明文和密钥都视为等长的字节串，短的一侧循环重复直到与长的一侧等长，然后逐字节异或。例如明文 5 字节、密钥 2 字节，密钥循环补齐到 5 字节（ABABA）再异或。这样密文长度 = max(明文长度, 密钥长度)。",
-    usage: "encode：输入框填明文，参数填密钥、密钥编码、明文编码、密文编码。decode：输入框填密文，参数同上。自反。",
+    usage: "encode：输入框填明文，参数填密钥、密钥编码、明文编码、密文编码。decode：输入框填密文，参数同上。自反。\n\n`inEnc` 是明文表示：加密时解释输入、解密时表示输出；`outEnc` 是密文表示：加密时表示输出、解密时解释输入。两者支持 UTF-8、Hex、Base64、Latin1，并由算法单独控制；`keyEnc` 仅解释密钥。文件输入绕过这些文本解析，直接使用完整字节。Latin1 文本的首尾空白也是数据。若明文短于密钥，反向结果是被循环扩展后的明文，不能恢复未保存的原始长度。",
     examples: [
       { in: "Hello", param: "key='AB', outEnc=hex", out: "09272d2e2e", desc: "密钥'AB'循环补齐为'ABABA'再异或：H⊕A e⊕B l⊕A l⊕B o⊕A" },
     ],
     tips: [
       "与普通 XOR（密钥循环补到明文长度）的区别：xorStrings 的密文长度 = max(明文, 密钥)，可能比明文长。",
-      "自反：用相同密钥再跑一次 decode 就还原。",
+      "相同密钥可还原循环扩展后的明文；若原文比密钥短，原始长度没有编码在密文中，不能自动截回原长度。",
       "两段不等长数据做循环异或。",
     ],
     aka: ["XOR循环补齐", "xor_strings", "循环异或", "XOR extend", "循环补齐异或", "xor strings", "等长循环异或", "cyclic xor", "循环密钥异或", "双串循环异或"],

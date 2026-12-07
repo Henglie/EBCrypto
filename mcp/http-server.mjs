@@ -312,11 +312,13 @@ export function createMcpHttpService(options = {}) {
     closing = (async () => {
       await startTask?.catch(() => {});
       const workerClosed = mcp?.close();
-      await Promise.all(listeners.map(({ server }) => new Promise((resolve) => {
+      const closePromises = listeners.map(({ server }) => new Promise((resolve) => {
         if (!server.listening) return resolve();
         server.close(resolve);
-      })));
+        server.closeAllConnections?.();
+      }));
       for (const socket of sockets) socket.destroy();
+      await Promise.all(closePromises);
       await workerClosed;
       await runner?.close();
       listeners.length = 0;

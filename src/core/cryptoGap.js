@@ -13,6 +13,7 @@
  * - 零外发：纯本地计算。core 层零 UI 依赖（仅 registry）。
  */
 import { register } from "./registry.js";
+import { CIPHER_BYTE_PRESENTATION } from "./cipherBytePresentation.js";
 import { makeDes, padBytes, unpadBytes, PADDING_OPTIONS } from "./modern.js";
 import { md5Bytes } from "./hash.js";
 
@@ -272,7 +273,7 @@ const RC2_OUT_OPTS = [
 ];
 
 register({
-  id: "rc2", metadataVersion: 1, actionKind: "cipher", actionVerbs: {"encode":"encrypt","decode":"decrypt"}, tags: ["domain:cryptography","purpose:confidentiality","data:bytes"], family: "rc", familyLabel: "rc2", cat: "block", name: "RC2",
+  id: "rc2", ioPresentation: CIPHER_BYTE_PRESENTATION, metadataVersion: 1, actionKind: "cipher", actionVerbs: {"encode":"encrypt","decode":"decrypt"}, tags: ["domain:cryptography","purpose:confidentiality","data:bytes"], family: "rc", familyLabel: "rc2", cat: "block", name: "RC2",
   acceptsBytes: true,
   desc: "RC2 对称加解密（RFC 2268，ECB/CBC，纯 JS，key 1..128 字节）。支持 PKCS#7/NoPadding/Zero/Bit/ISO10126/ANSI X9.23；CBC 未填 IV 时沿用全零 IV",
   params: [

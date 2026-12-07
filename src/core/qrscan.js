@@ -35,6 +35,7 @@
  * 配方链、批量解码）依赖该契约；图片扫描是**新增能力**，独立成 op 不破坏既有契约。
  */
 import { register } from "./registry.js";
+import { DETECTION_EDUCATION } from "./detectionActionEducation.js";
 import { qrDecodeMatrix, ALIGNMENT_PATTERN_CENTERS } from "./qrdecode.js";
 import { decodeBruteWithErasures } from "./qrErasureDecode.js";
 import { pickMode, encodedBitLength, getNumDataCodewords, qrParseOp } from "./qrcode.js";
@@ -972,7 +973,12 @@ async function qrScanImage(input, p = {}) {
 
   if (p.report) {
     // 报告口径：成/败都返回完整诊断汇总（失败原因不再只留最后一条）
-    return renderDiagReport(r.diag, r.ok ? r.result : null);
+    const text = renderDiagReport(r.diag, r.ok ? r.result : null);
+    if (p.inputType === "image") return {
+      status: r.ok ? "ok" : "error", text, json: { found: r.ok },
+      ...(r.ok ? {} : { error: { code: "QR_NOT_FOUND", message: String(r.error?.message || r.error || "No readable symbol found") } }),
+    };
+    return text;
   }
   if (r.ok) return r.result.text;
   throw r.error;
@@ -1020,6 +1026,13 @@ function isMatrixInput(input) {
 
 /** 合并后的单入口：图片 → 扫描（qrScanImage 全契约，含 report/budgetMs）；矩阵 → 结构解析（qrParseOp）。 */
 function qrScanUnified(input, p = {}) {
+  const inputType = p.inputType ?? "auto";
+  if (!["auto", "image", "matrix"].includes(inputType)) throw new Error("Unknown QR input type");
+  if (inputType === "matrix") {
+    if (p.rawBytes != null || typeof input !== "string" || isImageInput(input)) throw new Error("Matrix parsing requires text cells, not an image file");
+    return qrParseOp(input);
+  }
+  if (inputType === "image") return qrScanImage(p.rawBytes != null ? p.rawBytes : input, p);
   // acceptsBytes 约定：拖入/选择文件的**真字节**在 p.rawBytes，输入框里只是占位文案。
   // 统一入口必须先规范化 rawBytes 再分图像/文本，否则单 op 拖图会被当矩阵解析而报
   // 「无法解析为矩阵」。有 rawBytes 时无条件走图像扫描（它就是图片字节）。
@@ -1034,6 +1047,15 @@ function qrScanUnified(input, p = {}) {
 // ============================================================
 register({
   id: "qrScanImage",
+  education: DETECTION_EDUCATION.qrScanImage,
+  metadataVersion: 1,
+  actionDefault: "unreviewed",
+  actionModes: [
+    { when: { inputType: "image", report: false }, actionKind: "codec", verbs: { run: "decode" } },
+    { when: { inputType: "image", report: true }, actionKind: "analyze", verbs: { run: "analyze" } },
+    { when: { inputType: "matrix" }, actionKind: "analyze", verbs: { run: "parse" } },
+  ],
+  tags: ["domain:encoding", "data:image"],
   cat: "image",
   family: "qr",
   familyLabel: "scan",
@@ -1041,6 +1063,11 @@ register({
   desc: "二维码与条形码统一扫描入口：默认读全部可读格式（QR / Code128 / Code39 / EAN / UPC / ITF / Codabar / DataMatrix / PDF417 / Aztec）。粘贴图片自动扫描，粘贴文本矩阵自动解析。图片（PNG/JPEG/GIF/BMP/WebP）解出内容；0/1 矩阵或 ASCII art 给出版本/纠错级/掩码/finder 体检。定位符被抹掉或遮挡也能解（网格重建 + 穷举 + 擦除纠错）。「读码范围」放开后可一并读出图中的条码（Code128/EAN/UPC/ITF 等）与 DataMatrix/PDF417/Aztec，多枚符号在诊断报告里逐个列出；勾「诊断报告」失败时给出卡在哪一步与建议。全程本地计算。",
   acceptsBytes: true,
   params: [
+    { key: "inputType", label: "输入对象", labelKey: "ui.detectionMode.inputType", type: "select", default: "auto", options: [
+      { value: "auto", label: "兼容自动模式", labelKey: "ui.actionMode.auto" },
+      { value: "image", label: "图像扫描", labelKey: "ui.detectionMode.image" },
+      { value: "matrix", label: "矩阵结构解析", labelKey: "ui.detectionMode.matrix" },
+    ] },
     { key: "report", label: "诊断报告", type: "bool", default: false },
     { key: "budgetMs", label: "单张时间预算(ms)", type: "number", default: 8000 },
     { key: "formats", label: "读码范围", type: "select", default: "all",

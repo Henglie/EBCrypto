@@ -2,6 +2,7 @@
 // motion; native details and standard buttons use the application's controllers.
 import { gameInputDeclaration, gameBoard, validateGameBoard, gameRowText, parseGameText, gameInputInvocation, gameRowsInvocation, playGameCell } from '../core/gameInputContract.js';
 import { animateFeedback } from './expressiveMotion.js';
+import * as bullsHistoryContract from '../core/bullsCowsHistory.js';
 
 const WORDS = {
   zh: { size: '棋盘尺寸', mode: '操作方式', edit: '编辑盘面', play: '试玩', clear: '清空棋盘', solved: '还原棋盘', example: '载入示例', text: '导入或查看文本', import: '导入棋盘', export: '更新文本', source: '棋盘文本', ready: '棋盘可以求解', imported: '已导入棋盘', cleared: '已清空棋盘', cell: (r, c) => `第 ${r} 行，第 ${c} 列`, on: '亮', off: '灭', blank: '空格', empty: '未填写', move: '只能移动空格相邻的数字', invalid: '请检查棋盘：', sudoku: '每行、每列、每宫数字不能重复。空格留空；12 阶可填 10/11/12 或 A/B/C。', lightsout: '编辑时点击单格开关灯；试玩时点击会翻转本格及上下左右四格。目标为全部熄灭。', taquin: '编辑时填写 0 到 N²−1，每个数字一次，0 表示唯一空格；试玩时点击相邻数字移动。', keyboard: '方向键移动焦点；Home/End 跳到行首/尾；Ctrl+Enter 求解。大棋盘可在框内横向滚动。', modeEdit: '已切换为编辑盘面', modePlay: '已切换为试玩', importError: '导入失败，原棋盘已保留：' },
@@ -191,7 +192,71 @@ function exampleBoard(spec, size) {
   return board;
 }
 
+function createFeedbackHistoryEditor({ contract, getText, setText, onRun, locale }) {
+  const text = (zh, en) => locale === 'zh' ? zh : en;
+  const root = document.createElement('section'); root.className = 'feedback-history'; root.dataset.feedbackHistory = 'bulls-cows';
+  const hint = document.createElement('p'); hint.textContent = text('每行填写一次猜测。A：数字和位置正确；B：数字正确但位置不对。3 至 6 位，保留前导 0。', 'One guess per row. A: correct digit and position. B: correct digit elsewhere. Use 3–6 digits; leading zeros are preserved.');
+  const rowsHost = document.createElement('div'); rowsHost.className = 'feedback-history-rows';
+  const status = document.createElement('p'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
+  const actions = document.createElement('div'); actions.className = 'game-grid-toolbar';
+  const makeButton = (label, action, key) => { const button = document.createElement('button'); button.type = 'button'; button.className = 'chip-btn'; button.textContent = label; button.dataset.historyAction = key; button.addEventListener('click', action); return button; };
+  let rows = [], lastText = null, sourceError = null, writing = false, disposed = false;
+  const empty = () => ({ guess: '', bulls: '', cows: '' });
+  function notify(error = null) { sourceError = error; status.textContent = error ? contract.bullsHistoryError(error, locale) : text('历史记录可求解。', 'History is ready to solve.'); status.classList.toggle('error', !!error); status.dataset.valid = String(!error); }
+  function validate() { try { contract.validateBullsHistory(rows); notify(); } catch (error) { notify(error); } }
+  function write() { writing = true; lastText = contract.serializeBullsHistory(rows); try { setText(lastText); } finally { writing = false; } validate(); }
+  function render() {
+    rowsHost.replaceChildren();
+    rows.forEach((row, index) => {
+      const line = document.createElement('div'); line.className = 'feedback-history-row'; line.dataset.historyRow = String(index);
+      for (const [key, title] of [['guess', text('猜测', 'Guess')], ['bulls', 'A'], ['cows', 'B']]) {
+        const label = document.createElement('label'); label.textContent = title;
+        const field = document.createElement('input'); field.type = 'text'; field.inputMode = 'numeric'; field.autocomplete = 'off'; field.spellcheck = false; field.dataset.historyField = key; field.value = row[key];
+        field.setAttribute('aria-label', text(`第 ${index + 1} 行 ${title}`, `Row ${index + 1} ${title}`)); field.size = key === 'guess' ? 6 : 2;
+        field.addEventListener('input', () => { if (disposed || !refreshBeforeEdit()) return; rows[index][key] = field.value; write(); });
+        label.append(field); line.append(label);
+      }
+      line.append(makeButton(text('删除', 'Remove'), () => { if (!refreshBeforeEdit()) return; rows.splice(index, 1); if (!rows.length) rows.push(empty()); render(); write(); }, 'remove'));
+      rowsHost.append(line);
+    });
+  }
+  function sync() {
+    if (disposed || writing) return true;
+    const current = String(getText() ?? '');
+    if (current === lastText) return !sourceError;
+    lastText = current;
+    try { rows = contract.parseBullsHistory(current); if (!rows.length) rows = [empty()]; render(); validate(); return true; }
+    catch (error) { rows = []; rowsHost.replaceChildren(); notify(error); return false; }
+  }
+  function refreshBeforeEdit() {
+    if (String(getText() ?? '') === lastText) return true;
+    // Programmatic paste/example restoration owns the carrier before a stale row edit.
+    sync(); return false;
+  }
+  actions.append(makeButton(text('增加一行', 'Add row'), () => { if (!refreshBeforeEdit()) return; if (sourceError && !rows.length) return; if (rows.length >= contract.BULLS_HISTORY_MAX_ROWS) { notify(Object.assign(new Error('Use at most 100 history rows.'), { code: 'BULLS_HISTORY_ROWS' })); return; } rows.push(empty()); render(); write(); rowsHost.lastElementChild?.querySelector('input')?.focus(); }, 'add'));
+  actions.append(makeButton(text('载入示例', 'Load example'), () => { rows = [{ guess: '0123', bulls: '4', cows: '0' }]; render(); write(); }, 'example'));
+  actions.append(makeButton(text('清空历史', 'Clear history'), () => { rows = [empty()]; writing = true; lastText = ''; try { setText(''); } finally { writing = false; } render(); validate(); }, 'clear'));
+  actions.append(makeButton(text('从文本刷新', 'Refresh from text'), () => { lastText = null; sync(); }, 'sync'));
+  root.append(hint, rowsHost, actions, status);
+  root.addEventListener('keydown', event => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); onRun(); } });
+  sync();
+  return { element: root, sync, prepare() { sync(); if (sourceError) throw Object.assign(new Error(contract.bullsHistoryError(sourceError, locale)), { code: sourceError.code }); contract.validateBullsHistory(rows); return contract.serializeBullsHistory(rows); }, dispose() { disposed = true; root.remove(); } };
+}
+
+export function attachFeedbackHistoryEditor({ container, input, op, onRun, onEdit = () => {}, locale = 'zh' }) {
+  if (op.inputEditor?.kind !== 'feedback-history' || op.inputEditor?.game !== 'bulls-cows') return null;
+  if (!document.querySelector('link[data-game-grid-styles]')) { const link = node('link', { rel: 'stylesheet', href: new URL('./gameInputEditor.css', import.meta.url).href, 'data-game-grid-styles': '' }); document.head.append(link); }
+  const editor = createFeedbackHistoryEditor({ contract: bullsHistoryContract, getText: () => input.value, setText: value => { input.value = value; onEdit(); input.dispatchEvent(new Event('input', { bubbles: true })); }, onRun, locale });
+  const details = node('details', { class: 'game-grid-source' }); details.append(node('summary', {}, locale === 'zh' ? '导入或查看文本' : 'Import or view text'), input);
+  container.append(editor.element, details); input.__feedbackHistory = editor;
+  input.addEventListener('input', editor.sync);
+  const observer = new MutationObserver(() => editor.sync()); observer.observe(input, { childList: true, characterData: true, subtree: true });
+  const dispose = editor.dispose; editor.dispose = () => { observer.disconnect(); input.removeEventListener('input', editor.sync); if (input.__feedbackHistory === editor) delete input.__feedbackHistory; dispose(); };
+  return editor;
+}
+
 export function mountGameInputEditor({ container, op, fieldAreas, getParams, onParamsChange, onRun, locale }) {
+  if (op.inputEditor?.kind !== 'game-grid') return null;
   const spec = gameInputDeclaration(op); if (!spec) return null;
   if (!document.querySelector('link[data-game-grid-styles]')) { const link = node('link', { rel: 'stylesheet', href: new URL('./gameInputEditor.css', import.meta.url).href, 'data-game-grid-styles': '' }); document.head.append(link); }
   const controls = fieldAreas.map(wrap => wrap.querySelector('.io-field-area'));

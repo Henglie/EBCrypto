@@ -3,6 +3,8 @@
 import { ERROR_CODES, throwErr } from "./errors.js";
 import { allowedDirectionsOf, defaultDirectionOf, resolveOp, usesMainInput } from "./runtime.js";
 import { HELPER_OPS, helperPorts } from './helpers.js';
+import { operationOutputPorts } from '../../core/operationOutputs.js';
+import { activeFieldsForDirection } from '../../core/inputContract.js';
 
 export const SPECIAL_OPS = Object.freeze({
   INPUT: "@input",
@@ -150,8 +152,10 @@ export function derivePorts(opId, opts = {}) {
   if (!hasFields && usesMainInput(op, reg)) {
     inputs.push(port("in", "data", op.acceptsBytes ? DATA_TYPES : ["text"], { required: true }));
   }
+  const activeDirection = opts.direction || defaultDirectionOf(op);
+  const activeFields = hasFields ? activeFieldsForDirection(op, activeDirection) : [];
   if (hasFields) {
-    for (const f of op.fields) {
+    for (const f of activeFields) {
       if (!f || typeof f.key !== "string" || !f.key) continue;
       inputs.push(
         port(`field:${f.key}`, "field", op.fieldsMode === 'slots' && Array.isArray(f.accepts) ? f.accepts : ["text"], {
@@ -183,6 +187,13 @@ export function derivePorts(opId, opts = {}) {
   ];
   // Optional artifact channel. Existence is checked at execution time; no file is fabricated.
   outputs.push(port("files", "files", ["bytes"], { required: false, output: true, dynamic: true }));
+  for (const item of operationOutputPorts(op, opts.direction || defaultDirectionOf(op))) {
+    outputs.push(port(item.key, item.source === 'status' ? 'execution-status' : 'product',
+      [item.format === 'bytes' ? 'bytes' : 'text'], {
+        required: false, output: true, label: item.label || item.key,
+        labelKey: item.labelKey, representation: item.format,
+      }));
+  }
 
   return freezeTable({
     opId: id,
@@ -201,7 +212,7 @@ export function derivePorts(opId, opts = {}) {
       sensitive: isSensitiveParam(d),
       default: d.default,
     })),
-    fieldKeys: hasFields ? op.fields.map((f) => f.key) : [],
+    fieldKeys: hasFields ? activeFields.map((f) => f.key) : [],
   });
 }
 

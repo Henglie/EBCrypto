@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "Native ArkUI entry module for cryptography and encoding workbench"
+    },
+    {
+      "name": "entry_ability_desc",
+      "value": "Primary Stage-model UIAbility hosting shared-core algorithm workbench"
+    },
+    {
+      "name": "entry_ability_label",
+      "value": "EBCTF CodeBox"
+    }
+  ]
+}

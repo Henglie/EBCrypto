@@ -1,3 +1,5 @@
+import SYMBOL_EDUCATION from "../education/symbol-details.js";
+
 import { A26, big, factorizeBounded, makeMapOp, runOp } from "../lib/util.js";
 
 const CAT_SYM = "dcode-extras-2026-10/cat-symbol";
@@ -480,8 +482,8 @@ function mirrorDigits(text) {
 
 const mirrorDigitsOp = {
   id: "d1-mirror-digits", cat: CAT_SYM,
-  name: "镜像数字（Chiffres Miroir）",
-  desc: "0↔0, 1↔1, 2↔5, 5↔2, 6↔9, 8↔8, 9↔6；3/4/7 无镜像，显式报错。2026 → 5059",
+  name: "数字互换旧码（非原图镜像）",
+  desc: "旧表逐位互换0/1/2/5/6/8/9；3/4/7不在旧表。2026→5059。不等同原站将数字及其左右镜像拼成图符的编码，原始对照图与差异见科普",
   params: [],
   encode: mirrorDigits,
   decode: mirrorDigits,
@@ -1110,6 +1112,7 @@ function tictactoeDecode(text) {
 
 const tictactoeOp = {
   id: "d1-tictactoe", cat: CAT_SYM,
+  inputEditor: { version: 1, kind: "symbol-keyboard" },
   name: "Tic-Tac-Toe 井字格密码",
   desc: "结构式：A-I=#1..#9（空格位）、J-R=X1..X9（叉）、S-Z=O1..O8（圈）；每个 token 对应格位+标记。TICTACTOE 可往返",
   params: [],
@@ -3639,10 +3642,7 @@ export const COVERAGE_COUNTS = COVERAGE.reduce((acc, e) => {
         "encode": "analyze",
         "decode": "analyze"
       },
-      "tags": [
-        "purpose:identification",
-        "data:text"
-      ]
+      "tags": ["domain:linguistics","purpose:identification","data:text"]
     },
     "d1-four-elements": {
       "metadataVersion": 1,
@@ -3653,6 +3653,18 @@ export const COVERAGE_COUNTS = COVERAGE.reduce((acc, e) => {
       },
       "tags": [
         "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-chinese-zodiac": {
+      "metadataVersion": 1,
+      "actionKind": "identify",
+      "actionVerbs": {
+        "run": "identify"
+      },
+      "tags": [
+        "domain:time",
+        "purpose:query",
         "data:text"
       ]
     },
@@ -3907,3 +3919,5 @@ export const COVERAGE_COUNTS = COVERAGE.reduce((acc, e) => {
     if (declaration) Object.assign(op, declaration);
   }
 }
+
+for (const op of OPS) { const key=op.id.replace(/^dcode-extras-2026-10\//, ""); if (SYMBOL_EDUCATION[key]) op.education=SYMBOL_EDUCATION[key]; }

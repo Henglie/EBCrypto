@@ -193,6 +193,10 @@
   padding: 0 4px;
   border-radius: var(--r-xs);
 }
+[data-theme="dark"] .exhaust-row.flag-hit .exhaust-val {
+  background: color-mix(in srgb, var(--flag-hit) 16%, transparent);
+  color: color-mix(in srgb, var(--error) 80%, #ffffff);
+}
 .exhaust-row.flag-format {
   background: color-mix(in srgb, var(--flag-format) 14%, transparent);
 }

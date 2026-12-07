@@ -1446,7 +1446,10 @@ function extractOpFiles(text, p = {}) {
 
 export function miscTriageRun(text, p = {}) {
   const files = extractOpFiles(text, p);
-  if (!files.length) return "（空输入）请拖入一个或多个待体检文件，或粘贴待检测文本。";
+  if (!files.length) {
+    const out = "（空输入）请拖入一个或多个待体检文件，或粘贴待检测文本。";
+    return { status: "error", error: { code: "MISC_EMPTY_INPUT", message: out }, text: out };
+  }
   const r = runMiscTriage(files, {
     flagRegex: p.flagRegex,
     recursiveZip: p.recursiveZip !== false,
@@ -1454,14 +1457,13 @@ export function miscTriageRun(text, p = {}) {
     maxBytes: p.maxBytes,
     zstegMaxBit: p.zstegMaxBit,
   });
-  if (r.artifacts.length) {
-    return {
-      text: r.text,
-      files: r.artifacts.map((a) => ({ name: a.name, mime: a.mime, bytes: a.bytes })),
-      meta: { summary: r.summary, hits: r.hits, items: r.items },
-    };
-  }
-  return r.text;
+  return {
+    status: "ok",
+    text: r.text,
+    files: r.artifacts.map((a) => ({ name: a.name, mime: a.mime, bytes: a.bytes })),
+    json: { summary: r.summary, hits: r.hits, items: r.items },
+    ...(r.artifacts.length ? { meta: { summary: r.summary, hits: r.hits, items: r.items } } : {}),
+  };
 }
 
 export function batchFreqMatrixRun(text, p = {}) {
@@ -1497,6 +1499,11 @@ export function batchCarveConcatRun(text, p = {}) {
 
 register({
   id: "miscTriage",
+  outputPorts: { version: 1, ports: [
+    { key: "summary", source: "json", format: "json", labelKey: "ui.output.summary" },
+    { key: "entries", source: "json", path: ["items"], format: "json", labelKey: "ui.output.entries" },
+    { key: "status", source: "status", format: "text", labelKey: "ui.output.status" },
+  ] },
   metadataVersion: 1,
   actionKind: "analyze",
   actionVerbs: { run: "analyze" },

@@ -30,6 +30,8 @@
  * 零外发：全部本地字节计算，无网络、无桥、无 DOM。
  */
 import { register } from "./registry.js";
+import { inputBytes } from "./inputContract.js";
+import { ZIP_EDUCATION, ZIP_BATCH_EXAMPLES, ZIP_INPUT_PRESENTATION } from "./zipOperationContract.js";
 import { inputToBytes, bytesToOutput } from "./compress.js";
 import { inflateRaw } from "./pcapDeep.js";
 import { findEocd, crc32Bytes } from "./zipRepair.js";
@@ -64,6 +66,25 @@ const MAX_ENTRY_OUT = 256 * 1024 * 1024;  // 单成员输出软阈值（可确�
 const MAX_ENTRY_OUT_HARD = 1024 * 1024 * 1024; // 单成员输出硬上限
 const PREVIEW_LIMIT = 800;          // 单条文本预览字符数
 const PREVIEW_ENTRIES = 20;         // 报告中最多内联预览的条目数
+
+const EXTRACT_PROTECTION_MODES = ["auto", "plainOnly", "decrypt"];
+
+function extractProtectionParameters(params) {
+  const p = params || {};
+  const mode = p.protection ?? "auto";
+  if (!EXTRACT_PROTECTION_MODES.includes(mode)) {
+    throw new Error(`Unknown protection mode: ${String(mode)}`);
+  }
+  if (mode === "auto") return p;
+  const password = p.password == null ? "" : String(p.password);
+  if (mode === "plainOnly" && password !== "") {
+    throw new Error("Plain-only mode does not accept a password; choose decrypt mode or clear the password");
+  }
+  if (mode === "decrypt" && password === "") {
+    throw new Error("Decrypt mode requires a nonempty password");
+  }
+  return { ...p, protection: mode, password };
+}
 
 const METHOD_NAMES = {
   0: "Stored",
@@ -340,11 +361,11 @@ function joinFlags(a, b) {
 // 解压 / 解密
 // ============================================================
 
-function decompressPayload(comp, method, entryName, params) {
+function decompressPayload(comp, method, entryName, params, expectedSize) {
   const label = entryName ? `条目「${entryName}」` : "条目";
   if (method === 0) return new Uint8Array(comp);
   if (method === 8) {
-    try { return inflateRaw(comp, undefined, params); }
+    try { return inflateRaw(comp, Number.isSafeInteger(expectedSize) ? Math.max(1, expectedSize) : undefined, params); }
     catch (e) {
       if (isLimitError(e)) throw e;
       throw new Error(`${label} Deflate 解压失败：${e && e.message ? e.message : String(e)}`);
@@ -398,6 +419,20 @@ function verifyPayload(payload, entry, opts = {}) {
  */
 function extractOne(bytes, entry, password, verify = true, params) {
   if (entry.isDir) throw new Error("目录条目，无文件内容");
+  const protection = params && params.protection !== undefined && params.protection !== null
+    ? params.protection
+    : "auto";
+  if (!EXTRACT_PROTECTION_MODES.includes(protection)) {
+    throw new Error(`Unknown protection mode: ${String(protection)}`);
+  }
+  const pwStr = password == null ? "" : String(password);
+  if (protection === "plainOnly" && pwStr !== "") {
+    throw new Error("Plain-only mode does not accept a password; choose decrypt mode or clear the password");
+  }
+  if (protection === "decrypt" && pwStr === "") {
+    throw new Error("Decrypt mode requires a nonempty password");
+  }
+
   const local = readLocalHeader(bytes, entry);
   const flags = joinFlags(entry.flags, local.flags);
   const aesExtra = entry.aesExtra || local.aesExtra;
@@ -429,18 +464,59 @@ function extractOne(bytes, entry, password, verify = true, params) {
   const encrypted = (flags & 1) !== 0;
 
   if (!encrypted) {
-    const payload = decompressPayload(comp, entry.method, entry.name, params);
+    if (protection === "decrypt") {
+      throw new Error("解密模式拒绝未加密（明文）条目：该成员未设置加密标志，不能将明文提取标为解密；请改用 plainOnly 或 auto 模式。");
+    }
+    const payload = decompressPayload(comp, entry.method, entry.name, params, entry.size);
     verifyPayload(payload, entry, { skipCrc: !verify });
     return { bytes: payload, pseudo: false, crypto: "" };
   }
 
-  // 加密位=1：先判断伪加密（数据实际是明文），再尝试 ZipCrypto 口令解密。
+  if (protection === "plainOnly") {
+    // 仅明文模式：加密位=1 仅在通过明文解压及长度+CRC32 验证（确认伪加密）时提取，绝不尝试口令解密。
+    try {
+      const plain = decompressPayload(comp, entry.method, entry.name, params, entry.size);
+      verifyPayload(plain, entry, { skipCrc: false });
+      return { bytes: plain, pseudo: true, crypto: "" };
+    } catch (e) {
+      if (isLimitError(e)) throw e;
+      const detail = e && e.message ? e.message : String(e);
+      throw new Error(`仅明文模式拒绝加密条目（非已验证伪加密：${detail}）；请改用 decrypt 模式并提供口令。`);
+    }
+  }
+
+  if (protection === "decrypt") {
+    let decrypted;
+    try {
+      decrypted = decryptZipCrypto(comp, entry, pwStr, flags);
+    } catch (e) {
+      const msg = e && e.message ? e.message : String(e);
+      let isPseudo = false;
+      try {
+        const trial = decompressPayload(comp, entry.method, entry.name, params, entry.size);
+        verifyPayload(trial, entry, { skipCrc: false });
+        isPseudo = true;
+      } catch (trialErr) {
+        if (isLimitError(trialErr)) throw trialErr;
+      }
+      if (isPseudo) {
+        throw new Error("解密模式拒绝伪加密条目（加密标志置位但数据实为明文，未真正加密）；请改用 plainOnly 或 auto 模式。");
+      }
+      throw new Error(`密码错误或加密数据损坏：${msg}。未输出任何伪造明文。`);
+    }
+    const payload = decompressPayload(decrypted, entry.method, entry.name, params, entry.size);
+    verifyPayload(payload, entry, { skipCrc: !verify });
+    return { bytes: payload, pseudo: false, crypto: "ZipCrypto" };
+  }
+
+  // auto：保持旧行为不变 —— 先判断伪加密（数据实际是明文），再尝试 ZipCrypto 口令解密。
   let plainError = null;
   try {
-    const plain = decompressPayload(comp, entry.method, entry.name, params);
+    const plain = decompressPayload(comp, entry.method, entry.name, params, entry.size);
     verifyPayload(plain, entry, { skipCrc: !verify });
     return { bytes: plain, pseudo: true, crypto: "" };
   } catch (e) {
+    if (isLimitError(e)) throw e;
     plainError = e;
   }
 
@@ -453,7 +529,7 @@ function extractOne(bytes, entry, password, verify = true, params) {
   } catch (e) {
     throw new Error(`密码错误或加密数据损坏：${e && e.message ? e.message : String(e)}；明文试解也失败（${plainError && plainError.message ? plainError.message : "未知"}）。未输出任何伪造明文。`);
   }
-  const payload = decompressPayload(decrypted, entry.method, entry.name, params);
+  const payload = decompressPayload(decrypted, entry.method, entry.name, params, entry.size);
   verifyPayload(payload, entry, { skipCrc: !verify });
   return { bytes: payload, pseudo: false, crypto: "ZipCrypto" };
 }
@@ -479,7 +555,7 @@ function probePseudo(bytes, entry, flags) {
   try {
     const local = readLocalHeader(bytes, entry);
     const comp = bytes.subarray(local.dataStart, local.dataStart + entry.compSize);
-    const payload = decompressPayload(comp, entry.method, entry.name);
+    const payload = decompressPayload(comp, entry.method, entry.name, undefined, entry.size);
     verifyPayload(payload, entry);
     return true;
   } catch {
@@ -504,14 +580,16 @@ function previewOf(payload) {
 // op 1：zipEntries（列表）
 // ============================================================
 
+function archiveInputBytes(text, p) {
+  if (p.rawBytes != null) return inputBytes(p.rawBytes);
+  if (!text || !String(text).trim()) throw new Error("（空输入）请拖入 ZIP 文件，或粘贴其 hex / base64 / UTF-8 字节。");
+  try { return inputToBytes(text, p); }
+  catch (e) { throw new Error("输入解析失败：" + (e && e.message ? e.message : String(e))); }
+}
+
 function zipEntriesRun(text, p) {
   const pp = p || {};
-  if ((!text || !String(text).trim()) && !(pp.rawBytes && pp.rawBytes.length)) {
-    throw new Error("（空输入）请拖入 ZIP 文件，或粘贴其 hex / base64 / UTF-8 字节。");
-  }
-  let data;
-  try { data = inputToBytes(text, pp); }
-  catch (e) { throw new Error("输入解析失败：" + (e && e.message ? e.message : String(e))); }
+  const data = archiveInputBytes(text, pp);
   const z = parseZip(data, pp);
 
   const lines = [];
@@ -612,13 +690,8 @@ function selectEntries(entries, selection) {
 }
 
 function zipExtractRun(text, p) {
-  const pp = p || {};
-  if ((!text || !String(text).trim()) && !(pp.rawBytes && pp.rawBytes.length)) {
-    throw new Error("（空输入）请拖入 ZIP 文件，或粘贴其 hex / base64 / UTF-8 字节。");
-  }
-  let data;
-  try { data = inputToBytes(text, pp); }
-  catch (e) { throw new Error("输入解析失败：" + (e && e.message ? e.message : String(e))); }
+  const pp = extractProtectionParameters(p);
+  const data = archiveInputBytes(text, pp);
   const z = parseZip(data, pp);
   if (z.entries.length === 0) {
     throw new Error("ZIP 中央目录为空，没有可提取的条目。");
@@ -635,21 +708,26 @@ function zipExtractRun(text, p) {
   if (pp.entry && String(pp.entry).trim() && !/^\s*(all|\*)\s*$/i.test(String(pp.entry))) {
     lines.push(`选择: ${String(pp.entry).trim()}`);
   }
+  if (pp.protection && pp.protection !== "auto") {
+    lines.push(`保护模式: ${pp.protection}`);
+  }
   lines.push(`密码: ${pp.password ? "已提供（ZipCrypto 尝试）" : "未提供"}`);
   if (z.prefixDelta) lines.push(`拼接偏移修正: ${z.prefixDelta > 0 ? "+" : ""}${z.prefixDelta} 字节`);
   lines.push("");
 
-  const files = [];
+  const files = [], results = [];
   const usedNames = new Set();
   let ok = 0, failed = 0, skipped = 0;
   let totalOut = 0;
   let previews = 0;
   let limitParams = pp;
+  const batch = pp._batchOutputLimits;
 
   for (const e of selected) {
     const tag = `[${e.index + 1}] ${displayName(e.name) || "(空名)"}`;
     if (e.isDir) {
       skipped++;
+      results.push({ index: e.index + 1, name: e.name, status: "skipped", reason: "directory" });
       lines.push(`${tag} — 目录条目，跳过`);
       continue;
     }
@@ -679,11 +757,18 @@ function zipExtractRun(text, p) {
     }
     let r;
     try {
+      if (batch && ((Number.isSafeInteger(batch.maxFileBytes) && e.size > batch.maxFileBytes)
+        || (Number.isSafeInteger(batch.maxFiles) && files.length >= batch.maxFiles)
+        || (Number.isSafeInteger(batch.maxTotalBytes) && totalOut + e.size > batch.maxTotalBytes))) {
+        throw new Error("ZIP member exceeds the batch output budget before extraction");
+      }
       r = extractOne(data, e, pp.password, pp.verify !== false, limitParams);
     } catch (err) {
       if (isLimitError(err)) throw err;
       failed++;
-      lines.push(`${tag} — ✗ ${err && err.message ? err.message : String(err)}`);
+      const message = err && err.message ? err.message : String(err);
+      results.push({ index: e.index + 1, name: e.name, status: "error", error: message });
+      lines.push(`${tag} — ✗ ${message}`);
       continue;
     }
     if (totalOut + r.bytes.length > MAX_TOTAL_OUT) {
@@ -702,12 +787,13 @@ function zipExtractRun(text, p) {
     ok++;
     const outName = uniqueName(safeDownloadName(e.name, e.index + 1), usedNames);
     files.push({ name: outName, mime: mimeOf(outName), bytes: r.bytes });
+    results.push({ index: e.index + 1, name: e.name, status: "ok", outputName: outName, size: r.bytes.length, crcChecked: pp.verify !== false });
 
     const tags = [];
-    if (r.pseudo) tags.push("伪加密（数据实为明文，CRC 已通过）");
+    if (r.pseudo) tags.push(pp.verify !== false ? "伪加密（数据实为明文，CRC 已通过）" : "按未加密数据提取（未校验 CRC）");
     if (r.crypto) tags.push(`${r.crypto} 解密成功`);
     if (e.unsafe) tags.push(`原条目名含路径穿越风险（${e.unsafe}），下载名已压平为 ${outName}`);
-    lines.push(`${tag} — ✓ ${methodLabel(e.method)}，原始 ${e.size} 字节，CRC32 0x${(e.crc >>> 0).toString(16).padStart(8, "0").toUpperCase()} 通过${tags.length ? "；" + tags.join("；") : ""}`);
+    lines.push(`${tag} — ✓ ${methodLabel(e.method)}，原始 ${e.size} 字节，CRC32 0x${(e.crc >>> 0).toString(16).padStart(8, "0").toUpperCase()} ${pp.verify !== false ? "通过" : "未校验"}${tags.length ? "；" + tags.join("；") : ""}`);
     if (outName !== (e.name || "").replace(/\\/g, "/").split("/").pop()) {
       lines.push(`    下载名: ${outName}`);
     }
@@ -735,7 +821,12 @@ function zipExtractRun(text, p) {
     lines.push("安全提示: ZIP 内存在路径穿越/绝对路径条目；即使在其他解压器里也请勿直接解压到敏感目录。");
   }
 
-  return { text: lines.join("\n"), files };
+  return {
+    status: failed ? "error" : "ok",
+    ...(failed ? { error: { code: ok ? "ZIP_PARTIAL" : "ZIP_EXTRACT_FAILED", message: `ZIP 提取失败 ${failed} 项；成功 ${ok} 项保留为独立产物。` } } : {}),
+    text: lines.join("\n"), files,
+    json: { selected: selected.length, succeeded: ok, failed, skipped, entries: results },
+  };
 }
 
 // ============================================================
@@ -754,6 +845,12 @@ const INPUT_ENC_PARAM = {
 
 register({
   id: "zipEntries",
+  education: ZIP_EDUCATION.zipEntries,
+  batchExample: ZIP_BATCH_EXAMPLES.zipEntries,
+  outputPorts: { version: 1, ports: [
+    { key: 'status', source: 'status', format: 'text', labelKey: 'ui.output.status' },
+  ] },
+  ioPresentation: ZIP_INPUT_PRESENTATION,
   metadataVersion: 1,
   actionKind: "analyze",
   actionVerbs: {"run":"inspect"},
@@ -769,11 +866,38 @@ register({
 
 register({
   id: "zipExtract",
+  education: ZIP_EDUCATION.zipExtract,
+  batchExample: ZIP_BATCH_EXAMPLES.zipExtract,
+  outputPorts: { version: 1, ports: [
+    { key: 'summary', source: 'json', format: 'json', labelKey: 'ui.output.summary' },
+    { key: 'entries', source: 'json', path: ['entries'], format: 'json', labelKey: 'ui.output.entries' },
+    { key: 'status', source: 'status', format: 'text', labelKey: 'ui.output.status' },
+  ] },
+  ioPresentation: ZIP_INPUT_PRESENTATION,
+  metadataVersion: 1,
+  actionDefault: "unreviewed",
+  actionModes: [
+    { when: { protection: "plainOnly" }, actionKind: "transform", verbs: { run: "extract" } },
+    { when: { protection: "decrypt" }, actionKind: "cipher", verbs: { run: "decrypt" } },
+  ],
+  tags: ["domain:archive", "purpose:extraction", "data:bytes"],
   family: "zip", familyLabel: "extract",
   cat: "archive",
   name: "ZIP 条目提取 / 解密导出",
   desc: "按条目名（留空=全部）真解压 ZIP 的 Stored/Deflate 条目，逐条校验原始大小与 CRC32，返回文本预览 + 内存下载产物；ZipCrypto 条目可填 password 用 zipCrack 原语解密，伪加密自动识别；WinZip AES 条目如实报暂不支持，绝不伪造明文。路径穿越名只压平为安全下载名，不写磁盘",
   params: [
+    {
+      key: "protection",
+      label: "保护模式",
+      labelKey: "ui.protectionMode.label",
+      type: "select",
+      default: "auto",
+      options: [
+        { value: "auto", label: "兼容自动模式", labelKey: "ui.actionMode.auto" },
+        { value: "plainOnly", label: "仅提取明文 / 伪加密", labelKey: "ui.protectionMode.plainOnly" },
+        { value: "decrypt", label: "ZipCrypto 口令解密", labelKey: "ui.protectionMode.zipDecrypt" },
+      ],
+    },
     INPUT_ENC_PARAM,
     { key: "entry", label: "条目名（留空=全部；多个用逗号/分号分隔；#N 按序号）", type: "text", default: "", placeholder: "flag.txt 或留空" },
     { sensitive: true, key: "password", label: "ZipCrypto 密码（可空；AES 条目暂不支持）", type: "password", default: "", placeholder: "先 zipBrute 取口令" },

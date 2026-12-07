@@ -1,3 +1,7 @@
+.feedback-history-row { display: flex; flex-wrap: wrap; align-items: end; gap: 6px; margin: 6px 0; }
+.feedback-history-row label { display: grid; gap: 3px; }
+.feedback-history-row input { max-width: 100%; }
+
 /*
  * src/ui-minimal/layout.css — Ultra-Minimal Native Browser Controls Layout
  *
@@ -454,6 +458,10 @@ pre {
   gap: 0.5rem 0.7rem;
 }
 
+.min-field[hidden] {
+  display: none;
+}
+
 .min-field {
   display: flex;
   flex-direction: column;
@@ -706,3 +714,13 @@ dialog {
     grid-template-columns: 1fr;
   }
 }
+
+/* Native educational content: browser MathML and keyboard-scrollable long code. */
+.min-edu-card { min-width: 0; overflow-wrap: anywhere; }
+.min-edu-card section, .min-edu-card figure, .min-edu-card fieldset, .min-edu-card dd { min-width: 0; max-width: 100%; }
+.min-edu-card pre { overflow: auto; max-width: 100%; white-space: pre; }
+.min-edu-card img { max-width: 100%; height: auto; }
+.min-math-display { max-width: 100%; overflow-x: auto; margin-block: 0.65em; }
+.min-math math { max-width: 100%; }
+.min-image-credit { margin-block: 0.25em; }
+.min-math-error { text-decoration: underline dotted; }

@@ -9,9 +9,10 @@
  */
 import { isResultSecretOp } from './secretPolicy.js';
 import { TASK_SCHEMA_VERSION } from './batchTaskContract.js';
+import { productWarnings } from './productStatus.js';
 
 export const RESULT_CSV_COLUMNS = Object.freeze([
-  'taskId', 'opId', 'attempt', 'status', 'errorCode', 'errorMessage', 'text', 'textBytes', 'fileCount', 'fileNames',
+  'taskId', 'opId', 'attempt', 'status', 'errorCode', 'errorMessage', 'text', 'textBytes', 'fileCount', 'fileNames', 'warnings',
 ]);
 
 const encoder = new TextEncoder();
@@ -41,6 +42,7 @@ export function resultToRecord(result) {
     textBytes: encoder.encode(text).byteLength,
     fileCount: files.length,
     fileNames: names.join(' | '),
+    warnings: productWarnings(result).join('\n'),
   };
 }
 
@@ -77,6 +79,7 @@ export function resultsToJson(run) {
       text: typeof r.text === 'string' ? r.text : '',
       error: r.error ?? null,
       omitted: Array.isArray(r.omitted) ? r.omitted : [],
+      ...(productWarnings(r).length ? { warnings: productWarnings(r) } : {}),
       budget: r.budget ?? { usedBytes: 0, usedFiles: 0 },
       ...(r.bytes instanceof Uint8Array ? { bytes: { encoding: 'hex', value: Array.from(r.bytes, byte => byte.toString(16).padStart(2, '0')).join('') } } : {}),
       ...(Object.prototype.hasOwnProperty.call(r, 'json') ? { json: structuredClone(r.json) } : {}),

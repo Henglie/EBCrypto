@@ -251,6 +251,7 @@ export async function mountNodeView(host, options = {}) {
     const convert = (p, dir) => ({ id: p.name, dir, type: p.accepts[0], accepts: p.accepts,
       label: p.kind === 'param' ? paramPortLabel(p.paramKey)
         : p.kind === 'field' ? fieldPortLabel(p.fieldKey)
+        : p.labelKey ? paramLabel(p)
         : p.name.startsWith('part:') ? `${tNv('nv.port.in')} ${Number(p.name.slice(5)) + 1}`
         : tNv('nv.port.' + p.name), required: p.required });
     return { title: table.special ? sourceName(node.opId) : opNameOf(op), ports: [

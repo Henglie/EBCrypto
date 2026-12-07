@@ -44,11 +44,25 @@ function exchange(url, message, headers = {}, method = "POST", raw) {
 
 async function portClosed(url) {
   const parsed = new URL(url);
-  return new Promise((resolve) => {
-    const socket = net.connect(Number(parsed.port), parsed.hostname.replace(/^\[|\]$/g, ""));
-    socket.once("connect", () => { socket.destroy(); resolve(false); });
-    socket.once("error", () => { socket.destroy(); resolve(true); });
+  const host = parsed.hostname.replace(/^\[|\]$/g, "");
+  const port = Number(parsed.port);
+  // Kernel-level bind probe proves the listener socket is truly closed even when a
+  // local transparent TUN proxy intercepts TCP SYN to non-loopback LAN addresses.
+  const canRebind = await new Promise((resolve) => {
+    const probe = net.createServer();
+    probe.once("error", () => resolve(false));
+    probe.once("listening", () => probe.close(() => resolve(true)));
+    probe.listen({ port, host, exclusive: true });
   });
+  if (!canRebind) return false;
+  if (host === "127.0.0.1" || host === "::1") {
+    return new Promise((resolve) => {
+      const socket = net.connect(port, host);
+      socket.once("connect", () => { socket.destroy(); resolve(false); });
+      socket.once("error", () => { socket.destroy(); resolve(true); });
+    });
+  }
+  return true;
 }
 
 function childRun(args, { input = "", command = process.execPath, cwd = ROOT, verbatim = false } = {}) {

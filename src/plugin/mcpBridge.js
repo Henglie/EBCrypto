@@ -17,6 +17,8 @@
  */
 import { OPS, getOp, defaultParams, CATEGORIES, opsByCat } from "../core/registry.js";
 import { operationMetadata, operationMetadataDeclaration } from "../core/operationMetadata.js";
+import { operationOutputDeclaration } from '../core/operationOutputs.js';
+import { productExecutionStatus, productWarnings } from "../core/productStatus.js";
 import { normalizeInput, legacyInvocation } from '../core/inputContract.js';
 import { ioPresentationDeclaration } from '../core/ioPresentation.js';
 import { magicDecode } from "../core/magic/magic.js";
@@ -75,6 +77,7 @@ function opSchema(op) {
     requiresBridge: !!op.requiresBridge,
     semantics: operationMetadata(op),
     declaration: operationMetadataDeclaration(op),
+    ...(op.outputPorts ? { outputPorts: operationOutputDeclaration(op) } : {}),
     ...(op.ioPresentation ? { ioPresentation: ioPresentationDeclaration(op) } : {}),
     ...(op.fields?.length ? { fieldsMode: op.fieldsMode || 'joined', fields: op.fields.map(field => ({
       key: field.key, label: field.label, accepts: field.accepts || ['text'],
@@ -121,6 +124,9 @@ export const MCP_TOOLS = [
       properties: {
         keyword: { type: "string", description: "名称/id/分类过滤词（可选）" },
         cat: { type: "string", description: "分类 id 精确过滤（可选，见 ebctf_list_categories）" },
+        offset: { type: "number", description: "分页起始偏移（可选，默认 0）" },
+        limit: { type: "number", description: "分页返回条数上限（可选）" },
+        compact: { type: "boolean", description: "紧凑摘要模式（全量列举超 256KB 时自动启用）" },
         includeUnsafe: { type: "boolean", description: "已忽略；高风险 op 是否可见只由宿主环境 EBCTF_MCP_UNSAFE 决定（默认 false）" },
       },
     },
@@ -513,6 +519,29 @@ async function saveProductFiles(files, outputDir) {
   return { files: saved, dir: realBase };
 }
 
+async function saveTextOutputFile(text, savedDir, fileName = "output.txt") {
+  const fs = await nodeFs();
+  const path = await import("node:path");
+  const safe = path.basename(String(fileName || "output.txt")).replace(/[<>:"/\\|?*\x00-\x1f]/g, "_") || "output.txt";
+  const full = path.resolve(savedDir, safe);
+  if (!full.startsWith(savedDir + path.sep) && full !== savedDir) throw new Error(`输出文本文件名越界：${fileName}`);
+  await fs.writeFile(full, String(text), "utf8");
+  return full;
+}
+
+function opBriefCompact(op) {
+  const meta = operationMetadata(op);
+  return {
+    id: op.id,
+    cat: op.cat,
+    name: op.name,
+    dir: opDirections(op),
+    hasParams: (op.params || []).length > 0,
+    requiresBridge: !!op.requiresBridge,
+    actionKind: meta && meta.actionKind ? meta.actionKind : "unreviewed",
+  };
+}
+
 // ---------------------------------------------------------------------------
 // 输出护栏：所有 text 走统一截断；结构化 JSON 超限时优先截 text/content，
 // 仍超限才省略 base64 并显式标记，绝不发 40 万字符单行。
@@ -664,14 +693,42 @@ async function dispatchMcpTool(name, args = {}) {
     if (name === "ebctf_list_ops") {
       const kw = (args.keyword || "").toLowerCase();
       const cat = (args.cat || "").trim();
-      const list = visibleOps(includeUnsafe())
+      const matched = visibleOps(includeUnsafe())
         .filter((o) => !cat || o.cat === cat)
         .filter((o) => !kw
           || o.id.toLowerCase().includes(kw)
           || (o.name || "").toLowerCase().includes(kw)
-          || o.cat.includes(kw))
-        .map(opBrief);
-      return json({ count: list.length, ops: list });
+          || o.cat.includes(kw));
+      const total = matched.length;
+      const offset = Number.isSafeInteger(args.offset) && args.offset >= 0 ? args.offset : 0;
+      const hasLimit = Number.isSafeInteger(args.limit) && args.limit > 0;
+      const slice = hasLimit ? matched.slice(offset, offset + args.limit) : matched.slice(offset);
+      const paging = (offset > 0 || hasLimit)
+        ? { total, offset, ...(hasLimit ? { limit: args.limit } : {}), hasMore: offset + slice.length < total }
+        : {};
+      if (args.compact === true) {
+        const slim = { count: slice.length, ...paging, compact: true, ops: slice.map(opBriefCompact) };
+        const raw = JSON.stringify(slim);
+        if (raw.length <= MAX_RESULT_JSON_CHARS) {
+          return { content: [{ type: "text", text: raw }], isError: false };
+        }
+        return json(slim);
+      }
+      const fullPayload = { count: slice.length, ...paging, ops: slice.map(opBrief) };
+      const pretty = JSON.stringify(fullPayload, null, 2);
+      if (pretty.length <= MAX_RESULT_JSON_CHARS) {
+        return { content: [{ type: "text", text: pretty }], isError: false };
+      }
+      const compactFull = JSON.stringify(fullPayload);
+      if (compactFull.length <= MAX_RESULT_JSON_CHARS) {
+        return { content: [{ type: "text", text: compactFull }], isError: false };
+      }
+      const slim = { count: slice.length, ...paging, compact: true, ops: slice.map(opBriefCompact) };
+      const compactSlim = JSON.stringify(slim);
+      if (compactSlim.length <= MAX_RESULT_JSON_CHARS) {
+        return { content: [{ type: "text", text: compactSlim }], isError: false };
+      }
+      return json(slim);
     }
 
     if (name === "ebctf_op_schema") {
@@ -759,8 +816,29 @@ async function dispatchMcpTool(name, args = {}) {
         const out = await withLimitContext(p, () => op[dir](input, p));
         if (out && typeof out === "object" && ("text" in out || "files" in out)) {
           const text = String(out.text ?? "");
+          const state = productExecutionStatus(out);
+          const failed = state.status !== "ok";
+          const warnings = productWarnings(out);
+          const outcome = { status: state.status, ...(state.error ? { error: state.error } : {}), ...(out.json !== undefined ? { json: out.json } : {}), ...(warnings.length ? { warnings } : {}) };
           const files = productFileEntries(out);
-          if (!files.length) return wrap(text);
+          if (!files.length) {
+            if (text.length > MAX_TEXT_CHARS && args.outputDir) {
+              const stored = await saveProductFiles([], args.outputDir);
+              const textPath = await saveTextOutputFile(text, stored.dir, "result.txt");
+              return json({
+                ...outcome,
+                text: text.slice(0, 4096),
+                textOmitted: true,
+                textLength: text.length,
+                textPath,
+                outputDir: stored.dir,
+                inline: false,
+                omitted: true,
+                inlineOmittedReason: `文本输出 ${text.length} 字符超过内联上限 ${MAX_TEXT_CHARS} 字符，完整文本已写入 ${textPath}。`,
+              }, failed);
+            }
+            return failed || warnings.length ? json({ ...outcome, text, files: [] }, failed) : wrap(text);
+          }
           const total = files.reduce((n, f) => n + f.bytes.length, 0);
           const fileMeta = files.map((f) => ({ name: f.name, mime: f.mime, size: f.bytes.length }));
           // >128KB 不内联。没有 outputDir 就显式报错，绝不静默省略内容。
@@ -809,8 +887,18 @@ async function dispatchMcpTool(name, args = {}) {
             if (inline) item.base64 = bytesToB64(f.bytes);
             payload.push(item);
           }
+          let responseText = text;
+          let textPath = null;
+          let textOmitted = false;
+          if (savedDir && text.length > MAX_TEXT_CHARS) {
+            textPath = await saveTextOutputFile(text, savedDir, "output.txt");
+            responseText = text.slice(0, 4096);
+            textOmitted = true;
+          }
           return json({
-            text,
+            ...outcome,
+            text: responseText,
+            ...(textOmitted ? { textOmitted: true, textLength: text.length, textPath } : {}),
             files: payload,
             inline,
             omitted: !inline,
@@ -825,9 +913,24 @@ async function dispatchMcpTool(name, args = {}) {
                   includeBase64DeniedReason: overInline ? "超过 128KB 内联上限" : "未满足内联条件",
                 }
               : {}),
+          }, failed);
+        }
+        const plain = out == null ? "" : String(out);
+        if (plain.length > MAX_TEXT_CHARS && args.outputDir) {
+          const stored = await saveProductFiles([], args.outputDir);
+          const textPath = await saveTextOutputFile(plain, stored.dir, "result.txt");
+          return json({
+            text: plain.slice(0, 4096),
+            textOmitted: true,
+            textLength: plain.length,
+            textPath,
+            outputDir: stored.dir,
+            inline: false,
+            omitted: true,
+            inlineOmittedReason: `文本输出 ${plain.length} 字符超过内联上限 ${MAX_TEXT_CHARS} 字符，完整文本已写入 ${textPath}。`,
           });
         }
-        return wrap(out == null ? "" : String(out));
+        return wrap(plain);
       } catch (e) {
         return json(structuredErrorPayload(e, { allowOverLimit }), true);
       }
@@ -906,7 +1009,13 @@ const MCP_RESOURCES = [
     name: "全部 op 清单",
     description: "工具箱当前对外可见的全部编解码/加解密操作（id/分类/名/方向/是否带参），AI 可一次拿全景再下钻。",
     mimeType: "application/json",
-    build: () => JSON.stringify({ count: visibleOps().length, ops: visibleOps().map(opBrief) }, null, 2),
+    build: () => {
+      const ops = visibleOps();
+      const full = JSON.stringify({ count: ops.length, ops: ops.map(opBrief) });
+      // JSON-RPC 包装会对 text 内的引号二次转义，按转义后体积判断确保 < 512KB 单行上限。
+      if (JSON.stringify(full).length <= 490 * 1024) return full;
+      return JSON.stringify({ count: ops.length, compact: true, ops: ops.map(opBriefCompact) });
+    },
   },
   {
     uri: "ebctf://categories",

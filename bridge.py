@@ -22,6 +22,7 @@ import sys
 import os
 import json
 import base64
+import hmac
 import subprocess
 import tempfile
 import shutil
@@ -221,7 +222,7 @@ def probe_env():
 # 红线：只读这一个键，不执行用户代码，不联网，仅 127.0.0.1；失败返回 None 降级。
 # ============================================================
 def read_accent_color():
-    """读 Windows 注册表 AccentColorMenu\AccentColor（ARGB DWORD）。
+    r"""读 Windows 注册表 AccentColorMenu\AccentColor（ARGB DWORD）。
     返回 {"accent":"#RRGGBB","argb":"AARRGGBB","source":"registry"} 或 None（不可用/读失败）。"""
     if not IS_WIN or winreg is None:
         return None
@@ -357,7 +358,8 @@ def _probe_executable(path, timeout=TOOL_PROBE_TIMEOUT, args=None, expect=None):
             res = (True, "ok")
     except Exception as exc:
         res = (False, "broken:%s" % type(exc).__name__)
-    _TOOL_PROBE_CACHE[key] = res
+    if res[0] or timeout >= TOOL_PROBE_TIMEOUT:
+        _TOOL_PROBE_CACHE[key] = res
     return res
 
 def _locate_tool(key):
@@ -372,7 +374,7 @@ def _locate_tool(key):
                 return w
     return None
 
-def _resolve_tool(key, usable_only=True):
+def _resolve_tool(key, usable_only=True, timeout=TOOL_PROBE_TIMEOUT):
     """解析白名单工具：先定位，再（默认）真跑一次确认可用。
     usable_only=False 退化为旧行为「只判存在」，仅用于对照/兼容。"""
     for c in DECOMPILE_TOOLS.get(key, []):
@@ -383,7 +385,8 @@ def _resolve_tool(key, usable_only=True):
         if not usable_only:
             return path
         ok, _reason = _probe_executable(
-            path, args=TOOL_PROBE_ARGS.get(key), expect=TOOL_PROBE_EXPECT.get(key))
+            path, timeout=timeout,
+            args=TOOL_PROBE_ARGS.get(key), expect=TOOL_PROBE_EXPECT.get(key))
         if ok:
             return path
     return None
@@ -563,15 +566,24 @@ def _run_capture(cmd, input_bytes=None, timeout=None, cwd=None, env=None,
     return code, bytes(out), bytes(err), out_trunc[0], err_trunc[0]
 
 
-def _run_decompiler(tool_key, pyc_path, workdir, timeout=None, output_limit=None):
+def _fmt_seconds(sec):
+    val = float(sec)
+    if val >= 1.0 and abs(val - round(val)) < 1e-6:
+        return "%ds" % int(round(val))
+    return "%.2fs" % val
+
+
+def _run_decompiler(tool_key, pyc_path, workdir, timeout=None, output_limit=None,
+                    probe_timeout=None):
     """调白名单反编工具于单个 pyc。subprocess 参数数组 shell=False。"""
-    exe = _resolve_tool(tool_key)
+    limit = float(DECOMPILE_TIMEOUT if timeout is None else timeout)
+    p_timeout = float(TOOL_PROBE_TIMEOUT if probe_timeout is None else probe_timeout)
+    exe = _resolve_tool(tool_key, timeout=max(0.05, min(float(TOOL_PROBE_TIMEOUT), p_timeout)))
     if not exe:
         found = _locate_tool(tool_key)
         return {"ok": False, "tool": tool_key,
                 "error": ("%s 已找到但不可用（探测失败）" % tool_key) if found
                          else ("%s 未安装（本机不可用，需手动安装）" % tool_key)}
-    limit = timeout if timeout is not None else DECOMPILE_TIMEOUT
     out_limit = output_limit if output_limit is not None else MAX_TOOL_OUTPUT
     env = dict(os.environ)
     env["PYTHONUTF8"] = "1"
@@ -585,7 +597,7 @@ def _run_decompiler(tool_key, pyc_path, workdir, timeout=None, output_limit=None
         cmd = [exe, pyc_path]
     try:
         code, stdout_raw, stderr_raw, src_truncated, err_truncated = _run_capture(
-            cmd, timeout=limit, cwd=workdir, env=env, limit=out_limit)
+            cmd, timeout=max(0.05, limit), cwd=workdir, env=env, limit=out_limit)
         src = _decode_tool_output(stdout_raw)
         err = _decode_tool_output(stderr_raw)
         if src_truncated:
@@ -599,12 +611,14 @@ def _run_decompiler(tool_key, pyc_path, workdir, timeout=None, output_limit=None
             "sourceTruncated": src_truncated, "stderrTruncated": err_truncated,
         }
     except subprocess.TimeoutExpired:
-        return {"ok": False, "tool": tool_key, "error": "反编超时（%ds）" % limit}
+        return {"ok": False, "tool": tool_key, "timedOut": True,
+                "error": "反编超时（%s）" % _fmt_seconds(limit)}
     except Exception as e:
         return {"ok": False, "tool": tool_key, "error": "反编异常: %s" % e}
 
-def _decompile_pyc_bytes(data, workdir, label="input.pyc", output_limit=None):
-    """反编单个 pyc（字节）。按候选链逐个尝试，返回含 pyVersion/tool/source 的结果。"""
+def _decompile_pyc_bytes(data, workdir, label="input.pyc", output_limit=None,
+                         timeout=None, deadline=None):
+    """反编单个 pyc（字节）。按候选链逐个尝试，严格遵守 monotonic 预算截止。"""
     if len(data) < 8:
         return {"ok": False, "error": "文件过小，非有效 pyc"}
     magic4 = data[:4]
@@ -615,31 +629,56 @@ def _decompile_pyc_bytes(data, workdir, label="input.pyc", output_limit=None):
         f.write(data)
     result = {"pyVersion": ver, "magic": magic4.hex(), "tool": None, "note": note}
     attempts = []
-    deadline = time.time() + PYC_TOTAL_BUDGET
+    now = time.monotonic()
+    if deadline is not None:
+        eff_deadline = float(deadline)
+        if timeout is not None:
+            eff_deadline = min(eff_deadline, now + max(0.0, float(timeout)))
+    else:
+        budget = float(PYC_TOTAL_BUDGET if timeout is None else timeout)
+        eff_deadline = now + max(0.0, budget)
+    budget_exhausted = False
     for tool_key in chain:
-        remain = deadline - time.time()
-        if remain <= 1:
+        remain = eff_deadline - time.monotonic()
+        if remain <= 0:
+            budget_exhausted = True
             attempts.append({"tool": tool_key, "error": "总预算耗尽，未尝试"})
             break
+        step_timeout = max(0.05, min(float(PYC_DECOMPILE_TIMEOUT), remain))
         r = _run_decompiler(tool_key, fp, workdir,
-                            timeout=max(5, min(PYC_DECOMPILE_TIMEOUT, int(remain))),
-                            output_limit=output_limit)
+                            timeout=step_timeout,
+                            output_limit=output_limit,
+                            probe_timeout=min(float(TOOL_PROBE_TIMEOUT), step_timeout))
         if r.get("ok") and (r.get("source") or "").strip():
             result.update(r)
             result["ok"] = True
             if attempts:
                 result["attempts"] = attempts
+            if time.monotonic() >= eff_deadline:
+                result["budgetExhausted"] = True
             return result
+        if r.get("timedOut"):
+            budget_exhausted = True
         reason = r.get("error") or (r.get("stderr") or "").strip()[:300] or "无输出"
         attempts.append({"tool": tool_key, "error": reason})
+        if time.monotonic() >= eff_deadline:
+            budget_exhausted = True
+            break
     result["ok"] = False
     result["attempts"] = attempts
+    if budget_exhausted:
+        result["budgetExhausted"] = True
     detail = "; ".join("%s: %s" % (a["tool"], a["error"]) for a in attempts)
     result["error"] = (note + "；" if note else "") + ("反编失败（" + detail + "）" if detail else "无可用反编工具")
     return result
 
-def _decompile_exe_bytes(data, workdir, label="input.exe", output_limit=None):
-    """反编 PyInstaller 打包 exe：解包 → 逐 pyc 反编。骨架：pyinstxtractor 未装时占位。"""
+def _decompile_exe_bytes(data, workdir, label="input.exe", output_limit=None,
+                         budget_seconds=None):
+    """反编 PyInstaller 打包 exe：全链路单一 monotonic 预算覆盖解包与每个 pyc 反编。"""
+    # 在入口（解包之前）一次性锁定 monotonic 截止时间，覆盖解包与每一次 pyc 反编。
+    total_budget = float(EXE_TOTAL_BUDGET_SECONDS if budget_seconds is None else budget_seconds)
+    budget_deadline = time.monotonic() + max(0.0, total_budget)
+
     kind_avail, ref = _resolve_pyinstxtractor()
     if not kind_avail:
         return {
@@ -653,23 +692,61 @@ def _decompile_exe_bytes(data, workdir, label="input.exe", output_limit=None):
         cmd = [sys.executable, ref, fp]
     else:
         cmd = [sys.executable, "-m", ref, fp]
+
+    remain = budget_deadline - time.monotonic()
+    if remain <= 0:
+        return {
+            "ok": False,
+            "files": [],
+            "partial": True,
+            "truncated": {
+                "reason": "total_budget_exhausted",
+                "stage": "extract",
+                "budget_seconds": total_budget,
+                "attempted": 0,
+                "produced": 0,
+            },
+            "note": "已达总体预算，返回部分结果（解包阶段预算耗尽）",
+            "error": "总预算耗尽（%s）" % _fmt_seconds(total_budget),
+        }
+    extract_timeout = max(0.05, min(float(DECOMPILE_TIMEOUT), remain))
     try:
-        _run_capture(cmd, timeout=DECOMPILE_TIMEOUT, cwd=workdir, limit=0)
+        _run_capture(cmd, timeout=extract_timeout, cwd=workdir, limit=0)
     except subprocess.TimeoutExpired:
-        return {"ok": False, "error": "解包超时（%ds）" % DECOMPILE_TIMEOUT}
+        return {
+            "ok": False,
+            "files": [],
+            "partial": True,
+            "truncated": {
+                "reason": "total_budget_exhausted",
+                "stage": "extract",
+                "budget_seconds": total_budget,
+                "attempted": 0,
+                "produced": 0,
+            },
+            "note": "已达总体预算，返回部分结果（解包阶段超时）",
+            "error": "解包超时（总预算 %s）" % _fmt_seconds(total_budget),
+        }
     except Exception as e:
         return {"ok": False, "error": "解包失败: %s" % e}
+
     # pyinstxtractor 产出 <name>_extracted 目录
     extracted = fp + "_extracted"
     files = []
-    # D7：真实样本可能解出上百个 pyc，逐个各起一次子进程必然撞超时（实测 222 个 → 137s）。
-    # 这里给 exe 分支一个**总体预算**（时间 + 数量），达到任一上限就停止并返回**部分结果 +
-    # 明确的截断原因**，而不是靠无限延长超时。
-    budget_deadline = time.time() + EXE_TOTAL_BUDGET_SECONDS
     attempted = 0
     truncated = None
-    if os.path.isdir(extracted):
-        for root, _dirs, names in os.walk(extracted):
+    if time.monotonic() >= budget_deadline:
+        truncated = {
+            "reason": "total_budget_exhausted",
+            "stage": "extract",
+            "budget_seconds": total_budget,
+            "attempted": 0,
+            "produced": 0,
+        }
+    elif os.path.isdir(extracted):
+        for root, dirs, names in os.walk(extracted):
+            dirs.sort()
+            names.sort()
             for n in names:
                 if not n.lower().endswith(".pyc"):
                     continue
@@ -677,9 +754,11 @@ def _decompile_exe_bytes(data, workdir, label="input.exe", output_limit=None):
                     truncated = {"reason": "pyc_count_limit", "limit": EXE_MAX_PYC,
                                  "attempted": attempted, "produced": len(files)}
                     break
-                if time.time() > budget_deadline:
+                remain = budget_deadline - time.monotonic()
+                if remain <= 0:
                     truncated = {"reason": "total_budget_exhausted",
-                                 "budget_seconds": EXE_TOTAL_BUDGET_SECONDS,
+                                 "stage": "decompile",
+                                 "budget_seconds": total_budget,
                                  "attempted": attempted, "produced": len(files)}
                     break
                 attempted += 1
@@ -688,10 +767,26 @@ def _decompile_exe_bytes(data, workdir, label="input.exe", output_limit=None):
                         d = pf.read()
                 except Exception as e:
                     files.append({"name": n, "ok": False, "error": "读取失败: %s" % e})
+                    if time.monotonic() >= budget_deadline:
+                        truncated = {"reason": "total_budget_exhausted",
+                                     "stage": "decompile",
+                                     "budget_seconds": total_budget,
+                                     "attempted": attempted, "produced": len(files)}
+                        break
                     continue
-                r = _decompile_pyc_bytes(d, workdir, label=n, output_limit=output_limit)
+                step_budget = max(0.05, remain)
+                r = _decompile_pyc_bytes(
+                    d, workdir, label=n, output_limit=output_limit,
+                    timeout=step_budget, deadline=budget_deadline,
+                )
                 r["name"] = n
                 files.append(r)
+                if r.get("budgetExhausted") or time.monotonic() >= budget_deadline:
+                    truncated = {"reason": "total_budget_exhausted",
+                                 "stage": "decompile",
+                                 "budget_seconds": total_budget,
+                                 "attempted": attempted, "produced": len(files)}
+                    break
             if truncated:
                 break
     result = {
@@ -768,19 +863,33 @@ def decompile_env():
     tools_bool = {k: bool(v["usable"]) for k, v in diag.items()}
     tools_bool["pyinstxtractor"] = bool(pk)
     decompile_keys = ("uncompyle6", "decompyle3", "pylingual", "pycdc")
+    uncompyle6_info = diag.get("uncompyle6", {})
+    decompyle3_info = diag.get("decompyle3", {})
+    pycdc_info = diag.get("pycdc", {})
+    pycdc_usable = bool(pycdc_info.get("usable"))
+    legacy_found_broken = (
+        (bool(uncompyle6_info.get("found")) and not uncompyle6_info.get("usable"))
+        or (bool(decompyle3_info.get("found")) and not decompyle3_info.get("usable"))
+    )
+    any_usable = any(diag.get(k, {}).get("usable") for k in decompile_keys)
+    # 只基于实际探测结果生成诊断说明；绝不在全部工具缺失时误报已改用 pycdc 兜底。
     notes = []
-    if xdis_ok and xver:
-        # 如实声明已知的版本冲突：不修、不自动 pip，只告诉用户与前端。
-        if not diag.get("uncompyle6", {}).get("usable") and \
-           not diag.get("decompyle3", {}).get("usable"):
+    if xdis_ok and xver and legacy_found_broken and \
+       not uncompyle6_info.get("usable") and not decompyle3_info.get("usable"):
+        if pycdc_usable:
             notes.append(
-                "uncompyle6/decompyle3 在本机不可用：其 3.9.3 与已装的 xdis %s 不兼容"
-                "（ImportError: PYTHON_VERSION_TRIPLE）。已自动改用 pycdc（Decompyle++）"
-                "兜底；本工具不会自动安装/降级第三方包。" % xver)
-    if diag.get("pycdc", {}).get("usable"):
+                "uncompyle6/decompyle3 在本机已找到但探测失败（可能与已装的 xdis %s 不兼容）。"
+                "已自动改用 pycdc（Decompyle++）兜底；本工具不会自动安装/降级第三方包。" % xver)
+        else:
+            notes.append(
+                "uncompyle6/decompyle3 在本机已找到但探测失败（可能与已装的 xdis %s 不兼容）；"
+                "当前无可用兜底反编器，本工具不会自动安装/降级第三方包。" % xver)
+    if pycdc_usable:
         notes.append("pycdc（Decompyle++）已纳入白名单并作为兜底反编器（2.7 / 多数 3.x）。")
-    elif diag.get("pycdc", {}).get("found"):
+    elif pycdc_info.get("found"):
         notes.append("pycdc 同名程序存在但探测失败（需 Decompyle++ 版 pycdc，支持 input.pyc 用法）。")
+    if not any_usable:
+        notes.append("当前未检测到可用的反编工具（uncompyle6 / decompyle3 / pylingual / pycdc 均不可用）。")
     return {
         "ok": True,
         "win": IS_WIN,
@@ -790,49 +899,175 @@ def decompile_env():
         # 逐工具的「找到 / 可用 / 原因」，前端可据此精确灰置并给出原因
         "toolDetails": diag,
         # available 只统计反编工具，避免仅装了 7z 就误报「反编可用」
-        "available": any(diag.get(k, {}).get("usable") for k in decompile_keys),
-        "decompileAvailable": any(diag.get(k, {}).get("usable") for k in decompile_keys),
+        "available": any_usable,
+        "decompileAvailable": any_usable,
         "notes": notes,
     }
 
+
+_SECURITY_SINGLE_HEADERS = (
+    "Host",
+    "Origin",
+    "Content-Type",
+    "Content-Length",
+    "Transfer-Encoding",
+    "Authorization",
+    "X-EBCTF-Token",
+    ALLOW_LARGE_HEADER,
+)
+_PREFLIGHT_ALLOWED_HEADERS = frozenset((
+    "content-type",
+    ALLOW_LARGE_HEADER.lower(),
+    "authorization",
+    "x-ebctf-token",
+))
+
+
+def _valid_loopback_host(raw_host):
+    if not isinstance(raw_host, str) or not raw_host or len(raw_host) > 128:
+        return False
+    if any(ch in raw_host for ch in " \t\r\n/?#@\\") or any(ord(ch) < 32 for ch in raw_host):
+        return False
+    try:
+        parts = urlparse("http://" + raw_host)
+        port = parts.port
+    except ValueError:
+        return False
+    if (parts.hostname or "").lower() not in ALLOWED_ORIGIN_HOSTS:
+        return False
+    if parts.username or parts.password or parts.path or parts.query or parts.fragment:
+        return False
+    if port is not None and (port <= 0 or port > 65535):
+        return False
+    return True
+
+
+def _valid_loopback_origin(raw_origin):
+    if not isinstance(raw_origin, str) or not raw_origin or len(raw_origin) > 256:
+        return False
+    if any(ch in raw_origin for ch in " \t\r\n") or any(ord(ch) < 32 for ch in raw_origin):
+        return False
+    try:
+        parts = urlparse(raw_origin)
+        port = parts.port
+    except ValueError:
+        return False
+    if parts.scheme not in ("http", "https"):
+        return False
+    if (parts.hostname or "").lower() not in ALLOWED_ORIGIN_HOSTS:
+        return False
+    if parts.username or parts.password or parts.path or parts.query or parts.fragment:
+        return False
+    if port is not None and (port <= 0 or port > 65535):
+        return False
+    return True
+
+
+def _strict_json_loads(raw_bytes, allow_empty=False):
+    text = raw_bytes.decode("utf-8")
+    if not text.strip():
+        if allow_empty:
+            return {}
+        raise ValueError("empty JSON body")
+
+    def _no_dup_pairs(items):
+        out = {}
+        for k, v in items:
+            if k in out:
+                raise ValueError("duplicate JSON key: %s" % k)
+            out[k] = v
+        return out
+
+    def _reject_constant(token):
+        raise ValueError("non-finite JSON constant: %s" % token)
+
+    obj = json.loads(text, object_pairs_hook=_no_dup_pairs, parse_constant=_reject_constant)
+    if not isinstance(obj, dict):
+        raise ValueError("JSON object required")
+    return obj
+
+
 class BridgeHandler(BaseHTTPRequestHandler):
-    def _local_tools_guard(self, post=False):
-        """Scoped guard for the new capability; existing bridge routes retain their policy."""
-        try:
-            host = urlparse("http://" + self.headers.get("Host", "")).hostname
-            origin = self.headers.get("Origin")
-            parts = urlparse(origin) if origin else None
-            allowed = (self.client_address[0] in ("127.0.0.1", "::1")
-                       and host in ALLOWED_ORIGIN_HOSTS
-                       and (parts is None or (parts.scheme in ("http", "https")
-                            and parts.hostname in ALLOWED_ORIGIN_HOSTS
-                            and not parts.username and not parts.password
-                            and not parts.path and not parts.query and not parts.fragment)))
-        except ValueError:
-            allowed = False
-        if not allowed:
-            self._send_json(403, {"ok": False, "error": "Local origin required"})
+    def _is_json_content_type(self):
+        raw_ct = self.headers.get("Content-Type")
+        if not raw_ct:
             return False
-        if post and self.headers.get_content_type() != "application/json":
+        if self.headers.get_content_type().lower() != "application/json":
+            return False
+        params = self.headers.get_params() or []
+        for k, v in params[1:]:
+            if k.lower() != "charset" or str(v or "").lower() != "utf-8":
+                return False
+        return True
+
+    def _bridge_guard(self, require_json=False, check_token=True, reject_body_on_get=False):
+        """Unified loopback / Host / Origin / Content-Type / Transfer-Encoding / optional token guard."""
+        for key in _SECURITY_SINGLE_HEADERS:
+            if len(self.headers.get_all(key, [])) > 1:
+                self._send_json(400, {"ok": False, "error": "Duplicate header: %s" % key}, cors=False)
+                return False
+        if self.headers.get("Transfer-Encoding") is not None:
+            self._send_json(400, {"ok": False, "error": "Transfer-Encoding is not supported"}, cors=False)
+            return False
+        if self.client_address[0] not in ("127.0.0.1", "::1"):
+            self._send_json(403, {"ok": False, "error": "Loopback client required"}, cors=False)
+            return False
+        if not _valid_loopback_host(self.headers.get("Host", "")):
+            self._send_json(403, {"ok": False, "error": "Invalid Host"}, cors=False)
+            return False
+        origin = self.headers.get("Origin")
+        if origin is not None and not _valid_loopback_origin(origin):
+            self._send_json(403, {"ok": False, "error": "Local origin required"}, cors=False)
+            return False
+        if "?" in self.path or "#" in self.path:
+            self._send_json(400, {"ok": False, "error": "Query string is not accepted"})
+            return False
+        if check_token:
+            expected = os.environ.get("EBCTF_BRIDGE_TOKEN", "").strip()
+            if expected:
+                supplied = ""
+                auth = self.headers.get("Authorization", "")
+                if auth.startswith("Bearer "):
+                    supplied = auth[7:].strip()
+                elif self.headers.get("X-EBCTF-Token"):
+                    supplied = str(self.headers.get("X-EBCTF-Token", "")).strip()
+                if not supplied or not hmac.compare_digest(supplied, expected):
+                    self._send_json(401, {"ok": False, "error": "Unauthorized"})
+                    return False
+        if reject_body_on_get:
+            raw_len = self.headers.get("Content-Length")
+            if raw_len is not None and str(raw_len).strip() not in ("", "0"):
+                self._send_json(400, {"ok": False, "error": "Request body not accepted"})
+                return False
+        if require_json and not self._is_json_content_type():
             self._send_json(415, {"ok": False, "error": "application/json required"})
             return False
         return True
 
+    def _local_tools_guard(self, post=False):
+        """Backwards-compatible alias delegating to the unified bridge guard."""
+        return self._bridge_guard(require_json=post, check_token=post)
+
     def _handle_local_tools(self):
-        if not self._local_tools_guard(post=True):
+        if not self._bridge_guard(require_json=True):
             return
         service = getattr(self.server, 'local_tools', LOCAL_TOOLS)
         try:
-            if self.headers.get("Transfer-Encoding"):
-                raise LocalToolsError("Transfer-Encoding is not supported")
             path = urlparse(self.path).path
             tokenizer = path.startswith('/api/tokenizer/')
             action = ('tokenizer-' + path.removeprefix('/api/tokenizer/')) if tokenizer else path.removeprefix('/api/local-tools/')
-            length = int(self.headers.get("Content-Length", "0"))
+            raw_len = self.headers.get("Content-Length", "0")
+            if not str(raw_len).strip().isdigit():
+                raise ValueError("Invalid Content-Length")
+            length = int(str(raw_len).strip())
             limit = 1024 * 1024 + 16384 if action == 'tokenizer-start' else 4096
             if length < 0 or length > limit:
                 raise LocalToolsError("Request exceeds size limit", 413)
-            req = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+            raw = self.rfile.read(length) if length else b""
+            self._body_consumed = True
+            if len(raw) != length:
+                raise ValueError("Truncated request body")
+            req = _strict_json_loads(raw, allow_empty=True)
             self._send_json(200, service.dispatch(action, req))
         except LocalToolsError as exc:
             self._send_json(exc.status, {"ok": False, "schema": 1, "error": str(exc)})
@@ -867,41 +1102,62 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 "或降低输入体积后重试"
                 % (label, soft, _mib(soft), ALLOW_LARGE_HEADER, hard, _mib(hard)))
 
-    def _cors(self):
-        # 反射本机 Origin（修 127.0.0.1 vs localhost 不一致导致的 CORS 拦截）；无 Origin 请求（curl/同源）不带该头
-        from urllib.parse import urlparse
+    def _cors(self, emit_origin=True):
+        # 严格校验本机 Origin 后反射；非法 Origin 绝不输出 ACAO。
         origin = self.headers.get("Origin", "")
-        if origin:
-            parts = urlparse(origin)
-            host = (parts.hostname or "").lower()
-            if parts.scheme in ("http", "https") and host in ALLOWED_ORIGIN_HOSTS:
-                self.send_header("Access-Control-Allow-Origin", origin)
-                self.send_header("Vary", "Origin")
+        if emit_origin and _valid_loopback_origin(origin):
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, " + ALLOW_LARGE_HEADER)
-        self.send_header("Cache-Control", "no-cache")
+        self.send_header(
+            "Access-Control-Allow-Headers",
+            "Content-Type, " + ALLOW_LARGE_HEADER + ", Authorization, X-EBCTF-Token",
+        )
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
 
-    def _send_json(self, code, obj):
+    def _drain_small_body(self):
+        """Drain tiny unread POST bodies on early 4xx rejections to avoid Windows TCP RST."""
+        if getattr(self, "_body_consumed", False):
+            return
+        if self.headers.get("Transfer-Encoding") is not None:
+            return
+        raw_len = self.headers.get("Content-Length")
+        if raw_len is None:
+            return
+        s_len = str(raw_len).strip()
+        if not s_len.isdigit():
+            return
+        length = int(s_len)
+        if 0 < length <= 4096:
+            self._body_consumed = True
+            try:
+                self.rfile.read(length)
+            except Exception:
+                pass
+
+    def _send_json(self, code, obj, cors=True):
+        if code >= 400:
+            self.close_connection = True
+            self._drain_small_body()
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self._cors()
+        self._cors(emit_origin=cors)
         self.end_headers()
         self.wfile.write(body)
 
     def _read_json_body(self):
-        """读取并解析 JSON 请求体。先校验 Content-Length，再读字节（防超大 body 占内存）。"""
+        """读取并严格解析 JSON 请求体。先校验 Content-Length 与软/硬上限，再读字节。"""
         raw_len = self.headers.get("Content-Length")
         if raw_len is None or str(raw_len).strip() == "":
             length = 0
         else:
-            try:
-                length = int(str(raw_len).strip())
-            except (TypeError, ValueError):
+            s_len = str(raw_len).strip()
+            if not s_len.isdigit():
                 raise ValueError("Content-Length 非法")
-            if length < 0:
-                raise ValueError("Content-Length 非法")
+            length = int(s_len)
         allow_large = self._allow_large()
         limit = MAX_BODY_HARD if allow_large else MAX_BODY_SOFT
         if length > limit:
@@ -914,16 +1170,46 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 "可用 EBCTF_BRIDGE_MAX_BODY / EBCTF_BRIDGE_MAX_BODY_HARD 调整）"
                 % (MAX_BODY_SOFT, ALLOW_LARGE_HEADER, MAX_BODY_HARD))
         raw = self.rfile.read(length) if length else b""
-        return json.loads(raw.decode("utf-8") or "{}")
+        self._body_consumed = True
+        if len(raw) != length:
+            raise ValueError("请求体不完整")
+        return _strict_json_loads(raw, allow_empty=(length == 0))
 
     def do_OPTIONS(self):
-        if urlparse(self.path).path.startswith(("/api/local-tools/", '/api/tokenizer/')) and not self._local_tools_guard():
+        if not self._bridge_guard(require_json=False, check_token=False):
             return
+        origin = self.headers.get("Origin", "")
+        if not _valid_loopback_origin(origin):
+            self._send_json(403, {"ok": False, "error": "Invalid preflight origin"}, cors=False)
+            return
+        req_method = self.headers.get("Access-Control-Request-Method")
+        if req_method is not None and req_method.strip() not in ("GET", "POST"):
+            self._send_json(403, {"ok": False, "error": "Invalid preflight method"}, cors=False)
+            return
+        req_headers = self.headers.get("Access-Control-Request-Headers")
+        if req_headers is not None:
+            requested = {h.strip().lower() for h in req_headers.split(",") if h.strip()}
+            if requested - _PREFLIGHT_ALLOWED_HEADERS:
+                self._send_json(403, {"ok": False, "error": "Invalid preflight headers"}, cors=False)
+                return
         self.send_response(204)
-        self._cors()
+        self.send_header("Content-Length", "0")
+        self._cors(emit_origin=True)
         self.end_headers()
 
+    def _reject_method(self):
+        if not self._bridge_guard(require_json=False, check_token=False):
+            return
+        self._send_json(405, {"ok": False, "error": "method not allowed"})
+
+    do_PUT = _reject_method
+    do_DELETE = _reject_method
+    do_PATCH = _reject_method
+    do_HEAD = _reject_method
+
     def do_GET(self):
+        if not self._bridge_guard(require_json=False, check_token=True, reject_body_on_get=True):
+            return
         path = urlparse(self.path).path
         if path == "/api/health":
             self._send_json(200, {
@@ -973,6 +1259,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path.startswith(("/api/local-tools/", '/api/tokenizer/')):
             self._handle_local_tools()
+            return
+        if not self._bridge_guard(require_json=True, check_token=True):
             return
         if path == "/api/decompile":
             self._handle_decompile()

@@ -69,6 +69,8 @@ export async function collectOperationInventory() {
     schemaVersion: 1, capturedAt: new Date().toISOString(),
     summary: { operations: rows.length, main: OPS.length, official: official.length,
       actionsDeclared: count(rows, r => r.actionStatus === 'declared'), actionsUnreviewed: count(rows, r => r.actionStatus === 'unreviewed'),
+      conditionalActions: count(rows, r => r.action.actionDefault === 'unreviewed'),
+      declaredConditionalModes: rows.filter(r => r.action.actionDefault === 'unreviewed').reduce((sum, r) => sum + r.action.actionModes.length, 0),
       namedInputs: count(rows, r => r.input.fields.length > 0), slotInputs: count(rows, r => r.input.fieldsMode === 'slots'),
       ioPresentationDeclared: count(rows, r => !!r.ioPresentation), batchEnabled: count(rows, r => r.batchEnabled),
       inputEditorsDeclared: count(rows, r => !!r.inputEditor),

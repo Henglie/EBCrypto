@@ -5,6 +5,8 @@
  */
 
 import { runOp } from "../lib/util.js";
+import { wordLadderFields, wordLadderInput, wordLadderToFields } from "../lib/wordInputAdapters.js";
+import LEXICON_EDUCATION from "../education/lexicon-tools.js";
 
 const CAT = "dcode-extras-2026-10/cat-game";
 const P = (key, label, ph) => ({ key, label, type: "text", default: "", placeholder: ph || "" });
@@ -55,7 +57,7 @@ const canBuild = (w, bag) => {
 const MAX_OUT = 300;
 
 export const OPS = [
-  runOp("dcode-extras-2026-10/lex-scrabble", CAT, "Scrabble 求解（字母架+分值）", "给字母架（? 为通配任意字母）列可拼词与分值，按分排降序；分值表=北美 TWL / 法国 ODS（官方每字母分值，来源注明于 desc 与来源档案）",
+  runOp("dcode-extras-2026-10/lex-scrabble", CAT, "Scrabble 求解（字母架+分值）", "给字母架（? 为通配任意字母）列可拼词与分值，按分排降序；英/法字母基础分值，空白牌计0分；随包通用词表不等同官方比赛词典",
     (t, p) => {
       const lang = String((p && p.lang) || "en");
       const rack = String((p && p.rack) || t || "").toLowerCase().replace(/[^a-z?]/g, "");
@@ -67,24 +69,21 @@ export const OPS = [
       for (const w of words(lang)) {
         if (w.length < 2 || w.length > rack.length) continue;
         const need = letterBag(w);
-        let short = 0;
-        for (const [c, n] of need) { const d = (bag.get(c) || 0) - n; if (d < 0) short += -d; }
+        let short = 0, blankPoints = 0;
+        for (const [c, n] of need) { const d = (bag.get(c) || 0) - n; if (d < 0) { short += -d; blankPoints += -d * wordScore(c, lang); } }
         if (short > wilds) continue;
-        hits.push([w, wordScore(w, lang)]);
+        hits.push([w, wordScore(w, lang) - blankPoints]);
         if (hits.length > 200000) throw new Error("命中过多，请减少通配");
       }
       hits.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
       const top = hits.slice(0, MAX_OUT);
-      return `字母架「${rack}」（${lang === "fr" ? "法语 ODS" : "英语 TWL"} 分值）：命中 ${hits.length} 词${hits.length > MAX_OUT ? `，列前 ${MAX_OUT}` : ""}\n` +
+      return `字母架「${rack}」（${lang === "fr" ? "法语" : "英语"}字母基础分值；通用词表）：命中 ${hits.length} 词${hits.length > MAX_OUT ? `，列前 ${MAX_OUT}` : ""}\n` +
         top.map(([w, s]) => `${s}\t${w}`).join("\n");
-    }, [P("rack", "字母架（? 通配≤2）", "quiz"), SEL("lang", "语言", "en", [{ value: "en", label: "英语 TWL" }, { value: "fr", label: "法语 ODS" }])]),
+    }, [P("rack", "字母架（? 通配≤2）", "quiz"), SEL("lang", "语言", "en", [{ value: "en", label: "英语字母分值" }, { value: "fr", label: "法语字母分值" }])]),
 
   runOp("dcode-extras-2026-10/lex-ladder", CAT, "词梯（Word Ladder / Échelle de Mots）", "BFS 最短词梯：同长度、每步换一个字母（如 cat→cot→cog→dog）；内置词典；无路径如实报告",
     (t, p) => {
-      const src = String((p && p.pair) || t || "").trim().toLowerCase();
-      const m = src.match(/^([a-z]+)\s*[,>→-]+\s*([a-z]+)$/);
-      if (!m) throw new Error("格式：起,终（如 cat,dog）");
-      const [a, b] = [m[1], m[2]];
+      const { start: a, target: b } = wordLadderInput(t, p);
       if (a.length !== b.length) throw new Error("起止词需同长度");
       if (a.length < 2 || a.length > 8) throw new Error("词长 2..8（防爆炸）");
       const lang = String((p && p.lang) || "en");
@@ -132,7 +131,7 @@ export const OPS = [
       return `字母集「${letters}」最长 ${bestLen} 字母：\n` + best.join(", ");
     }, [P("letters", "字母集", "aeiourst"), SEL("lang", "语言", "fr", [{ value: "en", label: "英语" }, { value: "fr", label: "法语" }])]),
 
-  runOp("dcode-extras-2026-10/lex-search", CAT, "词检索（前缀/后缀/包含）", "内置词典按前缀/后缀/包含检索（模式：^abc / abc$ / abc）",
+  runOp("dcode-extras-2026-10/lex-search", CAT, "词检索（前缀/后缀/包含）", "内置词表按前缀/后缀/连续子串检索；由模式参数选择，查询按字面匹配，不解释 ^ 或 $",
     (t, p) => {
       const lang = String((p && p.lang) || "en");
       const mode = String((p && p.mode) || "prefix");
@@ -144,7 +143,7 @@ export const OPS = [
         const ok = mode === "prefix" ? w.startsWith(q) : mode === "suffix" ? w.endsWith(q) : w.includes(q);
         if (ok) { hits.push(w); if (hits.length >= MAX_OUT) break; }
       }
-      const exact = `（共截断到 ${MAX_OUT} 条${hits.length >= MAX_OUT ? "，可能不全" : ""}）`;
+      const exact = hits.length >= MAX_OUT ? `（达到 ${MAX_OUT} 条显示上限，可能不全）` : "";
       return hits.length ? `模式 ${mode}「${q}」命中 ${hits.length} 条${exact}\n${hits.join("\n")}` : `模式 ${mode}「${q}」无命中`;
     }, [P("q", "检索串", "conson"), SEL("mode", "模式", "prefix", [{ value: "prefix", label: "前缀" }, { value: "suffix", label: "后缀" }, { value: "contain", label: "包含" }]), SEL("lang", "语言", "en", [{ value: "en", label: "英语" }, { value: "fr", label: "法语" }])]),
 
@@ -159,7 +158,7 @@ export const OPS = [
       return hits.length ? `模式「${pat}」命中 ${hits.length} 条：\n${hits.join("\n")}` : `模式「${pat}」无候选`;
     }, [P("pat", "模式", "q..z"), SEL("lang", "语言", "en", [{ value: "en", label: "英语" }, { value: "fr", label: "法语" }])]),
 
-  runOp("dcode-extras-2026-10/lex-isogram", CAT, "异形词列举（Isogram/Heterogram）", "给定长度（2..15），列举全部无重复字母的词（isogram）",
+  runOp("dcode-extras-2026-10/lex-isogram", CAT, "无重复字母词（Heterogram）", "给定长度（2..15），列举至多300个无重复字母的词；仅一阶isogram，不含一般等频重复形式",
     (t, p) => {
       const lang = String((p && p.lang) || "en");
       const n = Number((p && p.len) || t) || 0;
@@ -169,7 +168,7 @@ export const OPS = [
         if (w.length !== n) continue;
         if (new Set(w).size === n) { hits.push(w); if (hits.length >= MAX_OUT) break; }
       }
-      return hits.length ? `${n} 字母 isogram（截断 ${MAX_OUT}）：\n${hits.join("\n")}` : `词典中无 ${n} 字母 isogram（长度 15+ 极罕见）`;
+      return hits.length ? `${n} 字母无重复词（至多 ${MAX_OUT} 条）：\n${hits.join("\n")}` : `词典中无 ${n} 字母 isogram（长度 15+ 极罕见）`;
     }, [P("len", "长度", "7"), SEL("lang", "语言", "en", [{ value: "en", label: "英语" }, { value: "fr", label: "法语" }])]),
 
   runOp("dcode-extras-2026-10/lex-anagram", CAT, "整词变位词求解（Anagrammes）", "给乱序字母串，在词典中找全部变位词（同字母多重集）",
@@ -195,13 +194,14 @@ export const OPS = [
         return { g: m[1].toLowerCase(), f: m[2].toUpperCase() };
       });
       const L = hist[0].g.length;
+      if (hist.some(h => h.g.length !== L)) throw new Error("所有 Wordle 猜测的长度必须一致");
       const filter = (w) => {
         if (w.length !== L) return false;
         for (const { g, f } of hist) {
           const rest = [...w];
           for (let i = 0; i < L; i++) if (f[i] === "G") { if (w[i] !== g[i]) return false; rest[i] = null; }
           for (let i = 0; i < L; i++) {
-            if (f[i] === "Y") { const k = rest.indexOf(g[i]); if (k < 0) return false; rest[k] = null; }
+            if (f[i] === "Y") { if (w[i] === g[i]) return false; const k = rest.indexOf(g[i]); if (k < 0) return false; rest[k] = null; }
             else if (f[i] === "." && w[i] === g[i]) return false;
           }
           for (let i = 0; i < L; i++) {
@@ -219,6 +219,18 @@ export const OPS = [
       return hits.length ? `剩余候选 ${hits.length} 个：\n${hits.join("\n")}` : "无候选（反馈矛盾或词典缺失）";
     }, [SEL("lang", "语言", "en", [{ value: "en", label: "英语" }, { value: "fr", label: "法语" }])]),
 ];
+
+const ladder = OPS.find(op => op.id.endsWith("/lex-ladder"));
+ladder.fieldsMode = "slots";
+ladder.fields = wordLadderFields;
+ladder.inputToFields = wordLadderToFields;
+ladder.params = ladder.params.map(param => param.key === "pair" ? { ...param, uiHidden: true } : param);
+ladder.batchExample = { inputKind: "none", input: "", params: { lang: "en" }, fields: { start: "cat", target: "dog" } };
+
+for (const op of OPS) {
+  const id = op.id.slice(op.id.lastIndexOf("/") + 1);
+  if (LEXICON_EDUCATION[id]) op.education = LEXICON_EDUCATION[id];
+}
 
 // Related lookup/number-theory tools share navigation, with distinct callable IDs.
 const navigationFamilies = {"lex-search":["wordLookup","search"]};

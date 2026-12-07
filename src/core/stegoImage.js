@@ -4,7 +4,8 @@
 //
 // 算法来源：
 // lsbImage —— 通用 LSB 像素隐写（标准实现，参考 Steganography Wikipedia）
-// pixelJihad —— res/html/PixelJihad/main.js（Owen Campbell-Moore, MIT）
+// pixelJihad —— https://github.com/oakes/PixelJihad (README: public domain).
+// SJCL remains separately licensed; see src/core/lib/sjcl.js.
 // SHA-256 hash 种子 + 伪随机位置 LSB + 跳过 alpha 通道。
 // sjcl.js 移到 src/core/lib/sjcl.js（本地，不引 CDN）。
 // arnoldCat —— Arnold 猫脸变换（纯数学置乱，N×N 矩阵周期性置换）。
@@ -17,6 +18,8 @@
 // 注意：为兼容 registry 的 (text, p) 签名，图像类 op 的 text 参数实际是 base64 dataURL
 // UI 层在 app.js 里特殊处理（文件上传 → dataURL → canvas → imageData → 调 op → 输出 dataURL）。
 import { register } from "./registry.js";
+import { protectionParameters } from "./protectionMode.js";
+import { STEGO_PROTECTION_EDUCATION } from "./stegoProtectionEducation.js";
 import { dataURLToBytes, decodePNG, rgbaToDataURL } from "./stegoPixels.js";
 import { inflateRaw } from "./pcapDeep.js";
 import { checkLimit, isLimitError } from "./limitGuard.js";
@@ -173,6 +176,7 @@ function pjDecodeMessage(colors, hash) {
 // 如果无密码：消息包成 JSON {"text": message}
 // 如果有密码：sjcl.encrypt(password, message) 返回 JSON 串（含 ct/iv/salt/adata）
 function pixelJihadEncode(imageData, text, p = {}) {
+  p = protectionParameters(p, "ccm");
   const password = p.password || "";
   const sjcl = (typeof window !== "undefined" && window.sjcl) || (typeof globalThis !== "undefined" && globalThis.sjcl);
   if (!sjcl || !sjcl.hash || !sjcl.hash.sha256) {
@@ -197,6 +201,7 @@ function pixelJihadEncode(imageData, text, p = {}) {
 }
 
 function pixelJihadDecode(imageData, p = {}) {
+  p = protectionParameters(p, "ccm");
   const password = p.password || "";
   const sjcl = (typeof window !== "undefined" && window.sjcl) || (typeof globalThis !== "undefined" && globalThis.sjcl);
   if (!sjcl || !sjcl.hash || !sjcl.hash.sha256) {
@@ -217,6 +222,8 @@ function pixelJihadDecode(imageData, p = {}) {
     throw new Error("PixelJihad 解码失败：按长度头读出 " + message.length + " 字符但不是有效载荷结构——口令错误的可能性最大"
       + (password ? "（请核对当前口令）" : "（原图若带口令请填入口令重试）") + "，其次该图可能不是 PixelJihad 编码生成");
   }
+  if (p.protection === "plain" && obj.ct) throw new Error("Plain mode cannot decrypt an encrypted PixelJihad payload");
+  if (p.protection === "ccm" && !obj.ct) throw new Error("AES-CCM mode requires an encrypted PixelJihad payload");
   if (obj.ct) {
     try {
       return sjcl.decrypt(password, message);
@@ -606,14 +613,39 @@ async function lsbImageDecodeOp(text, p = {}) {
   return lsbMultiDecode(imageData, p);
 }
 
+function _pixelJihadSlotCarrier(text, p) {
+  const carrier = p && p.fields && p.fields.carrier;
+  if (!carrier) return { text, p };
+  if (carrier.kind === "bytes") return { text, p: { ...p, rawBytes: carrier.value } };
+  return { text: carrier.value ?? "", p };
+}
+async function _pixelJihadImageData(text, p) {
+  const src = _pixelJihadSlotCarrier(text, p);
+  const bytes = _imageInputBytes(src.text, src.p);
+  if (bytes && bytes.length) {
+    try { return decodePNG(bytes); }
+    catch (e) {
+      if (isLimitError(e)) throw e;
+    }
+  }
+  return _inputImageData(src.text, src.p);
+}
+
 async function pixelJihadEncodeOp(text, p = {}) {
-  const imageData = await _inputImageData(text, p);
-  const msg = p && p.message != null ? String(p.message) : "";
+  p = protectionParameters(p, "ccm");
+  const imageData = await _pixelJihadImageData(text, p);
+  const msg = p && p.fields && p.fields.message != null
+    ? String(p.fields.message.value ?? "")
+    : (p && p.message != null ? String(p.message) : "");
   if (!msg) throw new Error("请在「待隐藏文本」参数中填入要隐藏的内容");
   return _imageDataToDataURLAsync(pixelJihadEncode(imageData, msg, p));
 }
 async function pixelJihadDecodeOp(text, p = {}) {
-  const imageData = await _inputImageData(text, p);
+  if (p && p.fields && Object.prototype.hasOwnProperty.call(p.fields, "message")) {
+    throw new Error("PixelJihad 解码方向不接受隐藏消息字段");
+  }
+  p = protectionParameters(p, "ccm");
+  const imageData = await _pixelJihadImageData(text, p);
   return pixelJihadDecode(imageData, p);
 }
 
@@ -775,11 +807,23 @@ register({
 });
 
 register({
-  id: "pixelJihad", cat: "stegoFile", name: "PixelJihad",
+  id: "pixelJihad",
+  metadataVersion: 1,
+  actionDefault: "unreviewed",
+  actionModes: [{"when":{"protection":"plain"},"actionKind":"transform","verbs":{"encode":"embed","decode":"extract"}},{"when":{"protection":"ccm"},"actionKind":"cipher","verbs":{"encode":"encrypt","decode":"decrypt"}}],
+  tags: ["domain:cryptography", "purpose:steganography"],
+  education: STEGO_PROTECTION_EDUCATION.pixelJihad,
+  cat: "stegoFile", name: "PixelJihad",
   desc: "PixelJihad 隐写（SHA-256 种子 + 伪随机 LSB + 可选 AES-CCM 加密）",
+  fieldsMode: "slots",
+  fields: [
+    { key: "carrier", label: "载体图像", labelKey: "ui.field.carrierImage", accepts: ["bytes", "text"], fileImport: "image", required: true, directions: ["encode", "decode"] },
+    { key: "message", label: "隐藏消息", labelKey: "ui.field.hiddenMessage", mirrorParam: "message", accepts: ["text"], fileImport: "text", required: true, directions: ["encode"] },
+  ],
   params: [
+    {"key":"protection","label":"保护模式","labelKey":"ui.protectionMode.label","type":"select","default":"auto","options":[{"value":"auto","label":"兼容自动模式","labelKey":"ui.actionMode.auto"},{"value":"plain","label":"仅隐写（不加密）","labelKey":"ui.protectionMode.plain"},{"value":"ccm","label":"AES-CCM","labelKey":"ui.protectionMode.ccm"}]},
     { sensitive: true, key: "password", label: "密码", type: "password", default: "", placeholder: "可选密码（空则不加密）" },
-    { key: "message", label: "待隐藏文本", type: "text", default: "", placeholder: "编码方向要藏进图片的文本" },
+    { key: "message", uiHidden: true, label: "待隐藏文本", type: "text", default: "", placeholder: "编码方向要藏进图片的文本" },
   ],
   encode: pixelJihadEncodeOp, decode: pixelJihadDecodeOp,
   acceptsBytes: true,

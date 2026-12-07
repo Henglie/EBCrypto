@@ -23,11 +23,11 @@
 export const PACKS = [
 {
   "id": "nodes",
-  "bytes": 432623,
+  "bytes": 436126,
   "entries": [
     {
       "name": "/src/nodeview/core.js",
-      "bytes": 15390
+      "bytes": 15425
     },
     {
       "name": "/src/nodeview/core/convert.js",
@@ -39,7 +39,7 @@ export const PACKS = [
     },
     {
       "name": "/src/nodeview/core/exec.js",
-      "bytes": 36292
+      "bytes": 38086
     },
     {
       "name": "/src/nodeview/core/graph.js",
@@ -59,7 +59,7 @@ export const PACKS = [
     },
     {
       "name": "/src/nodeview/core/ports.js",
-      "bytes": 8296
+      "bytes": 8983
     },
     {
       "name": "/src/nodeview/core/runtime.js",
@@ -135,7 +135,7 @@ export const PACKS = [
     },
     {
       "name": "/src/nodeview/ui/outputPanel.js",
-      "bytes": 7282
+      "bytes": 8232
     },
     {
       "name": "/src/nodeview/ui/workspaceInspector.js",
@@ -147,7 +147,7 @@ export const PACKS = [
     },
     {
       "name": "/src/nodeview/workbench.js",
-      "bytes": 35966
+      "bytes": 36003
     },
     {
       "name": "/src/nodeview/workerClient.js",
@@ -161,7 +161,7 @@ export const PACKS = [
 },
   {
     id: "wasm",
-    bytes: 9485980,
+    bytes: 9486384,
     entries: [
       { name: "/public/wasm/7zz.js", bytes: 82904 },
       { name: "/public/wasm/7zz.wasm", bytes: 1651931 },
@@ -169,7 +169,7 @@ export const PACKS = [
       { name: "/public/wasm/bkcrack.wasm", bytes: 378700 },
       { name: "/public/wasm/outguess/outguess-client.js", bytes: 4805 },
       { name: "/public/wasm/outguess/outguess.js", bytes: 62456 },
-      { name: "/public/wasm/outguess/outguess.wasm", bytes: 181940 },
+      { name: "/public/wasm/outguess/outguess.wasm", bytes: 182344 },
       { name: "/public/wasm/outguess/outguess.worker.js", bytes: 3624 },
       { name: "/public/wasm/steghide/steghide.js", bytes: 144712 },
       { name: "/public/wasm/steghide/steghide.wasm", bytes: 1017408 },
@@ -195,31 +195,31 @@ export const PACKS = [
   },
   {
     id: "locales",
-    bytes: 9663973,
+    bytes: 9663591,
     entries: [
-      { name: "/src/i18n/locales/ar.js", bytes: 545678 },
-      { name: "/src/i18n/locales/bo.js", bytes: 832846 },
-      { name: "/src/i18n/locales/de.js", bytes: 438153 },
-      { name: "/src/i18n/locales/es.js", bytes: 437624 },
-      { name: "/src/i18n/locales/fa.js", bytes: 566091 },
-      { name: "/src/i18n/locales/fr.js", bytes: 436135 },
-      { name: "/src/i18n/locales/he.js", bytes: 510919 },
+      { name: "/src/i18n/locales/ar.js", bytes: 545640 },
+      { name: "/src/i18n/locales/bo.js", bytes: 832748 },
+      { name: "/src/i18n/locales/de.js", bytes: 438136 },
+      { name: "/src/i18n/locales/es.js", bytes: 437586 },
+      { name: "/src/i18n/locales/fa.js", bytes: 566074 },
+      { name: "/src/i18n/locales/fr.js", bytes: 436106 },
+      { name: "/src/i18n/locales/he.js", bytes: 510902 },
       { name: "/src/i18n/locales/hi.js", bytes: 741308 },
-      { name: "/src/i18n/locales/id.js", bytes: 415493 },
+      { name: "/src/i18n/locales/id.js", bytes: 415473 },
       { name: "/src/i18n/locales/ja.js", bytes: 441073 },
       { name: "/src/i18n/locales/ko.js", bytes: 422543 },
       { name: "/src/i18n/locales/mn-Mong.js", bytes: 788378 },
-      { name: "/src/i18n/locales/pt.js", bytes: 440843 },
+      { name: "/src/i18n/locales/pt.js", bytes: 440810 },
       { name: "/src/i18n/locales/ru.js", bytes: 598465 },
       { name: "/src/i18n/locales/tr.js", bytes: 435687 },
-      { name: "/src/i18n/locales/ug.js", bytes: 664540 },
-      { name: "/src/i18n/locales/ur.js", bytes: 546457 },
-      { name: "/src/i18n/locales/za-Latn.js", bytes: 401740 },
+      { name: "/src/i18n/locales/ug.js", bytes: 664506 },
+      { name: "/src/i18n/locales/ur.js", bytes: 546427 },
+      { name: "/src/i18n/locales/za-Latn.js", bytes: 401729 },
     ],
   },
   {
     id: "edu-en",
-    bytes: 1846796,
+    bytes: 1948774,
     entries: [
       { name: "/src/core/edu-en/edu-symbol-inputs.en.js", bytes: 11149 },
       { name: "/src/core/edu-en/edu-brainpool-protocols.en.js", bytes: 12009 },
@@ -234,7 +234,7 @@ export const PACKS = [
       { name: "/src/core/edu-en/edu-ana-rest.en.js", bytes: 9550 },
       { name: "/src/core/edu-en/edu-ana-rsa1.en.js", bytes: 7843 },
       { name: "/src/core/edu-en/edu-ana-rsa2.en.js", bytes: 12785 },
-      { name: "/src/core/edu-en/edu-ana-serial.en.js", bytes: 12993 },
+      { name: "/src/core/edu-en/edu-ana-serial.en.js", bytes: 14797 },
       { name: "/src/core/edu-en/edu-ana-tools.en.js", bytes: 7571 },
       { name: "/src/core/edu-en/edu-ana-tools2.en.js", bytes: 13667 },
       { name: "/src/core/edu-en/edu-analysis-crc32rev.en.js", bytes: 3566 },
@@ -286,10 +286,10 @@ export const PACKS = [
       { name: "/src/core/edu-en/edu-matrix-keyconv-sm9ext.en.js", bytes: 20070 },
       { name: "/src/core/edu-en/edu-misc2-new.en.js", bytes: 52804 },
       { name: "/src/core/edu-en/edu-model-tokenizer.en.js", bytes: 3642 },
-      { name: "/src/core/edu-en/edu-modern-new.en.js", bytes: 14160 },
-      { name: "/src/core/edu-en/edu-modern-rest.en.js", bytes: 15253 },
-      { name: "/src/core/edu-en/edu-modern1.en.js", bytes: 11293 },
-      { name: "/src/core/edu-en/edu-modern2.en.js", bytes: 10017 },
+      { name: "/src/core/edu-en/edu-modern-new.en.js", bytes: 14828 },
+      { name: "/src/core/edu-en/edu-modern-rest.en.js", bytes: 16767 },
+      { name: "/src/core/edu-en/edu-modern1.en.js", bytes: 15808 },
+      { name: "/src/core/edu-en/edu-modern2.en.js", bytes: 12261 },
       { name: "/src/core/edu-en/edu-ntru-real.en.js", bytes: 7093 },
       { name: "/src/core/edu-en/edu-ocsp-revocation.en.js", bytes: 22300 },
       { name: "/src/core/edu-en/edu-ofd-seal-verify.en.js", bytes: 27482 },
@@ -331,7 +331,7 @@ export const PACKS = [
       { name: "/src/core/edu-en/edu-stego-text.en.js", bytes: 7840 },
       { name: "/src/core/edu-en/edu-supplement-a.en.js", bytes: 8426 },
       { name: "/src/core/edu-en/edu-supplement-b.en.js", bytes: 9769 },
-      { name: "/src/core/edu-en/edu-t359.en.js", bytes: 13635 },
+      { name: "/src/core/edu-en/edu-t359.en.js", bytes: 17309 },
       { name: "/src/core/edu-en/edu-t376.en.js", bytes: 12726 },
       { name: "/src/core/edu-en/edu-t508-b2.en.js", bytes: 16644 },
       { name: "/src/core/edu-en/edu-t508-b3.en.js", bytes: 20804 },
@@ -363,8 +363,13 @@ export const PACKS = [
       { name: "/src/core/edu-en/edu-xmss-lms.en.js", bytes: 8299 },
       { name: "/src/core/edu-en/edu-xwing-family.en.js", bytes: 6561 },
       { name: "/src/core/edu-en/edu-zuc-aead.en.js", bytes: 4517 },
-      { name: "/src/core/edu-en/eduImages.en.js", bytes: 6149 },
-      { name: "/src/core/eduContent.en.js", bytes: 22390 },
+      { name: "/src/core/edu-en/edu-zuc256.en.js", bytes: 13381 },
+      { name: "/src/core/edu-en/edu-classic-machines.en.js", bytes: 15215 },
+      { name: "/src/core/edu-en/edu-coldwar-hand.en.js", bytes: 19113 },
+      { name: "/src/core/edu-en/edu-coldwar-rotors.en.js", bytes: 9923 },
+      { name: "/src/core/edu-en/edu-hand-ciphers.en.js", bytes: 22098 },
+      { name: "/src/core/edu-en/eduImages.en.js", bytes: 13492 },
+      { name: "/src/core/eduContent.en.js", bytes: 22876 },
     ],
   },
   {

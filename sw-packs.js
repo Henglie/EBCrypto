@@ -1,9 +1,9 @@
-self.__EBCTF_PACK_REV = "nodes:267a5447,wasm:5f416c08,fonts:6adb1f38,locales:dc83b1ed,edu-en:1514c63c,ocr:33614b92";
+self.__EBCTF_PACK_REV = "nodes:2ec1f7fe,wasm:b64beb26,fonts:6adb1f38,locales:a98cdd85,edu-en:5ed4ae5f,ocr:33614b92";
 self.__EBCTF_PACKS = [
   {
     "id": "nodes",
-    "rev": "267a5447",
-    "bytes": 432623,
+    "rev": "2ec1f7fe",
+    "bytes": 436126,
     "entries": [
       "/src/nodeview/core.js",
       "/src/nodeview/core/convert.js",
@@ -42,8 +42,8 @@ self.__EBCTF_PACKS = [
   },
   {
     "id": "wasm",
-    "rev": "5f416c08",
-    "bytes": 9485980,
+    "rev": "b64beb26",
+    "bytes": 9486384,
     "entries": [
       "/public/wasm/7zz.js",
       "/public/wasm/7zz.wasm",
@@ -78,8 +78,8 @@ self.__EBCTF_PACKS = [
   },
   {
     "id": "locales",
-    "rev": "dc83b1ed",
-    "bytes": 9663973,
+    "rev": "a98cdd85",
+    "bytes": 9663591,
     "entries": [
       "/src/i18n/locales/ar.js",
       "/src/i18n/locales/bo.js",
@@ -103,8 +103,8 @@ self.__EBCTF_PACKS = [
   },
   {
     "id": "edu-en",
-    "rev": "1514c63c",
-    "bytes": 1846796,
+    "rev": "5ed4ae5f",
+    "bytes": 1948774,
     "entries": [
       "/src/core/edu-en/edu-symbol-inputs.en.js",
       "/src/core/edu-en/edu-brainpool-protocols.en.js",
@@ -248,6 +248,11 @@ self.__EBCTF_PACKS = [
       "/src/core/edu-en/edu-xmss-lms.en.js",
       "/src/core/edu-en/edu-xwing-family.en.js",
       "/src/core/edu-en/edu-zuc-aead.en.js",
+      "/src/core/edu-en/edu-zuc256.en.js",
+      "/src/core/edu-en/edu-classic-machines.en.js",
+      "/src/core/edu-en/edu-coldwar-hand.en.js",
+      "/src/core/edu-en/edu-coldwar-rotors.en.js",
+      "/src/core/edu-en/edu-hand-ciphers.en.js",
       "/src/core/edu-en/eduImages.en.js",
       "/src/core/eduContent.en.js"
     ]

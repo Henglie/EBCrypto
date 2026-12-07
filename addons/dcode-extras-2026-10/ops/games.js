@@ -6,9 +6,11 @@ import GAME_EDUCATION from "../education/game-inputs.js";
  */
 
 import { runOp, parseList, shuffled } from "../lib/util.js";
+import { wordQueryFields, wordQueryInput, wordQueryToFields } from "../lib/wordInputAdapters.js";
 import { runLatinSquare } from "../../../src/core/latinSquare.js";
 import LATIN_EDUCATION from "../education/latin-square.js";
 import TAKUZU_EDUCATION from "../education/takuzu.js";
+import GAME_DETAILS from "../education/games-details.js";
 
 const CAT = "dcode-extras-2026-10/cat-game";
 const P = (key, label, ph) => ({ key, label, type: "text", default: "", placeholder: ph || "" });
@@ -151,7 +153,7 @@ export const lightsoutOps = runOp("dcode-extras-2026-10/game-lightsout", CAT, "�
   });
 
 // ---------- Bulls & Cows ----------
-export const bullscowsOps = runOp("dcode-extras-2026-10/game-bullscows", CAT, "Bulls & Cows 候选枚举", "按历史猜测反馈（格式：猜测 :xAyB 每行一条）枚举全部一致 4 位候选；数字可重复开关",
+export const bullscowsOps = runOp("dcode-extras-2026-10/game-bullscows", CAT, "Bulls & Cows 候选枚举", "按历史猜测反馈（格式：猜测 :xAyB 每行一条）枚举全部一致 3..6 位数字候选；数字可重复开关",
   (t, p) => {
     const uniq = String((p && p.uniq) || "oui") === "oui";
     const lines = parseList(t);
@@ -163,6 +165,8 @@ export const bullscowsOps = runOp("dcode-extras-2026-10/game-bullscows", CAT, "B
       hist.push({ g: m[1], a: +m[2], b: +m[3] });
     }
     const L = hist[0].g.length;
+    if (hist.some(h => h.g.length !== L)) throw new Error("所有猜测的长度必须一致");
+    if (hist.some(h => h.a > L || h.b > L || h.a + h.b > L)) throw new Error("反馈 A/B 不能超过猜测长度，且 A+B 不能大于长度");
     const score = (cand, g) => {
       let a = 0, b = 0;
       const cc = [...cand], gg = [...g];
@@ -171,9 +175,9 @@ export const bullscowsOps = runOp("dcode-extras-2026-10/game-bullscows", CAT, "B
       return [a, b];
     };
     const out = [];
-    const total = uniq ? 10 * 9 * 8 * 7 : 10 ** L;
+    const total = uniq ? Array.from({ length: L }, (_, i) => 10 - i).reduce((a, b) => a * b, 1) : 10 ** L;
     if (total > 1e7) throw new Error("位数过长");
-    if (uniq && L <= 4) {
+    if (uniq) {
       for (let i = 0; i < 10 ** L; i++) {
         const c = String(i).padStart(L, "0");
         if (new Set(c).size !== L) continue;
@@ -188,13 +192,31 @@ export const bullscowsOps = runOp("dcode-extras-2026-10/game-bullscows", CAT, "B
     return `一致候选 ${out.length} 个：\n${out.join(" ")}`;
   }, [SEL("uniq", "数字不重复", "oui", [{ value: "oui", label: "不重复" }, { value: "non", label: "可重复" }])]);
 
+bullscowsOps.inputEditor = { version: 1, kind: "feedback-history", game: "bulls-cows", serialization: "guess-ab" };
+
 // ---------- Cryptarithme（字谜算式） ----------
 export const cryptarithmOps = runOp("dcode-extras-2026-10/game-cryptarithm", CAT, "Cryptarithme 字谜算式", "SEND+MORE=MONEY 类字母算式求解（不同字母=不同数字，首字母≠0；支持 + - = ；预算 5e6 节点）",
   (t) => {
-    const src = String(t).replace(/\s+/g, "");
-    if (!/^[A-Z+\-]*=[A-Z+\-]*$|^[A-Z+\-]+=[A-Z+\-]+$/.test(src) || !src.includes("=")) throw new Error("格式：SEND+MORE=MONEY（大写字母与 + − =）");
+    const raw = String(t);
+    if (raw.length > 8192) throw Object.assign(new Error("字谜原始输入超过 8192 字符"), { code: "CRYPTARITHM_INPUT_LIMIT" });
+    const src = raw.replace(/\s+/g, "");
+    if (src.length > 512) throw Object.assign(new Error("字谜去空白后的算式超过 512 字符"), { code: "CRYPTARITHM_INPUT_LIMIT" });
+    if (!/^[A-Z]+(?:[+\-][A-Z]+)*=[A-Z]+$/.test(src)) throw new Error("格式：SEND+MORE=MONEY（左侧为大写字母词的加减式，右侧为单个大写字母词）");
     const [lhs, rhs] = src.split("=");
     const terms = lhs.split(/(?=[+\-])/).map((x) => x.replace(/^[+\-]/, ""));
+    // Conservative bounds cover every assignment before searching. All word
+    // accumulations and partial signed sums must stay exact Number integers.
+    const wordBound = word => {
+      if (word.length > 15) throw Object.assign(new Error("字谜每个字母词最多 15 位，以保证十进制整数精确计算"), { code: "CRYPTARITHM_PRECISION" });
+      return 10 ** word.length - 1;
+    };
+    wordBound(rhs);
+    let sumBound = 0;
+    for (const term of terms) {
+      const bound = wordBound(term);
+      if (bound > Number.MAX_SAFE_INTEGER - sumBound) throw Object.assign(new Error("字谜各项的保守绝对和超过 Number.MAX_SAFE_INTEGER；请缩短数字词或减少项数"), { code: "CRYPTARITHM_PRECISION" });
+      sumBound += bound;
+    }
     const signs = [];
     for (const m of lhs.matchAll(/[+\-]/g)) signs.push(m[0] === "-" ? -1 : 1);
     const letters = [...new Set(src.replace(/[^A-Z]/g, "").split(""))];
@@ -387,11 +409,11 @@ export const sudokuOps = runOp("dcode-extras-2026-10/game-sudoku", CAT, "数独 
   });
 
 // ---------- Set（纸牌游戏集合） ----------
-export const setOps = runOp("dcode-extras-2026-10/game-set", CAT, "Set 集合牌求解", "12 张牌找全部合法 Set（三张牌每项属性：全同或全不同）。牌记法：四个字符 数字 颜色 形状 填充，如 1RSD=1红菱实",
+export const setOps = runOp("dcode-extras-2026-10/game-set", CAT, "Set 集合牌求解", "找出输入牌组的全部合法 Set（三张牌每项属性全同或全不同）。牌记法为数量/颜色/形状/填充四个字符，如 1RSS；文字码不是原站牌面图片",
   (t) => {
     const cards = String(t).trim().split(/[\s,;]+/).filter(Boolean);
-    if (cards.length < 3 || cards.length > 20) throw new Error("3..20 张牌，每张 4 字符（如 1RSD）");
-    for (const c of cards) if (!/^[123][RGBP][SDO][SEHO]$/i.test(c)) throw new Error(`牌「${c}」记法应为：数量123 颜色RGB紫P 形状S菱O椭圆D? 详见说明`);
+    if (cards.length < 3 || cards.length > 20) throw new Error("3..20 张牌，每张 4 字符（如 1RSS）");
+    for (const c of cards) if (!/^[123][RGBP][SDO][SEHO]$/i.test(c)) throw new Error(`牌「${c}」记法应为：数量123、颜色RGBP、形状SDO、填充SEHO；每个属性使用一致记号`);
     const sets = [];
     for (let a = 0; a < cards.length; a++)
       for (let b = a + 1; b < cards.length; b++)
@@ -410,9 +432,8 @@ export const setOps = runOp("dcode-extras-2026-10/game-set", CAT, "Set 集合牌
 export const lexiconOps = runOp("dcode-extras-2026-10/game-lexicon", CAT, "词典求解引擎（词表自带）", "自带词表（每行一词）之上做：Boggle 网格搜词 / Wordle 反馈过滤 / 变位词 anagram / 模式匹配（. 任意、* 任意长）。dCode 内置法语词典，本件不捆绑词典、由用户提供（体积与授权考虑）",
   (t, p) => {
     const mode = String((p && p.mode) || "pattern");
-    const parts = String(t).split(/^\s*={3,}\s*$/m);
-    if (parts.length !== 2) throw new Error("上半区：查询（Boggle 网格行 / Wordle 反馈行 / 字母集 / 模式），一行 === 分隔，下半区：词表每行一词");
-    const q = parts[0].trim(), words = parseList(parts[1]).map((w) => w.toUpperCase());
+    const operands = wordQueryInput(t, p);
+    const q = operands.query.trim(), words = parseList(operands.dictionary).map((w) => w.toUpperCase());
     if (!words.length || words.length > 200000) throw new Error("词表 1..200000 行");
     if (mode === "pattern") {
       const pat = new RegExp("^" + q.trim().replace(/[.+*?^${}()|[\]\\]/g, (c) => (c === "." ? "." : c === "*" ? ".*" : "\\" + c)) + "$", "i");
@@ -426,15 +447,16 @@ export const lexiconOps = runOp("dcode-extras-2026-10/game-lexicon", CAT, "词�
       return hits.length ? `字母集 ${k.split("").join(",")} 的变位词 ${hits.length} 个：\n${hits.join("\n")}` : "词表中无变位词";
     }
     if (mode === "wordle") {
-      // 输入：既有猜测与反馈，每行 "stare : GYYB."（G绿 Y黄 .灰），多行
+      // 输入：既有猜测与反馈，每行 "stare : GYY.."（G绿 Y黄 .灰），多行
       const hist = parseList(q).map((l) => {
         const m = l.replace(/\s/g, "").match(/^([A-Za-z]+):([GY.]+)$/);
-        if (!m) throw new Error(`反馈行「${l}」格式应为 stare:GYYB.`);
+        if (!m) throw new Error(`反馈行「${l}」格式应为 stare:GYY..`);
         if (m[1].length !== m[2].length) throw new Error(`「${l}」猜测与反馈长度不一致`);
         return { g: m[1].toUpperCase(), f: m[2] };
       });
-      if (!hist.length) throw new Error("至少一行「stare:GYYB.»");
+      if (!hist.length) throw new Error("至少一行「stare:GYY..」");
       const L = hist[0].g.length;
+      if (hist.some(h => h.g.length !== L)) throw new Error("所有 Wordle 猜测的长度必须一致");
       const filter = (w) => {
         if (w.length !== L) return false;
         for (const { g, f } of hist) {
@@ -444,6 +466,7 @@ export const lexiconOps = runOp("dcode-extras-2026-10/game-lexicon", CAT, "词�
           }
           for (let i = 0; i < L; i++) {
             if (f[i] === "Y") {
+              if (w[i] === g[i]) return false;
               const k = rest.indexOf(g[i]);
               if (k < 0) return false;
               rest[k] = null;
@@ -490,17 +513,28 @@ export const lexiconOps = runOp("dcode-extras-2026-10/game-lexicon", CAT, "词�
     throw new Error(`未知模式 ${mode}`);
   }, [SEL("mode", "模式", "pattern", [{ value: "pattern", label: "模式匹配" }, { value: "anagram", label: "变位词" }, { value: "wordle", label: "Wordle 过滤" }, { value: "boggle", label: "Boggle 网格" }])]);
 
+lexiconOps.fieldsMode = "slots";
+lexiconOps.fields = wordQueryFields;
+lexiconOps.inputToFields = wordQueryToFields;
+lexiconOps.batchExample = { inputKind: "none", input: "", params: { mode: "pattern" }, fields: { query: "C.T", dictionary: "CAT\nCOT\nCUT\nCOAT" } };
+
 export const OPS = [
   taquinOps, hanoiOps, lightsoutOps, bullscowsOps, cryptarithmOps, kakuroOps,
   takuzuOps, latinOps, sudokuOps, setOps, lexiconOps,
 ];
 
 // Operation semantic metadata declarations (v1, metadata only).
+for (const op of OPS) {
+  const shortId = op.id.slice(op.id.lastIndexOf("/") + 1);
+  if (GAME_DETAILS[shortId]) op.education = GAME_DETAILS[shortId];
+}
+
 const __opSemantics = Object.freeze({
   "game-bullscows": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:analysis"]},
   "game-cryptarithm": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:analysis"]},
   "game-hanoi": {"metadataVersion":1,"actionKind":"generate","actionVerbs":{"run":"construct"},"tags":["domain:recreation","purpose:generation"]},
   "game-kakuro": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:recreation","purpose:calculation"]},
+  "game-latin": {"metadataVersion":1,"actionDefault":"unreviewed","actionModes":[{"when":{"mode":"solve"},"actionKind":"analyze","verbs":{"run":"analyze"}},{"when":{"mode":"generate"},"actionKind":"generate","verbs":{"run":"generate"}}],"tags":["domain:recreation","math:combinatorics"]},
   "game-lexicon": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:analysis","data:text"]},
   "game-lightsout": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:analysis","math:algebra"]},
   "game-set": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:analysis"]},

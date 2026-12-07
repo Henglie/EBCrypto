@@ -199,7 +199,7 @@ export function setNodeViewEnabled(enabled) {
 /* ============ Sanitized Workspace Drafts (respects secretPolicy) ============ */
 export function saveSanitizedDraft(draftId, record, op = null) {
   try {
-    const { value } = engine.secret.sanitizeDraftRecord(
+    let { value } = engine.secret.sanitizeDraftRecord(
       { ...record, id: draftId, updatedAt: Date.now() },
       {
         opId: op?.id || null,
@@ -207,6 +207,7 @@ export function saveSanitizedDraft(draftId, record, op = null) {
         sensitiveKeys: (op?.params || []).filter((p) => p && (p.sensitive || p.type === "password")).map((p) => p.key),
       },
     );
+    value = sanitizeMinimalDraft(draftId, value, op);
     if (value && typeof value.input === "string" && value.input.length > 65536) {
       value.input = value.input.slice(0, 65536);
     }
@@ -219,10 +220,32 @@ export function loadSanitizedDraft(draftId) {
     const raw = localStorage.getItem(STORAGE_KEYS.draftPrefix + draftId);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    return engine.secret.migrateDraftRecord ? engine.secret.migrateDraftRecord(parsed) : parsed;
+    const migrated = engine.secret.migrateDraftRecord ? engine.secret.migrateDraftRecord(parsed) : parsed;
+    // The shared migration returns {value,stripped}; this UI stores its flat
+    // record separately from the main workbench's areas/meta carrier.
+    const value = sanitizeMinimalDraft(draftId, migrated?.value || migrated);
+    if (JSON.stringify(value) !== JSON.stringify(parsed)) localStorage.setItem(STORAGE_KEYS.draftPrefix + draftId, JSON.stringify(value));
+    return value;
   } catch {
     return null;
   }
+}
+
+function sanitizeMinimalDraft(draftId, record, descriptor = null) {
+  if (!record || !String(draftId).startsWith('op.')) return record;
+  const opId = String(draftId).slice(3), op = descriptor || engine.getOp(opId);
+  const value = { ...record };
+  const sensitiveKeys = (op?.params || []).filter(param => param.sensitive || param.type === 'password').map(param => param.key);
+  value.params = engine.secret.filterParams(opId, value.params || {}, sensitiveKeys).value;
+  if (engine.secret.SECRET_INPUT_OPS.includes(opId)) { value.input = ''; value.fields = {}; }
+  else if (value.fields) {
+    value.fields = { ...value.fields };
+    for (const field of op?.fields || []) if (field.sensitive === true) delete value.fields[field.key];
+  }
+  if (engine.secret.isResultSecretOp(opId, op)) {
+    for (const key of ['output', 'files', 'lastResult', 'lastRun']) delete value[key];
+  }
+  return value;
 }
 
 export function clearAllDrafts() {

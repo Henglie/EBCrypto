@@ -221,6 +221,25 @@ export default {
     aka: ["pgp密钥生成", "pgp keygen", "生成pgp密钥", "openpgp密钥", "gpg密钥生成", "rfc 4880密钥", "pgp key pair", "pgp密钥对", "gpg keygen", "openpgp keygen", "asymmetric pgp", "pgp私钥生成", "pgp公钥生成", "curve25519 pgp"],
   },
 
+  pgp: {
+    what: "PGP（OpenPGP，RFC 4880）双向公钥加解密：加密用对方公钥块生成 ASCII Armor 密文（可选附带签名），解密用本方私钥块与口令还原明文并报告内嵌签名状态。",
+    principle:
+      "OpenPGP 采用混合加密（RFC 4880 CFB / 6637 扩展 EAX·OCB）：先生成一次性随机会话密钥加密消息体，再用对方公钥封装会话密钥（encryption key wrap），因此只有持有对应私钥的一方可以解开。\n\n" +
+      "加密方向可选传入本方签名私钥块（`signingKeys`），openpgp.js 会执行先签后加密；解密方向使用本方私钥块（无口令私钥或输入口令解密私钥）解包会话密钥并恢复明文，若密文内嵌签名会同步返回签名验证状态。\n\n" +
+      "密钥对生成、独立签名/验签、加密并签名/解密并验签及公钥块解析仍在同族独立子页提供。",
+    usage: "加密方向：主输入框填明文，填对方公钥块（可选签名私钥与口令）；解密方向：主输入框填 ASCII Armor 密文块，填本方私钥块与口令（可空）。",
+    examples: [
+      { in: "attack at dawn", param: "方向=加密，pubKey=（PGP 密钥对生成的公钥块）", out: "明文 14 字节 → 密文 281 字符 + -----BEGIN PGP MESSAGE-----\n…\n-----END PGP MESSAGE-----", desc: "加密产出随机密文块与 message.asc 文件" },
+      { in: "-----BEGIN PGP MESSAGE-----…", param: "方向=解密，privKey=（PGP 密钥对生成的私钥块）", out: "=== PGP 解密成功 ===\n明文 14 字节：\nattack at dawn", desc: "解密恢复原始明文" },
+    ],
+    tips: [
+      "PGP 加密会话密钥随机：同一明文连续加密两次密文不同，属正常设计。",
+      "单独加密只能保证机密性；若需验证发送者身份，请在加密时附带签名私钥或改用 pgpEncryptAndSign / pgpDecryptAndVerify。",
+      "解密失败常见于私钥不匹配、口令错误或 Armor 块缺头尾行。",
+    ],
+    aka: ["pgp", "pgp加解密", "pgp加密", "pgp解密", "pgp encrypt", "pgp decrypt", "openpgp", "openpgp加解密", "openpgp encrypt", "openpgp decrypt", "gpg加密", "gpg解密", "gpg加解密", "rfc 4880", "pgp message", "ascii armor", "公钥加密pgp", "私钥解密pgp"],
+  },
+
   pgpEncrypt: {
     what: "拿对方 PGP 公钥块加密一段明文，输出 ASCII Armor 密文（可选附带签名，先签后加）。",
     principle:

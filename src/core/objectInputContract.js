@@ -1,5 +1,6 @@
 // Editor values adapt to the existing invocation carrier; no DOM or registry.
-import { INPUT_SCHEMA_VERSION, inputBytes, inputError, normalizeInput, legacyInvocation } from './inputContract.js';
+import { INPUT_SCHEMA_VERSION, activeFieldsForDirection, inputBytes, inputError, normalizeInput, legacyInvocation } from './inputContract.js';
+export { activeFieldsForDirection };
 import { productFileEntries } from './productResult.js';
 import { filterParams } from './secretPolicy.js';
 import { readPublicParameterDomain, readOwnParameterValue } from './operationMetadata.js';
@@ -25,7 +26,11 @@ export function defineDescriptor(spec){
  const slots=dense(spec.slots??[],'slots').map(slot=>{
   plain(slot,'slot');if(typeof slot.key!=='string'||!slot.key||slot.key===slot.controlId||!slot.controlId)fail('OBJECT_INPUT_SLOT','Distinct slot key/controlId required');
   const accepts=dense(slot.accepts,'accepts');if(!accepts.length||accepts.some(x=>!['text','bytes','file'].includes(x)))fail('OBJECT_INPUT_SLOT','Unsupported slot type');
-  return Object.freeze({...slot,accepts:Object.freeze([...accepts]),required:slot.required===true,allowEmpty:slot.allowEmpty===true});
+  const hasDirs=own(slot,'directions')&&slot.directions!==undefined;
+  if(hasDirs&&!Array.isArray(slot.directions))fail('OBJECT_INPUT_DIRECTION','Invalid slot directions');
+  const directions=hasDirs?dense(slot.directions,'directions'):null;
+  if(directions&&(!directions.length||directions.some(x=>!['encode','decode','run'].includes(x))||new Set(directions).size!==directions.length))fail('OBJECT_INPUT_DIRECTION','Invalid slot directions');
+  return Object.freeze({...slot,accepts:Object.freeze([...accepts]),...(directions?{directions:Object.freeze([...directions])}:{}),required:slot.required===true,allowEmpty:slot.allowEmpty===true});
  });
  if(new Set(slots.map(s=>s.key)).size!==slots.length)fail('OBJECT_INPUT_SLOT','Duplicate data key');
  const grid=spec.grid?jsonCopy(spec.grid):null;
@@ -56,7 +61,8 @@ export function toInvocation(descriptor,view){
   const fields=plain(view.fields,'fields'),known=new Map(descriptor.slots.map(x=>[x.key,x]));
   for(const [key,raw]of Object.entries(fields)){
    const definition=known.get(key);if(!definition)fail('OBJECT_INPUT_UNKNOWN','Unknown field: '+key);
-   if(own(out.params,key))fail('OBJECT_INPUT_CONFLICT','Parameter and field share data key: '+key);
+   if(definition.directions&&!definition.directions.includes(descriptor.direction))fail('INPUT_FIELD_DIRECTION','Field '+key+' is not allowed for direction: '+descriptor.direction);
+   if(own(out.params,key)&&definition.mirrorParam!==key)fail('OBJECT_INPUT_CONFLICT','Parameter and field share data key: '+key);
    const value=fieldValue(raw);if(!definition.accepts.includes(value.kind))fail('OBJECT_INPUT_SLOT_KIND','Unsupported slot type: '+key);out.fields[key]=value;
   }
  }else if(descriptor.kind==='symbols'){
@@ -82,10 +88,12 @@ export function toInvocation(descriptor,view){
  const carrier={id:descriptor.opId,params:[],[descriptor.direction]:()=>{}};
  const normalized=normalizeInput(carrier,out);
  if(descriptor.kind==='slots')for(const slot of descriptor.slots){
+  if(slot.directions&&!slot.directions.includes(descriptor.direction))continue;
   const value=normalized.fields[slot.key];if(!value){if(slot.required)fail('OBJECT_INPUT_MISSING','Missing required slot: '+slot.key);continue;}
   if((value.kind==='text'?value.value.length:value.value.byteLength)===0&&!slot.allowEmpty)fail('OBJECT_INPUT_EMPTY','Empty slot: '+slot.key);
   if(slot.mirrorParam&&own(normalized.params,slot.mirrorParam)){
-   if(value.kind!=='text'||normalized.params[slot.mirrorParam]!==value.value)fail('OBJECT_INPUT_CONFLICT','Legacy parameter conflicts with slot: '+slot.key);
+   const legacy=normalized.params[slot.mirrorParam];
+   if(legacy!=null&&legacy!==''&&(value.kind!=='text'||legacy!==value.value))fail('OBJECT_INPUT_CONFLICT','Legacy parameter conflicts with slot: '+slot.key);
    delete normalized.params[slot.mirrorParam];
   }
  }
@@ -132,7 +140,17 @@ export function fieldFileImport(field,params={},op=null){
 }
 export function operationFieldInvocation(op,fields,params={},direction='run'){
  const mode=readOwnParameterValue(op,params,'mode',undefined);
- const active=op.fields.filter(f=>!f.mode||String(f.mode).split(',').includes(mode));
+ const dirFields=activeFieldsForDirection(op,direction);
+ const active=dirFields.filter(f=>!f.mode||String(f.mode).split(',').includes(mode));
+ const activeKeys=new Set(active.map(f=>f.key));
+ if(fields&&typeof fields==='object'&&!Array.isArray(fields)){
+  for(const key of Object.keys(fields)){
+   const declared=(op.fields||[]).find(f=>f.key===key);
+   if(declared&&!activeKeys.has(key)&&Array.isArray(declared.directions)&&!declared.directions.includes(direction)){
+    fail('INPUT_FIELD_DIRECTION',`Field ${key} is not allowed for direction: ${direction}`);
+   }
+  }
+ }
  for(const field of active)fieldFileImport(field,params,op);
  const descriptor=defineDescriptor({opId:op.id,direction,kind:'slots',controlId:'operation-fields',dataKey:'fields',slots:active.map(f=>({...f,controlId:'field-'+f.key,accepts:[...new Set([...f.accepts,...(f.accepts.includes('bytes')?['file']:[])])],allowEmpty:f.allowEmpty!==false}))});
  return legacyInvocation(op,normalizeInput(op,toInvocation(descriptor,{fields,params})));

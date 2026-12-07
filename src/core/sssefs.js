@@ -270,6 +270,7 @@ register({
   metadataVersion: 1,
   actionKind: "cipher",
   actionVerbs: { run: "encrypt" },
+  tags: ["domain:cryptography", "domain:file-format", "purpose:confidentiality", "data:file", "data:bytes"],
   actionModes: [
     { when: { mode: "encrypt" }, verbs: { run: "encrypt" } },
     { when: { mode: "decrypt" }, verbs: { run: "decrypt" } },

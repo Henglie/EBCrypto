@@ -45,7 +45,7 @@ export const RAND_OPS = Object.freeze(new Set([
   // —— 随机数工具本体 ——
   "randomSeed", "generateUuid",
   // —— 自研 / 复古编码 / 分析工具中带随机成分（2026-10-11 已统一接入 randSource）——
-  "elgamal", "knapsack", "xiangyue", "xiangyueEnc", "foyu", "bigCalc", "bb84Qkd", "primeInspector", "hajimiCode", "hajimiCipher", "dataPadding",
+  "elgamal", "knapsack", "xiangyue", "xiangyueEnc", "foyu", "bigCalc", "bb84Qkd", "primeInspector", "hajimiCode", "hajimiCipher", "dataPadding", "lc4", "mirdek", "ciphersaber",
 ]));
 
 /**
@@ -77,6 +77,7 @@ export const RAND_OPS_EXEMPT = Object.freeze(new Set(["randomSecure"]));
  */
 export const RAND_OPS_EXTERNAL = Object.freeze(new Map([
   ["pgpGenKeyPair", "OpenPGP.js"],
+  ["pgp", "OpenPGP.js"],
   ["pgpEncrypt", "OpenPGP.js"],
   ["pgpEncryptAndSign", "OpenPGP.js"],
   ["pixelJihad", "SJCL"],

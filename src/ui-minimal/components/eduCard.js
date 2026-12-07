@@ -16,160 +16,19 @@ import {
   openModal,
 } from "../lib/ctx.js";
 
-function renderInlineRich(text) {
-  const frag = document.createDocumentFragment();
-  const s = String(text ?? "");
-  // Single-pass tokenizer: inline `code` | **bold** | $$displayMath$$ | $inlineMath$
-  const re = /(`[^`]+`|\*\*[^*]+\*\*|\$\$[^$]+\$\$|\$[^$\r\n]+\$)/g;
-  let last = 0;
-  let m;
-  while ((m = re.exec(s)) !== null) {
-    if (m.index > last) frag.append(document.createTextNode(s.slice(last, m.index)));
-    const tok = m[0];
-    if (tok.startsWith("`") && tok.endsWith("`")) {
-      frag.append(el("code", null, tok.slice(1, -1)));
-    } else if (tok.startsWith("**") && tok.endsWith("**")) {
-      const inner = tok.slice(2, -2);
-      const strong = el("strong");
-      strong.append(renderInlineRich(inner));
-      frag.append(strong);
-    } else if (tok.startsWith("$$") && tok.endsWith("$$")) {
-      frag.append(el("code", { class: "min-math-block" }, tok.slice(2, -2).trim()));
-    } else if (tok.startsWith("$") && tok.endsWith("$")) {
-      frag.append(el("var", null, tok.slice(1, -1).trim()));
-    } else {
-      frag.append(document.createTextNode(tok));
-    }
-    last = re.lastIndex;
-  }
-  if (last < s.length) frag.append(document.createTextNode(s.slice(last)));
-  return frag;
-}
-
-export function renderMarkdownBlocks(host, md) {
-  const text = String(md ?? "").replace(/\r\n/g, "\n");
-  if (!text.trim()) return;
-  const lines = text.split("\n");
-  let i = 0;
-
-  while (i < lines.length) {
-    const line = lines[i];
-    if (!line.trim()) { i++; continue; }
-
-    // Fenced code block
-    if (/^```/.test(line.trim())) {
-      const codeLines = [];
-      i++;
-      while (i < lines.length && !/^```/.test(lines[i].trim())) {
-        codeLines.push(lines[i]);
-        i++;
-      }
-      if (i < lines.length) i++;
-      host.append(el("pre", null, el("code", null, codeLines.join("\n"))));
-      continue;
-    }
-
-    // Standalone $$ block formula
-    if (/^\$\$/.test(line.trim())) {
-      const mathLines = [];
-      const first = line.trim().slice(2);
-      if (first.endsWith("$$") && first.length >= 2) {
-        mathLines.push(first.slice(0, -2));
-        i++;
-      } else {
-        if (first) mathLines.push(first);
-        i++;
-        while (i < lines.length && !lines[i].trim().endsWith("$$")) {
-          mathLines.push(lines[i]);
-          i++;
-        }
-        if (i < lines.length) {
-          mathLines.push(lines[i].trim().slice(0, -2));
-          i++;
-        }
-      }
-      host.append(el("pre", null, el("code", null, mathLines.join("\n").trim())));
-      continue;
-    }
-
-    // Headings
-    const hm = line.match(/^(#{1,4})\s+(.+)$/);
-    if (hm) {
-      const tag = hm[1].length <= 2 ? "h3" : "h4";
-      const h = el(tag);
-      h.append(renderInlineRich(hm[2]));
-      host.append(h);
-      i++;
-      continue;
-    }
-
-    // Markdown table
-    if (line.includes("|") && i + 1 < lines.length && /^\s*\|?[\s:-]+\|[\s|:-]*$/.test(lines[i + 1])) {
-      const splitRow = (r) => r.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
-      const headers = splitRow(line);
-      i += 2;
-      const bodyRows = [];
-      while (i < lines.length && lines[i].includes("|") && lines[i].trim()) {
-        bodyRows.push(splitRow(lines[i]));
-        i++;
-      }
-      const tbl = el("table", null,
-        el("thead", null, el("tr", null, ...headers.map((h) => { const th = el("th"); th.append(renderInlineRich(h)); return th; }))),
-        el("tbody", null, ...bodyRows.map((r) => el("tr", null, ...r.map((c) => { const td = el("td"); td.append(renderInlineRich(c)); return td; })))),
-      );
-      host.append(el("div", { class: "min-table-wrap" }, tbl));
-      continue;
-    }
-
-    // Ordered list
-    if (/^\s*\d+[.)]\s+/.test(line)) {
-      const ol = el("ol");
-      while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) {
-        const li = el("li");
-        li.append(renderInlineRich(lines[i].replace(/^\s*\d+[.)]\s+/, "")));
-        ol.append(li);
-        i++;
-      }
-      host.append(ol);
-      continue;
-    }
-
-    // Unordered list
-    if (/^\s*[-*•]\s+/.test(line)) {
-      const ul = el("ul");
-      while (i < lines.length && /^\s*[-*•]\s+/.test(lines[i])) {
-        const li = el("li");
-        li.append(renderInlineRich(lines[i].replace(/^\s*[-*•]\s+/, "")));
-        ul.append(li);
-        i++;
-      }
-      host.append(ul);
-      continue;
-    }
-
-    // Paragraph (join contiguous plain lines)
-    const pLines = [line];
-    i++;
-    while (
-      i < lines.length &&
-      lines[i].trim() &&
-      !/^(```|\$\$|#{1,4}\s|\s*\d+[.)]\s|\s*[-*•]\s)/.test(lines[i])
-    ) {
-      pLines.push(lines[i]);
-      i++;
-    }
-    const p = el("p");
-    p.append(renderInlineRich(pLines.join(" ")));
-    host.append(p);
-  }
-}
+import { renderInlineRich, renderMarkdownBlocks, renderNativeMath, safeReferenceUrl } from "./eduMarkup.js";
+export { renderMarkdownBlocks } from "./eduMarkup.js";
+const pendingCards = new WeakMap();
+const contentOf = value => Array.isArray(value) ? value.join("\n\n") : String(value ?? "");
 
 export async function renderEduCard(host, opId, onApplyExample) {
+  const generation = {}; pendingCards.set(host, generation);
+  const locale = engine.i18n.getLocale();
   host.replaceChildren(el("p", null, L("正在载入科普说明...", "Loading documentation...")));
   await engine.edu.ready();
   if (!isZh()) await engine.edu.ensureEn();
 
-  const card = engine.edu.getSync(opId);
+  const card = engine.edu.getSync(opId, locale);
   const aliases = (engine.edu.aliasesSync() || {})[opId] || [];
 
   let imgs = [];
@@ -189,67 +48,66 @@ export async function renderEduCard(host, opId, onApplyExample) {
     return;
   }
 
-  const wrap = el("section", { class: "min-edu-card" });
+  if (pendingCards.get(host) !== generation || locale !== engine.i18n.getLocale()) return;
+  const wrap = el("section", { class: "min-edu-card", "data-edu-op": opId, lang: locale });
   wrap.append(el("h2", null, L("算法原理、参数与示例", "Algorithm Reference & Examples")));
 
-  if (card?.summary || card?.brief) {
-    const p = el("p");
-    p.append(renderInlineRich(card.summary || card.brief));
-    wrap.append(p);
-  }
-
-  // Standard / origin / specs
-  const metaFields = [
-    [L("标准 / 来源", "Standard / Source"), card?.standard || card?.source || card?.spec],
-    [L("适用范围", "Scope"), card?.scope || card?.usage],
-    [L("安全与边界", "Security & Limits"), card?.security || card?.limits || card?.notes],
-  ].filter(([, v]) => v);
-  if (metaFields.length) {
-    const dl = el("dl", { class: "min-kv-list" });
-    for (const [k, v] of metaFields) {
-      const dd = el("dd");
-      dd.append(renderInlineRich(Array.isArray(v) ? v.join("；") : v));
-      dl.append(el("dt", null, k), dd);
-    }
-    wrap.append(dl);
-  }
-
-  // Principle / body / steps
-  if (card?.principle) {
-    wrap.append(el("h3", null, L("原理说明", "Principle")));
-    renderMarkdownBlocks(wrap, Array.isArray(card.principle) ? card.principle.join("\n\n") : card.principle);
-  }
-  if (card?.detail || card?.body) {
-    renderMarkdownBlocks(wrap, card.detail || card.body);
-  }
+  const section = (key, zh, en, value) => {
+    if (value == null || value === '' || (Array.isArray(value) && !value.length)) return;
+    const block = el('section', { 'data-edu-section': key });
+    block.append(el('h3', null, L(zh, en)));
+    renderMarkdownBlocks(block, contentOf(value)); wrap.append(block);
+  };
+  section('what', '是什么', 'What Is It', card?.what);
+  section('summary', '概要', 'Summary', card?.summary || card?.brief);
+  section('source', '标准 / 来源', 'Standard / Source', card?.standard || card?.source || card?.spec);
+  section('scope', '适用范围', 'Scope', card?.scope);
+  section('principle', '原理说明', 'Principle', card?.principle);
+  section('detail', '详细说明', 'Details', card?.detail || card?.body);
+  section('steps', '步骤', 'Steps', card?.steps);
   if (Array.isArray(card?.formulas) && card.formulas.length) {
-    wrap.append(el("h3", null, L("核心公式", "Formulas")));
-    for (const f of card.formulas) {
-      const label = typeof f === "string" ? f : (f.label ? `${f.label}: ${f.tex || f.expr || ""}` : (f.tex || f.expr || ""));
-      wrap.append(el("pre", null, el("code", null, label)));
+    const block = el('section', { 'data-edu-section': 'formulas' }, el('h3', null, L('核心公式', 'Formulas')));
+    for (const value of card.formulas) {
+      const formula = typeof value === 'string' ? { tex: value } : value;
+      const tex = formula?.tex || formula?.expr;
+      if (!tex) continue;
+      const row = el('div');
+      if (formula.label) { const label = el('p'); label.append(renderInlineRich(formula.label)); row.append(label); }
+      const math = el('div', { class: 'min-math min-math-display', 'data-tex': tex, 'data-display': '1', 'aria-label': tex });
+      row.append(math);
+      if (formula.caption) renderMarkdownBlocks(row, formula.caption);
+      block.append(row);
     }
+    wrap.append(block);
   }
+  section('usage', '使用方法', 'How To Use', card?.usage);
+  section('security', '安全与边界', 'Security & Limits', card?.security || card?.limits || card?.notes);
 
   // Reference Images (click to zoom)
   if (imgs.length) {
     wrap.append(el("h3", null, L("参考图示", "Reference Diagrams")));
     const row = el("div", { class: "min-row" });
     for (const im of imgs) {
-      const src = typeof im === "string" ? im : (im.src || im.url || im.path);
+      const src = safeReferenceUrl(typeof im === "string" ? im : (im.src || im.url || im.path), { image: true });
       if (!src) continue;
-      const cap = typeof im === "object" ? (im.caption || im.title || im.alt || "") : "";
+      const cap = typeof im === "object" ? (im.cap || im.caption || im.title || im.alt || "") : "";
       const fig = el("figure", { style: { margin: "0.25rem 0" } },
-        el("img", {
+        el("button", {
+          type: "button", "aria-label": cap || opId, "aria-haspopup": "dialog",
+          onclick: () => openModal(cap || opId, (b) => {
+            b.append(el("img", { src, alt: cap || opId, style: { maxWidth: "100%" } }));
+          }),
+        }, el("img", {
           src,
           alt: cap || opId,
           class: "min-preview-img",
           style: { maxHeight: "12rem", cursor: "pointer" },
-          onclick: () => openModal(cap || opId, (b) => {
-            b.append(el("img", { src, alt: cap || opId, style: { maxWidth: "100%" } }));
-          }),
-        }),
-        cap ? el("figcaption", null, el("small", null, cap)) : null,
+        })),
+        cap ? el("figcaption", null, renderInlineRich(cap)) : null,
       );
+      for (const key of ["source", "sourceUrl", "credit", "attribution", "license", "licenseUrl"]) {
+        if (typeof im === "object" && im[key]) { const credit = el("p", { class: "min-image-credit" }); credit.append(renderInlineRich(String(im[key]))); fig.append(credit); }
+      }
       row.append(fig);
     }
     wrap.append(row);
@@ -263,17 +121,18 @@ export async function renderEduCard(host, opId, onApplyExample) {
       const box = el("fieldset");
       box.append(el("legend", null, ex.title || ex.label || L(`示例 ${idx + 1}`, `Example ${idx + 1}`)));
       const dl = el("dl", { class: "min-kv-list" });
-      if (ex.in != null && ex.in !== "") {
+      if (ex.in != null) {
         dl.append(el("dt", null, L("输入", "Input")), el("dd", null, el("pre", null, el("code", null, String(ex.in)))));
       }
-      if (ex.param != null && ex.param !== "") {
-        dl.append(el("dt", null, L("参数", "Params")), el("dd", null, el("code", null, typeof ex.param === "string" ? ex.param : JSON.stringify(ex.param))));
+      if (ex.param != null) {
+        dl.append(el("dt", null, L("参数", "Params")), el("dd", null, el("pre", null, el("code", null, typeof ex.param === "string" ? ex.param : JSON.stringify(ex.param)))));
       }
-      if (ex.out != null && ex.out !== "") {
+      if (ex.out != null) {
         dl.append(el("dt", null, L("预期输出", "Expected")), el("dd", null, el("pre", null, el("code", null, String(ex.out)))));
       }
       box.append(dl);
-      if (typeof onApplyExample === "function") {
+      if (ex.desc) { const description = el("div", { class: "min-example-description" }); renderMarkdownBlocks(description, ex.desc); box.append(description); }
+      if (typeof onApplyExample === "function" && (ex.in != null || ex.run)) {
         box.append(
           el("button", {
             type: "button",
@@ -283,6 +142,13 @@ export async function renderEduCard(host, opId, onApplyExample) {
       }
       wrap.append(box);
     });
+  }
+
+  if (Array.isArray(card?.tips) && card.tips.length) {
+    const tips = el("section", { "data-edu-section": "tips" }, el("h3", null, L("提示与限制", "Tips & Limits")));
+    const list = el("ul");
+    for (const tip of card.tips) { const item = el("li"); renderMarkdownBlocks(item, tip); list.append(item); }
+    tips.append(list); wrap.append(tips);
   }
 
   // Aliases
@@ -295,5 +161,6 @@ export async function renderEduCard(host, opId, onApplyExample) {
     );
   }
 
-  host.replaceChildren(wrap);
+  await renderNativeMath(wrap);
+  if (pendingCards.get(host) === generation && locale === engine.i18n.getLocale()) host.replaceChildren(wrap);
 }

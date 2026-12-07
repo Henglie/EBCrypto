@@ -583,7 +583,7 @@ export function attachIoCodingToolbar(area, opts = {}) {
     // 输出侧不再强制文本视图：op 返回 {text, bytes} 时由视图渲染 hex/base64；
     // 仅返回文本的 op，非文本视图保持原文并给"不适用"提示（formatOutput 内已有，不会双编码）。
     // 锁视图只用于输入侧：算法自带"域元素进制/码表"类编码时，文本↔字节视图语义不成立。
-    const lockParam = stateScope === "input" ? selfEncoded : null;
+    const lockParam = stateScope === "input" || presentation?.owner === 'operation' ? selfEncoded : null;
     const nextLock = lockParam ? String(lockParam.label || lockParam.key || "") : "";
     if (nextLock !== viewLockLabel) { viewLockLabel = nextLock; syncControls(); }
     // 默认视图跟随 op 的默认编码（用户没手动选过视图时）：

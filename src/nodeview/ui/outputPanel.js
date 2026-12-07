@@ -3,6 +3,7 @@ import { writeClipboardText } from '../../ui/clipboard.js';
 import { el, button } from './dom.js';
 import { hexOf } from '../core/exec.js';
 import { enterSurface } from '../../ui/expressiveMotion.js';
+import { derivePorts } from '../core/ports.js';
 
 function nodeDisplayName(opId) {
   if (!opId) return '';
@@ -76,10 +77,21 @@ export function createOutputPanel(host, { notify = () => {} } = {}) {
     for (const record of usable) picker.append(el('option', { value: record.id, text: `${nodeDisplayName(record.opId)} (#${record.id})` }));
     if (!usable.length) { enterSurface(host, 6, { duration: 165 }); return; }
     picker.value = usable.some(r => r.id === selectedId) ? selectedId : (graph.nodes.find(n => n.opId === '@output' && result.outputs.has(n.id))?.id || usable.at(-1).id);
-    const content = el('div', { class: 'nv-result-content' }); host.append(picker, content);
+    const portPicker = el('select', { class: 'nv-select', 'data-nv': 'result-port', 'aria-label': paramLabel({ labelKey: 'ui.output.port' }) });
+    const content = el('div', { class: 'nv-result-content' }); host.append(picker, portPicker, content);
     function show(animate = false) {
       revoke(); content.replaceChildren();
-      const record = result.nodes[picker.value], produced = result.outputs.get(picker.value), value = produced?.out;
+      const record = result.nodes[picker.value], produced = result.outputs.get(picker.value);
+      const selectedNode = graph.nodes.find(n => n.id === picker.value);
+      const table = derivePorts(selectedNode?.opId, { direction: selectedNode?.direction, params: selectedNode?.params });
+      if (portPicker.dataset.node !== picker.value) {
+        portPicker.replaceChildren(...Object.keys(produced || {}).filter(key => key !== 'files' && produced[key]).map(key => {
+          const port = table?.outputs.find(p => p.name === key);
+          return el('option', { value: key, text: port?.labelKey ? paramLabel(port) : key === 'out' ? tNv('nv.port.out') : port?.label || key });
+        }));
+        portPicker.dataset.node = picker.value;
+      }
+      const value = produced?.[portPicker.value];
       if (!value) return;
       const node = graph.nodes.find(n => n.id === picker.value), format = node?.opId === '@output' ? (node.params.format || 'text') : null;
       const rawBytes = value.type === 'bytes' ? value.bytes : new TextEncoder().encode(String(value.text ?? ''));
@@ -125,7 +137,8 @@ export function createOutputPanel(host, { notify = () => {} } = {}) {
       }
       if (animate) enterSurface(content, 5, { duration: 155 });
     }
-    picker.addEventListener('change', () => show(true)); show(false);
+    picker.addEventListener('change', () => show(true));
+    portPicker.addEventListener('change', () => show(true)); show(false);
     enterSurface(host, 6, { duration: 165 });
   }
   return { render, download, destroy() { revoke(); host.replaceChildren(); } };

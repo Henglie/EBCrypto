@@ -42,6 +42,7 @@ GenericStart.py — 一键启动脚本（Python 版，只用标准库，跨平�
 
 import sys
 import os
+import json
 import shutil
 import signal
 import subprocess
@@ -140,6 +141,108 @@ class Handler(SimpleHTTPRequestHandler):
     #   True（--dev）→ no-store 强制每次全量重拉，供调试用。
     dev_mode = False
 
+    def __init__(self, *args, service=None, **kwargs):
+        self.runtime_service = service
+        super().__init__(*args, **kwargs)
+
+    def _same_origin_api_ok(self, require_csrf=False):
+        """受控本机服务管理 API 边界：仅回环同源 + 防 CSRF，绝不跨域放行。"""
+        if not self._host_ok():
+            return False, 403, "Forbidden Host"
+        host = (self.headers.get("Host") or "").strip().lower()
+        origin = self.headers.get("Origin")
+        if origin is not None:
+            if origin.strip().lower() != ("http://%s" % host):
+                return False, 403, "Forbidden Origin"
+        sfs = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        if sfs and sfs not in ("same-origin", "none"):
+            return False, 403, "Forbidden Cross-Site Request"
+        if require_csrf:
+            if (self.headers.get("X-EBCrypto-Local") or "").strip() != "1":
+                return False, 403, "Missing X-EBCrypto-Local header"
+        return True, 200, ""
+
+    def _send_json_api(self, status, obj, close=False):
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        if close:
+            self.close_connection = True
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        if close:
+            self.send_header("Connection", "close")
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+        self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
+        self.end_headers_raw()
+        self.wfile.write(body)
+
+    def end_headers_raw(self):
+        SimpleHTTPRequestHandler.end_headers(self)
+
+    def do_GET(self):
+        path = urlsplit(self.path).path
+        if path == "/api/runtime/mcp" and getattr(self, "runtime_service", None) is not None:
+            ok, code, msg = self._same_origin_api_ok(require_csrf=False)
+            if not ok:
+                self._send_json_api(code, {"ok": False, "error": msg}, close=True)
+                return
+            svc = self.runtime_service
+            self._send_json_api(200, svc.mcp.status(cli_no_mcp=svc.no_mcp))
+            return
+        super().do_GET()
+
+    def do_POST(self):
+        path = urlsplit(self.path).path
+        svc = getattr(self, "runtime_service", None)
+        if path not in ("/api/runtime/mcp/config", "/api/runtime/mcp/restart") or svc is None:
+            self.close_connection = True
+            self.send_error(404, "Not Found")
+            return
+        ok, code, msg = self._same_origin_api_ok(require_csrf=True)
+        if not ok:
+            self._send_json_api(code, {"ok": False, "error": msg}, close=True)
+            return
+        if path == "/api/runtime/mcp/restart":
+            raw_len = self.headers.get("Content-Length")
+            if raw_len and raw_len.isdigit() and 0 < int(raw_len) <= 16384:
+                self.rfile.read(int(raw_len))
+            svc.mcp.start(not svc.no_mcp)
+            status = svc.mcp.status(cli_no_mcp=svc.no_mcp)
+            status["restarted"] = True
+            self._send_json_api(200, status)
+            return
+        ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+        if ctype != "application/json":
+            self._send_json_api(415, {"ok": False, "error": "Content-Type must be application/json"}, close=True)
+            return
+        raw_len = self.headers.get("Content-Length")
+        if raw_len is None or not raw_len.isdigit():
+            self._send_json_api(411, {"ok": False, "error": "Valid Content-Length required"}, close=True)
+            return
+        length = int(raw_len)
+        if length > 16384:
+            self._send_json_api(413, {"ok": False, "error": "Payload too large"}, close=True)
+            return
+        raw_body = self.rfile.read(length) if length else b"{}"
+        try:
+            payload = json.loads(raw_body.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            self._send_json_api(400, {"ok": False, "error": "Invalid UTF-8 JSON body"})
+            return
+        try:
+            svc.mcp.write_config(payload)
+        except (ValueError, OSError) as exc:
+            self._send_json_api(400, {"ok": False, "error": str(exc)})
+            return
+        if not svc.no_mcp:
+            svc.mcp.start(True)
+        status = svc.mcp.status(cli_no_mcp=svc.no_mcp)
+        status["saved"] = True
+        status["applied"] = not svc.no_mcp
+        self._send_json_api(200, status)
+
     def _host_ok(self):
         """只接受本机 Host（localhost / 127.0.0.1 / ::1），防 DNS rebinding。"""
         host = self.headers.get("Host", "")
@@ -217,6 +320,11 @@ class Handler(SimpleHTTPRequestHandler):
         # （爆破 / 大文件分片）。不影响单文件本地使用。
         self.send_header("Cross-Origin-Opener-Policy", "same-origin")
         self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
+        svc = getattr(self, "runtime_service", None)
+        if svc is not None and svc.port:
+            req_path = urlsplit(getattr(self, "path", "") or "").path
+            if req_path in ("/", "/index.html", "/minimal.html"):
+                self.send_header("Set-Cookie", "ebctf_runtime_api=%d; Path=/; SameSite=Strict" % svc.port)
         super().end_headers()
 
     def log_message(self, fmt, *args):
@@ -298,7 +406,7 @@ class Service:
         self.last_error = ""
         self.stop_static()
         Handler.dev_mode = self.dev
-        handler = functools.partial(Handler, directory=ROOT)
+        handler = functools.partial(Handler, directory=ROOT, service=self)
         port = self.preferred_port
         httpd = None
         for _ in range(20):

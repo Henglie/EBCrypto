@@ -5,7 +5,7 @@ const QUOTE_LOCALES = new Set(['zh', 'bo', 'ug', 'za-latn', 'mn-mong']);
 const localeKey = value => String(value || 'zh').toLowerCase();
 export function defaultAppName(locale) {
   const key = localeKey(locale);
-  return LOCAL_BRAND_LOCALES.has(key) || /^(zh|ja|ko)-/.test(key) ? LOCAL_APP_NAME : APP_CODE;
+  return LOCAL_BRAND_LOCALES.has(key) || /^(zh|ja|ko|bo|ug|za-latn|mn-mong)-/.test(key) ? LOCAL_APP_NAME : APP_CODE;
 }
 export function displayAppName(locale, license) {
   return license?.verified && typeof license.appName === 'string' && license.appName.trim()
@@ -17,8 +17,9 @@ export const LOCAL_QUOTE = Object.freeze({
 });
 export function showLocalQuote(locale) { return QUOTE_LOCALES.has(localeKey(locale)); }
 export function localizedManifest(manifest, locale, license, baseUrl) {
+  const key = localeKey(locale);
   const copy = { ...manifest, name: displayAppName(locale, license), short_name: displayAppName(locale, license), lang: locale,
-    dir: ['ar', 'he', 'fa', 'ur', 'ug'].includes(localeKey(locale)) ? 'rtl' : 'ltr' };
+    dir: ['ar', 'he', 'fa', 'ur', 'ug'].includes(key) || /^(ar|he|fa|ur|ug)-/.test(key) ? 'rtl' : 'ltr' };
   for (const key of ['start_url', 'scope', 'id']) if (copy[key]) copy[key] = new URL(copy[key], baseUrl).href;
   if (copy.icons) copy.icons = copy.icons.map(item => ({ ...item, src: new URL(item.src, baseUrl).href }));
   return copy;

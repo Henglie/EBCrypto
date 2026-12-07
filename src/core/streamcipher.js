@@ -24,6 +24,8 @@
  * 流密码对称：decode(encode(x, p), p) === x
  */
 import { register } from "./registry.js";
+import { finishBytesDecode } from "./bytesIo.js";
+import { inputBytes } from "./inputContract.js";
 import { md5Bytes } from "./hash.js";
 import { randomBytes as randBytes } from "./randSource.js"; // 统一随机源（口令模式盐；默认档 system 逐字节零回归）
 import { isPrintableRatio } from "./magic/scorer.js"; // 爆破「可读文本」判定（与 magic 同口径）
@@ -511,7 +513,7 @@ function rabbitDecryptSalted(salted, keyRaw, crackListText) {
 function rawBytesOf(p) {
   const b = p && p.rawBytes;
   if (b == null) return null;
-  return b instanceof Uint8Array ? b : new Uint8Array(b);
+  return inputBytes(b);
 }
 
 // CyberChef Rabbit 同口径：16 字节 key（Hex/UTF8/Latin1/Base64）、可选 8 字节 IV、
@@ -652,13 +654,15 @@ function rabbitEncode(text, p) {
       iv = hexToBytes(ivRaw);
       if (iv.length !== 8) throw new Error("Rabbit IV 须 8 字节（16 hex），实为 " + iv.length + " 字节");
     }
-    return bytesToHex(rabbitCryptVariant(data, key, iv, variant));
+    const bytes = rabbitCryptVariant(data, key, iv, variant);
+    return { text: bytesToHex(bytes), bytes };
   }
   // 口令模式：复刻 CryptoJS OpenSSL 封装（随机盐；每次密文不同）。
   // 空 key = 空口令加密（与 decode 端空口令自动尝试对称，对齐 CryptoJS 行为）。
   if (ivRaw) throw new Error("口令模式不使用 IV 参数（密文自含随机盐）；如需手填 IV，请使用 32 位 hex 密钥");
   if (variant === "rfc") throw new Error("口令模式仅支持 CryptoJS Legacy / 标准两种变体");
-  return rabbitEncryptSalted(data, strToBytes(keyRaw), variant);
+  const encoded = rabbitEncryptSalted(data, strToBytes(keyRaw), variant);
+  return { text: encoded, bytes: rabbitB64Dec(encoded) };
 }
 
 function rabbitDecode(text, p) {
@@ -679,11 +683,12 @@ function rabbitDecode(text, p) {
       iv = hexToBytes(ivRaw);
       if (iv.length !== 8) throw new Error("Rabbit IV 须 8 字节（16 hex），实为 " + iv.length + " 字节");
     }
-    return bytesToStr(rabbitCryptVariant(rawBytes, key, iv, variant));
+    const bytes = rabbitCryptVariant(rawBytes, key, iv, variant), decoded = finishBytesDecode(bytes);
+    return typeof decoded === "string" ? { text: decoded, bytes } : { ...decoded, bytes };
   }
 
   // ① CryptoJS 封装（base64「Salted__」）→ 口令全链（两变体并试 + 候选爆破）
-  const salted = rabbitTryParseSalted(raw);
+  const salted = rabbitTryParseSalted(rawBytes ? rabbitB64Enc(rawBytes) : raw);
   if (salted) return rabbitDecryptSalted(salted, keyRaw, (p && p.crackList) || "");
 
   // ② 原始 hex 密文（密钥模式）
@@ -697,7 +702,8 @@ function rabbitDecode(text, p) {
       iv = hexToBytes(ivRaw);
       if (iv.length !== 8) throw new Error("Rabbit IV 须 8 字节（16 hex），实为 " + iv.length + " 字节");
     }
-    return bytesToStr(rabbitCryptVariant(hexToBytes(rawNoWs), key, iv, variant));
+    const bytes = rabbitCryptVariant(hexToBytes(rawNoWs), key, iv, variant), decoded = finishBytesDecode(bytes);
+    return typeof decoded === "string" ? { text: decoded, bytes } : { ...decoded, bytes };
   }
 
   // ③ 识别失败
@@ -715,6 +721,10 @@ function rabbitDecode(text, p) {
 // 只注册 rabbit op（modernExt.js 无此 op）。
 register({
   id: "rabbit",
+  ioPresentation: { version: 1,
+    input: { encode: { owner: "operation", defaultView: "text", parameter: "rabbitMode" }, decode: { owner: "operation", defaultView: "text", parameter: "rabbitMode" } },
+    output: { encode: { owner: "operation", defaultView: "text", parameter: "rabbitMode" }, decode: { owner: "operation", defaultView: "text", parameter: "rabbitMode" } },
+  },
   metadataVersion: 1,
   actionKind: "cipher",
   actionVerbs: {"encode":"encrypt","decode":"decrypt"},

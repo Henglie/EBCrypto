@@ -170,7 +170,7 @@ register({
   id: "randomSecure", cat: "radix", name: "增强随机安全",
   metadataVersion: 1, actionKind: 'generate', actionVerbs: { run: 'generateBytes' },
   actionModes: [{ when: { genMode: 'integers' }, verbs: { run: 'generateIntegers' } }],
-  tags: ['purpose:random-generation', 'data:bytes'],
+  tags: ['domain:cryptography', 'purpose:random-generation', 'data:bytes'],
   desc: "查看 / 切换随机源档位、查看随机源状态、按指定长度取随机数（hex/base64）",
   params: [
     { key: "mode", label: "档位", type: "select", default: "inherit",

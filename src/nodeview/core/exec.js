@@ -4,15 +4,19 @@ import { ERROR_CODES, WARNING_CODES, issue, warning } from "./errors.js";
 import { derivePorts, outputPortOf } from "./ports.js";
 import { defaultsOf, resolveOp } from "./runtime.js";
 import { stableStringify, validateGraph } from "./graph.js";
-import { normalizeInput, legacyInvocation } from '../../core/inputContract.js';
+import { activeFieldsForDirection, normalizeInput, legacyInvocation, inputBytes } from '../../core/inputContract.js';
 import { RAND_OPS, RAND_OPS_EXTERNAL } from '../../core/randOps.js';
 import { isResultSecretOp } from '../../core/secretPolicy.js';
 import { withLimitContext } from '../../core/limitGuard.js';
 import { isProtectedSmOp, ensureSmModuleReady } from '../../core/smModuleGate.js';
 import { cloneValue } from './values.js';
 import { HELPER_OPS, runHelper } from './helpers.js';
+import { productExecutionStatus } from '../../core/productStatus.js';
+import { operationOutputValues, copyOperationProduct } from '../../core/operationOutputs.js';
+import { parseProductDataUrl } from '../../core/productResult.js';
+import { operationMetadata } from '../../core/operationMetadata.js';
 
-export const ENGINE_VERSION = "node-graph.2";
+export const ENGINE_VERSION = "node-graph.3";
 
 export const NODE_STATUS = Object.freeze({
   IDLE: "idle",
@@ -107,9 +111,11 @@ export function normalizeResult(out) {
     return { out: bytesValue(new Uint8Array(out.buffer, out.byteOffset, out.byteLength)), files: [] };
   }
   if (typeof out === "object") {
-    const hasShape = "text" in out || "files" in out;
+    const hasShape = "text" in out || "files" in out || "bytes" in out || "json" in out;
     const files = fileEntriesOf(out.files);
     if (!hasShape) return { out: textValue(JSON.stringify(out)), files: [] };
+    if (Object.prototype.hasOwnProperty.call(out, 'bytes')) return { out: bytesValue(inputBytes(out.bytes), { files }), files };
+    if (!("text" in out) && Object.prototype.hasOwnProperty.call(out, 'json')) return { out: textValue(JSON.stringify(out.json), { files }), files };
     return { out: textValue(out.text == null ? "" : String(out.text), { files }), files };
   }
   return { out: textValue(String(out)), files: [] };
@@ -117,18 +123,16 @@ export function normalizeResult(out) {
 
 /** 只认 bytes / dataUrl 两种文件载荷；其余形态显式报错（不静默丢文件）。 */
 function fileEntriesOf(files) {
-  if (!Array.isArray(files) || !files.length) return [];
-  return files.map((f, i) => {
+  if (files === undefined) return [];
+  if (!Array.isArray(files)) throw new Error('Product files must be an array');
+  return Array.from(files, (f, i) => {
     if (!f || typeof f !== "object") {
       throw new Error(`算法返回的第 ${i + 1} 个文件不是对象`);
     }
     let bytes = null;
-    if (f.bytes instanceof Uint8Array) bytes = f.bytes;
-    else if (f.bytes instanceof ArrayBuffer) bytes = new Uint8Array(f.bytes);
-    else if (Array.isArray(f.bytes)) bytes = Uint8Array.from(f.bytes);
+    if (f.bytes !== undefined) bytes = inputBytes(f.bytes);
     else if (typeof f.dataUrl === "string") {
-      const comma = f.dataUrl.indexOf(",");
-      bytes = bytesOfBase64(comma >= 0 ? f.dataUrl.slice(comma + 1) : f.dataUrl);
+      bytes = parseProductDataUrl(f.dataUrl).bytes;
     }
     if (!bytes) throw new Error(`算法返回的第 ${i + 1} 个文件既没有 bytes 也没有 dataUrl`);
     return { name: String(f.name || `file${i + 1}`), mime: f.mime ? String(f.mime) : "", bytes };
@@ -334,7 +338,8 @@ export function resolveNodeParams(node, table, portInputs, reg) {
   // 不按 fieldsJoin 拼主输入——与 src/core/inputContract.js 的 slots 口径一致。
   if (op && op.fieldsMode === "slots" && Array.isArray(op.fields)) {
     const slots = {};
-    for (const f of op.fields) {
+    const activeDirection = node.direction || table?.direction || (op.run ? "run" : op.encode ? "encode" : "decode");
+    for (const f of activeFieldsForDirection(op, activeDirection)) {
       if (!f || typeof f.key !== "string") continue;
       const v = portInputs[`field:${f.key}`];
       if (v) slots[f.key] = { kind: v.type === "bytes" ? "bytes" : "text", value: v.type === "bytes" ? v.bytes : (v.text || ""), name: v.files?.[0]?.name, mime: v.files?.[0]?.mime };
@@ -382,7 +387,8 @@ export async function defaultRunNode(node, ctx) {
   });
   const call = legacyInvocation(op, request);
   if (isProtectedSmOp(op.id)) await ensureSmModuleReady();
-  return withLimitContext(call.params, () => op[call.direction].call(op, call.input, call.params));
+  const result = await withLimitContext(call.params, () => op[call.direction].call(op, call.input, call.params));
+  return copyOperationProduct(result);
 }
 
 // ---------------------------------------------------------------- 旁路
@@ -582,7 +588,9 @@ export async function executeGraph(graph, opts = {}) {
     let blockedWhy = "";
     for (const e of incoming) {
       const srcRec = records[e.from.node];
-      if (!srcRec || srcRec.status === NODE_STATUS.ERROR || srcRec.status === NODE_STATUS.BLOCKED) {
+      const sourcePort = outputPortOf(tables.get(e.from.node), e.from.port);
+      const observesStatus = sourcePort?.kind === 'execution-status';
+      if (!srcRec || srcRec.status === NODE_STATUS.BLOCKED || (srcRec.status === NODE_STATUS.ERROR && !observesStatus)) {
         blockedBy = e.from.node;
         blockedWhy = `上游节点「${e.from.node}」失败或被阻断`;
         break;
@@ -593,8 +601,8 @@ export async function executeGraph(graph, opts = {}) {
         blockedWhy = `上游节点「${e.from.node}」没有产出`;
         break;
       }
-      const isFilesPort = outputPortOf(tables.get(e.from.node), e.from.port)?.name === "files";
-      const val = isFilesPort ? srcOut.files : srcOut.out;
+      const isFilesPort = sourcePort?.name === "files";
+      const val = srcOut[e.from.port];
       if (!val) {
         blockedBy = e.from.node;
         blockedWhy = `端口「${e.from.node}.${e.from.port}」没有可用的${isFilesPort ? "产物文件" : "输出"}（该算法这次没有产出${isFilesPort ? "文件" : "值"}）`;
@@ -772,9 +780,10 @@ export async function executeGraph(graph, opts = {}) {
     });
 
     const operation = resolveOp(node.opId, opts.registry);
+    const semantics = operationMetadata(operation, resolved.params);
     const cacheable = !RAND_OPS.has(node.opId) && !RAND_OPS_EXTERNAL.has(node.opId)
       && !isResultSecretOp(node.opId, operation) && operation?.deterministic !== false
-      && !operation?.requiresBridge && operation?.cacheable !== false && operation?.actionKind !== 'generate';
+      && !operation?.requiresBridge && operation?.cacheable !== false && semantics.actionKind !== 'generate';
     const cached = cacheable ? cache.get(key) : null;
     if (cached) {
       outputs.set(id, cached);
@@ -812,22 +821,32 @@ export async function executeGraph(graph, opts = {}) {
       stats.algorithmCalls++;
       const call = Promise.resolve().then(() => runNode(node, ctx));
       const pending = timeoutMs > 0 ? withTimeout(call, timeoutMs, node.opId) : call;
-      const out = await abortable(pending, signal);
+      const out = copyOperationProduct(await abortable(pending, signal));
       if (signal?.aborted) { cancelled = true; break; }
       const normalized = normalizeResult(out);
+      const state = productExecutionStatus(out);
       const produced = {
         out: normalized.out,
         files: normalized.files.length ? bytesValue(normalized.files[0].bytes, { files: normalized.files }) : null,
+        ...operationOutputValues(operation, node.direction, out, state),
       };
       outputs.set(id, produced);
-      if (cacheable) cache.set(key, produced);
-      rec.status = NODE_STATUS.OK;
+      rec.status = state.status === "ok" ? NODE_STATUS.OK : NODE_STATUS.ERROR;
       rec.ms = round3(now() - started);
       rec.preview = previewOf(normalized.out, previewLimit);
       if (normalized.files.length) rec.preview.files = normalized.files.map((f) => ({ name: f.name, mime: f.mime, bytes: f.bytes.length }));
       rec.output = { type: normalized.out.type };
       rec.cacheKey = key;
-      stats.executed++;
+      if (state.status === "ok") {
+        if (cacheable) cache.set(key, produced);
+        stats.executed++;
+      } else {
+        // Keep successfully produced files available for inspection and download,
+        // but do not cache partial failures or execute their dependent nodes.
+        rec.error = state.error;
+        errors.push(issue(rec.error.code, `${node.opId}：${rec.error.message}`, id, { nodeId: id }));
+        stats.failed++;
+      }
     } catch (e) {
       if (signal?.aborted) { rec.status = NODE_STATUS.IDLE; cancelled = true; break; }
       rec.status = NODE_STATUS.ERROR;
@@ -835,6 +854,12 @@ export async function executeGraph(graph, opts = {}) {
         code: e && e.code ? e.code : ERROR_CODES.E_OP_RESULT,
         message: e && e.message ? e.message : String(e),
       };
+      // A declared status port can report a thrown error. Payload descendants
+      // remain blocked, and failed executions never enter the result cache.
+      outputs.set(id, {
+        out: textValue(''), files: null,
+        ...operationOutputValues(operation, node.direction, null, { status: 'error', error: rec.error }),
+      });
       rec.ms = round3(now() - started);
       errors.push(issue(rec.error.code, `${node.opId}：${rec.error.message}`, id, { nodeId: id }));
       stats.failed++;

@@ -20,6 +20,7 @@
  */
 import { register } from "./registry.js";
 import { CIPHER_BYTE_PRESENTATION } from "./cipherBytePresentation.js";
+import { EXPLICIT_STREAM_REPRESENTATION, cipherByteEntry } from "./cipherRepresentation.js";
 import { finishBytesDecode } from "./bytesIo.js";
 import { bytesToBits as _bytesToBitsStd, bitsToBytes as _bitsToBytesStd } from "./bitsource.js";
 import { randomBytes as randBytes } from "./randSource.js"; // 统一随机源（默认档 system 逐字节零回归）
@@ -1037,7 +1038,11 @@ function encodeOutputIo(bytes, enc) {
     for (let i = 0; i + 1 < bytes.length; i += 2) {
       s += String.fromCharCode(le ? (bytes[i] | (bytes[i + 1] << 8)) : ((bytes[i] << 8) | bytes[i + 1]));
     }
-    return s;
+    const payload = Uint8Array.from(bytes);
+    return { text: s, bytes: payload, ...(bytes.length % 2 ? {
+      warnings: ["UTF-16 文字无法显示末尾的单字节；请下载完整密文或改用 Hex/Base64。 / UTF-16 cannot display the final unpaired byte; download the complete ciphertext or use Hex/Base64."],
+      files: [{ name: "ciphertext.bin", mime: "application/octet-stream", bytes: payload }],
+    } : {}) };
   }
   return encodeOutput(bytes, enc);
 }
@@ -1295,16 +1300,17 @@ function xorApply(data, key, scheme = "Standard", nullPreserving = false) {
   };
   const dec = (text, p) => {
     const key = decodeInputIo(p.key || "", p.keyEnc || "utf8");
-    const data = rawBytesOf(p) || decodeInputIo(text.trim(), (p && p.inEnc) || p.outEnc || "base64");
+    const data = rawBytesOf(p) || decodeInputIo(text, (p && p.inEnc) || p.outEnc || "base64");
     return encodeOutputIo(rc4(data, key), "utf8");
   };
   register({
     id: "rc4",
+    ioPresentation: EXPLICIT_STREAM_REPRESENTATION,
     metadataVersion: 1,
     actionKind: "cipher",
     actionVerbs: {"encode":"encrypt","decode":"decrypt"},
     tags: ["domain:cryptography","purpose:confidentiality"], cat: "stream", name: "RC4", desc: "RC4 流密码（自反，key 任意长；密钥/输入/输出支持 UTF16/UTF16LE/UTF16BE/Latin1/Hex/Base64）。若密文以 U2FsdGVk 开头（OpenSSL/CryptoJS 的 Salted__ 封装），请改用「OpenSSL 口令加解密」并选 RC4",
-    params: RC4_PARAMS, encode: enc, decode: dec,
+    params: RC4_PARAMS, encode: cipherByteEntry(enc), decode: cipherByteEntry(dec),
     acceptsBytes: true,
   });
 }
@@ -1321,11 +1327,12 @@ function xorApply(data, key, scheme = "Standard", nullPreserving = false) {
   };
   register({
     id: "xor",
+    ioPresentation: CIPHER_BYTE_PRESENTATION,
     metadataVersion: 1,
     actionKind: "cipher",
     actionVerbs: {"encode":"encrypt","decode":"decrypt"},
     tags: ["domain:cryptography","purpose:confidentiality"], cat: "stream", name: "XOR", desc: "重复密钥异或（自反，CTF 最常用；单字节爆破见分析类 xorBrute；支持 Standard/Input differential/Output differential/Cascade + Null preserving）",
-    params: XOR_PARAMS, encode: enc, decode: dec,
+    params: XOR_PARAMS, encode: cipherByteEntry(enc), decode: cipherByteEntry(dec),
     acceptsBytes: true,
   });
 }

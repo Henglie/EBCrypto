@@ -1,6 +1,6 @@
 {
   "note": "图形编码对照表，人肉对照解码用。另 4 张 .svg（polybius/tapcode/adfgx/adfgvx）为本项目自制，补古典密码常用对照表缺口。",
-  "count": 258,
+  "count": 276,
   "images": [
     {
       "id": "25paircolorcode",
@@ -3105,6 +3105,276 @@
       "h": 392,
       "lineart": false,
       "thumbnail": "codeimages/source-symbols/semaphore/source-alphabet.png"
+    },
+    {
+      "id": "sym-klingon-source-1",
+      "cn": "pIqaD 原始字母图（标准转写 I；本地旧接口为 i）",
+      "en": "Original pIqaD alphabet (standard I; legacy local input i)",
+      "alias": [
+        "sym-klingon",
+        "dcode-extras-2026-10/sym-klingon"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-symbols/extended/klingon-language-complete-table-0.png",
+      "thumbnail": "codeimages/source-symbols/extended/klingon-language-complete-table-0.png",
+      "w": 287,
+      "h": 177,
+      "lineart": false
+    },
+    {
+      "id": "sym-kaktovik-uni-source-1",
+      "cn": "Kaktovik 0..19 原始图形对照；字形列可读，Unicode列依源站字体",
+      "en": "Original Kaktovik digits 0..19; image column works independently of the source Unicode font",
+      "alias": [
+        "sym-kaktovik-uni",
+        "dcode-extras-2026-10/sym-kaktovik-uni"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-symbols/extended/kaktovik-numerals-complete-table-0.png",
+      "thumbnail": "codeimages/source-symbols/extended/kaktovik-numerals-complete-table-0.png",
+      "w": 271,
+      "h": 701,
+      "lineart": false
+    },
+    {
+      "id": "sym-braille-gs8-source-1",
+      "cn": "GS8 标准字母原表；与旧版兼容映射不同，详见正文",
+      "en": "Original GS8 letter table; differs from the legacy compatibility mapping explained in the article",
+      "alias": [
+        "sym-braille-gs8",
+        "dcode-extras-2026-10/sym-braille-gs8"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-symbols/extended/gs8-braille-code-complete-table-0.png",
+      "thumbnail": "codeimages/source-symbols/extended/gs8-braille-code-complete-table-0.png",
+      "w": 241,
+      "h": 149,
+      "lineart": false
+    },
+    {
+      "id": "sym-altcodes-source-1",
+      "cn": "原站图形控制字符表（CP850低位）；本地CP437高位不由此表覆盖",
+      "en": "Source graphic control-character table (CP850 low values); it does not cover the local CP437 high range",
+      "alias": [
+        "sym-altcodes",
+        "dcode-extras-2026-10/sym-altcodes"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-symbols/extended/alt-codes-converter-table-0.png",
+      "thumbnail": "codeimages/source-symbols/extended/alt-codes-converter-table-0.png",
+      "w": 273,
+      "h": 86,
+      "lineart": false
+    },
+    {
+      "id": "d1-albhed-source-1",
+      "cn": "Al Bhed 原始大/小写字形；本地输出拉丁替换文字",
+      "en": "Original Al Bhed upper/lowercase glyphs; local output uses Latin substitution letters",
+      "alias": [
+        "d1-albhed",
+        "dcode-extras-2026-10/d1-albhed"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-symbols/extended/langage-al-bhed-final-fantasy-complete-table-0.png",
+      "thumbnail": "codeimages/source-symbols/extended/langage-al-bhed-final-fantasy-complete-table-0.png",
+      "w": 330,
+      "h": 193,
+      "lineart": false
+    },
+    {
+      "id": "d1-albhed-source-2",
+      "cn": "Al Bhed 原始大/小写字形；本地输出拉丁替换文字",
+      "en": "Original Al Bhed upper/lowercase glyphs; local output uses Latin substitution letters",
+      "alias": [
+        "d1-albhed",
+        "dcode-extras-2026-10/d1-albhed"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-symbols/extended/langage-al-bhed-final-fantasy-complete-table-1.png",
+      "thumbnail": "codeimages/source-symbols/extended/langage-al-bhed-final-fantasy-complete-table-1.png",
+      "w": 330,
+      "h": 193,
+      "lineart": false
+    },
+    {
+      "id": "d1-code-claw-source-1",
+      "cn": "Gregor 传输树原表；爪之密码字母替换在此表示之前执行",
+      "en": "Original Gregor Transmission Tree table; Code of Claw substitution precedes this representation",
+      "alias": [
+        "d1-code-claw",
+        "dcode-extras-2026-10/d1-code-claw"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-symbols/extended/code-griffe-gregor-complete-table-0.png",
+      "thumbnail": "codeimages/source-symbols/extended/code-griffe-gregor-complete-table-0.png",
+      "w": 214,
+      "h": 128,
+      "lineart": false
+    },
+    {
+      "id": "d1-rank-anchor-source-1",
+      "cn": "K7 原站字母秩表；适用于 anchor=K,value=7,scheme=cyclic",
+      "en": "Original K7 table; use anchor=K, value=7, scheme=cyclic",
+      "alias": [
+        "d1-rank-anchor",
+        "dcode-extras-2026-10/d1-rank-anchor"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-symbols/extended/code-k7-cassette-complete-table-0.png",
+      "thumbnail": "codeimages/source-symbols/extended/code-k7-cassette-complete-table-0.png",
+      "w": 66,
+      "h": 275,
+      "lineart": false
+    },
+    {
+      "id": "d1-greek-rank-source-1",
+      "cn": "希腊字母1..24原站序号表",
+      "en": "Original Greek alphabet positions 1..24",
+      "alias": [
+        "d1-greek-rank",
+        "dcode-extras-2026-10/d1-greek-rank"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-symbols/extended/rang-alphabet-grec-complete-table-0.png",
+      "thumbnail": "codeimages/source-symbols/extended/rang-alphabet-grec-complete-table-0.png",
+      "w": 265,
+      "h": 65,
+      "lineart": false
+    },
+    {
+      "id": "d1-cv-rank-source-1",
+      "cn": "辅音/元音原站序号表；Y归入元音是此表约定",
+      "en": "Original consonant/vowel positions; Y is a vowel by this table convention",
+      "alias": [
+        "d1-cv-rank",
+        "dcode-extras-2026-10/d1-cv-rank"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-symbols/extended/chiffre-rang-consonnes-voyelles-complete-table-0.png",
+      "thumbnail": "codeimages/source-symbols/extended/chiffre-rang-consonnes-voyelles-complete-table-0.png",
+      "w": 331,
+      "h": 44,
+      "lineart": false
+    },
+    {
+      "id": "d1-cv-rank-source-2",
+      "cn": "辅音/元音原站序号表；Y归入元音是此表约定",
+      "en": "Original consonant/vowel positions; Y is a vowel by this table convention",
+      "alias": [
+        "d1-cv-rank",
+        "dcode-extras-2026-10/d1-cv-rank"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-symbols/extended/chiffre-rang-consonnes-voyelles-complete-table-1.png",
+      "thumbnail": "codeimages/source-symbols/extended/chiffre-rang-consonnes-voyelles-complete-table-1.png",
+      "w": 181,
+      "h": 23,
+      "lineart": false
+    },
+    {
+      "id": "d1-prime-subst-source-1",
+      "cn": "前26个素数与A..Z原站对照",
+      "en": "Original first-26-primes alphabet table",
+      "alias": [
+        "d1-prime-subst",
+        "dcode-extras-2026-10/d1-prime-subst"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-symbols/extended/substitution-nombres-premiers-complete-table-0.png",
+      "thumbnail": "codeimages/source-symbols/extended/substitution-nombres-premiers-complete-table-0.png",
+      "w": 431,
+      "h": 44,
+      "lineart": false
+    },
+    {
+      "id": "d1-mirror-digits-source-1",
+      "cn": "真正镜像数字的左右拼合原图；不等同本地旧数字互换",
+      "en": "Actual left/right mirror-digit images; these differ from the local legacy digit swap",
+      "alias": [
+        "d1-mirror-digits",
+        "dcode-extras-2026-10/d1-mirror-digits"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-symbols/extended/chiffres-miroir-complete-table-0.png",
+      "thumbnail": "codeimages/source-symbols/extended/chiffres-miroir-complete-table-0.png",
+      "w": 432,
+      "h": 368,
+      "lineart": false
+    },
+    {
+      "id": "d1-tomtom-source-1",
+      "cn": "Hayden Tom-Tom 原站斜杠字母表；应保留分隔",
+      "en": "Original Hayden Tom-Tom slash alphabet; preserve separators",
+      "alias": [
+        "d1-tomtom",
+        "dcode-extras-2026-10/d1-tomtom"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-symbols/extended/code-tom-tom-complete-table-0.png",
+      "thumbnail": "codeimages/source-symbols/extended/code-tom-tom-complete-table-0.png",
+      "w": 330,
+      "h": 86,
+      "lineart": false
+    },
+    {
+      "id": "d1-naknak-source-1",
+      "cn": "Nak-Nak 原站16项半字节表；大小写与标点有意义",
+      "en": "Original Nak-Nak nibble table; case and punctuation are significant",
+      "alias": [
+        "d1-naknak",
+        "dcode-extras-2026-10/d1-naknak"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-symbols/extended/code-nak-nak-complete-table-0.png",
+      "thumbnail": "codeimages/source-symbols/extended/code-nak-nak-complete-table-0.png",
+      "w": 156,
+      "h": 338,
+      "lineart": false
+    },
+    {
+      "id": "d1-scream-source-1",
+      "cn": "Scream 原站变音符A字母表；多码位构成一个符号",
+      "en": "Original Scream diacritic-A table; a symbol may contain several code points",
+      "alias": [
+        "d1-scream",
+        "dcode-extras-2026-10/d1-scream"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-symbols/extended/code-cris-xkcd-complete-table-0.png",
+      "thumbnail": "codeimages/source-symbols/extended/code-cris-xkcd-complete-table-0.png",
+      "w": 211,
+      "h": 86,
+      "lineart": false
+    },
+    {
+      "id": "d1-mac-option-source-1",
+      "cn": "Option 原站93对字符表；四组大小写共享结果",
+      "en": "Original 93-pair Option table; four uppercase/lowercase pairs share outputs",
+      "alias": [
+        "d1-mac-option",
+        "dcode-extras-2026-10/d1-mac-option"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-symbols/extended/code-touche-option-mac-complete-table-0.png",
+      "thumbnail": "codeimages/source-symbols/extended/code-touche-option-mac-complete-table-0.png",
+      "w": 432,
+      "h": 692,
+      "lineart": false
+    },
+    {
+      "id": "d1-tictactoe-source-1",
+      "cn": "Tic-Tac-Toe 原站26格位图符；第27空格未设字母",
+      "en": "Original Tic-Tac-Toe 26 glyph positions; the 27th cell is unassigned",
+      "alias": [
+        "d1-tictactoe",
+        "dcode-extras-2026-10/d1-tictactoe"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-symbols/extended/tic-tac-toe-source-table-0.png",
+      "thumbnail": "codeimages/source-symbols/extended/tic-tac-toe-source-table-0.png",
+      "w": 187,
+      "h": 408,
+      "lineart": false
     }
   ]
 }

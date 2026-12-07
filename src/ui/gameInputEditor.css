@@ -1,3 +1,12 @@
+.feedback-history { padding: 16px; min-width: 0; max-width: 100%; }
+.op-data .io-input-body > .feedback-history { padding-top: 52px; }
+@media (pointer: coarse) { .op-data .io-input-body > .feedback-history { padding-top: 64px; } }
+.feedback-history-row { display: grid; grid-template-columns: minmax(6em, 1fr) minmax(3em, .45fr) minmax(3em, .45fr) auto; gap: 8px; align-items: end; margin-block: 8px; }
+.feedback-history-row label { display: grid; gap: 4px; min-width: 0; }
+.feedback-history-row input { box-sizing: border-box; width: 100%; min-width: 0; }
+.feedback-history p { font-size: 13px; line-height: 1.5; }
+.feedback-history .error { color: var(--md-sys-color-error, #b3261e); }
+
 .game-input-editor { padding: 16px; min-width: 0; max-width: 100%; color: var(--on-surface); }
 .op-data .io-input-body > .game-input-editor { padding-top: 52px; }
 @media (pointer: coarse) { .op-data .io-input-body > .game-input-editor { padding-top: 64px; } }

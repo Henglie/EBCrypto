@@ -18,6 +18,7 @@
  * - 纯算法，无外部依赖。编码表/权重照抄国标，不编造。
  */
 import { register } from "./registry.js";
+import { RADIX_ACTION_EDUCATION } from "./radixActionEducation.js";
 
 // ============ 通用：清洗输入（去空格/连字符/点；保留数字与 ISBN-10 末尾 X） ============
 function cleanNum(s) {
@@ -72,6 +73,14 @@ function luhnModNReport(inputStr, radix) {
   checkDigit = checkDigit === 0 ? 0 : (r - checkDigit);
   checkDigit = checkDigit.toString(r);
   return `Checksum: ${checkSum}\nCheckdigit: ${checkDigit}\nLuhn Validated String: ${s}${checkDigit}`;
+}
+
+function luhnActionSettings(params = {}) {
+  const action = params?.action ?? "auto";
+  if (!["auto", "check", "report"].includes(action)) throw new Error("Unknown Luhn action");
+  const radix = Number(params?.radix != null ? params.radix : 10);
+  if (action === "check" && radix !== 10) throw new Error("Decimal check mode requires radix=10; use report for Luhn mod N");
+  return { action, radix };
 }
 
 // ============ 2. ISBN-10（模 11） ============
@@ -173,20 +182,28 @@ function binLookup(cardNum) {
 // 1. Luhn（信用卡/IMEI 通用）
 register({
   id: "luhn", cat: "radix", name: "Luhn 校验位",
+  education: RADIX_ACTION_EDUCATION.luhn,
+  batchExample: { input: "7992739871", direction: "encode", params: { action: "check", radix: 10 } },
+  metadataVersion: 1,
+  actionDefault: "unreviewed",
+  actionModes: [{"when":{"action":"check"},"actionKind":"analyze","verbs":{"encode":"calculate","decode":"verify"}},{"when":{"action":"report"},"actionKind":"analyze","verbs":{"encode":"calculate","decode":"calculate"}}],
+  tags: ["domain:encoding","data:number"],
+
   desc: "Luhn 校验（信用卡/IMEI，ISO/IEC 7812）。encode=算校验位，decode=校验合法性；Radix≠10 时走 Luhn mod N 并输出标准校验报告",
   params: [
+    {"key":"action","label":"操作模式","labelKey":"ui.actionMode.label","type":"select","default":"auto","options":[{"value":"auto","label":"兼容自动模式","labelKey":"ui.actionMode.auto"},{"value":"check","label":"十进制校验位 / 校验","labelKey":"ui.actionMode.luhnCheck"},{"value":"report","label":"模 N 计算报告","labelKey":"ui.actionMode.luhnReport"}]},
     { key: "radix", label: "Radix（默认 10；Luhn mod N 须偶数 2-36）", type: "number", default: 10 },
   ],
   encode: (t, p) => {
-    const radix = Number((p && p.radix) != null ? p.radix : 10);
-    if (radix !== 10) return luhnModNReport(t, radix);
+    const { action, radix } = luhnActionSettings(p);
+    if (action === "report" || radix !== 10) return luhnModNReport(t, radix);
     const s = cleanDigits(t);
     if (s.length < 1) throw new Error("Luhn: 输入过短");
     return String(luhnCheckDigit(s));
   },
   decode: (t, p) => {
-    const radix = Number((p && p.radix) != null ? p.radix : 10);
-    if (radix !== 10) return luhnModNReport(t, radix);
+    const { action, radix } = luhnActionSettings(p);
+    if (action === "report" || radix !== 10) return luhnModNReport(t, radix);
     const s = cleanDigits(t);
     if (s.length < 2) throw new Error("Luhn: 完整号至少 2 位");
     if (luhnValid(s)) return "合法（Luhn 校验通过）";

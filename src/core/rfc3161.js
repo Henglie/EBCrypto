@@ -840,7 +840,7 @@ register({
   metadataVersion: 1,
   actionKind: "analyze",
   actionVerbs: { run: "parse" },
-  tags: ["domain:cryptography", "purpose:authentication", "data:binary"],
+  tags: ["domain:cryptography", "purpose:authentication", "data:bytes"],
   cat: "asym",
   acceptsBytes: true,
   name: "RFC 3161 / GM/T 0033 时间戳解析",

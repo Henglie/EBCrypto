@@ -91,36 +91,62 @@ export async function renderGmView(host, query, forcedSection = null) {
 /* ============ 1. SM Core ============ */
 async function renderSmSection(host) {
   const stdMod = await engine.gm.loadStandardsData();
-  const vectors = stdMod.GM_STANDARD_VECTORS || stdMod.STANDARD_VECTORS || [];
-  const quickOps = ["sm2Cipher", "sm2Sign", "sm2KeyGen", "sm2ZeCalc", "sm2CoopSign", "sm3", "sm4", "zuc", "sm9", "sm9KeyEncaps", "sm9KeyExchange"];
+  const rawVectors = stdMod.GM_STANDARD_VECTOR_LIST || stdMod.STANDARD_VECTORS || [];
+  const vectors = Array.isArray(rawVectors) ? rawVectors : [];
+  const quickOps = [
+    "sm2KeyGen", "sm2Cipher", "sm2Sign", "sm2Verify", "sm2ZeCalc", "sm2CoopSign", "sm2KeyExchange",
+    "sm3", "sm4",
+    "zuc", "zucEea3", "zucEia3", "zuc256", "zuc256Mac", "zucGxm", "zucMur",
+    "sm9KeyGen", "sm9Sign", "sm9Verify", "sm9Cipher", "sm9KeyEncaps", "sm9KeyExchange",
+  ];
 
   const outPre = el("pre");
   const inTa = el("textarea", { rows: "3", value: "abc", placeholder: L("快速测试输入...", "Quick input...") });
   const keyInp = el("input", { type: "text", value: "0123456789abcdeffedcba9876543210", placeholder: "SM4 Key (Hex)" });
 
+  const norm = (s) => String(s || "").replace(/\s+/g, "").toLowerCase();
+  const verifyFns = [];
+
   const vecRows = vectors.map((v) => {
     const resCell = el("td", null, "-");
+    const runVerify = async () => {
+      resCell.textContent = "...";
+      try {
+        const execOpts = {
+          dir: v.dir || "encode",
+          input: v.input ?? "",
+          params: v.params || {},
+          ...(v.inputEnc === "hex" ? { rawBytes: engine.io.hexToBytes(v.input || "") } : {}),
+        };
+        const r = await engine.executeOp(v.opId || v.op, execOpts);
+        const ok = r.ok && (!v.expected || norm(r.text).includes(norm(v.expected)));
+        resCell.textContent = ok ? "PASS ✓" : `DIFF (${r.error || String(r.text || "").slice(0, 32)})`;
+        return ok;
+      } catch (e) {
+        resCell.textContent = "ERR: " + (e?.message || e);
+        return false;
+      }
+    };
+    verifyFns.push(runVerify);
+    const label = isZh() ? (v.name || v.id || "") : (v.nameEn || v.name || v.id || "");
     return el("tr", null,
-      el("td", null, v.name || v.id || ""),
+      el("td", null, label),
       el("td", null, v.standard || ""),
       el("td", null, el("code", null, String(v.expected || v.output || "").slice(0, 40))),
       resCell,
-      el("td", null,
-        el("button", {
-          type: "button",
-          onclick: async () => {
-            resCell.textContent = "...";
-            try {
-              const r = await engine.executeOp(v.opId || v.op, { dir: v.dir || "encode", input: v.input ?? "", params: v.params || {} });
-              const norm = (s) => String(s || "").replace(/\s+/g, "").toLowerCase();
-              const ok = r.ok && (!v.expected || norm(r.text).includes(norm(v.expected)));
-              resCell.textContent = ok ? "PASS ✓" : `DIFF (${r.error || r.text.slice(0, 32)})`;
-            } catch (e) { resCell.textContent = "ERR: " + e.message; }
-          },
-        }, L("核验", "Verify")),
-      ),
+      el("td", null, el("button", { type: "button", onclick: runVerify }, L("核验", "Verify"))),
     );
   });
+
+  const batchSummary = el("span", { class: "min-badge" }, "");
+  const runAllVectors = async () => {
+    batchSummary.textContent = L("核验中...", "Verifying...");
+    let passCount = 0;
+    for (const fn of verifyFns) {
+      if (await fn()) passCount++;
+    }
+    batchSummary.textContent = `${passCount}/${verifyFns.length} PASS`;
+  };
 
   host.replaceChildren(
     ...[
@@ -135,7 +161,7 @@ async function renderSmSection(host) {
         el("div", { class: "min-row" },
           keyInp,
           el("button", { type: "button", onclick: async () => { const r = await engine.executeOp("sm3", { dir: "run", input: inTa.value }); outPre.textContent = r.ok ? r.text : r.error; } }, "SM3"),
-          el("button", { type: "button", onclick: async () => { const r = await engine.executeOp("sm4", { dir: "encode", input: inTa.value, params: { key: keyInp.value, mode: "ECB" } }); outPre.textContent = r.ok ? r.text : r.error; } }, "SM4 Encrypt"),
+          el("button", { type: "button", onclick: async () => { const r = await engine.executeOp("sm4", { dir: "encode", input: inTa.value, params: { key: keyInp.value, keyEnc: "hex", mode: "ECB", outEnc: "hex" } }); outPre.textContent = r.ok ? r.text : r.error; } }, "SM4 Encrypt"),
           el("button", { type: "button", onclick: async () => { const r = await engine.executeOp("sm2KeyGen", { dir: "run", input: "" }); outPre.textContent = r.ok ? r.text : r.error; } }, "SM2 KeyGen"),
         ),
         outPre,
@@ -143,6 +169,10 @@ async function renderSmSection(host) {
       vectors.length
         ? el("fieldset", null,
             el("legend", null, L(`官方向量实测核验（${vectors.length} 项）`, `Official Test Vectors (${vectors.length})`)),
+            el("div", { class: "min-row" },
+              el("button", { type: "button", onclick: runAllVectors }, L("▶ 全部核验", "▶ Verify All")),
+              batchSummary,
+            ),
             el("div", { class: "min-table-wrap" },
               el("table", null,
                 el("thead", null, el("tr", null, el("th", null, L("向量", "Vector")), el("th", null, L("标准", "Standard")), el("th", null, L("期望", "Expected")), el("th", null, L("结果", "Result")), el("th", null, L("操作", "Action")))),

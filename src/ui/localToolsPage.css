@@ -31,7 +31,27 @@
 .lt-status[data-state="ok"] { background: color-mix(in srgb, var(--primary, #ffb4a6) 20%, var(--surface-1, #251e1c)); color: var(--on-surface); }
 .lt-status[data-state="error"] { background: color-mix(in srgb, var(--error, #ffb4ab) 18%, var(--surface-1, #251e1c)); color: var(--error, #ffb4ab); }
 .lt-status[data-state="busy"] { background: color-mix(in srgb, var(--primary, #ffb4a6) 12%, var(--surface-1, #251e1c)); }
+.lt-status[data-state="cancelled"] { background: color-mix(in srgb, var(--on-surface, #eadedb) 10%, var(--surface-1, #251e1c)); color: var(--on-surface); }
 .lt-count { margin: 0; flex: none; color: var(--on-surface-var, #cfc4bf); font-size: var(--lt-fs-meta); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ---- 实时任务日志与取消面板 ---- */
+.lt-job-panel {
+  margin-block: 10px 4px; padding: 12px 14px; border: 1px solid var(--outline-var, #53433f);
+  border-radius: var(--r-md); background: var(--surface-1, #251e1c);
+}
+.lt-job-panel[data-state="failed"] { border-color: color-mix(in srgb, var(--error, #ffb4ab) 55%, var(--outline-var)); }
+.lt-job-panel[data-state="succeeded"] { border-color: color-mix(in srgb, var(--success, #39c56e) 50%, var(--outline-var)); }
+.lt-job-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.lt-job-head-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.lt-job-title { font-size: var(--lt-fs-body); color: var(--on-surface); overflow-wrap: anywhere; }
+.lt-job-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lt-job-cmd-row { display: flex; align-items: baseline; gap: 8px; margin-block-start: 8px; font-size: var(--lt-fs-tiny); min-width: 0; }
+.lt-job-cmd { flex: 1; min-width: 0; font-family: var(--font-mono, monospace); color: var(--on-surface-var); overflow-wrap: anywhere; word-break: break-word; }
+.lt-job-log {
+  margin: 8px 0 0; padding: 10px 12px; border-radius: var(--r-sm); background: var(--surface, #1b1614);
+  color: var(--on-surface-var); font-family: var(--font-mono, monospace); font-size: 12.5px; line-height: 1.5;
+  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; overflow: auto; direction: ltr; text-align: left;
+}
 
 /* ---- 控件：两行四列，搜索跨两列，全部同一基线 ---- */
 .lt-controls { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 22px; margin-block: 16px 6px; align-items: end; }

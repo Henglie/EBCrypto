@@ -230,13 +230,20 @@ export function parseInline(text, plainMath, opts) {
 
   const appendTokens = (target, source, allowBold) => {
     const re = allowBold
-      ? /(`[^`\n]+`|\$\$[^$\n]+\$\$|\$[^$\n]+\$|\*\*(?:(?!\*\*)[^\n])+\*\*)/g
-      : /(`[^`\n]+`|\$\$[^$\n]+\$\$|\$[^$\n]+\$)/g;
+      ? /(`[^`\n]+`|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|\$\$[^$\n]+\$\$|\$[^$\n]+\$|\*\*(?:(?!\*\*)[^\n])+\*\*)/g
+      : /(`[^`\n]+`|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|\$\$[^$\n]+\$\$|\$[^$\n]+\$)/g;
     const tokens = String(source ?? "").split(re);
     for (const tok of tokens) {
       if (!tok) continue;
       if (tok.startsWith("`") && tok.endsWith("`") && tok.length > 2) {
         target.append(el("code", { class: "edu-code" }, tok.slice(1, -1)));
+      } else if (/^\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)$/.test(tok)) {
+        const split = tok.indexOf(']('), label = tok.slice(1, split), href = tok.slice(split + 2, -1);
+        try {
+          const url = new URL(href);
+          if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('Unsupported reference URL');
+          target.append(el('a', { href: url.href, target: '_blank', rel: 'noopener noreferrer' }, label));
+        } catch { target.append(document.createTextNode(tok)); }
       } else if (tok.startsWith("$$") && tok.endsWith("$$") && tok.length > 4) {
         if (plainMath) {
           pushPlain(target, tok);

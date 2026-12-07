@@ -311,7 +311,13 @@ function keyWrapRun(text, p) {
 // ============ 注册（件内自注册，不碰主入口） ============
 
 register({
-  id: "aesKeyWrap", metadataVersion: 1, actionKind: "cipher", actionVerbs: {"run":"encrypt"}, actionModes: [{"when":{"mode":"wrap"},"actionKind":"cipher","verbs":{"run":"encrypt"}},{"when":{"mode":"unwrap"},"actionKind":"cipher","verbs":{"run":"decrypt"}}], tags: ["domain:cryptography","purpose:confidentiality","data:bytes"], family: "aes", familyLabel: "keywrap",
+  id: "aesKeyWrap",
+  ioPresentation: {
+    version: 1,
+    input: { run: { owner: "operation", defaultView: "text", parameter: "inEnc" } },
+    output: { run: { owner: "operation", defaultView: "text", parameter: "outEnc" } },
+  },
+  metadataVersion: 1, actionKind: "cipher", actionVerbs: {"run":"encrypt"}, actionModes: [{"when":{"mode":"wrap"},"actionKind":"cipher","verbs":{"run":"encrypt"}},{"when":{"mode":"unwrap"},"actionKind":"cipher","verbs":{"run":"decrypt"}}], tags: ["domain:cryptography","purpose:confidentiality","data:bytes"], family: "aes", familyLabel: "keywrap",
   cat: "block",
   name: "AES Key Wrap",
   desc: "AES 密钥包装（RFC 3394，AIV=A6×8，明文须 8 字节倍数）/ 带填充包装（RFC 5649，AIV=A65959A6+长度，任意长度 1..2^32 字节）。KEK 支持 AES-128/192/256；解包完整性校验失败明示报错。RFC 3394 §4.1-4.6 五组 + RFC 5649 §6 两组官方向量验证。",

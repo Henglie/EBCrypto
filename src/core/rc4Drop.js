@@ -46,6 +46,7 @@
  */
 import { register } from "./registry.js";
 import { finishBytesDecode } from "./bytesIo.js";
+import { EXPLICIT_STREAM_REPRESENTATION, cipherByteEntry } from "./cipherRepresentation.js";
 
 // ---- 编解码小工具（自足，无外部依赖） ----
 const te = (s) => new TextEncoder().encode(s);
@@ -240,6 +241,7 @@ function resolveDrop(p) {
 
 register({
   id: "rc4Drop",
+  ioPresentation: EXPLICIT_STREAM_REPRESENTATION,
   metadataVersion: 1,
   actionKind: "cipher",
   actionVerbs: {"encode":"encrypt","decode":"decrypt"},
@@ -275,7 +277,7 @@ register({
     }
     return encodeOutput(rc4DropCrypt(rawBytesOf(p) || decodeInput(text, (p && p.inEnc) || "utf8"), key, resolveDrop(p)), p.outEnc || "base64");
   },
-  decode: (text, p) => {
+  decode: cipherByteEntry((text, p) => {
     const mode = (p && p.mode) || "drop";
     const key = decodeInput(p.key || "", p.keyEnc || "utf8");
     const blob = rawBytesOf(p) || decodeInput(String(text).trim(), (p && p.inEnc) || p.outEnc || "base64");
@@ -286,7 +288,7 @@ register({
       return finishBytesDecode(cipherSaber2Crypt(body, key, iv, Number((p && p.ksaRounds) || 20), true));
     }
     return finishBytesDecode(rc4DropCrypt(blob, key, resolveDrop(p)));
-  },
+  }, null, true),
 });
 
 export { rc4Keystream, rc4DropCrypt, cipherSaber2Crypt, hexToBytes, bytesToHex, b64ToBytes, bytesToB64 };

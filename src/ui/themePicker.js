@@ -77,7 +77,7 @@ export function importedThemeTokens(variant) {
     error: dark ? "#fca5a5" : "#b91c1c", "on-error": dark ? "#450a0a" : "#ffffff",
     success: readable(dark ? "#86efac" : "#15803d", surfaces, pole),
     warning, "on-warning": dark ? "#422006" : "#ffffff", "warning-text": warning,
-    "field-bg": c.panel, "flag-hit": dark ? "#ffe082" : "#92400e", "flag-format": dark ? "#ffca28" : "#92400e",
+    "field-bg": c.panel, "flag-hit": dark ? "#ffe082" : "#ffb300", "flag-format": dark ? "#ffca28" : "#ffca28",
     "grad-primary": `linear-gradient(135deg, ${primary}, ${primary})`,
     "imported-accent": c.accent, "imported-sidebar": c.sidebar,
   };

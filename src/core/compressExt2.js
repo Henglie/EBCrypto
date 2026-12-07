@@ -1204,6 +1204,7 @@ register({
   metadataVersion: 1,
   actionKind: "transform",
   actionVerbs: { run: "convert" },
+  tags: ["domain:encoding", "purpose:transformation", "data:bytes"],
   actionModes: [
     { when: { dir: "compress" }, verbs: { run: "convert" } },
     { when: { dir: "decompress" }, verbs: { run: "decode" } },
@@ -1678,6 +1679,7 @@ register({
   metadataVersion: 1,
   actionKind: "transform",
   actionVerbs: { run: "convert" },
+  tags: ["domain:encoding", "purpose:transformation", "data:bytes"],
   actionModes: [
     { when: { mode: "compress" }, verbs: { run: "convert" } },
     { when: { mode: "decompress" }, verbs: { run: "decode" } },

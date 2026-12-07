@@ -98,6 +98,13 @@ function cobsRun(text, p = {}) {
   throw new Error("COBS：dir 只能是 encode / decode");
 }
 
+function parseLzmaPropsArg(value) {
+  if (value instanceof Uint8Array) return parsePropsBytes(value);
+  if (Array.isArray(value)) return parsePropsBytes(Uint8Array.from(value));
+  if (value && typeof value === "object") return value;
+  return parsePropsBytes(hexToBytes(value));
+}
+
 async function lzmaRun(text, p = {}) {
   const dir = String(p.dir || "decode").toLowerCase();
   const format = String(p.format || "auto").toLowerCase();
@@ -114,12 +121,12 @@ async function lzmaRun(text, p = {}) {
   }
   if (dir !== "decode") throw new Error("LZMA：dir 只能是 encode / decode");
   let bytes = input;
-  let props = p.props ? parsePropsBytes(p.props) : null;
+  let props = p.props ? parseLzmaPropsArg(p.props) : null;
   let size = p.size == null || p.size === "" ? null : Number(p.size);
   const s = String(text);
   const m = rawBytes ? null : /^props=([0-9a-fA-F]+)\r?\nsize=(\d+)\r?\n([\s\S]*)$/.exec(s);
   if (m) {
-    props = parsePropsBytes(m[1]);
+    props = parseLzmaPropsArg(m[1]);
     size = Number(m[2]);
     bytes = toBytes(m[3], p.inputEnc === "auto" ? "base64" : p.inputEnc);
   }
@@ -147,17 +154,35 @@ function parseEntries(text) {
 function tarRun(text, p = {}) {
   const dir = String(p.dir || "list").toLowerCase();
   if (dir === "create") {
-    const bytes = tarCreate(parseEntries(p.entries || text), {
+    const entryList = parseEntries(p.entries || text);
+    const bytes = tarCreate(entryList, {
       maxEntries: Number(p.maxEntries) || undefined,
       maxTotalSize: Number(p.maxTotalSize) || undefined,
       maxEntrySize: Number(p.maxEntrySize) || undefined,
     });
-    return fromBytes(bytes, p.outEnc || "auto", true);
+    return {
+      status: "ok",
+      text: fromBytes(bytes, p.outEnc || "auto", true),
+      json: {
+        mode: "create",
+        archiveSize: bytes.length,
+        entryCount: entryList.length,
+        entries: entryList.map((e) => ({ name: e.name, type: e.type, size: e.data.length })),
+      },
+    };
   }
   const input = rawBytesOf(p) || toBytes(text, p.inputEnc || "auto");
   if (dir === "list") {
     const rows = tarList(input);
-    return rows.map((e) => `${e.type === "dir" ? "d" : "-"} ${String(e.size).padStart(10)} ${e.name}`).join("\n");
+    return {
+      status: "ok",
+      text: rows.map((e) => `${e.type === "dir" ? "d" : "-"} ${String(e.size).padStart(10)} ${e.name}`).join("\n"),
+      json: {
+        mode: "list",
+        entryCount: rows.length,
+        entries: rows,
+      },
+    };
   }
   if (dir === "extract") {
     const entries = tarExtract(input, {
@@ -166,7 +191,17 @@ function tarRun(text, p = {}) {
       maxEntrySize: Number(p.maxEntrySize) || undefined,
     });
     const files = entries.filter((e) => e.type !== "dir").map((e) => ({ name: e.name, bytes: e.data, mime: "application/octet-stream" }));
-    return { text: `已提取 ${files.length} 个文件`, files };
+    return {
+      status: "ok",
+      text: `已提取 ${files.length} 个文件`,
+      files,
+      json: {
+        mode: "extract",
+        entryCount: entries.length,
+        fileCount: files.length,
+        entries: entries.map(({ data: _data, ...rest }) => rest),
+      },
+    };
   }
   throw new Error("Tar：dir 只能是 list / extract / create");
 }
@@ -191,6 +226,11 @@ register({
 
 register({
   id: "lzma",
+  ioPresentation: {
+    version: 1,
+    input: { run: { owner: "operation", defaultView: "text", parameter: "inputEnc" } },
+    output: { run: { owner: "operation", defaultView: "text", parameter: "outEnc" } },
+  },
   metadataVersion: 1,
   actionKind: "codec",
   actionVerbs: {"run":"decode"},
@@ -216,6 +256,16 @@ register({
 
 register({
   id: "tar",
+  ioPresentation: {
+    version: 1,
+    input: { run: { owner: "operation", defaultView: "text", parameter: "inputEnc" } },
+    output: { run: { owner: "operation", defaultView: "text", parameter: "outEnc" } },
+  },
+  outputPorts: { version: 1, ports: [
+    { key: "summary", source: "json", format: "json", labelKey: "ui.output.summary" },
+    { key: "entries", source: "json", path: ["entries"], format: "json", optional: true, labelKey: "ui.output.entries" },
+    { key: "status", source: "status", format: "text", labelKey: "ui.output.status" },
+  ] },
   metadataVersion: 1,
   actionKind: "analyze",
   actionVerbs: {"run":"inspect"},

@@ -1,5 +1,6 @@
 import { normalizeInput, inputBytes, inputError } from './inputContract.js';
 import { parseProductDataUrl } from './productResult.js';
+import { productWarnings } from './productStatus.js';
 
 export const TASK_SCHEMA_VERSION = 1;
 export const BATCH_TASK_LIMITS = Object.freeze({ maxTasks: 200, maxInputBytes: 8 * 1024 * 1024, maxTotalInputBytes: 32 * 1024 * 1024, maxTextBytes: 8 * 1024 * 1024,
@@ -15,11 +16,12 @@ export const BATCH_TASK_OPS = Object.freeze([
   'big5', 'binPad', 'bitReverse', 'blake2b', 'blake2s', 'blowfish', 'braille', 'bsdSum',
   'byteReverse', 'caesar', 'cborEncode', 'chacha20', 'chineseNum', 'color', 'columnar', 'crc16',
   'crc16Arc', 'crc16CcittTrue', 'crc16Modbus', 'crc16Xmodem', 'crc32', 'crc32c', 'crc64', 'crc8', 'crc8_maxim', 'crockford32', 'des', 'des3',
-  'diffTool', 'dsaReuseK', 'ecdsaReuseK', 'gifFrames', 'gronsfeld', 'hammingDistance', 'hmac', 'htmlEntity', 'levenshtein', 'md4', 'md5', 'morse',
-  'playfair', 'punycode', 'quotedPrintable', 'rabbit', 'railFence', 'rc4', 'ripemd160', 'rot13',
+  'dcode-extras-2026-10/game-lexicon', 'dcode-extras-2026-10/lex-ladder',
+  'diffTool', 'dsaReuseK', 'ecdsaReuseK', 'gifFrames', 'gronsfeld', 'hammingDistance', 'hmac', 'htmlEntity', 'levenshtein', 'luhn', 'md4', 'md5', 'morse',
+  'playfair', 'punycode', 'quotedPrintable', 'rabbit', 'radixStringXor', 'railFence', 'rc4', 'ripemd160', 'rot13',
   'rot47', 'rsaCommonModulus', 'rsaCrt', 'rsaModpow', 'salsa20', 'schnorrReuseK', 'scytale', 'sha1', 'sha224', 'sha256', 'sha3',
   'sha384', 'sha512', 'shake128', 'shake256', 'sm3', 'sm4', 'strContrast', 'tea', 'unicodeEscape', 'url', 'uuencode',
-  'vigenere', 'whirlpool', 'xor', 'xtea', 'xxencode', 'xxtea', 'z85'
+  'vigenere', 'whirlpool', 'xor', 'xtea', 'xxencode', 'xxtea', 'z85', 'zipCreate', 'zipEntries', 'zipExtract'
 ]);
 const encoder = new TextEncoder();
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -98,16 +100,24 @@ export function normalizeTaskResult(task, value, options = {}) {
   const limits = taskLimits(options.limits);
   const result = { schemaVersion: TASK_SCHEMA_VERSION, taskId: task.taskId, attempt: task.attempt ?? 1, opId: task.opId,
     status: 'ok', text: '', files: [], error: null, omitted: [], budget: { usedBytes: 0, usedFiles: 0 } };
-  let files = [], primaryBytes = null, structured = null;
+  let files = [], primaryBytes = null, structured = null, warningData = null;
   const isBytes = value instanceof ArrayBuffer || ArrayBuffer.isView(value);
   if (typeof value === 'string') result.text = value;
   else if (isBytes) files = [{ name: 'result.bin', bytes: value }];
   else if (value && typeof value === 'object' && !Array.isArray(value) && (['text', 'files', 'bytes', 'json', 'error'].some(key => own(value, key))
       || ['ok', 'error', 'cancelled', 'timeout', 'skipped'].includes(value.status))) {
+    const sensitivity = Object.getOwnPropertyDescriptor(value, 'sensitive');
+    if (sensitivity) {
+      if (!sensitivity.enumerable || !Object.prototype.hasOwnProperty.call(sensitivity, 'value')
+          || typeof sensitivity.value !== 'boolean') fail('RESULT_SENSITIVE', 'Product sensitivity must be an enumerable boolean');
+      if (sensitivity.value) result.sensitive = true;
+    }
     if (own(value, 'status') && !['ok', 'error', 'cancelled', 'timeout', 'skipped'].includes(value.status)) fail('RESULT_STATUS', 'Unknown execution status');
     if (own(value, 'text') && typeof value.text !== 'string') fail('RESULT_TEXT', 'Product text must be a string');
     if (own(value, 'files') && !Array.isArray(value.files)) fail('RESULT_FILES', 'Product files must be an array');
     result.text = value.text ?? ''; files = value.files ?? [];
+    const warnings = productWarnings(value);
+    if (warnings.length) warningData = taskResultJson(warnings);
     if (own(value, 'json')) structured = taskResultJson(value.json);
     if (own(value, 'bytes')) {
       const length = Array.isArray(value.bytes) ? value.bytes.length : value.bytes?.byteLength;
@@ -132,6 +142,10 @@ export function normalizeTaskResult(task, value, options = {}) {
   if (textBytes > limits.maxTextBytes || textBytes > limits.maxTotalBytes) {
     result.text = ''; result.omitted.push({ kind: 'text', bytes: textBytes, reason: 'RESULT_BUDGET' });
   } else result.budget.usedBytes = textBytes;
+  if (warningData !== null) {
+    if (warningData.bytes + result.budget.usedBytes > limits.maxTotalBytes) result.omitted.push({ kind: 'warnings', bytes: warningData.bytes, reason: 'RESULT_BUDGET' });
+    else { result.warnings = warningData.value; result.budget.usedBytes += warningData.bytes; }
+  }
   if (primaryBytes !== null) {
     if (primaryBytes.byteLength + result.budget.usedBytes > limits.maxTotalBytes) result.omitted.push({ kind: 'bytes', bytes: primaryBytes.byteLength, reason: 'RESULT_BUDGET' });
     else { result.bytes = primaryBytes; result.budget.usedBytes += primaryBytes.byteLength; }

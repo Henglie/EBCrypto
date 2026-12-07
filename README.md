@@ -110,7 +110,7 @@
     <td><img src="docs/images/edu-card-demo.png" alt="密码学教学科普卡" /></td>
   </tr>
   <tr>
-    <td align="center"><i>图形编码图鉴 · 253 张对照表</i></td>
+    <td align="center"><i>图形编码图鉴 · 258 张对照表</i></td>
     <td align="center"><i>每个算法附带 edu 科普卡</i></td>
   </tr>
   <tr>
@@ -379,7 +379,7 @@ X25519 共享密钥（双方私钥）、彩虹表查询（本地演示小表）�
 
 ### 给外部 AI 用（MCP / Skills）
 
-工具箱的能力面可暴露给支持 MCP 的 AI 客户端或 Agent，全程本地进程、零外发。能力面单一事实源在 `src/plugin/mcpBridge.js`，对外提供 6 个 MCP 工具（列分类、列 op、查 op 参数 schema、智能识别编码、跑指定 op、一键智能解码）与 3 个 MCP 资源（`ebctf://ops` 全量 op 清单、`ebctf://categories` 分类概览、`ebctf://guide` 解题引导）。浏览器内 AI 面板、Node stdio server、CLI Skill 三端复用同一份定义。
+工具箱的能力面可暴露给支持 MCP 的 AI 客户端或 Agent，全程本地进程、零外发。能力面单一事实源在 `src/plugin/mcpBridge.js`，对外提供 7 个 MCP 工具（列分类、列 op、查 op 参数 schema、智能识别编码、跑指定 op、读本地文件 `ebctf_read_file`、一键智能解码）与 3 个 MCP 资源（`ebctf://ops` 全量 op 清单、`ebctf://categories` 分类概览、`ebctf://guide` 解题引导）。浏览器内 AI 面板、Node stdio server、CLI Skill 三端复用同一份定义。
 
 - MCP server（Claude Desktop 等接入）：[`mcp/README.md`](./mcp/README.md)
 - Skill（Claude Code / CLI Agent）：[`skills/ebctf-decode/`](./skills/ebctf-decode/)
@@ -416,6 +416,7 @@ AI 的联网出口只有可选的 `aiClient`，且必须用户自备 endpoint + 
 - Tokeii：贡献改版图标，项目下游优化作者。
 - Jason：提出增加国密攻击工具。
 - [星记 (starnotes-xj)](https://github.com/starnotes-xj)：反馈哈希长度扩展的长度参数问题并提交修正建议（[#9](https://github.com/Henglie/EBCrypto/pull/9)）。
+- [kevinfaustino80-oss](https://github.com/kevinfaustino80-oss)：提出增加哈基密文（哈基密语）及 LC4、紫罗兰 Fialka M-125、TSEC/KL-7 等现代手工与多转子密码机算法建议（[#10](https://github.com/Henglie/EBCrypto/issues/10)、[#11](https://github.com/Henglie/EBCrypto/issues/11)）。
 
 ## Community
 

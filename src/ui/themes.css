@@ -15,7 +15,7 @@ html[data-palette="telegram-amoled"] {
   --control-track: #1c1c1e;
   --on-surface: #f5f5f5;
   --on-surface-var: #8e98a3;
-  --outline: #383c42;
+  --outline: #5d6470;
   --outline-var: #222529;
   --field-bg: #121212;
 }
@@ -219,7 +219,7 @@ html[data-palette="rice-paper"] {
   --on-error: #ffffff;
   --success: #256d47;
   --warning: #ff9800;
-  --on-warning: #ffffff;
+  --on-warning: #2b1700;
   --warning-text: #a34e00;
 
   --field-bg: var(--surface-1);

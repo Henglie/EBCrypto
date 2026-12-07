@@ -891,7 +891,7 @@ function morseWavOpEncode(text, p) {
 register({
   id: "morseWav",
   metadataVersion: 1, actionKind: 'codec', actionVerbs: { encode: 'encode', decode: 'decode' },
-  tags: ['domain:encoding', 'data:audio', 'data:files'],
+  tags: ['domain:encoding', 'data:audio', 'data:file'],
   cat: "audio",
   name: "摩斯音频编解码",
   desc: "摩斯电码音频（WAV）双向（ITU-R M.1677-1）。"

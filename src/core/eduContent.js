@@ -232,6 +232,7 @@ import EDU_CC_P0B from "./edu/edu-cc-p0b.js"; // CyberChef P0-B：serialEnc 5 + 
 import EDU_OPENSSL from "./edu/edu-openssl.js"; // OpenSSL Salted__ 一步式口令加解密
 import EDU_SSSEFS from "./edu/edu-sssefs.js"; // sssEFs v1.2 兼容文件加密
 import EDU_ZUC_AEAD from './edu/edu-zuc-aead.js';
+import EDU_ZUC256 from './edu/edu-zuc256.js';
 import EDU_GMT0005 from './edu/edu-gmt0005.js';
 import EDU_SM_SELFTEST from './edu/edu-sm-selftest.js';
 import EDU_T796 from "./edu/edu-t796.js"; // CyberChef：HTTP Dechunk / 拆分颜色通道
@@ -246,6 +247,7 @@ const EDU = Object.assign(
   {},
   EDU_MODEL_TOKENIZER,
   EDU_ZUC_AEAD,
+  EDU_ZUC256,
   EDU_GMT0005,
   EDU_SM_SELFTEST,
   EDU_RSA_SMART_AUDIT,
@@ -529,4 +531,9 @@ import EDU_MISC_CRYPTO_202612 from './edu/edu-misc-crypto-202612.js';
 Object.assign(EDU, EDU_MISC_CRYPTO_202612);
 import EDU_HAJIMI_CIPHER from './edu/edu-hajimi-cipher.js';
 Object.assign(EDU, EDU_HAJIMI_CIPHER);
+import EDU_HAND_CIPHERS from './edu/edu-hand-ciphers.js';
+import EDU_COLDWAR_HAND from './edu/edu-coldwar-hand.js';
+import EDU_COLDWAR_ROTORS from './edu/edu-coldwar-rotors.js';
+import EDU_CLASSIC_MACHINES from './edu/edu-classic-machines.js';
+Object.assign(EDU, EDU_HAND_CIPHERS, EDU_COLDWAR_HAND, EDU_COLDWAR_ROTORS, EDU_CLASSIC_MACHINES);
 export default EDU;

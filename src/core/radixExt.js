@@ -20,6 +20,7 @@
  * 与 radix.js 6 项不重复（radixConvert/asciiRadix/ieee754/grayNum/bcd/binPad 已有）。
  */
 import { register } from "./registry.js";
+import { RADIX_ACTION_EDUCATION } from "./radixActionEducation.js";
 
 const te = (s) => new TextEncoder().encode(s);
 const td = (b) => new TextDecoder("utf-8", { fatal: false }).decode(new Uint8Array(b));
@@ -131,6 +132,16 @@ function asciiOffsetBrute(text) {
     lines.push(i + "\t" + out);
   }
   return lines.join("\n");
+}
+
+function asciiOffsetAction(text, params = {}, reverse = false) {
+  const action = params?.action ?? "auto";
+  if (!["auto", "shift", "brute"].includes(action)) throw new Error("Unknown ASCII offset action");
+  const offset = Number(params?.offset || 0);
+  if (action === "auto") return offset === 0 ? asciiOffsetBrute(text) : asciiOffset(text, reverse ? -offset : offset);
+  if (action === "brute") return asciiOffsetBrute(text);
+  if (!Number.isSafeInteger(offset)) throw new Error("ASCII offset must be a safe integer");
+  return asciiOffset(text, reverse ? -offset : offset);
 }
 
 // ============ decimalToFloat（10 进制转 2-36 进制小数，BigInt 有理数）============
@@ -968,19 +979,22 @@ register({
 
 register({
   id: "asciiOffset", cat: "radix", name: "ASCII 偏移",
+  education: RADIX_ACTION_EDUCATION.asciiOffset,
+  metadataVersion: 1,
+  actionDefault: "unreviewed",
+  actionModes: [{"when":{"action":"shift"},"actionKind":"cipher","verbs":{"encode":"encrypt","decode":"decrypt"}},{"when":{"action":"brute"},"actionKind":"attack","verbs":{"encode":"attack","decode":"attack"}}],
+  tags: ["domain:cryptography","data:text"],
+
   desc: "每个字符 ASCII 码加偏移（offset=0 穷举 -26..26）",
   params: [
-    { key: "offset", label: "偏移量（0=穷举）", type: "number", default: 0 },
+    {"key":"action","label":"操作模式","labelKey":"ui.actionMode.label","type":"select","default":"auto","options":[{"value":"auto","label":"兼容自动模式","labelKey":"ui.actionMode.auto"},{"value":"shift","label":"指定偏移量","labelKey":"ui.actionMode.shift"},{"value":"brute","label":"穷举偏移量","labelKey":"ui.actionMode.brute"}]},
+    { key: "offset", label: "偏移量（自动模式中 0=穷举）", type: "number", default: 0 },
   ],
   encode: (t, p) => {
-    const off = Number((p && p.offset) || 0);
-    if (off === 0) return asciiOffsetBrute(t);
-    return asciiOffset(t, off);
+    return asciiOffsetAction(t, p, false);
   },
   decode: (t, p) => {
-    const off = Number((p && p.offset) || 0);
-    if (off === 0) return asciiOffsetBrute(t);
-    return asciiOffset(t, -off);
+    return asciiOffsetAction(t, p, true);
   },
 });
 

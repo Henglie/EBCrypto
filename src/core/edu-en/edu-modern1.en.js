@@ -22,7 +22,7 @@ export default {
     principle:
       "Block length 64 bits (two 32-bit words), key 128 bits (four 32-bit words), 32 Feistel rounds. Each round mixes the two half-blocks together, accumulating a magic constant delta = `0x9E3779B9` (the golden ratio $2^{32}/\\phi$).\n\n" +
       "The simple structure also brings weaknesses: equivalent keys and related-key issues exist, so don't use it in real security scenarios.",
-    usage: "Enter a 128-bit key (16 bytes), input the ciphertext to decrypt; the encode direction encrypts.",
+    usage: "Enter a 128-bit key (16 bytes), input the ciphertext to decrypt; the encode direction encrypts.\n\nEncryption accepts text or an explicit byte view. `outEnc` owns encrypted output and encrypted input during decryption, retaining UTF-8, Hex, Base64 and Latin-1 with one operation-level parse. Key and IV encodings remain independent. Decryption retains both lossless text and complete bytes; files are never decoded again merely because they resemble hexadecimal text. Latin-1 boundary whitespace is preserved. Use Hex/Base64 or a file for arbitrary ciphertext: UTF-8 text cannot represent every byte sequence.",
     formulas: [
       { tex: "\\text{sum} \\mathrel{+}= \\delta,\\quad \\delta = \\mathtt{0x9E3779B9}", caption: "The golden-ratio constant accumulated each round" },
     ],
@@ -37,7 +37,7 @@ export default {
     what: "TEA's patched version (eXtended TEA), fixing TEA's related-key flaw with a more careful key schedule. Reverse-engineering challenges often test it alongside TEA.",
     principle:
       "Same 64-bit block, 128-bit key, 32 rounds, still using delta = `0x9E3779B9`. The difference is that each round uses different bits of sum to pick a key word (`key[(sum>>11)&3]` and the like), rather than a fixed order like TEA, mixing the key more evenly.",
-    usage: "Enter a 16-byte key, input the ciphertext to decrypt; the encode direction encrypts.",
+    usage: "Enter a 16-byte key, input the ciphertext to decrypt; the encode direction encrypts.\n\nEncryption accepts text or an explicit byte view. `outEnc` owns encrypted output and encrypted input during decryption, retaining UTF-8, Hex, Base64 and Latin-1 with one operation-level parse. Key and IV encodings remain independent. Decryption retains both lossless text and complete bytes; files are never decoded again merely because they resemble hexadecimal text. Latin-1 boundary whitespace is preserved. Use Hex/Base64 or a file for arbitrary ciphertext: UTF-8 text cannot represent every byte sequence.",
     tips: [
       "It looks almost identical to TEA; the distinguishing point is the key index: XTEA computes the subscript by shifting `sum`, while TEA just takes 0/1 directly.",
       "It also recognizes `0x9E3779B9`.",
@@ -49,12 +49,12 @@ export default {
     what: "The TEA family's 'encrypt the whole block together' version (Corrected Block TEA). Instead of processing block by block, it treats the entire chunk of data as one big array and mixes it uniformly.",
     principle:
       "The data is arranged into an array of 32-bit words (at least 2 words, i.e. ≥8 bytes), 128-bit key. The number of rounds varies with length: $6 + \\lfloor 52/n \\rfloor$ rounds (n = number of words). The core is the MX mixing function, also carrying delta = `0x9E3779B9`. Because the whole array is coupled, changing one word spreads its effect to all words.",
-    usage: "Enter a 16-byte key, input the ciphertext (≥8 bytes) to decrypt; the encode direction encrypts.",
+    usage: "Enter a 16-byte key, input the ciphertext (≥8 bytes) to decrypt; the encode direction encrypts.\n\nEncryption accepts text or an explicit byte view. `outEnc` owns encrypted output and encrypted input during decryption, retaining UTF-8, Hex, Base64 and Latin-1 with one operation-level parse. Key and IV encodings remain independent. Decryption retains both lossless text and complete bytes; files are never decoded again merely because they resemble hexadecimal text. Latin-1 boundary whitespace is preserved. Use Hex/Base64 or a file for arbitrary ciphertext: UTF-8 text cannot represent every byte sequence. The public entry pads short and empty inputs with PKCS#7 to an 8-byte boundary; only the unpadded primitive requires at least 8 bytes and a multiple of 4.",
     formulas: [
       { tex: "\\text{rounds} = 6 + \\lfloor 52/n \\rfloor", caption: "Round count varies with the data's word count n" },
     ],
     tips: [
-      "It doesn't work on data under 8 bytes; input too short is returned unchanged.",
+      "The public encryption entry applies PKCS#7 padding, including short and empty inputs. The unpadded primitive rejects fewer than 8 bytes or data not aligned to 4 bytes.",
       "With the same key, a single error anywhere in the ciphertext causes large swaths to fail to decrypt — because the whole array is coupled.",
     ],
     aka: ["corrected block tea", "xxtea密码", "block tea", "xxtea", "修正块tea", "xxtea算法", "xxtea cipher", "整块tea", "0x9e3779b9", "corrected block tiny encryption algorithm", "块tea加密"],
@@ -76,22 +76,56 @@ export default {
   },
 
   salsa20: {
-    what: "A stream cipher designed by Bernstein, fast and clean in structure. ChaCha20 is its improved sibling.",
-    principle:
-      "It builds a 64-byte initial state from key (16 or 32 bytes) + nonce (8 bytes) + block counter, repeatedly running 20 rounds of quarter-round (addition, XOR, rotation) to generate a keystream, then XORs it byte by byte with the plaintext. Stream ciphers are inherently self-inverse: running the same parameters over the ciphertext again yields the plaintext.",
-    usage: "Enter the key and 8-byte nonce, input the ciphertext to XOR-recover the plaintext (encode and decode are the same form).",
-    tips: [
-      "Stream cipher — the ciphertext and plaintext are equal length (no padding), unlike a block cipher.",
-      "An 8-byte nonce is a Salsa20 characteristic; if the nonce is 12 bytes it's most likely ChaCha20.",
+    "what": "Salsa20 is a stream cipher designed by Daniel J. Bernstein. This operation accepts 16/32-byte keys, an 8-byte nonce and 20/12/8 rounds; the default is full Salsa20/20. It produces no authentication tag.",
+    "principle": "Sixteen little-endian 32-bit words hold constants, the key, nonce and block counter. Quarter-rounds combine addition, XOR and rotation; column and row rounds alternate. Twenty rounds mean ten double-rounds, followed by addition of the original state to produce a 64-byte keystream block. Addition is modulo $2^{32}$.\n\nEncryption and decryption use $C_i=P_i\\oplus S_i$ and $P_i=C_i\\oplus S_i$. The XOR construction is self-inverse; the key is still essential. Source: [Bernstein specification](https://cr.yp.to/snuffle/spec.pdf), Sections 3–10.",
+    "usage": "`keyEnc=hex`, `nonceEnc=hex` and `nonceType=encoded` are the defaults. `nonceType=integer` converts a number to an 8-byte little-endian nonce. The default key and nonce are empty and must be supplied. `counter=0` names the initial **64-byte block**, not a byte offset. JavaScript numbers cannot exactly represent the entire 64-bit range; use hex for full nonce values.\n\nFor `encode`, an empty `inEnc` means UTF-8 plaintext. For `decode`, an empty `inEnc` reads ciphertext using `outEnc`, whose default is `base64`. Message representations are separate from `keyEnc`/`nonceEnc`; imported files use their actual bytes.\n\n```text\nrounds=20\ncounter=0\ninEnc=utf8\noutEnc=hex\n```",
+    "examples": [
+      {
+        "in": "hello",
+        "param": "32-byte zero key; 8-byte zero nonce; rounds=20; counter=0; outEnc=hex",
+        "out": "f2f29a37f4",
+        "desc": "Reproducible all-zero-key example independently computed with Python PyCryptodome Salsa20.",
+        "run": {
+          "dir": "encode",
+          "params": {
+            "key": "0000000000000000000000000000000000000000000000000000000000000000",
+            "keyEnc": "hex",
+            "nonce": "0000000000000000",
+            "nonceType": "encoded",
+            "nonceEnc": "hex",
+            "counter": 0,
+            "rounds": "20",
+            "inEnc": "utf8",
+            "outEnc": "hex"
+          }
+        }
+      }
     ],
-    aka: ["salsa20", "salsa", "bernstein流密码", "salsa20流密码", "salsa cipher", "djb salsa", "salsa20算法", "daniel bernstein", "quarter round流密码", "salsa流密码", "estream salsa"],
+    "tips": [
+      "Never reuse a nonce and overlapping counter range with the same key: XORing two ciphertexts cancels a reused keystream.",
+      "Plaintext and ciphertext have equal byte lengths and no padding. This does not provide integrity.",
+      "8/12-round choices are reduced-round variants, not the default 20-round cipher.",
+      "An 8-byte nonce alone does not identify Salsa20; historical ChaCha variants also use 8-byte nonces."
+    ],
+    "aka": [
+      "salsa20",
+      "salsa",
+      "bernstein流密码",
+      "salsa20流密码",
+      "salsa cipher",
+      "djb salsa",
+      "salsa20算法",
+      "daniel bernstein",
+      "quarter round流密码",
+      "salsa流密码",
+      "estream salsa"
+    ]
   },
-
   chacha20: {
     what: "The upgraded version of Salsa20's stream cipher, with better diffusion and faster software implementation, a regular in TLS, WireGuard, and modern protocols (RFC 8439).",
     principle:
       "The state is a 4×4 matrix of 32-bit words: constant `expand 32-byte k` + key(32 bytes) + counter + nonce(12 bytes). It runs 20 rounds of quarter-round to scramble, adds the result to the initial state, outputs a 64-byte keystream block, and XORs it with the plaintext. Also self-inverse.",
-    usage: "Enter a 32-byte key and 12-byte nonce, input the ciphertext to XOR-recover the plaintext.",
+    usage: "Enter a 32-byte key and 12-byte nonce, input the ciphertext to XOR-recover the plaintext.\n\nAn empty `inEnc` means UTF-8 input for encryption and the `outEnc` representation for decryption. Explicit UTF-8, Hex, Base64 and Latin-1 inputs are parsed once by the operation. `outEnc` controls encrypted text; decrypted output retains complete bytes and defaults to lossless text. Key, nonce, counter and rounds remain independent of message encoding. File bytes bypass text parsing and Latin-1 boundary whitespace is retained.\n\nAn empty `inEnc` means UTF-8 input for encryption and the `outEnc` representation for decryption. Explicit UTF-8, Hex, Base64 and Latin-1 inputs are parsed once by the operation. `outEnc` controls encrypted text; decrypted output retains complete bytes and defaults to lossless text. Key, nonce, counter and rounds remain independent of message encoding. File bytes bypass text parsing and Latin-1 boundary whitespace is retained.",
     tips: [
       "Recognize the signature: 32-byte key + 12-byte nonce + the constant string `expand 32-byte k`.",
       "It's often combined with Poly1305 into an AEAD (ChaCha20-Poly1305), the kind that carries a 16-byte authentication tag.",

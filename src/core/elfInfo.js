@@ -185,19 +185,25 @@ export function parseElfInfo(data) {
 
 // ============ op run ============
 
-function elfInfoRun(text, p) {
+function elfInfoResult(text, p) {
   const pp = p || {};
   const rb = rawBytesOf(pp);
   if ((!text || !String(text).trim()) && !(rb && rb.length)) {
-    return "（空输入）请拖入 ELF 可执行文件或粘贴 hex / base64 字节。";
+    const out = "（空输入）请拖入 ELF 可执行文件或粘贴 hex / base64 字节。";
+    return { status: "error", error: { code: "ELF_EMPTY_INPUT", message: out }, text: out };
   }
   let data;
   try { data = rb || inputToBytes(text, pp); }
-  catch (e) { return "输入解析失败：" + (e && e.message ? e.message : String(e)); }
+  catch (e) {
+    const msg = e && e.message ? e.message : String(e);
+    const out = "输入解析失败：" + msg;
+    return { status: "error", error: { code: "ELF_INPUT_PARSE", message: msg }, text: out };
+  }
 
   const info = parseElfInfo(data);
   if (!info) {
-    return `不是 ELF 可执行文件（前 4 字节应 7f 45 4c 46），输入 ${data.length} 字节。`;
+    const out = `不是 ELF 可执行文件（前 4 字节应 7f 45 4c 46），输入 ${data.length} 字节。`;
+    return { status: "error", error: { code: "ELF_INVALID_MAGIC", message: out }, text: out };
   }
   const lines = [];
   lines.push(`格式：ELF`);
@@ -216,7 +222,30 @@ function elfInfoRun(text, p) {
     lines.push(`说明：ET_DYN（可能是 PIE 可执行或共享库）`);
   }
   lines.push(`程序头：${info.phnum} 个` + (info.hasSections ? "" : "，无节区表"));
-  return lines.join("\n");
+  return {
+    status: "ok",
+    text: lines.join("\n"),
+    json: {
+      format: "ELF",
+      size: data.length,
+      bits: info.bits,
+      endian: info.endian,
+      type: info.type,
+      machine: info.machine,
+      entry: info.entry,
+      entryHex: `0x${info.entry.toString(16)}`,
+      interpreter: info.interpreter,
+      libraries: [...info.libraries],
+      isLib: info.isLib,
+      phnum: info.phnum,
+      ehsize: info.ehsize,
+      hasSections: info.hasSections,
+    },
+  };
+}
+
+function elfInfoRun(text, p) {
+  return elfInfoResult(text, p).text;
 }
 
 // ============ 测试构造器（供回归脚本） ============
@@ -417,6 +446,10 @@ function push32At(out, at, v, le) {
 
 register({
   id: "elfInfo",
+  outputPorts: { version: 1, ports: [
+    { key: "summary", source: "json", format: "json", labelKey: "ui.output.summary" },
+    { key: "status", source: "status", format: "text", labelKey: "ui.output.status" },
+  ] },
   metadataVersion: 1,
   actionKind: "analyze",
   actionVerbs: {"run":"parse"},
@@ -432,7 +465,7 @@ register({
       ],
     },
   ],
-  run: elfInfoRun,
+  run: elfInfoResult,
   acceptsBytes: true,
 });
 

@@ -16,18 +16,25 @@ export default {
 
 
   ecCurveIdent: {
-    what: "椭圆曲线参数识别：给曲线名、OID 或 DER，认出它是 secp256k1、P-256 还是 Curve25519，并列出域参数 p、a、b、基点 G、阶 n 等。",
+    what: "椭圆曲线参数识别：给曲线名、OID、DER 或 `p=...` 参数键值对，从内置 155 个具名参数/坐标模型与 4 个素数阶群中识别曲线，并列出域参数 p、a、b/d、基点 G、阶 n 与安全/生成元提示。",
     principle:
-      "椭圆曲线密码建在方程 $y^2 \\equiv x^3 + ax + b \\pmod{p}$ 上。每条标准曲线由一组固定参数 (p,a,b,G,n,h) 定义，并有唯一 OID。工具按名字/OID 匹配内置曲线库，回填全套参数。",
-    usage: "输入曲线名（如 secp256k1）、点分 OID 或 DER OID，输出该曲线的域参数。",
+      "椭圆曲线密码建在方程 $y^2 \\equiv x^3 + ax + b \\pmod{p}$（短 Weierstrass）、$a x^2 + y^2 \\equiv 1 + d x^2 y^2 \\pmod{p}$（扭曲 Edwards）、$B y^2 \\equiv x^3 + A x^2 + x \\pmod{p}$（Montgomery）或二元域 $y^2 + xy = x^3 + ax^2 + b$ 上。部分标准域分配了 OID，研究曲线与商群不一定有 OID。工具按名字、OID、DER 或显式域参数键值对匹配内置曲线库，并对反常曲线（$n = p$）与不同生成元约定给出明确警示。",
+    usage: "输入曲线名（如 `secp256k1`、`GOLDILOCKS`、`Anomalous`）、点分 OID、DER OID，或 `p=..., Gx=...` 形式的参数键值对（支持十进制与 `0x` 十六进制）。输入 `jq255s`、`jq255e`、`ristretto255` 或 `decaf448` 可查看素数阶群信息；名称查询不等于自动识别任意原始字节，也不代表对应签名/配对协议支持。",
     examples: [
       { in: "secp256k1", out: "p, a=0, b=7, G, n, h=1", desc: "比特币/以太坊用的曲线" },
+      { in: "GOLDILOCKS", out: "edwards over Fp, 448 bit, G_GOLDILOCKS = 2·G_Edwards448", desc: "MIRACL 早期 Goldilocks 生成元约定（与 RFC 8032 Edwards448 明确区分）" },
+      { in: "Anomalous", out: "SafeCurves-Anomalous (n = p) + 安全警告: COMPLETELY INSECURE / Smart's attack", desc: "SafeCurves 反常曲线教学样本，严禁生产使用" },
     ],
     formulas: [
       { tex: "y^2 \\equiv x^3 + a x + b \\pmod{p}", caption: "短 Weierstrass 形式椭圆曲线方程" },
+      { tex: "a x^2 + y^2 \\equiv 1 + d x^2 y^2 \\pmod{p}", caption: "扭曲 Edwards 形式椭圆曲线方程" },
     ],
-    tips: ["ECC 题先认曲线：secp256k1(a=0,b=7) 是加密货币标配；P-256 是 TLS 常用；Curve25519 走 Montgomery 形式。"],
-    aka: ["椭圆曲线", "ec curve", "secp256k1", "曲线识别", "ecc参数", "elliptic curve", "curve identification", "P-256", "curve25519", "曲线参数", "域参数", "曲线OID识别"],
+    tips: [
+      "ECC 题先认曲线：secp256k1 ($a=0, b=7$) 是加密货币标配；P-256 是 TLS 常用；Curve25519 走 Montgomery 形式；`p=...` 参数匹配可直接从题面素数反查曲线。",
+      "`GOLDILOCKS`（MIRACL 2023 前生成元，$G_{\\text{GOLDILOCKS}} = 2 \\cdot G_{\\text{Edwards448}}$）与 RFC 8032 `Edwards448`（也是 MIRACL 现行 `ED448`）及 SafeCurves 论文生成元（$G_y = 19$）方程相同但基点不同，切勿混用。",
+      "查询 `SafeCurves-Anomalous` / `Anomalous` 时工具会显式输出不安全警示：反常曲线满足 $n = p$（迹 $t = 1$），Smart $p$-adic 加法迁移可在线性时间内求解 ECDLP，仅作教学与攻击基准。",
+    ],
+    aka: ["椭圆曲线", "ec curve", "secp256k1", "曲线识别", "ecc参数", "elliptic curve", "curve identification", "P-256", "curve25519", "曲线参数", "域参数", "曲线OID识别", "GOLDILOCKS", "SafeCurves-Anomalous", "Anomalous"],
   },
 
   sshPubkeyParse: {

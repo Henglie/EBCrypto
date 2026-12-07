@@ -16,17 +16,54 @@ export default {
   },
 
   blowfish: {
-    what: "Schneier 设计的免费分组密码，密钥长度灵活（4-56 字节），bcrypt 口令哈希就脱胎于它。",
-    principle:
-      "块长 64 位、16 轮 Feistel。核心是一张 P-array（18 个子密钥）和四张 S 盒（各 256 项），都由密钥经过一段较费时的初始化算出来。加密就是 16 轮「F 函数 + 异或子密钥」。初始化慢正是 bcrypt 抗暴力的来源。",
-    usage: "填密钥（4-56 字节任意长）、选模式（CBC 要 IV），输入密文解密；编码方向加密。",
-    tips: [
-      "块 64 位 → 密文 8 字节倍数。",
-      "密钥可变长是它区别于定长 AES/DES 的显眼特征。",
+    "what": "Bruce Schneier 设计的 64 位分组密码，使用 16 轮 Feistel 网络和 4–56 字节可变长度密钥。本入口保留 ECB、CBC、CFB、OFB、CTR 兼容模式。",
+    "principle": "密钥扩展初始化 18 项 P-array 与四张各 256 项的 S-box。每轮交换左右 32 位半块并混合子密钥；F 函数把输入拆成字节 $a,b,c,d$，先模加前两张查表结果，再异或第三项，最后与第四项模加，见下式。来源：[作者论文](https://www.schneier.com/academic/archives/1994/09/description_of_a_new.html)与[作者测试向量](https://www.schneier.com/wp-content/uploads/2015/12/vectors-2.txt)。\n\n密钥扩展有固定成本；bcrypt 的抗猜测成本来自 **EksBlowfish** 的盐与可调重复扩展，不等于执行一次普通 Blowfish 初始化。参见 [Provos–Mazières 论文算法](https://www.usenix.org/legacy/events/usenix99/provos/provos_html/node4.html)。",
+    "formulas": [
+      {
+        "tex": "F(x)=\\left(\\left(\\left((S_1[a]+S_2[b])\\bmod 2^{32}\\right)\\oplus S_3[c]\\right)+S_4[d]\\right)\\bmod 2^{32}",
+        "caption": "所有 S-box 项为 32 位字；外层括号明确先 XOR、再加 S4[d]。"
+      }
     ],
-    aka: ["blowfish", "河豚密码", "schneier", "Blowfish", "布劳菲什", "Blowfish加密", "变长密钥密码", "bcrypt基础", "Feistel分组密码", "Bruce Schneier"],
+    "usage": "`keyEnc` 默认 `utf8`，密钥默认空；测试向量需改为 `hex`。`mode` 默认 `CBC`，除 ECB 外需 8 字节 IV，`ivEnc` 默认 `hex`。`padding` 默认 `pkcs7`，只用于 ECB/CBC；流式 CFB/OFB/CTR 忽略填充。\n\n`encode` 加密、`decode` 解密。工作台的数据输入/输出表示由字节视图统一控制，可局部选择 Base32；`keyEnc`/`ivEnc` 只控制密钥和 IV。旧脚本 `outEnc=base64|hex` 保留，默认 `base64`，不是第二次加密。\n\n```text\nmode=ECB\nkeyEnc=hex\nkey=0000000000000000\npadding=none\nplaintext(hex)=0000000000000000\n```",
+    "examples": [
+      {
+        "in": "0000000000000000",
+        "param": "key=0000000000000000, keyEnc=hex, mode=ECB, padding=none, outEnc=hex",
+        "out": "4ef997456198dd78",
+        "desc": "Schneier 网站发布的 Eric Young 全零密钥/明文向量；输入是 8 个零字节。",
+        "run": {
+          "dir": "encode",
+          "inputHex": "0000000000000000",
+          "params": {
+            "key": "0000000000000000",
+            "keyEnc": "hex",
+            "mode": "ECB",
+            "iv": "",
+            "ivEnc": "hex",
+            "padding": "none",
+            "outEnc": "hex"
+          }
+        }
+      }
+    ],
+    "tips": [
+      "ECB/CBC 密文是 8 字节的整数倍；CFB/OFB/CTR 可以处理任意字节长度，密文不必是 8 的倍数。",
+      "64 位分组有生日界限；不适合现代大量数据的新设计。该入口没有认证标签，篡改不保证可检测。",
+      "填充错误、错 IV、错密钥、错误的数据表示是不同问题；不要把“可显示文本”当作已验证正确解密。"
+    ],
+    "aka": [
+      "blowfish",
+      "河豚密码",
+      "schneier",
+      "Blowfish",
+      "布劳菲什",
+      "Blowfish加密",
+      "变长密钥密码",
+      "bcrypt基础",
+      "Feistel分组密码",
+      "Bruce Schneier"
+    ]
   },
-
   rc6: {
     what: "RC5 的继任者，曾入围 AES 最终五强。块加宽到 128 位，并行处理两路数据。",
     principle:

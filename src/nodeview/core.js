@@ -134,7 +134,7 @@ export function portsOf(op, promoted = []) {
   if (!table) return [];
   const promotedSet = new Set(promoted || []);
   const map = (port, direction) => ({ id: port.name, kind: port.kind, direction, type: port.accepts[0], accepts: port.accepts,
-    label: port.paramKey ? paramLabel((op.params || []).find(p => p.key === port.paramKey)) : port.label || tNv('nv.port.' + port.name), paramKey: port.paramKey, fieldKey: port.fieldKey });
+    label: port.paramKey ? paramLabel((op.params || []).find(p => p.key === port.paramKey)) : port.labelKey ? paramLabel(port) : port.label || tNv('nv.port.' + port.name), paramKey: port.paramKey, fieldKey: port.fieldKey });
   return [...table.inputs.filter(p => p.kind !== 'param' || promotedSet.has(p.paramKey)).map(p => map(p, 'in')), ...table.outputs.map(p => map(p, 'out'))];
 }
 

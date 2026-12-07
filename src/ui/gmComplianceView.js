@@ -1047,42 +1047,289 @@ function buildSm34ZucPanel(host, tr) {
   }
 
   // ---- ZUC Card ----
-  const zucAlgSel = el("select", { class: "gm-select" },
-    el("option", { value: "zuc" }, "ZUC-128 (GM/T 0001.1)"),
+  const zucAlgSel = el("select", { class: "gm-select", "data-gm-zuc-alg": "1" },
+    el("option", { value: "zuc" }, "ZUC-128 (GB/T 33133.1 / GM/T 0001.1)"),
+    el("option", { value: "zucEea3" }, "128-EEA3 (3GPP TS 35.221 / GB/T 33133.2)"),
+    el("option", { value: "zucEia3" }, "128-EIA3 (3GPP TS 35.221 / GB/T 33133.3)"),
+    el("option", { value: "zuc256" }, "ZUC-256 (Spec v1.1 Stream)"),
+    el("option", { value: "zuc256Mac" }, "ZUC-256-MAC (Spec v1.1 32/64/128-bit)"),
     el("option", { value: "zucGxm" }, "ZUC-GXM (GM/T 0001.4 AEAD)"),
     el("option", { value: "zucMur" }, "ZUC-MUR (GM/T 0001.4 AEAD)")
   );
-  const zucKeyIn = el("input", { class: "gm-input mono", type: "text", value: "00000000000000000000000000000000" });
-  const zucKey2In = el("input", { class: "gm-input mono", type: "text", placeholder: "ZUC-MUR key2 (Hex)" });
-  const zucIvIn = el("input", { class: "gm-input mono", type: "text", value: "00000000000000000000000000000000" });
-  const zucHIn = el("input", { class: "gm-input mono", type: "text", placeholder: "GXM/MUR h (16B Hex)" });
+  const zucKeyIn = el("input", { class: "gm-input mono", type: "text", value: "00000000000000000000000000000000", placeholder: "16B (ZUC-128) / 32B (ZUC-256) Hex" });
+  const zucKey2In = el("input", { class: "gm-input mono", type: "text", placeholder: "ZUC-MUR K2 (16B Hex)" });
+  const zucIvIn = el("input", { class: "gm-input mono", type: "text", value: "00000000000000000000000000000000", placeholder: "16B (ZUC-128/AEAD) / 23B (ZUC-256) Hex" });
+  const zucCountIn = el("input", { class: "gm-input mono", type: "text", value: "66035492", placeholder: "32-bit COUNT (Hex, e.g. 66035492)" });
+  const zucBearerIn = makeNumberControl({ value: "15", min: 0, max: 31, step: 1 });
+  const zucDirSel = el("select", { class: "gm-select" },
+    el("option", { value: "0" }, tr.pair("0 (上行 Uplink)", "0 (Uplink)")),
+    el("option", { value: "1" }, tr.pair("1 (下行 Downlink)", "1 (Downlink)"))
+  );
+  const zucBitLenIn = el("input", { class: "gm-input mono", type: "text", value: "", placeholder: tr.pair("留空=全字节；如 193 / 1 / 400", "Empty=all bytes; e.g. 193 / 1 / 400") });
+  const zucTagBitsSel = el("select", { class: "gm-select" },
+    el("option", { value: "128" }, "128 bit"),
+    el("option", { value: "64" }, "64 bit"),
+    el("option", { value: "32" }, "32 bit")
+  );
+  const zucHIn = el("input", { class: "gm-input mono", type: "text", placeholder: "GXM/MUR H (16B Hex)" });
   const zucAadIn = el("input", { class: "gm-input mono", type: "text", placeholder: "AAD (Hex)" });
-  const zucTagIn = el("input", { class: "gm-input mono", type: "text", placeholder: tr.pair("解密校验 Tag (可选)", "Optional Tag for decrypt") });
+  const zucTagIn = el("input", { class: "gm-input mono", type: "text", placeholder: tr.pair("校验 Tag / MAC (Hex, 可选)", "Expected Tag / MAC (Hex, optional)") });
   const zucDataIn = el("textarea", { class: "gm-textarea mono", value: "0000000000000000" });
 
-  async function runZuc(dir) {
+  const zucDynamicBox = el("div", { class: "gm-form-grid" });
+  const zucActionRow = el("div", { class: "gm-bar-row" });
+
+  function syncZucFields(animate = false) {
+    const alg = zucAlgSel.value;
+    zucDynamicBox.replaceChildren();
+    if (alg === "zuc") {
+      zucDynamicBox.append(makeField({ label: "IV (16B Hex)", control: zucIvIn, counterEnc: "hex", tr }));
+    } else if (alg === "zucEea3") {
+      zucDynamicBox.append(
+        makeField({ label: "COUNT (32-bit Hex)", control: zucCountIn, counterEnc: "hex", tr }),
+        makeField({ label: "BEARER (0..31)", control: zucBearerIn, cleanMode: false, tr }),
+        makeField({ label: "DIRECTION (0/1)", control: zucDirSel, cleanMode: false, tr }),
+        makeField({ label: tr.pair("有效位数 bitLength", "Bit Length"), control: zucBitLenIn, tr })
+      );
+    } else if (alg === "zucEia3") {
+      zucDynamicBox.append(
+        makeField({ label: "COUNT (32-bit Hex)", control: zucCountIn, counterEnc: "hex", tr }),
+        makeField({ label: "BEARER (0..31)", control: zucBearerIn, cleanMode: false, tr }),
+        makeField({ label: "DIRECTION (0/1)", control: zucDirSel, cleanMode: false, tr }),
+        makeField({ label: tr.pair("有效位数 bitLength", "Bit Length"), control: zucBitLenIn, tr }),
+        makeField({ label: tr.pair("待验 MAC (4B Hex)", "Expected MAC (4B Hex)"), control: zucTagIn, counterEnc: "hex", wide: true, tr })
+      );
+    } else if (alg === "zuc256") {
+      zucDynamicBox.append(
+        makeField({ label: "IV (23B / 184-bit Hex)", control: zucIvIn, counterEnc: "hex", tr }),
+        makeField({ label: tr.pair("有效位数 bitLength", "Bit Length"), control: zucBitLenIn, tr })
+      );
+    } else if (alg === "zuc256Mac") {
+      zucDynamicBox.append(
+        makeField({ label: "IV (23B / 184-bit Hex)", control: zucIvIn, counterEnc: "hex", tr }),
+        makeField({ label: tr.pair("标签位数 tagBits", "Tag Bits"), control: zucTagBitsSel, cleanMode: false, tr }),
+        makeField({ label: tr.pair("有效位数 bitLength", "Bit Length"), control: zucBitLenIn, tr }),
+        makeField({ label: tr.pair("待验 Tag (Hex)", "Expected Tag (Hex)"), control: zucTagIn, counterEnc: "hex", tr })
+      );
+    } else if (alg === "zucGxm") {
+      zucDynamicBox.append(
+        makeField({ label: "IV (16B Hex)", control: zucIvIn, counterEnc: "hex", tr }),
+        makeField({ label: "H (16B Hex)", control: zucHIn, counterEnc: "hex", tr }),
+        makeField({ label: "AAD (Hex)", control: zucAadIn, counterEnc: "hex", tr }),
+        makeField({ label: tr.pair("标签位数 tagBits", "Tag Bits"), control: zucTagBitsSel, cleanMode: false, tr }),
+        makeField({ label: tr.pair("独立 Tag (解密可选)", "Separate Tag (Optional)"), control: zucTagIn, counterEnc: "hex", wide: true, tr })
+      );
+    } else if (alg === "zucMur") {
+      zucDynamicBox.append(
+        makeField({ label: "K2 (16B Hex)", control: zucKey2In, counterEnc: "hex", tr }),
+        makeField({ label: "IV (16B Hex)", control: zucIvIn, counterEnc: "hex", tr }),
+        makeField({ label: "H (16B Hex)", control: zucHIn, counterEnc: "hex", tr }),
+        makeField({ label: "AAD (Hex)", control: zucAadIn, counterEnc: "hex", tr }),
+        makeField({ label: tr.pair("标签位数 tagBits", "Tag Bits"), control: zucTagBitsSel, cleanMode: false, tr }),
+        makeField({ label: tr.pair("独立 Tag (解密可选)", "Separate Tag (Optional)"), control: zucTagIn, counterEnc: "hex", tr })
+      );
+    }
+
+    zucActionRow.replaceChildren();
+    if (alg === "zucEia3" || alg === "zuc256Mac") {
+      zucActionRow.append(
+        el("button", { type: "button", class: "gm-btn primary", "data-gm-action": "zuc-mac", onclick: () => runZuc("mac") }, msym("bolt"), el("span", { text: tr.pair("计算 MAC / Tag", "Compute MAC") })),
+        el("button", { type: "button", class: "gm-btn", "data-gm-action": "zuc-verify", onclick: () => runZuc("verify") }, msym("check_circle"), el("span", { text: tr.pair("校验 MAC / Tag", "Verify MAC") }))
+      );
+    } else {
+      zucActionRow.append(
+        el("button", { type: "button", class: "gm-btn primary", "data-gm-action": "zuc-enc", onclick: () => runZuc("encrypt") }, msym("lock"), el("span", { text: tr.t("encrypt") })),
+        el("button", { type: "button", class: "gm-btn", "data-gm-action": "zuc-dec", onclick: () => runZuc("decrypt") }, msym("key"), el("span", { text: tr.t("decrypt") }))
+      );
+    }
+    if (animate && zucDynamicBox.childElementCount) enterSurface(zucDynamicBox, 5, { duration: 155 });
+  }
+  zucAlgSel.addEventListener("change", () => syncZucFields(true));
+
+  const fillZuc = (kind) => {
+    const v = GM_STANDARD_VECTORS.zuc[kind];
+    if (!v) return;
+    if (kind === "zuc128") {
+      zucAlgSel.value = "zuc";
+      syncZucFields();
+      setFieldValue(zucKeyIn, v.key);
+      setFieldValue(zucIvIn, v.iv);
+      setFieldValue(zucBitLenIn, "");
+      setFieldValue(zucDataIn, v.plaintextHex);
+    } else if (kind === "eea3") {
+      zucAlgSel.value = "zucEea3";
+      syncZucFields();
+      setFieldValue(zucKeyIn, v.key);
+      setFieldValue(zucCountIn, v.count);
+      setFieldValue(zucBearerIn, String(v.bearer));
+      zucDirSel.value = String(v.direction);
+      setFieldValue(zucBitLenIn, String(v.bitLength));
+      setFieldValue(zucDataIn, v.plaintextHex);
+    } else if (kind === "eia3") {
+      zucAlgSel.value = "zucEia3";
+      syncZucFields();
+      setFieldValue(zucKeyIn, v.key);
+      setFieldValue(zucCountIn, v.count);
+      setFieldValue(zucBearerIn, String(v.bearer));
+      zucDirSel.value = String(v.direction);
+      setFieldValue(zucBitLenIn, String(v.bitLength));
+      setFieldValue(zucTagIn, v.expectedMacHex);
+      setFieldValue(zucDataIn, v.messageHex);
+    } else if (kind === "zuc256") {
+      zucAlgSel.value = "zuc256";
+      syncZucFields();
+      setFieldValue(zucKeyIn, v.key);
+      setFieldValue(zucIvIn, v.iv);
+      setFieldValue(zucBitLenIn, String(v.bitLength));
+      setFieldValue(zucDataIn, v.plaintextHex);
+    } else if (kind === "zuc256Mac") {
+      zucAlgSel.value = "zuc256Mac";
+      syncZucFields();
+      setFieldValue(zucKeyIn, v.key);
+      setFieldValue(zucIvIn, v.iv);
+      zucTagBitsSel.value = String(v.tagBits || "128");
+      setFieldValue(zucBitLenIn, String(v.bitLength));
+      setFieldValue(zucTagIn, v.expectedTagHex);
+      setFieldValue(zucDataIn, v.messageHex);
+    } else if (kind === "zucGxm") {
+      zucAlgSel.value = "zucGxm";
+      syncZucFields();
+      setFieldValue(zucKeyIn, v.key);
+      setFieldValue(zucIvIn, v.iv);
+      setFieldValue(zucHIn, v.h);
+      setFieldValue(zucAadIn, v.aad);
+      zucTagBitsSel.value = String(v.tagBits || 128);
+      setFieldValue(zucTagIn, "");
+      setFieldValue(zucDataIn, v.plaintextHex);
+    } else if (kind === "zucMur") {
+      zucAlgSel.value = "zucMur";
+      syncZucFields();
+      setFieldValue(zucKeyIn, v.key);
+      setFieldValue(zucKey2In, v.key2);
+      setFieldValue(zucIvIn, v.iv);
+      setFieldValue(zucHIn, v.h);
+      setFieldValue(zucAadIn, v.aad);
+      zucTagBitsSel.value = String(v.tagBits || 128);
+      setFieldValue(zucTagIn, "");
+      setFieldValue(zucDataIn, v.plaintextHex);
+    }
+    showToast(`${tr.pair("已填入", "Loaded")}: ${tr.zh ? v.labelZh : v.labelEn}`);
+  };
+
+  async function runZuc(action) {
     try {
       const alg = zucAlgSel.value;
+      const dataHex = cleanText(zucDataIn.value);
       const rawBytes = decodeInputBytes(zucDataIn.value, "hex");
+      const bitLenStr = cleanText(zucBitLenIn.value);
+      const bitLengthOpt = bitLenStr !== "" ? { bitLength: Number(bitLenStr) } : {};
+
+      if (alg === "zuc") {
+        const params = {
+          key: cleanText(zucKeyIn.value),
+          iv: cleanText(zucIvIn.value),
+          outEnc: "hex",
+          rawBytes,
+        };
+        const res = await runLiveOp("zuc", (op) => (action === "encrypt" ? op.encode("", params) : op.decode("", params)));
+        out.setResult(res, { badgeText: `ZUC-128 ${action === "encrypt" ? tr.t("encrypt") : tr.t("decrypt")}` });
+        return;
+      }
+
+      if (alg === "zucEea3") {
+        const params = {
+          key: cleanText(zucKeyIn.value),
+          count: cleanText(zucCountIn.value),
+          bearer: Number(zucBearerIn.value || 0),
+          direction: Number(zucDirSel.value || 0),
+          ...bitLengthOpt,
+          inEnc: "hex",
+          outEnc: "hex",
+          rawBytes,
+        };
+        const res = await runLiveOp("zucEea3", (op) => (action === "encrypt" ? op.encode(dataHex, params) : op.decode(dataHex, params)));
+        out.setResult(res, { badgeText: `128-EEA3 ${action === "encrypt" ? tr.t("encrypt") : tr.t("decrypt")}` });
+        return;
+      }
+
+      if (alg === "zucEia3") {
+        const mode = action === "verify" ? "verify" : "mac";
+        const params = {
+          mode,
+          key: cleanText(zucKeyIn.value),
+          count: cleanText(zucCountIn.value),
+          bearer: Number(zucBearerIn.value || 0),
+          direction: Number(zucDirSel.value || 0),
+          ...bitLengthOpt,
+          expectedMac: cleanText(zucTagIn.value),
+          inEnc: "hex",
+          rawBytes,
+        };
+        const res = await runLiveOp("zucEia3", (op) => op.run(dataHex, params));
+        const txt = typeof res === "string" ? res : (res?.text || "");
+        if (mode === "verify") {
+          const passed = /✓|通过|valid|pass/i.test(txt) && !/✗|无效|失败|fail|mismatch/i.test(txt);
+          out.setResult(res, { state: passed ? "ok" : "error", badgeText: passed ? "128-EIA3 Valid" : "128-EIA3 Invalid" });
+        } else {
+          out.setResult(res, { badgeText: "128-EIA3 MAC" });
+        }
+        return;
+      }
+
+      if (alg === "zuc256") {
+        const params = {
+          key: cleanText(zucKeyIn.value),
+          iv: cleanText(zucIvIn.value),
+          ...bitLengthOpt,
+          inEnc: "hex",
+          outEnc: "hex",
+          rawBytes,
+        };
+        const res = await runLiveOp("zuc256", (op) => (action === "encrypt" ? op.encode(dataHex, params) : op.decode(dataHex, params)));
+        out.setResult(res, { badgeText: `ZUC-256 ${action === "encrypt" ? tr.t("encrypt") : tr.t("decrypt")}` });
+        return;
+      }
+
+      if (alg === "zuc256Mac") {
+        const mode = action === "verify" ? "verify" : "mac";
+        const params = {
+          mode,
+          key: cleanText(zucKeyIn.value),
+          iv: cleanText(zucIvIn.value),
+          tagBits: zucTagBitsSel.value || "128",
+          ...bitLengthOpt,
+          expectedTag: cleanText(zucTagIn.value),
+          inEnc: "hex",
+          rawBytes,
+        };
+        const res = await runLiveOp("zuc256Mac", (op) => op.run(dataHex, params));
+        const txt = typeof res === "string" ? res : (res?.text || "");
+        if (mode === "verify") {
+          const passed = /✓|通过|valid|pass/i.test(txt) && !/✗|无效|失败|fail|mismatch/i.test(txt);
+          out.setResult(res, { state: passed ? "ok" : "error", badgeText: passed ? "ZUC-256-MAC Valid" : "ZUC-256-MAC Invalid" });
+        } else {
+          out.setResult(res, { badgeText: `ZUC-256-MAC-${zucTagBitsSel.value || "128"}` });
+        }
+        return;
+      }
+
       const params = {
         key: cleanText(zucKeyIn.value),
         iv: cleanText(zucIvIn.value),
-        outEnc: "hex",
+        h: cleanText(zucHIn.value),
+        aad: cleanText(zucAadIn.value),
+        tagBits: Number(zucTagBitsSel.value || 128),
         rawBytes,
       };
-      if (alg !== "zuc") {
-        params.h = cleanText(zucHIn.value);
-        params.aad = cleanText(zucAadIn.value);
-        params.tagBits = 128;
-        if (zucTagIn.value.trim()) params.tag = cleanText(zucTagIn.value);
-        if (alg === "zucMur") params.key2 = cleanText(zucKey2In.value);
-      }
-      const res = await runLiveOp(alg, (op) => (dir === "encrypt" ? op.encode("", params) : op.decode("", params)));
-      out.setResult(res, { badgeText: `${alg.toUpperCase()} ${dir === "encrypt" ? tr.t("encrypt") : tr.t("decrypt")}` });
+      if (zucTagIn.value.trim()) params.tag = cleanText(zucTagIn.value);
+      if (alg === "zucMur") params.key2 = cleanText(zucKey2In.value);
+      const res = await runLiveOp(alg, (op) => (action === "encrypt" ? op.encode("", params) : op.decode("", params)));
+      out.setResult(res, { badgeText: `${alg.toUpperCase()} ${action === "encrypt" ? tr.t("encrypt") : tr.t("decrypt")}` });
     } catch (e) {
       out.setError(e);
     }
   }
+  syncZucFields();
 
   const sm3Card = el(
     "section",
@@ -1128,7 +1375,8 @@ function buildSm34ZucPanel(host, tr) {
       el("span", { class: "gm-vec-label", text: `${tr.t("pasteVec")}:` }),
       el("button", { type: "button", class: "gm-btn xs", onclick: () => fillSm4("ecb") }, "ECB App A.1"),
       el("button", { type: "button", class: "gm-btn xs", onclick: () => fillSm4("cbc") }, "CBC"),
-      el("button", { type: "button", class: "gm-btn xs", onclick: () => fillSm4("gcm") }, "GCM RFC 8998")
+      el("button", { type: "button", class: "gm-btn xs", onclick: () => fillSm4("gcm") }, "GCM RFC 8998"),
+      el("button", { type: "button", class: "gm-btn xs", onclick: () => fillSm4("ccm") }, "CCM RFC 8998")
     ),
     el(
       "div",
@@ -1154,52 +1402,28 @@ function buildSm34ZucPanel(host, tr) {
   const zucCard = el(
     "section",
     { class: "gm-card" },
-    el("div", { class: "gm-card-head" }, el("h3", { class: "gm-card-title" }, msym("waves"), el("span", { text: "ZUC / ZUC-GXM / ZUC-MUR" }))),
+    el("div", { class: "gm-card-head" }, el("h3", { class: "gm-card-title" }, msym("waves"), el("span", { text: "ZUC / 128-EEA3 / 128-EIA3 / ZUC-256 / GXM / MUR" }))),
     el(
       "div",
       { class: "gm-vec-bar" },
       el("span", { class: "gm-vec-label", text: `${tr.t("pasteVec")}:` }),
-      el("button", {
-        type: "button", class: "gm-btn xs",
-        onclick: () => {
-          const v = GM_STANDARD_VECTORS.zuc.zuc128;
-          zucAlgSel.value = "zuc";
-          setFieldValue(zucKeyIn, v.key);
-          setFieldValue(zucIvIn, v.iv);
-          setFieldValue(zucDataIn, v.plaintextHex);
-        },
-      }, "ZUC-128 App A"),
-      el("button", {
-        type: "button", class: "gm-btn xs",
-        onclick: () => {
-          const v = GM_STANDARD_VECTORS.zuc.zucGxm;
-          zucAlgSel.value = "zucGxm";
-          setFieldValue(zucKeyIn, v.key);
-          setFieldValue(zucIvIn, v.iv);
-          setFieldValue(zucHIn, v.h);
-          setFieldValue(zucAadIn, v.aad);
-          setFieldValue(zucDataIn, v.plaintextHex);
-        },
-      }, "ZUC-GXM C.2.4")
+      el("button", { type: "button", class: "gm-btn xs", onclick: () => fillZuc("zuc128") }, "ZUC-128"),
+      el("button", { type: "button", class: "gm-btn xs", onclick: () => fillZuc("eea3") }, "128-EEA3"),
+      el("button", { type: "button", class: "gm-btn xs", onclick: () => fillZuc("eia3") }, "128-EIA3"),
+      el("button", { type: "button", class: "gm-btn xs", onclick: () => fillZuc("zuc256") }, "ZUC-256"),
+      el("button", { type: "button", class: "gm-btn xs", onclick: () => fillZuc("zuc256Mac") }, "ZUC-256-MAC"),
+      el("button", { type: "button", class: "gm-btn xs", onclick: () => fillZuc("zucGxm") }, "ZUC-GXM"),
+      el("button", { type: "button", class: "gm-btn xs", onclick: () => fillZuc("zucMur") }, "ZUC-MUR")
     ),
     el(
       "div",
       { class: "gm-form-grid" },
-      makeField({ label: tr.pair("ZUC 模式", "Algorithm"), control: zucAlgSel, cleanMode: false, tr }),
-      makeField({ label: "Key (Hex)", control: zucKeyIn, counterEnc: "hex", tr }),
-      makeField({ label: "IV (Hex)", control: zucIvIn, counterEnc: "hex", tr }),
-      makeField({ label: "h (GXM/MUR)", control: zucHIn, counterEnc: "hex", tr }),
-      makeField({ label: "Key2 (MUR)", control: zucKey2In, counterEnc: "hex", tr }),
-      makeField({ label: "AAD (Hex)", control: zucAadIn, counterEnc: "hex", tr }),
-      makeField({ label: "Tag (Hex)", control: zucTagIn, counterEnc: "hex", tr })
+      makeField({ label: tr.pair("ZUC 算法", "Algorithm"), control: zucAlgSel, cleanMode: false, tr }),
+      makeField({ label: "Key (Hex)", control: zucKeyIn, counterEnc: "hex", tr })
     ),
-    makeField({ label: tr.pair("输入 Hex", "Input Hex"), control: zucDataIn, counterEnc: "hex", wide: true, tr }),
-    el(
-      "div",
-      { class: "gm-bar-row" },
-      el("button", { type: "button", class: "gm-btn primary", onclick: () => runZuc("encrypt") }, msym("lock"), el("span", { text: tr.t("encrypt") })),
-      el("button", { type: "button", class: "gm-btn", onclick: () => runZuc("decrypt") }, msym("key"), el("span", { text: tr.t("decrypt") }))
-    )
+    zucDynamicBox,
+    makeField({ label: tr.pair("输入数据 (Hex)", "Input Data (Hex)"), control: zucDataIn, counterEnc: "hex", wide: true, tr }),
+    zucActionRow
   );
 
   host.append(el("div", { class: "gm-two-col" }, el("div", { class: "gm-stage" }, sm3Card, sm4Card, zucCard), out.card));

@@ -13,6 +13,7 @@
  */
 
 import { runOp, parseList, assertBudget } from "../lib/util.js";
+import PUZZLE_EDUCATION from "../education/puzzle-details.js";
 
 const CAT_GAME = "dcode-extras-2026-10/cat-game";
 const CAT_TEXT = "dcode-extras-2026-10/cat-text";
@@ -174,7 +175,9 @@ const opFillapix = runOp(
   (t, p) => {
     const { main } = splitDoc(t);
     const rows = parseFillapix(main);
-    const includeCenter = String((p && p.center) || "include") !== "exclude";
+    const center = p?.center ?? "include";
+    if (!["include", "exclude"].includes(center)) throw new Error("窗口模式需为 include 或 exclude");
+    const includeCenter = center === "include";
     const { R, C, assign, clues } = solveFillapix(rows, includeCenter);
     const out = [];
     for (let r = 0; r < R; r++) {
@@ -190,24 +193,33 @@ const opFillapix = runOp(
 // =====================================================================================
 // 2. Tectonic / Suguru
 // =====================================================================================
+function regionDocument(text) {
+  const raw = String(text ?? "");
+  if (raw.length > 16384) throw new Error("区域题输入最多 16 KiB 字符");
+  const parts = raw.split(/^\s*={3,}\s*$/m);
+  if (parts.length !== 2) throw new Error("区域图与提示必须恰好由一行 === 分隔");
+  return { main: parts[0].trim(), tail: parts[1].trim() };
+}
+
 function parseTectonicDoc(text) {
-  const { main, tail } = splitDoc(text);
+  const { main, tail } = regionDocument(text);
   const ls = linesOf(main);
   if (!ls.length) throw new Error("第一行给阶数 n");
   const n = Number(ls[0]);
   if (!Number.isInteger(n) || n < 2 || n > 12) throw new Error("阶数需 2..12");
-  const regLines = ls.slice(1, 1 + n);
+  if (ls.length !== n + 1) throw new Error(`阶数后必须恰好有 ${n} 行区域图`);
+  const regLines = ls.slice(1);
   if (regLines.length !== n) throw new Error(`需要 ${n} 行区域图`);
   const reg = regLines.map((l) => l.replace(/[\s,]+/g, ""));
   if (reg.some((r) => r.length !== n)) throw new Error("区域图每行需 n 个字符");
-  const givenLines = linesOf(tail).slice(0, n);
+  const givenLines = linesOf(tail);
   if (givenLines.length !== n) throw new Error(`=== 后需要 ${n} 行提示数（. 为空）`);
   const givens = givenLines.map((l) => l.replace(/[\s,]+/g, ""));
   if (givens.some((r) => r.length !== n)) throw new Error("提示图每行需 n 个字符");
   return { n, reg, givens };
 }
 
-function solveTectonic(n, reg, givens) {
+function solveTectonic(n, reg, givens, nonconsecutive = false, budget = 2000000) {
   const N = n * n;
   const regionMap = new Map();
   const regionOf = new Int16Array(N);
@@ -246,7 +258,7 @@ function solveTectonic(n, reg, givens) {
       if (w === a[idx]) { /* 自身未赋值时不可能相等 */ }
       if (w > 0) {
         mask &= ~(1 << w);
-        if (orth.has(dr + "," + dc)) {
+        if (nonconsecutive && orth.has(dr + "," + dc)) {
           if (w > 1) mask &= ~(1 << (w - 1));
           if (w < 9) mask &= ~(1 << (w + 1));
         }
@@ -258,6 +270,23 @@ function solveTectonic(n, reg, givens) {
     }
     return mask;
   }
+
+  function checkAssigned(a) {
+    for (const cells of regionCells) {
+      const values = cells.map(i => a[i]).filter(v => v > 0);
+      if (new Set(values).size !== values.length) return false;
+    }
+    for (let r=0;r<n;r++) for (let c=0;c<n;c++) {
+      const value = a[r*n+c]; if (value < 0) continue;
+      for (const [dr,dc] of dirs) {
+        const nr=r+dr,nc=c+dc; if (nr<0||nc<0||nr>=n||nc>=n) continue;
+        const other=a[nr*n+nc]; if (other<0) continue;
+        if (value===other || nonconsecutive && orth.has(dr+","+dc) && Math.abs(value-other)===1) return false;
+      }
+    }
+    return true;
+  }
+  if (!checkAssigned(assign)) throw new Error("Tectonic 给定数字违反区域或相邻规则");
 
   function propagate(a) {
     let changed = true;
@@ -276,7 +305,7 @@ function solveTectonic(n, reg, givens) {
 
   let nodes = 0;
   function search(a) {
-    if (++nodes > 2000000) throw new Error("Tectonic 搜索超 2e6 节点，请缩小网格或增加提示");
+    if (++nodes > budget) throw new Error(`Tectonic 搜索超过 ${budget} 节点，请缩小网格或增加提示`);
     if (!propagate(a)) return null;
     let best = -1, bestMask = 0, bestCount = 99;
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
@@ -286,7 +315,7 @@ function solveTectonic(n, reg, givens) {
       const cnt = popcount(mask);
       if (cnt < bestCount) { best = idx; bestMask = mask; bestCount = cnt; if (cnt === 1) break; }
     }
-    if (best < 0) return a;
+    if (best < 0) return checkAssigned(a) ? a : null;
     for (let v = 1; v <= 9; v++) {
       if (!(bestMask & (1 << v))) continue;
       const next = a.slice();
@@ -305,34 +334,40 @@ function solveTectonic(n, reg, givens) {
 const opTectonic = runOp(
   "e3-tectonic", CAT_GAME,
   "Tectonic / Suguru 求解",
-  "不规则区域填数：每格取 1..区域大小，区域内不重复；8 邻域不重复；正交相邻不连续。输入：阶数 n、n 行区域图、===、n 行提示（1..9 或 .）。覆盖 Tectonic、Suguru、Number Blocks",
-  (t) => {
+  "Tectonic/Suguru 标准规则：区域内为1..区域大小且不重复、8邻接不得相同。另有显式非连续附加规则。输入阶数、区域图、===和提示图。",
+  (t, p) => {
+    const rule = p?.rule ?? "standard";
+    if (!["standard", "nonconsecutive"].includes(rule)) throw new Error("Tectonic 规则需为 standard 或 nonconsecutive");
+    const budget = p?.budget == null || String(p.budget).trim() === "" ? 2000000 : Number(p.budget);
+    if (!Number.isSafeInteger(budget) || budget < 1 || budget > 2000000) throw new Error("Tectonic 节点预算必须为 1..2000000 的整数");
     const { n, reg, givens } = parseTectonicDoc(t);
-    const { solution, sizes } = solveTectonic(n, reg, givens);
+    const { solution, sizes } = solveTectonic(n, reg, givens, rule === "nonconsecutive", budget);
     const rows = [];
     for (let r = 0; r < n; r++) {
       const row = [];
       for (let c = 0; c < n; c++) row.push(String(solution[r * n + c]));
       rows.push(row.join(" "));
     }
-    return `Tectonic ${n}×${n} 解（区域大小 ${sizes.join(",")}）：\n${rows.join("\n")}\n校验：区域唯一、8 邻域不重复、正交相邻不连续`;
-  }
+    return `Tectonic ${n}×${n} 解（区域大小 ${sizes.join(",")}）：\n${rows.join("\n")}\n校验：区域唯一、8 邻域不重复${rule === "nonconsecutive" ? "、正交相邻不连续（附加规则）" : ""}`;
+  },
+  [SEL("rule", "规则", "standard", [{ value: "standard", label: "标准 Tectonic / Suguru" }, { value: "nonconsecutive", label: "附加正交非连续（兼容旧实现）" }]), P("budget", "节点预算 1..2000000", "2000000")]
 );
 
 // =====================================================================================
 // 3. 任意区域 Sudoku（5×5 / 7×7 / 不规则 N×N）
 // =====================================================================================
 function parseSudokuRegions(text) {
-  const { main, tail } = splitDoc(text);
+  const { main, tail } = regionDocument(text);
   const ls = linesOf(main);
   if (!ls.length) throw new Error("第一行给阶数 n");
   const n = Number(ls[0]);
   if (!Number.isInteger(n) || n < 2 || n > 16) throw new Error("阶数需 2..16");
-  const regLines = ls.slice(1, 1 + n);
+  if (ls.length !== n + 1) throw new Error(`阶数后必须恰好有 ${n} 行区域图`);
+  const regLines = ls.slice(1);
   if (regLines.length !== n) throw new Error(`需要 ${n} 行区域图`);
   const reg = regLines.map((l) => l.replace(/[\s,]+/g, ""));
   if (reg.some((r) => r.length !== n)) throw new Error("区域图每行需 n 个字符");
-  const givenLines = linesOf(tail).slice(0, n);
+  const givenLines = linesOf(tail);
   if (givenLines.length !== n) throw new Error(`=== 后需要 ${n} 行提示（. _ ? 为空）`);
   const givens = givenLines.map((l) => l.replace(/[\s,]+/g, ""));
   if (givens.some((r) => r.length !== n)) throw new Error("提示图每行需 n 个字符");
@@ -365,12 +400,12 @@ function solveRegionSudoku(n, reg, givens) {
     regionOf[r * n + c] = id;
     regionCells[id].push(r * n + c);
   }
-  for (const cells of regionCells) if (cells.length > n) throw new Error("每个区域大小需 ≤n");
+  if (regionCells.length !== n || regionCells.some(cells => cells.length !== n)) throw new Error("区域数独必须恰好有 n 个区域，每个区域恰好 n 格");
   const fullMask = (1 << (n + 1)) - 2;
   const assign = new Int16Array(N).fill(-1);
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
     const v = sudokuCharToVal(givens[r][c], n);
-    if (v < 0) throw new Error(`提示「${givens[r][c]}」不在字符集内`);
+    if (v < 0 || v > n) throw new Error(`提示「${givens[r][c]}」不在 1..${n} 字符域内`);
     assign[r * n + c] = v === 0 ? -1 : v;
   }
 
@@ -390,6 +425,13 @@ function solveRegionSudoku(n, reg, givens) {
     }
     return mask;
   }
+
+  function checkAssigned(a) {
+    const groups = [...regionCells];
+    for (let i=0;i<n;i++) { groups.push(Array.from({length:n},(_,c)=>i*n+c)); groups.push(Array.from({length:n},(_,r)=>r*n+i)); }
+    return groups.every(cells => { const values=cells.map(i=>a[i]).filter(v=>v>0); return values.every(v=>v<=n) && new Set(values).size===values.length; });
+  }
+  if (!checkAssigned(assign)) throw new Error("区域数独给定数字违反行、列或区域约束");
 
   function propagate(a) {
     let changed = true;
@@ -418,7 +460,7 @@ function solveRegionSudoku(n, reg, givens) {
       const cnt = popcount(mask);
       if (cnt < bestCount) { best = idx; bestMask = mask; bestCount = cnt; if (cnt === 1) break; }
     }
-    if (best < 0) return a;
+    if (best < 0) return checkAssigned(a) ? a : null;
     for (let v = 1; v <= n; v++) {
       if (!(bestMask & (1 << v))) continue;
       const next = a.slice();
@@ -436,8 +478,8 @@ function solveRegionSudoku(n, reg, givens) {
 
 const opSudokuRegions = runOp(
   "e3-sudoku-regions", CAT_GAME,
-  "任意区域数独（Sudoku 5×5 / 7×7 / NxN Irrégulier）",
-  "先给阶数 n 与 n 行区域图（每格一个区域字符），=== 后给 n 行提示（1..9 / A..G / . _ ?）。每行、每列、每个区域都不重复。覆盖 dCode 的 Sudoku 5×5、7×7、NxN Irrégulier 等非标准宫格变体",
+  "任意区域数独（Jigsaw / NxN Irrégulier）",
+  "先给阶数 n 与 n 行区域图（每格一个区域字符），=== 后给 n 行提示（1..9 / A..G / . _ ?）。每行、每列与每个恰好n格的区域包含1..n各一次。原站5×5无区域规则请使用拉丁方；本入口必须提供区域图",
   (t) => {
     const { n, reg, givens } = parseSudokuRegions(t);
     const { solution } = solveRegionSudoku(n, reg, givens);
@@ -670,6 +712,7 @@ const opMrz = runOp(
 // =====================================================================================
 function parseMineGrid(main) {
   const rows = compactRows(main).map((r) => r.split(""));
+  if (rows.some(row => row.some(ch => !/^[0-8?._*Ff#Xx]$/.test(ch)))) throw new Error("扫雷格子仅接受0..8、? . _、* F 或 # X");
   if (rows.length < 2 || rows.length > 24) throw new Error("扫雷网格需 2..24 行");
   const C = rows[0] ? rows[0].length : 0;
   if (C < 2 || C > 24 || !rows.every((r) => r.length === C)) throw new Error("扫雷网格需行列一致，列数 2..24");
@@ -708,7 +751,7 @@ function mineDeduce(rows) {
         if (mine[idx]) m++;
         else if (!safe[idx]) unk.push(idx);
       }
-      if (m > cl.n) throw new Error(`线索 (${cl.r + 1},${cl.c + 1}) 周围地雷数 ${m} 已超过 ${cl.n}`);
+      if (m > cl.n || m + unk.length < cl.n) throw new Error(`线索 (${cl.r + 1},${cl.c + 1}) 的地雷数约束不可能满足`);
       if (m === cl.n) {
         for (const idx of unk) if (!safe[idx]) { safe[idx] = 1; changed = true; }
       } else if (m + unk.length === cl.n) {
@@ -778,9 +821,11 @@ function mineSolve(rows) {
       return;
     }
     if (bestScore === 0) {
-      for (let i = 0; i < N; i++) if (a[i] < 0 && !blocked[i]) a[i] = 0;
-      solutions++;
+      const free = [];
+      for (let i = 0; i < N; i++) if (a[i] < 0 && !blocked[i]) { free.push(i); a[i] = 0; }
+      solutions = Math.min(2, solutions + (free.length ? 2 : 1));
       if (!first) first = a.slice();
+      for (const i of free) a[i] = -1;
       undo(a, trail);
       return;
     }
@@ -799,12 +844,13 @@ function mineSolve(rows) {
 
 const opMinesweeper = runOp(
   "e3-minesweeper", CAT_GAME,
-  "扫雷 / Picture Sweep 求解",
-  "数字=周围 8 格地雷数。deduce 只做单格约束传播（安全/雷格）；solve 回溯求一个一致布雷并判断是否多解。输入每行数字 0-8 / ? 未知 / * F 已插旗 / # 墙。覆盖 Picture Sweep、Minesweeper 的数字线索核心",
+  "扫雷约束求解（Minesweeper）",
+  "数字=周围 8 格地雷数。deduce 只做单格约束传播（安全/雷格）；solve 回溯求一个一致布雷并判断是否多解。输入每行数字 0-8 / ? 未知 / * F 已插旗 / # 墙。只处理不含中心的扫雷约束；原站 Picture Sweep 属于含中心的 Fill-A-Pix",
   (t, p) => {
     const { main } = splitDoc(t);
     const rows = parseMineGrid(main);
-    const mode = String((p && p.mode) || "deduce");
+    const mode = p?.mode ?? "deduce";
+    if (!["deduce", "solve"].includes(mode)) throw new Error("扫雷模式需为 deduce 或 solve");
     if (mode === "solve") {
       const { R, C, solution, blocked, solutions } = mineSolve(rows);
       const out = [];
@@ -861,8 +907,8 @@ function hexNeighbors(R, C, r, c) {
 
 const opHexword = runOp(
   "e3-hexword", CAT_GAME,
-  "六边形词盘搜词（AlphaBetty / Alphamo）",
-  "六边形网格上沿 6 邻接、不可重复用格搜词；词表由 === 后提供（每行一词，不内置私有答案库）。偶数行不偏移、奇数行右移半格的平顶布局。覆盖 AlphaBetty、Alphamo 等六边形词盘的路径核心",
+  "六邻接错位词盘搜词",
+  "六边形网格上沿 6 邻接、不可重复用格搜词；词表由 === 后提供（每行一词，不内置私有答案库）。以0起始编号的偶数行不偏移、奇数行右移半格。它不等同于方格AlphaBetty或可重复字母的Alphamo",
   (t, p) => {
     const { main, tail } = splitDoc(t);
     const rows = hexRows(main);
@@ -963,13 +1009,15 @@ function crosswordSlots(rows) {
 
 const opCrossword = runOp(
   "e3-crossword", CAT_GAME,
-  "填字网格填充（Mots-Croisés / Codycross）",
-  "按网格（# 墙、. 空、字母提示）切出横向/纵向词槽，用 === 后的候选词表回溯填满；默认每词只用一次。覆盖填字/Codycross 的网格-词表核心；不内置线索答案库，线索需用户自行转成候选词",
+  "填字网格与候选词装填",
+  "按网格（# 墙、. 空、字母提示）切出横向/纵向词槽，用 === 后的候选词表回溯填满；默认每词只用一次。原站Mots-Croisés/Codycross是已知单词模式查词，与此全盘装填接口不同；不内置线索答案库",
   (t, p) => {
     const { main, tail } = splitDoc(t);
     const rows = parseCrosswordGrid(main);
     const words = requireWords(tail, "填字网格");
-    const allowReuse = String((p && p.reuse) || "no") === "yes";
+    const reuse = p?.reuse ?? "no";
+    if (!["no", "yes"].includes(reuse)) throw new Error("重复用词参数需为 no 或 yes");
+    const allowReuse = reuse === "yes";
     const R = rows.length, C = rows[0].length;
     const slots = crosswordSlots(rows);
     if (!slots.length) throw new Error("网格中没有长度 ≥2 的词槽");
@@ -1412,23 +1460,23 @@ const C = (cat, name, slug, status, opOrReason, note) => ({
 
 export const COVERAGE = [
   C("Jeux de Société", "Solveur Fling", "solveur-fling", "blocked", "专有弹球谜题，盘面/物理规则未公开；纯文本求解会伪造结果"),
-  C("Jeux sur Mobile", "Solveur AlphaBetty", "solveur-alphabetty", "implemented", "e3-hexword", "六边形路径词表核心；不内置游戏私有词库/计分"),
+  C("Jeux sur Mobile", "Solveur AlphaBetty", "solveur-alphabetty", "blocked", "原站为方格邻接、QU/通配与游戏计分；现用六邻接词盘不是该游戏规则"),
   C("Jeux sur Mobile", "Solveur de Codycross", "solveur-codycross", "mapped", "e3-crossword", "网格+候选词填充；不内置 Codycross 线索答案库"),
-  C("Jeux de Lettres", "Alphamo", "solveur-alphamo", "implemented", "e3-hexword", "六边形路径核心；不内置专有词盘/计分"),
+  C("Jeux de Lettres", "Alphamo", "solveur-alphamo", "blocked", "原站要求中心字母且允许字母复用；现用六邻接不复用路径不是该规则"),
   C("Jeux de Lettres", "Générateur d'Autogramme", "generateur-auto-description", "blocked", "自描述句是受约束自然语言不动点问题，dCode 的生成器/语料未公开；不硬编码答案冒充生成"),
   C("Jeux de Lettres", "Harry - Le Jeu", "harry-jeu", "blocked", "专有游戏规则/棋盘未公开，无法确定性复现"),
   C("Jeux de Lettres", "Solveur Figguess", "solveur-figguess", "blocked", "图片线索语义库缺失；需要图像理解/私有图库"),
   C("Jeux de Lettres", "Solveur de Mots-Croisés", "solveur-mots-croises", "mapped", "e3-crossword", "网格+词表填充；不内置填字线索答案库"),
   C("Jeux de Lettres", "Solveur de Mots Couplés", "solveur-mots-couples", "blocked", "专有配对词游戏规则未公开"),
-  C("Jeux de Lettres", "Solveur AlphaBetty", "solveur-alphabetty", "implemented", "e3-hexword", "同 Mobile 条目；六边形路径核心，词表自带"),
+  C("Jeux de Lettres", "Solveur AlphaBetty", "solveur-alphabetty", "blocked", "同 Mobile 条目：原站方格与额外规则未在六邻接工具中实现"),
   C("Jeux de Lettres", "Solveur de Codycross", "solveur-codycross", "mapped", "e3-crossword", "同 Mobile 条目；网格+候选词，无线索库"),
   C("Jeux de Nombres", "Générateur d'Autogramme", "generateur-auto-description", "blocked", "自描述句生成无公开确定性算法；不伪造"),
   C("Jeux de Nombres", "Solveur Fill-A-Pix", "solveur-fill-a-pix", "implemented", "e3-fillapix", "3×3 窗口数字线索回溯；支持含/不含中心格"),
-  C("Jeux de Nombres", "Solveur Picture Sweep", "solveur-picture-sweep", "mapped", "e3-minesweeper", "数字扫雷核心；不重建隐藏图片"),
-  C("Jeux de Nombres", "Solveur Sudoku 5x5", "solveur-sudoku-5x5", "implemented", "e3-sudoku-regions", "用户给 5×5 区域图，支持非标准宫格"),
+  C("Jeux de Nombres", "Solveur Picture Sweep", "solveur-picture-sweep", "mapped", "e3-fillapix", "含中心的3×3涂黑约束；使用Fill-A-Pix标准模式"),
+  C("Jeux de Nombres", "Solveur Sudoku 5x5", "solveur-sudoku-5x5", "mapped", "game-latin", "原页仅行列约束，无宫格；使用5阶拉丁方求解模式"),
   C("Jeux de Nombres", "Solveur Sudoku 7x7", "solveur-sudoku-7x7", "implemented", "e3-sudoku-regions", "用户给 7×7 区域图，支持非标准宫格"),
   C("Jeux de Nombres", "Solveur Sudoku NxN Irrégulier", "solveur-sudoku-irregulier", "implemented", "e3-sudoku-regions", "任意 N×N 区域图（2..16）"),
-  C("Jeux de Nombres", "Solveur Tectonic", "solveur-tectonic", "implemented", "e3-tectonic", "Suguru/Tectonic：区域唯一、8 邻域不重复、正交不连续"),
+  C("Jeux de Nombres", "Solveur Tectonic", "solveur-tectonic", "implemented", "e3-tectonic", "Suguru/Tectonic：区域唯一、8邻域不重复；非连续为显式额外模式"),
   C("Recherche de Mots", "Clé de Transposition", "cle-transposition", "implemented", "e3-keyrecover", "枚举列序 2..8，crib/词表/双字母评分"),
   C("Internet", "Enregistrements DNS", "enregistrements-dns", "blocked", "需 DNS 网络查询，违反纯前端零外发"),
   C("Télécommunication", "Géolocalisation d'un Numéro de Téléphone", "geolocalisation-numero-telephone", "blocked", "需运营商/号码段数据库或外部 API"),
@@ -1454,6 +1502,8 @@ export const COVERAGE = [
   C("Musique", "Partition/Portée de Musique", "partition-musique", "mapped", "e3-staff", "文本/ABC/ASCII 五线谱；不生成图形乐谱或字体"),
   { cat: "Jeux de Nombres", name: "Solveur de Kakuro", slug: "solveur-kakuro", url: "https://www.dcode.fr/solveur-kakuro", status: "implemented", op: "e3-kakuro", note: "此前仅映射到 game-kakuro 组合枚举；现实现整盘回溯求解", tag: "upgrade" },
 ];
+
+for (const op of OPS) { if (PUZZLE_EDUCATION[op.id]) op.education = PUZZLE_EDUCATION[op.id]; }
 
 // Operation semantic metadata declarations (v1, metadata only).
 const __opSemantics = Object.freeze({

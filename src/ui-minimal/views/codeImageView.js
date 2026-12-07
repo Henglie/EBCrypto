@@ -35,7 +35,9 @@ export async function renderCodeImageView(host) {
   host.replaceChildren(el("h1", null, L("编码图鉴 · 图形密码对照与本地识别", "Code Image Reference & Local Recognizer")), el("p", null, L("正在载入图鉴清单...", "Loading manifest...")));
 
   const manifest = await loadManifest();
-  const items = Array.isArray(manifest.items) ? manifest.items : (Array.isArray(manifest.charts) ? manifest.charts : []);
+  const items = Array.isArray(manifest.images)
+    ? manifest.images
+    : (Array.isArray(manifest.items) ? manifest.items : (Array.isArray(manifest.charts) ? manifest.charts : []));
   const cats = [...new Set(items.map((it) => it.category || it.cat || "other"))];
 
   let activeCat = "all";
@@ -70,33 +72,39 @@ export async function renderCodeImageView(host) {
       const c = it.category || it.cat || "other";
       if (activeCat !== "all" && c !== activeCat) return false;
       if (!q) return true;
-      const hay = [it.id, it.name, it.nameZh, it.nameEn, it.title, ...(it.aliases || it.aka || []), c].filter(Boolean).join(" ").toLowerCase();
+      const hay = [it.id, it.cn, it.en, it.name, it.nameZh, it.nameEn, it.title, ...(it.alias || it.aliases || it.aka || []), c].filter(Boolean).join(" ").toLowerCase();
       return hay.includes(q);
     });
     countOut.textContent = L(`匹配 ${filtered.length} / ${items.length} 张对照图`, `Showing ${filtered.length} / ${items.length} charts`);
     gridHost.replaceChildren(
       ...filtered.slice(0, 120).map((it) => {
-        const title = it.nameZh || it.name || it.title || it.id;
-        const imgPath = it.file || it.path || it.src || it.image;
-        const src = imgPath && !/^https?:|^public\//.test(imgPath) ? `public/codeimages/${imgPath}` : imgPath;
+        const title = it.cn || it.nameZh || it.name || it.en || it.title || it.id;
+        const rawFile = it.file || it.path || it.src || it.image || "";
+        const fullSrc = rawFile ? (/^https?:|^public\//.test(rawFile) ? rawFile : `public/${rawFile}`) : "";
+        const rawThumb = it.thumbnail || (it.id ? `codeimages/thumbs/${it.id}.webp` : "");
+        const thumbSrc = rawThumb ? (/^https?:|^public\//.test(rawThumb) ? rawThumb : `public/${rawThumb}`) : fullSrc;
+        const imgEl = thumbSrc
+          ? el("img", {
+              src: thumbSrc,
+              alt: title,
+              loading: "lazy",
+              class: "min-preview-img",
+              style: { maxHeight: "10rem", cursor: "pointer" },
+              onclick: () => openModal(title, (b) => {
+                b.append(
+                  el("img", { src: fullSrc || thumbSrc, alt: title, style: { maxWidth: "100%" } }),
+                  it.opId ? el("p", null, el("a", { href: "#/op/" + encodeURIComponent(it.opId) }, L("打开对应编解码算子 →", "Open Operation →"))) : null,
+                );
+              }),
+            })
+          : null;
+        if (imgEl && fullSrc && thumbSrc !== fullSrc) {
+          imgEl.addEventListener("error", () => { if (imgEl.dataset.fb) return; imgEl.dataset.fb = "1"; imgEl.src = fullSrc; });
+        }
         return el("article", { class: "min-card" },
           el("h3", null, title),
           el("small", null, `${it.category || it.cat || ""}${it.opId ? ` · ${it.opId}` : ""}`),
-          src
-            ? el("img", {
-                src,
-                alt: title,
-                loading: "lazy",
-                class: "min-preview-img",
-                style: { maxHeight: "10rem", cursor: "pointer" },
-                onclick: () => openModal(title, (b) => {
-                  b.append(
-                    el("img", { src, alt: title, style: { maxWidth: "100%" } }),
-                    it.opId ? el("p", null, el("a", { href: "#/op/" + encodeURIComponent(it.opId) }, L("打开对应编解码算子 →", "Open Operation →"))) : null,
-                  );
-                }),
-              })
-            : null,
+          imgEl,
           it.opId ? el("div", null, el("a", { href: "#/op/" + encodeURIComponent(it.opId) }, L("打开算子", "Open Op"))) : null,
         );
       }),

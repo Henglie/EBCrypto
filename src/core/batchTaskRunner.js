@@ -1,5 +1,6 @@
 import { taskFailure, taskLimits, taskDataSize, taskResultJson } from './batchTaskContract.js';
 import { inputError } from './inputContract.js';
+import { productWarnings } from './productStatus.js';
 
 let nextJob = 0;
 const defaultWorker = () => {
@@ -20,6 +21,8 @@ function resultSize(result, task) {
     bytes += result.bytes.byteLength;
   }
   if (Object.prototype.hasOwnProperty.call(result, 'json')) bytes += taskResultJson(result.json).bytes;
+  const warnings = productWarnings(result);
+  if (warnings.length) bytes += taskResultJson(warnings).bytes;
   for (const file of result.files) {
     if (!file || typeof file.name !== 'string' || typeof file.mime !== 'string' || !(file.bytes instanceof Uint8Array) || file.size !== file.bytes.byteLength) throw inputError('RESULT_PROTOCOL', 'Invalid worker artifact');
     bytes += file.size;

@@ -1,5 +1,306 @@
 // Original-image identities and explicit legacy text adapters. No runtime UI dependency.
 export default [
+{
+  "version": 1,
+  "opId": "dcode-extras-2026-10/d1-tictactoe",
+  "source": {
+    "title": "Tic-Tac-Toe cipher",
+    "url": "https://www.dcode.fr/chiffre-tic-tac-toe",
+    "captured": "2026-12-07",
+    "attribution": "Original images: dCode.fr · CC-BY (version unspecified); files retained unchanged."
+  },
+  "serializedRepresentation": "space-delimited-legacy-tokens",
+  "legacyWarning": "原图对应格位边框与叉/圈标记；#、X、O加编号仅是兼容文本载体，不是原始图形。未使用的第27格不作为空格自动推断。",
+  "legacyWarningEn": "Source images show cell boundaries with blank/cross/circle markers. Numbered #/X/O tokens are a compatible text carrier, not the original glyphs. The unused 27th cell is not assumed to represent a space.",
+  "symbols": [
+    {
+      "id": "char(65)",
+      "letter": "A",
+      "token": "#1",
+      "src": "public/codeimages/source-symbols/tic-tac-toe/char-65.png",
+      "width": 40,
+      "height": 40,
+      "sha256": "508ab545b1dfbee9a8f1cc22f08afd7aae51b9941091d2f6ba4b385a72f9d4ee",
+      "sourceUrl": "https://www.dcode.fr/tools/tic-tac-toe/images/char(65).png",
+      "disabled": false
+    },
+    {
+      "id": "char(66)",
+      "letter": "B",
+      "token": "#2",
+      "src": "public/codeimages/source-symbols/tic-tac-toe/char-66.png",
+      "width": 40,
+      "height": 40,
+      "sha256": "059a09042a3520f4f7ec7c7047422dbc1be810e4ccf926b13f46a5356c0364b4",
+      "sourceUrl": "https://www.dcode.fr/tools/tic-tac-toe/images/char(66).png",
+      "disabled": false
+    },
+    {
+      "id": "char(67)",
+      "letter": "C",
+      "token": "#3",
+      "src": "public/codeimages/source-symbols/tic-tac-toe/char-67.png",
+      "width": 40,
+      "height": 40,
+      "sha256": "f4c3551c357c12ebc6bace1583c2f2cf8ac1a5258b6d4ce34ce86e5c4da11838",
+      "sourceUrl": "https://www.dcode.fr/tools/tic-tac-toe/images/char(67).png",
+      "disabled": false
+    },
+    {
+      "id": "char(68)",
+      "letter": "D",
+      "token": "#4",
+      "src": "public/codeimages/source-symbols/tic-tac-toe/char-68.png",
+      "width": 40,
+      "height": 40,
+      "sha256": "e842776428b11732fc48787a0fed3c09bab8027e640cfdde497858ab503e1bce",
+      "sourceUrl": "https://www.dcode.fr/tools/tic-tac-toe/images/char(68).png",
+      "disabled": false
+    },
+    {
+      "id": "char(69)",
+      "letter": "E",
+      "token": "#5",
+      "src": "public/codeimages/source-symbols/tic-tac-toe/char-69.png",
+      "width": 40,
+      "height": 40,
+      "sha256": "43e4916a72a28d86ff6e82878725bb47619cb0d5fb52332b93a4ddb2fbb05e65",
+      "sourceUrl": "https://www.dcode.fr/tools/tic-tac-toe/images/char(69).png",
+      "disabled": false
+    },
+    {
+      "id": "char(70)",
+      "letter": "F",
+      "token": "#6",
+      "src": "public/codeimages/source-symbols/tic-tac-toe/char-70.png",
+      "width": 40,
+      "height": 40,
+      "sha256": "ca4ab7e0efa3bb30389cddbd300839db5fba13c5e00e5cb2867423663f033a26",
+      "sourceUrl": "https://www.dcode.fr/tools/tic-tac-toe/images/char(70).png",
+      "disabled": false
+    },
+    {
+      "id": "char(71)",
+      "letter": "G",
+      "token": "#7",
+      "src": "public/codeimages/source-symbols/tic-tac-toe/char-71.png",
+      "width": 40,
+      "height": 40,
+      "sha256": "ce14dfbb0fe39be0c9d863df663f0251514edd1143af7961e71ba0e4b2d72d7a",
+      "sourceUrl": "https://www.dcode.fr/tools/tic-tac-toe/images/char(71).png",
+      "disabled": false
+    },
+    {
+      "id": "char(72)",
+      "letter": "H",
+      "token": "#8",
+      "src": "public/codeimages/source-symbols/tic-tac-toe/char-72.png",
+      "width": 40,
+      "height": 40,
+      "sha256": "ce98a88318eba0c46fa8bd85d4edf85caa1359e978d920b60c977c1d299bec24",
+      "sourceUrl": "https://www.dcode.fr/tools/tic-tac-toe/images/char(72).png",
+      "disabled": false
+    },
+    {
+      "id": "char(73)",
+      "letter": "I",
+      "token": "#9",
+      "src": "public/codeimages/source-symbols/tic-tac-toe/char-73.png",
+      "width": 40,
+      "height": 40,
+      "sha256": "220d1e8c9ee7d553d65a0f1d07ae07413974b6eafe69e38f6e808d12f0336f4d",
+      "sourceUrl": "https://www.dcode.fr/tools/tic-tac-toe/images/char(73).png",
+      "disabled": false
+    },
+    {
+      "id": "char(74)",
+      "letter": "J",
+      "token": "X1",
+      "src": "public/codeimages/source-symbols/tic-tac-toe/char-74.png",
+      "width": 40,
+      "height": 40,
+      "sha256": "ffdab0911f9724b3fb25e405d6d0cb6f9450d1dbb87b67f9d8bb469d1f4adaef",
+      "sourceUrl": "https://www.dcode.fr/tools/tic-tac-toe/images/char(74).png",
+      "disabled": false
+    },
+    {
+      "id": "char(75)",
+      "letter": "K",
+      "token": "X2",
+      "src": "public/codeimages/source-symbols/tic-tac-toe/char-75.png",
+      "width": 40,
+      "height": 40,
+      "sha256": "3c030e49fa562572b4c0c8f239aa11ba27f5a189309f3c54f538d1e3d1c1f04b",
+      "sourceUrl": "https://www.dcode.fr/tools/tic-tac-toe/images/char(75).png",
+      "disabled": false
+    },
+    {
+      "id": "char(76)",
+      "letter": "L",
+      "token": "X3",
+      "src": "public/codeimages/source-symbols/tic-tac-toe/char-76.png",
+      "width": 40,
+      "height": 40,
+      "sha256": "0bd21cb5b70317cf710d2e78bf7a19b4f52140b61b915e5393ecb98d2e551df8",
+      "sourceUrl": "https://www.dcode.fr/tools/tic-tac-toe/images/char(76).png",
+      "disabled": false
+    },
+    {
+      "id": "char(77)",
+      "letter": "M",
+      "token": "X4",
+      "src": "public/codeimages/source-symbols/tic-tac-toe/char-77.png",
+      "width": 40,
+      "height": 40,
+      "sha256": "8bed4b4501221b188cb0f3a6661d2b1ddb9bcbfb77b3d999f76502918a729264",
+      "sourceUrl": "https://www.dcode.fr/tools/tic-tac-toe/images/char(77).png",
+      "disabled": false
+    },
+    {
+      "id": "char(78)",
+      "letter": "N",
+      "token": "X5",
+      "src": "public/codeimages/source-symbols/tic-tac-toe/char-78.png",
+      "width": 40,
+      "height": 40,
+      "sha256": "c241ae9a4ab16afcd56381dc67409d8aa4b1f1f13a15788573fd12455db1e6f4",
+      "sourceUrl": "https://www.dcode.fr/tools/tic-tac-toe/images/char(78).png",
+      "disabled": false
+    },
+    {
+      "id": "char(79)",
+      "letter": "O",
+      "token": "X6",
+      "src": "public/codeimages/source-symbols/tic-tac-toe/char-79.png",
+      "width": 40,
+      "height": 40,
+      "sha256": "dad353ae0235f9b21563d75ee6101aee99ed399511b55074e5c4b029f0cde346",
+      "sourceUrl": "https://www.dcode.fr/tools/tic-tac-toe/images/char(79).png",
+      "disabled": false
+    },
+    {
+      "id": "char(80)",
+      "letter": "P",
+      "token": "X7",
+      "src": "public/codeimages/source-symbols/tic-tac-toe/char-80.png",
+      "width": 40,
+      "height": 40,
+      "sha256": "d7562f0bfe65947691e537fa793234109282f5cb54659437c639d3299be8a3a4",
+      "sourceUrl": "https://www.dcode.fr/tools/tic-tac-toe/images/char(80).png",
+      "disabled": false
+    },
+    {
+      "id": "char(81)",
+      "letter": "Q",
+      "token": "X8",
+      "src": "public/codeimages/source-symbols/tic-tac-toe/char-81.png",
+      "width": 40,
+      "height": 40,
+      "sha256": "8f9f3a4d1de5733c85c8b199bde84687386a273080e15f7644814cf66aac8455",
+      "sourceUrl": "https://www.dcode.fr/tools/tic-tac-toe/images/char(81).png",
+      "disabled": false
+    },
+    {
+      "id": "char(82)",
+      "letter": "R",
+      "token": "X9",
+      "src": "public/codeimages/source-symbols/tic-tac-toe/char-82.png",
+      "width": 40,
+      "height": 40,
+      "sha256": "769db150d37b1f8a39ac87ee11245c14e84f3a9d30091ebce952b7c5edd22be7",
+      "sourceUrl": "https://www.dcode.fr/tools/tic-tac-toe/images/char(82).png",
+      "disabled": false
+    },
+    {
+      "id": "char(83)",
+      "letter": "S",
+      "token": "O1",
+      "src": "public/codeimages/source-symbols/tic-tac-toe/char-83.png",
+      "width": 40,
+      "height": 40,
+      "sha256": "5248d4ea0751fa9cd58a7efba35e07385e466486d9703c4759273838e10a93ab",
+      "sourceUrl": "https://www.dcode.fr/tools/tic-tac-toe/images/char(83).png",
+      "disabled": false
+    },
+    {
+      "id": "char(84)",
+      "letter": "T",
+      "token": "O2",
+      "src": "public/codeimages/source-symbols/tic-tac-toe/char-84.png",
+      "width": 40,
+      "height": 40,
+      "sha256": "db7b7d745da669e96fbfcbc04a528165ffc8244fdb32f39140b4b887dcd056d1",
+      "sourceUrl": "https://www.dcode.fr/tools/tic-tac-toe/images/char(84).png",
+      "disabled": false
+    },
+    {
+      "id": "char(85)",
+      "letter": "U",
+      "token": "O3",
+      "src": "public/codeimages/source-symbols/tic-tac-toe/char-85.png",
+      "width": 40,
+      "height": 40,
+      "sha256": "fdd5098feba55dae673c2b77b73a889dd86c51746265936b061dc923259e50b0",
+      "sourceUrl": "https://www.dcode.fr/tools/tic-tac-toe/images/char(85).png",
+      "disabled": false
+    },
+    {
+      "id": "char(86)",
+      "letter": "V",
+      "token": "O4",
+      "src": "public/codeimages/source-symbols/tic-tac-toe/char-86.png",
+      "width": 40,
+      "height": 40,
+      "sha256": "1245473cdadfa0f8f650cdddc485cc462c28914284ab1187c2104c4aa644ef3d",
+      "sourceUrl": "https://www.dcode.fr/tools/tic-tac-toe/images/char(86).png",
+      "disabled": false
+    },
+    {
+      "id": "char(87)",
+      "letter": "W",
+      "token": "O5",
+      "src": "public/codeimages/source-symbols/tic-tac-toe/char-87.png",
+      "width": 40,
+      "height": 40,
+      "sha256": "ce7be3b84aa0c27bd8f95f42596fbf116b5556b7ad5726e63cac863173ee5b5c",
+      "sourceUrl": "https://www.dcode.fr/tools/tic-tac-toe/images/char(87).png",
+      "disabled": false
+    },
+    {
+      "id": "char(88)",
+      "letter": "X",
+      "token": "O6",
+      "src": "public/codeimages/source-symbols/tic-tac-toe/char-88.png",
+      "width": 40,
+      "height": 40,
+      "sha256": "17afc3fc44ecf67af4b06402ff2814b5b96888baf1e6a65f35ff164ff70d302e",
+      "sourceUrl": "https://www.dcode.fr/tools/tic-tac-toe/images/char(88).png",
+      "disabled": false
+    },
+    {
+      "id": "char(89)",
+      "letter": "Y",
+      "token": "O7",
+      "src": "public/codeimages/source-symbols/tic-tac-toe/char-89.png",
+      "width": 40,
+      "height": 40,
+      "sha256": "0c09f55ddc122604e82b841e9f440ad647efa60ca8d0f1d7f7cdd32a584526eb",
+      "sourceUrl": "https://www.dcode.fr/tools/tic-tac-toe/images/char(89).png",
+      "disabled": false
+    },
+    {
+      "id": "char(90)",
+      "letter": "Z",
+      "token": "O8",
+      "src": "public/codeimages/source-symbols/tic-tac-toe/char-90.png",
+      "width": 40,
+      "height": 40,
+      "sha256": "52b4ec349aff37cde78e4ef150f198012a43d826d864685c9c1fce1b28e1da79",
+      "sourceUrl": "https://www.dcode.fr/tools/tic-tac-toe/images/char(90).png",
+      "disabled": false
+    }
+  ]
+},
   {
     "version": 1,
     "opId": "scoutStick",

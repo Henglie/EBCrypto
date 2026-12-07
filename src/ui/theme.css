@@ -168,7 +168,7 @@ html[data-theme="light"] {
   --success: #256d47;
 
   --warning: #ff9800;
-  --on-warning: #ffffff;
+  --on-warning: #2b1700;
   --warning-text: #a34e00;
 
   --field-bg: var(--surface-1);
