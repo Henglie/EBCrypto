@@ -1,4 +1,4 @@
-self.__EBCTF_ASSET_REV = "65e890accb0093d0";
+self.__EBCTF_ASSET_REV = "c853088500202f21";
 self.__EBCTF_ASSETS = [
   "./",
   "./index.html",

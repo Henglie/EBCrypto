@@ -289,7 +289,7 @@ The list below follows the order of the "Authors & Contributors" section of the 
 - Tokeii: contributed the redesigned icon and downstream optimizations.
 - Jason: proposed adding cryptanalysis tools for Chinese cryptographic standards.
 - [星记 (starnotes-xj)](https://github.com/starnotes-xj): reported the hash length-extension parameter issue and proposed a fix ([#9](https://github.com/Henglie/EBCrypto/pull/9)).
-- [kevinfaustino80-oss](https://github.com/kevinfaustino80-oss): suggested adding the Hajimi Cipher and modern hand / multi-rotor cipher machines including LC4, Fialka M-125, and TSEC/KL-7 ([#10](https://github.com/Henglie/EBCrypto/issues/10), [#11](https://github.com/Henglie/EBCrypto/issues/11)).
+- [kevinfaustino80-oss](https://github.com/kevinfaustino80-oss): suggested adding Hajimi Cipher, LC4, Fialka M-125, and KL-7 ([#10](https://github.com/Henglie/EBCrypto/issues/10), [#11](https://github.com/Henglie/EBCrypto/issues/11)).
 
 ## Community
 

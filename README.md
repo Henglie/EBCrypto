@@ -416,7 +416,7 @@ AI 的联网出口只有可选的 `aiClient`，且必须用户自备 endpoint + 
 - Tokeii：贡献改版图标，项目下游优化作者。
 - Jason：提出增加国密攻击工具。
 - [星记 (starnotes-xj)](https://github.com/starnotes-xj)：反馈哈希长度扩展的长度参数问题并提交修正建议（[#9](https://github.com/Henglie/EBCrypto/pull/9)）。
-- [kevinfaustino80-oss](https://github.com/kevinfaustino80-oss)：提出增加哈基密文（哈基密语）及 LC4、紫罗兰 Fialka M-125、TSEC/KL-7 等现代手工与多转子密码机算法建议（[#10](https://github.com/Henglie/EBCrypto/issues/10)、[#11](https://github.com/Henglie/EBCrypto/issues/11)）。
+- [kevinfaustino80-oss](https://github.com/kevinfaustino80-oss)：提出增加哈基密文及 LC4、Fialka、KL-7 等手工与机械密码建议（[#10](https://github.com/Henglie/EBCrypto/issues/10)、[#11](https://github.com/Henglie/EBCrypto/issues/11)）。
 
 ## Community
 

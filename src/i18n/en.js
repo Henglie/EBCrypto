@@ -3879,7 +3879,7 @@ export default {
   "ui.about.contribTokeii": "Contributed the redesigned icon, model weight support, and downstream optimizations",
   "ui.about.contribJiangbei": "Provided massive token credits for project development",
   "ui.about.contribStarnotes": "Reported the hash length-extension parameter issue and proposed a fix",
-  "ui.about.contribKevin": "Suggested adding the Hajimi Cipher and modern hand / rotor cipher machines (LC4, Fialka M-125, KL-7)",
+  "ui.about.contribKevin": "Suggested adding Hajimi Cipher, LC4, Fialka M-125, and KL-7",
   "ui.offlinePack.pack.ocr.name": "OCR (Chinese & English)",
   "ui.offlinePack.degrade.ocr.fallback": "When uninstalled, OCR reports a clear error if local assets cannot be fetched; once installed, offline Chinese/English OCR works.",
   "ui.offlinePack.degrade.wasm.fallback": "Affected features show a missing-pack prompt with size and install action; pure JS operations and core UI remain unaffected.",

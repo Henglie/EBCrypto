@@ -3886,7 +3886,7 @@ export default {
   "ui.about.contribTokeii": "贡献改版图标，提供各类识别模型权重支持，项目下游优化作者",
   "ui.about.contribJiangbei": "提供海量词元用于项目开发",
   "ui.about.contribStarnotes": "反馈哈希长度扩展的长度参数问题并提交修正建议",
-  "ui.about.contribKevin": "提出增加哈基密文（哈基密语）及 LC4 / 紫罗兰 Fialka M-125 / KL-7 等手工与转子密码机算法建议",
+  "ui.about.contribKevin": "提出增加哈基密文及 LC4、Fialka、KL-7 等手工与机械密码建议",
   "ui.offlinePack.pack.ocr.name": "OCR 中英文识别",
   "ui.offlinePack.degrade.ocr.fallback": "未安装时首次 OCR 会尝试在线取本地资产失败则明确报错，不静默降级；安装后可离线识别中英文。",
   "ui.offlinePack.degrade.wasm.fallback": "打开对应功能时提示「该功能依赖的离线包未安装」，并给出包体积与安装入口；纯 JS 操作与首屏功能不受影响。",
