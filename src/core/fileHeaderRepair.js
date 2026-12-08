@@ -592,6 +592,28 @@ function fileHeaderRepairRun(input, p = {}) {
   return { text: lines.join("\n"), files: [{ name: outName, mime: "application/octet-stream", bytes: repaired }] };
 }
 
+function fileHeaderRepairOp(text, p = {}) {
+  const hasRaw = !!(p && p.rawBytes && p.rawBytes.length);
+  if (!hasRaw && !String(text ?? "").trim()) {
+    const r = fileHeaderRepairRun(text, p);
+    return { status: "error", error: { code: "EMPTY_INPUT", message: "未提供文件或字节输入" }, text: r.text };
+  }
+  const r = fileHeaderRepairRun(text, p);
+  const files = Array.isArray(r.files) ? r.files : [];
+  if (files.length > 0) {
+    return {
+      status: "ok",
+      text: r.text,
+      files,
+      json: { repaired: true, fileCount: files.length, outputName: files[0].name, byteLength: files[0].bytes.length },
+    };
+  }
+  if (String(r.text || "").includes("无法判定格式")) {
+    return { status: "error", error: { code: "UNKNOWN_FORMAT", message: "无法判定文件格式" }, text: r.text };
+  }
+  return { status: "ok", text: r.text, json: { repaired: false, fileCount: 0 } };
+}
+
 register({
   id: "fileHeaderRepair",
   metadataVersion: 1,
@@ -619,7 +641,16 @@ register({
     { key: "suffix", label: "产物后缀", type: "text", default: ".repaired" },
     { key: "maxMB", label: "处理上限（MB）", type: "number", default: 64 },
   ],
-  run: fileHeaderRepairRun,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "修复报告", format: "text", source: "text" },
+      { key: "repaired", label: "是否生成修复件", format: "text", source: "json", path: ["repaired"], optional: true },
+      { key: "outputName", label: "产物文件名", format: "text", source: "json", path: ["outputName"], optional: true },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
+  run: fileHeaderRepairOp,
   acceptsBytes: true,
 });
 

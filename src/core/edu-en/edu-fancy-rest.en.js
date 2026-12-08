@@ -5,8 +5,8 @@
  */
 export default {
   morse: {
-    what: "Morse code — represents letters and digits using dots (·) and dashes (−).",
-    principle: "International Morse code defines a unique dot/dash combination for every letter and digit. Letters are separated by spaces, and information travels as combinations of short signals (dots) and long signals (dashes).",
+    what: "International Morse code: developed from Samuel Morse and Alfred Vail's 1830s–1840s telegraph code (later standardized via Gerke 1848 and ITU), representing letters, digits, and punctuation with dots (`·`) and dashes (`−`).",
+    principle: "International Morse assigns shorter codes to frequent letters (`E=.`, `T=-`). Standard timing defines a dot as 1 unit, a dash as 3 units, intra-character gaps as 1 unit, letter gaps as 3 units (space), and word gaps as 7 units (`/`).\n\nDo not confuse International Morse with original 1844 American Morse (`americanMorse`, which uses long dashes and internal spaces) or Japanese kana Wabun Morse (`wabun`).",
     usage: "No parameters. Bidirectional encode/decode; direction is detected automatically from the input text.",
     examples: [{ in: "SOS", param: {}, out: "... --- ...", desc: "Morse for the distress signal SOS: three short, three long, three short." }],
     formulas: [{ tex: "\\text{Morse}(c) \\in \\{\\cdot, -\\}^{+}", caption: "Each character maps to a sequence of dots and dashes." }],
@@ -98,7 +98,7 @@ export default {
     what: "A1Z26 — converts letters to their position numbers (A=1, B=2, …, Z=26).",
     principle: "Uses each letter's position in the alphabet directly as the code, separated by spaces.",
     usage: "No parameters. Bidirectional encode/decode.",
-    examples: [{ in: "ABC", param: {}, out: "1 2 3", desc: "A=1, B=2, C=3." }],
+    examples: [{ in: "ABC", param: {}, out: "1 2 3", desc: "A=1, B=2, C=3.", run: { dir: "encode" } }],
     formulas: [{ tex: "E(c) = \\text{idx}(c) + 1", caption: "Letter index starting from 1." }],
     tips: ["The most basic letter encoding.", "Often serves as an intermediate step for other ciphers.", "Case handling must be agreed on."],
     aka: ["A1Z26", "字母序号编码", "a1z26", "A1Z26 cipher", "字母表位置", "letter number cipher", "字母编号", "A=1密码", "字母数字对应", "序号密码", "letter to number", "字母位置编码"]
@@ -158,8 +158,8 @@ export default {
     aka: ["嗷呜", "嗷呜啊", "兽语", "beast语", "阴阳怪气语", "yygq", "阴阳怪气", "阴阳怪气编码", "就这不会吧", "yygq编码", "阴阳语", "怪话编码", "网络梗编码", "口头禅二进制", "yin yang", "阴阳怪气密码"]
   },
   braille: {
-    what: "Braille encoding — 8-dot braille from the Unicode U+2800 block, with three mappings: auto / nabcc / raw.",
-    principle: "Characters map into the U+2800–U+28FF braille block according to the selected mapping: nabcc is standard Braille ASCII (A=⠁, letters uppercased); raw is the legacy scrambled dictionary (A=⡱, kept for old outputs); auto encodes with nabcc and detects both tables when decoding.",
+    what: "Braille encoding (invented by Louis Braille, 1824): converts text to and from Unicode Braille Patterns (`U+2800–U+28FF`) using standard Braille ASCII (`nabcc`) or legacy `raw` mappings.",
+    principle: "Standard literary Braille, devised by Louis Braille in France (1824–1829), uses a 6-dot cell in two vertical columns (dots `1, 2, 3` on the left; `4, 5, 6` on the right). Unicode `U+2800–U+28FF` adds bottom dots `7, 8` for 256 eight-dot patterns.\n\nIn this tool, `nabcc` uses standard 1-to-1 Braille ASCII (`A=⠁`, letters uppercased), `raw` preserves a legacy scrambled table (`A=⡱`), and `auto` encodes with `nabcc` while decoding both.\n\n**Representation note**: Literary Braille (such as UEB) uses prefix indicators like `⠼` (number sign) and `⠠` (capital sign) so `⠁` means `1` after `⠼`; `nabcc` here uses direct 1-to-1 cell mappings without prefix indicators.",
     usage: "params: mapping(auto/nabcc/raw, default auto). Bidirectional encode/decode.",
     examples: [
       { in: "AB", param: { mapping: "nabcc" }, out: "⠁⠃", desc: "Standard Braille ASCII: A=⠁ (dot 1), B=⠃ (dots 1-2)." },
@@ -277,8 +277,8 @@ export default {
     aka: ["上档键映射", "ShiftKey", "shiftKey", "上档键符号", "Shift键", "上档符号", "shift symbol", "数字符号切换", "键盘上档", "Shift映射", "上档字符", "shift key map"]
   },
   keyword9: {
-    what: "keyword9 — four-mode T9 keypad recognition.",
-    principle: "Recognizes T9 nine-key keypad input sequences, supporting four modes (multi-tap, word prediction, etc.).",
+    what: "Phone 9-key four-format codec supporting two-digit, repeated multi-tap, digit+slash/pipe, and letter+length notations.",
+    principle: "Following the standard telephone keypad (`2=ABC..9=WXYZ`), `decode` handles four unambiguous deterministic formats: two-digit (`21`), repeated multi-tap (`222`), digit+`\\|/` (`2\\`), and letter+length; `encode` supports the latter two. It does **not** perform dictionary-based T9 word prediction.",
     usage: "run one-way (T9 four modes).",
     examples: [{ in: "abc", param: {}, out: "T9九宫格模式识别", desc: "Recognizes the T9 keypad input mode corresponding to abc." }],
     formulas: [{ tex: "\\text{out} = \\text{T9}_\\text{mode}(\\text{input})", caption: "Four-mode T9 keypad recognition." }],
@@ -313,8 +313,8 @@ export default {
     aka: ["布局映射", "LayoutMap", "layoutMap", "键盘布局映射", "Dvorak", "Colemak", "德沃夏克布局", "键盘布局转换", "layout map", "布局重映射", "Dvorak Colemak", "键位布局转换"]
   },
   t9Phone: {
-    what: "T9 phone encoding — letters to key number + press position.",
-    principle: "a=21, b=22, c=23… each letter is encoded as two digits: the tens digit is the key number, the units digit is its press position on that key.",
+    what: "Phone 9-key keypad encoding supporting two-digit key+position (`twoDigit`, `a=21`) and ABC Multi-tap (`multitap`, `2=a, 22=b, 222=c`), distinct from dictionary-based predictive T9.",
+    principle: "Uses the standard telephone keypad (`2=ABC, 3=DEF, 4=GHI, 5=JKL, 6=MNO, 7=PQRS, 8=TUV, 9=WXYZ`):\n\n1. **`twoDigit`**: each letter becomes two digits `(key, press-index)` (`a=21, b=22, ..., z=94`, space=`00`).\n2. **`multitap` (ABC SMS mode)**: repeat a key $k$ times (`2=a, 22=b, 222=c`), space-separated, `0` for space.\n\n**Distinction**: True **T9 (Text on 9 keys)**, introduced by Tegic Communications in 1995, presses each key only **once** per letter (e.g., `DCODE -> 32633`) and relies on a dictionary to resolve collisions. This codec implements deterministic `twoDigit` and `multitap` modes.",
     usage: "params: mode(twoDigit=fixed two digits a=21…z=94 / multitap=2=a 22=b 222=c; default twoDigit). Bidirectional encode/decode.",
     examples: [{ in: "ABC", param: {}, out: "212223", desc: "A=21, B=22, C=23 (the 1st/2nd/3rd position on the 2 key)." }],
     formulas: [{ tex: "E(c) = 10 \\cdot \\text{key}(c) + \\text{pos}(c)", caption: "Key number ×10 + press position." }],

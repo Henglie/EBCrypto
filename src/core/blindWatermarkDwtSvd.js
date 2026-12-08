@@ -405,9 +405,9 @@ function bitsToBytes(bits) {
   }
   return new Uint8Array(out);
 }
-/** 载荷 bit 流 = 32 bit 大端长度（字节数）+ UTF-8 字节。 */
+/** 载荷 bit 流 = 32 bit 大端长度（字节数）+ UTF-8/原始字节。 */
 export function buildPayloadBits(text) {
-  const data = new TextEncoder().encode(text);
+  const data = text instanceof Uint8Array ? text : new TextEncoder().encode(text);
   const len = data.length;
   return bytesToBits(new Uint8Array([(len >>> 24) & 0xff, (len >>> 16) & 0xff, (len >>> 8) & 0xff, len & 0xff]))
     .concat(bytesToBits(data));
@@ -686,24 +686,52 @@ function imageDataToPNG(img) {
   return rgbaToDataURL(new Uint8Array(img.data.buffer, img.data.byteOffset, img.data.length), img.width, img.height);
 }
 
-function inputBytes(text, p) {
-  if (p && p.rawBytes && p.rawBytes.length) {
-    return p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes);
+function textToBytes(s) {
+  const str = String(s == null ? "" : s);
+  const t = str.trim();
+  if (!t) return new Uint8Array(0);
+  if (/^data:/i.test(t)) return b64ToBytes(t);
+  const hex = t.replace(/\s+/g, "");
+  if (/^[0-9a-fA-F]+$/.test(hex) && hex.length % 2 === 0 && hex.length >= 8) {
+    const out = new Uint8Array(hex.length >> 1);
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+    return out;
   }
-  const s = String(text == null ? "" : text);
-  const t = s.trim();
-  if (/^data:/i.test(t) || /^[A-Za-z0-9+/=\s]{16,}$/.test(t)) {
+  if (/^[A-Za-z0-9+/=\s]{16,}$/.test(t)) {
     const b = b64ToBytes(t);
     if (b.length) return b;
   }
-  return dataURLToBytes(s);
+  return dataURLToBytes(str);
 }
 
-/** 图片模式：取参数栏粘贴的水印图（base64/dataURL），与「图像差异对比」同约定。 */
+function inputBytes(text, p) {
+  if (p && p.fields && p.fields.carrier) {
+    const slot = p.fields.carrier;
+    if (slot.kind === "bytes") {
+      return slot.value instanceof Uint8Array ? slot.value : new Uint8Array(slot.value);
+    }
+    return textToBytes(slot.value);
+  }
+  if (p && p.rawBytes && p.rawBytes.length) {
+    return p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes);
+  }
+  return textToBytes(text);
+}
+
+/** 图片模式：优先取 fields.wmImage（支持 bytes/text），回退参数栏 p.wmImage（base64/dataURL/hex）。 */
 async function wmImageData(p) {
+  if (p && p.fields && Object.prototype.hasOwnProperty.call(p.fields, "wmImage")) {
+    const slot = p.fields.wmImage;
+    if (slot.kind === "bytes") {
+      const u8 = slot.value instanceof Uint8Array ? slot.value : new Uint8Array(slot.value);
+      return u8.length ? bytesToImageData(u8) : null;
+    }
+    const bytes = textToBytes(slot.value);
+    return bytes.length ? bytesToImageData(bytes) : null;
+  }
   const src = p && p.wmImage != null ? String(p.wmImage).trim() : "";
   if (!src) return null;
-  const bytes = b64ToBytes(src);
+  const bytes = textToBytes(src);
   if (!bytes.length) return null;
   return bytesToImageData(bytes);
 }
@@ -732,14 +760,27 @@ async function dwtSvdEncodeOp(text, p = {}) {
     if (pw > 0) bits = shuffleSeq(bits, pw);
     return imageDataToPNG(dwtSvdEmbed(img, bits, p));
   }
-  const msg = p && p.message != null ? String(p.message) : "";
-  if (!msg) throw new Error("请在「水印文本」参数中填入要嵌入的内容");
+  let msg;
+  if (p && p.fields && Object.prototype.hasOwnProperty.call(p.fields, "message")) {
+    const slot = p.fields.message;
+    msg = slot.kind === "bytes"
+      ? (slot.value instanceof Uint8Array ? slot.value : new Uint8Array(slot.value))
+      : String(slot.value ?? "");
+  } else {
+    msg = p && p.message != null ? String(p.message) : "";
+  }
+  if (msg instanceof Uint8Array ? msg.length === 0 : !msg) {
+    throw new Error("请在「水印文本」参数中填入要嵌入的内容");
+  }
   let bits = buildPayloadBits(msg);
   if (pw > 0) bits = shuffleSeq(bits, pw);
   return imageDataToPNG(dwtSvdEmbed(img, bits, p));
 }
 
 async function dwtSvdDecodeOp(text, p = {}) {
+  if (p && p.fields && (Object.prototype.hasOwnProperty.call(p.fields, "message") || Object.prototype.hasOwnProperty.call(p.fields, "wmImage"))) {
+    throw new Error("DWT-DCT-SVD 盲水印解码方向不接受水印文字或水印图字段");
+  }
   const img = await bytesToImageData(inputBytes(text, p));
   const pw = pwWmOf(p);
   if (isImgMode(p)) {
@@ -787,12 +828,18 @@ register({
     "真盲水印（只需含水印的单图即可提取）：Haar 一级小波低频子带 → 4×4 块 DCT → 奇异值量化嵌入，" +
     "password_img 决定块内置换、password_wm 决定水印序列洗牌，按 wmBits 做循环冗余 + 3 通道平均。" +
     "文本模式嵌入/提取文本；图片模式嵌入一张水印图（宽×高即提取 key），提取方向还原出水印图。",
+  fieldsMode: "slots",
+  fields: [
+    { key: "carrier", label: "载体图像", labelKey: "ui.field.carrierImage", accepts: ["bytes", "text"], fileImport: "image", required: true, directions: ["encode", "decode"] },
+    { key: "message", label: "水印文本（文本模式）", labelKey: "ui.field.hiddenMessage", mirrorParam: "message", accepts: ["text", "bytes"], fileImport: "text", required: false, allowEmpty: true, directions: ["encode"] },
+    { key: "wmImage", label: "水印图（图片模式）", mirrorParam: "wmImage", accepts: ["bytes", "text"], fileImport: "image", required: false, allowEmpty: true, directions: ["encode"] },
+  ],
   params: [
     { key: "mode", label: "水印类型", type: "select", default: "text",
       options: [{ value: "text", label: "文本" }, { value: "img", label: "图片" }] },
-    { key: "message", label: "水印文本（文本模式）", type: "text", default: "",
+    { key: "message", uiHidden: true, label: "水印文本（文本模式）", type: "text", default: "",
       placeholder: "嵌入方向要写进图片的文本" },
-    { key: "wmImage", label: "水印图（图片模式·嵌入用，可直接选图/拖图）", type: "image", default: "",
+    { key: "wmImage", uiHidden: true, label: "水印图（图片模式·嵌入用，可直接选图/拖图）", type: "image", default: "",
       placeholder: "把水印图的 base64/dataURL 粘到这里；拖入的是载体图" },
     { key: "wmShape", label: "水印图宽×高（图片模式·提取用）", type: "text", default: "",
       placeholder: "如 64x64；支持 x / * / , / × 四种分隔符（与上游工具一致）" },

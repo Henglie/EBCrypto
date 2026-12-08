@@ -86,14 +86,34 @@ function b64ToBytes(s) {
   return out;
 }
 
-function carrierBytesOf(text, p) {
-  if (p && p.rawBytes && p.rawBytes.length) return p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes);
+function textToCarrierBytes(text) {
   const t = String(text == null ? "" : text).trim();
-  if (t.toLowerCase().startsWith("data:") || (t.length >= 16 && Array.prototype.every.call(t, isB64Char))) {
+  if (!t) return new Uint8Array(0);
+  if (t.toLowerCase().startsWith("data:")) {
+    const b = b64ToBytes(t);
+    if (b.length) return b;
+  }
+  const hex = t.replace(RE_WS, "");
+  if (/^[0-9a-fA-F]+$/.test(hex) && hex.length % 2 === 0 && hex.length >= 8) {
+    const hb = new Uint8Array(hex.length >> 1);
+    for (let i = 0; i < hb.length; i++) hb[i] = parseInt(hex.substr(i * 2, 2), 16);
+    if (carrierExt(hb)) return hb;
+  }
+  if (t.length >= 16 && Array.prototype.every.call(t, isB64Char)) {
     const b = b64ToBytes(t);
     if (b.length) return b;
   }
   return new Uint8Array(0);
+}
+
+function carrierBytesOf(text, p) {
+  if (p && p.fields && p.fields.carrier) {
+    const slot = p.fields.carrier;
+    if (slot.kind === "bytes") return slot.value instanceof Uint8Array ? slot.value : new Uint8Array(slot.value);
+    return textToCarrierBytes(slot.value);
+  }
+  if (p && p.rawBytes && p.rawBytes.length) return p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes);
+  return textToCarrierBytes(text);
 }
 
 function utf8Bytes(s) { return new TextEncoder().encode(String(s == null ? "" : s)); }
@@ -118,9 +138,19 @@ async function shEncode(text, p = {}) {
   if (!carrier.length) throw new Error("缺少载体：请拖入/选择 JPEG 图片或 WAV 音频，或粘贴其 base64/dataURL");
   const ext = carrierExt(carrier);
   if (!ext) throw new Error("载体魔数不被支持：steghide 支持 JPEG（FF D8）与 WAV（RIFF）");
-  const msg = String(p.message == null ? "" : p.message);
-  if (!msg.length) throw new Error("载荷为空：请填写要嵌入的消息");
-  const payload = utf8Bytes(msg);
+  let payload, isBytesPayload = false;
+  if (p && p.fields && Object.prototype.hasOwnProperty.call(p.fields, "message")) {
+    const slot = p.fields.message;
+    if (slot.kind === "bytes") {
+      payload = slot.value instanceof Uint8Array ? slot.value : new Uint8Array(slot.value);
+      isBytesPayload = true;
+    } else {
+      payload = utf8Bytes(slot.value);
+    }
+  } else {
+    payload = utf8Bytes(p.message);
+  }
+  if (!payload.length) throw new Error("载荷为空：请填写要嵌入的消息");
   const key = String(p.key == null ? "" : p.key);
   let r;
   try {
@@ -128,12 +158,15 @@ async function shEncode(text, p = {}) {
   } catch (e) { throw new Error(friendlyJobError(e)); }
   const name = "steghide_out." + ext;
   return {
-    text: "已嵌入 " + payload.length + " 字节载荷（UTF-8）到 " + ext.toUpperCase() + " 载体。\n载荷经口令派生加密，但无独立认证标签（无 MAC）：取出字节不等于口令已认证。\n日志：" + (r.log.slice(-2).join(" / ") || "（无）"),
+    text: "已嵌入 " + payload.length + " 字节载荷（" + (isBytesPayload ? "二进制" : "UTF-8") + "）到 " + ext.toUpperCase() + " 载体。\n载荷经口令派生加密，但无独立认证标签（无 MAC）：取出字节不等于口令已认证。\n日志：" + (r.log.slice(-2).join(" / ") || "（无）"),
     files: [{ name, mime: EXT_MIME[ext] || "application/octet-stream", bytes: r.bytes }],
   };
 }
 
 async function shDecode(text, p = {}) {
+  if (p && p.fields && Object.prototype.hasOwnProperty.call(p.fields, "message")) {
+    throw new Error("steghide 解码方向不接受隐藏消息字段");
+  }
   const data = carrierBytesOf(text, p);
   if (!data.length) throw new Error("缺少输入：请拖入/选择 steghide 产物文件，或粘贴其 base64/dataURL");
   const ext = carrierExt(data);
@@ -166,6 +199,11 @@ register({
     "取出字节不等于口令已认证。引擎为本地 WASM（单线程）。",
   acceptsBytes: true,
   textTransit: true,
+  fieldsMode: "slots",
+  fields: [
+    { key: "carrier", label: "载体文件（JPEG / WAV）", accepts: ["bytes", "text"], fileImport: "bytes", required: true, directions: ["encode", "decode"] },
+    { key: "message", label: "隐藏消息", labelKey: "ui.field.hiddenMessage", mirrorParam: "message", accepts: ["text", "bytes"], fileImport: "text", required: true, directions: ["encode"] },
+  ],
   aka: [
     "steghide", "steghide 0.5.1", "steghide隐写", "JPEG隐写 steghide", "WAV隐写",
     "音频隐写 steghide", "steghide extract", "steghide解密", "图种隐写 steghide",
@@ -173,7 +211,7 @@ register({
   ],
   params: [
     { sensitive: true, key: "key", label: "口令（encode/decode 两侧须一致）", type: "password", default: "", placeholder: "空串按未设口令处理" },
-    { key: "message", label: "要嵌入的消息（encode 用）", type: "text", default: "", placeholder: "如 flag{...}（按 UTF-8 编码为字节）" },
+    { key: "message", uiHidden: true, label: "要嵌入的消息（encode 用）", type: "text", default: "", placeholder: "如 flag{...}（按 UTF-8 编码为字节）" },
   ],
   encode: shEncode,
   decode: shDecode,

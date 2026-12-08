@@ -20,6 +20,7 @@ import {
   decodeUtf8Lossless,
   bytesToEscapedText,
 } from "./bytesIo.js";
+import { inputError } from "./inputContract.js";
 
 const te = new TextEncoder();
 const MAX_INPUT_BYTES = 1024 * 1024;
@@ -773,11 +774,19 @@ export function keystreamMultiCrib(opts = {}) {
   };
 }
 
+function slotBytesOrText(slot) {
+  if (slot == null) return null;
+  if (typeof slot === "string") return slot;
+  if (slot.kind === "bytes") return slot.value instanceof Uint8Array ? slot.value : new Uint8Array(slot.value);
+  return slot.value;
+}
+
 // ============================================================
 // op 1: cbcMacForge
 // ============================================================
 register({
   id: "cbcMacForge",
+  ioPresentation: {"version":1,"output":{"run":{"owner":"operation","defaultView":"text","parameter":"outEnc"}}},
   metadataVersion: 1,
   actionKind: "attack",
   actionVerbs: { run: "attack" },
@@ -788,6 +797,15 @@ register({
   io: "text",
   autoRun: false,
   acceptsBytes: true,
+  fieldsMode: "slots",
+  fields: [
+    { key: "msgA", label: "已知消息 A", accepts: ["text", "bytes"], fileImport: "text", required: true, allowEmpty: true, rows: 2, placeholder: "已知 MAC(A) 对应的原始消息 A" },
+    { key: "msgB", label: "目标消息 B", accepts: ["text", "bytes"], fileImport: "text", mirrorParam: "msgB", required: true, allowEmpty: false, rows: 2, placeholder: "待拼接目标消息 B（例如转账/权限指令）" },
+  ],
+  inputToFields: (text, params = {}) => ({
+    msgA: String(text ?? ""),
+    msgB: params && params.msgB != null ? String(params.msgB) : "",
+  }),
   params: [
     {
       key: "cipher",
@@ -820,7 +838,7 @@ register({
       { value: "utf8", label: "UTF-8" }, { value: "hex", label: "Hex" }, { value: "base64", label: "Base64" },
     ] },
     { key: "macA", label: "已知 MAC(A)（Hex / Base64；填测试密钥可留空自动算）", type: "text", default: "", placeholder: "16B (32 hex) 或 8B (16 hex)" },
-    { key: "msgB", label: "目标消息 B", type: "textarea", rows: 2, default: "", placeholder: "待拼接目标消息 B（例如转账/权限指令）" },
+    { key: "msgB", uiHidden: true, label: "目标消息 B", type: "textarea", rows: 2, default: "", placeholder: "待拼接目标消息 B（例如转账/权限指令）" },
     { key: "msgBEnc", label: "消息 B 编码", type: "select", default: "utf8", options: [
       { value: "utf8", label: "UTF-8" }, { value: "hex", label: "Hex" }, { value: "base64", label: "Base64" },
     ] },
@@ -838,22 +856,35 @@ register({
   ],
   run(text, params = {}) {
     const raw = rawBytesOrNull(params, text);
-    const msgA = raw || String(text ?? "");
-    const msgB = params.msgB;
-    if (!raw && !String(text ?? "").length && params.padding === "none") {
+    const fields = params && Object.prototype.hasOwnProperty.call(params, "fields") && params.fields != null ? params.fields : null;
+    const msgASlot = fields ? slotBytesOrText(fields.msgA) : null;
+    const msgBSlot = fields ? slotBytesOrText(fields.msgB) : null;
+    if (msgASlot != null && (raw || String(text ?? "") !== "")) {
+      throw inputError("INPUT_CONFLICT", "Field msgA and the primary input cannot both be supplied");
+    }
+    if (msgBSlot != null && params.msgB != null && String(params.msgB) !== ""
+      && !(fields.msgB && fields.msgB.kind === "text" && fields.msgB.value === String(params.msgB))
+      && !(typeof fields.msgB === "string" && fields.msgB === String(params.msgB))) {
+      throw inputError("INPUT_CONFLICT", "Field msgB and parameter msgB cannot both be supplied");
+    }
+    const msgA = msgASlot != null ? msgASlot : (raw || String(text ?? ""));
+    const msgB = msgBSlot != null ? msgBSlot : params.msgB;
+    const msgAIsBytes = msgA instanceof Uint8Array;
+    const msgBIsBytes = msgB instanceof Uint8Array;
+    if ((msgAIsBytes ? msgA.length === 0 : !String(msgA).length) && params.padding === "none") {
       throw new Error("请输入消息 A（NoPadding 模式下不可为空）");
     }
-    if (msgB == null || String(msgB) === "") {
+    if (msgB == null || (msgBIsBytes ? msgB.length === 0 : String(msgB) === "")) {
       throw new Error("请输入目标消息 B");
     }
     const res = forgeCbcMac({
       cipher: params.cipher || "AES-128",
       padding: params.padding || "pkcs7",
       msgA,
-      msgAEnc: raw ? "utf8" : (params.msgAEnc || "utf8"),
+      msgAEnc: msgAIsBytes ? "utf8" : (params.msgAEnc || "utf8"),
       macA: params.macA,
       msgB,
-      msgBEnc: params.msgBEnc || "utf8",
+      msgBEnc: msgBIsBytes ? "utf8" : (params.msgBEnc || "utf8"),
       macB: params.macB,
       macEnc: params.macEnc || "auto",
       testKey: params.testKey,
@@ -901,6 +932,7 @@ register({
 // ============================================================
 register({
   id: "keystreamReuse",
+  ioPresentation: {"version":1,"output":{"run":{"owner":"operation","defaultView":"text","parameter":"outEnc"}}},
   metadataVersion: 1,
   actionKind: "attack",
   actionVerbs: { run: "recover" },
@@ -912,6 +944,21 @@ register({
   io: "text",
   autoRun: false,
   acceptsBytes: true,
+  fieldsMode: "slots",
+  fields: [
+    { key: "ct1", label: "已知密文 ct1", accepts: ["text", "bytes"], fileImport: "text", mirrorParam: "ct1", required: false, allowEmpty: true, rows: 2 },
+    { key: "ct2", label: "目标密文 ct2", accepts: ["text", "bytes"], fileImport: "text", mirrorParam: "ct2", required: false, allowEmpty: true, rows: 2 },
+  ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "分析报告", format: "text", source: "text" },
+      { key: "keystreamHex", label: "密钥流 (Hex)", format: "text", source: "json", path: ["keystreamHex"], optional: true },
+      { key: "resultHex", label: "结果 (Hex)", format: "text", source: "json", path: ["resultHex"], optional: true },
+      { key: "outputBytes", label: "输出字节", format: "bytes", source: "bytes", optional: true },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
   params: [
     {
       key: "mode",
@@ -924,9 +971,9 @@ register({
         { value: "multi_crib", label: "多密文 Crib 同步传播 (multi_crib)" },
       ],
     },
-    { key: "ct1", label: "已知密文 ct1（tamper 留空可取主输入）", type: "textarea", rows: 2, default: "", placeholder: "Hex / Base64" },
+    { key: "ct1", uiHidden: true, label: "已知密文 ct1（tamper 留空可取主输入）", type: "textarea", rows: 2, default: "", placeholder: "Hex / Base64" },
     { key: "pt1", label: "已知明文 pt1", type: "textarea", rows: 2, default: "", placeholder: "与 ct1 对应的已知明文" },
-    { key: "ct2", label: "目标密文 ct2（recover_decrypt 留空取主输入；tamper 可空）", type: "textarea", rows: 2, default: "", placeholder: "Hex / Base64" },
+    { key: "ct2", uiHidden: true, label: "目标密文 ct2（recover_decrypt 留空取主输入；tamper 可空）", type: "textarea", rows: 2, default: "", placeholder: "Hex / Base64" },
     { key: "targetPt", label: "目标替换明文 targetPt（tamper 用）", type: "textarea", rows: 2, default: "", placeholder: "希望解密后得到的目标片段" },
     { key: "ctEnc", label: "密文编码", type: "select", default: "auto", options: [
       { value: "auto", label: "自动（Hex / Base64）" }, { value: "hex", label: "Hex" }, { value: "base64", label: "Base64" },
@@ -951,14 +998,23 @@ register({
     const raw = rawBytesOrNull(params, text);
     const ctEnc = params.ctEnc || "auto";
     const ptEnc = params.ptEnc || "utf8";
+    const ct1Slot = slotBytesOrText(params.fields && params.fields.ct1);
+    const ct2Slot = slotBytesOrText(params.fields && params.fields.ct2);
+    const ct1Val = ct1Slot != null ? ct1Slot : params.ct1;
+    const ct2ParamVal = ct2Slot != null ? ct2Slot : params.ct2;
 
     if (mode === "recover_decrypt") {
-      const ct2Input = (params.ct2 && String(params.ct2).trim()) ? params.ct2 : (raw || text);
+      if (ct2Slot != null && (raw || String(text ?? "") !== "")) {
+        throw new Error("INPUT_CONFLICT: Field ct2 and the primary input cannot both be supplied");
+      }
+      const ct2Input = (ct2ParamVal && (ct2ParamVal instanceof Uint8Array ? ct2ParamVal.length > 0 : String(ct2ParamVal).trim()))
+        ? ct2ParamVal
+        : (raw || text);
       const res = keystreamRecoverDecrypt({
-        ct1: params.ct1,
+        ct1: ct1Val,
         pt1: params.pt1,
         ct2: ct2Input,
-        ctEnc: (!params.ct2 && raw) ? "auto" : ctEnc,
+        ctEnc: (!ct2ParamVal && raw) ? "auto" : ctEnc,
         ptEnc,
         ct1Offset: params.ct1Offset ?? 0,
         pt1Offset: params.pt1Offset ?? 0,
@@ -967,28 +1023,36 @@ register({
       });
       const u8 = decodeUtf8Lossless(res.pt2);
       const readable = u8.ok ? u8.text : bytesToEscapedText(res.pt2);
+      const keystreamHex = bytesToHex(res.keystream);
+      const resultHex = bytesToHex(res.pt2);
       const report = [
         "=== 密钥流复用解密 (recover_decrypt) ===",
         `offsets: ct1=${res.ct1Offset}, pt1=${res.pt1Offset}, ct2=${res.ct2Offset}, ks=${res.ksOffset}`,
         `covered=${res.coveredBytes}/${res.ct2Len}B, partial=${res.partial}`,
-        `Keystream Hex: ${bytesToHex(res.keystream)}`,
-        `Plaintext2 Hex: ${bytesToHex(res.pt2)}`,
+        `Keystream Hex: ${keystreamHex}`,
+        `Plaintext2 Hex: ${resultHex}`,
         `${u8.ok ? "UTF-8" : "Escaped"}: ${readable}`,
       ].join("\n");
       return {
+        status: "ok",
         text: report,
+        bytes: res.pt2,
         files: [{ name: "keystream-recovered.bin", mime: "application/octet-stream", bytes: res.pt2 }],
+        json: { mode, keystreamHex, resultHex, coveredBytes: res.coveredBytes, ct2Len: res.ct2Len, partial: res.partial },
       };
     }
 
     if (mode === "tamper") {
-      const ct1Input = (params.ct1 && String(params.ct1).trim()) ? params.ct1 : (raw || text);
+      if (ct1Slot != null && (raw || String(text ?? "") !== "")) {
+        throw new Error("INPUT_CONFLICT: Field ct1 and the primary input cannot both be supplied");
+      }
+      const ct1Input = (ct1Val && (ct1Val instanceof Uint8Array ? ct1Val.length > 0 : String(ct1Val).trim())) ? ct1Val : (raw || text);
       const res = keystreamTamper({
         ct1: ct1Input,
         pt1: params.pt1,
         targetPt: params.targetPt,
-        ct2: params.ct2,
-        ctEnc: (!params.ct1 && raw) ? "auto" : ctEnc,
+        ct2: ct2ParamVal,
+        ctEnc: (!ct1Val && raw) ? "auto" : ctEnc,
         ptEnc,
         ct1Offset: params.ct1Offset ?? 0,
         pt1Offset: params.pt1Offset ?? 0,
@@ -997,23 +1061,31 @@ register({
       });
       const outEnc = params.outEnc || "hex";
       const encoded = outEnc === "base64" ? bytesToB64(res.forgedCiphertext) : bytesToHex(res.forgedCiphertext);
+      const keystreamHex = bytesToHex(res.keystreamSlice);
+      const resultHex = bytesToHex(res.forgedCiphertext);
       const report = [
         "=== 密钥流位翻转篡改构造 (tamper) ===",
         `target=${res.targetIsCt2 ? "ct2" : "ct1"}, offset=${res.writeOffset}, len=${res.modifiedLength}B`,
-        `Keystream Slice Hex: ${bytesToHex(res.keystreamSlice)}`,
+        `Keystream Slice Hex: ${keystreamHex}`,
         `Forged (${outEnc}): ${encoded}`,
-        `Forged Hex: ${bytesToHex(res.forgedCiphertext)}`,
+        `Forged Hex: ${resultHex}`,
         "前提：同 key+IV 且未验证 MAC/AEAD（无认证流模式才可直接篡改）。",
       ].join("\n");
       return {
+        status: "ok",
         text: report,
+        bytes: res.forgedCiphertext,
         files: [{ name: "keystream-tampered.bin", mime: "application/octet-stream", bytes: res.forgedCiphertext }],
+        json: { mode, keystreamHex, resultHex, writeOffset: res.writeOffset, modifiedLength: res.modifiedLength },
       };
     }
 
     if (mode === "multi_crib") {
+      const multiCiphers = (ct1Slot != null && ct2Slot != null)
+        ? [ct1Slot instanceof Uint8Array ? bytesToHex(ct1Slot) : ct1Slot, ct2Slot instanceof Uint8Array ? bytesToHex(ct2Slot) : ct2Slot].join("\n")
+        : (ct1Slot != null ? (ct1Slot instanceof Uint8Array ? bytesToHex(ct1Slot) : ct1Slot) : text);
       const res = keystreamMultiCrib({
-        ciphers: text,
+        ciphers: multiCiphers,
         crib: params.crib,
         cribLine: params.cribLine ?? 0,
         cribOffset: params.cribOffset ?? 0,
@@ -1022,10 +1094,11 @@ register({
         ptEnc,
       });
       if (!res.multiRule) {
+        const ksHex = bytesToHex(res.keystreamSegment);
         const lines = [
           "=== 多密文同密钥流 Crib 同步传播 (multi_crib) ===",
           `anchor: line #${res.cribLine}, offset=${res.cribOffset}, len=${res.cribLen}B`,
-          `Keystream[${res.cribOffset}..${res.cribOffset + res.cribLen}): ${bytesToHex(res.keystreamSegment)}`,
+          `Keystream[${res.cribOffset}..${res.cribOffset + res.cribLen}): ${ksHex}`,
           "",
           "Line | Len  | Cov  | Printable | ASCII                | Hex",
           "-----+------+------+-----------+----------------------+--------------------------------",
@@ -1036,7 +1109,11 @@ register({
             `#${String(r.line).padEnd(3)} | ${String(r.byteLen).padStart(4)} | ${String(r.coveredLen).padStart(4)} | ${pct.padEnd(9)} | ${r.ascii.padEnd(20)} | ${r.hex}`,
           );
         }
-        return lines.join("\n");
+        return {
+          status: "ok",
+          text: lines.join("\n"),
+          json: { mode, keystreamHex: ksHex, rows: res.rows },
+        };
       }
 
       const lines = [
@@ -1059,7 +1136,11 @@ register({
         const pct = `${Math.round(r.printableRatio * 100)}%`;
         lines.push(`#${r.line} [${r.coveredLen}/${r.byteLen}B, printable=${pct}]: ${r.ascii}`);
       }
-      return lines.join("\n");
+      return {
+        status: "ok",
+        text: lines.join("\n"),
+        json: { mode, keystreamHex: res.keystreamMaskedHex, totalCovered: res.totalCovered, maxLen: res.maxLen, conflicts: res.conflicts, rows: res.rows },
+      };
     }
 
     throw new Error(`不支持的 keystreamReuse 模式: ${mode}`);

@@ -4,6 +4,7 @@ import { withLimitContext } from './limitGuard.js';
 import { legacyInvocation, inputError } from './inputContract.js';
 import { BATCH_TASK_OPS, normalizeTask, normalizeTaskResult, taskLimits } from './batchTaskContract.js';
 import { isProtectedSmOp, ensureSmModuleReady } from './smModuleGate.js';
+import { ensureFileBatchOfficial } from './fileBatchOfficial.js';
 
 /** Called only by a batch-owned execution host, never the shared workbench worker. */
 export async function executeBatchTask(request, options = {}) {
@@ -11,13 +12,9 @@ export async function executeBatchTask(request, options = {}) {
   if (!rollout.includes(request?.opId)) throw inputError('TASK_UNSUPPORTED', 'Operation is outside the current batch rollout');
   let op = getOp(request.opId);
   if (!op || op.__stub) {
-    if (request.opId === "dcode-extras-2026-10/game-lexicon" || request.opId === "dcode-extras-2026-10/lex-ladder") {
-      const module = request.opId.endsWith("/game-lexicon")
-        ? await import("../../addons/dcode-extras-2026-10/ops/games.js")
-        : await import("../../addons/dcode-extras-2026-10/ops/lexicon2.js");
-      if (module.loadLexicon) await module.loadLexicon();
-      const descriptor = module.OPS.find(entry => entry.id === request.opId);
-      if (descriptor) op = descriptor;
+    if (String(request.opId).startsWith('dcode-extras-2026-10/')) {
+      await ensureFileBatchOfficial(request.opId);
+      op = getOp(request.opId);
     }
     const file = OP_FILE_MAP[request.opId];
     if ((!op || op.__stub) && !file) throw inputError('TASK_MODULE', 'Missing operation module');

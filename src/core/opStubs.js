@@ -11,14 +11,20 @@ import { seedStub } from "./registry.js";
 for (const s of CORE_OP_STUBS) {
   seedStub({
     id: s.id, cat: s.cat, name: s.name, family: s.family || undefined, familyLabel: s.familyLabel || undefined,
+    ...(s.availableDirections ? { availableDirections: s.availableDirections } : {}),
     ...(s.requiresBridge ? { requiresBridge: true } : {}),
+    ...(s.noAuto ? { noAuto: true } : {}),
+    ...(s.acceptsBytes ? { acceptsBytes: true } : {}),
+    ...(s.textTransit ? { textTransit: true } : {}),
+    ...(s.hasDetect ? { hasDetect: true } : {}),
+    ...(s.needsKey ? { needsKey: true } : {}),
     ...(s.fieldsMode ? { fieldsMode: s.fieldsMode } : {}),
     ...(s.fields ? { fields: s.fields } : {}),
     ...(s.inputEditor ? { inputEditor: s.inputEditor } : {}),
     ...(s.outputPorts ? { outputPorts: s.outputPorts } : {}),
     ...(s.cryptoTags ? { cryptoTags: s.cryptoTags } : {}),
-    ...(s.ioPresentation ? { ioPresentation:s.ioPresentation, acceptsBytes:s.acceptsBytes } : {}),
+    ...(s.ioPresentation ? { ioPresentation: s.ioPresentation } : {}),
     ...(s.operationMetadata || {}),
-    ...(s.operationMetadata || s.ioPresentation || s.outputPorts ? { availableDirections: s.availableDirections, params: s.actionParams || [] } : {}),
+    ...(s.operationMetadata || s.ioPresentation || s.outputPorts ? { params: s.actionParams || [] } : {}),
   });
 }

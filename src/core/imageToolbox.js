@@ -33,6 +33,7 @@
 import { register } from "./registry.js";
 import { decodePNG, dataURLToBytes, encodePNG, rgbaToDataURL } from "./stegoPixels.js";
 import { checkLimit, withLimit, isLimitError } from "./limitGuard.js";
+import { inputError } from "./inputContract.js";
 
 const IMAGE_PIXELS_SOFT = 16 * 1024 * 1024;
 const IMAGE_PIXELS_HARD = 64 * 1024 * 1024;
@@ -771,29 +772,73 @@ function _buildGif89a(frames, palette, delayCs, loop) {
 
 // ---- 输入收集：拖入真字节 + 主输入多图 + 参数追加图 ----
 // 主输入支持每行一张（dataURL 用正则整体摘出；裸 base64 按行合并后为一张）。
-function _collectImageRefs(text, p) {
+function _grabImageRefs(s) {
   const refs = [];
-  const grab = (s) => {
-    const str = String(s || "");
-    const re = /data:[^\s,]+;base64,[A-Za-z0-9+/=]+/g;
-    let m;
-    const restLines = [];
-    let last = 0;
-    while ((m = re.exec(str)) !== null) {
-      refs.push(m[0]);
-      // dataURL 之外的同段文本仍按行扫描（容忍混排）
-      str.slice(last, m.index).split(/\r?\n/).forEach((l) => restLines.push(l));
-      last = m.index + m[0].length;
-    }
-    str.slice(last).split(/\r?\n/).forEach((l) => restLines.push(l));
-    for (const line of restLines) {
-      const bare = line.replace(/[\s,]+/g, "");
-      if (bare.length >= 16 && /^[A-Za-z0-9+/=]+$/.test(bare)) refs.push(bare);
-    }
-  };
-  grab(text);
-  grab(p.extraImages);
+  const str = String(s || "");
+  const re = /data:[^\s,]+;base64,[A-Za-z0-9+/=]+/g;
+  let m;
+  const restLines = [];
+  let last = 0;
+  while ((m = re.exec(str)) !== null) {
+    refs.push(m[0]);
+    // dataURL 之外的同段文本仍按行扫描（容忍混排）
+    str.slice(last, m.index).split(/\r?\n/).forEach((l) => restLines.push(l));
+    last = m.index + m[0].length;
+  }
+  str.slice(last).split(/\r?\n/).forEach((l) => restLines.push(l));
+  for (const line of restLines) {
+    const bare = line.replace(/[\s,]+/g, "");
+    if (bare.length >= 16 && /^[A-Za-z0-9+/=]+$/.test(bare)) refs.push(bare);
+  }
   return refs;
+}
+
+function _collectImageRefs(text, p) {
+  return [..._grabImageRefs(text), ..._grabImageRefs(p && p.extraImages)];
+}
+
+function _isWebpBytes(b) {
+  return !!b && b.length >= 12
+    && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46
+    && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x50 && b[11] === 0x56;
+}
+
+function _isImageBytes(b) {
+  return !!(_sniffDims(b) || _isWebpBytes(b));
+}
+
+function _isHexMirrorOfBytes(text, bytes) {
+  if (!bytes || !bytes.length || typeof text !== "string") return false;
+  const s = text.trim();
+  if (s.length !== bytes.length * 2 || !/^[0-9a-fA-F]+$/.test(s)) return false;
+  for (let i = 0; i < bytes.length; i++) {
+    if (parseInt(s.slice(i * 2, i * 2 + 2), 16) !== bytes[i]) return false;
+  }
+  return true;
+}
+
+function _sourcesFromExtraSlot(slot, lineMode = false) {
+  if (slot == null) return [];
+  const parseText = (str) => lineMode
+    ? String(str || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean).map((ref) => ({ kind: "ref", ref }))
+    : _grabImageRefs(str).map((ref) => ({ kind: "ref", ref }));
+  if (typeof slot === "string") return parseText(slot);
+  if (slot.kind === "text") return parseText(slot.value);
+  if (slot.kind === "bytes") {
+    const b = slot.value instanceof Uint8Array ? new Uint8Array(slot.value) : new Uint8Array(slot.value);
+    if (!b.length) return [];
+    if (_isImageBytes(b)) return [{ kind: "bytes", bytes: b }];
+    return parseText(new TextDecoder("utf-8", { fatal: false }).decode(b));
+  }
+  throw inputError("INPUT_FIELD_ADAPTER", "Field extraImages must contain text or bytes");
+}
+
+function _checkExtraConflict(eSlot, p) {
+  if (p && p.extraImages != null && String(p.extraImages) !== ""
+    && !(eSlot && eSlot.kind === "text" && eSlot.value === String(p.extraImages))
+    && !(typeof eSlot === "string" && eSlot === String(p.extraImages))) {
+    throw inputError("INPUT_CONFLICT", "Field extraImages and parameter extraImages cannot both be supplied");
+  }
 }
 
 async function gifComposeOp(text, p = {}) {
@@ -811,20 +856,45 @@ async function gifComposeOp(text, p = {}) {
     parseInt(pcM[1].slice(2, 4), 16),
     parseInt(pcM[1].slice(4, 6), 16),
   ];
-  // 收集帧：拖入真字节优先为第一帧，其后主输入/追加参数按序
-  const frames = [];
-  const refs = _collectImageRefs(text, p);
-  const imageCount = (p && p.rawBytes && p.rawBytes.length ? 1 : 0) + refs.length;
-  let limitParams = p;
-  if (p && p.rawBytes && p.rawBytes.length) {
-    try {
-      frames.push(await _toolDecodeImage(null, p, "gifCompose"));
-    } catch (e) {
-      if (isLimitError(e)) throw e;
-      const m1 = String((e && e.message) || "无法解码").replace(/^gifCompose：/, "");
-      throw new Error("gifCompose：第 1 张（拖入文件）解码失败——" + m1);
+  // 收集帧：slots 模式优先读取 fields.carrier + fields.extraImages；旧调用保留 rawBytes + text + extraImages 顺序
+  const fields = p && Object.prototype.hasOwnProperty.call(p, "fields") && p.fields != null ? p.fields : null;
+  const hasCarrierSlot = !!(fields && Object.prototype.hasOwnProperty.call(fields, "carrier"));
+  const hasExtraSlot = !!(fields && Object.prototype.hasOwnProperty.call(fields, "extraImages"));
+  const sources = [];
+  if (hasCarrierSlot) {
+    const cSlot = fields.carrier;
+    if (cSlot && cSlot.kind === "bytes") {
+      const cb = cSlot.value instanceof Uint8Array ? new Uint8Array(cSlot.value) : new Uint8Array(cSlot.value);
+      if (text != null && String(text) !== "" && !_isHexMirrorOfBytes(text, cb)) {
+        throw inputError("INPUT_CONFLICT", "Field carrier and the primary input cannot both be supplied");
+      }
+      if (cb.length) sources.push({ kind: "bytes", bytes: cb, fromCarrierBytes: true });
+    } else if (cSlot != null) {
+      const cv = typeof cSlot === "string" ? cSlot : String(cSlot.value ?? "");
+      if (text != null && String(text) !== "" && String(text) !== cv) {
+        throw inputError("INPUT_CONFLICT", "Field carrier and the primary input cannot both be supplied");
+      }
+      for (const ref of _grabImageRefs(cv)) sources.push({ kind: "ref", ref });
     }
+  } else if (p && p.rawBytes && p.rawBytes.length) {
+    const rb = new Uint8Array(p.rawBytes);
+    sources.push({ kind: "bytes", bytes: rb, fromCarrierBytes: true });
+    if (!_isHexMirrorOfBytes(text, rb)) {
+      for (const ref of _grabImageRefs(text)) sources.push({ kind: "ref", ref });
+    }
+  } else {
+    for (const ref of _grabImageRefs(text)) sources.push({ kind: "ref", ref });
   }
+  if (hasExtraSlot) {
+    _checkExtraConflict(fields.extraImages, p);
+    sources.push(..._sourcesFromExtraSlot(fields.extraImages, false));
+  } else {
+    for (const ref of _grabImageRefs(p && p.extraImages)) sources.push({ kind: "ref", ref });
+  }
+
+  const frames = [];
+  const imageCount = sources.length;
+  let limitParams = p;
   // 首帧尺寸即合成画布尺寸：解码其余帧前先按总像素预算确认，避免先解码大量帧再拒绝。
   const checkEarlyTotal = () => {
     if (!frames.length || imageCount < 2) return;
@@ -832,16 +902,19 @@ async function gifComposeOp(text, p = {}) {
     limitParams = _checkGifTotalPixels(fw * fh * imageCount,
       `gifCompose 总像素 ${fw}×${fh}×${imageCount}`, limitParams);
   };
-  checkEarlyTotal();
-  for (let i = 0; i < refs.length; i++) {
+  for (let i = 0; i < sources.length; i++) {
+    const src = sources[i];
     let decoded;
     try {
-      const bytes = dataURLToBytes(refs[i]);
+      const bytes = src.kind === "bytes" ? src.bytes : dataURLToBytes(src.ref);
       decoded = await _toolDecodeImageBytes(bytes, "gifCompose", limitParams);
     } catch (e) {
       if (isLimitError(e)) throw e;
-      const m2 = String((e && e.message) || "不是有效图片").replace(/^gifCompose：/, "");
-      throw new Error("gifCompose：第 " + (frames.length + 1) + " 张图片解码失败——" + m2);
+      const msg = String((e && e.message) || (src.kind === "bytes" ? "无法解码" : "不是有效图片")).replace(/^gifCompose：/, "");
+      if (frames.length === 0 && src.fromCarrierBytes) {
+        throw new Error("gifCompose：第 1 张（拖入文件）解码失败——" + msg);
+      }
+      throw new Error("gifCompose：第 " + (frames.length + 1) + " 张图片解码失败——" + msg);
     }
     frames.push(decoded);
     if (frames.length === 1) checkEarlyTotal();
@@ -1059,6 +1132,15 @@ register({
   actionVerbs: {"run":"construct"},
   tags: ["domain:analysis","data:image"], cat: "image", name: "GIF 合成",
   desc: "多张图片合成 GIF89a：等尺寸化到首帧（scale=拉伸 / pad=等比居中铺填充色）+ 每帧延时 + 循环次数；自实现 LZW 压缩与 NETSCAPE2.0 循环扩展，中位切分法量化 ≤256 色。GIF 多帧提取的反向闭环，出题/回炉两用",
+  fieldsMode: "slots",
+  fields: [
+    { key: "carrier", label: "首帧图像（或每行一张 dataURL）", accepts: ["bytes", "text"], fileImport: "image", required: true, allowEmpty: false, rows: 3, placeholder: "拖入首帧图片，或粘贴 base64/dataURL（支持多行）" },
+    { key: "extraImages", label: "追加帧图像（每行一个 base64/dataURL 或图片）", accepts: ["text", "bytes"], fileImport: "text", mirrorParam: "extraImages", required: false, allowEmpty: true, rows: 3, placeholder: "每行一个 base64/dataURL，或上传文本/图片文件" },
+  ],
+  inputToFields: (text, params = {}) => ({
+    carrier: String(text ?? ""),
+    extraImages: params && params.extraImages != null ? String(params.extraImages) : "",
+  }),
   params: [
     { key: "delay", label: "每帧延时（毫秒，0-655350）", type: "number", default: 100 },
     { key: "loop", label: "循环次数（0=无限循环）", type: "number", default: 0 },
@@ -1070,7 +1152,7 @@ register({
       ],
     },
     { key: "padColor", label: "填充色 #RRGGBB（仅 pad 生效）", type: "text", default: "#ffffff" },
-    { key: "extraImages", label: "追加图片（每行一个 base64/dataURL，可与主输入混用）", type: "text", default: "" },
+    { key: "extraImages", uiHidden: true, label: "追加图片（每行一个 base64/dataURL，可与主输入混用）", type: "text", default: "" },
   ],
   acceptsBytes: true,
   run: (t, p) => gifComposeOp(t, p),
@@ -1089,11 +1171,31 @@ export {
 // split：N 列 × M 行网格精灵图 → 逐帧 PNG（files，全环境纯 JS）；
 // merge：多帧（主输入首帧 + extraImages 追加行）→ 每行列数拼网格精灵图，末行不满补透明。
 // 帧提取为行主序（第 1 行从左到右 → 第 2 行…，与引擎导出惯例一致）。
+async function _decodeSpriteCarrier(text, p, opName) {
+  const fields = p && Object.prototype.hasOwnProperty.call(p, "fields") && p.fields != null ? p.fields : null;
+  if (fields && Object.prototype.hasOwnProperty.call(fields, "carrier")) {
+    const cSlot = fields.carrier;
+    if (cSlot && cSlot.kind === "bytes") {
+      const cb = cSlot.value instanceof Uint8Array ? new Uint8Array(cSlot.value) : new Uint8Array(cSlot.value);
+      if (text != null && String(text) !== "" && !_isHexMirrorOfBytes(text, cb)) {
+        throw inputError("INPUT_CONFLICT", "Field carrier and the primary input cannot both be supplied");
+      }
+      return _toolDecodeImageBytes(cb, opName, p);
+    }
+    const cv = typeof cSlot === "string" ? cSlot : String(cSlot?.value ?? "");
+    if (text != null && String(text) !== "" && String(text) !== cv) {
+      throw inputError("INPUT_CONFLICT", "Field carrier and the primary input cannot both be supplied");
+    }
+    return _toolDecodeImage(cv, { ...p, rawBytes: null }, opName);
+  }
+  return _toolDecodeImage(text, p, opName);
+}
+
 async function spriteSheetOp(text, p = {}) {
   const OPN = "精灵图互转";
   const mode = (p && p.mode) || "split";
   if (mode === "split") {
-    const img = await _toolDecodeImage(text, p, OPN);
+    const img = await _decodeSpriteCarrier(text, p, OPN);
     const cols = _intInRange(OPN, p.cols, 1, 1024, "列数");
     const rows = _intInRange(OPN, p.rows, 1, 1024, "行数");
     if (img.width % cols !== 0) {
@@ -1124,16 +1226,35 @@ async function spriteSheetOp(text, p = {}) {
     };
   }
  // merge：多帧 → 网格精灵图
-  const frames = [await _toolDecodeImage(text, p, OPN)];
-  const extra = String((p && p.extraImages) || "").split("\n").map((s) => s.trim()).filter(Boolean);
-  for (const [i, line] of extra.entries()) {
-    let bytes;
-    try {
-      bytes = dataURLToBytes(line);
-    } catch (e) {
-      throw new Error(OPN + "：追加第 " + (i + 1) + " 行不是有效图片数据（每行一个 base64/dataURL）");
+  const frames = [await _decodeSpriteCarrier(text, p, OPN)];
+  const fields = p && Object.prototype.hasOwnProperty.call(p, "fields") && p.fields != null ? p.fields : null;
+  if (fields && Object.prototype.hasOwnProperty.call(fields, "extraImages")) {
+    _checkExtraConflict(fields.extraImages, p);
+    const extraSources = _sourcesFromExtraSlot(fields.extraImages, true);
+    for (const [i, src] of extraSources.entries()) {
+      let bytes;
+      if (src.kind === "bytes") {
+        bytes = src.bytes;
+      } else {
+        try {
+          bytes = dataURLToBytes(src.ref);
+        } catch (e) {
+          throw new Error(OPN + "：追加第 " + (i + 1) + " 行不是有效图片数据（每行一个 base64/dataURL）");
+        }
+      }
+      frames.push(await _toolDecodeImageBytes(bytes, OPN, p));
     }
-    frames.push(await _toolDecodeImageBytes(bytes, OPN, p));
+  } else {
+    const extra = String((p && p.extraImages) || "").split("\n").map((s) => s.trim()).filter(Boolean);
+    for (const [i, line] of extra.entries()) {
+      let bytes;
+      try {
+        bytes = dataURLToBytes(line);
+      } catch (e) {
+        throw new Error(OPN + "：追加第 " + (i + 1) + " 行不是有效图片数据（每行一个 base64/dataURL）");
+      }
+      frames.push(await _toolDecodeImageBytes(bytes, OPN, p));
+    }
   }
   const cols = _intInRange(OPN, p.cols, 1, 1024, "每行列数");
   const fw = frames[0].width, fh = frames[0].height;
@@ -1170,6 +1291,15 @@ register({
   actionModes: [{"when":{"mode":"merge"},"verbs":{"run":"construct"}}],
   tags: ["domain:analysis","data:image"], cat: "image", name: "精灵图互转",
   desc: "精灵图（等分网格）↔ 序列帧互转：拆帧把 N 列 × M 行网格图切成逐帧 PNG（行主序，frame_000 起）；合成把多帧（主输入首帧 + 追加行每行一个 dataURL）按每行列数拼网格，末行空位补透明。纯 JS PNG 全环境可用",
+  fieldsMode: "slots",
+  fields: [
+    { key: "carrier", label: "主图像（拆帧=精灵图；合成=首帧）", accepts: ["bytes", "text"], fileImport: "image", required: true, allowEmpty: false, rows: 3, placeholder: "拖入图片文件，或粘贴 base64/dataURL" },
+    { key: "extraImages", label: "追加帧（合成模式，每行一个 base64/dataURL 或图片）", accepts: ["text", "bytes"], fileImport: "text", mode: "merge", mirrorParam: "extraImages", required: false, allowEmpty: true, rows: 3, placeholder: "每行一个 base64/dataURL，或上传文本/图片文件" },
+  ],
+  inputToFields: (text, params = {}) => ({
+    carrier: String(text ?? ""),
+    extraImages: params && params.extraImages != null ? String(params.extraImages) : "",
+  }),
   params: [
     {
       key: "mode", label: "方向", type: "select", default: "split",
@@ -1180,7 +1310,7 @@ register({
     },
     { key: "cols", label: "列数（拆=网格列数；合=每行帧数）", type: "number", default: 4 },
     { key: "rows", label: "行数（仅拆帧生效）", type: "number", default: 1 },
-    { key: "extraImages", label: "追加帧（仅合成；每行一个 base64/dataURL）", type: "text", default: "" },
+    { key: "extraImages", uiHidden: true, label: "追加帧（仅合成；每行一个 base64/dataURL）", type: "text", default: "" },
   ],
   acceptsBytes: true,
   run: (t, p) => spriteSheetOp(t, p),

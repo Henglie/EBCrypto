@@ -92,6 +92,7 @@ function marineDecode(text, substitute) {
 
 register({
   id: "marineFlags",
+  inputEditor: { version: 1, kind: "symbol-keyboard" },
   metadataVersion: 1,
   actionKind: "codec",
   actionVerbs: {"encode":"encode","decode":"decode"},

@@ -758,22 +758,115 @@ const INPUT_ENC_PARAM = {
   ],
 };
 
+function wavHeaderOp(text, p) {
+  const bytes = inputToBytes(text, p);
+  if (bytes.length === 0) {
+    return { status: "error", error: { code: "EMPTY_INPUT", message: "输入为空" }, text: "（空输入）" };
+  }
+  const report = wavHeaderRun(text, p);
+  const w = parseWav(bytes);
+  if (!w.ok) {
+    return { status: "error", error: { code: "WAV_PARSE_ERROR", message: w.error || "非合法 WAV" }, text: report };
+  }
+  return {
+    status: "ok",
+    text: report,
+    json: {
+      sampleRate: w.fmt.sampleRate,
+      channels: w.fmt.channels,
+      bitsPerSample: w.fmt.bitsPerSample,
+      formatTag: w.fmt.formatTag,
+      chunks: w.chunks,
+    },
+  };
+}
+
+function audioLsbOp(text, p) {
+  const res = audioLsbRun(text, p);
+  if (typeof res === "string") {
+    const isErr = res.startsWith("（空输入）") || res.includes("\n错误:");
+    if (isErr) {
+      return { status: "error", error: { code: "AUDIO_LSB_ERROR", message: "音频 LSB 提取失败" }, text: res };
+    }
+    return { status: "ok", text: res, json: { byteLength: 0 } };
+  }
+  const b = res.files[0].bytes;
+  return {
+    status: "ok",
+    text: res.text,
+    files: res.files,
+    bytes: b,
+    json: { outputName: res.files[0].name, byteLength: b.length },
+  };
+}
+
+function audioLsbEmbedOp(text, p) {
+  let pp = p || {};
+  if (pp.fields && pp.fields.payload && pp.fields.payload.kind === "bytes") {
+    const pb = pp.fields.payload.value instanceof Uint8Array
+      ? pp.fields.payload.value
+      : new Uint8Array(pp.fields.payload.value);
+    pp = { ...pp, payload: bytesToHex(pb, pb.length), payloadEnc: "hex" };
+  }
+  const res = audioLsbEmbedRun(text, pp);
+  if (typeof res === "string") {
+    return { status: "error", error: { code: "AUDIO_LSB_EMBED_ERROR", message: res }, text: res };
+  }
+  const b = res.files[0].bytes;
+  return {
+    status: "ok",
+    text: res.text,
+    files: res.files,
+    bytes: b,
+    json: { outputName: res.files[0].name, byteLength: b.length },
+  };
+}
+
+function sstvIdentOp(text, p) {
+  const report = sstvIdentRun(text, p);
+  if (report.startsWith("（空输入）") || report.includes("\n错误:") || report.includes("错误:")) {
+    return { status: "error", error: { code: "SSTV_IDENT_ERROR", message: "SSTV 识别失败" }, text: report };
+  }
+  const mVis = report.match(/VIS = (\d+) \((0x[0-9a-f]+)\)/i);
+  const mMode = report.match(/识别模式: (.+)/);
+  return {
+    status: "ok",
+    text: report,
+    json: {
+      vis: mVis ? Number(mVis[1]) : null,
+      modeName: mMode ? mMode[1].trim() : null,
+    },
+  };
+}
+
 // ============================================================
 // 注册（全部 run 单向分析类）
 // ============================================================
 register({
   id: "wavHeader",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"operation","defaultView":"text","parameter":"inputEnc"}}},
   metadataVersion: 1,
   actionKind: "analyze",
   actionVerbs: {"run":"parse"},
   tags: ["domain:forensics","purpose:analysis","data:bytes"], cat: "audio", name: "WAV 头解析",
   desc: "解析 RIFF/WAVE 结构：遍历 chunk + fmt 块（采样率/位深/声道/格式码）+ data 块时长；输入 hex/base64/UTF-8 自动识别",
   params: [INPUT_ENC_PARAM],
-  run: wavHeaderRun,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "WAV 解析报告", format: "text", source: "text" },
+      { key: "sampleRate", label: "采样率", format: "text", source: "json", path: ["sampleRate"], optional: true },
+      { key: "channels", label: "声道数", format: "text", source: "json", path: ["channels"], optional: true },
+      { key: "bitsPerSample", label: "位深", format: "text", source: "json", path: ["bitsPerSample"], optional: true },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
+  run: wavHeaderOp,
   acceptsBytes: true,
 });
 register({
   id: "audioLsb",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"operation","defaultView":"text","parameter":"inputEnc"}}},
   metadataVersion: 1,
   actionKind: "transform",
   actionVerbs: {"run":"extract"},
@@ -789,20 +882,44 @@ register({
     ] },
     { key: "maxBytes", label: "最大提取字节", type: "number", default: 4096, placeholder: "1-1048576" },
   ],
-  run: audioLsbRun,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "output", label: "提取文本/转义序列", format: "text", source: "text" },
+      { key: "byteLength", label: "提取字节数", format: "text", source: "json", path: ["byteLength"], optional: true },
+      { key: "extractedBytes", label: "提取原字节", format: "bytes", source: "bytes", optional: true },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
+  run: audioLsbOp,
   acceptsBytes: true,
 });
 // 新增 op audioLsbEmbed 新 op：编码方向（出题）。通道/位数参数语义与 audioLsb 提取一一对应。
 register({
   id: "audioLsbEmbed",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"operation","defaultView":"text","parameter":"inputEnc"}}},
   metadataVersion: 1,
   actionKind: "transform",
   actionVerbs: {"run":"embed"},
   tags: ["domain:forensics","purpose:transformation","data:bytes"], cat: "stegoFile", name: "音频 LSB 嵌入（出题）",
   desc: "把载荷写进 WAV PCM 样本最低位（或每样本多位）生成隐写 WAV；位布局与 audioLsb 提取一一对应；输入非 WAV 时按原始 PCM 封装",
+  fieldsMode: "slots",
+  fields: [
+    { key: "carrier", label: "封面音频 (WAV/PCM)", accepts: ["bytes", "text"], fileImport: "bytes", required: true },
+    { key: "payload", label: "载荷数据", accepts: ["text", "bytes"], fileImport: "text", mirrorParam: "payload", required: false, allowEmpty: true },
+  ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "嵌入报告", format: "text", source: "text" },
+      { key: "byteLength", label: "产物字节数", format: "text", source: "json", path: ["byteLength"], optional: true },
+      { key: "wavBytes", label: "隐写 WAV 字节", format: "bytes", source: "bytes", optional: true },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
   params: [
     INPUT_ENC_PARAM,
-    { key: "payload", label: "载荷（待嵌入）", type: "text", default: "" },
+    { key: "payload", uiHidden: true, label: "载荷（待嵌入）", type: "text", default: "" },
     { key: "payloadEnc", label: "载荷编码", type: "select", default: "auto", options: [
       { value: "auto", label: "自动（hex/base64/UTF-8）" },
       { value: "hex", label: "Hex（二进制载荷）" },
@@ -822,11 +939,12 @@ register({
       { value: "24", label: "24 bit" }, { value: "32", label: "32 bit" },
     ] },
   ],
-  run: audioLsbEmbedRun,
+  run: audioLsbEmbedOp,
   acceptsBytes: true,
 });
 register({
   id: "sstvIdent",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"operation","defaultView":"text","parameter":"inputEnc"}}},
   metadataVersion: 1,
   actionKind: "identify",
   actionVerbs: {"run":"identify"},
@@ -834,7 +952,16 @@ register({
   family: "sstv", familyLabel: "identify",
   desc: "检测 1200Hz 起始同步脉冲 + VIS 码，标注可能的 SSTV 模式（Robot/Scottie/Martin/PD）；仅识别不解调图像",
   params: [INPUT_ENC_PARAM],
-  run: sstvIdentRun,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "识别报告", format: "text", source: "text" },
+      { key: "vis", label: "VIS 码", format: "text", source: "json", path: ["vis"], optional: true },
+      { key: "modeName", label: "识别模式", format: "text", source: "json", path: ["modeName"], optional: true },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
+  run: sstvIdentOp,
   acceptsBytes: true,
 });
 

@@ -208,7 +208,7 @@ class Handler(SimpleHTTPRequestHandler):
             raw_len = self.headers.get("Content-Length")
             if raw_len and raw_len.isdigit() and 0 < int(raw_len) <= 16384:
                 self.rfile.read(int(raw_len))
-            svc.mcp.start(not svc.no_mcp)
+            svc.restart_mcp()
             status = svc.mcp.status(cli_no_mcp=svc.no_mcp)
             status["restarted"] = True
             self._send_json_api(200, status)
@@ -232,12 +232,10 @@ class Handler(SimpleHTTPRequestHandler):
             self._send_json_api(400, {"ok": False, "error": "Invalid UTF-8 JSON body"})
             return
         try:
-            svc.mcp.write_config(payload)
+            svc.apply_mcp_config(payload)
         except (ValueError, OSError) as exc:
             self._send_json_api(400, {"ok": False, "error": str(exc)})
             return
-        if not svc.no_mcp:
-            svc.mcp.start(True)
         status = svc.mcp.status(cli_no_mcp=svc.no_mcp)
         status["saved"] = True
         status["applied"] = not svc.no_mcp
@@ -369,10 +367,81 @@ class Service:
         from runtime_services import McpService
         self.mcp = McpService(ROOT)
         self.no_mcp = no_mcp
+        self._mcp_lock = threading.Lock()
+        self._mcp_thread = None
+        self._mcp_stop_event = threading.Event()
+        self._mcp_gen = 0
+        self.panel_active = False
+
+    def _append_error(self, message):
+        if not message:
+            return
+        with self._mcp_lock:
+            self.last_error = " | ".join(filter(None, (self.last_error, message)))
+
+    def _start_mcp_async(self, enabled):
+        start_fn = self.mcp.start
+        with self._mcp_lock:
+            self._mcp_gen += 1
+            gen = self._mcp_gen
+            stop_ev = threading.Event()
+            self._mcp_stop_event = stop_ev
+        if not enabled:
+            start_fn(False)
+            return
+        if hasattr(self.mcp, "mark_starting"):
+            self.mcp.mark_starting(True)
+
+        def _worker():
+            if stop_ev.is_set():
+                return
+            mcp = start_fn(True)
+            with self._mcp_lock:
+                stale = stop_ev.is_set() or self._mcp_gen != gen
+            if stale or not isinstance(mcp, dict):
+                return
+            if mcp.get("state") == "ready":
+                if not self.panel_active:
+                    print("  MCP HTTP  %s（%s）" % (mcp["url"], "token" if mcp.get("tokenRequired") else "no token"), flush=True)
+            elif mcp.get("state") == "unavailable":
+                self._append_error(mcp.get("error", "MCP unavailable"))
+
+        worker = threading.Thread(target=_worker, name="mcp-start", daemon=True)
+        with self._mcp_lock:
+            if self._mcp_gen == gen and not stop_ev.is_set():
+                self._mcp_thread = worker
+                worker.start()
+
+    def restart_mcp(self):
+        with self._mcp_lock:
+            self._mcp_gen += 1
+            self._mcp_stop_event.set()
+            mcp_thread, self._mcp_thread = self._mcp_thread, None
+        result = self.mcp.start(not self.no_mcp)
+        if mcp_thread is not None and mcp_thread is not threading.current_thread():
+            mcp_thread.join(timeout=2)
+        return result
+
+    def apply_mcp_config(self, payload):
+        self.mcp.write_config(payload)
+        if not self.no_mcp:
+            with self._mcp_lock:
+                self._mcp_gen += 1
+                self._mcp_stop_event.set()
+                mcp_thread, self._mcp_thread = self._mcp_thread, None
+            self.mcp.start(True)
+            if mcp_thread is not None and mcp_thread is not threading.current_thread():
+                mcp_thread.join(timeout=2)
 
     # ---- 静态服务 ----
     def stop_static(self):
+        with self._mcp_lock:
+            self._mcp_gen += 1
+            self._mcp_stop_event.set()
+            mcp_thread, self._mcp_thread = self._mcp_thread, None
         self.mcp.stop()
+        if mcp_thread is not None and mcp_thread is not threading.current_thread():
+            mcp_thread.join(timeout=3)
         if self.bridge_httpd is not None:
             try:
                 self.bridge_httpd.shutdown()
@@ -426,10 +495,12 @@ class Service:
         self.thread = threading.Thread(target=httpd.serve_forever, name="static", daemon=True)
         self.thread.start()
 
+        open_thread = None
         if open_on_start and not self.no_open:
             # The browser can fetch the application as soon as static serving
             # starts. Optional local services must not delay this handoff.
-            threading.Thread(target=_open_started_page, args=(self.port,), name="open-browser", daemon=True).start()
+            open_thread = threading.Thread(target=_open_started_page, args=(self.port,), name="open-browser", daemon=True)
+            open_thread.start()
 
         if self.bridge_enabled:
             try:
@@ -445,11 +516,9 @@ class Service:
                 self.bridge_ok = False
                 self.last_error = ("本地桥 %d 被占用或起不来：静态服务照常可用，桥未挂载"
                                    "（按 2 可清理占用端口）｜%s" % (BRIDGE_PORT, exc))
-        mcp = self.mcp.start(not self.no_mcp)
-        if mcp["state"] == "ready":
-            print("  MCP HTTP  %s（%s）" % (mcp["url"], "token" if mcp["tokenRequired"] else "no token"))
-        elif mcp["state"] == "unavailable":
-            self.last_error = " | ".join(filter(None, (self.last_error, mcp.get("error", "MCP unavailable"))))
+        self._start_mcp_async(not self.no_mcp)
+        if open_thread is not None:
+            open_thread.join(timeout=0.2)
         return True
 
     def stop_all(self):
@@ -625,14 +694,30 @@ def _panel_status_lines(svc):
     return static_txt, bridge_txt
 
 
+def _panel_mcp_line(svc):
+    snap = svc.mcp.status(cli_no_mcp=svc.no_mcp)
+    st = snap.get("state", "stopped")
+    if st == "ready" and snap.get("url"):
+        return "%s   [运行中]" % snap["url"]
+    if st == "starting":
+        return "-                          [启动中]"
+    if st == "disabled":
+        return "-                          [已关闭]"
+    if st == "unavailable":
+        return "-                          [不可用]"
+    return "-                          [未运行]"
+
+
 def _panel_render(svc):
     static_txt, bridge_txt = _panel_status_lines(svc)
+    mcp_txt = _panel_mcp_line(svc)
     print("")
     print("=" * 69)
     print(" 码小妹 · EBCrypto · 启动器（Python 通用版）")
     print("=" * 69)
     print(" 静态服务 : %s" % static_txt)
     print(" 本地桥   : %s" % bridge_txt)
+    print(" MCP HTTP : %s" % mcp_txt)
     if svc.last_error:
         print(" 最近错误 : %s" % svc.last_error)
     print("=" * 69)
@@ -769,10 +854,12 @@ def _panel_bridge_menu(svc):
 
 def _panel_show_status(svc):
     static_txt, bridge_txt = _panel_status_lines(svc)
+    mcp_txt = _panel_mcp_line(svc)
     print("")
     print("—— 运行状态 ——")
     print(" 静态服务 : %s" % static_txt)
     print(" 本地桥   : %s" % bridge_txt)
+    print(" MCP HTTP : %s" % mcp_txt)
     print(" 最近错误 : %s" % (svc.last_error or "无"))
     if svc.httpd is None:
         print(" 处置建议 : 按 2 清除占用端口，再按 1 重启服务。")
@@ -971,6 +1058,7 @@ def main():
             break
 
     svc = Service(port, not no_bridge, no_open, dev_mode, no_mcp="--no-mcp" in args)
+    svc.panel_active = bool(force_panel or (not no_panel and _stdin_is_tty()))
     started = svc.start(open_on_start=True)
     if not started:
         # 与原生版同一口径：交互时进面板把原因摆出来（不闪退）；非交互保持旧行为。

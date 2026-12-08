@@ -199,12 +199,14 @@ function oleExtractRun(text, p) {
   try {
     r = parseOle(raw);
   } catch (err) {
-    return { text: "无法解析为 OLE/CFB 容器——" + (err && err.message ? err.message : String(err)) };
+    const msg = "无法解析为 OLE/CFB 容器——" + (err && err.message ? err.message : String(err));
+    return { status: "error", error: { code: "OLE_PARSE_FAILED", message: msg }, text: msg };
   }
   if (!r.ok) {
-    return { text: r.error === "magic"
+    const msg = r.error === "magic"
       ? "不是 OLE/CFB 容器（magic D0CF11E0A1B11AE1 不匹配）。提示：Office 2007+ 的 .docx/.xlsx 是 ZIP 容器，请用解压类工具。"
-      : "解析失败：" + r.error };
+      : "解析失败：" + r.error;
+    return { status: "error", error: { code: "OLE_INVALID", message: msg }, text: msg };
   }
   const maxMB = p && p.maxMB ? Number(p.maxMB) : 32;
   const maxBytes = Math.max(1, maxMB) * 1024 * 1024;
@@ -246,7 +248,21 @@ function oleExtractRun(text, p) {
   }
 
   lines.push("", "静态只读提取完成——未执行任何宏或文档代码。");
-  return { text: lines.join("\n"), files };
+  return {
+    status: "ok",
+    text: lines.join("\n"),
+    json: {
+      majorVersion: r.majorVersion,
+      sectorSize: r.sectorSize,
+      rootClsid: r.rootClsid,
+      entryCount: r.entries.length,
+      fileCount: files.length,
+      skippedCount: budget.skipped,
+      hasVba: Boolean(vba && vba.ok),
+      entries: r.entries.map((en) => ({ path: en.path, type: en.type, size: en.size, ...(en.sha256 ? { sha256: en.sha256 } : {}) })),
+    },
+    files,
+  };
 }
 
 register({
@@ -259,6 +275,14 @@ register({
   params: [
     { key: "maxMB", label: "产物总提取上限（MB）", type: "number", default: 32 },
   ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "容器摘要 JSON" },
+      { key: "entries", source: "json", path: ["entries"], format: "json", label: "流与目录条目 JSON" },
+      { key: "status", source: "status", format: "text", label: "执行状态" },
+    ],
+  },
   run: oleExtractRun,
   acceptsBytes: true,
 });

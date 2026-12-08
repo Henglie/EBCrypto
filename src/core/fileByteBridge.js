@@ -257,6 +257,7 @@ function run(input, p = {}) {
 
 register({
   id: "fileByteBridge",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"operation","defaultView":"text","parameter":"encoding"}}},
   metadataVersion: 1,
   actionKind: "transform",
   actionVerbs: {"run":"convert"},

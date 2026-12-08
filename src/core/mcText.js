@@ -717,6 +717,7 @@ async function mcTextExtractRun(text, p = {}) {
 // ============================================================
 register({
   id: "mcTextExtract",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"operation","defaultView":"text","parameter":"inputEnc"}}},
   metadataVersion: 1,
   actionKind: "analyze",
   actionVerbs: {"run":"extract"},

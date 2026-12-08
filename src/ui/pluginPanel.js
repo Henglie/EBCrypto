@@ -1175,6 +1175,7 @@ function sectionMcp() {
 
     const stateMap = {
       ready: T("ui.plugin.mcpStateReady"),
+      starting: T("ui.plugin.mcpStateStarting"),
       disabled: T("ui.plugin.mcpStateDisabled"),
       unavailable: T("ui.plugin.mcpStateUnavailable"),
       stopped: T("ui.plugin.mcpStateStopped"),

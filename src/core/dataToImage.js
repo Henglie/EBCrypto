@@ -292,7 +292,7 @@ export default { parseNumberRows, parseBitString, detectKind, inferWidth, render
 // 诚实边界：有损格式、放大/归一化/调色板等不可逆步骤无法还原原始数值，
 // 只能给出「按当前图像像素采样」的结果；参数需与出图时一致。
 // ------------------------------------------------------------
-async function imageToDataRun(text, p = {}) {
+async function imageToDataDetailed(text, p = {}) {
   const bytes = imageInputBytes(text, p, "图片还原数值");
   const img = await decodeImageToRgba(bytes, "图片还原数值");
   const { width, height, data } = img;
@@ -330,7 +330,14 @@ async function imageToDataRun(text, p = {}) {
   } else {
     for (let y = off; y < height; y += scale) for (let x = off; x < width; x += scale) push(x, y);
   }
-  return lines.join("\n");
+  return {
+    status: "ok",
+    text: lines.join("\n"),
+    json: { rows: lines.length, width, height, channels, scale, scan, order },
+  };
+}
+async function imageToDataRun(text, p = {}) {
+  return (await imageToDataDetailed(text, p)).text;
 }
 
 register({
@@ -356,18 +363,32 @@ register({
     { key: "format", label: "数值分隔符", type: "select", default: "comma",
       options: [{ value: "comma", label: "逗号" }, { value: "space", label: "空格" }, { value: "tab", label: "制表符" }] },
   ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "data", label: "像素数值列表", format: "text", source: "text" },
+      { key: "rows", label: "采样行数", format: "text", source: "json", path: ["rows"] },
+      { key: "width", label: "图像宽度", format: "text", source: "json", path: ["width"] },
+      { key: "height", label: "图像高度", format: "text", source: "json", path: ["height"] },
+      { key: "channels", label: "通道数", format: "text", source: "json", path: ["channels"] },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
   acceptsBytes: true,
-  run: imageToDataRun,
+  run: imageToDataDetailed,
 });
 
 // ------------------------------------------------------------
 // op 入口：自动判形态 → 渲染 → 出可下载 PNG
 // 形态判定结果**写进报告**（显式声明，不静默猜），用户可据此改参数。
 // ------------------------------------------------------------
-export function dataToImageRun(text, p) {
+function dataToImageDetailed(text, p) {
   const o = p || {};
   const src = String(text == null ? "" : text);
-  if (!src.trim()) return "（空输入）请粘贴「一行一个像素 / 一行一个坐标」的数值文本。";
+  if (!src.trim()) {
+    const msg = "（空输入）请粘贴「一行一个像素 / 一行一个坐标」的数值文本。";
+    return { status: "error", error: { code: "EMPTY_INPUT", message: msg }, text: msg };
+  }
 
   let parsed = parseNumberRows(src);
   let kind = String(o.kind || "auto");
@@ -377,7 +398,10 @@ export function dataToImageRun(text, p) {
   if (!parsed.rows.length) {
     // 退回紧凑位流（"01001101" 这种一行连写）
     const bits = parseBitString(src);
-    if (!bits.length) return "未能从输入里解析出数字。请检查每行是否为「数值」或「数值,数值」。";
+    if (!bits.length) {
+      const msg = "未能从输入里解析出数字。请检查每行是否为「数值」或「数值,数值」。";
+      return { status: "error", error: { code: "PARSE_ERROR", message: msg }, text: msg };
+    }
     parsed = { rows: bits, maxCols: 1 };
     kind = "bits";
     reason = "输入是紧凑 0/1 串（无分隔符）→ 位流";
@@ -385,7 +409,10 @@ export function dataToImageRun(text, p) {
 
   if (kind === "auto") {
     const d = detectKind(parsed);
-    if (!d.kind) return "无法判定数据形态：" + d.reason;
+    if (!d.kind) {
+      const msg = "无法判定数据形态：" + d.reason;
+      return { status: "error", error: { code: "DETECT_ERROR", message: msg }, text: msg };
+    }
     kind = d.kind;
     reason = d.reason;
     if (d.channels) channels = d.channels;
@@ -403,7 +430,9 @@ export function dataToImageRun(text, p) {
     });
     meta.push(`点数: ${pts.length}`);
     if (rendered.bbox) meta.push(`包围盒: x ${rendered.bbox.minX}..${rendered.bbox.maxX}  y ${rendered.bbox.minY}..${rendered.bbox.maxY}`);
-    return toPngResult(rendered, meta);
+    const out = toPngResult(rendered, meta);
+    if (rendered.error) return { status: "error", error: { code: "RENDER_ERROR", message: rendered.error }, text: out.text };
+    return { status: "ok", ...out, json: { kind, width: rendered.width, height: rendered.height, channels: 4, points: pts.length } };
   }
 
   // channels / grid / bits 都归到「通道数据 + 布局」
@@ -448,7 +477,14 @@ export function dataToImageRun(text, p) {
     range: kind === "channels" && o._range ? o._range : null,
   });
   meta.push(`通道数: ${channels}`);
-  return toPngResult(rendered, meta);
+  const out = toPngResult(rendered, meta);
+  if (rendered.error) return { status: "error", error: { code: "RENDER_ERROR", message: rendered.error }, text: out.text };
+  return { status: "ok", ...out, json: { kind, width: rendered.width, height: rendered.height, channels } };
+}
+
+export function dataToImageRun(text, p) {
+  const r = dataToImageDetailed(text, p);
+  return r.files ? { text: r.text, files: r.files } : r.text;
 }
 
 register({
@@ -485,5 +521,15 @@ register({
     { key: "connect", label: "点集连线（折线）", type: "bool", default: false },
     { key: "normalize", label: "标量按值域归一化", type: "bool", default: true },
   ],
-  run: dataToImageRun,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "渲染报告", format: "text", source: "text" },
+      { key: "kind", label: "数据形态", format: "text", source: "json", path: ["kind"] },
+      { key: "width", label: "图像宽度", format: "text", source: "json", path: ["width"] },
+      { key: "height", label: "图像高度", format: "text", source: "json", path: ["height"] },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
+  run: dataToImageDetailed,
 });

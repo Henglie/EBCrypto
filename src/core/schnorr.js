@@ -33,7 +33,7 @@
  */
 import { register } from "./registry.js";
 import { PEER_OPERAND_EDUCATION } from "./peerOperandEducation.js";
-import { namedTextFields, namedTextParams, legacyParameterFields, namedOperand } from "./namedTextFields.js";
+import { namedTextParams } from "./namedTextFields.js";
 import { CURVES, ecMul, ecToAffine, mod, modInverse } from "./ecdsaReuseK.js";
 import { randomBytes as randBytes } from "./randSource.js"; // 统一随机源（默认档 system 逐字节零回归）
 
@@ -246,22 +246,37 @@ register({
   name: "Schnorr 密钥对生成",
   desc: "生成 Schnorr 密钥对（secp256k1）：私钥 d ∈ [1,n-1]，公钥 P=d·G。配套「签名/验签/nonce 重用攻击」档使用",
   params: [],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "密钥摘要 JSON" },
+      { key: "publicKey", source: "json", path: ["publicKey"], format: "text", label: "公钥 P (64B hex)" },
+      { key: "privateKey", source: "json", path: ["privateKey"], format: "text", label: "私钥 d (32B hex)" },
+      { key: "status", source: "status", format: "text", label: "执行状态" },
+    ],
+  },
   run: () => {
     const d = randScalar();
     const Pt = ecToAffine(ecMul(d, GX, GY, A, P), P);
+    const privHex = bytesToHex(bigToBytes32(d));
+    const pxHex = bytesToHex(bigToBytes32(Pt[0]));
+    const pyHex = bytesToHex(bigToBytes32(Pt[1]));
+    const pubHex = pxHex + pyHex;
     // 产物协议（2026-09-02）：私钥 / 公钥分开交付下载按钮（hex 文本）。
     return {
+      status: "ok",
       text: [
         "生成密钥对：",
-        "私钥 d  = " + bytesToHex(bigToBytes32(d)),
-        "公钥 Px = " + bytesToHex(bigToBytes32(Pt[0])),
-        "公钥 Py = " + bytesToHex(bigToBytes32(Pt[1])),
+        "私钥 d  = " + privHex,
+        "公钥 Px = " + pxHex,
+        "公钥 Py = " + pyHex,
         "",
         "私钥 / 公钥已分开生成：私钥 ⚠ 敏感请妥善保管。点击下方按钮下载。",
       ].join("\n"),
+      json: { curve: "secp256k1", privateKey: privHex, publicKey: pubHex, px: pxHex, py: pyHex },
       files: [
-        { name: "schnorr_priv.hex", mime: "text/plain", bytes: new TextEncoder().encode(bytesToHex(bigToBytes32(d)) + "\n") },
-        { name: "schnorr_pub.hex", mime: "text/plain", bytes: new TextEncoder().encode(bytesToHex(bigToBytes32(Pt[0])) + bytesToHex(bigToBytes32(Pt[1])) + "\n") },
+        { name: "schnorr_priv.hex", mime: "text/plain", bytes: new TextEncoder().encode(privHex + "\n") },
+        { name: "schnorr_pub.hex", mime: "text/plain", bytes: new TextEncoder().encode(pubHex + "\n") },
       ],
     };
   },
@@ -366,20 +381,13 @@ register({
   family: "schnorr",
   familyLabel: "attack",
   name: "Schnorr nonce 重用攻击",
-  fieldsMode: "slots",
-  fields: [
-    namedOperand("e1", "e1", { mirrorParam: "e1" }),
-    namedOperand("s1", "s1", { mirrorParam: "s1" }),
-    namedOperand("e2", "e2", { mirrorParam: "e2" }),
-    namedOperand("s2", "s2", { mirrorParam: "s2" }),
-  ],
-  inputToFields: (text, params) => legacyParameterFields(text, params, ["e1","s1","e2","s2"]),
+  io: "none",
   desc: "Schnorr nonce 重用攻击（ECDSA 重用 k 的姊妹题）：同一私钥、同一 k 签两条不同消息 ⇒ d = (s1 − s2)·(e1 − e2)⁻¹ mod n，k = (s1 − e1·d) mod n。输入两条签名 (e1,s1)(e2,s2)",
   params: [
-    { key: "e1", uiHidden: true, label: "e1", type: "text", default: "", placeholder: "签名1 的挑战 e" },
-    { key: "s1", uiHidden: true, label: "s1", type: "text", default: "", placeholder: "签名1 的 s" },
-    { key: "e2", uiHidden: true, label: "e2", type: "text", default: "", placeholder: "签名2 的挑战 e" },
-    { key: "s2", uiHidden: true, label: "s2", type: "text", default: "", placeholder: "签名2 的 s" },
+    { key: "e1", label: "e1", type: "text", default: "", placeholder: "签名1 的挑战 e" },
+    { key: "s1", label: "s1", type: "text", default: "", placeholder: "签名1 的 s" },
+    { key: "e2", label: "e2", type: "text", default: "", placeholder: "签名2 的挑战 e" },
+    { key: "s2", label: "s2", type: "text", default: "", placeholder: "签名2 的 s" },
   ],
   run: (_text, p) => {
     p = namedTextParams(_text, p, ["e1","s1","e2","s2"]);

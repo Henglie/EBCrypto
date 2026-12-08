@@ -136,11 +136,39 @@ register({
 	cat: "stegoText",
 	name: "文本盲水印",
 	desc: "guofei9987/text_blind_watermark v1 JS 版格式：水印逐字符变长二进制（不补零），经单/双 U+200C 藏进掩护文本，每位消耗 1 个掩护字符；与「零宽字符隐写」（Misawa radix-4）互不兼容。encode: 水印+掩护文本→隐写文本；decode: 隐写文本→水印",
-	params: [
-		{ key: "cover", label: "掩护文本（编码用；长度需 ≥ 水印位数）", type: "text", default: "", placeholder: "可见外壳文本，编码时每位水印消耗 1 个字符" },
+	fieldsMode: "slots",
+	fields: [
+		{ key: "message", label: "隐藏水印", accepts: ["text"], fileImport: "text", required: true, directions: ["encode"] },
+		{ key: "cover", label: "掩护文本", accepts: ["text"], fileImport: "text", mirrorParam: "cover", required: true, directions: ["encode"] },
+		{ key: "carrier", label: "隐写文本", accepts: ["text"], fileImport: "text", required: true, directions: ["decode"] },
 	],
-	encode: (t, p) => tbwEncode(t, p || {}),
-	decode: (t) => tbwDecode(t),
+	params: [
+		{ key: "cover", uiHidden: true, label: "掩护文本（编码用；长度需 ≥ 水印位数）", type: "text", default: "", placeholder: "可见外壳文本，编码时每位水印消耗 1 个字符" },
+	],
+	encode: (t, p = {}) => {
+		const f = p && p.fields;
+		let msg = t;
+		if (f) {
+			if (Object.prototype.hasOwnProperty.call(f, "carrier")) {
+				throw new Error("INPUT_FIELD_DIRECTION: Field carrier is not allowed for direction: encode");
+			}
+			if (Object.prototype.hasOwnProperty.call(f, "message")) {
+				if (t !== "" || p.rawBytes != null) throw new Error("INPUT_CONFLICT: Field message and primary input cannot both be supplied");
+				msg = f.message.value ?? "";
+			}
+		}
+		return tbwEncode(msg, p);
+	},
+	decode: (t, p = {}) => {
+		const f = p && p.fields;
+		if (f) {
+			if (Object.prototype.hasOwnProperty.call(f, "message") || Object.prototype.hasOwnProperty.call(f, "cover")) {
+				throw new Error("INPUT_FIELD_DIRECTION: Encode fields are not allowed for direction: decode");
+			}
+			if (Object.prototype.hasOwnProperty.call(f, "carrier")) return tbwDecode(f.carrier.value ?? "");
+		}
+		return tbwDecode(t);
+	},
 	detect: tbwDetect,
 });
 

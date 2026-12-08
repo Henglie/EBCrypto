@@ -343,6 +343,7 @@ def _probe_executable(path, timeout=TOOL_PROBE_TIMEOUT, args=None, expect=None):
     try:
         p = subprocess.run(
             [path] + list(args),
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE if expect else subprocess.DEVNULL,
             stderr=subprocess.PIPE if expect else subprocess.DEVNULL,
             timeout=timeout, shell=False,

@@ -105,7 +105,7 @@ export default {
   },
 
   turningGrille: {
-    what: "转动格栅（Turning Grille / Fleissner 格栅）——卡达诺格栅的转动版：一张 N×N 开孔模板，每填满一轮就把格栅旋转 90° 再填，转满 4 次恰好覆盖全格。",
+    what: "转动格栅（Turning Grille / Fleissner 格栅）：在 Girolamo Cardano（1550）固定掩模的基础上，由奥地利中校 Eduard Fleissner von Wostrowitz 于 1881 年完善的可旋转 $N\\times N$ 开孔换位密码模板，每填满一轮旋转 90° 共 4 次恰好覆盖全格。",
     principle:
       "格栅合法性核心是旋转轨道约束：格 (r, c) 顺时针转 90° 到 $(c, N-1-r)$，连转 4 次回到原地——这 4 格构成一条「轨道」。**每条轨道恰好开 1 个孔**，4 次旋转才能不重不漏覆盖全盘。\n\n" +
       "可开孔数 = $\\frac{N^2 - (N \\bmod 2)}{4}$（奇数 N 的中心格自映射，禁用）。\n\n" +

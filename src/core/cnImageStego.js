@@ -28,13 +28,39 @@ import { encodePNG, rgbaToDataURL } from "./mcMap.js";
 
 /* ==================== 共用：输入字节 → 精确 RGBA ==================== */
 
+function textImageBytes(s) {
+  const str = String(s == null ? "" : s).trim();
+  if (!str.length) return new Uint8Array(0);
+  if (/^data:/i.test(str)) return dataURLToBytes(str);
+  const hex = str.replace(/\s+/g, "");
+  if (/^[0-9a-fA-F]+$/.test(hex) && hex.length % 2 === 0 && hex.length >= 8) {
+    const out = new Uint8Array(hex.length >> 1);
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+    return out;
+  }
+  return dataURLToBytes(str);
+}
+
 function inputBytes(text, p) {
+  if (p && p.fields && p.fields.carrier) {
+    const slot = p.fields.carrier;
+    if (slot.kind === "bytes") {
+      const b = slot.value instanceof Uint8Array ? slot.value : new Uint8Array(slot.value);
+      if (!b.length) throw new Error("输入为空——拖入图片文件，或在输入框粘贴图片的 base64/dataURL");
+      return b;
+    }
+    const cs = String(slot.value == null ? "" : slot.value).trim();
+    if (!cs.length) throw new Error("输入为空——拖入图片文件，或在输入框粘贴图片的 base64/dataURL");
+    const bytes = textImageBytes(cs);
+    if (!bytes.length) throw new Error("输入不是可识别的图片 base64/dataURL");
+    return bytes;
+  }
   if (p && p.rawBytes && p.rawBytes.length) {
     return p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes);
   }
   const s = String(text == null ? "" : text).trim();
   if (!s.length) throw new Error("输入为空——拖入图片文件，或在输入框粘贴图片的 base64/dataURL");
-  const bytes = dataURLToBytes(s);
+  const bytes = textImageBytes(s);
   if (!bytes.length) throw new Error("输入不是可识别的图片 base64/dataURL");
   return bytes;
 }
@@ -119,9 +145,21 @@ async function mirageEncode(text, p = {}) {
   const mode = p.mode === "color" ? "color" : "gray";
   const fit = ["cover", "contain", "stretch"].includes(p.fit) ? p.fit : "cover";
   const surface = await bytesToRGBA(inputBytes(text, p)); // 主输入 = 表图（白底显示）
-  const secondSrc = p && p.secondImage != null ? String(p.secondImage).trim() : "";
-  if (!secondSrc) throw new Error("请在「里图（黑底显示）」参数中选图/粘贴 base64/dataURL——幻影坦克需要两张图");
-  const secondBytes = dataURLToBytes(secondSrc);
+  let secondBytes;
+  if (p && p.fields && Object.prototype.hasOwnProperty.call(p.fields, "secondImage")) {
+    const slot = p.fields.secondImage;
+    if (slot.kind === "bytes") {
+      secondBytes = slot.value instanceof Uint8Array ? slot.value : new Uint8Array(slot.value);
+    } else {
+      const secondSrc = String(slot.value ?? "").trim();
+      if (!secondSrc) throw new Error("请在「里图（黑底显示）」输入框或参数中选图/粘贴 base64/dataURL——幻影坦克需要两张图");
+      secondBytes = textImageBytes(secondSrc);
+    }
+  } else {
+    const secondSrc = p && p.secondImage != null ? String(p.secondImage).trim() : "";
+    if (!secondSrc) throw new Error("请在「里图（黑底显示）」参数中选图/粘贴 base64/dataURL——幻影坦克需要两张图");
+    secondBytes = textImageBytes(secondSrc);
+  }
   if (!secondBytes.length) throw new Error("里图解析失败：请粘贴有效的 base64/dataURL 或直接选图");
   const hidden = await bytesToRGBA(secondBytes);
 
@@ -182,6 +220,9 @@ function composite(img, bg) {
 }
 
 async function mirageDecode(text, p = {}) {
+  if (p && p.fields && Object.prototype.hasOwnProperty.call(p.fields, "secondImage")) {
+    throw new Error("幻影坦克解码方向不接受里图字段");
+  }
   const bytes = inputBytes(text, p);
   if (!(bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47)) {
     throw new Error("输入不是 PNG——幻影坦克载体必是 RGBA PNG（JPEG/GIF 已压掉 alpha 双图结构；如是截图请先另存为 PNG）");
@@ -275,6 +316,11 @@ register({
   actionVerbs: {"encode":"embed","decode":"extract"},
   tags: ["domain:steganography","data:image"], cat: "stegoFile", name: "幻影坦克",
   desc: "白底见表图、黑底见里图的 RGBA PNG（光影坦克=同物别名）：α=1−(白−黑)/255、前景=黑/α；灰度档经典精确，彩色档黑底侧精确/白底侧拟合；解码反渲染出白/黑两张图",
+  fieldsMode: "slots",
+  fields: [
+    { key: "carrier", label: "表图 / 待解码图", labelKey: "ui.field.carrierImage", accepts: ["bytes", "text"], fileImport: "image", required: true, directions: ["encode", "decode"] },
+    { key: "secondImage", label: "里图（黑底显示）", mirrorParam: "secondImage", accepts: ["bytes", "text"], fileImport: "image", required: true, directions: ["encode"] },
+  ],
   params: [
     { key: "mode", label: "合成模式", type: "select", default: "gray",
       options: [
@@ -287,7 +333,7 @@ register({
         { value: "contain", label: "contain 完整缩放留边（边=透明）" },
         { value: "stretch", label: "stretch 拉伸填满" },
       ] },
-    { key: "secondImage", label: "里图（黑底显示；可直接选图/拖图）", type: "image", default: "",
+    { key: "secondImage", uiHidden: true, label: "里图（黑底显示；可直接选图/拖图）", type: "image", default: "",
       placeholder: "主输入=表图（白底显示），本参数=里图" },
   ],
   encode: async (text, p) => {

@@ -26,8 +26,10 @@ export default {
     principle:
       "ML-DSA signs with Fiat-Shamir with aborts (FIPS 204 §5.3): hash the message to challenge c, compute candidate $z$ using $s_1, s_2$, and reject/retry if $\\|z\\|_\\infty$ or hint constraints fail. Challenge hash c̃ (32/48/64 B for 44/65/87) binds the proof.\n\n" +
       "Randomness mode: hedged (default, recommended in §5.4 against side channels) or deterministic rnd=0 (reproducible for KAT testing). Outputs rejection count, c̃, and hint count.\n\n" +
-      "Signature σ = c̃ ‖ z ‖ h. Context string ctx (≤255B) provides domain separation and must match verification. Verified against FIPS 204 ACVP vectors.",
-    usage: "Provide message (text/hex), private key sk (hex), optional context ctx, parameter set, and randomness mode (hedged or deterministic).",
+      "In addition to pure ML-DSA (Algorithm 2, `0x00 || |ctx| || ctx || M`), the optional `preHash` parameter implements FIPS 204 §5.4 Algorithm 4 (**HashML-DSA**):\n\n" +
+      "$$M' = \\mathtt{01} \\mathbin{\\|} \\mathrm{I2OSP}(|\\mathrm{ctx}|, 1) \\mathbin{\\|} \\mathrm{ctx} \\mathbin{\\|} \\mathrm{OID}_{\\mathrm{DER}} \\mathbin{\\|} \\mathrm{PH}(M),$$\n\n" +
+      "supporting `SHA-256` (32 B), `SHA-512` (64 B), `SHAKE128` (32 B), and `SHAKE256` (64 B) with exact 11-byte DER OIDs. Domain separation (`0x00` vs `0x01`) prevents cross-mode verification between pure and pre-hashed signatures.",
+    usage: "Provide message (text/hex), private key sk (hex), optional context ctx (0–255 B), parameter set, optional `preHash` (`none` default for pure mode), and randomness mode (hedged or deterministic).",
     examples: [
       { in: "sample", param: "set=44, sk=(keygen output), rndMode=det", out: "Message M: 6 B (UTF-8) / rnd: 0000…0000 (deterministic) / Rejections: 3 (Fiat–Shamir with aborts) / Signature σ (2420 B) = …", desc: "Deterministic ACVP-style run" },
     ],
@@ -37,14 +39,14 @@ export default {
       "ctx must match byte-for-byte (including empty vs non-empty) during verification.",
       "Security boundary: standardized FIPS 204 parameter sets remain unbroken, but production rejection sampling and polynomial arithmetic must be strictly constant-time and masked to avoid side-channel leakage of $s_1, s_2$ or masking vector $y$. Prefer hedged mode in production; pure JS here is for reference and testing.",
     ],
-    aka: ["ml-dsa sign", "mldsa sign", "dilithium sign", "post-quantum signing", "fips 204 sign", "ml-dsa-44 sign", "lattice signing", "pqc sign", "fiat-shamir signature", "dilithium signature", "ml-dsa signing tool", "crystals-dilithium sign"],
+    aka: ["ml-dsa sign", "mldsa sign", "dilithium sign", "post-quantum signing", "fips 204 sign", "ml-dsa-44 sign", "lattice signing", "pqc sign", "fiat-shamir signature", "dilithium signature", "ml-dsa signing tool", "crystals-dilithium sign", "HashML-DSA", "HashML-DSA sign", "FIPS 204 Algorithm 4"],
   },
   mldsaVerify: {
     what: "ML-DSA verification: checks pk + message + signature σ (strict sigDecode, ‖z‖∞ and hint bounds, and c̃ recomputation).",
     principle:
       "ML-DSA verification (FIPS 204 §5.5) decodes σ, checks $\\|z\\|_\\infty < \\gamma_1 - \\beta$ and hint count ≤ ω, and recomputes challenge c̃ to compare byte-for-byte with the signature.\n\n" +
       "The parameter set must match the key and signature sizes. Reports length check, hint count, ‖z‖∞ bound, and explicit pass/fail reason.",
-    usage: "Provide message, public key pk (hex), signature σ (hex), context ctx, and matching parameter set.",
+    usage: "Provide message, public key pk (hex), signature σ (hex), context ctx, matching parameter set, and matching `preHash` (`none` for pure ML-DSA or `SHA-256`/`SHA-512`/`SHAKE128`/`SHAKE256` for HashML-DSA Algorithm 5).",
     examples: [
       { in: "sample + ML-DSA-44 signature", param: "set=44, pk=(keygen output), sig=(sign output)", out: "Length: 2420/2420 B ✓ / hints: 65 / ‖z‖∞ = 130835 (limit γ1−β = 130994) / Verdict: ✓ Valid — c̃ matches", desc: "Real verification output" },
       { in: "Same signature with message sample2", param: "Same pk/set", out: "Verdict: ✗ Invalid — c̃ mismatch", desc: "Rejects tampered message" },
@@ -55,7 +57,7 @@ export default {
       "Always enforce full structural checks (sigDecode, norm bound, hint bound, and c̃ match).",
       "Security status (2026-12 verified): standardized FIPS 204 ML-DSA-44/65/87 remain unbroken and unaffected by 2026 asymptotic quantum bounds or non-standardized candidate breaks (such as HAWK).",
     ],
-    aka: ["ml-dsa verify", "mldsa verify", "dilithium verify", "post-quantum verify", "fips 204 verify", "ml-dsa signature verification", "lattice verify", "pqc verify", "mldsa verification", "ml-dsa verify signature", "crystals-dilithium verify", "ml-dsa check"],
+    aka: ["ml-dsa verify", "mldsa verify", "dilithium verify", "post-quantum verify", "fips 204 verify", "ml-dsa signature verification", "lattice verify", "pqc verify", "mldsa verification", "ml-dsa verify signature", "crystals-dilithium verify", "ml-dsa check", "HashML-DSA verify", "FIPS 204 Algorithm 5"],
   },
   slhdsaKeyGen: {
     what: "SLH-DSA key generation: NIST FIPS 205 (stateless hash-based signature derived from SPHINCS+) for SHA2-128s/128f/192s/256s with optional 3n-byte seed.",
@@ -96,7 +98,7 @@ export default {
     principle:
       "SLH-DSA verification (FIPS 205 §10.2, Alg 20/24) checks exact signature length, extracts R, reconstructs FORS and each hypertree layer using pure hash-chain evaluation, and compares the computed top root to pk.\n\n" +
       "Verification relies strictly on hash functions (SHA-2/SHAKE) with no lattice assumptions.",
-    usage: "Provide message, public key pk (hex), signature σ (hex), context ctx, and matching parameter set.",
+    usage: "Provide message, public key pk (hex), signature σ (hex), context ctx, matching parameter set, and matching `preHash` (`none` for pure SLH-DSA or `SHA-256`/`SHA-512`/`SHAKE128`/`SHAKE256` for HashSLH-DSA Algorithm 25).",
     examples: [
       { in: "sample + SLH-DSA-128f signature", param: "set=128f, pk=(keygen output), sig=(sign output)", out: "Length: 17088/17088 B ✓ / Verdict: ✓ Valid — recomputed root matches public key", desc: "Real verification output" },
       { in: "Same signature with message sample2", param: "Same pk/set", out: "Verdict: ✗ Invalid — root mismatch", desc: "Rejects modified messages" },

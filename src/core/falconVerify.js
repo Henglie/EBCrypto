@@ -410,6 +410,7 @@ export function falconVerifyCore(pkBytes, sigBytes, msgBytes, explicitMsgBytes) 
 
 register({
   id: "falconPkParse", metadataVersion: 1, actionKind: "analyze", actionVerbs: {"run":"parse"}, tags: ["domain:cryptography","scope:format","data:bytes"], family: "falcon", familyLabel: "parse",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"view","defaultView":"hex","parameter":"inputEnc","values":{"hex":"hex","base64":"base64"}}}},
   acceptsBytes: true,
   cat: "asym",
   name: "Falcon 公钥解析",
@@ -450,6 +451,7 @@ register({
 
 register({
   id: "falconVerify", metadataVersion: 1, actionKind: "signature", actionVerbs: {"run":"verify"}, tags: ["domain:cryptography","purpose:verification","data:bytes"], family: "falcon", familyLabel: "verify",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"operation","defaultView":"text","parameter":"inputEnc"}}},
   acceptsBytes: true,
   cat: "asym",
   name: "Falcon 验签",

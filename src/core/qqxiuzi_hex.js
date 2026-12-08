@@ -205,8 +205,8 @@ function detectLetter(text) {
 register({
   id: "qqxiuzi_arrow",
   metadataVersion: 1,
-  actionKind: "codec",
-  actionVerbs: {"encode":"encode","decode":"decode"},
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
   tags: ["domain:encoding","data:text","scope:esoteric"], family: "qqxiuzi", familyLabel: "arrow",
   cat: "fancy",
   name: "千千秀字·箭头",
@@ -220,8 +220,8 @@ register({
 register({
   id: "qqxiuzi_flower",
   metadataVersion: 1,
-  actionKind: "codec",
-  actionVerbs: {"encode":"encode","decode":"decode"},
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
   tags: ["domain:encoding","data:text","scope:esoteric"], family: "qqxiuzi", familyLabel: "flower",
   cat: "fancy",
   name: "千千秀字·花",
@@ -235,8 +235,8 @@ register({
 register({
   id: "qqxiuzi_ipa",
   metadataVersion: 1,
-  actionKind: "codec",
-  actionVerbs: {"encode":"encode","decode":"decode"},
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
   tags: ["domain:encoding","data:text","scope:esoteric"], family: "qqxiuzi", familyLabel: "ipa",
   cat: "fancy",
   name: "千千秀字·IPA",
@@ -250,8 +250,8 @@ register({
 register({
   id: "qqxiuzi_letter",
   metadataVersion: 1,
-  actionKind: "codec",
-  actionVerbs: {"encode":"encode","decode":"decode"},
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
   tags: ["domain:encoding","data:text","scope:esoteric"], family: "qqxiuzi", familyLabel: "letter",
   cat: "fancy",
   name: "千千秀字·字母",

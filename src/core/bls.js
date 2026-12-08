@@ -116,9 +116,18 @@ register({
   name: "BLS 密钥生成",
   desc: "BLS（Boneh–Lynn–Shacham）密钥生成，对齐 IETF draft-irtf-cfrg-bls-signature：BLS12-381 + RFC 9380，ciphersuite BLS_SIG_BLS12381G2_XMD:SHA-256_SSWU_RO_。sk ∈ [1,r-1]（留空按 draft KeyGen 随机），pk=[sk]G1（48B 压缩，与 ETH2 互通）",
   params: [{ sensitive: true, key: "sk", label: "私钥 sk (hex，留空随机)", type: "text", default: "", placeholder: "复现用固定私钥" }],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "密钥摘要 JSON" },
+      { key: "publicKey", source: "json", path: ["pk"], format: "text", label: "公钥 pk (48B G1 hex)" },
+      { key: "privateKey", source: "json", path: ["sk"], format: "text", label: "私钥 sk (32B hex)" },
+      { key: "status", source: "status", format: "text", label: "执行状态" },
+    ],
+  },
   run(_t, p = {}) {
     const r = blsKeyGenBytes(p.sk);
-    return { text: ["私钥 sk: " + r.sk, "公钥 pk ([sk]G1, 48B 压缩): " + r.pk].join("\n"), files: [] };
+    return { status: "ok", text: ["私钥 sk: " + r.sk, "公钥 pk ([sk]G1, 48B 压缩): " + r.pk].join("\n"), json: { curve: "BLS12-381", pk: r.pk, sk: r.sk }, files: [] };
   },
 });
 

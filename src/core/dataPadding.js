@@ -239,6 +239,17 @@ function rawBytesOrNull(p, text) {
 
 register({
   id: "dataPadding",
+  ioPresentation: {
+    version: 1,
+    input: {
+      encode: { owner: "operation", defaultView: "text", parameter: "inEnc" },
+      decode: { owner: "operation", defaultView: "text", parameter: "outEnc" },
+    },
+    output: {
+      encode: { owner: "operation", defaultView: "text", parameter: "outEnc" },
+      decode: { owner: "operation", defaultView: "text", parameter: "inEnc" },
+    },
+  },
   metadataVersion: 1,
   actionKind: "codec",
   actionVerbs: { encode: "encode", decode: "decode" },

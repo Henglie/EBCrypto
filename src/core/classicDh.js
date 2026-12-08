@@ -477,6 +477,7 @@ const OUT_ENC_OPTIONS = [
 
 register({
   id: "classicDh",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"operation","defaultView":"text","parameter":"inEnc"}},"output":{"run":{"owner":"operation","defaultView":"text","parameter":"outEnc"}}},
   metadataVersion: 1,
   actionKind: "derive",
   actionVerbs: { run: "derive" },

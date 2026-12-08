@@ -94,16 +94,28 @@ register({
       { value: "ecc521", label: "ECC P-521" },
     ] },
   ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "密钥摘要 JSON" },
+      { key: "publicKey", source: "json", path: ["publicKey"], format: "text", label: "公钥 (ASCII Armor)" },
+      { key: "privateKey", source: "json", path: ["privateKey"], format: "text", label: "私钥 (ASCII Armor)" },
+      { key: "fingerprint", source: "json", path: ["fingerprint"], format: "text", label: "指纹" },
+      { key: "status", source: "status", format: "text", label: "执行状态" },
+    ],
+  },
   run: async (_t, p) => {
     const { publicKey, privateKey } = await genKeys(p || {});
     const key = await (await lib()).readKey({ armoredKey: publicKey });
+    const keyId = key.getKeyID().toHex();
+    const fingerprint = key.getFingerprint().toUpperCase().replace(/(.{4})/g, "$1 ").trim();
     const text = [
       "=== PGP 密钥对生成（RFC 4880）===",
       `算法: ${(PGP_ALG_SPEC[p?.alg] || PGP_ALG_SPEC.ecc).label}`,
-      `KeyID: ${key.getKeyID().toHex()}`,
+      `KeyID: ${keyId}`,
       `创建: ${key.getCreationTime().toISOString()}`,
       `用户: ${(key.getUserIDs()[0] || "")}`,
-      `指纹: ${key.getFingerprint().toUpperCase().replace(/(.{4})/g, "$1 ").trim()}`,
+      `指纹: ${fingerprint}`,
       "",
       "— 公钥（可分发）—",
       publicKey,
@@ -111,7 +123,12 @@ register({
       "— 私钥（⚠ 敏感" + (p?.passphrase ? "，口令保护" : "，无口令保护") + "）—",
       privateKey,
     ].join("\n");
-    return emit(text, [fileOf("pgp_public.asc", "application/pgp-keys", publicKey), fileOf("pgp_private.asc", "application/pgp-keys", privateKey)], true);
+    const res = emit(text, [fileOf("pgp_public.asc", "application/pgp-keys", publicKey), fileOf("pgp_private.asc", "application/pgp-keys", privateKey)], true);
+    return {
+      status: "ok",
+      ...res,
+      json: { algorithm: (PGP_ALG_SPEC[p?.alg] || PGP_ALG_SPEC.ecc).label, keyId, fingerprint, publicKey, privateKey },
+    };
   },
 });
 

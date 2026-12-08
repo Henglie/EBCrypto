@@ -515,6 +515,10 @@ function diffRun(textA, p) {
 // ---------------- 注册 ----------------
 register({
   id: "diffTool",
+  ioPresentation: {
+    version: 1,
+    input: { run: { owner: "operation", defaultView: "text", parameter: "inputEnc" } },
+  },
   metadataVersion: 1, actionKind: 'compare', actionVerbs: { run: 'compare' },
   tags: ['domain:analysis', 'purpose:comparison', 'data:text', 'data:bytes'],
   acceptsBytes: true,

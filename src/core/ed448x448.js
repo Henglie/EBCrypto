@@ -411,23 +411,36 @@ register({
   params: [
     { sensitive: true, key: "priv", label: "私钥 (56B hex)", type: "text", default: "", placeholder: "112 hex 字符，留空随机生成" },
   ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "密钥摘要 JSON" },
+      { key: "publicKey", source: "json", path: ["publicKey"], format: "text", label: "公钥 (56B hex)" },
+      { key: "privateKey", source: "json", path: ["privateKey"], format: "text", label: "私钥 (56B hex)" },
+      { key: "status", source: "status", format: "text", label: "执行状态" },
+    ],
+  },
   run: (_text, p) => {
     const privRaw = (p && p.priv && String(p.priv).trim()) || "";
     const sk = privRaw ? hexToBytes(privRaw) : randomBytes(56);
     if (sk.length !== 56) throw new Error(`X448 私钥必须为 56 字节，当前 ${sk.length} 字节`);
     const pk = x448ScalarBase(sk);
+    const skHex = bytesToHex(sk);
+    const pkHex = bytesToHex(pk);
     return {
+      status: "ok",
       text: [
         "=== X448 密钥生成（RFC 7748）===",
-        `私钥 (56B, hex) = ${bytesToHex(sk)}`,
-        `公钥 (56B, hex) = ${bytesToHex(pk)}`,
+        `私钥 (56B, hex) = ${skHex}`,
+        `公钥 (56B, hex) = ${pkHex}`,
         "",
         "说明：公钥 = X448(clamp(私钥), 基点 5)。clamp：k[0] &= 252，k[55] |= 128。",
         "私钥留空则随机生成：⚠ 敏感请妥善保管。点击下方按钮下载。",
       ].join("\n"),
+      json: { algorithm: "X448", privateKey: skHex, publicKey: pkHex },
       files: [
-        { name: "x448_priv.hex", mime: "text/plain", bytes: new TextEncoder().encode(bytesToHex(sk) + "\n") },
-        { name: "x448_pub.hex", mime: "text/plain", bytes: new TextEncoder().encode(bytesToHex(pk) + "\n") },
+        { name: "x448_priv.hex", mime: "text/plain", bytes: new TextEncoder().encode(skHex + "\n") },
+        { name: "x448_pub.hex", mime: "text/plain", bytes: new TextEncoder().encode(pkHex + "\n") },
       ],
     };
   },

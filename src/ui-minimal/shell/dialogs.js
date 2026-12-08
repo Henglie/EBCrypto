@@ -94,17 +94,25 @@ export function openEnvDialog() {
 
     // 4. Global Enhanced Randomness (randSource)
     const randCfg = engine.rand.getRandConfig();
-    const randSel = el("select");
+    const randSel = el("select", { id: "minRandModeSel" });
     const randModes = [
-      { id: "csprng", label: L("标准浏览器 CSPRNG（默认，纯离线）", "Standard Browser CSPRNG (default, offline)") },
-      { id: "mouse", label: L("增强随机：鼠标熵池混合（纯离线）", "Enhanced: Mouse Entropy Mixing (offline)") },
-      { id: "server", label: L("增强随机：本机/外部熵源混合（需确认）", "Enhanced: Server Entropy Mixing (requires consent)") },
+      { id: "system", label: L("系统随机 CSPRNG（默认，纯离线）", "System CSPRNG (default, offline)") },
+      { id: "mixed", label: L("混合增强：系统随机 + 自定义种子（纯离线）", "Mixed: System + Custom Seed (offline)") },
+      { id: "custom", label: L("确定性种子：仅自定义种子（教学/复现）", "Custom Deterministic Seed (reproducible)") },
+      { id: "server", label: L("服务器熵源混合（需确认）", "Server Entropy Mixing (requires consent)") },
     ];
     for (const m of randModes) {
       randSel.append(el("option", { value: m.id, selected: randCfg.mode === m.id }, m.label));
     }
+    const seedInp = el("input", {
+      type: "text",
+      id: "minRandSeedInp",
+      value: randCfg.seed || "",
+      placeholder: L("自定义种子（mixed/custom 档生效）", "Custom seed (for mixed/custom modes)"),
+    });
+    const mouseAuxChk = el("input", { type: "checkbox", id: "minRandMouseAux", checked: Boolean(randCfg.mouseOn) });
     const randNote = el("small", null, L("全部随机算子统一经由 randSource.randomBytes 取熵。", "All random ops route through randSource.randomBytes."));
-    randSel.addEventListener("change", async () => {
+    const applyRandCfg = async () => {
       const nextMode = randSel.value;
       if (nextMode === "server") {
         const ok = await requestNetworkConsent({
@@ -119,13 +127,18 @@ export function openEnvDialog() {
         }
         try { await engine.rand.warmupServer(); } catch { /* ignore */ }
       }
-      engine.rand.setRandConfig({ mode: nextMode });
+      engine.rand.setRandConfig({ mode: nextMode, seed: seedInp.value, mouseOn: mouseAuxChk.checked });
       randNote.textContent = L(`已切换为：${nextMode}`, `Switched to: ${nextMode}`);
-    });
+    };
+    randSel.addEventListener("change", applyRandCfg);
+    seedInp.addEventListener("change", applyRandCfg);
+    mouseAuxChk.addEventListener("change", applyRandCfg);
     body.append(
       el("fieldset", null,
         el("legend", null, L("全局增强随机性（RAND_OPS）", "Global Enhanced Randomness")),
         el("label", null, L("随机源模式：", "Entropy Mode: "), randSel),
+        el("div", { class: "min-row" }, el("label", null, L("自定义种子：", "Custom Seed: "), seedInp)),
+        el("label", null, mouseAuxChk, " ", L("启用鼠标熵辅助混入", "Mix mouse movement entropy")),
         el("div", null, randNote),
       ),
     );
@@ -161,7 +174,10 @@ export function openEnvDialog() {
 /* ============ 2. Decode Strength Modal (mirrors src/ui/decodeStrength.js) ============ */
 export function openDecodeStrengthDialog(onApply) {
   openModal(L("解码强度与范围配置", "Decode Strength & Scope Configuration"), (body, close) => {
-    const bundle = engine.smart.normalizeScopeBundle(engine.smart.loadLastConfig());
+    const bundle = engine.smart.normalizeScopeBundle({
+      text: engine.smart.loadLastConfig("text"),
+      file: engine.smart.loadLastConfig("file"),
+    });
     let activeScope = "text";
 
     const tabBar = el("div", { class: "min-tabs" });
@@ -186,12 +202,16 @@ export function openDecodeStrengthDialog(onApply) {
       bundle[activeScope] = cfg;
 
       const levels = Array.isArray(engine.smart.STRENGTH_LEVELS) && engine.smart.STRENGTH_LEVELS.length
-        ? engine.smart.STRENGTH_LEVELS
-        : ["light", "normal", "deep", "brute", "full"];
+        ? [...engine.smart.STRENGTH_LEVELS, "custom"]
+        : ["fast", "normal", "enhanced", "extreme", "max", "custom"];
       const levelSel = el("select", {
         onchange: () => {
           cfg.level = levelSel.value;
-          cfg.customOps = null;
+          if (cfg.level !== "custom") {
+            const preset = engine.smart.STRENGTH_PRESETS?.[cfg.level];
+            if (preset?.magic?.maxDepth) cfg.depth = preset.magic.maxDepth;
+            cfg.customIds = [];
+          }
           renderScope();
         },
       }, ...levels.map((lv) => {
@@ -203,26 +223,38 @@ export function openDecodeStrengthDialog(onApply) {
       const depthInp = el("input", {
         type: "number",
         min: "1",
-        max: "12",
-        value: String(cfg.maxDepth || 5),
-        onchange: () => { cfg.maxDepth = Math.max(1, Math.min(12, Number(depthInp.value) || 5)); },
+        max: "3",
+        value: String(cfg.depth || 1),
+        onchange: () => { cfg.depth = Math.max(1, Math.min(3, Number(depthInp.value) || 1)); },
       });
 
       const bruteChk = el("input", {
         type: "checkbox",
-        checked: Boolean(cfg.enableBrute),
-        onchange: () => { cfg.enableBrute = bruteChk.checked; },
+        checked: Array.isArray(cfg.bruteIds) && cfg.bruteIds.length > 0,
+        onchange: () => {
+          cfg.bruteIds = bruteChk.checked
+            ? (engine.smart.BRUTE_OPS || []).slice()
+            : [];
+        },
       });
 
-      const effectiveOps = new Set(cfg.customOps || engine.smart.opsForLevel(activeScope, cfg.level));
+      const baseOps = cfg.level === "custom"
+        ? new Set(Array.isArray(cfg.customIds) ? cfg.customIds : [])
+        : engine.smart.opsForLevel(cfg.level, activeScope);
+      const effectiveOps = new Set(baseOps || []);
       const poolByCat = engine.smart.opPoolByCat(activeScope);
 
       const opsBox = el("div");
-      for (const [catId, opIds] of Object.entries(poolByCat)) {
-        if (!opIds.length) continue;
-        const cat = engine.CATEGORIES.find((c) => c.id === catId);
+      const groups = Array.isArray(poolByCat)
+        ? poolByCat
+        : Object.entries(poolByCat || {}).map(([cat, ops]) => ({ cat, catName: cat, ops }));
+      for (const grp of groups) {
+        const opEntries = Array.isArray(grp.ops) ? grp.ops : [];
+        if (!opEntries.length) continue;
+        const cat = engine.CATEGORIES.find((c) => c.id === grp.cat);
+        const opIds = opEntries.map((x) => (typeof x === "string" ? x : x.id));
         const det = el("details", null,
-          el("summary", null, `${cat ? engine.catName(cat) : catId} (${opIds.filter((id) => effectiveOps.has(id)).length}/${opIds.length})`),
+          el("summary", null, `${cat ? engine.catName(cat) : (grp.catName || grp.cat)} (${opIds.filter((id) => effectiveOps.has(id)).length}/${opIds.length})`),
         );
         const grid = el("div", { class: "min-row" });
         for (const id of opIds) {
@@ -233,7 +265,8 @@ export function openDecodeStrengthDialog(onApply) {
             onchange: () => {
               if (cb.checked) effectiveOps.add(id);
               else effectiveOps.delete(id);
-              cfg.customOps = [...effectiveOps];
+              cfg.level = "custom";
+              cfg.customIds = [...effectiveOps];
             },
           });
           grid.append(el("label", null, cb, " ", op ? engine.opName(op) : id));
@@ -280,7 +313,8 @@ export function openDecodeStrengthDialog(onApply) {
             el("button", {
               type: "button",
               onclick: () => {
-                cfg.customOps = null;
+                if (cfg.level === "custom") cfg.level = "normal";
+                cfg.customIds = [];
                 renderScope();
               },
             }, L("恢复当前档位默认算子", "Reset Level Defaults")),
@@ -347,10 +381,10 @@ export function openTargetRegexDialog(onChange) {
     if (!Array.isArray(cfg.targets)) cfg.targets = [];
 
     const listHost = el("div");
-    const patInp = el("input", { type: "text", placeholder: L("输入字面串或正则，例如 flag\\{.+?\\}", "Literal or regex, e.g. flag\\{.+?\\}") });
+    const patInp = el("input", { type: "text", placeholder: L("输入目标字面关键词，例如 flag{ 或 SECRET_TOKEN", "Literal target substring, e.g. flag{ or SECRET_TOKEN") });
     const modeSel = el("select", null,
-      el("option", { value: "regex" }, L("正则表达式", "Regex")),
-      el("option", { value: "literal" }, L("字面子串", "Literal")),
+      el("option", { value: "literal", selected: true }, L("字面子串（推荐，直接参与排序置顶）", "Literal Substring (ranked & highlighted)")),
+      el("option", { value: "regex" }, L("正则表达式（仅按字面保存，不执行未授信正则）", "Regex (stored safely as disabled/literal)")),
     );
     const errOut = el("output");
 
@@ -362,6 +396,8 @@ export function openTargetRegexDialog(onChange) {
       }
       const ul = el("ul");
       cfg.targets.forEach((tg, idx) => {
+        const displayText = tg.literal || tg.label || tg.pattern || tg.value || "";
+        const displayMode = tg.literal ? "literal" : (tg.mode || "regex");
         ul.append(
           el("li", null,
             el("label", null,
@@ -371,9 +407,9 @@ export function openTargetRegexDialog(onChange) {
                 onchange: (e) => { tg.enabled = e.target.checked; },
               }),
               " ",
-              el("code", null, tg.pattern || tg.value || ""),
+              el("code", null, displayText),
               " ",
-              el("small", null, `[${tg.mode || "regex"}]`),
+              el("small", null, `[${displayMode}]`),
             ),
             " ",
             el("button", {
@@ -386,15 +422,21 @@ export function openTargetRegexDialog(onChange) {
       listHost.append(ul);
     };
 
-    const addPattern = (pattern, mode = "regex") => {
-      const p = String(pattern || "").trim();
+    const addPattern = (rawText, mode = "literal") => {
+      const p = String(rawText || "").trim();
       if (!p) return;
       if (mode === "regex") {
         try { new RegExp(p); } catch (e) { errOut.textContent = L("正则语法错误：", "Invalid regex: ") + e.message; return; }
       }
       errOut.textContent = "";
-      if (!cfg.targets.some((x) => (x.pattern || x.value) === p && (x.mode || "regex") === mode)) {
-        cfg.targets.push({ id: "t_" + Date.now() + "_" + cfg.targets.length, pattern: p, mode, enabled: true });
+      if (mode === "literal") {
+        if (!cfg.targets.some((x) => x.literal === p)) {
+          cfg.targets.push({ id: "t_" + Date.now() + "_" + cfg.targets.length, label: p, literal: p, enabled: true });
+        }
+      } else {
+        if (!cfg.targets.some((x) => (x.pattern || x.literal) === p)) {
+          cfg.targets.push({ id: "t_" + Date.now() + "_" + cfg.targets.length, label: p, pattern: p, mode: "regex", enabled: true });
+        }
       }
       renderList();
     };
@@ -521,7 +563,7 @@ export function openCustomImplDialog(opId, onSaved) {
     const codeTa = el("textarea", {
       rows: "14",
       spellcheck: "false",
-      value: existing.code || `// function encode(input, params, H) { return input; }\n// function decode(input, params, H) { return input; }\n// function run(input, params, H) { return input; }\n`,
+      value: existing.code || `// 可用变量：input, rawBytes, params, dir, H（支持顶层 await 与 H.orig 直调原实现）\nconst origOut = await H.orig(input, params, dir);\nreturn origOut;\n`,
     });
     const statusOut = el("output");
     const refHost = el("details", null, el("summary", null, L("查看当前算子参考源码（只读）", "View Reference Implementation Source (Read-Only)")));
@@ -529,10 +571,27 @@ export function openCustomImplDialog(opId, onSaved) {
     refHost.append(refPre);
 
     body.append(
-      el("p", null, L("代码运行在隔离沙箱 Worker 中（禁止动态模块外发，遵循严格安全红线）。", "Code executes inside an isolated sandbox Worker (dynamic outbound imports blocked).")),
+      el("p", null, L("代码运行在隔离沙箱 Worker 中（禁止动态模块外发，可用 await H.orig() 零拷贝调用当前算子原实现）。", "Code runs in an isolated sandbox Worker (dynamic outbound imports blocked; use await H.orig() to call the built-in op).")),
       el("label", null, enabledChk, " ", L("对该算子启用自定义实现覆盖", "Enable custom implementation override for this op")),
       codeTa,
       el("div", { class: "min-row" },
+        el("button", {
+          type: "button",
+          onclick: async () => {
+            statusOut.textContent = L("测试运行中...", "Testing...");
+            const res = await engine.customImpl.runCustomWithTimeout({
+              opId,
+              code: codeTa.value,
+              dir: "encode",
+              input: "Hello",
+              params: {},
+              rawBytes: null,
+            });
+            statusOut.textContent = res.ok
+              ? L(`测试通过 (${res.sandbox})：${typeof res.out === "string" ? res.out.slice(0, 160) : JSON.stringify(res.out).slice(0, 160)}`, `Test PASS (${res.sandbox}): ${typeof res.out === "string" ? res.out.slice(0, 160) : JSON.stringify(res.out).slice(0, 160)}`)
+              : L(`测试失败${res.line ? ` (第 ${res.line} 行)` : ""}：${res.error}`, `Test FAIL${res.line ? ` (line ${res.line})` : ""}: ${res.error}`);
+          },
+        }, L("测试运行", "Test Run")),
         el("button", {
           type: "button",
           onclick: () => {

@@ -26,6 +26,8 @@
  */
 
 import { register } from "./registry.js";
+import { decodePNG, rgbaToDataURL } from "./stegoPixels.js";
+import { isLimitError } from "./limitGuard.js";
 
 const N = 8;
 
@@ -129,9 +131,9 @@ function bitsToBytes(bits) {
   return new Uint8Array(out);
 }
 
-// payload = 32bit 长度头（payload 字节数，大端）+ UTF-8 字节 → bit 流。
+// payload = 32bit 长度头（payload 字节数，大端）+ UTF-8/原始字节 → bit 流。
 function buildPayloadBits(text) {
-  const data = new TextEncoder().encode(text);
+  const data = text instanceof Uint8Array ? text : new TextEncoder().encode(text);
   const len = data.length;
   const header = new Uint8Array([
     (len >>> 24) & 0xff, (len >>> 16) & 0xff, (len >>> 8) & 0xff, len & 0xff,
@@ -258,22 +260,42 @@ function _b64ToBytes(s) {
   return out;
 }
 
-// 取图片字节：优先拖入的 rawBytes，其次把粘贴文本当 base64/dataURL 试解。
+function _textToImageBytes(s) {
+  const str = String(s == null ? "" : s).trim();
+  if (!str) return new Uint8Array(0);
+  const hex = str.replace(/\s+/g, "");
+  if (/^[0-9a-fA-F]+$/.test(hex) && hex.length % 2 === 0 && hex.length >= 8) {
+    const out = new Uint8Array(hex.length >> 1);
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+    return out;
+  }
+  try { return _b64ToBytes(str); } catch (e) { return new Uint8Array(0); }
+}
+
+// 取图片字节：优先 fields.carrier / 拖入的 rawBytes，其次把粘贴文本当 hex/base64/dataURL 试解。
 function _imageBytes(text, p) {
+  if (p && p.fields && p.fields.carrier) {
+    const c = p.fields.carrier;
+    if (c.kind === "bytes") return c.value instanceof Uint8Array ? c.value : new Uint8Array(c.value);
+    return _textToImageBytes(c.value);
+  }
   if (p && p.rawBytes && p.rawBytes.length) {
     return p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes);
   }
-  const s = String(text == null ? "" : text).trim();
-  if (!s) return new Uint8Array(0);
-  try { return _b64ToBytes(s); } catch (e) { return new Uint8Array(0); }
+  return _textToImageBytes(text);
 }
 
-// 字节 → RGBA ImageData（浏览器 canvas）。不填白底，尽量保留原像素。
+// 字节 → RGBA ImageData（非隔行 PNG 优先纯 JS 解码，其余回退浏览器 canvas）。
 async function _decodeToImageData(bytes) {
+  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  if (u8.length >= 4 && u8[0] === 0x89 && u8[1] === 0x50 && u8[2] === 0x4e && u8[3] === 0x47) {
+    try { return decodePNG(u8); } catch (e) {
+      if (isLimitError(e)) throw e;
+    }
+  }
   if (typeof createImageBitmap !== "function" || typeof document === "undefined") {
     throw new Error("图像解码需要浏览器环境（createImageBitmap/canvas 不可用）");
   }
-  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   let bmp;
   try {
     bmp = await createImageBitmap(new Blob([u8]));
@@ -290,16 +312,22 @@ async function _decodeToImageData(bytes) {
   return ctx.getImageData(0, 0, w, h);
 }
 
-// ImageData → PNG dataURL。
+// ImageData → PNG dataURL（非浏览器环境走纯 JS PNG 编码）。
 function _imageDataToDataURL(imageData) {
   if (typeof document === "undefined") {
-    throw new Error("图像输出需要浏览器环境（canvas 不可用）");
+    return rgbaToDataURL(imageData.data, imageData.width, imageData.height);
   }
   const canvas = document.createElement("canvas");
   canvas.width = imageData.width;
   canvas.height = imageData.height;
   const ctx = canvas.getContext("2d");
-  ctx.putImageData(imageData, 0, 0);
+  let id = imageData;
+  const isReal = typeof ImageData !== "undefined" && imageData instanceof ImageData;
+  if (!isReal) {
+    id = ctx.createImageData(imageData.width, imageData.height);
+    id.data.set(imageData.data);
+  }
+  ctx.putImageData(id, 0, 0);
   return canvas.toDataURL("image/png");
 }
 
@@ -313,13 +341,26 @@ async function _inputImageData(text, p) {
 
 async function dctWatermarkEncodeOp(text, p = {}) {
   const imageData = await _inputImageData(text, p);
-  const msg = p && p.message != null ? String(p.message) : "";
-  if (!msg) throw new Error("请在「水印文本」参数中填入要嵌入的内容");
+  let msg;
+  if (p && p.fields && Object.prototype.hasOwnProperty.call(p.fields, "message")) {
+    const slot = p.fields.message;
+    msg = slot.kind === "bytes"
+      ? (slot.value instanceof Uint8Array ? slot.value : new Uint8Array(slot.value))
+      : String(slot.value ?? "");
+  } else {
+    msg = p && p.message != null ? String(p.message) : "";
+  }
+  if (msg instanceof Uint8Array ? msg.length === 0 : !msg) {
+    throw new Error("请在「水印文本」参数中填入要嵌入的内容");
+  }
   const out = embedIntoImageData(imageData, msg, clampQ(p.strength), p.channel || "B", DEFAULT_COORDS);
   return _imageDataToDataURL(out);
 }
 
 async function dctWatermarkDecodeOp(text, p = {}) {
+  if (p && p.fields && Object.prototype.hasOwnProperty.call(p.fields, "message")) {
+    throw new Error("DCT 盲水印解码方向不接受隐藏消息字段");
+  }
   const imageData = await _inputImageData(text, p);
   return decodeFromImageData(imageData, clampQ(p.strength), p.channel || "B", DEFAULT_COORDS);
 }
@@ -344,10 +385,15 @@ register({
   cat: "stegoFile",
   name: "DCT 盲水印",
   desc: "文本水印嵌入/提取（8×8 DCT 中频 QIM 量化）。嵌入方向输出带水印 PNG，提取方向输出文本，须同强度/通道。",
+  fieldsMode: "slots",
+  fields: [
+    { key: "carrier", label: "载体图像", labelKey: "ui.field.carrierImage", accepts: ["bytes", "text"], fileImport: "image", required: true, directions: ["encode", "decode"] },
+    { key: "message", label: "隐藏消息", labelKey: "ui.field.hiddenMessage", mirrorParam: "message", accepts: ["text", "bytes"], fileImport: "text", required: true, directions: ["encode"] },
+  ],
   params: [
     { key: "strength", label: "强度(量化步长 Q)", type: "number", default: 24, placeholder: "16-40，越大越鲁棒越显痕；提取须与嵌入一致" },
     { key: "channel", label: "嵌入通道", type: "select", default: "B", options: CHANNEL_OPTIONS },
-    { key: "message", label: "水印文本", type: "text", default: "", placeholder: "嵌入方向要写进图片的文本" },
+    { key: "message", uiHidden: true, label: "水印文本", type: "text", default: "", placeholder: "嵌入方向要写进图片的文本" },
   ],
   encode: dctWatermarkEncodeOp,
   decode: dctWatermarkDecodeOp,

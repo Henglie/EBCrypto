@@ -297,6 +297,7 @@ function stegoDetectRun(text, p = {}) {
 // ============================================================
 register({
   id: "stegoDetect",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"operation","defaultView":"text","parameter":"inputEnc"}}},
   education: DETECTION_EDUCATION.stegoDetect,
   metadataVersion: 1,
   actionDefault: "unreviewed",

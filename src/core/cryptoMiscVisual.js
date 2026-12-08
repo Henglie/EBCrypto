@@ -586,6 +586,16 @@ register({
     },
     { key: "invert", label: "反色", type: "bool", default: false },
   ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "可视化分析报告", format: "text", source: "text" },
+      { key: "recommendedWidth", label: "推荐像素宽度", format: "text", source: "json", path: ["recommendedWidth"] },
+      { key: "stats", label: "统计与候选宽 (JSON)", format: "json", source: "json", path: ["stats"] },
+      { key: "image", label: "PNG 图像字节", format: "bytes", source: "bytes" },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
   run(text, params = {}) {
     const raw = rawBytesOrNull(params, text);
     const inputBytes = raw != null ? raw : parseEcbInputBytes(text);
@@ -614,8 +624,16 @@ register({
     });
     lines.push("", `已生成可视化 PNG：ecb_visual.png（${res.pngBytes.length} 字节）。`);
     return {
+      status: "ok",
       text: lines.join("\n"),
+      bytes: res.pngBytes,
       files: [{ name: "ecb_visual.png", mime: "image/png", bytes: res.pngBytes }],
+      json: {
+        recommendedWidth: st.candidates[0]?.pixelWidth || res.width,
+        width: res.width,
+        height: res.height,
+        stats: st,
+      },
     };
   },
 });

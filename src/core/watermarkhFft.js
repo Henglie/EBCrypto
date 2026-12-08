@@ -297,17 +297,45 @@ function imageDataToPNG(img) {
   }
   return rgbaToDataURL(new Uint8Array(img.data.buffer, img.data.byteOffset, img.data.length), img.width, img.height);
 }
-function inputBytes(text, p) {
-  if (p && p.rawBytes && p.rawBytes.length) {
-    return p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes);
+function textToBytes(s) {
+  const str = String(s == null ? "" : s);
+  const t = str.trim();
+  if (!t) return new Uint8Array(0);
+  if (/^data:/i.test(t)) return b64ToBytes(t);
+  const hex = t.replace(/\s+/g, "");
+  if (/^[0-9a-fA-F]+$/.test(hex) && hex.length % 2 === 0 && hex.length >= 8) {
+    const out = new Uint8Array(hex.length >> 1);
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+    return out;
   }
-  const s = String(text == null ? "" : text);
-  const t = s.trim();
-  if (/^data:/i.test(t) || /^[A-Za-z0-9+/=\s]{16,}$/.test(t)) {
+  if (/^[A-Za-z0-9+/=\s]{16,}$/.test(t)) {
     const b = b64ToBytes(t);
     if (b.length) return b;
   }
-  return dataURLToBytes(s);
+  return dataURLToBytes(str);
+}
+function inputBytes(text, p) {
+  if (p && p.fields && p.fields.carrier) {
+    const slot = p.fields.carrier;
+    if (slot.kind === "bytes") {
+      return slot.value instanceof Uint8Array ? slot.value : new Uint8Array(slot.value);
+    }
+    return textToBytes(slot.value);
+  }
+  if (p && p.rawBytes && p.rawBytes.length) {
+    return p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes);
+  }
+  return textToBytes(text);
+}
+function wmImageBytes(p) {
+  if (p && p.fields && Object.prototype.hasOwnProperty.call(p.fields, "wmImage")) {
+    const slot = p.fields.wmImage;
+    if (slot.kind === "bytes") {
+      return slot.value instanceof Uint8Array ? slot.value : new Uint8Array(slot.value);
+    }
+    return textToBytes(slot.value);
+  }
+  return textToBytes(p && p.wmImage);
 }
 
 // ==================== 几何方案（2 的幂画布） ====================
@@ -326,6 +354,9 @@ function putImage(ctx, w, h, data) {
   ctx.putImageData(id, 0, 0);
 }
 function toPow2(w, h, data, scheme) {
+  if (isPow2(w) && isPow2(h)) {
+    return { c: null, rgba: new Uint8ClampedArray(data), W: w, H: h, back: null };
+  }
   const p2r = (v) => Math.pow(2, Math.round(Math.log2(v)));
   const p2c = (v) => Math.pow(2, Math.ceil(Math.log2(v)));
   const p2f = (v) => Math.pow(2, Math.floor(Math.log2(v)));
@@ -368,26 +399,37 @@ async function wmhEncode(text, p = {}) {
 
   let pattern;
   if (useImg) {
-    const b = b64ToBytes(p.wmImage || "");
+    const b = wmImageBytes(p);
     if (!b.length) throw new Error("图案来源选了「图片」：点参数栏的上传按钮选择水印图，或直接把图片拖进该输入框（也可粘贴 base64/dataURL）");
     pattern = imagePattern(await bytesToImageData(b), g.W, g.H, Number(p.imgThr) || 128);
   } else {
-    const raw = String(p.message == null ? "" : p.message);
+    let raw;
+    if (p && p.fields && Object.prototype.hasOwnProperty.call(p.fields, "message")) {
+      const slot = p.fields.message;
+      raw = slot.kind === "bytes"
+        ? new TextDecoder("utf-8", { fatal: false }).decode(slot.value instanceof Uint8Array ? slot.value : new Uint8Array(slot.value))
+        : String(slot.value ?? "");
+    } else {
+      raw = String(p.message == null ? "" : p.message);
+    }
     const lines = raw.split(/\||\r?\n/).map((s) => s.trim()).filter(Boolean);
     if (!lines.length) throw new Error("请填写水印文字（多行用 | 或换行分隔）");
     pattern = textPattern(lines, g.W, g.H, Math.max(6, Math.trunc(Number(p.fontPx) || 13)), String(p.position || "above"), p.wmFont);
   }
-  const embedded = embedRGBA(dataOf(g.c), g.W, g.H, pattern, alpha);
+  const embedded = embedRGBA(g.rgba || dataOf(g.c), g.W, g.H, pattern, alpha);
   const out = g.back ? g.back(embedded) : embedded;
   const ow = g.back ? img.width : g.W, oh = g.back ? img.height : g.H;
   return imageDataToPNG({ width: ow, height: oh, data: out });
 }
 
 async function wmhDecode(text, p = {}) {
+  if (p && p.fields && (Object.prototype.hasOwnProperty.call(p.fields, "message") || Object.prototype.hasOwnProperty.call(p.fields, "wmImage"))) {
+    throw new Error("WaterMarkH 解码方向不接受水印文字或水印图字段");
+  }
   const img = await bytesToImageData(inputBytes(text, p));
   const scheme = Math.min(5, Math.max(1, Math.trunc(Number(p.scheme) || 1)));
   const g = toPow2(img.width, img.height, img.data, scheme);
-  const rgba = dataOf(g.c);
+  const rgba = g.rgba || dataOf(g.c);
   const gain = p.autoGain ? autoGain(rgba, g.W, g.H) : (Number.isFinite(Number(p.gain)) ? Number(p.gain) : 10);
   let spec = extractRGBA(rgba, g.W, g.H, gain);
   if (p.suppressMirror) spec = suppressMirror(spec, g.W, g.H);
@@ -411,6 +453,12 @@ register({
     "需 2 的幂尺寸，故有 5 种几何方案。本版增强：图案可用文字（多行）或图片、可设位置，" +
     "提取支持自动增益 / 去背景归一化 / 压制镜像副本。无密钥、无纠错码。",
   acceptsBytes: true,
+  fieldsMode: "slots",
+  fields: [
+    { key: "carrier", label: "载体图像", labelKey: "ui.field.carrierImage", accepts: ["bytes", "text"], fileImport: "image", required: true, directions: ["encode", "decode"] },
+    { key: "message", label: "水印文字（文字图案）", labelKey: "ui.field.hiddenMessage", mirrorParam: "message", accepts: ["text", "bytes"], fileImport: "text", required: false, allowEmpty: true, directions: ["encode"] },
+    { key: "wmImage", label: "水印图（图片图案）", mirrorParam: "wmImage", accepts: ["bytes", "text"], fileImport: "image", required: false, allowEmpty: true, directions: ["encode"] },
+  ],
   aka: [
     "watermarkH", "watermarkh", "watermarkH盲水印", "频域隐形水印", "隐形水印", "图像水印",
     "盲水印", "图片盲水印", "水印隐写", "吾爱破解水印", "52pojie watermark",
@@ -419,8 +467,8 @@ register({
   params: [
     { key: "pattern", label: "图案来源", type: "select", default: "text",
       options: [{ value: "text", label: "文字" }, { value: "image", label: "图片" }] },
-    { key: "message", label: "水印文字（多行用 | 或换行）", type: "text", default: "", placeholder: "如 flag{...}｜第二行" },
-    { key: "wmImage", label: "水印图（图案=图片时用，可直接选图/拖图）", type: "image", default: "", placeholder: "点右侧按钮选图或拖图进框，也可粘贴 base64/dataURL" },
+    { key: "message", uiHidden: true, label: "水印文字（多行用 | 或换行）", type: "text", default: "", placeholder: "如 flag{...}｜第二行" },
+    { key: "wmImage", uiHidden: true, label: "水印图（图案=图片时用，可直接选图/拖图）", type: "image", default: "", placeholder: "点右侧按钮选图或拖图进框，也可粘贴 base64/dataURL" },
     { key: "imgThr", label: "图片图案二值化阈值", type: "number", default: 128 },
     { key: "position", label: "图案位置", type: "select", default: "above", options: POSITIONS },
     { key: "fontPx", label: "字号(px)", type: "number", default: 13, placeholder: "默认 13 ≈ 黑体 9.75pt" },

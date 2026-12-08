@@ -74,12 +74,15 @@ export function renderHomeView(host, query) {
   const pinsHost = el("div", { class: "min-row" });
 
   const refreshSummaries = () => {
-    const bundle = engine.smart.normalizeScopeBundle(engine.smart.loadLastConfig());
+    const bundle = engine.smart.normalizeScopeBundle({
+      text: engine.smart.loadLastConfig("text"),
+      file: engine.smart.loadLastConfig("file"),
+    });
     const tCfg = bundle.text || {};
     const fCfg = bundle.file || {};
     strengthSummary.textContent = L(
-      `强度：文本 L${tCfg.level || 3} (深${tCfg.maxDepth || 5}) / 文件 L${fCfg.level || 3}`,
-      `Strength: Text L${tCfg.level || 3} (d=${tCfg.maxDepth || 5}) / File L${fCfg.level || 3}`,
+      `强度：文本 L${tCfg.level || "normal"} (深${tCfg.depth || 1}) / 文件 L${fCfg.level || "normal"}`,
+      `Strength: Text L${tCfg.level || "normal"} (d=${tCfg.depth || 1}) / File L${fCfg.level || "normal"}`,
     );
     const tg = engine.smart.loadTargetConfig() || {};
     const activeCount = (tg.targets || []).filter((x) => x && x.enabled !== false).length;
@@ -172,7 +175,10 @@ export function renderHomeView(host, query) {
     statusOut.textContent = L("正在智能识别并多层解码...", "Running smart multi-layer decode...");
 
     try {
-      const bundle = engine.smart.normalizeScopeBundle(engine.smart.loadLastConfig());
+      const bundle = engine.smart.normalizeScopeBundle({
+        text: engine.smart.loadLastConfig("text"),
+        file: engine.smart.loadLastConfig("file"),
+      });
       const resolved = engine.smart.resolveDecodeConfig(bundle, "text");
       const targetCfg = engine.smart.loadTargetConfig() || {};
       const opts = {

@@ -576,21 +576,42 @@ async function _inputImageData(text, p) {
 // 下列函数只做取字节→解像素→调原算法→包输出的搬运，算法本身（lsbMulti/pixelJihad/
 // arnoldCat/imageBasic/bitplaneSlicing/imageDiff）一行不改。
 
+function _lsbSlotCarrier(text, p) {
+  const carrier = p && p.fields && p.fields.carrier;
+  if (!carrier) return { text, p };
+  if (carrier.kind === "bytes") {
+    const raw = carrier.value instanceof Uint8Array ? carrier.value : new Uint8Array(carrier.value);
+    return { text, p: { ...p, rawBytes: raw } };
+  }
+  return { text: carrier.value ?? "", p };
+}
+
 async function lsbImageEncodeOp(text, p = {}) {
-  const msg = p && p.message != null ? String(p.message) : "";
-  if (!msg) throw new Error("请在「待隐藏文本」参数中填入要隐藏的内容");
+  let msg;
+  if (p && p.fields && Object.prototype.hasOwnProperty.call(p.fields, "message")) {
+    const slot = p.fields.message;
+    msg = slot.kind === "bytes"
+      ? (slot.value instanceof Uint8Array ? slot.value : new Uint8Array(slot.value))
+      : String(slot.value ?? "");
+  } else {
+    msg = p && p.message != null ? String(p.message) : "";
+  }
+  if (msg instanceof Uint8Array ? msg.length === 0 : !msg) {
+    throw new Error("请在「待隐藏文本」参数中填入要隐藏的内容");
+  }
   // 输入：PNG 载体优先纯 JS 解码（stegoPixels.decodePNG），半透明 PNG 的 RGB 低位
   // 不被 canvas drawImage 预乘破坏；非 PNG（JPG/BMP/GIF）或解码器不支持的 PNG 回退 canvas。
+  const src = _lsbSlotCarrier(text, p);
   let imageData;
-  const bytes = _imageInputBytes(text, p);
+  const bytes = _imageInputBytes(src.text, src.p);
   if (bytes && bytes.length) {
     try { imageData = decodePNG(bytes); }
     catch (e) {
       if (isLimitError(e)) throw e;
-      imageData = await _inputImageData(text, p);
+      imageData = await _inputImageData(src.text, src.p);
     }
   } else {
-    imageData = await _inputImageData(text, p);
+    imageData = await _inputImageData(src.text, src.p);
   }
   const out = lsbMultiEncode(imageData, msg, p);
   // 输出：纯 JS PNG 编码（mcMap.encodePNG / rgbaToDataURL），绕过 canvas
@@ -598,9 +619,13 @@ async function lsbImageEncodeOp(text, p = {}) {
   return rgbaToDataURL(out.data, out.width, out.height);
 }
 async function lsbImageDecodeOp(text, p = {}) {
+  if (p && p.fields && Object.prototype.hasOwnProperty.call(p.fields, "message")) {
+    throw new Error("LSB 像素隐写解码方向不接受隐藏消息字段");
+  }
   // 解码：PNG 优先纯 JS 解码（decodePNG），绕过 canvas drawImage 预乘舍入，
   // alpha 通道承载的消息位可被精确读取；非 PNG 或不支持的 PNG 回退 canvas。
-  const bytes = _imageInputBytes(text, p);
+  const src = _lsbSlotCarrier(text, p);
+  const bytes = _imageInputBytes(src.text, src.p);
   if (bytes && bytes.length) {
     try {
       return lsbMultiDecode(decodePNG(bytes), p);
@@ -609,7 +634,7 @@ async function lsbImageDecodeOp(text, p = {}) {
       if (isLimitError(e)) throw e;
     }
   }
-  const imageData = await _inputImageData(text, p);
+  const imageData = await _inputImageData(src.text, src.p);
   return lsbMultiDecode(imageData, p);
 }
 
@@ -782,6 +807,11 @@ register({
   tags: ["domain:encoding","purpose:steganography","data:image"],
   cat: "stegoFile", name: "LSB 像素隐写",
   desc: "最低有效位像素隐写（前 32 位存长度，支持 R/G/B/A 通道选择，多位深 1-3 位/通道）。提取时若图中不是本格式（位流无长度前缀），自动改按原始位流提取最长可读文本；两者都没有才报错并给出原因。",
+  fieldsMode: "slots",
+  fields: [
+    { key: "carrier", label: "载体图像", labelKey: "ui.field.carrierImage", accepts: ["bytes", "text"], fileImport: "image", required: true, directions: ["encode", "decode"] },
+    { key: "message", label: "隐藏消息", labelKey: "ui.field.hiddenMessage", mirrorParam: "message", accepts: ["text", "bytes"], fileImport: "text", required: true, directions: ["encode"] },
+  ],
   params: [
     { key: "channels", label: "通道", type: "select", default: "RGB",
       options: [
@@ -800,7 +830,7 @@ register({
         { value: 3, label: "3 位（容量 3 倍）" },
       ],
     },
-    { key: "message", label: "待隐藏文本", type: "text", default: "", placeholder: "编码方向要藏进图片的文本" },
+    { key: "message", uiHidden: true, label: "待隐藏文本", type: "text", default: "", placeholder: "编码方向要藏进图片的文本" },
   ],
   encode: lsbImageEncodeOp, decode: lsbImageDecodeOp,
   acceptsBytes: true,
@@ -1213,7 +1243,7 @@ function lsbMultiEncode(imageData, text, p = {}) {
   const chanMask = _lsbChannelMask(channels);
   const bitDepth = Math.max(1, Math.min(3, Number(p.bitDepth) || 1));
   const data = imageData.data;
-  const bytes = new TextEncoder().encode(text);
+  const bytes = text instanceof Uint8Array ? text : new TextEncoder().encode(text);
   const totalBits = LSB_HEADER_BITS + bytes.length * 8;
   const capacity = Math.floor(data.length / 4) * chanMask.length * bitDepth;
   if (totalBits > capacity) {

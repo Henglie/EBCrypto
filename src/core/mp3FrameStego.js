@@ -1149,6 +1149,57 @@ function mp3FrameAnalyzeRun(text, p = {}) {
   return files.length ? { text: report, files } : report;
 }
 
+function mp3FrameAnalyzeOp(text, p = {}) {
+  const bytes = inputToBytes(text, p);
+  const res = analyzeMp3Frames(bytes, {
+    bitOrder: p.bitOrder || "msb",
+    maxFrames: p.maxFrames,
+  });
+
+  const clean = { ...res };
+  if (clean.trailer) {
+    const { bytes: _omit, ...restTrailer } = clean.trailer;
+    clean.trailer = restTrailer;
+  }
+  if (clean.id3v2) {
+    const { paddingNonZero: _omit2, ...restId3 } = clean.id3v2;
+    clean.id3v2 = restId3;
+  }
+  if (clean.xingInfo) {
+    const { ancillaryNonZero: _omit3, ...restXing } = clean.xingInfo;
+    clean.xingInfo = restXing;
+  }
+
+  const files = [];
+  let trailerBytes = null;
+  if (res.ok && res.trailer && res.trailer.bytes && res.trailer.bytes.length > 0) {
+    const ext = (res.trailer.inspection.magic && res.trailer.inspection.magic.ext) || "bin";
+    const mime = (res.trailer.inspection.magic && res.trailer.inspection.magic.mime) || "application/octet-stream";
+    trailerBytes = new Uint8Array(res.trailer.bytes);
+    files.push({
+      name: `mp3_trailer.${ext}`,
+      mime,
+      bytes: trailerBytes,
+    });
+  }
+
+  const outText = p.outputFormat === "json" ? JSON.stringify(clean, null, 2) : formatReport(res);
+  if (!res.ok) {
+    return {
+      status: "error",
+      error: { code: "MP3_PARSE_ERROR", message: res.error || "非有效 MP3 文件" },
+      text: outText,
+    };
+  }
+  return {
+    status: "ok",
+    text: outText,
+    ...(files.length ? { files } : {}),
+    ...(trailerBytes ? { bytes: trailerBytes } : {}),
+    json: clean,
+  };
+}
+
 register({
   id: "mp3FrameAnalyze",
   metadataVersion: 1,
@@ -1191,7 +1242,16 @@ register({
       ],
     },
   ],
-  run: mp3FrameAnalyzeRun,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "分析报告", format: "text", source: "text" },
+      { key: "meta", label: "结构与帧信息 (JSON)", format: "json", source: "json", optional: true },
+      { key: "trailerBytes", label: "尾部附加字节", format: "bytes", source: "bytes", optional: true },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
+  run: mp3FrameAnalyzeOp,
 });
 
 export { mp3FrameAnalyzeRun };

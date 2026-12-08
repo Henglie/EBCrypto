@@ -182,21 +182,45 @@ export default {
   },
 
   stegox: {
-    what: "StegoX deep-stego container: encrypts text (and files) and appends them to the tail of **any carrier file** while keeping its appearance identical to the original; a 48-byte trailer records the format, lengths, IV, and salt, and extraction automatically detects both in-memory and streaming layouts.",
+    what: "StegoX deep-stego container: encrypts text and optional payload files with AES-256-GCM and appends them to the tail of **any carrier file** while preserving its appearance; supports both in-memory (format 1) and 1 MiB streaming chunked (format 2) layouts, with passphrase or SHA-512 keyfile derivation, and auto-detects the layout on extraction.",
     principle:
-      "Output file = carrier bytes ‖ payload ‖ 48-byte trailer. Trailer fields: `u32 MAGIC (0x59435A53)`, `u8 format (1 in-memory / 2 streaming)`, `f64 total plaintext length`, `12B IV`, `u32 payload length`, `16B salt`.\n\n" +
-      "Key derivation: UTF-8 passphrase bytes (or SHA-512 digest of a keyfile) fed into `PBKDF2(SHA-512, 250000)` to derive an AES-256-GCM key. In-memory format encrypts `1B reserved + u32 manifestLen + manifestJSON + file bytes` as one ciphertext; streaming format splits into 1 MiB chunks each with its own 12B IV + ciphertext, with the manifest encrypted separately at the end of the payload. A wrong passphrase or a single flipped byte fails GCM authentication and is rejected.",
-    usage: "Encode: load any carrier file (image/document/exe), enter the passphrase and hidden text, and output a new file (original untouched). Decode: load the container file with the same passphrase to auto-detect the layout, print hidden text, and list embedded files for download. Currently runs in passphrase mode; keyfile mode awaits multi-slot input support.",
+      "Output file = carrier bytes ‖ payload ‖ 48-byte trailer. Trailer fields: `u32 MAGIC (0x59435A53)`, `u8 format (1 in-memory / 2 streaming)`, `f64 totalLen`, `12B IV (memory payload IV / stream manifest IV)`, `u32 encLen`, `16B salt`, `3B reserved`.\n\n" +
+      "Key derivation: UTF-8 passphrase bytes, or `SHA-512(keyFileBytes)` when a keyfile is provided (keyfile takes precedence over passphrase), fed into `PBKDF2-HMAC-SHA512(250000)` to derive a 256-bit AES-GCM key. Format 1 (in-memory) encrypts `1B reserved ‖ u32 manifestLen ‖ manifestJSON ‖ file bytes` as a single ciphertext; Format 2 (streaming) splits concatenated file bytes into $1\\,\\text{MiB}$ chunks each prefixed with its own `12B IV ‖ AES-256-GCM(chunk)` followed by the encrypted manifest (whose 12B IV lives in the 48B trailer; text-only streaming uses 0 blocks). A wrong passphrase/keyfile or a single flipped byte fails GCM verification and is rejected.",
+    usage: "Encode: load any carrier into the Carrier/Container slot, select memory (format 1) or streaming (format 2), supply hidden text and/or an optional Payload File (original filename preserved), and supply either a Keyfile or Passphrase (keyfile takes priority). Decode: load the container and matching keyfile or passphrase to auto-detect format 1/2, recover hidden text, and download all embedded files.",
     examples: [
-      { in: "carrier.bin + passphrase + text \"flag{stegox}\"", param: "encode", out: "new file (carrier + encrypted payload + 48B trailer)", desc: "Identical appearance to the carrier" },
-      { in: "container file + same passphrase", param: "decode", out: "flag{stegox}", desc: "Auto-detects in-memory / streaming layout" },
+      {
+        in: "carrier.bin (PNG header sample)",
+        param: "encode · format=memory · pwd=demo-key · text=flag{stegox}",
+        out: "StegoX",
+        desc: "Format 1 (in-memory): carrier + single AES-256-GCM block + 48B trailer",
+        run: { dir: "encode", inputHex: "89504e470d0a1a0a", params: { pwd: "demo-key", format: "memory", text: "flag{stegox}" }, match: "contains" },
+      },
+      {
+        in: "carrier.bin (PNG header sample)",
+        param: "encode · format=stream · pwd=demo-key · text=flag{stegox_stream}",
+        out: "48 B",
+        desc: "Format 2 (streaming): 1 MiB chunked AES-256-GCM + encrypted manifest + 48B trailer",
+        run: { dir: "encode", inputHex: "89504e470d0a1a0a", params: { pwd: "demo-key", format: "stream", text: "flag{stegox_stream}" }, match: "contains" },
+      },
+      {
+        in: "StegoX stream container (format 2)",
+        param: "decode · pwd=demo-key",
+        out: "flag{stegox_stream}",
+        desc: "Auto-detects memory/stream layout and recovers hidden text and files",
+        run: {
+          dir: "decode",
+          inputHex: "89504e470d0a1a0a4779920e2d1165e3ae169eb05b7ef89df9e80331f4de8781d04d8c126eda0cafda2d224e52e8e409522fd9b93d61b70e0243bbbcf54576e6fd535a43590200000000000000004104018811080e5848edecf53900000097d62e2dff6dc95fa14c706d0e53e1ea000000",
+          params: { pwd: "demo-key" },
+          match: "contains",
+        },
+      },
     ],
     tips: [
-      "Instead of hiding bits inside pixels, it appends an **encrypted block** to the file tail — so any format can be a carrier, and the file size noticeably grows (carrier + payload + 48B).",
-      "A wrong passphrase does not yield garbage; it fails GCM tag verification outright — expected AEAD behavior, not a bug.",
-      "Detection relies solely on the magic `0x59435A53` in the final 48 bytes; truncating the file or overwriting its tail prevents recognition.",
-      "Unlike pixel-level tools such as steghide/stegpy, StegoX handles large files and arbitrary carriers, but does not survive re-compression or transcoding.",
+      "Instead of hiding bits inside pixels, it appends an **encrypted block or chunked stream** to the file tail — so any format can be a carrier, and the file size grows by payload + 48B.",
+      "When both a keyfile and a passphrase are supplied, the keyfile takes priority (SHA-512 derived). Both keyfile and passphrase are treated as sensitive and excluded from automatic draft persistence.",
+      "A wrong passphrase or keyfile never yields garbage; it fails GCM authentication outright — expected AEAD behavior, not a bug.",
+      "Detection relies solely on the magic `0x59435A53` in the final 48 bytes; truncating the file or overwriting its tail prevents recognition. Prefer streaming mode (format 2) for large payloads.",
     ],
-    aka: ["StegoX", "stegox", "深层隐写", "文件尾部隐写", "任意载体隐写", "AES-GCM 隐写", "PBKDF2 隐写", "StegoX 提取", "StegoX 解密", "容器隐写", "雨苁隐写", "大文件隐写"],
+    aka: ["StegoX", "stegox", "深层隐写", "文件尾部隐写", "任意载体隐写", "AES-GCM 隐写", "PBKDF2 隐写", "StegoX 提取", "StegoX 解密", "容器隐写", "流式隐写", "密钥文件隐写", "大文件隐写"],
   },
 };

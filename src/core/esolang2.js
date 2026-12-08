@@ -21,6 +21,41 @@ const MAX_STEPS = 1_000_000;
 // i acc++ d acc-- s acc = acc*acc o 输出当前 acc
 // 每步执行后：若 acc === -1 或 acc === 256，则 acc 归零（经典边界重置规则）。
 
+const DEADFISH_CMD_MAPS = {
+  idso: { inc: "i", dec: "d", sq: "s", out: "o" },
+  xkcd: { inc: "x", dec: "d", sq: "k", out: "c" },
+  numbered: { inc: "1", dec: "2", sq: "3", out: "4" },
+  helper: { inc: "+", dec: "-", sq: "²", out: "=" },
+};
+
+const DEADFISH_PARAMS = [
+  {
+    key: "variant",
+    label: "指令变体",
+    type: "select",
+    control: "segmented",
+    default: "idso",
+    options: [
+      { value: "idso", label: "i/d/s/o" },
+      { value: "xkcd", label: "x/d/k/c (XKCD)" },
+      { value: "numbered", label: "1/2/3/4" },
+      { value: "helper", label: "+/-/²/=" },
+    ],
+  },
+  {
+    key: "output",
+    label: "解码输出",
+    type: "select",
+    control: "segmented",
+    default: "numbers",
+    options: [
+      { value: "numbers", label: "整数序列" },
+      { value: "ascii", label: "ASCII 字符" },
+      { value: "a1z26", label: "A1Z26 (1=A)" },
+    ],
+  },
+];
+
 function deadfishNormalize(acc) {
   if (acc === -1 || acc === 256) return 0;
   return acc;
@@ -28,51 +63,71 @@ function deadfishNormalize(acc) {
 
 // encode：文本 → 输出字符码的 Deadfish 指令串；平方跨过重置点 256。
 // 256 每步后立即归零，标准 Deadfish 无法输出该值，必须显式拒绝。
-function deadfishEncode(text) {
+function deadfishEncode(text, p = {}) {
+  const variant = String((p && p.variant) || "idso");
+  const output = String((p && p.output) || "numbers");
+  const cmdMap = DEADFISH_CMD_MAPS[variant];
+  if (!cmdMap) throw new Error(`Deadfish: 未知变体「${variant}」`);
   const s = String(text);
+  let targets;
+  if (output === "a1z26") {
+    const letters = s.replace(/\s+/g, "");
+    if (!letters || !/^[A-Za-z]+$/.test(letters)) {
+      throw new Error("Deadfish A1Z26 编码仅支持英文字母 A-Z");
+    }
+    targets = [...letters].map((ch) => ch.toUpperCase().charCodeAt(0) - 64);
+  } else {
+    targets = [...s].map((ch) => ch.codePointAt(0));
+  }
   let acc = 0;
   let out = "";
-  for (const ch of s) {
-    const target = ch.codePointAt(0);
+  for (const target of targets) {
     if (target > 0xffff) {
       throw new Error("Deadfish: 仅支持 BMP 字符（码点 ≤ 65535），遇到 " + target);
     }
     if (target === 256) throw new Error("Deadfish: 标准重置规则无法输出码点 256（U+0100）");
     if (acc >= 257 && target <= 255) {
-      out += "d".repeat(acc - 256);
+      out += cmdMap.dec.repeat(acc - 256);
       acc = 0;
     } else if (acc <= 255 && target >= 257) {
       // 17² = 289；再在 257..65535 内移动，不经过重置点。
-      out += acc <= 17 ? "i".repeat(17 - acc) : "d".repeat(acc - 17);
-      out += "s";
+      out += acc <= 17 ? cmdMap.inc.repeat(17 - acc) : cmdMap.dec.repeat(acc - 17);
+      out += cmdMap.sq;
       acc = 289;
     }
-    if (target > acc) out += "i".repeat(target - acc);
-    else if (target < acc) out += "d".repeat(acc - target);
-    out += "o";
+    if (target > acc) out += cmdMap.inc.repeat(target - acc);
+    else if (target < acc) out += cmdMap.dec.repeat(acc - target);
+    out += cmdMap.out;
     acc = target;
     if (out.length > MAX_STEPS) throw new Error("Deadfish: 编码结果超过执行步数上限");
   }
   return out;
 }
 
-// decode：执行 deadfish 指令 → 输出数值序列（首行空格分隔），附字符还原预览。
-function deadfishDecode(src) {
+// decode：执行 deadfish 指令 → 输出数值序列（首行空格分隔），附字符还原预览；支持 ASCII / A1Z26 输出档。
+function deadfishDecode(src, p = {}) {
+  const variant = String((p && p.variant) || "idso");
+  const output = String((p && p.output) || "numbers");
+  const cmdMap = DEADFISH_CMD_MAPS[variant];
+  if (!cmdMap) throw new Error(`Deadfish: 未知变体「${variant}」`);
   const code = String(src);
   let acc = 0;
   const values = [];
   let steps = 0;
   for (const c of code) {
-    if (c === "i" || c === "d" || c === "s" || c === "o") {
+    if (c === cmdMap.inc || c === cmdMap.dec || c === cmdMap.sq || c === cmdMap.out) {
       if (++steps > MAX_STEPS) throw new Error("Deadfish: 超过步数上限，可能是死循环");
     }
-    switch (c) {
-      case "i": acc = deadfishNormalize(acc + 1); break;
-      case "d": acc = deadfishNormalize(acc - 1); break;
-      case "s": acc = deadfishNormalize(acc * acc); break;
-      case "o": values.push(acc); break;
-      default: break; // 非指令字符（空白/注释）忽略
-    }
+    if (c === cmdMap.inc) acc = deadfishNormalize(acc + 1);
+    else if (c === cmdMap.dec) acc = deadfishNormalize(acc - 1);
+    else if (c === cmdMap.sq) acc = deadfishNormalize(acc * acc);
+    else if (c === cmdMap.out) values.push(acc);
+  }
+  if (output === "ascii") {
+    return values.map((v) => (v >= 0 && v <= 0x10ffff ? String.fromCodePoint(v) : "\uFFFD")).join("");
+  }
+  if (output === "a1z26") {
+    return values.map((v) => (v >= 1 && v <= 26 ? String.fromCharCode(64 + v) : `[${v}]`)).join("");
   }
   const nums = values.join(" ");
   const chars = values
@@ -255,9 +310,10 @@ function pietRun(text) {
 
 // ---- 注册 ----
 register({
-  id: "deadfish", cat: "esolang", name: "Deadfish", desc: "累加器语言（i/d/s/o 四指令，加减平方输出，步数上限保护）",
+  id: "deadfish", cat: "esolang", name: "Deadfish", desc: "累加器语言（支持 i/d/s/o、XKCD、数字与符号四变体及多输出格式，步数上限保护）",
   metadataVersion: 1, actionKind: 'transform', actionVerbs: { encode: 'encode', decode: 'run' },
   tags: ['domain:computation', 'data:text'],
+  params: DEADFISH_PARAMS,
   encode: deadfishEncode, decode: deadfishDecode,
   detect: (t) => {
     const s = String(t).trim();

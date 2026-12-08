@@ -203,24 +203,37 @@ register({
   params: [
     { sensitive: true, key: "seed", label: "种子 sk (hex 32B，留空随机)", type: "text", default: "", placeholder: "教学复现可固定，官方向量见 tips" },
   ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "密钥摘要 JSON" },
+      { key: "publicKey", source: "json", path: ["pk"], format: "text", label: "公钥 pk (hex)" },
+      { key: "privateKey", source: "json", path: ["sk"], format: "text", label: "私钥种子 sk (hex)" },
+      { key: "status", source: "status", format: "text", label: "执行状态" },
+    ],
+  },
   run: (_t, p = {}) => {
     const r = xwingKeyGenBytes(p.seed && String(p.seed).trim() ? hexToBytes(p.seed) : null);
+    const skHex = bytesToHex(r.sk);
+    const pkHex = bytesToHex(r.pk);
     return {
+      status: "ok",
       text: [
         "标准: draft-connolly-cfrg-xwing-kem (X25519 + ML-KEM-768 混合 KEM)",
         `私钥 sk (32 B 种子):`,
-        bytesToHex(r.sk),
+        skHex,
         `公钥 pk (${r.pk.length} B，= pk_M(1184B) ‖ pk_X(32B)):`,
-        bytesToHex(r.pk),
+        pkHex,
         "",
         "说明: sk 是 32 字节种子（非拼接），SHAKE256(sk,96) → [0:32]=ML-KEM d、[32:64]=ML-KEM z、[64:96]=X25519 sk。",
         "pk 前 1184 字节是 ML-KEM-768 ek，末 32 字节是 X25519 公钥。",
         "",
         "私钥 sk ⚠ 敏感请妥善保管。点击下方按钮下载（hex 文本，可直接粘回封装/解封装）。",
       ].join("\n"),
+      json: { algorithm: "X-Wing", sk: skHex, pk: pkHex, pkBytes: r.pk.length, skBytes: r.sk.length },
       files: [
-        { name: "xwing_sk.priv.hex", mime: "text/plain", bytes: new TextEncoder().encode(bytesToHex(r.sk) + "\n") },
-        { name: "xwing_pk.pub.hex", mime: "text/plain", bytes: new TextEncoder().encode(bytesToHex(r.pk) + "\n") },
+        { name: "xwing_sk.priv.hex", mime: "text/plain", bytes: new TextEncoder().encode(skHex + "\n") },
+        { name: "xwing_pk.pub.hex", mime: "text/plain", bytes: new TextEncoder().encode(pkHex + "\n") },
       ],
     };
   },
@@ -239,23 +252,36 @@ register({
   params: [
     { key: "eseed", label: "随机性 eseed (hex 64B，留空随机)", type: "text", default: "", placeholder: "教学复现可固定" },
   ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "封装摘要 JSON" },
+      { key: "ciphertext", source: "json", path: ["ct"], format: "text", label: "密文 ct (hex)" },
+      { key: "sharedSecret", source: "json", path: ["ss"], format: "text", label: "共享密钥 ss (hex)" },
+      { key: "status", source: "status", format: "text", label: "执行状态" },
+    ],
+  },
   run: (t, p = {}) => {
     const r = xwingEncapsBytes(t, p.eseed);
+    const ctHex = bytesToHex(r.ct);
+    const ssHex = bytesToHex(r.ss);
     return {
+      status: "ok",
       text: [
         `密文 ct (${r.ct.length} B，= ct_M(1088B) ‖ ct_X(32B 临时公钥)):`,
-        bytesToHex(r.ct),
+        ctHex,
         `共享密钥 ss (32 B):`,
-        bytesToHex(r.ss),
+        ssHex,
         `随机性 eseed (64B):`,
         bytesToHex(r.eseed),
         "",
         "说明: ss_M 来自 ML-KEM-768 封装，ss_X=X25519(临时私钥, pk_X)，",
         "组合器 ss = SHA3-256(ss_M ‖ ss_X ‖ ct_X ‖ pk_X ‖ XWingLabel)。",
       ].join("\n"),
+      json: { algorithm: "X-Wing", ct: ctHex, ss: ssHex, ctBytes: r.ct.length, ssBytes: r.ss.length },
       files: [
         { name: "xwing_ct.bin", mime: "application/octet-stream", bytes: r.ct },
-        { name: "xwing_ss.hex", mime: "text/plain", bytes: new TextEncoder().encode(bytesToHex(r.ss) + "\n") },
+        { name: "xwing_ss.hex", mime: "text/plain", bytes: new TextEncoder().encode(ssHex + "\n") },
       ],
     };
   },
@@ -274,15 +300,29 @@ register({
   params: [
     { sensitive: true, key: "sk", label: "私钥 sk (hex 32B 种子)", type: "text", default: "", placeholder: "密钥生成档输出的 sk hex" },
   ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "解封装摘要 JSON" },
+      { key: "sharedSecret", source: "json", path: ["ss"], format: "text", label: "共享密钥 ss (hex)" },
+      { key: "implicit", source: "json", path: ["implicit"], format: "text", label: "是否隐式拒绝" },
+      { key: "status", source: "status", format: "text", label: "执行状态" },
+    ],
+  },
   run: (t, p = {}) => {
     if (!p.sk || !String(p.sk).trim()) throw new Error("请在参数区填入私钥 sk（32B hex 种子）");
     const r = xwingDecapsBytes(p.sk, t);
+    const ssHex = bytesToHex(r.ss);
     const lines = [
       `共享密钥 ss (32 B):`,
-      bytesToHex(r.ss),
+      ssHex,
     ];
     if (r.implicit) lines.push("注: 隐式拒绝路径（ML-KEM 重加密不符，密文疑被篡改）");
-    return lines.join("\n");
+    return {
+      status: "ok",
+      text: lines.join("\n"),
+      json: { algorithm: "X-Wing", ss: ssHex, implicit: !!r.implicit },
+    };
   },
 });
 

@@ -185,6 +185,15 @@ register({
   desc: "Mach-O / universal（fat）结构解析（Apple mach-o/loader.h 口径，只解析展示不反编译）：fat 头（cafebabe + 架构表）/单架构 slice（cputype/filetype/flags）、逐 load command（LC_SEGMENT_64 的 segments/sections、LC_MAIN 入口、LC_UUID、dylib、BUILD_VERSION 等，未知 cmd 按 cmdsize 跳过标注）。截断/越界/非法 magic 显式报错。输入文件字节或 hex",
   acceptsBytes: true,
   params: [],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "结构解析报告", format: "text", source: "text" },
+      { key: "format", label: "容器类型", format: "text", source: "json", path: ["format"] },
+      { key: "byteLength", label: "输入字节数", format: "text", source: "json", path: ["byteLength"] },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
   run: (t, p) => {
     const raw = p && p.rawBytes;
     const s = String(t ?? "").trim().replace(/^0x/i, "").replace(/\s+/g, "");
@@ -195,6 +204,12 @@ register({
       if (s.length % 2 || /[^0-9a-fA-F]/.test(s)) throw new Error("输入非法：须为 Mach-O 文件字节或偶数位 hex");
       b = byteView(hexToBytes(s));
     }
-    return parseMacho(b);
+    const text = parseMacho(b);
+    const isFat = b.length >= 4 && b.readUInt32BE(0) === FAT_MAGIC;
+    return {
+      status: "ok",
+      text,
+      json: { format: isFat ? "universal-fat" : "mach-o", byteLength: b.length },
+    };
   },
 });

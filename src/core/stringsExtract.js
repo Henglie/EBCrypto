@@ -126,10 +126,14 @@ export function scanUtf16be(data, min) {
   return out;
 }
 
-function stringsExtractRun(text, p) {
+function stringsExtractDetailed(text, p) {
   const pp = p || {};
   if ((!text || !String(text).trim()) && !(pp.rawBytes && pp.rawBytes.length)) {
-    return "（空输入）请拖入文件或粘贴 hex / base64 字节。";
+    return {
+      status: "error",
+      error: { code: "EMPTY_INPUT", message: "输入为空，未提供可扫描的字节流" },
+      text: "（空输入）请拖入文件或粘贴 hex / base64 字节。",
+    };
   }
   let minLen = parseInt(pp.minLen, 10);
   if (!Number.isFinite(minLen) || minLen < 1) minLen = 4;
@@ -160,7 +164,11 @@ function stringsExtractRun(text, p) {
     if (pp.sort === true) hits.sort((a, b) => a.s.localeCompare(b.s));
     const lines = hits.map((h) => h.s);
     if (pp.showTotal === true) lines.push(`Total matches: ${hits.length}`);
-    return lines.join("\n");
+    return {
+      status: "ok",
+      text: lines.join("\n"),
+      json: { encoding: enc, minLen, byteLength: data.length, count: hits.length, hits: hits.slice(0, 5000) },
+    };
   }
 
   const encName = enc === "utf16le" ? "UTF-16LE" : enc === "both" ? "ASCII + UTF-16LE" : "ASCII";
@@ -170,12 +178,24 @@ function stringsExtractRun(text, p) {
   lines.push("");
   if (hits.length === 0) {
     lines.push("未找到满足长度的可打印字符串。建议：降低最小长度或换编码模式（Windows 来源优先试 UTF-16LE）。");
-    return lines.join("\n");
+    return {
+      status: "ok",
+      text: lines.join("\n"),
+      json: { encoding: enc, minLen, byteLength: data.length, count: 0, hits: [] },
+    };
   }
   for (let i = 0; i < hits.length; i++) {
     lines.push(showOff ? `0x${hits[i].offset.toString(16).padStart(8, "0")}  ${hits[i].s}` : hits[i].s);
   }
-  return lines.join("\n");
+  return {
+    status: "ok",
+    text: lines.join("\n"),
+    json: { encoding: enc, minLen, byteLength: data.length, count: hits.length, hits: hits.slice(0, 5000) },
+  };
+}
+
+function stringsExtractRun(text, p) {
+  return stringsExtractDetailed(text, p).text;
 }
 
 // ============ 加载期自检（import 即跑） ============
@@ -231,6 +251,7 @@ function stringsExtractRun(text, p) {
 
 register({
   id: "stringsExtract", cat: "filefmt", name: "字符串提取（strings）",
+  ioPresentation: {"version":1,"output":{"run":{"owner":"operation","defaultView":"text","parameter":"encoding"}}},
   metadataVersion: 1, actionKind: 'analyze', actionVerbs: { run: 'extract' },
   tags: ['domain:forensics', 'data:bytes'],
   desc: "任意字节流里提取连续可打印字符串（经典 strings 工具）：ASCII / UTF-16LE / 双模式合并，最小长度阈值，可选偏移前缀。逆向取证起手动作，图片/文档/内存转储里快速捞 flag、路径、域名",
@@ -260,7 +281,16 @@ register({
     { key: "sort", label: "cc：按字符串排序", type: "bool", default: false },
     { key: "unique", label: "cc：去重", type: "bool", default: false },
   ],
-  run: stringsExtractRun,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "提取报告", format: "text", source: "text" },
+      { key: "hits", label: "命中列表 (JSON)", format: "json", source: "json", path: ["hits"], optional: true },
+      { key: "count", label: "命中数量", format: "text", source: "json", path: ["count"], optional: true },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
+  run: stringsExtractDetailed,
   acceptsBytes: true,
 });
 

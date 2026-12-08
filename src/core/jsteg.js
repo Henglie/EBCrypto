@@ -276,6 +276,20 @@ export function jstegExtractBytes(jpegBytes, params) {
 // op 入口
 // ============================================================
 function getCarrier(text, p) {
+  if (p && p.fields && p.fields.carrier) {
+    const slot = p.fields.carrier;
+    if (slot.kind === "bytes") {
+      const b = toU8(slot.value);
+      return b.length ? { bytes: b, from: "rawBytes" } : null;
+    }
+    const s = String(slot.value || "").trim();
+    if (!s) return null;
+    try {
+      const b = parseInput(s, "auto");
+      if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8) return { bytes: b, from: "text" };
+    } catch { /* 按非载体处理 */ }
+    return null;
+  }
   if (p && p.rawBytes && p.rawBytes.length) return { bytes: toU8(p.rawBytes), from: "rawBytes" };
   const s = String(text || "").trim();
   if (!s) return null;
@@ -298,12 +312,35 @@ function jstegEncodeOp(text, p) {
     return L.join("\n");
   }
 
-  let msg = p && p.message != null ? String(p.message) : "";
-  if (!msg && carrier.from === "rawBytes") msg = String(text || "");
-  if (!msg.trim() && !(p && p.allowEmpty)) {
-    // 空消息允许显式触发（冒烟用 allowEmpty），正常使用给提示
-    L.push("✗ 消息为空。输入框（或参数 message）填要隐藏的文本。");
-    return L.join("\n");
+  let payloadBytes, msgDesc;
+  if (p && p.fields && Object.prototype.hasOwnProperty.call(p.fields, "message")) {
+    const slot = p.fields.message;
+    if (slot.kind === "bytes") {
+      payloadBytes = toU8(slot.value);
+      if (!payloadBytes.length && !(p && p.allowEmpty)) {
+        L.push("✗ 消息为空。输入框（或参数 message）填要隐藏的文本。");
+        return L.join("\n");
+      }
+      msgDesc = `二进制载荷 ${payloadBytes.length} 字节 + 9 字节封装头（"jsteg" 魔数 + LE32 长度，兼容 jsteg CLI）`;
+    } else {
+      const msg = String(slot.value ?? "");
+      if (!msg.trim() && !(p && p.allowEmpty)) {
+        L.push("✗ 消息为空。输入框（或参数 message）填要隐藏的文本。");
+        return L.join("\n");
+      }
+      payloadBytes = utf8Encode(msg);
+      msgDesc = `${msg.length} 字符 → UTF-8 ${payloadBytes.length} 字节 + 9 字节封装头（"jsteg" 魔数 + LE32 长度，兼容 jsteg CLI）`;
+    }
+  } else {
+    let msg = p && p.message != null ? String(p.message) : "";
+    if (!msg && !(p && p.fields) && carrier.from === "rawBytes") msg = String(text || "");
+    if (!msg.trim() && !(p && p.allowEmpty)) {
+      // 空消息允许显式触发（冒烟用 allowEmpty），正常使用给提示
+      L.push("✗ 消息为空。输入框（或参数 message）填要隐藏的文本。");
+      return L.join("\n");
+    }
+    payloadBytes = utf8Encode(msg);
+    msgDesc = `${msg.length} 字符 → UTF-8 ${payloadBytes.length} 字节 + 9 字节封装头（"jsteg" 魔数 + LE32 长度，兼容 jsteg CLI）`;
   }
 
   let carrierBytes = carrier.bytes;
@@ -321,7 +358,7 @@ function jstegEncodeOp(text, p) {
 
   let res;
   try {
-    res = jstegEmbedBytes(carrierBytes, utf8Encode(msg), p);
+    res = jstegEmbedBytes(carrierBytes, payloadBytes, p);
   } catch (e) {
     if (isLimitError(e)) throw e;
     L.push(`✗ 嵌入失败: ${e.message || String(e)}`);
@@ -329,7 +366,7 @@ function jstegEncodeOp(text, p) {
   }
 
   L.push(`● 目标分量: SOS 第 1 扫描分量（#0，通常为亮度 Y）`);
-  L.push(`● 消息: ${msg.length} 字符 → UTF-8 ${utf8Encode(msg).length} 字节 + 9 字节封装头（"jsteg" 魔数 + LE32 长度，兼容 jsteg CLI）`);
+  L.push(`● 消息: ${msgDesc}`);
   L.push(`● 容量: ${res.capacityBits} 位  已用 ${res.usedBits} 位（填充率 ${(100 * res.usedBits / Math.max(1, res.capacityBits)).toFixed(1)}%）`);
   L.push("");
   L.push("--- 产物 ---");
@@ -344,12 +381,22 @@ function jstegEncodeOp(text, p) {
 }
 
 function jstegDecodeOp(text, p) {
+  if (p && p.fields && Object.prototype.hasOwnProperty.call(p.fields, "message")) {
+    throw new Error("jsteg 解码方向不接受隐藏消息字段");
+  }
   const L = [];
   L.push("=== jsteg JPEG 隐写提取 ===");
   L.push("");
 
   let bytes;
-  if (p && p.rawBytes && p.rawBytes.length) {
+  if (p && p.fields && p.fields.carrier) {
+    const slot = p.fields.carrier;
+    if (slot.kind === "bytes") {
+      bytes = toU8(slot.value);
+    } else {
+      try { bytes = parseInput(slot.value ?? "", "auto"); } catch (e) { bytes = null; }
+    }
+  } else if (p && p.rawBytes && p.rawBytes.length) {
     bytes = toU8(p.rawBytes);
   } else {
     try { bytes = parseInput(text, "auto"); } catch (e) { bytes = null; }
@@ -435,9 +482,14 @@ register({
   desc: "jsteg 隐写双向工具：encode 把消息顺序写入 DCT 系数 LSB（跳过 0 与 ±1，幅值翻转符号不变，避免产生 0），重新 Huffman 编码回写 JPEG（标记段原样保留）；decode 顺序读 LSB 还原消息。封装 = \"jsteg\" 魔数 + LE32 长度，兼容原版 jsteg CLI 的 hide/reveal。仅基线单扫描 JPEG，渐进式报错。纯前端零外发",
   acceptsBytes: true,
   noAuto: true,
+  fieldsMode: "slots",
+  fields: [
+    { key: "carrier", label: "载体图像", labelKey: "ui.field.carrierImage", accepts: ["bytes", "text"], fileImport: "image", required: true, directions: ["encode", "decode"] },
+    { key: "message", label: "隐藏消息", labelKey: "ui.field.hiddenMessage", mirrorParam: "message", accepts: ["text", "bytes"], fileImport: "text", required: false, allowEmpty: true, directions: ["encode"] },
+  ],
   params: [
     {
-      key: "message", label: "隐藏消息（encode）", type: "text", default: "",
+      key: "message", uiHidden: true, label: "隐藏消息（encode）", type: "text", default: "",
       placeholder: "留空则用输入框文本；输入框被载体 base64 占用时必填此处",
     },
     {

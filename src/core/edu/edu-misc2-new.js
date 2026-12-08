@@ -298,10 +298,9 @@ export default {
 
  // ============ classic / 古典密码 ============
   alberti: {
-    what: "Alberti 圆盘密码：1467 年 Alberti 发明的多表替换鼻祖，两个同心圆盘（外盘明文、内盘密文），转动内盘就换一套替换表。",
+    what: "Alberti 圆盘密码：1467 年 Leon Battista Alberti 在《De componendis cifris》中发明的多表替换鼻祖，由固定外盘（*stabilis*）与可旋转内盘（*mobilis*）两枚同心圆盘组成。",
     principle:
-      "外盘刻标准 26 字母 A-Z，内盘刻一个 26 字母混合表（cipher alphabet）。\n\n" +
-      "加密：字母在外盘定位到索引 i → 取内盘 $[(i + \\text{shift}) \\bmod 26]$；解密反查。每处理 period 个字母，累计偏移 $\\text{shift} \\mathrel{+}= \\text{periodicShift}$——这就是「转动内盘」，让同一明文字母在不同位置映射到不同密文，是多表替换。periodicShift=0 时退化为单表。",
+      "外盘刻标准 26 字母 `A-Z`，内盘刻一个 26 字母混合表（`cipherAlphabet`）。\n\n加密：字母在外盘定位到索引 $i$ → 取内盘 $[(i + \\text{shift}) \\bmod 26]$；解密反查。每处理 `period` 个字母，累计偏移 $\\text{shift} \\mathrel{+}= \\text{periodicShift}$——即转动内盘，使同一明文字母在不同位置映射到不同密文；当 `periodicShift = 0` 时退化为单表替换。\n\n**历史对照说明**：Alberti 1467 年原版外盘仅 `24` 格（`20` 个拉丁字母去除 `H, J, K, U, W, Y` 并附数字 `1–4` 作词表/虚设符），且在密文中穿插大写指示字母通知接收方何时转动内盘；本工具实现的是现代 CTF/教材常见的 `26` 字母全集 + 固定周期转动变体。",
     usage: "参数：内盘 26 字母混合表（默认 QWERTZUIOPASDFGHJKLYXCVBNM）、初始偏移、周期转动步数（0=单表）、每几个字母转一次。非字母原样保留。",
     examples: [
       { in: "HELLO", param: "内盘默认表 QWERTZUIOPASDFGHJKLYXCVBNM，initialShift=0，periodicShift=0（转动=0 即单表）", out: "ITSSG", desc: "本工具是「密钥字母表+周期移位」变体，没有 dCode 经典盘式的 stabilis/mobilis+increment 概念，官方例不可直接复现", run: { dir: "encode", params: {"cipherAlphabet": "QWERTZUIOPASDFGHJKLYXCVBNM", "initialShift": 0, "periodicShift": 0} } },

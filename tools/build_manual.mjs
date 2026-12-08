@@ -2,9 +2,9 @@
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { dirname, resolve, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { APP_VERSION } from "../src/core/version.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+const _factsCache = new Map();
 
 /** Locate project root by walking up to the file that owns version.js. */
 export function findProjectRoot(start = HERE) {
@@ -16,6 +16,101 @@ export function findProjectRoot(start = HERE) {
     d = p;
   }
   throw new Error("project root not found from " + start);
+}
+
+/* ------------------------------------------------------------------ live facts */
+/**
+ * Collect live counts and revision identifiers directly from workspace source modules.
+ * Cached per projectRoot so repeated calls in one process stay idempotent.
+ */
+export async function collectFacts(projectRoot = findProjectRoot()) {
+  const root = resolve(projectRoot);
+  if (_factsCache.has(root)) return _factsCache.get(root);
+
+  const importRel = (rel) => import(pathToFileURL(join(root, rel)).href);
+
+  const { APP_VERSION } = await importRel("src/core/version.js");
+  const { OPS, register, addCategory, getOp } = await importRel("src/core/registry.js");
+  await importRel("src/core/registerAll.js");
+
+  const { default: setupAddon } = await importRel("addons/dcode-extras-2026-10/index.js");
+  const hasAddonAlready = OPS.some((o) => o.isPlugin || String(o.id).startsWith("dcode-extras-2026-10/"));
+  if (!hasAddonAlready) {
+    await setupAddon({
+      addCategory,
+      registerOp: (op) => {
+        if (!getOp(op.id)) register({ ...op, isPlugin: true });
+      },
+      addMessages: () => {},
+      log: () => {},
+    });
+  }
+
+  const mainOps = OPS.filter((o) => !o.isPlugin && !String(o.id).startsWith("dcode-extras-2026-10/")).length;
+  const addonOps = OPS.filter((o) => o.isPlugin || String(o.id).startsWith("dcode-extras-2026-10/")).length;
+  const totalOps = OPS.length;
+
+  const cmRaw = JSON.parse(readFileSync(join(root, "public", "codeimages", "codeImageManifest.json"), "utf8"));
+  const codeImageCount = Number(cmRaw.count ?? (Array.isArray(cmRaw.images) ? cmRaw.images.length : 0));
+
+  const symbolCatalogMod = await importRel("src/core/symbolInputCatalog.js");
+  const symbolKeyboards = Array.isArray(symbolCatalogMod.default) ? symbolCatalogMod.default.length : 0;
+
+  const { PUZZLE_SPECS } = await importRel("src/core/gamePuzzleContracts.js");
+  const puzzleSpecCount = Object.keys(PUZZLE_SPECS || {}).length;
+  const gameEditorsFromOps = OPS.filter((o) => o.inputEditor && o.inputEditor.kind !== "symbol-keyboard").length;
+  const gameEditors = gameEditorsFromOps > 0 ? gameEditorsFromOps : puzzleSpecCount;
+
+  const { BATCH_TASK_OPS } = await importRel("src/core/batchTaskContract.js");
+  const batchOps = BATCH_TASK_OPS.length;
+
+  const swText = readFileSync(join(root, "sw-assets.js"), "utf8");
+  const revMatch = /__EBCTF_ASSET_REV\s*=\s*["']([^"']+)["']/.exec(swText);
+  const assetsMatch = /__EBCTF_ASSETS\s*=\s*(\[[\s\S]*?\]);/.exec(swText);
+  if (!revMatch || !assetsMatch) {
+    throw new Error("Failed to parse __EBCTF_ASSET_REV or __EBCTF_ASSETS from sw-assets.js");
+  }
+  const swAssetsList = JSON.parse(assetsMatch[1]);
+
+  const facts = Object.freeze({
+    APP_VERSION: String(APP_VERSION),
+    TOTAL_OPS: String(totalOps),
+    MAIN_OPS: String(mainOps),
+    ADDON_OPS: String(addonOps),
+    CODEIMAGE_COUNT: String(codeImageCount),
+    SYMBOL_KEYBOARDS: String(symbolKeyboards),
+    GAME_EDITORS: String(gameEditors),
+    BATCH_OPS: String(batchOps),
+    SW_ASSETS_COUNT: String(swAssetsList.length),
+    SW_REV: String(revMatch[1]),
+  });
+
+  for (const [k, v] of Object.entries(facts)) {
+    if (!v || v === "0" || v === "undefined" || v === "NaN") {
+      throw new Error(`Invalid live fact ${k}=${v}`);
+    }
+  }
+
+  _factsCache.set(root, facts);
+  return facts;
+}
+
+/**
+ * Interpolate {{KEY}} placeholders in a string and throw if any {{...}} remains unresolved.
+ */
+export function interpolatePlaceholders(input, facts) {
+  const str = String(input ?? "");
+  const replaced = str.replace(/\{\{([A-Z0-9_]+)\}\}/g, (full, key) => {
+    if (facts && Object.prototype.hasOwnProperty.call(facts, key)) {
+      return String(facts[key]);
+    }
+    throw new Error("Unresolved template placeholder: " + full);
+  });
+  const leftover = replaced.match(/\{\{[^}]*\}\}/g);
+  if (leftover) {
+    throw new Error("Unresolved template placeholder(s): " + leftover.join(", "));
+  }
+  return replaced;
 }
 
 /* ------------------------------------------------------------------ escaping */
@@ -173,7 +268,7 @@ export function scanEntries(entriesRoot) {
     if (!rec.locales.zh || !rec.locales.en) {
       diagnostics.push({ code: "MISSING_PAIR", severity: "error", path: opId,
         detail: "missing " + (!rec.locales.zh ? "zh" : "") + (!rec.locales.en ? " en" : "") });
-      continue; // do not emit a half-paired entry as if complete
+      continue;
     }
     ops.push(rec);
   }
@@ -183,25 +278,46 @@ export function scanEntries(entriesRoot) {
 /** Count raw HTML hazards that escText will neutralize (pre-escaped entities excluded). */
 export function countRawHazards(raw) {
   const s = String(raw)
-    .replace(/&(?:[A-Za-z]+|#\d+|#x[0-9a-fA-F]+);/g, ""); // remove author entities
+    .replace(/&(?:[A-Za-z]+|#\d+|#x[0-9a-fA-F]+);/g, "");
   return (s.match(/</g) || []).length + (s.match(/>/g) || []).length;
 }
 
 /* ------------------------------------------------------------------ build book */
-/** Import the CURRENT manuscript module (read-only). */
-export async function loadManuscript(projectRoot) {
-  const url = pathToFileURL(join(projectRoot, "docs", "manual", "manuscript.mjs")).href;
-  const mod = await import(url + "?t=" + Date.now());
-  return { revision: mod.revision, chapters: mod.chapters, opNotes: mod.opNotes,
-    parameterNotes: mod.parameterNotes, verifiedSources: mod.verifiedSources };
+/** Resolve default manuscript path: sibling ../docs/manual/manuscript.mjs if present, else projectRoot/docs/manual/manuscript.mjs. */
+function defaultManuscriptPath(projectRoot) {
+  const sibling = join(resolve(HERE, ".."), "docs", "manual", "manuscript.mjs");
+  if (existsSync(sibling)) return sibling;
+  return join(projectRoot, "docs", "manual", "manuscript.mjs");
+}
+
+/** Import the CURRENT manuscript module (read-only) and attach live workspace facts. */
+export async function loadManuscript(projectRoot, manuscriptPath) {
+  const root = resolve(projectRoot || findProjectRoot());
+  const target = manuscriptPath ? resolve(manuscriptPath) : defaultManuscriptPath(root);
+  const url = pathToFileURL(target).href;
+  const mod = await import(url);
+  const facts = await collectFacts(root);
+  return {
+    revision: mod.revision,
+    chapters: mod.chapters,
+    opNotes: mod.opNotes,
+    parameterNotes: mod.parameterNotes,
+    verifiedSources: mod.verifiedSources,
+    facts,
+  };
 }
 
 /**
  * Build a book from manuscript + scanned entries.
  * 'defaultLocale' only decides which locale layer is unhidden by the JS; BOTH are embedded.
  */
-export function buildBook(ms, entries, defaultLocale) {
-  const coverage = { entries: [], chapterIds: [], notes: [], anchorCollisions: [] };
+export function buildBook(ms, entries, defaultLocale, factsOverride) {
+  const root = findProjectRoot();
+  const facts = factsOverride || ms?.facts || _factsCache.get(root);
+  if (!facts) {
+    throw new Error("Live workspace facts missing; call loadManuscript(root) or collectFacts(root) first");
+  }
+  const coverage = { entries: [], chapterIds: [], notes: [], anchorCollisions: [], facts };
   const usedAnchors = new Set();
   const chapters = [];
 
@@ -212,8 +328,15 @@ export function buildBook(ms, entries, defaultLocale) {
     const list = (ms.chapters && ms.chapters[loc]) || [];
     const arr = [];
     for (const ch of list) {
-      arr.push({ id: loc + "-" + slug(ch.id), sourceId: ch.id, title: ch.title, review: "as-authored",
-        body: mdToHtml(ch.body || "", usedAnchors, loc + "-sec-") });
+      const title = interpolatePlaceholders(ch.title, facts);
+      const bodyMd = interpolatePlaceholders(ch.body || "", facts);
+      arr.push({
+        id: loc + "-" + slug(ch.id),
+        sourceId: ch.id,
+        title,
+        review: "as-authored",
+        body: mdToHtml(bodyMd, usedAnchors, loc + "-sec-"),
+      });
       if (loc === "zh") coverage.chapterIds.push(ch.id);
     }
     chapters.push({ code: loc, sections: arr });
@@ -228,35 +351,49 @@ export function buildBook(ms, entries, defaultLocale) {
       const opId = rec.opId;
       const anchor = loc + "-entry-" + slug(opId);
       if (usedAnchors.has(anchor)) {
-        // Explicit diagnostic surfaced through coverage; do not merge with main op.
         coverage.anchorCollisions.push({ opId, anchor });
       }
       usedAnchors.add(anchor);
       const note = (ms.opNotes && ms.opNotes[opId]) || null;
       const params = Object.keys(ms.parameterNotes || {}).filter((k) => k === opId || k.startsWith(opId + "."));
       const linkedSources = (ms.verifiedSources || []).filter((v) => v.op === opId).map((v) => v.url);
-      const raw = rec.locales[loc].raw;
+      const raw = interpolatePlaceholders(rec.locales[loc].raw, facts);
       let body = mdToHtml(raw, usedAnchors, loc + "-entry-" + slug(opId) + "-");
-      // Preserve source/revision metadata explicitly; never promote review state.
       const meta = [];
-      if (note && note.source) meta.push("实现来源: " + escText(note.source));
-      if (note && Array.isArray(note.standards) && note.standards.length) meta.push("标准: " + note.standards.map(escText).join(", "));
-      if (linkedSources.length) meta.push("真题来源: " + linkedSources.map(escText).join(", "));
-      if (params.length) meta.push("参数口径: " + params.map(escText).join(", "));
+      if (note && note.source) meta.push((loc === "zh" ? "实现来源: " : "Source: ") + escText(note.source));
+      if (note && Array.isArray(note.standards) && note.standards.length) meta.push((loc === "zh" ? "标准: " : "Standards: ") + note.standards.map(escText).join(", "));
+      if (linkedSources.length) meta.push((loc === "zh" ? "真题来源: " : "Challenge source: ") + linkedSources.map(escText).join(", "));
+      if (params.length) meta.push((loc === "zh" ? "参数口径: " : "Parameter notes: ") + params.map(escText).join(", "));
       if (meta.length) body += "\n<p class=\"manual__meta\">" + meta.join(" ｜ ") + "</p>";
       sections.push({ id: anchor, title: opId, review: "as-authored", kind: "entry", body });
       if (loc === "zh") {
-        coverage.entries.push({ opId, hasNote: !!note, paramNotes: params.length,
-          verifiedSources: linkedSources.length, rawHazards: rec.locales[loc].escaping,
-          unreviewedMarker: /未实跑|待核|待补|示意/.test(raw) });
+        coverage.entries.push({
+          opId,
+          hasNote: !!note,
+          paramNotes: params.length,
+          verifiedSources: linkedSources.length,
+          rawHazards: rec.locales[loc].escaping,
+          unreviewedMarker: /未实跑|待核|待补|示意/.test(raw),
+        });
       }
     }
-    target.sections.push({ id: loc + "-entries", title: loc === "zh" ? "条目详解（中英配对，按 opId 排序）" : "Entry reference (paired zh/en, sorted by opId)",
-      review: "as-authored", sections });
+    target.sections.push({
+      id: loc + "-entries",
+      title: loc === "zh" ? "条目详解（中英配对，按 opId 排序）" : "Entry reference (paired zh/en, sorted by opId)",
+      review: "as-authored",
+      sections,
+    });
   }
 
-  return { project: "EBCrypto", version: APP_VERSION, revision: ms.revision,
-    schemaVersion: 2, defaultLocale, chapters, coverage };
+  return {
+    project: "EBCrypto",
+    version: facts.APP_VERSION,
+    revision: ms.revision,
+    schemaVersion: 2,
+    defaultLocale,
+    chapters,
+    coverage,
+  };
 }
 
 /* --------------------------------------------------------------- HTML template */
@@ -441,8 +578,7 @@ export function buildJs(defaultLocale) {
    applySearch();
   });
  })(btns[b]);}
- // deep link: #en-xxx must activate the en layer even when the default layer is zh
-  var deep=/^#(zh|en)-(.*)$/.exec(location.hash||'');
+ var deep=/^#(zh|en)-(.*)$/.exec(location.hash||'');
  setLocale(deep&&deep[1]?deep[1]:def);
  if(deep)jump(deep[1]+'-'+deep[2]);
  applySearch();
@@ -451,7 +587,7 @@ export function buildJs(defaultLocale) {
 
 export function renderHtml(book) {
   const def = book.defaultLocale;
-  const navHtml = (loc) => `<nav class="manual__nav" data-nav-locale="${escText(loc.code)}" aria-label="${loc.code === 'zh' ? '目录' : 'Contents'}">` + loc.sections.map((s) => {
+  const navHtml = (loc) => `<nav class="manual__nav" data-nav-locale="${escText(loc.code)}" aria-label="${loc.code === "zh" ? "目录" : "Contents"}">` + loc.sections.map((s) => {
     const inner = (s.sections || []).map((x) => `<a class="manual__nav-sub" href="#${escText(x.id)}">${escText(x.title)}</a>`).join("");
     return `<a class="manual__nav-top" href="#${escText(s.id)}">${escText(s.title)}</a>` + inner;
   }).join("") + `</nav>`;
@@ -469,9 +605,12 @@ export function renderHtml(book) {
     `<span class="manual__hits" id="m-hits" role="status" aria-live="polite"></span>` +
     `<button type="button" onclick="window.print()">打印 / Print</button></div>` +
     `<p class="manual__empty" id="m-empty" role="status" aria-live="polite" data-shown="false"></p>`;
+  const factsMeta = book.coverage?.facts
+    ? `<br>算子 ${escText(book.coverage.facts.TOTAL_OPS)} (${escText(book.coverage.facts.MAIN_OPS)}+${escText(book.coverage.facts.ADDON_OPS)})`
+    : "";
   return `<!DOCTYPE html>\n<html lang="${escText(def)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
-    `<title>${escText(book.project)} · ${def === 'zh' ? '离线手册预览' : 'Offline Manual Preview'} · v${escText(book.version)}</title><style>${CSS}</style></head><body>` +
-    `<div class="manual"><aside class="manual__side"><p class="manual__meta">${escText(book.project)}<br>v${escText(book.version)}<br>书稿修订 ${escText(book.revision)}<br>默认语言 ${escText(def)}</p></aside>` +
+    `<title>${escText(book.project)} · ${def === "zh" ? "离线手册预览" : "Offline Manual Preview"} · v${escText(book.version)}</title><style>${CSS}</style></head><body>` +
+    `<div class="manual"><aside class="manual__side"><p class="manual__meta">${escText(book.project)}<br>v${escText(book.version)}<br>书稿修订 ${escText(book.revision)}<br>默认语言 ${escText(def)}${factsMeta}</p></aside>` +
     `<main class="manual__main">${toolbar}${bodies}<footer class="manual__meta"><p>正文静态内嵌；字体/样式本地；无网络请求。schemaVersion=${book.schemaVersion}</p></footer></main></div>` +
     `<script>${buildJs(def)}</script></body></html>\n`;
 }
@@ -484,19 +623,16 @@ export function auditHtml(html, book) {
   if (/@import\b|@font-face\b/i.test(html)) v.push("remote font/@font-face");
   if (/type=["']module["']/i.test(html)) v.push("ESM script");
   if (/\bfetch\s*\(|XMLHttpRequest/.test(html)) v.push("fetch/XHR");
-  // This card keeps provenance URLs as INERT TEXT (sources/standards must be preserved).
-  // Reject only LOADABLE external resources: any href/src/url() pointing off-host.
   if (/<a\b[^>]+href=["']https?:/i.test(html)) v.push("external anchor href");
   if (/\b(?:src|href|action)\s*=\s*["']https?:/i.test(html)) v.push("external resource attr");
   if (/url\(\s*["']?https?:/i.test(html)) v.push("external css url()");
+  if (/\{\{[A-Z0-9_]+\}\}/.test(html)) v.push("unresolved template placeholder");
   if (!/@media print/.test(html)) v.push("no print CSS");
   if (!/data-locale-btn/.test(html)) v.push("no language switch");
-  // BOTH locales must be static in the HTML (JS-disabled readable)
   if (!html.includes("EBCrypto 离线手册预览") || !html.includes("EBCrypto Offline Manual Preview")) v.push("a locale body not static");
   for (const loc of book.chapters) for (const s of loc.sections) {
     if (!html.includes('id="' + s.id + '"')) v.push("missing anchor " + s.id);
   }
-  // No duplicate DOM ids: both locales embedded in one file must not collide.
   const idCounts = new Map();
   const idRe = /\sid="([^"]+)"/g;
   let mm;
@@ -504,7 +640,6 @@ export function auditHtml(html, book) {
   const dups = [...idCounts.entries()].filter(([, n]) => n > 1);
   if (dups.length) v.push("duplicate ids: " + dups.slice(0, 5).map(([k, n]) => k + "x" + n).join(","));
 
-  // Navigation, search and print affordances.
   const printStart = html.indexOf("@media print{");
   const printBlock = printStart >= 0 ? html.slice(printStart, html.indexOf("</style>", printStart)) : "";
   if (!/manual__nav/.test(printBlock)) v.push("print block does not hide the body TOC");
@@ -518,20 +653,32 @@ export function auditHtml(html, book) {
 }
 
 /* ----------------------------------------------------------------------- CLI */
+function parseCliArgs(argv) {
+  let outDir = null;
+  let manuscriptPath = null;
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--out-dir" && i + 1 < argv.length) { outDir = argv[++i]; continue; }
+    if (a === "--manuscript" && i + 1 < argv.length) { manuscriptPath = argv[++i]; continue; }
+    throw new Error("Usage: node tools/build_manual.mjs --out-dir <existing directory> [--manuscript <path>]");
+  }
+  if (!outDir) throw new Error("Usage: node tools/build_manual.mjs --out-dir <existing directory> [--manuscript <path>]");
+  return { outDir, manuscriptPath };
+}
+
 async function main() {
-  const [flag, dest, ...extra] = process.argv.slice(2);
-  if (flag !== "--out-dir" || !dest || extra.length) throw new Error("Usage: node tools/build_manual.mjs --out-dir <existing directory>");
+  const { outDir: dest, manuscriptPath } = parseCliArgs(process.argv.slice(2));
   const root = findProjectRoot();
   const outDir = resolve(dest);
   if (!statSync(outDir).isDirectory()) throw new Error("Output must be an existing directory");
   const entriesRoot = join(root, "docs", "manual", "entries");
-  const ms = await loadManuscript(root);
+  const ms = await loadManuscript(root, manuscriptPath);
   const scan = scanEntries(entriesRoot);
   const fatal = scan.diagnostics.filter((d) => d.severity === "error");
   if (fatal.length) throw new Error("entry diagnostics fatal: " + JSON.stringify(fatal));
   const outputs = {};
-  const previews = ["zh", "en"].map(def => {
-    const book = buildBook(ms, scan, def);
+  const previews = ["zh", "en"].map((def) => {
+    const book = buildBook(ms, scan, def, ms.facts);
     const html = renderHtml(book);
     const audit = auditHtml(html, book);
     if (audit.verdict !== "PASS") throw new Error(def + " audit FAIL: " + audit.violations.join(", "));
@@ -542,7 +689,7 @@ async function main() {
     writeFileSync(file, html, "utf8");
     outputs[def] = { file: relative(root, file).replace(/\\/g, "/"), bytes: audit.bytes, audit };
   }
-  console.log(JSON.stringify({ revision: ms.revision, entries: scan.ops.length, diagnostics: scan.diagnostics,
+  console.log(JSON.stringify({ revision: ms.revision, entries: scan.ops.length, facts: ms.facts, diagnostics: scan.diagnostics,
     outputs }, null, 2));
 }
 

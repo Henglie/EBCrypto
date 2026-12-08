@@ -209,25 +209,94 @@ export function synonymsOf(term) {
   return [...out];
 }
 
-function _anchorMatch(hay, anchor) {
-  const a = String(anchor || "").toLowerCase();
-  if (!a) return false;
-  // Pure ASCII alphanumeric/hyphen anchors require word boundaries so "apng" never matches "pcapng"
-  if (/^[a-z0-9_-]+$/.test(a)) {
-    const esc = a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return new RegExp(`(?:^|[^a-z0-9])${esc}(?:$|[^a-z0-9])`).test(hay);
+const WORD_ANCHOR_GROUPS = new Map();
+const SPECIAL_WORD_ANCHORS = [];
+const PLAIN_ANCHOR_MAP = new Map();
+
+for (let gi = 0; gi < GROUPS.length; gi++) {
+  for (const raw of GROUPS[gi].anchors) {
+    const a = String(raw || "").toLowerCase();
+    if (!a) continue;
+    // Pure ASCII alphanumeric/hyphen anchors require word boundaries so "apng" never matches "pcapng"
+    if (/^[a-z0-9]+$/.test(a)) {
+      let list = WORD_ANCHOR_GROUPS.get(a);
+      if (!list) { list = []; WORD_ANCHOR_GROUPS.set(a, list); }
+      if (!list.includes(gi)) list.push(gi);
+    } else if (/^[a-z0-9_-]+$/.test(a)) {
+      const esc = a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      SPECIAL_WORD_ANCHORS.push({ text: a, re: new RegExp(`(?:^|[^a-z0-9])${esc}(?:$|[^a-z0-9])`), gi });
+    } else {
+      let list = PLAIN_ANCHOR_MAP.get(a);
+      if (!list) { list = []; PLAIN_ANCHOR_MAP.set(a, list); }
+      if (!list.includes(gi)) list.push(gi);
+    }
   }
-  return hay.includes(a);
 }
+
+// Precompute longest-first plain anchor alternation + substring closure so a single RegExp scan is exact.
+const PLAIN_ANCHORS_SORTED = [...PLAIN_ANCHOR_MAP.keys()].sort((a, b) => b.length - a.length);
+const PLAIN_CLOSURE = new Map();
+for (const a of PLAIN_ANCHORS_SORTED) {
+  const gs = new Set();
+  for (const [b, list] of PLAIN_ANCHOR_MAP) {
+    if (a.includes(b)) for (const gi of list) gs.add(gi);
+  }
+  PLAIN_CLOSURE.set(a, [...gs]);
+}
+const PLAIN_ANCHOR_RE = PLAIN_ANCHORS_SORTED.length
+  ? new RegExp(PLAIN_ANCHORS_SORTED.map((a) => a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g")
+  : null;
+const ASCII_TOKEN_RE = /[a-z0-9]+/g;
 
 /** 按 op 名称/描述/原别名里的强特征词，把同组别名注入检索别名（不改 op 名）。 */
 export function expandAliases(text, baseAka = []) {
   const hay = String(text == null ? "" : text).toLowerCase();
-  const out = new Set(baseAka);
-  for (const g of GROUPS) {
-    if (g.anchors.some((w) => _anchorMatch(hay, w))) {
-      for (const w of g.words) out.add(w);
+  const matched = new Uint8Array(GROUPS.length);
+  let hitCount = 0;
+
+  // 1. Single pass for all pure alphanumeric ASCII word anchors
+  ASCII_TOKEN_RE.lastIndex = 0;
+  let m;
+  while ((m = ASCII_TOKEN_RE.exec(hay)) !== null) {
+    const gs = WORD_ANCHOR_GROUPS.get(m[0]);
+    if (gs) {
+      for (let i = 0; i < gs.length; i++) {
+        const gi = gs[i];
+        if (!matched[gi]) { matched[gi] = 1; hitCount++; }
+      }
     }
+  }
+
+  // 2. Rare hyphen/underscore ASCII word anchors
+  for (let i = 0; i < SPECIAL_WORD_ANCHORS.length; i++) {
+    const sw = SPECIAL_WORD_ANCHORS[i];
+    if (!matched[sw.gi] && hay.indexOf(sw.text) !== -1 && sw.re.test(hay)) {
+      matched[sw.gi] = 1;
+      hitCount++;
+    }
+  }
+
+  // 3. Single pass for all Chinese / multi-word plain anchors (with overlap advance)
+  if (PLAIN_ANCHOR_RE) {
+    PLAIN_ANCHOR_RE.lastIndex = 0;
+    while ((m = PLAIN_ANCHOR_RE.exec(hay)) !== null) {
+      const gs = PLAIN_CLOSURE.get(m[0]);
+      if (gs) {
+        for (let i = 0; i < gs.length; i++) {
+          const gi = gs[i];
+          if (!matched[gi]) { matched[gi] = 1; hitCount++; }
+        }
+      }
+      if (m[0].length > 1) PLAIN_ANCHOR_RE.lastIndex = m.index + 1;
+    }
+  }
+
+  if (!hitCount) return [...new Set(baseAka)];
+  const out = new Set(baseAka);
+  for (let gi = 0; gi < GROUPS.length; gi++) {
+    if (!matched[gi]) continue;
+    const words = GROUPS[gi].words;
+    for (let j = 0; j < words.length; j++) out.add(words[j]);
   }
   return [...out];
 }

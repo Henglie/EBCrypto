@@ -771,6 +771,7 @@ const INPUT_ENC_PARAM = {
 
 register({
   id: "sevenZipExtract",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"operation","defaultView":"text","parameter":"inputEnc"}}},
   outputPorts: { version: 1, ports: [
     { key: "summary", source: "json", format: "json", labelKey: "ui.output.summary" },
     { key: "entries", source: "json", path: ["entries"], format: "json", optional: true, labelKey: "ui.output.entries" },

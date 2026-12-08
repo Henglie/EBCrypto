@@ -892,6 +892,7 @@ function apduParseRun(text, p = {}) {
 
 register({
   id: "apduParse",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"operation","defaultView":"text","parameter":"inputEnc"}}},
   metadataVersion: 1,
   actionKind: "analyze",
   actionVerbs: { run: "parse" },

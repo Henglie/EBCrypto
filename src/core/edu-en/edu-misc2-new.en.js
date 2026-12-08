@@ -302,10 +302,9 @@ export default {
 
  // ============ classic ============
   alberti: {
-    what: "Alberti cipher disk: invented by Alberti in 1467, the ancestor of polyalphabetic substitution. Two concentric disks (outer plaintext, inner ciphertext); turning the inner disk switches to a new substitution table.",
+    what: "Alberti cipher disk: invented by Leon Battista Alberti in 1467 (*De componendis cifris*), the earliest polyalphabetic substitution system using a fixed outer disk (*stabilis*) and rotating inner disk (*mobilis*).",
     principle:
-      "The outer disk is engraved with the standard 26 letters A-Z; the inner disk with a mixed 26-letter cipher alphabet.\n\n" +
-      "Encrypt: locate a letter's index i on the outer disk → take the inner disk's $[(i + \\text{shift}) \\bmod 26]$; decrypt reverses. Every period letters, the accumulated offset $\\text{shift} \\mathrel{+}= \\text{periodicShift}$ — this is 「turning the inner disk」, mapping the same plaintext letter to different ciphertext at different positions, i.e. polyalphabetic substitution. With periodicShift=0 it degenerates to monoalphabetic.",
+      "The outer disk carries `A-Z`; the inner disk carries a 26-letter mixed alphabet (`cipherAlphabet`).\n\nEncrypt maps outer index $i$ to inner $[(i + \\text{shift}) \\bmod 26]$; decrypt reverses. Every `period` letters, $\\text{shift} \\mathrel{+}= \\text{periodicShift}$ rotates the inner disk (`periodicShift=0` degenerates to monoalphabetic substitution).\n\n**Historical note**: Alberti's 1467 original disk had 24 cells (20 letters omitting `H, J, K, U, W, Y`, plus digits `1–4` for nomenclator codes) and used uppercase indicator letters embedded in ciphertext to signal disk turns rather than a fixed `period`.",
     usage: "Params: inner disk mixed 26-letter alphabet (default QWERTZUIOPASDFGHJKLYXCVBNM), initial offset, periodic rotation step (0 = monoalphabetic), and how many letters per rotation. Non-letters pass through unchanged.",
     examples: [
       { in: "HELLO", param: "default inner disk QWERTZUIOPASDFGHJKLYXCVBNM, initialShift=0, periodicShift=0 (rotation=0 → monoalphabetic)", out: "ITSSG", desc: "This tool is the keyed-alphabet + periodic-shift variant; it has no dCode classic disk stabilis/mobilis+increment, so the official example cannot be reproduced directly", run: { dir: "encode", params: {"cipherAlphabet": "QWERTZUIOPASDFGHJKLYXCVBNM", "initialShift": 0, "periodicShift": 0} } },

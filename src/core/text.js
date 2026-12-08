@@ -309,8 +309,9 @@ register({
   actionKind: "codec",
   actionVerbs: {"encode":"encode","decode":"decode"},
   tags: ["domain:encoding","data:bytes"], cat: "text", name: "URL 编码", desc: "RFC 3986 百分号编码（standard/full/plus 三模式）",
-  // encode 方向吃字节（百分号编码定义在字节上）；decode 的输入本来就是 %XX 文本，不吃字节。
+  // encode 方向吃字节（百分号编码定义在字节上）；decode 的输入本来就是 %XX 文本，参与多层文本一键解码。
   acceptsBytes: true,
+  textTransit: true,
   params: [
     { key: "mode", label: "模式", type: "select", default: "standard",
       options: [

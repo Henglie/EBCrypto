@@ -386,15 +386,33 @@ register({
   name: "PNG 宽高爆破恢复",
   desc: "检测 PNG IHDR CRC 篡改 + 爆破恢复真实宽高（CTF 改高度藏图经典；先只爆高度 O(N) 秒出，再爆宽度，最后双爆兜底；输出报告与修复后文件）",
   params: [],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "恢复报告", format: "text", source: "text" },
+      { key: "repaired", label: "是否已修复", format: "text", source: "json", path: ["repaired"], optional: true },
+      { key: "repairedBytes", label: "修复后 PNG 字节", format: "bytes", source: "bytes", optional: true },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
   run: (text, p) => {
- // 拖入文件走 rawBytes 通道（acceptsBytes 约定）：真字节优先，跳过 base64 文本解析。
     const buf = (p && p.rawBytes && p.rawBytes.length)
       ? (p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes))
       : b64ToBytes(text);
     const r = formatPngRecoverReport(buf);
-    // 产物协议 2026-09-02：修复成功走 files 下载按钮（真文件交付 out.png），text 保留原报告 + base64 行（链式/复制兼容）；错误/无需修复路径仍返回 string。
-    if (r.fixed) return { text: r.text, files: [{ name: "out.png", mime: "image/png", bytes: r.fixed }] };
-    return r.text;
+    if (r.fixed) {
+      return {
+        status: "ok",
+        text: r.text,
+        files: [{ name: "out.png", mime: "image/png", bytes: r.fixed }],
+        bytes: r.fixed,
+        json: { repaired: true, byteLength: r.fixed.length },
+      };
+    }
+    if (!isPng(buf) || r.text.includes("爆破失败")) {
+      return { status: "error", error: { code: "PNG_RECOVER_ERROR", message: r.text }, text: r.text };
+    }
+    return { status: "ok", text: r.text, json: { repaired: false, byteLength: buf.length } };
   },
   acceptsBytes: true,
 });
@@ -410,14 +428,33 @@ register({
   name: "BMP 宽高修复",
   desc: "检测 BMP 宽高与像素数据量不一致 + 反推真实宽高（BMP 无 CRC，用像素字节数整除 rowSize 反推；CTF 改 BMP 宽高藏图；输出报告与修复后文件）",
   params: [],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "恢复报告", format: "text", source: "text" },
+      { key: "repaired", label: "是否已修复", format: "text", source: "json", path: ["repaired"], optional: true },
+      { key: "repairedBytes", label: "修复后 BMP 字节", format: "bytes", source: "bytes", optional: true },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
   run: (text, p) => {
     const buf = (p && p.rawBytes && p.rawBytes.length)
       ? (p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes))
       : b64ToBytes(text);
     const r = formatBmpRecoverReport(buf);
-    // 产物协议 2026-09-02：修复成功走 files 下载按钮（真文件交付 out.bmp），text 保留原报告 + base64 行；错误/无需修复路径仍返回 string。
-    if (r.fixed) return { text: r.text, files: [{ name: "out.bmp", mime: "image/bmp", bytes: r.fixed }] };
-    return r.text;
+    if (r.fixed) {
+      return {
+        status: "ok",
+        text: r.text,
+        files: [{ name: "out.bmp", mime: "image/bmp", bytes: r.fixed }],
+        bytes: r.fixed,
+        json: { repaired: true, byteLength: r.fixed.length },
+      };
+    }
+    if (!isBmp(buf) || r.text.includes("反推失败")) {
+      return { status: "error", error: { code: "BMP_RECOVER_ERROR", message: r.text }, text: r.text };
+    }
+    return { status: "ok", text: r.text, json: { repaired: false, byteLength: buf.length } };
   },
   acceptsBytes: true,
 });

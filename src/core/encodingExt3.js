@@ -169,12 +169,14 @@ function futurama2Run(text, inv) {
 
 function alienEncode(text, p) {
   if ((p && p.mode) === "futurama2") return futurama2Run(text, false);
+  if ((p && p.mode) === "futurama1") return String(text ?? "").toUpperCase();
   let out = "";
   for (const ch of String(text ?? "")) out += ALIEN_MAP[ch.toUpperCase()] || ch;
   return out;
 }
 function alienDecode(text, p) {
   if ((p && p.mode) === "futurama2") return futurama2Run(text, true);
+  if ((p && p.mode) === "futurama1") return String(text ?? "").toUpperCase();
   let out = "";
   for (const ch of String(text ?? "")) out += ALIEN_REV.get(ch) || ch;
   return out;
@@ -182,16 +184,18 @@ function alienDecode(text, p) {
 
 register({
   id: "alienAlphabet",
+  inputEditor: { version: 1, kind: "symbol-keyboard" },
   metadataVersion: 1,
   actionKind: "codec",
   actionVerbs: {"encode":"encode","decode":"decode"},
   tags: ["domain:encoding","data:text"], cat: "fancy", name: "外星字母",
-  desc: "unicode 档：26 拉丁字母 ↔ 26 个 Unicode 符号（⏃⏚☊⎅…，dCode Alien Language 表）；futurama2 档：Futurama AL2 自修改 Cᵢ=(Pᵢ+Cᵢ₋₁) mod 26（字母级，剧中字形无 Unicode）",
+  desc: "unicode 档：26 拉丁字母 ↔ 26 个 Unicode 符号（⏃⏚☊⎅…，dCode Alien Language 表）；futurama1 档：Futurama AL1 原图直接替换（A-Z/0-9）；futurama2 档：Futurama AL2 自修改 Cᵢ=(Pᵢ+Cᵢ₋₁) mod 26",
   params: [
-    { key: "mode", label: "字母表", type: "select", default: "unicode",
+    { key: "mode", label: "字母表", type: "select", control: "segmented", default: "unicode",
       options: [
-        { value: "unicode", label: "Unicode 外星符号（⏃⌰⟟⟒⋏=ALIEN，dCode 表）" },
-        { value: "futurama2", label: "Futurama AL2 自修改（FUTURAMA→FZSMDDPP）" },
+        { value: "unicode", label: "Unicode 外星符号" },
+        { value: "futurama1", label: "Futurama AL1" },
+        { value: "futurama2", label: "Futurama AL2 自修改" },
       ] },
   ],
   encode: alienEncode,
@@ -276,16 +280,17 @@ function futharkDecode(text, p) {
 
 register({
   id: "futhark",
+  inputEditor: { version: 1, kind: "symbol-keyboard" },
   metadataVersion: 1,
   actionKind: "codec",
   actionVerbs: {"encode":"encode","decode":"decode"},
   tags: ["domain:encoding","data:text"], cat: "fancy", name: "卢恩符文 Futhark",
   desc: "elder 24 符 / younger 16 符（fuþąrkhniastbmlʀ）；TH 双字母组（elder 另有 NG）；解码容错 ᛋᛝ 与短枝变体；多字母合流（C/K/Q→ᚲ 等）致往返有损",
   params: [
-    { key: "variant", label: "体系", type: "select", default: "elder",
+    { key: "variant", label: "体系", type: "select", control: "segmented", default: "elder",
       options: [
-        { value: "elder", label: "老弗萨克 Elder（24 符，ᚠᚢᚦᚨᚱᚲ…）" },
-        { value: "younger", label: "新弗萨克 Younger（16 符，长枝形）" },
+        { value: "elder", label: "老弗萨克 Elder（24 符）" },
+        { value: "younger", label: "新弗萨克 Younger（16 符）" },
       ] },
     { key: "digraph", label: "双字母组（TH→ᚦ，elder 另 NG→ᛜ）", type: "bool", default: true },
   ],
@@ -526,23 +531,24 @@ function wingDecode(text, p) {
 
 register({
   id: "wingdings",
+  inputEditor: { version: 1, kind: "symbol-keyboard" },
   metadataVersion: 1,
   actionKind: "codec",
   actionVerbs: {"encode":"encode","decode":"decode"},
   tags: ["domain:encoding","data:text"], cat: "fancy", name: "Wingdings 符号字体",
   desc: "明文 ↔ Wingdings 符号：unicode 档用真实码位（☺✈☠★…，Alan Wood/Adobe 表）；pua 档用 U+F020-F0FF（本机 wingding.ttf cmap 实测，Word 同款）；四字体 wingdings1/2/3/zapf",
   params: [
-    { key: "font", label: "字体", type: "select", default: "wingdings1",
+    { key: "font", label: "字体", type: "select", control: "segmented", default: "wingdings1",
       options: [
-        { value: "wingdings1", label: "Wingdings（J=☺ Q=✈ N=☠）" },
-        { value: "wingdings2", label: "Wingdings 2（P=✓ R=☑ S=☒）" },
-        { value: "wingdings3", label: "Wingdings 3（箭头族 f=← p=▲）" },
-        { value: "zapf", label: "Zapf Dingbats（Adobe 编码，!=✁ 3=✓）" },
+        { value: "wingdings1", label: "Wingdings" },
+        { value: "wingdings2", label: "Wingdings 2" },
+        { value: "wingdings3", label: "Wingdings 3" },
+        { value: "zapf", label: "Zapf Dingbats" },
       ] },
-    { key: "mode", label: "码位模式", type: "select", default: "unicode",
+    { key: "mode", label: "码位模式", type: "select", control: "segmented", default: "unicode",
       options: [
-        { value: "unicode", label: "unicode：真实码位（普通字体可见）" },
-        { value: "pua", label: "pua：U+F020-F0FF（装了对应字体才可见，严格往返）" },
+        { value: "unicode", label: "Unicode 码位" },
+        { value: "pua", label: "PUA (U+F020–F0FF)" },
       ] },
   ],
   encode: wingEncode,

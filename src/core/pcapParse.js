@@ -1104,8 +1104,28 @@ export function pcapParseRun(text, p = {}) {
   return formatReport(container, dissected, { maxPackets, detail });
 }
 
+function pcapParseOp(text, p = {}) {
+  const out = pcapParseRun(text, p);
+  if (
+    out.startsWith("（空输入）") ||
+    out.startsWith("输入解析失败") ||
+    out.startsWith("（输入过短）") ||
+    out.startsWith("pcap/pcapng 解析失败")
+  ) {
+    return { status: "error", error: { code: "PCAP_PARSE_ERROR", message: out }, text: out };
+  }
+  const mCount = out.match(/包数:\s*(\d+)/);
+  const packetCount = mCount ? Number(mCount[1]) : 0;
+  return {
+    status: "ok",
+    text: out,
+    json: { mode: p.mode || "auto", packetCount },
+  };
+}
+
 register({
   id: "pcapParse",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"operation","defaultView":"text","parameter":"inputEnc"}}},
   metadataVersion: 1,
   actionKind: "analyze",
   actionVerbs: {"run":"inspect"},
@@ -1141,6 +1161,14 @@ register({
       ],
     },
   ],
-  run: pcapParseRun,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "抓包报告", format: "text", source: "text" },
+      { key: "packetCount", label: "数据包数", format: "text", source: "json", path: ["packetCount"] },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
+  run: pcapParseOp,
   acceptsBytes: true,
 });

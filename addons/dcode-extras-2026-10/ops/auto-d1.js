@@ -106,6 +106,7 @@ const albhedOp = makeMapOp({
   desc: "拉丁字母 ↔ Al Bhed 26 字母替换（FFX 官方表）；HELLO → RAMMU。大小写不敏感，非字母透传",
   table: ALBHED_TABLE,
 });
+albhedOp.inputEditor = { version: 1, kind: "symbol-keyboard" };
 
 const CLAW_SUB = {
   A: "B", B: "C", C: "D", D: "F", E: "E", F: "H", G: "G", H: "I", I: "J", J: "K",

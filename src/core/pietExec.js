@@ -33,11 +33,15 @@
 import { register } from "./registry.js";
 import { inflateRaw } from "./pcapDeep.js";
 
-const MAX_STEPS = 2_000_000;   // 总步数上限（含白块滑行），主线程同步循环也不会无限跑
-const MAX_WALL_MS = 3000;      // 墙钟超时（毫秒）
+const MAX_STEPS = 2_000_000;   // 默认总步数上限（含白块滑行），主线程同步循环也不会无限跑
+const MAX_WALL_MS = 3000;      // 默认墙钟超时（毫秒）
 const STALL_STEPS = 500_000;   // 已有输出后，连续多少步没有新输出视为疑似死循环
 const MAX_OUT = 100_000;
+const HARD_MAX_STEPS = 5_000_000; // 安全硬上限（防止外部传入超大 maxSteps 造成无界挂起）
+const HARD_MAX_WALL_MS = 10_000;  // 墙钟硬上限（10s）
+const HARD_MAX_OUT = 500_000;
 const STALL_MSG = "已检测到输出后进程持续无新输出，疑似死循环，已强制终止";
+const WHITE_LOOP_MSG = "已检测到纯白块无指令空转死循环（状态重访且栈未变化），已安全终止";
 
 const nowMs = () =>
   (typeof performance !== "undefined" && typeof performance.now === "function")
@@ -286,14 +290,15 @@ const CMD_TABLE = [
 ];
 
 // ============ 主执行 ============
-function resolveLimit(v, def) {
+function resolveLimit(v, def, hardCap = Infinity) {
   const n = Number(v);
-  if (!Number.isFinite(n) || n <= 0) return def;
-  return Math.max(1, Math.floor(n));
+  if (!Number.isFinite(n) || n <= 0) return Math.min(def, hardCap);
+  return Math.min(hardCap, Math.max(1, Math.floor(n)));
 }
 
 function reasonText(res) {
   switch (res.reason) {
+    case "white-loop": return WHITE_LOOP_MSG;
     case "max-steps": return "达到最大步数限制（" + res.maxSteps + " 步），已强制终止";
     case "timeout": return "达到墙钟超时限制（" + res.timeLimitMs + " ms），已强制终止";
     case "stall": return STALL_MSG;
@@ -314,10 +319,10 @@ function pietRunGrid(text, opts = {}) {
 function pietRunCells(cells, opts = {}) {
   const { grid, h, w } = cells;
   const o = opts || {};
-  const maxSteps = resolveLimit(o.maxSteps, MAX_STEPS);
-  const timeLimitMs = resolveLimit(o.timeLimitMs, MAX_WALL_MS);
-  const stallSteps = resolveLimit(o.stallSteps, STALL_STEPS);
-  const maxOut = resolveLimit(o.maxOut, MAX_OUT);
+  const maxSteps = resolveLimit(o.maxSteps, MAX_STEPS, HARD_MAX_STEPS);
+  const timeLimitMs = resolveLimit(o.timeLimitMs, MAX_WALL_MS, HARD_MAX_WALL_MS);
+  const stallSteps = resolveLimit(o.stallSteps, STALL_STEPS, HARD_MAX_STEPS);
+  const maxOut = resolveLimit(o.maxOut, MAX_OUT, HARD_MAX_OUT);
   const onOutput = typeof o.onOutput === "function" ? o.onOutput : null;
 
   const sameColor = (a, b) =>
@@ -393,6 +398,9 @@ function pietRunCells(cells, opts = {}) {
   let cx = 0, cy = 0;
   let reason = "terminated";
   const startedAt = nowMs();
+  // 白块空转死循环检测：白块滑行不执行任何指令、不修改栈；连续无指令期间一旦重访相同
+  // (cx, cy, dp, cc) 状态，数学上必然陷入永久空转（一执行真实色块指令即清空，零误杀）。
+  const whiteLoopSeen = new Set();
 
   // 输出即时 flush：每个字符/数字一产生就写进 out，并回调 onOutput。
   function emit(s) {
@@ -489,13 +497,19 @@ function pietRunCells(cells, opts = {}) {
       steps++;
       stepsSinceOutput++;
       if (!whiteCrossed) {
+        whiteLoopSeen.clear();
         cmds++;
         const hueDiff = (nextCell.hue - curCell.hue + 6) % 6;
         const lightDiff = (nextCell.light - curCell.light + 3) % 3;
         const cmd = CMD_TABLE[hueDiff][lightDiff];
         if (cmd) doCmd(cmd, blockSize);
+        cx = ax; cy = ay;
+        return 0;
       }
       cx = ax; cy = ay;
+      const stateKey = (cy * w + cx) * 8 + dp * 2 + cc;
+      if (whiteLoopSeen.has(stateKey)) return -2; // 纯白块无指令确定性死循环
+      whiteLoopSeen.add(stateKey);
       return 0;
     }
     return -1; // 8 次全失败 → 程序终止
@@ -505,8 +519,10 @@ function pietRunCells(cells, opts = {}) {
     if (grid[cy][cx].kind === "black") { reason = "terminated"; break; }
     if (steps >= maxSteps) { reason = "max-steps"; break; }
     if (out.length > 0 && stepsSinceOutput >= stallSteps) { reason = "stall"; break; }
-    if ((steps & 511) === 0 && nowMs() - startedAt >= timeLimitMs) { reason = "timeout"; break; }
-    if (pietStep() < 0) { reason = "terminated"; break; }
+    if ((steps & 127) === 0 && nowMs() - startedAt >= timeLimitMs) { reason = "timeout"; break; }
+    const st = pietStep();
+    if (st === -2) { reason = "white-loop"; break; }
+    if (st < 0) { reason = "terminated"; break; }
   }
 
   const elapsedMs = Math.max(0, Math.round(nowMs() - startedAt));
@@ -612,4 +628,5 @@ export {
   pietRun, pietRunGrid, pietRunCells, imageToCellsFromBytes, decodePng,
   parseGrid, parseToken, PIET_RGB, CMD_TABLE,
   guessCodelSize, MAX_STEPS, MAX_WALL_MS, STALL_STEPS, STALL_MSG,
+  HARD_MAX_STEPS, HARD_MAX_WALL_MS, WHITE_LOOP_MSG,
 };

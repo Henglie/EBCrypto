@@ -633,9 +633,11 @@ function sstvDecodeOp(input, p = {}) {
     `产物：sstv_decoded.png（${png.length} 字节）`,
   ];
   return {
+    status: "ok",
     text: lines.join("\n"),
     files: [{ name: "sstv_decoded.png", mime: "image/png", bytes: png }],
     meta: { vis: r.vis, mode: r.mode, ...i },
+    json: { direction: "decode", vis: visHex, mode: r.mode, width: r.image.width, height: r.image.height, rate: i.rate },
   };
 }
 
@@ -675,9 +677,11 @@ function sstvEncodeOp(input, p = {}) {
     `产物：sstv_encoded.wav（可用本工具 decode 方向 auto 自动识别读回验证）`,
   ];
   return {
+    status: "ok",
     text: lines.join("\n"),
     files: [{ name: "sstv_encoded.wav", mime: "audio/wav", bytes: r.wav }],
     meta: { mode: r.mode, vis: r.vis, rate: r.rate, bits: r.bits, durationMs: r.durationMs },
+    json: { direction: "encode", mode: r.mode, vis: `0x${r.vis.toString(16).padStart(2, "0")}`, rate: r.rate, bits: r.bits, durationMs: r.durationMs },
   };
 }
 
@@ -728,6 +732,16 @@ register({
       ],
     },
   ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "SSTV 报告", format: "text", source: "text" },
+      { key: "mode", label: "制式", format: "text", source: "json", path: ["mode"] },
+      { key: "vis", label: "VIS 码", format: "text", source: "json", path: ["vis"] },
+      { key: "direction", label: "方向", format: "text", source: "json", path: ["direction"] },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
   decode: sstvDecodeOp,
   encode: sstvEncodeOp,
 });

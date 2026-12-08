@@ -167,6 +167,7 @@ import { displayAppName } from "../core/branding.js";
 import { FOUNDER_CONTRIBUTOR, OTHER_CONTRIBUTORS } from "../core/contributors.js";
 import { bridgeHealth } from "../core/localBridge.js";
 import { getCustomImpl, listEnabledOpIds } from "../core/customImplStore.js";
+import { runCustomWithTimeout } from "../core/customImplClient.js";
 import {
   t,
   tBilingual,
@@ -798,7 +799,7 @@ export async function executeOp(opId, opts = {}) {
     } else if (!rawBytes && op.acceptsBytes && textInput.length > 0 && inputRule?.owner !== "operation") {
       const cs = inputCharset === "auto" ? "utf-8" : normalizeCharset(inputCharset);
       const enc = encodeText(textInput, { charset: cs, keepBom });
-      rawBytes = enc.bytes;
+      rawBytes = enc instanceof Uint8Array ? enc : enc?.bytes;
     }
 
     const runParams = {
@@ -817,10 +818,25 @@ export async function executeOp(opId, opts = {}) {
       invocationParams = adapted.params;
     }
 
-    const rawResult = await withLimitContext(
-      { opId: op.id, direction: dir },
-      () => Promise.resolve(fn(invocationInput, invocationParams))
-    );
+    const ci = opts.bypassCustom ? null : getCustomImpl(op.id);
+    const useCustom = Boolean(ci && ci.enabled && ci.code && ci.code.trim());
+    const rawResult = useCustom
+      ? await runCustomWithTimeout({
+          opId: op.id,
+          code: ci.code,
+          dir,
+          input: invocationInput,
+          params: invocationParams,
+          rawBytes: invocationParams.rawBytes || null,
+        }).then((r) => {
+          if (r.warning) warnings.push(r.warning);
+          if (!r.ok) throw new Error(r.error + (r.line ? `（第 ${r.line} 行）` : ""));
+          return r.out;
+        })
+      : await withLimitContext(
+          { opId: op.id, direction: dir },
+          () => Promise.resolve(fn(invocationInput, invocationParams))
+        );
 
     const files = productFileEntries(rawResult);
     warnings.push(...productWarnings(rawResult));
@@ -1374,6 +1390,11 @@ export function createToolboxEngine() {
       OTHER_CONTRIBUTORS,
       getCustomImpl,
       listEnabledOpIds,
+    },
+    customImpl: {
+      getCustomImpl,
+      listEnabledOpIds,
+      runCustomWithTimeout,
     },
     nodeview: headlessNodeview,
   };

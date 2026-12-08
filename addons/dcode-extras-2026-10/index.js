@@ -29,6 +29,24 @@ import { OPS as TEXT_MORE } from "./ops/textmore.js";
 import { OPS as NUM_MORE } from "./ops/numeralmore.js";
 import { OPS as CIPHER_MORE } from "./ops/ciphermore.js";
 import { applyFieldPatch } from "./fieldPatches.js"; // T957 游戏求解器多字段输入补丁（注册时注入，不改 ops 源文件）
+import { applyVariantPatch } from "./variantPatches.js"; // 分段变体参数补丁（注册时注入，不改 ops 源文件）
+import WAVE4_CIPHER_NUMERAL_EDU from "./education/wave4-cipher-numeral.js";
+import WAVE4_TEXT_EDU from "./education/wave4-text.js";
+import WAVE4_MATH_EDU from "./education/wave4-math.js";
+
+const ADDON_WAVE4_EDU = {
+  ...WAVE4_CIPHER_NUMERAL_EDU,
+  ...WAVE4_TEXT_EDU,
+  ...WAVE4_MATH_EDU,
+};
+
+function withEducation(op) {
+  if (op?.education?.zh && op?.education?.en) return op;
+  const rawId = String(op?.id || "");
+  const shortId = rawId.startsWith("dcode-extras-2026-10/") ? rawId.slice("dcode-extras-2026-10/".length) : rawId;
+  const edu = ADDON_WAVE4_EDU[shortId];
+  return edu ? { ...op, education: edu } : op;
+}
 
 const CATS = [
   { id: "dcode-extras-2026-10/cat-math", name: "dcode·数学", icon: "calculate" },
@@ -57,12 +75,12 @@ export default async function setup(ctx) {
   for (const c of CATS) ctx.addCategory(c);
   let n = 0;
   for (const op of STATIC_OPS) {
-    ctx.registerOp({
-      ...applyFieldPatch(op),
+    ctx.registerOp(withEducation({
+      ...applyVariantPatch(applyFieldPatch(op)),
       since: op.since || "2026.10.0",
       addedIn: op.addedIn || "v0.1.12-beta",
       autoRun: false,
-    });
+    }));
     n++;
   }
   for (const name of AUTO_BATCHES) {
@@ -70,12 +88,12 @@ export default async function setup(ctx) {
       const mod = await import("./ops/" + name);
       for (const raw of mod.OPS || []) {
         const base = String(raw.id || "").startsWith("dcode-extras-2026-10/") ? raw : { ...raw, id: "dcode-extras-2026-10/" + raw.id };
-        const op = {
-          ...applyFieldPatch(base),
+        const op = withEducation({
+          ...applyVariantPatch(applyFieldPatch(base)),
           since: base.since || "2026.10.3",
           addedIn: base.addedIn || "v0.1.12-beta",
           autoRun: false,
-        };
+        });
         ctx.registerOp(op); n++;
       }
     } catch (e) {

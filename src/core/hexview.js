@@ -475,6 +475,7 @@ function runHexStats(text, p) {
 
 register({
   id: "hexRange", cat: "data", name: "Hex 区间提取",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"operation","defaultView":"text","parameter":"inputEnc"}}},
   metadataVersion: 1, actionKind: 'analyze', actionVerbs: { run: 'inspect' },
   actionModes: [{ when: { mode: 'take' }, actionKind: 'transform', verbs: { run: 'extract' } }],
   tags: ['domain:analysis', 'data:bytes'],
@@ -500,6 +501,7 @@ register({
 
 register({
   id: "hexStats",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"operation","defaultView":"text","parameter":"inputEnc"}}},
   metadataVersion: 1,
   actionKind: "analyze",
   actionVerbs: {"run":"analyze"},

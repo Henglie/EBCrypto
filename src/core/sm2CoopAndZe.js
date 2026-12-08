@@ -667,6 +667,7 @@ function formatCoopReport(res) {
 // ---- Op 1: sm2ZeCalc ----
 register({
   id: "sm2ZeCalc",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"view","defaultView":"text","parameter":"msgEnc","values":{"utf8":"text","hex":"hex","base64":"base64"}}}},
   metadataVersion: 1,
   actionKind: "hash",
   actionVerbs: { run: "hash" },
@@ -748,6 +749,7 @@ register({
 // ---- Op 2: sm2CoopSign ----
 register({
   id: "sm2CoopSign",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"view","defaultView":"text","parameter":"msgEnc","values":{"utf8":"text","hex":"hex","base64":"base64"}}}},
   metadataVersion: 1,
   actionKind: "signature",
   actionVerbs: { run: "sign" },

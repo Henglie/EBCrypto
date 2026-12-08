@@ -827,5 +827,29 @@ register({
     { key: "macKeyLen", label: "MAC 密钥长度（字节，留空跟随预设）", labelKey: "param.tlsKeyGen.macKeyLen", type: "number", default: "", placeholder: "32 (SM3/SHA256) / 0 (GCM)" },
     { key: "ivLen", label: "IV / Salt 长度（字节，留空跟随预设）", labelKey: "param.tlsKeyGen.ivLen", type: "number", default: "", placeholder: "0 (CBC 显式 IV) / 4 (GCM salt) / 16 (TLS 1.0)" },
   ],
-  run: tlsKeyGenRun,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "派生密钥摘要 JSON" },
+      { key: "masterSecret", source: "json", path: ["masterSecret"], format: "text", optional: true, label: "master_secret (hex)" },
+      { key: "keyBlock", source: "json", path: ["keyBlock"], format: "text", optional: true, label: "key_block (hex)" },
+      { key: "status", source: "status", format: "text", label: "执行状态" },
+    ],
+  },
+  run: (text, p = {}) => {
+    const outText = tlsKeyGenRun(text, p);
+    const msMatch = outText.match(/master_secret \(48B\):\s*([0-9a-f]+)/i);
+    const kbMatch = outText.match(/key_block\s*:\s*([0-9a-f]+)/i);
+    const cwMatch = outText.match(/client_write_key\s*:\s*([0-9a-f]+)/i);
+    const swMatch = outText.match(/server_write_key\s*:\s*([0-9a-f]+)/i);
+    const json = {
+      mode: p.mode || "full",
+      cipherSuite: p.cipherSuite || "SM4-CBC-SM3",
+      ...(msMatch ? { masterSecret: msMatch[1] } : (p.masterSecret ? { masterSecret: String(p.masterSecret).trim() } : {})),
+      ...(kbMatch ? { keyBlock: kbMatch[1] } : {}),
+      ...(cwMatch ? { clientWriteKey: cwMatch[1] } : {}),
+      ...(swMatch ? { serverWriteKey: swMatch[1] } : {}),
+    };
+    return { status: "ok", text: outText, json };
+  },
 });

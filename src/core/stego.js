@@ -778,6 +778,39 @@ function tadpoleDecodeTadpole(s) {
 // ============================================================
 // 注册
 // ============================================================
+function bytesFromSlot(slot) {
+  return slot.value instanceof Uint8Array ? slot.value : new Uint8Array(slot.value);
+}
+function slotMessageText(t, p = {}, allowBytes = false) {
+  const f = p && p.fields;
+  if (!f) return { text: t, params: p };
+  if (Object.prototype.hasOwnProperty.call(f, "carrier")) {
+    throw new Error("INPUT_FIELD_DIRECTION: Field carrier is not allowed for direction: encode");
+  }
+  if (!Object.prototype.hasOwnProperty.call(f, "message")) return { text: t, params: p };
+  if (t !== "" || p.rawBytes != null) {
+    throw new Error("INPUT_CONFLICT: Field message and the primary input cannot both be supplied");
+  }
+  const slot = f.message;
+  if (slot.kind === "bytes") {
+    if (!allowBytes) throw new Error("INPUT_FIELD_ADAPTER: Unsupported bytes slot for message");
+    const raw = bytesFromSlot(slot);
+    return { text: new TextDecoder("utf-8", { fatal: false }).decode(raw), params: { ...p, rawBytes: raw } };
+  }
+  return { text: slot.value ?? "", params: p };
+}
+function slotCarrierText(t, p = {}) {
+  const f = p && p.fields;
+  if (!f) return t;
+  if (Object.prototype.hasOwnProperty.call(f, "message") || Object.prototype.hasOwnProperty.call(f, "cover")) {
+    throw new Error("INPUT_FIELD_DIRECTION: Encode-only fields are not allowed for direction: decode");
+  }
+  if (Object.prototype.hasOwnProperty.call(f, "carrier")) {
+    return f.carrier.value ?? "";
+  }
+  return t;
+}
+
 register({
   id: "zeroWidth",
   metadataVersion: 1,
@@ -786,8 +819,14 @@ register({
   tags: ["domain:encoding","purpose:steganography","data:text"],
   cat: "stegoText", name: "零宽字符隐写",
   desc: "Kei Misawa MIT：载体文本夹带隐藏消息，radix-N 零宽字符。默认 U+200C/200D/202C/FEFF（radix-4），可切换扩展字符集缩短编码",
+  fieldsMode: "slots",
+  fields: [
+    { key: "message", label: "隐藏消息", accepts: ["text", "bytes"], fileImport: "text", required: true, directions: ["encode"] },
+    { key: "cover", label: "载体文本", accepts: ["text"], fileImport: "text", mirrorParam: "cover", required: false, allowEmpty: true, directions: ["encode"] },
+    { key: "carrier", label: "隐写文本", accepts: ["text"], fileImport: "text", required: true, directions: ["decode"] },
+  ],
   params: [
-    { key: "cover", label: "载体文本", type: "text", default: "", placeholder: "编码时的可见外壳文本，可空" },
+    { key: "cover", uiHidden: true, label: "载体文本", type: "text", default: "", placeholder: "编码时的可见外壳文本，可空" },
     { key: "customChars", label: "自定义字符集（2..36个不重复BMP字符，优先于预设）", type: "text", default: "" },
     { key: "allowNonInvisible", label: "高级：允许可见字符（改变载体外观）", type: "bool", default: false },
     { key: "charset", label: "字符集", type: "select", default: "default", options: [
@@ -801,7 +840,11 @@ register({
     ] },
     { key: "binary", label: "二进制模式（隐藏文件字节，radix-4 即 4 字符/字节；拖入文件走 rawBytes）", type: "bool", default: false },
   ],
-  encode: zeroWidthEncode, decode: zeroWidthDecode,
+  encode: (t, p) => {
+    const resolved = slotMessageText(t, p, true);
+    return zeroWidthEncode(resolved.text, resolved.params);
+  },
+  decode: (t, p) => zeroWidthDecode(slotCarrierText(t, p), p),
   detect: (t) => ([...t].some((c) => ZW_ALL_SET.has(c)) ? 0.4 : 0),
   acceptsBytes: true,
 });
@@ -826,8 +869,18 @@ register({
   tags: ["domain:encoding","purpose:steganography","data:text"],
   cat: "stegoText", name: "Unicode Tag 走私",
   desc: "U+E0000 平面隐藏 ASCII/UTF-8 字节，LLM prompt 注入常用载体",
-  params: [{ key: "cover", label: "载体文本", type: "text", default: "", placeholder: "可见外壳文本，可空" }],
-  encode: zwTagsEncode, decode: zwTagsDecode,
+  fieldsMode: "slots",
+  fields: [
+    { key: "message", label: "隐藏消息", accepts: ["text"], fileImport: "text", required: true, directions: ["encode"] },
+    { key: "cover", label: "载体文本", accepts: ["text"], fileImport: "text", mirrorParam: "cover", required: false, allowEmpty: true, directions: ["encode"] },
+    { key: "carrier", label: "隐写文本", accepts: ["text"], fileImport: "text", required: true, directions: ["decode"] },
+  ],
+  params: [{ key: "cover", uiHidden: true, label: "载体文本", type: "text", default: "", placeholder: "可见外壳文本，可空" }],
+  encode: (t, p) => {
+    const resolved = slotMessageText(t, p, false);
+    return zwTagsEncode(resolved.text, resolved.params);
+  },
+  decode: (t, p) => zwTagsDecode(slotCarrierText(t, p)),
   detect: (t) => ([...t].some((c) => { const cp = c.codePointAt(0); return cp >= 0xe0000 && cp <= 0xe007f; }) ? 0.6 : 0),
 });
 
@@ -839,8 +892,18 @@ register({
   tags: ["domain:encoding","purpose:steganography","data:text"],
   cat: "stegoText", name: "变体选择器隐写",
   desc: "Paul Butler 2024：U+FE00-FE0F / U+E0100-E01EF 附加任意字节流",
-  params: [{ key: "cover", label: "载体文本", type: "text", default: "", placeholder: "可见外壳文本，可空" }],
-  encode: zwVarSelEncode, decode: zwVarSelDecode,
+  fieldsMode: "slots",
+  fields: [
+    { key: "message", label: "隐藏消息", accepts: ["text"], fileImport: "text", required: true, directions: ["encode"] },
+    { key: "cover", label: "载体文本", accepts: ["text"], fileImport: "text", mirrorParam: "cover", required: false, allowEmpty: true, directions: ["encode"] },
+    { key: "carrier", label: "隐写文本", accepts: ["text"], fileImport: "text", required: true, directions: ["decode"] },
+  ],
+  params: [{ key: "cover", uiHidden: true, label: "载体文本", type: "text", default: "", placeholder: "可见外壳文本，可空" }],
+  encode: (t, p) => {
+    const resolved = slotMessageText(t, p, false);
+    return zwVarSelEncode(resolved.text, resolved.params);
+  },
+  decode: (t, p) => zwVarSelDecode(slotCarrierText(t, p)),
   detect: (t) => ([...t].some((c) => { const cp = c.codePointAt(0); return (cp >= 0xfe00 && cp <= 0xfe0f) || (cp >= 0xe0100 && cp <= 0xe01ef); }) ? 0.4 : 0),
 });
 

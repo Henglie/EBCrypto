@@ -424,7 +424,7 @@ const CRYPTO_PARAMS = [
 ];
 
 register({
-  id: "flaskSessionDecode", metadataVersion: 1, actionKind: "codec", actionVerbs: {"run":"decode"}, tags: ["domain:cryptography","data:token"], family: "flask", familyLabel: "decode", cat: "modern", name: "Flask Session 解码",
+  id: "flaskSessionDecode", metadataVersion: 1, actionKind: "signature", actionVerbs: {"run":"parseVerify"}, actionModes: [{"when":{"digest":"none"},"actionKind":"signature","verbs":{"run":"parse"}}], tags: ["domain:cryptography","data:token"], family: "flask", familyLabel: "decode", cat: "modern", name: "Flask Session 解码",
   desc: "解 Flask session cookie（itsdangerous v1/v2 通用：payload.timestamp.signature，payload=base64url 可选 zlib 压缩 JSON）→ JSON + 时间戳；填 secret 可顺带验签",
   params: [...CRYPTO_PARAMS],
   run: flaskSessionDecodeRun,

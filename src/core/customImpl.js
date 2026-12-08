@@ -252,9 +252,11 @@ function crc32(bytes) {
 
 /** 构建用户代码可见的白名单工具对象（纯函数；不提供 DOM/存储；需要网络请直接用 JS 原生 fetch 等，用户授权外发）。
  *  randProvider：可选，n → Uint8Array。省略时用本 realm 的 crypto.getRandomValues（system 档等价）。
- *  主线程调用方传入 randSource.randomBytes，即可让 H.randBytes 跟随「增强随机性」当前档位。 */
-export function buildHelpers(randProvider) {
+ *  主线程调用方传入 randSource.randomBytes，即可让 H.randBytes 跟随「增强随机性」当前档位。
+ *  origHelper：可选，H.orig 直调原实现函数（由 customImplOrig.createOrigHelper 构造）。 */
+export function buildHelpers(randProvider, origHelper) {
   const rand = typeof randProvider === "function" ? randProvider : _realmRandBytes;
+  const orig = typeof origHelper === "function" ? origHelper : _unboundOrig;
   return {
     utf8Encode, utf8Decode, hexEncode, hexDecode,
     b64Encode, b64Decode, b32Encode, b32Decode,
@@ -263,8 +265,18 @@ export function buildHelpers(randProvider) {
     randBytes: (n) => toBytes(rand(_randLen(n))),
     randHex: (n) => hexEncode(rand(_randLen(n))),
     randInt: (maxExclusive) => _randInt(rand, maxExclusive),
+    orig,
   };
 }
+
+function _unboundOrig() {
+  return Promise.reject(new Error("H.orig: 当前执行上下文未绑定原算子（缺少 opId）"));
+}
+_unboundOrig.encode = _unboundOrig;
+_unboundOrig.decode = _unboundOrig;
+_unboundOrig.run = _unboundOrig;
+_unboundOrig.call = _unboundOrig;
+Object.defineProperty(_unboundOrig, "opId", { value: "", enumerable: true });
 
 /** 本 realm 的系统随机字节（Worker / 主线程均可；无 CSPRNG → 显式抛错，禁静默回落）。 */
 function _realmRandBytes(n) {
@@ -326,6 +338,7 @@ export const CUSTOM_HELPER_SIGNATURES = [
   { name: "randBytes", sig: "randBytes(n) -> Uint8Array", note: "取 n 个随机字节。跟随「增强随机性」当前档位（系统/混合/自定义/服务器 + 鼠标熵辅助）；未开时即系统随机。" },
   { name: "randHex", sig: "randHex(n) -> string", note: "取 n 个随机字节的 hex 串（等价 hexEncode(randBytes(n))）。" },
   { name: "randInt", sig: "randInt(maxExclusive) -> number", note: "取 [0, maxExclusive) 的均匀随机整数；上界须为 1..2^32，拒绝采样最多 256 次，耗尽抛错。" },
+  { name: "orig", sig: "await orig(input?, params?, dir?) -> Promise", note: "零拷贝直调当前算子的工具箱原生实现（跟随上游，不自递归）；亦可用 H.orig.encode()/decode()/run() 或 H.orig.call(opId, input, params, dir) 调用任意内置算子。" },
 ];
 
 // ============ 沙箱：危险全局的词法遮蔽 ============
@@ -346,12 +359,13 @@ export const SANDBOX_SHADOW = [
 ];
 
 const FN_ARGS = ["input", "rawBytes", "params", "dir", "H", ...SANDBOX_SHADOW];
+const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 
 // ============ 行号定位（判据：语法错误给行号，不给白屏） ============
 
 /*
- * new Function 生成的源形如：
- *   function anonymous(input,rawBytes,…\n) {\n"use strict";\n<用户代码第 1 行>…
+ * AsyncFunction 生成的源形如：
+ *   async function anonymous(input,rawBytes,…\n) {\n"use strict";\n<用户代码第 1 行>…
  * 用户代码第 1 行在整体源里的行号 = 偏移 + 1。偏移各引擎理论一致（2），
  * 但不写死——用一次「已知在第 1 行抛错」的探针自校准，跨引擎稳。
  */
@@ -481,7 +495,7 @@ function findDynamicImport(code) {
   IMPORT_TOKEN_RE.lastIndex = 0;
   if (!IMPORT_TOKEN_RE.test(src)) return null;
   const compiles = (candidate) => {
-    try { new Function(...FN_ARGS, '"use strict";\n' + candidate); return true; }
+    try { new AsyncFunction(...FN_ARGS, '"use strict";\n' + candidate); return true; }
     catch { return false; }
   };
   if (IMPORT_SENTINELS.some((kw) => compiles(src.replace(IMPORT_TOKEN_RE, kw)))) {
@@ -498,12 +512,12 @@ function findDynamicImport(code) {
 }
 
 /**
- * 编译用户代码：new Function 包装 + 危险全局词法遮蔽 + 禁用动态 import()。
+ * 编译用户代码：AsyncFunction 包装（原生支持顶层 await H.orig(...)）+ 危险全局词法遮蔽 + 禁用动态 import()。
  * @returns {{fn:Function}|{error:string, line:?number, reason:?string}}
  */
 export function compileUserFn(code) {
   try {
-    const fn = new Function(...FN_ARGS, '"use strict";\n' + String(code));
+    const fn = new AsyncFunction(...FN_ARGS, '"use strict";\n' + String(code));
     const dynImport = findDynamicImport(code);
     if (dynImport) {
       return {
@@ -605,6 +619,18 @@ function _decodeUtf8Fatal(bytes) {
  * 每条都可直接跑，参数从 params 取（用户在 op 参数栏填什么，这里就能拿到什么）。
  */
 export const CUSTOM_PRESETS = [
+  {
+    id: "origWrap", name: "包装原实现 H.orig（前后置处理）",
+    code: `// 直接调用工具箱当前算子的原生实现（零拷贝、自动跟随上游更新），在外层叠加前后置魔改。
+// 缺省参数时默认沿用当前 input / params / dir；也可用 H.orig.call("otherOpId", ...) 串联任意内置算法。
+if (dir === "decode") {
+  const cleaned = input.trim();
+  const decoded = await H.orig(cleaned, params, "decode");
+  return decoded;
+}
+const out = await H.orig(input, params, dir);
+return typeof out === "string" ? out : out;`,
+  },
   {
     id: "b64CustomTable", name: "Base64 自定义码表",
     code: `// Base64 换表：改 TABLE 即可（64 字符 + 可选第 65 个作填充符）。

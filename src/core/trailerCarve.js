@@ -490,7 +490,43 @@ register({
       ],
     },
   ],
-  run: trailerCarveRun,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "剥离与扫描摘要 JSON" },
+      { key: "tailBytes", source: "bytes", format: "bytes", optional: true, label: "尾部附加字节" },
+      { key: "status", source: "status", format: "text", label: "执行状态" },
+    ],
+  },
+  run: (text, p = {}) => {
+    const out = trailerCarveRun(text, p);
+    const outText = typeof out === "string" ? out : out.text;
+    const files = typeof out === "object" && out && Array.isArray(out.files) ? out.files : [];
+    if (outText === "(空文件)") {
+      return { status: "error", error: { code: "TRAILER_EMPTY", message: outText }, text: outText };
+    }
+    const mode = p.mode || "trailer";
+    const tailMatch = outText.match(/附加数据:\s*(\d+)\s*字节/);
+    const endMatch = outText.match(/结束偏移:\s*(?:0x[0-9a-fA-F]+)?\s*\(?(\d+)/);
+    const tailLength = tailMatch ? Number(tailMatch[1]) : 0;
+    const json = {
+      mode,
+      fileCount: files.length,
+      tailBytes: tailLength,
+      ...(endMatch ? { endOffset: Number(endMatch[1]) } : {}),
+    };
+    const raw = (p && p.rawBytes && p.rawBytes.length)
+      ? (p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes))
+      : b64ToBytes(text);
+    const tailSlice = files.length === 1 ? files[0].bytes : undefined;
+    return {
+      status: "ok",
+      text: outText,
+      json,
+      ...(tailSlice ? { bytes: tailSlice } : {}),
+      ...(files.length ? { files } : {}),
+    };
+  },
   acceptsBytes: true,
 });
 

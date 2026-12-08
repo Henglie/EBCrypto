@@ -386,6 +386,7 @@ function sm2Verify(m, r, s, pubX, pubY, ida = defaultIda()) {
 // format: "c1c3c2"（GB/T 32918.4 序）或 "c1c2c3"（GM/T 0009-2023《SM2密码算法使用规范》序）
 // ============================================================
 function sm2Encrypt(m, pubX, pubY, kFixed = null, format = "c1c3c2") {
+  if (!m || m.length === 0) throw new Error("SM2 加密明文不能为空（长度须 ≥ 1 字节）");
   assertPublicKey(pubX, pubY);
   if (kFixed != null) assertScalar(kFixed, "SM2 随机数 k");
   if (format !== "c1c3c2" && format !== "c1c2c3") throw new Error(`不支持的 SM2 密文格式: ${format}`);
@@ -586,7 +587,11 @@ function rawBytesOrNull(p, text) {
 function parseBigHex(s, label) {
   const t = String(s == null ? "" : s).trim();
   if (!t) throw new Error(`缺少参数 ${label}（hex）`);
-  return BigInt("0x" + t.replace(/[^0-9a-fA-F]/g, ""));
+  const clean = t.replace(/^0[xX]/, "").replace(/[\s:]+/g, "");
+  if (!clean || !/^[0-9a-fA-F]+$/.test(clean)) {
+    throw new Error(`参数 ${label} 须为合法十六进制字符串（仅支持 0-9、a-f、A-F 及可选 0x 前缀、空白/冒号分隔）`);
+  }
+  return BigInt("0x" + clean);
 }
 
 // ============================================================
@@ -610,6 +615,7 @@ const SM2_DETECT = (text) => {
 // ---- 档① 生成密钥对 ----
 register({
   id: "sm2KeyGen",
+  io: "none",
   metadataVersion: 1, actionKind: 'generate', actionVerbs: { run: 'generateKeyPair' },
   tags: ['domain:cryptography', 'purpose:key-generation'],
   cat: "asym",
@@ -618,27 +624,53 @@ register({
   name: "SM2 密钥对生成",
   desc: "生成可用于签名及加密的 SM2（sm2p256v1）密钥对：私钥 d ∈ [1,n-2]（下界 1 因 d=0 公钥为无穷远点；上界 n-2 因 SM2 签名需 (1+d)⁻¹，d=n-1 无逆元；通用 ECC 签名无此项故为 [1,n-1]），公钥 P=dG。依据 GB/T 32918.2-2016 与 GB/T 32918.5-2017，私钥与公钥分开下载",
   params: [],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "密钥对 JSON", labelKey: "op.sm2KeyGen.port.summary" },
+      { key: "privateKey", source: "json", path: ["privateKey"], format: "text", label: "私钥 d (hex)", labelKey: "op.sm2KeyGen.port.privateKey" },
+      { key: "publicKey", source: "json", path: ["publicKeyUncompressed"], format: "text", label: "公钥 (04||x||y)", labelKey: "op.sm2KeyGen.port.publicKey" },
+      { key: "publicKeyX", source: "json", path: ["publicKeyX"], format: "text", label: "公钥 X (hex)", labelKey: "op.sm2KeyGen.port.publicKeyX" },
+      { key: "publicKeyY", source: "json", path: ["publicKeyY"], format: "text", label: "公钥 Y (hex)", labelKey: "op.sm2KeyGen.port.publicKeyY" },
+      { key: "status", source: "status", format: "text", label: "执行状态", labelKey: "op.sm2KeyGen.port.status" },
+    ],
+  },
   run: () => {
     const d = randomK(n - 2n);
     const P = ptAffine(ptMul(d, [Gx, Gy, 1n]));
+    const dHex = bytesToHex(bigToBytes(d));
     const xB = bigToBytes(P[0]), yB = bigToBytes(P[1]);
+    const xHex = bytesToHex(xB), yHex = bytesToHex(yB);
     const prefix = P[1] % 2n === 0n ? "02" : "03";
+    const pubUncomp = "04" + xHex + yHex;
+    const pubComp = prefix + xHex;
+    const validCurve = onCurve(P[0], P[1]);
     return {
+      status: "ok",
       text: [
         "SM2 密钥对（sm2p256v1，GB/T 32918.5-2017 附录 A）",
-        `私钥 d = ${bytesToHex(bigToBytes(d))}`,
-        `公钥 x = ${bytesToHex(xB)}`,
-        `公钥 y = ${bytesToHex(yB)}`,
-        `公钥（非压缩 04||x||y）= 04${bytesToHex(concat(xB, yB))}`,
-        `公钥（压缩 ${prefix}||x）= ${prefix}${bytesToHex(xB)}`,
+        `私钥 d = ${dHex}`,
+        `公钥 x = ${xHex}`,
+        `公钥 y = ${yHex}`,
+        `公钥（非压缩 04||x||y）= ${pubUncomp}`,
+        `公钥（压缩 ${prefix}||x）= ${pubComp}`,
         "提示：加密/验签填 x+y，签名/解密填 d；已按 GB/T 32918.5 校验曲线方程",
-        onCurve(P[0], P[1]) ? "曲线方程校验：通过" : "曲线方程校验：失败（异常）",
+        validCurve ? "曲线方程校验：通过" : "曲线方程校验：失败（异常）",
         "",
         "私钥 / 公钥已分开生成：私钥 ⚠ 敏感请妥善保管。点击下方按钮下载（hex 文本，可直接粘回参数框）。",
       ].join("\n"),
+      json: {
+        curve: "sm2p256v1",
+        privateKey: dHex,
+        publicKeyX: xHex,
+        publicKeyY: yHex,
+        publicKeyUncompressed: pubUncomp,
+        publicKeyCompressed: pubComp,
+        onCurve: validCurve,
+      },
       files: [
-        { name: "sm2_priv_d.hex", mime: "text/plain", bytes: new TextEncoder().encode(bytesToHex(bigToBytes(d)) + "\n") },
-        { name: "sm2_pub_uncomp.hex", mime: "text/plain", bytes: new TextEncoder().encode("04" + bytesToHex(concat(xB, yB)) + "\n") },
+        { name: "sm2_priv_d.hex", mime: "text/plain", bytes: new TextEncoder().encode(dHex + "\n") },
+        { name: "sm2_pub_uncomp.hex", mime: "text/plain", bytes: new TextEncoder().encode(pubUncomp + "\n") },
       ],
     };
   },
@@ -648,22 +680,26 @@ register({
 // 旧 sm2Encrypt / sm2Decrypt 保留为别名（不进 OPS：列表/搜索/计数只见一个入口），
 // 参数表与旧版逐项同值，旧配方/CSV/MCP/深链行为不变。
 const SM2_ENC_PARAMS = [
-  { key: "pubX", dir: "encode", label: "公钥 X（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
-  { key: "pubY", dir: "encode", label: "公钥 Y（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
-  { sensitive: true, key: "privKey", dir: "decode", label: "私钥 d（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
-  { key: "c1Encoding", dir: "decode", label: "C1 点编码", type: "select", default: "04", options: [{ value: "04", label: "04||x||y（65B）" }, { value: "xy", label: "x||y（64B，无04前缀）" }] },
-  { key: "format", label: "密文格式", type: "select", default: "c1c3c2", options: [
-    { value: "c1c3c2", label: "C1||C3||C2（GB/T 32918.4 序）" },
-    { value: "c1c2c3", label: "C1||C2||C3（GM/T 0009-2023 序）" },
+  { key: "pubX", dir: "encode", labelKey: "op.sm2Cipher.param.pubX", label: "公钥 X（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
+  { key: "pubY", dir: "encode", labelKey: "op.sm2Cipher.param.pubY", label: "公钥 Y（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
+  { sensitive: true, key: "privKey", dir: "decode", labelKey: "op.sm2Cipher.param.privKey", label: "私钥 d（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
+  { key: "c1Encoding", dir: "decode", labelKey: "op.sm2Cipher.param.c1Encoding", label: "C1 点编码", type: "select", default: "04", options: [
+    { value: "04", labelKey: "op.sm2Cipher.param.c1Encoding.04", label: "04||x||y（65B）" },
+    { value: "xy", labelKey: "op.sm2Cipher.param.c1Encoding.xy", label: "x||y（64B，无04前缀）" },
   ] },
-  { key: "dataEnc", dir: "encode", label: "输入编码", type: "select", default: "utf8", options: ENC_OPTS },
-  { key: "outEnc", dir: "encode", label: "输出编码", type: "select", default: "hex", options: ENC_OPTS },
+  { key: "format", labelKey: "op.sm2Cipher.param.format", label: "密文格式", type: "select", default: "c1c3c2", options: [
+    { value: "c1c3c2", labelKey: "op.sm2Cipher.param.format.c1c3c2", label: "C1||C3||C2（GB/T 32918.4 序）" },
+    { value: "c1c2c3", labelKey: "op.sm2Cipher.param.format.c1c2c3", label: "C1||C2||C3（GM/T 0009-2023 序）" },
+  ] },
+  { key: "dataEnc", dir: "encode", labelKey: "op.sm2Cipher.param.dataEnc", label: "输入编码", type: "select", default: "utf8", options: ENC_OPTS },
+  { key: "outEnc", dir: "encode", labelKey: "op.sm2Cipher.param.outEnc", label: "输出编码", type: "select", default: "hex", options: ENC_OPTS },
 ];
 function sm2CipherEncode(text, p) {
   const data = rawBytesOf(p) || encDecode(text, p.dataEnc || "utf8");
   const px = parseBigHex(p.pubX, "公钥 X"), py = parseBigHex(p.pubY, "公钥 Y");
   return encEncode(sm2Encrypt(data, px, py, null, p.format || "c1c3c2").cipher, p.outEnc || "hex");
 }
+const SM2_VIEW_MAP = { utf8: "text", hex: "hex", base64: "base64" };
 function sm2CipherDecode(text, p) {
   if (p && p.enc != null && String(p.enc).toLowerCase() !== "hex") {
     throw new Error("enc 该参数已废弃，请改用输入视图");
@@ -673,10 +709,23 @@ function sm2CipherDecode(text, p) {
   if (!["04", "xy"].includes(encoding)) throw new Error("C1 点编码须为 04 或 xy");
   if (encoding === "xy") data = concat(new Uint8Array([4]), data);
   const d = parseBigHex(p.privKey, "私钥");
-  return finishBytesDecode(sm2Decrypt(data, d, p.format || "c1c3c2"), { name: "sm2-decrypted.bin" });
+  const pt = sm2Decrypt(data, d, p.format || "c1c3c2");
+  const res = finishBytesDecode(pt, { name: "sm2-decrypted.bin" });
+  return typeof res === "string" ? { text: res, bytes: pt } : { ...res, bytes: pt };
 }
 register({
   id: "sm2Cipher",
+  ioPresentation: {
+    version: 1,
+    input: {
+      encode: { owner: "view", defaultView: "text", parameter: "dataEnc", values: SM2_VIEW_MAP },
+      decode: { owner: "view", defaultView: "hex" },
+    },
+    output: {
+      encode: { owner: "view", defaultView: "hex", parameter: "outEnc", values: SM2_VIEW_MAP },
+      decode: { owner: "view", defaultView: "text" },
+    },
+  },
   metadataVersion: 1,
   actionKind: "cipher",
   actionVerbs: {"encode":"encrypt","decode":"decrypt"},
@@ -701,14 +750,14 @@ registerAlias({
   name: "SM2 加密",
   desc: "SM2 公钥加密（GB/T 32918.4-2016）：用对方公钥 (x,y) 加密，输出 C1||C3||C2 或 C1||C2||C3 序密文（hex/base64/utf8 可选）",
   params: [
-    { key: "pubX", label: "公钥 X（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
-    { key: "pubY", label: "公钥 Y（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
-    { key: "format", label: "密文格式", type: "select", default: "c1c3c2", options: [
-      { value: "c1c3c2", label: "C1||C3||C2（GB/T 32918.4 序）" },
-      { value: "c1c2c3", label: "C1||C2||C3（GM/T 0009-2023 序）" },
+    { key: "pubX", labelKey: "op.sm2Cipher.param.pubX", label: "公钥 X（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
+    { key: "pubY", labelKey: "op.sm2Cipher.param.pubY", label: "公钥 Y（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
+    { key: "format", labelKey: "op.sm2Cipher.param.format", label: "密文格式", type: "select", default: "c1c3c2", options: [
+      { value: "c1c3c2", labelKey: "op.sm2Cipher.param.format.c1c3c2", label: "C1||C3||C2（GB/T 32918.4 序）" },
+      { value: "c1c2c3", labelKey: "op.sm2Cipher.param.format.c1c2c3", label: "C1||C2||C3（GM/T 0009-2023 序）" },
     ] },
-    { key: "dataEnc", label: "输入编码", type: "select", default: "utf8", options: ENC_OPTS },
-    { key: "outEnc", label: "输出编码", type: "select", default: "hex", options: ENC_OPTS },
+    { key: "dataEnc", labelKey: "op.sm2Cipher.param.dataEnc", label: "输入编码", type: "select", default: "utf8", options: ENC_OPTS },
+    { key: "outEnc", labelKey: "op.sm2Cipher.param.outEnc", label: "输出编码", type: "select", default: "hex", options: ENC_OPTS },
   ],
   encode: sm2CipherEncode, run: sm2CipherEncode,
   acceptsBytes: true,
@@ -718,11 +767,14 @@ registerAlias({
   name: "SM2 解密",
   desc: "SM2 私钥解密（GB/T 32918.4-2016）：输入 SM2 密文（04 前缀，hex/base64），用私钥 d 解出明文。自动适配 C1||C3||C2 / C1||C2||C3 序",
   params: [
-    { sensitive: true, key: "privKey", label: "私钥 d（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
-    { key: "c1Encoding", label: "C1 点编码", type: "select", default: "04", options: [{ value: "04", label: "04||x||y（65B）" }, { value: "xy", label: "x||y（64B，无04前缀）" }] },
-    { key: "format", label: "密文格式", type: "select", default: "c1c3c2", options: [
-      { value: "c1c3c2", label: "C1||C3||C2（GB/T 32918.4 序）" },
-      { value: "c1c2c3", label: "C1||C2||C3（GM/T 0009-2023 序）" },
+    { sensitive: true, key: "privKey", labelKey: "op.sm2Cipher.param.privKey", label: "私钥 d（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
+    { key: "c1Encoding", labelKey: "op.sm2Cipher.param.c1Encoding", label: "C1 点编码", type: "select", default: "04", options: [
+      { value: "04", labelKey: "op.sm2Cipher.param.c1Encoding.04", label: "04||x||y（65B）" },
+      { value: "xy", labelKey: "op.sm2Cipher.param.c1Encoding.xy", label: "x||y（64B，无04前缀）" },
+    ] },
+    { key: "format", labelKey: "op.sm2Cipher.param.format", label: "密文格式", type: "select", default: "c1c3c2", options: [
+      { value: "c1c3c2", labelKey: "op.sm2Cipher.param.format.c1c3c2", label: "C1||C3||C2（GB/T 32918.4 序）" },
+      { value: "c1c2c3", labelKey: "op.sm2Cipher.param.format.c1c2c3", label: "C1||C2||C3（GM/T 0009-2023 序）" },
     ] },
   ],
   decode: sm2CipherDecode, run: sm2CipherDecode,
@@ -732,6 +784,11 @@ registerAlias({
 // ---- 档④ 签名 ----
 register({
   id: "sm2Sign",
+  ioPresentation: {
+    version: 1,
+    input: { run: { owner: "view", defaultView: "text", parameter: "dataEnc", values: SM2_VIEW_MAP } },
+    output: { run: { owner: "view", defaultView: "hex", parameter: "outEnc", values: SM2_VIEW_MAP } },
+  },
   metadataVersion: 1, actionKind: 'signature', actionVerbs: { run: 'sign' },
   tags: ['domain:cryptography', 'purpose:authentication'],
   acceptsBytes: true,
@@ -741,17 +798,17 @@ register({
   name: "SM2 签名",
   desc: "SM2 数字签名（GB/T 32918.2-2016）：ZA=SM3(ENTL||ID_A||a||b||x_G||y_G||x_P||y_P)，e=SM3(ZA||M)，输出 r||s（各 32 字节 hex 拼接）。留空公钥时从私钥派生公钥，同样包含 ZA；签名私钥 d ∈ [1,n-2]，ID_A 按 UTF-8 编码后最多 8191 字节",
   params: [
-    { sensitive: true, key: "privKey", label: "私钥 d（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
-    { key: "ida", label: "标识 ID_A", type: "text", default: "1234567812345678", placeholder: "签名用（默认官方样例 ID）" },
-    { key: "pubX", label: "公钥 X（hex，可选）", type: "text", default: "", placeholder: "留空时从私钥派生公钥" },
-    { key: "pubY", label: "公钥 Y（hex，可选）", type: "text", default: "", placeholder: "填写时 X/Y 须同时提供并与私钥匹配" },
-    { key: "dataEnc", label: "输入编码", type: "select", default: "utf8", options: ENC_OPTS },
-    { key: "outEnc", label: "输出编码", type: "select", default: "hex", options: ENC_OPTS },
+    { sensitive: true, key: "privKey", labelKey: "op.sm2Sign.param.privKey", label: "私钥 d（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
+    { key: "ida", labelKey: "op.sm2Sign.param.ida", label: "标识 ID_A", type: "text", default: "1234567812345678", placeholder: "签名用（默认官方样例 ID）" },
+    { key: "pubX", labelKey: "op.sm2Sign.param.pubX", label: "公钥 X（hex，可选）", type: "text", default: "", placeholder: "留空时从私钥派生公钥" },
+    { key: "pubY", labelKey: "op.sm2Sign.param.pubY", label: "公钥 Y（hex，可选）", type: "text", default: "", placeholder: "填写时 X/Y 须同时提供并与私钥匹配" },
+    { key: "dataEnc", labelKey: "op.sm2Sign.param.dataEnc", label: "输入编码", type: "select", default: "utf8", options: ENC_OPTS },
+    { key: "outEnc", labelKey: "op.sm2Sign.param.outEnc", label: "输出编码", type: "select", default: "hex", options: ENC_OPTS },
   ],
   run: (text, p) => {
     const data = rawBytesOf(p) || encDecode(text, p.dataEnc || "utf8");
     const d = parseBigHex(p.privKey, "私钥");
-    const ida = encDecode(p.ida || "1234567812345678", "utf8");
+    const ida = encDecode(p.ida == null ? "1234567812345678" : String(p.ida), "utf8");
     const px = p.pubX ? parseBigHex(p.pubX, "公钥 X") : null;
     const py = p.pubY ? parseBigHex(p.pubY, "公钥 Y") : null;
     const { r, s } = sm2Sign(data, d, ida, px, py);
@@ -762,6 +819,10 @@ register({
 // ---- 档⑤ 验签 ----
 register({
   id: "sm2Verify",
+  ioPresentation: {
+    version: 1,
+    input: { run: { owner: "view", defaultView: "text", parameter: "dataEnc", values: SM2_VIEW_MAP } },
+  },
   metadataVersion: 1, actionKind: 'signature', actionVerbs: { run: 'verify' },
   tags: ['domain:cryptography', 'purpose:authentication'],
   acceptsBytes: true,
@@ -771,17 +832,17 @@ register({
   name: "SM2 验签",
   desc: "SM2 验签（GB/T 32918.2-2016）：输入消息 + 签名 r/s（各 32 字节 hex）+ 公钥 (x,y) + ID_A，重算 SM3(ZA||M) 校验 (r,s) 有效性",
   params: [
-    { key: "pubX", label: "公钥 X（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
-    { key: "pubY", label: "公钥 Y（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
-    { key: "ida", label: "标识 ID_A", type: "text", default: "1234567812345678", placeholder: "默认官方样例 ID" },
-    { key: "r", label: "签名 r（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
-    { key: "s", label: "签名 s（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
-    { key: "dataEnc", label: "输入编码", type: "select", default: "utf8", options: ENC_OPTS },
+    { key: "pubX", labelKey: "op.sm2Verify.param.pubX", label: "公钥 X（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
+    { key: "pubY", labelKey: "op.sm2Verify.param.pubY", label: "公钥 Y（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
+    { key: "ida", labelKey: "op.sm2Verify.param.ida", label: "标识 ID_A", type: "text", default: "1234567812345678", placeholder: "默认官方样例 ID" },
+    { key: "r", labelKey: "op.sm2Verify.param.r", label: "签名 r（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
+    { key: "s", labelKey: "op.sm2Verify.param.s", label: "签名 s（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
+    { key: "dataEnc", labelKey: "op.sm2Verify.param.dataEnc", label: "输入编码", type: "select", default: "utf8", options: ENC_OPTS },
   ],
   run: (text, p) => {
     const data = rawBytesOf(p) || encDecode(text, p.dataEnc || "utf8");
     const px = parseBigHex(p.pubX, "公钥 X"), py = parseBigHex(p.pubY, "公钥 Y");
-    const ida = encDecode(p.ida || "1234567812345678", "utf8");
+    const ida = encDecode(p.ida == null ? "1234567812345678" : String(p.ida), "utf8");
     const r = parseBigHex(p.r, "r"), s = parseBigHex(p.s, "s");
     return sm2Verify(data, r, s, px, py, ida) ? "✓ 签名有效（SM2 验签通过）" : "✗ 签名无效";
   },
@@ -801,11 +862,11 @@ register({
   name: "SM2 密钥交换",
   desc: "SM2 密钥交换协议（GB/T 32918.3-2016）：双方私钥 + ID 推导会话密钥 K（1..65536 bit 可选），输出临时点 R_A/R_B 与 S1/S2 确认值（演示口径：临时随机数内部生成）",
   params: [
-    { sensitive: true, key: "privKey", label: "本方私钥 d_A（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
-    { sensitive: true, key: "privKeyB", label: "对方私钥 d_B（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
-    { key: "ida", label: "本方标识 ID_A", type: "text", default: "1234567812345678", placeholder: "默认官方样例 ID" },
-    { key: "idaB", label: "对方标识 ID_B", type: "text", default: "ALICE123@YAHOO.COM", placeholder: "默认官方样例" },
-    { key: "klen", label: "共享密钥长度(bit)", type: "number", default: 128, placeholder: "KDF 输出位长 1..65536" },
+    { sensitive: true, key: "privKey", labelKey: "op.sm2KeyExchange.param.privKey", label: "本方私钥 d_A（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
+    { sensitive: true, key: "privKeyB", labelKey: "op.sm2KeyExchange.param.privKeyB", label: "对方私钥 d_B（hex）", type: "text", default: "", placeholder: "32 字节 hex" },
+    { key: "ida", labelKey: "op.sm2KeyExchange.param.ida", label: "本方标识 ID_A", type: "text", default: "1234567812345678", placeholder: "默认官方样例 ID" },
+    { key: "idaB", labelKey: "op.sm2KeyExchange.param.idaB", label: "对方标识 ID_B", type: "text", default: "ALICE123@YAHOO.COM", placeholder: "默认官方样例" },
+    { key: "klen", labelKey: "op.sm2KeyExchange.param.klen", label: "共享密钥长度(bit)", type: "number", default: 128, placeholder: "KDF 输出位长 1..65536" },
   ],
   run: (text, p) => {
     const dA = parseBigHex(p.privKey, "本方私钥");
@@ -813,8 +874,8 @@ register({
     const klenRaw = p.klen == null || String(p.klen).trim() === "" ? 128 : Number(p.klen);
     const klen = klenRaw;
     if (!Number.isSafeInteger(klen) || klen < 1 || klen > 65536) throw new Error("SM2 共享密钥长度需为 1..65536 bit");
-    const ida = encDecode(p.ida || "1234567812345678", "utf8");
-    const idaB = encDecode(p.idaB || "ALICE123@YAHOO.COM", "utf8");
+    const ida = encDecode(p.ida == null ? "1234567812345678" : String(p.ida), "utf8");
+    const idaB = encDecode(p.idaB == null ? "ALICE123@YAHOO.COM" : String(p.idaB), "utf8");
     const kex = sm2KeyExchange(dA, dB, randomK(), randomK(), ida, idaB, klen);
     return [
       "SM2 密钥交换（GB/T 32918.3-2016，sm2p256v1）",

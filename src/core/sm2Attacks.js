@@ -3,6 +3,8 @@ import { register } from "./registry.js";
 import { CURVE, onCurve, ptMul, ptAffine, sm2Kdf, computeZa } from "./sm2.js";
 import { sm3Bytes } from "./hashExt.js";
 import { hexToBytes, bytesToHex, decodeUtf8Lossless } from "./bytesIo.js";
+import { inputError } from "./inputContract.js";
+import { namedOperand } from "./namedTextFields.js";
 const { n, p, Gx, Gy } = CURVE;
 const mod = a => ((a % n) + n) % n;
 function inverse(value) {
@@ -187,6 +189,13 @@ export function decryptSM2LeakedK(ciphertext, options = {}) {
   if (bytesToHex(sm3Bytes(check)) !== bytesToHex(cipher.c3)) throw new Error("C3 校验失败 / C3 authentication failed");
   return recovered;
 }
+function slotHexOrText(slot, key) {
+  if (slot == null) return null;
+  if (typeof slot === "string") return slot;
+  if (slot.kind === "bytes") return bytesToHex(slot.value instanceof Uint8Array ? slot.value : new Uint8Array(slot.value));
+  if (slot.kind === "text") return String(slot.value ?? "");
+  throw inputError("INPUT_FIELD_ADAPTER", `Field ${key} must contain text or bytes`);
+}
 const orders = [{ value: "c1c3c2", label: "C1C3C2" }, { value: "c1c2c3", label: "C1C2C3" }];
 register({
   id: "sm2KnownPlaintext",
@@ -198,9 +207,18 @@ register({
   cat: "crypto", name: "SM2 已知明文攻击（随机数复用）",
   desc: "同一接收方公钥、相同 C1 的两条 SM2 密文，利用一侧已知明文片段恢复另一侧对应字节。无需私钥；仅恢复覆盖范围，不验证 C3，也不恢复私钥。",
   io: "text", autoRun: false,
+  fieldsMode: "slots",
+  fields: [
+    namedOperand("ct1", "目标密文 ct1（待恢复，hex）", { placeholder: "完整 SM2 密文或 C2 hex" }),
+    namedOperand("ct2", "已知密文 ct2（与已知明文对应，hex）", { mirrorParam: "knownCipher", placeholder: "完整 SM2 密文或 C2 hex" }),
+  ],
+  inputToFields: (text, params = {}) => ({
+    ct1: String(text ?? ""),
+    ct2: params && params.knownCipher != null ? String(params.knownCipher) : "",
+  }),
   params: [
     { key: "cipherFormat", label: "密文输入格式（主输入与已知密文一致）", type: "select", default: "full", options: [{ value: "full", label: "完整密文（检查 C1）" }, { value: "c2", label: "仅 C2（题面已明确复用相同 k/公钥）" }] },
-    { key: "knownCipher", label: "已知明文对应密文（完整密文或 C2 hex）", type: "textarea", default: "", rows: 3 },
+    { key: "knownCipher", uiHidden: true, label: "已知明文对应密文（完整密文或 C2 hex）", type: "textarea", default: "", rows: 3 },
     { key: "known", label: "已知明文或片段", type: "textarea", default: "", rows: 3 },
     { key: "knownEncoding", label: "已知明文形式", type: "select", default: "text", options: [{ value: "text", label: "UTF-8" }, { value: "hex", label: "Hex" }] },
     { key: "offset", label: "片段在明文中的字节偏移（从 0 起）", type: "number", default: 0, min: 0 },
@@ -209,7 +227,20 @@ register({
     { key: "c1Encoding", label: "两条密文的 C1 编码", type: "select", default: "04", options: [{ value: "04", label: "04 || x || y（65 B）" }, { value: "xy", label: "x || y（64 B，无前缀）" }] },
   ],
   run(text, params = {}) {
-    const result = recoverSM2Plaintext({ ...params, targetCipher: text }), decoded = decodeUtf8Lossless(result.recovered);
+    const fields = params && Object.prototype.hasOwnProperty.call(params, "fields") && params.fields != null ? params.fields : null;
+    const ct1Slot = fields ? slotHexOrText(fields.ct1, "ct1") : null;
+    const ct2Slot = fields ? slotHexOrText(fields.ct2, "ct2") : null;
+    if (ct1Slot != null && String(text ?? "") !== "") {
+      throw inputError("INPUT_CONFLICT", "Field ct1 and the primary input cannot both be supplied");
+    }
+    if (ct2Slot != null && params.knownCipher != null && String(params.knownCipher) !== ""
+      && !(fields.ct2 && fields.ct2.kind === "text" && fields.ct2.value === String(params.knownCipher))
+      && !(typeof fields.ct2 === "string" && fields.ct2 === String(params.knownCipher))) {
+      throw inputError("INPUT_CONFLICT", "Field ct2 and parameter knownCipher cannot both be supplied");
+    }
+    const targetCipher = ct1Slot != null ? ct1Slot : text;
+    const knownCipher = ct2Slot != null ? ct2Slot : params.knownCipher;
+    const result = recoverSM2Plaintext({ ...params, knownCipher, targetCipher }), decoded = decodeUtf8Lossless(result.recovered);
     return { text: ["SM2 已知明文 / Known-plaintext recovery", "前提 / Assumption: same recipient public key + reused k (identical C1)",
       `C1 checked: ${result.c1Checked}${result.c1Checked ? "" : " (C2-only; nonce/key reuse must be established externally)"}`,
       `恢复范围 / Recovered: offset=${result.offset}, bytes=${result.recovered.length}/${result.targetLength}, partial=${result.partial}`,
@@ -227,7 +258,7 @@ register({
   tags: ["domain:cryptography"],
   cat: "crypto", name: "SM2 签名随机数攻击（私钥恢复）",
   desc: "已知签名 k，或同一私钥两次签名复用 k，按 SM2 方程恢复私钥。在右侧参数框按攻击条件逐项录入 hex，或保留旧的主输入 JSON；e=SM3(ZA||M)。校验签名方程，可选公钥交叉验证。",
-  io: "text", autoRun: false,
+  io: "none", autoRun: false,
   params: [
     { key: "mode", label: "攻击条件", type: "select", default: "reuse", options: [{ value: "reuse", label: "两次签名复用 k" }, { value: "known", label: "一次签名 k 泄露" }, { value: "related", label: "关联随机数 k2 = a*k1 + b" }, { value: "cross", label: "跨用户共用 k" }] },
     { key: "attackMode", label: "攻击条件（旧通道）", type: "select", uiHidden: true, default: "", options: [{ value: "", label: "跟随 mode" }, { value: "reuse", label: "reuse" }, { value: "known", label: "known" }, { value: "related", label: "related" }, { value: "cross", label: "cross" }] },
@@ -237,7 +268,7 @@ register({
       placeholder: d.text ? "UTF-8 文本" : "hex 整数（可带 0x）" })),
   ],
   run(text, params = {}) {
-    if (String(text).length > 8192) throw new Error("签名 JSON 最大 8 KiB / input too large");
+    if (String(text ?? "").length > 8192) throw new Error("签名 JSON 最大 8 KiB / input too large");
     const { data, mode } = sm2NonceFieldsToData(text, params);
     const r = recoverSM2SigningKey(data, mode);
     return ["SM2 签名私钥恢复 / Signing key recovery", `d = ${r.privateKey}`, `k = ${r.nonce}`, `publicKey = ${r.publicKey}`,

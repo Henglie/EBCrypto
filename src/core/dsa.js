@@ -39,7 +39,7 @@
 
 import { register } from "./registry.js";
 import { PEER_OPERAND_EDUCATION } from "./peerOperandEducation.js";
-import { namedTextFields, namedTextParams, legacyParameterFields, namedOperand } from "./namedTextFields.js";
+import { namedTextParams } from "./namedTextFields.js";
 import { generatePrime, isProbablePrime } from "./primeGen.js"; // keygen 参数组生成复用（Miller-Rabin，FIPS 186-5 一致判据）
 import { randomBytes as randBytes } from "./randSource.js"; // 统一随机源（默认档 system 逐字节零回归）
 
@@ -333,6 +333,15 @@ register({
       ],
     },
   ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "参数组与密钥摘要 JSON" },
+      { key: "publicKey", source: "json", path: ["y"], format: "text", label: "公钥 y (十进制)" },
+      { key: "privateKey", source: "json", path: ["x"], format: "text", label: "私钥 x (十进制)" },
+      { key: "status", source: "status", format: "text", label: "执行状态" },
+    ],
+  },
   run: (_text, p) => {
     // 现行标准仅认可 (L,N) = (2048,224)/(2048,256)/(3072,256)；(1024,160) 及以下已废止
     // （NIST SP 800-131A Rev.2 disallow），本工具不提供废止参数生成，历史题请手填参数。
@@ -364,6 +373,7 @@ register({
     // 产物协议（2026-09-02）：公钥（p/q/g/y）/ 私钥（p/q/x）分开交付下载按钮（十进制文本，
     // 可直接粘回参数框）。
     return {
+      status: "ok",
       text: [
         `DSA 参数组 + 密钥对（FIPS 186-5，L=${L}, N=${N}）`,
         `p(${P.toString(2).length} 位素数) = ${P}`,
@@ -376,6 +386,7 @@ register({
         "",
         "公钥 / 私钥已分开生成：私钥 ⚠ 敏感请妥善保管。点击下方按钮下载。",
       ].join("\n"),
+      json: { L, N, p: P.toString(), q: Q.toString(), g: G.toString(), x: X.toString(), y: Y.toString() },
       files: [
         { name: `dsa_pub_${L}_${N}.txt`, mime: "text/plain",
           bytes: new TextEncoder().encode(`p = ${P}\nq = ${Q}\ng = ${G}\ny = ${Y}\n`) },
@@ -524,14 +535,7 @@ register({
   family: "dsa",
   familyLabel: "attack",
   name: "DSA 重用 k 攻击",
-  fieldsMode: "slots",
-  fields: [
-    namedOperand("s1", "s1", { mirrorParam: "s1" }),
-    namedOperand("z1", "z1 消息1 hash", { mirrorParam: "z1", allowEmpty: true }),
-    namedOperand("s2", "s2", { mirrorParam: "s2" }),
-    namedOperand("z2", "z2 消息2 hash", { mirrorParam: "z2", allowEmpty: true }),
-  ],
-  inputToFields: (text, params) => legacyParameterFields(text, params, ["s1","z1","s2","z2"]),
+  io: "none",
   desc: "DSA nonce 重用攻击（CTF 高频）：两条签名用同一 k（表现为 r1==r2）时，k=(z1-z2)(s1-s2)⁻¹ mod q，x=(s1·k-z1)·r⁻¹ mod q。hash 支持直接整数 H(m) 或 SHA-1(消息文本)。可选填 p/g/y 反向校验",
   params: [
     {
@@ -543,10 +547,10 @@ register({
     },
     { key: "q", label: "素数 q", type: "text", default: DEMO.q, placeholder: "N 位素数（demo:47）" },
     { key: "r", label: "r（两签名公共 r）", type: "text", default: "", placeholder: "签名 r（r1==r2）" },
-    { key: "s1", uiHidden: true, label: "s1", type: "text", default: "", placeholder: "签名1 的 s" },
-    { key: "s2", uiHidden: true, label: "s2", type: "text", default: "", placeholder: "签名2 的 s" },
-    { key: "z1", uiHidden: true, label: "z1 消息1 hash", type: "text", default: "", placeholder: "整数或原文（依 hash 方式）" },
-    { key: "z2", uiHidden: true, label: "z2 消息2 hash", type: "text", default: "", placeholder: "整数或原文（依 hash 方式）" },
+    { key: "s1", label: "s1", type: "text", default: "", placeholder: "签名1 的 s" },
+    { key: "s2", label: "s2", type: "text", default: "", placeholder: "签名2 的 s" },
+    { key: "z1", label: "z1 消息1 hash", type: "text", default: "", placeholder: "整数或原文（依 hash 方式）" },
+    { key: "z2", label: "z2 消息2 hash", type: "text", default: "", placeholder: "整数或原文（依 hash 方式）" },
     { key: "p", label: "素数 p（可选校验）", type: "text", default: "", placeholder: "填 p/g/y 可校验 g^x mod p == y" },
     { key: "g", label: "生成元 g（可选校验）", type: "text", default: "", placeholder: "同上" },
     { key: "y", label: "公钥 y（可选校验）", type: "text", default: "", placeholder: "同上" },

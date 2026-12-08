@@ -299,6 +299,7 @@ export function makePe(o = {}) {
 
 register({
   id: "peInfo",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"operation","defaultView":"text","parameter":"inputEnc"}}},
   outputPorts: { version: 1, ports: [
     { key: "summary", source: "json", format: "json", labelKey: "ui.output.summary" },
     { key: "status", source: "status", format: "text", labelKey: "ui.output.status" },

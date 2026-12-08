@@ -60,6 +60,15 @@ register({
     ] },
     { sensitive: true, key: "seed", label: "种子（48B hex，可选）", type: "text", default: "", placeholder: "留空随机；固定种子用于复现/KAT" },
   ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "密钥摘要 JSON" },
+      { key: "publicKey", source: "json", path: ["publicKey"], format: "text", label: "公钥 (hex)" },
+      { key: "privateKey", source: "json", path: ["privateKey"], format: "text", label: "私钥 (hex)" },
+      { key: "status", source: "status", format: "text", label: "执行状态" },
+    ],
+  },
   run: (_text, p) => {
     const logn = normLogn(p && p.logn);
     const seedText = String((p && p.seed) || "").replace(/\s+/g, "");
@@ -69,6 +78,8 @@ register({
     const key = falconKeygenCore(logn, seed);
     const pk = encodePublicKey(key.h, logn);
     const sk = encodePrivateKeyOfficial(key);
+    const pkHex = bytesToHex(pk);
+    const skHex = bytesToHex(sk);
     const ms = Date.now() - t0;
     const st = key.stats || {};
     const text = [
@@ -78,16 +89,18 @@ register({
       `耗时：${ms} ms`,
       `种子：${bytesToHex(key.seed)}`,
       "",
-      `公钥（hex，${pk.length}B）：${bytesToHex(pk)}`,
-      `私钥（hex，${sk.length}B）：${bytesToHex(sk)}`,
+      `公钥（hex，${pk.length}B）：${pkHex}`,
+      `私钥（hex，${sk.length}B）：${skHex}`,
       "",
       "⚠ 私钥是签名密钥，请本地保管；公钥交给「Falcon 验签」。",
     ].join("\n");
     return {
+      status: "ok",
       text,
+      json: { parameterSet: FALCON_L2[logn], n: key.n, publicKey: pkHex, privateKey: skHex, pkBytes: pk.length, skBytes: sk.length },
       files: [
-        { name: `falcon-${key.n}-public.hex`, mime: "text/plain", bytes: new TextEncoder().encode(bytesToHex(pk) + "\n") },
-        { name: `falcon-${key.n}-private.hex`, mime: "text/plain", bytes: new TextEncoder().encode(bytesToHex(sk) + "\n") },
+        { name: `falcon-${key.n}-public.hex`, mime: "text/plain", bytes: new TextEncoder().encode(pkHex + "\n") },
+        { name: `falcon-${key.n}-private.hex`, mime: "text/plain", bytes: new TextEncoder().encode(skHex + "\n") },
       ],
     };
   },

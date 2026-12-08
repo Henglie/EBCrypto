@@ -32,6 +32,7 @@
  */
 export const EXPLICIT_RUN_OPS = [
   'schnorrProof', 'schnorrProofVerify', 'dleqProof', 'dleqProofVerify',
+  'sigmaComposeProof', 'sigmaComposeVerify', 'bulletproofRangeProve', 'bulletproofRangeVerify',
   'modelTokenizer',
   // radix 进制/字符集：素数与大数
   "primeGen", "primeTest", "primeFactor", "bigCalc", "primeInspector",

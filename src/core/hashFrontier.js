@@ -1192,6 +1192,7 @@ function argon2Compare(text, p) {
 
 register({
   id: "argon2",
+  ioPresentation: {"version":1,"output":{"run":{"owner":"operation","defaultView":"text","parameter":"outputFormat"}}},
   metadataVersion: 1,
   actionKind: "derive",
   actionVerbs: {"run":"derive"},

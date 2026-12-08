@@ -6,8 +6,8 @@
  */
 export default {
   morse: {
-    what: "摩尔斯电码，用点（·）和划（−）表示字母与数字",
-    principle: "国际摩尔斯电码为每个字母/数字定义唯一的点划组合，字母间以空格分隔，通过短信号（点）与长信号（划）的长短组合传递信息",
+    what: "国际摩尔斯电码（International Morse Code）：19 世纪由 Samuel Morse 与 Alfred Vail 发明并经 Gerke（1848）及国际电信联盟（ITU）标准化，用短信号「点」（`·`）与长信号「划」（`−`）编码字母、数字与标点。",
+    principle: "国际摩尔斯电码为每个拉丁字母、阿拉伯数字及常用标点分配唯一的变长点划序列（高频字母如 `E=.`、`T=-` 码长最短），点长 `1` 单位、划长 `3` 单位，码元间隔 `1` 单位，字母间以空格分隔（`3` 单位）、单词间以 `/` 或多空格分隔（`7` 单位）。\n\n注意区分 **1844 年原版美式铁路摩尔斯**（含不等长划与字母内停顿，见本箱 `americanMorse`）以及日本假名 **和文摩尔斯**（见 `wabun`）。",
     usage: "无参数，双向 encode/decode，输入文本自动识别方向",
     examples: [{ in: "SOS", param: {}, out: "... --- ...", desc: "求救信号 SOS 的摩尔斯编码，三短三长三短" }],
     formulas: [{ tex: "\\text{Morse}(c) \\in \\{\\cdot, -\\}^{+}", caption: "每个字符映射为点划序列" }],
@@ -99,7 +99,7 @@ export default {
     what: "A1Z26，字母转序号（A=1, B=2, …, Z=26）",
     principle: "直接以字母在字母表中的位置作为编码，空格分隔",
     usage: "无参数，双向 encode/decode",
-    examples: [{ in: "ABC", param: {}, out: "1 2 3", desc: "A=1, B=2, C=3" }],
+    examples: [{ in: "ABC", param: {}, out: "1 2 3", desc: "A=1, B=2, C=3", run: { dir: "encode" } }],
     formulas: [{ tex: "E(c) = \\text{idx}(c) + 1", caption: "字母序号从 1 开始" }],
     tips: ["最朴素的字母编码", "常作为其他密码的中间步骤", "区分大小写需约定"],
     aka: ["A1Z26", "字母序号编码", "a1z26", "A1Z26 cipher", "字母表位置", "letter number cipher", "字母编号", "A=1密码", "字母数字对应", "序号密码", "letter to number", "字母位置编码"]
@@ -159,8 +159,8 @@ export default {
     aka: ["嗷呜", "嗷呜啊", "兽语", "beast语", "阴阳怪气语", "yygq", "阴阳怪气", "阴阳怪气编码", "就这不会吧", "yygq编码", "阴阳语", "怪话编码", "网络梗编码", "口头禅二进制", "yin yang", "阴阳怪气密码"]
   },
   braille: {
-    what: "盲文编码，Unicode U+2800 块 8 点盲文（三套码表：auto / nabcc / raw）",
-    principle: "字符按所选码表映射到 U+2800–U+28FF 盲文区：nabcc 是标准 Braille ASCII（A=⠁，字母统一转大写）；raw 是旧版乱序字典（A=⡱，兼容历史产物）；auto 编码走 nabcc、解码自动识别两套码表。",
+    what: "盲文编码（Braille，Louis Braille 于 1824 年发明）：采用点阵单元表示字符，本工具实现 Unicode `U+2800–U+28FF` 区段的 `nabcc`（Braille ASCII）与兼容 `raw` 码表双向转换。",
+    principle: "经典盲文由法国人 Louis Braille（路易·布莱叶）于 1824–1829 年在夜间书写系统基础上创立，每个单元格由两列三行共 **6 个凸点**组成（左列自上而下 `1, 2, 3`，右列 `4, 5, 6`）；现代计算机与 Unicode `U+2800–U+28FF` 在底部增加第 `7, 8` 点形成 256 格 8 点盲文区。\n\n本工具提供三档：`nabcc` 为标准 1 对 1 Braille ASCII（字母统一转大写，`A=⠁`）；`raw` 为旧版乱序字典（`A=⡱`，仅用于兼容历史题目）；`auto` 编码走 `nabcc`、解码兼容两者。\n\n**表示边界**：标准文学/法文/英文盲文（UEB）用前置符号 `⠼`（点 3-4-5-6）切入数字（如 `⠼⠁` 表 `1`，否则 `⠁` 表 `A`）并用 `⠠` 标大写，而本工具 `nabcc` 采用单格 1 对 1 Braille ASCII 映射，不插入前置切换符。",
     usage: "params: mapping(auto/nabcc/raw，默认 auto)，双向 encode/decode",
     examples: [
       { in: "AB", param: { mapping: "nabcc" }, out: "⠁⠃", desc: "标准 Braille ASCII：A=⠁（第 1 点），B=⠃（第 1-2 点）" },
@@ -278,8 +278,8 @@ export default {
     aka: ["上档键映射", "ShiftKey", "shiftKey", "上档键符号", "Shift键", "上档符号", "shift symbol", "数字符号切换", "键盘上档", "Shift映射", "上档字符", "shift key map"]
   },
   keyword9: {
-    what: "keyword9，T9 九宫格四模式识别",
-    principle: "识别 T9 九宫格键盘输入序列，支持四种模式（多 tap/单词预测等）",
+    what: "九宫格键盘四格式解码器（`twoDigit` / `multitap` / `数字+\\|/` / `字母+长度`），用于确定性九宫格符号序列还原。",
+    principle: "基于标准九宫格布局（`2=ABC..9=WXYZ`），`decode` 自动识别或解析四种无歧义确定性格式：二位数字（`21`）、重复数字（`222`）、数字配竖斜杠（`2\\`）以及字母加长度记法；`encode` 支持后两种模式。本算子**不执行**真正 T9（每字母单数字 + 词典猜测）的预测解码。",
     usage: "run 单向(T9 四模式)",
     examples: [{ in: "abc", param: {}, out: "T9九宫格模式识别", desc: "识别 abc 对应的 T9 九宫格输入模式" }],
     formulas: [{ tex: "\\text{out} = \\text{T9}_\\text{mode}(\\text{input})", caption: "T9 九宫格四模式识别" }],
@@ -314,8 +314,8 @@ export default {
     aka: ["布局映射", "LayoutMap", "layoutMap", "键盘布局映射", "Dvorak", "Colemak", "德沃夏克布局", "键盘布局转换", "layout map", "布局重映射", "Dvorak Colemak", "键位布局转换"]
   },
   t9Phone: {
-    what: "T9 手机编码，字母转数字键+位序",
-    principle: "a=21, b=22, c=23… 每字母编码为两位：十位为键号，个位为该键第几位",
+    what: "手机九宫格键盘编码（Multi-tap 与二位键位码）：支持固定两位键位法（`twoDigit`，如 `a=21`）与传统多击法（`multitap`，如 `2=a, 22=b, 222=c`），不同于依赖词典的单键预测 T9。",
+    principle: "遵循标准电话九宫格布局（`2=ABC, 3=DEF, 4=GHI, 5=JKL, 6=MNO, 7=PQRS, 8=TUV, 9=WXYZ`）：\n\n1. **`twoDigit` 模式**：每个字母固定编为两位数字，十位为键号（`2..9`）、个位为该键第几位（`1..4`），例如 `a=21, b=22, c=23, s=74, z=94`，空格为 `00`。\n2. **`multitap` 模式（ABC 传统短信法）**：连按同一键 $k$ 次表示第 $k$ 个字母（`2=a, 22=b, 222=c`），同键连续字母间用空格分隔，`0` 表空格。\n\n**区分提示**：1995 年 Tegic Communications 发明的真正 **T9（Text on 9 keys）** 每个字母仅按**一次**键（如 `DCODE -> 32633`）并靠词典预测消歧；本算子实现的是无需词典、可无损逆解的 `twoDigit` 与 `multitap`。",
     usage: "params: mode(twoDigit=二位固定 a=21…z=94 / multitap=多击 2=a 22=b 222=c，默认 twoDigit)，双向 encode/decode",
     examples: [{ in: "ABC", param: {}, out: "212223", desc: "A=21, B=22, C=23（2 键的第 1/2/3 位）" }],
     formulas: [{ tex: "E(c) = 10 \\cdot \\text{key}(c) + \\text{pos}(c)", caption: "键号×10 + 位序" }],

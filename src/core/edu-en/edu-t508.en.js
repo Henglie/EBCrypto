@@ -105,7 +105,7 @@ export default {
   },
 
   turningGrille: {
-    what: "Turning grille (Fleissner grille) — the rotating evolution of Cardan's grille: an N×N hole template; fill the exposed cells, rotate the grille 90°, fill again — four rotations cover the whole board exactly once.",
+    what: "Turning grille (Fleissner grille): developed by Eduard Fleissner von Wostrowitz in 1881 from Girolamo Cardano's 1550 grille—an $N\\times N$ perforated template rotated 90° four times to cover every cell without overlap.",
     principle:
       "The core validity rule is the rotation-orbit constraint: cell (r, c) rotates clockwise to $(c, N-1-r)$, and four rotations return home — those 4 cells form one orbit. **Exactly one hole per orbit** makes the 4 passes cover everything without overlap.\n\n" +
       "Writable cells = $\\frac{N^2 - (N \\bmod 2)}{4}$ (the center cell of odd N is self-mapping and forbidden).\n\n" +

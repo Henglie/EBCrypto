@@ -947,9 +947,20 @@ function uuidV4() {
 }
 // 1582-10-15 与 Unix epoch 的毫秒差
 const UUID_V1_EPOCH_OFFSET_MS = 12219292800000;
+function uuidSubMs100ns() {
+  // 无偏拒绝采样 [0, 9999]：取 2 字节（0..65535），拒绝 >= 60000，上限 256 次重试。
+  const RANGE = 10000;
+  const LIMIT = 60000; // floor(65536 / 10000) * 10000
+  for (let tries = 0; tries < 256; tries++) {
+    const b = randomBytes(2);
+    const v = (b[0] << 8) | b[1];
+    if (v < LIMIT) return v % RANGE;
+  }
+  throw new Error("UUID 亚毫秒时间戳随机采样失败（连续 256 次超出有效域）");
+}
 function uuidTimestamp100ns() {
   const ms = Date.now() + UUID_V1_EPOCH_OFFSET_MS;
-  return BigInt(ms) * 10000n + BigInt(randomBytes(1)[0] % 10000);
+  return BigInt(ms) * 10000n + BigInt(uuidSubMs100ns());
 }
 function uuidV1() {
   const timestamp = uuidTimestamp100ns();

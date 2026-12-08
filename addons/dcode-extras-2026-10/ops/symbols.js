@@ -27,6 +27,7 @@ const KLINGON_ORDER = ["tlh", "ng", "gh", "ch", "a", "b", "D", "e", "H", "i", "j
 
 export const klingonOps = {
   id: "dcode-extras-2026-10/sym-klingon", cat: CAT,
+  inputEditor: { version: 1, kind: "symbol-keyboard" },
   name: "克林贡 pIqaD",
   desc: "拉丁转写 ↔ pIqaD（ConScript Unicode Registry 注册区 U+F8D0-F8FF，KLI 口径；大小写敏感：q/Q 与 D/H/S 大写表特殊音）。表源 evertype.com CSUR 码表",
   params: [],
@@ -90,6 +91,7 @@ export const hexagramOps = {
 // ---------- Kaktovik 数字 Unicode 字形（Unicode 15.0 U+1D2C0-1D2D3；来源 unicode.org 官方 NamesList，2026-10-25 核验 ZERO..NINETEEN 连续） ----------
 export const kaktovikUnicodeOps = {
   id: "dcode-extras-2026-10/sym-kaktovik-uni", cat: CAT,
+  inputEditor: { version: 1, kind: "symbol-keyboard" },
   name: "Kaktovik 数字（Unicode 字形 𝋀𝋁）",
   desc: "十进制 ↔ Kaktovik 因纽特数字 Unicode 15.0 字形（U+1D2C0-1D2D3，0-19 连续）；多位数按二十进制逐位映射字形（与结构式 op 同口径）。显示需支持 Unicode 15 的字体",
   params: [],

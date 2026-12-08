@@ -1251,11 +1251,20 @@ const INPUT_ENC_PARAM = {
   ],
 };
 
+const CODEC_IO_PRESENTATION = {
+  version: 1,
+  input: {
+    encode: { owner: "view", defaultView: "text" },
+    decode: { owner: "operation", defaultView: "text", parameter: "inputEnc" },
+  },
+};
+
 // ============================================================
 // 注册
 // ============================================================
 register({
   id: "gzipCodec",
+  ioPresentation: CODEC_IO_PRESENTATION,
   metadataVersion: 1,
   actionKind: "codec",
   actionVerbs: {"encode":"encode","decode":"decode"},
@@ -1268,6 +1277,7 @@ register({
 });
 register({
   id: "zlibCodec",
+  ioPresentation: CODEC_IO_PRESENTATION,
   metadataVersion: 1,
   actionKind: "codec",
   actionVerbs: {"encode":"encode","decode":"decode"},
@@ -1280,6 +1290,7 @@ register({
 });
 register({
   id: "deflateRawCodec",
+  ioPresentation: CODEC_IO_PRESENTATION,
   metadataVersion: 1,
   actionKind: "codec",
   actionVerbs: {"encode":"encode","decode":"decode"},

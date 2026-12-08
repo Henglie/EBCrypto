@@ -1,277 +1,622 @@
-// Authored bilingual chapters. References are checked source locations, not a declaration of certification.
-export const revision = "2026-11-14";
+// Authored bilingual chapters and evidence-labelled notes for the offline manual.
+// Build-time {{PLACEHOLDER}} tokens are resolved against live workspace modules by tools/build_manual.mjs.
+export const revision = "2026-12-08";
+
 export const chapters = {
   zh: [
-    { id: "install", title: "1　全部系统快速安装与启动", body: `
-## 1.1 先分清两个 HTML
-本手册可以直接双击；工具箱应用使用原生 ES module 和可选 WASM，不能把应用的 index.html 当普通本地网页双击运行。先解压完整发行包，再用包内启动入口打开本地 HTTP 页面。不要只从压缩包预览窗口运行一个 exe，也不要把 src、public、addons 当作可删附件。
+    {
+      id: "install",
+      title: "1　全部系统快速安装与启动",
+      body: `
+## 1.1 先分清手册入口、应用入口与启动入口
+本离线手册 HTML 可直接双击以 \`file://\` 打开，且在禁用 JavaScript 时仍完整可读；但工具箱应用本身（\`index.html\` 与 \`minimal.html\`）基于原生 ES module、WebAssembly 与 Web Worker，**不能**把应用的 \`index.html\` 或 \`minimal.html\` 当普通本地网页双击打开——模块脚本会被同源策略拦截，\`.wasm\` 也无法按 \`application/wasm\` 流式编译。正确做法是解压完整发行包，保持 \`index.html\`、\`minimal.html\`、\`src/\`、\`public/\`、\`addons/\`、\`bin/\`、\`manifest.json\`、\`sw.js\`、\`sw-assets.js\` 的相对位置，再通过包内启动入口起一个仅监听本机回环地址的 HTTP 服务。
 
-本书适用于构建页脚标明的运行版本。平台可用性、独立窗口及安装包以实际发行件为准，不把浏览器页面等同于原生应用。内置功能、官方扩展与外部运行时是三件事：扩展默认未启用；Python/Java/外部 exe 所需能力按工具具体条目检查。
+除默认完整界面 \`index.html\` 外，发行包还提供 **极简原生界面（\`minimal.html\`）**：与 \`index.html\` 保持 1:1 功能与全部路由一致，零前端框架、零自定义字体、零主题色依赖，使用浏览器原生控件（\`<dialog>\`、\`<select>\`、\`<details>\`）与原生 MathML 公式渲染（按需增强），适合低开销、纯原生表单或无障碍场景。两者共用同一套核心算法与本地安全策略。
+
+| 平台 | 双击入口 | 启动器内核 | 需要 Python |
+|---|---|---|---|
+| Windows | \`Start-Windows.exe\` | 单文件（PE i386，32 位） | 否 |
+| macOS | \`Start-macOS.command\` | \`bin/launcher-macos\`（universal2） | 否 |
+| Linux | \`Start-Linux.sh\` | \`bin/launcher-linux\`（ELF64 x86-64） | 否 |
+
+三个入口共用同一套启动逻辑与控制面板指令。没有对应启动器或需显式指定端口时，可使用 \`GenericStart.py\`（需本机 Python 3）。本书对应运行版本 \`{{APP_VERSION}}\`（唯一来源 \`src/core/version.js\`）；总计加载 \`{{TOTAL_OPS}}\` 项算子（主库 \`{{MAIN_OPS}}\` + 官方扩展 \`{{ADDON_OPS}}\`）。
 
 ## 1.2 Windows
-解压到当前用户可写目录，保留完整目录结构，双击 Start-Windows.exe。浏览器打开后先用 Base64 解码 Zm9v，应得到 foo。若包中附有新的独立窗口入口，按该包启动说明使用；本书不凭文件名承诺其已经发行或免除 WebView 运行时要求。
+把完整发行包解压到当前用户可写目录，双击 \`Start-Windows.exe\`。启动器本体不含网页资源，会在自身所在目录或上级目录寻找同时包含 \`index.html\` 与 \`src/main.js\` 的项目根，不要把 exe 单独拖出解压目录。
 
-没有对应原生启动器时，可在完整源码目录运行 py GenericStart.py；也可使用已有 Python 的 python GenericStart.py。这里的 Python 命令取决于本机安装方式，不保证每台机器都有 py。不要为了普通文本编码先安装所有外部工具。需要桥接的工具会明确标注，缺桥时不能把界面能打开当成功执行。
+首次运行会看到两件事：
+1. 控制台进入控制面板，显示静态服务地址（默认 \`127.0.0.1:8180\`）、本地桥（\`127.0.0.1:8181\`）与编号菜单：\`1\` 重启服务、\`2\` 清除占用端口、\`3\` 本地桥设置、\`4\` 在浏览器中打开、\`5\` 刷新状态、\`0\` 退出。
+2. 系统默认浏览器打开首页。静态端口被占用时自动顺延，桥端口固定 \`8181\` 不参与顺延；桥无法启动时静态服务仍可正常使用，面板会写明原因。
 
-GIF 拍摄位 INSTALL-WIN：完整解压→启动→首次 Base64 成功→关闭；不要录入个人目录和真实授权对象。
+本地桥的外部工具调用仅在 Windows 下配有对应可执行文件。没有可用启动器时，可在完整目录运行本机 Python：
+
+\`\`\`text
+py GenericStart.py
+python GenericStart.py
+\`\`\`
 
 ## 1.3 macOS
-保留 Start-macOS.command 与 bin/launcher-macos 的相对位置。终端进入解压目录，必要时执行 chmod +x Start-macOS.command bin/launcher-macos，再运行 ./Start-macOS.command。Finder 的首次打开行为由系统安全策略和发行签名状态决定；查看系统给出的来源信息，不把未公证产物描述成已公证。
+保留 \`Start-macOS.command\` 与 \`bin/launcher-macos\` 的相对位置。若首次执行提示缺少权限，在解压目录执行一次：
 
-替代入口为 python3 GenericStart.py（须本机已有 Python）。Apple Silicon 与 Intel 的实际可运行结论需对应机器验收，交叉编译文件存在不等于已真机运行。GIF INSTALL-MAC 待两种架构各一次实际启动记录。
+\`\`\`sh
+chmod +x Start-macOS.command bin/launcher-macos
+./Start-macOS.command
+\`\`\`
+
+\`bin/launcher-macos\` 为 universal2 双架构文件；文件头包含两种架构切片不代表已在 Apple Silicon 与 Intel 真机各跑过一遍。若 Finder 首开被 Gatekeeper 拦截，在「系统设置 → 隐私与安全性」点击「仍要打开」或右键打开。是否签名、公证以实际发行包与系统提示为准。替代入口为 \`python3 GenericStart.py\`。
 
 ## 1.4 Linux
-保留 Start-Linux.sh 与 bin/launcher-linux；按需 chmod +x Start-Linux.sh bin/launcher-linux，运行 ./Start-Linux.sh。文件管理器是否允许双击脚本取决于桌面设置；终端执行不依赖该选项。缺匹配架构/动态加载器时，使用本机已有 Python 的 python3 GenericStart.py。不要把一个 x86-64 二进制称作所有发行版与架构都兼容。GIF INSTALL-LINUX 记录发行版、架构、浏览器和首次转换。
+保留 \`Start-Linux.sh\` 与 \`bin/launcher-linux\`。按需赋予执行权限后运行：
 
-## 1.5 Android、iOS/iPadOS、ChromeOS
-Android 用现代浏览器访问已经部署的 HTTP(S) 应用；浏览器提供安装/添加主屏幕时可安装 PWA。iPhone/iPad 使用 Safari 分享菜单的「添加到主屏幕」。ChromeOS 可使用 Chrome 网站/PWA；Linux 容器中自行起服务是另一路径，不要求先启用容器。
+\`\`\`sh
+chmod +x Start-Linux.sh bin/launcher-linux
+./Start-Linux.sh
+\`\`\`
 
-PWA 的离线能力取决于实际已缓存的资源：首次访问和按需语言/OCR/WASM 包未下载时不能假定全量离线。先联网打开要用的页面和资源，再关闭网络并重载验证；更新需要分别检查旧缓存与新版激活。iOS 的存储回收、浏览器后台限制和系统文件选择行为与桌面不同。移动端没有 Windows 外部 exe 桥，不能从「同一界面」推导成「同一外部能力」。GIF INSTALL-ANDROID / INSTALL-IOS / INSTALL-CHROMEOS 待真人设备操作。
+\`bin/launcher-linux\` 为 ELF64 x86-64 单架构产物，不保证覆盖所有发行版与 CPU 架构（如 ARM64 或缺少匹配动态加载器的系统）。部分桌面文件管理器需允许「作为程序执行」才能双击运行；终端执行不受该选项限制。替代入口为 \`python3 GenericStart.py\`。
 
-## 1.6 鸿蒙
-把浏览器访问与纯血鸿蒙原生应用分开记录。支持的浏览器可访问部署站点；是否能安装 PWA、文件选择与 WASM 行为须按系统/API/浏览器版本实测。本冻结版本不据工程目录或环境存在宣称原生安装包已完成、已签名或已满足赛事原生规则。GIF INSTALL-HARMONY 须附真实设备型号、系统、浏览器/原生包版本及安装路径，待对应产物就绪拍摄。
+## 1.5 所有平台共用的首启事实
+- 静态服务默认只监听回环地址 \`127.0.0.1:8180\`（冲突时顺延）；\`8181\` 保留给本地桥。
+- \`GenericStart.py\` 下发 \`Cross-Origin-Opener-Policy: same-origin\` 与 \`Cross-Origin-Embedder-Policy: require-corp\`，多线程 WASM 依赖这两个响应头；若多线程不可用，按 1.7 排查响应头，不要把单线程降级当算法错误。
+- 浏览器需支持 ES module、WebAssembly、Web Worker 与 Service Worker。
+- 关闭顺序：先在控制面板按 \`0\`（或结束服务进程），再关闭浏览器标签，以免下次启动误判端口占用。
 
-## 1.7 第一次成功、离线与排错
-首次成功只做一个可核对动作：Base64 解码 Zm9v→foo。再试拖入一份自己制作的小文件，确认报告、下载和取消。普通文本成功不能证明图片、OCR、外部桥都可用。若模块加载失败，检查是否从完整 HTTP 站点启动以及请求状态；若多线程 WASM 不可用，检查部署是否提供跨源隔离所需 COOP/COEP，而不是修改密文凑结果。
+## 1.6 手机、平板、PWA 与鸿蒙
+Android、iOS/iPadOS 与 ChromeOS 没有本地启动器，入口是用现代浏览器访问已部署的 HTTP(S) 站点。\`manifest.json\` 声明了 \`standalone\` 显示模式；Safari 可通过分享菜单「添加到主屏幕」安装为 PWA。HarmonyOS 需严格区分浏览器访问与原生应用包：仅凭源码目录或构建环境存在，不宣称原生安装包已签名或已通过赛事规则验收。
 
-本地处理不等于所有操作永不联网：手动外链、更新、资源准备、用户配置的 AI endpoint、环境包安装属于独立边界。密码、真实私钥和个人材料不要放进演示截图。局域网提供服务时要单独核监听/访问控制，不能把回环本地入口说明套用到公网部署。
-` },
-    { id: "workflow", title: "2　一把梭与配方：先得到线索，再验证", body: `
-## 2.1 一把梭的可验证起手式
-在首页粘贴 Zm9v，触发一键解码，找到 Base64→foo。候选分数是启发式排序，不是统计意义上的正确概率；可读字符串也不是密码学认证。没有结果时先检查输入是否其实是文件字节、十六进制展示、Base64 文本或已被转义的字符串，别先把强度推到顶。
+PWA 离线能力取决于实际已缓存资源。\`sw-assets.js\` 当前预缓存清单包含 \`{{SW_ASSETS_COUNT}}\` 项资源（清单 REV \`{{SW_REV}}\`），大体积字库、按需 WASM 与图鉴/科普扩展包按需加载。验证离线前，请先联网打开目标页面与资源，再断网重载核验。移动端没有 Windows 外部可执行桥。
 
-解码强度控制搜索范围与工作量；参与算法、层数、爆破候选等设置不是「通用解密钥匙」。先低强度、看中间结果，再针对已知结构扩大一项。宽松模式容忍更弱的结构，假阳性随之上升。目标特征只用于查找/筛选，不应把符合 flag 样式当作独立真实性证明。处理用户正则时先从短输入和简单模式开始。
+## 1.7 第一次成功与排错
+首次成功只做一个可核对动作：在 \`#/home\` 粘贴 \`Zm9v\` 点「一键解码」，或在 \`#/op/base64\` 选「解码」，核对 \`base64.decode("Zm9v") = "foo"\`。随后拖入一份自建小文件确认报告、下载与取消，再清空输入确认旧输出不会残留。
 
-文件应通过拖入/选择进入文件通道。文本框中的 89 50 4E 47 是字符，只有显式解释为 hex 后才是 PNG 头字节。文本/hex/Base64/转义字节视图的切换改变表示方式，不应悄悄改变原始字节；字符集解释与编码算法也要分清。当前音频文件分析范围位于解码强度的文件页：0 表示全量，非零按分钟限制分析窗口；不据此承诺支持所有音频格式解码。
+| 现象 | 先检查 | 不要做 |
+|---|---|---|
+| 页面空白或模块加载失败 | 是否通过 HTTP 服务打开；开发者工具网络请求状态 | 修改密文凑答案 |
+| 多线程 WASM 不可用 | 服务是否下发 COOP / COEP 响应头 | 把单线程降级当算法错误 |
+| 图片、音频、压缩包无结果 | 是否走文件拖入/选择通道，而非把 hex 文本粘进文本框 | 先怀疑算法实现 |
+| 端口被占用 | 控制面板清端口，或为 \`GenericStart.py\` 换端口 | 盲目结束未知系统进程 |
 
-## 2.2 一个两步配方
-从 %5A%6D%39%76 开始：第一步 URL 解码得到 Zm9v，第二步 Base64 解码得到 foo。每一步均使用其解码方向与默认字母表。先单步核对中间值，再运行整条链；该例是人工构造的教学数据，不冒称赛事真题。书中验证记录分别检查每步和合成结果，不以「来回能还原」替代外部定义。
+## 1.8 安全与联网边界
+本地计算不代表所有操作永不联网：手动外链、版本检查链接、按需资源拉取、用户自备 AI endpoint 以及在线 OCSP/CRL 证书撤销核验属于独立边界。应用内所有网络外发路径受 Fail-Closed 联网确认门禁保护——未显式确认时零外发。截屏或录屏切勿包含真实密码、私钥、个人目录或授权文件；回环启动说明不可直接套用于局域网或公网暴露。
+`
+    },
+    {
+      id: "workflow",
+      title: "2　一把梭、配方与节点工作区：先得到线索，再验证",
+      body: `
+## 2.1 首页一把梭：先出假设
+默认入口为 \`#/home\`，输入区支持文本粘贴与文件拖入（\`Enter\` 解码，\`Shift+Enter\` 换行，\`Ctrl / ⌘ + K\` 全局搜索算子）。粘贴 \`Zm9v\` 触发一键解码，应看到 \`Base64 → foo\` 候选。候选旁的排序分是启发式指标，不是统计意义上的正确概率；可读字符串也不是密码学认证。
 
-配方保存步骤、方向、参数与顺序。参数不同就是不同配方；把解码改成编码并不能保证逆转整条链（哈希、归一化、筛选、压缩报告等不可逆）。分叉用于让同一输入进入不同假设，合并前应说明是连接文本还是合并结构；先看单步输出，再看最终输出。遇多文件产物时，不能把报告文本、ZIP 列表与真实文件内容混为同一条字节管道。
+三个辅助控制按需调整：
+- **目标特征**：正则表达式命中后高亮置顶，不过滤其他候选。
+- **密钥**：填写后才尝试 AES / DES / RC4 / XOR / 维吉尼亚等带密钥算法。
+- **音频仅分析前 N 分钟**：\`0\` 表示全量，仅在拖入音频文件时生效。
 
-## 2.3 保存、复用与取消
-导出配方前用非敏感小样本核对；导入只恢复配置，不应执行其中的脚本或把外来代码当可信算法。收藏用于快速找到工具，历史/草稿用于恢复工作；它们不是团队共享的密钥保险柜。取消后检查结果属于哪一次输入，参数改变后的旧输出只作旧结果阅读。
+若无结果，先核对输入形态是原始文件字节、十六进制展示文本、Base64 还是转义字符，再逐项放宽强度。
 
-一把梭帮你提出假设，独立格式校验、MAC/签名、明确题面约束才帮助你排除假设。做题可以快，结论要慢半拍。
-` },
-    { id: "tour", title: "3　按上下左右导览：常用到不常用", body: `
-## 3.1 上方：先认当前环境
-顶栏显示品牌/版本及搜索、设置等入口。授权可以覆盖应用内软件名与图标；源码版没有渠道授权时显示内置品牌，不据自定义名字推导算法变更。记录复现时至少写版本、opId、方向、参数、输入格式。
+## 2.2 配方链：线性多步串联
+入口为 \`#/recipe\`（支持流式视图与预设配方）。一个可复跑的两步教学例：
+1. 在搜索框添加 \`url\`（URL 编码），方向选「解码」，输入 \`%5A%6D%39%76\`，中间输出应为 \`Zm9v\`。
+2. 追加 \`base64\`，方向选「解码」，整链输出应为 \`foo\`。
+3. 开启「显示每步结果」核对每一步中间值。
 
-全局搜索先搜 Base64、URL 或 opId。环境/本机工具页用于了解运行时与外部能力，不要在题目尚未需要时批量安装依赖。主题、字体、动效和语言用于阅读与操作舒适度；语言切换不改变密码学参数的实际取值。圈注图 TOUR-TOP 要圈版本、搜索、环境与语言，文字编号与本节对应。
+导出与分享默认只保存配方步骤与参数，不含输入内容；文件链的原始字节不写入 JSON，接收方需重新载入文件。导入只恢复配置，不执行外来脚本。
 
-## 3.2 左方：从分类到具体工具
-先看 Base、文本、哈希等常用分类，再进入古典/现代密码、文件与隐写。选中分类不等于已选算法；同族的多个档位要核方向与参数。StegSolve 固定在文件隐写的高频位置，普通算法的选中状态不代表排序改变。收藏与折叠节省寻找时间，不能用收藏数量代替功能覆盖。
+## 2.3 节点工作区（\`#/nodes\`）：DAG 编排与具名输出端口
+\`{{APP_VERSION}}\` 提供完整的节点工作区（独立路由 \`#/nodes\`，亦可在 \`#/recipe\` 页内切换），采用类似 ComfyUI 的有向无环图（DAG）节点连线画布：
+- **特殊节点与参数提升**：内置 \`@input\`、\`@output\`、\`@const\`、\`@note\` 及辅助适配节点；可将算子参数提升为端口，由上游输出或常量动态驱动，并支持按端口数据类型过滤节点库。
+- **具名输出端口（\`outputPorts\`）**：算子通过 \`outputPorts\` 声明显式区分不同性质的输出——文件/二进制产物（\`bytes\`）、可读分析报告（\`text\`）、结构化 \`json\` 数据与执行状态（\`status\`）。下游连线只消费所连接的端口，避免把文字报告误当原始字节流送入下一步解码。
+- **流式/节点桥接（\`flowBridge\`）**：线性单链配方可在流式视图与节点画布之间双向转换；当图中包含条件分支、汇聚、分组、断点、结构化多字段或专用文件/参数端口时，桥接器会显式提示保留在节点视图中执行，不做静默丢弃。
 
-官方 dCode 扩展默认不启用。启用后出现额外分类；主功能数量与扩展数量分别记录。站点工具覆盖映射中的 implemented/mapped/blocked 不是三个可直接相加的注册 op 数。本书条目按实际加载的 1 个 op 对象记账。圈注图 TOUR-LEFT 展示一个展开分类、算法族、收藏和扩展开关位置，待最终界面稳定后拍。
+## 2.4 批处理与 CSV 任务
+除单次输入外，工具箱提供多文件/目录批处理面板与独立 Worker 队列驱动的 **CSV 批量任务引擎**（当前覆盖 \`{{BATCH_OPS}}\` 项已验证算子，含文本、扩展及文件/二进制算子）。使用流程为：下载 CSV 模板 → 填入多组输入与参数（或绑定本地文件）→ 运行队列并核对逐行状态 → 导出结果 CSV、JSON 或汇总产物 ZIP。任何单行失败或取消均独立记账，不能把空 ZIP 当成批处理成功。
 
-## 3.3 中左参数、中右输入输出
-桌面普通工具使用参数区与输入/输出工作区；窄屏按可用宽度堆叠，不能把固定左右方位写成手机也相同。选一个 Base64 小例：确认解码方向，输入 Zm9v，参数保持标准字母表，输出 foo；再开启 URL-safe 或关闭 padding 比较编码行为。只改一项，才看得清差异。
+## 2.5 扩展页与双计数口径
+顶栏「扩展」进入 \`#/plugins\`。官方 dCode 扩展包（\`addons/dcode-extras-2026-10\`）默认未启用；仅在用户显式启用后加载，左侧导航随后出现扩展分类分组。主库与扩展必须分开记账：主库 \`{{MAIN_OPS}}\` 项 + 官方扩展 \`{{ADDON_OPS}}\` 项 = 全库 \`{{TOTAL_OPS}}\` 项（超过一千种内置与扩展算子）。覆盖率对照表中的历史站点条目数不可直接与已注册算子数相加。
 
-哈希是单向计算：SHA-256 输入 abc，对照本书已验证摘要。不要在 Base64 和 SHA-256 都出现「编码样式字符串」时混淆编码与摘要。带 key/IV 的工具必须记录字节长度与编码，hex 的 32 个字符通常表示16字节，而不是32字节；具体字段以该条目为准。
+## 2.6 工作流边界与取消
+- 自动执行在遇到大输入、重运算节点或涉及网络/持久化随机配置的算子时会暂停，等待手动点击执行。
+- 取消操作停止后续步骤并保留已完成步结果；修改参数后，旧输出仅供对照。
+- 哈希、摘要、筛选与报告生成不可逆，切换方向按钮不能逆转整条链。
+`
+    },
+    {
+      id: "tour",
+      title: "3　按真实路由导览：常用到不常用",
+      body: `
+## 3.1 完整路由总表
+\`index.html\`（\`src/main.js\`）与 \`minimal.html\`（\`src/ui-minimal/app.js\`）保持 1:1 路由同构：
 
-多输入工具的 fields 与参数可能随版本调整；本书从当前 schema 输出字段，不把旧「输入B参数」截图当新界面的证据。文件输入使用原字节；输出的 text 是报告，files 是产物。图片预览并非全量文件下载，超预算仍走下载；小图能预览不说明任意尺寸都能内联。
+| 路由 | 页面 | 主要入口 | 典型首动作 |
+|---|---|---|---|
+| \`#/home\` | 首页 · 一把梭 | 默认页；左侧置顶项 | 粘贴 \`Zm9v\` 点「一键解码」 |
+| \`#/all\` | 全部算法 | 顶栏按钮；首页卡片 | 按分类或关键词浏览 |
+| \`#/op/<opId>\` | 单个算子工作台 | 搜索框、左侧分类、直链 | 先定方向与参数，再输入 |
+| \`#/recipe\` | 配方链 | 左侧「配方链」；首页卡片 | 串联多个步骤并核中间值 |
+| \`#/nodes\` | 节点工作区 | 路由直链；配方页切换 | 拖拽节点并连接具名输出端口 |
+| \`#/gm\` | 国密与合规工作台 | 左侧/快捷入口（别名 \`#/gmhub\`） | 核对商密自检状态与算法分区 |
+| \`#/audit\` | 智能密码弱点工作台 | 快捷入口 / 国密工作台内嵌 | 粘贴脚本/PEM 自动抽参诊断 |
+| \`#/gmeval\` | 密评量化评估 | 国密工作台评估分区 / 直链 | 按 GB/T 39786 / GM/T 0115 评估 |
+| \`#/inspect\` | 字符显示器与综合体检 | 左侧置顶项 | Hex/Unicode/不可见/Tab 6 分诊 |
+| \`#/codeimg\` | 图形编码查询 | 左侧置顶项 | 在 \`{{CODEIMAGE_COUNT}}\` 张图鉴中按形筛选 |
+| \`#/quickconv\` | 快速换算 | 左侧置顶项 | 核对有符号/无符号与位宽 |
+| \`#/tools\` | 本机工具 | 环境面板入口 | 探测本机运行时与桥状态 |
+| \`#/plugins\` | 扩展 · MCP | 顶栏「扩展」 | 启用官方扩展或配置 MCP |
+| \`#/about\` | 关于 | 顶栏「关于」 | 核对版本 \`{{APP_VERSION}}\` 与许可 |
 
-## 3.4 下方与较少用的页面
-科普卡解释原理、用法与案例；卡中示意例不一定已对当前版本逐条重跑。本书把继承例与本轮实跑分开。权威源码/编辑器用于查看实现与受控实验；改过的代码不再是默认实现的同一证据，先用合成小样本测试，再保存。
+## 3.2 上方：顶栏与环境面板
+顶栏包含品牌与版本号（\`{{APP_VERSION}}\`）、全局搜索（\`Ctrl / ⌘ + K\`）、全部算法、关于、环境、扩展、语言、检查更新（外链发行页，非应用内自动升级）、GitHub、主题切换以及完整/极简界面切换入口。品牌名与图标可由授权文件覆盖，但不改变任何密码学实现。
 
-编码图鉴帮助按形状识别，不能只凭相似字形唯一判定变体。快速换算用于核字节、数值和字符表示；穷举/分析页用于已知假设下的有限搜索；图像/音频/流量页需要对应真实文件。MCP/CLI 复用算法入口，但浏览器文件API、WASM/桥、超时/产物传递各有运行条件，不能由同一opId推导所有宿主表现相同。圈注图 TOUR-WORKBENCH / TOUR-COLLECTION 用代表页各一张即可，大多数 op 不放截图。
-` },
-    { id: "reference", title: "4　逐 op 参考：输入、输出、参数与证据", body: `
-本章后附全部冻结注册条目，包括官方 dCode 扩展。名称、方向、fields、默认值和选项来自当前模块实际加载结果；中英科普取实际聚合层。参数 schema 没声明单位、上下界或实现细节时明确列为缺口，不从变量名臆测。
+记录复现至少写清五项：版本、\`opId\`、方向、参数取值、输入表示形式。
 
-每条分为：定位/原理、输入输出契约、参数/字段表、操作解释、限制、标准或实现来源、例子与内容状态。继承的科普内容是参考底稿，不自动升级为逐项权威审校；示意输入如 c=...、一张图片、(hex ciphertext) 标为未实跑。已实跑例注明字节、方向、覆盖的参数和独立判据。完整缺口随 catalog.json 留存，也在条目中可读。
+## 3.3 左方：置顶入口与分类树
+左侧导航顶部放置高频工作台置顶入口，下方按注册表 \`CATEGORIES\` 声明顺序列出分类（启用官方扩展后追加扩展分类）。带有 \`family\` 属性的同族算子在菜单中聚合成 \`×N\` 条目，进入后可通过分段滑块切换同一家族中的不同独立算子（每档对应各自独立 \`opId\`）。收藏与折叠仅用于导航便利，不代表覆盖计数。
 
-单向工具只有 run 时，不制造「解码」。双向工具不保证对所有输入一一可逆：大小写归一化、非法字符处理、字符集与随机封装都影响互通。文件类必须分清二进制输出与文本报告；无主输入框也不表示无输入，参数/fields/图像专页仍可消费数据。
-` },
-    { id: "collections", title: "5　集合工具逐子功能操作", body: `
+## 3.4 中间：单算子工作台与自适应输入
+桌面宽屏下参数区与输入/输出区并排呈现，窄屏（\`< 860px\`）自动切换为抽屉与纵向堆叠。常规练习：在 \`#/op/base64\` 将 \`Zm9v\` 解码为 \`foo\`；在 \`#/op/sha256\` 对 \`abc\` 计算标准摘要 \`ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\`，切勿把可读摘要误当可逆编码。
+
+针对特殊输入形态，\`{{APP_VERSION}}\` 为算子配备了四类自适应输入能力：
+- **原图与 Unicode 可点符号键盘**：覆盖 \`{{SYMBOL_KEYBOARDS}}\` 项符号/古典算子，使用未重绘 CC-BY 原站 PNG 切图与原生 Unicode 字形，并联动分段变体滑块（\`control: "segmented"\`）——当前变体不支持的字母或控制信号自动置灰禁用。
+- **交互式视觉谜题编辑器**：提供 \`{{GAME_EDITORS}}\` 项可视化棋盘/谜题编辑器（网格棋盘、字母/数独/逻辑区域谜题、猜数字反馈历史），配合结构化多字段，完整覆盖官扩 \`cat-game\` 全部 44/44 个谜题算子。
+- **方向感知对端多输入槽位**：基于 \`objectInputContract\` 的 \`slots\` 与 \`activeFieldsForDirection\`，按编码/解码/运行方向动态切换所需操作数与字段，互不串扰。
+- **全库双语 MD + LaTeX 科普卡**：全部 \`{{TOTAL_OPS}}\` 项算子均配齐中英双语 Markdown + LaTeX 公式科普卡片（\`index.html\` 用 KaTeX 渲染，\`minimal.html\` 支持原生 MathML 与按需增强）。
+
+## 3.5 专项工作台：国密合规、弱点诊断与字符体检
+- **国密与合规工作台（\`#/gm\`）**：整合「商密算法 / 非对称工具 / 证书签章 / 随机自检 / 弱点诊断 / 密评评估 / 国密科普」7 个分区，覆盖 SM2（含 Z/e 计算与两方协同签名）、SM3、SM4（含逐轮追踪）、SM9（标识密钥/签验/加解密/封装/协商）、ZUC / ZUC-256 / 128-EEA3 / 128-EIA3，以及 GM/T 0005 15 项二元随机检测与 GM/T 0028-2024 软件层自检状态机（\`uninitialized → testing → ready / error\`，含已知答案 KAT 与模块 SHA-256 完整性核验）。**诚实边界**：因脚本与清单同处本地可修改目录，该门禁仅提供软件逻辑层自检与完整性核对，不构成硬件信任根，也不宣称已通过 GM/T 0028 安全级别认证或 GM/T 0039 机构检测。在线 OCSP/CRL 检查受 Fail-Closed 弹窗门禁保护。
+- **弱点诊断工作台（\`#/audit\`）**：支持自由粘贴 Python 题面脚本、\`key = value\`、JSON 或 PEM/DER 证书，自动抽参并预检 RSA 攻击点、ECC/SM2 随机数重用/线性相关/弱 \`k\` 区间以及分组密码模式弱点。
+- **字符显示器与综合体检（\`#/inspect\`）**：除 Hex+ASCII、Unicode 逐字符、不可见字符、渲染全部与拼字 IDS 五个视角外，**第 6 标签页「综合体检 / Misc」**支持多文件队列体检、递归 ZIP 解包检查、Flag 正则扫描、字节频率统计与拼接探测。
+
+## 3.6 其余辅助页与推荐顺序
+- **图形编码查询（\`#/codeimg\`）**：收录 \`{{CODEIMAGE_COUNT}}\` 张图形编码对照表（含 Polybius / Tap Code / ADFGX / ADFGVX 4 张自制矢量图），用于按字形缩小候选范围，最终仍需回到具体算子核对变体。
+- **快速换算（\`#/quickconv\`）**：显式区分有符号/无符号、位宽与字节序。
+- **本机工具（\`#/tools\`）**：版本探测、命令复制与桥执行分离。
+
+推荐初次使用顺序：顶栏识别版本与搜索 → 高频 Base/文本/哈希 → 单算子参数与自适应输入 → 配方/节点与批处理 → 专项工作台（\`#/gm\` / \`#/audit\` / \`#/inspect\`）。
+`
+    },
+    {
+      id: "reference",
+      title: "4　逐 op 参考与密码族谱：输入、输出、参数与证据",
+      body: `
+## 4.1 契约来源、缺口记录与双向边界
+本章后附经过人工整理的中英双语条目详解；全库完整注册条目共计 \`{{TOTAL_OPS}}\` 项（主库 \`{{MAIN_OPS}}\` 项 + 官方扩展 \`{{ADDON_OPS}}\` 项，合计超过一千种算子）。名称、方向、\`params\`、\`fields\`、\`outputPorts\`、默认值与选项均直接来自构建时实时加载的注册表与扩展包。schema 未声明单位、上下界或行为细节的，明确记为缺口，不从变量名臆测。
+
+单向算子只有 \`run\` 时，不制造「解码」；双向算子也不保证对所有输入一一可逆（大小写归一化、容错剔除、字符集与随机盐/封装均会影响互通）。文件类算子必须严格区分文本报告与二进制产物。
+
+## 4.2 后量子密码（PQC）家族
+工具箱内置完整的后量子标准化与研究算子簇（\`postQuantum\` / \`lattice\` / \`asym\` 分类）：
+- **标准 KEM 与签名**：ML-KEM（FIPS 203）、ML-DSA 与 HashML-DSA 预哈希模式（FIPS 204，支持 \`none\` / \`SHA-256\` / \`SHA-512\` / \`SHAKE128\` / \`SHAKE256\`）、SLH-DSA 与 HashSLH-DSA（FIPS 205）、Falcon-512 / 1024 公钥解析与签名验签。
+- **混合、格与哈希签名**：TLS 1.3 后量子混合 KEM（RFC 10024）、X-Wing 混合 KEM、FrodoKEM-640/976/1344-SHAKE（ISO/IEC 18033-2 保守 LWE KEM）、XMSS / LMS 有状态哈希签名（RFC 8554 / SP 800-208）、NTRU 与 HQC。
+- **标准密钥封装格式**：支持 RFC 9935 / RFC 9881 规范的 ML-KEM 与 ML-DSA SPKI / PKCS#8 PEM/DER 密钥互转及 PQC blob 解析。
+
+## 4.3 零知识证明（ZK）与椭圆曲线（ECC）家族
+- **零知识证明（\`zeroKnowledge\`）**：覆盖 Schnorr 知识证明与验证（\`schnorrProof\` / \`schnorrProofVerify\`）、RFC 9497 批处理 DLEQ 等离散对数证明（\`dleqProof\` / \`dleqProofVerify\`）、CDS94 Sigma AND/OR 组合证明（\`sigmaComposeProof\` / \`sigmaComposeVerify\`）以及 Bulletproofs 内积范围证明（\`bulletproofRangeProve\` / \`bulletproofRangeVerify\`）。
+- **椭圆曲线（ECC）**：全库完成 **150/150 权威椭圆曲线**参数覆盖（涵盖命名曲线、扩展模型、历史标准曲线与研究曲线，含 MIRACL Core 参数表），支持 OID 与曲线名双向反查、SEC 1 点压缩/解压（\`eccPointCompress\`）、小子群/无效曲线攻击（\`eccSubgroupAttack\`）及 ECDSA/SM2 弱点诊断（\`eccWeaknessAudit\`）。
+
+## 4.4 古典密码与冷战机械密码机
+古典与机械密码覆盖从手工纸笔到冷战多转子设备：
+- **二战与冷战机械机**：Enigma（含 3/4 转子全预设）、Purple、Fialka（Фиалка М-125）、KL-7（TSEC/KL-7）、NEMA、SG-41、Hebern、CX-52、M-209、M-138-A、Lorenz、Typex 与 SIGABA。
+- **现代手工/纸笔密码**：LC4、Gromark、Mirdek、Diana、CipherSaber、VIC 等。
+- **图符键盘支持**：\`{{SYMBOL_KEYBOARDS}}\` 项符号与古典算子配备点击式原图/Unicode 键盘与变体滑块，降低手工抄录转译错误。
+
+## 4.5 条目详解阅读说明
+书末附录按 \`opId\` 字母序收录了精选核心与 StegSolve 专项中英配对条目。每条区分「实现来源」「标准文档」「参数口径」与「实例状态」：标注「未实跑」或占位示例者不作为当前版本实跑通过证明；已实跑示例标明输入字节、方向与覆盖参数。
+`
+    },
+    {
+      id: "collections",
+      title: "5　集合工具逐子功能操作",
+      body: `
 ## 5.1 StegSolve：先看图，再提取
-打开真实图片。主图变换与帧浏览是两条轴：通道/位平面变换用于查看像素位，帧浏览用于查看动画的不同合成帧。42 变换表从当前核心枚举生成，附在本章。原图、反色、A/R/G/B 各8位、完整通道、随机映射和灰度位不是42种解密算法。随机颜色用于突出相同值结构，不是增强随机源，也不是找到了载荷。
+进入 StegSolve 后先载入真实图像文件（PNG / APNG / GIF / JPEG / BMP / WebP 等）。核心能力按四条轴线组织：
+1. **42 通道与位平面变换（\`CHANNELS\`）**：包含原图、反色、A/R/G/B 各 8 个位平面、完整通道、随机色图映射与灰度位视图。这些变换用于暴露低位或同值结构，不是解密算法；随机着色不提升随机性，也不证明存在隐藏载荷。
+2. **APNG 与 GIF 动画帧浏览**：支持解析动画 GIF 与 APNG 的逐帧合成画面，可上一帧/下一帧步进浏览、查看帧总览缩略图并导出当前帧 PNG；首帧的 42 通道总览结论不能直接外推至后续帧。
+3. **Data Extract（数据提取）与魔数雕刻**：支持按 R/G/B/A 勾选 bit0–bit7，指定行/列扫描、通道顺序与 MSB-first/LSB-first 组装；预览限于前 64 KiB，完整字节请用「保存 Bin」。提取结果内置 **常见文件魔数雕刻（Magic Carving）**，可自动定位内嵌的 ZIP、PNG、JPEG、GIF、7Z、GZIP、RAR、PDF、ELF、WAV、SQLite 等偏移并支持预览与提取。
+4. **图像合并、立体图、格式报告与批量导出**：合并支持两图 XOR/OR/AND、算术加减乘、逐通道明暗与水平/垂直交织（像素运算不同于文件字节异或）；立体图按 \`0\` 到 \`width - 1\` 像素偏移异或；格式报告解析 PNG/GIF/JPEG/BMP 结构与尾部附加数据；批量导出受 256 MiB 预算限制打包 ZIP。
 
-数据提取：选择 R/G/B/A 的位，指定按行/按列、通道排列和 MSB-first/LSB-first。bit0 是最低有效位；「选哪个位」与「把所选位如何组装成字节」是两种顺序。先用 LSB B0 快选做最小试验，再按题面改变一项。预览只显示前64 KiB，保存 Bin用于完整原字节；保存文本是格式化预览，不能冒充同一二进制文件。本书8像素教学例按 B0、MSB、行扫描提取 0x41（A），属于合成例，不是真题。
+## 5.2 一把梭、穷举与弱点诊断
+识别指纹只负责缩小候选范围，不等价于数学唯一性证明。密码弱点诊断（\`#/audit\`）对多组 RSA 模数/指数、ECC/SM2 签名 \`(r, s, z)\` 与分组密文执行结构化关联分析，并给出明确的数学依据与关联算子跳转；无明确参数关系时保持「未命中/待定」而非强行凑数。
 
-帧浏览：上一帧/下一帧查看原始合成帧并保存当前帧 PNG。通道总览的42张变换基于首帧，帧总览另列动画帧；不要把首帧的变换结论套到其他帧。总览点击缩略图定位当前视图；放大、关闭、返回需保留所选帧/通道。
+## 5.3 配方、节点图与 CSV 批处理
+- **配方与节点图（\`#/recipe\` / \`#/nodes\`）**：在流式链或节点画布中核对中间输出；使用带 \`outputPorts\` 的算子时，分别从 \`bytes\`、\`text\`、\`json\` 或 \`status\` 端口连线，确保二进制流不被文本报告污染。
+- **CSV 批处理（\`{{BATCH_OPS}}\` 项算子）**：批量执行前先用 1 条小样本在单算子工作台核通参数与方向，再导入 CSV 队列；对每项输出分别核对成功/失败/取消状态及产物文件归属。
 
-图像合并：选择第二张图，按 XOR/OR/AND、加减乘、逐通道明暗或水平/垂直交织操作。尺寸不同按最大宽高补0；交织会扩展画布。算术运算应看具体核心实现的截断/逐通道口径，不等价于文件字节异或。CryptoHack 的 Lemur XOR 明确要求解码图像后对 RGB像素 XOR，适合本页示范；下载附件与人工图解待清单处理。
+## 5.4 编码图鉴、字符体检、快速换算与本机工具
+- **编码图鉴（\`#/codeimg\`）**：共 \`{{CODEIMAGE_COUNT}}\` 张参照图，支持按类别筛选与缩放浏览，用于人工缩小符号候选后回到对应算子核对。
+- **字符体检与综合分诊（\`#/inspect\`）**：前 5 个标签页覆盖 Hex+ASCII、Unicode 逐字符、不可见字符、渲染全部与拼字 IDS；第 6 标签页 **综合体检 / Misc** 用于多文件快速分诊（含递归 ZIP 展开、Flag 正则匹配、频率与拼接扫描）。
+- **快速换算（\`#/quickconv\`）与本机工具（\`#/tools\`）**：数值换算需显式确认位宽与有符号性；本机工具页区分「环境探测」「复制安装命令」与「实际触发安装」，网页未连本地桥时仅展示命令不代表已安装。
+`
+    },
+    {
+      id: "afterword",
+      title: "6　后记：版本、来源、许可与未完成项",
+      body: `
+## 6.1 这一版是什么
+本手册对应运行时版本 \`{{APP_VERSION}}\`（取自 \`src/core/version.js\`）。构建时实时统计基线如下：
+- 全库算子总数：\`{{TOTAL_OPS}}\` 项（主库 \`{{MAIN_OPS}}\` 项 + 官方扩展 \`{{ADDON_OPS}}\` 项）。
+- 图鉴与交互输入：\`{{CODEIMAGE_COUNT}}\` 张编码图鉴、\`{{SYMBOL_KEYBOARDS}}\` 项符号键盘算子、\`{{GAME_EDITORS}}\` 项交互式棋盘/谜题视觉编辑器（协同命名字段覆盖 44/44 游戏类算子）。
+- 批处理与离线缓存：\`{{BATCH_OPS}}\` 项 CSV 批处理算子；\`sw-assets.js\` 预缓存 \`{{SW_ASSETS_COUNT}}\` 项静态资源（REV \`{{SW_REV}}\`）。
 
-立体图：offset 单位为像素，范围0至宽度减1；输出是原图与横向偏移图异或，不是普适三维重建。先小步改变偏移，出现轮廓后保存结果。文件格式：生成PNG/GIF/JPEG/BMP结构与尾部数据报告，查看明确的结构字段；没有报告项不等于证明没有隐写。
+本书是一份带证据状态的技术参考，**不是**对全部条目已完成独立第三方密码学审计的认证书，亦**不**构成商用密码产品认证或 GM/T 0028 / GM/T 0039 机构检测声明。
 
-批量导出：ZIP含动画帧、首帧42通道与manifest，受256 MiB预算约束；本机浏览器压缩能力不同会影响体积。先用小文件确认，错误/取消不能记作完整交付。保留原文件，不用截图代替位平面原数据。
+## 6.2 事实从哪来
+- 算子名称、方向、参数与输出端口定义来自注册表实际加载结果（\`src/core/registry.js\`、\`src/core/registerAll.js\`）及官方扩展入口（\`addons/dcode-extras-2026-10/index.js\`）。
+- 启动器、路由与双端界面行为来自包根启动脚本、\`GenericStart.py\`、\`src/main.js\` 与 \`src/ui-minimal/app.js\`。
+- 图鉴、符号键盘、游戏编辑器、批处理与离线清单计数由构建脚本 \`tools/build_manual.mjs\` 在生成时从对应模块实时采集，拒绝使用过期硬编码数字。
 
-## 5.2 一把梭与穷举
-识别、有限候选解码、层级搜索、评分与特征筛选分别回答不同问题。识别指纹不是数学证明，候选可读不等于唯一。参数密钥池只在声明参与的工具生效，不能据通用key框推导所有非对称算法都会自动爆破。固定输入、池、层数与强度再比较结果；例外与预算触发要写进复现记录。
+## 6.3 许可与参考致谢
+- 仓库根 \`LICENSE\` 为 Apache License 2.0。
+- 原生启动器子项目单独按 GPL-2.0-only 分发，内含 Mongoose 7.23 采用其 GPLv2 选项（见 \`原生启动器/COPYING\`、\`原生启动器/LICENSE.mongoose\` 与 \`原生启动器/THIRD_PARTY_NOTICES.md\`）。
+- MIRACL Core 曲线参数表按 Apache-2.0 使用，来源说明见 \`public/licenses/miracl-curve-parameters.txt\`。
+- 符号键盘所引用的原站图符保留 CC-BY 署名与未重绘原文件；天珩全字库按原作者非商用声明引用（见 \`src/ui/fonts.css\`）。
+- 完整开源依赖、参考项目与作者信息（EternalBlaze）详见应用内 \`#/about\` 页面。
 
-## 5.3 配方、批处理与产物
-配方按顺序复用步骤；逐步检查中间值，导出配置用于复现。批处理对多个输入重复操作，先单样本验证，再核队列中的失败/取消和每个产物归属。图片文字、报告、文件下载是不同结果类型。无对应文件时不能声称批处理完成，ZIP打开成功也不能证明内容来自正确输入。
+## 6.4 尚未完成与诚实边界
+- **真机演示媒资**：Windows、macOS（Apple Silicon / Intel）、Linux 桌面首启录屏、移动端 PWA 断网实测及 HarmonyOS 真机包验收仍以实际发行件实测记录为准，不以源码存在代替真机验收。
+- **扩展与更新边界**：官方扩展包（\`{{ADDON_OPS}}\` 项）维持 Beta 定位；顶栏「检查更新」指向外链发行页，不包含应用内自动更新器。
+- **签名与安全认证边界**：原生启动器是否签名/公证取决于实际分发包与操作系统提示；\`#/gm\` 的 GM/T 0028 门禁仅为前端软件逻辑自检与文件 SHA-256 完整性校验。
 
-## 5.4 编码图鉴、文件分析、快速换算与本机工具
-图鉴：识别/裁剪/浏览图表用于缩小候选，回到具体op核变体。文件分析：先嗅探格式和结构，再看尾部、元数据与针对性动作；加密流量摘要不等于TLS解密。快速换算：确认有符号/无符号和进制位宽；十六进制显示不是字符集。环境页：版本探测、复制安装命令、用户触发安装属于不同动作；网页缺本地桥时不能把命令文本显示当安装成功。
-
-这些页面的完整行为取决于界面与宿主；本书给可复现操作顺序和边界，核心函数小样本验证不替代真人文件选择、剪贴板、移动端和平台运行验收。
-` },
-    { id: "afterword", title: "6　后记：版本、来源、修订与未完成项", body: `
-本书是一份带证据状态的参考版本，不是宣称所有条目均经独立密码学审计的证书。目录/参数覆盖、额外正文审校、例子实跑、真实题源核验、人工图像验收分别记账。生成器会拒绝源数据在构建中漂移，并留下输入哈希、内容快照及产物大小；重新生成后必须核对源差量，不能沿用旧例子通过数冒充新版本已测。
-
-算法标准和实现来源分开：RFC/NIST等文档定义协议，源文件说明本工具实际参数口径；链接存在不等于文档已逐条核验。正文不自动执行从题库或科普卡拿到的代码。外部题源保持作者/平台署名，附件和截图权限由恒烈确认。
-
-历史 Rabbit 样章与 BUUCTF线索留在编辑源中，用于追溯而非自动宣告当前正确；当前 Rabbit 参数已经增加模式/编码选项，必须以本书现用表为准。本书引用了安全的数学排版，浏览器无MathML能力时仍保留可读公式文本；禁用脚本时正文与目录仍存在，搜索可用浏览器自带查找。
-
-修订顺序：核冻结清单→逐参数补单位/校验与前提→补独立向量→真人截图/真题解析→非作者审校→发行包验收。允许写得有趣，但不允许让一个笑话替你证明一个密码。
-` }
+## 6.5 修订纪律与离线阅读保障
+每次源码变更后重新生成本手册时，必须重新校验实时占位统计与配对条目，不把旧版本的通过记录沿用到新版本。本手册 HTML 内嵌中英双语全文、目录与本地样式，不依赖任何外部 CDN、远程字体或运行时网络请求；在禁用 JavaScript 的 \`file://\` 环境下，全部正文、表格与公式文本依然完整可读，可使用浏览器自带查找功能定位。
+`
+    }
   ],
   en: [
-    { id: "install", title: "1　Quick start on every supported system", body: `
-## 1.1 Two different HTML files
-This manual opens by double-clicking. The application uses native ES modules and optional WASM; opening its index.html through file:// is not the supported application startup path. Extract the complete distribution and use its launcher to open a local HTTP page. Keep src, public and addons in place; launching one executable from an archive preview is not a complete installation.
+    {
+      id: "install",
+      title: "1　Quick start on every supported system",
+      body: `
+## 1.1 Manual entry, app entries and launcher entries
+This offline manual HTML opens directly via \`file://\` double-click and stays fully readable even with JavaScript disabled. By contrast, the toolbox applications themselves (\`index.html\` and \`minimal.html\`) use native ES modules, WebAssembly and Web Workers, so opening them over \`file://\` is **not** supported: module scripts are blocked by the same-origin policy and \`.wasm\` cannot stream-compile as \`application/wasm\`. Extract the complete package, keep \`index.html\`, \`minimal.html\`, \`src/\`, \`public/\`, \`addons/\`, \`bin/\`, \`manifest.json\`, \`sw.js\` and \`sw-assets.js\` in place, and use a bundled launcher to serve a loopback-only HTTP page.
 
-The footer identifies the runtime version of this snapshot. A browser client is not a native application. Built-in operations, the optional official extension and external runtimes are separate capabilities. Do not infer an available executable, signing status or a platform test from the existence of a project directory.
+Alongside the default full UI (\`index.html\`), the distribution ships a **Minimal Native UI (\`minimal.html\`)**: it preserves 1:1 feature and route parity with \`index.html\` with zero frameworks, zero custom fonts and zero theme dependencies, using native browser controls (\`<dialog>\`, \`<select>\`, \`<details>\`) and native MathML math rendering (with progressive enhancement). Both UIs share the exact same algorithm core and security gates.
+
+| Platform | Double-click entry | Launcher kernel | Needs Python |
+|---|---|---|---|
+| Windows | \`Start-Windows.exe\` | single file (PE i386, 32-bit) | no |
+| macOS | \`Start-macOS.command\` | \`bin/launcher-macos\` (universal2) | no |
+| Linux | \`Start-Linux.sh\` | \`bin/launcher-linux\` (ELF64 x86-64) | no |
+
+All three share one startup model and console panel. When no native launcher fits or when specifying a custom port, use \`GenericStart.py\` (requires Python 3). This manual documents runtime version \`{{APP_VERSION}}\` (single source in \`src/core/version.js\`), covering \`{{TOTAL_OPS}}\` loaded operations (\`{{MAIN_OPS}}\` built-in + \`{{ADDON_OPS}}\` official extension).
 
 ## 1.2 Windows
-Extract into a writable folder and open Start-Windows.exe. Decode Zm9v with Base64 and check for foo before installing optional tools. If a later package includes a standalone-window launcher, follow that package's instructions; this reference does not promise that it has already shipped or that WebView requirements disappear.
+Extract the full package into a writable folder and double-click \`Start-Windows.exe\`. The launcher does not embed web assets; it locates a project root containing both \`index.html\` and \`src/main.js\`, so never drag the executable out of the extracted directory.
 
-With an existing Python installation, py GenericStart.py or python GenericStart.py is an alternative; the command depends on the local installation. A visible bridge-dependent page does not prove that its external tool can run. GIF slot INSTALL-WIN: extraction, startup, the first verified conversion, and close; exclude personal paths and license subjects.
+On first launch:
+1. A console control panel opens showing the static server address (default \`127.0.0.1:8180\`), the local bridge (\`127.0.0.1:8181\`) and numbered actions: \`1\` Restart service, \`2\` Free occupied port, \`3\` Local bridge settings, \`4\` Open in browser, \`5\` Refresh status, \`0\` Exit.
+2. Your default browser opens the home page. If the static port is busy it scans upward; the bridge port stays fixed at \`8181\`. If the bridge fails to start, the static web app still runs normally.
+
+External tool invocation via the bridge is available only on Windows where helper executables ship. Without a native launcher, run Python from the package root:
+
+\`\`\`text
+py GenericStart.py
+python GenericStart.py
+\`\`\`
 
 ## 1.3 macOS
-Keep Start-macOS.command beside bin/launcher-macos. In the extracted directory, use chmod +x Start-macOS.command bin/launcher-macos if needed, then ./Start-macOS.command. First-open behavior depends on system policy and the actual signing/notarization state. A cross-compiled file is not evidence of execution on Intel or Apple Silicon. An existing Python installation can run python3 GenericStart.py. INSTALL-MAC awaits real startup recordings for the relevant architectures.
+Keep \`Start-macOS.command\` beside \`bin/launcher-macos\`. If execute permission is missing on first use, run once in the extracted directory:
+
+\`\`\`sh
+chmod +x Start-macOS.command bin/launcher-macos
+./Start-macOS.command
+\`\`\`
+
+\`bin/launcher-macos\` is a \`universal2\` binary; having both architecture slices packaged does not substitute for real-machine verification on both Apple Silicon and Intel. If Gatekeeper blocks first open, use System Settings → Privacy & Security → Open Anyway or right-click → Open. Signing and notarization status depend on the actual release package. Alternative entry: \`python3 GenericStart.py\`.
 
 ## 1.4 Linux
-Keep Start-Linux.sh and bin/launcher-linux together. If needed, run chmod +x Start-Linux.sh bin/launcher-linux, then ./Start-Linux.sh. File-manager script execution is desktop-dependent; the terminal route does not depend on that option. If architecture or loader requirements do not match, use python3 GenericStart.py with an already installed Python. One x86-64 binary does not cover every distribution and architecture. INSTALL-LINUX must record distribution, architecture, browser and the first conversion.
+Keep \`Start-Linux.sh\` and \`bin/launcher-linux\` together, grant execute permission if needed, and run:
 
-## 1.5 Android, iOS/iPadOS and ChromeOS
-Open a deployed HTTP(S) application in a modern browser. Android and ChromeOS can install a PWA when the browser offers it. On iOS/iPadOS, Safari's Share menu offers Add to Home Screen. A ChromeOS Linux container is an optional hosting route, not a prerequisite for the website.
+\`\`\`sh
+chmod +x Start-Linux.sh bin/launcher-linux
+./Start-Linux.sh
+\`\`\`
 
-Offline availability depends on resources actually cached. First visits and optional language/OCR/WASM packages cannot be assumed offline-ready. Open the required pages/resources while connected, disconnect, then reload and verify. Upgrade activation is a separate test. Mobile storage eviction, background execution and file pickers differ from desktop behavior; Windows executable bridges do not become mobile capabilities merely because the page looks identical. INSTALL-ANDROID, INSTALL-IOS and INSTALL-CHROMEOS await device recordings.
+\`bin/launcher-linux\` is an ELF64 x86-64 binary and does not cover ARM devices or distributions lacking a matching dynamic loader. Some desktop file managers require enabling "Run as a Program" before double-clicking; terminal execution does not depend on it. Alternative entry: \`python3 GenericStart.py\`.
 
-## 1.6 HarmonyOS
-Separate browser access from a native HarmonyOS application. Test PWA installation, file access and WASM against the exact OS/API/browser. This snapshot does not claim a signed native package or competition-native compliance simply because an engineering environment exists. INSTALL-HARMONY needs a real device, OS/browser or native package version, and the actual installation route once the corresponding artifact is ready.
+## 1.5 Facts shared across all platforms
+- Static serving binds to loopback \`127.0.0.1:8180\` by default (scanning upward if busy); \`8181\` is reserved for the local bridge.
+- \`GenericStart.py\` emits \`Cross-Origin-Opener-Policy: same-origin\` and \`Cross-Origin-Embedder-Policy: require-corp\`, which threaded WASM requires. If threaded execution falls back to single-thread mode, inspect response headers rather than suspecting the algorithm.
+- Browsers must support ES modules, WebAssembly, Web Workers and Service Workers.
+- Shutdown order: press \`0\` in the console panel (or stop the server) before closing browser tabs so the next start does not see a lingering socket.
 
-## 1.7 First success, offline checks and diagnosis
-Start with Base64 decode Zm9v→foo; then use a small synthetic file to check reporting, download and cancellation. Text success proves neither OCR nor a bridge. Module errors require a complete HTTP-served application and inspection of request status. Threaded WASM may require COOP/COEP isolation headers; changing the ciphertext is not a loading fix.
+## 1.6 Phones, tablets, PWA and HarmonyOS
+Android, iOS/iPadOS and ChromeOS have no local launcher; open a deployed HTTP(S) URL in a modern browser. \`manifest.json\` declares \`standalone\` display mode, and iOS/iPadOS users can use Safari's Share → Add to Home Screen. For HarmonyOS, keep browser access distinct from native packages: the presence of engineering folders does not imply a signed native installer or competition compliance.
 
-Local computation is distinct from explicit links, updates, resource preparation, a user-configured AI endpoint or package installation. Do not record real passwords, private keys or personal material in demonstrations. A loopback setup description must not be reused as a public-network access-control policy.
-` },
-    { id: "workflow", title: "2　One-shot decoding and recipes: hypotheses before conclusions", body: `
-## 2.1 A checkable first step
-Paste Zm9v on the home page, request decoding and inspect the Base64→foo candidate. A heuristic score is not a calibrated probability, and readable output is not authentication. Before increasing strength, decide whether the input is file bytes, hexadecimal display, Base64 text or escaped characters.
+Offline PWA availability depends strictly on cached assets. \`sw-assets.js\` currently lists \`{{SW_ASSETS_COUNT}}\` precached resources (manifest REV \`{{SW_REV}}\`), while large CJK font planes, WASM packs and code-image/edu packs load on demand. Always open needed views while online, then test reloading offline. Mobile platforms have no Windows executable bridge.
 
-Strength changes search scope and workload. Candidate pools, depth and brute-force settings are not universal decryption keys. Begin with a small scope, inspect intermediate output, and expand one dimension at a time. Lenient parsing increases false positives. A target pattern helps locate candidates; matching a flag-shaped string is not independent proof. Keep initial regex tests short and simple.
+## 1.7 First success and troubleshooting
+Make one checkable test your first success: decode \`Zm9v\` with Base64 on \`#/home\` or \`#/op/base64\` and verify \`base64.decode("Zm9v") = "foo"\`. Next, drop a small synthetic file to test reporting, download and cancellation, then clear the input to confirm stale outputs do not persist.
 
-Use the file channel for files. The characters 89 50 4E 47 are not PNG bytes until interpreted as hexadecimal. Text/hex/Base64/escaped-byte views describe representations; distinguish them from character-set decoding and algorithm transforms. Audio file-analysis duration is configured on the file tab of decoding strength: zero requests the full input, and nonzero values are minutes. This does not imply arbitrary audio-format support.
+| Symptom | Check first | Do not |
+|---|---|---|
+| Blank page or module load error | HTTP serving and browser network request status | Mutate ciphertext to force an answer |
+| Threaded WASM unavailable | Whether COOP / COEP headers are present | Treat single-thread fallback as an algorithm bug |
+| No output on image, audio or archive | Use the file drop/picker channel rather than pasting hex text | Blame the cipher first |
+| Port already in use | Free the port in the panel or pass another port to \`GenericStart.py\` | Kill unfamiliar system processes |
 
-## 2.2 A two-step recipe
-Start with %5A%6D%39%76. URL decoding gives Zm9v; Base64 decoding gives foo. Both steps use the decode direction and the standard alphabet. Check each intermediate value before running the entire chain. This is synthetic teaching data, not a competition challenge. The verification checks both steps and the composed result against independent definitions rather than relying on a round trip.
+## 1.8 Security and network boundaries
+Local execution does not mean nothing can ever touch the network: manual external links, update-check links, on-demand asset packs, user-configured AI endpoints and online OCSP/CRL checks are separate boundaries. Every outbound network path is guarded by a Fail-Closed consent dialog—declining guarantees zero outbound traffic. Keep real passwords, private keys, personal paths and license files out of screenshots, and do not apply loopback instructions to LAN or public deployments without separate access controls.
+`
+    },
+    {
+      id: "workflow",
+      title: "2　Auto-decode, recipes and node workspace: hypotheses before conclusions",
+      body: `
+## 2.1 Home auto-decode: propose hypotheses
+The default route is \`#/home\`, accepting pasted text or dropped files (\`Enter\` to decode, \`Shift+Enter\` for newline, \`Ctrl / ⌘ + K\` to search operations). Pasting \`Zm9v\` produces the \`Base64 → foo\` candidate. Ranking scores are heuristic sorting signals, not calibrated probabilities, and readable text is not cryptographic verification.
 
-Recipes preserve order, direction and parameters. A different parameter means a different recipe. Reversing buttons does not invert a hash, normalization or filtering step. Branches represent parallel hypotheses; explain whether merging joins text or combines structured results. Reports, ZIP listings and real binary products are different pipeline values.
+Adjust the three controls deliberately:
+- **Target pattern**: regex matches highlight and pin candidates without discarding other results.
+- **Key**: supplying a key enables keyed candidates such as AES / DES / RC4 / XOR / Vigenère.
+- **Audio first N minutes**: \`0\` analyzes the full file; applies only when an audio file is dropped.
 
-## 2.3 Reuse and cancellation
-Verify exported recipes with nonsensitive small data. Importing configuration should not execute arbitrary scripts or confer trust on custom code. Favorites find tools; history and drafts recover work, not serve as a shared key vault. After cancellation or editing, check which input revision produced an output. One-shot decoding proposes hypotheses; a format check, authenticated tag, signature or explicit challenge constraint can test them.
-` },
-    { id: "tour", title: "3　A spatial tour, from frequent to occasional tasks", body: `
-## 3.1 Above: establish the environment
-The top bar identifies brand/version and provides search/settings entry points. A signed license may override the in-application name/icon; a custom name is not an algorithm change. Record version, opId, direction, parameters and input representation when reproducing results.
+If nothing useful appears, check whether the input represents raw file bytes, hex display text, Base64 or escaped characters before raising search strength.
 
-Search for Base64, URL or an exact opId. Environment/local-tool pages describe runtimes and optional native capabilities; do not install every dependency before knowing which task needs it. Theme, fonts, motion and language affect usability, not the stored value of cryptographic parameters. Annotated image TOUR-TOP should identify version, search, environment and language after the UI is stable.
+## 2.2 Recipe chain: linear multi-step pipeline
+Open \`#/recipe\` to build linear chains or load presets. A reproducible two-step teaching chain:
+1. Add \`url\` (URL encoding), set direction to Decode, and input \`%5A%6D%39%76\`; intermediate output is \`Zm9v\`.
+2. Append \`base64\`, set direction to Decode; final output is \`foo\`.
+3. Enable "Show each step" to verify every intermediate value.
 
-## 3.2 Left: select a category, then an operation
-Start with Base, text and hashes before classical/modern cryptography and file steganography. A category is not a selected algorithm. Family members may differ in direction and parameters. StegSolve has a fixed prominent position in file steganography; highlighting an ordinary operation is not evidence of reordering. Favorites are navigation aids, not coverage counts.
+Exporting and sharing omit input data by default; file bytes are never serialized into recipe JSON and must be re-selected by the recipient. Importing restores configuration only and never executes foreign scripts.
 
-The official dCode extension is opt-in and adds categories. Keep built-in and extension counts separate. Its implemented/mapped/blocked coverage rows are not additional registered operations. This book counts actual loaded operation objects. TOUR-LEFT should show one expanded category, a family, favorites and the extension enablement route.
+## 2.3 Node workspace (\`#/nodes\`): DAG orchestration and named output ports
+Version \`{{APP_VERSION}}\` provides a dedicated node workspace (\`#/nodes\`, also switchable inside \`#/recipe\`) with a ComfyUI-style directed acyclic graph (DAG) canvas:
+- **Special nodes and parameter promotion**: includes \`@input\`, \`@output\`, \`@const\`, \`@note\` and helper nodes; parameters can be promoted to ports driven by upstream outputs or constants, and the node library filters by port data type.
+- **Named \`outputPorts\`**: operations declare explicit named output ports separating binary products (\`bytes\`), human-readable reports (\`text\`), structured \`json\` objects and execution \`status\` (\`status\`). Downstream edges receive only the wired port, preventing report prose from corrupting binary pipelines.
+- **Flow/node bridge (\`flowBridge\`)**: converts compatible linear chains between flow view and node canvas, and explicitly refuses silent conversion when branches, merges, groups, breakpoints, structured fields or custom parameter/file ports require the full node graph.
 
-## 3.3 Middle: parameters and input/output
-Desktop tools arrange configuration beside the work area; narrow viewports stack regions. Do not impose desktop left/right descriptions on a phone. Select Base64, choose decode, keep its standard alphabet, and turn Zm9v into foo. Change only one option when exploring URL-safe output or padding.
+## 2.4 Batch processing and CSV tasks
+Alongside multi-file/directory batching, a Worker-backed **CSV batch task runner** covers \`{{BATCH_OPS}}\` validated operations (\`BATCH_TASK_OPS\`, including file/binary and extension ops) with explicit size limits, CSV template download, per-row status tracking and CSV/JSON/ZIP artifact export. Every failure or cancellation is tracked individually; an empty ZIP never counts as batch completion.
 
-SHA-256 is one-way: compare abc with the independently checked digest below. Encoding and hashing do not become equivalent because both produce printable strings. A 32-character hex key usually represents 16 bytes, not 32; consult the particular parameter's convention. Input fields and legacy parameters can change between versions; the generated tables use the current schema rather than old screenshots.
+## 2.5 Extensions page and separate counting
+The top-bar Extensions button opens \`#/plugins\`. The official dCode extension (\`addons/dcode-extras-2026-10\`) is opt-in and disabled by default; enabling it adds extension categories to the sidebar. Always keep counts separate: \`{{MAIN_OPS}}\` built-in operations + \`{{ADDON_OPS}}\` official extension operations = \`{{TOTAL_OPS}}\` total operations (1,000+ built-in and extension operations). Historical reconciliation counts in \`COVERAGE.md\` are not directly summable as registered operations.
 
-File input uses bytes. The text member of a result is a report, while files holds products. Inline image previews do not replace the downloadable product and have separate budgets. TOUR-WORKBENCH needs one representative screen, not a screenshot for every operation.
+## 2.6 Workflow boundaries and cancellation
+- Auto-run pauses and waits for manual execution on large inputs, heavy operations or operations touching network/persisted randomness settings.
+- Cancelling stops downstream steps while preserving completed results; after changing parameters, prior outputs are stale history only.
+- Hashes, digests, filters and reports are irreversible; flipping direction buttons cannot invert a whole chain.
+`
+    },
+    {
+      id: "tour",
+      title: "3　A tour by real routes: from frequent to occasional",
+      body: `
+## 3.1 Complete route table
+\`index.html\` (\`src/main.js\`) and \`minimal.html\` (\`src/ui-minimal/app.js\`) maintain 1:1 route parity:
 
-## 3.4 Below and less frequent pages
-Explainer cards provide background and inherited examples, not proof that every example was rerun for this version. Custom source/code editors support experiments; changed code is a different implementation and needs new evidence. Use synthetic samples before saving it.
+| Route | Page | Primary entry | Typical first action |
+|---|---|---|---|
+| \`#/home\` | Home · Auto-Decode | Default route; left pinned item | Paste \`Zm9v\` and click Decode |
+| \`#/all\` | All Operations | Top bar; home card | Browse by category or search |
+| \`#/op/<opId>\` | Single Operation | Search, sidebar, deep link | Pick direction and parameters first |
+| \`#/recipe\` | Recipe Chain | Left "Recipe" pin; home card | Chain two steps and inspect |
+| \`#/nodes\` | Node Workspace | Direct route; recipe view switch | Wire nodes via named \`outputPorts\` |
+| \`#/gm\` | GM Compliance Workbench | Sidebar / shortcut (alias \`#/gmhub\`) | Check SM self-test and algorithm tabs |
+| \`#/audit\` | Crypto Weakness Audit | Shortcut / GM workbench tab | Paste script/PEM to auto-extract |
+| \`#/gmeval\` | GM Quantitative Eval | GM workbench eval tab / route | Score per GB/T 39786 / GM/T 0115 |
+| \`#/inspect\` | Character Viewer & Triage | Left pinned item | Hex/Unicode/Invisibles/Tab 6 Triage |
+| \`#/codeimg\` | Code Image Gallery | Left pinned item | Filter \`{{CODEIMAGE_COUNT}}\` charts by shape |
+| \`#/quickconv\` | Quick Convert | Left pinned item | Confirm signedness and bit width |
+| \`#/tools\` | Local Tools | Environment panel link | Probe local runtimes and bridge |
+| \`#/plugins\` | Extensions · MCP | Top-bar "Extensions" | Enable official extension or MCP |
+| \`#/about\` | About | Top-bar "About" | Verify version \`{{APP_VERSION}}\` and licences |
 
-The code-image gallery suggests symbol candidates, not a unique cipher variant. Conversion aids distinguish byte/numeric/character views. Analysis and brute-force pages test bounded hypotheses; image, audio and traffic tools need real files. MCP/CLI share algorithm entry points but host file APIs, WASM, bridges, timeout and product transfer remain environment-dependent. TOUR-COLLECTION should explain one representative collection page with numbered annotations.
-` },
-    { id: "reference", title: "4　Per-operation reference: inputs, outputs, parameters and evidence", body: `
-All frozen registered operations follow, including the official dCode extension. Names, directions, fields, defaults and choices come from actual module loading; explainer data comes from the effective Chinese/English aggregation. Missing units, bounds or behavioral details are explicit gaps rather than guesses based on variable names.
+## 3.2 Top: top bar and environment panel
+The top bar holds brand/version (\`{{APP_VERSION}}\`), global search (\`Ctrl / ⌘ + K\`), All Operations, About, Environment (fonts, theme, motion, MCP token), Extensions, Language, Check Update (external release link, not an auto-updater), GitHub, Theme, and the full/minimal UI switch. Licensed branding may override the title/icon without changing algorithms.
 
-Each entry gives purpose/principle, I/O contract, parameter/field tables, workflow explanation, limits, implementation or normative references, examples and review status. Extracted explainers are a reference draft, not a blanket claim of authoritative review. Inputs such as c=..., an image, or (hex ciphertext) remain unexecuted illustrations. Executed examples identify direction, bytes, parameters and the independent oracle. Detailed gaps are both visible and preserved in catalog.json.
+Every reproduction note should record at least five fields: version, \`opId\`, direction, parameters and input representation.
 
-Do not invent a decode direction for a run-only operation. Even two-way operations may normalize case or differ in error handling, charsets and randomized envelopes. Reports and actual binary products are not interchangeable. A hidden main input does not mean that fields, parameters or a dedicated image page consume no data.
-` },
-    { id: "collections", title: "5　Collection tools, subfunction by subfunction", body: `
+## 3.3 Left: pinned items and category tree
+Pinned workbench shortcuts sit above \`CATEGORIES\` in registry order (extension categories appear once enabled). Operations sharing a \`family\` collapse into \`×N\` rows with a segmented family slider inside the workbench—each stop selects a distinct \`opId\`. StegSolve is pinned in file steganography; favourites and collapsed folders aid navigation only.
+
+## 3.4 Center: operation workbench and per-algorithm adaptive inputs
+Desktop viewports place parameters beside I/O; viewports narrower than \`860px\` collapse the sidebar into a drawer and stack panels vertically. Practice decoding \`Zm9v\` → \`foo\` in \`#/op/base64\`, and verify one-way SHA-256 of \`abc\` (` + "`ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad`" + `) without mistaking printable digests for reversible encodings.
+
+For specialized ciphers and puzzles, \`{{APP_VERSION}}\` provides four adaptive input mechanisms:
+- **Clickable symbol keyboards**: \`{{SYMBOL_KEYBOARDS}}\` operations feature unredrawn CC-BY source PNG slices and native Unicode \`glyphText\` palettes paired with segmented variant sliders (\`control: "segmented"\`) that automatically disable unsupported symbols per variant.
+- **Interactive visual puzzle editors**: \`{{GAME_EDITORS}}\` visual board/puzzle editors (grid boards, word/region/logic puzzles and feedback history), which together with typed multi-field inputs cover all 44/44 \`cat-game\` operations.
+- **Directional peer multi-input slots**: \`slots\` and \`activeFieldsForDirection\` in \`objectInputContract\` separate encode, decode and run operands cleanly per direction.
+- **Full bilingual MD + LaTeX EDU**: All \`{{TOTAL_OPS}}\` operations include paired Chinese/English Markdown + LaTeX educational cards (KaTeX in \`index.html\`, native MathML with progressive enhancement in \`minimal.html\`).
+
+## 3.5 Dedicated workbenches: GM compliance, weakness audit and inspection
+- **GM Compliance Workbench (\`#/gm\`)**: 7 integrated sections (\`sm\`, \`asym\`, \`cert\`, \`random\`, \`audit\`, \`eval\`, \`docs\`) covering SM2 (including Z/e and 2-party cooperative signing), SM3, SM4 (with round-by-round trace), SM9 (IBE keygen/sign/verify/encrypt/decrypt/KEM/key-exchange), ZUC / ZUC-256 / 128-EEA3 / 128-EIA3, GM/T 0005 15-test RNG sampling, GM/T 0028-2024 software self-test state machine (\`uninitialized → testing → ready / error\` with KAT and SHA-256 module integrity checks), and \`#/gmeval\` (GB/T 39786 / GM/T 0115 scoring). **Honesty boundary**: because scripts and manifest live in the same modifiable directory, this provides software logical self-testing only and makes no claim of commercial/external certification (GM/T 0028 level or GM/T 0039 testing). Online OCSP/CRL checks require explicit Fail-Closed consent.
+- **Weakness Audit (\`#/audit\`)**: parses challenge scripts, \`key = value\`, JSON or PEM/DER certificates to test RSA attacks, ECC/SM2 nonce reuse / linear nonce / weak \`k\` ranges, and block-cipher mode weaknesses.
+- **Character & Misc Inspector (\`#/inspect\`)**: alongside Hex+ASCII, Unicode per-character, Invisibles, Render All and IDS/Radical views, **Tab 6 (Misc Multi-File Triage)** handles multi-file queues, recursive ZIP triage, flag regex scanning, byte frequency and concatenation checks.
+
+## 3.6 Other utility pages and recommended tour order
+- **Code Image Gallery (\`#/codeimg\`)**: \`{{CODEIMAGE_COUNT}}\` visual cipher charts (including 4 self-made SVGs for Polybius, Tap Code, ADFGX and ADFGVX) to narrow symbol candidates before verifying parameters in an operation.
+- **Quick Convert (\`#/quickconv\`)**: confirm signedness, width and endianness explicitly.
+- **Local Tools (\`#/tools\`)**: runtime probing, command copying and bridge execution remain separate actions.
+
+Recommended tour order: Top bar & search → high-frequency Base/Text/Hash → workbench parameters & adaptive inputs → recipes/nodes & CSV batch → dedicated workbenches (\`#/gm\`, \`#/audit\`, \`#/inspect\`).
+`
+    },
+    {
+      id: "reference",
+      title: "4　Per-operation reference: I/O, parameters, families and evidence",
+      body: `
+## 4.1 Contract sources, explicit gaps and directionality
+Paired bilingual entries follow at the end of the book; the full live registry holds \`{{TOTAL_OPS}}\` operations (\`{{MAIN_OPS}}\` built-in + \`{{ADDON_OPS}}\` official extension, 1,000+ operations total). Names, directions, \`params\`, \`fields\`, \`outputPorts\`, defaults and options reflect live module loading. Missing units, bounds or edge behaviors are recorded as explicit gaps rather than guessed from identifier names.
+
+Never invent a decode direction for a \`run\`-only operation, and note that two-way operations can normalize case, drop invalid characters, or apply randomized envelopes. File operations distinguish human-readable text reports from binary products.
+
+## 4.2 Post-Quantum Cryptography (PQC)
+The \`postQuantum\`, \`lattice\` and \`asym\` categories provide modern standardized and research PQC primitives:
+- **Standard KEMs and signatures**: ML-KEM (FIPS 203), ML-DSA and HashML-DSA pre-hash mode (FIPS 204: \`none\`, \`SHA-256\`, \`SHA-512\`, \`SHAKE128\`, \`SHAKE256\`), SLH-DSA and HashSLH-DSA (FIPS 205), and Falcon-512/1024 public-key parsing and verification.
+- **Hybrid, lattice and hash-based schemes**: TLS 1.3 Hybrid KEM (RFC 10024), X-Wing hybrid KEM, FrodoKEM-640/976/1344-SHAKE (ISO/IEC 18033-2), stateful XMSS/LMS signatures (RFC 8554 / SP 800-208), NTRU and HQC.
+- **Key formats**: RFC 9935 / RFC 9881 SPKI and PKCS#8 PEM/DER conversion for ML-KEM and ML-DSA plus PQC blob parsing.
+
+## 4.3 Zero-Knowledge Proofs (ZK) and Elliptic Curves (ECC)
+- **Zero-Knowledge Proofs (\`zeroKnowledge\`)**: Schnorr knowledge proofs (\`schnorrProof\` / \`schnorrProofVerify\`), RFC 9497 batched DLEQ proofs (\`dleqProof\` / \`dleqProofVerify\`), CDS94 Sigma AND/OR composition (\`sigmaComposeProof\` / \`sigmaComposeVerify\`) and Bulletproofs inner-product range proofs (\`bulletproofRangeProve\` / \`bulletproofRangeVerify\`).
+- **Elliptic Curves (ECC)**: **150/150 authoritative ECC curves** across named, extended, historical and research catalogs (including MIRACL Core parameter tables), with OID/name reverse lookup, SEC 1 point compression (\`eccPointCompress\`), small-subgroup/invalid-curve attacks (\`eccSubgroupAttack\`) and ECDSA/SM2 weakness diagnostics (\`eccWeaknessAudit\`).
+
+## 4.4 Classical ciphers and Cold-War mechanical machines
+Classical support spans paper ciphers through Cold-War rotor and pin-wheel machines:
+- **Mechanical & rotor ciphers**: Enigma (3/4-rotor presets), Purple, Fialka (Фиалка М-125), KL-7 (TSEC/KL-7), NEMA, SG-41, Hebern, CX-52, M-209, M-138-A, Lorenz, Typex and SIGABA.
+- **Modern hand ciphers**: LC4, Gromark, Mirdek, Diana, CipherSaber and VIC.
+- **Clickable symbol inputs**: \`{{SYMBOL_KEYBOARDS}}\` symbol and classical operations provide clickable original-image / Unicode keyboards with variant sliders to avoid manual transcription errors.
+
+## 4.5 Guide to paired entry sheets
+The appendix lists paired \`zh\`/\`en\` reference entries sorted by \`opId\`. Each entry separates implementation source, standards references, parameter conventions and verification status: unexecuted placeholders are explicitly marked, while executed examples document exact input bytes, direction and parameters.
+`
+    },
+    {
+      id: "collections",
+      title: "5　Collection tools, subfunction by subfunction",
+      body: `
 ## 5.1 StegSolve: inspect first, extract second
-Open an actual image. Transform selection and frame browsing are separate axes: bit planes inspect pixel bits; frames inspect composited animation images. The current core supplies the 42-transform list below. Original, inversion, eight A/R/G/B planes each, full channels, random palettes and grayscale-bit views are not 42 decryption algorithms. Random coloring highlights repeated values; it neither improves cryptographic randomness nor proves an embedded payload.
+Load an actual image file (PNG, APNG, GIF, JPEG, BMP, WebP, etc.). StegSolve organizes analysis along four axes:
+1. **42 channel and bit-plane transforms (\`CHANNELS\`)**: Original, Inversion, eight A/R/G/B planes each, full channels, random color maps and gray-bit views. These are visual inspection transforms, not decryption algorithms; random color palettes highlight equal values rather than proving hidden payloads.
+2. **APNG & GIF frame browser**: decodes composited animation frames for both GIF and APNG, supports stepping prev/next, frame gallery overview and exporting the current frame as PNG. First-frame 42-channel results do not automatically apply to later frames.
+3. **Data Extract & magic carving**: selects R/G/B/A bits, row/column scan order, channel permutation and MSB-first/LSB-first assembly. Preview is capped at 64 KiB; use Save Bin for complete extracted bytes. Built-in **magic-byte carving** scans extracted streams for embedded \`ZIP\`, \`PNG\`, \`JPEG\`, \`GIF\`, \`7Z\`, \`GZIP\`, \`RAR\`, \`PDF\`, \`ELF\`, \`WAV\` and \`SQLite\` signatures.
+4. **Image Combiner, Stereogram, File Format & Batch Export**: combines two images via XOR/OR/AND, arithmetic, light/dark or horizontal/vertical interlace (pixel math differs from file-byte XOR); Stereogram shifts \`0\` to \`width - 1\` pixels; File Format inspects PNG/GIF/JPEG/BMP structure and trailing bytes; Batch Export packages ZIPs under a 256 MiB budget.
 
-Data extraction selects R/G/B/A bits, row/column scanning, channel permutation and MSB-first/LSB-first assembly. bit0 is the least-significant bit; choosing a plane and assembling selected bits into bytes are different orders. Start with LSB B0, then change one setting according to evidence. The preview is limited to the first64 KiB; Save Bin preserves the complete extracted bytes, whereas Save Text stores a formatted preview. The synthetic eight-pixel example below extracts 0x41 (A) using B0, MSB and row order; it is not a real challenge.
+## 5.2 Auto-decode, exhaustive search and weakness audit
+Heuristic fingerprints narrow candidates without proving uniqueness. Weakness Audit (\`#/audit\`) inspects multi-group RSA parameters, ECC/SM2 \`(r, s, z)\` signature pairs and block-mode samples, reporting explicit mathematical grounds and linking directly to relevant operations.
 
-Frame Browser moves between composited source frames and saves the current frame as PNG. The 42 channel thumbnails use the first frame; the frame gallery is a separate collection. Do not generalize a first-frame observation to all frames. Thumbnails select the corresponding view; test zoom/close/return behavior on the target device.
+## 5.3 Recipes, node graphs and CSV batches
+- **Recipes & node graphs (\`#/recipe\` / \`#/nodes\`)**: inspect intermediates step by step, and wire \`bytes\`, \`text\`, \`json\` or \`status\` \`outputPorts\` explicitly in node graphs so report text never corrupts binary streams.
+- **CSV batches (\`{{BATCH_OPS}}\` operations)**: validate parameters on a single sample before importing a CSV queue; reconcile per-row failures/cancellations and artifact ownership before declaring completion.
 
-Image Combiner accepts a second image and offers XOR/OR/AND, arithmetic, per-channel light/dark selection and horizontal/vertical interlace. Unequal dimensions are padded with zero to the maximum dimensions; interlace expands the canvas. Arithmetic truncation and per-channel behavior follow the actual implementation. Pixel XOR is not file-byte XOR. CryptoHack's Lemur XOR explicitly requires decoded RGB-pixel XOR and is a suitable real-source demonstration; attachment download and annotated solution remain on the asset list.
+## 5.4 Gallery, inspector triage, quick convert and local tools
+- **Code Image Gallery (\`#/codeimg\`)**: \`{{CODEIMAGE_COUNT}}\` reference charts with category filtering and zoom to narrow candidates before verifying in an operation.
+- **Inspector & Misc Triage (\`#/inspect\`)**: five single-input inspection tabs plus **Tab 6 (Misc Multi-File Triage)** for batch file queues, recursive ZIP unpacking, flag regex scanning, frequency and concatenation checks.
+- **Quick Convert (\`#/quickconv\`) & Local Tools (\`#/tools\`)**: specify signedness and bit width explicitly; treat probing, command copying and bridge execution as separate actions.
+`
+    },
+    {
+      id: "afterword",
+      title: "6　Afterword: versions, sources, licences and open work",
+      body: `
+## 6.1 What this version is
+This manual documents runtime version \`{{APP_VERSION}}\` (from \`src/core/version.js\`). Build-time verified live metrics:
+- Loaded operations: \`{{TOTAL_OPS}}\` total (\`{{MAIN_OPS}}\` built-in + \`{{ADDON_OPS}}\` official extension).
+- Visual references & adaptive inputs: \`{{CODEIMAGE_COUNT}}\` code-image charts, \`{{SYMBOL_KEYBOARDS}}\` symbol keyboard ops and \`{{GAME_EDITORS}}\` visual board/puzzle editors (covering 44/44 \`cat-game\` operations alongside typed fields).
+- Batch & offline assets: \`{{BATCH_OPS}}\` CSV batch operations; \`sw-assets.js\` precaches \`{{SW_ASSETS_COUNT}}\` entries (REV \`{{SW_REV}}\`).
 
-Stereogram offset is measured in pixels, from zero to width minus one. Output XORs the image with a horizontally shifted image; it is not universal 3D reconstruction. Step through offsets and save a useful result. File Format generates structure/trailing-data reports for the supported image formats. An absent report item is not proof of absent steganography.
+This is an evidence-labelled reference edition, **not** an independent cryptographic audit certificate and **not** a claim of commercial certification or GM/T 0028 / GM/T 0039 institutional testing.
 
-Batch export packages animation frames, 42 first-frame transforms and a manifest under a 256 MiB budget. Browser compression availability changes size. Test a small file first; an error or cancellation is not a complete export. Keep the original file rather than a screenshot of its bits.
+## 6.2 Where the facts come from
+- Operation names, directions, parameters and output ports come from live registry loading (\`src/core/registry.js\`, \`src/core/registerAll.js\`) and the official extension (\`addons/dcode-extras-2026-10/index.js\`).
+- Launcher, routing and dual-UI behaviour come from the package launchers, \`GenericStart.py\`, \`src/main.js\` and \`src/ui-minimal/app.js\`.
+- Gallery, keyboard, puzzle, batch and Service Worker counts are collected dynamically at build time by \`tools/build_manual.mjs\` instead of hardcoding stale figures.
 
-## 5.2 One-shot and exhaustive analysis
-Detection, bounded candidate transforms, layered search, scoring and target filtering answer different questions. A fingerprint is not a mathematical proof and readability is not uniqueness. A generic key pool does not imply automatic attacks against every asymmetric tool. Hold input, pool, depth and strength constant when comparing results; record budget exceptions.
+## 6.3 Licences and acknowledgements
+- The repository root \`LICENSE\` is Apache License 2.0.
+- The native launcher subproject is distributed separately under GPL-2.0-only, with Mongoose 7.23 under its GPLv2 option (see \`原生启动器/COPYING\`, \`原生启动器/LICENSE.mongoose\` and \`原生启动器/THIRD_PARTY_NOTICES.md\`).
+- MIRACL Core curve parameters are used under Apache-2.0 (see \`public/licenses/miracl-curve-parameters.txt\`).
+- Original symbol-keyboard source images retain CC-BY attribution unchanged; the Tianheng full Unicode font is referenced under its non-commercial notice (\`src/ui/fonts.css\`).
+- Full permissive dependency notices, reference projects and author credit (EternalBlaze) are displayed on \`#/about\`.
 
-## 5.3 Recipes, batches and products
-Check recipe intermediates and export configuration for reproduction. A batch repeats work across inputs: validate one sample, then account for each failure/cancellation and product identity. Reports, rendered images and downloaded files are separate types. A valid ZIP does not prove the contents belong to the intended input.
+## 6.4 Open items and honesty boundaries
+- **Real-device media**: live desktop recordings (Windows, macOS Apple Silicon/Intel, Linux), mobile PWA offline-reload captures and HarmonyOS device verification depend on physical release acceptance rather than repository presence alone.
+- **Extensions and updates**: the official extension (\`{{ADDON_OPS}}\` ops) remains Beta; top-bar "Check Update" opens an external release link rather than an in-app updater.
+- **Signing and compliance**: launcher code signing/notarization depends on the actual distribution package; GM/T 0028 checks in \`#/gm\` are software-level self-tests and SHA-256 integrity checks only.
 
-## 5.4 Gallery, file analysis, conversions and local tools
-The code-image gallery narrows symbol candidates; verify the variant in an operation. File analysis begins with format/structure and then metadata, trailing data and targeted actions; encrypted-traffic summaries do not decrypt TLS. Numeric aids require explicit signedness and width. Environment probing, copying an install command and user-triggered installation are different actions; a displayed command without a bridge is not an installed package.
-
-These pages depend on host/UI behavior. Core function examples support the documented small cases; they do not replace device testing of file pickers, clipboard access, runtime integration or mobile layouts.
-` },
-    { id: "afterword", title: "6　Afterword: versions, sources, revisions and open work", body: `
-This is an evidence-labelled reference edition, not a certificate that every operation has received an independent cryptographic audit. Structural/parameter coverage, additional editorial review, executed examples, challenge-source verification and human asset review are separate measures. The generator records input hashes, a content snapshot and output sizes and rejects inputs changing during a build. Regeneration requires reviewing changes rather than carrying old pass counts into a new version.
-
-Normative standards and implementation sources have different roles. RFC/NIST documents define protocols; source files describe this tool's actual parameter conventions. A link is not proof of a full standards review. No code copied from explainers or challenge attachments is executed during generation. Preserve platform/author attribution; challenge-attachment and screenshot rights require human confirmation.
-
-The historical Rabbit sample and BUUCTF leads remain in editing sources for traceability, not as automatic current-version validation. Rabbit now exposes additional mode/encoding parameters; use the live tables. Safe math rendering preserves readable formula source when conversion fails. With JavaScript disabled, body text and the directory remain available and browser Find still works.
-
-Revision order: freeze the inventory, review parameter units/checks/preconditions, add independent vectors, capture genuine demonstrations, obtain non-author review, and verify the actual distribution package. Humor may explain a cipher; it cannot prove one.
-` }
+## 6.5 Revision discipline and offline guarantees
+Whenever source modules change, regenerate this manual to refresh live counts and verify paired entries rather than carrying stale pass counts forward. The generated HTML embeds full \`zh\` and \`en\` text, tables of contents and local CSS with zero external CDNs, zero remote fonts and zero runtime fetches; even with JavaScript disabled over \`file://\`, all prose, tables and formula text remain readable and searchable via browser Find.
+`
+    }
   ]
 };
 
 export const opNotes = {
   base64: {
-    zh: "Base64把每3字节分成4个6-bit索引；尾部padding不是加密。对任意文件应走字节输入，不能先用UTF-8解码再假定可无损编码。默认字母表由表中dict给出；URL-safe和自定义字母表都要与接收端一致。strictMode与移除非法字符是不同策略，容错会掩盖输入损坏。偏移展示是分析报告，不能当作原始Base64密文继续串联。",
+    zh: "Base64 把每 3 字节分成 4 个 6-bit 索引；尾部 padding 不是加密。对任意文件应走字节输入，不能先用 UTF-8 解码再假定可无损编码。默认字母表由表中 dict 给出；URL-safe 和自定义字母表都要与接收端一致。strictMode 与移除非法字符是不同策略，容错会掩盖输入损坏。偏移展示是分析报告，不能当作原始 Base64 密文继续串联。",
     en: "Base64 groups three bytes into four six-bit indices; padding is not encryption. Use byte input for arbitrary files rather than a potentially lossy UTF-8 conversion. The table gives the actual default alphabet. Match URL-safe/custom alphabets with the receiver. Strict rejection differs from dropping non-alphabet characters, which can hide corruption. Offset display is an analysis report, not interchangeable ciphertext.",
-    source: "src/core/base.js", standards: ["https://www.rfc-editor.org/rfc/rfc4648#section-4"] },
-  base16: { zh: "每字节两位hex；大小写影响展示，不改变数值。decode分隔符决定如何清理文本，Auto不是严格的取证保真策略。bytesPerLine单位为字节/行，0不换行；文本显示的空格和0x前缀不属于解码后的文件。", en: "Two hex digits represent one byte. Case affects display, not value. Decode delimiters control cleanup; Auto is not strict forensic preservation. bytesPerLine counts bytes per line and zero disables wrapping. Spaces and 0x prefixes in the display are not output file bytes.", source: "src/core/base.js", standards: ["https://www.rfc-editor.org/rfc/rfc4648#section-8"] },
-  url: { zh: "百分号编码作用于字节；standard采用encodeURIComponent的保留字符行为，不能笼统称所有字符都严格按RFC3986编码。full额外编码!*'()；plus把空格表示为+。表单与普通URI的+语义不同，解码模式必须随题面确认。", en: "Percent encoding operates on bytes. standard follows encodeURIComponent, not a claim that every character is encoded identically to a strict RFC3986 component. full also encodes !*'(); plus represents spaces with +. A plus sign has different meaning in form data and a generic URI component, so choose the matching mode.", source: "src/core/text.js", standards: ["https://www.rfc-editor.org/rfc/rfc3986#section-2.1"] },
-  md5: { zh: "输出128-bit摘要，32个hex字符，不是可解密的密文。查表只对已知候选集合有效，找回一个相同摘要的输入也不证明唯一原文。MD5已不适合抗碰撞用途；本工具保留用于兼容与教学。", en: "The result is a128-bit digest, represented by32 hex characters, not decryptable ciphertext. Dictionary recovery tests candidates rather than proving a unique original. MD5 is unsuitable for collision-resistant security and is retained for compatibility/education.", source: "src/core/hash.js", standards: ["https://www.rfc-editor.org/rfc/rfc1321", "https://www.rfc-editor.org/rfc/rfc6151"] },
-  sha1: { zh: "默认80轮对应常规SHA-1；减少轮数是分析实验，不再是标准SHA-1。摘要160bit；与文本换行、编码和文件字节有关。SHA-1碰撞安全性已失效，不能用于新签名安全设计。", en: "The default80 rounds implement conventional SHA-1; reduced rounds are an experiment, not standard SHA-1. Its digest is160bits. Encoding, newlines and file bytes matter. SHA-1 no longer provides collision resistance suitable for new signature designs.", source: "src/core/hash.js", standards: ["https://csrc.nist.gov/pubs/fips/180-4/upd1/final"] },
-  sha256: { zh: "single是SHA-256；all切换为多摘要报告，不是256bit原始digest。includeNames控制报告名称。核验时输入必须是同一字节串，UTF-8的abc与hex文本616263不是同一个输入。", en: "single computes SHA-256; all produces a multi-hash report rather than one256-bit digest. includeNames controls report labels. UTF-8 abc and the literal hex text616263 are different messages unless the latter is explicitly decoded first.", source: "src/core/hash.js", standards: ["https://csrc.nist.gov/pubs/fips/180-4/upd1/final"] },
-  hmac: { zh: "HMAC需要同一密钥、摘要算法和消息字节。它提供共享密钥的消息认证，不是公开签名，持有同一密钥者都能生成。key字段是本实现接受的文本口径，不能只凭看起来像hex就当二进制key；详情核hash.js。", en: "HMAC verification requires the same key, hash and message bytes. It is shared-key message authentication, not a public signature: every holder of the key can produce tags. Follow this implementation's text-key convention rather than treating a hex-looking string as raw key bytes automatically.", source: "src/core/hash.js", standards: ["https://www.rfc-editor.org/rfc/rfc2104"] },
-  caesar: { zh: "standard固定位移，progInc/progDec按位置改变位移；alpha与33–126可打印ASCII环不是同一字母表。shift是环上的位置数，没有字节长度单位。不要把可读输出当唯一密钥证据。", en: "standard uses a fixed shift; progInc/progDec change it by position. The alphabetic ring differs from the printable ASCII33–126 ring. shift counts positions, not bytes. Readable output alone does not establish a unique key.", source: "src/core/fancy.js", standards: [] },
-  rot13: { zh: "仅拉丁字母做13位轮转，应用两次还原；它不是保密加密。大小写和非字母透传按实现处理，不能把Unicode每个字形都当26字母环。", en: "Latin letters rotate by13 positions; applying the transform twice reverses it. This is not confidentiality protection and does not place every Unicode glyph on a26-letter ring.", source: "src/core/fancy.js", standards: [] },
-  rabbit: { zh: "先选rabbitMode，再选该模式有效参数。classic的32位hex是16字节原始key，其他字符串走口令封装；空IV与8字节全零IV不是同一条件。cc模式由keyEnc/ivEnc解释字节，endianness与变体必须匹配对端。旧样章不含新增口径，不能直接当全参数说明。随机盐封装的正确性要核互通，不能要求每次密文相同。", en: "Select rabbitMode before interpreting mode-specific parameters. classic treats32 hex digits as a16-byte raw key and other strings as passphrases. An absent IV differs from an all-zero8-byte IV. cc decodes key/IV using their explicit encodings and requires matching byte order. The historical sample predates these controls. Randomly salted envelopes need interoperability checks rather than identical ciphertext on every run.", source: "src/core/streamcipher.js", standards: ["https://www.rfc-editor.org/rfc/rfc4503"] },
-  pngChunkList: { zh: "先列块后导出。exportRaw默认false，selectedChunks空串表示不选块；0,3,IDAT混合索引与类型要按报告核对。产物中的原块包括长度/类型/CRC，不是单纯把IDAT拼起来就叫PNG。无PLTE时不应声称有调色板索引。", en: "List chunks before exporting. exportRaw defaults false; an empty selectedChunks selects nothing. Check mixed index/type selections such as0,3,IDAT against the report. A raw chunk includes length/type/CRC and is not a standalone PNG. An absent PLTE does not imply palette indices exist.", source: "src/core/stegoImage2.js", standards: ["https://www.w3.org/TR/png-3/"] },
-  gifFrames: { zh: "maxFrames单位为帧，0要求全部，最大4096仍受像素/ZIP预算约束。首个文件是ZIP，随后可带前8帧PNG用于内联预览；未预览的帧仍应在成功导出的ZIP中核查。图像合成考虑帧处置，不能只把局部矩形当完整帧。", en: "maxFrames counts frames: zero requests all, with a4096-frame ceiling and separate pixel/ZIP budgets. The first product is the ZIP; up to eight PNG previews may follow. Validate additional frames inside the completed ZIP. Disposal/compositing matters; a local update rectangle is not necessarily a complete animation frame.", source: "src/core/stegoImage2.js", standards: ["https://www.w3.org/Graphics/GIF/spec-gif89a.txt"] },
-  rsaSmallE: { zh: "输入c是整数。小e本身不是漏洞：精确整根需要m^e未跨模数，或实现允许的有限k*n+c搜索命中整幂。n留空仅适用于精确c=m^e情形。此处是无填充数学攻击前提，不据此宣称可破坏正确使用OAEP的RSA。", en: "The input c is an integer. A small public exponent alone is not a vulnerability: exact-root recovery needs an unreduced m^e, or a supported bounded search over k*n+c that finds an exact power. Omitting n only covers c=m^e. These are unpadded mathematical preconditions, not a break of correctly used RSA-OAEP.", source: "src/core/rsatool.js", standards: ["https://www.rfc-editor.org/rfc/rfc8017"] },
-  stegSolve: { zh: "这是专页入口；注册表run只承接界面行为，不是把图像文件放进一个无参run就等于全套分析。各子功能的扫描/bit顺序、图像合并、帧与产物见第5章。", en: "This is a dedicated-page entry point. A run-only registry wrapper is not the complete image workflow; chapter5 documents scan/bit ordering, combination, frames and products.", source: "src/core/stegoOpWrappers.js", standards: [] },
-  "dcode-extras-2026-10/math-factorial": { zh: "n字段为空时取主输入；接受非负整数，0!=1。输出位数与内存预算相关，超限要明确拒绝，不能把前若干位冒充完整阶乘。小数或负数不在该运算定义域；大结果可能通过文本文件交付。", en: "An empty n field falls back to the main input. The domain is nonnegative integers and0!=1. Large outputs are governed by digit/memory budgets and may be delivered as a text file. Rejection must not be replaced by a silently truncated factorial; fractional and negative arguments are outside this operation's domain.", source: "addons/dcode-extras-2026-10/ops/mathfun.js", standards: [] }
+    source: "src/core/base.js", standards: ["https://www.rfc-editor.org/rfc/rfc4648#section-4"]
+  },
+  base16: {
+    zh: "每字节两位 hex；大小写影响展示，不改变数值。decode 分隔符决定如何清理文本，Auto 不是严格的取证保真策略。bytesPerLine 单位为字节/行，0 不换行；文本显示的空格和 0x 前缀不属于解码后的文件。",
+    en: "Two hex digits represent one byte. Case affects display, not value. Decode delimiters control cleanup; Auto is not strict forensic preservation. bytesPerLine counts bytes per line and zero disables wrapping. Spaces and 0x prefixes in the display are not output file bytes.",
+    source: "src/core/base.js", standards: ["https://www.rfc-editor.org/rfc/rfc4648#section-8"]
+  },
+  url: {
+    zh: "百分号编码作用于字节；standard 采用 encodeURIComponent 的保留字符行为，不能笼统称所有字符都严格按 RFC3986 编码。full 额外编码 !*'()；plus 把空格表示为 +。表单与普通 URI 的 + 语义不同，解码模式必须随题面确认。",
+    en: "Percent encoding operates on bytes. standard follows encodeURIComponent, not a claim that every character is encoded identically to a strict RFC3986 component. full also encodes !*'(); plus represents spaces with +. A plus sign has different meaning in form data and a generic URI component, so choose the matching mode.",
+    source: "src/core/text.js", standards: ["https://www.rfc-editor.org/rfc/rfc3986#section-2.1"]
+  },
+  md5: {
+    zh: "输出 128-bit 摘要，32 个 hex 字符，不是可解密的密文。查表只对已知候选集合有效，找回一个相同摘要的输入也不证明唯一原文。MD5 已不适合抗碰撞用途；本工具保留用于兼容与教学。",
+    en: "The result is a 128-bit digest, represented by 32 hex characters, not decryptable ciphertext. Dictionary recovery tests candidates rather than proving a unique original. MD5 is unsuitable for collision-resistant security and is retained for compatibility/education.",
+    source: "src/core/hash.js", standards: ["https://www.rfc-editor.org/rfc/rfc1321", "https://www.rfc-editor.org/rfc/rfc6151"]
+  },
+  sha1: {
+    zh: "默认 80 轮对应常规 SHA-1；减少轮数是分析实验，不再是标准 SHA-1。摘要 160 bit；与文本换行、编码和文件字节有关。SHA-1 碰撞安全性已失效，不能用于新签名安全设计。",
+    en: "The default 80 rounds implement conventional SHA-1; reduced rounds are an experiment, not standard SHA-1. Its digest is 160 bits. Encoding, newlines and file bytes matter. SHA-1 no longer provides collision resistance suitable for new signature designs.",
+    source: "src/core/hash.js", standards: ["https://csrc.nist.gov/pubs/fips/180-4/upd1/final"]
+  },
+  sha256: {
+    zh: "single 是 SHA-256；all 切换为多摘要报告，不是 256-bit 原始 digest。includeNames 控制报告名称。核验时输入必须是同一字节串，UTF-8 的 abc 与 hex 文本 616263 不是同一个输入。",
+    en: "single computes SHA-256; all produces a multi-hash report rather than one 256-bit digest. includeNames controls report labels. UTF-8 abc and the literal hex text 616263 are different messages unless the latter is explicitly decoded first.",
+    source: "src/core/hash.js", standards: ["https://csrc.nist.gov/pubs/fips/180-4/upd1/final"]
+  },
+  hmac: {
+    zh: "HMAC 需要同一密钥、摘要算法和消息字节。它提供共享密钥的消息认证，不是公开签名，持有同一密钥者都能生成。key 字段是本实现接受的文本口径，不能只凭看起来像 hex 就当二进制 key；详情核 hash.js。",
+    en: "HMAC verification requires the same key, hash and message bytes. It is shared-key message authentication, not a public signature: every holder of the key can produce tags. Follow this implementation's text-key convention rather than treating a hex-looking string as raw key bytes automatically.",
+    source: "src/core/hash.js", standards: ["https://www.rfc-editor.org/rfc/rfc2104"]
+  },
+  caesar: {
+    zh: "standard 固定位移，progInc/progDec 按位置改变位移；alpha 与 33–126 可打印 ASCII 环不是同一字母表。shift 是环上的位置数，没有字节长度单位。不要把可读输出当唯一密钥证据。",
+    en: "standard uses a fixed shift; progInc/progDec change it by position. The alphabetic ring differs from the printable ASCII 33–126 ring. shift counts positions, not bytes. Readable output alone does not establish a unique key.",
+    source: "src/core/fancy.js", standards: []
+  },
+  rot13: {
+    zh: "仅拉丁字母做 13 位轮转，应用两次还原；它不是保密加密。大小写和非字母透传按实现处理，不能把 Unicode 每个字形都当 26 字母环。",
+    en: "Latin letters rotate by 13 positions; applying the transform twice reverses it. This is not confidentiality protection and does not place every Unicode glyph on a 26-letter ring.",
+    source: "src/core/fancy.js", standards: []
+  },
+  rabbit: {
+    zh: "先选 rabbitMode，再选该模式有效参数。classic 的 32 位 hex 是 16 字节原始 key，其他字符串走口令封装；空 IV 与 8 字节全零 IV 不是同一条件。cc 模式由 keyEnc/ivEnc 解释字节，endianness 与变体必须匹配对端。随机盐封装的正确性要核互通，不能要求每次密文相同。",
+    en: "Select rabbitMode before interpreting mode-specific parameters. classic treats 32 hex digits as a 16-byte raw key and other strings as passphrases. An absent IV differs from an all-zero 8-byte IV. cc decodes key/IV using their explicit encodings and requires matching byte order. Randomly salted envelopes need interoperability checks rather than identical ciphertext on every run.",
+    source: "src/core/streamcipher.js", standards: ["https://www.rfc-editor.org/rfc/rfc4503"]
+  },
+  pngChunkList: {
+    zh: "先列块后导出。exportRaw 默认 false，selectedChunks 空串表示不选块；0,3,IDAT 混合索引与类型要按报告核对。产物中的原块包括长度/类型/CRC，不是单纯把 IDAT 拼起来就叫 PNG。无 PLTE 时不应声称有调色板索引。",
+    en: "List chunks before exporting. exportRaw defaults false; an empty selectedChunks selects nothing. Check mixed index/type selections such as 0,3,IDAT against the report. A raw chunk includes length/type/CRC and is not a standalone PNG. An absent PLTE does not imply palette indices exist.",
+    source: "src/core/stegoImage2.js", standards: ["https://www.w3.org/TR/png-3/"]
+  },
+  gifFrames: {
+    zh: "maxFrames 单位为帧，0 要求全部，最大 4096 仍受像素/ZIP 预算约束。首个文件是 ZIP，随后可带前 8 帧 PNG 用于内联预览；未预览的帧仍应在成功导出的 ZIP 中核查。图像合成考虑帧处置，不能只把局部矩形当完整帧。",
+    en: "maxFrames counts frames: zero requests all, with a 4096-frame ceiling and separate pixel/ZIP budgets. The first product is the ZIP; up to eight PNG previews may follow. Validate additional frames inside the completed ZIP. Disposal/compositing matters; a local update rectangle is not necessarily a complete animation frame.",
+    source: "src/core/stegoImage2.js", standards: ["https://www.w3.org/Graphics/GIF/spec-gif89a.txt"]
+  },
+  rsaSmallE: {
+    zh: "输入 c 是整数。小 e 本身不是漏洞：精确整根需要 m^e 未跨模数，或实现允许的有限 k*n+c 搜索命中整幂。n 留空仅适用于精确 c=m^e 情形。此处是无填充数学攻击前提，不据此宣称可破坏正确使用 OAEP 的 RSA。",
+    en: "The input c is an integer. A small public exponent alone is not a vulnerability: exact-root recovery needs an unreduced m^e, or a supported bounded search over k*n+c that finds an exact power. Omitting n only covers c=m^e. These are unpadded mathematical preconditions, not a break of correctly used RSA-OAEP.",
+    source: "src/core/rsatool.js", standards: ["https://www.rfc-editor.org/rfc/rfc8017"]
+  },
+  stegSolve: {
+    zh: "这是专页入口；注册表 run 只承接界面行为，不是把图像文件放进一个无参 run 就等于全套分析。各子功能的扫描/bit 顺序、图像合并、帧与产物见第 5 章。",
+    en: "This is a dedicated-page entry point. A run-only registry wrapper is not the complete image workflow; chapter 5 documents scan/bit ordering, combination, frames and products.",
+    source: "src/core/stegoOpWrappers.js", standards: []
+  },
+  "dcode-extras-2026-10/math-factorial": {
+    zh: "n 字段为空时取主输入；接受非负整数，0!=1。输出位数与内存预算相关，超限要明确拒绝，不能把前若干位冒充完整阶乘。小数或负数不在该运算定义域；大结果可能通过文本文件交付。",
+    en: "An empty n field falls back to the main input. The domain is nonnegative integers and 0!=1. Large outputs are governed by digit/memory budgets and may be delivered as a text file. Rejection must not be replaced by a silently truncated factorial; fractional and negative arguments are outside this operation's domain.",
+    source: "addons/dcode-extras-2026-10/ops/mathfun.js", standards: []
+  }
 };
 
 // Explicit units/semantics are based on the cited implementation; absent items remain individually tracked gaps.
 export const parameterNotes = {
-  "base16.bytesPerLine": ["字节/行；0不换行", "bytes/line;0 disables wrapping"],
-  "sha1.rounds": ["轮；标准80，缩减轮为实验", "rounds;80 is standard, reduced rounds are experimental"],
-  "url.mode": ["枚举；standard/full/plus语义见正文", "enum;standard/full/plus semantics are explained above"],
-  "caesar.shift": ["字母表位置数；实现按环处理", "alphabet positions;handled modulo the selected ring"],
-  "gifFrames.maxFrames": ["帧；0=全部，最大4096，另受产物预算", "frames;0=all,up to4096,also product-budget limited"],
-  "pngChunkList.selectedChunks": ["块索引/类型的逗号列表；空=不导出", "comma-separated chunk indices/types;empty=no export"],
-  "pngChunkList.exportRaw": ["布尔开关；开启后仍按selectedChunks选择", "boolean;selection still follows selectedChunks"],
-  "rsaSmallE.e": ["整数指数，无量纲；默认3", "dimensionless integer exponent;default3"],
-  "rsaSmallE.n": ["整数模数；空仅适用于精确整根条件", "integer modulus;empty only for the exact-root condition"],
-  "dcode-extras-2026-10/math-factorial.n": ["非负整数，无量纲；空取主输入", "dimensionless nonnegative integer;empty uses main input"]
+  "base16.bytesPerLine": ["字节/行；0 不换行", "bytes/line; 0 disables wrapping"],
+  "sha1.rounds": ["轮；标准 80，缩减轮为实验", "rounds; 80 is standard, reduced rounds are experimental"],
+  "url.mode": ["枚举；standard/full/plus 语义见正文", "enum; standard/full/plus semantics are explained above"],
+  "caesar.shift": ["字母表位置数；实现按环处理", "alphabet positions; handled modulo the selected ring"],
+  "gifFrames.maxFrames": ["帧；0=全部，最大 4096，另受产物预算", "frames; 0=all, up to 4096, also product-budget limited"],
+  "pngChunkList.selectedChunks": ["块索引/类型的逗号列表；空=不导出", "comma-separated chunk indices/types; empty=no export"],
+  "pngChunkList.exportRaw": ["布尔开关；开启后仍按 selectedChunks 选择", "boolean; selection still follows selectedChunks"],
+  "rsaSmallE.e": ["整数指数，无量纲；默认 3", "dimensionless integer exponent; default 3"],
+  "rsaSmallE.n": ["整数模数；空仅适用于精确整根条件", "integer modulus; empty only for the exact-root condition"],
+  "dcode-extras-2026-10/math-factorial.n": ["非负整数，无量纲；空取主输入", "dimensionless nonnegative integer; empty uses main input"]
 };
 
 export const verifiedSources = [
-  { title: "CryptoHack — Hex", url: "https://cryptohack.org/challenges/general/", challenge: "Hex", op: "base16", status: "official-page-read", shot: "真题输入hex→字节/文本；保留题名与来源，标明非普通hex文本哈希" },
-  { title: "CryptoHack — Base64", url: "https://cryptohack.org/challenges/general/", challenge: "Base64", op: "base16 / base64", status: "official-page-read", shot: "原题hex先解释为字节→Base64编码，两步与中间字节圈注" },
-  { title: "CryptoHack — XOR Starter", url: "https://cryptohack.org/challenges/general/", challenge: "XOR Starter", op: "xor", status: "official-page-read", shot: "label逐字节异或13；确认字段接受的key编码，拍参数与输出" },
-  { title: "CryptoHack — Lemur XOR", url: "https://cryptohack.org/challenges/general/", challenge: "Lemur XOR", op: "stegSolve", status: "official-page-read-attachments-not-downloaded", shot: "下载两张原PNG，StegSolve图像合并XOR，圈注RGB像素运算与输出；人工补解析" },
-  { title: "CryptoHack — Modular Exponentiation", url: "https://cryptohack.org/challenges/rsa/", challenge: "Modular Exponentiation", op: "待核当前模幂opId", status: "official-page-read", shot: "101^17 mod22663；核工具真实参数再录入，不用裸RSA签名类代替模幂" }
+  { title: "CryptoHack — Hex", url: "https://cryptohack.org/challenges/general/", challenge: "Hex", op: "base16", status: "official-page-read", shot: "真题输入 hex→字节/文本；保留题名与来源，标明非普通 hex 文本哈希" },
+  { title: "CryptoHack — Base64", url: "https://cryptohack.org/challenges/general/", challenge: "Base64", op: "base16 / base64", status: "official-page-read", shot: "原题 hex 先解释为字节→Base64 编码，两步与中间字节圈注" },
+  { title: "CryptoHack — XOR Starter", url: "https://cryptohack.org/challenges/general/", challenge: "XOR Starter", op: "xor", status: "official-page-read", shot: "label 逐字节异或 13；确认字段接受的 key 编码，拍参数与输出" },
+  { title: "CryptoHack — Lemur XOR", url: "https://cryptohack.org/challenges/general/", challenge: "Lemur XOR", op: "stegSolve", status: "official-page-read-attachments-not-downloaded", shot: "下载两张原 PNG，StegSolve 图像合并 XOR，圈注 RGB 像素运算与输出；人工补解析" },
+  { title: "CryptoHack — Modular Exponentiation", url: "https://cryptohack.org/challenges/rsa/", challenge: "Modular Exponentiation", op: "rsaModpow", status: "official-page-read", shot: "101^17 mod 22663；核工具真实参数再录入，不用裸 RSA 签名类代替模幂" }
 ];

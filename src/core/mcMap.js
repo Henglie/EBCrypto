@@ -399,6 +399,7 @@ async function mcMapRenderRun(text, p = {}) {
 // ============================================================
 register({
   id: "mcMapRender",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"operation","defaultView":"text","parameter":"inputEnc"}}},
   metadataVersion: 1,
   actionKind: "transform",
   actionVerbs: {"run":"convert"},

@@ -221,15 +221,45 @@ export function makeSolidPng(width, height, rgba) {
   if (!out9.text.includes("data:image/png;base64,") || !decodePngPixels(out9.files[0].bytes)) throw new Error("lsbEmbed 自检⑨失败");
 })();
 
+function lsbEmbedOp(text, p) {
+  const res = lsbEmbedRun(text, p);
+  if (typeof res === "string") {
+    return { status: "error", error: { code: "LSB_EMBED_ERROR", message: res }, text: res };
+  }
+  const pngBytes = res.files[0].bytes;
+  return {
+    status: "ok",
+    text: res.text,
+    files: res.files,
+    bytes: pngBytes,
+    json: { outputName: res.files[0].name, byteLength: pngBytes.length },
+  };
+}
+
 // ============ register ============
 
 register({
   id: "lsbEmbed",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"operation","defaultView":"text","parameter":"inputEnc"}}},
   metadataVersion: 1,
   actionKind: "transform",
   actionVerbs: {"run":"embed"},
   tags: ["domain:steganography","data:image"], cat: "stegoFile", name: "LSB 嵌入（出题）",
   desc: "把载荷文本写进封面图（PNG/BMP）指定位平面的最低有效位，生成隐写图 PNG（通道顺序/位平面/位序与 zstegScan 一一对应，出 misc 题用）",
+  fieldsMode: "slots",
+  fields: [
+    { key: "carrier", label: "封面图像 (PNG/BMP)", accepts: ["bytes", "text"], fileImport: "bytes", required: true },
+    { key: "payload", label: "载荷文本", accepts: ["text"], fileImport: "text", mirrorParam: "payload", required: false, allowEmpty: true },
+  ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "嵌入报告", format: "text", source: "text" },
+      { key: "outputName", label: "产物文件名", format: "text", source: "json", path: ["outputName"], optional: true },
+      { key: "imageBytes", label: "隐写 PNG 字节", format: "bytes", source: "bytes", optional: true },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
   params: [
     { key: "inputEnc", label: "封面输入编码（文本输入时）", type: "select", default: "auto",
       options: [
@@ -239,12 +269,12 @@ register({
         { value: "utf8", label: "UTF-8 文本" },
       ],
     },
-    { key: "payload", label: "载荷（待嵌入文本）", type: "text", default: "" },
+    { key: "payload", uiHidden: true, label: "载荷（待嵌入文本）", type: "text", default: "" },
     { key: "channels", label: "通道顺序（R/G/B/A）", type: "text", default: "RGB" },
     { key: "bit", label: "位平面（0=最低位）", type: "number", default: 0 },
     { key: "msbFirst", label: "高位先打包", type: "bool", default: true },
   ],
-  run: lsbEmbedRun,
+  run: lsbEmbedOp,
   acceptsBytes: true,
 });
 

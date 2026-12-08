@@ -2,6 +2,8 @@
 import { register, getOp } from "./registry.js";
 import "./gcmAttack.js";
 import { hexToBytes, bytesToHex, decodeUtf8Lossless } from "./bytesIo.js";
+import { inputError } from "./inputContract.js";
+import { namedOperand } from "./namedTextFields.js";
 function hex(value) {
   const text = String(value ?? "").trim().replace(/^0x/i, "").replace(/\s+/g, "");
   if (text.length > 2097152) throw new Error("输入最大 1 MiB / maximum 1 MiB");
@@ -42,6 +44,13 @@ export function sm4EcbRecover(target, pairs) {
   for (let off = 0; off < bytes.length; off += 16) blocks.push(map.get(bytesToHex(bytes.subarray(off, off + 16))) ?? null);
   return { blocks, complete: blocks.every(v => v != null) };
 }
+function slotHexOrText(slot, key) {
+  if (slot == null) return null;
+  if (typeof slot === "string") return slot;
+  if (slot.kind === "bytes") return bytesToHex(slot.value instanceof Uint8Array ? slot.value : new Uint8Array(slot.value));
+  if (slot.kind === "text") return String(slot.value ?? "");
+  throw inputError("INPUT_FIELD_ADAPTER", `Field ${key} must contain text or bytes`);
+}
 for (const [id, name, assumption] of [
   ["sm4CtrReuse", "SM4-CTR/OFB 密钥流复用攻击", "同一 SM4 key、相同 IV/计数器起点与流偏移；CTR/OFB raw ciphertext only"],
   ["zucNonceReuse", "ZUC 密钥流复用攻击", "同一 ZUC key+IV 与流偏移；raw ciphertext only"],
@@ -52,13 +61,35 @@ for (const [id, name, assumption] of [
   actionVerbs: {"run":"recover"},
   tags: ["domain:cryptography","data:bytes"],
   id, cat: "crypto", name, desc: `${assumption}。两条密文与一侧已知明文恢复另一侧覆盖字节；不恢复密钥，不验证 MAC。`, io: "text", autoRun: false,
+  fieldsMode: "slots",
+  fields: [
+    namedOperand("ct1", "目标密文 ct1（待恢复，hex）", { placeholder: "待恢复明文对应的目标密文 hex（无 tag）" }),
+    namedOperand("ct2", "已知密文 ct2（与已知明文对应，hex）", { mirrorParam: "cipher1", placeholder: "与已知明文对应的密文 hex（无 tag）" }),
+  ],
+  inputToFields: (text, params = {}) => ({
+    ct1: String(text ?? ""),
+    ct2: params && params.cipher1 != null ? String(params.cipher1) : "",
+  }),
   params: [
-    { key: "cipher1", label: "已知明文对应密文（hex，无 tag）", type: "textarea", rows: 3, default: "" },
+    { key: "cipher1", uiHidden: true, label: "已知明文对应密文（hex，无 tag）", type: "textarea", rows: 3, default: "" },
     { key: "known", label: "已知明文片段（hex）", type: "textarea", rows: 3, default: "" },
     { key: "offset", label: "片段字节偏移（从 0 起）", type: "number", default: 0, min: 0 },
   ],
   run(text, params = {}) {
-    const r = recoverReusedStream(params.cipher1, text, params.known, params.offset);
+    const fields = params && Object.prototype.hasOwnProperty.call(params, "fields") && params.fields != null ? params.fields : null;
+    const ct1Slot = fields ? slotHexOrText(fields.ct1, "ct1") : null;
+    const ct2Slot = fields ? slotHexOrText(fields.ct2, "ct2") : null;
+    if (ct1Slot != null && String(text ?? "") !== "") {
+      throw inputError("INPUT_CONFLICT", "Field ct1 and the primary input cannot both be supplied");
+    }
+    if (ct2Slot != null && params.cipher1 != null && String(params.cipher1) !== ""
+      && !(fields.ct2 && fields.ct2.kind === "text" && fields.ct2.value === String(params.cipher1))
+      && !(typeof fields.ct2 === "string" && fields.ct2 === String(params.cipher1))) {
+      throw inputError("INPUT_CONFLICT", "Field ct2 and parameter cipher1 cannot both be supplied");
+    }
+    const targetCipher = ct1Slot != null ? ct1Slot : text;
+    const knownCipher = ct2Slot != null ? ct2Slot : params.cipher1;
+    const r = recoverReusedStream(knownCipher, targetCipher, params.known, params.offset);
     const decoded = decodeUtf8Lossless(r.bytes);
     return product(r.bytes, `${assumption}\noffset=${r.offset}, partial=${r.partial}\nHex: ${bytesToHex(r.bytes)}\nUTF-8: ${decoded.ok ? decoded.text : "invalid; download binary"}\n仅条件性恢复，未验证认证码 / Conditional recovery; NOT authenticated.`, `${id}-recovered.bin`);
   },

@@ -302,6 +302,23 @@ function dtmfDecode(text, p) {
   return out.join("");
 }
 
+function dtmfEncodePort(text, p) {
+  const res = dtmfEncode(text, p);
+  return {
+    status: "ok",
+    text: res.text,
+    files: res.files,
+    json: { direction: "encode", byteLength: res.files[0].bytes.length },
+  };
+}
+function dtmfDecodePort(text, p) {
+  const res = dtmfDecode(text, p);
+  if (res && typeof res.then === "function") {
+    return res.then((keys) => ({ status: "ok", text: keys, json: { direction: "decode", keys } }));
+  }
+  return { status: "ok", text: res, json: { direction: "decode", keys: res } };
+}
+
 // ---- 注册 ----
 register({
   id: "dtmfWav",
@@ -322,8 +339,17 @@ register({
     { key: "minKeyMs", label: "最短按键时长(ms)", type: "number", default: 30, placeholder: "0-1000（仅 decode，去毛刺）" },
     { key: "mergeGapMs", label: "同键空隙合并上限(ms)", type: "number", default: 200, placeholder: "0-1000（仅 decode，0=不合并；实际容差 = min(本值, 本文件键间静音中位数/2)）" },
   ],
-  encode: dtmfEncode,
-  decode: dtmfDecode,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "output", label: "输出按键/base64", format: "text", source: "text" },
+      { key: "keys", label: "识别按键", format: "text", source: "json", path: ["keys"], directions: ["decode"], optional: true },
+      { key: "direction", label: "方向", format: "text", source: "json", path: ["direction"] },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
+  encode: dtmfEncodePort,
+  decode: dtmfDecodePort,
   acceptsBytes: true,
 });
 

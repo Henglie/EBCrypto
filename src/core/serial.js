@@ -890,8 +890,13 @@ function javaSerializeIdentRun(text, p) {
 }
 
 // ============ 注册 ============
+const SERIAL_PARSE_IO_PRESENTATION = {
+  version: 1,
+  input: { run: { owner: "operation", defaultView: "text", parameter: "inputEnc" } },
+};
 register({
   id: "protobufParse",
+  ioPresentation: SERIAL_PARSE_IO_PRESENTATION,
   metadataVersion: 1,
   actionKind: "analyze",
   actionVerbs: {"run":"parse"},
@@ -904,6 +909,7 @@ register({
 });
 register({
   id: "msgpackParse",
+  ioPresentation: SERIAL_PARSE_IO_PRESENTATION,
   metadataVersion: 1,
   actionKind: "analyze",
   actionVerbs: {"run":"parse"},
@@ -916,6 +922,7 @@ register({
 });
 register({
   id: "cborParse",
+  ioPresentation: SERIAL_PARSE_IO_PRESENTATION,
   metadataVersion: 1,
   actionKind: "analyze",
   actionVerbs: {"run":"parse"},
@@ -928,6 +935,7 @@ register({
 });
 register({
   id: "bsonParse",
+  ioPresentation: SERIAL_PARSE_IO_PRESENTATION,
   metadataVersion: 1,
   actionKind: "analyze",
   actionVerbs: {"run":"parse"},
@@ -951,6 +959,7 @@ register({
 });
 register({
   id: "javaSerializeIdent",
+  ioPresentation: SERIAL_PARSE_IO_PRESENTATION,
   metadataVersion: 1,
   actionKind: "identify",
   actionVerbs: {"run":"inspect"},

@@ -36,6 +36,25 @@ export const SENSITIVE_PARAM_LIST = Object.freeze({
   certReplace: Object.freeze(['newPrivKeyPem', 'caKeyPem', 'intermediateKeyPem', 'rootKeyPem']),
   cmsSignEnvelope: Object.freeze(['privKeyPem', 'signerKeyPem', 'symKeyHex']),
   classicDh: Object.freeze(['privKey']),
+  stegox: Object.freeze(['pwd']),
+  tlsHybridKemKeyGen: Object.freeze(['seed']),
+  tlsHybridKemEncaps: Object.freeze(['eseed']),
+  tlsHybridKemDecaps: Object.freeze(['sk']),
+  frodoKemKeyGen: Object.freeze(['seed']),
+  frodoKemEncaps: Object.freeze(['mu']),
+  frodoKemDecaps: Object.freeze(['sk']),
+  lmsKeyGen: Object.freeze(['seed']),
+  mcelieceKeyGen: Object.freeze(['seed']),
+  mcelieceEncaps: Object.freeze(['seed']),
+  mcelieceDecaps: Object.freeze(['sk']),
+  bikeKemKeyGen: Object.freeze(['seed']),
+  bikeKemEncaps: Object.freeze(['seed']),
+  bikeKemDecaps: Object.freeze(['sk']),
+});
+
+/** 最小显式敏感槽位清单：未加载完整描述符时仍可识别含密钥材料的输入槽。 */
+export const SENSITIVE_FIELD_LIST = Object.freeze({
+  stegox: Object.freeze(['keyFile']),
 });
 
 /**
@@ -44,10 +63,13 @@ export const SENSITIVE_PARAM_LIST = Object.freeze({
  * isResultSecretOp 另支持传入 op 描述符，按 familyLabel 兜底，避免未来新增 keygen op 漏网。
  */
 export const RESULT_SECRET_OPS = Object.freeze([
+  'bikeKemDecaps', 'bikeKemEncaps', 'bikeKemKeyGen',
   'blsKeyGen', 'classicDh', 'dsaParamGen', 'ecdsaKeyGen', 'ed25519KeyGen', 'ed448KeyGen', 'elgamalKeyGen',
-  'falconKeyGen', 'hqcKeyGen', 'mldsaKeyGen', 'mlkemKeyGen', 'ntruKeyGen',
-  'paillierKeyGen', 'pgpGenKeyPair', 'rsaGenKeyPair', 'schnorrKeyGen',
-  'slhdsaKeyGen', 'sm2CoopSign', 'sm2KeyGen', 'sm9KeyEncaps', 'sm9KeyExchange', 'sm9KeyGen', 'certIssue', 'x25519KeyGen', 'x448KeyGen',
+  'falconKeyGen', 'frodoKemDecaps', 'frodoKemEncaps', 'frodoKemKeyGen', 'hqcKeyGen', 'lmsKeyGen',
+  'mcelieceDecaps', 'mcelieceEncaps', 'mcelieceKeyGen', 'mldsaKeyGen', 'mlkemKeyGen', 'ntruKeyGen',
+  'paillierKeyGen', 'pgpGenKeyPair', 'pqcKeyFormat', 'rsaGenKeyPair', 'schnorrKeyGen',
+  'slhdsaKeyGen', 'sm2CoopSign', 'sm2KeyGen', 'sm9KeyEncaps', 'sm9KeyExchange', 'sm9KeyGen', 'certIssue',
+  'tlsHybridKemDecaps', 'tlsHybridKemEncaps', 'tlsHybridKemKeyGen', 'x25519KeyGen', 'x448KeyGen',
   'xmssKeyGen', 'xwingKeyGen',
 ]);
 
@@ -59,7 +81,7 @@ export const UNVERIFIED = Object.freeze([
 
 // OTP primary input is the shared secret; its result is a one-time password.
 export const SECRET_INPUT_OPS = Object.freeze(['hotp', 'totp']);
-const POLICY_VERSION = 'secret-policy-v4';
+const POLICY_VERSION = 'secret-policy-v5';
 export const policyVersion = () => POLICY_VERSION;
 
 function isPublicOkpJwk(value) {
@@ -131,6 +153,19 @@ export function isSensitiveParamKey(opId, key, sensitiveKeys = []) {
   return !!(list && list.includes(key));
 }
 
+/** 单个草稿输入槽位键是否承载敏感材料（支持 fld_<key>[:idx] 与 ioIn:<key> 两种区域命名）。 */
+export function isSensitiveFieldArea(opId, areaKey, sensitiveFields = []) {
+  const key = String(areaKey || '');
+  if (!key) return false;
+  const declared = Array.isArray(sensitiveFields) ? sensitiveFields : [];
+  const listed = SENSITIVE_FIELD_LIST[String(opId || '')] || [];
+  const all = [...new Set([...declared, ...listed])];
+  return all.some(f => {
+    const esc = String(f).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`^(?:fld_${esc}|ioIn:${esc})(?::|$)`).test(key);
+  });
+}
+
 /**
  * 该 op 的运行结果是否本身就是秘密。
  * @param {string} opId
@@ -168,7 +203,7 @@ export function filterParams(opId, params, sensitiveKeys = []) {
  *   - value    完整结果对象（sm2KeyGen 的 value.text 含私钥 hex、value.files 含私钥附件字节）
  *   - outText  展示文本
  *   - outFiles 附件条目
- * 三者都必须清空；只清 outText/outFiles 会把私钥留在 value 里（T1560 独立验收实锤）。
+ * 三者都必须清空；只清 outText/outFiles 会把私钥留在 value 里（独立验收已复现）。
  * 附件属交付物，显式下载/复制走未过滤运行态数据，不受本过滤影响。
  */
 export function filterLastMemo(opId, lastMemo, sensitiveKeys = [], resultSecret) {
@@ -226,6 +261,7 @@ export function sanitizeDraftRecord(record) {
   if (!clone.meta || typeof clone.meta !== 'object') clone.meta = {};
   const opId = opIdFromDraftId(clone.id);
   const sensitiveKeys = clone.meta.sensitiveKeys || [];
+  const sensitiveFields = clone.meta.sensitiveFields || [];
   const resultSecret = clone.meta.resultSecret === true || isResultSecretOp(opId)
     || isSecretMemo(opId, clone.meta.lastMemo);
 
@@ -241,8 +277,9 @@ export function sanitizeDraftRecord(record) {
   // 输出区文本：结果即秘密的 op 不自动落盘（显式下载/复制不受影响）。
   if (Array.isArray(clone.areas)) {
     for (const area of clone.areas) {
-      const secretInput = /^ioIn(?::|$)/.test(area?.key || '')
-        && (SECRET_INPUT_OPS.includes(opId) || (opId === 'jwkOkpImport' && hasSecretInput(area)));
+      const secretInput = (/^ioIn(?::|$)/.test(area?.key || '')
+        && (SECRET_INPUT_OPS.includes(opId) || (opId === 'jwkOkpImport' && hasSecretInput(area))))
+        || isSensitiveFieldArea(opId, area?.key, sensitiveFields);
       if (area && typeof area.key === 'string' && ((resultSecret && /^ioOut/.test(area.key)) || secretInput)) {
         stripped.push({ path: `areas[${clone.areas.indexOf(area)}].text`, action: 'blanked' });
         clearSecretArea(area);
@@ -251,6 +288,7 @@ export function sanitizeDraftRecord(record) {
   }
   // 无值元数据不需要写进持久化副本。
   delete clone.meta.sensitiveKeys;
+  delete clone.meta.sensitiveFields;
   delete clone.meta.resultSecret;
   return { value: clone, stripped };
 }
@@ -276,6 +314,8 @@ export function migrateDraftRecord(record, opts = {}) {
         ...meta,
         sensitiveKeys: [...new Set([...(Array.isArray(meta.sensitiveKeys) ? meta.sensitiveKeys : []),
           ...(Array.isArray(opts.sensitiveKeys) ? opts.sensitiveKeys : [])])],
+        sensitiveFields: [...new Set([...(Array.isArray(meta.sensitiveFields) ? meta.sensitiveFields : []),
+          ...(Array.isArray(opts.sensitiveFields) ? opts.sensitiveFields : [])])],
         resultSecret: meta.resultSecret === true || opts.resultSecret === true || false,
       },
     };

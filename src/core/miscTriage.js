@@ -26,6 +26,7 @@ import { extractExif, extractXmp } from "./imgMeta.js";
 import { isPng, isPngTampered, applyPngSize, crc32 as pngCrc32 } from "./imagefix.js";
 import { scanAscii, scanUtf16le } from "./stringsExtract.js";
 import { inputToBytes } from "./compress.js";
+import { inputError } from "./inputContract.js";
 
 const DEFAULT_FLAG_REGEX = "[A-Za-z0-9_]{0,16}(?:flag|ctf|key)[A-Za-z0-9_]{0,8}\\{[^}\\r\\n]{1,200}\\}";
 const DEFAULT_MAX_BYTES = 32 * 1024 * 1024;
@@ -1466,12 +1467,47 @@ export function miscTriageRun(text, p = {}) {
   };
 }
 
+function freqDocsFromSlot(slot, defaultName) {
+  if (slot == null) return [];
+  if (typeof slot === "string") {
+    if (!slot.trim()) return [];
+    if (/^===\s*.+?\s*===\s*$/m.test(slot)) return parseSectionedText(slot);
+    return [{ name: defaultName, bytes: new TextEncoder().encode(slot), text: slot, lastModified: 0 }];
+  }
+  if (slot.kind === "text") {
+    const str = String(slot.value ?? "");
+    if (!str.trim()) return [];
+    if (/^===\s*.+?\s*===\s*$/m.test(str)) return parseSectionedText(str);
+    return [{ name: defaultName, bytes: new TextEncoder().encode(str), text: str, lastModified: 0 }];
+  }
+  if (slot.kind === "bytes") {
+    const bytes = toUint8Array(slot.value);
+    if (!bytes.length) return [];
+    return [{ name: String(slot.name || defaultName), bytes, lastModified: 0 }];
+  }
+  throw inputError("INPUT_FIELD_ADAPTER", `Field ${defaultName} must contain text or bytes`);
+}
+
+function extractFreqMatrixFiles(text, p = {}) {
+  const fields = p && Object.prototype.hasOwnProperty.call(p, "fields") && p.fields != null ? p.fields : null;
+  if (fields) {
+    if (String(text ?? "") !== "" || (p.rawBytes && p.rawBytes.length) || (Array.isArray(p.files) && p.files.length)) {
+      throw inputError("INPUT_CONFLICT", "Field docA/docB and the primary input cannot both be supplied");
+    }
+    return [
+      ...freqDocsFromSlot(fields.docA, "docA.txt"),
+      ...freqDocsFromSlot(fields.docB, "docB.txt"),
+    ];
+  }
+  if (p && Array.isArray(p.files) && p.files.length) return normalizeFileList(p.files);
+  if (p && p.rawBytes && p.rawBytes.length) {
+    return [{ name: String(p.fileName || p.rawFileName || "input.txt"), bytes: toUint8Array(p.rawBytes), lastModified: 0 }];
+  }
+  return parseSectionedText(String(text ?? ""));
+}
+
 export function batchFreqMatrixRun(text, p = {}) {
-  const files = (p && Array.isArray(p.files) && p.files.length)
-    ? normalizeFileList(p.files)
-    : (p && p.rawBytes && p.rawBytes.length
-      ? [{ name: String(p.fileName || "input.txt"), bytes: toUint8Array(p.rawBytes), lastModified: 0 }]
-      : parseSectionedText(String(text ?? "")));
+  const files = extractFreqMatrixFiles(text, p);
   if (!files.length) return "（空输入）请拖入多个文本文件，或粘贴以 `=== 文件名 ===` 分段的多篇文本。";
   const r = runBatchFreqMatrix(files, {
     sortBy: p.sortBy,
@@ -1479,6 +1515,23 @@ export function batchFreqMatrixRun(text, p = {}) {
     ignoreCase: p.ignoreCase !== false,
   });
   return r.text;
+}
+function batchFreqMatrixOp(text, p = {}) {
+  const files = extractFreqMatrixFiles(text, p);
+  if (!files.length) {
+    const out = "（空输入）请拖入多个文本文件，或粘贴以 `=== 文件名 ===` 分段的多篇文本。";
+    return { status: "error", error: { code: "EMPTY_INPUT", message: out }, text: out };
+  }
+  const r = runBatchFreqMatrix(files, {
+    sortBy: p.sortBy,
+    joinCase: p.joinCase,
+    ignoreCase: p.ignoreCase !== false,
+  });
+  return {
+    status: "ok",
+    text: r.text,
+    json: { itemCount: r.rows.length, joinedTop1: r.joinedTop1, rows: r.rows },
+  };
 }
 
 export function batchCarveConcatRun(text, p = {}) {
@@ -1491,6 +1544,26 @@ export function batchCarveConcatRun(text, p = {}) {
     outputName: p.outputName,
   });
   return { text: r.text, files: r.files };
+}
+function batchCarveConcatOp(text, p = {}) {
+  const files = extractOpFiles(text, p);
+  if (!files.length) {
+    const out = "（空输入）请提供待剥离并拼接的多文件列表（params.files）或文件输入。";
+    return { status: "error", error: { code: "EMPTY_INPUT", message: out }, text: out };
+  }
+  const r = runBatchCarveConcat(files, {
+    extractMode: p.extractMode,
+    skipOffset: p.skipOffset,
+    sortBy: p.sortBy,
+    outputName: p.outputName,
+  });
+  return {
+    status: "ok",
+    text: r.text,
+    files: r.files,
+    bytes: r.bytes,
+    json: { format: r.format, fileName: r.fileName, byteLength: r.bytes.length, parts: r.parts },
+  };
 }
 
 // ============================================================
@@ -1531,6 +1604,12 @@ register({
   name: "多文件频率矩阵与首字母汇总",
   desc: "对多文件或 `=== 文件名 ===` 分段文本逐篇统计字符数、Top-1/Top-3 高频字母、频次、占比、香农熵与不可见字符数，支持按频次/占比/文件名/熵排序并一键拼接 Top-1 字母串。",
   acceptsBytes: true,
+  fieldsMode: "slots",
+  fields: [
+    { key: "docA", label: "文档 A（可贴 `=== 文件名 ===` 多段文本或拖入文件）", accepts: ["text", "bytes"], fileImport: "bytes", required: true, allowEmpty: false, rows: 4, placeholder: "粘贴第一篇文本，或以 `=== 文件名 ===` 分隔多篇文本" },
+    { key: "docB", label: "文档 B（可选，双文档直接对比）", accepts: ["text", "bytes"], fileImport: "bytes", required: false, allowEmpty: true, rows: 4, placeholder: "可选：粘贴第二篇文本或拖入第二个文件" },
+  ],
+  inputToFields: (text) => ({ docA: String(text ?? ""), docB: "" }),
   params: [
     {
       key: "sortBy", label: "排序方式", type: "select", default: "countDesc",
@@ -1551,7 +1630,16 @@ register({
     },
     { key: "ignoreCase", label: "统计时忽略字母大小写", type: "bool", default: true },
   ],
-  run: batchFreqMatrixRun,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "频率矩阵报告", format: "text", source: "text" },
+      { key: "joinedTop1", label: "Top-1 拼接串", format: "text", source: "json", path: ["joinedTop1"] },
+      { key: "rows", label: "统计明细 (JSON)", format: "json", source: "json", path: ["rows"] },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
+  run: batchFreqMatrixOp,
 });
 
 register({
@@ -1587,5 +1675,15 @@ register({
     },
     { key: "outputName", label: "输出文件名主干（扩展名自动嗅探）", type: "text", default: "concat_out", placeholder: "concat_out" },
   ],
-  run: batchCarveConcatRun,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "拼接报告", format: "text", source: "text" },
+      { key: "format", label: "嗅探格式", format: "text", source: "json", path: ["format"] },
+      { key: "parts", label: "切片明细 (JSON)", format: "json", source: "json", path: ["parts"] },
+      { key: "combinedBytes", label: "拼接字节", format: "bytes", source: "bytes" },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
+  run: batchCarveConcatOp,
 });

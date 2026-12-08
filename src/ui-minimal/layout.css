@@ -578,6 +578,19 @@ td {
   object-fit: contain;
 }
 
+.min-sym-crop {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+}
+
+.min-sym-crop img {
+  width: auto;
+  height: auto;
+  max-width: none;
+  object-fit: unset;
+}
+
 .min-game-grid {
   display: grid;
   gap: 2px;
@@ -591,6 +604,89 @@ td {
   min-height: 2.1rem;
   text-align: center;
   padding: 0.15rem;
+}
+
+.min-puzzle-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0.4rem 0;
+}
+
+.min-puzzle-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.min-puzzle-tile {
+  display: inline-flex;
+  flex-direction: column;
+  width: 2.4rem;
+  border: 1px solid;
+}
+
+.min-puzzle-tile input {
+  width: 100%;
+  text-align: center;
+  padding: 0.15rem 0;
+}
+
+.min-puzzle-tile button {
+  width: 100%;
+  padding: 0.1rem 0;
+}
+
+.min-puzzle-hive {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 0.45rem 0;
+}
+
+.min-puzzle-hive-row {
+  display: flex;
+  justify-content: center;
+  gap: 0.35rem;
+}
+
+.min-puzzle-hex {
+  width: 2.8rem;
+  height: 2.8rem;
+  text-align: center;
+  font-weight: bold;
+}
+
+.min-puzzle-lb {
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  margin: 0.45rem 0;
+}
+
+.min-puzzle-lb-edge {
+  display: flex;
+  gap: 0.3rem;
+}
+
+.min-puzzle-lb-edge.is-vert {
+  flex-direction: column;
+}
+
+.min-puzzle-lb-mid {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.min-puzzle-lb-center {
+  width: 6.5rem;
+  height: 6.5rem;
+  border: 1px solid;
+  display: grid;
+  place-items: center;
 }
 
 /* Node Graph native canvas */
@@ -724,3 +820,9 @@ dialog {
 .min-math math { max-width: 100%; }
 .min-image-credit { margin-block: 0.25em; }
 .min-math-error { text-decoration: underline dotted; }
+.min-sym-glyph { display: inline-grid; place-items: center; min-width: 2rem; min-height: 2rem; font-size: 1.25rem; line-height: 1.1; }
+.min-puzzle-hexgrid { display: flex; flex-direction: column; gap: 0.25rem; margin-block: 0.35rem; overflow-x: auto; }
+.min-puzzle-hexgrid-row { display: flex; gap: 0.25rem; }
+.min-puzzle-hexgrid-row.is-odd { margin-inline-start: 1.2rem; }
+.min-digit-excl { text-decoration: line-through; opacity: 0.5; }
+.min-puzzle-card-matrix { display: grid; gap: 0.2rem; overflow-x: auto; }

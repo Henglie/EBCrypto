@@ -144,6 +144,13 @@ async function boot() {
   initGlobalShortcuts();
   registerServiceWorker();
 
+  // Restore previously enabled local plugins (matching index.html restorePlugins)
+  try {
+    const ph = await engine.views.extraPlugins.loadHost();
+    if (typeof ph.restoreEnabled === "function") await ph.restoreEnabled();
+    renderSideNav();
+  } catch { /* non-fatal */ }
+
   window.addEventListener("hashchange", handleRoute);
   await handleRoute();
 

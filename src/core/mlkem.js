@@ -616,25 +616,38 @@ register({
     { sensitive: true, key: "d", label: "种子 d (hex 32B，留空随机)", type: "text", default: "", placeholder: "教学复现可固定" },
     { sensitive: true, key: "z", label: "种子 z (hex 32B，留空随机)", type: "text", default: "", placeholder: "教学复现可固定" },
   ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "密钥摘要 JSON" },
+      { key: "publicKey", source: "json", path: ["ek"], format: "text", label: "公钥 ek (hex)" },
+      { key: "privateKey", source: "json", path: ["dk"], format: "text", label: "私钥 dk (hex)" },
+      { key: "status", source: "status", format: "text", label: "执行状态" },
+    ],
+  },
   run: (t, p = {}) => {
     const r = mlkemKeyGenBytes(p.set, p.d, p.z);
     const s = PARAM_SETS[r.set];
+    const ekHex = bytesToHex(r.ek);
+    const dkHex = bytesToHex(r.dk);
     // 产物协议（2026-09-02）：ek / dk 分开交付下载按钮（产品裁决），hex 文本文件。
     return {
+      status: "ok",
       text: [
         `参数集: ML-KEM-${r.set} (k=${s.k}, η1=${s.eta1}, η2=${s.eta2}, du=${s.du}, dv=${s.dv})`,
         `公钥 ek (${r.ek.length} B / ${r.ek.length * 8} bit):`,
-        bytesToHex(r.ek),
+        ekHex,
         `私钥 dk (${r.dk.length} B / ${r.dk.length * 8} bit，= dk_PKE‖ek‖H(ek)‖z):`,
-        bytesToHex(r.dk),
+        dkHex,
         `种子 d: ${bytesToHex(r.d)}`,
         `种子 z: ${bytesToHex(r.z)}`,
         "",
         "公钥 ek / 私钥 dk 已分开生成：dk ⚠ 敏感请妥善保管。点击下方按钮下载（hex 文本，可直接粘回封装/解封装）。",
       ].join("\n"),
+      json: { parameterSet: `ML-KEM-${r.set}`, ek: ekHex, dk: dkHex, ekBytes: r.ek.length, dkBytes: r.dk.length },
       files: [
-        { name: `mlkem${r.set}_ek.pub.hex`, mime: "text/plain", bytes: new TextEncoder().encode(bytesToHex(r.ek) + "\n") },
-        { name: `mlkem${r.set}_dk.priv.hex`, mime: "text/plain", bytes: new TextEncoder().encode(bytesToHex(r.dk) + "\n") },
+        { name: `mlkem${r.set}_ek.pub.hex`, mime: "text/plain", bytes: new TextEncoder().encode(ekHex + "\n") },
+        { name: `mlkem${r.set}_dk.priv.hex`, mime: "text/plain", bytes: new TextEncoder().encode(dkHex + "\n") },
       ],
     };
   },
@@ -654,21 +667,34 @@ register({
     { key: "set", label: "参数集", type: "select", default: "768", options: SET_OPTIONS },
     { key: "m", label: "随机性 m (hex 32B，留空随机)", type: "text", default: "", placeholder: "教学复现可固定" },
   ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "封装摘要 JSON" },
+      { key: "ciphertext", source: "json", path: ["ct"], format: "text", label: "密文 ct (hex)" },
+      { key: "sharedSecret", source: "json", path: ["ss"], format: "text", label: "共享密钥 SS (hex)" },
+      { key: "status", source: "status", format: "text", label: "执行状态" },
+    ],
+  },
   run: (t, p = {}) => {
     const r = mlkemEncapsBytes(p.set, t, p.m);
+    const ctHex = bytesToHex(r.ct);
+    const ssHex = bytesToHex(r.ss);
     // 产物协议（2026-09-02）：ct / SS 走下载按钮（ct 二进制 + SS hex），text 保留 hex（链式兼容）。
     return {
+      status: "ok",
       text: [
         `参数集: ML-KEM-${r.set}`,
         `密文 ct (${r.ct.length} B / ${r.ct.length * 8} bit):`,
-        bytesToHex(r.ct),
+        ctHex,
         `共享密钥 SS (32 B):`,
-        bytesToHex(r.ss),
+        ssHex,
         `随机性 m: ${bytesToHex(r.m)}`,
       ].join("\n"),
+      json: { parameterSet: `ML-KEM-${r.set}`, ct: ctHex, ss: ssHex, ctBytes: r.ct.length, ssBytes: r.ss.length },
       files: [
         { name: `mlkem${r.set}_ct.bin`, mime: "application/octet-stream", bytes: r.ct },
-        { name: `mlkem${r.set}_ss.hex`, mime: "text/plain", bytes: new TextEncoder().encode(bytesToHex(r.ss) + "\n") },
+        { name: `mlkem${r.set}_ss.hex`, mime: "text/plain", bytes: new TextEncoder().encode(ssHex + "\n") },
       ],
     };
   },
@@ -688,14 +714,28 @@ register({
     { key: "set", label: "参数集", type: "select", default: "768", options: SET_OPTIONS },
     { key: "ct", label: "密文 ct (hex)", type: "text", default: "", placeholder: "封装输出的 ct hex" },
   ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "解封装摘要 JSON" },
+      { key: "sharedSecret", source: "json", path: ["ss"], format: "text", label: "共享密钥 SS (hex)" },
+      { key: "implicit", source: "json", path: ["implicit"], format: "text", label: "是否隐式拒绝" },
+      { key: "status", source: "status", format: "text", label: "执行状态" },
+    ],
+  },
   run: (t, p = {}) => {
     const r = mlkemDecapsBytes(p.set, t, p.ct);
+    const ssHex = bytesToHex(r.ss);
     const lines = [
       `参数集: ML-KEM-${r.set}`,
       `共享密钥 SS (32 B):`,
-      bytesToHex(r.ss),
+      ssHex,
     ];
     if (r.implicit) lines.push(`注: 隐式拒绝路径（重加密密文不符，SS = K̄ = J(z‖c) 伪随机值）`);
-    return lines.join("\n");
+    return {
+      status: "ok",
+      text: lines.join("\n"),
+      json: { parameterSet: `ML-KEM-${r.set}`, ss: ssHex, implicit: !!r.implicit },
+    };
   },
 });

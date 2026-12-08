@@ -40,6 +40,7 @@ import {
   renderSymbolKeyboard,
   renderGameGridEditor,
   renderFeedbackHistoryEditor,
+  renderGamePuzzleEditor,
   renderStegSolveWorkbench,
   renderCsvBatchSection,
 } from "../components/specialEditors.js";
@@ -228,6 +229,7 @@ export async function renderOpView(host, rawOpId, query) {
               syncTags();
               syncPrimaryLabel();
               persistDraft();
+              if (spec.inputEditor?.kind === "symbol-keyboard") refreshSymbolKeyboard();
               if (spec.autoRun && !spec.isExplicitRun && !spec.isLazyRun) runOp();
             },
           }),
@@ -255,6 +257,7 @@ export async function renderOpView(host, rawOpId, query) {
       syncPrimaryLabel();
       persistDraft();
       if (spec.inputEditor?.kind === "symbol-keyboard") refreshSymbolKeyboard();
+      puzzleEditor?.syncParams();
       if (spec.autoRun && !spec.isExplicitRun && !spec.isLazyRun) {
         clearTimeout(paramTimer);
         paramTimer = setTimeout(() => runOp(), 240);
@@ -398,8 +401,10 @@ export async function renderOpView(host, rawOpId, query) {
   });
   const inCount = el("small");
   let feedbackEditor = null;
+  let puzzleEditor = null;
   const updateInCount = () => {
     feedbackEditor?.sync();
+    puzzleEditor?.sync();
     const s = inTa.value;
     inCount.textContent = `${[...s].length} ${L("字符", "chars")} · ${new TextEncoder().encode(s).length} B` + (currentFileName ? ` · ${L("文件", "File")}: ${currentFileName} (${formatBytes(currentFileBytes?.length || 0)})` : "");
   };
@@ -540,26 +545,54 @@ export async function renderOpView(host, rawOpId, query) {
     inputSection = inFs;
   }
 
-  // Symbol keyboard / Game grid mount
+  // Symbol keyboard / Game grid / Game puzzle mount
   const refreshSymbolKeyboard = () => {
     if (spec.inputEditor?.kind === "symbol-keyboard") {
       renderSymbolKeyboard(
         specialInputHost,
         op.id,
         paramValues,
-        (tok) => { inTa.value += tok; updateInCount(); persistDraft(); },
-        () => { inTa.value = inTa.value.slice(0, -1); updateInCount(); persistDraft(); },
-        () => { inTa.value = ""; updateInCount(); persistDraft(); },
+        (text) => { inTa.value = text; currentFileBytes = null; currentFileName = ""; updateInCount(); persistDraft(); },
+        () => inTa.value,
       );
     }
   };
   refreshSymbolKeyboard();
-  if (spec.inputEditor?.kind === "game-grid" || /^dcode-extras-.*\/game-/.test(op.id) || ["sudoku", "lightsOut", "taquin", "latinSquare", "takuzu"].includes(op.id)) {
+  if (spec.inputEditor?.kind !== "game-puzzle" && (spec.inputEditor?.kind === "game-grid" || /^dcode-extras-.*\/game-/.test(op.id) || ["sudoku", "lightsOut", "taquin", "latinSquare", "takuzu"].includes(op.id))) {
     renderGameGridEditor(specialInputHost, op, () => inTa.value, (v) => { inTa.value = v; updateInCount(); persistDraft(); });
   }
 
   feedbackEditor = await renderFeedbackHistoryEditor(specialInputHost, op, () => inTa.value, value => { inTa.value = value; currentFileBytes = null; currentFileName = ""; updateInCount(); persistDraft(); }, () => runOp());
   if (feedbackEditor) { const details = el("details", null, el("summary", null, L("导入或查看文本", "Import or view text"))); inTa.replaceWith(details); details.append(inTa); }
+
+  if (spec.inputEditor?.kind === "game-puzzle") {
+    if (fieldsMap.size > 0 && inputSection) {
+      const legacyDet = el("details", null, el("summary", null, L("导入或查看字段文本", "Import or view legacy fields")));
+      for (const fc of fieldContainers.values()) legacyDet.append(fc);
+      inputSection.append(specialInputHost, legacyDet);
+    }
+    puzzleEditor = await renderGamePuzzleEditor(
+      specialInputHost,
+      op,
+      () => inTa.value,
+      (value) => { inTa.value = value; currentFileBytes = null; currentFileName = ""; updateInCount(); persistDraft(); },
+      () => paramValues,
+      (patch) => {
+        Object.assign(paramValues, patch);
+        for (const [k, v] of Object.entries(patch)) {
+          const ctrl = document.getElementById(`minp_${op.id}_${k}`);
+          if (ctrl && ctrl.value !== String(v)) ctrl.value = String(v);
+        }
+      },
+      () => runOp(),
+      fieldsMap,
+    );
+    if (puzzleEditor && fieldsMap.size === 0) {
+      const details = el("details", null, el("summary", null, L("导入或查看文本", "Import or view text")));
+      inTa.replaceWith(details);
+      details.append(inTa);
+    }
+  }
 
   // Centered Action Bar (Primary Run + Cancel + Swap + Step Trace!)
   const runBtn = el("button", { type: "button", class: "act-btn primary", onclick: () => runOp() });
@@ -681,7 +714,11 @@ export async function renderOpView(host, rawOpId, query) {
   }
 
   async function runOp() {
-    try { feedbackEditor?.prepare(); } catch (error) { outTa.value = error.message; statusOut.textContent = error.message; outTa.classList.add("error"); return; }
+    let preparedPuzzle = null;
+    try {
+      feedbackEditor?.prepare();
+      preparedPuzzle = puzzleEditor?.prepare() || null;
+    } catch (error) { outTa.value = error.message; statusOut.textContent = error.message; outTa.classList.add("error"); return; }
     const seq = ++runSeq;
     statusOut.textContent = L("运算中...", "Running...");
     warnBox.replaceChildren();
@@ -689,12 +726,12 @@ export async function renderOpView(host, rawOpId, query) {
 
     const opts = {
       dir: currentDir,
-      input: inTa.value,
+      input: preparedPuzzle ? preparedPuzzle.text : inTa.value,
       rawBytes: currentFileBytes,
       fileName: currentFileName,
       fileMime: currentFileMime,
-      params: { ...paramValues },
-      fields: collectFields(),
+      params: preparedPuzzle ? { ...paramValues, ...preparedPuzzle.params } : { ...paramValues },
+      fields: preparedPuzzle ? null : collectFields(),
       inputView: inViewSel.value,
       inputCharset: inCharsetSel.value,
       outputView: outViewSel.value,
@@ -704,11 +741,15 @@ export async function renderOpView(host, rawOpId, query) {
     };
 
     let res;
-    const useWorker = Boolean(spec.isExplicitRun && !spec.requiresBridge && !spec.scope && !currentFileBytes && !opts.fields);
+    const ciEntry = engine.customImpl?.getCustomImpl?.(op.id);
+    const customActive = Boolean(ciEntry && ciEntry.enabled && ciEntry.code && ciEntry.code.trim());
+    const randCfgNow = engine.rand?.getRandConfig?.();
+    const randNonSystem = Boolean(randCfgNow && (randCfgNow.mode !== "system" || randCfgNow.mouseOn));
+    const useWorker = Boolean(spec.isExplicitRun && !spec.requiresBridge && !spec.scope && !currentFileBytes && !opts.fields && !customActive && !randNonSystem);
     if (useWorker) {
       cancelBtn.hidden = false;
       try {
-        const w = await engine.runOpOffThread(op.id, currentDir, inTa.value, { ...paramValues });
+        const w = await engine.runOpOffThread(op.id, currentDir, opts.input, opts.params);
         res = {
           ok: true,
           opId: op.id,

@@ -386,6 +386,7 @@ function resolveKeyForDecode(p) {
 
 register({
   id: "knapsack",
+  ioPresentation: {"version":1,"input":{"encode":{"owner":"view","defaultView":"text","parameter":"dataEnc","values":{"utf8":"text","hex":"hex","base64":"base64"}}},"output":{"decode":{"owner":"operation","defaultView":"text","parameter":"outEnc"}}},
   metadataVersion: 1,
   actionKind: "cipher",
   actionVerbs: {"encode":"encrypt","decode":"decrypt"},

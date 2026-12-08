@@ -291,22 +291,35 @@ register({
   params: [
     { sensitive: true, key: "priv", label: "私钥 (32B hex)", type: "text", default: "", placeholder: "64 hex 字符，留空随机" },
   ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "密钥摘要 JSON" },
+      { key: "publicKey", source: "json", path: ["publicKey"], format: "text", label: "公钥 (32B hex)" },
+      { key: "privateKey", source: "json", path: ["privateKey"], format: "text", label: "私钥 (32B hex)" },
+      { key: "status", source: "status", format: "text", label: "执行状态" },
+    ],
+  },
   run: (_text, p) => {
     const skRaw = (p && p.priv && String(p.priv).trim());
     const sk = skRaw ? need32(hexToBytes(skRaw), "私钥") : randomKey();
     const pk = publicKey(sk);
+    const skHex = bytesToHex(sk);
+    const pkHex = bytesToHex(pk);
     // 产物协议（2026-09-02）：私钥 / 公钥分开交付下载按钮（hex 文本）。
     return {
+      status: "ok",
       text: [
         "=== Ed25519 密钥生成 ===",
-        `私钥 (32B) = ${bytesToHex(sk)}`,
-        `公钥 (32B) = ${bytesToHex(pk)}`,
+        `私钥 (32B) = ${skHex}`,
+        `公钥 (32B) = ${pkHex}`,
         "",
         "私钥 / 公钥已分开生成：私钥 ⚠ 敏感请妥善保管。点击下方按钮下载。",
       ].join("\n"),
+      json: { algorithm: "Ed25519", privateKey: skHex, publicKey: pkHex },
       files: [
-        { name: "ed25519_priv.hex", mime: "text/plain", bytes: new TextEncoder().encode(bytesToHex(sk) + "\n") },
-        { name: "ed25519_pub.hex", mime: "text/plain", bytes: new TextEncoder().encode(bytesToHex(pk) + "\n") },
+        { name: "ed25519_priv.hex", mime: "text/plain", bytes: new TextEncoder().encode(skHex + "\n") },
+        { name: "ed25519_pub.hex", mime: "text/plain", bytes: new TextEncoder().encode(pkHex + "\n") },
       ],
     };
   },

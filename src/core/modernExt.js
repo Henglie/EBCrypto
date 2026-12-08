@@ -1460,12 +1460,14 @@ function makeBlockOp(encFn, decFn) {
   const { encode, decode } = makeBlockOp(sm4Encrypt, sm4Decrypt);
   register({
     id: "sm4",
+    ioPresentation: BLOCK_REPRESENTATION,
     metadataVersion: 1, actionKind: 'cipher', actionVerbs: { encode: 'encrypt', decode: 'decrypt' },
     tags: ['domain:cryptography', 'purpose:confidentiality', 'data:bytes'],
     acceptsBytes: true, family: "sm4", familyLabel: "encdec", cat: "block", name: "SM4",
     desc: "国密分组密码（GB/T 32907-2016，前身 GM/T 0002-2012；128位块，128位密钥，32轮非线性迭代。模式：ECB/CBC/CFB/OFB/CTR + GCM/CCM 认证加密）。ECB/CBC 支持 PKCS#7/NoPadding/Zero/Bit/ISO10126/ANSI X9.23；GCM/CCM 支持 AAD、tagLen、Include IV(off/prepend/append) 与解密独立 tag；CCM nonce 7..13B、tag 32/48/64/80/96/112/128 位；流模式忽略填充",
     params: blockParams(["ECB", "CBC", "CFB", "OFB", "CTR", "GCM", "CCM"], "16 字节密钥（hex 32 字符）"),
-    encode, decode,
+    encode: cipherByteEntry(encode),
+    decode: cipherByteEntry(decode, (text, p) => decodeInput(text, p.outEnc || "base64"), true),
   });
 }
 

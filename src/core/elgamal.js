@@ -247,6 +247,7 @@ const ELGAMAL_DATA_ENC = [
 
 register({
   id: "elgamal", metadataVersion: 1, actionKind: "cipher", actionVerbs: {"encode":"encrypt","decode":"decrypt"}, tags: ["domain:cryptography","purpose:confidentiality","data:bytes"], family: "elgamal", familyLabel: "encdec", cat: "asym", name: "ElGamal",
+  ioPresentation: {"version":1,"input":{"encode":{"owner":"operation","defaultView":"text","parameter":"dataEnc"}},"output":{"decode":{"owner":"operation","defaultView":"text","parameter":"outEnc"}}},
   desc: "ElGamal 公钥加密：密文 (c1,c2)，c1=g^k c2=m·y^k，解密 m=c2·(c1^x)⁻¹。密文格式 c1,c2（逗号分隔）",
   params: [
     { key: "p", label: "素数 p", type: "text", default: "", placeholder: "十进制大素数" },

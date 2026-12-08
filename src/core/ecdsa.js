@@ -804,9 +804,22 @@ function ecdsaKeyGenRun(_text, p = {}) {
   const mainFmt = p.pubFormat || "uncompressed";
   const outFmt = String(p.outputFormat || "report");
   const curveKey = Object.keys(CURVES).find((k) => CURVES[k] === c) || "p256";
-  if (outFmt === "DER") return dHex;
+  const pubMain = mainFmt === "compressed" ? fmtCompressed(Q, c) : fmtUncompressed(Q, c);
+  const pubUncomp = fmtUncompressed(Q, c);
+  const pubComp = fmtCompressed(Q, c);
+  const jsonInfo = {
+    curve: c.name,
+    std: c.std,
+    privateKey: dHex,
+    publicKey: pubMain,
+    uncompressed: pubUncomp,
+    compressed: pubComp,
+    format: outFmt,
+  };
+  if (outFmt === "DER") return { status: "ok", text: dHex, json: jsonInfo };
   if (outFmt === "PEM") {
-    return derToPem("PUBLIC KEY", ecSpkiDer({ ...c, key: curveKey }, Q)) + "\n" + derToPem("PRIVATE KEY", ecPkcs8Der({ ...c, key: curveKey }, d, Q));
+    const pemText = derToPem("PUBLIC KEY", ecSpkiDer({ ...c, key: curveKey }, Q)) + "\n" + derToPem("PRIVATE KEY", ecPkcs8Der({ ...c, key: curveKey }, d, Q));
+    return { status: "ok", text: pemText, json: jsonInfo };
   }
   if (outFmt === "JWK") {
     if (!CURVE_JWK[curveKey]) throw new Error("该曲线没有本工具支持的标准 JWK crv 标识，请使用 PEM 或报告/原始字节输出");
@@ -817,7 +830,7 @@ function ecdsaKeyGenRun(_text, p = {}) {
         { kty: "EC", crv: CURVE_JWK[curveKey], x: b64urlBytes(bigIntToBytes(Q[0], blp, "x")), y: b64urlBytes(bigIntToBytes(Q[1], blp, "y")), key_ops: ["verify"], kid: "PublicKey" },
       ],
     };
-    return JSON.stringify(jwk, null, 4);
+    return { status: "ok", text: JSON.stringify(jwk, null, 4), json: jsonInfo };
   }
   const L = [];
   L.push("=== ECDSA 密钥对生成 ===");
@@ -840,7 +853,9 @@ function ecdsaKeyGenRun(_text, p = {}) {
   // 私钥 = d 的 hex 文本；公钥 = 主格式（pubFormat）hex 文本，配套 pemkeys 可再转 PEM/JWK。
   const curveTag = (p.curve || "secp256k1").toLowerCase();
   return {
+    status: "ok",
     text: L.join("\n"),
+    json: jsonInfo,
     files: [
       { name: `ecdsa_priv_${curveTag}.hex`, mime: "text/plain", bytes: new TextEncoder().encode(dHex + "\n") },
       { name: `ecdsa_pub_${curveTag}_${mainFmt === "compressed" ? "comp" : "uncomp"}.hex`, mime: "text/plain",
@@ -1162,11 +1177,21 @@ register({
       { value: "JWK", label: "JWK（公/私双密钥 JSON）" },
     ] },
   ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "密钥摘要 JSON" },
+      { key: "publicKey", source: "json", path: ["publicKey"], format: "text", label: "公钥 (hex)" },
+      { key: "privateKey", source: "json", path: ["privateKey"], format: "text", label: "私钥 d (hex)" },
+      { key: "status", source: "status", format: "text", label: "执行状态" },
+    ],
+  },
   run: ecdsaKeyGenRun,
 });
 
 register({
   id: "ecdsaSign",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"view","defaultView":"text","parameter":"msgFormat","values":{"text":"text","hex":"hex","base64":"base64"}}}},
   metadataVersion: 1,
   actionKind: "signature",
   actionVerbs: {"run":"sign"},
@@ -1197,6 +1222,7 @@ register({
 
 register({
   id: "ecdsaVerify",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"view","defaultView":"text","parameter":"msgFormat","values":{"text":"text","hex":"hex","base64":"base64"}}}},
   metadataVersion: 1,
   actionKind: "signature",
   actionVerbs: {"run":"verify"},

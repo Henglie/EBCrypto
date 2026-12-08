@@ -10,8 +10,8 @@
  */
 export default {
   vigenere: {
-    what: "维吉尼亚密码（Vigenère Cipher），多表替换密码的经典代表，16 世纪问世，三百年间被认为是不可破译的密码（le chiffre indéchiffrable）。",
-    principle: "使用一个字母密钥，密钥循环延伸至与明文等长。明文每个字母与对应密钥字母做模 26 加法得到密文。解密做模 26 减法。由于同一明文字母在不同位置对应不同密钥字母，频率分析被有效打散。",
+    what: "维吉尼亚密码（Vigenère Cipher）：经典的周期多表替换密码，最早由意大利密码学家 Giovan Battista Bellaso 于 1553 年发表，19 世纪起被普遍归名于法国外交官 Blaise de Vigenère（1586 年著《Traicté des chiffres》），曾长期被称为「不可破译的密码」（*le chiffre indéchiffrable*）。",
+    principle: "使用一个字母密钥循环延伸至与明文等长：代数上将明文字母与对应密钥字母做模 26 加法（`A=0..Z=25`）得到密文，解密做模 26 减法；在附图的 26×26 **Tabula Recta**（维吉尼亚方阵）中，等价于取「明文字母所在列」与「密钥字母所在行」的交叉格字母。由于同一明文字母在不同位置对应不同密钥字母，单表频率统计被有效打散。",
     usage: "输入明文与密钥（默认 key），自动循环密钥并做模 26 加减。大小写保留，非字母字符原样输出。",
     examples: [
       { in: "HELLO", param: { key: "KEY" }, out: "RIJVS", desc: "H+K=R, E+E=I, L+Y=J, L+K=V（(11+10) mod 26 = 21）, O+E=S" },

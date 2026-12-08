@@ -903,9 +903,25 @@ function f5stegoRun(text, p) {
   L.push("=== F5 JPEG 隐写提取 ===");
   L.push("");
 
- // ---- 取字节：优先 rawBytes（acceptsBytes 拖入），否则 hex/base64 文本 ----
+  if (p && p.fields && Object.prototype.hasOwnProperty.call(p.fields, "message")) {
+    throw new Error("F5 JPEG 隐写解码方向不接受隐藏消息字段");
+  }
+ // ---- 取字节：优先 fields.carrier / rawBytes（acceptsBytes 拖入），否则 hex/base64 文本 ----
   let bytes;
-  if (p && p.rawBytes && p.rawBytes.length) {
+  if (p && p.fields && p.fields.carrier) {
+    const carrierSlot = p.fields.carrier;
+    if (carrierSlot.kind === "bytes") {
+      bytes = carrierSlot.value instanceof Uint8Array ? carrierSlot.value : new Uint8Array(carrierSlot.value);
+    } else {
+      try {
+        bytes = parseInput(carrierSlot.value ?? "", inputEnc);
+      } catch (e) {
+        L.push("✗ 输入解析失败: " + (e.message || String(e)));
+        L.push("  提示：拖入 JPEG 文件，或粘贴其 hex / base64。");
+        return L.join("\n");
+      }
+    }
+  } else if (p && p.rawBytes && p.rawBytes.length) {
     bytes = p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes);
   } else {
     try {
@@ -1294,9 +1310,22 @@ function f5stegoEncodeOp(text, p) {
   L.push("=== F5 JPEG 隐写嵌入 ===");
   L.push("");
 
-  // 载体字节：优先 rawBytes（acceptsBytes 拖入），否则 hex/base64 文本
+  // 载体字节：优先 fields.carrier / rawBytes（acceptsBytes 拖入），否则 hex/base64 文本
   let carrier;
-  if (p && p.rawBytes && p.rawBytes.length) {
+  if (p && p.fields && p.fields.carrier) {
+    const carrierSlot = p.fields.carrier;
+    if (carrierSlot.kind === "bytes") {
+      carrier = carrierSlot.value instanceof Uint8Array ? carrierSlot.value : new Uint8Array(carrierSlot.value);
+    } else {
+      try {
+        carrier = parseInput(carrierSlot.value ?? "", inputEnc);
+      } catch (e) {
+        L.push("✗ 载体解析失败: " + (e.message || String(e)));
+        L.push("  提示：拖入 JPEG 载体文件，或粘贴其 hex / base64。");
+        return L.join("\n");
+      }
+    }
+  } else if (p && p.rawBytes && p.rawBytes.length) {
     carrier = p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes);
   } else {
     try {
@@ -1324,21 +1353,38 @@ function f5stegoEncodeOp(text, p) {
     return L.join("\n");
   }
 
-  const msg = p && p.message != null ? String(p.message) : "";
-  if (!msg) {
+  let payload, msgDesc;
+  const encodeMsgText = (s) => {
+    try {
+      return new TextEncoder().encode(s);
+    } catch {
+      const outB = new Uint8Array(s.length);
+      for (let i = 0; i < s.length; i++) outB[i] = s.charCodeAt(i) & 255;
+      return outB;
+    }
+  };
+  if (p && p.fields && Object.prototype.hasOwnProperty.call(p.fields, "message")) {
+    const slot = p.fields.message;
+    if (slot.kind === "bytes") {
+      payload = slot.value instanceof Uint8Array ? slot.value : new Uint8Array(slot.value);
+      msgDesc = `二进制载荷 ${payload.length} 字节`;
+    } else {
+      const msg = String(slot.value ?? "");
+      payload = encodeMsgText(msg);
+      msgDesc = `${msg.length} 字符 → UTF-8 ${payload.length} 字节`;
+    }
+  } else {
+    const msg = p && p.message != null ? String(p.message) : "";
+    payload = encodeMsgText(msg);
+    msgDesc = `${msg.length} 字符 → UTF-8 ${payload.length} 字节`;
+  }
+  if (!payload || payload.length === 0) {
     L.push("✗ 隐藏消息为空。F5 嵌入至少需要 1 字节载荷（参数「隐藏消息」填入）。");
     return L.join("\n");
   }
-  let payload;
-  try {
-    payload = new TextEncoder().encode(msg);
-  } catch {
-    payload = new Uint8Array(msg.length);
-    for (let i = 0; i < msg.length; i++) payload[i] = msg.charCodeAt(i) & 255;
-  }
 
   L.push(`● 载体: ${carrier.length} 字节  密钥: ${key.length} 字节（keyFormat=${keyFormat}）`);
-  L.push(`● 消息: ${msg.length} 字符 → UTF-8 ${payload.length} 字节`);
+  L.push(`● 消息: ${msgDesc}`);
 
   let out;
   try {
@@ -1367,6 +1413,7 @@ function f5stegoEncodeOp(text, p) {
 // ============================================================
 register({
   id: "f5stego",
+  ioPresentation: {"version":1,"input":{"encode":{"owner":"operation","defaultView":"text","parameter":"inputEnc"},"decode":{"owner":"operation","defaultView":"text","parameter":"inputEnc"}},"output":{"decode":{"owner":"operation","defaultView":"text","parameter":"outEnc"}}},
   metadataVersion: 1,
   actionKind: "cipher",
   actionVerbs: {"encode":"encrypt","decode":"decrypt"},
@@ -1376,13 +1423,18 @@ register({
   desc: "F5(f5stegojs 系) JPEG 隐写双向：encode 用密钥把消息经 (1,2^k-1,k) 矩阵编码+收缩写入亮度 DCT 系数并重打包 JPEG；decode 熵解码取系数 → 密钥置换 → 矩阵解码提取隐藏字节流，输出 hex/ASCII/UTF-8 + F5 容量诊断 + flag 命中。纯前端，零外发",
   acceptsBytes: true,
   noAuto: true,
+  fieldsMode: "slots",
+  fields: [
+    { key: "carrier", label: "载体图像", labelKey: "ui.field.carrierImage", accepts: ["bytes", "text"], fileImport: "image", required: true, directions: ["encode", "decode"] },
+    { key: "message", label: "隐藏消息", labelKey: "ui.field.hiddenMessage", mirrorParam: "message", accepts: ["text", "bytes"], fileImport: "text", required: true, directions: ["encode"] },
+  ],
   params: [
     { sensitive: true,
       key: "key", label: "密钥(F5 种子)", type: "password", default: "",
       placeholder: "整数列表如 1,2,3,4,5,6,7 或口令文本",
     },
     {
-      key: "message", label: "隐藏消息（encode）", type: "text", default: "",
+      key: "message", uiHidden: true, label: "隐藏消息（encode）", type: "text", default: "",
       placeholder: "如 flag{...}（按 UTF-8 编码为字节）",
     },
     {

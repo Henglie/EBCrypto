@@ -824,6 +824,7 @@ const LENGTHS = ["All", "3", "4", "5", "6", "7", "8", "10", "11", "12", "13", "1
 
 register({
   id: "crcChecksum",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"operation","defaultView":"text","parameter":"inputMode"}}},
   metadataVersion: 1,
   actionKind: "hash",
   actionVerbs: {"run":"calculate"},
@@ -891,6 +892,7 @@ register({
 
 register({
   id: "generateAllChecksums",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"operation","defaultView":"text","parameter":"inputMode"}}},
   metadataVersion: 1,
   actionKind: "hash",
   actionVerbs: {"run":"hashAll"},

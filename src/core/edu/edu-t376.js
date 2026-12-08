@@ -531,8 +531,10 @@ export default {
     principle:
       "ML-DSA 签名是 Fiat-Shamir with aborts 结构（FIPS 204 §5.3）：对消息哈希出挑战 c，用秘密向量 $s_1, s_2$ 算候选 $z$，若 $\\|z\\|_\\infty$ 超界或 hint 不满足则「拒绝」重采——所以才叫 with aborts（拒绝采样）。c 的挑战封装在 c̃（承诺哈希，44/65/87 档分别长 32/48/64 B）。\n\n" +
       "随机性：hedged（默认）用随机 rnd（§5.4 推荐，防侧信道）；确定性 rnd=0 可复现（教学）。输出含拒绝采样轮数与 c̃、hint 数。\n\n" +
-      "签名 σ = c̃ ‖ z ‖ h（z 与 hint 编码）。上下文 ctx 是域分隔符（≤255B），须与验签一致。本工具过 FIPS 204 ACVP 官方向量。",
-    usage: "消息（text/hex）+ 私钥 sk（hex）+ 上下文 ctx + 参数集，随机性选 hedged / 确定性。",
+      "除纯模式（Algorithm 2，`M' = 0x00 ‖ len(ctx) ‖ ctx ‖ M`）外，本工具现同时支持 FIPS 204 §5.4 Algorithm 4 预哈希模式（**HashML-DSA**）：\n\n" +
+      "$$M' = \\mathtt{01} \\mathbin{\\|} \\mathrm{I2OSP}(|\\mathrm{ctx}|, 1) \\mathbin{\\|} \\mathrm{ctx} \\mathbin{\\|} \\mathrm{OID}_{\\mathrm{DER}} \\mathbin{\\|} \\mathrm{PH}(M).$$\n\n" +
+      "可选 `preHash` 参数：`none`（默认纯模式）、`SHA-256`（32 B）、`SHA-512`（64 B）、`SHAKE128`（32 B）与 `SHAKE256`（64 B），域分隔首字节 `0x00` 与 `0x01` 确保纯模式与预哈希签名永不交叉通过。本工具过 FIPS 204 ACVP 官方向量与跨实现预哈希对拍。",
+    usage: "消息（text/hex）+ 私钥 sk（hex）+ 上下文 ctx（0–255 字节）+ 参数集 + 可选 `preHash`（默认 `none` 保持纯模式兼容；预哈希模式须与 `mldsaVerify` 选择同一 `preHash`），随机性选 hedged / 确定性。",
     examples: [
       { in: "sample", param: "set=44, sk=（密钥生成产物）, rndMode=det", out: "消息 M: 6 B（UTF-8） / 随机性 rnd: 0000…0000（确定性 rnd=0） / 拒绝采样轮数: 3（Fiat–Shamir with aborts） / 签名 σ (2420 B = c̃32 + z2304 + h84) = …", desc: "node 直跑真实输出" },
     ],
@@ -542,7 +544,7 @@ export default {
       "ctx 必须与验签完全一致（包括空 vs 非空），否则验签必失败——域分隔的设计。",
       "安全实现边界：标准 ML-DSA 参数集仍安全，但 Fiat-Shamir with aborts 的拒绝采样循环与多项式运算在生产环境必须严格常时间/掩码实现，避免侧信道暴露秘密多项式或候选 $y$。建议默认使用 hedged 随机签名；本纯 JS 工具仅作标准校验与教学。",
     ],
-    aka: ["ml-dsa签名", "mldsa sign", "dilithium签名", "后量子签名生成", "fips 204签名", "ml-dsa-44签名", "格密码签名", "pqc签名", "fiat-shamir签名", "ml-dsa sign", "抗量子签名生成", "ml-dsa 签名"],
+    aka: ["ml-dsa签名", "mldsa sign", "dilithium签名", "后量子签名生成", "fips 204签名", "ml-dsa-44签名", "格密码签名", "pqc签名", "fiat-shamir签名", "ml-dsa sign", "抗量子签名生成", "ml-dsa 签名", "HashML-DSA", "HashML-DSA sign", "FIPS 204 Algorithm 4", "ML-DSA 预哈希签名"],
   },
 
   mldsaVerify: {
@@ -551,7 +553,7 @@ export default {
       "ML-DSA 验签（FIPS 204 §5.5）：对签名做严格的 sigDecode（结构/长度检查），校验 $\\|z\\|_\\infty < \\gamma_1 - \\beta$ 与 hint 数 `≤ ω`，重算挑战 c̃ 并与签名携带的 c̃ 比对——一致才合法。\n\n" +
       "参数集须与签发一致（pk/sig 长度按档位校验）。输出会给出签名长度是否匹配、hint 数、‖z‖∞ 与上限、结论。\n\n" +
       "它是结构化校验：不合法会报具体原因（如「签名长度不符」「c̃ 重算不符（挑战不匹配）」）。",
-    usage: "消息 + 公钥 pk（hex）+ 签名 σ（hex）+ 上下文 ctx + 参数集（须与签发一致）。",
+    usage: "消息 + 公钥 pk（hex）+ 签名 σ（hex）+ 上下文 ctx + 参数集 + `preHash`（默认 `none` 为纯模式，HashML-DSA 须与签发端一致）。",
     examples: [
       { in: "sample + ML-DSA-44 签名产物", param: "set=44, pk=（密钥生成产物）, sig=（签名产物）", out: "签名长度: 2420/2420 B ✓ / hint 数: 65 / ‖z‖∞ = 130835（上限 γ1−β = 130994） / 结论: ✓ 合法（验证通过） — c̃ 重算一致（Fiat–Shamir 挑战匹配）", desc: "node 直跑真实输出" },
       { in: "同签名改消息 sample2", param: "同 pk/set", out: "结论: ✗ 不合法 — c̃ 重算不符（挑战不匹配）", desc: "篡改即拒" },
@@ -562,7 +564,7 @@ export default {
       "ML-DSA 验证是全结构校验，别只比对签名首尾——它是格签名，c̃/z/h 任一环节错都拒。",
       "安全状态与边界（2026-12 复核）：FIPS 204 ML-DSA-44/65/87 标准参数仍保持安全，不受 2026 年理论量子界或非标候选（HAWK 等）漏洞影响。",
     ],
-    aka: ["ml-dsa验签", "mldsa verify", "dilithium验签", "后量子验签", "fips 204验签", "ml-dsa签名验证", "格密码验签", "pqc验签", "抗量子验签", "mldsa verification", "ml-dsa verify signature", "crystals-dilithium verify"],
+    aka: ["ml-dsa验签", "mldsa verify", "dilithium验签", "后量子验签", "fips 204验签", "ml-dsa签名验证", "格密码验签", "pqc验签", "抗量子验签", "mldsa verification", "ml-dsa verify signature", "crystals-dilithium verify", "HashML-DSA verify", "FIPS 204 Algorithm 5", "ML-DSA 预哈希验签"],
   },
 
   slhdsaKeyGen: {
@@ -609,7 +611,7 @@ export default {
       "SLH-DSA 验签（FIPS 205 §10.2，Alg 20/24）：先做签名长度/结构检查（不符直接判非法）；从签名中取 R，重建 FORS 树与 hypertree 各层路径，逐层哈希重算根节点，与公钥里的 top-root 比对——一致才合法。\n\n" +
       "根节点重算是纯哈希运算（SHA-2 族），因此验签稳定、无条件真，不依赖格假设。\n\n" +
       "输出会给出签名长度是否匹配与结论（根节点重算一致/不符）。",
-    usage: "消息 + 公钥 pk（hex）+ 签名 σ（hex）+ 上下文 ctx + 参数集（须与签发一致）。",
+    usage: "消息 + 公钥 pk（hex）+ 签名 σ（hex）+ 上下文 ctx + 参数集 + `preHash`（默认 `none` 为纯模式，HashSLH-DSA 须与签发端一致）。",
     examples: [
       { in: "sample + SLH-DSA-128f 签名产物", param: "set=128f, pk=（密钥生成产物）, sig=（签名产物）", out: "签名长度: 17088/17088 B ✓ / 结论: ✓ 合法（验证通过） — 根节点重算与公钥一致（哈希树验证通过）", desc: "node 直跑真实输出" },
       { in: "同签名改消息 sample2", param: "同 pk/set", out: "结论: ✗ 不合法 — 根节点重算不符（哈希树验证失败）", desc: "篡改即拒" },

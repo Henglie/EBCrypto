@@ -54,10 +54,9 @@ export default {
   },
 
   trithemius: {
-    what: "Trithemius cipher (1508): a precursor to Vigenère, with no key — the i-th letter is simply shifted by i positions. It's the earliest form of the 'progressive-shift' polyalphabetic cipher.",
+    what: "Trithemius cipher (written 1508, published 1518 in *Polygraphiae*): the earliest progressive-shift polyalphabetic cipher and source of the **Tabula Recta**, shifting the $i$-th letter by $i$ positions.",
     principle:
-      "The 0th letter shifts 0, the 1st shifts 1, the 2nd shifts 2… the $i$-th letter $c_i = (x_i + \\text{start} + i) \\bmod 26$. This tool's start is the starting shift; the default 0 is the standard version.\n\n" +
-      "It can be seen as a Vigenère with key `ABCDEF...`, where the position itself is the shift amount, so no separate key is needed.",
+      "Shifts letter $i$ by $\\text{start} + i \\pmod{26}$, i.e., $c_i = (x_i + \\text{start} + i) \\bmod 26$ (standard `start=0`).\n\nOn the attached Trithemius grid, intersect the plaintext column at the top with the 1-based character position row on the side (wrapping modulo 26). Equivalent to Vigenère with key `ABCDEF...`, introduced by Benedictine abbot Johannes Trithemius in *Polygraphiae* (written 1508, printed posthumously in 1518).",
     usage: "Paste text directly to encode (optional starting shift start, default 0); decode direction subtracts back bit by bit.",
     examples: [
       { in: "HELLO", param: "start=0", out: "HFNOS", desc: "H+0, E+1, L+2, L+3, O+4" },

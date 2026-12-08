@@ -20,10 +20,9 @@ export default {
   },
 
   geoPlusCode: {
-    what: "Google's Plus Code (Open Location Code, OLC): encodes latitude/longitude into a short code, so even places with no street address can be pinpointed precisely.",
+    what: "Google's Plus Code (Open Location Code, OLC), developed by Google's Zurich engineering office in 2014: encodes latitude and longitude into short alphanumeric grid codes.",
     principle:
-      "On the grid of latitude [-90,90] and longitude [-180,180], subdivide level by level: each pair of characters locates one grid layer, with the alphabet `23456789CFGHJMPQRVWX` (easily-confused characters removed).\n\n" +
-      "A `+` separator is inserted after the 8th character; code length (significant digits, excluding +) sets precision: 10 digits is about 14 m, an 11-digit grid code about 3 m; fewer than 8 digits are padded with `0` (e.g. `7FG49Q00+`).",
+      "The globe is first divided into an `18 × 9` grid of `20° × 20°` blocks, then subdivided up to 5 times into `20 × 20` subgrids using the 20-character alphabet `23456789CFGHJMPQRVWX` (latitude character first, longitude second), with an optional final `4 × 5` refinement (~3.5 m precision).\n\nA `+` separator follows the 8th character; codes shorter than 8 digits are padded with `0` (e.g. `7FG49Q00+`).",
     usage: "encode turns `lat,lon` into a Plus Code (code length = significant digits, default 10 digits = 11 chars incl. +). decode turns a full code back into its center point (short codes need a reference point and are not supported here).",
     examples: [
       { in: "39.9,116.4", param: "10-digit full code", out: "8PFRWC22+22", desc: "near Beijing" },

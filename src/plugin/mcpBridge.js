@@ -1092,6 +1092,9 @@ export function readMcpResourceContents(uri) {
  */
 export async function handleMcpRequest(req, opts = {}) {
   const { id, method, params } = req || {};
+  const isNotification = (!req || !Object.prototype.hasOwnProperty.call(req, "id") || id === undefined)
+    && typeof method === "string" && method.startsWith("notifications/");
+  if (isNotification) return null;
   const ok = (result) => ({ jsonrpc: "2.0", id, result });
   const err = (code, message) => ({ jsonrpc: "2.0", id, error: { code, message } });
 

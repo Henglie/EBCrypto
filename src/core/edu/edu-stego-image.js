@@ -180,22 +180,47 @@ export default {
     tips: ["立体图题目基本都这个原理：图与自身平移相减。扫不到就调大扫描范围（步进可改 1）。无轮廓的随机点图也能出结果。"],
     aka: ["立体图", "autostereogram", "sirds", "立体图求解", "stereogram", "随机点立体图", "立体图隐写", "stereogram solver", "3d立体图", "魔眼图"],
   },
+
   stegox: {
-    what: "StegoX 深层隐写容器：把文本（与文件）加密后追加到**任意载体文件**末尾，外观与原文件一致；尾部 48 字节头记录格式、长度、IV 与盐，提取时自动识别内存/流式两种布局。",
+    what: "StegoX 深层隐写容器：把文本与可选载荷文件经 AES-256-GCM 加密后追加到**任意载体文件**末尾，外观与原文件一致；支持内存模式（格式 1）与 1 MiB 流式分块模式（格式 2），支持口令或密钥文件（SHA-512 派生），解码自动识别格式并提取文本与全部文件。",
     principle:
-      "输出文件 = 载体字节 ‖ 载荷 ‖ 尾部 48B。尾部：`u32 MAGIC(0x59435A53)`、`u8 格式(1 内存/2 流式)`、`f64 明文总长`、`12B IV`、`u32 载荷长度`、`16B salt`。\n\n" +
-      "密钥：口令取 UTF-8 字节、密钥文件取 SHA-512 摘要，再 `PBKDF2(SHA-512, 250000)` 派生 AES-256-GCM 密钥。内存格式把「1B 保留 + u32 manifestLen + manifestJSON + 各文件字节」整体加密；流式格式按 1 MiB 分块，每块独立 12B IV + 密文，manifest 单独加密放在载荷末尾。错误口令或改动任一字节都会因 GCM 校验失败而拒绝。",
-    usage: "编码：载入任意载体文件（图片/文档/exe 均可），填口令与要隐藏的文本，输出一个新文件（原载体不动）。解码：载入容器文件与同一口令，自动判断格式，输出隐藏文本并列出隐藏文件供下载。当前为口令模式；密钥文件模式待多槽位控件接入。",
+      "输出文件 = 载体字节 ‖ 载荷 ‖ 尾部 48B。尾部结构：`u32 MAGIC(0x59435A53)`、`u8 format(1 内存 / 2 流式)`、`f64 totalLen`、`12B IV(内存:载荷 IV / 流式:manifest IV)`、`u32 encLen`、`16B salt`、`3B 保留`。\n\n" +
+      "密钥派生：口令取 UTF-8 字节；密钥文件先取 `SHA-512(keyFileBytes)`（提供密钥文件时优先于口令）；随后统一经 `PBKDF2-HMAC-SHA512(250000)` 派生 256 位 AES-GCM 密钥。内存格式（1）把 `1B 保留 ‖ u32 manifestLen ‖ manifestJSON ‖ 各文件字节` 整体加密；流式格式（2）按 $1\\,\\text{MiB}$ 分块，每块独立 `12B IV ‖ AES-256-GCM(chunk)`，manifest 单独加密置于载荷末尾（其 IV 存在尾部 48B 中，无文件时块数为 0 仍可仅隐藏文本）。错口令、错密钥文件或篡改任一字节均会触发 GCM 认证失败并拒绝。",
+    usage: "编码：在「载体 / 容器文件」槽位载入任意文件，选择容器格式（内存模式 1 或流式模式 2），填写隐藏文本与/或在「隐藏载荷文件」槽位放入文件（保留原文件名），再提供口令或在「密钥文件」槽位放入密钥文件即可生成新容器文件（原载体不改动）。解码：放入容器文件并提供对应的口令或密钥文件，自动判别内存/流式布局，输出隐藏文本并列出全部内嵌文件供下载。",
     examples: [
-      { in: "carrier.bin + 口令 + 文本「flag{stegox}」", param: "编码", out: "新文件（载体 + 加密载荷 + 48B 头）", desc: "外观与载体一致" },
-      { in: "容器文件 + 同一口令", param: "解码", out: "flag{stegox}", desc: "自动识别内存/流式" },
+      {
+        in: "carrier.bin（PNG 头示例）",
+        param: "编码 · format=memory · pwd=demo-key · text=flag{stegox}",
+        out: "=== StegoX 隐写（内存格式）===",
+        desc: "单块 AES-256-GCM 加密并附加 48B 尾部头",
+        run: { dir: "encode", inputHex: "89504e470d0a1a0a", params: { pwd: "demo-key", format: "memory", text: "flag{stegox}" }, match: "contains" },
+      },
+      {
+        in: "carrier.bin（PNG 头示例）",
+        param: "编码 · format=stream · pwd=demo-key · text=flag{stegox_stream}",
+        out: "=== StegoX 隐写（流式格式）===",
+        desc: "流式格式（格式 2），支持 1 MiB 分块及仅文本载荷",
+        run: { dir: "encode", inputHex: "89504e470d0a1a0a", params: { pwd: "demo-key", format: "stream", text: "flag{stegox_stream}" }, match: "contains" },
+      },
+      {
+        in: "StegoX 流式容器（格式 2）",
+        param: "解码 · pwd=demo-key",
+        out: "flag{stegox_stream}",
+        desc: "自动识别内存/流式布局并还原隐藏文本与文件",
+        run: {
+          dir: "decode",
+          inputHex: "89504e470d0a1a0a4779920e2d1165e3ae169eb05b7ef89df9e80331f4de8781d04d8c126eda0cafda2d224e52e8e409522fd9b93d61b70e0243bbbcf54576e6fd535a43590200000000000000004104018811080e5848edecf53900000097d62e2dff6dc95fa14c706d0e53e1ea000000",
+          params: { pwd: "demo-key" },
+          match: "contains",
+        },
+      },
     ],
     tips: [
-      "它不是在像素里藏位，而是**整段加密后拼接**在文件尾部——所以任何格式都能当载体，也所以文件大小会明显变大（载体 + 载荷 + 48B）。",
-      "口令错了不会给出乱码，而是直接报 GCM 校验失败：这是 AEAD 的正常行为，不是 bug。",
-      "判型只看最后 48 字节的魔数 0x59435A53；文件被截断或尾部被重写就认不出来。",
-      "与 steghide/stegpy 那类「改像素」隐写不同，StegoX 更适合大文件与任意载体，但不抗二次压缩/转码。",
+      "它不是在像素里藏位，而是**整段或分块加密后拼接**在文件尾部——所以任何格式都能当载体，也所以文件大小会明显变大（载体 + 载荷 + 48B）。",
+      "同时提供密钥文件与口令时，密钥文件优先（按 SHA-512 派生）；密钥文件与口令均视为敏感材料，不随草稿自动持久化。",
+      "口令或密钥文件错了不会给出乱码，而是直接报 GCM 校验失败：这是 AEAD 的正常行为，不是 bug。",
+      "判型只看最后 48 字节的魔数 0x59435A53；文件被截断或尾部被重写就认不出来。大文件推荐使用流式模式（格式 2）。",
     ],
-    aka: ["StegoX", "stegox", "深层隐写", "文件尾部隐写", "任意载体隐写", "AES-GCM 隐写", "PBKDF2 隐写", "StegoX 提取", "StegoX 解密", "容器隐写", "雨苁隐写", "大文件隐写"],
+    aka: ["StegoX", "stegox", "深层隐写", "文件尾部隐写", "任意载体隐写", "AES-GCM 隐写", "PBKDF2 隐写", "StegoX 提取", "StegoX 解密", "容器隐写", "流式隐写", "密钥文件隐写", "大文件隐写"],
   },
 };

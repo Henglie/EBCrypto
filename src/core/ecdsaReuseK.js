@@ -27,7 +27,7 @@
  */
 import { register } from "./registry.js";
 import { PEER_OPERAND_EDUCATION } from "./peerOperandEducation.js";
-import { namedTextFields, namedTextParams, legacyParameterFields, namedOperand } from "./namedTextFields.js";
+import { namedTextParams } from "./namedTextFields.js";
 
 // ============================================================
 // 数论工具（BigInt）
@@ -284,12 +284,7 @@ register({
   tags: ["domain:cryptography","purpose:cryptanalysis","math:number-theory","data:text"],
   cat: "crypto",
   name: "ECDSA nonce 重用攻击",
-  fieldsMode: "slots",
-  fields: [
-    namedOperand("s1", "s1", { mirrorParam: "s1" }), namedOperand("z1", "z1（消息1 hash 整数）", { mirrorParam: "z1" }),
-    namedOperand("s2", "s2", { mirrorParam: "s2" }), namedOperand("z2", "z2（消息2 hash 整数）", { mirrorParam: "z2" }),
-  ],
-  inputToFields: (text, params) => legacyParameterFields(text, params, ["s1", "z1", "s2", "z2"]),
+  io: "none",
   desc: "ECDSA nonce(k) 重用攻击（CTF 经典）：同私钥同 k 签两条消息（共享 r）→ 由 (r,s1,s2,z1,z2,n) 纯数论恢复 k 与私钥 d。k = (z1-z2)·(s1-s2)⁻¹ mod n, d = (s1·k - z1)·r⁻¹ mod n。内置 secp256k1/P-256，填公钥 Qx/Qy 可自动校验并消除 s 符号歧义。",
   params: [
     {
@@ -302,10 +297,10 @@ register({
     },
     { key: "n", label: "阶 n（custom 用）", type: "text", default: "", placeholder: "自定义曲线的阶（十进制或 0x）" },
     { key: "r", label: "r（两签名公共 r）", type: "text", default: "", placeholder: "共享的 r" },
-    { key: "s1", uiHidden: true, label: "s1", type: "text", default: "", placeholder: "签名1 的 s" },
-    { key: "s2", uiHidden: true, label: "s2", type: "text", default: "", placeholder: "签名2 的 s" },
-    { key: "z1", uiHidden: true, label: "z1（消息1 hash 整数）", type: "text", default: "", placeholder: "H(m1) 整数" },
-    { key: "z2", uiHidden: true, label: "z2（消息2 hash 整数）", type: "text", default: "", placeholder: "H(m2) 整数" },
+    { key: "s1", label: "s1", type: "text", default: "", placeholder: "签名1 的 s" },
+    { key: "s2", label: "s2", type: "text", default: "", placeholder: "签名2 的 s" },
+    { key: "z1", label: "z1（消息1 hash 整数）", type: "text", default: "", placeholder: "H(m1) 整数" },
+    { key: "z2", label: "z2（消息2 hash 整数）", type: "text", default: "", placeholder: "H(m2) 整数" },
     { key: "Qx", label: "公钥 Qx（可选·校验）", type: "text", default: "", placeholder: "填则自动校验 d·G==Q 并消歧" },
     { key: "Qy", label: "公钥 Qy（可选·校验）", type: "text", default: "", placeholder: "与 Qx 成对" },
   ],

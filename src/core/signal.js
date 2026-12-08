@@ -517,6 +517,7 @@ function bitsToOutput(bits, p) {
 
 register({
   id: "manchester",
+  ioPresentation: {"version":1,"input":{"encode":{"owner":"operation","defaultView":"text","parameter":"inputFormat"},"decode":{"owner":"operation","defaultView":"text","parameter":"inputFormat"}}},
   metadataVersion: 1,
   actionKind: "codec",
   actionVerbs: {"encode":"encode","decode":"decode"},
@@ -543,6 +544,7 @@ register({
 
 register({
   id: "diffManchester",
+  ioPresentation: {"version":1,"input":{"encode":{"owner":"operation","defaultView":"text","parameter":"inputFormat"},"decode":{"owner":"operation","defaultView":"text","parameter":"inputFormat"}}},
   metadataVersion: 1,
   actionKind: "codec",
   actionVerbs: {"encode":"encode","decode":"decode"},
@@ -570,6 +572,7 @@ register({
 
 register({
   id: "nrzi",
+  ioPresentation: {"version":1,"input":{"encode":{"owner":"operation","defaultView":"text","parameter":"inputFormat"},"decode":{"owner":"operation","defaultView":"text","parameter":"inputFormat"}}},
   metadataVersion: 1,
   actionKind: "codec",
   actionVerbs: {"encode":"encode","decode":"decode"},
@@ -597,6 +600,7 @@ register({
 
 register({
   id: "miller",
+  ioPresentation: {"version":1,"input":{"encode":{"owner":"operation","defaultView":"text","parameter":"inputFormat"},"decode":{"owner":"operation","defaultView":"text","parameter":"inputFormat"}}},
   metadataVersion: 1,
   actionKind: "codec",
   actionVerbs: {"encode":"encode","decode":"decode"},
@@ -624,6 +628,7 @@ register({
 
 register({
   id: "fourB5B",
+  ioPresentation: {"version":1,"input":{"encode":{"owner":"operation","defaultView":"text","parameter":"inputFormat"},"decode":{"owner":"operation","defaultView":"text","parameter":"inputFormat"}}},
   metadataVersion: 1,
   actionKind: "codec",
   actionVerbs: {"encode":"encode","decode":"decode"},
@@ -652,6 +657,7 @@ register({
 
 register({
   id: "pwmPpm",
+  ioPresentation: {"version":1,"input":{"encode":{"owner":"operation","defaultView":"text","parameter":"inputFormat"},"decode":{"owner":"operation","defaultView":"text","parameter":"inputFormat"}}},
   metadataVersion: 1,
   actionKind: "codec",
   actionVerbs: {"encode":"encode","decode":"decode"},

@@ -1161,8 +1161,13 @@ export function analyzePcapBytes(bytes) {
 // ============================================================
 // 注册
 // ============================================================
+const PCAP_DEEP_IO_PRESENTATION = {
+  version: 1,
+  input: { run: { owner: "operation", defaultView: "text", parameter: "inputEnc" } },
+};
 register({
   id: "pcapTcpReassemble",
+  ioPresentation: PCAP_DEEP_IO_PRESENTATION,
   metadataVersion: 1,
   actionKind: "transform",
   actionVerbs: {"run":"convert"},
@@ -1184,6 +1189,7 @@ register({
 
 register({
   id: "pcapHttpExtract",
+  ioPresentation: PCAP_DEEP_IO_PRESENTATION,
   metadataVersion: 1,
   actionKind: "analyze",
   actionVerbs: {"run":"extract"},
@@ -1204,6 +1210,7 @@ register({
 
 register({
   id: "pcapDnsTunnel",
+  ioPresentation: PCAP_DEEP_IO_PRESENTATION,
   metadataVersion: 1,
   actionKind: "analyze",
   actionVerbs: {"run":"extract"},
@@ -1231,6 +1238,7 @@ register({
 
 register({
   id: "pcapIcmpPayload",
+  ioPresentation: PCAP_DEEP_IO_PRESENTATION,
   metadataVersion: 1,
   actionKind: "analyze",
   actionVerbs: {"run":"extract"},
@@ -1253,6 +1261,7 @@ register({
 
 register({
   id: "pcapFieldExtract",
+  ioPresentation: PCAP_DEEP_IO_PRESENTATION,
   metadataVersion: 1,
   actionKind: "analyze",
   actionVerbs: {"run":"extract"},
@@ -1279,6 +1288,7 @@ register({
 
 register({
   id: "httpDechunk",
+  ioPresentation: PCAP_DEEP_IO_PRESENTATION,
   metadataVersion: 1,
   actionKind: "transform",
   actionVerbs: {"run":"convert"},

@@ -574,8 +574,12 @@ export function createEduCardController(deps) {
       const eduOp = getOp(opId);
       const exWrap = el("div", { class: "edu-examples" });
       const exampleValue = (value, output = false) => {
-        const code = el("code", { class: "edu-ex-val" + (output ? " edu-ex-val-out" : "") }, value);
-        return /[\r\n]/.test(String(value ?? "")) ? el("pre", { class: "edu-code-block edu-ex-block", tabindex: "0" }, code) : code;
+        const raw = String(value ?? "");
+        const display = raw.length > 600
+          ? `${raw.slice(0, 160)} … (${raw.length} chars) … ${raw.slice(-64)}`
+          : raw;
+        const code = el("code", { class: "edu-ex-val" + (output ? " edu-ex-val-out" : "") }, display);
+        return /[\r\n]/.test(display) ? el("pre", { class: "edu-code-block edu-ex-block", tabindex: "0" }, code) : code;
       };
       for (const ex of edu.examples) {
         const row = el("div", { class: "edu-example" });

@@ -47,9 +47,9 @@ export default {
     principle: "The default is the complete Poe/dCode teaching table: `A5 B2 C- D† E8 F1 G3 H4 I6 J, K7 L0 M9 N* O‡ P. Q$ R( S) T; U? V¶ W] X¢ Y: Z[`. This is monoalphabetic substitution, not a many-to-one cipher. Source: https://www.dcode.fr/scarabee-or-poe . The legacy mode retains this tool's former custom table and is not interchangeable with the default.",
     usage: "Use alphabet=poe by default, or alphabet=legacy for ciphertext created by older versions of this tool. Decoded letters are uppercase. Literal symbols colliding with the selected table or a backslash are escaped with a backslash during encoding.",
     examples: [
-      { in: "DCODE", out: "†-‡†8", desc: "Encode with the default table; C=-" },
-      { in: "3‡0†", out: "GOLD", desc: "Decode with the default table; 0=L" },
-      { in: "HELLO", param: "alphabet=legacy", out: "4811‡", desc: "Encode using the explicit legacy table" },
+      { in: "DCODE", out: "†-‡†8", desc: "Encode with the default table; C=-", run: { dir: "encode", params: { alphabet: "poe" } } },
+      { in: "3‡0†", out: "GOLD", desc: "Decode with the default table; 0=L", run: { dir: "decode", params: { alphabet: "poe" } } },
+      { in: "HELLO", param: "alphabet=legacy", out: "4811‡", desc: "Encode using the explicit legacy table", run: { dir: "encode", params: { alphabet: "legacy" } } },
     ],
     formulas: [{ tex: "A \\to 5,\\ E \\to 8,\\ O \\to \\ddagger,\\ D \\to \\dagger,\\ B \\to 2", caption: "Partial mapping of the default table" }],
     tips: ["Select alphabet=legacy explicitly for older ciphertext; the table is not auto-detected", "The signature symbols †‡¶ are a strong signal", "A dangling backslash is invalid; a literal backslash must be doubled"],

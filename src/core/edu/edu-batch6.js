@@ -53,9 +53,9 @@ export default {
     principle: "默认采用 Poe/dCode 通行的完整 A-Z 教学表：`A5 B2 C- D† E8 F1 G3 H4 I6 J, K7 L0 M9 N* O‡ P. Q$ R( S) T; U? V¶ W] X¢ Y: Z[`。这是单表替换，并非多对一密码。来源：https://www.dcode.fr/scarabee-or-poe 。旧版兼容档保留本工具此前的自定义映射，不能与通行表混用。",
     usage: "默认 alphabet=poe；处理本工具旧版生成的密文时选 alphabet=legacy。字母编码后解码统一大写；非字母若与密码符号或反斜杠冲突，则编码时加反斜杠转义，以保留字面值。",
     examples: [
-      { in: "DCODE", out: "†-‡†8", desc: "编码，通行表 C=-" },
-      { in: "3‡0†", out: "GOLD", desc: "解码，通行表 0=L" },
-      { in: "HELLO", param: "alphabet=legacy", out: "4811‡", desc: "编码，显式旧版兼容表" },
+      { in: "DCODE", out: "†-‡†8", desc: "编码，通行表 C=-", run: { dir: "encode", params: { alphabet: "poe" } } },
+      { in: "3‡0†", out: "GOLD", desc: "解码，通行表 0=L", run: { dir: "decode", params: { alphabet: "poe" } } },
+      { in: "HELLO", param: "alphabet=legacy", out: "4811‡", desc: "编码，显式旧版兼容表", run: { dir: "encode", params: { alphabet: "legacy" } } },
     ],
     formulas: [{ tex: "A \\to 5,\\ E \\to 8,\\ O \\to \\ddagger,\\ D \\to \\dagger,\\ B \\to 2", caption: "通行表的部分映射" }],
     tips: ["旧版密文需显式选择 alphabet=legacy，默认通行表不自动猜表", "特征符号 †‡¶ 是强信号，一把梭靠这个识别", "末尾单独的反斜杠是非法转义；字面反斜杠写成双反斜杠"],

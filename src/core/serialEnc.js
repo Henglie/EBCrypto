@@ -415,8 +415,14 @@ function protobufEncodeRun(text, p = {}) {
 }
 
 // ============ 注册 ============
+const SERIAL_ENC_IO_PRESENTATION = {
+  version: 1,
+  input: { run: { owner: "view", defaultView: "text" } },
+  output: { run: { owner: "operation", defaultView: "text", parameter: "outEnc" } },
+};
 register({
   id: "cborEncode",
+  ioPresentation: SERIAL_ENC_IO_PRESENTATION,
   metadataVersion: 1,
   actionKind: "codec",
   actionVerbs: {"run":"encode"},
@@ -429,6 +435,7 @@ register({
 });
 register({
   id: "msgpackEncode",
+  ioPresentation: SERIAL_ENC_IO_PRESENTATION,
   metadataVersion: 1,
   actionKind: "codec",
   actionVerbs: {"run":"encode"},
@@ -441,6 +448,7 @@ register({
 });
 register({
   id: "bsonSerialize",
+  ioPresentation: SERIAL_ENC_IO_PRESENTATION,
   metadataVersion: 1,
   actionKind: "codec",
   actionVerbs: {"run":"encode"},
@@ -464,6 +472,7 @@ register({
 });
 register({
   id: "protobufEncode",
+  ioPresentation: SERIAL_ENC_IO_PRESENTATION,
   metadataVersion: 1,
   actionKind: "codec",
   actionVerbs: {"run":"encode"},

@@ -105,14 +105,34 @@ function b64ToBytes(s) {
   return out;
 }
 
-function carrierBytesOf(text, p) {
-  if (p && p.rawBytes && p.rawBytes.length) return p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes);
+function textToCarrierBytes(text) {
   const t = String(text == null ? "" : text).trim();
-  if (t.toLowerCase().startsWith("data:") || (t.length >= 16 && Array.prototype.every.call(t, isB64Char))) {
+  if (!t) return new Uint8Array(0);
+  if (t.toLowerCase().startsWith("data:")) {
+    const b = b64ToBytes(t);
+    if (b.length) return b;
+  }
+  const hex = t.replace(RE_WS, "");
+  if (/^[0-9a-fA-F]+$/.test(hex) && hex.length % 2 === 0 && hex.length >= 8) {
+    const hb = new Uint8Array(hex.length >> 1);
+    for (let i = 0; i < hb.length; i++) hb[i] = parseInt(hex.substr(i * 2, 2), 16);
+    if (carrierExt(hb)) return hb;
+  }
+  if (t.length >= 16 && Array.prototype.every.call(t, isB64Char)) {
     const b = b64ToBytes(t);
     if (b.length) return b;
   }
   return new Uint8Array(0);
+}
+
+function carrierBytesOf(text, p) {
+  if (p && p.fields && p.fields.carrier) {
+    const slot = p.fields.carrier;
+    if (slot.kind === "bytes") return slot.value instanceof Uint8Array ? slot.value : new Uint8Array(slot.value);
+    return textToCarrierBytes(slot.value);
+  }
+  if (p && p.rawBytes && p.rawBytes.length) return p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes);
+  return textToCarrierBytes(text);
 }
 
 function utf8Bytes(s) {
@@ -147,9 +167,19 @@ async function ogEncode(text, p = {}) {
   if (!carrier.length) throw new Error("缺少载体：请拖入/选择 JPEG 或 PPM（P2/P3/P5/P6）图片文件，或粘贴其 base64/dataURL");
   const ext = carrierExt(carrier);
   if (!ext) throw new Error("载体魔数不被支持：本工具支持 JPEG（FF D8）与 PNM P2/P3/P5/P6；P1/P4（PBM）上游不支持");
-  const msg = String(p.message == null ? "" : p.message);
-  if (!msg.length) throw new Error("载荷为空：请填写要嵌入的消息（空载荷会触发上游整数除零缺陷，已拦截）");
-  const payload = utf8Bytes(msg);
+  let payload, isBytesPayload = false;
+  if (p && p.fields && Object.prototype.hasOwnProperty.call(p.fields, "message")) {
+    const slot = p.fields.message;
+    if (slot.kind === "bytes") {
+      payload = slot.value instanceof Uint8Array ? slot.value : new Uint8Array(slot.value);
+      isBytesPayload = true;
+    } else {
+      payload = utf8Bytes(slot.value);
+    }
+  } else {
+    payload = utf8Bytes(p.message);
+  }
+  if (!payload.length) throw new Error("载荷为空：请填写要嵌入的消息（空载荷会触发上游整数除零缺陷，已拦截）");
   let quality = Math.round(Number(p.quality));
   if (!Number.isFinite(quality)) quality = 75;
   quality = Math.max(75, Math.min(100, quality)); // 上游把低于 75 的值硬钳到 75
@@ -163,7 +193,7 @@ async function ogEncode(text, p = {}) {
   const mime = EXT_MIME[ext] || "application/octet-stream";
   const name = "outguess_out." + (ext === "jpg" ? "jpg" : "ppm");
   const lines = [
-    "已嵌入 " + payload.length + " 字节载荷（UTF-8）到 " + ext.toUpperCase() + " 载体。",
+    "已嵌入 " + payload.length + " 字节载荷（" + (isBytesPayload ? "二进制" : "UTF-8") + "）到 " + ext.toUpperCase() + " 载体。",
     "产物为重新编码的" + (ext === "jpg" ? " JPEG（质量 " + quality + "，系数域嵌入，非原图字节副本）" : " PNM（像素位嵌入）") + "，统计保真" + (p.foil === false ? "已关闭" : "开启") + "。",
     "载荷无认证标签（无 MAC）：嵌入口令与提取口令需一致，但输出存在不等于口令已被验证。",
     "日志：" + (r.log.slice(-2).join(" / ") || "（无）"),
@@ -172,6 +202,9 @@ async function ogEncode(text, p = {}) {
 }
 
 async function ogDecode(text, p = {}) {
+  if (p && p.fields && Object.prototype.hasOwnProperty.call(p.fields, "message")) {
+    throw new Error("OutGuess 解码方向不接受隐藏消息字段");
+  }
   const data = carrierBytesOf(text, p);
   if (!data.length) throw new Error("缺少输入：请拖入/选择 OutGuess 产物文件，或粘贴其 base64/dataURL");
   if (data.length >= 4 && data[0] === 0x89 && data[1] === 0x50 && data[2] === 0x4e && data[3] === 0x47)
@@ -212,6 +245,11 @@ register({
     "载体按魔数分派（jpg/ppm/pnm），P1/P4 不支持。载荷无认证标签（无 MAC）：取出字节不等于口令已认证。" +
     "引擎为本地 WASM（单线程，无跨源隔离头要求），源码与许可见引擎目录 NOTICE。",
   acceptsBytes: true,
+  fieldsMode: "slots",
+  fields: [
+    { key: "carrier", label: "载体图像", labelKey: "ui.field.carrierImage", accepts: ["bytes", "text"], fileImport: "image", required: true, directions: ["encode", "decode"] },
+    { key: "message", label: "隐藏消息", labelKey: "ui.field.hiddenMessage", mirrorParam: "message", accepts: ["text", "bytes"], fileImport: "text", required: true, directions: ["encode"] },
+  ],
   aka: [
     "outguess", "OutGuess", "outguess 0.4", "outguess隐写", "JPEG隐写 OutGuess",
     "DCT系数隐写", "系数LSB隐写", "Niels Provos隐写", "provos stego",
@@ -219,7 +257,7 @@ register({
   ],
   params: [
     { sensitive: true, key: "key", label: "口令（空串是合法口令）", type: "password", default: "", placeholder: "encode/decode 两侧须一致" },
-    { key: "message", label: "要嵌入的消息（encode 用）", type: "text", default: "", placeholder: "如 flag{...}（按 UTF-8 编码为字节）" },
+    { key: "message", uiHidden: true, label: "要嵌入的消息（encode 用）", type: "text", default: "", placeholder: "如 flag{...}（按 UTF-8 编码为字节）" },
     { key: "quality", label: "JPEG 重编码质量（下限 75）", type: "number", default: 75 },
     { key: "foil", label: "统计保真（抗卡方检测）", type: "bool", default: true },
   ],

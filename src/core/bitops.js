@@ -71,9 +71,28 @@ function reverseByte(b) {
   b = ((b & 0xaa) >> 1) | ((b & 0x55) << 1);
   return b & 0xff;
 }
-function bitReverseBytes(bytes) {
+function bitReverseGroupSize(period, len) {
+  if (period === "byte") return 1;
+  if (period === "word16") return 2;
+  if (period === "dword32") return 4;
+  if (period === "whole") return Math.max(1, len);
+  throw new Error(`bitReverse: 未知翻转粒度「${period}」`);
+}
+function bitReverseBytes(bytes, period = "byte") {
+  const p = String(period || "byte");
+  const group = bitReverseGroupSize(p, bytes.length);
   const out = new Uint8Array(bytes.length);
-  for (let i = 0; i < bytes.length; i++) out[i] = reverseByte(bytes[i]);
+  if (group === 1) {
+    for (let i = 0; i < bytes.length; i++) out[i] = reverseByte(bytes[i]);
+    return out;
+  }
+  for (let i = 0; i < bytes.length; i += group) {
+    const end = Math.min(i + group, bytes.length);
+    const len = end - i;
+    for (let j = 0; j < len; j++) {
+      out[i + j] = reverseByte(bytes[end - 1 - j]);
+    }
+  }
   return out;
 }
 
@@ -313,10 +332,24 @@ register({
   actionKind: "codec",
   actionVerbs: {"encode":"encode","decode":"decode"},
   tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "radix", name: "位反转",
-  desc: "每字节 8 位镜像翻转（bit 0↔7, 1↔6...）。encode: 文本→Hex；decode: Hex→文本。自逆变换。",
-  params: [],
-  encode: (t) => bytesToHex(bitReverseBytes(strToBytes(t))),
-  decode: (t) => finishBytesDecode(bitReverseBytes(hexToBytes(t)), { textMode: "hex", name: "bitReverse" }),
+  desc: "按字节 / 16位字 / 32位双字 / 整串位镜像翻转（默认每字节 bit 0↔7, 1↔6...）。encode: 文本→Hex；decode: Hex→文本。自逆变换。",
+  params: [
+    {
+      key: "period",
+      label: "翻转粒度",
+      type: "select",
+      control: "segmented",
+      default: "byte",
+      options: [
+        { value: "byte", label: "按字节 (8 bit)" },
+        { value: "word16", label: "按 16 位字" },
+        { value: "dword32", label: "按 32 位双字" },
+        { value: "whole", label: "整串位反转" },
+      ],
+    },
+  ],
+  encode: (t, p = {}) => bytesToHex(bitReverseBytes(strToBytes(t), (p && p.period) || "byte")),
+  decode: (t, p = {}) => finishBytesDecode(bitReverseBytes(hexToBytes(t), (p && p.period) || "byte"), { textMode: "hex", name: "bitReverse" }),
 });
 
 // 2. bitRotate（循环移位，encode 正向 / decode 反向）

@@ -116,7 +116,7 @@ function formatSingleReport(res) {
       (res.discardedPaddingBits ? `（已舍弃尾部 ${res.discardedPaddingBits} bit）` : ""),
     `检测档位：${res.profile} | 显著性水平 α = ${res.alpha}` +
       (res.profile.startsWith("A") && !res.lengthMatchesNormative ? " | 注意：样本长度低于所选附录 A 规范长度" : ""),
-    `单样本汇总：适用 ${res.applicableCount} 项，通过 ${res.passedCount} 项，未通过 ${res.failedCount} 项，不适用 ${res.notApplicableCount} 项`,
+    `单样本汇总：适用 ${res.applicableCount} 项，通过 ${res.passedCount} 项，未通过 ${res.failedCount} 项，不适用 ${res.notApplicableCount} 项 | 结论：${res.singleSamplePass ? "PASS" : (res.incomplete ? "FAIL（样本长度不足规范要求或跳过必测项）" : "FAIL")}`,
     "",
     "方法 | 条款 | 参数 | 统计量 V | P_value | Q_value | 结论 / 说明",
     "---|---|---|---|---|---|---",
@@ -141,7 +141,7 @@ function formatSampleSetReport(evalRes, sampleBits) {
   const lines = [
     `=== GM/T 0005-2021 样本集总判定报告（§6） ===`,
     `样本数 s = ${evalRes.sampleCount} | 样本位长：${sampleBits} | α = ${evalRes.alpha} | α_T = ${evalRes.alphaT} | 均匀性分箱 k = ${evalRes.bins}`,
-    `总判定：${evalRes.overallPass ? "PASS（全部独立项同时满足通过率与均匀性）" : "FAIL（存在未通过项）"}`,
+    `总判定：${evalRes.overallPass ? "PASS（全部独立项同时满足通过率与均匀性）" : (evalRes.incomplete ? "FAIL（样本长度/数量不足或跳过必测项，不满足 §6 完整判定前提）" : "FAIL（存在未通过项）")}`,
   ];
   if (evalRes.note) lines.push(`边界提示：${evalRes.note}`);
   lines.push("");
@@ -159,6 +159,7 @@ function formatSampleSetReport(evalRes, sampleBits) {
 
 register({
   id: "gmt0005",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"operation","defaultView":"text","parameter":"inputFormat"}}},
   cat: "analysis",
   name: "GM/T 0005 随机性检测",
   desc: "GM/T 0005-2021 全部 15 项二元序列随机性检测（支持附录 A 档位、单方法调试与 §6 样本集双判据）",
@@ -248,6 +249,8 @@ register({
       }
       const seriesMap = new Map();
       const bitLengths = new Set();
+      let anyIncomplete = false;
+      let totalSkipped = 0;
       for (let idx = 0; idx < lines.length; idx++) {
         const sampleInput = extractBytesOrBits(lines[idx], null, "auto");
         const suite = runGmt0005Suite(sampleInput, {
@@ -258,6 +261,8 @@ register({
           customParams,
         });
         bitLengths.add(suite.bitLength);
+        if (suite.incomplete) anyIncomplete = true;
+        totalSkipped += suite.notApplicableCount;
         for (const it of suite.items) {
           if (!it.applicable) continue;
           const key = `${it.method}(${fmtParams(it.params)})`;
@@ -269,7 +274,15 @@ register({
         throw new Error("样本集中无适用检测项（请检查样本长度或所选档位/方法）");
       }
       const itemSeries = Array.from(seriesMap.entries()).map(([key, results]) => ({ key, results }));
-      const evalRes = evaluateGmt0005SampleSet(itemSeries, { alpha, alphaT: 0.0001, bins: 10 });
+      const evalRes = evaluateGmt0005SampleSet(itemSeries, {
+        alpha,
+        alphaT: 0.0001,
+        bins: 10,
+        incomplete: anyIncomplete || totalSkipped > 0,
+        incompleteReason: (anyIncomplete || totalSkipped > 0)
+          ? `One or more samples fell below normative length or skipped mandatory checks (skipped=${totalSkipped}).`
+          : undefined,
+      });
       if (outFmt === "json") return JSON.stringify(evalRes, null, 2);
       return formatSampleSetReport(evalRes, Array.from(bitLengths).join("/") + " bit");
     }

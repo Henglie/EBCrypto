@@ -244,7 +244,7 @@ function pngParseChunks(bytes) {
  * @param {string} text base64 PNG
  * @returns {string} 多行报告
  */
-function pngChunkListRun(text, p) {
+function pngChunkListDetailed(text, p) {
   const bytes = (p && p.rawBytes && p.rawBytes.length)
     ? (p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes))
     : b64ToBytes(text);
@@ -424,10 +424,40 @@ function pngChunkListRun(text, p) {
       lines.push(`⚠ 索引位流导出失败: ${rx.indexError}`);
     }
     if (rx.exportTruncated) lines.push("⚠ 导出块数达到硬上限，已截断");
-    return { text: lines.join("\n"), files };
+    return {
+      text: lines.join("\n"),
+      files,
+      _meta: {
+        chunkCount: chunks.length,
+        hasIccp,
+        ihdr: ihdr && ihdr.len >= 13 ? { width: readU32be(bytes, ihdr.dataOff), height: readU32be(bytes, ihdr.dataOff + 4) } : null,
+        chunks: chunks.map((c, idx) => ({ index: idx, type: c.type, offset: c.totalOff, len: c.len, lenInvalid: !!c.lenInvalid })),
+      },
+    };
   }
 
-  return lines.join("\n");
+  return {
+    text: lines.join("\n"),
+    _meta: {
+      chunkCount: chunks.length,
+      hasIccp,
+      ihdr: ihdr && ihdr.len >= 13 ? { width: readU32be(bytes, ihdr.dataOff), height: readU32be(bytes, ihdr.dataOff + 4) } : null,
+      chunks: chunks.map((c, idx) => ({ index: idx, type: c.type, offset: c.totalOff, len: c.len, lenInvalid: !!c.lenInvalid })),
+    },
+  };
+}
+function pngChunkListRun(text, p) {
+  const r = pngChunkListDetailed(text, p);
+  return r.files ? { text: r.text, files: r.files } : r.text;
+}
+function pngChunkListOp(text, p) {
+  const r = pngChunkListDetailed(text, p);
+  return {
+    status: "ok",
+    text: r.text,
+    ...(r.files ? { files: r.files } : {}),
+    json: r._meta,
+  };
 }
 
 // ============ JPEG APPn 段列举 ============
@@ -455,7 +485,7 @@ const JPEG_APP_NAMES = {
  * @param {string} text base64 JPEG
  * @returns {string} 多行报告
  */
-function jpegAppListRun(text, p) {
+function jpegAppListDetailed(text, p) {
   const bytes = (p && p.rawBytes && p.rawBytes.length)
     ? (p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes))
     : b64ToBytes(text);
@@ -470,6 +500,7 @@ function jpegAppListRun(text, p) {
   let i = 2;
   let appCount = 0;
   let reachedSOS = false;
+  const segments = [];
   while (i + 1 < bytes.length) {
     if (bytes[i] !== 0xFF) { i++; continue; }
  // 跳过填充 FF
@@ -503,6 +534,7 @@ function jpegAppListRun(text, p) {
  // 读标识符（null 结尾 ASCII）
       const nul = data.indexOf(0);
       const ident = nul >= 0 ? latin1(data.subarray(0, nul)) : latin1(data.subarray(0, Math.min(data.length, 20)));
+      segments.push({ marker: `FF${marker.toString(16).toUpperCase().padStart(2, "0")}`, label: appLabel, offset: i, length: segLen, ident });
       lines.push(`[${appLabel}] 偏移=${i} 段长=${segLen} 标识符="${ident}"`);
  // 特定段补充信息
       if (marker === 0xE0 && ident === "JFIF") {
@@ -563,7 +595,14 @@ function jpegAppListRun(text, p) {
   }
   lines.push("");
   lines.push(`APPn 段总数: ${appCount}`);
-  return lines.join("\n");
+  return {
+    status: "ok",
+    text: lines.join("\n"),
+    json: { appCount, reachedSOS, segments },
+  };
+}
+function jpegAppListRun(text, p) {
+  return jpegAppListDetailed(text, p).text;
 }
 
 // ============ GIF 注释扩展块提取 ============
@@ -607,7 +646,7 @@ function gifReadSubBlocks(bytes, pos, strict = false) {
  * @param {string} text base64 GIF
  * @returns {string} 多行报告
  */
-function gifCommentRun(text, p) {
+function gifCommentDetailed(text, p) {
   const bytes = (p && p.rawBytes && p.rawBytes.length)
     ? (p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes))
     : b64ToBytes(text);
@@ -700,7 +739,14 @@ function gifCommentRun(text, p) {
       lines.push(`  [注释 ${idx + 1}] (${c.length} 字节): "${c}"`);
     });
   }
-  return lines.join("\n");
+  return {
+    status: "ok",
+    text: lines.join("\n"),
+    json: { frameCount, commentCount: comments.length, comments },
+  };
+}
+function gifCommentRun(text, p) {
+  return gifCommentDetailed(text, p).text;
 }
 
 // ============ GIF 多帧提取 ============
@@ -967,6 +1013,13 @@ async function extractApngFrames(bytes, { maxFrames, mirror, diffPrev, checkCurr
       ...frameEntries.slice(0, previewCount),
       ...diffEntries.slice(0, diffPreviewCount),
     ],
+    _meta: {
+      format: "apng",
+      frameCount: frameEntries.length,
+      width: screenW,
+      height: screenH,
+      diffCount: diffEntries.length,
+    },
   };
 }
 
@@ -1245,6 +1298,30 @@ async function extractGifFrames(text, p, checkCurrent) {
       ...frameEntries.slice(0, previewCount),
       ...diffEntries.slice(0, diffPreviewCount),
     ],
+    _meta: {
+      format: "gif",
+      frameCount: frameEntries.length,
+      width: screenW,
+      height: screenH,
+      diffCount: diffEntries.length,
+    },
+  };
+}
+async function gifFramesOp(text, p = {}) {
+  const res = await gifFramesRun(text, p);
+  if (typeof res === "string") {
+    return {
+      status: "error",
+      error: { code: "NO_GIF_FRAMES", message: "未提取到有效动图帧" },
+      text: res,
+    };
+  }
+  const meta = res._meta || {};
+  return {
+    status: "ok",
+    text: res.text,
+    files: res.files,
+    json: meta,
   };
 }
 
@@ -1256,7 +1333,7 @@ async function extractGifFrames(text, p, checkCurrent) {
  * @param {string} text base64 图像
  * @returns {{text:string, files:[{name,mime,bytes}]}}
  */
-function iccStripRun(text, p) {
+function iccStripDetailed(text, p) {
   const bytes = (p && p.rawBytes && p.rawBytes.length)
     ? (p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes))
     : b64ToBytes(text);
@@ -1270,8 +1347,10 @@ function iccStripRun(text, p) {
     if (iccp.length === 0) {
       // 产物协议 2026-09-02：文件未被修改，原 PNG 字节仍走 files 交付，text 保留 base64 + 报告行。
       return {
+        status: "ok",
         text: bytesToB64(bytes) + "\n[报告] PNG: 无 iCCP chunk，无需剥离",
         files: [{ name: "out.png", mime: "image/png", bytes }],
+        json: { format: "png", stripped: false, removedCount: 0, originalBytes: bytes.length, outputBytes: bytes.length },
       };
     }
  // 构造新文件：跳过 iCCP chunk
@@ -1295,7 +1374,12 @@ function iccStripRun(text, p) {
     for (const b of out) { newBytes.set(b, off); off += b.length; }
     report.push(`PNG: ${bytes.length} → ${newBytes.length} 字节（减少 ${bytes.length - newBytes.length}）`);
     // 产物协议 2026-09-02：去 ICC 后的 PNG 字节走 files 下载按钮，text 保留原 base64（链式/复制兼容）。
-    return { text: bytesToB64(newBytes), files: [{ name: "out.png", mime: "image/png", bytes: newBytes }] };
+    return {
+      status: "ok",
+      text: bytesToB64(newBytes),
+      files: [{ name: "out.png", mime: "image/png", bytes: newBytes }],
+      json: { format: "png", stripped: true, removedCount: iccp.length, originalBytes: bytes.length, outputBytes: newBytes.length },
+    };
   }
 
   if (bytes.length >= 4 && bytes[0] === 0xFF && bytes[1] === 0xD8) {
@@ -1334,8 +1418,10 @@ function iccStripRun(text, p) {
     if (stripped === 0) {
       // 产物协议 2026-09-02：文件未被修改，原 JPEG 字节仍走 files 交付，text 保留 base64 + 报告行。
       return {
+        status: "ok",
         text: bytesToB64(bytes) + "\n[报告] JPEG: 无 ICC_PROFILE 段，无需剥离",
         files: [{ name: "out.jpg", mime: "image/jpeg", bytes }],
+        json: { format: "jpeg", stripped: false, removedCount: 0, originalBytes: bytes.length, outputBytes: bytes.length },
       };
     }
     const totalLen = out.reduce((s, b) => s + b.length, 0);
@@ -1344,10 +1430,19 @@ function iccStripRun(text, p) {
     for (const b of out) { newBytes.set(b, off); off += b.length; }
     report.push(`JPEG: ${bytes.length} → ${newBytes.length} 字节（减少 ${bytes.length - newBytes.length}，剥离 ${stripped} 段）`);
     // 产物协议 2026-09-02：去 ICC 后的 JPEG 字节走 files 下载按钮，text 保留原 base64（链式/复制兼容）。
-    return { text: bytesToB64(newBytes), files: [{ name: "out.jpg", mime: "image/jpeg", bytes: newBytes }] };
+    return {
+      status: "ok",
+      text: bytesToB64(newBytes),
+      files: [{ name: "out.jpg", mime: "image/jpeg", bytes: newBytes }],
+      json: { format: "jpeg", stripped: true, removedCount: stripped, originalBytes: bytes.length, outputBytes: newBytes.length },
+    };
   }
 
   throw new Error("非 PNG/JPEG 文件，无法剥离 ICC");
+}
+function iccStripRun(text, p) {
+  const r = iccStripDetailed(text, p);
+  return { text: r.text, files: r.files };
 }
 
 // ============ register ============
@@ -1362,7 +1457,16 @@ register({
     { key: "exportRaw", label: "导出原块 / PLTE / 索引流", type: "bool", default: false },
     { key: "selectedChunks", label: "导出块选择（索引/类型，逗号分隔；空=不导出）", type: "text", default: "", placeholder: "0,3,IDAT" },
   ],
-  run: pngChunkListRun,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "chunk 报告", format: "text", source: "text" },
+      { key: "chunks", label: "chunk 列表 (JSON)", format: "json", source: "json", path: ["chunks"] },
+      { key: "hasIccp", label: "含 iCCP", format: "text", source: "json", path: ["hasIccp"] },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
+  run: pngChunkListOp,
   acceptsBytes: true,
 });
 
@@ -1374,7 +1478,16 @@ register({
   tags: ["domain:steganography","purpose:inspection","data:bytes"], family: "jpeg", familyLabel: "app", cat: "image", name: "JPEG APPn 段列举",
   desc: "列举 JPEG 所有 APP0-APP15 段及 marker 段（SOF/DQT/DHT/COM 等），标识段内容",
   params: [],
-  run: jpegAppListRun,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "段列举报告", format: "text", source: "text" },
+      { key: "appCount", label: "APPn 段数", format: "text", source: "json", path: ["appCount"] },
+      { key: "segments", label: "APPn 段列表 (JSON)", format: "json", source: "json", path: ["segments"] },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
+  run: jpegAppListDetailed,
   acceptsBytes: true,
 });
 
@@ -1386,7 +1499,16 @@ register({
   tags: ["domain:steganography","purpose:inspection","data:bytes"], family: "gif", familyLabel: "comment", cat: "image", name: "GIF 注释扩展",
   desc: "提取 GIF 89a 注释扩展块（0x21 0xFE），拼接所有 sub-block 文本",
   params: [],
-  run: gifCommentRun,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "注释报告", format: "text", source: "text" },
+      { key: "comments", label: "注释列表 (JSON)", format: "json", source: "json", path: ["comments"] },
+      { key: "frameCount", label: "帧数", format: "text", source: "json", path: ["frameCount"] },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
+  run: gifCommentDetailed,
   acceptsBytes: true,
 });
 
@@ -1410,7 +1532,17 @@ register({
     },
     { key: "diffPrev", label: "导出相邻帧差异图（diff）", type: "bool", default: false },
   ],
-  run: gifFramesRun,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "帧提取报告", format: "text", source: "text" },
+      { key: "frameCount", label: "提取帧数", format: "text", source: "json", path: ["frameCount"] },
+      { key: "width", label: "画布宽度", format: "text", source: "json", path: ["width"] },
+      { key: "height", label: "画布高度", format: "text", source: "json", path: ["height"] },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
+  run: gifFramesOp,
   acceptsBytes: true,
 });
 
@@ -1422,7 +1554,16 @@ register({
   tags: ["domain:steganography","purpose:sanitization","data:bytes"], cat: "image", name: "ICC 剥离",
   desc: "剥离 ICC profile（PNG iCCP chunk / JPEG APP2 ICC_PROFILE 段），返回去 ICC 后的 base64",
   params: [],
-  run: iccStripRun,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "输出文本", format: "text", source: "text" },
+      { key: "stripped", label: "是否已剥离", format: "text", source: "json", path: ["stripped"] },
+      { key: "format", label: "图像格式", format: "text", source: "json", path: ["format"] },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
+  run: iccStripDetailed,
   acceptsBytes: true,
 });
 

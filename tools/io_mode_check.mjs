@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { OPS, inferIoMode, getOp } from "../src/core/registry.js";
+import { activeFieldsForDirection } from "../src/core/inputContract.js";
 import "../src/core/registerAll.js";
 
 let checks = 0;
@@ -28,4 +29,19 @@ check(getOp("rsaModinv"), "none", "Dual-direction parameter-only operation does 
 assert.equal(getOp("rsaModinv").encode("", { a: "3", m: "11" }), "4"); checks++;
 assert.equal(getOp("rsaModinv").decode("", { a: "4", m: "11" }), "3"); checks++;
 assert.deepEqual(missing.map(op => op.id), [], "Every byte consumer has an input target"); checks++;
+// Henglie ruling (2026-12-08): <=3 active peer slots per direction; >3 peer operands use io:"none" params bar.
+const overThree = [];
+for (const op of OPS) {
+  if (op.fieldsMode !== "slots") continue;
+  const dirs = [op.encode && "encode", op.decode && "decode", op.run && "run"].filter(Boolean);
+  for (const d of dirs) {
+    const active = activeFieldsForDirection(op, d);
+    if (active.length > 3) overThree.push(`${op.id}:${d}(${active.length})`);
+  }
+}
+assert.deepEqual(overThree, [], "No slots operation may expose >3 peer slots in a single direction"); checks++;
+for (const id of ["ecdsaReuseK", "dsaReuseK", "schnorrReuseK", "sm2NonceRecover"]) {
+  const op = getOp(id);
+  assert(op && op.fieldsMode !== "slots" && inferIoMode(op) === "none", `${id} uses io:none params-only layout`); checks++;
+}
 console.log(JSON.stringify({ verdict: "PASS", checks, operations: OPS.length, byteConsumers: OPS.filter(op => op.acceptsBytes).length }));

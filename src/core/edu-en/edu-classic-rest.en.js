@@ -9,8 +9,8 @@
  */
 export default {
   vigenere: {
-    what: "Vigenère Cipher, the classic representative of polyalphabetic substitution ciphers. It appeared in the 16th century and was for three hundred years considered unbreakable (le chiffre indéchiffrable).",
-    principle: "It uses a letter key, cyclically extended to the length of the plaintext. Each plaintext letter is added mod 26 to the matching key letter to get the ciphertext; decryption subtracts mod 26. Because the same plaintext letter maps to different key letters at different positions, frequency analysis is effectively broken up.",
+    what: "Vigenère Cipher: classic repeating-key polyalphabetic substitution first published by Giovan Battista Bellaso in 1553 and later misattributed in the 19th century to French diplomat Blaise de Vigenère (*Traicté des chiffres*, 1586), long dubbed *le chiffre indéchiffrable*.",
+    principle: "Extends the alphabetic key cyclically to the plaintext length. Each letter adds its `A=0..Z=25` index to the key letter modulo 26 (decryption subtracts mod 26). Visually on the attached 26×26 **Tabula Recta**, this corresponds to intersecting the plaintext column with the key-letter row.",
     usage: "Enter plaintext and a key (default key), and it cycles the key and adds/subtracts mod 26 automatically. Case is preserved, non-letters pass through unchanged.",
     examples: [
       { in: "HELLO", param: { key: "KEY" }, out: "RIJVS", desc: "H+K=R, E+E=I, L+Y=J, L+K=V ((11+10) mod 26 = 21), O+E=S" },

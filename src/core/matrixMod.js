@@ -10,6 +10,9 @@
  *   - 矩阵幂 A^k：二进制快速幂（k=0 返回单位阵，k<0 先求逆再取 -k 次幂）。
  */
 import { register } from "./registry.js";
+import { decodeUtf8Lossless } from "./bytesIo.js";
+import { inputError } from "./inputContract.js";
+import { namedOperand } from "./namedTextFields.js";
 
 const MAX_DIM = 96;
 const MAX_EXP_BITS = 4096;
@@ -721,6 +724,18 @@ function formatMatrixGrid(M) {
   return { grid, compact, jsonMatrix: strs };
 }
 
+function slotMatrixText(slot, key) {
+  if (slot == null) return null;
+  if (typeof slot === "string") return slot;
+  if (slot.kind === "text") return String(slot.value ?? "");
+  if (slot.kind === "bytes") {
+    const decoded = decodeUtf8Lossless(slot.value instanceof Uint8Array ? slot.value : new Uint8Array(slot.value));
+    if (!decoded.ok) throw inputError("INPUT_FIELD_ENCODING", `Field ${key} is not valid UTF-8`);
+    return decoded.text;
+  }
+  throw inputError("INPUT_FIELD_ADAPTER", `Field ${key} must contain text or UTF-8 bytes`);
+}
+
 register({
   id: "matrixModCalc",
   metadataVersion: 1,
@@ -730,6 +745,15 @@ register({
   cat: "radix",
   name: "矩阵模运算 / 线性代数计算",
   desc: "高精度 BigInt 矩阵计算：支持模算术 Z/mZ（含合数模 SL_n(Z) 消元）、精确整数 Z（Bareiss）与二元域 GF(2) 上的乘/加/减/行列式/求逆/RREF/转置/快速幂。",
+  fieldsMode: "slots",
+  fields: [
+    namedOperand("matrixA", "矩阵 A", { placeholder: "支持 [[1,2],[3,4]] 或换行/分号分隔行" }),
+    namedOperand("matrixB", "第二矩阵 B（mul/add/sub 用，单目运算留空）", { mirrorParam: "matrixB", required: false, allowEmpty: true, placeholder: "支持 [[1,2],[3,4]] 或换行/分号分隔行" }),
+  ],
+  inputToFields: (text, params = {}) => ({
+    matrixA: String(text ?? ""),
+    matrixB: params && params.matrixB != null ? String(params.matrixB) : "",
+  }),
   params: [
     {
       key: "op",
@@ -770,6 +794,7 @@ register({
     },
     {
       key: "matrixB",
+      uiHidden: true,
       label: "第二矩阵 B（mul/add/sub 用）",
       labelKey: "op.matrixModCalc.param.matrixB",
       type: "textarea",
@@ -797,10 +822,23 @@ register({
     },
   ],
   run: (text, p = {}) => {
+    const fields = p && Object.prototype.hasOwnProperty.call(p, "fields") && p.fields != null ? p.fields : null;
+    const matASlot = fields ? slotMatrixText(fields.matrixA, "matrixA") : null;
+    const matBSlot = fields ? slotMatrixText(fields.matrixB, "matrixB") : null;
+    if (matASlot != null && String(text ?? "") !== "") {
+      throw inputError("INPUT_CONFLICT", "Field matrixA and the primary input cannot both be supplied");
+    }
+    if (matBSlot != null && p.matrixB != null && String(p.matrixB) !== ""
+      && !(fields.matrixB && fields.matrixB.kind === "text" && fields.matrixB.value === String(p.matrixB))
+      && !(typeof fields.matrixB === "string" && fields.matrixB === String(p.matrixB))) {
+      throw inputError("INPUT_CONFLICT", "Field matrixB and parameter matrixB cannot both be supplied");
+    }
+    const srcA = matASlot != null ? matASlot : text;
+    const srcB = matBSlot != null ? matBSlot : p.matrixB;
     const opKind = String(p.op ?? "mul").toLowerCase();
     const domain = String(p.domain ?? "mod").toLowerCase();
     const cfg = resolveDomainOpts({ domain, modulus: p.modulus });
-    const A = parseMatrix(text, cfg);
+    const A = parseMatrix(srcA, cfg);
     const outFmt = String(p.outputFormat ?? "report").toLowerCase();
 
     const domainDesc = cfg.domain === "gf2" ? "GF(2)" : cfg.domain === "mod" ? `Z/${cfg.modulus}Z` : "Z";
@@ -832,15 +870,15 @@ register({
     let resultMat = null;
     let extra = {};
     if (opKind === "add") {
-      const B = parseMatrix(p.matrixB, cfg);
+      const B = parseMatrix(srcB, cfg);
       resultMat = matrixAdd(A, B, cfg);
       extra = { rowsB: B.length, colsB: B[0].length };
     } else if (opKind === "sub") {
-      const B = parseMatrix(p.matrixB, cfg);
+      const B = parseMatrix(srcB, cfg);
       resultMat = matrixSub(A, B, cfg);
       extra = { rowsB: B.length, colsB: B[0].length };
     } else if (opKind === "mul") {
-      const B = parseMatrix(p.matrixB, cfg);
+      const B = parseMatrix(srcB, cfg);
       resultMat = matrixMul(A, B, cfg);
       extra = { rowsB: B.length, colsB: B[0].length };
     } else if (opKind === "transpose") {

@@ -238,6 +238,13 @@ function rleDecode(text, p) {
 
 register({
   id: "rle",
+  ioPresentation: {
+    version: 1,
+    input: {
+      encode: { owner: "view", defaultView: "text" },
+      decode: { owner: "operation", defaultView: "text", parameter: "inputEnc" },
+    },
+  },
   metadataVersion: 1,
   actionKind: "codec",
   actionVerbs: {"encode":"encode","decode":"decode"},
@@ -550,6 +557,13 @@ function lzwDecode(text, p) {
 
 register({
   id: "lzw",
+  ioPresentation: {
+    version: 1,
+    input: {
+      encode: { owner: "view", defaultView: "text" },
+      decode: { owner: "operation", defaultView: "text", parameter: "inputEnc" },
+    },
+  },
   metadataVersion: 1,
   actionKind: "codec",
   actionVerbs: {"encode":"encode","decode":"decode"},
@@ -1201,6 +1215,11 @@ function lz4Run(text, p) {
 
 register({
   id: "lz4Dec", family: "lz", familyLabel: "LZ4", cat: "archive", name: "LZ4 压缩 / 解压",
+  ioPresentation: {
+    version: 1,
+    input: { run: { owner: "view", defaultView: "text" } },
+    output: { run: { owner: "operation", defaultView: "text", parameter: "outEnc" } },
+  },
   metadataVersion: 1,
   actionKind: "transform",
   actionVerbs: { run: "convert" },
@@ -1675,6 +1694,11 @@ function bzip2Run(text, p = {}) {
 
 register({
   id: "bzip2Dec", family: "bzip2", familyLabel: "decompress", cat: "archive", name: "bzip2 压缩 / 解压",
+  ioPresentation: {
+    version: 1,
+    input: { run: { owner: "operation", defaultView: "text", parameter: "inputEnc" } },
+    output: { run: { owner: "operation", defaultView: "text", parameter: "outEnc" } },
+  },
   acceptsBytes: true,
   metadataVersion: 1,
   actionKind: "transform",

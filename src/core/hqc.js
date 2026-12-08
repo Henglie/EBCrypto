@@ -724,23 +724,36 @@ register({
     { key: "set", label: "参数集", type: "select", default: "128", options: SET_OPTIONS },
     { sensitive: true, key: "seed", label: "seed_kem (hex 32B，留空随机)", type: "text", default: "", placeholder: "教学复现可固定" },
   ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "密钥摘要 JSON" },
+      { key: "publicKey", source: "json", path: ["ek"], format: "text", label: "公钥 ek (hex)" },
+      { key: "privateKey", source: "json", path: ["dk"], format: "text", label: "私钥 dk (hex)" },
+      { key: "status", source: "status", format: "text", label: "执行状态" },
+    ],
+  },
   run: (t, p = {}) => {
     const r = hqcKeyGenBytes(p.set, p.seed);
     const s = r.set;
+    const ekHex = bytesToHex(r.ek);
+    const dkHex = bytesToHex(r.dk);
     return {
+      status: "ok",
       text: [
         `参数集: ${s.id} (n=${s.n}, n1=${s.n1}, n2=${s.n2}, k=${s.k}, ω=${s.omega}, ωr=ωe=${s.omegaR}, RS δ=${s.delta})`,
         `公钥 ek (${r.ek.length} B = seed_ek(32) ‖ s(${s.nBytes})):`,
-        bytesToHex(r.ek),
+        ekHex,
         `私钥 dk (${r.dk.length} B = ek ‖ seed_dk(32) ‖ σ(${s.sec}) ‖ seed_kem(32)):`,
-        bytesToHex(r.dk),
+        dkHex,
         `seed_kem: ${bytesToHex(r.seedKem)}`,
         "",
         "ek 可直接粘到「HQC 加密」，dk 粘到「HQC 解密」。dk ⚠ 敏感请妥善保管。点击下方按钮下载（hex 文本）。",
       ].join("\n"),
+      json: { parameterSet: s.id, ek: ekHex, dk: dkHex, ekBytes: r.ek.length, dkBytes: r.dk.length },
       files: [
-        { name: `hqc${r.set.name}_ek.pub.hex`, mime: "text/plain", bytes: new TextEncoder().encode(bytesToHex(r.ek) + "\n") },
-        { name: `hqc${r.set.name}_dk.priv.hex`, mime: "text/plain", bytes: new TextEncoder().encode(bytesToHex(r.dk) + "\n") },
+        { name: `hqc${r.set.name}_ek.pub.hex`, mime: "text/plain", bytes: new TextEncoder().encode(ekHex + "\n") },
+        { name: `hqc${r.set.name}_dk.priv.hex`, mime: "text/plain", bytes: new TextEncoder().encode(dkHex + "\n") },
       ],
     };
   },

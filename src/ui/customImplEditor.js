@@ -591,6 +591,7 @@ function builtinTemplate(op, dir) {
   const which = op.encode && op.decode ? dir : (op.run ? "run" : (op.encode ? "encode" : "decode"));
   return [
     "// 内置实现 · " + op.id + " · " + which,
+    "// 提示：若只需在外层加前后置魔改，可直接写 `return await H.orig(input, params, dir);`（零拷贝跟随上游）。",
     "// 改这里就是改本算法的行为。参数从 params 取（与上方参数栏同名）。",
     "// ⚠ 下面这段是主项目源码原样抄出。它若调用了模块内部的辅助函数，",
     "// " + t("ui.custom.entryOnlyHint", t("ui.custom.assistant"), t("ui.custom.loadFull")),

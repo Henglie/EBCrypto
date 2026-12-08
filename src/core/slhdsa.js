@@ -1,10 +1,11 @@
 /*
- * SLH-DSA key generation, pure signing and verification.
+ * SLH-DSA key generation, pure and pre-hash (HashSLH-DSA) signing and verification.
  * FIPS 205 (2024-08-13), https://doi.org/10.6028/NIST.FIPS.205
  *
  * Internal algorithms: 18 keygen, 19 sign, 20 verify.
  * External pure interfaces: 21 keygen, 22 sign, 24 verify.
- * HashSLH-DSA prehash interfaces (23/25) are not implemented here.
+ * External pre-hash (HashSLH-DSA) interfaces: 23 sign, 25 verify
+ *   (SHA-256 / SHA-512 / SHAKE128-32B / SHAKE256-64B with DER OID framing).
  *
  * All twelve SHA2/SHAKE parameter sets are defined in Table 2 (§11).
  * SHA2 instantiations use compressed 22-byte addresses (§11.2);
@@ -19,7 +20,7 @@
 
 import { register } from "./registry.js";
 import { sha256, sha512 } from "./lib/nobleGroups/hashes/sha2.js";
-import { shake256_64 as shake256 } from "./lib/nobleGroups/hashes/sha3.js";
+import { shake128_32, shake256_64 as shake256 } from "./lib/nobleGroups/hashes/sha3.js";
 import { checkLimit } from "./limitGuard.js";
 import { randomBytes as randBytes } from "./randSource.js"; // 统一随机源（默认档 system 逐字节零回归）
 
@@ -568,9 +569,57 @@ export function slhdsaKeyGenBytes(setKey, seedHex) {
   return { set: s.name, s, pk, sk };
 }
 
-/** Pure Sign (FIPS 205 §10.2 Algorithm 22). Empty rnd selects PK.seed; the wrapper draws randomness for hedged mode. */
-export function slhdsaSignBytes(setKey, skHex, msg, ctxStr, rndHex) {
+// FIPS 205 §10.2 Algorithm 23/25 预哈希算法与 DER OID（11 字节完整 TLV，无 NULL 参数）
+const PREHASH_SPECS = Object.freeze({
+  "SHA-256":  Object.freeze({ oid: new Uint8Array([0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01]), oidStr: "2.16.840.1.101.3.4.2.1", hash: (m) => sha256(m), digestLen: 32 }),
+  "SHA-512":  Object.freeze({ oid: new Uint8Array([0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x03]), oidStr: "2.16.840.1.101.3.4.2.3", hash: (m) => sha512(m), digestLen: 64 }),
+  "SHAKE128": Object.freeze({ oid: new Uint8Array([0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x0b]), oidStr: "2.16.840.1.101.3.4.2.11", hash: (m) => shake128_32(m, { dkLen: 32 }), digestLen: 32 }),
+  "SHAKE256": Object.freeze({ oid: new Uint8Array([0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x0c]), oidStr: "2.16.840.1.101.3.4.2.12", hash: (m) => shake256(m, { dkLen: 64 }), digestLen: 64 }),
+});
+
+function normalizePreHash(preHash) {
+  if (preHash === undefined || preHash === null || preHash === "" || preHash === "none") return "none";
+  if (typeof preHash === "string" && Object.prototype.hasOwnProperty.call(PREHASH_SPECS, preHash)) return preHash;
+  throw new Error(`不支持的预哈希算法 preHash: ${preHash}（可选 none / SHA-256 / SHA-512 / SHAKE128 / SHAKE256）`);
+}
+
+function encodeCtxBytes(ctxStr) {
+  if (ctxStr instanceof Uint8Array) return ctxStr;
+  if (ctxStr && typeof ctxStr === "object" && typeof ctxStr.length === "number") return new Uint8Array(ctxStr);
+  return new TextEncoder().encode(ctxStr == null ? "" : String(ctxStr));
+}
+
+function buildPreAndPayload(msg, ctxB, ph) {
+  if (ph === "none") {
+    const pre = new Uint8Array(2 + ctxB.length);
+    pre[0] = 0x00;
+    pre[1] = ctxB.length;
+    pre.set(ctxB, 2);
+    return { pre, payload: msg };
+  }
+  const spec = PREHASH_SPECS[ph];
+  const pre = new Uint8Array(2 + ctxB.length + spec.oid.length);
+  pre[0] = 0x01;
+  pre[1] = ctxB.length;
+  pre.set(ctxB, 2);
+  pre.set(spec.oid, 2 + ctxB.length);
+  return { pre, payload: spec.hash(msg) };
+}
+
+/** 构造 FIPS 205 §10.2 外部消息帧 M′（Pure 或 HashSLH-DSA）。 */
+export function hashSlhdsaFormatMessage(msg, ctxStr = "", preHash = "none") {
   checkMessageBytes(msg);
+  const ph = normalizePreHash(preHash);
+  const ctxB = encodeCtxBytes(ctxStr);
+  if (ctxB.length > 255) throw new Error(`上下文 ctx 须 ≤255 字节（当前 ${ctxB.length}）`);
+  const { pre, payload } = buildPreAndPayload(msg, ctxB, ph);
+  return concatBytes(pre, payload);
+}
+
+/** Pure Sign (FIPS 205 §10.2 Alg 22) & HashSLH-DSA Sign (Alg 23). Default preHash="none" preserves exact legacy behavior. */
+export function slhdsaSignBytes(setKey, skHex, msg, ctxStr, rndHex, preHash = "none") {
+  checkMessageBytes(msg);
+  const ph = normalizePreHash(preHash);
   const s = getSet(setKey);
   const n = s.n;
   const sk = hexToBytes(skHex);
@@ -581,17 +630,10 @@ export function slhdsaSignBytes(setKey, skHex, msg, ctxStr, rndHex) {
   const pubSeed = pk.subarray(0, n);
   const ctx = makeCtx(s, pubSeed.slice(), skSeed.slice());
 
-  // pre = 0x00 || |ctx| || ctx（FIPS 205 §10.2 build_pre）
-  // ctxStr 为字符串 → UTF-8；为 Uint8Array/Buffer → 原字节直用（ACVP 二进制 context 兼容）
-  let ctxB;
-  if (ctxStr instanceof Uint8Array) ctxB = ctxStr;
-  else if (ctxStr && typeof ctxStr === "object" && typeof ctxStr.length === "number") ctxB = new Uint8Array(ctxStr);
-  else ctxB = new TextEncoder().encode(ctxStr == null ? "" : String(ctxStr));
+  // FIPS 205 §10.2: Pure = 0x00 || |ctx| || ctx || M; HashSLH-DSA = 0x01 || |ctx| || ctx || OID_DER || PH(M)
+  const ctxB = encodeCtxBytes(ctxStr);
   if (ctxB.length > 255) throw new Error(`上下文 ctx 须 ≤255 字节（当前 ${ctxB.length}）`);
-  const pre = new Uint8Array(2 + ctxB.length);
-  pre[0] = 0x00;
-  pre[1] = ctxB.length;
-  pre.set(ctxB, 2);
+  const { pre, payload } = buildPreAndPayload(msg, ctxB, ph);
 
   // optrand（addrnd）
   let optrand;
@@ -602,10 +644,10 @@ export function slhdsaSignBytes(setKey, skHex, msg, ctxStr, rndHex) {
   }
 
   const R = new Uint8Array(n);
-  genMessageRandom(R, skPrf, optrand, pre, msg, ctx);
+  genMessageRandom(R, skPrf, optrand, pre, payload, ctx);
 
   const mhash = new Uint8Array(s.forsMsgBytes);
-  const hm = hashMessage(mhash, R, pk, pre, msg, ctx);
+  const hm = hashMessage(mhash, R, pk, pre, payload, ctx);
   let tree = hm.tree, leafIdx = hm.leafIdx;
 
   const sig = new Uint8Array(s.sigLen);
@@ -631,17 +673,18 @@ export function slhdsaSignBytes(setKey, skHex, msg, ctxStr, rndHex) {
     leafIdx = Number(tree & BigInt((1 << s.treeHeight) - 1));
     tree = tree >> BigInt(s.treeHeight);
   }
-  return { set: s.name, s, sig };
+  return { set: s.name, s, sig, preHash: ph };
 }
 
-/** Pure Verify (FIPS 205 §10.3 Algorithm 24). */
-export function slhdsaVerifyBytes(setKey, pkHex, msg, ctxStr, sigHex) {
+/** Pure Verify (FIPS 205 §10.3 Alg 24) & HashSLH-DSA Verify (Alg 25). */
+export function slhdsaVerifyBytes(setKey, pkHex, msg, ctxStr, sigHex, preHash = "none") {
   checkMessageBytes(msg);
+  const ph = normalizePreHash(preHash);
   const s = getSet(setKey);
   const n = s.n;
   const pk = hexToBytes(pkHex);
   const sig = hexToBytes(sigHex);
-  const detail = { sigLen: sig.length, expectedSigLen: s.sigLen, pkLen: pk.length, expectedPkLen: s.pkLen };
+  const detail = { sigLen: sig.length, expectedSigLen: s.sigLen, pkLen: pk.length, expectedPkLen: s.pkLen, preHash: ph };
   if (pk.length !== s.pkLen) return { valid: false, reason: "公钥长度不符", ...detail };
   if (sig.length !== s.sigLen) return { valid: false, reason: "签名长度不符", ...detail };
 
@@ -649,18 +692,13 @@ export function slhdsaVerifyBytes(setKey, pkHex, msg, ctxStr, sigHex) {
   const pubRoot = pk.subarray(n, 2 * n);
   const ctx = makeCtx(s, pubSeed.slice(), new Uint8Array(n));
 
-  const ctxB = (ctxStr instanceof Uint8Array) ? ctxStr
-    : (ctxStr && typeof ctxStr === "object" && typeof ctxStr.length === "number") ? new Uint8Array(ctxStr)
-    : new TextEncoder().encode(ctxStr == null ? "" : String(ctxStr));
+  const ctxB = encodeCtxBytes(ctxStr);
   if (ctxB.length > 255) return { valid: false, reason: "上下文 ctx >255 字节", ...detail };
-  const pre = new Uint8Array(2 + ctxB.length);
-  pre[0] = 0x00;
-  pre[1] = ctxB.length;
-  pre.set(ctxB, 2);
+  const { pre, payload } = buildPreAndPayload(msg, ctxB, ph);
 
   const R = sig.subarray(0, n);
   const mhash = new Uint8Array(s.forsMsgBytes);
-  const hm = hashMessage(mhash, R, pk, pre, msg, ctx);
+  const hm = hashMessage(mhash, R, pk, pre, payload, ctx);
   let tree = hm.tree, leafIdx = hm.leafIdx;
 
   let off = n;
@@ -707,6 +745,13 @@ const SET_OPTIONS = ["128s", "128f", "192s", "256s", "192f", "256f",
     const s = getSet(value);
     return { value, label: s.canonicalName + " (" + s.sigLen + " B)" };
   });
+const PREHASH_OPTIONS = [
+  { value: "none", label: "纯模式 Pure（无预哈希）" },
+  { value: "SHA-256", label: "HashSLH-DSA · SHA-256 (32B)" },
+  { value: "SHA-512", label: "HashSLH-DSA · SHA-512 (64B)" },
+  { value: "SHAKE128", label: "HashSLH-DSA · SHAKE128 (32B)" },
+  { value: "SHAKE256", label: "HashSLH-DSA · SHAKE256 (64B)" },
+];
 const MSG_MODE_OPTIONS = [
   { value: "text", label: "文本 (UTF-8)" },
   { value: "hex", label: "Hex" },
@@ -790,11 +835,12 @@ register({
   family: "slhdsa", familyLabel: "sign",
   cat: "asym",
   name: "SLH-DSA 签名",
-  desc: "FIPS 205 签名：私钥 sk + 消息（text/hex）+ 上下文 ctx(≤255B)；hedged 随机 rnd 或确定性 rnd=PK.seed；SHA2用HMAC、SHAKE用SHAKE256生成R，按FIPS205定义进行上下文域分隔。纯哈希树 WOTS+/FORS/hypertree 逐层建房，s档签名较小但生成更慢，f档更快但签名更大（7856至49856字节）",
+  desc: "FIPS 205 签名（纯 SLH-DSA Alg 22 与 HashSLH-DSA Alg 23 预哈希）：私钥 sk + 消息 + 上下文 ctx(≤255B) + 可选 preHash（none/SHA-256/SHA-512/SHAKE128/SHAKE256）；hedged 随机 rnd 或确定性 rnd=PK.seed",
   params: [
     { key: "set", label: "参数集", type: "select", default: "128s", options: SET_OPTIONS },
     { sensitive: true, key: "sk", label: "私钥 sk (hex)", type: "textarea", default: "", placeholder: "密钥生成的 sk hex" },
     { key: "ctx", label: "上下文 ctx (≤255B，默认空)", type: "text", default: "", placeholder: "FIPS 205 §10.2 域分隔上下文" },
+    { key: "preHash", label: "预哈希模式 (FIPS 205 §10.2)", type: "select", default: "none", options: PREHASH_OPTIONS },
     { key: "rndMode", label: "随机性模式", type: "select", default: "hedged", options: [
       { value: "hedged", label: "随机 rnd（hedged）" },
       { value: "det", label: "确定性（rnd=PK.seed，可复现）" },
@@ -808,19 +854,27 @@ register({
     const s = getSet(p.set);
     const raw = rawBytesOf(p);
     const msg = raw != null ? raw : msgBytes(t, "text");
+    const preHash = normalizePreHash(p.preHash);
     // det uses PK.seed; hedged draws n random bytes unless rnd is explicitly supplied.
     let rnd;
     if (p.rndMode === "det") rnd = null;
     else rnd = (String(p.rnd == null ? "" : p.rnd).trim() === "" ? bytesToHex(randomBytes(s.n)) : p.rnd);
-    const r = slhdsaSignBytes(p.set, p.sk, msg, p.ctx, rnd);
+    const r = slhdsaSignBytes(p.set, p.sk, msg, p.ctx, rnd, preHash);
+    const lines = [
+      setSummary(s),
+      `消息 M: ${msg.length} B（UTF-8）`,
+    ];
+    if (preHash !== "none") {
+      const spec = PREHASH_SPECS[preHash];
+      lines.push(`预哈希: HashSLH-DSA (${preHash}, OID ${spec.oidStr}, PH=${spec.digestLen} B)`);
+    }
+    lines.push(
+      `签名 σ (${r.sig.length} B = R${s.n} + FORS${s.forsBytes} + ${s.d}×(WOTS${s.wotsBytes}+auth${s.treeHeight * s.n})):`,
+      bytesToHex(r.sig),
+      `注意：s档签名较小但生成更慢，f档更快但签名更大；SHA2与SHAKE不可混用。`,
+    );
     return {
-      text: [
-        setSummary(s),
-        `消息 M: ${msg.length} B（UTF-8）`,
-        `签名 σ (${r.sig.length} B = R${s.n} + FORS${s.forsBytes} + ${s.d}×(WOTS${s.wotsBytes}+auth${s.treeHeight * s.n})):`,
-        bytesToHex(r.sig),
-        `注意：s档签名较小但生成更慢，f档更快但签名更大；SHA2与SHAKE不可混用。`,
-      ].join("\n"),
+      text: lines.join("\n"),
       files: [
         { name: `slhdsa${r.set}.sig`, mime: "application/octet-stream", bytes: r.sig },
       ],
@@ -839,12 +893,13 @@ register({
   family: "slhdsa", familyLabel: "verify",
   cat: "asym",
   name: "SLH-DSA 验签",
-  desc: "FIPS 205纯SLH-DSA验签（12参数集）：pk、消息、签名与上下文重算FORS和超树根；公钥或签名长度不符判不合法，预哈希接口未实现",
+  desc: "FIPS 205 验签（纯 SLH-DSA Alg 24 与 HashSLH-DSA Alg 25 预哈希，12 参数集）：pk、消息、签名、上下文与可选 preHash 重算 FORS 和超树根",
   params: [
     { key: "set", label: "参数集", type: "select", default: "128s", options: SET_OPTIONS },
     { key: "pk", label: "公钥 pk (hex)", type: "text", default: "", placeholder: "密钥生成的 pk hex" },
     { key: "sig", label: "签名 σ (hex)", type: "text", default: "", placeholder: "签名输出的 σ hex" },
     { key: "ctx", label: "上下文 ctx (≤255B，须与签名一致)", type: "text", default: "", placeholder: "FIPS 205 §10.2 域分隔上下文" },
+    { key: "preHash", label: "预哈希模式 (FIPS 205 §10.2，须与签名一致)", type: "select", default: "none", options: PREHASH_OPTIONS },
   ],
   run: (t, p = {}) => {
     if (p && p.msgMode != null && String(p.msgMode).toLowerCase() !== "text") {
@@ -853,12 +908,17 @@ register({
     const s = getSet(p.set);
     const raw = rawBytesOf(p);
     const msg = raw != null ? raw : msgBytes(t, "text");
-    const r = slhdsaVerifyBytes(p.set, p.pk, msg, p.ctx, p.sig);
+    const preHash = normalizePreHash(p.preHash);
+    const r = slhdsaVerifyBytes(p.set, p.pk, msg, p.ctx, p.sig, preHash);
     const lines = [
       setSummary(s),
       `消息 M: ${msg.length} B（UTF-8），ctx: ${ENC.encode(String(p.ctx || "")).length} B`,
-      `签名长度: ${r.sigLen}/${r.expectedSigLen} B ${r.sigLen === r.expectedSigLen ? "✓" : "✗"}`,
     ];
+    if (preHash !== "none") {
+      const spec = PREHASH_SPECS[preHash];
+      lines.push(`预哈希: HashSLH-DSA (${preHash}, OID ${spec.oidStr}, PH=${spec.digestLen} B)`);
+    }
+    lines.push(`签名长度: ${r.sigLen}/${r.expectedSigLen} B ${r.sigLen === r.expectedSigLen ? "✓" : "✗"}`);
     lines.push(`结论: ${r.valid ? "✓ 合法（验证通过）" : "✗ 不合法"} — ${r.reason}`);
     return { text: lines.join("\n") };
   },

@@ -23,6 +23,8 @@ import {
   poly1305Mac,
 } from "./poly1305.js";
 import { decodeUtf8Lossless, finishBytesDecode } from "./bytesIo.js";
+import { inputError } from "./inputContract.js";
+import { namedOperand } from "./namedTextFields.js";
 
 // ============================================================
 // 字节 / hex 工具
@@ -393,8 +395,29 @@ register({
 // op：AEAD nonce 重用恢复
 // ============================================================
 
+function parseCipherSlot(slot, name) {
+  if (slot == null) throw inputError("INPUT_FIELD_MISSING", `Missing field ${name}`);
+  if (typeof slot === "string") return hexToBytesStrict(slot, name, null, false);
+  if (slot.kind === "bytes") {
+    const b = slot.value instanceof Uint8Array ? new Uint8Array(slot.value) : new Uint8Array(slot.value);
+    if (!b.length) throw new Error(`${name} 不能为空`);
+    return b;
+  }
+  if (slot.kind === "text") return hexToBytesStrict(slot.value, name, null, false);
+  throw inputError("INPUT_FIELD_ADAPTER", `Field ${name} must contain text or bytes`);
+}
+
 function nonceReuseRun(text, p = {}) {
-  const { c1, c2 } = parseTwoHexBlobs(text);
+  let c1, c2;
+  if (p && Object.prototype.hasOwnProperty.call(p, "fields") && p.fields != null) {
+    if (String(text ?? "") !== "" || p.rawBytes != null) {
+      throw inputError("INPUT_CONFLICT", "Field ct1/ct2 and the primary input cannot both be supplied");
+    }
+    c1 = parseCipherSlot(p.fields.ct1, "ct1");
+    c2 = parseCipherSlot(p.fields.ct2, "ct2");
+  } else {
+    ({ c1, c2 } = parseTwoHexBlobs(text));
+  }
   const known = p.knownMode === "hex"
     ? hexToBytesStrict(p.known, "已知明文 hex", null, false)
     : textToBytes(p.known);
@@ -444,7 +467,20 @@ register({
   tags: ["domain:cryptography","purpose:analysis"],
   cat: "crypto",
   name: "AEAD nonce 重用（ChaCha20-Poly1305）",
-  desc: "同一 key+nonce 下两条 ChaCha20-Poly1305 密文的已知明文攻击：主输入粘贴两组密文 hex（换行/竖线/逗号分隔，默认各含末尾 16B tag），再填其中一侧明文，即可恢复 ChaCha20 密钥流并解出另一侧明文；默认验证两条 tag。范围仅限 ChaCha20-Poly1305 的 keystream 重用，不含 GCM forbidden attack。",
+  desc: "同一 key+nonce 下两条 ChaCha20-Poly1305 密文的已知明文攻击：在 ct1/ct2 两个槽位分别粘贴密文 hex（默认各含末尾 16B tag；旧单框换行/竖线/逗号分隔仍兼容），再填其中一侧明文，即可恢复 ChaCha20 密钥流并解出另一侧明文；默认验证两条 tag。范围仅限 ChaCha20-Poly1305 的 keystream 重用，不含 GCM forbidden attack。",
+  fieldsMode: "slots",
+  fields: [
+    namedOperand("ct1", "密文 1 (ct1，对应已知明文 P1)", { placeholder: "hex（默认含末尾 16B tag）" }),
+    namedOperand("ct2", "密文 2 (ct2，待恢复明文 P2)", { placeholder: "hex（默认含末尾 16B tag）" }),
+  ],
+  inputToFields(text) {
+    const raw = String(text ?? "").trim();
+    const bySep = raw.split(/\r?\n|[|,;]+/).map((s) => s.trim()).filter(Boolean);
+    if (bySep.length === 2) return { ct1: bySep[0], ct2: bySep[1] };
+    const parts = raw.split(/[\s|,;]+/).filter(Boolean);
+    if (parts.length >= 2) return { ct1: parts[0], ct2: parts.slice(1).join(" ") };
+    return { ct1: raw, ct2: "" };
+  },
   params: [
     { key: "key", label: "key（32B hex）", type: "text", default: "", placeholder: "两条密文共用的 key" },
     { key: "nonce", label: "nonce（12B hex）", type: "text", default: "", placeholder: "两条密文共用的 nonce" },

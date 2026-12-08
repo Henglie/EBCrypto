@@ -828,6 +828,7 @@ function formatCmsOut(cmsDer, outFormat = "pem", fileName = "cms.p7m", extraLine
 
 register({
   id: "cmsSignEnvelope",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"operation","defaultView":"text","parameter":"dataEnc"}},"output":{"run":{"owner":"operation","defaultView":"text","parameter":"outFormat"}}},
   metadataVersion: 1,
   actionKind: "signature",
   actionVerbs: { run: "sign" },

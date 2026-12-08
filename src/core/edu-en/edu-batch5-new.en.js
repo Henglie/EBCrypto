@@ -122,7 +122,7 @@ export default {
   clockCipher: {
     what: "Clock cipher, mapping letters to 'hour:minute' on a clock face and encoding via the hand positions. An intuitive fancy encoding.",
     principle:
-      "Letters are mapped in order onto the 12-hour ring plus the minute-hand ticks, each letter corresponding to a unique 'hour:minute' moment. Decoding just looks the moment back up to a letter. The rule is clear and reversible (see the in-tool comments).",
+      "Clock ciphers have no single universal letter-to-time standard: classical variants often use 15-minute steps ($12 \\times 4 = 48$ positions, where `00:00` and `12:00` share the same hand placement) with schemes such as `00:00=A, 01:00=B` or `00:00=A, 00:15=B`.\n\nThis tool implements one deterministic reversible convention over a 12-hour face (`1..12`) with 5-minute ticks (`00, 05, ..., 55`, yielding $12 \\times 12 = 144$ slots): `A–Z` occupy `1:00`–`3:05`, `0–9` occupy `3:10`–`3:55`, followed by common punctuation. Check external puzzle conventions if an analog clock image uses 15-minute intervals.",
     usage: "encode turns text into a string of moments (e.g. `1:35 1:20 …`), decode restores a moment string to text.",
     examples: [
       { in: "HELLO", out: "1:35 1:20 1:55 1:55 2:10", desc: "One moment per letter, space-separated" },

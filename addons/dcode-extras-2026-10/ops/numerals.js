@@ -1,3 +1,4 @@
+import WAVE3_SYM_EDU from "../education/wave3-symbol-edu.js";
 /*
  * dcode-extras · 记数系统批（对标 dCode Système de Numération / Substitution par Symboles 中未入主件部分）
  * 码位来源：Unicode 16.0 字符库（骰子 U+2680-2685、多米诺 U+1F031-、孟加拉数字 U+09E6-09EF、
@@ -221,6 +222,7 @@ const SEG = {
 };
 export const sevenSegOps = {
   id: "dcode-extras-2026-10/num-sevenseg", cat: CAT,
+  inputEditor: { version: 1, kind: "symbol-keyboard" },
   name: "七段数码管（ASCII）",
   desc: "数字 ↔ 经典七段三行 ASCII 字形（横杠 + 竖杠）；双向",
   params: [],
@@ -345,6 +347,7 @@ export const cistercianOps = {
 // 下半记余数 0-4 笔、0 = 交叉臂（记作 X）。
 export const kaktovikOps = {
   id: "dcode-extras-2026-10/num-kaktovik", cat: CAT,
+  inputEditor: { version: 1, kind: "symbol-keyboard" },
   name: "Kaktovik 因纽特数字（结构式）",
   desc: "十进制 ↔ 二十进制 Kaktovik 结构式：每位记「上:5 的笔数 下:余量笔数」（0 记作 X）；20 = [1|0] 即「上0下1 + X」",
   params: [],
@@ -707,4 +710,9 @@ export const OPS = [
     const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
     if (declaration) Object.assign(op, declaration);
   }
+}
+
+for (const op of OPS) {
+  const shortId = String(op.id || "").replace(/^dcode-extras-2026-10\//, "");
+  if (!op.education && WAVE3_SYM_EDU[shortId]) op.education = WAVE3_SYM_EDU[shortId];
 }

@@ -20,6 +20,8 @@ let consumerEngine = null;      // 结果高亮匹配用
 const hostToken = new WeakMap();
 const jobQueue = [];
 let draining = false;
+let queueEpoch = 0;
+let epochScheduled = false;
 
 const getValidator = () => (validatorEngine || (validatorEngine = createRegexEngine()));
 const getConsumer = () => (consumerEngine || (consumerEngine = createRegexEngine()));
@@ -104,8 +106,16 @@ export function highlightResult(host, text, signals = [], search = {}, limit = 5
 function queueTargetHighlight(host, text, base, search, limit) {
   const token = {};
   hostToken.set(host, token);
+  if (!epochScheduled) {
+    epochScheduled = true;
+    queueMicrotask(() => { epochScheduled = false; queueEpoch++; });
+  }
+  const epoch = queueEpoch;
   for (let i = jobQueue.length - 1; i >= 0; i--) {
-    if (jobQueue[i].host === host) jobQueue.splice(i, 1); // 同宿主以最新一次为准
+    const q = jobQueue[i];
+    if (q.host === host || (q.epoch !== epoch && !q.host.isConnected)) {
+      jobQueue.splice(i, 1); // 同宿主以最新一次为准，同时清理已离屏重绘淘汰的旧宿主
+    }
   }
   if (!activeTargets.length) { host.dataset.targetMatch = "skip"; return; }
   if (jobQueue.length >= 64) {
@@ -113,7 +123,7 @@ function queueTargetHighlight(host, text, base, search, limit) {
     host.title = words().limitViews;
     return;
   }
-  jobQueue.push({ host, text: String(text == null ? "" : text), base, search, limit, token });
+  jobQueue.push({ host, text: String(text == null ? "" : text), base, search, limit, token, epoch });
   if (!draining) { draining = true; queueMicrotask(drainTargetJobs); }
 }
 

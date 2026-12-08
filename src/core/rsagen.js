@@ -430,6 +430,16 @@ register({
     { key: "pemType", label: "PEM 格式", type: "select", default: "pkcs1", options: PEM_TYPE_OPTIONS },
     { key: "dlFormat", label: "下载文件格式", type: "select", default: "pem", options: DL_FORMAT_OPTIONS },
   ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "密钥摘要 JSON" },
+      { key: "publicKey", source: "json", path: ["publicPem"], format: "text", label: "公钥 PEM (SPKI)" },
+      { key: "privateKey", source: "json", path: ["privatePem"], format: "text", label: "私钥 PEM" },
+      { key: "modulus", source: "json", path: ["n"], format: "text", label: "模数 n (十进制)" },
+      { key: "status", source: "status", format: "text", label: "执行状态" },
+    ],
+  },
   run: (_text, p) => {
     const bitsRaw = String(p?.bits ?? "2048").trim() || "2048";
     const bits = Number(bitsRaw);
@@ -481,6 +491,23 @@ register({
       files.push({ name: `rsa_public_${k.bits}.jwk`, mime: "application/jwk+json", bytes: new TextEncoder().encode(pubJwk) });
     }
     lines.push("", "私钥 / 公钥已分开生成：私钥 ⚠ 敏感请妥善保管，公钥可公开分发。点击下方按钮下载。");
-    return { text: lines.join("\n"), files };
+    return {
+      status: "ok",
+      text: lines.join("\n"),
+      json: {
+        bits: k.bits,
+        n: k.n.toString(),
+        e: k.e.toString(),
+        d: k.d.toString(),
+        p: k.p.toString(),
+        q: k.q.toString(),
+        dp: k.dp.toString(),
+        dq: k.dq.toString(),
+        qinv: k.qinv.toString(),
+        publicPem: pub.pem,
+        privatePem: priv.pem,
+      },
+      files,
+    };
   },
 });

@@ -392,7 +392,8 @@ function modinvOp(text, p) {
 // ============================================================
 // 扩展欧几里得报告（a·x + b·y = g）
 // ============================================================
-function rsaEgcdReport(text, p) {
+function rsaEgcdReport(text, p = {}) {
+  p = namedTextParams(text, p, ["a", "b"]);
   const aStr = String((p && p.a) || "").trim();
   const bStr = String((p && p.b) || "").trim();
   if (!aStr || !bStr) throw new Error("需在参数框填入 a 和 b（十进制，主输入框不再使用）");
@@ -616,10 +617,13 @@ register({
   tags: ["domain:cryptography","math:number-theory","data:text"], family: "rsa", familyLabel: "egcd",
   cat: "asym",
   name: "扩展欧几里得（Bézout）",
-  desc: "求 gcd(a,b) 及 Bézout 系数 x,y 使 a·x + b·y = g（参数框填 a 和 b，十进制；主输入框不再使用）",
+  fieldsMode: "slots",
+  fields: [namedOperand("a", "整数 a", { mirrorParam: "a" }), namedOperand("b", "整数 b", { mirrorParam: "b" })],
+  inputToFields: (text, params) => legacyParameterFields(text, params, ["a", "b"]),
+  desc: "求 gcd(a,b) 及 Bézout 系数 x,y 使 a·x + b·y = g（a 和 b 分别填写，十进制）",
   params: [
-    { key: "a", label: "整数 a", type: "text", default: "", placeholder: "十进制整数" },
-    { key: "b", label: "整数 b", type: "text", default: "", placeholder: "十进制整数" },
+    { key: "a", uiHidden: true, label: "整数 a", type: "text", default: "", placeholder: "十进制整数" },
+    { key: "b", uiHidden: true, label: "整数 b", type: "text", default: "", placeholder: "十进制整数" },
   ],
   run: rsaEgcdReport,
 });

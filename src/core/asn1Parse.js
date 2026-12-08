@@ -1513,6 +1513,7 @@ export function asn1ParseRun(text, p = {}) {
 
 register({
   id: "asn1Parse",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"operation","defaultView":"text","parameter":"inputFormat"}}},
   metadataVersion: 1,
   actionKind: "analyze",
   actionVerbs: { run: "inspect" },

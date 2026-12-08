@@ -27,19 +27,20 @@ export function attachOperationSymbolInput({ container, input, opId, getParams, 
   function refresh() {
     if (disposed) return;
     if (!writing && input.value !== lastWritten) resetAfterManualEdit();
-    mount.hidden = getDirection() !== 'decode';
+    mount.hidden = getDirection() === 'encode';
     const params = { ...getParams() };
-    const signature = JSON.stringify([params.variant, params.order, params.flags]);
+    const signature = JSON.stringify([params.variant, params.order, params.flags, params.alphabet, params.form, params.substitute, params.mode, params.mapping, params.font, params.set]);
     if (previousParams?.signature === signature && view) {
       if (owned && !mount.hidden) { const next = valueOf(params, sequence); if (next !== input.value) updateInput(next); }
       return;
     }
     const oldIndex = new Map(availableSymbols(definition, previousParams?.params || params).map(s => [s.id, s]));
     const nextSymbols = availableSymbols(definition, params);
+    const hasVariantPalettes = Boolean(definition.alphabets || (definition.variantParam && definition.variants));
     const remapped = sequence.map(id => {
       if (id === '@space') return id;
       const old = oldIndex.get(id);
-      const next = definition.variantIdentity === "glyph"
+      const next = definition.variantIdentity === "glyph" && !hasVariantPalettes
         ? nextSymbols.find(s => s.id === id && !s.disabled)
         : nextSymbols.find(s => s.letter === old?.letter && !!s.flagged === !!old?.flagged && !s.disabled);
       return next?.id || null;
@@ -51,7 +52,7 @@ export function attachOperationSymbolInput({ container, input, opId, getParams, 
     } else sequence = remapped;
     view?.destroy();
     view = createSymbolKeyboard({ definition, params, locale, assetBase, onChange(change) {
-      if (disposed || getDirection() !== 'decode') return;
+      if (disposed || getDirection() === 'encode') return;
       // Clipboard, draft restoration and other programmatic writes need not
       // dispatch an input event. Preserve the latest editor value before
       // applying this new action; do not revive the preceding image sequence.

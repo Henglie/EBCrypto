@@ -865,6 +865,7 @@ export async function magicDecode(input, opts = {}) {
   // 后台标签页不会因定时器节流少收 partial；候选数组始终是 finalizeResults 的当前快照。
   const PARTIAL_EVERY_CANDIDATES = 32;
   const PARTIAL_EVERY_OPS = 64;
+  const finalizedCache = [];
   let partialDirty = false;
   let candidatesSincePartial = 0;
   let opsSincePartial = 0;
@@ -872,12 +873,14 @@ export async function magicDecode(input, opts = {}) {
     if (!o.onPartial || !partialDirty) return;
     if (!force) {
       opsSincePartial++;
-      if (candidatesSincePartial < PARTIAL_EVERY_CANDIDATES && opsSincePartial < PARTIAL_EVERY_OPS) return;
+      const candStep = Math.max(PARTIAL_EVERY_CANDIDATES, results.length >> 3);
+      const opStep = Math.max(PARTIAL_EVERY_OPS, results.length >> 2);
+      if (candidatesSincePartial < candStep && opsSincePartial < opStep) return;
     }
     candidatesSincePartial = 0;
     opsSincePartial = 0;
     partialDirty = false;
-    try { o.onPartial(finalizeResults(results, o)); } catch { /* 回调异常不影响主流程 */ }
+    try { o.onPartial(finalizeResults(results, o, finalizedCache)); } catch { /* 回调异常不影响主流程 */ }
   };
 
  // ---- 进度上报（onProgress）----
@@ -1038,6 +1041,66 @@ export async function magicDecode(input, opts = {}) {
       if (cur.depth === 0) maybePartial(true);  // 阶段收尾补一次快照
     }
 
+ // ---- 常规 op 尝试（先跑快且强信号的 detect 解码器，确保单层/多层正解立即流式出卡）----
+ // cur.text 已是完整 flag 结构时，跳过「明文样式变换 op」（leetSpeak/rot 等）——
+ // 它们对成型 flag 只会劣化（如 Kn0w→Know、Ci$c0→Cisco），产出带 ctfshow{ 的假高分候选
+ // 紧咬真解（type7 实测 #2 劣化版仅差真解 1.1 分）。已达 flag-strong 的解无需再变换。
+    const curIsFlag = FLAG_STRONG_RE.test(cur.text);
+    for (const op of decoders) {
+      if (guard++ > o.guard) break;
+      progDone.detect++;
+      if (await innerTick()) break;   // 暂停/partial 节流 + 让出 + 中断
+      emitProgress("detect", op.id, op.name || op.id);
+      if (curIsFlag && PLAINTEXT_STYLE_OPS.has(op.id)) continue;
+      if (combinedAdmit(op.id, cur.text) === false) continue;
+      let score;
+      try {
+        // 计分地板保持 domainAdmit 口径：scope 的声明集大于 domain 意见集，
+        // 若对 domain 无意见的 op 也套 0.15 地板，会搅动它与 raw 计分 op 的相对排序。
+        score = domainAdmit(op.id, cur.text) === true ? Math.max(0.15, op.detect(cur.text)) : op.detect(cur.text);
+      } catch (e) {
+        if (noteLimitStop(e, op.id, "")) {
+          if (limitCancelled) break scan;
+        }
+        continue;
+      }
+      // lenient（增强+/自定义档，产品负责人 2026-08-03）：detect 未命中但输入字符种类数与
+      // 该分类字符集大小匹配（如「喵呜」2 种字符 ≈ 二进制 2 字符表）→ 给低分兜底参与。
+      // 只认「种类数」，不认具体字符——变体题（喵呜/emoji/自定义表）也能被尝试解码。
+      if (o.lenient && (!score || score <= 0)) {
+        const lim = { base: 64, radix: 16, classic: 26, modern: 128, block: 128, stream: 128, asym: 128, text: 256 }[op.cat];
+        if (lim !== undefined && f && f.nCharKinds <= lim) score = 0.15;  // f = inputFeatures(input)，381 行
+      }
+      if (!score || score <= 0) continue;
+
+      let decoded;
+      try {
+        // magicParams：仅用于智能解码打分的参数覆盖（如四角默认列候选会压低语言分，
+        // magic 改用首候选；op 页仍按用户/默认参数执行）。
+        const magicParams = op.magicParams ? { ...defaultParams(op), ...op.magicParams } : defaultParams(op);
+        decoded = await decodeWithTimeout(op.decode, cur.text, magicParams);
+      } catch (e) {
+        if (noteLimitStop(e, op.id, "")) {
+          if (limitCancelled) break scan;   // 用户取消：整轮立即收尾
+          continue;                          // 资源上限：跳过该 op，不阻塞其余
+        }
+        continue;
+      }
+      if (decoded == null) continue;
+      decoded = String(resultText(decoded));
+
+ // 剪枝：空 / 无变化 / 自打转（同 op 且 output==input，lib:287）
+      if (decoded.length === 0 || decoded === cur.text) continue;
+ // 注：CyberChef 的 prevOp 同 op 检查被上方的 decoded===cur.text 覆盖（更强）
+ // 这里不重复。保留 lastOpId 供未来扩展（如禁连用模式）。
+
+ // 可选 outputCheck（op 声明输出正则/熵门控，lib:210-227）
+      if (op.outputCheck && !outputCheckPasses(decoded, op.outputCheck)) continue;
+
+      _record(decoded, cur, op.id, score, results, seen, cribRe, queue, byteStatHint);
+    }
+    if (cur.depth <= 1) maybePartial(true);  // 阶段收尾补一次快照
+
  // ---- 参数网格扫描（白名单 op 绕过 detect）——depth≤1 的可信链上跑 ----
  // caesar/affine/railFence 等核心 CTF 密码无 detect，常规流程不碰；这里按 PARAM_SWEEP
  // 全参数网格跑 decode，用 compositeScore 筛选。chain id 形如 caesar(shift=3) 对齐
@@ -1157,70 +1220,10 @@ export async function magicDecode(input, opts = {}) {
       }
       if (cur.depth === 0) maybePartial(true);  // 阶段收尾补一次快照
     }
-
- // ---- 常规 op 尝试 ----
- // cur.text 已是完整 flag 结构时，跳过「明文样式变换 op」（leetSpeak/rot 等）——
- // 它们对成型 flag 只会劣化（如 Kn0w→Know、Ci$c0→Cisco），产出带 ctfshow{ 的假高分候选
- // 紧咬真解（type7 实测 #2 劣化版仅差真解 1.1 分）。已达 flag-strong 的解无需再变换。
-    const curIsFlag = FLAG_STRONG_RE.test(cur.text);
-    for (const op of decoders) {
-      if (guard++ > o.guard) break;
-      progDone.detect++;
-      if (await innerTick()) break;   // 暂停/partial 节流 + 让出 + 中断
-      emitProgress("detect", op.id, op.name || op.id);
-      if (curIsFlag && PLAINTEXT_STYLE_OPS.has(op.id)) continue;
-      if (combinedAdmit(op.id, cur.text) === false) continue;
-      let score;
-      try {
-        // 计分地板保持 domainAdmit 口径：scope 的声明集大于 domain 意见集，
-        // 若对 domain 无意见的 op 也套 0.15 地板，会搅动它与 raw 计分 op 的相对排序。
-        score = domainAdmit(op.id, cur.text) === true ? Math.max(0.15, op.detect(cur.text)) : op.detect(cur.text);
-      } catch (e) {
-        if (noteLimitStop(e, op.id, "")) {
-          if (limitCancelled) break scan;
-        }
-        continue;
-      }
-      // lenient（增强+/自定义档，产品负责人 2026-08-03）：detect 未命中但输入字符种类数与
-      // 该分类字符集大小匹配（如「喵呜」2 种字符 ≈ 二进制 2 字符表）→ 给低分兜底参与。
-      // 只认「种类数」，不认具体字符——变体题（喵呜/emoji/自定义表）也能被尝试解码。
-      if (o.lenient && (!score || score <= 0)) {
-        const lim = { base: 64, radix: 16, classic: 26, modern: 128, block: 128, stream: 128, asym: 128, text: 256 }[op.cat];
-        if (lim !== undefined && f && f.nCharKinds <= lim) score = 0.15;  // f = inputFeatures(input)，381 行
-      }
-      if (!score || score <= 0) continue;
-
-      let decoded;
-      try {
-        // magicParams：仅用于智能解码打分的参数覆盖（如四角默认列候选会压低语言分，
-        // magic 改用首候选；op 页仍按用户/默认参数执行）。
-        const magicParams = op.magicParams ? { ...defaultParams(op), ...op.magicParams } : defaultParams(op);
-        decoded = await decodeWithTimeout(op.decode, cur.text, magicParams);
-      } catch (e) {
-        if (noteLimitStop(e, op.id, "")) {
-          if (limitCancelled) break scan;   // 用户取消：整轮立即收尾
-          continue;                          // 资源上限：跳过该 op，不阻塞其余
-        }
-        continue;
-      }
-      if (decoded == null) continue;
-      decoded = String(resultText(decoded));
-
- // 剪枝：空 / 无变化 / 自打转（同 op 且 output==input，lib:287）
-      if (decoded.length === 0 || decoded === cur.text) continue;
- // 注：CyberChef 的 prevOp 同 op 检查被上方的 decoded===cur.text 覆盖（更强）
- // 这里不重复。保留 lastOpId 供未来扩展（如禁连用模式）。
-
- // 可选 outputCheck（op 声明输出正则/熵门控，lib:210-227）
-      if (op.outputCheck && !outputCheckPasses(decoded, op.outputCheck)) continue;
-
-      _record(decoded, cur, op.id, score, results, seen, cribRe, queue, byteStatHint);
-    }
-    if (cur.depth === 0) maybePartial(true);  // 阶段收尾补一次快照
   }
   finishProgress(!aborted() && !limitCancelled);
 
-  const cands = finalizeResults(results, o);
+  const cands = finalizeResults(results, o, finalizedCache);
   // 资源上限/取消跳过记录：不可枚举属性，不参与排序/序列化；调用方按需读取。
   if (limitStops.length) {
     try {
@@ -1261,73 +1264,84 @@ export async function magicDecode(input, opts = {}) {
 // 把累积的候选整理成最终返回数组：Occam 去重 + 排序 + 全列。
 // 抽成独立函数供两处调用：① 流式 onPartial（按候选数节流的当前部分结果快照）② 主循环跑完最终返回。
 // **纯函数、无副作用**：每次基于当前 results 快照重算，多次调用互不干扰（partial 多次、结尾一次）。
-function finalizeResults(results, o) {
+function scoreFinalCandidate(c, o, inputMeaning) {
+  const signal = candidateSignals(c.result, o);
+  const info = analyzeInfoSignals(c.result);
+  // 统一封顶（新旧信号层口径）：用户目标(-60)与强 flag(-40)独立计分；其余普通信号
+  // （旧层关键词/结构/弱符号 + 新层结构化有效信息）合并后合计封顶 SIGNAL_LIMITS.ordinaryCap(32)。
+  // 32 严格小于 flagStrong(40)，故两层各自封顶后相加也不会突破强 flag：
+  // 排序优先级恒为 用户目标特征 > flag > 结构化有效信息 > 噪声。
+  const strongAdjust = signal.signals.reduce(
+    (a, s) => (s.kind === "target" || s.kind === "flagStrong") ? a + (s.weight || 0) : a, 0);
+  const ordinaryRaw = signal.signals.reduce(
+    (a, s) => (s.kind === "target" || s.kind === "flagStrong") ? a : a + (s.weight || 0), 0) + info.adjust;
+  const ordinaryAdjust = Math.max(-SIGNAL_LIMITS.ordinaryCap, ordinaryRaw);
+  let score = c.score + strongAdjust + ordinaryAdjust;
+  // 回声候选（结果 ≈ 输入）降权：只惩罚没真正解开的候选——成绩降 70% 且不破 50%。
+  // 放行条件：结果里出现输入原样中没有的 flag 关键词/结构（真触发 flag 才允许破 50%）。
+  const echo = isEchoOfInput(c.result, o._input);
+  // 近似回声：只改个别字符/只删一个字符的候选同样没真正解开，温和降权。
+  // 放行：出现新 flag 结构、命中 crib 或用户目标时不降权（那是真解）。
+  const signalReleased = signal.signals.some((s) => s.kind === "flagStrong" || s.kind === "target");
+  const newFlag = hasNewFlagToken(c.result, o._input);
+  // 结果比输入明显更像人话 → 放行（真换位/替换解出明文时属此类，不能误伤）。
+  const candMeaning = meaningfulTextBonus(c.result);
+  const meaningReleased = candMeaning < inputMeaning - 10;
+  const similarity = echo || signalReleased || newFlag ? 0 : nearEchoSimilarity(c.result, o._input);
+  const anagram = echo || signalReleased || newFlag || meaningReleased ? false : isAnagramEcho(c.result, o._input);
+  const nearEcho = similarity > 0 || anagram;
+  const echoPenalized = echo && !newFlag && !signalReleased;
+  const nearEchoPenalized = nearEcho && !signalReleased && !meaningReleased;
+  if (echoPenalized) score = echoPenalizedScore(score);
+  else if (nearEchoPenalized) score = nearEchoPenalizedScore(score);
+  // flag 优先：含强 flag 结构（flag/ctf/key/pass…{）且不是回声的候选，排序时整组置前。
+  // 仅影响排序，不额外改分——展示置信度仍由综合分决定。
+  const flagPriority = !echoPenalized && !nearEchoPenalized
+    && isPrintableRatio(c.result) >= 0.8
+    && FLAG_STRONG_RE.test(c.result);
+  const confidence = scoreToConfidence(score);
+  // 四态裁决：把「分低」翻译成用户能判断的证据等级。
+  // confirmed=命中 flag/用户目标/crib（非回声）；likely=可打印且高置信或命中真实词表；
+  // ambiguous=回声/近似回声或中等置信；normal=其余低置信候选。
+  const hasStrongHit = !echoPenalized && signal.signals.some((s) => s.kind === "flagStrong" || s.kind === "target");
+  const hasMeaningful = candMeaning < 0;
+  const printableOK = isPrintableRatio(c.result) >= 0.85;
+  let verdict, verdictReason;
+  if (hasStrongHit) { verdict = "confirmed"; verdictReason = "flag"; }
+  else if (echoPenalized || nearEchoPenalized) { verdict = "ambiguous"; verdictReason = "echo"; }
+  else if (flagPriority || (confidence >= 0.55 && printableOK) || (hasMeaningful && confidence >= 0.35 && c.chain.length <= 2)) {
+    verdict = "likely"; verdictReason = hasMeaningful ? "meaningful" : "highScore";
+  } else if (confidence >= 0.25) { verdict = "ambiguous"; verdictReason = "weak"; }
+  else { verdict = "normal"; verdictReason = "low"; }
+  const chips = [];
+  if (signal.signals.some((s) => s.kind === "target")) chips.push("target");
+  if (signal.signals.some((s) => s.kind === "flagStrong")) chips.push("flag");
+  if (signal.signals.some((s) => s.kind === "flagKeyword")) chips.push("keyword");
+  if (signal.signals.some((s) => s.kind === "structure")) chips.push("structure");
+  if (echo || nearEcho) chips.push("echo");
+  if (hasMeaningful) chips.push("meaningful");
+  if (printableOK) chips.push("printable");
+  if (c.chain.length > 1) chips.push("chain");
+  return { ...c, baseScore: c.score, score, confidence,
+    echo, echoPenalized, nearEcho, nearEchoSimilarity: similarity, flagPriority,
+    verdict, verdictReason, chips: [...new Set(chips)],
+    signals: signal.signals, signalAdjust: strongAdjust + ordinaryAdjust, signalsTruncated: signal.truncated };
+}
+
+function finalizeResults(results, o, cache = null) {
  // 共享信号有限加权：基于原始基础分计算，重复 partial/final 不累计。
  // 这里不再删非命中候选，保证纯文本 / 无 flag 场景仍出正常候选——对齐同类实现
  // 「全部列出 + flag 高亮」而非「只留 flag」。UI 靠 matchesCrib 标记高亮。
   const inputMeaning = o._input ? meaningfulTextBonus(o._input) : 0;
-  let filtered = results.map(c => {
-    const signal = candidateSignals(c.result, o);
-    const info = analyzeInfoSignals(c.result);
-    // 统一封顶（新旧信号层口径）：用户目标(-60)与强 flag(-40)独立计分；其余普通信号
-    // （旧层关键词/结构/弱符号 + 新层结构化有效信息）合并后合计封顶 SIGNAL_LIMITS.ordinaryCap(32)。
-    // 32 严格小于 flagStrong(40)，故两层各自封顶后相加也不会突破强 flag：
-    // 排序优先级恒为 用户目标特征 > flag > 结构化有效信息 > 噪声。
-    const strongAdjust = signal.signals.reduce(
-      (a, s) => (s.kind === "target" || s.kind === "flagStrong") ? a + (s.weight || 0) : a, 0);
-    const ordinaryRaw = signal.signals.reduce(
-      (a, s) => (s.kind === "target" || s.kind === "flagStrong") ? a : a + (s.weight || 0), 0) + info.adjust;
-    const ordinaryAdjust = Math.max(-SIGNAL_LIMITS.ordinaryCap, ordinaryRaw);
-    let score = c.score + strongAdjust + ordinaryAdjust;
-    // 回声候选（结果 ≈ 输入）降权：只惩罚没真正解开的候选——成绩降 70% 且不破 50%。
-    // 放行条件：结果里出现输入原样中没有的 flag 关键词/结构（真触发 flag 才允许破 50%）。
-    const echo = isEchoOfInput(c.result, o._input);
-    // 近似回声：只改个别字符/只删一个字符的候选同样没真正解开，温和降权。
-    // 放行：出现新 flag 结构、命中 crib 或用户目标时不降权（那是真解）。
-    const signalReleased = signal.signals.some((s) => s.kind === "flagStrong" || s.kind === "target");
-    const newFlag = hasNewFlagToken(c.result, o._input);
-    // 结果比输入明显更像人话 → 放行（真换位/替换解出明文时属此类，不能误伤）。
-    const meaningReleased = meaningfulTextBonus(c.result) < inputMeaning - 10;
-    const similarity = echo || signalReleased || newFlag ? 0 : nearEchoSimilarity(c.result, o._input);
-    const anagram = echo || signalReleased || newFlag || meaningReleased ? false : isAnagramEcho(c.result, o._input);
-    const nearEcho = similarity > 0 || anagram;
-    const echoPenalized = echo && !newFlag && !signalReleased;
-    const nearEchoPenalized = nearEcho && !signalReleased && !meaningReleased;
-    if (echoPenalized) score = echoPenalizedScore(score);
-    else if (nearEchoPenalized) score = nearEchoPenalizedScore(score);
-    // flag 优先：含强 flag 结构（flag/ctf/key/pass…{）且不是回声的候选，排序时整组置前。
-    // 仅影响排序，不额外改分——展示置信度仍由综合分决定。
-    const flagPriority = !echoPenalized && !nearEchoPenalized
-      && isPrintableRatio(c.result) >= 0.8
-      && FLAG_STRONG_RE.test(c.result);
-    const confidence = scoreToConfidence(score);
- // 四态裁决：把「分低」翻译成用户能判断的证据等级。
- // confirmed=命中 flag/用户目标/crib（非回声）；likely=可打印且高置信或命中真实词表；
- // ambiguous=回声/近似回声或中等置信；normal=其余低置信候选。
-    const hasStrongHit = !echoPenalized && signal.signals.some((s) => s.kind === "flagStrong" || s.kind === "target");
-    const hasMeaningful = meaningfulTextBonus(c.result) < 0;
-    const printableOK = isPrintableRatio(c.result) >= 0.85;
-    let verdict, verdictReason;
-    if (hasStrongHit) { verdict = "confirmed"; verdictReason = "flag"; }
-    else if (echoPenalized || nearEchoPenalized) { verdict = "ambiguous"; verdictReason = "echo"; }
-    else if (flagPriority || (confidence >= 0.55 && printableOK) || (hasMeaningful && confidence >= 0.35 && c.chain.length <= 2)) {
-      verdict = "likely"; verdictReason = hasMeaningful ? "meaningful" : "highScore";
-    } else if (confidence >= 0.25) { verdict = "ambiguous"; verdictReason = "weak"; }
-    else { verdict = "normal"; verdictReason = "low"; }
-    const chips = [];
-    if (signal.signals.some((s) => s.kind === "target")) chips.push("target");
-    if (signal.signals.some((s) => s.kind === "flagStrong")) chips.push("flag");
-    if (signal.signals.some((s) => s.kind === "flagKeyword")) chips.push("keyword");
-    if (signal.signals.some((s) => s.kind === "structure")) chips.push("structure");
-    if (echo || nearEcho) chips.push("echo");
-    if (hasMeaningful) chips.push("meaningful");
-    if (printableOK) chips.push("printable");
-    if (c.chain.length > 1) chips.push("chain");
-    return { ...c, baseScore: c.score, score, confidence,
-      echo, echoPenalized, nearEcho, nearEchoSimilarity: similarity, flagPriority,
-      verdict, verdictReason, chips: [...new Set(chips)],
-      signals: signal.signals, signalAdjust: strongAdjust + ordinaryAdjust, signalsTruncated: signal.truncated };
-  });
+  let filtered;
+  if (Array.isArray(cache)) {
+    for (let i = cache.length; i < results.length; i++) {
+      cache.push(scoreFinalCandidate(results[i], o, inputMeaning));
+    }
+    filtered = cache;
+  } else {
+    filtered = results.map((c) => scoreFinalCandidate(c, o, inputMeaning));
+  }
 
  // 同 op 的单层候选中，「默认参数」候选（无 paramLabel）若与某个**带参数标签**
  // 的候选结果完全相同，则丢弃前者——带标签的行已完整表达该结果，空标签行是冗余

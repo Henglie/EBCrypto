@@ -438,6 +438,7 @@ function zip2johnRun(text, p = {}) {
 // ============================================================
 register({
   id: "zip2john", metadataVersion: 1, actionKind: "analyze", actionVerbs: {"run":"extract"}, tags: ["domain:archive","purpose:extraction","data:bytes"], family: "zip", familyLabel: "tojohn",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"operation","defaultView":"text","parameter":"inputEnc"}}},
   cat: "crack",
   name: "ZIP 哈希提取（zip2john）",
   desc: "从加密 ZIP 提取 John/hashcat 格式 hash 串（只提取不爆破）。ZipCrypto→$pkzip2$ 格式(hashcat 17200-17230)；WinZip AES→$zip2$ 格式(hashcat 13600)。输出可直接喂 john/hashcat 离线爆破",

@@ -1330,7 +1330,7 @@ function resolveOpRunConfig(text, p = {}) {
 
   const ivRaw = String(p.iv || "");
   const ivBytes = ivRaw.trim() ? resolveBytes(ivRaw, ivEnc, "iv") : new Uint8Array(0);
-  const rawCh = rawBytesOrNull(p, text);
+  const rawCh = p && p.rawBytes != null ? (p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes)) : null;
   const dataBytes = rawCh || resolveBytes(String(text == null ? "" : text), dataEnc, "data");
 
   return { alg, dir, mode, padding, keyBytes, ivBytes, dataBytes };
@@ -1370,6 +1370,7 @@ export function cipherStepTraceRun(text, p = {}) {
 
 register({
   id: "cipherStepTrace",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"view","defaultView":"hex","parameter":"dataEnc","values":{"hex":"hex","utf8":"text","base64":"base64"}}}},
   cat: "teaching",
   name: "分组密码轮级过程追踪（SM4 / AES）",
   desc: "逐轮展示 SM4（GB/T 32907-2016 32轮）与 AES-128/192/256（FIPS 197 10/12/14轮）的密钥扩展、S盒非线性层、线性扩散/4×4矩阵状态及 ECB/CBC/CTR/OFB/CFB 工作模式完整过程",

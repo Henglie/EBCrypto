@@ -22,17 +22,17 @@
 
 /** 消耗随机性的 op id 集合（冻结，防运行期误改）。 */
 export const RAND_OPS = Object.freeze(new Set([
-  'schnorrProof', 'dleqProof',
+  'schnorrProof', 'dleqProof', 'sigmaComposeProof', 'bulletproofRangeProve',
   // —— 现代密码·非对称：密钥生成 / 参数生成 ——
   "blsKeyGen", "dsaParamGen", "ecdsaKeyGen", "ed25519KeyGen", "ed448KeyGen", "x448KeyGen",
   "elgamalKeyGen", "falconKeyGen", "hqcKeyGen", "mldsaKeyGen", "mlkemKeyGen", "ntruKeyGen", "paillierKeyGen",
   "primeGen", "schnorrKeyGen", "slhdsaKeyGen", "sm2KeyGen", "x25519KeyGen",
-  "xmssKeyGen", "xwingKeyGen",
+  "xmssKeyGen", "lmsKeyGen", "frodoKemKeyGen", "mcelieceKeyGen", "bikeKemKeyGen", "xwingKeyGen", "tlsHybridKemKeyGen",
   // —— 现代密码·非对称：签名 / 加密 / 封装 / 交换（含随机 nonce、salt、IV）——
   "dsaSign", "ecdsaSign", "ed448Sign", "falconSign", "gostSign", "mldsaSign", "rsaSign",
   "schnorrSign", "slhdsaSign", "sm2Sign", "sm2CoopSign", "sm2Cipher", "sm2KeyExchange",
   "sm9KeyEncaps", "sm9KeyExchange", "classicDh", "certIssue", "certReplace", "cmsSignEnvelope",
-  "hqc", "mlkemEncaps", "ntru", "paillierCipher", "xwingEncaps",
+  "hqc", "mlkemEncaps", "frodoKemEncaps", "mcelieceEncaps", "bikeKemEncaps", "ntru", "paillierCipher", "xwingEncaps", "tlsHybridKemEncaps",
   "x25519Shared", "lsagSign", "pedersenCommit", "feldmanVss", "jweEncrypt", "jweCipher",
   "rsaOaepEnc", "hpkeSeal",
   // —— 分组 / 流密码与对称封装（随机 IV / salt）——

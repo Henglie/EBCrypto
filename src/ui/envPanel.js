@@ -119,6 +119,7 @@ const _ZH = {
   "ui.env.fontLoad": "加载",
   "ui.env.fontRetry": "重试",
   "ui.env.mcpStatusReady": "HTTP MCP：运行中 · {0}",
+  "ui.env.mcpStatusStarting": "HTTP MCP：启动中…",
   "ui.env.mcpStatusDisabled": "HTTP MCP：已禁用",
   "ui.env.mcpStatusUnavailable": "HTTP MCP：不可用（{0}）",
   "ui.env.mcpStatusStopped": "HTTP MCP：已停止",
@@ -138,6 +139,7 @@ const _EN = {
   "ui.env.fontLoad": "Load",
   "ui.env.fontRetry": "Retry",
   "ui.env.mcpStatusReady": "HTTP MCP: Running · {0}",
+  "ui.env.mcpStatusStarting": "HTTP MCP: Starting…",
   "ui.env.mcpStatusDisabled": "HTTP MCP: Disabled",
   "ui.env.mcpStatusUnavailable": "HTTP MCP: Unavailable ({0})",
   "ui.env.mcpStatusStopped": "HTTP MCP: Stopped",
@@ -312,6 +314,7 @@ function positionPanel(anchor) {
 function formatMcpEnvStatus(snap) {
   if (!snap || !snap.writable) return t("ui.env.mcpStatusStatic");
   if (snap.state === "ready") return t("ui.env.mcpStatusReady", snap.url || "127.0.0.1");
+  if (snap.state === "starting") return t("ui.env.mcpStatusStarting");
   if (snap.state === "disabled") return t("ui.env.mcpStatusDisabled");
   if (snap.state === "unavailable") return t("ui.env.mcpStatusUnavailable", snap.error || "unavailable");
   return t("ui.env.mcpStatusStopped");

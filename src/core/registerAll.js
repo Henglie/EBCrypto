@@ -517,3 +517,10 @@ import "./handCiphersModern.js"; // 现代手工/纸笔密码组 lc4+gromark+mir
 import "./coldWarHandCiphers.js"; // 冷战/二战手工栅格与条带/机械盘组 secom+rs44+m138a+kryha（classic, 双向）
 import "./coldWarRotors.js"; // 冷战多转子核心密码机 fialka (Фиалка М-125)+kl7 (TSEC/KL-7 / K7-L)（classic, 双向）
 import "./classicMachinesExt.js"; // 二战与战后经典机械密码机 purple+nema+sg41+hebern+cx52（classic, 双向）
+import "./tlsHybridKem.js"; // RFC 10024 TLS 1.3 后量子混合密钥交换 tlsHybridKemKeyGen/Encaps/Decaps（postQuantum, run）
+import "./quantumQkdExt.js"; // E91 / B92 量子密钥分发统计仿真 e91Qkd+b92Qkd（teaching, run, 纯仿真）
+import "./zkProtocols.js"; // CDS94 Sigma AND/OR 组合证明与 Bulletproofs 内积范围证明 sigmaComposeProof/Verify+bulletproofRangeProve/Verify（zeroKnowledge, run）
+import "./frodokem.js"; // FrodoKEM-640/976/1344-SHAKE（ISO/IEC 18033-2 保守标准 LWE KEM，lattice, run）
+import "./pqcKeyFormat.js"; // RFC 9935 / RFC 9881 ML-KEM & ML-DSA SPKI/PKCS#8 PEM/DER 密钥互转（postQuantum, run）
+import "./classicMcEliece.js"; // Classic McEliece mceliece348864（NIST PQC R4 / ISO 18033-2 候选 Goppa 码 KEM，postQuantum, run）
+import "./bikeKem.js"; // BIKE Level 1（NIST PQC R4 候选 QC-MDPC 准循环码 KEM，postQuantum, run）

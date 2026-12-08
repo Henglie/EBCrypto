@@ -115,16 +115,16 @@ export async function renderPluginsView(host) {
 
   // 2. Builtin addons
   const addonRows = engine.plugins.builtinAddons.map((addon) => {
-    const active = typeof pluginHost.isLoaded === "function" ? pluginHost.isLoaded(addon.id) : false;
+    const active = typeof pluginHost.isEnabled === "function" ? pluginHost.isEnabled(addon.id) : false;
     const btn = el("button", {
       type: "button",
       onclick: async () => {
         try {
-          if (typeof pluginHost.isLoaded === "function" && pluginHost.isLoaded(addon.id)) {
-            await pluginHost.unloadPlugin(addon.id);
+          if (typeof pluginHost.isEnabled === "function" && pluginHost.isEnabled(addon.id)) {
+            pluginHost.deactivate(addon.id);
             statusOut.textContent = L(`已卸载 ${addon.id}`, `Unloaded ${addon.id}`);
           } else {
-            await pluginHost.loadPlugin(addon.url);
+            await pluginHost.loadFromUrl(new URL(addon.url, document.baseURI).href);
             statusOut.textContent = L(`已载入 ${addon.id} ✓`, `Loaded ${addon.id} ✓`);
           }
           appState.navRefresh();
@@ -160,7 +160,7 @@ export async function renderPluginsView(host) {
         if (!ok) { statusOut.textContent = L("已取消载入外部插件（零外发）。", "Cancelled."); return; }
       }
       try {
-        await pluginHost.loadPlugin(url);
+        await pluginHost.loadFromUrl(url);
         appState.navRefresh();
         statusOut.textContent = L("插件载入成功 ✓", "Plugin loaded ✓");
       } catch (e) {
@@ -301,6 +301,7 @@ export async function renderPluginsView(host) {
     mcpStatusBox.dataset.mcpState = snap.state || mode;
     const labels = {
       ready: L("运行中", "Running"),
+      starting: L("启动中…", "Starting…"),
       disabled: L("已禁用", "Disabled"),
       unavailable: L("不可用", "Unavailable"),
       stopped: L("已停止", "Stopped"),
@@ -883,7 +884,7 @@ export async function renderLocalToolsView(host) {
   await detect(false);
 }
 
-/* ============ #/about (Full Parity About Page, MT746 5-CN-Locale Quote Compliance) ============ */
+/* ============ #/about (Full Parity About Page, 5-CN-Locale Quote Compliance) ============ */
 export async function renderAboutView(host) {
   appState.recipeQuickAdd = null;
   const info = appState.initInfo || {};

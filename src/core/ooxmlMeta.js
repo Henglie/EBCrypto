@@ -332,6 +332,7 @@ export function makeOoxml(parts) {
 
 register({
   id: "ooxmlMeta",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"operation","defaultView":"text","parameter":"inputEnc"}}},
   metadataVersion: 1,
   actionKind: "analyze",
   actionVerbs: {"run":"inspect"},
@@ -347,7 +348,30 @@ register({
       ],
     },
   ],
-  run: ooxmlMetaRun,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "OOXML 元数据摘要 JSON" },
+      { key: "properties", source: "json", path: ["properties"], format: "json", label: "属性键值对 JSON" },
+      { key: "status", source: "status", format: "text", label: "执行状态" },
+    ],
+  },
+  run: (text, p = {}) => {
+    const outText = ooxmlMetaRun(text, p);
+    if (outText.startsWith("（空输入）") || outText.startsWith("输入解析失败") || outText.includes("不是 ZIP 容器")) {
+      return { status: "error", error: { code: "OOXML_META_ERROR", message: outText }, text: outText };
+    }
+    const props = {};
+    for (const line of outText.split("\n")) {
+      const m = /^\s*((?:core|app|custom):[^:\s]+):\s*(.*)$/.exec(line);
+      if (m) props[m[1]] = m[2];
+    }
+    return {
+      status: "ok",
+      text: outText,
+      json: { propertyCount: Object.keys(props).length, properties: props },
+    };
+  },
   acceptsBytes: true,
 });
 

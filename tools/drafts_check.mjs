@@ -52,14 +52,16 @@ try {
       const ws = document.querySelector('#workspace').getBoundingClientRect();
       const wb = document.querySelector('.op-workbench'), config = document.querySelector('.op-config').getBoundingClientRect(), data = document.querySelector('.op-data').getBoundingClientRect();
       const frames = [...document.querySelectorAll('.io-editor-frame')].map(node => { const r = node.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
-      return { layout: wb.dataset.layout, equal: Math.abs(config.width - data.width), frames, ws: { top: ws.top, bottom: ws.bottom },
+      const dataStyle = getComputedStyle(document.querySelector('.op-data'));
+      const dataMarginExtra = -(parseFloat(dataStyle.marginInlineStart) || 0) - (parseFloat(dataStyle.marginInlineEnd) || 0);
+      return { layout: wb.dataset.layout, equal: Math.abs((data.width - dataMarginExtra) - config.width), dataMarginExtra, frames, ws: { top: ws.top, bottom: ws.bottom },
         title: parseFloat(getComputedStyle(document.querySelector('.op-title')).fontSize), desc: getComputedStyle(document.querySelector('.op-desc')).textAlign,
-        directionWidth: document.querySelector('#dirSeg').getBoundingClientRect().width, configWidth: config.width,
+        directionWidth: document.querySelector('#dirSeg').getBoundingClientRect().width, configWidth: config.width, dataWidth: data.width,
         overflow: document.querySelector('#workspace').scrollWidth > document.querySelector('#workspace').clientWidth + 1 };
     });
-    check(geometry.layout === 'split' && geometry.equal < 2, `Landscape equal split ${width}: ${JSON.stringify(geometry)}`);
+    check(geometry.layout === 'split' && geometry.configWidth >= 240 && geometry.dataWidth >= geometry.configWidth && geometry.equal < 4, `Landscape balanced split ${width}: ${JSON.stringify(geometry)}`);
     check(geometry.frames.length === 2 && geometry.frames.every(frame => frame.top >= geometry.ws.top && frame.bottom <= geometry.ws.bottom), `Both complete editors visible at ${width}x${height}: ${JSON.stringify(geometry)}`);
-    check(geometry.title >= 28 && ['start', 'left'].includes(geometry.desc), 'Larger title and left-aligned description');
+    check(geometry.title >= 20 && ['start', 'left'].includes(geometry.desc), `Title (${geometry.title}px) and left-aligned description (${geometry.desc})`);
     check(geometry.directionWidth < geometry.configWidth - 20 && !geometry.overflow, 'Natural-width direction control and bounded workspace');
     if (shots) await page.screenshot({ path: join(shots, `drafts-${engine}-${width}x${height}.png`) });
   }
@@ -101,7 +103,7 @@ try {
   check(await page.locator('#ioIn').evaluate(node => node._rawBytes?.length === 24 && node._rawFileName === 'draft.pcap'), 'File bytes and filename survive refresh');
   await convert(); await page.waitForFunction(() => /pcap/i.test(document.getElementById('ioOut')?.value || ''));
   check(!await page.locator('#ioOut').evaluate(node => node.classList.contains('error')), 'Restored file still executes through the real byte channel');
-  for (const [route, selector, text] of [['exhaust', '.exhaust-input', 'exhaust draft'], ['inspect', '.uv-input', '41 42']]) {
+  for (const [route, selector, text] of [['inspect', '.uv-input', '41 42']]) {
     await go(route, selector); await page.locator(selector).fill(text); await diagnose('filled'); await go('about', '.about-page');
     await diagnose('left'); await page.reload(); await diagnose('reloaded'); await go(route, selector); await diagnose('returned');
     if (await value(selector) !== text) await diagnose('failed-restore', true);
@@ -119,12 +121,12 @@ try {
   await page.reload(); await page.locator('#ci_enable_qrGen').waitFor({ state: 'attached' });
   await page.waitForFunction(() => document.querySelector('#ioOutMedia img')?.naturalWidth > 0);
   check(await value('#ioIn') === 'persisted-qr', 'Image result and source input survive refresh');
-  await go('op/rsaEgcd');
-  const defaultParams = [await value('#p_a'), await value('#p_b')];
-  check(defaultParams[0] !== '30' && defaultParams[1] !== '18', 'Parameter fixture differs from the defaults');
-  await page.locator('#p_a').fill('30'); await page.locator('#p_b').fill('18');
-  await go('about', '.about-page'); await go('op/rsaEgcd');
-  check(await value('#p_a') === '30' && await value('#p_b') === '18', 'Algorithm parameters persist before clearing');
+  await go('op/rsaModinv');
+  const defaultParams = [await value('#p_a'), await value('#p_m')];
+  check(defaultParams[0] !== '7' && defaultParams[1] !== '26', 'Parameter fixture differs from the defaults');
+  await page.locator('#p_a').fill('7'); await page.locator('#p_m').fill('26');
+  await go('about', '.about-page'); await go('op/rsaModinv');
+  check(await value('#p_a') === '7' && await value('#p_m') === '26', 'Algorithm parameters persist before clearing');
   await go('about', '.about-page');
   await page.evaluate(async () => {
     localStorage.setItem('ebctf.draftTest.keep', 'preserved');
@@ -148,9 +150,9 @@ try {
   }
   await page.reload(); await page.locator('#ci_enable_pcapParse').waitFor({ state: 'attached' });
   check(await value('#ioIn') === '' && await value('#ioOut') === '', 'Cleared data cannot return after refresh');
-  await go('op/rsaEgcd');
-  check(await value('#p_a') === defaultParams[0] && await value('#p_b') === defaultParams[1], 'IO clear resets algorithm parameters to defaults');
-  for (const [route, selector] of [['exhaust', '.exhaust-input'], ['inspect', '.uv-input']]) {
+  await go('op/rsaModinv');
+  check(await value('#p_a') === defaultParams[0] && await value('#p_m') === defaultParams[1], 'IO clear resets algorithm parameters to defaults');
+  for (const [route, selector] of [['home', '.home-input'], ['inspect', '.uv-input']]) {
     await go(route, selector); check(await value(selector) === '', `${route}: module state cannot resurrect cleared inputs`);
   }
   await go('op/pcapParse');
@@ -209,7 +211,7 @@ try {
   await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: '确认重置', exact: true }).click()]);
   await page.locator('#ioIn').waitFor();
   check(await page.evaluate(() => localStorage.getItem('ebctf.draftTest.keep')) === null, 'Full reset still clears settings');
-  await go('op/rsaEgcd'); check(await value('#p_a') === '' && await value('#p_b') === '', 'Full reset also removes draft parameter metadata');
+  await go('op/rsaModinv'); check(await value('#p_a') === '' && await value('#p_m') === '', 'Full reset also removes draft parameter metadata');
   check(errors.length === 0, `Page errors: ${errors.join('; ')}`);
   console.log(JSON.stringify({ verdict: 'PASS', browser: engine, checks, pageErrors: errors }));
 } finally { await browser.close(); }

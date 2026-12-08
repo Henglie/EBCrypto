@@ -969,6 +969,7 @@ function ciphersaberDecode(text, p) {
 
 register({
   id: "ciphersaber",
+  ioPresentation: {"version":1,"input":{"encode":{"owner":"view","defaultView":"text"},"decode":{"owner":"operation","defaultView":"text","parameter":"outFormat"}},"output":{"encode":{"owner":"operation","defaultView":"text","parameter":"outFormat"}}},
   metadataVersion: 1,
   actionKind: "cipher",
   actionVerbs: { encode: "encrypt", decode: "decrypt" },

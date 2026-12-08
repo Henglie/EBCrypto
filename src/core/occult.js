@@ -126,18 +126,19 @@ function occultDecode(text, alphabet) {
 
 register({
   id: "occult",
+  inputEditor: { version: 1, kind: "symbol-keyboard" },
   metadataVersion: 1,
   actionKind: "codec",
   actionVerbs: {"encode":"encode","decode":"decode"},
   tags: ["domain:encoding","data:text"], cat: "fancy", name: "神秘学字母四件",
   desc: "theban 档：巫师字母 24 符（J→I、V/W→U 合并，词尾 . 保留，文本 token=字母，图形层见 dCode）；lunaire 档：Katz 月相字母（Ñ→N，27 槽）；celestial/malachim 档：Agrippa 天使/玛拉基字母——拉丁↔希伯来转写（ג=C/G ו=F/U/V/W י=I/J/Y 收敛，X 无对应报错，ט/ס/צ 报错）；CELESTIAL→גהלהשתיאל",
   params: [
-    { key: "alphabet", label: "字母表", type: "select", default: "theban",
+    { key: "alphabet", label: "字母表", type: "select", control: "segmented", default: "theban",
       options: [
-        { value: "theban", label: "Theban 巫师字母（1518 Trithemius；J→I、V/W→U）" },
-        { value: "lunaire", label: "Lunaire 月相字母（Katz 1978；Ñ→N）" },
-        { value: "celestial", label: "Celestial 天使字母（Agrippa；拉丁↔希伯来转写）" },
-        { value: "malachim", label: "Malachim 玛拉基字母（Agrippa；拉丁↔希伯来转写）" },
+        { value: "theban", label: "Theban 巫师" },
+        { value: "lunaire", label: "Lunaire 月相" },
+        { value: "celestial", label: "Celestial 天使" },
+        { value: "malachim", label: "Malachim 玛拉基" },
       ] },
   ],
   encode: (t, p) => occultEncode(t, (p && p.alphabet) || "theban"),

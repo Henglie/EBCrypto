@@ -194,12 +194,12 @@ export default {
   'The source discusses Coin/Couin syllable variants; the local codec does not implement them. Lowercasing or removing punctuation corrupts the table. Invalid UTF-8 is rejected.',
  ],[ex('D','Nak? Nak?'),ex('Nak? Nak?','D',{},'decode')],['Nak-Nak','Nak Nak code','DuckSpeak encoding','hexadecimal duck code','UTF-8 Nak-Nak','鸭子码','鸭叫编码','十六进制鸭叫','Nak大小写','Nak半字节','duck-call tokens','Nak-Nak decoder'],source('code-nak-nak'),[String.raw`b=16h+\ell,\qquad h,\ell\in\{0,\ldots,15\}`]),
  'd1-tictactoe':card([
-  '井字格密码借用Tic-Tac-Toe棋盘形状，是固定几何字母替换，不是井字棋求解器。A..I、J..R、S..Z分别落在空白、叉形和圆形三组九格中；最后一组只用八格。',
+  '井字格密码（Tic-Tac-Toe Cipher，Pigpen 密码的 3×3 井字格变体）借用三组九宫格形状进行固定几何字母替换，不是井字棋求解器。`A..I`、`J..R`、`S..Z` 分别落在空白、叉形（`X`）和圆形（`O`）三组九格中；第三组第 9 格（第 27 格）外部偶作空格，本工具未分配字母。',
   '原站使用格子边框原图，本地旧文本载体以 `#1..#9、X1..X9、O1..O8` 标识组别与按行优先的格位。图像身份与token分开：点击原图应写入对应token，不能把简写宣称为原始密码图形。',
   '无参数。编码A..Z；解码输入以空白分隔的token。字母统一大写，原词间空白丢失。\n\n```text\nAJZ → #1 X1 O8\n#1 X1 O8 → AJZ\n```',
   '与Pigpen相似但布局不同，不能共用未经核对的图符映射。每幅图是一个符号；该图形中出现的多个格子并非多个同级输入。',
  ],[
-  'The Tic-Tac-Toe cipher borrows the board shape for a fixed geometric alphabet; it is not a game solver. A..I, J..R and S..Z use blank, cross and circle groups of nine positions, with eight positions in the final group.',
+  'The Tic-Tac-Toe cipher (a 3×3 grid variant of Pigpen, not a game solver) maps `A..I`, `J..R`, and `S..Z` onto blank, cross, and circle 3×3 grids; the 27th cell is sometimes used for space externally, though unassigned here.',
   'The source uses cell-boundary glyphs. The legacy text carrier identifies group and row-major position using #1..#9, X1..X9 and O1..O8. Image identity and serialized token are separate: selecting an original image writes its token without claiming that the abbreviation is the original glyph.',
   'No parameters. Encode A..Z or decode whitespace-delimited tokens. Letter case and original word spaces are lost.\n\n```text\nAJZ → #1 X1 O8\n#1 X1 O8 → AJZ\n```',
   'Pigpen resembles this code but has a different alphabet; mappings must be checked individually. One board picture is one symbol, not a set of peer data inputs.',

@@ -131,6 +131,15 @@ register({
   params: [
     { key: "bits", label: "密钥位数 n", type: "number", default: 256, placeholder: "≥16，演示用小值" },
   ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "密钥摘要 JSON" },
+      { key: "publicKey", source: "json", path: ["n"], format: "text", label: "公钥模数 n (十进制)" },
+      { key: "privateKey", source: "json", path: ["lambda"], format: "text", label: "私钥 λ (十进制)" },
+      { key: "status", source: "status", format: "text", label: "执行状态" },
+    ],
+  },
   run: (_text, p) => {
     const bitsRaw = p && p.bits != null && String(p.bits).trim() !== "" ? String(p.bits).trim() : null;
     let bits = 256;
@@ -144,6 +153,7 @@ register({
     const k = keygen(bits);
     // 产物协议（2026-09-02）：公钥（n/g）/ 私钥（λ/μ）分开交付下载按钮（十进制文本）。
     return {
+      status: "ok",
       text: [
         "=== Paillier 密钥对生成 ===",
         "",
@@ -157,6 +167,7 @@ register({
         "",
         "公钥 / 私钥已分开生成：私钥 ⚠ 敏感请妥善保管。点击下方按钮下载。",
       ].join("\n"),
+      json: { bits, n: k.n.toString(), g: k.g.toString(), lambda: k.lambda.toString(), mu: k.mu.toString() },
       files: [
         { name: `paillier_pub_${bits}.txt`, mime: "text/plain",
           bytes: new TextEncoder().encode(`n = ${k.n}\ng = ${k.g}\n`) },

@@ -522,24 +522,37 @@ register({
     { key: "set", label: "参数集", type: "select", default: "ees401ep2", options: SET_OPTIONS },
     { sensitive: true, key: "seed", label: "seed (hex，留空随机；教学复现可固定)", type: "text", default: "", placeholder: "如 0011223344" },
   ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "密钥摘要 JSON" },
+      { key: "publicKey", source: "json", path: ["publicKey"], format: "text", label: "公钥 h (hex)" },
+      { key: "privateKey", source: "json", path: ["privateKey"], format: "text", label: "私钥 (hex)" },
+      { key: "status", source: "status", format: "text", label: "执行状态" },
+    ],
+  },
   run: (_t, p = {}) => {
     const set = getSet(p.set);
     const r = ntruKeyGen(set, p.seed);
     const s = r.set;
+    const pubHex = bytesToHex(r.pubBytes);
+    const privHex = bytesToHex(r.privBytes);
     return {
+      status: "ok",
       text: [
         `参数集: ${s.name}（N=${s.N}, q=${s.q}, p=3, ${s.prod ? "产品式 f=1+p·F1·F2+p·F3, d=" + s.prod.join("/") : "标准式 f=1+p·F, df=" + s.df}, dg=${s.dg}, dm0=${s.dm0}，${s.sec}-bit）`,
         `私钥重量: ${fmtWeight(r.parts, s)}（g 同理可验）`,
         `公钥 h (${r.pubBytes.length} B, hex, tag+${s.N}×11bit 系数流):`,
-        bytesToHex(r.pubBytes),
+        pubHex,
         `私钥 (${r.privBytes.length} B, hex, ${s.prod ? "tag+F1‖F2‖F3 各 2bit/系数" : "tag+F 2bit/系数"}):`,
-        bytesToHex(r.privBytes),
+        privHex,
         "",
         "公钥粘到「NTRU 加密（真参数）」，私钥粘到「NTRU 解密（真参数）」。私钥 ⚠ 敏感。下方按钮下载（hex 文本）。",
       ].join("\n"),
+      json: { parameterSet: s.name, N: s.N, q: s.q, publicKey: pubHex, privateKey: privHex },
       files: [
-        { name: `ntru_${s.name}_pub.hex`, mime: "text/plain", bytes: new TextEncoder().encode(bytesToHex(r.pubBytes) + "\n") },
-        { name: `ntru_${s.name}_priv.hex`, mime: "text/plain", bytes: new TextEncoder().encode(bytesToHex(r.privBytes) + "\n") },
+        { name: `ntru_${s.name}_pub.hex`, mime: "text/plain", bytes: new TextEncoder().encode(pubHex + "\n") },
+        { name: `ntru_${s.name}_priv.hex`, mime: "text/plain", bytes: new TextEncoder().encode(privHex + "\n") },
       ],
     };
   },

@@ -1,6 +1,6 @@
 {
   "note": "图形编码对照表，人肉对照解码用。另 4 张 .svg（polybius/tapcode/adfgx/adfgvx）为本项目自制，补古典密码常用对照表缺口。",
-  "count": 276,
+  "count": 312,
   "images": [
     {
       "id": "25paircolorcode",
@@ -182,7 +182,8 @@
       "file": "codeimages/babylonian.webp",
       "w": 1120,
       "h": 730,
-      "lineart": true
+      "lineart": true,
+      "opId": "babylonianNumerals"
     },
     {
       "id": "backslash",
@@ -193,7 +194,8 @@
       "file": "codeimages/backslash.png",
       "w": 215,
       "h": 453,
-      "lineart": true
+      "lineart": true,
+      "opId": "backslashCipher"
     },
     {
       "id": "bacon",
@@ -207,7 +209,8 @@
       "file": "codeimages/bacon.png",
       "w": 462,
       "h": 497,
-      "lineart": true
+      "lineart": true,
+      "opId": "bacon"
     },
     {
       "id": "baku",
@@ -242,7 +245,12 @@
       "file": "codeimages/barcode39.webp",
       "w": 1120,
       "h": 1070,
-      "lineart": true
+      "lineart": true,
+      "opId": "barcodeGen",
+      "opIds": [
+        "barcodeGen",
+        "qrScanImage"
+      ]
     },
     {
       "id": "beardedmen",
@@ -346,7 +354,8 @@
       "file": "codeimages/braille.png",
       "w": 280,
       "h": 522,
-      "lineart": true
+      "lineart": true,
+      "opId": "braille"
     },
     {
       "id": "builder",
@@ -421,29 +430,35 @@
     {
       "id": "chinesecode",
       "en": "chinesecode",
-      "cn": "中文电码",
+      "cn": "童子军木棍密码",
       "alias": [
-        "电报码"
+        "童子军密码",
+        "木棍密码",
+        "Code Chinois",
+        "chinesecode"
       ],
       "cat": "symbol",
       "file": "codeimages/chinesecode.png",
       "w": 238,
       "h": 222,
-      "lineart": true
+      "lineart": true,
+      "opId": "scoutStick"
     },
     {
       "id": "chinesenumbers",
       "en": "chinesenumbers",
-      "cn": "苏州码子",
+      "cn": "中文数字",
       "alias": [
-        "中文数字",
-        "花码"
+        "汉字数字",
+        "中文数字大写",
+        "chinesenumbers"
       ],
       "cat": "symbol",
       "file": "codeimages/chinesenumbers.webp",
       "w": 800,
       "h": 634,
-      "lineart": true
+      "lineart": true,
+      "opId": "chineseNum"
     },
     {
       "id": "chocolate",
@@ -500,7 +515,8 @@
       "file": "codeimages/cistern.webp",
       "w": 1120,
       "h": 1070,
-      "lineart": true
+      "lineart": true,
+      "opId": "dcode-extras-2026-10/num-cistercian"
     },
     {
       "id": "clutter",
@@ -544,7 +560,8 @@
       "file": "codeimages/color.webp",
       "w": 1470,
       "h": 930,
-      "lineart": true
+      "lineart": true,
+      "opId": "color"
     },
     {
       "id": "colorhoney",
@@ -636,7 +653,8 @@
       "file": "codeimages/dancingmen.png",
       "w": 490,
       "h": 650,
-      "lineart": true
+      "lineart": true,
+      "opId": "dancingMen"
     },
     {
       "id": "deadspyscrawls",
@@ -684,7 +702,8 @@
       "file": "codeimages/devanagari.webp",
       "w": 1120,
       "h": 390,
-      "lineart": true
+      "lineart": true,
+      "opId": "dcode-extras-2026-10/num-unicodedigits"
     },
     {
       "id": "dli",
@@ -706,7 +725,8 @@
       "file": "codeimages/dna.webp",
       "w": 1232,
       "h": 1178,
-      "lineart": true
+      "lineart": true,
+      "opId": "dna"
     },
     {
       "id": "dniletters",
@@ -985,7 +1005,8 @@
       "file": "codeimages/flags.png",
       "w": 490,
       "h": 620,
-      "lineart": false
+      "lineart": false,
+      "opId": "marineFlags"
     },
     {
       "id": "fonic",
@@ -1022,7 +1043,8 @@
       "file": "codeimages/foursquare.webp",
       "w": 420,
       "h": 330,
-      "lineart": true
+      "lineart": true,
+      "opId": "foursquare"
     },
     {
       "id": "freezemarks",
@@ -1069,7 +1091,8 @@
       "file": "codeimages/futurama2.webp",
       "w": 1120,
       "h": 730,
-      "lineart": true
+      "lineart": true,
+      "opId": "alienAlphabet"
     },
     {
       "id": "gaim",
@@ -1094,7 +1117,8 @@
       "file": "codeimages/galactic.webp",
       "w": 1456,
       "h": 926,
-      "lineart": true
+      "lineart": true,
+      "opId": "sga"
     },
     {
       "id": "gerudo",
@@ -1260,7 +1284,8 @@
       "file": "codeimages/iching.webp",
       "w": 392,
       "h": 790,
-      "lineart": true
+      "lineart": true,
+      "opId": "dcode-extras-2026-10/sym-hexagram"
     },
     {
       "id": "iconian",
@@ -1359,7 +1384,8 @@
       "file": "codeimages/kenny.webp",
       "w": 312,
       "h": 370,
-      "lineart": true
+      "lineart": true,
+      "opId": "kenny"
     },
     {
       "id": "kix",
@@ -1460,7 +1486,8 @@
       "file": "codeimages/letterstonumbers.webp",
       "w": 448,
       "h": 161,
-      "lineart": true
+      "lineart": true,
+      "opId": "a1z26"
     },
     {
       "id": "life",
@@ -1493,7 +1520,8 @@
       "file": "codeimages/lunar.webp",
       "w": 693,
       "h": 510,
-      "lineart": true
+      "lineart": true,
+      "opId": "occult"
     },
     {
       "id": "magicode",
@@ -1517,7 +1545,8 @@
       "file": "codeimages/malachim.png",
       "w": 637,
       "h": 362,
-      "lineart": true
+      "lineart": true,
+      "opId": "occult"
     },
     {
       "id": "malcorian",
@@ -1628,7 +1657,8 @@
       "file": "codeimages/mayan.webp",
       "w": 1120,
       "h": 560,
-      "lineart": true
+      "lineart": true,
+      "opId": "mayaNumerals"
     },
     {
       "id": "maze",
@@ -1722,7 +1752,8 @@
       "file": "codeimages/morseircle.webp",
       "w": 602,
       "h": 438,
-      "lineart": true
+      "lineart": true,
+      "opId": "morse"
     },
     {
       "id": "morsemountain",
@@ -1733,7 +1764,8 @@
       "file": "codeimages/morsemountain.webp",
       "w": 1500,
       "h": 638,
-      "lineart": true
+      "lineart": true,
+      "opId": "morse"
     },
     {
       "id": "murray1796",
@@ -1808,15 +1840,18 @@
     {
       "id": "nato",
       "en": "nato",
-      "cn": "北约音标字母",
+      "cn": "国际海事信号旗",
       "alias": [
-        "NATO 拼读"
+        "海上信号旗",
+        "ICS 信号旗",
+        "maritime signal flags"
       ],
       "cat": "symbol",
       "file": "codeimages/nato.png",
       "w": 1120,
       "h": 1070,
-      "lineart": true
+      "lineart": true,
+      "opId": "marineFlags"
     },
     {
       "id": "nazcaan",
@@ -1851,7 +1886,8 @@
       "file": "codeimages/numberpadlines.webp",
       "w": 1500,
       "h": 1230,
-      "lineart": true
+      "lineart": true,
+      "opId": "numberPadLines"
     },
     {
       "id": "nyctographic",
@@ -1875,7 +1911,8 @@
       "file": "codeimages/ogham.webp",
       "w": 1078,
       "h": 659,
-      "lineart": true
+      "lineart": true,
+      "opId": "dcode-extras-2026-10/num-ogham"
     },
     {
       "id": "ophidean",
@@ -1947,7 +1984,12 @@
       "file": "codeimages/periodictable.webp",
       "w": 738,
       "h": 547,
-      "lineart": true
+      "lineart": true,
+      "opId": "element",
+      "opIds": [
+        "element",
+        "dcode-extras-2026-10/d4-atomic-number"
+      ]
     },
     {
       "id": "pigpen",
@@ -1960,7 +2002,8 @@
       "file": "codeimages/pigpen.webp",
       "w": 1120,
       "h": 1070,
-      "lineart": true
+      "lineart": true,
+      "opId": "pigpen"
     },
     {
       "id": "pigpen2",
@@ -1971,7 +2014,8 @@
       "file": "codeimages/pigpen2.webp",
       "w": 1120,
       "h": 1070,
-      "lineart": true
+      "lineart": true,
+      "opId": "pigpen"
     },
     {
       "id": "pipeline",
@@ -2015,7 +2059,8 @@
       "file": "codeimages/planetbarcode.webp",
       "w": 525,
       "h": 176,
-      "lineart": true
+      "lineart": true,
+      "opId": "dcode-extras-2026-10/d4-barcode1d"
     },
     {
       "id": "poolballs",
@@ -2048,7 +2093,8 @@
       "file": "codeimages/postnetbarcode.webp",
       "w": 539,
       "h": 176,
-      "lineart": true
+      "lineart": true,
+      "opId": "dcode-extras-2026-10/d4-barcode1d"
     },
     {
       "id": "precursor",
@@ -2120,7 +2166,8 @@
       "file": "codeimages/quadoo.webp",
       "w": 1456,
       "h": 1364,
-      "lineart": true
+      "lineart": true,
+      "opId": "quadoo"
     },
     {
       "id": "r2units",
@@ -2253,7 +2300,8 @@
       "file": "codeimages/semaphore.webp",
       "w": 1500,
       "h": 939,
-      "lineart": true
+      "lineart": true,
+      "opId": "semaphore"
     },
     {
       "id": "semaphore_clock",
@@ -2264,7 +2312,8 @@
       "file": "codeimages/semaphore_clock.webp",
       "w": 1500,
       "h": 1124,
-      "lineart": true
+      "lineart": true,
+      "opId": "semaphore"
     },
     {
       "id": "semaphore_man",
@@ -2275,7 +2324,8 @@
       "file": "codeimages/semaphore_man.webp",
       "w": 896,
       "h": 750,
-      "lineart": true
+      "lineart": true,
+      "opId": "semaphore"
     },
     {
       "id": "semaphore_trousers",
@@ -2384,7 +2434,8 @@
       "file": "codeimages/slashandpipe.webp",
       "w": 1120,
       "h": 730,
-      "lineart": true
+      "lineart": true,
+      "opId": "slashPipe"
     },
     {
       "id": "snooker",
@@ -2547,7 +2598,8 @@
       "file": "codeimages/theban.webp",
       "w": 1456,
       "h": 926,
-      "lineart": true
+      "lineart": true,
+      "opId": "occult"
     },
     {
       "id": "tholian",
@@ -2584,7 +2636,8 @@
       "file": "codeimages/tictactoe.webp",
       "w": 896,
       "h": 602,
-      "lineart": true
+      "lineart": true,
+      "opId": "dcode-extras-2026-10/d1-tictactoe"
     },
     {
       "id": "time",
@@ -2619,7 +2672,8 @@
       "file": "codeimages/tomtom.webp",
       "w": 1120,
       "h": 730,
-      "lineart": true
+      "lineart": true,
+      "opId": "dcode-extras-2026-10/d1-tomtom"
     },
     {
       "id": "trees",
@@ -2911,7 +2965,8 @@
       "file": "codeimages/polybius.svg",
       "w": 360,
       "h": 360,
-      "lineart": true
+      "lineart": true,
+      "opId": "polybius"
     },
     {
       "id": "tapcode",
@@ -2927,7 +2982,8 @@
       "file": "codeimages/tapcode.svg",
       "w": 380,
       "h": 380,
-      "lineart": true
+      "lineart": true,
+      "opId": "tapCode"
     },
     {
       "id": "adfgx",
@@ -2941,7 +2997,8 @@
       "file": "codeimages/adfgx.svg",
       "w": 380,
       "h": 400,
-      "lineart": true
+      "lineart": true,
+      "opId": "adfgx"
     },
     {
       "id": "adfgvx",
@@ -2956,7 +3013,8 @@
       "file": "codeimages/adfgvx.svg",
       "w": 360,
       "h": 430,
-      "lineart": true
+      "lineart": true,
+      "opId": "adfgvx"
     },
     {
       "id": "teyvat",
@@ -3012,7 +3070,8 @@
       "file": "codeimages/makkapakka.png",
       "w": 1001,
       "h": 1318,
-      "lineart": true
+      "lineart": true,
+      "opId": "makkaPakka"
     },
     {
       "id": "cosmicuniversal",
@@ -3042,7 +3101,8 @@
       "w": 628,
       "h": 294,
       "lineart": false,
-      "thumbnail": "codeimages/source-symbols/scout-stick/classic-chart.png"
+      "thumbnail": "codeimages/source-symbols/scout-stick/classic-chart.png",
+      "opId": "scoutStick"
     },
     {
       "id": "scoutsticksamurai",
@@ -3059,7 +3119,8 @@
       "w": 628,
       "h": 566,
       "lineart": false,
-      "thumbnail": "codeimages/source-symbols/scout-stick/samurai-chart.png"
+      "thumbnail": "codeimages/source-symbols/scout-stick/samurai-chart.png",
+      "opId": "scoutStick"
     },
     {
       "id": "pigpen-source-original",
@@ -3074,7 +3135,12 @@
       "w": 351,
       "h": 153,
       "lineart": false,
-      "thumbnail": "codeimages/source-symbols/pigpen/source-alphabet.png"
+      "thumbnail": "codeimages/source-symbols/pigpen/source-alphabet.png",
+      "opId": "pigpen",
+      "opIds": [
+        "pigpen",
+        "dcode-extras-2026-10/sym-pigpen"
+      ]
     },
     {
       "id": "dancingmen-source-complete",
@@ -3089,7 +3155,8 @@
       "w": 310,
       "h": 161,
       "lineart": false,
-      "thumbnail": "codeimages/source-symbols/dancing-men/source-alphabet.png"
+      "thumbnail": "codeimages/source-symbols/dancing-men/source-alphabet.png",
+      "opId": "dancingMen"
     },
     {
       "id": "semaphore-source-front",
@@ -3104,7 +3171,8 @@
       "w": 329,
       "h": 392,
       "lineart": false,
-      "thumbnail": "codeimages/source-symbols/semaphore/source-alphabet.png"
+      "thumbnail": "codeimages/source-symbols/semaphore/source-alphabet.png",
+      "opId": "semaphore"
     },
     {
       "id": "sym-klingon-source-1",
@@ -3119,7 +3187,8 @@
       "thumbnail": "codeimages/source-symbols/extended/klingon-language-complete-table-0.png",
       "w": 287,
       "h": 177,
-      "lineart": false
+      "lineart": false,
+      "opId": "dcode-extras-2026-10/sym-klingon"
     },
     {
       "id": "sym-kaktovik-uni-source-1",
@@ -3134,7 +3203,8 @@
       "thumbnail": "codeimages/source-symbols/extended/kaktovik-numerals-complete-table-0.png",
       "w": 271,
       "h": 701,
-      "lineart": false
+      "lineart": false,
+      "opId": "dcode-extras-2026-10/sym-kaktovik-uni"
     },
     {
       "id": "sym-braille-gs8-source-1",
@@ -3149,7 +3219,8 @@
       "thumbnail": "codeimages/source-symbols/extended/gs8-braille-code-complete-table-0.png",
       "w": 241,
       "h": 149,
-      "lineart": false
+      "lineart": false,
+      "opId": "dcode-extras-2026-10/sym-braille-gs8"
     },
     {
       "id": "sym-altcodes-source-1",
@@ -3164,7 +3235,8 @@
       "thumbnail": "codeimages/source-symbols/extended/alt-codes-converter-table-0.png",
       "w": 273,
       "h": 86,
-      "lineart": false
+      "lineart": false,
+      "opId": "dcode-extras-2026-10/sym-altcodes"
     },
     {
       "id": "d1-albhed-source-1",
@@ -3179,7 +3251,8 @@
       "thumbnail": "codeimages/source-symbols/extended/langage-al-bhed-final-fantasy-complete-table-0.png",
       "w": 330,
       "h": 193,
-      "lineart": false
+      "lineart": false,
+      "opId": "dcode-extras-2026-10/d1-albhed"
     },
     {
       "id": "d1-albhed-source-2",
@@ -3194,7 +3267,8 @@
       "thumbnail": "codeimages/source-symbols/extended/langage-al-bhed-final-fantasy-complete-table-1.png",
       "w": 330,
       "h": 193,
-      "lineart": false
+      "lineart": false,
+      "opId": "dcode-extras-2026-10/d1-albhed"
     },
     {
       "id": "d1-code-claw-source-1",
@@ -3209,7 +3283,8 @@
       "thumbnail": "codeimages/source-symbols/extended/code-griffe-gregor-complete-table-0.png",
       "w": 214,
       "h": 128,
-      "lineart": false
+      "lineart": false,
+      "opId": "dcode-extras-2026-10/d1-code-claw"
     },
     {
       "id": "d1-rank-anchor-source-1",
@@ -3224,7 +3299,8 @@
       "thumbnail": "codeimages/source-symbols/extended/code-k7-cassette-complete-table-0.png",
       "w": 66,
       "h": 275,
-      "lineart": false
+      "lineart": false,
+      "opId": "dcode-extras-2026-10/d1-rank-anchor"
     },
     {
       "id": "d1-greek-rank-source-1",
@@ -3239,7 +3315,8 @@
       "thumbnail": "codeimages/source-symbols/extended/rang-alphabet-grec-complete-table-0.png",
       "w": 265,
       "h": 65,
-      "lineart": false
+      "lineart": false,
+      "opId": "dcode-extras-2026-10/d1-greek-rank"
     },
     {
       "id": "d1-cv-rank-source-1",
@@ -3254,7 +3331,8 @@
       "thumbnail": "codeimages/source-symbols/extended/chiffre-rang-consonnes-voyelles-complete-table-0.png",
       "w": 331,
       "h": 44,
-      "lineart": false
+      "lineart": false,
+      "opId": "dcode-extras-2026-10/d1-cv-rank"
     },
     {
       "id": "d1-cv-rank-source-2",
@@ -3269,7 +3347,8 @@
       "thumbnail": "codeimages/source-symbols/extended/chiffre-rang-consonnes-voyelles-complete-table-1.png",
       "w": 181,
       "h": 23,
-      "lineart": false
+      "lineart": false,
+      "opId": "dcode-extras-2026-10/d1-cv-rank"
     },
     {
       "id": "d1-prime-subst-source-1",
@@ -3284,7 +3363,8 @@
       "thumbnail": "codeimages/source-symbols/extended/substitution-nombres-premiers-complete-table-0.png",
       "w": 431,
       "h": 44,
-      "lineart": false
+      "lineart": false,
+      "opId": "dcode-extras-2026-10/d1-prime-subst"
     },
     {
       "id": "d1-mirror-digits-source-1",
@@ -3299,7 +3379,8 @@
       "thumbnail": "codeimages/source-symbols/extended/chiffres-miroir-complete-table-0.png",
       "w": 432,
       "h": 368,
-      "lineart": false
+      "lineart": false,
+      "opId": "dcode-extras-2026-10/d1-mirror-digits"
     },
     {
       "id": "d1-tomtom-source-1",
@@ -3314,7 +3395,8 @@
       "thumbnail": "codeimages/source-symbols/extended/code-tom-tom-complete-table-0.png",
       "w": 330,
       "h": 86,
-      "lineart": false
+      "lineart": false,
+      "opId": "dcode-extras-2026-10/d1-tomtom"
     },
     {
       "id": "d1-naknak-source-1",
@@ -3329,7 +3411,8 @@
       "thumbnail": "codeimages/source-symbols/extended/code-nak-nak-complete-table-0.png",
       "w": 156,
       "h": 338,
-      "lineart": false
+      "lineart": false,
+      "opId": "dcode-extras-2026-10/d1-naknak"
     },
     {
       "id": "d1-scream-source-1",
@@ -3344,7 +3427,8 @@
       "thumbnail": "codeimages/source-symbols/extended/code-cris-xkcd-complete-table-0.png",
       "w": 211,
       "h": 86,
-      "lineart": false
+      "lineart": false,
+      "opId": "dcode-extras-2026-10/d1-scream"
     },
     {
       "id": "d1-mac-option-source-1",
@@ -3359,7 +3443,8 @@
       "thumbnail": "codeimages/source-symbols/extended/code-touche-option-mac-complete-table-0.png",
       "w": 432,
       "h": 692,
-      "lineart": false
+      "lineart": false,
+      "opId": "dcode-extras-2026-10/d1-mac-option"
     },
     {
       "id": "d1-tictactoe-source-1",
@@ -3374,7 +3459,884 @@
       "thumbnail": "codeimages/source-symbols/extended/tic-tac-toe-source-table-0.png",
       "w": 187,
       "h": 408,
-      "lineart": false
+      "lineart": false,
+      "opId": "dcode-extras-2026-10/d1-tictactoe"
+    },
+    {
+      "id": "num-sevenseg-source-1",
+      "en": "7-segment display (a-g segments)",
+      "cn": "七段数码管 a–g 段位原图",
+      "alias": [
+        "7-segment",
+        "七段数码管",
+        "num-sevenseg"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-symbols/7-segments/7-segment.png",
+      "w": 100,
+      "h": 167,
+      "lineart": true,
+      "opId": "dcode-extras-2026-10/num-sevenseg"
+    },
+    {
+      "id": "num-kaktovik-source-1",
+      "en": "Kaktovik numerals 0..19 (structural)",
+      "cn": "Kaktovik 0..19 原始图形对照（结构式入口）",
+      "alias": [
+        "Kaktovik",
+        "num-kaktovik"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-symbols/extended/kaktovik-numerals-complete-table-0.png",
+      "w": 271,
+      "h": 701,
+      "lineart": true,
+      "opId": "dcode-extras-2026-10/num-kaktovik"
+    },
+    {
+      "id": "dcode-pigpen-construction",
+      "en": "Pigpen Construction Diagram",
+      "cn": "猪圈密码双井字格与双X构造图",
+      "alias": [
+        "pigpen",
+        "freemason",
+        "猪圈构造"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-dcode-edu/pigpen-cipher-pigpen-construction.png",
+      "w": 917,
+      "h": 809,
+      "lineart": true,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "dcode",
+        "freemason",
+        "pigpen",
+        "reference-chart",
+        "symbol",
+        "猪圈构造"
+      ],
+      "opId": "pigpen",
+      "opIds": [
+        "pigpen",
+        "dcode-extras-2026-10/sym-pigpen"
+      ]
+    },
+    {
+      "id": "dcode-word-bites-board",
+      "en": "Word Bites Tile Layout",
+      "cn": "Word Bites 字母拼块示例",
+      "alias": [
+        "word-bites",
+        "gamepigeon"
+      ],
+      "cat": "game",
+      "file": "codeimages/source-dcode-edu/solveur-word-bites-game-pigeon-word-bites.jpg",
+      "w": 409,
+      "h": 267,
+      "lineart": false,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "dcode",
+        "game",
+        "gamepigeon",
+        "reference-chart",
+        "word-bites"
+      ],
+      "opId": "dcode-extras-2026-10/d3-wordfind"
+    },
+    {
+      "id": "dcode-beghilos-376006",
+      "en": "BEGHILOS Calculator Spelling (376006)",
+      "cn": "BEGHILOS 计算器倒置文字示例（376006）",
+      "alias": [
+        "beghilos",
+        "calculator",
+        "计算器文字"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-dcode-edu/ecriture-beghilos-376006.png",
+      "w": 1531,
+      "h": 958,
+      "lineart": true,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "beghilos",
+        "calculator",
+        "dcode",
+        "reference-chart",
+        "symbol",
+        "计算器文字"
+      ],
+      "opId": "dcode-extras-2026-10/d3-calcspell"
+    },
+    {
+      "id": "dcode-tabula-recta",
+      "en": "Vigenere Tabula Recta (26x26)",
+      "cn": "维吉尼亚方阵（26×26 Tabula Recta）",
+      "alias": [
+        "vigenere",
+        "slidefair",
+        "rozier",
+        "tabula-recta"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-dcode-edu/chiffre-vigenere-table.png",
+      "w": 489,
+      "h": 541,
+      "lineart": true,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "dcode",
+        "reference-chart",
+        "rozier",
+        "slidefair",
+        "symbol",
+        "tabula-recta",
+        "vigenere"
+      ],
+      "opId": "vigenere",
+      "opIds": [
+        "vigenere",
+        "slidefair",
+        "dcode-extras-2026-10/d1-rozier"
+      ]
+    },
+    {
+      "id": "dcode-trithemius-grid",
+      "en": "Trithemius Progressive Shift Grid",
+      "cn": "Trithemius 渐进移位方阵",
+      "alias": [
+        "trithemius",
+        "tabula-recta",
+        "特里特米乌斯"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-dcode-edu/chiffre-tritheme-trithemius-grid.png",
+      "w": 895,
+      "h": 1002,
+      "lineart": true,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "dcode",
+        "reference-chart",
+        "symbol",
+        "tabula-recta",
+        "trithemius",
+        "特里特米乌斯"
+      ],
+      "opId": "trithemius"
+    },
+    {
+      "id": "dcode-turning-grille-8x8",
+      "en": "Turning Grille 8x8 Orbit Pattern",
+      "cn": "转动格栅 8×8 四象限开孔排布图",
+      "alias": [
+        "fleissner",
+        "turning-grille",
+        "转动格栅"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-dcode-edu/chiffre-grille-tournante-grille-8x8-fill-pattern.png",
+      "w": 641,
+      "h": 658,
+      "lineart": true,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "dcode",
+        "fleissner",
+        "reference-chart",
+        "symbol",
+        "turning-grille",
+        "转动格栅"
+      ],
+      "opId": "turningGrille"
+    },
+    {
+      "id": "dcode-morse-table",
+      "en": "International Morse Code Chart",
+      "cn": "国际摩尔斯电码对照表（原站）",
+      "alias": [
+        "morse",
+        "国际摩尔斯"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-dcode-edu/code-morse-morse.png",
+      "w": 619,
+      "h": 262,
+      "lineart": true,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "dcode",
+        "morse",
+        "reference-chart",
+        "symbol",
+        "国际摩尔斯"
+      ],
+      "opId": "morse"
+    },
+    {
+      "id": "dcode-morse-tree-dot",
+      "en": "Morse Binary Tree (Dot Branch E)",
+      "cn": "摩尔斯解码二叉树（点·优先 E 支）",
+      "alias": [
+        "morse-tree",
+        "摩尔斯二叉树"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-dcode-edu/code-morse-tree-dot.png",
+      "w": 563,
+      "h": 240,
+      "lineart": true,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "dcode",
+        "morse-tree",
+        "reference-chart",
+        "symbol",
+        "摩尔斯二叉树"
+      ],
+      "opId": "morse"
+    },
+    {
+      "id": "dcode-morse-tree-dash",
+      "en": "Morse Binary Tree (Dash Branch T)",
+      "cn": "摩尔斯解码二叉树（划−优先 T 支）",
+      "alias": [
+        "morse-tree",
+        "摩尔斯二叉树"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-dcode-edu/code-morse-tree-dash.png",
+      "w": 700,
+      "h": 185,
+      "lineart": true,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "dcode",
+        "morse-tree",
+        "reference-chart",
+        "symbol",
+        "摩尔斯二叉树"
+      ],
+      "opId": "morse"
+    },
+    {
+      "id": "dcode-morse-mountain",
+      "en": "Morse Mountain Chart (Source)",
+      "cn": "山形摩尔斯对照图（原站）",
+      "alias": [
+        "morse-mountain",
+        "山形摩尔斯"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-dcode-edu/code-morse-morse-montagne.png",
+      "w": 628,
+      "h": 383,
+      "lineart": true,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "dcode",
+        "morse-mountain",
+        "reference-chart",
+        "symbol",
+        "山形摩尔斯"
+      ],
+      "opId": "morse"
+    },
+    {
+      "id": "dcode-phone-keypad",
+      "en": "Telephone 3x4 Keypad Layout",
+      "cn": "手机 3×4 九宫格键盘字母表",
+      "alias": [
+        "t9",
+        "multitap",
+        "九宫格",
+        "电话键盘"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-dcode-edu/code-t9-keypad.png",
+      "w": 507,
+      "h": 692,
+      "lineart": true,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "dcode",
+        "multitap",
+        "reference-chart",
+        "symbol",
+        "t9",
+        "九宫格",
+        "电话键盘"
+      ],
+      "opId": "t9Phone",
+      "opIds": [
+        "t9Phone",
+        "keyword9"
+      ]
+    },
+    {
+      "id": "dcode-cipher-disk-empty",
+      "en": "Blank Concentric Cipher Disk",
+      "cn": "空白双环密码盘模板",
+      "alias": [
+        "cipher-disk",
+        "alberti",
+        "密码盘"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-dcode-edu/disque-chiffrant-empty-disk.png",
+      "w": 654,
+      "h": 666,
+      "lineart": true,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "alberti",
+        "cipher-disk",
+        "dcode",
+        "reference-chart",
+        "symbol",
+        "密码盘"
+      ],
+      "opId": "alberti"
+    },
+    {
+      "id": "dcode-cipher-disk-caesar",
+      "en": "Caesar Concentric Cipher Disk",
+      "cn": "凯撒双环密码盘（DISK→FKUM）",
+      "alias": [
+        "caesar-disk",
+        "alberti",
+        "凯撒圆盘"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-dcode-edu/disque-chiffrant-caesar-disk.png",
+      "w": 1136,
+      "h": 1132,
+      "lineart": true,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "alberti",
+        "caesar-disk",
+        "dcode",
+        "reference-chart",
+        "symbol",
+        "凯撒圆盘"
+      ],
+      "opId": "alberti",
+      "opIds": [
+        "alberti",
+        "caesar"
+      ]
+    },
+    {
+      "id": "dcode-mexican-army-wheel",
+      "en": "Mexican Army 5-Ring Cipher Wheel",
+      "cn": "墨西哥军五圈同心密码盘",
+      "alias": [
+        "mexican-army",
+        "cadran",
+        "墨西哥军密码盘"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-dcode-edu/cadran-chiffrant-armee-mexicaine-wheel.png",
+      "w": 1080,
+      "h": 1118,
+      "lineart": true,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "cadran",
+        "dcode",
+        "mexican-army",
+        "reference-chart",
+        "symbol",
+        "墨西哥军密码盘"
+      ],
+      "opId": "dcode-extras-2026-10/d1-cadran"
+    },
+    {
+      "id": "dcode-braille-chart",
+      "en": "Braille 6-Dot Alphabet & Numbers Chart",
+      "cn": "盲文 6 点位字母与数字对照图（原站）",
+      "alias": [
+        "braille",
+        "盲文"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-dcode-edu/alphabet-braille-braille.png",
+      "w": 539,
+      "h": 390,
+      "lineart": true,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "braille",
+        "dcode",
+        "reference-chart",
+        "symbol",
+        "盲文"
+      ],
+      "opId": "braille"
+    },
+    {
+      "id": "dcode-celestial-plate",
+      "en": "Celestial Alphabet (Agrippa Book III p.439)",
+      "cn": "天使字母 Celestial 原书版画（Agrippa 卷三）",
+      "alias": [
+        "celestial",
+        "agrippa",
+        "天使字母"
+      ],
+      "cat": "ancient",
+      "file": "codeimages/source-dcode-edu/alphabet-celestial-celestial-page.png",
+      "w": 643,
+      "h": 490,
+      "lineart": false,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "agrippa",
+        "ancient",
+        "celestial",
+        "dcode",
+        "reference-chart",
+        "天使字母"
+      ],
+      "opId": "occult"
+    },
+    {
+      "id": "dcode-malachim-plate",
+      "en": "Malachim Alphabet (Agrippa Book III p.440)",
+      "cn": "玛拉基姆字母 Malachim 原书版画（Agrippa 卷三）",
+      "alias": [
+        "malachim",
+        "agrippa",
+        "玛拉基姆"
+      ],
+      "cat": "ancient",
+      "file": "codeimages/source-dcode-edu/alphabet-malachim-malachim-page.png",
+      "w": 677,
+      "h": 801,
+      "lineart": false,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "agrippa",
+        "ancient",
+        "dcode",
+        "malachim",
+        "reference-chart",
+        "玛拉基姆"
+      ],
+      "opId": "occult"
+    },
+    {
+      "id": "dcode-angels-genii-plate",
+      "en": "Alphabet of the Angels and Genii (Agrippa Book III)",
+      "cn": "天使与精灵字母原书版画（Agrippa 卷三）",
+      "alias": [
+        "angels-genii",
+        "agrippa",
+        "occult"
+      ],
+      "cat": "ancient",
+      "file": "codeimages/source-dcode-edu/alphabet-anges-genies-angels-genii-book.png",
+      "w": 487,
+      "h": 2003,
+      "lineart": false,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "agrippa",
+        "ancient",
+        "angels-genii",
+        "dcode",
+        "occult",
+        "reference-chart"
+      ]
+    },
+    {
+      "id": "dcode-bibi-binary-chart",
+      "en": "Bibi-binaire 16-Nibble Symbol Chart (1968)",
+      "cn": "Bibi 二进制 16 个半字节符号表（1968）",
+      "alias": [
+        "bibi-binaire",
+        "boby-lapointe"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-dcode-edu/code-bibi-binaire-notation.jpg",
+      "w": 496,
+      "h": 90,
+      "lineart": true,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "bibi-binaire",
+        "boby-lapointe",
+        "dcode",
+        "reference-chart",
+        "symbol"
+      ],
+      "opId": "dcode-extras-2026-10/num-bibi"
+    },
+    {
+      "id": "dcode-cistercian-3579",
+      "en": "Cistercian Numeral Example 3579",
+      "cn": "熙笃会数字四象限组合示例（3579）",
+      "alias": [
+        "cistercian",
+        "熙笃会数字"
+      ],
+      "cat": "ancient",
+      "file": "codeimages/source-dcode-edu/nombres-cisterciens-cistercian-3579.png",
+      "w": 30,
+      "h": 44,
+      "lineart": true,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "ancient",
+        "cistercian",
+        "dcode",
+        "reference-chart",
+        "熙笃会数字"
+      ],
+      "opId": "dcode-extras-2026-10/num-cistercian"
+    },
+    {
+      "id": "dcode-cistercian-5555",
+      "en": "Cistercian Numeral Symmetry 5555",
+      "cn": "熙笃会数字四象限对称示例（5555）",
+      "alias": [
+        "cistercian",
+        "熙笃会数字"
+      ],
+      "cat": "ancient",
+      "file": "codeimages/source-dcode-edu/nombres-cisterciens-cistercian-5555.png",
+      "w": 30,
+      "h": 44,
+      "lineart": true,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "ancient",
+        "cistercian",
+        "dcode",
+        "reference-chart",
+        "熙笃会数字"
+      ],
+      "opId": "dcode-extras-2026-10/num-cistercian"
+    },
+    {
+      "id": "dcode-huffman-tree",
+      "en": "Huffman Tree Example (DCODEMOI)",
+      "cn": "哈夫曼编码树示例（DCODEMOI）",
+      "alias": [
+        "huffman",
+        "哈夫曼树"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-dcode-edu/codage-huffman-compression-huffman-tree-dcodemoi.png",
+      "w": 467,
+      "h": 365,
+      "lineart": true,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "dcode",
+        "huffman",
+        "reference-chart",
+        "symbol",
+        "哈夫曼树"
+      ],
+      "opId": "huffmanCodec"
+    },
+    {
+      "id": "dcode-barcode-aztec",
+      "en": "Aztec 2D Barcode Example",
+      "cn": "Aztec 二维码示例",
+      "alias": [
+        "aztec",
+        "2d-barcode"
+      ],
+      "cat": "barcode",
+      "file": "codeimages/source-dcode-edu/code-barres-aztec-aztec.png",
+      "w": 76,
+      "h": 76,
+      "lineart": true,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "2d-barcode",
+        "aztec",
+        "barcode",
+        "dcode",
+        "reference-chart"
+      ],
+      "opId": "barcodeGen"
+    },
+    {
+      "id": "dcode-barcode-planet",
+      "en": "USPS PLANET Barcode Diagram",
+      "cn": "USPS PLANET 邮政条码结构图",
+      "alias": [
+        "planet",
+        "usps",
+        "postal-barcode"
+      ],
+      "cat": "barcode",
+      "file": "codeimages/source-dcode-edu/code-barres-planet-planet.png",
+      "w": 308,
+      "h": 180,
+      "lineart": true,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "barcode",
+        "dcode",
+        "planet",
+        "postal-barcode",
+        "reference-chart",
+        "usps"
+      ],
+      "opId": "dcode-extras-2026-10/d4-barcode1d"
+    },
+    {
+      "id": "dcode-barcode-qr",
+      "en": "QR Code Example (ISO/IEC 18004)",
+      "cn": "QR 二维码示例",
+      "alias": [
+        "qrcode",
+        "qr"
+      ],
+      "cat": "barcode",
+      "file": "codeimages/source-dcode-edu/code-qr-qr-code.png",
+      "w": 300,
+      "h": 300,
+      "lineart": true,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "barcode",
+        "dcode",
+        "qr",
+        "qrcode",
+        "reference-chart"
+      ],
+      "opId": "qrGen",
+      "opIds": [
+        "qrGen",
+        "qrScanImage"
+      ]
+    },
+    {
+      "id": "dcode-barcode-1d",
+      "en": "1D Linear Barcode Example",
+      "cn": "一维条形码示例",
+      "alias": [
+        "barcode",
+        "1d-barcode"
+      ],
+      "cat": "barcode",
+      "file": "codeimages/source-dcode-edu/code-barres-dcode.png",
+      "w": 220,
+      "h": 150,
+      "lineart": true,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "1d-barcode",
+        "barcode",
+        "dcode",
+        "reference-chart"
+      ],
+      "opId": "barcodeGen"
+    },
+    {
+      "id": "dcode-color-venn",
+      "en": "RGB / CMY Color Mixing Venn Diagram",
+      "cn": "RGB 加色 / CMY 减色混色维恩图",
+      "alias": [
+        "rgb",
+        "cmy",
+        "color-channels"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-dcode-edu/canaux-image-color-venn-diagram.png",
+      "w": 1200,
+      "h": 1200,
+      "lineart": true,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "cmy",
+        "color-channels",
+        "dcode",
+        "reference-chart",
+        "rgb",
+        "symbol"
+      ],
+      "opId": "color",
+      "opIds": [
+        "color",
+        "imageBasic"
+      ]
+    },
+    {
+      "id": "dcode-grayscale-256",
+      "en": "256-Level Grayscale Ramp",
+      "cn": "256 级灰度阶梯对照图",
+      "alias": [
+        "grayscale",
+        "256-gray"
+      ],
+      "cat": "other",
+      "file": "codeimages/source-dcode-edu/image-niveaux-gris-gray-scale-256.png",
+      "w": 512,
+      "h": 126,
+      "lineart": true,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "256-gray",
+        "dcode",
+        "grayscale",
+        "other",
+        "reference-chart"
+      ],
+      "opId": "imageGray"
+    },
+    {
+      "id": "dcode-mirror-writing",
+      "en": "Mirror Writing Reflection Diagram",
+      "cn": "镜像书写轴对称反射示意",
+      "alias": [
+        "mirror-writing",
+        "speculaire"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-dcode-edu/ecriture-speculaire-miroir-mirror.png",
+      "w": 265,
+      "h": 137,
+      "lineart": false,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "dcode",
+        "mirror-writing",
+        "reference-chart",
+        "speculaire",
+        "symbol"
+      ],
+      "opId": "dcode-extras-2026-10/d4-mirror-text"
+    },
+    {
+      "id": "dcode-mirror-edocd",
+      "en": "Mirror Word Example (dCode Reflected)",
+      "cn": "垂直镜面翻转单词示例",
+      "alias": [
+        "mirror-writing",
+        "edocd"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-dcode-edu/ecriture-speculaire-miroir-edocd.png",
+      "w": 81,
+      "h": 33,
+      "lineart": true,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "dcode",
+        "edocd",
+        "mirror-writing",
+        "reference-chart",
+        "symbol"
+      ],
+      "opId": "dcode-extras-2026-10/d4-mirror-text"
+    },
+    {
+      "id": "dcode-azimuth-diagram",
+      "en": "Azimuth Bearing Diagram (0-360 deg)",
+      "cn": "方位角 0°–360° 测量示意图",
+      "alias": [
+        "azimuth",
+        "bearing",
+        "方位角"
+      ],
+      "cat": "other",
+      "file": "codeimages/source-dcode-edu/azimut-azimuth.png",
+      "w": 351,
+      "h": 239,
+      "lineart": true,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "azimuth",
+        "bearing",
+        "dcode",
+        "other",
+        "reference-chart",
+        "方位角"
+      ],
+      "opId": "dcode-extras-2026-10/e1-azimuth"
+    },
+    {
+      "id": "dcode-antipodal-globe",
+      "en": "Global Antipodal Map",
+      "cn": "全球对跖点坐标叠加地图",
+      "alias": [
+        "antipodal",
+        "antipodes",
+        "对跖点"
+      ],
+      "cat": "other",
+      "file": "codeimages/source-dcode-edu/coordonnees-antipodales-antipodal-globe.png",
+      "w": 1804,
+      "h": 900,
+      "lineart": false,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "antipodal",
+        "antipodes",
+        "dcode",
+        "other",
+        "reference-chart",
+        "对跖点"
+      ],
+      "opId": "dcode-extras-2026-10/e1-antipodal"
+    },
+    {
+      "id": "dcode-olc-world-grid",
+      "en": "Open Location Code World Grid (18x9)",
+      "cn": "Plus Code / OLC 全球 18×9 基础网格",
+      "alias": [
+        "plus-code",
+        "olc",
+        "open-location-code"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-dcode-edu/code-open-location-open-location-world-grid.png",
+      "w": 1000,
+      "h": 552,
+      "lineart": true,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "dcode",
+        "olc",
+        "open-location-code",
+        "plus-code",
+        "reference-chart",
+        "symbol"
+      ],
+      "opId": "geoPlusCode"
+    },
+    {
+      "id": "dcode-olc-subgrid",
+      "en": "Open Location Code Subdivision Grid",
+      "cn": "Plus Code / OLC 20×20 与 4×5 细分网格",
+      "alias": [
+        "plus-code",
+        "olc",
+        "open-location-code"
+      ],
+      "cat": "symbol",
+      "file": "codeimages/source-dcode-edu/code-open-location-open-location-grid.png",
+      "w": 759,
+      "h": 869,
+      "lineart": true,
+      "source": "dCode.fr · CC-BY (version unspecified); original image retained unchanged.",
+      "tags": [
+        "dcode",
+        "olc",
+        "open-location-code",
+        "plus-code",
+        "reference-chart",
+        "symbol"
+      ],
+      "opId": "geoPlusCode"
     }
   ]
 }

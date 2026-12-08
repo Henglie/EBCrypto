@@ -142,6 +142,30 @@ function acrosticDecode(text, p) {
   return chars.join("");
 }
 
+function resolveEncodeMessage(t, p = {}) {
+  const f = p && p.fields;
+  if (!f) return t;
+  if (Object.prototype.hasOwnProperty.call(f, "carrier")) {
+    throw new Error("INPUT_FIELD_DIRECTION: Field carrier is not allowed for direction: encode");
+  }
+  if (Object.prototype.hasOwnProperty.call(f, "message")) {
+    if (t !== "" || p.rawBytes != null) {
+      throw new Error("INPUT_CONFLICT: Field message and primary input cannot both be supplied");
+    }
+    return f.message.value ?? "";
+  }
+  return t;
+}
+function resolveDecodeCarrier(t, p = {}) {
+  const f = p && p.fields;
+  if (!f) return t;
+  if (Object.prototype.hasOwnProperty.call(f, "message") || Object.prototype.hasOwnProperty.call(f, "cover")) {
+    throw new Error("INPUT_FIELD_DIRECTION: Encode fields are not allowed for direction: decode");
+  }
+  if (Object.prototype.hasOwnProperty.call(f, "carrier")) return f.carrier.value ?? "";
+  return t;
+}
+
 register({
   id: "acrostic",
   metadataVersion: 1,
@@ -149,8 +173,14 @@ register({
   actionVerbs: {"encode":"embed","decode":"extract"},
   tags: ["domain:steganography","purpose:obfuscation","data:text"], cat: "stegoText", name: "藏头/藏尾/藏中",
   desc: "文本隐写：把隐藏消息字符放在载体每行/句/词的首/尾/中位。encode 需载体，decode 取对应位置字符拼接",
+  fieldsMode: "slots",
+  fields: [
+    { key: "message", label: "隐藏消息", accepts: ["text"], fileImport: "text", required: true, directions: ["encode"] },
+    { key: "cover", label: "载体文本", accepts: ["text"], fileImport: "text", mirrorParam: "cover", required: true, directions: ["encode"] },
+    { key: "carrier", label: "隐写文本", accepts: ["text"], fileImport: "text", required: true, directions: ["decode"] },
+  ],
   params: [
-    { key: "cover", label: "载体文本", type: "text", default: "", placeholder: "encode 时必填的可见外壳文本" },
+    { key: "cover", uiHidden: true, label: "载体文本", type: "text", default: "", placeholder: "encode 时必填的可见外壳文本" },
     { key: "mode", label: "拆分方式", type: "select", default: "line", options: [
       { value: "line", label: "按行拆分（每行首/尾/中）" },
       { value: "sentence", label: "按句拆分（。！？.!? 分句）" },
@@ -162,7 +192,8 @@ register({
       { value: "mid", label: "藏中（中间字）" },
     ] },
   ],
-  encode: acrosticEncode, decode: acrosticDecode,
+  encode: (t, p) => acrosticEncode(resolveEncodeMessage(t, p), p),
+  decode: (t, p) => acrosticDecode(resolveDecodeCarrier(t, p), p),
   detect: () => 0, // 藏头诗无法自动判别（任何文本都可能是藏头），detect 留 0
 });
 
@@ -221,11 +252,18 @@ register({
   actionVerbs: {"encode":"embed","decode":"extract"},
   tags: ["domain:steganography","purpose:obfuscation","data:text"], cat: "stegoText", name: "等距取字隐写",
   desc: "文本隐写：每 N 字取一拼隐藏消息。encode 把 msg 字符按每 N 位置 1 个分散进载体，decode 每 N 取第 N 个",
+  fieldsMode: "slots",
+  fields: [
+    { key: "message", label: "隐藏消息", accepts: ["text"], fileImport: "text", required: true, directions: ["encode"] },
+    { key: "cover", label: "载体文本", accepts: ["text"], fileImport: "text", mirrorParam: "cover", required: true, directions: ["encode"] },
+    { key: "carrier", label: "隐写文本", accepts: ["text"], fileImport: "text", required: true, directions: ["decode"] },
+  ],
   params: [
-    { key: "cover", label: "载体文本", type: "text", default: "", placeholder: "encode 时必填的可见外壳文本" },
+    { key: "cover", uiHidden: true, label: "载体文本", type: "text", default: "", placeholder: "encode 时必填的可见外壳文本" },
     { key: "n", label: "间距 N", type: "number", default: 3, placeholder: "每 N 字取一，N>=2" },
   ],
-  encode: everyNEncode, decode: everyNDecode,
+  encode: (t, p) => everyNEncode(resolveEncodeMessage(t, p), p),
+  decode: (t, p) => everyNDecode(resolveDecodeCarrier(t, p), p),
   detect: () => 0,
 });
 
@@ -296,10 +334,17 @@ register({
   actionVerbs: {"encode":"embed","decode":"extract"},
   tags: ["domain:steganography","purpose:obfuscation","data:text"], cat: "stegoText", name: "大小写位隐写",
   desc: "文本隐写：用载体字母大小写承载比特（大写=1，小写=0）。msg→UTF-8→比特→改大小写。前 32 比特为长度前缀",
-  params: [
-    { key: "cover", label: "载体文本", type: "text", default: "", placeholder: "encode 时必填，须含足够字母" },
+  fieldsMode: "slots",
+  fields: [
+    { key: "message", label: "隐藏消息", accepts: ["text"], fileImport: "text", required: true, directions: ["encode"] },
+    { key: "cover", label: "载体文本", accepts: ["text"], fileImport: "text", mirrorParam: "cover", required: true, directions: ["encode"] },
+    { key: "carrier", label: "隐写文本", accepts: ["text"], fileImport: "text", required: true, directions: ["decode"] },
   ],
-  encode: caseBitEncode, decode: caseBitDecode,
+  params: [
+    { key: "cover", uiHidden: true, label: "载体文本", type: "text", default: "", placeholder: "encode 时必填，须含足够字母" },
+  ],
+  encode: (t, p) => caseBitEncode(resolveEncodeMessage(t, p), p),
+  decode: (t, p) => caseBitDecode(resolveDecodeCarrier(t, p), p),
   detect: () => 0,
 });
 
@@ -365,8 +410,14 @@ register({
   actionVerbs: {"encode":"embed","decode":"extract"},
   tags: ["domain:steganography","purpose:obfuscation","data:text"], cat: "stegoText", name: "第 N 字隐写",
   desc: "文本隐写：每行/句/词第 N 字拼隐藏消息（藏头=N1，藏第2字=N2）。encode 替换第 N 字，decode 取第 N 字",
+  fieldsMode: "slots",
+  fields: [
+    { key: "message", label: "隐藏消息", accepts: ["text"], fileImport: "text", required: true, directions: ["encode"] },
+    { key: "cover", label: "载体文本", accepts: ["text"], fileImport: "text", mirrorParam: "cover", required: true, directions: ["encode"] },
+    { key: "carrier", label: "隐写文本", accepts: ["text"], fileImport: "text", required: true, directions: ["decode"] },
+  ],
   params: [
-    { key: "cover", label: "载体文本", type: "text", default: "", placeholder: "encode 时必填的可见外壳文本" },
+    { key: "cover", uiHidden: true, label: "载体文本", type: "text", default: "", placeholder: "encode 时必填的可见外壳文本" },
     { key: "n", label: "第 N 字", type: "number", default: 1, placeholder: "1=藏头，2=藏第2字…" },
     { key: "sep", label: "拆分方式", type: "select", default: "line", options: [
       { value: "line", label: "按行" },
@@ -374,7 +425,8 @@ register({
       { value: "word", label: "按词" },
     ] },
   ],
-  encode: nthCharEncode, decode: nthCharDecode,
+  encode: (t, p) => nthCharEncode(resolveEncodeMessage(t, p), p),
+  decode: (t, p) => nthCharDecode(resolveDecodeCarrier(t, p), p),
   detect: () => 0,
 });
 
@@ -439,10 +491,17 @@ register({
   actionVerbs: {"encode":"embed","decode":"extract"},
   tags: ["domain:steganography","purpose:obfuscation","data:text"], cat: "stegoText", name: "词距位隐写",
   desc: "文本隐写：用词间空格数承载比特（1空格=0，2空格=1）。msg→UTF-8→比特→改空格数。前 32 比特为长度前缀",
-  params: [
-    { key: "cover", label: "载体文本", type: "text", default: "", placeholder: "encode 时必填，须含足够词间距" },
+  fieldsMode: "slots",
+  fields: [
+    { key: "message", label: "隐藏消息", accepts: ["text"], fileImport: "text", required: true, directions: ["encode"] },
+    { key: "cover", label: "载体文本", accepts: ["text"], fileImport: "text", mirrorParam: "cover", required: true, directions: ["encode"] },
+    { key: "carrier", label: "隐写文本", accepts: ["text"], fileImport: "text", required: true, directions: ["decode"] },
   ],
-  encode: wordSpacingEncode, decode: wordSpacingDecode,
+  params: [
+    { key: "cover", uiHidden: true, label: "载体文本", type: "text", default: "", placeholder: "encode 时必填，须含足够词间距" },
+  ],
+  encode: (t, p) => wordSpacingEncode(resolveEncodeMessage(t, p), p),
+  decode: (t, p) => wordSpacingDecode(resolveDecodeCarrier(t, p), p),
   detect: (t) => (/ {2,}/.test(t) ? 0.15 : 0), // 多空格轻度可疑
 });
 

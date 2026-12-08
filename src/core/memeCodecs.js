@@ -256,8 +256,8 @@ function hajimiDecode(text, p = {}) {
 register({
   id: "hajimiCode",
   metadataVersion: 1,
-  actionKind: "codec",
-  actionVerbs: {"encode":"encode","decode":"decode"},
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
   tags: ["domain:encoding","data:text"], cat: "cn", name: "哈基米加密（三进制）",
   desc: "哈/基/米三进制混淆：每个 UTF-16 码元 → 6/9/12 位三进制，块头带 0..8 随机偏移与长度标识；可选私钥（字符码十进制数字循环）参与位移。同一明文每次输出不同。仅混淆、不是密码学加密",
   params: [

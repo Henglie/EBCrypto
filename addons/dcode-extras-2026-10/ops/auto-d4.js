@@ -407,7 +407,7 @@ export const OPS = [
     }),
 
   R("combo-filter", TEXT, "组合 / 行过滤（Filtres de Combinaisons）", "按包含子串或正则过滤输入行；输出匹配行",
-    [SEL("mode", "模式", "contains", [{ value: "contains", label: "包含子串" }, { value: "regex", label: "正则匹配" }, { value: "exclude", label: "排除子串" }]), P("pat", "模式", "")],
+    [SEL("mode", "模式", "contains", [{ value: "contains", label: "包含子串" }, { value: "regex", label: "正则匹配" }, { value: "exclude", label: "排除子串" }]), P("pat", "匹配模式/表达式", "")],
     (t, p) => {
       const pat = String((p && p.pat) || "");
       if (!pat) throw new Error("需要过滤模式");

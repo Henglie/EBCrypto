@@ -233,6 +233,7 @@ function rawBytesOrNull(p, text) {
 
 register({
   id: "hashGuess",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"view","defaultView":"text","parameter":"msgEnc","values":{"utf8":"text","hex":"hex","base64":"base64"}}}},
   metadataVersion: 1,
   actionKind: "identify",
   actionVerbs: { run: "identify" },

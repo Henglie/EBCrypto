@@ -1396,6 +1396,7 @@ function rsaResolveD(p) {
 }
 register({
   id: "rsa",
+  ioPresentation: {"version":1,"input":{"encode":{"owner":"operation","defaultView":"text","parameter":"dataEnc"},"decode":{"owner":"operation","defaultView":"text","parameter":"dataEnc"}},"output":{"encode":{"owner":"operation","defaultView":"text","parameter":"outEnc"},"decode":{"owner":"operation","defaultView":"text","parameter":"outEnc"}}},
   metadataVersion: 1,
   actionKind: "cipher",
   actionVerbs: {"encode":"encrypt","decode":"decrypt"},

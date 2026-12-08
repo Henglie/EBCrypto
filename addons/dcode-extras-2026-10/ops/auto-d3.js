@@ -252,36 +252,48 @@ const opLetterboxed = runOp(
       if (wordsOk.length > 5000) throw new Error("合法词超过 5000，请缩小词表");
     }
     if (!wordsOk.length) return "词表中没有满足『相邻字母不同边』的词";
-    const byFirst = new Map();
-    for (const w of wordsOk) {
-      if (!byFirst.has(w[0])) byFirst.set(w[0], []);
-      byFirst.get(w[0]).push(w);
-    }
     const cover = (w) => {
       let m = 0;
       for (const c of w) m |= 1 << letterIndex.get(c);
       return m;
     };
+    const byFirst = new Map();
+    const byFirstSeen = new Map();
+    const q = [];
+    const seen = new Set();
     let best = null;
     for (const w of wordsOk) {
-      const start = { last: w[w.length - 1], mask: cover(w), chain: [w] };
-      const q = [start];
-      const seen = new Set([`${start.last}|${start.mask}`]);
-      let guard = 0;
-      while (q.length) {
-        if (++guard > 50000) throw new Error("链搜索超 50000 状态");
-        const cur = q.shift();
-        if (cur.mask === fullMask) { if (!best || cur.chain.length < best.length) best = cur.chain; break; }
-        if (cur.chain.length >= 8) continue;
-        for (const nw of byFirst.get(cur.last) || []) {
-          const nm = cur.mask | cover(nw);
-          const key = `${nw[nw.length - 1]}|${nm}`;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          q.push({ last: nw[nw.length - 1], mask: nm, chain: [...cur.chain, nw] });
-        }
+      const m = cover(w);
+      const firstCh = w[0];
+      const lastCh = w[w.length - 1];
+      if (m === fullMask) { best = [w]; break; }
+      const transKey = `${firstCh}|${lastCh}|${m}`;
+      if (!byFirstSeen.has(transKey)) {
+        byFirstSeen.set(transKey, true);
+        if (!byFirst.has(firstCh)) byFirst.set(firstCh, []);
+        byFirst.get(firstCh).push({ w, last: lastCh, mask: m });
       }
-      if (best && best.length === 1) break;
+      const stateKey = `${lastCh}|${m}`;
+      if (!seen.has(stateKey)) {
+        seen.add(stateKey);
+        q.push({ last: lastCh, mask: m, chain: [w] });
+      }
+    }
+    let head = 0;
+    let guard = 0;
+    while (!best && head < q.length) {
+      if (++guard > 50000) throw new Error("链搜索超 50000 状态");
+      const cur = q[head++];
+      if (cur.chain.length >= 8) continue;
+      for (const next of byFirst.get(cur.last) || []) {
+        const nm = cur.mask | next.mask;
+        if (nm === cur.mask) continue;
+        if (nm === fullMask) { best = [...cur.chain, next.w]; break; }
+        const key = `${next.last}|${nm}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        q.push({ last: next.last, mask: nm, chain: [...cur.chain, next.w] });
+      }
     }
     if (!best) return `没有 ≤8 词的链能覆盖全部 ${allowedLetters.length} 个字母（合法词 ${wordsOk.length} 个）`;
     return `最短链 ${best.length} 词：\n${best.join(" → ")}\n覆盖 ${allowedLetters.length}/${allowedLetters.length} 字母`;

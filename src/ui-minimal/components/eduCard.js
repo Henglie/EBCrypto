@@ -121,14 +121,21 @@ export async function renderEduCard(host, opId, onApplyExample) {
       const box = el("fieldset");
       box.append(el("legend", null, ex.title || ex.label || L(`示例 ${idx + 1}`, `Example ${idx + 1}`)));
       const dl = el("dl", { class: "min-kv-list" });
+      const preview = (val) => {
+        const raw = String(val ?? "");
+        return raw.length > 600
+          ? `${raw.slice(0, 160)} … (${raw.length} chars) … ${raw.slice(-64)}`
+          : raw;
+      };
       if (ex.in != null) {
-        dl.append(el("dt", null, L("输入", "Input")), el("dd", null, el("pre", null, el("code", null, String(ex.in)))));
+        dl.append(el("dt", null, L("输入", "Input")), el("dd", null, el("pre", null, el("code", null, preview(ex.in)))));
       }
       if (ex.param != null) {
-        dl.append(el("dt", null, L("参数", "Params")), el("dd", null, el("pre", null, el("code", null, typeof ex.param === "string" ? ex.param : JSON.stringify(ex.param)))));
+        const pStr = typeof ex.param === "string" ? ex.param : JSON.stringify(ex.param);
+        dl.append(el("dt", null, L("参数", "Params")), el("dd", null, el("pre", null, el("code", null, preview(pStr)))));
       }
       if (ex.out != null) {
-        dl.append(el("dt", null, L("预期输出", "Expected")), el("dd", null, el("pre", null, el("code", null, String(ex.out)))));
+        dl.append(el("dt", null, L("预期输出", "Expected")), el("dd", null, el("pre", null, el("code", null, preview(ex.out)))));
       }
       box.append(dl);
       if (ex.desc) { const description = el("div", { class: "min-example-description" }); renderMarkdownBlocks(description, ex.desc); box.append(description); }

@@ -59,6 +59,7 @@ export const special = {
   loadSymbolCatalog: () => import("../core/symbolInputCatalog.js"),
   loadSymbolAdapter: () => import("../core/symbolInputAdapter.js"),
   loadGameContract: () => import("../core/gameInputContract.js"),
+  loadGamePuzzles: () => import("../core/gamePuzzleContracts.js"),
   loadBullsHistory: () => import("../core/bullsCowsHistory.js"),
   loadLocalTokenizer: () => import("../core/localTokenizerClient.js"),
   loadLocalToolCatalog: () => import("../core/localToolCatalog.js"),

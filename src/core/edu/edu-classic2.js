@@ -54,10 +54,9 @@ export default {
   },
 
   trithemius: {
-    what: "特里特米乌斯密码（Trithemius，1508）：维吉尼亚的雏形，没有密钥，第 i 个字母就固定往后移 i 位。是「渐进移位」多表密码的最早形式。",
+    what: "特里特米乌斯密码（Trithemius，1508 年撰成、1518 年在《Polygraphiae》中首印）：第 $i$ 个字母固定向后移位 $i$ 位，是最早使用 **Tabula Recta（正方表）** 的渐进移位多表密码。",
     principle:
-      "第 0 个字母移 0 位、第 1 个移 1 位、第 2 个移 2 位……第 $i$ 个字母 $c_i = (x_i + \\text{start} + i) \\bmod 26$。本工具的 start 是起始移位，默认 0 就是标准版。\n\n" +
-      "可以看成密钥为 `ABCDEF...` 的维吉尼亚，位置本身就是移位量，所以不需要单独的密钥。",
+      "第 0 个字母移 0 位、第 1 个移 1 位、第 2 个移 2 位……第 $i$ 个字母满足 $c_i = (x_i + \\text{start} + i) \\bmod 26$（标准版 `start = 0`）。\n\n在附图方阵中：顶部找明文字母列，右侧找字母序号行（超过 26 后回绕从 1 起），行列交点即为密文字母。本德莫修道院长 Johannes Trithemius 于 1508 年完成手稿、1518 年逝世后出版的《Polygraphiae》（西方首部公开印刷的密码学著作）首次系统给出了这张 Tabula Recta。",
     usage: "直接粘文本编码（可选起始移位 start，默认 0）；解码方向逐位减回。",
     examples: [
       { in: "HELLO", param: "start=0", out: "HFNOS", desc: "H+0, E+1, L+2, L+3, O+4" },

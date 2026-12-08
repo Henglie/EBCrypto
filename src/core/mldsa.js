@@ -3,6 +3,7 @@
  *
  * 标准：FIPS 204（final，2024-08-13）。算法号引用（FIPS 204 final 编号）：
  *   1 = ML-DSA.KeyGen    2 = ML-DSA.Sign    3 = ML-DSA.Verify
+ *   4 = HashML-DSA.Sign  5 = HashML-DSA.Verify
  *   6 = KeyGen_internal  7 = Sign_internal  8 = Verify_internal
  *   22 = pkEncode  23 = pkDecode  24 = skEncode  25 = skDecode
  *   26 = sigEncode 27 = sigDecode 28 = w1Encode
@@ -29,6 +30,7 @@
 
 import { register } from "./registry.js";
 import { keccakF1600 } from "./hash.js";
+import { sha256, sha512 } from "./lib/nobleGroups/hashes/sha2.js";
 import { randomBytes as randBytes } from "./randSource.js"; // 统一随机源（默认档 system 逐字节零回归）
 
 // ============================================================
@@ -715,10 +717,43 @@ export function mldsaKeyGenBytes(setKey, zeta) {
   return { set: s.name, s, zeta, pk, sk };
 }
 
-/** M′ 组装（FIPS 204 §5.4，Alg 2–3 行 2）：0x00 ‖ len(ctx) ‖ ctx ‖ M。 */
-function formatMessage(msg, ctx) {
-  if (ctx.length > 255) throw new Error(`上下文 ctx 须 ≤255 字节（当前 ${ctx.length}）`);
-  return concatBytes(new Uint8Array([0, ctx.length]), ctx, msg);
+// FIPS 204 §5.4 Algorithm 4/5 预哈希算法与 DER OID（11 字节完整 TLV，无 NULL 参数）
+const PREHASH_SPECS = Object.freeze({
+  "SHA-256":  Object.freeze({ oid: new Uint8Array([0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01]), oidStr: "2.16.840.1.101.3.4.2.1", hash: (m) => sha256(m), digestLen: 32 }),
+  "SHA-512":  Object.freeze({ oid: new Uint8Array([0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x03]), oidStr: "2.16.840.1.101.3.4.2.3", hash: (m) => sha512(m), digestLen: 64 }),
+  "SHAKE128": Object.freeze({ oid: new Uint8Array([0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x0b]), oidStr: "2.16.840.1.101.3.4.2.11", hash: (m) => sponge(168, m, 32), digestLen: 32 }),
+  "SHAKE256": Object.freeze({ oid: new Uint8Array([0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x0c]), oidStr: "2.16.840.1.101.3.4.2.12", hash: (m) => sponge(136, m, 64), digestLen: 64 }),
+});
+
+function normalizePreHash(preHash) {
+  if (preHash === undefined || preHash === null || preHash === "" || preHash === "none") return "none";
+  if (typeof preHash === "string" && Object.prototype.hasOwnProperty.call(PREHASH_SPECS, preHash)) return preHash;
+  throw new Error(`不支持的预哈希算法 preHash: ${preHash}（可选 none / SHA-256 / SHA-512 / SHAKE128 / SHAKE256）`);
+}
+
+function normalizeCtxBytes(ctx) {
+  if (ctx == null) return new Uint8Array(0);
+  if (ctx instanceof Uint8Array) return ctx;
+  if (typeof ctx === "string") return new TextEncoder().encode(ctx);
+  if (typeof ctx === "object" && typeof ctx.length === "number") return new Uint8Array(ctx);
+  throw new Error("上下文 ctx 类型无效");
+}
+
+/** M′ 组装（FIPS 204 §5.4）：
+ *  - Pure (Alg 2–3):     0x00 ‖ len(ctx) ‖ ctx ‖ M
+ *  - HashML-DSA (Alg 4–5): 0x01 ‖ len(ctx) ‖ ctx ‖ OID_DER ‖ PH(M) */
+function formatMessage(msg, ctx, preHash = "none") {
+  const ctxB = normalizeCtxBytes(ctx);
+  if (ctxB.length > 255) throw new Error(`上下文 ctx 须 ≤255 字节（当前 ${ctxB.length}）`);
+  const ph = normalizePreHash(preHash);
+  if (ph === "none") return concatBytes(new Uint8Array([0x00, ctxB.length]), ctxB, msg);
+  const spec = PREHASH_SPECS[ph];
+  const digest = spec.hash(msg);
+  return concatBytes(new Uint8Array([0x01, ctxB.length]), ctxB, spec.oid, digest);
+}
+
+export function hashMldsaFormatMessage(msg, ctx = new Uint8Array(0), preHash = "none") {
+  return formatMessage(msg, ctx, preHash);
 }
 
 /**
@@ -824,10 +859,11 @@ export function mldsaSignInternalBytes(setKey, skHex, mPrime, rnd) {
   }
 }
 
-/** ML-DSA.Sign（Alg 2）：M′ = 0x00‖len(ctx)‖ctx‖M（FIPS 204 §5.4）再进 Alg 7。 */
-export function mldsaSignBytes(setKey, skHex, msg, ctx, rnd) {
-  ctx = ctx == null ? new Uint8Array(0) : ctx;
-  return mldsaSignInternalBytes(setKey, skHex, formatMessage(msg, ctx), rnd);
+/** ML-DSA.Sign（Alg 2）与 HashML-DSA.Sign（Alg 4）：默认 preHash="none" 为纯模式，100% 向后兼容。 */
+export function mldsaSignBytes(setKey, skHex, msg, ctx, rnd, preHash = "none") {
+  const ph = normalizePreHash(preHash);
+  const res = mldsaSignInternalBytes(setKey, skHex, formatMessage(msg, ctx, ph), rnd);
+  return { ...res, preHash: ph };
 }
 
 /**
@@ -891,10 +927,10 @@ export function mldsaVerifyInternalBytes(setKey, pkHex, mPrime, sigHex) {
   return { valid, reason: valid ? "c̃ 重算一致（Fiat–Shamir 挑战匹配）" : "c̃ 重算不符（挑战不匹配）", ...detail };
 }
 
-/** ML-DSA.Verify（Alg 3）：M′ = 0x00‖len(ctx)‖ctx‖M（FIPS 204 §5.4）再进 Alg 8。 */
-export function mldsaVerifyBytes(setKey, pkHex, msg, ctx, sigHex) {
-  ctx = ctx == null ? new Uint8Array(0) : ctx;
-  return mldsaVerifyInternalBytes(setKey, pkHex, formatMessage(msg, ctx), sigHex);
+/** ML-DSA.Verify（Alg 3）与 HashML-DSA.Verify（Alg 5）：默认 preHash="none" 为纯模式。 */
+export function mldsaVerifyBytes(setKey, pkHex, msg, ctx, sigHex, preHash = "none") {
+  const ph = normalizePreHash(preHash);
+  return mldsaVerifyInternalBytes(setKey, pkHex, formatMessage(msg, ctx, ph), sigHex);
 }
 
 // ============================================================
@@ -905,6 +941,13 @@ const SET_OPTIONS = [
   { value: "44", label: "ML-DSA-44 (L2)" },
   { value: "65", label: "ML-DSA-65 (L3)" },
   { value: "87", label: "ML-DSA-87 (L5)" },
+];
+const PREHASH_OPTIONS = [
+  { value: "none", label: "纯模式 Pure（无预哈希）" },
+  { value: "SHA-256", label: "HashML-DSA · SHA-256 (32B)" },
+  { value: "SHA-512", label: "HashML-DSA · SHA-512 (64B)" },
+  { value: "SHAKE128", label: "HashML-DSA · SHAKE128 (32B)" },
+  { value: "SHAKE256", label: "HashML-DSA · SHAKE256 (64B)" },
 ];
 const MSG_MODE_OPTIONS = [
   { value: "text", label: "文本 (UTF-8)" },
@@ -963,11 +1006,12 @@ register({
   family: "mldsa", familyLabel: "sign",
   cat: "asym",
   name: "ML-DSA 签名",
-  desc: "FIPS 204 签名：私钥 sk + 消息（text/hex）+ 上下文 ctx(≤255B)；hedged 随机 rnd（§5.4 推荐）或确定性 rnd=0；Fiat–Shamir with aborts",
+  desc: "FIPS 204 签名（纯 ML-DSA Alg 2 与 HashML-DSA Alg 4 预哈希）：私钥 sk + 消息 + 上下文 ctx(≤255B) + 可选 preHash（none/SHA-256/SHA-512/SHAKE128/SHAKE256）；hedged 或确定性 rnd=0",
   params: [
     { key: "set", label: "参数集", type: "select", default: "65", options: SET_OPTIONS },
     { sensitive: true, key: "sk", label: "私钥 sk (hex)", type: "textarea", default: "", placeholder: "密钥生成输出的 sk hex" },
     { key: "ctx", label: "上下文 ctx (≤255B，默认空)", type: "text", default: "", placeholder: "FIPS 204 §5.4 域分隔上下文" },
+    { key: "preHash", label: "预哈希模式 (FIPS 204 §5.4)", type: "select", default: "none", options: PREHASH_OPTIONS },
     { key: "rndMode", label: "随机性模式", type: "select", default: "hedged", options: [
       { value: "hedged", label: "随机 rnd（hedged，推荐）" },
       { value: "det", label: "确定性 rnd=0（可复现）" },
@@ -981,20 +1025,28 @@ register({
     const raw = rawBytesOf(p);
     const msg = raw != null ? raw : messageBytes(t, "text");
     const ctx = ctxBytes(p.ctx);
+    const preHash = normalizePreHash(p.preHash);
     const rnd = p.rndMode === "det" ? new Uint8Array(32) : (String(p.rnd == null ? "" : p.rnd).trim() === "" ? null : p.rnd);
-    const r = mldsaSignBytes(p.set, p.sk, msg, ctx, rnd);
+    const r = mldsaSignBytes(p.set, p.sk, msg, ctx, rnd, preHash);
+    const lines = [
+      setSummary(r.s),
+      `消息 M: ${msg.length} B（UTF-8）`,
+      `上下文 ctx: ${ctx.length} B`,
+    ];
+    if (preHash !== "none") {
+      const spec = PREHASH_SPECS[preHash];
+      lines.push(`预哈希: HashML-DSA (${preHash}, OID ${spec.oidStr}, PH=${spec.digestLen} B)`);
+    }
+    lines.push(
+      `随机性 rnd: ${bytesToHex(r.rnd)}${p.rndMode === "det" ? "（确定性 rnd=0）" : ""}`,
+      `拒绝采样轮数: ${r.rounds}（Fiat–Shamir with aborts）`,
+      `签名 σ (${r.sig.length} B = c̃${r.cTilde.length} + z${r.s.l * 32 * r.s.zBits} + h${r.s.omega + r.s.k}):`,
+      bytesToHex(r.sig),
+      `挑战 c̃ (${r.cTilde.length} B): ${bytesToHex(r.cTilde)}`,
+      `hint 数: ${r.hintCount}/${r.s.omega}`,
+    );
     return {
-      text: [
-        setSummary(r.s),
-        `消息 M: ${msg.length} B（UTF-8）`,
-        `上下文 ctx: ${ctx.length} B`,
-        `随机性 rnd: ${bytesToHex(r.rnd)}${p.rndMode === "det" ? "（确定性 rnd=0）" : ""}`,
-        `拒绝采样轮数: ${r.rounds}（Fiat–Shamir with aborts）`,
-        `签名 σ (${r.sig.length} B = c̃${r.cTilde.length} + z${r.s.l * 32 * r.s.zBits} + h${r.s.omega + r.s.k}):`,
-        bytesToHex(r.sig),
-        `挑战 c̃ (${r.cTilde.length} B): ${bytesToHex(r.cTilde)}`,
-        `hint 数: ${r.hintCount}/${r.s.omega}`,
-      ].join("\n"),
+      text: lines.join("\n"),
       files: [
         { name: `mldsa${r.set}.sig`, mime: "application/octet-stream", bytes: r.sig },
       ],
@@ -1012,12 +1064,13 @@ register({
   family: "mldsa", familyLabel: "verify",
   cat: "asym",
   name: "ML-DSA 验签",
-  desc: "FIPS 204 验签：pk + 消息 + 签名 → 合法/不合法（含 sigDecode 严格结构检查、‖z‖∞ 与 hint 上限校验、c̃ 重算比对）",
+  desc: "FIPS 204 验签（纯 ML-DSA Alg 3 与 HashML-DSA Alg 5 预哈希）：pk + 消息 + 签名 + 可选 preHash → 合法/不合法（含 sigDecode 严格结构检查、‖z‖∞ 与 hint 上限校验、c̃ 重算比对）",
   params: [
     { key: "set", label: "参数集", type: "select", default: "65", options: SET_OPTIONS },
     { key: "pk", label: "公钥 pk (hex)", type: "text", default: "", placeholder: "密钥生成输出的 pk hex" },
     { key: "sig", label: "签名 σ (hex)", type: "text", default: "", placeholder: "签名输出的 σ hex" },
     { key: "ctx", label: "上下文 ctx (≤255B，须与签名一致)", type: "text", default: "", placeholder: "FIPS 204 §5.4 域分隔上下文" },
+    { key: "preHash", label: "预哈希模式 (FIPS 204 §5.4，须与签名一致)", type: "select", default: "none", options: PREHASH_OPTIONS },
   ],
   run: (t, p = {}) => {
     if (p && p.msgMode != null && String(p.msgMode).toLowerCase() !== "text") {
@@ -1026,12 +1079,17 @@ register({
     const raw = rawBytesOf(p);
     const msg = raw != null ? raw : messageBytes(t, "text");
     const ctx = ctxBytes(p.ctx);
-    const r = mldsaVerifyBytes(p.set, p.pk, msg, ctx, p.sig);
+    const preHash = normalizePreHash(p.preHash);
+    const r = mldsaVerifyBytes(p.set, p.pk, msg, ctx, p.sig, preHash);
     const lines = [
       setSummary(getSet(p.set)),
       `消息 M: ${msg.length} B（UTF-8），ctx: ${ctx.length} B`,
-      `签名长度: ${r.sigLen}/${r.expectedSigLen} B ${r.sigLen === r.expectedSigLen ? "✓" : "✗"}`,
     ];
+    if (preHash !== "none") {
+      const spec = PREHASH_SPECS[preHash];
+      lines.push(`预哈希: HashML-DSA (${preHash}, OID ${spec.oidStr}, PH=${spec.digestLen} B)`);
+    }
+    lines.push(`签名长度: ${r.sigLen}/${r.expectedSigLen} B ${r.sigLen === r.expectedSigLen ? "✓" : "✗"}`);
     if (r.hintCount != null) lines.push(`hint 数: ${r.hintCount}`);
     if (r.zMax != null) lines.push(`‖z‖∞ = ${r.zMax}（上限 γ1−β = ${r.zBound}）`);
     lines.push(`结论: ${r.valid ? "✓ 合法（验证通过）" : "✗ 不合法"} — ${r.reason}`);

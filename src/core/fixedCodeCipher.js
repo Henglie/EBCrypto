@@ -61,6 +61,7 @@ for (const f of FAMILIES) {
     desc: f.desc,
     params: [],
     encode: (text) => encode(text, table),
+    ...(f.id === "quadoo" ? { inputEditor: { version: 1, kind: "symbol-keyboard" } } : {}),
     decode: (text) => decode(text, table),
   });
 }

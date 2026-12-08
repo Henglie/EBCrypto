@@ -23,7 +23,7 @@ export default {
       { in: "WITCH", param: "alphabet=theban，编码", out: "UITCH", desc: "W→U（U/V/W 同符），文本 token=字母；真符号是 24 个巫师符文图形" },
     ],
     formulas: [
-      { tex: "h_i = T(p_i),\\ T=\\{\\text{C}\\!\\mapsto\\!\\text{\\char1490},\\ \\text{G}\\!\\mapsto\\!\\text{\\char1490},\\ \\text{F/U/V/W}\\!\\mapsto\\!\\text{\\char1493},\\ \\text{I/J/Y}\\!\\mapsto\\!\\text{\\char1497},\\ldots\\}", caption: "Celestial/Malachim：拉丁→希伯来多对一转写（22 希伯来字母对 26 拉丁字母）" },
+      { tex: "h_i = T(p_i),\\quad \\{\\text{C},\\text{G}\\}\\mapsto\\text{Gimel},\\ \\{\\text{F},\\text{U},\\text{V},\\text{W}\\}\\mapsto\\text{Vav},\\ \\{\\text{I},\\text{J},\\text{Y}\\}\\mapsto\\text{Yod}", caption: "Celestial/Malachim：拉丁→希伯来多对一转写（22 希伯来字母对 26 拉丁字母）" },
     ],
     tips: [
       "识别：像如尼的巫师符文（Theban）、月亮照片序列（Lunaire）、端点带圆点/星星的几何符号（Celestial/Malachim 三兄弟同源长相接近）、Wicca/所罗门钥匙/Agrippa 梗。",

@@ -16,11 +16,19 @@ export function createSymbolKeyboard({ definition, params = {}, locale = 'zh', a
   const grid = document.createElement('div'); grid.className = 'symbol-keyboard-grid'; root.append(grid);
   const tools = document.createElement('div'); tools.className = 'symbol-keyboard-tools'; root.append(tools);
   const credit = document.createElement('p'); credit.className = 'symbol-keyboard-credit';
-  credit.append(en ? 'Original images: ' : '原图：');
-  const link = document.createElement('a'); link.href = definition.source.url; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'dCode.fr · CC-BY'; credit.append(link); root.append(credit);
+  if (definition.source?.url) {
+    credit.append(en ? (definition.renderMode === 'glyph-text' ? 'Source reference: ' : 'Original images: ') : (definition.renderMode === 'glyph-text' ? '符号表来源：' : '原图：'));
+    const link = document.createElement('a'); link.href = definition.source.url; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'dCode.fr · CC-BY'; credit.append(link);
+    root.append(credit);
+  }
   const symbols = availableSymbols(definition, params), index = new Map(symbols.map(s => [s.id, s]));
   let sequence = [], disposed = false;
   function picture(symbol) {
+    if (!symbol.src && symbol.glyphText) {
+      const glyph = document.createElement('span'); glyph.className = 'symbol-keyboard-glyph';
+      glyph.textContent = symbol.glyphText;
+      return glyph;
+    }
     const img = document.createElement('img'); img.alt = ''; img.draggable = false; img.loading = 'lazy';
     const url = new URL(symbol.src, assetBase); if (url.origin !== new URL(assetBase).origin) throw new TypeError('Symbol images must use selected local assets');
     img.src = url.href;
@@ -48,9 +56,10 @@ export function createSymbolKeyboard({ definition, params = {}, locale = 'zh', a
   }
   for (const symbol of symbols) {
     const button = document.createElement('button'); button.type = 'button'; button.className = 'symbol-keyboard-key'; button.dataset.symbol = symbol.id;
-    const label = symbol.letter ? symbol.letter + (symbol.flagged ? (en ? ' · word end' : ' · 词尾旗标') : '') : (en ? 'Unassigned or unsupported symbol' : '未分配或未适配图符');
+    const baseText = symbol.subLabel || symbol.letter || '';
+    const label = baseText ? baseText + (symbol.flagged ? (en ? ' · word end' : ' · 词尾旗标') : '') : (en ? 'Unassigned or unsupported symbol' : '未分配或未适配图符');
     button.setAttribute('aria-label', label); button.title = label; button.disabled = symbol.disabled;
-    button.append(picture(symbol)); const caption = document.createElement('span'); caption.textContent = symbol.letter || '—'; button.append(caption);
+    button.append(picture(symbol)); const caption = document.createElement('span'); caption.textContent = baseText || '—'; button.append(caption);
     button.addEventListener('click', () => apply([...sequence, symbol.id], 'append')); grid.append(button);
   }
   for (const [action, label, fn] of [
@@ -59,7 +68,7 @@ export function createSymbolKeyboard({ definition, params = {}, locale = 'zh', a
     ['clear', en ? 'Clear' : '清空', () => apply([], 'clear')],
   ]) {
     const button = document.createElement('button'); button.type = 'button'; button.textContent = label; button.dataset.action = action;
-    if (action === 'space' && !['scoutStick', 'dancingMen'].includes(definition.opId)) button.disabled = true;
+    if (action === 'space' && !['scoutStick', 'dancingMen'].includes(definition.opId) && !definition.supportsSpace) button.disabled = true;
     button.addEventListener('click', fn); tools.append(button);
   }
   return { root, setSequence: (values, { silent = false } = {}) => apply(values, 'replace', silent), getSequence: () => sequence.slice(),

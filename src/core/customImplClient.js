@@ -14,6 +14,7 @@
  *     把配置传进 Worker；自定义实现这边可以，故不做这个牺牲）。
  */
 import { runCustomImpl, buildHelpers } from "./customImpl.js";
+import { createOrigHelper } from "./customImplOrig.js";
 import { getRandConfig, randomBytes as randSourceBytes, isMouseAuxOn, takeServerPool } from "./randSource.js";
 
 let _worker = null;
@@ -151,7 +152,10 @@ async function runOnMainThread(req) {
     }
   }
   console.warn("[customImpl] " + MAIN_THREAD_WARNING);
-  const res = await runCustomImpl({ ...req, helpers: buildHelpers(_mainRandProvider) });
+  const origHelper = req.opId
+    ? createOrigHelper({ opId: req.opId, dir: req.dir, input: req.input, params: req.params || {}, rawBytes: req.rawBytes || null })
+    : undefined;
+  const res = await runCustomImpl({ ...req, helpers: buildHelpers(_mainRandProvider, origHelper) });
   return res.ok
     ? { ok: true, out: res.out, sandbox: "main", degraded: true, warning: MAIN_THREAD_WARNING }
     : { ok: false, error: res.error, line: res.line ?? null, phase: res.phase || null, reason: res.reason || null, sandbox: "main", degraded: true, warning: MAIN_THREAD_WARNING };
@@ -165,9 +169,9 @@ async function runOnMainThread(req) {
 export function runCustomWithTimeout(req) {
   // The shared Worker cannot start a second job until the first settles.
   if (_running) return Promise.resolve({ ok: false, error: "自定义实现正在执行，请稍后重试", sandbox: "worker", busy: true });
-  const { code, dir, input, params, rawBytes } = req;
+  const { code, dir, input, params, rawBytes, opId } = req;
   const timeoutMs = Number(req.timeoutMs) > 0 ? Number(req.timeoutMs) : CUSTOM_TIMEOUT_MS;
-  const plain = { code, dir, input, params: params || {}, rawBytes: rawBytes || null };
+  const plain = { code, dir, input, params: params || {}, rawBytes: rawBytes || null, ...(opId ? { opId: String(opId) } : {}) };
 
   // 增强随机性生效时，把「档位配置 + 供本次执行独占的服务器预取池」随请求送进 Worker：
   // Worker 端用同一份 randSource 复现同源取数，H.randBytes 跟随所选档位。

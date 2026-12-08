@@ -189,7 +189,8 @@ export function createWorkspaceDrafts(root, { onClear, onRestore, onStorageError
         continue;
       }
       const declared = op ? (op.params || []).filter(d => d && d.sensitive === true).map(d => d.key) : [];
-      const next = migrateDraftRecord(rec, { sensitiveKeys: declared, resultSecret: isResultSecretOp(opId, op) }).value;
+      const declaredFields = op ? (op.fields || []).filter(f => f && f.sensitive === true).map(f => f.key) : [];
+      const next = migrateDraftRecord(rec, { sensitiveKeys: declared, sensitiveFields: declaredFields, resultSecret: isResultSecretOp(opId, op) }).value;
       records.set(id, next);
       backup(next);
       migrated.push(next);
@@ -265,7 +266,8 @@ export function createWorkspaceDrafts(root, { onClear, onRestore, onStorageError
     if (opId && (!op || op.__stub)) return undefined;
     if (record.meta?.secretPolicyVersion === policyVersion()) return record;
     const sensitiveKeys = (op?.params || []).filter(d => d?.sensitive === true).map(d => d.key);
-    const next = migrateDraftRecord(record, { sensitiveKeys, resultSecret: isResultSecretOp(opId, op) }).value;
+    const sensitiveFields = (op?.fields || []).filter(f => f?.sensitive === true).map(f => f.key);
+    const next = migrateDraftRecord(record, { sensitiveKeys, sensitiveFields, resultSecret: isResultSecretOp(opId, op) }).value;
     records.set(id, next);
     persist(next);
     return next;

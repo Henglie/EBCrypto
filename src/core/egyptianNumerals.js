@@ -99,6 +99,7 @@ function egyDecode(text) {
 
 register({
   id: "egyptianNumerals",
+  inputEditor: { version: 1, kind: "symbol-keyboard" },
   metadataVersion: 1,
   actionKind: "codec",
   actionVerbs: {"encode":"encode","decode":"decode"},

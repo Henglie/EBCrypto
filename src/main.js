@@ -444,7 +444,7 @@ function buildOpReport(op) {
   let input = "";
   if (inEl) input = inEl.value;
   else if (Array.isArray(op.fields)) {
-    input = op.fields.map((f) => (document.getElementById("fld_" + f.key)?.value ?? "")).join(op.fieldsJoin ?? "\n");
+    input = op.fields.filter((f) => !f || f.sensitive !== true).map((f) => (document.getElementById("fld_" + f.key)?.value ?? "")).join(op.fieldsJoin ?? "\n");
   }
   const output = outEl ? outAreaFullText(outEl) : "";
   const failed = /^✗/.test(output);
@@ -1361,6 +1361,7 @@ function mountWorkspaceContent(generation) {
       return {
         params: view === "op" ? params : undefined, dir: direction,
         sensitiveKeys: view === "op" ? (getOp(opId)?.params || []).filter(d => d && d.sensitive === true).map(d => d.key) : [],
+        sensitiveFields: view === "op" ? (getOp(opId)?.fields || []).filter(f => f && f.sensitive === true).map(f => f.key) : [],
         resultSecret: view === "op" && isResultSecretOp(opId, getOp(opId)),
         lastMemo: view === "op" && _lastOpOutput?.opId === opId ? _lastOpOutput : undefined,
         recipeFile: view === "recipe" ? recipeState.file : undefined,
@@ -1396,7 +1397,7 @@ function mountWorkspaceContent(generation) {
         : null;
       const targetEl = inEl || firstField;
       const pendingBoard = $ws.querySelector('.io-input-body')?.__gameInputEditor;
-      if (pendingBoard && targetOp?.inputEditor?.kind === 'game-grid') {
+      if (pendingBoard && (targetOp?.inputEditor?.kind === 'game-grid' || targetOp?.inputEditor?.kind === 'game-puzzle')) {
         pendingBoard.importText(pendingOp.text);
       } else if (typeof targetOp?.inputToFields === 'function') {
         fillOperationFields(targetOp, targetOp.inputToFields(pendingOp.text, state.params));
@@ -4186,6 +4187,7 @@ function renderOp(inputEditorModule = null) {
   const editorModulePath = {
     'game-grid': './ui/gameInputEditor.js',
     'feedback-history': './ui/gameInputEditor.js',
+    'game-puzzle': './ui/gameInputEditor.js',
     'symbol-keyboard': './ui/operationSymbolInput.js',
   }[op?.inputEditor?.kind];
   if (editorModulePath && !inputEditorModule) {
@@ -4435,7 +4437,7 @@ function renderOp(inputEditorModule = null) {
         const inEl = document.getElementById("ioIn");
         const text = inEl ? inEl.value : "";
         const rb = inEl && inEl._rawBytes ? inEl._rawBytes : null;
-        runCustomWithTimeout({ code, dir: state.dir, input: text, params: state.params, rawBytes: rb }).then(cb);
+        runCustomWithTimeout({ opId: op.id, code, dir: state.dir, input: text, params: state.params, rawBytes: rb }).then(cb);
       },
     });
     config.append(ciRow);
@@ -4561,7 +4563,12 @@ function renderOp(inputEditorModule = null) {
           : { ...state.params };
         const ioCtl = inArea && inArea.__ioCoding;
         let runInput = inArea.value;
-        if (hasFields) ({ text: runInput, params: runParams } = fieldInvocation(op, fieldAreas.map(w => w.querySelector('.io-field-area').value), runParams, fieldAreas.map(w => w.querySelector('.io-field-area'))));
+        const activePuzzle = document.querySelector("#workspace .io-input-body")?.__gameInputEditor;
+        if (activePuzzle?.kind === 'game-puzzle') {
+          const prepared = activePuzzle.prepare();
+          runInput = prepared.text;
+          Object.assign(runParams, prepared.params);
+        } else if (hasFields) ({ text: runInput, params: runParams } = fieldInvocation(op, fieldAreas.map(w => w.querySelector('.io-field-area').value), runParams, fieldAreas.map(w => w.querySelector('.io-field-area'))));
         if (ioCtl) {
           const prepared = ioCtl.prepareInput(runInput, {
             params: runParams,
@@ -4878,6 +4885,18 @@ function renderOp(inputEditorModule = null) {
     container: inputBody, op, fieldAreas, getParams: () => state.params,
     onParamsChange: patch => { Object.assign(state.params, patch); },
     onRun: () => runAct.click(), locale: getLocale(),
+  }) || inputEditorModule?.attachGamePuzzleEditor?.({
+    container: inputBody, input: inArea, fieldAreas, op, getParams: () => state.params,
+    onParamsChange: patch => {
+      Object.assign(state.params, patch);
+      for (const [k, v] of Object.entries(patch)) {
+        const ctrl = paramBar.querySelector('#p_' + k);
+        if (ctrl && ctrl.value !== String(v)) ctrl.value = String(v);
+      }
+    },
+    onRun: () => runAct.click(),
+    onEdit: () => { invalidateFileBytes(inArea); workspaceDrafts.save(); },
+    locale: getLocale(),
   });
   if (gameEditor) {
     runAct.addEventListener("click", event => {
@@ -5646,11 +5665,15 @@ async function convert(src) {
   try { inArea?.__feedbackHistory?.prepare(); }
   catch (error) { outArea.value = error.message; outArea.classList.add("error"); outArea.__opFeedback?.set("error"); return; }
   const gameEditor = document.querySelector("#workspace .io-input-body")?.__gameInputEditor;
+  let preparedGame = null;
   if (gameEditor) {
-    try { gameEditor.prepare(); }
+    try { preparedGame = gameEditor.prepare(); }
     catch (error) { outArea.value = error.message; outArea.classList.add("error"); outArea.__opFeedback?.set("error"); return; }
   }
-  if (hasFields) {
+  if (gameEditor?.kind === "game-puzzle" && preparedGame) {
+    text = preparedGame.text;
+    fieldValues = null;
+  } else if (hasFields) {
     const vals = op.fields.map((f) => (document.getElementById("fld_" + f.key)?.value ?? ""));
     const activeFields = activeFieldsForDirection(op, operationDir);
     const activeEmpty = activeFields.every((f) => {
@@ -5676,7 +5699,7 @@ async function convert(src) {
   const useCi = ci && ci.enabled && ci.code && ci.code.trim();
   const fn = useCi
     ? (text, p) => runCustomWithTimeout({
-        code: ci.code, dir: operationDir, input: text, params: p, rawBytes: p.rawBytes || null,
+        opId: state.opId, code: ci.code, dir: operationDir, input: text, params: p, rawBytes: p.rawBytes || null,
       }).then((r) => {
         // 主线程降级没有超时硬杀能力：结果里带 warning 时必须让用户看见，不能只写 console。
         if (r.warning) { try { ioCtl?.reportWarnings?.([r.warning]); } catch { /* 无输入工具栏时忽略 */ } }
@@ -5689,6 +5712,9 @@ async function convert(src) {
  // 通过 params.rawBytes 传给执行层（如 PNG 等需要真字节而非 hex 文本的 op）。
  // 未声明的 op 完全不受影响，params 里不注入 rawBytes。
   let callParams = { ...state.params };
+  if (gameEditor?.kind === "game-puzzle" && preparedGame?.params) {
+    callParams = { ...callParams, ...preparedGame.params };
+  }
   try {
     if (fieldValues && op.fieldsMode === "slots") callParams = fieldInvocation(op, fieldValues, callParams, op.fields.map((f) => document.getElementById("fld_" + f.key))).params;
   } catch (error) {

@@ -535,5 +535,13 @@ import EDU_HAND_CIPHERS from './edu/edu-hand-ciphers.js';
 import EDU_COLDWAR_HAND from './edu/edu-coldwar-hand.js';
 import EDU_COLDWAR_ROTORS from './edu/edu-coldwar-rotors.js';
 import EDU_CLASSIC_MACHINES from './edu/edu-classic-machines.js';
-Object.assign(EDU, EDU_HAND_CIPHERS, EDU_COLDWAR_HAND, EDU_COLDWAR_ROTORS, EDU_CLASSIC_MACHINES);
+import EDU_PQC_EXT from './edu/edu-pqc-ext.js';
+import EDU_ZK_EXT from './edu/edu-zk-ext.js';
+import EDU_PQC_WAVE3 from './edu/edu-pqc-wave3.js';
+import EDU_PQC_CODEBASED from './edu/edu-pqc-codebased.js';
+Object.assign(EDU, EDU_HAND_CIPHERS, EDU_COLDWAR_HAND, EDU_COLDWAR_ROTORS, EDU_CLASSIC_MACHINES, EDU_PQC_EXT, EDU_ZK_EXT, EDU_PQC_WAVE3, EDU_PQC_CODEBASED);
+import EDU_ZH_MD_LATEX_UPGRADE from './edu/edu-zh-md-latex-upgrade.js';
+for (const [id, patch] of Object.entries(EDU_ZH_MD_LATEX_UPGRADE)) {
+  if (EDU[id]) EDU[id] = { ...EDU[id], ...patch };
+}
 export default EDU;

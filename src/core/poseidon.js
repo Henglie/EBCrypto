@@ -265,8 +265,15 @@ const OUTFMT_OPTS = [
   { value: "hexmin", label: "hex（最短）" },
 ];
 
+const POSEIDON_IO_PRESENTATION = {
+  version: 1,
+  input: { run: { owner: "operation", defaultView: "text", parameter: "inputEnc" } },
+  output: { run: { owner: "operation", defaultView: "text", parameter: "outFmt" } },
+};
+
 register({
   id: "poseidon",
+  ioPresentation: POSEIDON_IO_PRESENTATION,
   metadataVersion: 1,
   actionKind: "hash",
   actionVerbs: {"run":"hash"},
@@ -294,6 +301,7 @@ register({
 
 register({
   id: "poseidon2",
+  ioPresentation: POSEIDON_IO_PRESENTATION,
   metadataVersion: 1,
   actionKind: "hash",
   actionVerbs: {"run":"hash"},

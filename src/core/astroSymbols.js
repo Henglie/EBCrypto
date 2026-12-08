@@ -129,16 +129,17 @@ function astroDecode(text, setName) {
 
 register({
   id: "astroSymbols",
+  inputEditor: { version: 1, kind: "symbol-keyboard" },
   metadataVersion: 1,
   actionKind: "codec",
   actionVerbs: {"encode":"encode","decode":"decode"},
   tags: ["domain:recreation","purpose:transformation","data:text"], cat: "fancy", name: "天文 / 黄道符号",
   desc: "天体与星座英文名 ↔ Unicode 标准符号：planets 档 太阳☉月球☽水星☿金星♀地球♁火星♂…谷神⚳(U+2609/263D/263F/2640/2641/2642…26B3–B6)；zodiac 档 十二宫 ♈–♓(U+2648–2653)；异档符号与未知名称显式报错，非字母字符透传",
   params: [
-    { key: "set", label: "符号集", type: "select", default: "planets",
+    { key: "set", label: "符号集", type: "select", control: "segmented", default: "planets",
       options: [
-        { value: "planets", label: "行星系（☉☽☿♀♁♂♃♄♅♆♇ + 谷神/智神/婚神/灶神）" },
-        { value: "zodiac", label: "黄道十二宫（♈♉♊♋♌♍♎♏♐♑♒♓）" },
+        { value: "planets", label: "行星系（☉☽☿♀♁♂…）" },
+        { value: "zodiac", label: "黄道十二宫（♈–♓）" },
       ] },
   ],
   encode: (t, p) => astroEncode(t, (p && p.set) || "planets"),

@@ -923,6 +923,7 @@ const HASH_OUT_PARAMS = { key: "outFormat", label: "输出编码", type: "select
 
 register({
   id: "blake2b",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"view","defaultView":"text"}},"output":{"run":{"owner":"operation","defaultView":"text","parameter":"outFormat"}}},
   metadataVersion: 1,
   actionKind: "hash",
   actionVerbs: {"run":"hash"},
@@ -939,6 +940,7 @@ register({
 
 register({
   id: "blake2s",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"view","defaultView":"text"}},"output":{"run":{"owner":"operation","defaultView":"text","parameter":"outFormat"}}},
   metadataVersion: 1,
   actionKind: "hash",
   actionVerbs: {"run":"hash"},

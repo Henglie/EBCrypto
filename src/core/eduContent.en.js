@@ -376,6 +376,30 @@ import EDU_HAND_CIPHERS_EN from './edu-en/edu-hand-ciphers.en.js';
 import EDU_COLDWAR_HAND_EN from './edu-en/edu-coldwar-hand.en.js';
 import EDU_COLDWAR_ROTORS_EN from './edu-en/edu-coldwar-rotors.en.js';
 import EDU_CLASSIC_MACHINES_EN from './edu-en/edu-classic-machines.en.js';
-Object.assign(EDU_EN, EDU_HAND_CIPHERS_EN, EDU_COLDWAR_HAND_EN, EDU_COLDWAR_ROTORS_EN, EDU_CLASSIC_MACHINES_EN);
+import EDU_PQC_EXT_EN from './edu-en/edu-pqc-ext.en.js';
+import EDU_ZK_EXT_EN from './edu-en/edu-zk-ext.en.js';
+import EDU_EN_GAP_CRYPTO from './edu-en/edu-en-gap-crypto.en.js';
+import EDU_EN_GAP_CLASSIC_RADIX from './edu-en/edu-en-gap-classic-radix.en.js';
+import EDU_EN_GAP_TEXT from './edu-en/edu-en-gap-text.en.js';
+import EDU_EN_GAP_ASYM from './edu-en/edu-en-gap-asym.en.js';
+import EDU_EN_GAP_MISC from './edu-en/edu-en-gap-misc.en.js';
+import EDU_PQC_WAVE3_EN from './edu-en/edu-pqc-wave3.en.js';
+import EDU_PQC_CODEBASED_EN from './edu-en/edu-pqc-codebased.en.js';
+Object.assign(
+  EDU_EN,
+  EDU_HAND_CIPHERS_EN,
+  EDU_COLDWAR_HAND_EN,
+  EDU_COLDWAR_ROTORS_EN,
+  EDU_CLASSIC_MACHINES_EN,
+  EDU_PQC_EXT_EN,
+  EDU_ZK_EXT_EN,
+  EDU_EN_GAP_CRYPTO,
+  EDU_EN_GAP_CLASSIC_RADIX,
+  EDU_EN_GAP_TEXT,
+  EDU_EN_GAP_ASYM,
+  EDU_EN_GAP_MISC,
+  EDU_PQC_WAVE3_EN,
+  EDU_PQC_CODEBASED_EN,
+);
 registerEduEn(EDU_EN);
 export default EDU_EN;
