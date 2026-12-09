@@ -1,11 +1,11 @@
 /*
- * eduContent.defer.js — 科普数据懒加载门面（-B）。
+ * eduContent.defer.js — 科普数据懒加载门面。
  *
- * 为什么存在：eduContent.js 静态聚合 133 个 zh 科普分片（约 1.4MB），被 main.js
- * 静态 import 后全部进入首屏关键路径——每次冷载/硬刷新都全量拉取。本门面把
- * 聚合模块改为**闲时动态 import**：页面加载阶段不拉科普数据，模块就绪前
- * getEduSync() 返回 undefined（科普卡不渲染）、eduAliasesSync() 返回 null
- * （搜索索引不含别名），就绪后由消费方补渲/清缓存重建。
+ * 为什么存在：eduContent.js 静态聚合 zh 科普分片，被主入口静态 import 后会进入
+ * 首屏关键路径。本门面把聚合模块改为浏览器首屏完成（window.load）后的闲时动态
+ * import（非浏览器 / 测试直调环境仍走立即闲时加载），模块就绪前 getEduSync()
+ * 返回 undefined（科普卡不渲染）、eduAliasesSync() 返回 null 或已注册扩展别名，
+ * 就绪后由消费方补渲/清缓存重建。
  *
  * 契约：
  * - eduContentReady(): Promise<module> —— 聚合模块就绪（含失败回落：import
@@ -18,22 +18,53 @@
  */
 import { OPS, getOp } from './registry.js';
 import { operationEducation, operationEducationAliases } from './operationEducation.js';
+
 let _mod = null;
 let _aliases = null;
 let _resolveReady = null;
+let _loadStarted = false;
+let _cachedResult = undefined;
+let _cachedMod = null;
+let _cachedOpsLen = -1;
+let _cachedEduOps = null;
 const _ready = new Promise((res) => { _resolveReady = res; });
-// 闲时再拉科普数据（1.4MB zh 分片不再与首屏关键资源抢带宽；
-// 首访 SW 未接管时收益最明显，已装 SW 用户走缓存无感）。requestIdleCallback 不可用
-// 时退 setTimeout 兜底；门面契约不变——就绪前 getEduSync()=undefined / eduAliasesSync()=null。
+
+function loadEduModule() {
+  if (_loadStarted) return;
+  _loadStarted = true;
+  import("./eduContent.js")
+    .then((m) => {
+      _mod = m;
+      _cachedResult = undefined;
+      _resolveReady(m);
+    })
+    .catch((e) => {
+      console.warn("[edu] 科普数据懒加载失败（本次会话无科普卡/搜索别名）：", e);
+      _resolveReady(null);
+    });
+}
+
+// 浏览器环境下将闲时预取延后至首屏 load 完成后，避免 200+ 科普分片与首屏关键资源抢连接；
+// Node / Worker / 已完成 load 的会话保留即时闲时加载契约。
 {
-  const idle = typeof requestIdleCallback === "function"
-    ? (cb) => requestIdleCallback(cb, { timeout: 2000 })
-    : (cb) => setTimeout(cb, 200);
-  idle(() => {
-    import("./eduContent.js")
-      .then((m) => { _mod = m; _resolveReady(m); })
-      .catch((e) => { console.warn("[edu] 科普数据懒加载失败（本次会话无科普卡/搜索别名）：", e); _resolveReady(null); });
-  });
+  const scheduleIdle = () => {
+    if (typeof requestIdleCallback === "function") {
+      requestIdleCallback(loadEduModule, { timeout: 2000 });
+    } else {
+      setTimeout(loadEduModule, 200);
+    }
+  };
+  const deferToWindowLoad = typeof globalThis !== "undefined"
+    && typeof globalThis.addEventListener === "function"
+    && typeof globalThis.document === "object"
+    && globalThis.document !== null
+    && typeof globalThis.document.readyState === "string"
+    && globalThis.document.readyState !== "complete";
+  if (deferToWindowLoad) {
+    globalThis.addEventListener("load", scheduleIdle, { once: true });
+  } else {
+    scheduleIdle();
+  }
 }
 
 export function eduContentReady() {
@@ -45,9 +76,42 @@ export function getEduSync(opId, locale) {
 }
 
 export function eduAliasesSync() {
-  const registered = operationEducationAliases(OPS);
-  if (!_mod) return Object.keys(registered).length ? registered : null;
-  return { ...(_aliases || (_aliases = _mod.eduAliases())), ...registered };
+  const len = OPS.length;
+  if (_cachedResult !== undefined && _cachedMod === _mod && _cachedOpsLen === len && _cachedEduOps) {
+    let same = true;
+    let idx = 0;
+    for (let i = 0; i < len; i++) {
+      const op = OPS[i];
+      const edu = op && op.education;
+      if (edu) {
+        if (idx >= _cachedEduOps.length || _cachedEduOps[idx].op !== op || _cachedEduOps[idx].edu !== edu) {
+          same = false;
+          break;
+        }
+        idx++;
+      }
+    }
+    if (same && idx === _cachedEduOps.length) return _cachedResult;
+  }
+
+  const eduOps = [];
+  for (let i = 0; i < len; i++) {
+    const op = OPS[i];
+    if (op && op.education) eduOps.push({ op, edu: op.education });
+  }
+  const registered = eduOps.length ? operationEducationAliases(OPS) : {};
+  let result;
+  if (!_mod) {
+    result = Object.keys(registered).length ? registered : null;
+  } else {
+    const base = _aliases || (_aliases = _mod.eduAliases());
+    result = Object.keys(registered).length ? { ...base, ...registered } : base;
+  }
+  _cachedMod = _mod;
+  _cachedOpsLen = len;
+  _cachedEduOps = eduOps;
+  _cachedResult = result;
+  return result;
 }
 
 export function registerEduEn(enData) {

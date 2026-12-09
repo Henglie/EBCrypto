@@ -30,19 +30,22 @@ import {
   getOpLayoutMode,
   saveSanitizedDraft,
   loadSanitizedDraft,
+  requestNetworkConsent,
   openModal,
   appState,
   navigate,
 } from "../lib/ctx.js";
 import { renderEduCard } from "../components/eduCard.js";
+import { renderLovelyPngWorkbench } from "../components/lovelyPngWorkbench.js";
 import {
   renderParamForm,
-  renderSymbolKeyboard,
+  mountMinimalSymbolKeyboard,
+  renderMinimalSymbolOutputStrip,
   renderGameGridEditor,
   renderFeedbackHistoryEditor,
   renderGamePuzzleEditor,
   renderStegSolveWorkbench,
-  renderCsvBatchSection,
+  mountMinimalVisualContractPanel,
 } from "../components/specialEditors.js";
 import {
   openMultiFileBatchDialog,
@@ -71,6 +74,11 @@ export async function renderOpView(host, rawOpId, query) {
   if (canonical === "stegSolve") {
     return renderStegSolveWorkbench(host);
   }
+  // Special interactive PNG studio op: lovelyPng
+  if (canonical === "lovelyPng") {
+    try { await engine.ensureOp("lovelyPng"); } catch { /* render workbench even if metadata fails */ }
+    return renderLovelyPngWorkbench(host, engine.getOp("lovelyPng") || null);
+  }
 
   try {
     await engine.ensureOp(canonical);
@@ -85,16 +93,25 @@ export async function renderOpView(host, rawOpId, query) {
     return;
   }
 
+  const rawOp = engine.getOp(rawOpId);
+  const aliasDir = rawOp?.__aliasOf?.dir || null;
   const spec = engine.getOpViewSpec(op);
 
-  // Reference-only static table view (MT824 ruling: NO input/output/run!)
+  // Reference-only static table view (read-only: no input/output/run)
   if (spec.referenceOnly) {
     return renderReferenceOnlyView(host, op, spec);
   }
 
-  const draft = loadSanitizedDraft("op." + op.id) || {};
+  // Dedicated EXE bridge op view
+  if (spec.requiresBridge) {
+    return renderExeOpView(host, op, spec);
+  }
+
+  const draft = loadSanitizedDraft("op:" + op.id, op) || {};
   const paramValues = { ...spec.defaultParams, ...(draft.params || {}) };
-  let currentDir = draft.dir && spec.directions.some((d) => d.direction === draft.dir) ? draft.dir : spec.defaultDir;
+  let currentDir = spec.defaultDir;
+  if (aliasDir && spec.directions.some((d) => d.direction === aliasDir)) currentDir = aliasDir;
+  if (draft.dir && spec.directions.some((d) => d.direction === draft.dir)) currentDir = draft.dir;
   const qDir = query?.get("dir");
   if (qDir && spec.directions.some((d) => d.direction === qDir)) currentDir = qDir;
 
@@ -143,7 +160,7 @@ export async function renderOpView(host, rawOpId, query) {
       favBtn,
       el("button", {
         type: "button",
-        onclick: () => openCustomImplDialog(op.id, () => runOp()),
+        onclick: () => openCustomImplDialog(op.id, () => { syncInputMode(); runOp(); }, { dir: currentDir, input: inTa.value, params: { ...paramValues } }),
       }, L("自定义实现", "Custom Code")),
       el("button", {
         type: "button",
@@ -155,18 +172,27 @@ export async function renderOpView(host, rawOpId, query) {
     ),
   );
 
-  // Family inline switcher (exact Normal Edition behavior)
+  // Family inline switcher (exact Normal Edition behavior; compact overflow when >8 members)
   let familyBar = null;
   if (spec.familyMembers && spec.familyMembers.length > 1) {
+    const makeFamLink = (m) => el("a", {
+      class: "min-badge",
+      href: "#/op/" + encodeURIComponent(m.id),
+      "aria-current": m.id === op.id ? "page" : null,
+    }, m.familyLabel || m.name);
+    const maxInline = 8;
+    const inlineMembers = spec.familyMembers.slice(0, maxInline);
+    const overflowMembers = spec.familyMembers.slice(maxInline);
+    const activeInOverflow = overflowMembers.some((m) => m.id === op.id);
     familyBar = el("nav", { class: "min-op-family-bar", "aria-label": spec.familyName || L("同族变体", "Family Variants") },
       el("strong", null, (spec.familyName || spec.family) + ": "),
-      ...spec.familyMembers.map((m) =>
-        el("a", {
-          class: "min-badge",
-          href: "#/op/" + encodeURIComponent(m.id),
-          "aria-current": m.id === op.id ? "page" : null,
-        }, m.familyLabel || m.name),
-      ),
+      ...inlineMembers.map(makeFamLink),
+      overflowMembers.length
+        ? el("details", { open: activeInOverflow },
+            el("summary", null, L(`更多变体 (+${overflowMembers.length})`, `More (+${overflowMembers.length})`)),
+            el("div", { class: "min-op-family-bar" }, ...overflowMembers.map(makeFamLink)),
+          )
+        : null,
     );
   }
 
@@ -177,11 +203,13 @@ export async function renderOpView(host, rawOpId, query) {
   const splitter = el("div", { class: "min-op-splitter", role: "separator", "aria-orientation": "vertical", title: L("拖动调整左右比例（双击重置）", "Drag to resize split") });
   const dataCol = el("section", { class: "min-op-data", "aria-label": L("输入与输出", "Input & Output") });
 
-  // Restore saved split ratio
+  // Restore saved split ratio as exact (0, 1) fraction
+  const ratioKey = "op:" + op.id;
   const ratios = readStorage(STORAGE_KEYS.workbenchRatios, {});
-  if (ratios[op.id] && layoutMode === "split") {
-    workbench.style.setProperty("--op-config-fr", `${ratios[op.id]}fr`);
-    workbench.style.setProperty("--op-data-fr", `${(2.35 - ratios[op.id]).toFixed(2)}fr`);
+  const savedFrac = Number(ratios[ratioKey] ?? ratios[op.id]);
+  if (layoutMode === "split" && Number.isFinite(savedFrac) && savedFrac > 0.1 && savedFrac < 0.9) {
+    workbench.style.setProperty("--op-config-fr", `${savedFrac.toFixed(4)}fr`);
+    workbench.style.setProperty("--op-data-fr", `${(1 - savedFrac).toFixed(4)}fr`);
   }
   let splitDrag = false;
   splitter.addEventListener("pointerdown", (e) => {
@@ -192,17 +220,23 @@ export async function renderOpView(host, rawOpId, query) {
   splitter.addEventListener("pointermove", (e) => {
     if (!splitDrag) return;
     const rect = workbench.getBoundingClientRect();
-    const frac = Math.max(0.25, Math.min(0.65, (e.clientX - rect.left) / Math.max(1, rect.width)));
-    const leftFr = Number((frac * 2.35).toFixed(2));
-    workbench.style.setProperty("--op-config-fr", `${leftFr}fr`);
-    workbench.style.setProperty("--op-data-fr", `${(2.35 - leftFr).toFixed(2)}fr`);
-    ratios[op.id] = leftFr;
+    const isRtl = document.documentElement.dir === "rtl";
+    const relX = isRtl ? (rect.right - e.clientX) : (e.clientX - rect.left);
+    const frac = Math.max(0.25, Math.min(0.65, relX / Math.max(1, rect.width)));
+    const rounded = Number(frac.toFixed(4));
+    workbench.style.setProperty("--op-config-fr", `${rounded}fr`);
+    workbench.style.setProperty("--op-data-fr", `${(1 - rounded).toFixed(4)}fr`);
+    ratios[ratioKey] = rounded;
+    if (Object.prototype.hasOwnProperty.call(ratios, op.id)) delete ratios[op.id];
     writeStorage(STORAGE_KEYS.workbenchRatios, ratios);
   });
   splitter.addEventListener("pointerup", () => { splitDrag = false; });
   splitter.addEventListener("dblclick", () => {
     workbench.style.removeProperty("--op-config-fr");
     workbench.style.removeProperty("--op-data-fr");
+    delete ratios[ratioKey];
+    delete ratios[op.id];
+    writeStorage(STORAGE_KEYS.workbenchRatios, ratios);
   });
 
   // Direction switcher (ONLY when dual-direction op, mirroring Normal Edition!)
@@ -229,7 +263,8 @@ export async function renderOpView(host, rawOpId, query) {
               syncTags();
               syncPrimaryLabel();
               persistDraft();
-              if (spec.inputEditor?.kind === "symbol-keyboard") refreshSymbolKeyboard();
+              symbolKeyboardCtrl?.setDirection(currentDir);
+              visualContractPanel?.sync();
               if (spec.autoRun && !spec.isExplicitRun && !spec.isLazyRun) runOp();
             },
           }),
@@ -256,8 +291,9 @@ export async function renderOpView(host, rawOpId, query) {
       renderDirControls();
       syncPrimaryLabel();
       persistDraft();
-      if (spec.inputEditor?.kind === "symbol-keyboard") refreshSymbolKeyboard();
+      symbolKeyboardCtrl?.syncParams();
       puzzleEditor?.syncParams();
+      visualContractPanel?.sync();
       if (spec.autoRun && !spec.isExplicitRun && !spec.isLazyRun) {
         clearTimeout(paramTimer);
         paramTimer = setTimeout(() => runOp(), 240);
@@ -303,16 +339,27 @@ export async function renderOpView(host, rawOpId, query) {
     keepBomChk.disabled = inViewSel.disabled && outViewSel.disabled;
   }
 
-  const ioCodingBox = spec.ioMode === "none" ? null : el("details", null,
-    el("summary", null, L("I/O 编码与视图设置", "I/O Encoding & View")),
-    el("div", { class: "min-row" },
-      el("label", null, L("输入视图：", "In View: "), inViewSel),
-      el("label", null, L("输入字符集：", "In Charset: "), inCharsetSel),
-      el("label", null, L("输出视图：", "Out View: "), outViewSel),
-      el("label", null, L("输出字符集：", "Out Charset: "), outCharsetSel),
-      el("label", null, L("位序：", "Bit Order: "), bitOrderSel),
-      el("label", null, keepBomChk, " ", L("保留 BOM", "Keep BOM")),
-    ),
+  const onIoCodingChange = () => {
+    if (spec.autoRun && !spec.isExplicitRun && !spec.isLazyRun) {
+      runOp();
+    } else if (lastResult && lastResult.ok) {
+      // Immediately reformat existing output bytes/text when output view changes
+      runOp();
+    }
+  };
+  for (const ctrl of [inViewSel, inCharsetSel, outViewSel, outCharsetSel, bitOrderSel, keepBomChk]) {
+    ctrl.addEventListener("change", onIoCodingChange);
+  }
+
+  // Visible inline I/O coding bar (matches Normal UI visibility instead of hidden collapsed <details>)
+  const ioCodingBox = spec.ioMode === "none" ? null : el("div", { class: "min-io-coding-bar" },
+    el("strong", null, L("I/O 编码：", "I/O Coding:")),
+    el("label", null, L("输入：", "In: "), inViewSel),
+    el("label", null, L("字符集：", "Charset: "), inCharsetSel),
+    el("label", null, L("输出：", "Out: "), outViewSel),
+    el("label", null, L("字符集：", "Charset: "), outCharsetSel),
+    el("label", null, L("位序：", "Bits: "), bitOrderSel),
+    el("label", null, keepBomChk, " ", L("保留 BOM", "BOM")),
   );
 
   // RandSecure inline section (agent.md §3.1 compliance)
@@ -330,22 +377,118 @@ export async function renderOpView(host, rawOpId, query) {
     );
   }
 
-  // Local Python Tokenizer panel
+  // Local Python Tokenizer panel (manual detect on demand + presets + models + pythonId + #/tools)
   let tokBox = null;
   if (spec.scope === "local-python") {
-    const tokStatus = el("small", null, L("正在检测本机 Python 分词器环境...", "Probing local Python tokenizer..."));
-    tokBox = el("fieldset", null, el("legend", null, L("本机 Python 桥状态", "Local Python Bridge")), tokStatus);
-    engine.views.special.loadLocalTokenizer().then((m) => m.detectLocalTokenizers()).then((info) => {
-      if (!tokStatus.isConnected) return;
-      tokStatus.textContent = info?.ok
-        ? L(`已检测到 Python 环境（可用后端：${(info.backends || []).join(", ") || "ready"}）`, `Python ready (${(info.backends || []).join(", ") || "ready"})`)
-        : L("未检测到本机 Python 桥（需启动本机启动器并安装对应分词库）。", "Local Python bridge not detected.");
-    }).catch(() => {
-      if (tokStatus.isConnected) tokStatus.textContent = L("未检测到本机 Python 桥。", "Local Python bridge unavailable.");
+    const tokStatus = el("small", null, L("本机分词器按需检测（不自动探测端口）。点击下方按钮检测已安装的 Python 解释器与缓存模型。", "Local tokenizer probes on demand. Click Detect to inspect local Python interpreters and cached models."));
+    const presetSel = el("select", null, el("option", { value: "" }, L("— 选择官方模型名称建议 —", "— Official Model Presets —")));
+    const detectedModelSel = el("select", { hidden: true });
+    const pySel = el("select", { hidden: true });
+    const libsOut = el("small");
+
+    engine.views.special.loadTokenizerPresets().then((pm) => {
+      const list = pm.TOKENIZER_PRESETS || [];
+      for (const item of list) {
+        presetSel.append(el("option", { value: JSON.stringify({ source: item.source, model: item.model }) }, `${item.label} [${item.source}]`));
+      }
+    }).catch(() => {});
+
+    presetSel.addEventListener("change", () => {
+      if (!presetSel.value) return;
+      try {
+        const { source, model } = JSON.parse(presetSel.value);
+        if (source) paramValues.source = source;
+        if (model) paramValues.model = model;
+        refreshParams();
+        persistDraft();
+      } catch { /* ignore */ }
     });
+
+    detectedModelSel.addEventListener("change", () => {
+      if (!detectedModelSel.value) return;
+      try {
+        const { source, model, revision } = JSON.parse(detectedModelSel.value);
+        if (source) paramValues.source = source;
+        if (model) paramValues.model = model;
+        if (revision) paramValues.revision = revision;
+        refreshParams();
+        persistDraft();
+      } catch { /* ignore */ }
+    });
+
+    pySel.addEventListener("change", () => {
+      paramValues.pythonId = pySel.value;
+      refreshParams();
+      persistDraft();
+    });
+
+    const detectBtn = el("button", {
+      type: "button",
+      onclick: async () => {
+        detectBtn.disabled = true;
+        tokStatus.textContent = L("正在检测本机 Python 与分词器缓存...", "Detecting local Python & tokenizer caches...");
+        try {
+          const m = await engine.views.special.loadLocalTokenizer();
+          const info = await m.detectLocalTokenizers({
+            pythonId: paramValues.pythonId || "",
+            source: paramValues.source || "huggingface",
+            refresh: true,
+          });
+          if (!tokStatus.isConnected) return;
+          if (!info || !info.ok) {
+            tokStatus.textContent = L("未检测到本机 Python 分词桥（请在 #/tools 启动本机桥接）。", "Local Python bridge unavailable (configure in #/tools).");
+            return;
+          }
+          const interps = Array.isArray(info.interpreters) ? info.interpreters : [];
+          const models = Array.isArray(info.models) ? info.models : [];
+          const libs = Array.isArray(info.libraries) ? info.libraries : [];
+          if (interps.length) {
+            pySel.hidden = false;
+            pySel.replaceChildren(
+              el("option", { value: "" }, L("自动选择 Python", "Auto Python")),
+              ...interps.map((it) => el("option", {
+                value: it.id || it.path || "",
+                selected: (it.id || it.path) === paramValues.pythonId,
+              }, `${it.id || it.path} (${it.version || ""})`)),
+            );
+          }
+          if (models.length) {
+            detectedModelSel.hidden = false;
+            detectedModelSel.replaceChildren(
+              el("option", { value: "" }, L(`— 已发现本机缓存模型 (${models.length}) —`, `— Detected Cached Models (${models.length}) —`)),
+              ...models.map((md) => el("option", {
+                value: JSON.stringify({ source: md.source, model: md.model, revision: md.revision || "" }),
+              }, `${md.label || md.model} [${md.source}${md.cachePresent ? " · cached" : ""}]`)),
+            );
+          }
+          const libSummary = libs.map((lb) => `${lb.name}:${lb.installed ? (lb.version || "ok") : "missing"}`).join(" · ");
+          libsOut.textContent = libSummary ? L("依赖库：", "Libraries: ") + libSummary : "";
+          tokStatus.textContent = L(
+            `检测完成：${interps.length} 个 Python 解释器，${models.length} 个缓存模型。`,
+            `Detected ${interps.length} Python interpreter(s), ${models.length} cached model(s).`,
+          );
+        } catch (e) {
+          if (tokStatus.isConnected) tokStatus.textContent = L("本机 Python 桥检测失败：", "Detection failed: ") + (e?.message || e);
+        } finally {
+          detectBtn.disabled = false;
+        }
+      },
+    }, L("手动检测本机环境", "Detect Local Env"));
+
+    tokBox = el("fieldset", null,
+      el("legend", null, L("本机 Python 分词器助手", "Local Python Tokenizer Helper")),
+      el("div", { class: "min-row" },
+        detectBtn,
+        presetSel,
+        el("a", { href: "#/tools" }, L("本机工具管理 (#/tools)", "Local Tools (#/tools)")),
+      ),
+      el("div", { class: "min-row" }, pySel, detectedModelSel),
+      el("div", null, tokStatus),
+      libsOut,
+    );
   }
 
-  // Centered Batch Button in Config (MT828 2026-11-26 ruling: centered below params!)
+  // Centered Batch Button in Config below params
   const configFooter = el("div", { class: "min-op-batch-center" },
     el("button", {
       type: "button",
@@ -359,19 +502,26 @@ export async function renderOpView(host, rawOpId, query) {
     el("button", {
       type: "button",
       onclick: () => openMultiFileBatchDialog({ opId: op.id, dir: currentDir, params: { ...paramValues } }),
-    }, L("批量处理（多文件）", "Batch (Multi-File)")),
+    }, L("批量处理（多文件 / CSV）", "Batch (Files / CSV)")),
   );
 
-  // Build Left Config Column
+  const ioNoneNote = spec.ioMode === "none"
+    ? el("p", null, el("small", null, L("本算子无需主输入，请配置参数后点击执行（启用自定义实现时将显示输入区）。", "No main input required; configure params and run (enabling Custom Code reveals input).")))
+    : null;
+
+  // Build Left Config Column (header + desc + familyBar INSIDE left column matching index.html!)
   configCol.append(
     ...[
+      header,
+      spec.desc ? el("p", null, spec.desc) : null,
+      familyBar,
       dirHost,
       paramHost,
-      spec.ioMode === "none" ? el("p", null, el("small", null, L("本算子无需主输入，请配置参数后点击执行。", "This operation takes no main input; configure parameters and run."))) : null,
       ioCodingBox,
       randBox,
       tokBox,
       configFooter,
+      ioNoneNote,
     ].filter(Boolean),
   );
 
@@ -402,14 +552,18 @@ export async function renderOpView(host, rawOpId, query) {
   const inCount = el("small");
   let feedbackEditor = null;
   let puzzleEditor = null;
+  let gameGridEditor = null;
+  let visualContractPanel = null;
   const updateInCount = () => {
     feedbackEditor?.sync();
     puzzleEditor?.sync();
+    gameGridEditor?.sync();
     const s = inTa.value;
     inCount.textContent = `${[...s].length} ${L("字符", "chars")} · ${new TextEncoder().encode(s).length} B` + (currentFileName ? ` · ${L("文件", "File")}: ${currentFileName} (${formatBytes(currentFileBytes?.length || 0)})` : "");
   };
   inTa.addEventListener("input", () => {
     updateInCount();
+    if (visualContractPanel?.family === "square") visualContractPanel.sync();
     persistDraft();
   });
 
@@ -498,7 +652,7 @@ export async function renderOpView(host, rawOpId, query) {
       fieldsFs.append(fieldContainer);
     }
     inputSection = fieldsFs;
-  } else if (spec.ioMode !== "none") {
+  } else {
     const inFs = el("fieldset", null,
       el("legend", null, L("输入", "Input")),
       specialInputHost,
@@ -534,7 +688,7 @@ export async function renderOpView(host, rawOpId, query) {
       const files = e.dataTransfer?.files;
       if (!files || !files.length) return;
       if (files.length > 1) {
-        openMultiFileBatchDialog({ opId: op.id, dir: currentDir, params: { ...paramValues } });
+        openMultiFileBatchDialog({ opId: op.id, dir: currentDir, params: { ...paramValues }, initialFiles: Array.from(files) });
         return;
       }
       currentFileBytes = new Uint8Array(await files[0].arrayBuffer());
@@ -545,21 +699,67 @@ export async function renderOpView(host, rawOpId, query) {
     inputSection = inFs;
   }
 
-  // Symbol keyboard / Game grid / Game puzzle mount
-  const refreshSymbolKeyboard = () => {
-    if (spec.inputEditor?.kind === "symbol-keyboard") {
-      renderSymbolKeyboard(
-        specialInputHost,
-        op.id,
-        paramValues,
-        (text) => { inTa.value = text; currentFileBytes = null; currentFileName = ""; updateInCount(); persistDraft(); },
-        () => inTa.value,
-      );
-    }
+  const syncInputMode = () => {
+    const ci = engine.customImpl?.getCustomImpl?.(op.id);
+    const ciOn = Boolean(ci && ci.enabled && ci.code && ci.code.trim());
+    const hideInput = spec.ioMode === "none" && !ciOn && !fieldsMap.size;
+    workbench.setAttribute("data-input-mode", hideInput ? "none" : "io");
+    if (inputSection && !fieldsMap.size) inputSection.hidden = hideInput;
   };
-  refreshSymbolKeyboard();
+  syncInputMode();
+
+  // Symbol keyboard (unified headless controller) / Game grid / Game puzzle mount
+  let symbolKeyboardCtrl = null;
+  if (spec.inputEditor?.kind === "symbol-keyboard") {
+    mountMinimalSymbolKeyboard({
+      host: specialInputHost,
+      opId: op.id,
+      getDirection: () => currentDir,
+      getParams: () => paramValues,
+      getText: () => inTa.value,
+      onSyncText: (text) => {
+        inTa.value = text;
+        currentFileBytes = null;
+        currentFileName = "";
+        updateInCount();
+        persistDraft();
+      },
+      onToggleRawInput: (hideRaw) => { inTa.hidden = Boolean(hideRaw); },
+      onAutoRun: () => { if (outTa?.isConnected) runOp(); },
+    }).then((ctrl) => { symbolKeyboardCtrl = ctrl; });
+    inTa.addEventListener("input", () => { symbolKeyboardCtrl?.syncFromRawText(inTa.value); });
+  }
   if (spec.inputEditor?.kind !== "game-puzzle" && (spec.inputEditor?.kind === "game-grid" || /^dcode-extras-.*\/game-/.test(op.id) || ["sudoku", "lightsOut", "taquin", "latinSquare", "takuzu"].includes(op.id))) {
-    renderGameGridEditor(specialInputHost, op, () => inTa.value, (v) => { inTa.value = v; updateInCount(); persistDraft(); });
+    const targetGameHost = fieldsMap.size > 0 && inputSection ? el("div") : specialInputHost;
+    if (fieldsMap.size > 0 && inputSection) {
+      const legacyDet = el("details", null, el("summary", null, L("导入或查看行字段文本", "Import or view row fields")));
+      for (const fc of fieldContainers.values()) legacyDet.append(fc);
+      inputSection.append(targetGameHost, legacyDet);
+    }
+    const readGameText = () => {
+      if (fieldsMap.size > 0) {
+        return [...fieldsMap.values()].map((ta) => ta.value).filter((l) => l.trim() !== "").join("\n");
+      }
+      return inTa.value;
+    };
+    const writeGameText = (joined, rowsArr = null) => {
+      if (fieldsMap.size > 0) {
+        const list = Array.isArray(rowsArr) ? rowsArr : String(joined || "").split("\n");
+        const keys = [...fieldsMap.keys()];
+        keys.forEach((k, idx) => {
+          const ta = fieldsMap.get(k);
+          if (ta) setFieldValue(ta, list[idx] ?? "");
+        });
+      } else {
+        inTa.value = joined;
+      }
+      updateInCount();
+      persistDraft();
+    };
+    gameGridEditor = await renderGameGridEditor(targetGameHost, op, readGameText, writeGameText, {
+      getParams: () => paramValues,
+      onParamsChange: (k, v) => { paramValues[k] = v; persistDraft(); },
+    });
   }
 
   feedbackEditor = await renderFeedbackHistoryEditor(specialInputHost, op, () => inTa.value, value => { inTa.value = value; currentFileBytes = null; currentFileName = ""; updateInCount(); persistDraft(); }, () => runOp());
@@ -592,6 +792,28 @@ export async function renderOpView(host, rawOpId, query) {
       inTa.replaceWith(details);
       details.append(inTa);
     }
+  } else if (!feedbackEditor && spec.inputEditor?.kind !== "symbol-keyboard" && spec.inputEditor?.kind !== "game-grid") {
+    mountMinimalVisualContractPanel({
+      host: specialInputHost,
+      op,
+      getText: () => inTa.value,
+      setText: (value) => { inTa.value = value; currentFileBytes = null; currentFileName = ""; updateInCount(); persistDraft(); },
+      getParams: () => paramValues,
+      onParamsChange: (patch) => {
+        Object.assign(paramValues, patch);
+        for (const [k, v] of Object.entries(patch)) {
+          const ctrl = document.getElementById(`minp_${op.id}_${k}`);
+          if (ctrl && ctrl.value !== String(v)) ctrl.value = String(v);
+        }
+        persistDraft();
+      },
+    }).then((handle) => {
+      if (!specialInputHost.isConnected) {
+        handle?.dispose?.();
+        return;
+      }
+      visualContractPanel = handle;
+    }).catch(() => {});
   }
 
   // Centered Action Bar (Primary Run + Cancel + Swap + Step Trace!)
@@ -612,39 +834,75 @@ export async function renderOpView(host, rawOpId, query) {
   };
   syncPrimaryLabel();
 
-  const swapBtn = spec.ioMode === "none" || fieldsMap.size > 0
+  // Chain Output->Input (same direction + run, matching Normal UI chainAct!) & Swap Direction
+  const chainBtn = spec.ioMode === "none" || fieldsMap.size > 0
     ? null
     : el("button", {
         type: "button",
+        title: L("将当前输出填入输入区并按当前方向再执行一次", "Copy output to input and run again in same direction"),
         onclick: () => {
           inTa.value = fullOutputText || outTa.value;
           currentFileBytes = null;
           currentFileName = "";
           updateInCount();
-          if (spec.directions.length === 2) {
-            const other = spec.directions.find((d) => d.direction !== currentDir);
-            if (other) currentDir = other.direction;
-            renderDirControls();
-            syncPrimaryLabel();
-          }
           persistDraft();
+          runOp();
         },
-      }, L("⇅ 输出→输入", "⇅ Output → Input"));
+      }, L("↻ 输出→输入并续算", "↻ Chain Output→Input"));
+
+  const swapBtn = spec.ioMode === "none" || fieldsMap.size > 0 || spec.directions.length !== 2
+    ? null
+    : el("button", {
+        type: "button",
+        title: L("将输出填入输入并翻转方向", "Move output to input and flip direction"),
+        onclick: () => {
+          const outVal = fullOutputText || outTa.value;
+          const other = spec.directions.find((d) => d.direction !== currentDir);
+          if (other) currentDir = other.direction;
+          if (symbolKeyboardCtrl) {
+            symbolKeyboardCtrl.transferFromOutput(currentDir, outVal);
+          } else {
+            inTa.value = outVal;
+            currentFileBytes = null;
+            currentFileName = "";
+            updateInCount();
+          }
+          renderDirControls();
+          refreshParams();
+          syncPrimaryLabel();
+          persistDraft();
+          if (spec.autoRun && !spec.isExplicitRun && !spec.isLazyRun) runOp();
+        },
+      }, L("⇅ 交换并反向", "⇅ Swap & Flip"));
 
   const traceBtn = (op.id === "sm4" || op.id === "aes" || op.id === "cipherStepTrace")
     ? el("button", {
         type: "button",
-        onclick: () => openCipherTraceDialog({
-          algo: op.id === "aes" ? "aes" : "sm4",
-          dir: currentDir === "decode" ? "decrypt" : "encrypt",
-        }),
+        onclick: () => {
+          const kStr = String(paramValues.key ?? "");
+          const aesAlg = op.id === "aes"
+            ? (kStr.replace(/\s+/g, "").length >= 64 ? "AES-256" : kStr.replace(/\s+/g, "").length >= 48 ? "AES-192" : "AES-128")
+            : "SM4";
+          openCipherTraceDialog({
+            algo: aesAlg,
+            mode: paramValues.mode || "ECB",
+            padding: paramValues.padding || "none",
+            dir: currentDir === "decode" ? "decrypt" : "encrypt",
+            inputHex: inTa.value.trim() || "0123456789abcdeffedcba9876543210",
+            keyHex: kStr.trim() || "0123456789abcdeffedcba9876543210",
+            ivHex: String(paramValues.iv ?? "").trim(),
+            dataEnc: inViewSel.value === "hex" ? "hex" : (paramValues.inputEnc || "utf8"),
+            keyEnc: paramValues.keyEnc || "hex",
+            ivEnc: paramValues.ivEnc || "hex",
+          });
+        },
       }, L("逐轮演示", "Step Trace"))
     : null;
 
-  const actionBar = el("div", { class: "min-op-actions-center" }, runBtn, cancelBtn, swapBtn, traceBtn);
+  const actionBar = el("div", { class: "min-op-actions-center" }, runBtn, cancelBtn, chainBtn, swapBtn, traceBtn);
 
   // Output Pane
-  const outTa = el("textarea", { id: "ioOut", rows: "8", readOnly: true, spellcheck: "false" });
+  const outTa = el("textarea", { id: "ioOut", class: "min-out-ta", rows: "8", readOnly: true, spellcheck: "false" });
   const statusOut = el("output", null, spec.isLazyRun ? (spec.lazyRunHint || L("点击执行开始运算。", "Click Run to execute.")) : L("就绪", "Ready"));
   const warnBox = el("div");
   const artifactsHost = el("div");
@@ -684,11 +942,7 @@ export async function renderOpView(host, rawOpId, query) {
 
   dataCol.append(...[inputSection, actionBar, outFs].filter(Boolean));
 
-  // CSV Batch section (below output inside dataCol or full width)
-  const csvHost = el("div");
-  renderCsvBatchSection(csvHost, op, currentDir, paramValues);
-
-  // Full-width always-expanded EDU Card below workbench
+  // Full-width always-expanded EDU Card below workbench (CSV Batch moved into Batch modal!)
   const eduHost = el("div");
 
   workbench.append(configCol, splitter, dataCol);
@@ -705,7 +959,7 @@ export async function renderOpView(host, rawOpId, query) {
   }
 
   function persistDraft() {
-    saveSanitizedDraft("op." + op.id, {
+    saveSanitizedDraft("op:" + op.id, {
       dir: currentDir,
       input: inTa.value,
       params: { ...paramValues },
@@ -724,6 +978,18 @@ export async function renderOpView(host, rawOpId, query) {
     warnBox.replaceChildren();
     artifactsHost.replaceChildren();
 
+    // Inject explicit fail-closed network consent callback for online revocation checks
+    const confirmNetwork = async (info = {}) => requestNetworkConsent({
+      title: L("确认证书吊销在线查询（OCSP / CRL）", "Confirm Online Revocation Check (OCSP / CRL)"),
+      description: L(
+        "本算子即将向外部 CA 吊销服务器发送证书序列号 / Issuer 摘要以查询在线吊销状态。默认离线，需您显式放行。",
+        "This operation will query an external OCSP/CRL server with certificate serial & issuer hashes. Offline by default.",
+      ),
+      targetUrl: info.url || info.ocspUrl || info.crlUrl || String(paramValues.ocspUrl || "(AIA / CDP from certificate)"),
+      outboundSummary: info.summary || L("RFC 6960 DER OCSPRequest 或 CRL GET 请求（不含私钥）", "RFC 6960 DER OCSPRequest or CRL GET (no private key)"),
+      riskNote: L("外部 CA 节点可见请求 IP、查询时间与目标证书序列号；点取消则绝不发出任何字节。", "The remote server observes your IP, timestamp, and cert serial; cancelling sends 0 bytes."),
+    });
+
     const opts = {
       dir: currentDir,
       input: preparedPuzzle ? preparedPuzzle.text : inTa.value,
@@ -738,6 +1004,7 @@ export async function renderOpView(host, rawOpId, query) {
       outputCharset: outCharsetSel.value,
       keepBom: keepBomChk.checked,
       bitOrder: bitOrderSel.value,
+      confirmNetwork,
     };
 
     let res;
@@ -745,24 +1012,81 @@ export async function renderOpView(host, rawOpId, query) {
     const customActive = Boolean(ciEntry && ciEntry.enabled && ciEntry.code && ciEntry.code.trim());
     const randCfgNow = engine.rand?.getRandConfig?.();
     const randNonSystem = Boolean(randCfgNow && (randCfgNow.mode !== "system" || randCfgNow.mouseOn));
-    const useWorker = Boolean(spec.isExplicitRun && !spec.requiresBridge && !spec.scope && !currentFileBytes && !opts.fields && !customActive && !randNonSystem);
+    const needsMainNetConsent = op.id === "certRevocationCheck" && Boolean(opts.params?.online);
+    const useWorker = Boolean(
+      spec.isExplicitRun
+      && !spec.requiresBridge
+      && !spec.scope
+      && !opts.fields
+      && !customActive
+      && !randNonSystem
+      && !needsMainNetConsent
+      && inViewSel.value === "text"
+      && outViewSel.value === "text"
+    );
     if (useWorker) {
       cancelBtn.hidden = false;
+      const t0 = performance.now();
+      const workerParams = {
+        ...opts.params,
+        ...(currentFileBytes ? { rawBytes: currentFileBytes } : {}),
+        ...(currentFileName ? { fileName: currentFileName, _fileName: currentFileName, rawFileName: currentFileName } : {}),
+        ...(currentFileMime ? { fileMime: currentFileMime, _fileMime: currentFileMime } : {}),
+      };
       try {
-        const w = await engine.runOpOffThread(op.id, currentDir, opts.input, opts.params);
+        // Exact opRunClient.runOpOffThread(opId, input, params, { dir }) signature
+        const w = await engine.runOpOffThread(op.id, opts.input, workerParams, { dir: currentDir });
+        const elapsedMs = Math.round((performance.now() - t0) * 100) / 100;
+        let wText = "";
+        if (typeof w === "string") wText = w;
+        else if (w instanceof Uint8Array) wText = engine.io?.bytesToHex ? engine.io.bytesToHex(w) : "";
+        else if (typeof w?.text === "string") wText = w.text;
+        else if (w != null) wText = JSON.stringify(w, null, 2);
+        const rawFiles = Array.isArray(w?.files)
+          ? w.files
+          : (w && typeof w === "object" && w.bytes instanceof Uint8Array
+              ? [{ name: w.name || `${op.id}.bin`, mime: w.mime || "application/octet-stream", bytes: w.bytes }]
+              : []);
+        const wFiles = rawFiles
+          .filter((f) => f && f.bytes instanceof Uint8Array)
+          .map((f) => ({
+            ...f,
+            mime: f.mime || "application/octet-stream",
+            size: typeof f.size === "number" ? f.size : f.bytes.length,
+          }));
+        const isProductErr = Boolean(w && typeof w === "object" && w.status === "error");
         res = {
-          ok: true,
+          ok: !isProductErr,
           opId: op.id,
           dir: currentDir,
-          text: typeof w === "string" ? w : (w?.text ?? JSON.stringify(w)),
-          files: [],
-          elapsedMs: 0,
-          warnings: [],
-          error: null,
+          text: wText,
+          files: wFiles,
+          elapsedMs,
+          warnings: Array.isArray(w?.warnings) ? w.warnings : [],
+          error: isProductErr ? (w.error?.message || String(w.error || L("执行失败。", "Execution failed."))) : null,
         };
       } catch (e) {
-        // Fallback to direct engine.executeOp if worker rejects non-cloneable op
-        res = await engine.executeOp(op.id, opts);
+        const isCancelledOrTimeout = Boolean(
+          e?.cancelled === true
+          || e?.name === "AbortError"
+          || ["EBCTF_CANCELLED", "EBCTF_LIMIT_CANCEL", "EBCTF_LIMIT_CANCELLED", "EBCTF_LIMIT_HARD", "EBCTF_TIMEOUT", "EBCTF_EXEC_BUDGET"].includes(e?.code)
+        );
+        if (isCancelledOrTimeout) {
+          // NEVER fall back to synchronous main-thread execution on cancel/timeout/budget!
+          res = {
+            ok: false,
+            opId: op.id,
+            dir: currentDir,
+            text: "",
+            files: [],
+            elapsedMs: Math.round((performance.now() - t0) * 100) / 100,
+            warnings: [],
+            error: e?.message || L("已取消或超时终止。", "Cancelled or timed out."),
+          };
+        } else {
+          // Fallback only if worker environment itself cannot clone/run the op
+          res = await engine.executeOp(op.id, opts);
+        }
       } finally {
         cancelBtn.hidden = true;
       }
@@ -859,6 +1183,17 @@ export async function renderOpView(host, rawOpId, query) {
       artifactsHost.append(box);
     }
 
+    // Pictorial symbol output strip + PNG export (all 34 symbol-keyboard ops)
+    if (res.ok && spec.inputEditor?.kind === "symbol-keyboard") {
+      renderMinimalSymbolOutputStrip(artifactsHost, {
+        opId: op.id,
+        direction: currentDir,
+        outputText: fullOutputText,
+        params: paramValues,
+        plaintextInput: inTa.value,
+      });
+    }
+
     // Data URL image previews in text output
     if (res.mediaPlan && res.mediaPlan.length) {
       for (const m of res.mediaPlan.slice(0, 4)) {
@@ -869,7 +1204,30 @@ export async function renderOpView(host, rawOpId, query) {
     }
   }
 
-  // Complete applyEduExample (sets dir + params + inputHex + fields + runs!)
+  // Complete applyEduExample (supports run.in/run.input/ex.in, string ex.param, inputHex view switch, game-grid import!)
+  const parseParamSpec = (raw) => {
+    if (!raw) return null;
+    if (typeof raw === "object") return raw;
+    const s = String(raw).trim();
+    if (!s) return null;
+    if (s.startsWith("{")) {
+      try { const o = JSON.parse(s); if (o && typeof o === "object") return o; } catch { /* fall through */ }
+    }
+    const out = {};
+    for (const part of s.split(/[,;，；]/)) {
+      const idx = part.indexOf("=");
+      if (idx <= 0) continue;
+      const k = part.slice(0, idx).trim();
+      const v = part.slice(idx + 1).trim();
+      if (!k) continue;
+      const def = (spec.params || []).find((p) => p.key === k);
+      if (def?.type === "number" && !Number.isNaN(Number(v))) out[k] = Number(v);
+      else if (def?.type === "bool" || def?.type === "checkbox") out[k] = v === "true" || v === "1";
+      else out[k] = v;
+    }
+    return Object.keys(out).length ? out : null;
+  };
+
   const applyEduExample = (ex) => {
     const run = ex.run || {};
     if (run.dir && spec.directions.some((d) => d.direction === run.dir)) {
@@ -877,31 +1235,35 @@ export async function renderOpView(host, rawOpId, query) {
     } else if (ex.dir && spec.directions.some((d) => d.direction === ex.dir)) {
       currentDir = ex.dir;
     }
-    if (run.params && typeof run.params === "object") {
-      Object.assign(paramValues, run.params);
-    } else if (ex.param && typeof ex.param === "object") {
-      Object.assign(paramValues, ex.param);
-    }
+    const parsedParams = parseParamSpec(run.params || ex.param);
+    if (parsedParams) Object.assign(paramValues, parsedParams);
     if (run.fields && typeof run.fields === "object") {
       for (const [k, v] of Object.entries(run.fields)) {
         const ta = fieldsMap.get(k);
         if (ta) setFieldValue(ta, v);
       }
     }
+    const sampleIn = run.in != null ? run.in : (run.input != null ? run.input : ex.in);
     if (run.inputHex) {
-      currentFileBytes = engine.io.hexToBytes(run.inputHex);
-      currentFileName = "example.bin";
-      inTa.value = run.inputHex;
-    } else if (run.input != null) {
+      if (!inViewSel.disabled) {
+        currentFileBytes = null;
+        currentFileName = "";
+        inViewSel.value = "hex";
+        inTa.value = run.inputHex;
+      } else {
+        currentFileBytes = engine.io.hexToBytes(run.inputHex);
+        currentFileName = "example.bin";
+        inTa.value = run.inputHex;
+      }
+    } else if (sampleIn != null) {
       currentFileBytes = null;
       currentFileName = "";
-      inTa.value = String(run.input);
-    } else if (ex.in != null) {
-      currentFileBytes = null;
-      currentFileName = "";
-      inTa.value = String(ex.in);
+      if (!inViewSel.disabled) inViewSel.value = "text";
+      inTa.value = String(sampleIn);
     }
-    if (fieldsMap.size && !run.fields && typeof op.inputToFields === "function") {
+    if (gameGridEditor && sampleIn != null) {
+      gameGridEditor.importText(String(sampleIn));
+    } else if (fieldsMap.size && !run.fields && typeof op.inputToFields === "function") {
       const converted = op.inputToFields(inTa.value, paramValues);
       for (const [key, area] of fieldsMap) setFieldValue(area, converted[key] ?? '');
       if (spec.fieldsMode === "slots") inTa.value = "";
@@ -928,15 +1290,18 @@ export async function renderOpView(host, rawOpId, query) {
   };
   workbench.addEventListener("keydown", onKey);
 
+  const relIds = engine.getRelatedOps ? engine.getRelatedOps(op.id, { limit: 8 }) : [];
+  const relatedSection = relIds.length
+    ? el("section", { class: "min-related-ops" },
+        el("h2", null, L("相关算法", "Related Algorithms")),
+        el("nav", { class: "min-row", "aria-label": L("相关算法", "Related Algorithms") },
+          ...relIds.map((id) => el("a", { class: "min-badge", href: "#/op/" + encodeURIComponent(id) }, engine.getOp(id)?.name || id)),
+        ),
+      )
+    : null;
+
   host.replaceChildren(
-    ...[
-      header,
-      spec.desc ? el("p", null, spec.desc) : null,
-      familyBar,
-      workbench,
-      csvHost,
-      eduHost,
-    ].filter(Boolean),
+    ...[workbench, relatedSection, eduHost].filter(Boolean),
   );
 
   renderEduCard(eduHost, op.id, applyEduExample);
@@ -946,7 +1311,76 @@ export async function renderOpView(host, rawOpId, query) {
   }
 }
 
-/* ============ Reference-Only Static Table View (MT824 ruling) ============ */
+/* ============ Dedicated EXE Bridge View ============ */
+async function renderExeOpView(host, op, spec) {
+  const paramValues = { ...spec.defaultParams };
+  const paramHost = el("div");
+  if (spec.params && spec.params.length) {
+    renderParamForm(paramHost, spec, paramValues, "run", () => {});
+  }
+  const resultTa = el("textarea", {
+    id: "ioOut",
+    rows: "10",
+    readOnly: true,
+    spellcheck: "false",
+    placeholder: L("点击下方按钮通过本机桥接启动工具，运行日志与输出将显示于此...", "Click Launch to invoke via local bridge; output will appear here..."),
+  });
+  const statusOut = el("output", null, L("需启动本机桥接服务（#/tools）", "Requires local bridge (#/tools)"));
+  let busy = false;
+  const launchBtn = el("button", {
+    type: "button",
+    class: "act-btn primary",
+    onclick: async () => {
+      if (busy) return;
+      busy = true;
+      launchBtn.disabled = true;
+      statusOut.textContent = L("正在启动本机 EXE 工具...", "Launching local EXE tool...");
+      try {
+        const res = await engine.executeOp(op.id, { dir: "run", input: "", params: { ...paramValues } });
+        resultTa.value = res.ok ? (res.text || L("启动成功 ✓", "Launched ✓")) : `✗ ${res.error || L("执行失败", "Execution failed")}`;
+        statusOut.textContent = res.ok ? L(`完成 (${res.elapsedMs} ms)`, `Done (${res.elapsedMs} ms)`) : L("失败", "Failed");
+      } catch (e) {
+        resultTa.value = "✗ " + (e?.message || e);
+        statusOut.textContent = L("失败", "Failed");
+      } finally {
+        busy = false;
+        launchBtn.disabled = false;
+      }
+    },
+  }, L("▶ 启动本机工具", "▶ Launch Local Tool"));
+
+  const copyBtn = el("button", { type: "button", onclick: () => copyText(resultTa.value, copyBtn) }, L("复制日志", "Copy Log"));
+  const familyBar = spec.familyMembers && spec.familyMembers.length > 1
+    ? el("nav", { class: "min-op-family-bar" },
+        el("strong", null, (spec.familyName || spec.family) + ": "),
+        ...spec.familyMembers.map((m) => el("a", { class: "min-badge", href: "#/op/" + encodeURIComponent(m.id), "aria-current": m.id === op.id ? "page" : null }, m.familyLabel || m.name)))
+    : null;
+  const eduHost = el("div");
+
+  host.replaceChildren(
+    ...[
+      el("header", { class: "min-op-header" },
+        el("div", { class: "min-op-title-row" },
+          el("h1", null, spec.name),
+          el("code", null, op.id),
+          el("span", { class: "min-badge" }, "EXE"),
+        ),
+        el("div", { class: "min-row" },
+          el("a", { href: "#/tools" }, L("本机工具与桥接状态 (#/tools)", "Local Tools & Bridge (#/tools)")),
+        ),
+      ),
+      spec.desc ? el("p", null, spec.desc) : null,
+      familyBar,
+      spec.params && spec.params.length ? paramHost : null,
+      el("div", { class: "min-row" }, launchBtn, copyBtn, statusOut),
+      el("fieldset", null, el("legend", null, L("启动结果 / 输出日志", "Launch Result / Output Log")), resultTa),
+      eduHost,
+    ].filter(Boolean),
+  );
+  renderEduCard(eduHost, op.id);
+}
+
+/* ============ Reference-Only Static Table View ============ */
 async function renderReferenceOnlyView(host, op, spec) {
   const out = await engine.executeOp(op.id, { dir: "run", input: "" });
   host.replaceChildren(

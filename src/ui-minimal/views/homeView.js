@@ -5,14 +5,15 @@ import {
   engine,
   el,
   L,
-  STORAGE_KEYS,
-  readStorage,
+  loadHomePins,
+  resolveHomePin,
+  isTextFile,
   formatBytes,
   copyText,
+  downloadBytes,
   saveSanitizedDraft,
   loadSanitizedDraft,
   appState,
-  navigate,
 } from "../lib/ctx.js";
 import {
   openDecodeStrengthDialog,
@@ -90,11 +91,11 @@ export function renderHomeView(host, query) {
   };
 
   const renderPins = () => {
-    const pins = readStorage(STORAGE_KEYS.homePins, ["base64", "hex", "url", "rot13", "morse", "caesar", "aes", "sm4"]);
-    const valid = (Array.isArray(pins) ? pins : []).filter((id) => engine.getOp(id));
+    const tokens = loadHomePins();
+    const resolved = tokens.map(resolveHomePin).filter(Boolean);
     pinsHost.replaceChildren(
       el("strong", null, L("常用直达：", "Pinned: ")),
-      ...valid.map((id) => el("a", { class: "min-badge", href: "#/op/" + encodeURIComponent(id) }, engine.opName(engine.getOp(id)))),
+      ...resolved.map((p) => el("a", { class: "min-badge", href: p.route }, p.label)),
       el("button", { type: "button", onclick: () => openHomePinsDialog(renderPins) }, L("编辑固定项", "Edit Pins")),
     );
   };
@@ -221,44 +222,141 @@ export function renderHomeView(host, query) {
   async function runFileAutoDecode(file) {
     statusOut.textContent = L(`正在分析文件 ${file.name} (${formatBytes(file.size)})...`, `Analyzing ${file.name}...`);
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const sections = [];
+
+    // Route UTF-8 text files directly to text smart decode
+    if (isTextFile(bytes, file.name)) {
+      const decodedText = new TextDecoder("utf-8").decode(bytes);
+      inTa.value = decodedText;
+      currentFile = null;
+      fileBadge.textContent = L(`已识别为文本文件 ${file.name} (${formatBytes(file.size)}) → 转文本智能解码`, `Detected text file ${file.name} → text smart decode`);
+      await runAutoDecode();
+      return;
+    }
+
+    const reportBlocks = [];
+    const artifacts = [];
+    let baseRep = null;
     try {
       const fa = await engine.smart.loadFileAnalysis();
       if (typeof fa.analyzeFile === "function") {
-        const rep = await fa.analyzeFile(bytes, { fileName: file.name, mime: file.type });
-        sections.push({ label: L("文件结构与签名分析", "File Structure & Signatures"), text: typeof rep === "string" ? rep : JSON.stringify(rep, null, 2) });
+        // Exact contract: analyzeFile(bytes, fileNameString)
+        baseRep = await fa.analyzeFile(bytes, file.name);
+        if (baseRep?.sections?.length) {
+          for (const sec of baseRep.sections) reportBlocks.push({ group: L("文件结构", "File Structure"), ...sec });
+        } else if (baseRep) {
+          reportBlocks.push({ group: L("文件结构", "File Structure"), title: baseRep.type || file.name, body: typeof baseRep === "string" ? baseRep : JSON.stringify(baseRep, null, 2) });
+        }
+        if (Array.isArray(baseRep?.files)) artifacts.push(...baseRep.files);
       }
     } catch (e) {
-      sections.push({ label: "fileAnalysis", text: String(e?.message || e) });
+      reportBlocks.push({ group: "fileAnalysis", title: L("分析异常", "Error"), level: "warn", body: String(e?.message || e) });
     }
-    if (/^image\//i.test(file.type) || /\.(png|jpe?g|gif|bmp|webp)$/i.test(file.name)) {
+
+    const isImg = /^image\//i.test(file.type) || /\.(png|jpe?g|gif|bmp|webp|ico|tif|tiff)$/i.test(file.name);
+    if (isImg) {
       try {
         const ia = await engine.smart.loadImageAnalysis();
-        if (typeof ia.analyzeImage === "function") {
-          const rep = await ia.analyzeImage(bytes, { fileName: file.name });
-          const repText = typeof rep === "string" ? rep : JSON.stringify(rep, null, 2);
-          sections.push({ label: L("图像隐写与元数据自动分析", "Image Stego & Metadata"), text: repText });
-          // Auto re-decode extracted LSB text snippets (mirrors main.js:1838)
+        const fn = typeof ia.analyzeImageAsync === "function" ? ia.analyzeImageAsync : ia.analyzeImage;
+        if (typeof fn === "function") {
+          const rep = await fn(bytes, file.name, baseRep);
+          if (rep?.sections?.length) {
+            for (const sec of rep.sections) reportBlocks.push({ group: L("图像隐写", "Image Stego"), ...sec });
+          } else if (rep) {
+            reportBlocks.push({ group: L("图像隐写", "Image Stego"), title: L("图像分析报告", "Image Analysis"), body: typeof rep === "string" ? rep : JSON.stringify(rep, null, 2) });
+          }
+          if (Array.isArray(rep?.files)) artifacts.push(...rep.files);
           if (rep && typeof rep.lsbText === "string" && rep.lsbText.trim()) {
             const sub = await engine.smart.magicDecode(rep.lsbText, { maxDepth: 2 });
             if (Array.isArray(sub) && sub.length) {
-              sections.push({ label: L("图像 LSB 提取文本二次解码", "LSB Text Secondary Decode"), text: sub[0].text || "", isFlag: sub[0].isFlag });
+              reportBlocks.push({ group: L("二次解码", "Secondary Decode"), title: L("图像 LSB 文本解码命中", "Image LSB Decode Hit"), level: "hit", body: sub[0].text || sub[0].result || "" });
             }
           }
         }
-      } catch { /* optional */ }
+      } catch (e) {
+        reportBlocks.push({ group: L("图像隐写", "Image Stego"), title: L("图像分析异常", "Image Error"), level: "warn", body: String(e?.message || e) });
+      }
     }
-    if (/^audio\//i.test(file.type) || /\.(wav|mp3|flac|ogg)$/i.test(file.name)) {
+
+    const isAudio = /^audio\//i.test(file.type) || /\.(wav|mp3|flac|ogg|m4a|aac)$/i.test(file.name);
+    if (isAudio) {
       try {
         const aa = await engine.smart.loadAudioAnalysis();
         if (typeof aa.analyzeAudio === "function") {
-          const rep = await aa.analyzeAudio(bytes, { fileName: file.name });
-          sections.push({ label: L("音频隐写分析", "Audio Analysis"), text: typeof rep === "string" ? rep : JSON.stringify(rep, null, 2) });
+          const rep = await aa.analyzeAudio(bytes, file.name, baseRep);
+          if (rep?.sections?.length) {
+            for (const sec of rep.sections) reportBlocks.push({ group: L("音频分析", "Audio Analysis"), ...sec });
+          } else if (rep) {
+            reportBlocks.push({ group: L("音频分析", "Audio Analysis"), title: L("音频隐写报告", "Audio Report"), body: typeof rep === "string" ? rep : JSON.stringify(rep, null, 2) });
+          }
+          if (Array.isArray(rep?.files)) artifacts.push(...rep.files);
         }
-      } catch { /* optional */ }
+      } catch (e) {
+        reportBlocks.push({ group: L("音频分析", "Audio Analysis"), title: L("音频分析异常", "Audio Error"), level: "warn", body: String(e?.message || e) });
+      }
     }
-    statusOut.textContent = L(`文件分析完成：${file.name}`, `File analysis finished: ${file.name}`);
-    renderCandidates(sections);
+
+    // Collect downloadable artifacts attached inside individual sections
+    for (const sec of reportBlocks) {
+      if (Array.isArray(sec.files)) artifacts.push(...sec.files);
+      if (sec.download && sec.download.bytes) artifacts.push(sec.download);
+    }
+
+    statusOut.textContent = L(`文件分析完成：${file.name}（${reportBlocks.length} 个分析分段，${artifacts.length} 个可下载产物）`, `File analysis finished: ${file.name} (${reportBlocks.length} sections, ${artifacts.length} artifacts)`);
+
+    const handoffRow = el("div", { class: "min-row" },
+      el("button", {
+        type: "button",
+        onclick: () => {
+          engine.views.inspect.setPendingFiles([{ name: file.name, bytes: new Uint8Array(bytes), lastModified: file.lastModified || Date.now() }]);
+          location.hash = "#/inspect";
+        },
+      }, L("送入万能分析器 (#/inspect)", "Open in Inspector (#/inspect)")),
+      isImg
+        ? el("button", {
+            type: "button",
+            onclick: () => {
+              engine.views.special.setPendingStegSolve(new Uint8Array(bytes), file.name);
+              location.hash = "#/op/stegSolve";
+            },
+          }, L("送入 StegSolve 逐位面分析", "Open in StegSolve"))
+        : null,
+    );
+
+    const artBox = artifacts.length
+      ? el("fieldset", null,
+          el("legend", null, L(`提取出的文件产物 (${artifacts.length})`, `Extracted Artifacts (${artifacts.length})`)),
+          ...artifacts.map((a, i) => {
+            const raw = a.bytes instanceof Uint8Array ? a.bytes : (Array.isArray(a.bytes) ? new Uint8Array(a.bytes) : null);
+            if (!raw) return null;
+            const name = a.name || a.fileName || `artifact_${i + 1}.bin`;
+            return el("div", { class: "min-row" },
+              el("code", null, `${name} (${formatBytes(raw.length)})`),
+              el("button", { type: "button", onclick: () => downloadBytes(raw, name, a.mime || "application/octet-stream") }, L("下载", "Download")),
+            );
+          }).filter(Boolean),
+        )
+      : null;
+
+    const secCards = el("div", { class: "min-card-list" },
+      ...reportBlocks.map((sec) => {
+        const bodyText = typeof sec.body === "string"
+          ? sec.body
+          : Array.isArray(sec.items)
+            ? sec.items.map((it) => (typeof it === "string" ? it : JSON.stringify(it))).join("\n")
+            : JSON.stringify(sec.body ?? sec, null, 2);
+        const copyBtn = el("button", { type: "button", onclick: () => copyText(bodyText, copyBtn) }, L("复制", "Copy"));
+        return el("article", { class: "min-card" },
+          el("div", { class: "min-row" },
+            el("strong", null, `${sec.group ? `[${sec.group}] ` : ""}${sec.title || L("分析详情", "Details")}`),
+            sec.level ? el("span", { class: "min-badge" }, String(sec.level)) : null,
+            copyBtn,
+          ),
+          el("pre", null, el("code", null, bodyText.slice(0, 6000))),
+        );
+      }),
+    );
+
+    outHost.replaceChildren(...[handoffRow, artBox, secCards].filter(Boolean));
   }
 
   async function runExhaustive() {
@@ -301,7 +399,7 @@ export function renderHomeView(host, query) {
     const files = e.dataTransfer?.files;
     if (!files || !files.length) return;
     if (files.length > 1) {
-      openMultiFileBatchDialog({});
+      openMultiFileBatchDialog({ initialFiles: Array.from(files) });
       return;
     }
     currentFile = files[0];

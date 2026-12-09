@@ -348,11 +348,15 @@ export function renderDiagReport(diag, result) {
   L.push("");
   if (result) {
     L.push("命中路径: " + result.via);
-    L.push("版本: v" + result.version + "（" + result.size + "×" + result.size + "）");
-    L.push("纠错级: " + (typeof result.ecl === "number" ? ["L", "M", "Q", "H"][result.ecl] : result.ecl) +
-      "   掩码: " + result.mask);
-    L.push("RS 纠正: " + (result.errorCount == null ? "-" : result.errorCount) + " 个错误" +
-      (result.erasureCount ? ("，擦除 " + result.erasureCount + " 个") : ""));
+    if (result.format && !/qr/i.test(result.format)) {
+      L.push("条码格式: " + result.format);
+    } else {
+      L.push("版本: v" + result.version + "（" + result.size + "×" + result.size + "）");
+      L.push("纠错级: " + (typeof result.ecl === "number" ? ["L", "M", "Q", "H"][result.ecl] : result.ecl) +
+        "   掩码: " + result.mask);
+      L.push("RS 纠正: " + (result.errorCount == null ? "-" : result.errorCount) + " 个错误" +
+        (result.erasureCount ? ("，擦除 " + result.erasureCount + " 个") : ""));
+    }
     L.push("");
     L.push("原文:");
     L.push(result.text);
@@ -681,10 +685,17 @@ function scanGrayDiag(gray, w, h, opt = {}) {
   // 仅在既有两条路径**全部失败**时运行 —— 因此当前可解的图行为完全不变。
   if (!hit && Date.now() <= deadline) {
     try {
-      const sd = detectAndSample(gray, w, h, { tryInverted: true });
+      const allowOneD = opt.formats !== "qr" && opt.oneD !== false;
+      const oneDOpt = allowOneD ? (Array.isArray(opt.oneD) ? opt.oneD : true) : false;
+      const sd = detectAndSample(gray, w, h, { tryInverted: true, oneD: oneDOpt });
       const q = sd && sd.qr;
       const cands = q && q.candidates ? q.candidates : [];
-      rec(diag, "paths", { name: "symboldetect", candidates: cands.length, inverted: !!(q && q.inverted) });
+      rec(diag, "paths", {
+        name: "symboldetect",
+        candidates: cands.length,
+        inverted: !!(q && q.inverted),
+        oneD: !!(sd && sd.oneD && sd.oneD.ok),
+      });
       for (const c of cands) {
         if (Date.now() > deadline) break;
         const tag = `symboldetect${q.inverted ? "/inv" : ""}/n${c.n}`;
@@ -695,6 +706,24 @@ function scanGrayDiag(gray, w, h, opt = {}) {
         const tr = c.grid.map((row, r) => row.map((_, cc) => c.grid[cc][r]));
         const m2 = tryMatrix(tr, c.n, tag + "/T");
         if (m2 && fitsCapacity(m2.text, vers, m2.ecl)) { hit = m2; break; }
+      }
+      if (!hit && sd && sd.oneD && sd.oneD.ok) {
+        const symFmt = { code128: "Code128", code39: "Code39", ean13: "EAN-13" };
+        const fmt = symFmt[sd.oneD.symbology] || sd.oneD.symbology || "Barcode";
+        const via = `symboldetect/${sd.oneD.symbology}${sd.oneD.scan ? "/" + sd.oneD.scan : ""}${sd.oneD.reversed ? "/rev" : ""}`;
+        hit = {
+          text: sd.oneD.text,
+          format: fmt,
+          symbology: sd.oneD.symbology,
+          via,
+          version: "-",
+          size: "?",
+          ecl: "-",
+          mask: "-",
+          errorCount: null,
+          erasureCount: 0,
+        };
+        rec(diag, "decodes", { via, n: 0, ok: true, stage: "done", format: fmt, text: String(hit.text).slice(0, 80) });
       }
     } catch (e) { lastErr = e; noteDecode("symboldetect", 0, null, e); }
   }
@@ -851,6 +880,14 @@ async function tryZxing(rgba, w, h, opt = {}) {
   if (remaining() <= 0) return null;
   try {
     const formats = qrZxingFormatsOf(opt.formats);
+    const baseOpts = { formats };
+    if (typeof opt.tryHarder === "boolean") baseOpts.tryHarder = opt.tryHarder;
+    if (typeof opt.tryDownscale === "boolean") baseOpts.tryDownscale = opt.tryDownscale;
+    if (typeof opt.tryRotate === "boolean") baseOpts.tryRotate = opt.tryRotate;
+    if (typeof opt.tryInvert === "boolean") baseOpts.tryInvert = opt.tryInvert;
+    if (Number.isFinite(opt.maxNumberOfSymbols) && opt.maxNumberOfSymbols > 0) {
+      baseOpts.maxNumberOfSymbols = Math.floor(opt.maxNumberOfSymbols);
+    }
     const workerScan = async (options) => {
       const left = remaining();
       if (left <= 0) return null;
@@ -862,12 +899,13 @@ async function tryZxing(rgba, w, h, opt = {}) {
       if (r.timeout || r.error) return null;
       return r.hits || [];
     };
-    let hits = await workerScan({ formats });
+    let hits = await workerScan(baseOpts);
     if (!hits || !hits.length) {
-      // 失败重试：tryDownscale 对「超小图/1D 码」不友好；但超时后不再重试，避免双倍卡死。
+      // 失败重试：tryDownscale 对「超小图/1D 码」不友好；但超时或已显式关闭 tryDownscale 后不再重复扫描。
       if (hits === null) return null;
+      if (baseOpts.tryDownscale === false) return null;
       if (remaining() <= 0) return null;
-      hits = await workerScan({ formats, tryDownscale: false });
+      hits = await workerScan({ ...baseOpts, tryDownscale: false });
     }
     if (!hits || !hits.length) return null;
     // 逐符号补 textFixed（GBK/GB18030 乱码修复）与 source（出处），随后稳定排序。

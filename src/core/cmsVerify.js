@@ -37,6 +37,7 @@ import { modPow } from "./primeGen.js";
 import { sm3Bytes } from "./hashExt.js";
 import { sm2Verify, CURVE as SM2_CURVE, onCurve as sm2OnCurve } from "./sm2.js";
 import { ensureSmModuleReady } from "./smModuleGate.js";
+import { inputBytes, inputError } from "./inputContract.js";
 
 const MAX_INPUT_BYTES = 32 * 1024 * 1024;
 const MAX_DEPTH = 96;
@@ -1152,12 +1153,51 @@ export function formatCmsReport(result, srcKind) {
   return L.join("\n");
 }
 
-/** op 入口：CMS 文本 + 参数 → 报告。 */
+function cmsSlotValue(slot, key) {
+  if (slot == null) return null;
+  if (typeof slot === "string") return { kind: "text", value: slot };
+  if (slot.kind === "bytes") return { kind: "bytes", value: inputBytes(slot.value) };
+  if (slot.kind === "text") return { kind: "text", value: String(slot.value ?? "") };
+  throw inputError("INPUT_FIELD_ADAPTER", `Field ${key} must contain text or bytes`);
+}
+
+/** op 入口：CMS 文本/槽位 + 参数 → 报告。 */
 export async function cmsVerifyRun(text, p = {}) {
-    if (p && p.contentEnc != null && String(p.contentEnc).toLowerCase() !== "text") {
-      throw new Error("contentEnc 该参数已废弃，请改用输入视图");
+  if (p && p.contentEnc != null && String(p.contentEnc).toLowerCase() !== "text") {
+    throw new Error("contentEnc 该参数已废弃，请改用输入视图");
+  }
+  let cmsLoaded;
+  let contentOverride = null;
+  let hasContentSlot = false;
+  if (p && Object.prototype.hasOwnProperty.call(p, "fields") && p.fields != null) {
+    const f = p.fields;
+    if (typeof f !== "object" || Array.isArray(f)) throw inputError("INPUT_FIELD_ADAPTER", "Named fields must be a plain object");
+    for (const k of Object.keys(f)) {
+      if (k !== "cms" && k !== "content") throw inputError("INPUT_FIELD_UNKNOWN", `Unknown structured field: ${k}`);
     }
-  const { der, srcKind } = loadCmsBytesOrText(text, p);
+    if ((text != null && String(text) !== "") || rawBytesOf(p) != null) {
+      throw inputError("INPUT_CONFLICT", "Named fields cannot be combined with a primary input");
+    }
+    if (!Object.prototype.hasOwnProperty.call(f, "cms")) {
+      throw inputError("INPUT_FIELD_MISSING", "Missing own field cms");
+    }
+    const cmsSlot = cmsSlotValue(f.cms, "cms");
+    cmsLoaded = cmsSlot.kind === "bytes"
+      ? loadCmsBytesOrText("", { rawBytes: cmsSlot.value })
+      : loadCmsInput(cmsSlot.value);
+    if (Object.prototype.hasOwnProperty.call(f, "content")) {
+      hasContentSlot = true;
+      const contentSlot = cmsSlotValue(f.content, "content");
+      if (p.content != null && String(p.content) !== ""
+        && !(contentSlot.kind === "text" && contentSlot.value === String(p.content))) {
+        throw inputError("INPUT_CONFLICT", "Field content conflicts with parameter content");
+      }
+      contentOverride = contentSlot;
+    }
+  } else {
+    cmsLoaded = loadCmsBytesOrText(text, p);
+  }
+  const { der, srcKind } = cmsLoaded;
   let cms;
   try {
     cms = parseCmsDer(der);
@@ -1166,10 +1206,24 @@ export async function cmsVerifyRun(text, p = {}) {
   }
   const opts = { requireSignedAttrs: p.requireSignedAttrs !== false };
   if (!cms.attached) {
-    if (p.content == null || String(p.content) === "") {
-      throw new Error("detached CMS：缺少外部签名原文。请在参数「外部原文」中提供，或改用 attached（-nodetach）样本");
+    if (hasContentSlot && contentOverride) {
+      if (contentOverride.kind === "bytes") {
+        if (!contentOverride.value.length) {
+          throw new Error("detached CMS：缺少外部签名原文。请在「外部原文」槽位提供原文或文件，或改用 attached（-nodetach）样本");
+        }
+        opts.detachedContent = contentOverride.value;
+      } else {
+        if (contentOverride.value === "") {
+          throw new Error("detached CMS：缺少外部签名原文。请在「外部原文」槽位提供原文或文件，或改用 attached（-nodetach）样本");
+        }
+        opts.detachedContent = decodeContentParam(contentOverride.value, "text");
+      }
+    } else {
+      if (p.content == null || String(p.content) === "") {
+        throw new Error("detached CMS：缺少外部签名原文。请在参数「外部原文」中提供，或改用 attached（-nodetach）样本");
+      }
+      opts.detachedContent = decodeContentParam(p.content, "text");
     }
-    opts.detachedContent = decodeContentParam(p.content, "text");
   }
   opts.extraCerts = parseCertificateBundle(p.certs);
   const result = await verifyParsedCms(cms, opts);
@@ -1192,8 +1246,36 @@ register({
   cat: "asym",
   name: "CMS / PKCS#7 验签",
   desc: "CMS/PKCS#7 SignedData 签名验证（RFC 5652 / GM/T 0010）：DER/BER 解析，attached 内嵌内容与 detached 外部原文；多 SignerInfo 逐个验证，支持 issuerAndSerialNumber 与 subjectKeyIdentifier；校验 signedAttrs 的 contentType/messageDigest 并按 DER SET OF 重算签名；摘要 SHA-256/384/512/SM3，签名 RSA PKCS#1 v1.5、ECDSA P-256/384/521 与 SM2-with-SM3；解析签名者证书 SPKI/SKID/KeyUsage。仅本地验签，不做证书链/CRL/OCSP/时间戳/OFD 印章",
+  fieldsMode: "slots",
+  fields: [
+    {
+      key: "cms",
+      label: "CMS / PKCS#7 SignedData（PEM / DER / Hex / Base64）",
+      accepts: ["text", "bytes"],
+      fileImport: "bytes",
+      required: true,
+      allowEmpty: false,
+      rows: 6,
+      placeholder: "-----BEGIN PKCS7----- / Base64 / Hex 或拖入 .p7s/.p7m 文件",
+    },
+    {
+      key: "content",
+      label: "外部原文（detached CMS 必填；attached 可留空）",
+      accepts: ["text", "bytes"],
+      fileImport: "bytes",
+      mirrorParam: "content",
+      required: false,
+      allowEmpty: true,
+      rows: 4,
+      placeholder: "detached 时粘贴原文或拖入被签名文件；attached 时留空",
+    },
+  ],
+  inputToFields: (text, params = {}) => ({
+    cms: String(text ?? ""),
+    content: params && params.content != null ? String(params.content) : "",
+  }),
   params: [
-    { key: "content", label: "外部原文（detached CMS 必填）", type: "textarea", default: "", placeholder: "detached 时提供被签名原文；attached 时忽略" },
+    { key: "content", uiHidden: true, label: "外部原文（detached CMS 必填）", type: "textarea", default: "", placeholder: "detached 时提供被签名原文；attached 时忽略" },
     { acceptFile: "text", key: "certs", label: "补充证书（PEM，可多张）", type: "textarea", default: "", placeholder: "CMS 未内嵌证书（-nocerts）时使用" },
     { key: "requireSignedAttrs", label: "要求 signedAttrs", type: "bool", default: true },
   ],

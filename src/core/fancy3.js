@@ -411,6 +411,7 @@ function pigpenDecode(text, params) { return decodePigpen(text, params); }
 
 // ============ 键盘漂移 keyboardShift（QWERTY 三行循环移位） ============
 const KBD_ROWS = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
+const KBD_FLAT26 = "QWERTYUIOPASDFGHJKLZXCVBNM";
 const KBD_ROW_IDX = new Map();
 KBD_ROWS.forEach((row, r) => {
   for (let c = 0; c < row.length; c++) KBD_ROW_IDX.set(row[c], [r, c]);
@@ -419,9 +420,16 @@ KBD_ROWS.forEach((row, r) => {
 function keyboardShiftEncode(text, p) {
   const shift = Math.max(1, Number((p && p.shift) || 1));
   const dir = (p && p.direction) || "right";
+  const wrapMode = (p && p.wrapMode) || "perRow";
   const sign = dir === "left" ? -1 : 1;
   return [...text].map((ch) => {
     const up = ch.toUpperCase();
+    if (wrapMode === "continuous26") {
+      const i = KBD_FLAT26.indexOf(up);
+      if (i < 0) return ch;
+      const newCh = KBD_FLAT26[((i + sign * shift) % 26 + 26) % 26];
+      return ch === up ? newCh : newCh.toLowerCase();
+    }
     const idx = KBD_ROW_IDX.get(up);
     if (!idx) return ch; // 非字母原样
     const [r, c] = idx;
@@ -435,9 +443,10 @@ function keyboardShiftEncode(text, p) {
 function keyboardShiftDecode(text, p) {
   const shift = Math.max(1, Number((p && p.shift) || 1));
   const dir = (p && p.direction) || "right";
+  const wrapMode = (p && p.wrapMode) || "perRow";
  // decode 反向
   const revDir = dir === "left" ? "right" : "left";
-  return keyboardShiftEncode(text, { shift, direction: revDir });
+  return keyboardShiftEncode(text, { shift, direction: revDir, wrapMode });
 }
 
 // ============ Malbolge 识别（run 返回说明，不执行） ============
@@ -509,6 +518,12 @@ register({
       options: [
         { value: "right", label: "右移（encode 方向）" },
         { value: "left", label: "左移（encode 方向）" },
+      ],
+    },
+    { key: "wrapMode", label: "回卷方式", type: "select", control: "segmented", default: "perRow",
+      options: [
+        { value: "perRow", label: "逐行回卷 (10/9/7)" },
+        { value: "continuous26", label: "26 键连续环" },
       ],
     },
   ],

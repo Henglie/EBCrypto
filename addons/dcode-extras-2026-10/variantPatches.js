@@ -6,38 +6,9 @@
  * - Non-default segmented variant values execute pure-JS deterministic variant logic.
  */
 
-const A26 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+import { A26, randInt, shuffled } from "./lib/util.js";
+
 const VOWELS_WITH_Y = new Set(["A", "E", "I", "O", "U", "Y"]);
-
-function csprngUint32() {
-  const g = globalThis.crypto;
-  if (g && typeof g.getRandomValues === "function") {
-    const buf = new Uint32Array(1);
-    g.getRandomValues(buf);
-    return buf[0];
-  }
-  throw new Error("当前运行环境缺少 WebCrypto CSPRNG 支持");
-}
-
-function randInt(n) {
-  if (!Number.isInteger(n) || n <= 0) throw new Error("randInt 需要正整数上限");
-  const max = 0x100000000;
-  const limit = max - (max % n);
-  for (let i = 0; i < 64; i++) {
-    const v = csprngUint32();
-    if (v < limit) return v % n;
-  }
-  return csprngUint32() % n;
-}
-
-function shuffled(arr) {
-  const a = arr.slice();
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = randInt(i + 1);
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
 
 // Sattolo's algorithm produces a uniform cyclic permutation (guaranteed no fixed point).
 function derangement(arr) {
@@ -1167,26 +1138,172 @@ export const VARIANT_PATCHES = {
   },
 };
 
+// Declarative segmented-control upgrades for existing verified 2..6 option
+// variant/mode/direction/language/scheme/order select parameters across addon ops.
+// Preserves original option values, defaults, labels, and execution handlers 100%.
+export const ADDON_SEGMENTED_UPGRADES = Object.freeze({
+  "dcode-extras-2026-10/cipher-quagmire": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d1-alpha-sum": Object.freeze(["first"]),
+  "dcode-extras-2026-10/d1-ascii-controls": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d1-cadran": Object.freeze(["disk"]),
+  "dcode-extras-2026-10/d1-code-claw": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d1-cv-rank": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d1-prime-mult": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d1-rank-anchor": Object.freeze(["scheme"]),
+  "dcode-extras-2026-10/d1-wolseley": Object.freeze(["remove"]),
+  "dcode-extras-2026-10/d2-angle": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d2-atomic": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d2-baseconv": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d2-biology": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d2-constants": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d2-coords": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d2-dft": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d2-eigen": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d2-equation": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d2-fraction-periodic": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d2-graph": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d2-holecalc": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d2-integral": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d2-interpolation": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d2-listcalc": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d2-modular": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d2-plot": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d2-probability": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d2-radioactivity": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d2-random": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d2-root": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d2-schedule": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d2-series": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d2-special": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d2-triangle": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d2-zeckendorf": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d3-ami": Object.freeze(["dir"]),
+  "dcode-extras-2026-10/d3-calcspell": Object.freeze(["table", "dir"]),
+  "dcode-extras-2026-10/d3-chartype": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d3-chess": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d3-constants": Object.freeze(["constant"]),
+  "dcode-extras-2026-10/d3-countdown": Object.freeze(["frac"]),
+  "dcode-extras-2026-10/d3-date": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d3-fakeid": Object.freeze(["mode", "lang"]),
+  "dcode-extras-2026-10/d3-holecalc": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d3-homoglyph": Object.freeze(["dir"]),
+  "dcode-extras-2026-10/d3-missingletters": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d3-palindrome-gen": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d3-readability": Object.freeze(["lang"]),
+  "dcode-extras-2026-10/d3-strings": Object.freeze(["enc"]),
+  "dcode-extras-2026-10/d3-timedilation": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d3-wordextend": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d3-wordregex": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d4-acronym": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d4-barcode1d": Object.freeze(["sym"]),
+  "dcode-extras-2026-10/d4-bitcalc": Object.freeze(["op"]),
+  "dcode-extras-2026-10/d4-boolean": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d4-combo-filter": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d4-comma-sep": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d4-count-substr": Object.freeze(["overlap"]),
+  "dcode-extras-2026-10/d4-letter-extract": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d4-mirror-text": Object.freeze(["glyphs"]),
+  "dcode-extras-2026-10/d4-palindrome-gen": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d4-reverse-text": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d4-round": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d4-route-path": Object.freeze(["path"]),
+  "dcode-extras-2026-10/d4-sort-letters": Object.freeze(["order", "uniq", "case"]),
+  "dcode-extras-2026-10/d4-sort-list": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d4-strip-spaces": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d4-text-split": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d4-uci": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d4-uuid": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/d4-zalgo": Object.freeze(["level"]),
+  "dcode-extras-2026-10/e1-cesar-progressif": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/e1-geo-calc": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/e2-cmatconj": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/e2-graphalgo": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/e2-negafib": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/e2-quaternion": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/e2-shapes": Object.freeze(["dim"]),
+  "dcode-extras-2026-10/e3-crossword": Object.freeze(["reuse"]),
+  "dcode-extras-2026-10/e3-fillapix": Object.freeze(["center"]),
+  "dcode-extras-2026-10/e3-minesweeper": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/e4-crypt": Object.freeze(["algo"]),
+  "dcode-extras-2026-10/game-bullscows": Object.freeze(["uniq"]),
+  "dcode-extras-2026-10/game-latin": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/game-lexicon": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/lex-anagram": Object.freeze(["lang"]),
+  "dcode-extras-2026-10/lex-isogram": Object.freeze(["lang"]),
+  "dcode-extras-2026-10/lex-ladder": Object.freeze(["lang"]),
+  "dcode-extras-2026-10/lex-longest": Object.freeze(["lang"]),
+  "dcode-extras-2026-10/lex-pendu": Object.freeze(["lang"]),
+  "dcode-extras-2026-10/lex-scrabble": Object.freeze(["lang"]),
+  "dcode-extras-2026-10/lex-search": Object.freeze(["mode", "lang"]),
+  "dcode-extras-2026-10/lex-wordle": Object.freeze(["lang"]),
+  "dcode-extras-2026-10/math-matrix": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/math-negabase": Object.freeze(["dir"]),
+  "dcode-extras-2026-10/math-wordvalue": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/txt-acrostic": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/txt-blocks": Object.freeze(["dir"]),
+  "dcode-extras-2026-10/txt-case": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/txt-despace": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/txt-duplicates": Object.freeze(["uniq"]),
+  "dcode-extras-2026-10/txt-extract": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/txt-javanais": Object.freeze(["dir"]),
+  "dcode-extras-2026-10/txt-joindelim": Object.freeze(["dir"]),
+  "dcode-extras-2026-10/txt-mixletters": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/txt-piglatin": Object.freeze(["dir"]),
+  "dcode-extras-2026-10/txt-setops": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/txt-sortchars": Object.freeze(["ci"]),
+  "dcode-extras-2026-10/txt-sortlist": Object.freeze(["mode", "desc", "dedup"]),
+  "dcode-extras-2026-10/txt-typoglycemia": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/txt-typos": Object.freeze(["layout"]),
+  "dcode-extras-2026-10/txt-vowelcons": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/txt-wordpyramid": Object.freeze(["mode"]),
+  "dcode-extras-2026-10/txt-wordwrap": Object.freeze(["hard"]),
+  "dcode-extras-2026-10/txt-zeropad": Object.freeze(["dir"]),
+});
+
+function applySegmentedUpgrades(op) {
+  if (!op || !op.id || !Array.isArray(op.params) || !op.params.length) return op;
+  const keys = Object.prototype.hasOwnProperty.call(ADDON_SEGMENTED_UPGRADES, op.id)
+    ? ADDON_SEGMENTED_UPGRADES[op.id]
+    : null;
+  if (!keys || !keys.length) return op;
+  const keySet = new Set(keys);
+  let changed = false;
+  const nextParams = op.params.map((d) => {
+    if (!d || !keySet.has(d.key)) return d;
+    if (d.type !== "select" || !Array.isArray(d.options)) return d;
+    if (d.options.length < 2 || d.options.length > 6 || d.control === "segmented") return d;
+    changed = true;
+    const desc = Object.getOwnPropertyDescriptors(d);
+    desc.control = { value: "segmented", writable: true, enumerable: true, configurable: true };
+    return Object.defineProperties({}, desc);
+  });
+  return changed ? { ...op, params: nextParams } : op;
+}
+
 export function applyVariantPatch(op) {
   if (!op || !op.id) return op;
+  let current = op;
   const patch = VARIANT_PATCHES[op.id];
-  if (!patch) return op;
-  const patchKeys = new Set(patch.params.map((d) => d.key));
-  const mergedParams = [
-    ...(Array.isArray(op.params) ? op.params.filter((d) => !patchKeys.has(d.key)) : []),
-    ...patch.params.map((d) => ({ ...d, options: d.options ? d.options.map((o) => ({ ...o })) : undefined })),
-  ];
-  const next = { ...op, params: mergedParams };
-  if (patch.wrapRun && typeof op.run === "function") {
-    next.run = patch.wrapRun(op.run);
+  if (patch) {
+    const patchKeys = new Set(patch.params.map((d) => d.key));
+    const mergedParams = [
+      ...(Array.isArray(current.params) ? current.params.filter((d) => !patchKeys.has(d.key)) : []),
+      ...patch.params.map((d) => ({ ...d, options: d.options ? d.options.map((o) => ({ ...o })) : undefined })),
+    ];
+    const next = { ...current, params: mergedParams };
+    if (patch.wrapRun && typeof current.run === "function") {
+      next.run = patch.wrapRun(current.run);
+    }
+    if (patch.wrapEncode && typeof current.encode === "function") {
+      next.encode = patch.wrapEncode(current.encode);
+    }
+    if (patch.wrapDecode && typeof current.decode === "function") {
+      next.decode = patch.wrapDecode(current.decode);
+    }
+    current = next;
   }
-  if (patch.wrapEncode && typeof op.encode === "function") {
-    next.encode = patch.wrapEncode(op.encode);
-  }
-  if (patch.wrapDecode && typeof op.decode === "function") {
-    next.decode = patch.wrapDecode(op.decode);
-  }
-  return next;
+  return applySegmentedUpgrades(current);
 }
 
 export const VARIANT_PATCHED_IDS = Object.keys(VARIANT_PATCHES);
+export const ADDON_SEGMENTED_UPGRADE_IDS = Object.keys(ADDON_SEGMENTED_UPGRADES);

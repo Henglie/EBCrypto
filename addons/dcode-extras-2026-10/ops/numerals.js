@@ -235,7 +235,9 @@ export const sevenSegOps = {
     return rows.map((r) => r.trimEnd()).join("\n");
   },
   decode(text) {
-    const lines = String(text).replace(/\r/g, "").split("\n").filter((l) => l.trim() !== "");
+    const lines = String(text).replace(/\r/g, "").split("\n");
+    while (lines.length > 3 && lines[lines.length - 1].trim() === "") lines.pop();
+    while (lines.length > 3 && lines[0].trim() === "") lines.shift();
     if (lines.length !== 3) throw new Error("需要恰好 3 行七段字形");
     const rows = lines.map((l) => l.replace(/\s+$/, "").padEnd(Math.max(...lines.map((x) => x.replace(/\s+$/, "").length)), " "));
     const w = rows[0].length;

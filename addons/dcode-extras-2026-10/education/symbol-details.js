@@ -31,13 +31,13 @@ export default {
  'sym-kaktovik-uni':card([
   'Kaktovik 数字是1994年阿拉斯加 Kaktovik 学生为 Iñupiaq 二十进制计数设计的数字系统；它不是古代遗留的字形。本入口将非负整数转换为正式 Unicode 数字。',
   '先把整数展开为二十进制，再将每位0..19映射到 `U+1D2C0..U+1D2D3`。字形内部以五为组，整体仍按20的位权。Unicode 15.0 收录该区块。原站还解释小数位置，本地只支持整数，不能把小数说明当作已实现功能。',
-  '无参数。编码输入0..10^15的整数。解码输入Kaktovik字形，空白会被忽略；纯十进制文本兼容原样返回。\n\n```text\n123 = 6×20+3\n123 → 𝋆𝋃\n𝋃𝋁𝋎 → 1234\n```',
-  '显示需要支持该 Unicode 区块的字体；原站数字图可用于人工辨形。解码没有同样的10^15上限，不代表编码也能接受该范围外的值。官方字符表：https://www.unicode.org/charts/PDF/U1D2C0.pdf 。',
+  '无参数。编码输入 $0..10^{15}$ 的整数。解码输入 Kaktovik 字形，空白会被忽略；纯十进制文本兼容原样返回。\n\n```text\n123 = 6×20+3\n123 → 𝋆𝋃\n𝋃𝋁𝋎 → 1234\n```',
+  '显示需要支持该 Unicode 区块的字体；原站数字图可用于人工辨形。解码没有同样的 $10^{15}$ 上限，不代表编码也能接受该范围外的值。官方字符表：https://www.unicode.org/charts/PDF/U1D2C0.pdf 。',
  ],[
   'Kaktovik numerals were devised by students in Kaktovik, Alaska, in 1994 for Iñupiaq base-20 counting. The shapes are modern inventions. This entry converts nonnegative integers to the official Unicode digits.',
   'Expand the value in base 20 and map digits 0..19 to U+1D2C0..U+1D2D3. Groups of five structure each glyph, while positional place values are powers of 20. Unicode 15.0 added the block. The source explains fractional positions too; this implementation handles integers only.',
-  'No parameters. Encode integers from 0 to 10^15. Decode Kaktovik glyphs with whitespace ignored; a decimal-only string is returned unchanged for compatibility.\n\n```text\n123 = 6×20+3\n123 → 𝋆𝋃\n𝋃𝋁𝋎 → 1234\n```',
-  'Rendering requires a font for the Unicode block; source images provide a visual reference. Decoding does not impose the same 10^15 bound, so its accepted range must not be inferred for encoding. Official chart: https://www.unicode.org/charts/PDF/U1D2C0.pdf .',
+  'No parameters. Encode integers from $0$ to $10^{15}$. Decode Kaktovik glyphs with whitespace ignored; a decimal-only string is returned unchanged for compatibility.\n\n```text\n123 = 6×20+3\n123 → 𝋆𝋃\n𝋃𝋁𝋎 → 1234\n```',
+  'Rendering requires a font for the Unicode block; source images provide a visual reference. Decoding does not impose the same $10^{15}$ bound, so its accepted range must not be inferred for encoding. Official chart: https://www.unicode.org/charts/PDF/U1D2C0.pdf .',
  ],[ex('123','𝋆𝋃'),ex('𝋃𝋁𝋎','1234',{},'decode')],['Kaktovik numerals','Iñupiaq numerals','Inupiaq numbers','Kaktovik Unicode','base-20 numerals','vigesimal digits','卡克托维克数字','因纽皮雅特数字','二十进制数字','Kaktovik字形','U+1D2C0','Unicode 15 numeral block'],source('kaktovik-numerals'),[String.raw`N=\sum_{i=0}^{k-1}d_i20^i,\qquad 0\le d_i<20`]),
  'sym-braille-gs8':card([
   'GS8（Gardner–Salinas 8-dot）为科学和计算机文本扩展了八点盲文。当前旧版入口只是带数字前缀的兼容编码，不能称为完整、正确的GS8标准实现；请结合原站标准字母图识别差异。',

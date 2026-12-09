@@ -22,7 +22,9 @@ import sys
 import os
 import json
 import base64
+import ctypes
 import hmac
+import signal
 import subprocess
 import tempfile
 import shutil
@@ -341,18 +343,16 @@ def _probe_executable(path, timeout=TOOL_PROBE_TIMEOUT, args=None, expect=None):
     if key in _TOOL_PROBE_CACHE:
         return _TOOL_PROBE_CACHE[key]
     try:
-        p = subprocess.run(
+        code, stdout_raw, stderr_raw, _out_t, _err_t = _run_capture(
             [path] + list(args),
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE if expect else subprocess.DEVNULL,
-            stderr=subprocess.PIPE if expect else subprocess.DEVNULL,
-            timeout=timeout, shell=False,
+            timeout=timeout,
+            limit=65536,
         )
-        if p.returncode != 0:
-            res = (False, "broken:exit=%s" % p.returncode)
+        if code != 0:
+            res = (False, "broken:exit=%s" % code)
         elif expect:
-            text = (p.stdout or b"").decode("utf-8", "replace") + \
-                   (p.stderr or b"").decode("utf-8", "replace")
+            text = (stdout_raw or b"").decode("utf-8", "replace") + \
+                   (stderr_raw or b"").decode("utf-8", "replace")
             res = ((True, "ok") if expect.lower() in text.lower()
                    else (False, "broken:unexpected-output"))
         else:
@@ -511,22 +511,141 @@ def _drain_limited(stream, limit, sink, state):
             pass
 
 
+def _assign_kill_job(proc):
+    """Windows: attach child process to an anonymous KILL_ON_JOB_CLOSE job object."""
+    if os.name != "nt":
+        return None
+    try:
+        from ctypes import wintypes as w
+
+        class _Basic(ctypes.Structure):
+            _fields_ = [
+                ("ProcessTime", ctypes.c_int64),
+                ("JobTime", ctypes.c_int64),
+                ("Flags", w.DWORD),
+                ("MinWS", ctypes.c_size_t),
+                ("MaxWS", ctypes.c_size_t),
+                ("Active", w.DWORD),
+                ("Affinity", ctypes.c_size_t),
+                ("Priority", w.DWORD),
+                ("Scheduling", w.DWORD),
+            ]
+
+        class _IO(ctypes.Structure):
+            _fields_ = [(n, ctypes.c_uint64) for n in (
+                "ReadOps", "WriteOps", "OtherOps", "ReadBytes", "WriteBytes", "OtherBytes"
+            )]
+
+        class _Extended(ctypes.Structure):
+            _fields_ = [
+                ("Basic", _Basic),
+                ("IO", _IO),
+                ("ProcessMemory", ctypes.c_size_t),
+                ("JobMemory", ctypes.c_size_t),
+                ("PeakProcess", ctypes.c_size_t),
+                ("PeakJob", ctypes.c_size_t),
+            ]
+
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.CreateJobObjectW.restype = w.HANDLE
+        k.CreateJobObjectW.argtypes = [ctypes.c_void_p, w.LPCWSTR]
+        k.SetInformationJobObject.argtypes = [w.HANDLE, ctypes.c_int, ctypes.c_void_p, w.DWORD]
+        k.AssignProcessToJobObject.argtypes = [w.HANDLE, w.HANDLE]
+        k.TerminateJobObject.argtypes = [w.HANDLE, w.UINT]
+        k.CloseHandle.argtypes = [w.HANDLE]
+
+        handle = k.CreateJobObjectW(None, None)
+        if not handle:
+            return None
+        info = _Extended()
+        info.Basic.Flags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        if (not k.SetInformationJobObject(handle, 9, ctypes.byref(info), ctypes.sizeof(info))
+                or not k.AssignProcessToJobObject(handle, int(proc._handle))):
+            k.CloseHandle(handle)
+            return None
+        return (k, handle)
+    except Exception:
+        return None
+
+
+def _terminate_process_tree(proc, job=None):
+    """Terminate the child process and its entire descendant tree."""
+    if os.name == "nt":
+        terminated_by_job = False
+        if job is not None:
+            k, handle = job
+            try:
+                if k.TerminateJobObject(handle, 1):
+                    terminated_by_job = True
+            except Exception:
+                pass
+        if not terminated_by_job:
+            try:
+                taskkill = os.path.join(
+                    os.environ.get("SystemRoot", r"C:\Windows"),
+                    "System32",
+                    "taskkill.exe",
+                )
+                subprocess.run(
+                    [taskkill, "/PID", str(proc.pid), "/T", "/F"],
+                    shell=False,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                    timeout=3,
+                )
+            except (OSError, subprocess.SubprocessError):
+                pass
+        try:
+            if proc.poll() is None:
+                proc.kill()
+        except OSError:
+            pass
+    else:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        except OSError:
+            try:
+                proc.kill()
+            except OSError:
+                pass
+
+
+def _close_kill_job(job):
+    if job is not None:
+        k, handle = job
+        try:
+            k.CloseHandle(handle)
+        except Exception:
+            pass
+
+
 def _run_capture(cmd, input_bytes=None, timeout=None, cwd=None, env=None,
                  limit=MAX_TOOL_OUTPUT):
     """subprocess 参数数组 + shell=False；stdout/stderr 边读边截，内存占用不随输出膨胀。
 
     返回 (exitCode, stdout_bytes, stderr_bytes, stdout_truncated, stderr_truncated)。
-    超时抛 subprocess.TimeoutExpired（先 kill 子进程，避免残留）。"""
-    proc = subprocess.Popen(
-        cmd,
-        stdin=subprocess.PIPE if input_bytes is not None else subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        cwd=cwd,
-        env=env,
-        shell=False,
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-    )
+    超时抛 subprocess.TimeoutExpired（先终止整棵进程树，避免子/孙进程残留与管道卡顿）。"""
+    popen_kwargs = {
+        "stdin": subprocess.PIPE if input_bytes is not None else subprocess.DEVNULL,
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.PIPE,
+        "cwd": cwd,
+        "env": env,
+        "shell": False,
+    }
+    if os.name == "nt":
+        popen_kwargs["creationflags"] = (
+            getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        )
+    else:
+        popen_kwargs["start_new_session"] = True
+    proc = subprocess.Popen(cmd, **popen_kwargs)
+    job = _assign_kill_job(proc)
     out, err = bytearray(), bytearray()
     out_trunc, err_trunc = [False], [False]
     readers = [
@@ -552,16 +671,32 @@ def _run_capture(cmd, input_bytes=None, timeout=None, cwd=None, env=None,
         code = proc.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
         timed_out = True
-        proc.kill()
+        _terminate_process_tree(proc, job)
         try:
-            proc.wait(timeout=5)
+            proc.wait(timeout=2)
         except subprocess.TimeoutExpired:
             pass
+    except BaseException:
+        _terminate_process_tree(proc, job)
+        raise
     finally:
+        _close_kill_job(job)
+        if timed_out and proc.stdin is not None:
+            try:
+                proc.stdin.close()
+            except (OSError, ValueError):
+                pass
+        join_limit = 0.5 if timed_out else 5.0
         if writer is not None:
-            writer.join(timeout=2)
+            writer.join(timeout=0.5 if timed_out else 2.0)
         for thread in readers:
-            thread.join(timeout=5)
+            thread.join(timeout=join_limit)
+        for stream, thread in ((proc.stdout, readers[0]), (proc.stderr, readers[1])):
+            if stream is not None and not thread.is_alive():
+                try:
+                    stream.close()
+                except (OSError, ValueError):
+                    pass
     if timed_out:
         raise subprocess.TimeoutExpired(cmd, timeout)
     return code, bytes(out), bytes(err), out_trunc[0], err_trunc[0]
@@ -964,6 +1099,21 @@ def _valid_loopback_origin(raw_origin):
     return True
 
 
+def _reject_surrogates(value):
+    if isinstance(value, str):
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise ValueError("lone UTF-16 surrogate in JSON string") from exc
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            _reject_surrogates(k)
+            _reject_surrogates(v)
+    elif isinstance(value, list):
+        for item in value:
+            _reject_surrogates(item)
+
+
 def _strict_json_loads(raw_bytes, allow_empty=False):
     text = raw_bytes.decode("utf-8")
     if not text.strip():
@@ -974,17 +1124,22 @@ def _strict_json_loads(raw_bytes, allow_empty=False):
     def _no_dup_pairs(items):
         out = {}
         for k, v in items:
+            _reject_surrogates(k)
             if k in out:
-                raise ValueError("duplicate JSON key: %s" % k)
+                raise ValueError("duplicate JSON key: %r" % (k,))
             out[k] = v
         return out
 
     def _reject_constant(token):
         raise ValueError("non-finite JSON constant: %s" % token)
 
-    obj = json.loads(text, object_pairs_hook=_no_dup_pairs, parse_constant=_reject_constant)
+    try:
+        obj = json.loads(text, object_pairs_hook=_no_dup_pairs, parse_constant=_reject_constant)
+    except RecursionError as exc:
+        raise ValueError("JSON nesting too deep") from exc
     if not isinstance(obj, dict):
         raise ValueError("JSON object required")
+    _reject_surrogates(obj)
     return obj
 
 
@@ -1141,13 +1296,18 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if code >= 400:
             self.close_connection = True
             self._drain_small_body()
-        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        try:
+            body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        except UnicodeEncodeError:
+            body = json.dumps(obj, ensure_ascii=True).encode("ascii")
+        is_head = getattr(self, "command", "") == "HEAD"
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Length", "0" if is_head else str(len(body)))
         self._cors(emit_origin=cors)
         self.end_headers()
-        self.wfile.write(body)
+        if not is_head:
+            self.wfile.write(body)
 
     def _read_json_body(self):
         """读取并严格解析 JSON 请求体。先校验 Content-Length 与软/硬上限，再读字节。"""
@@ -1411,7 +1571,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 "outputLimit": output_limit,
             })
         except subprocess.TimeoutExpired:
-            self._send_json(504, {"ok": False, "error": "执行超时（%ds）" % tool_timeout})
+            self._send_json(504, {"ok": False, "error": "执行超时（%s）" % _fmt_seconds(tool_timeout)})
         except Exception as e:
             self._send_json(500, {"ok": False, "error": "执行异常: %s" % e})
         finally:

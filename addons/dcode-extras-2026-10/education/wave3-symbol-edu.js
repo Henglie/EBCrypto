@@ -166,9 +166,9 @@ export default {
   },
   "e1-webdings": {
     "zh": {
-      "what": "Webdings 是微软 1997 年由 Vincent Connare 等人为 Windows 与 Internet Explorer 4 推出的图形符号字体，将 ASCII 与 Latin-1 字符槽位映射为象形图标；部分字形后被 Unicode 7.0 收录，但并非 100% 跨平台一一对应。",
-      "principle": "该字体本身只是字形映射表，不改变底层字符编码；现代 Unicode 逐步收录了对应的象形符号（如建筑起重机、奖杯、太阳镜等）。本入口依据 Webdings 与 Unicode 的对照表在 ASCII 32–126 / Latin-1 128–255 字符与对应 Unicode 象形符号间双向转换。",
-      "usage": "无参数。编码将 ASCII/Latin-1 文本转为 Webdings Unicode 符号；解码或点击原图字体键盘还原原始字符。编码遇 127 或超出 Latin-1 范围将报错。",
+      "what": "**Webdings** 是微软 1997 年由 Vincent Connare 等人为 Windows 与 Internet Explorer 4 推出的图形符号字体，将 `ASCII` 与 `Latin-1` 字符槽位映射为象形图标；部分字形后被 `Unicode 7.0` 收录，但并非 100% 跨平台一一对应。",
+      "principle": "该字体本质上是一张确定性字形替换表 $f: c \\mapsto u$，不改变底层字符编码；现代 Unicode 逐步收录了对应的象形符号（如建筑起重机、奖杯、太阳镜等）。本入口依据 Webdings–Unicode 对照表在码点范围 $c \\in [32, 126] \\cup [128, 255]$（`ASCII 32–126` 与 `Latin-1 128–255`）与对应 Unicode 象形符号间执行双向转换。",
+      "usage": "无参数，支持双向 `encode`/`decode`：\n\n- **`encode`**：将 `ASCII`/`Latin-1` 文本转为 Webdings Unicode 符号；遇到控制字符 `127` 或超出 `Latin-1` 范围会显式报错。\n- **`decode`**：粘贴 Webdings Unicode 符号或点击原图符号键盘还原原始字符。\n\n```text\nABC -> 🏗🏘🏙\n```",
       "examples": [
         {
           "in": "ABC",
@@ -189,8 +189,13 @@ export default {
           }
         }
       ],
-      "formulas": [],
-      "tips": ["Webdings 与 Wingdings 属于不同符号字体，码表互不通用；2001 年流传的「NYC 在字体中呈眼-心-城市」属于 Webdings 梗而非 Wingdings。","原站明确提示 Unicode 象形符号与 Webdings 原字体并非 100% 兼容，部分字符在不同系统字体下可能回退为方框或彩色 emoji 变体。","来源：[dCode Webdings 字体对照](https://www.dcode.fr/police-webdings)。"],
+      "formulas": [
+        {
+          "tex": "f(c) = \\mathrm{Webdings}[c], \\qquad c \\in [32, 126] \\cup [128, 255]",
+          "caption": "ASCII 与 Latin-1 码位到 Webdings Unicode 象形符号的查表映射"
+        }
+      ],
+      "tips": ["`Webdings` 与 `Wingdings` 属于不同符号字体，码表互不通用；2001 年流传的「`NYC` 在字体中呈眼-心-城市」属于 Webdings 梗而非 Wingdings。","原站明确提示 Unicode 象形符号与 Webdings 原字体并非 100% 兼容，部分字符在不同系统字体下可能回退为方框或彩色 emoji 变体。","来源：[dCode Webdings 字体对照](https://www.dcode.fr/police-webdings)。"],
       "aka": [
         "Webdings",
         "Webdings 字体",
@@ -201,8 +206,8 @@ export default {
     },
     "en": {
       "what": "Webdings is a decorative dingbat font introduced by Microsoft in 1997 for Windows and Internet Explorer 4 (designed by Vincent Connare et al.), mapping ASCII and Latin-1 slots to pictograms—later only partially standardized in Unicode 7.0.",
-      "principle": "As a font substitution, Webdings alters displayed glyphs rather than text semantics; many of its pictograms were later standardized in Unicode. This codec maps ASCII 32–126 and Latin-1 128–255 characters to and from their corresponding Webdings Unicode symbols.",
-      "usage": "No parameters. Encode ASCII/Latin-1 text to Webdings Unicode symbols, or decode symbols (including via the original Webdings glyph keyboard) back to characters.",
+      "principle": "As a deterministic font-level substitution $f: c \\mapsto u$, Webdings alters displayed glyphs rather than text semantics; many pictograms were later standardized in `Unicode 7.0`. This codec maps code points $c \\in [32, 126] \\cup [128, 255]$ (`ASCII 32–126` and `Latin-1 128–255`) to and from their corresponding Webdings Unicode symbols.",
+      "usage": "No parameters (`encode`/`decode`):\n\n- **`encode`**: converts `ASCII`/`Latin-1` text to Webdings Unicode symbols (code point `127` or values above `255` raise an error).\n- **`decode`**: paste Webdings symbols or use the original Webdings glyph keyboard to restore text.\n\n```text\nABC -> 🏗🏘🏙\n```",
       "examples": [
         {
           "in": "ABC",
@@ -223,7 +228,12 @@ export default {
           }
         }
       ],
-      "formulas": [],
+      "formulas": [
+        {
+          "tex": "f(c) = \\mathrm{Webdings}[c], \\qquad c \\in [32, 126] \\cup [128, 255]",
+          "caption": "Lookup mapping from ASCII/Latin-1 code points to Webdings Unicode pictograms"
+        }
+      ],
       "tips": ["Webdings and Wingdings use completely distinct tables; the 2001 `\"NYC\"` eye-heart-city trick comes from Webdings, not Wingdings.","Unicode pictograms are not 100% identical to original Webdings font glyphs across all operating systems and fonts.","Source: [dCode Webdings](https://www.dcode.fr/police-webdings)."],
       "aka": [
         "Webdings",

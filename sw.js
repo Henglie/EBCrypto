@@ -1,4 +1,4 @@
-// BUILD-STAMP: bae02a5172e099f2
+// BUILD-STAMP: 62a17a390a72555d
 importScripts("./sw-assets.js", "./sw-packs.js");
 
 // The asset generator synchronizes BUILD-STAMP with the resource revision.
@@ -399,6 +399,8 @@ self.addEventListener("fetch", (event) => {
   const siteRel = url.pathname.startsWith(SCOPE_DIR + "/") ? url.pathname.slice(SCOPE_DIR.length) : url.pathname;
   // The standalone utility never enters the app's navigation fallback or asset caches.
   if (siteRel === "/public/license-verifier" || siteRel.startsWith("/public/license-verifier/")) return;
+  // Offline manual files (~8 MiB each) bypass navigation fallback and precache to avoid overwriting ./index.html.
+  if (siteRel === "/manual" || siteRel.startsWith("/manual/")) return;
 
   if (request.mode === "navigate") {
     const shellFallback = siteRel === "/minimal.html" ? "./minimal.html" : "./index.html";

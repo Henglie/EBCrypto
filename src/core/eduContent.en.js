@@ -385,6 +385,15 @@ import EDU_EN_GAP_ASYM from './edu-en/edu-en-gap-asym.en.js';
 import EDU_EN_GAP_MISC from './edu-en/edu-en-gap-misc.en.js';
 import EDU_PQC_WAVE3_EN from './edu-en/edu-pqc-wave3.en.js';
 import EDU_PQC_CODEBASED_EN from './edu-en/edu-pqc-codebased.en.js';
+import EDU_CTF_ENCODINGS_EXT_EN from './edu-en/edu-ctf-encodings-ext.en.js';
+import EDU_PQC_READINESS_EN from './edu-en/edu-pqc-readiness.en.js';
+import EDU_PQC_PROTOCOL_RFCS_EN from './edu-en/edu-pqc-protocol-rfcs.en.js';
+import EDU_QUANTUM_RESOURCE_EN from './edu-en/edu-quantum-resource.en.js';
+import EDU_HNP_BKZ_EN from './edu-en/edu-hnp-bkz.en.js';
+import EDU_MAYO_FNDSA_EN from './edu-en/edu-mayo-fndsa.en.js';
+import EDU_SCA_SUITE_EN from './edu-en/edu-sca-suite.en.js';
+import EDU_ECC_ATTACKS_EXT_EN from './edu-en/edu-ecc-attacks-ext.en.js';
+import EDU_RSA_ADVANCED_EN from './edu-en/edu-rsa-advanced.en.js';
 Object.assign(
   EDU_EN,
   EDU_HAND_CIPHERS_EN,
@@ -400,6 +409,27 @@ Object.assign(
   EDU_EN_GAP_MISC,
   EDU_PQC_WAVE3_EN,
   EDU_PQC_CODEBASED_EN,
+  EDU_CTF_ENCODINGS_EXT_EN,
+  EDU_PQC_READINESS_EN,
+  EDU_PQC_PROTOCOL_RFCS_EN,
+  EDU_QUANTUM_RESOURCE_EN,
+  EDU_HNP_BKZ_EN,
+  EDU_MAYO_FNDSA_EN,
+  EDU_SCA_SUITE_EN,
+  EDU_ECC_ATTACKS_EXT_EN,
+  EDU_RSA_ADVANCED_EN,
 );
+import EDU_EN_MD_LATEX_UPGRADE from './edu-en/edu-en-md-latex-upgrade.en.js';
+for (const [id, patch] of Object.entries(EDU_EN_MD_LATEX_UPGRADE)) {
+  if (EDU_EN[id]) EDU_EN[id] = { ...EDU_EN[id], ...patch };
+}
+import EDU_DCODE_MAIN_AUDIT_EN from './edu-en/edu-dcode-main-audit.en.js';
+for (const [id, patch] of Object.entries(EDU_DCODE_MAIN_AUDIT_EN)) {
+  if (EDU_EN[id]) EDU_EN[id] = { ...EDU_EN[id], ...patch };
+}
+import EDU_LOVELY_PNG_EN from './edu-en/edu-lovely-png.en.js';
+import EDU_JPHS_EN from './edu-en/edu-jphs.en.js';
+import EDU_OURSECRET_EN from './edu-en/edu-oursecret.en.js';
+Object.assign(EDU_EN, EDU_LOVELY_PNG_EN, EDU_JPHS_EN, EDU_OURSECRET_EN);
 registerEduEn(EDU_EN);
 export default EDU_EN;

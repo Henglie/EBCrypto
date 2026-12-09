@@ -34,6 +34,7 @@
 import { register, registerAlias } from "./registry.js";
 import { generatePrime, modPow } from "./primeGen.js";
 import { randomBytes as randBytes } from "./randSource.js"; // 统一随机源（默认档 system 逐字节零回归）
+import { namedTextFields, namedOperand } from "./namedTextFields.js";
 
 // ============================================================
 // 大整数工具
@@ -263,15 +264,32 @@ register({
   family: "paillier",
   familyLabel: "homAdd",
   name: "Paillier 同态加",
-  desc: "Paillier 加法同态性质：E(m1)·E(m2) mod n² = E(m1+m2)。输入两个密文（逗号/空白分隔），输出可直接用「解密」档解出的和密文。CTF 高频：已知 n 时无需私钥即可对密文做加法篡改",
+  desc: "Paillier 加法同态性质：E(m1)·E(m2) mod n² = E(m1+m2)。分别填入两个密文 c1 / c2（或兼容旧逗号/空白分隔输入），输出可直接用「解密」档解出的和密文。CTF 高频：已知 n 时无需私钥即可对密文做加法篡改",
+  fieldsMode: "slots",
+  fields: [
+    namedOperand("c1", "密文 c₁ = E(m₁)", { placeholder: "十进制或 0x hex 密文 c1", rows: 3 }),
+    namedOperand("c2", "密文 c₂ = E(m₂)", { placeholder: "十进制或 0x hex 密文 c2", rows: 3 }),
+  ],
+  inputToFields: (text) => {
+    const parts = String(text ?? "").split(/[,\s]+/).filter(Boolean);
+    return { c1: parts[0] || "", c2: parts[1] || "" };
+  },
   params: [
     { key: "n", label: "公钥 n", type: "text", default: "", placeholder: "十进制 / 0x hex" },
   ],
-  run: (text, p) => {
+  run: (text, p = {}) => {
     const n = parseBig(p.n, "n");
-    const parts = String(text).split(/[,\s]+/).filter(Boolean);
-    if (parts.length !== 2) throw new Error("同态加需要两个密文（逗号分隔）");
-    const c1 = parseBig(parts[0], "c1"), c2 = parseBig(parts[1], "c2");
+    const operands = namedTextFields(text, p, ["c1", "c2"]);
+    let c1, c2;
+    if (operands) {
+      c1 = parseBig(operands.c1, "c1");
+      c2 = parseBig(operands.c2, "c2");
+    } else {
+      const parts = String(text).split(/[,\s]+/).filter(Boolean);
+      if (parts.length !== 2) throw new Error("同态加需要两个密文（逗号分隔）");
+      c1 = parseBig(parts[0], "c1");
+      c2 = parseBig(parts[1], "c2");
+    }
     const c = mod(c1 * c2, n * n);
     return [
       "=== Paillier 同态加 ===",

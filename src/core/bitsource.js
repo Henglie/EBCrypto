@@ -169,18 +169,150 @@ export function bytesToBits(bytes, bitOrder = "msb") {
 }
 
 // ============================================================
-// 主入口：源 + 声明 → 字节流
+// 主入口：源 + 声明 → 字节流（预分配 Uint8Array 平铺循环，零生成器开销）
 // ============================================================
 export function extractBytes(src, plan) {
   const q = validatePlan(src, plan);
-  const r = bitsToBytes(bitIterator(src, plan), q.bitOrder, q.limit);
+  const { width, height, channels, samples } = src;
+  const total = width * height;
   const perUnit = q.select.length;
-  const units = Math.min(src.width * src.height, Math.ceil(r.bitsUsed / perUnit));
+  const chArr = new Int32Array(perUnit);
+  const plArr = new Int32Array(perUnit);
+  let activeSel = 0;
+  for (let k = 0; k < perUnit; k++) {
+    const s = q.select[k];
+    const ch = s.channel == null ? 0 : s.channel;
+    if (ch >= channels) continue;
+    chArr[activeSel] = ch;
+    plArr[activeSel] = s.plane == null ? 0 : s.plane;
+    activeSel++;
+  }
+  const maxPossibleBytes = Math.floor((total * activeSel) / 8);
+  const maxBytes = q.limit == null ? maxPossibleBytes : Math.min(q.limit, maxPossibleBytes);
+  const out = new Uint8Array(maxBytes);
+  let oi = 0;
+
+  if (maxBytes > 0) {
+    let acc = 0;
+    let n = 0;
+    const msb = q.bitOrder === "msb";
+    if (q.scan === "col") {
+      const rowStride = width * channels;
+      if (msb) {
+        if (activeSel === 1) {
+          const ch0 = chArr[0], pl0 = plArr[0];
+          colMsb1: for (let x = 0; x < width; x++) {
+            let base = x * channels + ch0;
+            for (let y = 0; y < height; y++) {
+              acc = ((acc << 1) | ((samples[base] >> pl0) & 1)) & 0xff;
+              base += rowStride;
+              if (++n === 8) {
+                out[oi++] = acc; acc = 0; n = 0;
+                if (oi >= maxBytes) break colMsb1;
+              }
+            }
+          }
+        } else {
+          colMsbN: for (let x = 0; x < width; x++) {
+            let base = x * channels;
+            for (let y = 0; y < height; y++) {
+              for (let k = 0; k < activeSel; k++) {
+                acc = ((acc << 1) | ((samples[base + chArr[k]] >> plArr[k]) & 1)) & 0xff;
+                if (++n === 8) {
+                  out[oi++] = acc; acc = 0; n = 0;
+                  if (oi >= maxBytes) break colMsbN;
+                }
+              }
+              base += rowStride;
+            }
+          }
+        }
+      } else {
+        if (activeSel === 1) {
+          const ch0 = chArr[0], pl0 = plArr[0];
+          colLsb1: for (let x = 0; x < width; x++) {
+            let base = x * channels + ch0;
+            for (let y = 0; y < height; y++) {
+              acc |= ((samples[base] >> pl0) & 1) << n;
+              base += rowStride;
+              if (++n === 8) {
+                out[oi++] = acc; acc = 0; n = 0;
+                if (oi >= maxBytes) break colLsb1;
+              }
+            }
+          }
+        } else {
+          colLsbN: for (let x = 0; x < width; x++) {
+            let base = x * channels;
+            for (let y = 0; y < height; y++) {
+              for (let k = 0; k < activeSel; k++) {
+                acc |= ((samples[base + chArr[k]] >> plArr[k]) & 1) << n;
+                if (++n === 8) {
+                  out[oi++] = acc; acc = 0; n = 0;
+                  if (oi >= maxBytes) break colLsbN;
+                }
+              }
+              base += rowStride;
+            }
+          }
+        }
+      }
+    } else {
+      const sampleEnd = total * channels;
+      if (msb) {
+        if (activeSel === 1) {
+          const ch0 = chArr[0], pl0 = plArr[0];
+          for (let base = ch0; base < sampleEnd; base += channels) {
+            acc = ((acc << 1) | ((samples[base] >> pl0) & 1)) & 0xff;
+            if (++n === 8) {
+              out[oi++] = acc; acc = 0; n = 0;
+              if (oi >= maxBytes) break;
+            }
+          }
+        } else {
+          rowMsbN: for (let base = 0; base < sampleEnd; base += channels) {
+            for (let k = 0; k < activeSel; k++) {
+              acc = ((acc << 1) | ((samples[base + chArr[k]] >> plArr[k]) & 1)) & 0xff;
+              if (++n === 8) {
+                out[oi++] = acc; acc = 0; n = 0;
+                if (oi >= maxBytes) break rowMsbN;
+              }
+            }
+          }
+        }
+      } else {
+        if (activeSel === 1) {
+          const ch0 = chArr[0], pl0 = plArr[0];
+          for (let base = ch0; base < sampleEnd; base += channels) {
+            acc |= ((samples[base] >> pl0) & 1) << n;
+            if (++n === 8) {
+              out[oi++] = acc; acc = 0; n = 0;
+              if (oi >= maxBytes) break;
+            }
+          }
+        } else {
+          rowLsbN: for (let base = 0; base < sampleEnd; base += channels) {
+            for (let k = 0; k < activeSel; k++) {
+              acc |= ((samples[base + chArr[k]] >> plArr[k]) & 1) << n;
+              if (++n === 8) {
+                out[oi++] = acc; acc = 0; n = 0;
+                if (oi >= maxBytes) break rowLsbN;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  const bytes = oi === maxBytes ? out : out.subarray(0, oi);
+  const bitsUsed = bytes.length * 8;
+  const units = Math.min(total, Math.ceil(bitsUsed / perUnit));
   return {
-    bytes: r.bytes,
-    bitsUsed: r.bitsUsed,
+    bytes,
+    bitsUsed,
     unitsUsed: units,
-    totalUnits: src.width * src.height,
+    totalUnits: total,
     note: describePlan(q),
   };
 }

@@ -1,6 +1,6 @@
 // Authored bilingual chapters and evidence-labelled notes for the offline manual.
 // Build-time {{PLACEHOLDER}} tokens are resolved against live workspace modules by tools/build_manual.mjs.
-export const revision = "2026-12-08";
+export const revision = "2026-12-09";
 
 export const chapters = {
   zh: [
@@ -15,7 +15,7 @@ export const chapters = {
 
 | 平台 | 双击入口 | 启动器内核 | 需要 Python |
 |---|---|---|---|
-| Windows | \`Start-Windows.exe\` | 单文件（PE i386，32 位） | 否 |
+| Windows | \`Start-Windows.exe\` | 单文件（PE32+ AMD64，64 位） | 否 |
 | macOS | \`Start-macOS.command\` | \`bin/launcher-macos\`（universal2） | 否 |
 | Linux | \`Start-Linux.sh\` | \`bin/launcher-linux\`（ELF64 x86-64） | 否 |
 
@@ -167,7 +167,7 @@ PWA 离线能力取决于实际已缓存资源。\`sw-assets.js\` 当前预缓�
 - **字符显示器与综合体检（\`#/inspect\`）**：除 Hex+ASCII、Unicode 逐字符、不可见字符、渲染全部与拼字 IDS 五个视角外，**第 6 标签页「综合体检 / Misc」**支持多文件队列体检、递归 ZIP 解包检查、Flag 正则扫描、字节频率统计与拼接探测。
 
 ## 3.6 其余辅助页与推荐顺序
-- **图形编码查询（\`#/codeimg\`）**：收录 \`{{CODEIMAGE_COUNT}}\` 张图形编码对照表（含 Polybius / Tap Code / ADFGX / ADFGVX 4 张自制矢量图），用于按字形缩小候选范围，最终仍需回到具体算子核对变体。
+- **图形编码查询（\`#/codeimg\`）**：收录 \`{{CODEIMAGE_COUNT}}\` 张图形编码对照表（含 \`{{SVG_IMAGE_COUNT}}\` 张自制矢量图，如 Polybius / Tap Code / ADFGX / ADFGVX / Baudot / 算筹等），用于按字形缩小候选范围，最终仍需回到具体算子核对变体。
 - **快速换算（\`#/quickconv\`）**：显式区分有符号/无符号、位宽与字节序。
 - **本机工具（\`#/tools\`）**：版本探测、命令复制与桥执行分离。
 
@@ -209,7 +209,7 @@ PWA 离线能力取决于实际已缓存资源。\`sw-assets.js\` 当前预缓�
       body: `
 ## 5.1 StegSolve：先看图，再提取
 进入 StegSolve 后先载入真实图像文件（PNG / APNG / GIF / JPEG / BMP / WebP 等）。核心能力按四条轴线组织：
-1. **42 通道与位平面变换（\`CHANNELS\`）**：包含原图、反色、A/R/G/B 各 8 个位平面、完整通道、随机色图映射与灰度位视图。这些变换用于暴露低位或同值结构，不是解密算法；随机着色不提升随机性，也不证明存在隐藏载荷。
+1. **42 通道与位平面变换（\`STEGSOLVE_TRANSFORMS\`）**：包含原图、反色、A/R/G/B 各 8 个位平面、完整通道、随机色图映射与灰度位视图。这些变换用于暴露低位或同值结构，不是解密算法；随机着色不提升随机性，也不证明存在隐藏载荷。
 2. **APNG 与 GIF 动画帧浏览**：支持解析动画 GIF 与 APNG 的逐帧合成画面，可上一帧/下一帧步进浏览、查看帧总览缩略图并导出当前帧 PNG；首帧的 42 通道总览结论不能直接外推至后续帧。
 3. **Data Extract（数据提取）与魔数雕刻**：支持按 R/G/B/A 勾选 bit0–bit7，指定行/列扫描、通道顺序与 MSB-first/LSB-first 组装；预览限于前 64 KiB，完整字节请用「保存 Bin」。提取结果内置 **常见文件魔数雕刻（Magic Carving）**，可自动定位内嵌的 ZIP、PNG、JPEG、GIF、7Z、GZIP、RAR、PDF、ELF、WAV、SQLite 等偏移并支持预览与提取。
 4. **图像合并、立体图、格式报告与批量导出**：合并支持两图 XOR/OR/AND、算术加减乘、逐通道明暗与水平/垂直交织（像素运算不同于文件字节异或）；立体图按 \`0\` 到 \`width - 1\` 像素偏移异或；格式报告解析 PNG/GIF/JPEG/BMP 结构与尾部附加数据；批量导出受 256 MiB 预算限制打包 ZIP。
@@ -273,7 +273,7 @@ Alongside the default full UI (\`index.html\`), the distribution ships a **Minim
 
 | Platform | Double-click entry | Launcher kernel | Needs Python |
 |---|---|---|---|
-| Windows | \`Start-Windows.exe\` | single file (PE i386, 32-bit) | no |
+| Windows | \`Start-Windows.exe\` | single file (PE32+ AMD64, 64-bit) | no |
 | macOS | \`Start-macOS.command\` | \`bin/launcher-macos\` (universal2) | no |
 | Linux | \`Start-Linux.sh\` | \`bin/launcher-linux\` (ELF64 x86-64) | no |
 
@@ -425,7 +425,7 @@ For specialized ciphers and puzzles, \`{{APP_VERSION}}\` provides four adaptive 
 - **Character & Misc Inspector (\`#/inspect\`)**: alongside Hex+ASCII, Unicode per-character, Invisibles, Render All and IDS/Radical views, **Tab 6 (Misc Multi-File Triage)** handles multi-file queues, recursive ZIP triage, flag regex scanning, byte frequency and concatenation checks.
 
 ## 3.6 Other utility pages and recommended tour order
-- **Code Image Gallery (\`#/codeimg\`)**: \`{{CODEIMAGE_COUNT}}\` visual cipher charts (including 4 self-made SVGs for Polybius, Tap Code, ADFGX and ADFGVX) to narrow symbol candidates before verifying parameters in an operation.
+- **Code Image Gallery (\`#/codeimg\`)**: \`{{CODEIMAGE_COUNT}}\` visual cipher charts (including \`{{SVG_IMAGE_COUNT}}\` self-made SVGs such as Polybius, Tap Code, ADFGX, ADFGVX, Baudot and Counting Rods) to narrow symbol candidates before verifying parameters in an operation.
 - **Quick Convert (\`#/quickconv\`)**: confirm signedness, width and endianness explicitly.
 - **Local Tools (\`#/tools\`)**: runtime probing, command copying and bridge execution remain separate actions.
 
@@ -467,7 +467,7 @@ The appendix lists paired \`zh\`/\`en\` reference entries sorted by \`opId\`. Ea
       body: `
 ## 5.1 StegSolve: inspect first, extract second
 Load an actual image file (PNG, APNG, GIF, JPEG, BMP, WebP, etc.). StegSolve organizes analysis along four axes:
-1. **42 channel and bit-plane transforms (\`CHANNELS\`)**: Original, Inversion, eight A/R/G/B planes each, full channels, random color maps and gray-bit views. These are visual inspection transforms, not decryption algorithms; random color palettes highlight equal values rather than proving hidden payloads.
+1. **42 channel and bit-plane transforms (\`STEGSOLVE_TRANSFORMS\`)**: Original, Inversion, eight A/R/G/B planes each, full channels, random color maps and gray-bit views. These are visual inspection transforms, not decryption algorithms; random color palettes highlight equal values rather than proving hidden payloads.
 2. **APNG & GIF frame browser**: decodes composited animation frames for both GIF and APNG, supports stepping prev/next, frame gallery overview and exporting the current frame as PNG. First-frame 42-channel results do not automatically apply to later frames.
 3. **Data Extract & magic carving**: selects R/G/B/A bits, row/column scan order, channel permutation and MSB-first/LSB-first assembly. Preview is capped at 64 KiB; use Save Bin for complete extracted bytes. Built-in **magic-byte carving** scans extracted streams for embedded \`ZIP\`, \`PNG\`, \`JPEG\`, \`GIF\`, \`7Z\`, \`GZIP\`, \`RAR\`, \`PDF\`, \`ELF\`, \`WAV\` and \`SQLite\` signatures.
 4. **Image Combiner, Stereogram, File Format & Batch Export**: combines two images via XOR/OR/AND, arithmetic, light/dark or horizontal/vertical interlace (pixel math differs from file-byte XOR); Stereogram shifts \`0\` to \`width - 1\` pixels; File Format inspects PNG/GIF/JPEG/BMP structure and trailing bytes; Batch Export packages ZIPs under a 256 MiB budget.
@@ -523,9 +523,9 @@ Whenever source modules change, regenerate this manual to refresh live counts an
 
 export const opNotes = {
   base64: {
-    zh: "Base64 把每 3 字节分成 4 个 6-bit 索引；尾部 padding 不是加密。对任意文件应走字节输入，不能先用 UTF-8 解码再假定可无损编码。默认字母表由表中 dict 给出；URL-safe 和自定义字母表都要与接收端一致。strictMode 与移除非法字符是不同策略，容错会掩盖输入损坏。偏移展示是分析报告，不能当作原始 Base64 密文继续串联。",
-    en: "Base64 groups three bytes into four six-bit indices; padding is not encryption. Use byte input for arbitrary files rather than a potentially lossy UTF-8 conversion. The table gives the actual default alphabet. Match URL-safe/custom alphabets with the receiver. Strict rejection differs from dropping non-alphabet characters, which can hide corruption. Offset display is an analysis report, not interchangeable ciphertext.",
-    source: "src/core/base.js", standards: ["https://www.rfc-editor.org/rfc/rfc4648#section-4"]
+    zh: "Base64 把每 3 字节分成 4 个 6-bit 索引；尾部 padding 不是加密。对任意文件应走字节输入，不能先用 UTF-8 解码再假定可无损编码。默认字母表由表中 dict 给出；编码端 URL-safe 与自定义字母表要与接收端一致。解码前会先删除空白并自动把 - 和 _ 归一为 + 和 /，若同时开启 removeNonAlphabet 与 strictMode，前者先剥离剩余非法字符，strictMode 仅检查清理后的结果；解码非合法 UTF-8 字节时返回转义文本并附 base64.bin 下载。偏移展示是分析报告，不能当作原始 Base64 密文继续串联。",
+    en: "Base64 groups three bytes into four six-bit indices; padding is not encryption. Use byte input for arbitrary files rather than a potentially lossy UTF-8 conversion. The table gives the actual 64-character default alphabet. Match URL-safe/custom alphabets with the receiver. Decoding always strips whitespace and normalizes - and _ to + and / first; when both removeNonAlphabet and strictMode are enabled, non-alphabet characters are stripped before strictMode runs. Non-UTF-8 decoded bytes return escaped preview text plus a base64.bin download. Offset display is an analysis report, not interchangeable ciphertext.",
+    source: "src/core/base.js", standards: ["https://www.rfc-editor.org/rfc/rfc4648#section-4", "https://www.rfc-editor.org/rfc/rfc4648#section-5", "https://www.rfc-editor.org/rfc/rfc7515#section-2"]
   },
   base16: {
     zh: "每字节两位 hex；大小写影响展示，不改变数值。decode 分隔符决定如何清理文本，Auto 不是严格的取证保真策略。bytesPerLine 单位为字节/行，0 不换行；文本显示的空格和 0x 前缀不属于解码后的文件。",
@@ -533,8 +533,8 @@ export const opNotes = {
     source: "src/core/base.js", standards: ["https://www.rfc-editor.org/rfc/rfc4648#section-8"]
   },
   url: {
-    zh: "百分号编码作用于字节；standard 采用 encodeURIComponent 的保留字符行为，不能笼统称所有字符都严格按 RFC3986 编码。full 额外编码 !*'()；plus 把空格表示为 +。表单与普通 URI 的 + 语义不同，解码模式必须随题面确认。",
-    en: "Percent encoding operates on bytes. standard follows encodeURIComponent, not a claim that every character is encoded identically to a strict RFC3986 component. full also encodes !*'(); plus represents spaces with +. A plus sign has different meaning in form data and a generic URI component, so choose the matching mode.",
+    zh: "百分号编码作用于字节；standard 采用 encodeURIComponent 的保留字符行为，不能笼统称所有字符都严格按 RFC3986 编码。full 额外编码 !*'()；plus 编码时把空格表示为 +。注意：本工具解码端在全部模式下均无条件把 + 还原为空格，若原串含字面加号需先写为 %2B。",
+    en: "Percent encoding operates on bytes. standard follows encodeURIComponent, not a claim that every character is encoded identically to a strict RFC3986 component. full also encodes !*'(); plus represents spaces with + during encoding. Note: this tool's decoder unconditionally turns + into a space in every mode; replace literal plus signs with %2B before decoding if they must be preserved.",
     source: "src/core/text.js", standards: ["https://www.rfc-editor.org/rfc/rfc3986#section-2.1"]
   },
   md5: {

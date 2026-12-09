@@ -110,7 +110,13 @@ function sha256Bytes(bytes) {
 // 工具
 // ============================================================
 const CURVE = CURVES.secp256k1;
-const { n: N, Gx: GX, Gy: GY, a: A, p: P } = CURVE;
+const { n: N, Gx: GX, Gy: GY, a: A, b: B, p: P } = CURVE;
+
+function isValidPubPoint(Px, Py) {
+  if (typeof Px !== "bigint" || typeof Py !== "bigint") return false;
+  if (Px < 0n || Px >= P || Py < 0n || Py >= P) return false;
+  return mod(Py * Py - (Px * Px * Px + A * Px + B), P) === 0n;
+}
 
 function hexToBytes(s) {
   const clean = String(s).replace(/[^0-9a-fA-F]/g, "");
@@ -172,6 +178,7 @@ function challenge(Rx, Px, msgBytes) {
 
 // EC 点：s·G − e·P（用于验签）；点减 = 加负点
 function pointSub(P1, P2) {
+  if (P2 === null) return P1;
   // P1, P2 为仿射 [x,y]；返回 P1 + (−P2)
   const negP2 = [P2[0], mod(-P2[1], P)];
   return ecAdd(P1, negP2);
@@ -206,6 +213,9 @@ function schnorrSign(d, msgBytes, kOverride) {
 }
 
 function schnorrVerify(Px, Py, e, s, msgBytes) {
+  if (!isValidPubPoint(Px, Py)) return false;
+  if (typeof e !== "bigint" || e <= 0n || e >= N) return false;
+  if (typeof s !== "bigint" || s <= 0n || s >= N) return false;
   // R' = s·G − e·P
   const sG = ecToAffine(ecMul(s, GX, GY, A, P), P);
   const eP = ecToAffine(ecMul(e, Px, Py, A, P), P);

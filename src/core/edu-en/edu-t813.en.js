@@ -87,6 +87,42 @@ export default {
     ],
   },
 
+  oidHex: {
+    what:
+      "ASN.1 OID ↔ Hex bidirectional codec (ITU-T X.690 §8.19): encodes dotted-decimal OIDs such as `1.2.840.113549` into ASN.1 content hex bytes and decodes content hex (without the `06` tag and length) back to dotted-decimal OIDs.",
+    principle:
+      "Per ITU-T X.690 §8.19, the first two arcs $X \\in \\{0, 1, 2\\}$ and $Y$ ($Y \\le 39$ when $X < 2$) are packed into one subidentifier $40X + Y$, and each subsequent arc is encoded independently as a base-128 variable-length integer (VLQ) with the high bit set on every byte except the last.\n\n" +
+      "- **Encode**: validates the first two arcs and outputs contiguous lowercase hex content bytes (excluding the `06` tag and length bytes).\n" +
+      "- **Decode**: accepts spaces, colons, commas, hyphens, or a `0x` prefix, parses base-128 VLQ arcs, and splits the first subidentifier $n$ back into $X.Y$ ($n < 40 \\Rightarrow 0.n$; $40 \\le n < 80 \\Rightarrow 1.(n-40)$; otherwise $2.(n-80)$).",
+    formulas: [
+      {
+        tex: "v_0 = 40X + Y \\;(X \\in \\{0,1,2\\}), \\qquad n = \\sum_{i=0}^{k-1} (b_i \\bmod 128) \\cdot 128^{k-1-i}",
+        caption: "ITU-T X.690 §8.19 initial-arc packing and base-128 VLQ encoding",
+      },
+    ],
+    usage:
+      "Switch direction in this single entry (no extra parameters):\n" +
+      "- **Encode**: supply a dotted-decimal OID (`1.2.840.113549`) to get `2a864886f70d`;\n" +
+      "- **Decode**: supply content hex (`55 04 03`) to get `2.5.4.3`;\n" +
+      "- Legacy recipes and deep links `#/op/oidToHex` and `#/op/hexToOid` remain 100% compatible via aliases.",
+    examples: [
+      { in: "1.2.840.113549", param: "dir=encode", out: "2a864886f70d", desc: "Encode RSA encryption OID to ASN.1 content hex", run: { dir: "encode", params: {} } },
+      { in: "2.5.4.3", param: "dir=encode", out: "550403", desc: "Encode X.509 commonName OID", run: { dir: "encode", params: {} } },
+      { in: "2A864886F70D", param: "dir=decode", out: "1.2.840.113549", desc: "Decode ASN.1 content hex back to RSA OID", run: { dir: "decode", params: {} } },
+      { in: "55 04 03", param: "dir=decode", out: "2.5.4.3", desc: "Decode space-separated hex bytes", run: { dir: "decode", params: {} } },
+    ],
+    tips: [
+      "Certificate/ASN.1 dumps often show `06 0d 2a 86 48 ...`; strip the `06` tag and `0d` length byte before decoding.",
+      "Arcs violating X.690 (such as first arc > 2, or second arc > 39 when the first arc is 0 or 1) are explicitly rejected.",
+      "Round-trip encode then decode to verify hand-constructed DER OID payloads.",
+    ],
+    aka: [
+      "ASN.1 OID ↔ Hex", "OID to Hex", "Hex to OID", "OID codec",
+      "oidToHex", "hexToOid", "oidHex", "ASN.1 OID", "OBJECT IDENTIFIER",
+      "X.690 §8.19", "BER OID", "DER OID", "dotted OID", "ASN.1 OID ↔ 十六进制", "OID 编解码",
+    ],
+  },
+
   hexToOid: {
     what:
       "Hex to OID: decode the content bytes of an ASN.1 OBJECT IDENTIFIER (without the 06 tag and length) into dotted decimal such as 1.2.840.113549.",
@@ -132,6 +168,70 @@ export default {
       "OID to Hex", "对象标识符 → 十六进制", "OID encoder", "OID serialiser", "ASN.1 OID encode",
       "OBJECT IDENTIFIER encode", "X.690 §8.19", "BER OID encoding", "DER OID encoding",
       "OID hex encode", "dotted to hex", "OID 编码",
+    ],
+  },
+
+  hexContent: {
+    what:
+      "SNORT Hex Content bidirectional codec: encodes non-printable, punctuation, or space bytes into SNORT/Suricata pipe-delimited `|hh hh|` segments and decodes `|41 42 3a|` back into characters while preserving surrounding rule text unchanged.",
+    principle:
+      "SNORT and Suricata `content` rule modifiers mix literal ASCII text with pipe-delimited hexadecimal byte runs (for example, `foo|3d|bar`).\n\n" +
+      "- **Encode**: reads raw bytes (byte view if present, otherwise UTF-8). `special` wraps consecutive non-alphanumeric/non-printable bytes ($b < \\text{0x30}$ with $b \\ne \\text{0x20}$, $\\text{0x3a} \\le b \\le \\text{0x40}$, $\\text{0x5b} \\le b \\le \\text{0x60}$, or $b \\ge \\text{0x7b}$) into a single `|...|` run; `specialSpaces` also encodes `0x20` as `|20|`; `all` wraps the entire byte stream in one `|...|` segment; `spaces` toggles space separators inside hex runs.\n" +
+      "- **Decode**: scans every `|...|` run of length $\\ge 2$ containing only hex digits and spaces, splitting on whitespace and turning each hex byte pair into a Latin-1 character while copying non-matching runs (such as `|zz|`) and outer text verbatim.",
+    formulas: [
+      {
+        tex: "\\text{encode}:\\; b \\in \\{0\\text{x}00\\dots 0\\text{xFF}\\} \\mapsto \\texttt{|}\\,h_1 h_2\\,\\texttt{|}, \\qquad \\text{decode}:\\; \\texttt{|}h_1 h_2\\texttt{|} \\mapsto \\mathrm{chr}(16 h_1 + h_2)",
+        caption: "Bidirectional mapping between raw bytes and SNORT/Suricata pipe-delimited hex content runs",
+      },
+    ],
+    usage:
+      "Switch direction in this single entry to encode or decode:\n" +
+      "- **Encode**: supply plaintext or byte-view data and choose `convert` (`special` / `specialSpaces` / `all`) plus `spaces`;\n" +
+      "- **Decode**: paste a rule snippet or `content` value containing `|hh hh|` segments with no extra parameters required;\n" +
+      "- Legacy recipes and deep links `#/op/toHexContent` and `#/op/fromHexContent` remain 100% compatible via aliases.",
+    examples: [
+      {
+        in: "foo=bar",
+        param: "dir=encode, convert=special",
+        out: "foo|3d|bar",
+        desc: "Encode: equals sign 0x3d becomes |3d| while alphanumeric text stays literal",
+        run: { dir: "encode", params: { convert: "special", spaces: false } },
+      },
+      {
+        in: "A B",
+        param: "dir=encode, convert=specialSpaces",
+        out: "A|20|B",
+        desc: "Encode: spaces are also encoded as |20| when specialSpaces is selected",
+        run: { dir: "encode", params: { convert: "specialSpaces", spaces: false } },
+      },
+      {
+        in: "|41 42 3a|",
+        param: "dir=decode",
+        out: "AB:",
+        desc: "Decode: restores pipe-delimited hex bytes to uppercase letters and a colon",
+        run: { dir: "decode", params: {} },
+      },
+      {
+        in: "foo|3d|bar",
+        param: "dir=decode",
+        out: "foo=bar",
+        desc: "Decode: preserves surrounding literal text and restores |3d|",
+        run: { dir: "decode", params: {} },
+      },
+    ],
+    tips: [
+      "SNORT rule syntax normally wraps `content` values in double quotes; this op transforms only the inner payload and does not parse `pcre` or `byte_test` modifiers.",
+      "Because `|` delimits hex runs, literal pipe bytes (`0x7c`) are encoded as `|7c|` to avoid syntax ambiguity.",
+      "Multi-byte UTF-8 characters are encoded byte-by-byte, matching how IDS engines inspect packet payloads.",
+      "Use `special` when debugging human-readable rules and reserve `all` for raw binary signatures.",
+    ],
+    aka: [
+      "SNORT Hex Content", "To Hex Content", "From Hex Content",
+      "Hex Content", "Snort hex content encode", "Snort hex content decode",
+      "SNORT hex content codec", "SNORT rule encoder", "SNORT rule decoder",
+      "IDS rule content", "Suricata hex content", "|41 42| codec",
+      "SNORT content restore", "pipe hex content", "SNORT Hex Content 编码",
+      "SNORT Hex Content 解码",
     ],
   },
 

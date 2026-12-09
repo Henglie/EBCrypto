@@ -1,6 +1,8 @@
 /* Native node workspace module. Graph execution, editing and persistence use explicit contracts. */
 
 import { tNv, directionInfo, portsOf, portTypeLabel, opNameOf, PORT_TYPE } from "../core.js";
+import { operationActionLabelKey } from "../../core/operationMetadata.js";
+import { t } from "../../i18n/index.js";
 import { animateFeedback } from "../../ui/expressiveMotion.js";
 
 export const STATUSES = ["idle", "running", "success", "error", "blocked", "disabled"];
@@ -41,6 +43,7 @@ export function createNodeCard(op, options = {}) {
   const dir = directionInfo(op);
   const state = {
     direction: options.direction || dir.value,
+    params: options.params && typeof options.params === "object" ? { ...options.params } : {},
     promoted: Array.isArray(options.promoted) ? options.promoted.slice() : [],
     status: STATUSES.includes(options.status) ? options.status : "idle",
     elapsedMs: Number.isFinite(options.elapsedMs) ? options.elapsedMs : null,
@@ -70,10 +73,14 @@ export function createNodeCard(op, options = {}) {
   if (!dir.toggle) dirBox.hidden = true;
   dirBox.setAttribute("role", "group");
   dirBox.setAttribute("aria-label", tNv("nv.card.direction"));
+  function dirLabel(d) {
+    const key = operationActionLabelKey(op, d, state.params);
+    return key ? t(key) : tNv("nv.card." + d);
+  }
   const dirBtns = new Map();
   if (dir.toggle) {
     for (const d of dir.options) {
-      const b = el("button", "nv-dir-btn", tNv("nv.card." + d));
+      const b = el("button", "nv-dir-btn", dirLabel(d));
       b.type = "button";
       b.dataset.dir = d;
       b.setAttribute("aria-pressed", String(d === state.direction));
@@ -176,7 +183,10 @@ export function createNodeCard(op, options = {}) {
   }
 
   function renderDirection() {
-    for (const [d, b] of dirBtns) b.setAttribute("aria-pressed", String(d === state.direction));
+    for (const [d, b] of dirBtns) {
+      b.textContent = dirLabel(d);
+      b.setAttribute("aria-pressed", String(d === state.direction));
+    }
     root.dataset.direction = state.direction;
   }
 
@@ -185,6 +195,7 @@ export function createNodeCard(op, options = {}) {
     op,
     update(patch = {}) {
       if (patch.direction && dir.options.includes(patch.direction)) state.direction = patch.direction;
+      if (patch.params && typeof patch.params === "object") state.params = { ...patch.params };
       if (patch.promoted) state.promoted = patch.promoted.slice();
       if (patch.status && STATUSES.includes(patch.status)) state.status = patch.status;
       if ("elapsedMs" in patch) {

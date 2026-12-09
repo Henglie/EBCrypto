@@ -788,8 +788,8 @@ function ipTransitionReport(text, p) {
 register({
   id: "ipv6Format",
   metadataVersion: 1,
-  actionKind: "transform",
-  actionVerbs: {"encode":"convert","decode":"convert"},
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
   tags: ["domain:encoding","data:text"],
   actionModes: [{"when":{"transitionMode":true},"actionKind":"analyze","verbs":{"encode":"inspect","decode":"inspect"}},{"when":{"transitionMode":false,"report":true},"actionKind":"analyze","verbs":{"encode":"inspect","decode":"inspect"}}], cat: "radix", name: "IPv6 压缩/展开",
   desc: "IPv6 规范压缩（RFC 5952）↔ 全展开 8 组 4 位十六进制；report=true 时输出标准 longhand/shorthand 与保留地址段解析报告",

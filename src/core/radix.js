@@ -8,21 +8,22 @@
  * 用往返测试验证。
  */
 import { register } from "./registry.js";
+import { finishBytesDecode } from "./bytesIo.js";
 
 const te = (s) => [...new TextEncoder().encode(s)];
-const td = (b) => new TextDecoder("utf-8").decode(new Uint8Array(b));
 
 // ============ 1. 任意进制互转（2-36，BigInt 防溢出） ============
 const RADIX_CHARS = "0123456789abcdefghijklmnopqrstuvwxyz";
 
 function parseBigIntRadix(str, base) {
-  const s = str.trim().toLowerCase().replace(/^\+/, "");
+  if (!Number.isInteger(base) || base < 2 || base > 36) throw new Error("进制须在 2-36");
+  const s = String(str == null ? "" : str).trim().toLowerCase();
   if (!s) throw new Error("空输入");
   let neg = false;
   let body = s;
   if (body[0] === "-") { neg = true; body = body.slice(1); }
   else if (body[0] === "+") body = body.slice(1);
-  if (!body) return 0n;
+  if (!body) throw new Error("无效数字：缺少有效数位（" + JSON.stringify(str) + "）");
   // 逐位校验 + 分块累加：每 K 位用 Number 攒成安全整数块（base^K <= 2^53），
   // 再以分治合并 BigInt（value = left * base^(K*lenRight) + right），避免逐位乘 BigInt 的 O(n²)。
   let K = 1, safe = base;
@@ -118,7 +119,7 @@ function asciiEncode(text, base, opts) {
   if (base < 2 || base > 36) throw new Error("进制须在 2-36");
   const w = binWidth(base, opts);
   const delim = asciiDelimiter(opts);
-  const bytes = te(text);
+  const bytes = (opts && opts.rawBytes) ? [...opts.rawBytes] : te(text);
   const inv = base === 2 && opts && opts.invert;
   const rev = base === 2 && opts && opts.bitReverse;
   const signed = base === 10 && opts && opts.signed;
@@ -185,36 +186,72 @@ function asciiDecode(text, base, opts) {
     if (n < 0n || n > 255n) throw new Error("值 " + t + " 超出字节范围 0-255");
     bytes.push(Number(n));
   }
-  return td(bytes);
+  return finishBytesDecode(new Uint8Array(bytes), { name: "asciiRadix" });
 }
 
 // ============ 3. IEEE754 浮点 ↔ 十六进制 ============
 // half=16bit, single=32bit, double=64bit
 
-// Float16 手动实现（JS 无原生 Float16）
+// Float16 手动实现（IEEE 754-2019 binary16，直接由 binary64 转换并执行向偶舍入，避免双舍入与移位回绕）
 function floatToHalf(f) {
-  const buf = new ArrayBuffer(4);
-  new Float32Array(buf)[0] = f;
-  const bits = new Uint32Array(buf)[0];
-  const sign = (bits >>> 16) & 0x8000;
-  let exp = (bits >>> 23) & 0xff;
-  const man = bits & 0x7fffff;
+  const buf = new ArrayBuffer(8);
+  const dv = new DataView(buf);
+  dv.setFloat64(0, f, false);
+  const hi = dv.getUint32(0, false);
+  const lo = dv.getUint32(4, false);
+  const sign = (hi >>> 16) & 0x8000;
+  const exp64 = (hi >>> 20) & 0x7ff;
+  const manHi = hi & 0xfffff;
+  const manLo = lo;
 
-  if (exp === 0xff) {
- // Inf or NaN
-    return sign | 0x7c00 | (man ? 0x200 : 0);
+  if (exp64 === 0x7ff) {
+    // Inf or NaN
+    return sign | 0x7c00 | (manHi || manLo ? 0x200 : 0);
   }
-  exp = exp - 127 + 15;
-  if (exp >= 31) {
- // overflow → Inf
+  if (exp64 === 0) {
+    // ±0 或 binary64 次正规数（远小于 binary16 最小次正规数 2^-24）
+    return sign;
+  }
+
+  let exp16 = exp64 - 1023 + 15;
+  if (exp16 >= 31) {
+    // overflow → ±Inf
     return sign | 0x7c00;
   }
-  if (exp <= 0) {
- // underflow → denormal (round to nearest, half-to-even 简化为截断)
-    const m = (man | 0x800000) >> (1 - exp + 13);
-    return sign | m;
+  if (exp16 >= 1) {
+    // normal binary16：取前 10 位尾数并按 IEEE 754 向偶舍入
+    let frac = manHi >>> 10;
+    const roundBit = (manHi >>> 9) & 1;
+    const sticky = (manHi & 0x1ff) !== 0 || manLo !== 0;
+    if (roundBit && (sticky || (frac & 1))) {
+      frac++;
+      if (frac === 0x400) {
+        frac = 0;
+        exp16++;
+        if (exp16 >= 31) return sign | 0x7c00;
+      }
+    }
+    return sign | (exp16 << 10) | frac;
   }
-  return sign | (exp << 10) | (man >> 13);
+  // subnormal 或下溢至 ±0
+  if (exp16 < -10) {
+    // 严格小于 2^-25（0.5 × 最小次正规数），直接归零并保留符号位
+    return sign;
+  }
+  if (exp16 === -10) {
+    // 2^-25 × (1 + man/2^52)：精确中点向偶舍入为 0，严格大于中点则舍入为 0x0001
+    return (manHi !== 0 || manLo !== 0) ? (sign | 1) : sign;
+  }
+  // -9 <= exp16 <= 0 → shift ∈ [11, 20]，绝不触发 32 位移位回绕
+  const sig21 = 0x100000 | manHi;
+  const shift = 11 - exp16;
+  let m = sig21 >>> shift;
+  const roundBit = (sig21 >>> (shift - 1)) & 1;
+  const sticky = (sig21 & ((1 << (shift - 1)) - 1)) !== 0 || manLo !== 0;
+  if (roundBit && (sticky || (m & 1))) {
+    m++;
+  }
+  return sign | m;
 }
 
 function halfToFloat(h) {
@@ -232,7 +269,7 @@ function halfToFloat(h) {
       let m = man;
       while ((m & 0x400) === 0) { m <<= 1; e++; }
       m &= 0x3ff;
-      new Uint32Array(buf)[0] = sign | ((15 - e - 1 + 127) << 23) | (m << 13);
+      new Uint32Array(buf)[0] = sign | ((127 - 14 - e) << 23) | (m << 13);
     }
   } else if (exp === 31) {
  // Inf or NaN
@@ -263,8 +300,9 @@ function ieee754Encode(text, precision, opts) {
   const endian = (opts && opts.endianness) || "Big Endian";
   const tokens = String(text).trim().split(delim == null ? /\s+/ : (delim === "" ? /\s+/ : delim)).filter(Boolean);
   return tokens.map((tok) => {
-    const f = Number(tok);
-    if (Number.isNaN(f)) throw new Error("无效浮点数: " + tok);
+    const isNaNToken = /^[+-]?nan$/i.test(tok);
+    const f = isNaNToken ? NaN : Number(tok);
+    if (!isNaNToken && Number.isNaN(f)) throw new Error("无效浮点数: " + tok);
     const buf = new ArrayBuffer(8);
     let hex;
     if (precision === "half") {

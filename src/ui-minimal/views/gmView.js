@@ -153,7 +153,19 @@ async function renderSmSection(host) {
       el("div", { class: "min-row" },
         el("strong", null, L("直达算子：", "Direct Ops: ")),
         ...quickOps.filter((id) => engine.getOp(id)).map((id) => el("a", { class: "min-badge", href: "#/op/" + id }, engine.opName(engine.getOp(id)))),
-        el("button", { type: "button", onclick: () => openCipherTraceDialog({ algo: "sm4", keyHex: keyInp.value.trim() }) }, L("SM4 32 轮逐轮演示", "SM4 32-Round Trace")),
+        el("button", {
+          type: "button",
+          onclick: () => openCipherTraceDialog({
+            algo: "SM4",
+            mode: "ECB",
+            padding: "pkcs7",
+            dir: "encrypt",
+            inputHex: inTa.value.trim() || "0123456789abcdeffedcba9876543210",
+            dataEnc: /^[0-9a-fA-F]{32,}$/.test(inTa.value.trim()) ? "hex" : "utf8",
+            keyHex: keyInp.value.trim() || "0123456789abcdeffedcba9876543210",
+            keyEnc: "hex",
+          }),
+        }, L("SM4 32 轮逐轮演示", "SM4 32-Round Trace")),
       ),
       el("fieldset", null,
         el("legend", null, L("商密快速运算面板（SM3 / SM4 / SM2 密钥生成）", "Quick SM Compute")),
@@ -185,20 +197,44 @@ async function renderSmSection(host) {
   );
 }
 
-/* ============ 2. Asymmetric & Classic DH ============ */
+/* ============ 2. Asymmetric & Classic DH (registered opIds + SM3withRSA / ECC-EdDSA / DH) ============ */
 async function renderAsymSection(host) {
   const stdMod = await engine.gm.loadStandardsData();
   const certTa = el("textarea", { rows: "5", spellcheck: "false", placeholder: L("粘贴 PEM / Base64 X.509 证书或 SPKI 公钥...", "Paste X.509 PEM certificate or SPKI...") });
   const outPre = el("pre");
-  const links = ["rsa", "rsaKeyGen", "classicDh", "ecdsa", "ecdh", "ed25519", "ed448KeyGen", "keyFormatConvert", "eccPointCompress", "dataPadding", "sm3", "sha256"];
+
+  const groups = [
+    {
+      label: L("RSA 与 SM3withRSA：", "RSA & SM3withRSA: "),
+      ids: ["rsa", "rsaGenKeyPair", "rsaSign", "rsaVerify", "rsaOaepEnc", "rsaOaepDec"],
+    },
+    {
+      label: L("ECC / ECDSA / EdDSA / X25519：", "ECC / ECDSA / EdDSA / X25519: "),
+      ids: ["ecdsaKeyGen", "ecdsaSign", "ecdsaVerify", "ecdsaSigConvert", "ecdhP", "ed25519KeyGen", "ed25519Sign", "ed25519Verify", "ed448KeyGen", "ed448Sign", "ed448Verify", "x25519KeyGen", "x25519Shared", "x448KeyGen", "x448Shared"],
+    },
+    {
+      label: L("经典 DH / DSA / 密钥与点格式：", "Classic DH / DSA / Keys & Points: "),
+      ids: ["classicDh", "dsaParamGen", "keyFormatConvert", "eccPointCompress", "dataPadding", "sm3", "sha256"],
+    },
+  ];
+
+  const linkRows = groups.map((g) => {
+    const valid = g.ids.filter((id) => engine.getOp(id));
+    return el("div", { class: "min-row" },
+      el("strong", null, g.label),
+      ...valid.map((id) => el("a", { class: "min-badge", href: "#/op/" + encodeURIComponent(id) }, engine.opName(engine.getOp(id)))),
+    );
+  });
+
+  const oidsNote = stdMod.SM3_DIGEST_INFO_OIDS
+    ? Object.entries(stdMod.SM3_DIGEST_INFO_OIDS).map(([k, v]) => `${k}: ${v}`).join(" · ")
+    : "SM3withRSA OID 1.2.156.10197.1.504";
 
   host.replaceChildren(
-    el("div", { class: "min-row" },
-      el("strong", null, L("非对称与基础算子：", "Asymmetric & DH Ops: ")),
-      ...links.filter((id) => engine.getOp(id)).map((id) => el("a", { class: "min-badge", href: "#/op/" + id }, engine.opName(engine.getOp(id)))),
-    ),
+    ...linkRows,
     el("fieldset", null,
-      el("legend", null, L("从 X.509 证书提取公钥 & Classic DH 交互演示", "Extract Public Key from X.509 & Classic DH")),
+      el("legend", null, L("从 X.509 证书提取公钥 & Classic DH / SM3withRSA 快捷演示", "Extract X.509 Public Key, Classic DH & SM3withRSA")),
+      el("p", null, el("small", null, L("SM3withRSA 标准 OID 参考：", "SM3withRSA OIDs: ") + oidsNote)),
       certTa,
       el("div", { class: "min-row" },
         el("button", {
@@ -218,6 +254,20 @@ async function renderAsymSection(host) {
             outPre.textContent = r.ok ? r.text : r.error;
           },
         }, L("生成 Classic DH (RFC 3526 MODP-2048)", "Run Classic DH MODP-2048")),
+        el("button", {
+          type: "button",
+          onclick: async () => {
+            const r = await engine.executeOp("ecdsaKeyGen", { dir: "run", input: "" });
+            outPre.textContent = r.ok ? r.text : r.error;
+          },
+        }, L("生成 ECDSA P-256 密钥对", "Generate ECDSA KeyPair")),
+        el("button", {
+          type: "button",
+          onclick: async () => {
+            const r = await engine.executeOp("ed25519KeyGen", { dir: "run", input: "" });
+            outPre.textContent = r.ok ? r.text : r.error;
+          },
+        }, L("生成 Ed25519 密钥对", "Generate Ed25519 KeyPair")),
       ),
       outPre,
     ),
@@ -291,43 +341,81 @@ async function renderCertSection(host) {
     }
 
     if (sub === "ocsp") {
-      const urlInp = el("input", { type: "url", placeholder: "http://ocsp.example.com", style: { width: "22rem" } });
-      const certTa = el("textarea", { rows: "4", placeholder: L("粘贴待查证书 PEM 或离线 OCSP Response Base64/Hex...", "Paste cert PEM or offline OCSP response...") });
+      // RFC 6960 DER OCSPRequest / CRL verification via ocspTool.js + mandatory consent dialog
+      const leafTa = el("textarea", { rows: "4", spellcheck: "false", placeholder: L("待检终端证书 PEM / DER (Base64/Hex)...", "Leaf certificate PEM / DER (Base64/Hex)...") });
+      const issuerTa = el("textarea", { rows: "4", spellcheck: "false", placeholder: L("签发者 CA 证书 PEM / DER（必填以构造 CertID 与验签）...", "Issuer CA certificate PEM / DER (required for CertID & verify)...") });
+      const crlTa = el("textarea", { rows: "3", spellcheck: "false", placeholder: L("可选：离线 CRL PEM / DER...", "Optional: offline CRL PEM / DER...") });
+      const respTa = el("textarea", { rows: "3", spellcheck: "false", placeholder: L("可选：离线 OCSPResponse Base64 / Hex...", "Optional: offline OCSPResponse Base64 / Hex...") });
+      const urlInp = el("input", { type: "url", placeholder: L("可选 OCSP URL（留空则自动读取证书 AIA）", "Optional OCSP URL (defaults to cert AIA)"), style: { width: "22rem" } });
+      const hashSel = el("select", null,
+        el("option", { value: "SHA-256", selected: true }, "SHA-256"),
+        el("option", { value: "SHA-1" }, "SHA-1"),
+        el("option", { value: "SM3" }, "SM3 (GM/T 0015)"),
+      );
       const out = el("pre");
+
+      const runRevocation = async (online) => {
+        out.textContent = online ? L("正在请求授权并发起 RFC 6960 DER OCSP 查询...", "Requesting consent & running RFC 6960 DER OCSP query...") : L("正在执行离线 CRL / OCSP 核验...", "Running offline CRL / OCSP verification...");
+        try {
+          const ocspMod = await engine.gm.loadOcsp();
+          const res = await ocspMod.checkCertRevocation({
+            leafCert: leafTa.value.trim(),
+            issuerCert: issuerTa.value.trim(),
+            crl: crlTa.value.trim() || undefined,
+            ocspResponse: respTa.value.trim() || undefined,
+            ocspUrl: urlInp.value.trim() || undefined,
+            hashAlg: hashSel.value,
+            sm2Id: "auto",
+            online,
+            confirmNetwork: online
+              ? (reqInfo) => requestNetworkConsent({
+                  title: L("联网申请确认：在线 RFC 6960 OCSP 吊销查询", "Network Consent: Online RFC 6960 OCSP Query"),
+                  description: L("严格遵守零静默外发红线：确认后将使用 DER 编码的 OCSPRequest 向目标 Responder 发起单次查询并离线验签响应。", "Zero silent outbound requests: sends RFC 6960 DER OCSPRequest ONLY if confirmed."),
+                  targetUrl: reqInfo?.url || urlInp.value.trim() || "(Cert AIA OCSP URI)",
+                  outboundSummary: L(
+                    `application/ocsp-request DER (${reqInfo?.requestBytes?.length || "RFC 6960"} B，含 CertID 哈希与证书序列号，不含私钥)`,
+                    `application/ocsp-request DER (CertID hashes & serial only, no private key)`,
+                  ),
+                })
+              : undefined,
+          });
+          out.textContent = typeof ocspMod.formatRevocationReport === "function"
+            ? ocspMod.formatRevocationReport(res)
+            : JSON.stringify(res, null, 2);
+        } catch (e) {
+          out.textContent = (e?.code ? `[${e.code}] ` : "") + (e?.message || e);
+        }
+      };
+
       subHost.replaceChildren(
-        certTa,
+        el("div", { class: "min-io-grid" },
+          el("fieldset", null, el("legend", null, L("待检证书 (Leaf Cert)", "Leaf Certificate")), leafTa),
+          el("fieldset", null, el("legend", null, L("签发 CA 证书 (Issuer Cert)", "Issuer CA Certificate")), issuerTa),
+          el("fieldset", null, el("legend", null, L("离线 CRL（可选）", "Offline CRL (Optional)")), crlTa),
+          el("fieldset", null, el("legend", null, L("离线 OCSP 响应（可选）", "Offline OCSP Response (Optional)")), respTa),
+        ),
         el("div", { class: "min-row" },
-          urlInp,
+          el("label", null, "OCSP URL: ", urlInp),
+          el("label", null, L("CertID 摘要：", "Hash: "), hashSel),
+        ),
+        el("div", { class: "min-row" },
+          el("button", { type: "button", onclick: () => runRevocation(false) }, L("离线 CRL / OCSP 核验", "Verify Offline (CRL/OCSP)")),
+          el("button", { type: "button", onclick: () => runRevocation(true) }, L("在线 RFC 6960 OCSP 查询（需确认弹窗）", "Online RFC 6960 OCSP (Consent Required)")),
           el("button", {
             type: "button",
             onclick: async () => {
-              const r = await engine.executeOp("ocspParse", { dir: "run", input: certTa.value });
+              const r = await engine.executeOp("ocspParse", { dir: "run", input: respTa.value.trim() || leafTa.value.trim() });
               out.textContent = r.ok ? r.text : r.error;
             },
-          }, L("纯离线解析 OCSP 响应", "Parse OCSP Offline")),
+          }, L("解析原始 OCSP 消息", "Parse Raw OCSP")),
           el("button", {
             type: "button",
             onclick: async () => {
-              const target = urlInp.value.trim();
-              if (!target) { out.textContent = L("请先填写 OCSP Responder URL。", "Enter OCSP URL first."); return; }
-              const allowed = await requestNetworkConsent({
-                title: L("联网申请确认：在线 OCSP 吊销查询", "Network Consent: Online OCSP Query"),
-                description: L("严格遵守零静默外发红线：确认后才会向目标 OCSP Responder 发起 HTTP 请求。", "Zero silent outbound requests: network call executes ONLY if confirmed."),
-                targetUrl: target,
-                outboundSummary: L("证书序列号与签发者哈希（OCSP Request）", "Cert serial & issuer hash (OCSP Request)"),
-              });
-              if (!allowed) {
-                out.textContent = L("已取消联网请求（零外发数据包）。", "Cancelled (0 bytes sent).");
-                return;
-              }
-              try {
-                const resp = await fetch(target, { method: "POST", headers: { "Content-Type": "application/ocsp-request" }, body: certTa.value });
-                out.textContent = `HTTP ${resp.status} ${resp.statusText}\n` + (await resp.text()).slice(0, 2000);
-              } catch (e) {
-                out.textContent = L("请求失败（浏览器 CORS 或网络限制）：", "Fetch failed: ") + (e?.message || e);
-              }
+              const r = await engine.executeOp("certComplianceCheck", { dir: "run", input: leafTa.value.trim() });
+              out.textContent = r.ok ? r.text : r.error;
             },
-          }, L("在线 OCSP 查询（需弹窗授权）", "Online OCSP Query (Consent Required)")),
+          }, L("证书合规检查", "Cert Compliance Check")),
+          el("a", { href: "#/op/certRevocationCheck" }, L("完整吊销核验算子 →", "Full Revocation Op →")),
         ),
         out,
       );
@@ -491,54 +579,113 @@ async function renderEvalSection(host, startProject = false) {
 
   function drawMode() {
     if (mode === "score") {
+      // GB39786_INDICATORS (41 items) + evaluateGmAssessment + D/A/K & management controls + exports
+      const indicators = evalMod.GB39786_INDICATORS || [];
+      const domains = evalMod.GB39786_DOMAINS || [];
+      const domainNameMap = new Map(domains.map((d) => [d.id, isZh() ? d.name : (d.nameEn || d.name)]));
       const saved = readStorage(STORAGE_KEYS.gmEvalDraft, null);
-      const levelSel = el("select", null, ...[1, 2, 3, 4].map((l) => el("option", { value: String(l), selected: (saved?.level || 3) === l }, `L${l}`)));
-      const indicators = evalMod.INDICATORS || evalMod.GM_EVAL_INDICATORS || [];
-      const states = saved?.states || {};
+      let evalState;
+      try {
+        evalState = saved && saved.indicators
+          ? evalMod.normalizeGmEvalState(saved)
+          : evalMod.getGmEvalTemplate(saved?.level || 3);
+      } catch {
+        evalState = evalMod.getGmEvalTemplate(3);
+      }
+
+      const levelSel = el("select", null, ...[1, 2, 3, 4].map((l) => el("option", { value: String(l), selected: evalState.level === l }, `L${l}`)));
+      const sysInp = el("input", { type: "text", value: evalState.systemName || "", placeholder: L("被测信息系统名称...", "System Name..."), oninput: () => { evalState.systemName = sysInp.value; recalc(); } });
       const summaryOut = el("pre");
+      const tbody = el("tbody");
+      let lastEvalRes = null;
 
       const recalc = () => {
-        const level = Number(levelSel.value) || 3;
-        writeStorage(STORAGE_KEYS.gmEvalDraft, { level, states });
+        writeStorage(STORAGE_KEYS.gmEvalDraft, evalState);
         try {
-          const fn = evalMod.evaluateGmScore || evalMod.scoreGmEval || evalMod.computeGmEvalScore;
-          const res = typeof fn === "function" ? fn({ level, items: states, answers: states }) : { level, answered: Object.keys(states).length, total: indicators.length };
-          summaryOut.textContent = typeof res === "string" ? res : JSON.stringify(res, null, 2);
-        } catch (e) { summaryOut.textContent = String(e?.message || e); }
+          const res = evalMod.evaluateGmAssessment(evalState);
+          lastEvalRes = res;
+          const domainLines = (res.domains || []).map((d) => `  - ${isZh() ? d.name : (d.nameEn || d.name)}: ${d.score != null ? Number(d.score).toFixed(2) : "-"} / ${d.effectiveWeight ?? d.nominalWeight ?? "-"} (${d.applicableCount}/${d.totalIndicatorCount ?? d.indicators?.length ?? "-"})`);
+          const hrCount = Number(res.highRiskCount ?? (res.highRiskIndicators || []).length ?? 0);
+          summaryOut.textContent = [
+            `${L("综合结论", "Verdict")}: ${res.verdict || res.verdictCode || "-"}  |  ${L("总分", "Total Score")}: ${res.totalScore != null ? Number(res.totalScore).toFixed(2) : "-"} / 100  |  L${res.level}`,
+            `${L("适用指标", "Applicable")}: ${res.summary?.applicableIndicators ?? "-"} / ${indicators.length}  |  ${L("高风险否决项", "High-Risk Veto")}: ${hrCount}${res.highRiskNotice ? ` (${res.highRiskNotice})` : ""}`,
+            ...domainLines,
+          ].join("\n");
+        } catch (e) {
+          summaryOut.textContent = L("计分错误：", "Scoring error: ") + (e?.message || e);
+        }
       };
 
-      const rows = indicators.map((ind) => {
-        const id = ind.id || ind.code;
-        const sel = el("select", {
-          onchange: () => { states[id] = { ...(states[id] || {}), status: sel.value, d: sel.value === "pass", a: sel.value === "pass", k: sel.value === "pass" }; recalc(); },
-        },
-          el("option", { value: "na", selected: !states[id] || states[id].status === "na" }, L("不适用 / 未填", "N/A")),
-          el("option", { value: "pass", selected: states[id]?.status === "pass" }, L("符合 (1.0)", "Pass (1.0)")),
-          el("option", { value: "partial", selected: states[id]?.status === "partial" }, L("部分符合 (0.5)", "Partial (0.5)")),
-          el("option", { value: "fail", selected: states[id]?.status === "fail" }, L("不符合 (0)", "Fail (0)")),
+      const renderRows = () => {
+        tbody.replaceChildren(
+          ...indicators.map((ind) => {
+            const st = evalState.indicators[ind.id] || { applicable: true, d: 0, a: 0, k: 0, status: "non_compliant" };
+            evalState.indicators[ind.id] = st;
+            const appChk = el("input", {
+              type: "checkbox",
+              checked: st.applicable !== false,
+              onchange: () => { st.applicable = appChk.checked; renderRows(); recalc(); },
+            });
+            let ctrlCell;
+            if (ind.kind === "technical") {
+              const mkBit = (field, label) => el("label", { style: { marginInlineEnd: "0.4rem" } },
+                el("input", {
+                  type: "checkbox",
+                  checked: Boolean(st[field]),
+                  disabled: st.applicable === false,
+                  onchange: (e) => { st[field] = e.target.checked ? 1 : 0; recalc(); },
+                }),
+                " ", label,
+              );
+              ctrlCell = el("td", null, mkBit("d", "D"), mkBit("a", "A"), mkBit("k", "K"));
+            } else {
+              const sel = el("select", {
+                disabled: st.applicable === false,
+                onchange: () => { st.status = sel.value; recalc(); },
+              },
+                el("option", { value: "compliant", selected: st.status === "compliant" }, L("符合 (1.0)", "Compliant (1.0)")),
+                el("option", { value: "partial", selected: st.status === "partial" }, L("部分符合 (0.5)", "Partial (0.5)")),
+                el("option", { value: "non_compliant", selected: !st.status || st.status === "non_compliant" }, L("不符合 (0)", "Non-Compliant (0)")),
+              );
+              ctrlCell = el("td", null, sel);
+            }
+            return el("tr", null,
+              el("td", null, el("code", null, ind.id)),
+              el("td", null, domainNameMap.get(ind.domain) || ind.domain || ""),
+              el("td", null, isZh() ? (ind.name || ind.title) : (ind.nameEn || ind.name || ind.title)),
+              el("td", null, el("label", null, appChk, " ", L("适用", "App."))),
+              ctrlCell,
+            );
+          }),
         );
-        return el("tr", null,
-          el("td", null, el("code", null, id)),
-          el("td", null, ind.layer || ind.category || ""),
-          el("td", null, ind.name || ind.title || ind.desc || ""),
-          el("td", null, sel),
-        );
+      };
+
+      levelSel.addEventListener("change", () => {
+        evalState = evalMod.getGmEvalTemplate(Number(levelSel.value) || 3);
+        evalState.systemName = sysInp.value;
+        renderRows();
+        recalc();
       });
 
-      levelSel.addEventListener("change", recalc);
+      renderRows();
       recalc();
 
       modeHost.replaceChildren(
         el("div", { class: "min-row" },
-          el("label", null, L("等保/密评级别：", "Level: "), levelSel),
-          el("button", { type: "button", onclick: () => downloadText(JSON.stringify({ level: Number(levelSel.value), states }, null, 2), "gmeval-score.json", "application/json") }, L("导出 JSON", "Export JSON")),
-          el("button", { type: "button", onclick: () => downloadText(summaryOut.textContent, "gmeval-report.md", "text/markdown") }, L("导出报告 .md", "Export Report")),
+          el("label", null, L("密评级别：", "Level: "), levelSel),
+          el("label", null, L("系统名称：", "System: "), sysInp),
+          el("button", { type: "button", onclick: () => { evalState = evalMod.getGmEvalPreset("demo_l3"); levelSel.value = String(evalState.level); sysInp.value = evalState.systemName || ""; renderRows(); recalc(); } }, L("载入三级演示", "Demo L3")),
+          el("button", { type: "button", onclick: () => { evalState = evalMod.getGmEvalPreset("high_risk_demo"); levelSel.value = String(evalState.level); sysInp.value = evalState.systemName || ""; renderRows(); recalc(); } }, L("高风险一票否决演示", "High-Risk Veto Demo")),
+          el("button", { type: "button", onclick: () => { evalState = evalMod.getGmEvalTemplate(Number(levelSel.value) || 3, { preset: "compliant" }); renderRows(); recalc(); } }, L("全符合基线", "All Compliant")),
+          el("button", { type: "button", onclick: () => downloadText(evalMod.exportGmEvalJson ? evalMod.exportGmEvalJson(evalState) : JSON.stringify(evalState, null, 2), "gmeval-score.json", "application/json") }, L("导出 JSON", "Export JSON")),
+          el("button", { type: "button", onclick: () => { if (lastEvalRes) downloadText(evalMod.exportGmEvalMarkdown ? evalMod.exportGmEvalMarkdown(lastEvalRes) : summaryOut.textContent, "gmeval-report.md", "text/markdown"); } }, L("导出 Markdown", "Export MD")),
+          el("button", { type: "button", onclick: () => { if (lastEvalRes && evalMod.exportGmEvalCsv) downloadText(evalMod.exportGmEvalCsv(lastEvalRes), "gmeval-report.csv", "text/csv;charset=utf-8"); } }, L("导出 CSV", "Export CSV")),
         ),
         summaryOut,
         el("div", { class: "min-table-wrap" },
           el("table", null,
-            el("thead", null, el("tr", null, el("th", null, "ID"), el("th", null, L("层面", "Layer")), el("th", null, L("测评指标", "Indicator")), el("th", null, L("判定", "Status")))),
-            el("tbody", null, ...rows),
+            el("thead", null, el("tr", null, el("th", null, "ID"), el("th", null, L("安全层面", "Domain")), el("th", null, L("测评指标 (41项)", "Indicator (41)")), el("th", null, L("适用性", "Applicable")), el("th", null, L("D/A/K / 管理判定", "D/A/K or Status")))),
+            tbody,
           ),
         ),
       );
@@ -559,11 +706,11 @@ async function renderEvalSection(host, startProject = false) {
     const targetNameInp = el("input", { type: "text", placeholder: L("新增测评对象名称（如 业务网关 / SSL VPN）", "New target asset name...") });
     const evTitleInp = el("input", { type: "text", placeholder: L("新增证据名称（无证据禁判合规）", "New evidence title...") });
 
-    const refreshProj = () => {
+    const refreshProj = (notice = null) => {
       persistProjects();
       const summary = projMod.summarizeProject(activeProj);
       const integ = projMod.validateProjectIntegrity(activeProj);
-      projOut.textContent = JSON.stringify({ project: activeProj.name, level: activeProj.level, summary, integrity: integ }, null, 2);
+      projOut.textContent = JSON.stringify({ ...(notice ? { notice } : {}), project: activeProj.name, level: activeProj.level, summary, integrity: integ }, null, 2);
     };
 
     const impInp = el("input", { type: "file", accept: ".json,application/json", style: { display: "none" } });
@@ -571,8 +718,13 @@ async function renderEvalSection(host, startProject = false) {
       const f = impInp.files?.[0];
       if (!f) return;
       try {
-        activeProj = projMod.importProjectJson(await f.text());
-        refreshProj();
+        // Unwrap .project from importProjectJson() return envelope
+        const imported = projMod.importProjectJson(await f.text());
+        activeProj = imported?.project || imported;
+        refreshProj({
+          manifestVerified: imported?.manifestVerified,
+          warnings: imported?.warnings || [],
+        });
       } catch (e) { projOut.textContent = L("导入失败：", "Import error: ") + (e?.message || e); }
       impInp.value = "";
     });

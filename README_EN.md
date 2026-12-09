@@ -248,7 +248,7 @@ Third parties can write plugins with zero main-project changes: a plugin is a st
 
 - Developer guide: [`src/plugin/README.md`](./src/plugin/README.md)
 - Reference plugin (a live template — copy, rename, start): [`src/plugin/examples/hello-cipher/index.js`](./src/plugin/examples/hello-cipher/index.js)
-- Official extension package (shipped in releases, **disabled by default**): [`addons/dcode-extras-2026-10/`](./addons/dcode-extras-2026-10/). Enable it from the **Official extensions** section (official.json plus same-origin addons/ directory discovery); it adds no main op count, stays out of the precache, and becomes offline-available after the first online load. Current: Beta hundreds of ops (2026-11 batch); all 988 dCode tools are accounted for.
+- Official extension package (shipped in releases, **disabled by default**): [`addons/dcode-extras-2026-10/`](./addons/dcode-extras-2026-10/). Enable it from the **Official extensions** section (official.json plus same-origin addons/ directory discovery); it adds no main op count, stays out of the precache, and becomes offline-available after the first online load. Current: Beta hundreds of ops (2026-12 batch, 493 ops); all 988 dCode tools are accounted for.
 
 ### For External AI (MCP / Skills)
 
@@ -290,6 +290,7 @@ The list below follows the order of the "Authors & Contributors" section of the 
 - Jason: proposed adding cryptanalysis tools for Chinese cryptographic standards.
 - [星记 (starnotes-xj)](https://github.com/starnotes-xj): reported the hash length-extension parameter issue and proposed a fix ([#9](https://github.com/Henglie/EBCrypto/pull/9)).
 - [kevinfaustino80-oss](https://github.com/kevinfaustino80-oss): suggested adding Hajimi Cipher, LC4, Fialka M-125, and KL-7 ([#10](https://github.com/Henglie/EBCrypto/issues/10), [#11](https://github.com/Henglie/EBCrypto/issues/11)).
+- [easonn1](https://github.com/easonn1): reported BMP dimension recovery padding and candidate-ranking issues with detailed fix suggestions ([#13](https://github.com/Henglie/EBCrypto/issues/13)).
 
 ## Community
 

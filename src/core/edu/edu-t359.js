@@ -427,6 +427,96 @@ export default {
     aka: ["ml-kem解封装", "mlkem decaps", "kyber decaps", "解封装", "decapsulation", "kem decaps", "共享密钥恢复", "隐式拒绝", "implicit rejection", "后量子解封装", "kem解封", "kyber decrypt", "fujisaki-okamoto"],
   },
 
+  pemDer: {
+    what: "PEM ↔ DER 双向互转（RFC 7468）：编码将 DER 原始字节（或 hex/base64）按 64 列折行封装为带 `-----BEGIN/END label-----` 的 PEM 文本；解码将任意标签 PEM 经 RFC 7468 §6 宽松清洗提取为 DER hex / hexdump 与 `.der` 文件。",
+    principle:
+      "PEM（Privacy-Enhanced Mail，RFC 7468）本质是对二进制 ASN.1 DER 字节流做 Base64 文本封装并按每行 64 字符折行，首尾配 `-----BEGIN <LABEL>-----` 与 `-----END <LABEL>-----` 定界符：\n\n" +
+      "- **编码（DER → PEM）**：支持原始文件字节视图、十六进制或 Base64 自动判别，按选定标准标签（`PUBLIC KEY` / `PRIVATE KEY` / `RSA PRIVATE KEY` / `EC PRIVATE KEY` / `CERTIFICATE` 或自定义标签）封装输出并附带 DER 顶层 `0x30` SEQUENCE 结构提示；\n" +
+      "- **解码（PEM → DER）**：自动剔除空白、历史注脚行与多余 `EC PARAMETERS` 块，还原 DER 原始字节并同时导出 `.der` 下载文件与规范 Base64。",
+    formulas: [
+      {
+        tex: "\\mathrm{PEM}(L, B) = \\texttt{-----BEGIN }L\\texttt{-----}\\;\\Vert\\;\\mathrm{wrap}_{64}(\\mathrm{Base64}(B))\\;\\Vert\\;\\texttt{-----END }L\\texttt{-----}",
+        caption: "RFC 7468 §5.2 PEM 封装与 DER 原始字节的双向关系",
+      },
+    ],
+    usage:
+      "在同一入口切换方向滑块即可双向转换：\n" +
+      "- **编码（DER → PEM）**：粘贴 DER hex/base64 或切字节视图导入 `.der` 文件，选择 `label`（及自定义 `customLabel`）；\n" +
+      "- **解码（PEM → DER）**：粘贴 PEM 文本或导入 UTF-8 PEM 文件，通过 `output` 选择 `hex` 或 `dump`；\n" +
+      "- 旧配方与深链 `#/op/hexToPem`、`#/op/pemToHex` 自动兼容。",
+    examples: [
+      {
+        in: "3005020101020102",
+        param: "dir=encode, label=PUBLIC KEY",
+        out: "-----BEGIN PUBLIC KEY-----",
+        desc: "编码：将 DER hex 封装为标准 PEM 块",
+        run: { dir: "encode", params: { label: "PUBLIC KEY", customLabel: "" }, match: "contains" },
+      },
+      {
+        in: "-----BEGIN PUBLIC KEY-----\nMAUCAQECAQI=\n-----END PUBLIC KEY-----",
+        param: "dir=decode, output=hex",
+        out: "3005020101020102",
+        desc: "解码：从 PEM 提取原始 DER 十六进制",
+        run: { dir: "decode", params: { output: "hex" }, match: "contains" },
+      },
+    ],
+    tips: [
+      "本工具只负责 PEM/DER 外层封装与剥离，不改写内部 ASN.1 字段；如需解析密钥参数请使用 `PEM ↔ JWK` 或 `ASN.1 DER/BER 解析`。",
+      "若在编码阶段粘贴了损坏或非 SEQUENCE 结构的 DER，仍会按指定标签封装并在报告底部给出提示，方便 CTF 畸形样本调试。",
+      "涉及私钥时导出产物仅驻留内存供手动下载，不写入自动草稿缓存。",
+    ],
+    aka: [
+      "PEM ↔ DER", "PEM 转 DER", "DER 转 PEM", "PEM to DER", "DER to PEM",
+      "pemToHex", "hexToPem", "pemDer", "PEM 转 hex", "hex 转 PEM",
+      "RFC 7468", "ASN.1 DER PEM", "证书格式互转", "PEM 编解码", "BASE64 PEM",
+    ],
+  },
+
+  pemJwk: {
+    what: "PEM ↔ JWK 密钥双向互转（RFC 7517 / RFC 7518）：编码将 RSA/EC 的 PEM 公私钥转为无填充 base64url JWK JSON；解码将 JWK JSON 还原为 PKCS#1/PKCS#8/SEC 1/SPKI PEM 文本与 `.pem` 文件。",
+    principle:
+      "JWK（JSON Web Key，RFC 7517/7518）以 JSON 对象表达公钥与私钥整数分量，各分量采用无填充 base64url 编码（RFC 4648 §5）：\n\n" +
+      "- **编码（PEM → JWK）**：解析 RSA（PKCS#1 / PKCS#8 / SPKI）输出 `n,e` 及私钥 `d,p,q,dp,dq,qi`，或解析 EC（SEC 1 / PKCS#8 / SPKI，支持 `P-256`、`P-384`、`P-521`、`secp256k1`）输出 `crv,x,y[,d]`；若私钥缺失公钥点则自动计算 $Q = d \\cdot G$ 并执行模数与曲线自检。\n" +
+      "- **解码（JWK → PEM）**：由 JWK 重建标准 DER 并封装为 PEM；RSA 私钥同时输出 PKCS#1 与 PKCS#8（缺 `dp`/`dq`/`qi` 时自动按 CRT 推导），EC 私钥同时输出 SEC 1 与 PKCS#8，公钥输出 SPKI。",
+    formulas: [
+      {
+        tex: "d_p = d \\bmod (p-1), \\quad d_q = d \\bmod (q-1), \\quad q_i = q^{-1} \\bmod p, \\qquad Q = d \\cdot G",
+        caption: "RSA-CRT 私钥分量自动补全与椭圆曲线公钥点自检公式",
+      },
+    ],
+    usage:
+      "无需额外参数，切换方向滑块即可双向互转：\n" +
+      "- **编码（PEM → JWK）**：粘贴 RSA/EC 公钥或私钥 PEM，输出格式化 JWK JSON、关键十六进制分量与 `.jwk` 文件；\n" +
+      "- **解码（JWK → PEM）**：粘贴标准 RSA/EC JWK JSON，输出规范 PEM 块与 `.pem` 文件；\n" +
+      "- 旧配方与深链 `#/op/pemToJwk`、`#/op/jwkToPem` 自动兼容。",
+    examples: [
+      {
+        in: "{\"kty\":\"RSA\",\"n\":\"AL0\",\"e\":\"AQAB\"}",
+        param: "dir=decode",
+        out: "-----BEGIN PUBLIC KEY-----",
+        desc: "解码：将 RSA 公钥 JWK 转为 SPKI PEM",
+        run: { dir: "decode", params: {}, match: "contains" },
+      },
+      {
+        in: "-----BEGIN PUBLIC KEY-----\nMB0wDQYJKoZIhvcNAQEBBQADDAAwCQICAL0CAwEAAQ==\n-----END PUBLIC KEY-----",
+        param: "dir=encode",
+        out: "\"kty\": \"RSA\"",
+        desc: "编码：将 RSA SPKI PEM 公钥转为 JWK JSON",
+        run: { dir: "encode", params: {}, match: "contains" },
+      },
+    ],
+    tips: [
+      "RSA 私钥 JWK 转 PEM 必须含素数 `p`、`q`（仅给 `n,e,d` 无法不经分解重建 PKCS#1/PKCS#8 结构）。",
+      "Ed25519 / X25519 等 OKP 曲线 JWK 请使用 `jwkOkpImport` / `jwkOkpExport`。",
+      "输出同时附带模数 `n` 与曲线点 `(x, y)` 十六进制，便于与 `openssl rsa -text` / `openssl ec -text` 对拍。",
+    ],
+    aka: [
+      "PEM ↔ JWK", "PEM 转 JWK", "JWK 转 PEM", "PEM to JWK", "JWK to PEM",
+      "pemToJwk", "jwkToPem", "pemJwk", "RSA JWK", "EC JWK",
+      "RFC 7517", "RFC 7518", "JWT 密钥转换", "JWK 密钥互转", "PKCS8 JWK",
+    ],
+  },
+
   pemToHex: {
     what: "PEM 转 DER hex：把 `-----BEGIN/END-----` 块的 base64 肉剥出来，得原始 DER 字节（hex 或 hexdump 视图）。",
     principle:

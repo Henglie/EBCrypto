@@ -12,6 +12,7 @@
 import { register } from "./registry.js";
 import { randomBytes as randBytes } from "./randSource.js";
 import { bls12_381 } from "./lib/noble/bls12-381.js";
+import { namedTextFields, namedOperand } from "./namedTextFields.js";
 
 const G1 = bls12_381.G1; // hasher（hashToCurve）+ Point
 const G1Point = G1.Point;
@@ -269,12 +270,24 @@ register({
   actionKind: "proof",
   actionVerbs: {"run":"verify"},
   tags: ["domain:cryptography","purpose:verification","data:structured"], family: "merkle", familyLabel: "verify", cat: "asym", name: "Merkle 证明验证",
-  desc: "验证 Merkle 包含证明：主输入填叶子原文，参数填根/路径 JSON（merkleProve 产物）",
-  params: [{ key: "proofJson", label: "证明 JSON", type: "textarea", default: "", placeholder: "merkleProve 输出的 proof 文件内容" }],
+  desc: "验证 Merkle 包含证明：分别填入叶子原文与证明 JSON（merkleProve 产物）",
+  fieldsMode: "slots",
+  fields: [
+    namedOperand("leaf", "叶子原文 / Leaf", { placeholder: "待验证的叶子文本", rows: 3 }),
+    namedOperand("proofJson", "证明 JSON / Proof JSON", { mirrorParam: "proofJson", placeholder: "merkleProve 输出的 proof JSON", rows: 5 }),
+  ],
+  inputToFields: (text, params = {}) => ({
+    leaf: String(text ?? ""),
+    proofJson: params && params.proofJson != null ? String(params.proofJson) : "",
+  }),
+  params: [{ key: "proofJson", uiHidden: true, label: "证明 JSON", type: "textarea", default: "", placeholder: "merkleProve 输出的 proof 文件内容" }],
   async run(t, p = {}) {
+    const operands = namedTextFields(t, p, ["leaf", "proofJson"]);
+    const leafText = operands ? operands.leaf : String(t || "");
+    const proofText = operands ? operands.proofJson : String(p.proofJson || "");
     let pj;
-    try { pj = JSON.parse(String(p.proofJson || "")); } catch (e) { throw new Error("证明 JSON 解析失败"); }
-    const leaf = await sha256(new TextEncoder().encode(String(t || "")));
+    try { pj = JSON.parse(proofText); } catch (e) { throw new Error("证明 JSON 解析失败"); }
+    const leaf = await sha256(new TextEncoder().encode(leafText));
     if (u8ToHex(leaf) !== pj.leaf) throw new Error("叶子哈希与证明中的 leaf 不符");
     let cur = leaf;
     for (const step of pj.path) {
@@ -409,17 +422,32 @@ register({
   actionKind: "signature",
   actionVerbs: {"run":"verify"},
   tags: ["domain:cryptography","purpose:authenticity","data:structured"], family: "lsag", familyLabel: "verify", cat: "asym", name: "LSAG 环签名验证",
-  desc: "LSAG 验签：主输入填原消息；参数填环公钥列表与签名 JSON（lsagSign 产物）。同 key image 的两签即同签者（可链接）",
+  desc: "LSAG 验签：分别填入原消息、环公钥列表与签名 JSON（lsagSign 产物）。同 key image 的两签即同签者（可链接）",
+  fieldsMode: "slots",
+  fields: [
+    namedOperand("message", "原消息 / Message", { placeholder: "被签名的原消息文本", rows: 3 }),
+    namedOperand("ring", "环公钥列表（每行 96 hex 压缩 G1）", { mirrorParam: "ring", placeholder: "96 hex\n96 hex\n…", rows: 4 }),
+    namedOperand("sigJson", "签名 JSON / Signature JSON", { mirrorParam: "sigJson", placeholder: "lsagSign 输出的 sig JSON", rows: 5 }),
+  ],
+  inputToFields: (text, params = {}) => ({
+    message: String(text ?? ""),
+    ring: params && params.ring != null ? String(params.ring) : "",
+    sigJson: params && params.sigJson != null ? String(params.sigJson) : "",
+  }),
   params: [
-    { acceptFile: "text", key: "ring", label: "环公钥列表（每行 96 hex 压缩 G1）", type: "textarea", default: "", placeholder: "96 hex\n96 hex\n…" },
-    { key: "sigJson", label: "签名 JSON", type: "textarea", default: "", placeholder: "lsagSign 输出的 sig 文件内容" },
+    { acceptFile: "text", key: "ring", uiHidden: true, label: "环公钥列表（每行 96 hex 压缩 G1）", type: "textarea", default: "", placeholder: "96 hex\n96 hex\n…" },
+    { key: "sigJson", uiHidden: true, label: "签名 JSON", type: "textarea", default: "", placeholder: "lsagSign 输出的 sig 文件内容" },
   ],
   run(t, p = {}) {
-    const ring = String(p.ring || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    const operands = namedTextFields(t, p, ["message", "ring", "sigJson"]);
+    const msgText = operands ? operands.message : String(t || "");
+    const ringText = operands ? operands.ring : String(p.ring || "");
+    const sigText = operands ? operands.sigJson : String(p.sigJson || "");
+    const ring = ringText.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
     if (ring.length < 2) throw new Error("环公钥列表至少 2 行");
     let sigObj;
-    try { sigObj = JSON.parse(String(p.sigJson || "")); } catch (e) { throw new Error("签名 JSON 解析失败"); }
-    const ok = lsagVerifyBytes(ring, String(t || ""), sigObj);
+    try { sigObj = JSON.parse(sigText); } catch (e) { throw new Error("签名 JSON 解析失败"); }
+    const ok = lsagVerifyBytes(ring, msgText, sigObj);
     return ok
       ? "✓ 环签名有效（签名者 ∈ 环，匿名；key image: " + sigObj.ytilde.slice(0, 20) + "…）"
       : "✗ 环签名无效";

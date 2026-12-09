@@ -21,6 +21,7 @@ const _collapsed = new Set();
 const _searchCollapsed = new Set();
 let _query = "";
 let _activeRefresh = null;
+let _activeTagListener = null;
 
 function isZh() {
   return isCnBaseLocale();
@@ -182,7 +183,7 @@ function countRows(groups) {
   return total;
 }
 
-function makeCard(row) {
+function makeCard(row, onTagClick) {
   const op = row.op;
   const card = el("a", {
     class: "allops-card",
@@ -218,7 +219,7 @@ function makeCard(row) {
   }
 
   card.append(el("div", { class: "allops-card-meta" },
-    renderOperationTags(op),
+    renderOperationTags(op, {}, onTagClick ? { onTagClick } : {}),
     row.famLabel ? el("span", { class: "allops-card-famlbl", text: row.famLabel }) : null,
   ));
 
@@ -229,23 +230,34 @@ export function renderAllOpsView(host, options = {}) {
   if (!host) return;
   host.scrollTop = 0;
 
+  if (typeof location !== "undefined" && location.hash) {
+    const qPos = location.hash.indexOf("?");
+    if (qPos >= 0) {
+      const hp = new URLSearchParams(location.hash.slice(qPos + 1));
+      const qParam = hp.get("q");
+      const tagParam = hp.get("tag");
+      if (qParam !== null) _query = qParam;
+      else if (tagParam) _query = "#" + tagParam.replace(/^#/, "");
+    }
+  }
+
   const title = lt("ui.allops.title", "全部算法", "All Operations");
   const subtitle = lt(
     "ui.allops.subtitle",
-    "按原分类平铺全部算法；点击卡片进入算法页，可搜索名称、ID、描述、分类或别名。",
-    "Every operation grouped by its original category. Open a card to use it; search by name, ID, description, category or alias.",
+    "按原分类平铺全部算法；点击卡片进入算法页，点击 #标签 可按标签筛选，也可搜索名称、ID、描述、分类或别名。",
+    "Every operation grouped by its original category. Open a card to use it, click a #tag to filter, or search by name, ID, description, category or alias.",
   );
   const placeholder = lt(
     "ui.allops.searchPlaceholder",
-    "搜索名称 / ID / 描述 / 分类 / 别名",
-    "Search name / ID / description / category / alias",
+    "搜索名称 / ID / 描述 / 分类 / 别名 / #标签",
+    "Search name / ID / description / category / alias / #tag",
   );
   const clearText = lt("ui.allops.clear", "清空", "Clear");
   const emptyTitle = lt("ui.allops.empty", "没有匹配的算法", "No matching operations");
   const emptyHint = lt(
     "ui.allops.emptyHint",
-    "试试算法名、opId、描述或分类关键词，或点「清空」查看全部。",
-    "Try a name, opId, description or category keyword, or clear the search to see everything.",
+    "试试算法名、opId、描述、分类或 #标签 关键词，或点「清空」查看全部。",
+    "Try a name, opId, description, category or #tag keyword, or clear the search to see everything.",
   );
   const collapseLabel = lt("ui.allops.collapse", "折叠分类", "Collapse category");
   const expandLabel = lt("ui.allops.expand", "展开分类", "Expand category");
@@ -408,7 +420,7 @@ export function renderAllOpsView(host, options = {}) {
         const item = queue[queueIndex];
         const chunk = document.createDocumentFragment();
         while (rowIndex < item.rows.length && budget > 0) {
-          chunk.append(makeCard(item.rows[rowIndex++]));
+          chunk.append(makeCard(item.rows[rowIndex++], handleCardTagClick));
           budget--;
         }
         item.grid.append(chunk);
@@ -429,6 +441,51 @@ export function renderAllOpsView(host, options = {}) {
     };
   };
 
+  const syncHashQuery = (nextQuery) => {
+    if (typeof history === "undefined" || typeof location === "undefined") return;
+    if (!location.hash.startsWith("#/all")) return;
+    const trimmed = String(nextQuery || "").trim();
+    const target = trimmed ? "#/all?q=" + encodeURIComponent(trimmed) : "#/all";
+    if (location.hash !== target) {
+      try { history.replaceState(null, "", target); } catch { /* ignore */ }
+    }
+  };
+
+  const applyTagToken = (tagId, append = false) => {
+    if (!tagId) return;
+    const token = "#" + String(tagId).replace(/^#/, "");
+    const cur = input.value.trim();
+    let next = token;
+    if (append && cur) {
+      const parts = cur.split(/\s+/);
+      next = parts.includes(token) ? cur : cur + " " + token;
+    }
+    input.value = next;
+    applyFilter(next);
+    syncHashQuery(next);
+    host.scrollTop = 0;
+  };
+
+  const handleCardTagClick = (item, event) => {
+    applyTagToken(item.id, !!(event && (event.shiftKey || event.ctrlKey || event.metaKey)));
+  };
+
+  if (typeof window !== "undefined") {
+    if (_activeTagListener) window.removeEventListener("henglie:tag-filter", _activeTagListener);
+    _activeTagListener = (event) => {
+      if (!host.isConnected) {
+        window.removeEventListener("henglie:tag-filter", _activeTagListener);
+        _activeTagListener = null;
+        return;
+      }
+      const tag = event?.detail?.tag;
+      if (!tag) return;
+      event.preventDefault();
+      applyTagToken(tag, !!event.detail.append);
+    };
+    window.addEventListener("henglie:tag-filter", _activeTagListener);
+  }
+
   let composing = false;
   const onSearch = () => { if (!composing) applyFilter(input.value); };
   input.addEventListener('compositionstart', () => { composing = true; });
@@ -440,6 +497,7 @@ export function renderAllOpsView(host, options = {}) {
         event.preventDefault();
         input.value = "";
         applyFilter("");
+        syncHashQuery("");
       } else {
         input.blur();
       }
@@ -448,6 +506,7 @@ export function renderAllOpsView(host, options = {}) {
   clearButton.addEventListener("click", () => {
     input.value = "";
     applyFilter("");
+    syncHashQuery("");
     input.focus();
   });
 

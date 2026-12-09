@@ -1,11 +1,12 @@
 /*
- * HomeTab.ets — Native ArkUI Tab 1: Smart Quick-Detect, Search/Category Catalog,
- * Persisted Favorites & Recent Ops, and One-Tap Jump to Op Workbench.
+ * HomeTab.ets — Native ArkUI Tab 1: Smart Quick-Detect, Bilingual Full-Catalog
+ * Search & Category Filter, Persisted Favorites & Recents, and Live Coverage Stats.
  */
 
 import {
   AlgorithmDescriptor,
   CapabilityId,
+  CategorySummary,
   DirectionKind,
   getActiveAlgorithmHost,
   NativeSharedCoreHost,
@@ -17,20 +18,10 @@ import {
 } from '../contracts/PlatformServices';
 import { EmptyState } from '../components/EmptyState';
 
-interface HomeCategoryFilter {
+interface HomeCategoryChip {
   id: string;
   label: string;
 }
-
-const HOME_CATEGORY_FILTERS: HomeCategoryFilter[] = [
-  { id: 'all', label: 'All (14)' },
-  { id: 'favorites', label: 'Favorites' },
-  { id: 'encoding', label: 'Encoding' },
-  { id: 'hash', label: 'Hash' },
-  { id: 'cipher', label: 'Cipher & Rand' },
-  { id: 'media', label: 'Archive & Media' },
-  { id: 'blocked', label: 'Classify-Only' },
-];
 
 interface QuickDetectPreset {
   id: string;
@@ -39,27 +30,38 @@ interface QuickDetectPreset {
 }
 
 const QUICK_DETECT_PRESETS: QuickDetectPreset[] = [
-  { id: 'b64', label: 'Base64', sample: 'Zm9vYmFy' },
+  { id: 'b64', label: 'Base64', sample: 'ZmxhZ3toYXJtb255X25hdGl2ZX0=' },
+  { id: 'b64url2', label: '2-Layer B64→URL', sample: 'ZmxhZyU3QnR3b19sYXllcl9oYXJtb255JTdE' },
+  { id: 'hex2b64', label: '2-Layer Hex→B64', sample: '5a6d78685a33746f5a586866596a59305832397266513d3d' },
   { id: 'b32', label: 'Base32', sample: 'MZXW6YTBOI======' },
+  { id: 'jwt', label: 'JWT', sample: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJlYmN0ZiJ9.demo' },
   { id: 'gzip', label: 'GZIP', sample: 'H4sIAAAAAAAAA8tIzcnJBwCGphA2BQAAAA==' },
+  { id: 'morse', label: 'Morse', sample: '.... . .-.. .-.. ---' },
+  { id: 'rot13', label: 'ROT13', sample: 'synt{ebg13_unrezbal}' },
   { id: 'uuid', label: 'UUID v4', sample: '550e8400-e29b-41d4-a716-446655440000' },
-  { id: 'hex64', label: '256-bit Hash', sample: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' },
+  { id: 'bech32', label: 'Bech32', sample: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4' },
 ];
+
+const GM_OP_PREFIXES: string[] = ['sm2', 'sm3', 'sm4', 'sm9', 'zuc'];
 
 @Component
 export struct HomeTab {
   host: NativeSharedCoreHost = getActiveAlgorithmHost();
   services: PlatformServicesBundle = getActivePlatformServices();
   @Prop isDark: boolean = false;
+  @Prop breakpoint: string = 'compact';
   @Prop favorites: string[] = [];
   @Prop recentOps: string[] = [];
   onOpenOp: (opId: string, direction: DirectionKind, inputText: string, paramsJson: string) => void = () => {};
   onToggleFavorite: (opId: string) => void = () => {};
 
-  @State detectInput: string = 'Zm9vYmFy';
+  @State detectInput: string = 'ZmxhZ3toYXJtb255X25hdGl2ZX0=';
   @State detectedCandidates: SmartDetectCandidate[] = [];
+  @State detectBusy: boolean = false;
   @State searchKeyword: string = '';
   @State selectedCategory: string = 'all';
+
+  private detectNonce: number = 0;
 
   aboutToAppear(): void {
     this.runQuickDetect();
@@ -89,12 +91,63 @@ export struct HomeTab {
     return this.isDark ? '#3B82F6' : '#2563EB';
   }
 
+  private isWide(): boolean {
+    return this.breakpoint === 'expanded' || this.breakpoint === 'medium';
+  }
+
   private runQuickDetect(): void {
-    this.detectedCandidates = this.host.detectInputCandidates(this.detectInput);
+    const snap: string = this.detectInput;
+    this.detectedCandidates = this.host.detectInputCandidates(snap);
+    this.detectNonce += 1;
+    const reqNonce: number = this.detectNonce;
+    if (snap.trim().length === 0) {
+      this.detectBusy = false;
+      return;
+    }
+    this.detectBusy = true;
+    this.host.smartAutoDetect(snap, 8).then((res: SmartDetectCandidate[]) => {
+      if (reqNonce === this.detectNonce) {
+        this.detectedCandidates = res;
+        this.detectBusy = false;
+      }
+    }).catch(() => {
+      if (reqNonce === this.detectNonce) {
+        this.detectBusy = false;
+      }
+    });
   }
 
   private isFavorite(opId: string): boolean {
     return this.favorites.includes(opId);
+  }
+
+  private isGmOp(opId: string): boolean {
+    const low = opId.toLowerCase();
+    for (let i = 0; i < GM_OP_PREFIXES.length; i++) {
+      if (low.startsWith(GM_OP_PREFIXES[i])) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private buildCategoryChips(): HomeCategoryChip[] {
+    const allCount: number = this.host.listDescriptors(true).length;
+    const chips: HomeCategoryChip[] = [
+      { id: 'all', label: `All (${allCount})` },
+      { id: 'favorites', label: `★ Favorites (${this.favorites.length})` },
+      { id: 'gm', label: 'GM 国密' },
+    ];
+    const cats: CategorySummary[] = this.host.listCategories();
+    for (let i = 0; i < cats.length; i++) {
+      const c = cats[i];
+      chips.push({
+        id: `cat:${c.id}`,
+        label: `${c.nameZh} (${c.opCount})`,
+      });
+    }
+    chips.push({ id: 'blocked', label: 'Gated / Classify-Only' });
+    return chips;
   }
 
   private matchesFilter(desc: AlgorithmDescriptor): boolean {
@@ -103,28 +156,16 @@ export struct HomeTab {
         return false;
       }
     } else if (this.selectedCategory === 'blocked') {
-      if (!desc.classifyOnly) {
+      if (!desc.classifyOnly && desc.syncedInBridge) {
         return false;
       }
-    } else if (this.selectedCategory !== 'all') {
-      if (desc.classifyOnly) {
+    } else if (this.selectedCategory === 'gm') {
+      if (!this.isGmOp(desc.opId)) {
         return false;
       }
-      if (this.selectedCategory === 'encoding' && desc.category !== 'base') {
-        return false;
-      }
-      if (this.selectedCategory === 'hash' && desc.category !== 'hash') {
-        return false;
-      }
-      if (this.selectedCategory === 'cipher' && desc.category !== 'block' && desc.category !== 'radix') {
-        return false;
-      }
-      if (
-        this.selectedCategory === 'media' &&
-        desc.category !== 'archive' &&
-        desc.category !== 'image' &&
-        desc.category !== 'audio'
-      ) {
+    } else if (this.selectedCategory.startsWith('cat:')) {
+      const targetCat = this.selectedCategory.substring(4);
+      if (desc.classifyOnly || desc.category !== targetCat) {
         return false;
       }
     }
@@ -135,21 +176,31 @@ export struct HomeTab {
     }
     return (
       desc.opId.toLowerCase().includes(q) ||
+      desc.nameZh.toLowerCase().includes(q) ||
+      desc.nameEn.toLowerCase().includes(q) ||
+      desc.descZh.toLowerCase().includes(q) ||
+      desc.descEn.toLowerCase().includes(q) ||
       desc.category.toLowerCase().includes(q) ||
-      desc.capabilityClass.toLowerCase().includes(q) ||
       desc.sourceModule.toLowerCase().includes(q)
     );
   }
 
   private getFilteredOps(): AlgorithmDescriptor[] {
     const all = this.host.listDescriptors(true);
-    const out: AlgorithmDescriptor[] = [];
+    const favMatches: AlgorithmDescriptor[] = [];
+    const regularMatches: AlgorithmDescriptor[] = [];
     for (let i = 0; i < all.length; i++) {
-      if (this.matchesFilter(all[i])) {
-        out.push(all[i]);
+      const desc = all[i];
+      if (!this.matchesFilter(desc)) {
+        continue;
+      }
+      if (this.isFavorite(desc.opId)) {
+        favMatches.push(desc);
+      } else {
+        regularMatches.push(desc);
       }
     }
-    return out;
+    return favMatches.concat(regularMatches);
   }
 
   private capabilitySummary(caps: CapabilityId[]): string {
@@ -166,18 +217,79 @@ export struct HomeTab {
     return '#2563EB';
   }
 
+  private tierBadgeLabel(desc: AlgorithmDescriptor): string {
+    if (desc.classifyOnly) {
+      return 'CLASSIFY-ONLY';
+    }
+    if (!desc.syncedInBridge) {
+      return 'WASM-GATED';
+    }
+    if (desc.capabilityTier === 'native-platform-adapter') {
+      return 'PLATFORM';
+    }
+    return 'PURE-JS';
+  }
+
+  private tierBadgeBg(desc: AlgorithmDescriptor): string {
+    if (desc.classifyOnly || !desc.syncedInBridge) {
+      return '#FEF3C7';
+    }
+    if (desc.capabilityTier === 'native-platform-adapter') {
+      return '#DBEAFE';
+    }
+    return '#DCFCE7';
+  }
+
+  private tierBadgeText(desc: AlgorithmDescriptor): string {
+    if (desc.classifyOnly || !desc.syncedInBridge) {
+      return '#92400E';
+    }
+    if (desc.capabilityTier === 'native-platform-adapter') {
+      return '#1E40AF';
+    }
+    return '#166534';
+  }
+
+  @Builder
+  private buildStatTile(value: string, label: string) {
+    Column({ space: 2 }) {
+      Text(value)
+        .fontSize(17)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(this.accent())
+      Text(label)
+        .fontSize(10)
+        .fontColor(this.mutedText())
+        .maxLines(1)
+    }
+    .layoutWeight(1)
+    .padding({ left: 8, right: 8, top: 8, bottom: 8 })
+    .backgroundColor(this.bgSubtle())
+    .borderRadius(8)
+    .border({ width: 1, color: this.borderHex() })
+  }
+
   build() {
     Scroll() {
       Column({ space: 12 }) {
-        // 1. Smart Quick-Detect Card
+        // 1. Live Coverage Metrics Strip
+        Row({ space: 8 }) {
+          this.buildStatTile(`${this.host.getSyncedOpCount()}`, 'Synced Ops')
+          this.buildStatTile(`${this.host.listCategories().length}`, 'Categories')
+          this.buildStatTile(`${this.host.getEduBilingualCount()}`, 'Bilingual Edu')
+          this.buildStatTile(`${this.host.getDetectorOpCount()}`, 'Detectors')
+        }
+        .width('100%')
+
+        // 2. Smart Auto-Detect & Live Decode Preview Card
         Column({ space: 8 }) {
           Row({ space: 8 }) {
-            Text('Smart Quick-Detect')
+            Text('Smart Auto-Detect')
               .fontSize(15)
               .fontWeight(FontWeight.Bold)
               .fontColor(this.mainText())
               .layoutWeight(1)
-            Text('Offline Heuristic')
+            Text(this.detectBusy ? 'Decoding Preview...' : `${this.host.getDetectorOpCount()} Pure-JS Detectors`)
               .fontSize(11)
               .fontColor('#1D4ED8')
               .backgroundColor('#EFF6FF')
@@ -186,9 +298,9 @@ export struct HomeTab {
           }
           .width('100%')
 
-          TextArea({ placeholder: 'Paste encoded text, hex digest, GZIP/WAV base64, or plain text...', text: this.detectInput })
+          TextArea({ placeholder: 'Paste encoded text, 2-layer payload, JWT, ROT13, Morse, GZIP/WAV, Bech32, or plain text...', text: this.detectInput })
             .width('100%')
-            .height(72)
+            .height(68)
             .fontSize(13)
             .fontColor(this.mainText())
             .backgroundColor(this.bgSubtle())
@@ -221,43 +333,73 @@ export struct HomeTab {
           if (this.detectedCandidates.length > 0) {
             Column({ space: 6 }) {
               ForEach(this.detectedCandidates, (cand: SmartDetectCandidate, idx: number) => {
-                Row({ space: 8 }) {
-                  Text(cand.confidence)
-                    .fontSize(10)
-                    .fontWeight(FontWeight.Bold)
-                    .fontColor('#FFFFFF')
-                    .padding({ left: 6, right: 6, top: 2, bottom: 2 })
-                    .backgroundColor(this.confidenceBg(cand.confidence))
-                    .borderRadius(4)
+                Column({ space: 6 }) {
+                  Row({ space: 8 }) {
+                    Text(`${cand.confidence} ${cand.score}`)
+                      .fontSize(10)
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor('#FFFFFF')
+                      .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                      .backgroundColor(this.confidenceBg(cand.confidence))
+                      .borderRadius(4)
 
-                  Column({ space: 2 }) {
-                    Text(`${cand.opId} · ${cand.direction.toUpperCase()}`)
-                      .fontSize(13)
-                      .fontWeight(FontWeight.Medium)
-                      .fontColor(this.mainText())
-                    Text(cand.reason)
+                    if (cand.isMultiLayer) {
+                      Text('2-LAYER')
+                        .fontSize(9)
+                        .fontWeight(FontWeight.Bold)
+                        .fontColor('#FFFFFF')
+                        .padding({ left: 5, right: 5, top: 2, bottom: 2 })
+                        .backgroundColor('#7C3AED')
+                        .borderRadius(4)
+                    }
+
+                    Column({ space: 2 }) {
+                      Text(`${cand.chainLabel} · ${cand.direction.toUpperCase()}`)
+                        .fontSize(13)
+                        .fontWeight(FontWeight.Medium)
+                        .fontColor(this.mainText())
+                        .maxLines(1)
+                      Text(cand.reason)
+                        .fontSize(11)
+                        .fontColor(this.mutedText())
+                        .maxLines(2)
+                    }
+                    .alignItems(HorizontalAlign.Start)
+                    .layoutWeight(1)
+
+                    Button('Open')
                       .fontSize(11)
-                      .fontColor(this.mutedText())
-                      .maxLines(2)
+                      .height(28)
+                      .backgroundColor(this.accent())
+                      .fontColor('#FFFFFF')
+                      .onClick(() => {
+                        this.onOpenOp(cand.opId, cand.direction, this.detectInput, cand.suggestedParamsJson);
+                      })
                   }
-                  .alignItems(HorizontalAlign.Start)
-                  .layoutWeight(1)
+                  .width('100%')
 
-                  Button('Open')
-                    .fontSize(11)
-                    .height(28)
-                    .backgroundColor(this.accent())
-                    .fontColor('#FFFFFF')
-                    .onClick(() => {
-                      this.onOpenOp(cand.opId, cand.direction, this.detectInput, cand.suggestedParamsJson);
-                    })
+                  if (cand.previewText.length > 0) {
+                    Text(`Preview → ${cand.previewText}`)
+                      .fontSize(11)
+                      .fontColor(this.isDark ? '#86EFAC' : '#166534')
+                      .backgroundColor(this.isDark ? '#0D2A1E' : '#F0FDF4')
+                      .padding({ left: 8, right: 8, top: 5, bottom: 5 })
+                      .borderRadius(6)
+                      .width('100%')
+                      .maxLines(2)
+                      .wordBreak(WordBreak.BREAK_ALL)
+                  }
                 }
                 .width('100%')
+                .alignItems(HorizontalAlign.Start)
                 .padding(8)
                 .backgroundColor(this.bgSubtle())
                 .borderRadius(8)
                 .border({ width: 1, color: this.borderHex() })
-              }, (cand: SmartDetectCandidate, idx: number) => `${cand.opId}_${cand.direction}_${idx}`)
+                .onClick(() => {
+                  this.onOpenOp(cand.opId, cand.direction, this.detectInput, cand.suggestedParamsJson);
+                })
+              }, (cand: SmartDetectCandidate, idx: number) => `${cand.chainLabel}_${cand.direction}_${idx}`)
             }
             .width('100%')
           } else {
@@ -275,7 +417,7 @@ export struct HomeTab {
         .borderRadius(12)
         .border({ width: 1, color: this.borderHex() })
 
-        // 2. Persisted Recent Ops Strip (non-sensitive op IDs only)
+        // 3. Persisted Recent Ops Strip (non-sensitive op IDs only)
         if (this.recentOps.length > 0) {
           Column({ space: 6 }) {
             Text('Recent Operations (Non-Sensitive IDs Persisted)')
@@ -312,14 +454,21 @@ export struct HomeTab {
           .border({ width: 1, color: this.borderHex() })
         }
 
-        // 3. Search & Category Filter Catalog
+        // 4. Bilingual Search & Live Category Filter Catalog
         Column({ space: 8 }) {
-          Text('Operations Catalog')
-            .fontSize(15)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(this.mainText())
+          Row({ space: 8 }) {
+            Text('Operations Catalog')
+              .fontSize(15)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(this.mainText())
+              .layoutWeight(1)
+            Text(`Showing ${this.getFilteredOps().length} / ${this.host.listDescriptors(true).length}`)
+              .fontSize(11)
+              .fontColor(this.mutedText())
+          }
+          .width('100%')
 
-          TextInput({ placeholder: 'Search opId, category, or source module...', text: this.searchKeyword })
+          TextInput({ placeholder: 'Search Chinese/English name, opId, category, or module...', text: this.searchKeyword })
             .width('100%')
             .height(38)
             .fontSize(13)
@@ -333,7 +482,7 @@ export struct HomeTab {
 
           Scroll() {
             Row({ space: 6 }) {
-              ForEach(HOME_CATEGORY_FILTERS, (cat: HomeCategoryFilter) => {
+              ForEach(this.buildCategoryChips(), (cat: HomeCategoryChip) => {
                 Button(cat.label)
                   .fontSize(11)
                   .height(30)
@@ -343,7 +492,7 @@ export struct HomeTab {
                   .onClick(() => {
                     this.selectedCategory = cat.id;
                   })
-              }, (cat: HomeCategoryFilter) => cat.id)
+              }, (cat: HomeCategoryChip) => `${cat.id}_${cat.label}`)
             }
           }
           .scrollable(ScrollDirection.Horizontal)
@@ -361,23 +510,33 @@ export struct HomeTab {
               ForEach(this.getFilteredOps(), (desc: AlgorithmDescriptor) => {
                 ListItem() {
                   Row({ space: 8 }) {
-                    Column({ space: 2 }) {
+                    Column({ space: 3 }) {
                       Row({ space: 6 }) {
-                        Text(desc.opId)
-                          .fontSize(14)
+                        Text(desc.nameZh.length > 0 && desc.nameZh !== desc.opId ? `${desc.nameZh} (${desc.opId})` : desc.opId)
+                          .fontSize(13)
                           .fontWeight(FontWeight.Medium)
                           .fontColor(this.mainText())
-                        if (desc.classifyOnly) {
-                          Text('CLASSIFY-ONLY')
-                            .fontSize(10)
-                            .fontColor('#92400E')
-                            .backgroundColor('#FEF3C7')
-                            .padding({ left: 6, right: 6, top: 2, bottom: 2 })
-                            .borderRadius(4)
-                        }
+                          .maxLines(1)
+                          .layoutWeight(1)
+                        Text(this.tierBadgeLabel(desc))
+                          .fontSize(9)
+                          .fontWeight(FontWeight.Bold)
+                          .fontColor(this.tierBadgeText(desc))
+                          .backgroundColor(this.tierBadgeBg(desc))
+                          .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                          .borderRadius(4)
                       }
-                      Text(`${desc.capabilityClass} · ${this.capabilitySummary(desc.requiredCapabilities)}`)
-                        .fontSize(11)
+                      .width('100%')
+
+                      if (desc.descZh.length > 0 || desc.descEn.length > 0) {
+                        Text(desc.descZh.length > 0 ? desc.descZh : desc.descEn)
+                          .fontSize(11)
+                          .fontColor(this.mutedText())
+                          .maxLines(2)
+                      }
+
+                      Text(`${desc.category} · ${desc.directions.join('/')} · ${this.capabilitySummary(desc.requiredCapabilities)}`)
+                        .fontSize(10)
                         .fontColor(this.mutedText())
                     }
                     .alignItems(HorizontalAlign.Start)
@@ -417,7 +576,7 @@ export struct HomeTab {
               }, (desc: AlgorithmDescriptor) => desc.opId)
             }
             .width('100%')
-            .height(320)
+            .height(this.isWide() ? 420 : 340)
           }
         }
         .width('100%')

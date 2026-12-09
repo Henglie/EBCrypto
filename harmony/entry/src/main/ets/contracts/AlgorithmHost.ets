@@ -16,7 +16,9 @@
  */
 
 import {
+  CATEGORY_SPECS,
   CLASSIFY_ONLY_OP_SPECS,
+  GeneratedCategorySpec,
   GeneratedOpSpec,
   GeneratedParamSpec,
   REPRESENTATIVE_OP_SPECS,
@@ -24,16 +26,30 @@ import {
   SharedCoreProvenance,
   SIGNAL_CONTRACT_SPECS,
   SignalContractSpec,
+  SYNCED_CATALOG_OP_SPECS,
 } from '../generated/sharedCoreManifest';
 import {
   bindCompressionProvider,
   bindRandomProvider,
   BridgeCompressionProvider,
   BridgeCompressionResult,
+  BridgeDetectCandidate,
   BridgeExecutionOutput,
   executeSyncedCoreOp,
+  getBoundOpCount,
+  getDetectorOpCount,
+  smartAutoDetectAsync,
+  smartAutoDetectSync,
 } from '../generated/sharedCoreBridge';
+import {
+  EduCardSpec,
+  getEduBilingualCount,
+  getEduCard,
+  getEduCoverageCount,
+} from '../generated/sharedCoreEdu';
 import { CompressionResult, getActivePlatformServices, PlatformServicesBundle } from './PlatformServices';
+
+export { EduCardSpec };
 
 export enum CapabilityId {
   WASM_RUNTIME = 'wasm-runtime',
@@ -80,11 +96,32 @@ export interface AlgorithmParamDescriptor {
   options: string[];
 }
 
+export interface CategorySummary {
+  id: string;
+  nameZh: string;
+  nameEn: string;
+  opCount: number;
+}
+
+export interface CapabilityTierSummary {
+  tier: string;
+  label: string;
+  count: number;
+  status: string;
+  note: string;
+}
+
 export interface AlgorithmDescriptor {
   opId: string;
   canonicalId: string;
   category: string;
+  nameZh: string;
+  nameEn: string;
+  descZh: string;
+  descEn: string;
   capabilityClass: string;
+  capabilityTier: string;
+  syncedInBridge: boolean;
   authority: string;
   sourceModule: string;
   sourceSha256: string;
@@ -188,8 +225,13 @@ export interface SmartDetectCandidate {
   opId: string;
   direction: DirectionKind;
   confidence: string;
+  score: number;
   reason: string;
   suggestedParamsJson: string;
+  previewText: string;
+  chainLabel: string;
+  chainOps: string[];
+  isMultiLayer: boolean;
 }
 
 export interface WasmRawfileContract {
@@ -270,6 +312,14 @@ export interface AlgorithmHost {
   getCapabilities(): HostCapabilityProfile;
   setCapabilities(profile: HostCapabilityProfile): void;
   listDescriptors(includeClassifyOnly?: boolean): AlgorithmDescriptor[];
+  listCategories(): CategorySummary[];
+  getSyncedOpCount(): number;
+  getBoundBridgeOpCount(): number;
+  getDetectorOpCount(): number;
+  getEduCard(opId: string): EduCardSpec | null;
+  getEduCoverageCount(): number;
+  getEduBilingualCount(): number;
+  getTierSummaries(): CapabilityTierSummary[];
   getDescriptor(opId: string): AlgorithmDescriptor | null;
   checkCapabilities(opId: string): CapabilityCheckResult;
   execute(request: TaskRequest): Promise<TaskResult>;
@@ -280,6 +330,7 @@ export interface AlgorithmHost {
     recipeId?: string
   ): Promise<RecipeExecutionResult>;
   detectInputCandidates(rawInput: string): SmartDetectCandidate[];
+  smartAutoDetect(rawInput: string, maxCandidates?: number): Promise<SmartDetectCandidate[]>;
   cancel(taskId: string): boolean;
 }
 
@@ -387,7 +438,13 @@ function toDescriptor(spec: GeneratedOpSpec): AlgorithmDescriptor {
     opId: spec.opId,
     canonicalId: spec.canonicalId,
     category: spec.category,
+    nameZh: spec.nameZh,
+    nameEn: spec.nameEn,
+    descZh: spec.descZh,
+    descEn: spec.descEn,
     capabilityClass: spec.capabilityClass,
+    capabilityTier: spec.capabilityTier,
+    syncedInBridge: spec.syncedInBridge,
     authority: spec.authority,
     sourceModule: spec.sourceModule,
     sourceSha256: spec.sourceSha256,
@@ -445,16 +502,37 @@ export class NativeSharedCoreHost implements AlgorithmHost {
 
     for (let i = 0; i < REPRESENTATIVE_OP_SPECS.length; i++) {
       const desc = toDescriptor(REPRESENTATIVE_OP_SPECS[i]);
-      this.descriptors.push(desc);
-      this.descriptorMap.set(desc.opId, desc);
+      if (!this.descriptorMap.has(desc.opId)) {
+        this.descriptors.push(desc);
+        this.descriptorMap.set(desc.opId, desc);
+      }
+    }
+    for (let i = 0; i < SYNCED_CATALOG_OP_SPECS.length; i++) {
+      const desc = toDescriptor(SYNCED_CATALOG_OP_SPECS[i]);
+      if (!this.descriptorMap.has(desc.opId)) {
+        this.descriptors.push(desc);
+        this.descriptorMap.set(desc.opId, desc);
+      }
     }
     for (let i = 0; i < CLASSIFY_ONLY_OP_SPECS.length; i++) {
       const desc = toDescriptor(CLASSIFY_ONLY_OP_SPECS[i]);
-      this.descriptors.push(desc);
-      this.descriptorMap.set(desc.opId, desc);
+      if (!this.descriptorMap.has(desc.opId)) {
+        this.descriptors.push(desc);
+        this.descriptorMap.set(desc.opId, desc);
+      }
     }
 
     this.syncPlatformBindings();
+  }
+
+  private toBridgeCompressionResult(r: CompressionResult): BridgeCompressionResult {
+    return {
+      ok: r.ok,
+      bytes: r.bytes,
+      byteLength: r.byteLength,
+      errorCode: r.errorCode,
+      errorMessage: r.errorMessage,
+    };
   }
 
   private syncPlatformBindings(): void {
@@ -468,24 +546,22 @@ export class NativeSharedCoreHost implements AlgorithmHost {
       const compressionSvc = this.services.compression;
       const provider: BridgeCompressionProvider = {
         gzipCompress: async (data: Uint8Array): Promise<BridgeCompressionResult> => {
-          const r: CompressionResult = await compressionSvc.gzipCompress(data);
-          return {
-            ok: r.ok,
-            bytes: r.bytes,
-            byteLength: r.byteLength,
-            errorCode: r.errorCode,
-            errorMessage: r.errorMessage,
-          };
+          return this.toBridgeCompressionResult(await compressionSvc.gzipCompress(data));
         },
         gzipDecompress: async (data: Uint8Array, maxOutputBytes?: number): Promise<BridgeCompressionResult> => {
-          const r: CompressionResult = await compressionSvc.gzipDecompress(data, maxOutputBytes);
-          return {
-            ok: r.ok,
-            bytes: r.bytes,
-            byteLength: r.byteLength,
-            errorCode: r.errorCode,
-            errorMessage: r.errorMessage,
-          };
+          return this.toBridgeCompressionResult(await compressionSvc.gzipDecompress(data, maxOutputBytes));
+        },
+        zlibCompress: async (data: Uint8Array): Promise<BridgeCompressionResult> => {
+          return this.toBridgeCompressionResult(await compressionSvc.zlibCompress(data));
+        },
+        zlibDecompress: async (data: Uint8Array, maxOutputBytes?: number): Promise<BridgeCompressionResult> => {
+          return this.toBridgeCompressionResult(await compressionSvc.zlibDecompress(data, maxOutputBytes));
+        },
+        deflateRawCompress: async (data: Uint8Array): Promise<BridgeCompressionResult> => {
+          return this.toBridgeCompressionResult(await compressionSvc.deflateRawCompress(data));
+        },
+        deflateRawDecompress: async (data: Uint8Array, maxOutputBytes?: number): Promise<BridgeCompressionResult> => {
+          return this.toBridgeCompressionResult(await compressionSvc.deflateRawDecompress(data, maxOutputBytes));
         },
       };
       bindCompressionProvider(provider);
@@ -561,6 +637,103 @@ export class NativeSharedCoreHost implements AlgorithmHost {
     return out;
   }
 
+  listCategories(): CategorySummary[] {
+    const out: CategorySummary[] = [];
+    for (let i = 0; i < CATEGORY_SPECS.length; i++) {
+      const c: GeneratedCategorySpec = CATEGORY_SPECS[i];
+      out.push({
+        id: c.id,
+        nameZh: c.nameZh,
+        nameEn: c.nameEn,
+        opCount: c.opCount,
+      });
+    }
+    return out;
+  }
+
+  getSyncedOpCount(): number {
+    return SYNCED_CATALOG_OP_SPECS.length;
+  }
+
+  getBoundBridgeOpCount(): number {
+    return getBoundOpCount();
+  }
+
+  getDetectorOpCount(): number {
+    return getDetectorOpCount();
+  }
+
+  getEduCard(opId: string): EduCardSpec | null {
+    return getEduCard(opId);
+  }
+
+  getEduCoverageCount(): number {
+    return getEduCoverageCount();
+  }
+
+  getEduBilingualCount(): number {
+    return getEduBilingualCount();
+  }
+
+  getTierSummaries(): CapabilityTierSummary[] {
+    let pureJs = 0;
+    let platformAdapter = 0;
+    let wasmGated = 0;
+    let workerGated = 0;
+    let bridgeGated = 0;
+    for (let i = 0; i < this.descriptors.length; i++) {
+      const tier = this.descriptors[i].capabilityTier;
+      if (tier === 'native-pure-js') {
+        pureJs += 1;
+      } else if (tier === 'native-platform-adapter') {
+        platformAdapter += 1;
+      } else if (tier === 'gated-wasm') {
+        wasmGated += 1;
+      } else if (tier === 'gated-worker') {
+        workerGated += 1;
+      } else if (tier === 'gated-bridge') {
+        bridgeGated += 1;
+      }
+    }
+    return [
+      {
+        tier: 'native-pure-js',
+        label: 'Pure-JS Single-Source Core',
+        count: pureJs,
+        status: 'ACTIVE',
+        note: 'Synced verbatim from src/core/ (zero DOM, zero WebView, zero Node builtins).',
+      },
+      {
+        tier: 'native-platform-adapter',
+        label: 'HarmonyOS Platform Adapter',
+        count: platformAdapter,
+        status: 'ACTIVE',
+        note: 'Backed by @kit.BasicServicesKit zlib (gzip/zlib/deflate) and native ArkUI Canvas (qrGen).',
+      },
+      {
+        tier: 'gated-wasm',
+        label: 'WASM Rawfile Modules',
+        count: wasmGated,
+        status: 'GATED (UNSUPPORTED)',
+        note: 'bzip2Enc / bkcrackAttack / asmDisasm require wasm-runtime; emits explicit UNSUPPORTED.',
+      },
+      {
+        tier: 'gated-worker',
+        label: 'Worker-Pool Heavy Compute',
+        count: workerGated,
+        status: 'GATED (UNSUPPORTED)',
+        note: 'zipBrute requires worker-thread pool; blocked honestly until TaskPool integration.',
+      },
+      {
+        tier: 'gated-bridge',
+        label: 'Desktop Native Bridge',
+        count: bridgeGated,
+        status: 'GATED (UNSUPPORTED)',
+        note: 'jphswinLaunch requires desktop external binary bridge; permanently blocked on mobile sandbox.',
+      },
+    ];
+  }
+
   getDescriptor(opId: string): AlgorithmDescriptor | null {
     const found = this.descriptorMap.get(opId);
     return found !== undefined ? found : null;
@@ -594,118 +767,36 @@ export class NativeSharedCoreHost implements AlgorithmHost {
     return false;
   }
 
-  detectInputCandidates(rawInput: string): SmartDetectCandidate[] {
-    const trimmed = rawInput.trim();
-    const compact = trimmed.replace(/\s+/g, '');
+  private mapDetectCandidates(raw: BridgeDetectCandidate[]): SmartDetectCandidate[] {
     const out: SmartDetectCandidate[] = [];
-    if (compact.length === 0) {
-      return out;
-    }
-
-    if (compact.startsWith('H4sI') || compact.toLowerCase().startsWith('1f8b')) {
+    for (let i = 0; i < raw.length; i++) {
+      const c = raw[i];
       out.push({
-        opId: 'gzipCodec',
-        direction: 'decode',
-        confidence: 'HIGH',
-        reason: 'RFC 1952 GZIP magic signature detected (1f8b / H4sI)',
-        suggestedParamsJson: '{}',
+        opId: c.opId,
+        direction: toDirectionKind(c.direction),
+        confidence: c.confidence,
+        score: c.score,
+        reason: c.reason,
+        suggestedParamsJson: c.suggestedParamsJson,
+        previewText: c.previewText,
+        chainLabel: c.chainLabel,
+        chainOps: c.chainOps.slice(),
+        isMultiLayer: c.isMultiLayer,
       });
     }
-
-    if (compact.startsWith('UklGR')) {
-      out.push({
-        opId: 'dtmfWav',
-        direction: 'decode',
-        confidence: 'HIGH',
-        reason: 'RIFF/WAVE Base64 header (UklGR) detected; try DTMF WAV decode',
-        suggestedParamsJson: '{}',
-      });
-    }
-
-    if (/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(trimmed)) {
-      out.push({
-        opId: 'generateUuid',
-        direction: 'run',
-        confidence: 'HIGH',
-        reason: 'Matches RFC 4122/9562 UUID v4 format',
-        suggestedParamsJson: '{}',
-      });
-    }
-
-    if (/^[A-Z2-7]+=*$/.test(compact) && compact.length >= 8 && compact.length % 8 === 0) {
-      out.push({
-        opId: 'base32',
-        direction: 'decode',
-        confidence: 'HIGH',
-        reason: 'RFC 4648 Base32 alphabet (A-Z, 2-7, = padding, 8-char blocks)',
-        suggestedParamsJson: '{}',
-      });
-    }
-
-    if (/^[A-Za-z0-9+/]+=*$/.test(compact) && compact.length >= 4 && compact.length % 4 === 0) {
-      out.push({
-        opId: 'base64',
-        direction: 'decode',
-        confidence: 'HIGH',
-        reason: 'RFC 4648 Base64 alphabet with valid 4-char alignment',
-        suggestedParamsJson: '{}',
-      });
-    }
-
-    if (/^[0-9a-fA-F]{64}$/.test(compact)) {
-      out.push({
-        opId: 'sha256',
-        direction: 'run',
-        confidence: 'MEDIUM',
-        reason: '64-hex (256-bit) digest length matches SHA-256 or SM3',
-        suggestedParamsJson: '{}',
-      });
-      out.push({
-        opId: 'sm3',
-        direction: 'run',
-        confidence: 'MEDIUM',
-        reason: '256-bit hex digest candidate (GB/T 32905 SM3)',
-        suggestedParamsJson: '{}',
-      });
-    }
-
-    if (/^[0-9a-fA-F]{32,}$/.test(compact) && compact.length % 32 === 0) {
-      out.push({
-        opId: 'aes',
-        direction: 'decode',
-        confidence: 'MEDIUM',
-        reason: '16-byte block-aligned hex payload suitable for AES ECB/CBC decrypt',
-        suggestedParamsJson: '{"key":"0123456789abcdef","keyEnc":"utf8","mode":"ECB","padding":"none","inEnc":"hex"}',
-      });
-    }
-
-    if (out.length === 0) {
-      out.push({
-        opId: 'base64',
-        direction: 'encode',
-        confidence: 'SUGGEST',
-        reason: 'Plain text input — encode with Base64 or hash with SHA-256 / SM3',
-        suggestedParamsJson: '{}',
-      });
-      out.push({
-        opId: 'sha256',
-        direction: 'run',
-        confidence: 'SUGGEST',
-        reason: 'Compute NIST FIPS 180-4 SHA-256 digest',
-        suggestedParamsJson: '{}',
-      });
-      if (trimmed.length <= 128) {
-        out.push({
-          opId: 'qrGen',
-          direction: 'encode',
-          confidence: 'SUGGEST',
-          reason: 'Generate native ArkUI Canvas QR matrix (ISO/IEC 18004)',
-          suggestedParamsJson: '{}',
-        });
-      }
-    }
-
     return out;
+  }
+
+  detectInputCandidates(rawInput: string): SmartDetectCandidate[] {
+    this.syncPlatformBindings();
+    const raw: BridgeDetectCandidate[] = smartAutoDetectSync(rawInput, 10);
+    return this.mapDetectCandidates(raw);
+  }
+
+  async smartAutoDetect(rawInput: string, maxCandidates: number = 10): Promise<SmartDetectCandidate[]> {
+    this.syncPlatformBindings();
+    const raw: BridgeDetectCandidate[] = await smartAutoDetectAsync(rawInput, maxCandidates);
+    return this.mapDetectCandidates(raw);
   }
 
   async execute(request: TaskRequest): Promise<TaskResult> {

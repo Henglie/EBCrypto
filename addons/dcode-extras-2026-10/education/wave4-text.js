@@ -4540,7 +4540,7 @@ export default {
     },
     en: {
       what: "Linear Feedback Shift Register (LFSR) simulates a binary Fibonacci shift-register keystream generator used in stream ciphers, PRNGs, and spread-spectrum codes.",
-      principle: "Initializes an $L$-bit state vector from `seed` (all-zero forbidden). Each step emits `state[0]`, computes XOR feedback $f = \\bigoplus_{t \\in \\mathrm{taps}} \\text{state}[t-1]$ (1-based indices), and shifts `[f, ...state.slice(0, -1)]`. Emits `count` bits (`1..100000`) and checks distinct visited states over $\\min(4096, 2^L)$ steps.",
+      principle: "Initializes an $L$-bit state vector from `seed` (all-zero forbidden). Each step emits `state[0]`, computes bitwise $\\oplus$ feedback $f = \\bigoplus_{t \\in \\mathrm{taps}} \\text{state}[t-1]$ (1-based indices), and shifts `[f, ...state.slice(0, -1)]`. Emits `count` bits (`1..100000`) and checks distinct visited states over $\\min(4096, 2^L)$ steps.",
       usage: "All inputs are parameters (primary input unused): `seed` (binary string, default `1001`), `taps` (1-based comma list, default `4,1`), and `count` (`1..100000`, default `20`).\n\n```text\nseed=1001, taps=4,1, count=15\n```",
       tips: [
         "Tap indices are 1-based from the left (`1..L`). With `seed=1001` and `taps=4,1`, the register achieves the maximal period $2^4 - 1 = 15$.",
@@ -5079,7 +5079,7 @@ export default {
     },
     en: {
       what: "1D barcode module encoder computes check digits and binary `1/0` module strings for EAN-8, POSTNET, and PLANET barcodes (text output only; use core `barcodeGen` for PNG images).",
-      principle: "`ean8` accepts 7 or 8 digits (validating the 8th if given), computes the alternating 3-1 mod-10 check digit, and outputs the 67-module `101 + 4*L + 01010 + 4*R + 101` bitstring. `postnet` and `planet` compute the sum-of-digits mod-10 check digit and wrap 5-bit 2-of-5 digit patterns in `1...1` frame bars.",
+      principle: "`ean8` accepts 7 or 8 digits (validating the 8th if given), computes the alternating `3-1` modulo-$10$ check digit, and outputs the 67-module `101 + 4*L + 01010 + 4*R + 101` bitstring. `postnet` and `planet` compute the sum-of-digits modulo-$10$ check digit and wrap 5-bit 2-of-5 digit patterns in `1...1` frame bars.",
       usage: "Parameters: `sym` (`ean8` default, `postnet`, `planet`) and optional `data` (overrides main input).\n\n```text\n1234567\n```",
       tips: [
         "Note that this implementation emits the same 2-of-5 `POSTNET` pattern for both `postnet` and `planet` (in physical USPS specs PLANET uses inverted bar heights relative to POSTNET).",
@@ -5297,7 +5297,7 @@ export default {
     },
     en: {
       what: "MRZ passport & ID parser decodes and verifies Machine Readable Zones per ICAO Doc 9303 across TD1 (3×30 ID cards), TD2 (2×36), and TD3 (2×44 passports).",
-      principle: "Validates `[A-Z0-9<]` characters (auto-splitting unbroken 90/72/88-char lines), extracts document type, issuing state, nationality, surname/given names (`<<` delimiter), document number, DOB, sex, expiry, and optional personal number, and verifies every field check digit plus the composite check digit using repeating weights `(7, 3, 1)` mod 10 (`< = 0`, `0-9`, `A-Z = 10..35`).",
+      principle: "Validates `[A-Z0-9<]` characters (auto-splitting unbroken 90/72/88-char lines), extracts document type, issuing state, nationality, surname/given names (`<<` delimiter), document number, DOB, sex, expiry, and optional personal number, and verifies every field check digit plus the composite check digit using repeating weights `(7, 3, 1)` modulo $10$ (`< = 0`, `0-9`, `A-Z = 10..35`).",
       usage: "No parameters. Paste 2 or 3 MRZ lines (or a single 72/88/90-character string).\n\n```text\nP<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\nL898902C36UTO7408122F1204159ZE184226B<<<<<10\n```",
       tips: [
         "Decodes MRZ text and check digits only; visual card zones and RFID/NFC chip data are outside scope.",
@@ -5434,8 +5434,8 @@ export default {
       aka: ["Code 93", "Code Barres 93", "Full ASCII Code 93", "Code93条码", "C K mod 47", "9-module barcode"],
     },
     en: {
-      what: "Code 93 (with Full ASCII) is a high-density 1D barcode introduced by Intermec in 1982, encoding all 128 ASCII characters using 9-module codewords, four shift prefixes (`($)`, `(%)`, `(/)`, `(+)`), and two mod-47 check characters (`C` and `K`).",
-      principle: "Maps ASCII `0..127` to 1- or 2-symbol sequences over values `0..46` (max 4,000 symbols), computes check characters `C` and `K` mod 47, wraps in start/stop `*` (value 47), and appends a final termination bar `'1'`. Note: `c93Check` applies `1..20` weight cycling to **both** `C` and `K` (whereas AIM standard caps `K` weights at 15 for payloads > 14 symbols). `decode` verifies framing and both check digits.",
+      what: "Code 93 (with Full ASCII) is a high-density 1D barcode introduced by Intermec in 1982, encoding all 128 ASCII characters using 9-module codewords, four shift prefixes (`($)`, `(%)`, `(/)`, `(+)`), and two modulo-$47$ check characters (`C` and `K`).",
+      principle: "Maps ASCII `0..127` to 1- or 2-symbol sequences over values `0..46` (max 4,000 symbols), computes check characters `C` and `K` ($\\bmod 47$), wraps in start/stop `*` (value 47), and appends a final termination bar `'1'`. Note: `c93Check` applies `1..20` weight cycling to **both** `C` and `K` (whereas AIM standard caps `K` weights at 15 for payloads > 14 symbols). `decode` verifies framing and both check digits.",
       usage: "No parameters. `encode` converts ASCII `0..127` to `0/1` modules; `decode` verifies and decodes `0/1` module strings.\n\n```text\nCODE93\n```",
       tips: [
         "Implementation caveat: `K` uses the same `1..20` weight cycle as `C`, so payloads longer than 14 symbols differ from AIM scanners that cap `K` weights at 15.",

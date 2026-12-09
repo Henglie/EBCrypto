@@ -240,13 +240,29 @@ function hmacMd5(key, text) {
   return toHex(md5Bytes(outer));
 }
 
+const HMAC_BLOCK_SIZE = {
+  "MD5": 64,
+  "SHA-1": 64,
+  "SHA-256": 64,
+  "SHA-384": 128,
+  "SHA-512": 128,
+};
+
 async function hmac(algo, key, text) {
-  if (algo === "MD5") return hmacMd5(key, text);
+  if (!Object.prototype.hasOwnProperty.call(HMAC_BLOCK_SIZE, algo)) {
+    throw new Error(`不支持的 HMAC 哈希算法：${algo}`);
+  }
+  if (algo === "MD5") return hmacMd5(key ?? "", text ?? "");
   if (!globalThis.crypto?.subtle) throw new Error("当前环境不支持 WebCrypto");
+  let rawKey = te(key ?? "");
+  // RFC 2104 §2：空密钥等价于 B 字节全零块，避免 WebCrypto 拒绝 0 字节原始密钥
+  if (rawKey.length === 0) {
+    rawKey = new Uint8Array(HMAC_BLOCK_SIZE[algo]);
+  }
   const keyData = await crypto.subtle.importKey(
-    "raw", te(key), { name: "HMAC", hash: algo }, false, ["sign"]
+    "raw", rawKey, { name: "HMAC", hash: algo }, false, ["sign"]
   );
-  const sig = await crypto.subtle.sign("HMAC", keyData, te(text));
+  const sig = await crypto.subtle.sign("HMAC", keyData, te(text ?? ""));
   return toHex(new Uint8Array(sig));
 }
 
@@ -628,6 +644,9 @@ function keccakAbsorb(sLo, sHi, bytes, off, rate) {
 }
 
 function keccak(rate, padByte, msg, outLen) {
+  if (!Number.isInteger(rate) || rate <= 0 || rate > K_MSG.length || (rate & 7) !== 0) {
+    throw new Error(`Keccak rate 非法（须为 8..${K_MSG.length} 之间 8 的倍数，收到 ${rate}）`);
+  }
   const sLo = K_SLO, sHi = K_SHI;
   sLo.fill(0);
   sHi.fill(0);
@@ -676,10 +695,15 @@ function keccak(rate, padByte, msg, outLen) {
   return out;
 }
 
-// rate = (1600 - capacity)/8；capacity = 2*输出位数
+const SHA3_ALLOWED_BITS = new Set([224, 256, 384, 512]);
+// rate = (1600 - capacity)/8；capacity = 2*输出位数（FIPS 202 §6.1 仅允许 224/256/384/512）
 function sha3(bits, text) {
-  const outLen = bits / 8;
-  const rate = (1600 - bits * 2) / 8;
+  const b = (typeof bits === "boolean" || bits === null || bits === "") ? NaN : Number(bits);
+  if (!Number.isInteger(b) || !SHA3_ALLOWED_BITS.has(b)) {
+    throw new Error(`SHA-3 输出位数只支持 224/256/384/512（收到 ${JSON.stringify(bits)}）`);
+  }
+  const outLen = b / 8;
+  const rate = (1600 - b * 2) / 8;
   return toHex(keccak(rate, 0x06, te(text), outLen));
 }
 // Keccak 原规范：rate=(1600-2*bits)/8，padding 0x01。默认 256 与以太坊 Keccak-256 完全一致。
@@ -716,7 +740,7 @@ register({
     ] },
   ],
   acceptsBytes: true, textTransit: true,
-  run: (t, p) => sha3(Number((p && p.bits != null) ? p.bits : 256), p?.rawBytes ?? t),
+  run: (t, p) => sha3((p && p.bits != null) ? p.bits : 256, p?.rawBytes ?? t),
 });
 register({
   id: "keccak256",

@@ -5,6 +5,9 @@ import {
   gamePuzzleDeclaration, createBlankState, exampleState, validateState,
   serializeText, parseText, cycleGridCell, buildInvocation, puzzleError,
   countCryptarithmUniqueLetters,
+  TAROT_MAJOR_ARCANA, PLAYING_CARD_SUITS, PLAYING_CARD_RANKS, PLAYING_CARD_SUIT_SYMBOLS,
+  stepAndroidPattern, inspectAndroidPattern, generateCanonicalMagicSquare, inspectMagicSquare,
+  toggleBiologyLifeCell, toggleMazeCell, describeSetCardSvg,
 } from '../core/gamePuzzleContracts.js';
 import { animateFeedback } from './expressiveMotion.js';
 import * as bullsHistoryContract from '../core/bullsCowsHistory.js';
@@ -13,10 +16,13 @@ const WORDS = {
   zh: { size: '棋盘尺寸', mode: '操作方式', edit: '编辑盘面', play: '试玩', clear: '清空棋盘', solved: '还原棋盘', example: '载入示例', text: '导入或查看文本', import: '导入棋盘', export: '更新文本', source: '棋盘文本', ready: '棋盘可以求解', imported: '已导入棋盘', cleared: '已清空棋盘', cell: (r, c) => `第 ${r} 行，第 ${c} 列`, on: '亮', off: '灭', blank: '空格', empty: '未填写', move: '只能移动空格相邻的数字', invalid: '请检查棋盘：', sudoku: '每行、每列、每宫数字不能重复。空格留空；12 阶可填 10/11/12 或 A/B/C。', lightsout: '编辑时点击单格开关灯；试玩时点击会翻转本格及上下左右四格。目标为全部熄灭。', taquin: '编辑时填写 0 到 N²−1，每个数字一次，0 表示唯一空格；试玩时点击相邻数字移动。', keyboard: '方向键移动焦点；Home/End 跳到行首/尾；Ctrl+Enter 求解。大棋盘可在框内横向滚动。', modeEdit: '已切换为编辑盘面', modePlay: '已切换为试玩', importError: '导入失败，原棋盘已保留：' },
   en: { size: 'Board size', mode: 'Interaction', edit: 'Edit board', play: 'Play', clear: 'Clear board', solved: 'Reset puzzle', example: 'Load example', text: 'Import or view text', import: 'Import board', export: 'Update text', source: 'Board text', ready: 'Board is ready to solve', imported: 'Board imported', cleared: 'Board cleared', cell: (r, c) => `Row ${r}, column ${c}`, on: 'On', off: 'Off', blank: 'Empty tile', empty: 'Not entered', move: 'Choose a tile next to the empty space', invalid: 'Check the board: ', sudoku: 'Each row, column and box uses each value once. Leave unknown cells empty; a 12×12 board accepts 10/11/12 or A/B/C.', lightsout: 'Edit toggles one light. Play toggles that light and its four orthogonal neighbours. The target is all lights off.', taquin: 'Enter every number 0 to N²−1 once. 0 is the only empty tile. In Play, click a neighbouring tile to move it.', keyboard: 'Arrow keys move focus; Home/End move within a row; Ctrl+Enter solves. Large boards scroll inside the frame.', modeEdit: 'Editing board', modePlay: 'Playing board', importError: 'Import failed; the previous board was kept: ' },
 };
-const node = (tag, attrs = {}, text) => {
+const node = (tag, attrs = {}, ...children) => {
   const el = document.createElement(tag);
   for (const [key, value] of Object.entries(attrs)) if (value !== undefined && value !== null) el.setAttribute(key, String(value));
-  if (text !== undefined) el.textContent = text;
+  for (const ch of children) {
+    if (ch === undefined || ch === null || ch === false) continue;
+    el.append(typeof ch === 'string' || typeof ch === 'number' ? document.createTextNode(String(ch)) : ch);
+  }
   return el;
 };
 let nextId = 0;
@@ -560,6 +566,20 @@ export function attachGamePuzzleEditor({ container, input, fieldAreas = [], op, 
     } else if (spec.game === 'longest') {
       const letters = (state.tiles || []).join('');
       if (String(cur.letters ?? '') !== letters) patch.letters = letters;
+    } else if (spec.game === 'countdown') {
+      const nums = (state.tiles || []).join(' ');
+      if (String(cur.nums ?? '') !== nums) patch.nums = nums;
+      if (String(cur.target ?? '') !== String(state.target ?? '')) patch.target = String(state.target ?? '');
+    } else if (spec.game === 'magic-square') {
+      if (String(cur.n ?? '') !== String(state.size ?? 3)) patch.n = String(state.size ?? 3);
+    } else if (spec.game === 'biology') {
+      if (state.mode && String(cur.mode ?? '') !== String(state.mode)) patch.mode = state.mode;
+      if (state.mode === 'life') {
+        if (String(cur.steps ?? '') !== String(state.steps ?? 1)) patch.steps = String(state.steps ?? 1);
+      }
+    } else if (spec.game === 'maze') {
+      if (String(cur.w ?? '') !== String(state.cols ?? 5)) patch.w = String(state.cols ?? 5);
+      if (String(cur.h ?? '') !== String(state.rows ?? 5)) patch.h = String(state.rows ?? 5);
     }
     if (Object.keys(patch).length) onParamsChange(patch);
   }
@@ -1403,6 +1423,66 @@ export function attachGamePuzzleEditor({ container, input, fieldAreas = [], op, 
     stage.append(palette, scroll, meta);
   }
 
+  function createSetCardSvg(card, compact = false) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const desc = describeSetCardSvg(card);
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', `${desc.viewBox.x} ${desc.viewBox.y} ${desc.viewBox.width} ${desc.viewBox.height}`);
+    svg.setAttribute('width', compact ? '44' : '56');
+    svg.setAttribute('height', compact ? '66' : '84');
+    svg.setAttribute('class', 'game-puzzle-set-svg');
+    svg.setAttribute('aria-label', lang === 'zh' ? desc.accessibility.labelZh : desc.accessibility.labelEn);
+    const uidPrefix = `${uid}-set-${desc.code}-`;
+    if (desc.defs && desc.defs.length) {
+      const defsEl = document.createElementNS(NS, 'defs');
+      for (const pat of desc.defs) {
+        const pEl = document.createElementNS(NS, 'pattern');
+        pEl.setAttribute('id', uidPrefix + pat.id);
+        pEl.setAttribute('width', String(pat.width));
+        pEl.setAttribute('height', String(pat.height));
+        pEl.setAttribute('patternUnits', pat.patternUnits);
+        pEl.setAttribute('patternTransform', pat.patternTransform);
+        for (const ch of pat.children || []) {
+          const lEl = document.createElementNS(NS, ch.tag);
+          lEl.setAttribute('x1', String(ch.x1)); lEl.setAttribute('y1', String(ch.y1));
+          lEl.setAttribute('x2', String(ch.x2)); lEl.setAttribute('y2', String(ch.y2));
+          lEl.setAttribute('stroke', ch.stroke); lEl.setAttribute('stroke-width', String(ch.strokeWidth));
+          pEl.append(lEl);
+        }
+        defsEl.append(pEl);
+      }
+      svg.append(defsEl);
+    }
+    const frame = document.createElementNS(NS, 'rect');
+    frame.setAttribute('x', String(desc.frame.x)); frame.setAttribute('y', String(desc.frame.y));
+    frame.setAttribute('width', String(desc.frame.width)); frame.setAttribute('height', String(desc.frame.height));
+    frame.setAttribute('rx', String(desc.frame.rx)); frame.setAttribute('ry', String(desc.frame.ry));
+    frame.setAttribute('fill', desc.frame.fill); frame.setAttribute('stroke', desc.frame.stroke);
+    frame.setAttribute('stroke-width', String(desc.frame.strokeWidth));
+    svg.append(frame);
+    for (const sym of desc.symbols) {
+      const sEl = document.createElementNS(NS, sym.tag);
+      if (sym.tag === 'rect') {
+        sEl.setAttribute('x', String(sym.x)); sEl.setAttribute('y', String(sym.y));
+        sEl.setAttribute('width', String(sym.width)); sEl.setAttribute('height', String(sym.height));
+        sEl.setAttribute('rx', String(sym.rx)); sEl.setAttribute('ry', String(sym.ry));
+      } else if (sym.tag === 'polygon') {
+        sEl.setAttribute('points', sym.points);
+        if (sym.strokeLinejoin) sEl.setAttribute('stroke-linejoin', sym.strokeLinejoin);
+      } else {
+        sEl.setAttribute('d', sym.d);
+        if (sym.strokeLinejoin) sEl.setAttribute('stroke-linejoin', sym.strokeLinejoin);
+        if (sym.strokeLinecap) sEl.setAttribute('stroke-linecap', sym.strokeLinecap);
+      }
+      const fillVal = desc.palette.patternId ? `url(#${uidPrefix}${desc.palette.patternId})` : sym.fill;
+      sEl.setAttribute('fill', fillVal);
+      sEl.setAttribute('stroke', sym.stroke);
+      sEl.setAttribute('stroke-width', String(sym.strokeWidth));
+      svg.append(sEl);
+    }
+    return svg;
+  }
+
   function renderSetCardsArchetype() {
     const ATTRS = [
       ['count', lang === 'zh' ? '数量' : 'Count', [['1', '1'], ['2', '2'], ['3', '3']]],
@@ -1421,6 +1501,8 @@ export function attachGamePuzzleEditor({ container, input, fieldAreas = [], op, 
       }
       builder.append(row);
     }
+    const previewRow = node('div', { class: 'game-puzzle-palette', style: 'align-items:center;gap:10px' });
+    previewRow.append(createSetCardSvg(setDraft, true));
     const addBtn = node('button', { type: 'button', class: 'chip-btn', 'data-set-add': '' },
       lang === 'zh' ? `添加牌 (${setDraft.count}${setDraft.color}${setDraft.shape}${setDraft.shading}) · 当前 ${state.cards.length}/20` : `Add Card (${setDraft.count}${setDraft.color}${setDraft.shape}${setDraft.shading}) · ${state.cards.length}/20`);
     addBtn.disabled = state.cards.length >= spec.maxCards;
@@ -1429,16 +1511,15 @@ export function attachGamePuzzleEditor({ container, input, fieldAreas = [], op, 
       state.cards.push({ ...setDraft });
       render(); validateAndCommit();
     });
-    builder.append(addBtn);
+    previewRow.append(addBtn);
+    builder.append(previewRow);
 
-    const SHAPE_MARK = { S: '~', D: '◇', O: '○' };
     const table = node('div', { class: 'game-puzzle-set-table' });
     state.cards.forEach((card, idx) => {
       const code = `${card.count}${card.color}${card.shape}${card.shading}`;
-      const sym = (SHAPE_MARK[card.shape] || card.shape).repeat(Number(card.count) || 1);
       const tile = node('div', { class: 'game-puzzle-set-card', 'data-set-color': card.color, 'data-set-shading': card.shading, 'data-set-card': String(idx) });
       tile.append(
-        node('span', { class: 'game-puzzle-set-glyph' }, sym),
+        createSetCardSvg(card, false),
         node('span', { class: 'game-puzzle-set-code' }, code),
       );
       const rm = node('button', { type: 'button', class: 'game-puzzle-step-btn', 'aria-label': `${W.remove} ${code}`, 'data-set-remove': String(idx) }, '×');
@@ -1706,6 +1787,235 @@ export function attachGamePuzzleEditor({ container, input, fieldAreas = [], op, 
     stage.append(matrix, node('label', { class: 'game-puzzle-ctl', style: 'margin-top:8px' }, lang === 'zh' ? '或输入牌名/人物名查询（如 Lahire、Dame de Pique）' : 'Or search by card / figure name (e.g. Lahire)', qInp));
   }
 
+  function renderLockpadArchetype() {
+    const info = inspectAndroidPattern(state.path || []);
+    const bar = node('div', { class: 'game-grid-toolbar game-puzzle-subbar' });
+    bar.append(node('span', { class: 'game-puzzle-badge', 'data-lockpad-seq': '' },
+      (lang === 'zh' ? '当前路径：' : 'Path: ') + ((state.path || []).join(' → ') || '—')));
+    const backBtn = node('button', { type: 'button', class: 'chip-btn', 'data-lockpad-back': '' }, lang === 'zh' ? '退一步' : 'Undo');
+    backBtn.disabled = !(state.path && state.path.length > 1);
+    backBtn.addEventListener('click', () => { state.path = state.path.slice(0, -1); render(); validateAndCommit(); });
+    const resetBtn = node('button', { type: 'button', class: 'chip-btn', 'data-lockpad-reset': '' }, lang === 'zh' ? '重置点阵' : 'Reset');
+    resetBtn.addEventListener('click', () => { state.path = [1]; render(); validateAndCommit(); });
+    bar.append(backBtn, resetBtn);
+    const grid = node('div', { class: 'game-grid game-puzzle-grid', role: 'grid', style: '--game-size:3;max-width:210px' });
+    for (let r = 0; r < 3; r++) {
+      const row = node('div', { class: 'game-grid-row', role: 'row' });
+      for (let c = 0; c < 3; c++) {
+        const dot = r * 3 + c + 1;
+        const order = (state.path || []).indexOf(dot);
+        const btn = node('button', {
+          type: 'button', class: 'game-grid-value game-puzzle-cell-btn' + (order >= 0 ? ' on' : ''),
+          'aria-pressed': String(order >= 0), 'data-lockpad-dot': String(dot),
+        }, order >= 0 ? `${dot} (#${order + 1})` : String(dot));
+        btn.addEventListener('click', () => {
+          try {
+            const res = stepAndroidPattern(state, dot, { autoMidpoint: true });
+            state = res && res.state ? res.state : res;
+            render();
+            validateAndCommit();
+          } catch (err) {
+            notify(W.invalid + puzzleError(err, lang), true);
+          }
+        });
+        row.append(node('div', { class: 'game-grid-cell', role: 'gridcell' }, btn));
+      }
+      grid.append(row);
+    }
+    stage.append(bar, grid);
+    if ((info.skippedMidpoints && info.skippedMidpoints.length) || (info.midpointViolations && info.midpointViolations.length)) {
+      stage.append(node('p', { class: 'game-grid-hint' }, lang === 'zh' ? '提示：跨格连线须经过中间节点（点击时自动补入）。' : 'Tip: jumping across a midpoint auto-inserts the skipped dot.'));
+    }
+  }
+
+  function renderCountdownArchetype() {
+    const bar = node('div', { class: 'game-grid-toolbar game-puzzle-subbar' });
+    const tInp = node('input', { type: 'text', inputmode: 'numeric', class: 'game-puzzle-single-inp', style: 'width:96px', 'data-countdown-target': '' });
+    tInp.value = String(state.target ?? 0);
+    tInp.addEventListener('input', () => { const n = Number(tInp.value.trim()); if (Number.isFinite(n)) { state.target = Math.trunc(n); validateAndCommit(); } });
+    bar.append(node('label', { class: 'game-puzzle-ctl' }, lang === 'zh' ? '目标数：' : 'Target: ', tInp));
+    const slots = node('div', { class: 'game-puzzle-palette' });
+    (state.tiles || []).forEach((val, idx) => {
+      const inp = node('input', { type: 'text', inputmode: 'numeric', class: 'game-puzzle-single-inp', style: 'width:58px', 'data-countdown-tile': String(idx) });
+      inp.value = String(val);
+      inp.addEventListener('input', () => { const n = Number(inp.value.trim()); if (Number.isInteger(n) && n >= 0) { state.tiles[idx] = n; validateAndCommit(); } });
+      const rm = node('button', { type: 'button', class: 'game-puzzle-step-btn', disabled: state.tiles.length <= spec.minTiles }, '×');
+      rm.addEventListener('click', () => { state.tiles.splice(idx, 1); render(); validateAndCommit(); });
+      slots.append(node('span', { class: 'game-puzzle-eq-term' }, inp, rm));
+    });
+    const pal = node('div', { class: 'game-puzzle-palette' });
+    pal.append(node('span', { class: 'game-puzzle-palette-label' }, lang === 'zh' ? '快捷牌库：' : 'Quick add:'));
+    for (const v of spec.tilePalette || [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 25, 50, 75, 100]) {
+      const b = node('button', { type: 'button', class: 'chip-btn', disabled: (state.tiles || []).length >= spec.maxTiles, 'data-countdown-pick': String(v) }, String(v));
+      b.addEventListener('click', () => { if (state.tiles.length < spec.maxTiles) { state.tiles.push(v); render(); validateAndCommit(); } });
+      pal.append(b);
+    }
+    stage.append(bar, slots, pal);
+  }
+
+  function renderHolecalcArchetype() {
+    const renderSide = (sideKey, title) => {
+      const wrap = node('div', { class: 'game-puzzle-palette' });
+      wrap.append(node('span', { class: 'game-puzzle-palette-label' }, title));
+      (state[sideKey] || []).forEach((tok, idx) => {
+        const inp = node('input', { type: 'text', class: 'game-puzzle-single-inp', style: 'width:50px', 'data-holecalc-tok': `${sideKey}-${idx}` });
+        inp.value = tok.value;
+        inp.addEventListener('input', () => {
+          const v = inp.value.trim();
+          const kind = v === '?' ? 'hole' : /^[+\-*/]$/.test(v) ? 'op' : /^[()]$/.test(v) ? 'paren' : 'number';
+          state[sideKey][idx] = { kind, value: v || '?' };
+          validateAndCommit();
+        });
+        const rm = node('button', { type: 'button', class: 'game-puzzle-step-btn', disabled: state[sideKey].length <= 1 }, '×');
+        rm.addEventListener('click', () => { state[sideKey].splice(idx, 1); render(); validateAndCommit(); });
+        wrap.append(node('span', { class: 'game-puzzle-eq-term' }, inp, rm));
+      });
+      for (const [lbl, kind, val] of [['+?', 'hole', '?'], ['+数', 'number', '1'], ['+运算', 'op', '+']]) {
+        const b = node('button', { type: 'button', class: 'chip-btn' }, lbl);
+        b.addEventListener('click', () => { state[sideKey].push({ kind, value: val }); render(); validateAndCommit(); });
+        wrap.append(b);
+      }
+      return wrap;
+    };
+    stage.append(renderSide('lhs', lang === 'zh' ? '左式：' : 'LHS:'), renderSide('rhs', lang === 'zh' ? '右式：' : 'RHS:'));
+  }
+
+  function renderMagicGridArchetype() {
+    const info = inspectMagicSquare(state);
+    const bar = node('div', { class: 'game-grid-toolbar game-puzzle-subbar' });
+    bar.append(makeSelect(lang === 'zh' ? '阶数 N×N' : 'Order N×N', [3, 4, 5, 6, 7], state.size, v => {
+      const n = Number(v); state.size = n; state.cells = generateCanonicalMagicSquare(n); render(); validateAndCommit();
+    }, 'data-magic-size'));
+    const fillBtn = node('button', { type: 'button', class: 'chip-btn', 'data-magic-gen': '' }, lang === 'zh' ? '生成标准幻方' : 'Canonical fill');
+    fillBtn.addEventListener('click', () => { state.cells = generateCanonicalMagicSquare(state.size); render(); validateAndCommit(); });
+    bar.append(fillBtn, node('span', { class: 'game-puzzle-badge' }, `${lang === 'zh' ? '幻和' : 'Magic sum'}: ${info.magicConstant}`));
+    const scroll = node('div', { class: 'game-grid-scroll', tabindex: '0' });
+    const grid = node('div', { class: 'game-grid game-puzzle-grid', role: 'grid' });
+    for (let r = 0; r < state.size; r++) {
+      const row = node('div', { class: 'game-grid-row', role: 'row' });
+      for (let c = 0; c < state.size; c++) {
+        const inp = node('input', { type: 'text', inputmode: 'numeric', class: 'game-grid-value game-puzzle-cell-inp', maxlength: '4', 'data-cell': `${r},${c}` });
+        inp.value = state.cells[r][c] == null ? '' : String(state.cells[r][c]);
+        inp.addEventListener('input', () => {
+          const n = parseInt(inp.value.trim(), 10);
+          state.cells[r][c] = Number.isInteger(n) ? n : null;
+          validateAndCommit();
+        });
+        row.append(node('div', { class: 'game-grid-cell', role: 'gridcell' }, inp));
+      }
+      grid.append(row);
+    }
+    scroll.append(grid);
+    stage.append(bar, scroll);
+  }
+
+  function renderBiologyArchetype() {
+    const mode = state.mode || 'life';
+    const bar = node('div', { class: 'game-grid-toolbar game-puzzle-subbar' });
+    bar.append(makeSelect(lang === 'zh' ? '生物模式' : 'Mode', spec.modes || ['life', 'codon', 'translate', 'reverse'], mode, v => {
+      state.mode = v; render(); validateAndCommit();
+    }, 'data-bio-mode'));
+    if (mode === 'life') {
+      bar.append(makeStepper(lang === 'zh' ? '步数' : 'Steps', state.steps ?? 1, 0, 100, v => { state.steps = v; render(); validateAndCommit(); }, 'data-bio-steps'));
+      const scroll = node('div', { class: 'game-grid-scroll', tabindex: '0' });
+      const grid = node('div', { class: 'game-grid game-puzzle-grid', role: 'grid' });
+      for (let r = 0; r < state.rows; r++) {
+        const row = node('div', { class: 'game-grid-row', role: 'row' });
+        for (let c = 0; c < state.cols; c++) {
+          const alive = state.cells[r][c] === 1 || state.cells[r][c] === '#' || state.cells[r][c] === '1';
+          const btn = node('button', { type: 'button', class: 'game-grid-value game-puzzle-cell-btn' + (alive ? ' on' : ''), 'aria-pressed': String(alive), 'data-cell': `${r},${c}` }, alive ? '■' : '·');
+          btn.addEventListener('click', () => { state = toggleBiologyLifeCell(state, r, c); render(); validateAndCommit(); });
+          row.append(node('div', { class: 'game-grid-cell', role: 'gridcell' }, btn));
+        }
+        grid.append(row);
+      }
+      scroll.append(grid);
+      stage.append(bar, scroll);
+    } else {
+      const inp = node('input', { type: 'text', class: 'game-puzzle-word-inp', 'data-bio-seq': '', placeholder: 'AUGGCCUUU / MAF' });
+      inp.value = state.sequence || '';
+      inp.addEventListener('input', () => { state.sequence = inp.value.trim().toUpperCase(); validateAndCommit(); });
+      stage.append(bar, node('label', { class: 'game-puzzle-ctl' }, lang === 'zh' ? '序列：' : 'Sequence: ', inp));
+    }
+  }
+
+  let mazeBrush = '#';
+  function renderMazeArchetype() {
+    const bar = node('div', { class: 'game-grid-toolbar game-puzzle-subbar' });
+    const sizes = [3, 4, 5, 6, 7, 8, 10];
+    const resize = (nr, nc) => {
+      state.rows = nr; state.cols = nc;
+      state.cells = resizeGridCells(state.cells, nr, nc, '.');
+      state.start = { row: Math.min(state.start.row, nr - 1), col: Math.min(state.start.col, nc - 1) };
+      state.end = { row: Math.min(state.end.row, nr - 1), col: Math.min(state.end.col, nc - 1) };
+      state.cells[state.start.row][state.start.col] = '.';
+      state.cells[state.end.row][state.end.col] = '.';
+      render(); validateAndCommit();
+    };
+    bar.append(
+      makeSelect(W.rows, sizes, state.rows, v => resize(Number(v), state.cols), 'data-maze-rows'),
+      makeSelect(W.cols, sizes, state.cols, v => resize(state.rows, Number(v)), 'data-maze-cols'),
+    );
+    for (const [b, lbl] of [['#', lang === 'zh' ? '墙/路' : 'Wall/Path'], ['S', lang === 'zh' ? '起点 S' : 'Start S'], ['E', lang === 'zh' ? '终点 E' : 'End E']]) {
+      const btn = node('button', { type: 'button', class: 'chip-btn', 'aria-pressed': String(mazeBrush === b), 'data-maze-brush': b }, lbl);
+      btn.addEventListener('click', () => { mazeBrush = b; render(); });
+      bar.append(btn);
+    }
+    const scroll = node('div', { class: 'game-grid-scroll', tabindex: '0' });
+    const grid = node('div', { class: 'game-grid game-puzzle-grid', role: 'grid' });
+    for (let r = 0; r < state.rows; r++) {
+      const row = node('div', { class: 'game-grid-row', role: 'row' });
+      for (let c = 0; c < state.cols; c++) {
+        const isS = state.start?.row === r && state.start?.col === c;
+        const isE = state.end?.row === r && state.end?.col === c;
+        const val = isS ? 'S' : isE ? 'E' : state.cells[r][c];
+        const btn = node('button', { type: 'button', class: 'game-grid-value game-puzzle-cell-btn' + (val === '#' ? ' is-wall' : (isS || isE ? ' on' : '')), 'data-cell': `${r},${c}` }, val === '.' ? '·' : val);
+        btn.addEventListener('click', () => {
+          if (mazeBrush === 'S') { state.start = { row: r, col: c }; state.cells[r][c] = '.'; }
+          else if (mazeBrush === 'E') { state.end = { row: r, col: c }; state.cells[r][c] = '.'; }
+          else { state = toggleMazeCell(state, r, c); }
+          render(); validateAndCommit();
+        });
+        row.append(node('div', { class: 'game-grid-cell', role: 'gridcell' }, btn));
+      }
+      grid.append(row);
+    }
+    scroll.append(grid);
+    stage.append(bar, scroll);
+  }
+
+  function renderTarotPickerArchetype() {
+    const grid = node('div', { class: 'game-puzzle-palette', style: 'flex-wrap:wrap;gap:6px' });
+    for (const card of TAROT_MAJOR_ARCANA) {
+      const active = state.arcana === 'major' && state.index === card.index;
+      const b = node('button', {
+        type: 'button', class: 'chip-btn', 'aria-pressed': String(active), 'data-tarot-idx': String(card.index),
+        style: `border-color:${card.palette.accent}`,
+      }, `${card.roman} ${lang === 'zh' ? card.nameZh : card.name}`);
+      b.addEventListener('click', () => { state.arcana = 'major'; state.index = card.index; render(); validateAndCommit(); });
+      grid.append(b);
+    }
+    stage.append(grid);
+  }
+
+  function renderPlayingCardMatrixArchetype() {
+    const matrix = node('div', { class: 'game-puzzle-card-matrix' });
+    for (const s of PLAYING_CARD_SUITS) {
+      const row = node('div', { class: 'game-puzzle-card-row' });
+      for (const r of PLAYING_CARD_RANKS) {
+        const active = state.suit === s && state.rank === r;
+        const b = node('button', {
+          type: 'button', class: 'chip-btn game-puzzle-card-btn' + (s === 'H' || s === 'D' ? ' is-red' : ''),
+          'aria-pressed': String(active), 'data-playing-card': `${r}${s}`,
+        }, `${r}${PLAYING_CARD_SUIT_SYMBOLS[s]}`);
+        b.addEventListener('click', () => { state.suit = s; state.rank = r; render(); validateAndCommit(); });
+        row.append(b);
+      }
+      matrix.append(row);
+    }
+    stage.append(matrix);
+  }
+
   function render() {
     stage.replaceChildren();
     if (spec.archetype === 'grid' || spec.archetype === 'grid-wordlist') renderGridArchetype();
@@ -1725,6 +2035,14 @@ export function attachGamePuzzleEditor({ container, input, fieldAreas = [], op, 
     else if (spec.archetype === 'pattern-slots') renderPatternSlotsArchetype();
     else if (spec.archetype === 'letter-rack') renderLetterRackArchetype();
     else if (spec.archetype === 'card-picker') renderCardPickerArchetype();
+    else if (spec.archetype === 'lockpad-3x3') renderLockpadArchetype();
+    else if (spec.archetype === 'number-tiles-target') renderCountdownArchetype();
+    else if (spec.archetype === 'expression-slots') renderHolecalcArchetype();
+    else if (spec.archetype === 'magic-grid') renderMagicGridArchetype();
+    else if (spec.archetype === 'life-grid-or-sequence') renderBiologyArchetype();
+    else if (spec.archetype === 'maze-grid') renderMazeArchetype();
+    else if (spec.archetype === 'tarot-picker') renderTarotPickerArchetype();
+    else if (spec.archetype === 'playing-card-matrix') renderPlayingCardMatrixArchetype();
   }
 
   function importText(text, { silent = false } = {}) {

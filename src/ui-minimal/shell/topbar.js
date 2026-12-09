@@ -107,6 +107,7 @@ export function initTopbar() {
       syncTopbarText();
       appState.navRefresh();
       appState.routeRefresh();
+      if (typeof engine.warmupSearchIndex === "function") engine.warmupSearchIndex();
     });
   }
 
@@ -188,20 +189,33 @@ export function initTopbar() {
   function makeResultBtn(op, idx, isFav, displayLabel = null) {
     const label = displayLabel || engine.opName(op);
     const cat = engine.CATEGORIES.find((c) => c.id === op.cat);
+    const href = "#/op/" + encodeURIComponent(op.id);
     const row = el("div", { class: "min-row", style: { margin: "0", gap: "0.25rem" } });
-    const btn = el("button", {
-      type: "button",
+    const link = el("a", {
+      href,
       class: "min-search-item",
       role: "option",
+      draggable: "true",
       "data-idx": String(idx),
+      "data-op-id": op.id,
       "aria-selected": String(idx === _activeIndex),
-      onclick: () => openOpOrAdd(op.id),
+      ondragstart: (e) => {
+        try { e.dataTransfer?.setData("text/ebctf-op", op.id); e.dataTransfer?.setData("text/plain", op.id); } catch { /* ignore */ }
+      },
+      onclick: (e) => {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) {
+          closeSearch();
+          return;
+        }
+        e.preventDefault();
+        openOpOrAdd(op.id);
+      },
     },
       el("span", null, (isFav ? "★ " : "") + label),
       el("span", { class: "min-search-meta" }, `${op.id} · ${cat ? engine.catName(cat) : op.cat}`),
     );
-    btn.style.flex = "1 1 auto";
-    row.append(btn);
+    link.style.flex = "1 1 auto";
+    row.append(link);
     if (typeof appState.recipeQuickAdd === "function" && !op.referenceOnly) {
       row.append(
         el("button", {
@@ -229,7 +243,12 @@ export function initTopbar() {
   }
 
   if (searchEl) {
+    const nudgeWarmup = () => {
+      if (typeof engine.warmupSearchIndex === "function") engine.warmupSearchIndex();
+    };
+    searchEl.addEventListener("pointerenter", nudgeWarmup, { passive: true });
     searchEl.addEventListener("focus", () => {
+      nudgeWarmup();
       _shownCount = PAGE_SIZE;
       _activeIndex = -1;
       renderSearchPopup();
@@ -257,7 +276,11 @@ export function initTopbar() {
       } else if (e.key === "Enter") {
         e.preventDefault();
         const pick = opts[_activeIndex >= 0 ? _activeIndex : 0];
-        if (pick) pick.click();
+        if (pick) {
+          const opId = pick.getAttribute("data-op-id");
+          if (opId) openOpOrAdd(opId);
+          else pick.click();
+        }
       }
     });
   }

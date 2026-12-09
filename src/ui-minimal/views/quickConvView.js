@@ -170,23 +170,53 @@ export async function renderQuickConvView(host) {
       const utf8Ta = el("textarea", { rows: "3", spellcheck: "false", placeholder: "UTF-8 text..." });
       const hexTa = el("textarea", { rows: "3", spellcheck: "false", placeholder: "Hex..." });
       const b64Ta = el("textarea", { rows: "3", spellcheck: "false", placeholder: "Base64..." });
-      const urlTa = el("textarea", { rows: "3", spellcheck: "false", placeholder: "URL-encoded..." });
+      const binTa = el("textarea", { rows: "3", spellcheck: "false", placeholder: "01001000 01101001 (8-bit binary)..." });
       const hintHost = el("div");
+
+      const GROUP_LABELS = {
+        hash: L("哈希摘要", "Hash Digest"),
+        symmetric: L("对称密钥 / 分组 / IV", "Symmetric Key / Block / IV"),
+        asymmetric: L("非对称密钥 / 签名", "Asymmetric Key / Signature"),
+        mac_tag: L("MAC / 认证标签", "MAC / Auth Tag"),
+      };
 
       const updateAll = (source, raw) => {
         try {
+          // 4th format is "bin8" with byteLen & categorized algorithm groups
           const res = hintMod.convertFourEncodings(raw, source);
-          if (source !== "utf8") utf8Ta.value = res.utf8 ?? "";
+          if (res.error) {
+            hintHost.replaceChildren(el("p", null, L("解析错误：", "Parse error: ") + res.error));
+            return;
+          }
+          if (source !== "utf8") utf8Ta.value = res.utf8Display ?? "";
           if (source !== "hex") hexTa.value = res.hex ?? "";
           if (source !== "base64") b64Ta.value = res.base64 ?? "";
-          if (source !== "url") urlTa.value = res.url ?? "";
-          const byteLen = res.byteLength ?? (res.bytes ? res.bytes.length : 0);
-          const matches = hintMod.matchAlgorithmsByByteLength(byteLen) || [];
+          if (source !== "bin8") binTa.value = res.bin8 ?? "";
+          const byteLen = Number(res.byteLen || 0);
+          const bitLen = Number(res.bitLen || byteLen * 8);
+          const matchObj = hintMod.matchAlgorithmsByByteLength(byteLen);
+          const groups = matchObj?.groups || {};
+          const items = [];
+          for (const [gk, arr] of Object.entries(groups)) {
+            if (!Array.isArray(arr) || !arr.length) continue;
+            items.push(
+              el("fieldset", null,
+                el("legend", null, `${GROUP_LABELS[gk] || gk} (${arr.length})`),
+                el("ul", null, ...arr.map((m) => el("li", null,
+                  el("strong", null, m.name || m.id || String(m)),
+                  m.isGm ? el("span", { class: "min-badge" }, " GM") : null,
+                  m.note ? ` — ${m.note}` : "",
+                ))),
+              ),
+            );
+          }
           hintHost.replaceChildren(
-            el("p", null, L(`字节长度：${byteLen} B（${byteLen * 8} bits）· 可能对应的哈希/密钥/分组规格：`, `Byte length: ${byteLen} B (${byteLen * 8} bits) · Matching crypto specs:`)),
-            matches.length
-              ? el("ul", null, ...matches.map((m) => el("li", null, el("strong", null, m.name || m.id || String(m)), m.note ? ` — ${m.note}` : "")))
-              : el("p", null, L("无常见定长密码规格直接匹配。", "No standard fixed-length crypto spec match.")),
+            el("p", null, L(
+              `字节长度：${byteLen} B（${bitLen} bits）· 命中 ${matchObj?.totalMatches || 0} 项密码规格（含商密 ${matchObj?.gmMatchesCount || 0} 项）`,
+              `Byte length: ${byteLen} B (${bitLen} bits) · ${matchObj?.totalMatches || 0} crypto spec match(es) (${matchObj?.gmMatchesCount || 0} GM)`,
+            )),
+            res.warning ? el("p", null, el("small", null, res.warning)) : null,
+            ...(items.length ? items : [el("p", null, L("无常见定长密码规格直接匹配。", "No standard fixed-length crypto spec match."))]),
           );
         } catch (e) {
           hintHost.replaceChildren(el("p", null, L("解析错误：", "Parse error: ") + (e?.message || e)));
@@ -196,14 +226,14 @@ export async function renderQuickConvView(host) {
       utf8Ta.addEventListener("input", () => updateAll("utf8", utf8Ta.value));
       hexTa.addEventListener("input", () => updateAll("hex", hexTa.value));
       b64Ta.addEventListener("input", () => updateAll("base64", b64Ta.value));
-      urlTa.addEventListener("input", () => updateAll("url", urlTa.value));
+      binTa.addEventListener("input", () => updateAll("bin8", binTa.value));
 
       panelHost.replaceChildren(
         el("div", { class: "min-io-grid" },
           el("fieldset", null, el("legend", null, "UTF-8"), utf8Ta),
           el("fieldset", null, el("legend", null, "Hex"), hexTa),
           el("fieldset", null, el("legend", null, "Base64"), b64Ta),
-          el("fieldset", null, el("legend", null, "URL"), urlTa),
+          el("fieldset", null, el("legend", null, L("二进制 (8-bit)", "Binary (8-bit)")), binTa),
         ),
         hintHost,
       );
@@ -214,7 +244,7 @@ export async function renderQuickConvView(host) {
       const ut = await engine.views.quickConv.loadUnitTables();
       const cats = ut.UNIT_CATS || [];
       let catId = cats[0]?.id || "length";
-      const catSel = el("select", null, ...cats.map((c) => el("option", { value: c.id }, c.name || c.label || c.id)));
+      const catSel = el("select", null, ...cats.map((c) => el("option", { value: c.id }, L(c.zh || c.name || c.id, c.en || c.name || c.id))));
       const unitSel = el("select");
       const valInp = el("input", { type: "text", value: "1" });
       const tblHost = el("div", { class: "min-table-wrap" });
@@ -222,19 +252,26 @@ export async function renderQuickConvView(host) {
       const populateUnits = () => {
         const cat = ut.getCat(catId) || cats[0];
         const units = cat?.units || [];
-        unitSel.replaceChildren(...units.map((u) => el("option", { value: u.id || u.key || u.sym }, `${u.name || u.label || u.id} (${u.sym || u.id})`)));
+        // Unit entries carry { u, zh, en }
+        unitSel.replaceChildren(...units.map((unit) => el("option", { value: unit.u }, `${L(unit.zh || unit.u, unit.en || unit.u)} (${unit.u})`)));
         convert();
       };
       const convert = () => {
         try {
-          const rows = ut.convertAll(catId, unitSel.value, valInp.value) || [];
+          const qty = ut.parseQty ? ut.parseQty(valInp.value) : Number(valInp.value);
+          if (qty == null || (typeof qty === "number" && !Number.isFinite(qty))) {
+            tblHost.replaceChildren(el("p", null, L("请输入有效数值（支持科学计数法，如 1e3）。", "Enter a valid number.")));
+            return;
+          }
+          // Exact arg order: convertAll(catId, qty, fromUnit)
+          const rows = ut.convertAll(catId, qty, unitSel.value) || [];
           tblHost.replaceChildren(
             el("table", null,
               el("thead", null, el("tr", null, el("th", null, L("单位", "Unit")), el("th", null, L("换算结果", "Value")))),
               el("tbody", null,
                 ...rows.map((r) => el("tr", null,
-                  el("td", null, `${r.name || r.label || r.id} (${r.sym || ""})`),
-                  el("td", null, el("code", null, String(r.formatted ?? r.value ?? ""))),
+                  el("td", null, `${L(r.zh || r.u, r.en || r.u)} (${r.u})`),
+                  el("td", null, el("code", null, String(r.text ?? r.value ?? ""))),
                 )),
               ),
             ),
@@ -265,7 +302,7 @@ export async function renderQuickConvView(host) {
         engine.views.quickConv.loadAsmDisasm(),
         engine.views.quickConv.loadAsmAssemble(),
       ]);
-      const archs = disMod.ARCH_OPTIONS || disMod.SUPPORTED_ARCHS || ["x86_64", "x86", "arm", "arm64"];
+      const archs = disMod.ARCH_OPTIONS || disMod.SUPPORTED_ARCHS || ["x86-64", "x86", "arm", "arm-thumb", "arm64"];
       const archSel = el("select", null, ...archs.map((a) => {
         const v = typeof a === "object" ? a.value : a;
         const lbl = typeof a === "object" ? (a.label || a.value) : a;
@@ -285,7 +322,11 @@ export async function renderQuickConvView(host) {
             onclick: async () => {
               try {
                 msgOut.textContent = L("反汇编中...", "Disassembling...");
-                const r = await disMod.asmDisasmRun(hexTa.value, { arch: archSel.value, addr: addrInp.value });
+                // Object invocation signature ({ text, params: { arch, base, enc } })
+                const r = await disMod.asmDisasmRun({
+                  text: hexTa.value,
+                  params: { arch: archSel.value, base: addrInp.value, enc: "hex" },
+                });
                 asmTa.value = typeof r === "string" ? r : (r?.text || JSON.stringify(r, null, 2));
                 msgOut.textContent = "OK ✓";
               } catch (e) { msgOut.textContent = String(e?.message || e); }
@@ -296,7 +337,10 @@ export async function renderQuickConvView(host) {
             onclick: async () => {
               try {
                 msgOut.textContent = L("汇编中...", "Assembling...");
-                const r = await asmMod.asmAssembleRun(asmTa.value, { arch: archSel.value, addr: addrInp.value });
+                const r = await asmMod.asmAssembleRun({
+                  text: asmTa.value,
+                  params: { arch: archSel.value, base: addrInp.value },
+                });
                 hexTa.value = typeof r === "string" ? r : (r?.text || JSON.stringify(r, null, 2));
                 msgOut.textContent = "OK ✓";
               } catch (e) { msgOut.textContent = String(e?.message || e); }
@@ -338,17 +382,37 @@ export async function renderQuickConvView(host) {
       const d2 = el("input", { type: "date", value: "2026-01-01" });
       const deltaInp = el("input", { type: "number", value: "30", style: { width: "7rem" } });
       const out = el("pre");
+      const fmtWd = (w) => {
+        if (!w) return "-";
+        if (typeof w === "string") return w;
+        return L(w.zh || w.en || "", w.en || w.zh || "");
+      };
       const update = () => {
         try {
-          const p1 = dMod.parseDate(d1.value);
-          const p2 = dMod.parseDate(d2.value);
-          const diff = dMod.dateDiff(p2, p1);
-          const added = dMod.addDays(p1, Number(deltaInp.value) || 0);
+          // Pass "YYYY-MM-DD" strings directly with null guards
+          const s1 = d1.value;
+          const s2 = d2.value;
+          if (!s1 || !s2) {
+            out.textContent = L("请选择有效日期。", "Select valid dates.");
+            return;
+          }
+          const wd1 = dMod.weekday(s1);
+          const wd2 = dMod.weekday(s2);
+          const diff = dMod.dateDiff(s2, s1);
+          const delta = Number(deltaInp.value) || 0;
+          const addedStr = dMod.addDays(s1, delta);
+          const addedWd = addedStr ? dMod.weekday(addedStr) : null;
+          const diffText = diff == null
+            ? L("无法计算差值", "Invalid date diff")
+            : typeof diff === "object"
+              ? `${diff.days} ${L("天", "days")}${diff.ymd ? ` (${diff.ymd.years}y ${diff.ymd.months}m ${diff.ymd.days}d)` : ""}`
+              : `${diff} ${L("天", "days")}`;
+          const ts = Date.parse(s1 + "T00:00:00Z");
           out.textContent = [
-            `${d1.value} (${dMod.weekday(p1)}) ↔ ${d2.value} (${dMod.weekday(p2)})`,
-            `Diff: ${typeof diff === "object" ? JSON.stringify(diff) : diff + " days"}`,
-            `${d1.value} + ${deltaInp.value}d = ${dMod.fmtDate(added)} (${dMod.weekday(added)})`,
-            `Unix Timestamp (UTC 00:00): ${Math.floor(Date.parse(d1.value + "T00:00:00Z") / 1000)}`,
+            `${s1} (${fmtWd(wd1)}) ↔ ${s2} (${fmtWd(wd2)})`,
+            `${L("日期差：", "Diff: ")}${diffText}`,
+            `${s1} + (${delta}d) = ${addedStr || "-"} (${fmtWd(addedWd)})`,
+            `Unix Timestamp (UTC 00:00): ${Number.isFinite(ts) ? Math.floor(ts / 1000) : "-"}`,
           ].join("\n");
         } catch (e) {
           out.textContent = String(e?.message || e);

@@ -18,32 +18,90 @@ import { aesGcmEncrypt, aesGcmDecrypt } from "./modern.js";
 import { modPow } from "./primeGen.js";
 import { sign as ed25519Sign, verify as ed25519Verify, publicKey as ed25519Pub, hexToBytes as edHexToBytes } from "./ed25519.js"; // 同步签名（RFC 8032）
 import { randomBytes as randBytes } from "./randSource.js"; // 统一随机源（默认档 system 逐字节零回归）
+import { assertUsableRsaModulus, assertUsableRsaPublicKey } from "./rsaKeyCheck.js";
 
 const TE_ENC = new TextEncoder();
 const td = new TextDecoder();
 
-// ---------- base64url（RFC 7515 附录 C：无填充，js base64url 语义一致） ----------
+const B64URL_ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+const B64URL_MAP = (() => {
+  const m = new Int8Array(128).fill(-1);
+  for (let i = 0; i < B64URL_ALPHA.length; i++) m[B64URL_ALPHA.charCodeAt(i)] = i;
+  return m;
+})();
+
+function ctEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
+// ---------- base64url（RFC 7515 附录 C / RFC 4648 §5：严格无填充且校验尾部未用位为 0） ----------
 function b64url(bytes) {
   let s = "";
   for (const b of bytes) s += String.fromCharCode(b);
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
-function b64urlToBytes(s) {
-  const t = s.replace(/-/g, "+").replace(/_/g, "/");
-  const bin = atob(t + "=".repeat((4 - (t.length % 4)) % 4));
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+function b64urlToBytesStrict(s, label = "base64url") {
+  if (typeof s !== "string") throw new Error(`${label} 须为字符串`);
+  const len = s.length;
+  const rem = len % 4;
+  if (rem === 1) throw new Error(`${label} 长度非法（mod 4 = 1）`);
+  for (let i = 0; i < len; i++) {
+    const code = s.charCodeAt(i);
+    if (code >= 128 || B64URL_MAP[code] === -1) {
+      throw new Error(`${label} 含非法字符或填充 '='（须为规范无填充 base64url）`);
+    }
+  }
+  if (len === 0) return new Uint8Array(0);
+  const lastVal = B64URL_MAP[s.charCodeAt(len - 1)];
+  if ((rem === 2 && (lastVal & 0x0f) !== 0) || (rem === 3 && (lastVal & 0x03) !== 0)) {
+    throw new Error(`${label} 为非规范 base64url：尾部未用比特位非零`);
+  }
+  const outLen = Math.floor((len * 3) / 4);
+  const out = new Uint8Array(outLen);
+  let oi = 0;
+  let i = 0;
+  for (; i + 4 <= len; i += 4) {
+    const c0 = B64URL_MAP[s.charCodeAt(i)];
+    const c1 = B64URL_MAP[s.charCodeAt(i + 1)];
+    const c2 = B64URL_MAP[s.charCodeAt(i + 2)];
+    const c3 = B64URL_MAP[s.charCodeAt(i + 3)];
+    const triple = (c0 << 18) | (c1 << 12) | (c2 << 6) | c3;
+    out[oi++] = (triple >>> 16) & 0xff;
+    out[oi++] = (triple >>> 8) & 0xff;
+    out[oi++] = triple & 0xff;
+  }
+  if (rem === 2) {
+    const c0 = B64URL_MAP[s.charCodeAt(i)];
+    const c1 = B64URL_MAP[s.charCodeAt(i + 1)];
+    out[oi++] = ((c0 << 2) | (c1 >>> 4)) & 0xff;
+  } else if (rem === 3) {
+    const c0 = B64URL_MAP[s.charCodeAt(i)];
+    const c1 = B64URL_MAP[s.charCodeAt(i + 1)];
+    const c2 = B64URL_MAP[s.charCodeAt(i + 2)];
+    out[oi++] = ((c0 << 2) | (c1 >>> 4)) & 0xff;
+    out[oi++] = (((c1 & 0x0f) << 4) | (c2 >>> 2)) & 0xff;
+  }
   return out;
+}
+function b64urlToBytes(s) {
+  return b64urlToBytesStrict(s, "base64url");
 }
 function compact(parts) { return parts.map(b64url).join("."); }
 function parseCompact(token, parts) {
   const seg = String(token || "").trim().split(".");
   if (seg.length !== parts) throw new Error(`token 段数应为 ${parts}（实际 ${seg.length}）`);
-  return seg.map((s) => b64urlToBytes(s));
+  return seg.map((s) => b64urlToBytesStrict(s, "JWS 段"));
 }
 async function jsonHeader(b64uSeg, expect) {
   let hdr;
-  try { hdr = JSON.parse(td.decode(b64urlToBytes(b64uSeg))); } catch { throw new Error("header 不是合法 JSON"); }
+  try { hdr = JSON.parse(td.decode(b64urlToBytesStrict(b64uSeg, "header"))); } catch (e) {
+    if (e && /base64url/.test(e.message)) throw e;
+    throw new Error("header 不是合法 JSON");
+  }
+  if (!hdr || typeof hdr !== "object" || Array.isArray(hdr)) throw new Error("header 须为 JSON 对象");
   if (!hdr.alg) throw new Error("header 缺 alg");
   if (expect && hdr.alg !== expect) throw new Error(`alg 应为 ${expect}（实际 ${hdr.alg}）`);
   return hdr;
@@ -63,14 +121,41 @@ async function sha512Bytes(b) {
   return new Uint8Array(d);
 }
 const HS_ALG = { HS256: "HS256", HS384: "HS384", HS512: "HS512" };
-async function hmacJws(alg, keyText, data) {
-  // HS* 的 key：RFC 7515/7518 oct key 语义 = 原始字节。参数若形似 base64url（长且无空格）
-  // 按 b64url 解码为字节；否则按 UTF-8 文本（用户手摆口令场景）。
+const RS_ALG_HASH = { RS256: "SHA-256", RS384: "SHA-384", RS512: "SHA-512" };
+const RSA_MIN_MODULUS_BITS = 512;
+
+function hexToBytesStrict(h, label = "hex") {
+  const t = String(h == null ? "" : h).trim().replace(/^0x/i, "").replace(/[\s:]/g, "");
+  if (!t) throw new Error(`${label} 不能为空`);
+  if (!/^[0-9a-fA-F]+$/.test(t)) throw new Error(`${label} 含非法十六进制字符`);
+  if (t.length % 2) throw new Error(`${label} 长度须为偶数`);
+  const out = new Uint8Array(t.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(t.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
+
+async function hmacJws(alg, keyText, data, keyEncoding) {
+  // HS* 密钥默认按 UTF-8 原样编码（绝不按长度猜测 base64url）；支持显式 keyEncoding（utf8/hex/base64url/jwk）。
   const k = String(keyText ?? "");
+  const enc = String(keyEncoding || "utf8").toLowerCase();
   let keyBytes;
-  if (/^[A-Za-z0-9_-]{40,}$/.test(k.trim())) {
-    try { keyBytes = b64urlToBytes(k.trim()); } catch { keyBytes = TE_ENC.encode(k); }
-  } else keyBytes = TE_ENC.encode(k);
+  if (enc === "hex") {
+    keyBytes = hexToBytesStrict(k, "HMAC hex 密钥");
+  } else if (enc === "base64url" || enc === "b64url") {
+    keyBytes = b64urlToBytesStrict(k.trim(), "HMAC base64url 密钥");
+  } else if (enc === "jwk") {
+    let jwk;
+    try { jwk = JSON.parse(k); } catch { throw new Error("HS* JWK 密钥不是合法 JSON"); }
+    if (!jwk || typeof jwk !== "object" || jwk.kty !== "oct" || typeof jwk.k !== "string") {
+      throw new Error("HS* JWK 密钥须为 kty=oct 且含 base64url 字段 k");
+    }
+    keyBytes = b64urlToBytesStrict(jwk.k, "JWK oct k");
+  } else if (enc === "utf8" || enc === "text") {
+    keyBytes = TE_ENC.encode(k);
+  } else {
+    throw new Error(`不支持的密钥编码：${keyEncoding}（可选 utf8 / hex / base64url / jwk）`);
+  }
+  if (keyBytes.length === 0) throw new Error(`HS* 密钥不能为空（${alg}）`);
   return hmacShaBytes(alg, keyBytes, data);
 }
 
@@ -130,11 +215,15 @@ function bigToBytes(v, len) { const o = new Uint8Array(len); for (let i = len - 
 function modBits(n) { return n.toString(2).length; }
 
 async function rsaSignRaw(n, d, msg, hashName) {
-  const em = pkcs1Pad((modBits(n) + 7) >> 3, await digestInfo(hashName, msg));
+  assertUsableRsaModulus(n, "n");
+  if (modBits(n) < RSA_MIN_MODULUS_BITS) throw new Error(`RSA 模数过短（须至少 ${RSA_MIN_MODULUS_BITS} 位）`);
+  if (d <= 0n || d >= n) throw new Error("RSA 私钥指数 d 须满足 1 ≤ d < n");
+  const k = (modBits(n) + 7) >> 3;
+  const em = pkcs1Pad(k, await digestInfo(hashName, msg));
   const m = bytesToBig(em);
   if (m >= n) throw new Error("EM ≥ n（模数过短）");
   const s = modPow(m, d, n);
-  return bigToBytes(s, (modBits(n) + 7) >> 3);
+  return bigToBytes(s, k);
 }
 
 // ---------- ES256：P-256 走 WebCrypto（修正：WebCrypto ECDSA sign/verify 的
@@ -185,10 +274,10 @@ register({
     const msg = TE_ENC.encode(`${hSeg}.${pSeg}`);
     let sig;
     if (HS_ALG[alg]) {
-      sig = await hmacJws(alg, String(p.key || ""), msg);
-    } else if (alg === "RS256") {
+      sig = await hmacJws(alg, String(p.key || ""), msg, p.keyEncoding);
+    } else if (RS_ALG_HASH[alg]) {
       const [nS, dS] = String(p.key || "").trim().split(/\r?\n/);
-      sig = await rsaSignRaw(parseBigAuto(nS, "n"), parseBigAuto(dS, "d"), msg, "SHA-256");
+      sig = await rsaSignRaw(parseBigAuto(nS, "n"), parseBigAuto(dS, "d"), msg, RS_ALG_HASH[alg]);
     } else if (alg === "ES256") {
       let jwk; try { jwk = JSON.parse(String(p.key || "")); } catch { throw new Error("ES256 密钥须为 P-256 JWK JSON（含 d/x/y）"); }
       sig = await es256SignRaw(jwk, msg);
@@ -211,29 +300,51 @@ register({
     { acceptFile: "text", key: "key", label: "密钥（同签发形态）", type: "textarea", default: "" },
   ],
   run: async (text, p) => {
-    const [hSeg, pSeg, sSeg] = parseCompact(String(text ?? "").trim(), 3);
-    const hdr = await jsonHeader(b64url(hSeg), null);
-    const msg = TE_ENC.encode(`${b64url(hSeg)}.${b64url(pSeg)}`);
+    const rawSegs = String(text ?? "").trim().split(".");
+    if (rawSegs.length !== 3) throw new Error(`token 段数应为 3（实际 ${rawSegs.length}）`);
+    const [hRaw, pRaw, sRaw] = rawSegs;
+    if (!hRaw) throw new Error("JWS header 段不能为空");
+    const hSeg = b64urlToBytesStrict(hRaw, "JWS header");
+    const pSeg = b64urlToBytesStrict(pRaw, "JWS payload");
+    const sSeg = b64urlToBytesStrict(sRaw, "JWS signature");
+    const hdr = await jsonHeader(hRaw, null);
+    const msg = TE_ENC.encode(`${hRaw}.${pRaw}`);
     let ok = false, why = "";
     try {
       if (HS_ALG[hdr.alg]) {
-        const exp = await hmacJws(hdr.alg, String(p.key || ""), msg);
-        ok = exp.length === sSeg.length && exp.every((b, i) => b === sSeg[i]);
+        const exp = await hmacJws(hdr.alg, String(p.key || ""), msg, p.keyEncoding);
+        ok = ctEqual(exp, sSeg);
         if (!ok) why = "签名不匹配";
-      } else if (hdr.alg === "RS256") {
-        const [nS, eS] = String(p.key || "").trim().split(/\r?\n/);
-        const n = parseBigAuto(nS, "n"), e = parseBigAuto(eS, "e");
+      } else if (RS_ALG_HASH[hdr.alg]) {
+        const keyText = String(p.key || "").trim();
+        let n, e;
+        if (keyText.startsWith("-----BEGIN") || keyText.startsWith("{")) {
+          const { parseKeyText } = await import("./pemkeys.js");
+          const kk = parseKeyText(keyText);
+          if (kk.kty !== "RSA" || kk.n == null || kk.e == null) throw new Error(`${hdr.alg} 验签需要 RSA 公钥`);
+          n = kk.n; e = kk.e;
+        } else {
+          const [nS, eS] = keyText.split(/\r?\n/);
+          n = parseBigAuto(nS, "n");
+          e = parseBigAuto(eS, "e");
+        }
+        assertUsableRsaPublicKey(n, e);
+        if (modBits(n) < RSA_MIN_MODULUS_BITS) throw new Error(`RSA 模数过短（须至少 ${RSA_MIN_MODULUS_BITS} 位）`);
+        const k = (modBits(n) + 7) >> 3;
+        if (sSeg.length !== k) throw new Error(`RSA 签名长度 ${sSeg.length} ≠ 模数字节长 k=${k}`);
         const sBig = bytesToBig(sSeg);
+        if (sBig < 0n || sBig >= n) throw new Error("RSA 签名整数 s 超出范围（RFC 8017 §8.2.2 要求 0 ≤ s < n）");
         const emBig = modPow(sBig, e, n);
-        const em = bigToBytes(emBig, (modBits(n) + 7) >> 3);
-        const exp = pkcs1Pad(em.length, await digestInfo("SHA-256", msg));
-        ok = em.length === exp.length && em.every((b, i) => b === exp[i]);
+        const em = bigToBytes(emBig, k);
+        const exp = pkcs1Pad(k, await digestInfo(RS_ALG_HASH[hdr.alg], msg));
+        ok = ctEqual(em, exp);
         if (!ok) why = "EM 与重算 EMSA-PKCS1 不一致";
       } else if (hdr.alg === "ES256") {
         let jwk; try { jwk = JSON.parse(String(p.key || "")); } catch { throw new Error("ES256 密钥须为 P-256 JWK JSON（含 x/y，签发用的完整 JWK 也可直接粘）"); }
+        if (jwk.kty !== "EC" || (jwk.crv && jwk.crv !== "P-256")) throw new Error("ES256 验签密钥须为 P-256 EC JWK");
         ok = await es256VerifyRaw(jwk, msg, sSeg);
         if (!ok) why = "ECDSA P-256 验证失败";
-      } else throw new Error(`验签暂不支持 alg: ${hdr.alg}（HS*/RS256/ES256 可用）`);
+      } else throw new Error(`验签暂不支持 alg: ${hdr.alg}（HS*/RS256/RS384/RS512/ES256 可用）`);
     } catch (e) { ok = false; why = e.message; }
     const lines = [
       `=== JWS 验签（${hdr.alg}）===`,
@@ -365,12 +476,12 @@ register({
     const parts = String(text ?? "").trim().split(".");
     if (parts[0] !== "v4" || parts[1] !== "public") throw new Error(`只支持 v4.public（实际 ${parts[0]}.${parts[1] ?? ""}）`);
     if (parts.length !== 3 && parts.length !== 4) throw new Error("段数应为 3 或 4（footer 可选）");
-    if (!parts.slice(2).every(s => /^[A-Za-z0-9_-]*$/.test(s) && s.length % 4 !== 1)) throw new Error("PASETO 须为无填充 base64url");
-    const body = b64urlToBytes(parts[2]);
+    if (!parts[2]) throw new Error("PASETO 消息体不能为空");
+    const body = b64urlToBytesStrict(parts[2], "PASETO 消息体");
     if (body.length < 64) throw new Error("PASETO 消息体至少须含 64 字节签名");
     const payload = body.subarray(0, body.length - 64);
     const sig = body.subarray(body.length - 64);
-    const footer = parts[3] != null ? b64urlToBytes(parts[3]) : new Uint8Array(0);
+    const footer = parts[3] != null ? b64urlToBytesStrict(parts[3], "PASETO footer") : new Uint8Array(0);
     const pk = edHexToBytes(String(p.pkHex || "").trim());
     if (pk.length !== 32) throw new Error(`Ed25519 公钥须为 32 字节 hex（当前 ${pk.length}）`);
     const m2 = preAuthV4(payload, footer, p.implicit);

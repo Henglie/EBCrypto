@@ -11,6 +11,7 @@
 export const LIMIT_CONFIRM_CODE = "EBCTF_LIMIT_CONFIRM";
 export const LIMIT_HARD_CODE = "EBCTF_LIMIT_HARD";
 export const LIMIT_CANCEL_CODE = "EBCTF_LIMIT_CANCEL";
+export const EXEC_BUDGET_CODE = "EBCTF_EXEC_BUDGET";
 
 let _allowAllLimits = false;
 let _limitMessageBuilder = null;
@@ -117,6 +118,10 @@ export function isLimitCancelError(e) {
   return !!e && (e.code === LIMIT_CANCEL_CODE || e.cancelled === true);
 }
 
+export function isExecBudgetError(e) {
+  return !!e && e.code === EXEC_BUDGET_CODE;
+}
+
 export function isLimitError(e) {
   return isLimitConfirmError(e) || isLimitHardError(e) || isLimitCancelError(e);
 }
@@ -126,4 +131,100 @@ export function withLimit(p, p2) {
   const a = p && typeof p === "object" ? p : {};
   const b = p2 && typeof p2 === "object" ? p2 : {};
   return { ...a, ...b, _allowLimitOverride: !!(a._allowLimitOverride || b._allowLimitOverride) };
+}
+
+function defaultNowMs() {
+  return (typeof performance !== "undefined" && typeof performance.now === "function")
+    ? performance.now()
+    : Date.now();
+}
+
+/**
+ * 共享执行预算守卫（步数上限 + 墙钟超时，零依赖）。
+ * 通过 checkEvery 摊销时钟读取，在高频热循环中保持极低开销。
+ *
+ * @param {object} [opts]
+ * @param {number} [opts.maxSteps] 最大步数（未传则仅受墙钟限制）
+ * @param {number} [opts.maxWallMs=3000] 默认墙钟上限（毫秒），自动受 hardMaxWallMs 截顶
+ * @param {number} [opts.hardMaxWallMs=10000] 墙钟硬上限（毫秒）
+ * @param {number} [opts.checkEvery=256] 每隔多少步读取一次墙钟
+ * @param {string} [opts.label="execution"] 提示前缀标签
+ * @param {() => number} [opts.now] 可选时钟函数（默认 performance.now / Date.now）
+ * @returns {{ tick: (delta?: number) => boolean, elapsedMs: () => number, steps: () => number, exceeded: () => boolean, reason: () => string }}
+ */
+export function createExecutionBudget({
+  maxSteps,
+  maxWallMs = 3000,
+  hardMaxWallMs = 10000,
+  checkEvery = 256,
+  label = "execution",
+  now,
+} = {}) {
+  const clock = typeof now === "function" ? now : defaultNowMs;
+  const startMs = clock();
+
+  const hardRaw = Number(hardMaxWallMs);
+  const hardWall = Number.isFinite(hardRaw) && hardRaw > 0 ? hardRaw : 10000;
+
+  const wallRaw = Number(maxWallMs);
+  const wallLimit = (!Number.isNaN(wallRaw) && wallRaw > 0)
+    ? Math.min(wallRaw, hardWall)
+    : Math.min(3000, hardWall);
+
+  let stepLimit;
+  if (maxSteps === undefined || maxSteps === null) {
+    stepLimit = Infinity;
+  } else {
+    const sRaw = Number(maxSteps);
+    if (sRaw === Infinity) stepLimit = Infinity;
+    else if (Number.isFinite(sRaw)) stepLimit = Math.max(0, Math.floor(sRaw));
+    else stepLimit = 0; // fail-closed on NaN
+  }
+
+  const strideRaw = Number(checkEvery);
+  const stride = Number.isFinite(strideRaw) && strideRaw >= 1 ? Math.floor(strideRaw) : 256;
+  const name = String(label || "execution");
+
+  let stepCount = 0;
+  let nextCheck = stride;
+  let hit = false;
+  let hitReason = "";
+
+  return {
+    tick(delta = 1) {
+      if (hit) return false;
+      const inc = delta === 1
+        ? 1
+        : (Number.isFinite(Number(delta)) && Number(delta) > 0 ? Math.floor(Number(delta)) : 1);
+      stepCount += inc;
+      if (stepCount > stepLimit) {
+        hit = true;
+        hitReason = `${name}: 超过步数上限 ${stepLimit}，可能死循环 (step budget exceeded)`;
+        return false;
+      }
+      nextCheck -= inc;
+      if (nextCheck <= 0) {
+        nextCheck = stride;
+        const elapsed = Math.max(0, clock() - startMs);
+        if (elapsed >= wallLimit) {
+          hit = true;
+          hitReason = `${name}: 超过执行时间上限 ${Math.round(wallLimit)} ms（已耗时 ${Math.round(elapsed)} ms，${stepCount} 步，可能死循环 / wall-clock timeout）`;
+          return false;
+        }
+      }
+      return true;
+    },
+    elapsedMs() {
+      return Math.max(0, clock() - startMs);
+    },
+    steps() {
+      return stepCount;
+    },
+    exceeded() {
+      return hit;
+    },
+    reason() {
+      return hitReason;
+    },
+  };
 }

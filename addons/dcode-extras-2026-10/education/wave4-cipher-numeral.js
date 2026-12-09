@@ -1288,22 +1288,36 @@ export default {
   },
   "d4-base37": {
     "zh": {
-      "what": "Base 37 编码以 `0-9`（0..9）、`A-Z`（10..35）以及空格 `' '`（36）共 37 个字符为字母表，常用于把含空格的大写短语压缩为单个大整数或反向解出短单词。",
-      "principle": "标准位置 37 进制：编码支持任意符号 `BigInt`（保留负号 `-`，`0` 输出 `0`），逐位取 `n mod 37` 索引 `0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ `。解码先转大写并裁剪**首尾空白**（注意：尾随空格代表 `36` 若位于字符串两端会被 `trim` 剥除），对中间字符逐一查表并按 $n \\leftarrow 37n + v$ 还原。",
-      "usage": "无参数。编码输入整数（可带 `-`）；解码输入由 `0-9`、`A-Z`（不区分大小写）和词间空格构成的 Base 37 字符串。\n\n```text\n编码: 12345 -> 90O\n解码: DCODE -> 25005280\n```",
+      "what": "Base 37 编码以 `0-9`（0..9）、`A-Z`（10..35）以及空格 `' '`（36）共 37 个字符为字母表，常用于把含空格的大写短语压缩为单个大整数或反向解出带空格短语。",
+      "principle": "标准位置 37 进制：编码支持任意有符号 `BigInt`（保留负号 `-`，`0` 输出 `0`），逐位取 $n \\bmod 37$ 索引 `0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ `。解码仅裁剪外围格式空白 `\\r`、`\\n`、`\\t` 并忽略字母大小写，完整保留字母表中的空格 `' '`（包含首尾空格与全空格串），拒绝孤立 `\"-\"` 或表外字符，再逐位按 $n \\leftarrow 37n + v$ 还原。",
+      "usage": "无参数。编码输入有符号整数（可带 `-`）；解码输入由 `0-9`、`A-Z`（不区分大小写）和空格 `' '` 构成的 Base 37 字符串（外围换行与制表符会被自动忽略，空格 `' '` 按数值 `36` 完整保留）。\n\n```text\n编码: 12345       -> 90O\n编码: 123456789   -> \"1SWB9 \"（末尾含 1 个空格）\n解码: HELLO WORLD -> 83641218461229490\n```",
       "tips": [
-        "字母表第 36 位是空格字符 `' '`；由于解码会裁剪首尾空白，带前导或尾随空格编码的结果若直接复制丢掉首尾空格会导致无法完全还原。",
-        "Base 36 不含空格（仅 `0-9A-Z`），若字符串中出现了有效间隔空格且能解出可读整数或反之，应怀疑 Base 37。"
+        "字母表第 `36` 位是空格字符 `' '`；解码器仅剥离外围 `\\r`/`\\n`/`\\t`，完整保留首尾与词间空格（例如 `123456789` 编码为 `\"1SWB9 \"` 可无损解码还原，单个空格 `\" \"` 解码为 `36`）。人工复制密文时请注意不要遗漏末尾空格。",
+        "与不含空格的 Base 36（仅 `0-9A-Z`）不同，Base 37 可在单个整数内原生承载单词空格；若含空格的字母数字串能解出可读整数或反之，应优先排查 Base 37。"
       ],
       "examples": [
         {
           "in": "12345",
           "out": "90O",
+          "desc": "正整数编码为 Base 37",
           "run": { "dir": "encode", "params": {}, "match": "exact" }
         },
         {
-          "in": "DCODE",
-          "out": "25005280",
+          "in": "123456789",
+          "out": "1SWB9 ",
+          "desc": "末位余数为 36 时输出尾随空格",
+          "run": { "dir": "encode", "params": {}, "match": "exact" }
+        },
+        {
+          "in": "1SWB9 ",
+          "out": "123456789",
+          "desc": "解码完整保留尾随空格并无损还原整数",
+          "run": { "dir": "decode", "params": {}, "match": "exact" }
+        },
+        {
+          "in": "HELLO WORLD",
+          "out": "83641218461229490",
+          "desc": "含词间空格的大写短语解码为大整数",
           "run": { "dir": "decode", "params": {}, "match": "exact" }
         }
       ],
@@ -1313,25 +1327,50 @@ export default {
           "caption": "Base 37（0-9, A-Z, 空格=36）位置记数展开"
         }
       ],
-      "aka": ["Base 37 编码", "37 进制", "含空格 Base 37", "Base 37", "Chiffre base 37", "Alphanumeric space base 37"]
+      "aka": [
+        "Base 37 编码",
+        "37 进制",
+        "含空格 Base 37",
+        "37 进制位置编码",
+        "字母数字空格 37 进制",
+        "Base 37",
+        "Base37",
+        "Radix 37",
+        "Chiffre base 37",
+        "Alphanumeric space base 37"
+      ]
     },
     "en": {
-      "what": "Base 37 (*Chiffre Base 37*) is a positional base-37 encoding using the 37-character alphabet `0-9` (`0..9`), `A-Z` (`10..35`), and space `' '` (`36`), allowing uppercase words with spaces to pack into a single integer.",
-      "principle": "Encoding accepts signed `BigInt` values (preserving leading `-`, `0 -> '0'`), repeatedly extracting `n mod 37`. Decoding uppercases and trims leading/trailing whitespace, then folds each character index $v \\in [0, 36]$ via $n \\leftarrow 37n + v$.",
-      "usage": "No parameters. Encode signed integers, or decode strings over `0-9`, `A-Z` (case-insensitive), and internal spaces.\n\n```text\nEncode: 12345 -> 90O\nDecode: DCODE -> 25005280\n```",
+      "what": "Base 37 (*Chiffre Base 37*) is a positional base-37 encoding using the 37-character alphabet `0-9` (`0..9`), `A-Z` (`10..35`), and space `' '` (`36`), allowing uppercase phrases with spaces to pack into a single integer.",
+      "principle": "Encoding accepts signed `BigInt` values (preserving leading `-`, `0 -> '0'`), repeatedly extracting $n \\bmod 37$ over `0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ `. Decoding strips only surrounding formatting whitespace (`\\r`, `\\n`, `\\t`), uppercases letters, preserves all alphabet spaces `' '` (including leading, trailing, and all-space inputs), rejects standalone `\"-\"` or out-of-alphabet characters, and folds each digit $v \\in [0, 36]$ via $n \\leftarrow 37n + v$.",
+      "usage": "No parameters. Encode signed integers, or decode strings over `0-9`, `A-Z` (case-insensitive), and space `' '` (surrounding line breaks and tabs are ignored while space `' '` is preserved as digit `36`).\n\n```text\nEncode: 12345       -> 90O\nEncode: 123456789   -> \"1SWB9 \" (trailing space = 36)\nDecode: HELLO WORLD -> 83641218461229490\n```",
       "tips": [
-        "Because decoding trims leading/trailing whitespace, trailing spaces (digit `36`) will be stripped on decode.",
-        "Unlike Base 36, Base 37 accommodates word spaces natively inside a single integer."
+        "Space `' '` is digit `36` in the alphabet; decoding only strips outer `\\r`/`\\n`/`\\t` and preserves leading/trailing spaces losslessly (`123456789 <-> \"1SWB9 \"`, `\" \" -> 36`). Take care not to lose trailing spaces when copying ciphertexts manually.",
+        "Unlike Base 36 (`0-9A-Z`), Base 37 accommodates word spaces natively inside a single integer."
       ],
       "examples": [
         {
           "in": "12345",
           "out": "90O",
+          "desc": "Encode positive integer to Base 37",
           "run": { "dir": "encode", "params": {}, "match": "exact" }
         },
         {
-          "in": "DCODE",
-          "out": "25005280",
+          "in": "123456789",
+          "out": "1SWB9 ",
+          "desc": "Remainder 36 produces a significant trailing space",
+          "run": { "dir": "encode", "params": {}, "match": "exact" }
+        },
+        {
+          "in": "1SWB9 ",
+          "out": "123456789",
+          "desc": "Decoding preserves trailing space and restores the exact integer",
+          "run": { "dir": "decode", "params": {}, "match": "exact" }
+        },
+        {
+          "in": "HELLO WORLD",
+          "out": "83641218461229490",
+          "desc": "Decode spaced uppercase phrase to integer",
           "run": { "dir": "decode", "params": {}, "match": "exact" }
         }
       ],
@@ -1341,7 +1380,18 @@ export default {
           "caption": "Positional base-37 expansion with space = 36"
         }
       ],
-      "aka": ["Base 37", "Chiffre base 37", "Alphanumeric space base-37", "Radix 37", "Base 37 converter", "Space-included base 37"]
+      "aka": [
+        "Base 37",
+        "Base37",
+        "Chiffre base 37",
+        "Alphanumeric space base-37",
+        "Radix 37",
+        "Base 37 converter",
+        "Base 37 encoder",
+        "Base 37 decoder",
+        "Space-included base 37",
+        "Positional base 37"
+      ]
     }
   },
   "d4-insee": {
@@ -2143,7 +2193,7 @@ export default {
     },
     "en": {
       "what": "The Playfair cipher was invented by Charles Wheatstone in 1854 and championed by Lord Lyon Playfair as the first practical digraph substitution cipher.",
-      "principle": "Constructs a `5×5` key square (merging `J -> I`). Plaintext letters are split into pairs, inserting `X` between repeated letters in a pair and padding a trailing `X` if needed. Same-row pairs shift right mod 5, same-column pairs shift down mod 5, and rectangle pairs swap columns `(r_a, c_b), (r_b, c_a)`. When `cleanup=true`, decoding strips `X` between identical neighbors and trailing `X`.",
+      "principle": "Constructs a `5×5` key square (merging `J -> I`). Plaintext letters are split into pairs, inserting `X` between repeated letters in a pair and padding a trailing `X` if needed. Same-row pairs shift right ($\\bmod 5$), same-column pairs shift down ($\\bmod 5$), and rectangle pairs swap columns `(r_a, c_b), (r_b, c_a)`. When `cleanup=true`, decoding strips `X` between identical neighbors and trailing `X`.",
       "usage": "Parameters: `key` (default `MONARCHY`), `cleanup` (boolean, default `true`).\n\n```text\nkey=MONARCHY: HELLO -> CFSUPM\nkey=MONARCHY: CFSUPM -> HELLO\n```",
       "tips": [
         "Ciphertext always has even length and never contains `J`.",
@@ -2862,7 +2912,7 @@ export default {
       "principle": "Parses both message and `key` into safe integers (up to `20000` items; zero keys are forbidden). Encoding multiplies $c_i = m_i \\cdot k_{i \\bmod L}$ (checking safe integer bounds); decoding verifies exact divisibility $k_{i \\bmod L} \\mid c_i$ and divides.",
       "usage": "Parameter: `key` (required space/comma-separated non-zero integers, e.g. `3 12 5`).\n\n```text\nkey=3 12 5, encode: 4 3 15 4 5 -> 12 36 75 12 60\nkey=3 12 5, decode: 12 36 75 12 60 -> 4 3 15 4 5\n```",
       "tips": [
-        "Operates directly on integer lists without A1Z26 conversion or mod-26 reduction.",
+        "Operates directly on integer lists without A1Z26 conversion or modulo-$26$ reduction.",
         "Greatest common divisors across positions at distance $L$ quickly leak key multipliers."
       ],
       "examples": [
@@ -3507,7 +3557,7 @@ export default {
       "principle": "Matches each `[\\p{L}\\p{N}]+` word token (preserving spacing and punctuation) and sorts its characters using `localeCompare(..., \"en\")`. Because sorting discards original order, the transform is many-to-one.",
       "usage": "No parameters. Enter one or more words.\n\n```text\nInput: ALPHABET DCODE -> AABEHLPT CDDEO\n```",
       "tips": [
-        "Compare alphagrams of scrambled words against a wordlist's alphagrams to spot anagrams in O(1) lookup time.",
+        "Compare alphagrams of scrambled words against a wordlist's alphagrams to spot anagrams in $O(1)$ lookup time.",
         "Digits inside alphanumeric tokens are sorted alongside letters."
       ],
       "examples": [
@@ -3739,21 +3789,35 @@ export default {
   "d4-pig-latin": {
     "zh": {
       "what": "Pig Latin（猪拉丁语）是英语世界广为流传的儿童与游戏黑话，与法语 Louchebem 异曲同工，通过移动词首辅音群并加 `-ay`/`-way` 后缀掩饰英语词汇。",
-      "principle": "逐词转换：若单词以辅音群开头（`[bcdfghjklmnpqrstvwxz]+`），把首辅音群移至词尾并加上 `ay`（如 `hello -> ellohay`）；若以元音开头，则直接追加 `way`（如 `apple -> appleway`）。解码逆向剥除 `way` 或 `ay`，并在 `ay` 分支尝试把剥除后末尾辅音群移回词首（同样对原本就以辅音结尾且以元音开头的词存在歧义，例如 `away` 还原需结合语境）。",
-      "usage": "无参数。编码输入英语词句；解码输入 Pig Latin 词句。\n\n```text\n编码: hello apple     -> ellohay appleway\n解码: ellohay appleway -> hello apple\n```",
+      "principle": "逐词转换：若单词以辅音群开头（`[bcdfghjklmnpqrstvwxz]+`，将 `y` 视为元音），把首辅音群移至词尾并加上 `ay`（如 `hello -> ellohay`、`strong -> ongstray`、`Swim -> imSway`）；若以元音开头，则直接追加 `way`（如 `apple -> appleway`）。解码在 `-way` 分支先校验剥离后词干不以辅音开头且未跨大小写移位边界；在 `-ay` 分支结合大小写移位边界与英语合法 2/3 字母音位节首簇（如 `str`/`spr`/`thr`/`sw`/`ch`/`th` 等）准确分离移位节首并移回词首，避免把原词干尾辅音一并吞并。",
+      "usage": "无参数。编码输入英语词句；解码输入 Pig Latin 词句（分词会忽略原句标点）。\n\n```text\n编码: hello apple       -> ellohay appleway\n编码: strong World Swim -> ongstray orldWay imSway\n解码: ongstray orldWay imSway -> strong World Swim\n```",
       "tips": [
-        "元音开头词在不同流派中有加 `-way`、`-yay` 或 `-hay` 三种习惯，本工具固定使用 `-way`。",
-        "由于编码用 `wordsOf` 分词，原句标点符号不会被保留；且词尾辅音与移位辅音相连时（如 `street -> eetstray`），解码把整个 `str` 移回恰好对，但若原词尾本身带辅音且首字母是元音（加 `-way`）则不会走 `-ay` 分支。"
+        "元音开头词在不同流派中有加 `-way`、`-yay` 或 `-hay` 三种习惯，本工具固定使用 `-way`，并将 `y` 视作元音。",
+        "解码依托大小写移位边界与英语合法 2/3 字母音位节首簇集合，可正确还原 `strong`、`pig`、`latin`、`World`、`Swim` 等单/多辅音群词；对于 Pig Latin 编码本身非单射的极少数全小写同形词（如 `swim`/`ims` 均编为 `imsway`、`way`/`ay` 均编为 `ayway`），解码默认按元音规则优先还原。"
       ],
       "examples": [
         {
           "in": "hello apple",
           "out": "ellohay appleway",
+          "desc": "辅音开头词加 -ay，元音开头词加 -way",
           "run": { "dir": "encode", "params": {}, "match": "exact" }
         },
         {
           "in": "ellohay appleway",
           "out": "hello apple",
+          "desc": "基础 Pig Latin 句双向还原",
+          "run": { "dir": "decode", "params": {}, "match": "exact" }
+        },
+        {
+          "in": "strong World Swim",
+          "out": "ongstray orldWay imSway",
+          "desc": "三辅音节首簇与首字母大写词编码",
+          "run": { "dir": "encode", "params": {}, "match": "exact" }
+        },
+        {
+          "in": "ongstray orldWay imSway",
+          "out": "strong World Swim",
+          "desc": "按音位节首簇与大小写边界准确还原多辅音群及大写词",
           "run": { "dir": "decode", "params": {}, "match": "exact" }
         }
       ],
@@ -3761,21 +3825,35 @@ export default {
     },
     "en": {
       "what": "Pig Latin is a classic English language game and coded slang that obscures words by moving leading consonant clusters to the end with `-ay` or appending `-way` to vowel-initial words.",
-      "principle": "Tokenizes words via `wordsOf`: consonant-initial words move their leading `[bcdfghjklmnpqrstvwxz]+` cluster to the end plus `ay` (`hello -> ellohay`), while vowel-initial words append `way` (`apple -> appleway`). Decoding strips `way` or strips `ay` and moves any trailing consonant cluster back to the front (stripping punctuation in both directions).",
-      "usage": "No parameters. Encode English words or decode Pig Latin text.\n\n```text\nEncode: hello apple      -> ellohay appleway\nDecode: ellohay appleway -> hello apple\n```",
+      "principle": "Tokenizes words via `wordsOf` (treating `y` as a vowel): consonant-initial words move their leading `[bcdfghjklmnpqrstvwxz]+` cluster to the end plus `ay` (`hello -> ellohay`, `strong -> ongstray`, `Swim -> imSway`), while vowel-initial words append `way` (`apple -> appleway`). Decoding validates vowel-initial stems and case boundaries before stripping `-way`, and on the `-ay` branch uses case-shift boundaries plus curated English 2- and 3-letter phonotactic onset sets (`str`, `spr`, `thr`, `sw`, `ch`, `th`, etc.) to recover the moved onset without swallowing stem-final consonants.",
+      "usage": "No parameters. Encode English words or decode Pig Latin text (punctuation is stripped by word tokenization).\n\n```text\nEncode: hello apple       -> ellohay appleway\nEncode: strong World Swim -> ongstray orldWay imSway\nDecode: ongstray orldWay imSway -> strong World Swim\n```",
       "tips": [
-        "Uses `-way` (rather than `-yay` or `-hay`) for vowel-initial words.",
-        "Words whose original stems end in consonant clusters before moving may merge ambiguously with the moved onset."
+        "Uses `-way` (rather than `-yay` or `-hay`) for vowel-initial words and treats `y` as a vowel.",
+        "Phonotactic onset matching and case-boundary detection accurately round-trip multi-consonant and capitalized words (`strong`, `pig`, `latin`, `World`, `Swim`); genuinely non-injective lowercase collisions inherent to Pig Latin (such as `swim`/`ims -> imsway` or `way`/`ay -> ayway`) still resolve to the vowel-initial form unless capitalization marks the boundary."
       ],
       "examples": [
         {
           "in": "hello apple",
           "out": "ellohay appleway",
+          "desc": "Consonant-initial -ay and vowel-initial -way encoding",
           "run": { "dir": "encode", "params": {}, "match": "exact" }
         },
         {
           "in": "ellohay appleway",
           "out": "hello apple",
+          "desc": "Basic Pig Latin round-trip decoding",
+          "run": { "dir": "decode", "params": {}, "match": "exact" }
+        },
+        {
+          "in": "strong World Swim",
+          "out": "ongstray orldWay imSway",
+          "desc": "Three-consonant onset cluster and capitalized words",
+          "run": { "dir": "encode", "params": {}, "match": "exact" }
+        },
+        {
+          "in": "ongstray orldWay imSway",
+          "out": "strong World Swim",
+          "desc": "Accurate decoding via phonotactic onset sets and case boundaries",
           "run": { "dir": "decode", "params": {}, "match": "exact" }
         }
       ],

@@ -30,7 +30,10 @@ function encode(text, table) {
 function decode(text, table) {
   const t = table || FIXED_CODE_TABLES.backslash;
   const s = String(text ?? "");
-  const tokens = s.includes(" ") ? s.split(" ") : Array.from(s);
+  const trimmed = s.trim();
+  const tokens = s.includes(" ")
+    ? s.split(" ")
+    : (trimmed && t.codes.includes(trimmed) ? [trimmed] : Array.from(s));
   return tokens.map((tok) => {
     const i = t.codes.indexOf(tok);
     return i >= 0 ? t.alphabet[i] : tok;

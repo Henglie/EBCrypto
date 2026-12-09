@@ -1,6 +1,6 @@
 # Morse code
 
-> UI path: **Fun / classical encodings** → `Morse code`. Family: Fun encodings.
+> UI path: **Fancy / CTF** → `Morse code`. Family: Fun encodings.
 
 ## L1 Quick reference
 

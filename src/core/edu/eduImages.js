@@ -10,8 +10,7 @@
  * 若把 image 塞进新分片，会连带覆盖掉该 op 已有的 {what/principle/examples...}。
  * 故图片映射独立维护，renderEduCard 单独查本表叠加渲染，零覆盖风险、零耦合。
  *
- * 契约：export default { [opId]: { src, cap } | Array<{src,cap}> }。
- * 纯数据，无 import、无副作用。
+ * 契约：opId -> [{ src: 'public/codeimages/...', cap: '中文图注' }, ...]
  */
 export default {
   "dcode-extras-2026-10/sym-klingon": [
@@ -134,14 +133,18 @@ export default {
       "cap": "Letter Boxed 四边字母排布示例；本地已提供可交互四边棋盘与四边输入框。dCode.fr · CC-BY（未注明版本），原站图未重绘。"
     }
   ],
-  "dcode-extras-2026-10/d3-card": {
-    "src": "public/codeimages/source-games/cards-source-figures.png",
-    "cap": "dCode.fr 原站十二张法式人物牌与人物名表截图，保留法文与真实牌图，未重绘。人物身份是传统约定，不适用于所有牌式；CC-BY（未注明版本）。"
-  },
-  "dcode-extras-2026-10/e3-fillapix": {
-    "src": "public/codeimages/source-games/fillapix-source-example.png",
-    "cap": "dCode.fr 原站截图：Fill-A-Pix 3×3线索及解，计数包含中心。原图未重绘；CC-BY（原页未注明版本）。"
-  },
+  "dcode-extras-2026-10/d3-card": [
+    {
+      "src": "public/codeimages/source-games/cards-source-figures.png",
+      "cap": "dCode.fr 原站十二张法式人物牌与人物名表截图，保留法文与真实牌图，未重绘。人物身份是传统约定，不适用于所有牌式；CC-BY（未注明版本）。"
+    }
+  ],
+  "dcode-extras-2026-10/e3-fillapix": [
+    {
+      "src": "public/codeimages/source-games/fillapix-source-example.png",
+      "cap": "dCode.fr 原站截图：Fill-A-Pix 3×3线索及解，计数包含中心。原图未重绘；CC-BY（原页未注明版本）。"
+    }
+  ],
   "dcode-extras-2026-10/e3-tectonic": [
     {
       "src": "public/codeimages/source-games/tectonic-source-example.png",
@@ -154,18 +157,24 @@ export default {
       "cap": "SET 牌规则示例：上组三牌构成 SET，下组不构成（本地通过 12 个牌位输入四字符牌码如 1RSS）。dCode.fr · CC-BY（未注明版本），原站图未重绘。"
     }
   ],
-  "dcode-extras-2026-10/game-kakuro": {
-    "src": "public/codeimages/source-games/kakuro-two-digit-sums.png",
-    "cap": "dCode.fr 原站两数字组合表；这是局部数字段参考，不是完整 Kakuro 棋盘。原表未重绘；CC-BY（原页未注明版本）。"
-  },
-  "dancingMen": {
-    "src": "public/codeimages/source-symbols/dancing-men/source-alphabet.png",
-    "cap": "跳舞小人补全字母表（原站截图）；dCode.fr · CC-BY，原网页表格截图，未重绘。"
-  },
-  "bacon": {
-    "src": "public/codeimages/bacon.png",
-    "cap": "培根密码 A/B 五位字母对照表"
-  },
+  "dcode-extras-2026-10/game-kakuro": [
+    {
+      "src": "public/codeimages/source-games/kakuro-two-digit-sums.png",
+      "cap": "dCode.fr 原站两数字组合表；这是局部数字段参考，不是完整 Kakuro 棋盘。原表未重绘；CC-BY（原页未注明版本）。"
+    }
+  ],
+  "dancingMen": [
+    {
+      "src": "public/codeimages/source-symbols/dancing-men/source-alphabet.png",
+      "cap": "跳舞小人补全字母表（原站截图）；dCode.fr · CC-BY，原网页表格截图，未重绘。"
+    }
+  ],
+  "bacon": [
+    {
+      "src": "public/codeimages/bacon.png",
+      "cap": "培根密码 A/B 五位字母对照表"
+    }
+  ],
   "braille": [
     {
       "src": "public/codeimages/braille.png",
@@ -186,14 +195,12 @@ export default {
       "cap": "RGB 加色混色与 CMY 减色混色维恩图。dCode.fr · CC-BY（未注明版本），原站图未重绘。"
     }
   ],
-  "dna": {
-    "src": "public/codeimages/dna.webp",
-    "cap": "DNA 碱基密码子 ↔ 字母对照表"
-  },
-  "foursquare": {
-    "src": "public/codeimages/foursquare.webp",
-    "cap": "四方密码 4 格方阵示意"
-  },
+  "dna": [
+    {
+      "src": "public/codeimages/dna.webp",
+      "cap": "DNA 碱基密码子 ↔ 字母对照表"
+    }
+  ],
   "pigpen": [
     {
       "src": "public/codeimages/source-symbols/pigpen/source-alphabet.png",
@@ -204,26 +211,36 @@ export default {
       "cap": "猪圈密码两组 3×3 井字格与两组 X 格构造示意（点位区分同位字母）。dCode.fr · CC-BY（未注明版本），原站图未重绘。"
     }
   ],
-  "semaphore": {
-    "src": "public/codeimages/source-symbols/semaphore/source-alphabet.png",
-    "cap": "旗语正面字母表（原站截图）；dCode.fr · CC-BY，原网页表格截图，未重绘。"
-  },
-  "polybius": {
-    "src": "public/codeimages/polybius.svg",
-    "cap": "波利比奥斯 5×5 方阵（字母→行列坐标）"
-  },
-  "adfgx": {
-    "src": "public/codeimages/adfgx.svg",
-    "cap": "ADFGX 5×5 密码表（字母→双码 A/D/F/G/X）"
-  },
-  "adfgvx": {
-    "src": "public/codeimages/adfgvx.svg",
-    "cap": "ADFGVX 6×6 密码表（26 字母+10 数字→双码 A/D/F/G/V/X）"
-  },
-  "tapCode": {
-    "src": "public/codeimages/tapcode.svg",
-    "cap": "敲击码 5×5 表（行敲击·停顿·列敲击）"
-  },
+  "semaphore": [
+    {
+      "src": "public/codeimages/source-symbols/semaphore/source-alphabet.png",
+      "cap": "旗语正面字母表（原站截图）；dCode.fr · CC-BY，原网页表格截图，未重绘。"
+    }
+  ],
+  "polybius": [
+    {
+      "src": "public/codeimages/polybius.svg",
+      "cap": "波利比奥斯 5×5 方阵（字母→行列坐标）"
+    }
+  ],
+  "adfgx": [
+    {
+      "src": "public/codeimages/adfgx.svg",
+      "cap": "ADFGX 5×5 密码表（字母→双码 A/D/F/G/X）"
+    }
+  ],
+  "adfgvx": [
+    {
+      "src": "public/codeimages/adfgvx.svg",
+      "cap": "ADFGVX 6×6 密码表（26 字母+10 数字→双码 A/D/F/G/V/X）"
+    }
+  ],
+  "tapCode": [
+    {
+      "src": "public/codeimages/tapcode.svg",
+      "cap": "敲击码 5×5 表（行敲击·停顿·列敲击）"
+    }
+  ],
   "morse": [
     {
       "src": "public/codeimages/morseircle.webp",
@@ -250,66 +267,108 @@ export default {
       "cap": "山形摩尔斯（高低折线峰）字母对照图。dCode.fr · CC-BY（未注明版本），原站图未重绘。"
     }
   ],
-  "americanMorse": {
-    "src": "public/codeimages/american-morse.svg",
-    "cap": "美式摩斯码对照表（.点 -划 _长划，码内空格=内部间隔）"
-  },
-  "morseRhythm": {
-    "src": "public/codeimages/morse-rhythm.svg",
-    "cap": "摩斯点划符号变体规范化对照（·−↔.-）"
-  },
-  "wabun": {
-    "src": "public/codeimages/wabun.svg",
-    "cap": "和文摩尔斯标准表（片假名/记号 ↔ 点划）"
-  },
-  "futhark": {
-    "src": "public/codeimages/futhark.svg",
-    "cap": "卢恩符文对照表（elder 24 符 + younger 16 符 + 解码变体）"
-  },
-  "countingRods": {
-    "src": "public/codeimages/counting-rods.svg",
-    "cap": "算筹纵横两式对照（一纵十横：个位纵式、十位横式）"
-  },
-  "alienAlphabet": {
-    "src": "public/codeimages/alien-alphabet.svg",
-    "cap": "外星字母 26 符对照表（Unicode 档，dCode 表）"
-  },
-  "chuckUnary": {
-    "src": "public/codeimages/chuck-unary.svg",
-    "cap": "Chuck Norris 一元码规则图（位流→游程→0/00 组）"
-  },
-  "cardanGrille": {
-    "src": "public/codeimages/cardan-grille.svg",
-    "cap": "卡丹格掩模原理（X 实格 _ 孔，孔位取字）"
-  },
-  "tadpole": {
-    "src": "public/codeimages/tadpole.svg",
-    "cap": "蝌蚪文 16 符 ↔ 十六进制 nibble 对照表"
-  },
-  "wingdings": {
-    "src": "public/codeimages/wingdings-zapf.svg",
-    "cap": "Zapf Dingbats 编码表（wingdings op zapf 档 0x21-0x7E）"
-  },
-  "baudot": {
-    "src": "public/codeimages/baudot.svg",
-    "cap": "博多码对照表（ITA2/ITA1 字母+数字，5 位码）"
-  },
-  "decabit": {
-    "src": "public/codeimages/decabit.svg",
-    "cap": "Decabit 脉冲码表（值 0-126 ↔ 10 位 +/− 串）"
-  },
-  "pollux": {
-    "src": "public/codeimages/pollux.svg",
-    "cap": "Pollux 密码符号映射（点/划/分隔 三组符号集）"
-  },
-  "morbit": {
-    "src": "public/codeimages/morbit.svg",
-    "cap": "Morbit 密码符号对 ↔ 数字对照（9 字符密钥定秩）"
-  },
-  "straddleCheckerboard": {
-    "src": "public/codeimages/straddle-checkerboard.svg",
-    "cap": "跨棋盘密码 3×10 棋盘（首行 8 高频字母 + 两空列前缀）"
-  },
+  "americanMorse": [
+    {
+      "src": "public/codeimages/american-morse.svg",
+      "cap": "美式摩斯码对照表（.点 -划 _长划，码内空格=内部间隔）"
+    }
+  ],
+  "morseRhythm": [
+    {
+      "src": "public/codeimages/morse-rhythm.svg",
+      "cap": "摩斯点划符号变体规范化对照（·−↔.-）"
+    }
+  ],
+  "wabun": [
+    {
+      "src": "public/codeimages/wabun.svg",
+      "cap": "和文摩尔斯标准表（片假名/记号 ↔ 点划）"
+    }
+  ],
+  "futhark": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/futhark-elder-table.png",
+      "cap": "古弗萨克（Elder Futhark，24 符）原站卢恩字母表。dCode.fr · CC-BY（未注明版本），原网页表格截图，未重绘。"
+    },
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/futhark-younger-table.png",
+      "cap": "新弗萨克（Younger Futhark，16 符）原站卢恩字母表。dCode.fr · CC-BY（未注明版本），原网页表格截图，未重绘。"
+    }
+  ],
+  "countingRods": [
+    {
+      "src": "public/codeimages/counting-rods.svg",
+      "cap": "算筹纵横两式对照（一纵十横：个位纵式、十位横式）"
+    }
+  ],
+  "alienAlphabet": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/alien-futurama1-table.png",
+      "cap": "Futurama 外星字母表 1（AL1）原站对照表。dCode.fr · CC-BY（未注明版本），原网页表格截图，未重绘。"
+    },
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/alien-futurama2-table.png",
+      "cap": "Futurama 外星字母表 2（AL2）原站对照表。dCode.fr · CC-BY（未注明版本），原网页表格截图，未重绘。"
+    }
+  ],
+  "chuckUnary": [
+    {
+      "src": "public/codeimages/chuck-unary.svg",
+      "cap": "Chuck Norris 一元码规则图（位流→游程→0/00 组）"
+    }
+  ],
+  "cardanGrille": [
+    {
+      "src": "public/codeimages/cardan-grille.svg",
+      "cap": "卡丹格掩模原理（X 实格 _ 孔，孔位取字）"
+    }
+  ],
+  "tadpole": [
+    {
+      "src": "public/codeimages/tadpole.svg",
+      "cap": "蝌蚪文 16 符 ↔ 十六进制 nibble 对照表"
+    }
+  ],
+  "wingdings": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/wingdings-table.png",
+      "cap": "Wingdings 字体原站字符对照表（A–Z、a–z、0–9）。dCode.fr · CC-BY（未注明版本），原网页表格截图，未重绘。"
+    },
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/zapf-dingbats-table.png",
+      "cap": "ITC Zapf Dingbats 原站字符对照表。dCode.fr · CC-BY（未注明版本），原网页表格截图，未重绘。"
+    }
+  ],
+  "baudot": [
+    {
+      "src": "public/codeimages/baudot.svg",
+      "cap": "博多码对照表（ITA2/ITA1 字母+数字，5 位码）"
+    }
+  ],
+  "decabit": [
+    {
+      "src": "public/codeimages/decabit.svg",
+      "cap": "Decabit 脉冲码表（值 0-126 ↔ 10 位 +/− 串）"
+    }
+  ],
+  "pollux": [
+    {
+      "src": "public/codeimages/pollux.svg",
+      "cap": "Pollux 密码符号映射（点/划/分隔 三组符号集）"
+    }
+  ],
+  "morbit": [
+    {
+      "src": "public/codeimages/morbit.svg",
+      "cap": "Morbit 密码符号对 ↔ 数字对照（9 字符密钥定秩）"
+    }
+  ],
+  "straddleCheckerboard": [
+    {
+      "src": "public/codeimages/straddle-checkerboard.svg",
+      "cap": "跨棋盘密码 3×10 棋盘（首行 8 高频字母 + 两空列前缀）"
+    }
+  ],
   "dcode-extras-2026-10/num-kaktovik": [
     {
       "src": "public/codeimages/source-symbols/extended/kaktovik-numerals-complete-table-0.png",
@@ -576,6 +635,258 @@ export default {
     {
       "src": "public/codeimages/source-dcode-edu/precision-rappel-precision-recall.png",
       "cap": "二分类精确率（Precision）与召回率（Recall）TP/FP/TN/FN 关系图。dCode.fr · CC-BY（未注明版本），原站图未重绘。"
+    }
+  ],
+  "zodiac": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/zodiac-z408-table.png",
+      "cap": "十二宫杀手密码（Z408 / Z340）73 符号与译文原站对照表。dCode.fr · CC-BY（未注明版本），原网页表格截图，未重绘。"
+    }
+  ],
+  "clockCipher": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/clock-cipher-example.png",
+      "cap": "时钟密码（Clock Cipher）钟面指针原站示例图（刻度与本工具 5 分钟间隔约定存在差异，详见正文）。dCode.fr · CC-BY（未注明版本），原网页截图，未重绘。"
+    }
+  ],
+  "hieroglyphs": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/hieroglyphs-mdc-table.png",
+      "cap": "埃及象形文字 Manuel de Codage 单音符原站对照表。dCode.fr · CC-BY（未注明版本），原网页表格截图，未重绘。"
+    }
+  ],
+  "dcode-extras-2026-10/num-tally": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/unary-tally-example.png",
+      "cap": "计数划痕（Tally Marks / 一元计数）五笔斜划分组原站示例（8 = 5 + 3）。dCode.fr · CC-BY（未注明版本），原网页截图，未重绘。"
+    }
+  ],
+  "egyptianNumerals": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/egyptian-numerals-table.png",
+      "cap": "古埃及十进制累加数字（1 至 1,000,000）原站象形符号表。dCode.fr · CC-BY（未注明版本），原网页表格截图，未重绘。"
+    }
+  ],
+  "dcode-extras-2026-10/e1-webdings": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/webdings-table.png",
+      "cap": "Webdings 字体原站字符对照表（A–Z、a–z、0–9）。dCode.fr · CC-BY（未注明版本），原网页表格截图，未重绘。"
+    }
+  ],
+  "astroSymbols": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/astro-planets-table.png",
+      "cap": "天文学与太阳系行星/天体符号原站对照表。dCode.fr · CC-BY（未注明版本），原网页表格截图，未重绘。"
+    },
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/astro-zodiac-table.png",
+      "cap": "黄道十二宫与天文扩展符号原站对照表。dCode.fr · CC-BY（未注明版本），原网页表格截图，未重绘。"
+    }
+  ],
+  "dcode-extras-2026-10/d4-spiral": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/spiral-directions.png",
+      "cap": "螺旋换位（Spiral Cipher）16 种起止角与内外旋向原站图标表。dCode.fr · CC-BY（未注明版本），原网页截图，未重绘。"
+    }
+  ],
+  "dcode-extras-2026-10/d4-route-path": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/route-path-directions.png",
+      "cap": "路径换位（Route Cipher）16 种行列往返遍历轨迹原站图标表。dCode.fr · CC-BY（未注明版本），原网页截图，未重绘。"
+    }
+  ],
+  "dcode-extras-2026-10/e2-shapes": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/shapes-2d-polygons-table.png",
+      "cap": "二维正多边形名称与图形原站对照表（3 边至多边形）。dCode.fr · CC-BY（未注明版本），原网页表格截图，未重绘。"
+    },
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/shapes-3d-polyhedra-table.png",
+      "cap": "三维多面体名称与图形原站对照表（4 面至 20 面体）。dCode.fr · CC-BY（未注明版本），原网页表格截图，未重绘。"
+    }
+  ],
+  "dcode-extras-2026-10/d4-tarot": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/tarot-major-arcana-table.png",
+      "cap": "塔罗牌 22 张大阿卡纳（Major Arcana）原站牌面与法文名对照表。dCode.fr · CC-BY（未注明版本），原网页表格截图，未重绘。"
+    }
+  ],
+  "dcode-extras-2026-10/d4-money": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/money-euro-banknotes-table.png",
+      "cap": "欧元纸币（第一版与欧罗巴版 5–500 欧元正反面）原站对照图。dCode.fr · CC-BY（未注明版本），原网页表格截图，未重绘。"
+    }
+  ],
+  "dcode-extras-2026-10/d2-expression": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/d2-expression-exp.png",
+      "cap": "指数函数 exp(x) 曲线示意图。dCode.fr · CC-BY（未注明版本），原站图未重绘。"
+    },
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/d2-expression-log.png",
+      "cap": "对数函数 log(x) 曲线示意图。dCode.fr · CC-BY（未注明版本），原站图未重绘。"
+    }
+  ],
+  "dcode-extras-2026-10/d2-special": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/d2-special-dawson.png",
+      "cap": "道森积分函数（Dawson Function）波形曲线原图。dCode.fr · CC-BY（未注明版本），原站图未重绘。"
+    }
+  ],
+  "sga": [
+    {
+      "src": "public/codeimages/galactic.webp",
+      "cap": "标准银河字母（Standard Galactic Alphabet / 我的世界附魔台文字）A–Z 对照表。"
+    },
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/sga-dcode-example.png",
+      "cap": "标准银河字母原站字形示例。dCode.fr · CC-BY（未注明版本），原网页截图，未重绘。"
+    }
+  ],
+  "dcode-extras-2026-10/num-ogham": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/ogham-table.png",
+      "cap": "欧甘文（Ogham）四组（Aicmí）20 字母与补充符原站对照表。dCode.fr · CC-BY（未注明版本），原网页表格截图，未重绘。"
+    },
+    {
+      "src": "public/codeimages/ogham.webp",
+      "cap": "欧甘文竖排/横排刻痕对照图。"
+    }
+  ],
+  "quadoo": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/quadoo-table.png",
+      "cap": "Quadoo 字母（A–Z 与 0–9 折线轨迹）原站对照表。dCode.fr · CC-BY（未注明版本），原网页表格截图，未重绘。"
+    },
+    {
+      "src": "public/codeimages/quadoo.webp",
+      "cap": "Quadoo 字母对照图。"
+    }
+  ],
+  "marineFlags": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/maritime-flags-letters-table.png",
+      "cap": "国际海事信号旗（ICS）A–Z 26 面字母旗原站对照表。dCode.fr · CC-BY（未注明版本），原网页表格截图，未重绘。"
+    },
+    {
+      "src": "public/codeimages/flags.png",
+      "cap": "国际海事信号旗完整彩图对照。"
+    }
+  ],
+  "babylonianNumerals": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/babylonian-numerals-table.png",
+      "cap": "古巴比伦六十进制楔形数字（1–59）原站对照表。dCode.fr · CC-BY（未注明版本），原网页表格截图，未重绘。"
+    },
+    {
+      "src": "public/codeimages/babylonian.webp",
+      "cap": "古巴比伦楔形数字对照图。"
+    }
+  ],
+  "mayaNumerals": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/maya-numerals-table.png",
+      "cap": "玛雅二十进制点划数字（0–19 贝壳/圆点/横杠）原站对照表。dCode.fr · CC-BY（未注明版本），原网页表格截图，未重绘。"
+    },
+    {
+      "src": "public/codeimages/mayan.webp",
+      "cap": "玛雅数字点划对照图。"
+    }
+  ],
+  "autokey": [
+    {
+      "src": "public/codeimages/source-dcode-edu/chiffre-vigenere-table.png",
+      "cap": "标准 Tabula Recta 多表查表网格（Autokey 以「关键词 + 明文」作为行密钥查表）。dCode.fr · CC-BY（未注明版本），原站图未重绘。"
+    }
+  ],
+  "beaufort": [
+    {
+      "src": "public/codeimages/source-dcode-edu/chiffre-vigenere-table.png",
+      "cap": "Tabula Recta 查表网格（Beaufort 自反查法：定位明文列，纵向找到密钥字母，读取同行首字母即密文）。dCode.fr · CC-BY（未注明版本），原站图未重绘。"
+    }
+  ],
+  "beaufortVariant": [
+    {
+      "src": "public/codeimages/source-dcode-edu/chiffre-vigenere-table.png",
+      "cap": "Tabula Recta 查表网格（变体 Beaufort 加密等价维吉尼亚反向查表：在密钥行找明文，读对应列首字母）。dCode.fr · CC-BY（未注明版本），原站图未重绘。"
+    }
+  ],
+  "colorInfo": [
+    {
+      "src": "public/codeimages/source-dcode-edu/canaux-image-color-venn-diagram.png",
+      "cap": "RGB 加色与 CMY 减色色彩空间混色原理维恩图。dCode.fr · CC-BY（未注明版本），原站图未重绘。"
+    }
+  ],
+  "gronsfeld": [
+    {
+      "src": "public/codeimages/source-dcode-edu/chiffre-vigenere-table.png",
+      "cap": "标准 Tabula Recta 多表网格（Gronsfeld 仅使用前 10 行 A–J，对应数字密钥位移 0–9）。dCode.fr · CC-BY（未注明版本），原站图未重绘。"
+    }
+  ],
+  "rot13": [
+    {
+      "src": "public/codeimages/source-dcode-edu/disque-chiffrant-caesar-disk.png",
+      "cap": "双环循环密码盘示意图（图示为位移 2；将内盘旋转半圈即位移 13 时，外盘 A–M 与内盘 N–Z 严格互逆，即 ROT13）。dCode.fr · CC-BY（未注明版本），原站图未重绘。"
+    }
+  ],
+  "rotSpecial": [
+    {
+      "src": "public/codeimages/source-dcode-edu/disque-chiffrant-caesar-disk.png",
+      "cap": "双环循环密码盘示意图（图示为位移 +2，内盘转 N 格即得通用 ROT-N 字母循环移位）。dCode.fr · CC-BY（未注明版本），原站图未重绘。"
+    }
+  ],
+  "dcode-extras-2026-10/d1-progressive-caesar": [
+    {
+      "src": "public/codeimages/source-dcode-edu/chiffre-tritheme-trithemius-grid.png",
+      "cap": "Trithemius 递进移位方阵（26 行依次递增 1 位，对应 start=0, step=1 递进移位密码）。dCode.fr · CC-BY（未注明版本），原站图未重绘。"
+    }
+  ],
+  "dcode-extras-2026-10/d2-color": [
+    {
+      "src": "public/codeimages/source-dcode-edu/canaux-image-color-venn-diagram.png",
+      "cap": "RGB 加色与 CMY 减色色彩空间混色原理维恩图（对应 RGB / #RRGGBB / 24 位颜色整数编码）。dCode.fr · CC-BY（未注明版本），原站图未重绘。"
+    }
+  ],
+  "dcode-extras-2026-10/d4-confusion": [
+    {
+      "src": "public/codeimages/source-dcode-edu/precision-rappel-precision-recall.png",
+      "cap": "二分类混淆矩阵四区（TP/FP/FN/TN）与精确率（Precision）、召回率（Recall）几何直观关系图。dCode.fr · CC-BY（未注明版本），原站图未重绘。"
+    }
+  ],
+  "dcode-extras-2026-10/d4-precision-recall": [
+    {
+      "src": "public/codeimages/source-dcode-edu/precision-rappel-precision-recall.png",
+      "cap": "精确率（Precision = TP/(TP+FP)）与召回率/敏感度（Recall = TP/(TP+FN)）样本集合关系示意图。dCode.fr · CC-BY（未注明版本），原站图未重绘。"
+    }
+  ],
+  "dcode-extras-2026-10/e1-compass-route": [
+    {
+      "src": "public/codeimages/source-dcode-edu/azimut-azimuth.png",
+      "cap": "以正北 0° 起算顺时针量测的方位角示意图（用于对照罗盘路径终点输出方位角）。dCode.fr · CC-BY（未注明版本），原站图未重绘。"
+    }
+  ],
+  "dcode-extras-2026-10/e2-fillapix": [
+    {
+      "src": "public/codeimages/source-games/fillapix-source-example.png",
+      "cap": "Fill-a-Pix 3×3 含中心邻域线索示例图（注意本满格算子要求每格填 0–9；含空白线索的稀疏盘面请用 e3-fillapix）。dCode.fr · CC-BY（未注明版本），原站图未重绘。"
+    }
+  ],
+  "dcode-extras-2026-10/e3-kakuro": [
+    {
+      "src": "public/codeimages/source-games/kakuro-two-digit-sums.png",
+      "cap": "Kakuro 两格不重复数字和（3–17）速查对照表（唯一分解组合如 3={1,2}、4={1,3}、16={7,9}、17={8,9}）。dCode.fr · CC-BY（未注明版本），原站图未重绘。"
+    }
+  ],
+  "dcode-extras-2026-10/sym-hexagram": [
+    {
+      "src": "public/codeimages/iching.webp",
+      "cap": "《周易》六十四卦文王卦序总表（第 1 卦乾 ䷀ 至第 64 卦未济 ䷿，对应 Unicode U+4DC0..U+4DFF；区别于邵雍先天二进制卦序）。"
+    }
+  ],
+  "kenny": [
+    {
+      "src": "public/codeimages/kenny.webp",
+      "cap": "Kenny 语 26 字母三连音对照表（A=mmm 至 Z=ffp；不含本工具默认作空格的 fff）。"
     }
   ]
 };

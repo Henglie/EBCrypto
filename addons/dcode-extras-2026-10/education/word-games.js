@@ -1353,7 +1353,7 @@ export default {
   "d3-anagram-gen": {
     "zh": {
       "what": "生成2..8字母的全部不同排列；没有词表时也会输出无意义字符串。提供词表才只保留其中存在的词，不能称为自然语言短语生成。",
-      "principle": "枚举字母位置排列、用集合去重并排序；重复字母减少不同结果数，但实现仍按位置枚举，最多8!=40320条分支终点。",
+      "principle": "枚举字母位置排列、用集合去重并排序；重复字母减少不同结果数，但实现仍按位置枚举，最多 $8! = 40320$ 条分支终点。",
       "usage": "第一行字母，非字母会过滤；可在`===`后提供词表。无参数。示例aab恰有aab、aba、baa三种。\n\n```text\naab\n```",
       "tips": [
         "原站支持多词短语、包含/排除和词长条件，本地不支持。字母串与可选词表是独立数据，应分别编辑。",
@@ -1404,7 +1404,7 @@ export default {
     },
     "en": {
       "what": "Generates distinct permutations of 2..8 letters. Without a dictionary it also returns meaningless strings; an optional list filters results to supplied words. This is not natural multi-word phrase generation.",
-      "principle": "Position permutations are enumerated, deduplicated in a set and sorted. Repeated letters reduce distinct outputs, although enumeration still visits up to 8! = 40320 leaves.",
+      "principle": "Position permutations are enumerated, deduplicated in a set and sorted. Repeated letters reduce distinct outputs, although enumeration still visits up to $8! = 40320$ leaves.",
       "usage": "First line is the letter string; nonletters are filtered. A dictionary may follow `===`. There are no configuration parameters. aab has exactly aab, aba and baa.\n\n```text\naab\n```",
       "tips": [
         "Source phrase, inclusion/exclusion and word-length constraints are absent. Letters and an optional dictionary are separate data objects.",

@@ -3,11 +3,11 @@
   "plugins": [
     {
       "id": "dcode-extras-2026-10",
-      "name": "dCode 扩展包 Beta · 2026-11 · 409 op",
-      "nameEn": "dCode Extras Pack Beta · 2026-11 · 409 ops",
-      "version": "2026.11.0-beta.1",
-      "description": "dCode.fr 风格纯 JS 算法扩展包 Beta：988 个 dCode 工具逐条入账（490 implemented / 319 mapped / 179 blocked），当前 409 op；2026-11 批次取消参数边输边算，数学/数论移除人为小上限，阶乘改分治大数并按内存预算展开。默认不启用。",
-      "descriptionEn": "dCode.fr-style pure JS algorithm extras pack (Beta): 988 dCode tools cataloged (490 implemented / 319 mapped / 179 blocked), currently 409 ops; disables auto-run while editing parameters, lifts artificial small caps in math/number theory, and uses divide-and-conquer BigInt factorial with memory-budgeted expansion. Disabled by default.",
+      "name": "dCode 扩展包 Beta · 2026-12 · 493 op",
+      "nameEn": "dCode Extras Pack Beta · 2026-12 · 493 ops",
+      "version": "2026.12.0-beta.1",
+      "description": "dCode.fr 风格纯 JS 算法扩展包 Beta：988 个 dCode 工具逐条入账（570 implemented / 319 mapped / 99 blocked），当前 493 op（含 2026-12 新增 84 项图形/Unicode 字母表与原图符号键盘双向编解码），所有生成/求解均有界。默认不启用。",
+      "descriptionEn": "dCode.fr-style pure JS algorithm extras pack (Beta): 988 dCode tools cataloged (570 implemented / 319 mapped / 99 blocked), currently 493 ops (including 84 pictorial/Unicode alphabet codecs with clickable original-image symbol keyboards added in 2026-12); all generators and solvers are bounded. Disabled by default.",
       "author": "恒烈CTF编码工具箱",
       "url": "./addons/dcode-extras-2026-10/index.js",
       "official": true

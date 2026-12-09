@@ -15,18 +15,18 @@ export default {
     aka: ["国际摩尔斯电码", "Morse code", "摩斯电码", "摩尔斯电码", "摩斯密码", "Morse", "莫尔斯电码", "点划码", "电报码", "SOS", "point dash", "国际电码"]
   },
   bacon: {
-    what: "培根密码，用 a/b 五位组合表示字母",
-    principle: "将每个字母编码为 5 位 a/b 序列（0→a，1→b）；26 字母版（Complete）区分全部 26 个字母，24 字母版（Standard）将 I/J、U/V 合并同码",
-    usage: "params: version(26/24，默认26)，双向 encode/decode",
+    what: "培根密码（Bacon's Cipher）：英国哲学家 **Francis Bacon** 于 1605 年在《学术的推进》（*The Advancement of Learning*）中提出并在 1623 年《论学术的价值与发展》详述的双字母隐写替换密码，用 `a`/`b` 五位组合编码每个字母。",
+    principle: "将字母序号映射为 5 位二进制并以 `a` 代表 `0`、`b` 代表 `1`（$2^5 = 32$ 种组合足以覆盖全部拉丁字母）：\n\n- **26 字母版（`version=26`，Complete）**：区分全部 26 个字母（`A=aaaaa` 至 `Z=bbabb`）。\n- **24 字母版（`version=24`，Standard，培根原版）**：依文艺复兴拉丁字母惯例将 `I`/`J` 与 `U`/`V` 合并同码。\n\n历史上培根将其隐藏于普通印刷正文的正体/斜体两种字体差异中，是古典隐写术的鼻祖。",
+    usage: "参数 `version` 可选 `26`（默认，区分全部字母）或 `24`（传统 `I/J`、`U/V` 合并），支持双向 `encode`/`decode`。",
     examples: [{ in: "HELLO", param: { version: 26 }, out: "aabbb aabaa ababb ababb abbba", desc: "26 字母版培根编码，H=aabbb, E=aabaa, L=ababb, O=abbba" }],
     formulas: [{ tex: "\\text{Bacon}(c) = \\text{bin}_5(\\text{idx}(c))", caption: "字母序号转 5 位二进制，0→a, 1→b" }],
     tips: ["26 字母版区分全部 26 个字母（Complete）", "24 字母版共 24 组（I/J、U/V 合并，Standard）", "可隐藏于任意两种字体差异中"],
     aka: ["培根密码", "Bacon cipher", "培根加密", "Baconian cipher", "Bacon's cipher", "培根隐写", "双字母隐写", "abab编码", "Francis Bacon", "弗朗西斯培根", "字体隐写", "biliteral cipher"]
   },
   railFence: {
-    what: "栅栏密码，按栏数重排字符的换位密码，分 W 型（锯齿）与 Z 型（传统分栏）两种走法",
-    principle: "两种走法都先把明文写进 rails 行、再逐行读出，区别在写入轨迹。W 型：字符沿 0→1→…→r−1→…→0 的锯齿上下移动，写满后逐行读出（zigzag / rail fence）；可带偏移量 offset，轨迹开头先空出 offset 个格子再落字（dCode「Use an offset of +N characters」口径），等价于从锯齿周期的第 offset 个位置起写。Z 型（传统分栏，百度百科「栅栏密码」口径）：按列自上而下写满一列再写下一列，即第 i 个字符落在第 i mod r 行，再逐行读出。解密按同一轨迹先算出每行长度，切段回填后还原。",
-    usage: "params: rails(默认2，2..64)、mode(w=W 型锯齿 / z=Z 型传统分栏，默认 w)、offset(W 型偏移量，默认 0，0..64；Z 型必须为 0)，双向 encode/decode",
+    what: "栅栏密码（Rail Fence / Zigzag Cipher）：古典几何换位密码，美国南北战争时期即已实用，按栏数 `rails` 沿锯齿轨迹（`w` 型）或传统分栏（`z` 型）重排字符。",
+    principle: "两种走法均先把明文写入 $r$ 行再逐行读出，区别在落字轨迹：\n\n- **`w` 型（锯齿 / Zigzag）**：字符沿 $0 \\to 1 \\to \\dots \\to r-1 \\to \\dots \\to 0$ 的周期 $T = 2(r-1)$ 轨迹上下折返；支持起始偏移量 `offset`（按 $\\text{offset}' = \\text{offset} \\bmod T$ 空出前几格再落字）。\n- **`z` 型（传统分栏）**：按列自上而下写满，第 $i$ 个字符落在第 $i \\bmod r$ 行，再逐行拼接。\n\n解密依据同一轨迹反推出各行长度，切分密文回填后还原原文。",
+    usage: "参数：`rails`（栏数，默认 `2`，范围 `2..64`）、`mode`（`w` 锯齿型默认 / `z` 传统分栏型）、`offset`（仅 `w` 型有效，范围 `0..64`，默认 `0`），双向 `encode`/`decode`。",
     examples: [
       { in: "HELLOWORLD", param: { rails: 3, mode: "w" }, out: "HOLELWRDLO", desc: "W 型 3 栏：H/L/O 在第 1 行，E/L/W/R 在第 2 行，L/D 在第 3 行" },
       { in: "HELLOWORLD", param: { rails: 3, mode: "w", offset: 2 }, out: "LOELWRDHOL", desc: "W 型 3 栏、偏移 2：轨迹先空 2 格再落字（CSDN 偏移量算例）" },
@@ -42,63 +42,63 @@ export default {
     aka: ["栅栏密码", "Rail Fence cipher", "篱笆密码", "锯齿密码", "railfence", "rail fence", "zigzag cipher", "Z字形密码", "W型密码", "W型栅栏", "Z型栅栏", "传统栅栏", "普通栅栏", "分栏密码", "换位密码", "栏栅密码", "曲折密码"]
   },
   caesar: {
-    what: "凯撒密码，字母表整体位移替换",
-    principle: "每个字母按固定位移量 shift 在字母表内循环移动，移位量即密钥",
-    usage: "params: shift(默认3)，双向 encode/decode",
+    what: "凯撒密码（Caesar Cipher）：历史上最著名的单表移位替换密码，据罗马史学家 Suetonius《十二凯撒传》记载，公元前 1 世纪尤利乌斯·凯撒（Julius Caesar）常用固定位移 $n = 3$ 加密军政通信。",
+    principle: "将 `A`–`Z` 编号为 $0..25$，每个字母按固定位移 `shift` 在模 $26$ 下循环平移：$E_n(x) = (x + n) \\bmod 26$，解密为 $D_n(y) = (y - n) \\bmod 26$。大小写保持不变，非字母字符原样保留；密钥空间仅 `25` 个非平凡移位，可直接穷举或用词频秒破。",
+    usage: "参数 `shift`（默认 `3`，传统凯撒位移），支持双向 `encode`/`decode`；`shift=13` 即为自反的 `ROT13`。",
     examples: [{ in: "HELLO", param: { shift: 3 }, out: "KHOOR", desc: "位移 3：H→K, E→H, L→O, L→O, O→R" }],
     formulas: [{ tex: "E_n(x) = (x + n) \\bmod 26", caption: "字母序号 x 加位移 n 模 26" }],
     tips: ["shift=13 即 ROT13", "仅 25 种有效密钥，易暴力破解", "仅替换字母，非字母字符不变"],
     aka: ["凯撒密码", "Caesar cipher", "恺撒密码", "Caesar shift", "移位密码", "shift cipher", "凯撒移位", "Caesar", "字母位移密码", "凯撒加密", "位移替换密码", "ROT-N"]
   },
   rot13: {
-    what: "ROT13，字母表位移 13 的自反替换",
-    principle: "每个字母移动 13 位，由于字母表共 26 位，再位移 13 即还原，故 encode=decode",
-    usage: "无参数，自反；再次应用即解密",
+    what: "**ROT13**（Rotate by 13 places）：位移量固定为 `13` 的凯撒密码特例，1980 年代早期兴起于 `Usenet` 讨论组（`net.jokes`），用于折叠剧透、笑话谜底或敏感提示。",
+    principle: "由于拉丁字母表恰有 `26` 个字母，固定移位 $13$ 满足对合性质 $E(E(x)) = (x + 13 + 13) \\bmod 26 = x$，因此加密与解密完全是同一个操作（`A↔N, B↔O, …, M↔Z`）。非字母字符保持不变。",
+    usage: "无参数，自反变换；对密文再次运行即可还原明文。",
     examples: [{ in: "HELLO", param: {}, out: "URYYB", desc: "H→U, E→R, L→Y, L→Y, O→B" }],
     formulas: [{ tex: "E(x) = (x + 13) \\bmod 26", caption: "位移 13，自反：E(E(x))=x" }],
     tips: ["自反性：再转一次即明文", "常用于隐藏剧透/谜底", "不处理数字与符号"],
     aka: ["ROT13", "回转13", "rot 13", "rot-13", "ROT-13", "旋转13", "位移13密码", "凯撒13", "rotate13", "自反凯撒", "ROT13解码", "字母表旋转13"]
   },
   rot5: {
-    what: "ROT5，数字位移 5 的自反替换",
-    principle: "每个数字字符移动 5 位（0-9 循环），再位移 5 即还原",
-    usage: "无参数，自反；仅作用于数字 0-9",
+    what: "**ROT5**：面向十进制数字 `0`–`9` 的自反循环移位编码（`ROT13` 的数字配套版本），常用于轻量隐藏数字串或与 `ROT13` 组合构成 `ROT18`。",
+    principle: "对每个数字字符执行模 $10$ 加 $5$ 映射：$E(d) = (d + 5) \\bmod 10$（`0↔5, 1↔6, 2↔7, 3↔8, 4↔9`）。因 $5 + 5 \\equiv 0 \\pmod{10}$，连续应用两次必还原；字母与符号原样保留。",
+    usage: "无参数，自反变换；仅作用于数字 `0`–`9`。",
     examples: [{ in: "12345", param: {}, out: "67890", desc: "1→6, 2→7, 3→8, 4→9, 5→0" }],
     formulas: [{ tex: "E(d) = (d + 5) \\bmod 10", caption: "数字 d 加 5 模 10，自反" }],
     tips: ["自反性：再转一次即还原", "仅处理数字字符", "常与 ROT13 组合成 ROT18"],
     aka: ["ROT5", "数字位移5", "rot 5", "rot-5", "ROT-5", "旋转5", "数字ROT", "digit rotate 5", "数字回转5", "0-9位移", "ROT5解码", "数字移位密码"]
   },
   rot18: {
-    what: "ROT18，对字母 ROT13、对数字 ROT5 的组合",
-    principle: "字母用 ROT13、数字用 ROT5 分别替换，合并后自反",
-    usage: "无参数，自反；字母与数字同时处理",
+    what: "**ROT18**：将字母的 `ROT13` 与数字的 `ROT5` 合并执行的自反替换编码（因 $13 + 5 = 18$ 得名，常见于经典文本混淆与 CTF 入门题）。",
+    principle: "按字符类别分别执行对合移位：拉丁字母做 $(x + 13) \\bmod 26$，阿拉伯数字做 $(d + 5) \\bmod 10$，其他标点符号保持不变。注意区分另一较少见的「36 字符字母数字表统一移 18 位」定义，本工具采用标准的 `ROT13 + ROT5` 分域自反定义。",
+    usage: "无参数，自反变换；同时处理字母与数字，再运行一次即还原。",
     examples: [{ in: "ABC123", param: {}, out: "NOP678", desc: "字母 ABC→NOP，数字 123→678" }],
     formulas: [{ tex: "E(c) = \\begin{cases} (c+13)\\bmod 26 & \\text{字母} \\\\ (c+5)\\bmod 10 & \\text{数字} \\end{cases}", caption: "字母走 ROT13，数字走 ROT5" }],
     tips: ["自反：再转一次即还原", "ROT13 + ROT5 的组合", "对符号无效"],
     aka: ["ROT18", "组合位移", "rot 18", "rot-18", "ROT-18", "ROT13+ROT5", "字母数字位移", "旋转18", "ROT18解码", "混合ROT", "字母数字混合位移", "ROT13加ROT5"]
   },
   rot47: {
-    what: "ROT47，可打印 ASCII 位移 47 的自反替换",
-    principle: "对 ASCII 33-126 共 94 个可打印字符整体位移 47（模 94），再位移 47 即还原",
-    usage: "无参数，自反；覆盖所有可打印 ASCII",
+    what: "**ROT47**：`ROT13` 的可打印 ASCII 扩展版本，对 `ASCII 33`（`!`）至 `126`（`~`）共 `94` 个可见字符统一循环移位 `47` 位，覆盖字母、数字与绝大多数标点符号。",
+    principle: "因可见 ASCII 字符数恰为 $94 = 2 \\times 47$，平移公式 $E(x) = ((x - 33 + 47) \\bmod 94) + 33$ 严格自反（空格 `0x20` 与换行不在范围内，原样保留）。相比 `ROT13`，`ROT47` 密文通常夹杂大量符号（如 `w6==@`），辨识度极高。",
+    usage: "无参数，自反变换；输入文本再次运行即还原。",
     examples: [{ in: "Hello", param: {}, out: "w6==@", desc: "H→w, e→6, l→=, l→=, o→@" }],
     formulas: [{ tex: "E(x) = ((x - 33 + 47) \\bmod 94) + 33", caption: "可打印 ASCII 区间内位移 47" }],
     tips: ["自反：再转一次即还原", "覆盖字母、数字、符号全部可打印 ASCII", "比 ROT13 更强，可处理符号"],
     aka: ["ROT47", "ASCII位移47", "rot 47", "rot-47", "ROT-47", "旋转47", "可打印ASCII位移", "ASCII ROT", "ROT47解码", "94字符位移", "符号位移密码", "ASCII rotate 47"]
   },
   atbash: {
-    what: "埃特巴什密码，字母表镜像翻转替换",
-    principle: "A↔Z, B↔Y, C↔X… 将字母表首尾对调，映射为序号 25-x",
-    usage: "无参数，自反；再次应用即还原",
+    what: "埃特巴什密码（**Atbash Cipher**）：源自古代希伯来语的镜像替换密码，曾见于《圣经·耶利米书》（如将巴比伦 *Babel* 写作 *Sheshach*），得名于希伯来字母首尾两对 **Aleph–Taw / Beth–Shin**。",
+    principle: "将字母表整体首尾翻转映射（`A↔Z, B↔Y, C↔X, …, M↔N`），等价于仿射密码 $E(x) = (25 - x) \\bmod 26$（即 $a = 25, b = 25$ 的无密钥特例）。因 $25 - (25 - x) = x$，严格自反，大小写保留、非字母原样透传。",
+    usage: "无参数，自反变换；对密文再次运行即可还原明文。",
     examples: [{ in: "HELLO", param: {}, out: "SVOOL", desc: "H↔S, E↔V, L↔O, L↔O, O↔L" }],
     formulas: [{ tex: "E(x) = 25 - x", caption: "字母序号取镜像，自反" }],
     tips: ["自反：再转一次即还原", "希伯来字母原始版本同理", "无密钥，安全性低"],
     aka: ["埃特巴什密码", "Atbash cipher", "Atbash", "阿特巴希密码", "镜像密码", "字母表反转", "希伯来密码", "首尾对调密码", "atbash解码", "反字母表密码", "埃特巴什", "字母镜像替换"]
   },
   a1z26: {
-    what: "A1Z26，字母转序号（A=1, B=2, …, Z=26）",
-    principle: "直接以字母在字母表中的位置作为编码，空格分隔",
-    usage: "无参数，双向 encode/decode",
+    what: "**A1Z26**（字母表序号编码 / Letter Number Cipher）：最基础的字母-数字一一映射编码，把拉丁字母 `A`–`Z` 直接编码为 `1`–`26`（`A=1, B=2, …, Z=26`）。",
+    principle: "设字母在标准 26 字母表中的 0 起索引为 $\\text{idx}(c) \\in [0, 25]$，则编码值为 $E(c) = \\text{idx}(c) + 1 \\in [1, 26]$，默认以空格分隔避免两位数字产生切分歧义。常作为多步古典密码（如加减移位、素数映射、坐标解码）的中间数字层。",
+    usage: "无参数，双向 `encode`/`decode`；解码时输入由空格、连字符或逗号分隔的 `1`–`26` 整数序列。",
     examples: [{ in: "ABC", param: {}, out: "1 2 3", desc: "A=1, B=2, C=3", run: { dir: "encode" } }],
     formulas: [{ tex: "E(c) = \\text{idx}(c) + 1", caption: "字母序号从 1 开始" }],
     tips: ["最朴素的字母编码", "常作为其他密码的中间步骤", "区分大小写需约定"],
@@ -188,9 +188,9 @@ export default {
     aka: ["Whitespace", "Whitespace语言", "空白编程语言", "空白栈机", "Whitespace interpreter", "Whitespace执行", "Whitespace stdin", "Whitespace heap", "Whitespace flow control", "S T LF语言", "Tab空格换行语言", "Whitespace esolang"]
   },
   pigpen: {
-    what: "猪圈密码，栅格 token 1A-3H 表示字母",
-    principle: "将字母按 3 区栅格（1A-3H 共 24 格）分布，每格以 区号+格号 token 表示",
-    usage: "无参数(3 区栅格 1A-3H token)，双向 encode/decode",
+    what: "猪圈密码（**Pigpen / Masonic Cipher**，共济会密码）：18 世纪盛行于共济会文献（早期雏形可追溯至 16 世纪 Heinrich Cornelius Agrippa《神秘哲学》中的玫瑰十字格），用井字格与斜叉格边框几何图形代换字母。",
+    principle: "经典猪圈将 26 个字母排布在两组 `3×3` 井字格与两组 `X` 格（第二组加中心点区分）中，取字母所在格子的边框形状作为密文符号。\n\n本工具采用 3 区栅格文本 token（`1A`–`3H` 共 `24` 格，兼容传统文本载体）进行可键入编解码，并配合原站经典猪圈字母图与符号键盘供对照识别。",
+    usage: "无参数（`1A`–`3H` 三区栅格 token），双向 `encode`/`decode`；如需点击经典猪圈原图或切换 9 种 dCode 变体排布，可结合符号键盘与官扩 `sym-pigpen`。",
     examples: [{ in: "ABC", param: {}, out: "1A 1B 1C", desc: "A=1A, B=1B, C=1C，第 1 区前三格" }],
     formulas: [{ tex: "E(c) = (\\text{zone}, \\text{cell})", caption: "字母在 3 区栅格中的区号与格号" }],
     tips: ["3 区每区 8 格，共 24 格", "token 形如 1A、2F、3H", "源自共济会猪圈密码变体"],
@@ -224,9 +224,9 @@ export default {
     aka: ["颜文字编码", "aaencode", "AAencode", "颜文字JS", "kaomoji编码", "颜文字混淆", "JS颜文字", "aaencode解码", "颜文字加密", "japanese emoticon", "颜文字代码", "JSFuck同类"]
   },
   baudot: {
-    what: "博多电码，5 位电报码",
-    principle: "5 位二进制表示字符，ITA2 含字母/数字两套字符集（Figure/Letter shift）",
-    usage: "params: variant(ita2/ita1，默认ita2)，双向 encode/decode",
+    what: "博多码（**Baudot Code**，5 位电报码）：1870 年法国电报工程师 **Émile Baudot** 发明并经 Donald Murray 改进为国际电报标准 **ITA2** 的 5 比特定长电传编码。",
+    principle: "每个码字仅占 `5` 比特（$2^5 = 32$ 个状态），无法同时容纳全部字母、数字与标点，因此定义了**字母档（LTRS）**与**数字/符号档（FIGS）**两套字符集，通过专用切换控制码在两档之间来回切换。本工具同时支持 `ita2`（国际标准 Baudot–Murray）与历史 `ita1` 码表。",
+    usage: "参数 `variant` 可选 `ita2`（默认）或 `ita1`，支持双向 `encode`/`decode`（输入文本或 5 位二进制码组）。",
     examples: [{ in: "HELLO", param: { variant: "ita2" }, out: "10100 00001 10010 10010 11000", desc: "ITA2 博多码：H=10100, E=00001, L=10010, L=10010, O=11000" }],
     formulas: [{ tex: "E(c) = \\text{bin}_5(c)", caption: "字符映射为 5 位二进制" }],
     tips: ["ITA2 为国际电报标准", "5 位故仅 32 个基本码", "需 Figure/Letter 切换符"],
@@ -251,9 +251,9 @@ export default {
     aka: ["Decabit", "十位码", "decabit", "Decabit脉冲码", "十位脉冲码", "电力线载波", "纹波控制", "ripple control", "10位码", "Decabit编码", "电力载波码", "脉冲编码Decabit"]
   },
   scytale: {
-    what: "密码棒，绕柱书写换位",
-    principle: "明文按 column 列宽绕柱书写后逐行读取，古斯巴达密码棒",
-    usage: "params: column(默认2)，双向 encode/decode",
+    what: "斯巴达密码棒（**Scytale / Skytale**）：古希腊斯巴达军队在公元前 5–7 世纪使用的最古老换位密码（见普鲁塔克《希腊罗马名人传·吕山德传》），通过把羊皮纸带斜缠在固定直径木棒上书写实现换位。",
+    principle: "把明文按列宽 `column`（对应木棒横截面可容纳的周长行数）依次写入二维矩阵，随后按列（展开纸带后的顺序）读出，等价于步长为 `column` 的周期换位：$c_k = p_{(k \\bmod r) \\cdot m + \\lfloor k/r \\rfloor}$。不足整矩阵时末尾以 `|` 占位，收件方唯有使用同直径木棒（相同 `column`）才能还原。",
+    usage: "参数 `column`（列宽 / 棒周长，默认 `2`），双向 `encode`/`decode`。",
     examples: [{ in: "HELLO", param: { column: 2 }, out: "HLOEL|", desc: "column=2：HLO 在前，EL 在后，末尾 | 占位" }],
     formulas: [{ tex: "T = \\text{column}", caption: "列宽 column 决定换位周期" }],
     tips: ["column 决定柱周长", "不足补占位符 |", "最古老的换位密码之一"],
@@ -341,9 +341,9 @@ export default {
     aka: ["方向键", "ArrowKey", "arrowKey", "方向键编码", "WASD编码", "箭头编码", "上下左右", "arrow key", "方向箭头", "WASD转箭头", "方向符号编码", "UDLR编码"]
   },
   americanMorse: {
-    what: "美式摩尔斯电码，19 世纪大陆电报",
-    principle: "美国早期摩尔斯电码，使用点、划及长划（_）三种元素，与国际摩尔斯不同",
-    usage: "无参数(19 世纪大陆电报 含 _ 长划)，双向 encode/decode",
+    what: "美式摩尔斯电码（**American / Railroad Morse Code**）：1844 年由 Samuel Morse 与 Alfred Vail 在巴尔的摩–华盛顿陆上电报线首次使用的原始电报码，不同于后来国际通用的 ITU 国际摩尔斯码。",
+    principle: "除点（`.`）与标准划（`-`）外，美式摩尔斯还包含更长的**长划（`_`，如 `L`、`0`）**以及**字符内部额外停顿**（如 `C = .. .`、`O = . .`、`R = . ..`），容易在高速收报时混淆，因此欧洲于 1848 年由 Friedrich Gerke 修订后演变为今天的国际摩尔斯码。",
+    usage: "无参数，双向 `encode`/`decode`；字母间默认以 `/` 分隔，区分长划 `_` 与码内空格。",
     examples: [{ in: "HELLO", param: {}, out: ".... / . / _ / _ / . .", desc: "美式摩尔斯：H=...., E=., L=_, L=_, O=.. " }],
     formulas: [{ tex: "\\text{Morse}_{US}(c) \\in \\{\\cdot, -, \\_\\}^{+}", caption: "含点、划、长划三种元素" }],
     tips: ["含长划 _ 元素", "区别于国际摩尔斯", "19 世纪美国大陆电报用"],
@@ -359,18 +359,18 @@ export default {
     aka: ["中文电报摩尔斯", "CN Telegraph Morse", "中文电码摩尔斯", "中文电码", "汉字电报码", "中文商用电码", "Chinese telegraph code", "四位电码", "标准电码本", "汉字四码", "中文电报", "电码摩斯"]
   },
   tapCode: {
-    what: "敲击码，5x5 波利比奥斯方阵行列敲击（merge 参数选 I/J 合并 或 K→C 合并）",
-    principle: "5x5 方阵合并一格：默认 I/J 同格（含 K），或 K→C 同格（含 J），以行列敲击数表示字母",
-    usage: "merge 参数：ij(默认，I/J 合并) | kc(K→C 合并)，双向 encode/decode",
+    what: "敲击码（**Tap Code / Knock Code**，监狱密码）：基于古希腊 `5×5` 波利比奥斯方阵的敲墙通信法，因 1965 年越南战争期间被俘美军飞行员（Smitty Harris 等人在河内战俘营）以及早期俄国政治犯（见 Arthur Koestler《正午的黑暗》）广泛使用而闻名。",
+    principle: "将 26 个字母装入 `5×5` 方阵（共 25 格），每个字母由「行敲击次数 $r \\in [1,5]$ + 短停顿 + 列敲击次数 $k \\in [1,5]$」表示，例如 `H = (2,3) -> 23`。历史上战俘营常将 `C`/`K` 合并同格（读音相近，`merge=kc`），经典波利比奥斯口径则将 `I`/`J` 合并同格（`merge=ij`）。",
+    usage: "参数 `merge` 可选 `ij`（默认，`I/J` 合并）或 `kc`（传统战俘营 `K→C` 合并），双向 `encode`/`decode`。",
     examples: [{ in: "HELLO", param: { merge: "ij" }, out: "23 15 31 31 34", desc: "H=23, E=15, L=31, L=31, O=34（I/J 合并）" }],
     formulas: [{ tex: "E(c) = (r, k),\\ r,k \\in [1,5]", caption: "字母在 5x5 方阵中的行列坐标" }],
     tips: ["I/J 或 K/C 共用一格（视 merge）", "行列均 1-5", "源于战俘敲墙通信"],
     aka: ["敲击码", "TapCode", "Tap code", "监狱密码", "tapcode", "敲墙码", "敲击密码", "Knock code", "波利比奥斯敲击", "战俘密码", "Polybius tap", "5x5敲击码"]
   },
   semaphore: {
-    what: "旗语编码，8 方向双旗表示字母",
-    principle: "双手各持一旗，8 个方向组合表示字母，以双方向描述（如 Down+UpRight）",
-    usage: "无参数(8 方向双旗)，双向 encode/decode",
+    what: "双旗旗语（**Flag Semaphore**）：19 世纪由 Claude Chappe 光学电报演进而来的海军近距视觉信号体系，信号兵双手各持一面方旗，以 8 个钟点方位角组合表示拉丁字母与控制信号。",
+    principle: "两面手旗各自占据每 `45°` 一档的 8 个方向（`Down`, `DownLeft`, `Left`, `UpLeft`, `Up`, `UpRight`, `Right`, `DownRight`），共有 $\\binom{8}{2} = 28$ 种双旗组合，用于编码 26 个字母及数字/取消切换信号。本工具以正面观察者视角（接收方视角）的双向文本标签（如 `Down+UpRight`）双向编解码，并附原站正面旗语图与符号键盘。",
+    usage: "无参数，双向 `encode`/`decode`；多个字母方向对之间以空格分隔。",
     examples: [{ in: "ABC", param: {}, out: "Down+UpRight Down+Right Down+DownRight", desc: "A=Down+UpRight, B=Down+Right, C=Down+DownRight" }],
     formulas: [{ tex: "E(c) = (d_1, d_2),\\ d_i \\in \\text{8 dir}", caption: "两旗各自 8 方向的组合" }],
     tips: ["8 方向：Up/Down/Left/Right 及斜向", "双旗组合表示字母", "航海通信传统方式"],
@@ -467,12 +467,19 @@ export default {
     aka: ["音符信息", "MusicInfo", "musicInfo", "音符全息信息", "音符频率查询", "音名频率", "note info", "音高信息", "MIDI音符信息", "音符属性", "乐理信息查询", "音符频率计算"]
   },
   fracmorse: {
-    what: "分式摩尔斯密码，摩尔斯长度作密钥置换",
-    principle: "以摩尔斯码长度模式为元素，用 key 字母表定义的置换进行加密",
-    usage: "params: key(26 字母表，默认 ROUNDTABLECFGHIJKMPQSVWXYZ)，双向 encode/decode",
-    examples: [{ in: "HELLO", param: { key: "ROUNDTABLECFGHIJKMPQSVWXYZ" }, out: "RAQUNBI", desc: "HELLO 经分式摩尔斯置换为 RAQUNBI" }],
-    formulas: [{ tex: "E(c) = \\pi_{\\text{key}}(\\text{morse-pattern}(c))", caption: "按 key 定义的置换 π 加密" }],
-    tips: ["key 为 26 字母置换", "默认 key: ROUNDTABLECFGHIJKMPQSVWXYZ", "结合摩尔斯与分式置换"],
+    what: "分式摩尔斯密码（**Fractionated Morse Cipher**）：20 世纪古典分数化（fractionation）密码（见美国密码学会 ACA 经典密码体系），先将明文转为带分隔符 `x` 的三符号摩尔斯流，再按每 **3 个符号一组**映射到 26 字母密钥表。",
+    principle: "加密分三步打散原始字母边界（注意：不是按摩尔斯码长度做置换）：\n\n1. **转三符号流**：将每个明文字符转为国际摩尔斯码（`.` 与 `-`），每个字母后追加单个 `x` 作字间分隔，单词空格再添一个 `x` 构成 `xx`。\n2. **按 3 符号切块（Trigrams）**：将整个 `{., -, x}` 流补齐至 `3` 的倍数后每 3 位切分为一个三元组。因为词间最多出现连续两个 `x`，绝不会产生 `xxx`，其余 $3^3 - 1 = 26$ 种非 `xxx` 三元组（`...`, `..-`, `..x`, …, `xx-`）恰与 26 个英文字母一一对应。\n3. **密钥表替换**：按 26 字母密钥表（默认 `ROUNDTABLECFGHIJKMPQSVWXYZ`，或由关键字去重顺补生成）将每个三元组替换为对应密文字母。\n\n因为每个三元组常横跨相邻两个明文字母的摩尔斯边界，单表频率特征被显著破坏。",
+    usage: "参数 `key` 可填 26 个不重复字母组成的完整置换表，或填任意英文关键字（自动去重打头并顺补剩余 `A`–`Z`，默认 `ROUNDTABLECFGHIJKMPQSVWXYZ`），双向 `encode`/`decode`。",
+    examples: [{ in: "HELLO", param: { key: "ROUNDTABLECFGHIJKMPQSVWXYZ" }, out: "RAQUNBI", desc: "HELLO → ....x.x.-..x.-..x---x → 按 3 符号切块映射为 RAQUNBI" }],
+    formulas: [
+      { tex: "|\\{\\cdot, -, \\mathrm{x}\\}^3 \\setminus \\{\\mathrm{xxx}\\}| = 3^3 - 1 = 26", caption: "排除 xxx 后的 26 种三符号组合与 26 个英文字母一一对应" },
+      { tex: "C_j = K\\bigl[\\operatorname{idx}(t_j)\\bigr],\\qquad t_j \\in \\{\\cdot, -, \\mathrm{x}\\}^3 \\setminus \\{\\mathrm{xxx}\\}", caption: "第 j 个摩尔斯三元组 t_j 查 26 字母密钥表 K 得密文字母" }
+    ],
+    tips: [
+      "三符号流中单 `x` 分隔字母、双 `xx` 分隔单词，因此永远不会出现 `xxx`，恰好余下 `26` 种合法三元组。",
+      "支持直接填完整 26 字母置换表，也支持填关键字（如 `ROUNDTABLE`）自动补全为 `ROUNDTABLECFGHIJKMPQSVWXYZ`。",
+      "由于三元组跨字母边界切分，明文长度与密文长度通常不等，且同一明文字母在不同位置对应的密文字母也不同。"
+    ],
     aka: ["分式摩尔斯", "Fractional Morse", "fracmorse", "分数摩斯", "分式摩尔斯密码", "Fractionated Morse", "分组摩尔斯", "分数摩尔斯", "fractionated morse cipher", "摩斯置换密码", "分式摩斯码", "摩尔斯分数密码"]
   }
 };

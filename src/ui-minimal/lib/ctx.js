@@ -21,6 +21,8 @@ export const STORAGE_KEYS = Object.freeze({
   gmProjects: "ebctf_gm_projects_v1",
   gmEvalDraft: "ebctf_gmeval_draft_v1",
   glyphMaps: "ebctf.codeimage.glyphmaps",
+  offlinePacks: "ebctf.offlinePacks.v1",
+  reduceMotion: "ebctf.reduceMotion",
 });
 
 export function isZh() {
@@ -196,56 +198,299 @@ export function setNodeViewEnabled(enabled) {
   try { localStorage.setItem(STORAGE_KEYS.nodeViewEnabled, enabled ? "1" : "0"); } catch { /* ignore */ }
 }
 
-/* ============ Sanitized Workspace Drafts (respects secretPolicy) ============ */
+/* ============ Reduced Motion Preference (shared key with Normal Edition) ============ */
+export function getReduceMotion() {
+  try { return localStorage.getItem(STORAGE_KEYS.reduceMotion) === "1"; } catch { return false; }
+}
+
+export function applyReduceMotion(on = getReduceMotion()) {
+  if (typeof document !== "undefined" && document.documentElement) {
+    document.documentElement.classList.toggle("reduce-motion", Boolean(on));
+  }
+}
+
+export function setReduceMotion(on) {
+  const v = Boolean(on);
+  try { localStorage.setItem(STORAGE_KEYS.reduceMotion, v ? "1" : "0"); } catch { /* ignore */ }
+  applyReduceMotion(v);
+  return v;
+}
+
+/* ============ Home Pins (shared ebctf_home_pins_v1 typed keys with Normal Edition) ============ */
+export const DEFAULT_HOME_PINS = Object.freeze([
+  "view:recipe",
+  "view:inspect",
+  "view:quickconv",
+  "view:all",
+]);
+
+export const HOME_PIN_VIEWS = Object.freeze({
+  recipe: { route: "#/recipe", zh: "算法配方", en: "Recipe Pipeline" },
+  inspect: { route: "#/inspect", zh: "万能分析器", en: "Universal Inspector" },
+  quickconv: { route: "#/quickconv", zh: "速算转换器", en: "QuickConv" },
+  codeimg: { route: "#/codeimg", zh: "编码图查询器", en: "Code Image Viewer" },
+  all: { route: "#/all", zh: "全部算法", en: "All Operations" },
+  gm: { route: "#/gm", zh: "商密工作台", en: "GM Workbench" },
+  audit: { route: "#/audit", zh: "密码分析", en: "Crypto Audit" },
+  gmeval: { route: "#/gmeval", zh: "密评自评估", en: "GM Eval" },
+  nodes: { route: "#/nodes", zh: "节点流", en: "Node Graph" },
+});
+
+const LEGACY_PIN_MAP = Object.freeze({
+  hex: "op:base16",
+  recipe: "view:recipe",
+  inspect: "view:inspect",
+  quickconv: "view:quickconv",
+  codeimg: "view:codeimg",
+  all: "view:all",
+  gm: "view:gm",
+  audit: "view:audit",
+  gmeval: "view:gmeval",
+  nodes: "view:nodes",
+});
+
+export function normalizeHomePin(raw) {
+  if (typeof raw !== "string") return null;
+  const s = raw.trim();
+  if (!s) return null;
+  if (s.startsWith("view:")) {
+    const key = s.slice(5);
+    return HOME_PIN_VIEWS[key] ? `view:${key}` : null;
+  }
+  if (s.startsWith("op:")) {
+    const id = engine.canonicalOpId(s.slice(3));
+    return engine.getOp(id) ? `op:${id}` : null;
+  }
+  if (LEGACY_PIN_MAP[s]) return normalizeHomePin(LEGACY_PIN_MAP[s]);
+  const canon = engine.canonicalOpId(s);
+  if (engine.getOp(canon)) return `op:${canon}`;
+  return null;
+}
+
+export function loadHomePins() {
+  const raw = readStorage(STORAGE_KEYS.homePins, null);
+  if (!Array.isArray(raw)) return [...DEFAULT_HOME_PINS];
+  const out = [];
+  const seen = new Set();
+  for (const item of raw) {
+    const norm = normalizeHomePin(item);
+    if (norm && !seen.has(norm)) {
+      seen.add(norm);
+      out.push(norm);
+    }
+  }
+  return out;
+}
+
+export function saveHomePins(list) {
+  const out = [];
+  const seen = new Set();
+  for (const item of Array.isArray(list) ? list : []) {
+    const norm = normalizeHomePin(item);
+    if (norm && !seen.has(norm)) {
+      seen.add(norm);
+      out.push(norm);
+    }
+  }
+  writeStorage(STORAGE_KEYS.homePins, out);
+  return out;
+}
+
+export function resolveHomePin(token) {
+  const norm = normalizeHomePin(token);
+  if (!norm) return null;
+  if (norm.startsWith("view:")) {
+    const key = norm.slice(5);
+    const meta = HOME_PIN_VIEWS[key];
+    return meta ? { token: norm, kind: "view", id: key, label: L(meta.zh, meta.en), route: meta.route } : null;
+  }
+  const opId = norm.slice(3);
+  const op = engine.getOp(opId);
+  if (!op) return null;
+  return { token: norm, kind: "op", id: op.id, label: engine.opName(op), route: `#/op/${encodeURIComponent(op.id)}` };
+}
+
+/* ============ Text-vs-Binary File Detection (matches Normal UI main.js) ============ */
+const BINARY_MAGIC_PREFIXES = [
+  [0x89, 0x50, 0x4e, 0x47], // PNG
+  [0xff, 0xd8, 0xff],       // JPEG
+  [0x47, 0x49, 0x46, 0x38], // GIF
+  [0x50, 0x4b, 0x03, 0x04], // ZIP/DOCX/JAR/OFD
+  [0x1f, 0x8b],             // GZIP
+  [0x37, 0x7a, 0xbc, 0xaf], // 7z
+  [0x52, 0x61, 0x72, 0x21], // RAR
+  [0x25, 0x50, 0x44, 0x46], // PDF
+  [0x7f, 0x45, 0x4c, 0x46], // ELF
+  [0x4d, 0x5a],             // PE/MZ
+  [0x00, 0x61, 0x73, 0x6d], // WASM
+  [0x4f, 0x67, 0x67, 0x53], // OGG
+  [0x66, 0x4c, 0x61, 0x43], // FLAC
+  [0x49, 0x44, 0x33],       // MP3 ID3
+  [0x52, 0x49, 0x46, 0x46], // RIFF (WAV/WEBP/AVI)
+  [0x42, 0x4d],             // BMP
+  [0x42, 0x5a, 0x68],       // BZip2
+  [0xfd, 0x37, 0x7a, 0x58], // XZ
+  [0x28, 0xb5, 0x2f, 0xfd], // Zstd
+  [0x53, 0x51, 0x4c, 0x69], // SQLite
+];
+
+const TEXT_EXT_RE = /\.(txt|md|markdown|json|jsonl|csv|tsv|xml|html|htm|css|js|mjs|cjs|ts|py|c|h|cpp|hpp|rs|go|java|sh|ps1|bat|log|ini|cfg|conf|yaml|yml|toml|pem|pub|asc|sql|svg|hex|b64)$/i;
+
+export function isTextFile(bytes, fileName = "") {
+  if (!(bytes instanceof Uint8Array)) return false;
+  if (bytes.length === 0) return TEXT_EXT_RE.test(String(fileName || ""));
+  for (const sig of BINARY_MAGIC_PREFIXES) {
+    if (bytes.length >= sig.length && sig.every((b, i) => bytes[i] === b)) return false;
+  }
+  const sampleLen = Math.min(bytes.length, 8192);
+  const sample = bytes.subarray(0, sampleLen);
+  for (let i = 0; i < sample.length; i++) {
+    if (sample[i] === 0x00) return false;
+  }
+  let text = "";
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(sample);
+  } catch {
+    return false;
+  }
+  if (!text.length) return true;
+  let printable = 0;
+  for (const ch of text) {
+    const cp = ch.codePointAt(0);
+    if (cp === 0x09 || cp === 0x0a || cp === 0x0d || (cp >= 0x20 && cp !== 0x7f)) {
+      printable++;
+    }
+  }
+  const total = [...text].length || 1;
+  const ratio = printable / total;
+  if (ratio >= 0.85) return true;
+  return TEXT_EXT_RE.test(String(fileName || "")) && ratio >= 0.7;
+}
+
+/* ============ Sanitized Workspace Drafts (authoritative secret-policy-v5) ============ */
+export function canonicalDraftId(draftId) {
+  const s = String(draftId || "");
+  if (s.startsWith("op.")) return "op:" + s.slice(3);
+  return s;
+}
+
+export function sanitizeMinimalDraftRecord(draftId, record, descriptor = null) {
+  if (!record || typeof record !== "object") return record;
+  const canonicalId = canonicalDraftId(draftId);
+  const opId = engine.secret.opIdFromDraftId(canonicalId);
+  if (!opId) return { ...record, id: canonicalId };
+
+  const op = descriptor || engine.getOp(opId);
+  const sensitiveKeys = (op?.params || [])
+    .filter((p) => p && (p.sensitive || p.type === "password"))
+    .map((p) => p.key);
+  const sensitiveFields = (op?.fields || [])
+    .filter((f) => f && f.sensitive === true)
+    .map((f) => f.key);
+  const resultSecret = Boolean(engine.secret.isResultSecretOp(opId, op));
+
+  const areas = [];
+  if (typeof record.input === "string") {
+    areas.push({ key: "ioIn", text: record.input });
+  }
+  if (typeof record.output === "string") {
+    areas.push({ key: "ioOut", text: record.output });
+  }
+  const fieldEntries = record.fields && typeof record.fields === "object"
+    ? Object.entries(record.fields)
+    : [];
+  for (const [fk, fv] of fieldEntries) {
+    areas.push({ key: "fld_" + fk, text: typeof fv === "string" ? fv : "" });
+  }
+
+  const carrier = {
+    id: canonicalId,
+    updatedAt: record.updatedAt || Date.now(),
+    meta: {
+      params: record.params && typeof record.params === "object" ? record.params : {},
+      sensitiveKeys,
+      sensitiveFields,
+      resultSecret,
+      ...(record.lastMemo ? { lastMemo: record.lastMemo } : {}),
+    },
+    areas,
+  };
+
+  // Exact 1-arg secretPolicy.sanitizeDraftRecord(record) contract
+  const { value: sanitized, stripped } = engine.secret.sanitizeDraftRecord(carrier);
+  const out = {
+    ...record,
+    id: canonicalId,
+    updatedAt: sanitized.updatedAt,
+    secretPolicyVersion: engine.secret.policyVersion(),
+    params: sanitized.meta?.params || {},
+  };
+
+  const areaMap = new Map((sanitized.areas || []).map((a) => [a.key, a.text]));
+  if (typeof record.input === "string") {
+    out.input = areaMap.get("ioIn") ?? "";
+  }
+  if (typeof record.output === "string") {
+    out.output = areaMap.get("ioOut") ?? "";
+  }
+  if (fieldEntries.length) {
+    const cleanFields = {};
+    for (const [fk] of fieldEntries) {
+      const cleaned = areaMap.get("fld_" + fk);
+      const isSensField = engine.secret.isSensitiveFieldArea(opId, "fld_" + fk, sensitiveFields);
+      if (!isSensField && typeof cleaned === "string") {
+        cleanFields[fk] = cleaned;
+      }
+    }
+    out.fields = cleanFields;
+  }
+
+  const strippedSecretConversion = opId === "jwkOkpImport" && stripped.some((s) =>
+    s.path === "meta.params.jwk" || /^areas\[\d+\]\.text$/.test(s.path)
+  );
+  if (resultSecret || strippedSecretConversion) {
+    for (const k of ["output", "files", "lastResult", "lastRun", "lastMemo"]) delete out[k];
+  }
+  if (typeof out.input === "string" && out.input.length > 65536) {
+    out.input = out.input.slice(0, 65536);
+  }
+  return out;
+}
+
 export function saveSanitizedDraft(draftId, record, op = null) {
   try {
-    let { value } = engine.secret.sanitizeDraftRecord(
-      { ...record, id: draftId, updatedAt: Date.now() },
-      {
-        opId: op?.id || null,
-        op,
-        sensitiveKeys: (op?.params || []).filter((p) => p && (p.sensitive || p.type === "password")).map((p) => p.key),
-      },
-    );
-    value = sanitizeMinimalDraft(draftId, value, op);
-    if (value && typeof value.input === "string" && value.input.length > 65536) {
-      value.input = value.input.slice(0, 65536);
+    const canonicalId = canonicalDraftId(draftId);
+    const value = sanitizeMinimalDraftRecord(canonicalId, { ...record, updatedAt: Date.now() }, op);
+    localStorage.setItem(STORAGE_KEYS.draftPrefix + canonicalId, JSON.stringify(value));
+    if (canonicalId !== draftId) {
+      try { localStorage.removeItem(STORAGE_KEYS.draftPrefix + draftId); } catch { /* ignore */ }
     }
-    localStorage.setItem(STORAGE_KEYS.draftPrefix + draftId, JSON.stringify(value));
   } catch { /* quota/private mode */ }
 }
 
-export function loadSanitizedDraft(draftId) {
+export function loadSanitizedDraft(draftId, op = null) {
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.draftPrefix + draftId);
+    const canonicalId = canonicalDraftId(draftId);
+    const legacyId = canonicalId.startsWith("op:") ? "op." + canonicalId.slice(3) : null;
+    let raw = localStorage.getItem(STORAGE_KEYS.draftPrefix + canonicalId);
+    let fromLegacy = false;
+    if (!raw && legacyId) {
+      raw = localStorage.getItem(STORAGE_KEYS.draftPrefix + legacyId);
+      fromLegacy = Boolean(raw);
+    }
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    const migrated = engine.secret.migrateDraftRecord ? engine.secret.migrateDraftRecord(parsed) : parsed;
-    // The shared migration returns {value,stripped}; this UI stores its flat
-    // record separately from the main workbench's areas/meta carrier.
-    const value = sanitizeMinimalDraft(draftId, migrated?.value || migrated);
-    if (JSON.stringify(value) !== JSON.stringify(parsed)) localStorage.setItem(STORAGE_KEYS.draftPrefix + draftId, JSON.stringify(value));
+    const value = sanitizeMinimalDraftRecord(canonicalId, parsed, op);
+    if (fromLegacy || JSON.stringify(value) !== JSON.stringify(parsed)) {
+      localStorage.setItem(STORAGE_KEYS.draftPrefix + canonicalId, JSON.stringify(value));
+      if (fromLegacy && legacyId) {
+        try { localStorage.removeItem(STORAGE_KEYS.draftPrefix + legacyId); } catch { /* ignore */ }
+      }
+    }
     return value;
   } catch {
     return null;
   }
-}
-
-function sanitizeMinimalDraft(draftId, record, descriptor = null) {
-  if (!record || !String(draftId).startsWith('op.')) return record;
-  const opId = String(draftId).slice(3), op = descriptor || engine.getOp(opId);
-  const value = { ...record };
-  const sensitiveKeys = (op?.params || []).filter(param => param.sensitive || param.type === 'password').map(param => param.key);
-  value.params = engine.secret.filterParams(opId, value.params || {}, sensitiveKeys).value;
-  if (engine.secret.SECRET_INPUT_OPS.includes(opId)) { value.input = ''; value.fields = {}; }
-  else if (value.fields) {
-    value.fields = { ...value.fields };
-    for (const field of op?.fields || []) if (field.sensitive === true) delete value.fields[field.key];
-  }
-  if (engine.secret.isResultSecretOp(opId, op)) {
-    for (const key of ['output', 'files', 'lastResult', 'lastRun']) delete value[key];
-  }
-  return value;
 }
 
 export function clearAllDrafts() {

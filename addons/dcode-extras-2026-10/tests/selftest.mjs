@@ -136,8 +136,8 @@ has(await mfRun("math-primorial", "", { k: "10000" }), "第 10000 个素数 = 10
 const cats = [], ops = [], msgs = [];
 await plugin({ addCategory: (c) => cats.push(c), registerOp: (o) => ops.push(o), addMessages: (m) => msgs.push(m), log: () => {} });
 eq(manifest.id, "dcode-extras-2026-10", "manifest id");
-eq(ops.length, 409, "index 总注册数 = 409");
-eq(ops.filter((o) => o.autoRun === false).length, 409, "全部 op 关闭边输边算");
+eq(ops.length, 493, "index 总注册数 = 493");
+eq(ops.filter((o) => o.autoRun === false).length, ops.length, "全部 op 关闭边输边算");
 eq(cats.length, 6, "分类数 = 6");
 ok(msgs[0] && msgs[0].zh && msgs[0].en, "i18n messages");
 const ids = new Set(ops.map((o) => o.id));

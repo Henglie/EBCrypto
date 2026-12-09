@@ -14,18 +14,18 @@ export default {
     aka: ["国际摩尔斯电码", "Morse code", "摩斯电码", "摩尔斯电码", "摩斯密码", "Morse", "莫尔斯电码", "点划码", "电报码", "SOS", "point dash", "国际电码"]
   },
   bacon: {
-    what: "Bacon cipher — represents each letter with a 5-position a/b combination.",
-    principle: "Each letter is encoded as a 5-symbol a/b sequence (0→a, 1→b). The 26-letter variant (Complete) distinguishes all 26 letters; the 24-letter variant (Standard) merges I/J and U/V.",
-    usage: "params: version(26/24, default 26). Bidirectional encode/decode.",
+    what: "Bacon's cipher: a biliteral steganographic substitution devised by **Francis Bacon** in *The Advancement of Learning* (1605) and detailed in *De Augmentis Scientiarum* (1623), encoding each letter as a 5-symbol `a`/`b` string.",
+    principle: "Each letter index is converted to 5-bit binary with `0 -> a` and `1 -> b` ($2^5 = 32$ patterns):\n\n- **26-letter (`version=26`, Complete)**: distinguishes all 26 letters (`A=aaaaa` through `Z=bbabb`).\n- **24-letter (`version=24`, Standard, Bacon's original)**: merges `I`/`J` and `U`/`V` following Renaissance Latin typography.\n\nHistorically Bacon concealed the `a`/`b` stream in normal printed text using two slightly different typefaces (such as roman vs italic).",
+    usage: "Parameter `version`: `26` (default, distinct 26-letter table) or `24` (traditional `I/J` and `U/V` merged). Bidirectional `encode`/`decode`.",
     examples: [{ in: "HELLO", param: { version: 26 }, out: "aabbb aabaa ababb ababb abbba", desc: "26-letter Bacon: H=aabbb, E=aabaa, L=ababb, O=abbba." }],
     formulas: [{ tex: "\\text{Bacon}(c) = \\text{bin}_5(\\text{idx}(c))", caption: "Letter index to 5-bit binary, 0→a, 1→b." }],
     tips: ["The 26-letter variant (Complete) distinguishes all 26 letters.", "The 24-letter variant (Standard) has 24 groups (I/J and U/V merged).", "Can be hidden inside any difference between two typefaces."],
     aka: ["培根密码", "Bacon cipher", "培根加密", "Baconian cipher", "Bacon's cipher", "培根隐写", "双字母隐写", "abab编码", "Francis Bacon", "弗朗西斯培根", "字体隐写", "biliteral cipher"]
   },
   railFence: {
-    what: "Rail Fence cipher — a transposition that reorders characters by rail count, in either W (zigzag) or Z (traditional columnar) mode.",
-    principle: "Both modes write the plaintext into r rails and then read row by row; only the writing path differs. W mode moves up and down along 0→1→…→r−1→…→0 (zigzag), then reads each row; it also accepts an offset, which leaves the first N cells of the path empty before writing (dCode's \"Use an offset of +N characters\"), equivalent to starting at position N of the zigzag period. Z mode (traditional fence, the Baidu Baike definition) fills column by column from top to bottom — character i lands on rail i mod r — then reads each row. Decryption derives each rail's length from the same path, slices the ciphertext into rails, and interleaves them back.",
-    usage: "params: rails(default 2, 2..64), mode(w=W zigzag / z=Z traditional columnar, default w), offset(W-mode offset, default 0, 0..64; must be 0 in Z mode). Bidirectional encode/decode.",
+    what: "Rail Fence (Zigzag) cipher: a classic geometric transposition used as early as the American Civil War, reordering characters across `rails` rows in either `w` (zigzag) or `z` (traditional columnar) mode.",
+    principle: "Both modes write plaintext into $r$ rails and read row by row, differing only in write path:\n\n- **`w` mode (zigzag)**: characters bounce along $0 \\to 1 \\to \\dots \\to r-1 \\to \\dots \\to 0$ with period $T = 2(r-1)$; an optional `offset` skips the first $\\text{offset}' = \\text{offset} \\bmod T$ cells of the wave.\n- **`z` mode (columnar fence)**: fills top-to-bottom per column so character $i$ lands on rail $i \\bmod r$, then reads rows.\n\nDecryption computes each rail's length from the same path, slices the ciphertext, and interleaves back.",
+    usage: "Parameters: `rails` (default `2`, range `2..64`), `mode` (`w` zigzag default / `z` columnar), `offset` (`w`-mode only, `0..64`, default `0`). Bidirectional `encode`/`decode`.",
     examples: [
       { in: "HELLOWORLD", param: { rails: 3, mode: "w" }, out: "HOLELWRDLO", desc: "W mode, 3 rails: H/L/O on rail 1, E/L/W/R on rail 2, L/D on rail 3." },
       { in: "HELLOWORLD", param: { rails: 3, mode: "w", offset: 2 }, out: "LOELWRDHOL", desc: "W mode, 3 rails, offset 2: the path skips 2 cells before writing (CSDN offset example)." },
@@ -41,63 +41,63 @@ export default {
     aka: ["栅栏密码", "Rail Fence cipher", "篱笆密码", "锯齿密码", "railfence", "rail fence", "zigzag cipher", "Z字形密码", "W型密码", "W型栅栏", "Z型栅栏", "传统栅栏", "普通栅栏", "分栏密码", "换位密码", "栏栅密码", "曲折密码"]
   },
   caesar: {
-    what: "Caesar cipher — shifts the whole alphabet by a fixed amount.",
-    principle: "Each letter rotates a fixed shift amount within the alphabet; the shift is the key.",
-    usage: "params: shift(default 3). Bidirectional encode/decode.",
+    what: "Caesar cipher: the classic monoalphabetic shift cipher recorded by Roman historian Suetonius (*Lives of the Caesars*), used by Julius Caesar in the 1st century BCE with a fixed shift of $n = 3$.",
+    principle: "Mapping `A`–`Z` to $0..25$, each letter shifts cyclically modulo $26$ by `shift`: $E_n(x) = (x + n) \\bmod 26$, and decrypts via $D_n(y) = (y - n) \\bmod 26$. Case is preserved and non-letters pass through unchanged; with only `25` non-trivial keys, it falls immediately to brute force or frequency scoring.",
+    usage: "Parameter `shift` (default `3`). Bidirectional `encode`/`decode`; setting `shift=13` gives self-inverse `ROT13`.",
     examples: [{ in: "HELLO", param: { shift: 3 }, out: "KHOOR", desc: "Shift 3: H→K, E→H, L→O, L→O, O→R." }],
     formulas: [{ tex: "E_n(x) = (x + n) \\bmod 26", caption: "Letter index x plus shift n, mod 26." }],
     tips: ["shift=13 is ROT13.", "Only 25 valid keys, so it's trivial to brute-force.", "Only letters are substituted; non-letters are unchanged."],
     aka: ["凯撒密码", "Caesar cipher", "恺撒密码", "Caesar shift", "移位密码", "shift cipher", "凯撒移位", "Caesar", "字母位移密码", "凯撒加密", "位移替换密码", "ROT-N"]
   },
   rot13: {
-    what: "ROT13 — a self-inverse substitution that shifts the alphabet by 13.",
-    principle: "Each letter moves 13 positions. Because the alphabet is 26 letters, shifting by 13 again restores the original, so encode equals decode.",
-    usage: "No parameters, self-inverse; applying it again decodes.",
+    what: "**ROT13** (Rotate by 13 places): the self-inverse Caesar shift by `13`, popularized on early 1980s `Usenet` groups (`net.jokes`) to obscure spoilers, punchlines, and puzzle hints.",
+    principle: "Because the Latin alphabet has `26` letters, shifting by $13$ satisfies $E(E(x)) = (x + 13 + 13) \\bmod 26 = x$, making encryption and decryption identical (`A↔N, B↔O, …, M↔Z`). Digits and symbols remain unchanged.",
+    usage: "No parameters; self-inverse. Applying `ROT13` a second time recovers the original text.",
     examples: [{ in: "HELLO", param: {}, out: "URYYB", desc: "H→U, E→R, L→Y, L→Y, O→B." }],
     formulas: [{ tex: "E(x) = (x + 13) \\bmod 26", caption: "Shift by 13, self-inverse: E(E(x))=x." }],
     tips: ["Self-inverse: run it again to recover the plaintext.", "Commonly used to hide spoilers and puzzle answers.", "Leaves digits and symbols untouched."],
     aka: ["ROT13", "回转13", "rot 13", "rot-13", "ROT-13", "旋转13", "位移13密码", "凯撒13", "rotate13", "自反凯撒", "ROT13解码", "字母表旋转13"]
   },
   rot5: {
-    what: "ROT5 — a self-inverse substitution that shifts digits by 5.",
-    principle: "Each digit moves 5 positions (0-9 wraparound); shifting by 5 again restores the original.",
-    usage: "No parameters, self-inverse; only affects digits 0-9.",
+    what: "**ROT5**: the digit-only counterpart to `ROT13`, applying a self-inverse cyclic shift of `5` to decimal digits `0`–`9`.",
+    principle: "Each digit shifts modulo $10$ by $5$: $E(d) = (d + 5) \\bmod 10$ (`0↔5, 1↔6, 2↔7, 3↔8, 4↔9`). Since $5 + 5 \\equiv 0 \\pmod{10}$, running it twice restores the input; letters and punctuation pass through untouched.",
+    usage: "No parameters; self-inverse on digits `0`–`9` only.",
     examples: [{ in: "12345", param: {}, out: "67890", desc: "1→6, 2→7, 3→8, 4→9, 5→0." }],
     formulas: [{ tex: "E(d) = (d + 5) \\bmod 10", caption: "Digit d plus 5 mod 10, self-inverse." }],
     tips: ["Self-inverse: run it again to recover the original.", "Only processes digit characters.", "Often combined with ROT13 to form ROT18."],
     aka: ["ROT5", "数字位移5", "rot 5", "rot-5", "ROT-5", "旋转5", "数字ROT", "digit rotate 5", "数字回转5", "0-9位移", "ROT5解码", "数字移位密码"]
   },
   rot18: {
-    what: "ROT18 — combines ROT13 for letters and ROT5 for digits.",
-    principle: "Letters are substituted with ROT13 and digits with ROT5; combined, the result is self-inverse.",
-    usage: "No parameters, self-inverse; letters and digits are handled together.",
+    what: "**ROT18**: a self-inverse alphanumeric rotation combining `ROT13` on letters with `ROT5` on digits (named for $13 + 5 = 18$).",
+    principle: "Letters transform via $(x + 13) \\bmod 26$ and digits via $(d + 5) \\bmod 10$, while symbols remain unchanged. Unlike the less common 36-character unified shift-by-18 definition, this codec uses the standard split `ROT13 + ROT5` involution.",
+    usage: "No parameters; self-inverse. Letters and digits are transformed simultaneously.",
     examples: [{ in: "ABC123", param: {}, out: "NOP678", desc: "Letters ABC→NOP, digits 123→678." }],
     formulas: [{ tex: "E(c) = \\begin{cases} (c+13)\\bmod 26 & \\text{letter} \\\\ (c+5)\\bmod 10 & \\text{digit} \\end{cases}", caption: "Letters use ROT13, digits use ROT5." }],
     tips: ["Self-inverse: run it again to recover the original.", "It's the combination of ROT13 and ROT5.", "Has no effect on symbols."],
     aka: ["ROT18", "组合位移", "rot 18", "rot-18", "ROT-18", "ROT13+ROT5", "字母数字位移", "旋转18", "ROT18解码", "混合ROT", "字母数字混合位移", "ROT13加ROT5"]
   },
   rot47: {
-    what: "ROT47 — a self-inverse substitution shifting printable ASCII by 47.",
-    principle: "Shifts all 94 printable ASCII characters (33-126) by 47 (modulo 94); shifting by 47 again restores the original.",
-    usage: "No parameters, self-inverse; covers all printable ASCII.",
+    what: "**ROT47**: the printable-ASCII generalization of `ROT13`, rotating all `94` visible ASCII characters from `!` (`33`) through `~` (`126`) by `47` positions.",
+    principle: "Because there are $94 = 2 \\times 47$ printable non-space ASCII characters, $E(x) = ((x - 33 + 47) \\bmod 94) + 33$ is strictly self-inverse (spaces `0x20` and newlines stay untouched). ROT47 outputs typically mix punctuation and letters (such as `w6==@`).",
+    usage: "No parameters; self-inverse across all `94` printable ASCII characters (`33`–`126`).",
     examples: [{ in: "Hello", param: {}, out: "w6==@", desc: "H→w, e→6, l→=, l→=, o→@." }],
     formulas: [{ tex: "E(x) = ((x - 33 + 47) \\bmod 94) + 33", caption: "Shift by 47 within the printable ASCII range." }],
     tips: ["Self-inverse: run it again to recover the original.", "Covers all printable ASCII: letters, digits, and symbols.", "Stronger than ROT13 since it handles symbols too."],
     aka: ["ROT47", "ASCII位移47", "rot 47", "rot-47", "ROT-47", "旋转47", "可打印ASCII位移", "ASCII ROT", "ROT47解码", "94字符位移", "符号位移密码", "ASCII rotate 47"]
   },
   atbash: {
-    what: "Atbash cipher — a mirror-flip substitution of the alphabet.",
-    principle: "A↔Z, B↔Y, C↔X… the alphabet is reversed end-to-end, mapping index x to 25-x.",
-    usage: "No parameters, self-inverse; applying it again restores the original.",
+    what: "**Atbash cipher**: an ancient Hebrew mirror substitution used in the biblical *Book of Jeremiah* (e.g., *Sheshach* for *Babel*), named after the first and last pairs of the Hebrew alphabet (**Aleph–Taw / Beth–Shin**).",
+    principle: "Reverses the alphabet end-to-end (`A↔Z, B↔Y, C↔X, …, M↔N`), equivalent to the keyless affine map $E(x) = (25 - x) \\bmod 26$. Since $25 - (25 - x) = x$, it is strictly self-inverse; case is preserved and non-letters pass through.",
+    usage: "No parameters; self-inverse. Applying Atbash twice returns the original text.",
     examples: [{ in: "HELLO", param: {}, out: "SVOOL", desc: "H↔S, E↔V, L↔O, L↔O, O↔L." }],
     formulas: [{ tex: "E(x) = 25 - x", caption: "Mirror the letter index; self-inverse." }],
     tips: ["Self-inverse: run it again to restore the original.", "The original Hebrew-alphabet version works the same way.", "No key, so security is very low."],
     aka: ["埃特巴什密码", "Atbash cipher", "Atbash", "阿特巴希密码", "镜像密码", "字母表反转", "希伯来密码", "首尾对调密码", "atbash解码", "反字母表密码", "埃特巴什", "字母镜像替换"]
   },
   a1z26: {
-    what: "A1Z26 — converts letters to their position numbers (A=1, B=2, …, Z=26).",
-    principle: "Uses each letter's position in the alphabet directly as the code, separated by spaces.",
-    usage: "No parameters. Bidirectional encode/decode.",
+    what: "**A1Z26** (Letter Number Cipher): the simplest alphabetic rank encoding, mapping `A`–`Z` directly to `1`–`26` (`A=1, B=2, …, Z=26`).",
+    principle: "Given a letter's zero-based alphabet index $\\text{idx}(c) \\in [0, 25]$, encoding yields $E(c) = \\text{idx}(c) + 1 \\in [1, 26]$, space-separated to avoid multi-digit ambiguity. Frequently appears as an intermediate numeric layer in multi-stage CTF puzzles.",
+    usage: "No parameters. Bidirectional `encode`/`decode` on space-, comma-, or hyphen-separated integers `1`–`26`.",
     examples: [{ in: "ABC", param: {}, out: "1 2 3", desc: "A=1, B=2, C=3.", run: { dir: "encode" } }],
     formulas: [{ tex: "E(c) = \\text{idx}(c) + 1", caption: "Letter index starting from 1." }],
     tips: ["The most basic letter encoding.", "Often serves as an intermediate step for other ciphers.", "Case handling must be agreed on."],
@@ -187,9 +187,9 @@ export default {
     aka: ["Whitespace", "Whitespace language", "Whitespace interpreter", "Whitespace stack machine", "Whitespace execution", "Whitespace stdin", "Whitespace heap", "Whitespace flow control", "space tab LF language", "Whitespace esolang", "Whitespace语言", "空白编程语言"]
   },
   pigpen: {
-    what: "Pigpen cipher — grid tokens 1A-3H representing letters.",
-    principle: "Letters are laid out across a 3-zone grid (1A-3H, 24 cells total), and each cell is written as a zone+cell token.",
-    usage: "No parameters (3-zone grid, 1A-3H tokens). Bidirectional encode/decode.",
+    what: "**Pigpen (Masonic) cipher**: a geometric substitution popular in 18th-century Freemason records (with 16th-century roots in Heinrich Cornelius Agrippa's *De Occulta Philosophia*), representing letters by grid fragments.",
+    principle: "Classic Pigpen arranges 26 letters across two `3×3` tic-tac-toe grids and two `X` crosses (differentiated by a dot) and encodes each letter by its surrounding border lines.\n\nThis codec uses typed 3-zone grid tokens (`1A`–`3H`, 24 cells) for bidirectional text processing; pair it with the attached original Pigpen chart, symbol keyboard, or official addon `sym-pigpen` for the 9 dCode visual grid variants.",
+    usage: "No parameters (3-zone grid tokens `1A`–`3H`). Bidirectional `encode`/`decode`.",
     examples: [{ in: "ABC", param: {}, out: "1A 1B 1C", desc: "A=1A, B=1B, C=1C, the first three cells of zone 1." }],
     formulas: [{ tex: "E(c) = (\\text{zone}, \\text{cell})", caption: "A letter's zone and cell number in the 3-zone grid." }],
     tips: ["3 zones with 8 cells each, 24 cells total.", "Tokens look like 1A, 2F, 3H.", "Derived from the Masonic pigpen cipher."],
@@ -223,9 +223,9 @@ export default {
     aka: ["颜文字编码", "aaencode", "AAencode", "颜文字JS", "kaomoji编码", "颜文字混淆", "JS颜文字", "aaencode解码", "颜文字加密", "japanese emoticon", "颜文字代码", "JSFuck同类"]
   },
   baudot: {
-    what: "Baudot code — a 5-bit telegraph code.",
-    principle: "Characters are represented by 5 bits; ITA2 has two character sets — letters and figures (Figure/Letter shift).",
-    usage: "params: variant(ita2/ita1, default ita2). Bidirectional encode/decode.",
+    what: "**Baudot code** (5-bit telegraph code): invented by French engineer **Émile Baudot** in 1870 and refined by Donald Murray into the international teleprinter standard **ITA2**.",
+    principle: "Because `5` bits give only $2^5 = 32$ code points, Baudot splits characters across **Letters (`LTRS`)** and **Figures (`FIGS`)** shift modes controlled by dedicated shift codes. This codec supports both `ita2` (international Baudot–Murray) and historical `ita1`.",
+    usage: "Parameter `variant`: `ita2` (default) or `ita1`. Bidirectional `encode`/`decode` between text and 5-bit binary codewords.",
     examples: [{ in: "HELLO", param: { variant: "ita2" }, out: "10100 00001 10010 10010 11000", desc: "ITA2 Baudot: H=10100, E=00001, L=10010, L=10010, O=11000." }],
     formulas: [{ tex: "E(c) = \\text{bin}_5(c)", caption: "Characters map to 5-bit binary." }],
     tips: ["ITA2 is the international telegraph standard.", "5 bits gives only 32 base codes.", "Needs Figure/Letter shift symbols."],
@@ -250,9 +250,9 @@ export default {
     aka: ["Decabit", "十位码", "decabit", "Decabit脉冲码", "十位脉冲码", "电力线载波", "纹波控制", "ripple control", "10位码", "Decabit编码", "电力载波码", "脉冲编码Decabit"]
   },
   scytale: {
-    what: "Scytale — transposition by writing around a rod.",
-    principle: "Plaintext is written around the rod at a column width, then read off row by row — the ancient Spartan scytale.",
-    usage: "params: column(default 2). Bidirectional encode/decode.",
+    what: "**Scytale (Skytale)**: an ancient Spartan military transposition cipher from the 5th–7th century BCE (described by Plutarch in *Life of Lysander*), made by wrapping a parchment strip helically around a baton of fixed diameter.",
+    principle: "Plaintext is written across a matrix of width `column` (representing the rod's circumference) and read out orthogonally, performing a periodic stride transposition $c_k = p_{(k \\bmod r)\\cdot m + \\lfloor k/r \\rfloor}$. Trailing incomplete slots are padded with `|`; only a matching rod diameter (`column`) aligns the letters back.",
+    usage: "Parameter `column` (rod circumference / column count, default `2`). Bidirectional `encode`/`decode`.",
     examples: [{ in: "HELLO", param: { column: 2 }, out: "HLOEL|", desc: "column=2: HLO first, EL after, with | as a trailing placeholder." }],
     formulas: [{ tex: "T = \\text{column}", caption: "The column width sets the transposition period." }],
     tips: ["column sets the rod's circumference.", "Shortfalls are padded with the placeholder |.", "One of the oldest transposition ciphers."],
@@ -340,9 +340,9 @@ export default {
     aka: ["方向键", "ArrowKey", "arrowKey", "方向键编码", "WASD编码", "箭头编码", "上下左右", "arrow key", "方向箭头", "WASD转箭头", "方向符号编码", "UDLR编码"]
   },
   americanMorse: {
-    what: "American Morse code — the 19th-century landline telegraph code.",
-    principle: "Early American Morse code uses three elements — dot, dash, and long dash (_) — differing from International Morse.",
-    usage: "No parameters (19th-century landline telegraph, includes long dash _). Bidirectional encode/decode.",
+    what: "**American (Railroad) Morse code**: the original 1844 telegraph code devised by Samuel Morse and Alfred Vail for the Baltimore–Washington landline, distinct from the later ITU International Morse standard.",
+    principle: "Besides dots (`.`) and standard dashes (`-`), American Morse introduces **long dashes (`_`, e.g., `L`, `0`)** and **intra-character internal spaces** (e.g., `C = .. .`, `O = . .`, `R = . ..`). These spacing ambiguities led Friedrich Gerke (1848) to revise the code into today's International Morse.",
+    usage: "No parameters. Bidirectional `encode`/`decode`; letters are separated by `/` to preserve internal spaces and long dashes `_`.",
     examples: [{ in: "HELLO", param: {}, out: ".... / . / _ / _ / . .", desc: "American Morse: H=...., E=., L=_, L=_, O=.. " }],
     formulas: [{ tex: "\\text{Morse}_{US}(c) \\in \\{\\cdot, -, \\_\\}^{+}", caption: "Contains three elements: dot, dash, and long dash." }],
     tips: ["Contains the long-dash _ element.", "Distinct from International Morse.", "Used on 19th-century American landline telegraph."],
@@ -358,18 +358,18 @@ export default {
     aka: ["中文电报摩尔斯", "CN Telegraph Morse", "中文电码摩尔斯", "中文电码", "汉字电报码", "中文商用电码", "Chinese telegraph code", "四位电码", "标准电码本", "汉字四码", "中文电报", "电码摩斯"]
   },
   tapCode: {
-    what: "Tap code — 5x5 Polybius-square row/column taps (the merge parameter chooses I/J merge or K→C merge).",
-    principle: "The 5x5 square merges one cell: by default I/J share a cell (including K), or K→C share a cell (including J), with letters represented by row/column tap counts.",
-    usage: "merge parameter: ij(default, I/J merged) | kc(K→C merged). Bidirectional encode/decode.",
+    what: "**Tap Code (Knock Code / Prison Cipher)**: a `5×5` Polybius wall-tapping code famously used by American POWs during the Vietnam War (introduced by Capt. Carlyle \"Smitty\" Harris in 1965) and earlier Russian political prisoners (depicted in Arthur Koestler's *Darkness at Noon*).",
+    principle: "Letters occupy a `5×5` grid (25 cells) and are sent as row taps $r \\in [1,5]$, a brief pause, and column taps $k \\in [1,5]$ (e.g., `H = (2,3) -> 23`). Historic POW usage merged `C`/`K` (`merge=kc`), while classical Polybius merges `I`/`J` (`merge=ij`).",
+    usage: "Parameter `merge`: `ij` (default, `I/J` merged) or `kc` (historic POW `K→C` merged). Bidirectional `encode`/`decode`.",
     examples: [{ in: "HELLO", param: { merge: "ij" }, out: "23 15 31 31 34", desc: "H=23, E=15, L=31, L=31, O=34 (I/J merged)." }],
     formulas: [{ tex: "E(c) = (r, k),\\ r,k \\in [1,5]", caption: "A letter's row/column coordinate in the 5x5 square." }],
     tips: ["I/J or K/C share one cell (depending on merge).", "Row and column are both 1-5.", "Originated from POW wall-tapping communication."],
     aka: ["敲击码", "TapCode", "Tap code", "监狱密码", "tapcode", "敲墙码", "敲击密码", "Knock code", "波利比奥斯敲击", "战俘密码", "Polybius tap", "5x5敲击码"]
   },
   semaphore: {
-    what: "Semaphore encoding — two flags in 8 directions represent letters.",
-    principle: "Each hand holds a flag, and combinations of 8 directions represent letters, described by two directions (e.g. Down+UpRight).",
-    usage: "No parameters (8-direction two-flag). Bidirectional encode/decode.",
+    what: "**Flag Semaphore**: a 19th-century maritime visual signaling system evolved from Claude Chappe's optical telegraph, where a signaler holds two handheld flags at 8 clock-like angles (`45°` increments).",
+    principle: "Combining two distinct positions from the 8 directions (`Down`, `DownLeft`, `Left`, `UpLeft`, `Up`, `UpRight`, `Right`, `DownRight`) yields $\\binom{8}{2} = 28$ signals for the 26 letters plus numerals/cancel controls. This codec uses receiver-front-view direction pairs (e.g., `Down+UpRight`) alongside the original dCode chart and visual symbol keyboard.",
+    usage: "No parameters. Bidirectional `encode`/`decode` using space-separated flag direction pairs.",
     examples: [{ in: "ABC", param: {}, out: "Down+UpRight Down+Right Down+DownRight", desc: "A=Down+UpRight, B=Down+Right, C=Down+DownRight." }],
     formulas: [{ tex: "E(c) = (d_1, d_2),\\ d_i \\in \\text{8 dir}", caption: "A combination of each flag's 8 directions." }],
     tips: ["8 directions: Up/Down/Left/Right and diagonals.", "Two-flag combinations represent letters.", "A traditional method of maritime communication."],
@@ -466,12 +466,19 @@ export default {
     aka: ["音符信息", "MusicInfo", "musicInfo", "音符全息信息", "音符频率查询", "音名频率", "note info", "音高信息", "MIDI音符信息", "音符属性", "乐理信息查询", "音符频率计算"]
   },
   fracmorse: {
-    what: "Fractionated Morse cipher — uses Morse length patterns for a keyed substitution.",
-    principle: "Uses Morse-code length patterns as elements, encrypting via a substitution defined by the key alphabet.",
-    usage: "params: key(26-letter alphabet, default ROUNDTABLECFGHIJKMPQSVWXYZ). Bidirectional encode/decode.",
-    examples: [{ in: "HELLO", param: { key: "ROUNDTABLECFGHIJKMPQSVWXYZ" }, out: "RAQUNBI", desc: "HELLO becomes RAQUNBI via fractionated-Morse substitution." }],
-    formulas: [{ tex: "E(c) = \\pi_{\\text{key}}(\\text{morse-pattern}(c))", caption: "Encrypts via the permutation π defined by the key." }],
-    tips: ["key is a 26-letter permutation.", "Default key: ROUNDTABLECFGHIJKMPQSVWXYZ.", "Combines Morse code with a fractionated substitution."],
+    what: "**Fractionated Morse cipher**: a 20th-century classical fractionation cipher (popularized in the American Cryptogram Association's *The Cryptogram*) that converts plaintext into a 3-symbol `{., -, x}` Morse stream and substitutes every **3-symbol trigram** via a 26-letter keyed alphabet.",
+    principle: "Encryption breaks single-letter boundaries in three steps (it does **not** permute by Morse length patterns):\n\n1. **Three-symbol Morse stream**: convert each character to International Morse (`.` and `-`), append a single `x` after each letter, and use `xx` between words.\n2. **Trigram fractionation**: pad the stream length to a multiple of `3` and split into 3-symbol trigrams. Because at most two `x`s ever appear consecutively, `xxx` never occurs, leaving exactly $3^3 - 1 = 26$ valid trigrams (`...`, `..-`, `..x`, …, `xx-`) in one-to-one bijection with `A`–`Z`.\n3. **Keyed substitution**: map each trigram to the corresponding letter of the 26-letter keyed alphabet (default `ROUNDTABLECFGHIJKMPQSVWXYZ`, or generated from a keyword).\n\nBecause trigrams straddle adjacent plaintext letter boundaries, monoalphabetic letter frequencies are diffused across multiple ciphertext characters.",
+    usage: "Parameter `key`: a 26-letter permutation or any keyword (auto-deduplicated and completed with remaining `A`–`Z`, default `ROUNDTABLECFGHIJKMPQSVWXYZ`). Bidirectional `encode`/`decode`.",
+    examples: [{ in: "HELLO", param: { key: "ROUNDTABLECFGHIJKMPQSVWXYZ" }, out: "RAQUNBI", desc: "HELLO → ....x.x.-..x.-..x---x → split into 3-symbol trigrams → RAQUNBI." }],
+    formulas: [
+      { tex: "|\\{\\cdot, -, \\mathrm{x}\\}^3 \\setminus \\{\\mathrm{xxx}\\}| = 3^3 - 1 = 26", caption: "Excluding xxx leaves exactly 26 trigrams matching the 26-letter alphabet." },
+      { tex: "C_j = K\\bigl[\\operatorname{idx}(t_j)\\bigr],\\qquad t_j \\in \\{\\cdot, -, \\mathrm{x}\\}^3 \\setminus \\{\\mathrm{xxx}\\}", caption: "Each 3-symbol Morse trigram t_j maps through the 26-letter keyed alphabet K." }
+    ],
+    tips: [
+      "Single `x` separates letters and `xx` separates words, so `xxx` never occurs and the remaining `26` trigrams map cleanly to `A`–`Z`.",
+      "Accepts either a full 26-letter permutation or a keyword (e.g., `ROUNDTABLE` expands to `ROUNDTABLECFGHIJKMPQSVWXYZ`).",
+      "Because trigrams cross letter boundaries, ciphertext length usually differs from plaintext length and repeated plaintext letters encrypt differently."
+    ],
     aka: ["分式摩尔斯", "Fractional Morse", "fracmorse", "分数摩斯", "分式摩尔斯密码", "Fractionated Morse", "分组摩尔斯", "分数摩尔斯", "fractionated morse cipher", "摩斯置换密码", "分式摩斯码", "摩尔斯分数密码"]
   }
 };

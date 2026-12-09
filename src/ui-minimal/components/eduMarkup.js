@@ -59,6 +59,10 @@ export function renderInlineRich(value, depth = 0) {
       const marker = /^`+/.exec(source.slice(i))[0], end = source.indexOf(marker, i + marker.length);
       if (end >= 0) { flush(); result.append(node('code', source.slice(i + marker.length, end))); i = end + marker.length; continue; }
     }
+    if (ch === '<') {
+      const codeTag = /^<code(?:\s+class="edu-code")?>([^<]*)<\/code>/i.exec(source.slice(i));
+      if (codeTag) { flush(); result.append(node('code', codeTag[1])); i += codeTag[0].length; continue; }
+    }
     if (ch === '$') {
       const marker = source.startsWith('$$', i) ? '$$' : '$', end = unescapedIndex(source, marker, i + marker.length);
       if (end > i + marker.length && !source.slice(i, end).includes('\n')) {
@@ -145,7 +149,7 @@ export function renderMarkdownBlocks(host, value) {
 function loadMathMLRenderer() {
   if (globalThis.katex?.renderToString) return Promise.resolve(globalThis.katex);
   if (!katexPromise) katexPromise = new Promise((resolve, reject) => {
-    const script = node('script'); script.src = new URL('../../../../public/vendor/katex/katex.min.js', import.meta.url).href; script.async = true;
+    const script = node('script'); script.src = new URL('../../../public/vendor/katex/katex.min.js', import.meta.url).href; script.async = true;
     script.dataset.nativeMathml = 'true';
     script.onload = () => globalThis.katex?.renderToString ? resolve(globalThis.katex) : reject(new Error('Math renderer unavailable'));
     script.onerror = () => reject(new Error('Local math renderer could not be loaded'));

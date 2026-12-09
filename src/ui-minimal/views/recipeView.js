@@ -95,6 +95,34 @@ export async function renderRecipeView(host, query) {
 
   let stepCursor = -1;
   let lastFiles = [];
+  let pausedState = null;
+  let nodeSeq = 0;
+
+  const ensureNodeIds = () => {
+    const used = new Set();
+    for (const n of state.nodes) {
+      if (!n.id || used.has(n.id)) {
+        let candidate = `n_${++nodeSeq}`;
+        while (used.has(candidate)) candidate = `n_${++nodeSeq}`;
+        n.id = candidate;
+      }
+      used.add(n.id);
+    }
+  };
+  ensureNodeIds();
+
+  const buildLinearGraph = (nodesSlice) => {
+    ensureNodeIds();
+    const list = nodesSlice.map((n) => ({
+      ...n,
+      params: { ...(n.params || {}) },
+    }));
+    const edges = [];
+    for (let i = 0; i < list.length - 1; i++) {
+      edges.push({ from: list[i].id, to: list[i + 1].id });
+    }
+    return { nodes: list, edges };
+  };
 
   const renderFlowMode = () => {
     const inTa = el("textarea", {
@@ -134,7 +162,7 @@ export async function renderRecipeView(host, query) {
     fillOpSel("");
     opSearch.addEventListener("input", () => fillOpSel(opSearch.value));
 
-    const ctrlTypes = recipeMod.CONTROL_TYPES || ["register", "label", "jump", "condJump", "fork", "merge", "subsection"];
+    const ctrlTypes = recipeMod.CONTROL_TYPES || ["register", "conditionalJump", "label", "jump", "return", "fork", "merge", "subsection"];
     const ctrlLabels = recipeMod.CONTROL_LABELS || {};
     const ctrlSel = el("select", null,
       ...ctrlTypes.map((ct) => el("option", { value: ct }, `${ctrlLabels[ct] || ct} (${ct})`)),
@@ -145,12 +173,14 @@ export async function renderRecipeView(host, query) {
       if (!op || op.referenceOnly) return;
       const spec = engine.getOpViewSpec(op);
       state.nodes.push({
+        id: `n_${++nodeSeq}`,
         opId: op.id,
         dir: spec.directions.some((d) => d.direction === "decode") ? "decode" : spec.defaultDir,
         params: { ...spec.defaultParams },
         disabled: false,
         breakpoint: false,
       });
+      pausedState = null;
       pushHist();
       renderSteps();
       if (state.autoRunMode === "auto") runAll();
@@ -159,36 +189,59 @@ export async function renderRecipeView(host, query) {
     appState.recipeQuickAdd = addOpStep;
     appState.navRefresh();
 
+    // Drag-and-drop op from sidebar / search onto stepsHost
+    stepsHost.addEventListener("dragover", (e) => { e.preventDefault(); });
+    stepsHost.addEventListener("drop", (e) => {
+      const droppedOp = e.dataTransfer?.getData("text/ebctf-op");
+      if (droppedOp && engine.getOp(droppedOp)) {
+        e.preventDefault();
+        addOpStep(droppedOp);
+      }
+    });
+
+    const defaultParamsForControl = (ct) => {
+      if (ct === "fork") return { splitMode: "line", splitter: "\\n", mergeDelimiter: "\\n", removeEmpty: false, ignoreErrors: false };
+      if (ct === "merge") return { join: "\\n" };
+      if (ct === "label") return { name: "L1" };
+      if (ct === "jump") return { label: "L1" };
+      if (ct === "conditionalJump") return { label: "L1", matchType: "contains", pattern: "", invert: false };
+      if (ct === "register") return { regex: "(.*)", flags: "" };
+      if (ct === "subsection") return { title: "Section" };
+      return {};
+    };
+
     const addControlStep = () => {
       const ct = ctrlSel.value;
-      const defaultP = ct === "fork"
-        ? { splitDelim: "\n", mergeDelim: "\n" }
-        : ct === "jump" || ct === "condJump" || ct === "label"
-          ? { label: "L1", maxJumps: 10, pattern: "" }
-          : ct === "register"
-            ? { pattern: "(.*)", index: 0 }
-            : { pattern: "(.*)" };
-      state.nodes.push({ kind: "control", control: ct, params: defaultP, disabled: false, breakpoint: false });
+      state.nodes.push({
+        id: `n_${++nodeSeq}`,
+        kind: "control",
+        control: ct,
+        params: defaultParamsForControl(ct),
+        disabled: false,
+        breakpoint: false,
+      });
+      pausedState = null;
       pushHist();
       renderSteps();
     };
 
     const renderSteps = () => {
+      ensureNodeIds();
       stepsHost.replaceChildren();
       if (!state.nodes.length) {
-        stepsHost.append(el("p", null, L("配方暂无步骤。可在上方添加算子/控制流节点、选择预设模板，或在左侧菜单点击「+」。", "No steps yet. Add an op/control node, pick a preset, or click '+' in sidebar.")));
+        stepsHost.append(el("p", null, L("配方暂无步骤。可在上方添加算子/控制流节点、选择预设模板，或在左侧菜单点击「+」/ 拖入算法。", "No steps yet. Add an op/control node, pick a preset, click '+' or drag from sidebar.")));
         return;
       }
       state.nodes.forEach((n, idx) => {
         const isCtrl = n.kind === "control";
         const op = !isCtrl ? engine.getOp(n.opId) : null;
-        const spec = op ? engine.getOpViewSpec(op) : null;
+        const spec = op ? engine.getOpViewSpec(op, n.params) : null;
         const title = isCtrl
           ? `[Control] ${ctrlLabels[n.control] || n.control}`
           : `${op ? engine.opName(op) : n.opId} (${n.opId})`;
 
         const box = el("fieldset", {
-          style: idx === stepCursor ? { borderWidth: "2px" } : null,
+          style: idx === stepCursor || (pausedState && pausedState.resumeAt === idx) ? { borderWidth: "2px" } : null,
         },
           el("legend", null, `#${idx + 1} ${title}${n.disabled ? " [OFF]" : ""}${n.breakpoint ? " [BP]" : ""}`),
         );
@@ -212,25 +265,52 @@ export async function renderRecipeView(host, query) {
           ),
           el("button", { type: "button", disabled: idx === 0, onclick: () => { const t = state.nodes[idx - 1]; state.nodes[idx - 1] = n; state.nodes[idx] = t; pushHist(); renderSteps(); } }, "↑"),
           el("button", { type: "button", disabled: idx === state.nodes.length - 1, onclick: () => { const t = state.nodes[idx + 1]; state.nodes[idx + 1] = n; state.nodes[idx] = t; pushHist(); renderSteps(); } }, "↓"),
-          el("button", { type: "button", onclick: () => { state.nodes.splice(idx, 1); pushHist(); renderSteps(); } }, L("删除", "Remove")),
+          el("button", { type: "button", onclick: () => { state.nodes.splice(idx, 1); pausedState = null; pushHist(); renderSteps(); } }, L("删除", "Remove")),
         );
         box.append(bar);
 
-        // Quick inline params
+        // Complete inline params for all visible parameters
         const pRow = el("div", { class: "min-row" });
-        const paramKeys = isCtrl ? Object.keys(n.params || {}) : (spec?.params || []).filter((p) => !p.uiHidden && !p.hiddenByIoView).slice(0, 6).map((p) => p.key);
+        const paramKeys = isCtrl
+          ? Object.keys(n.params || {})
+          : (spec?.params || []).filter((p) => !p.uiHidden && !p.hiddenByIoView).map((p) => p.key);
         for (const pk of paramKeys) {
           const pMeta = !isCtrl ? (spec?.params || []).find((p) => p.key === pk) : null;
-          const inp = pMeta?.options
-            ? el("select", {
-                onchange: (e) => { n.params[pk] = e.target.value; pushHist(); },
-              }, ...pMeta.options.map((o) => el("option", { value: String(o.value), selected: String(n.params[pk]) === String(o.value) }, o.label)))
-            : el("input", {
-                type: pMeta?.sensitive ? "password" : "text",
-                value: String(n.params?.[pk] ?? ""),
-                placeholder: pk,
-                onchange: (e) => { n.params[pk] = e.target.value; pushHist(); },
-              });
+          let inp;
+          if (pMeta?.type === "bool" || pMeta?.type === "checkbox" || (isCtrl && typeof n.params?.[pk] === "boolean")) {
+            inp = el("input", {
+              type: "checkbox",
+              checked: Boolean(n.params?.[pk]),
+              onchange: (e) => { n.params[pk] = e.target.checked; pushHist(); },
+            });
+          } else if (pMeta?.options) {
+            inp = el("select", {
+              onchange: (e) => {
+                const match = pMeta.options.find((o) => String(o.value) === e.target.value);
+                n.params[pk] = match ? match.value : e.target.value;
+                pushHist();
+                renderSteps();
+              },
+            }, ...pMeta.options.map((o) => el("option", { value: String(o.value), selected: String(n.params?.[pk]) === String(o.value) }, o.label)));
+          } else if (isCtrl && pk === "splitMode") {
+            inp = el("select", {
+              onchange: (e) => { n.params[pk] = e.target.value; pushHist(); },
+            }, ...["line", "literal", "regex"].map((m) => el("option", { value: m, selected: n.params?.[pk] === m }, m)));
+          } else if (isCtrl && pk === "matchType") {
+            inp = el("select", {
+              onchange: (e) => { n.params[pk] = e.target.value; pushHist(); },
+            }, ...["contains", "regex", "equals", "notEquals", "startsWith", "endsWith", "always"].map((m) => el("option", { value: m, selected: n.params?.[pk] === m }, m)));
+          } else {
+            inp = el("input", {
+              type: pMeta?.sensitive ? "password" : (pMeta?.type === "number" ? "number" : "text"),
+              value: String(n.params?.[pk] ?? ""),
+              placeholder: pk,
+              onchange: (e) => {
+                n.params[pk] = pMeta?.type === "number" && e.target.value !== "" ? Number(e.target.value) : e.target.value;
+                pushHist();
+              },
+            });
+          }
           pRow.append(el("label", null, `${pMeta?.resolvedLabel || pk}: `, inp));
         }
         if (paramKeys.length) box.append(pRow);
@@ -238,57 +318,109 @@ export async function renderRecipeView(host, query) {
       });
     };
 
-    async function runAll(stopAtIndex = null) {
+    const continueBtn = el("button", {
+      type: "button",
+      hidden: true,
+      onclick: () => runAll(null, { resume: true }),
+    }, L("▶ 从断点继续", "▶ Continue"));
+
+    async function runAll(stopAtIndex = null, { resume = false } = {}) {
       statusOut.textContent = L("正在执行配方链...", "Running recipe...");
-      traceHost.replaceChildren();
-      filesHost.replaceChildren();
+      if (!resume) {
+        traceHost.replaceChildren();
+        filesHost.replaceChildren();
+        pausedState = null;
+      }
+      continueBtn.hidden = true;
       try {
-        // Ensure all ops loaded first
         for (const n of state.nodes) {
           if (n.kind !== "control" && n.opId) await engine.ensureOp(n.opId);
         }
-        const hasControl = state.nodes.some((n) => n.kind === "control");
-        const activeNodes = stopAtIndex != null ? state.nodes.slice(0, stopAtIndex + 1) : state.nodes;
-        if (hasControl) {
-          const res = await recipeMod.executeRecipeSteps(activeNodes, state.file || state.input, { rawBytes: state.file });
-          const finalOut = typeof res === "string" ? res : (res?.output ?? res?.finalOutput ?? res?.text ?? JSON.stringify(res, null, 2));
-          outTa.value = String(finalOut);
-          statusOut.textContent = L("控制流配方执行完成 ✓", "Control-flow recipe done ✓");
-        } else {
-          // Stop at first enabled breakpoint when stepping
-          const res = await engine.runRecipeSteps(
-            activeNodes.map((n) => ({ opId: n.opId, dir: n.dir, params: n.params, enabled: !n.disabled })),
-            state.input,
-            { rawBytes: state.file, fileName: state.fileMeta?.name || "" },
-          );
-          outTa.value = res.finalOutput || "";
-          lastFiles = res.finalFiles || [];
-          statusOut.textContent = res.ok
-            ? L(`完成 · ${res.steps.length} 步`, `OK · ${res.steps.length} step(s)`)
-            : L(`第 ${res.failedAt + 1} 步失败：${res.error}`, `Failed at step ${res.failedAt + 1}: ${res.error}`);
+        const activeSlice = stopAtIndex != null ? state.nodes.slice(0, stopAtIndex + 1) : state.nodes;
+        const graph = buildLinearGraph(activeSlice);
+        const startAt = resume && pausedState ? pausedState.resumeAt : 0;
+        let resumedOnce = false;
 
-          traceHost.replaceChildren(
-            el("table", null,
-              el("thead", null, el("tr", null, el("th", null, "#"), el("th", null, L("步骤", "Step")), el("th", null, L("耗时", "Time")), el("th", null, L("中间输出", "Output")))),
-              el("tbody", null,
-                ...res.steps.map((s) => el("tr", null,
-                  el("td", null, String(s.index + 1)),
-                  el("td", null, `${s.name || s.opId} (${s.dir || ""})${s.skipped ? " [SKIP]" : ""}`),
-                  el("td", null, s.elapsedMs != null ? `${s.elapsedMs} ms` : "-"),
-                  el("td", null, el("code", null, String(s.error || s.output || "").slice(0, 240))),
-                )),
-              ),
-            ),
-          );
-          if (lastFiles.length) {
-            for (const f of lastFiles) {
-              filesHost.append(
-                el("div", { class: "min-row" },
-                  el("code", null, `${f.name} (${formatBytes(f.size)})`),
-                  el("button", { type: "button", onclick: () => downloadBytes(f.bytes, f.name, f.mime) }, L("下载产物", "Download")),
-                ),
-              );
+        // Unified canonical graph execution via executeRecipeSteps ({ nodes, edges }) + breakpoints
+        const res = await recipeMod.executeRecipeSteps(graph, state.file || state.input, {
+          startAt,
+          endAt: graph.nodes.length - 1,
+          ...(resume && pausedState ? {
+            seedOutputs: pausedState.outputs,
+            registers: pausedState.registers,
+            seedFlow: pausedState.flow,
+          } : {}),
+          shouldBreakBefore: (pos, node) => {
+            if (stopAtIndex != null) return false;
+            if (resume && !resumedOnce && pos === startAt) {
+              resumedOnce = true;
+              return false;
             }
+            return Boolean(node?.breakpoint);
+          },
+        });
+
+        const term = res.terminal;
+        const finalOut = typeof term === "string"
+          ? term
+          : (term && typeof term === "object" && typeof term.text === "string"
+              ? term.text
+              : (term == null ? "" : JSON.stringify(term, null, 2)));
+        outTa.value = finalOut;
+
+        // Extract downloadable binary artifacts from terminal result
+        lastFiles = [];
+        if (term && typeof term === "object" && Array.isArray(term.files)) {
+          lastFiles = term.files.filter((f) => f && f.bytes);
+        }
+
+        if (res.reason === "breakpoint" && res.resumeAt != null && res.resumeAt >= 0) {
+          pausedState = {
+            resumeAt: res.resumeAt,
+            outputs: res.outputs,
+            registers: res.registers || [],
+            flow: res.flow ?? null,
+          };
+          continueBtn.hidden = false;
+          statusOut.textContent = L(
+            `命中断点：已停在第 ${res.resumeAt + 1} 步之前（已执行 ${res.steps.length} 步）`,
+            `Paused at breakpoint before step #${res.resumeAt + 1} (${res.steps.length} executed)`,
+          );
+          renderSteps();
+        } else if (res.ok) {
+          pausedState = null;
+          statusOut.textContent = L(`完成 · 共执行 ${res.steps.length} 步 (${res.elapsedMs} ms)`, `OK · ${res.steps.length} step(s) (${res.elapsedMs} ms)`);
+        } else {
+          pausedState = null;
+          statusOut.textContent = L(
+            `第 ${(res.errorIndex ?? 0) + 1} 步失败 [${res.reason}]：${res.error || ""}`,
+            `Failed at step ${(res.errorIndex ?? 0) + 1} [${res.reason}]: ${res.error || ""}`,
+          );
+        }
+
+        traceHost.replaceChildren(
+          el("table", null,
+            el("thead", null, el("tr", null, el("th", null, "#"), el("th", null, L("节点 / 步骤", "Node / Step")), el("th", null, L("耗时", "Time")), el("th", null, L("中间输出", "Output")))),
+            el("tbody", null,
+              ...(res.steps || []).map((s, i) => el("tr", null,
+                el("td", null, String(i + 1)),
+                el("td", null, `${s.name || s.opId || s.control || s.nodeId}${s.dir ? ` (${s.dir})` : ""}${s.skipped ? " [SKIP]" : ""}`),
+                el("td", null, s.elapsedMs != null ? `${s.elapsedMs} ms` : "-"),
+                el("td", null, el("code", null, String(s.error || s.text || s.output || "").slice(0, 240))),
+              )),
+            ),
+          ),
+        );
+        filesHost.replaceChildren();
+        if (lastFiles.length) {
+          for (const f of lastFiles) {
+            const bytes = f.bytes instanceof Uint8Array ? f.bytes : new Uint8Array(f.bytes);
+            filesHost.append(
+              el("div", { class: "min-row" },
+                el("code", null, `${f.name} (${formatBytes(bytes.length)})`),
+                el("button", { type: "button", onclick: () => downloadBytes(bytes, f.name, f.mime || "application/octet-stream") }, L("下载产物", "Download")),
+              ),
+            );
           }
         }
       } catch (e) {
@@ -441,6 +573,7 @@ export async function renderRecipeView(host, query) {
           outTa,
           el("div", { class: "min-row" },
             el("button", { type: "button", onclick: () => runAll() }, L("▶ 运行全部步骤 (Bake)", "▶ Bake All")),
+            continueBtn,
             el("button", {
               type: "button",
               onclick: () => {

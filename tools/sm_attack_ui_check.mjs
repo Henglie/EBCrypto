@@ -24,7 +24,7 @@ const fixtures = {
   sm4CtrReuse: { fields: { ct1: "01000302", ct2: "00010203" }, params: { known: "61626364" }, expected: "Hex: 60636265", file: true },
   zucNonceReuse: { fields: { ct1: "01000302", ct2: "00010203" }, params: { known: "61626364" }, expected: "Hex: 60636265", file: true },
   sm4CbcBitflip: { input: "00".repeat(16) + "681edf34d206965e86b3e94f536e4246", params: { known: "01", desired: "00" }, expected: "01" + "00".repeat(15) + "681edf34d206965e86b3e94f536e4246", file: true },
-  sm4EcbCodebook: { input: "681edf34d206965e86b3e94f536e4246", params: { pairs: "0123456789abcdeffedcba9876543210|681edf34d206965e86b3e94f536e4246" }, expected: "0: 0123456789abcdeffedcba9876543210", file: true },
+  sm4EcbCodebook: { fields: { ciphertext: "681edf34d206965e86b3e94f536e4246", pairs: "0123456789abcdeffedcba9876543210|681edf34d206965e86b3e94f536e4246" }, params: {}, expected: "0: 0123456789abcdeffedcba9876543210", file: true },
   sm4GcmForgery: { input: edu.sm4GcmForgery.examples[0].in, params: { newCt: "db35523d5dab1036c50e037da11234e7ee" }, expected: "5ba2ff5ecca5a2b463e2914d481b4cda" },
 };
 try {

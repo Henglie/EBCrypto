@@ -2,11 +2,15 @@
  * WorkbenchTab.ets — Native ArkUI Tab 2: Full Operation Workbench.
  *
  * Features:
- * - Single-source operation execution across representative ops + classify-only blocked ops
- * - DirectionSwitch (encode / decode / run) + dynamic typed ParamRow editor synced with JSON
- * - Native ArkUI PasteButton security component (API 12+ safe clipboard boundary)
- * - CoreFileKit DocumentViewPicker binary file input (<= 16 MiB)
+ * - Single-source operation execution across all 830+ synced pure-JS ops + gated ops
+ * - Native bilingual Edu Sheet (Overview / Principle / Usage / Security Boundary / Example)
+ * - Instant searchable op switcher + DirectionSwitch + dynamic typed ParamRow editor
+ * - Input & output live character/UTF-8 byte counters + Swap Output -> Input
+ * - Native ArkUI PasteButton security component + TextArea.onPaste (API 12+ safe boundary,
+ *   zero restricted background pasteboard.getData() calls)
+ * - CoreFileKit DocumentViewPicker binary file import/export (<= 16 MiB)
  * - Native ArkUI Canvas QrMatrixView rendering when qrGen returns a QR matrix
+ * - Responsive dual-pane layout on Expanded widths (tablet / 2-in-1 / unfolded)
  * - Explicit UNSUPPORTED, ERROR, and CANCELLED state cards (never empty success)
  */
 
@@ -33,15 +37,145 @@ import {
   PlatformServicesBundle,
 } from '../contracts/PlatformServices';
 import { DirectionSwitch } from '../components/DirectionSwitch';
+import { EduSheetModal } from '../components/EduSheetModal';
 import { EmptyState } from '../components/EmptyState';
 import { ParamFieldModel, ParamRow } from '../components/ParamRow';
 import { QrMatrixView } from '../components/QrMatrixView';
+
+const BASE64_ALPHABET: string = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+export function encodeUtf8Bytes(text: string): Uint8Array {
+  const out: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    let code: number = text.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+      const lo: number = text.charCodeAt(i + 1);
+      if (lo >= 0xdc00 && lo <= 0xdfff) {
+        code = ((code - 0xd800) << 10) + (lo - 0xdc00) + 0x10000;
+        i += 1;
+      }
+    }
+    if (code <= 0x7f) {
+      out.push(code);
+    } else if (code <= 0x7ff) {
+      out.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
+    } else if (code <= 0xffff) {
+      out.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
+    } else {
+      out.push(
+        0xf0 | (code >> 18),
+        0x80 | ((code >> 12) & 0x3f),
+        0x80 | ((code >> 6) & 0x3f),
+        0x80 | (code & 0x3f)
+      );
+    }
+  }
+  return new Uint8Array(out);
+}
+
+export function decodeBase64Bytes(raw: string): Uint8Array | null {
+  const compact: string = raw.replace(/[\t\n\f\r ]+/g, '');
+  if (compact.length === 0) {
+    return new Uint8Array(0);
+  }
+  if (compact.length % 4 === 1) {
+    return null;
+  }
+  const normalized: string = compact.replace(/-/g, '+').replace(/_/g, '/');
+  const padMatch = normalized.match(/=+$/);
+  const padLen: number = padMatch ? padMatch[0].length : 0;
+  if (padLen > 2) {
+    return null;
+  }
+  const clean: string = padLen > 0 ? normalized.substring(0, normalized.length - padLen) : normalized;
+  if (clean.includes('=')) {
+    return null;
+  }
+  const out: number[] = [];
+  let bits: number = 0;
+  let bitLen: number = 0;
+  for (let i = 0; i < clean.length; i++) {
+    const idx: number = BASE64_ALPHABET.indexOf(clean.charAt(i));
+    if (idx < 0) {
+      return null;
+    }
+    bits = (bits << 6) | idx;
+    bitLen += 6;
+    if (bitLen >= 8) {
+      bitLen -= 8;
+      out.push((bits >> bitLen) & 0xff);
+    }
+  }
+  return new Uint8Array(out);
+}
+
+export function decodeHexBytes(raw: string): Uint8Array | null {
+  const compact: string = raw.replace(/\s+/g, '');
+  if (compact.length === 0 || compact.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(compact)) {
+    return null;
+  }
+  const out: Uint8Array = new Uint8Array(compact.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(compact.substring(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+export function isBinaryArtifactMime(mime: string): boolean {
+  const lower: string = mime.trim().toLowerCase();
+  if (lower.length === 0) {
+    return false;
+  }
+  return !lower.startsWith('text/') && lower !== 'application/json';
+}
+
+export function encodeArtifactPayloadBytes(
+  outputText: string,
+  artifactMime: string,
+  expectedByteLength: number
+): Uint8Array | null {
+  if (isBinaryArtifactMime(artifactMime)) {
+    const compact: string = outputText.replace(/\s+/g, '');
+    if (
+      artifactMime.trim().toLowerCase() === 'application/octet-stream' &&
+      expectedByteLength > 0 &&
+      compact.length === expectedByteLength * 2 &&
+      /^[0-9a-fA-F]+$/.test(compact)
+    ) {
+      const hexBytes: Uint8Array | null = decodeHexBytes(compact);
+      if (hexBytes !== null) {
+        return hexBytes;
+      }
+    }
+    return decodeBase64Bytes(outputText);
+  }
+  return encodeUtf8Bytes(outputText);
+}
+
+function countUtf8Bytes(text: string): number {
+  let bytes: number = 0;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code <= 0x7f) {
+      bytes += 1;
+    } else if (code <= 0x7ff) {
+      bytes += 2;
+    } else if (code >= 0xd800 && code <= 0xdbff) {
+      bytes += 4;
+      i += 1;
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
+}
 
 @Component
 export struct WorkbenchTab {
   host: NativeSharedCoreHost = getActiveAlgorithmHost();
   services: PlatformServicesBundle = getActivePlatformServices();
   @Prop isDark: boolean = false;
+  @Prop breakpoint: string = 'compact';
   @Prop selectedOpId: string = 'base64';
   @Prop externalDirection: DirectionKind = 'encode';
   @Prop externalInput: string = 'foobar';
@@ -60,6 +194,8 @@ export struct WorkbenchTab {
   @State executionStatus: ExecutionStatus = ExecutionStatus.IDLE;
   @State lastResult: TaskResult | null = null;
   @State feedbackNote: string = '';
+  @State switcherQuery: string = '';
+  @State eduSheetOpen: boolean = false;
 
   private taskCounter: number = 0;
 
@@ -85,6 +221,54 @@ export struct WorkbenchTab {
     this.executionStatus = ExecutionStatus.IDLE;
     this.lastResult = null;
     this.feedbackNote = '';
+  }
+
+  private getQuickSwitcherOps(): AlgorithmDescriptor[] {
+    const all = this.host.listDescriptors(true);
+    const q = this.switcherQuery.trim().toLowerCase();
+    const out: AlgorithmDescriptor[] = [];
+    const current = this.getCurrentDescriptor();
+    if (q.length === 0) {
+      if (current !== null) {
+        out.push(current);
+      }
+      for (let i = 0; i < all.length && out.length < 24; i++) {
+        const d = all[i];
+        if (current !== null && d.opId === current.opId) {
+          continue;
+        }
+        if (this.favorites.includes(d.opId) || (current !== null && d.category === current.category)) {
+          out.push(d);
+        }
+      }
+      for (let i = 0; i < all.length && out.length < 24; i++) {
+        const d = all[i];
+        let exists = false;
+        for (let j = 0; j < out.length; j++) {
+          if (out[j].opId === d.opId) {
+            exists = true;
+            break;
+          }
+        }
+        if (!exists) {
+          out.push(d);
+        }
+      }
+      return out;
+    }
+
+    for (let i = 0; i < all.length && out.length < 32; i++) {
+      const d = all[i];
+      if (
+        d.opId.toLowerCase().includes(q) ||
+        d.nameZh.toLowerCase().includes(q) ||
+        d.nameEn.toLowerCase().includes(q) ||
+        d.category.toLowerCase().includes(q)
+      ) {
+        out.push(d);
+      }
+    }
+    return out;
   }
 
   private rebuildParamFields(desc: AlgorithmDescriptor, rawJson: string): void {
@@ -229,6 +413,19 @@ export struct WorkbenchTab {
     this.onOpExecuted(this.selectedOpId);
   }
 
+  private swapOutputToInput(): void {
+    if (this.lastResult === null || this.lastResult.outputText.length === 0) {
+      this.feedbackNote = 'No output available to swap into input.';
+      return;
+    }
+    this.inputText = this.lastResult.outputText;
+    const desc = this.getCurrentDescriptor();
+    if (desc !== null && desc.directions.includes('encode') && desc.directions.includes('decode')) {
+      this.currentDirection = this.currentDirection === 'encode' ? 'decode' : 'encode';
+    }
+    this.feedbackNote = 'Moved output into input buffer for roundtrip verification.';
+  }
+
   private async handleCopyOutput(): Promise<void> {
     if (this.lastResult === null || this.lastResult.outputText.length === 0) {
       this.feedbackNote = 'No output text available to copy.';
@@ -238,6 +435,15 @@ export struct WorkbenchTab {
     this.feedbackNote = res.message;
   }
 
+  private async handleTextAreaPaste(pastedText: string): Promise<void> {
+    const check: ClipboardReadResult = await this.services.clipboard.readClipboard(pastedText);
+    if (check.ok) {
+      this.feedbackNote = `Accepted ${check.text.length} pasted chars via native TextArea paste boundary.`;
+    } else {
+      this.feedbackNote = check.message;
+    }
+  }
+
   private async handlePasteButtonEvent(result: PasteButtonOnClickResult): Promise<void> {
     if (result !== PasteButtonOnClickResult.SUCCESS) {
       this.feedbackNote = 'PasteButton temporary authorization was declined by system security policy.';
@@ -245,8 +451,8 @@ export struct WorkbenchTab {
     }
     const check: ClipboardReadResult = await this.services.clipboard.readClipboard();
     this.feedbackNote =
-      'PasteButton gesture verified (API 12+ safe boundary; no background pasteboard.getData()). ' +
-      `Contract status: ${check.code}.`;
+      'PasteButton API 12+ authorization verified (zero restricted background reads). ' +
+      `Use Input field paste menu or PasteButton gesture; contract=${check.code}.`;
   }
 
   private async handlePickBinaryFile(): Promise<void> {
@@ -270,12 +476,19 @@ export struct WorkbenchTab {
       this.feedbackNote = 'No output artifact to save.';
       return;
     }
-    const text = this.lastResult.outputText;
-    const outBytes = new Uint8Array(text.length);
-    for (let i = 0; i < text.length; i++) {
-      outBytes[i] = text.charCodeAt(i) & 0xff;
+    const hasArtifact: boolean = this.lastResult.artifacts.length > 0;
+    const artifactMime: string = hasArtifact ? this.lastResult.artifacts[0].mime : '';
+    const expectedLen: number = hasArtifact ? this.lastResult.artifacts[0].byteLength : 0;
+    const outBytes: Uint8Array | null = encodeArtifactPayloadBytes(
+      this.lastResult.outputText,
+      artifactMime,
+      expectedLen
+    );
+    if (outBytes === null) {
+      this.feedbackNote = 'Failed to decode binary artifact payload before saving.';
+      return;
     }
-    const name = this.lastResult.artifacts.length > 0
+    const name: string = hasArtifact
       ? this.lastResult.artifacts[0].name
       : `${this.selectedOpId}_output.txt`;
     const saveRes: FileWriteResult = await this.services.files.saveBinaryFile(name, outBytes);
@@ -316,6 +529,235 @@ export struct WorkbenchTab {
       return '#B26A00';
     }
     return '#C62828';
+  }
+
+  @Builder
+  private buildInputAndParamsPane(desc: AlgorithmDescriptor) {
+    Column({ space: 10 }) {
+      Row({ space: 8 }) {
+        Column({ space: 2 }) {
+          Text(desc.nameZh.length > 0 && desc.nameZh !== desc.opId ? `${desc.nameZh} · ${desc.opId}` : desc.opId)
+            .fontSize(16)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(this.mainText())
+          Text(
+            `${desc.sourceModule} · ${desc.capabilityTier} · ` +
+            `${desc.sourceSha256.length > 0 ? desc.sourceSha256.substring(0, 10) : 'gated'}`
+          )
+            .fontSize(11)
+            .fontColor(this.mutedText())
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+
+        Button('算法说明 / Info')
+          .fontSize(11)
+          .height(30)
+          .backgroundColor(this.isDark ? '#1E3A5F' : '#EFF6FF')
+          .fontColor(this.isDark ? '#93C5FD' : '#1D4ED8')
+          .border({ width: 1, color: this.isDark ? '#2563EB' : '#BFDBFE', radius: 8 })
+          .onClick(() => {
+            this.eduSheetOpen = true;
+          })
+
+        Button(this.favorites.includes(this.selectedOpId) ? '★ Fav' : '☆ Fav')
+          .fontSize(11)
+          .height(30)
+          .backgroundColor(this.favorites.includes(this.selectedOpId) ? '#FEF3C7' : this.bgSubtle())
+          .fontColor(this.favorites.includes(this.selectedOpId) ? '#B45309' : this.mainText())
+          .border({ width: 1, color: this.borderHex(), radius: 8 })
+          .onClick(() => {
+            this.onToggleFavorite(this.selectedOpId);
+          })
+      }
+      .width('100%')
+
+      if (desc.descZh.length > 0 || desc.descEn.length > 0) {
+        Text(desc.descZh.length > 0 ? desc.descZh : desc.descEn)
+          .fontSize(11)
+          .fontColor(this.mutedText())
+      }
+
+      if (desc.adaptationHint.length > 0) {
+        Text(`Runtime Contract: ${desc.adaptationHint}`)
+          .fontSize(10)
+          .fontColor(this.mutedText())
+      }
+
+      DirectionSwitch({
+        selected: this.currentDirection,
+        available: desc.directions,
+        isDark: this.isDark,
+        onSelect: (dir: DirectionKind) => {
+          this.currentDirection = dir;
+        },
+      })
+
+      Row({ space: 8 }) {
+        Text('Input')
+          .fontSize(12)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(this.mainText())
+          .layoutWeight(1)
+        Text(`${this.inputText.length} chars · ${countUtf8Bytes(this.inputText)} bytes`)
+          .fontSize(10)
+          .fontColor(this.mutedText())
+      }
+      .width('100%')
+
+      TextArea({ placeholder: 'Enter text input or pick binary file (<= 16 MiB)...', text: this.inputText })
+        .width('100%')
+        .height(92)
+        .fontSize(13)
+        .fontColor(this.mainText())
+        .backgroundColor(this.bgSubtle())
+        .borderRadius(8)
+        .border({ width: 1, color: this.borderHex() })
+        .onChange((val: string) => {
+          this.inputText = val;
+        })
+        .onPaste((value: string) => {
+          this.handleTextAreaPaste(value);
+        })
+
+      // API 12+ PasteButton Security Component & File Picker Row
+      Row({ space: 8 }) {
+        PasteButton({
+          icon: PasteIconStyle.LINES,
+          text: PasteDescription.PASTE,
+          buttonType: ButtonType.Capsule,
+        })
+          .height(32)
+          .onClick((_event: ClickEvent, result: PasteButtonOnClickResult) => {
+            this.handlePasteButtonEvent(result);
+          })
+
+        Button('Pick File (<=16M)')
+          .fontSize(11)
+          .height(32)
+          .backgroundColor(this.bgSubtle())
+          .fontColor(this.mainText())
+          .border({ width: 1, color: this.borderHex(), radius: 8 })
+          .onClick(() => {
+            this.handlePickBinaryFile();
+          })
+
+        Button('Clear')
+          .fontSize(11)
+          .height(32)
+          .backgroundColor(this.bgSubtle())
+          .fontColor(this.mutedText())
+          .border({ width: 1, color: this.borderHex(), radius: 8 })
+          .onClick(() => {
+            this.inputText = '';
+            this.lastResult = null;
+            this.executionStatus = ExecutionStatus.IDLE;
+            this.feedbackNote = '';
+          })
+      }
+      .width('100%')
+
+      Text('PasteButton-safe policy: direct clipboard reads return REQUIRES_PASTE_BUTTON on API 12+.')
+        .fontSize(10)
+        .fontColor(this.mutedText())
+
+      if (this.paramFields.length > 0) {
+        Column({ space: 4 }) {
+          Text(`Dynamic Parameters (${this.paramFields.length})`)
+            .fontSize(12)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(this.mainText())
+          ForEach(this.paramFields, (field: ParamFieldModel) => {
+            ParamRow({
+              pKey: field.key,
+              pLabel: field.label,
+              pKind: field.kind,
+              pValueText: field.valueText,
+              pBool: field.boolValue,
+              pOptions: field.options,
+              isDark: this.isDark,
+              onTextChange: (k: string, v: string) => {
+                this.updateParamText(k, v);
+              },
+              onBoolChange: (k: string, v: boolean) => {
+                this.updateParamBool(k, v);
+              },
+            })
+          }, (field: ParamFieldModel) => `${this.selectedOpId}_${field.key}`)
+        }
+        .width('100%')
+        .padding(8)
+        .backgroundColor(this.bgSubtle())
+        .borderRadius(8)
+        .border({ width: 1, color: this.borderHex() })
+      }
+
+      Text('Raw Parameters JSON')
+        .fontSize(12)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(this.mainText())
+
+      TextInput({ placeholder: '{}', text: this.paramsJson })
+        .width('100%')
+        .height(38)
+        .fontSize(12)
+        .fontColor(this.mainText())
+        .backgroundColor(this.bgSubtle())
+        .borderRadius(8)
+        .border({ width: 1, color: this.borderHex() })
+        .onChange((val: string) => {
+          this.paramsJson = val;
+        })
+
+      Row({ space: 6 }) {
+        Button('Execute')
+          .fontSize(12)
+          .height(36)
+          .layoutWeight(1)
+          .backgroundColor(this.accent())
+          .fontColor('#FFFFFF')
+          .onClick(() => {
+            this.runOperation(false);
+          })
+
+        Button('Vector')
+          .fontSize(12)
+          .height(36)
+          .backgroundColor('#0F766E')
+          .fontColor('#FFFFFF')
+          .onClick(() => {
+            this.loadVectorSample();
+          })
+
+        Button('Error')
+          .fontSize(12)
+          .height(36)
+          .backgroundColor('#DC2626')
+          .fontColor('#FFFFFF')
+          .onClick(() => {
+            this.loadErrorCase();
+          })
+
+        Button('Cancel')
+          .fontSize(12)
+          .height(36)
+          .backgroundColor('#64748B')
+          .fontColor('#FFFFFF')
+          .onClick(() => {
+            this.runOperation(true);
+          })
+      }
+      .width('100%')
+
+      if (this.feedbackNote.length > 0) {
+        Text(this.feedbackNote)
+          .fontSize(11)
+          .fontColor('#1D4ED8')
+          .wordBreak(WordBreak.BREAK_ALL)
+      }
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
   }
 
   @Builder
@@ -382,14 +824,21 @@ export struct WorkbenchTab {
             })
           }
 
-          Text('Output')
-            .fontSize(12)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(this.mainText())
+          Row({ space: 8 }) {
+            Text('Output')
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(this.mainText())
+              .layoutWeight(1)
+            Text(`${result.outputText.length} chars · ${countUtf8Bytes(result.outputText)} bytes`)
+              .fontSize(10)
+              .fontColor(this.mutedText())
+          }
+          .width('100%')
 
           TextArea({ text: result.outputText })
             .width('100%')
-            .height(92)
+            .height(this.breakpoint === 'expanded' ? 180 : 108)
             .fontSize(12)
             .fontColor(this.mainText())
             .backgroundColor(this.bgPanel())
@@ -414,6 +863,14 @@ export struct WorkbenchTab {
               .onClick(() => {
                 this.handleCopyOutput();
               })
+            Button('Swap → Input')
+              .fontSize(12)
+              .height(32)
+              .backgroundColor('#0F766E')
+              .fontColor('#FFFFFF')
+              .onClick(() => {
+                this.swapOutputToInput();
+              })
             Button('Save Artifact')
               .fontSize(12)
               .height(32)
@@ -436,248 +893,124 @@ export struct WorkbenchTab {
   }
 
   build() {
-    Scroll() {
-      Column({ space: 12 }) {
-        // Horizontal Op Switcher
-        Scroll() {
-          Row({ space: 6 }) {
-            ForEach(this.host.listDescriptors(true), (desc: AlgorithmDescriptor) => {
-              Button(desc.opId)
-                .fontSize(11)
-                .height(30)
-                .backgroundColor(this.selectedOpId === desc.opId ? this.accent() : this.bgPanel())
-                .fontColor(this.selectedOpId === desc.opId ? '#FFFFFF' : this.mainText())
-                .border({ width: 1, color: this.borderHex(), radius: 8 })
-                .onClick(() => {
-                  this.onSelectOp(desc.opId);
-                })
-            }, (desc: AlgorithmDescriptor) => desc.opId)
-          }
-        }
-        .scrollable(ScrollDirection.Horizontal)
-        .width('100%')
-
-        if (this.getCurrentDescriptor() !== null) {
-          Column({ space: 10 }) {
-            Row({ space: 8 }) {
-              Column({ space: 2 }) {
-                Text(`Operation: ${this.selectedOpId}`)
-                  .fontSize(16)
-                  .fontWeight(FontWeight.Bold)
-                  .fontColor(this.mainText())
-                Text(
-                  `${this.getCurrentDescriptor()!.sourceModule} · ` +
-                  `Authority: ${this.getCurrentDescriptor()!.authority}`
-                )
-                  .fontSize(11)
-                  .fontColor(this.mutedText())
-              }
-              .alignItems(HorizontalAlign.Start)
-              .layoutWeight(1)
-
-              Button(this.favorites.includes(this.selectedOpId) ? '★ Fav' : '☆ Fav')
-                .fontSize(11)
-                .height(30)
-                .backgroundColor(this.favorites.includes(this.selectedOpId) ? '#FEF3C7' : this.bgSubtle())
-                .fontColor(this.favorites.includes(this.selectedOpId) ? '#B45309' : this.mainText())
-                .border({ width: 1, color: this.borderHex(), radius: 8 })
-                .onClick(() => {
-                  this.onToggleFavorite(this.selectedOpId);
-                })
-            }
-            .width('100%')
-
-            if (this.getCurrentDescriptor()!.adaptationHint.length > 0) {
-              Text(`Adaptation Note: ${this.getCurrentDescriptor()!.adaptationHint}`)
-                .fontSize(11)
-                .fontColor(this.mutedText())
-            }
-
-            DirectionSwitch({
-              selected: this.currentDirection,
-              available: this.getCurrentDescriptor()!.directions,
-              isDark: this.isDark,
-              onSelect: (dir: DirectionKind) => {
-                this.currentDirection = dir;
-              },
-            })
-
-            Text('Input')
-              .fontSize(12)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(this.mainText())
-
-            TextArea({ placeholder: 'Enter text input or pick binary file (<= 16 MiB)...', text: this.inputText })
+    Stack({ alignContent: Alignment.TopStart }) {
+      Scroll() {
+        Column({ space: 12 }) {
+          // Searchable Op Switcher Bar (handles all synced pure-JS ops smoothly)
+          Column({ space: 6 }) {
+            TextInput({ placeholder: `Switch op across ${this.host.listDescriptors(true).length} descriptors...`, text: this.switcherQuery })
               .width('100%')
-              .height(84)
-              .fontSize(13)
+              .height(34)
+              .fontSize(12)
               .fontColor(this.mainText())
-              .backgroundColor(this.bgSubtle())
+              .backgroundColor(this.bgPanel())
               .borderRadius(8)
               .border({ width: 1, color: this.borderHex() })
               .onChange((val: string) => {
-                this.inputText = val;
+                this.switcherQuery = val;
               })
 
-            // API 12+ PasteButton Security Component & File Picker Row
-            Row({ space: 8 }) {
-              PasteButton({
-                icon: PasteIconStyle.LINES,
-                text: PasteDescription.PASTE,
-                buttonType: ButtonType.Capsule,
-              })
-                .height(32)
-                .onClick((_event: ClickEvent, result: PasteButtonOnClickResult) => {
-                  this.handlePasteButtonEvent(result);
-                })
-
-              Button('Pick File (<=16M)')
-                .fontSize(11)
-                .height(32)
-                .backgroundColor(this.bgSubtle())
-                .fontColor(this.mainText())
-                .border({ width: 1, color: this.borderHex(), radius: 8 })
-                .onClick(() => {
-                  this.handlePickBinaryFile();
-                })
-
-              Button('Clear')
-                .fontSize(11)
-                .height(32)
-                .backgroundColor(this.bgSubtle())
-                .fontColor(this.mutedText())
-                .border({ width: 1, color: this.borderHex(), radius: 8 })
-                .onClick(() => {
-                  this.inputText = '';
-                  this.lastResult = null;
-                  this.executionStatus = ExecutionStatus.IDLE;
-                  this.feedbackNote = '';
-                })
-            }
-            .width('100%')
-
-            Text('PasteButton-safe policy: direct clipboard reads return REQUIRES_PASTE_BUTTON on API 12+.')
-              .fontSize(10)
-              .fontColor(this.mutedText())
-
-            if (this.paramFields.length > 0) {
-              Column({ space: 4 }) {
-                Text(`Dynamic Parameters (${this.paramFields.length})`)
-                  .fontSize(12)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(this.mainText())
-                ForEach(this.paramFields, (field: ParamFieldModel) => {
-                  ParamRow({
-                    pKey: field.key,
-                    pLabel: field.label,
-                    pKind: field.kind,
-                    pValueText: field.valueText,
-                    pBool: field.boolValue,
-                    pOptions: field.options,
-                    isDark: this.isDark,
-                    onTextChange: (k: string, v: string) => {
-                      this.updateParamText(k, v);
-                    },
-                    onBoolChange: (k: string, v: boolean) => {
-                      this.updateParamBool(k, v);
-                    },
-                  })
-                }, (field: ParamFieldModel) => `${this.selectedOpId}_${field.key}`)
+            Scroll() {
+              Row({ space: 6 }) {
+                ForEach(this.getQuickSwitcherOps(), (desc: AlgorithmDescriptor) => {
+                  Button(desc.opId)
+                    .fontSize(11)
+                    .height(30)
+                    .backgroundColor(this.selectedOpId === desc.opId ? this.accent() : this.bgPanel())
+                    .fontColor(this.selectedOpId === desc.opId ? '#FFFFFF' : this.mainText())
+                    .border({ width: 1, color: this.borderHex(), radius: 8 })
+                    .onClick(() => {
+                      this.onSelectOp(desc.opId);
+                    })
+                }, (desc: AlgorithmDescriptor) => desc.opId)
               }
-              .width('100%')
-              .padding(8)
-              .backgroundColor(this.bgSubtle())
-              .borderRadius(8)
-              .border({ width: 1, color: this.borderHex() })
             }
-
-            Text('Raw Parameters JSON')
-              .fontSize(12)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(this.mainText())
-
-            TextInput({ placeholder: '{}', text: this.paramsJson })
-              .width('100%')
-              .height(38)
-              .fontSize(12)
-              .fontColor(this.mainText())
-              .backgroundColor(this.bgSubtle())
-              .borderRadius(8)
-              .border({ width: 1, color: this.borderHex() })
-              .onChange((val: string) => {
-                this.paramsJson = val;
-              })
-
-            Row({ space: 6 }) {
-              Button('Execute')
-                .fontSize(12)
-                .height(36)
-                .layoutWeight(1)
-                .backgroundColor(this.accent())
-                .fontColor('#FFFFFF')
-                .onClick(() => {
-                  this.runOperation(false);
-                })
-
-              Button('Vector')
-                .fontSize(12)
-                .height(36)
-                .backgroundColor('#0F766E')
-                .fontColor('#FFFFFF')
-                .onClick(() => {
-                  this.loadVectorSample();
-                })
-
-              Button('Error')
-                .fontSize(12)
-                .height(36)
-                .backgroundColor('#DC2626')
-                .fontColor('#FFFFFF')
-                .onClick(() => {
-                  this.loadErrorCase();
-                })
-
-              Button('Cancel')
-                .fontSize(12)
-                .height(36)
-                .backgroundColor('#64748B')
-                .fontColor('#FFFFFF')
-                .onClick(() => {
-                  this.runOperation(true);
-                })
-            }
+            .scrollable(ScrollDirection.Horizontal)
             .width('100%')
-
-            if (this.feedbackNote.length > 0) {
-              Text(this.feedbackNote)
-                .fontSize(11)
-                .fontColor('#1D4ED8')
-                .wordBreak(WordBreak.BREAK_ALL)
-            }
-
-            Divider().color(this.borderHex())
-
-            if (this.lastResult !== null) {
-              this.buildResultPanel(this.lastResult)
-            } else {
-              EmptyState({
-                title: `Ready (${this.executionStatus})`,
-                hint: `Reference expect: ${this.getCurrentDescriptor()!.sampleExpect}`,
-                glyph: '>',
-                isDark: this.isDark,
-              })
-            }
           }
           .width('100%')
-          .alignItems(HorizontalAlign.Start)
-          .padding(12)
-          .backgroundColor(this.bgPanel())
-          .borderRadius(12)
-          .border({ width: 1, color: this.borderHex() })
+
+          if (this.getCurrentDescriptor() !== null) {
+            if (this.breakpoint === 'expanded') {
+              Row({ space: 12 }) {
+                Column() {
+                  this.buildInputAndParamsPane(this.getCurrentDescriptor()!)
+                }
+                .layoutWeight(1)
+                .padding(12)
+                .backgroundColor(this.bgPanel())
+                .borderRadius(12)
+                .border({ width: 1, color: this.borderHex() })
+
+                Column({ space: 10 }) {
+                  Text('Execution Result & Artifacts')
+                    .fontSize(15)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(this.mainText())
+                  if (this.lastResult !== null) {
+                    this.buildResultPanel(this.lastResult)
+                  } else {
+                    EmptyState({
+                      title: `Ready (${this.executionStatus})`,
+                      hint: `Reference expect: ${this.getCurrentDescriptor()!.sampleExpect}`,
+                      glyph: '▶',
+                      isDark: this.isDark,
+                    })
+                  }
+                }
+                .layoutWeight(1)
+                .alignItems(HorizontalAlign.Start)
+                .padding(12)
+                .backgroundColor(this.bgPanel())
+                .borderRadius(12)
+                .border({ width: 1, color: this.borderHex() })
+              }
+              .width('100%')
+              .alignItems(VerticalAlign.Top)
+            } else {
+              Column({ space: 10 }) {
+                this.buildInputAndParamsPane(this.getCurrentDescriptor()!)
+                Divider().color(this.borderHex())
+                if (this.lastResult !== null) {
+                  this.buildResultPanel(this.lastResult)
+                } else {
+                  EmptyState({
+                    title: `Ready (${this.executionStatus})`,
+                    hint: `Reference expect: ${this.getCurrentDescriptor()!.sampleExpect}`,
+                    glyph: '▶',
+                    isDark: this.isDark,
+                  })
+                }
+              }
+              .width('100%')
+              .alignItems(HorizontalAlign.Start)
+              .padding(12)
+              .backgroundColor(this.bgPanel())
+              .borderRadius(12)
+              .border({ width: 1, color: this.borderHex() })
+            }
+          }
         }
+        .width('100%')
+        .padding(12)
       }
       .width('100%')
-      .padding(12)
+      .height('100%')
+
+      if (this.eduSheetOpen && this.getCurrentDescriptor() !== null) {
+        EduSheetModal({
+          isDark: this.isDark,
+          breakpoint: this.breakpoint,
+          descriptor: this.getCurrentDescriptor(),
+          eduCard: this.host.getEduCard(this.selectedOpId),
+          onClose: () => {
+            this.eduSheetOpen = false;
+          },
+          onLoadSample: () => {
+            this.loadVectorSample();
+          },
+        })
+      }
     }
     .width('100%')
     .height('100%')

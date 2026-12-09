@@ -45,10 +45,14 @@ const ASCII_ALNUM_RE = /[a-z0-9]/i;
 
 let _algoLinkIndex = null;
 let _algoLinkIndexKey = "";
+let _algoLinkAliasesRef = undefined;
+let _algoWarmupGen = 0;
 
 export function invalidateAlgoLinkIndex() {
   _algoLinkIndex = null;
   _algoLinkIndexKey = "";
+  _algoLinkAliasesRef = undefined;
+  _algoWarmupGen++;
 }
 
 function normAlgoTrigger(s) {
@@ -56,6 +60,56 @@ function normAlgoTrigger(s) {
 }
 
 function algoTriggerOk(raw) {
+  if (typeof raw !== "string") {
+    if (raw == null) return "";
+    raw = String(raw);
+  }
+  const len = raw.length;
+  if (len < 2) return "";
+  let needsNorm = false;
+  let hasUpper = false;
+  let hasHan = false;
+  let hasAsciiLetter = false;
+  let prevSpace = false;
+  for (let i = 0; i < len; i++) {
+    const c = raw.charCodeAt(i);
+    if (c >= 0x4e00 && c <= 0x9fff) {
+      hasHan = true;
+      prevSpace = false;
+    } else if (c >= 97 && c <= 122) {
+      hasAsciiLetter = true;
+      prevSpace = false;
+    } else if (c >= 65 && c <= 90) {
+      hasAsciiLetter = true;
+      hasUpper = true;
+      prevSpace = false;
+    } else if (c === 32) {
+      if (i === 0 || i === len - 1 || prevSpace) {
+        needsNorm = true;
+        break;
+      }
+      prevSpace = true;
+    } else if (c > 32 && c < 127) {
+      prevSpace = false;
+    } else if (
+      c === 0x00b7 || c === 0x2013 || c === 0x2014 || c === 0x2194
+      || c === 0x3001 || c === 0xff08 || c === 0xff09 || c === 0xff0c || c === 0xff1a
+    ) {
+      prevSpace = false;
+    } else {
+      needsNorm = true;
+      break;
+    }
+  }
+  if (!needsNorm) {
+    const t = hasUpper ? raw.toLowerCase() : raw;
+    if (ALGO_LINK_DENY.has(t)) return "";
+    if (!hasHan) {
+      if (t.length < 4 && !ALGO_LINK_ACRONYMS.has(t)) return "";
+      if (!hasAsciiLetter) return "";
+    }
+    return t;
+  }
   const t = normAlgoTrigger(raw);
   if (t.length < 2 || ALGO_LINK_DENY.has(t)) return "";
   if (!HAN_RE.test(t)) {
@@ -65,59 +119,134 @@ function algoTriggerOk(raw) {
   return t;
 }
 
-function buildAlgoLinkIndex(locale, { ops, opName }) {
-  const owners = new Map();
-  const exactNames = new Map();
-  const allAliases = eduAliasesSync() || {};
+function rawAlgoKey2(raw) {
+  if (typeof raw !== "string") {
+    if (raw == null) return -1;
+    raw = String(raw);
+  }
+  if (raw.length < 2) return -1;
+  let c0 = raw.charCodeAt(0);
+  let c1 = raw.charCodeAt(1);
+  const ok0 = (c0 >= 33 && c0 <= 126) || (c0 >= 0x4e00 && c0 <= 0x9fff);
+  const ok1 = (c1 >= 32 && c1 <= 126) || (c1 >= 0x4e00 && c1 <= 0x9fff);
+  if (ok0 && ok1) {
+    if (c0 >= 65 && c0 <= 90) c0 += 32;
+    if (c1 >= 65 && c1 <= 90) c1 += 32;
+    return c0 * 65536 + c1;
+  }
+  const t = normAlgoTrigger(raw);
+  if (t.length < 2) return -1;
+  return t.charCodeAt(0) * 65536 + t.charCodeAt(1);
+}
 
-  const add = (raw, opId, isName) => {
-    const t = algoTriggerOk(raw);
-    if (!t) return;
-    const prev = owners.get(t);
-    if (prev === undefined) owners.set(t, opId);
-    else if (prev !== opId) owners.set(t, null);
-    if (isName) {
-      const prevExact = exactNames.get(t);
-      if (prevExact === undefined) exactNames.set(t, opId);
-      else if (prevExact !== opId) exactNames.set(t, null);
+function buildAlgoLinkIndex(locale, { ops, opName }, aliasesRef) {
+  const allAliases = aliasesRef || {};
+  // Partition triggers by their 2-char prefix in O(1) per string; collision resolution and
+  // length-descending sorting are strictly independent per prefix and run lazily on first hit.
+  const rawBuckets = new Map();
+  const push = (raw, opId, isName) => {
+    const k = rawAlgoKey2(raw);
+    if (k < 0) return;
+    let arr = rawBuckets.get(k);
+    if (!arr) {
+      arr = [raw, opId, isName ? 1 : 0];
+      rawBuckets.set(k, arr);
+    } else {
+      arr.push(raw, opId, isName ? 1 : 0);
     }
   };
 
-  for (const op of ops) {
-    add(op.name, op.id, true);
+  for (let i = 0; i < ops.length; i++) {
+    const op = ops[i];
+    const opId = op.id;
+    const rawName = op.name;
+    push(rawName, opId, true);
     const localized = opName(op);
-    if (localized && localized !== op.name && !localized.startsWith("op.")) add(localized, op.id, true);
-    const aliases = allAliases[op.id];
+    if (localized && localized !== rawName && !localized.startsWith("op.")) push(localized, opId, true);
+    const aliases = allAliases[opId];
     if (aliases) {
-      for (const a of aliases) add(a, op.id, false);
+      for (let j = 0; j < aliases.length; j++) push(aliases[j], opId, false);
     }
   }
 
-  // Index by 2-char prefix (all valid triggers have length >= 2), shrinking per-position scans by ~20-50x.
-  const buckets = new Map();
-  for (const [trigger, owner] of owners) {
-    const opId = owner !== null ? owner : exactNames.get(trigger);
-    if (!opId) continue;
-    const key2 = trigger.slice(0, 2);
-    let arr = buckets.get(key2);
-    if (!arr) {
-      arr = [];
-      buckets.set(key2, arr);
+  const resolved = new Map();
+  const getBucket = (k) => {
+    const cached = resolved.get(k);
+    if (cached !== undefined) return cached;
+    const rawArr = rawBuckets.get(k);
+    if (!rawArr) return null;
+    const owners = new Map();
+    const exactNames = new Map();
+    for (let i = 0; i < rawArr.length; i += 3) {
+      const t = algoTriggerOk(rawArr[i]);
+      if (!t) continue;
+      const opId = rawArr[i + 1];
+      const prev = owners.get(t);
+      if (prev === undefined) owners.set(t, opId);
+      else if (prev !== opId) owners.set(t, null);
+      if (rawArr[i + 2]) {
+        const prevExact = exactNames.get(t);
+        if (prevExact === undefined) exactNames.set(t, opId);
+        else if (prevExact !== opId) exactNames.set(t, null);
+      }
     }
-    arr.push({ trigger, opId });
-  }
-  for (const arr of buckets.values()) arr.sort((a, b) => b.trigger.length - a.trigger.length);
-  return { buckets, locale };
+    const out = [];
+    for (const [trigger, owner] of owners) {
+      const opId = owner !== null ? owner : exactNames.get(trigger);
+      if (opId) out.push({ trigger, opId });
+    }
+    if (out.length > 1) out.sort((a, b) => b.trigger.length - a.trigger.length);
+    const bucket = out.length ? out : null;
+    resolved.set(k, bucket);
+    rawBuckets.delete(k);
+    return bucket;
+  };
+
+  let materializedBuckets = null;
+  return {
+    locale,
+    _getBucket: getBucket,
+    get buckets() {
+      if (materializedBuckets) return materializedBuckets;
+      const map = new Map();
+      const keys = [...rawBuckets.keys()];
+      for (let i = 0; i < keys.length; i++) getBucket(keys[i]);
+      for (const [k, arr] of resolved) {
+        if (arr) map.set(String.fromCharCode((k / 65536) | 0, k & 0xffff), arr);
+      }
+      materializedBuckets = map;
+      return map;
+    },
+  };
 }
 
 export function getAlgoLinkIndex({ getLocale, ops, opName }) {
   const locale = getLocale();
-  const key = locale + "|" + (eduAliasesSync() ? "1" : "0");
-  if (!_algoLinkIndex || _algoLinkIndexKey !== key) {
-    _algoLinkIndex = buildAlgoLinkIndex(locale, { ops, opName });
+  const aliasesRef = eduAliasesSync();
+  const opsLen = ops ? ops.length : 0;
+  const key = locale + "|" + (aliasesRef ? "1" : "0") + "|" + opsLen;
+  if (!_algoLinkIndex || _algoLinkIndexKey !== key || _algoLinkAliasesRef !== aliasesRef) {
+    _algoLinkIndex = buildAlgoLinkIndex(locale, { ops, opName }, aliasesRef);
     _algoLinkIndexKey = key;
+    _algoLinkAliasesRef = aliasesRef;
   }
   return _algoLinkIndex;
+}
+
+export function warmupAlgoLinkIndex(deps) {
+  if (!deps) return;
+  const locale = deps.getLocale();
+  const aliasesRef = eduAliasesSync();
+  const opsLen = deps.ops ? deps.ops.length : 0;
+  const key = locale + "|" + (aliasesRef ? "1" : "0") + "|" + opsLen;
+  if (_algoLinkIndex && _algoLinkIndexKey === key && _algoLinkAliasesRef === aliasesRef) return;
+  const gen = ++_algoWarmupGen;
+  const run = () => {
+    if (gen !== _algoWarmupGen) return;
+    try { getAlgoLinkIndex(deps); } catch { /* non-fatal */ }
+  };
+  if (typeof requestIdleCallback === "function") requestIdleCallback(run, { timeout: 150 });
+  else setTimeout(run, 30);
 }
 
 function algoLinkBoundaryOk(trigger, text, start, end) {
@@ -160,8 +289,12 @@ export function linkifyAlgoText(text, opts = {}) {
   let i = 0;
   const limit = text.length - 1;
 
+  const getBucket = idx._getBucket;
+
   while (i < limit && links < maxLinks) {
-    const bucket = idx.buckets.get(lower.slice(i, i + 2));
+    const bucket = getBucket
+      ? getBucket(lower.charCodeAt(i) * 65536 + lower.charCodeAt(i + 1))
+      : idx.buckets.get(lower.slice(i, i + 2));
     let hit = null;
     if (bucket) {
       for (const cand of bucket) {

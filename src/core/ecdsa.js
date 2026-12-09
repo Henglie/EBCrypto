@@ -302,25 +302,11 @@ function hmacMd5(keyBytes, dataBytes) {
   return md5Bytes(outer);
 }
 
-// HMAC CryptoKey 缓存（SHA-384/512）：RFC 6979 里同一 K 会连续用 2 次，
-// 缓存最近 8 个 key，省掉重复 importKey 的异步往返。
-const _hmacKeyCache = new Map();
-const HMAC_KEY_CACHE_MAX = 8;
-async function importHmacKeyCached(normName, keyBytes) {
-  const id = normName + ":" + bytesToHex(keyBytes);
-  const hit = _hmacKeyCache.get(id);
-  if (hit) return hit;
-  const k = await crypto.subtle.importKey("raw", keyBytes, { name: "HMAC", hash: normName }, false, ["sign"]);
-  if (_hmacKeyCache.size >= HMAC_KEY_CACHE_MAX) _hmacKeyCache.delete(_hmacKeyCache.keys().next().value);
-  _hmacKeyCache.set(id, k);
-  return k;
-}
-
 async function hmacShaBytes(normName, keyBytes, dataBytes) {
   if (normName === "MD5") return hmacMd5(keyBytes, dataBytes);
   if (normName === "SHA-256") return hmacSha256(keyBytes, dataBytes);
   if (!globalThis.crypto?.subtle) throw new Error("当前环境不支持 WebCrypto（需 HTTPS 或 localhost）");
-  const k = await importHmacKeyCached(normName, keyBytes);
+  const k = await crypto.subtle.importKey("raw", keyBytes, { name: "HMAC", hash: normName }, false, ["sign"]);
   return new Uint8Array(await crypto.subtle.sign("HMAC", k, dataBytes));
 }
 
@@ -358,7 +344,24 @@ function buildCustomCurve(pRaw, aRaw, bRaw, gxRaw, gyRaw, nRaw) {
 }
 
 function onCurve(x, y, c) {
+  if (typeof x !== "bigint" || typeof y !== "bigint") return false;
+  if (x < 0n || x >= c.p || y < 0n || y >= c.p) return false;
   return mod(y * y - (x * x * x + c.a * x + c.b), c.p) === 0n;
+}
+
+function assertKeyCurveMatches(kk, curveKey, opLabel) {
+  const expectedCrv = CURVE_JWK[curveKey] || null;
+  const keyCurveKey = kk.curve && kk.curve.key ? kk.curve.key : null;
+  const keyCrv = (kk.curve && kk.curve.crv) || kk.crv || null;
+  if (keyCurveKey && keyCurveKey !== curveKey) {
+    throw new Error(`${opLabel}：密钥曲线（${keyCrv || keyCurveKey}）与目标曲线（${expectedCrv || curveKey}）不匹配`);
+  }
+  if (!keyCurveKey && keyCrv && expectedCrv && keyCrv !== expectedCrv) {
+    throw new Error(`${opLabel}：密钥 crv（${keyCrv}）与目标曲线（${expectedCrv}）不匹配`);
+  }
+  if (!keyCurveKey && !keyCrv) {
+    throw new Error(`${opLabel}：PEM/JWK 缺少可识别的曲线标识`);
+  }
 }
 
 // ============================================================
@@ -585,7 +588,18 @@ async function rfc6979K(d, h1, c, hashKey) {
   const h2 = bigIntToBytes(mod(bits2int(h1, qlen), c.n), rlen, "h1"); // bits2octets(h1)
   let V = new Uint8Array(H.len).fill(1);
   let K = new Uint8Array(H.len).fill(0);
-  const hmac = (k, m) => hmacShaBytes(H.norm, k, m);
+  // 调用局部 CryptoKey 复用（不驻留模块全局缓存）
+  let lastKRef = null, lastCryptoKey = null;
+  const hmac = async (k, m) => {
+    if (H.norm === "MD5") return hmacMd5(k, m);
+    if (H.norm === "SHA-256") return hmacSha256(k, m);
+    if (!globalThis.crypto?.subtle) throw new Error("当前环境不支持 WebCrypto（需 HTTPS 或 localhost）");
+    if (k !== lastKRef || !lastCryptoKey) {
+      lastCryptoKey = await crypto.subtle.importKey("raw", k, { name: "HMAC", hash: H.norm }, false, ["sign"]);
+      lastKRef = k;
+    }
+    return new Uint8Array(await crypto.subtle.sign("HMAC", lastCryptoKey, m));
+  };
   K = await hmac(K, catBytes(V, new Uint8Array([0]), x2, h2));
   V = await hmac(K, V);
   K = await hmac(K, catBytes(V, new Uint8Array([1]), x2, h2));
@@ -628,7 +642,13 @@ async function ecdsaSignRaw(c, d, msgBytes, hashKey, kMode) {
 }
 
 function ecdsaVerifyRaw(c, Q, r, s, e) {
-  const { n, p, a } = c;
+  const { n, p } = c;
+  if (!Array.isArray(Q) || Q.length < 2 || typeof Q[0] !== "bigint" || typeof Q[1] !== "bigint") {
+    return { valid: false, reason: "公钥不能为无穷远点或无效坐标" };
+  }
+  if (Q[0] < 0n || Q[0] >= p || Q[1] < 0n || Q[1] >= p) {
+    return { valid: false, reason: "公钥坐标超出域范围 [0, p-1]" };
+  }
   if (r < 1n || r >= n) return { valid: false, reason: `r 超出 [1, n-1]` };
   if (s < 1n || s >= n) return { valid: false, reason: `s 超出 [1, n-1]` };
   if (!onCurve(Q[0], Q[1], c)) return { valid: false, reason: "公钥不在曲线上" };
@@ -641,16 +661,22 @@ function ecdsaVerifyRaw(c, Q, r, s, e) {
   return { valid: v === r, v, R, u1, u2, w };
 }
 
-/** 拒绝采样取 [1, n-1] 均匀随机（无偏） */
+const RAND_BELOW_MAX_ATTEMPTS = 256;
+/** 位宽掩码 + 有界拒绝采样取 [1, n-1] 均匀随机（无偏且杜绝确定性死循环） */
 function randBelow(n) {
-  if (!globalThis.crypto?.getRandomValues) throw new Error("当前环境不支持 crypto.getRandomValues");
-  const len = byteLen(n);
+  if (n <= 1n) throw new Error("标量上界 n 须大于 1");
+  const bits = bitLen(n);
+  const len = (bits + 7) >> 3;
+  const topBits = bits & 7;
+  const topMask = topBits === 0 ? 0xff : ((1 << topBits) - 1);
   const b = new Uint8Array(len);
-  for (;;) {
-    b.set(randBytes(b.length));
+  for (let attempt = 0; attempt < RAND_BELOW_MAX_ATTEMPTS; attempt++) {
+    b.set(randBytes(len));
+    b[0] &= topMask;
     const v = bytesToBigInt(b);
     if (v >= 1n && v < n) return v;
   }
+  throw new Error(`随机数拒绝采样超过最大重试上限（${RAND_BELOW_MAX_ATTEMPTS} 次）：请检查随机源配置或更换种子`);
 }
 
 // ============================================================
@@ -683,31 +709,39 @@ function sigToDer(r, s) {
   return new Uint8Array([0x30, ...derLenBytes(body.length), ...body]);
 }
 
-/** 解析 DER 签名 → { r, s, trailing }。严格校验 tag/长度/INTEGER 结构。 */
+/** 解析 DER 签名 → { r, s, trailing }。严格校验 X.690 规范长度与最小整数编码。 */
 function derToSig(b) {
   let i = 0;
-  const readLen = () => {
+  const readLen = (limit) => {
+    if (i >= limit) throw new Error("DER 长度截断");
     const first = b[i++];
     if (first < 0x80) return first;
     const cnt = first & 0x7f;
     if (cnt === 0 || cnt > 4) throw new Error("DER 长度非法（不定长/超长）");
+    if (i + cnt > limit) throw new Error("DER 长度字节截断");
+    if (b[i] === 0x00) throw new Error("非规范 DER 长度：含多余前导 0x00");
     let L = 0;
     for (let j = 0; j < cnt; j++) L = L * 256 + b[i++];
+    if (L < 128) throw new Error("非规范 DER 长度：小于 128 须使用短形式");
     return L;
   };
   if (b.length < 8) throw new Error("DER 数据过短");
   if (b[i++] !== 0x30) throw new Error("缺 SEQUENCE 头 0x30");
-  const seqLen = readLen();
+  const seqLen = readLen(b.length);
   const seqEnd = i + seqLen;
   if (seqEnd > b.length) throw new Error("SEQUENCE 长度超出数据实际长度");
   const readInt = () => {
+    if (i >= seqEnd) throw new Error("DER 缺少 INTEGER");
     if (b[i++] !== 0x02) throw new Error("缺 INTEGER 标签 0x02");
-    const len = readLen();
+    const len = readLen(seqEnd);
     if (len === 0) throw new Error("INTEGER 长度为 0");
+    if (i + len > seqEnd) throw new Error("INTEGER 长度超出 SEQUENCE 边界");
     const seg = b.slice(i, i + len);
-    if (seg.length < len) throw new Error("INTEGER 长度超出数据");
     i += len;
     if (seg[0] & 0x80) throw new Error("INTEGER 为负（签名 r/s 不应为负）");
+    if (len > 1 && seg[0] === 0x00 && (seg[1] & 0x80) === 0) {
+      throw new Error("非规范 DER INTEGER：含多余前导 0x00");
+    }
     return bytesToBigInt(seg);
   };
   const r = readInt();
@@ -732,7 +766,9 @@ function parseSigInput(raw) {
     return { r: parseBigAuto(parts[0], "r"), s: parseBigAuto(parts[1], "s"), src: "raw(r;s)" };
   }
   if (/^30/i.test(compact) && compact.length % 2 === 0) {
-    try { derToSig(hexToBytes(compact)); } catch (e) { throw new Error("DER 解析失败：" + e.message); }
+    let parsed;
+    try { parsed = derToSig(hexToBytes(compact)); } catch (e) { throw new Error("DER 解析失败：" + e.message); }
+    if (parsed.trailing) throw new Error("DER 解析失败：SEQUENCE 后有多余数据");
   }
   throw new Error("无法解析签名：支持 DER hex（0x30 开头）或 r;s / r,s（十进制 / 0x hex / 裸 hex）");
 }
@@ -871,7 +907,8 @@ async function ecdsaSignRun(text, p = {}) {
   if (p && p.msgEnc != null && String(p.msgEnc).toLowerCase() !== "text") {
     throw new Error("msgEnc 该参数已废弃，请改用输入视图");
   }
-  const c = getCurve(p.curve || "secp256k1");
+  const curveKey = p.curve || "secp256k1";
+  const c = getCurve(curveKey);
   const hashKey = p.hash || "sha256";
   const H = HASHES[hashKey];
   if (!H) throw new Error(`未知哈希：${hashKey}`);
@@ -882,6 +919,7 @@ async function ecdsaSignRun(text, p = {}) {
     const { parseKeyText } = await import("./pemkeys.js");
     const kk = parseKeyText(dRaw);
     if (kk.kty !== "EC" || kk.d == null) throw new Error("ECDSA Sign：PEM/JWK 须为 EC 私钥");
+    assertKeyCurveMatches(kk, curveKey, "ECDSA Sign");
     d = kk.d;
   } else {
     d = parseBigAuto(p.d, "私钥 d（十进制或 0x hex）");
@@ -934,7 +972,8 @@ async function ecdsaVerifyRun(text, p = {}) {
   if (p && p.msgEnc != null && String(p.msgEnc).toLowerCase() !== "text") {
     throw new Error("msgEnc 该参数已废弃，请改用输入视图");
   }
-  const c = getCurve(p.curve || "secp256k1");
+  const curveKey = p.curve || "secp256k1";
+  const c = getCurve(curveKey);
   const hashKey = p.hash || "sha256";
   const H = HASHES[hashKey];
   if (!H) throw new Error(`未知哈希：${hashKey}`);
@@ -950,6 +989,11 @@ async function ecdsaVerifyRun(text, p = {}) {
     const { parseKeyText } = await import("./pemkeys.js");
     const kk = parseKeyText(pubRaw);
     if (kk.kty !== "EC" || kk.x == null || kk.y == null) throw new Error("ECDSA Verify：PEM/JWK 须含 EC 公钥坐标");
+    assertKeyCurveMatches(kk, curveKey, "ECDSA Verify");
+    if (kk.x < 0n || kk.x >= c.p || kk.y < 0n || kk.y >= c.p) {
+      throw new Error("ECDSA Verify：公钥坐标超出域范围 [0, p-1]");
+    }
+    if (!onCurve(kk.x, kk.y, c)) throw new Error(`ECDSA Verify：公钥不在曲线 ${c.name} 上`);
     Q = [kk.x, kk.y];
   } else {
     Q = parsePoint(p.pub, c, "公钥");
@@ -1276,6 +1320,7 @@ register({
 
 register({
   id: "eccCalc",
+  io: "none",
   metadataVersion: 1,
   actionKind: "transform",
   actionVerbs: {"run":"calculate"},

@@ -6,6 +6,39 @@ let sequence = 0;
 const setAttr = (node, name, value) => { if (node.getAttribute(name) !== value) node.setAttribute(name, value); };
 const selected = button => button.classList.contains("on") || button.classList.contains("active") || button.getAttribute("aria-pressed") === "true" || button.getAttribute("aria-selected") === "true";
 
+// Intrinsic button widths depend only on (fontRevision, kind, text, typography/box CSS),
+// not on the container rail width or DOM instance. Share them across family instances.
+const WIDTH_PROPERTIES = [
+  "font", "fontFeatureSettings", "letterSpacing", "wordSpacing",
+  "paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth",
+  "borderStyle", "boxSizing", "minWidth", "gap",
+];
+const MAX_SHARED_WIDTHS = 512;
+const sharedWidthCache = new Map();
+let globalFontRevision = 0;
+const fontListeners = new Set();
+let fontsHooked = false;
+
+function handleFontsDone() {
+  globalFontRevision++;
+  sharedWidthCache.clear();
+  for (const listener of fontListeners) listener();
+}
+
+function subscribeFontsDone(listener) {
+  if (!fontsHooked && typeof document !== "undefined" && document.fonts?.addEventListener) {
+    fontsHooked = true;
+    document.fonts.addEventListener("loadingdone", handleFontsDone);
+  }
+  fontListeners.add(listener);
+  return () => { fontListeners.delete(listener); };
+}
+
+function putBounded(cache, key, value, maxEntries) {
+  if (cache.size >= maxEntries) cache.clear();
+  cache.set(key, value);
+}
+
 /** Keep a contiguous family prefix and put the remainder in an unclipped, named menu.
  * Labels are supplied by the caller's effective locale. Original buttons retain routing/favorites.
  */
@@ -15,10 +48,8 @@ export function attachFamilyOverflow(root, { moreLabel, ariaLabel } = {}) {
   let disposed = false, frame = 0, popup = null, connected = root.isConnected;
   let originals = [], overflow = [];
   const saved = new Map();
-  // Intrinsic widths only change with text/font/padding, not the rail's width.
-  // Keep a bounded per-component cache; font loading invalidates it explicitly.
-  const widthCache = new WeakMap();
-  let fontRevision = 0;
+  // Per-button fallback cache for custom buttons with nested child markup.
+  const localWidthCache = new WeakMap();
   const menuId = `family-overflow-menu-${++sequence}`;
   const more = document.createElement("button"); more.type = "button"; more.className = "family-more";
   more.setAttribute("data-family-more", ""); more.setAttribute("aria-haspopup", "menu"); more.setAttribute("aria-expanded", "false"); more.setAttribute("aria-controls", menuId);
@@ -120,39 +151,80 @@ export function attachFamilyOverflow(root, { moreLabel, ariaLabel } = {}) {
   };
   more.addEventListener("click", toggle); more.addEventListener("keydown", launcherKeys);
 
-  // Measure faithful, inert clones. Never temporarily reveal hidden source buttons or copy IDs.
-  function widths(buttons, labels = new Map()) {
-    const probe = document.createElement("div"); probe.className = "family-overflow-measure";
-    probe.setAttribute("aria-hidden", "true"); probe.inert = true;
-    probe.style.cssText = "position:fixed;left:0;top:0;display:flex;width:max-content;max-width:none;visibility:hidden;pointer-events:none";
-    const result = new Array(buttons.length), missing = [];
-    const properties = ["font", "fontFeatureSettings", "letterSpacing", "wordSpacing", "paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth", "borderStyle", "boxSizing", "minWidth", "gap"];
-    const measurements = buttons.map(button => {
+  // Measure faithful widths with module-level (font, text, style) caching.
+  // Live visible plain buttons reuse the current layout pass directly; inert probe clones
+  // are created only for uncached hidden buttons or the overflow launcher, never revealing hidden sources.
+  function widths(buttons, labels = null) {
+    const len = buttons.length;
+    const result = new Array(len);
+    let probe = null;
+    let missing = null;
+    for (let index = 0; index < len; index++) {
+      const button = buttons[index];
       const css = getComputedStyle(button);
-      return { button, values: properties.map(key => css[key]), text: labels.get(button) ?? button.textContent };
-    });
-    for (const [index, { button, values, text }] of measurements.entries()) {
-      const key = JSON.stringify([fontRevision, text, ...values]);
-      let cache = widthCache.get(button);
-      if (!cache) { cache = new Map(); widthCache.set(button, cache); }
-      if (cache.has(key)) { result[index] = cache.get(key); continue; }
+      const hasOverride = labels ? labels.has(button) : false;
+      const text = hasOverride ? labels.get(button) : button.textContent;
+      const isMore = button === more;
+      const isPlain = !isMore && button.childElementCount === 0;
+      let styleSig = "";
+      const values = new Array(WIDTH_PROPERTIES.length);
+      for (let i = 0; i < WIDTH_PROPERTIES.length; i++) {
+        const v = css[WIDTH_PROPERTIES[i]];
+        values[i] = v;
+        styleSig += "\u001f" + v;
+      }
+      let cache, key, maxEntries;
+      if (isMore || isPlain) {
+        cache = sharedWidthCache;
+        key = `${globalFontRevision}\u001f${isMore ? "m" : "t"}\u001f${text}${styleSig}`;
+        maxEntries = MAX_SHARED_WIDTHS;
+      } else {
+        cache = localWidthCache.get(button);
+        if (!cache) { cache = new Map(); localWidthCache.set(button, cache); }
+        key = `${globalFontRevision}\u001fc\u001f${text}${styleSig}`;
+        maxEntries = 8;
+      }
+      const hit = cache.get(key);
+      if (hit !== undefined) {
+        result[index] = hit;
+        continue;
+      }
+      // Fast path: visible non-shrinking plain buttons already sit at exact max-content width
+      // inside the flex container in this same layout pass (zero probe DOM / zero extra reflow).
+      if (isPlain && !button.hidden && css.display !== "none" && css.flexShrink === "0" && css.whiteSpace === "nowrap") {
+        const liveW = button.getBoundingClientRect().width;
+        const maxW = css.maxWidth === "none" ? Infinity : parseFloat(css.maxWidth);
+        if (liveW > 0 && (!(Number.isFinite(maxW)) || liveW < maxW - 0.5)) {
+          result[index] = liveW;
+          putBounded(cache, key, liveW, maxEntries);
+          continue;
+        }
+      }
+      if (!probe) {
+        probe = document.createElement("div"); probe.className = "family-overflow-measure";
+        probe.setAttribute("aria-hidden", "true"); probe.inert = true;
+        probe.style.cssText = "position:fixed;left:0;top:0;display:flex;width:max-content;max-width:none;visibility:hidden;pointer-events:none";
+        missing = [];
+      }
       const clone = button.cloneNode(true);
-      if (labels.has(button)) clone.querySelector('.family-more-label').textContent = text;
+      if (hasOverride) clone.querySelector('.family-more-label').textContent = text;
       clone.hidden = false; clone.removeAttribute("id"); clone.removeAttribute("aria-hidden"); clone.tabIndex = -1;
       for (const child of clone.querySelectorAll("[id]")) child.removeAttribute("id");
-      properties.forEach((property, i) => { clone.style[property] = values[i]; });
+      for (let i = 0; i < WIDTH_PROPERTIES.length; i++) clone.style[WIDTH_PROPERTIES[i]] = values[i];
       clone.style.display = "inline-flex"; clone.style.position = "static"; clone.style.width = "max-content"; clone.style.maxWidth = "none"; clone.style.flex = "none";
       probe.append(clone);
-      missing.push({ index, clone, cache, key });
+      missing.push({ index, clone, cache, key, maxEntries });
     }
-    if (!missing.length) return result;
+    if (!missing) return result;
     document.body.append(probe);
-    for (const { index, clone, cache, key } of missing) {
-      result[index] = clone.getBoundingClientRect().width;
-      if (cache.size >= 8) cache.clear();
-      cache.set(key, result[index]);
+    for (let i = 0; i < missing.length; i++) {
+      const { index, clone, cache, key, maxEntries } = missing[i];
+      const w = clone.getBoundingClientRect().width;
+      result[index] = w;
+      putBounded(cache, key, w, maxEntries);
     }
-    probe.remove(); return result;
+    probe.remove();
+    return result;
   }
   function layout() {
     if (disposed || !root.isConnected) return;
@@ -161,16 +233,25 @@ export function attachFamilyOverflow(root, { moreLabel, ariaLabel } = {}) {
     const chosen = originals.find(selected);
     // Selection never changes the visible prefix. The launcher keeps its slot;
     // a longer selected label truncates inside the remaining space.
+    // Batch all layout reads before any DOM mutations to prevent forced-reflow thrashing.
     const css = getComputedStyle(root), gap = parseFloat(css.columnGap) || 0;
     const available = Math.max(0, root.clientWidth - (parseFloat(css.paddingLeft) || 0) - (parseFloat(css.paddingRight) || 0));
-    const measured = widths([...originals, more], new Map([[more, moreLabel]]));
-    const total = measured.slice(0, -1).reduce((sum, width) => sum + width, 0) + Math.max(0, originals.length - 1) * gap;
-    const fit = reserve => {
-      let count = 0, used = Math.min(reserve, available);
-      while (count < originals.length && used + measured[count] + gap <= available + .5) { used += measured[count] + gap; count++; }
-      return count;
-    };
-    const count = total <= available + .5 ? originals.length : fit(measured.at(-1));
+    const prevScrollLeft = root.scrollLeft;
+    const measured = widths(originals);
+    let total = Math.max(0, originals.length - 1) * gap;
+    for (let i = 0; i < measured.length; i++) total += measured[i];
+    let count;
+    if (total <= available + .5) {
+      count = originals.length;
+    } else {
+      const moreWidth = widths([more], new Map([[more, moreLabel]]))[0];
+      let used = Math.min(moreWidth, available);
+      count = 0;
+      while (count < originals.length && used + measured[count] + gap <= available + .5) {
+        used += measured[count] + gap;
+        count++;
+      }
+    }
     const next = originals.slice(count);
     if (popup && (next.length !== overflow.length || next.some((button, index) => button !== overflow[index]))) close(false);
     overflow = next;
@@ -188,7 +269,7 @@ export function attachFamilyOverflow(root, { moreLabel, ariaLabel } = {}) {
     setAttr(more, "aria-label", nextText);
     if (more.style.maxWidth !== `${available}px`) more.style.maxWidth = `${available}px`;
     if (!overflow.length) close(false);
-    root.scrollLeft = 0;
+    if (prevScrollLeft !== 0) root.scrollLeft = 0;
     syncSegmentedControl(root, false);
     if ((originals.includes(focused) && focused.hidden) || (menuFocused && !popup)) (more.hidden ? chosen || originals[0] : more)?.focus({ preventScroll: true });
     else if (focused === more && more.hidden) (chosen || originals[0])?.focus({ preventScroll: true });
@@ -206,15 +287,14 @@ export function attachFamilyOverflow(root, { moreLabel, ariaLabel } = {}) {
   const route = () => close(false);
   window.addEventListener("resize", schedule); window.addEventListener("scroll", scroll, true);
   window.addEventListener("hashchange", route); window.addEventListener("popstate", route);
-  const fontsChanged = () => { fontRevision++; schedule(); };
-  document.fonts?.addEventListener("loadingdone", fontsChanged);
+  const unsubscribeFonts = subscribeFontsDone(schedule);
   function dispose() {
     if (disposed) return; disposed = true;
     const returnFocus = document.activeElement === more || popup?.contains(document.activeElement);
     cancelAnimationFrame(frame); close(false); observer.disconnect(); mutations.disconnect(); removal.disconnect();
     window.removeEventListener("resize", schedule); window.removeEventListener("scroll", scroll, true);
     window.removeEventListener("hashchange", route); window.removeEventListener("popstate", route);
-    document.fonts?.removeEventListener("loadingdone", fontsChanged);
+    unsubscribeFonts();
     more.removeEventListener("click", toggle); more.removeEventListener("keydown", launcherKeys); more.remove();
     for (const button of [...saved.keys()]) restore(button);
     root.classList.remove("family-overflow"); attached.delete(root);
@@ -223,5 +303,8 @@ export function attachFamilyOverflow(root, { moreLabel, ariaLabel } = {}) {
       if (returnFocus) (originals.find(selected) || originals[0])?.focus({ preventScroll: true });
     }
   }
-  attached.set(root, dispose); layout(); return dispose;
+  attached.set(root, dispose);
+  if (typeof ResizeObserver === "function" && typeof requestAnimationFrame === "function") schedule();
+  else layout();
+  return dispose;
 }

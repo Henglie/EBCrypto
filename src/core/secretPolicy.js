@@ -6,50 +6,138 @@
  *
  * 判定依据（策略冻结文档与后续裁定，独立于 UI 遮蔽正则）：
  *   1. 参数声明 sensitive:true —— 由调用方把声明键名放进 sensitiveKeys 传入，命中即敏感。
- *   2. 结果语义 —— 密钥生成类 op 的输出文本与附件本身就是私钥/密钥对，自动持久化一律排除。
- *      清单来自注册表 familyLabel==='keygen' 的 21 个 op；dsaParamGen 虽名为「参数组」，
- *      其输出仍含私钥 x（源码 output 文本与 dsa_priv 附件），故一并列入，不凭名字排除。
- *   3. 最小显式清单 —— 未声明敏感却承载凭据/密钥的字段，按 opId + 字段名逐项列明，附依据。
+ *   2. 结果语义 —— 密钥生成、KEM 封装/解封、密钥交换、私钥格式转换、KDF 密钥派生及
+ *      输出私钥/随机数/共享密钥的 op，自动持久化一律排除。
+ *      dsaParamGen 虽名为「参数组」，其输出仍含私钥 x，故一并列入。
+ *   3. 最小显式清单 —— 未声明敏感却承载凭据/密钥/随机数的字段，按 opId + 字段名逐项列明。
  *      endpoint 经裁定为普通服务器地址，不算秘密，已从清单移除；auth/seed 保留。
  * 不采用 UI 遮蔽用的宽正则：该正则把 alphabet/dict/nonce/iv/salt/keyword 也算进去，
- * 古典密码的字母表与字典、nonce/IV 等并非秘密凭据，一刀切会误伤正常草稿。
+ * 古典密码的字母表与字典、常规 nonce/IV/salt 等并非秘密凭据，一刀切会误伤正常草稿。
  * 判定不了的一律不静默放过：登记 UNVERIFIED 边界点交策略负责人确认后再扩表。
  */
 
 /** 最小显式清单：未声明 sensitive 但承载秘密的参数（按 opId + key 精确匹配）。 */
 export const SENSITIVE_PARAM_LIST = Object.freeze({
+  a51: Object.freeze(['key']),
+  a52: Object.freeze(['key']),
+  aeadNonceReuse: Object.freeze(['key']),
   aes: Object.freeze(['key']),
-  // The converter accepts private JWKs as well as public keys.
-  jwkOkpImport: Object.freeze(['jwk']),
-  // 对称分组密码的密钥与初始向量，派生/加解密的保密材料；不填即为运行态内存持有。
-  sm4: Object.freeze(['key', 'iv']),
-  // auth 是 Bearer 凭据；seed 决定随机序列。endpoint 经裁定为普通地址，不属秘密。
-  randomSecure: Object.freeze(['auth', 'seed']),
-  sm2CoopSign: Object.freeze(['d1', 'd2', 'k1', 'k2', 'k3']),
-  sm9KeyEncaps: Object.freeze(['fixedR', 'userPriv']),
-  sm9KeyExchange: Object.freeze(['privA', 'privB', 'fixedRA', 'fixedRB']),
-  eccWeaknessAudit: Object.freeze(['k', 'd', 'd1']),
-  tlsPrf: Object.freeze(['secret']),
-  tlsKeyGen: Object.freeze(['preMasterSecret', 'masterSecret']),
-  tlcpAnalyze: Object.freeze(['keylog', 'masterSecret', 'preMasterSecret']),
+  aesCmac: Object.freeze(['key']),
+  aesKeyWrap: Object.freeze(['kek']),
+  aria: Object.freeze(['key']),
+  ascon: Object.freeze(['key']),
+  bikeKemDecaps: Object.freeze(['sk']),
+  bikeKemEncaps: Object.freeze(['seed']),
+  bikeKemKeyGen: Object.freeze(['seed']),
+  bkcrackAttack: Object.freeze(['keys']),
+  blake2b: Object.freeze(['keyText']),
+  blake2s: Object.freeze(['keyText']),
+  blake3: Object.freeze(['keyText']),
+  blowfish: Object.freeze(['key']),
+  camellia: Object.freeze(['key']),
+  cast5: Object.freeze(['key']),
+  cast6: Object.freeze(['key']),
   certIssue: Object.freeze(['privKeyPem', 'caKeyPem', 'pfxPassphrase']),
   certReplace: Object.freeze(['newPrivKeyPem', 'caKeyPem', 'intermediateKeyPem', 'rootKeyPem']),
-  cmsSignEnvelope: Object.freeze(['privKeyPem', 'signerKeyPem', 'symKeyHex']),
+  chacha20: Object.freeze(['key']),
+  chacha20Poly1305: Object.freeze(['key']),
+  cipherStepTrace: Object.freeze(['key']),
   classicDh: Object.freeze(['privKey']),
-  stegox: Object.freeze(['pwd']),
-  tlsHybridKemKeyGen: Object.freeze(['seed']),
-  tlsHybridKemEncaps: Object.freeze(['eseed']),
-  tlsHybridKemDecaps: Object.freeze(['sk']),
-  frodoKemKeyGen: Object.freeze(['seed']),
-  frodoKemEncaps: Object.freeze(['mu']),
+  cmacExt: Object.freeze(['key']),
+  cmsSignEnvelope: Object.freeze(['privKeyPem', 'signerKeyPem', 'symKeyHex']),
+  des: Object.freeze(['key']),
+  des3: Object.freeze(['key']),
+  dsaSign: Object.freeze(['k']),
+  e0: Object.freeze(['key']),
+  eccSubgroupAttack: Object.freeze(['priv']),
+  eccWeaknessAudit: Object.freeze(['k', 'd', 'd1']),
+  falconSign: Object.freeze(['seed', 'nonce']),
+  fernet: Object.freeze(['key']),
+  flashSwirl: Object.freeze(['key']),
   frodoKemDecaps: Object.freeze(['sk']),
+  frodoKemEncaps: Object.freeze(['mu']),
+  frodoKemKeyGen: Object.freeze(['seed']),
+  ghash: Object.freeze(['H']),
+  gostKeyWrap: Object.freeze(['kek', 'cek']),
+  gostSign: Object.freeze(['k']),
+  grain128aead: Object.freeze(['key']),
+  grainV1: Object.freeze(['key']),
+  hc128: Object.freeze(['key']),
+  hc256: Object.freeze(['key']),
+  hmac: Object.freeze(['key']),
+  idea: Object.freeze(['key']),
+  jphsStego: Object.freeze(['passphrase']),
+  // The converter accepts private JWKs as well as public keys.
+  jwkOkpImport: Object.freeze(['jwk']),
+  jwsVerify: Object.freeze(['key']),
+  jwtSign: Object.freeze(['rsaPem']),
+  kmac: Object.freeze(['key']),
+  kuznyechik: Object.freeze(['key']),
   lmsKeyGen: Object.freeze(['seed']),
-  mcelieceKeyGen: Object.freeze(['seed']),
-  mcelieceEncaps: Object.freeze(['seed']),
+  magma: Object.freeze(['key']),
+  mars: Object.freeze(['key']),
   mcelieceDecaps: Object.freeze(['sk']),
-  bikeKemKeyGen: Object.freeze(['seed']),
-  bikeKemEncaps: Object.freeze(['seed']),
-  bikeKemDecaps: Object.freeze(['sk']),
+  mcelieceEncaps: Object.freeze(['seed']),
+  mcelieceKeyGen: Object.freeze(['seed']),
+  md6: Object.freeze(['key']),
+  mickey: Object.freeze(['key']),
+  mldsaSign: Object.freeze(['rnd']),
+  mlkemEncaps: Object.freeze(['m']),
+  noekeon: Object.freeze(['key']),
+  ntru: Object.freeze(['seed']),
+  pgpParseKey: Object.freeze(['armored']),
+  poly1305: Object.freeze(['key']),
+  present: Object.freeze(['key']),
+  rabin: Object.freeze(['p', 'q']),
+  // auth 是 Bearer 凭据；seed 决定随机序列。endpoint 经裁定为普通地址，不属秘密。
+  randomSecure: Object.freeze(['auth', 'seed']),
+  rc2: Object.freeze(['key']),
+  rc4: Object.freeze(['key']),
+  rc4Drop: Object.freeze(['key']),
+  rc4Visualize: Object.freeze(['key']),
+  rc5: Object.freeze(['key']),
+  rc6: Object.freeze(['key']),
+  rsa: Object.freeze(['p', 'q']),
+  rsaParams: Object.freeze(['p', 'q']),
+  salsa20: Object.freeze(['key']),
+  schnorrSign: Object.freeze(['nonce']),
+  seed: Object.freeze(['key']),
+  serpent: Object.freeze(['key']),
+  shacal2: Object.freeze(['key']),
+  simonSpeck: Object.freeze(['key']),
+  siphash: Object.freeze(['key']),
+  skipjack: Object.freeze(['key']),
+  slhdsaSign: Object.freeze(['rnd']),
+  sm2CoopSign: Object.freeze(['d1', 'd2', 'k1', 'k2', 'k3']),
+  sm2NonceRecover: Object.freeze(['k', 'd1']),
+  // 对称分组密码的密钥与初始向量，派生/加解密的保密材料；不填即为运行态内存持有。
+  sm4: Object.freeze(['key', 'iv']),
+  sm4Cmac: Object.freeze(['key']),
+  sm9KeyEncaps: Object.freeze(['fixedR', 'userPriv']),
+  sm9KeyExchange: Object.freeze(['privA', 'privB', 'fixedRA', 'fixedRB']),
+  sosemanuk: Object.freeze(['key']),
+  spritz: Object.freeze(['key']),
+  stegox: Object.freeze(['pwd']),
+  tea: Object.freeze(['key']),
+  threefish: Object.freeze(['key']),
+  tlcpAnalyze: Object.freeze(['keylog', 'masterSecret', 'preMasterSecret']),
+  tlsHybridKemDecaps: Object.freeze(['sk']),
+  tlsHybridKemEncaps: Object.freeze(['eseed']),
+  tlsHybridKemKeyGen: Object.freeze(['seed']),
+  tlsKeyGen: Object.freeze(['preMasterSecret', 'masterSecret']),
+  tlsPrf: Object.freeze(['secret']),
+  trivium: Object.freeze(['key']),
+  twofish: Object.freeze(['key']),
+  vmpc: Object.freeze(['key']),
+  xmssKeyGen: Object.freeze(['skPrf']),
+  xmssSign: Object.freeze(['skPrf']),
+  xoodyakAead: Object.freeze(['key']),
+  xor: Object.freeze(['key']),
+  xsalsa20: Object.freeze(['key']),
+  xtea: Object.freeze(['key']),
+  xwingEncaps: Object.freeze(['eseed']),
+  xxtea: Object.freeze(['key']),
+  zuc: Object.freeze(['key']),
 });
 
 /** 最小显式敏感槽位清单：未加载完整描述符时仍可识别含密钥材料的输入槽。 */
@@ -58,19 +146,26 @@ export const SENSITIVE_FIELD_LIST = Object.freeze({
 });
 
 /**
- * 结果即秘密：注册表 familyLabel==='keygen' 的全部 21 个 op，输出文本与文件附件是密钥/密钥对，
- * 自动缓存必须排除。清单按 id 字母序，与运行时 OPS 枚举交叉可复核；
+ * 结果即秘密：密钥生成、KEM 封装/解封、密钥协商、KDF 派生密钥、私钥封装转换及
+ * 输出包含原始私钥/共享密钥/签名随机数的 op，自动缓存必须排除。
+ * 清单按 id 字母序，与运行时 OPS 枚举交叉可复核；
  * isResultSecretOp 另支持传入 op 描述符，按 familyLabel 兜底，避免未来新增 keygen op 漏网。
  */
 export const RESULT_SECRET_OPS = Object.freeze([
-  'bikeKemDecaps', 'bikeKemEncaps', 'bikeKemKeyGen',
-  'blsKeyGen', 'classicDh', 'dsaParamGen', 'ecdsaKeyGen', 'ed25519KeyGen', 'ed448KeyGen', 'elgamalKeyGen',
-  'falconKeyGen', 'frodoKemDecaps', 'frodoKemEncaps', 'frodoKemKeyGen', 'hqcKeyGen', 'lmsKeyGen',
-  'mcelieceDecaps', 'mcelieceEncaps', 'mcelieceKeyGen', 'mldsaKeyGen', 'mlkemKeyGen', 'ntruKeyGen',
-  'paillierKeyGen', 'pgpGenKeyPair', 'pqcKeyFormat', 'rsaGenKeyPair', 'schnorrKeyGen',
-  'slhdsaKeyGen', 'sm2CoopSign', 'sm2KeyGen', 'sm9KeyEncaps', 'sm9KeyExchange', 'sm9KeyGen', 'certIssue',
-  'tlsHybridKemDecaps', 'tlsHybridKemEncaps', 'tlsHybridKemKeyGen', 'x25519KeyGen', 'x448KeyGen',
-  'xmssKeyGen', 'xwingKeyGen',
+  'argon2', 'balloon', 'bikeKemDecaps', 'bikeKemEncaps', 'bikeKemKeyGen',
+  'blsKeyGen', 'certIssue', 'classicDh', 'dsaParamGen', 'dsaSign',
+  'ecdhP', 'ecdsaKeyGen', 'ecdsaSign', 'ed25519KeyGen', 'ed25519Sign',
+  'ed448KeyGen', 'ed448Sign', 'elgamalKeyGen', 'evpBytesToKey', 'falconKeyGen',
+  'frodoKemDecaps', 'frodoKemEncaps', 'frodoKemKeyGen', 'gostSign', 'hajimiCipher',
+  'hkdf', 'hpkeSeal', 'hqc', 'hqcKeyGen', 'lmsKeyGen',
+  'lyra2', 'mayoKeyGen', 'mcelieceDecaps', 'mcelieceEncaps', 'mcelieceKeyGen',
+  'mldsaKeyGen', 'mlkemDecaps', 'mlkemEncaps', 'mlkemKeyGen', 'ntruKeyGen',
+  'paillierKeyGen', 'pbkdf2', 'pgpGenKeyPair', 'pqcJoseCoseRfc', 'pqcKeyFormat',
+  'pqcX509KeyRfc', 'rsaGenKeyPair', 'schnorrKeyGen', 'schnorrSign', 'scrypt',
+  'slhdsaKeyGen', 'sm2CoopSign', 'sm2KeyExchange', 'sm2KeyGen', 'sm9KeyEncaps',
+  'sm9KeyExchange', 'sm9KeyGen', 'tlsHybridKemDecaps', 'tlsHybridKemEncaps', 'tlsHybridKemKeyGen',
+  'x25519KeyGen', 'x25519Shared', 'x25519SharedFromPub', 'x448KeyGen', 'x448Shared',
+  'xmssKeyGen', 'xwingDecaps', 'xwingEncaps', 'xwingKeyGen', 'yescrypt',
 ]);
 
 /** 已按裁定收口；剩余未证项按红线保留，不静默放过也不静默删除。 */
@@ -79,8 +174,13 @@ export const UNVERIFIED = Object.freeze([
   '已分享出去的旧链接中的明文密钥无法回收，是否需 UI 明示待裁决',
 ]);
 
-// OTP primary input is the shared secret; its result is a one-time password.
-export const SECRET_INPUT_OPS = Object.freeze(['hotp', 'totp']);
+/** 主输入即秘密（口令、IKM、私钥/种子、OTP 共享密钥等）：自动草稿与报告均不得落盘。 */
+export const SECRET_INPUT_OPS = Object.freeze([
+  'argon2', 'balloon', 'bcrypt', 'evpBytesToKey', 'hkdf',
+  'hotp', 'lmHash', 'lyra2', 'mlkemDecaps', 'ntlm',
+  'pbkdf2', 'pqcJoseCoseRfc', 'pqcKeyFormat', 'pqcX509KeyRfc', 'scrypt',
+  'sshkey2john', 'totp', 'yescrypt',
+]);
 const POLICY_VERSION = 'secret-policy-v5';
 export const policyVersion = () => POLICY_VERSION;
 
@@ -412,12 +512,16 @@ export function sanitizeCsvColumns(opId, columns, sensitiveKeys = []) {
 }
 
 /** CSV 结果行：敏感参数列清空，结果即秘密的 op 的 output 文本省略。 */
-export function sanitizeCsvRow(opId, row, columns = [], secretValues = []) {
+export function sanitizeCsvRow(opId, row, columns = [], secretValues = [], sensitiveKeys = []) {
   const value = cloneValue(row) || {};
   const stripped = [];
+  const colSensitive = (Array.isArray(columns) ? columns : [])
+    .filter(c => c && c.sensitive === true && typeof c.key === 'string' && c.key.startsWith('param.'))
+    .map(c => c.key.slice(6));
+  const declared = [...new Set([...(Array.isArray(sensitiveKeys) ? sensitiveKeys : []), ...colSensitive])];
   if (value && typeof value === 'object') {
     for (const key of Object.keys(value)) {
-      if (key.startsWith('param.') && isSensitiveParamKey(opId, key.slice(6), [])) {
+      if (key.startsWith('param.') && isSensitiveParamKey(opId, key.slice(6), declared)) {
         value[key] = '';
         stripped.push({ path: key, action: 'blanked' });
       }

@@ -124,6 +124,8 @@ const _ZH = {
   "ui.env.mcpStatusUnavailable": "HTTP MCP：不可用（{0}）",
   "ui.env.mcpStatusStopped": "HTTP MCP：已停止",
   "ui.env.mcpStatusStatic": "HTTP MCP：静态部署（仅复制配置，无本地受控接口）",
+  "ui.env.manualTitle": "打开离线使用手册",
+  "ui.env.manualHint": "按当前界面语言打开随包离线双语 Wiki 手册（支持中/英互切、全文检索与无网直开）",
 };
 const _EN = {
   "ui.env.localToolsTitle": "Local environment tools",
@@ -144,6 +146,8 @@ const _EN = {
   "ui.env.mcpStatusUnavailable": "HTTP MCP: Unavailable ({0})",
   "ui.env.mcpStatusStopped": "HTTP MCP: Stopped",
   "ui.env.mcpStatusStatic": "HTTP MCP: Static deployment (copy config only, no local control API)",
+  "ui.env.manualTitle": "Open Offline User Manual",
+  "ui.env.manualHint": "Open the bundled offline bilingual Wiki manual for the active language (zh/en switch, full search, works offline)",
 };
 function t(key, ...a) {
   try {
@@ -372,6 +376,19 @@ function renderPanelContent(state, registerFontOff) {
     } }, msym("hub"), t("ui.env.mcpTitle")),
     el("div", { class: "env-mode-note", "data-role": "env-mcp-status", role: "status" }, t("ui.env.detecting")),
     el("div", { class: "env-mode-note" }, t("ui.env.mcpHint"))));
+  const manualHref = isCnBaseLocale() ? "manual/manual.zh.html" : "manual/manual.en.html";
+  wrap.append(el("div", { class: "env-section" },
+    el("a", {
+      id: "envManualLink",
+      class: "act-btn env-manual-link",
+      "data-role": "offline-manual-link",
+      href: manualHref,
+      target: "_blank",
+      rel: "noopener noreferrer",
+      title: t("ui.env.manualHint"),
+      onclick: () => closeEnvPanel(),
+    }, msym("menu_book"), t("ui.env.manualTitle")),
+    el("div", { class: "env-mode-note" }, t("ui.env.manualHint"))));
  // 可选字库状态区（移除 public/fonts/ 时平静展示系统字体回退，保留重试入口）
   wrap.append(renderFontSection(registerFontOff));
  // 增强随机安全区（全局随机源档位 + 配置 + 服务器测试连接）

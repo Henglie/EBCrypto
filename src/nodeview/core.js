@@ -6,6 +6,7 @@ import { OPS, CATEGORIES, FAMILY_NAMES, getOp, inferIoMode } from "../core/regis
 import { CTF_HOT } from "../core/ctfPresets.js";
 import { pinyinKeys } from "../ui/pinyinSearch.js";
 import { synonymsOf, expandAliases } from "../ui/searchSynonyms.js";
+import { operationTagItems, splitTagQuery, matchesTagQuery } from "../ui/operationTags.js";
 import { eduContentReady, eduAliasesSync } from "../core/eduContent.defer.js";
 import { t as tp, tParam, getLocale, isCnBaseLocale } from "../i18n/index.js";
 
@@ -307,7 +308,7 @@ function buildIndex() {
     }
     const pyKeys = pinyinKeys(nm, aka);
     const hay = [nm, ...aka, ds, op.id, op.cat, catNameText, famName, famLbl, ...pyKeys].join("").toLowerCase();
-    idx.push({ id: op.id, name: nm, desc: ds, cat: op.cat, aka, famName, hay, py: pyKeys });
+    idx.push({ id: op.id, name: nm, desc: ds, cat: op.cat, aka, famName, hay, py: pyKeys, tags: operationTagItems(op) });
   }
   return idx;
 }
@@ -339,19 +340,21 @@ const SPLIT_ASCII_THEN_CJK = new RegExp(`([a-z0-9])([${CJK}])`, "g");
  */
 export function searchOps(q, limit) {
   const index = getSearchIndex();
-  let query = String(q == null ? "" : q).trim().toLowerCase()
+  const tagQuery = splitTagQuery(q);
+  let query = String(tagQuery.text == null ? "" : tagQuery.text).trim().toLowerCase()
     .replace(SPLIT_CJK_THEN_ASCII, "$1 $2")
     .replace(SPLIT_ASCII_THEN_CJK, "$1 $2");
-  if (!query) return [];
-  let terms = query.split(/\s+/).filter(Boolean);
+  if (!query && !tagQuery.tags.length) return [];
+  let terms = query ? query.split(/\s+/).filter(Boolean) : [];
   const stripped = terms
     .filter((term) => !ACTION_WORDS.test(term))
     .map((term) => { const core = term.replace(ACTION_SUFFIX, ""); return core.length >= 2 ? core : term; });
   if (stripped.length) terms = stripped;
   const scored = [];
   for (const e of index) {
+    if (!matchesTagQuery(e.tags || [], tagQuery.tags)) continue;
     let ok = true;
-    let score = 0;
+    let score = tagQuery.tags.length ? 20 * tagQuery.tags.length : 0;
     for (const term of terms) {
       const alts = synonymsOf(term);
       let best = -1;

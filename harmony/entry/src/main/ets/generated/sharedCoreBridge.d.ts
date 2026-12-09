@@ -11,6 +11,10 @@ export interface BridgeCompressionResult {
 export interface BridgeCompressionProvider {
   gzipCompress(data: Uint8Array): Promise<BridgeCompressionResult>;
   gzipDecompress(data: Uint8Array, maxOutputBytes?: number): Promise<BridgeCompressionResult>;
+  zlibCompress?(data: Uint8Array): Promise<BridgeCompressionResult>;
+  zlibDecompress?(data: Uint8Array, maxOutputBytes?: number): Promise<BridgeCompressionResult>;
+  deflateRawCompress?(data: Uint8Array): Promise<BridgeCompressionResult>;
+  deflateRawDecompress?(data: Uint8Array, maxOutputBytes?: number): Promise<BridgeCompressionResult>;
 }
 
 export interface BridgeExecutionOutput {
@@ -49,9 +53,28 @@ export interface BridgeRecipeOutput {
   steps: BridgeRecipeStepOutput[];
 }
 
+export interface BridgeDetectCandidate {
+  opId: string;
+  direction: string;
+  confidence: string;
+  score: number;
+  reason: string;
+  suggestedParamsJson: string;
+  previewText: string;
+  chainLabel: string;
+  chainOps: string[];
+  isMultiLayer: boolean;
+}
+
 export declare function bindRandomProvider(fn: ((length: number) => Uint8Array) | null): void;
 
 export declare function bindCompressionProvider(provider: BridgeCompressionProvider | null): void;
+
+export declare function listBoundOpIds(): string[];
+
+export declare function getBoundOpCount(): number;
+
+export declare function getDetectorOpCount(): number;
 
 export declare function executeSyncedCoreOp(
   opId: string,
@@ -65,3 +88,13 @@ export declare function executeSyncedRecipe(
   inputText: string,
   isCancelledFn?: (stepIndex: number) => boolean
 ): Promise<BridgeRecipeOutput>;
+
+export declare function smartAutoDetectSync(
+  rawInput: string,
+  maxCandidates?: number
+): BridgeDetectCandidate[];
+
+export declare function smartAutoDetectAsync(
+  rawInput: string,
+  maxCandidates?: number
+): Promise<BridgeDetectCandidate[]>;

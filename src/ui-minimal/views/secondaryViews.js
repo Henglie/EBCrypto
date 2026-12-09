@@ -12,7 +12,11 @@ import {
   engine,
   el,
   L,
+  tKey,
   isZh,
+  STORAGE_KEYS,
+  readStorage,
+  writeStorage,
   formatBytes,
   copyText,
   downloadText,
@@ -56,7 +60,15 @@ export function renderAllOpsView(host) {
 
     const tree = engine.getCatalogTree();
     const cross = engine.CROSS_LISTED_BY_CAT || {};
-    countOut.textContent = L(`全库共 ${engine.OPS.length} 项实载算子，分布在 ${tree.length} 个分类`, `Total ${engine.OPS.length} loaded ops across ${tree.length} categories`);
+    let crossTotal = 0;
+    for (const cat of tree) {
+      crossTotal += (cross[cat.id] || []).filter((id) => engine.getOp(id)).length;
+    }
+    const displayTotal = engine.OPS.length + crossTotal;
+    countOut.textContent = L(
+      `全库共 ${displayTotal} 条索引项（${engine.OPS.length} 项独立算子 + ${crossTotal} 项跨类快捷入口），分布在 ${tree.length} 个分类`,
+      `Total ${displayTotal} entries (${engine.OPS.length} unique ops + ${crossTotal} cross-listed) across ${tree.length} categories`,
+    );
 
     const sections = tree.map((cat) => {
       const extraIds = (cross[cat.id] || []).filter((id) => engine.getOp(id));
@@ -113,8 +125,48 @@ export async function renderPluginsView(host) {
     },
   });
 
-  // 2. Builtin addons
-  const addonRows = engine.plugins.builtinAddons.map((addon) => {
+  // 2. Discover official & bundled addons (addons/official.json + directory scan + builtinAddons)
+  async function discoverAddonManifests() {
+    const discovered = [];
+    const seen = new Set();
+    const pushAddon = (item) => {
+      if (!item || !item.id || seen.has(item.id)) return;
+      seen.add(item.id);
+      discovered.push(item);
+    };
+    try {
+      const r = await fetch("./addons/official.json", { cache: "no-store" });
+      if (r.ok) {
+        const j = await r.json();
+        for (const p of (j?.plugins || [])) {
+          pushAddon({
+            id: p.id,
+            name: p.name || p.id,
+            nameEn: p.nameEn || p.name || p.id,
+            url: p.entry || p.url || `./addons/${p.id}/index.js`,
+            desc: p.desc || "",
+          });
+        }
+      }
+    } catch { /* optional */ }
+    // Scan ./addons/ index if directory listing is served locally
+    try {
+      const r = await fetch("./addons/", { cache: "no-store" });
+      if (r.ok && /text\/html/i.test(r.headers.get("content-type") || "")) {
+        const html = await r.text();
+        for (const m of html.matchAll(/href=["']([A-Za-z0-9._-]+)\/["']/g)) {
+          const dir = m[1];
+          if (dir.startsWith(".") || seen.has(dir)) continue;
+          pushAddon({ id: dir, name: dir, nameEn: dir, url: `./addons/${dir}/index.js` });
+        }
+      }
+    } catch { /* static host without listing */ }
+    for (const b of engine.plugins.builtinAddons) pushAddon(b);
+    return discovered;
+  }
+
+  const officialAddons = await discoverAddonManifests();
+  const addonRows = officialAddons.map((addon) => {
     const active = typeof pluginHost.isEnabled === "function" ? pluginHost.isEnabled(addon.id) : false;
     const btn = el("button", {
       type: "button",
@@ -122,7 +174,12 @@ export async function renderPluginsView(host) {
         try {
           if (typeof pluginHost.isEnabled === "function" && pluginHost.isEnabled(addon.id)) {
             pluginHost.deactivate(addon.id);
-            statusOut.textContent = L(`已卸载 ${addon.id}`, `Unloaded ${addon.id}`);
+            statusOut.textContent = L(`已停用 ${addon.id}`, `Deactivated ${addon.id}`);
+          } else if (addon.id === "hello-cipher" || addon.builtin) {
+            // Builtin example plugin path via enableBuiltin (pass full module namespace with manifest)
+            const mod = await engine.plugins.loadHelloCipher();
+            await pluginHost.enableBuiltin(mod);
+            statusOut.textContent = L(`已载入内置示例插件 ${addon.id} ✓`, `Loaded builtin ${addon.id} ✓`);
           } else {
             await pluginHost.loadFromUrl(new URL(addon.url, document.baseURI).href);
             statusOut.textContent = L(`已载入 ${addon.id} ✓`, `Loaded ${addon.id} ✓`);
@@ -133,13 +190,82 @@ export async function renderPluginsView(host) {
           statusOut.textContent = L("扩展操作失败：", "Plugin error: ") + (e?.message || e);
         }
       },
-    }, active ? L("停用 / 卸载", "Unload") : L("启用载入", "Load"));
+    }, active ? L("停用", "Disable") : L("启用载入", "Enable"));
     return el("tr", null,
-      el("td", null, el("strong", null, isZh() ? addon.name : addon.nameEn)),
+      el("td", null, el("strong", null, isZh() ? addon.name : (addon.nameEn || addon.name))),
       el("td", null, el("code", null, addon.id)),
-      el("td", null, active ? L("已载入", "Loaded") : L("未载入", "Not Loaded")),
+      el("td", null, active ? L("已启用 ✓", "Enabled ✓") : L("未启用", "Disabled")),
       el("td", null, btn),
     );
+  });
+
+  // 2B. Installed & URL-loaded plugins (listPlugins + listPendingRemote + toggle/uninstall + export/import)
+  const installedPlugins = typeof pluginHost.listPlugins === "function" ? pluginHost.listPlugins() : [];
+  const pendingRemotes = typeof pluginHost.listPendingRemote === "function" ? pluginHost.listPendingRemote() : [];
+  const installedRows = installedPlugins.map((pl) => el("tr", null,
+    el("td", null, el("strong", null, pl.name || pl.id), pl.version ? ` v${pl.version}` : ""),
+    el("td", null, el("code", null, pl.id)),
+    el("td", null, el("small", null, pl.source || (pl.builtin ? "builtin" : "local"))),
+    el("td", null, pl.active ? L("已激活 ✓", "Active ✓") : L("已停用", "Inactive")),
+    el("td", null,
+      el("div", { class: "min-row" },
+        pl.active
+          ? el("button", { type: "button", onclick: () => { pluginHost.deactivate(pl.id); appState.navRefresh(); renderPluginsView(host); } }, L("停用", "Deactivate"))
+          : (pl.source && typeof pluginHost.loadFromUrl === "function"
+              ? el("button", { type: "button", onclick: async () => { await pluginHost.loadFromUrl(pl.source, { confirmed: true }); appState.navRefresh(); renderPluginsView(host); } }, L("重新启用", "Re-enable"))
+              : null),
+        el("button", { type: "button", onclick: () => { pluginHost.uninstall(pl.id); appState.navRefresh(); renderPluginsView(host); } }, L("彻底卸载", "Uninstall")),
+      ),
+    ),
+  ));
+
+  const pendingRows = pendingRemotes.map((rem) => el("tr", null,
+    el("td", null, el("strong", null, rem.name || rem.id || rem.url)),
+    el("td", null, el("code", null, rem.id || "-")),
+    el("td", null, el("small", null, rem.url || "")),
+    el("td", null, L("待授权远端插件", "Pending Remote")),
+    el("td", null,
+      el("button", {
+        type: "button",
+        onclick: async () => {
+          const ok = await requestNetworkConsent({
+            title: L("联网申请确认：激活远端插件", "Network Consent: Activate Remote Plugin"),
+            description: L("远端插件需经每次会话显式确认后方可拉取执行。", "Remote plugins require explicit consent per session."),
+            targetUrl: rem.url,
+            outboundSummary: L("GET 拉取插件脚本文件", "HTTP GET plugin script"),
+          });
+          if (!ok) return;
+          await pluginHost.loadFromUrl(rem.url, { confirmed: true });
+          appState.navRefresh();
+          renderPluginsView(host);
+        },
+      }, L("授权并载入", "Authorize & Load")),
+    ),
+  ));
+
+  // Config Export / Import
+  const importCfgInp = el("input", { type: "file", accept: ".json,application/json", style: { display: "none" } });
+  importCfgInp.addEventListener("change", async () => {
+    const f = importCfgInp.files?.[0];
+    if (!f) return;
+    try {
+      const cfg = JSON.parse(await f.text());
+      if (typeof pluginHost.importConfig === "function") {
+        await pluginHost.importConfig(cfg, {
+          confirm: (url) => requestNetworkConsent({
+            title: L("导入配置含远端插件", "Imported Config Contains Remote Plugin"),
+            description: L("请确认是否放行从下列地址载入插件脚本。", "Confirm loading plugin script from URL below."),
+            targetUrl: String(url || ""),
+            outboundSummary: L("GET 拉取插件脚本", "HTTP GET plugin script"),
+          }),
+        });
+        appState.navRefresh();
+        renderPluginsView(host);
+      }
+    } catch (e) {
+      statusOut.textContent = L("导入插件配置失败：", "Import failed: ") + (e?.message || e);
+    }
+    importCfgInp.value = "";
   });
 
   // 3. Remote Plugin URL loader (strict Fail-Closed consent!)
@@ -149,7 +275,9 @@ export async function renderPluginsView(host) {
     onclick: async () => {
       const url = urlInp.value.trim();
       if (!url) return;
-      const isRemote = /^https?:\/\//i.test(url) && !url.startsWith(location.origin);
+      const isRemote = typeof pluginHost.isRemoteSource === "function"
+        ? pluginHost.isRemoteSource(url)
+        : (/^https?:\/\//i.test(url) && !url.startsWith(location.origin));
       if (isRemote) {
         const ok = await requestNetworkConsent({
           title: L("联网申请确认：载入外部插件脚本", "Network Consent: Load External Plugin"),
@@ -160,40 +288,126 @@ export async function renderPluginsView(host) {
         if (!ok) { statusOut.textContent = L("已取消载入外部插件（零外发）。", "Cancelled."); return; }
       }
       try {
-        await pluginHost.loadFromUrl(url);
+        await pluginHost.loadFromUrl(url, { confirmed: isRemote });
         appState.navRefresh();
         statusOut.textContent = L("插件载入成功 ✓", "Plugin loaded ✓");
+        renderPluginsView(host);
       } catch (e) {
         statusOut.textContent = L("载入失败：", "Load failed: ") + (e?.message || e);
       }
     },
   }, L("载入扩展 URL", "Load URL"));
 
-  // 4. Offline Packs Manager
+  // 4. Offline Packs Manager (sw.js cache-pack/uncache-pack/pack-status + pk.bytes + ebctf.offlinePacks.v1)
+  const sendPackCmd = (payload, onMsg = null) => new Promise((resolve, reject) => {
+    if (!navigator.serviceWorker?.controller) {
+      reject(new Error(L("需 HTTP(S) + 已激活 Service Worker", "Requires active Service Worker")));
+      return;
+    }
+    const ch = new MessageChannel();
+    let settled = false;
+    const finish = (fn, val) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { ch.port1.close(); } catch { /* ignore */ }
+      fn(val);
+    };
+    const timer = setTimeout(() => finish(reject, new Error(L("离线包操作超时", "Offline pack timeout"))), 60000);
+    ch.port1.onmessage = (ev) => {
+      const d = ev.data || {};
+      if (typeof onMsg === "function") onMsg(d);
+      if (["cache-pack-done", "cache-pack-error", "uncache-pack-done", "pack-status"].includes(d.type)) {
+        finish(resolve, d);
+      }
+    };
+    try { navigator.serviceWorker.controller.postMessage(payload, [ch.port2]); }
+    catch (e) { finish(reject, e); }
+  });
+
+  const readPackState = () => {
+    const raw = readStorage(STORAGE_KEYS.offlinePacks, null);
+    return raw && typeof raw === "object"
+      ? { installed: raw.installed || {}, errors: raw.errors || {} }
+      : { installed: {}, errors: {} };
+  };
+  const writePackState = (st) => writeStorage(STORAGE_KEYS.offlinePacks, st);
+
   const packs = offlineMod.PACKS || [];
+  const packState = readPackState();
   const packRows = packs.map((pk) => {
-    const stCell = el("td", null, L("按需离线包", "On-Demand"));
+    const isInstalled = Boolean(packState.installed?.[pk.id]);
+    const lastErr = packState.errors?.[pk.id]?.reason || "";
+    const stCell = el("td", null, isInstalled ? L("已离线缓存 ✓", "Installed ✓") : (lastErr ? L(`失败：${lastErr}`, `Error: ${lastErr}`) : L("按需离线包", "On-Demand")));
     const installBtn = el("button", {
       type: "button",
       onclick: async () => {
-        if (!navigator.serviceWorker?.controller) {
-          stCell.textContent = L("需 HTTP + 已激活 SW", "Requires active SW");
-          return;
+        stCell.textContent = L("缓存中...", "Caching...");
+        try {
+          const res = await sendPackCmd(
+            { type: "cache-pack", id: pk.id, entries: (pk.entries || []).map((e) => e.name) },
+            (d) => {
+              if (d.type === "cache-pack-progress") {
+                stCell.textContent = `${d.done}/${d.total} (${formatBytes(d.bytesDone || 0)})`;
+              }
+            },
+          );
+          if (res.type === "cache-pack-done" && res.ok === true) {
+            const next = offlineMod.markInstalled(readPackState(), pk.id);
+            writePackState(next);
+            stCell.textContent = L("已离线缓存 ✓", "Installed ✓");
+          } else {
+            const reason = res.reason || L("缓存未完成", "Cache incomplete");
+            const next = offlineMod.markFailed(readPackState(), pk.id, reason).state;
+            writePackState(next);
+            stCell.textContent = L("失败：", "Failed: ") + reason;
+          }
+        } catch (e) {
+          const reason = e?.message || String(e);
+          const next = offlineMod.markFailed(readPackState(), pk.id, reason).state;
+          writePackState(next);
+          stCell.textContent = reason;
         }
-        stCell.textContent = L("安装中...", "Installing...");
-        const ch = new MessageChannel();
-        ch.port1.onmessage = (e) => {
-          stCell.textContent = e.data?.ok ? L("已离线缓存 ✓", "Installed ✓") : (e.data?.error || "ERR");
-        };
-        navigator.serviceWorker.controller.postMessage({ type: "INSTALL_PACK", packId: pk.id, entries: pk.entries }, [ch.port2]);
       },
     }, L("缓存离线包", "Install"));
+
+    const uninstallBtn = el("button", {
+      type: "button",
+      onclick: async () => {
+        stCell.textContent = L("清理中...", "Removing...");
+        try {
+          const res = await sendPackCmd({ type: "uncache-pack", id: pk.id });
+          if (res.type === "uncache-pack-done" && res.ok === true) {
+            const st = readPackState();
+            delete st.installed[pk.id];
+            delete st.errors[pk.id];
+            writePackState(st);
+            stCell.textContent = L("已移除缓存", "Removed");
+          } else {
+            stCell.textContent = res.reason || "ERR";
+          }
+        } catch (e) { stCell.textContent = e?.message || String(e); }
+      },
+    }, L("移除缓存", "Uninstall"));
+
+    const checkBtn = el("button", {
+      type: "button",
+      onclick: async () => {
+        try {
+          const res = await sendPackCmd({ type: "pack-status", id: pk.id });
+          stCell.textContent = res.ok
+            ? L(`已缓存 ${res.cached}/${res.total} 项`, `Cached ${res.cached}/${res.total}`)
+            : (res.reason || "ERR");
+        } catch (e) { stCell.textContent = e?.message || String(e); }
+      },
+    }, L("核验状态", "Status"));
+
     return el("tr", null,
       el("td", null, el("strong", null, pk.name || pk.id)),
       el("td", null, `${(pk.entries || []).length} files`),
-      el("td", null, pk.sizeBytes ? formatBytes(pk.sizeBytes) : "-"),
+      el("td", null, pk.bytes ? formatBytes(pk.bytes) : "-"),
       stCell,
-      el("td", null, installBtn),
+      el("td", null, el("div", { class: "min-row" }, installBtn, uninstallBtn, checkBtn)),
     );
   });
 
@@ -453,15 +667,39 @@ export async function renderPluginsView(host) {
       el("label", null, nvChk, " ", L("启用可视化节点图视图（#/nodes 与配方链节点模式）", "Enable visual Node Graph (#/nodes & Recipe Node Mode)")),
     ),
     el("fieldset", null,
-      el("legend", null, L("随包官方扩展", "Built-in Official Extensions")),
+      el("legend", null, L("随包官方扩展与插件配置", "Official Addons & Plugin Config")),
       el("div", { class: "min-table-wrap" },
         el("table", null,
           el("thead", null, el("tr", null, el("th", null, L("名称", "Name")), el("th", null, "ID"), el("th", null, L("状态", "Status")), el("th", null, L("操作", "Action")))),
           el("tbody", null, ...addonRows),
         ),
       ),
-      el("div", { class: "min-row" }, urlInp, loadRemoteBtn),
+      el("div", { class: "min-row" },
+        urlInp,
+        loadRemoteBtn,
+        el("button", {
+          type: "button",
+          onclick: () => {
+            if (typeof pluginHost.exportConfig === "function") {
+              downloadText(JSON.stringify(pluginHost.exportConfig(), null, 2), "ebcrypto-plugins.json", "application/json");
+            }
+          },
+        }, L("导出扩展配置 JSON", "Export Config")),
+        el("button", { type: "button", onclick: () => importCfgInp.click() }, L("导入扩展配置", "Import Config")),
+        importCfgInp,
+      ),
     ),
+    (installedRows.length || pendingRows.length)
+      ? el("fieldset", null,
+          el("legend", null, L(`已安装 / URL 载入扩展 (${installedRows.length + pendingRows.length})`, `Installed & URL Plugins (${installedRows.length + pendingRows.length})`)),
+          el("div", { class: "min-table-wrap" },
+            el("table", null,
+              el("thead", null, el("tr", null, el("th", null, L("名称", "Name")), el("th", null, "ID"), el("th", null, L("来源", "Source")), el("th", null, L("状态", "Status")), el("th", null, L("操作", "Action")))),
+              el("tbody", null, ...installedRows, ...pendingRows),
+            ),
+          ),
+        )
+      : null,
     el("fieldset", null,
       el("legend", null, L(`PWA 按需离线包管理（${packs.length} 包）`, `PWA Offline Packs (${packs.length})`)),
       el("div", { class: "min-table-wrap" },
@@ -889,13 +1127,16 @@ export async function renderAboutView(host) {
   appState.recipeQuickAdd = null;
   const info = appState.initInfo || {};
   const loc = engine.i18n.getLocale();
-  const allowQuote = engine.i18n.isCnBaseLocale(loc);
+  const allowQuote = typeof engine.env.showLocalQuote === "function"
+    ? engine.env.showLocalQuote(loc)
+    : engine.i18n.isCnBaseLocale(loc);
   const lic = info.license || engine.env.OPENSOURCE_LICENSE;
   let fp = "";
   try { fp = await engine.env.licensePublicKeyFingerprint(); } catch { fp = ""; }
 
   const year = new Date().getFullYear();
   const fpCopyBtn = el("button", { type: "button", onclick: () => copyText(fp, fpCopyBtn) }, L("复制公钥指纹", "Copy Key Fingerprint"));
+  const quoteObj = engine.env.LOCAL_QUOTE || null;
 
   host.replaceChildren(
     ...[
@@ -904,10 +1145,25 @@ export async function renderAboutView(host) {
         "全平台 · 纯前端 · 零外发 · 通用密码学与 CTF 编解码工具箱（Apache-2.0 开源协议）。当前运行在 100% 浏览器原生极简模式。",
         "Cross-platform, pure frontend, zero-outbound cryptography & CTF encoding toolbox (Apache-2.0). Running in 100% native browser Minimal UI mode.",
       )),
-      allowQuote
-        ? el("blockquote", null, "「有毅恒心入衡霍，为君无尽写江天。」 —— 恒烈")
+      allowQuote && quoteObj
+        ? el("blockquote", null,
+            el("p", null, quoteObj.text),
+            el("footer", null, el("small", null, quoteObj.attribution)),
+          )
         : null,
       el("div", { class: "min-row" },
+        el("a", {
+          id: "minAboutManualLink",
+          "data-role": "offline-manual-link",
+          href: isZh() ? "manual/manual.zh.html" : "manual/manual.en.html",
+          target: "_blank",
+          rel: "noopener noreferrer",
+          title: tKey(
+            "ui.about.manualBtnTip",
+            "在新标签页打开随包离线双语 Wiki 使用手册（含全量算子参考，零外发）",
+            "Open the bundled offline bilingual Wiki manual in a new tab (complete op reference, zero outbound)",
+          ),
+        }, tKey("ui.about.manualBtn", "离线使用手册", "Offline User Manual")),
         el("a", { href: "https://github.com/Henglie/EBCrypto", target: "_blank", rel: "noopener noreferrer" }, "GitHub Repository"),
         el("a", { href: "README.md", target: "_blank" }, "README"),
         el("a", { href: "CHANGELOG.md", target: "_blank" }, "CHANGELOG"),
@@ -916,8 +1172,11 @@ export async function renderAboutView(host) {
       el("fieldset", null,
         el("legend", null, L("授权与离线验签信息", "License & Offline Verification")),
         el("dl", { class: "min-kv-list" },
-          el("dt", null, L("发行通道", "Channel")), el("dd", null, lic?.channel || lic?.edition || "Open Source (Apache-2.0)"),
-          el("dt", null, L("授权对象", "Licensed To")), el("dd", null, lic?.holder || lic?.org || "Public Open-Source Edition"),
+          el("dt", null, L("授权来源", "Source")), el("dd", null, lic?.source === "opensource" ? L("开源社区版 (Apache-2.0)", "Open Source (Apache-2.0)") : (lic?.source || "opensource")),
+          el("dt", null, L("验签状态", "Verified")), el("dd", null, lic?.verified ? L("已通过离线 ECDSA P-256 验签 ✓", "Verified (Offline ECDSA P-256) ✓") : L("公开开源版本（无私有授权文件）", "Public Open-Source Build")),
+          el("dt", null, L("授权对象", "Licensed To")), el("dd", null, lic?.licensedTo || L("公共开源社区", "Public Open-Source Community")),
+          lic?.issuedAt ? el("dt", null, L("签发时间", "Issued At")) : null,
+          lic?.issuedAt ? el("dd", null, String(lic.issuedAt)) : null,
           el("dt", null, L("公钥 SHA-256 指纹", "Public Key SHA-256")), el("dd", null, el("code", null, fp || "-"), " ", fp ? fpCopyBtn : null),
         ),
       ),

@@ -3,8 +3,8 @@ import { inputError } from '../../../src/core/inputContract.js';
 const fail=(code,message)=>{throw inputError(code,message);};
 const separator=/^\s*={3,}\s*$/m;
 export const wordQueryFields = [
-  namedOperand('query', '查询 / Query', { allowEmpty: true, rows: 5, sample: 'C.T' }),
-  namedOperand('dictionary', '词表 / Dictionary', { rows: 8, sample: 'CAT\nCOT\nCUT\nCOAT' }),
+  namedOperand('query', '查询 / Query', { allowEmpty: true, rows: 5, sample: 'C.T', placeholder: '模式/条件：如 C.T（pattern）、listen（anagram）、slate:gybbb（wordle）或字母网格（boggle）' }),
+  namedOperand('dictionary', '词表 / Dictionary', { rows: 8, sample: 'CAT\nCOT\nCUT\nCOAT', placeholder: '每行一个候选词，如：\nCAT\nCOT\nCUT\nCOAT' }),
 ];
 export function wordQueryInput(input, params = {}) {
   const fields = namedTextFields(input, params, ['query','dictionary']);
@@ -19,8 +19,8 @@ export function wordQueryToFields(input) {
   return wordQueryInput(text);
 }
 export const wordLadderFields = [
-  namedOperand('start', '起始词 / Start word', { rows: 3, sample: 'cat', mirrorParam: 'pair' }),
-  namedOperand('target', '目标词 / Target word', { rows: 3, sample: 'dog', mirrorParam: 'pair' }),
+  namedOperand('start', '起始词 / Start word', { rows: 3, sample: 'cat', placeholder: '起始词（2..8 个英文字母），如 cat' }),
+  namedOperand('target', '目标词 / Target word', { rows: 3, sample: 'dog', placeholder: '目标词（与起始词同长），如 dog' }),
 ];
 function parsePair(value) {
   const match=String(value??'').trim().toLowerCase().match(/^([a-z]+)\s*[,>→-]+\s*([a-z]+)$/);

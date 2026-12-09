@@ -40,12 +40,15 @@ const KEY_PATTERN: RegExp = /^[A-Za-z0-9._:-]{1,128}$/;
 export const MAX_BINARY_FILE_BYTES: number = 16 * 1024 * 1024;
 export const MAX_CLIPBOARD_TEXT_BYTES: number = 1024 * 1024;
 export const MAX_STORAGE_VALUE_BYTES: number = 256 * 1024;
-export const MAX_RECENT_OPS: number = 8;
+export const MAX_RECENT_OPS: number = 12;
 export const GZIP_WINDOW_BITS: number = 31;
+export const ZLIB_WINDOW_BITS: number = 15;
+export const DEFLATE_RAW_WINDOW_BITS: number = -15;
 
 export const STORAGE_KEY_FAVORITES: string = 'workbench.favorites';
 export const STORAGE_KEY_RECENT_OPS: string = 'workbench.recent_ops';
 export const STORAGE_KEY_SAVED_RECIPES: string = 'workbench.saved_recipes';
+export const STORAGE_KEY_THEME_MODE: string = 'workbench.theme_mode';
 
 export type LifecycleState = 'CREATED' | 'FOREGROUND' | 'BACKGROUND' | 'DESTROYED';
 
@@ -147,6 +150,8 @@ export interface StorageService {
   recordRecentOpId(opId: string): Promise<PlatformOperationResult>;
   getSavedRecipesJson(): string;
   saveRecipesJson(recipesJson: string): Promise<PlatformOperationResult>;
+  getThemeMode(): string;
+  saveThemeMode(mode: string): Promise<PlatformOperationResult>;
 }
 
 export interface CryptoRandomService {
@@ -163,6 +168,10 @@ export interface CompressionService {
   isAvailable(): boolean;
   gzipCompress(data: Uint8Array): Promise<CompressionResult>;
   gzipDecompress(data: Uint8Array, maxOutputBytes?: number): Promise<CompressionResult>;
+  zlibCompress(data: Uint8Array): Promise<CompressionResult>;
+  zlibDecompress(data: Uint8Array, maxOutputBytes?: number): Promise<CompressionResult>;
+  deflateRawCompress(data: Uint8Array): Promise<CompressionResult>;
+  deflateRawDecompress(data: Uint8Array, maxOutputBytes?: number): Promise<CompressionResult>;
 }
 
 export type LifecycleObserver = (state: LifecycleState) => void;
@@ -944,6 +953,23 @@ export class HarmonyStorageAdapter implements StorageService {
     }
     return this.flush();
   }
+
+  getThemeMode(): string {
+    const stored = this.getString(STORAGE_KEY_THEME_MODE, 'system');
+    if (stored === 'light' || stored === 'dark' || stored === 'system') {
+      return stored;
+    }
+    return 'system';
+  }
+
+  async saveThemeMode(mode: string): Promise<PlatformOperationResult> {
+    const clean = (mode === 'light' || mode === 'dark') ? mode : 'system';
+    const putRes = this.putString(STORAGE_KEY_THEME_MODE, clean);
+    if (!putRes.ok) {
+      return putRes;
+    }
+    return this.flush();
+  }
 }
 
 export class HarmonyCryptoRandomAdapter implements CryptoRandomService {
@@ -1011,7 +1037,7 @@ export class HarmonyZlibAdapter implements CompressionService {
     return safeCanIUse(SYSCAP_ZLIB);
   }
 
-  async gzipCompress(data: Uint8Array): Promise<CompressionResult> {
+  private async compressWithWindowBits(data: Uint8Array, windowBits: number, label: string): Promise<CompressionResult> {
     if (!safeCanIUse(SYSCAP_ZLIB)) {
       return {
         ok: false,
@@ -1039,7 +1065,7 @@ export class HarmonyZlibAdapter implements CompressionService {
         strm,
         zlib.CompressLevel.COMPRESS_LEVEL_DEFAULT_COMPRESSION,
         zlib.CompressMethod.DEFLATED,
-        GZIP_WINDOW_BITS,
+        windowBits,
         zlib.MemLevel.MEM_LEVEL_DEFAULT,
         zlib.CompressStrategy.COMPRESS_STRATEGY_DEFAULT_STRATEGY
       );
@@ -1049,7 +1075,7 @@ export class HarmonyZlibAdapter implements CompressionService {
           bytes: new Uint8Array(0),
           byteLength: 0,
           errorCode: 'ZLIB_DEFLATE_INIT_FAILED',
-          errorMessage: `zlib.deflateInit2 returned status ${initStatus}`,
+          errorMessage: `zlib.deflateInit2 (${label}) returned status ${initStatus}`,
         };
       }
       const inBuf = new ArrayBuffer(data.byteLength);
@@ -1068,7 +1094,7 @@ export class HarmonyZlibAdapter implements CompressionService {
           bytes: new Uint8Array(0),
           byteLength: 0,
           errorCode: 'ZLIB_DEFLATE_FAILED',
-          errorMessage: `zlib.deflate returned status ${deflateStatus}`,
+          errorMessage: `zlib.deflate (${label}) returned status ${deflateStatus}`,
         };
       }
       const produced: number = strm.totalOut !== undefined ? strm.totalOut : (outCap - (strm.availableOut ?? 0));
@@ -1087,7 +1113,7 @@ export class HarmonyZlibAdapter implements CompressionService {
         bytes: new Uint8Array(0),
         byteLength: 0,
         errorCode: 'ZLIB_DEFLATE_EXCEPTION',
-        errorMessage: `HarmonyOS zlib gzip compress failed: ${String(bizErr.message)}`,
+        errorMessage: `HarmonyOS zlib ${label} compress failed: ${String(bizErr.message)}`,
       };
     } finally {
       if (zip !== null && strm !== null) {
@@ -1100,7 +1126,12 @@ export class HarmonyZlibAdapter implements CompressionService {
     }
   }
 
-  async gzipDecompress(data: Uint8Array, maxOutputBytes: number = MAX_BINARY_FILE_BYTES): Promise<CompressionResult> {
+  private async decompressWithWindowBits(
+    data: Uint8Array,
+    windowBits: number,
+    maxOutputBytes: number,
+    label: string
+  ): Promise<CompressionResult> {
     if (!safeCanIUse(SYSCAP_ZLIB)) {
       return {
         ok: false,
@@ -1110,29 +1141,20 @@ export class HarmonyZlibAdapter implements CompressionService {
         errorMessage: `${SYSCAP_ZLIB} is unavailable on this host.`,
       };
     }
-    if (data.byteLength < 18 || data[0] !== 0x1f || data[1] !== 0x8b) {
-      return {
-        ok: false,
-        bytes: new Uint8Array(0),
-        byteLength: 0,
-        errorCode: 'INVALID_GZIP_HEADER',
-        errorMessage: 'Input is not a valid RFC 1952 GZIP stream (missing 1F 8B header).',
-      };
-    }
     const outputBudget: number = maxOutputBytes > 0 ? Math.min(maxOutputBytes, MAX_BINARY_FILE_BYTES) : MAX_BINARY_FILE_BYTES;
     let zip: zlib.Zip | null = null;
     let strm: zlib.ZStream | null = null;
     try {
       zip = zlib.createZipSync();
       strm = await zip.getZStream();
-      const initStatus: zlib.ReturnStatus = await zip.inflateInit2(strm, GZIP_WINDOW_BITS);
+      const initStatus: zlib.ReturnStatus = await zip.inflateInit2(strm, windowBits);
       if (initStatus !== zlib.ReturnStatus.OK) {
         return {
           ok: false,
           bytes: new Uint8Array(0),
           byteLength: 0,
           errorCode: 'ZLIB_INFLATE_INIT_FAILED',
-          errorMessage: `zlib.inflateInit2 returned status ${initStatus}`,
+          errorMessage: `zlib.inflateInit2 (${label}) returned status ${initStatus}`,
         };
       }
       const inBuf = new ArrayBuffer(data.byteLength);
@@ -1169,7 +1191,7 @@ export class HarmonyZlibAdapter implements CompressionService {
             bytes: new Uint8Array(0),
             byteLength: 0,
             errorCode: 'ZLIB_INFLATE_FAILED',
-            errorMessage: `zlib.inflate returned status ${status}`,
+            errorMessage: `zlib.inflate (${label}) returned status ${status}`,
           };
         }
         if (written === 0 && (strm.availableIn ?? 0) === 0 && status !== zlib.ReturnStatus.STREAM_END) {
@@ -1197,7 +1219,7 @@ export class HarmonyZlibAdapter implements CompressionService {
         bytes: new Uint8Array(0),
         byteLength: 0,
         errorCode: 'ZLIB_INFLATE_EXCEPTION',
-        errorMessage: `HarmonyOS zlib gzip decompress failed: ${String(bizErr.message)}`,
+        errorMessage: `HarmonyOS zlib ${label} decompress failed: ${String(bizErr.message)}`,
       };
     } finally {
       if (zip !== null && strm !== null) {
@@ -1208,6 +1230,57 @@ export class HarmonyZlibAdapter implements CompressionService {
         }
       }
     }
+  }
+
+  async gzipCompress(data: Uint8Array): Promise<CompressionResult> {
+    return this.compressWithWindowBits(data, GZIP_WINDOW_BITS, 'gzip');
+  }
+
+  async gzipDecompress(data: Uint8Array, maxOutputBytes: number = MAX_BINARY_FILE_BYTES): Promise<CompressionResult> {
+    if (data.byteLength < 18 || data[0] !== 0x1f || data[1] !== 0x8b) {
+      return {
+        ok: false,
+        bytes: new Uint8Array(0),
+        byteLength: 0,
+        errorCode: 'INVALID_GZIP_HEADER',
+        errorMessage: 'Input is not a valid RFC 1952 GZIP stream (missing 1F 8B header).',
+      };
+    }
+    return this.decompressWithWindowBits(data, GZIP_WINDOW_BITS, maxOutputBytes, 'gzip');
+  }
+
+  async zlibCompress(data: Uint8Array): Promise<CompressionResult> {
+    return this.compressWithWindowBits(data, ZLIB_WINDOW_BITS, 'zlib');
+  }
+
+  async zlibDecompress(data: Uint8Array, maxOutputBytes: number = MAX_BINARY_FILE_BYTES): Promise<CompressionResult> {
+    if (data.byteLength < 6) {
+      return {
+        ok: false,
+        bytes: new Uint8Array(0),
+        byteLength: 0,
+        errorCode: 'INVALID_ZLIB_HEADER',
+        errorMessage: 'Input is too short to be a valid RFC 1950 zlib stream.',
+      };
+    }
+    return this.decompressWithWindowBits(data, ZLIB_WINDOW_BITS, maxOutputBytes, 'zlib');
+  }
+
+  async deflateRawCompress(data: Uint8Array): Promise<CompressionResult> {
+    return this.compressWithWindowBits(data, DEFLATE_RAW_WINDOW_BITS, 'deflate-raw');
+  }
+
+  async deflateRawDecompress(data: Uint8Array, maxOutputBytes: number = MAX_BINARY_FILE_BYTES): Promise<CompressionResult> {
+    if (data.byteLength === 0) {
+      return {
+        ok: false,
+        bytes: new Uint8Array(0),
+        byteLength: 0,
+        errorCode: 'EMPTY_DEFLATE_INPUT',
+        errorMessage: 'Raw deflate input cannot be empty.',
+      };
+    }
+    return this.decompressWithWindowBits(data, DEFLATE_RAW_WINDOW_BITS, maxOutputBytes, 'deflate-raw');
   }
 }
 

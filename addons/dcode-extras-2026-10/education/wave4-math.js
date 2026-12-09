@@ -4424,7 +4424,7 @@ export default {
       ],
       "tips": [
         "Essential in CTF ECC and Rabin cryptosystem challenges for recovering $y$ from $x$ modulo a prime.",
-        "Requires prime $p$; for composite moduli $n = pq$, solve mod $p$ and $q$ separately and combine via CRT."
+        "Requires prime $p$; for composite moduli $n = pq$, solve modulo $p$ and $q$ separately and combine via CRT."
       ],
       "examples": [
         {
@@ -5060,7 +5060,7 @@ export default {
     },
     "en": {
       "what": "Modular Arithmetic Suite provides six `BigInt` cryptographic and number-theory primitives: extended Euclidean `bezout`, modular `inverse`, Chinese Remainder Theorem (`crt`), linear `congruence` $ax \\equiv b \\pmod m$, Baby-Step Giant-Step `dlog`, and Diffie–Hellman (`dh`) key exchange.",
-      "principle": "`bezout` finds $ax+by=g$; `inverse` requires $\\gcd(a,m)=1$; `crt` combines congruences using $M = \\operatorname{lcm}(m_i)$; `congruence` verifies $\\gcd(a,m)\\mid b$ and lists all $g$ solutions mod $m$; `dlog` implements $O(\\sqrt{p})$ BSGS constrained by the 2M `items` budget ($p \\lesssim 4\\times 10^{12}$).",
+      "principle": "`bezout` finds $ax+by=g$; `inverse` requires $\\gcd(a,m)=1$; `crt` combines congruences using $M = \\operatorname{lcm}(m_i)$; `congruence` verifies $\\gcd(a,m)\\mid b$ and lists all $g$ solutions modulo $m$; `dlog` implements $O(\\sqrt{p})$ BSGS constrained by the 2M `items` budget ($p \\lesssim 4\\times 10^{12}$).",
       "usage": "Pick `mode` (`bezout`, `inverse`, `crt`, `congruence`, `dlog`, `dh`) and provide `a`, `b`, `m`, `sys`, or `c`.\n\n```text\nBezout: a=240, b=46, mode=bezout  -> gcd=2, 240*(-9) + 46*(47) = 2\nCRT:    sys=2,3;3,5;2,7, mode=crt -> x ≡ 23 (mod 105)\nBSGS:   a=2, b=9, m=11, mode=dlog -> x = 6\n```",
       "formulas": [
         {
@@ -5575,7 +5575,7 @@ export default {
     },
     "en": {
       "what": "Cryptarithm / Alphametic Solver solves addition word-arithmetic puzzles (such as `SEND+MORE=MONEY`) by assigning distinct digits `0..9` to up to 10 distinct letters with no leading zeros.",
-      "principle": "Parses `A+B+...=R` (case-insensitive, $\\le 10$ unique letters) and runs column-wise right-to-left backtracking with carry propagation under the 2M `nodes` budget, pruning immediately whenever a column sum mod 10 mismatches or a leading letter is assigned `0`.",
+      "principle": "Parses `A+B+...=R` (case-insensitive, $\\le 10$ unique letters) and runs column-wise right-to-left backtracking with carry propagation under the 2M `nodes` budget, pruning immediately whenever a column sum modulo $10$ mismatches or a leading letter is assigned `0`.",
       "usage": "Enter an addition equation `WORD+WORD=RESULT` in `eq` or the main input.\n\n```text\nInput: SEND+MORE=MONEY\nOutput: 9567 + 1085 = 10652\n```",
       "formulas": [
         {
@@ -10479,8 +10479,8 @@ export default {
   "d4-syllogism": {
     "zh": {
       "what": "亚里士多德三段论有效性判定（Categorical Syllogism Validator）识别三行直言命题（大前提、小前提、结论）的量词类型 `A/E/I/O`、中项 `M` 与第 `1..4` 格，依据传统逻辑 24 个有效式（Mood-Figure）判定推理是否有效。",
-      "principle": "解析三行英文或法文命题：`All/Tous/Every S are P`（`A` 全称肯定）、`No/Aucun S are P`（`E` 全称否定）、`Some/Certains S are P`（`I` 特称肯定）、`Some/Certains S are not P`（`O` 特称否定），自动识别结论谓项 `P` 所在前提为大前提，确定中项 `M` 位置决定格（Figure 1..4），随后查表核对 24 个经典有效式（含 Barbara `AAA-1`、Celarent `EAE-1` 等）。",
-      "usage": "无参数。输入三行命题（支持英语 `All/No/Some ... are [not] ...` 与法语 `Tous/Aucun/Certains ... sont ...`）。\n\n```text\n输入:\nAll men are mortal\nAll Greeks are men\nAll Greeks are mortal\n输出: 格: 1 / 式: AAA-1 / 中项: men / 有效性: 有效\n```",
+      "principle": "对三行非空命题先按词边界剥离可选行首结论引导词（`Therefore`/`Donc`/`So`/`Thus` 及其可选 `,`/`:` 与中文 `结论:`/`结论：`）并去除末尾标点，再解析英法四类命题：`All/Every/Tous/Toutes S are/is/sont/est P`（`A`）、`No/Aucun/Aucune S are/is/sont/est P`（`E`）、`Some/Certains/Certaines S are/is/sont/est P`（`I`）、`Some/Certains/Certaines S are/is/sont/est not P` 或 `Certains/Certaines S ne sont/est pas P`（`O`）。自动以结论谓项 `P` 定位大前提、确定中项 `M` 与第 `1..4` 格，并查表核对全部 24 个亚里士多德有效式。",
+      "usage": "无参数。输入恰好三行单单词词项的直言命题（支持英语 `All/Every/No/Some ... are [not] ...`、法语 `Tous/Toutes/Aucun/Aucune/Certains/Certaines ... sont/est ...` 与 `ne sont/est pas`，以及 `Therefore`/`So,`/`Donc`/`结论：` 引导词）。\n\n```text\n输入:\nAll metals are conductors\nSome rocks are metals\nSo, some rocks are conductors\n输出: 格: 1 / 式: AII-1 / 中项: metals / 有效性: 有效\n```",
       "formulas": [
         {
           "tex": "\\text{Mood} \\in \\{A,E,I,O\\}^3, \\quad \\text{Figure} \\in \\{1,2,3,4\\}, \\quad |\\text{Valid}| = 24 \\subset 256",
@@ -10489,7 +10489,7 @@ export default {
       ],
       "tips": [
         "24 个有效式中包含 15 个无条件有效式与 9 个需预设词项非空（存在预设）的弱化有效式（如 `AAI-1`、`EAO-1`）。",
-        "词项匹配仅支持单单词 `\\w+`（不区分大小写与重音），请确保中项、小项、大项写法一致（如复数形式统一）。"
+        "完整支持英文特称命题 `Some ... are [not] ...` 与法语 `Certains/Certaines ... ne sont/est pas ...`；词项仅支持单单词 `\\w+`（忽略大小写与重音，法语无需加定冠词 `les`），请确保大项、中项、小项拼写一致。"
       ],
       "examples": [
         {
@@ -10497,6 +10497,17 @@ export default {
           "param": "",
           "out": "格: 1\n式: AAA-1\n中项: men\n有效性: 有效",
           "desc": "经典第一格 AAA-1（Barbara）有效三段论",
+          "run": {
+            "dir": "run",
+            "params": {},
+            "match": "exact"
+          }
+        },
+        {
+          "in": "All metals are conductors\nSome rocks are metals\nSo, some rocks are conductors",
+          "param": "",
+          "out": "格: 1\n式: AII-1\n中项: metals\n有效性: 有效",
+          "desc": "含英文 Some 特称命题与 So, 引导词的第一格 AII-1（Darii）有效三段论",
           "run": {
             "dir": "run",
             "params": {},
@@ -10526,8 +10537,8 @@ export default {
     },
     "en": {
       "what": "Categorical Syllogism Validator parses three lines (major premise, minor premise, conclusion), classifies propositions as `A`/`E`/`I`/`O`, determines the middle term $M$ and figure `1..4`, and checks validity against the 24 classically valid syllogistic forms.",
-      "principle": "Matches English/French patterns (`All/Every/Tous ... are`, `No/Aucun ... are`, `Some/Certains ... are [not]`), identifies the major premise via the conclusion's predicate, locates middle term $M$ to classify Figure `1..4`, and checks `mood` against the 24 valid forms (6 per figure).",
-      "usage": "No parameters. Enter three single-word-term categorical statements (English or French).\n\n```text\nInput:\nAll men are mortal\nAll Greeks are men\nAll Greeks are mortal\nOutput: Figure 1, AAA-1, valid\n```",
+      "principle": "Strips optional word-bounded conclusion connectors (`Therefore`, `Donc`, `So`, `Thus` with optional `,`/`:`, or Chinese `结论:`) and trailing punctuation, then matches English/French `A`/`E`/`I`/`O` forms (`All/Every/Tous/Toutes`, `No/Aucun/Aucune`, `Some/Certains/Certaines ... are/is/sont/est [not]`, plus French `ne sont/est pas`). Locates the major premise via the conclusion predicate, determines middle term $M$ and Figure `1..4`, and checks the 24 classically valid moods.",
+      "usage": "No parameters. Enter three single-word-term categorical statements in English (`All/Every/No/Some ... are [not] ...`) or French (`Tous/Aucun/Certains ... sont/est ...` and `ne sont/est pas`), with optional connectors like `Therefore`/`So,`.\n\n```text\nInput:\nAll metals are conductors\nSome rocks are metals\nSo, some rocks are conductors\nOutput: Figure 1, AII-1, valid\n```",
       "formulas": [
         {
           "tex": "\\text{Mood} \\in \\{A,E,I,O\\}^3, \\quad \\text{Figure} \\in \\{1,2,3,4\\}, \\quad |\\text{Valid}| = 24 \\subset 256",
@@ -10536,7 +10547,7 @@ export default {
       ],
       "tips": [
         "All 24 Aristotelian forms are included (15 unconditionally valid plus 9 subaltern/existential forms such as `AAI-1`).",
-        "Terms must match `\\w+` tokens identically across premises and conclusion."
+        "Supports English particular propositions (`Some ... are [not] ...`) and idiomatic French negatives (`Certains ... ne sont/est pas ...`); terms must be single `\\w+` tokens spelled consistently across all three lines."
       ],
       "examples": [
         {
@@ -10544,6 +10555,17 @@ export default {
           "param": "",
           "out": "格: 1\n式: AAA-1\n中项: men\n有效性: 有效",
           "desc": "Valid Barbara (AAA-1) syllogism",
+          "run": {
+            "dir": "run",
+            "params": {},
+            "match": "exact"
+          }
+        },
+        {
+          "in": "All metals are conductors\nSome rocks are metals\nSo, some rocks are conductors",
+          "param": "",
+          "out": "格: 1\n式: AII-1\n中项: metals\n有效性: 有效",
+          "desc": "Valid Darii (AII-1) syllogism with English Some and So, connector",
           "run": {
             "dir": "run",
             "params": {},
@@ -11482,7 +11504,7 @@ export default {
     },
     "en": {
       "what": "Azimuth (initial great-circle forward bearing) computes the clockwise angle from true north ($0^\\circ$ to $360^\\circ$) from point $P_1(\\varphi_1,\\lambda_1)$ toward $P_2(\\varphi_2,\\lambda_2)$ on a spherical Earth, along with the 16-wind compass sector, back azimuth, and Haversine distance.",
-      "principle": "Parses two decimal-degree `(lat, lon)` coordinates ($\text{lat} \\in [-90,90]$, $\\text{lon} \\in [-180,180]$) and evaluates $\\theta = \\operatorname{atan2}(\\sin\\Delta\\lambda\\cos\\varphi_2,\\; \\cos\\varphi_1\\sin\\varphi_2 - \\sin\\varphi_1\\cos\\varphi_2\\cos\\Delta\\lambda)$. Coincident points trigger an error; distance uses mean Earth radius $R = 6371\\text{ km}$.",
+      "principle": "Parses two decimal-degree `(lat, lon)` coordinates ($\\text{lat} \\in [-90,90]$, $\\text{lon} \\in [-180,180]$) and evaluates $\\theta = \\operatorname{atan2}(\\sin\\Delta\\lambda\\cos\\varphi_2,\\; \\cos\\varphi_1\\sin\\varphi_2 - \\sin\\varphi_1\\cos\\varphi_2\\cos\\Delta\\lambda)$. Coincident points trigger an error; distance uses mean Earth radius $R = 6371\\text{ km}$.",
       "usage": "No parameters. Enter two coordinates separated by `;`, newline, `|`, or four plain numbers.\n\n```text\nInput: 48.8566,2.3522; 51.5074,-0.1278\nOutput: bearing 330.068°, compass NNW, distance 343.556 km\n```",
       "formulas": [
         {
@@ -12159,8 +12181,8 @@ export default {
   "e2-schur": {
     "zh": {
       "what": "实 Schur 分解（Real Schur Decomposition）将实方阵 $A$ 正交相似化为 $A = Q T Q^\\mathsf{T}$（即 $Q^\\mathsf{T} A Q = T$），其中 $Q$ 为正交矩阵，$T$ 为准上三角矩阵（实特征值在 $1\\times 1$ 对角元上，共轭复特征值对保留为 $2\\times 2$ 对角块）。",
-      "principle": "解析实方阵后：若在容差 `tol`（默认 `1e-10`）内对称，直接运行 Jacobi 旋转对角化 `jacobiEigen`；对一般非对称实矩阵，运行带 Wilkinson 位移的隐式单步 QR 迭代（最多 2000 轮，`steps` 预算为 $2000 n^3$），逐块收缩并累积正交矩阵 $Q$，最终输出 $Q$、$T$ 及正交性残差 $\\|Q^\\mathsf{T} Q - I\\|_\\infty$。",
-      "usage": "输入实方阵（每行一行，元素空格或逗号分隔），可选收敛容差 `tol`（默认 `1e-10`）。\n\n```text\n输入:\n2 1\n1 2\n输出: 正交特征向量矩阵 Q 与对角矩阵 T（特征值 3 和 1）及正交误差\n```",
+      "principle": "解析实方阵后：若在容差 `tol`（默认 `1e-10`）内对称，直接运行 Jacobi 旋转对角化 `jacobiEigen`；对一般非对称实矩阵，先执行 Householder 上 Hessenberg 相似约化（$Q_0^\\mathsf{T} A Q_0 = H$），再运行 Francis 隐式双位移 QR 迭代（全矩阵相似更新、停滞异常位移、收敛的 $2\\times 2$ 实特征值块经 Givens 旋转精确三角化，最多 2000 轮，受 $2000 n^3 \\le 2\\times 10^8$ `steps` 预算保护，即 $n \\le 46$）。结果以最多 12 位小数格式化输出 $Q$、$T$ 及正交误差 $\\|Q^\\mathsf{T} Q - I\\|_\\infty$、相似误差 $\\|Q^\\mathsf{T} A Q - T\\|_\\infty$。",
+      "usage": "输入实方阵（每行一行，元素空格或逗号分隔，$n \\le 46$），可选收敛容差 `tol`（默认 `1e-10`）。\n\n```text\n输入:\n1 2 3\n4 5 6\n7 8 10\n输出: 正交矩阵 Q、准上三角矩阵 T 及正交误差与相似误差\n```",
       "formulas": [
         {
           "tex": "Q^{\\mathsf{T}} A Q = T, \\qquad Q^{\\mathsf{T}} Q = I_n",
@@ -12169,33 +12191,46 @@ export default {
       ],
       "tips": [
         "实 Schur 分解避开了复数算术，在实矩阵存在复特征值时（如二维旋转矩阵），`T` 会保留对应的 $2\\times 2$ 块。",
-        "若需把复特征值进一步完全三角化为上三角阵，请使用 `e2-trigonal`。"
+        "输出同步报告正交误差 `‖QᵀQ−I‖∞` 与相似误差 `‖QᵀAQ−T‖∞`；若需把复特征值进一步完全三角化为上三角阵，请使用 `e2-trigonal`。"
       ],
       "examples": [
         {
           "in": "2 1\n1 2",
           "param": "tol=1e-10",
-          "out": "Q =\n0.70710678 0.70710678\n-0.70710678 0.70710678\nT =\n1 0\n0 3\n正交误差 ‖QᵀQ−I‖∞ = 0",
+          "out": "Q =\n0.707106781187 0.707106781187\n-0.707106781187 0.707106781187\nT =\n1 0\n0 3\n正交误差 ‖QᵀQ−I‖∞ = 0\n相似误差 ‖QᵀAQ−T‖∞ = 0",
           "desc": "对称矩阵走 Jacobi 正交对角化",
           "run": {
             "dir": "run",
             "params": {
               "tol": "1e-10"
             },
-            "match": "contains"
+            "match": "exact"
           }
         },
         {
           "in": "0 -1\n1 0",
           "param": "tol=1e-10",
-          "out": "Q =\n1 0\n0 1\nT =\n0 -1\n1 0\n正交误差 ‖QᵀQ−I‖∞ = 0",
+          "out": "Q =\n1 0\n0 1\nT =\n0 -1\n1 0\n正交误差 ‖QᵀQ−I‖∞ = 0\n相似误差 ‖QᵀAQ−T‖∞ = 0",
           "desc": "复特征值 ±i 旋转矩阵保持 2×2 实块",
           "run": {
             "dir": "run",
             "params": {
               "tol": "1e-10"
             },
-            "match": "contains"
+            "match": "exact"
+          }
+        },
+        {
+          "in": "1 2 3\n4 5 6\n7 8 10",
+          "param": "tol=1e-10",
+          "out": "Q =\n0.223513357728 0.957311178444 0.183295080522\n0.503945627526 0.0474669243 -0.862430110557\n0.834314439174 -0.285135404192 0.471823290928\nT =\n16.707493316125 4.759957185126 -1.154483851303\n0 -0.905740179522 0.099873083698\n0 0 0.198246863397\n正交误差 ‖QᵀQ−I‖∞ = 0\n相似误差 ‖QᵀAQ−T‖∞ = 0",
+          "desc": "3×3 非对称实矩阵经 Householder Hessenberg + Francis 双位移 QR 分解",
+          "run": {
+            "dir": "run",
+            "params": {
+              "tol": "1e-10"
+            },
+            "match": "exact"
           }
         }
       ],
@@ -12210,8 +12245,8 @@ export default {
     },
     "en": {
       "what": "Real Schur Decomposition factors a real square matrix $A$ as $Q T Q^\\mathsf{T}$ ($Q^\\mathsf{T} A Q = T$) with orthogonal $Q$ and quasi-upper-triangular $T$ (with $1\\times 1$ real eigenvalue blocks and $2\\times 2$ blocks for complex conjugate pairs).",
-      "principle": "Symmetric matrices (within `tol`, default `1e-10`) use Jacobi rotations (`jacobiEigen`); general real matrices use shifted QR iteration (up to 2,000 steps under $2000 n^3$ `steps` budget) using Householder QR (`qrDecomp`), outputting $Q$, $T$, and orthogonality error $\\|Q^\\mathsf{T} Q - I\\|_\\infty$.",
-      "usage": "Enter a real square matrix (rows on lines, elements separated by spaces/commas) and optional `tol` (default `1e-10`).\n\n```text\nInput:\n2 1\n1 2\nOutput: orthogonal Q, quasi-triangular T, orthogonality error\n```",
+      "principle": "Symmetric matrices (within `tol`, default `1e-10`) use Jacobi rotations (`jacobiEigen`); general real matrices first perform Householder reduction to upper Hessenberg form ($Q_0^\\mathsf{T} A Q_0 = H$), then run Francis implicit double-shift QR iterations with full-matrix similarity updates, exceptional shifts on stagnation, and Givens triangularization of $2\\times 2$ real-eigenvalue blocks (up to 2,000 steps under the $2000 n^3 \\le 2\\times 10^8$ `steps` budget, i.e. $n \\le 46$). Outputs $Q$, $T$ to 12 decimal digits alongside $\\|Q^\\mathsf{T} Q - I\\|_\\infty$ and $\\|Q^\\mathsf{T} A Q - T\\|_\\infty$.",
+      "usage": "Enter a real square matrix (rows on lines, elements separated by spaces/commas, $n \\le 46$) and optional `tol` (default `1e-10`).\n\n```text\nInput:\n1 2 3\n4 5 6\n7 8 10\nOutput: orthogonal Q, quasi-triangular T, orthogonality and similarity residuals\n```",
       "formulas": [
         {
           "tex": "Q^{\\mathsf{T}} A Q = T, \\qquad Q^{\\mathsf{T}} Q = I_n",
@@ -12220,33 +12255,46 @@ export default {
       ],
       "tips": [
         "Real Schur avoids complex arithmetic by leaving complex conjugate eigenvalue pairs in $2\\times 2$ diagonal blocks.",
-        "For full upper-triangularization over $\\mathbb{C}$, use `e2-trigonal`."
+        "Reports both orthogonality error `‖QᵀQ−I‖∞` and similarity error `‖QᵀAQ−T‖∞`; for full upper-triangularization over $\\mathbb{C}$, use `e2-trigonal`."
       ],
       "examples": [
         {
           "in": "2 1\n1 2",
           "param": "tol=1e-10",
-          "out": "Q =\n0.70710678 0.70710678\n-0.70710678 0.70710678\nT =\n1 0\n0 3\n正交误差 ‖QᵀQ−I‖∞ = 0",
+          "out": "Q =\n0.707106781187 0.707106781187\n-0.707106781187 0.707106781187\nT =\n1 0\n0 3\n正交误差 ‖QᵀQ−I‖∞ = 0\n相似误差 ‖QᵀAQ−T‖∞ = 0",
           "desc": "Symmetric matrix diagonalized via Jacobi",
           "run": {
             "dir": "run",
             "params": {
               "tol": "1e-10"
             },
-            "match": "contains"
+            "match": "exact"
           }
         },
         {
           "in": "0 -1\n1 0",
           "param": "tol=1e-10",
-          "out": "Q =\n1 0\n0 1\nT =\n0 -1\n1 0\n正交误差 ‖QᵀQ−I‖∞ = 0",
+          "out": "Q =\n1 0\n0 1\nT =\n0 -1\n1 0\n正交误差 ‖QᵀQ−I‖∞ = 0\n相似误差 ‖QᵀAQ−T‖∞ = 0",
           "desc": "90-degree rotation retains 2x2 real Schur block",
           "run": {
             "dir": "run",
             "params": {
               "tol": "1e-10"
             },
-            "match": "contains"
+            "match": "exact"
+          }
+        },
+        {
+          "in": "1 2 3\n4 5 6\n7 8 10",
+          "param": "tol=1e-10",
+          "out": "Q =\n0.223513357728 0.957311178444 0.183295080522\n0.503945627526 0.0474669243 -0.862430110557\n0.834314439174 -0.285135404192 0.471823290928\nT =\n16.707493316125 4.759957185126 -1.154483851303\n0 -0.905740179522 0.099873083698\n0 0 0.198246863397\n正交误差 ‖QᵀQ−I‖∞ = 0\n相似误差 ‖QᵀAQ−T‖∞ = 0",
+          "desc": "Non-symmetric 3x3 real matrix via Hessenberg + Francis double-shift QR",
+          "run": {
+            "dir": "run",
+            "params": {
+              "tol": "1e-10"
+            },
+            "match": "exact"
           }
         }
       ],
@@ -12262,9 +12310,9 @@ export default {
   },
   "e2-trigonal": {
     "zh": {
-      "what": "复三角化 / 复 Schur 分解（Complex Schur Decomposition）在复数域 $\\mathbb{C}$ 上将实方阵 $A$ 酉相似化为 $Q^\\mathsf{H} A Q = T$，其中 $Q$ 为酉矩阵，$T$ 为严格上三角矩阵，其对角元即 $A$ 的全部（含复数）特征值。",
-      "principle": "将输入实矩阵提升到复矩阵域，运行基于复修正 Gram–Schmidt QR 分解（`cqr`）的带 Wilkinson 复位移 QR 迭代（收敛容差 $10^{-10}$，上限 3000 轮，受 $3000 n^3$ `steps` 预算保护），当次对角线消去后输出酉矩阵 $Q$、上三角矩阵 $T$ 以及酉误差 $\\|Q^\\mathsf{H} Q - I\\|_\\infty$。",
-      "usage": "无参数。输入实方阵（每行一行，元素空格或逗号分隔）。\n\n```text\n输入:\n0 -1\n1 0\n输出: 酉矩阵 Q 与对角元为 ±i 的上三角矩阵 T\n```",
+      "what": "复三角化 / 复 Schur 分解（Complex Schur Decomposition）在复数域 $\\mathbb{C}$ 上将实方阵或复方阵 $A$ 酉相似化为 $Q^\\mathsf{H} A Q = T$，其中 $Q$ 为酉矩阵，$T$ 为严格上三角矩阵，其对角元即 $A$ 的全部实/复特征值。",
+      "principle": "同时支持实方阵与含虚数单位 `i` 的复方阵输入：先执行复 Householder 上 Hessenberg 相似约化（$Q_0^\\mathsf{H} A Q_0 = H$），再运行移位复 Givens 旋转 QR 迭代（全矩阵相似更新、停滞异常位移与 $2\\times 2$ 复块精确酉消元，收敛容差 $10^{-10}$，上限 3000 轮，受 $3000 n^3 \\le 2\\times 10^8$ `steps` 预算保护，即 $n \\le 40$），以最多 12 位小数输出酉矩阵 $Q$、上三角矩阵 $T$ 以及酉误差 $\\|Q^\\mathsf{H} Q - I\\|_\\infty$ 与相似误差 $\\|Q^\\mathsf{H} A Q - T\\|_\\infty$。",
+      "usage": "无参数。输入实方阵或复方阵（每行一行，元素空格或逗号分隔，$n \\le 40$；复数元素写作 `1+i`、`-2i`、`3-2i` 等）。\n\n```text\n输入:\n0 -1\n1 2i\n输出: 酉矩阵 Q、上三角矩阵 T 及酉误差与相似误差\n```",
       "formulas": [
         {
           "tex": "Q^{\\mathsf{H}} A Q = T, \\qquad Q^{\\mathsf{H}} Q = I_n, \\qquad \\lambda_i(A) = T_{ii} \\in \\mathbb{C}",
@@ -12272,19 +12320,41 @@ export default {
         }
       ],
       "tips": [
-        "这是纯数值双精度算法，结果可能有 $10^{-10}$ 级数值尾差。",
+        "这是 IEEE 754 双精度数值算法，输出 12 位小数并同步报告酉误差与相似误差，不属符号 CAS 精确求解。",
         "因为 $T$ 上三角，$\\det(A) = \\prod T_{ii}$ 且 $\\operatorname{tr}(A) = \\sum T_{ii}$。"
       ],
       "examples": [
         {
           "in": "0 -1\n1 0",
           "param": "",
-          "out": "Q =\n-0.70710678i 0.70710678\n0.70710678 -0.70710678i\nT =\n-1i 0\n0 1i\n酉误差 = 0",
+          "out": "Q =\n-0.707106781187i 0.707106781187\n0.707106781187 -0.707106781187i\nT =\n-1i 0\n0 1i\n酉误差 = 0\n相似误差 ‖QᴴAQ−T‖∞ = 0",
           "desc": "实旋转矩阵复三角化得到对角特征值 ±i",
           "run": {
             "dir": "run",
             "params": {},
-            "match": "contains"
+            "match": "exact"
+          }
+        },
+        {
+          "in": "0 -1\n1 2i",
+          "param": "",
+          "out": "Q =\n-0.382683432365 -0.923879532511i\n0.923879532511i 0.382683432365\nT =\n2.414213562373i 0\n0 -0.414213562373i\n酉误差 = 0\n相似误差 ‖QᴴAQ−T‖∞ = 0",
+          "desc": "复方阵输入直接进行复 Schur 酉三角化",
+          "run": {
+            "dir": "run",
+            "params": {},
+            "match": "exact"
+          }
+        },
+        {
+          "in": "1 2 3\n4 5 6\n7 8 10",
+          "param": "",
+          "out": "Q =\n-0.865845781429 -0.465525505465 0.183295080522\n0.085651201351 -0.498876914792 -0.862430110557\n0.492924897412 -0.731032029154 0.471823290928\nT =\n-0.905740179522 -4.759957185126 -0.397607410069\n0 16.707493316125 1.088446573437\n0 0 0.198246863397\n酉误差 = 0\n相似误差 ‖QᴴAQ−T‖∞ = 0",
+          "desc": "3×3 非对称实方阵经复 Hessenberg + 移位复 Givens QR 上三角化",
+          "run": {
+            "dir": "run",
+            "params": {},
+            "match": "exact"
           }
         }
       ],
@@ -12298,9 +12368,9 @@ export default {
       ]
     },
     "en": {
-      "what": "Complex Triangularization (Complex Schur Decomposition) transforms a real square matrix $A$ into $Q^\\mathsf{H} A Q = T$ over $\\mathbb{C}$, where $Q$ is unitary and $T$ is upper triangular with all (possibly complex) eigenvalues on its diagonal.",
-      "principle": "Lifts the real matrix to complex arithmetic and runs Wilkinson-shifted complex QR iterations (`cqr`, up to 3,000 steps, tolerance $10^{-10}$, budget $3000 n^3$), reporting unitary $Q$, upper-triangular $T$, and unitarity residual $\\|Q^\\mathsf{H} Q - I\\|_\\infty$.",
-      "usage": "No parameters. Enter a real square matrix row by row.\n\n```text\nInput:\n0 -1\n1 0\nOutput: unitary Q, upper-triangular T with diagonal eigenvalues +/- i\n```",
+      "what": "Complex Triangularization (Complex Schur Decomposition) transforms a real or complex square matrix $A$ into $Q^\\mathsf{H} A Q = T$ over $\\mathbb{C}$, where $Q$ is unitary and $T$ is upper triangular with all (real or complex) eigenvalues on its diagonal.",
+      "principle": "Accepts both real matrices and complex matrices containing `i`. Performs complex Householder reduction to upper Hessenberg form ($Q_0^\\mathsf{H} A Q_0 = H$), followed by shifted complex Givens QR iterations with full-matrix similarity updates, exceptional shifts on stagnation, and exact $2\\times 2$ unitary block elimination (up to 3,000 steps, tolerance $10^{-10}$, budget $3000 n^3 \\le 2\\times 10^8$, i.e. $n \\le 40$). Reports unitary $Q$, upper-triangular $T$ to 12 decimal digits, unitarity error $\\|Q^\\mathsf{H} Q - I\\|_\\infty$, and similarity error $\\|Q^\\mathsf{H} A Q - T\\|_\\infty$.",
+      "usage": "No parameters. Enter a real or complex square matrix row by row ($n \\le 40$; complex entries like `1+i`, `-2i`, `3-2i`).\n\n```text\nInput:\n0 -1\n1 2i\nOutput: unitary Q, upper-triangular T, unitarity and similarity residuals\n```",
       "formulas": [
         {
           "tex": "Q^{\\mathsf{H}} A Q = T, \\qquad Q^{\\mathsf{H}} Q = I_n, \\qquad \\lambda_i(A) = T_{ii} \\in \\mathbb{C}",
@@ -12308,19 +12378,41 @@ export default {
         }
       ],
       "tips": [
-        "This is an IEEE 754 numeric solver, not an exact symbolic CAS factorization.",
-        "Unlike Real Schur (`e2-schur`), $2\\times 2$ blocks split into complex $1\\times 1$ diagonal entries."
+        "This is an IEEE 754 numeric solver (12-digit output with explicit unitarity and similarity residuals), not an exact symbolic CAS factorization.",
+        "Unlike Real Schur (`e2-schur`), $2\\times 2$ blocks split into complex $1\\times 1$ diagonal entries, and complex matrix inputs are supported directly."
       ],
       "examples": [
         {
           "in": "0 -1\n1 0",
           "param": "",
-          "out": "Q =\n-0.70710678i 0.70710678\n0.70710678 -0.70710678i\nT =\n-1i 0\n0 1i\n酉误差 = 0",
+          "out": "Q =\n-0.707106781187i 0.707106781187\n0.707106781187 -0.707106781187i\nT =\n-1i 0\n0 1i\n酉误差 = 0\n相似误差 ‖QᴴAQ−T‖∞ = 0",
           "desc": "Complex Schur triangularization of 2x2 rotation matrix",
           "run": {
             "dir": "run",
             "params": {},
-            "match": "contains"
+            "match": "exact"
+          }
+        },
+        {
+          "in": "0 -1\n1 2i",
+          "param": "",
+          "out": "Q =\n-0.382683432365 -0.923879532511i\n0.923879532511i 0.382683432365\nT =\n2.414213562373i 0\n0 -0.414213562373i\n酉误差 = 0\n相似误差 ‖QᴴAQ−T‖∞ = 0",
+          "desc": "Direct Complex Schur triangularization of a complex square matrix",
+          "run": {
+            "dir": "run",
+            "params": {},
+            "match": "exact"
+          }
+        },
+        {
+          "in": "1 2 3\n4 5 6\n7 8 10",
+          "param": "",
+          "out": "Q =\n-0.865845781429 -0.465525505465 0.183295080522\n0.085651201351 -0.498876914792 -0.862430110557\n0.492924897412 -0.731032029154 0.471823290928\nT =\n-0.905740179522 -4.759957185126 -0.397607410069\n0 16.707493316125 1.088446573437\n0 0 0.198246863397\n酉误差 = 0\n相似误差 ‖QᴴAQ−T‖∞ = 0",
+          "desc": "Non-symmetric 3x3 matrix via complex Hessenberg + shifted complex Givens QR",
+          "run": {
+            "dir": "run",
+            "params": {},
+            "match": "exact"
           }
         }
       ],

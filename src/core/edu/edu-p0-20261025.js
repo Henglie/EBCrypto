@@ -170,6 +170,41 @@ export default {
       "压缩包提取", "ZIP 解密导出", "ZipCrypto 解密", "ZIP 伪加密提取", "unzip", "ZIP 内容提取"],
   },
 
+  radixFloat: {
+    what: "十进制 ↔ 任意进制浮点双向精确换基（2–36 进制）：基于 `BigInt` 精确有理数运算与循环节检测，消除 IEEE 754 双精度浮点舍入误差。",
+    principle:
+      "常规 `Number` 只有 53 位有效尾数，转换 `0.1` 或超长循环小数必然失真。本算子全程使用精确有理数 $p/q$（`BigInt` 分子与分母）：\n\n" +
+      "- **编码（十进制 → 任意进制浮点）**：支持十进制小数、分数 `1/3`、科学计数法与循环节 `0.(3)`，按目标进制 $B \\in [2, 36]$ 执行长除法并在余数首次重复处标注循环节；`base = 0` 输出 2/8/10/16 四档总览。\n" +
+      "- **解码（任意进制浮点 → 十进制）**：输入 $B$ 进制小数（支持正负号、与进制匹配的 `0b`/`0o`/`0d`/`0x` 前缀及循环节 `0.(01)`），按位权与等比级数解析为精确分数并展开为十进制。",
+    formulas: [
+      {
+        tex: "0.d_1\\dots d_m(r_1\\dots r_k)_B = \\frac{D}{B^m} + \\frac{R}{B^m(B^k - 1)}",
+        caption: "B 进制混循环小数到精确有理数 p/q 的等比级数解析公式",
+      },
+    ],
+    usage:
+      "切换方向滑块即可双向精确换基：\n" +
+      "- **编码（十进制 → 任意进制）**：设置目标进制 `base`（`0` 为四档，`2–36` 为指定进制）与精度上限 `precision`；\n" +
+      "- **解码（任意进制 → 十进制）**：设置输入进制 `inBase`（`2–36`）与输出小数位数 `precision`；\n" +
+      "- 旧配方与深链 `#/op/decimalToFloat`、`#/op/floatToDecimal` 自动兼容。",
+    examples: [
+      { in: "1/3", param: "dir=encode, base=2, precision=16", out: "0.(01)", desc: "编码：1/3 精确转为二进制循环小数 0.(01)", run: { dir: "encode", params: { base: 2, precision: 16 }, match: "contains" } },
+      { in: "0.1", param: "dir=encode, base=2, precision=16", out: "0.0(0011)", desc: "编码：十进制 0.1 的二进制精确循环表示", run: { dir: "encode", params: { base: 2, precision: 16 }, match: "contains" } },
+      { in: "0.(01)", param: "dir=decode, inBase=2, precision=16", out: "精确分数: 1/3", desc: "解码：二进制循环小数 0.(01) 精确还原为 1/3", run: { dir: "decode", params: { inBase: 2, precision: 16 }, match: "contains" } },
+      { in: "0xA.8", param: "dir=decode, inBase=16, precision=16", out: "10.5", desc: "解码：十六进制浮点 0xA.8 还原为十进制 10.5", run: { dir: "decode", params: { inBase: 16, precision: 16 }, match: "contains" } },
+    ],
+    tips: [
+      "循环节统一写作 `0.(3)` / `0.0(0011)`，精确分数始终随报告输出。",
+      "37–95 进制小数不支持，因为其字母表包含 `.`、`(`、`)`、`+`、`-`，会与小数/循环节语法冲突；大进制整数请使用 `radixN`。",
+      "前缀必须与选定进制一致：例如在 16 进制下 `0BEEF` 是合法数字，不会被误判为二进制 `0b` 前缀。",
+    ],
+    aka: [
+      "十进制 ↔ 任意进制浮点", "任意进制浮点", "decimalToFloat", "floatToDecimal", "radixFloat",
+      "十进制转任意进制浮点", "任意进制浮点转十进制", "小数进制转换", "任意进制小数",
+      "二进制小数", "十六进制小数", "循环小数换基", "BigInt 进制小数", "radix fraction", "进制浮点互转",
+    ],
+  },
+
   decimalToFloat: {
     what: "把十进制小数/分数精确转成 2–36 进制小数；余数重复时自动标循环节，用 BigInt 有理数，不再用双精度浮点冒充精确。",
     principle:

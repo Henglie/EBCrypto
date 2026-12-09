@@ -1,11 +1,11 @@
 // 科普内容分片：classic 前 8（gronsfeld/beaufort/autokey/porta/playfair/nihilist/columnar/trifid）。纯数据，无 import 无副作用。
 export default {
   gronsfeld: {
-    what: "Gronsfeld 密码：维吉尼亚的「数字密钥版」。密钥是一串数字，每个字母按对应数字做凯撒移位。",
+    what: "**Gronsfeld 密码**：17 世纪荷兰/德国伯爵 **Johannes Franz von Gronsfeld** 提出的多表移位密码，是维吉尼亚密码的「十进制数字密钥版」。",
     principle:
-      "密钥是数字串（如 `31415`），循环对齐明文。第 $i$ 个字母移位 $c_i = (x_i + k_{i \\bmod L}) \\bmod 26$，$k$ 取密钥数字，$L$ 为密钥长度。\n\n" +
-      "和维吉尼亚一模一样，只是密钥用 0-9 而不是字母（等价于位移量只能 0-9 的维吉尼亚）。",
-    usage: "填数字密钥，粘密文解码；编码方向加密。只处理字母，其余原样。",
+      "密钥为十进制数字串（如 `31415`），循环对齐明文字母。第 $i$ 个字母按 $c_i = (x_i + k_{i \\bmod L}) \\bmod 26$ 移位，其中 $k_j \\in \\{0,\\dots,9\\}$、$L$ 为密钥长度。\n\n" +
+      "历史上因为纯数字更便于军官记忆且可用 10 行简化移位表操作而流行，但每位移位量被限制在 `0`–`9` 之间，密钥熵低于完整 26 字母的维吉尼亚密码。",
+    usage: "填数字密钥（如 `31415`），支持双向 `encode`/`decode`；仅处理字母，非字母原样透传。",
     examples: [
       { in: "HELLO", param: "密钥=31415", out: "KFPMT", desc: "H+3=K, E+1=F, L+4=P, L+1=M, O+5=T" },
     ],
@@ -18,11 +18,11 @@ export default {
   },
 
   beaufort: {
-    what: "Beaufort 密码：维吉尼亚的变体，但用「密钥减明文」而不是相加。它是自反的，加密解密同一套操作。",
+    what: "**Beaufort 密码**（博福特密码）：以英国海军上将兼水文测量师 **Sir Francis Beaufort**（1857 年出版，亦是蒲福风级制定者）命名的自反多表替换密码。",
     principle:
-      "对每个字母 $c_i = (k_{i \\bmod L} - x_i) \\bmod 26$，也就是拿密钥字母减去明文字母。\n\n" +
-      "因为是「减」，再来一次 $(k - c) \\equiv k - (k - x) \\equiv x \\pmod{26}$ 就回到明文，所以编码解码同形。注意它和 Vigenère 的解密（密文减密钥）不是一回事。",
-    usage: "填字母密钥，直接转换（编码解码同一操作）。只处理字母。",
+      "对每个字母计算「密钥减明文」：$c_i = (k_{i \\bmod L} - x_i) \\bmod 26$。\n\n" +
+      "由于减法满足对合恒等式 $(k - c) \\equiv k - (k - x) \\equiv x \\pmod{26}$，加密与解密为同一运算（严格自反）。注意区分 `Vigenère` 解密（密文减密钥）与 `Variant Beaufort`（明文减密钥）。",
+    usage: "填字母密钥（如 `KEY`），自反转换（`encode` 与 `decode` 同一操作）；仅处理字母。",
     examples: [
       { in: "HELLO", param: "密钥=KEY", out: "DANZQ", desc: "K-H, E-E, Y-L… 逐位密钥减明文" },
     ],
@@ -35,11 +35,11 @@ export default {
   },
 
   autokey: {
-    what: "AutoKey 自动密钥：维吉尼亚的加强版。密钥只给一个短词开头，后面接上明文本身当密钥流，避免密钥短周期被破。",
+    what: "**Autokey 自动密钥密码**：由 **Girolamo Cardano**（1550）提出雏形、**Blaise de Vigenère**（1586 年《*Traicté des chiffres*》）完善为可逆明文自密钥的多表密码，用初始关键词后接明文本身消除密钥周期。",
     principle:
-      "密钥流 = 关键词 + 明文。比如关键词 `KEY`、明文 `HELLO`，密钥流就是 `KEYHELLO`（用前面的明文补后面的密钥）。\n\n" +
-      "加密 $c_i = (x_i + \\text{stream}_i) \\bmod 26$。因为密钥流不再循环，重合指数/Kasiski 这类靠周期的方法失效。解密时边解边把还原出的明文接回密钥流。",
-    usage: "填关键词，粘密文解码；编码方向加密。只处理字母。",
+      "密钥流构成为 `keyword || plaintext`（例如关键词 `KEY` 与明文 `HELLO` 拼出密钥流 `KEYHE`）。加密按 $c_i = (x_i + \\text{stream}_i) \\bmod 26$ 计算。\n\n" +
+      "因为密钥流不再短周期重复，传统依赖周期的 Kasiski 与重合指数法失效；解密必须顺序推进，将每解出的明文字母追加回密钥流，单个密文位出错会向后级联传播。",
+    usage: "填初始关键词（如 `KEY`），双向 `encode`/`decode`；仅处理字母。",
     examples: [
       { in: "HELLO", param: "keyword=KEY", out: "RIJSS", desc: "密钥流 KEYHE，H+K, E+E, L+Y, L+H, O+E" },
     ],
@@ -49,11 +49,11 @@ export default {
   },
 
   porta: {
-    what: "Porta 密码：一种自反的多表替换。用密钥字母选一张替换表，表本身设计成「换两次回原文」。",
+    what: "**Porta 密码**：意大利博学者 **Giambattista della Porta** 于 1563 年在其密码学名著《*De Furtivis Literarum Notis*》中创立的 13 表自反多表替换密码。",
     principle:
-      "26 个字母两两一组共 13 张表（A/B 用同一张、C/D 同一张…）。密钥字母决定当前字符用哪张表。\n\n" +
-      "每张表把前 13 个字母和后 13 个字母对调映射，构造成自反：对密文用同一密钥再跑一次就还原。历史上属于较早的多表密码。",
-    usage: "填字母密钥，直接转换（编码解码同一操作）。只处理字母。",
+      "26 个密钥字母两两共享一张替换表（`A/B` 同表、`C/D` 同表、…、`Y/Z` 同表，共 `13` 张表），表号 $t = \\lfloor k_i / 2 \\rfloor$。\n\n" +
+      "每张表将前半字母 `A`–`M` 与循环移位 $t$ 后的后半字母 `N`–`Z` 互相配对对调，因此天然满足对合性质（`encode = decode`），且密文字母绝不会等于明文字母自身。",
+    usage: "填字母密钥（如 `KEY`），自反转换；仅处理字母。",
     examples: [
       { in: "HELLO", param: "密钥=KEY", out: "ZTXQM", desc: "按 K/E/Y 选表逐字符替换" },
     ],
@@ -63,11 +63,11 @@ export default {
   },
 
   playfair: {
-    what: "Playfair 密码：一次加密两个字母的经典密码。把 25 个字母排进 5×5 方阵，按字母对在方阵里的位置替换。",
+    what: "**Playfair 密码**：1854 年由英国物理学家 **Charles Wheatstone** 发明、经其好友 **Lord Lyon Playfair** 极力推广并在布尔战争与两次世界大战中作为野战密码使用的经典双字母（digraph）替换密码。",
     principle:
-      "用关键词去重后填 5×5 方阵（I/J 合并占一格），其余字母按序补满。明文两两分组，遇重复字母插 `X` 隔开，奇数补 `X`。\n\n" +
-      "每对字母按规则替换：同行取各自右边一格、同列取各自下边一格、否则取「同行换列」的矩形对角。是最早能实用的双字母替换密码。",
-    usage: "填关键词（keyword），粘密文解码；编码方向加密。J 会被当作 I。",
+      "将关键词去重后顺序填入 `5×5` 方阵（`I`/`J` 合并占一格），再补齐剩余字母。明文两两成对，若同对出现相同字母则在中间插入填充符 `X`，末尾落单亦补 `X`。\n\n" +
+      "对每对字母 $(r_1, c_1)$、$(r_2, c_2)$ 按三规则替换：同行右移一格（模 $5$）、同列下移一格（模 $5$）、异行异列取矩形对角 $(r_1, c_2)$ 与 $(r_2, c_1)$。解密反向左/上移。",
+    usage: "填关键词 `keyword`（如 `MONARCHY`），双向 `encode`/`decode`；输入中 `J` 自动归入 `I`。",
     examples: [
       { in: "HELLO", param: "keyword=MONARCHY", out: "CFSUPM", desc: "LL 被拆成 LX/LO，配成偶数对" },
     ],
@@ -77,11 +77,11 @@ export default {
   },
 
   nihilist: {
-    what: "Nihilist 虚无党密码：用关键词打乱的 Polybius 方阵把字母转成两位坐标数字。19 世纪俄国虚无党人用过。",
+    what: "**Nihilist 虚无党密码**：1880 年代俄国虚无主义者在沙皇统治下的地下通信中使用的键控波利比奥斯坐标密码。",
     principle:
-      "先用关键词去重生成 5×5 键控方阵（I/J 合并），每个字母对应「行号列号」两位数字（各 1-5）。\n\n" +
-      "本工具实现的是键控 Polybius 版：字母 → 坐标对。完整的虚无党密码还会再叠加一个数字密钥相加，这里聚焦方阵坐标这一层。",
-    usage: "填关键词，粘坐标数字串解码；编码方向把字母转坐标。",
+      "先用关键词去重打头并顺补剩余字母生成 `5×5` 键控方阵（`I`/`J` 合并），每个字母映射为 `1`–`5` 的两位行列坐标 $10r + c$。\n\n" +
+      "本工具实现的是基础键控 `Polybius` 坐标层（字母 ↔ 两位数字坐标）；历史上完整的虚无党密码还会把明文坐标序列与第二密钥的坐标序列逐项相加。",
+    usage: "填关键词 `keyword`（如 `KEY`），双向 `encode`/`decode`（在字母与两位 `1`–`5` 坐标串之间互转）。",
     examples: [
       { in: "HELLO", param: "keyword=KEY", out: "2512323235", desc: "每字母 2 位坐标，按键控方阵" },
     ],
@@ -91,11 +91,11 @@ export default {
   },
 
   columnar: {
-    what: "列移位密码（Columnar Transposition）：把明文按行填进表格，再按密钥字母的字典序一列一列读出来。换位密码。",
+    what: "**列移位密码（Columnar Transposition）**：自 19 世纪末至两次世界大战期间广泛用于军政通信（亦是 `ADFGVX` 与双换位密码的核心组件）的经典密钥换位密码。",
     principle:
-      "密钥单词的每个字母排出一个读列顺序（按字母表排序，相同字母按原位置）。明文按行填入 `密钥长度` 列的网格，然后按这个顺序逐列读出。\n\n" +
-      "字母本身没变，只是被打乱了顺序——频率分析看不出替换痕迹。",
-    usage: "填密钥单词，粘密文解码；编码方向加密。只处理字母。",
+      "将关键词的 $m$ 个字母按字母表顺序编号确定读列次序 $\\pi$（相同字母按从左到右先后编号），把明文按行写入 $m$ 列网格后，按 $\\pi$ 的顺序逐列拼出密文。\n\n" +
+      "纯换位不改变任何字母本身的频率，因此单字母频率分布与原始语言一致，须借助双字母图（bigram）与列宽试探破译。",
+    usage: "填关键词（如 `ZEBRA`），双向 `encode`/`decode`；仅处理字母。",
     examples: [
       { in: "HELLOWORLD", param: "密钥=ZEBRA", out: "ODLREOLLHW", desc: "按 ZEBRA 排序后的列序 A→B→E→R→Z 读列" },
     ],
@@ -105,11 +105,11 @@ export default {
   },
 
   trifid: {
-    what: "Trifid 三分密码：Bifid 的三维版。把每个字母映射成三维坐标（3×3×3 立方体），拆开重排后再合回字母，混淆很强。",
+    what: "**Trifid 三分密码**：法国业余密码学家 **Félix-Marie Delastelle** 于 1901 年发明并发表于《*Traité Élémentaire de Cryptographie*》（1902）的三维分数化密码，将每个字母拆为 `3×3×3` 立方体坐标重组。",
     principle:
-      "27 字符密钥填成三个 3×3 方块（共 27 格），每个字母对应三个坐标数字（层、行、列，各 1-3）。\n\n" +
-      "按 period 分组，组内把所有第一坐标排一起、第二坐标排一起、第三坐标排一起，再每 3 个数字配回一个字母。相当于把字母「切成三份打散再拼」。",
-    usage: "填 27 字符密钥表和 period（分组周期），粘密文解码；编码方向加密。",
+      "用 `27` 字符密钥表（26 个字母加一个补位符，如 `.`）填入三个 `3×3` 方阵，每个字母对应三维坐标 $(l, r, c) \\in \\{1,2,3\\}^3$。\n\n" +
+      "按周期 `period` 分组，组内将所有层号、行号、列号分三行横向写出后按每 `3` 位重新分组查回字母，使每个密文字母同时依赖至多三个明文字母，显著增强扩散效果。",
+    usage: "填 `27` 字符密钥表（如 `ABCDEFGHIJKLMNOPQRSTUVWXYZ.`）与分组周期 `period`（默认 `5`），双向 `encode`/`decode`。",
     examples: [
       { in: "HELLO", param: "key=ABCDEFGHIJKLMNOPQRSTUVWXYZ. period=5", out: "BOJN.", desc: "标准 A-Z+句点 27 字符表" },
     ],

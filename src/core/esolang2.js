@@ -13,8 +13,16 @@
  * - Emojicode / Piet：仅识别（Piet 为图像色块语言，纯文本无法执行）。
  */
 import { register } from "./registry.js";
+import { createExecutionBudget, EXEC_BUDGET_CODE } from "./limitGuard.js";
 
 const MAX_STEPS = 1_000_000;
+const DEFAULT_WALL_MS = 3000;
+
+function resolveSteps(v, fallback) {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 1) return fallback;
+  return Math.min(Math.floor(n), fallback);
+}
 
 // ============ Deadfish（累加器 + i/d/s/o 四指令，双向） ============
 // 规则（标准 Deadfish）：累加器 acc 初始 0。
@@ -81,7 +89,17 @@ function deadfishEncode(text, p = {}) {
   }
   let acc = 0;
   let out = "";
+  const budget = createExecutionBudget({
+    maxSteps: resolveSteps(p && p.maxSteps, MAX_STEPS),
+    maxWallMs: p && p.maxWallMs != null ? p.maxWallMs : DEFAULT_WALL_MS,
+    label: "Deadfish",
+  });
   for (const target of targets) {
+    if (!budget.tick()) {
+      const err = new Error(budget.reason());
+      err.code = EXEC_BUDGET_CODE;
+      throw err;
+    }
     if (target > 0xffff) {
       throw new Error("Deadfish: 仅支持 BMP 字符（码点 ≤ 65535），遇到 " + target);
     }
@@ -113,10 +131,18 @@ function deadfishDecode(src, p = {}) {
   const code = String(src);
   let acc = 0;
   const values = [];
-  let steps = 0;
+  const budget = createExecutionBudget({
+    maxSteps: resolveSteps(p && p.maxSteps, MAX_STEPS),
+    maxWallMs: p && p.maxWallMs != null ? p.maxWallMs : DEFAULT_WALL_MS,
+    label: "Deadfish",
+  });
   for (const c of code) {
     if (c === cmdMap.inc || c === cmdMap.dec || c === cmdMap.sq || c === cmdMap.out) {
-      if (++steps > MAX_STEPS) throw new Error("Deadfish: 超过步数上限，可能是死循环");
+      if (!budget.tick()) {
+        const err = new Error(budget.reason());
+        err.code = EXEC_BUDGET_CODE;
+        throw err;
+      }
     }
     if (c === cmdMap.inc) acc = deadfishNormalize(acc + 1);
     else if (c === cmdMap.dec) acc = deadfishNormalize(acc - 1);
@@ -142,7 +168,7 @@ function deadfishDecode(src, p = {}) {
 // : dup、\ swap、$ pop、. 输出整数、, 输出字符、# bridge、g get、p put
 // & 输入整数(无源→0)、~ 输入字符(无源→-1)、? 随机方向、空格 no-op。
 
-function befungeRun(src) {
+function befungeRun(src, p = {}) {
   const raw = String(src).replace(/\r\n?/g, "\n");
   const lines = raw.split("\n");
   const h = Math.max(1, lines.length);
@@ -164,7 +190,11 @@ function befungeRun(src) {
   let strMode = false;
   const out = [];
   const MAX_OUT = 100_000;
-  let steps = 0;
+  const budget = createExecutionBudget({
+    maxSteps: resolveSteps(p && p.maxSteps, MAX_STEPS),
+    maxWallMs: p && p.maxWallMs != null ? p.maxWallMs : DEFAULT_WALL_MS,
+    label: "Befunge",
+  });
 
   const step = () => {
     x = (x + dx + w) % w;
@@ -175,7 +205,12 @@ function befungeRun(src) {
   };
 
   while (true) {
-    if (++steps > MAX_STEPS) throw new Error("Befunge: 超过步数上限，可能是死循环");
+    if (!budget.tick()) {
+      const err = new Error(budget.reason());
+      err.code = EXEC_BUDGET_CODE;
+      if (out.length) err.partialOutput = out.join("");
+      throw err;
+    }
     const code = grid[y][x];
     const ch = String.fromCharCode(code);
 

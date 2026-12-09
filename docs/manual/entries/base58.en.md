@@ -1,6 +1,6 @@
 # Base58
 
-> UI path: **Base encoding** → `Base58`. Family: Base encoding.
+> UI path: **Base Family** → `Base58`. Family: Base encoding.
 
 ## L1 Quick reference
 
@@ -25,7 +25,7 @@ Click Encode → Output: StV1DL6CwTryKyV
 ## L2 Details
 
 **Walkthrough**:
-1. Pick **Base encoding** → `Base58`.
+1. Pick **Base Family** → `Base58`.
 2. Keep the default bitcoin alphabet and paste the string; click Decode.
 3. If the result is garbage, switch the alphabet. Flickr reorders upper/lowercase and Ripple uses its own permutation — trying all three costs almost nothing.
 

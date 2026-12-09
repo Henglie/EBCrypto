@@ -127,95 +127,230 @@ function applyPngSize(buf, width, height) {
 
 // ============================================================
 // BMP 宽高修复（无 CRC，靠像素数据量反推）
-// BITMAPINFOHEADER：offset 10=数据偏移(u32le)，14=头大小，18=宽(i32le)，
-// 22=高(i32le)，28=位深(u16le)，34=图像数据字节数(u32le，可能为0)。
-// 修复思路：可用像素字节数 = min(声明 sizeImage, 文件尾-dataOff)，
-// 每行 rowSize=floor((bpp*W+31)/32)*4，枚举 W 使 avail % rowSize == 0，
-// 得 H=avail/rowSize。CTF 改 BMP 宽高藏图常见。
+// BITMAPINFOHEADER：offset 10=数据偏移(u32le)，14=头大小(u32le)，18=宽(i32le)，
+// 22=高(i32le，负值表示自顶向下)，28=位深(u16le)，30=压缩方式(u32le)，
+// 34=图像数据字节数 biSizeImage(u32le，未压缩时可能为0)。
+// 修复思路：优先读取权威 biSizeImage，结合文件尾可用字节，兼容 1/4/8/16/24/32 bpp
+// 与 1~3 字节尾部填充/附加数据，输出按来源与方形度排序的候选列表。
 // ============================================================
+const BMP_SUPPORTED_BPP = new Set([1, 4, 8, 16, 24, 32]);
+const BMP_COMP_NAMES = {
+  0: "BI_RGB (未压缩)",
+  1: "BI_RLE8",
+  2: "BI_RLE4",
+  3: "BI_BITFIELDS",
+  4: "BI_JPEG",
+  5: "BI_PNG",
+  6: "BI_ALPHABITFIELDS",
+};
 function isBmp(buf) {
   return buf && buf.length >= 26 && buf[0] === 0x42 && buf[1] === 0x4D; // "BM"
 }
 function readBmpSize(buf) {
+  const dibSize = u32le(buf, 14);
+  const isCore = dibSize === 12;
+  const width = isCore ? u16le(buf, 18) : _i32le(buf, 18);
+  const height = isCore ? u16le(buf, 20) : _i32le(buf, 22);
+  const bpp = isCore ? u16le(buf, 24) : (buf.length >= 30 ? u16le(buf, 28) : 0);
+  const compression = (!isCore && dibSize >= 40 && buf.length >= 34) ? u32le(buf, 30) : 0;
+  const imgSize = (!isCore && dibSize >= 40 && buf.length >= 38) ? u32le(buf, 34) : 0;
   return {
-    width: _i32le(buf, 18),
-    height: _i32le(buf, 22),
-    bpp: u16le(buf, 28),
+    width,
+    height,
+    bpp,
     dataOff: u32le(buf, 10),
+    dibSize,
+    compression,
+    imgSize,
   };
 }
 function _i32le(b, o) { return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] * 0x1000000)) | 0; }
 function bmpRowSize(bpp, w) { return Math.floor((bpp * w + 31) / 32) * 4; }
 /**
- * BMP 宽高一致性检测 + 恢复。
- * 优先保持声明宽度爆高度、保持声明高度爆宽度，再枚举宽度整除兜底。
- * @returns {{width,height,mode}|null}
+ * BMP 宽高候选反推（多来源 biSizeImage / fileTail + 容忍填充与尾挂 + 候选排序）。
+ * @returns {Array<{width:number,height:number,mode:string,src:string,remainder:number}>|null}
+ */
+function recoverBmpSizeCandidates(buf, MAX = 20000) {
+  if (!isBmp(buf)) return null;
+  const cur = readBmpSize(buf);
+  const { bpp, dataOff, compression, imgSize } = cur;
+  if (compression !== 0) return null;
+  if (!BMP_SUPPORTED_BPP.has(bpp)) return null;
+  const raw = buf.length - dataOff;
+  if (raw <= 0) return null;
+  const curW = cur.width;
+  const curH = Math.abs(cur.height);
+  const out = [];
+  const push = (w, h, mode, src, size) => {
+    if (!Number.isInteger(w) || !Number.isInteger(h) || w < 1 || w > MAX || h < 1 || h > MAX) return;
+    if (w === curW && h === curH) return;
+    const expected = bmpRowSize(bpp, w) * h;
+    if (expected <= 0 || expected > size) return;
+    out.push({ width: w, height: h, mode, src, remainder: size - expected });
+  };
+
+  // 多来源：权威 biSizeImage 优先（可绕开尾部附加数据）
+  const sizes = [];
+  if (imgSize > 0 && imgSize <= raw) sizes.push([imgSize, "biSizeImage"]);
+  if (raw !== imgSize) sizes.push([raw, "fileTail"]);
+
+  const bytesPP = bpp / 8;
+  for (const [size, src] of sizes) {
+    // A) 行对齐法（精确整除 + 容忍 1~3B 填充 + 尾挂 floor 推导）
+    if (curW > 0 && curW <= MAX) {
+      const rs = bmpRowSize(bpp, curW);
+      if (rs > 0) {
+        const h = Math.floor(size / rs);
+        const rem = size - rs * h;
+        if (h >= 1 && h <= MAX) {
+          if (rem === 0) push(curW, h, "height-rowalign", src, size);
+          else if (rem <= 3) push(curW, h, "height-rowalign-pad", src, size);
+          else if (src === "fileTail") push(curW, h, "height-rowalign-tail", src, size);
+        }
+      }
+    }
+    if (curH > 0 && curH <= MAX) {
+      let exactW = 0, padW = 0, padRem = 4, tailW = 0, tailRem = Infinity;
+      for (let w = 1; w <= MAX; w++) {
+        const need = bmpRowSize(bpp, w) * curH;
+        if (need > size) break;
+        const rem = size - need;
+        if (rem === 0) exactW = w;
+        else if (rem <= 3 && rem <= padRem) { padRem = rem; padW = w; }
+        else if (src === "fileTail" && rem < tailRem) { tailRem = rem; tailW = w; }
+      }
+      if (exactW) push(exactW, curH, "width-rowalign", src, size);
+      else if (padW) push(padW, curH, "width-rowalign-pad", src, size);
+      else if (tailW && tailRem <= bmpRowSize(bpp, tailW)) push(tailW, curH, "width-rowalign-tail", src, size);
+    }
+
+    // B) 像素数法：floor() 抹掉 1~3 字节填充
+    const px = Math.floor(size / bytesPP);
+    if (curW > 0 && px >= curW && px % curW === 0) push(curW, px / curW, "height-from-pixels", src, size);
+    if (curH > 0 && px >= curH && px % curH === 0) push(px / curH, curH, "width-from-pixels", src, size);
+
+    // C) 双改兜底：枚举宽度取近方形（同时支持 0~3B 填充）
+    let bestExact = null, bestExactDiff = Infinity;
+    let bestPad = null, bestPadDiff = Infinity;
+    for (let w = 1; w <= MAX; w++) {
+      const rs = bmpRowSize(bpp, w);
+      if (rs <= 0 || rs > size) break;
+      const h = Math.floor(size / rs);
+      if (h < 1 || h > MAX) continue;
+      const rem = size - rs * h;
+      const diff = Math.abs(w - h);
+      if (rem === 0 && diff < bestExactDiff) { bestExactDiff = diff; bestExact = { w, h }; }
+      else if (rem > 0 && rem <= 3 && diff < bestPadDiff) { bestPadDiff = diff; bestPad = { w, h }; }
+    }
+    if (bestExact) push(bestExact.w, bestExact.h, "both-enum", src, size);
+    else if (bestPad) push(bestPad.w, bestPad.h, "both-enum-pad", src, size);
+  }
+  if (!out.length) return null;
+
+  const srcRank = { biSizeImage: 0, fileTail: 1 };
+  const modeRank = {
+    "height-rowalign": 0,
+    "height-rowalign-pad": 1,
+    "height-from-pixels": 2,
+    "width-rowalign": 3,
+    "width-rowalign-pad": 4,
+    "width-from-pixels": 5,
+    "both-enum": 6,
+    "both-enum-pad": 7,
+    "height-rowalign-tail": 8,
+    "width-rowalign-tail": 9,
+  };
+  const isBoth = (c) => (c.mode === "both-enum" || c.mode === "both-enum-pad" ? 1 : 0);
+  const isExtreme = (c) => (Math.max(c.width, c.height) / Math.min(c.width, c.height) > 20 ? 1 : 0);
+  const aspectRatio = (c) => Math.max(c.width, c.height) / Math.min(c.width, c.height);
+  out.sort((a, b) =>
+    (srcRank[a.src] - srcRank[b.src]) ||
+    (isExtreme(a) - isExtreme(b)) ||
+    (isBoth(a) - isBoth(b)) ||
+    ((a.remainder <= 3 ? 0 : 1) - (b.remainder <= 3 ? 0 : 1)) ||
+    (aspectRatio(a) - aspectRatio(b)) ||
+    ((modeRank[a.mode] ?? 99) - (modeRank[b.mode] ?? 99))
+  );
+  const seen = new Set();
+  const uniq = [];
+  for (const c of out) {
+    const k = `${c.width}x${c.height}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    uniq.push(c);
+  }
+  return uniq.length ? uniq : null;
+}
+/**
+ * 返回排名第一的 BMP 宽高恢复候选（兼容旧调用），附带完整 candidates 列表。
+ * @returns {{width:number,height:number,mode:string,src:string,remainder:number,candidates:Array}|null}
  */
 function recoverBmpSize(buf, MAX = 20000) {
-  const bpp = u16le(buf, 28);
-  const dataOff = u32le(buf, 10);
-  if (bpp !== 24 && bpp !== 32 && bpp !== 8) return null;
-  const avail = buf.length - dataOff;
-  if (avail <= 0) return null;
-  const curW = _i32le(buf, 18);
-  const curH = Math.abs(_i32le(buf, 22));
-  // 1) 保持声明宽度，算高度
-  if (curW > 0) {
-    const rs = bmpRowSize(bpp, curW);
-    if (rs > 0 && avail % rs === 0) {
-      const h = avail / rs;
-      if (h >= 1 && (h !== curH || curW !== _i32le(buf, 18))) return { width: curW, height: h, mode: "height-only" };
-    }
-  }
-  // 2) 保持声明高度，算宽度
-  if (curH > 0) {
-    for (let w = 1; w <= MAX; w++) {
-      if (bmpRowSize(bpp, w) * curH === avail) return { width: w, height: curH, mode: "width-only" };
-    }
-  }
-  // 3) 枚举宽度，凡整除即候选（返回首个「近方形」解，最贴近真实图）
-  let best = null, bestDiff = Infinity;
-  for (let w = 1; w <= MAX; w++) {
-    const rs = bmpRowSize(bpp, w);
-    if (avail % rs === 0) {
-      const h = avail / rs;
-      if (h < 1 || h > MAX) continue;
-      const diff = Math.abs(w - h);
-      if (diff < bestDiff) { bestDiff = diff; best = { width: w, height: h, mode: "both" }; }
-    }
-  }
-  return best;
+  const candidates = recoverBmpSizeCandidates(buf, MAX);
+  if (!candidates || !candidates.length) return null;
+  return { ...candidates[0], candidates };
 }
 function applyBmpSize(buf, width, height) {
   const out = new Uint8Array(buf);
+  const dibSize = u32le(buf, 14);
+  if (dibSize === 12) {
+    out[18] = width & 0xFF; out[19] = (width >>> 8) & 0xFF;
+    out[20] = height & 0xFF; out[21] = (height >>> 8) & 0xFF;
+    return out;
+  }
+  const origH = _i32le(buf, 22);
+  const signedH = origH < 0 ? -Math.abs(height) : Math.abs(height);
   const setI32le = (o, v) => { out[o] = v & 0xFF; out[o + 1] = (v >>> 8) & 0xFF; out[o + 2] = (v >>> 16) & 0xFF; out[o + 3] = (v >>> 24) & 0xFF; };
   setI32le(18, width);
-  setI32le(22, height);
+  setI32le(22, signedH);
   return out;
 }
 function formatBmpRecoverReport(buf) {
-  if (!isBmp(buf)) return { text: "非 BMP 文件（签名非 BM）。", fixed: null };
+  if (!isBmp(buf)) return { text: "非 BMP 文件（签名非 BM）。", fixed: null, candidates: [] };
   const cur = readBmpSize(buf);
   const lines = [];
-  lines.push(`当前宽高: ${cur.width} × ${cur.height}（位深 ${cur.bpp}）`);
-  const avail = buf.length - cur.dataOff;
-  const declaredRow = cur.width > 0 ? bmpRowSize(cur.bpp, cur.width) : 0;
-  const consistent = declaredRow > 0 && avail % declaredRow === 0 && avail / declaredRow === Math.abs(cur.height);
-  lines.push(`像素数据: ${avail} 字节（数据偏移 ${cur.dataOff}）`);
+  lines.push(`当前宽高: ${cur.width} × ${cur.height}（位深 ${cur.bpp} bpp）`);
+  const raw = buf.length - cur.dataOff;
+  const imgSizeInfo = cur.imgSize > 0 ? `，头声明 biSizeImage=${cur.imgSize}` : "";
+  lines.push(`像素数据: 文件尾可用 ${raw} 字节（数据偏移 ${cur.dataOff}${imgSizeInfo}）`);
+  if (cur.compression !== 0) {
+    const cname = BMP_COMP_NAMES[cur.compression] || `未知压缩方式(${cur.compression})`;
+    lines.push(`反推失败：不支持压缩或自定义掩码位图（biCompression=${cur.compression} · ${cname}），像素字节数与宽高无线性整除关系。`);
+    return { text: lines.join("\n"), fixed: null, candidates: [] };
+  }
+  if (!BMP_SUPPORTED_BPP.has(cur.bpp)) {
+    lines.push(`反推失败：不支持的位深 ${cur.bpp} bpp（支持 1/4/8/16/24/32 bpp）。`);
+    return { text: lines.join("\n"), fixed: null, candidates: [] };
+  }
+  const curAbsH = Math.abs(cur.height);
+  const expect = (cur.width > 0 && curAbsH > 0) ? bmpRowSize(cur.bpp, cur.width) * curAbsH : 0;
+  const matchesSize = (sz) => expect > 0 && sz >= expect && (sz - expect) <= 3;
+  const consistent = matchesSize(raw) || (cur.imgSize > 0 && cur.imgSize <= raw && matchesSize(cur.imgSize));
   if (consistent) {
-    lines.push("宽高与像素数据量一致，无需修复。");
-    return { text: lines.join("\n"), fixed: null };
+    if (cur.imgSize > 0 && raw > cur.imgSize) {
+      lines.push(`宽高与 biSizeImage 一致（文件尾部含 ${raw - cur.imgSize} 字节附加数据），无需修复宽高。`);
+    } else {
+      lines.push("宽高与像素数据量一致，无需修复。");
+    }
+    return { text: lines.join("\n"), fixed: null, candidates: [] };
   }
   lines.push("宽高与像素数据量不一致（可能被篡改）。\n开始反推真实宽高...");
-  const r = recoverBmpSize(buf);
-  if (!r) {
-    lines.push("反推失败：未找到能整除像素数据量的宽高组合（或位深不支持，仅 8/24/32）。");
-    return { text: lines.join("\n"), fixed: null };
+  const candidates = recoverBmpSizeCandidates(buf);
+  if (!candidates || !candidates.length) {
+    lines.push("反推失败：未找到与像素数据量匹配的合法宽高组合。");
+    return { text: lines.join("\n"), fixed: null, candidates: [] };
   }
-  lines.push(`恢复成功 [模式: ${r.mode}]：真实宽高 = ${r.width} × ${r.height}`);
-  const fixed = applyBmpSize(buf, r.width, r.height);
-  lines.push(`\n已生成修复后的文件（out.bmp），用下载按钮保存。`);
-  return { text: lines.join("\n"), fixed }; // 产物协议 2026-09-02：fixed 字节交 run 包 files
+  const top = candidates[0];
+  lines.push(`恢复成功 [首选 · ${top.src} / ${top.mode}]：真实宽高 = ${top.width} × ${top.height}` + (top.remainder ? `（余 ${top.remainder} 字节填充/尾挂）` : ""));
+  if (candidates.length > 1) {
+    lines.push(`全部候选（共 ${candidates.length} 个，按来源与方形度排序）：`);
+    candidates.slice(0, 8).forEach((c, idx) => {
+      lines.push(`  #${idx + 1}  ${c.width} × ${c.height}  [${c.src} / ${c.mode}${c.remainder ? `, 余 ${c.remainder}B` : ""}]`);
+    });
+  }
+  const fixed = applyBmpSize(buf, top.width, top.height);
+  lines.push(`\n已按首选候选生成修复后的文件（out.bmp），用下载按钮保存。`);
+  return { text: lines.join("\n"), fixed, candidates };
 }
 
 // ============================================================
@@ -448,7 +583,7 @@ register({
         text: r.text,
         files: [{ name: "out.bmp", mime: "image/bmp", bytes: r.fixed }],
         bytes: r.fixed,
-        json: { repaired: true, byteLength: r.fixed.length },
+        json: { repaired: true, byteLength: r.fixed.length, candidates: r.candidates },
       };
     }
     if (!isBmp(buf) || r.text.includes("反推失败")) {
@@ -464,5 +599,5 @@ register({
 // 函数 readJpegSize/readGifSize + formatJpegSizeReport/formatGifSizeReport 保留（imageStructUnified
 // 仍 import）。pngSizeRecover 不删：唯一产出「修复后文件」，imageStructUnified 只给宽高文字建议。
 
-export { isPng, readPngSize, isPngTampered, recoverPngSize, applyPngSize, readJpegSize, readGifSize, crc32 };
+export { isPng, readPngSize, isPngTampered, recoverPngSize, applyPngSize, isBmp, readBmpSize, recoverBmpSize, recoverBmpSizeCandidates, applyBmpSize, readJpegSize, readGifSize, crc32 };
 

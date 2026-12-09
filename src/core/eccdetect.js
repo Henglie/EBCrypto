@@ -146,8 +146,14 @@ const TAG_CLASS_NAMES = ["UNIVERSAL", "APPLICATION", "CONTEXT-SPECIFIC", "PRIVAT
 // 返回节点 { tag, class, constructed, tagNum, length, headerLen
 // value: Uint8Array, children: [node]|null, start, end }
 // ============================================================
-function parseAsn1(bytes, offset = 0, depth = 0) {
-  if (offset >= bytes.length) throw new Error("ASN.1 解析越界：offset >= length");
+const ASN1_MAX_DEPTH = 32;
+const ASN1_MAX_LEN_BYTES = 6;
+const ASN1_MAX_TAG_BYTES = 6;
+
+function parseAsn1(bytes, offset = 0, depth = 0, limit = bytes.length) {
+  if (depth > ASN1_MAX_DEPTH) throw new Error(`ASN.1 嵌套深度超过上限（${ASN1_MAX_DEPTH} 层）`);
+  const end = Math.min(bytes.length, limit);
+  if (offset < 0 || offset >= end) throw new Error("ASN.1 解析越界：offset >= length");
   const start = offset;
   let tag = bytes[offset++];
   const cls = (tag >> 6) & 0x03;
@@ -156,28 +162,37 @@ function parseAsn1(bytes, offset = 0, depth = 0) {
  // 高 tag 形式（tagNum == 31）：后续 base-128 字节
   if (tagNum === 0x1f) {
     tagNum = 0;
+    let tagBytes = 0;
     let b;
     do {
-      if (offset >= bytes.length) throw new Error("ASN.1 高 tag 形式解析越界");
+      if (offset >= end) throw new Error("ASN.1 高 tag 形式解析越界");
+      if (++tagBytes > ASN1_MAX_TAG_BYTES) throw new Error("ASN.1 高 tag 编号超长");
       b = bytes[offset++];
-      tagNum = (tagNum << 7) | (b & 0x7f);
+      tagNum = tagNum * 128 + (b & 0x7f);
     } while (b & 0x80);
   }
-  if (offset >= bytes.length) throw new Error("ASN.1 长度字节缺失");
+  if (offset >= end) throw new Error("ASN.1 长度字节缺失");
   let lenByte = bytes[offset++];
   let length;
   let indefinite = false;
   if (lenByte & 0x80) {
     const numLenBytes = lenByte & 0x7f;
     if (numLenBytes === 0) {
- // 不定长（BER，非 DER）：读到 00 00 结束
+ // 不定长（BER，非 DER）：仅允许构造类型，读到 00 00 结束
+      if (!constructed) throw new Error("ASN.1 原始类型不允许不定长编码");
       indefinite = true;
       length = -1;
     } else {
+      if (numLenBytes > ASN1_MAX_LEN_BYTES) {
+        throw new Error(`ASN.1 长度字段字节数超限（${numLenBytes} 字节）`);
+      }
+      if (numLenBytes > end - offset) throw new Error("ASN.1 长度字节解析越界");
       length = 0;
       for (let i = 0; i < numLenBytes; i++) {
-        if (offset >= bytes.length) throw new Error("ASN.1 长度字节解析越界");
-        length = (length << 8) | bytes[offset++];
+        length = length * 256 + bytes[offset++];
+      }
+      if (!Number.isSafeInteger(length) || length < 0) {
+        throw new Error("ASN.1 内容长度溢出");
       }
     }
   } else {
@@ -189,14 +204,22 @@ function parseAsn1(bytes, offset = 0, depth = 0) {
   if (indefinite) {
  // 扫描到 00 00（end-of-contents）
     valueEnd = valueStart;
-    while (valueEnd + 1 < bytes.length && !(bytes[valueEnd] === 0 && bytes[valueEnd + 1] === 0)) {
+    let foundEoc = false;
+    while (valueEnd + 1 < end) {
+      if (bytes[valueEnd] === 0 && bytes[valueEnd + 1] === 0) {
+        foundEoc = true;
+        break;
+      }
       valueEnd++;
     }
+    if (!foundEoc) throw new Error("ASN.1 不定长编码缺少终止符 00 00");
     valueEnd += 2; // 含 00 00
   } else {
+    if (length < 0 || length > end - valueStart) {
+      throw new Error("ASN.1 内容长度超出剩余字节（length=" + length + "）");
+    }
     valueEnd = valueStart + length;
   }
-  if (valueEnd > bytes.length) throw new Error("ASN.1 内容长度超出剩余字节（length=" + length + "）");
   const value = bytes.slice(valueStart, valueEnd - (indefinite ? 2 : 0));
   const headerLen = valueStart - start;
  // 构造类型递归子节点（SEQUENCE / SET / context-constructed）
@@ -205,7 +228,8 @@ function parseAsn1(bytes, offset = 0, depth = 0) {
     let co = valueStart;
     const cEnd = indefinite ? valueEnd - 2 : valueEnd;
     while (co < cEnd) {
-      const child = parseAsn1(bytes, co, depth + 1);
+      const child = parseAsn1(bytes, co, depth + 1, cEnd);
+      if (child.end <= co) throw new Error("ASN.1 解析未前进，终止递归");
       children.push(child);
       co = child.end;
     }
@@ -225,12 +249,12 @@ function decodeOID(bytes) {
   const first = bytes[0];
   arcs.push(Math.floor(first / 40));
   arcs.push(first % 40);
-  let val = 0;
+  let val = 0n;
   for (let i = 1; i < bytes.length; i++) {
-    val = (val << 7) | (bytes[i] & 0x7f);
+    val = (val << 7n) | BigInt(bytes[i] & 0x7f);
     if (!(bytes[i] & 0x80)) {
-      arcs.push(val);
-      val = 0;
+      arcs.push(val.toString());
+      val = 0n;
     }
   }
   return arcs.join(".");
@@ -673,9 +697,9 @@ for (const [name,model,oid] of [['ed25519','Edwards25519','1.3.101.112'],['x2551
 // ============================================================
 function sshReadString(bytes, off) {
   if (off + 4 > bytes.length) throw new Error("SSH 数据截断：缺少 4 字节长度");
-  const len = (bytes[off] << 24) | (bytes[off + 1] << 16) | (bytes[off + 2] << 8) | bytes[off + 3];
+  const len = ((bytes[off] << 24) | (bytes[off + 1] << 16) | (bytes[off + 2] << 8) | bytes[off + 3]) >>> 0;
   off += 4;
-  if (off + len > bytes.length) throw new Error("SSH 数据截断：字段长度超出");
+  if (len > bytes.length - off) throw new Error("SSH 数据截断：字段长度超出");
   return { data: bytes.slice(off, off + len), next: off + len };
 }
 function sshReadMpint(bytes, off) {
@@ -1077,10 +1101,12 @@ function parseTlvReport(text, p) {
       if (first === undefined) break;
       if (first & 0x80) {
         const bytesInLength = first & ~0x80;
+        if (bytesInLength > ASN1_MAX_LEN_BYTES || bytesInLength > der.length - pos) {
+          throw new Error("BER 长度字段越界或超限");
+        }
         length = 0;
         for (let i = 0; i < bytesInLength; i++) {
-          length = (length << 8) + der[pos];
-          pos++;
+          length = length * 256 + der[pos++];
         }
       } else {
         length = first & ~0x80;

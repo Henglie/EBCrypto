@@ -87,6 +87,42 @@ export default {
     ],
   },
 
+  oidHex: {
+    what:
+      "ASN.1 OID ↔ 十六进制双向编解码（ITU-T X.690 §8.19）：编码将 `1.2.840.113549` 等点分十进制 OID 转为 ASN.1 内容字节十六进制，解码将不含 `06` 标签与长度字节的十六进制内容还原回点分 OID。",
+    principle:
+      "依据 ITU-T X.690 §8.19，OID 的前两个弧 $X \\in \\{0, 1, 2\\}$ 与 $Y$（当 $X < 2$ 时须满足 $Y \\le 39$）合并为首个子标识符 $40X + Y$，从第三个弧起各自独立编码；每个子标识符均采用 base-128 变长整数（VLQ），除末字节外其余字节最高位置 `1` 表示仍有后续字节。\n\n" +
+      "- **编码（Encode）**：校验首两弧范围并输出小写连续十六进制内容字节（不含 `06` 标签和长度字节）；\n" +
+      "- **解码（Decode）**：容忍空格、冒号、逗号、短横与 `0x` 前缀，按字节逐段解析 base-128 变长整数并将首子标识符 $n$ 拆回 $X.Y$（$n < 40 \\Rightarrow 0.n$；$40 \\le n < 80 \\Rightarrow 1.(n-40)$；否则 $2.(n-80)$）。",
+    formulas: [
+      {
+        tex: "v_0 = 40X + Y \\;(X \\in \\{0,1,2\\}), \\qquad n = \\sum_{i=0}^{k-1} (b_i \\bmod 128) \\cdot 128^{k-1-i}",
+        caption: "ITU-T X.690 §8.19 首段合并规则与 base-128 变长子标识符编码",
+      },
+    ],
+    usage:
+      "在同一入口切换方向滑块即可双向互转（无额外参数）：\n" +
+      "- **编码（Encode）**：输入点分十进制 OID（如 `1.2.840.113549`）得 `2a864886f70d`；\n" +
+      "- **解码（Decode）**：输入十六进制内容字节（如 `55 04 03`）得 `2.5.4.3`；\n" +
+      "- 旧配方与深链 `#/op/oidToHex`、`#/op/hexToOid` 通过别名自动兼容。",
+    examples: [
+      { in: "1.2.840.113549", param: "dir=encode", out: "2a864886f70d", desc: "编码：RSA 加密 OID → ASN.1 内容字节十六进制", run: { dir: "encode", params: {} } },
+      { in: "2.5.4.3", param: "dir=encode", out: "550403", desc: "编码：X.509 commonName OID", run: { dir: "encode", params: {} } },
+      { in: "2A864886F70D", param: "dir=decode", out: "1.2.840.113549", desc: "解码：ASN.1 内容字节 → RSA 加密 OID", run: { dir: "decode", params: {} } },
+      { in: "55 04 03", param: "dir=decode", out: "2.5.4.3", desc: "解码：容忍空格分隔的十六进制", run: { dir: "decode", params: {} } },
+    ],
+    tips: [
+      "证书或 ASN.1 dump 里常见 `06 0d 2a 86 48 ...`，其中 `06` 是 OID 标签、`0d` 是长度字节，解码前应只粘贴内容字节。",
+      "当 $X \\in \\{0, 1\\}$ 时第二段超过 39 会按 X.690 硬规则报错；大弧（如 `2.25.*` UUID 型 OID）会展开为多字节变长整数。",
+      "可先编码再解码做往返自检，验证手工构造的 DER OID 段是否正确。",
+    ],
+    aka: [
+      "ASN.1 OID ↔ 十六进制", "对象标识符 ↔ 十六进制", "OID 编解码", "OID to Hex", "Hex to OID",
+      "oidToHex", "hexToOid", "对象标识符 → 十六进制", "十六进制 → 对象标识符",
+      "ASN.1 OID", "OBJECT IDENTIFIER", "X.690 §8.19", "BER OID", "DER OID", "点分 OID",
+    ],
+  },
+
   hexToOid: {
     what:
       "十六进制 → 对象标识符：把 ASN.1 OBJECT IDENTIFIER 的内容字节（不含 06 标签和长度字节）解成 1.2.840.113549 这样的点分十进制。",
@@ -132,6 +168,70 @@ export default {
       "对象标识符 → 十六进制", "OID to Hex", "OID 编码", "OID 转 hex", "ASN.1 OID 编码",
       "OBJECT IDENTIFIER encode", "X.690 §8.19", "BER OID 编码", "DER OID 编码",
       "OID hex encode", "点分转十六进制", "OID 序列化",
+    ],
+  },
+
+  hexContent: {
+    what:
+      "SNORT Hex Content 双向编解码：面向 SNORT / Suricata 等 IDS 规则中的 `content` 竖线十六进制写法，编码可将不可打印字符、标点或空格转为 `|hh hh|` 段，解码可将 `|41 42 3a|` 还原回真实字符，同时保持段外规则正文不变。",
+    principle:
+      "在 SNORT / Suricata 规则语法中，单条 `content` 字段允许混排可见 ASCII 文本与竖线定界的十六进制字节序列（如 `foo|3d|bar`）。\n\n" +
+      "- **编码（Encode）**：按原始字节流（字节视图优先，否则按 UTF-8）逐字节判定；`special` 模式仅将不可打印或非字母数字字节（$b < \\text{0x30}$ 且 $b \\ne \\text{0x20}$、$\\text{0x3a} \\le b \\le \\text{0x40}$、$\\text{0x5b} \\le b \\le \\text{0x60}$ 或 $b \\ge \\text{0x7b}$）合并装入相邻的 `|...|` 段；`specialSpaces` 额外把空格 `0x20` 编为 `|20|`；`all` 将整段字节包入单个 `|...|`；`spaces` 控制段内字节间是否插入空格。\n" +
+      "- **解码（Decode）**：扫描所有长度 $\\ge 2$ 且内部仅含十六进制字符与空格的 `|...|` 片段，按空白切组后每两位十六进制还原为 1 字节（Latin-1 字符）；不符合规则的片段（如 `|zz|`）与段外普通字符原样保留。",
+    formulas: [
+      {
+        tex: "\\text{encode}:\\; b \\in \\{0\\text{x}00\\dots 0\\text{xFF}\\} \\mapsto \\texttt{|}\\,h_1 h_2\\,\\texttt{|}, \\qquad \\text{decode}:\\; \\texttt{|}h_1 h_2\\texttt{|} \\mapsto \\mathrm{chr}(16 h_1 + h_2)",
+        caption: "SNORT / Suricata content 字段竖线十六进制字节段的双向映射规则",
+      },
+    ],
+    usage:
+      "切换方向滑块即可在同一入口完成双向转换：\n" +
+      "- **编码（Encode）**：输入明文或字节视图，选择转换范围 `convert`（`special` / `specialSpaces` / `all`）与 `spaces`（是否字节间加空格）；\n" +
+      "- **解码（Decode）**：直接粘贴含 `|hh hh|` 的规则片段或 `content` 值，无需额外参数即可还原；\n" +
+      "- 旧配方与深链 `#/op/toHexContent`、`#/op/fromHexContent` 通过别名自动兼容到本双向入口。",
+    examples: [
+      {
+        in: "foo=bar",
+        param: "dir=encode, convert=special",
+        out: "foo|3d|bar",
+        desc: "编码：等号 0x3d 被转为 |3d|，字母保持不变",
+        run: { dir: "encode", params: { convert: "special", spaces: false } },
+      },
+      {
+        in: "A B",
+        param: "dir=encode, convert=specialSpaces",
+        out: "A|20|B",
+        desc: "编码：启用包含空格后，空格 0x20 编为 |20|",
+        run: { dir: "encode", params: { convert: "specialSpaces", spaces: false } },
+      },
+      {
+        in: "|41 42 3a|",
+        param: "dir=decode",
+        out: "AB:",
+        desc: "解码：将竖线十六进制段还原为大写字母与冒号",
+        run: { dir: "decode", params: {} },
+      },
+      {
+        in: "foo|3d|bar",
+        param: "dir=decode",
+        out: "foo=bar",
+        desc: "解码：段外规则文本原样保留，仅还原 |3d|",
+        run: { dir: "decode", params: {} },
+      },
+    ],
+    tips: [
+      "规则里 `content` 值通常仍需外层双引号包裹；本算子只处理内容本身，不额外添加引号或解析 `pcre` / `byte_test` 修饰符。",
+      "竖线 `|` 在语法中用作十六进制段定界符，若明文包含字面竖线（`0x7c`），编码会自动将其转成 `|7c|` 避免歧义。",
+      "UTF-8 多字节字符会按底层字节序列展开编码，与 IDS 规则引擎按字节流匹配的口径一致。",
+      "排查流量规则时建议先用 `special` 模式保持可读性，仅在纯二进制特征匹配时切换 `all`。",
+    ],
+    aka: [
+      "SNORT Hex Content", "SNORT Hex Content 编码", "SNORT Hex Content 解码",
+      "Hex Content", "To Hex Content", "From Hex Content",
+      "Snort hex content encode", "Snort hex content decode",
+      "SNORT 十六进制内容", "Snort 规则编码", "Snort 规则解码",
+      "IDS 规则 content", "Suricata hex content", "|41 42| 编解码",
+      "SNORT content 还原", "竖线十六进制",
     ],
   },
 

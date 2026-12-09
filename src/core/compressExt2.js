@@ -42,9 +42,36 @@ import { register, registerAlias } from "./registry.js";
 import { inputToBytes, bytesToOutput } from "./compress.js";
 import { checkLimit, withLimit } from "./limitGuard.js";
 import { bzip2EncRun } from "./bzip2Codec.js";
+import { finishBytesDecode } from "./bytesIo.js";
 
 const te = (s) => new TextEncoder().encode(s);
 const td = (b) => new TextDecoder("utf-8", { fatal: false }).decode(new Uint8Array(b));
+
+/** 可按需倍增扩容的 Uint8Array 动态字节缓冲，消除装箱 Array 与 O(N²) 历史拷贝。 */
+class ByteGrowBuf {
+  constructor(initialCap = 256) {
+    this.data = new Uint8Array(Math.max(16, initialCap | 0));
+    this.len = 0;
+  }
+  ensure(extra) {
+    const need = this.len + extra;
+    if (need <= this.data.length) return;
+    let cap = this.data.length;
+    while (cap < need) cap = cap < 1024 * 1024 ? cap * 2 : cap + Math.min(cap, 16 * 1024 * 1024);
+    const next = new Uint8Array(cap);
+    next.set(this.data.subarray(0, this.len), 0);
+    this.data = next;
+  }
+  appendBytes(src) {
+    if (!src || src.length === 0) return;
+    this.ensure(src.length);
+    this.data.set(src, this.len);
+    this.len += src.length;
+  }
+  toUint8Array() {
+    return this.data.subarray(0, this.len);
+  }
+}
 
 /** 取视图真字节通道（params.rawBytes）；无则 null。 */
 function rawBytesOf(p) {
@@ -140,11 +167,29 @@ function rleEncode(text, p) {
   return parts.flat().join("");
 }
 
+const RLE_OUTPUT_SOFT = 16 * 1024 * 1024;  // RLE 解码输出软阈值
+const RLE_OUTPUT_HARD = 64 * 1024 * 1024;  // 确认后的硬上限
+
+function rleCheckOutputBudget(ctx, nextTotal, unit) {
+  if (nextTotal <= RLE_OUTPUT_SOFT) return;
+  checkLimit({
+    scope: "compressExt2.rle.totalOutput",
+    actual: nextTotal,
+    soft: RLE_OUTPUT_SOFT,
+    hard: RLE_OUTPUT_HARD,
+    params: ctx.params,
+    label: "RLE 解码输出",
+    unit,
+  });
+  ctx.params = withLimit(ctx.params, { _allowLimitOverride: true });
+}
+
 function rleDecode(text, p) {
   const fmt = (p && p.fmt) || "countFirst";
   const countMode = (p && p.countMode) || "var";
   const digits = Math.max(1, Math.min(4, Number((p && p.fixedDigits) || 2) | 0));
   const raw = rawBytesOf(p);
+  const budgetCtx = { params: p };
   if (fmt === "packed") {
     // 打包式只认 hex/base64（不给 UTF-8 兜底：二进制格式喂文本只会产出静默垃圾）；视图真字节优先
     const enc = (p && p.inputEnc) || "auto";
@@ -170,20 +215,35 @@ function rleDecode(text, p) {
     }
     if (bytes.length === 0) return "";
     if (bytes.length % 2 !== 0) throw new Error("RLE（打包式）：字节数为奇数——应为「计数,值」成对。");
-    let out = "";
+    let totalBytes = 0;
+    for (let i = 0; i < bytes.length; i += 2) {
+      const n = bytes[i];
+      if (n === 0) throw new Error(`RLE（打包式）：第 ${i / 2 + 1} 对计数值为 0（计数范围 1-255）。`);
+      totalBytes += n;
+      rleCheckOutputBudget(budgetCtx, totalBytes, " 字节");
+    }
+    const outBytes = new Uint8Array(totalBytes);
+    let off = 0;
     for (let i = 0; i < bytes.length; i += 2) {
       const n = bytes[i], b = bytes[i + 1];
-      if (n === 0) throw new Error(`RLE（打包式）：第 ${i / 2 + 1} 对计数值为 0（计数范围 1-255）。`);
-      out += td([b]).repeat(n);
+      outBytes.fill(b, off, off + n);
+      off += n;
     }
-    return out;
+    return finishBytesDecode(outBytes, { name: "rle" });
   }
   // 按码点切（emoji 等多字节字符不撕裂）；只剔换行（粘贴残留），空格/制表符是合法行程内容
   const t = [...(raw ? td(raw) : String(text ?? "")).replace(/[\r\n]+/g, "")];
   const isDigit = (ch) => ch >= "0" && ch <= "9";
   const out = [];
+  let totalChars = 0;
   const pushRun = (n, ch, where) => {
     if (n === 0) throw new Error(`RLE：${where}的计数为 0（行程长度至少为 1）。`);
+    if (!Number.isSafeInteger(n) || n < 0) {
+      rleCheckOutputBudget(budgetCtx, RLE_OUTPUT_HARD + 1, " 字符");
+    }
+    const nextTotal = totalChars + n * ch.length;
+    rleCheckOutputBudget(budgetCtx, nextTotal, " 字符");
+    totalChars = nextTotal;
     out.push(ch.repeat(n));
   };
   if (countMode === "fixed") {
@@ -379,35 +439,60 @@ function lzwEncodeFixed(bytes, width) {
   return w.finish();
 }
 
+const LZW_OUTPUT_SOFT = 8 * 1024 * 1024;   // LZW 解压总输出软阈值
+const LZW_OUTPUT_HARD = 64 * 1024 * 1024;  // 确认后的硬上限
+
+function lzwCheckOutputBudget(ctx, nextTotal) {
+  if (nextTotal <= LZW_OUTPUT_SOFT) return;
+  checkLimit({
+    scope: "compressExt2.lzw.totalOutput",
+    actual: nextTotal,
+    soft: LZW_OUTPUT_SOFT,
+    hard: LZW_OUTPUT_HARD,
+    params: ctx.params,
+    label: "LZW 解压总输出",
+    unit: " 字节",
+  });
+  ctx.params = withLimit(ctx.params, { _allowLimitOverride: true });
+}
+
 /** GIF 变宽 LZW 解码；返回 { bytes, sawEod }。 */
-function lzwDecodeGif(bytes, mcs, maxWidth) {
+function lzwDecodeGif(bytes, mcs, maxWidth, params = null) {
   const clear = 1 << mcs, eod = clear + 1;
   const r = new BitReader(bytes, true);
   let width = mcs + 1;
   let dict = null, next = 0;
   let prev = null;
-  const out = [];
+  const outBuf = new ByteGrowBuf(Math.min(65536, Math.max(256, bytes.length * 4)));
+  const budgetCtx = { params };
   const reset = () => {
     dict = [];
-    for (let i = 0; i < (1 << mcs); i++) dict[i] = [i];
+    for (let i = 0; i < (1 << mcs); i++) dict[i] = Uint8Array.of(i);
     dict.length = eod + 1; // clear/eod 槽位保留（dict.length == 下一可分配码，KwKwK 判断依赖）
     next = eod + 1;
     width = mcs + 1;
     prev = null;
   };
+  const concatByte = (arr, byteVal) => {
+    const res = new Uint8Array(arr.length + 1);
+    res.set(arr, 0);
+    res[arr.length] = byteVal;
+    return res;
+  };
   reset();
   while (true) {
     const code = r.read(width);
-    if (code === null) return { bytes: out, sawEod: false };
+    if (code === null) return { bytes: outBuf.toUint8Array(), sawEod: false };
     if (code === clear) { reset(); continue; }
-    if (code === eod) return { bytes: out, sawEod: true };
+    if (code === eod) return { bytes: outBuf.toUint8Array(), sawEod: true };
     let entry;
     if (code < dict.length) entry = dict[code];
-    else if (code === dict.length && prev) entry = prev.concat([prev[0]]); // KwKwK
+    else if (code === dict.length && prev) entry = concatByte(prev, prev[0]); // KwKwK
     else throw new Error(`LZW：码 ${code} 超出码本（当前大小 ${dict.length}）——位宽/格式参数与编码时不一致。`);
-    out.push(...entry);
+    lzwCheckOutputBudget(budgetCtx, outBuf.len + entry.length);
+    outBuf.appendBytes(entry);
     if (prev && next < (1 << maxWidth)) { // 码本满即停增（兼容「满后继续编不重置」的他厂流）
-      dict[next++] = prev.concat([entry[0]]);
+      dict[next++] = concatByte(prev, entry[0]);
       if (next === (1 << width) && width < maxWidth) width++;
     }
     prev = entry;
@@ -415,25 +500,33 @@ function lzwDecodeGif(bytes, mcs, maxWidth) {
 }
 
 /** 定长 N 位 LZW 解码；返回 { bytes, sawEod }（sawEod 恒 false，流尽即止）。 */
-function lzwDecodeFixed(bytes, width) {
+function lzwDecodeFixed(bytes, width, params = null) {
   const r = new BitReader(bytes);
   const dict = [];
-  for (let i = 0; i < 256; i++) dict[i] = [i];
+  for (let i = 0; i < 256; i++) dict[i] = Uint8Array.of(i);
   let next = 256;
   let prev = null;
-  const out = [];
+  const outBuf = new ByteGrowBuf(Math.min(65536, Math.max(256, bytes.length * 4)));
+  const budgetCtx = { params };
+  const concatByte = (arr, byteVal) => {
+    const res = new Uint8Array(arr.length + 1);
+    res.set(arr, 0);
+    res[arr.length] = byteVal;
+    return res;
+  };
   while (true) {
     const code = r.read(width);
     if (code === null) break;
     let entry;
     if (code < dict.length) entry = dict[code];
-    else if (code === dict.length && prev) entry = prev.concat([prev[0]]);
+    else if (code === dict.length && prev) entry = concatByte(prev, prev[0]);
     else throw new Error(`LZW：码 ${code} 超出码本（当前大小 ${dict.length}）——定长位宽与编码时不一致。`);
-    out.push(...entry);
-    if (prev && next < (1 << width)) { dict[next++] = prev.concat([entry[0]]); }
+    lzwCheckOutputBudget(budgetCtx, outBuf.len + entry.length);
+    outBuf.appendBytes(entry);
+    if (prev && next < (1 << width)) { dict[next++] = concatByte(prev, entry[0]); }
     prev = entry;
   }
-  return { bytes: out, sawEod: false };
+  return { bytes: outBuf.toUint8Array(), sawEod: false };
 }
 
 /* ---- TIFF 6.0 §13 档：MSB-first 位流 + early change（≠ GIF 档的 LSB-first/非 early） ----
@@ -477,36 +570,44 @@ function lzwEncodeTiffCore(bytes) {
 }
 
 /** TIFF 档 LZW 解码；返回 { bytes, sawEoi }（sawEoi=false 表示条带末尾无 EOI，按 TIFF 真流容忍）。 */
-function lzwDecodeTiffCore(bytes, earlyChange = true) {
+function lzwDecodeTiffCore(bytes, earlyChange = true, params = null) {
   const r = new BitReader(bytes); // MSB-first
   let dict, next, width, prev;
   const reset = () => {
     dict = [];
-    for (let i = 0; i < 256; i++) dict[i] = [i];
+    for (let i = 0; i < 256; i++) dict[i] = Uint8Array.of(i);
     dict.length = TIFF_FIRST; // 256/257 槽位保留：dict.length == 下一可分配码
     next = TIFF_FIRST; width = 9; prev = null;
   };
+  const concatByte = (arr, byteVal) => {
+    const res = new Uint8Array(arr.length + 1);
+    res.set(arr, 0);
+    res[arr.length] = byteVal;
+    return res;
+  };
   reset();
   const shift = earlyChange ? 2 : 1; // early：next > 2^w-2 加宽；非 early：next > 2^w-1
-  const out = [];
+  const outBuf = new ByteGrowBuf(Math.min(65536, Math.max(256, bytes.length * 4)));
+  const budgetCtx = { params };
   while (true) {
     const code = r.read(width);
     if (code === null) break; // 条带末尾补 0 位（无 EOI）——TIFF 真流允许
     if (code === TIFF_CLEAR) { reset(); continue; }
-    if (code === TIFF_EOI) return { bytes: out, sawEoi: true };
+    if (code === TIFF_EOI) return { bytes: outBuf.toUint8Array(), sawEoi: true };
     let entry;
     if (code < dict.length) entry = dict[code];
-    else if (code === dict.length && prev) entry = prev.concat([prev[0]]); // KwKwK
+    else if (code === dict.length && prev) entry = concatByte(prev, prev[0]); // KwKwK
     else throw new Error(`LZW（TIFF 档）：码 ${code} 超出码本（当前 ${dict.length}）——early change 口径或位流与编码时不一致。`);
-    out.push(...entry);
+    lzwCheckOutputBudget(budgetCtx, outBuf.len + entry.length);
+    outBuf.appendBytes(entry);
     if (prev) {
       if (next >= 4096) throw new Error("LZW（TIFF 档）：码本已满（4096 项）仍继续登记新码——TIFF 规范要求此时先发 Clear 码。");
-      dict[next++] = prev.concat([entry[0]]);
+      dict[next++] = concatByte(prev, entry[0]);
       if (next > (1 << width) - shift && width < 12) width++;
     }
     prev = entry;
   }
-  return { bytes: out, sawEoi: false };
+  return { bytes: outBuf.toUint8Array(), sawEoi: false };
 }
 
 const bytesToHexLower = (arr) => Array.from(arr, (x) => x.toString(16).padStart(2, "0")).join("");
@@ -537,22 +638,22 @@ function lzwDecode(text, p) {
   }
   if (mode === "tiff") {
     const earlyChange = !(p && p.earlyChange === false);
-    const out = lzwDecodeTiffCore(bytes, earlyChange).bytes;
+    const out = lzwDecodeTiffCore(bytes, earlyChange, p).bytes;
     // 像素/二进制数据按「合法 UTF-8 文本则给文本，否则给完整 hex」输出（不截断、不静默替换字节）
-    const bo = bytesToOutput(new Uint8Array(out));
+    const bo = bytesToOutput(out);
     return bo.mode === "text" ? bo.text : bytesToHexLower(out);
   }
   let res;
   if (mode === "fixed") {
     const width = Math.max(9, Math.min(16, Number((p && p.fixedBits) || 12) | 0));
-    res = lzwDecodeFixed(bytes, width);
+    res = lzwDecodeFixed(bytes, width, p);
   } else {
     const mcs = Math.max(2, Math.min(8, Number((p && p.minCodeSize) || 8) | 0));
     const maxWidth = Math.max(mcs + 1, Math.min(16, Number((p && p.maxWidth) || 12) | 0));
-    res = lzwDecodeGif(bytes, mcs, maxWidth);
+    res = lzwDecodeGif(bytes, mcs, maxWidth, p);
     if (!res.sawEod) throw new Error("LZW：位流在 EOD 码之前耗尽（数据被截断或位宽参数不符）。");
   }
-  return td(res.bytes);
+  return finishBytesDecode(res.bytes, { name: "lzw" });
 }
 
 register({
@@ -847,16 +948,19 @@ function lz4CheckOutputBudget(ctx, nextTotal) {
   ctx.params = withLimit(ctx.params, { _allowLimitOverride: true });
 }
 
+const EMPTY_U8 = new Uint8Array(0);
+
 /**
- * LZ4 块格式解压。outBase：已累积的历史输出（链接块字典）；out：本块输出数组。
- * 返回 out。末序列允许只含字面量（宽松口径，规范允许解码器容忍）。
- * ctx.params 透传资源确认参数；ctx 可省略。
+ * LZ4 块格式解压到动态 Uint8Array 缓冲。
+ * outBase：外部字典尾部（≤64KB）；outBuf：帧/块累计输出缓冲；
+ * blockStart：0 表示链接块（B.Indep=0，引用 dict + 全部已有输出），
+ *             等于进入本块前的 outBuf.len 表示独立块（B.Indep=1，仅引用 dict + 本块自身输出）。
  */
-function lz4DecompressBlockInto(src, outBase, out, label, ctx) {
+function lz4DecompressBlockToBuf(src, outBase, outBuf, blockStart, label, ctx) {
   let i = 0;
   const budget = ctx && typeof ctx === "object" ? ctx : {};
-  const totalLen = () => outBase.length + out.length;
-  const readAt = (idx) => (idx < outBase.length ? outBase[idx] : out[idx - outBase.length]);
+  const base = outBase && outBase.length ? outBase : EMPTY_U8;
+  const baseLen = base.length;
   while (i < src.length) {
     const token = src[i++];
     let litLen = token >>> 4;
@@ -865,8 +969,13 @@ function lz4DecompressBlockInto(src, outBase, out, label, ctx) {
       do { if (i >= src.length) throw new Error(`${label}：字面量长度续位越界（流被截断）。`); b = src[i++]; litLen += b; } while (b === 255);
     }
     if (i + litLen > src.length) throw new Error(`${label}：字面量数据不足（声明 ${litLen} 字节，流被截断）。`);
-    lz4CheckOutputBudget(budget, out.length + litLen);
-    for (let k = 0; k < litLen; k++) out.push(src[i++]);
+    lz4CheckOutputBudget(budget, outBuf.len + litLen);
+    if (litLen > 0) {
+      outBuf.ensure(litLen);
+      outBuf.data.set(src.subarray(i, i + litLen), outBuf.len);
+      outBuf.len += litLen;
+      i += litLen;
+    }
     if (i >= src.length) break; // 末序列：只有字面量
     if (i + 2 > src.length) throw new Error(`${label}：偏移字段不足 2 字节（流被截断）。`);
     const offset = src[i] | (src[i + 1] << 8);
@@ -878,27 +987,50 @@ function lz4DecompressBlockInto(src, outBase, out, label, ctx) {
       do { if (i >= src.length) throw new Error(`${label}：匹配长度续位越界（流被截断）。`); b = src[i++]; matchLen += b; } while (b === 255);
     }
     matchLen += 4;
-    if (offset > totalLen()) throw new Error(`${label}：偏移 ${offset} 超出已有数据 ${totalLen()} 字节（独立块档请改自动/帧格式，或数据损坏）。`);
-    lz4CheckOutputBudget(budget, out.length + matchLen);
-    const start = totalLen() - offset;
-    for (let k = 0; k < matchLen; k++) out.push(readAt(start + k));
+    const avail = baseLen + (outBuf.len - blockStart);
+    if (offset > avail) {
+      throw new Error(`${label}：偏移 ${offset} 超出已有数据 ${avail} 字节（独立块档请改自动/帧格式，或数据损坏）。`);
+    }
+    lz4CheckOutputBudget(budget, outBuf.len + matchLen);
+    outBuf.ensure(matchLen);
+    const start = avail - offset;
+    const dst = outBuf.data;
+    const dstPos = outBuf.len;
+    if (start >= baseLen) {
+      const srcPos = blockStart + (start - baseLen);
+      if (offset >= matchLen) {
+        dst.copyWithin(dstPos, srcPos, srcPos + matchLen);
+      } else {
+        for (let k = 0; k < matchLen; k++) dst[dstPos + k] = dst[srcPos + k];
+      }
+    } else {
+      for (let k = 0; k < matchLen; k++) {
+        const idx = start + k;
+        dst[dstPos + k] = idx < baseLen ? base[idx] : dst[blockStart + (idx - baseLen)];
+      }
+    }
+    outBuf.len += matchLen;
   }
-  return out;
+  return outBuf;
 }
 
 /**
- * 取「历史窗口」= 外部字典尾部 + 已解码输出尾部（链接块/带字典块的历史）。
- * dict 可为 null；cap 为窗口上限。
+ * LZ4 块格式解压（兼容既有 Array / Uint8Array 接口）。
+ * outBase：已累积的历史输出（外部字典）；out：本块输出数组（Array 或 Uint8Array/null）。
  */
-function lz4History(dict, out, cap) {
-  const dLen = dict ? Math.min(dict.length, cap) : 0;
-  const oStart = Math.max(0, out.length - (cap - dLen));
-  const n = dLen + (out.length - oStart);
-  const res = new Uint8Array(n);
-  let k = 0;
-  if (dLen) for (let j = dict.length - dLen; j < dict.length; j++) res[k++] = dict[j];
-  for (let j = oStart; j < out.length; j++) res[k++] = out[j];
-  return res;
+function lz4DecompressBlockInto(src, outBase, out, label, ctx) {
+  const srcU8 = src instanceof Uint8Array ? src : new Uint8Array(src || []);
+  const baseU8 = outBase && outBase.length ? (outBase instanceof Uint8Array ? outBase : new Uint8Array(outBase)) : EMPTY_U8;
+  const buf = new ByteGrowBuf(Math.max(256, (out ? out.length : 0) + srcU8.length * 2));
+  if (out && out.length) buf.appendBytes(out instanceof Uint8Array ? out : new Uint8Array(out));
+  const prevLen = buf.len;
+  lz4DecompressBlockToBuf(srcU8, baseU8, buf, 0, label, ctx);
+  if (Array.isArray(out)) {
+    const d = buf.data;
+    for (let k = prevLen; k < buf.len; k++) out.push(d[k]);
+    return out;
+  }
+  return buf.toUint8Array();
 }
 
 /**
@@ -955,10 +1087,11 @@ function lz4DecompressFrame(bytes, dict, info, params) {
     limitParams = withLimit(limitParams, { _allowLimitOverride: true });
   }
   const budgetCtx = { params: limitParams };
-  const out = [];
-  const windowCap = 65536 + 4 * 1024 * 1024; // 链接块窗口上限（64KB 偏移 + 4MB 块）
+  const initCap = contentSize > 0 && contentSize <= LZ4_OUTPUT_SOFT ? contentSize : Math.min(65536, Math.max(256, bytes.length * 4));
+  const outBuf = new ByteGrowBuf(initCap);
   // 外部字典：LZ4 偏移上限 65535，故只需字典末 64KB 参与历史（更早的字节任何偏移都够不到）
-  const dictHist = dict && dict.length ? dict.subarray(Math.max(0, dict.length - 65536)) : null;
+  const dictU8 = dict && dict.length ? (dict instanceof Uint8Array ? dict : new Uint8Array(dict)) : null;
+  const dictHist = dictU8 ? dictU8.subarray(Math.max(0, dictU8.length - 65536)) : EMPTY_U8;
   while (true) {
     if (i + 4 > bytes.length) throw new Error("LZ4 帧：块大小字段越界（流在块中截断）。");
     let bsz = (bytes[i] | (bytes[i + 1] << 8) | (bytes[i + 2] << 16) | (bytes[i + 3] * 0x1000000)) >>> 0;
@@ -977,17 +1110,17 @@ function lz4DecompressFrame(bytes, dict, info, params) {
       if (got !== want) throw new Error(`LZ4 帧：块校验 xxh32 不符（读到 0x${want.toString(16)}，实算 0x${got.toString(16)}）——块损坏。`);
     }
     if (uncompressed) {
-      lz4CheckOutputBudget(budgetCtx, out.length + data.length);
-      for (const b of data) out.push(b);
+      lz4CheckOutputBudget(budgetCtx, outBuf.len + data.length);
+      outBuf.appendBytes(data);
     } else if (bIndep) {
-      // 独立块：每块都以同一外部字典起始（无字典即空历史）
-      lz4DecompressBlockInto(data, dictHist || [], out, "LZ4 帧", budgetCtx);
+      // 独立块：每块仅以 dictHist 与本块起始后的输出作为历史（不跨越前块）
+      lz4DecompressBlockToBuf(data, dictHist, outBuf, outBuf.len, "LZ4 帧", budgetCtx);
     } else {
-      // 链接块：历史 = 外部字典（仅帧首一次）+ 已解数据，滚动保留 64KB+ 窗口
-      const base = lz4History(dictHist, out, windowCap);
-      lz4DecompressBlockInto(data, base, out, "LZ4 帧", budgetCtx);
+      // 链接块：历史 = dictHist（仅一次）+ outBuf 已累计全部输出（blockStart=0），零重复计入、零 O(N²) 拷贝
+      lz4DecompressBlockToBuf(data, dictHist, outBuf, 0, "LZ4 帧", budgetCtx);
     }
   }
+  const out = outBuf.toUint8Array();
   if (cCheck) {
     if (i + 4 > bytes.length) throw new Error("LZ4 帧：内容校验字段越界。");
     const want = (bytes[i] | (bytes[i + 1] << 8) | (bytes[i + 2] << 16) | (bytes[i + 3] * 0x1000000)) >>> 0;
@@ -1105,7 +1238,8 @@ function lz4DecRun(text, p) {
   let out;
   if (fmt === "block" || (fmt === "auto" && !(bytes[0] === 0x04 && bytes[1] === 0x22 && bytes[2] === 0x4D && bytes[3] === 0x18))) {
     if (bytes.length === 0) throw new Error("LZ4：输入为空。");
-    out = lz4DecompressBlockInto(bytes, [], [], "LZ4 块", { params: p });
+    const buf = new ByteGrowBuf(Math.min(65536, Math.max(256, bytes.length * 4)));
+    out = lz4DecompressBlockToBuf(bytes, EMPTY_U8, buf, 0, "LZ4 块", { params: p }).toUint8Array();
   } else {
     const info = {};
     let dictBytes = null;
@@ -1124,7 +1258,7 @@ function lz4DecRun(text, p) {
       throw e;
     }
   }
-  const outU8 = new Uint8Array(out);
+  const outU8 = out instanceof Uint8Array ? out : new Uint8Array(out);
   const r = bytesToOutput(outU8);
   if (p && p.toFile && r.mode !== "text") {
     return {
@@ -1674,7 +1808,7 @@ function bzip2DecRun(text, p) {
     throw new Error("bzip2：输入不是合法 hex/base64（应以 425a68… 即 BZh 开头）。");
   }
   if (bytes.length === 0) throw new Error("bzip2：输入为空。");
-  const out = new Uint8Array(bz2Decompress(bytes, p));
+  const out = bz2Decompress(bytes, p);
   const r = bytesToOutput(out);
   if (p && p.toFile && r.mode !== "text") {
     return {

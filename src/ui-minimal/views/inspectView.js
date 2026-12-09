@@ -21,7 +21,165 @@ import {
 } from "../lib/ctx.js";
 import { renderMarkdownBlocks } from "../components/eduCard.js";
 
-let _idsTextCache = null;
+const IDC_CODES = new Set([0x2ff0, 0x2ff1, 0x2ff2, 0x2ff3, 0x2ff4, 0x2ff5, 0x2ff6, 0x2ff7, 0x2ff8, 0x2ff9, 0x2ffa, 0x2ffb, 0x2ffc, 0x2ffd, 0x2ffe, 0x2fff, 0x31ef]);
+const IDC_ARITY_3 = new Set([0x2ff2, 0x2ff3]);
+const IDC_UNARY = new Set([0x2ffe, 0x2fff]);
+const _IDS_TD = new TextDecoder("utf-8", { fatal: false });
+let _idsIndexPromise = null;
+
+/** Pure binary LEB128 decoder for public/data/ids.dat (40-byte header + varint delta encoding). */
+export function decodeIdsBin(u8) {
+  let i = 0;
+  const rd32 = (o) => (u8[o] | (u8[o + 1] << 8) | (u8[o + 2] << 16) | (u8[o + 3] << 24)) >>> 0;
+  const rdVar = () => {
+    let n = 0;
+    let s = 0;
+    for (;;) {
+      const x = u8[i++];
+      n |= (x & 0x7f) << s;
+      if (!(x & 0x80)) return n >>> 0;
+      s += 7;
+    }
+  };
+  const charCount = rd32(12);
+  const dictCount = rd32(16);
+  const nComps = rd32(20);
+  const offChars = rd32(24);
+  const offDict = rd32(28);
+  const offComps = rd32(32);
+
+  const dict = [];
+  i = offDict;
+  for (let d = 0; d < dictCount; d++) {
+    const l = rdVar();
+    dict.push(_IDS_TD.decode(u8.subarray(i, i + l)));
+    i += l;
+  }
+
+  const byCp = new Map();
+  const idsToChars = new Map();
+  i = offChars;
+  let prev = 0;
+  for (let c = 0; c < charCount; c++) {
+    prev += rdVar();
+    const n = rdVar();
+    const es = [];
+    for (let k = 0; k < n; k++) {
+      const src = String.fromCharCode(u8[i++]);
+      const ids = dict[rdVar()] || "";
+      es.push({ src, ids });
+    }
+    byCp.set(prev, es);
+    for (const e of es) {
+      let arr = idsToChars.get(e.ids);
+      if (!arr) { arr = []; idsToChars.set(e.ids, arr); }
+      arr.push(prev);
+    }
+  }
+
+  const comps = new Map();
+  i = offComps;
+  let prevComp = 0;
+  for (let c = 0; c < nComps; c++) {
+    prevComp += rdVar();
+    const n = rdVar();
+    const list = [];
+    let prevChar = 0;
+    for (let k = 0; k < n; k++) {
+      prevChar += rdVar();
+      list.push(prevChar);
+    }
+    comps.set(prevComp, list);
+  }
+  return { byCp, idsToChars, comps, charCount, compCount: nComps };
+}
+
+function parseIdsTree(ids) {
+  let i = 0;
+  function node() {
+    if (i >= ids.length) return { leaf: "?", unencoded: true };
+    if (ids[i] === "{") {
+      let j = ids.indexOf("}", i);
+      if (j < 0) j = ids.length;
+      const tok = ids.slice(i, j + 1);
+      i = j + 1;
+      return { leaf: tok, unencoded: true };
+    }
+    const cp = ids.codePointAt(i);
+    i += cp > 0xffff ? 2 : 1;
+    const ch = String.fromCodePoint(cp);
+    if (IDC_CODES.has(cp)) {
+      const arity = IDC_ARITY_3.has(cp) ? 3 : IDC_UNARY.has(cp) ? 1 : 2;
+      const children = [];
+      for (let k = 0; k < arity; k++) children.push(node());
+      return { op: ch, cp, children };
+    }
+    return { leaf: ch, cp };
+  }
+  return node();
+}
+
+function formatIdsTreeLines(idx, cp, depth = 0, maxDepth = 5, budget = { n: 0 }, seen = new Set()) {
+  if (budget.n >= 200 || depth > maxDepth) return [];
+  const entries = idx.byCp.get(cp);
+  if (!entries || !entries.length) return [];
+  const ch = String.fromCodePoint(cp);
+  const indent = "  ".repeat(depth);
+  const lines = [];
+  const primary = entries[0];
+  lines.push(`${indent}${ch} (U+${cp.toString(16).toUpperCase().padStart(4, "0")}) = ${primary.ids} [${primary.src}]`);
+  budget.n++;
+  if (seen.has(cp) || depth >= maxDepth) return lines;
+  const nextSeen = new Set(seen);
+  nextSeen.add(cp);
+  const root = parseIdsTree(primary.ids);
+  const walk = (n) => {
+    if (budget.n >= 200) return;
+    if (n.op) {
+      for (const c of n.children) walk(c);
+    } else if (!n.unencoded && n.cp != null && n.cp !== cp && idx.byCp.has(n.cp)) {
+      lines.push(...formatIdsTreeLines(idx, n.cp, depth + 1, maxDepth, budget, nextSeen));
+    }
+  };
+  walk(root);
+  return lines;
+}
+
+export function intersectByComps(idx, compCps) {
+  if (!compCps.length) return [];
+  const arrs = [];
+  for (const cp of compCps) {
+    const list = idx.comps.get(cp);
+    if (!list || !list.length) return [];
+    arrs.push(list);
+  }
+  let cur = arrs[0];
+  for (let a = 1; a < arrs.length && cur.length; a++) {
+    const b = arrs[a];
+    const out = [];
+    let p = 0;
+    for (const x of cur) {
+      while (p < b.length && b[p] < x) p++;
+      if (b[p] === x) out.push(x);
+    }
+    cur = out;
+  }
+  return cur;
+}
+
+function loadIdsIndex() {
+  if (!_idsIndexPromise) {
+    _idsIndexPromise = (async () => {
+      const url = new URL("../../../public/data/ids.dat", import.meta.url);
+      let r = await fetch(url);
+      if (!r.ok) r = await fetch("public/data/ids.dat");
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return decodeIdsBin(new Uint8Array(await r.arrayBuffer()));
+    })();
+    _idsIndexPromise.catch(() => { _idsIndexPromise = null; });
+  }
+  return _idsIndexPromise;
+}
 
 export async function renderInspectView(host) {
   appState.recipeQuickAdd = null;
@@ -227,34 +385,114 @@ export async function renderInspectView(host) {
     }
 
     if (activeTab === "ids") {
-      const qInp = el("input", { type: "search", placeholder: L("输入汉字或偏旁构件（如 好 或 女 子）...", "Enter CJK char or components..."), value: txt.trim().slice(0, 20) });
-      const resPre = el("pre", null, L("点击查询以检索本地 public/data/ids.dat 拆字表...", "Click Query to search local public/data/ids.dat..."));
+      const qInp = el("input", {
+        type: "search",
+        placeholder: L("输入汉字拆解（如 好）、多部件反查（如 女 子）、或 IDS 串（如 ⿰女子）...", "Enter CJK char (e.g. 好), components (e.g. 女 子), or IDS (⿰女子)..."),
+        value: txt.trim().slice(0, 30),
+        style: { width: "26rem", maxWidth: "100%" },
+      });
+      const modeSel = el("select", null,
+        el("option", { value: "auto" }, L("智能识别（正查 / 反查 / IDS 互转）", "Auto (Forward / Reverse / IDS)")),
+        el("option", { value: "forward" }, L("正查拆字（字 → 递归分解树）", "Forward (Char → Tree)")),
+        el("option", { value: "reverse" }, L("反查组字（部件交集 → 汉字）", "Reverse (Components → Chars)")),
+      );
+      const outHost = el("div", null, el("p", null, L("输入汉字或构件后点击查询（解析本地二进制 LEB128 public/data/ids.dat，零外发）。", "Query local binary LEB128 public/data/ids.dat (offline).")));
+
       const doQuery = async () => {
         const q = qInp.value.trim();
         if (!q) return;
+        outHost.replaceChildren(el("p", null, L("正在解码本地 ids.dat 索引...", "Decoding local ids.dat index...")));
         try {
-          if (!_idsTextCache) {
-            const r = await fetch("public/data/ids.dat");
-            if (!r.ok) throw new Error(`HTTP ${r.status}`);
-            _idsTextCache = await r.text();
+          const idx = await loadIdsIndex();
+          const chars = [...q.replace(/\s+/g, "")];
+          const hasIdc = chars.some((ch) => IDC_CODES.has(ch.codePointAt(0)));
+          const mode = modeSel.value;
+          const sections = [];
+
+          // 1. Exact IDS string -> chars lookup
+          if (hasIdc) {
+            const exact = idx.idsToChars.get(q) || idx.idsToChars.get(q.replace(/\s+/g, "")) || [];
+            sections.push(
+              el("fieldset", null,
+                el("legend", null, L(`IDS 精确反查结果（${exact.length} 字）`, `Exact IDS Match (${exact.length})`)),
+                exact.length
+                  ? el("div", { class: "min-row" }, ...exact.slice(0, 120).map((cp) => {
+                      const ch = String.fromCodePoint(cp);
+                      return el("button", { type: "button", title: `U+${cp.toString(16).toUpperCase()}`, onclick: () => copyText(ch) }, ch);
+                    }))
+                  : el("p", null, L("未找到完全匹配的 IDS 串。", "No exact IDS string match.")),
+              ),
+            );
           }
-          const terms = q.split(/\s+/).filter(Boolean);
-          const matched = [];
-          for (const line of _idsTextCache.split(/\r?\n/)) {
-            if (!line || line.startsWith("#")) continue;
-            if (terms.every((tm) => line.includes(tm))) {
-              matched.push(line);
-              if (matched.length >= 120) break;
+
+          // 2. Forward decomposition (char -> all sources + recursive tree)
+          if (mode === "forward" || (mode === "auto" && !hasIdc)) {
+            const seen = new Set();
+            const forwardLines = [];
+            for (const ch of chars) {
+              const cp = ch.codePointAt(0);
+              if (seen.has(cp)) continue;
+              seen.add(cp);
+              const es = idx.byCp.get(cp);
+              if (!es || !es.length) continue;
+              forwardLines.push(`=== ${ch} (U+${cp.toString(16).toUpperCase().padStart(4, "0")}) ===`);
+              for (const e of es) forwardLines.push(`  [${e.src}] ${e.ids}`);
+              const tree = formatIdsTreeLines(idx, cp, 0, 5);
+              if (tree.length > 1) {
+                forwardLines.push(L("  — 递归分解树 —", "  — Decomposition Tree —"));
+                forwardLines.push(...tree.map((l) => "  " + l));
+              }
+            }
+            if (forwardLines.length) {
+              sections.push(
+                el("fieldset", null,
+                  el("legend", null, L("正查拆字与递归分解树", "Forward Decomposition Tree")),
+                  el("pre", null, el("code", null, forwardLines.join("\n"))),
+                ),
+              );
             }
           }
-          resPre.textContent = matched.length ? matched.join("\n") : L("未在 ids.dat 中匹配到记录。", "No matches in ids.dat.");
+
+          // 3. Reverse component intersection (components -> matching chars)
+          const compChars = chars.filter((ch) => !IDC_CODES.has(ch.codePointAt(0)));
+          if ((mode === "reverse" || (mode === "auto" && (compChars.length >= 2 || !sections.length))) && compChars.length > 0) {
+            const compCps = [...new Set(compChars.map((ch) => ch.codePointAt(0)))];
+            const hits = intersectByComps(idx, compCps);
+            sections.push(
+              el("fieldset", null,
+                el("legend", null, L(`反查部件交集 [${compChars.join(" + ")}]（共 ${hits.length} 字，点击复制）`, `Reverse Component Intersection (${hits.length} chars, click to copy)`)),
+                hits.length
+                  ? el("div", { class: "min-row" }, ...hits.slice(0, 200).map((cp) => {
+                      const ch = String.fromCodePoint(cp);
+                      const firstIds = idx.byCp.get(cp)?.[0]?.ids || "";
+                      return el("button", {
+                        type: "button",
+                        title: `U+${cp.toString(16).toUpperCase()} ${firstIds}`,
+                        onclick: () => copyText(ch),
+                      }, `${ch}`);
+                    }))
+                  : el("p", null, L("未找到同时包含上述全部部件的汉字。", "No characters contain all specified components.")),
+              ),
+            );
+          }
+
+          outHost.replaceChildren(
+            el("p", null, el("small", null, L(`索引已就绪：${idx.charCount} 字，${idx.compCount} 个部件索引`, `Index ready: ${idx.charCount} chars, ${idx.compCount} component lists`))),
+            ...(sections.length ? sections : [el("p", null, L("未在 ids.dat 中匹配到记录。", "No matches in ids.dat."))]),
+          );
         } catch (e) {
-          resPre.textContent = L("载入 ids.dat 失败：", "Failed to load ids.dat: ") + (e?.message || e);
+          outHost.replaceChildren(el("p", null, L("载入或解码 ids.dat 失败：", "Failed to load/decode ids.dat: ") + (e?.message || e)));
         }
       };
+
+      qInp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); doQuery(); } });
       panelHost.replaceChildren(
-        el("div", { class: "min-row" }, qInp, el("button", { type: "button", onclick: doQuery }, L("查询拼字 / IDS", "Search IDS"))),
-        resPre,
+        el("div", { class: "min-row" },
+          qInp,
+          modeSel,
+          el("button", { type: "button", onclick: doQuery }, L("查询拼字 / IDS", "Search IDS")),
+        ),
+        outHost,
       );
       if (qInp.value.trim()) doQuery();
       return;

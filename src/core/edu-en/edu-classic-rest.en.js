@@ -10,8 +10,8 @@
 export default {
   vigenere: {
     what: "Vigenère Cipher: classic repeating-key polyalphabetic substitution first published by Giovan Battista Bellaso in 1553 and later misattributed in the 19th century to French diplomat Blaise de Vigenère (*Traicté des chiffres*, 1586), long dubbed *le chiffre indéchiffrable*.",
-    principle: "Extends the alphabetic key cyclically to the plaintext length. Each letter adds its `A=0..Z=25` index to the key letter modulo 26 (decryption subtracts mod 26). Visually on the attached 26×26 **Tabula Recta**, this corresponds to intersecting the plaintext column with the key-letter row.",
-    usage: "Enter plaintext and a key (default key), and it cycles the key and adds/subtracts mod 26 automatically. Case is preserved, non-letters pass through unchanged.",
+    principle: "Extends the alphabetic key cyclically to the plaintext length. Each letter adds its `A=0..Z=25` index to the key letter modulo $26$ via $C_i = (P_i + K_{i \\bmod m}) \\bmod 26$ (decryption subtracts modulo $26$). Visually on the attached `26×26` **Tabula Recta**, this corresponds to intersecting the plaintext column with the key-letter row.",
+    usage: "Enter plaintext and `key` (default `KEY`); cycles the key and adds/subtracts modulo $26$ automatically. Case is preserved and non-letters pass through unchanged.",
     examples: [
       { in: "HELLO", param: { key: "KEY" }, out: "RIJVS", desc: "H+K=R, E+E=I, L+Y=J, L+K=V ((11+10) mod 26 = 21), O+E=S" },
       { in: "RIJVS", param: { key: "KEY" }, out: "HELLO", desc: "Decryption is the inverse of encryption" }
@@ -30,9 +30,9 @@ export default {
   },
 
   hill: {
-    what: "Hill Cipher, a polygraphic substitution cipher invented by Lester S. Hill in 1929, encrypting with linear-algebra matrix operations.",
-    principle: "Plaintext letters are grouped into n-dimensional vectors, multiplied by an n×n key matrix (elements 0-25), and reduced modulo 26 to get the ciphertext. Decryption needs the inverse of the key matrix modulo 26. The matrix determinant must be coprime with 26 (invertible). Custom alphabet supported: the modulus becomes the alphabet length, and both key and plaintext characters map through the same table — spaces/punctuation can be table members (generic form of Hill 1929: $\\mathbf{C}=(\\mathbf{K}\\cdot\\mathbf{P})\\bmod m$).",
-    usage: "The key is a letter or digit string whose length must be a perfect square (≥4, i.e. 2×2 and up). A letter string maps to matrix elements by A=0, B=1, …. Plaintext is padded with X if short. An alphabet parameter is available (empty = default 26 uppercase); custom tables are case-sensitive, out-of-table characters are dropped; repeated key strings may yield a singular matrix (det=0, non-invertible).",
+    what: "**Hill Cipher**: a polygraphic linear-algebra substitution cipher invented by mathematician **Lester S. Hill** (*American Mathematical Monthly*, 1929), encrypting letter blocks via modular matrix multiplication.",
+    principle: "Plaintext letters are grouped into $n$-dimensional vectors $\\mathbf{P}$ and multiplied by an $n \\times n$ key matrix $\\mathbf{K}$ modulo $m$ (default $m = 26$): $\\mathbf{C} = (\\mathbf{K} \\cdot \\mathbf{P}) \\bmod m$. Decryption multiplies by $\\mathbf{K}^{-1} \\bmod m$, which exists iff $\\gcd(\\det(\\mathbf{K}), m) = 1$. Custom alphabets (such as 29-character CTF tables) are supported by setting the modulus to the alphabet length.",
+    usage: "Supply `key` as a letter or digit string whose length is a perfect square ($\\ge 4$, e.g. `9` letters for `3×3` matrix `GYBNQKURP`); short tails are padded with `X`. Optional `alphabet` overrides default 26 uppercase letters (case-sensitive).",
     examples: [
       { in: "HELLO", param: { key: "GYBNQKURP" }, out: "TFJJZX", desc: "3×3 matrix [[6,24,1],[13,16,10],[20,17,15]]; HELLO is padded with X to HELLOX and encrypted in two groups" },
       { in: "TFJJZX", param: { key: "GYBNQKURP" }, out: "HELLOX", desc: "Decrypt with the inverse matrix; the trailing X is padding" }
@@ -53,9 +53,9 @@ export default {
   },
 
   affine: {
-    what: "Affine Cipher, a monoalphabetic substitution cipher combining a multiplicative and a shift cipher, with the form $y = (ax + b) \\bmod 26$.",
-    principle: "Encryption applies $y = (a \\cdot x + b) \\bmod 26$ to each plaintext letter's index x. Decryption uses the modular inverse $a^{-1}$: $x = a^{-1} \\cdot (y - b) \\bmod 26$. Requires a coprime with 26 ($a \\in \\{1,3,5,7,9,11,15,17,19,21,23,25\\}$).",
-    usage: "The parameter a (multiplier, default 5) must be coprime with 26, and b (shift, default 8). Case is preserved, non-letters pass through unchanged.",
+    what: "**Affine Cipher**: a monoalphabetic substitution combining multiplication and Caesar shift via the linear congruence $y = (ax + b) \\bmod 26$.",
+    principle: "Encryption maps each letter index $x \\in [0, 25]$ to $y = (a \\cdot x + b) \\bmod 26$. Decryption uses the modular inverse $a^{-1}$ modulo $26$: $x = a^{-1}(y - b) \\bmod 26$. Invertibility requires $\\gcd(a, 26) = 1$, leaving only `12` valid multipliers ($a \\in \\{1,3,5,7,9,11,15,17,19,21,23,25\\}$) and a total key space of $12 \\times 26 = 312$.",
+    usage: "Parameters: `a` (multiplier, default `5`, coprime with `26`) and `b` (shift, default `8`). Bidirectional `encode`/`decode`; case is preserved and non-letters pass through.",
     examples: [
       { in: "HELLO", param: { a: 5, b: 8 }, out: "RCLLA", desc: "H(7): 5×7+8=43%26=17=R; E(4):28%26=2=C; L(11):63%26=11=L" },
       { in: "RCLLA", param: { a: 5, b: 8 }, out: "HELLO", desc: "a⁻¹=21 (5×21=105≡1 (mod 26)), x=21×(y-8) mod 26" }
@@ -75,9 +75,9 @@ export default {
   },
 
   bifid: {
-    what: "Bifid cipher, a fractionating substitution cipher invented by Félix-Marie Delastelle in 1901, based on recombining coordinates from a Polybius square.",
-    principle: "First the plaintext is mapped through a 5×5 Polybius square (I/J merged) into row-column coordinate pairs. Grouping by period (default 5), each group concatenates all row coordinates together and all column coordinates together, then re-pairs them and maps back through the square to ciphertext. Recombining the coordinates breaks the monoalphabetic relationship.",
-    usage: "Default 5×5 square (no J, I/J merged), period=5. Only letters are valid input.",
+    what: "**Bifid cipher**: a fractionating cipher invented by French cryptographer **Félix-Marie Delastelle** (1901, *Traité Élémentaire de Cryptographie*, 1902), diffusing letters by splitting and recombining Polybius square coordinates.",
+    principle: "Maps each letter through a `5×5` Polybius square (`I`/`J` merged) into coordinates $(r_i, c_i)$. Within each `period`-letter block (default `5`), all row coordinates $r_1 r_2 \\dots$ are concatenated with all column coordinates $c_1 c_2 \\dots$, then re-paired into ciphertext letters — diffusing each plaintext letter across two positions.",
+    usage: "Uses default `5×5` square (no `J`) and `period=5`. Bidirectional `encode`/`decode`; letters only.",
     examples: [
       { in: "HELLO", param: {}, out: "FNNVD", desc: "HELLO→coordinates(23,15,31,31,34)→rows 21333 cols 35114→re-pair (21,33,33,51,14)→FNNVD" }
     ],
@@ -95,9 +95,9 @@ export default {
   },
 
   polybius: {
-    what: "Polybius Square, a coordinate substitution cipher invented by the ancient Greek historian Polybius, encoding letters as two-digit numbers.",
-    principle: "A 5×5 square is filled with the 26 letters (I/J merged into one cell), each cell identified by its row and column. Encryption replaces a letter with its cell's two-digit row-column (row first). Decryption maps the two digits back to a letter.",
-    usage: "Default 5×5 square ABCDE/FGHIK/… (no J), encoding maps to 12345. Non-letters pass through unchanged.",
+    what: "**Polybius Square**: an ancient Greek `5×5` coordinate encoding invented by historian **Polybius** (c. 150 BCE, *Histories*, Book X) for long-distance torch telegraphy, forming the foundation of `ADFGX`, `Bifid`, and `Tap Code`.",
+    principle: "Arranges the 26 letters into a `5×5` square (traditionally merging `I`/`J`) indexed `1`–`5` by row and column. Encryption maps each letter to its two-digit coordinate $\\text{row} \\parallel \\text{col}$ (`H=(2,3) -> 23`), and decryption maps every two digits back to a letter.",
+    usage: "Default `5×5` square (`ABCDE / FGHIK / …`, no `J`) with digits `12345`. Bidirectional `encode`/`decode`; non-letters pass through.",
     examples: [
       { in: "HELLO", param: {}, out: "2315313134", desc: "H=(2,3)→23, E=(1,5)→15, L=(3,1)→31, L→31, O=(3,4)→34" },
       { in: "2315313134", param: {}, out: "HELLO", desc: "Every two digits restore one letter" }
@@ -116,9 +116,9 @@ export default {
   },
 
   adfgvx: {
-    what: "ADFGVX cipher, a field cipher used by the German army late in WWI, combining a 6×6 square substitution (rows/columns marked by the six letters A/D/F/G/V/X) with a columnar transposition.",
-    principle: "A 6×6 square is filled with A-Z and 0-9 (36 characters), rows/columns marked with ADFGVX. Step 1: each plaintext character is replaced by two ADFGVX letters (its row-column markers). Step 2: the intermediate ciphertext is rearranged by a columnar transposition key (deduplicated and read in alphabetical column order) to get the final ciphertext. This tool implements both steps.",
-    usage: "Default square ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789, row/column markers ADFGVX, default transposition key BATTLE (deduplicated to BATLE). Letters and digits are valid input.",
+    what: "**ADFGVX cipher**: a June 1918 WWI German field cipher expanded from `ADFGX` by **Fritz Nebel** into a `6×6` alphanumeric square + columnar transposition, famously broken by French cryptanalyst **Georges Painvin**.",
+    principle: "Fills a `6×6` square with `A`–`Z` and `0`–`9` (`36` symbols) labeled by the six Morse-distinct letters `A, D, F, G, V, X`:\n\n1. **Fractionation**: each character becomes two row-column marker letters.\n2. **Columnar transposition**: the marker stream is transposed by the keyword (default `BATTLE`, deduplicated to `BATLE`).",
+    usage: "Default 36-char square `ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789`, markers `ADFGVX`, and columnar key `BATTLE`. Bidirectional `encode`/`decode`.",
     examples: [
       { in: "HELLO", param: {}, out: "DDDXDFVFAX", desc: "Step 1: H=DD E=AV L=DX L=DX O=FF → DDAVDXDXFF; Step 2: columnar transposition with BATTLE (BATLE) → DDDXDFVFAX" }
     ],
@@ -136,9 +136,9 @@ export default {
   },
 
   otp: {
-    what: "One-Time Pad (OTP), a theoretically unbreakable cipher whose key is as long as the plaintext and never reused.",
-    principle: "The alphabet version of OTP: plaintext is added mod 26 to the key (not byte XOR). The key length must be ≥ the number of plaintext letters, and each message uses a fresh random key. When these three conditions hold, Shannon proved perfect secrecy.",
-    usage: "The key defaults to SECRETKEY, must be letters, and be at least as long as the number of plaintext letters. Non-letters pass through without consuming the keystream. An insufficient key raises an error.",
+    what: "**One-Time Pad (OTP)**: first described by **Frank Miller** (1882), formalized by **Gilbert Vernam** (1917) and **Joseph Mauborgne**, and proven by **Claude Shannon** (1949) to achieve information-theoretic **perfect secrecy**.",
+    principle: "This entry implements the classical alphabetic modulo-$26$ OTP: $C_i = (P_i + K_i) \\bmod 26$ and $P_i = (C_i - K_i + 26) \\bmod 26$. When the key is **truly random, at least as long as the message, and never reused**, ciphertext and plaintext are statistically independent ($I(P; C) = 0$).",
+    usage: "Parameter `key` (default `SECRETKEY`) must contain letters and be at least as long as the plaintext letters (short keys error). Bidirectional `encode`/`decode`; for bytewise XOR OTP see `xor`.",
     examples: [
       { in: "HELLO", param: { key: "SECRETKEY" }, out: "ZINCS", desc: "H+S=Z, E+E=I→(4+4)%26=8=I... add mod 26 letter by letter" },
       { in: "ZINCS", param: { key: "SECRETKEY" }, out: "HELLO", desc: "Subtract mod 26 to restore" }
@@ -149,17 +149,17 @@ export default {
     ],
     tips: [
       "The three conditions for perfect secrecy: the key is truly random, equal in length, and never reused — all are required",
-      "Key reuse (two-time pad) is a fatal leak, vulnerable to a differencing attack bit by bit",
-      "This tool is the alphabet mod-26 version, different from the byte-XOR OTP (see xor in the modern category)"
+      "Key reuse (two-time pad) is a fatal leak, vulnerable to a differencing attack",
+      "This tool is the alphabet modulo-$26$ version, distinct from bytewise XOR OTP (see `xor` in modern ciphers)"
     ],
     aka: ["One-Time Pad", "OTP", "一次一密", "Vernam", "完美保密", "一次性密码本",
       "one time pad", "维尔南密码", "Vernam cipher", "perfect secrecy", "密钥本", "香农保密"]
   },
 
   keywordcipher: {
-    what: "Keyword Cipher, a monoalphabetic substitution cipher that builds the substitution alphabet from a keyword.",
-    principle: "Build the substitution table Beta: the deduplicated keyword leads, then the remaining letters follow in alphabetical order. Encrypt: Alpha[i] → Beta[i] (Alpha is the standard ABCDE…). Decrypt by reverse lookup.",
-    usage: "The keyword defaults to KEYWORD. Case is preserved, non-letters pass through unchanged.",
+    what: "**Keyword Cipher**: a classic monoalphabetic substitution that derives a 26-letter cipher alphabet from a memorable keyword.",
+    principle: "Deduplicate `keyword` to start the cipher alphabet $\\mathrm{Beta}$, then append all remaining unused letters of `A`–`Z` in order. Encryption performs $C = \\mathrm{Beta}[P]$ and decryption performs $P = \\mathrm{Beta}^{-1}[C]$; because the map is monoalphabetic, letter frequencies remain exposed.",
+    usage: "Parameter `key` defaults to `KEYWORD`. Bidirectional `encode`/`decode`; case is preserved and non-letters pass through.",
     examples: [
       { in: "HELLO", param: { key: "KEYWORD" }, out: "AOGGJ", desc: "Beta=KEYWORDABCFGHIJLMNPQSTUVXZ; H→Beta[7]=A, E→Beta[4]=O, L→Beta[11]=G, O→Beta[14]=J" },
       { in: "AOGGJ", param: { key: "KEYWORD" }, out: "HELLO", desc: "Reverse lookup to restore" }
@@ -178,9 +178,9 @@ export default {
   },
 
   simplesub: {
-    what: "Simple Substitution, the most direct monoalphabetic substitution, where a 26-letter permutation table is given directly.",
-    principle: "The key itself is a permutation of the 26 letters (some rearrangement of A-Z). Encrypt: plaintext letter A → key position 0, B → position 1, …. Decrypt in reverse: the ciphertext letter's position in the key → the corresponding standard letter.",
-    usage: "The key defaults to AJPCZWRLFBDKOTYUQGENHXMIVS (the pycipher sample table), and must be 26 distinct letters. Case is preserved.",
+    what: "**Simple (Monoalphabetic) Substitution**: direct substitution using an explicit 26-letter permutation table — the classic cipher first broken systematically via frequency analysis by 9th-century Arab polymath **Al-Kindi**.",
+    principle: "The key $K$ is any permutation of `A`–`Z`; encryption outputs $C = K[P]$ and decryption applies $P = K^{-1}[C]$. Despite a huge key space of $26! \\approx 4.03 \\times 10^{26}$, preserving 1-to-1 letter frequencies makes it easily solvable via statistical and pattern analysis.",
+    usage: "Parameter `key` must be 26 distinct letters (default `AJPCZWRLFBDKOTYUQGENHXMIVS`). Bidirectional `encode`/`decode`; case is preserved.",
     examples: [
       { in: "HELLO", param: { key: "AJPCZWRLFBDKOTYUQGENHXMIVS" }, out: "LZKKY", desc: "H(7)→key[7]=L, E(4)→key[4]=Z, L(11)→key[11]=K, O(14)→key[14]=Y" },
       { in: "LZKKY", param: { key: "AJPCZWRLFBDKOTYUQGENHXMIVS" }, out: "HELLO", desc: "Reverse: L is at key position 7→H" }
@@ -198,9 +198,9 @@ export default {
   },
 
   runningkey: {
-    what: "Running Key Cipher, a Vigenère variant that uses a long passage of text (like a book page) as the key.",
-    principle: "The algorithm is identical to Vigenère (add/subtract mod 26); the difference is the key source: Vigenère cycles a short key, while a running key uses long text (like a passage) advancing with the plaintext, cycling only when exhausted. A long key greatly increases the difficulty of an index-of-coincidence attack.",
-    usage: "The key defaults to THEQUICKBROWNFOX (a classic pangram fragment). Case is preserved, non-letters pass through unchanged.",
+    what: "**Running Key Cipher**: a polyalphabetic Vigenère variant using a long non-repeating text passage (such as a book page) instead of a short repeating keyword.",
+    principle: "Applies the same modulo-$26$ addition/subtraction as Vigenère ($C_i = (P_i + K_i) \\bmod 26$, $P_i = (C_i - K_i + 26) \\bmod 26$) while advancing through a long prose key (cycling only if exhausted). Although Kasiski period attacks fail, natural-language redundancy in both plaintext and key still allows crib dragging.",
+    usage: "Parameter `key` defaults to `THEQUICKBROWNFOX`. Bidirectional `encode`/`decode`; case is preserved and non-letters pass through.",
     examples: [
       { in: "HELLO", param: { key: "THEQUICKBROWNFOX" }, out: "ALPBI", desc: "H+T=A, E+H=L, L+E=P, L+Q=B, O+U=I (add mod 26)" },
       { in: "ALPBI", param: { key: "THEQUICKBROWNFOX" }, out: "HELLO", desc: "Subtract mod 26 to restore" }

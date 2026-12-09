@@ -292,6 +292,9 @@
 .env-minimal-switch:hover {
   background: var(--surface-3);
 }
+.env-manual-link {
+  text-decoration: none;
+}
 
 /* ============ 窄屏适配（与 topbar-responsive.css 协同） ============ */
 @media (max-width: 480px) {

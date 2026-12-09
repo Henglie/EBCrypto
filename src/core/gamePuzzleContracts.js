@@ -19,8 +19,50 @@ import {
   buildWordPuzzleInvocation,
   wordPuzzleError,
 } from './gamePuzzleWordContracts.js';
+import {
+  EXT_PUZZLE_SPECS,
+  EXT_PUZZLE_PRESETS,
+  ANDROID_MIDPOINTS,
+  TAROT_MAJOR_ARCANA,
+  PLAYING_CARD_SUITS,
+  PLAYING_CARD_RANKS,
+  PLAYING_CARD_SUIT_SYMBOLS,
+  stepAndroidPattern,
+  inspectAndroidPattern,
+  generateCanonicalMagicSquare,
+  inspectMagicSquare,
+  toggleBiologyLifeCell,
+  toggleMazeCell,
+  inspectMaze,
+  describeTarotCard,
+  describePlayingCard,
+  describeSetCardSvg,
+  defaultExtPuzzleState,
+  validateExtPuzzleState,
+  serializeExtPuzzle,
+  parseExtPuzzle,
+  buildExtPuzzleInvocation,
+  extPuzzleError,
+} from './gamePuzzleExtContracts.js';
 
-export { countCryptarithmUniqueLetters };
+export {
+  countCryptarithmUniqueLetters,
+  ANDROID_MIDPOINTS,
+  TAROT_MAJOR_ARCANA,
+  PLAYING_CARD_SUITS,
+  PLAYING_CARD_RANKS,
+  PLAYING_CARD_SUIT_SYMBOLS,
+  stepAndroidPattern,
+  inspectAndroidPattern,
+  generateCanonicalMagicSquare,
+  inspectMagicSquare,
+  toggleBiologyLifeCell,
+  toggleMazeCell,
+  inspectMaze,
+  describeTarotCard,
+  describePlayingCard,
+  describeSetCardSvg,
+};
 export const PUZZLE_TEXT_LIMIT = 16384;
 
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -178,12 +220,14 @@ export const PUZZLE_SPECS = Object.freeze({
   }),
   ...BOARD_PUZZLE_SPECS,
   ...WORD_PUZZLE_SPECS,
+  ...Object.fromEntries(Object.entries(EXT_PUZZLE_SPECS).filter(([k]) => k !== 'set')),
 });
 
 export const PUZZLE_GAME_IDS = Object.freeze(Object.keys(PUZZLE_SPECS));
 
 const isBoardGame = (game) => own(BOARD_PUZZLE_SPECS, game);
 const isWordGame = (game) => own(WORD_PUZZLE_SPECS, game);
+const isExtGame = (game) => game !== 'set' && own(EXT_PUZZLE_SPECS, game);
 
 function resolveSpec(specOrGame) {
   if (typeof specOrGame === 'string') {
@@ -221,6 +265,9 @@ export function gamePuzzleDeclaration(op) {
     'discsParameter', 'fromParameter', 'toParameter',
     'sumParameter', 'lenParameter', 'exclParameter',
     'patParameter', 'rackParameter', 'lettersParameter',
+    'outputParameter', 'targetParameter', 'numsParameter', 'fracParameter',
+    'nParameter', 'seqParameter', 'gridParameter', 'stepsParameter',
+    'widthParameter', 'heightParameter',
   ]) {
     if (canonical[paramKeyField]) {
       const p = op.params?.find(item => item.key === canonical[paramKeyField]);
@@ -300,6 +347,7 @@ export function validateState(specOrGame, state, params = {}) {
   const spec = resolveSpec(specOrGame);
   if (isBoardGame(spec.game)) return validateBoardPuzzleState(spec.game, state, params);
   if (isWordGame(spec.game)) return validateWordPuzzleState(spec.game, state, params);
+  if (isExtGame(spec.game)) return validateExtPuzzleState(spec.game, state, params);
   if (!isRecord(state) || state.version !== 1 || state.game !== spec.game) fail('PUZZLE_SCHEMA', 'Invalid puzzle state identity');
 
   if (spec.game === 'minesweeper') {
@@ -503,6 +551,7 @@ export function serializeText(specOrGame, state, params = {}) {
   const spec = resolveSpec(specOrGame);
   if (isBoardGame(spec.game)) return serializeBoardPuzzle(spec.game, state, params);
   if (isWordGame(spec.game)) return serializeWordPuzzle(spec.game, state, params);
+  if (isExtGame(spec.game)) return serializeExtPuzzle(spec.game, state, params);
   validateState(spec, state, params);
   let out = '';
 
@@ -540,6 +589,7 @@ export function parseText(specOrGame, text, options = {}) {
   const spec = resolveSpec(specOrGame);
   if (isBoardGame(spec.game)) return parseBoardPuzzle(spec.game, text, options?.params || options);
   if (isWordGame(spec.game)) return parseWordPuzzle(spec.game, text, options);
+  if (isExtGame(spec.game)) return parseExtPuzzle(spec.game, text, options);
   const source = normalizeDoc(text);
   const { main, tail } = splitSections(source);
   const params = options?.params || {};
@@ -700,6 +750,7 @@ export function createBlankState(specOrGame, options = {}) {
   const spec = resolveSpec(specOrGame);
   if (isBoardGame(spec.game)) return defaultBoardPuzzleState(spec.game, options?.params || options);
   if (isWordGame(spec.game)) return defaultWordPuzzleState(spec.game);
+  if (isExtGame(spec.game)) return defaultExtPuzzleState(spec.game, options);
   if (spec.game === 'minesweeper' || spec.game === 'fillapix') {
     const rows = options.rows ?? spec.defaultRows;
     const cols = options.cols ?? spec.defaultCols;
@@ -1037,6 +1088,13 @@ export function exampleState(specOrGame, variant = 0) {
     const item = list[idx];
     return typeof item === 'function' ? item() : structuredClone(item.state || item);
   }
+  if (isExtGame(spec.game)) {
+    const list = EXT_PUZZLE_PRESETS[spec.game] || [];
+    if (!list.length) return defaultExtPuzzleState(spec.game);
+    const idx = Number.isInteger(variant) && variant >= 0 && variant < list.length ? variant : 0;
+    const item = list[idx];
+    return typeof item === 'function' ? item() : structuredClone(item.state || item);
+  }
   const list = EXAMPLES[spec.game];
   const idx = Number.isInteger(variant) && variant >= 0 && variant < list.length ? variant : 0;
   return list[idx]();
@@ -1079,6 +1137,7 @@ export function buildInvocation(op, state, params = {}) {
   const spec = gamePuzzleDeclaration(op);
   if (!spec) fail('PUZZLE_SCHEMA', 'Operation has no game-puzzle inputEditor declaration');
   if (isWordGame(spec.game)) return buildWordPuzzleInvocation(op, state, params);
+  if (isExtGame(spec.game)) return buildExtPuzzleInvocation(op, state, params);
   const mergedParams = {};
   for (const p of op.params || []) {
     if (p.default !== undefined) mergedParams[p.key] = p.default;
@@ -1141,6 +1200,8 @@ export function puzzleError(error, locale = 'en') {
   if (locale !== 'zh') return error?.message || String(error);
   const wordMsg = wordPuzzleError(error, locale);
   if (wordMsg && wordMsg !== (error?.message || String(error))) return wordMsg;
+  const extMsg = extPuzzleError(error, locale);
+  if (extMsg && extMsg !== (error?.message || String(error))) return extMsg;
   const map = {
     PUZZLE_SCHEMA: '谜题状态结构或声明格式无效。',
     PUZZLE_GAME: '不支持此谜题编辑器类型。',

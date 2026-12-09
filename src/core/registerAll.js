@@ -230,6 +230,7 @@ import "./stegdetect.js"; // stegdetect JPEG 隐写检测（analysis）
 import "./jsteg.js";
 import "./stegox.js"; // StegoX 容器双向 stegox（stegoFile, 双向, AES-GCM+PBKDF2, 与官方站互通）
 import "./stegoOpWrappers.js"; // lsbDeep/rasterStego/mp3stego/imageThumb（stegoFile，acceptsBytes） // jsteg JPEG 系数隐写（stego）
+import "./lovelyPngOp.js"; // LovelyPNG 图像工作台与 9 引擎 PNG 修复/深搜/APNG/调色板/优化（image）
 import "./dtmfWav.js"; // DTMF 拨号音 WAV 编/解（stego；此前仅经 audioAnalysis 间接注册，Node/Worker 闭包缺项）
 import "./morseWav.js"; // 摩斯音频解码 morseWav（audio, decode, WAV→包络→Otsu 自适应阈值→点划分类→明文, 无 detect）
 import "./xmssLms.js"; // XMSS/LMS 哈希签名（asym，PQC）
@@ -446,17 +447,14 @@ import "./quantumToy.js"; // 量子算法玩具 quantumToy（modern, run, 教学
 import "./t813IpChecksum.js"; // TCP/IP 校验和 ipChecksum（hash, run, RFC 1071）
 import "./t813XorChecksum.js"; // XOR 分块校验和 xorChecksum（hash, run）
 import "./t813ParityBit.js"; // 奇偶校验位 parityBit（hash, run）
-import "./t813HexToOid.js"; // 十六进制→OID hexToOid（asym, run, X.690）
-import "./t813OidToHex.js"; // OID→十六进制 oidToHex（asym, run, X.690）
-import "./t813FromHexContent.js"; // SNORT Hex Content 解码 fromHexContent（data, run）
-import "./t813ToHexContent.js"; // SNORT Hex Content 编码 toHexContent（data, run）
+import "./t813OidToHex.js"; // ASN.1 OID ↔ 十六进制双向编解码 oidHex（asym, encode/decode；兼容旧 id oidToHex/hexToOid）
+import "./t813ToHexContent.js"; // SNORT Hex Content 双向编解码 hexContent（data, encode/decode；兼容旧 id toHexContent/fromHexContent）
 import "./t813EscapeSmartCharacters.js"; // 转义智能字符 escapeSmartChars（text, run）
 import "./t813RemoveDiacritics.js"; // 去除变音符号 removeDiacritics（text, run）
 import "./t813StripHttpHeaders.js"; // 剥离 HTTP 头 stripHttpHeaders（forensic, run, RFC 7230）
 import "./t816CartesianProduct.js"; // 笛卡尔积 cartesianProduct（data, run）
 import "./t816DefangIp.js"; // Defang IP defangIp（forensic, run）
-import "./t816DefangUrl.js"; // Defang URL defangUrl（forensic, run）
-import "./t816FangUrl.js"; // Fang URL fangUrl（forensic, run）
+import "./t816DefangUrl.js"; // URL Defang / Fang 双向脱敏还原 urlDefang（forensic, encode/decode；兼容旧 id defangUrl/fangUrl）
 import "./t816FromCiRegex.js"; // 还原大小写不敏感正则 fromCiRegex（text, run）
 import "./t816Haversine.js"; // Haversine 球面距离 haversine（analysis, run）
 import "./t816PowerSet.js"; // 幂集 powerSet（data, run）
@@ -524,3 +522,15 @@ import "./frodokem.js"; // FrodoKEM-640/976/1344-SHAKE（ISO/IEC 18033-2 保守�
 import "./pqcKeyFormat.js"; // RFC 9935 / RFC 9881 ML-KEM & ML-DSA SPKI/PKCS#8 PEM/DER 密钥互转（postQuantum, run）
 import "./classicMcEliece.js"; // Classic McEliece mceliece348864（NIST PQC R4 / ISO 18033-2 候选 Goppa 码 KEM，postQuantum, run）
 import "./bikeKem.js"; // BIKE Level 1（NIST PQC R4 候选 QC-MDPC 准循环码 KEM，postQuantum, run）
+import "./ctfEncodingsExt.js"; // Jother / rrencode / 夏多密码 / 台湾注音符号（fancy/cn/classic，双向）
+import "./pqcReadinessAudit.js"; // PQC CBOM / CNSA 2.0 / NIST IR 8547 迁移就绪度审计 pqcReadinessAudit（postQuantum, run）
+import "./pqcProtocolRfcs.js"; // 协议层 PQC RFC 线格式与封装 pqcX509KeyRfc/pqcCmsRfc/pqcTlsSshWireRfc/pqcJoseCoseRfc（postQuantum, run）
+import "./quantumResourceEst.js"; // 量子破译资源与 HNDL 风险估算器 quantumResourceEst（postQuantum, run）
+import "./hnpBkzLattice.js"; // 精确 BigInt BKZ-β 格基规约与 256-bit HNP 偏置 Nonce 攻击 bkzReduce/hnpLattice256（crypto, run）
+import "./mayoSig.js"; // MAYO-1 多元二次后量子签名 mayoKeyGen/mayoSign/mayoVerify（postQuantum, run）
+import "./fndsaFips206.js"; // FIPS 206 FN-DSA 草案对齐签名/验签/检查 fndsaDraftSign/fndsaDraftVerify/fndsaDraftInspect（postQuantum, run）
+import "./scaSuite.js"; // 纯 JS 离线侧信道分析套件 scaCpa/scaDpa/scaTvla/scaTimingTest（crypto, run）
+import "./eccAttacksExt.js"; // ECC Smart/Pohlig-Hellman/MOV 攻击与 Poly1305 Nonce 重用伪造 eccSmartAttack/eccPohligHellman/eccMovAttack/poly1305NonceReuse（crypto, run）
+import "./rsaAdvancedAttacks.js"; // RSA 真双变量 Boneh-Durfee / Partial Key Exposure / ROCA CVE-2017-15361 检测与分解 rsaBonehDurfeeSolve/rsaPartialKeyExposure/rsaRocaAudit（crypto, run）
+import "./jphsStego.js"; // JPHS v0.3 (jphide/jpseek) 纯 JS JPEG DCT 隐写双向实现（stegoFile, encode/decode）
+import "./ourSecretTool.js"; // OurSecret EOF 附加容器取证检测、原始尾部提取与无损载体剥离（stegoFile, run）

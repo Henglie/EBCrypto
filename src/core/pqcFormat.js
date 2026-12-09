@@ -3,12 +3,15 @@
  *
  * 规范与长度来源：
  * - FIPS 203 (ML-KEM, 2024-08-13) Table 2：ek/dk/ct 长度；
- *   算法 OID 取 RFC 9935 / NIST CSOR：2.16.840.1.101.3.4.4.{1,2,3}。
+ *   算法 OID 与 PKCS#8 内层 CHOICE（seed [0] / expandedKey / both SEQUENCE）取 RFC 9935：
+ *   2.16.840.1.101.3.4.4.{1,2,3}，AlgorithmIdentifier 禁止携带 NULL 参数。
  * - FIPS 204 (ML-DSA, 2024-08-13) Table 1：pk/sk/sig 长度；
- *   算法 OID 取 RFC 9881：2.16.840.1.101.3.4.3.{17,18,19}。
+ *   算法 OID 与 PKCS#8 内层 CHOICE（seed [0] / expandedKey / both SEQUENCE）取 RFC 9881：
+ *   2.16.840.1.101.3.4.3.{17,18,19}，AlgorithmIdentifier 禁止携带 NULL 参数。
  * - FIPS 205 (SLH-DSA, 2024-08-13) Table 2：pk=2n、sk=4n、sig=n+(a+1)kn+d·len·n+h·n；
- *   纯 SLH-DSA OID 取 draft-ietf-lamps-x509-slhdsa-03：sigAlgs 20..31
- *   （SHA2-128s/128f/192s/192f/256s/256f、SHAKE-128s/128f/192s/192f/256s/256f）。
+ *   纯 SLH-DSA OID 与 PKCS#8 格式取 RFC 9909：sigAlgs 20..31
+ *   （SHA2-128s/128f/192s/192f/256s/256f、SHAKE-128s/128f/192s/192f/256s/256f），
+ *   AlgorithmIdentifier 禁止携带 NULL 参数；PKCS#8 privateKey 内为 4n 字节原始私钥。
  * - NTRU 参数取 EESS #1 v3.1 / libntru encparams.c 的四套产品式/标准式参数
  *   （ees401ep1 / ees401ep2 / ees439ep1 / ees659ep1，N 与 q=2048）。
  *
@@ -16,7 +19,7 @@
  * - 只有 PEM/DER 里解析到已核对 OID 时，才把它称为标准封装；
  *   裸 hex 一律标为「raw 长度匹配（启发式）」，不冒充 SPKI/PKCS#8。
  * - 没有编造 OID；不在表内的 OID 原样展示并明确说未知。
- * - SLH-DSA 的 SHAKE 参数集只按 FIPS 205 长度识别；本工具现有签名实现只覆盖 SHA2 四档。
+ * - SLH-DSA 全部 12 档（SHA2 / SHAKE × 128s/128f/192s/192f/256s/256f）均按 FIPS 205 与 RFC 9909 解析。
  * - NTRU 只做系数 bit-pack/unpack，不实现 CCA-2/SVES 外壳；bit 流口径与现有真参数
  *   NTRU op 的序列化一致（大端位流），是本工具口径，不声称是 EESS 官方逐字节线格式。
  *
@@ -93,7 +96,7 @@ function looksHex(value) {
 }
 
 // ============================================================
-// DER / PEM 最小解析器
+// DER / PEM 严格解析器（ITU-T X.690 DER 最短长度 + RFC 9935/9881/9909）
 // ============================================================
 
 function derError(message) {
@@ -112,8 +115,10 @@ function readTlv(buf, off, end) {
     if (n === 0) throw derError("DER 不允许不定长（0x80）");
     if (n > 4) throw derError(`DER 长度字段过长（${n} 字节）`);
     if (off + n > end) throw derError("DER 截断：长度字段不完整");
+    if (buf[off] === 0) throw derError("DER 非最短长度编码：长形式长度含前导 0x00（X.690 §9）");
     len = 0;
     for (let i = 0; i < n; i++) len = len * 256 + buf[off++];
+    if (len < 0x80) throw derError(`DER 非最短长度编码：长度 ${len} < 128 须使用短形式（X.690 §9）`);
   }
   if (off + len > end) throw derError(`DER 长度越界：需要 ${len} 字节，只剩 ${end - off} 字节`);
   return { tag, start: off, end: off + len, next: off + len, value: buf.subarray(off, off + len) };
@@ -123,17 +128,19 @@ function decodeOid(bytes) {
   if (!bytes.length) throw derError("OID 为空");
   const subs = [];
   let v = 0;
-  let have = false;
+  let count = 0;
   for (const b of bytes) {
+    if (count === 0 && b === 0x80) throw derError("OID 子标识符含非规范前导 0x80（X.690 §8.19）");
     v = v * 128 + (b & 0x7f);
-    have = true;
+    count++;
+    if (count > 5) throw derError("OID 子标识符过长");
     if (!(b & 0x80)) {
       subs.push(v);
       v = 0;
-      have = false;
+      count = 0;
     }
   }
-  if (have) throw derError("OID 的最后一个子标识符未结束");
+  if (count !== 0) throw derError("OID 的最后一个子标识符未结束");
   if (!subs.length) throw derError("OID 没有子标识符");
   const first = subs[0];
   const firstArc = first < 40 ? 0 : first < 80 ? 1 : 2;
@@ -141,11 +148,26 @@ function decodeOid(bytes) {
   return [firstArc, secondArc, ...subs.slice(1)].join(".");
 }
 
-function algorithmOid(der, alg) {
+function parseAlgorithmIdentifier(der, alg) {
   if (alg.tag !== 0x30) throw derError("AlgorithmIdentifier 必须是 SEQUENCE");
   const oidTlv = readTlv(der, alg.start, alg.end);
   if (oidTlv.tag !== 0x06) throw derError("AlgorithmIdentifier 的第一个元素必须是 OID");
-  return decodeOid(oidTlv.value);
+  const oid = decodeOid(oidTlv.value);
+  let hasParams = false;
+  let paramTag = null;
+  if (oidTlv.next !== alg.end) {
+    hasParams = true;
+    const paramTlv = readTlv(der, oidTlv.next, alg.end);
+    if (paramTlv.next !== alg.end) throw derError("AlgorithmIdentifier 含有多余字段");
+    paramTag = paramTlv.tag;
+  }
+  if (OID_INDEX.has(oid) && hasParams) {
+    if (paramTag === 0x05) {
+      throw derError(`PQC AlgorithmIdentifier（${oid}）禁止携带 NULL 参数（RFC 9935 / RFC 9881 / RFC 9909 要求省略 parameters）`);
+    }
+    throw derError(`PQC AlgorithmIdentifier（${oid}）禁止携带 parameters 字段（tag=0x${paramTag.toString(16)}）`);
+  }
+  return { oid, hasParams, paramTag };
 }
 
 function parseSpki(der) {
@@ -154,7 +176,7 @@ function parseSpki(der) {
   if (outer.next !== der.length) throw derError("SPKI 外层之后还有多余字节");
   const alg = readTlv(der, outer.start, outer.end);
   if (alg.tag !== 0x30) throw derError("SPKI 缺少 AlgorithmIdentifier");
-  const oid = algorithmOid(der, alg);
+  const { oid } = parseAlgorithmIdentifier(der, alg);
   const bit = readTlv(der, alg.next, outer.end);
   if (bit.tag !== 0x03) throw derError("SPKI 缺少 subjectPublicKey BIT STRING");
   if (bit.next !== outer.end) throw derError("SPKI 在 BIT STRING 之后还有多余字段");
@@ -169,21 +191,115 @@ function parsePkcs8(der) {
   if (outer.next !== der.length) throw derError("PKCS#8 外层之后还有多余字节");
   const version = readTlv(der, outer.start, outer.end);
   if (version.tag !== 0x02) throw derError("PKCS#8 缺少 version INTEGER");
+  if (version.value.length !== 1 || (version.value[0] !== 0x00 && version.value[0] !== 0x01)) {
+    throw derError("PKCS#8 version 须为 0 (v1) 或 1 (v2)");
+  }
+  const ver = version.value[0];
   const alg = readTlv(der, version.next, outer.end);
   if (alg.tag !== 0x30) throw derError("PKCS#8 缺少 privateKeyAlgorithm");
-  const oid = algorithmOid(der, alg);
+  const { oid } = parseAlgorithmIdentifier(der, alg);
   const pk = readTlv(der, alg.next, outer.end);
   if (pk.tag !== 0x04) throw derError("PKCS#8 缺少 privateKey OCTET STRING");
-  // 可选 attributes [0] / publicKey [1]；其余字段一律拒绝，避免误读。
+  // 可选 attributes [0] / publicKey [1]（RFC 5958：publicKey [1] 仅允许出现在 v2）；其余字段一律拒绝。
   let off = pk.next;
   while (off < outer.end) {
     const extra = readTlv(der, off, outer.end);
-    if (extra.tag !== 0xa0 && extra.tag !== 0x81) {
+    if (extra.tag === 0xa0) {
+      off = extra.next;
+    } else if (extra.tag === 0x81) {
+      if (ver !== 1) throw derError("PKCS#8 publicKey [1] 仅允许出现在 version=1 (OneAsymmetricKey v2) 中");
+      if (!extra.value.length || extra.value[0] !== 0) {
+        throw derError("PKCS#8 publicKey [1] BIT STRING 须为 0 未用位");
+      }
+      off = extra.next;
+    } else {
       throw derError(`PKCS#8 出现未预期的可选字段 tag=0x${extra.tag.toString(16)}`);
     }
-    off = extra.next;
   }
   return { type: "pkcs8", oid, payload: pk.value };
+}
+
+/**
+ * 解析 ML-KEM (RFC 9935) / ML-DSA (RFC 9881) PKCS#8 privateKey OCTET STRING 内层 CHOICE：
+ *   - seed        : [0] IMPLICIT OCTET STRING (tag 0x80)
+ *   - expandedKey : OCTET STRING (tag 0x04)
+ *   - both        : SEQUENCE { OCTET STRING seed, OCTET STRING expandedKey } (tag 0x30)
+ */
+function unwrapPqcPkcs8Inner(innerBuf, set) {
+  if (!innerBuf.length) throw derError("PKCS#8 privateKey 内层为空");
+  // 先尝试按严格 DER 解析完整内层 CHOICE TLV
+  const firstTag = innerBuf[0];
+  if (firstTag === 0x80 || firstTag === 0x04 || firstTag === 0x30) {
+    let inner = null;
+    let innerErr = null;
+    try {
+      const tlv = readTlv(innerBuf, 0, innerBuf.length);
+      if (tlv.next === innerBuf.length) inner = tlv;
+    } catch (e) {
+      innerErr = e;
+    }
+    if (inner) {
+      if (inner.tag === 0x80) {
+        return {
+          privForm: "seed",
+          seedBytes: inner.value,
+          expandedBytes: null,
+          actual: inner.value.length,
+          expected: set.seedSk,
+          lengthOk: inner.value.length === set.seedSk,
+        };
+      }
+      if (inner.tag === 0x04) {
+        return {
+          privForm: "expanded",
+          seedBytes: null,
+          expandedBytes: inner.value,
+          actual: inner.value.length,
+          expected: set.sk,
+          lengthOk: inner.value.length === set.sk,
+        };
+      }
+      if (inner.tag === 0x30) {
+        const tSeed = readTlv(innerBuf, inner.start, inner.end);
+        if (tSeed.tag !== 0x04) throw derError("PKCS#8 both CHOICE 首元素须为 OCTET STRING (seed)");
+        const tExp = readTlv(innerBuf, tSeed.next, inner.end);
+        if (tExp.tag !== 0x04) throw derError("PKCS#8 both CHOICE 次元素须为 OCTET STRING (expandedKey)");
+        if (tExp.next !== inner.end) throw derError("PKCS#8 both SEQUENCE 含有多余字段");
+        return {
+          privForm: "both",
+          seedBytes: tSeed.value,
+          expandedBytes: tExp.value,
+          actual: tExp.value.length,
+          expected: set.sk,
+          seedActual: tSeed.value.length,
+          seedExpected: set.seedSk,
+          lengthOk: tSeed.value.length === set.seedSk && tExp.value.length === set.sk,
+        };
+      }
+    } else if (innerErr && innerBuf.length !== set.sk && innerBuf.length !== set.seedSk) {
+      throw innerErr;
+    }
+  }
+
+  // 兼容未包裹内层 CHOICE 的裸字节形态（如早期/裸 expanded 私钥直接置入 OCTET STRING）
+  if (innerBuf.length === set.sk) {
+    return {
+      privForm: "bare-expanded",
+      seedBytes: null,
+      expandedBytes: innerBuf,
+      actual: innerBuf.length,
+      expected: set.sk,
+      lengthOk: true,
+    };
+  }
+  return {
+    privForm: "raw",
+    seedBytes: null,
+    expandedBytes: null,
+    actual: innerBuf.length,
+    expected: set.sk,
+    lengthOk: false,
+  };
 }
 
 /** 解析 DER 封装；不是 SPKI/PKCS#8 时返回 null，结构损坏时抛错。 */
@@ -248,7 +364,7 @@ const MLDSA_SETS = [
   { set: "87", display: "ML-DSA-87", oid: "2.16.840.1.101.3.4.3.19", pk: 2592, sk: 4896, sig: 4627, seedSk: 32 },
 ];
 
-// FIPS 205 Table 2：n, h, d, a(FORS 高度), k(FORS 树数)，纯 SLH-DSA OID 弧 20..31。
+// FIPS 205 Table 2：n, h, d, a(FORS 高度), k(FORS 树数)，纯 SLH-DSA OID 弧 20..31（RFC 9909）。
 const SLH_SPECS = [
   { hash: "SHA2", label: "128s", arc: 20, n: 16, h: 63, d: 7, a: 12, k: 14 },
   { hash: "SHA2", label: "128f", arc: 21, n: 16, h: 66, d: 22, a: 6, k: 33 },
@@ -363,6 +479,7 @@ function readInput(text, format, raw) {
       if (derErr) throw new Error(`DER 解析失败：${derErr.message}`);
       throw new Error("DER 结构不是 SPKI/PKCS#8（顶层 SEQUENCE 的字段模式不匹配）");
     }
+    if (derErr && raw[0] === 0x30) throw new Error(`DER 解析失败：${derErr.message}`);
     return { mode: "raw", bytes: raw, source: "视图字节（未解析到 SPKI/PKCS#8 封装）" };
   }
 
@@ -432,6 +549,9 @@ function readInput(text, format, raw) {
       }
     } catch (e) {
       if (e.code === "CERT") throw e;
+      if (bytes[0] === 0x30 && !PQC_CANDIDATES.some((c) => c.bytes === bytes.length)) {
+        throw new Error(`DER 解析失败：${e.message}`);
+      }
     }
     return { mode: "raw", bytes, source: "raw 十六进制字节（未解析到 SPKI/PKCS#8 封装）" };
   }
@@ -449,6 +569,9 @@ function readInput(text, format, raw) {
     }
   } catch (e) {
     if (e.code === "CERT") throw e;
+    if (bytes[0] === 0x30 && !PQC_CANDIDATES.some((c) => c.bytes === bytes.length)) {
+      throw new Error(`DER 解析失败：${e.message}`);
+    }
   }
   return { mode: "raw", bytes, source: "base64 解码后的 raw 字节（无 OID/封装）" };
 }
@@ -483,6 +606,9 @@ export function parsePqcBlob(text, params = {}) {
     oid: null,
     set: null,
     kind: null,
+    privForm: null,
+    seedActual: null,
+    seedExpected: null,
     actual: input.bytes.length,
     expected: null,
     lengthOk: null,
@@ -508,22 +634,44 @@ export function parsePqcBlob(text, params = {}) {
     }
     r.set = set;
     r.identified = true;
-    if (set.scheme === "SLH-DSA") {
-      if (String(set.set).startsWith("SHAKE")) {
-        r.notes.push("该 SHAKE 参数集只按 FIPS 205 长度识别；本工具现有 SLH-DSA 签名实现覆盖 SHA2 四档，不包含 SHAKE。");
-      }
-      if (/(192f|256f)$/.test(String(set.set))) {
-        r.notes.push("该 192f/256f 参数集只按 FIPS 205 长度识别；本工具现有 SLH-DSA 签名实现覆盖 128s/128f/192s/256s。");
-      }
-    }
     if (kindFilter !== "auto" && kindFilter !== r.kind) {
       r.notes.push(`kind 筛选为「${KIND_LABEL[kindFilter] || kindFilter}」，但封装类型是「${KIND_LABEL[r.kind]}」；已按封装类型解析。`);
+    }
+
+    if (r.kind === "sk" && (set.scheme === "ML-KEM" || set.scheme === "ML-DSA")) {
+      const inner = unwrapPqcPkcs8Inner(input.bytes, set);
+      r.privForm = inner.privForm;
+      r.actual = inner.actual;
+      r.expected = inner.expected;
+      r.lengthOk = inner.lengthOk;
+      if (inner.privForm === "both") {
+        r.seedActual = inner.seedActual;
+        r.seedExpected = inner.seedExpected;
+        if (!r.lengthOk) {
+          r.notes.push(
+            `PKCS#8 both 形态长度不符：seed=${inner.seedActual} B（期望 ${inner.seedExpected} B），expandedKey=${inner.actual} B（期望 ${inner.expected} B）。`
+          );
+        }
+      } else if (inner.privForm === "bare-expanded") {
+        r.notes.push("PKCS#8 privateKey 内为未包裹内层 CHOICE 的裸展开私钥；RFC 9935 / RFC 9881 推荐使用 seed [0] / expandedKey / both CHOICE 形态。");
+      } else if (!r.lengthOk) {
+        if (inner.privForm === "raw" && set.seedSk && inner.actual === set.seedSk) {
+          r.notes.push(`载荷 ${r.actual} B 等于该参数集的裸 seed 长度（${set.seedSk} B），但缺少 RFC 9935 / RFC 9881 的 [0] IMPLICIT (0x80) 标签。`);
+        } else {
+          r.notes.push(`载荷 ${r.actual} B 与 ${set.display} ${KIND_LABEL[r.kind]}（${inner.privForm}）的期望长度 ${r.expected} B 不符。`);
+        }
+      }
+      return r;
+    }
+
+    if (r.kind === "sk" && set.scheme === "SLH-DSA") {
+      r.privForm = "raw-4n";
     }
     r.expected = set.kinds[r.kind];
     r.lengthOk = r.actual === r.expected;
     if (!r.lengthOk) {
       if (r.kind === "sk" && set.seedSk && r.actual === set.seedSk) {
-        r.notes.push(`载荷 ${r.actual} B 等于该参数集的 seed 形态（${set.seedSk} B）；OID 已识别，但未按 expanded 私钥的 ${r.expected} B 校验。`);
+        r.notes.push(`载荷 ${r.actual} B 等于该参数集的 3n 种子形态（${set.seedSk} B）；RFC 9909 PKCS#8 期望完整 4n 私钥 ${r.expected} B。`);
       } else {
         r.notes.push(`载荷 ${r.actual} B 与 ${set.display} ${KIND_LABEL[r.kind]} 的期望长度 ${r.expected} B 不符。`);
       }
@@ -542,6 +690,14 @@ export function parsePqcBlob(text, params = {}) {
   return r;
 }
 
+const PRIV_FORM_LABEL = {
+  seed: "seed ([0] IMPLICIT OCTET STRING, RFC 9935/9881)",
+  expanded: "expandedKey (OCTET STRING, RFC 9935/9881)",
+  both: "both (SEQUENCE { seed, expandedKey }, RFC 9935/9881)",
+  "bare-expanded": "bare-expanded (未包内层 CHOICE 的裸展开私钥)",
+  "raw-4n": "raw-4n (RFC 9909 原始 4n 字节私钥)",
+};
+
 function formatPqcReport(r) {
   const lines = ["PQC blob 解析", `来源: ${r.source}`];
   if (r.oid) {
@@ -549,7 +705,14 @@ function formatPqcReport(r) {
   }
   if (r.set) {
     lines.push(`识别: ${r.set.display} ${KIND_LABEL[r.kind]}（${r.set.fips}）`);
-    lines.push(`载荷长度: ${r.actual} B；期望: ${r.expected} B ${r.lengthOk ? "✓" : "✗"}`);
+    if (r.privForm && PRIV_FORM_LABEL[r.privForm]) {
+      lines.push(`私钥形态: ${PRIV_FORM_LABEL[r.privForm]}`);
+    }
+    if (r.privForm === "both") {
+      lines.push(`载荷长度: seed ${r.seedActual} B（期望 ${r.seedExpected} B）+ expandedKey ${r.actual} B（期望 ${r.expected} B） ${r.lengthOk ? "✓" : "✗"}`);
+    } else {
+      lines.push(`载荷长度: ${r.actual} B；期望: ${r.expected} B ${r.lengthOk ? "✓" : "✗"}`);
+    }
   } else {
     lines.push(`载荷/字节长度: ${r.actual} B`);
     if (r.oid && r.kind) {
@@ -580,7 +743,7 @@ register({
   acceptsBytes: true,
   cat: "asym",
   name: "PQC blob 解析（ML-KEM/ML-DSA/SLH-DSA）",
-  desc: "识别 ML-KEM-512/768/1024、ML-DSA-44/65/87、SLH-DSA（FIPS 205 六档 × SHA2/SHAKE）的公钥/私钥/KEM 密文/签名长度。优先解析 PEM 的 SPKI/PKCS#8 DER 并核对 NIST 算法 OID；没有 OID 的裸字节只报「raw 长度匹配」并列出歧义，不冒充标准格式。支持自动/强制 raw hex/强制 DER 等模式；X.509 证书与加密 PKCS#8 明确拒绝。",
+  desc: "识别 ML-KEM-512/768/1024、ML-DSA-44/65/87、SLH-DSA（FIPS 205 六档 × SHA2/SHAKE 全 12 档）的公钥/私钥/KEM 密文/签名长度。按 RFC 9935 / RFC 9881 / RFC 9909 严格解析 PEM/DER（含 PKCS#8 内层 seed [0]/expandedKey/both CHOICE、最短 DER 长度与禁 NULL 参数校验）；没有 OID 的裸字节只报「raw 长度匹配」并列出歧义；X.509 证书与加密 PKCS#8 明确拒绝。",
   params: [
     { key: "format", label: "输入格式", type: "select", default: "auto", options: FORMAT_OPTIONS },
     { key: "kind", label: "类型筛选", type: "select", default: "auto", options: KIND_OPTIONS },

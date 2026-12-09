@@ -1,5 +1,6 @@
 import { register } from "./registry.js";
 import { decodeUtf8Lossless } from "./bytesIo.js";
+import { inputBytes, inputError } from "./inputContract.js";
 
 export class KnnError extends Error {
   constructor(code, message, details) {
@@ -522,25 +523,56 @@ const csvBytesToText = (bytes) => {
 
 const labelName = (v) => (v === 0 ? "A" : "B");
 
+function slotCsvText(slot, key) {
+  if (slot == null) return null;
+  if (typeof slot === "string") return csvTextOf(slot);
+  if (slot.kind === "bytes") return csvTextOf(csvBytesToText(inputBytes(slot.value)));
+  if (slot.kind === "text") return csvTextOf(slot.value);
+  throw inputError("INPUT_FIELD_ADAPTER", `Field ${key} must contain text or bytes`);
+}
+
 /**
- * op 主入口：训练集 CSV 走参数 trainCsv，待检测 CSV 走主输入框
- * （拖入文件时用 rawBytes 真字节，自动 UTF-8 → GB18030/GBK 回退）。
+ * op 主入口：支持同级双槽位 testCsv / trainCsv（均支持粘贴文本与拖入 UTF-8/GBK CSV 文件），
+ * 并 100% 兼容旧单输入（主输入待检测 CSV + 参数 trainCsv）。
  */
 function runKnnClassify(text, p) {
   const started = Date.now();
   try {
     const params = p || {};
-    const trainText = csvTextOf(params.trainCsv);
+    let trainText;
+    let testText;
+    const hasFields = Object.prototype.hasOwnProperty.call(params, "fields") && params.fields != null;
+    if (hasFields) {
+      const f = params.fields;
+      if (typeof f !== "object" || Array.isArray(f)) throw inputError("INPUT_FIELD_ADAPTER", "Named fields must be a plain object");
+      for (const k of Object.keys(f)) {
+        if (k !== "testCsv" && k !== "trainCsv") throw inputError("INPUT_FIELD_UNKNOWN", `Unknown structured field: ${k}`);
+      }
+      if ((text != null && String(text) !== "") || params.rawBytes != null) {
+        throw inputError("INPUT_CONFLICT", "Named fields cannot be combined with a primary input");
+      }
+      const testSlot = Object.prototype.hasOwnProperty.call(f, "testCsv") ? slotCsvText(f.testCsv, "testCsv") : null;
+      const trainSlot = Object.prototype.hasOwnProperty.call(f, "trainCsv") ? slotCsvText(f.trainCsv, "trainCsv") : null;
+      if (trainSlot != null && params.trainCsv != null && String(params.trainCsv) !== ""
+        && !(f.trainCsv && f.trainCsv.kind === "text" && f.trainCsv.value === String(params.trainCsv))
+        && !(typeof f.trainCsv === "string" && f.trainCsv === String(params.trainCsv))) {
+        throw inputError("INPUT_CONFLICT", "Field trainCsv conflicts with parameter trainCsv");
+      }
+      testText = testSlot != null ? testSlot : "";
+      trainText = trainSlot != null ? trainSlot : csvTextOf(params.trainCsv);
+    } else {
+      trainText = csvTextOf(params.trainCsv);
+      const raw = params.rawBytes;
+      testText = raw && raw.length
+        ? csvBytesToText(raw instanceof Uint8Array ? raw : new Uint8Array(raw))
+        : csvTextOf(text);
+    }
     if (!trainText.trim()) {
-      return "✗ 训练集为空。请把训练集 CSV 全文粘贴到参数「训练集 CSV 全文」：\n" +
+      return "✗ 训练集为空。请把训练集 CSV 全文粘贴或拖入「训练集 CSV」：\n" +
         "  首行表头，首列为 A/A车/B/B车 标签，其余列为数值特征。";
     }
-    const raw = params.rawBytes;
-    const testText = raw && raw.length
-      ? csvBytesToText(raw instanceof Uint8Array ? raw : new Uint8Array(raw))
-      : csvTextOf(text);
     if (!testText.trim()) {
-      return "✗ 待检测 CSV 为空。请把待检测 CSV 粘到输入框（首列序号，其余为数值特征），或直接拖入 CSV 文件。";
+      return "✗ 待检测 CSV 为空。请把待检测 CSV 粘到「待检测 CSV」（首列序号，其余为数值特征），或直接拖入 CSV 文件。";
     }
 
     const train = parseKnnCsv(trainText, { hasHeader: "auto", hasLabel: true });
@@ -592,6 +624,7 @@ function runKnnClassify(text, p) {
 
     return lines.join("\n");
   } catch (e) {
+    if (e && typeof e.code === "string" && e.code.startsWith("INPUT_")) throw e;
     if (e instanceof KnnError) return `✗ KNN 错误 [${e.code}]：${e.message}`;
     return "✗ KNN 运行失败：" + (e && e.message ? e.message : String(e));
   }
@@ -605,10 +638,27 @@ register({
   tags: ["domain:analysis","purpose:analysis","data:bytes"],
   cat: "analysis",
   name: "KNN 分类（新能源车 A/B）",
-  desc: "K 近邻分类：训练集 CSV（首列 A/A车/B/B车 标签 + 数值特征）放参数，待检测 CSV（首列序号 + 数值特征）放输入框，逐行预测 A/B；支持 k、euclidean/manhattan、平票 tieBreak，输出每条预测、距离、统计，并把预测位按 MSB 解 ASCII（A=0/B=1）。拖入 GBK CSV 字节自动识别。",
+  desc: "K 近邻分类：分别填入待检测 CSV（首列序号 + 数值特征）与训练集 CSV（首列 A/A车/B/B车 标签 + 数值特征），逐行预测 A/B；支持 k、euclidean/manhattan、平票 tieBreak，输出每条预测、距离、统计，并把预测位按 MSB 解 ASCII（A=0/B=1）。两槽均支持拖入 UTF-8/GBK CSV 文件。",
+  fieldsMode: "slots",
+  fields: [
+    {
+      key: "testCsv", label: "待检测 CSV（测试集）", accepts: ["text", "bytes"], fileImport: "bytes",
+      required: true, allowEmpty: false, rows: 6,
+      placeholder: "表头 + 数据行，首列序号，其余为数值特征；支持直接拖入 UTF-8/GBK CSV 文件",
+    },
+    {
+      key: "trainCsv", label: "训练集 CSV（含 A/B 标签）", accepts: ["text", "bytes"], fileImport: "bytes",
+      mirrorParam: "trainCsv", required: true, allowEmpty: false, rows: 6,
+      placeholder: "首列标签 A/A车/B/B车，其余为数值特征，如：\n名称,防碰撞评分,电池容量评分,智能驾驶能力,智能座舱评分\nA车,27,89,50,15\nB车,93,89,0,56",
+    },
+  ],
+  inputToFields: (text, params = {}) => ({
+    testCsv: String(text ?? ""),
+    trainCsv: params && params.trainCsv != null ? String(params.trainCsv) : "",
+  }),
   params: [
     {
-      key: "trainCsv", label: "训练集 CSV 全文", type: "textarea", rows: 8, default: "",
+      key: "trainCsv", uiHidden: true, label: "训练集 CSV 全文", type: "textarea", rows: 8, default: "",
       placeholder: "表头 + 数据行，首列标签 A/A车/B/B车，其余为数值特征，如：\n名称,防碰撞评分,电池容量评分,智能驾驶能力,智能座舱评分\nA车,27,89,50,15\nB车,93,89,0,56",
     },
     { key: "k", label: "K 值（最近邻个数）", type: "number", default: 1, min: 1, step: 1 },

@@ -107,6 +107,7 @@ const MAGIC_TABLE = [
   { name: "CLASS", magic: [0xCA, 0xFE, 0xBA, 0xBE],                         desc: "Java class / Mach-O fat" },
   { name: "PCAP",  magic: [0xD4, 0xC3, 0xB2, 0xA1],                         desc: "pcap 抓包（小端）" },
   { name: "PCAPNG", magic: [0x0A, 0x0D, 0x0D, 0x0A],                        desc: "pcapng 抓包" },
+  { name: "OurSecret", magic: [0x9E, 0x97, 0xBA, 0x2A],                     desc: "OurSecret 隐写容器（EOF 附加，40B 头部）" },
 ];
 
 // 主体识别（首偏移优先长 magic）
@@ -307,10 +308,17 @@ function trailerReport(bytes, fmt) {
   const idMagic = identifyMagic(bytes, end);
   let carvedFile = null;
   if (idMagic) {
-    lines.push(`▸ 附加数据开头识别为: ${idMagic.name}（${idMagic.desc}）— 尾部粘连了一个完整文件`);
-    const EXT = [["ZIP", "zip", "application/zip"], ["PNG", "png", "image/png"], ["GIF", "gif", "image/gif"], ["JPEG|JPG|JFIF", "jpg", "image/jpeg"], ["RAR", "rar", "application/vnd.rar"], ["7Z", "7z", "application/x-7z-compressed"], ["PDF", "pdf", "application/pdf"], ["ELF", "bin", "application/octet-stream"], ["MZ|EXE|PE", "exe", "application/octet-stream"]];
-    const hit = EXT.find(([re]) => new RegExp(re, "i").test(idMagic.name)) || ["", "bin", "application/octet-stream"];
-    carvedFile = { name: `carved_0x${end.toString(16)}.${hit[1]}`, mime: hit[2], bytes: bytes.slice(end) };
+    if (idMagic.name === "OurSecret" && tail < 40) {
+      lines.push(`▸ 附加数据开头命中 OurSecret 魔数（9E 97 BA 2A），但仅余 ${tail} 字节（不足 40 字节完整头部，疑似截断或误报）`);
+    } else {
+      lines.push(`▸ 附加数据开头识别为: ${idMagic.name}（${idMagic.desc}）— 尾部粘连了一个完整文件`);
+      if (idMagic.name === "OurSecret") {
+        lines.push("  提示: 可转交 ourSecretTool 剖析 40B 头部、提取附加容器或还原干净载体；私有加密解密需原版 Windows 程序（oursecretLaunch）。");
+      }
+      const EXT = [["ZIP", "zip", "application/zip"], ["PNG", "png", "image/png"], ["GIF", "gif", "image/gif"], ["JPEG|JPG|JFIF", "jpg", "image/jpeg"], ["RAR", "rar", "application/vnd.rar"], ["7Z", "7z", "application/x-7z-compressed"], ["PDF", "pdf", "application/pdf"], ["ELF", "bin", "application/octet-stream"], ["MZ|EXE|PE", "exe", "application/octet-stream"], ["OurSecret", "ourse", "application/octet-stream"]];
+      const hit = EXT.find(([re]) => new RegExp(re, "i").test(idMagic.name)) || ["", "bin", "application/octet-stream"];
+      carvedFile = { name: `carved_0x${end.toString(16)}.${hit[1]}`, mime: hit[2], bytes: bytes.slice(end) };
+    }
   } else {
     lines.push("▸ 附加数据开头未匹配已知魔数");
   }
@@ -349,7 +357,7 @@ function trailerReport(bytes, fmt) {
   return lines.join("\n");
 }
 
-// 2 字节 magic 的结构校验：避免把压缩流里的 "BM"/"MZ" 当文件头。
+// 2 字节 magic 与短头部容器的结构校验：避免把压缩流里的 "BM"/"MZ" 或不足 40B 的偶发字节当有效容器。
 function binwalkValidate(bytes, off, name) {
   if (name === "BMP") {
     if (off + 26 > bytes.length) return false;
@@ -363,6 +371,9 @@ function binwalkValidate(bytes, off, name) {
     if (lfanew < 4 || off + lfanew + 4 > bytes.length) return false;
     const p = off + lfanew;
     return bytes[p] === 0x50 && bytes[p + 1] === 0x45 && bytes[p + 2] === 0 && bytes[p + 3] === 0;
+  }
+  if (name === "OurSecret") {
+    return off + 40 <= bytes.length;
   }
   return true;
 }
@@ -387,14 +398,14 @@ function binwalkReport(bytes) {
       i += matched.magic.length - 1;
     }
   }
- // BMP("BM") / PE("MZ") 只有 2 字节 magic，压缩数据里误报极多；用结构字段二次校验。
+ // BMP("BM") / PE("MZ") 只有 2 字节 magic，OurSecret 需完整 40B 头部；用结构长度二次校验。
   const hits = raw.filter((h) => binwalkValidate(bytes, h.offset, h.name));
   const dropped = raw.length - hits.length;
   if (hits.length === 0) {
     lines.push("(无已知格式魔数命中)");
     return lines.join("\n");
   }
-  lines.push(`命中 ${hits.length} 处${dropped ? `（另过滤 ${dropped} 处低置信度 BMP/PE 命中）` : ""}:`);
+  lines.push(`命中 ${hits.length} 处${dropped ? `（另过滤 ${dropped} 处低置信度 BMP/PE/OurSecret 命中）` : ""}:`);
   for (const h of hits) {
     lines.push(`  0x${h.offset.toString(16).padStart(8, "0")}  (${h.offset})  ${h.name} — ${h.desc}`);
   }
@@ -408,6 +419,14 @@ function binwalkReport(bytes) {
     let produced = 0;
     for (const h of embedded) {
       if (produced >= 12) { lines.push("  （已达单次 12 个产物上限，其余仅列偏移）"); break; }
+      if (h.name === "OurSecret") {
+        const rawTrailer = bytes.slice(h.offset);
+        const name = `carved_0x${h.offset.toString(16).padStart(8, "0")}.ourse`;
+        files.push({ name, mime: "application/octet-stream", bytes: rawTrailer });
+        lines.push(`  - ${h.name} @ 0x${h.offset.toString(16)} → ${name}（${rawTrailer.length} 字节，含 40B 头部；可用 ourSecretTool 剖析/剥离）`);
+        produced++;
+        continue;
+      }
       const ext = BINWALK_EXT[h.name];
       if (!ext) {
         lines.push(`  - ${h.name} @ 0x${h.offset.toString(16)}：该格式暂无自动雕刻器，可用下方偏移手动切`);

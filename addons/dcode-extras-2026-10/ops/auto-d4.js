@@ -939,17 +939,18 @@ export const OPS = [
       while (n > 0n) { out = B37[Number(n % 37n)] + out; n /= 37n; }
       return (neg ? "-" : "") + out;
     }, (t) => {
-      const s = String(t).toUpperCase().replace(/^\s+|\s+$/g, "");
+      const s = String(t).replace(/^[\r\n\t]+|[\r\n\t]+$/g, "").toUpperCase();
       if (!s) throw new Error("需要 base37 字符串");
       const neg = s[0] === "-";
       const body = neg ? s.slice(1) : s;
+      if (!body) throw new Error("需要 base37 字符串");
       let n = 0n;
       for (const c of body) {
         const v = B37.indexOf(c);
         if (v < 0) throw new Error(`字符「${c}」不在 base37 字母表`);
         n = n * 37n + BigInt(v);
       }
-      return (neg ? "-" : "") + n.toString();
+      return (neg && n > 0n ? "-" : "") + n.toString();
     }),
 
   C("fib-coding", TEXT, "斐波那契编码（Codage de Fibonacci / Zeckendorf）", "Zeckendorf 表示 + 终止位 11；encode 正整数，decode 比特串",
@@ -1145,14 +1146,14 @@ export const OPS = [
       const ls = linesOf(t).map((x) => x.trim()).filter(Boolean);
       if (ls.length !== 3) throw new Error("需要三行：大前提、小前提、结论");
       const parse = (s) => {
-        const x = stripAccents(s).replace(/^(therefore|donc|so|thus|结论[:：]?)\s*/i, "").replace(/[.!。]+$/, "").trim();
+        const x = stripAccents(s).replace(/^(?:(?:therefore|donc|so|thus)\b[,:]?\s+|结论[:：]?\s*)/i, "").replace(/[.!。]+$/, "").trim();
         let m = x.match(/^(all|tous|toutes|every)\s+(\w+)\s+(?:are|is|sont|est)\s+(\w+)$/i);
         if (m) return { q: "A", s: m[2].toLowerCase(), p: m[3].toLowerCase() };
         m = x.match(/^(no|aucun|aucune)\s+(\w+)\s+(?:are|is|sont|est)\s+(\w+)$/i);
         if (m) return { q: "E", s: m[2].toLowerCase(), p: m[3].toLowerCase() };
         m = x.match(/^(some|certains|certaines)\s+(\w+)\s+(?:are|is|sont|est)\s+(\w+)$/i);
         if (m) return { q: "I", s: m[2].toLowerCase(), p: m[3].toLowerCase() };
-        m = x.match(/^(some|certains|certaines)\s+(\w+)\s+(?:are|is|sont|est)\s+not\s+(\w+)$/i);
+        m = x.match(/^(some|certains|certaines)\s+(\w+)\s+(?:(?:are|is|sont|est)\s+not|ne\s+(?:sont|est)\s+pas)\s+(\w+)$/i);
         if (m) return { q: "O", s: m[2].toLowerCase(), p: m[3].toLowerCase() };
         throw new Error(`无法解析命题「${s}」`);
       };
@@ -1751,15 +1752,40 @@ export const OPS = [
       const m = w.match(/^([bcdfghjklmnpqrstvwxz]*)(.*)$/i);
       return m && m[1] ? m[2] + m[1] + "ay" : w + "way";
     }).join(" "),
-    (t) => wordsOf(t).map((w) => {
-      if (/way$/i.test(w)) return w.slice(0, -3);
-      if (/ay$/i.test(w)) {
-        const b = w.slice(0, -2);
-        const m = b.match(/([bcdfghjklmnpqrstvwxz]+)$/i);
-        return m ? m[1] + b.slice(0, -m[1].length) : b;
-      }
-      return w;
-    }).join(" ")),
+    (t) => {
+      const ONSET3 = new Set(["str", "spr", "spl", "scr", "shr", "thr", "sch", "sph", "chr", "phr", "chl", "phl", "scl"]);
+      const ONSET2 = new Set([
+        "bl", "br", "cl", "cr", "dr", "fl", "fr", "gl", "gr", "pl", "pr", "tr",
+        "sc", "sk", "sl", "sm", "sn", "sp", "sq", "st", "sw", "sh",
+        "ch", "ph", "th", "wh", "rh", "gh", "dw", "tw", "kn", "wr", "gn",
+      ]);
+      return wordsOf(t).map((w) => {
+        if (w.length > 3 && /(?:way|WAY)$/.test(w)) {
+          const stem = w.slice(0, -3);
+          if (!/^[bcdfghjklmnpqrstvwxz]/i.test(stem) && !/[a-z][A-Z][bcdfghjklmnpqrstvwxz]*$/.test(stem + w.slice(-3, -2))) {
+            return stem;
+          }
+        }
+        if (w.length > 2 && /ay$/i.test(w)) {
+          const b = w.slice(0, -2);
+          const m = b.match(/([bcdfghjklmnpqrstvwxz]+)$/i);
+          if (!m || m[1].length === b.length) return b;
+          const tail = m[1];
+          const caseSplit = tail.match(/[a-z]([A-Z][a-z]*)$/);
+          let onsetLen = 1;
+          if (caseSplit) {
+            onsetLen = caseSplit[1].length;
+          } else {
+            const low = tail.toLowerCase();
+            if (low.length >= 3 && ONSET3.has(low.slice(-3))) onsetLen = 3;
+            else if (low.length >= 2 && ONSET2.has(low.slice(-2))) onsetLen = 2;
+          }
+          const onset = tail.slice(-onsetLen);
+          return onset + b.slice(0, -onsetLen);
+        }
+        return w;
+      }).join(" ");
+    }),
 
   R("tarot", CIPHER, "塔罗牌（Cartes de Tarot）", "塔罗牌序号 ↔ 名称：0..21 大阿卡纳，22..77 小阿卡纳（权杖/圣杯/宝剑/星币）",
     [], (t) => {
@@ -2704,7 +2730,7 @@ const __opSemantics = Object.freeze({
   "d4-boolean": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:mathematics"]},
   "d4-bounds": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:mathematics"]},
   "d4-boustrophedon": {"metadataVersion":1,"actionKind":"codec","actionVerbs":{"encode":"encode","decode":"decode"},"tags":["domain:encoding","data:text"]},
-  "d4-caesar-box": {"metadataVersion":1,"actionKind":"codec","actionVerbs":{"encode":"encode","decode":"decode"},"tags":["domain:encoding","data:text"]},
+  "d4-caesar-box": {"metadataVersion":1,"actionKind":"cipher","actionVerbs":{"encode":"encrypt","decode":"decrypt"},"tags":["domain:cryptography","purpose:confidentiality","data:text"]},
   "d4-capacitor": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"identify"},"tags":["domain:information","purpose:identification"]},
   "d4-char-count": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:analysis","purpose:identification","data:text"]},
   "d4-chords": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:mathematics"]},
@@ -2761,7 +2787,7 @@ const __opSemantics = Object.freeze({
   "d4-rib": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:information","purpose:identification","data:text"]},
   "d4-round": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:mathematics"]},
   "d4-round-robin": {"metadataVersion":1,"actionKind":"generate","actionVerbs":{"run":"generate"},"tags":["domain:mathematics","purpose:generation","data:text"]},
-  "d4-route-path": {"metadataVersion":1,"actionKind":"codec","actionVerbs":{"encode":"encode","decode":"decode"},"tags":["domain:cryptography","purpose:transformation","data:text"]},
+  "d4-route-path": {"metadataVersion":1,"actionKind":"cipher","actionVerbs":{"encode":"encrypt","decode":"decrypt"},"tags":["domain:cryptography","purpose:confidentiality","data:text"]},
   "d4-rpn": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:mathematics","purpose:calculation","math:arithmetic"]},
   "d4-san": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"parse"},"tags":["domain:recreation","purpose:analysis","data:text"]},
   "d4-scramble-alphabet": {"metadataVersion":1,"actionKind":"generate","actionVerbs":{"run":"generate"},"tags":["domain:cryptography","purpose:generation","data:text"]},
@@ -2772,7 +2798,7 @@ const __opSemantics = Object.freeze({
   "d4-sort-letters": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"convert"},"tags":["domain:linguistics","purpose:transformation","data:text"]},
   "d4-sort-list": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"convert"},"tags":["domain:information","purpose:transformation","data:text"]},
   "d4-soundex": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"convert"},"tags":["domain:linguistics","purpose:transformation","data:text"]},
-  "d4-spiral": {"metadataVersion":1,"actionKind":"codec","actionVerbs":{"encode":"encode","decode":"decode"},"tags":["domain:cryptography","purpose:transformation","data:text"]},
+  "d4-spiral": {"metadataVersion":1,"actionKind":"cipher","actionVerbs":{"encode":"encrypt","decode":"decrypt"},"tags":["domain:cryptography","purpose:confidentiality","data:text"]},
   "d4-strip-spaces": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"convert"},"tags":["domain:information","purpose:transformation","data:text"]},
   "d4-strip-zeros": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"convert"},"tags":["domain:mathematics","purpose:transformation","data:text"]},
   "d4-syllables": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"convert"},"tags":["domain:linguistics","purpose:analysis","data:text"]},

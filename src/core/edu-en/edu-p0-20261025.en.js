@@ -165,6 +165,42 @@ export default {
       "archive extract", "ZIP decrypt export", "ZipCrypto decrypt", "ZIP pseudo-encryption extract", "unzip", "ZIP content extraction"],
   },
 
+  radixFloat: {
+    what: "Decimal ↔ Arbitrary-Radix Float bidirectional exact converter (bases 2–36): uses exact `BigInt` rational arithmetic and repeating-cycle detection without IEEE 754 floating-point rounding drift.",
+    principle:
+      "Standard IEEE 754 doubles only retain 53 bits of significand and cannot represent fractions like `0.1` or long repeating expansions cleanly. This codec tracks exact rationals $p/q$ with `BigInt`:\n\n" +
+      "- **Encode (Decimal → Base-B Float)**: parses decimals, fractions (`1/3`), scientific notation, and repeating notation (`0.(3)`), performs exact long division in base $B \\in [2, 36]$, and marks the exact repetend (`base = 0` emits the 2/8/10/16 summary).\n" +
+      "- **Decode (Base-B Float → Decimal)**: parses signed base-$B$ fractions with optional base-matched `0b`/`0o`/`0d`/`0x` prefixes and repeating blocks `0.(01)` via geometric-series reduction back to an exact fraction and decimal expansion.",
+    formulas: [
+      {
+        tex: "0.d_1\\dots d_m(r_1\\dots r_k)_B = \\frac{D}{B^m} + \\frac{R}{B^m(B^k - 1)}",
+        caption: "Exact rational reduction of a mixed-repeating base-B fraction",
+      },
+    ],
+    usage:
+      "Switch direction in this single entry:\n" +
+      "- **Encode**: configure target `base` (`0` = 2/8/10/16 summary, or `2–36`) and `precision`;\n" +
+      "- **Decode**: configure input `inBase` (`2–36`) and output `precision`;\n" +
+      "- Legacy links `#/op/decimalToFloat` and `#/op/floatToDecimal` remain 100% compatible via aliases.",
+    examples: [
+      { in: "1/3", param: "dir=encode, base=2, precision=16", out: "0.(01)", desc: "Encode 1/3 exactly as binary repeating 0.(01)", run: { dir: "encode", params: { base: 2, precision: 16 }, match: "contains" } },
+      { in: "0.1", param: "dir=encode, base=2, precision=16", out: "0.0(0011)", desc: "Encode decimal 0.1 as exact binary repeating fraction", run: { dir: "encode", params: { base: 2, precision: 16 }, match: "contains" } },
+      { in: "0.(01)", param: "dir=decode, inBase=2, precision=16", out: "1/3", desc: "Decode repeating binary 0.(01) back to exact rational 1/3", run: { dir: "decode", params: { inBase: 2, precision: 16 }, match: "contains" } },
+      { in: "0xA.8", param: "dir=decode, inBase=16, precision=16", out: "10.5", desc: "Decode hex fraction 0xA.8 to decimal 10.5", run: { dir: "decode", params: { inBase: 16, precision: 16 }, match: "contains" } },
+    ],
+    tips: [
+      "Repeating cycles use parenthesized notation such as `0.(3)` and `0.0(0011)`, alongside the exact reduced fraction.",
+      "Bases 37–95 are intentionally excluded for fractions because their alphabets contain `. ( ) + -` syntax delimiters; use `radixN` for integers.",
+      "Base prefixes are validated against the chosen base so `0BEEF` in base 16 is never misread as binary `0b`.",
+    ],
+    aka: [
+      "Decimal ↔ Radix Float", "decimalToFloat", "floatToDecimal", "radixFloat",
+      "radix fraction", "arbitrary base float", "binary fraction", "hex fraction",
+      "repeating fraction converter", "BigInt radix fraction", "base conversion fraction",
+      "十进制 ↔ 任意进制浮点", "十进制转任意进制浮点", "任意进制浮点转十进制", "任意进制小数",
+    ],
+  },
+
   decimalToFloat: {
     what: "Converts a decimal fraction or fraction into base 2–36 exactly; repeating remainders are marked as cycles. It uses BigInt rationals instead of double-precision approximation.",
     principle:

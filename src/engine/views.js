@@ -21,6 +21,7 @@ export const quickConv = {
 
 let _pendingInspectFiles = null;
 let _pendingStegSolve = null;
+let _pendingLovelyPng = null;
 
 export const inspect = {
   loadInvisibles: () => import("../core/invisibles.js"),
@@ -54,12 +55,26 @@ export const special = {
     _pendingStegSolve = null;
     return p;
   },
+  loadLovelyPng: () => import("../core/lovelyPng/index.js"),
+  setPendingLovelyPng: (bytes, name) => {
+    _pendingLovelyPng = bytes ? { bytes, name: String(name || "image.png") } : null;
+  },
+  takePendingLovelyPng: () => {
+    const p = _pendingLovelyPng;
+    _pendingLovelyPng = null;
+    return p;
+  },
   loadCryptoMiscVisual: () => import("../core/cryptoMiscVisual.js"),
   loadBase: () => import("../core/base.js"),
   loadSymbolCatalog: () => import("../core/symbolInputCatalog.js"),
   loadSymbolAdapter: () => import("../core/symbolInputAdapter.js"),
+  loadSymbolController: () => import("../core/symbolInputController.js"),
   loadGameContract: () => import("../core/gameInputContract.js"),
   loadGamePuzzles: () => import("../core/gamePuzzleContracts.js"),
+  loadRotorContracts: () => import("../core/rotorMachineContracts.js"),
+  loadSquareContracts: () => import("../core/squareCipherContracts.js"),
+  loadMatrixGraphContracts: () => import("../core/matrixGraphContracts.js"),
+  loadPhysicalToolContracts: () => import("../core/physicalToolContracts.js"),
   loadBullsHistory: () => import("../core/bullsCowsHistory.js"),
   loadLocalTokenizer: () => import("../core/localTokenizerClient.js"),
   loadLocalToolCatalog: () => import("../core/localToolCatalog.js"),

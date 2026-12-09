@@ -23,11 +23,11 @@
 export const PACKS = [
 {
   "id": "nodes",
-  "bytes": 436126,
+  "bytes": 436948,
   "entries": [
     {
       "name": "/src/nodeview/core.js",
-      "bytes": 15425
+      "bytes": 15761
     },
     {
       "name": "/src/nodeview/core/convert.js",
@@ -131,7 +131,7 @@ export const PACKS = [
     },
     {
       "name": "/src/nodeview/ui/nodeCard.js",
-      "bytes": 17861
+      "bytes": 18347
     },
     {
       "name": "/src/nodeview/ui/outputPanel.js",
@@ -159,240 +159,908 @@ export const PACKS = [
     }
   ]
 },
-  {
-    id: "wasm",
-    bytes: 9486384,
-    entries: [
-      { name: "/public/wasm/7zz.js", bytes: 82904 },
-      { name: "/public/wasm/7zz.wasm", bytes: 1651931 },
-      { name: "/public/wasm/bkcrack.js", bytes: 89305 },
-      { name: "/public/wasm/bkcrack.wasm", bytes: 378700 },
-      { name: "/public/wasm/outguess/outguess-client.js", bytes: 4805 },
-      { name: "/public/wasm/outguess/outguess.js", bytes: 62456 },
-      { name: "/public/wasm/outguess/outguess.wasm", bytes: 182344 },
-      { name: "/public/wasm/outguess/outguess.worker.js", bytes: 3624 },
-      { name: "/public/wasm/steghide/steghide.js", bytes: 144712 },
-      { name: "/public/wasm/steghide/steghide.wasm", bytes: 1017408 },
-      { name: "/public/wasm/steghide/steghide.worker.js", bytes: 2450 },
-      { name: "/public/wasm/vendor/asm/asm-glue.js", bytes: 44716 },
-      { name: "/public/wasm/vendor/asm/asm.wasm", bytes: 2997968 },
-      { name: "/public/wasm/vendor/disasm/disasm-glue.js", bytes: 39582 },
-      { name: "/public/wasm/vendor/disasm/disasm.wasm", bytes: 1778509 },
-      { name: "/public/wasm/zxing/reader/index.js", bytes: 40496 },
-      { name: "/public/wasm/zxing/reader/zxing_reader.wasm", bytes: 953527 },
-      { name: "/public/wasm/zxing/share.js", bytes: 10947 },
-    ],
-  },
-  {
-    id: "fonts",
-    bytes: 32681388,
-    entries: [
-      { name: "/public/fonts/th/th-p0.woff2", bytes: 5821788 },
-      { name: "/public/fonts/th/th-p1.woff2", bytes: 7873912 },
-      { name: "/public/fonts/th/th-p16.woff2", bytes: 9419376 },
-      { name: "/public/fonts/th/th-p2.woff2", bytes: 9566312 },
-    ],
-  },
-  {
-    id: "locales",
-    bytes: 9663591,
-    entries: [
-      { name: "/src/i18n/locales/ar.js", bytes: 545640 },
-      { name: "/src/i18n/locales/bo.js", bytes: 832748 },
-      { name: "/src/i18n/locales/de.js", bytes: 438136 },
-      { name: "/src/i18n/locales/es.js", bytes: 437586 },
-      { name: "/src/i18n/locales/fa.js", bytes: 566074 },
-      { name: "/src/i18n/locales/fr.js", bytes: 436106 },
-      { name: "/src/i18n/locales/he.js", bytes: 510902 },
-      { name: "/src/i18n/locales/hi.js", bytes: 741308 },
-      { name: "/src/i18n/locales/id.js", bytes: 415473 },
-      { name: "/src/i18n/locales/ja.js", bytes: 441073 },
-      { name: "/src/i18n/locales/ko.js", bytes: 422543 },
-      { name: "/src/i18n/locales/mn-Mong.js", bytes: 788378 },
-      { name: "/src/i18n/locales/pt.js", bytes: 440810 },
-      { name: "/src/i18n/locales/ru.js", bytes: 598465 },
-      { name: "/src/i18n/locales/tr.js", bytes: 435687 },
-      { name: "/src/i18n/locales/ug.js", bytes: 664506 },
-      { name: "/src/i18n/locales/ur.js", bytes: 546427 },
-      { name: "/src/i18n/locales/za-Latn.js", bytes: 401729 },
-    ],
-  },
-  {
-    id: "edu-en",
-    bytes: 3230202,
-    entries: [
-      { name: "/src/core/edu-en/edu-ana-crypto-new.en.js", bytes: 34724 },
-      { name: "/src/core/edu-en/edu-ana-freq.en.js", bytes: 20080 },
-      { name: "/src/core/edu-en/edu-ana-geffe.en.js", bytes: 586 },
-      { name: "/src/core/edu-en/edu-ana-more.en.js", bytes: 8194 },
-      { name: "/src/core/edu-en/edu-ana-new.en.js", bytes: 14023 },
-      { name: "/src/core/edu-en/edu-ana-rest.en.js", bytes: 9786 },
-      { name: "/src/core/edu-en/edu-ana-rsa1.en.js", bytes: 7843 },
-      { name: "/src/core/edu-en/edu-ana-rsa2.en.js", bytes: 12785 },
-      { name: "/src/core/edu-en/edu-ana-serial.en.js", bytes: 14797 },
-      { name: "/src/core/edu-en/edu-ana-tools.en.js", bytes: 7571 },
-      { name: "/src/core/edu-en/edu-ana-tools2.en.js", bytes: 13667 },
-      { name: "/src/core/edu-en/edu-analysis-crc32rev.en.js", bytes: 3566 },
-      { name: "/src/core/edu-en/edu-asn1-parse.en.js", bytes: 5311 },
-      { name: "/src/core/edu-en/edu-base1.en.js", bytes: 13228 },
-      { name: "/src/core/edu-en/edu-base2.en.js", bytes: 6544 },
-      { name: "/src/core/edu-en/edu-batch-new.en.js", bytes: 12197 },
-      { name: "/src/core/edu-en/edu-batch5-modern.en.js", bytes: 12961 },
-      { name: "/src/core/edu-en/edu-batch5-new.en.js", bytes: 33829 },
-      { name: "/src/core/edu-en/edu-batch5-stego.en.js", bytes: 4202 },
-      { name: "/src/core/edu-en/edu-batch6.en.js", bytes: 14094 },
-      { name: "/src/core/edu-en/edu-batch7-new.en.js", bytes: 47505 },
-      { name: "/src/core/edu-en/edu-blindwm2.en.js", bytes: 13509 },
-      { name: "/src/core/edu-en/edu-block-mode-audit.en.js", bytes: 11492 },
-      { name: "/src/core/edu-en/edu-brainpool-protocols.en.js", bytes: 12009 },
-      { name: "/src/core/edu-en/edu-bridge-new.en.js", bytes: 6049 },
-      { name: "/src/core/edu-en/edu-cipher-step-trace.en.js", bytes: 6435 },
-      { name: "/src/core/edu-en/edu-classic-dh.en.js", bytes: 4580 },
-      { name: "/src/core/edu-en/edu-classic-disks-transposition.en.js", bytes: 17572 },
-      { name: "/src/core/edu-en/edu-classic-machines.en.js", bytes: 15215 },
-      { name: "/src/core/edu-en/edu-classic-new.en.js", bytes: 11898 },
-      { name: "/src/core/edu-en/edu-classic-rest.en.js", bytes: 18123 },
-      { name: "/src/core/edu-en/edu-classic1.en.js", bytes: 11180 },
-      { name: "/src/core/edu-en/edu-classic2.en.js", bytes: 10556 },
-      { name: "/src/core/edu-en/edu-cn-img-stego.en.js", bytes: 5807 },
-      { name: "/src/core/edu-en/edu-cn-lookup.en.js", bytes: 13964 },
-      { name: "/src/core/edu-en/edu-coldwar-hand.en.js", bytes: 19113 },
-      { name: "/src/core/edu-en/edu-coldwar-rotors.en.js", bytes: 9923 },
-      { name: "/src/core/edu-en/edu-crypto-b.en.js", bytes: 27061 },
-      { name: "/src/core/edu-en/edu-crypto-pg.en.js", bytes: 68995 },
-      { name: "/src/core/edu-en/edu-ctf-cipher-ext.en.js", bytes: 1519 },
-      { name: "/src/core/edu-en/edu-dataConvert.en.js", bytes: 5229 },
-      { name: "/src/core/edu-en/edu-ecc-weakness-audit.en.js", bytes: 7981 },
-      { name: "/src/core/edu-en/edu-en-gap-asym.en.js", bytes: 138726 },
-      { name: "/src/core/edu-en/edu-en-gap-classic-radix.en.js", bytes: 70906 },
-      { name: "/src/core/edu-en/edu-en-gap-crypto.en.js", bytes: 96804 },
-      { name: "/src/core/edu-en/edu-en-gap-misc.en.js", bytes: 113956 },
-      { name: "/src/core/edu-en/edu-en-gap-text.en.js", bytes: 120000 },
-      { name: "/src/core/edu-en/edu-exe.en.js", bytes: 2951 },
-      { name: "/src/core/edu-en/edu-fancy-cn.en.js", bytes: 12093 },
-      { name: "/src/core/edu-en/edu-fancy-modern-new.en.js", bytes: 31222 },
-      { name: "/src/core/edu-en/edu-fancy-new.en.js", bytes: 2918 },
-      { name: "/src/core/edu-en/edu-fancy-rest.en.js", bytes: 54985 },
-      { name: "/src/core/edu-en/edu-fancy-roar.en.js", bytes: 3562 },
-      { name: "/src/core/edu-en/edu-forensic-new.en.js", bytes: 36479 },
-      { name: "/src/core/edu-en/edu-gifshuffle.en.js", bytes: 153 },
-      { name: "/src/core/edu-en/edu-gm-eval-scoring.en.js", bytes: 7090 },
-      { name: "/src/core/edu-en/edu-gmt0005.en.js", bytes: 3583 },
-      { name: "/src/core/edu-en/edu-hajimi-cipher.en.js", bytes: 12665 },
-      { name: "/src/core/edu-en/edu-hand-ciphers.en.js", bytes: 22098 },
-      { name: "/src/core/edu-en/edu-hash-cityhash.en.js", bytes: 4502 },
-      { name: "/src/core/edu-en/edu-hash-xxhash.en.js", bytes: 3397 },
-      { name: "/src/core/edu-en/edu-hash1.en.js", bytes: 10923 },
-      { name: "/src/core/edu-en/edu-hash2.en.js", bytes: 12048 },
-      { name: "/src/core/edu-en/edu-hash3.en.js", bytes: 10743 },
-      { name: "/src/core/edu-en/edu-historical-attacks.en.js", bytes: 5437 },
-      { name: "/src/core/edu-en/edu-historical-machines.en.js", bytes: 6579 },
-      { name: "/src/core/edu-en/edu-hqc-family.en.js", bytes: 8415 },
-      { name: "/src/core/edu-en/edu-imageToolbox.en.js", bytes: 14527 },
-      { name: "/src/core/edu-en/edu-matrix-keyconv-sm9ext.en.js", bytes: 20070 },
-      { name: "/src/core/edu-en/edu-misc-crypto-202612.en.js", bytes: 22682 },
-      { name: "/src/core/edu-en/edu-misc2-new.en.js", bytes: 52849 },
-      { name: "/src/core/edu-en/edu-model-tokenizer.en.js", bytes: 3642 },
-      { name: "/src/core/edu-en/edu-modern-new.en.js", bytes: 14828 },
-      { name: "/src/core/edu-en/edu-modern-rest.en.js", bytes: 16767 },
-      { name: "/src/core/edu-en/edu-modern1.en.js", bytes: 15808 },
-      { name: "/src/core/edu-en/edu-modern2.en.js", bytes: 12261 },
-      { name: "/src/core/edu-en/edu-ntru-real.en.js", bytes: 7093 },
-      { name: "/src/core/edu-en/edu-ocsp-revocation.en.js", bytes: 22300 },
-      { name: "/src/core/edu-en/edu-ofd-seal-verify.en.js", bytes: 27482 },
-      { name: "/src/core/edu-en/edu-openssl.en.js", bytes: 5036 },
-      { name: "/src/core/edu-en/edu-outguess.en.js", bytes: 147 },
-      { name: "/src/core/edu-en/edu-p0-20261025.en.js", bytes: 21800 },
-      { name: "/src/core/edu-en/edu-pcap-fields.en.js", bytes: 161 },
-      { name: "/src/core/edu-en/edu-pemkeys.en.js", bytes: 2887 },
-      { name: "/src/core/edu-en/edu-pipAstro.en.js", bytes: 6915 },
-      { name: "/src/core/edu-en/edu-pki-cms-rfc3161.en.js", bytes: 19507 },
-      { name: "/src/core/edu-en/edu-pqc-codebased.en.js", bytes: 575507 },
-      { name: "/src/core/edu-en/edu-pqc-ext.en.js", bytes: 27771 },
-      { name: "/src/core/edu-en/edu-pqc-wave3.en.js", bytes: 94605 },
-      { name: "/src/core/edu-en/edu-protocol-eval-suite.en.js", bytes: 12681 },
-      { name: "/src/core/edu-en/edu-qrscanimage.en.js", bytes: 9875 },
-      { name: "/src/core/edu-en/edu-r18.en.js", bytes: 28661 },
-      { name: "/src/core/edu-en/edu-radix-bitops.en.js", bytes: 5450 },
-      { name: "/src/core/edu-en/edu-radix-check.en.js", bytes: 8412 },
-      { name: "/src/core/edu-en/edu-radix-color.en.js", bytes: 2823 },
-      { name: "/src/core/edu-en/edu-radix-convert.en.js", bytes: 4746 },
-      { name: "/src/core/edu-en/edu-radix-geo.en.js", bytes: 5819 },
-      { name: "/src/core/edu-en/edu-radix-hamming.en.js", bytes: 2415 },
-      { name: "/src/core/edu-en/edu-radix-math.en.js", bytes: 1879 },
-      { name: "/src/core/edu-en/edu-radix-net.en.js", bytes: 5941 },
-      { name: "/src/core/edu-en/edu-radix-num.en.js", bytes: 19238 },
-      { name: "/src/core/edu-en/edu-radix-numsys.en.js", bytes: 11019 },
-      { name: "/src/core/edu-en/edu-radix-time.en.js", bytes: 19020 },
-      { name: "/src/core/edu-en/edu-randBeacon.en.js", bytes: 4581 },
-      { name: "/src/core/edu-en/edu-randomSecure.en.js", bytes: 4465 },
-      { name: "/src/core/edu-en/edu-regex.en.js", bytes: 7893 },
-      { name: "/src/core/edu-en/edu-rsa-smart-audit.en.js", bytes: 5281 },
-      { name: "/src/core/edu-en/edu-sha3-family.en.js", bytes: 13461 },
-      { name: "/src/core/edu-en/edu-slhdsa-all.en.js", bytes: 9946 },
-      { name: "/src/core/edu-en/edu-sm-attacks.en.js", bytes: 22279 },
-      { name: "/src/core/edu-en/edu-sm-selftest.en.js", bytes: 2493 },
-      { name: "/src/core/edu-en/edu-sm2-coop-padding-guess.en.js", bytes: 14468 },
-      { name: "/src/core/edu-en/edu-sm2-family.en.js", bytes: 3262 },
-      { name: "/src/core/edu-en/edu-sssefs.en.js", bytes: 3318 },
-      { name: "/src/core/edu-en/edu-steghide.en.js", bytes: 69 },
-      { name: "/src/core/edu-en/edu-stego-detect.en.js", bytes: 5873 },
-      { name: "/src/core/edu-en/edu-stego-image.en.js", bytes: 25323 },
-      { name: "/src/core/edu-en/edu-stego-qr-audio.en.js", bytes: 13062 },
-      { name: "/src/core/edu-en/edu-stego-text.en.js", bytes: 7840 },
-      { name: "/src/core/edu-en/edu-supplement-a.en.js", bytes: 8426 },
-      { name: "/src/core/edu-en/edu-supplement-b.en.js", bytes: 9769 },
-      { name: "/src/core/edu-en/edu-symbol-inputs.en.js", bytes: 11149 },
-      { name: "/src/core/edu-en/edu-t359.en.js", bytes: 17309 },
-      { name: "/src/core/edu-en/edu-t376.en.js", bytes: 13565 },
-      { name: "/src/core/edu-en/edu-t508-b2.en.js", bytes: 16644 },
-      { name: "/src/core/edu-en/edu-t508-b3.en.js", bytes: 20804 },
-      { name: "/src/core/edu-en/edu-t508-b4.en.js", bytes: 15797 },
-      { name: "/src/core/edu-en/edu-t508.en.js", bytes: 14163 },
-      { name: "/src/core/edu-en/edu-t689t710.en.js", bytes: 102034 },
-      { name: "/src/core/edu-en/edu-t690.en.js", bytes: 22982 },
-      { name: "/src/core/edu-en/edu-t693.en.js", bytes: 10602 },
-      { name: "/src/core/edu-en/edu-t694.en.js", bytes: 10974 },
-      { name: "/src/core/edu-en/edu-t703.en.js", bytes: 10807 },
-      { name: "/src/core/edu-en/edu-t706.en.js", bytes: 45 },
-      { name: "/src/core/edu-en/edu-t711.en.js", bytes: 5436 },
-      { name: "/src/core/edu-en/edu-t720.en.js", bytes: 12395 },
-      { name: "/src/core/edu-en/edu-t721.en.js", bytes: 9057 },
-      { name: "/src/core/edu-en/edu-t722.en.js", bytes: 3602 },
-      { name: "/src/core/edu-en/edu-t723.en.js", bytes: 2917 },
-      { name: "/src/core/edu-en/edu-t760.en.js", bytes: 5866 },
-      { name: "/src/core/edu-en/edu-t796.en.js", bytes: 3134 },
-      { name: "/src/core/edu-en/edu-t813.en.js", bytes: 19211 },
-      { name: "/src/core/edu-en/edu-t822.en.js", bytes: 46573 },
-      { name: "/src/core/edu-en/edu-t842.en.js", bytes: 10527 },
-      { name: "/src/core/edu-en/edu-teach.en.js", bytes: 13792 },
-      { name: "/src/core/edu-en/edu-text-bubblebabble.en.js", bytes: 3625 },
-      { name: "/src/core/edu-en/edu-text-jsescape.en.js", bytes: 2555 },
-      { name: "/src/core/edu-en/edu-text-ppencode.en.js", bytes: 2360 },
-      { name: "/src/core/edu-en/edu-tlcp-tls-derive.en.js", bytes: 22628 },
-      { name: "/src/core/edu-en/edu-token-signing.en.js", bytes: 9265 },
-      { name: "/src/core/edu-en/edu-unified-misc.en.js", bytes: 11892 },
-      { name: "/src/core/edu-en/edu-xmss-lms.en.js", bytes: 8299 },
-      { name: "/src/core/edu-en/edu-xwing-family.en.js", bytes: 6561 },
-      { name: "/src/core/edu-en/edu-zk-ext.en.js", bytes: 20266 },
-      { name: "/src/core/edu-en/edu-zuc-aead.en.js", bytes: 4517 },
-      { name: "/src/core/edu-en/edu-zuc256.en.js", bytes: 13381 },
-      { name: "/src/core/edu-en/eduImages.en.js", bytes: 29449 },
-      { name: "/src/core/eduContent.en.js", bytes: 23648 },
-    ],
-  },
-  {
-    id: "ocr",
-    bytes: 12642124,
-    entries: [
-      { name: "/public/vendor/ocr/tesseract.esm.min.js", bytes: 63220 },
-      { name: "/public/vendor/ocr/worker.min.js", bytes: 111307 },
-      { name: "/public/vendor/ocr/tesseract-core-lstm.wasm.js", bytes: 3896484 },
-      { name: "/public/vendor/ocr/tesseract-core-simd-lstm.wasm.js", bytes: 3899472 },
-      { name: "/public/vendor/ocr/lang-data/eng.traineddata", bytes: 2952873 },
-      { name: "/public/vendor/ocr/lang-data/chi_sim.traineddata", bytes: 1718768 },
-    ],
-  },
+{
+  "id": "wasm",
+  "bytes": 9486384,
+  "entries": [
+    {
+      "name": "/public/wasm/7zz.js",
+      "bytes": 82904
+    },
+    {
+      "name": "/public/wasm/7zz.wasm",
+      "bytes": 1651931
+    },
+    {
+      "name": "/public/wasm/bkcrack.js",
+      "bytes": 89305
+    },
+    {
+      "name": "/public/wasm/bkcrack.wasm",
+      "bytes": 378700
+    },
+    {
+      "name": "/public/wasm/outguess/outguess-client.js",
+      "bytes": 4805
+    },
+    {
+      "name": "/public/wasm/outguess/outguess.js",
+      "bytes": 62456
+    },
+    {
+      "name": "/public/wasm/outguess/outguess.wasm",
+      "bytes": 182344
+    },
+    {
+      "name": "/public/wasm/outguess/outguess.worker.js",
+      "bytes": 3624
+    },
+    {
+      "name": "/public/wasm/steghide/steghide.js",
+      "bytes": 144712
+    },
+    {
+      "name": "/public/wasm/steghide/steghide.wasm",
+      "bytes": 1017408
+    },
+    {
+      "name": "/public/wasm/steghide/steghide.worker.js",
+      "bytes": 2450
+    },
+    {
+      "name": "/public/wasm/vendor/asm/asm-glue.js",
+      "bytes": 44716
+    },
+    {
+      "name": "/public/wasm/vendor/asm/asm.wasm",
+      "bytes": 2997968
+    },
+    {
+      "name": "/public/wasm/vendor/disasm/disasm-glue.js",
+      "bytes": 39582
+    },
+    {
+      "name": "/public/wasm/vendor/disasm/disasm.wasm",
+      "bytes": 1778509
+    },
+    {
+      "name": "/public/wasm/zxing/reader/index.js",
+      "bytes": 40496
+    },
+    {
+      "name": "/public/wasm/zxing/reader/zxing_reader.wasm",
+      "bytes": 953527
+    },
+    {
+      "name": "/public/wasm/zxing/share.js",
+      "bytes": 10947
+    }
+  ]
+},
+{
+  "id": "fonts",
+  "bytes": 32681388,
+  "entries": [
+    {
+      "name": "/public/fonts/th/th-p0.woff2",
+      "bytes": 5821788
+    },
+    {
+      "name": "/public/fonts/th/th-p1.woff2",
+      "bytes": 7873912
+    },
+    {
+      "name": "/public/fonts/th/th-p16.woff2",
+      "bytes": 9419376
+    },
+    {
+      "name": "/public/fonts/th/th-p2.woff2",
+      "bytes": 9566312
+    }
+  ]
+},
+{
+  "id": "locales",
+  "bytes": 11164743,
+  "entries": [
+    {
+      "name": "/src/i18n/locales/ar.js",
+      "bytes": 545640
+    },
+    {
+      "name": "/src/i18n/locales/bo.js",
+      "bytes": 1084371
+    },
+    {
+      "name": "/src/i18n/locales/de.js",
+      "bytes": 438136
+    },
+    {
+      "name": "/src/i18n/locales/es.js",
+      "bytes": 437586
+    },
+    {
+      "name": "/src/i18n/locales/fa.js",
+      "bytes": 566074
+    },
+    {
+      "name": "/src/i18n/locales/fr.js",
+      "bytes": 584879
+    },
+    {
+      "name": "/src/i18n/locales/he.js",
+      "bytes": 510902
+    },
+    {
+      "name": "/src/i18n/locales/hi.js",
+      "bytes": 741308
+    },
+    {
+      "name": "/src/i18n/locales/id.js",
+      "bytes": 415473
+    },
+    {
+      "name": "/src/i18n/locales/ja.js",
+      "bytes": 593253
+    },
+    {
+      "name": "/src/i18n/locales/ko.js",
+      "bytes": 565602
+    },
+    {
+      "name": "/src/i18n/locales/mn-Mong.js",
+      "bytes": 1055830
+    },
+    {
+      "name": "/src/i18n/locales/pt.js",
+      "bytes": 440810
+    },
+    {
+      "name": "/src/i18n/locales/ru.js",
+      "bytes": 791750
+    },
+    {
+      "name": "/src/i18n/locales/tr.js",
+      "bytes": 435687
+    },
+    {
+      "name": "/src/i18n/locales/ug.js",
+      "bytes": 872118
+    },
+    {
+      "name": "/src/i18n/locales/ur.js",
+      "bytes": 546427
+    },
+    {
+      "name": "/src/i18n/locales/za-Latn.js",
+      "bytes": 538897
+    }
+  ]
+},
+{
+  "id": "edu-en",
+  "bytes": 3931531,
+  "entries": [
+    {
+      "name": "/src/core/edu-en/edu-ana-crypto-new.en.js",
+      "bytes": 34724
+    },
+    {
+      "name": "/src/core/edu-en/edu-ana-freq.en.js",
+      "bytes": 20080
+    },
+    {
+      "name": "/src/core/edu-en/edu-ana-geffe.en.js",
+      "bytes": 586
+    },
+    {
+      "name": "/src/core/edu-en/edu-ana-more.en.js",
+      "bytes": 8194
+    },
+    {
+      "name": "/src/core/edu-en/edu-ana-new.en.js",
+      "bytes": 14023
+    },
+    {
+      "name": "/src/core/edu-en/edu-ana-rest.en.js",
+      "bytes": 9786
+    },
+    {
+      "name": "/src/core/edu-en/edu-ana-rsa1.en.js",
+      "bytes": 7843
+    },
+    {
+      "name": "/src/core/edu-en/edu-ana-rsa2.en.js",
+      "bytes": 12785
+    },
+    {
+      "name": "/src/core/edu-en/edu-ana-serial.en.js",
+      "bytes": 14797
+    },
+    {
+      "name": "/src/core/edu-en/edu-ana-tools.en.js",
+      "bytes": 7571
+    },
+    {
+      "name": "/src/core/edu-en/edu-ana-tools2.en.js",
+      "bytes": 13667
+    },
+    {
+      "name": "/src/core/edu-en/edu-analysis-crc32rev.en.js",
+      "bytes": 3566
+    },
+    {
+      "name": "/src/core/edu-en/edu-asn1-parse.en.js",
+      "bytes": 5311
+    },
+    {
+      "name": "/src/core/edu-en/edu-base1.en.js",
+      "bytes": 13228
+    },
+    {
+      "name": "/src/core/edu-en/edu-base2.en.js",
+      "bytes": 6544
+    },
+    {
+      "name": "/src/core/edu-en/edu-batch-new.en.js",
+      "bytes": 12819
+    },
+    {
+      "name": "/src/core/edu-en/edu-batch5-modern.en.js",
+      "bytes": 12961
+    },
+    {
+      "name": "/src/core/edu-en/edu-batch5-new.en.js",
+      "bytes": 34884
+    },
+    {
+      "name": "/src/core/edu-en/edu-batch5-stego.en.js",
+      "bytes": 4202
+    },
+    {
+      "name": "/src/core/edu-en/edu-batch6.en.js",
+      "bytes": 14094
+    },
+    {
+      "name": "/src/core/edu-en/edu-batch7-new.en.js",
+      "bytes": 50902
+    },
+    {
+      "name": "/src/core/edu-en/edu-blindwm2.en.js",
+      "bytes": 13509
+    },
+    {
+      "name": "/src/core/edu-en/edu-block-mode-audit.en.js",
+      "bytes": 11492
+    },
+    {
+      "name": "/src/core/edu-en/edu-brainpool-protocols.en.js",
+      "bytes": 12009
+    },
+    {
+      "name": "/src/core/edu-en/edu-bridge-new.en.js",
+      "bytes": 6049
+    },
+    {
+      "name": "/src/core/edu-en/edu-cipher-step-trace.en.js",
+      "bytes": 6435
+    },
+    {
+      "name": "/src/core/edu-en/edu-classic-dh.en.js",
+      "bytes": 4580
+    },
+    {
+      "name": "/src/core/edu-en/edu-classic-disks-transposition.en.js",
+      "bytes": 17572
+    },
+    {
+      "name": "/src/core/edu-en/edu-classic-machines.en.js",
+      "bytes": 15215
+    },
+    {
+      "name": "/src/core/edu-en/edu-classic-new.en.js",
+      "bytes": 11898
+    },
+    {
+      "name": "/src/core/edu-en/edu-classic-rest.en.js",
+      "bytes": 18801
+    },
+    {
+      "name": "/src/core/edu-en/edu-classic1.en.js",
+      "bytes": 11584
+    },
+    {
+      "name": "/src/core/edu-en/edu-classic2.en.js",
+      "bytes": 10753
+    },
+    {
+      "name": "/src/core/edu-en/edu-cn-img-stego.en.js",
+      "bytes": 5807
+    },
+    {
+      "name": "/src/core/edu-en/edu-cn-lookup.en.js",
+      "bytes": 13964
+    },
+    {
+      "name": "/src/core/edu-en/edu-coldwar-hand.en.js",
+      "bytes": 19113
+    },
+    {
+      "name": "/src/core/edu-en/edu-coldwar-rotors.en.js",
+      "bytes": 9923
+    },
+    {
+      "name": "/src/core/edu-en/edu-crypto-b.en.js",
+      "bytes": 27061
+    },
+    {
+      "name": "/src/core/edu-en/edu-crypto-pg.en.js",
+      "bytes": 68995
+    },
+    {
+      "name": "/src/core/edu-en/edu-ctf-cipher-ext.en.js",
+      "bytes": 1519
+    },
+    {
+      "name": "/src/core/edu-en/edu-ctf-encodings-ext.en.js",
+      "bytes": 17776
+    },
+    {
+      "name": "/src/core/edu-en/edu-dataConvert.en.js",
+      "bytes": 5229
+    },
+    {
+      "name": "/src/core/edu-en/edu-dcode-main-audit.en.js",
+      "bytes": 121978
+    },
+    {
+      "name": "/src/core/edu-en/edu-ecc-attacks-ext.en.js",
+      "bytes": 24937
+    },
+    {
+      "name": "/src/core/edu-en/edu-ecc-weakness-audit.en.js",
+      "bytes": 7981
+    },
+    {
+      "name": "/src/core/edu-en/edu-en-gap-asym.en.js",
+      "bytes": 138726
+    },
+    {
+      "name": "/src/core/edu-en/edu-en-gap-classic-radix.en.js",
+      "bytes": 70906
+    },
+    {
+      "name": "/src/core/edu-en/edu-en-gap-crypto.en.js",
+      "bytes": 96804
+    },
+    {
+      "name": "/src/core/edu-en/edu-en-gap-misc.en.js",
+      "bytes": 113956
+    },
+    {
+      "name": "/src/core/edu-en/edu-en-gap-text.en.js",
+      "bytes": 120000
+    },
+    {
+      "name": "/src/core/edu-en/edu-en-md-latex-upgrade.en.js",
+      "bytes": 334572
+    },
+    {
+      "name": "/src/core/edu-en/edu-exe.en.js",
+      "bytes": 2951
+    },
+    {
+      "name": "/src/core/edu-en/edu-fancy-cn.en.js",
+      "bytes": 12093
+    },
+    {
+      "name": "/src/core/edu-en/edu-fancy-modern-new.en.js",
+      "bytes": 31222
+    },
+    {
+      "name": "/src/core/edu-en/edu-fancy-new.en.js",
+      "bytes": 2940
+    },
+    {
+      "name": "/src/core/edu-en/edu-fancy-rest.en.js",
+      "bytes": 61396
+    },
+    {
+      "name": "/src/core/edu-en/edu-fancy-roar.en.js",
+      "bytes": 3562
+    },
+    {
+      "name": "/src/core/edu-en/edu-forensic-new.en.js",
+      "bytes": 36479
+    },
+    {
+      "name": "/src/core/edu-en/edu-gifshuffle.en.js",
+      "bytes": 153
+    },
+    {
+      "name": "/src/core/edu-en/edu-gm-eval-scoring.en.js",
+      "bytes": 7090
+    },
+    {
+      "name": "/src/core/edu-en/edu-gmt0005.en.js",
+      "bytes": 3583
+    },
+    {
+      "name": "/src/core/edu-en/edu-hajimi-cipher.en.js",
+      "bytes": 12665
+    },
+    {
+      "name": "/src/core/edu-en/edu-hand-ciphers.en.js",
+      "bytes": 22098
+    },
+    {
+      "name": "/src/core/edu-en/edu-hash-cityhash.en.js",
+      "bytes": 4502
+    },
+    {
+      "name": "/src/core/edu-en/edu-hash-xxhash.en.js",
+      "bytes": 3397
+    },
+    {
+      "name": "/src/core/edu-en/edu-hash1.en.js",
+      "bytes": 10923
+    },
+    {
+      "name": "/src/core/edu-en/edu-hash2.en.js",
+      "bytes": 12048
+    },
+    {
+      "name": "/src/core/edu-en/edu-hash3.en.js",
+      "bytes": 10743
+    },
+    {
+      "name": "/src/core/edu-en/edu-historical-attacks.en.js",
+      "bytes": 5437
+    },
+    {
+      "name": "/src/core/edu-en/edu-historical-machines.en.js",
+      "bytes": 6579
+    },
+    {
+      "name": "/src/core/edu-en/edu-hnp-bkz.en.js",
+      "bytes": 11342
+    },
+    {
+      "name": "/src/core/edu-en/edu-hqc-family.en.js",
+      "bytes": 8415
+    },
+    {
+      "name": "/src/core/edu-en/edu-imageToolbox.en.js",
+      "bytes": 14527
+    },
+    {
+      "name": "/src/core/edu-en/edu-jphs.en.js",
+      "bytes": 8042
+    },
+    {
+      "name": "/src/core/edu-en/edu-lovely-png.en.js",
+      "bytes": 18561
+    },
+    {
+      "name": "/src/core/edu-en/edu-matrix-keyconv-sm9ext.en.js",
+      "bytes": 20070
+    },
+    {
+      "name": "/src/core/edu-en/edu-mayo-fndsa.en.js",
+      "bytes": 21426
+    },
+    {
+      "name": "/src/core/edu-en/edu-misc-crypto-202612.en.js",
+      "bytes": 22682
+    },
+    {
+      "name": "/src/core/edu-en/edu-misc2-new.en.js",
+      "bytes": 52849
+    },
+    {
+      "name": "/src/core/edu-en/edu-model-tokenizer.en.js",
+      "bytes": 3642
+    },
+    {
+      "name": "/src/core/edu-en/edu-modern-new.en.js",
+      "bytes": 14828
+    },
+    {
+      "name": "/src/core/edu-en/edu-modern-rest.en.js",
+      "bytes": 16767
+    },
+    {
+      "name": "/src/core/edu-en/edu-modern1.en.js",
+      "bytes": 15808
+    },
+    {
+      "name": "/src/core/edu-en/edu-modern2.en.js",
+      "bytes": 12261
+    },
+    {
+      "name": "/src/core/edu-en/edu-ntru-real.en.js",
+      "bytes": 7093
+    },
+    {
+      "name": "/src/core/edu-en/edu-ocsp-revocation.en.js",
+      "bytes": 22300
+    },
+    {
+      "name": "/src/core/edu-en/edu-ofd-seal-verify.en.js",
+      "bytes": 27482
+    },
+    {
+      "name": "/src/core/edu-en/edu-openssl.en.js",
+      "bytes": 5036
+    },
+    {
+      "name": "/src/core/edu-en/edu-oursecret.en.js",
+      "bytes": 8045
+    },
+    {
+      "name": "/src/core/edu-en/edu-outguess.en.js",
+      "bytes": 147
+    },
+    {
+      "name": "/src/core/edu-en/edu-p0-20261025.en.js",
+      "bytes": 25077
+    },
+    {
+      "name": "/src/core/edu-en/edu-pcap-fields.en.js",
+      "bytes": 161
+    },
+    {
+      "name": "/src/core/edu-en/edu-pemkeys.en.js",
+      "bytes": 8430
+    },
+    {
+      "name": "/src/core/edu-en/edu-pipAstro.en.js",
+      "bytes": 6915
+    },
+    {
+      "name": "/src/core/edu-en/edu-pki-cms-rfc3161.en.js",
+      "bytes": 19507
+    },
+    {
+      "name": "/src/core/edu-en/edu-pqc-codebased.en.js",
+      "bytes": 575507
+    },
+    {
+      "name": "/src/core/edu-en/edu-pqc-ext.en.js",
+      "bytes": 27771
+    },
+    {
+      "name": "/src/core/edu-en/edu-pqc-protocol-rfcs.en.js",
+      "bytes": 23535
+    },
+    {
+      "name": "/src/core/edu-en/edu-pqc-readiness.en.js",
+      "bytes": 10139
+    },
+    {
+      "name": "/src/core/edu-en/edu-pqc-wave3.en.js",
+      "bytes": 94605
+    },
+    {
+      "name": "/src/core/edu-en/edu-protocol-eval-suite.en.js",
+      "bytes": 12681
+    },
+    {
+      "name": "/src/core/edu-en/edu-qrscanimage.en.js",
+      "bytes": 9875
+    },
+    {
+      "name": "/src/core/edu-en/edu-quantum-resource.en.js",
+      "bytes": 10832
+    },
+    {
+      "name": "/src/core/edu-en/edu-r18.en.js",
+      "bytes": 28661
+    },
+    {
+      "name": "/src/core/edu-en/edu-radix-bitops.en.js",
+      "bytes": 5450
+    },
+    {
+      "name": "/src/core/edu-en/edu-radix-check.en.js",
+      "bytes": 8412
+    },
+    {
+      "name": "/src/core/edu-en/edu-radix-color.en.js",
+      "bytes": 2823
+    },
+    {
+      "name": "/src/core/edu-en/edu-radix-convert.en.js",
+      "bytes": 4746
+    },
+    {
+      "name": "/src/core/edu-en/edu-radix-geo.en.js",
+      "bytes": 5819
+    },
+    {
+      "name": "/src/core/edu-en/edu-radix-hamming.en.js",
+      "bytes": 2415
+    },
+    {
+      "name": "/src/core/edu-en/edu-radix-math.en.js",
+      "bytes": 1879
+    },
+    {
+      "name": "/src/core/edu-en/edu-radix-net.en.js",
+      "bytes": 5941
+    },
+    {
+      "name": "/src/core/edu-en/edu-radix-num.en.js",
+      "bytes": 19395
+    },
+    {
+      "name": "/src/core/edu-en/edu-radix-numsys.en.js",
+      "bytes": 11019
+    },
+    {
+      "name": "/src/core/edu-en/edu-radix-time.en.js",
+      "bytes": 19020
+    },
+    {
+      "name": "/src/core/edu-en/edu-randBeacon.en.js",
+      "bytes": 4581
+    },
+    {
+      "name": "/src/core/edu-en/edu-randomSecure.en.js",
+      "bytes": 4465
+    },
+    {
+      "name": "/src/core/edu-en/edu-regex.en.js",
+      "bytes": 7825
+    },
+    {
+      "name": "/src/core/edu-en/edu-rsa-advanced.en.js",
+      "bytes": 17012
+    },
+    {
+      "name": "/src/core/edu-en/edu-rsa-smart-audit.en.js",
+      "bytes": 5281
+    },
+    {
+      "name": "/src/core/edu-en/edu-sca-suite.en.js",
+      "bytes": 21628
+    },
+    {
+      "name": "/src/core/edu-en/edu-sha3-family.en.js",
+      "bytes": 13461
+    },
+    {
+      "name": "/src/core/edu-en/edu-slhdsa-all.en.js",
+      "bytes": 9946
+    },
+    {
+      "name": "/src/core/edu-en/edu-sm-attacks.en.js",
+      "bytes": 26284
+    },
+    {
+      "name": "/src/core/edu-en/edu-sm-selftest.en.js",
+      "bytes": 2493
+    },
+    {
+      "name": "/src/core/edu-en/edu-sm2-coop-padding-guess.en.js",
+      "bytes": 14468
+    },
+    {
+      "name": "/src/core/edu-en/edu-sm2-family.en.js",
+      "bytes": 3262
+    },
+    {
+      "name": "/src/core/edu-en/edu-sssefs.en.js",
+      "bytes": 3318
+    },
+    {
+      "name": "/src/core/edu-en/edu-steghide.en.js",
+      "bytes": 69
+    },
+    {
+      "name": "/src/core/edu-en/edu-stego-detect.en.js",
+      "bytes": 5873
+    },
+    {
+      "name": "/src/core/edu-en/edu-stego-image.en.js",
+      "bytes": 25323
+    },
+    {
+      "name": "/src/core/edu-en/edu-stego-qr-audio.en.js",
+      "bytes": 13062
+    },
+    {
+      "name": "/src/core/edu-en/edu-stego-text.en.js",
+      "bytes": 7840
+    },
+    {
+      "name": "/src/core/edu-en/edu-supplement-a.en.js",
+      "bytes": 8426
+    },
+    {
+      "name": "/src/core/edu-en/edu-supplement-b.en.js",
+      "bytes": 9769
+    },
+    {
+      "name": "/src/core/edu-en/edu-symbol-inputs.en.js",
+      "bytes": 11930
+    },
+    {
+      "name": "/src/core/edu-en/edu-t359.en.js",
+      "bytes": 17309
+    },
+    {
+      "name": "/src/core/edu-en/edu-t376.en.js",
+      "bytes": 13565
+    },
+    {
+      "name": "/src/core/edu-en/edu-t508-b2.en.js",
+      "bytes": 16644
+    },
+    {
+      "name": "/src/core/edu-en/edu-t508-b3.en.js",
+      "bytes": 20804
+    },
+    {
+      "name": "/src/core/edu-en/edu-t508-b4.en.js",
+      "bytes": 15797
+    },
+    {
+      "name": "/src/core/edu-en/edu-t508.en.js",
+      "bytes": 14163
+    },
+    {
+      "name": "/src/core/edu-en/edu-t689t710.en.js",
+      "bytes": 102034
+    },
+    {
+      "name": "/src/core/edu-en/edu-t690.en.js",
+      "bytes": 22982
+    },
+    {
+      "name": "/src/core/edu-en/edu-t693.en.js",
+      "bytes": 10602
+    },
+    {
+      "name": "/src/core/edu-en/edu-t694.en.js",
+      "bytes": 10974
+    },
+    {
+      "name": "/src/core/edu-en/edu-t703.en.js",
+      "bytes": 10807
+    },
+    {
+      "name": "/src/core/edu-en/edu-t706.en.js",
+      "bytes": 45
+    },
+    {
+      "name": "/src/core/edu-en/edu-t711.en.js",
+      "bytes": 5436
+    },
+    {
+      "name": "/src/core/edu-en/edu-t720.en.js",
+      "bytes": 12395
+    },
+    {
+      "name": "/src/core/edu-en/edu-t721.en.js",
+      "bytes": 9057
+    },
+    {
+      "name": "/src/core/edu-en/edu-t722.en.js",
+      "bytes": 3602
+    },
+    {
+      "name": "/src/core/edu-en/edu-t723.en.js",
+      "bytes": 2917
+    },
+    {
+      "name": "/src/core/edu-en/edu-t760.en.js",
+      "bytes": 5866
+    },
+    {
+      "name": "/src/core/edu-en/edu-t796.en.js",
+      "bytes": 3134
+    },
+    {
+      "name": "/src/core/edu-en/edu-t813.en.js",
+      "bytes": 26075
+    },
+    {
+      "name": "/src/core/edu-en/edu-t822.en.js",
+      "bytes": 49360
+    },
+    {
+      "name": "/src/core/edu-en/edu-t842.en.js",
+      "bytes": 10527
+    },
+    {
+      "name": "/src/core/edu-en/edu-teach.en.js",
+      "bytes": 13792
+    },
+    {
+      "name": "/src/core/edu-en/edu-text-bubblebabble.en.js",
+      "bytes": 3625
+    },
+    {
+      "name": "/src/core/edu-en/edu-text-jsescape.en.js",
+      "bytes": 2555
+    },
+    {
+      "name": "/src/core/edu-en/edu-text-ppencode.en.js",
+      "bytes": 2360
+    },
+    {
+      "name": "/src/core/edu-en/edu-tlcp-tls-derive.en.js",
+      "bytes": 22628
+    },
+    {
+      "name": "/src/core/edu-en/edu-token-signing.en.js",
+      "bytes": 9265
+    },
+    {
+      "name": "/src/core/edu-en/edu-unified-misc.en.js",
+      "bytes": 11892
+    },
+    {
+      "name": "/src/core/edu-en/edu-xmss-lms.en.js",
+      "bytes": 8299
+    },
+    {
+      "name": "/src/core/edu-en/edu-xwing-family.en.js",
+      "bytes": 6561
+    },
+    {
+      "name": "/src/core/edu-en/edu-zk-ext.en.js",
+      "bytes": 20266
+    },
+    {
+      "name": "/src/core/edu-en/edu-zuc-aead.en.js",
+      "bytes": 4517
+    },
+    {
+      "name": "/src/core/edu-en/edu-zuc256.en.js",
+      "bytes": 13381
+    },
+    {
+      "name": "/src/core/edu-en/eduImages.en.js",
+      "bytes": 43324
+    },
+    {
+      "name": "/src/core/eduContent.en.js",
+      "bytes": 25145
+    }
+  ]
+},
+{
+  "id": "ocr",
+  "bytes": 12642124,
+  "entries": [
+    {
+      "name": "/public/vendor/ocr/tesseract.esm.min.js",
+      "bytes": 63220
+    },
+    {
+      "name": "/public/vendor/ocr/worker.min.js",
+      "bytes": 111307
+    },
+    {
+      "name": "/public/vendor/ocr/tesseract-core-lstm.wasm.js",
+      "bytes": 3896484
+    },
+    {
+      "name": "/public/vendor/ocr/tesseract-core-simd-lstm.wasm.js",
+      "bytes": 3899472
+    },
+    {
+      "name": "/public/vendor/ocr/lang-data/eng.traineddata",
+      "bytes": 2952873
+    },
+    {
+      "name": "/public/vendor/ocr/lang-data/chi_sim.traineddata",
+      "bytes": 1718768
+    }
+  ]
+}
 ];
 
 const PACK_BY_ID = new Map(PACKS.map((p) => [p.id, p]));

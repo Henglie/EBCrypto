@@ -29,7 +29,7 @@ export default {
       "**extract mode** (default): fill `pattern`, then pick what to take with `group` — `0` whole match (default), `1..n` the n-th capture group, `all` joins every group of one match with tabs; " +
       "`dedupe` removes duplicates keeping first-occurrence order, `firstOnly` keeps just the first, `sep` sets the joiner (accepts `\\n` `\\t` literal escapes).\n\n" +
       "**replace mode**: fill `pattern` and `replacement`; in the template `$1..$9` are capture groups, `$&` is the whole match, `$$` is a literal `$`. " +
-      "A group index beyond the actual group count, or a `$` followed by anything unrecognised (`$0`, <code class=\"edu-code\">&#36;&#96;</code>, a trailing lone `$`) is **kept verbatim**, never silently swallowed into an empty string.\n\n" +
+      "A group index beyond the actual group count, or a `$` followed by anything unrecognised (`$0`, `` $` ``, a trailing lone `$`) is **kept verbatim**, never silently swallowed into an empty string.\n\n" +
       "**Typical uses**: pull flags (`flag\\{[^}]+\\}`), 32-hex hashes (`[0-9a-f]{32}`), IPs (`(\\d{1,3}\\.){3}\\d{1,3}`), split `key=value` fields, rewrite `2026-10-26` into `26/10/2026`.\n\n" +
       "**Bounds**: pattern ≤ 256 chars, input ≤ 100000 chars, at most 5000 matches/replacements. Empty pattern, invalid regex and **zero matches always raise explicitly** — " +
       "deliberately: in a recipe chain, \"no match so pass the text through\" hides an upstream error, so we stop and tell you nothing matched.",
@@ -50,7 +50,7 @@ export default {
       "To take only the first hit, do not just drop the `g` flag — that leaves semantics tied to lastIndex. This op's `firstOnly` is an explicit parameter with predictable behaviour.",
       "When you see \"nested quantifier rejected\", check which kind: inner `*`/`+` is genuinely dangerous (split the extraction into steps); inner `{2}` is allowed; if the rejected pattern is `(abc|abd)+`, that is the conservative first-character rule biting — expand it to `abc|abd` instead.",
       "Zero-match errors are not bugs: silently passing text through in a chain would mask an upstream decoding error; raising tells you exactly which step failed to match.",
-      "Write `$$` for a literal `$` in the template; `$0`, <code class=\"edu-code\">&#36;&#96;</code>, `$'` are not supported here (kept verbatim), so do not expect JS `String.replace` semantics for them.",
+      "Write `$$` for a literal `$` in the template; `$0`, `` $` ``, `$'` are not supported here (kept verbatim), so do not expect JS `String.replace` semantics for them.",
       "Regex runs entirely on your machine; nothing is uploaded, and there is no eval or dynamic code.",
     ],
     aka: [

@@ -5,9 +5,9 @@ const sig = { r1: "7a50ef8fcace56ee4a737aa160915c4d19df461dddbcb8096e5c4ec6a51bb
 const samples = "|bd59335a26cd7f44a26b6722d27f00c6|41a5e0e86fc0211a93147052abb92ffa\n|bc58325b27cc7e45a36a6623d37e01c7|60981ad27d555fe21e877262a1bd2a44\n|bf5b315824cf7d46a0696520d07d02c4|03de149c4aeadceb88327432bfb12486";
 export default {
   sm2KnownPlaintext: {
-    what: "SM2 加密错误复用临时随机数 k 时的已知明文恢复。必须是同一接收方公钥，不能凭一组明密文破解正常 SM2。",
-    principle: "GB/T 32918.4 加密满足 C1=[k]G，C2=M XOR KDF(x2||y2)。同一公钥和 k 生成同一密钥流，故 M2=C2_2 XOR C2_1 XOR M1。相同 C1 只能核对临时点，不能核对接收方公钥，也不能据此验证 C3。",
-    usage: "选择完整密文或仅C2。主输入填目标密文，参数填已知密文与明文/片段，支持UTF-8/hex、字节偏移（默认0）。完整档检查两条C1，顺序各自选C1C3C2/C1C2C3，C1选65B带04或64B无前缀。仅C2档跳过C1检查，必须已有相同公钥/随机数的题设依据。只恢复覆盖字节并提供下载，每条输入上限1 MiB。",
+    what: "SM2 加密错误复用临时随机数 $k$ 时的已知明文恢复：需满足同一接收方公钥与相同临时点 $C_1$，不能仅凭一组明密文破解正常 SM2。",
+    principle: "GB/T 32918.4 公钥加密满足 $C_1 = [k]G$ 与 $C_2 = M \\oplus S$，其中密钥流 $S = \\mathrm{KDF}(x_2 \\parallel y_2)$ 由共享点 $(x_2, y_2) = [k]P$ 派生。当两条密文使用同一接收方公钥 $P$ 与同一随机数 $k$ 时，密钥流 $S$ 完全相同，从而两次异或抵消密钥流：\n\n1. 先由已知明密文还原覆盖区间的密钥流 $S = C_{2,1} \\oplus M_1$。\n2. 再与目标密文的 $C_{2,2}$ 异或得到 $M_2 = C_{2,2} \\oplus C_{2,1} \\oplus M_1$。\n\n相同的 $C_1$ 仅能核对临时随机数点，无法单独证明两条密文使用了同一接收方公钥，也不能验证认证摘要 $C_3$。",
+    usage: "在平级双密文槽中分别填入两段密文 hex：\n\n- **`ct1`（目标密文槽）**：待恢复明文对应的完整 SM2 密文或裸 `C2` hex。\n- **`ct2`（已知密文槽）**：与已知明文对应的 SM2 密文 hex（兼容旧参数 `knownCipher`）。\n- **核心参数**：`cipherFormat` 选择 `full`（完整密文，核对两条 `C1` 一致）或 `c2`（仅 `C2`，跳过 `C1` 检查，须由题面确认同公钥/同 $k$）；在 `known` 填入已知明文或片段，配合 `knownEncoding`（`text`/`hex`）与起始字节 `offset`（默认 `0`）。\n- **编码选项**：`order1`/`order2` 分别设置已知/目标密文的 `c1c3c2` 或 `c1c2c3` 顺序；`c1Encoding` 选 `04`（65 B 带 `04` 前缀）或 `xy`（64 B 无前缀）。\n\n工具仅恢复已知明文覆盖的字节区间并提供二进制下载，每条输入上限 `1 MiB`。",
     examples: [{ in: c2, param: `knownCipher=${c1}; known=known plaintext!; offset=0; 其余默认`, out: "UTF-8: flag{sm2_reuse!}", desc: "独立 gmssl 确定性测试，d=k=1 仅用于演示", run: {dir: "run", params: {knownCipher: c1, known: "known plaintext!", offset: 0}, match: "contains"} },
       { in: "d87dc23dee4a1dc8d1df41f6c9083a28b2eeecbfe284b39c35fb102e243e473c819dc0e98b33", param: "cipherFormat=c2; knownCipher=e974cf39fa4541dd928300e690552e02e1bfe8b4a3aaeac939b2767f24605605d79094ffad371c637fc4912f1fd06a1a8e2fccdf1ee9b4ab9f2ac0cdc199; known=Welcome to the Hefei High-Tech Zone Cybersecurity Competition.", out: "UTF-8: flag{b9573ad184b67abaf02dd24c61c9c16e}", desc: "用户提供真题题面；62B已知明文恢复38B目标。未给C3，不声称认证通过", run: {dir: "run", params: {cipherFormat: "c2", knownCipher: "e974cf39fa4541dd928300e690552e02e1bfe8b4a3aaeac939b2767f24605605d79094ffad371c637fc4912f1fd06a1a8e2fccdf1ee9b4ab9f2ac0cdc199", known: "Welcome to the Hefei High-Tech Zone Cybersecurity Competition."}, match: "contains"} }],
     formulas: [
@@ -19,9 +19,9 @@ export default {
     aka: ["SM2 已知明文攻击", "SM2 known plaintext", "SM2 KPA", "SM2 随机数复用", "SM2 encryption nonce reuse", "SM2 C1 重复", "SM2 密钥流复用", "SM2 C2 XOR", "国密已知明文恢复", "SM2 明文片段恢复", "SM2 repeated ephemeral key"],
   },
   sm2NonceRecover: {
-    what: "SM2 签名的临时随机数泄露、复用、已知仿射关联时，恢复签名私钥。",
-    principle: "GB/T 32918.2 签名满足 $s(1+d) \\equiv k - rd \\pmod n$（模运算下以乘法逆元求解，不用普通除法）。已知 $k$：$d = (k-s)(r+s)^{-1} \\bmod n$；复用 $k$：$d = (s_2-s_1)(r_1+s_1-r_2-s_2)^{-1} \\bmod n$。若 $k_2 = a k_1 + b$，则 $d = (s_2 - a s_1 - b)(a(r_1+s_1) - r_2 - s_2)^{-1} \\bmod n$。恢复后逐条检查 $r = (e + x([k]G)) \\bmod n$ 与签名方程，可选 publicKey 再比对。",
-    usage: "选攻击条件后，在右侧参数框逐项填 hex：known 填 r1/s1/e1 和泄露的 k；reuse 再填 r2/s2/e2；related 另填 a/b；cross 填 d1 与两用户签名（e 可留空改用原文）。主输入留空即可；旧版整份 JSON 放主输入仍兼容。e 必须是完整 e=SM3(ZA||M)。输出 d/k/公钥；模逆不存在（标量与 n 不互素）或校验失败明确拒绝。",
+    what: "SM2 签名的临时随机数 $k$ 泄露、复用、存在仿射关联或跨用户共用时，按签名方程代数恢复签名私钥 $d$。",
+    principle: "GB/T 32918.2 签名满足 $s(1+d) \\equiv k - rd \\pmod n$（在模 $n$ 下以乘法逆元求解，不用普通除法）：\n\n- **泄露 $k$（`known`）**：$d = (k - s)(r + s)^{-1} \\bmod n$。\n- **同用户复用 $k$（`reuse`）**：两式相减消去 $k$，得 $d = (s_2 - s_1)(r_1 + s_1 - r_2 - s_2)^{-1} \\bmod n$。\n- **仿射关联（`related`）**：若 $k_2 = a k_1 + b$，则 $d = (s_2 - a s_1 - b)\\bigl(a(r_1 + s_1) - r_2 - s_2\\bigr)^{-1} \\bmod n$。\n- **跨用户共用 $k$（`cross`）**：凭已知一方私钥 $d_1$ 先还原 $k = \\bigl(s_1(1 + d_1) + r_1 d_1\\bigr) \\bmod n$，再反解另一方私钥 $d_2$。\n\n恢复后逐条校验 $r = (e + x([k]G)) \\bmod n$ 与签名方程，并支持传入 `publicKey` 交叉比对。",
+    usage: "本算子采用免主输入框（`io: \"none\"`）设计，直接在参数面板按 `mode` 逐项填写 hex 整数（可带 `0x`）：\n\n- **`known`**：填 `r1`、`s1`、`e1` 与泄露的 `k`。\n- **`reuse`**：在两组签名中填 `r1`/`s1`/`e1` 与 `r2`/`s2`/`e2`。\n- **`related`**：除两组签名外另填线性系数 `a`、`b`（满足 $k_2 = a k_1 + b$）。\n- **`cross`**：填已知方私钥 `d1` 及双方签名（`e` 可留空改为自动结合消息计算）。\n\n摘要 $e$ 须为完整 $e = \\mathrm{SM3}(Z_A \\parallel M)$；程序化调用仍兼容旧版 JSON 输入。若模逆不存在或方程校验失败会明确拒绝。",
     examples: [{ in: "", param: "mode=known；r1/s1/e1 见下，k=1（主输入留空）", out: "d = 0000000000000000000000000000000000000000000000000000000000000001", desc: "gmssl 对 known plaintext! 的签名，默认 ID=1234567812345678，演示 k=1", run: {dir: "run", params: {mode: "known", r1: sig.r1, s1: sig.s1, e1: sig.e1, k: sig.k}, match: "contains"} }],
     formulas: [
       { tex: "s(1+d) \\equiv k - rd \\pmod n", caption: "SM2 签名方程（GB/T 32918.2，draft-shen §5.2.1）" },
@@ -34,9 +34,9 @@ export default {
     aka: ["SM2 签名随机数攻击", "SM2 nonce reuse", "SM2 k 泄露", "SM2 private key recovery", "SM2 重复签名随机数", "SM2 related nonce", "SM2 关联随机数", "SM2 affine nonce", "国密签名私钥恢复", "SM2 leaked k", "SM2 signing key extraction"],
   },
   sm2LeakedK: {
-    what: "SM2 加密临时随机数 k 泄露后，凭公开接收方公钥恢复明文，并校验 C3。",
-    principle: "计算 [k]P 得到 KDF 输入，再用 C2 XOR KDF 解密；先核对 [k]G=C1，再核对 SM3(x2||M||y2)=C3。此路径与仅凭已知明文恢复不同，能够核验完整密文的认证摘要。",
-    usage: "主输入完整密文 hex；填泄露 k（hex）、接收方公钥（04||x||y 或 x||y）、密文顺序和 C1 编码。默认 C1C3C2/带 04。输出完整字节、UTF-8（有效时）与二进制下载。",
+    what: "SM2 加密临时随机数 $k$ 泄露后，凭公开接收方公钥 $P$ 直接恢复明文并完整校验认证摘要 $C_3$。",
+    principle: "无需接收方长期私钥，按以下三步直接解密并认证：\n\n1. 验证临时点 $[k]G \\stackrel{?}{=} C_1$，确保泄露的 $k$ 与密文匹配。\n2. 计算共享点 $(x_2, y_2) = [k]P$，派生密钥流 $S = \\mathrm{KDF}(x_2 \\parallel y_2)$ 并以 $M = C_2 \\oplus S$ 解出明文。\n3. 重新计算并核验 $\\mathrm{SM3}(x_2 \\parallel M \\parallel y_2) \\stackrel{?}{=} C_3$。\n\n与仅凭已知明文异或恢复不同，此路径可完整核验密文的认证摘要。",
+    usage: "在输入框中填入完整 SM2 密文 hex，并在参数栏配置：\n\n- **`k`**：泄露的临时随机数 hex（敏感参数）。\n- **`publicKey`**：接收方公钥 hex（`04||x||y` 65 B 或 `x||y` 64 B）。\n- **`order`** / **`c1Encoding`**：密文顺序（默认 `c1c3c2`）与 `C1` 编码（默认 `04` 前缀）。\n\n校验通过后输出完整字节、`UTF-8` 文本（有效时）与二进制下载文件。",
     examples: [{ in: c2, param: `k=1; publicKey=${pub}; 其余默认`, out: "UTF-8: flag{sm2_reuse!}", desc: "d=k=1 的确定性演示密文，C1/C3 均核验", run: {dir: "run", params: {k: "1", publicKey: pub}, match: "contains"} }],
     formulas: [
       { tex: "C_1 \\stackrel{?}{=} [k]G", caption: "先用给定 k 核对临时点等于 C1，不符则 k 或密文有误" },
@@ -103,9 +103,9 @@ export default {
   },
 
   sm4CtrReuse: {
-    what: "SM4-CTR/OFB 在同一 key、同一初始 IV 和相同流位置复用密钥流时，已知明文解另一侧。",
-    principle: "流式模式 C=P XOR S；S=C1 XOR P1，可解 P2=C2 XOR S。不需密钥，但成立条件必须由外部确认。",
-    usage: "主输入目标 raw 密文 hex，不含 IV/tag。填已知密文 hex、已知明文片段 hex、字节偏移（默认 0）。输出覆盖字节和 partial，最多 1 MiB。",
+    what: "SM4-CTR / SM4-OFB 在同一密钥 $k$、同一初始 `IV`/计数器与相同流位置复用密钥流时，凭一侧已知明文恢复另一侧对应明文。",
+    principle: "CTR 与 OFB 均以分组密码生成与明文等长的密钥流 $S$ 并执行逐字节异或 $C = P \\oplus S$：\n\n1. 已知明密文对 $(P_1, C_1)$ 直接揭示对应位置的密钥流 $S = C_1 \\oplus P_1$。\n2. 将 $S$ 与目标密文 $C_2$ 异或即得 $P_2 = C_2 \\oplus S = C_2 \\oplus C_1 \\oplus P_1$。\n\n该过程不需要 SM4 密钥，但「同密钥、同初始计数器/IV 与流起点对齐」的前提必须由外部条件确认。",
+    usage: "在平级双密文槽中输入不含 `IV`/认证标签的裸密文 hex：\n\n- **`ct1`（目标密文槽）**：待恢复明文对应的目标密文 raw hex。\n- **`ct2`（已知密文槽）**：与已知明文对应的密文 raw hex（兼容旧参数 `cipher1`）。\n- **`known`** / **`offset`**：填入已知明文片段 hex 及其起始字节偏移（默认 `0`）。\n\n输出覆盖字节、`partial` 标记与二进制下载，单条输入上限 `1 MiB`。",
     examples: [{ in: "01000302", param: "cipher1=00010203; known=61626364; offset=0", out: "Hex: 60636265", desc: "相同密钥流条件下的 XOR 构造示例", run: {dir: "run", params: {cipher1: "00010203", known: "61626364", offset: 0}, match: "contains"} }],
     formulas: [
       { tex: "C = P \\oplus S", caption: "流模式：密文等于明文异或密钥流 S（NIST SP 800-38A）" },
@@ -116,9 +116,9 @@ export default {
     aka: ["SM4 CTR 重用", "SM4 OFB 重用", "SM4 nonce reuse", "SM4 keystream reuse", "SM4 已知明文攻击", "SM4 counter reuse", "SM4 IV 重复", "SM4 密钥流恢复", "国密流模式复用", "SM4 two-time pad"],
   },
   zucNonceReuse: {
-    what: "ZUC 重用同一 key+IV 的两条密文，利用一侧已知明文恢复另一侧对应片段。",
-    principle: "ZUC 是 XOR 密钥流加密，密钥流复用满足 P2=C2 XOR C1 XOR P1。不会恢复 ZUC 密钥或逆向 LFSR 内部状态。",
-    usage: "主输入目标 raw 密文 hex；参数填已知密文/已知明文 hex、偏移（默认 0）。输入必须同流起点且不含 MAC。仅恢复已知覆盖范围。",
+    what: "ZUC（祖冲之）流密码重用同一 `key + IV` 与流起点的两条密文时，利用一侧已知明文恢复另一侧对应片段。",
+    principle: "ZUC（GB/T 33133.1）按密钥与初始向量生成 32 位密钥流字 $Z_i = \\mathrm{ZUC}(k, \\mathrm{IV})_i$ 并与明文逐比特异或。一旦两组通信复用同一 `(k, IV)`，密钥流完全重合，满足 $P_2 = C_2 \\oplus C_1 \\oplus P_1$。此攻击属于密钥流复用误用分析，不会恢复 ZUC 密钥或逆向 LFSR 内部状态。",
+    usage: "在平级双密文槽中输入不含 MAC 的裸密文 hex（须对齐相同流起点）：\n\n- **`ct1`（目标密文槽）**：待恢复明文对应的目标密文 raw hex。\n- **`ct2`（已知密文槽）**：与已知明文对应的密文 raw hex（兼容旧参数 `cipher1`）。\n- **`known`** / **`offset`**：填入已知明文片段 hex 及起始字节偏移（默认 `0`）。\n\n仅恢复已知明文覆盖的字节区间并提供二进制下载。",
     examples: [{ in: "01000302", param: "cipher1=00010203; known=61626364", out: "Hex: 60636265", desc: "密钥流复用的 XOR 构造示例", run: {dir: "run", params: {cipher1: "00010203", known: "61626364"}, match: "contains"} }],
     formulas: [
       { tex: "Z_i = \\mathrm{ZUC}(k, IV)_i", caption: "ZUC 按 key+IV 生成密钥流字（GB/T 33133.1）" },
@@ -181,9 +181,9 @@ export default {
   },
 
   sm4EcbCodebook: {
-    what: "同一 SM4-ECB 密钥下，把已知完整明密文块建成码本，恢复目标密文中的已知块。",
-    principle: "ECB 每个 16B 块独立加密，同一 key 下相同明文块生成相同密文块。码本反查只恢复已知块，未匹配标 UNKNOWN，冲突明密文对拒绝。",
-    usage: "主输入非空整块密文 hex。参数每行 16B plaintextHex|ciphertextHex，最多 4096 行。输出逐块 hex/UNKNOWN；全恢复才提供二进制下载，保留原始填充。",
+    what: "同一 SM4-ECB 密钥下，将已知完整 16 字节明密文块构建码本字典，反查并恢复目标密文中的已知分组。",
+    principle: "ECB 模式对每个 16 字节分组独立执行确定性加密 $C_i = E_k(P_i)$，不含随机化 IV 或链接状态。因此同一密钥下相同的明文分组必然产生相同的密文分组；建立已知映射表 $\\mathrm{codebook}[C] = P$ 后即可反查 $P_i = \\mathrm{codebook}^{-1}(C_i)$。未命中分组标为 `UNKNOWN`，若输入存在相互冲突的明密文对则明确拒绝。",
+    usage: "在输入框中填入非空、按 16 字节对齐（32 个 hex 字符的整数倍）的目标密文 hex，并在 `pairs` 参数中逐行填入已知明密文对（最多 `4096` 行）：\n\n```text\nplaintextHex|ciphertextHex\n0123456789abcdeffedcba9876543210|681edf34d206965e86b3e94f536e4246\n```\n\n输出逐块明文 hex 或 `UNKNOWN`；仅当全部块均命中时才提供保留原始填充的二进制下载。",
     examples: [{ in: "681edf34d206965e86b3e94f536e4246", param: "pairs=0123456789abcdeffedcba9876543210|681edf34d206965e86b3e94f536e4246", out: "0: 0123456789abcdeffedcba9876543210", desc: "GB/T 32907 官方块向量", run: {dir: "run", params: {pairs: "0123456789abcdeffedcba9876543210|681edf34d206965e86b3e94f536e4246"}, match: "contains"} }],
     formulas: [
       { tex: "C_i = E_k(P_i)", caption: "ECB 每 16B 块独立加密，同 key 下相同明文块必得相同密文块" },
@@ -193,9 +193,9 @@ export default {
     aka: ["SM4 ECB 码本攻击", "SM4 ECB codebook", "SM4 已知分组恢复", "SM4 block dictionary", "SM4 ECB 已知明文", "SM4 重复块识别", "国密码本攻击", "SM4 plaintext block lookup", "SM4 deterministic block leak", "SM4 ECB pattern leak"],
   },
   sm4GcmForgery: {
-    what: "SM4-GCM 同 key+nonce 重用时，恢复 GHASH 子密钥 H 与掩码，构造合法认证 tag。",
-    principle: "GCM tag=E_K(J0) XOR GHASH_H(A,C)，与块密码是 AES 还是 SM4 无关。两条样本相减消去掩码，在 GF(2^128) 求根得到 H 候选，再用所有样本筛选；多个候选分别输出，不冒称唯一。",
-    usage: "主输入每行 aadHex|ctHex|tagHex（aad 可空），或填 samples 参数。至少两条、推荐三条；仅 16B tag，最多 32 条/64 KiB。填 newAad/newCt 才伪造；每条最多 256 次多项式。",
+    what: "SM4-GCM 在同一 `key + nonce` 重用时（Forbidden Attack），在 $\\mathrm{GF}(2^{128})$ 上恢复 GHASH 子密钥 $H$ 与掩码并伪造合法认证标签。",
+    principle: "GCM 认证标签满足 $T = E_k(J_0) \\oplus \\mathrm{GHASH}_H(A, C)$，该代数结构与底层分组密码是 AES 还是 SM4 无关：\n\n1. 取两条同 `(key, nonce)` 样本异或消去相同掩码 $E_k(J_0)$，得 $T_1 \\oplus T_2 = \\mathrm{GHASH}_H(A_1, C_1) \\oplus \\mathrm{GHASH}_H(A_2, C_2)$。\n2. 将该式改写为 $\\mathrm{GF}(2^{128})$ 上关于 $H$ 的一元多项式方程并求根，得到所有候选 $H$。\n3. 用全部样本交叉筛选候选并还原掩码 $E_k(J_0)$；若存在多个候选会分别列出，绝不冒称唯一。",
+    usage: "在输入框或 `samples` 参数中逐行提供同一 `key + nonce` 下的样本（至少 `2` 条、推荐 `3` 条以消除多根；最多 `32` 条 / `64 KiB`，单条多项式最高 `256` 次，仅支持完整 `16 B` tag）：\n\n```text\naadHex|ctHex|tagHex\n|bd59335a26cd7f44a26b6722d27f00c6|41a5e0e86fc0211a93147052abb92ffa\n```\n\n其中 `aadHex` 可留空；填入目标 `newAad`（可选）与 `newCt` hex 后，工具将按筛选后的每个候选 $H$ 输出对应伪造标签。",
     examples: [{ in: samples, param: "newCt=db35523d5dab1036c50e037da11234e7ee; newAad=空; samples=空", out: "伪造 tag（候选 H1）= 5ba2ff5ecca5a2b463e2914d481b4cda", desc: "OpenSSL SM4-GCM 同 key/nonce 独立生成与验签", run: {dir: "run", params: {samples: "|bd59335a26cd7f44a26b6722d27f00c6|41a5e0e86fc0211a93147052abb92ffa\n|bc58325b27cc7e45a36a6623d37e01c7|60981ad27d555fe21e877262a1bd2a44\n|bf5b315824cf7d46a0696520d07d02c4|03de149c4aeadceb88327432bfb12486", newCt: "db35523d5dab1036c50e037da11234e7ee"}, match: "contains"} }],
     formulas: [
       { tex: "T = E_k(J_0) \\oplus \\mathrm{GHASH}_H(A,C)", caption: "GCM 认证 tag 由掩码 E_k(J0) 与 GHASH 异或得到，与块密码种类无关" },

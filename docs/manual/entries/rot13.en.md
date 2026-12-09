@@ -1,6 +1,6 @@
 # ROT13
 
-> UI path: **Fun / classical encodings** → `ROT13`. Family: ROT shifts.
+> UI path: **Fancy / CTF** → `ROT13`. Family: ROT shifts.
 
 ## L1 Quick reference
 

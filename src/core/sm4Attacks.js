@@ -121,10 +121,47 @@ register({
   actionVerbs: {"run":"recover"},
   tags: ["domain:cryptography","data:bytes"],
   cat: "crypto", name: "SM4-ECB 已知明文码本攻击",
-  desc: "同一密钥下，完整 16B 明密文块组成码本，恢复目标密文中的已知块。未匹配块保留未知，不推测密钥或未知字节。主输入目标密文 hex。", io: "text", autoRun: false,
-  params: [{ key: "pairs", label: "每行 16B plaintextHex|ciphertextHex（同一 key）", type: "textarea", default: "", rows: 5 }],
+  desc: "同一密钥下，完整 16B 明密文块组成码本，恢复目标密文中的已知块。未匹配块保留未知，不推测密钥或未知字节。分别填入目标密文 hex 与明密文码本对。", io: "text", autoRun: false,
+  fieldsMode: "slots",
+  fields: [
+    namedOperand("ciphertext", "目标密文（16B 整块 hex）", { placeholder: "待恢复明文的目标 SM4-ECB 密文 hex（16B 整块）", rows: 3 }),
+    namedOperand("pairs", "已知明密文块码本（每行 plaintextHex|ciphertextHex）", { mirrorParam: "pairs", placeholder: "0123456789abcdeffedcba9876543210|681edf34d206965e86b3e94f536e4246", rows: 5 }),
+  ],
+  inputToFields: (text, params = {}) => ({
+    ciphertext: String(text ?? ""),
+    pairs: params && params.pairs != null ? String(params.pairs) : "",
+  }),
+  params: [{ key: "pairs", uiHidden: true, label: "每行 16B plaintextHex|ciphertextHex（同一 key）", type: "textarea", default: "", rows: 5 }],
   run(text, params = {}) {
-    const r = sm4EcbRecover(text, params.pairs), lines = r.blocks.map((v, i) => `${i}: ${v ?? "UNKNOWN"}`);
+    const fields = params && Object.prototype.hasOwnProperty.call(params, "fields") && params.fields != null ? params.fields : null;
+    let targetCipher = text;
+    let pairsText = params.pairs;
+    if (fields) {
+      if (typeof fields !== "object" || Array.isArray(fields)) throw inputError("INPUT_FIELD_ADAPTER", "Named fields must be a plain object");
+      for (const k of Object.keys(fields)) {
+        if (k !== "ciphertext" && k !== "pairs") throw inputError("INPUT_FIELD_UNKNOWN", `Unknown structured field: ${k}`);
+      }
+      if (String(text ?? "") !== "") {
+        throw inputError("INPUT_CONFLICT", "Field ciphertext and the primary input cannot both be supplied");
+      }
+      if (!Object.prototype.hasOwnProperty.call(fields, "ciphertext")) throw inputError("INPUT_FIELD_MISSING", "Missing own field ciphertext");
+      if (!Object.prototype.hasOwnProperty.call(fields, "pairs")) throw inputError("INPUT_FIELD_MISSING", "Missing own field pairs");
+      targetCipher = slotHexOrText(fields.ciphertext, "ciphertext");
+      const rawPairs = fields.pairs;
+      if (typeof rawPairs === "string") pairsText = rawPairs;
+      else if (rawPairs && rawPairs.kind === "text") pairsText = String(rawPairs.value ?? "");
+      else if (rawPairs && rawPairs.kind === "bytes") {
+        const dec = decodeUtf8Lossless(rawPairs.value instanceof Uint8Array ? rawPairs.value : new Uint8Array(rawPairs.value));
+        if (!dec.ok) throw inputError("INPUT_FIELD_ENCODING", "Field pairs is not valid UTF-8");
+        pairsText = dec.text;
+      } else {
+        throw inputError("INPUT_FIELD_ADAPTER", "Field pairs must contain text or UTF-8 bytes");
+      }
+      if (params.pairs != null && String(params.pairs) !== "" && String(params.pairs) !== pairsText) {
+        throw inputError("INPUT_CONFLICT", "Field pairs conflicts with parameter pairs");
+      }
+    }
+    const r = sm4EcbRecover(targetCipher, pairsText), lines = r.blocks.map((v, i) => `${i}: ${v ?? "UNKNOWN"}`);
     const report = `complete=${r.complete}\n${lines.join("\n")}\n前提：同一 SM4-ECB key / same key required; padding is retained.`;
     return r.complete ? product(hexToBytes(r.blocks.join("")), report, "sm4-ecb-recovered.bin") : report;
   },
@@ -138,11 +175,17 @@ register({
   actionVerbs: {"run":"attack"},
   tags: ["domain:cryptography","data:bytes"],
   cat: "crypto", name: "SM4-GCM nonce 重用认证伪造",
-  desc: "同一 key+nonce 的至少两条 SM4-GCM 样本 aadHex|ctHex|tagHex，恢复 GHASH H 与认证掩码并伪造 tag；完整 16B tag，推荐第三条样本筛候选。不恢复 SM4 key。", io: "text", autoRun: false,
+  desc: "同一 key+nonce 的至少两条 SM4-GCM 样本（主输入框每行 aadHex|ctHex|tagHex），恢复 GHASH H 与认证掩码并伪造 tag；完整 16B tag，推荐第三条样本筛候选。不恢复 SM4 key。", io: "text", autoRun: false,
   params: gcm.params.filter(d => d.key !== "mode" && d.key !== "known").map(d => ({ ...d })),
   run(text, params = {}) {
-    if (String(params.samples || text).length > 65536 || String(params.samples || text).split(/\n/).length > 32) throw new Error("最多 32 条样本 / 最大 64 KiB / sample budget exceeded");
-    const out = gcm.run(text, { ...params, mode: "forbidden" });
+    const primarySamples = String(text ?? "").trim();
+    const paramSamples = String(params.samples ?? "").trim();
+    if (primarySamples && paramSamples && primarySamples !== paramSamples) {
+      throw inputError("INPUT_CONFLICT", "Primary input and legacy samples parameter cannot both be supplied with different values");
+    }
+    const rawSamples = primarySamples || paramSamples;
+    if (rawSamples.length > 65536 || rawSamples.split(/\n/).length > 32) throw new Error("最多 32 条样本 / 最大 64 KiB / sample budget exceeded");
+    const out = gcm.run(rawSamples, { ...params, samples: "", mode: "forbidden" });
     return { ...out, text: out.text.replace(/AES-GCM/g, "SM4-GCM").replace(/AES 本体/g, "SM4 本体") };
   },
 });

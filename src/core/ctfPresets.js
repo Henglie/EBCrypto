@@ -98,6 +98,7 @@ export const CTF_HOT_META = {
   jwtSign:           { rank: 2, note: "JWT 签发（HS/RS/ES 系列）" },
   aesCmac:           { rank: 2, note: "AES-CMAC / SM4-CMAC / KMAC 消息认证码" },
   ascon:             { rank: 2, note: "Ascon 轻量级 AEAD（NIST SP 800-232）" },
+  pemDer:            { rank: 2, note: "PEM ↔ DER 双向封装与提取（兼容 pemToHex / hexToPem）" },
   pemToHex:          { rank: 2, note: "PEM 密钥解析为 DER/hex，配 hexToPem 回写" },
   bigCalc:           { rank: 2, note: "大整数计算器（modpow/modinv/分解），RSA/ElGamal 手工验算常备" },
 

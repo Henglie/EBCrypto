@@ -3575,13 +3575,14 @@ export const COVERAGE_COUNTS = COVERAGE.reduce((acc, e) => {
     },
     "d1-prime-mult": {
       "metadataVersion": 1,
-      "actionKind": "codec",
+      "actionKind": "cipher",
       "actionVerbs": {
-        "encode": "encode",
-        "decode": "decode"
+        "encode": "encrypt",
+        "decode": "decrypt"
       },
       "tags": [
-        "domain:encoding",
+        "domain:cryptography",
+        "purpose:confidentiality",
         "data:text"
       ]
     },
@@ -3640,8 +3641,8 @@ export const COVERAGE_COUNTS = COVERAGE.reduce((acc, e) => {
       "metadataVersion": 1,
       "actionKind": "analyze",
       "actionVerbs": {
-        "encode": "analyze",
-        "decode": "analyze"
+        "encode": "extract",
+        "decode": "identify"
       },
       "tags": ["domain:linguistics","purpose:identification","data:text"]
     },
@@ -3904,13 +3905,14 @@ export const COVERAGE_COUNTS = COVERAGE.reduce((acc, e) => {
     },
     "d1-modulo": {
       "metadataVersion": 1,
-      "actionKind": "codec",
+      "actionKind": "cipher",
       "actionVerbs": {
-        "encode": "encode",
-        "decode": "decode"
+        "encode": "encrypt",
+        "decode": "decrypt"
       },
       "tags": [
-        "domain:encoding",
+        "domain:cryptography",
+        "purpose:confidentiality",
         "data:text"
       ]
     }

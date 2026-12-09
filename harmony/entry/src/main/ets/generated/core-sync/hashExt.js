@@ -16,8 +16,25 @@
  */
 import { register } from "./registry.js";
 
-const te = (v) => v instanceof Uint8Array ? v : new TextEncoder().encode(v); // 字节直通（rawBytes 契约，与 hash.js 世代一致）
-const toHex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+const TEXT_ENCODER = new TextEncoder();
+const HEX_LUT = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"));
+const te = (v) => v instanceof Uint8Array
+  ? v
+  : (ArrayBuffer.isView(v)
+    ? new Uint8Array(v.buffer, v.byteOffset, v.byteLength)
+    : TEXT_ENCODER.encode(String(v == null ? "" : v))); // 字节直通（rawBytes 契约）
+const toHex = (bytes) => {
+  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+  let out = "";
+  for (let i = 0; i < b.length; i++) out += HEX_LUT[b[i]];
+  return out;
+};
+function inputToBytes(text, p) {
+  if (p && p.rawBytes != null) {
+    return p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes);
+  }
+  return te(text);
+}
 
 // 32 位循环左移
 function rotl32(x, n) { return ((x << n) | (x >>> (32 - n))) >>> 0; }
@@ -127,7 +144,7 @@ function sm3(text) {
 }
 
 // ============================================================
-// RIPEMD-160（RFC 1320 附录 RIPEMD-160 spec）
+// RIPEMD-160（Dobbertin / Bosselaers / Preneel 1996；ISO/IEC 10118-3）
 // 160 位输出，双线并行 Feistel
 // ============================================================
 const RIPEMD160_RL = [
@@ -178,13 +195,11 @@ function ripemd160Bytes(bytes) {
   const msg = new Uint8Array(total);
   msg.set(bytes, 0);
   msg[origLen] = 0x80;
-  const bitLen = origLen * 8;
- // 小端长度
-  msg[total - 8] = bitLen & 0xff;
-  msg[total - 7] = (bitLen >>> 8) & 0xff;
-  msg[total - 6] = (bitLen >>> 16) & 0xff;
-  msg[total - 5] = (bitLen >>> 24) & 0xff;
-  msg[total - 4] = 0; msg[total - 3] = 0; msg[total - 2] = 0; msg[total - 1] = 0;
+  const bitLen = BigInt(origLen) * 8n;
+ // 完整 64 位小端长度（支持 ≥512 MiB 输入不丢失高 32 位）
+  const dv = new DataView(msg.buffer);
+  dv.setUint32(total - 8, Number(bitLen & 0xffffffffn), true);
+  dv.setUint32(total - 4, Number((bitLen >> 32n) & 0xffffffffn), true);
 
   let h0 = 0x67452301, h1 = 0xEFCDAB89, h2 = 0x98BADCFE, h3 = 0x10325476, h4 = 0xC3D2E1F0;
 
@@ -463,12 +478,30 @@ function blake2bCompress(h, block, t, last) {
   }
 }
 
+function assertBlakeHashLen(hashLen, max, label) {
+  if (typeof hashLen === "boolean" || hashLen === "" || hashLen === null) {
+    throw new Error(`${label} 输出长度需为 1-${max} 的整数（当前 ${JSON.stringify(hashLen)}）`);
+  }
+  if (typeof hashLen === "string") {
+    const s = hashLen.trim();
+    if (!/^[+-]?\d+$/.test(s)) {
+      throw new Error(`${label} 输出长度需为 1-${max} 的整数（当前 ${JSON.stringify(hashLen)}）`);
+    }
+    hashLen = Number(s);
+  }
+  const len = Number(hashLen);
+  if (!Number.isInteger(len) || len < 1 || len > max) {
+    throw new Error(`${label} 输出长度需为 1-${max} 的整数（当前 ${JSON.stringify(hashLen)}）`);
+  }
+  return len;
+}
+
 function blake2bBytes(bytes, hashLen = 64, key = new Uint8Array(0)) {
-  if (hashLen < 1 || hashLen > 64) throw new Error("BLAKE2b 输出长度需 1-64");
+  const outLen = assertBlakeHashLen(hashLen, 64, "BLAKE2b");
   if (key.length > 64) throw new Error("BLAKE2b 密钥需 ≤64 字节");
 
   const h = BLAKE2B_IV.slice();
-  h[0] ^= 0x01010000n ^ (BigInt(key.length) << 8n) ^ BigInt(hashLen);
+  h[0] ^= 0x01010000n ^ (BigInt(key.length) << 8n) ^ BigInt(outLen);
 
   let block = new Uint8Array(128);
   let t = 0n;
@@ -514,19 +547,20 @@ function blake2bBytes(bytes, hashLen = 64, key = new Uint8Array(0)) {
     blake2bCompress(h, block, t, true);
   }
 
-  const out = new Uint8Array(hashLen);
-  for (let i = 0; i < hashLen; i++) {
+  const out = new Uint8Array(outLen);
+  for (let i = 0; i < outLen; i++) {
     out[i] = Number((h[i >> 3] >> BigInt((i & 7) * 8)) & 0xFFn);
   }
   return out;
 }
 
-// 通用 key/输出编码解析（BLAKE2b/2s key toggleString 语义同 CyberChef）
+// 通用 key/输出编码解析（BLAKE2b/2s key 编码语义；严格校验编码与边界）
 function keyTextToBytes(text, enc) {
   const raw = String(text == null ? "" : text);
-  switch (String(enc || "UTF8").toLowerCase()) {
+  const mode = enc === undefined || enc === null ? "utf8" : String(enc).toLowerCase();
+  switch (mode) {
     case "hex": {
-      const h = raw.replace(/0x/gi, "").replace(/[\s,]/g, "");
+      const h = raw.trim().replace(/^0x/i, "").replace(/\s+/g, "");
       if (!h) return new Uint8Array(0);
       if (h.length % 2 || !/^[0-9a-fA-F]+$/.test(h)) throw new Error("key Hex 需偶数长度十六进制");
       const o = new Uint8Array(h.length / 2);
@@ -536,24 +570,36 @@ function keyTextToBytes(text, enc) {
     case "decimal": {
       const parts = raw.split(/[\s,]+/).filter(Boolean);
       return Uint8Array.from(parts.map((s) => {
+        if (!/^\d+$/.test(s)) throw new Error("key Decimal 字节须为 0-255 整数");
         const n = Number(s);
         if (!Number.isInteger(n) || n < 0 || n > 255) throw new Error("key Decimal 字节须为 0-255");
         return n;
       }));
     }
     case "base64": {
-      const bin = atob(raw.replace(/\s/g, ""));
+      const clean = raw.replace(/\s+/g, "");
+      if (!clean) return new Uint8Array(0);
+      const bin = atob(clean);
       return Uint8Array.from([...bin].map((c) => c.charCodeAt(0)));
     }
-    case "latin1":
-      return Uint8Array.from([...raw].map((c) => c.charCodeAt(0) & 0xff));
+    case "latin1": {
+      const o = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) {
+        const code = raw.charCodeAt(i);
+        if (code > 0xff) throw new Error(`key Latin1 包含超出 0xFF 的字符 U+${code.toString(16).toUpperCase().padStart(4, "0")}`);
+        o[i] = code;
+      }
+      return o;
+    }
     case "utf8":
-    default:
       return te(raw);
+    default:
+      throw new Error(`不支持的 key 编码: ${enc}（可用 UTF8/Hex/Decimal/Base64/Latin1）`);
   }
 }
 function hashOut(bytes, fmt) {
-  switch (String(fmt || "Hex").toLowerCase()) {
+  const mode = fmt === undefined || fmt === null ? "hex" : String(fmt).toLowerCase();
+  switch (mode) {
     case "base64": {
       let bin = "";
       for (const b of bytes) bin += String.fromCharCode(b);
@@ -565,8 +611,9 @@ function hashOut(bytes, fmt) {
       return s;
     }
     case "hex":
-    default:
       return toHex(bytes);
+    default:
+      throw new Error(`不支持的输出编码: ${fmt}（可用 Hex/Base64/Raw）`);
   }
 }
 
@@ -601,9 +648,17 @@ function blake2sCompress(h, block, t, last) {
   const v = new Array(16);
   for (let i = 0; i < 8; i++) v[i] = h[i];
   for (let i = 0; i < 8; i++) v[i + 8] = BLAKE2S_IV[i];
-  v[12] ^= (t & 0xFFFFFFFF) >>> 0; // 低 32 位计数器
- // v[13] ^= 0; // 高 32 位（t < 2^32 字节时恒为 0，省略）
-  if (last) v[14] ^= 0xFFFFFFFF;
+  let tLo, tHi;
+  if (typeof t === "bigint") {
+    tLo = Number(t & 0xffffffffn) >>> 0;
+    tHi = Number((t >> 32n) & 0xffffffffn) >>> 0;
+  } else {
+    tLo = t >>> 0;
+    tHi = Math.floor(t / 0x100000000) >>> 0;
+  }
+  v[12] = (v[12] ^ tLo) >>> 0; // 低 32 位计数器
+  v[13] = (v[13] ^ tHi) >>> 0; // 高 32 位计数器（RFC 7693 §3.2）
+  if (last) v[14] = (v[14] ^ 0xFFFFFFFF) >>> 0;
 
   const m = new Array(16);
   for (let i = 0; i < 16; i++) {
@@ -629,11 +684,11 @@ function blake2sCompress(h, block, t, last) {
 }
 
 function blake2sBytes(bytes, hashLen = 32, key = new Uint8Array(0)) {
-  if (hashLen < 1 || hashLen > 32) throw new Error("BLAKE2s 输出长度需 1-32");
+  const outLen = assertBlakeHashLen(hashLen, 32, "BLAKE2s");
   if (key.length > 32) throw new Error("BLAKE2s 密钥需 ≤32 字节");
 
   const h = BLAKE2S_IV.slice();
-  h[0] ^= 0x01010000 ^ (key.length << 8) ^ hashLen;
+  h[0] = (h[0] ^ 0x01010000 ^ (key.length << 8) ^ outLen) >>> 0;
 
  // key 块作为第一块输入
   const input = key.length > 0 ? (function () {
@@ -669,8 +724,8 @@ function blake2sBytes(bytes, hashLen = 32, key = new Uint8Array(0)) {
     blake2sCompress(h, block, t, true);
   }
 
-  const out = new Uint8Array(hashLen);
-  for (let i = 0; i < hashLen; i++) {
+  const out = new Uint8Array(outLen);
+  for (let i = 0; i < outLen; i++) {
     out[i] = (h[i >> 2] >>> ((i & 3) * 8)) & 0xff;
   }
   return out;
@@ -707,14 +762,21 @@ const hexU64be = (x) => {
 
 // ============================================================
 // Adler-32（RFC 1950）
-// 32 位校验和：s1=1 起步、s2=0；每字节 s1+=b、s2+=s1，均 mod 65521
+// 32 位校验和：s1=1 起步、s2=0；每字节 s1+=b、s2+=s1，按 NMAX=5552 分块延迟 mod 65521
 // 输出 = (s2 << 16) | s1
 // ============================================================
 function adler32(bytes) {
   let s1 = 1, s2 = 0;
-  for (const b of bytes) {
-    s1 = (s1 + b) % 65521;
-    s2 = (s2 + s1) % 65521;
+  let i = 0;
+  const len = bytes.length;
+  while (i < len) {
+    const end = i + 5552 < len ? i + 5552 : len;
+    for (; i < end; i++) {
+      s1 += bytes[i];
+      s2 += s1;
+    }
+    s1 %= 65521;
+    s2 %= 65521;
   }
   return ((s2 << 16) | s1) >>> 0;
 }
@@ -752,33 +814,66 @@ function crc8Maxim(bytes) {
 
 // ============================================================
 // CRC-64/ECMA-182（poly=0x42F0E1EBA9EA3693, init=0, refin=false
-// refout=false, xorout=0）BigInt MSB-first，XZ 用
+// refout=false, xorout=0）MSB-first 双 u32 256 项查表实现（严格 64 位无膨胀）
 // ============================================================
-function crc64Ecma(bytes) {
-  const poly = 0x42F0E1EBA9EA3693n;
-  const topbit = 0x8000000000000000n;
-  let crc = 0n;
-  for (const b of bytes) {
-    crc ^= BigInt(b) << 56n;
-    for (let i = 0; i < 8; i++) {
-      crc = (crc & topbit) ? ((crc << 1n) ^ poly) : (crc << 1n);
+const CRC64_ECMA_HI = new Uint32Array(256);
+const CRC64_ECMA_LO = new Uint32Array(256);
+(function initCrc64EcmaTable() {
+  const polyHi = 0x42F0E1EB;
+  const polyLo = 0xA9EA3693;
+  for (let i = 0; i < 256; i++) {
+    let hi = (i << 24) >>> 0;
+    let lo = 0;
+    for (let bit = 0; bit < 8; bit++) {
+      const top = hi & 0x80000000;
+      hi = ((hi << 1) | (lo >>> 31)) >>> 0;
+      lo = (lo << 1) >>> 0;
+      if (top) {
+        hi = (hi ^ polyHi) >>> 0;
+        lo = (lo ^ polyLo) >>> 0;
+      }
     }
+    CRC64_ECMA_HI[i] = hi;
+    CRC64_ECMA_LO[i] = lo;
   }
-  return crc & 0xFFFFFFFFFFFFFFFFn;
+})();
+
+function crc64EcmaWords(bytes) {
+  let hi = 0;
+  let lo = 0;
+  for (let i = 0; i < bytes.length; i++) {
+    const idx = ((hi >>> 24) ^ bytes[i]) & 0xff;
+    hi = ((((hi << 8) | (lo >>> 24)) >>> 0) ^ CRC64_ECMA_HI[idx]) >>> 0;
+    lo = (((lo << 8) >>> 0) ^ CRC64_ECMA_LO[idx]) >>> 0;
+  }
+  return [hi, lo];
+}
+
+function crc64Ecma(bytes) {
+  const [hi, lo] = crc64EcmaWords(bytes);
+  return (BigInt(hi) << 32n) | BigInt(lo);
 }
 
 // ============================================================
 // CRC-32C / Castagnoli（poly=0x1EDC6F41→reflected 0x82F63B78
 // init=0xFFFFFFFF, refin=true, refout=true
-// xorout=0xFFFFFFFF）iSCSI / ext4 / SSE4.2 CRC32
+// xorout=0xFFFFFFFF）iSCSI / ext4 / SSE4.2 CRC32（256 项查表）
 // ============================================================
+const CRC32C_TABLE = new Uint32Array(256);
+(function initCrc32cTable() {
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let bit = 0; bit < 8; bit++) {
+      c = (c & 1) ? ((c >>> 1) ^ 0x82F63B78) >>> 0 : (c >>> 1);
+    }
+    CRC32C_TABLE[i] = c;
+  }
+})();
+
 function crc32c(bytes) {
   let crc = 0xFFFFFFFF;
-  for (const b of bytes) {
-    crc ^= b;
-    for (let i = 0; i < 8; i++) {
-      crc = (crc & 1) ? ((crc >>> 1) ^ 0x82F63B78) >>> 0 : (crc >>> 1);
-    }
+  for (let i = 0; i < bytes.length; i++) {
+    crc = ((crc >>> 8) ^ CRC32C_TABLE[(crc ^ bytes[i]) & 0xff]) >>> 0;
   }
   return (crc ^ 0xFFFFFFFF) >>> 0;
 }
@@ -857,7 +952,10 @@ function murmur3_32(bytes, seed = 0) {
 function adler32Hex(text)    { return hexU32be(adler32(te(text))); }
 function crc8SmbusHex(text)  { return hexU8(crc8Smbus(te(text))); }
 function crc8MaximHex(text)  { return hexU8(crc8Maxim(te(text))); }
-function crc64EcmaHex(text)  { return hexU64be(crc64Ecma(te(text))); }
+function crc64EcmaHex(text)  {
+  const [hi, lo] = crc64EcmaWords(te(text));
+  return hexU32be(hi) + hexU32be(lo);
+}
 function crc32cHex(text)     { return hexU32be(crc32c(te(text))); }
 function fnv1a32Hex(text)    { return hexU32be(fnv1a32(te(text))); }
 function fnv1a64Hex(text)    { return hexU64be(fnv1a64(te(text))); }
@@ -933,8 +1031,12 @@ register({
     HASH_OUT_PARAMS,
     ...HASH_KEY_PARAMS,
   ],
-  run: (t, p) => blake2b(p?.rawBytes ?? t, (p && p.hashLen) || 64,
-    keyTextToBytes(p && p.keyText, p && p.keyEnc), (p && p.outFormat) || "Hex"),
+  run: (t, p) => {
+    const hashLen = p && p.hashLen !== undefined && p.hashLen !== null ? p.hashLen : 64;
+    const keyEnc = p && p.keyEnc !== undefined ? p.keyEnc : "UTF8";
+    const outFmt = p && p.outFormat !== undefined ? p.outFormat : "Hex";
+    return blake2b(inputToBytes(t, p), hashLen, keyTextToBytes(p && p.keyText, keyEnc), outFmt);
+  },
   acceptsBytes: true,
 });
 
@@ -950,8 +1052,12 @@ register({
     HASH_OUT_PARAMS,
     ...HASH_KEY_PARAMS,
   ],
-  run: (t, p) => blake2s(p?.rawBytes ?? t, (p && p.hashLen) || 32,
-    keyTextToBytes(p && p.keyText, p && p.keyEnc), (p && p.outFormat) || "Hex"),
+  run: (t, p) => {
+    const hashLen = p && p.hashLen !== undefined && p.hashLen !== null ? p.hashLen : 32;
+    const keyEnc = p && p.keyEnc !== undefined ? p.keyEnc : "UTF8";
+    const outFmt = p && p.outFormat !== undefined ? p.outFormat : "Hex";
+    return blake2s(inputToBytes(t, p), hashLen, keyTextToBytes(p && p.keyText, keyEnc), outFmt);
+  },
   acceptsBytes: true,
 });
 
@@ -963,7 +1069,8 @@ register({
   actionVerbs: {"run":"hash"},
   tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "Adler-32",
   desc: "Adler-32 校验和（RFC 1950，zlib 用，32 位）",
-  run: (t) => adler32Hex(t),
+  acceptsBytes: true,
+  run: (t, p) => adler32Hex(inputToBytes(t, p)),
 });
 
 register({
@@ -973,7 +1080,8 @@ register({
   actionVerbs: {"run":"hash"},
   tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "CRC-8", family: "crc", familyLabel: "CRC-8/SMBUS",
   desc: "CRC-8/SMBus（poly=0x07，8 位校验）",
-  run: (t) => crc8SmbusHex(t),
+  acceptsBytes: true,
+  run: (t, p) => crc8SmbusHex(inputToBytes(t, p)),
 });
 
 register({
@@ -983,7 +1091,8 @@ register({
   actionVerbs: {"run":"hash"},
   tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "CRC-8/MAXIM", family: "crc", familyLabel: "CRC-8/MAXIM-DOW",
   desc: "CRC-8/MAXIM（Dallas 1-Wire，poly=0x31 反射，8 位校验）",
-  run: (t) => crc8MaximHex(t),
+  acceptsBytes: true,
+  run: (t, p) => crc8MaximHex(inputToBytes(t, p)),
 });
 
 register({
@@ -993,7 +1102,8 @@ register({
   actionVerbs: {"run":"hash"},
   tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "CRC-64", family: "crc", familyLabel: "CRC-64/ECMA-182",
   desc: "CRC-64/ECMA-182（poly=0x42F0E1EBA9EA3693，64 位校验；与 CRC-64/XZ 参数不同）",
-  run: (t) => crc64EcmaHex(t),
+  acceptsBytes: true,
+  run: (t, p) => crc64EcmaHex(inputToBytes(t, p)),
 });
 
 register({
@@ -1003,7 +1113,8 @@ register({
   actionVerbs: {"run":"hash"},
   tags: ["domain:cryptography","purpose:integrity"], cat: "hash", name: "CRC-32C", family: "crc", familyLabel: "CRC-32/ISCSI",
   desc: "CRC-32C/Castagnoli（poly=0x1EDC6F41，iSCSI/ext4/SSE4.2，与 IEEE CRC32 不同）",
-  run: (t) => crc32cHex(t),
+  acceptsBytes: true,
+  run: (t, p) => crc32cHex(inputToBytes(t, p)),
 });
 
 register({
@@ -1019,9 +1130,12 @@ register({
       { value: 64, label: "64" },
     ] },
   ],
+  acceptsBytes: true,
   run: (t, p) => {
     const bits = Number((p && p.bits != null) ? p.bits : 32);
-    return bits === 64 ? fnv1a64Hex(t) : fnv1a32Hex(t);
+    if (bits !== 32 && bits !== 64) throw new Error(`FNV-1a 输出位数仅支持 32 或 64（当前 ${JSON.stringify(p && p.bits)}）`);
+    const inp = inputToBytes(t, p);
+    return bits === 64 ? fnv1a64Hex(inp) : fnv1a32Hex(inp);
   },
 });
 
@@ -1036,9 +1150,10 @@ register({
     { key: "seed", label: "Seed", type: "number", default: 0 },
     { key: "signed", label: "Convert to Signed", type: "bool", default: false },
   ],
+  acceptsBytes: true,
   run: (t, p) => {
     const seed = Number((p && p.seed) || 0);
-    const h = murmur3_32(te(String(t == null ? "" : t)), seed) >>> 0;
+    const h = murmur3_32(inputToBytes(t, p), seed) >>> 0;
     if (p && p.signed) return String(h & 0x80000000 ? h - 0x100000000 : h);
     return hexU32be(h);
   },
@@ -1052,7 +1167,7 @@ export {
   ripemd320, ripemd320Bytes,
   ripemdByBits,
   blake2b, blake2bBytes,
-  blake2s, blake2sBytes,
+  blake2s, blake2sBytes, blake2sCompress,
  // 扩展
   adler32, adler32Hex,
   crc8Smbus, crc8SmbusHex,

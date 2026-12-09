@@ -1,12 +1,13 @@
 /*
  * EntryAbility.ets — HarmonyOS Stage-model UIAbility entry point.
  *
- * Binds PlatformServices to UIAbilityContext and loads the pure ArkUI native
- * workbench page ('pages/Index'). Releases open file handles and flushes
+ * Binds PlatformServices to UIAbilityContext, mirrors system dark/light color
+ * mode changes into AppStorage, and loads the pure ArkUI native multi-tab
+ * workbench ('pages/Index'). Releases open file handles and flushes
  * non-sensitive preferences on background/destroy lifecycle transitions.
  */
 
-import { AbilityConstant, UIAbility, Want } from '@kit.AbilityKit';
+import { AbilityConstant, Configuration, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
@@ -20,9 +21,15 @@ const LOG_TAG: string = 'EntryAbility';
 export default class EntryAbility extends UIAbility {
   private services: PlatformServicesBundle | null = null;
 
+  private syncSystemColorMode(colorMode?: ConfigurationConstant.ColorMode): void {
+    const isDark: boolean = colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+    AppStorage.setOrCreate<boolean>('systemIsDark', isDark);
+  }
+
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     this.services = createHarmonyPlatformServices(this.context);
     this.services.lifecycle.transition('CREATED');
+    this.syncSystemColorMode(this.context.config.colorMode);
     hilog.info(
       LOG_DOMAIN,
       LOG_TAG,
@@ -30,6 +37,11 @@ export default class EntryAbility extends UIAbility {
       launchParam.launchReason,
       want.abilityName ?? 'EntryAbility'
     );
+  }
+
+  onConfigurationUpdate(newConfig: Configuration): void {
+    this.syncSystemColorMode(newConfig.colorMode);
+    hilog.info(LOG_DOMAIN, LOG_TAG, 'EntryAbility onConfigurationUpdate colorMode=%{public}d', newConfig.colorMode ?? -1);
   }
 
   onWindowStageCreate(windowStage: window.WindowStage): void {

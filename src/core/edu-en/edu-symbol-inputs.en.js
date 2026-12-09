@@ -1,8 +1,8 @@
 export default {
   "scoutStick": {
-    "what": "Scout stick code (Code Chinois / Samurai) uses intersecting strokes. The typed bar strings are an input convenience and are not the original graphical form.",
-    "principle": "The classic chart uses 1–6 horizontal strokes for A/E/I/O/U/Y, with vertical strokes counting the following consonants. The Samurai variant swaps those roles. Text tokens such as `|||-` are linear aliases for the original intersecting glyph. Original dCode raster images are used unchanged; drawn approximations are not presented as source images.",
-    "usage": "Select the variant and text order, then choose symbols or enter bar tokens. Spaces separate symbols; `/` represents a word space.",
+    "what": "Scout Stick Code (**Code Chinois** / **Samurai**): a traditional European Scouting woodcraft cipher representing letters with intersecting horizontal and vertical strokes (drawn on paper or laid out with twigs). Typed bar tokens like `|||-` are a linear keyboard alias and not the original intersecting glyph.",
+    "principle": "Used in French and European Scout youth movements (where its overlapping strokes visually evoked East Asian brush characters, earning the nicknames *Code Chinois* and *Samurai*):\n\n1. **Classic chart**: the 6 vowels `A, E, I, O, U, Y` are encoded by $1..6$ horizontal strokes, and each following consonant adds vertical crossing strokes counting its offset after the preceding vowel (e.g. `C` = 1 horizontal + 2 vertical, `L` = 3 horizontal + 3 vertical).\n2. **Samurai variant**: swaps the horizontal and vertical roles and uses distinct calligraphic forms.\n\nWeb glyphs and text tokens are distinct carriers: `|||-` is a linear alias for `D` (three vertical strokes crossing one horizontal stroke), and `vh`/`hv` only changes token stroke ordering. Original unaltered dCode raster charts are attached without redrawing.",
+    "usage": "Select `variant` (`classic` or `samurai`) and text stroke order (`vh` or `hv`), then click glyphs on the visual symbol keyboard or type `|`/`-` tokens separated by spaces (`/` marks a word space). Mixing up `classic`/`samurai` or `vh`/`hv` causes out-of-range vowel/consonant errors.",
     "examples": [
       {
         "in": "DCODE",

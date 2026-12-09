@@ -17,8 +17,8 @@ export const CANTOR_EDUCATION = {
     ],
     tips: [
       '这是一种表示转换，没有密钥、加密或保密性。单个排列是一个输入对象；`mode` 是配置，逆排名的 n,k 构成同一个排名请求。',
-      '正向请使用互异的安全整数（绝对值不超过 2^53−1）。现有解析器尚未拒绝重复元素或全部不安全整数，越出该域的数值不能当作有效排列序号。',
-      '逆排名要求 n≥1、0≤k<n!。序号用 BigInt 计算，但输入元素使用 JavaScript Number；输出长度、计算步数和大数工作量受现有预算限制。',
+      '正向请使用互异的安全整数（绝对值不超过 $2^{53}-1$）。现有解析器尚未拒绝重复元素或全部不安全整数，越出该域的数值不能当作有效排列序号。',
+      '逆排名要求 $n \\ge 1$、$0 \\le k < n!$。序号用 `BigInt` 计算，但输入元素使用 JavaScript `Number`；输出长度、计算步数和大数工作量受现有预算限制。',
     ],
     aka: ['Cantor expansion', '康托展开', '康托逆展开', '排列排名', '排列逆排名', '排列序号转换', '字典序序号', '阶乘数制排列', 'Lehmer code', '莱默码', 'factoradic permutation ranking', 'lexicographic permutation unranking'],
   },
@@ -33,8 +33,8 @@ export const CANTOR_EDUCATION = {
     ],
     tips: [
       'This is representation conversion without a key, encryption, or confidentiality. A permutation is one input object; mode is configuration and n,k together form one unranking request.',
-      'Use distinct safe integers with absolute value at most 2^53−1. The existing parser does not yet reject duplicates or every unsafe integer; results outside this domain are not valid permutation-rank evidence.',
-      'Unranking requires n≥1 and 0≤k<n!. Ranks use BigInt, whereas permutation elements use JavaScript Number. Existing budgets limit output size, computation steps, and big-integer work.',
+      'Use distinct safe integers with absolute value at most $2^{53}-1$. The existing parser does not yet reject duplicates or every unsafe integer; results outside this domain are not valid permutation-rank evidence.',
+      'Unranking requires $n \\ge 1$ and $0 \\le k < n!$. Ranks use `BigInt`, whereas permutation elements use JavaScript `Number`. Existing budgets limit output size, computation steps, and big-integer work.',
     ],
     aka: ['Cantor expansion', 'inverse Cantor expansion', 'permutation ranking', 'permutation unranking', 'lexicographic rank', 'factorial number system', 'factoradic', 'Lehmer code', 'inversion vector', 'permutation rank conversion', 'lexicographic permutation unranking', 'rank to permutation'],
   },

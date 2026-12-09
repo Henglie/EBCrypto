@@ -20,26 +20,24 @@
 
 import { register } from "./registry.js";
 import { makeAes } from "./modern.js";
-import { sm4EncryptBlock } from "./modernExt.js";
+import { sm4KeyExpansion, sm4CryptInto, sm4CbcMacBlocks } from "./modernExt.js";
 import { keccakF1600 } from "./hash.js";
+import { bytesToHex } from "./bytesIo.js";
 
 // ============================================================
 // 字节工具
 // ============================================================
-const te = (s) => new TextEncoder().encode(s);
+const TEXT_ENCODER = new TextEncoder();
+const te = (s) => TEXT_ENCODER.encode(String(s == null ? "" : s));
 
 function hexToBytes(hex) {
-  let h = String(hex == null ? "" : hex).replace(/^0x/i, "").replace(/\s+/g, "");
+  const h = String(hex == null ? "" : hex).trim().replace(/^0x/i, "").replace(/\s+/g, "");
   if (!h) return new Uint8Array(0);
-  if (h.length % 2) h = "0" + h;
-  if (!/^[0-9a-fA-F]*$/.test(h)) throw new Error(`含非 hex 字符: ${hex}`);
+  if (!/^[0-9a-fA-F]+$/.test(h)) throw new Error(`含非 hex 字符: ${hex}`);
+  if (h.length % 2 !== 0) throw new Error(`hex 长度必须为偶数（当前 ${h.length} 字符）`);
   const out = new Uint8Array(h.length / 2);
   for (let i = 0; i < out.length; i++) out[i] = parseInt(h.substr(i * 2, 2), 16);
   return out;
-}
-
-function bytesToHex(bytes) {
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 /** 消息输入（hex 或 text）→ 字节。 */
@@ -140,7 +138,30 @@ export function aesCmacBytes(key, msg) {
 /** SM4-CMAC（GB/T 32907-2016 SM4 块 + ISO/IEC 9797-1 MAC 结构，Rb=0x87）。key 16 字节。 */
 export function sm4CmacBytes(key, msg) {
   if (key.length !== 16) throw new Error(`SM4-CMAC 密钥须为 16 字节 hex，当前 ${key.length} 字节`);
-  return cmacGeneric((b) => sm4EncryptBlock(b, key), msg, 0x87);
+  // 密钥扩展外提到块循环之外，整条消息仅执行一次 32 轮轮密钥派生，且直调 sm4CryptInto 零堆分配
+  const rk = sm4KeyExpansion(key);
+  const L = new Uint8Array(16);
+  sm4CryptInto(L, 0, L, 0, rk);
+  const K1 = shiftLeftDbl(L, 0x87);
+  const K2 = shiftLeftDbl(K1, 0x87);
+
+  const len = msg.length;
+  const n = Math.max(1, Math.ceil(len / 16));
+  const lastLen = len === 0 ? 0 : len - (n - 1) * 16;
+
+  const X = new Uint8Array(16);
+  if (n > 1) sm4CbcMacBlocks(rk, msg, n - 1, X);
+  const lastOff = (n - 1) << 4;
+  if (lastLen === 16) {
+    for (let j = 0; j < 16; j++) X[j] ^= msg[lastOff + j] ^ K1[j];
+  } else {
+    for (let j = 0; j < lastLen; j++) X[j] ^= msg[lastOff + j];
+    X[lastLen] ^= 0x80;
+    for (let j = 0; j < 16; j++) X[j] ^= K2[j];
+  }
+  const T = new Uint8Array(16);
+  sm4CryptInto(X, 0, T, 0, rk);
+  return T;
 }
 
 // ============================================================
@@ -253,13 +274,48 @@ function cshake(X, L, N, S, rate) {
  * Step 4: KMAC[K](X, L, S) = cSHAKE(newInput, L, "KMAC", S)（S 作 cSHAKE 定制串传入）。
  * KMAC128 → cSHAKE128（rate=168 字节）；KMAC256 → cSHAKE256（rate=136 字节）。
  */
+const KMAC_MAX_OUT_LEN = 65536;
+
+function parseKmacOutLen(raw) {
+  if (raw === undefined || raw === null) return 32;
+  if (typeof raw === "boolean" || raw === "") {
+    throw new Error(`KMAC 输出长度 outLen 须为 1..${KMAC_MAX_OUT_LEN} 的整数（当前 ${JSON.stringify(raw)}）`);
+  }
+  let n;
+  if (typeof raw === "string") {
+    const s = raw.trim();
+    if (!/^[+-]?\d+$/.test(s)) {
+      throw new Error(`KMAC 输出长度 outLen 须为 1..${KMAC_MAX_OUT_LEN} 的整数（当前 ${JSON.stringify(raw)}）`);
+    }
+    n = Number(s);
+  } else {
+    n = Number(raw);
+  }
+  if (!Number.isSafeInteger(n) || n < 1 || n > KMAC_MAX_OUT_LEN) {
+    throw new Error(`KMAC 输出长度 outLen 须为 1..${KMAC_MAX_OUT_LEN} 的整数（当前 ${JSON.stringify(raw)}）`);
+  }
+  return n;
+}
+
+function parseKmacBits(raw) {
+  if (raw === undefined || raw === null) return 128;
+  if (typeof raw === "string") {
+    const s = raw.trim();
+    if (s !== "128" && s !== "256") throw new Error(`KMAC 位数须为 128 或 256（SP 800-185），当前 ${JSON.stringify(raw)}`);
+    return Number(s);
+  }
+  if (raw !== 128 && raw !== 256) throw new Error(`KMAC 位数须为 128 或 256（SP 800-185），当前 ${JSON.stringify(raw)}`);
+  return raw;
+}
+
 export function kmacBytes(bits, key, msg, L, customization) {
-  if (bits !== 128 && bits !== 256) throw new Error(`KMAC 位数须为 128 或 256（SP 800-185），当前 ${bits}`);
-  const rate = bits === 128 ? 168 : 136;
+  const b = parseKmacBits(bits);
+  const outLen = parseKmacOutLen(L);
+  const rate = b === 128 ? 168 : 136;
   const S = te(String(customization == null ? "" : customization));
   const newKmac = bytepad(encodeString(key), rate);
-  const input = concatBytes(newKmac, msg, rightEncode(L * 8)); // L 按位计（SP 800-185 §4.3）
-  return cshake(input, L, te("KMAC"), S, rate);
+  const input = concatBytes(newKmac, msg, rightEncode(outLen * 8)); // L 按位计（SP 800-185 §4.3）
+  return cshake(input, outLen, te("KMAC"), S, rate);
 }
 
 // ============================================================
@@ -267,17 +323,36 @@ export function kmacBytes(bits, key, msg, L, customization) {
 // ============================================================
 function cmacKeyBytes(raw, enc) {
   const s = String(raw == null ? "" : raw);
-  if (enc === "UTF8") return new TextEncoder().encode(s);
-  if (enc === "Latin1") { const o = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) o[i] = s.charCodeAt(i) & 0xff; return o; }
-  if (enc === "Base64") { let b = s.replace(/\s+/g, ""); while (b.length % 4) b += "="; const bin = atob(b); const o = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) o[i] = bin.charCodeAt(i); return o; }
-  return hexToBytes(s);
+  const mode = enc === undefined || enc === null ? "hex" : String(enc).toLowerCase();
+  if (mode === "utf8") return te(s);
+  if (mode === "latin1") {
+    const o = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) {
+      const code = s.charCodeAt(i);
+      if (code > 0xff) throw new Error(`Latin1 密钥包含超出 0xFF 的字符 U+${code.toString(16).toUpperCase().padStart(4, "0")}`);
+      o[i] = code;
+    }
+    return o;
+  }
+  if (mode === "base64") {
+    let b = s.replace(/\s+/g, "");
+    if (!b) return new Uint8Array(0);
+    while (b.length % 4) b += "=";
+    const bin = atob(b);
+    const o = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) o[i] = bin.charCodeAt(i);
+    return o;
+  }
+  if (mode === "hex") return hexToBytes(s);
+  throw new Error(`不支持的密钥编码: ${enc}（可用 hex/UTF8/Latin1/Base64）`);
 }
 
 function aesCmacRun(text, p = {}) {
   if (p && p.msgEnc != null && String(p.msgEnc).toLowerCase() !== "hex") {
     throw new Error("msgEnc 该参数已废弃，请改用输入视图");
   }
-  const key = cmacKeyBytes(p.key, (p && p.keyEnc) || "hex");
+  const keyEnc = p && p.keyEnc !== undefined ? p.keyEnc : "hex";
+  const key = cmacKeyBytes(p.key, keyEnc);
   const msg = rawBytesOrNull(p, text) || msgToBytes(text, "hex");
   const mac = aesCmacBytes(key, msg);
   const L = [];
@@ -315,10 +390,10 @@ function kmacRun(text, p = {}) {
   if (p && p.msgEnc != null && String(p.msgEnc).toLowerCase() !== "hex") {
     throw new Error("msgEnc 该参数已废弃，请改用输入视图");
   }
-  const bits = Number(p.bits || 128);
+  const bits = parseKmacBits(p.bits);
   const key = hexToBytes(p.key);
   if (!key.length) throw new Error("缺少参数 key（hex）");
-  const L = Math.max(1, Number(p.outLen || 32));
+  const L = parseKmacOutLen(p.outLen);
   const msg = rawBytesOrNull(p, text) || msgToBytes(text, "hex");
   const mac = kmacBytes(bits, key, msg, L, p.customization || "");
   const out = [];

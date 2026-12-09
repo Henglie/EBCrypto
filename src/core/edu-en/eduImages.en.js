@@ -14,8 +14,7 @@
  * So the image map is maintained separately, and renderEduCard looks up this table
  * separately to overlay-render it — zero override risk, zero coupling.
  *
- * Contract: export default { [opId]: { src, cap } | Array<{src,cap}> }.
- * Pure data, no import, no side effects.
+ * Contract: opId -> [{ src: 'public/codeimages/...', cap: 'English caption' }, ...]
  */
 export default {
   "dcode-extras-2026-10/sym-klingon": [
@@ -138,14 +137,18 @@ export default {
       "cap": "Letter Boxed four-side layout example; this toolbox provides an interactive four-side board and side inputs. dCode.fr · CC-BY (version unspecified); original image retained unchanged."
     }
   ],
-  "dcode-extras-2026-10/d3-card": {
-    "src": "public/codeimages/source-games/cards-source-figures.png",
-    "cap": "Original dCode.fr table of twelve French court-card faces and traditional figures, captured without redrawing. French text is retained; figure names are not universal to every deck pattern. CC-BY (version unspecified)."
-  },
-  "dcode-extras-2026-10/e3-fillapix": {
-    "src": "public/codeimages/source-games/fillapix-source-example.png",
-    "cap": "Original dCode.fr screenshot: a 3×3 Fill-A-Pix clue grid and its center-inclusive solution. Unredrawn; CC-BY (version unspecified)."
-  },
+  "dcode-extras-2026-10/d3-card": [
+    {
+      "src": "public/codeimages/source-games/cards-source-figures.png",
+      "cap": "Original dCode.fr table of twelve French court-card faces and traditional figures, captured without redrawing. French text is retained; figure names are not universal to every deck pattern. CC-BY (version unspecified)."
+    }
+  ],
+  "dcode-extras-2026-10/e3-fillapix": [
+    {
+      "src": "public/codeimages/source-games/fillapix-source-example.png",
+      "cap": "Original dCode.fr screenshot: a 3×3 Fill-A-Pix clue grid and its center-inclusive solution. Unredrawn; CC-BY (version unspecified)."
+    }
+  ],
   "dcode-extras-2026-10/e3-tectonic": [
     {
       "src": "public/codeimages/source-games/tectonic-source-example.png",
@@ -158,18 +161,24 @@ export default {
       "cap": "SET rule example: top triple forms a SET, bottom triple does not (local tool accepts four-character codes like 1RSS across 12 card slots). dCode.fr · CC-BY (version unspecified); original image retained unchanged."
     }
   ],
-  "dcode-extras-2026-10/game-kakuro": {
-    "src": "public/codeimages/source-games/kakuro-two-digit-sums.png",
-    "cap": "Original dCode.fr two-digit sum table, for a single run rather than a complete Kakuro board. Unredrawn source table; CC-BY (version unspecified)."
-  },
-  "dancingMen": {
-    "src": "public/codeimages/source-symbols/dancing-men/source-alphabet.png",
-    "cap": "Original dCode.fr chart screenshot · CC-BY. Source glyphs retained; no redraw."
-  },
-  "bacon": {
-    "src": "public/codeimages/bacon.png",
-    "cap": "Bacon cipher A/B five-bit letter reference table"
-  },
+  "dcode-extras-2026-10/game-kakuro": [
+    {
+      "src": "public/codeimages/source-games/kakuro-two-digit-sums.png",
+      "cap": "Original dCode.fr two-digit sum table, for a single run rather than a complete Kakuro board. Unredrawn source table; CC-BY (version unspecified)."
+    }
+  ],
+  "dancingMen": [
+    {
+      "src": "public/codeimages/source-symbols/dancing-men/source-alphabet.png",
+      "cap": "Original dCode.fr chart screenshot · CC-BY. Source glyphs retained; no redraw."
+    }
+  ],
+  "bacon": [
+    {
+      "src": "public/codeimages/bacon.png",
+      "cap": "Bacon cipher A/B five-bit letter reference table"
+    }
+  ],
   "braille": [
     {
       "src": "public/codeimages/braille.png",
@@ -190,14 +199,12 @@ export default {
       "cap": "RGB additive and CMY subtractive color mixing Venn diagram. dCode.fr · CC-BY (version unspecified); original image retained unchanged."
     }
   ],
-  "dna": {
-    "src": "public/codeimages/dna.webp",
-    "cap": "DNA base codon ↔ letter reference table"
-  },
-  "foursquare": {
-    "src": "public/codeimages/foursquare.webp",
-    "cap": "Four-square cipher 4-grid square diagram"
-  },
+  "dna": [
+    {
+      "src": "public/codeimages/dna.webp",
+      "cap": "DNA base codon ↔ letter reference table"
+    }
+  ],
   "pigpen": [
     {
       "src": "public/codeimages/source-symbols/pigpen/source-alphabet.png",
@@ -208,26 +215,36 @@ export default {
       "cap": "Pigpen cipher construction diagram showing two 3×3 grids and two X-crosses with distinguishing dots. dCode.fr · CC-BY (version unspecified); original image retained unchanged."
     }
   ],
-  "semaphore": {
-    "src": "public/codeimages/source-symbols/semaphore/source-alphabet.png",
-    "cap": "Original dCode.fr chart screenshot · CC-BY. Source glyphs retained; no redraw."
-  },
-  "polybius": {
-    "src": "public/codeimages/polybius.svg",
-    "cap": "Polybius 5×5 square (letter → row-column coordinate)"
-  },
-  "adfgx": {
-    "src": "public/codeimages/adfgx.svg",
-    "cap": "ADFGX 5×5 cipher table (letter → double code A/D/F/G/X)"
-  },
-  "adfgvx": {
-    "src": "public/codeimages/adfgvx.svg",
-    "cap": "ADFGVX 6×6 cipher table (26 letters + 10 digits → double code A/D/F/G/V/X)"
-  },
-  "tapCode": {
-    "src": "public/codeimages/tapcode.svg",
-    "cap": "Tap code 5×5 table (row taps · pause · column taps)"
-  },
+  "semaphore": [
+    {
+      "src": "public/codeimages/source-symbols/semaphore/source-alphabet.png",
+      "cap": "Original dCode.fr chart screenshot · CC-BY. Source glyphs retained; no redraw."
+    }
+  ],
+  "polybius": [
+    {
+      "src": "public/codeimages/polybius.svg",
+      "cap": "Polybius 5×5 square (letter → row-column coordinate)"
+    }
+  ],
+  "adfgx": [
+    {
+      "src": "public/codeimages/adfgx.svg",
+      "cap": "ADFGX 5×5 cipher table (letter → double code A/D/F/G/X)"
+    }
+  ],
+  "adfgvx": [
+    {
+      "src": "public/codeimages/adfgvx.svg",
+      "cap": "ADFGVX 6×6 cipher table (26 letters + 10 digits → double code A/D/F/G/V/X)"
+    }
+  ],
+  "tapCode": [
+    {
+      "src": "public/codeimages/tapcode.svg",
+      "cap": "Tap code 5×5 table (row taps · pause · column taps)"
+    }
+  ],
   "morse": [
     {
       "src": "public/codeimages/morseircle.webp",
@@ -254,66 +271,108 @@ export default {
       "cap": "Mountain-peak Morse visual alphabet chart. dCode.fr · CC-BY (version unspecified); original image retained unchanged."
     }
   ],
-  "americanMorse": {
-    "src": "public/codeimages/american-morse.svg",
-    "cap": "American Morse code table (. dot, - dash, _ long dash; spaces inside a code = internal gap)"
-  },
-  "morseRhythm": {
-    "src": "public/codeimages/morse-rhythm.svg",
-    "cap": "Morse dot/dash symbol variant normalization chart (·− ↔ .-)"
-  },
-  "wabun": {
-    "src": "public/codeimages/wabun.svg",
-    "cap": "Wabun (Japanese) Morse standard table (katakana/marks ↔ dots-dashes)"
-  },
-  "futhark": {
-    "src": "public/codeimages/futhark.svg",
-    "cap": "Runic reference table (Elder 24 + Younger 16 + decode variants)"
-  },
-  "countingRods": {
-    "src": "public/codeimages/counting-rods.svg",
-    "cap": "Counting rods: vertical/horizontal forms (units vertical, tens horizontal)"
-  },
-  "alienAlphabet": {
-    "src": "public/codeimages/alien-alphabet.svg",
-    "cap": "Alien alphabet 26-symbol reference table (Unicode set, dCode table)"
-  },
-  "chuckUnary": {
-    "src": "public/codeimages/chuck-unary.svg",
-    "cap": "Chuck Norris unary code rule chart (bitstream → runs → 0/00 groups)"
-  },
-  "cardanGrille": {
-    "src": "public/codeimages/cardan-grille.svg",
-    "cap": "Cardan grille principle (X solid cells, _ holes; read letters through holes)"
-  },
-  "tadpole": {
-    "src": "public/codeimages/tadpole.svg",
-    "cap": "Tadpole cipher 16 symbols ↔ hex nibble reference table"
-  },
-  "wingdings": {
-    "src": "public/codeimages/wingdings-zapf.svg",
-    "cap": "Zapf Dingbats code table (wingdings op zapf range 0x21-0x7E)"
-  },
-  "baudot": {
-    "src": "public/codeimages/baudot.svg",
-    "cap": "Baudot code table (ITA2/ITA1 letters + figures, 5-bit codes)"
-  },
-  "decabit": {
-    "src": "public/codeimages/decabit.svg",
-    "cap": "Decabit pulse code table (values 0-126 ↔ 10-symbol +/− patterns)"
-  },
-  "pollux": {
-    "src": "public/codeimages/pollux.svg",
-    "cap": "Pollux cipher symbol mapping (dot/dash/separator symbol sets)"
-  },
-  "morbit": {
-    "src": "public/codeimages/morbit.svg",
-    "cap": "Morbit cipher symbol-pair ↔ digit reference (rank from 9-char key)"
-  },
-  "straddleCheckerboard": {
-    "src": "public/codeimages/straddle-checkerboard.svg",
-    "cap": "Straddle checkerboard 3×10 board (top row 8 high-frequency letters + two blank-column prefixes)"
-  },
+  "americanMorse": [
+    {
+      "src": "public/codeimages/american-morse.svg",
+      "cap": "American Morse code table (. dot, - dash, _ long dash; spaces inside a code = internal gap)"
+    }
+  ],
+  "morseRhythm": [
+    {
+      "src": "public/codeimages/morse-rhythm.svg",
+      "cap": "Morse dot/dash symbol variant normalization chart (·− ↔ .-)"
+    }
+  ],
+  "wabun": [
+    {
+      "src": "public/codeimages/wabun.svg",
+      "cap": "Wabun (Japanese) Morse standard table (katakana/marks ↔ dots-dashes)"
+    }
+  ],
+  "futhark": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/futhark-elder-table.png",
+      "cap": "Original Elder Futhark (24-rune) reference table. dCode.fr · CC-BY (version unspecified); source HTML table screenshot, not redrawn."
+    },
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/futhark-younger-table.png",
+      "cap": "Original Younger Futhark (16-rune) reference table. dCode.fr · CC-BY (version unspecified); source HTML table screenshot, not redrawn."
+    }
+  ],
+  "countingRods": [
+    {
+      "src": "public/codeimages/counting-rods.svg",
+      "cap": "Counting rods: vertical/horizontal forms (units vertical, tens horizontal)"
+    }
+  ],
+  "alienAlphabet": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/alien-futurama1-table.png",
+      "cap": "Original Futurama Alien Language 1 (AL1) reference table. dCode.fr · CC-BY (version unspecified); source HTML table screenshot, not redrawn."
+    },
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/alien-futurama2-table.png",
+      "cap": "Original Futurama Alien Language 2 (AL2) reference table. dCode.fr · CC-BY (version unspecified); source HTML table screenshot, not redrawn."
+    }
+  ],
+  "chuckUnary": [
+    {
+      "src": "public/codeimages/chuck-unary.svg",
+      "cap": "Chuck Norris unary code rule chart (bitstream → runs → 0/00 groups)"
+    }
+  ],
+  "cardanGrille": [
+    {
+      "src": "public/codeimages/cardan-grille.svg",
+      "cap": "Cardan grille principle (X solid cells, _ holes; read letters through holes)"
+    }
+  ],
+  "tadpole": [
+    {
+      "src": "public/codeimages/tadpole.svg",
+      "cap": "Tadpole cipher 16 symbols ↔ hex nibble reference table"
+    }
+  ],
+  "wingdings": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/wingdings-table.png",
+      "cap": "Original Wingdings font reference table (A–Z, a–z, 0–9). dCode.fr · CC-BY (version unspecified); source HTML table screenshot, not redrawn."
+    },
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/zapf-dingbats-table.png",
+      "cap": "Original ITC Zapf Dingbats reference table. dCode.fr · CC-BY (version unspecified); source HTML table screenshot, not redrawn."
+    }
+  ],
+  "baudot": [
+    {
+      "src": "public/codeimages/baudot.svg",
+      "cap": "Baudot code table (ITA2/ITA1 letters + figures, 5-bit codes)"
+    }
+  ],
+  "decabit": [
+    {
+      "src": "public/codeimages/decabit.svg",
+      "cap": "Decabit pulse code table (values 0-126 ↔ 10-symbol +/− patterns)"
+    }
+  ],
+  "pollux": [
+    {
+      "src": "public/codeimages/pollux.svg",
+      "cap": "Pollux cipher symbol mapping (dot/dash/separator symbol sets)"
+    }
+  ],
+  "morbit": [
+    {
+      "src": "public/codeimages/morbit.svg",
+      "cap": "Morbit cipher symbol-pair ↔ digit reference (rank from 9-char key)"
+    }
+  ],
+  "straddleCheckerboard": [
+    {
+      "src": "public/codeimages/straddle-checkerboard.svg",
+      "cap": "Straddle checkerboard 3×10 board (top row 8 high-frequency letters + two blank-column prefixes)"
+    }
+  ],
   "dcode-extras-2026-10/num-kaktovik": [
     {
       "src": "public/codeimages/source-symbols/extended/kaktovik-numerals-complete-table-0.png",
@@ -580,6 +639,258 @@ export default {
     {
       "src": "public/codeimages/source-dcode-edu/precision-rappel-precision-recall.png",
       "cap": "Precision and Recall diagram showing TP, FP, TN, and FN sets. dCode.fr · CC-BY (version unspecified); original image retained unchanged."
+    }
+  ],
+  "zodiac": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/zodiac-z408-table.png",
+      "cap": "Original Zodiac Killer cipher (Z408 / Z340) 73-symbol substitution table. dCode.fr · CC-BY (version unspecified); source HTML table screenshot, not redrawn."
+    }
+  ],
+  "clockCipher": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/clock-cipher-example.png",
+      "cap": "Original Clock Cipher analog dial example (note scale conventions differ from this tool’s 5-minute step; see article). dCode.fr · CC-BY (version unspecified); source HTML screenshot, not redrawn."
+    }
+  ],
+  "hieroglyphs": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/hieroglyphs-mdc-table.png",
+      "cap": "Original Egyptian Hieroglyphs (Manuel de Codage) uniliteral reference table. dCode.fr · CC-BY (version unspecified); source HTML table screenshot, not redrawn."
+    }
+  ],
+  "dcode-extras-2026-10/num-tally": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/unary-tally-example.png",
+      "cap": "Original unary tally marks five-stroke bundle example (8 = 5 + 3). dCode.fr · CC-BY (version unspecified); source HTML screenshot, not redrawn."
+    }
+  ],
+  "egyptianNumerals": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/egyptian-numerals-table.png",
+      "cap": "Original ancient Egyptian additive powers-of-10 numeral table (1 to 1,000,000). dCode.fr · CC-BY (version unspecified); source HTML table screenshot, not redrawn."
+    }
+  ],
+  "dcode-extras-2026-10/e1-webdings": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/webdings-table.png",
+      "cap": "Original Webdings font reference table (A–Z, a–z, 0–9). dCode.fr · CC-BY (version unspecified); source HTML table screenshot, not redrawn."
+    }
+  ],
+  "astroSymbols": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/astro-planets-table.png",
+      "cap": "Original astronomical solar-system planet and celestial body symbol table. dCode.fr · CC-BY (version unspecified); source HTML table screenshot, not redrawn."
+    },
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/astro-zodiac-table.png",
+      "cap": "Original zodiac and extended astronomical symbol table. dCode.fr · CC-BY (version unspecified); source HTML table screenshot, not redrawn."
+    }
+  ],
+  "dcode-extras-2026-10/d4-spiral": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/spiral-directions.png",
+      "cap": "Original Spiral Cipher 16 corner-start and inward/outward direction icons. dCode.fr · CC-BY (version unspecified); source HTML screenshot, not redrawn."
+    }
+  ],
+  "dcode-extras-2026-10/d4-route-path": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/route-path-directions.png",
+      "cap": "Original Route Cipher 16 horizontal/vertical snake-path direction icons. dCode.fr · CC-BY (version unspecified); source HTML screenshot, not redrawn."
+    }
+  ],
+  "dcode-extras-2026-10/e2-shapes": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/shapes-2d-polygons-table.png",
+      "cap": "Original 2D polygon names and shapes reference table. dCode.fr · CC-BY (version unspecified); source HTML table screenshot, not redrawn."
+    },
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/shapes-3d-polyhedra-table.png",
+      "cap": "Original 3D polyhedron names and shapes reference table. dCode.fr · CC-BY (version unspecified); source HTML table screenshot, not redrawn."
+    }
+  ],
+  "dcode-extras-2026-10/d4-tarot": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/tarot-major-arcana-table.png",
+      "cap": "Original Tarot 22 Major Arcana card faces and French names reference table. dCode.fr · CC-BY (version unspecified); source HTML table screenshot, not redrawn."
+    }
+  ],
+  "dcode-extras-2026-10/d4-money": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/money-euro-banknotes-table.png",
+      "cap": "Original Euro banknotes (Series 1 & Europa 5–500 EUR front/back) reference table. dCode.fr · CC-BY (version unspecified); source HTML table screenshot, not redrawn."
+    }
+  ],
+  "dcode-extras-2026-10/d2-expression": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/d2-expression-exp.png",
+      "cap": "Exponential function exp(x) curve diagram. dCode.fr · CC-BY (version unspecified); original image retained unchanged."
+    },
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/d2-expression-log.png",
+      "cap": "Logarithm function log(x) curve diagram. dCode.fr · CC-BY (version unspecified); original image retained unchanged."
+    }
+  ],
+  "dcode-extras-2026-10/d2-special": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/d2-special-dawson.png",
+      "cap": "Dawson integral function curve diagram. dCode.fr · CC-BY (version unspecified); original image retained unchanged."
+    }
+  ],
+  "sga": [
+    {
+      "src": "public/codeimages/galactic.webp",
+      "cap": "Standard Galactic Alphabet (Commander Keen / Minecraft enchanting table) A–Z reference chart."
+    },
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/sga-dcode-example.png",
+      "cap": "Original Standard Galactic Alphabet glyph example. dCode.fr · CC-BY (version unspecified); source HTML screenshot, not redrawn."
+    }
+  ],
+  "dcode-extras-2026-10/num-ogham": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/ogham-table.png",
+      "cap": "Original Ogham four-aicmí alphabet and forfeda reference table. dCode.fr · CC-BY (version unspecified); source HTML table screenshot, not redrawn."
+    },
+    {
+      "src": "public/codeimages/ogham.webp",
+      "cap": "Ogham vertical and horizontal notch reference chart."
+    }
+  ],
+  "quadoo": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/quadoo-table.png",
+      "cap": "Original Quadoo alphabet (A–Z and 0–9 corner-path glyphs) reference table. dCode.fr · CC-BY (version unspecified); source HTML table screenshot, not redrawn."
+    },
+    {
+      "src": "public/codeimages/quadoo.webp",
+      "cap": "Quadoo alphabet reference chart."
+    }
+  ],
+  "marineFlags": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/maritime-flags-letters-table.png",
+      "cap": "Original International Code of Signals (ICS) A–Z maritime flag table. dCode.fr · CC-BY (version unspecified); source HTML table screenshot, not redrawn."
+    },
+    {
+      "src": "public/codeimages/flags.png",
+      "cap": "International maritime signal flags color reference chart."
+    }
+  ],
+  "babylonianNumerals": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/babylonian-numerals-table.png",
+      "cap": "Original Babylonian base-60 cuneiform numerals (1–59) reference table. dCode.fr · CC-BY (version unspecified); source HTML table screenshot, not redrawn."
+    },
+    {
+      "src": "public/codeimages/babylonian.webp",
+      "cap": "Babylonian cuneiform numerals reference chart."
+    }
+  ],
+  "mayaNumerals": [
+    {
+      "src": "public/codeimages/source-symbols/dcode-charts/maya-numerals-table.png",
+      "cap": "Original Maya vigesimal dot-bar-shell numerals (0–19) reference table. dCode.fr · CC-BY (version unspecified); source HTML table screenshot, not redrawn."
+    },
+    {
+      "src": "public/codeimages/mayan.webp",
+      "cap": "Maya numerals reference chart."
+    }
+  ],
+  "autokey": [
+    {
+      "src": "public/codeimages/source-dcode-edu/chiffre-vigenere-table.png",
+      "cap": "Standard Tabula Recta lookup table (Autokey indexes rows with `keyword || plaintext`). dCode.fr · CC-BY (version unspecified); unaltered original."
+    }
+  ],
+  "beaufort": [
+    {
+      "src": "public/codeimages/source-dcode-edu/chiffre-vigenere-table.png",
+      "cap": "Tabula Recta lookup grid (reciprocal Beaufort lookup: find plaintext column, scan down to key letter, read row header). dCode.fr · CC-BY (version unspecified); unaltered original."
+    }
+  ],
+  "beaufortVariant": [
+    {
+      "src": "public/codeimages/source-dcode-edu/chiffre-vigenere-table.png",
+      "cap": "Tabula Recta lookup grid (Variant Beaufort encryption equals reverse Vigenère lookup: locate plaintext in the key row and read column header). dCode.fr · CC-BY (version unspecified); unaltered original."
+    }
+  ],
+  "colorInfo": [
+    {
+      "src": "public/codeimages/source-dcode-edu/canaux-image-color-venn-diagram.png",
+      "cap": "RGB additive and CMY subtractive color space Venn diagram. dCode.fr · CC-BY (version unspecified); unaltered original."
+    }
+  ],
+  "gronsfeld": [
+    {
+      "src": "public/codeimages/source-dcode-edu/chiffre-vigenere-table.png",
+      "cap": "Standard Tabula Recta lookup grid (Gronsfeld uses only the first 10 rows A–J corresponding to numeric key shifts 0–9). dCode.fr · CC-BY (version unspecified); unaltered original."
+    }
+  ],
+  "rot13": [
+    {
+      "src": "public/codeimages/source-dcode-edu/disque-chiffrant-caesar-disk.png",
+      "cap": "Concentric circular cipher disk (shown at shift 2; rotating the inner ring half a turn to shift 13 pairs A–M symmetrically with N–Z, yielding self-inverse ROT13). dCode.fr · CC-BY (version unspecified); unaltered original."
+    }
+  ],
+  "rotSpecial": [
+    {
+      "src": "public/codeimages/source-dcode-edu/disque-chiffrant-caesar-disk.png",
+      "cap": "Concentric circular cipher disk (shown at shift +2; rotating the inner ring by N positions illustrates general ROT-N alphabetic cyclic shifts). dCode.fr · CC-BY (version unspecified); unaltered original."
+    }
+  ],
+  "dcode-extras-2026-10/d1-progressive-caesar": [
+    {
+      "src": "public/codeimages/source-dcode-edu/chiffre-tritheme-trithemius-grid.png",
+      "cap": "Trithemius progressive shift grid (26 rows incrementing shift by 1 per letter, matching start=0, step=1 progressive shift). dCode.fr · CC-BY (version unspecified); unaltered original."
+    }
+  ],
+  "dcode-extras-2026-10/d2-color": [
+    {
+      "src": "public/codeimages/source-dcode-edu/canaux-image-color-venn-diagram.png",
+      "cap": "RGB additive and CMY subtractive color space Venn diagram (illustrating RGB / #RRGGBB / 24-bit integer color channels). dCode.fr · CC-BY (version unspecified); unaltered original."
+    }
+  ],
+  "dcode-extras-2026-10/d4-confusion": [
+    {
+      "src": "public/codeimages/source-dcode-edu/precision-rappel-precision-recall.png",
+      "cap": "Visual diagram of the four confusion-matrix regions (TP/FP/FN/TN) and Precision/Recall ratios. dCode.fr · CC-BY (version unspecified); unaltered original."
+    }
+  ],
+  "dcode-extras-2026-10/d4-precision-recall": [
+    {
+      "src": "public/codeimages/source-dcode-edu/precision-rappel-precision-recall.png",
+      "cap": "Set-overlap diagram of Precision (TP/(TP+FP)) and Recall/Sensitivity (TP/(TP+FN)) across relevant vs. selected elements. dCode.fr · CC-BY (version unspecified); unaltered original."
+    }
+  ],
+  "dcode-extras-2026-10/e1-compass-route": [
+    {
+      "src": "public/codeimages/source-dcode-edu/azimut-azimuth.png",
+      "cap": "Clockwise azimuth angle measured from true North (0°) illustrating the final bearing reported by Compass Route. dCode.fr · CC-BY (version unspecified); unaltered original."
+    }
+  ],
+  "dcode-extras-2026-10/e2-fillapix": [
+    {
+      "src": "public/codeimages/source-games/fillapix-source-example.png",
+      "cap": "Fill-a-Pix inclusive 3×3 neighborhood clue diagram (this dense variant expects full 0–9 clues; use e3-fillapix for sparse grids). dCode.fr · CC-BY (version unspecified); unaltered source capture."
+    }
+  ],
+  "dcode-extras-2026-10/e3-kakuro": [
+    {
+      "src": "public/codeimages/source-games/kakuro-two-digit-sums.png",
+      "cap": "Kakuro two-cell distinct-digit sum lookup table (sums 3–17, highlighting unique magic blocks 3, 4, 16, 17). dCode.fr · CC-BY (version unspecified); unaltered source capture."
+    }
+  ],
+  "dcode-extras-2026-10/sym-hexagram": [
+    {
+      "src": "public/codeimages/iching.webp",
+      "cap": "I Ching 64 Hexagrams reference chart in traditional King Wen sequence (1 Qian ䷀ through 64 Weiji ䷿, matching Unicode U+4DC0..U+4DFF; distinct from Shao Yong binary order)."
+    }
+  ],
+  "kenny": [
+    {
+      "src": "public/codeimages/kenny.webp",
+      "cap": "Kenny Speak 26-letter triple reference table (A=mmm through Z=ffp; excludes `fff` used here as default space)."
     }
   ]
 };

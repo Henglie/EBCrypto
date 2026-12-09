@@ -201,6 +201,40 @@ export default {
       "位流提取", "image2bits"],
   },
 
+  dataImage: {
+    what: "数值数据 ↔ 图片双向转换：编码将每行像素 RGB(A)、坐标点集 `(x,y)`、标量网格或紧凑 `0/1` 位流渲染为可下载 PNG；解码将 PNG/图片按同一采样网格（通道数、通道顺序、扫描序与步长）还原为每行一个像素的数值列表。",
+    principle:
+      "CTF Misc 题目经常把图像像素或绘图坐标导成纯文本，或者反过来要求从渲染图恢复像素矩阵：\n\n" +
+      "- **编码（数值 → PNG）**：自动识别文本形态（`channels` / `points` / `grid` / `bits`）并将判定依据写入报告；通道数据缺宽时按行边界连续性自动推断宽度，使用无损 PNG 编码直接产出下载文件。\n" +
+      "- **解码（图片 → 数值）**：与编码端共享采样几何——从偏移 $\\lfloor s/2 \\rfloor$ 起每隔 $s = \\text{scale}$ 像素按行主序或列主序读取像素；灰度转换按标准亮度 $Y = \\mathrm{round}(0.299R + 0.587G + 0.114B)$ 计算。",
+    formulas: [
+      {
+        tex: "Y = \\mathrm{round}(0.299 R + 0.587 G + 0.114 B), \\qquad p_k = \\left\\lfloor \\frac{s}{2} \\right\\rfloor + k \\cdot s",
+        caption: "灰度亮度换算与放大倍数 s 的中心采样网格公式",
+      },
+    ],
+    usage:
+      "切换方向滑块即可在同一入口完成双向转换：\n" +
+      "- **编码（数值 → PNG）**：粘贴 RGB/坐标/位流文本，按需配置 `kind`、`width`、`channels`、`scan`、`order`、`scale`、`invertY`、`connect`、`normalize`；\n" +
+      "- **解码（图片 → 数值）**：拖入图片（或粘贴 Base64/dataURL），设置 `decodeChannels`、`order`、`scan`、`scale`、`format`；\n" +
+      "- 旧配方与深链 `#/op/dataToImage`、`#/op/imageToData` 自动兼容。",
+    examples: [
+      { in: "255,0,0\n0,255,0\n0,0,255\n255,255,0", param: "dir=encode, kind=channels, width=2, scale=1", out: "2 × 2", desc: "编码：4 行 RGB 数值渲染为 2×2 无损 PNG", run: { dir: "encode", params: { kind: "channels", width: 2, scan: "row", channels: 3, order: "rgb", scale: 1, invertY: false, connect: false, normalize: false }, match: "contains" } },
+      { in: "0101\n1010", param: "dir=encode, kind=bits, width=4, scale=1", out: "数据形态: bits", desc: "编码：0/1 位流渲染为黑白点阵 PNG", run: { dir: "encode", params: { kind: "bits", width: 4, scan: "row", channels: 1, order: "rgb", scale: 1, invertY: false, connect: false, normalize: false }, match: "contains" } },
+      { in: "（2×1 PNG，红/绿像素）", param: "dir=decode, decodeChannels=3, order=rgb, scan=row, scale=1", out: "255,0,0\n0,255,0", desc: "解码：按行主序采样还原每像素 RGB 数值行" },
+    ],
+    tips: [
+      "要实现无损精确往返，编码端应关闭标量归一化（`normalize=false`）、保持无损 PNG 且两端使用相同的 `scan`、`order` 与 `scale`。",
+      "若编码时自动宽度推断置信度偏低，请用 `width` 参数显式指定图像宽度（通常取像素总数的因子）。",
+      "若图片是坐标绘图（`points`），需注意数学坐标系通常 `y` 轴向上，勾选 `invertY` 可翻转至标准直角坐标系。",
+    ],
+    aka: [
+      "数值数据 ↔ 图片", "数值数据渲染成图", "图片还原数值数据", "dataToImage", "imageToData",
+      "dataImage", "RGB 转图片", "图片转 RGB", "像素数值转图", "坐标绘图", "gnuplot 坐标图",
+      "像素列表转 PNG", "PNG 转像素数值", "data to image", "image to data", "像素采样",
+    ],
+  },
+
   imageToData: {
     what: "图片还原数值数据——「数值数据渲染成图」的反向。把图片按像素采样成一行一个的 RGB/RGBA/灰度数值，支持通道顺序、行/列扫描序、采样步长与分隔符。它是「看图还原出题人原始数字列表」的工具。",
     principle:

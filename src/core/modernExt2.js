@@ -181,7 +181,7 @@ function ofbCrypt(data, encBlock, bs, iv) {
 }
 function ctrCrypt(data, encBlock, bs, iv) {
   const out = new Uint8Array(data.length);
-  const counter = iv.subarray(0, bs).slice();
+  const counter = Uint8Array.from(iv.subarray(0, bs));
   for (let i = 0; i < data.length; i += bs) {
     const stream = encBlock(counter);
     const n = Math.min(bs, data.length - i);

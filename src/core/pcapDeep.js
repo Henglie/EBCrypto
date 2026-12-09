@@ -117,7 +117,7 @@ export function decodePcap(text, enc, p) {
   }
   let bytes;
   try {
- // 拖入文件走 rawBytes 通道（acceptsBytes 约定）：直接用真字节，跳过 hex/base64 文本解析。
+    // 拖入文件走 rawBytes 通道（acceptsBytes 约定）：直接用真字节，跳过 hex/base64 文本解析。
     bytes = (rb && rb.length) ? rb : inputToBytes(text, enc || "auto");
   } catch (e) {
     return { error: "输入解析失败：" + (e && e.message ? e.message : String(e)) };
@@ -186,11 +186,11 @@ export function reassembleDir(dir, params = null) {
   if (segs.length === 0) return { bytes: new Uint8Array(0), diag };
   let base = dir.isn;
   if (base === null || base === undefined) {
- // 无 SYN：以按 seq 升序的首段为基准
+    // 无 SYN：以按 seq 升序的首段为基准
     const sorted = segs.slice().sort((x, y) => x.seq - y.seq);
     base = sorted[0].seq;
   }
- // 先算总长
+  // 先算总长
   let maxEnd = 0;
   for (const s of segs) {
     const off = seqDelta(s.seq, base);
@@ -214,7 +214,7 @@ export function reassembleDir(dir, params = null) {
   if (maxEnd > MAX_STREAM_HARD) { maxEnd = MAX_STREAM_HARD; diag.truncated = true; }
   const out = new Uint8Array(maxEnd);
   const filled = new Uint8Array(maxEnd);
- // 按到达顺序（index）写，首次写入优先
+  // 按到达顺序（index）写，首次写入优先
   const byArrival = segs.slice().sort((x, y) => x.index - y.index);
   let watermark = -1; // 已见最大流尾（相对 base），乱序/重传判定用
   for (const s of byArrival) {
@@ -233,7 +233,7 @@ export function reassembleDir(dir, params = null) {
     }
     if (off + n > watermark) watermark = off + n;
   }
- // 缺段扫描：filled 0 游程 → 流偏移 + 绝对 seq（偏移来源可追）
+  // 缺段扫描：filled 0 游程 → 流偏移 + 绝对 seq（偏移来源可追）
   for (let i = 0; i < maxEnd;) {
     if (!filled[i]) {
       let j = i;
@@ -265,7 +265,7 @@ function pcapTcpReassembleRun(text, p = {}) {
   const maxFlows = parseInt(p.maxFlows, 10) || 30;
   const flowSel = (p.flowIndex === undefined || p.flowIndex === null || String(p.flowIndex).trim() === "") ? null : parseInt(p.flowIndex, 10);
 
- // 组织成有序数组
+  // 组织成有序数组
   const list = [];
   for (const [, flow] of flows) {
     const dirs = [];
@@ -305,7 +305,7 @@ function pcapTcpReassembleRun(text, p = {}) {
         lines.push(toHex(dir.bytes));
       }
     });
- // 产物协议：各方向原字节下载
+    // 产物协议：各方向原字节下载
     const files = [];
     f.dirs.forEach((dir, di) => {
       if (dir.bytes.length === 0) return;
@@ -314,7 +314,7 @@ function pcapTcpReassembleRun(text, p = {}) {
     return files.length ? { text: lines.join("\n"), files } : lines.join("\n");
   }
 
- // 列表模式
+  // 列表模式
   const showN = Math.min(list.length, maxFlows);
   if (list.length > maxFlows) lines.push(`（显示前 ${maxFlows} 个，用 flowIndex 转储指定流的完整内容）`);
   for (let i = 0; i < showN; i++) {
@@ -349,15 +349,33 @@ const DIST_EXTRA = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 
 const CL_ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
 
 function buildHuff(lengths, num) {
-  const counts = new Array(16).fill(0);
-  for (let i = 0; i < num; i++) counts[lengths[i]]++;
+  const counts = new Int32Array(16);
+  for (let i = 0; i < num; i++) {
+    const l = lengths[i];
+    if (l < 0 || l > 15) throw new Error("inflate: 非法 Huffman 码长");
+    counts[l]++;
+  }
   counts[0] = 0;
-  const offsets = new Array(16).fill(0);
+  const offsets = new Int32Array(16);
   for (let i = 1; i < 16; i++) offsets[i] = offsets[i - 1] + counts[i - 1];
-  const symbols = new Array(num);
-  for (let i = 0; i < num; i++) if (lengths[i]) symbols[offsets[lengths[i]]++] = i;
+  const symbols = new Uint16Array(num);
+  for (let i = 0; i < num; i++) {
+    const l = lengths[i];
+    if (l) symbols[offsets[l]++] = i;
+  }
   return { counts, symbols };
 }
+
+// 预构建 RFC 1951 §3.2.6 固定 Huffman 表（只读复用，避免每次 inflateRaw 重复分配构建）
+const FIXED_LIT = (() => {
+  const fixedLitLen = new Uint8Array(288);
+  fixedLitLen.fill(8, 0, 144);
+  fixedLitLen.fill(9, 144, 256);
+  fixedLitLen.fill(7, 256, 280);
+  fixedLitLen.fill(8, 280, 288);
+  return buildHuff(fixedLitLen, 288);
+})();
+const FIXED_DIST = buildHuff(new Uint8Array(30).fill(5), 30);
 
 export function inflateRaw(data, maxOutput, params) {
   const want = Number(maxOutput);
@@ -368,7 +386,9 @@ export function inflateRaw(data, maxOutput, params) {
   let limitParams = params;
   let limitChecked = limit <= soft;
   let bitBuf = 0, bitCnt = 0, pos = 0;
-  let out = new Uint8Array(Math.min(limit, 1024 * 1024));
+  // 按输入尺寸紧凑初始分配（256B..64KiB，不超过 limit），按需翻倍扩容，避免高频小载荷预分配 1 MiB。
+  const initCap = Math.min(limit, Math.max(256, Math.min(65536, (data.length || 0) * 4)));
+  let out = new Uint8Array(initCap);
   let outLen = 0;
 
   // 统一写预算：literal / stored / match 三条写路径都先 ensure，绝不超过 limit。
@@ -413,23 +433,16 @@ export function inflateRaw(data, maxOutput, params) {
   }
   function decodeSym(tree) {
     let code = 0, first = 0, index = 0;
+    const counts = tree.counts;
+    const symbols = tree.symbols;
     for (let len = 1; len <= 15; len++) {
       code |= getBit();
-      const count = tree.counts[len];
-      if (code - first < count) return tree.symbols[index + (code - first)];
+      const count = counts[len];
+      if (code - first < count) return symbols[index + (code - first)];
       index += count; first += count; first <<= 1; code <<= 1;
     }
     throw new Error("inflate: 非法 Huffman 码");
   }
-
- // 固定 Huffman 表
-  const fixedLitLen = new Array(288);
-  for (let i = 0; i < 144; i++) fixedLitLen[i] = 8;
-  for (let i = 144; i < 256; i++) fixedLitLen[i] = 9;
-  for (let i = 256; i < 280; i++) fixedLitLen[i] = 7;
-  for (let i = 280; i < 288; i++) fixedLitLen[i] = 8;
-  const fixedLit = buildHuff(fixedLitLen, 288);
-  const fixedDist = buildHuff(new Array(30).fill(5), 30);
 
   function inflateBlock(lt, dt) {
     for (;;) {
@@ -458,31 +471,55 @@ export function inflateRaw(data, maxOutput, params) {
       bitCnt = 0; // 对齐到字节边界，丢弃当前字节剩余位
       if (pos + 4 > data.length) throw new Error("inflate: stored 块头不足");
       const len = data[pos] | (data[pos + 1] << 8);
-      pos += 4; // 跳过 LEN(2)+NLEN(2)
+      const nlen = data[pos + 2] | (data[pos + 3] << 8);
+      if (((len + nlen) & 0xffff) !== 0xffff || (len ^ nlen) !== 0xffff) {
+        throw new Error(`inflate: stored 块 LEN/NLEN 校验失败（LEN=0x${len.toString(16)}, NLEN=0x${nlen.toString(16)}）`);
+      }
+      pos += 4;
       if (pos + len > data.length) throw new Error("inflate: stored 块数据不足");
       ensure(len);
-      for (let i = 0; i < len; i++) out[outLen++] = data[pos++];
+      out.set(data.subarray(pos, pos + len), outLen);
+      pos += len;
+      outLen += len;
     } else if (type === 1) {
-      inflateBlock(fixedLit, fixedDist);
+      inflateBlock(FIXED_LIT, FIXED_DIST);
     } else if (type === 2) {
       const hlit = getBits(5) + 257;
       const hdist = getBits(5) + 1;
       const hclen = getBits(4) + 4;
-      const clLen = new Array(19).fill(0);
+      if (hlit > 286) throw new Error(`inflate: 动态 Huffman HLIT 超界（${hlit} > 286）`);
+      if (hdist > 30) throw new Error(`inflate: 动态 Huffman HDIST 超界（${hdist} > 30）`);
+      const clLen = new Uint8Array(19);
       for (let i = 0; i < hclen; i++) clLen[CL_ORDER[i]] = getBits(3);
       const clTree = buildHuff(clLen, 19);
-      const lengths = new Array(hlit + hdist).fill(0);
+      const totalCodes = hlit + hdist;
+      const lengths = new Uint8Array(totalCodes);
       let i = 0;
-      while (i < hlit + hdist) {
+      while (i < totalCodes) {
         const sym = decodeSym(clTree);
-        if (sym < 16) { lengths[i++] = sym; }
-        else if (sym === 16) { const r = getBits(2) + 3; const prev = lengths[i - 1]; for (let k = 0; k < r; k++) lengths[i++] = prev; }
-        else if (sym === 17) { const r = getBits(3) + 3; for (let k = 0; k < r; k++) lengths[i++] = 0; }
-        else if (sym === 18) { const r = getBits(7) + 11; for (let k = 0; k < r; k++) lengths[i++] = 0; }
-        else throw new Error("inflate: 非法码长符号");
+        if (sym < 16) {
+          lengths[i++] = sym;
+        } else if (sym === 16) {
+          if (i === 0) throw new Error("inflate: 动态码长重复符号 16 缺少前导码长");
+          const r = getBits(2) + 3;
+          if (i + r > totalCodes) throw new Error("inflate: 动态码长重复符号 16 越界");
+          const prev = lengths[i - 1];
+          for (let k = 0; k < r; k++) lengths[i++] = prev;
+        } else if (sym === 17) {
+          const r = getBits(3) + 3;
+          if (i + r > totalCodes) throw new Error("inflate: 动态码长重复符号 17 越界");
+          for (let k = 0; k < r; k++) lengths[i++] = 0;
+        } else if (sym === 18) {
+          const r = getBits(7) + 11;
+          if (i + r > totalCodes) throw new Error("inflate: 动态码长重复符号 18 越界");
+          for (let k = 0; k < r; k++) lengths[i++] = 0;
+        } else {
+          throw new Error("inflate: 非法码长符号");
+        }
       }
-      const litTree = buildHuff(lengths.slice(0, hlit), hlit);
-      const distTree = buildHuff(lengths.slice(hlit), hdist);
+      if (lengths[256] === 0) throw new Error("inflate: 动态 Huffman 表缺少块结束符 256");
+      const litTree = buildHuff(lengths.subarray(0, hlit), hlit);
+      const distTree = buildHuff(lengths.subarray(hlit), hdist);
       inflateBlock(litTree, distTree);
     } else {
       throw new Error("inflate: 保留块类型 3");
@@ -510,7 +547,7 @@ function decompressBody(bytes, encoding, params) {
       return { data: inflateRaw(raw, undefined, params), note: "gzip 已解压" };
     }
     if (enc === "deflate") {
- // 可能是 zlib 包装（RFC 1950）或裸 deflate
+      // 可能是 zlib 包装（RFC 1950）或裸 deflate
       if (bytes.length >= 2 && (bytes[0] & 0x0f) === 8 && ((bytes[0] << 8 | bytes[1]) % 31 === 0)) {
         return { data: inflateRaw(bytes.subarray(2, bytes.length - 4), undefined, params), note: "deflate(zlib) 已解压" };
       }
@@ -538,18 +575,59 @@ function readChunked(b, start) {
   const chunks = [];
   let pos = start;
   let guard = 0;
+  let truncated = false;
   while (pos < b.length && guard++ < 100000) {
+    const prevPos = pos;
     let lineEnd = pos;
     while (lineEnd + 1 < b.length && !(b[lineEnd] === 13 && b[lineEnd + 1] === 10)) lineEnd++;
-    const sizeStr = latin1(b, pos, lineEnd).split(";")[0].trim();
-    const size = parseInt(sizeStr, 16);
+    const hasCrlf = lineEnd + 1 < b.length && b[lineEnd] === 13 && b[lineEnd + 1] === 10;
+    const rawLine = latin1(b, pos, hasCrlf ? lineEnd : b.length);
+    const sizeStr = rawLine.split(";")[0].trim();
+    if (!/^[0-9a-fA-F]+$/.test(sizeStr)) {
+      throw new Error(`HTTP chunked 头非法：chunk 大小必须为非负纯十六进制整数（收到 "${sizeStr.slice(0, 32)}"）`);
+    }
+    const size = Number.parseInt(sizeStr, 16);
+    if (!Number.isSafeInteger(size) || size < 0 || size > MAX_STREAM_HARD) {
+      throw new Error(`HTTP chunked 大小越界或非法（收到 "${sizeStr.slice(0, 32)}"）`);
+    }
+    if (!hasCrlf) {
+      if (size === 0) { pos = b.length; break; }
+      truncated = true;
+      pos = b.length;
+      break;
+    }
     pos = lineEnd + 2;
-    if (isNaN(size) || size === 0) break; // 0 或非法 → 结束（含 trailer 忽略）
+    if (size === 0) {
+      // 跳过可选 trailer 头直至空行 CRLF（单调推进，绝不回退）
+      while (pos < b.length) {
+        if (pos + 1 < b.length && b[pos] === 13 && b[pos + 1] === 10) {
+          pos += 2;
+          break;
+        }
+        let nextEnd = pos;
+        while (nextEnd + 1 < b.length && !(b[nextEnd] === 13 && b[nextEnd + 1] === 10)) nextEnd++;
+        if (nextEnd + 1 < b.length) pos = nextEnd + 2;
+        else { pos = b.length; break; }
+      }
+      break;
+    }
     const end = Math.min(b.length, pos + size);
     chunks.push(b.subarray(pos, end));
-    pos = end + 2; // 跳过块尾 CRLF
+    if (end < pos + size) {
+      truncated = true;
+      pos = b.length;
+      break;
+    }
+    if (end + 1 < b.length && b[end] === 13 && b[end + 1] === 10) {
+      pos = end + 2;
+    } else if (end < b.length) {
+      throw new Error("HTTP chunked 格式非法：chunk 数据后缺少 CRLF 终止符");
+    } else {
+      pos = end;
+    }
+    if (pos <= prevPos) throw new Error("HTTP chunked 解析异常：读指针未单调前进");
   }
-  return { data: concatBytes(chunks), end: pos };
+  return { data: concatBytes(chunks), end: pos, truncated };
 }
 
 function parseHttpStream(stream, params) {
@@ -557,6 +635,7 @@ function parseHttpStream(stream, params) {
   let pos = 0;
   let guard = 0;
   while (pos < stream.length && guard++ < 2000) {
+    const loopStart = pos;
     while (pos < stream.length && (stream[pos] === 13 || stream[pos] === 10)) pos++;
     if (pos >= stream.length) break;
     const hend = indexOfHeaderEnd(stream, pos);
@@ -580,9 +659,18 @@ function parseHttpStream(stream, params) {
     const cl = headers["content-length"];
     if (te.includes("chunked")) {
       const r = readChunked(stream, bodyStart);
-      bodyRaw = r.data; pos = r.end;
+      bodyRaw = r.data;
+      pos = r.end;
+      if (r.truncated) truncated = true;
     } else if (cl !== undefined) {
-      const n = parseInt(cl, 10) || 0;
+      const clStr = String(cl).trim();
+      if (!/^\d+$/.test(clStr)) {
+        throw new Error(`HTTP Content-Length 非法：必须为非负十进制整数（收到 "${clStr.slice(0, 32)}"）`);
+      }
+      const n = Number(clStr);
+      if (!Number.isSafeInteger(n) || n < 0) {
+        throw new Error(`HTTP Content-Length 超出安全整数范围（收到 "${clStr.slice(0, 32)}"）`);
+      }
       const end = Math.min(stream.length, bodyStart + n);
       if (end < bodyStart + n) truncated = true;
       bodyRaw = stream.subarray(bodyStart, end);
@@ -593,6 +681,9 @@ function parseHttpStream(stream, params) {
       else { bodyRaw = stream.subarray(bodyStart); pos = stream.length; } // 无长度 → 读到流尾（connection: close）
     } else {
       bodyRaw = new Uint8Array(0); pos = bodyStart;
+    }
+    if (pos <= loopStart) {
+      throw new Error("HTTP 流解析异常：读指针未单调前进");
     }
     const dec = decompressBody(bodyRaw, headers["content-encoding"], params);
     msgs.push({
@@ -613,7 +704,7 @@ function pcapHttpExtractRun(text, p = {}) {
   const preview = parseInt(p.previewBytes, 10) || 400;
   const dumpSel = (p.dumpIndex === undefined || p.dumpIndex === null || String(p.dumpIndex).trim() === "") ? null : parseInt(p.dumpIndex, 10);
 
- // 收集所有流各方向的 HTTP 消息
+  // 收集所有流各方向的 HTTP 消息
   const objects = [];
   const flowList = [];
   for (const [, flow] of flows) flowList.push(flow);
@@ -628,7 +719,7 @@ function pcapHttpExtractRun(text, p = {}) {
   }
   if (objects.length === 0) return "重组了 TCP 流，但未解析出 HTTP 请求/响应。可能是加密(HTTPS)或非 HTTP 协议。";
 
- // 产物命名：Content-Disposition filename > 请求 URL 末段 > objN
+  // 产物命名：Content-Disposition filename > 请求 URL 末段 > objN
   function httpObjectName(o, idx) {
     const cd = (o.headers["content-disposition"] || "").match(/filename\*?="?([^";]+)"?/i);
     if (cd && cd[1] && cd[1].trim()) return sanitizeFileStem(cd[1]);
@@ -639,7 +730,7 @@ function pcapHttpExtractRun(text, p = {}) {
     return `obj${idx}`;
   }
 
- // dump 指定对象的 body（hex + 原字节下载）
+  // dump 指定对象的 body（hex + 原字节下载）
   if (dumpSel !== null) {
     if (dumpSel < 0 || dumpSel >= objects.length) return `dumpIndex 越界：应为 0..${objects.length - 1}`;
     const o = objects[dumpSel];
@@ -652,7 +743,7 @@ function pcapHttpExtractRun(text, p = {}) {
     if (isMostlyText(o.body, 4096)) { lines.push("[文本]"); lines.push(latin1(o.body)); }
     else { lines.push("[二进制 · hex]"); lines.push(toHex(o.body)); }
     if (o.truncated) lines.push("⚠ body 截断：Content-Length 声明超出流内可用字节，以上为流内实际字节（原字节产物同样只含实际捕获部分）");
- // 产物协议：body 原字节下载（解码后为准；存在传输编码时另附 raw）
+    // 产物协议：body 原字节下载（解码后为准；存在传输编码时另附 raw）
     const stem = httpObjectName(o, dumpSel);
     const files = [];
     const mime = (o.contentType.split(";")[0] || "").trim() || "application/octet-stream";
@@ -751,12 +842,12 @@ function pcapDnsTunnelRun(text, p = {}) {
   const res = decodePcap(text, p.inputEnc, p);
   if (res.error) return res.error;
 
- // side：query=请求子域名（原行为）；answer=应答记录（TXT 外泄）；both=两侧分别聚合
+  // side：query=请求子域名（原行为）；answer=应答记录（TXT 外泄）；both=两侧分别聚合
   const side = (p.side || "query").toLowerCase();
   const answerTypes = String(p.answerTypes || "txt").toLowerCase();
   const aTypeSet = new Set(answerTypes.split(/[,;\s]+/).filter(Boolean));
 
- // 收集 DNS 记录：query（含请求/响应两侧的 question）与应答记录（qr=1 的 answers）
+  // 收集 DNS 记录：query（含请求/响应两侧的 question）与应答记录（qr=1 的 answers）
   const queries = [];
   const answerRecs = [];
   for (const d of res.dissected) {
@@ -781,7 +872,7 @@ function pcapDnsTunnelRun(text, p = {}) {
   const strip = isNaN(stripLabels) ? 2 : stripLabels;
   const decodeMode = p.decodeAs || "auto";
 
- // 提取每条 query 的数据部分（前导子域名标签）
+  // 提取每条 query 的数据部分（前导子域名标签）
   function extractData(name) {
     let labels = name.split(".").filter(Boolean);
     if (baseDomain) {
@@ -806,7 +897,7 @@ function pcapDnsTunnelRun(text, p = {}) {
   const aggregates = []; // { sideLabel, aggregate, listLines }
   const files = [];
 
- // ---- query 侧（保持原有口径：优先只看请求、按出现序去重相邻重复）----
+  // ---- query 侧（保持原有口径：优先只看请求、按出现序去重相邻重复）----
   if (side === "query" || side === "both") {
     let qset = queries.filter((q) => !q.isResponse);
     if (qset.length === 0) qset = queries;
@@ -832,7 +923,7 @@ function pcapDnsTunnelRun(text, p = {}) {
     aggregates.push({ sideLabel: "query", aggregate: allDataParts.join(""), listLines });
   }
 
- // ---- answer 侧（应答记录外泄，TXT 多串已在 pcapParse 按 RFC 1035 §3.3.14 拼接）----
+  // ---- answer 侧（应答记录外泄，TXT 多串已在 pcapParse 按 RFC 1035 §3.3.14 拼接）----
   if (side === "answer" || side === "both") {
     const want = (r) => aTypeSet.has("all") || aTypeSet.has(String(r.rtypeName).toLowerCase()) || aTypeSet.has(String(r.rtype));
     const sel = answerRecs.filter(want);
@@ -889,7 +980,7 @@ function pcapIcmpPayloadRun(text, p = {}) {
   const filter = p.filter || "all"; // all | request | reply
   const preview = parseInt(p.previewBytes, 10) || 400;
 
- // 收集 ICMP 包：从 l3.payload 重解析 id/seq（pcapParse 的 l4 未暴露 id/seq）
+  // 收集 ICMP 包：从 l3.payload 重解析 id/seq（pcapParse 的 l4 未暴露 id/seq）
   const items = [];
   for (const d of res.dissected) {
     const l3 = d.layers && d.layers.l3;
@@ -911,7 +1002,7 @@ function pcapIcmpPayloadRun(text, p = {}) {
   else if (filter === "reply") filtered = items.filter((x) => x.type === 0);
   if (filtered.length === 0) return `ICMP 包存在，但无 type=${filter === "request" ? "8(request)" : "0(reply)"} 的包。`;
 
- // 按 (id, seq) 排序拼接
+  // 按 (id, seq) 排序拼接
   const sorted = filtered.slice().sort((a, b) => (a.id - b.id) || (a.seq - b.seq) || (a.index - b.index));
   const combined = concatBytes(sorted.map((x) => x.payload));
 
@@ -938,7 +1029,7 @@ function pcapIcmpPayloadRun(text, p = {}) {
     lines.push("[ASCII]");
     lines.push(asciiPreview(combined, 0, Math.min(combined.length, preview)) + (combined.length > preview ? " …" : ""));
   }
- // 产物协议：拼接载荷原字节下载（完整字节，不受上面预览截断影响）
+  // 产物协议：拼接载荷原字节下载（完整字节，不受上面预览截断影响）
   if (combined.length > 0) {
     return { text: lines.join("\n"), files: [{ name: `icmp_${filter}.bin`, mime: "application/octet-stream", bytes: combined }] };
   }
@@ -1073,7 +1164,6 @@ function pcapFieldExtractRun(text, p = {}) {
 }
 
 // ============================================================
-// 文件拖入自动分析：analyzePcapBytes(bytes) → sections[]// ============================================================
 // 文件拖入自动分析：analyzePcapBytes(bytes) → sections[]
 // 拖入 pcap/pcapng 时由 fileAnalysis.js 调用，一键跑完 4 项协议级分析
 // （TCP 重组 / HTTP 提取 / DNS 隧道 / ICMP 载荷），免去用户手动逐个 op 跑。
@@ -1141,7 +1231,7 @@ export function analyzePcapBytes(bytes) {
     } catch (e) {
       text = "分析异常: " + (e && e.message ? e.message : String(e));
     }
- // 产物对象解包（拖入自动分析不渲染下载按钮，只取 text；files 丢弃是有意为之）
+    // 产物对象解包（拖入自动分析不渲染下载按钮，只取 text；files 丢弃是有意为之）
     if (text && typeof text === "object") text = typeof text.text === "string" ? text.text : "";
     if (typeof text !== "string" || !text.trim()) continue;
     // 无数据结果跳过（短文本才跳，长文本可能有诊断价值保留）

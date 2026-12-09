@@ -9,11 +9,16 @@ import {
   engine,
   el,
   L,
+  STORAGE_KEYS,
+  readStorage,
+  writeStorage,
+  copyText,
   openModal,
   appState,
 } from "../lib/ctx.js";
 
 let _manifestCache = null;
+let _fpCache = null;
 
 async function loadManifest() {
   if (_manifestCache) return _manifestCache;
@@ -28,6 +33,21 @@ async function loadManifest() {
     } catch { /* next */ }
   }
   return { categories: [], items: [] };
+}
+
+async function loadFingerprints() {
+  if (_fpCache) return _fpCache;
+  const candidates = ["public/codeimages/codeImageFingerprints.json", "public/data/codeImageFingerprints.json"];
+  for (const url of candidates) {
+    try {
+      const r = await fetch(url);
+      if (r.ok) {
+        _fpCache = await r.json();
+        return _fpCache;
+      }
+    } catch { /* next */ }
+  }
+  return null;
 }
 
 export async function renderCodeImageView(host) {
@@ -49,20 +69,96 @@ export async function renderCodeImageView(host) {
   const gridHost = el("div", { class: "min-card-list" });
   const countOut = el("p");
 
-  // Local image recognizer section
+  // Local image recognizer section (passes items Array + codeImageFingerprints.json + glyph mappings)
   const recFile = el("input", { type: "file", accept: "image/*" });
-  const recOut = el("pre");
+  const recHost = el("div", null, el("small", null, L("上传任意图形密码或二维码图片，纯本地离线比对 312 张图鉴指纹。", "Upload any visual cipher / barcode image for offline recognition across 312 charts.")));
+  const glyphMapEditor = el("details", null,
+    el("summary", null, L("自定义字形槽位映射表 (ebctf.codeimage.glyphmaps)", "Custom Glyph Slot Mappings")),
+  );
+  const mapTa = el("textarea", {
+    rows: "4",
+    spellcheck: "false",
+    value: JSON.stringify(readStorage(STORAGE_KEYS.glyphMaps, {}), null, 2),
+  });
+  const mapMsg = el("small");
+  glyphMapEditor.append(
+    mapTa,
+    el("div", { class: "min-row" },
+      el("button", {
+        type: "button",
+        onclick: () => {
+          try {
+            const parsed = JSON.parse(mapTa.value || "{}");
+            writeStorage(STORAGE_KEYS.glyphMaps, parsed);
+            mapMsg.textContent = L("已保存字形映射 ✓", "Saved glyph mappings ✓");
+          } catch (e) { mapMsg.textContent = L("JSON 格式错误：", "Invalid JSON: ") + (e?.message || e); }
+        },
+      }, L("保存映射", "Save Mappings")),
+      mapMsg,
+    ),
+  );
+
   recFile.addEventListener("change", async () => {
     const f = recFile.files?.[0];
     if (!f) return;
-    recOut.textContent = L("正在本地离线识别图像字形与条码...", "Recognizing glyphs locally...");
+    recHost.replaceChildren(el("p", null, L("正在本地离线识别图像字形、指纹与条码...", "Recognizing glyphs, fingerprints & barcodes locally...")));
     try {
-      const bytes = new Uint8Array(await f.arrayBuffer());
-      const recMod = await engine.views.codeImg.loadRecognize();
-      const res = await recMod.recognizeCodeImage(bytes, { manifest, fileName: f.name });
-      recOut.textContent = typeof res === "string" ? res : JSON.stringify(res, null, 2);
+      const [bytes, fp, recMod] = await Promise.all([
+        f.arrayBuffer().then((b) => new Uint8Array(b)),
+        loadFingerprints(),
+        engine.views.codeImg.loadRecognize(),
+      ]);
+      const mappings = readStorage(STORAGE_KEYS.glyphMaps, {});
+      const res = await recMod.recognizeCodeImage(bytes, {
+        manifest: items,
+        fingerprints: fp?.images || null,
+        mappings,
+      });
+      const blocks = [
+        el("p", null, L(
+          `图像尺寸：${res?.width || 0}×${res?.height || 0}${res?.glyphCount ? ` · 检出字形 ${res.glyphCount} 个（${res.glyphKinds || 0} 类）` : ""}`,
+          `Size: ${res?.width || 0}×${res?.height || 0}${res?.glyphCount ? ` · ${res.glyphCount} glyphs (${res.glyphKinds || 0} kinds)` : ""}`,
+        )),
+      ];
+      if (Array.isArray(res?.barcodes) && res.barcodes.length) {
+        blocks.push(
+          el("fieldset", null,
+            el("legend", null, L(`条码 / 二维码识别命中 (${res.barcodes.length})`, `Barcode Hits (${res.barcodes.length})`)),
+            ...res.barcodes.map((b) => el("div", { class: "min-row" },
+              el("span", { class: "min-badge" }, b.format || "barcode"),
+              el("code", null, b.text || ""),
+              el("button", { type: "button", onclick: () => copyText(b.text || "") }, L("复制", "Copy")),
+            )),
+          ),
+        );
+      }
+      const cands = res?.candidates || res?.matches || [];
+      if (Array.isArray(cands) && cands.length) {
+        blocks.push(
+          el("fieldset", null,
+            el("legend", null, L(`候选图鉴匹配 (${cands.length})`, `Matched Charts (${cands.length})`)),
+            el("ul", null, ...cands.slice(0, 12).map((c) => {
+              const chart = items.find((it) => it.id === (c.id || c.chartId));
+              const name = chart?.cn || chart?.en || c.name || c.id || "";
+              const opId = chart?.opId || c.opId;
+              return el("li", null,
+                el("strong", null, name),
+                c.score != null ? ` (${Math.round(Number(c.score) * 100) / 100})` : "",
+                opId ? [" ", el("a", { href: "#/op/" + encodeURIComponent(opId) }, L("打开算子 →", "Open Op →"))] : null,
+              );
+            })),
+          ),
+        );
+      }
+      blocks.push(
+        el("details", null,
+          el("summary", null, L("查看完整识别结果 JSON", "Raw Recognition JSON")),
+          el("pre", null, JSON.stringify(res, null, 2)),
+        ),
+      );
+      recHost.replaceChildren(...blocks);
     } catch (e) {
-      recOut.textContent = L("识别错误：", "Recognition error: ") + (e?.message || e);
+      recHost.replaceChildren(el("p", null, L("识别错误：", "Recognition error: ") + (e?.message || e)));
     }
   });
 
@@ -75,9 +171,10 @@ export async function renderCodeImageView(host) {
       const hay = [it.id, it.cn, it.en, it.name, it.nameZh, it.nameEn, it.title, ...(it.alias || it.aliases || it.aka || []), c].filter(Boolean).join(" ").toLowerCase();
       return hay.includes(q);
     });
-    countOut.textContent = L(`匹配 ${filtered.length} / ${items.length} 张对照图`, `Showing ${filtered.length} / ${items.length} charts`);
+    countOut.textContent = L(`匹配 ${filtered.length} / ${items.length} 张对照图（全量可浏览）`, `Showing all ${filtered.length} / ${items.length} charts`);
+    // Render full filtered list with loading="lazy" so all charts remain browsable
     gridHost.replaceChildren(
-      ...filtered.slice(0, 120).map((it) => {
+      ...filtered.map((it) => {
         const title = it.cn || it.nameZh || it.name || it.en || it.title || it.id;
         const rawFile = it.file || it.path || it.src || it.image || "";
         const fullSrc = rawFile ? (/^https?:|^public\//.test(rawFile) ? rawFile : `public/${rawFile}`) : "";
@@ -120,7 +217,8 @@ export async function renderCodeImageView(host) {
     el("fieldset", null,
       el("legend", null, L("本地离线图形密码自动识别（零外发）", "Local Offline Visual Glyph Recognizer")),
       el("div", { class: "min-row" }, el("label", null, L("上传图形密码图片：", "Upload image: "), recFile)),
-      recOut,
+      recHost,
+      glyphMapEditor,
     ),
     el("div", { class: "min-row" }, catSel, searchInp),
     countOut,

@@ -26,55 +26,67 @@
  */
 import { register } from "./registry.js";
 import { padBytes, unpadBytes, PADDING_OPTIONS } from "./modern.js";
-import { finishBytesDecode } from "./bytesIo.js";
+import {
+  hexToBytes as _hexToBytes,
+  bytesToHex,
+  b64ToBytes as _b64ToBytes,
+  bytesToB64,
+  finishBytesDecode,
+} from "./bytesIo.js";
 import { BLOCK_REPRESENTATION, EXPLICIT_STREAM_REPRESENTATION, PAIRED_REPRESENTATION, cipherByteEntry } from "./cipherRepresentation.js";
 
-const te = (s) => new TextEncoder().encode(s);
-const td = (b) => new TextDecoder("utf-8", { fatal: false }).decode(new Uint8Array(b));
+const TEXT_ENCODER = new TextEncoder();
+const te = (s) => TEXT_ENCODER.encode(String(s == null ? "" : s));
 
 // ============================================================
-// 字节 <-> 编码 工具（hex / base64 / utf8 / latin1）
+// 字节 <-> 编码 工具（复用 bytesIo.js 单一真相源，拒绝静默截断与未知编码回退）
 // ============================================================
 function hexToBytes(s) {
-  const clean = String(s == null ? "" : s).replace(/\s+/g, "");
-  if (!/^[0-9a-fA-F]*$/.test(clean)) throw new Error("非法 hex 字符（仅允许 0-9/A-F 与空白）");
-  if (clean.length % 2) throw new Error("hex 长度必须为偶数");
-  const out = new Uint8Array(clean.length / 2);
-  for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.substr(i * 2, 2), 16);
-  return out;
-}
-function bytesToHex(b) {
-  let s = "";
-  for (const x of b) s += x.toString(16).padStart(2, "0");
-  return s;
+  const str = String(s == null ? "" : s);
+  const clean = /\s/.test(str) ? str.replace(/\s+/g, "") : str;
+  return _hexToBytes(clean);
 }
 function b64ToBytes(s) {
-  const bin = atob(s.replace(/\s/g, ""));
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
+  const clean = String(s == null ? "" : s).replace(/\s+/g, "");
+  const body = clean.replace(/=+$/, "");
+  if ((body.length & 3) === 1) throw new Error(`非法 base64 长度（${body.length}）`);
+  return _b64ToBytes(clean);
 }
-function bytesToB64(b) {
-  let bin = "";
-  for (const x of b) bin += String.fromCharCode(x);
-  return btoa(bin);
+function bytesToLatin1(bytes) {
+  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+  let s = "";
+  for (let i = 0; i < b.length; i += 0x7ffe) {
+    s += String.fromCharCode.apply(null, b.subarray(i, i + 0x7ffe));
+  }
+  return s;
 }
 function decodeInput(text, enc) {
+  const s = String(text == null ? "" : text);
   switch (enc) {
-    case "hex": return hexToBytes(text);
-    case "base64": return b64ToBytes(text);
-    case "latin1": { const o = new Uint8Array(text.length); for (let i = 0; i < text.length; i++) o[i] = text.charCodeAt(i) & 0xff; return o; }
-    case "utf8":
-    default: return te(text);
+    case "hex": return hexToBytes(s);
+    case "base64": return b64ToBytes(s);
+    case "latin1": {
+      const o = new Uint8Array(s.length);
+      for (let i = 0; i < s.length; i++) {
+        const code = s.charCodeAt(i);
+        if (code > 0xff) {
+          throw new Error(`Latin-1 输入包含超出 0xFF 的字符 U+${code.toString(16).toUpperCase().padStart(4, "0")}（位置 ${i}）`);
+        }
+        o[i] = code;
+      }
+      return o;
+    }
+    case "utf8": return te(s);
+    default: throw new Error(`不支持的输入编码: ${enc}（可用 utf8/hex/base64/latin1）`);
   }
 }
 function encodeOutputText(bytes, enc) {
   switch (enc) {
     case "hex": return bytesToHex(bytes);
     case "base64": return bytesToB64(bytes);
-    case "latin1": { let s = ""; for (const x of bytes) s += String.fromCharCode(x); return s; }
-    case "utf8":
-    default: return td(bytes);
+    case "latin1": return bytesToLatin1(bytes);
+    case "utf8": return finishBytesDecode(bytes);
+    default: throw new Error(`不支持的输出编码: ${enc}（可用 utf8/hex/base64/latin1）`);
   }
 }
 /** 统一输出契约：text 保持旧值，bytes 供全局输出视图渲染。 */
@@ -358,17 +370,17 @@ function sm4Tau(a) {
 function sm4L(b) { return (b ^ rotl(b, 2) ^ rotl(b, 10) ^ rotl(b, 18) ^ rotl(b, 24)) >>> 0; }
 // L' 线性变换（密钥扩展用）
 function sm4Lprime(b) { return (b ^ rotl(b, 13) ^ rotl(b, 23)) >>> 0; }
-// T = L ∘ τ（加密用）：按字节位置预计算 4 张复合表，32 轮只做 4 次查表 + 异或
-const SM4_T0 = new Uint32Array(256);
-const SM4_T1 = new Uint32Array(256);
-const SM4_T2 = new Uint32Array(256);
-const SM4_T3 = new Uint32Array(256);
+// T = L ∘ τ（加密用）：按字节位置预计算 4 张 Int32 复合表，32 轮保持原生 32 位整型寄存器查表 + 异或
+const SM4_T0 = new Int32Array(256);
+const SM4_T1 = new Int32Array(256);
+const SM4_T2 = new Int32Array(256);
+const SM4_T3 = new Int32Array(256);
 for (let i = 0; i < 256; i++) {
   const s = SM4_SBOX[i];
-  SM4_T0[i] = sm4L(s << 24);
-  SM4_T1[i] = sm4L(s << 16);
-  SM4_T2[i] = sm4L(s << 8);
-  SM4_T3[i] = sm4L(s);
+  SM4_T0[i] = sm4L(s << 24) | 0;
+  SM4_T1[i] = sm4L(s << 16) | 0;
+  SM4_T2[i] = sm4L(s << 8) | 0;
+  SM4_T3[i] = sm4L(s) | 0;
 }
 function sm4T(x) {
   return (SM4_T0[x >>> 24] ^ SM4_T1[(x >>> 16) & 0xff] ^ SM4_T2[(x >>> 8) & 0xff] ^ SM4_T3[x & 0xff]) >>> 0;
@@ -377,36 +389,69 @@ function sm4T(x) {
 function sm4Tprime(x) { return sm4Lprime(sm4Tau(x)); }
 
 function sm4KeyExpansion(key) {
-  const rk = new Uint32Array(32);
-  let k0 = readU32BE(key, 0) ^ SM4_FK[0];
-  let k1 = readU32BE(key, 4) ^ SM4_FK[1];
-  let k2 = readU32BE(key, 8) ^ SM4_FK[2];
-  let k3 = readU32BE(key, 12) ^ SM4_FK[3];
+  const rk = new Int32Array(32);
+  let k0 = (readU32BE(key, 0) ^ SM4_FK[0]) | 0;
+  let k1 = (readU32BE(key, 4) ^ SM4_FK[1]) | 0;
+  let k2 = (readU32BE(key, 8) ^ SM4_FK[2]) | 0;
+  let k3 = (readU32BE(key, 12) ^ SM4_FK[3]) | 0;
   for (let i = 0; i < 32; i++) {
     const tmp = (k1 ^ k2 ^ k3 ^ SM4_CK[i]) >>> 0;
-    const r = (k0 ^ sm4Tprime(tmp)) >>> 0;
+    const r = (k0 ^ sm4Tprime(tmp)) | 0;
     rk[i] = r;
     k0 = k1; k1 = k2; k2 = k3; k3 = r;
   }
   return rk;
 }
 
-// 就地写入 out，避免每块新建数组；rk 为 32 轮密钥（解密传逆序表）
+// 就地写入 out，避免每块新建数组；rk 为 32 轮密钥（解密传逆序表）；Int32 寄存器 + 平衡异或树 4 轮展开
 function sm4CryptInto(block, inOff, out, outOff, rk) {
-  let x0 = readU32BE(block, inOff);
-  let x1 = readU32BE(block, inOff + 4);
-  let x2 = readU32BE(block, inOff + 8);
-  let x3 = readU32BE(block, inOff + 12);
-  for (let i = 0; i < 32; i++) {
-    const tmp = (x1 ^ x2 ^ x3 ^ rk[i]) >>> 0;
-    const newX = (x0 ^ sm4T(tmp)) >>> 0;
-    x0 = x1; x1 = x2; x2 = x3; x3 = newX;
+  let x0 = (block[inOff] << 24) | (block[inOff + 1] << 16) | (block[inOff + 2] << 8) | block[inOff + 3];
+  let x1 = (block[inOff + 4] << 24) | (block[inOff + 5] << 16) | (block[inOff + 6] << 8) | block[inOff + 7];
+  let x2 = (block[inOff + 8] << 24) | (block[inOff + 9] << 16) | (block[inOff + 10] << 8) | block[inOff + 11];
+  let x3 = (block[inOff + 12] << 24) | (block[inOff + 13] << 16) | (block[inOff + 14] << 8) | block[inOff + 15];
+  let t;
+  for (let i = 0; i < 32; i += 4) {
+    t = (x1 ^ x2) ^ (x3 ^ rk[i]);
+    x0 ^= (SM4_T0[t >>> 24] ^ SM4_T1[(t >>> 16) & 0xff]) ^ (SM4_T2[(t >>> 8) & 0xff] ^ SM4_T3[t & 0xff]);
+    t = (x2 ^ x3) ^ (x0 ^ rk[i + 1]);
+    x1 ^= (SM4_T0[t >>> 24] ^ SM4_T1[(t >>> 16) & 0xff]) ^ (SM4_T2[(t >>> 8) & 0xff] ^ SM4_T3[t & 0xff]);
+    t = (x3 ^ x0) ^ (x1 ^ rk[i + 2]);
+    x2 ^= (SM4_T0[t >>> 24] ^ SM4_T1[(t >>> 16) & 0xff]) ^ (SM4_T2[(t >>> 8) & 0xff] ^ SM4_T3[t & 0xff]);
+    t = (x0 ^ x1) ^ (x2 ^ rk[i + 3]);
+    x3 ^= (SM4_T0[t >>> 24] ^ SM4_T1[(t >>> 16) & 0xff]) ^ (SM4_T2[(t >>> 8) & 0xff] ^ SM4_T3[t & 0xff]);
   }
  // 密文 = (X[35], X[34], X[33], X[32]) = 逆序
   writeU32BE(out, outOff, x3);
   writeU32BE(out, outOff + 4, x2);
   writeU32BE(out, outOff + 8, x1);
   writeU32BE(out, outOff + 12, x0);
+}
+
+// 供 SM4-CMAC 复用的寄存器链式多块 CBC-MAC 核心：紧凑 4 轮平衡异或循环，零中间内存读写
+function sm4CbcMacBlocks(rk, msg, blockCount, outState) {
+  let x0 = 0, x1 = 0, x2 = 0, x3 = 0, t = 0;
+  for (let b = 0, off = 0; b < blockCount; b++, off += 16) {
+    x0 ^= (msg[off] << 24) | (msg[off + 1] << 16) | (msg[off + 2] << 8) | msg[off + 3];
+    x1 ^= (msg[off + 4] << 24) | (msg[off + 5] << 16) | (msg[off + 6] << 8) | msg[off + 7];
+    x2 ^= (msg[off + 8] << 24) | (msg[off + 9] << 16) | (msg[off + 10] << 8) | msg[off + 11];
+    x3 ^= (msg[off + 12] << 24) | (msg[off + 13] << 16) | (msg[off + 14] << 8) | msg[off + 15];
+    for (let i = 0; i < 32; i += 4) {
+      t = (x1 ^ x2) ^ (x3 ^ rk[i]);
+      x0 ^= (SM4_T0[t >>> 24] ^ SM4_T1[(t >>> 16) & 0xff]) ^ (SM4_T2[(t >>> 8) & 0xff] ^ SM4_T3[t & 0xff]);
+      t = (x2 ^ x3) ^ (x0 ^ rk[i + 1]);
+      x1 ^= (SM4_T0[t >>> 24] ^ SM4_T1[(t >>> 16) & 0xff]) ^ (SM4_T2[(t >>> 8) & 0xff] ^ SM4_T3[t & 0xff]);
+      t = (x3 ^ x0) ^ (x1 ^ rk[i + 2]);
+      x2 ^= (SM4_T0[t >>> 24] ^ SM4_T1[(t >>> 16) & 0xff]) ^ (SM4_T2[(t >>> 8) & 0xff] ^ SM4_T3[t & 0xff]);
+      t = (x0 ^ x1) ^ (x2 ^ rk[i + 3]);
+      x3 ^= (SM4_T0[t >>> 24] ^ SM4_T1[(t >>> 16) & 0xff]) ^ (SM4_T2[(t >>> 8) & 0xff] ^ SM4_T3[t & 0xff]);
+    }
+    const s0 = x0, s1 = x1;
+    x0 = x3; x1 = x2; x2 = s1; x3 = s0;
+  }
+  writeU32BE(outState, 0, x0);
+  writeU32BE(outState, 4, x1);
+  writeU32BE(outState, 8, x2);
+  writeU32BE(outState, 12, x3);
 }
 
 function sm4CryptBlock(block, rk) {
@@ -585,7 +630,30 @@ function salsa20Block(state, rounds = 20) {
   return out;
 }
 
-// 由密钥(16/32 字节)+nonce(8 字节) 构造 Salsa20 初始状态（counter=起始块号）
+function parseStreamCounter(counter, maxCounterBig, label) {
+  if (counter === undefined || counter === null) return 0n;
+  let c;
+  if (typeof counter === "bigint") {
+    c = counter;
+  } else if (typeof counter === "number") {
+    if (!Number.isSafeInteger(counter) || counter < 0) {
+      throw new Error(`${label} 初始计数器须为非负整数（当前 ${counter}）`);
+    }
+    c = BigInt(counter);
+  } else if (typeof counter === "string") {
+    const s = counter.trim();
+    if (!/^\d+$/.test(s)) throw new Error(`${label} 初始计数器须为非负整数（当前 ${JSON.stringify(counter)}）`);
+    c = BigInt(s);
+  } else {
+    throw new Error(`${label} 初始计数器须为非负整数（当前 ${JSON.stringify(counter)}）`);
+  }
+  if (c < 0n || c > maxCounterBig) {
+    throw new Error(`${label} 初始计数器超出范围 [0, ${maxCounterBig}]`);
+  }
+  return c;
+}
+
+// 由密钥(16/32 字节)+nonce(8 字节) 构造 Salsa20 初始状态（counter=起始块号，支持 64 位）
 function salsa20State(key, nonce, counter) {
   const c = key.length === 32 ? SALSA_SIGMA : SALSA_TAU;
   const s = new Array(16);
@@ -597,8 +665,13 @@ function salsa20State(key, nonce, counter) {
   s[11] = readU32LE(key, kOff2); s[12] = readU32LE(key, kOff2 + 4); s[13] = readU32LE(key, kOff2 + 8); s[14] = readU32LE(key, kOff2 + 12);
   s[6] = readU32LE(nonce, 0); s[7] = readU32LE(nonce, 4);
  // 64位块计数器（小端）
-  s[8] = counter >>> 0;
-  s[9] = Math.floor(counter / 0x100000000) >>> 0;
+  if (typeof counter === "bigint") {
+    s[8] = Number(counter & 0xffffffffn) >>> 0;
+    s[9] = Number((counter >> 32n) & 0xffffffffn) >>> 0;
+  } else {
+    s[8] = counter >>> 0;
+    s[9] = Math.floor(counter / 0x100000000) >>> 0;
+  }
   return s;
 }
 
@@ -607,14 +680,19 @@ export function salsa20(data, key, nonce, counter = 0, rounds = 20) {
   if (key.length !== 16 && key.length !== 32) throw new Error("Salsa20 密钥须为 16 或 32 字节");
   if (nonce.length !== 8) throw new Error("Salsa20 nonce 须为 8 字节");
   const R = salsaNormRounds(rounds);
+  const startBlk = parseStreamCounter(counter, 0xffffffffffffffffn, "Salsa20");
+  const blocks = Math.ceil(data.length / 64);
+  if (blocks > 0 && startBlk + BigInt(blocks - 1) > 0xffffffffffffffffn) {
+    throw new Error("Salsa20 64 位块计数器溢出（禁止自 0xFFFFFFFFFFFFFFFF 回绕）");
+  }
   const out = new Uint8Array(data.length);
-  let blk = counter;
+  let blk = startBlk;
   for (let i = 0; i < data.length; i += 64) {
     const state = salsa20State(key, nonce, blk);
     const ks = salsa20Block(state, R);
     const n = Math.min(64, data.length - i);
     for (let j = 0; j < n; j++) out[i + j] = data[i + j] ^ ks[j];
-    blk++;
+    blk += 1n;
   }
   return out;
 }
@@ -660,33 +738,48 @@ function chacha20State(key, nonce, counter) {
   const s = new Array(16);
   s[0] = CHACHA_CONST[0]; s[1] = CHACHA_CONST[1]; s[2] = CHACHA_CONST[2]; s[3] = CHACHA_CONST[3];
   for (let i = 0; i < 8; i++) s[4 + i] = readU32LE(key, i * 4);
-  s[12] = counter >>> 0;
+  if (typeof counter === "bigint") {
+    s[12] = Number(counter & 0xffffffffn) >>> 0;
+  } else {
+    s[12] = counter >>> 0;
+  }
   if (nonce.length === 12) {
     s[13] = readU32LE(nonce, 0);
     s[14] = readU32LE(nonce, 4);
     s[15] = readU32LE(nonce, 8);
   } else {
-    s[13] = Math.floor(counter / 0x100000000) >>> 0;
+    s[13] = typeof counter === "bigint"
+      ? (Number((counter >> 32n) & 0xffffffffn) >>> 0)
+      : (Math.floor(counter / 0x100000000) >>> 0);
     s[14] = readU32LE(nonce, 0);
     s[15] = readU32LE(nonce, 4);
   }
   return s;
 }
 
-/** ChaCha20 流加密（自反）。key 32 字节；nonce 12 字节（RFC 8439）或 8 字节（原版 64 位计数器）；rounds 20/12/8。 */
+/** ChaCha20 流加密（自反）。key 32 字节；nonce 12 字节（RFC 8439，严禁 32 位计数器回绕）或 8 字节（原版 64 位计数器）；rounds 20/12/8。 */
 export function chacha20(data, key, nonce, counter = 0, rounds = 20) {
   if (key.length !== 32) throw new Error("ChaCha20 密钥须为 32 字节");
   if (nonce.length !== 12 && nonce.length !== 8) throw new Error("ChaCha20 nonce 须为 12 字节（RFC 8439）或 8 字节（原版）");
   const R = salsaNormRounds(rounds);
+  const maxCtr = nonce.length === 12 ? 0xffffffffn : 0xffffffffffffffffn;
+  const startBlk = parseStreamCounter(counter, maxCtr, "ChaCha20");
+  const blocks = Math.ceil(data.length / 64);
+  if (blocks > 0 && startBlk + BigInt(blocks - 1) > maxCtr) {
+    throw new Error(
+      nonce.length === 12
+        ? "ChaCha20 32 位块计数器溢出（RFC 8439 禁止自 0xFFFFFFFF 回绕）"
+        : "ChaCha20 64 位块计数器溢出（禁止自 0xFFFFFFFFFFFFFFFF 回绕）"
+    );
+  }
   const out = new Uint8Array(data.length);
-  let blk = Number(counter) || 0;
-  if (blk < 0 || !Number.isInteger(blk)) throw new Error("ChaCha20 初始计数器须为非负整数");
+  let blk = startBlk;
   for (let i = 0; i < data.length; i += 64) {
     const state = chacha20State(key, nonce, blk);
     const ks = chacha20Block(state, R);
     const n = Math.min(64, data.length - i);
     for (let j = 0; j < n; j++) out[i + j] = data[i + j] ^ ks[j];
-    blk = nonce.length === 8 ? blk + 1 : (blk + 1) >>> 0;
+    blk += 1n;
   }
   return out;
 }
@@ -1243,7 +1336,8 @@ function rawBytesOf(p) {
 function rawBytesOrNull(p, text) {
   const b = rawBytesOf(p);
   if (!b) return null;
-  const t = new TextEncoder().encode(String(text == null ? "" : text));
+  if (text == null || text === "") return b.length === 0 ? null : b;
+  const t = te(String(text));
   if (b.length === t.length) {
     let same = true;
     for (let i = 0; i < b.length; i++) if (b[i] !== t[i]) { same = false; break; }
@@ -1305,32 +1399,45 @@ function concatBytes(...arrs) {
 }
 
 function makeBlockOp(encFn, decFn) {
-  const opts = (p) => {
-    const mode = (p.mode || "ECB").toUpperCase();
-    const iv = p.iv ? decodeInput(p.iv, p.ivEnc || "hex") : undefined;
-    const aad = p.aad ? decodeInput(p.aad, p.aadEnc || "utf8") : undefined;
-    const padding = p.padding || "pkcs7";
-    const tagLen = p.tagLen != null && p.tagLen !== "" ? Number(p.tagLen) / 8 : undefined; // 位 → 字节
-    const rounds = p.rounds != null && p.rounds !== "" ? Number(p.rounds) : undefined;
+  const opts = (p = {}) => {
+    const modeRaw = p.mode === undefined || p.mode === null ? "ECB" : String(p.mode);
+    if (modeRaw === "") throw new Error("模式不能为空字符串");
+    if (p.padding === "") throw new Error("填充模式不能为空字符串");
+    if (p.tagLen === "") throw new Error("tagLen 不能为空字符串");
+    const mode = modeRaw.toUpperCase();
+    const ivEnc = p.ivEnc === undefined || p.ivEnc === null ? "hex" : p.ivEnc;
+    const aadEnc = p.aadEnc === undefined || p.aadEnc === null ? "utf8" : p.aadEnc;
+    if (aadEnc !== "utf8" && aadEnc !== "hex" && aadEnc !== "base64" && aadEnc !== "latin1") {
+      throw new Error(`不支持的 AAD 编码: ${aadEnc}（可用 utf8/hex/base64/latin1）`);
+    }
+    const iv = p.iv != null && String(p.iv) !== "" ? decodeInput(p.iv, ivEnc) : undefined;
+    const aad = p.aad != null && String(p.aad) !== "" ? decodeInput(p.aad, aadEnc) : undefined;
+    const padding = p.padding === undefined || p.padding === null ? "pkcs7" : p.padding;
+    const tagLen = p.tagLen !== undefined && p.tagLen !== null ? Number(p.tagLen) / 8 : undefined; // 位 → 字节
+    const rounds = p.rounds !== undefined && p.rounds !== null && p.rounds !== "" ? Number(p.rounds) : undefined;
     const includeIv = normIncludeIv(p.includeIv);
     return { mode, iv, aad, padding, tagLen, rounds, includeIv };
   };
-  const encode = (text, p) => {
-    const key = decodeInput(p.key || "", p.keyEnc || "utf8");
+  const encode = (text, p = {}) => {
+    const keyEnc = p.keyEnc === undefined || p.keyEnc === null ? "utf8" : p.keyEnc;
+    const outEnc = p.outEnc === undefined || p.outEnc === null ? "base64" : p.outEnc;
+    const key = decodeInput(p.key || "", keyEnc);
     const o = opts(p);
     let out = encFn(rawBytesOrNull(p, text) || te(text), key, o);
     if ((o.mode === "GCM" || o.mode === "CCM") && o.includeIv !== "off") {
-      if (!o.iv) throw new Error(`${o.mode} 需提供 nonce（IV）`);
+      if (!o.iv || o.iv.length === 0) throw new Error(`${o.mode} 需提供非空 nonce（IV）`);
       out = o.includeIv === "prepend" ? concatBytes(o.iv, out) : concatBytes(out, o.iv);
     }
-    return encodeOutput(out, p.outEnc || "base64");
+    return encodeOutput(out, outEnc);
   };
-  const decode = (text, p) => {
-    const key = decodeInput(p.key || "", p.keyEnc || "utf8");
-    let data = rawBytesOrNull(p, text.trim()) || decodeInput(text.trim(), p.outEnc || "base64");
+  const decode = (text, p = {}) => {
+    const keyEnc = p.keyEnc === undefined || p.keyEnc === null ? "utf8" : p.keyEnc;
+    const outEnc = p.outEnc === undefined || p.outEnc === null ? "base64" : p.outEnc;
+    const key = decodeInput(p.key || "", keyEnc);
+    let data = rawBytesOrNull(p, text.trim()) || decodeInput(text.trim(), outEnc);
     const o = opts(p);
     const tagRaw = String(p.tag == null ? "" : p.tag);
-    const tagEnc = p.tagEnc || "hex";
+    const tagEnc = p.tagEnc === undefined || p.tagEnc === null ? "hex" : p.tagEnc;
     const sepTag = (tagEnc === "hex" || tagEnc === "base64") ? tagRaw.trim() : tagRaw;
     if (o.mode === "CCM" && o.includeIv !== "off") {
       const explicit = o.iv;
@@ -1343,7 +1450,9 @@ function makeBlockOp(encFn, decFn) {
         : `SM4-CCM 密文过短，无法取出 ${ivLen} 字节 nonce 与 ${tl} 字节 tag`);
       const carried = o.includeIv === "prepend" ? data.subarray(0, ivLen) : data.subarray(data.length - ivLen);
       if (explicit) {
-        for (let i = 0; i < ivLen; i++) if (explicit[i] !== carried[i]) throw new Error("SM4-CCM 显式 nonce 与容器携带 nonce 不一致");
+        let diff = 0;
+        for (let i = 0; i < ivLen; i++) diff |= explicit[i] ^ carried[i];
+        if (diff !== 0) throw new Error("SM4-CCM 显式 nonce 与容器携带 nonce 不一致");
       }
       data = o.includeIv === "prepend" ? data.subarray(ivLen) : data.subarray(0, data.length - ivLen);
       o.iv = explicit || carried;
@@ -1363,6 +1472,7 @@ function makeBlockOp(encFn, decFn) {
     }
     if (o.mode === "GCM" && o.includeIv !== "off") {
       const explicit = o.iv;
+      if (explicit && explicit.length === 0) throw new Error("SM4-GCM 需提供非空 nonce（IV）");
       const ivLen = explicit ? explicit.length : (Number(p.ivLen) || 12);
       const tl = o.tagLen != null ? o.tagLen : 16;
       const need = ivLen + (sepTag ? 0 : tl);
@@ -1376,6 +1486,12 @@ function makeBlockOp(encFn, decFn) {
       } else {
         iv = data.subarray(data.length - ivLen);
         data = data.subarray(0, data.length - ivLen);
+      }
+      // 与 SM4-CCM 对齐：同时给出显式 IV 与容器携带 IV 时必须逐字节一致
+      if (explicit) {
+        let diff = 0;
+        for (let i = 0; i < ivLen; i++) diff |= explicit[i] ^ iv[i];
+        if (diff !== 0) throw new Error("SM4-GCM 显式 nonce 与容器携带 nonce 不一致");
       }
       o.iv = explicit || iv;
     }
@@ -1403,7 +1519,7 @@ function makeBlockOp(encFn, decFn) {
     acceptsBytes: true, family: "tea", familyLabel: "tea", cat: "block", name: "TEA", desc: "Tiny Encryption Algorithm（64位块，128位密钥，32轮 Feistel，Wheeler 1994；支持 ECB/CBC/CFB/OFB/CTR）。ECB/CBC 支持 PKCS#7/NoPadding/Zero/Bit/ISO10126/ANSI X9.23；流模式忽略填充",
     params: blockParams(["ECB", "CBC", "CFB", "OFB", "CTR"], "16 字节密钥"),
     encode: cipherByteEntry(encode),
-    decode: cipherByteEntry(decode, (text, p) => decodeInput(text, p.outEnc || "base64"), true),
+    decode: cipherByteEntry(decode, (text, p) => decodeInput(text, p.outEnc === undefined || p.outEnc === null ? "base64" : p.outEnc), true),
   });
 }
 // XTEA
@@ -1422,19 +1538,23 @@ function makeBlockOp(encFn, decFn) {
       { key: "rounds", label: "轮数（默认 32）", type: "number", default: 32, min: 1, max: 255, step: 1 },
     ],
     encode: cipherByteEntry(encode),
-    decode: cipherByteEntry(decode, (text, p) => decodeInput(text, p.outEnc || "base64"), true),
+    decode: cipherByteEntry(decode, (text, p) => decodeInput(text, p.outEnc === undefined || p.outEnc === null ? "base64" : p.outEnc), true),
   });
 }
 // XXTEA（无 mode，整个数据一次性加密）
 {
-  const encode = (text, p) => {
-    const key = decodeInput(p.key || "", p.keyEnc || "utf8");
+  const encode = (text, p = {}) => {
+    const keyEnc = p.keyEnc === undefined || p.keyEnc === null ? "utf8" : p.keyEnc;
+    const outEnc = p.outEnc === undefined || p.outEnc === null ? "base64" : p.outEnc;
+    const key = decodeInput(p.key || "", keyEnc);
     const data = rawBytesOrNull(p, text) || te(text);
-    return encodeOutput(xxteaEncrypt(data, key), p.outEnc || "base64");
+    return encodeOutput(xxteaEncrypt(data, key), outEnc);
   };
-  const decode = (text, p) => {
-    const key = decodeInput(p.key || "", p.keyEnc || "utf8");
-    const data = rawBytesOrNull(p, text.trim()) || decodeInput(text.trim(), p.outEnc || "base64");
+  const decode = (text, p = {}) => {
+    const keyEnc = p.keyEnc === undefined || p.keyEnc === null ? "utf8" : p.keyEnc;
+    const outEnc = p.outEnc === undefined || p.outEnc === null ? "base64" : p.outEnc;
+    const key = decodeInput(p.key || "", keyEnc);
+    const data = rawBytesOrNull(p, text.trim()) || decodeInput(text.trim(), outEnc);
     return finishBytesDecode(xxteaDecrypt(data, key));
   };
   register({
@@ -1451,7 +1571,7 @@ function makeBlockOp(encFn, decFn) {
       { key: "outEnc", label: "密文编码", type: "select", default: "base64", options: ENC_OPTS },
     ],
     encode: cipherByteEntry(encode),
-    decode: cipherByteEntry(decode, (text, p) => decodeInput(text, p.outEnc || "base64"), true),
+    decode: cipherByteEntry(decode, (text, p) => decodeInput(text, p.outEnc === undefined || p.outEnc === null ? "base64" : p.outEnc), true),
   });
 }
 // SM4（国密，GB/T 32907-2016 / 前身 GM/T 0002-2012）
@@ -1467,19 +1587,45 @@ function makeBlockOp(encFn, decFn) {
     desc: "国密分组密码（GB/T 32907-2016，前身 GM/T 0002-2012；128位块，128位密钥，32轮非线性迭代。模式：ECB/CBC/CFB/OFB/CTR + GCM/CCM 认证加密）。ECB/CBC 支持 PKCS#7/NoPadding/Zero/Bit/ISO10126/ANSI X9.23；GCM/CCM 支持 AAD、tagLen、Include IV(off/prepend/append) 与解密独立 tag；CCM nonce 7..13B、tag 32/48/64/80/96/112/128 位；流模式忽略填充",
     params: blockParams(["ECB", "CBC", "CFB", "OFB", "CTR", "GCM", "CCM"], "16 字节密钥（hex 32 字符）"),
     encode: cipherByteEntry(encode),
-    decode: cipherByteEntry(decode, (text, p) => decodeInput(text, p.outEnc || "base64"), true),
+    decode: cipherByteEntry(decode, (text, p) => decodeInput(text, p.outEnc === undefined || p.outEnc === null ? "base64" : p.outEnc), true),
   });
 }
 
 // Salsa20 / ChaCha20（流密码，自反：encode=decode）
-// nonce/counter 由 register 层解析；nonce 编码默认 hex（CTF 常见给 hex nonce）。rounds = 20/12/8。
-function intToLeBytes(value, len) {
-  let n = BigInt(Math.trunc(Number(value)));
-  if (!Number.isFinite(Number(value)) || n < 0n) throw new Error("Integer nonce 须为 ≥0 整数");
+// nonce/counter 由 register 层严格解析；integer 模式直接走 BigInt 无精度丢失。rounds = 20/12/8。
+function intToLeBytes(raw, len) {
+  let n;
+  if (typeof raw === "bigint") {
+    if (raw < 0n) throw new Error("Integer nonce 须为 ≥0 整数");
+    n = raw;
+  } else if (typeof raw === "number") {
+    if (!Number.isSafeInteger(raw) || raw < 0) throw new Error(`Integer nonce 须为非负安全整数（当前 ${raw}）`);
+    n = BigInt(raw);
+  } else {
+    const s = String(raw == null ? "" : raw).trim();
+    if (!s) throw new Error("Integer nonce 不能为空（须为非负十进制整数）");
+    if (!/^\d+$/.test(s)) throw new Error(`Integer nonce 须为纯非负十进制整数（当前 ${JSON.stringify(raw)}）`);
+    n = BigInt(s);
+  }
   const out = new Uint8Array(len);
   for (let i = 0; i < len; i++) { out[i] = Number(n & 0xffn); n >>= 8n; }
   if (n !== 0n) throw new Error("Integer nonce 超出 " + (len * 8) + " 位");
   return out;
+}
+function parseCounterParam(raw) {
+  if (raw === undefined || raw === null) return 0;
+  if (typeof raw === "bigint") {
+    if (raw < 0n) throw new Error(`初始计数器须为非负整数（当前 ${raw}）`);
+    return raw;
+  }
+  if (typeof raw === "number") {
+    if (!Number.isSafeInteger(raw) || raw < 0) throw new Error(`初始计数器须为非负安全整数（当前 ${raw}）`);
+    return raw;
+  }
+  const s = String(raw).trim();
+  if (!/^\d+$/.test(s)) throw new Error(`初始计数器须为非负整数（当前 ${JSON.stringify(raw)}）`);
+  const bi = BigInt(s);
+  return bi <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(bi) : bi;
 }
 function makeStreamCipherOp(fn, keyHint, nonceHint, integerNonceLen = 8) {
   const params = [
@@ -1502,23 +1648,30 @@ function makeStreamCipherOp(fn, keyHint, nonceHint, integerNonceLen = 8) {
       ] },
     { key: "outEnc", label: "密文编码", type: "select", default: "base64", options: ENC_OPTS },
   ];
-  const readNonce = (p) => (p && p.nonceType === "integer")
-    ? intToLeBytes(parseInt(String(p.nonce || "0"), 10), integerNonceLen)
-    : decodeInput(p.nonce || "", p.nonceEnc || "hex");
-  const encode = (text, p) => {
-    const key = decodeInput(p.key || "", p.keyEnc || "hex");
-    const nonce = readNonce(p);
-    const counter = Number(p.counter) || 0;
-    const rounds = p.rounds ? Number(p.rounds) : 20;
-    const data = rawBytesOrNull(p, text) || decodeInput(text, (p && p.inEnc) || "utf8");
-    return encodeOutput(fn(data, key, nonce, counter, rounds), p.outEnc || "base64");
+  const readNonce = (p = {}) => {
+    const nt = p.nonceType === undefined || p.nonceType === null ? "encoded" : p.nonceType;
+    if (nt === "integer") return intToLeBytes(p.nonce, integerNonceLen);
+    if (nt === "encoded") return decodeInput(p.nonce || "", p.nonceEnc === undefined || p.nonceEnc === null ? "hex" : p.nonceEnc);
+    throw new Error(`不支持的 Nonce 类型: ${nt}（可用 encoded/integer）`);
   };
-  const decode = (text, p) => {
-    const key = decodeInput(p.key || "", p.keyEnc || "hex");
+  const encode = (text, p = {}) => {
+    const keyEnc = p.keyEnc === undefined || p.keyEnc === null ? "hex" : p.keyEnc;
+    const outEnc = p.outEnc === undefined || p.outEnc === null ? "base64" : p.outEnc;
+    const key = decodeInput(p.key || "", keyEnc);
     const nonce = readNonce(p);
-    const counter = Number(p.counter) || 0;
-    const rounds = p.rounds ? Number(p.rounds) : 20;
-    const data = rawBytesOrNull(p, text.trim()) || decodeInput(text.trim(), (p && p.inEnc) || p.outEnc || "base64");
+    const counter = parseCounterParam(p.counter);
+    const rounds = p.rounds !== undefined && p.rounds !== null && p.rounds !== "" ? Number(p.rounds) : 20;
+    const data = rawBytesOrNull(p, text) || decodeInput(text, (p && p.inEnc) || "utf8");
+    return encodeOutput(fn(data, key, nonce, counter, rounds), outEnc);
+  };
+  const decode = (text, p = {}) => {
+    const keyEnc = p.keyEnc === undefined || p.keyEnc === null ? "hex" : p.keyEnc;
+    const outEnc = p.outEnc === undefined || p.outEnc === null ? "base64" : p.outEnc;
+    const key = decodeInput(p.key || "", keyEnc);
+    const nonce = readNonce(p);
+    const counter = parseCounterParam(p.counter);
+    const rounds = p.rounds !== undefined && p.rounds !== null && p.rounds !== "" ? Number(p.rounds) : 20;
+    const data = rawBytesOrNull(p, text.trim()) || decodeInput(text.trim(), (p && p.inEnc) || outEnc);
     return finishBytesDecode(fn(data, key, nonce, counter, rounds));
   };
   return { params, encode, decode };
@@ -1534,7 +1687,7 @@ function makeStreamCipherOp(fn, keyHint, nonceHint, integerNonceLen = 8) {
     tags: ["domain:cryptography","purpose:confidentiality"],
     acceptsBytes: true, cat: "stream", name: "Salsa20", desc: "Salsa20 流密码（Bernstein，key 16/32 字节，nonce 8 字节，64位块计数器；rounds 20/12/8）",
     params, encode: cipherByteEntry(encode, (text, p) => decodeInput(text, p.inEnc || "utf8")),
-    decode: cipherByteEntry(decode, (text, p) => decodeInput(text, p.inEnc || p.outEnc || "base64"), true),
+    decode: cipherByteEntry(decode, (text, p) => decodeInput(text, p.inEnc || (p.outEnc === undefined || p.outEnc === null ? "base64" : p.outEnc)), true),
   });
 }
 {
@@ -1548,7 +1701,7 @@ function makeStreamCipherOp(fn, keyHint, nonceHint, integerNonceLen = 8) {
     tags: ["domain:cryptography","purpose:confidentiality"],
     acceptsBytes: true, cat: "stream", name: "ChaCha20", desc: "ChaCha20 流密码（key 32 字节；nonce 12 字节 RFC 8439 / 8 字节原版 64 位计数器；rounds 20/12/8）",
     params, encode: cipherByteEntry(encode, (text, p) => decodeInput(text, p.inEnc || "utf8")),
-    decode: cipherByteEntry(decode, (text, p) => decodeInput(text, p.inEnc || p.outEnc || "base64"), true),
+    decode: cipherByteEntry(decode, (text, p) => decodeInput(text, p.inEnc || (p.outEnc === undefined || p.outEnc === null ? "base64" : p.outEnc)), true),
   });
 }
 
@@ -1585,4 +1738,4 @@ function makeStreamCipherOp(fn, keyHint, nonceHint, integerNonceLen = 8) {
   });
 }
 
-export { teaEncryptBlock, teaDecryptBlock, xteaEncryptBlock, xteaDecryptBlock, xxteaEncryptBytes, xxteaDecryptBytes, sm4EncryptBlock, sm4DecryptBlock, sm4KeyExpansion, salsa20Block, chacha20Block, cfbEncrypt, cfbDecrypt, ofbCrypt, ctrCrypt };
+export { teaEncryptBlock, teaDecryptBlock, xteaEncryptBlock, xteaDecryptBlock, xxteaEncryptBytes, xxteaDecryptBytes, sm4EncryptBlock, sm4DecryptBlock, sm4KeyExpansion, sm4CryptBlock, sm4CryptInto, sm4CbcMacBlocks, salsa20Block, chacha20Block, cfbEncrypt, cfbDecrypt, ofbCrypt, ctrCrypt };

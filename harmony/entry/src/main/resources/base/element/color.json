@@ -3,6 +3,34 @@
     {
       "name": "start_window_background",
       "value": "#F6F7FB"
+    },
+    {
+      "name": "surface_root",
+      "value": "#F6F7FB"
+    },
+    {
+      "name": "surface_panel",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "surface_subtle",
+      "value": "#F8FAFC"
+    },
+    {
+      "name": "text_primary",
+      "value": "#0F172A"
+    },
+    {
+      "name": "text_muted",
+      "value": "#475569"
+    },
+    {
+      "name": "border_default",
+      "value": "#E2E8F0"
+    },
+    {
+      "name": "accent_primary",
+      "value": "#2563EB"
     }
   ]
 }

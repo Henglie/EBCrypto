@@ -368,7 +368,7 @@ register({
   id: "bitRotate",
   metadataVersion: 1,
   actionKind: "transform",
-  actionVerbs: {"encode":"convert","decode":"convert"},
+  actionVerbs: {"encode":"encode","decode":"decode"},
   tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "radix", name: "位循环移位",
   desc: "字节内循环移位 1-7 位（或逐字节左右逻辑/算术移位）。encode 按所选方向移；decode 反向移还原（shift 档按单向语义执行）。文本↔Hex。",
   params: [

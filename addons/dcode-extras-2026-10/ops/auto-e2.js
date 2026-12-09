@@ -751,49 +751,156 @@ function jacobiEigen(a, tol = 1e-12, maxIter = 200) {
   return { T: D, Q: V };
 }
 
+function realHouseholderVec(vec) {
+  let norm2 = 0, tail2 = 0;
+  for (let i = 0; i < vec.length; i++) {
+    const v = vec[i] * vec[i];
+    norm2 += v;
+    if (i > 0) tail2 += v;
+  }
+  if (tail2 <= 1e-300) return null;
+  const norm = Math.sqrt(norm2);
+  const v = vec.slice();
+  v[0] += v[0] >= 0 ? norm : -norm;
+  let vn2 = 0;
+  for (let i = 0; i < v.length; i++) vn2 += v[i] * v[i];
+  const vn = Math.sqrt(vn2);
+  if (vn < 1e-300) return null;
+  for (let i = 0; i < v.length; i++) v[i] /= vn;
+  return v;
+}
+
+function applyRealHouseholder(H, Q, start, v, n) {
+  const len = v.length;
+  for (let j = 0; j < n; j++) {
+    let dot = 0;
+    for (let i = 0; i < len; i++) dot += v[i] * H[start + i][j];
+    for (let i = 0; i < len; i++) H[start + i][j] -= 2 * dot * v[i];
+  }
+  for (let i = 0; i < n; i++) {
+    let dot = 0;
+    for (let j = 0; j < len; j++) dot += H[i][start + j] * v[j];
+    for (let j = 0; j < len; j++) H[i][start + j] -= 2 * dot * v[j];
+  }
+  for (let i = 0; i < n; i++) {
+    let dot = 0;
+    for (let j = 0; j < len; j++) dot += Q[i][start + j] * v[j];
+    for (let j = 0; j < len; j++) Q[i][start + j] -= 2 * dot * v[j];
+  }
+}
+
 function schurReal(a, tol = 1e-10, maxIter = 2000) {
   const n = a.length;
+  if (n === 0) return { T: [], Q: [] };
+  if (a[0].length !== n) err("实 Schur 分解需要方阵");
+  if (n === 1) return { T: [[a[0][0]]], Q: [[1]] };
   let sym = true;
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (Math.abs(a[i][j] - a[j][i]) > tol) sym = false;
-  if (sym) { const j = jacobiEigen(a, tol); return { T: j.T, Q: j.Q }; }
-  let H = a.map((r) => r.slice());
-  let Qtot = matId(n);
+  for (let i = 0; i < n && sym; i++) for (let j = i + 1; j < n; j++) if (Math.abs(a[i][j] - a[j][i]) > tol) { sym = false; break; }
+  if (sym) { const j = jacobiEigen(a, Math.min(tol, 1e-12)); return { T: j.T, Q: j.Q }; }
+  let normA = 0;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) normA += a[i][j] * a[i][j];
+  normA = Math.sqrt(normA);
+  const H = a.map((r) => r.slice());
+  const Qtot = matId(n);
+  // Step 1: Householder reduction to upper Hessenberg form (Q^T A Q = H)
+  for (let k = 0; k < n - 2; k++) {
+    const col = [];
+    for (let i = k + 1; i < n; i++) col.push(H[i][k]);
+    const v = realHouseholderVec(col);
+    if (!v) continue;
+    applyRealHouseholder(H, Qtot, k + 1, v, n);
+    for (let i = k + 2; i < n; i++) H[i][k] = 0;
+  }
+  // Step 2: Francis implicit double-shift QR with full-matrix similarity updates
+  const eps = Math.min(tol * 1e-4, 1e-14);
   let hi = n - 1;
   let iter = 0;
+  let stagnate = 0;
   while (hi > 0 && iter < maxIter) {
-    iter++;
-    if (Math.abs(H[hi][hi - 1]) < tol * (Math.abs(H[hi][hi]) + Math.abs(H[hi - 1][hi - 1]) + 1)) {
-      H[hi][hi - 1] = 0;
+    let lo = hi;
+    while (lo > 0) {
+      const scale = Math.abs(H[lo - 1][lo - 1]) + Math.abs(H[lo][lo]);
+      const thresh = eps * (scale > 0 ? scale : (normA || 1));
+      if (Math.abs(H[lo][lo - 1]) <= thresh) {
+        H[lo][lo - 1] = 0;
+        break;
+      }
+      lo--;
+    }
+    if (lo === hi) {
       hi--;
+      stagnate = 0;
       continue;
     }
-    if (hi === 1) {
-      const tr = H[0][0] + H[1][1], det = H[0][0] * H[1][1] - H[0][1] * H[1][0];
-      if (tr * tr - 4 * det < 0) break;
+    if (lo === hi - 1) {
+      const r0 = hi - 1, r1 = hi;
+      const a0 = H[r0][r0], b0 = H[r0][r1], c0 = H[r1][r0], d0 = H[r1][r1];
+      const disc = (a0 - d0) * (a0 - d0) + 4 * b0 * c0;
+      if (disc >= 0) {
+        const sq = Math.sqrt(disc);
+        const tr = a0 + d0;
+        const lam = (a0 - d0 >= 0 ? (tr + sq) : (tr - sq)) * 0.5;
+        const u1x = b0, u1y = lam - a0;
+        const u2x = lam - d0, u2y = c0;
+        const n1 = u1x * u1x + u1y * u1y;
+        const n2 = u2x * u2x + u2y * u2y;
+        const ux = n1 >= n2 ? u1x : u2x;
+        const uy = n1 >= n2 ? u1y : u2y;
+        const un = Math.hypot(ux, uy);
+        if (un > 1e-300) {
+          const cr = ux / un, sr = uy / un;
+          for (let j = 0; j < n; j++) {
+            const h0 = H[r0][j], h1 = H[r1][j];
+            H[r0][j] = cr * h0 + sr * h1;
+            H[r1][j] = -sr * h0 + cr * h1;
+          }
+          for (let i = 0; i < n; i++) {
+            const h0 = H[i][r0], h1 = H[i][r1];
+            H[i][r0] = cr * h0 + sr * h1;
+            H[i][r1] = -sr * h0 + cr * h1;
+          }
+          for (let i = 0; i < n; i++) {
+            const q0 = Qtot[i][r0], q1 = Qtot[i][r1];
+            Qtot[i][r0] = cr * q0 + sr * q1;
+            Qtot[i][r1] = -sr * q0 + cr * q1;
+          }
+          H[r1][r0] = 0;
+        }
+      }
+      hi -= 2;
+      stagnate = 0;
+      continue;
     }
-    if (hi >= 1) {
-      const tr = H[hi - 1][hi - 1] + H[hi][hi];
-      const det = H[hi - 1][hi - 1] * H[hi][hi] - H[hi - 1][hi] * H[hi][hi - 1];
-      const disc = tr * tr - 4 * det;
-      if (disc < 0 && hi >= 2) { hi -= 2; continue; }
+    iter++;
+    stagnate++;
+    let s, t;
+    if (stagnate % 10 === 0) {
+      const w = Math.abs(H[hi][hi - 1]) + Math.abs(H[hi - 1][hi - 2]) || (normA || 1);
+      if (stagnate % 20 === 0) { s = -0.75 * w; t = 0.4375 * w * w; }
+      else { s = 1.5 * w; t = w * w; }
+    } else {
+      s = H[hi - 1][hi - 1] + H[hi][hi];
+      t = H[hi - 1][hi - 1] * H[hi][hi] - H[hi - 1][hi] * H[hi][hi - 1];
     }
-    const tr = H[hi - 1][hi - 1] + H[hi][hi];
-    const det = H[hi - 1][hi - 1] * H[hi][hi] - H[hi - 1][hi] * H[hi][hi - 1];
-    const disc = tr * tr - 4 * det;
-    let mu;
-    if (disc >= 0) {
-      const s = Math.sqrt(disc);
-      const l1 = (tr + s) / 2, l2 = (tr - s) / 2;
-      mu = Math.abs(l1 - H[hi][hi]) <= Math.abs(l2 - H[hi][hi]) ? l1 : l2;
-    } else mu = tr / 2;
-    const size = hi + 1;
-    const sub = Array.from({ length: size }, (_, i) => Array.from({ length: size }, (_, j) => H[i][j] - (i === j ? mu : 0)));
-    const { Q, R } = qrDecomp(sub);
-    const next = matMulN(R, Q);
-    for (let i = 0; i < size; i++) for (let j = 0; j < size; j++) H[i][j] = next[i][j] + (i === j ? mu : 0);
-    const Qbig = matId(n);
-    for (let i = 0; i < size; i++) for (let j = 0; j < size; j++) Qbig[i][j] = Q[i][j];
-    Qtot = matMulN(Qtot, Qbig);
+    const h00 = H[lo][lo], h01 = H[lo][lo + 1];
+    const h10 = H[lo + 1][lo], h11 = H[lo + 1][lo + 1];
+    const h21 = H[lo + 2][lo + 1];
+    let x = h00 * h00 + h01 * h10 - s * h00 + t;
+    let y = h10 * (h00 + h11 - s);
+    let z = h10 * h21;
+    for (let k = lo; k <= hi - 2; k++) {
+      const v = realHouseholderVec([x, y, z]);
+      if (v) applyRealHouseholder(H, Qtot, k, v, n);
+      if (k > lo) { H[k + 1][k - 1] = 0; H[k + 2][k - 1] = 0; }
+      if (k + 3 <= hi) {
+        x = H[k + 1][k];
+        y = H[k + 2][k];
+        z = H[k + 3][k];
+      }
+    }
+    const v2 = realHouseholderVec([H[hi - 1][hi - 2], H[hi][hi - 2]]);
+    if (v2) applyRealHouseholder(H, Qtot, hi - 1, v2, n);
+    H[hi][hi - 2] = 0;
   }
   return { T: H, Q: Qtot };
 }
@@ -811,8 +918,9 @@ function cSqrt(a) {
   return { re, im };
 }
 function cfmt(z, d = 8) {
-  const re = Math.abs(z.re) < 1e-12 ? 0 : z.re;
-  const im = Math.abs(z.im) < 1e-12 ? 0 : z.im;
+  const cut = Math.min(1e-12, 0.5 * 10 ** -d);
+  const re = Math.abs(z.re) < cut ? 0 : z.re;
+  const im = Math.abs(z.im) < cut ? 0 : z.im;
   if (im === 0) return fmtNum(re, d);
   if (re === 0) return `${fmtNum(im, d)}i`;
   return `${fmtNum(re, d)}${im >= 0 ? "+" : ""}${fmtNum(im, d)}i`;
@@ -820,7 +928,7 @@ function cfmt(z, d = 8) {
 function parseComplex(src) {
   let s = String(src).trim().replace(/\s+/g, "").replace(/−/g, "-").replace(/i/g, "i");
   if (!s) err("复数不能为空");
-  if (s === "i") return { re: 0, im: 1 };
+  if (s === "i" || s === "+i") return { re: 0, im: 1 };
   if (s === "-i") return { re: 0, im: -1 };
   let m = s.match(/^([+-]?\d+(?:\.\d+)?(?:[+-]\d+(?:\.\d+)?)?)i$/);
   if (m) {
@@ -851,7 +959,7 @@ function parseComplexMatrix(text) {
   assertBudget("chars", m.length * n * 32, "复矩阵输出");
   return m;
 }
-function cmatStr(a) { return a.map((r) => r.map((z) => cfmt(z)).join(" ")).join("\n"); }
+function cmatStr(a, d = 8) { return a.map((r) => r.map((z) => cfmt(z, d)).join(" ")).join("\n"); }
 function cmatId(n) { return Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => ({ re: i === j ? 1 : 0, im: 0 }))); }
 function cmatMul(a, b) {
   const n = a.length, m = b[0].length, k = b.length;
@@ -908,28 +1016,202 @@ function cqr(a) {
 
 function trigonalComplexReal(a, tol = 1e-10, maxIter = 3000) {
   const n = a.length;
-  let T = a.map((r) => r.map((x) => ({ re: x, im: 0 })));
-  let Qtot = cmatId(n);
+  if (n === 0) return { T: [], Q: [] };
+  if (a[0].length !== n) err("复三角化需要方阵");
+  const T = a.map((r) => r.map((x) => (typeof x === "number" ? { re: x, im: 0 } : { re: x.re, im: x.im })));
+  const Qtot = cmatId(n);
+  if (n === 1) return { T, Q: Qtot };
+  let normA = 0;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) normA += T[i][j].re * T[i][j].re + T[i][j].im * T[i][j].im;
+  normA = Math.sqrt(normA);
+  // Step 1: Complex Householder reduction to upper Hessenberg form (Q^H A Q = T)
+  for (let k = 0; k < n - 2; k++) {
+    const len = n - k - 1;
+    let norm2 = 0, tail2 = 0;
+    for (let i = 0; i < len; i++) {
+      const z = T[k + 1 + i][k];
+      const m2 = z.re * z.re + z.im * z.im;
+      norm2 += m2;
+      if (i > 0) tail2 += m2;
+    }
+    if (tail2 <= 1e-300) continue;
+    const norm = Math.sqrt(norm2);
+    const x0 = T[k + 1][k];
+    const r0 = Math.hypot(x0.re, x0.im);
+    const phase = r0 > 0 ? { re: x0.re / r0, im: x0.im / r0 } : { re: 1, im: 0 };
+    const v = Array.from({ length: len }, (_, i) => ({ re: T[k + 1 + i][k].re, im: T[k + 1 + i][k].im }));
+    v[0] = { re: v[0].re + norm * phase.re, im: v[0].im + norm * phase.im };
+    let vn2 = 0;
+    for (const z of v) vn2 += z.re * z.re + z.im * z.im;
+    const vn = Math.sqrt(vn2);
+    if (vn < 1e-300) continue;
+    for (let i = 0; i < len; i++) v[i] = { re: v[i].re / vn, im: v[i].im / vn };
+    for (let j = 0; j < n; j++) {
+      let dotRe = 0, dotIm = 0;
+      for (let i = 0; i < len; i++) {
+        const vi = v[i], t = T[k + 1 + i][j];
+        dotRe += vi.re * t.re + vi.im * t.im;
+        dotIm += vi.re * t.im - vi.im * t.re;
+      }
+      for (let i = 0; i < len; i++) {
+        const vi = v[i], t = T[k + 1 + i][j];
+        t.re -= 2 * (vi.re * dotRe - vi.im * dotIm);
+        t.im -= 2 * (vi.re * dotIm + vi.im * dotRe);
+      }
+    }
+    for (let i = k + 2; i < n; i++) T[i][k] = { re: 0, im: 0 };
+    for (let i = 0; i < n; i++) {
+      let dotRe = 0, dotIm = 0;
+      for (let j = 0; j < len; j++) {
+        const t = T[i][k + 1 + j], vj = v[j];
+        dotRe += t.re * vj.re - t.im * vj.im;
+        dotIm += t.re * vj.im + t.im * vj.re;
+      }
+      for (let j = 0; j < len; j++) {
+        const t = T[i][k + 1 + j], vj = v[j];
+        t.re -= 2 * (dotRe * vj.re + dotIm * vj.im);
+        t.im -= 2 * (dotIm * vj.re - dotRe * vj.im);
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      let dotRe = 0, dotIm = 0;
+      for (let j = 0; j < len; j++) {
+        const q = Qtot[i][k + 1 + j], vj = v[j];
+        dotRe += q.re * vj.re - q.im * vj.im;
+        dotIm += q.re * vj.im + q.im * vj.re;
+      }
+      for (let j = 0; j < len; j++) {
+        const q = Qtot[i][k + 1 + j], vj = v[j];
+        q.re -= 2 * (dotRe * vj.re + dotIm * vj.im);
+        q.im -= 2 * (dotIm * vj.re - dotRe * vj.im);
+      }
+    }
+  }
+  // Step 2: Shifted complex Hessenberg QR via Givens rotations with full-matrix similarity updates
+  const eps = Math.min(tol * 1e-4, 1e-14);
+  let hi = n - 1;
   let iter = 0;
-  while (iter++ < maxIter) {
-    let hi = n - 1;
-    while (hi > 0 && cAbs(T[hi][hi - 1]) < tol * (cAbs(T[hi][hi]) + cAbs(T[hi - 1][hi - 1]) + 1)) { T[hi][hi - 1] = { re: 0, im: 0 }; hi--; }
-    if (hi === 0) break;
-    const a0 = T[hi - 1][hi - 1], b0 = T[hi - 1][hi], c0 = T[hi][hi - 1], d0 = T[hi][hi];
-    const tr = cAdd(a0, d0);
-    const disc = cAdd(cMul(cSub(a0, d0), cSub(a0, d0)), { re: 4 * (b0.re * c0.re - b0.im * c0.im), im: 4 * (b0.re * c0.im + b0.im * c0.re) });
-    const sq = cSqrt(disc);
-    const l1 = cMul({ re: 0.5, im: 0 }, cAdd(tr, sq));
-    const l2 = cMul({ re: 0.5, im: 0 }, cSub(tr, sq));
-    const mu = cAbs(cSub(l1, d0)) <= cAbs(cSub(l2, d0)) ? l1 : l2;
-    const size = hi + 1;
-    const sub = Array.from({ length: size }, (_, i) => Array.from({ length: size }, (_, j) => (i === j ? cSub(T[i][j], mu) : { ...T[i][j] })));
-    const { Q, R } = cqr(sub);
-    const next = cmatMul(R, Q);
-    for (let i = 0; i < size; i++) for (let j = 0; j < size; j++) T[i][j] = i === j ? cAdd(next[i][j], mu) : next[i][j];
-    const Qbig = cmatId(n);
-    for (let i = 0; i < size; i++) for (let j = 0; j < size; j++) Qbig[i][j] = Q[i][j];
-    Qtot = cmatMul(Qtot, Qbig);
+  let stagnate = 0;
+  while (hi > 0 && iter < maxIter) {
+    let lo = hi;
+    while (lo > 0) {
+      const scale = cAbs(T[lo - 1][lo - 1]) + cAbs(T[lo][lo]);
+      const thresh = eps * (scale > 0 ? scale : (normA || 1));
+      if (cAbs(T[lo][lo - 1]) <= thresh) {
+        T[lo][lo - 1] = { re: 0, im: 0 };
+        break;
+      }
+      lo--;
+    }
+    if (lo === hi) {
+      hi--;
+      stagnate = 0;
+      continue;
+    }
+    if (lo === hi - 1) {
+      const r0 = hi - 1, r1 = hi;
+      const a0 = T[r0][r0], b0 = T[r0][r1], c0 = T[r1][r0], d0 = T[r1][r1];
+      const tr = cAdd(a0, d0);
+      const diff = cSub(a0, d0);
+      const bc = cMul(b0, c0);
+      const disc = cAdd(cMul(diff, diff), { re: 4 * bc.re, im: 4 * bc.im });
+      const sq = cSqrt(disc);
+      const l1 = cMul({ re: 0.5, im: 0 }, cAdd(tr, sq));
+      const l2 = cMul({ re: 0.5, im: 0 }, cSub(tr, sq));
+      const lam = cAbs(cSub(l1, d0)) < cAbs(cSub(l2, d0)) ? l1 : l2;
+      const u10 = b0, u11 = cSub(lam, a0);
+      const u20 = cSub(lam, d0), u21 = c0;
+      const n1 = u10.re * u10.re + u10.im * u10.im + u11.re * u11.re + u11.im * u11.im;
+      const n2 = u20.re * u20.re + u20.im * u20.im + u21.re * u21.re + u21.im * u21.im;
+      const raw0 = n2 >= n1 ? u20 : u10;
+      const raw1 = n2 >= n1 ? u21 : u11;
+      const un = Math.sqrt(Math.max(n1, n2));
+      if (un > 1e-300) {
+        const u0 = { re: raw0.re / un, im: raw0.im / un };
+        const u1 = { re: raw1.re / un, im: raw1.im / un };
+        const cu0 = cConj(u0), cu1 = cConj(u1);
+        const negU0 = { re: -u0.re, im: -u0.im };
+        const negCu0 = { re: -cu0.re, im: -cu0.im };
+        for (let j = 0; j < n; j++) {
+          const t0 = T[r0][j], t1 = T[r1][j];
+          T[r0][j] = cAdd(cMul(cu0, t0), cMul(cu1, t1));
+          T[r1][j] = cAdd(cMul(u1, t0), cMul(negU0, t1));
+        }
+        for (let i = 0; i < n; i++) {
+          const t0 = T[i][r0], t1 = T[i][r1];
+          T[i][r0] = cAdd(cMul(t0, u0), cMul(t1, u1));
+          T[i][r1] = cAdd(cMul(t0, cu1), cMul(t1, negCu0));
+        }
+        for (let i = 0; i < n; i++) {
+          const q0 = Qtot[i][r0], q1 = Qtot[i][r1];
+          Qtot[i][r0] = cAdd(cMul(q0, u0), cMul(q1, u1));
+          Qtot[i][r1] = cAdd(cMul(q0, cu1), cMul(q1, negCu0));
+        }
+        T[r1][r0] = { re: 0, im: 0 };
+      }
+      hi -= 2;
+      stagnate = 0;
+      continue;
+    }
+    iter++;
+    stagnate++;
+    let mu;
+    if (stagnate % 10 === 0) {
+      const w = cAbs(T[hi][hi - 1]) + cAbs(T[hi - 1][hi - 2]) || (normA || 1);
+      mu = stagnate % 20 === 0
+        ? cAdd(T[hi][hi], { re: -0.5 * w, im: 0.8660254037844386 * w })
+        : cAdd(T[hi][hi], { re: 0.75 * w, im: 0.4375 * w });
+    } else {
+      const a0 = T[hi - 1][hi - 1], b0 = T[hi - 1][hi], c0 = T[hi][hi - 1], d0 = T[hi][hi];
+      const tr = cAdd(a0, d0);
+      const diff = cSub(a0, d0);
+      const bc = cMul(b0, c0);
+      const disc = cAdd(cMul(diff, diff), { re: 4 * bc.re, im: 4 * bc.im });
+      const sq = cSqrt(disc);
+      const l1 = cMul({ re: 0.5, im: 0 }, cAdd(tr, sq));
+      const l2 = cMul({ re: 0.5, im: 0 }, cSub(tr, sq));
+      mu = cAbs(cSub(l1, d0)) <= cAbs(cSub(l2, d0)) ? l1 : l2;
+    }
+    for (let i = lo; i <= hi; i++) T[i][i] = cSub(T[i][i], mu);
+    const rots = [];
+    for (let k = lo; k < hi; k++) {
+      const ak = T[k][k], bk = T[k + 1][k];
+      const r = Math.hypot(ak.re, ak.im, bk.re, bk.im);
+      if (r < 1e-300) {
+        rots.push(null);
+        continue;
+      }
+      const c = { re: ak.re / r, im: -ak.im / r };
+      const s = { re: bk.re / r, im: -bk.im / r };
+      const ns = { re: -s.re, im: s.im };
+      const cc = { re: c.re, im: -c.im };
+      for (let j = k; j < n; j++) {
+        const t0 = T[k][j], t1 = T[k + 1][j];
+        T[k][j] = cAdd(cMul(c, t0), cMul(s, t1));
+        T[k + 1][j] = cAdd(cMul(ns, t0), cMul(cc, t1));
+      }
+      T[k + 1][k] = { re: 0, im: 0 };
+      rots.push({ c, s });
+    }
+    for (let k = lo; k < hi; k++) {
+      const rot = rots[k - lo];
+      if (!rot) continue;
+      const { c, s } = rot;
+      const cc = cConj(c), cs = cConj(s);
+      const negS = { re: -s.re, im: -s.im };
+      for (let i = 0; i < n; i++) {
+        const t0 = T[i][k], t1 = T[i][k + 1];
+        T[i][k] = cAdd(cMul(t0, cc), cMul(t1, cs));
+        T[i][k + 1] = cAdd(cMul(t0, negS), cMul(t1, c));
+      }
+      for (let i = 0; i < n; i++) {
+        const q0 = Qtot[i][k], q1 = Qtot[i][k + 1];
+        Qtot[i][k] = cAdd(cMul(q0, cc), cMul(q1, cs));
+        Qtot[i][k + 1] = cAdd(cMul(q0, negS), cMul(q1, c));
+      }
+    }
+    for (let i = lo; i <= hi; i++) T[i][i] = cAdd(T[i][i], mu);
+    for (let i = lo + 2; i <= hi; i++) for (let j = lo; j < i - 1; j++) T[i][j] = { re: 0, im: 0 };
   }
   return { T, Q: Qtot };
 }
@@ -1015,21 +1297,32 @@ function bigMatStr(a) { return a.map((r) => r.map((x) => x.toString()).join(" ")
 const OPS_MATRIX = [
   runOp("e2-schur", CAT, "实 Schur 分解（数值）", "对实矩阵做 QR 迭代，返回正交 Q 与准上三角 T（QᵀAQ=T）；对称矩阵走 Jacobi，复特征值保留 2×2 块。数值结果，非符号精确", (text, p) => {
     const A = parseMatrix(text, "实矩阵");
+    if (A.length !== A[0].length) err("实 Schur 分解需要方阵");
     const tol = Number(p.tol || 1e-10);
     assertBudget("steps", A.length ** 3 * 2000, "实 Schur QR 迭代");
     const { T, Q } = schurReal(A, Number.isFinite(tol) && tol > 0 ? tol : 1e-10);
     const errQ = matMaxAbs(matMulN(matT(Q), Q).map((r, i) => r.map((x, j) => x - (i === j ? 1 : 0))));
-    return `Q =\n${matStr(Q)}\nT =\n${matStr(T)}\n正交误差 ‖QᵀQ−I‖∞ = ${fmtNum(errQ, 10)}`;
+    const sim = matMulN(matMulN(matT(Q), A), Q);
+    const errS = matMaxAbs(sim.map((r, i) => r.map((x, j) => x - T[i][j])));
+    const f12 = (x) => fmtNum(x, 12);
+    return `Q =\n${matStr(Q, f12)}\nT =\n${matStr(T, f12)}\n正交误差 ‖QᵀQ−I‖∞ = ${fmtNum(errQ, 12)}\n相似误差 ‖QᵀAQ−T‖∞ = ${fmtNum(errS, 12)}`;
   }, [P("tol", "收敛容差", "1e-10")]),
 
-  runOp("e2-trigonal", CAT, "复三角化 / 复 Schur（数值）", "复数域 QR 迭代把矩阵化为上三角 T，返回酉矩阵 Q 使 QᴴAQ=T；输入为实矩阵，允许复特征值", (text, p) => {
-    const A = parseMatrix(text, "实矩阵");
+  runOp("e2-trigonal", CAT, "复三角化 / 复 Schur（数值）", "复数域 QR 迭代把矩阵化为上三角 T，返回酉矩阵 Q 使 QᴴAQ=T；支持实矩阵与复矩阵，允许复特征值", (text, p) => {
+    const hasComplex = /i/i.test(String(text || ""));
+    const A = hasComplex
+      ? parseComplexMatrix(text)
+      : parseMatrix(text, "实矩阵").map((r) => r.map((x) => ({ re: x, im: 0 })));
+    if (A.length !== A[0].length) err("复三角化需要方阵");
     assertBudget("steps", A.length ** 3 * 3000, "复三角化 QR 迭代");
     const { T, Q } = trigonalComplexReal(A);
     const prod = cmatMul(cmatAdj(Q), Q);
     let errQ = 0;
     for (let i = 0; i < prod.length; i++) for (let j = 0; j < prod.length; j++) errQ = Math.max(errQ, cAbs(cSub(prod[i][j], { re: i === j ? 1 : 0, im: 0 })));
-    return `Q =\n${cmatStr(Q)}\nT =\n${cmatStr(T)}\n酉误差 = ${fmtNum(errQ, 10)}`;
+    const sim = cmatMul(cmatMul(cmatAdj(Q), A), Q);
+    let errS = 0;
+    for (let i = 0; i < sim.length; i++) for (let j = 0; j < sim.length; j++) errS = Math.max(errS, cAbs(cSub(sim[i][j], T[i][j])));
+    return `Q =\n${cmatStr(Q, 12)}\nT =\n${cmatStr(T, 12)}\n酉误差 = ${fmtNum(errQ, 12)}\n相似误差 ‖QᴴAQ−T‖∞ = ${fmtNum(errS, 12)}`;
   }),
 
   runOp("e2-hermite", CAT, "Hermite 标准形（整数矩阵）", "行 Hermite 标准形 H=U·M：欧几里得行变换，主元为正、主元上方约化到 [0,pivot)，输出 H 与幺模矩阵 U", (text) => {
@@ -1971,6 +2264,7 @@ export const COVERAGE = COVERAGE_ITEMS.map(([cat, name, slug, status, target, re
 export const COVERAGE_COUNTS = COVERAGE.reduce((acc, x) => { acc[x.status] = (acc[x.status] || 0) + 1; return acc; }, { implemented: 0, mapped: 0, blocked: 0 });
 
 export const OPS = OPS_CORE.concat(OPS_MATRIX, OPS_MATH2, OPS_EXTRA);
+export { schurReal, trigonalComplexReal };
 
 // Operation semantic metadata declarations (v1, metadata only).
 const __opSemantics = Object.freeze({

@@ -116,17 +116,17 @@ export default {
   },
 
   binaryComplement: {
-    what: "Given a decimal integer, computes its sign-magnitude, ones' complement, and two's complement. This is the basis for how computers store negative numbers; the bit width adapts to 8/16/32 bits based on magnitude.",
+    what: "Bidirectional signed integer binary codec (`Sign-Magnitude` / `Ones'` / `Two's Complement`, `2–64` bits): `encode` turns a signed decimal integer into all three codes; `decode` interprets a `0`/`1` bitstring under all three conventions.",
     principle:
-      "Sign-magnitude: sign bit + the binary of the absolute value. Ones' complement: same as sign-magnitude for positives, for negatives it's the value bits of sign-magnitude inverted. Two's complement: same as sign-magnitude for positives, for negatives it's ones' complement +1.\n\n" +
-      "Computers actually store integers in two's complement, because it unifies addition/subtraction and gives 0 a single representation.",
-    usage: "Paste a decimal integer (may be negative), run outputs the sign-magnitude / ones' complement / two's complement and the bit width used.",
+      "Sign-magnitude: sign bit plus unsigned magnitude. Ones' complement: bitwise invert magnitude bits for negatives. Two's complement: invert and add `1` (MSB carries weight $-2^{n-1}$).\n\n" +
+      "Modern CPUs store integers in two's complement so addition/subtraction share one adder and `0` has a single representation.",
+    usage: "Set `bits = 0` for auto width (`8/16/32/64` on `encode`, input length on `decode`) or specify `2–64` explicitly. Use `encode` for decimal integers and `decode` for binary bitstrings.",
     examples: [
-      { in: "-5", out: "width: 8 bit\nsign-magnitude: 10000101\nones' complement: 11111010\ntwo's complement: 11111011", desc: "the three codes differ for negatives" },
-      { in: "5", out: "sign-magnitude: 00000101\nones' complement: 00000101\ntwo's complement: 00000101", desc: "the three codes are the same for positives" },
+      { in: "-5", param: "encode · bits=0", out: "10 进制数：-5\n位宽：8 bit\n原码：10000101\n反码：11111010\n补码：11111011", desc: "the three codes differ for negatives" },
+      { in: "11111011", param: "decode · bits=8", out: "位串: 11111011\n位宽: 8 bit（最高位 1 = 负）\n按原码解释: -123\n按反码解释: -4\n按补码解释: -5", desc: "decode bitstring under all three conventions" },
     ],
-    tips: ["Positive numbers have identical sign-magnitude/ones'/two's codes, only negatives differ — this is the most common exam point.", "The top bit of two's complement is the sign bit but also carries weight ($-2^{n-1}$); don't read it as plain binary."],
-    aka: ["原码反码补码", "补码", "complement", "twos complement", "机器数", "反码", "原码", "二进制补码", "ones complement", "补码运算", "符号位", "机器数表示", "sign magnitude"],
+    tips: ["Positive numbers share identical codes across all three systems; the extreme minimum $-2^{n-1}$ (e.g., `-128` in 8-bit) exists only in two's complement.", "Legacy op ID `complementToDec` is retained as a decode-direction alias."],
+    aka: ["原码反码补码", "原反补码转十进制", "补码", "complement", "twos complement", "complementToDec", "机器数", "反码", "原码", "二进制补码", "ones complement", "补码运算", "符号位", "机器数表示", "sign magnitude", "two's complement to decimal", "signed binary decode"],
   },
 
   completion: {

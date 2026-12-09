@@ -15,7 +15,7 @@
  * 签名比对按解码后的原始字节（常量时间比较），兼容 base64url 带不带填充的写法。
  * 算法识别：参数优先，auto 时读 header 的 alg 字段（解析失败默认 HS256）。
  *
- * 回归断言：加载期自检（async，导出 Promise 供回归脚本 await）——
+ * 回归断言：导出按需调用的 async selfTest()（加载期零自检开销）——
  * RFC 4231 官方测试向量（TC1 三算法 + TC2）校 HMAC 核心；参考实现单测
  * 「secret 命中 / correct-horse 未命中」转写为主路径断言；另覆盖算法自动识别、
  * 强制覆盖、RS256/none 拒绝、非法结构、数字字典、HS384/512 闭环。
@@ -46,8 +46,10 @@ function b64urlDecodeToBytes(s) {
   return out;
 }
 
-const te = (s) => new TextEncoder().encode(s);
-const td = (b) => new TextDecoder().decode(b);
+const _TE = new TextEncoder();
+const _TD = new TextDecoder();
+const te = (s) => _TE.encode(s);
+const td = (b) => _TD.decode(b);
 const bytesToHex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 
 // ============ HMAC-SHA（WebCrypto 原语，返回字节） ============
@@ -99,7 +101,7 @@ const BUILTIN_DICT = [...new Set([
 
 // ============ JWT 爆破核心 ============
 
-const TRY_LIMIT = 2_000_000; // 与本项目 HMAC 密钥爆破同口径的上限
+export const TRY_LIMIT = 2_000_000; // 与本项目 HMAC 密钥爆破同口径的上限
 
 /** 解析 JWT 三段；非法返回 null。 */
 function splitJwt(token) {
@@ -141,38 +143,83 @@ export async function crackJwt(token, opts = {}) {
   try { targetSig = b64urlDecodeToBytes(parts[2]); }
   catch { throw new Error("签名段不是合法 base64url。"); }
 
-  // 组候选（保序去重）
-  const seen = new Set();
-  const words = [];
-  const add = (w) => { if (w && !seen.has(w)) { seen.add(w); words.push(w); } };
-  const dict = opts.dict || "builtin";
-  if (dict === "builtin" || dict === "all") for (const w of BUILTIN_DICT) add(w);
-  if (dict === "custom" || dict === "all") {
-    for (const w of String(opts.customDict || "").split(/\r?\n/)) add(w.trim());
+  // 有效尝试上限（可选 tryLimit 仅允许收紧，严禁突破 TRY_LIMIT）
+  let effectiveLimit = TRY_LIMIT;
+  if (opts.tryLimit != null) {
+    const parsedLimit = Number(opts.tryLimit);
+    if (!Number.isInteger(parsedLimit) || parsedLimit < 1) {
+      throw new Error(`尝试上限非法：tryLimit=${opts.tryLimit}（须为正整数）`);
+    }
+    effectiveLimit = Math.min(parsedLimit, TRY_LIMIT);
   }
-  if (dict === "numeric" || dict === "all") {
+
+  // 前置非数字词典（保序去重，内存严格受 effectiveLimit 约束）
+  const prefixSeen = new Set();
+  const prefixWords = [];
+  let prefixOverflow = false;
+  const addPrefix = (w) => {
+    if (!w || prefixSeen.has(w)) return;
+    if (prefixWords.length >= effectiveLimit) {
+      prefixOverflow = true;
+      return;
+    }
+    prefixSeen.add(w);
+    prefixWords.push(w);
+  };
+  const dict = opts.dict || "builtin";
+  if (dict === "builtin" || dict === "all") for (const w of BUILTIN_DICT) addPrefix(w);
+  if (dict === "custom" || dict === "all") {
+    for (const w of String(opts.customDict || "").split(/\r?\n/)) addPrefix(w.trim());
+  }
+
+  // 纯数字空间改为惰性流式计数器，彻底避免 maxDigits >= 7 时先建千万级数组 OOM
+  const includeNumeric = dict === "numeric" || dict === "all";
+  let numMax = 0;
+  let numericOverlap = 0;
+  if (includeNumeric) {
     let maxDigits = parseInt(opts.maxDigits, 10);
     if (!Number.isFinite(maxDigits) || maxDigits < 1) maxDigits = 6;
     if (maxDigits > 8) maxDigits = 8;
-    for (let len = 1; len <= maxDigits; len++) {
-      const limit = Math.pow(10, len);
-      for (let n = 0; n < limit; n++) add(String(n));
-      if (words.length > TRY_LIMIT) break;
+    numMax = Math.pow(10, maxDigits);
+    if (prefixSeen.size > 0) {
+      for (const w of prefixSeen) {
+        if (/^(?:0|[1-9]\d*)$/.test(w) && Number(w) < numMax) numericOverlap++;
+      }
     }
   }
-  if (words.length === 0) throw new Error("候选字典为空（选自定义请逐行填入候选，或换字典模式）。");
+
+  const numericCount = includeNumeric ? (numMax - numericOverlap) : 0;
+  const rawTotal = prefixWords.length + numericCount;
+  if (rawTotal === 0 && !prefixOverflow) {
+    throw new Error("候选字典为空（选自定义请逐行填入候选，或换字典模式）。");
+  }
+  const total = Math.min(rawTotal, effectiveLimit);
+  const truncated = prefixOverflow || rawTotal > effectiveLimit;
 
   const signingInput = te(parts[0] + "." + parts[1]);
   let tried = 0;
-  for (const w of words) {
+  for (const w of prefixWords) {
     tried++;
     const sig = await hmacShaBytes(alg, te(w), signingInput);
     if (ctEqual(sig, targetSig)) {
-      return { found: true, key: w, alg, tried, total: words.length, headerText, payloadText };
+      return { found: true, key: w, alg, tried, total, truncated, headerText, payloadText };
     }
-    if (tried >= TRY_LIMIT) break;
+    if (tried >= effectiveLimit) {
+      return { found: false, alg, tried, total, truncated, headerText, payloadText };
+    }
   }
-  return { found: false, alg, tried, total: words.length, headerText, payloadText };
+  if (includeNumeric) {
+    for (let n = 0; n < numMax && tried < effectiveLimit; n++) {
+      const w = String(n);
+      if (prefixSeen.size > 0 && prefixSeen.has(w)) continue;
+      tried++;
+      const sig = await hmacShaBytes(alg, te(w), signingInput);
+      if (ctEqual(sig, targetSig)) {
+        return { found: true, key: w, alg, tried, total, truncated, headerText, payloadText };
+      }
+    }
+  }
+  return { found: false, alg, tried, total, truncated, headerText, payloadText };
 }
 
 // ============ run ============
@@ -221,9 +268,9 @@ export async function makeJwt(alg, secret, payload) {
   return `${headerB64}.${payloadB64}.${b64urlEncodeBytes(sig)}`;
 }
 
-// ============ 加载期自检（async，导出 Promise 供回归 await） ============
+// ============ 按需自检函数（不在模块 import 时自动执行，消除冷启动阻塞） ============
 
-export const jwtCrackSelfTest = (async () => {
+export async function selfTest() {
   // ① HMAC 核心：RFC 4231 TC1（key=0x0b×20，data="Hi There"）三算法官方向量
   const key0b = new Uint8Array(20).fill(0x0b);
   const msg = te("Hi There");
@@ -295,7 +342,8 @@ export const jwtCrackSelfTest = (async () => {
   try { await crackJwt(`${noneHeader}.e30.AQ`, { algorithm: "auto" }); }
   catch (e) { msg10 = e.message; }
   if (!msg10.includes("只支持 HMAC 系列") || !msg10.includes("none")) throw new Error(`jwtCrack 自检⑩失败：${msg10}`);
-})();
+  return true;
+}
 
 // ============ register ============
 

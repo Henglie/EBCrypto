@@ -142,14 +142,17 @@ export default {
   bmpSizeRecover: {
     what: "BMP 宽高被改后的修复。BMP 没有 CRC 校验，靠「像素数据字节数」反推真实宽高。改高度藏图的 BMP 版。",
     principle:
-      "BMP 每行按 4 字节对齐（rowSize = ⌈bpp×宽/32⌉×4）。可用像素字节数 = 文件尾 − 数据偏移。枚举宽度使 `像素字节数 % rowSize == 0`，即得高度。优先保声明宽度爆高度、保高度爆宽度，再枚举兜底。",
-    usage: "拖入 BMP，自动检测宽高与像素数据量是否一致，不一致则反推真实宽高并输出修复后的 base64。",
+      "未压缩 BMP（`biCompression = 0`，支持 `1/4/8/16/24/32 bpp`）每行按 4 字节对齐：\n\n" +
+      "$$\\text{rowSize} = \\left\\lfloor\\frac{\\text{bpp}\\cdot w + 31}{32}\\right\\rfloor \\times 4$$\n\n" +
+      "反推时优先读取 DIB 头内 `biSizeImage`（偏移 34），并结合文件尾可用字节 `fileSize - dataOffset`；同时兼容末尾 `1–3` 字节对齐填充（如 $675002 = 2700 \\times 250 + 2$）与文件尾附加数据。按来源权威性、单轴保留、纵横比与残差对「保宽推高 / 保高推宽 / 双改近方形」候选排序并一并列出。",
+    usage: "拖入 BMP 或粘贴 Base64，自动检测宽高与像素数据量是否一致；不一致时输出全部候选并按首选候选生成可直接下载的修复后 `out.bmp`（保留负高度 top-down 符号）。",
     examples: [
-      { in: "宽高被改的 24 位 BMP", out: "修复后 BMP（真实宽高）+ 反推报告" },
+      { in: "宽高被改为 900×150、24bpp、biSizeImage=675002 的 BMP", out: "首选 900×250（余 2B 填充）+ 备选 1500×150 + 修复后 out.bmp" },
     ],
     tips: [
-      "BMP 无 CRC，改宽高不会像 PNG 那样报错，要靠数据量反推。",
-      "配合 PNG 宽高爆破恢复(pngSizeRecover)，覆盖两大改尺寸藏图套路。",
+      "BMP 无 CRC，改宽高不会像 PNG 那样报错，要靠 `biSizeImage` 与像素数据量反推。",
+      "若 `biCompression != 0`（如 RLE8/RLE4/BITFIELDS），像素字节数与宽高无线性整除关系，工具会明确提示不支持压缩位图。",
+      "配合 PNG 宽高爆破恢复(pngSizeRecover) 与 JPEG 宽高修复(jpgSizeRecover)，覆盖常见改尺寸藏图套路。",
     ],
     aka: ["bmp修复", "bmp宽高", "fix bmp", "bmp尺寸修复", "改宽高藏图", "BMP尺寸修复", "bmp size fix", "宽高爆破", "BMP高度修复", "bmp header repair", "BMP宽高修复"],
   },

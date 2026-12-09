@@ -1,5 +1,11 @@
 // Original-image identities and explicit legacy text adapters. No runtime UI dependency.
-export default [
+import SYMBOL_CATALOG_BATCH1 from "./symbolCatalogBatch1.js";
+import SYMBOL_CATALOG_BATCH2 from "./symbolCatalogBatch2.js";
+import SYMBOL_CATALOG_BATCH3 from "./symbolCatalogBatch3.js";
+import SYMBOL_CATALOG_BATCH4 from "./symbolCatalogBatch4.js";
+import SYMBOL_CATALOG_BATCH5 from "./symbolCatalogBatch5.js";
+
+const BASE_SYMBOL_CATALOG = [
   {
     "version": 1,
     "opId": "dcode-extras-2026-10/d1-tictactoe",
@@ -1095,7 +1101,9 @@ export default [
         "sourceRegion": "Uppercase alphabet in original chart; exact pixels cropped only, no redraw."
       }
     ],
-    "legacyWarningEn": "The source images show intersecting strokes. Typed bars are a convenient substitute, not the original graphical cipher."
+    "legacyWarningEn": "The source images show intersecting strokes. Typed bars are a convenient substitute, not the original graphical cipher.",
+    "supportsSpace": true,
+    "spaceToken": "/"
   },
   {
     "version": 1,
@@ -1478,396 +1486,6 @@ export default [
     "legacyWarning": "本键盘使用原站流传补全版图；story 仅限制可用字母，不宣称这组图复刻原作插画。",
     "symbols": [
       {
-        "id": "char(65)",
-        "letter": "A",
-        "flagged": true,
-        "src": "public/codeimages/source-symbols/dancing-men/char-65.png",
-        "width": 23,
-        "height": 32,
-        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(65).png",
-        "sha256": "096d5fb415a6142177b67a03d33cf7c4fed61ed52c694d7e6b6edd537a3c7319",
-        "token": "A*",
-        "disabled": false,
-        "unsupportedReason": null,
-        "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
-      },
-      {
-        "id": "char(66)",
-        "letter": "B",
-        "flagged": true,
-        "src": "public/codeimages/source-symbols/dancing-men/char-66.png",
-        "width": 19,
-        "height": 32,
-        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(66).png",
-        "sha256": "d4ca676ac159996707192c273f5be49789ccf2fbe0f35beb16f25d5196751228",
-        "token": "B*",
-        "disabled": false,
-        "unsupportedReason": null,
-        "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
-      },
-      {
-        "id": "char(67)",
-        "letter": "C",
-        "flagged": true,
-        "src": "public/codeimages/source-symbols/dancing-men/char-67.png",
-        "width": 22,
-        "height": 32,
-        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(67).png",
-        "sha256": "d02b3267f4be979a2d862a05443fddf98b23f02965571191d61a57a9796622e9",
-        "token": "C*",
-        "disabled": false,
-        "unsupportedReason": null,
-        "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
-      },
-      {
-        "id": "char(68)",
-        "letter": "D",
-        "flagged": true,
-        "src": "public/codeimages/source-symbols/dancing-men/char-68.png",
-        "width": 20,
-        "height": 32,
-        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(68).png",
-        "sha256": "aed7634b702cab7b9d951e21c995493a64dde562bd591641749451e9f2877ec9",
-        "token": "D*",
-        "disabled": false,
-        "unsupportedReason": null,
-        "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
-      },
-      {
-        "id": "char(69)",
-        "letter": "E",
-        "flagged": true,
-        "src": "public/codeimages/source-symbols/dancing-men/char-69.png",
-        "width": 24,
-        "height": 32,
-        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(69).png",
-        "sha256": "5f7eb6c334083a6716ec7eacc4fb5525a3d42a9f81e2087209577e0bdfc826b8",
-        "token": "E*",
-        "disabled": false,
-        "unsupportedReason": null,
-        "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
-      },
-      {
-        "id": "char(70)",
-        "letter": "F",
-        "flagged": true,
-        "src": "public/codeimages/source-symbols/dancing-men/char-70.png",
-        "width": 24,
-        "height": 32,
-        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(70).png",
-        "sha256": "fbb86459fa38c0aff7a537b848463f89a72459c45b6496bebd50603f3f6c6891",
-        "token": "F*",
-        "disabled": false,
-        "unsupportedReason": null,
-        "storyAllowed": false,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
-      },
-      {
-        "id": "char(71)",
-        "letter": "G",
-        "flagged": true,
-        "src": "public/codeimages/source-symbols/dancing-men/char-71.png",
-        "width": 24,
-        "height": 32,
-        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(71).png",
-        "sha256": "6d0af55a2cdc411890a11b5347d5bd3f5f36257f9eb2eb7c9b1929097ffd5411",
-        "token": "G*",
-        "disabled": false,
-        "unsupportedReason": null,
-        "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
-      },
-      {
-        "id": "char(72)",
-        "letter": "H",
-        "flagged": true,
-        "src": "public/codeimages/source-symbols/dancing-men/char-72.png",
-        "width": 23,
-        "height": 32,
-        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(72).png",
-        "sha256": "f202bf4a1d0d2188f4f537cbdd30f567c5284bb4b6b1d301a284a726c24e1fae",
-        "token": "H*",
-        "disabled": false,
-        "unsupportedReason": null,
-        "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
-      },
-      {
-        "id": "char(73)",
-        "letter": "I",
-        "flagged": true,
-        "src": "public/codeimages/source-symbols/dancing-men/char-73.png",
-        "width": 24,
-        "height": 32,
-        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(73).png",
-        "sha256": "2c8382eb791f9a7b5f5a0291b00fc4e8fd5fc64fb830d525ffb7c33df608f19f",
-        "token": "I*",
-        "disabled": false,
-        "unsupportedReason": null,
-        "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
-      },
-      {
-        "id": "char(74)",
-        "letter": "J",
-        "flagged": true,
-        "src": "public/codeimages/source-symbols/dancing-men/char-74.png",
-        "width": 24,
-        "height": 32,
-        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(74).png",
-        "sha256": "6925ec4ebc1da6e2c98a62c6598e6bfc2ff36afa3686be6d06ffca480730d4cb",
-        "token": "J*",
-        "disabled": false,
-        "unsupportedReason": null,
-        "storyAllowed": false,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
-      },
-      {
-        "id": "char(75)",
-        "letter": "K",
-        "flagged": true,
-        "src": "public/codeimages/source-symbols/dancing-men/char-75.png",
-        "width": 24,
-        "height": 32,
-        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(75).png",
-        "sha256": "ae6458ac1e08243323127ddeea1482b883e19397308a3f17426e01c14856394d",
-        "token": "K*",
-        "disabled": false,
-        "unsupportedReason": null,
-        "storyAllowed": false,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
-      },
-      {
-        "id": "char(76)",
-        "letter": "L",
-        "flagged": true,
-        "src": "public/codeimages/source-symbols/dancing-men/char-76.png",
-        "width": 22,
-        "height": 32,
-        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(76).png",
-        "sha256": "b8458c25bac83c750163c44ef28001c8558b1fee28ef5490b220c93867fc9bd8",
-        "token": "L*",
-        "disabled": false,
-        "unsupportedReason": null,
-        "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
-      },
-      {
-        "id": "char(77)",
-        "letter": "M",
-        "flagged": true,
-        "src": "public/codeimages/source-symbols/dancing-men/char-77.png",
-        "width": 24,
-        "height": 32,
-        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(77).png",
-        "sha256": "f068e869e8e46960bc340ba5eb1610bb6d3ae383d9599f4647d528c315f07236",
-        "token": "M*",
-        "disabled": false,
-        "unsupportedReason": null,
-        "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
-      },
-      {
-        "id": "char(78)",
-        "letter": "N",
-        "flagged": true,
-        "src": "public/codeimages/source-symbols/dancing-men/char-78.png",
-        "width": 24,
-        "height": 32,
-        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(78).png",
-        "sha256": "261237c52cf2badb4257099b5b0b1b68870f0e9e1bf5d189874ea39c776578c7",
-        "token": "N*",
-        "disabled": false,
-        "unsupportedReason": null,
-        "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
-      },
-      {
-        "id": "char(79)",
-        "letter": "O",
-        "flagged": true,
-        "src": "public/codeimages/source-symbols/dancing-men/char-79.png",
-        "width": 24,
-        "height": 32,
-        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(79).png",
-        "sha256": "61fe85e6f0ec820e9b936f3e5d4a30d546ae0d6066c6a23c93c7feaa8f1872d8",
-        "token": "O*",
-        "disabled": false,
-        "unsupportedReason": null,
-        "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
-      },
-      {
-        "id": "char(80)",
-        "letter": "P",
-        "flagged": true,
-        "src": "public/codeimages/source-symbols/dancing-men/char-80.png",
-        "width": 22,
-        "height": 32,
-        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(80).png",
-        "sha256": "877fc5e1af23bb002fd6382909e17df203541a50c1efcca394cbb5baebcfae39",
-        "token": "P*",
-        "disabled": false,
-        "unsupportedReason": null,
-        "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
-      },
-      {
-        "id": "char(81)",
-        "letter": "Q",
-        "flagged": true,
-        "src": "public/codeimages/source-symbols/dancing-men/char-81.png",
-        "width": 20,
-        "height": 32,
-        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(81).png",
-        "sha256": "52c1f1abcb316412d49902b9ea8e0f3265d8c47a6b542540142521ec09530472",
-        "token": "Q*",
-        "disabled": false,
-        "unsupportedReason": null,
-        "storyAllowed": false,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
-      },
-      {
-        "id": "char(82)",
-        "letter": "R",
-        "flagged": true,
-        "src": "public/codeimages/source-symbols/dancing-men/char-82.png",
-        "width": 22,
-        "height": 32,
-        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(82).png",
-        "sha256": "ddec766dde1b1d1e07526f3ef80d0b9cd361963a9609efd9ae306189d1ce7757",
-        "token": "R*",
-        "disabled": false,
-        "unsupportedReason": null,
-        "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
-      },
-      {
-        "id": "char(83)",
-        "letter": "S",
-        "flagged": true,
-        "src": "public/codeimages/source-symbols/dancing-men/char-83.png",
-        "width": 23,
-        "height": 32,
-        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(83).png",
-        "sha256": "b52a5e99e6795805a1f145e01bab73e80f64477f0c297eea70cf19e59e645ddc",
-        "token": "S*",
-        "disabled": false,
-        "unsupportedReason": null,
-        "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
-      },
-      {
-        "id": "char(84)",
-        "letter": "T",
-        "flagged": true,
-        "src": "public/codeimages/source-symbols/dancing-men/char-84.png",
-        "width": 22,
-        "height": 32,
-        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(84).png",
-        "sha256": "431183d9daf9d4e86c89d872c1ee4d5f69163a5fa0fa0021b7f18aef9976c648",
-        "token": "T*",
-        "disabled": false,
-        "unsupportedReason": null,
-        "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
-      },
-      {
-        "id": "char(85)",
-        "letter": "U",
-        "flagged": true,
-        "src": "public/codeimages/source-symbols/dancing-men/char-85.png",
-        "width": 22,
-        "height": 32,
-        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(85).png",
-        "sha256": "5ba0f97842b0fb1f9238920086c7b169b576da73339bf58aea13f7a1ee2a6aa5",
-        "token": "U*",
-        "disabled": false,
-        "unsupportedReason": null,
-        "storyAllowed": false,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
-      },
-      {
-        "id": "char(86)",
-        "letter": "V",
-        "flagged": true,
-        "src": "public/codeimages/source-symbols/dancing-men/char-86.png",
-        "width": 20,
-        "height": 32,
-        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(86).png",
-        "sha256": "5f768974c1271b5cc53504e0feeb664c6372e86b0ca3c99ed0e92adccebd703f",
-        "token": "V*",
-        "disabled": false,
-        "unsupportedReason": null,
-        "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
-      },
-      {
-        "id": "char(87)",
-        "letter": "W",
-        "flagged": true,
-        "src": "public/codeimages/source-symbols/dancing-men/char-87.png",
-        "width": 20,
-        "height": 32,
-        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(87).png",
-        "sha256": "30ffeccc37fa809f48fde6e59fa4a295637bc35bd8752a02b331452ff47be9f6",
-        "token": "W*",
-        "disabled": false,
-        "unsupportedReason": null,
-        "storyAllowed": false,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
-      },
-      {
-        "id": "char(88)",
-        "letter": "X",
-        "flagged": true,
-        "src": "public/codeimages/source-symbols/dancing-men/char-88.png",
-        "width": 24,
-        "height": 32,
-        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(88).png",
-        "sha256": "2a65e3e4c342bc6f9c8a1ba8a6db566db8a7766843aa679c455685b95b62f856",
-        "token": "X*",
-        "disabled": false,
-        "unsupportedReason": null,
-        "storyAllowed": false,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
-      },
-      {
-        "id": "char(89)",
-        "letter": "Y",
-        "flagged": true,
-        "src": "public/codeimages/source-symbols/dancing-men/char-89.png",
-        "width": 24,
-        "height": 32,
-        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(89).png",
-        "sha256": "40bd861c0819bb707dba97531e2b0032226671250e55e41a969fc54f42473ce8",
-        "token": "Y*",
-        "disabled": false,
-        "unsupportedReason": null,
-        "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
-      },
-      {
-        "id": "char(90)",
-        "letter": "Z",
-        "flagged": true,
-        "src": "public/codeimages/source-symbols/dancing-men/char-90.png",
-        "width": 22,
-        "height": 32,
-        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(90).png",
-        "sha256": "9da575a708ec184aafdf9e156a79462fc8daf5847fefbd7dc64a00637efd688c",
-        "token": "Z*",
-        "disabled": false,
-        "unsupportedReason": null,
-        "storyAllowed": false,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
-      },
-      {
         "id": "char(97)",
         "letter": "A",
         "flagged": false,
@@ -1880,7 +1498,8 @@ export default [
         "disabled": false,
         "unsupportedReason": null,
         "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "plain"
       },
       {
         "id": "char(98)",
@@ -1895,7 +1514,8 @@ export default [
         "disabled": false,
         "unsupportedReason": null,
         "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "plain"
       },
       {
         "id": "char(99)",
@@ -1910,7 +1530,8 @@ export default [
         "disabled": false,
         "unsupportedReason": null,
         "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "plain"
       },
       {
         "id": "char(100)",
@@ -1925,7 +1546,8 @@ export default [
         "disabled": false,
         "unsupportedReason": null,
         "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "plain"
       },
       {
         "id": "char(101)",
@@ -1940,7 +1562,8 @@ export default [
         "disabled": false,
         "unsupportedReason": null,
         "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "plain"
       },
       {
         "id": "char(102)",
@@ -1955,7 +1578,8 @@ export default [
         "disabled": false,
         "unsupportedReason": null,
         "storyAllowed": false,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "plain"
       },
       {
         "id": "char(103)",
@@ -1970,7 +1594,8 @@ export default [
         "disabled": false,
         "unsupportedReason": null,
         "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "plain"
       },
       {
         "id": "char(104)",
@@ -1985,7 +1610,8 @@ export default [
         "disabled": false,
         "unsupportedReason": null,
         "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "plain"
       },
       {
         "id": "char(105)",
@@ -2000,7 +1626,8 @@ export default [
         "disabled": false,
         "unsupportedReason": null,
         "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "plain"
       },
       {
         "id": "char(106)",
@@ -2015,7 +1642,8 @@ export default [
         "disabled": false,
         "unsupportedReason": null,
         "storyAllowed": false,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "plain"
       },
       {
         "id": "char(107)",
@@ -2030,7 +1658,8 @@ export default [
         "disabled": false,
         "unsupportedReason": null,
         "storyAllowed": false,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "plain"
       },
       {
         "id": "char(108)",
@@ -2045,7 +1674,8 @@ export default [
         "disabled": false,
         "unsupportedReason": null,
         "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "plain"
       },
       {
         "id": "char(109)",
@@ -2060,7 +1690,8 @@ export default [
         "disabled": false,
         "unsupportedReason": null,
         "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "plain"
       },
       {
         "id": "char(110)",
@@ -2075,7 +1706,8 @@ export default [
         "disabled": false,
         "unsupportedReason": null,
         "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "plain"
       },
       {
         "id": "char(111)",
@@ -2090,7 +1722,8 @@ export default [
         "disabled": false,
         "unsupportedReason": null,
         "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "plain"
       },
       {
         "id": "char(112)",
@@ -2105,7 +1738,8 @@ export default [
         "disabled": false,
         "unsupportedReason": null,
         "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "plain"
       },
       {
         "id": "char(113)",
@@ -2120,7 +1754,8 @@ export default [
         "disabled": false,
         "unsupportedReason": null,
         "storyAllowed": false,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "plain"
       },
       {
         "id": "char(114)",
@@ -2135,7 +1770,8 @@ export default [
         "disabled": false,
         "unsupportedReason": null,
         "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "plain"
       },
       {
         "id": "char(115)",
@@ -2150,7 +1786,8 @@ export default [
         "disabled": false,
         "unsupportedReason": null,
         "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "plain"
       },
       {
         "id": "char(116)",
@@ -2165,7 +1802,8 @@ export default [
         "disabled": false,
         "unsupportedReason": null,
         "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "plain"
       },
       {
         "id": "char(117)",
@@ -2180,7 +1818,8 @@ export default [
         "disabled": false,
         "unsupportedReason": null,
         "storyAllowed": false,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "plain"
       },
       {
         "id": "char(118)",
@@ -2195,7 +1834,8 @@ export default [
         "disabled": false,
         "unsupportedReason": null,
         "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "plain"
       },
       {
         "id": "char(119)",
@@ -2210,7 +1850,8 @@ export default [
         "disabled": false,
         "unsupportedReason": null,
         "storyAllowed": false,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "plain"
       },
       {
         "id": "char(120)",
@@ -2225,7 +1866,8 @@ export default [
         "disabled": false,
         "unsupportedReason": null,
         "storyAllowed": false,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "plain"
       },
       {
         "id": "char(121)",
@@ -2240,7 +1882,8 @@ export default [
         "disabled": false,
         "unsupportedReason": null,
         "storyAllowed": true,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "plain"
       },
       {
         "id": "char(122)",
@@ -2255,7 +1898,424 @@ export default [
         "disabled": false,
         "unsupportedReason": null,
         "storyAllowed": false,
-        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim"
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "plain"
+      },
+      {
+        "id": "char(65)",
+        "letter": "A",
+        "flagged": true,
+        "src": "public/codeimages/source-symbols/dancing-men/char-65.png",
+        "width": 23,
+        "height": 32,
+        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(65).png",
+        "sha256": "096d5fb415a6142177b67a03d33cf7c4fed61ed52c694d7e6b6edd537a3c7319",
+        "token": "A*",
+        "disabled": false,
+        "unsupportedReason": null,
+        "storyAllowed": true,
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "flagged"
+      },
+      {
+        "id": "char(66)",
+        "letter": "B",
+        "flagged": true,
+        "src": "public/codeimages/source-symbols/dancing-men/char-66.png",
+        "width": 19,
+        "height": 32,
+        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(66).png",
+        "sha256": "d4ca676ac159996707192c273f5be49789ccf2fbe0f35beb16f25d5196751228",
+        "token": "B*",
+        "disabled": false,
+        "unsupportedReason": null,
+        "storyAllowed": true,
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "flagged"
+      },
+      {
+        "id": "char(67)",
+        "letter": "C",
+        "flagged": true,
+        "src": "public/codeimages/source-symbols/dancing-men/char-67.png",
+        "width": 22,
+        "height": 32,
+        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(67).png",
+        "sha256": "d02b3267f4be979a2d862a05443fddf98b23f02965571191d61a57a9796622e9",
+        "token": "C*",
+        "disabled": false,
+        "unsupportedReason": null,
+        "storyAllowed": true,
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "flagged"
+      },
+      {
+        "id": "char(68)",
+        "letter": "D",
+        "flagged": true,
+        "src": "public/codeimages/source-symbols/dancing-men/char-68.png",
+        "width": 20,
+        "height": 32,
+        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(68).png",
+        "sha256": "aed7634b702cab7b9d951e21c995493a64dde562bd591641749451e9f2877ec9",
+        "token": "D*",
+        "disabled": false,
+        "unsupportedReason": null,
+        "storyAllowed": true,
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "flagged"
+      },
+      {
+        "id": "char(69)",
+        "letter": "E",
+        "flagged": true,
+        "src": "public/codeimages/source-symbols/dancing-men/char-69.png",
+        "width": 24,
+        "height": 32,
+        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(69).png",
+        "sha256": "5f7eb6c334083a6716ec7eacc4fb5525a3d42a9f81e2087209577e0bdfc826b8",
+        "token": "E*",
+        "disabled": false,
+        "unsupportedReason": null,
+        "storyAllowed": true,
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "flagged"
+      },
+      {
+        "id": "char(70)",
+        "letter": "F",
+        "flagged": true,
+        "src": "public/codeimages/source-symbols/dancing-men/char-70.png",
+        "width": 24,
+        "height": 32,
+        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(70).png",
+        "sha256": "fbb86459fa38c0aff7a537b848463f89a72459c45b6496bebd50603f3f6c6891",
+        "token": "F*",
+        "disabled": false,
+        "unsupportedReason": null,
+        "storyAllowed": false,
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "flagged"
+      },
+      {
+        "id": "char(71)",
+        "letter": "G",
+        "flagged": true,
+        "src": "public/codeimages/source-symbols/dancing-men/char-71.png",
+        "width": 24,
+        "height": 32,
+        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(71).png",
+        "sha256": "6d0af55a2cdc411890a11b5347d5bd3f5f36257f9eb2eb7c9b1929097ffd5411",
+        "token": "G*",
+        "disabled": false,
+        "unsupportedReason": null,
+        "storyAllowed": true,
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "flagged"
+      },
+      {
+        "id": "char(72)",
+        "letter": "H",
+        "flagged": true,
+        "src": "public/codeimages/source-symbols/dancing-men/char-72.png",
+        "width": 23,
+        "height": 32,
+        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(72).png",
+        "sha256": "f202bf4a1d0d2188f4f537cbdd30f567c5284bb4b6b1d301a284a726c24e1fae",
+        "token": "H*",
+        "disabled": false,
+        "unsupportedReason": null,
+        "storyAllowed": true,
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "flagged"
+      },
+      {
+        "id": "char(73)",
+        "letter": "I",
+        "flagged": true,
+        "src": "public/codeimages/source-symbols/dancing-men/char-73.png",
+        "width": 24,
+        "height": 32,
+        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(73).png",
+        "sha256": "2c8382eb791f9a7b5f5a0291b00fc4e8fd5fc64fb830d525ffb7c33df608f19f",
+        "token": "I*",
+        "disabled": false,
+        "unsupportedReason": null,
+        "storyAllowed": true,
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "flagged"
+      },
+      {
+        "id": "char(74)",
+        "letter": "J",
+        "flagged": true,
+        "src": "public/codeimages/source-symbols/dancing-men/char-74.png",
+        "width": 24,
+        "height": 32,
+        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(74).png",
+        "sha256": "6925ec4ebc1da6e2c98a62c6598e6bfc2ff36afa3686be6d06ffca480730d4cb",
+        "token": "J*",
+        "disabled": false,
+        "unsupportedReason": null,
+        "storyAllowed": false,
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "flagged"
+      },
+      {
+        "id": "char(75)",
+        "letter": "K",
+        "flagged": true,
+        "src": "public/codeimages/source-symbols/dancing-men/char-75.png",
+        "width": 24,
+        "height": 32,
+        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(75).png",
+        "sha256": "ae6458ac1e08243323127ddeea1482b883e19397308a3f17426e01c14856394d",
+        "token": "K*",
+        "disabled": false,
+        "unsupportedReason": null,
+        "storyAllowed": false,
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "flagged"
+      },
+      {
+        "id": "char(76)",
+        "letter": "L",
+        "flagged": true,
+        "src": "public/codeimages/source-symbols/dancing-men/char-76.png",
+        "width": 22,
+        "height": 32,
+        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(76).png",
+        "sha256": "b8458c25bac83c750163c44ef28001c8558b1fee28ef5490b220c93867fc9bd8",
+        "token": "L*",
+        "disabled": false,
+        "unsupportedReason": null,
+        "storyAllowed": true,
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "flagged"
+      },
+      {
+        "id": "char(77)",
+        "letter": "M",
+        "flagged": true,
+        "src": "public/codeimages/source-symbols/dancing-men/char-77.png",
+        "width": 24,
+        "height": 32,
+        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(77).png",
+        "sha256": "f068e869e8e46960bc340ba5eb1610bb6d3ae383d9599f4647d528c315f07236",
+        "token": "M*",
+        "disabled": false,
+        "unsupportedReason": null,
+        "storyAllowed": true,
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "flagged"
+      },
+      {
+        "id": "char(78)",
+        "letter": "N",
+        "flagged": true,
+        "src": "public/codeimages/source-symbols/dancing-men/char-78.png",
+        "width": 24,
+        "height": 32,
+        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(78).png",
+        "sha256": "261237c52cf2badb4257099b5b0b1b68870f0e9e1bf5d189874ea39c776578c7",
+        "token": "N*",
+        "disabled": false,
+        "unsupportedReason": null,
+        "storyAllowed": true,
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "flagged"
+      },
+      {
+        "id": "char(79)",
+        "letter": "O",
+        "flagged": true,
+        "src": "public/codeimages/source-symbols/dancing-men/char-79.png",
+        "width": 24,
+        "height": 32,
+        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(79).png",
+        "sha256": "61fe85e6f0ec820e9b936f3e5d4a30d546ae0d6066c6a23c93c7feaa8f1872d8",
+        "token": "O*",
+        "disabled": false,
+        "unsupportedReason": null,
+        "storyAllowed": true,
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "flagged"
+      },
+      {
+        "id": "char(80)",
+        "letter": "P",
+        "flagged": true,
+        "src": "public/codeimages/source-symbols/dancing-men/char-80.png",
+        "width": 22,
+        "height": 32,
+        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(80).png",
+        "sha256": "877fc5e1af23bb002fd6382909e17df203541a50c1efcca394cbb5baebcfae39",
+        "token": "P*",
+        "disabled": false,
+        "unsupportedReason": null,
+        "storyAllowed": true,
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "flagged"
+      },
+      {
+        "id": "char(81)",
+        "letter": "Q",
+        "flagged": true,
+        "src": "public/codeimages/source-symbols/dancing-men/char-81.png",
+        "width": 20,
+        "height": 32,
+        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(81).png",
+        "sha256": "52c1f1abcb316412d49902b9ea8e0f3265d8c47a6b542540142521ec09530472",
+        "token": "Q*",
+        "disabled": false,
+        "unsupportedReason": null,
+        "storyAllowed": false,
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "flagged"
+      },
+      {
+        "id": "char(82)",
+        "letter": "R",
+        "flagged": true,
+        "src": "public/codeimages/source-symbols/dancing-men/char-82.png",
+        "width": 22,
+        "height": 32,
+        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(82).png",
+        "sha256": "ddec766dde1b1d1e07526f3ef80d0b9cd361963a9609efd9ae306189d1ce7757",
+        "token": "R*",
+        "disabled": false,
+        "unsupportedReason": null,
+        "storyAllowed": true,
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "flagged"
+      },
+      {
+        "id": "char(83)",
+        "letter": "S",
+        "flagged": true,
+        "src": "public/codeimages/source-symbols/dancing-men/char-83.png",
+        "width": 23,
+        "height": 32,
+        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(83).png",
+        "sha256": "b52a5e99e6795805a1f145e01bab73e80f64477f0c297eea70cf19e59e645ddc",
+        "token": "S*",
+        "disabled": false,
+        "unsupportedReason": null,
+        "storyAllowed": true,
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "flagged"
+      },
+      {
+        "id": "char(84)",
+        "letter": "T",
+        "flagged": true,
+        "src": "public/codeimages/source-symbols/dancing-men/char-84.png",
+        "width": 22,
+        "height": 32,
+        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(84).png",
+        "sha256": "431183d9daf9d4e86c89d872c1ee4d5f69163a5fa0fa0021b7f18aef9976c648",
+        "token": "T*",
+        "disabled": false,
+        "unsupportedReason": null,
+        "storyAllowed": true,
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "flagged"
+      },
+      {
+        "id": "char(85)",
+        "letter": "U",
+        "flagged": true,
+        "src": "public/codeimages/source-symbols/dancing-men/char-85.png",
+        "width": 22,
+        "height": 32,
+        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(85).png",
+        "sha256": "5ba0f97842b0fb1f9238920086c7b169b576da73339bf58aea13f7a1ee2a6aa5",
+        "token": "U*",
+        "disabled": false,
+        "unsupportedReason": null,
+        "storyAllowed": false,
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "flagged"
+      },
+      {
+        "id": "char(86)",
+        "letter": "V",
+        "flagged": true,
+        "src": "public/codeimages/source-symbols/dancing-men/char-86.png",
+        "width": 20,
+        "height": 32,
+        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(86).png",
+        "sha256": "5f768974c1271b5cc53504e0feeb664c6372e86b0ca3c99ed0e92adccebd703f",
+        "token": "V*",
+        "disabled": false,
+        "unsupportedReason": null,
+        "storyAllowed": true,
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "flagged"
+      },
+      {
+        "id": "char(87)",
+        "letter": "W",
+        "flagged": true,
+        "src": "public/codeimages/source-symbols/dancing-men/char-87.png",
+        "width": 20,
+        "height": 32,
+        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(87).png",
+        "sha256": "30ffeccc37fa809f48fde6e59fa4a295637bc35bd8752a02b331452ff47be9f6",
+        "token": "W*",
+        "disabled": false,
+        "unsupportedReason": null,
+        "storyAllowed": false,
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "flagged"
+      },
+      {
+        "id": "char(88)",
+        "letter": "X",
+        "flagged": true,
+        "src": "public/codeimages/source-symbols/dancing-men/char-88.png",
+        "width": 24,
+        "height": 32,
+        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(88).png",
+        "sha256": "2a65e3e4c342bc6f9c8a1ba8a6db566db8a7766843aa679c455685b95b62f856",
+        "token": "X*",
+        "disabled": false,
+        "unsupportedReason": null,
+        "storyAllowed": false,
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "flagged"
+      },
+      {
+        "id": "char(89)",
+        "letter": "Y",
+        "flagged": true,
+        "src": "public/codeimages/source-symbols/dancing-men/char-89.png",
+        "width": 24,
+        "height": 32,
+        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(89).png",
+        "sha256": "40bd861c0819bb707dba97531e2b0032226671250e55e41a969fc54f42473ce8",
+        "token": "Y*",
+        "disabled": false,
+        "unsupportedReason": null,
+        "storyAllowed": true,
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "flagged"
+      },
+      {
+        "id": "char(90)",
+        "letter": "Z",
+        "flagged": true,
+        "src": "public/codeimages/source-symbols/dancing-men/char-90.png",
+        "width": 22,
+        "height": 32,
+        "sourceUrl": "https://www.dcode.fr/tools/dancing-men/images/char(90).png",
+        "sha256": "9da575a708ec184aafdf9e156a79462fc8daf5847fefbd7dc64a00637efd688c",
+        "token": "Z*",
+        "disabled": false,
+        "unsupportedReason": null,
+        "storyAllowed": false,
+        "sourceVariant": "Internet completion shown by dCode; not an original-story glyph claim",
+        "group": "flagged"
       }
     ],
     "charts": [],
@@ -2270,7 +2330,21 @@ export default [
         "none"
       ]
     },
-    "legacyWarningEn": "These are the Internet completion images shown by dCode. The story setting restricts letters; it does not claim to reproduce the original illustrations."
+    "legacyWarningEn": "These are the Internet completion images shown by dCode. The story setting restricts letters; it does not claim to reproduce the original illustrations.",
+    "supportsSpace": true,
+    "spaceToken": " ",
+    "groups": [
+      {
+        "id": "plain",
+        "label": "常规姿态（A–Z）",
+        "labelEn": "Standard (A–Z)"
+      },
+      {
+        "id": "flagged",
+        "label": "词尾带旗（单词结尾）",
+        "labelEn": "Word-End Flagged"
+      }
+    ]
   },
   {
     "version": 1,
@@ -6325,7 +6399,9 @@ export default [
         "disabled": false,
         "asciiToken": "<<<<<"
       }
-    ]
+    ],
+    "spaceLabel": "位分隔（×60）",
+    "spaceLabelEn": "Place sep (×60)"
   },
   {
     "version": 1,
@@ -15637,7 +15713,7 @@ export default [
         {
           "id": "char(84)",
           "letter": "T",
-          "token": "☒",
+          "token": "🗷",
           "src": "public/codeimages/source-symbols/wingdings2/char-84.png",
           "width": 28,
           "height": 27,
@@ -15686,7 +15762,7 @@ export default [
         {
           "id": "char(88)",
           "letter": "X",
-          "token": "⦸",
+          "token": "🛇",
           "src": "public/codeimages/source-symbols/wingdings2/char-88.png",
           "width": 28,
           "height": 27,
@@ -21102,7 +21178,8 @@ export default [
         "height": 44,
         "sha256": "2abc91efa2a961a17b8e964360986fc6a28e2d3bc33e9f03869c10b74063e7c2",
         "sourceUrl": "https://www.dcode.fr/tools/cistercian-numbers/images/char(1).png",
-        "disabled": false
+        "disabled": false,
+        "group": "units"
       },
       {
         "id": "char(2)",
@@ -21113,7 +21190,8 @@ export default [
         "height": 44,
         "sha256": "5259962fcbdec22b482c46708ef0df817fb3dca52a5d0b5764e88742440d2e7d",
         "sourceUrl": "https://www.dcode.fr/tools/cistercian-numbers/images/char(2).png",
-        "disabled": false
+        "disabled": false,
+        "group": "units"
       },
       {
         "id": "char(3)",
@@ -21124,7 +21202,8 @@ export default [
         "height": 44,
         "sha256": "b39ba02ca372e4b9643c809588304272667cd9b6f186352d3617bd3ef4e080c6",
         "sourceUrl": "https://www.dcode.fr/tools/cistercian-numbers/images/char(3).png",
-        "disabled": false
+        "disabled": false,
+        "group": "units"
       },
       {
         "id": "char(4)",
@@ -21135,7 +21214,8 @@ export default [
         "height": 44,
         "sha256": "df577de93afcb14aba81a6c094fd9eddc164984118c69817143a68ba76c057b0",
         "sourceUrl": "https://www.dcode.fr/tools/cistercian-numbers/images/char(4).png",
-        "disabled": false
+        "disabled": false,
+        "group": "units"
       },
       {
         "id": "char(5)",
@@ -21146,7 +21226,8 @@ export default [
         "height": 44,
         "sha256": "1da176f28ebc1a87e8e2997aacf38a7a21ec7c7483ff4700ad334d84ab85606c",
         "sourceUrl": "https://www.dcode.fr/tools/cistercian-numbers/images/char(5).png",
-        "disabled": false
+        "disabled": false,
+        "group": "units"
       },
       {
         "id": "char(6)",
@@ -21157,7 +21238,8 @@ export default [
         "height": 44,
         "sha256": "d356ff5a77e0d77c258008d1e052d5bc72328512aa343e9eda743909bfc5dca9",
         "sourceUrl": "https://www.dcode.fr/tools/cistercian-numbers/images/char(6).png",
-        "disabled": false
+        "disabled": false,
+        "group": "units"
       },
       {
         "id": "char(7)",
@@ -21168,7 +21250,8 @@ export default [
         "height": 44,
         "sha256": "fada1ddc273773da01b2dd26e122a6df904e1678d36f2b99038ff514bfc5ed72",
         "sourceUrl": "https://www.dcode.fr/tools/cistercian-numbers/images/char(7).png",
-        "disabled": false
+        "disabled": false,
+        "group": "units"
       },
       {
         "id": "char(8)",
@@ -21179,7 +21262,8 @@ export default [
         "height": 44,
         "sha256": "f57f31e9605d5c2af820142bb89950606e1a7ae9965a4abee8f531d4dd14f7f9",
         "sourceUrl": "https://www.dcode.fr/tools/cistercian-numbers/images/char(8).png",
-        "disabled": false
+        "disabled": false,
+        "group": "units"
       },
       {
         "id": "char(9)",
@@ -21190,7 +21274,8 @@ export default [
         "height": 44,
         "sha256": "67fc9bba23b55db3a24bf063561f5271bda952cb49856a5f0b8678367d593739",
         "sourceUrl": "https://www.dcode.fr/tools/cistercian-numbers/images/char(9).png",
-        "disabled": false
+        "disabled": false,
+        "group": "units"
       },
       {
         "id": "cist-11",
@@ -21198,7 +21283,8 @@ export default [
         "token": "十位(左上)=1",
         "glyphText": "10 ↖",
         "subLabel": "十位左上",
-        "disabled": false
+        "disabled": false,
+        "group": "tens"
       },
       {
         "id": "cist-12",
@@ -21206,7 +21292,8 @@ export default [
         "token": "十位(左上)=2",
         "glyphText": "20 ↖",
         "subLabel": "十位左上",
-        "disabled": false
+        "disabled": false,
+        "group": "tens"
       },
       {
         "id": "char(13)",
@@ -21217,7 +21304,8 @@ export default [
         "height": 44,
         "sha256": "05c86fa77b46ced583dd2786d679c6376cd7ef10dc5c660eb4f02dfbc80bee51",
         "sourceUrl": "https://www.dcode.fr/tools/cistercian-numbers/images/char(13).png",
-        "disabled": false
+        "disabled": false,
+        "group": "tens"
       },
       {
         "id": "cist-14",
@@ -21225,7 +21313,8 @@ export default [
         "token": "十位(左上)=4",
         "glyphText": "40 ↖",
         "subLabel": "十位左上",
-        "disabled": false
+        "disabled": false,
+        "group": "tens"
       },
       {
         "id": "char(15)",
@@ -21236,7 +21325,8 @@ export default [
         "height": 44,
         "sha256": "6d0bd2cb1667912ec7f2f7ee6b9893be894ee7a69dc858844efd122b2552fd1e",
         "sourceUrl": "https://www.dcode.fr/tools/cistercian-numbers/images/char(15).png",
-        "disabled": false
+        "disabled": false,
+        "group": "tens"
       },
       {
         "id": "cist-16",
@@ -21244,7 +21334,8 @@ export default [
         "token": "十位(左上)=6",
         "glyphText": "60 ↖",
         "subLabel": "十位左上",
-        "disabled": false
+        "disabled": false,
+        "group": "tens"
       },
       {
         "id": "cist-17",
@@ -21252,7 +21343,8 @@ export default [
         "token": "十位(左上)=7",
         "glyphText": "70 ↖",
         "subLabel": "十位左上",
-        "disabled": false
+        "disabled": false,
+        "group": "tens"
       },
       {
         "id": "cist-18",
@@ -21260,7 +21352,8 @@ export default [
         "token": "十位(左上)=8",
         "glyphText": "80 ↖",
         "subLabel": "十位左上",
-        "disabled": false
+        "disabled": false,
+        "group": "tens"
       },
       {
         "id": "cist-19",
@@ -21268,7 +21361,8 @@ export default [
         "token": "十位(左上)=9",
         "glyphText": "90 ↖",
         "subLabel": "十位左上",
-        "disabled": false
+        "disabled": false,
+        "group": "tens"
       },
       {
         "id": "cist-21",
@@ -21276,7 +21370,8 @@ export default [
         "token": "百位(右下)=1",
         "glyphText": "100 ↘",
         "subLabel": "百位右下",
-        "disabled": false
+        "disabled": false,
+        "group": "hundreds"
       },
       {
         "id": "cist-22",
@@ -21284,7 +21379,8 @@ export default [
         "token": "百位(右下)=2",
         "glyphText": "200 ↘",
         "subLabel": "百位右下",
-        "disabled": false
+        "disabled": false,
+        "group": "hundreds"
       },
       {
         "id": "cist-23",
@@ -21292,7 +21388,8 @@ export default [
         "token": "百位(右下)=3",
         "glyphText": "300 ↘",
         "subLabel": "百位右下",
-        "disabled": false
+        "disabled": false,
+        "group": "hundreds"
       },
       {
         "id": "cist-24",
@@ -21300,7 +21397,8 @@ export default [
         "token": "百位(右下)=4",
         "glyphText": "400 ↘",
         "subLabel": "百位右下",
-        "disabled": false
+        "disabled": false,
+        "group": "hundreds"
       },
       {
         "id": "cist-25",
@@ -21308,7 +21406,8 @@ export default [
         "token": "百位(右下)=5",
         "glyphText": "500 ↘",
         "subLabel": "百位右下",
-        "disabled": false
+        "disabled": false,
+        "group": "hundreds"
       },
       {
         "id": "char(26)",
@@ -21319,7 +21418,8 @@ export default [
         "height": 44,
         "sha256": "e41fc5192d4c68eeb1b279579bc8b2a9a6db91205876d4039fab97e9b5bd00fe",
         "sourceUrl": "https://www.dcode.fr/tools/cistercian-numbers/images/char(26).png",
-        "disabled": false
+        "disabled": false,
+        "group": "hundreds"
       },
       {
         "id": "char(27)",
@@ -21330,7 +21430,8 @@ export default [
         "height": 44,
         "sha256": "d0e7891da16ddb567f76f3fd57b67b10d9586f07dfef0047287cf7f80970e05c",
         "sourceUrl": "https://www.dcode.fr/tools/cistercian-numbers/images/char(27).png",
-        "disabled": false
+        "disabled": false,
+        "group": "hundreds"
       },
       {
         "id": "cist-28",
@@ -21338,7 +21439,8 @@ export default [
         "token": "百位(右下)=8",
         "glyphText": "800 ↘",
         "subLabel": "百位右下",
-        "disabled": false
+        "disabled": false,
+        "group": "hundreds"
       },
       {
         "id": "char(29)",
@@ -21349,7 +21451,8 @@ export default [
         "height": 44,
         "sha256": "6aa7b755d01b0b773307f406172547003fef0e6d0a567f662e1b538f4653edd6",
         "sourceUrl": "https://www.dcode.fr/tools/cistercian-numbers/images/char(29).png",
-        "disabled": false
+        "disabled": false,
+        "group": "hundreds"
       },
       {
         "id": "char(31)",
@@ -21360,7 +21463,8 @@ export default [
         "height": 44,
         "sha256": "c1e8c2dfbe7124d7c169e5e40d4d214d5a1cef9b592a8d82428f59f382ca15a0",
         "sourceUrl": "https://www.dcode.fr/tools/cistercian-numbers/images/char(31).png",
-        "disabled": false
+        "disabled": false,
+        "group": "thousands"
       },
       {
         "id": "cist-32",
@@ -21368,7 +21472,8 @@ export default [
         "token": "千位(左下)=2",
         "glyphText": "2000 ↙",
         "subLabel": "千位左下",
-        "disabled": false
+        "disabled": false,
+        "group": "thousands"
       },
       {
         "id": "cist-33",
@@ -21376,7 +21481,8 @@ export default [
         "token": "千位(左下)=3",
         "glyphText": "3000 ↙",
         "subLabel": "千位左下",
-        "disabled": false
+        "disabled": false,
+        "group": "thousands"
       },
       {
         "id": "cist-34",
@@ -21384,7 +21490,8 @@ export default [
         "token": "千位(左下)=4",
         "glyphText": "4000 ↙",
         "subLabel": "千位左下",
-        "disabled": false
+        "disabled": false,
+        "group": "thousands"
       },
       {
         "id": "cist-35",
@@ -21392,7 +21499,8 @@ export default [
         "token": "千位(左下)=5",
         "glyphText": "5000 ↙",
         "subLabel": "千位左下",
-        "disabled": false
+        "disabled": false,
+        "group": "thousands"
       },
       {
         "id": "cist-36",
@@ -21400,7 +21508,8 @@ export default [
         "token": "千位(左下)=6",
         "glyphText": "6000 ↙",
         "subLabel": "千位左下",
-        "disabled": false
+        "disabled": false,
+        "group": "thousands"
       },
       {
         "id": "cist-37",
@@ -21408,7 +21517,8 @@ export default [
         "token": "千位(左下)=7",
         "glyphText": "7000 ↙",
         "subLabel": "千位左下",
-        "disabled": false
+        "disabled": false,
+        "group": "thousands"
       },
       {
         "id": "char(38)",
@@ -21419,7 +21529,8 @@ export default [
         "height": 44,
         "sha256": "cfda27a2072cfdd6b7bf2f7b2cf71bc82cc451e3e00e12804f91cdb3db8635de",
         "sourceUrl": "https://www.dcode.fr/tools/cistercian-numbers/images/char(38).png",
-        "disabled": false
+        "disabled": false,
+        "group": "thousands"
       },
       {
         "id": "cist-39",
@@ -21427,7 +21538,30 @@ export default [
         "token": "千位(左下)=9",
         "glyphText": "9000 ↙",
         "subLabel": "千位左下",
-        "disabled": false
+        "disabled": false,
+        "group": "thousands"
+      }
+    ],
+    "groups": [
+      {
+        "id": "units",
+        "label": "个位（右上 1–9）",
+        "labelEn": "Units (1–9)"
+      },
+      {
+        "id": "tens",
+        "label": "十位（左上 10–90）",
+        "labelEn": "Tens (10–90)"
+      },
+      {
+        "id": "hundreds",
+        "label": "百位（右下 100–900）",
+        "labelEn": "Hundreds (100–900)"
+      },
+      {
+        "id": "thousands",
+        "label": "千位（左下 1000–9000）",
+        "labelEn": "Thousands (1000–9000)"
       }
     ]
   },
@@ -22604,4 +22738,13 @@ export default [
       }
     ]
   }
+];
+
+export default [
+  ...BASE_SYMBOL_CATALOG,
+  ...SYMBOL_CATALOG_BATCH1,
+  ...SYMBOL_CATALOG_BATCH2,
+  ...SYMBOL_CATALOG_BATCH3,
+  ...SYMBOL_CATALOG_BATCH4,
+  ...SYMBOL_CATALOG_BATCH5,
 ];

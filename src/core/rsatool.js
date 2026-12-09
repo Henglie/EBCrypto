@@ -596,18 +596,17 @@ register({
   id: "rsaModinv",
   metadataVersion: 1,
   actionKind: "analyze",
-  actionVerbs: {"encode":"calculate","decode":"calculate"},
+  actionVerbs: {"run":"calculate"},
   tags: ["domain:cryptography","math:number-theory","data:text"], family: "rsa", familyLabel: "modinv",
   cat: "asym",
   io: "none",
   name: "模逆（a⁻¹ mod m）",
-  desc: "扩展欧几里得求 a 在模 m 下的乘法逆元；双向自反（encode/decode 互逆：inv(inv(a))=a）（参数框填 a 和 m，十进制；主输入框不再使用）",
+  desc: "扩展欧几里得求 a 在模 m 下的乘法逆元（inv(inv(a))=a；参数框填 a 和 m，十进制；主输入框不再使用）",
   params: [
     { key: "a", label: "待求逆值 a", type: "text", default: "", placeholder: "十进制整数" },
     { key: "m", label: "模数 m", type: "text", default: "", placeholder: "十进制模数" },
   ],
-  encode: modinvOp,
-  decode: modinvOp,
+  run: modinvOp,
 });
 register({
   id: "rsaEgcd",

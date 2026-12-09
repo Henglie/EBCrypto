@@ -100,12 +100,12 @@ register({
   tags: ["domain:encoding","data:text"], cat: "classic", name: "跳舞小人 Dancing Men",
   desc: "福尔摩斯《跳舞的小人》单表替换：文字 token=字母+词尾旗标*（小人姿态无法文本化，按 dCode 内部标识以字母为本体）；story 档仅原作 18 字母（F/J/K/Q/U/W/X/Z 报错），默认复现 Wikipedia 第五消息 ELSIE PREPARE TO MEET THY GOD 的旗标结构",
   params: [
-    { key: "variant", label: "字母表档", type: "select", default: "story",
+    { key: "variant", label: "字母表档", type: "select", control: "segmented", default: "story",
       options: [
         { value: "story", label: "原作 18 字母（FJKQUWXZ 无符号，出现即报错）" },
         { value: "complete", label: "补全 26 字母（互联网流传变体，dCode 口径）" },
       ] },
-    { key: "flags", label: "旗标策略", type: "select", default: "flag",
+    { key: "flags", label: "旗标策略", type: "select", control: "segmented", default: "flag",
       options: [
         { value: "flag", label: "词尾小人举旗（token 加 *，原作口径）" },
         { value: "noflag", label: "无旗标，仅空格分词（dCode「旗标缺失」档）" },

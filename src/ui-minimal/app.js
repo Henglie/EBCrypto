@@ -7,8 +7,8 @@
  * - All 14 routes + query parameters + redirects (#/op/hexView -> #/inspect, #/references -> #/all,
  *   #/exhaust -> #/home, #/gmhub -> #/gm) + PWA Service Worker registration.
  */
-import { engine, el, L, appState, navigate } from "./lib/ctx.js";
-import { initTopbar, syncTopbarText, syncFullUiLink } from "./shell/topbar.js";
+import { engine, el, L, appState, applyReduceMotion } from "./lib/ctx.js";
+import { initTopbar, syncTopbarText } from "./shell/topbar.js";
 import { initSideNav, renderSideNav } from "./shell/sideNav.js";
 import { renderHomeView } from "./views/homeView.js";
 import { renderOpView } from "./views/opView.js";
@@ -26,7 +26,7 @@ function parseHash() {
   const query = new URLSearchParams(queryPart || "");
   const clean = pathPart.replace(/^#/, "") || "/home";
 
-  if (clean === "/" || clean === "/home" || clean === "/exhaust") {
+  if (clean === "/" || clean === "/home" || clean === "/exhaust" || clean === "/smart") {
     return { view: "home", opId: null, query };
   }
   if (clean.startsWith("/op/")) {
@@ -57,8 +57,10 @@ async function handleRoute() {
 
   const r = parseHash();
   appState.route = r;
+  if (r.view !== "recipe" && r.view !== "nodes") {
+    appState.recipeQuickAdd = null;
+  }
   syncTopbarText();
-  syncFullUiLink();
   renderSideNav();
 
   try {
@@ -123,17 +125,112 @@ function initGlobalShortcuts() {
   });
 }
 
+let swRefreshPending = false;
+
+function showSwUpdateBanner(reg, waitingWorker) {
+  const banner = document.getElementById("minSwUpdateBanner");
+  const btn = document.getElementById("minSwUpdateBtn");
+  const dismiss = document.getElementById("minSwUpdateDismiss");
+  const txt = document.getElementById("minSwUpdateText");
+  if (!banner || !btn) return;
+  if (txt) txt.textContent = L("检测到新版本已就绪，点击立即刷新更新", "A new version is ready. Click to reload and update.");
+  btn.textContent = L("立即刷新更新", "Reload & Update");
+  banner.hidden = false;
+  btn.onclick = () => {
+    const waiting = reg.waiting || waitingWorker;
+    if (!waiting) return;
+    swRefreshPending = true;
+    banner.hidden = true;
+    try { waiting.postMessage("SKIP_WAITING"); } catch { swRefreshPending = false; }
+  };
+  if (dismiss) dismiss.onclick = () => { banner.hidden = true; };
+}
+
 function registerServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
   if (location.protocol !== "http:" && location.protocol !== "https:") return;
+  let reloading = false;
+  // 仅用户主动点击更新按钮时走 SKIP_WAITING -> controllerchange -> reload，绝不因首次 clients.claim() 自动刷新。
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!swRefreshPending || reloading) return;
+    swRefreshPending = false;
+    reloading = true;
+    location.reload();
+  });
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(() => { /* ignore in restricted context */ });
+    navigator.serviceWorker.register("./sw.js", { scope: "./", updateViaCache: "none" }).then((reg) => {
+      if (reg.waiting && navigator.serviceWorker.controller) showSwUpdateBanner(reg, reg.waiting);
+      reg.addEventListener("updatefound", () => {
+        const nw = reg.installing;
+        if (!nw) return;
+        nw.addEventListener("statechange", () => {
+          if (nw.state === "installed" && navigator.serviceWorker.controller) {
+            showSwUpdateBanner(reg, nw);
+          }
+        });
+      });
+    }).catch(() => { /* ignore in restricted context */ });
   });
 }
 
+async function restorePluginsAsync() {
+  try {
+    const ph = await engine.plugins.loadHost();
+    let pluginRefreshQueued = false;
+    const onChange = () => {
+      if (pluginRefreshQueued) return;
+      pluginRefreshQueued = true;
+      queueMicrotask(() => {
+        pluginRefreshQueued = false;
+        renderSideNav({ force: true });
+        if (typeof engine.warmupSearchIndex === "function") engine.warmupSearchIndex();
+        if (appState.route.view === "all") {
+          handleRoute();
+          return;
+        }
+        if (appState.route.view === "op" && appState.route.opId) {
+          const curOp = engine.getOp(engine.canonicalOpId(appState.route.opId));
+          const host = document.getElementById("minWorkspace");
+          if (curOp && host && !host.querySelector(".min-op-workbench, .min-op-header")) {
+            handleRoute();
+          }
+        }
+      });
+    };
+    if (typeof ph.onPluginsChange === "function") {
+      ph.onPluginsChange(onChange);
+    }
+    const builtins = {};
+    try {
+      builtins["hello-cipher"] = await engine.plugins.loadHelloCipher();
+    } catch { /* optional */ }
+    if (typeof ph.restoreEnabled === "function") {
+      await ph.restoreEnabled(builtins);
+    }
+    if (typeof engine.warmupSearchIndex === "function") engine.warmupSearchIndex();
+  } catch { /* non-fatal */ }
+}
+
 async function boot() {
-  const initInfo = await engine.init();
-  appState.initInfo = initInfo;
+  applyReduceMotion();
+  if (typeof globalThis !== "undefined") {
+    globalThis.__ebctfT = engine.i18n.t;
+  }
+  try {
+    await engine.i18n.initLocale();
+  } catch { /* ignore */ }
+
+  const fallbackLicense = engine.env.OPENSOURCE_LICENSE;
+  appState.initInfo = {
+    version: engine.version,
+    locale: engine.i18n.getLocale(),
+    dir: engine.i18n.getDir(),
+    license: fallbackLicense,
+    branding: engine.env.resolveLicenseBranding(fallbackLicense),
+    appName: engine.env.displayAppName(engine.i18n.getLocale(), fallbackLicense),
+    opCount: engine.OPS.length,
+    categoryCount: engine.CATEGORIES.length,
+  };
   appState.routeRefresh = handleRoute;
 
   document.documentElement.lang = engine.i18n.getLocale();
@@ -144,19 +241,38 @@ async function boot() {
   initGlobalShortcuts();
   registerServiceWorker();
 
-  // Restore previously enabled local plugins (matching index.html restorePlugins)
-  try {
-    const ph = await engine.views.extraPlugins.loadHost();
-    if (typeof ph.restoreEnabled === "function") await ph.restoreEnabled();
-    renderSideNav();
-  } catch { /* non-fatal */ }
-
+  // Render the visible route immediately without waiting on license I/O or plugin restoration.
   window.addEventListener("hashchange", handleRoute);
   await handleRoute();
 
-  // Idle background preload
-  if (typeof engine.preloadIdle === "function") {
-    try { engine.preloadIdle(); } catch { /* ignore */ }
+  // Asynchronous license verification & engine metadata completion (never blocks first paint).
+  engine.init().then((initInfo) => {
+    if (!initInfo) return;
+    appState.initInfo = initInfo;
+    syncTopbarText();
+    renderSideNav();
+    if (appState.route.view === "about") {
+      handleRoute();
+    }
+  }).catch(() => { /* keep open-source fallback */ });
+
+  // Restore previously enabled local plugins and start idle preload after initial load completes.
+  const startBackgroundWork = () => {
+    restorePluginsAsync();
+    if (typeof engine.warmupSearchIndex === "function") {
+      engine.warmupSearchIndex();
+      if (engine.edu && typeof engine.edu.ready === "function") {
+        engine.edu.ready().then(() => engine.warmupSearchIndex()).catch(() => {});
+      }
+    }
+    if (typeof engine.preloadIdle === "function") {
+      try { engine.preloadIdle(); } catch { /* ignore */ }
+    }
+  };
+  if (document.readyState === "complete") {
+    setTimeout(startBackgroundWork, 0);
+  } else {
+    window.addEventListener("load", startBackgroundWork, { once: true });
   }
 }
 

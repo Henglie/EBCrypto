@@ -256,7 +256,7 @@ export function gostModeCrypt(o) {
         newKey.set(dec(GOST_MESH_C.subarray(off, off + bs)), off);
       }
       schedule = makeSchedule(newKey);
-      const copy = state.slice();
+      const copy = Uint8Array.from(state);
       for (let off = 0; off < state.length; off += bs) {
         state.set(enc(copy.subarray(off, off + bs)), off);
       }
@@ -285,7 +285,7 @@ export function gostModeCrypt(o) {
   if (modeUp === "CTR") {
     if (gamma89) {
       if (!iv || iv.length !== bs) throw new Error(`GOST 28147-89 CTR 需 ${bs} 字节同步向量（IV）`);
-      const state = enc(iv); // A(S)
+      const state = Uint8Array.from(enc(iv)); // A(S)
       const out = new Uint8Array(data.length);
       let processed = 0;
       for (let off = 0; off < data.length; off += bs) {
@@ -323,7 +323,7 @@ export function gostModeCrypt(o) {
   if (!iv || iv.length === 0 || iv.length % bs !== 0) {
     throw new Error(`${modeUp} 需 ${bs} 字节整数倍的 IV（当前 ${iv ? iv.length : 0} 字节）`);
   }
-  const state = iv.slice();
+  const state = Uint8Array.from(iv);
 
   if (modeUp === "CBC") {
     if (decrypt) {

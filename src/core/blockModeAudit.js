@@ -10,7 +10,8 @@
  */
 
 import { register } from "./registry.js";
-import { hexToBytes, bytesToHex, b64ToBytes } from "./bytesIo.js";
+import { hexToBytes, bytesToHex, b64ToBytes, decodeUtf8Lossless } from "./bytesIo.js";
+import { inputBytes, inputError } from "./inputContract.js";
 
 export const BLOCK_MODES = Object.freeze(["ECB", "CBC", "CFB", "OFB", "CTR", "GCM", "XTS", "CCM", "OCB"]);
 export const RELATION_TYPES = Object.freeze([
@@ -1122,17 +1123,60 @@ function formatAuditReport(res) {
   return lines.join("\n");
 }
 
+function slotUtf8Text(slot, key) {
+  if (slot == null) return "";
+  if (typeof slot === "string") return slot;
+  if (slot.kind === "text") return String(slot.value ?? "");
+  if (slot.kind === "bytes") {
+    const decoded = decodeUtf8Lossless(inputBytes(slot.value));
+    if (!decoded.ok) throw inputError("INPUT_FIELD_ENCODING", `Field ${key} is not valid UTF-8`);
+    return decoded.text;
+  }
+  throw inputError("INPUT_FIELD_ADAPTER", `Field ${key} must contain text or bytes`);
+}
+
 function parseUiInput(text, params = {}) {
-  const raw = rawBytesOrNull(params, text);
-  const relation = String(params.relation || "single");
-  const blockSize = Number(params.blockSize || 16);
-  const tagLength = Number(params.tagLength ?? 16);
-  const inputEnc = String(params.inputEnc || "auto");
-  const plaintextEnc = String(params.plaintextEnc || "utf8");
-  const selectedModes = params.selectedModes || "";
+  let effectiveText = text;
+  let effectiveParams = params;
+  if (params && Object.prototype.hasOwnProperty.call(params, "fields") && params.fields != null) {
+    const f = params.fields;
+    if (typeof f !== "object" || Array.isArray(f)) throw inputError("INPUT_FIELD_ADAPTER", "Named fields must be a plain object");
+    for (const k of Object.keys(f)) {
+      if (k !== "ciphertexts" && k !== "plaintexts") throw inputError("INPUT_FIELD_UNKNOWN", `Unknown structured field: ${k}`);
+    }
+    if ((text != null && String(text) !== "") || rawBytesOf(params) != null) {
+      throw inputError("INPUT_CONFLICT", "Named fields cannot be combined with a primary input");
+    }
+    if (!Object.prototype.hasOwnProperty.call(f, "ciphertexts")) {
+      throw inputError("INPUT_FIELD_MISSING", "Missing own field ciphertexts");
+    }
+    const ctSlot = f.ciphertexts;
+    effectiveParams = { ...params };
+    delete effectiveParams.fields;
+    if (ctSlot && typeof ctSlot === "object" && ctSlot.kind === "bytes") {
+      effectiveParams.rawBytes = inputBytes(ctSlot.value);
+      effectiveText = "";
+    } else {
+      effectiveText = slotUtf8Text(ctSlot, "ciphertexts");
+    }
+    if (Object.prototype.hasOwnProperty.call(f, "plaintexts")) {
+      const ptText = slotUtf8Text(f.plaintexts, "plaintexts");
+      if (params.plaintexts != null && String(params.plaintexts) !== "" && String(params.plaintexts) !== ptText) {
+        throw inputError("INPUT_CONFLICT", "Field plaintexts conflicts with parameter plaintexts");
+      }
+      effectiveParams.plaintexts = ptText;
+    }
+  }
+  const raw = rawBytesOrNull(effectiveParams, effectiveText);
+  const relation = String(effectiveParams.relation || "single");
+  const blockSize = Number(effectiveParams.blockSize || 16);
+  const tagLength = Number(effectiveParams.tagLength ?? 16);
+  const inputEnc = String(effectiveParams.inputEnc || "auto");
+  const plaintextEnc = String(effectiveParams.plaintextEnc || "utf8");
+  const selectedModes = effectiveParams.selectedModes || "";
 
   if (raw) {
-    const pts = String(params.plaintexts || "").trim();
+    const pts = String(effectiveParams.plaintexts || "").trim();
     return {
       relation,
       blockSize,
@@ -1144,7 +1188,7 @@ function parseUiInput(text, params = {}) {
     };
   }
 
-  const trimmed = String(text ?? "").trim();
+  const trimmed = String(effectiveText ?? "").trim();
   if (!trimmed) throw new Error("请输入待审计密文（单组或多行密文，或结构化 JSON）");
 
   if (trimmed.startsWith("{")) {
@@ -1164,7 +1208,7 @@ function parseUiInput(text, params = {}) {
   }
 
   const ctLines = trimmed.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-  const ptRaw = String(params.plaintexts ?? "");
+  const ptRaw = String(effectiveParams.plaintexts ?? "");
   const hasPts = ptRaw.trim().length > 0;
   const ptLines = hasPts ? ptRaw.split(/\r?\n/) : [];
   if (hasPts && ptLines.length !== ctLines.length) {
@@ -1190,6 +1234,34 @@ register({
   io: "text",
   autoRun: false,
   acceptsBytes: true,
+  fieldsMode: "slots",
+  fields: [
+    {
+      key: "ciphertexts",
+      label: "密文样本（每行一组 Hex/Base64，或结构化 JSON，或拖入文件）",
+      accepts: ["text", "bytes"],
+      fileImport: "bytes",
+      required: true,
+      allowEmpty: false,
+      rows: 5,
+      placeholder: "每行一条密文（Hex/Base64），或粘贴结构化 JSON，或直接拖入密文文件",
+    },
+    {
+      key: "plaintexts",
+      label: "可选对应明文（每行一组，与密文行对齐；扰动实验必填）",
+      accepts: ["text", "bytes"],
+      fileImport: "text",
+      mirrorParam: "plaintexts",
+      required: false,
+      allowEmpty: true,
+      rows: 4,
+      placeholder: "扰动实验必填；单组/多组可填以校验长度差与前缀关联",
+    },
+  ],
+  inputToFields: (text, params = {}) => ({
+    ciphertexts: String(text ?? ""),
+    plaintexts: params && params.plaintexts != null ? String(params.plaintexts) : "",
+  }),
   params: [
     {
       key: "relation",
@@ -1227,6 +1299,7 @@ register({
     },
     {
       key: "plaintexts",
+      uiHidden: true,
       label: "可选对应明文（每行一组，与密文行对齐）",
       type: "textarea",
       rows: 3,

@@ -49,6 +49,7 @@
  * 与 base32 op 交叉对拍 + 往返 + 异常路径）。本文件为自研实现，无外部依赖。
  */
 import { register } from "./registry.js";
+import { namedTextFields, namedOperand } from "./namedTextFields.js";
 
 const te = (s) => new TextEncoder().encode(String(s ?? ""));
 const td = (bytes) => new TextDecoder().decode(new Uint8Array(bytes));
@@ -447,7 +448,7 @@ const WINGDINGS2 = [
   0x20, 0x1f58a, 0x1f58b, 0x1f58c, 0x1f58d, 0x2704, 0x2700, 0x1f57e, 0x1f57d, 0x1f5c5, 0x1f5c6, 0x1f5c7, 0x1f5c8, 0x1f5c9, 0x1f5ca, 0x1f5cb,
   0x1f5cc, 0x1f5cd, 0x1f4cb, 0x1f5d1, 0x1f5d4, 0x1f5b5, 0x1f5b6, 0x1f5b7, 0x1f5b8, 0x1f5ad, 0x1f5af, 0x1f5b1, 0x1f592,
   0x1f593, 0x1f598, 0x1f599, 0x1f59a, 0x1f59b, 0x1f448, 0x1f449, 0x1f59c, 0x1f59d, 0x1f59e, 0x1f59f, 0x1f5a0, 0x1f5a1, 0x1f446, 0x1f447, 0x1f5a2, 0x1f5a3, 0x1f591, 0x1f5f4,
-  0x2713, 0x1f5f5, 0x2611, 0x2612, 0x2612, 0x2bbe, 0x2bbf, 0x29b8, 0x29b8, 0x1f671, 0x1f674, 0x1f672, 0x1f673, 0x203d, 0x1f679, 0x1f67a,
+  0x2713, 0x1f5f5, 0x2611, 0x2612, 0x1f5f7, 0x2bbe, 0x2bbf, 0x29b8, 0x1f6c7, 0x1f671, 0x1f674, 0x1f672, 0x1f673, 0x203d, 0x1f679, 0x1f67a,
   0x1f67b, 0x1f666, 0x1f664, 0x1f665, 0x1f667, 0x1f65a, 0x1f658, 0x1f659, 0x1f65b, 0x24ea, 0x2460, 0x2461, 0x2462, 0x2463, 0x2464, 0x2465,
   0x2466, 0x2467, 0x2468, 0x2469, 0x24ff, 0x2776, 0x2777, 0x2778, 0x2779, 0x277a, 0x277b, 0x277c, 0x277d, 0x277e, 0x277f,
 ];
@@ -508,7 +509,7 @@ function wingDecode(text, p) {
   const mode = (p && p.mode) || "unicode";
   const rev = new Map();
   if (mode !== "pua") {
-    t.forEach((code, i) => { if (!rev.has(code)) rev.set(code, i); }); // 重复槽取首个（W2 的 S/T、W/X）
+    t.forEach((code, i) => { if (!rev.has(code)) rev.set(code, i); }); // 95 槽一一对应
     for (const [ch, alt] of WING_ALTERNATES)
       if (alt.font === font && !rev.has(ch.codePointAt(0))) rev.set(ch.codePointAt(0), alt.slot - 0x20);
   }
@@ -587,16 +588,20 @@ function cardanMask(param) {
 }
 
 function cardanEncode(text, p) {
-  const { len, holes } = cardanMask(p && p.mask);
+  const f = namedTextFields(text, p, ["text", "mask", "coverText"]);
+  const rawText = f ? f.text : text;
+  const rawMask = f && f.mask != null ? f.mask : (p && p.mask);
+  const rawCover = f && f.coverText != null ? f.coverText : (p && p.coverText);
+  const { len, holes } = cardanMask(rawMask);
   const mode = (p && p.mode) || "fill";
-  const secret = [...String(text ?? "")];
+  const secret = [...String(rawText ?? "")];
   if (secret.length > holes.length)
     throw new Error(`卡丹格：明文 ${secret.length} 字超出掩模孔数 ${holes.length}（加长掩模或拆段）。`);
   const grid = new Array(len).fill(null);
   let fillerPool = null, rng = null;
   const fillerText = String((p && p.filler) || "");
   if (mode === "hide") {
-    const cover = [...String((p && p.coverText) || "").replace(/\r\n/g, "\n")];
+    const cover = [...String(rawCover || "").replace(/\r\n/g, "\n")];
     const solidCount = len - holes.length;
     const flat = cover.filter((c) => c !== "\n");
     if (flat.length < solidCount)
@@ -621,8 +626,11 @@ function cardanEncode(text, p) {
 }
 
 function cardanDecode(text, p) {
-  const { len, holes } = cardanMask(p && p.mask);
-  const t = String(text ?? "").replace(/[\r\n]+/g, "");
+  const f = namedTextFields(text, p, ["text", "mask"]);
+  const rawText = f ? f.text : text;
+  const rawMask = f && f.mask != null ? f.mask : (p && p.mask);
+  const { len, holes } = cardanMask(rawMask);
+  const t = String(rawText ?? "").replace(/[\r\n]+/g, "");
   if (t.length !== len)
     throw new Error(`卡丹格：密文 ${t.length} 字，掩模长 ${len}——两者必须等长对齐（掩模逐格盖上去取孔）。`);
   return holes.map((h) => t[h]).join("");
@@ -635,14 +643,20 @@ register({
   actionVerbs: {"encode":"encrypt","decode":"decrypt"},
   tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "卡丹格 Cardan",
   desc: "固定格栅掩模取字（不旋转，区别于转动格栅）：X 实格 _ 孔；fill 档孔位藏明文+随机字母补实位（dCode 主形态），hide 档掩护文本补实位（Richelieu 形态）；解密取孔位",
+  fieldsMode: "slots",
+  fields: [
+    namedOperand("text", "明文 / 密文", { rows: 4, sample: "HELLO", placeholder: "编码填明文，解码填完整密文" }),
+    namedOperand("mask", "掩模（X 实格 _ 孔）", { rows: 3, sample: "_X_X_X_X_", mirrorParam: "mask", placeholder: "例如 _X_X_X_X_" }),
+    namedOperand("coverText", "掩护文本（hide 档，仅编码）", { rows: 4, sample: "ABCD", mode: "hide", directions: ["encode"], mirrorParam: "coverText", placeholder: "实格数量对应的掩护文本" }),
+  ],
   params: [
-    { key: "mode", label: "形态", type: "select", default: "fill",
+    { key: "mode", label: "形态", type: "select", control: "segmented", default: "fill",
       options: [
         { value: "fill", label: "填充（明文入孔，实位随机字母）" },
         { value: "hide", label: "隐藏于掩护文本（Richelieu 形态）" },
       ] },
-    { key: "mask", label: "掩模（X 实格 _ 孔，任意长度）", type: "textarea", default: "" },
-    { key: "coverText", label: "掩护文本（hide 档用）", type: "textarea", default: "" },
+    { key: "mask", label: "掩模（X 实格 _ 孔，任意长度）", type: "textarea", default: "", uiHidden: true },
+    { key: "coverText", label: "掩护文本（hide 档用）", type: "textarea", default: "", uiHidden: true },
     { key: "filler", label: "自定填充串（fill 档，空=种子随机 A-Z）", type: "text", default: "" },
     { key: "seed", label: "随机填充种子", type: "number", default: 1 },
     { key: "padChar", label: "孔位补位字符（明文短于孔数时）", type: "text", default: "X" },

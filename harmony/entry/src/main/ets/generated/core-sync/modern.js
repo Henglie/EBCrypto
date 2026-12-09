@@ -21,11 +21,18 @@
 import { register } from "./registry.js";
 import { CIPHER_BYTE_PRESENTATION } from "./cipherBytePresentation.js";
 import { EXPLICIT_STREAM_REPRESENTATION, cipherByteEntry } from "./cipherRepresentation.js";
-import { finishBytesDecode } from "./bytesIo.js";
+import {
+  hexToBytes as _hexToBytes,
+  bytesToHex,
+  b64ToBytes as _b64ToBytes,
+  bytesToB64,
+  finishBytesDecode,
+} from "./bytesIo.js";
 import { bytesToBits as _bytesToBitsStd, bitsToBytes as _bitsToBytesStd } from "./bitsource.js";
 import { randomBytes as randBytes } from "./randSource.js"; // 统一随机源（默认档 system 逐字节零回归）
 
-const te = (s) => new TextEncoder().encode(s);
+const TEXT_ENCODER = new TextEncoder();
+const te = (s) => TEXT_ENCODER.encode(String(s == null ? "" : s));
 /** 取 acceptsBytes 真字节通道（params.rawBytes）；无则 null。 */
 function rawBytesOf(p) {
   const b = p && p.rawBytes;
@@ -40,7 +47,8 @@ function rawBytesOf(p) {
 function rawBytesOrNull(p, text) {
   const b = rawBytesOf(p);
   if (!b) return null;
-  const t = te(String(text == null ? "" : text));
+  if (text == null || text === "") return b.length === 0 ? null : b;
+  const t = te(String(text));
   if (b.length === t.length) {
     let same = true;
     for (let i = 0; i < b.length; i++) if (b[i] !== t[i]) { same = false; break; }
@@ -51,48 +59,54 @@ function rawBytesOrNull(p, text) {
 // 本文件的 decode 出口已改为 finishBytesDecode（见 ./bytesIo.js）——不再有本地有损解码。
 
 // ============================================================
-// 字节 <-> 编码 工具（hex / base64 / utf8 / latin1）
+// 字节 <-> 编码 工具（复用 bytesIo.js 单一真相源，拒绝静默截断与未知编码回退）
 // ============================================================
 function hexToBytes(s) {
-  const clean = String(s == null ? "" : s).replace(/\s+/g, "");
-  if (!/^[0-9a-fA-F]*$/.test(clean)) throw new Error("非法 hex 字符（仅允许 0-9/A-F 与空白）");
-  if (clean.length % 2) throw new Error("hex 长度必须为偶数");
-  const out = new Uint8Array(clean.length / 2);
-  for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.substr(i * 2, 2), 16);
-  return out;
-}
-function bytesToHex(b) {
-  let s = "";
-  for (const x of b) s += x.toString(16).padStart(2, "0");
-  return s;
+  const str = String(s == null ? "" : s);
+  const clean = /\s/.test(str) ? str.replace(/\s+/g, "") : str;
+  return _hexToBytes(clean);
 }
 function b64ToBytes(s) {
-  const bin = atob(s.replace(/\s/g, ""));
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
-function bytesToB64(b) {
-  let bin = "";
-  for (const x of b) bin += String.fromCharCode(x);
-  return btoa(bin);
+  const clean = String(s == null ? "" : s).replace(/\s+/g, "");
+  const body = clean.replace(/=+$/, "");
+  if ((body.length & 3) === 1) throw new Error(`非法 base64 长度（${body.length}）`);
+  return _b64ToBytes(clean);
 }
 // base64url（Fernet 用）
 function bytesToB64url(b) {
   return bytesToB64(b).replace(/\+/g, "-").replace(/\//g, "_");
 }
 function b64urlToBytes(s) {
-  return b64ToBytes(s.replace(/-/g, "+").replace(/_/g, "/"));
+  return b64ToBytes(String(s == null ? "" : s).replace(/-/g, "+").replace(/_/g, "/"));
+}
+function bytesToLatin1(bytes) {
+  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+  let s = "";
+  for (let i = 0; i < b.length; i += 0x7ffe) {
+    s += String.fromCharCode.apply(null, b.subarray(i, i + 0x7ffe));
+  }
+  return s;
 }
 
 /** 按声明的编码把文本解析成字节。enc ∈ utf8|hex|base64|latin1 */
 function decodeInput(text, enc) {
+  const s = String(text == null ? "" : text);
   switch (enc) {
-    case "hex": return hexToBytes(text);
-    case "base64": return b64ToBytes(text);
-    case "latin1": { const o = new Uint8Array(text.length); for (let i = 0; i < text.length; i++) o[i] = text.charCodeAt(i) & 0xff; return o; }
-    case "utf8":
-    default: return te(text);
+    case "hex": return hexToBytes(s);
+    case "base64": return b64ToBytes(s);
+    case "latin1": {
+      const o = new Uint8Array(s.length);
+      for (let i = 0; i < s.length; i++) {
+        const code = s.charCodeAt(i);
+        if (code > 0xff) {
+          throw new Error(`Latin-1 输入包含超出 0xFF 的字符 U+${code.toString(16).toUpperCase().padStart(4, "0")}（位置 ${i}）`);
+        }
+        o[i] = code;
+      }
+      return o;
+    }
+    case "utf8": return te(s);
+    default: throw new Error(`不支持的输入编码: ${enc}（可用 utf8/hex/base64/latin1）`);
   }
 }
 /** 把字节按声明编码转成文本。 */
@@ -100,11 +114,10 @@ function encodeOutputText(bytes, enc) {
   switch (enc) {
     case "hex": return bytesToHex(bytes);
     case "base64": return bytesToB64(bytes);
-    case "latin1": { let s = ""; for (const x of bytes) s += String.fromCharCode(x); return s; }
-    case "utf8":
-    default: return finishBytesDecode(bytes, { textMode: "hex", name: "decoded" });
- 
- }
+    case "latin1": return bytesToLatin1(bytes);
+    case "utf8": return finishBytesDecode(bytes, { textMode: "hex", name: "decoded" });
+    default: throw new Error(`不支持的输出编码: ${enc}（可用 utf8/hex/base64/latin1）`);
+  }
 }
 /** 统一输出契约：text 保持旧值（配方/产物/文案不变），bytes 供全局输出视图渲染 hex/base64。 */
 function encodeOutput(bytes, enc) {
@@ -288,7 +301,7 @@ function cbcDecrypt(data, decBlock, bs, iv, pad = true) {
 // CFB/OFB/CTR 为流模式，加解密都用块密码的 encBlock
 function cfbEncrypt(data, encBlock, bs, iv) {
   const out = new Uint8Array(data.length);
-  let fb = iv.slice(0, bs);
+  let fb = Uint8Array.from(iv.subarray(0, bs));
   for (let i = 0; i < data.length; i += bs) {
     const ks = encBlock(fb);
     const n = Math.min(bs, data.length - i);
@@ -301,7 +314,7 @@ function cfbEncrypt(data, encBlock, bs, iv) {
 }
 function cfbDecrypt(data, encBlock, bs, iv) {
   const out = new Uint8Array(data.length);
-  let fb = iv.slice(0, bs);
+  let fb = Uint8Array.from(iv.subarray(0, bs));
   for (let i = 0; i < data.length; i += bs) {
     const ks = encBlock(fb);
     const n = Math.min(bs, data.length - i);
@@ -313,7 +326,7 @@ function cfbDecrypt(data, encBlock, bs, iv) {
 }
 function ofbCrypt(data, encBlock, bs, iv) {
   const out = new Uint8Array(data.length);
-  let fb = iv.slice(0, bs);
+  let fb = Uint8Array.from(iv.subarray(0, bs));
   for (let i = 0; i < data.length; i += bs) {
     fb = encBlock(fb);
     const n = Math.min(bs, data.length - i);
@@ -323,7 +336,7 @@ function ofbCrypt(data, encBlock, bs, iv) {
 }
 function ctrCrypt(data, encBlock, bs, iv) {
   const out = new Uint8Array(data.length);
-  const ctr = iv.slice(0, bs);
+  const ctr = Uint8Array.from(iv.subarray(0, bs));
   for (let i = 0; i < data.length; i += bs) {
     const ks = encBlock(ctr);
     const n = Math.min(bs, data.length - i);
@@ -575,7 +588,7 @@ function aesOfbCrypt(data, rk, Nr, iv) {
 }
 function aesCtrCrypt(data, rk, Nr, iv) {
   const out = new Uint8Array(data.length);
-  const ctr = iv.slice(0, 16);
+  const ctr = Uint8Array.from(iv.subarray(0, 16));
   const ks = new Uint8Array(16);
   for (let i = 0; i < data.length; i += 16) {
     aesEncInto(ctr, 0, ks, 0, rk, Nr);
@@ -614,6 +627,7 @@ export function aesEncrypt(data, key, { mode = "CBC", iv, pad = true, padding } 
   const padOpt = padding === undefined ? pad : padding;
   const { rk, Nr } = aesKeyExpansion(key);
   if (mode !== "ECB" && iv && iv.length !== 16) throw new Error(`AES-${mode} IV 必须为 16 字节，当前 ${iv.length} 字节`);
+  // 非 AEAD 模式（CBC/CFB/OFB/CTR）省略 IV 时保留 16 字节全零兼容档，确保既有旧配方零回归
   const ivv = iv || new Uint8Array(16);
   switch (mode) {
     case "ECB": return aesEcbEnc(data, rk, Nr, padOpt);
@@ -631,6 +645,7 @@ export function aesDecrypt(data, key, { mode = "CBC", iv, pad = true, padding } 
   const { rk, Nr } = aesKeyExpansion(key);
   const dk = buildDecRk(rk, Nr);
   if (mode !== "ECB" && iv && iv.length !== 16) throw new Error(`AES-${mode} IV 必须为 16 字节，当前 ${iv.length} 字节`);
+  // 非 AEAD 模式（CBC/CFB/OFB/CTR）省略 IV 时保留 16 字节全零兼容档，确保既有旧配方零回归
   const ivv = iv || new Uint8Array(16);
   switch (mode) {
     case "ECB": return aesEcbDec(data, dk, Nr, padOpt);
@@ -906,7 +921,10 @@ export async function fernetDecrypt(tokenText, keyText, { checkMac = true } = {}
 // RSA（教学级，BigInt。仅裸 RSA / 无填充，用于 CTF 求解，不作生产加密）
 // ============================================================
 function modpow(base, exp, mod) {
-  base %= mod;
+  if (mod <= 0n) throw new Error("RSA 模数 n 必须为正整数");
+  if (exp < 0n) throw new Error("RSA 指数不能为负数");
+  if (mod === 1n) return 0n;
+  base = ((base % mod) + mod) % mod;
   let result = 1n;
   while (exp > 0n) {
     if (exp & 1n) result = (result * base) % mod;
@@ -916,12 +934,20 @@ function modpow(base, exp, mod) {
   return result;
 }
 function egcd(a, b) {
-  if (b === 0n) return [a, 1n, 0n];
-  const [g, x, y] = egcd(b, a % b);
-  return [g, y, x - (a / b) * y];
+  let oldR = a, r = b;
+  let oldS = 1n, s = 0n;
+  let oldT = 0n, t = 1n;
+  while (r !== 0n) {
+    const q = oldR / r;
+    [oldR, r] = [r, oldR - q * r];
+    [oldS, s] = [s, oldS - q * s];
+    [oldT, t] = [t, oldT - q * t];
+  }
+  return [oldR, oldS, oldT];
 }
 /** 模逆 a^{-1} mod m。 */
 export function modInverse(a, m) {
+  if (m <= 0n) throw new Error("模数 m 必须为正整数");
   const [g, x] = egcd(((a % m) + m) % m, m);
   if (g !== 1n) throw new Error("模逆不存在（a 与 m 不互质）");
   return ((x % m) + m) % m;
@@ -950,6 +976,9 @@ export function bigIntToBytes(n, len) {
 }
 /** 由 p,q,e 推导私钥 d（CTF 常见）。 */
 export function rsaDeriveD(p, q, e) {
+  if (p <= 1n || q <= 1n) throw new Error("RSA 素数 p、q 必须大于 1");
+  if (p === q) throw new Error("RSA 素数 p 与 q 不能相等（p === q 时 φ(n) ≠ (p-1)(q-1)）");
+  if (e <= 1n) throw new Error("RSA 公钥指数 e 必须大于 1");
   const phi = (p - 1n) * (q - 1n);
   return modInverse(e, phi);
 }
@@ -960,13 +989,17 @@ export function rsaDeriveD(p, q, e) {
 // 密文 = ciphertext ‖ tag(tagLen 位，默认 128)。CTF 场景 iv/nonce 通常已知，故要求显式提供。
 const GCM_TAG_BITS = new Set([128, 120, 112, 104, 96, 64, 32]);
 function normGcmTagBits(tagLen) {
-  if (tagLen == null || tagLen === "") return 128;
+  if (tagLen === undefined || tagLen === null) return 128;
+  if (tagLen === "" || typeof tagLen === "boolean") {
+    throw new Error("GCM tagLen 仅支持 128/120/112/104/96/64/32 位");
+  }
   const n = Number(tagLen);
   if (!GCM_TAG_BITS.has(n)) throw new Error("GCM tagLen 仅支持 128/120/112/104/96/64/32 位");
   return n;
 }
 export async function aesGcmEncrypt(data, key, iv, aad, { tagLen = 128 } = {}) {
   if (!globalThis.crypto?.subtle) throw new Error("当前环境不支持 WebCrypto（AES-GCM 需要）");
+  if (!iv || iv.length === 0) throw new Error("AES-GCM 需要非空 IV/Nonce（推荐 12 字节）");
   const k = await crypto.subtle.importKey("raw", key, "AES-GCM", false, ["encrypt"]);
   const ct = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv, additionalData: aad || new Uint8Array(0), tagLength: normGcmTagBits(tagLen) }, k, data);
@@ -974,6 +1007,7 @@ export async function aesGcmEncrypt(data, key, iv, aad, { tagLen = 128 } = {}) {
 }
 export async function aesGcmDecrypt(data, key, iv, aad, { tagLen = 128 } = {}) {
   if (!globalThis.crypto?.subtle) throw new Error("当前环境不支持 WebCrypto（AES-GCM 需要）");
+  if (!iv || iv.length === 0) throw new Error("AES-GCM 需要非空 IV/Nonce（推荐 12 字节）");
   const bits = normGcmTagBits(tagLen);
   const tagBytes = bits / 8;
   if (!data || data.length < tagBytes) {
@@ -1087,28 +1121,34 @@ function blockParams(modes, keyPh, { gcm = false } = {}) {
 }
 
 function normIncludeIv(v) {
-  const s = String(v == null || v === "" ? "off" : v).toLowerCase();
+  if (v === undefined || v === null) return "off";
+  const s = String(v).toLowerCase();
   if (s === "off" || s === "prepend" || s === "append") return s;
   throw new Error(`IV 包含方式仅支持 off/prepend/append（当前 ${v}）`);
 }
 function normIvFromInput(v) {
-  const s = String(v == null || v === "" ? "off" : v).toLowerCase();
+  if (v === undefined || v === null) return "off";
+  const s = String(v).toLowerCase();
   if (s === "off" || s === "start" || s === "end") return s;
   throw new Error(`IV 来源（ivFromInput）仅支持 off/start/end（当前 ${v}）`);
 }
 // AAD 不再固定 UTF-8：hex/base64 允许首尾空白，UTF-8/Latin1 原样保留（尾空格可能是合法 AAD）。
 function parseGcmAad(p) {
   const raw = p.aad;
+  const enc = p.aadEnc === undefined || p.aadEnc === null ? "utf8" : p.aadEnc;
+  // 即使 aad 为空也校验 aadEnc 合法性，防止未知编码静默回落
+  if (enc !== "utf8" && enc !== "hex" && enc !== "base64" && enc !== "latin1") {
+    throw new Error(`不支持的 AAD 编码: ${enc}（可用 utf8/hex/base64/latin1）`);
+  }
   if (raw == null || raw === "") return undefined;
-  const enc = p.aadEnc || "utf8";
   const text = (enc === "hex" || enc === "base64") ? String(raw).trim() : String(raw);
   return decodeInput(text, enc);
 }
 // 独立 tag：长度必须与 tagLen 一致；UTF-8/Latin1 不 trim（末字节可能是空白）。
 function parseGcmTag(p, tagBytes) {
   const raw = p.tag;
+  const enc = p.tagEnc === undefined || p.tagEnc === null ? "hex" : p.tagEnc;
   if (raw == null || raw === "") return null;
-  const enc = p.tagEnc || "hex";
   const text = (enc === "hex" || enc === "base64") ? String(raw).trim() : String(raw);
   const tag = decodeInput(text, enc);
   if (tag.length !== tagBytes) throw new Error(`GCM 独立 tag 需 ${tagBytes} 字节（当前 ${tag.length} 字节）`);
@@ -1116,39 +1156,53 @@ function parseGcmTag(p, tagBytes) {
 }
 function bytesEqual(a, b) {
   if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
-  return true;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
 }
 
 // 由字节级 enc/dec 函数构造 register 用的 encode/decode（含 AES-GCM 分支）。
 // isAes=true 时 GCM 模式走 WebCrypto，其余走纯 JS 分组模式。
 function makeBlockEncode(encFn, isAes) {
-  return async (text, p) => {
-    const key = decodeInput(p.key || "", p.keyEnc || "utf8");
-    const mode = (p.mode || "CBC").toUpperCase();
+  return async (text, p = {}) => {
+    const keyEnc = p.keyEnc === undefined || p.keyEnc === null ? "utf8" : p.keyEnc;
+    const ivEnc = p.ivEnc === undefined || p.ivEnc === null ? "hex" : p.ivEnc;
+    const outEnc = p.outEnc === undefined || p.outEnc === null ? "base64" : p.outEnc;
+    const modeRaw = p.mode === undefined || p.mode === null ? "CBC" : String(p.mode);
+    if (modeRaw === "") throw new Error("模式不能为空字符串");
+    if (p.padding === "") throw new Error("填充模式不能为空字符串");
+    const key = decodeInput(p.key || "", keyEnc);
+    const mode = modeRaw.toUpperCase();
     const data = rawBytesOrNull(p, text) || te(text);
-    const padding = p.padding || "pkcs7";
+    const padding = p.padding === undefined || p.padding === null ? "pkcs7" : p.padding;
     if (isAes && mode === "GCM") {
-      if (!p.iv) throw new Error("GCM 需提供 nonce（IV）");
-      const iv = decodeInput(p.iv, p.ivEnc || "hex");
+      if (p.iv == null || String(p.iv) === "") throw new Error("AES-GCM 需要非空 IV/Nonce（推荐 12 字节）");
+      const iv = decodeInput(p.iv, ivEnc);
+      if (iv.length === 0) throw new Error("AES-GCM 需要非空 IV/Nonce（推荐 12 字节）");
       const aad = parseGcmAad(p);
       const tagLen = normGcmTagBits(p.tagLen);
       let out = await aesGcmEncrypt(data, key, iv, aad, { tagLen });
       const inc = normIncludeIv(p.includeIv);
       if (inc === "prepend") out = concatBytes(iv, out);
       else if (inc === "append") out = concatBytes(out, iv);
-      return encodeOutput(out, p.outEnc || "base64");
+      return encodeOutput(out, outEnc);
     }
-    const iv = p.iv ? decodeInput(p.iv, p.ivEnc || "hex") : undefined;
-    return encodeOutput(encFn(data, key, { mode, iv, padding }), p.outEnc || "base64");
+    const iv = p.iv ? decodeInput(p.iv, ivEnc) : undefined;
+    return encodeOutput(encFn(data, key, { mode, iv, padding }), outEnc);
   };
 }
 function makeBlockDecode(decFn, isAes) {
-  return async (text, p) => {
-    const key = decodeInput(p.key || "", p.keyEnc || "utf8");
-    const mode = (p.mode || "CBC").toUpperCase();
-    let data = rawBytesOrNull(p, text) || decodeInput(text.trim(), p.outEnc || "base64");
-    const padding = p.padding || "pkcs7";
+  return async (text, p = {}) => {
+    const keyEnc = p.keyEnc === undefined || p.keyEnc === null ? "utf8" : p.keyEnc;
+    const ivEnc = p.ivEnc === undefined || p.ivEnc === null ? "hex" : p.ivEnc;
+    const outEnc = p.outEnc === undefined || p.outEnc === null ? "base64" : p.outEnc;
+    const modeRaw = p.mode === undefined || p.mode === null ? "CBC" : String(p.mode);
+    if (modeRaw === "") throw new Error("模式不能为空字符串");
+    if (p.padding === "") throw new Error("填充模式不能为空字符串");
+    const key = decodeInput(p.key || "", keyEnc);
+    const mode = modeRaw.toUpperCase();
+    let data = rawBytesOrNull(p, text) || decodeInput(text.trim(), outEnc);
+    const padding = p.padding === undefined || p.padding === null ? "pkcs7" : p.padding;
     if (isAes && mode === "GCM") {
       const aad = parseGcmAad(p);
       const tagLen = normGcmTagBits(p.tagLen);
@@ -1156,7 +1210,11 @@ function makeBlockDecode(decFn, isAes) {
       const sepTag = parseGcmTag(p, tagBytes);
       const inTagBytes = sepTag ? 0 : tagBytes;
       const withTag = (body) => (sepTag ? concatBytes(body, sepTag) : body);
-      const explicit = p.iv ? decodeInput(p.iv, p.ivEnc || "hex") : undefined;
+      let explicit;
+      if (p.iv != null && String(p.iv) !== "") {
+        explicit = decodeInput(p.iv, ivEnc);
+        if (explicit.length === 0) throw new Error("AES-GCM 需要非空 IV/Nonce（推荐 12 字节）");
+      }
       const ivFromInput = normIvFromInput(p.ivFromInput);
       const inc = normIncludeIv(p.includeIv);
       const dir = ivFromInput !== "off" ? ivFromInput
@@ -1170,22 +1228,21 @@ function makeBlockDecode(decFn, isAes) {
           if (data.length < ivLen + inTagBytes) continue;
           const iv = dir === "start" ? data.subarray(0, ivLen) : data.subarray(data.length - ivLen);
           const body = dir === "start" ? data.subarray(ivLen) : data.subarray(0, data.length - ivLen);
-          if (ivFromInput !== "off" && explicit && !bytesEqual(iv, explicit)) {
+          // 无论 includeIv 还是 ivFromInput，同时给定显式 IV 时一律校验二者逐字节一致
+          if (explicit && !bytesEqual(iv, explicit)) {
             lastErr = new Error(`IV 参数与输入${dir === "start" ? "开头" : "末尾"}的 ${ivLen} 字节 IV 不一致`);
             continue;
           }
           try {
-            // 兼容旧 Include IV：显式 IV 优先用参数值；ivFromInput 时用输入中取出的 IV。
-            const useIv = ivFromInput === "off" && explicit ? explicit : iv;
-            return encodeOutput(await aesGcmDecrypt(withTag(body), key, useIv, aad, { tagLen }), "utf8");
+            return encodeOutput(await aesGcmDecrypt(withTag(body), key, iv, aad, { tagLen }), "utf8");
           } catch (e) { lastErr = e; }
         }
         throw lastErr || new Error(`GCM 无法从输入${dir === "start" ? "开头" : "末尾"}取出 IV（数据过短）`);
       }
-      if (!explicit) throw new Error("GCM 需提供 nonce（IV）");
+      if (!explicit) throw new Error("AES-GCM 需要非空 IV/Nonce（推荐 12 字节）");
       return encodeOutput(await aesGcmDecrypt(withTag(data), key, explicit, aad, { tagLen }), "utf8");
     }
-    const iv = p.iv ? decodeInput(p.iv, p.ivEnc || "hex") : undefined;
+    const iv = p.iv ? decodeInput(p.iv, ivEnc) : undefined;
     return encodeOutput(decFn(data, key, { mode, iv, padding }), "utf8");
   };
 }
@@ -1268,8 +1325,11 @@ const XOR_PARAMS = [
   { key: "nullPreserving", label: "Null preserving", type: "bool", default: false },
 ];
 
+const XOR_SCHEMES = new Set(["Standard", "Input differential", "Output differential", "Cascade"]);
+
 function xorApply(data, key, scheme = "Standard", nullPreserving = false) {
   if (!key.length) throw new Error("XOR：密钥不能为空");
+  if (!XOR_SCHEMES.has(scheme)) throw new Error(`不支持的 XOR 模式: ${scheme}`);
   const out = new Uint8Array(data.length);
   let prevIn = 0, prevOut = 0;
   for (let i = 0; i < data.length; i++) {
@@ -1281,6 +1341,32 @@ function xorApply(data, key, scheme = "Standard", nullPreserving = false) {
     const b = data[i];
     out[i] = (nullPreserving && (b === 0 || b === kb)) ? b : (b ^ kb);
     prevIn = b;
+    prevOut = out[i];
+  }
+  return out;
+}
+
+/**
+ * XOR 逆变换：Standard 自反；
+ * Input differential 逆递推使用前一个已恢复明文字节 prevOut；
+ * Output differential 逆递推使用前一个密文字节 prevIn；
+ * Cascade 逆递推使用 (prevOut << 1) & 0xff。
+ * 在 nullPreserving=true/false 下均为正向 xorApply 的严格左逆与右逆。
+ */
+function xorDecrypt(data, key, scheme = "Standard", nullPreserving = false) {
+  if (!key.length) throw new Error("XOR：密钥不能为空");
+  if (!XOR_SCHEMES.has(scheme)) throw new Error(`不支持的 XOR 模式: ${scheme}`);
+  if (scheme === "Standard") return xorApply(data, key, scheme, nullPreserving);
+  const out = new Uint8Array(data.length);
+  let prevIn = 0, prevOut = 0;
+  for (let i = 0; i < data.length; i++) {
+    let kb;
+    if (scheme === "Input differential") kb = i === 0 ? key[0] : prevOut;
+    else if (scheme === "Output differential") kb = i === 0 ? key[0] : prevIn;
+    else kb = i === 0 ? key[0] : ((prevOut << 1) & 0xff);
+    const c = data[i];
+    out[i] = (nullPreserving && (c === 0 || c === kb)) ? c : (c ^ kb);
+    prevIn = c;
     prevOut = out[i];
   }
   return out;
@@ -1315,15 +1401,19 @@ function xorApply(data, key, scheme = "Standard", nullPreserving = false) {
   });
 }
 {
-  const enc = (text, p) => {
-    const key = decodeInputIo(p.key || "", p.keyEnc || "utf8");
+  const enc = (text, p = {}) => {
+    const key = decodeInputIo(p.key || "", p.keyEnc === undefined ? "utf8" : p.keyEnc);
     const data = rawBytesOf(p) || decodeInputIo(text, "utf8");
-    return encodeOutputIo(xorApply(data, key, p.scheme || "Standard", !!p.nullPreserving), p.outEnc || "base64");
+    const scheme = p.scheme === undefined ? "Standard" : p.scheme;
+    const outEnc = p.outEnc === undefined ? "base64" : p.outEnc;
+    return encodeOutputIo(xorApply(data, key, scheme, !!p.nullPreserving), outEnc);
   };
-  const dec = (text, p) => {
-    const key = decodeInputIo(p.key || "", p.keyEnc || "utf8");
-    const data = rawBytesOf(p) || decodeInputIo(text.trim(), p.outEnc || "base64");
-    return encodeOutputIo(xorApply(data, key, p.scheme || "Standard", !!p.nullPreserving), "utf8");
+  const dec = (text, p = {}) => {
+    const key = decodeInputIo(p.key || "", p.keyEnc === undefined ? "utf8" : p.keyEnc);
+    const outEnc = p.outEnc === undefined ? "base64" : p.outEnc;
+    const data = rawBytesOf(p) || decodeInputIo(text.trim(), outEnc);
+    const scheme = p.scheme === undefined ? "Standard" : p.scheme;
+    return encodeOutputIo(xorDecrypt(data, key, scheme, !!p.nullPreserving), "utf8");
   };
   register({
     id: "xor",
@@ -1366,30 +1456,49 @@ const RSA_DATA_ENC = [
 ];
 // 输入文本 → BigInt（m 或 c）。dec 直接 BigInt；字节域先解码再 OS2IP。
 function rsaTextToInt(text, enc) {
-  const s = text.trim();
+  const s = String(text == null ? "" : text).trim();
   if (enc === "dec") {
     if (!/^\d+$/.test(s)) throw new Error("十进制模式下输入须为纯数字（含 hex/base64 密文请改「输入编码」）");
     return BigInt(s);
   }
-  return bytesToBigInt(decodeInput(enc === "utf8" ? text : s, enc));
+  if (enc !== "hex" && enc !== "base64" && enc !== "utf8") {
+    throw new Error(`不支持的 RSA 输入编码: ${enc}（可用 dec/hex/base64/utf8）`);
+  }
+  return bytesToBigInt(decodeInput(enc === "utf8" ? String(text == null ? "" : text) : s, enc));
 }
 // BigInt 结果 → 输出文本。dec 直接十进制；字节域先 I2OSP 再编码。
 function rsaIntToText(v, enc) {
   if (enc === "dec") return v.toString();
+  if (enc !== "hex" && enc !== "base64" && enc !== "utf8") {
+    throw new Error(`不支持的 RSA 输出编码: ${enc}（可用 dec/hex/base64/utf8）`);
+  }
   return encodeOutput(bigIntToBytes(v), enc);
 }
 // 解析 n：优先手填 n，否则 p·q 自动算。
 function rsaResolveN(p) {
   const nStr = (p.n || "").trim();
-  if (nStr) return BigInt(nStr);
+  if (nStr) {
+    const n = BigInt(nStr);
+    if (n <= 1n) throw new Error("RSA 模数 n 必须大于 1");
+    return n;
+  }
   const pp = (p.p || "").trim(), qq = (p.q || "").trim();
-  if (pp && qq) return BigInt(pp) * BigInt(qq);
+  if (pp && qq) {
+    const pv = BigInt(pp), qv = BigInt(qq);
+    if (pv <= 1n || qv <= 1n) throw new Error("RSA 素数 p、q 必须大于 1");
+    if (pv === qv) throw new Error("RSA 素数 p 与 q 不能相等");
+    return pv * qv;
+  }
   throw new Error("缺模数：请填 n，或同时填 p 和 q（自动算 n=p·q）");
 }
 // 解析 d：优先手填 d，否则由 p,q,e 推导。
 function rsaResolveD(p) {
   const dStr = (p.d || "").trim();
-  if (dStr) return BigInt(dStr);
+  if (dStr) {
+    const d = BigInt(dStr);
+    if (d < 0n) throw new Error("RSA 私钥指数 d 不能为负数");
+    return d;
+  }
   const pp = (p.p || "").trim(), qq = (p.q || "").trim();
   if (pp && qq) return rsaDeriveD(BigInt(pp), BigInt(qq), BigInt((p.e || "65537").trim()));
   throw new Error("缺私钥：请填 d，或同时填 p 和 q（自动推 d=e⁻¹ mod φ）");
@@ -1412,18 +1521,27 @@ register({
     { key: "outEnc", label: "输出编码", type: "select", default: "dec", options: RSA_DATA_ENC },
   ],
   acceptsBytes: true,
-  encode: (text, p) => {
+  encode: (text, p = {}) => {
     const raw = rawBytesOf(p);
-    const m = raw ? bytesToBigInt(raw) : rsaTextToInt(text, p.dataEnc || "dec");
-    const e = BigInt((p.e || "65537").trim());
+    const dataEnc = p.dataEnc === undefined || p.dataEnc === null ? "dec" : p.dataEnc;
+    const outEnc = p.outEnc === undefined || p.outEnc === null ? "dec" : p.outEnc;
+    const m = raw ? bytesToBigInt(raw) : rsaTextToInt(text, dataEnc);
+    const e = BigInt((p.e === undefined || p.e === null ? "65537" : String(p.e)).trim());
+    if (e < 0n) throw new Error("RSA 公钥指数 e 不能为负数");
     const n = rsaResolveN(p);
-    return rsaIntToText(rsaPow(m, e, n), p.outEnc || "dec");
+    // RFC 8017 §5.1.1：明文代表 m 必须严格满足 0 ≤ m < n，避免静默模约减丢失高位数据
+    if (m < 0n || m >= n) throw new Error("RSA 明文代表 m 超出模数范围（须满足 0 ≤ m < n）");
+    return rsaIntToText(rsaPow(m, e, n), outEnc);
   },
-  decode: (text, p) => {
+  decode: (text, p = {}) => {
     const raw = rawBytesOf(p);
-    const c = raw ? bytesToBigInt(raw) : rsaTextToInt(text, p.dataEnc || "dec");
+    const dataEnc = p.dataEnc === undefined || p.dataEnc === null ? "dec" : p.dataEnc;
+    const outEnc = p.outEnc === undefined || p.outEnc === null ? "dec" : p.outEnc;
+    const c = raw ? bytesToBigInt(raw) : rsaTextToInt(text, dataEnc);
     const d = rsaResolveD(p);
     const n = rsaResolveN(p);
-    return rsaIntToText(rsaPow(c, d, n), p.outEnc || "dec");
+    // RFC 8017 §5.1.2：密文代表 c 必须严格满足 0 ≤ c < n
+    if (c < 0n || c >= n) throw new Error("RSA 密文代表 c 超出模数范围（须满足 0 ≤ c < n）");
+    return rsaIntToText(rsaPow(c, d, n), outEnc);
   },
 });

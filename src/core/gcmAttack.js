@@ -24,6 +24,7 @@
 
 import { register } from "./registry.js";
 import { decodeUtf8Lossless } from "./bytesIo.js";
+import { inputError } from "./inputContract.js";
 
 // ============================================================
 // GF(2^128) 块运算（GCM 约定：大端 BigInt，R = 0xe1‖0^120）
@@ -291,7 +292,8 @@ register({
   family: "gcmAttack",
   familyLabel: "forbidden",
   name: "GCM nonce 重用攻击",
-  desc: "AES-GCM nonce 重用攻击演示（SP 800-38D + Joux 2006 forbidden attack）：①同一 key+nonce 两条密文 + 已知一侧明文 → 恢复 CTR 密钥流解另一侧；②≥2 条同 nonce 样本（aad|ct|tag）→ GHASH 多项式方程 q(H)=T1⊕T2 在 GF(2^128) 求根恢复认证子 H（对拍 E_K(0^128)），并恢复 E_K(J0) 掩码 → 对任意新 (aad,ct) 伪造可过验证的 tag。独立攻击 op；nonce 不重用即失效，教学演示非生产攻击",
+  io: "text",
+  desc: "AES-GCM nonce 重用攻击演示（SP 800-38D + Joux 2006 forbidden attack）：①同一 key+nonce 两条密文 + 已知一侧明文 → 恢复 CTR 密钥流解另一侧；②≥2 条同 nonce 样本（主输入框每行 aadHex|ctHex|tagHex）→ GHASH 多项式方程 q(H)=T1⊕T2 在 GF(2^128) 求根恢复认证子 H（对拍 E_K(0^128)），并恢复 E_K(J0) 掩码 → 对任意新 (aad,ct) 伪造可过验证的 tag。独立攻击 op；nonce 不重用即失效，教学演示非生产攻击",
   params: [
     {
       key: "mode", label: "攻击档", type: "select", default: "forbidden",
@@ -300,14 +302,19 @@ register({
         { value: "keystream", label: "密钥流复用解密" },
       ],
     },
-    { key: "samples", label: "样本（每行 aadHex|ctHex|tagHex，同 key+nonce）", type: "textarea", default: "", placeholder: "aad可为空：|ct1hex|tag1hex\\n|ct2hex|tag2hex" },
+    { key: "samples", uiHidden: true, label: "样本（每行 aadHex|ctHex|tagHex，同 key+nonce）", type: "textarea", default: "", placeholder: "aad可为空：|ct1hex|tag1hex\\n|ct2hex|tag2hex" },
     { key: "known", label: "已知明文（hex，密钥流档）", type: "text", default: "", placeholder: "与第 1 条样本 ct 对应的明文" },
     { key: "newAad", label: "伪造目标 aad（hex，可空）", type: "text", default: "", placeholder: "留空则用空 aad" },
     { key: "newCt", label: "伪造目标 ct（hex）", type: "text", default: "", placeholder: "要伪造 tag 的密文" },
   ],
-  run: (_text, p) => {
+  run: (text, p = {}) => {
     const mode = String((p && p.mode) || "forbidden");
-    const samples = parseSamples((p && p.samples) || _text);
+    const primarySamples = String(text ?? "").trim();
+    const paramSamples = String((p && p.samples) ?? "").trim();
+    if (primarySamples && paramSamples && primarySamples !== paramSamples) {
+      throw inputError("INPUT_CONFLICT", "Primary input and legacy samples parameter cannot both be supplied with different values");
+    }
+    const samples = parseSamples(primarySamples || paramSamples);
     const lines = [];
     const files = [];
 

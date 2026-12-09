@@ -267,6 +267,7 @@ function ensureStyles() {
 }
 .io-coding-heading { font-weight: 600; color: var(--on-surface); }
 .io-coding-options, .io-coding-field { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
+.io-coding-field[hidden] { display: none; }
 .io-coding-label { font-size: var(--fs-xs); line-height: 1.5; }
 .io-coding-select {
   height: 36px; width: min(160px, 100%); padding: 0 var(--sp-3);
@@ -399,6 +400,25 @@ export function attachIoCodingToolbar(area, opts = {}) {
     viewSeg.append(b);
   }
 
+  const bitOrderSel = el("select", {
+    class: "io-coding-select io-coding-bitorder-select",
+    "data-io-bitorder": stateScope,
+    "aria-label": t("ui.io.bitOrder"),
+    title: t("ui.io.bitOrderHint"),
+  },
+    el("option", { value: "msb" }, t("ui.io.bitOrder.msb")),
+    el("option", { value: "lsb" }, t("ui.io.bitOrder.lsb")),
+  );
+  const bitOrderField = el("label", {
+    class: "io-coding-field io-coding-bitorder",
+    title: t("ui.io.bitOrderHint"),
+    hidden: state.view !== "bits",
+  },
+    el("span", { class: "io-coding-label" }, t("ui.io.bitOrder")),
+    bitOrderSel,
+  );
+  bitOrderSel.addEventListener("change", () => controller.setBitOrder(bitOrderSel.value));
+
   const bomInput = el("input", { type: "checkbox", "aria-label": t("ui.io.keepBom") });
   const bomLabel = el("label", { class: "io-coding-bom", title: t("ui.io.keepBomHint") },
     bomInput, el("span", {}, t("ui.io.keepBom")));
@@ -414,6 +434,7 @@ export function attachIoCodingToolbar(area, opts = {}) {
         el("span", { class: "io-coding-label" }, t("ui.io.charset")),
         charsetSel,
       ),
+      bitOrderField,
       bomLabel,
     ),
     status,
@@ -496,6 +517,11 @@ export function attachIoCodingToolbar(area, opts = {}) {
         it.setAttribute('aria-checked', String(it.dataset.view === cur));
       }
     }
+    const showBitOrder = state.view === "bits" && !viewLockLabel;
+    bitOrderField.hidden = !showBitOrder;
+    bitOrderSel.disabled = !showBitOrder;
+    bitOrderSel.value = state.bitOrder;
+    if (bitOrderSel.value !== state.bitOrder) bitOrderSel.value = "msb";
     const supports = bomSupported(state.charset);
     bomInput.checked = state.keepBom && supports;
     bomInput.disabled = !supports;

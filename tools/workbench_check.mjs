@@ -115,9 +115,9 @@ if (process.argv.includes("--self-test")) {
   assert(resultText(await readable.run(fixture.toString("base64"), defaultParams(readable))).includes(flag), "Traffic base64 fixture");
   assert.equal(inferIoMode(getOp("rsaEgcd")), "none", "Parameter-only operation has no main input");
   const modinv = getOp("rsaModinv");
-  assert.equal(modinv.io, "none", "Dual-direction parameter-only operation has explicit no-input metadata");
-  assert.equal(inferIoMode(modinv), "none", "Dual-direction parameter-only operation has no main input");
-  for (const dir of ["encode", "decode"]) assert.equal(await modinv[dir]("", { a: "3", m: "11" }), "4", `rsaModinv ${dir}: 3^-1 mod 11 = 4 without main input`);
+  assert.equal(modinv.io, "none", "Parameter-only rsaModinv has explicit no-input metadata");
+  assert.equal(inferIoMode(modinv), "none", "Parameter-only rsaModinv has no main input");
+  assert.equal(await modinv.run("", { a: "3", m: "11" }), "4", "rsaModinv run: 3^-1 mod 11 = 4 without main input");
   const egcd = getOp("rsaEgcd").run("", { a: "30", b: "18" });
   assert.match(egcd, /gcd\(a, b\) = 6/);
   assert.match(getOp("rsaCrt").run("2, 3, 2\n3, 5, 7"), /x = 23/);
@@ -971,22 +971,20 @@ try {
     await convert(); await output(/gcd\(a, b\) = 6/);
   });
 
-  await run("no-input rsaModinv: parameter-only execution in both directions", async () => {
+  await run("no-input rsaModinv: parameter-only execution", async () => {
     await page.setViewportSize({ width: 1600, height: 1000 }); await go("op/rsaModinv");
     await contract("rsaModinv", "split");
     check(!await page.locator("#ci_enable_rsaModinv").isChecked(), "rsaModinv custom implementation is disabled");
     const metadata = await page.evaluate(async url => {
       const { getOp, inferIoMode } = await import(url), op = getOp("rsaModinv");
-      return { io: op.io, inferred: inferIoMode(op), encode: typeof op.encode, decode: typeof op.decode };
+      return { io: op.io, inferred: inferIoMode(op), run: typeof op.run };
     }, new URL("src/core/registry.js", base).href);
-    check(metadata.io === "none" && metadata.inferred === "none" && metadata.encode === "function" && metadata.decode === "function",
-      "rsaModinv has explicit no-input metadata and two registered directions");
+    check(metadata.io === "none" && metadata.inferred === "none" && metadata.run === "function",
+      "rsaModinv has explicit no-input metadata and run handler");
     await (await parameter("a")).fill("3"); await (await parameter("m")).fill("11");
-    for (const [index, direction] of ["encode", "decode"].entries()) {
-      await page.locator("#dirSeg button").nth(index).click(); await convert(); await output(/^4$/, `rsaModinv ${direction}`);
-      check(await page.locator("#ioIn").count() === 0 && await page.locator(".op-config .op-no-input-note").isVisible(), `${direction}: parameter-only execution has no main input`);
-      check(await read("#p_a") === "3" && await read("#p_m") === "11", `${direction}: both parameters are preserved`);
-    }
+    await convert(); await output(/^4$/, "rsaModinv run");
+    check(await page.locator("#ioIn").count() === 0 && await page.locator(".op-config .op-no-input-note").isVisible(), "run: parameter-only execution has no main input");
+    check(await read("#p_a") === "3" && await read("#p_m") === "11", "run: both parameters are preserved");
   });
 
   await run("no-input custom override: toggling restores a usable main input", async () => {

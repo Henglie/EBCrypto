@@ -27,7 +27,7 @@
  * 依赖方向：core 内纯函数复用（rsagen/ecdsa/ecdsaReuseK/primeGen），
  * 零 UI 依赖，node 可直跑。DER 编解码全走 rsagen.js 导出，不另造轮子。
  */
-import { register } from "./registry.js";
+import { register, registerAlias } from "./registry.js";
 import { decodeUtf8Lossless } from "./bytesIo.js";
 import {
   derEncode, derDecode, derInt, derSeq, derOid, derOctetString, derBitString,
@@ -642,53 +642,205 @@ function artifactLine(files, sensitive) {
 // op 注册
 // ============================================================
 
-register({
-  id: "pemToHex",
-  metadataVersion: 1,
-  actionKind: "transform",
-  actionVerbs: {"run":"convert"},
-  tags: ["domain:encoding","data:structured"], cat: "asym", name: "PEM → DER",
-  acceptsBytes: true,
-  desc: "PEM（任意 BEGIN/END 标签）提取 DER 原始字节：base64 解码 + RFC 7468 §6 宽松清洗（剥空白、丢注脚行、跳过 EC PARAMETERS 参数块）。输出 DER hex 或 16 字节 hexdump。对拍可用 openssl asn1parse / xxd -r -p。附带规范 base64 与识别出的标签。不解析 DER 结构（解析见 PEM→JWK）",
-  params: [
-    { key: "output", label: "输出格式", type: "select", default: "hex", options: [
-      { value: "hex", label: "DER hex 连续串" },
-      { value: "dump", label: "hexdump（偏移+hex+ASCII）" },
-    ] },
-  ],
-  run: (text, p = {}) => {
-    const rawBytes = p?.rawBytes ?? (text instanceof Uint8Array ? text : null);
-    if (rawBytes != null) {
-      const decoded = decodeUtf8Lossless(rawBytes);
-      if (!decoded.ok) throw new Error("PEM 输入不是合法 UTF-8 文本");
-      text = decoded.text;
+function pemToHexRun(text, p = {}) {
+  const rawBytes = p?.rawBytes ?? (text instanceof Uint8Array ? text : null);
+  if (rawBytes != null) {
+    const decoded = decodeUtf8Lossless(rawBytes);
+    if (!decoded.ok) throw new Error("PEM 输入不是合法 UTF-8 文本");
+    text = decoded.text;
+  }
+  const { label, der, dropped } = parsePem(text);
+  const lines = [];
+  lines.push(`PEM 标签：${label}`);
+  if (dropped.length) lines.push(`已丢弃注脚行 ${dropped.length} 行（RFC 7468 §13 之外的注脚按宽松规则清洗）`);
+  lines.push(`DER 字节数：${der.length}（0x${der.length.toString(16)}）`);
+  lines.push("");
+  if (String(p?.output ?? "hex") === "dump") {
+    lines.push(hexdump(der));
+  } else {
+    lines.push(bytesToHex(der));
+  }
+  lines.push("");
+  lines.push(`规范 base64：${bytesToBase64(der)}`);
+  // ：DER 原始字节出 .der 产物（hex 报告保留文本）
+  const files = [{ name: `${labelTag(label)}.der`, mime: "application/octet-stream", bytes: der }];
+  lines.push(...artifactLine(files, /PRIVATE KEY/.test(label)));
+  return { text: lines.join("\n"), files };
+}
+
+function hexToPemRun(text, p = {}) {
+  if (p && p.input != null && String(p.input).toLowerCase() !== "auto") {
+    throw new Error("input 该参数已废弃，请改用输入视图");
+  }
+  const rawBytes = p?.rawBytes ?? (text instanceof Uint8Array ? text : null);
+  const raw = String(text).replace(/\s+/g, "");
+  if (rawBytes == null && !raw) throw new Error("输入为空");
+  let der;
+  const mode = "auto";
+  if (rawBytes != null) {
+    der = rawBytes instanceof Uint8Array ? rawBytes : new Uint8Array(rawBytes);
+    if (!der.length) throw new Error("输入为空");
+  } else if (mode === "hex" || (mode === "auto" && /^[0-9a-fA-F]+$/.test(raw) && raw.length % 2 === 0)) {
+    der = hexToBytes(raw);
+  } else if (mode === "base64" || (mode === "auto" && /^[A-Za-z0-9+/_=-]+$/.test(raw))) {
+    der = base64Decode(raw);
+  } else {
+    throw new Error("输入既非合法 hex 也非合法 base64（hex 需全部十六进制字符且长度为偶数）");
+  }
+  let label = String(p?.label ?? "PUBLIC KEY");
+  if (label === "custom") {
+    label = String(p?.customLabel ?? "").trim().toUpperCase();
+    if (!/^[A-Z0-9 ]{1,64}$/.test(label)) {
+      throw new Error(`自定义标签非法：仅大写字母/数字/空格，长度 1-64（收到 ${JSON.stringify(label)}）`);
     }
-    const { label, der, dropped } = parsePem(text);
-    const lines = [];
-    lines.push(`PEM 标签：${label}`);
-    if (dropped.length) lines.push(`已丢弃注脚行 ${dropped.length} 行（RFC 7468 §13 之外的注脚按宽松规则清洗）`);
-    lines.push(`DER 字节数：${der.length}（0x${der.length.toString(16)}）`);
-    lines.push("");
-    if (String(p?.output ?? "hex") === "dump") {
-      lines.push(hexdump(der));
+  }
+  let note = "";
+  try {
+    const root = derDecode(der);
+    if (root.tag !== 0x30) note = `注意：顶层 tag 0x${root.tag.toString(16)} 不是 SEQUENCE，可能不是标准 DER 结构`;
+  } catch (e) {
+    note = `注意：DER 严格解析未通过（${e.message}）——本工具只按给定标签封装，不校验内容`;
+  }
+  const lines = [`PEM 标签：${label}`, `DER 字节数：${der.length}`, ""];
+  const pem = derToPem(label, der);
+  lines.push(pem);
+  if (note) lines.push("", note);
+  // ：PEM 结果出 .pem 产物（文本报告保留）
+  const files = [{ name: `${labelTag(label)}.pem`, mime: "application/x-pem-file", bytes: encodeText(pem + "\n") }];
+  lines.push(...artifactLine(files, /PRIVATE KEY/.test(label)));
+  return { text: lines.join("\n"), files };
+}
+
+function pemToJwkRun(text) {
+  const k = parseKeyText(text);
+  const lines = [];
+  lines.push(`输入解析：${k.srcKind in KIND_DESC ? KIND_DESC[k.srcKind] : k.srcKind} · ${k.srcAlg}`);
+  if (k.pemLabel && k.pemLabel !== k.srcLabel) {
+    lines.push(`提示：PEM 标签 "${k.pemLabel}" 与解析出的实际结构 "${k.srcLabel}" 不一致，已按实际结构处理`);
+  }
+  lines.push("");
+  const jwk = k.kty === "RSA" ? partsToRsaJwk(k) : partsToEcJwk(k);
+  const jwkJson = JSON.stringify(jwk, null, 2);
+  lines.push(jwkJson);
+  lines.push("");
+  if (k.kty === "RSA") {
+    lines.push(`n 位长 = ${k.n.toString(2).length}`);
+    if (k.p != null && k.q != null) {
+      lines.push(`自检 n = p·q → ${k.n === k.p * k.q ? "通过" : `失败（p·q ≠ n）`}`);
+    }
+    lines.push(`n hex（对拍 openssl rsa -noout -modulus）= ${bytesToHex(bigintToMinBytes(k.n))}`);
+  } else {
+    const bl = curveByteLen(k.curve.key);
+    lines.push(`曲线 ${k.curve.crv}（${k.curve.std}），坐标字节长 ${bl}`);
+    if (k.d != null) {
+      const [px, py] = ecPublicFromPrivate(k.d, k.curve.key);
+      lines.push(`自检 d·G = (x,y) → ${px === k.x && py === k.y ? "与携带公钥一致" : "不一致（密钥数据有误）"}`);
+    }
+    lines.push(`x hex = ${bytesToHex(padBytes(k.x, bl, "x"))}`);
+    lines.push(`y hex = ${bytesToHex(padBytes(k.y, bl, "y"))}`);
+  }
+  lines.push("字段编码：RFC 7518 §6，base64url 无 padding（RFC 4648 §5）");
+  // ：JWK JSON 出 .jwk 产物（参数 = RSA 位长 / EC 曲线名）
+  const isPrivJwk = k.d != null;
+  const tag = k.kty === "RSA" ? `${k.n.toString(2).length}` : crvTag(k.curve.crv);
+  const files = [{
+    name: `${k.kty === "RSA" ? "rsa" : "ec"}_${isPrivJwk ? "private" : "public"}_${tag}.jwk`,
+    mime: "application/jwk+json", bytes: encodeText(jwkJson + "\n"),
+  }];
+  lines.push(...artifactLine(files, isPrivJwk));
+  return { text: lines.join("\n"), files };
+}
+
+function jwkToPemRun(text) {
+  const k = parseKeyText(text);
+  const lines = [];
+  // ：PEM 各块拆成独立 .pem 产物（RSA 私钥 = PKCS#1 + PKCS#8 两文件；
+  // EC 私钥 = SEC1 + PKCS#8 两文件；公钥 = SPKI 单文件）
+  const pems = [];
+  if (k.kty === "RSA") {
+    const isPriv = k.d != null;
+    const bits = k.n.toString(2).length;
+    if (isPriv) {
+      if (k.p == null || k.q == null) {
+        throw new Error("RSA 私钥 JWK 缺 p/q（RFC 7518 §6.3.2）：PKCS#1/PKCS#8 DER 均需完整素数与 CRT 参数，仅有 n,e,d 无法不经分解重建结构");
+      }
+      const kk = { n: k.n, e: k.e, d: k.d, p: k.p, q: k.q, dp: k.dp, dq: k.dq, qinv: k.qinv };
+      if (k.dp == null || k.dq == null || k.qinv == null) {
+        lines.push("提示：JWK 缺 dp/dq/qi，已按 RSA-CRT 推导（dp=d mod (p-1)，dq=d mod (q-1)，qi=q^-1 mod p）");
+      }
+      if (k.n !== k.p * k.q) lines.push("警告：n ≠ p·q，输出结构仍按原值编码（供分析，非可用密钥）");
+      lines.push("PKCS#1 私钥（RFC 8017 §A.1.2）:");
+      pems.push({ name: `rsa_private_pkcs1_${bits}.pem`, pem: derToPem("RSA PRIVATE KEY", buildPkcs1PrivateDer(kk)) });
+      lines.push(pems[pems.length - 1].pem);
+      lines.push("");
+      lines.push("PKCS#8 私钥（RFC 5208 §5，OpenSSL 默认）:");
+      pems.push({ name: `rsa_private_pkcs8_${bits}.pem`, pem: derToPem("PRIVATE KEY", buildPkcs8PrivateDer(kk)) });
+      lines.push(pems[pems.length - 1].pem);
     } else {
-      lines.push(bytesToHex(der));
+      lines.push("RSA 公钥 SPKI（RFC 5280 §4.1）:");
+      pems.push({ name: `rsa_public_spki_${bits}.pem`, pem: derToPem("PUBLIC KEY", buildSpkiPublicDer({ n: k.n, e: k.e })) });
+      lines.push(pems[pems.length - 1].pem);
     }
-    lines.push("");
-    lines.push(`规范 base64：${bytesToBase64(der)}`);
-    // ：DER 原始字节出 .der 产物（hex 报告保留文本）
-    const files = [{ name: `${labelTag(label)}.der`, mime: "application/octet-stream", bytes: der }];
-    lines.push(...artifactLine(files, /PRIVATE KEY/.test(label)));
-    return { text: lines.join("\n"), files };
-  },
-});
+  } else {
+    const isPriv = k.d != null;
+    const tag = crvTag(k.curve.crv);
+    if (isPriv) {
+      lines.push(`EC 私钥 SEC 1 传统格式（RFC 5915，带 [0] namedCurve + [1] 公钥）· 曲线 ${k.curve.crv}:`);
+      pems.push({ name: `ec_private_sec1_${tag}.pem`, pem: derToPem("EC PRIVATE KEY", buildEcSec1Der(k, { withCurveOid: true, withPub: true })) });
+      lines.push(pems[pems.length - 1].pem);
+      lines.push("");
+      lines.push("EC 私钥 PKCS#8（RFC 5208 + RFC 5480 §2.2，曲线 OID 进 AlgId，内嵌 SEC 1 省略 [0]）:");
+      pems.push({ name: `ec_private_pkcs8_${tag}.pem`, pem: derToPem("PRIVATE KEY", buildEcPkcs8PrivateDer(k)) });
+      lines.push(pems[pems.length - 1].pem);
+    } else {
+      lines.push(`EC 公钥 SPKI（RFC 5480 §2.2，BIT STRING = 04‖X‖Y）· 曲线 ${k.curve.crv}:`);
+      pems.push({ name: `ec_public_spki_${tag}.pem`, pem: derToPem("PUBLIC KEY", buildEcSpkiPublicDer(k)) });
+      lines.push(pems[pems.length - 1].pem);
+    }
+  }
+  const files = pems.map((p) => ({ name: p.name, mime: "application/x-pem-file", bytes: encodeText(p.pem + "\n") }));
+  lines.push(...artifactLine(files, k.d != null));
+  return { text: lines.join("\n"), files };
+}
 
 register({
+  id: "pemDer",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: { encode: "encode", decode: "decode" },
+  tags: ["domain:encoding", "data:structured"],
+  cat: "asym",
+  name: "PEM ↔ DER",
+  acceptsBytes: true,
+  desc: "PEM 与 DER 原始字节双向互转（RFC 7468）：encode 将 DER（原始字节/hex/base64）封装为 64 列折行 PEM；decode 将任意 BEGIN/END 标签 PEM 宽松清洗解封为 DER hex/hexdump 与 .der 文件",
+  params: [
+    { key: "label", dir: "encode", label: "PEM 标签", labelKey: "op.pemDer.param.label", type: "select", default: "PUBLIC KEY", options: [
+      { value: "RSA PRIVATE KEY", label: "RSA PRIVATE KEY（PKCS#1 私钥）", labelKey: "op.pemDer.label.rsaPriv" },
+      { value: "PRIVATE KEY", label: "PRIVATE KEY（PKCS#8 私钥）", labelKey: "op.pemDer.label.pkcs8Priv" },
+      { value: "PUBLIC KEY", label: "PUBLIC KEY（SPKI 公钥）", labelKey: "op.pemDer.label.pub" },
+      { value: "EC PRIVATE KEY", label: "EC PRIVATE KEY（SEC 1 传统私钥）", labelKey: "op.pemDer.label.ecPriv" },
+      { value: "CERTIFICATE", label: "CERTIFICATE（X.509 证书）", labelKey: "op.pemDer.label.cert" },
+      { value: "custom", label: "自定义（填下一栏）", labelKey: "op.pemDer.label.custom" },
+    ] },
+    { key: "customLabel", dir: "encode", label: "自定义标签", labelKey: "op.pemDer.param.customLabel", type: "text", default: "", placeholder: "仅 label 选自定义时生效，如 CERTIFICATE REQUEST" },
+    { key: "output", dir: "decode", label: "DER 输出格式", labelKey: "op.pemDer.param.output", type: "select", default: "hex", options: [
+      { value: "hex", label: "DER hex 连续串", labelKey: "op.pemDer.output.hex" },
+      { value: "dump", label: "hexdump（偏移+hex+ASCII）", labelKey: "op.pemDer.output.dump" },
+    ] },
+  ],
+  encode: hexToPemRun,
+  decode: pemToHexRun,
+});
+
+registerAlias({
   id: "hexToPem",
+  aliasOf: "pemDer",
+  dir: "encode",
   metadataVersion: 1,
   actionKind: "transform",
-  actionVerbs: {"run":"convert"},
-  tags: ["domain:encoding","data:structured"], cat: "asym", name: "DER → PEM",
+  actionVerbs: { encode: "convert", run: "convert" },
+  tags: ["domain:encoding", "data:structured"],
+  name: "DER → PEM",
   acceptsBytes: true,
   desc: "DER（hex 或 base64）封装为 PEM：RFC 7468 §5.2 格式，64 字符折行。标签可选 RSA PRIVATE KEY / PRIVATE KEY / PUBLIC KEY / EC PRIVATE KEY / CERTIFICATE 或自定义。hex/base64 自动判别（auto 下全 hex 字符按 hex 处理）。附带尝试 DER 顶层解析提示（不强制合法 DER）",
   params: [
@@ -702,158 +854,73 @@ register({
     ] },
     { key: "customLabel", label: "自定义标签", type: "text", default: "", placeholder: "仅 label 选自定义时生效，如 CERTIFICATE REQUEST" },
   ],
-  run: (text, p = {}) => {
-  if (p && p.input != null && String(p.input).toLowerCase() !== "auto") {
-    throw new Error("input 该参数已废弃，请改用输入视图");
-  }
-    const rawBytes = p?.rawBytes ?? (text instanceof Uint8Array ? text : null);
-    const raw = String(text).replace(/\s+/g, "");
-    if (rawBytes == null && !raw) throw new Error("输入为空");
-    let der;
-    const mode = "auto";
-    if (rawBytes != null) {
-      der = rawBytes instanceof Uint8Array ? rawBytes : new Uint8Array(rawBytes);
-      if (!der.length) throw new Error("输入为空");
-    } else if (mode === "hex" || (mode === "auto" && /^[0-9a-fA-F]+$/.test(raw) && raw.length % 2 === 0)) {
-      der = hexToBytes(raw);
-    } else if (mode === "base64" || (mode === "auto" && /^[A-Za-z0-9+/_=-]+$/.test(raw))) {
-      der = base64Decode(raw);
-    } else {
-      throw new Error("输入既非合法 hex 也非合法 base64（hex 需全部十六进制字符且长度为偶数）");
-    }
-    let label = String(p?.label ?? "PUBLIC KEY");
-    if (label === "custom") {
-      label = String(p?.customLabel ?? "").trim().toUpperCase();
-      if (!/^[A-Z0-9 ]{1,64}$/.test(label)) {
-        throw new Error(`自定义标签非法：仅大写字母/数字/空格，长度 1-64（收到 ${JSON.stringify(label)}）`);
-      }
-    }
-    let note = "";
-    try {
-      const root = derDecode(der);
-      if (root.tag !== 0x30) note = `注意：顶层 tag 0x${root.tag.toString(16)} 不是 SEQUENCE，可能不是标准 DER 结构`;
-    } catch (e) {
-      note = `注意：DER 严格解析未通过（${e.message}）——本工具只按给定标签封装，不校验内容`;
-    }
-    const lines = [`PEM 标签：${label}`, `DER 字节数：${der.length}`, ""];
-    const pem = derToPem(label, der);
-    lines.push(pem);
-    if (note) lines.push("", note);
-    // ：PEM 结果出 .pem 产物（文本报告保留）
-    const files = [{ name: `${labelTag(label)}.pem`, mime: "application/x-pem-file", bytes: encodeText(pem + "\n") }];
-    lines.push(...artifactLine(files, /PRIVATE KEY/.test(label)));
-    return { text: lines.join("\n"), files };
-  },
+  encode: hexToPemRun,
+  run: hexToPemRun,
+});
+
+registerAlias({
+  id: "pemToHex",
+  aliasOf: "pemDer",
+  dir: "decode",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: { decode: "convert", run: "convert" },
+  tags: ["domain:encoding", "data:structured"],
+  name: "PEM → DER",
+  acceptsBytes: true,
+  desc: "PEM（任意 BEGIN/END 标签）提取 DER 原始字节：base64 解码 + RFC 7468 §6 宽松清洗（剥空白、丢注脚行、跳过 EC PARAMETERS 参数块）。输出 DER hex 或 16 字节 hexdump。对拍可用 openssl asn1parse / xxd -r -p。附带规范 base64 与识别出的标签。不解析 DER 结构（解析见 PEM→JWK）",
+  params: [
+    { key: "output", label: "输出格式", type: "select", default: "hex", options: [
+      { value: "hex", label: "DER hex 连续串" },
+      { value: "dump", label: "hexdump（偏移+hex+ASCII）" },
+    ] },
+  ],
+  decode: pemToHexRun,
+  run: pemToHexRun,
 });
 
 register({
+  id: "pemJwk",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: { encode: "encode", decode: "decode" },
+  tags: ["domain:encoding", "data:structured"],
+  cat: "asym",
+  name: "PEM ↔ JWK",
+  desc: "PEM 与 JWK JSON 密钥双向互转（RFC 7517/7518）：encode 将 RSA/EC PEM 公私钥转为 JWK JSON（支持 PKCS#1/PKCS#8/SPKI/SEC1 与 P-256/384/521/secp256k1）；decode 将 JWK JSON 还原为对应 PEM 公私钥块与 .pem 文件",
+  params: [],
+  encode: pemToJwkRun,
+  decode: jwkToPemRun,
+});
+
+registerAlias({
   id: "pemToJwk",
+  aliasOf: "pemJwk",
+  dir: "encode",
   metadataVersion: 1,
   actionKind: "transform",
-  actionVerbs: {"run":"convert"},
-  tags: ["domain:encoding","data:structured"], cat: "asym", name: "PEM → JWK",
+  actionVerbs: { encode: "convert", run: "convert" },
+  tags: ["domain:encoding", "data:structured"],
+  name: "PEM → JWK",
   desc: "PEM 私钥/公钥 → JWK JSON（RFC 7517/7518）。RSA：PKCS#1（RFC 8017 §A.1.2）/ PKCS#8（RFC 5208）/ SPKI（RFC 5280）→ n,e,d,p,q,dp,dq,qi；EC：SEC 1（RFC 5915）/ PKCS#8 / SPKI → crv,x,y,d，曲线 OID 映射 P-256/P-384/P-521（RFC 5480）+ secp256k1（RFC 8812 §3.2）。字段 base64url 无 padding（RFC 4648 §5）；缺公钥坐标时现算 d·G。附 n 位长与 x/y hex 行便于对拍 openssl -text",
   params: [],
-  run: (text) => {
-    const k = parseKeyText(text);
-    const lines = [];
-    lines.push(`输入解析：${k.srcKind in KIND_DESC ? KIND_DESC[k.srcKind] : k.srcKind} · ${k.srcAlg}`);
-    if (k.pemLabel && k.pemLabel !== k.srcLabel) {
-      lines.push(`提示：PEM 标签 "${k.pemLabel}" 与解析出的实际结构 "${k.srcLabel}" 不一致，已按实际结构处理`);
-    }
-    lines.push("");
-    const jwk = k.kty === "RSA" ? partsToRsaJwk(k) : partsToEcJwk(k);
-    const jwkJson = JSON.stringify(jwk, null, 2);
-    lines.push(jwkJson);
-    lines.push("");
-    if (k.kty === "RSA") {
-      lines.push(`n 位长 = ${k.n.toString(2).length}`);
-      if (k.p != null && k.q != null) {
-        lines.push(`自检 n = p·q → ${k.n === k.p * k.q ? "通过" : `失败（p·q ≠ n）`}`);
-      }
-      lines.push(`n hex（对拍 openssl rsa -noout -modulus）= ${bytesToHex(bigintToMinBytes(k.n))}`);
-    } else {
-      const bl = curveByteLen(k.curve.key);
-      lines.push(`曲线 ${k.curve.crv}（${k.curve.std}），坐标字节长 ${bl}`);
-      if (k.d != null) {
-        const [px, py] = ecPublicFromPrivate(k.d, k.curve.key);
-        lines.push(`自检 d·G = (x,y) → ${px === k.x && py === k.y ? "与携带公钥一致" : "不一致（密钥数据有误）"}`);
-      }
-      lines.push(`x hex = ${bytesToHex(padBytes(k.x, bl, "x"))}`);
-      lines.push(`y hex = ${bytesToHex(padBytes(k.y, bl, "y"))}`);
-    }
-    lines.push("字段编码：RFC 7518 §6，base64url 无 padding（RFC 4648 §5）");
-    // ：JWK JSON 出 .jwk 产物（参数 = RSA 位长 / EC 曲线名）
-    const isPrivJwk = k.d != null;
-    const tag = k.kty === "RSA" ? `${k.n.toString(2).length}` : crvTag(k.curve.crv);
-    const files = [{
-      name: `${k.kty === "RSA" ? "rsa" : "ec"}_${isPrivJwk ? "private" : "public"}_${tag}.jwk`,
-      mime: "application/jwk+json", bytes: encodeText(jwkJson + "\n"),
-    }];
-    lines.push(...artifactLine(files, isPrivJwk));
-    return { text: lines.join("\n"), files };
-  },
+  encode: pemToJwkRun,
+  run: pemToJwkRun,
 });
 
-register({
+registerAlias({
   id: "jwkToPem",
+  aliasOf: "pemJwk",
+  dir: "decode",
   metadataVersion: 1,
   actionKind: "transform",
-  actionVerbs: {"run":"convert"},
-  tags: ["domain:encoding","data:structured"], cat: "asym", name: "JWK → PEM",
+  actionVerbs: { decode: "convert", run: "convert" },
+  tags: ["domain:encoding", "data:structured"],
+  name: "JWK → PEM",
   desc: "JWK JSON → PEM。RSA 私钥出 PKCS#1 + PKCS#8 两块（RFC 8017 §A.1.2 / RFC 5208，CRT 参数缺 dp/dq/qi 时自动推导）；RSA 公钥出 SPKI（RFC 5280）。EC 私钥出 SEC 1 传统 + PKCS#8 两块（RFC 5915 / RFC 5480 §2.2，内嵌版按标准省略 [0] 曲线参数）；EC 公钥出 SPKI（BIT STRING = 04‖X‖Y）。私钥缺公钥坐标时现算 d·G 补全",
   params: [],
-  run: (text) => {
-    const k = parseKeyText(text);
-    const lines = [];
-    // ：PEM 各块拆成独立 .pem 产物（RSA 私钥 = PKCS#1 + PKCS#8 两文件；
-    // EC 私钥 = SEC1 + PKCS#8 两文件；公钥 = SPKI 单文件）
-    const pems = [];
-    if (k.kty === "RSA") {
-      const isPriv = k.d != null;
-      const bits = k.n.toString(2).length;
-      if (isPriv) {
-        if (k.p == null || k.q == null) {
-          throw new Error("RSA 私钥 JWK 缺 p/q（RFC 7518 §6.3.2）：PKCS#1/PKCS#8 DER 均需完整素数与 CRT 参数，仅有 n,e,d 无法不经分解重建结构");
-        }
-        const kk = { n: k.n, e: k.e, d: k.d, p: k.p, q: k.q, dp: k.dp, dq: k.dq, qinv: k.qinv };
-        if (k.dp == null || k.dq == null || k.qinv == null) {
-          lines.push("提示：JWK 缺 dp/dq/qi，已按 RSA-CRT 推导（dp=d mod (p-1)，dq=d mod (q-1)，qi=q^-1 mod p）");
-        }
-        if (k.n !== k.p * k.q) lines.push("警告：n ≠ p·q，输出结构仍按原值编码（供分析，非可用密钥）");
-        lines.push("PKCS#1 私钥（RFC 8017 §A.1.2）:");
-        pems.push({ name: `rsa_private_pkcs1_${bits}.pem`, pem: derToPem("RSA PRIVATE KEY", buildPkcs1PrivateDer(kk)) });
-        lines.push(pems[pems.length - 1].pem);
-        lines.push("");
-        lines.push("PKCS#8 私钥（RFC 5208 §5，OpenSSL 默认）:");
-        pems.push({ name: `rsa_private_pkcs8_${bits}.pem`, pem: derToPem("PRIVATE KEY", buildPkcs8PrivateDer(kk)) });
-        lines.push(pems[pems.length - 1].pem);
-      } else {
-        lines.push("RSA 公钥 SPKI（RFC 5280 §4.1）:");
-        pems.push({ name: `rsa_public_spki_${bits}.pem`, pem: derToPem("PUBLIC KEY", buildSpkiPublicDer({ n: k.n, e: k.e })) });
-        lines.push(pems[pems.length - 1].pem);
-      }
-    } else {
-      const isPriv = k.d != null;
-      const tag = crvTag(k.curve.crv);
-      if (isPriv) {
-        lines.push(`EC 私钥 SEC 1 传统格式（RFC 5915，带 [0] namedCurve + [1] 公钥）· 曲线 ${k.curve.crv}:`);
-        pems.push({ name: `ec_private_sec1_${tag}.pem`, pem: derToPem("EC PRIVATE KEY", buildEcSec1Der(k, { withCurveOid: true, withPub: true })) });
-        lines.push(pems[pems.length - 1].pem);
-        lines.push("");
-        lines.push("EC 私钥 PKCS#8（RFC 5208 + RFC 5480 §2.2，曲线 OID 进 AlgId，内嵌 SEC 1 省略 [0]）:");
-        pems.push({ name: `ec_private_pkcs8_${tag}.pem`, pem: derToPem("PRIVATE KEY", buildEcPkcs8PrivateDer(k)) });
-        lines.push(pems[pems.length - 1].pem);
-      } else {
-        lines.push(`EC 公钥 SPKI（RFC 5480 §2.2，BIT STRING = 04‖X‖Y）· 曲线 ${k.curve.crv}:`);
-        pems.push({ name: `ec_public_spki_${tag}.pem`, pem: derToPem("PUBLIC KEY", buildEcSpkiPublicDer(k)) });
-        lines.push(pems[pems.length - 1].pem);
-      }
-    }
-    const files = pems.map((p) => ({ name: p.name, mime: "application/x-pem-file", bytes: encodeText(p.pem + "\n") }));
-    lines.push(...artifactLine(files, k.d != null));
-    return { text: lines.join("\n"), files };
-  },
+  decode: jwkToPemRun,
+  run: jwkToPemRun,
 });
 
 register({

@@ -721,8 +721,8 @@ export function zstegRun(text, p) {
 
 // ============ 导出（zstegScan 已并入统一「隐写检测」op，不再自我注册） ============
 
-// ============ 加载期自检（失败未处理异常会非零退出，CI 可抓） ============
-export const zstegSelfTest = (() => {
+// ============ 按需自检（显式调用，避免生产模块导入时同步造图阻塞主线程） ============
+export function runZstegSelfTest() {
   const assert = (cond, msg) => { if (!cond) throw new Error("zstegScan 自检失败: " + msg); };
 
   // ① R 通道 LSB 行优先 MSB 嵌入 → best 含消息且组合精确命中（参考单测形态）
@@ -797,4 +797,5 @@ export const zstegSelfTest = (() => {
     assert(r.best.includes("flag{grn}") && r.bestNote === "bit0 g msb", `⑩ ${r.bestNote}`);
   }
   return true;
-})();
+}
+export const zstegSelfTest = runZstegSelfTest;

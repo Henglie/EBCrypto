@@ -411,7 +411,7 @@ function parseIPv4(raw) {
 
 function parseIPv6(raw) {
   const s = String(raw).trim();
-  if (!s.includes(":") || s.length > 64) return null;
+  if (s.length > 64 || !s.includes(":")) return null;
   if (!/^[0-9A-Fa-f:.]+$/.test(s)) return null;
   try {
     const u = new URL(`http://[${s}]/`);
@@ -530,43 +530,105 @@ const B64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012345
 const B64_LOOKUP = (() => {
   const table = new Uint8Array(256).fill(255);
   for (let i = 0; i < B64_ALPHABET.length; i++) table[B64_ALPHABET.charCodeAt(i)] = i;
+  table[45] = 62; // '-' (base64url)
+  table[95] = 63; // '_' (base64url)
+  return table;
+})();
+// 无分支 Base64 字符分类位掩码：1=大写, 2=小写, 4=数字, 8=标准(+/), 16=URL(-_), 0=非法
+const B64_CLASS = (() => {
+  const table = new Uint8Array(128);
+  for (let c = 65; c <= 90; c++) table[c] = 1;
+  for (let c = 97; c <= 122; c++) table[c] = 2;
+  for (let c = 48; c <= 57; c++) table[c] = 4;
+  table[43] = 8; table[47] = 8;
+  table[45] = 16; table[95] = 16;
   return table;
 })();
 
-function decodeBase64Bytes(input) {
-  let s = String(input).replace(/[\s\r\n]+/g, "").replace(/-/g, "+").replace(/_/g, "/");
+const HAS_UINT8_FROM_B64 = typeof Uint8Array.fromBase64 === "function";
+
+const UTF8_DECODER_FATAL = typeof TextDecoder === "function"
+  ? new TextDecoder("utf-8", { fatal: true })
+  : null;
+
+function decodeBase64Bytes(input, preCompact = false, urlSafeHint = null) {
+  let s = String(input);
+  if (!preCompact && /\s/.test(s)) s = s.replace(/\s+/g, "");
+  let end = s.length;
   let pad = 0;
-  while (s.endsWith("=") && pad < 2) { s = s.slice(0, -1); pad++; }
-  if (!s) return { ok: false, reason: "empty" };
-  if (s.length % 4 === 1) return { ok: false, reason: "bad-length" };
-  const out = new Uint8Array(Math.floor((s.length * 3) / 4));
-  let o = 0;
-  let buf = 0;
-  let bits = 0;
-  for (let i = 0; i < s.length; i++) {
-    const code = s.charCodeAt(i);
-    const v = code < 256 ? B64_LOOKUP[code] : 255;
-    if (v === 255) return { ok: false, reason: "bad-char" };
-    buf = (buf << 6) | v;
-    bits += 6;
-    if (bits >= 8) {
-      bits -= 8;
-      out[o++] = (buf >> bits) & 255;
+  while (end > 0 && s.charCodeAt(end - 1) === 61 && pad < 2) { end--; pad++; }
+  if (end === 0) return { ok: false, reason: "empty" };
+  const rem = end & 3;
+  if (rem === 1) return { ok: false, reason: "bad-length" };
+
+  // 现代运行时（ES2025）原生快路径：零中间字符串拼接；非法字符自动抛错转回统一形态
+  if (HAS_UINT8_FROM_B64 && preCompact && urlSafeHint !== null) {
+    try {
+      const slice = end === s.length ? s : s.slice(0, end);
+      const bytes = Uint8Array.fromBase64(slice, {
+        alphabet: urlSafeHint ? "base64url" : "base64",
+        lastChunkHandling: "loose",
+      });
+      return { ok: true, bytes };
+    } catch {
+      return { ok: false, reason: "bad-char" };
     }
   }
-  return { ok: true, bytes: out.subarray(0, o) };
+
+  const fullEnd = end - rem;
+  const outLen = ((fullEnd >>> 2) * 3) + (rem === 2 ? 1 : rem === 3 ? 2 : 0);
+  const out = new Uint8Array(outLen);
+  let o = 0;
+  for (let i = 0; i < fullEnd; i += 4) {
+    const c0 = s.charCodeAt(i);
+    const c1 = s.charCodeAt(i + 1);
+    const c2 = s.charCodeAt(i + 2);
+    const c3 = s.charCodeAt(i + 3);
+    if ((c0 | c1 | c2 | c3) > 255) return { ok: false, reason: "bad-char" };
+    const v0 = B64_LOOKUP[c0];
+    const v1 = B64_LOOKUP[c1];
+    const v2 = B64_LOOKUP[c2];
+    const v3 = B64_LOOKUP[c3];
+    if ((v0 | v1 | v2 | v3) > 63) return { ok: false, reason: "bad-char" };
+    const n = (v0 << 18) | (v1 << 12) | (v2 << 6) | v3;
+    out[o++] = (n >>> 16) & 255;
+    out[o++] = (n >>> 8) & 255;
+    out[o++] = n & 255;
+  }
+  if (rem === 2) {
+    const c0 = s.charCodeAt(fullEnd);
+    const c1 = s.charCodeAt(fullEnd + 1);
+    if ((c0 | c1) > 255) return { ok: false, reason: "bad-char" };
+    const v0 = B64_LOOKUP[c0];
+    const v1 = B64_LOOKUP[c1];
+    if ((v0 | v1) > 63) return { ok: false, reason: "bad-char" };
+    out[o++] = ((v0 << 2) | (v1 >>> 4)) & 255;
+  } else if (rem === 3) {
+    const c0 = s.charCodeAt(fullEnd);
+    const c1 = s.charCodeAt(fullEnd + 1);
+    const c2 = s.charCodeAt(fullEnd + 2);
+    if ((c0 | c1 | c2) > 255) return { ok: false, reason: "bad-char" };
+    const v0 = B64_LOOKUP[c0];
+    const v1 = B64_LOOKUP[c1];
+    const v2 = B64_LOOKUP[c2];
+    if ((v0 | v1 | v2) > 63) return { ok: false, reason: "bad-char" };
+    const n = (v0 << 12) | (v1 << 6) | v2;
+    out[o++] = (n >>> 10) & 255;
+    out[o++] = (n >>> 2) & 255;
+  }
+  return { ok: true, bytes: out };
 }
 
 function decodeUtf8Text(bytes) {
-  if (typeof TextDecoder !== "function") return null;
-  try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { return null; }
+  if (!UTF8_DECODER_FATAL) return null;
+  try { return UTF8_DECODER_FATAL.decode(bytes); } catch { return null; }
 }
 
 function looksLikeText(s) {
   if (!s) return false;
   let bad = 0;
-  for (const ch of s) {
-    const cp = ch.codePointAt(0);
+  for (let i = 0; i < s.length; i++) {
+    const cp = s.charCodeAt(i);
     if (cp === 9 || cp === 10 || cp === 13) continue;
     if (cp < 32 || cp === 127 || cp === 0xfffd) bad++;
   }
@@ -589,16 +651,28 @@ function sniffMagic(bytes) {
 }
 
 function tryBase64(raw) {
-  const compact = String(raw).replace(/\s+/g, "");
-  if (compact.length < 16 || compact.length > 4_000_000) return null;
-  if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(compact)) return null;
-  const hasStd = /[+/]/.test(compact);
-  const hasUrl = /[-_]/.test(compact);
-  if (hasStd && hasUrl) return null;
-  if (!hasStd && !hasUrl && !compact.includes("=")) {
-    if (!/[0-9]/.test(compact) || !/[A-Z]/.test(compact) || !/[a-z]/.test(compact)) return null;
+  const rawStr = String(raw);
+  const compact = /\s/.test(rawStr) ? rawStr.replace(/\s+/g, "") : rawStr;
+  const len = compact.length;
+  if (len < 16 || len > 4_000_000) return null;
+  let end = len;
+  let pad = 0;
+  while (end > 0 && compact.charCodeAt(end - 1) === 61 && pad < 2) { end--; pad++; }
+  if (end === 0) return null;
+  let mask = 0;
+  for (let i = 0; i < end; i++) {
+    const c = compact.charCodeAt(i);
+    const cls = c < 128 ? B64_CLASS[c] : 0;
+    if (cls === 0) return null;
+    mask |= cls;
   }
-  const decoded = decodeBase64Bytes(compact);
+  const hasStd = (mask & 8) !== 0;
+  const hasUrl = (mask & 16) !== 0;
+  if (hasStd && hasUrl) return null;
+  if (!hasStd && !hasUrl && pad === 0) {
+    if ((mask & 7) !== 7) return null;
+  }
+  const decoded = decodeBase64Bytes(compact, true, hasUrl);
   if (!decoded.ok || decoded.bytes.length < 6) return null;
   const text = decodeUtf8Text(decoded.bytes);
   const textOk = text !== null && looksLikeText(text);
@@ -629,18 +703,63 @@ function base64Result(raw, b, t) {
   return { kind: "base64", label: t.base64, fields, actions };
 }
 
-const FLAG_KEYWORD_RE = /[A-Za-z0-9_]*(?:flag|ctf|key|secret|answer|token)[A-Za-z0-9_-]*\{[^{}\r\n]{1,256}\}/gi;
+const FLAG_KEYWORD_RE = /\b[A-Za-z0-9_]*(?:flag|ctf|key|secret|answer|token)[A-Za-z0-9_-]*\{[^{}\r\n]{1,256}\}/gi;
 const FLAG_UPPER_RE = /\b[A-Z][A-Za-z0-9_]{1,31}\{[^{}\r\n]{1,256}\}/g;
+const FLAG_BRACE_BODY_RE = /\{[^{}\r\n]{1,256}\}/g;
+const FLAG_WORD_RE = /flag|ctf|key|secret|answer|token/i;
+
+function isWordCode(c) {
+  return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
+}
+
+function isKeywordPrefixCode(c) {
+  return isWordCode(c) || c === 45;
+}
 
 function collectFlags(text) {
+  if (!text.includes("{") || !text.includes("}")) return [];
   const out = [];
-  for (const re of [FLAG_KEYWORD_RE, FLAG_UPPER_RE]) {
-    re.lastIndex = 0;
-    let m;
-    while ((m = re.exec(text)) !== null && out.length < MAX_FLAGS) {
-      const flag = m[0];
-      if (!out.includes(flag)) out.push(flag);
+  const upperHits = [];
+  FLAG_BRACE_BODY_RE.lastIndex = 0;
+  let m;
+  while ((m = FLAG_BRACE_BODY_RE.exec(text)) !== null) {
+    const openIdx = m.index;
+    if (openIdx === 0) continue;
+    const body = m[0];
+
+    // 与 FLAG_KEYWORD_RE 精确等价的 O(N) 线性扫描：以 `{body}` 为锚点向左定界，彻底杜绝回溯 ReDoS
+    if (out.length < MAX_FLAGS) {
+      let start = openIdx;
+      while (start > 0 && isKeywordPrefixCode(text.charCodeAt(start - 1))) start--;
+      if (start < openIdx) {
+        const prefix = text.slice(start, openIdx);
+        const km = FLAG_WORD_RE.exec(prefix);
+        if (km !== null) {
+          const segStart = prefix.lastIndexOf("-", km.index) + 1;
+          const flag = prefix.slice(segStart) + body;
+          if (!out.includes(flag)) out.push(flag);
+        }
+      }
     }
+
+    // 与 FLAG_UPPER_RE 精确等价的 O(N) 线性扫描：暂存后按原顺序补齐至 MAX_FLAGS
+    if (upperHits.length < MAX_FLAGS) {
+      let uStart = openIdx;
+      while (uStart > 0 && isWordCode(text.charCodeAt(uStart - 1))) uStart--;
+      const uLen = openIdx - uStart;
+      if (uLen >= 2 && uLen <= 32) {
+        const first = text.charCodeAt(uStart);
+        if (first >= 65 && first <= 90) {
+          const flag = text.slice(uStart, openIdx) + body;
+          if (!upperHits.includes(flag)) upperHits.push(flag);
+        }
+      }
+    }
+
+    if (out.length >= MAX_FLAGS) break;
+  }
+  for (let i = 0; i < upperHits.length && out.length < MAX_FLAGS; i++) {
+    if (!out.includes(upperHits[i])) out.push(upperHits[i]);
   }
   return out;
 }
@@ -756,10 +875,11 @@ export function classifyResult(text, options = {}) {
     if (m) return magnetResult(raw, m, t);
   }
 
-  const email = parseEmail(trimmed);
+  const email = (trimmed.length <= 320 || /^mailto:/i.test(trimmed)) ? parseEmail(trimmed) : null;
   if (email) return emailResult(raw, email, t);
 
-  const url = sanitizeOpenUrl(trimmed, { upgradeHttps: options.upgradeHttps !== false });
+  const mayUrl = trimmed.length <= 512 || trimmed.slice(0, 64).includes(":") || /www\./i.test(trimmed.slice(0, 64));
+  const url = mayUrl ? sanitizeOpenUrl(trimmed, { upgradeHttps: options.upgradeHttps !== false }) : { ok: false };
   if (url.ok) return urlResult(raw, url, t);
 
   const jwt = tryJwt(trimmed);
@@ -781,7 +901,7 @@ export function classifyResult(text, options = {}) {
   const v6 = parseIPv6(trimmed);
   if (v6) return ipResult(raw, 6, v6, t);
 
-  const tel = parseTel(trimmed);
+  const tel = (trimmed.length <= 128 || /^tel:/i.test(trimmed)) ? parseTel(trimmed) : null;
   if (tel) return telResult(raw, tel, t);
 
   const b64 = tryBase64(trimmed);

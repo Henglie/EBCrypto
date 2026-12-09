@@ -539,9 +539,30 @@ import EDU_PQC_EXT from './edu/edu-pqc-ext.js';
 import EDU_ZK_EXT from './edu/edu-zk-ext.js';
 import EDU_PQC_WAVE3 from './edu/edu-pqc-wave3.js';
 import EDU_PQC_CODEBASED from './edu/edu-pqc-codebased.js';
-Object.assign(EDU, EDU_HAND_CIPHERS, EDU_COLDWAR_HAND, EDU_COLDWAR_ROTORS, EDU_CLASSIC_MACHINES, EDU_PQC_EXT, EDU_ZK_EXT, EDU_PQC_WAVE3, EDU_PQC_CODEBASED);
+import EDU_CTF_ENCODINGS_EXT from './edu/edu-ctf-encodings-ext.js';
+import EDU_PQC_READINESS from './edu/edu-pqc-readiness.js';
+import EDU_PQC_PROTOCOL_RFCS from './edu/edu-pqc-protocol-rfcs.js';
+import EDU_QUANTUM_RESOURCE from './edu/edu-quantum-resource.js';
+import EDU_HNP_BKZ from './edu/edu-hnp-bkz.js';
+import EDU_MAYO_FNDSA from './edu/edu-mayo-fndsa.js';
+import EDU_SCA_SUITE from './edu/edu-sca-suite.js';
+import EDU_ECC_ATTACKS_EXT from './edu/edu-ecc-attacks-ext.js';
+import EDU_RSA_ADVANCED from './edu/edu-rsa-advanced.js';
+Object.assign(EDU, EDU_HAND_CIPHERS, EDU_COLDWAR_HAND, EDU_COLDWAR_ROTORS, EDU_CLASSIC_MACHINES, EDU_PQC_EXT, EDU_ZK_EXT, EDU_PQC_WAVE3, EDU_PQC_CODEBASED, EDU_CTF_ENCODINGS_EXT, EDU_PQC_READINESS, EDU_PQC_PROTOCOL_RFCS, EDU_QUANTUM_RESOURCE, EDU_HNP_BKZ, EDU_MAYO_FNDSA, EDU_SCA_SUITE, EDU_ECC_ATTACKS_EXT, EDU_RSA_ADVANCED);
 import EDU_ZH_MD_LATEX_UPGRADE from './edu/edu-zh-md-latex-upgrade.js';
 for (const [id, patch] of Object.entries(EDU_ZH_MD_LATEX_UPGRADE)) {
   if (EDU[id]) EDU[id] = { ...EDU[id], ...patch };
 }
+import EDU_ZH_MD_LATEX_UPGRADE_P2 from './edu/edu-zh-md-latex-upgrade-p2.js';
+for (const [id, patch] of Object.entries(EDU_ZH_MD_LATEX_UPGRADE_P2)) {
+  if (EDU[id]) EDU[id] = { ...EDU[id], ...patch };
+}
+import EDU_DCODE_MAIN_AUDIT from './edu/edu-dcode-main-audit.js';
+for (const [id, patch] of Object.entries(EDU_DCODE_MAIN_AUDIT)) {
+  if (EDU[id]) EDU[id] = { ...EDU[id], ...patch };
+}
+import EDU_LOVELY_PNG from './edu/edu-lovely-png.js';
+import EDU_JPHS from './edu/edu-jphs.js';
+import EDU_OURSECRET from './edu/edu-oursecret.js';
+Object.assign(EDU, EDU_LOVELY_PNG, EDU_JPHS, EDU_OURSECRET);
 export default EDU;

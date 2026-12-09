@@ -486,11 +486,11 @@ register({
   name: "童子军木棍密码",
   desc: "dCode 的 Code Chinois（又称 Samurai/武士码）：横线=元音序号（A/E/I/O/U/Y=1-6），竖线=该元音之后的辅音序号；例 DCODE = `|||- ||- ---- |||- --`（竖线在前）。可切 Samurai 反置与横线在前写法；非字母原样透传",
   params: [
-    { key: "variant", label: "变体", type: "select", default: "classic", options: [
+    { key: "variant", label: "变体", type: "select", control: "segmented", default: "classic", options: [
       { value: "classic", label: "经典中国码（横=元音，竖=辅音）" },
       { value: "samurai", label: "Samurai 反置（横=辅音，竖=元音）" },
     ] },
-    { key: "order", label: "书写顺序", type: "select", default: "vh", options: [
+    { key: "order", label: "书写顺序", type: "select", control: "segmented", default: "vh", options: [
       { value: "vh", label: "竖线在前（dCode 示例）" },
       { value: "hv", label: "横线在前" },
     ] },
@@ -556,12 +556,13 @@ const KBD_ROWS = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
 const KBD_FULL_ROWS = ["1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
 function keyboardEncode(text, p) {
   const layout = (p && p.layout) || "qwerty3";
+  const colRow = (p && p.order) === "colRow";
   if (layout === "full4") {
     const sep = (p && p.sep) || " ";
     return [...text.toUpperCase()].map((ch) => {
       for (let r = 0; r < KBD_FULL_ROWS.length; r++) {
         const c = KBD_FULL_ROWS[r].indexOf(ch);
-        if (c !== -1) return (r + 1) + "." + (c + 1);
+        if (c !== -1) return colRow ? (c + 1) + "." + (r + 1) : (r + 1) + "." + (c + 1);
       }
       return ch;
     }).join(sep);
@@ -570,19 +571,20 @@ function keyboardEncode(text, p) {
   return [...text.toUpperCase()].map((ch) => {
     for (let r = 0; r < KBD_ROWS.length; r++) {
       const c = KBD_ROWS[r].indexOf(ch);
-      if (c !== -1) return String(r + 1) + String(c + 1);
+      if (c !== -1) return colRow ? String(c + 1) + String(r + 1) : String(r + 1) + String(c + 1);
     }
     return ch;
   }).join(sep);
 }
 function keyboardDecode(text, p) {
   const layout = (p && p.layout) || "qwerty3";
+  const colRow = (p && p.order) === "colRow";
   if (layout === "full4") {
     return text.split(/[\s,;]+/).filter(Boolean).map((token) => {
       const m = /^(\d+)\.(\d+)$/.exec(token);
       if (m) {
-        const r = parseInt(m[1], 10) - 1;
-        const c = parseInt(m[2], 10) - 1;
+        const r = parseInt(colRow ? m[2] : m[1], 10) - 1;
+        const c = parseInt(colRow ? m[1] : m[2], 10) - 1;
         if (r >= 0 && r < KBD_FULL_ROWS.length && c >= 0 && c < KBD_FULL_ROWS[r].length) {
           return KBD_FULL_ROWS[r][c];
         }
@@ -592,16 +594,16 @@ function keyboardDecode(text, p) {
   }
   return text.split(/[\s,;]+/).filter(Boolean).map((token) => {
     if (token.length === 2 && /^\d{2}$/.test(token)) {
-      const r = parseInt(token[0], 10) - 1;
-      const c = parseInt(token[1], 10) - 1;
+      const r = parseInt(colRow ? token[1] : token[0], 10) - 1;
+      const c = parseInt(colRow ? token[0] : token[1], 10) - 1;
       if (r >= 0 && r < KBD_ROWS.length && c >= 0 && c < KBD_ROWS[r].length) {
         return KBD_ROWS[r][c];
       }
     }
-    // 3 位 token：首 1 位行、后 2 位列，兼容 P=(1,10) → "110" 这类第 10 列键。
+    // 3 位 token：行在前为首 1 位行+后 2 位列（P="110"），列在前为前 2 位列+末 1 位行（P="101"）。
     if (token.length === 3 && /^\d{3}$/.test(token)) {
-      const r = parseInt(token[0], 10) - 1;
-      const c = parseInt(token.slice(1), 10) - 1;
+      const r = parseInt(colRow ? token[2] : token[0], 10) - 1;
+      const c = parseInt(colRow ? token.slice(0, 2) : token.slice(1), 10) - 1;
       if (r >= 0 && r < KBD_ROWS.length && c >= 0 && c < KBD_ROWS[r].length) {
         return KBD_ROWS[r][c];
       }
@@ -826,6 +828,12 @@ register({
       options: [
         { value: "qwerty3", label: "三字母行（Q=11）" },
         { value: "full4", label: "含数字行 R.C（Q=2.1）" },
+      ],
+    },
+    { key: "order", label: "坐标顺序", type: "select", control: "segmented", default: "rowCol",
+      options: [
+        { value: "rowCol", label: "行在前 (R,C)" },
+        { value: "colRow", label: "列在前 (C,R)" },
       ],
     },
   ],

@@ -95,8 +95,10 @@ function ecMul(cv, k, pt) {
 }
 
 function onCurve(cv, pt) {
-  if (!pt) return true;
+  if (!Array.isArray(pt) || pt.length < 2) return false;
   const [x, y] = pt;
+  if (typeof x !== "bigint" || typeof y !== "bigint") return false;
+  if (x < 0n || x >= cv.p || y < 0n || y >= cv.p) return false;
   return modP(cv, y * y) === modP(cv, x * x * x + cv.a * x + cv.b);
 }
 
@@ -120,6 +122,15 @@ function gostSignRaw(cv, d, e, k) {
 
 /** 验签核心（Algorithm II）。返回 { ok, v, z1, z2, C, R }。 */
 function gostVerifyRaw(cv, Q, e, r, s) {
+  if (!Array.isArray(Q) || Q.length < 2 || typeof Q[0] !== "bigint" || typeof Q[1] !== "bigint") {
+    return { ok: false, reason: "公钥 Q 不能为无穷远点或无效坐标" };
+  }
+  if (Q[0] < 0n || Q[0] >= cv.p || Q[1] < 0n || Q[1] >= cv.p) {
+    return { ok: false, reason: "公钥 Q 坐标超出域范围 [0, p-1]" };
+  }
+  if (!onCurve(cv, Q)) {
+    return { ok: false, reason: "公钥 Q 不在曲线上" };
+  }
   if (r <= 0n || r >= cv.q || s <= 0n || s >= cv.q) {
     return { ok: false, reason: "0 < r,s < q 范围检查失败" };
   }
@@ -127,7 +138,10 @@ function gostVerifyRaw(cv, Q, e, r, s) {
   const z1 = s * v % cv.q;
   const z2 = (cv.q - r * v % cv.q) % cv.q;
   const C = ecAdd(cv, ecMul(cv, z1, [cv.x, cv.y]), ecMul(cv, z2, Q));
-  const R = C ? C[0] % cv.q : 0n;
+  if (!C) {
+    return { ok: false, reason: "C = z1·P + z2·Q 为无穷远点", v, z1, z2, C: null, R: 0n };
+  }
+  const R = C[0] % cv.q;
   return { ok: R === r, v, z1, z2, C, R };
 }
 
@@ -145,16 +159,22 @@ function hexToBytes(hex) {
   return out;
 }
 function bytesToHex(b) { return Array.from(b).map((x) => x.toString(16).padStart(2, "0")).join(""); }
+const RANDOM_BELOW_MAX_ATTEMPTS = 256;
 function randomBelow(q) {
-  const bytes = Math.ceil(q.toString(2).length / 8);
+  if (q <= 1n) throw new Error("模阶 q 须大于 1");
+  const bits = q.toString(2).length;
+  const bytes = (bits + 7) >> 3;
+  const topBits = bits & 7;
+  const topMask = topBits === 0 ? 0xff : ((1 << topBits) - 1);
   const buf = new Uint8Array(bytes);
-  let v;
-  do {
-    buf.set(randBytes(buf.length));
-    v = 0n;
+  for (let attempt = 0; attempt < RANDOM_BELOW_MAX_ATTEMPTS; attempt++) {
+    buf.set(randBytes(bytes));
+    buf[0] &= topMask;
+    let v = 0n;
     for (const b of buf) v = (v << 8n) | BigInt(b);
-  } while (v >= q || v < 1n);
-  return v;
+    if (v >= 1n && v < q) return v;
+  }
+  throw new Error(`随机数拒绝采样超过最大重试上限（${RANDOM_BELOW_MAX_ATTEMPTS} 次）：请检查随机源配置或更换种子`);
 }
 
 function getSet(key) {
@@ -293,8 +313,16 @@ register({
     const cv = getSet(p && p.set);
     const raw = rawBytesOf(p);
     const msg = raw != null ? raw : msgToBytes(text, "text");
-    const qx = BigInt("0x" + (String(p && p.pubx || "").replace(/^0x/i, "") || "0"));
-    const qy = BigInt("0x" + (String(p && p.puby || "").replace(/^0x/i, "") || "0"));
+    const parsePubCoord = (rawVal, label) => {
+      const h = String(rawVal == null ? "" : rawVal).trim().replace(/^0x/i, "").replace(/[\s:]/g, "");
+      if (!h) throw new Error(`缺少${label}`);
+      if (!/^[0-9a-fA-F]+$/.test(h)) throw new Error(`${label} 含非法十六进制字符`);
+      const val = BigInt("0x" + h);
+      if (val < 0n || val >= cv.p) throw new Error(`${label} 超出域范围 [0, p-1]`);
+      return val;
+    };
+    const qx = parsePubCoord(p && p.pubx, "公钥 Q.x");
+    const qy = parsePubCoord(p && p.puby, "公钥 Q.y");
     const Q = [qx, qy];
     if (!onCurve(cv, Q)) throw new Error("公钥 Q 不在曲线上");
     const sigBytes = hexToBytes((p && p.sig) || "");

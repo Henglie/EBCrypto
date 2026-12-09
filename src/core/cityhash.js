@@ -314,7 +314,7 @@ register({
   id: "cityhash",
   metadataVersion: 1,
   actionKind: "hash",
-  actionVerbs: {"encode":"hash","decode":"hash"},
+  actionVerbs: {"run":"hash"},
   tags: ["domain:mathematics","purpose:integrity","data:bytes"],
   cat: "hash",
   name: "CityHash 非加密哈希",
@@ -326,8 +326,7 @@ register({
     },
   ],
   acceptsBytes: true,
-  encode: (text, p) => cityhashRun(text, p),
-  decode: (text, p) => cityhashRun(text, p),
+  run: (text, p) => cityhashRun(text, p),
 });
 
 export { cityHash64, cityHash32, hashLen16, hashLen0to16, hashLen17to32, hashLen33to64 };

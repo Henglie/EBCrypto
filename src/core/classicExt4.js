@@ -28,6 +28,7 @@
 import { register } from "./registry.js";
 import { morseDecode, MORSE_REV } from "./fancy.js";
 import { columnarEncode, columnarDecode } from "./classic.js";
+import { namedTextFields, namedOperand } from "./namedTextFields.js";
 
 /* ---------- 公共：种子化 PRNG（mulberry32 + FNV-1a 字符串哈希） ---------- */
 function fnv1a(str) {
@@ -400,7 +401,9 @@ function bookIndex(ref, policy) {
 }
 
 function bookEncode(text, p) {
-  const ref = String((p && p.refText) || "");
+  const operands = namedTextFields(text, p || {}, ["text", "refText"]);
+  const body = operands ? operands.text : text;
+  const ref = String(operands ? operands.refText : ((p && p.refText) || ""));
   if (!ref.trim()) throw new Error("书卷密码：共享文本为空——书卷密码必须先给一本「书」。");
   const mode = (p && p.mode) || "word";
   const policy = (p && p.matchPolicy) || "loose";
@@ -416,7 +419,7 @@ function bookEncode(text, p) {
   let cursor = -1;
   const nums = [];
   const missing = [];
-  for (const tok of String(text ?? "").split(/\s+/).filter(Boolean)) {
+  for (const tok of String(body ?? "").split(/\s+/).filter(Boolean)) {
     const nt = normWord(tok, policy);
     if (!nt) { nums.push("?"); continue; }
     const positions = posByNorm.get(nt);
@@ -453,12 +456,14 @@ function bookEncode(text, p) {
 }
 
 function bookDecode(text, p) {
-  const ref = String((p && p.refText) || "");
+  const operands = namedTextFields(text, p || {}, ["text", "refText"]);
+  const body = operands ? operands.text : text;
+  const ref = String(operands ? operands.refText : ((p && p.refText) || ""));
   if (!ref.trim()) throw new Error("书卷密码：共享文本为空——书卷密码必须先给一本「书」。");
   const mode = (p && p.mode) || "word";
   const policy = (p && p.matchPolicy) || "loose";
   const { words } = bookIndex(ref, policy);
-  const t = String(text ?? "").trim();
+  const t = String(body ?? "").trim();
   if (!t) return "";
   const out = [];
   if (mode === "word") {
@@ -490,8 +495,17 @@ register({
   actionVerbs: {"encode":"encrypt","decode":"decrypt"},
   tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "书卷密码",
   desc: "Beale 式编号指向共享文本：word=全序第 N 词；line-word=第 l 行第 w 词；first/next 两种取位，宽松/严格两种匹配",
+  fieldsMode: "slots",
+  fields: [
+    namedOperand("text", "明文 / 编号密文（Text / Codes）", { placeholder: "加密填明文词句；解密填编号（如 1.3.5 或 1.2 2.4）", rows: 4 }),
+    namedOperand("refText", "共享文本（那本「书」）", { mirrorParam: "refText", placeholder: "粘贴作为密钥本的共享文章或书段", rows: 6 }),
+  ],
+  inputToFields: (text, params = {}) => ({
+    text: String(text ?? ""),
+    refText: params && params.refText != null ? String(params.refText) : "",
+  }),
   params: [
-    { key: "refText", label: "共享文本（那本「书」）", type: "textarea", default: "" },
+    { key: "refText", uiHidden: true, label: "共享文本（那本「书」）", type: "textarea", default: "" },
     { key: "mode", label: "编号制", type: "select", default: "word",
       options: [
         { value: "word", label: "word：全序第 N 词（1 起）" },

@@ -302,6 +302,7 @@ function keyboardSurroundEncode(text, p) {
 const QWERTY_LAYOUT = "QWERTYUIOPASDFGHJKLZXCVBNMqwertyuiopasdfghjklzxcvbnm";
 const QWERTZ_LAYOUT = "QWERTZUIOPASDFGHJKLYXCVBNMqwertzuiopasdfghjklyxcvbnm";
 const AZERTY_LAYOUT = "AZERTYUIOPQSDFGHJKLWXCVBNMazertyuiopqsdfghjklwxcvbnm";
+const MNB_LAYOUT = "MNBVCXZLKJHGFDSAPOIUYTREWQmnbvcxzlkjhgfdsapoiuytrewq";
 const ABC_LAYOUT = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 function qweAbcRun(text) {
   const txt = text.trim();
@@ -319,13 +320,14 @@ function qweAbcRun(text) {
     convert(QWERTY_LAYOUT, "qwerty"),
     convert(QWERTZ_LAYOUT, "qwertz"),
     convert(AZERTY_LAYOUT, "azerty"),
+    convert(MNB_LAYOUT, "mnb"),
   ].join("\n");
 }
 
 // 编码方向：ABC 标准字母表 → 按参数选定的键盘布局；非表字符原样保留
 function qweAbcEncode(text, p) {
   const layout = p && p.layout ? p.layout : "qwerty";
-  const table = { qwerty: QWERTY_LAYOUT, qwertz: QWERTZ_LAYOUT, azerty: AZERTY_LAYOUT }[layout];
+  const table = { qwerty: QWERTY_LAYOUT, qwertz: QWERTZ_LAYOUT, azerty: AZERTY_LAYOUT, mnb: MNB_LAYOUT }[layout];
   if (!table) throw new Error("qweAbc 未知布局: " + layout);
   let out = "";
   for (const c of text) {
@@ -410,6 +412,7 @@ register({
         { value: "qwerty", label: "QWERTY" },
         { value: "qwertz", label: "QWERTZ" },
         { value: "azerty", label: "AZERTY" },
+        { value: "mnb", label: "MNB 逆序" },
       ],
     },
   ],

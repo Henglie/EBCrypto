@@ -269,7 +269,7 @@ BrainFuck、Whitespace、Malbolge 识别、Deadfish、Befunge-93 执行、Emojic
 ### 古典密码
 
 栅栏密码、凯撒密码、Scytale 密码棒、维吉尼亚、Gronsfeld、Beaufort、AutoKey 自动密钥、Porta、Playfair、Nihilist 虚无党、列移位、Hill 希尔、仿射、Bifid 双分、Trifid 三分、Polybius 方阵、ADFGX、ADFGVX、FourSquare 四方、格雷码 GrayCode、Trithemius 渐进移位、杰斐逊轮盘、AMSCO 密码、Ragbaby 密码、Trilitère 三元密码、Skip 跳读密码、VIC 密码、Phillips 密码、Bellaso 密码、Slidefair 密码、Collon 密码、跳舞小人 Dancing Men、黄道十二宫 Z408、三方密码 Three-square、Monome-Binome 单子双子、元音密码、列置换密码、行置换密码、一次一密 OTP、关键字密码、
-简单替换、滚动密钥、同音替换、双重列移位、Pollux 密码、Morbit 密码、书卷密码、转动格栅、卡丹格 Cardan、Bazeries 密码、Fenham 密码、Pizzini 密码、Kamasutra 爱经密码、Enigma 恩尼格玛机、M-209 转轮密码机、Typex 英国转轮密码机、SIGABA / ECM Mark II 密码机、Lorenz SZ40/42 密码附件、Colossus 计数破译机、Rot 任意位移、GoldBug 金甲虫密码、曲路密码、凯撒箱换位 Caesar Box、曲路密码 Curve Cipher、Chaocipher、跨界棋盘、Nihilist 密码、Solitaire 扑克流密码、LS47 字母牌密码、Alberti 圆盘、Gematria 数值、Four-square 四方（keyword）、Two-square 双方、变体 Beaufort、Redefence 栅栏、Enigma（CyberChef 对齐）。
+简单替换、滚动密钥、同音替换、双重列移位、Pollux 密码、Morbit 密码、书卷密码、转动格栅、卡丹格 Cardan、Bazeries 密码、Fenham 密码、Pizzini 密码、Kamasutra 爱经密码、Enigma 恩尼格玛机、M-209 转轮密码机、Typex 英国转轮密码机、SIGABA / ECM Mark II 密码机、Lorenz SZ40/42 密码附件、Colossus 计数破译机、Rot 任意位移、GoldBug 金甲虫密码、曲路密码、凯撒箱换位 Caesar Box、曲路密码 Curve Cipher、Chaocipher、跨界棋盘、Nihilist 密码、Solitaire 扑克流密码、LS47 字母牌密码、Alberti 圆盘、Gematria 数值、Four-square 四方（keyword）、Two-square 双方、变体 Beaufort、Redefence 栅栏、Enigma（多转子高级版）。
 
 ### 现代密码·分组
 
@@ -375,7 +375,7 @@ X25519 共享密钥（双方私钥）、彩虹表查询（本地演示小表）�
 
 - 开发指南：[`src/plugin/README.md`](./src/plugin/README.md)
 - 参考插件（活样板，照抄改名即起步）：[`src/plugin/examples/hello-cipher/index.js`](./src/plugin/examples/hello-cipher/index.js)
-- 官方扩展包（随发行包分发、**默认不启用**）：[`addons/dcode-extras-2026-10/`](./addons/dcode-extras-2026-10/)。在扩展面板「官方扩展」区直接点击启用（自动读取 official.json，同源 addons/ 目录发现兜底）；不进主 op 计数、不进预缓存，首次在线加载后离线可用。当前 Beta 数百 op（2026-11 批次），988 个 dCode 工具已逐条入账。
+- 官方扩展包（随发行包分发、**默认不启用**）：[`addons/dcode-extras-2026-10/`](./addons/dcode-extras-2026-10/)。在扩展面板「官方扩展」区直接点击启用（自动读取 official.json，同源 addons/ 目录发现兜底）；不进主 op 计数、不进预缓存，首次在线加载后离线可用。当前 Beta 数百 op（2026-12 批次，493 op），988 个 dCode 工具已逐条入账。
 
 ### 给外部 AI 用（MCP / Skills）
 
@@ -417,6 +417,7 @@ AI 的联网出口只有可选的 `aiClient`，且必须用户自备 endpoint + 
 - Jason：提出增加国密攻击工具。
 - [星记 (starnotes-xj)](https://github.com/starnotes-xj)：反馈哈希长度扩展的长度参数问题并提交修正建议（[#9](https://github.com/Henglie/EBCrypto/pull/9)）。
 - [kevinfaustino80-oss](https://github.com/kevinfaustino80-oss)：提出增加哈基密文及 LC4、Fialka、KL-7 等手工与机械密码建议（[#10](https://github.com/Henglie/EBCrypto/issues/10)、[#11](https://github.com/Henglie/EBCrypto/issues/11)）。
+- [easonn1](https://github.com/easonn1)：反馈 BMP 宽高修复尾部填充与多候选反推问题并提出详尽改进方案（[#13](https://github.com/Henglie/EBCrypto/issues/13)）。
 
 ## Community
 

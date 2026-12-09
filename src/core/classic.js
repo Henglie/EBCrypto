@@ -20,8 +20,19 @@ const stripSpace = (s) => s.replace(/\s+/g, "");
 const onlyLetters = (s) => s.replace(/[^a-zA-Z]/g, "");
 
 // ============ Polybius 键控方阵（classicalGrid.js polyEncrypt/polyDecrypt） ============
+function validatePolyTable(table, encMap) {
+  const t = stripSpace(String(table == null ? "" : table)).toUpperCase();
+  const expected = encMap.length * encMap.length;
+  if (t.length !== expected) {
+    throw new Error(`Polybius 码表长度须为 ${expected} 字符（当前 ${t.length} 字符）`);
+  }
+  if (new Set(t).size !== expected) {
+    throw new Error("Polybius 码表不能包含重复字符");
+  }
+  return t;
+}
 function polyEncrypt(text, table = AZ_NO_J, encMap = "12345", rep) {
-  const t = stripSpace(table).toUpperCase();
+  const t = validatePolyTable(table, encMap);
   const map = {};
   for (let i = 0; i < t.length; i++) {
     map[t[i]] = encMap[Math.floor(i / encMap.length)] + encMap[i % encMap.length];
@@ -31,7 +42,7 @@ function polyEncrypt(text, table = AZ_NO_J, encMap = "12345", rep) {
   return [...s].map((c) => map[c] ?? c).join("");
 }
 function polyDecrypt(text, table = AZ_NO_J, encMap = "12345") {
-  const t = stripSpace(table).toUpperCase();
+  const t = validatePolyTable(table, encMap);
   const map = {};
   for (let i = 0; i < t.length; i++) {
     map[encMap[Math.floor(i / encMap.length)] + encMap[i % encMap.length]] = t[i];
@@ -43,13 +54,16 @@ function polyDecrypt(text, table = AZ_NO_J, encMap = "12345") {
       else tmp = c;
     } else sb += c;
   }
+  if (tmp.length === 1) {
+    throw new Error(`Polybius 坐标串长度为奇数（末尾多余孤立坐标 ${JSON.stringify(tmp)}）`);
+  }
   return sb;
 }
 
 // ============ 维吉尼亚（ciphers.js） ============
 function vigenereEncode(text, key = "key") {
-  const k = (key || "").toLowerCase().replace(/[^a-z]/g, "");
-  if (!k) return text;
+  const k = String(key == null ? "" : key).toLowerCase().replace(/[^a-z]/g, "");
+  if (!k) throw new Error("维吉尼亚密钥不能为空且须至少包含 1 个英文字母 (A-Z)");
   let ki = 0;
   return text.replace(/[a-z]/gi, (c) => {
     const base = c <= "Z" ? 65 : 97;
@@ -59,9 +73,8 @@ function vigenereEncode(text, key = "key") {
   });
 }
 function vigenereDecode(text, key = "key") {
-  if (!key) return text;
-  const k = key.toLowerCase().replace(/[^a-z]/g, "");
-  if (!k) return text;
+  const k = String(key == null ? "" : key).toLowerCase().replace(/[^a-z]/g, "");
+  if (!k) throw new Error("维吉尼亚密钥不能为空且须至少包含 1 个英文字母 (A-Z)");
   let ki = 0;
   return text.replace(/[a-z]/gi, (c) => {
     const base = c <= "Z" ? 65 : 97;
@@ -166,10 +179,14 @@ function porta(text, key = "FORTIFICATION") {
   return out;
 }
 
-// ============ Playfair（classicalGrid.js） ============
+// ============ Playfair（classicalGrid.js，5×5 I/J 合并规范） ============
 function playfairAlphabet(keyword) {
   const alpha = [...AZ_NO_J];
-  const key = [...new Set(keyword.replace(/ /g, "").toUpperCase())];
+  const cleanKey = String(keyword == null ? "" : keyword)
+    .toUpperCase()
+    .replace(/[^A-Z]/g, "")
+    .replace(/J/g, "I");
+  const key = [...new Set(cleanKey)];
   for (const c of key) { const i = alpha.indexOf(c); if (i !== -1) alpha.splice(i, 1); }
   return key.concat(alpha);
 }
@@ -178,21 +195,38 @@ const pfCase = (resultChar, srcChar) =>
 const pfPoint = (i) => [Math.floor(i / 5), i % 5];
 function playfairEncode(text, keyword = "") {
   const alpha = playfairAlphabet(keyword);
-  let s = text
-    .replace(/[^A-Za-z]/g, "").replace(/J/g, "I").replace(/j/g, "i")
-    .replace(/(\w)\1/g, "$1X$1");
-  if (s.length % 2 !== 0) s += "X";
+  const clean = String(text == null ? "" : text)
+    .replace(/[^A-Za-z]/g, "")
+    .replace(/J/g, "I")
+    .replace(/j/g, "i");
+  // 按双字母组步进拆重（仅当同一双字母组内两字母相同时插入填充，避免跨组误插）
+  const pairs = [];
+  let idx = 0;
+  while (idx < clean.length) {
+    const a = clean[idx];
+    if (idx + 1 >= clean.length) {
+      const pad = a.toUpperCase() === "X" ? "Q" : "X";
+      pairs.push([a, /[a-z]/.test(a) ? pad.toLowerCase() : pad]);
+      idx += 1;
+    } else if (a.toUpperCase() === clean[idx + 1].toUpperCase()) {
+      const pad = a.toUpperCase() === "X" ? "Q" : "X";
+      pairs.push([a, /[a-z]/.test(a) ? pad.toLowerCase() : pad]);
+      idx += 1;
+    } else {
+      pairs.push([a, clean[idx + 1]]);
+      idx += 2;
+    }
+  }
   let out = "";
-  for (let i = 0; i < s.length; i += 2) {
-    const c1 = s[i], c2 = s[i + 1];
+  for (const [c1, c2] of pairs) {
     const [r1, col1] = pfPoint(alpha.indexOf(c1.toUpperCase()));
     const [r2, col2] = pfPoint(alpha.indexOf(c2.toUpperCase()));
     if (r1 === r2) {
-      out += pfCase(alpha[5 * r2 + (col1 + 1) % 5], c2);
-      out += pfCase(alpha[5 * r1 + (col2 + 1) % 5], c1);
+      out += pfCase(alpha[5 * r1 + (col1 + 1) % 5], c1);
+      out += pfCase(alpha[5 * r2 + (col2 + 1) % 5], c2);
     } else if (col1 === col2) {
-      out += pfCase(alpha[5 * ((r1 + 1) % 5) + col2], c1);
-      out += pfCase(alpha[5 * ((r2 + 1) % 5) + col1], c2);
+      out += pfCase(alpha[5 * ((r1 + 1) % 5) + col1], c1);
+      out += pfCase(alpha[5 * ((r2 + 1) % 5) + col2], c2);
     } else {
       out += pfCase(alpha[5 * r1 + col2], c1);
       out += pfCase(alpha[5 * r2 + col1], c2);
@@ -202,7 +236,10 @@ function playfairEncode(text, keyword = "") {
 }
 function playfairDecode(text, keyword = "") {
   const alpha = playfairAlphabet(keyword);
-  const s = text.replace(/[^A-Za-z]/g, "").replace(/J/g, "I").replace(/j/g, "i");
+  const s = String(text == null ? "" : text)
+    .replace(/[^A-Za-z]/g, "")
+    .replace(/J/g, "I")
+    .replace(/j/g, "i");
   let out = "";
   for (let i = 0; i < s.length; i += 2) {
     const c1 = s[i], c2 = s[i + 1];
@@ -210,11 +247,11 @@ function playfairDecode(text, keyword = "") {
     const [r1, col1] = pfPoint(alpha.indexOf(c1.toUpperCase()));
     const [r2, col2] = pfPoint(alpha.indexOf(c2.toUpperCase()));
     if (r1 === r2) {
-      out += pfCase(alpha[5 * r2 + (col1 + 4) % 5], c2);
-      out += pfCase(alpha[5 * r1 + (col2 + 4) % 5], c1);
+      out += pfCase(alpha[5 * r1 + (col1 + 4) % 5], c1);
+      out += pfCase(alpha[5 * r2 + (col2 + 4) % 5], c2);
     } else if (col1 === col2) {
-      out += pfCase(alpha[5 * ((r1 + 4) % 5) + col2], c1);
-      out += pfCase(alpha[5 * ((r2 + 4) % 5) + col1], c2);
+      out += pfCase(alpha[5 * ((r1 + 4) % 5) + col1], c1);
+      out += pfCase(alpha[5 * ((r2 + 4) % 5) + col2], c2);
     } else {
       out += pfCase(alpha[5 * r1 + col2], c1);
       out += pfCase(alpha[5 * r2 + col1], c2);
@@ -223,59 +260,123 @@ function playfairDecode(text, keyword = "") {
   return out.replace(/(\w)X\1/g, "$1$1");
 }
 
-// ============ Hill 希尔密码（classicalExtra.js） ============
+// ============ Hill 希尔密码（O(n^3) 模高斯-约当求逆，支持任意整数模数 m≥2） ============
+const HILL_MAX_DIM = 32;
+
 function modInv(a, m) {
-  a = ((a % m) + m) % m;
-  for (let x = 1; x < m; x++) if ((a * x) % m === 1) return x;
-  return -1;
+  const inv = egcdInv(a, m);
+  return inv === null ? -1 : inv;
 }
-function minor(mat, r, c) {
-  const sub = [];
-  for (let i = 0; i < mat.length; i++) {
-    if (i === r) continue;
-    const row = [];
-    for (let j = 0; j < mat.length; j++) {
-      if (j === c) continue;
-      row.push(mat[i][j]);
-    }
-    sub.push(row);
+
+/* 扩展欧几里得模逆：存在返回 0..m-1，不存在返回 null（O(log m)，任意表长通用） */
+function egcdInv(a, m) {
+  let [old_r, r] = [((a % m) + m) % m, m];
+  let [old_s, s] = [1, 0];
+  while (r !== 0) {
+    const q = Math.floor(old_r / r);
+    [old_r, r] = [r, old_r - q * r];
+    [old_s, s] = [s, old_s - q * s];
   }
-  return determinant(sub);
+  if (old_r !== 1) return null;
+  return ((old_s % m) + m) % m;
 }
-function determinant(mat) {
-  const n = mat.length;
-  if (n === 1) return mat[0][0];
-  if (n === 2) return mat[0][0] * mat[1][1] - mat[0][1] * mat[1][0];
-  let det = 0;
-  for (let j = 0; j < n; j++) {
-    det += (j % 2 === 0 ? 1 : -1) * mat[0][j] * minor(mat, 0, j);
-  }
-  return det;
-}
+
+/**
+ * 模 m 矩阵求逆（O(n^3) 高斯-约当消元 + 合数模欧几里得列归约）。
+ * 适用于素数模与合数模（如 Z_26 或任意自定义字母表长度 m≥2）。
+ */
 function invertMatrixMod(mat, m) {
   const n = mat.length;
-  let det = ((determinant(mat) % m) + m) % m;
-  const detInv = modInv(det, m);
-  if (detInv < 0) throw new Error("Hill: 密钥矩阵在 mod " + m + " 下不可逆");
-  const inv = [];
+  if (!Number.isInteger(n) || n < 1 || n > HILL_MAX_DIM) {
+    throw new Error(`Hill: 矩阵维度须在 1..${HILL_MAX_DIM} 范围内（当前 ${n}）`);
+  }
+  if (!Number.isInteger(m) || m < 2) {
+    throw new Error(`Hill: 模数须为 ≥2 的整数（当前 ${m}）`);
+  }
+  const aug = new Array(n);
   for (let i = 0; i < n; i++) {
-    inv.push([]);
-    for (let j = 0; j < n; j++) {
-      const cof = ((i + j) % 2 === 0 ? 1 : -1) * minor(mat, j, i);
-      inv[i][j] = (((cof * detInv) % m) + m) % m;
+    if (!Array.isArray(mat[i]) || mat[i].length !== n) {
+      throw new Error("Hill: 密钥矩阵必须为方阵");
+    }
+    const row = new Array(2 * n).fill(0);
+    for (let j = 0; j < n; j++) row[j] = ((mat[i][j] % m) + m) % m;
+    row[n + i] = 1;
+    aug[i] = row;
+  }
+  for (let col = 0; col < n; col++) {
+    let pivot = -1;
+    let pivotInv = null;
+    for (let r = col; r < n; r++) {
+      const inv = egcdInv(aug[r][col], m);
+      if (inv !== null) { pivot = r; pivotInv = inv; break; }
+    }
+    if (pivot === -1) {
+      for (;;) {
+        let minVal = m;
+        let minRow = -1;
+        let nonZeroCount = 0;
+        for (let r = col; r < n; r++) {
+          const v = aug[r][col];
+          if (v !== 0) {
+            nonZeroCount++;
+            if (v < minVal) { minVal = v; minRow = r; }
+          }
+        }
+        if (nonZeroCount === 0) throw new Error("Hill: 密钥矩阵在 mod " + m + " 下不可逆");
+        if (nonZeroCount === 1) {
+          pivot = minRow;
+          pivotInv = egcdInv(aug[pivot][col], m);
+          if (pivotInv === null) throw new Error("Hill: 密钥矩阵在 mod " + m + " 下不可逆");
+          break;
+        }
+        const prow = aug[minRow];
+        for (let r = col; r < n; r++) {
+          if (r === minRow || aug[r][col] === 0) continue;
+          const q = Math.floor(aug[r][col] / minVal);
+          const rrow = aug[r];
+          for (let j = col; j < 2 * n; j++) {
+            rrow[j] = (((rrow[j] - q * prow[j]) % m) + m) % m;
+          }
+        }
+      }
+    }
+    if (pivot !== col) {
+      const tmp = aug[col]; aug[col] = aug[pivot]; aug[pivot] = tmp;
+    }
+    const prow = aug[col];
+    for (let j = col; j < 2 * n; j++) prow[j] = (prow[j] * pivotInv) % m;
+    for (let r = 0; r < n; r++) {
+      if (r === col) continue;
+      const factor = aug[r][col];
+      if (factor === 0) continue;
+      const rrow = aug[r];
+      for (let j = col; j < 2 * n; j++) {
+        rrow[j] = (((rrow[j] - factor * prow[j]) % m) + m) % m;
+      }
     }
   }
+  const inv = new Array(n);
+  for (let i = 0; i < n; i++) inv[i] = aug[i].slice(n);
   return inv;
 }
+
 function parseHillKey(key) {
+  const s = String(key == null ? "" : key).trim();
   let nums;
-  if (/\d/.test(key)) {
-    nums = key.split(/\D+/).filter(Boolean).map(Number);
+  if (/\d/.test(s)) {
+    const tokens = s.split(/[\s,;\[\](){}|]+/).filter(Boolean);
+    nums = tokens.map((tok) => {
+      if (!/^[+-]?\d+$/.test(tok)) throw new Error(`Hill: 非法数字矩阵项 ${JSON.stringify(tok)}`);
+      const v = Number(tok);
+      if (!Number.isSafeInteger(v)) throw new Error(`Hill: 矩阵项超出安全整数范围 ${tok}`);
+      return v;
+    });
   } else {
-    nums = key.toUpperCase().replace(/[^A-Z]/g, "").split("").map((c) => AZ.indexOf(c));
+    nums = s.toUpperCase().replace(/[^A-Z]/g, "").split("").map((c) => AZ.indexOf(c));
   }
   const n = Math.round(Math.sqrt(nums.length));
   if (n * n !== nums.length || n < 2) throw new Error("Hill: 密钥长度须为完全平方数（≥4）");
+  if (n > HILL_MAX_DIM) throw new Error(`Hill: 矩阵维度上限为 ${HILL_MAX_DIM}×${HILL_MAX_DIM}（当前 ${n}×${n}）`);
   const mat = [];
   for (let i = 0; i < n; i++) mat.push(nums.slice(i * n, i * n + n));
   return mat;
@@ -296,30 +397,16 @@ function hillApply(text, mat) {
   return out;
 }
 function hillEncode(text, key = "GYBNQKURP") {
-  return hillApply(text, parseHillKey(key));
+  const mat = parseHillKey(key);
+  // 编码前校验矩阵在 Z_26 可逆，拒绝奇异矩阵导致不可解密密文
+  invertMatrixMod(mat, 26);
+  return hillApply(text, mat);
 }
 function hillDecode(text, key = "GYBNQKURP") {
   return hillApply(text, invertMatrixMod(parseHillKey(key), 26));
 }
 
 // ============ Hill 自定义字母表（：模数=表长，密钥同表解析） ============
-// 默认 alphabet 为空时走上方原路径（行为零变化）；自定义表口径对齐
-// yunser hill-cipher 参照页：密钥字符也查表映射、表内字符（含空格/标点，
-// 大小写敏感精确匹配）参与运算、表外字符丢弃、det 与表长互素才可逆。
-
-/* 扩展欧几里得模逆：存在返回 0..m-1，不存在返回 null（O(log m)，任意表长通用） */
-function egcdInv(a, m) {
-  let [old_r, r] = [((a % m) + m) % m, m];
-  let [old_s, s] = [1, 0];
-  while (r !== 0) {
-    const q = Math.floor(old_r / r);
-    [old_r, r] = [r, old_r - q * r];
-    [old_s, s] = [s, old_s - q * s];
-  }
-  if (old_r !== 1) return null;
-  return ((old_s % m) + m) % m;
-}
-
 /* 自定义字母表解析：非空、码点级无重复 */
 function parseAlphabet(s) {
   const alpha = [...String(s)];
@@ -332,21 +419,9 @@ function parseAlphabet(s) {
   return alpha;
 }
 
-/* 自定义表矩阵求逆：det 与表长互素才可逆 */
+/* 自定义表矩阵求逆：复用 O(n^3) 模高斯-约当求逆 */
 function invertMatrixModCustom(mat, m) {
-  const n = mat.length;
-  const det = ((determinant(mat) % m) + m) % m;
-  const detInv = egcdInv(det, m);
-  if (detInv === null) throw new Error("Hill: 密钥矩阵在 mod " + m + " 下不可逆（行列式 " + det + " 与模数不互素）");
-  const inv = [];
-  for (let i = 0; i < n; i++) {
-    inv.push([]);
-    for (let j = 0; j < n; j++) {
-      const cof = ((i + j) % 2 === 0 ? 1 : -1) * minor(mat, j, i);
-      inv[i][j] = (((cof * detInv) % m) + m) % m;
-    }
-  }
-  return inv;
+  return invertMatrixMod(mat, m);
 }
 
 function hillCustomApply(text, mat, alpha, padMode) {
@@ -383,6 +458,7 @@ function parseHillKeyCustom(key, alpha) {
   });
   const n = Math.round(Math.sqrt(nums.length));
   if (n * n !== nums.length || n < 2) throw new Error("Hill: 密钥长度须为完全平方数（≥4）");
+  if (n > HILL_MAX_DIM) throw new Error(`Hill: 矩阵维度上限为 ${HILL_MAX_DIM}×${HILL_MAX_DIM}（当前 ${n}×${n}）`);
   const mat = [];
   for (let i = 0; i < n; i++) mat.push(nums.slice(i * n, i * n + n));
   return mat;
@@ -390,7 +466,9 @@ function parseHillKeyCustom(key, alpha) {
 
 function hillEncodeEx(text, key, opts) {
   const alpha = parseAlphabet(opts.alphabet);
-  return hillCustomApply(text, parseHillKeyCustom(key, alpha), alpha, opts.padMode);
+  const mat = parseHillKeyCustom(key, alpha);
+  invertMatrixModCustom(mat, alpha.length);
+  return hillCustomApply(text, mat, alpha, opts.padMode);
 }
 function hillDecodeEx(text, key, opts) {
   const alpha = parseAlphabet(opts.alphabet);
@@ -398,7 +476,15 @@ function hillDecodeEx(text, key, opts) {
 }
 
 // ============ 仿射（ciphers.js） ============
+function assertAffineParams(a, b) {
+  if (!Number.isSafeInteger(a)) throw new Error(`仿射: 参数 a 须为整数（当前 ${a}）`);
+  if (!Number.isSafeInteger(b)) throw new Error(`仿射: 参数 b 须为整数（当前 ${b}）`);
+  const aInv = modInv(a, 26);
+  if (aInv < 0) throw new Error("仿射: a 与 26 不互质");
+  return aInv;
+}
 function affineEncode(text, a = 5, b = 8) {
+  assertAffineParams(a, b);
   return text.replace(/[a-z]/gi, (c) => {
     const base = c <= "Z" ? 65 : 97;
     const x = c.charCodeAt(0) - base;
@@ -407,8 +493,7 @@ function affineEncode(text, a = 5, b = 8) {
   });
 }
 function affineDecode(text, a = 5, b = 8) {
-  const aInv = modInv(a, 26);
-  if (aInv < 0) throw new Error("仿射: a 与 26 不互质");
+  const aInv = assertAffineParams(a, b);
   return text.replace(/[a-z]/gi, (c) => {
     const base = c <= "Z" ? 65 : 97;
     const y = c.charCodeAt(0) - base;
@@ -553,7 +638,11 @@ const adfgvxDec = (text, table = TABLE_ADFGVX, keyword = "KEY") =>
 // ============ Nihilist（classicalGrid.js，键控 Polybius 字母表） ============
 function nihilistTable(keyword) {
   const alpha = [...AZ_NO_J];
-  const key = [...new Set(stripSpace(keyword).toUpperCase())];
+  const cleanKey = String(keyword == null ? "" : keyword)
+    .toUpperCase()
+    .replace(/[^A-Z]/g, "")
+    .replace(/J/g, "I");
+  const key = [...new Set(cleanKey)];
   for (const c of key) { const i = alpha.indexOf(c); if (i !== -1) alpha.splice(i, 1); }
   return key.concat(alpha).join("");
 }
@@ -592,7 +681,7 @@ function fourSquareDecode(text, key1, key2) {
 
 // ============ Polybius（classicalCiphers.js，5×5 J→I） ============
 function polybiusEncode(text, table = AZ_NO_J, encMap = "12345") {
-  const t = stripSpace(table).toUpperCase();
+  const t = validatePolyTable(table, encMap);
   let out = "";
   for (const ch of text.toUpperCase()) {
     let c = ch;
@@ -747,7 +836,30 @@ function regKey(id, name, desc, encode, decode, keyDefault, keyLabel) {
   });
 }
 
-regKey("vigenere", "维吉尼亚", "字母密钥加减移位", vigenereEncode, vigenereDecode, "key", "字母密钥");
+function parseAffineIntParam(p, key, defVal) {
+  if (!p || p[key] === undefined || p[key] === null) return defVal;
+  const raw = p[key];
+  if (typeof raw === "boolean" || raw === "") throw new Error(`仿射: 参数 ${key} 须为整数`);
+  if (typeof raw === "string") {
+    const s = raw.trim();
+    if (!/^[+-]?\d+$/.test(s)) throw new Error(`仿射: 参数 ${key} 须为整数（当前 ${JSON.stringify(raw)}）`);
+    return Number(s);
+  }
+  const n = Number(raw);
+  if (!Number.isSafeInteger(n)) throw new Error(`仿射: 参数 ${key} 须为整数（当前 ${JSON.stringify(raw)}）`);
+  return n;
+}
+
+register({
+  id: "vigenere", cat: "classic", name: "维吉尼亚", desc: "字母密钥加减移位",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: { encode: "encrypt", decode: "decrypt" },
+  tags: ["domain:cryptography", "purpose:confidentiality"],
+  params: [{ key: "key", label: "字母密钥", type: "text", default: "key" }],
+  encode: (t, p) => vigenereEncode(t, p && p.key !== undefined ? p.key : "key"),
+  decode: (t, p) => vigenereDecode(t, p && p.key !== undefined ? p.key : "key"),
+});
 regKey("gronsfeld", "Gronsfeld", "数字密钥维吉尼亚", gronsfeldEncode, gronsfeldDecode, "123456", "数字密钥");
 regKey("beaufort", "Beaufort", "自反（编解码同形）", beaufort, beaufort, "FORTIFICATION", "密钥");
 regKey("autokey", "AutoKey 自动密钥", "密钥流=keyword+明文", autoKeyEncode, autoKeyDecode, "KEY", "keyword");
@@ -771,16 +883,16 @@ register({
     ] },
   ],
   encode: (t, p) => {
-    const key = (p && p.key) || "GYBNQKURP";
+    const key = p && p.key !== undefined && p.key !== null ? p.key : "GYBNQKURP";
     /* 不 trim：空格可能是字母表成员 */
     const alphabet = p && typeof p.alphabet === "string" ? p.alphabet : "";
-    if (!alphabet) return hillEncode(t, key); /* 默认路径：行为零变化 */
+    if (!alphabet) return hillEncode(t, key);
     return hillEncodeEx(t, key, { alphabet, padMode: p && p.padding === "repeat" ? "repeat" : "x" });
   },
   decode: (t, p) => {
-    const key = (p && p.key) || "GYBNQKURP";
+    const key = p && p.key !== undefined && p.key !== null ? p.key : "GYBNQKURP";
     const alphabet = p && typeof p.alphabet === "string" ? p.alphabet : "";
-    if (!alphabet) return hillDecode(t, key); /* 默认路径：行为零变化 */
+    if (!alphabet) return hillDecode(t, key);
     return hillDecodeEx(t, key, { alphabet, padMode: p && p.padding === "repeat" ? "repeat" : "x" });
   },
 });
@@ -795,8 +907,8 @@ register({
     { key: "a", label: "a", type: "number", default: 5 },
     { key: "b", label: "b", type: "number", default: 8 },
   ],
-  encode: (t, p) => affineEncode(t, Number((p && p.a) || 5), Number((p && p.b) ?? 8)),
-  decode: (t, p) => affineDecode(t, Number((p && p.a) || 5), Number((p && p.b) ?? 8)),
+  encode: (t, p) => affineEncode(t, parseAffineIntParam(p, "a", 5), parseAffineIntParam(p, "b", 8)),
+  decode: (t, p) => affineDecode(t, parseAffineIntParam(p, "a", 5), parseAffineIntParam(p, "b", 8)),
 });
 
 register({
@@ -832,8 +944,8 @@ register({
   metadataVersion: 1, actionKind: 'cipher', actionVerbs: { encode: 'encrypt', decode: 'decrypt' },
   tags: ['domain:cryptography', 'purpose:confidentiality'],
   params: [{ key: "table", label: "25 字母表", type: "text", default: AZ_NO_J }],
-  encode: (t, p) => polybiusEncode(t, (p && p.table) || AZ_NO_J),
-  decode: (t, p) => polybiusDecode(t, (p && p.table) || AZ_NO_J),
+  encode: (t, p) => polybiusEncode(t, p && p.table !== undefined && p.table !== null ? p.table : AZ_NO_J),
+  decode: (t, p) => polybiusDecode(t, p && p.table !== undefined && p.table !== null ? p.table : AZ_NO_J),
 });
 
 register({

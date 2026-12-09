@@ -27,6 +27,7 @@
  */
 import { register } from "./registry.js";
 import { bytesToHex, bytesToB64, b64ToBytes } from "./bytesIo.js";
+import { namedTextFields, namedOperand } from "./namedTextFields.js";
 
 const TE = new TextEncoder();
 const TD = new TextDecoder("utf-8");
@@ -410,6 +411,11 @@ function protobufEncode(obj, schemaText) {
 }
 
 function protobufEncodeRun(text, p = {}) {
+  const operands = namedTextFields(text, p, ["json", "schema"]);
+  if (operands) {
+    const bytes = protobufEncode(parseJsonInput(operands.json), operands.schema);
+    return outBytes(bytes, p);
+  }
   const bytes = protobufEncode(parseJsonInput(inputText(p, text)), p.schema || "");
   return outBytes(bytes, p);
 }
@@ -480,8 +486,17 @@ register({
   cat: "data", name: "Protobuf 编码",
   acceptsBytes: true,
   desc: "JSON + 简化 .proto schema → Protobuf wire（标量字段 + repeated；wire 0/1/2/5；不做 map/oneof/嵌套）",
+  fieldsMode: "slots",
+  fields: [
+    namedOperand("json", "JSON 数据 / JSON payload", { placeholder: '{"a": 42, "b": "hello"}', rows: 5 }),
+    namedOperand("schema", "Protobuf Schema（.proto 文本）", { mirrorParam: "schema", placeholder: "message Foo {\n  int32 a = 1;\n  string b = 2;\n}", rows: 6 }),
+  ],
+  inputToFields: (text, params = {}) => ({
+    json: String(text ?? ""),
+    schema: params && params.schema != null ? String(params.schema) : "",
+  }),
   params: [
-    { key: "schema", label: "schema（.proto 文本）", type: "textarea", rows: 6, default: "", placeholder: "message Foo {\\n  int32 a = 1;\\n  string b = 2;\\n}" },
+    { key: "schema", uiHidden: true, label: "schema（.proto 文本）", type: "textarea", rows: 6, default: "", placeholder: "message Foo {\\n  int32 a = 1;\\n  string b = 2;\\n}" },
     OUT_ENC_PARAM,
   ],
   run: protobufEncodeRun,

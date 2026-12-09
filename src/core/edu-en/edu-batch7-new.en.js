@@ -211,6 +211,40 @@ export default {
       "image to bitstream", "bitmap to bits", "dot matrix decode"],
   },
 
+  dataImage: {
+    what: "Numeric Data ↔ Image bidirectional converter: encode renders RGB(A) rows, `(x,y)` coordinates, scalar grids, or compact `0/1` bitstreams into lossless PNGs; decode samples PNG images back into per-pixel numeric rows using matching channel order, scan order, and scale.",
+    principle:
+      "CTF misc tasks frequently convert pixel arrays or plot coordinates into plain numeric text, or ask you to recover raw pixel numbers from an image:\n\n" +
+      "- **Encode (Data → PNG)**: detects data shape (`channels`, `points`, `grid`, `bits`), documents its reasoning in the report, infers image width from row-boundary continuity when omitted, and emits a lossless PNG artifact.\n" +
+      "- **Decode (Image → Data)**: samples the exact matching grid starting at offset $\\lfloor s/2 \\rfloor$ with step $s = \\text{scale}$ in row-major or column-major order; grayscale uses luminance $Y = \\mathrm{round}(0.299R + 0.587G + 0.114B)$.",
+    formulas: [
+      {
+        tex: "Y = \\mathrm{round}(0.299 R + 0.587 G + 0.114 B), \\qquad p_k = \\left\\lfloor \\frac{s}{2} \\right\\rfloor + k \\cdot s",
+        caption: "Grayscale luminance formula and center-sampling grid for scale factor s",
+      },
+    ],
+    usage:
+      "Switch direction in this single entry:\n" +
+      "- **Encode (Data → PNG)**: paste numeric rows or bitstreams and configure `kind`, `width`, `channels`, `scan`, `order`, `scale`, `invertY`, `connect`, and `normalize`;\n" +
+      "- **Decode (Image → Data)**: drop an image (or paste Base64/dataURL) and set `decodeChannels`, `order`, `scan`, `scale`, and `format`;\n" +
+      "- Legacy links `#/op/dataToImage` and `#/op/imageToData` remain 100% compatible via aliases.",
+    examples: [
+      { in: "255,0,0\n0,255,0\n0,0,255\n255,255,0", param: "dir=encode, kind=channels, width=2, scale=1", out: "2 × 2", desc: "Encode 4 RGB rows into a 2×2 lossless PNG", run: { dir: "encode", params: { kind: "channels", width: 2, scan: "row", channels: 3, order: "rgb", scale: 1, invertY: false, connect: false, normalize: false }, match: "contains" } },
+      { in: "0101\n1010", param: "dir=encode, kind=bits, width=4, scale=1", out: "bits", desc: "Encode a 0/1 bitstream into a monochrome PNG", run: { dir: "encode", params: { kind: "bits", width: 4, scan: "row", channels: 1, order: "rgb", scale: 1, invertY: false, connect: false, normalize: false }, match: "contains" } },
+      { in: "(2×1 PNG with red and green pixels)", param: "dir=decode, decodeChannels=3, order=rgb, scan=row, scale=1", out: "255,0,0\n0,255,0", desc: "Decode row-major pixels back into RGB numeric lines" },
+    ],
+    tips: [
+      "For lossless round-trips, disable scalar normalization (`normalize=false`), keep PNG lossless, and match `scan`, `order`, and `scale` across encode and decode.",
+      "If auto-inferred width reports low confidence, pass `width` explicitly using a divisor of total pixel count.",
+      "Enable `invertY` when plotting mathematical `(x,y)` coordinates whose y-axis points upward.",
+    ],
+    aka: [
+      "Numeric Data ↔ Image", "Data to Image", "Image to Data", "dataToImage", "imageToData",
+      "dataImage", "RGB list to PNG", "PNG to RGB", "pixel list renderer", "coordinate plot",
+      "gnuplot points", "image pixel extractor", "数值数据 ↔ 图片", "数值数据渲染成图", "图片还原数值数据",
+    ],
+  },
+
   imageToData: {
     what: "Image to numeric data — the reverse of \"render numeric data as an image\". It samples an image into one line of RGB/RGBA/grayscale values per pixel, supporting channel count, channel order, row/column scan order, sampling step and separator. It is the tool for recovering the original number list an author rendered into a picture.",
     principle:

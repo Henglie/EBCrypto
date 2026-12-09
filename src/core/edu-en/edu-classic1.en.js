@@ -1,11 +1,11 @@
 // English edu shard: classic first 8 (gronsfeld/beaufort/autokey/porta/playfair/nihilist/columnar/trifid). Pure data, no import, no side effects.
 export default {
   gronsfeld: {
-    what: "Gronsfeld cipher: the 'numeric-key version' of Vigenère. The key is a string of digits, and each letter is Caesar-shifted by the matching digit.",
+    what: "**Gronsfeld cipher**: a 17th-century polyalphabetic shift cipher attributed to Count **Johannes Franz von Gronsfeld**, serving as the decimal-digit-key counterpart to Vigenère.",
     principle:
-      "The key is a digit string (e.g. `31415`) cyclically aligned to the plaintext. The $i$-th letter is shifted $c_i = (x_i + k_{i \\bmod L}) \\bmod 26$, where $k$ is the key digit and $L$ is the key length.\n\n" +
-      "Identical to Vigenère, except the key uses 0-9 instead of letters (equivalent to a Vigenère whose shift amounts are limited to 0-9).",
-    usage: "Enter a numeric key and paste ciphertext to decode; encode direction encrypts. Only letters are processed, everything else passes through unchanged.",
+      "A numeric key string (e.g., `31415`) repeats cyclically over the plaintext. Letter $i$ shifts via $c_i = (x_i + k_{i \\bmod L}) \\bmod 26$, where $k_j \\in \\{0,\\dots,9\\}$ and $L$ is the key length.\n\n" +
+      "Historically popular because digit keys were easier to memorize and needed only a 10-row tableau, though restricting shifts to `0`–`9` reduces entropy relative to full-alphabet Vigenère.",
+    usage: "Enter a numeric key (e.g. `31415`). Bidirectional `encode`/`decode`; non-letters pass through unchanged.",
     examples: [
       { in: "HELLO", param: "key=31415", out: "KFPMT", desc: "H+3=K, E+1=F, L+4=P, L+1=M, O+5=T" },
     ],
@@ -19,11 +19,11 @@ export default {
   },
 
   beaufort: {
-    what: "Beaufort cipher: a Vigenère variant that uses 'key minus plaintext' instead of addition. It is reciprocal — the same operation both encrypts and decrypts.",
+    what: "**Beaufort cipher**: a reciprocal polyalphabetic substitution named after Royal Navy hydrographer **Sir Francis Beaufort** (published 1857, also creator of the Beaufort wind scale).",
     principle:
-      "For each letter $c_i = (k_{i \\bmod L} - x_i) \\bmod 26$, i.e. subtract the plaintext letter from the key letter.\n\n" +
-      "Because it subtracts, running it again $(k - c) \\equiv k - (k - x) \\equiv x \\pmod{26}$ returns the plaintext, so encoding and decoding are identical. Note this is NOT the same as Vigenère decryption (ciphertext minus key).",
-    usage: "Enter a letter key and convert directly (encode and decode are the same operation). Only letters are processed.",
+      "Each letter is computed as key minus plaintext: $c_i = (k_{i \\bmod L} - x_i) \\bmod 26$.\n\n" +
+      "Because subtraction satisfies the involution $(k - c) \\equiv k - (k - x) \\equiv x \\pmod{26}$, encryption and decryption are identical. Do not confuse Beaufort with Vigenère decryption (ciphertext minus key) or Variant Beaufort (plaintext minus key).",
+    usage: "Enter an alphabetic key (e.g., `KEY`). Reciprocal (`encode` and `decode` are the same operation); only letters are processed.",
     examples: [
       { in: "HELLO", param: "key=KEY", out: "DANZQ", desc: "K-H, E-E, Y-L… key minus plaintext, letter by letter" },
     ],
@@ -36,11 +36,11 @@ export default {
   },
 
   autokey: {
-    what: "Autokey: a strengthened Vigenère. The key is only a short starting word, then the plaintext itself is appended as the keystream, avoiding the short-period weakness.",
+    what: "**Autokey cipher**: conceived by **Girolamo Cardano** (1550) and made reliably invertible by **Blaise de Vigenère** (*Traicté des chiffres*, 1586), appending the plaintext itself to a short primer keyword to eliminate repeating key periods.",
     principle:
-      "Keystream = keyword + plaintext. For example keyword `KEY` and plaintext `HELLO` give keystream `KEYHELLO` (the earlier plaintext fills in the later key).\n\n" +
-      "Encrypt $c_i = (x_i + \\text{stream}_i) \\bmod 26$. Because the keystream no longer repeats, period-based methods like index of coincidence and Kasiski fail. When decrypting, each recovered plaintext letter is fed back into the keystream.",
-    usage: "Enter a keyword and paste ciphertext to decode; encode direction encrypts. Only letters are processed.",
+      "The running keystream is `keyword || plaintext` (e.g., keyword `KEY` and plaintext `HELLO` produce keystream `KEYHE`), encrypted via $c_i = (x_i + \\text{stream}_i) \\bmod 26$.\n\n" +
+      "Because the keystream is non-periodic, Kasiski examination and index-of-coincidence period tests fail; decryption must proceed sequentially, feeding each recovered plaintext letter back into the keystream.",
+    usage: "Enter the primer `keyword` (e.g., `KEY`). Bidirectional `encode`/`decode`; only letters are processed.",
     examples: [
       { in: "HELLO", param: "keyword=KEY", out: "RIJSS", desc: "Keystream KEYHE: H+K, E+E, L+Y, L+H, O+E" },
     ],
@@ -50,11 +50,11 @@ export default {
   },
 
   porta: {
-    what: "Porta cipher: a reciprocal polyalphabetic substitution. A key letter selects a substitution table, and the tables are designed so that substituting twice returns the original.",
+    what: "**Porta cipher**: a 13-tableau reciprocal polyalphabetic substitution published by Italian polymath **Giambattista della Porta** in *De Furtivis Literarum Notis* (1563).",
     principle:
-      "The 26 letters are paired into 13 tables (A/B share one, C/D share one…). The current key letter decides which table to use.\n\n" +
-      "Each table swaps the first 13 letters with the last 13, making it reciprocal: running the same key over the ciphertext again restores the plaintext. Historically it is one of the earlier polyalphabetic ciphers.",
-    usage: "Enter a letter key and convert directly (encode and decode are the same operation). Only letters are processed.",
+      "Pairs of key letters share each tableau (`A/B` share table `0`, `C/D` table `1`, …, `Y/Z` table `12`), indexed by $t = \\lfloor k_i / 2 \\rfloor$.\n\n" +
+      "Each tableau pairs the first half of the alphabet (`A`–`M`) with a cyclically shifted second half (`N`–`Z`), making the cipher strictly reciprocal (`encode = decode`) with no letter ever encrypting to itself.",
+    usage: "Enter an alphabetic key (e.g., `KEY`). Reciprocal operation; only letters are processed.",
     examples: [
       { in: "HELLO", param: "key=KEY", out: "ZTXQM", desc: "Substitute each character using the table chosen by K/E/Y" },
     ],
@@ -64,11 +64,11 @@ export default {
   },
 
   playfair: {
-    what: "Playfair cipher: a classic cipher that encrypts two letters at a time. It arranges 25 letters into a 5×5 grid and substitutes each letter pair by its positions in the grid.",
+    what: "**Playfair cipher**: the first practical digraph substitution cipher, invented by British physicist **Charles Wheatstone** in 1854 and promoted by **Lord Lyon Playfair**, used as a tactical field cipher in the Boer War and both World Wars.",
     principle:
-      "A keyword (deduplicated) fills a 5×5 grid (I/J share one cell), and the remaining letters fill in order. The plaintext is split into pairs; repeated letters are separated by `X`, and an odd length is padded with `X`.\n\n" +
-      "Each pair is substituted by rule: same row → take the letter to each one's right; same column → take the letter below each; otherwise → take the rectangle's opposite corner in the same row. It's the earliest practical digraph substitution cipher.",
-    usage: "Enter a keyword and paste ciphertext to decode; encode direction encrypts. J is treated as I.",
+      "A deduplicated keyword fills a `5×5` square (`I`/`J` merged) followed by the remaining letters. Plaintext is paired into digraphs, inserting `X` between repeated letters in a pair and padding an odd tail with `X`.\n\n" +
+      "Each pair $(r_1, c_1), (r_2, c_2)$ transforms by three rules: same row shifts right ($\\bmod 5$), same column shifts down ($\\bmod 5$), and distinct row/column takes the rectangle corners $(r_1, c_2)$ and $(r_2, c_1)$. Decryption shifts left/up.",
+    usage: "Enter `keyword` (e.g., `MONARCHY`). Bidirectional `encode`/`decode`; `J` is merged into `I`.",
     examples: [
       { in: "HELLO", param: "keyword=MONARCHY", out: "CFSUPM", desc: "LL is split into LX/LO to form even pairs" },
     ],
@@ -78,11 +78,11 @@ export default {
   },
 
   nihilist: {
-    what: "Nihilist cipher: uses a keyword-scrambled Polybius square to turn letters into two-digit coordinates. Used by 19th-century Russian nihilists.",
+    what: "**Nihilist cipher**: a keyed Polybius coordinate cipher used by Russian Nihilists in the 1880s for underground correspondence against the Tsarist regime.",
     principle:
-      "First a keyword (deduplicated) generates a 5×5 keyed square (I/J merged), and each letter maps to a two-digit 'row-column' coordinate (each 1-5).\n\n" +
-      "This tool implements the keyed-Polybius version: letter → coordinate pair. The full Nihilist cipher also adds a numeric key on top; here we focus on the square-coordinate layer.",
-    usage: "Enter a keyword and paste a coordinate digit string to decode; encode direction turns letters into coordinates.",
+      "A deduplicated keyword seeds a `5×5` square (`I`/`J` merged), mapping each letter to its two-digit `1`–`5` coordinate $10r + c$.\n\n" +
+      "This entry implements the keyed Polybius coordinate layer (letters ↔ two-digit pairs); the full historic Nihilist system adds a second numeric key sequence on top of these coordinates.",
+    usage: "Enter `keyword` (e.g., `KEY`). Bidirectional `encode`/`decode` between letters and two-digit `1`–`5` coordinate strings.",
     examples: [
       { in: "HELLO", param: "keyword=KEY", out: "2512323235", desc: "Each letter is a 2-digit coordinate per the keyed square" },
     ],
@@ -92,11 +92,11 @@ export default {
   },
 
   columnar: {
-    what: "Columnar Transposition: fill the plaintext into a grid row by row, then read it out column by column in the alphabetical order of the key letters. A transposition cipher.",
+    what: "**Columnar Transposition**: a classic keyed transposition widely used in military communications from the late 19th century through WWI/WWII (and as the second stage of `ADFGVX` and Double Transposition).",
     principle:
-      "Each letter of the key word yields a column read order (sorted alphabetically, ties broken by original position). The plaintext fills a grid of `key length` columns row by row, then columns are read out in that order.\n\n" +
-      "The letters themselves don't change, only their order is scrambled — frequency analysis shows no substitution trace.",
-    usage: "Enter a key word and paste ciphertext to decode; encode direction encrypts. Only letters are processed.",
+      "Sorting the $m$ letters of the keyword alphabetically (breaking ties left-to-right) defines a column read permutation $\\pi$. Plaintext fills an $m$-column grid row by row and is read out column by column in order $\\pi$.\n\n" +
+      "Because letters are only permuted, single-letter frequencies match the plaintext language; cryptanalysis focuses on column-width estimation and anagramming bigrams across adjacent columns.",
+    usage: "Enter a keyword (e.g., `ZEBRA`). Bidirectional `encode`/`decode`; only letters are processed.",
     examples: [
       { in: "HELLOWORLD", param: "key=ZEBRA", out: "ODLREOLLHW", desc: "Read columns in ZEBRA's sorted order A→B→E→R→Z" },
     ],
@@ -106,11 +106,11 @@ export default {
   },
 
   trifid: {
-    what: "Trifid cipher: the 3D version of Bifid. Each letter maps to a 3D coordinate (a 3×3×3 cube), which is split, rearranged, then recombined into letters — strong confusion.",
+    what: "**Trifid cipher**: a 3D fractionating cipher invented by French cryptographer **Félix-Marie Delastelle** (1901, published in *Traité Élémentaire de Cryptographie*, 1902) using a `3×3×3` cube.",
     principle:
-      "A 27-character key fills three 3×3 blocks (27 cells total), and each letter maps to three coordinate digits (layer, row, column, each 1-3).\n\n" +
-      "Group by period, then within each group line up all the first coordinates, all the second, all the third, and pair every 3 digits back into a letter. It effectively 'cuts each letter into three parts, scatters, and reassembles them'.",
-    usage: "Enter the 27-character key table and period (grouping period), paste ciphertext to decode; encode direction encrypts.",
+      "A `27`-character alphabet (26 letters plus one filler such as `.`) fills three `3×3` layers, giving each letter a 3D coordinate $(l, r, c) \\in \\{1,2,3\\}^3$.\n\n" +
+      "Within each `period`-letter block, all layer coordinates, row coordinates, and column coordinates are written on three lines, then read off in triples to look up ciphertext letters — diffusing each plaintext letter across up to three ciphertext positions.",
+    usage: "Enter the `27`-character key alphabet (e.g. `ABCDEFGHIJKLMNOPQRSTUVWXYZ.`) and block `period` (default `5`). Bidirectional `encode`/`decode`.",
     examples: [
       { in: "HELLO", param: "key=ABCDEFGHIJKLMNOPQRSTUVWXYZ. period=5", out: "BOJN.", desc: "Standard A-Z + period, 27-character table" },
     ],

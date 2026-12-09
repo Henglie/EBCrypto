@@ -10,7 +10,9 @@
  */
 import { register } from "./registry.js";
 import { encodePNG } from "./stegoPixels.js";
-import { hexToBytes, bytesToHex, b64ToBytes } from "./bytesIo.js";
+import { hexToBytes, bytesToHex, b64ToBytes, decodeUtf8Lossless } from "./bytesIo.js";
+import { inputBytes, inputError } from "./inputContract.js";
+import { namedOperand } from "./namedTextFields.js";
 
 const MAX_VISUAL_PIXELS = 16 * 1024 * 1024; // 单次渲染像素硬护栏（16M 像素）
 const TOP_PALETTE_COLORS = [
@@ -835,6 +837,18 @@ export function applyCodebook(targetCipher, plainSpec, selfcheckCipher, opts = {
   };
 }
 
+function codebookSlotText(slot, key) {
+  if (slot == null) return "";
+  if (typeof slot === "string") return slot;
+  if (slot.kind === "text") return String(slot.value ?? "");
+  if (slot.kind === "bytes") {
+    const decoded = decodeUtf8Lossless(inputBytes(slot.value));
+    if (!decoded.ok) throw inputError("INPUT_FIELD_ENCODING", `Field ${key} is not valid UTF-8`);
+    return decoded.text;
+  }
+  throw inputError("INPUT_FIELD_ADAPTER", `Field ${key} must contain text or UTF-8 bytes`);
+}
+
 register({
   id: "codebookMap",
   metadataVersion: 1,
@@ -844,9 +858,18 @@ register({
   cat: "crypto",
   name: "已知明文码本映射还原",
   desc: "针对确定性逐字节/逐符号加密：利用已知明文（如 ascii:0x20-0x7e）与其对应密文记录建立 cipher→plain 反向码本字典，批量替换还原目标密文并报告覆盖率与未命中项。",
+  fieldsMode: "slots",
+  fields: [
+    namedOperand("ciphertext", "目标密文记录（待还原）", { placeholder: "粘贴待还原的密文记录（按行/空格/定长）", rows: 4 }),
+    namedOperand("pairs", "已知明文对应的密文记录（码本样本）", { mirrorParam: "selfcheckCipher", placeholder: "粘贴与已知明文规范（plainSpec）一一对应的密文记录", rows: 4 }),
+  ],
+  inputToFields: (text, params = {}) => ({
+    ciphertext: String(text ?? ""),
+    pairs: params && params.selfcheckCipher != null ? String(params.selfcheckCipher) : "",
+  }),
   params: [
     { key: "plainSpec", label: "已知明文规范", type: "text", default: "ascii:0x20-0x7e", placeholder: "如 ascii:0x20-0x7e、逐行明文或逐字符明文" },
-    { key: "selfcheckCipher", label: "已知明文对应的密文记录", type: "textarea", rows: 4, default: "", placeholder: "粘贴与已知明文一一对应的密文记录（按行/空格/定长）" },
+    { key: "selfcheckCipher", uiHidden: true, label: "已知明文对应的密文记录", type: "textarea", rows: 4, default: "", placeholder: "粘贴与已知明文一一对应的密文记录（按行/空格/定长）" },
     {
       key: "recordSplit", label: "记录切分方式", type: "select", default: "auto",
       options: [
@@ -859,10 +882,29 @@ register({
     { key: "fixedLen", label: "固定记录长度（fixedLen 用）", type: "number", default: 0, min: 0 },
   ],
   run(text, params = {}) {
+    let targetCipher = text;
+    let selfcheckCipher = params.selfcheckCipher ?? "";
+    if (params && Object.prototype.hasOwnProperty.call(params, "fields") && params.fields != null) {
+      const f = params.fields;
+      if (typeof f !== "object" || Array.isArray(f)) throw inputError("INPUT_FIELD_ADAPTER", "Named fields must be a plain object");
+      for (const k of Object.keys(f)) {
+        if (k !== "ciphertext" && k !== "pairs") throw inputError("INPUT_FIELD_UNKNOWN", `Unknown structured field: ${k}`);
+      }
+      if (text != null && String(text) !== "") {
+        throw inputError("INPUT_CONFLICT", "Named fields cannot be combined with a primary input");
+      }
+      if (!Object.prototype.hasOwnProperty.call(f, "ciphertext")) throw inputError("INPUT_FIELD_MISSING", "Missing own field ciphertext");
+      if (!Object.prototype.hasOwnProperty.call(f, "pairs")) throw inputError("INPUT_FIELD_MISSING", "Missing own field pairs");
+      targetCipher = codebookSlotText(f.ciphertext, "ciphertext");
+      selfcheckCipher = codebookSlotText(f.pairs, "pairs");
+      if (params.selfcheckCipher != null && String(params.selfcheckCipher) !== "" && String(params.selfcheckCipher) !== selfcheckCipher) {
+        throw inputError("INPUT_CONFLICT", "Field pairs conflicts with parameter selfcheckCipher");
+      }
+    }
     const res = applyCodebook(
-      text,
+      targetCipher,
       params.plainSpec ?? "ascii:0x20-0x7e",
-      params.selfcheckCipher ?? "",
+      selfcheckCipher,
       {
         recordSplit: params.recordSplit || "auto",
         fixedLen: params.fixedLen ?? 0,

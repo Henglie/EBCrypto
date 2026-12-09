@@ -16,6 +16,7 @@
  */
 import { register } from "./registry.js";
 import { decodeUtf8Lossless } from "./bytesIo.js";
+import { createExecutionBudget, EXEC_BUDGET_CODE } from "./limitGuard.js";
 
 // BOM 保真的严格 UTF-8 解码（bytesIo 单一源）：非法序列抛 TypeError（同旧 fatal TextDecoder 语义），
 // 唯一行为差异是合法 BOM（U+FEFF 开头）不再被静默吞掉。
@@ -116,17 +117,29 @@ function step(vm, inputByte) {
   return { out };
 }
 
-/* ---- 执行到 halt / 步数上限；stdin 逐字符供读，耗尽按 EOF(59048) ---- */
-function execProgram(vm, stdin, maxSteps) {
+/* ---- 执行到 halt / 步数与墙钟上限；stdin 逐字符供读，耗尽按 EOF(59048) ---- */
+function execProgram(vm, stdin, maxSteps = 1000000, opts = {}) {
+  const effSteps = Math.min(Math.max(Number(maxSteps) || 1000000, 1), 100000000);
+  const budget = createExecutionBudget({
+    maxSteps: effSteps,
+    maxWallMs: opts && opts.maxWallMs != null ? opts.maxWallMs : 3000,
+    hardMaxWallMs: opts && opts.hardMaxWallMs != null ? opts.hardMaxWallMs : 10000,
+    label: "Malbolge",
+  });
   const bytes = [];
   let inPos = 0;
-  for (let s = 0; s < maxSteps; s++) {
+  for (let s = 0; ; s++) {
+    if (!budget.tick()) {
+      const err = new Error(budget.reason());
+      err.code = EXEC_BUDGET_CODE;
+      if (bytes.length) err.partialOutput = bytesToText(bytes);
+      throw err;
+    }
     vm.steps = s;
     const r = step(vm, inPos < stdin.length ? stdin.charCodeAt(inPos++) : EOF_WORD);
     if (r.halt) return { bytes, stopped: "halt", steps: s + 1 };
     if (r.out !== null) bytes.push(r.out);
   }
-  throw new Error(`Malbolge 执行在第 ${maxSteps} 步达到步数上限，已强制截停（疑似死循环）。可调大 maxSteps 参数重试。`);
 }
 
 /* 输出字节 → 文本：优先按 UTF-8 严格解码（程序可输出多字节中文），失败回退 Latin-1 */
@@ -197,7 +210,9 @@ register({
     if (mode === "assemble") return assemble(src);
     const maxSteps = Math.min(Math.max(Number((p && p.maxSteps) || 1000000) || 1000000, 1), 100000000);
     const vm = loadProgram(src);
-    const { bytes } = execProgram(vm, String((p && p.stdin) ?? ""), maxSteps);
+    const { bytes } = execProgram(vm, String((p && p.stdin) ?? ""), maxSteps, {
+      maxWallMs: p && p.maxWallMs != null ? p.maxWallMs : undefined,
+    });
     return bytesToText(bytes);
   },
 });

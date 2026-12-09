@@ -29,4 +29,5 @@ export const OTHER_CONTRIBUTORS = Object.freeze([
   { name: "Jason", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribJason" },
   { name: "星记 (starnotes-xj)", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribStarnotes" },
   { name: "kevinfaustino80-oss", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribKevin" },
+  { name: "easonn1", tierKey: "ui.about.tierContributor", noteKey: "ui.about.contribEasonn1" },
 ]);

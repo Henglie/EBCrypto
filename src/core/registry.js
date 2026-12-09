@@ -31,6 +31,7 @@ import { validateOperationMetadata } from "./operationMetadata.js";
 import { ioPresentationDeclaration } from './ioPresentation.js';
 import { operationOutputDeclaration } from './operationOutputs.js';
 import { guardSmOpHandlers } from "./smModuleGate.js";
+import { applyVariantSliderPatches } from "./variantSliderPatches.js";
 
 // ---- 分类定义（左侧菜单分组，顺序即显示顺序） ----
 export const CATEGORIES = [
@@ -179,6 +180,7 @@ export function register(op) {
     if (!_catIds.has(op.cat)) {
       throw new Error(`op ${op.id} 的 cat "${op.cat}" 不在 CATEGORIES 中`);
     }
+    op = applyVariantSliderPatches(op);
     op.params = op.params || [];
     bindParamLabels(op.params); guardSmOpHandlers(op);
     if (stub.detect && op.detect === undefined) op.detect = stub.detect;
@@ -202,6 +204,7 @@ export function register(op) {
   if (!op.encode && !op.decode && !op.run) {
     throw new Error(`op ${op.id} 必须至少有 encode / decode / run 之一`);
   }
+  op = applyVariantSliderPatches(op);
   op.params = op.params || [];
  // 记录 op 注册所在模块的源文件 URL（编辑器「权威实现」面板 fetch 用）。
  // 用调用栈定位调用方模块；找不到置 null（插件/异常环境不崩）。
@@ -245,6 +248,14 @@ const LEGACY_OP_IDS = {
   hqcEncrypt: "hqc", hqcDecrypt: "hqc",
   ntruCca2Encrypt: "ntruCca2", ntruCca2Decrypt: "ntruCca2",
   bzip2Enc: "bzip2Dec", lz4Compress: "lz4Dec",
+  fromHexContent: "hexContent", toHexContent: "hexContent",
+  hexToOid: "oidHex", oidToHex: "oidHex",
+  defangUrl: "urlDefang", fangUrl: "urlDefang",
+  pemToHex: "pemDer", hexToPem: "pemDer",
+  pemToJwk: "pemJwk", jwkToPem: "pemJwk",
+  decimalToFloat: "radixFloat", floatToDecimal: "radixFloat",
+  complementToDec: "binaryComplement",
+  dataToImage: "dataImage", imageToData: "dataImage",
 };
 
 // 旧 id 别名：能被 getOp 取到并执行，但不进 OPS（列表 / 搜索 / 计数 / 一键解码都看不到）。

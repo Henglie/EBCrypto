@@ -20,25 +20,100 @@ const te = (s) => new TextEncoder().encode(s);
 const td = (bytes) => new TextDecoder("utf-8", { fatal: false }).decode(bytes);
 const toHex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 
+const ALLOWED_FORMATS = new Set(["utf8", "hex", "base64"]);
+const HASH_LENGTHS = Object.freeze({
+  "SHA-1": 20,
+  "SHA-256": 32,
+  "SHA-384": 48,
+  "SHA-512": 64,
+});
+const PBKDF2_MAX_ITERATIONS = 5_000_000;
+const PBKDF2_MAX_KEYLEN = 1_048_576;
+const PBE_MAX_TOTAL_ITERATIONS = 20_000_000;
+const PBE_MAX_WORDS = 100_000;
+const STRICT_INT_RE = /^-?(?:0|[1-9]\d*)$/;
+
+function hasOwn(obj, key) {
+  return obj != null && Object.prototype.hasOwnProperty.call(obj, key);
+}
+
+function resolveFormat(p, key, defVal) {
+  if (!hasOwn(p, key) || p[key] === undefined) return defVal;
+  const val = p[key];
+  if (typeof val !== "string" || !ALLOWED_FORMATS.has(val)) {
+    throw new Error(`未知编码格式 ${key}=${JSON.stringify(val)}（仅支持 utf8 / hex / base64）`);
+  }
+  return val;
+}
+
+function resolveHash(p) {
+  if (!hasOwn(p, "hash") || p.hash === undefined) return "SHA-256";
+  const val = p.hash;
+  if (typeof val !== "string" || !Object.prototype.hasOwnProperty.call(HASH_LENGTHS, val)) {
+    throw new Error(`不支持的哈希算法: ${JSON.stringify(val)}（仅支持 SHA-1 / SHA-256 / SHA-384 / SHA-512）`);
+  }
+  return val;
+}
+
+function resolveStrictInt(p, key, defVal, min, max, label) {
+  if (!hasOwn(p, key) || p[key] === undefined) return defVal;
+  const raw = p[key];
+  let n;
+  if (typeof raw === "number") {
+    if (!Number.isFinite(raw) || !Number.isInteger(raw)) {
+      throw new Error(`${label} 须为整数（实为 ${JSON.stringify(raw)}）`);
+    }
+    if (!Number.isSafeInteger(raw)) {
+      throw new Error(`${label} 超出安全整数范围（实为 ${raw}）`);
+    }
+    n = raw;
+  } else if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed || !STRICT_INT_RE.test(trimmed)) {
+      throw new Error(`${label} 须为整数（实为 ${JSON.stringify(raw)}）`);
+    }
+    n = Number(trimmed);
+    if (!Number.isSafeInteger(n)) {
+      throw new Error(`${label} 超出安全整数范围（实为 ${JSON.stringify(raw)}）`);
+    }
+  } else {
+    throw new Error(`${label} 须为整数（实为 ${JSON.stringify(raw)}）`);
+  }
+  if (n < min || n > max) {
+    throw new Error(`${label} 超出合法范围 [${min}, ${max}]（实为 ${n}）`);
+  }
+  return n;
+}
+
 // 按格式把字符串解析为字节（utf8 / hex / base64），供 salt / info / IKM 用。
-function parseBytes(str, fmt) {
-  str = str || "";
-  if (fmt === "hex") {
-    // 原实现 `replace(/[^0-9a-fA-F]/g,"")` 会静默丢弃表外字符（"zz"→空盐仍出哈希），
-    // 违反「按固定格式读、不符即报错」。改为：仅容忍空白分隔，其余非 hex / 奇长度一律报错。
-    const s = str.replace(/\s+/g, "");
-    if (s.length % 2 !== 0 || /[^0-9a-fA-F]/.test(s)) throw new Error("十六进制格式非法：须为偶数个 hex 字符（可含空白分隔）");
+function parseBytes(str, fmt = "utf8") {
+  const format = fmt === undefined ? "utf8" : fmt;
+  if (typeof format !== "string" || !ALLOWED_FORMATS.has(format)) {
+    throw new Error(`未知编码格式: ${JSON.stringify(format)}（仅支持 utf8 / hex / base64）`);
+  }
+  const text = str == null ? "" : String(str);
+  if (format === "hex") {
+    const s = text.replace(/\s+/g, "");
+    if (s.length % 2 !== 0 || /[^0-9a-fA-F]/.test(s)) {
+      throw new Error("十六进制格式非法：须为偶数个 hex 字符（可含空白分隔）");
+    }
     const out = new Uint8Array(s.length >> 1);
-    for (let i = 0; i < out.length; i++) out[i] = parseInt(s.substr(i * 2, 2), 16);
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(s.slice(i * 2, i * 2 + 2), 16);
     return out;
   }
-  if (fmt === "base64") {
-    const bin = atob(str.replace(/\s/g, ""));
+  if (format === "base64") {
+    const s = text.replace(/\s+/g, "");
+    if (!s) return new Uint8Array(0);
+    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(s) || (s.length % 4) === 1 || (s.includes("=") && (s.length % 4) !== 0)) {
+      throw new Error("Base64 格式非法");
+    }
+    const padded = s.length % 4 === 0 ? s : s + "=".repeat(4 - (s.length % 4));
+    const bin = atob(padded);
     const out = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
   }
-  return te(str); // utf8
+  return te(text); // utf8
 }
 
 function ensureSubtle() {
@@ -48,12 +123,13 @@ function ensureSubtle() {
 // ============ PBKDF2（RFC 2898 / RFC 8018，WebCrypto 原生） ============
 async function pbkdf2(password, p) {
   ensureSubtle();
-  const salt = parseBytes((p && p.salt) || "", (p && p.saltFormat) || "utf8");
-  const iterations = Math.max(1, (p && p.iterations | 0) || 1);
-  const dkLen = Math.max(1, (p && p.keyLen | 0) || 1); // 字节
-  const hash = (p && p.hash) || "SHA-256";
+  const saltFmt = resolveFormat(p, "saltFormat", "utf8");
+  const salt = parseBytes(hasOwn(p, "salt") && p.salt !== undefined ? p.salt : "", saltFmt);
+  const iterations = resolveStrictInt(p, "iterations", 1000, 1, PBKDF2_MAX_ITERATIONS, "PBKDF2 iterations");
+  const dkLen = resolveStrictInt(p, "keyLen", 32, 1, PBKDF2_MAX_KEYLEN, "PBKDF2 keyLen");
+  const hash = resolveHash(p);
   const keyMaterial = await crypto.subtle.importKey(
-    "raw", te(password), "PBKDF2", false, ["deriveBits"]
+    "raw", te(password == null ? "" : String(password)), "PBKDF2", false, ["deriveBits"]
   );
   const bits = await crypto.subtle.deriveBits(
     { name: "PBKDF2", salt, iterations, hash }, keyMaterial, dkLen * 8
@@ -64,11 +140,16 @@ async function pbkdf2(password, p) {
 // ============ HKDF（RFC 5869，extract+expand，WebCrypto 原生） ============
 async function hkdf(ikmStr, p) {
   ensureSubtle();
-  const ikm = parseBytes(ikmStr, (p && p.ikmFormat) || "hex");
-  const salt = parseBytes((p && p.salt) || "", (p && p.saltFormat) || "hex");
-  const info = parseBytes((p && p.info) || "", (p && p.infoFormat) || "hex");
-  const dkLen = Math.max(1, (p && p.keyLen | 0) || 1); // 字节
-  const hash = (p && p.hash) || "SHA-256";
+  const ikmFmt = resolveFormat(p, "ikmFormat", "hex");
+  const saltFmt = resolveFormat(p, "saltFormat", "hex");
+  const infoFmt = resolveFormat(p, "infoFormat", "hex");
+  const hash = resolveHash(p);
+  const maxKeyLen = 255 * HASH_LENGTHS[hash];
+  const dkLen = resolveStrictInt(p, "keyLen", 32, 0, maxKeyLen, "HKDF keyLen");
+  const ikm = parseBytes(ikmStr == null ? "" : ikmStr, ikmFmt);
+  const salt = parseBytes(hasOwn(p, "salt") && p.salt !== undefined ? p.salt : "", saltFmt);
+  const info = parseBytes(hasOwn(p, "info") && p.info !== undefined ? p.info : "", infoFmt);
+  if (dkLen === 0) return ""; // RFC 5869 §2.3: L = 0 合法返回 0 字节空串
   const keyMaterial = await crypto.subtle.importKey(
     "raw", ikm, "HKDF", false, ["deriveBits"]
   );
@@ -132,16 +213,10 @@ register({
 // 参数：salt/saltFormat、iterations、hash、keyBits(128/192/256)、mode(CBC/ECB)、
 //      ivHex（CBC 用，默认全0）、cipherFormat(hex/base64)、crib、wordlist（多行口令，input 为空时用内置小字典）。
 function _hexToBytes(s) {
-  const clean = String(s).replace(/[^0-9a-fA-F]/g, "");
-  const out = new Uint8Array(clean.length >> 1);
-  for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.substr(i * 2, 2), 16);
-  return out;
+  return parseBytes(s == null ? "" : String(s), "hex");
 }
 function _b64ToBytes(s) {
-  const bin = atob(String(s).replace(/\s/g, ""));
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
+  return parseBytes(s == null ? "" : String(s), "base64");
 }
 function _printableRatio(str) {
   if (!str.length) return 0;
@@ -166,19 +241,50 @@ function rawBytesOf(p) {
 }
 async function pbeAesBrute(cipherInput, p) {
   ensureSubtle();
-  const salt = parseBytes((p && p.salt) || "", (p && p.saltFormat) || "utf8");
-  const iterations = Math.max(1, (p && p.iterations | 0) || 1000);
-  const hash = (p && p.hash) || "SHA-256";
-  const keyBits = Number((p && p.keyBits) || 256);
-  const mode = ((p && p.mode) || "CBC").toUpperCase();
-  const cipherFormat = (p && p.cipherFormat) || "hex";
+  const saltFmt = resolveFormat(p, "saltFormat", "utf8");
+  const salt = parseBytes(hasOwn(p, "salt") && p.salt !== undefined ? p.salt : "", saltFmt);
+  const iterations = resolveStrictInt(p, "iterations", 1000, 1, PBKDF2_MAX_ITERATIONS, "PBE-AES iterations");
+  const hash = resolveHash(p);
+  const keyBitsRaw = hasOwn(p, "keyBits") && p.keyBits !== undefined ? p.keyBits : 256;
+  const keyBits = resolveStrictInt({ keyBits: keyBitsRaw }, "keyBits", 256, 128, 256, "PBE-AES keyBits");
+  if (keyBits !== 128 && keyBits !== 192 && keyBits !== 256) {
+    throw new Error(`不支持的 AES 密钥位数: ${keyBits}（仅支持 128 / 192 / 256）`);
+  }
+  const modeRaw = hasOwn(p, "mode") && p.mode !== undefined ? p.mode : "CBC";
+  if (typeof modeRaw !== "string") throw new Error(`不支持的 AES 模式: ${JSON.stringify(modeRaw)}`);
+  const mode = modeRaw.toUpperCase();
+  if (mode !== "CBC" && mode !== "ECB") {
+    throw new Error(`不支持的 AES 模式: ${JSON.stringify(modeRaw)}（仅支持 CBC / ECB）`);
+  }
+  const cipherFormat = hasOwn(p, "cipherFormat") && p.cipherFormat !== undefined ? p.cipherFormat : "hex";
+  if (cipherFormat !== "hex" && cipherFormat !== "base64") {
+    throw new Error(`不支持的密文格式: ${JSON.stringify(cipherFormat)}（仅支持 hex / base64）`);
+  }
   const crib = (p && p.crib) || "";
   // hex/base64 视图或拖入文件已给出真字节 → 无条件优先，跳过 cipherFormat 文本解析。
   const cipherBytes = rawBytesOf(p) || (cipherFormat === "base64" ? _b64ToBytes(cipherInput) : _hexToBytes(cipherInput));
   if (!cipherBytes.length) return "密文为空或格式错误（应为 hex 或 base64）。";
-  const iv = mode === "ECB" ? null : ((p && p.ivHex) ? _hexToBytes(p.ivHex) : new Uint8Array(16));
+  let iv = null;
+  if (mode !== "ECB") {
+    const ivRaw = hasOwn(p, "ivHex") && p.ivHex !== undefined ? String(p.ivHex) : "";
+    if (ivRaw.trim() !== "") {
+      iv = _hexToBytes(ivRaw);
+      if (iv.length !== 16) {
+        throw new Error(`CBC 模式 IV 须恰好为 16 字节（32 位 hex），实为 ${iv.length} 字节`);
+      }
+    } else {
+      iv = new Uint8Array(16);
+    }
+  }
   // 口令来源：wordlist 参数（多行）优先，否则内置字典
   const rawList = (p && p.wordlist) ? String(p.wordlist).split(/\r?\n/).map((s) => s.trim()).filter(Boolean) : PBE_DEFAULT_WORDS;
+  if (rawList.length > PBE_MAX_WORDS) {
+    throw new Error(`PBE-AES 字典条目数 ${rawList.length} 超过安全上限 ${PBE_MAX_WORDS}`);
+  }
+  const totalIterations = rawList.length * iterations;
+  if (!Number.isSafeInteger(totalIterations) || totalIterations > PBE_MAX_TOTAL_ITERATIONS) {
+    throw new Error(`PBE-AES 总迭代工作量 ${rawList.length} × ${iterations} 超过安全预算上限 ${PBE_MAX_TOTAL_ITERATIONS}，已拒绝`);
+  }
   const dkLen = keyBits / 8;
   let cribRe = null;
   if (crib) { try { cribRe = new RegExp(crib); } catch { cribRe = null; } }
@@ -226,6 +332,7 @@ register({
     { key: "salt", label: "盐值 salt", type: "text", default: "", placeholder: "盐值" },
     { key: "saltFormat", label: "盐值格式", type: "select", default: "utf8", options: FORMAT_OPTIONS },
     { key: "iterations", label: "迭代次数", type: "number", default: 1000 },
+    { key: "hash", label: "哈希算法", type: "select", default: "SHA-256", options: HASH_OPTIONS },
     { key: "keyBits", label: "AES 密钥位数", type: "select", default: 256, options: [
       { value: 128, label: "128" }, { value: 192, label: "192" }, { value: 256, label: "256" },
     ] },

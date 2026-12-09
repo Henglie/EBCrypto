@@ -36,9 +36,34 @@ function urlEncode(text, p) {
   return out;
 }
 function urlDecode(text) {
- // 兼容 + 表示空格（application/x-www-form-urlencoded）
-  const s = text.trim().replace(/\+/g, " ");
-  return decodeURIComponent(s);
+  // RFC 3986 §2.1 字节级百分号解码（兼容 application/x-www-form-urlencoded '+' 表示空格）；
+  // 不裁剪首尾空白，并经 finishBytesDecode 完整保留任意非 UTF-8 原始字节。
+  const s = String(text == null ? "" : text);
+  const bytes = [];
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === "%") {
+      if (i + 2 >= s.length || !/^[0-9a-fA-F]{2}$/.test(s.slice(i + 1, i + 3))) {
+        throw new URIError("URL 解码失败：非法百分号转义 " + JSON.stringify(s.slice(i, i + 3)));
+      }
+      bytes.push(parseInt(s.slice(i + 1, i + 3), 16));
+      i += 2;
+      continue;
+    }
+    if (ch === "+") {
+      bytes.push(0x20);
+      continue;
+    }
+    const cp = s.codePointAt(i);
+    if (cp <= 0x7f) {
+      bytes.push(cp);
+    } else {
+      const u = te(String.fromCodePoint(cp));
+      for (let k = 0; k < u.length; k++) bytes.push(u[k]);
+      if (cp > 0xffff) i++;
+    }
+  }
+  return finishBytesDecode(new Uint8Array(bytes), { name: "url" });
 }
 
 // ============ HTML 实体 ============
@@ -81,17 +106,14 @@ function htmlEntityEncode(text) {
     .replace(/'/g, "&apos;");
 }
 function htmlEntityDecode(text) {
- // 一次性扫描：数字型 &#xHH; / &#NN; + 命名 &name;，避免双重解码
-  return text.replace(/&(?:#x([0-9a-fA-F]+);|#(\d+);|([a-zA-Z][a-zA-Z0-9]*);)/g,
+ // 一次性扫描：数字型 &#xHH; / &#NN; + 命名 &name;，避免双重解码。
+ // 依据 HTML Living Standard §13.2.5.80，&#0; 与 &#x0; 统一映射为 U+FFFD；孤立代理与 >0x10FFFF 保持原文。
+  return text.replace(/&(?:#[xX]([0-9a-fA-F]+);|#(\d+);|([a-zA-Z][a-zA-Z0-9]*);)/g,
     (m, hex, dec, name) => {
-      if (hex !== undefined) {
-        const cp = parseInt(hex, 16);
-        // 孤立代理码点（&#xD800;）不生成非法字符串，保持原文。
+      if (hex !== undefined || dec !== undefined) {
+        const cp = hex !== undefined ? parseInt(hex, 16) : parseInt(dec, 10);
+        if (cp === 0) return "\uFFFD";
         return cp <= 0x10FFFF && !(cp >= 0xD800 && cp <= 0xDFFF) ? String.fromCodePoint(cp) : m;
-      }
-      if (dec !== undefined) {
-        const cp = parseInt(dec, 10);
-        return cp <= 0x10FFFF && cp > 0 && !(cp >= 0xD800 && cp <= 0xDFFF) ? String.fromCodePoint(cp) : m;
       }
       if (name !== undefined) {
         return HTML_NAMED.hasOwnProperty(name) ? HTML_NAMED[name] : m;
@@ -136,16 +158,21 @@ function unicodeEscapeEncode(text, p) {
   }
   return out;
 }
-function unicodeEscapeDecode(text) {
-  // \u/\u% 支持精确 4/6/8 位（padding 6/8 的产物），另支持 \u{...}（1-6 位码点）。
-  // 先切成「文本段 + 转义 token」，再按相邻 token 合并代理对；孤立代理保持原文，
-  // 不产出非法字符串（旧实现 \uD800 会直接生成孤立代理）。
-  const re = /\\u\{([0-9a-fA-F]{1,6})\}|(?:\\u|%u)([0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4})/g;
+function unicodeEscapeDecode(text, p) {
+  // 严格区分 \u{...}（1-6 位）、\UXXXXXXXX（固定 8 位）与 \uXXXX/%uXXXX（默认严格 4 位，
+  // 仅在显式配置 padding ∈ 5..8 时按该宽度匹配），避免吞吃 \uXXXX 后紧跟的字面 hex 字符。
+  // 先切成「文本段 + 转义 token」，再按相邻 token 合并代理对；孤立代理保持原文。
+  const rawPad = p && p.padding != null ? Number(p.padding) : 4;
+  const width = Number.isInteger(rawPad) && rawPad >= 5 && rawPad <= 8 ? rawPad : 4;
+  const re = width === 4
+    ? /\\u\{([0-9a-fA-F]{1,6})\}|\\U([0-9a-fA-F]{8})|(?:\\u|%u)([0-9a-fA-F]{4})/g
+    : new RegExp(`\\\\u\\{([0-9a-fA-F]{1,6})\\}|\\\\U([0-9a-fA-F]{8})|(?:\\\\u|%u)([0-9a-fA-F]{${width}})`, "g");
   const toks = [];
   let last = 0, m;
   while ((m = re.exec(text)) !== null) {
     if (m.index > last) toks.push({ text: text.slice(last, m.index) });
-    const cp = parseInt(m[1] !== undefined ? m[1] : m[2], 16);
+    const hexStr = m[1] !== undefined ? m[1] : (m[2] !== undefined ? m[2] : m[3]);
+    const cp = parseInt(hexStr, 16);
     toks.push({ raw: m[0], cp, start: m.index, end: re.lastIndex });
     last = re.lastIndex;
   }
@@ -170,14 +197,15 @@ function unicodeEscapeDecode(text) {
     if (t.cp > 0x10FFFF) { out += t.raw; continue; }
     out += String.fromCodePoint(t.cp);
   }
-  // U+XXXX（4-8 位十六进制，含 padding 6/8 的前导零）
-  out = out.replace(/U\+([0-9a-fA-F]{4,8})/g, (raw, h) => {
+  // U+XXXX（默认 4-6 位十六进制，显式 padding>6 时放宽至 padding 位）
+  const uPlusRe = width > 6 ? new RegExp(`U\\+([0-9a-fA-F]{4,${width}})`, "g") : /U\+([0-9a-fA-F]{4,6})/g;
+  out = out.replace(uPlusRe, (raw, h) => {
     const cp = parseInt(h, 16);
     if (cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) return raw;
     return String.fromCodePoint(cp);
   });
   // &#xHH;（HTML 数字型，兼容；孤立代理保持原文）
-  out = out.replace(/&#x([0-9a-fA-F]+);/g, (raw, h) => {
+  out = out.replace(/&#[xX]([0-9a-fA-F]+);/g, (raw, h) => {
     const cp = parseInt(h, 16);
     if (cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) return raw;
     return String.fromCodePoint(cp);
@@ -198,14 +226,26 @@ function qpEncode(text, p) {
   }).join("");
 }
 function qpDecode(text) {
-  const s = text.replace(/=\r?\n/g, ""); // 软换行折叠
+  const s = String(text == null ? "" : text).replace(/=[ \t]*\r?\n/g, ""); // RFC 2045 §6.7 软换行折叠
   const bytes = [];
   for (let i = 0; i < s.length; i++) {
-    if (s[i] === "=" && i + 2 < s.length) {
-      const v = parseInt(s.slice(i + 1, i + 3), 16);
-      if (!isNaN(v)) { bytes.push(v); i += 2; continue; }
+    if (s[i] === "=") {
+      const hex = s.slice(i + 1, i + 3);
+      if (hex.length !== 2 || !/^[0-9a-fA-F]{2}$/.test(hex)) {
+        throw new Error("Quoted-Printable 非法转义序列: " + JSON.stringify(s.slice(i, i + 3)));
+      }
+      bytes.push(parseInt(hex, 16));
+      i += 2;
+      continue;
     }
-    bytes.push(s.charCodeAt(i));
+    const cp = s.codePointAt(i);
+    if (cp <= 0x7f) {
+      bytes.push(cp);
+    } else {
+      const u = te(String.fromCodePoint(cp));
+      for (let k = 0; k < u.length; k++) bytes.push(u[k]);
+      if (cp > 0xffff) i++;
+    }
   }
   return finishBytesDecode(bytes, { textMode: "hex", name: "quotedPrintable" });
 }
@@ -236,15 +276,40 @@ function uuEncode(text, p) {
   return out;
 }
 function uuDecode(text) {
-  const lines = text.split(/\r?\n/);
+  const raw = String(text == null ? "" : text);
+  if (raw === "") return "";
+  const lines = raw.split(/\r?\n/);
   const out = [];
+  let sawEnvelope = false;
+  let sawTerminator = false;
+  let dataLines = 0;
   for (const line of lines) {
-    if (!line || /^begin\s/i.test(line) || /^end\s*$/i.test(line) || line === "`") continue;
-    const count = line.charCodeAt(0) - 32;
-    if (count <= 0 || count > 45) continue;
+    if (!line) continue;
+    if (/^begin\s+\S+/i.test(line)) { sawEnvelope = true; continue; }
+    if (/^end\s*$/i.test(line)) { sawTerminator = true; continue; }
+    if (line === "`" || line === " ") { sawTerminator = true; continue; }
+    const lenCode = line.charCodeAt(0);
+    if (lenCode < 33 || lenCode > 77) {
+      throw new Error("UUencode 非法数据行（首字符长度码越界）: " + JSON.stringify(line.slice(0, 20)));
+    }
+    const count = lenCode - 32;
+    const needLen = 1 + Math.ceil(count / 3) * 4;
+    if (line.length < needLen) {
+      throw new Error(`UUencode 数据行截断：声明 ${count} 字节至少需要 ${needLen} 字符，实际仅 ${line.length} 字符`);
+    }
+    if (line.slice(needLen).trim().length > 0) {
+      throw new Error("UUencode 数据行含非法尾随字符: " + JSON.stringify(line.slice(needLen, needLen + 16)));
+    }
     let n = 0;
-    for (let i = 1; i < line.length && n < count; i += 4) {
-      const c = [0, 1, 2, 3].map((k) => (line.charCodeAt(i + k) - 32) & 63);
+    for (let i = 1; i < needLen && n < count; i += 4) {
+      const c = [0, 0, 0, 0];
+      for (let k = 0; k < 4; k++) {
+        const cc = line.charCodeAt(i + k);
+        if (cc < 32 || cc > 96) {
+          throw new Error("UUencode 非法编码字符: " + JSON.stringify(line[i + k]));
+        }
+        c[k] = (cc - 32) & 63;
+      }
       const b = [
         (c[0] << 2) | (c[1] >> 4),
         ((c[1] & 15) << 4) | (c[2] >> 2),
@@ -252,6 +317,10 @@ function uuDecode(text) {
       ];
       for (const v of b) { if (n++ < count) out.push(v); }
     }
+    dataLines++;
+  }
+  if (dataLines === 0 && !sawEnvelope && !sawTerminator) {
+    throw new Error("UUencode 输入不包含有效数据行");
   }
   return finishBytesDecode(out, { textMode: "hex", name: "uuencode" });
 }

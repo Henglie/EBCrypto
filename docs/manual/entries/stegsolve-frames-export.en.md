@@ -38,7 +38,7 @@ First: frames/frame_001.png ; Last: manifest.txt
 **Walkthrough**:
 1. Load an image (a single-frame PNG also works and yields 1 frame + 42 channels).
 2. Click **Batch export frames / channels**, or open the overview and click **Export all as ZIP**.
-3. The status line counts up (`exporting i/47…`) and ends with `exported 4 frames + 42 channels (12 KiB)`.
+3. The status line counts up (`exporting i/46…`, where `46` = 4 frames + 42 channels; `manifest.txt` is appended after the loop for 47 ZIP entries total) and ends with `exported 4 frames + 42 channels (12 KiB)`.
 4. When verifying: count the entries (N + 42 + 1), check the order and names above, then spot-check pixels.
 
 **How it works**: each frame is encoded to PNG in turn (real deflate via `CompressionStream` when the browser has it, stored blocks otherwise), then written into a STORE-mode zip in the order frames → channels → manifest. The UTF-8 flag is set for non-ASCII names, and the writer refuses rather than emitting ZIP64 when the 65535-entry or 32-bit length limits would be exceeded. Channels always come from the first frame, so a multi-frame image gets exactly one channel set.

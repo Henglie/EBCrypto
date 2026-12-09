@@ -54,7 +54,7 @@
  */
 import { register } from "./registry.js";
 import { streamDecompress, streamCompress } from "./compress.js";
-import { decodeUtf8Lossless } from "./bytesIo.js";
+import { decodeUtf8Lossless, bytesToB64 } from "./bytesIo.js";
 
 // BOM 保真的严格 UTF-8 解码（bytesIo 单一源）：非法序列抛 TypeError（同旧 fatal TextDecoder 语义），
 // 唯一行为差异是合法 BOM（U+FEFF 开头）不再被静默吞掉。
@@ -69,10 +69,10 @@ function _decodeUtf8Fatal(bytes) {
 const te = (s) => new TextEncoder().encode(s);
 const td = (b) => _decodeUtf8Fatal(b);
 
-/** base64url 无 padding 编码（itsdangerous encoding.base64_encode）。 */
+/** base64url 无 padding 编码（itsdangerous encoding.base64_encode，分块转换防大载荷爆栈）。 */
 function b64urlEncode(bytes) {
-  let s = btoa(String.fromCharCode(...bytes));
-  return s.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+  return bytesToB64(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
 /** base64url 无 padding 解码（itsdangerous encoding.base64_decode，容忍缺失 padding）。 */
@@ -127,10 +127,11 @@ async function deriveKey(secretBytes, saltBytes, derivation, info) {
     case "hmac":
       return hmacShaBytes(info.norm, secretBytes, saltBytes);
     case "django-concat": {
-      const m = new Uint8Array(saltBytes.length + 7 + secretBytes.length);
+      const tag = te("signer");
+      const m = new Uint8Array(saltBytes.length + tag.length + secretBytes.length);
       m.set(saltBytes, 0);
-      m.set(te("signer"), saltBytes.length);
-      m.set(secretBytes, saltBytes.length + 7);
+      m.set(tag, saltBytes.length);
+      m.set(secretBytes, saltBytes.length + tag.length);
       return shaBytes(info.norm, m);
     }
     case "concat": {
@@ -227,14 +228,20 @@ async function dumpPayloadBytes(jsonBytes, compress) {
   return b64urlEncode(jsonBytes);
 }
 
-/** 时间戳秒 → 展示行（epoch / ISO UTC / 本地）。 */
+/** 时间戳秒 → 展示行（epoch / ISO UTC / 本地）；超出 JS Date 范围的合法 uint64 时间戳安全降级显示。 */
 function fmtTimestamp(tsSec) {
-  const ms = Number(tsSec) * 1000;
-  const d = new Date(ms);
+  const tsBig = typeof tsSec === "bigint" ? tsSec : BigInt(tsSec);
+  const nowBig = BigInt(Math.floor(Date.now() / 1000));
+  const ageBig = nowBig - tsBig;
+  const ageText = ageBig >= 0n ? `${ageBig} 秒前` : `${-ageBig} 秒后`;
+  const ms = Number(tsBig) * 1000;
+  const d = Number.isFinite(ms) ? new Date(ms) : new Date(NaN);
+  if (!Number.isFinite(ms) || Number.isNaN(d.getTime())) {
+    return `时间戳: ${tsBig}\nUTC:   (超出 JS Date 可表示范围 ±8.64e15 ms)\n本地:  (不可表示)\n距今:  ${ageText}`;
+  }
   const iso = d.toISOString();
   const loc = d.toLocaleString("zh-CN", { hour12: false });
-  const age = Math.floor(Date.now() / 1000) - Number(tsSec);
-  return `时间戳: ${tsSec}\nUTC:   ${iso}\n本地:  ${loc}\n距今:  ${age >= 0 ? age + " 秒前" : -age + " 秒后"}`;
+  return `时间戳: ${tsBig}\nUTC:   ${iso}\n本地:  ${loc}\n距今:  ${ageText}`;
 }
 
 /** 组参数 → { secretBytes, saltBytes, info, derivation }。 */
@@ -377,12 +384,12 @@ async function flaskSessionVerifyRun(text, p) {
   // maxAge 过期检查（timed.py unsign 的 max_age 分支：now > ts + max_age → SignatureExpired）
   if (p.maxAge !== undefined && p.maxAge !== null && p.maxAge !== "") {
     const maxAge = Number(p.maxAge);
-    if (!Number.isFinite(maxAge) || maxAge <= 0) throw new Error("maxAge 须为正整数秒");
-    const now = Math.floor(Date.now() / 1000);
-    const expired = Number(tsInt) + maxAge < now;
+    if (!Number.isFinite(maxAge) || !Number.isInteger(maxAge) || maxAge <= 0) throw new Error("maxAge 须为正整数秒");
+    const nowBig = BigInt(Math.floor(Date.now() / 1000));
+    const expired = tsInt + BigInt(maxAge) < nowBig;
     lines.push("");
     lines.push("过期检查(maxAge=" + maxAge + "s): " +
-      (expired ? "× 已过期（签发于 " + (now - Number(tsInt)) + " 秒前，超过 maxAge）" : "✓ 未过期"));
+      (expired ? "× 已过期（签发于 " + (nowBig - tsInt) + " 秒前，超过 maxAge）" : "✓ 未过期"));
   } else {
     lines.push("");
     lines.push("（未填 maxAge：不做过期检查）");

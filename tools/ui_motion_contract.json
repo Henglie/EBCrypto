@@ -41,6 +41,7 @@
         "smartResultView",
         "stegSolvePage",
         "stegSolveView",
+        "lovelyPngPage",
         "networkConsentModal",
         "cipherTraceDrawer"
       ]
@@ -82,7 +83,9 @@
         "gmProjectView",
         "gameInputEditor",
         "symbolKeyboard",
-        "operationSymbolInput"
+        "operationSymbolInput",
+        "symbolOutputStrip",
+        "relatedOpsSection"
       ]
     },
     "existing-explicit-owner": {
@@ -135,7 +138,8 @@
     "static-reference-page": {
       "behavior": "Native document tables and anchor navigation; the application page transition owns presentation and no component timeline is added",
       "modules": [
-        "referenceTables"
+        "referenceTables",
+        "visualContractPanel"
       ]
     },
     "node-workspace-controls": {

@@ -39,10 +39,10 @@ import { randomBytes as randBytes } from "./randSource.js"; // 统一随机源�
 // ============================================================
 
 function hexToBytes(hex) {
-  let h = String(hex == null ? "" : hex).replace(/^0x/i, "").replace(/\s+/g, "");
+  const h = String(hex == null ? "" : hex).trim().replace(/^0x/i, "").replace(/\s+/g, "");
   if (!h) return new Uint8Array(0);
-  if (h.length % 2) h = "0" + h;
-  if (!/^[0-9a-fA-F]*$/.test(h)) throw new Error(`含非 hex 字符`);
+  if (!/^[0-9a-fA-F]+$/.test(h)) throw new Error("含非 hex 字符");
+  if (h.length % 2 !== 0) throw new Error(`hex 长度必须为偶数（当前 ${h.length} 字符）`);
   const out = new Uint8Array(h.length / 2);
   for (let i = 0; i < out.length; i++) out[i] = parseInt(h.substr(i * 2, 2), 16);
   return out;
@@ -194,38 +194,127 @@ function rsGenPoly(delta) {
 }
 
 // ============================================================
-// 环 GF(2)[X]/(X^n−1)：BigInt 位向量（bit i ↔ x^i 系数）
+// 环 GF(2)[X]/(X^n−1)：稀疏支撑 Uint32Array 移位异或乘法 + 兼容位向量工具
 // ============================================================
 
-/** 无进位乘法（BigInt 原生乘法即逐位异或展开的卷积）。 */
-function gf2Mul(a, b) {
-  let r = 0n;
-  while (b) {
-    if (b & 1n) r ^= a;
-    a <<= 1n;
-    b >>= 1n;
+/** 字节（LSB 先行）→ 32 位小端字向量（截断到 n 位）。 */
+function bytesToWords(bytes, n) {
+  const nWords = (n + 31) >>> 5;
+  const rem = n & 31;
+  const lastMask = rem === 0 ? 0xffffffff : ((1 << rem) - 1) >>> 0;
+  const w = new Uint32Array(nWords);
+  const fullWords = bytes.length >>> 2;
+  const lim = fullWords < nWords ? fullWords : nWords;
+  for (let i = 0; i < lim; i++) {
+    const o = i << 2;
+    w[i] = (bytes[o] | (bytes[o + 1] << 8) | (bytes[o + 2] << 16) | (bytes[o + 3] << 24)) >>> 0;
   }
-  return r;
+  const tailStart = lim << 2;
+  if (lim < nWords && tailStart < bytes.length) {
+    let v = 0;
+    for (let k = 0; tailStart + k < bytes.length; k++) v |= bytes[tailStart + k] << (k << 3);
+    w[lim] = v >>> 0;
+  }
+  w[nWords - 1] &= lastMask;
+  return w;
 }
 
-/** R2 乘法：x^n ≡ 1，积的高半段（≥n 次项）折叠异或回低 n 位。 */
-function r2Mul(a, b, n, maskN) {
-  const p = gf2Mul(a, b);
-  return (p & maskN) ^ (p >> BigInt(n));
+/** 32 位小端字向量 → 字节（LSB 先行，恰好 nBytes 字节）。 */
+function wordsToBytes(w, nBytes) {
+  const out = new Uint8Array(nBytes);
+  const fullWords = nBytes >>> 2;
+  for (let i = 0; i < fullWords; i++) {
+    const v = w[i];
+    const o = i << 2;
+    out[o] = v & 0xff;
+    out[o + 1] = (v >>> 8) & 0xff;
+    out[o + 2] = (v >>> 16) & 0xff;
+    out[o + 3] = (v >>> 24) & 0xff;
+  }
+  const tailStart = fullWords << 2;
+  if (tailStart < nBytes) {
+    const v = w[fullWords];
+    for (let k = 0; tailStart + k < nBytes; k++) out[tailStart + k] = (v >>> (k << 3)) & 0xff;
+  }
+  return out;
+}
+
+/** 在字向量上异或稀疏支撑集。 */
+function xorSupportWords(w, support) {
+  for (let i = 0; i < support.length; i++) {
+    const p = support[i];
+    w[p >>> 5] ^= (1 << (p & 31)) >>> 0;
+  }
+}
+
+/** 将 dense · X^p mod (X^n − 1) 异或累加到 out（0 <= p < n）。 */
+function xorRotatedWords(out, src, p, n, nWords) {
+  if (p === 0) {
+    for (let i = 0; i < nWords; i++) out[i] ^= src[i];
+    return;
+  }
+  const qw = p >>> 5;
+  const bs = p & 31;
+  const lim = nWords - qw;
+  if (bs === 0) {
+    for (let i = 0; i < lim; i++) out[i + qw] ^= src[i];
+  } else {
+    const rs = 32 - bs;
+    const lim1 = lim - 1;
+    for (let i = 0; i < lim1; i++) {
+      const v = src[i];
+      out[i + qw] ^= (v << bs) >>> 0;
+      out[i + qw + 1] ^= v >>> rs;
+    }
+    out[nWords - 1] ^= (src[lim1] << bs) >>> 0;
+  }
+  const q = n - p;
+  const rqw = q >>> 5;
+  const rbs = q & 31;
+  if (rbs === 0) {
+    for (let j = rqw; j < nWords; j++) out[j - rqw] ^= src[j];
+  } else {
+    const lrs = 32 - rbs;
+    const last = nWords - 1;
+    for (let j = rqw; j < last; j++) {
+      out[j - rqw] ^= ((src[j] >>> rbs) | (src[j + 1] << lrs)) >>> 0;
+    }
+    out[last - rqw] ^= src[last] >>> rbs;
+  }
+}
+
+/** 密集多项式 × 稀疏支撑集 mod (X^n − 1)（O(w · n/32) 零 BigInt 乘法）。 */
+function polyMulSparseWords(denseWords, support, n) {
+  const nWords = (n + 31) >>> 5;
+  const rem = n & 31;
+  const lastMask = rem === 0 ? 0xffffffff : ((1 << rem) - 1) >>> 0;
+  const out = new Uint32Array(nWords);
+  for (let i = 0; i < support.length; i++) {
+    xorRotatedWords(out, denseWords, support[i], n, nWords);
+  }
+  out[nWords - 1] &= lastMask;
+  return out;
 }
 
 /** 位向量 → 字节（LSB 先行，与参考实现 uint64 小端布局一致）。 */
 function bitsToBytes(v, nBytes) {
   const out = new Uint8Array(nBytes);
-  for (let i = 0; i < nBytes; i++) out[i] = Number((v >> BigInt(8 * i)) & 0xffn);
+  const hex = v > 0n ? v.toString(16) : "";
+  const len = hex.length;
+  for (let i = 0; i < nBytes; i++) {
+    const hiPos = len - 2 * i - 2;
+    const loPos = len - 2 * i;
+    if (loPos <= 0) break;
+    out[i] = parseInt(hex.slice(hiPos < 0 ? 0 : hiPos, loPos), 16);
+  }
   return out;
 }
 
 /** 字节 → 位向量（LSB 先行）。 */
 function bytesToBits(bytes) {
-  let v = 0n;
-  for (let i = bytes.length - 1; i >= 0; i--) v = (v << 8n) | BigInt(bytes[i]);
-  return v;
+  let hex = "";
+  for (let i = bytes.length - 1; i >= 0; i--) hex += bytes[i].toString(16).padStart(2, "0");
+  return hex ? BigInt("0x" + hex) : 0n;
 }
 
 function getBit(bytes, i) {
@@ -321,12 +410,14 @@ function supportToBits(support) {
   return v;
 }
 
-/** vect_set_random：XOF 取 ⌈n/8⌉ 字节，截断到 n 位（LSB 先行）。 */
+/** vect_set_random（字向量版）：XOF 取 ⌈n/8⌉ 字节，截断到 n 位（LSB 先行）。 */
+function sampleUniformWords(ctx, set) {
+  return bytesToWords(ctx.squeeze(set.nBytes), set.n);
+}
+
+/** vect_set_random（兼容 BigInt 版）：XOF 取 ⌈n/8⌉ 字节，截断到 n 位（LSB 先行）。 */
 function sampleUniform(ctx, set) {
-  const bytes = ctx.squeeze(set.nBytes);
-  let v = bytesToBits(bytes);
-  v &= (1n << BigInt(set.n)) - 1n;
-  return v;
+  return bytesToBits(wordsToBytes(sampleUniformWords(ctx, set), set.nBytes));
 }
 
 // ============================================================
@@ -489,24 +580,37 @@ const PARITY = (() => {
   return t;
 })();
 
-/** 拼接码编码：RS 系统码 n1 字节 → 每字节 RM(1,7) 展开 M 倍 → n1·n2 位。返回位向量 BigInt。 */
-function codeEncode(mBytes, set) {
-  const rsCdw = rsEncode(mBytes, set);
-  const { mult, n1 } = set;
-  let em = 0n;
-  for (let i = 0; i < n1; i++) {
-    const b = rsCdw[i];
-    let blk = 0n;
-    for (let k = 127; k >= 0; k--) {
-      blk <<= 1n;
-      blk |= BigInt((b >> 7 & 1) ^ PARITY[b & k]);
-    }
-    // 消息字节 i 占 M 份连续 128 位块（reed_muller.c: pos = i * MULTIPLICITY）
-    for (let c = 0; c < mult; c++) {
-      em |= blk << BigInt((i * mult + c) * 128);
+// RM(1,7) 256×16B 码字预计算表（4 KiB），编码直接整块拷贝替代逐位 BigInt 移位
+const RM_CODEWORDS = (() => {
+  const tbl = new Uint8Array(256 * 16);
+  for (let b = 0; b < 256; b++) {
+    const base = b * 16;
+    const b7 = (b >> 7) & 1;
+    for (let k = 0; k < 128; k++) {
+      if (b7 ^ PARITY[b & k]) tbl[base + (k >> 3)] |= 1 << (k & 7);
     }
   }
-  return em;
+  return tbl;
+})();
+
+/** 拼接码编码（字节版）：RS 系统码 n1 字节 → 每字节 RM(1,7) 展开 M 倍 → n1n2Bytes 字节。 */
+function codeEncodeBytes(mBytes, set) {
+  const rsCdw = rsEncode(mBytes, set);
+  const { mult, n1 } = set;
+  const out = new Uint8Array(set.n1n2Bytes);
+  for (let i = 0; i < n1; i++) {
+    const srcOff = rsCdw[i] * 16;
+    const slice = RM_CODEWORDS.subarray(srcOff, srcOff + 16);
+    for (let c = 0; c < mult; c++) {
+      out.set(slice, (i * mult + c) * 16);
+    }
+  }
+  return out;
+}
+
+/** 拼接码编码（兼容 BigInt 版）。 */
+function codeEncode(mBytes, set) {
+  return bytesToBits(codeEncodeBytes(mBytes, set));
 }
 
 /** 快速 Hadamard 变换（7 级蝶形，Green machine 第一相）。 */
@@ -524,21 +628,26 @@ function walshHadamard(a) {
   }
 }
 
-/**
- * 拼接码译码：逐字节对 M 份 128 位块求和 → WHT → T[0] −= 64M → 找 |T| 最大处
- * （同值取最低 7 位索引），正峰置 bit7。之后 RS 译码。
- * 返回 k 字节消息；超出纠错能力返回 null。
- */
-function codeDecode(emBits, set) {
+/** 拼接码译码（字节版）：直接处理 n1n2Bytes 字节缓冲，免去 BigInt 往返转换。 */
+function codeDecodeBytes(em, set) {
   const { mult, n1 } = set;
-  const em = bitsToBytes(emBits, set.n1n2Bytes); // 一次性转字节，位测试 O(1)
   const msg = new Uint8Array(n1);
+  const t = new Int32Array(128);
   for (let i = 0; i < n1; i++) {
-    const t = new Array(128).fill(0);
+    t.fill(0);
     for (let copy = 0; copy < mult; copy++) {
-      const base = (i * mult + copy) * 128;
-      for (let k = 0; k < 128; k++) {
-        t[k] += getBit(em, base + k);
+      const byteBase = (i * mult + copy) * 16;
+      for (let bi = 0; bi < 16; bi++) {
+        const byteVal = em[byteBase + bi];
+        const kBase = bi << 3;
+        t[kBase] += byteVal & 1;
+        t[kBase + 1] += (byteVal >> 1) & 1;
+        t[kBase + 2] += (byteVal >> 2) & 1;
+        t[kBase + 3] += (byteVal >> 3) & 1;
+        t[kBase + 4] += (byteVal >> 4) & 1;
+        t[kBase + 5] += (byteVal >> 5) & 1;
+        t[kBase + 6] += (byteVal >> 6) & 1;
+        t[kBase + 7] += (byteVal >> 7) & 1;
       }
     }
     walshHadamard(t);
@@ -553,12 +662,19 @@ function codeDecode(emBits, set) {
   return rsDecode(msg, set);
 }
 
+/**
+ * 拼接码译码（兼容 BigInt 版）：返回 k 字节消息；超出纠错能力返回 null。
+ */
+function codeDecode(emBits, set) {
+  return codeDecodeBytes(bitsToBytes(emBits, set.n1n2Bytes), set);
+}
+
 // ============================================================
 // HQC-PKE（规范 p.23–25；hqc.c）
 // ============================================================
 
-/** HQC-PKE.Keygen(seed_pke) → { ek(ekLen B), seedDk(32 B), x, y }（x,y 供内部/教学） */
-function pkeKeygen(seedPke, set) {
+/** HQC-PKE.Keygen（字向量快路径）→ { ek, seedDk, hWords, sWords, xSup, ySup } */
+function pkeKeygenFast(seedPke, set) {
   if (seedPke.length !== 32) throw new Error("seed_pke 须为 32 字节");
   const pairSeed = hashI(seedPke); // 64B：[0:32]=seed_dk，[32:64]=seed_ek
   const seedDk = pairSeed.slice(0, 32);
@@ -567,56 +683,78 @@ function pkeKeygen(seedPke, set) {
   const ctxDk = xofInit(seedDk);
   const ySup = sampleFixedWeight1(ctxDk, set.omega, set);
   const xSup = sampleFixedWeight1(ctxDk, set.omega, set);
-  const y = supportToBits(ySup);
-  const x = supportToBits(xSup);
 
   const ctxEk = xofInit(seedEk);
-  const h = sampleUniform(ctxEk, set);
+  const hWords = sampleUniformWords(ctxEk, set);
 
-  const maskN = (1n << BigInt(set.n)) - 1n;
-  const s = ((gf2Mul(h, y) & maskN) ^ (gf2Mul(h, y) >> BigInt(set.n))) ^ x; // s = x + h·y
+  const sWords = polyMulSparseWords(hWords, ySup, set.n);
+  xorSupportWords(sWords, xSup); // s = x + h·y（单次稀疏乘法）
 
-  const ek = concatBytes(seedEk, bitsToBytes(s, set.nBytes));
-  return { ek, seedDk, h, s, x, y };
+  const ek = concatBytes(seedEk, wordsToBytes(sWords, set.nBytes));
+  return { ek, seedDk, hWords, sWords, xSup, ySup };
 }
 
-/** HQC-PKE.Encrypt(ek, m(k B), θ(32 B)) → { u: BigInt, v: BigInt } */
-function pkeEncrypt(ek, mBytes, theta, set) {
+/** HQC-PKE.Keygen(seed_pke) → { ek(ekLen B), seedDk(32 B), h, s, x, y }（兼容导出） */
+function pkeKeygen(seedPke, set) {
+  const r = pkeKeygenFast(seedPke, set);
+  return {
+    ek: r.ek,
+    seedDk: r.seedDk,
+    h: bytesToBits(wordsToBytes(r.hWords, set.nBytes)),
+    s: bytesToBits(wordsToBytes(r.sWords, set.nBytes)),
+    x: supportToBits(r.xSup),
+    y: supportToBits(r.ySup),
+  };
+}
+
+/** HQC-PKE.Encrypt（字节快路径）→ { uBytes, vBytes } */
+function pkeEncryptFast(ek, mBytes, theta, set) {
   if (ek.length !== set.ekLen) throw new Error(`ek 长度错误：${set.id} 应为 ${set.ekLen} 字节，实得 ${ek.length}`);
   if (mBytes.length !== set.k) throw new Error(`m 须为 ${set.k} 字节`);
   if (theta.length !== 32) throw new Error("θ 须为 32 字节");
 
   const ctx = xofInit(theta);
-  const r2 = supportToBits(sampleFixedWeight2(ctx, set.omegaR, set));
-  const e = supportToBits(sampleFixedWeight2(ctx, set.omegaE, set));
-  const r1 = supportToBits(sampleFixedWeight2(ctx, set.omegaR, set));
+  const r2Sup = sampleFixedWeight2(ctx, set.omegaR, set);
+  const eSup = sampleFixedWeight2(ctx, set.omegaE, set);
+  const r1Sup = sampleFixedWeight2(ctx, set.omegaR, set);
 
-  const ctxEk = xofInit(ek.slice(0, 32));
-  const h = sampleUniform(ctxEk, set);
-  const s = bytesToBits(ek.slice(32));
+  const ctxEk = xofInit(ek.subarray(0, 32));
+  const hWords = sampleUniformWords(ctxEk, set);
+  const sWords = bytesToWords(ek.subarray(32), set.n);
 
-  const maskN = (1n << BigInt(set.n)) - 1n;
-  const N = BigInt(set.n);
-  const hr2 = gf2Mul(h, r2);
-  const u = ((hr2 & maskN) ^ (hr2 >> N)) ^ r1; // u = r1 + h·r2
-  const sr2 = gf2Mul(s, r2);
-  let err = ((sr2 & maskN) ^ (sr2 >> N)) ^ e;  // s·r2 + e
-  const maskL = (1n << BigInt(set.n1 * set.n2)) - 1n;
-  err &= maskL;                                 // Truncate(·, ℓ=n1·n2)
-  const v = codeEncode(mBytes, set) ^ err;
-  return { u, v };
+  const uWords = polyMulSparseWords(hWords, r2Sup, set.n);
+  xorSupportWords(uWords, r1Sup); // u = r1 + h·r2
+
+  const errWords = polyMulSparseWords(sWords, r2Sup, set.n);
+  xorSupportWords(errWords, eSup); // s·r2 + e
+  const errBytes = wordsToBytes(errWords, set.n1n2Bytes); // Truncate(·, ℓ=n1·n2)
+  const vBytes = codeEncodeBytes(mBytes, set);
+  for (let i = 0; i < set.n1n2Bytes; i++) vBytes[i] ^= errBytes[i];
+  return { uBytes: wordsToBytes(uWords, set.nBytes), vBytes };
 }
 
-/** HQC-PKE.Decrypt(dk(seed_dk 32 B), (u,v)) → k 字节消息，超纠错能力返回 null */
-function pkeDecrypt(seedDk, u, v, set) {
+/** HQC-PKE.Encrypt(ek, m(k B), θ(32 B)) → { u: BigInt, v: BigInt }（兼容导出） */
+function pkeEncrypt(ek, mBytes, theta, set) {
+  const r = pkeEncryptFast(ek, mBytes, theta, set);
+  return { u: bytesToBits(r.uBytes), v: bytesToBits(r.vBytes) };
+}
+
+/** HQC-PKE.Decrypt（字节快路径）→ k 字节消息，超纠错能力返回 null */
+function pkeDecryptFast(seedDk, uBytes, vBytes, set) {
   if (seedDk.length !== 32) throw new Error("dk_pke 须为 32 字节 seed");
   const ctx = xofInit(seedDk);
-  const y = supportToBits(sampleFixedWeight1(ctx, set.omega, set));
-  const maskN = (1n << BigInt(set.n)) - 1n;
-  const N = BigInt(set.n);
-  const uy = gf2Mul(u, y);
-  const t = ((uy & maskN) ^ (uy >> N)) & ((1n << BigInt(set.n1 * set.n2)) - 1n);
-  return codeDecode(v ^ t, set);
+  const ySup = sampleFixedWeight1(ctx, set.omega, set);
+  const uWords = bytesToWords(uBytes, set.n);
+  const uyWords = polyMulSparseWords(uWords, ySup, set.n);
+  const tBytes = wordsToBytes(uyWords, set.n1n2Bytes);
+  const diff = new Uint8Array(set.n1n2Bytes);
+  for (let i = 0; i < set.n1n2Bytes; i++) diff[i] = vBytes[i] ^ tBytes[i];
+  return codeDecodeBytes(diff, set);
+}
+
+/** HQC-PKE.Decrypt(dk(seed_dk 32 B), (u,v)) → k 字节消息，超纠错能力返回 null（兼容导出） */
+function pkeDecrypt(seedDk, u, v, set) {
+  return pkeDecryptFast(seedDk, bitsToBytes(u, set.nBytes), bitsToBytes(v, set.n1n2Bytes), set);
 }
 
 // ============================================================
@@ -636,7 +774,7 @@ export function hqcKeyGenBytes(setKey, seedKem) {
   const seedPke = ctx.squeeze(32);
   const sigma = ctx.squeeze(set.sec);
 
-  const { ek, seedDk } = pkeKeygen(seedPke, set);
+  const { ek, seedDk } = pkeKeygenFast(seedPke, set);
   const dk = concatBytes(ek, seedDk, sigma, seedKem);
   return { set, ek, dk, seedKem, seedPke, sigma };
 }
@@ -659,8 +797,8 @@ export function hqcEncapsBytes(setKey, ek, m, salt) {
   const ss = kt.slice(0, 32);
   const theta = kt.slice(32);
 
-  const { u, v } = pkeEncrypt(ek, m, theta, set);
-  const ct = concatBytes(bitsToBytes(u, set.nBytes), bitsToBytes(v, set.n1n2Bytes), salt);
+  const { uBytes, vBytes } = pkeEncryptFast(ek, m, theta, set);
+  const ct = concatBytes(uBytes, vBytes, salt);
   return { set, m, salt, ct, ss };
 }
 
@@ -675,17 +813,15 @@ export function hqcDecapsBytes(setKey, dk, ct) {
   if (dk.length !== set.dkLen) throw new Error(`dk 长度错误：${set.id} 应为 ${set.dkLen} 字节，实得 ${dk.length}`);
   if (ct.length !== set.ctLen) throw new Error(`密文长度错误：${set.id} 应为 ${set.ctLen} 字节，实得 ${ct.length}`);
 
-  const ek = dk.slice(0, set.ekLen);
-  const seedDk = dk.slice(set.ekLen, set.ekLen + 32);
-  const sigma = dk.slice(set.ekLen + 32, set.ekLen + 32 + set.sec);
+  const ek = dk.subarray(0, set.ekLen);
+  const seedDk = dk.subarray(set.ekLen, set.ekLen + 32);
+  const sigma = dk.subarray(set.ekLen + 32, set.ekLen + 32 + set.sec);
 
-  const uBytes = ct.slice(0, set.nBytes);
-  const vBytes = ct.slice(set.nBytes, set.nBytes + set.n1n2Bytes);
-  const salt = ct.slice(set.nBytes + set.n1n2Bytes);
+  const uBytes = ct.subarray(0, set.nBytes);
+  const vBytes = ct.subarray(set.nBytes, set.nBytes + set.n1n2Bytes);
+  const salt = ct.subarray(set.nBytes + set.n1n2Bytes);
 
-  const u = bytesToBits(uBytes);
-  const v = bytesToBits(vBytes);
-  const m2 = pkeDecrypt(seedDk, u, v, set);
+  const m2 = pkeDecryptFast(seedDk, uBytes, vBytes, set);
 
   const hEk = hashH(ek);
   let ss, implicit = false;
@@ -693,8 +829,8 @@ export function hqcDecapsBytes(setKey, dk, ct) {
     const kt = hashG(concatBytes(hEk, m2, salt));
     const k2 = kt.slice(0, 32);
     const theta = kt.slice(32);
-    const re = pkeEncrypt(ek, m2, theta, set);
-    const reCt = concatBytes(bitsToBytes(re.u, set.nBytes), bitsToBytes(re.v, set.n1n2Bytes), salt);
+    const re = pkeEncryptFast(ek, m2, theta, set);
+    const reCt = concatBytes(re.uBytes, re.vBytes, salt);
     if (bytesEqual(reCt, ct)) {
       ss = k2;
     } else {

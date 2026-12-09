@@ -2,10 +2,14 @@
 /* Minimal HarmonyOS registry sink for synced single-source core modules (zero algorithm logic). */
 
 const _ops = new Map();
+export const OPS = [];
 
 export function register(op) {
   if (!op || typeof op.id !== 'string' || !op.id) {
     throw new Error('Core op must declare a non-empty string id');
+  }
+  if (!_ops.has(op.id)) {
+    OPS.push(op);
   }
   _ops.set(op.id, op);
   return op;
@@ -22,6 +26,8 @@ export function getSyncedOp(id) {
   return _ops.get(id);
 }
 
+export const getOp = getSyncedOp;
+
 export function listSyncedOpIds() {
   return Array.from(_ops.keys()).sort();
 }
@@ -37,3 +43,5 @@ export function defaultSyncedParams(op) {
   }
   return out;
 }
+
+export const defaultParams = defaultSyncedParams;

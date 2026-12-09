@@ -19,7 +19,7 @@
  * 契约：能双向的 encode/decode，单向工具 run 返报告文本。
  * 与 radix.js 6 项不重复（radixConvert/asciiRadix/ieee754/grayNum/bcd/binPad 已有）。
  */
-import { register } from "./registry.js";
+import { register, registerAlias } from "./registry.js";
 import { RADIX_ACTION_EDUCATION } from "./radixActionEducation.js";
 
 const te = (s) => new TextEncoder().encode(s);
@@ -407,30 +407,43 @@ function decimalToFloatRun(text, p) {
   return lines.join("\n");
 }
 
-// ============ binaryComplement（原码/反码/补码，参考实现）============
-function binaryComplement(text) {
-  const dec = parseInt(text.trim(), 10);
-  if (isNaN(dec)) throw new Error("无效整数: " + text);
- // 自适应位宽 8/16/32
-  let bits = 8;
-  if (dec < -128 || dec > 127) bits = 16;
-  if (dec < -32768 || dec > 32767) bits = 32;
-  const range = Math.pow(2, bits - 1);
-  if (dec < -range || dec > range - 1) throw new Error(`数值 ${dec} 超出 ${bits} 位有符号范围 [-${range}, ${range - 1}]`);
-  const sign = dec < 0 ? "1" : "0";
-  const mag = Math.abs(dec).toString(2).padStart(bits - 1, "0");
-  const orig = sign + mag;
- // 反码：负数符号位不变，数值位取反；正数同原码
-  const inv = dec < 0
-    ? "1" + mag.split("").map((c) => (c === "0" ? "1" : "0")).join("")
-    : "0" + mag;
- // 补码：负数 = 反码 +1；正数同原码
-  let comp;
-  if (dec < 0) {
-    const invVal = parseInt(inv, 2);
-    comp = (invVal + 1).toString(2).padStart(bits, "0");
+// ============ binaryComplement（原码/反码/补码，支持 2–64 位 BigInt 精确计算）============
+function binaryComplement(text, p = {}) {
+  const s = String(text == null ? "" : text).trim();
+  if (!/^[+-]?\d+$/.test(s)) throw new Error("无效整数: " + text);
+  const dec = BigInt(s);
+  const bitsParam = (p && p.bits != null && String(p.bits).trim() !== "") ? Number(p.bits) : 0;
+  let bits;
+  if (!bitsParam) {
+    if (dec >= -128n && dec <= 127n) bits = 8;
+    else if (dec >= -32768n && dec <= 32767n) bits = 16;
+    else if (dec >= -2147483648n && dec <= 2147483647n) bits = 32;
+    else if (dec >= -(1n << 63n) && dec <= (1n << 63n) - 1n) bits = 64;
+    else throw new Error(`数值 ${dec} 超出 64 位有符号范围`);
   } else {
-    comp = "0" + mag;
+    if (!Number.isInteger(bitsParam) || bitsParam < 2 || bitsParam > 64) {
+      throw new Error(`位宽须为 2–64 的整数（或 0 表示自动），收到 ${p.bits}`);
+    }
+    bits = bitsParam;
+  }
+  const half = 1n << BigInt(bits - 1);
+  const full = 1n << BigInt(bits);
+  if (dec < -half || dec > half - 1n) {
+    throw new Error(`数值 ${dec} 超出 ${bits} 位有符号范围 [-${half}, ${half - 1n}]`);
+  }
+  const comp = (dec < 0n ? full + dec : dec).toString(2).padStart(bits, "0");
+  let orig, inv;
+  if (dec === -half) {
+    const smMax = half - 1n;
+    orig = `（超出 ${bits} 位原码表示范围 [-${smMax}, ${smMax}]）`;
+    inv = `（超出 ${bits} 位反码表示范围 [-${smMax}, ${smMax}]）`;
+  } else {
+    const abs = dec < 0n ? -dec : dec;
+    const mag = abs.toString(2).padStart(bits - 1, "0");
+    orig = (dec < 0n ? "1" : "0") + mag;
+    inv = dec < 0n
+      ? "1" + mag.split("").map((c) => (c === "0" ? "1" : "0")).join("")
+      : "0" + mag;
   }
   return `10 进制数：${dec}\n位宽：${bits} bit\n原码：${orig}\n反码：${inv}\n补码：${comp}`;
 }
@@ -999,54 +1012,87 @@ register({
 });
 
 register({
+  id: "radixFloat",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: { encode: "encode", decode: "decode" },
+  tags: ["domain:encoding", "math:rational", "purpose:representation"],
+  cat: "radix",
+  name: "十进制 ↔ 任意进制浮点",
+  desc: "十进制数/分数与 2–36 进制小数双向精确换基（BigInt 有理数 + 循环节检测）：encode 将十进制转任意进制浮点（base=0 出 2/8/10/16 四档），decode 将 2–36 进制小数/循环节还原为十进制",
+  params: [
+    { key: "base", dir: "encode", label: "目标进制（0=四档 2/8/10/16）", labelKey: "op.radixFloat.param.base", type: "number", default: 0 },
+    { key: "inBase", dir: "decode", label: "输入进制（2-36）", labelKey: "op.radixFloat.param.inBase", type: "number", default: 2 },
+    { key: "precision", label: "小数精度上限（0-2048）", labelKey: "op.radixFloat.param.precision", type: "number", default: 16 },
+  ],
+  encode: decimalToFloatRun,
+  decode: (t, p = {}) => floatToDecimalRun(t, { ...p, base: p?.inBase ?? p?.base ?? 2 }),
+});
+
+registerAlias({
   id: "decimalToFloat",
+  aliasOf: "radixFloat",
+  dir: "encode",
   metadataVersion: 1,
   actionKind: "transform",
-  actionVerbs: {"run":"convert"},
-  tags: ["domain:encoding","math:rational","purpose:representation"], cat: "radix", name: "十进制转任意进制浮点",
+  actionVerbs: { encode: "convert", run: "convert" },
+  tags: ["domain:encoding", "math:rational", "purpose:representation"],
+  name: "十进制转任意进制浮点",
   desc: "十进制数/分数转 2-36 进制小数：支持指定目标进制、精度上限与循环节检测（如 0.1₂=0.0(0011)），用 BigInt 有理数精确换基，不用 Number 冒充精确；base=0 仍输出 2/8/10/16 四档",
   params: [
     { key: "base", label: "目标进制（0=四档 2/8/10/16）", type: "number", default: 0 },
     { key: "precision", label: "小数精度上限（1-2048）", type: "number", default: 16 },
   ],
+  encode: decimalToFloatRun,
   run: decimalToFloatRun,
 });
 
 register({
   id: "binaryComplement",
   metadataVersion: 1,
-  actionKind: "transform",
-  actionVerbs: {"run":"convert"},
+  actionKind: "codec",
+  actionVerbs: { encode: "encode", decode: "decode" },
   tags: ["domain:encoding","math:radix","data:text"], cat: "radix", name: "原码反码补码",
-  desc: "十进制数→原码/反码/补码（8/16/32 位自适应）",
-  params: [],
-  run: binaryComplement,
+  desc: "十进制整数 ↔ 原码/反码/补码双向互转（2–64 位，encode 十进制→三码，decode 位串→三码十进制对照）",
+  params: [
+    { key: "bits", label: "位宽（0=自动/按输入长度，2–64）", type: "number", default: 0 },
+  ],
+  encode: binaryComplement,
+  decode: complementToDecRun,
 });
 
-register({
+registerAlias({
   id: "floatToDecimal",
+  aliasOf: "radixFloat",
+  dir: "decode",
   metadataVersion: 1,
   actionKind: "transform",
-  actionVerbs: {"run":"convert"},
-  tags: ["domain:encoding","math:rational","purpose:representation"], cat: "radix", name: "任意进制浮点转十进制",
+  actionVerbs: { decode: "convert", run: "convert" },
+  tags: ["domain:encoding", "math:rational", "purpose:representation"],
+  name: "任意进制浮点转十进制",
   desc: "「十进制转任意进制浮点」的反向：输入 2-36 进制浮点串（可带正负号、匹配进制的 0b/0o/0d/0x 前缀、循环节 0.(3)），按 BigInt 有理数精确展开为十进制，循环节与截断都明确标注。用于还原题目给出的非十进制浮点",
   params: [
     { key: "base", label: "输入进制（2-36）", type: "number", default: 2 },
     { key: "precision", label: "输出小数位数（0-2048）", type: "number", default: 16 },
   ],
+  decode: floatToDecimalRun,
   run: floatToDecimalRun,
 });
 
-register({
+registerAlias({
   id: "complementToDec",
+  aliasOf: "binaryComplement",
+  dir: "decode",
   metadataVersion: 1,
   actionKind: "transform",
-  actionVerbs: {"run":"convert"},
-  tags: ["domain:encoding","math:radix","data:text"], cat: "radix", name: "原反补码转十进制",
+  actionVerbs: { decode: "convert", run: "convert" },
+  tags: ["domain:encoding","math:radix","data:text"],
+  name: "原反补码转十进制",
   desc: "「原码反码补码」的反向：给定位串，分别按原码/反码/补码三种约定解释为十进制负数或正数。位宽留空按串长；负数三种编码的差异一并列出",
   params: [
     { key: "bits", label: "位宽（0=按输入长度）", type: "number", default: 0 },
   ],
+  decode: complementToDecRun,
   run: complementToDecRun,
 });
 
@@ -1265,7 +1311,7 @@ export {
   floatToDecimalRun,
   parseRadixRational, parseDecimalRational, convertRationalToBase,
   normalizeRational, assertFloatBase, FLOAT_PRECISION_MAX,
-  binaryComplement,
+  binaryComplement, complementToDecRun,
   completionEncode, completionDecode,
   splitHex,
   standardCodeRun,

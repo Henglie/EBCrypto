@@ -1,25 +1,32 @@
 {
  "meta": {
   "generated": "2026-10-30",
-  "pluginOps": 409,
+  "pluginOps": 493,
   "dcodeUniqueTools": 988,
   "accounted": 988,
   "counts": {
-   "implemented": 490,
+   "implemented": 570,
    "mapped": 319,
-   "blocked": 179
+   "blocked": 99
   },
   "unaccounted": 0,
-  "reconciled": "2026-12-08",
-  "pluginOpsDeltaNote": "408 -> 409: added dcode-extras-2026-10/math-factorialscale (since 2026.11.0)",
+  "reconciled": "2026-12-09",
+  "pluginOpsDeltaNote": "409 -> 493: added 84 symbol/Unicode alphabet ops in sym-batch-1..5 (since 2026.12.0, addedIn v0.2.0-beta; 80 resolved historical blocked slugs in tools[], 4 additional verified dCode slugs outside the 988 baseline)",
   "registeredOpsSummary": {
-   "totalRegisteredOps": 409,
-   "implementedPrimaryInTools": 229,
+   "totalRegisteredOps": 493,
+   "implementedPrimaryInTools": 309,
    "mappedInToolsOnly": 64,
    "secondaryToolsOverlap": 52,
+   "implementedOutsideBaseline988": 4,
    "standaloneWithoutDcodeUrl": 64,
-   "withVerifiedDcodeUrl": 345,
+   "withVerifiedDcodeUrl": 429,
    "withNullSourceUrl": 64
+  },
+  "needsImageCapture": {
+   "count": 18,
+   "inBaseline988Blocked": 16,
+   "outsideBaseline988": 2,
+   "policy": "strictly unredrawn original source images required; zero fabricated ops"
   }
  },
  "tools": [
@@ -6085,18 +6092,18 @@
    "name": "Alphabet Alternien",
    "slug": "alphabet-alternien",
    "url": "https://www.dcode.fr/alphabet-alternien",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-alternian",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Alphabet Amphibia",
    "slug": "alphabet-amphibia",
    "url": "https://www.dcode.fr/alphabet-amphibia",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-amphibia",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -6112,18 +6119,18 @@
    "name": "Alphabet Aurebesh",
    "slug": "alphabet-aurebesh",
    "url": "https://www.dcode.fr/alphabet-aurebesh",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-aurebesh",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Alphabet Ballet",
    "slug": "alphabet-ballet",
    "url": "https://www.dcode.fr/alphabet-ballet",
-   "status": "blocked",
-   "op": null,
-   "reason": "输入为图像/手势/乐谱/字体渲染，需图像识别或字体 cmap，纯文本 op 无法忠实处理。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-ballet",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -6148,36 +6155,36 @@
    "name": "Alphabet Chappe",
    "slug": "alphabet-chappe",
    "url": "https://www.dcode.fr/alphabet-chappe",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-chappe",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Alphabet Circular Glyphs",
    "slug": "alphabet-circular-glyphs",
    "url": "https://www.dcode.fr/alphabet-circular-glyphs",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-circular-glyphs",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Alphabet Daedrique",
    "slug": "langage-daedrique",
    "url": "https://www.dcode.fr/langage-daedrique",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-daedric",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Alphabet de la Bordure Extérieure",
    "slug": "alphabet-bordure-exterieure",
    "url": "https://www.dcode.fr/alphabet-bordure-exterieure",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-outer-rim",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -6211,36 +6218,36 @@
    "name": "Alphabet Dinotopia",
    "slug": "alphabet-dinotopia",
    "url": "https://www.dcode.fr/alphabet-dinotopia",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-dinotopia",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Alphabet Dothraki",
    "slug": "alphabet-dothraki",
    "url": "https://www.dcode.fr/alphabet-dothraki",
-   "status": "blocked",
-   "op": null,
-   "reason": "自然语言翻译/音译，非确定性密码，需词典或联网。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-dothraki",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Alphabet Enochien",
    "slug": "langage-enochien",
    "url": "https://www.dcode.fr/langage-enochien",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-enochian",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Alphabet Fez",
    "slug": "alphabet-fez",
    "url": "https://www.dcode.fr/alphabet-fez",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-fez",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -6256,63 +6263,63 @@
    "name": "Alphabet Gobelin de Tolkien",
    "slug": "alphabet-gobelin-tolkien",
    "url": "https://www.dcode.fr/alphabet-gobelin-tolkien",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-goblin-tolkien",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Alphabet Hymnos",
    "slug": "alphabet-hymnos",
    "url": "https://www.dcode.fr/alphabet-hymnos",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-hymnos",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Alphabet Illageralt",
    "slug": "ecriture-illageralt",
    "url": "https://www.dcode.fr/ecriture-illageralt",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-illageralt",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Alphabet Infernal",
    "slug": "alphabet-infernal",
    "url": "https://www.dcode.fr/alphabet-infernal",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-infernal",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Alphabet Kirby (Monde Oublié)",
    "slug": "alphabet-kirby-monde-oublie",
    "url": "https://www.dcode.fr/alphabet-kirby-monde-oublie",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-kirby-forgotten",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Alphabet Kromagg (Sliders)",
    "slug": "alphabet-kromagg-sliders",
    "url": "https://www.dcode.fr/alphabet-kromagg-sliders",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-kromagg",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Alphabet Kryptonien",
    "slug": "alphabet-kryptonien",
    "url": "https://www.dcode.fr/alphabet-kryptonien",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-kryptonian",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -6328,9 +6335,9 @@
    "name": "Alphabet Magi",
    "slug": "alphabet-magi-raphael",
    "url": "https://www.dcode.fr/alphabet-magi-raphael",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-magi-raphael",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -6346,27 +6353,27 @@
    "name": "Alphabet Monklish",
    "slug": "alphabet-monklish",
    "url": "https://www.dcode.fr/alphabet-monklish",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-monklish",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Alphabet Moon",
    "slug": "alphabet-moon",
    "url": "https://www.dcode.fr/alphabet-moon",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-moon",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Alphabet Mourier",
    "slug": "alphabet-mourier",
    "url": "https://www.dcode.fr/alphabet-mourier",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-mourier",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -6382,9 +6389,9 @@
    "name": "Alphabet Ninjargon (Lego Ninjago)",
    "slug": "alphabet-ninjargon",
    "url": "https://www.dcode.fr/alphabet-ninjargon",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-ninjargon",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -6400,9 +6407,9 @@
    "name": "Alphabet Ophidien (Ultima)",
    "slug": "alphabet-ophidien-ultima",
    "url": "https://www.dcode.fr/alphabet-ophidien-ultima",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-ophidian",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -6427,9 +6434,9 @@
    "name": "Alphabet Pokemon Zarbi",
    "slug": "pokemon-zarbi-alphabet",
    "url": "https://www.dcode.fr/pokemon-zarbi-alphabet",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-unown",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -6445,18 +6452,18 @@
    "name": "Alphabet Stray",
    "slug": "alphabet-stray",
    "url": "https://www.dcode.fr/alphabet-stray",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-stray",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Alphabet Tenctonais",
    "slug": "alphabet-tenctonais",
    "url": "https://www.dcode.fr/alphabet-tenctonais",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-tenctonese",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -6481,18 +6488,18 @@
    "name": "Alphabet Wakanda",
    "slug": "alphabet-wakanda",
    "url": "https://www.dcode.fr/alphabet-wakanda",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-wakanda",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Alphabetum Kaldeorum",
    "slug": "alphabetum-kaldeorum-rodolphe-iv",
    "url": "https://www.dcode.fr/alphabetum-kaldeorum-rodolphe-iv",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-kaldeorum",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -6589,9 +6596,9 @@
    "name": "Chiffre de la Rose-Croix",
    "slug": "chiffre-rose-croix",
    "url": "https://www.dcode.fr/chiffre-rose-croix",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-rosicrucian",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -6607,9 +6614,9 @@
    "name": "Chiffre de Voynich",
    "slug": "manuscrit-voynich",
    "url": "https://www.dcode.fr/manuscrit-voynich",
-   "status": "blocked",
-   "op": null,
-   "reason": "原文未破译或符号集无公认映射，任何替换表都是猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-voynich-eva",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -6634,18 +6641,18 @@
    "name": "Chiffre des Templiers",
    "slug": "chiffre-templiers",
    "url": "https://www.dcode.fr/chiffre-templiers",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-templars",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Chiffre Dorabella",
    "slug": "chiffre-dorabella",
    "url": "https://www.dcode.fr/chiffre-dorabella",
-   "status": "blocked",
-   "op": null,
-   "reason": "原文未破译或符号集无公认映射，任何替换表都是猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-dorabella",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -6661,9 +6668,9 @@
    "name": "Chiffre Friderici (Fenêtres)",
    "slug": "chiffre-friderici-fenetres",
    "url": "https://www.dcode.fr/chiffre-friderici-fenetres",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-friderici",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -6688,9 +6695,9 @@
    "name": "Chiffre Oiseaux sur un Fil",
    "slug": "chiffre-oiseaux-sur-un-fil",
    "url": "https://www.dcode.fr/chiffre-oiseaux-sur-un-fil",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-birds-wire",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -6751,9 +6758,9 @@
    "name": "Chiffre RataAlada (Batman)",
    "slug": "chiffre-rata-alada",
    "url": "https://www.dcode.fr/chiffre-rata-alada",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-rata-alada",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -7075,9 +7082,9 @@
    "name": "Code du Copiale",
    "slug": "code-copiale",
    "url": "https://www.dcode.fr/code-copiale",
-   "status": "blocked",
-   "op": null,
-   "reason": "原文未破译或符号集无公认映射，任何替换表都是猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-copiale",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -7282,18 +7289,18 @@
    "name": "Ecriture Dotsies",
    "slug": "ecriture-dotsies",
    "url": "https://www.dcode.fr/ecriture-dotsies",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-dotsies",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Ecriture Elian",
    "slug": "ecriture-elian",
    "url": "https://www.dcode.fr/ecriture-elian",
-   "status": "blocked",
-   "op": null,
-   "reason": "存在多个互不兼容的变体，dCode 未给出唯一文本表。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-elian",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -7327,81 +7334,81 @@
    "name": "Gravity Falls Alchimie",
    "slug": "gravity-falls-alchimie",
    "url": "https://www.dcode.fr/gravity-falls-alchimie",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-gf-alchimie",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Gravity Falls Bill Crypto",
    "slug": "gravity-falls-bill-crypto",
    "url": "https://www.dcode.fr/gravity-falls-bill-crypto",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-gf-bill-crypto",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Gravity Falls Code Couleurs",
    "slug": "gravity-falls-couleurs",
    "url": "https://www.dcode.fr/gravity-falls-couleurs",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-gf-couleurs",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Gravity Falls Code des Frères",
    "slug": "gravity-falls-code-freres",
    "url": "https://www.dcode.fr/gravity-falls-code-freres",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-gf-code-freres",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Gravity Falls Journal 3",
    "slug": "gravity-falls-journal-3",
    "url": "https://www.dcode.fr/gravity-falls-journal-3",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-gf-journal-3",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Gravity Falls L'Auteur",
    "slug": "gravity-falls-auteur",
    "url": "https://www.dcode.fr/gravity-falls-auteur",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-gf-auteur",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Gravity Falls Rune",
    "slug": "gravity-falls-rune",
    "url": "https://www.dcode.fr/gravity-falls-rune",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-gf-rune",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Gravity Falls Theraprism",
    "slug": "gravity-falls-theraprisme",
    "url": "https://www.dcode.fr/gravity-falls-theraprisme",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-gf-theraprisme",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Hexahue",
    "slug": "chiffre-hexahue",
    "url": "https://www.dcode.fr/chiffre-hexahue",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-hexahue",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -7417,9 +7424,9 @@
    "name": "Horloge Sémaphore",
    "slug": "horloge-semaphore",
    "url": "https://www.dcode.fr/horloge-semaphore",
-   "status": "blocked",
-   "op": null,
-   "reason": "输入为图像/手势/乐谱/字体渲染，需图像识别或字体 cmap，纯文本 op 无法忠实处理。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-horloge-semaphore",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -7435,9 +7442,9 @@
    "name": "Langage Abyss (Genshin Impact)",
    "slug": "langage-abyss-genshin-impact",
    "url": "https://www.dcode.fr/langage-abyss-genshin-impact",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-abyss-genshin",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -7462,18 +7469,18 @@
    "name": "Langage Amharique",
    "slug": "langage-amharique",
    "url": "https://www.dcode.fr/langage-amharique",
-   "status": "blocked",
-   "op": null,
-   "reason": "自然语言翻译/音译，非确定性密码，需词典或联网。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-amharic",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Langage Covenant (Halo)",
    "slug": "langage-covenant-halo",
    "url": "https://www.dcode.fr/langage-covenant-halo",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-covenant-halo",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -7498,9 +7505,9 @@
    "name": "Langage Deshret (Genshin Impact)",
    "slug": "langage-deshret-genshin-impact",
    "url": "https://www.dcode.fr/langage-deshret-genshin-impact",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-deshret-genshin",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -7525,27 +7532,27 @@
    "name": "Langage Enderwalk",
    "slug": "langage-enderwalk",
    "url": "https://www.dcode.fr/langage-enderwalk",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-enderwalk",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Langage Gerudo",
    "slug": "langage-gerudo",
    "url": "https://www.dcode.fr/langage-gerudo",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-gerudo",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Langage Goron",
    "slug": "langage-goron",
    "url": "https://www.dcode.fr/langage-goron",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-goron",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -7561,81 +7568,81 @@
    "name": "Langage Hylian (A Link Between Worlds)",
    "slug": "langage-hylian-a-link-between-worlds",
    "url": "https://www.dcode.fr/langage-hylian-a-link-between-worlds",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-hylian-albw",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Langage Hylian (Breath of the Wild)",
    "slug": "langage-hylian-breath-of-the-wild",
    "url": "https://www.dcode.fr/langage-hylian-breath-of-the-wild",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-hylian-botw",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Langage Hylian (Skyward Sword)",
    "slug": "langage-hylian-skyward-sword",
    "url": "https://www.dcode.fr/langage-hylian-skyward-sword",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-hylian-ss",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Langage Hylian (The Wind Waker)",
    "slug": "langage-hylian-the-wind-waker",
    "url": "https://www.dcode.fr/langage-hylian-the-wind-waker",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-hylian-wind-waker",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Langage Hylian (Twilight Princess)",
    "slug": "langage-hylian-twilight-princess",
    "url": "https://www.dcode.fr/langage-hylian-twilight-princess",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-hylian-twilight-princess",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Langage Hylien (Ocarina of Time)",
    "slug": "langage-hylien-ocarina-of-time",
    "url": "https://www.dcode.fr/langage-hylien-ocarina-of-time",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-hylian-ocarina-of-time",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Langage Inazuman (Genshin Impact)",
    "slug": "langage-inazuman-genshin-impact",
    "url": "https://www.dcode.fr/langage-inazuman-genshin-impact",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-genshin-inazuman",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Langage Inuktitut",
    "slug": "langage-inuktitut",
    "url": "https://www.dcode.fr/langage-inuktitut",
-   "status": "blocked",
-   "op": null,
-   "reason": "自然语言翻译/音译，非确定性密码，需词典或联网。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-inuktitut",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Langage Iokharique",
    "slug": "langage-iokharique",
    "url": "https://www.dcode.fr/langage-iokharique",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-iokharic",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -7651,54 +7658,54 @@
    "name": "Langage Matoran",
    "slug": "langage-matoran",
    "url": "https://www.dcode.fr/langage-matoran",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-matoran",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Langage Sheikah",
    "slug": "langage-sheikah",
    "url": "https://www.dcode.fr/langage-sheikah",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-sheikah",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Langage Simlish",
    "slug": "langage-simlish",
    "url": "https://www.dcode.fr/langage-simlish",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-simlish",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Langage Sumeru (Genshin Impact)",
    "slug": "langage-sumeru-genshin-impact",
    "url": "https://www.dcode.fr/langage-sumeru-genshin-impact",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-genshin-sumeru",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Langage Teyvat (Genshin Impact)",
    "slug": "langage-teyvat-genshin-impact",
    "url": "https://www.dcode.fr/langage-teyvat-genshin-impact",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-genshin-teyvat",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Langage Vulcain (Star Trek)",
    "slug": "langage-vulcain",
    "url": "https://www.dcode.fr/langage-vulcain",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-vulcan",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -7714,18 +7721,18 @@
    "name": "Langue Atlante",
    "slug": "langue-atlante",
    "url": "https://www.dcode.fr/langue-atlante",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-atlantean",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
    "name": "Langue des Signes Américaine",
    "slug": "langue-des-signes-americaine",
    "url": "https://www.dcode.fr/langue-des-signes-americaine",
-   "status": "blocked",
-   "op": null,
-   "reason": "输入为图像/手势/乐谱/字体渲染，需图像识别或字体 cmap，纯文本 op 无法忠实处理。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-asl",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -7750,9 +7757,9 @@
    "name": "Lingua Ignota",
    "slug": "code-lingua-ignota",
    "url": "https://www.dcode.fr/code-lingua-ignota",
-   "status": "blocked",
-   "op": null,
-   "reason": "自然语言翻译/音译，非确定性密码，需词典或联网。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-lingua-ignota",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -7786,9 +7793,9 @@
    "name": "Marquage Alpha Angle",
    "slug": "marquage-alpha-angle",
    "url": "https://www.dcode.fr/marquage-alpha-angle",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-alpha-angle",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -7804,9 +7811,9 @@
    "name": "New Alphabet de Crouwel",
    "slug": "new-alphabet-wim-crouwel",
    "url": "https://www.dcode.fr/new-alphabet-wim-crouwel",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-new-alphabet-crouwel",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -7867,9 +7874,9 @@
    "name": "Numération D'ni",
    "slug": "numeration-dni",
    "url": "https://www.dcode.fr/numeration-dni",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-dni-numerals",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -7903,9 +7910,9 @@
    "name": "Nyctographie Lewis Carroll",
    "slug": "nyctographie-lewis-carroll",
    "url": "https://www.dcode.fr/nyctographie-lewis-carroll",
-   "status": "blocked",
-   "op": null,
-   "reason": "dCode 页面仅提供位图/字体字形，缺少可核验的权威文本或 Unicode 映射；按任务规则不猜测。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-nyctography",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -7921,9 +7928,9 @@
    "name": "Police Symbol",
    "slug": "police-symbol",
    "url": "https://www.dcode.fr/police-symbol",
-   "status": "blocked",
-   "op": null,
-   "reason": "商业字体 cmap/字形版权限制，无随项目分发的忠实映射。"
+   "status": "implemented",
+   "op": "dcode-extras-2026-10/sym-symbol-font",
+   "reason": "2026-12 原图符号键盘/Unicode 字母表双向编解码实现"
   },
   {
    "section": "Substitution par Symboles",
@@ -17025,6 +17032,1678 @@
     "https://www.dcode.fr/generateur-championnat-paires"
    ],
    "sourceNote": "Module COVERAGE links verified dCode tool slug(s) already assigned in tools[] (generateur-championnat-paires -> d2-schedule (implemented))."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-alternian",
+   "sourceFile": "ops/sym-batch-1.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "Alternian 字母表（Homestuck / Hiveswap）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "alphabet-alternien"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/alphabet-alternien",
+   "sourceUrls": [
+    "https://www.dcode.fr/alphabet-alternien"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-amphibia",
+   "sourceFile": "ops/sym-batch-1.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "Amphibia 蛙文字母表（奇幻沼泽）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "alphabet-amphibia"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/alphabet-amphibia",
+   "sourceUrls": [
+    "https://www.dcode.fr/alphabet-amphibia"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-aurebesh",
+   "sourceFile": "ops/sym-batch-1.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "Aurebesh 字母表（星球大战银河标准语）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "alphabet-aurebesh"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/alphabet-aurebesh",
+   "sourceUrls": [
+    "https://www.dcode.fr/alphabet-aurebesh"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-ballet",
+   "sourceFile": "ops/sym-batch-1.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "芭蕾舞姿字母表（Ballet Alphabet）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "alphabet-ballet"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/alphabet-ballet",
+   "sourceUrls": [
+    "https://www.dcode.fr/alphabet-ballet"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-outer-rim",
+   "sourceFile": "ops/sym-batch-1.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "外环星域字母表（Outer Rim Basic）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "alphabet-bordure-exterieure"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/alphabet-bordure-exterieure",
+   "sourceUrls": [
+    "https://www.dcode.fr/alphabet-bordure-exterieure"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-chappe",
+   "sourceFile": "ops/sym-batch-1.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "夏普光学电报字母表（Chappe Alphabet）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "alphabet-chappe"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/alphabet-chappe",
+   "sourceUrls": [
+    "https://www.dcode.fr/alphabet-chappe"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-circular-glyphs",
+   "sourceFile": "ops/sym-batch-1.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "圆弧象限字母表（Circular Glyphs）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "alphabet-circular-glyphs"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/alphabet-circular-glyphs",
+   "sourceUrls": [
+    "https://www.dcode.fr/alphabet-circular-glyphs"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-dinotopia",
+   "sourceFile": "ops/sym-batch-1.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "恐龙帝国爪印字母表（Dinotopia）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "alphabet-dinotopia"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/alphabet-dinotopia",
+   "sourceUrls": [
+    "https://www.dcode.fr/alphabet-dinotopia"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-dothraki",
+   "sourceFile": "ops/sym-batch-1.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "多斯拉克字母表（Dothraki 同人文字）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "alphabet-dothraki"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/alphabet-dothraki",
+   "sourceUrls": [
+    "https://www.dcode.fr/alphabet-dothraki"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-fez",
+   "sourceFile": "ops/sym-batch-1.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "FEZ Zu 方块字母表（FEZ Alphabet）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "alphabet-fez"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/alphabet-fez",
+   "sourceUrls": [
+    "https://www.dcode.fr/alphabet-fez"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-goblin-tolkien",
+   "sourceFile": "ops/sym-batch-1.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "托尔金地精字母表（Tolkien Goblin Alphabet）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "alphabet-gobelin-tolkien"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/alphabet-gobelin-tolkien",
+   "sourceUrls": [
+    "https://www.dcode.fr/alphabet-gobelin-tolkien"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-hymnos",
+   "sourceFile": "ops/sym-batch-1.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "Hymnos 字母表（魔塔大陆 Ar Tonelico）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "alphabet-hymnos"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/alphabet-hymnos",
+   "sourceUrls": [
+    "https://www.dcode.fr/alphabet-hymnos"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-infernal",
+   "sourceFile": "ops/sym-batch-1.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "炼狱语字母表（D&D Infernal）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "alphabet-infernal"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/alphabet-infernal",
+   "sourceUrls": [
+    "https://www.dcode.fr/alphabet-infernal"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-kirby-forgotten",
+   "sourceFile": "ops/sym-batch-1.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "星之卡比探索发现字母表（Kirby Forgotten Land）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "alphabet-kirby-monde-oublie"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/alphabet-kirby-monde-oublie",
+   "sourceUrls": [
+    "https://www.dcode.fr/alphabet-kirby-monde-oublie"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-kromagg",
+   "sourceFile": "ops/sym-batch-1.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "Kromagg 字母表（美剧 Sliders）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "alphabet-kromagg-sliders"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/alphabet-kromagg-sliders",
+   "sourceUrls": [
+    "https://www.dcode.fr/alphabet-kromagg-sliders"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-kryptonian",
+   "sourceFile": "ops/sym-batch-1.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "氪星字母表（Smallville Kryptonian）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "alphabet-kryptonien"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/alphabet-kryptonien",
+   "sourceUrls": [
+    "https://www.dcode.fr/alphabet-kryptonien"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-magi-raphael",
+   "sourceFile": "ops/sym-batch-1.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "术士字母表 / 拉斐尔字母（Alphabet of the Magi）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "alphabet-magi-raphael"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/alphabet-magi-raphael",
+   "sourceUrls": [
+    "https://www.dcode.fr/alphabet-magi-raphael"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-monklish",
+   "sourceFile": "ops/sym-batch-1.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "Monklish 猴语字母表（Bloons TD）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "alphabet-monklish"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/alphabet-monklish",
+   "sourceUrls": [
+    "https://www.dcode.fr/alphabet-monklish"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-moon",
+   "sourceFile": "ops/sym-batch-1.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "Moon 盲用凸线字母表（Moon Alphabet, 1845）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "alphabet-moon"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/alphabet-moon",
+   "sourceUrls": [
+    "https://www.dcode.fr/alphabet-moon"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-mourier",
+   "sourceFile": "ops/sym-batch-1.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "Mourier 几何方格字母表（Eric Mourier, 1971）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "alphabet-mourier"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/alphabet-mourier",
+   "sourceUrls": [
+    "https://www.dcode.fr/alphabet-mourier"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-ninjargon",
+   "sourceFile": "ops/sym-batch-2.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "Ninjargon 字母表（LEGO Ninjago）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "alphabet-ninjargon"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/alphabet-ninjargon",
+   "sourceUrls": [
+    "https://www.dcode.fr/alphabet-ninjargon"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-noita",
+   "sourceFile": "ops/sym-batch-2.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "Noita 通用符文字母表",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-outside-988",
+   "toolsImplementedSlugs": [],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/alphabet-noita",
+   "sourceUrls": [
+    "https://www.dcode.fr/alphabet-noita"
+   ],
+   "sourceNote": "Implemented 2026-12 symbol/Unicode alphabet op with verified dCode source URL outside the historical 988 tools[] baseline."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-ophidian",
+   "sourceFile": "ops/sym-batch-2.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "Ophidian 蛇形字母表（Ultima VII）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "alphabet-ophidien-ultima"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/alphabet-ophidien-ultima",
+   "sourceUrls": [
+    "https://www.dcode.fr/alphabet-ophidien-ultima"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-stray",
+   "sourceFile": "ops/sym-batch-2.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "Stray 字母表（主/次双表与数字）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "alphabet-stray"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/alphabet-stray",
+   "sourceUrls": [
+    "https://www.dcode.fr/alphabet-stray"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-tenctonese",
+   "sourceFile": "ops/sym-batch-2.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "Tenctonese 外星字母表（Alien Nation）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "alphabet-tenctonais"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/alphabet-tenctonais",
+   "sourceUrls": [
+    "https://www.dcode.fr/alphabet-tenctonais"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-wakanda",
+   "sourceFile": "ops/sym-batch-2.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "Wakanda 瓦坎达字母表（Black Panther）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "alphabet-wakanda"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/alphabet-wakanda",
+   "sourceUrls": [
+    "https://www.dcode.fr/alphabet-wakanda"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-kaldeorum",
+   "sourceFile": "ops/sym-batch-2.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "Alphabetum Kaldeorum 迦勒底字母表（鲁道夫四世）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "alphabetum-kaldeorum-rodolphe-iv"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/alphabetum-kaldeorum-rodolphe-iv",
+   "sourceUrls": [
+    "https://www.dcode.fr/alphabetum-kaldeorum-rodolphe-iv"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-dorabella",
+   "sourceFile": "ops/sym-batch-2.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "Dorabella 密码（埃尔加 1897）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "chiffre-dorabella"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/chiffre-dorabella",
+   "sourceUrls": [
+    "https://www.dcode.fr/chiffre-dorabella"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-friderici",
+   "sourceFile": "ops/sym-batch-2.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "Friderici 窗格密码（Fensterchiffre，1685）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "chiffre-friderici-fenetres"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/chiffre-friderici-fenetres",
+   "sourceUrls": [
+    "https://www.dcode.fr/chiffre-friderici-fenetres"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-hexahue",
+   "sourceFile": "ops/sym-batch-2.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "Hexahue 六色块字母表",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "chiffre-hexahue"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/chiffre-hexahue",
+   "sourceUrls": [
+    "https://www.dcode.fr/chiffre-hexahue"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-birds-wire",
+   "sourceFile": "ops/sym-batch-2.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "电线飞鸟密码（Birds on a Wire）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "chiffre-oiseaux-sur-un-fil"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/chiffre-oiseaux-sur-un-fil",
+   "sourceUrls": [
+    "https://www.dcode.fr/chiffre-oiseaux-sur-un-fil"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-rata-alada",
+   "sourceFile": "ops/sym-batch-2.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "RataAlada 谜语人密码（The Batman）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "chiffre-rata-alada"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/chiffre-rata-alada",
+   "sourceUrls": [
+    "https://www.dcode.fr/chiffre-rata-alada"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-rosicrucian",
+   "sourceFile": "ops/sym-batch-2.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "玫瑰十字会密码（Rosicrucian）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "chiffre-rose-croix"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/chiffre-rose-croix",
+   "sourceUrls": [
+    "https://www.dcode.fr/chiffre-rose-croix"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-templars",
+   "sourceFile": "ops/sym-batch-2.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "圣殿骑士密码（Templars）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "chiffre-templiers"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/chiffre-templiers",
+   "sourceUrls": [
+    "https://www.dcode.fr/chiffre-templiers"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-copiale",
+   "sourceFile": "ops/sym-batch-2.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "Copiale 手稿密码（18 世纪德语同音替换）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "code-copiale"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/code-copiale",
+   "sourceUrls": [
+    "https://www.dcode.fr/code-copiale"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-eternean",
+   "sourceFile": "ops/sym-batch-2.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "永恒密码 Eternean（Artemis Fowl）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-outside-988",
+   "toolsImplementedSlugs": [],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/code-eternite-artemis-fowl",
+   "sourceUrls": [
+    "https://www.dcode.fr/code-eternite-artemis-fowl"
+   ],
+   "sourceNote": "Implemented 2026-12 symbol/Unicode alphabet op with verified dCode source URL outside the historical 988 tools[] baseline."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-lingua-ignota",
+   "sourceFile": "ops/sym-batch-2.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "Lingua Ignota 未知字母（希尔德加德）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "code-lingua-ignota"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/code-lingua-ignota",
+   "sourceUrls": [
+    "https://www.dcode.fr/code-lingua-ignota"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-pictured-perfect",
+   "sourceFile": "ops/sym-batch-2.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "Pictured as Perfect 三色列码（Frums）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-outside-988",
+   "toolsImplementedSlugs": [],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/code-pictured-as-perfect",
+   "sourceUrls": [
+    "https://www.dcode.fr/code-pictured-as-perfect"
+   ],
+   "sourceNote": "Implemented 2026-12 symbol/Unicode alphabet op with verified dCode source URL outside the historical 988 tools[] baseline."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-dotsies",
+   "sourceFile": "ops/sym-batch-2.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "Dotsies 五点竖列速读字母表",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "ecriture-dotsies"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/ecriture-dotsies",
+   "sourceUrls": [
+    "https://www.dcode.fr/ecriture-dotsies"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-elian",
+   "sourceFile": "ops/sym-batch-2.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "Elian Script 九宫格三周期书写",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "ecriture-elian"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/ecriture-elian",
+   "sourceUrls": [
+    "https://www.dcode.fr/ecriture-elian"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-illageralt",
+   "sourceFile": "ops/sym-batch-3.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "Illageralt 灾厄村民字母（Minecraft）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "ecriture-illageralt"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/ecriture-illageralt",
+   "sourceUrls": [
+    "https://www.dcode.fr/ecriture-illageralt"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-gf-alchimie",
+   "sourceFile": "ops/sym-batch-3.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "怪诞小镇炼金密码（Alchemic / Cipheric）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "gravity-falls-alchimie"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/gravity-falls-alchimie",
+   "sourceUrls": [
+    "https://www.dcode.fr/gravity-falls-alchimie"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-gf-auteur",
+   "sourceFile": "ops/sym-batch-3.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "怪诞小镇作者密码（Author's Cipher）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "gravity-falls-auteur"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/gravity-falls-auteur",
+   "sourceUrls": [
+    "https://www.dcode.fr/gravity-falls-auteur"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-gf-bill-crypto",
+   "sourceFile": "ops/sym-batch-3.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "怪诞小镇比尔密码（Bill Cipher / Fordese）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "gravity-falls-bill-crypto"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/gravity-falls-bill-crypto",
+   "sourceUrls": [
+    "https://www.dcode.fr/gravity-falls-bill-crypto"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-gf-code-freres",
+   "sourceFile": "ops/sym-batch-3.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "怪诞小镇兄弟密码（Bros' Secret Code）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "gravity-falls-code-freres"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/gravity-falls-code-freres",
+   "sourceUrls": [
+    "https://www.dcode.fr/gravity-falls-code-freres"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-gf-couleurs",
+   "sourceFile": "ops/sym-batch-3.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "怪诞小镇色块密码（Color Code）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "gravity-falls-couleurs"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/gravity-falls-couleurs",
+   "sourceUrls": [
+    "https://www.dcode.fr/gravity-falls-couleurs"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-gf-journal-3",
+   "sourceFile": "ops/sym-batch-3.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "怪诞小镇三号日志复合密码（Journal 3）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "gravity-falls-journal-3"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/gravity-falls-journal-3",
+   "sourceUrls": [
+    "https://www.dcode.fr/gravity-falls-journal-3"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-gf-rune",
+   "sourceFile": "ops/sym-batch-3.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "怪诞小镇卢恩符文密码（Runic / Cipherstition）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "gravity-falls-rune"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/gravity-falls-rune",
+   "sourceUrls": [
+    "https://www.dcode.fr/gravity-falls-rune"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-gf-theraprisme",
+   "sourceFile": "ops/sym-batch-3.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "怪诞小镇疗愈棱镜密码（Theraprism）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "gravity-falls-theraprisme"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/gravity-falls-theraprisme",
+   "sourceUrls": [
+    "https://www.dcode.fr/gravity-falls-theraprisme"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-horloge-semaphore",
+   "sourceFile": "ops/sym-batch-3.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "时钟旗语字母（Semaphore Clock）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "horloge-semaphore"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/horloge-semaphore",
+   "sourceUrls": [
+    "https://www.dcode.fr/horloge-semaphore"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-abyss-genshin",
+   "sourceFile": "ops/sym-batch-3.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "原神深渊文字（Abyss / Khaenri'ah）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "langage-abyss-genshin-impact"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/langage-abyss-genshin-impact",
+   "sourceUrls": [
+    "https://www.dcode.fr/langage-abyss-genshin-impact"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-covenant-halo",
+   "sourceFile": "ops/sym-batch-3.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "光环星盟文字（Halo Covenant）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "langage-covenant-halo"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/langage-covenant-halo",
+   "sourceUrls": [
+    "https://www.dcode.fr/langage-covenant-halo"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-daedric",
+   "sourceFile": "ops/sym-batch-3.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "上古卷轴魔族字母（Daedric）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "langage-daedrique"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/langage-daedrique",
+   "sourceUrls": [
+    "https://www.dcode.fr/langage-daedrique"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-deshret-genshin",
+   "sourceFile": "ops/sym-batch-3.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "原神赤王文字（King Deshret）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "langage-deshret-genshin-impact"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/langage-deshret-genshin-impact",
+   "sourceUrls": [
+    "https://www.dcode.fr/langage-deshret-genshin-impact"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-enochian",
+   "sourceFile": "ops/sym-batch-3.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "以诺字母（Enochian）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "langage-enochien"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/langage-enochien",
+   "sourceUrls": [
+    "https://www.dcode.fr/langage-enochien"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-gerudo",
+   "sourceFile": "ops/sym-batch-3.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "塞尔达格鲁德文字（Gerudo / Geldo）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "langage-gerudo"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/langage-gerudo",
+   "sourceUrls": [
+    "https://www.dcode.fr/langage-gerudo"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-goron",
+   "sourceFile": "ops/sym-batch-3.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "塞尔达鼓隆文字（Goron）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "langage-goron"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/langage-goron",
+   "sourceUrls": [
+    "https://www.dcode.fr/langage-goron"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-hylian-albw",
+   "sourceFile": "ops/sym-batch-3.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "海拉鲁文字·众神的三角力量 2（Hylian ALBW）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "langage-hylian-a-link-between-worlds"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/langage-hylian-a-link-between-worlds",
+   "sourceUrls": [
+    "https://www.dcode.fr/langage-hylian-a-link-between-worlds"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-hylian-botw",
+   "sourceFile": "ops/sym-batch-3.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "海拉鲁文字·旷野之息（Hylian BotW）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "langage-hylian-breath-of-the-wild"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/langage-hylian-breath-of-the-wild",
+   "sourceUrls": [
+    "https://www.dcode.fr/langage-hylian-breath-of-the-wild"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-hylian-ss",
+   "sourceFile": "ops/sym-batch-3.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "海拉鲁文字·御天之剑（Hylian Skyward Sword）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "langage-hylian-skyward-sword"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/langage-hylian-skyward-sword",
+   "sourceUrls": [
+    "https://www.dcode.fr/langage-hylian-skyward-sword"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-hylian-wind-waker",
+   "sourceFile": "ops/sym-batch-4.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "海拉鲁文（风之杖 71 假名）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "langage-hylian-the-wind-waker"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/langage-hylian-the-wind-waker",
+   "sourceUrls": [
+    "https://www.dcode.fr/langage-hylian-the-wind-waker"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-hylian-twilight-princess",
+   "sourceFile": "ops/sym-batch-4.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "海拉鲁文（黄昏公主 GC/Wii）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "langage-hylian-twilight-princess"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/langage-hylian-twilight-princess",
+   "sourceUrls": [
+    "https://www.dcode.fr/langage-hylian-twilight-princess"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-hylian-ocarina-of-time",
+   "sourceFile": "ops/sym-batch-4.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "海拉鲁文（时之笛 46 清音）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "langage-hylien-ocarina-of-time"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/langage-hylien-ocarina-of-time",
+   "sourceUrls": [
+    "https://www.dcode.fr/langage-hylien-ocarina-of-time"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-genshin-inazuman",
+   "sourceFile": "ops/sym-batch-4.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "稻妻文字（原神）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "langage-inazuman-genshin-impact"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/langage-inazuman-genshin-impact",
+   "sourceUrls": [
+    "https://www.dcode.fr/langage-inazuman-genshin-impact"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-iokharic",
+   "sourceFile": "ops/sym-batch-4.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "约卡里克龙语文字（D&D）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "langage-iokharique"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/langage-iokharique",
+   "sourceUrls": [
+    "https://www.dcode.fr/langage-iokharique"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-matoran",
+   "sourceFile": "ops/sym-batch-4.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "马托兰文字（生化战士）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "langage-matoran"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/langage-matoran",
+   "sourceUrls": [
+    "https://www.dcode.fr/langage-matoran"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-sheikah",
+   "sourceFile": "ops/sym-batch-4.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "希卡文字（旷野之息）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "langage-sheikah"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/langage-sheikah",
+   "sourceUrls": [
+    "https://www.dcode.fr/langage-sheikah"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-simlish",
+   "sourceFile": "ops/sym-batch-4.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "模拟市民文字（Simlish）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "langage-simlish"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/langage-simlish",
+   "sourceUrls": [
+    "https://www.dcode.fr/langage-simlish"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-genshin-sumeru",
+   "sourceFile": "ops/sym-batch-4.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "须弥文字（原神）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "langage-sumeru-genshin-impact"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/langage-sumeru-genshin-impact",
+   "sourceUrls": [
+    "https://www.dcode.fr/langage-sumeru-genshin-impact"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-genshin-teyvat",
+   "sourceFile": "ops/sym-batch-4.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "提瓦特通用文字（原神）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "langage-teyvat-genshin-impact"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/langage-teyvat-genshin-impact",
+   "sourceUrls": [
+    "https://www.dcode.fr/langage-teyvat-genshin-impact"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-vulcan",
+   "sourceFile": "ops/sym-batch-4.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "瓦肯文字（星际迷航）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "langage-vulcain"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/langage-vulcain",
+   "sourceUrls": [
+    "https://www.dcode.fr/langage-vulcain"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-atlantean",
+   "sourceFile": "ops/sym-batch-4.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "亚特兰蒂斯文字（20 原图子集）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "langue-atlante"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/langue-atlante",
+   "sourceUrls": [
+    "https://www.dcode.fr/langue-atlante"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-asl",
+   "sourceFile": "ops/sym-batch-4.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "美国手语指拼字母（ASL）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "langue-des-signes-americaine"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/langue-des-signes-americaine",
+   "sourceUrls": [
+    "https://www.dcode.fr/langue-des-signes-americaine"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-voynich-eva",
+   "sourceFile": "ops/sym-batch-4.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "伏尼契手稿 EVA 字母表",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "manuscrit-voynich"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/manuscrit-voynich",
+   "sourceUrls": [
+    "https://www.dcode.fr/manuscrit-voynich"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-new-alphabet-crouwel",
+   "sourceFile": "ops/sym-batch-4.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "克劳威尔新字母表（1967）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "new-alphabet-wim-crouwel"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/new-alphabet-wim-crouwel",
+   "sourceUrls": [
+    "https://www.dcode.fr/new-alphabet-wim-crouwel"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-dni-numerals",
+   "sourceFile": "ops/sym-batch-4.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "德尼二十五进制数字（D'ni）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "numeration-dni"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/numeration-dni",
+   "sourceUrls": [
+    "https://www.dcode.fr/numeration-dni"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-nyctography",
+   "sourceFile": "ops/sym-batch-4.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "刘易斯·卡罗尔夜写字母（Nyctography）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "nyctographie-lewis-carroll"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/nyctographie-lewis-carroll",
+   "sourceUrls": [
+    "https://www.dcode.fr/nyctographie-lewis-carroll"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-unown",
+   "sourceFile": "ops/sym-batch-4.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "未知图腾字母（Pokémon Unown / Zarbi）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "pokemon-zarbi-alphabet"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/pokemon-zarbi-alphabet",
+   "sourceUrls": [
+    "https://www.dcode.fr/pokemon-zarbi-alphabet"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-symbol-font",
+   "sourceFile": "ops/sym-batch-4.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "Symbol 字体希腊字母映射",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "police-symbol"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/police-symbol",
+   "sourceUrls": [
+    "https://www.dcode.fr/police-symbol"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-coptic",
+   "sourceFile": "ops/sym-batch-5.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "科普特字母表（Coptic Unicode）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-outside-988",
+   "toolsImplementedSlugs": [],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/alphabet-copte",
+   "sourceUrls": [
+    "https://www.dcode.fr/alphabet-copte"
+   ],
+   "sourceNote": "Implemented 2026-12 symbol/Unicode alphabet op with verified dCode source URL outside the historical 988 tools[] baseline."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-amharic",
+   "sourceFile": "ops/sym-batch-5.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "阿姆哈拉语吉兹音节（Amharic / Ethiopic Unicode）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "langage-amharique"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/langage-amharique",
+   "sourceUrls": [
+    "https://www.dcode.fr/langage-amharique"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-inuktitut",
+   "sourceFile": "ops/sym-batch-5.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "因纽特音节文字（Inuktitut Unicode）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "langage-inuktitut"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/langage-inuktitut",
+   "sourceUrls": [
+    "https://www.dcode.fr/langage-inuktitut"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-enderwalk",
+   "sourceFile": "ops/sym-batch-5.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "Enderwalk 末影行者字母表（Unicode）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "langage-enderwalk"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/langage-enderwalk",
+   "sourceUrls": [
+    "https://www.dcode.fr/langage-enderwalk"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
+  },
+  {
+   "opId": "dcode-extras-2026-10/sym-alpha-angle",
+   "sourceFile": "ops/sym-batch-5.js",
+   "category": "dcode-extras-2026-10/cat-symbol",
+   "name": "Alpha Angle 牲畜直角数字烙印（Alpha Angle Marking）",
+   "shape": "encode+decode",
+   "since": "2026.12.0",
+   "addedIn": "v0.2.0-beta",
+   "ledgerStatus": "implemented-primary",
+   "toolsImplementedSlugs": [
+    "marquage-alpha-angle"
+   ],
+   "toolsMappedSlugs": [],
+   "overlapSlugs": [],
+   "sourceUrl": "https://www.dcode.fr/marquage-alpha-angle",
+   "sourceUrls": [
+    "https://www.dcode.fr/marquage-alpha-angle"
+   ],
+   "sourceNote": "Primary implemented op for 1 dCode tool row(s) in tools[] (resolved from historical blocked in 2026-12 batch)."
   }
  ]
 }

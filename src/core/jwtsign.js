@@ -21,12 +21,45 @@ import { b64urlEncodeBytes, b64urlDecodeToBytes, hmacShaBytes } from "./token.js
 import { rsaPow, bytesToBigInt } from "./modern.js";
 import { CURVES, ecdsaSignRaw, ecdsaVerifyRaw, hashToE, parsePoint } from "./ecdsa.js";
 import { derEncode, derSeq, derNull, derOid, derOctetString } from "./rsagen.js";
+import { assertUsableRsaModulus, assertUsableRsaPublicKey } from "./rsaKeyCheck.js";
 
 const te = (s) => new TextEncoder().encode(s);
 const td = (b) => new TextDecoder("utf-8", { fatal: false }).decode(new Uint8Array(b));
 
 // HS* → WebCrypto 哈希名（RFC 7518 §3.1）
 const HS_HASH = { HS256: "SHA-256", HS384: "SHA-384", HS512: "SHA-512" };
+const RSA_MIN_MODULUS_BITS = 512;
+const ES_SPEC = {
+  ES256: { curve: CURVES.p256, curveKey: "p256", crv: "P-256", hashKey: "sha256", hashNorm: "SHA-256", bl: 32 },
+  ES384: { curve: CURVES.p384, curveKey: "p384", crv: "P-384", hashKey: "sha384", hashNorm: "SHA-384", bl: 48 },
+  ES512: { curve: CURVES.p521, curveKey: "p521", crv: "P-521", hashKey: "sha512", hashNorm: "SHA-512", bl: 66 },
+};
+const B64URL_SEG_RE = /^[A-Za-z0-9_-]*$/;
+
+function isPointOnCurveStrict(x, y, c) {
+  if (typeof x !== "bigint" || typeof y !== "bigint") return false;
+  if (x < 0n || x >= c.p || y < 0n || y >= c.p) return false;
+  const diff = (y * y - (x * x * x + c.a * x + c.b)) % c.p;
+  return (diff < 0n ? diff + c.p : diff) === 0n;
+}
+
+function assertEcCurveMatch(kk, spec, label) {
+  const keyCurveKey = kk.curve && kk.curve.key ? kk.curve.key : null;
+  const keyCrv = (kk.curve && kk.curve.crv) || kk.crv || null;
+  if (keyCurveKey !== spec.curveKey && keyCrv !== spec.crv) {
+    throw new Error(`${label}：曲线不匹配，算法要求 ${spec.crv}，密钥曲线为 ${keyCrv || keyCurveKey || "未知"}`);
+  }
+  if (keyCurveKey && keyCurveKey !== spec.curveKey) {
+    throw new Error(`${label}：曲线不匹配，算法要求 ${spec.crv}，密钥曲线为 ${keyCrv || keyCurveKey}`);
+  }
+}
+
+function assertStrictB64urlSegment(seg, label, allowEmpty = false) {
+  if (!allowEmpty && seg.length === 0) throw new Error(`${label} 不能为空`);
+  if (!B64URL_SEG_RE.test(seg) || seg.length % 4 === 1) {
+    throw new Error(`${label} 不是规范无填充 base64url`);
+  }
+}
 
 // ============================================================
 // 工具
@@ -108,8 +141,13 @@ function emsaPkcs1v15(hashNorm, digest, k) {
   return em;
 }
 
-/** RS256 签名（RFC 8017 §8.2.1）：s = EM^d mod n → 定长 k 字节。 */
+/** RS256/384/512 签名（RFC 8017 §8.2.1）：s = EM^d mod n → 定长 k 字节。 */
 function rsSign(n, d, signingInputBytes, hashNorm) {
+  assertUsableRsaModulus(n, "rsaN");
+  if (n.toString(2).length < RSA_MIN_MODULUS_BITS) {
+    throw new Error(`rsaN 模数过短（须至少 ${RSA_MIN_MODULUS_BITS} 位）`);
+  }
+  if (d <= 0n || d >= n) throw new Error("rsaD 须满足 1 ≤ d < n");
   const k = byteLenOf(n);
   const digest = shaBytes(hashNorm, signingInputBytes); // async 由调用方 await
   return digest.then((h) => {
@@ -119,13 +157,21 @@ function rsSign(n, d, signingInputBytes, hashNorm) {
   });
 }
 
-/** RS256 验签（RFC 8017 §8.2.2）：m = s^e mod n，与期望 EM 全字节比对。 */
+/** RS256/384/512 验签（RFC 8017 §8.2.2）：校验公钥、签名长度与 0 ≤ s < n，再重算 EM 常量时间比对。 */
 async function rsVerify(n, e, signingInputBytes, sigBytes, hashNorm) {
+  assertUsableRsaPublicKey(n, e);
+  if (n.toString(2).length < RSA_MIN_MODULUS_BITS) {
+    throw new Error(`RSA 模数过短（须至少 ${RSA_MIN_MODULUS_BITS} 位）`);
+  }
   const k = byteLenOf(n);
   if (sigBytes.length !== k) return { valid: false, reason: `签名长度 ${sigBytes.length} ≠ 模长 k=${k}` };
+  const s = bytesToBigInt(sigBytes);
+  if (s < 0n || s >= n) {
+    return { valid: false, reason: "签名整数 s 超出范围（RFC 8017 §8.2.2 要求 0 ≤ s < n）" };
+  }
   const h = await shaBytes(hashNorm, signingInputBytes);
   const emExpected = emsaPkcs1v15(hashNorm, h, k);
-  const m = rsaPow(bytesToBigInt(sigBytes), e, n);
+  const m = rsaPow(s, e, n);
   const emActual = bigIntToBytesN(m, k, "EM");
   return { valid: ctEqual(emExpected, emActual), reason: "EMSA-PKCS1-v1_5 编码比对" };
 }
@@ -175,30 +221,37 @@ async function jwtSignRun(text, p = {}) {
       const { parseKeyText } = await import("./pemkeys.js");
       const kk = parseKeyText(pemRaw);
       if (kk.kty !== "RSA" || kk.d == null) throw new Error("RS* 签发：PEM/JWK 须为 RSA 私钥");
+      if (kk.e != null) assertUsableRsaPublicKey(kk.n, kk.e);
       n = kk.n; d = kk.d;
     } else {
       n = parseBigIntAuto(p.rsaN, "rsaN（RSA 模数 n，hex 或十进制）");
       d = parseBigIntAuto(p.rsaD, "rsaD（RSA 私钥指数 d）");
     }
-    if (n <= 0xffn) throw new Error("rsaN 非法（过小）");
+    assertUsableRsaModulus(n, "rsaN");
+    if (n.toString(2).length < RSA_MIN_MODULUS_BITS) {
+      throw new Error(`rsaN 模数过短（须至少 ${RSA_MIN_MODULUS_BITS} 位）`);
+    }
+    if (d <= 0n || d >= n) throw new Error("rsaD 须满足 1 ≤ d < n");
     const h = alg === "RS256" ? "SHA-256" : alg === "RS384" ? "SHA-384" : "SHA-512";
     sigBytes = await rsSign(n, d, inputBytes, h);
-  } else if (alg === "ES256" || alg === "ES384" || alg === "ES512") {
-    const c = alg === "ES256" ? CURVES.p256 : alg === "ES384" ? CURVES.p384 : CURVES.p521;
-    const hashKey = alg === "ES256" ? "sha256" : alg === "ES384" ? "sha384" : "sha512";
+  } else if (ES_SPEC[alg]) {
+    const spec = ES_SPEC[alg];
+    const c = spec.curve;
+    const hashKey = spec.hashKey;
     let d;
     const ecRaw = String(p.ecPriv == null ? "" : p.ecPriv).trim();
     if (ecRaw.startsWith("-----BEGIN") || ecRaw.startsWith("{")) {
       const { parseKeyText } = await import("./pemkeys.js");
       const kk = parseKeyText(ecRaw);
       if (kk.kty !== "EC" || kk.d == null) throw new Error("ES* 签发：PEM/JWK 须为 EC 私钥");
+      assertEcCurveMatch(kk, spec, `${alg} 签发`);
       d = kk.d;
     } else {
       d = parseBigIntAuto(p.ecPriv, "ecPriv（EC 私钥标量 d，hex 或十进制）");
     }
     const { r, s } = await ecdsaSignRaw(c, d, inputBytes, hashKey, "rfc6979");
     // JOSE 签名格式：raw r||s 定长大端（RFC 7515/7518 §3.4）
-    const bl = alg === "ES256" ? 32 : alg === "ES384" ? 48 : 66;
+    const bl = spec.bl;
     const out = new Uint8Array(bl * 2);
     out.set(bigIntToBytesN(r, bl, "r"), 0);
     out.set(bigIntToBytesN(s, bl, "s"), bl);
@@ -244,9 +297,10 @@ async function jwtVerifyRun(text, p = {}) {
   }
   const [hB64, pB64, sB64] = parts;
 
-  // 逐段 base64url 解码
+  // 逐段 base64url 解码（拒绝含 = 填充及非法字符）
   let headerBytes, payloadBytes, sigBytes;
   try {
+    assertStrictB64urlSegment(hB64, "header 段", false);
     headerBytes = b64urlDecodeToBytes(hB64);
   } catch {
     L.push("✗ header 段不是合法 base64url");
@@ -254,6 +308,7 @@ async function jwtVerifyRun(text, p = {}) {
     return L.join("\n");
   }
   try {
+    assertStrictB64urlSegment(pB64, "payload 段", false);
     payloadBytes = b64urlDecodeToBytes(pB64);
   } catch {
     L.push("✗ payload 段不是合法 base64url");
@@ -261,6 +316,7 @@ async function jwtVerifyRun(text, p = {}) {
     return L.join("\n");
   }
   try {
+    assertStrictB64urlSegment(sB64, "signature 段", true);
     sigBytes = b64urlDecodeToBytes(sB64);
   } catch {
     L.push("✗ signature 段不是合法 base64url");
@@ -271,8 +327,9 @@ async function jwtVerifyRun(text, p = {}) {
   let header, payload;
   try {
     header = JSON.parse(td(headerBytes));
+    if (!header || typeof header !== "object" || Array.isArray(header)) throw new Error("non-object header");
   } catch {
-    L.push("✗ header 段解码后不是合法 JSON");
+    L.push("✗ header 段解码后不是合法 JSON 对象");
     L.push("结论: 不合法（header 段格式错误）");
     return L.join("\n");
   }
@@ -290,7 +347,32 @@ async function jwtVerifyRun(text, p = {}) {
   L.push(`alg = ${alg}   签名段长度 = ${sigBytes.length} B`);
   L.push("");
 
-  if (alg === "none") {
+  const hasKeyMaterial = Boolean(
+    (p.secret != null && String(p.secret).length > 0) ||
+    (p.rsaPem != null && String(p.rsaPem).trim().length > 0) ||
+    (p.rsaN != null && String(p.rsaN).trim().length > 0) ||
+    (p.ecPub != null && String(p.ecPub).trim().length > 0)
+  );
+  const expectedAlg = p.expectedAlg != null ? String(p.expectedAlg).trim() : "";
+  if (expectedAlg && alg !== expectedAlg) {
+    L.push(`✗ 算法不匹配：期望 ${expectedAlg}，令牌 header.alg=${alg || "(空)"}`);
+    L.push("");
+    L.push("结论: 不合法（算法钉扎校验失败）");
+    return L.join("\n");
+  }
+
+  if (alg.toLowerCase() === "none") {
+    if (hasKeyMaterial) {
+      L.push("✗ 拒绝 alg=none：已提供验签密钥/公钥，严禁降级接受无签名令牌（RFC 8725 §3.1）");
+      L.push("");
+      L.push("结论: 不合法（拒绝 alg=none 降级攻击）");
+      return L.join("\n");
+    }
+    if (alg !== "none") {
+      L.push(`✗ 非规范无签名算法标识 alg=${alg}（RFC 7518 §3.6 仅定义小写 none）`);
+      L.push("结论: 不合法（算法不支持）");
+      return L.join("\n");
+    }
     L.push(sigBytes.length === 0 ? "✓ alg=none 且签名段为空（RFC 7519 §6，无完整性保护）" : "✗ alg=none 但签名段非空");
     L.push(`结论: ${sigBytes.length === 0 ? "结构合法（alg=none，无签名保护，警惕降级攻击）" : "不合法（alg=none 签名段应空）"}`);
     return L.join("\n");
@@ -322,11 +404,11 @@ async function jwtVerifyRun(text, p = {}) {
       const v = await rsVerify(n, e, signingInputBytes, sigBytes, h);
       ok = v.valid;
       detail = v.valid === false && v.reason ? v.reason : "EMSA-PKCS1-v1_5 全字节比对（RFC 8017 §8.2.2）";
-    } else if (alg === "ES256" || alg === "ES384" || alg === "ES512") {
-      const c = alg === "ES256" ? CURVES.p256 : alg === "ES384" ? CURVES.p384 : CURVES.p521;
-      const bl = alg === "ES256" ? 32 : alg === "ES384" ? 48 : 66;
-      const hashNorm = alg === "ES256" ? "SHA-256" : alg === "ES384" ? "SHA-384" : "SHA-512";
-      const hashKey = alg === "ES256" ? "sha256" : alg === "ES384" ? "sha384" : "sha512";
+    } else if (ES_SPEC[alg]) {
+      const spec = ES_SPEC[alg];
+      const c = spec.curve;
+      const bl = spec.bl;
+      const hashNorm = spec.hashNorm;
       if (sigBytes.length !== bl * 2) throw new Error(`${alg} 签名须为 ${bl * 2} 字节（r||s 各 ${bl}，RFC 7518 §3.4），当前 ${sigBytes.length}`);
       let Q;
       const pubRaw = String(p.ecPub == null ? "" : p.ecPub).trim();
@@ -334,11 +416,18 @@ async function jwtVerifyRun(text, p = {}) {
         const { parseKeyText } = await import("./pemkeys.js");
         const kk = parseKeyText(pubRaw);
         if (kk.kty !== "EC" || kk.x == null || kk.y == null) throw new Error(`${alg} 验签：PEM/JWK 须含 EC 公钥坐标`);
+        assertEcCurveMatch(kk, spec, `${alg} 验签`);
+        if (kk.x < 0n || kk.x >= c.p || kk.y < 0n || kk.y >= c.p) {
+          throw new Error(`${alg} 公钥坐标越界（须满足 0 ≤ x, y < p）`);
+        }
         Q = [kk.x, kk.y];
       } else {
         Q = parsePoint(p.ecPub, c, `ecPub（${alg} 公钥点，04||X||Y hex 或压缩 hex）`);
       }
       if (!Q) throw new Error("公钥不能为无穷远点");
+      if (!isPointOnCurveStrict(Q[0], Q[1], c)) {
+        throw new Error(`${alg} 公钥点坐标不在曲线上或超出域范围 [0, p-1]`);
+      }
       const r = bytesToBigInt(sigBytes.subarray(0, bl));
       const s = bytesToBigInt(sigBytes.subarray(bl, bl * 2));
       const h1 = await shaBytes(hashNorm, signingInputBytes);

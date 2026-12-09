@@ -1,5 +1,5 @@
 /*
- * edu-t1546.js — T1546 Base/编码变体口径对齐科普卡（3 项新增 op）。
+ * edu-t1546.js — Base/编码变体科普卡（3 项新增 op）。
  * 出处：V8.0.1 反编 char_cipher_3/bagua.py、vendor/zbCrypto/zb_zero_width_lib.py、
  * baserot/base85b_decode.py + Python 标准库 b85 语义。纯数据无副作用。
  */
@@ -31,7 +31,7 @@ export default {
       { in: "base85", out: "VqtS-I5h", desc: "Python base64.b85encode 权威向量" },
       { in: "flag{b85}", out: "W^7?+dtx{>eE", desc: "同上，含尾组" },
     ],
-    tips: ["和 Ascii85（<~ ~> 包裹 + z 压缩零组）不同，b85 没有包裹符也不压零组。", "和现有「Base85」op 的 IPv6 档字典相同，但那个限制 4 字节倍数，本 op 支持任意长度。", "尾组只剩 2-4 个字符是正常的，不是被截断。", "字典含 <code class=\"edu-code\">!#&#36;%&amp;()*+-;&lt;=&gt;?@^_&#96;{|}~</code> 等符号，复制时注意别被 shell 转义。"],
+    tips: ["和 Ascii85（`<~ ~>` 包裹 + `z` 压缩零组）不同，`b85` 没有包裹符也不压零组。", "和现有「Base85」op 的 IPv6 档字典相同，但那个限制 4 字节倍数，本 op 支持任意长度。", "尾组只剩 2–4 个字符是正常的，不是被截断。", "字典含 `` !#$%&()*+-;<=>?@^_`{|}~ `` 等符号，复制时注意别被 shell 转义。"],
     aka: ["base85b", "Base85(b)", "RFC 1924 Base85", "b85", "b85encode", "b85decode", "Python Base85", "Base85 b", "85进制", "base85变体", "IPv6 Base85 通用档", "RFC1924"],
   },
 };

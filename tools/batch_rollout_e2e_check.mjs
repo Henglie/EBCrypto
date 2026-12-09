@@ -18,6 +18,7 @@ if (!args.length) { console.error('usage: node tools/batch_rollout_e2e_check.mjs
 await import('../src/core/registerAll.js');
 const { getOp } = await import('../src/core/registry.js');
 const { OP_FILE_MAP } = await import('../src/core/lazyTables.generated.js');
+const { ensureFileBatchOfficial } = await import('../src/core/fileBatchOfficial.js');
 const { schemaForOp } = await import('../src/ui/batchCsvSection.js');
 
 const workerUrl = new URL('../src/core/batchTaskWorker.js', import.meta.url).href;
@@ -44,7 +45,16 @@ function nodeWorkerFactory() {
 }
 async function loadOp(id) {
   let op = getOp(id);
-  if ((!op || op.__stub) && OP_FILE_MAP[id]) { await import(new URL(OP_FILE_MAP[id], new URL('../src/core/', import.meta.url)).href); op = getOp(id); }
+  if (!op || op.__stub) {
+    if (String(id).startsWith('dcode-extras-2026-10/')) {
+      await ensureFileBatchOfficial(id);
+      op = getOp(id);
+    }
+    if ((!op || op.__stub) && OP_FILE_MAP[id]) {
+      await import(new URL(OP_FILE_MAP[id], new URL('../src/core/', import.meta.url)).href);
+      op = getOp(id);
+    }
+  }
   return op && !op.__stub ? op : null;
 }
 const cell = (v) => { const s = String(v ?? ''); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };

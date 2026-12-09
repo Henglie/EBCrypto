@@ -6,6 +6,8 @@ import { renderResultActions } from "./ui/resultActions.js";
 import { localTokenizerPanel } from './ui/localTokenizerPanel.js';
 import { attachParameterHints } from './ui/parameterHints.js';
 import { operationTagItems, splitTagQuery, matchesTagQuery, renderOperationTags, updateOperationTags } from './ui/operationTags.js';
+import { renderSymbolOutputStrip, clearSymbolOutputStrip } from "./ui/symbolOutputStrip.js";
+import { mountRelatedOpsSection } from "./ui/relatedOpsSection.js";
 import { resultSearchState } from "./ui/resultFilter.js";
 import { loadTargetConfig } from "./core/magic/signals.js";
 /*
@@ -52,8 +54,8 @@ import { initMotionPreferences } from "./ui/motionPreferences.js";
 import { initSharedControls } from "./ui/sharedControls.js";
 import { createPageTransition } from "./ui/navigationMotion.js";
 import { createSideNav } from "./ui/sideNav.js";
-import { createEduCardController, parseInline, invalidateAlgoLinkIndex } from "./ui/eduCardView.js";
-import { operationActionLabelKey } from "./core/operationMetadata.js";
+import { createEduCardController, parseInline, invalidateAlgoLinkIndex, warmupAlgoLinkIndex } from "./ui/eduCardView.js";
+import { operationActionLabelKey, operationMetadata, operationVerbLabelKey } from "./core/operationMetadata.js";
 import { attachOpWorkbench } from "./ui/opWorkbench.js";
 import { disposeSpecialWorkbenches } from "./ui/specialWorkbench.js";
 import { attachFieldTools } from "./ui/fieldTools.js";
@@ -71,7 +73,11 @@ import { FONT_PLANES, loadFontPlane, fontStatus, onFontStatusChange, humanSize, 
 import { CTF_HOT, CTF_HOT_META } from "./core/ctfPresets.js";
 import { eduContentReady, eduAliasesSync } from "./core/eduContent.defer.js"; // 科普数据懒加载门面（zh 分片 1.4MB 退出首屏关键路径）
 let eduContentSettled = false; // true = 懒加载已落定（成功或失败），renderEduCard 不再等待补渲
-eduContentReady().then(() => { eduContentSettled = true; invalidateAlgoLinkIndex(); });
+eduContentReady().then(() => {
+  eduContentSettled = true;
+  invalidateAlgoLinkIndex();
+  if (_appBootReady) warmupAlgoLinkIndex({ getLocale, ops: OPS, opName });
+});
 import { renderMathIn } from "./ui/katexLoader.js";
 import { showLoadingScreen, setLoadingProgress, hideLoadingScreen } from "./ui/loadingScreen.js";
 import { APP_VERSION } from "./core/version.js";
@@ -181,7 +187,7 @@ import { renderRecipe, disposeRecipeView, rState as recipeState, clearRecipeIO, 
 // —— inspect / quickconv 两视图懒载（两子树 12 文件退出首屏闭包，约 -108KB gz）——
 // 首次切入对应视图才动态 import（视图切换=用户手势）；文件仍在 SW 预缓存（不匹配 EXCLUDE_RULES），离线可用。
 // dispose 未加载时为 no-op（切走时 _inspectMod 尚未 resolve → 模块无 DOM 实例，无需清理）。
-let _inspectMod = null, _quickConvMod = null, _stegSolveMod = null, _stegSolveModLoaded = null, _auditMod = null, _auditLoaded = null, _gmMod = null, _gmLoaded = null, _gmEvalMod = null, _netConsentMod = null, _traceDrawerMod = null;
+let _inspectMod = null, _quickConvMod = null, _stegSolveMod = null, _stegSolveModLoaded = null, _lovelyPngMod = null, _lovelyPngModLoaded = null, _auditMod = null, _auditLoaded = null, _gmMod = null, _gmLoaded = null, _gmEvalMod = null, _netConsentMod = null, _traceDrawerMod = null;
 let _inspectLoaded = null, _quickConvLoaded = null;
 function loadAuditView() {
   return _auditMod || (_auditMod = import("./ui/cryptoAuditView.js").then(m => { _auditLoaded = m; return m; }).catch((e) => { _auditMod = null; throw e; }));
@@ -215,6 +221,11 @@ function loadStegSolvePage() {
     .then((m) => { _stegSolveModLoaded = m; return m; })
     .catch((e) => { _stegSolveMod = null; _stegSolveModLoaded = null; throw e; }));
 }
+function loadLovelyPngPage() {
+  return _lovelyPngMod || (_lovelyPngMod = import("./ui/lovelyPngPage.js")
+    .then((m) => { _lovelyPngModLoaded = m; return m; })
+    .catch((e) => { _lovelyPngMod = null; _lovelyPngModLoaded = null; throw e; }));
+}
 function disposeInspectView() {
   if (_inspectMod) _inspectMod.then((m) => m.disposeUniversalViewer()).catch(() => {});
 }
@@ -230,11 +241,23 @@ function disposeStegSolveView() {
     _stegSolveMod.then((m) => { if (!stillOnPage()) m.disposeStegSolvePage(); }).catch(() => {});
   }
 }
+function disposeLovelyPngView() {
+  const stillOnPage = () => state.view === "op" && state.opId === "lovelyPng";
+  if (_lovelyPngModLoaded) {
+    if (!stillOnPage()) {
+      try { _lovelyPngModLoaded.destroyLovelyPngPage?.(); } catch { /* ignore */ }
+    }
+    return;
+  }
+  if (_lovelyPngMod) {
+    _lovelyPngMod.then((m) => { if (!stillOnPage()) m.destroyLovelyPngPage?.(); }).catch(() => {});
+  }
+}
 import { renderCodeImageViewer, disposeCodeImageViewer, openCodeImagePreview } from "./ui/codeImageViewer.js"; // 编码图鉴查询器（图形编码对照图）
 import { renderAllOpsView } from "./ui/allOpsView.js"; // 全部算法平铺矩阵页
 import { renderReferenceTable } from './ui/referenceTables.js';
 import { refreshMobileDrawerLabels } from "./ui/mobileDrawer.js"; // ≤860px 导航抽屉：自注入汉堡/遮罩；navRail() 窄屏返回 false 配合完整导航
-import { synonymsOf, expandAliases } from "./ui/searchSynonyms.js"; // 图像/视频/编码等同义词检索（只改检索，不改 op 名）
+import { synonymsOf, expandAliases, SYNONYM_GROUPS } from "./ui/searchSynonyms.js"; // 图像/视频/编码等同义词检索（只改检索，不改 op 名）
 import { exhaustiveDecode } from "./core/exhaustiveDecode.js"; // 穷举全解并入首页智能解码（末尾追加可折叠区）
 import { expandableInput, ensureExpStyles, openExpandModal } from "./ui/expandableInput.js";
 import { attachParameterField, cleanParamWhitespace } from './ui/parameterField.js';
@@ -412,7 +435,7 @@ function fieldInvocation(op, values, params, areas = []) {
       if (f.mirrorParam) delete next[f.mirrorParam];
       return;
     }
-    if (f.mode && f.mode !== params.mode) return;
+    if (f.mode && !String(f.mode).split(",").includes(String(params.mode ?? ""))) return;
     // 字段框里是载入的二进制文件时，交真字节（框内 hex 只是显示）。
     const raw = areas[i] && areas[i]._rawBytes;
     next.fields[f.key] = raw != null
@@ -1149,6 +1172,7 @@ function renderWorkspaceInner() {
   if (state.view !== "audit") disposeAuditView();
   if (state.view !== "gm") disposeGmView();
   if (!(state.view === "op" && state.opId === "stegSolve")) disposeStegSolveView();
+  if (!(state.view === "op" && state.opId === "lovelyPng")) disposeLovelyPngView();
   eduCardController.cancel();
   // Job cancellation happens when the navigation intent is accepted, before exit.
   _wsView = state.view;
@@ -3747,6 +3771,7 @@ function renderOutMedia(container, text, opts = {}) {
   // 输出区重渲染 = 旧产物关闭：先释放文件预览 URL（图片节点马上会被清空）。
   revokeFilePreviewUrls();
   container.innerHTML = "";
+  clearSymbolOutputStrip(container, document.getElementById("ioOut"));
   if (!text) return;
   const plan = planDataUrlMedia(text);
   if (!plan.length) return;
@@ -4297,6 +4322,28 @@ function renderOp(inputEditorModule = null) {
       .catch((e) => toast("StegSolve 页面加载失败：" + ((e && e.message) || e)));
   }
 
+  // LovelyPNG 独立图像工作台 op：可视化 Chunk 积木、9 引擎修复、统一深度搜索、APNG 与调色板实验室。
+  if (op.id === "lovelyPng") {
+    $ws.append(...opPreNodes);
+    const generation = _wsRenderGeneration;
+    return loadLovelyPngPage()
+      .then((m) => {
+        if (state.view === "op" && state.opId === "lovelyPng" && generation === _wsRenderGeneration) {
+          m.renderLovelyPngPage($ws, {
+            ...op,
+            renderEduCard: (slot, id) => {
+              eduCardController.mountDeferred(slot || $ws, id || op.id, {
+                immediate: true,
+                isCurrent: () => state.view === "op" && state.opId === "lovelyPng" && _wsRenderGeneration === generation,
+              });
+            },
+            onNavigate: (targetId) => { if (targetId) selectOp(targetId); },
+          });
+        }
+      })
+      .catch((e) => toast("LovelyPNG 页面加载失败：" + ((e && e.message) || e)));
+  }
+
   // exe 型 op（requiresBridge）：无编解码语义，点即启动本机 exe / 跑 CLI。
   if (op.requiresBridge) {
     $ws.append(...opPreNodes);
@@ -4388,7 +4435,7 @@ function renderOp(inputEditorModule = null) {
       for (const field of fieldAreas) {
         const m = field.dataset.fieldMode;
         const dirs = field.dataset.fieldDirections ? field.dataset.fieldDirections.split(",") : null;
-        const modeHidden = Boolean(m && m !== state.params.mode);
+        const modeHidden = Boolean(m && !String(m).split(",").includes(String(state.params.mode ?? "")));
         const dirHidden = Boolean(dirs && !dirs.includes(state.dir));
         if (m || dirs) field.hidden = modeHidden || dirHidden;
       }
@@ -4511,7 +4558,7 @@ function renderOp(inputEditorModule = null) {
       if (f.mode) field.dataset.fieldMode = f.mode;
       if (Array.isArray(f.directions)) field.dataset.fieldDirections = f.directions.join(",");
       if (f.mode || Array.isArray(f.directions)) {
-        const modeHidden = Boolean(f.mode && f.mode !== state.params.mode);
+        const modeHidden = Boolean(f.mode && !String(f.mode).split(",").includes(String(state.params.mode ?? "")));
         const dirHidden = Boolean(Array.isArray(f.directions) && !f.directions.includes(state.dir));
         field.hidden = modeHidden || dirHidden;
       }
@@ -4639,9 +4686,15 @@ function renderOp(inputEditorModule = null) {
   chainAct.addEventListener("click", () => {
     const output = outAreaFullText(outArea);
     if (!output || _lastOpOutput?.opId !== op.id || outArea.classList.contains("error")) return;
-    inArea.value = output;
     invalidateFileBytes(inArea);
-    inArea.__symbolInput?.reset();
+    if (inArea.__symbolInput && isDual) {
+      state.dir = state.dir === "encode" ? "decode" : "encode";
+      inArea.__symbolInput.transferOutput(state.dir, output);
+      updateDirSeg();
+    } else {
+      inArea.value = output;
+      inArea.__symbolInput?.reset();
+    }
     runAct.click();
   });
 
@@ -4672,6 +4725,7 @@ function renderOp(inputEditorModule = null) {
     getParams: () => state.params, getDirection: () => state.dir,
     locale: getLocale(), assetBase: document.baseURI,
     onEdit: () => { invalidateFileBytes(inArea); workspaceDrafts.save(); },
+    onAutoConvert: () => triggerConvert(),
   }) : null;
   const clearAll = () => {
     _lastOpOutput = null;
@@ -4905,6 +4959,31 @@ function renderOp(inputEditorModule = null) {
     }, { capture: true });
     paramBar.addEventListener("input", () => gameEditor.syncParams());
     paramBar.addEventListener("change", () => gameEditor.syncParams());
+  } else if (!historyEditor && op.inputEditor?.kind !== "symbol-keyboard") {
+    import("./ui/visualContractPanel.js").then(mod => {
+      if (!inputBody.isConnected) return;
+      const vPanel = mod.mountVisualContractPanel?.({
+        container: inputBody,
+        op,
+        input: inArea,
+        getParams: () => state.params,
+        onParamsChange: patch => {
+          Object.assign(state.params, patch);
+          for (const [k, v] of Object.entries(patch)) {
+            const ctrl = paramBar.querySelector("#p_" + k);
+            if (ctrl && ctrl.value !== String(v)) ctrl.value = String(v);
+          }
+          workspaceDrafts.save();
+        },
+        onInputChange: () => { invalidateFileBytes(inArea); workspaceDrafts.save(); },
+        locale: getLocale(),
+      });
+      if (vPanel) {
+        paramBar.addEventListener("input", () => vPanel.sync());
+        paramBar.addEventListener("change", () => vPanel.sync());
+        inArea.addEventListener("input", () => { if (vPanel.family === "square") vPanel.sync(); });
+      }
+    }).catch(() => {});
   }
 
   attachIoCodingToolbar(outArea, {
@@ -4978,6 +5057,7 @@ function renderOp(inputEditorModule = null) {
 
  // 科普卡（输出框下方）：首帧先占位并在下一帧延后装配，避免阻塞工作台首帧绘制
   renderEduCard(op.id);
+  mountRelatedOpsSection($ws, op.id, { getOp, opName, onNavigate: (targetId) => selectOp(targetId) });
 
   const stopWorkbench = attachOpWorkbench(workbench);
   const family = config.querySelector(".fam-seg");
@@ -5048,6 +5128,7 @@ function renderExeOp(op) {
 
  // 科普卡（若有）
   renderEduCard(op.id);
+  mountRelatedOpsSection($ws, op.id, { getOp, opName, onNavigate: (targetId) => selectOp(targetId) });
 }
 
 // ---- 密码学密钥+密文一键尝试面板 ----
@@ -5166,7 +5247,7 @@ function updateDirSeg() {
   }
   for (const field of document.querySelectorAll("#workspace [data-field-directions]")) {
     const dirs = field.dataset.fieldDirections.split(",");
-    const modeHidden = Boolean(field.dataset.fieldMode && field.dataset.fieldMode !== state.params.mode);
+    const modeHidden = Boolean(field.dataset.fieldMode && !String(field.dataset.fieldMode).split(",").includes(String(state.params.mode ?? "")));
     field.hidden = !dirs.includes(state.dir) || modeHidden;
   }
   // The shared segmented controller observes selection and updates its indicator.
@@ -5303,7 +5384,7 @@ function renderParam(op, d) {
       if (d.key === "mode") {
         for (const field of document.querySelectorAll("#workspace [data-field-mode]")) {
           const dirs = field.dataset.fieldDirections ? field.dataset.fieldDirections.split(",") : null;
-          field.hidden = field.dataset.fieldMode !== current || Boolean(dirs && !dirs.includes(state.dir));
+          field.hidden = !String(field.dataset.fieldMode).split(",").includes(String(current)) || Boolean(dirs && !dirs.includes(state.dir));
         }
         for (const box of document.querySelectorAll("#workspace [data-param-mode]")) box.hidden = !String(box.dataset.paramMode).split(",").includes(current);
       }
@@ -5320,7 +5401,7 @@ function renderParam(op, d) {
       if (d.key === "mode") {
         for (const field of document.querySelectorAll("#workspace [data-field-mode]")) {
           const dirs = field.dataset.fieldDirections ? field.dataset.fieldDirections.split(",") : null;
-          field.hidden = field.dataset.fieldMode !== sel.value || Boolean(dirs && !dirs.includes(state.dir));
+          field.hidden = !String(field.dataset.fieldMode).split(",").includes(String(sel.value)) || Boolean(dirs && !dirs.includes(state.dir));
         }
         for (const box of document.querySelectorAll("#workspace [data-param-mode]")) {
           box.hidden = !String(box.dataset.paramMode).split(",").includes(sel.value);
@@ -5585,6 +5666,19 @@ function applyOpOutput(entry) {
   }
   renderOutMedia(mediaBox, masked.masked ? masked.text : (entry.outText || masked.text), { imageSizes: fileImageSizes });
   renderOutFiles(mediaBox, files);
+  if (productState.status === "ok" && getOp(entry.opId)?.inputEditor?.kind === "symbol-keyboard") {
+    renderSymbolOutputStrip({
+      container: mediaBox,
+      opId: entry.opId,
+      direction: state.dir,
+      outputText: entry.outText || masked.text,
+      params: entry.params,
+      plaintextInput: document.getElementById("ioIn")?.value || "",
+      locale: getLocale(),
+      assetBase: document.baseURI,
+      outputTextarea: outArea,
+    });
+  }
 }
 
 function rerenderOpOutput() {
@@ -6244,143 +6338,975 @@ function attachTouchDragToRecipe(node, getOpId, getFamilyId) {
 // ---- 顶栏搜索：名称/别名/描述/id 实时过滤，下拉候选，点选跳转；候选可拖入配方链 ----
 // 索引在首次用时构建；语言切换后清空重建（opName/opDesc 随语言变）。
 let _searchIndex = null;
+let _searchWarmupGen = 0;
+let _searchWarmupRunning = false;
+let _searchWarmupDoneIdx = null;
+let _searchWarmupDoneAliasesRef = undefined;
 // pinyinSearch 懒载（拼音数据表 58KB 退出首屏闭包）：首次搜索键入触发 + 空闲预热；
 // 未就绪期间索引退化为纯名称/别名匹配，就绪后清缓存并按需重算当前查询。
 let _pinyinKeysFn = null;
+let _pinyinTableMod = null;
 let _pinyinLoading = null;
 let _pinyinRerender = null;
+let _mainPyTable = null;
+let _mainPyFullMask = null;
+let _mainPyInitMask = null;
+let _synGroupPyMeta = null;
+
+function _invalidateSearchIndex(scheduleWarm = false) {
+  _searchWarmupGen++;
+  _searchWarmupRunning = false;
+  _searchWarmupDoneIdx = null;
+  _searchIndex = null;
+  if (scheduleWarm && _appBootReady) _scheduleMainSearchWarmup();
+}
+
 function ensurePinyinSearch() {
   if (_pinyinKeysFn || _pinyinLoading) return;
-  _pinyinLoading = import("./ui/pinyinSearch.js").then((m) => {
+  _pinyinLoading = Promise.all([
+    import("./ui/pinyinSearch.js"),
+    import("./ui/pinyinTable.js"),
+  ]).then(([m, tbl]) => {
     _pinyinKeysFn = m.pinyinKeys;
-    _searchIndex = null;
+    _pinyinTableMod = tbl;
+    _mainPyTable = null;
+    _synGroupPyMeta = null;
+    _searchWarmupRunning = false;
+    _searchWarmupDoneIdx = null;
+    if (_searchIndex) {
+      const items = _searchIndex.items;
+      for (let i = 0; i < items.length; i++) items[i]._ownPy = null;
+    }
+    if (_appBootReady) _scheduleMainSearchWarmup();
     if (_pinyinRerender) _pinyinRerender();
   }).catch(() => { _pinyinLoading = null; });
 }
-eduContentReady().then(() => { _searchIndex = null; }); // 科普别名就绪后清缓存，下次搜索重建含 aka 的索引
+eduContentReady().then(() => {
+  _searchWarmupRunning = false;
+  _searchWarmupDoneIdx = null;
+  if (_appBootReady) _scheduleMainSearchWarmup();
+}); // 科普别名就绪后按需增量补热含 aka 的索引
+
+const _SEARCH_WS_RE = /\s/;
+const _SEARCH_NON_NL_WS_RE = /[^\S\n]/;
+const _SEARCH_NON_NL_WS_G_RE = /[^\S\n]+/g;
+const _SEARCH_ASCII_WORD_RE = /^[a-z0-9_-]+$/i;
+const _SEARCH_ASCII_ALNUM_RE = /^[a-z0-9]+$/;
+const _SEARCH_HAS_HAN_RE = /[\u4e00-\u9fa0]/;
+const _SEARCH_EMPTY_ARR = Object.freeze([]);
+const _SEARCH_ACTION_WORDS = /^(加密|解密|编码|解码|解析|解压|转换|生成|识别|提取|破解|计算|伪造|encrypt|decrypt|encode|decode|parse|convert|generate|identify|extract|crack|calculate|forge|decompress)$/i;
+const _SEARCH_ACTION_SUFFIX = /(加密|解密|编码|解码|解析|解压|转换|生成|识别|提取|破解|计算|伪造|encrypt|decrypt|encode|decode|parse|convert|generate|identify|extract|crack|calculate|forge|decompress)$/i;
+
+function _stripSearchWs(s) {
+  return _SEARCH_WS_RE.test(s) ? s.replace(/\s+/g, "") : s;
+}
+
 function _searchParamText(op) {
-  const list = op.params || op.actionParams || [];
+  const list = op.params || op.actionParams;
   if (!Array.isArray(list) || !list.length) return "";
-  const out = [];
-  for (const p of list) {
+  let out = "";
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i];
     if (!p) continue;
-    if (p.key) out.push(p.key);
-    if (p.label) out.push(p.label);
-    if (Array.isArray(p.options)) {
-      for (const opt of p.options) {
+    if (p.key) out += (out ? " " : "") + p.key;
+    if (p.label) out += (out ? " " : "") + p.label;
+    const opts = p.options;
+    if (Array.isArray(opts)) {
+      for (let j = 0; j < opts.length; j++) {
+        const opt = opts[j];
         if (opt && typeof opt === "object") {
-          if (opt.value != null) out.push(String(opt.value));
-          if (opt.label != null) out.push(String(opt.label));
-        } else if (opt != null) out.push(String(opt));
+          if (opt.value != null) out += (out ? " " : "") + String(opt.value);
+          if (opt.label != null) out += (out ? " " : "") + String(opt.label);
+        } else if (opt != null) out += (out ? " " : "") + String(opt);
       }
     }
   }
-  return out.join(" ").toLowerCase();
+  return out.toLowerCase();
 }
-function _searchWordHit(hay, term) {
-  if (!hay || !term) return false;
-  if (/^[a-z0-9_-]+$/i.test(term)) {
+
+function _compileSearchWordMatcher(term) {
+  if (!term) return () => false;
+  if (_SEARCH_ASCII_WORD_RE.test(term)) {
+    const lower = term.toLowerCase();
     const esc = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return new RegExp(`(?:^|[^a-z0-9])${esc}(?:$|[^a-z0-9])`, "i").test(hay);
+    const re = new RegExp(`(?:^|[^a-z0-9])${esc}(?:$|[^a-z0-9])`, "i");
+    return (hay) => (hay && hay.indexOf(lower) !== -1 ? re.test(hay) : false);
   }
-  return hay.includes(term);
+  return (hay) => (hay ? hay.indexOf(term) !== -1 : false);
 }
-function buildSearchIndex() {
-  const aliases = eduAliasesSync() || {}; // 科普懒加载未就绪时无别名，索引照建（就绪后清缓存重建）
-  const idx = [];
-  for (const op of OPS) {
-    const nm = opName(op);
+
+// Precomputed 35 synonym groups so expandAliases runs lazily per-group only when a query references that group.
+const _MAIN_SYN_META = SYNONYM_GROUPS.map((g) => {
+  const wordsSet = new Set();
+  const wordsCompactSet = new Set();
+  const wordsL = [];
+  const wordsCompact = [];
+  for (let i = 0; i < g.words.length; i++) {
+    const w = String(g.words[i] == null ? "" : g.words[i]).toLowerCase();
+    if (!wordsSet.has(w)) { wordsSet.add(w); wordsL.push(w); }
+    const wc = _stripSearchWs(w);
+    if (!wordsCompactSet.has(wc)) { wordsCompactSet.add(wc); wordsCompact.push(wc); }
+  }
+  const wordAnchors = [];
+  const specialAnchors = [];
+  const plainAnchors = [];
+  const seen = new Set();
+  for (let i = 0; i < g.anchors.length; i++) {
+    const a = String(g.anchors[i] == null ? "" : g.anchors[i]).toLowerCase();
+    if (!a || seen.has(a)) continue;
+    seen.add(a);
+    if (/^[a-z0-9]+$/.test(a)) {
+      wordAnchors.push({ text: a, re: new RegExp(`(?:^|[^a-z0-9])${a}(?:$|[^a-z0-9])`) });
+    } else if (/^[a-z0-9_-]+$/.test(a)) {
+      const esc = a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      specialAnchors.push({ text: a, re: new RegExp(`(?:^|[^a-z0-9])${esc}(?:$|[^a-z0-9])`) });
+    } else {
+      plainAnchors.push(a);
+    }
+  }
+  return {
+    rawWords: g.words,
+    wordsL,
+    wordsCompact,
+    wordsSet,
+    wordsCompactSet,
+    wordsJoined: wordsL.join("\n"),
+    wordsCompactJoined: wordsCompact.join("\n"),
+    wordAnchors,
+    specialAnchors,
+    plainAnchors,
+  };
+});
+
+function _mainAnchorMatches(hay, meta) {
+  const plain = meta.plainAnchors;
+  for (let i = 0; i < plain.length; i++) if (hay.indexOf(plain[i]) !== -1) return true;
+  const word = meta.wordAnchors;
+  for (let i = 0; i < word.length; i++) {
+    const w = word[i];
+    if (hay.indexOf(w.text) !== -1 && w.re.test(hay)) return true;
+  }
+  const spec = meta.specialAnchors;
+  for (let i = 0; i < spec.length; i++) {
+    const s = spec[i];
+    if (hay.indexOf(s.text) !== -1 && s.re.test(hay)) return true;
+  }
+  return false;
+}
+
+function _ensureSynGroupPyMeta() {
+  if (_synGroupPyMeta || !_pinyinKeysFn) return _synGroupPyMeta;
+  _synGroupPyMeta = _MAIN_SYN_META.map((m) => {
+    const keys = _pinyinKeysFn("", m.rawWords);
+    return {
+      keys,
+      joined: keys.length ? "\n" + keys.join("\n") : "",
+      concat: keys.length ? keys.join("") : "",
+    };
+  });
+  return _synGroupPyMeta;
+}
+
+const _MAIN_PY_MIN = 0x4e00;
+const _MAIN_PY_MAX = 0x9fa0;
+
+function _ensureMainPyTable() {
+  if (_mainPyTable || !_pinyinTableMod) return _mainPyTable;
+  const { PINYIN_CHARS, PINYIN_READ } = _pinyinTableMod;
+  const size = _MAIN_PY_MAX - _MAIN_PY_MIN + 1;
+  const tbl = new Array(size);
+  const fMask = new Uint32Array(size);
+  const iMask = new Uint32Array(size);
+  const reads = PINYIN_READ.split(" ");
+  for (let i = 0; i < PINYIN_CHARS.length; i++) {
+    const r = reads[i];
+    if (!r) continue;
+    const idx = PINYIN_CHARS.charCodeAt(i) - _MAIN_PY_MIN;
+    if (r.indexOf(",") === -1) {
+      tbl[idx] = r;
+      let fm = 0;
+      for (let j = 0; j < r.length; j++) {
+        const b = r.charCodeAt(j) - 97;
+        if (b >= 0 && b < 26) fm |= (1 << b);
+      }
+      fMask[idx] = fm;
+      const ib = r.charCodeAt(0) - 97;
+      if (ib >= 0 && ib < 26) iMask[idx] = 1 << ib;
+    } else {
+      const parts = r.split(",");
+      tbl[idx] = parts;
+      let fm = 0;
+      let im = 0;
+      for (let p = 0; p < parts.length; p++) {
+        const s = parts[p];
+        const ib = s.charCodeAt(0) - 97;
+        if (ib >= 0 && ib < 26) im |= (1 << ib);
+        for (let j = 0; j < s.length; j++) {
+          const b = s.charCodeAt(j) - 97;
+          if (b >= 0 && b < 26) fm |= (1 << b);
+        }
+      }
+      fMask[idx] = fm;
+      iMask[idx] = im;
+    }
+  }
+  _mainPyTable = tbl;
+  _mainPyFullMask = fMask;
+  _mainPyInitMask = iMask;
+  return tbl;
+}
+
+function _hasMainTableHanInSeg(text, start, tbl) {
+  for (let k = start; k < text.length; k++) {
+    const cc = text.charCodeAt(k);
+    if (cc === 10) return false;
+    if (cc >= _MAIN_PY_MIN && cc <= _MAIN_PY_MAX && tbl[cc - _MAIN_PY_MIN]) return true;
+  }
+  return false;
+}
+
+function _compileMainPySub(q) {
+  if (!_pinyinKeysFn || !q || !_SEARCH_ASCII_ALNUM_RE.test(q)) return null;
+  const tbl = _ensureMainPyTable();
+  if (!tbl || q.length > 30) return () => true;
+  const fMask = _mainPyFullMask;
+  const iMask = _mainPyInitMask;
+  const cm = new Int32Array(128);
+  for (let i = 0; i < q.length; i++) cm[q.charCodeAt(i)] |= (1 << i);
+  const done = 1 << (q.length - 1);
+  const firstCode = q.charCodeAt(0);
+  const firstBit = (firstCode >= 97 && firstCode <= 122) ? (1 << (firstCode - 97)) : 0;
+
+  const runSeg = (blob, start, end, initI, initF) => {
+    let hasCJK = false;
+    let hasPoly = false;
+    let stI = initI;
+    let stF = initF;
+    for (let i = start; i < end; i++) {
+      const code = blob.charCodeAt(i);
+      if (code >= _MAIN_PY_MIN && code <= _MAIN_PY_MAX) {
+        const idx = code - _MAIN_PY_MIN;
+        const hit = tbl[idx];
+        if (!hit) continue;
+        hasCJK = true;
+        const doI = stI !== 0 || (iMask[idx] & firstBit) !== 0;
+        const doF = stF !== 0 || (fMask[idx] & firstBit) !== 0;
+        if (typeof hit !== "string") hasPoly = true;
+        if (!doI && !doF) continue;
+        if (typeof hit === "string") {
+          if (doI) { stI = ((stI << 1) | 1) & cm[hit.charCodeAt(0)]; if (stI & done) return -1; }
+          if (doF) {
+            let tf = stF;
+            for (let j = 0; j < hit.length; j++) { tf = ((tf << 1) | 1) & cm[hit.charCodeAt(j)]; if (tf & done) return -1; }
+            stF = tf;
+          }
+        } else {
+          if (doI) {
+            let nI = 0;
+            for (let k = 0; k < hit.length; k++) { const ti = ((stI << 1) | 1) & cm[hit[k].charCodeAt(0)]; if (ti & done) return -1; nI |= ti; }
+            stI = nI;
+          }
+          if (doF) {
+            let nF = 0;
+            for (let k = 0; k < hit.length; k++) {
+              const r = hit[k];
+              let tf = stF;
+              for (let j = 0; j < r.length; j++) { tf = ((tf << 1) | 1) & cm[r.charCodeAt(j)]; if (tf & done) return -1; }
+              nF |= tf;
+            }
+            stF = nF;
+          }
+        }
+      } else if ((code >= 48 && code <= 57) || (code >= 97 && code <= 122) || (code >= 65 && code <= 90)) {
+        const ch = code >= 65 && code <= 90 ? code + 32 : code;
+        const m = cm[ch];
+        stI = ((stI << 1) | 1) & m;
+        stF = ((stF << 1) | 1) & m;
+        if ((stI & done) || (stF & done)) {
+          if (hasCJK || _hasMainTableHanInSeg(blob, i + 1, tbl)) return -1;
+        }
+      }
+    }
+    const carry = stI | stF;
+    if (carry && hasCJK) {
+      // A single Chinese string emits [full, init] (and up to 8 polyphonic pairs) consecutively into hay;
+      // carry the tail state once across the same segment so full+init / init+full wraps match identically.
+      let stI2 = carry;
+      let stF2 = carry;
+      for (let i = start; i < end && (stI2 || stF2); i++) {
+        const code = blob.charCodeAt(i);
+        if (code >= _MAIN_PY_MIN && code <= _MAIN_PY_MAX) {
+          const hit = tbl[code - _MAIN_PY_MIN];
+          if (!hit) continue;
+          if (typeof hit === "string") {
+            if (stI2) { stI2 = (stI2 << 1) & cm[hit.charCodeAt(0)]; if (stI2 & done) return -1; }
+            if (stF2) {
+              let tf = stF2;
+              for (let j = 0; j < hit.length && tf; j++) { tf = (tf << 1) & cm[hit.charCodeAt(j)]; if (tf & done) return -1; }
+              stF2 = tf;
+            }
+          } else {
+            let nI = 0;
+            let nF = 0;
+            if (stI2) {
+              for (let k = 0; k < hit.length; k++) { const ti = (stI2 << 1) & cm[hit[k].charCodeAt(0)]; if (ti & done) return -1; nI |= ti; }
+            }
+            if (stF2) {
+              for (let k = 0; k < hit.length; k++) {
+                const r = hit[k];
+                let tf = stF2;
+                for (let j = 0; j < r.length && tf; j++) { tf = (tf << 1) & cm[r.charCodeAt(j)]; if (tf & done) return -1; }
+                nF |= tf;
+              }
+            }
+            stI2 = nI;
+            stF2 = nF;
+          }
+        } else if ((code >= 48 && code <= 57) || (code >= 97 && code <= 122) || (code >= 65 && code <= 90)) {
+          const ch = code >= 65 && code <= 90 ? code + 32 : code;
+          const m = cm[ch];
+          stI2 = (stI2 << 1) & m;
+          stF2 = (stF2 << 1) & m;
+          if ((stI2 & done) || (stF2 & done)) return -1;
+        }
+      }
+      return carry | stI2 | stF2;
+    }
+    return hasCJK ? carry : initI;
+  };
+
+  return (blob) => {
+    const len = blob.length;
+    let carry = 0;
+    let segStart = 0;
+    while (segStart <= len) {
+      let nl = blob.indexOf("\n", segStart);
+      if (nl === -1) nl = len;
+      if (nl > segStart) {
+        const res = runSeg(blob, segStart, nl, carry, carry);
+        if (res === -1) return true;
+        carry = res;
+      }
+      if (nl === len) break;
+      segStart = nl + 1;
+    }
+    return false;
+  };
+}
+
+const _MAIN_EMPTY_RAW_ALIAS = Object.freeze({
+  joined: "",
+  compactJoined: "",
+  spaced: "",
+  hasNewline: false,
+  set: null,
+  compactSet: null,
+});
+
+function _hasMainExactLine(joined, needle) {
+  if (!joined) return false;
+  const nlen = needle.length;
+  if (!nlen) {
+    return joined.charCodeAt(0) === 10
+      || joined.charCodeAt(joined.length - 1) === 10
+      || joined.indexOf("\n\n") !== -1;
+  }
+  const jlen = joined.length;
+  let pos = joined.indexOf(needle);
+  while (pos !== -1) {
+    if ((pos === 0 || joined.charCodeAt(pos - 1) === 10)
+      && (pos + nlen === jlen || joined.charCodeAt(pos + nlen) === 10)) {
+      return true;
+    }
+    pos = joined.indexOf(needle, pos + 1);
+  }
+  return false;
+}
+
+function _ensureMainRawAliases(e) {
+  let info = e._rawAliasInfo;
+  if (info) return info;
+  const raw = e._rawAliases;
+  if (!raw.length) {
+    e._rawAliasInfo = _MAIN_EMPTY_RAW_ALIAS;
+    return _MAIN_EMPTY_RAW_ALIAS;
+  }
+  const joined = raw.join("\n").toLowerCase();
+  let nlCount = 0;
+  for (let pos = joined.indexOf("\n"); pos !== -1; pos = joined.indexOf("\n", pos + 1)) nlCount++;
+  const hasNewline = nlCount !== raw.length - 1;
+  if (!hasNewline) {
+    const compactJoined = _SEARCH_NON_NL_WS_RE.test(joined) ? joined.replace(_SEARCH_NON_NL_WS_G_RE, "") : joined;
+    info = {
+      joined,
+      compactJoined,
+      spaced: null,
+      hasNewline: false,
+      set: null,
+      compactSet: null,
+    };
+  } else {
+    const lower = raw.map((a) => String(a || "").toLowerCase());
+    const compact = lower.map(_stripSearchWs);
+    const compactJoined = compact.join("\n");
+    info = {
+      joined,
+      compactJoined,
+      spaced: null,
+      hasNewline: true,
+      set: new Set(lower),
+      compactSet: new Set(compact),
+    };
+  }
+  e._rawAliasInfo = info;
+  return info;
+}
+
+function _ensureMainTextData(e) {
+  if (e._textReady) return;
+  e._textReady = true;
+  if (e.desc === null) {
+    const op = e.op;
     const ds = opDesc(op);
-    const catNameText = catNameById(op.cat);
-    const paramText = _searchParamText(op);
-    // 只做检索别名注入：op 名不变；强特征词命中才注入整组，避免「片段」等弱词误扩。
-    const aka = expandAliases([nm, ds, catNameText, op.id, paramText, ...(aliases[op.id] || [])].join(" "), aliases[op.id] || []);
- // 算法族（）：族显示名 + 档位短名并入可检索文本，让「pgp 加密」「ML-KEM 密钥」
- // 这类「族名+档名」组合词能命中族内 op。family 字段缺失时 famName 为空串，行为同旧。
-    const famName = op.family ? familyName(op.family) : "";
+    e.desc = ds;
+    e.dsL = ds.toLowerCase();
+    e.paramText = _searchParamText(op);
     let famLbl = "";
     if (op.family && op.familyLabel) {
       const lk = "fam.lbl." + op.familyLabel;
       const lv = famLblText(lk);
-      famLbl = lv === lk ? "" : lv; // 缺 key 回退空串，不把裸 key 混进检索文本
+      famLbl = lv === lk ? "" : lv;
     }
- // 拼一条可小写匹配的检索串：名称 + 别名 + 描述 + id + 分类 + 族名 + 档名 + 参数选项
- // ：中文名/中文别名的拼音全拼+首字母序列并入（ksmm/kaisamima 命中凯撒密码）；
- // 派生序列不回写 aka（双轨），非中文串返回空集零开销。
-    const pyKeys = _pinyinKeysFn ? _pinyinKeysFn(nm, aka) : [];
-    const nmL = nm.toLowerCase();
-    const nmCompact = nmL.replace(/\s+/g, "");
-    const akaL = aka.map((a) => String(a || "").toLowerCase());
-    const akaCompact = akaL.map((a) => a.replace(/\s+/g, ""));
-    const haySpaced = [nm, ...aka, ds, op.id, op.cat, catNameText, famName, famLbl, paramText, ...pyKeys].join(" ").toLowerCase();
-    const hay = haySpaced.replace(/\s+/g, "");
- // name 保持 op 原名：评分（名称前缀命中）与短名优先 tie-break 不受族名影响，保守零回归；
- // 族显示名只用于结果渲染（r.famName → 「族名 - op名」）与所属族标注。
-    idx.push({
-      id: op.id, idL: op.id.toLowerCase(), name: nm, nmL, nmCompact, desc: ds, dsL: ds.toLowerCase(),
-      cat: op.cat, aka, akaL, akaCompact, famName, paramText, hay, haySpaced, py: pyKeys, tags: operationTagItems(op),
-    });
+    e._famLblL = famLbl.toLowerCase();
   }
-  return idx;
+  const rawInfo = _ensureMainRawAliases(e);
+  const spacedRaw = rawInfo.joined ? (rawInfo.spaced !== null ? rawInfo.spaced : (rawInfo.spaced = rawInfo.joined.replace(/\n/g, " "))) : "";
+  const baseSpaced = [e.nmL, spacedRaw, e.dsL, e.idL, e.catL, e.catNameL, e.famNameL, e._famLblL || "", e.paramText].join(" ");
+  e._baseHaySpaced = baseSpaced;
+  e._baseHay = _stripSearchWs(baseSpaced);
 }
+
+function _ensureMainHanBlob(e) {
+  let blob = e._hanBlob;
+  if (blob !== null) return blob;
+  const nmHas = _SEARCH_HAS_HAN_RE.test(e.nmL);
+  let out = nmHas ? e.nmL : "";
+  const raw = e._rawAliases;
+  for (let i = 0; i < raw.length; i++) {
+    const a = raw[i];
+    if (a && _SEARCH_HAS_HAN_RE.test(a)) {
+      const l = String(a).toLowerCase();
+      const seg = l.indexOf("\n") !== -1 ? l.replace(/\n/g, " ") : l;
+      out = out ? `${out}\n${seg}` : seg;
+    }
+  }
+  e._hanBlob = out;
+  return out;
+}
+
+function _scheduleMainSearchWarmup(sliceMs = 4.5) {
+  if (
+    _searchWarmupRunning
+    && _searchIndex
+    && _searchIndex.locale === getLocale()
+    && _searchIndex.aliasesRef === eduAliasesSync()
+    && _searchIndex.opsRefs.length === OPS.length
+  ) return;
+  if (
+    _searchWarmupDoneIdx
+    && _searchWarmupDoneIdx === _searchIndex
+    && _searchWarmupDoneAliasesRef === eduAliasesSync()
+    && _searchIndex.locale === getLocale()
+    && _searchIndex.aliasesRef === eduAliasesSync()
+    && _searchIndex.opsRefs.length === OPS.length
+  ) {
+    let allSame = true;
+    const refs = _searchIndex.opsRefs;
+    for (let i = 0; i < refs.length; i++) {
+      if (OPS[i] !== refs[i]) { allSame = false; break; }
+    }
+    if (allSame) return;
+  }
+  const budget = Number.isFinite(sliceMs) && sliceMs > 0 ? Math.min(sliceMs, 10) : 4.5;
+  const gen = ++_searchWarmupGen;
+  _searchWarmupRunning = true;
+  let stage = 0;
+  let cursor = 0;
+  let targetIdx = null;
+  let lastAliasesRef = undefined;
+  const now = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
+  const schedule = (fn) => {
+    if (typeof requestIdleCallback === "function") requestIdleCallback(fn, { timeout: 100 });
+    else setTimeout(fn, 8);
+  };
+  const step = (deadline) => {
+    if (gen !== _searchWarmupGen) return;
+    const t0 = now();
+    const maxBudget = deadline && typeof deadline.timeRemaining === "function"
+      ? Math.min(budget, Math.max(2, deadline.timeRemaining() - 1))
+      : budget;
+    if (stage === 0) {
+      targetIdx = _getMainSearchIndex();
+      lastAliasesRef = targetIdx.aliasesRef;
+      stage = (_mainPyTable && _synGroupPyMeta) ? 2 : 1;
+      schedule(step);
+      return;
+    }
+    if (stage === 1) {
+      _ensureMainPyTable();
+      _ensureSynGroupPyMeta();
+      stage = 2;
+      cursor = 0;
+      schedule(step);
+      return;
+    }
+    const curIdx = _getMainSearchIndex();
+    if (curIdx !== targetIdx || curIdx.aliasesRef !== lastAliasesRef) {
+      targetIdx = curIdx;
+      lastAliasesRef = curIdx.aliasesRef;
+      cursor = 0;
+    }
+    const items = targetIdx.items;
+    const len = items.length;
+    while (cursor < len) {
+      const e = items[cursor++];
+      if (!e._textReady || e._hanBlob === null || e._anchorHay === null) {
+        if (!e._textReady) _ensureMainTextData(e);
+        if (e._hanBlob === null) _ensureMainHanBlob(e);
+        if (e._anchorHay === null) {
+          const sp = e._rawAliasInfo.spaced;
+          e._anchorHay = sp
+            ? `${e.nmL} ${e.dsL} ${e.catNameL} ${e.idL} ${e.paramText} ${sp}`
+            : `${e.nmL} ${e.dsL} ${e.catNameL} ${e.idL} ${e.paramText}`;
+        }
+        if ((cursor & 15) === 0 && (now() - t0) >= maxBudget) break;
+      }
+    }
+    if (cursor < len) {
+      schedule(step);
+    } else {
+      _searchWarmupRunning = false;
+      _searchWarmupDoneIdx = targetIdx;
+      _searchWarmupDoneAliasesRef = targetIdx.aliasesRef;
+    }
+  };
+  schedule(step);
+}
+
+function _ensureMainOwnPy(e) {
+  let py = e._ownPy;
+  if (py !== null) return py;
+  if (!_pinyinKeysFn) { e._ownPy = null; return null; }
+  const keys = _pinyinKeysFn(e.name, e._rawAliases);
+  py = keys.length
+    ? { keys, joined: "\n" + keys.join("\n"), concat: keys.join("") }
+    : { keys: _SEARCH_EMPTY_ARR, joined: "", concat: "" };
+  e._ownPy = py;
+  return py;
+}
+
+function _getMainSynBitmap(idxObj, gi) {
+  let bmp = idxObj.groupBitmaps[gi];
+  if (bmp) return bmp;
+  const items = idxObj.items;
+  const meta = _MAIN_SYN_META[gi];
+  bmp = new Uint8Array(items.length);
+  for (let i = 0; i < items.length; i++) {
+    const e = items[i];
+    if (e._anchorHay === null) {
+      _ensureMainTextData(e);
+      const sp = e._rawAliasInfo.spaced;
+      e._anchorHay = sp
+        ? `${e.nmL} ${e.dsL} ${e.catNameL} ${e.idL} ${e.paramText} ${sp}`
+        : `${e.nmL} ${e.dsL} ${e.catNameL} ${e.idL} ${e.paramText}`;
+    }
+    if (_mainAnchorMatches(e._anchorHay, meta)) bmp[i] = 1;
+  }
+  idxObj.groupBitmaps[gi] = bmp;
+  return bmp;
+}
+
+function _resolveMainBmps(idxObj, groups) {
+  if (!groups || !groups.length) return _SEARCH_EMPTY_ARR;
+  const out = new Array(groups.length);
+  for (let i = 0; i < groups.length; i++) out[i] = _getMainSynBitmap(idxObj, groups[i]);
+  return out;
+}
+
+function _anyMainBmp(bmps, i) {
+  for (let k = 0; k < bmps.length; k++) if (bmps[k][i]) return true;
+  return false;
+}
+
+const _MAIN_NON_ASCII_RE = /[^\x00-\x7f]/;
+let _mainTagDefKey = "";
+let _mainTagDefMap = null;
+let _mainCatRawMap = null;
+
+function _normMainTagTerm(v) {
+  const s = String(v || "");
+  if (!s) return "";
+  return _MAIN_NON_ASCII_RE.test(s) ? s.normalize("NFKC").toLowerCase() : s.toLowerCase();
+}
+
+function _getMainTagItems(op) {
+  const meta = operationMetadata(op);
+  const actionKind = meta.actionKind;
+  const cacheKey = getLocale() + "|" + CATEGORIES.length + "|" + OPS.length;
+  if (_mainTagDefKey !== cacheKey || !_mainTagDefMap) {
+    _mainTagDefKey = cacheKey;
+    _mainTagDefMap = new Map();
+    _mainCatRawMap = new Map();
+    for (let i = 0; i < CATEGORIES.length; i++) _mainCatRawMap.set(CATEGORIES[i].id, CATEGORIES[i].name);
+  }
+  const cls = meta.classificationTags;
+  const out = new Array(cls.length);
+  for (let i = 0; i < cls.length; i++) {
+    const id = cls[i];
+    const split = id.indexOf(":");
+    const axis = id.slice(0, split);
+    const dk = axis === "verb" ? id + "\0" + (actionKind || "") : id;
+    let item = _mainTagDefMap.get(dk);
+    if (!item) {
+      const value = id.slice(split + 1);
+      const key = axis === "category" ? "cat." + value
+        : axis === "family" ? "fam.name." + value
+        : axis === "verb" ? operationVerbLabelKey(value, actionKind)
+        : "tag." + id;
+      const translated = t(key);
+      const label = translated !== key ? translated
+        : axis === "family" ? FAMILY_NAMES[value] || value
+        : axis === "category" ? _mainCatRawMap.get(value) || value
+        : value;
+      item = { id, label, terms: [_normMainTagTerm(id), _normMainTagTerm(value), _normMainTagTerm(label)] };
+      _mainTagDefMap.set(dk, item);
+    }
+    out[i] = item;
+  }
+  return out;
+}
+
+function _buildMainSearchEntry(op, aliases, catMap) {
+  const nm = opName(op);
+  const nmL = nm.toLowerCase();
+  const nmCompact = _stripSearchWs(nmL);
+  const catNameText = catMap.get(op.cat) || op.cat;
+  const famName = op.family ? familyName(op.family) : "";
+  return {
+    op,
+    id: op.id,
+    idL: op.id.toLowerCase(),
+    name: nm,
+    nmL,
+    nmCompact,
+    desc: null,
+    dsL: "",
+    cat: op.cat,
+    catL: String(op.cat || "").toLowerCase(),
+    catNameL: String(catNameText || "").toLowerCase(),
+    famName,
+    famNameL: famName.toLowerCase(),
+    paramText: "",
+    _rawAliases: aliases[op.id] || _SEARCH_EMPTY_ARR,
+    _rawAliasInfo: null,
+    _textReady: false,
+    _baseHay: "",
+    _baseHaySpaced: "",
+    _anchorHay: null,
+    _hanBlob: null,
+    _ownPy: null,
+    _tags: null,
+  };
+}
+
+function buildSearchIndex() {
+  const locale = getLocale();
+  const aliasesRef = eduAliasesSync();
+  const aliases = aliasesRef || {}; // 科普懒加载未就绪时无别名，索引照建（就绪后清缓存重建）
+  const catMap = new Map();
+  for (let i = 0; i < CATEGORIES.length; i++) {
+    const c = CATEGORIES[i];
+    catMap.set(c.id, catName(c));
+  }
+  const len = OPS.length;
+  const opsRefs = new Array(len);
+  const items = new Array(len);
+  for (let i = 0; i < len; i++) {
+    const op = OPS[i];
+    opsRefs[i] = op;
+    items[i] = _buildMainSearchEntry(op, aliases, catMap);
+  }
+  return {
+    locale,
+    aliasesRef,
+    catLen: CATEGORIES.length,
+    catMap,
+    opsRefs,
+    items,
+    groupBitmaps: new Array(_MAIN_SYN_META.length).fill(null),
+  };
+}
+
+function _getMainSearchIndex() {
+  const locale = getLocale();
+  const aliasesRef = eduAliasesSync();
+  const aliases = aliasesRef || {};
+  const len = OPS.length;
+  const catLen = CATEGORIES.length;
+  if (
+    _searchIndex
+    && _searchIndex.locale === locale
+  ) {
+    if (_searchIndex.aliasesRef !== aliasesRef) {
+      _searchIndex.aliasesRef = aliasesRef;
+      const existing = _searchIndex.items;
+      let aliasChanged = false;
+      for (let i = 0; i < existing.length; i++) {
+        const e = existing[i];
+        const nextRaw = aliases[e.id] || _SEARCH_EMPTY_ARR;
+        if (e._rawAliases !== nextRaw) {
+          e._rawAliases = nextRaw;
+          e._rawAliasInfo = null;
+          e._textReady = false;
+          e._anchorHay = null;
+          e._hanBlob = null;
+          e._ownPy = null;
+          aliasChanged = true;
+        }
+      }
+      if (aliasChanged) _searchIndex.groupBitmaps.fill(null);
+    }
+    if (_searchIndex.catLen !== catLen) {
+      const nextCatMap = new Map();
+      for (let i = 0; i < CATEGORIES.length; i++) {
+        const c = CATEGORIES[i];
+        nextCatMap.set(c.id, catName(c));
+      }
+      _searchIndex.catLen = catLen;
+      _searchIndex.catMap = nextCatMap;
+      const existing = _searchIndex.items;
+      for (let i = 0; i < existing.length; i++) existing[i]._tags = null;
+    }
+    const prevRefs = _searchIndex.opsRefs;
+    const prevLen = prevRefs.length;
+    if (prevLen === len) {
+      let mutated = false;
+      for (let i = 0; i < len; i++) {
+        if (OPS[i] !== prevRefs[i]) {
+          prevRefs[i] = OPS[i];
+          _searchIndex.items[i] = _buildMainSearchEntry(OPS[i], aliases, _searchIndex.catMap);
+          mutated = true;
+        }
+      }
+      if (mutated) _searchIndex.groupBitmaps.fill(null);
+      return _searchIndex;
+    }
+    if (len > prevLen) {
+      let prefixSame = true;
+      for (let i = 0; i < prevLen; i++) {
+        if (OPS[i] !== prevRefs[i]) {
+          prefixSame = false;
+          break;
+        }
+      }
+      if (prefixSame) {
+        for (let i = prevLen; i < len; i++) {
+          prevRefs.push(OPS[i]);
+          _searchIndex.items.push(_buildMainSearchEntry(OPS[i], aliases, _searchIndex.catMap));
+        }
+        _searchIndex.groupBitmaps.fill(null);
+        return _searchIndex;
+      }
+    }
+  }
+  _searchIndex = buildSearchIndex();
+  return _searchIndex;
+}
+
 function searchOps(q) {
-  if (!_searchIndex) _searchIndex = buildSearchIndex();
+  const idxObj = _getMainSearchIndex();
+  const items = idxObj.items;
   const tagQuery = splitTagQuery(q);
-  const compactQuery = tagQuery.text.toLowerCase().replace(/\s+/g, "");
+  const hasTagFilter = tagQuery.tags.length > 0;
+  const compactQuery = _stripSearchWs(tagQuery.text.toLowerCase());
   const wholeSyns = compactQuery.length >= 2 ? synonymsOf(compactQuery) : [];
   // 中英/中数混写断开：图片base64 → 图片 base64；base64解码 → base64 解码。
   // 否则整串会被当成一个 term，与「图片转 Base64」里的空格对不上。
   const query = tagQuery.text.toLowerCase()
     .replace(/([一-鿿])([a-z0-9])/g, "$1 $2")
     .replace(/([a-z0-9])([一-鿿])/g, "$1 $2");
-  if (!query && !tagQuery.tags.length) return [];
- // 支持空格分词：全部词都命中才算（AND）
- // P0：剥离查询中的动作词（「3DES 解密」「JWT 伪造」「base58解码」→ 算法本体）。
- // 动作词不承载算法身份，全库 aka 也不含（BASE_NOTES 历史防泛词滤除），不剥则系统性 0 命中。
-  const ACTION_WORDS = /^(加密|解密|编码|解码|解析|解压|转换|生成|识别|提取|破解|计算|伪造|encrypt|decrypt|encode|decode|parse|convert|generate|identify|extract|crack|calculate|forge|decompress)$/i;
-  const ACTION_SUFFIX = /(加密|解密|编码|解码|解析|解压|转换|生成|识别|提取|破解|计算|伪造|encrypt|decrypt|encode|decode|parse|convert|generate|identify|extract|crack|calculate|forge|decompress)$/i;
+  if (!query && !hasTagFilter) return [];
+  // 支持空格分词：全部词都命中才算（AND）
+  // 剥离查询中的动作词（「3DES 解密」「JWT 伪造」「base58解码」→ 算法本体）。
   let terms = query.split(/\s+/).filter(Boolean);
   const stripped = terms
-    .filter((term) => !ACTION_WORDS.test(term))
-    .map((term) => { const core = term.replace(ACTION_SUFFIX, ""); return core.length >= 2 ? core : term; });
+    .filter((term) => !_SEARCH_ACTION_WORDS.test(term))
+    .map((term) => { const core = term.replace(_SEARCH_ACTION_SUFFIX, ""); return core.length >= 2 ? core : term; });
   if (stripped.length) terms = stripped;
+
   const scored = [];
-  for (const e of _searchIndex) {
-    if (!matchesTagQuery(e.tags, tagQuery.tags)) continue;
+  if (!terms.length && !compactQuery) {
+    for (let i = 0; i < items.length; i++) {
+      const e = items[i];
+      const tags = e._tags || (e._tags = _getMainTagItems(e.op));
+      if (!matchesTagQuery(tags, tagQuery.tags)) continue;
+      if (e.desc === null) e.desc = opDesc(e.op);
+      const score = CTF_HOT.has(e.id) ? 25 : 0;
+      scored.push({ e, score, nl: e.name.length });
+    }
+    scored.sort((a, b) => (b.score - a.score) || (a.nl - b.nl));
+    return scored;
+  }
+
+  const synPyMeta = _ensureSynGroupPyMeta();
+  const wholeSynsCompact = [];
+  for (let i = 0; i < wholeSyns.length; i++) {
+    const wc = _stripSearchWs(wholeSyns[i]);
+    if (wc) wholeSynsCompact.push(wc);
+  }
+  const compactSynGroups = [];
+  const wholeSynGroups = [];
+  if (compactQuery) {
+    for (let gi = 0; gi < _MAIN_SYN_META.length; gi++) {
+      const gm = _MAIN_SYN_META[gi];
+      if (gm.wordsCompactSet.has(compactQuery)) compactSynGroups.push(gi);
+      for (let wi = 0; wi < wholeSynsCompact.length; wi++) {
+        if (gm.wordsCompactSet.has(wholeSynsCompact[wi])) { wholeSynGroups.push(gi); break; }
+      }
+    }
+  }
+  const compactSynBmps = _resolveMainBmps(idxObj, compactSynGroups);
+  const wholeSynBmps = _resolveMainBmps(idxObj, wholeSynGroups);
+
+  const compiledTerms = new Array(terms.length);
+  for (let ti = 0; ti < terms.length; ti++) {
+    const term = terms[ti];
+    const alts = synonymsOf(term);
+    const compiledAlts = [];
+    for (let ai = 0; ai < alts.length; ai++) {
+      const alt = alts[ai];
+      if (!alt) continue;
+      const altComp = _stripSearchWs(alt);
+      const wordMatch = _compileSearchWordMatcher(alt);
+      const pySub = _compileMainPySub(altComp);
+      const pyPrefixStr = "\n" + alt;
+      const synHayGroups = [];
+      const synExactGroups = [];
+      const synWordGroups = [];
+      const synPyPrefixGroups = [];
+      for (let gi = 0; gi < _MAIN_SYN_META.length; gi++) {
+        const gm = _MAIN_SYN_META[gi];
+        const pyM = synPyMeta ? synPyMeta[gi] : null;
+        const inWords = gm.wordsCompactJoined.indexOf(altComp) !== -1 || gm.wordsJoined.indexOf(alt) !== -1;
+        const inPy = pyM && pyM.concat ? pyM.concat.indexOf(altComp) !== -1 : false;
+        if (inWords || inPy) synHayGroups.push(gi);
+        if (gm.wordsSet.has(alt) || gm.wordsCompactSet.has(altComp)) synExactGroups.push(gi);
+        if (wordMatch(gm.wordsJoined)) synWordGroups.push(gi);
+        if (pyM && pyM.joined && pyM.joined.indexOf(pyPrefixStr) !== -1) synPyPrefixGroups.push(gi);
+      }
+      compiledAlts.push({
+        alt,
+        altComp,
+        altHasNl: alt.indexOf("\n") !== -1,
+        altCompHasNl: altComp.indexOf("\n") !== -1,
+        pyPrefixStr,
+        mult: alt === term ? 1 : 0.72,
+        wordMatch,
+        pySub,
+        synHayBmps: _resolveMainBmps(idxObj, synHayGroups),
+        synExactBmps: _resolveMainBmps(idxObj, synExactGroups),
+        synWordBmps: _resolveMainBmps(idxObj, synWordGroups),
+        synPyPrefixBmps: _resolveMainBmps(idxObj, synPyPrefixGroups),
+      });
+    }
+    compiledTerms[ti] = compiledAlts;
+  }
+
+  for (let i = 0; i < items.length; i++) {
+    const e = items[i];
+    if (hasTagFilter) {
+      const tags = e._tags || (e._tags = _getMainTagItems(e.op));
+      if (!matchesTagQuery(tags, tagQuery.tags)) continue;
+    }
+    if (!e._textReady) _ensureMainTextData(e);
+    const rawInfo = e._rawAliasInfo;
+    const rawJoined = rawInfo.joined;
+    const rawCompJoined = rawInfo.compactJoined;
+    const rawHasNl = rawInfo.hasNewline;
+
     let compactBonus = 0;
     if (compactQuery) {
       if (e.idL === compactQuery || e.nmCompact === compactQuery) compactBonus = 140;
-      else if (e.akaCompact.includes(compactQuery)) compactBonus = 115;
-      else if (wholeSyns.some((w) => {
-        const wc = w.replace(/\s+/g, "");
-        return wc && (e.idL === wc || e.nmCompact === wc || e.akaCompact.includes(wc));
-      })) compactBonus = 95;
-      else if (e.nmCompact.includes(compactQuery)) compactBonus = 70;
+      else if (
+        (rawCompJoined && (rawHasNl ? rawInfo.compactSet.has(compactQuery) : _hasMainExactLine(rawCompJoined, compactQuery)))
+        || (compactSynBmps.length > 0 && _anyMainBmp(compactSynBmps, i))
+      ) compactBonus = 115;
+      else if (wholeSynsCompact.length > 0) {
+        let wHit = wholeSynBmps.length > 0 && _anyMainBmp(wholeSynBmps, i);
+        if (!wHit) {
+          for (let wi = 0; wi < wholeSynsCompact.length; wi++) {
+            const wc = wholeSynsCompact[wi];
+            if (
+              e.idL === wc || e.nmCompact === wc
+              || (rawCompJoined && (rawHasNl ? rawInfo.compactSet.has(wc) : _hasMainExactLine(rawCompJoined, wc)))
+            ) { wHit = true; break; }
+          }
+        }
+        if (wHit) compactBonus = 95;
+        else if (e.nmCompact.indexOf(compactQuery) !== -1) compactBonus = 70;
+      } else if (e.nmCompact.indexOf(compactQuery) !== -1) compactBonus = 70;
     }
+
     let ok = true;
     let score = 0;
-    for (const term of terms) {
-      // 同义词扩展：组内 OR，词间仍 AND；取组内最高命中分，优先整词/精确别名避免 apng 误让 pcapng 霸榜。
-      const alts = synonymsOf(term);
+    for (let ti = 0; ti < compiledTerms.length; ti++) {
+      const alts = compiledTerms[ti];
       let best = -1;
-      for (const alt of alts) {
-        if (!alt) continue;
-        const altComp = alt.replace(/\s+/g, "");
-        if (e.hay.indexOf(altComp) < 0 && e.haySpaced.indexOf(alt) < 0) continue;
-        const isOrig = alt === term;
-        const mult = isOrig ? 1 : 0.72;
+      for (let ai = 0; ai < alts.length; ai++) {
+        const a = alts[ai];
+        const alt = a.alt;
+        const altComp = a.altComp;
+        const inBase = e._baseHay.indexOf(altComp) !== -1 || e._baseHaySpaced.indexOf(alt) !== -1;
+        const inSyn = a.synHayBmps.length > 0 && _anyMainBmp(a.synHayBmps, i);
+        let ownPy = e._ownPy;
+        let inOwnPy = false;
+        if (!inBase && !inSyn) {
+          if (a.pySub) {
+            if (ownPy === null) {
+              const blob = e._hanBlob !== null ? e._hanBlob : _ensureMainHanBlob(e);
+              if (blob && a.pySub(blob)) ownPy = _ensureMainOwnPy(e);
+            }
+            if (ownPy && ownPy.concat && ownPy.concat.indexOf(altComp) !== -1) inOwnPy = true;
+          }
+          if (!inOwnPy) continue;
+        }
+        const wm = a.wordMatch;
         let s = 10;
         if (e.idL === alt || e.nmL === alt || e.nmCompact === altComp) s = 110;
-        else if (e.akaL.includes(alt) || e.akaCompact.includes(altComp)) s = 92;
+        else if (
+          (rawJoined && (rawHasNl ? rawInfo.set.has(alt) : (!a.altHasNl && _hasMainExactLine(rawJoined, alt))))
+          || (rawCompJoined && (rawHasNl ? rawInfo.compactSet.has(altComp) : (!a.altCompHasNl && _hasMainExactLine(rawCompJoined, altComp))))
+          || (a.synExactBmps.length > 0 && _anyMainBmp(a.synExactBmps, i))
+        ) s = 92;
         else if (e.nmL.startsWith(alt) || e.idL.startsWith(alt)) s = 80;
-        else if (_searchWordHit(e.nmL, alt) || _searchWordHit(e.idL, alt)) s = 64;
-        else if (e.akaL.some((a) => _searchWordHit(a, alt))) s = 52;
-        else if (_searchWordHit(e.paramText, alt)) s = 44;
-        else if (e.py && e.py.some((k) => k.startsWith(alt))) s = 32;
-        else if (_searchWordHit(e.dsL, alt)) s = 26;
-        else if (e.nmL.includes(alt) || e.nmCompact.includes(altComp)) s = 20;
-        else s = 10;
-        s = Math.round(s * mult);
+        else if (wm(e.nmL) || wm(e.idL)) s = 64;
+        else if ((rawJoined && wm(rawJoined)) || (a.synWordBmps.length > 0 && _anyMainBmp(a.synWordBmps, i))) s = 52;
+        else if (e.paramText && wm(e.paramText)) s = 44;
+        else {
+          let pyPrefixHit = a.synPyPrefixBmps.length > 0 && _anyMainBmp(a.synPyPrefixBmps, i);
+          if (!pyPrefixHit && a.pySub) {
+            if (ownPy === null) {
+              const blob = e._hanBlob !== null ? e._hanBlob : _ensureMainHanBlob(e);
+              if (blob && a.pySub(blob)) ownPy = _ensureMainOwnPy(e);
+            }
+            if (ownPy && ownPy.joined && ownPy.joined.indexOf(a.pyPrefixStr) !== -1) pyPrefixHit = true;
+          }
+          if (pyPrefixHit) s = 32;
+          else if (e.dsL && wm(e.dsL)) s = 26;
+          else if (e.nmL.indexOf(alt) !== -1 || e.nmCompact.indexOf(altComp) !== -1) s = 20;
+          else s = 10;
+        }
+        s = Math.round(s * a.mult);
         if (s > best) best = s;
       }
       if (best < 0) { ok = false; break; }
@@ -6388,8 +7314,6 @@ function searchOps(q) {
     }
     if (ok || compactBonus > 0) {
       score += compactBonus;
- // 产品负责人 2026-09-02：常用 op（CTF_HOT）搜索加权——修「RSA 密钥对生成」被注册序靠前的
- // 攻击类变体（同 100 分）挤出候选位的 bug；同分再按短名优先（入口级 op 排变体长尾前）。
       score += CTF_HOT.has(e.id) ? 25 : 0;
       scored.push({ e, score, nl: e.name.length });
     }
@@ -6531,7 +7455,13 @@ function initOpSearch() {
     if (!input.value.trim()) { closePanel(); return; }
     renderResults(results);
   });
+  const warmSearchOnIntent = () => {
+    ensurePinyinSearch();
+    _scheduleMainSearchWarmup();
+  };
+  input.addEventListener("pointerenter", warmSearchOnIntent, { passive: true });
   input.addEventListener("focus", () => {
+    warmSearchOnIntent();
     if (input.value.trim()) renderResults(searchOps(input.value));
   });
   input.addEventListener("keydown", (e) => {
@@ -6564,7 +7494,7 @@ function initOpSearch() {
     if (!document.getElementById("topbarSearch")?.contains(ev.target)) closePanel();
   });
  // 语言切换后索引失效
-  onLocaleChange(() => { _searchIndex = null; _algoLinkIndex = null; });
+  onLocaleChange(() => { _invalidateSearchIndex(true); invalidateAlgoLinkIndex(); });
  // 拼音就绪后重算当前查询（懒载完成回调）；空闲预热让键入前通常已就绪（同 edu defer 门控手法）
   _pinyinRerender = () => { if (input.value.trim()) renderResults(searchOps(input.value)); };
   if (typeof requestIdleCallback === "function") requestIdleCallback(ensurePinyinSearch, { timeout: 3000 });
@@ -6678,7 +7608,20 @@ function renderAbout(host) {
   const repoBtn = el("a", {
     class: "about-repo-btn", href: REPO_URL, target: "_blank", rel: "noopener noreferrer",
   }, msym("code"), el("span", null, t("ui.about.repoBtn")));
+  const isCnManual = isCnBaseLocale(getLocale());
+  const manualHref = isCnManual ? "manual/manual.zh.html" : "manual/manual.en.html";
+  const manualLabel = ((v) => v !== "ui.about.manualBtn" ? v : (isCnManual ? "离线使用手册" : "Offline User Manual"))(t("ui.about.manualBtn"));
+  const manualTip = ((v) => v !== "ui.about.manualBtnTip" ? v : (isCnManual ? "在新标签页打开随包离线双语 Wiki 使用手册（含全量算子参考，零外发）" : "Open the bundled offline bilingual Wiki manual in a new tab (complete op reference, zero outbound)"))(t("ui.about.manualBtnTip"));
   const docBtns = el("div", { class: "about-doc-btns" },
+    el("a", {
+      id: "aboutManualLink",
+      class: "about-repo-btn",
+      "data-role": "offline-manual-link",
+      href: manualHref,
+      target: "_blank",
+      rel: "noopener noreferrer",
+      title: manualTip,
+    }, msym("menu_book"), el("span", null, manualLabel)),
     el("a", {
       class: "about-repo-btn", href: REPO_URL + "/blob/main/README.md", target: "_blank", rel: "noopener noreferrer",
     }, msym("description"), el("span", null, t("ui.about.readmeBtn"))),
@@ -7208,6 +8151,9 @@ async function detectRuntimeAndPreload() {
     initSystemAccent();   // 仅本地版且用户未选色时，用系统强调色做默认动态取色（失败静默降级）
   }
   restorePlugins();       // 后台恢复上次启用的插件（动态 import，不进主 bundle、不拖首屏）
+  warmupAlgoLinkIndex({ getLocale, ops: OPS, opName });
+  ensurePinyinSearch();
+  _scheduleMainSearchWarmup();
  // 智能分析三链空闲预热（同 edu 门控手法：不与首屏抢带宽；失败静默，首次拖入时还会再试）
   const idleChain = typeof requestIdleCallback === "function" ? (cb) => requestIdleCallback(cb, { timeout: 5000 }) : (cb) => setTimeout(cb, 2500);
   idleChain(() => { ensureAnalysisChains().catch(() => {}); });
@@ -7222,7 +8168,10 @@ async function restorePlugins() {
  // 内置参考插件（默认不启用，用户在插件面板可一键启用；此处只登记免 URL 供恢复）
     builtins["hello-cipher"] = await import("./plugin/examples/hello-cipher/index.js");
     host.onPluginsChange(() => {
-      _searchIndex = null;
+      _searchWarmupDoneIdx = null;
+      if (_appBootReady) _scheduleMainSearchWarmup();
+      invalidateAlgoLinkIndex();
+      warmupAlgoLinkIndex({ getLocale, ops: OPS, opName });
       const match = location.hash.match(/^#\/op\/(.+)$/);
       if (match) {
         const id = decodeURIComponent(match[1]), op = getOp(id);

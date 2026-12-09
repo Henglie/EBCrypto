@@ -1,11 +1,13 @@
 /*
- * Index.ets — Pure declarative ArkUI Stage-model multi-tab workbench shell.
+ * Index.ets — Pure declarative ArkUI Stage-model responsive multi-tab workbench shell.
  *
- * Hosts 4 native ArkUI tabs without any embedded browser container:
- * - Tab 0 (Home): Smart quick-detect, category/keyword search, persisted favorites & recents
- * - Tab 1 (Workbench): Full op execution, dynamic params, PasteButton, 16 MiB file picker, QrMatrixView
- * - Tab 2 (Recipe): Multi-step pipeline builder with presets, cancellation, and intermediate timeline
- * - Tab 3 (Platform): Live HostCapabilityProfile switchboard, PlatformServices diagnostics, provenance
+ * Hosts 4 native ArkUI tabs without any embedded browser container, adapting across
+ * HarmonyOS multi-device breakpoints (Compact phone / Medium foldable / Expanded tablet/2-in-1)
+ * and following system dark/light color resources with optional user override:
+ * - Tab 0 (Home): Smart auto-detect with live decode previews, bilingual full-catalog search/filter, favorites & recents
+ * - Tab 1 (Workbench): 830+ synced pure-JS ops, native bilingual Edu Sheet, dynamic params, PasteButton, 16 MiB file picker, QrMatrixView
+ * - Tab 2 (Recipe): Full-catalog multi-step pipeline builder with presets, cancellation, and timeline
+ * - Tab 3 (Platform): Live HostCapabilityProfile switchboard, PlatformServices SysCap diagnostics, SHA-256 provenance
  */
 
 import {
@@ -24,6 +26,16 @@ import { HomeTab } from './HomeTab';
 import { RecipeTab } from './RecipeTab';
 import { WorkbenchTab } from './WorkbenchTab';
 
+function computeBreakpoint(widthVp: number): string {
+  if (widthVp >= 840) {
+    return 'expanded';
+  }
+  if (widthVp >= 600) {
+    return 'medium';
+  }
+  return 'compact';
+}
+
 @Entry
 @Component
 struct Index {
@@ -31,8 +43,14 @@ struct Index {
   private readonly host: NativeSharedCoreHost = getActiveAlgorithmHost(this.services);
   private readonly tabsController: TabsController = new TabsController();
 
+  @StorageProp('systemIsDark') @Watch('onSystemColorModeChanged') systemIsDark: boolean = false;
+
   @State activeTabIndex: number = 0;
   @State isDark: boolean = false;
+  @State themeMode: string = 'system';
+  @State windowWidthVp: number = 360;
+  @State breakpoint: string = 'compact';
+
   @State quickDrawerOpen: boolean = false;
   @State quickFilterText: string = '';
   @State quickScratchpad: string = '';
@@ -67,29 +85,39 @@ struct Index {
     this.capBigInt = initial.bigInt;
     this.capNativeBridge = initial.nativeBridge;
 
+    const savedTheme: string = this.services.storage.getThemeMode();
+    this.themeMode = savedTheme;
+    this.isDark = savedTheme === 'dark' ? true : (savedTheme === 'light' ? false : this.systemIsDark);
+
     this.favorites = this.services.storage.getFavorites();
     this.recentOps = this.services.storage.getRecentOpIds();
     this.loadOperationIntoWorkbench('base64', 'encode', 'foobar', '{}', false);
   }
 
-  private bgRoot(): string {
-    return this.isDark ? '#0D1117' : '#F6F7FB';
+  private onSystemColorModeChanged(): void {
+    if (this.themeMode === 'system') {
+      this.isDark = this.systemIsDark;
+    }
   }
 
-  private bgHeader(): string {
-    return this.isDark ? '#161B22' : '#FFFFFF';
+  private bgRoot(): ResourceColor {
+    return this.themeMode === 'system' ? $r('app.color.surface_root') : (this.isDark ? '#0D1117' : '#F6F7FB');
   }
 
-  private mainText(): string {
-    return this.isDark ? '#ECEDEE' : '#0F172A';
+  private bgHeader(): ResourceColor {
+    return this.themeMode === 'system' ? $r('app.color.surface_panel') : (this.isDark ? '#161B22' : '#FFFFFF');
   }
 
-  private mutedText(): string {
-    return this.isDark ? '#94A3B8' : '#475569';
+  private mainText(): ResourceColor {
+    return this.themeMode === 'system' ? $r('app.color.text_primary') : (this.isDark ? '#ECEDEE' : '#0F172A');
   }
 
-  private borderHex(): string {
-    return this.isDark ? '#30363D' : '#E2E8F0';
+  private mutedText(): ResourceColor {
+    return this.themeMode === 'system' ? $r('app.color.text_muted') : (this.isDark ? '#94A3B8' : '#475569');
+  }
+
+  private borderHex(): ResourceColor {
+    return this.themeMode === 'system' ? $r('app.color.border_default') : (this.isDark ? '#30363D' : '#E2E8F0');
   }
 
   private loadOperationIntoWorkbench(
@@ -160,9 +188,16 @@ struct Index {
     const all = this.host.listDescriptors(true);
     const q = this.quickFilterText.trim().toLowerCase();
     const out: AlgorithmDescriptor[] = [];
-    for (let i = 0; i < all.length; i++) {
-      if (q.length === 0 || all[i].opId.toLowerCase().includes(q) || all[i].category.toLowerCase().includes(q)) {
-        out.push(all[i]);
+    for (let i = 0; i < all.length && out.length < 30; i++) {
+      const d = all[i];
+      if (
+        q.length === 0 ||
+        d.opId.toLowerCase().includes(q) ||
+        d.nameZh.toLowerCase().includes(q) ||
+        d.nameEn.toLowerCase().includes(q) ||
+        d.category.toLowerCase().includes(q)
+      ) {
+        out.push(d);
       }
     }
     return out;
@@ -193,8 +228,9 @@ struct Index {
               .fontColor(this.mainText())
             Text(
               `Core v${this.host.getProvenance().appVersion} · ` +
-              `${this.host.getProvenance().totalRegistryOps} upstream ops · ` +
-              `${this.host.getProvenance().syncedCoreFiles.length} synced modules`
+              `${this.host.getSyncedOpCount()} native ops · ` +
+              `${this.host.getProvenance().syncedCoreFiles.length} synced modules · ` +
+              `${this.breakpoint}`
             )
               .fontSize(11)
               .fontColor(this.mutedText())
@@ -219,6 +255,8 @@ struct Index {
               .selectedColor('#2563EB')
               .onChange((isOn: boolean) => {
                 this.isDark = isOn;
+                this.themeMode = isOn ? 'dark' : 'light';
+                this.services.storage.saveThemeMode(this.themeMode);
               })
           }
         }
@@ -227,7 +265,7 @@ struct Index {
         // Optional Ephemeral Quick Jump & Scratchpad Drawer
         if (this.quickDrawerOpen) {
           Column({ space: 6 }) {
-            TextInput({ placeholder: 'Quick jump opId...', text: this.quickFilterText })
+            TextInput({ placeholder: 'Quick jump opId, Chinese/English name, or category...', text: this.quickFilterText })
               .width('100%')
               .height(34)
               .fontSize(12)
@@ -242,10 +280,11 @@ struct Index {
               ForEach(this.getQuickJumpMatches(), (desc: AlgorithmDescriptor) => {
                 ListItem() {
                   Row({ space: 8 }) {
-                    Text(desc.opId)
+                    Text(desc.nameZh.length > 0 && desc.nameZh !== desc.opId ? `${desc.nameZh} (${desc.opId})` : desc.opId)
                       .fontSize(12)
                       .fontWeight(FontWeight.Medium)
                       .fontColor(this.mainText())
+                      .maxLines(1)
                       .layoutWeight(1)
                     Button('Jump')
                       .fontSize(10)
@@ -274,7 +313,7 @@ struct Index {
               }, (desc: AlgorithmDescriptor) => desc.opId)
             }
             .width('100%')
-            .height(92)
+            .height(104)
 
             TextArea({ placeholder: 'Ephemeral scratchpad (never persisted to disk)...', text: this.quickScratchpad })
               .width('100%')
@@ -296,13 +335,18 @@ struct Index {
       .backgroundColor(this.bgHeader())
       .border({ width: { bottom: 1 }, color: this.borderHex() })
 
-      // 2. Native ArkUI 4-Tab Multi-Screen Workbench
-      Tabs({ barPosition: BarPosition.End, index: this.activeTabIndex, controller: this.tabsController }) {
+      // 2. Native ArkUI 4-Tab Responsive Workbench (Bottom Bar on Compact/Medium, Side Rail on Expanded)
+      Tabs({
+        barPosition: this.breakpoint === 'expanded' ? BarPosition.Start : BarPosition.End,
+        index: this.activeTabIndex,
+        controller: this.tabsController,
+      }) {
         TabContent() {
           HomeTab({
             host: this.host,
             services: this.services,
             isDark: this.isDark,
+            breakpoint: this.breakpoint,
             favorites: this.favorites,
             recentOps: this.recentOps,
             onOpenOp: (opId: string, dir: DirectionKind, inputText: string, paramsJson: string) => {
@@ -320,6 +364,7 @@ struct Index {
             host: this.host,
             services: this.services,
             isDark: this.isDark,
+            breakpoint: this.breakpoint,
             selectedOpId: this.selectedOpId,
             externalDirection: this.workbenchDirection,
             externalInput: this.workbenchInput,
@@ -344,6 +389,7 @@ struct Index {
             host: this.host,
             services: this.services,
             isDark: this.isDark,
+            breakpoint: this.breakpoint,
           })
         }
         .tabBar(this.buildTabLabel(2, 'Recipe'))
@@ -353,6 +399,8 @@ struct Index {
             host: this.host,
             services: this.services,
             isDark: this.isDark,
+            breakpoint: this.breakpoint,
+            windowWidthVp: this.windowWidthVp,
             capWasm: this.capWasm,
             capWorker: this.capWorker,
             capCanvas: this.capCanvas,
@@ -367,6 +415,9 @@ struct Index {
         }
         .tabBar(this.buildTabLabel(3, 'Platform'))
       }
+      .vertical(this.breakpoint === 'expanded')
+      .barWidth(this.breakpoint === 'expanded' ? 96 : '100%')
+      .barHeight(this.breakpoint === 'expanded' ? '100%' : 52)
       .layoutWeight(1)
       .width('100%')
       .barBackgroundColor(this.bgHeader())
@@ -377,5 +428,12 @@ struct Index {
     .width('100%')
     .height('100%')
     .backgroundColor(this.bgRoot())
+    .onAreaChange((_oldArea: Area, newArea: Area) => {
+      const w: number = Number(newArea.width);
+      if (!Number.isNaN(w) && w > 0) {
+        this.windowWidthVp = w;
+        this.breakpoint = computeBreakpoint(w);
+      }
+    })
   }
 }

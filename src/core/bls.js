@@ -14,6 +14,7 @@
 import { register } from "./registry.js";
 import { randomBytes as randBytes } from "./randSource.js";
 import { bls12_381 } from "./lib/noble/bls12-381.js";
+import { namedTextFields, namedOperand } from "./namedTextFields.js";
 
 const BLS = bls12_381.longSignatures; // basic：pk ∈ G1 / σ ∈ G2，默认 DST 即官方 ciphersuite
 const G1Point = bls12_381.G1.Point;
@@ -168,19 +169,31 @@ register({
   actionKind: "signature",
   actionVerbs: {"run":"verify"},
   tags: ["domain:cryptography","purpose:integrity"], family: "bls", familyLabel: "aggverify", cat: "asym", name: "BLS 聚合验签",
-  desc: "BLS 聚合验签（basic 方案）：n 组 (pk, 消息, 签名) 聚合后一次配对检查；消息须两两互异（draft §3.1.1，防 rogue-key），逐组 KeyValidate。主输入每行一组：pk_hex 空格 签名_hex；消息放参数框逐行对应",
+  desc: "BLS 聚合验签（basic 方案）：n 组 (pk, 消息, 签名) 聚合后一次配对检查；消息须两两互异（draft §3.1.1，防 rogue-key），逐组 KeyValidate。分别填写「公钥与签名列表」（每行 pk_hex 空格 签名_hex）与「消息列表」（每行一条一一对应）",
+  fieldsMode: "slots",
+  fields: [
+    namedOperand("signatures", "公钥与签名列表（每行 pk_hex 空格 签名_hex）", { placeholder: "pk1_hex sig1_hex\npk2_hex sig2_hex", rows: 4 }),
+    namedOperand("msgs", "消息列表（每行一条，与签名行对应）", { mirrorParam: "msgs", placeholder: "消息1\n消息2\n…", rows: 4 }),
+  ],
+  inputToFields: (text, params = {}) => ({
+    signatures: String(text ?? ""),
+    msgs: params && params.msgs != null ? String(params.msgs) : "",
+  }),
   params: [
-    { key: "msgs", label: "消息列表（每行一条，与主输入行对应）", type: "textarea", default: "", placeholder: "消息1\n消息2\n…" },
+    { key: "msgs", uiHidden: true, label: "消息列表（每行一条，与主输入行对应）", type: "textarea", default: "", placeholder: "消息1\n消息2\n…" },
   ],
   run(t, p = {}) {
-    const lines = String(t || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-    const msgs = String(p.msgs || "").split(/\r?\n/).filter((s) => s !== "");
-    if (!lines.length) throw new Error("主输入每行填：pk_hex 签名_hex");
-    if (msgs.length !== lines.length) throw new Error(`消息行数（${msgs.length}）须与主输入组数（${lines.length}）一致`);
+    const operands = namedTextFields(t, p, ["signatures", "msgs"]);
+    const sigText = operands ? operands.signatures : t;
+    const msgText = operands ? operands.msgs : p.msgs;
+    const lines = String(sigText || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    const msgs = String(msgText || "").split(/\r?\n/).filter((s) => s !== "");
+    if (!lines.length) throw new Error("公钥与签名列表每行填：pk_hex 签名_hex");
+    if (msgs.length !== lines.length) throw new Error(`消息行数（${msgs.length}）须与签名组数（${lines.length}）一致`);
     const pks = [], sigs = [];
     for (const line of lines) {
       const m = line.split(/\s+/);
-      if (m.length !== 2) throw new Error("主输入每行格式：pk_hex 空格 签名_hex");
+      if (m.length !== 2) throw new Error("公钥与签名列表每行格式：pk_hex 空格 签名_hex");
       pks.push(m[0]); sigs.push(m[1]);
     }
     const ok = blsAggVerifyBytes(pks, msgs.map((m) => new TextEncoder().encode(m)), sigs);

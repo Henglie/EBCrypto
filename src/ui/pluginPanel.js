@@ -252,9 +252,9 @@ function teardown() {
 
 const OFFICIAL_FALLBACK = [{
   id: "dcode-extras-2026-10",
-  name: "dCode 扩展包 Beta · 2026-11 · 409 op",
-  version: "2026.11.0-beta.1",
-  description: "dCode.fr 风格纯 JS 算法扩展包 Beta：988 个工具逐条入账，409 op；2026-11 批次取消参数边输边算，数学/数论移除人为小上限，阶乘改分治大数并按内存预算展开。覆盖缺口见 COVERAGE.md。",
+  name: "dCode 扩展包 Beta · 2026-12 · 493 op",
+  version: "2026.12.0-beta.1",
+  description: "dCode.fr 风格纯 JS 算法扩展包 Beta：988 个工具逐条入账，当前 493 op（含 2026-12 新增 84 项图形/Unicode 字母表与原图符号键盘双向编解码），所有生成/求解均有界。覆盖缺口见 COVERAGE.md。",
   url: "./addons/dcode-extras-2026-10/index.js",
   official: true,
 }];

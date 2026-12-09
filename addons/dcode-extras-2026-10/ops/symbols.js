@@ -68,21 +68,40 @@ export const hexagramOps = {
   desc: "卦序 1-64 ↔ 卦符（Unicode U+4DC0-4DFF 按文王卦序连续排列：1=䷀ 乾 … 64=䷿ 未济）。附 Unicode 官方名（英文）与卦名",
   params: [],
   encode(text) {
-    const n = big(text);
-    if (n === null || n < 1n || n > 64n) throw new Error("卦序需为 1-64（文王卦序）");
-    const cp = 0x4dc0 + Number(n) - 1;
-    return `${CP(cp)} 第${n}卦 ${GUA64_ZH[Number(n) - 1]}（Unicode HEXAGRAM U+${cp.toString(16).toUpperCase()}）`;
+    const raw = String(text ?? "").trim();
+    if (!raw) throw new Error("卦序需为 1-64（文王卦序）");
+    const toks = raw.split(/[\s,;，、]+/).filter(Boolean);
+    if (toks.length === 1) {
+      const n = big(toks[0]);
+      if (n === null || n < 1n || n > 64n) throw new Error("卦序需为 1-64（文王卦序）");
+      const cp = 0x4dc0 + Number(n) - 1;
+      return `${CP(cp)} 第${n}卦 ${GUA64_ZH[Number(n) - 1]}（Unicode HEXAGRAM U+${cp.toString(16).toUpperCase()}）`;
+    }
+    const glyphs = [];
+    for (const tok of toks) {
+      const n = big(tok);
+      if (n === null || n < 1n || n > 64n) throw new Error(`卦序「${tok}」需为 1-64（文王卦序）`);
+      glyphs.push(CP(0x4dc0 + Number(n) - 1));
+    }
+    return glyphs.join("");
   },
   decode(text) {
-    const s = String(text).trim();
-    if (/^\d+$/.test(s)) {
-      const n = Number(s);
-      if (n < 1 || n > 64) throw new Error("卦序需为 1-64");
-      return s;
+    const s = String(text ?? "").trim();
+    if (!s) throw new Error("输入需为 1-64 的卦序数字，或 U+4DC0-4DFF 卦符");
+    const hexNums = [];
+    for (const ch of s) {
+      const cp = ch.codePointAt(0);
+      if (cp >= 0x4dc0 && cp <= 0x4dff) hexNums.push(String(cp - 0x4dc0 + 1));
     }
-    for (let i = 0; i < s.length; i++) {
-      const cp = s.codePointAt(i);
-      if (cp >= 0x4dc0 && cp <= 0x4dff) return String(cp - 0x4dc0 + 1);
+    if (hexNums.length > 0) return hexNums.join(" ");
+    const toks = s.split(/[\s,;，、]+/).filter(Boolean);
+    if (toks.length > 0 && toks.every((t) => /^\d+$/.test(t))) {
+      const nums = toks.map((t) => {
+        const n = Number(t);
+        if (n < 1 || n > 64) throw new Error("卦序需为 1-64");
+        return String(n);
+      });
+      return nums.join(" ");
     }
     throw new Error("输入需为 1-64 的卦序数字，或 U+4DC0-4DFF 卦符");
   },

@@ -1,11 +1,12 @@
 // English edu shard: classic last 7 (adfgx/foursquare/graycode/trithemius/yuanYin/columnReplace/rowsReplace). Pure data, no import, no side effects.
 export default {
   adfgx: {
-    what: "ADFGX: a WWI German field cipher. It first turns each letter into two A/D/F/G/X letters via a 5×5 square, then scrambles them with a keyword columnar transposition. It's the no-digits version of ADFGVX.",
+    what: "**ADFGX cipher**: a WWI German Imperial Army field cipher invented by **Fritz Nebel** in March 1918, combining `5×5` Polybius fractionation over `A/D/F/G/X` with keyed columnar transposition (precursor to `ADFGVX`).",
     principle:
-      "Step 1 'fractionation': 25 letters (J merged into I) fill a 5×5 square, with rows and columns labeled A/D/F/G/X. Each letter → two label letters, doubling the plaintext length.\n\n" +
-      "Step 2 'columnar transposition': read these digraphs by column in the alphabetical order of the transposition key, thoroughly scrambling positions. A/D/F/G/X were chosen because their Morse codes differ a lot, making telegraph transmission less error-prone.",
-    usage: "Enter the 25-letter square (default standard table, J→I) and the columnar transposition key, paste ciphertext (all ADFGX letters) to decode; encode direction reverses.",
+      "1. **Fractionation**: 25 letters (`J` merged into `I`) fill a `5×5` keyed square with row/column labels `A, D, F, G, X`, expanding each plaintext letter into two label letters.\n" +
+      "2. **Columnar transposition**: the intermediate sequence is transposed by column according to a transposition keyword.\n\n" +
+      "The five letters `A/D/F/G/X` were specifically chosen for having maximally distinct Morse codes to reduce battlefield telegraph errors; in June 1918 Germany expanded it to the 6×6 `ADFGVX` cipher.",
+    usage: "Enter the 25-letter square (default standard table, `J→I`) and columnar transposition key (e.g., `BATTLE`). Bidirectional `encode`/`decode`.",
     examples: [
       { in: "HELLO", param: "square=default, key=BATTLE", out: "FFDAFGXFAA", desc: "First convert to ADFGX pairs, then columnar transposition" },
     ],
@@ -18,11 +19,11 @@ export default {
   },
 
   foursquare: {
-    what: "Four-square cipher: encrypts letters in pairs using two 25-letter key squares plus two standard squares. Harder than Playfair because it uses two independent key tables.",
+    what: "**Four-square cipher**: a digraph substitution cipher invented by French cryptographer **Félix-Marie Delastelle** (*Traité Élémentaire de Cryptographie*, 1902), using two independent `5×5` keyed squares to strengthen Playfair.",
     principle:
-      "Draw four 5×5 squares in a 2×2 layout: top-left and bottom-right are the standard alphabet, top-right and bottom-left are two key squares.\n\n" +
-      "The plaintext is split into pairs; the first letter is located in the top-left, the second in the bottom-right, and their 'row-column crossing' letters in the two key squares become the ciphertext. Decryption reverses the lookup.",
-    usage: "Enter two 25-letter key squares (each without J), paste ciphertext to decode; encode direction reverses. Odd-length plaintext is padded with X.",
+      "Arrange four `5×5` squares in a 2×2 grid: top-left $P_1$ and bottom-right $P_2$ hold the standard 25-letter alphabet (no `J`), while top-right $K_1$ and bottom-left $K_2$ hold two independent keyed squares.\n\n" +
+      "For each plaintext pair $(a, b)$, locate $a$ at $(r_1, c_1)$ in $P_1$ and $b$ at $(r_2, c_2)$ in $P_2$, then output the opposite corners $K_1[r_1, c_2]$ and $K_2[r_2, c_1]$. Two separate key squares make frequency analysis significantly harder than Playfair.",
+    usage: "Enter two 25-letter key squares (each omitting `J`). Bidirectional `encode`/`decode`; odd-length plaintext is padded with `X`.",
     examples: [
       { in: "HELLO", param: "two default key squares", out: "UNWXRK", desc: "Cross-lookup in pairs, padded with X at the end" },
     ],

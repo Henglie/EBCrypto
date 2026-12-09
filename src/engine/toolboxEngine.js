@@ -13,6 +13,7 @@ import {
   OPS,
   opsByCat,
   getOp,
+  register,
   defaultParams,
   familyGroup,
   FAMILY_NAMES,
@@ -20,6 +21,7 @@ import {
   canonicalOpId,
 } from "../core/registry.js";
 import { ensureOp, ensureCat, ensureAll, preloadIdle, lazyStats } from "../core/lazyCore.js";
+import { getRelatedOps } from "../core/relatedOps.js";
 import {
   operationMetadata,
   operationTags,
@@ -59,7 +61,12 @@ import {
   migrateDraftRecord,
   filterParams,
   isSensitiveParamKey,
+  isSensitiveFieldArea,
+  opIdFromDraftId,
+  policyVersion,
   SECRET_INPUT_OPS,
+  SENSITIVE_PARAM_LIST,
+  SENSITIVE_FIELD_LIST,
 } from "../core/secretPolicy.js";
 import {
   productFileEntries,
@@ -91,6 +98,7 @@ import {
   isServerReady,
 } from "../core/randSource.js";
 import { pinyinKeys } from "../core/pinyinSearch.js";
+import { PINYIN_CHARS, PINYIN_READ } from "../core/pinyinTable.js";
 import { synonymsOf, expandAliases, SYNONYM_GROUPS as CORE_SYNONYM_GROUPS } from "../core/searchSynonyms.js";
 import {
   PARAMETER_FILE_LIMIT,
@@ -163,7 +171,7 @@ import {
   licensePublicKeyFingerprint,
 } from "../core/license.js";
 import { resolveLicenseBranding } from "../core/licenseBranding.js";
-import { displayAppName } from "../core/branding.js";
+import { displayAppName, LOCAL_QUOTE, showLocalQuote } from "../core/branding.js";
 import { FOUNDER_CONTRIBUTOR, OTHER_CONTRIBUTORS } from "../core/contributors.js";
 import { bridgeHealth } from "../core/localBridge.js";
 import { getCustomImpl, listEnabledOpIds } from "../core/customImplStore.js";
@@ -277,6 +285,17 @@ export async function initEngine() {
   }
   if (!_initialized) {
     _initialized = true;
+    // Register virtual symmetric brute-force op (matches src/main.js)
+    if (!getOp("cryptoTryAll")) {
+      register({
+        id: "cryptoTryAll",
+        cat: "crypto",
+        name: "密钥+密文一键尝试",
+        desc: "给定密文+密钥(+IV)，自动尝试所有 AES/SM4/DES/3DES/RC4/XOR/Fernet/Rabbit 适用模式与编码组合（尝试所有对称解密），用目标特征或可打印率+熵打分",
+        params: [],
+        run: async () => "",
+      });
+    }
     try {
       await initLocale();
     } catch { /* Node or restricted storage */ }
@@ -348,7 +367,7 @@ export function getOpViewSpec(opOrId, params = {}) {
       : (p.placeholder ? tParam(p.placeholder) : "");
     let filePolicy = null;
     try {
-      filePolicy = parameterFilePolicy(op, p);
+      filePolicy = parameterFilePolicy(p);
     } catch { filePolicy = null; }
     return {
       ...p,
@@ -420,6 +439,8 @@ export function getOpViewSpec(opOrId, params = {}) {
     fieldsMode: op.fieldsMode || null,
     fieldsJoin: op.fieldsJoin || null,
     inputEditor: op.inputEditor || null,
+    sourceFile: op.sourceFile || null,
+    aliasOf: op.__aliasOf || null,
   };
 }
 
@@ -436,25 +457,59 @@ function escapeRx(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function hasWordMatch(hay, term) {
-  if (!hay || !term) return false;
-  if (/^[a-z0-9_-]+$/i.test(term)) {
-    return new RegExp(`(?:^|[^a-z0-9])${escapeRx(term)}(?:$|[^a-z0-9])`, "i").test(hay);
+const ASCII_WORD_RE = /^[a-z0-9_-]+$/i;
+const ASCII_ALNUM_RE = /^[a-z0-9]+$/;
+const NON_ASCII_RE = /[^\x00-\x7f]/;
+const WS_RE = /\s/;
+const NON_NL_WS_RE = /[^\S\n]/;
+const NON_NL_WS_G_RE = /[^\S\n]+/g;
+const HAS_HAN_RE = /[\u4e00-\u9fa0]/;
+const EMPTY_ARR = Object.freeze([]);
+
+function stripWs(s) {
+  return WS_RE.test(s) ? s.replace(/\s+/g, "") : s;
+}
+
+function compileWordMatcher(term) {
+  if (!term) return null;
+  if (ASCII_WORD_RE.test(term)) {
+    const lower = term.toLowerCase();
+    const re = new RegExp(`(?:^|[^a-z0-9])${escapeRx(term)}(?:$|[^a-z0-9])`, "i");
+    return (hay) => (hay && hay.indexOf(lower) !== -1 ? re.test(hay) : false);
   }
-  return hay.includes(term);
+  return (hay) => (hay ? hay.indexOf(term) !== -1 : false);
 }
 
 function normTagTerm(value) {
   const s = safeStr(value);
+  if (!s) return "";
+  if (!NON_ASCII_RE.test(s)) return s.toLowerCase();
   try { return s.normalize("NFKC").toLowerCase(); } catch { return s.toLowerCase(); }
 }
 
-/** Localized tag items (id, label, search terms) matching Normal UI operationTags.js, zero DOM. */
-export function operationTagItems(op, params = {}) {
-  const actionKind = operationMetadata(op, params).actionKind;
-  return operationTags(op, params).map((id) => {
-    const split = id.indexOf(":");
-    const axis = id.slice(0, split);
+// Per-locale/catalog cache of localized tag item definitions (~120 distinct tags across 1,600 ops).
+let _tagDefLocale = null;
+let _tagDefCatSig = null;
+let _tagDefOpsLen = -1;
+let _tagDefMap = null;
+let _catRawNameMap = null;
+
+function resolveTagDef(id, actionKind, locale, catSig, opsLen) {
+  if (_tagDefLocale !== locale || _tagDefCatSig !== catSig || _tagDefOpsLen !== opsLen || !_tagDefMap) {
+    _tagDefLocale = locale;
+    _tagDefCatSig = catSig;
+    _tagDefOpsLen = opsLen;
+    _tagDefMap = new Map();
+    _catRawNameMap = new Map();
+    for (let i = 0; i < CATEGORIES.length; i++) {
+      _catRawNameMap.set(CATEGORIES[i].id, CATEGORIES[i].name);
+    }
+  }
+  const split = id.indexOf(":");
+  const axis = id.slice(0, split);
+  const cacheKey = axis === "verb" ? id + "\0" + (actionKind || "") : id;
+  let item = _tagDefMap.get(cacheKey);
+  if (!item) {
     const value = id.slice(split + 1);
     const key = axis === "category" ? "cat." + value
       : axis === "family" ? "fam.name." + value
@@ -463,10 +518,39 @@ export function operationTagItems(op, params = {}) {
     const translated = t(key);
     const label = translated !== key ? translated
       : axis === "family" ? FAMILY_NAMES[value] || value
-      : axis === "category" ? CATEGORIES.find((cat) => cat.id === value)?.name || value
+      : axis === "category" ? _catRawNameMap.get(value) || value
       : value;
-    return { id, label, terms: [id, value, label].map(normTagTerm) };
-  });
+    item = { id, label, terms: [normTagTerm(id), normTagTerm(value), normTagTerm(label)] };
+    _tagDefMap.set(cacheKey, item);
+  }
+  return item;
+}
+
+function getTagItemsShared(op, locale, catSig, opsLen) {
+  const meta = operationMetadata(op);
+  const actionKind = meta.actionKind;
+  const cls = meta.classificationTags;
+  const items = new Array(cls.length);
+  for (let i = 0; i < cls.length; i++) {
+    items[i] = resolveTagDef(cls[i], actionKind, locale, catSig, opsLen);
+  }
+  return items;
+}
+
+/** Localized tag items (id, label, search terms) matching Normal UI operationTags.js, zero DOM. */
+export function operationTagItems(op, params = {}) {
+  const meta = operationMetadata(op, params);
+  const actionKind = meta.actionKind;
+  const locale = getLocale();
+  const catSig = categorySignature();
+  const opsLen = OPS.length;
+  const cls = meta.classificationTags;
+  const out = new Array(cls.length);
+  for (let i = 0; i < cls.length; i++) {
+    const item = resolveTagDef(cls[i], actionKind, locale, catSig, opsLen);
+    out[i] = { id: item.id, label: item.label, terms: item.terms.slice() };
+  }
+  return out;
 }
 
 function splitTagQueryTokens(query) {
@@ -484,13 +568,326 @@ function matchesTagItems(items, tags) {
   ));
 }
 
+// Precomputed metadata for the 35 core synonym groups so alias expansion runs lazily per-group
+// only when a query references words in that group (zero per-op array/Set copying).
+const SYN_GROUPS_META = CORE_SYNONYM_GROUPS.map((g) => {
+  const wordsSet = new Set();
+  const wordsCompactSet = new Set();
+  const wordsL = [];
+  const wordsCompact = [];
+  for (let i = 0; i < g.words.length; i++) {
+    const w = safeStr(g.words[i]).toLowerCase();
+    if (!wordsSet.has(w)) {
+      wordsSet.add(w);
+      wordsL.push(w);
+    }
+    const wc = stripWs(w);
+    if (!wordsCompactSet.has(wc)) {
+      wordsCompactSet.add(wc);
+      wordsCompact.push(wc);
+    }
+  }
+  const wordAnchors = [];
+  const specialAnchors = [];
+  const plainAnchors = [];
+  const seenAnchors = new Set();
+  for (let i = 0; i < g.anchors.length; i++) {
+    const a = safeStr(g.anchors[i]).toLowerCase();
+    if (!a || seenAnchors.has(a)) continue;
+    seenAnchors.add(a);
+    if (/^[a-z0-9]+$/.test(a)) {
+      wordAnchors.push({ text: a, re: new RegExp(`(?:^|[^a-z0-9])${a}(?:$|[^a-z0-9])`) });
+    } else if (/^[a-z0-9_-]+$/.test(a)) {
+      specialAnchors.push({ text: a, re: new RegExp(`(?:^|[^a-z0-9])${escapeRx(a)}(?:$|[^a-z0-9])`) });
+    } else {
+      plainAnchors.push(a);
+    }
+  }
+  return {
+    wordsL,
+    wordsCompact,
+    wordsSet,
+    wordsCompactSet,
+    wordsJoined: wordsL.join("\n"),
+    wordsCompactJoined: wordsCompact.join("\n"),
+    wordAnchors,
+    specialAnchors,
+    plainAnchors,
+  };
+});
+
+function anchorMatchesGroup(hay, meta) {
+  const plain = meta.plainAnchors;
+  for (let i = 0; i < plain.length; i++) {
+    if (hay.indexOf(plain[i]) !== -1) return true;
+  }
+  const word = meta.wordAnchors;
+  for (let i = 0; i < word.length; i++) {
+    const w = word[i];
+    if (hay.indexOf(w.text) !== -1 && w.re.test(hay)) return true;
+  }
+  const spec = meta.specialAnchors;
+  for (let i = 0; i < spec.length; i++) {
+    const s = spec[i];
+    if (hay.indexOf(s.text) !== -1 && s.re.test(hay)) return true;
+  }
+  return false;
+}
+
+// Sound over-approximation of an op's tagsJoined using descriptor checks only (zero getters).
+// Returns null if any non-plain descriptor or accessor is present, falling back to ensureTagInfo().
+function buildFastTagHay(op) {
+  if (!op || typeof op !== "object") return null;
+  const proto = Object.getPrototypeOf(op);
+  if (proto !== Object.prototype && proto !== null) return null;
+  let s = "";
+  const dCat = Object.getOwnPropertyDescriptor(op, "cat");
+  if (dCat) {
+    if (!("value" in dCat) || !dCat.enumerable) return null;
+    if (dCat.value) s = "category:" + String(dCat.value).toLowerCase();
+  } else if ("cat" in op) return null;
+  const dFam = Object.getOwnPropertyDescriptor(op, "family");
+  if (dFam) {
+    if (!("value" in dFam) || !dFam.enumerable) return null;
+    if (dFam.value) s += (s ? "\nfamily:" : "family:") + String(dFam.value).toLowerCase();
+  } else if ("family" in op) return null;
+  const dKind = Object.getOwnPropertyDescriptor(op, "actionKind");
+  if (dKind) {
+    if (!("value" in dKind) || !dKind.enumerable || typeof dKind.value !== "string") return null;
+    s += (s ? "\naction:" : "action:") + dKind.value.toLowerCase();
+  } else if ("actionKind" in op) return null;
+  const dVerbs = Object.getOwnPropertyDescriptor(op, "actionVerbs");
+  if (dVerbs) {
+    if (!("value" in dVerbs) || !dVerbs.enumerable || !dVerbs.value || typeof dVerbs.value !== "object") return null;
+    const vo = dVerbs.value;
+    const vProto = Object.getPrototypeOf(vo);
+    if (vProto !== Object.prototype && vProto !== null) return null;
+    for (const vk in vo) {
+      if (!Object.prototype.hasOwnProperty.call(vo, vk)) continue;
+      const vd = Object.getOwnPropertyDescriptor(vo, vk);
+      if (!vd || !("value" in vd) || !vd.enumerable || typeof vd.value !== "string") return null;
+      s += (s ? "\nverb:" : "verb:") + vd.value.toLowerCase();
+    }
+  } else if ("actionVerbs" in op) return null;
+  const dModes = Object.getOwnPropertyDescriptor(op, "actionModes");
+  if (dModes) {
+    if (!("value" in dModes) || !dModes.enumerable || !Array.isArray(dModes.value) || Object.getPrototypeOf(dModes.value) !== Array.prototype) return null;
+    const modes = dModes.value;
+    if (!Object.isFrozen(modes) && Reflect.ownKeys(modes).length !== modes.length + 1) return null;
+    for (let i = 0; i < modes.length; i++) {
+      const md = Object.getOwnPropertyDescriptor(modes, i);
+      if (!md || !("value" in md) || !md.enumerable || !md.value || typeof md.value !== "object" || Array.isArray(md.value)) return null;
+      const m = md.value;
+      const mProto = Object.getPrototypeOf(m);
+      if (mProto !== Object.prototype && mProto !== null) return null;
+      const mKind = Object.getOwnPropertyDescriptor(m, "actionKind");
+      if (mKind) {
+        if (!("value" in mKind) || !mKind.enumerable || typeof mKind.value !== "string") return null;
+        s += (s ? "\naction:" : "action:") + mKind.value.toLowerCase();
+      } else if ("actionKind" in m) return null;
+      const mVerbs = Object.getOwnPropertyDescriptor(m, "verbs");
+      if (mVerbs) {
+        if (!("value" in mVerbs) || !mVerbs.enumerable || !mVerbs.value || typeof mVerbs.value !== "object") return null;
+        const vo = mVerbs.value;
+        const vProto = Object.getPrototypeOf(vo);
+        if (vProto !== Object.prototype && vProto !== null) return null;
+        for (const vk in vo) {
+          if (!Object.prototype.hasOwnProperty.call(vo, vk)) continue;
+          const vd = Object.getOwnPropertyDescriptor(vo, vk);
+          if (!vd || !("value" in vd) || !vd.enumerable || typeof vd.value !== "string") return null;
+          s += (s ? "\nverb:" : "verb:") + vd.value.toLowerCase();
+        }
+      } else if ("verbs" in m) return null;
+    }
+  } else if ("actionModes" in op) return null;
+  const dTags = Object.getOwnPropertyDescriptor(op, "tags");
+  if (dTags) {
+    if (!("value" in dTags) || !dTags.enumerable || !Array.isArray(dTags.value) || Object.getPrototypeOf(dTags.value) !== Array.prototype) return null;
+    const arr = dTags.value;
+    for (let i = 0; i < arr.length; i++) {
+      const v = arr[i];
+      if (typeof v !== "string") return null;
+      s += (s ? "\n" : "") + v.toLowerCase();
+    }
+  } else if ("tags" in op) return null;
+  const dCrypto = Object.getOwnPropertyDescriptor(op, "cryptoTags");
+  if (dCrypto) {
+    if (!("value" in dCrypto) || !dCrypto.enumerable || !Array.isArray(dCrypto.value) || Object.getPrototypeOf(dCrypto.value) !== Array.prototype) return null;
+    const arr = dCrypto.value;
+    for (let i = 0; i < arr.length; i++) {
+      const v = arr[i];
+      if (typeof v !== "string") return null;
+      s += (s ? "\n" : "") + v.toLowerCase();
+    }
+  } else if ("cryptoTags" in op) return null;
+  return s;
+}
+
+// Zero-allocation Shift-And bit-parallel NFA over PINYIN_READ for sound pre-filtering of pure [a-z0-9] terms.
+// Exact pinyinKeys() is invoked lazily only on the tiny subset of ops that pass the NFA.
+const PY_HAN_MIN = 0x4e00;
+const PY_HAN_MAX = 0x9fa0;
+let _pyTable = null;
+let _pyFullMask = null;
+let _pyInitMask = null;
+
+function ensurePyTable() {
+  if (_pyTable) return;
+  const size = PY_HAN_MAX - PY_HAN_MIN + 1;
+  const tbl = new Array(size);
+  const fMask = new Uint32Array(size);
+  const iMask = new Uint32Array(size);
+  const reads = PINYIN_READ.split(" ");
+  for (let i = 0; i < PINYIN_CHARS.length; i++) {
+    const r = reads[i];
+    if (!r) continue;
+    const idx = PINYIN_CHARS.charCodeAt(i) - PY_HAN_MIN;
+    if (r.indexOf(",") === -1) {
+      tbl[idx] = r;
+      let fm = 0;
+      for (let j = 0; j < r.length; j++) {
+        const b = r.charCodeAt(j) - 97;
+        if (b >= 0 && b < 26) fm |= (1 << b);
+      }
+      fMask[idx] = fm;
+      const ib = r.charCodeAt(0) - 97;
+      if (ib >= 0 && ib < 26) iMask[idx] = 1 << ib;
+    } else {
+      const parts = r.split(",");
+      tbl[idx] = parts;
+      let fm = 0;
+      let im = 0;
+      for (let p = 0; p < parts.length; p++) {
+        const s = parts[p];
+        const ib = s.charCodeAt(0) - 97;
+        if (ib >= 0 && ib < 26) im |= (1 << ib);
+        for (let j = 0; j < s.length; j++) {
+          const b = s.charCodeAt(j) - 97;
+          if (b >= 0 && b < 26) fm |= (1 << b);
+        }
+      }
+      fMask[idx] = fm;
+      iMask[idx] = im;
+    }
+  }
+  _pyTable = tbl;
+  _pyFullMask = fMask;
+  _pyInitMask = iMask;
+}
+
+function hasTableHanInSeg(text, start, tbl) {
+  for (let k = start; k < text.length; k++) {
+    const cc = text.charCodeAt(k);
+    if (cc === 10) return false;
+    if (cc >= PY_HAN_MIN && cc <= PY_HAN_MAX && tbl[cc - PY_HAN_MIN]) return true;
+  }
+  return false;
+}
+
+function compilePySubFilter(q) {
+  const L = q.length;
+  if (!L || !ASCII_ALNUM_RE.test(q)) return null;
+  if (L > 30) return () => true;
+  ensurePyTable();
+  const tbl = _pyTable;
+  const fMask = _pyFullMask;
+  const iMask = _pyInitMask;
+  const cm = new Int32Array(128);
+  for (let i = 0; i < L; i++) {
+    cm[q.charCodeAt(i)] |= (1 << i);
+  }
+  const done = 1 << (L - 1);
+  const firstCode = q.charCodeAt(0);
+  const firstBit = (firstCode >= 97 && firstCode <= 122) ? (1 << (firstCode - 97)) : 0;
+
+  return (blob) => {
+    let hasCJK = false;
+    let stI = 0;
+    let stF = 0;
+    const len = blob.length;
+    for (let i = 0; i < len; i++) {
+      const code = blob.charCodeAt(i);
+      if (code === 10) {
+        hasCJK = false;
+        stI = 0;
+        stF = 0;
+        continue;
+      }
+      if (code >= PY_HAN_MIN && code <= PY_HAN_MAX) {
+        const idx = code - PY_HAN_MIN;
+        const hit = tbl[idx];
+        if (!hit) continue;
+        hasCJK = true;
+        const doI = stI !== 0 || (iMask[idx] & firstBit) !== 0;
+        const doF = stF !== 0 || (fMask[idx] & firstBit) !== 0;
+        if (!doI && !doF) continue;
+        if (typeof hit === "string") {
+          if (doI) {
+            stI = ((stI << 1) | 1) & cm[hit.charCodeAt(0)];
+            if (stI & done) return true;
+          }
+          if (doF) {
+            let tf = stF;
+            for (let j = 0; j < hit.length; j++) {
+              tf = ((tf << 1) | 1) & cm[hit.charCodeAt(j)];
+              if (tf & done) return true;
+            }
+            stF = tf;
+          }
+        } else {
+          if (doI) {
+            let nI = 0;
+            for (let k = 0; k < hit.length; k++) {
+              const ti = ((stI << 1) | 1) & cm[hit[k].charCodeAt(0)];
+              if (ti & done) return true;
+              nI |= ti;
+            }
+            stI = nI;
+          }
+          if (doF) {
+            let nF = 0;
+            for (let k = 0; k < hit.length; k++) {
+              const r = hit[k];
+              let tf = stF;
+              for (let j = 0; j < r.length; j++) {
+                tf = ((tf << 1) | 1) & cm[r.charCodeAt(j)];
+                if (tf & done) return true;
+              }
+              nF |= tf;
+            }
+            stF = nF;
+          }
+        }
+      } else if ((code >= 48 && code <= 57) || (code >= 97 && code <= 122) || (code >= 65 && code <= 90)) {
+        const ch = code >= 65 && code <= 90 ? code + 32 : code;
+        const m = cm[ch];
+        stI = ((stI << 1) | 1) & m;
+        stF = ((stF << 1) | 1) & m;
+        if ((stI & done) || (stF & done)) {
+          if (hasCJK || hasTableHanInSeg(blob, i + 1, tbl)) return true;
+        }
+      }
+    }
+    return false;
+  };
+}
+
 /** Expand search tokens with CJK/ASCII splitting, action-word stripping & shared synonym groups. */
 function expandQueryTokens(rawQuery) {
   const split = splitTagQueryTokens(rawQuery);
   const tagTerms = split.tags;
   const joinedText = split.text.toLowerCase();
-  if (!joinedText && !tagTerms.length) return { textTerms: [], tagTerms: [], compactQuery: "" };
-  const compactQuery = joinedText.replace(/\s+/g, "");
+  if (!joinedText && !tagTerms.length) {
+    return {
+      textTerms: [],
+      tagTerms: [],
+      compactQuery: "",
+      wholeSynsCompact: [],
+      compactAliasGroups: EMPTY_ARR,
+      wholeSynAliasGroups: EMPTY_ARR,
+    };
+  }
+  const compactQuery = stripWs(joinedText);
   const splitParts = splitCjkAscii(joinedText).split(/\s+/).filter(Boolean);
   const stripped = splitParts
     .filter((term) => !ACTION_WORD_STRIP_RE.test(term))
@@ -500,201 +897,919 @@ function expandQueryTokens(rawQuery) {
     });
   const finalParts = stripped.length ? stripped : splitParts;
   const textTerms = [];
-  for (const part of finalParts) {
+  for (let pi = 0; pi < finalParts.length; pi++) {
+    const part = finalParts[pi];
     const variants = new Set([part, ...synonymsOf(part)]);
-    for (const grp of SYNONYM_GROUPS) {
+    for (let gi = 0; gi < SYNONYM_GROUPS.length; gi++) {
+      const grp = SYNONYM_GROUPS[gi];
       if (grp.some((w) => w.toLowerCase() === part)) {
-        for (const w of grp) variants.add(w.toLowerCase());
+        for (let wi = 0; wi < grp.length; wi++) variants.add(grp[wi].toLowerCase());
       }
     }
-    textTerms.push({ raw: part, variants: [...variants] });
+    const rComp = stripWs(part);
+    const rawWordMatch = compileWordMatcher(part);
+    const exactAliasGroups = [];
+    const wordAliasGroups = [];
+    const subAliasGroups = [];
+    for (let gi = 0; gi < SYN_GROUPS_META.length; gi++) {
+      const gm = SYN_GROUPS_META[gi];
+      if (gm.wordsSet.has(part) || gm.wordsCompactSet.has(rComp)) exactAliasGroups.push(gi);
+      if (rawWordMatch(gm.wordsJoined)) wordAliasGroups.push(gi);
+      if (gm.wordsJoined.indexOf(part) !== -1 || gm.wordsCompactJoined.indexOf(rComp) !== -1) subAliasGroups.push(gi);
+    }
+
+    const compiledVariants = [];
+    for (const v of variants) {
+      if (v === part) continue;
+      const vc = stripWs(v);
+      const hasNewline = v.indexOf("\n") !== -1;
+      const wordMatch = compileWordMatcher(v);
+      const vExactGroups = [];
+      const vWordGroups = [];
+      for (let gi = 0; gi < SYN_GROUPS_META.length; gi++) {
+        const gm = SYN_GROUPS_META[gi];
+        if (gm.wordsSet.has(v) || gm.wordsCompactSet.has(vc)) vExactGroups.push(gi);
+        const wmHit = hasNewline ? gm.wordsL.some(wordMatch) : wordMatch(gm.wordsJoined);
+        if (wmHit) vWordGroups.push(gi);
+      }
+      compiledVariants.push({
+        v,
+        vc,
+        vWrapped: "\n" + v + "\n",
+        vcWrapped: "\n" + vc + "\n",
+        hasNewline,
+        wordMatch,
+        exactGroups: vExactGroups,
+        wordGroups: vWordGroups,
+        exactBmps: null,
+        wordBmps: null,
+      });
+    }
+    textTerms.push({
+      raw: part,
+      rawCompact: rComp,
+      rawWrapped: "\n" + part + "\n",
+      rawCompWrapped: "\n" + rComp + "\n",
+      rawPrefix: "\n" + part,
+      rawHasNl: part.indexOf("\n") !== -1,
+      rawCompHasNl: rComp.indexOf("\n") !== -1,
+      rawNonAscii: NON_ASCII_RE.test(part),
+      rawWordMatch,
+      pySubFilter: compilePySubFilter(part),
+      exactAliasGroups,
+      wordAliasGroups,
+      subAliasGroups,
+      exactAliasBmps: null,
+      wordAliasBmps: null,
+      subAliasBmps: null,
+      variants: [...variants],
+      compiledVariants,
+    });
   }
   const wholeSyns = compactQuery.length >= 2 ? synonymsOf(compactQuery) : [];
-  return { textTerms, tagTerms, compactQuery, wholeSyns };
+  const wholeSynsCompact = [];
+  const wholeSynsCompactWrapped = [];
+  for (let i = 0; i < wholeSyns.length; i++) {
+    const wc = stripWs(wholeSyns[i]);
+    if (wc) {
+      wholeSynsCompact.push(wc);
+      wholeSynsCompactWrapped.push("\n" + wc + "\n");
+    }
+  }
+  const compactAliasGroups = [];
+  const wholeSynAliasGroups = [];
+  if (compactQuery) {
+    for (let gi = 0; gi < SYN_GROUPS_META.length; gi++) {
+      const gm = SYN_GROUPS_META[gi];
+      if (gm.wordsCompactSet.has(compactQuery)) compactAliasGroups.push(gi);
+      if (wholeSynsCompact.length > 0) {
+        for (let wi = 0; wi < wholeSynsCompact.length; wi++) {
+          if (gm.wordsCompactSet.has(wholeSynsCompact[wi])) {
+            wholeSynAliasGroups.push(gi);
+            break;
+          }
+        }
+      }
+    }
+  }
+  return {
+    textTerms,
+    tagTerms,
+    compactQuery,
+    compactQueryWrapped: compactQuery ? "\n" + compactQuery + "\n" : "",
+    wholeSyns,
+    wholeSynsCompact,
+    wholeSynsCompactWrapped,
+    compactAliasGroups,
+    wholeSynAliasGroups,
+  };
 }
 
 let _pinyinCache = null;
-function getOpPinyinKeys(op, opAliases) {
+function getOpPinyinKeys(op, opAliases, locale) {
   if (!_pinyinCache) _pinyinCache = new Map();
-  const k = op.id + "|" + getLocale();
-  if (_pinyinCache.has(k)) return _pinyinCache.get(k);
+  const aliasLen = Array.isArray(opAliases) ? opAliases.length : 0;
+  const k = op.id + "|" + locale + "|" + aliasLen;
+  const hit = _pinyinCache.get(k);
+  if (hit !== undefined) return hit;
   const keys = pinyinKeys(opName(op) + " " + safeStr(op.name), opAliases);
   _pinyinCache.set(k, keys);
   return keys;
 }
 
 function collectOpParamTokens(op) {
-  const list = op.params || op.actionParams || [];
+  const list = op.params || op.actionParams;
   if (!Array.isArray(list) || !list.length) return "";
-  const out = [];
-  for (const p of list) {
+  let out = "";
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i];
     if (!p) continue;
-    if (p.key) out.push(p.key);
-    if (p.label) out.push(p.label);
-    if (Array.isArray(p.options)) {
-      for (const opt of p.options) {
+    if (p.key) out += (out ? " " : "") + p.key;
+    if (p.label) out += (out ? " " : "") + p.label;
+    const opts = p.options;
+    if (Array.isArray(opts)) {
+      for (let j = 0; j < opts.length; j++) {
+        const opt = opts[j];
         if (opt && typeof opt === "object") {
-          if (opt.value != null) out.push(String(opt.value));
-          if (opt.label != null) out.push(String(opt.label));
+          if (opt.value != null) out += (out ? " " : "") + String(opt.value);
+          if (opt.label != null) out += (out ? " " : "") + String(opt.label);
         } else if (opt != null) {
-          out.push(String(opt));
+          out += (out ? " " : "") + String(opt);
         }
       }
     }
   }
-  return out.join(" ").toLowerCase();
+  return out.toLowerCase();
+}
+
+const _hotSet = new Set(CTF_HOT || []);
+let _searchIndexCache = null;
+
+function categorySignature() {
+  let sig = "";
+  for (let i = 0; i < CATEGORIES.length; i++) {
+    const c = CATEGORIES[i];
+    sig += (i ? "|" : "") + c.id + ":" + c.name + ":" + (c.plugin ? "1" : "0");
+  }
+  return sig;
+}
+
+const EMPTY_RAW_ALIAS_INFO = Object.freeze({
+  lower: EMPTY_ARR,
+  joined: "",
+  compactJoined: "",
+  hasNewline: false,
+  set: null,
+  compactSet: null,
+});
+
+function hasExactLine(joined, needle) {
+  if (!joined) return false;
+  const nlen = needle.length;
+  if (!nlen) {
+    return joined.charCodeAt(0) === 10
+      || joined.charCodeAt(joined.length - 1) === 10
+      || joined.indexOf("\n\n") !== -1;
+  }
+  const jlen = joined.length;
+  let pos = joined.indexOf(needle);
+  while (pos !== -1) {
+    if ((pos === 0 || joined.charCodeAt(pos - 1) === 10)
+      && (pos + nlen === jlen || joined.charCodeAt(pos + nlen) === 10)) {
+      return true;
+    }
+    pos = joined.indexOf(needle, pos + 1);
+  }
+  return false;
+}
+
+function ensureRawAliasInfo(entry) {
+  let info = entry._rawAliasInfo;
+  if (info) return info;
+  const raw = entry.rawAliases;
+  if (!raw.length) {
+    entry._rawAliasInfo = EMPTY_RAW_ALIAS_INFO;
+    return EMPTY_RAW_ALIAS_INFO;
+  }
+  const joined = raw.join("\n").toLowerCase();
+  // Verify no raw alias itself contained an embedded newline.
+  let nlCount = 0;
+  for (let pos = joined.indexOf("\n"); pos !== -1; pos = joined.indexOf("\n", pos + 1)) nlCount++;
+  const hasNewline = nlCount !== raw.length - 1;
+  if (!hasNewline) {
+    const compactJoined = NON_NL_WS_RE.test(joined) ? joined.replace(NON_NL_WS_G_RE, "") : joined;
+    info = {
+      lower: null,
+      joined,
+      compactJoined,
+      hasNewline: false,
+      set: null,
+      compactSet: null,
+    };
+  } else {
+    const len = raw.length;
+    const lower = new Array(len);
+    const compact = new Array(len);
+    for (let i = 0; i < len; i++) {
+      const l = safeStr(raw[i]).toLowerCase();
+      lower[i] = l;
+      compact[i] = stripWs(l);
+    }
+    const compactJoined = compact.join("\n");
+    info = {
+      lower,
+      joined,
+      compactJoined,
+      hasNewline: true,
+      set: new Set(lower),
+      compactSet: new Set(compact),
+    };
+  }
+  entry._rawAliasInfo = info;
+  entry._rawPrimaryHay = null;
+  return info;
+}
+
+function getRawPrimaryHay(entry, rawJoined) {
+  if (entry._rawPrimaryHay !== null) return entry._rawPrimaryHay;
+  const h = rawJoined ? `${entry.nameOrigIdJoined}\n${rawJoined}` : entry.nameOrigIdJoined;
+  entry._rawPrimaryHay = h;
+  return h;
+}
+
+function ensureHanBlob(entry) {
+  let blob = entry._hanBlob;
+  if (blob !== null) return blob;
+  const nameHas = HAS_HAN_RE.test(entry.nameL) || (entry.origL !== entry.nameL && HAS_HAN_RE.test(entry.origL));
+  let out = nameHas ? `${entry.nameL} ${entry.origL}` : "";
+  const raw = entry.rawAliases;
+  for (let i = 0; i < raw.length; i++) {
+    const a = raw[i];
+    if (a && HAS_HAN_RE.test(a)) {
+      const l = safeStr(a).toLowerCase();
+      const seg = l.indexOf("\n") !== -1 ? l.replace(/\n/g, " ") : l;
+      out = out ? `${out}\n${seg}` : seg;
+    }
+  }
+  entry._hanBlob = out;
+  return out;
+}
+
+function ensureFastTagHay(entry) {
+  let hay = entry._fastTagHay;
+  if (hay !== undefined) return hay;
+  hay = buildFastTagHay(entry.op);
+  entry._fastTagHay = hay;
+  return hay;
+}
+
+function ensurePyInfo(entry, locale) {
+  let info = entry._pyInfo;
+  if (info) return info;
+  const keys = getOpPinyinKeys(entry.op, entry.rawAliases, locale);
+  if (!keys.length) {
+    info = { keys: EMPTY_ARR, set: null, joined: "" };
+  } else {
+    info = { keys, set: new Set(keys), joined: "\n" + keys.join("\n") };
+  }
+  entry._pyInfo = info;
+  return info;
+}
+
+function ensureTagInfo(entry, locale, catSig, opsLen) {
+  let info = entry._tagInfo;
+  if (info) return info;
+  const tagItems = getTagItemsShared(entry.op, locale, catSig, opsLen);
+  const tags = new Array(tagItems.length);
+  for (let i = 0; i < tagItems.length; i++) tags[i] = tagItems[i].id.toLowerCase();
+  info = { tagItems, tags, tagsJoined: tags.join("\n") };
+  entry._tagInfo = info;
+  return info;
+}
+
+function ensureTextMeta(entry) {
+  if (entry._textMetaReady) return;
+  entry._textMetaReady = true;
+  const op = entry.op;
+  const desc = opDesc(op);
+  const descL = desc.toLowerCase();
+  const famName = entry.famName;
+  const famL = famName || op.family ? (safeStr(op.family) + " " + famName).toLowerCase() : "";
+  const paramL = collectOpParamTokens(op);
+  entry.desc = desc;
+  entry.descL = descL;
+  entry.famL = famL;
+  entry.famLNonEmpty = Boolean(famL.trim());
+  entry.paramL = paramL;
+  entry.secondaryHay = paramL ? `${descL}\n${paramL}` : descL;
+}
+
+function getGroupBitmap(index, gi) {
+  let bmp = index.groupBitmaps[gi];
+  if (bmp) return bmp;
+  const entries = index.entries;
+  const meta = SYN_GROUPS_META[gi];
+  bmp = new Uint8Array(entries.length);
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i];
+    if (e._anchorHay === null) {
+      ensureTextMeta(e);
+      e._anchorHay = `${e.nameL} ${e.origL} ${e.descL} ${e.idL} ${e.paramL}`;
+    }
+    if (anchorMatchesGroup(e._anchorHay, meta)) bmp[i] = 1;
+  }
+  index.groupBitmaps[gi] = bmp;
+  return bmp;
+}
+
+function resolveGroupBmps(index, groups) {
+  if (!groups || !groups.length) return EMPTY_ARR;
+  const out = new Array(groups.length);
+  for (let i = 0; i < groups.length; i++) out[i] = getGroupBitmap(index, groups[i]);
+  return out;
+}
+
+function anyBmpHit(bmps, idx) {
+  for (let i = 0; i < bmps.length; i++) {
+    if (bmps[i][idx]) return true;
+  }
+  return false;
+}
+
+function buildSearchEntry(op, aliases, catMap) {
+  const idL = safeStr(op.id).toLowerCase();
+  const name = safeStr(opName(op));
+  const nameL = name.toLowerCase();
+  const nameCompact = stripWs(nameL);
+  const origRaw = safeStr(op.name);
+  const sameOrig = origRaw === name;
+  const origL = sameOrig ? nameL : origRaw.toLowerCase();
+  const origCompact = sameOrig ? nameCompact : stripWs(origL);
+  const famName = op.family ? (FAMILY_NAMES[op.family] || op.family) : "";
+  const rawAliases = aliases[op.id] || EMPTY_ARR;
+  const displayLabel = famName && !nameL.includes(famName.toLowerCase()) ? `${famName} - ${name}` : name;
+  const nameOrigIdJoined = `${nameL}\n${origL}\n${idL}`;
+  return {
+    op,
+    id: op.id,
+    idL,
+    name,
+    nameL,
+    nameCompact,
+    origL,
+    origCompact,
+    desc: null,
+    descL: "",
+    cat: op.cat,
+    catName: catMap.get(op.cat) || op.cat,
+    family: op.family || null,
+    famName,
+    famL: "",
+    famLNonEmpty: false,
+    paramL: "",
+    rawAliases,
+    nameOrigIdJoined,
+    secondaryHay: "",
+    displayLabel,
+    referenceOnly: Boolean(op.referenceOnly),
+    hot: _hotSet.has(op.id),
+    _textMetaReady: false,
+    _fastTagHay: undefined,
+    _anchorHay: null,
+    _rawAliasInfo: null,
+    _rawPrimaryHay: nameOrigIdJoined,
+    _hanBlob: null,
+    _pyInfo: null,
+    _tagInfo: null,
+  };
+}
+
+function getSearchIndex() {
+  const locale = getLocale();
+  const aliasesRef = eduAliasesSync();
+  const aliases = aliasesRef || {};
+  const catSig = categorySignature();
+  const len = OPS.length;
+
+  if (
+    _searchIndexCache
+    && _searchIndexCache.locale === locale
+  ) {
+    if (_searchIndexCache.eduAliasesRef !== aliasesRef) {
+      _searchIndexCache.eduAliasesRef = aliasesRef;
+      const existing = _searchIndexCache.entries;
+      for (let i = 0; i < existing.length; i++) {
+        const e = existing[i];
+        const nextRaw = aliases[e.id] || EMPTY_ARR;
+        if (e.rawAliases !== nextRaw) {
+          e.rawAliases = nextRaw;
+          e._rawAliasInfo = null;
+          e._rawPrimaryHay = e.nameOrigIdJoined;
+          e._hanBlob = null;
+          e._pyInfo = null;
+        }
+      }
+    }
+    if (_searchIndexCache.catSig !== catSig) {
+      const nextCatMap = new Map();
+      for (let i = 0; i < CATEGORIES.length; i++) {
+        const c = CATEGORIES[i];
+        nextCatMap.set(c.id, catName(c));
+      }
+      _searchIndexCache.catSig = catSig;
+      _searchIndexCache.catMap = nextCatMap;
+      const existing = _searchIndexCache.entries;
+      for (let i = 0; i < existing.length; i++) {
+        const e = existing[i];
+        e.catName = nextCatMap.get(e.cat) || e.cat;
+        e._tagInfo = null;
+      }
+    }
+    const prevRefs = _searchIndexCache.opsRefs;
+    const prevLen = prevRefs.length;
+    if (prevLen === len) {
+      let mutated = false;
+      for (let i = 0; i < len; i++) {
+        if (OPS[i] !== prevRefs[i]) {
+          prevRefs[i] = OPS[i];
+          _searchIndexCache.entries[i] = buildSearchEntry(OPS[i], aliases, _searchIndexCache.catMap);
+          mutated = true;
+        }
+      }
+      if (mutated) _searchIndexCache.groupBitmaps.fill(null);
+      return _searchIndexCache;
+    }
+    if (len > prevLen) {
+      let prefixSame = true;
+      for (let i = 0; i < prevLen; i++) {
+        if (OPS[i] !== prevRefs[i]) {
+          prefixSame = false;
+          break;
+        }
+      }
+      if (prefixSame) {
+        for (let i = prevLen; i < len; i++) {
+          prevRefs.push(OPS[i]);
+          _searchIndexCache.entries.push(buildSearchEntry(OPS[i], aliases, _searchIndexCache.catMap));
+        }
+        _searchIndexCache.groupBitmaps.fill(null);
+        return _searchIndexCache;
+      }
+    }
+  }
+
+  const catMap = new Map();
+  for (let i = 0; i < CATEGORIES.length; i++) {
+    const c = CATEGORIES[i];
+    catMap.set(c.id, catName(c));
+  }
+  const opsRefs = new Array(len);
+  const entries = new Array(len);
+  for (let i = 0; i < len; i++) {
+    const op = OPS[i];
+    opsRefs[i] = op;
+    entries[i] = buildSearchEntry(op, aliases, catMap);
+  }
+  const groupBitmaps = new Array(SYN_GROUPS_META.length).fill(null);
+  _searchIndexCache = { locale, eduAliasesRef: aliasesRef, catSig, catMap, opsRefs, entries, groupBitmaps };
+  return _searchIndexCache;
+}
+
+let _nameCollator = null;
+function compareOpNames(a, b) {
+  if (!_nameCollator) {
+    _nameCollator = typeof Intl !== "undefined" && typeof Intl.Collator === "function"
+      ? new Intl.Collator()
+      : { compare: (x, y) => x.localeCompare(y) };
+  }
+  return _nameCollator.compare(a, b);
+}
+
+let _searchWarmupGen = 0;
+let _searchWarmupRunning = false;
+let _searchWarmupDoneIndex = null;
+let _searchWarmupDoneLen = -1;
+let _searchWarmupDoneAliasesRef = undefined;
+
+/** Non-blocking chunked idle warmup of lazy search index fields (strict <=5ms slices, zero impact on sync searchOps). */
+export function warmupSearchIndex({ sliceMs = 4.5 } = {}) {
+  const locale = getLocale();
+  const aliasesRef = eduAliasesSync();
+  const lenNow = OPS.length;
+  if (
+    _searchWarmupRunning
+    && _searchIndexCache
+    && _searchIndexCache.locale === locale
+    && _searchIndexCache.eduAliasesRef === aliasesRef
+    && _searchIndexCache.opsRefs.length === lenNow
+  ) {
+    return () => {};
+  }
+  if (
+    _searchWarmupDoneIndex
+    && _searchWarmupDoneIndex === _searchIndexCache
+    && _searchWarmupDoneLen === lenNow
+    && _searchWarmupDoneAliasesRef === aliasesRef
+    && _searchIndexCache.locale === locale
+    && _searchIndexCache.eduAliasesRef === aliasesRef
+  ) {
+    let allSame = true;
+    const refs = _searchIndexCache.opsRefs;
+    for (let i = 0; i < lenNow; i++) {
+      if (OPS[i] !== refs[i]) { allSame = false; break; }
+    }
+    if (allSame) return () => {};
+  }
+
+  const budget = Number.isFinite(sliceMs) && sliceMs > 0 ? Math.min(sliceMs, 10) : 4.5;
+  const gen = ++_searchWarmupGen;
+  _searchWarmupRunning = true;
+  let stage = 0;
+  let cursor = 0;
+  let targetIndex = null;
+  let lastAliasesRef = undefined;
+
+  const now = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
+  const schedule = (fn) => {
+    if (typeof requestIdleCallback === "function") {
+      requestIdleCallback(fn, { timeout: 100 });
+    } else {
+      setTimeout(fn, 8);
+    }
+  };
+
+  const step = (deadline) => {
+    if (gen !== _searchWarmupGen) return;
+    const t0 = now();
+    const maxBudget = deadline && typeof deadline.timeRemaining === "function"
+      ? Math.min(budget, Math.max(2, deadline.timeRemaining() - 1))
+      : budget;
+
+    if (stage === 0) {
+      targetIndex = getSearchIndex();
+      lastAliasesRef = targetIndex.eduAliasesRef;
+      stage = (_pyTable && _nameCollator) ? 2 : 1;
+      schedule(step);
+      return;
+    }
+    if (stage === 1) {
+      ensurePyTable();
+      compareOpNames("a", "b");
+      stage = 2;
+      cursor = 0;
+      schedule(step);
+      return;
+    }
+
+    const curIndex = getSearchIndex();
+    if (curIndex !== targetIndex || curIndex.eduAliasesRef !== lastAliasesRef) {
+      targetIndex = curIndex;
+      lastAliasesRef = curIndex.eduAliasesRef;
+      cursor = 0;
+    }
+    const entries = targetIndex.entries;
+    const len = entries.length;
+    while (cursor < len) {
+      const e = entries[cursor++];
+      const needsWork = !e._textMetaReady || !e._rawAliasInfo || e._hanBlob === null || e._fastTagHay === undefined || e._anchorHay === null;
+      if (needsWork) {
+        if (!e._textMetaReady) ensureTextMeta(e);
+        if (!e._rawAliasInfo) ensureRawAliasInfo(e);
+        if (e._hanBlob === null) ensureHanBlob(e);
+        if (e._fastTagHay === undefined) ensureFastTagHay(e);
+        if (e._anchorHay === null) {
+          e._anchorHay = `${e.nameL} ${e.origL} ${e.descL} ${e.idL} ${e.paramL}`;
+        }
+        if ((cursor & 15) === 0 && (now() - t0) >= maxBudget) break;
+      }
+    }
+    if (cursor < len) {
+      schedule(step);
+    } else {
+      _searchWarmupRunning = false;
+      _searchWarmupDoneIndex = targetIndex;
+      _searchWarmupDoneLen = len;
+      _searchWarmupDoneAliasesRef = targetIndex.eduAliasesRef;
+    }
+  };
+
+  schedule(step);
+  return () => {
+    if (gen === _searchWarmupGen) {
+      _searchWarmupGen++;
+      _searchWarmupRunning = false;
+    }
+  };
 }
 
 /** Fast unified search across all 1,030+ ops (name, zh/en, id, family, aliases, params, pinyin, tags, synonyms, CTF_HOT boost). */
 export function searchOps(query, { limit = 60, catId = null } = {}) {
-  const { textTerms, tagTerms, compactQuery, wholeSyns } = expandQueryTokens(query);
-  const aliases = eduAliasesSync() || {};
-  const catMap = new Map(CATEGORIES.map((c) => [c.id, catName(c)]));
-  const hotSet = new Set(CTF_HOT || []);
+  const {
+    textTerms,
+    tagTerms,
+    compactQuery,
+    wholeSynsCompact,
+    compactAliasGroups,
+    wholeSynAliasGroups,
+  } = expandQueryTokens(query);
+  const index = getSearchIndex();
+  const entries = index.entries;
+  const locale = index.locale;
+  const catSig = index.catSig;
+  const opsLen = entries.length;
   const scored = [];
 
-  for (const op of OPS) {
-    if (catId && op.cat !== catId) continue;
-    const idL = op.id.toLowerCase();
-    const nameL = opName(op).toLowerCase();
-    const nameCompact = nameL.replace(/\s+/g, "");
-    const origL = safeStr(op.name).toLowerCase();
-    const origCompact = origL.replace(/\s+/g, "");
-    const descL = opDesc(op).toLowerCase();
-    const famName = op.family ? (FAMILY_NAMES[op.family] || op.family) : "";
-    const famL = (safeStr(op.family) + " " + famName).toLowerCase();
-    const paramL = collectOpParamTokens(op);
-    const rawAliases = aliases[op.id] || [];
-    const expandedAliases = expandAliases(`${nameL} ${origL} ${descL} ${idL} ${paramL}`, rawAliases);
-    const opAliases = expandedAliases.map((a) => safeStr(a).toLowerCase());
-    const opAliasesCompact = opAliases.map((a) => a.replace(/\s+/g, ""));
-    const pyKeys = getOpPinyinKeys(op, rawAliases);
-    const tagItems = operationTagItems(op);
-    const tags = tagItems.map((x) => x.id.toLowerCase());
-    const displayLabel = famName && !nameL.includes(famName.toLowerCase()) ? `${famName} - ${opName(op)}` : opName(op);
-
-    if (tagTerms.length > 0 && !matchesTagItems(tagItems, tagTerms)) continue;
-
-    if (textTerms.length === 0) {
-      scored.push({
-        op,
-        id: op.id,
-        name: opName(op),
-        displayLabel,
-        bilingualName: opNameBi(op),
-        desc: opDesc(op),
-        cat: op.cat,
-        catName: catMap.get(op.cat) || op.cat,
-        family: op.family || null,
-        familyName: famName || null,
-        referenceOnly: Boolean(op.referenceOnly),
-        tags,
-        hot: hotSet.has(op.id),
-        score: hotSet.has(op.id) ? 20 : 10,
-      });
-      continue;
+  if (textTerms.length === 0) {
+    for (let i = 0; i < opsLen; i++) {
+      const entry = entries[i];
+      if (catId && entry.cat !== catId) continue;
+      if (tagTerms.length > 0 && !matchesTagItems(ensureTagInfo(entry, locale, catSig, opsLen).tagItems, tagTerms)) continue;
+      scored.push({ entry, name: entry.name, score: entry.hot ? 20 : 10 });
     }
-
-    // Whole compact phrase match (e.g. "base64隐写" === "base64隐写" or exact alias)
-    let compactBonus = 0;
-    if (compactQuery) {
-      if (idL === compactQuery || nameCompact === compactQuery || origCompact === compactQuery) {
-        compactBonus = 140;
-      } else if (opAliasesCompact.some((a) => a === compactQuery)) {
-        compactBonus = 115;
-      } else if (wholeSyns.some((w) => {
-        const wc = w.replace(/\s+/g, "");
-        return wc && (nameCompact === wc || origCompact === wc || idL === wc || opAliasesCompact.includes(wc));
-      })) {
-        compactBonus = 95;
-      } else if (nameCompact.includes(compactQuery) || origCompact.includes(compactQuery)) {
-        compactBonus = 70;
+  } else {
+    const compactAliasBmps = resolveGroupBmps(index, compactAliasGroups);
+    const wholeSynAliasBmps = resolveGroupBmps(index, wholeSynAliasGroups);
+    const hasCompactAliasBmps = compactAliasBmps.length > 0;
+    const hasWholeSynAliasBmps = wholeSynAliasBmps.length > 0;
+    const wholeSynCount = wholeSynsCompact.length;
+    for (let ti = 0; ti < textTerms.length; ti++) {
+      const term = textTerms[ti];
+      term.exactAliasBmps = resolveGroupBmps(index, term.exactAliasGroups);
+      term.wordAliasBmps = resolveGroupBmps(index, term.wordAliasGroups);
+      term.subAliasBmps = resolveGroupBmps(index, term.subAliasGroups);
+      const cvs = term.compiledVariants;
+      for (let vi = 0; vi < cvs.length; vi++) {
+        cvs[vi].exactBmps = resolveGroupBmps(index, cvs[vi].exactGroups);
+        cvs[vi].wordBmps = resolveGroupBmps(index, cvs[vi].wordGroups);
       }
     }
 
-    let totalScore = 0;
-    let matchedAll = true;
-    for (const term of textTerms) {
-      let best = 0;
-      const r = term.raw;
-      const rComp = r.replace(/\s+/g, "");
-      if (idL === r || nameL === r || origL === r || nameCompact === rComp) best = Math.max(best, 110);
-      else if (opAliases.some((a) => a === r) || opAliasesCompact.some((a) => a === rComp)) best = Math.max(best, 92);
-      else if (idL.startsWith(r) || nameL.startsWith(r) || origL.startsWith(r)) best = Math.max(best, 80);
-      else if (hasWordMatch(nameL, r) || hasWordMatch(origL, r) || hasWordMatch(idL, r)) best = Math.max(best, 64);
-      else if (opAliases.some((a) => hasWordMatch(a, r))) best = Math.max(best, 52);
-      else if (hasWordMatch(paramL, r)) best = Math.max(best, 44);
-      else if (pyKeys.some((pk) => pk === r)) best = Math.max(best, 72);
-      else if (pyKeys.some((pk) => pk.startsWith(r))) best = Math.max(best, 50);
-      else if (famL.trim() && hasWordMatch(famL, r)) best = Math.max(best, 38);
-      else if (hasWordMatch(descL, r)) best = Math.max(best, 30);
-      else if (tags.some((tg) => tg.includes(r))) best = Math.max(best, 28);
-      else if (idL.includes(r) || nameL.includes(r) || origL.includes(r) || nameCompact.includes(rComp)) best = Math.max(best, 20);
-      else if (opAliases.some((a) => a.includes(r)) || opAliasesCompact.some((a) => a.includes(rComp))) best = Math.max(best, 18);
-      else if (pyKeys.some((pk) => pk.includes(r))) best = Math.max(best, 16);
-      else if (descL.includes(r) || paramL.includes(r)) best = Math.max(best, 10);
-      else {
-        for (const v of term.variants) {
-          if (v === r) continue;
-          const vc = v.replace(/\s+/g, "");
-          if (idL === v || nameL === v || origL === v || nameCompact === vc || opAliases.includes(v) || opAliasesCompact.includes(vc)) {
-            best = Math.max(best, 42);
-            break;
+    for (let i = 0; i < opsLen; i++) {
+      const entry = entries[i];
+      if (catId && entry.cat !== catId) continue;
+      if (tagTerms.length > 0 && !matchesTagItems(ensureTagInfo(entry, locale, catSig, opsLen).tagItems, tagTerms)) continue;
+
+      if (!entry._textMetaReady) ensureTextMeta(entry);
+      const rawInfo = entry._rawAliasInfo || ensureRawAliasInfo(entry);
+      const {
+        idL,
+        nameL,
+        nameCompact,
+        origL,
+        origCompact,
+        descL,
+        famL,
+        famLNonEmpty,
+        paramL,
+        nameOrigIdJoined,
+        secondaryHay,
+      } = entry;
+      const rawJoined = rawInfo.joined;
+      const rawCompJoined = rawInfo.compactJoined;
+      const rawHasNl = rawInfo.hasNewline;
+
+      // Whole compact phrase match (e.g. "base64隐写" === "base64隐写" or exact alias)
+      let compactBonus = 0;
+      if (compactQuery) {
+        if (idL === compactQuery || nameCompact === compactQuery || origCompact === compactQuery) {
+          compactBonus = 140;
+        } else if (
+          (rawCompJoined && (rawHasNl ? rawInfo.compactSet.has(compactQuery) : hasExactLine(rawCompJoined, compactQuery)))
+          || (hasCompactAliasBmps && anyBmpHit(compactAliasBmps, i))
+        ) {
+          compactBonus = 115;
+        } else if (wholeSynCount > 0) {
+          let wholeHit = hasWholeSynAliasBmps && anyBmpHit(wholeSynAliasBmps, i);
+          if (!wholeHit) {
+            for (let wi = 0; wi < wholeSynCount; wi++) {
+              const wc = wholeSynsCompact[wi];
+              if (
+                nameCompact === wc || origCompact === wc || idL === wc
+                || (rawCompJoined && (rawHasNl ? rawInfo.compactSet.has(wc) : hasExactLine(rawCompJoined, wc)))
+              ) {
+                wholeHit = true;
+                break;
+              }
+            }
           }
-          if (hasWordMatch(nameL, v) || hasWordMatch(origL, v) || hasWordMatch(idL, v) || opAliases.some((a) => hasWordMatch(a, v))) {
-            best = Math.max(best, 26);
-          } else if (hasWordMatch(descL, v) || hasWordMatch(paramL, v)) {
-            best = Math.max(best, 14);
-          }
+          if (wholeHit) compactBonus = 95;
+          else if (nameCompact.indexOf(compactQuery) !== -1 || origCompact.indexOf(compactQuery) !== -1) compactBonus = 70;
+        } else if (nameCompact.indexOf(compactQuery) !== -1 || origCompact.indexOf(compactQuery) !== -1) {
+          compactBonus = 70;
         }
       }
-      if (best === 0) {
-        matchedAll = false;
-        break;
+
+      let totalScore = 0;
+      let matchedAll = true;
+      for (let ti = 0; ti < textTerms.length; ti++) {
+        const term = textTerms[ti];
+        let best = 0;
+        const r = term.raw;
+        const rComp = term.rawCompact;
+        const rawWord = term.rawWordMatch;
+        const hasRawInJoined = rawJoined ? rawJoined.indexOf(r) !== -1 : false;
+        const hasRawInComp = rawCompJoined === rawJoined && rComp === r
+          ? hasRawInJoined
+          : (rawCompJoined ? rawCompJoined.indexOf(rComp) !== -1 : false);
+        if (idL === r || nameL === r || origL === r || nameCompact === rComp) best = 110;
+        else if (
+          (hasRawInJoined && (rawHasNl ? rawInfo.set.has(r) : (!term.rawHasNl && hasExactLine(rawJoined, r))))
+          || (hasRawInComp && (rawHasNl ? rawInfo.compactSet.has(rComp) : (!term.rawCompHasNl && hasExactLine(rawCompJoined, rComp))))
+          || (term.exactAliasBmps.length > 0 && anyBmpHit(term.exactAliasBmps, i))
+        ) best = 92;
+        else if (idL.startsWith(r) || nameL.startsWith(r) || origL.startsWith(r)) best = 80;
+        else if (rawWord(nameOrigIdJoined)) best = 64;
+        else if ((hasRawInJoined && rawWord(rawJoined)) || (term.wordAliasBmps.length > 0 && anyBmpHit(term.wordAliasBmps, i))) best = 52;
+        else {
+          const hasInSecondary = secondaryHay ? secondaryHay.indexOf(r) !== -1 : false;
+          if (hasInSecondary && paramL && rawWord(paramL)) best = 44;
+          else {
+            const pySub = term.pySubFilter;
+            let pyInfo = entry._pyInfo;
+            let pyChecked = false;
+            if (pySub) {
+              if (!pyInfo) {
+                pyChecked = true;
+                const blob = entry._hanBlob !== null ? entry._hanBlob : ensureHanBlob(entry);
+                if (blob && pySub(blob)) pyInfo = ensurePyInfo(entry, locale);
+              }
+              if (pyInfo && pyInfo.joined) {
+                if (pyInfo.set.has(r)) best = 72;
+                else if (pyInfo.joined.indexOf(term.rawPrefix) !== -1) best = 50;
+              }
+            }
+            if (best === 0) {
+              if (famLNonEmpty && rawWord(famL)) best = 38;
+              else if (hasInSecondary && descL && rawWord(descL)) best = 30;
+              else {
+                let tagHit = false;
+                if (entry._tagInfo) {
+                  tagHit = entry._tagInfo.tagsJoined.indexOf(r) !== -1;
+                } else if (!term.rawNonAscii || NON_ASCII_RE.test(entry.cat) || (entry.family && NON_ASCII_RE.test(entry.family))) {
+                  const fth = ensureFastTagHay(entry);
+                  if (fth === null || fth.indexOf(r) !== -1) {
+                    tagHit = ensureTagInfo(entry, locale, catSig, opsLen).tagsJoined.indexOf(r) !== -1;
+                  }
+                }
+                if (tagHit) best = 28;
+                else if (nameOrigIdJoined.indexOf(r) !== -1 || nameCompact.indexOf(rComp) !== -1) best = 20;
+                else if (hasRawInJoined || hasRawInComp || (term.subAliasBmps.length > 0 && anyBmpHit(term.subAliasBmps, i))) best = 18;
+                else if (pySub && (pyInfo || !pyChecked) && pyInfo && pyInfo.joined && pyInfo.joined.indexOf(r) !== -1) best = 16;
+                else if (hasInSecondary) best = 10;
+                else {
+                  const cvs = term.compiledVariants;
+                  for (let vi = 0; vi < cvs.length; vi++) {
+                    const cv = cvs[vi];
+                    const { v, vc, hasNewline, wordMatch } = cv;
+                    if (
+                      idL === v || nameL === v || origL === v || nameCompact === vc
+                      || (rawJoined && (rawHasNl ? rawInfo.set.has(v) : (!hasNewline && hasExactLine(rawJoined, v))))
+                      || (rawCompJoined && (rawHasNl ? rawInfo.compactSet.has(vc) : (!hasNewline && hasExactLine(rawCompJoined, vc))))
+                      || (cv.exactBmps.length > 0 && anyBmpHit(cv.exactBmps, i))
+                    ) {
+                      if (42 > best) best = 42;
+                      break;
+                    }
+                    const primaryHit = (hasNewline
+                      ? (wordMatch(nameL) || wordMatch(origL) || wordMatch(idL) || (rawInfo.lower ? rawInfo.lower.some(wordMatch) : rawJoined.split("\n").some(wordMatch)))
+                      : wordMatch(getRawPrimaryHay(entry, rawJoined)))
+                      || (cv.wordBmps.length > 0 && anyBmpHit(cv.wordBmps, i));
+                    if (primaryHit) {
+                      if (26 > best) best = 26;
+                    } else {
+                      const secondaryHit = hasNewline
+                        ? (wordMatch(descL) || wordMatch(paramL))
+                        : (secondaryHay && wordMatch(secondaryHay));
+                      if (secondaryHit && 14 > best) best = 14;
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+        if (best === 0) {
+          matchedAll = false;
+          break;
+        }
+        totalScore += best;
       }
-      totalScore += best;
+      if (!matchedAll && compactBonus === 0) continue;
+      totalScore += compactBonus;
+      if (entry.hot) totalScore += 18;
+      scored.push({ entry, name: entry.name, score: totalScore });
     }
-    if (!matchedAll && compactBonus === 0) continue;
-    totalScore += compactBonus;
-    if (hotSet.has(op.id)) totalScore += 18;
-    scored.push({
-      op,
-      id: op.id,
-      name: opName(op),
-      displayLabel,
-      bilingualName: opNameBi(op),
-      desc: opDesc(op),
-      cat: op.cat,
-      catName: catMap.get(op.cat) || op.cat,
-      family: op.family || null,
-      familyName: famName || null,
-      referenceOnly: Boolean(op.referenceOnly),
-      tags,
-      hot: hotSet.has(op.id),
-      score: totalScore,
-    });
   }
 
-  scored.sort((a, b) => b.score - a.score || a.name.length - b.name.length || a.name.localeCompare(b.name));
-  return limit > 0 ? scored.slice(0, limit) : scored;
+  scored.sort((a, b) => b.score - a.score || a.name.length - b.name.length || compareOpNames(a.name, b.name));
+  const picked = limit > 0 ? scored.slice(0, limit) : scored;
+  return picked.map(({ entry, score }) => ({
+    op: entry.op,
+    id: entry.id,
+    name: entry.name,
+    displayLabel: entry.displayLabel,
+    bilingualName: opNameBi(entry.op),
+    desc: entry.desc !== null ? entry.desc : opDesc(entry.op),
+    cat: entry.cat,
+    catName: entry.catName,
+    family: entry.family,
+    familyName: entry.famName || null,
+    referenceOnly: entry.referenceOnly,
+    tags: ensureTagInfo(entry, locale, catSig, opsLen).tags.slice(),
+    hot: entry.hot,
+    score,
+  }));
 }
+
+function isCountedCatalogOp(op) {
+  return !!op && op.id !== "cryptoTryAll" && !op.__virtual && !op.virtual;
+}
+
+let _catalogTreeCache = null;
 
 /** Build category tree for navigation with exact Normal Edition family grouping & badges (no DOM). */
 export function getCatalogTree() {
-  return CATEGORIES.filter((c) => c.id !== "home").map((c) => {
-    const rawItems = opsByCat(c.id, { includeReferences: true });
+  const locale = getLocale();
+  const catSig = categorySignature();
+  const len = OPS.length;
+  if (
+    _catalogTreeCache
+    && _catalogTreeCache.locale === locale
+    && _catalogTreeCache.catSig === catSig
+    && _catalogTreeCache.opsRefs.length === len
+  ) {
+    let same = true;
+    const refs = _catalogTreeCache.opsRefs;
+    const cats = _catalogTreeCache.opsCats;
+    for (let i = 0; i < len; i++) {
+      if (OPS[i] !== refs[i] || OPS[i].cat !== cats[i]) {
+        same = false;
+        break;
+      }
+    }
+    if (same) return _catalogTreeCache.tree;
+  }
+
+  const byCat = new Map();
+  const opsRefs = new Array(len);
+  const opsCats = new Array(len);
+  for (let i = 0; i < len; i++) {
+    const op = OPS[i];
+    opsRefs[i] = op;
+    opsCats[i] = op.cat;
+    let bucket = byCat.get(op.cat);
+    if (!bucket) {
+      bucket = [];
+      byCat.set(op.cat, bucket);
+    }
+    bucket.push(op);
+  }
+
+  const tree = [];
+  for (let ci = 0; ci < CATEGORIES.length; ci++) {
+    const c = CATEGORIES[ci];
+    if (c.id === "home") continue;
+    const rawItems = byCat.get(c.id) || [];
     // Mirror Normal Edition: pin stegSolve first in stegoFile
     const items = c.id === "stegoFile"
       ? [...rawItems].sort((a, b) => (a.id === "stegSolve" ? -1 : b.id === "stegSolve" ? 1 : 0))
       : rawItems;
-    // Build family-grouped display entries (identical to src/ui/sideNav.js)
+
+    // Single-pass O(n) family grouping (identical order and shape to src/ui/sideNav.js)
+    const famMembersMap = new Map();
+    for (let i = 0; i < items.length; i++) {
+      const op = items[i];
+      if (op.family) {
+        let members = famMembersMap.get(op.family);
+        if (!members) {
+          members = [];
+          famMembersMap.set(op.family, members);
+        }
+        members.push(op);
+      }
+    }
+
     const entries = [];
     const seenFam = new Set();
-    for (const op of items) {
+    let counted = 0;
+    const opsOut = new Array(items.length);
+    for (let i = 0; i < items.length; i++) {
+      const op = items[i];
+      if (isCountedCatalogOp(op)) counted++;
+      const localizedName = opName(op);
+      opsOut[i] = {
+        id: op.id,
+        name: localizedName,
+        family: op.family || null,
+        familyLabel: op.familyLabel || null,
+        requiresBridge: Boolean(op.requiresBridge),
+        scope: op.scope || null,
+        referenceOnly: Boolean(op.referenceOnly),
+      };
       if (op.family) {
         if (seenFam.has(op.family)) continue;
         seenFam.add(op.family);
-        const members = items.filter((m) => m.family === op.family);
+        const members = famMembersMap.get(op.family) || [];
         const famTitle = FAMILY_NAMES[op.family] || op.family;
         entries.push({
           kind: "family",
@@ -715,33 +1830,31 @@ export function getCatalogTree() {
         entries.push({
           kind: "op",
           id: op.id,
-          name: opName(op),
+          name: localizedName,
           requiresBridge: Boolean(op.requiresBridge),
           scope: op.scope || null,
           referenceOnly: Boolean(op.referenceOnly),
-          hot: Boolean(CTF_HOT && (typeof CTF_HOT.has === "function" ? CTF_HOT.has(op.id) : Array.isArray(CTF_HOT) && CTF_HOT.includes(op.id))),
+          hot: _hotSet.has(op.id),
         });
       }
     }
-    return {
+    tree.push({
       id: c.id,
       name: catName(c),
       icon: c.icon,
       plugin: Boolean(c.plugin),
-      count: items.length,
+      count: counted,
       entries,
-      ops: items.map((op) => ({
-        id: op.id,
-        name: opName(op),
-        family: op.family || null,
-        familyLabel: op.familyLabel || null,
-        requiresBridge: Boolean(op.requiresBridge),
-        scope: op.scope || null,
-        referenceOnly: Boolean(op.referenceOnly),
-      })),
-    };
-  });
+      ops: opsOut,
+    });
+  }
+
+  _catalogTreeCache = { locale, catSig, opsRefs, opsCats, tree };
+  return tree;
 }
+
+const BOM_CHARSETS = new Set(CHARSETS.filter((c) => c.bom).map((c) => c.label));
+const VALID_DIRECTIONS = ["encode", "decode", "run"];
 
 /**
  * Pure operation execution pipeline.
@@ -762,16 +1875,41 @@ export async function executeOp(opId, opts = {}) {
     if (!op) throw new Error(`Unknown operation: ${opId}`);
 
     const dirs = operationDirections(op);
-    const dir = opts.dir && dirs.includes(opts.dir)
-      ? opts.dir
-      : (dirs.includes("run") ? "run" : dirs.includes("encode") ? "encode" : dirs[0]);
+    const hasExplicitDir = opts.dir != null && opts.dir !== "";
+    let dir;
+    if (hasExplicitDir) {
+      const requestedDir = String(opts.dir);
+      if (!VALID_DIRECTIONS.includes(requestedDir) || !dirs.includes(requestedDir)) {
+        const err = new Error(`Operation ${op.id} does not support direction "${requestedDir}"`);
+        err.code = "INVALID_DIRECTION";
+        err.meta = { opId: op.id, requestedDirection: requestedDir, supportedDirections: dirs };
+        throw err;
+      }
+      dir = requestedDir;
+    } else {
+      dir = dirs.includes("run") ? "run" : dirs.includes("encode") ? "encode" : dirs[0];
+    }
 
     const fn = op[dir];
     if (typeof fn !== "function") {
-      throw new Error(`Operation ${op.id} does not support direction "${dir}"`);
+      const err = new Error(`Operation ${op.id} does not support direction "${dir}"`);
+      err.code = "INVALID_DIRECTION";
+      err.meta = { opId: op.id, requestedDirection: dir, supportedDirections: dirs };
+      throw err;
     }
 
+    const runtimeCallbacks = {};
+    const confirmNetwork = typeof opts.confirmNetwork === "function"
+      ? opts.confirmNetwork
+      : (typeof opts.params?.confirmNetwork === "function" ? opts.params.confirmNetwork : null);
+    if (confirmNetwork) runtimeCallbacks.confirmNetwork = confirmNetwork;
+    const signal = opts.signal ?? opts.params?.signal ?? null;
+    if (signal && typeof signal === "object" && "aborted" in signal) runtimeCallbacks.signal = signal;
+
     const baseParams = { ...defaultParams(op), ...(opts.params || {}) };
+    delete baseParams.confirmNetwork;
+    delete baseParams.signal;
+
     const inputRule = ioPresentationRule(op, 'input', dir, baseParams);
     const outputRule = ioPresentationRule(op, 'output', dir, baseParams);
     const inputView = inputRule?.owner === 'operation' ? 'text' : opts.inputView || inputRule?.defaultView || 'text';
@@ -796,9 +1934,10 @@ export async function executeOp(opId, opts = {}) {
         textInput = dec.text;
         if (dec.warnings?.length) warnings.push(...dec.warnings);
       }
-    } else if (!rawBytes && op.acceptsBytes && textInput.length > 0 && inputRule?.owner !== "operation") {
+    } else if (!rawBytes && op.acceptsBytes && textInput.length > 0 && inputRule?.owner === "view") {
       const cs = inputCharset === "auto" ? "utf-8" : normalizeCharset(inputCharset);
-      const enc = encodeText(textInput, { charset: cs, keepBom });
+      const useBom = keepBom && BOM_CHARSETS.has(cs);
+      const enc = encodeText(textInput, { charset: cs, bom: useBom });
       rawBytes = enc instanceof Uint8Array ? enc : enc?.bytes;
     }
 
@@ -810,12 +1949,22 @@ export async function executeOp(opId, opts = {}) {
     };
 
     let invocationInput = textInput;
-    let invocationParams = runParams;
+    let cloneableParams = runParams;
     if (opts.fields && typeof opts.fields === "object" && Object.keys(opts.fields).length > 0) {
       const normalized = normalizeInput(op, { schemaVersion: 1, opId: op.id, direction: dir, inputKind: rawBytes ? "bytes" : "text", input: rawBytes || textInput, fileName: opts.fileName, mime: opts.fileMime, fields: opts.fields, params: runParams, ...(opts.files ? { files: opts.files } : {}) });
       const adapted = legacyInvocation(op, normalized);
       invocationInput = adapted.input;
-      invocationParams = adapted.params;
+      cloneableParams = adapted.params;
+    }
+    const invocationParams = (runtimeCallbacks.confirmNetwork || runtimeCallbacks.signal)
+      ? { ...cloneableParams, ...runtimeCallbacks }
+      : cloneableParams;
+
+    if (runtimeCallbacks.signal?.aborted) {
+      const abortErr = new Error("Operation cancelled");
+      abortErr.code = "EBCTF_CANCELLED";
+      abortErr.cancelled = true;
+      throw abortErr;
     }
 
     const ci = opts.bypassCustom ? null : getCustomImpl(op.id);
@@ -826,8 +1975,8 @@ export async function executeOp(opId, opts = {}) {
           code: ci.code,
           dir,
           input: invocationInput,
-          params: invocationParams,
-          rawBytes: invocationParams.rawBytes || null,
+          params: cloneableParams,
+          rawBytes: cloneableParams.rawBytes || null,
         }).then((r) => {
           if (r.warning) warnings.push(r.warning);
           if (!r.ok) throw new Error(r.error + (r.line ? `（第 ${r.line} 行）` : ""));
@@ -864,7 +2013,7 @@ export async function executeOp(opId, opts = {}) {
 
     let displayOutput = outputText;
     if (outputView !== "text") {
-      const bytesForView = outputBytes || (files.length === 1 && !outputText ? files[0].bytes : null);
+      const bytesForView = outputBytes || (files.length === 1 && files[0]?.bytes instanceof Uint8Array ? files[0].bytes : null);
       if (bytesForView) displayOutput = bytesToView(bytesForView, outputView, { bitOrder });
       else warnings.push(t('ui.io.textOutputNoop', outputView));
     }
@@ -887,6 +2036,9 @@ export async function executeOp(opId, opts = {}) {
     return {
       ok: productState.status === "ok",
       status: productState.status,
+      code: productState.error?.code || null,
+      meta: rawResult?.error?.meta ?? rawResult?.meta ?? null,
+      cancelled: productState.status === "cancelled",
       opId: op.id,
       dir,
       text: displayOutput,
@@ -902,8 +2054,26 @@ export async function executeOp(opId, opts = {}) {
     };
   } catch (err) {
     const elapsedMs = Math.round(((typeof performance !== "undefined" ? performance.now() : Date.now()) - start) * 100) / 100;
+    const isCancelled = Boolean(
+      err?.cancelled === true
+      || err?.code === "EBCTF_CANCELLED"
+      || err?.code === "TASK_CANCELLED"
+      || err?.name === "AbortError"
+    );
+    const isTimeout = Boolean(
+      !isCancelled && (err?.code === "EBCTF_TIMEOUT" || err?.code === "TASK_TIMEOUT")
+    );
+    const status = isCancelled ? "cancelled" : isTimeout ? "timeout" : "error";
+    const code = typeof err?.code === "string" && err.code
+      ? err.code
+      : (isCancelled ? "EBCTF_CANCELLED" : isTimeout ? "EBCTF_TIMEOUT" : "EXECUTION_ERROR");
+    const meta = err && typeof err.meta === "object" && err.meta !== null ? err.meta : null;
     return {
       ok: false,
+      status,
+      code,
+      meta,
+      cancelled: isCancelled,
       opId: canonical,
       dir: opts.dir || "run",
       text: "",
@@ -1175,6 +2345,7 @@ export const plugins = {
   loadMcpBridge: viewsPlugins.loadMcpBridge,
   loadMcpRuntime: viewsPlugins.loadMcpRuntime,
   loadOfflinePacks: viewsPlugins.loadOfflinePacks,
+  loadHelloCipher: () => import("../plugin/examples/hello-cipher/index.js"),
   builtinAddons: [
     {
       id: "dcode-extras-2026-10",
@@ -1186,7 +2357,8 @@ export const plugins = {
       id: "hello-cipher",
       name: "Hello Cipher 示例插件",
       nameEn: "Hello Cipher Sample Plugin",
-      url: "./addons/hello-cipher/index.js",
+      url: "./src/plugin/examples/hello-cipher/index.js",
+      builtin: true,
     },
   ],
 };
@@ -1308,6 +2480,7 @@ export function createToolboxEngine() {
     operationTagItems,
     activeFieldsForDirection,
     searchOps,
+    warmupSearchIndex,
     executeOp,
     runOpOffThread,
     cancelOpRun,
@@ -1327,7 +2500,10 @@ export function createToolboxEngine() {
       quickConv: viewsQuickConv,
       inspect: viewsInspect,
       codeImg: viewsCodeImg,
-      special: viewsSpecial,
+      special: {
+        ...viewsSpecial,
+        loadTokenizerPresets: () => import("../core/tokenizerPresets.js"),
+      },
       recipe: viewsRecipe,
     },
     secret: {
@@ -1337,7 +2513,12 @@ export function createToolboxEngine() {
       migrateDraftRecord,
       filterParams,
       isSensitiveParamKey,
+      isSensitiveFieldArea,
+      opIdFromDraftId,
+      policyVersion,
       SECRET_INPUT_OPS,
+      SENSITIVE_PARAM_LIST,
+      SENSITIVE_FIELD_LIST,
     },
     paramFile: {
       PARAMETER_FILE_LIMIT,
@@ -1386,6 +2567,8 @@ export function createToolboxEngine() {
       licensePublicKeyFingerprint,
       resolveLicenseBranding,
       displayAppName,
+      LOCAL_QUOTE,
+      showLocalQuote,
       FOUNDER_CONTRIBUTOR,
       OTHER_CONTRIBUTORS,
       getCustomImpl,
@@ -1396,6 +2579,8 @@ export function createToolboxEngine() {
       listEnabledOpIds,
       runCustomWithTimeout,
     },
+    getRelatedOps: (opId, opts = {}) =>
+      getRelatedOps(opId, { limit: 8, isLoaded: (id) => Boolean(getOp(id)), ...opts }),
     nodeview: headlessNodeview,
   };
 }

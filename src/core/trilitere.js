@@ -142,6 +142,14 @@ function trilitereDecode(text, variant, symbolsSpec) {
   return out;
 }
 
+function resolveTrilitereSymbols(p) {
+  const preset = (p && p.symbolPreset) || "custom";
+  if (preset === "abc") return "ABC";
+  if (preset === "oneIndexed") return "123";
+  if (preset === "zeroIndexed") return "012";
+  return (p && p.symbols != null) ? p.symbols : "ABC";
+}
+
 register({
   id: "trilitere",
   metadataVersion: 1,
@@ -155,10 +163,17 @@ register({
         { value: "base3", label: "Base 3（空格=CCC，A=AAA…Z=CCB）" },
         { value: "base3space", label: "Base 3（空格=AAA，A=AAB…Z=CCC）" },
       ] },
+    { key: "symbolPreset", label: "符号预设", type: "select", control: "segmented", default: "custom",
+      options: [
+        { value: "custom", label: "自定义" },
+        { value: "abc", label: "ABC" },
+        { value: "oneIndexed", label: "123 (1-基)" },
+        { value: "zeroIndexed", label: "012 (0-基)" },
+      ] },
     { key: "symbols", label: "使用的三个符号", type: "text", default: "ABC", placeholder: "如 ABC / 123 / 012" },
   ],
-  encode: (t, p) => trilitereEncode(t, (p && p.variant) || "base3", (p && p.symbols != null) ? p.symbols : "ABC"),
-  decode: (t, p) => trilitereDecode(t, (p && p.variant) || "base3", (p && p.symbols != null) ? p.symbols : "ABC"),
+  encode: (t, p) => trilitereEncode(t, (p && p.variant) || "base3", resolveTrilitereSymbols(p)),
+  decode: (t, p) => trilitereDecode(t, (p && p.variant) || "base3", resolveTrilitereSymbols(p)),
 });
 
 export { trilitereEncode, trilitereDecode, trilitereTable, parseSymbols, normVariant };

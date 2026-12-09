@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { extname, join } from "node:path";
+import { extname, join, resolve } from "node:path";
 import { execFileSync, execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
 import { PACKS } from "../src/core/offlinePacks.js";
 
 const execFileAsync = promisify(execFile);
@@ -31,11 +32,7 @@ const runtimeExts = new Set([
 // ⚠ 只用 --cached（默认）会漏掉「已写盘但还没提交」的新模块——而 main.js 是**静态 import**
 //   它们的，漏进清单 = 离线时 main.js 直接加载失败 = 整个 PWA 打不开（不是少个功能而已）。
 //   2026-08-23 实测漏了 radixAll/progCalc/unitConv 三个，故改成 cached ∪ others。
-const tracked = (await gitLsFiles())
-  .split("\0")
-  .filter(Boolean)
-  .filter((file) => runtimeExts.has(extname(file).toLowerCase()))
-  .sort();
+//   扫描范围固定仅限 src/ 与 public/；独立离线手册目录 manual/ 不参与扫描也不进入预缓存。
 
 // ---------------------------------------------------------------------------
 // H1 按需资产瘦身（2026-08-26，审计-性能 H1/M4）：以下资产在 UI 里本来就是懒加载
@@ -47,9 +44,13 @@ const tracked = (await gitLsFiles())
 //   main.js 静态 import 链上的文件一个都不能剔（剔了 = 离线白屏）。
 //   清单变动时必跑：node 工具/rt_browser_ids.mjs（⑤ 断网段验证回填生效）。
 // ---------------------------------------------------------------------------
-const EXCLUDE_RULES = [
+export const MANUAL_EXCLUDE_RE = /^(?:\.\/)?(?:public\/)?manual\/.*\.html$/i;
+
+export const EXCLUDE_RULES = [
   [/^src\/nodeview\//, "Node workspace (loaded on demand)"],
   [/^public\/license-verifier\//, "独立授权验证器（不随产品分发）"],
+  // 离线双语使用手册（约 8 MiB × 2）：随发行包 manual/ 目录按需打开，严禁进入首屏 PWA 预缓存
+  [MANUAL_EXCLUDE_RE, "离线使用手册（按需打开，严禁进入 PWA 预缓存）"],
   // 天珩全量四平面 th-p0/p1/p2/p16（envPanel 点按钮才 loadFontPlane；正则不匹配首屏子集
   // th-ctf-subset.woff2 —— 它被 fonts.css @font-face 直接引用，必须留在预缓存）
   [/^public\/fonts\/th\/th-p\d+\.woff2$/, "天珩全量字库平面（懒 loadFontPlane）"],
@@ -95,88 +96,133 @@ const EXCLUDE_RULES = [
   // 失败静默降级为纯规则打分
   [/^public\/models\//, "byteStat CNN 权重（一键解码才 fetch）"],
 ];
-const isExcluded = (file) => EXCLUDE_RULES.find(([re]) => re.test(file));
+export const isExcluded = (file) => EXCLUDE_RULES.find(([re]) => re.test(file));
 
-// 本地删除但尚未提交的文件仍会出现在 git ls-files 里；跳过磁盘不存在的条目，
-// 否则单个删除就会让整个清单生成 ENOENT。
-const present = tracked.filter((file) => existsSync(file));
-if (present.length !== tracked.length) {
-  console.warn(`跳过 ${tracked.length - present.length} 个已从磁盘删除但仍在 git 索引中的文件`);
-}
-const kept = present.filter((file) => !isExcluded(file));
-const dropped = present.filter(isExcluded);
-
-// ---------------------------------------------------------------------------
-// T709 离线增强包清单：条目与 src/core/offlinePacks.js 的 PACKS 完全一致。
-// rev 按条目名和文件内容计算。JS 统一为 Git 的 LF 形式，避免不同工作区换行改变包体积或版本；
-// 二进制逐字节读取。声明 bytes 只用于体积漂移校验，不能代替内容哈希。
-// 包条目不在预缓存清单里，只在用户点安装时由 SW 下载。
-// ---------------------------------------------------------------------------
-const packRev = async (p) => {
-  const h = createHash("sha256");
-  let bytes = 0;
-  for (const e of p.entries) {
-    const raw = await readFile(join(process.cwd(), e.name.slice(1)));
-    const content = e.name.endsWith(".js") ? Buffer.from(raw.toString("utf8").replace(/\r\n/g, "\n")) : raw;
-    if (content.length !== e.bytes) {
-      throw new Error(`离线包体积漂移：${e.name} 声明 ${e.bytes}，实际 ${content.length}`);
-    }
-    bytes += content.length;
-    h.update(e.name);
-    h.update("\0");
-    h.update(content);
+export function assertNoManualLeak(assetList) {
+  const leakedManual = assetList.filter((entry) => MANUAL_EXCLUDE_RE.test(entry));
+  if (leakedManual.length) {
+    throw new Error(`离线使用手册不得进入 PWA 预缓存清单：${leakedManual.join(", ")}`);
   }
-  if (p.bytes !== bytes) throw new Error(`离线包总大小不一致：${p.id} 声明 ${p.bytes}，实际 ${bytes}`);
-  return h.digest("hex").slice(0, 8);
-};
-const packsOut = await Promise.all(PACKS.map(async (p) => ({
-  id: p.id,
-  rev: await packRev(p),
-  bytes: p.bytes,
-  entries: p.entries.map((e) => e.name),
-})));
-const packsSource = `self.__EBCTF_PACK_REV = ${JSON.stringify(packsOut.map((p) => p.id + ":" + p.rev).join(","))};\n`
-  + `self.__EBCTF_PACKS = ${JSON.stringify(packsOut, null, 2)};\n`;
+}
 
-// ① 包条目不得留在预缓存清单里（漏剔 = 首屏回涨 44MB）
-const leaked = PACKS.flatMap((p) => p.entries.map((e) => e.name.slice(1)))
-  .filter((file) => !isExcluded(file));
-if (leaked.length) {
-  throw new Error(`离线包条目仍在预缓存清单（EXCLUDE_RULES 失配）：${leaked.join(", ")}`);
-}
-const assets = ["./", "./index.html", "./minimal.html", "./manifest.json", "./sw.js", "./sw-assets.js", "./sw-packs.js"]
-  .concat(kept.map((file) => `./${file.replaceAll("\\", "/")}`));
+export async function generateSwAssets({ dryRun = false, json = false } = {}) {
+  const tracked = (await gitLsFiles())
+    .split("\0")
+    .filter(Boolean)
+    .filter((file) => runtimeExts.has(extname(file).toLowerCase()))
+    .sort();
 
-const hash = createHash("sha256");
-const swSource = await readFile("sw.js", "utf8");
-// Exclude the generated stamp from its own digest so regeneration is idempotent.
-const swWithoutStamp = swSource.replace(/^\/\/ BUILD-STAMP:.*\r?\n/m, "");
-for (const file of ["index.html", "minimal.html", "manifest.json", "sw.js", ...kept]) {
-  hash.update(file);
-  hash.update(file === "sw.js" ? swWithoutStamp : await readFile(file));
+  // 本地删除但尚未提交的文件仍会出现在 git ls-files 里；跳过磁盘不存在的条目，
+  // 否则单个删除就会让整个清单生成 ENOENT。
+  const present = tracked.filter((file) => existsSync(file));
+  if (!json && present.length !== tracked.length) {
+    console.warn(`跳过 ${tracked.length - present.length} 个已从磁盘删除但仍在 git 索引中的文件`);
+  }
+  const kept = present.filter((file) => !isExcluded(file));
+  const dropped = present.filter(isExcluded);
+
+  // ---------------------------------------------------------------------------
+  // 离线增强包清单：条目与 src/core/offlinePacks.js 的 PACKS 完全一致。
+  // rev 按条目名和文件内容计算。JS 统一为 Git 的 LF 形式，避免不同工作区换行改变包体积或版本；
+  // 二进制逐字节读取。声明 bytes 只用于体积漂移校验，不能代替内容哈希。
+  // 包条目不在预缓存清单里，只在用户点安装时由 SW 下载。
+  // ---------------------------------------------------------------------------
+  const packRev = async (p) => {
+    const h = createHash("sha256");
+    let bytes = 0;
+    for (const e of p.entries) {
+      const raw = await readFile(join(process.cwd(), e.name.slice(1)));
+      const content = e.name.endsWith(".js") ? Buffer.from(raw.toString("utf8").replace(/\r\n/g, "\n")) : raw;
+      if (content.length !== e.bytes) {
+        throw new Error(`离线包体积漂移：${e.name} 声明 ${e.bytes}，实际 ${content.length}`);
+      }
+      bytes += content.length;
+      h.update(e.name);
+      h.update("\0");
+      h.update(content);
+    }
+    if (p.bytes !== bytes) throw new Error(`离线包总大小不一致：${p.id} 声明 ${p.bytes}，实际 ${bytes}`);
+    return h.digest("hex").slice(0, 8);
+  };
+  const packsOut = await Promise.all(PACKS.map(async (p) => ({
+    id: p.id,
+    rev: await packRev(p),
+    bytes: p.bytes,
+    entries: p.entries.map((e) => e.name),
+  })));
+  const packsSource = `self.__EBCTF_PACK_REV = ${JSON.stringify(packsOut.map((p) => p.id + ":" + p.rev).join(","))};\n`
+    + `self.__EBCTF_PACKS = ${JSON.stringify(packsOut, null, 2)};\n`;
+
+  // ① 包条目不得留在预缓存清单里（漏剔 = 首屏回涨 44MB）
+  const leaked = PACKS.flatMap((p) => p.entries.map((e) => e.name.slice(1)))
+    .filter((file) => !isExcluded(file));
+  if (leaked.length) {
+    throw new Error(`离线包条目仍在预缓存清单（EXCLUDE_RULES 失配）：${leaked.join(", ")}`);
+  }
+  const assets = ["./", "./index.html", "./minimal.html", "./manifest.json", "./sw.js", "./sw-assets.js", "./sw-packs.js"]
+    .concat(kept.map((file) => `./${file.replaceAll("\\", "/")}`));
+
+  // ② 离线使用手册（manual/*.html）显式禁止进入预缓存清单
+  assertNoManualLeak(assets);
+
+  const hash = createHash("sha256");
+  const swSource = await readFile("sw.js", "utf8");
+  // Exclude the generated stamp from its own digest so regeneration is idempotent.
+  const swWithoutStamp = swSource.replace(/^\/\/ BUILD-STAMP:.*\r?\n/m, "");
+  for (const file of ["index.html", "minimal.html", "manifest.json", "sw.js", ...kept]) {
+    hash.update(file);
+    hash.update(file === "sw.js" ? swWithoutStamp : await readFile(file));
+  }
+  // 按需资产（EXCLUDE_RULES）不进预缓存，但**必须进 revision**：否则 WASM/KaTeX/语言包
+  // 更新后 ASSET_REV 不变，老用户 SW 不会换缓存名，按需资产会一直命中旧缓存（安全审计 2026-10）。
+  // 只哈希内容、不加入 assets 清单，预缓存体积不变。
+  for (const file of dropped) {
+    hash.update(file);
+    hash.update(await readFile(file));
+  }
+  // sw-packs.js 以本轮内存内容入哈希，而不是磁盘上一轮的旧文件：
+  // 否则「只改 PACKS 不改其它资产」时 ASSET_REV 不变，SW 不会更新，清单停在旧内容。
+  hash.update("sw-packs.js");
+  hash.update(packsSource);
+  const revision = hash.digest("hex").slice(0, 16);
+  const source = `self.__EBCTF_ASSET_REV = ${JSON.stringify(revision)};\nself.__EBCTF_ASSETS = ${JSON.stringify(assets, null, 2)};\n`;
+
+  if (!dryRun) {
+    await writeFile("sw-packs.js", packsSource);
+    await writeFile("sw-assets.js", source);
+    await writeFile("sw.js", `// BUILD-STAMP: ${revision}\n${swWithoutStamp}`);
+  }
+
+  const byReason = new Map();
+  for (const file of dropped) {
+    const reason = isExcluded(file)[1];
+    byReason.set(reason, (byReason.get(reason) || 0) + 1);
+  }
+
+  const summary = {
+    dryRun,
+    revision,
+    assetsCount: assets.length,
+    droppedCount: dropped.length,
+    manualExcludedExplicitly: true,
+    manualLeakedCount: 0,
+    packs: packsOut.map((p) => ({ id: p.id, rev: p.rev, count: p.entries.length })),
+  };
+
+  if (json) {
+    console.log(JSON.stringify(summary, null, 2));
+  } else {
+    console.log(`sw-assets.js: ${assets.length} files, revision ${revision}${dryRun ? " (dry-run)" : ""}`);
+    console.log(`sw-packs.js: ${packsOut.map((p) => `${p.id}@${p.rev} (${p.entries.length})`).join(", ")}`);
+    console.log(`按需资产剔除 ${dropped.length} 项（运行时回填 + cache-first 兜底）:`);
+    for (const [reason, n] of byReason) console.log(`  - ${reason}: ${n} 项`);
+  }
+  return summary;
 }
-// 按需资产（EXCLUDE_RULES）不进预缓存，但**必须进 revision**：否则 WASM/KaTeX/语言包
-// 更新后 ASSET_REV 不变，老用户 SW 不会换缓存名，按需资产会一直命中旧缓存（安全审计 2026-10）。
-// 只哈希内容、不加入 assets 清单，预缓存体积不变。
-for (const file of dropped) {
-  hash.update(file);
-  hash.update(await readFile(file));
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  const argv = process.argv.slice(2);
+  const dryRun = argv.includes("--dry-run");
+  const json = argv.includes("--json");
+  await generateSwAssets({ dryRun, json });
 }
-// sw-packs.js 以本轮内存内容入哈希，而不是磁盘上一轮的旧文件：
-// 否则「只改 PACKS 不改其它资产」时 ASSET_REV 不变，SW 不会更新，清单停在旧内容。
-hash.update("sw-packs.js");
-hash.update(packsSource);
-const revision = hash.digest("hex").slice(0, 16);
-const source = `self.__EBCTF_ASSET_REV = ${JSON.stringify(revision)};\nself.__EBCTF_ASSETS = ${JSON.stringify(assets, null, 2)};\n`;
-await writeFile("sw-packs.js", packsSource);
-await writeFile("sw-assets.js", source);
-await writeFile("sw.js", `// BUILD-STAMP: ${revision}\n${swWithoutStamp}`);
-console.log(`sw-assets.js: ${assets.length} files, revision ${revision}`);
-console.log(`sw-packs.js: ${packsOut.map((p) => `${p.id}@${p.rev} (${p.entries.length})`).join(", ")}`);
-console.log(`按需资产剔除 ${dropped.length} 项（运行时回填 + cache-first 兜底）:`);
-const byReason = new Map();
-for (const file of dropped) {
-  const reason = isExcluded(file)[1];
-  byReason.set(reason, (byReason.get(reason) || 0) + 1);
-}
-for (const [reason, n] of byReason) console.log(`  - ${reason}: ${n} 项`);

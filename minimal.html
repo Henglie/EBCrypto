@@ -6,10 +6,18 @@
   <title>码小妹 · EBCrypto — 极简原生模式</title>
   <meta name="description" content="码小妹 · EBCrypto 极简原生浏览器控件界面：与完整版排版、操作逻辑及全部功能 100% 一致，零框架、零主题、零字体依赖、纯前端零外发。" />
   <link rel="icon" type="image/png" sizes="32x32" href="public/icons/app-icon-32.png" />
+  <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="src/ui-minimal/layout.css" />
   <script type="module" src="src/ui-minimal/app.js"></script>
 </head>
 <body>
+  <!-- ============ PWA 更新提示横幅（与 index.html 同步） ============ -->
+  <div id="minSwUpdateBanner" class="min-sw-banner" role="status" aria-live="polite" hidden>
+    <span id="minSwUpdateText">检测到新版本已就绪</span>
+    <button type="button" id="minSwUpdateBtn">立即刷新更新</button>
+    <button type="button" id="minSwUpdateDismiss" aria-label="稍后">×</button>
+  </div>
+
   <!-- ============ 顶栏（与 index.html 1:1 同构） ============ -->
   <header class="min-topbar" id="minTopbar">
     <div class="min-topbar-brand">

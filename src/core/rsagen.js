@@ -1,5 +1,5 @@
 /*
- * rsagen.js — RSA 密钥对生成 + DER/PEM 导出（cat:'modern'）
+ * rsagen.js — RSA 密钥对生成 + DER/PEM/JWK 导出（cat:'asym'）
  *
  * 标准依据（照标准实现，不编造）：
  * - PKCS#1 v2.2 = RFC 8017 (2016-11)
@@ -14,6 +14,8 @@
  *   · INTEGER 非负且最高位为 1 时加前导 0x00（X.690 §8.3.2）
  *   · 长度：短形式 <128 单字节；长形式 0x80|字节数 后接大端（§8.1.3.4）
  *   · OID 弧值 base-128 编码，除末字节外最高位置 1（§8.19）
+ * - JWK = RFC 7517 / RFC 7518 §2, §6.3.1, §6.3.2 & RFC 7638 §3.2
+ *   · Base64urlUInt：最小长度无符号大端字节序列，严禁附带 ASN.1 有符号前导 0x00
  * - PEM 封装 = RFC 7468 §5.2：64 字符折行，"-----BEGIN/END label-----"
  *
  * 素数复用 primeGen.js（generatePrime：最高位/最低位置 1 的随机奇数 +
@@ -65,8 +67,23 @@ function modInv(a, m) {
 }
 
 // ============================================================
-// DER 编解码（ITU-T X.690）— 纯函数，供 PEM/JWK 层复用
+// DER 编解码（ITU-T X.690）与无符号大端编码（RFC 7518）
 // ============================================================
+
+/**
+ * 非负 BigInt → 最小无符号大端字节（RFC 7518 §2 Base64urlUInt）：
+ * 不含 ASN.1 有符号前导 0x00；0 编码为单字节 0x00。
+ */
+export function bigintToUnsignedBytes(v) {
+  if (typeof v !== "bigint" || v < 0n) throw new Error("bigintToUnsignedBytes 仅支持非负整数");
+  if (v === 0n) return Uint8Array.of(0);
+  let hex = v.toString(16);
+  if (hex.length % 2) hex = "0" + hex;
+  const n = hex.length / 2;
+  const out = new Uint8Array(n);
+  for (let i = 0; i < n; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
 
 /**
  * 非负 BigInt → DER INTEGER 内容字节（最小编码）：
@@ -75,14 +92,7 @@ function modInv(a, m) {
  */
 export function bigintToDerBytes(v) {
   if (v < 0n) throw new Error("bigintToDerBytes 仅支持非负整数");
-  let hex = v.toString(16);
-  if (hex.length % 2) hex = "0" + hex;
-  const n = hex.length / 2;
-  const bytes = new Uint8Array(n);
-  for (let i = 0; i < n; i++) bytes[i] = parseInt(hex.substr(i * 2, 2), 16);
-  let s = 0;
-  while (s < n - 1 && bytes[s] === 0) s++; // 去多余前导 0，保留至少 1 字节
-  let out = bytes.subarray(s);
+  let out = bigintToUnsignedBytes(v);
   if (out[0] & 0x80) {
     const padded = new Uint8Array(out.length + 1);
     padded.set(out, 1);
@@ -113,7 +123,7 @@ function derLengthBytes(len) {
   const n = hex.length / 2;
   const out = new Uint8Array(1 + n);
   out[0] = 0x80 | n;
-  for (let i = 0; i < n; i++) out[1 + i] = parseInt(hex.substr(i * 2, 2), 16);
+  for (let i = 0; i < n; i++) out[1 + i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
   return out;
 }
 
@@ -404,8 +414,8 @@ const PEM_TYPE_OPTIONS = [
   { value: "spki", label: "公钥 SPKI（PUBLIC KEY，RFC 5280）" },
 ];
 
-// 产物协议（2026-09-02）：下载文件格式选项——PEM 主交付，DER/JWK 为次级（产品裁决，
-// 下拉选项走注册表 select 参数即项目原生风格）。JWK 按 RFC 7518 §6.3.1 全 CRT 参数。
+// 产物协议：下载文件格式选项——PEM 主交付，DER/JWK 为次级。
+// JWK 严格按 RFC 7518 §2 / §6.3.1 Base64urlUInt 无符号最小大端编码。
 const DL_FORMAT_OPTIONS = [
   { value: "pem", label: "仅 PEM（私钥 + 公钥两个 .pem）" },
   { value: "pem+der", label: "PEM + DER（追加两份 .der 二进制）" },
@@ -413,8 +423,9 @@ const DL_FORMAT_OPTIONS = [
   { value: "pem+der+jwk", label: "PEM + DER + JWK（全格式）" },
 ];
 
-function bigintToB64url(v) {
-  return bytesToBase64(bigintToDerBytes(v)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+/** 非负 BigInt → Base64urlUInt（RFC 7518 §2，严禁附带 DER 符号前导 0x00）。 */
+export function bigintToB64url(v) {
+  return bytesToBase64(bigintToUnsignedBytes(v)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
 register({
@@ -469,7 +480,7 @@ register({
       lines.push("", "提示：512/1024 位已被现实攻破（教学演示用），真实场景至少 2048 位。");
     }
 
-    // 产物协议（2026-09-02）：私钥 / 公钥分开交付（产品裁决）——PEM 主按钮，
+    // 产物协议：私钥 / 公钥分开交付——PEM 主按钮，
     // DER / JWK 按 dlFormat 追加。文本区的 PEM 保持所选 pemType 不变。
     const fmtRaw = String(p?.dlFormat ?? "pem");
     const fmt = DL_FORMAT_OPTIONS.some((o) => o.value === fmtRaw) ? fmtRaw : "pem";

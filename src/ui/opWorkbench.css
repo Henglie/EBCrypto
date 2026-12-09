@@ -81,6 +81,11 @@ html .op-config .op-params { padding: 14px; background: var(--surface-1); border
 .op-workbench[data-layout="split"] .dir-seg { margin-bottom: 12px; }
 .op-workbench[data-layout="split"] #dirSeg { width: fit-content; margin-inline: auto; }
 .op-workbench[data-layout="split"] #dirSeg > button { flex: 0 0 auto; }
+.op-config .param > .dir-seg.param-segmented {
+  display: flex; flex-wrap: wrap; width: 100%; max-width: 100%; min-width: 0;
+  overflow-x: visible; margin-bottom: 0;
+}
+.op-config .param > .dir-seg.param-segmented > button { flex: 1 1 auto; }
 .op-workbench[data-layout="split"] .ci-group { flex-wrap: wrap; gap: 10px; }
 .op-workbench[data-layout="split"] .ci-toggle-row { min-width: 0; }
 .op-workbench[data-layout="split"] .ci-toggle-label { white-space: normal; }

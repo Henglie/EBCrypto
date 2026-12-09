@@ -467,6 +467,9 @@ function qrSectionFor(text, extra, name, frame, srcW, srcH, tagSuffix, meta) {
 
 /** 自研链路 result → 段说明行（字段与报告口径同形）。 */
 function legacyExtraOf(r) {
+  if (r && r.format && !/qr/i.test(r.format)) {
+    return "自研链路 " + (r.via || "symboldetect") + "，" + r.format;
+  }
   const ecl = (typeof r.ecl === "number") ? ["L", "M", "Q", "H"][r.ecl] : (r.ecl || "-");
   return "自研链路 " + r.via + "，版本 v" + r.version + " " + r.size + "×" + r.size +
     "，" + ecl + "，掩码 " + r.mask + (r.errorCount != null ? "，RS 纠错 " + r.errorCount + " 处" : "");
@@ -498,8 +501,8 @@ async function unifiedQrSections(bytes, name, control = null, params = null, opt
     const big = decoded.width * decoded.height > 800000;
     const budget = _budgetOf(jpeg);
     const scanOpt = big
-      ? { budgetMs: DRAGIN_SCAN_BUDGET_MS, tryHarder: false, tryDownscale: false, maxNumberOfSymbols: 8, params: confirmed, softPixels: budget.soft, hardPixels: budget.hard, deadline, zxAttemptMs: DRAGIN_ZXING_ATTEMPT_MS }
-      : { budgetMs: DRAGIN_SCAN_BUDGET_MS, params: confirmed, softPixels: budget.soft, hardPixels: budget.hard, deadline, zxAttemptMs: DRAGIN_ZXING_ATTEMPT_MS };
+      ? { budgetMs: DRAGIN_SCAN_BUDGET_MS, formats: "all", tryHarder: false, tryDownscale: false, maxNumberOfSymbols: 8, params: confirmed, softPixels: budget.soft, hardPixels: budget.hard, deadline, zxAttemptMs: DRAGIN_ZXING_ATTEMPT_MS }
+      : { budgetMs: DRAGIN_SCAN_BUDGET_MS, formats: "all", params: confirmed, softPixels: budget.soft, hardPixels: budget.hard, deadline, zxAttemptMs: DRAGIN_ZXING_ATTEMPT_MS };
     try { r = await scanRgba(rgba, decoded.width, decoded.height, scanOpt); } catch { r = null; }
     if (!r || !r.ok) return false;
     const W = decoded.width, H = decoded.height;
@@ -522,7 +525,7 @@ async function unifiedQrSections(bytes, name, control = null, params = null, opt
       }
     } else if (r.result) {
       for (const s of qrSectionFor(r.result.text || "", legacyExtraOf(r.result), name, info, W, H, "",
-        { format: "QRCode", source: "imageAnalysis" })) sections.push(s);
+        { format: r.result.format || "QRCode", source: "imageAnalysis" })) sections.push(s);
     }
     return sections.length > before;
   };

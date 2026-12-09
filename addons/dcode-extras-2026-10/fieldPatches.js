@@ -1,9 +1,9 @@
 /*
- * fieldPatches.js — T957 游戏求解器多字段输入补丁（MT810/T957 接线）。
+ * fieldPatches.js — 游戏求解器多字段输入与交互编辑器补丁。
  *
- * 由 资料/工程留存/T957/candidates/field-patches.json 逐字生成（不手工誊抄）：
- * 8 个 op 追加 fields/fieldsJoin（UI 自动渲染多字段框，按 fieldsJoin 拼回输入，与旧多行输入等价）；
- * 归一化在 run 入口做：_to_0（华容道 _→0）、dash_to_underscore（短语 -→_，仅 === 之前）。
+ * 为游戏与多输入算子追加 fields/fieldsJoin/inputEditor（UI 自动渲染多字段框或可视化编辑器，
+ * 拼回与原单框等价的输入）；归一化在 run 入口执行：_to_0（华容道 _→0）、
+ * dash_to_underscore（短语 -→_，仅 === 之前）等。
  * 不改 ops 源文件；在插件 setup 注册时按 id 注入。
  */
 
@@ -593,10 +593,12 @@ const PATCHES = {
   "dcode-extras-2026-10/d4-text-diff": {
     "fieldsMode": "slots",
     "joinMode": "sep",
+    "hideParams": ["sep"],
     "fields": [
       {
         "key": "A",
         "label": "文本 A",
+        "placeholder": "粘贴第一段文本（A）",
         "accepts": [
           "text",
           "bytes"
@@ -608,6 +610,7 @@ const PATCHES = {
       {
         "key": "B",
         "label": "文本 B",
+        "placeholder": "粘贴第二段文本（B）",
         "accepts": [
           "text",
           "bytes"
@@ -621,10 +624,12 @@ const PATCHES = {
   "dcode-extras-2026-10/d4-plagiarism": {
     "fieldsMode": "slots",
     "joinMode": "sep",
+    "hideParams": ["sep"],
     "fields": [
       {
         "key": "A",
         "label": "文本 A",
+        "placeholder": "粘贴第一段待比对文本（A）",
         "accepts": [
           "text",
           "bytes"
@@ -636,6 +641,7 @@ const PATCHES = {
       {
         "key": "B",
         "label": "文本 B",
+        "placeholder": "粘贴第二段待比对文本（B）",
         "accepts": [
           "text",
           "bytes"
@@ -649,10 +655,12 @@ const PATCHES = {
   "dcode-extras-2026-10/d4-set-diff": {
     "fieldsMode": "slots",
     "joinMode": "sep",
+    "hideParams": ["sep"],
     "fields": [
       {
         "key": "A",
         "label": "列表 A",
+        "placeholder": "每行一项（集合 A）",
         "accepts": [
           "text",
           "bytes"
@@ -664,6 +672,7 @@ const PATCHES = {
       {
         "key": "B",
         "label": "列表 B",
+        "placeholder": "每行一项（集合 B）",
         "accepts": [
           "text",
           "bytes"
@@ -677,10 +686,12 @@ const PATCHES = {
   "dcode-extras-2026-10/d4-set-common": {
     "fieldsMode": "slots",
     "joinMode": "sep",
+    "hideParams": ["sep"],
     "fields": [
       {
         "key": "A",
         "label": "列表 A",
+        "placeholder": "每行一项（集合 A）",
         "accepts": [
           "text",
           "bytes"
@@ -692,6 +703,7 @@ const PATCHES = {
       {
         "key": "B",
         "label": "列表 B",
+        "placeholder": "每行一项（集合 B）",
         "accepts": [
           "text",
           "bytes"
@@ -705,10 +717,12 @@ const PATCHES = {
   "dcode-extras-2026-10/d4-common-substr": {
     "fieldsMode": "slots",
     "joinMode": "sep",
+    "hideParams": ["sep"],
     "fields": [
       {
         "key": "A",
         "label": "文本 A",
+        "placeholder": "粘贴第一段文本（A）",
         "accepts": [
           "text",
           "bytes"
@@ -720,6 +734,7 @@ const PATCHES = {
       {
         "key": "B",
         "label": "文本 B",
+        "placeholder": "粘贴第二段文本（B）",
         "accepts": [
           "text",
           "bytes"
@@ -1444,11 +1459,12 @@ const PATCHES = {
       },
       {
         "key": "z2",
-        "label": "复数 z₂（单目运算可留空）/ Complex z2",
+        "label": "复数 z₂（二元运算 add/sub/mul/div）/ Complex z2",
         "placeholder": "如 1-i（add/sub/mul/div 用）",
         "accepts": ["text", "bytes"],
         "fileImport": "text",
         "mirrorParam": "z2",
+        "mode": "add,sub,mul,div",
         "required": false,
         "allowEmpty": true,
         "rows": 2
@@ -1508,11 +1524,12 @@ const PATCHES = {
       },
       {
         "key": "b",
-        "label": "集合 B（笛卡尔积模式用，其它模式可留空）/ Set B",
+        "label": "集合 B（笛卡尔积模式用）/ Set B",
         "placeholder": "如 12（cartesian 用）",
         "accepts": ["text", "bytes"],
         "fileImport": "text",
         "mirrorParam": "b",
+        "mode": "cartesian",
         "required": false,
         "allowEmpty": true,
         "rows": 2
@@ -1540,11 +1557,12 @@ const PATCHES = {
       },
       {
         "key": "m2",
-        "label": "矩阵 B（单目运算可留空）/ Matrix B",
-        "placeholder": "0 1\n1 0（add/sub/mul/div/dot/cross/kronecker/directsum/passage 用）",
+        "label": "矩阵 B（二元矩阵运算用）/ Matrix B",
+        "placeholder": "0 1\n1 0（add/sub/mul/div/dot/cross/kronecker/tensor/directsum/passage 用）",
         "accepts": ["text", "bytes"],
         "fileImport": "text",
         "mirrorParam": "m2",
+        "mode": "add,sub,mul,div,dot,cross,kronecker,tensor,directsum,passage",
         "required": false,
         "allowEmpty": true,
         "rows": 4
@@ -1572,11 +1590,12 @@ const PATCHES = {
       },
       {
         "key": "expr2",
-        "label": "多项式 Q(x)（单目运算可留空）/ Polynomial 2",
+        "label": "多项式 Q(x)（二元多项式运算用）/ Polynomial 2",
         "placeholder": "如 x-1（add/sub/mul/div/gcd 用）",
         "accepts": ["text", "bytes"],
         "fileImport": "text",
         "mirrorParam": "expr2",
+        "mode": "add,sub,mul,div,gcd",
         "required": false,
         "allowEmpty": true,
         "rows": 2
@@ -1699,11 +1718,12 @@ const PATCHES = {
       },
       {
         "key": "q2",
-        "label": "四元数 q₂（单目运算可留空）/ Quaternion q2",
+        "label": "四元数 q₂（二元运算 add/mul 用）/ Quaternion q2",
         "placeholder": "如 1-i（add/mul 用）",
         "accepts": ["text", "bytes"],
         "fileImport": "text",
         "mirrorParam": "q2",
+        "mode": "add,mul",
         "required": false,
         "allowEmpty": true,
         "rows": 2
@@ -1713,6 +1733,63 @@ const PATCHES = {
       q1: String(text ?? ""),
       q2: pickFirstText(params.q2),
     })
+  },
+  "dcode-extras-2026-10/d2-function": {
+    "fieldsMode": "slots",
+    "slotAdapter": { "kind": "params" },
+    "fields": [
+      {
+        "key": "expr",
+        "label": "函数 f(x) / Function f(x)",
+        "placeholder": "如 x^2-4",
+        "accepts": ["text", "bytes"],
+        "fileImport": "text",
+        "mirrorParam": "expr",
+        "required": true,
+        "allowEmpty": false,
+        "rows": 2
+      },
+      {
+        "key": "expr2",
+        "label": "函数 g(x)（求交点 intersection 用）/ Function g(x)",
+        "placeholder": "如 0 或 2*x（intersection 模式用）",
+        "accepts": ["text", "bytes"],
+        "fileImport": "text",
+        "mirrorParam": "expr2",
+        "mode": "intersection",
+        "required": false,
+        "allowEmpty": true,
+        "rows": 2
+      }
+    ],
+    "inputToFields": (text, params = {}) => ({
+      expr: pickFirstText(params.expr, text),
+      expr2: pickFirstText(params.expr2),
+    })
+  },
+  "dcode-extras-2026-10/d4-android-pattern": {
+    "inputEditor": { "version": 1, "kind": "game-puzzle", "game": "android-pattern", "archetype": "lockpad-3x3", "serialization": "android-pattern-digits" }
+  },
+  "dcode-extras-2026-10/d3-countdown": {
+    "inputEditor": { "version": 1, "kind": "game-puzzle", "game": "countdown", "archetype": "number-tiles-target", "serialization": "countdown-tiles" }
+  },
+  "dcode-extras-2026-10/d3-holecalc": {
+    "inputEditor": { "version": 1, "kind": "game-puzzle", "game": "holecalc", "archetype": "expression-slots", "serialization": "holecalc-equation" }
+  },
+  "dcode-extras-2026-10/d2-magic-square": {
+    "inputEditor": { "version": 1, "kind": "game-puzzle", "game": "magic-square", "archetype": "magic-grid", "serialization": "magic-square-rows" }
+  },
+  "dcode-extras-2026-10/d2-biology": {
+    "inputEditor": { "version": 1, "kind": "game-puzzle", "game": "biology", "archetype": "life-grid-or-sequence", "serialization": "biology-mode-doc" }
+  },
+  "dcode-extras-2026-10/d3-maze": {
+    "inputEditor": { "version": 1, "kind": "game-puzzle", "game": "maze", "archetype": "maze-grid", "serialization": "maze-ascii" }
+  },
+  "dcode-extras-2026-10/d4-tarot": {
+    "inputEditor": { "version": 1, "kind": "game-puzzle", "game": "tarot", "archetype": "tarot-picker", "serialization": "tarot-card" }
+  },
+  "dcode-extras-2026-10/d4-playing-cards": {
+    "inputEditor": { "version": 1, "kind": "game-puzzle", "game": "playing-cards", "archetype": "playing-card-matrix", "serialization": "playing-card-code" }
   }
 };
 
@@ -1757,11 +1834,14 @@ export function applyFieldPatch(op) {
     : (PATCHES[PREFIX + id] ? PREFIX + id : (id.startsWith(PREFIX) && PATCHES[id.slice(PREFIX.length)] ? id.slice(PREFIX.length) : null));
   const patch = key ? PATCHES[key] : null;
   if (!patch) return op;
-  const mirroredKeys = patch.fieldsMode === "slots" && Array.isArray(patch.fields)
-    ? new Set(patch.fields.map((f) => f && f.mirrorParam).filter(Boolean))
-    : null;
-  const patchedParams = mirroredKeys && mirroredKeys.size && Array.isArray(op.params)
-    ? op.params.map((param) => (param && mirroredKeys.has(param.key) ? { ...param, uiHidden: true } : { ...param }))
+  const hiddenKeys = new Set([
+    ...(patch.fieldsMode === "slots" && Array.isArray(patch.fields)
+      ? patch.fields.map((f) => f && f.mirrorParam).filter(Boolean)
+      : []),
+    ...(Array.isArray(patch.hideParams) ? patch.hideParams.filter(Boolean) : []),
+  ]);
+  const patchedParams = hiddenKeys.size && Array.isArray(op.params)
+    ? op.params.map((param) => (param && hiddenKeys.has(param.key) ? { ...param, uiHidden: true } : { ...param }))
     : undefined;
   const next = {
     ...op,

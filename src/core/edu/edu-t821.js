@@ -97,6 +97,43 @@ export default {
       }
     ]
   },
+  "urlDefang": {
+    "what": "URL Defang / Fang 双向脱敏与还原：编码（Defang）将威胁情报中的恶意 URL/域名改写为不可直接点击的 IOC 形式（`.` → `[.]`、`http` → `hxxp`、`://` → `[://]`），解码（Fang）将脱敏后的 IOC 还原回原始 URL。",
+    "principle": "安全分析与应急响应报告中常通过 Defang 防止编辑器、邮箱或即时通讯工具自动把恶意链接渲染为可点击超链接，也避免误触外联：\n\n- **编码（Defang）**：按 `process` 范围（`domains` 匹配完整 URL 与裸域名、`fullUrls` 仅匹配完整 URL、`everything` 全文替换）独立开关 `dots`（`.` $\\to$ `[.]`）、`http`（不区分大小写 `http` $\\to$ `hxxp`，含 `https` $\\to$ `hxxps`）与 `slashes`（`://` $\\to$ `[://]`）。\n- **解码（Fang）**：按对应开关将 `[.]` $\\to$ `.`、`hxxp` $\\to$ `http`、`[://]` $\\to$ `://` 还原为可分析链接。",
+    "formulas": [
+      {
+        "tex": "\\text{Defang}:\\; (\\texttt{.},\\; \\texttt{http},\\; \\texttt{://}) \\mapsto (\\texttt{[.]},\\; \\texttt{hxxp},\\; \\texttt{[://]}), \\qquad \\text{Fang} = \\text{Defang}^{-1}",
+        "caption": "IOC 链接脱敏（Defang）与还原（Fang）的三组可开关字符映射"
+      }
+    ],
+    "usage": "切换方向滑块即可在同一入口完成脱敏与还原：`dots`、`http`、`slashes` 三个开关双向共用（默认全开），`process` 仅在编码（Defang）时用于限定替换范围；旧配方与深链 `#/op/defangUrl`、`#/op/fangUrl` 自动兼容。",
+    "examples": [
+      {
+        "in": "https://example.com/login",
+        "param": "dir=encode, dots=true, http=true, slashes=true, process=domains",
+        "out": "hxxps[://]example[.]com/login",
+        "desc": "Defang 脱敏：协议、分隔符与点号全部钝化",
+        "run": { "dir": "encode", "params": { "dots": true, "http": true, "slashes": true, "process": "domains" } }
+      },
+      {
+        "in": "hxxps[://]example[.]com/login",
+        "param": "dir=decode, dots=true, http=true, slashes=true",
+        "out": "https://example.com/login",
+        "desc": "Fang 还原：把脱敏 IOC 恢复为标准 URL",
+        "run": { "dir": "decode", "params": { "dots": true, "http": true, "slashes": true } }
+      }
+    ],
+    "tips": [
+      "若文本中既有需要保留的普通域名又有完整 URL，Defang 时把 `process` 切到 `fullUrls` 即可避免改动裸域名。",
+      "Fang 还原 `hxxp` 时区分小写 `hxxp`，若上游使用了 `hXXp` 可先转小写再还原。",
+      "还原恶意样本链接后切勿直接在宿主机浏览器中打开，建议仅用于离线取证与规则匹配。"
+    ],
+    "aka": [
+      "URL Defang / Fang", "Defang URL", "Fang URL", "URL 脱敏", "URL 还原",
+      "URL 去毒", "链接去毒", "IOC 链接脱敏", "IOC 链接还原", "恶意链接钝化",
+      "hxxp 化", "hxxp 还原", "defangUrl", "fangUrl", "URL refang", "URL defanging"
+    ]
+  },
   "defangUrl": {
     "what": "把 URL 和域名改写成不能直接点击的 IOC 形式：点 → `[.]`、`http` → `hxxp`、`://` → `[://]`。三项可以分别开关，处理范围可选「域名与完整 URL / 仅完整 URL / 全文」。",
     "principle": "先用 CyberChef Extract 的 URL 正则（`协议://主机[:端口][/路径]`）找完整 URL，再用域名正则找裸域名；按「处理范围」决定改哪些。三个改写开关互相独立：\n\n1. `dots`：把 `.` 换成 `[.]`；\n2. `http`：不区分大小写地把子串 `http` 换成 `hxxp`，因此 `https` 会变成 `hxxps`；\n3. `slashes`：把 `://` 换成 `[://]`。\n\n选「全文」时不找链接，直接对整段文本做上述替换，可能改到非链接内容。",

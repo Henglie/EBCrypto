@@ -13,6 +13,7 @@
  * 各算法的官方/上游测试向量见每节注释，均已逐条比对。
  */
 import { register } from "./registry.js";
+import { createExecutionBudget, EXEC_BUDGET_CODE } from "./limitGuard.js";
 
 // ============ ① Twin-Hex ============
 // 码表：ASCII 32..127 的全部两字符组合，共 96×96 = 9216 项，索引即 base36 三位（最大 9215 = "73z"）。
@@ -76,6 +77,13 @@ const TROLL_TO_BF = {
   [TROLL.output]: ".", [TROLL.input]: ",", [TROLL.bracketLeft]: "[", [TROLL.bracketRight]: "]",
 };
 const TROLL_MAX_STEPS = 5_000_000;
+const TROLL_WALL_MS = 3000;
+
+function resolveTrollSteps(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 1) return TROLL_MAX_STEPS;
+  return Math.min(Math.floor(n), TROLL_MAX_STEPS);
+}
 
 // 上游短编码：首字符用「乘法循环」构造（少写大量 + 号），其后字符走差量。
 // pointerLoopCalculate：把 n 拆成 a*b+c 三元组，优先选贴近 sqrt(n) 的因子对。
@@ -151,7 +159,7 @@ function trollToBf(src) {
   return bf;
 }
 
-function bfExec(code) {
+function bfExec(code, opts = {}) {
   const jump = new Map();
   const stack = [];
   for (let i = 0; i < code.length; i++) {
@@ -162,10 +170,20 @@ function bfExec(code) {
     }
   }
   const tape = new Uint8Array(30000);
-  let ptr = 0, steps = 0;
+  let ptr = 0;
   const out = [];
+  const budget = createExecutionBudget({
+    maxSteps: resolveTrollSteps(opts && opts.maxSteps),
+    maxWallMs: opts && opts.maxWallMs != null ? opts.maxWallMs : TROLL_WALL_MS,
+    label: "TrollScript",
+  });
   for (let ip = 0; ip < code.length; ip++) {
-    if (++steps > TROLL_MAX_STEPS) throw new Error("TrollScript: 超过步数上限，可能死循环");
+    if (!budget.tick()) {
+      const err = new Error(budget.reason());
+      err.code = EXEC_BUDGET_CODE;
+      if (out.length) err.partialOutput = new TextDecoder("utf-8", { fatal: false }).decode(new Uint8Array(out));
+      throw err;
+    }
     switch (code[ip]) {
       case ">": ptr = (ptr + 1) % 30000; break;
       case "<": ptr = (ptr + 29999) % 30000; break;
@@ -181,10 +199,10 @@ function bfExec(code) {
   return new TextDecoder("utf-8", { fatal: false }).decode(new Uint8Array(out));
 }
 
-function trollScriptDecode(src) {
+function trollScriptDecode(src, opts) {
   const bf = trollToBf(src);
   if (!bf) throw new Error("TrollScript: 未识别到有效 token（应含 tro/ooo/olo/loo 等三字符片段）");
-  return bfExec(bf);
+  return bfExec(bf, opts);
 }
 
 // ============ ③ ASCII 前缀累加和 ============
@@ -331,7 +349,7 @@ register({
   desc: "BrainFuck 三字符 token 方言（tro 开头 ll. 结尾，ooo/ool/olo/oll/loo/lol/llo/lll 八指令）。encode 生成 / decode 执行，步数上限 500 万。",
   params: [],
   encode: (t) => trollScriptEncode(t),
-  decode: (t) => trollScriptDecode(t),
+  decode: (t, p) => trollScriptDecode(t, p),
   detect: (t) => (/tro(?:[ol]{3})*ll\./.test(String(t).replace(/\s+/g, "")) ? 0.7 : 0),
 });
 

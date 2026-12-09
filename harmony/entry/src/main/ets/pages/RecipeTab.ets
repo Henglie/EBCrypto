@@ -1,15 +1,19 @@
 /*
- * RecipeTab.ets — Native ArkUI Tab 3: Multi-Step Recipe Pipeline Builder.
+ * RecipeTab.ets — Native ArkUI Tab 3: Full-Catalog Multi-Step Recipe Pipeline Builder.
  *
  * Features:
- * - Preset chains: Base64 -> SHA-256, Base32 -> SM3, AES-128-ECB -> Base64, GZIP Roundtrip
- * - Add / remove / reorder (Up/Down) / cycle op & direction / edit per-step JSON params
+ * - Preset chains: Base64 -> SHA-256, Base32 -> SM3, AES-128-ECB -> Base64, GZIP Roundtrip,
+ *   URL -> Base64 -> SHA-512, and Pure-JS QR Generate -> QR Decode Roundtrip
+ * - Searchable full-catalog step picker across all 830+ synced pure-JS ops
+ * - Add / remove / reorder (Up/Down) / switch op & direction / edit per-step JSON params
  * - Cooperative TaskCancellationToken checked before and after every step
  * - Live step-by-step intermediate results timeline + structured ERROR/UNSUPPORTED/CANCELLED propagation
+ * - Responsive dual-pane layout on Expanded widths
  * - Non-sensitive recipe persistence via StorageService (hard-refuses secrets/keys)
  */
 
 import {
+  AlgorithmDescriptor,
   DirectionKind,
   ExecutionStatus,
   getActiveAlgorithmHost,
@@ -33,18 +37,6 @@ interface RecipePresetSpec {
   sampleInput: string;
   steps: RecipeStepSpec[];
 }
-
-const RECIPE_OP_CYCLE: string[] = [
-  'base64',
-  'base32',
-  'sha256',
-  'sm3',
-  'aes',
-  'gzipCodec',
-  'qrGen',
-  'dtmfWav',
-  'bzip2Enc',
-];
 
 const RECIPE_PRESETS: RecipePresetSpec[] = [
   {
@@ -88,6 +80,25 @@ const RECIPE_PRESETS: RecipePresetSpec[] = [
       { stepId: 's2', opId: 'gzipCodec', direction: 'decode', paramsJson: '{}' },
     ],
   },
+  {
+    id: 'url-b64-sha512',
+    label: 'URL → Base64 → SHA-512',
+    sampleInput: 'flag{harmony_native_0.2.0}',
+    steps: [
+      { stepId: 's1', opId: 'url', direction: 'encode', paramsJson: '{}' },
+      { stepId: 's2', opId: 'base64', direction: 'encode', paramsJson: '{}' },
+      { stepId: 's3', opId: 'sha512', direction: 'run', paramsJson: '{}' },
+    ],
+  },
+  {
+    id: 'qr-roundtrip',
+    label: 'QR Gen → QR Decode',
+    sampleInput: 'HARMONY-NATIVE-QR',
+    steps: [
+      { stepId: 's1', opId: 'qrGen', direction: 'encode', paramsJson: '{}' },
+      { stepId: 's2', opId: 'qrDecode', direction: 'decode', paramsJson: '{}' },
+    ],
+  },
 ];
 
 @Component
@@ -95,12 +106,18 @@ export struct RecipeTab {
   host: NativeSharedCoreHost = getActiveAlgorithmHost();
   services: PlatformServicesBundle = getActivePlatformServices();
   @Prop isDark: boolean = false;
+  @Prop breakpoint: string = 'compact';
 
   @State pipelineInput: string = 'foobar';
   @State steps: RecipeStepSpec[] = [];
   @State lastRun: RecipeExecutionResult | null = null;
   @State isRunning: boolean = false;
   @State feedbackNote: string = '';
+
+  // Full-catalog op picker state: targetStepIndex === -1 means append new step; >= 0 replaces that step's op.
+  @State pickerVisible: boolean = false;
+  @State pickerTargetIndex: number = -1;
+  @State pickerQuery: string = '';
 
   private stepSeq: number = 10;
   private runSeq: number = 0;
@@ -152,19 +169,62 @@ export struct RecipeTab {
     }
     this.steps = copied;
     this.lastRun = null;
+    this.pickerVisible = false;
     this.feedbackNote = `Loaded preset: ${preset.label}`;
   }
 
-  private addStep(): void {
-    this.stepSeq += 1;
-    const next = this.steps.slice();
-    next.push({
-      stepId: `step-${this.stepSeq}`,
-      opId: 'base64',
-      direction: 'encode',
-      paramsJson: '{}',
-    });
-    this.steps = next;
+  private openCatalogPicker(targetIndex: number): void {
+    this.pickerTargetIndex = targetIndex;
+    this.pickerQuery = '';
+    this.pickerVisible = true;
+  }
+
+  private getPickerCandidates(): AlgorithmDescriptor[] {
+    const all = this.host.listDescriptors(false);
+    const q = this.pickerQuery.trim().toLowerCase();
+    const out: AlgorithmDescriptor[] = [];
+    for (let i = 0; i < all.length && out.length < 40; i++) {
+      const d = all[i];
+      if (
+        q.length === 0 ||
+        d.opId.toLowerCase().includes(q) ||
+        d.nameZh.toLowerCase().includes(q) ||
+        d.nameEn.toLowerCase().includes(q) ||
+        d.category.toLowerCase().includes(q)
+      ) {
+        out.push(d);
+      }
+    }
+    return out;
+  }
+
+  private applyPickedOp(desc: AlgorithmDescriptor): void {
+    const dir: DirectionKind = desc.sampleDirection;
+    const params: string = desc.sampleParamsJson.length > 0 ? desc.sampleParamsJson : '{}';
+    if (this.pickerTargetIndex < 0 || this.pickerTargetIndex >= this.steps.length) {
+      this.stepSeq += 1;
+      const next = this.steps.slice();
+      next.push({
+        stepId: `step-${this.stepSeq}`,
+        opId: desc.opId,
+        direction: dir,
+        paramsJson: params,
+      });
+      this.steps = next;
+      this.feedbackNote = `Added step: ${desc.opId} (${dir})`;
+    } else {
+      const cur = this.steps[this.pickerTargetIndex];
+      const next = this.steps.slice();
+      next[this.pickerTargetIndex] = {
+        stepId: cur.stepId,
+        opId: desc.opId,
+        direction: dir,
+        paramsJson: params,
+      };
+      this.steps = next;
+      this.feedbackNote = `Updated step #${this.pickerTargetIndex + 1} -> ${desc.opId}`;
+    }
+    this.pickerVisible = false;
   }
 
   private removeStep(index: number): void {
@@ -189,26 +249,6 @@ export struct RecipeTab {
     const tmp = next[index];
     next[index] = next[target];
     next[target] = tmp;
-    this.steps = next;
-  }
-
-  private cycleStepOp(index: number): void {
-    if (index < 0 || index >= this.steps.length) {
-      return;
-    }
-    const cur = this.steps[index];
-    const pos = RECIPE_OP_CYCLE.indexOf(cur.opId);
-    const nextOpId = RECIPE_OP_CYCLE[(pos + 1) % RECIPE_OP_CYCLE.length];
-    const desc = this.host.getDescriptor(nextOpId);
-    const nextDir: DirectionKind = desc !== null ? desc.sampleDirection : 'run';
-    const nextParams: string = desc !== null ? desc.sampleParamsJson : '{}';
-    const next = this.steps.slice();
-    next[index] = {
-      stepId: cur.stepId,
-      opId: nextOpId,
-      direction: nextDir,
-      paramsJson: nextParams,
-    };
     this.steps = next;
   }
 
@@ -332,319 +372,434 @@ export struct RecipeTab {
     return '#C62828';
   }
 
-  build() {
-    Scroll() {
-      Column({ space: 12 }) {
-        // 1. Preset Chains Card
-        Column({ space: 8 }) {
-          Text('Multi-Step Recipe Presets')
-            .fontSize(15)
+  @Builder
+  private buildBuilderPane() {
+    Column({ space: 12 }) {
+      // 1. Preset Chains Card
+      Column({ space: 8 }) {
+        Text('Multi-Step Recipe Presets')
+          .fontSize(15)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(this.mainText())
+
+        Scroll() {
+          Row({ space: 6 }) {
+            ForEach(RECIPE_PRESETS, (preset: RecipePresetSpec) => {
+              Button(preset.label)
+                .fontSize(11)
+                .height(30)
+                .backgroundColor(this.bgSubtle())
+                .fontColor(this.mainText())
+                .border({ width: 1, color: this.borderHex(), radius: 8 })
+                .onClick(() => {
+                  this.loadPreset(preset);
+                })
+            }, (preset: RecipePresetSpec) => preset.id)
+          }
+        }
+        .scrollable(ScrollDirection.Horizontal)
+        .width('100%')
+
+        Text('Pipeline Input')
+          .fontSize(12)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(this.mainText())
+
+        TextArea({ placeholder: 'Input passed to Step 1...', text: this.pipelineInput })
+          .width('100%')
+          .height(68)
+          .fontSize(13)
+          .fontColor(this.mainText())
+          .backgroundColor(this.bgSubtle())
+          .borderRadius(8)
+          .border({ width: 1, color: this.borderHex() })
+          .onChange((val: string) => {
+            this.pipelineInput = val;
+          })
+      }
+      .width('100%')
+      .alignItems(HorizontalAlign.Start)
+      .padding(12)
+      .backgroundColor(this.bgPanel())
+      .borderRadius(12)
+      .border({ width: 1, color: this.borderHex() })
+
+      // 2. Editable Steps Card + Full-Catalog Searchable Picker
+      Column({ space: 8 }) {
+        Row({ space: 8 }) {
+          Text(`Pipeline Steps (${this.steps.length})`)
+            .fontSize(14)
             .fontWeight(FontWeight.Bold)
             .fontColor(this.mainText())
+            .layoutWeight(1)
+          Button(`+ Add (${this.host.getSyncedOpCount()} ops)`)
+            .fontSize(11)
+            .height(28)
+            .backgroundColor(this.accent())
+            .fontColor('#FFFFFF')
+            .onClick(() => {
+              this.openCatalogPicker(-1);
+            })
+        }
+        .width('100%')
 
-          Scroll() {
+        if (this.pickerVisible) {
+          Column({ space: 6 }) {
             Row({ space: 6 }) {
-              ForEach(RECIPE_PRESETS, (preset: RecipePresetSpec) => {
-                Button(preset.label)
+              Text(
+                this.pickerTargetIndex < 0
+                  ? 'Select Operation to Append'
+                  : `Replace Step #${this.pickerTargetIndex + 1} Operation`
+              )
+                .fontSize(12)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(this.mainText())
+                .layoutWeight(1)
+              Button('Close')
+                .fontSize(10)
+                .height(24)
+                .backgroundColor(this.bgPanel())
+                .fontColor(this.mutedText())
+                .border({ width: 1, color: this.borderHex(), radius: 6 })
+                .onClick(() => {
+                  this.pickerVisible = false;
+                })
+            }
+            .width('100%')
+
+            TextInput({ placeholder: 'Search Chinese/English name, opId, or category...', text: this.pickerQuery })
+              .width('100%')
+              .height(34)
+              .fontSize(12)
+              .fontColor(this.mainText())
+              .backgroundColor(this.bgPanel())
+              .borderRadius(6)
+              .border({ width: 1, color: this.borderHex() })
+              .onChange((val: string) => {
+                this.pickerQuery = val;
+              })
+
+            List({ space: 4 }) {
+              ForEach(this.getPickerCandidates(), (desc: AlgorithmDescriptor) => {
+                ListItem() {
+                  Row({ space: 6 }) {
+                    Column({ space: 1 }) {
+                      Text(desc.nameZh.length > 0 && desc.nameZh !== desc.opId ? `${desc.nameZh} (${desc.opId})` : desc.opId)
+                        .fontSize(12)
+                        .fontWeight(FontWeight.Medium)
+                        .fontColor(this.mainText())
+                        .maxLines(1)
+                      Text(`${desc.category} · ${desc.directions.join('/')}`)
+                        .fontSize(10)
+                        .fontColor(this.mutedText())
+                    }
+                    .alignItems(HorizontalAlign.Start)
+                    .layoutWeight(1)
+
+                    Button('Pick')
+                      .fontSize(10)
+                      .height(24)
+                      .backgroundColor(this.accent())
+                      .fontColor('#FFFFFF')
+                      .onClick(() => {
+                        this.applyPickedOp(desc);
+                      })
+                  }
+                  .width('100%')
+                  .padding({ left: 8, right: 8, top: 5, bottom: 5 })
+                  .backgroundColor(this.bgPanel())
+                  .borderRadius(6)
+                }
+              }, (desc: AlgorithmDescriptor) => desc.opId)
+            }
+            .width('100%')
+            .height(170)
+          }
+          .width('100%')
+          .padding(8)
+          .backgroundColor(this.bgSubtle())
+          .borderRadius(8)
+          .border({ width: 1, color: this.accent() })
+        }
+
+        if (this.steps.length === 0) {
+          EmptyState({
+            title: 'Empty Recipe Pipeline',
+            hint: 'Add steps from the synced catalog or choose a preset above.',
+            glyph: '+',
+            isDark: this.isDark,
+          })
+        } else {
+          ForEach(this.steps, (step: RecipeStepSpec, index: number) => {
+            Column({ space: 6 }) {
+              Row({ space: 6 }) {
+                Text(`#${index + 1}`)
+                  .fontSize(12)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(this.accent())
+                  .width(26)
+
+                Button(`${step.opId} ▾`)
+                  .fontSize(12)
+                  .height(30)
+                  .layoutWeight(1)
+                  .backgroundColor(this.bgPanel())
+                  .fontColor(this.mainText())
+                  .border({ width: 1, color: this.borderHex(), radius: 6 })
+                  .onClick(() => {
+                    this.openCatalogPicker(index);
+                  })
+
+                Button(step.direction.toUpperCase())
                   .fontSize(11)
                   .height(30)
-                  .backgroundColor(this.bgSubtle())
-                  .fontColor(this.mainText())
-                  .border({ width: 1, color: this.borderHex(), radius: 8 })
+                  .backgroundColor('#0F766E')
+                  .fontColor('#FFFFFF')
                   .onClick(() => {
-                    this.loadPreset(preset);
+                    this.cycleStepDirection(index);
                   })
-              }, (preset: RecipePresetSpec) => preset.id)
+
+                Button('↑')
+                  .fontSize(11)
+                  .height(30)
+                  .width(30)
+                  .backgroundColor(this.bgPanel())
+                  .fontColor(this.mainText())
+                  .border({ width: 1, color: this.borderHex(), radius: 6 })
+                  .enabled(index > 0)
+                  .onClick(() => {
+                    this.moveStep(index, -1);
+                  })
+
+                Button('↓')
+                  .fontSize(11)
+                  .height(30)
+                  .width(30)
+                  .backgroundColor(this.bgPanel())
+                  .fontColor(this.mainText())
+                  .border({ width: 1, color: this.borderHex(), radius: 6 })
+                  .enabled(index < this.steps.length - 1)
+                  .onClick(() => {
+                    this.moveStep(index, 1);
+                  })
+
+                Button('✕')
+                  .fontSize(11)
+                  .height(30)
+                  .width(30)
+                  .backgroundColor('#FEE2E2')
+                  .fontColor('#991B1B')
+                  .onClick(() => {
+                    this.removeStep(index);
+                  })
+              }
+              .width('100%')
+
+              TextInput({ placeholder: '{}', text: step.paramsJson })
+                .width('100%')
+                .height(34)
+                .fontSize(11)
+                .fontColor(this.mainText())
+                .backgroundColor(this.bgPanel())
+                .borderRadius(6)
+                .border({ width: 1, color: this.borderHex() })
+                .onChange((val: string) => {
+                  this.updateStepParams(index, val);
+                })
             }
-          }
-          .scrollable(ScrollDirection.Horizontal)
-          .width('100%')
-
-          Text('Pipeline Input')
-            .fontSize(12)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(this.mainText())
-
-          TextArea({ placeholder: 'Input passed to Step 1...', text: this.pipelineInput })
             .width('100%')
-            .height(68)
-            .fontSize(13)
-            .fontColor(this.mainText())
+            .padding(8)
             .backgroundColor(this.bgSubtle())
             .borderRadius(8)
             .border({ width: 1, color: this.borderHex() })
-            .onChange((val: string) => {
-              this.pipelineInput = val;
+          }, (step: RecipeStepSpec) => step.stepId)
+        }
+
+        Row({ space: 6 }) {
+          Button(this.isRunning ? 'Running...' : 'Run Pipeline')
+            .fontSize(12)
+            .height(36)
+            .layoutWeight(1)
+            .backgroundColor(this.accent())
+            .fontColor('#FFFFFF')
+            .enabled(!this.isRunning)
+            .onClick(() => {
+              this.runPipeline(false);
+            })
+
+          Button('Cancel')
+            .fontSize(12)
+            .height(36)
+            .backgroundColor('#64748B')
+            .fontColor('#FFFFFF')
+            .onClick(() => {
+              this.cancelActivePipeline();
+            })
+
+          Button('Save')
+            .fontSize(11)
+            .height(36)
+            .backgroundColor(this.bgSubtle())
+            .fontColor(this.mainText())
+            .border({ width: 1, color: this.borderHex(), radius: 8 })
+            .onClick(() => {
+              this.saveCurrentRecipe();
+            })
+
+          Button('Load')
+            .fontSize(11)
+            .height(36)
+            .backgroundColor(this.bgSubtle())
+            .fontColor(this.mainText())
+            .border({ width: 1, color: this.borderHex(), radius: 8 })
+            .onClick(() => {
+              this.loadSavedRecipe();
             })
         }
         .width('100%')
-        .alignItems(HorizontalAlign.Start)
-        .padding(12)
-        .backgroundColor(this.bgPanel())
-        .borderRadius(12)
-        .border({ width: 1, color: this.borderHex() })
 
-        // 2. Editable Steps Card
-        Column({ space: 8 }) {
-          Row({ space: 8 }) {
-            Text(`Pipeline Steps (${this.steps.length})`)
-              .fontSize(14)
-              .fontWeight(FontWeight.Bold)
-              .fontColor(this.mainText())
-              .layoutWeight(1)
-            Button('+ Add Step')
-              .fontSize(11)
-              .height(28)
-              .backgroundColor(this.accent())
-              .fontColor('#FFFFFF')
-              .onClick(() => {
-                this.addStep();
-              })
-          }
-          .width('100%')
+        if (this.feedbackNote.length > 0) {
+          Text(this.feedbackNote)
+            .fontSize(11)
+            .fontColor('#1D4ED8')
+            .wordBreak(WordBreak.BREAK_ALL)
+        }
+      }
+      .width('100%')
+      .alignItems(HorizontalAlign.Start)
+      .padding(12)
+      .backgroundColor(this.bgPanel())
+      .borderRadius(12)
+      .border({ width: 1, color: this.borderHex() })
+    }
+    .width('100%')
+  }
 
-          if (this.steps.length === 0) {
-            EmptyState({
-              title: 'Empty Recipe Pipeline',
-              hint: 'Add steps or choose a preset above to chain operations.',
-              glyph: '+',
-              isDark: this.isDark,
-            })
-          } else {
-            ForEach(this.steps, (step: RecipeStepSpec, index: number) => {
-              Column({ space: 6 }) {
-                Row({ space: 6 }) {
-                  Text(`#${index + 1}`)
-                    .fontSize(12)
-                    .fontWeight(FontWeight.Bold)
-                    .fontColor(this.accent())
-                    .width(26)
-
-                  Button(step.opId)
-                    .fontSize(12)
-                    .height(30)
-                    .layoutWeight(1)
-                    .backgroundColor(this.bgPanel())
-                    .fontColor(this.mainText())
-                    .border({ width: 1, color: this.borderHex(), radius: 6 })
-                    .onClick(() => {
-                      this.cycleStepOp(index);
-                    })
-
-                  Button(step.direction.toUpperCase())
-                    .fontSize(11)
-                    .height(30)
-                    .backgroundColor('#0F766E')
-                    .fontColor('#FFFFFF')
-                    .onClick(() => {
-                      this.cycleStepDirection(index);
-                    })
-
-                  Button('↑')
-                    .fontSize(11)
-                    .height(30)
-                    .width(30)
-                    .backgroundColor(this.bgPanel())
-                    .fontColor(this.mainText())
-                    .border({ width: 1, color: this.borderHex(), radius: 6 })
-                    .enabled(index > 0)
-                    .onClick(() => {
-                      this.moveStep(index, -1);
-                    })
-
-                  Button('↓')
-                    .fontSize(11)
-                    .height(30)
-                    .width(30)
-                    .backgroundColor(this.bgPanel())
-                    .fontColor(this.mainText())
-                    .border({ width: 1, color: this.borderHex(), radius: 6 })
-                    .enabled(index < this.steps.length - 1)
-                    .onClick(() => {
-                      this.moveStep(index, 1);
-                    })
-
-                  Button('✕')
-                    .fontSize(11)
-                    .height(30)
-                    .width(30)
-                    .backgroundColor('#FEE2E2')
-                    .fontColor('#991B1B')
-                    .onClick(() => {
-                      this.removeStep(index);
-                    })
-                }
-                .width('100%')
-
-                TextInput({ placeholder: '{}', text: step.paramsJson })
-                  .width('100%')
-                  .height(34)
-                  .fontSize(11)
-                  .fontColor(this.mainText())
-                  .backgroundColor(this.bgPanel())
-                  .borderRadius(6)
-                  .border({ width: 1, color: this.borderHex() })
-                  .onChange((val: string) => {
-                    this.updateStepParams(index, val);
-                  })
-              }
-              .width('100%')
-              .padding(8)
-              .backgroundColor(this.bgSubtle())
-              .borderRadius(8)
-              .border({ width: 1, color: this.borderHex() })
-            }, (step: RecipeStepSpec) => step.stepId)
-          }
-
-          Row({ space: 6 }) {
-            Button(this.isRunning ? 'Running...' : 'Run Pipeline')
-              .fontSize(12)
-              .height(36)
-              .layoutWeight(1)
-              .backgroundColor(this.accent())
-              .fontColor('#FFFFFF')
-              .enabled(!this.isRunning)
-              .onClick(() => {
-                this.runPipeline(false);
-              })
-
-            Button('Cancel')
-              .fontSize(12)
-              .height(36)
-              .backgroundColor('#64748B')
-              .fontColor('#FFFFFF')
-              .onClick(() => {
-                this.cancelActivePipeline();
-              })
-
-            Button('Save')
-              .fontSize(11)
-              .height(36)
-              .backgroundColor(this.bgSubtle())
-              .fontColor(this.mainText())
-              .border({ width: 1, color: this.borderHex(), radius: 8 })
-              .onClick(() => {
-                this.saveCurrentRecipe();
-              })
-
-            Button('Load')
-              .fontSize(11)
-              .height(36)
-              .backgroundColor(this.bgSubtle())
-              .fontColor(this.mainText())
-              .border({ width: 1, color: this.borderHex(), radius: 8 })
-              .onClick(() => {
-                this.loadSavedRecipe();
-              })
-          }
-          .width('100%')
-
-          if (this.feedbackNote.length > 0) {
-            Text(this.feedbackNote)
-              .fontSize(11)
-              .fontColor('#1D4ED8')
-              .wordBreak(WordBreak.BREAK_ALL)
-          }
+  @Builder
+  private buildResultsPane() {
+    Column({ space: 8 }) {
+      if (this.lastRun !== null) {
+        Row({ space: 8 }) {
+          Text(`${this.lastRun.signal} · ${this.lastRun.status}`)
+            .fontSize(12)
+            .fontWeight(FontWeight.Bold)
+            .fontColor('#FFFFFF')
+            .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+            .backgroundColor(this.statusColor(this.lastRun.status, this.lastRun.signal))
+            .borderRadius(6)
+          Text(
+            `${this.lastRun.completedSteps}/${this.lastRun.totalSteps} steps · ` +
+            `${this.lastRun.totalElapsedMs} ms`
+          )
+            .fontSize(11)
+            .fontColor(this.mutedText())
         }
         .width('100%')
-        .alignItems(HorizontalAlign.Start)
-        .padding(12)
-        .backgroundColor(this.bgPanel())
-        .borderRadius(12)
-        .border({ width: 1, color: this.borderHex() })
 
-        // 3. Step-by-Step Intermediate Results & Final Output
-        if (this.lastRun !== null) {
-          Column({ space: 8 }) {
-            Row({ space: 8 }) {
-              Text(`${this.lastRun.signal} · ${this.lastRun.status}`)
+        if (this.lastRun.status === ExecutionStatus.COMPLETED) {
+          TextArea({ text: this.lastRun.finalOutputText })
+            .width('100%')
+            .height(92)
+            .fontSize(12)
+            .fontColor(this.mainText())
+            .backgroundColor(this.bgSubtle())
+            .borderRadius(8)
+            .enabled(false)
+
+          Button('Copy Final Output')
+            .fontSize(12)
+            .height(32)
+            .backgroundColor(this.accent())
+            .fontColor('#FFFFFF')
+            .onClick(() => {
+              this.copyFinalOutput();
+            })
+        } else {
+          Text(`${this.lastRun.errorCode}: ${this.lastRun.errorMessage}`)
+            .fontSize(12)
+            .fontColor('#DC2626')
+            .wordBreak(WordBreak.BREAK_ALL)
+        }
+
+        Divider().color(this.borderHex())
+
+        Text('Step-by-Step Intermediate Outputs')
+          .fontSize(12)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(this.mainText())
+
+        ForEach(this.lastRun.steps, (sr: RecipeStepResult) => {
+          Column({ space: 4 }) {
+            Row({ space: 6 }) {
+              Text(`Step ${sr.stepIndex + 1}: ${sr.opId} (${sr.direction})`)
                 .fontSize(12)
-                .fontWeight(FontWeight.Bold)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(this.mainText())
+                .layoutWeight(1)
+              Text(`${sr.taskResult.status} · ${sr.taskResult.elapsedMs}ms`)
+                .fontSize(10)
                 .fontColor('#FFFFFF')
-                .padding({ left: 8, right: 8, top: 4, bottom: 4 })
-                .backgroundColor(this.statusColor(this.lastRun.status, this.lastRun.signal))
-                .borderRadius(6)
-              Text(
-                `${this.lastRun.completedSteps}/${this.lastRun.totalSteps} steps · ` +
-                `${this.lastRun.totalElapsedMs} ms`
-              )
-                .fontSize(11)
-                .fontColor(this.mutedText())
+                .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                .backgroundColor(this.statusColor(sr.taskResult.status, sr.taskResult.signal))
+                .borderRadius(4)
             }
             .width('100%')
 
-            if (this.lastRun.status === ExecutionStatus.COMPLETED) {
-              TextArea({ text: this.lastRun.finalOutputText })
-                .width('100%')
-                .height(80)
-                .fontSize(12)
-                .fontColor(this.mainText())
-                .backgroundColor(this.bgSubtle())
-                .borderRadius(8)
-                .enabled(false)
-
-              Button('Copy Final Output')
-                .fontSize(12)
-                .height(32)
-                .backgroundColor(this.accent())
-                .fontColor('#FFFFFF')
-                .onClick(() => {
-                  this.copyFinalOutput();
-                })
-            } else {
-              Text(`${this.lastRun.errorCode}: ${this.lastRun.errorMessage}`)
-                .fontSize(12)
-                .fontColor('#DC2626')
-                .wordBreak(WordBreak.BREAK_ALL)
-            }
-
-            Divider().color(this.borderHex())
-
-            Text('Step-by-Step Intermediate Outputs')
-              .fontSize(12)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(this.mainText())
-
-            ForEach(this.lastRun.steps, (sr: RecipeStepResult) => {
-              Column({ space: 4 }) {
-                Row({ space: 6 }) {
-                  Text(`Step ${sr.stepIndex + 1}: ${sr.opId} (${sr.direction})`)
-                    .fontSize(12)
-                    .fontWeight(FontWeight.Medium)
-                    .fontColor(this.mainText())
-                    .layoutWeight(1)
-                  Text(`${sr.taskResult.status} · ${sr.taskResult.elapsedMs}ms`)
-                    .fontSize(10)
-                    .fontColor('#FFFFFF')
-                    .padding({ left: 6, right: 6, top: 2, bottom: 2 })
-                    .backgroundColor(this.statusColor(sr.taskResult.status, sr.taskResult.signal))
-                    .borderRadius(4)
-                }
-                .width('100%')
-
-                Text(
-                  sr.taskResult.status === ExecutionStatus.COMPLETED
-                    ? `Out: ${sr.taskResult.outputText}`
-                    : `${sr.taskResult.errorCode}: ${sr.taskResult.errorMessage}`
-                )
-                  .fontSize(11)
-                  .fontColor(this.mutedText())
-                  .maxLines(3)
-                  .wordBreak(WordBreak.BREAK_ALL)
-              }
-              .width('100%')
-              .padding(8)
-              .backgroundColor(this.bgSubtle())
-              .borderRadius(8)
-              .border({ width: 1, color: this.borderHex() })
-            }, (sr: RecipeStepResult) => `${sr.stepId}_${sr.stepIndex}`)
+            Text(
+              sr.taskResult.status === ExecutionStatus.COMPLETED
+                ? `Out: ${sr.taskResult.outputText}`
+                : `${sr.taskResult.errorCode}: ${sr.taskResult.errorMessage}`
+            )
+              .fontSize(11)
+              .fontColor(this.mutedText())
+              .maxLines(3)
+              .wordBreak(WordBreak.BREAK_ALL)
           }
           .width('100%')
-          .alignItems(HorizontalAlign.Start)
-          .padding(12)
-          .backgroundColor(this.bgPanel())
-          .borderRadius(12)
+          .padding(8)
+          .backgroundColor(this.bgSubtle())
+          .borderRadius(8)
           .border({ width: 1, color: this.borderHex() })
+        }, (sr: RecipeStepResult) => `${sr.stepId}_${sr.stepIndex}`)
+      } else {
+        EmptyState({
+          title: 'Pipeline Idle',
+          hint: 'Run the multi-step recipe to inspect intermediate outputs and final result.',
+          glyph: '⇢',
+          isDark: this.isDark,
+        })
+      }
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+    .padding(12)
+    .backgroundColor(this.bgPanel())
+    .borderRadius(12)
+    .border({ width: 1, color: this.borderHex() })
+  }
+
+  build() {
+    Scroll() {
+      Column({ space: 12 }) {
+        if (this.breakpoint === 'expanded') {
+          Row({ space: 12 }) {
+            Column() {
+              this.buildBuilderPane()
+            }
+            .layoutWeight(1)
+
+            Column() {
+              this.buildResultsPane()
+            }
+            .layoutWeight(1)
+          }
+          .width('100%')
+          .alignItems(VerticalAlign.Top)
+        } else {
+          this.buildBuilderPane()
+          if (this.lastRun !== null) {
+            this.buildResultsPane()
+          }
         }
       }
       .width('100%')

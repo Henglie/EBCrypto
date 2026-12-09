@@ -183,54 +183,75 @@ function protobufParseRun(text, p) {
 // ============ MessagePack 解析 ============
 function msgpackParse(bytes, pos = 0, depth = 0, maxDepth = 128) {
   if (depth > maxDepth) throw new Error("嵌套深度超限");
-  if (pos >= bytes.length) throw new Error("msgpack 读取越界");
-  const b = bytes[pos++];
-  const u32BE = (o) => ((bytes[o] << 24) | (bytes[o + 1] << 16) | (bytes[o + 2] << 8) | bytes[o + 3]) >>> 0;
-  const u16BE = (o) => (bytes[o] << 8) | bytes[o + 1];
-  if (b <= 0x7f) return { value: b, pos, type: "uint8" };
-  if (b >= 0x80 && b <= 0x8f) {
-    const n = b & 0x0f, map = [];
-    for (let i = 0; i < n; i++) { const k = msgpackParse(bytes, pos, depth + 1, maxDepth); pos = k.pos; const v = msgpackParse(bytes, pos, depth + 1, maxDepth); pos = v.pos; map.push({ key: k, value: v }); }
-    return { value: map, pos, type: "map", count: n };
-  }
-  if (b >= 0x90 && b <= 0x9f) {
-    const n = b & 0x0f, arr = [];
+  if (pos < 0 || pos >= bytes.length) throw new Error("msgpack 读取越界");
+  const ensure = (n, label) => {
+    if (!Number.isSafeInteger(n) || n < 0 || pos + n > bytes.length) {
+      throw new Error(`msgpack ${label} 截断越界（需要 ${n} 字节，仅剩 ${bytes.length - pos} 字节）`);
+    }
+  };
+  const readU8 = (label) => { ensure(1, label); return bytes[pos++]; };
+  const readU16 = (label) => { ensure(2, label); const v = (bytes[pos] << 8) | bytes[pos + 1]; pos += 2; return v; };
+  const readU32 = (label) => {
+    ensure(4, label);
+    const v = ((bytes[pos] << 24) | (bytes[pos + 1] << 16) | (bytes[pos + 2] << 8) | bytes[pos + 3]) >>> 0;
+    pos += 4;
+    return v;
+  };
+  const readSlice = (len, label) => { ensure(len, label); const d = bytes.slice(pos, pos + len); pos += len; return d; };
+  const parseArray = (n) => {
+    if (n > bytes.length - pos) throw new Error(`msgpack array 长度 ${n} 超出剩余字节数（${bytes.length - pos}）`);
+    const arr = [];
     for (let i = 0; i < n; i++) { const v = msgpackParse(bytes, pos, depth + 1, maxDepth); pos = v.pos; arr.push(v); }
     return { value: arr, pos, type: "array", count: n };
-  }
+  };
+  const parseMap = (n) => {
+    if (n > Math.floor((bytes.length - pos) / 2)) {
+      throw new Error(`msgpack map 项数 ${n} 超出剩余字节数（${bytes.length - pos}）`);
+    }
+    const map = [];
+    for (let i = 0; i < n; i++) {
+      const k = msgpackParse(bytes, pos, depth + 1, maxDepth); pos = k.pos;
+      const v = msgpackParse(bytes, pos, depth + 1, maxDepth); pos = v.pos;
+      map.push({ key: k, value: v });
+    }
+    return { value: map, pos, type: "map", count: n };
+  };
+
+  const b = bytes[pos++];
+  if (b <= 0x7f) return { value: b, pos, type: "uint8" };
+  if (b >= 0x80 && b <= 0x8f) return parseMap(b & 0x0f);
+  if (b >= 0x90 && b <= 0x9f) return parseArray(b & 0x0f);
   if (b >= 0xa0 && b <= 0xbf) {
-    const len = b & 0x1f;
-    if (pos + len > bytes.length) throw new Error("fixstr 越界");
-    const s = new TextDecoder("utf-8", { fatal: false }).decode(bytes.slice(pos, pos + len));
-    return { value: s, pos: pos + len, type: "str" };
+    const d = readSlice(b & 0x1f, "fixstr");
+    return { value: new TextDecoder("utf-8", { fatal: false }).decode(d), pos, type: "str" };
   }
   if (b === 0xc0) return { value: null, pos, type: "nil" };
   if (b === 0xc2) return { value: false, pos, type: "bool" };
   if (b === 0xc3) return { value: true, pos, type: "bool" };
-  if (b === 0xc4) { const len = bytes[pos++]; const d = bytes.slice(pos, pos + len); pos += len; return { value: d, pos, type: "bin", length: len }; }
-  if (b === 0xc5) { const len = u16BE(pos); pos += 2; const d = bytes.slice(pos, pos + len); pos += len; return { value: d, pos, type: "bin", length: len }; }
-  if (b === 0xc6) { const len = u32BE(pos); pos += 4; const d = bytes.slice(pos, pos + len); pos += len; return { value: d, pos, type: "bin", length: len }; }
-  if (b === 0xc7) { const len = bytes[pos++]; const t = bytes[pos++]; const d = bytes.slice(pos, pos + len); pos += len; return { value: d, pos, type: "ext", extType: t, length: len }; }
-  if (b === 0xc8) { const len = u16BE(pos); pos += 2; const t = bytes[pos++]; const d = bytes.slice(pos, pos + len); pos += len; return { value: d, pos, type: "ext", extType: t, length: len }; }
-  if (b === 0xc9) { const len = u32BE(pos); pos += 4; const t = bytes[pos++]; const d = bytes.slice(pos, pos + len); pos += len; return { value: d, pos, type: "ext", extType: t, length: len }; }
-  if (b === 0xca) { const dv = new DataView(new ArrayBuffer(4)); for (let i = 0; i < 4; i++) dv.setUint8(i, bytes[pos + i]); pos += 4; return { value: dv.getFloat32(0, false), pos, type: "float32" }; }
-  if (b === 0xcb) { const dv = new DataView(new ArrayBuffer(8)); for (let i = 0; i < 8; i++) dv.setUint8(i, bytes[pos + i]); pos += 8; return { value: dv.getFloat64(0, false), pos, type: "float64" }; }
-  if (b === 0xcc) return { value: bytes[pos++], pos, type: "uint8" };
-  if (b === 0xcd) { const v = u16BE(pos); pos += 2; return { value: v, pos, type: "uint16" }; }
-  if (b === 0xce) { const v = u32BE(pos); pos += 4; return { value: v, pos, type: "uint32" }; }
-  if (b === 0xcf) { const hi = u32BE(pos); const lo = u32BE(pos + 4); pos += 8; return { value: hasBigInt() ? (BigInt(hi) << 32n | BigInt(lo)) : (hi * 0x100000000 + lo), pos, type: "uint64" }; }
-  if (b === 0xd0) { const v = bytes[pos++]; return { value: v > 0x7f ? v - 0x100 : v, pos, type: "int8" }; }
-  if (b === 0xd1) { const v = u16BE(pos); pos += 2; return { value: v > 0x7fff ? v - 0x10000 : v, pos, type: "int16" }; }
-  if (b === 0xd2) { const v = u32BE(pos) | 0; pos += 4; return { value: v, pos, type: "int32" }; }
-  if (b === 0xd3) { const dv = new DataView(new ArrayBuffer(8)); for (let i = 0; i < 8; i++) dv.setUint8(i, bytes[pos + i]); pos += 8; return { value: hasBigInt() ? dv.getBigInt64(0, false) : dv.getFloat64(0, false), pos, type: "int64" }; }
-  if (b >= 0xd4 && b <= 0xd8) { const sizes = { 0xd4: 1, 0xd5: 2, 0xd6: 4, 0xd7: 8, 0xd8: 16 }; const len = sizes[b]; const t = bytes[pos++]; const d = bytes.slice(pos, pos + len); pos += len; return { value: d, pos, type: "ext", extType: t, length: len }; }
-  if (b === 0xd9) { const len = bytes[pos++]; const s = new TextDecoder("utf-8", { fatal: false }).decode(bytes.slice(pos, pos + len)); return { value: s, pos: pos + len, type: "str" }; }
-  if (b === 0xda) { const len = u16BE(pos); pos += 2; const s = new TextDecoder("utf-8", { fatal: false }).decode(bytes.slice(pos, pos + len)); return { value: s, pos: pos + len, type: "str" }; }
-  if (b === 0xdb) { const len = u32BE(pos); pos += 4; const s = new TextDecoder("utf-8", { fatal: false }).decode(bytes.slice(pos, pos + len)); return { value: s, pos: pos + len, type: "str" }; }
-  if (b === 0xdc) { const n = u16BE(pos); pos += 2; const arr = []; for (let i = 0; i < n; i++) { const v = msgpackParse(bytes, pos, depth + 1, maxDepth); pos = v.pos; arr.push(v); } return { value: arr, pos, type: "array", count: n }; }
-  if (b === 0xdd) { const n = u32BE(pos); pos += 4; const arr = []; for (let i = 0; i < n; i++) { const v = msgpackParse(bytes, pos, depth + 1, maxDepth); pos = v.pos; arr.push(v); } return { value: arr, pos, type: "array", count: n }; }
-  if (b === 0xde) { const n = u16BE(pos); pos += 2; const map = []; for (let i = 0; i < n; i++) { const k = msgpackParse(bytes, pos, depth + 1, maxDepth); pos = k.pos; const v = msgpackParse(bytes, pos, depth + 1, maxDepth); pos = v.pos; map.push({ key: k, value: v }); } return { value: map, pos, type: "map", count: n }; }
-  if (b === 0xdf) { const n = u32BE(pos); pos += 4; const map = []; for (let i = 0; i < n; i++) { const k = msgpackParse(bytes, pos, depth + 1, maxDepth); pos = k.pos; const v = msgpackParse(bytes, pos, depth + 1, maxDepth); pos = v.pos; map.push({ key: k, value: v }); } return { value: map, pos, type: "map", count: n }; }
+  if (b === 0xc4) { const len = readU8("bin8 长度"); const d = readSlice(len, "bin8"); return { value: d, pos, type: "bin", length: len }; }
+  if (b === 0xc5) { const len = readU16("bin16 长度"); const d = readSlice(len, "bin16"); return { value: d, pos, type: "bin", length: len }; }
+  if (b === 0xc6) { const len = readU32("bin32 长度"); const d = readSlice(len, "bin32"); return { value: d, pos, type: "bin", length: len }; }
+  if (b === 0xc7) { const len = readU8("ext8 长度"); const t = readU8("ext8 类型"); const d = readSlice(len, "ext8"); return { value: d, pos, type: "ext", extType: t, length: len }; }
+  if (b === 0xc8) { const len = readU16("ext16 长度"); const t = readU8("ext16 类型"); const d = readSlice(len, "ext16"); return { value: d, pos, type: "ext", extType: t, length: len }; }
+  if (b === 0xc9) { const len = readU32("ext32 长度"); const t = readU8("ext32 类型"); const d = readSlice(len, "ext32"); return { value: d, pos, type: "ext", extType: t, length: len }; }
+  if (b === 0xca) { ensure(4, "float32"); const dv = new DataView(new ArrayBuffer(4)); for (let i = 0; i < 4; i++) dv.setUint8(i, bytes[pos + i]); pos += 4; return { value: dv.getFloat32(0, false), pos, type: "float32" }; }
+  if (b === 0xcb) { ensure(8, "float64"); const dv = new DataView(new ArrayBuffer(8)); for (let i = 0; i < 8; i++) dv.setUint8(i, bytes[pos + i]); pos += 8; return { value: dv.getFloat64(0, false), pos, type: "float64" }; }
+  if (b === 0xcc) return { value: readU8("uint8"), pos, type: "uint8" };
+  if (b === 0xcd) return { value: readU16("uint16"), pos, type: "uint16" };
+  if (b === 0xce) return { value: readU32("uint32"), pos, type: "uint32" };
+  if (b === 0xcf) { ensure(8, "uint64"); const hi = readU32("uint64 高位"); const lo = readU32("uint64 低位"); return { value: hasBigInt() ? (BigInt(hi) << 32n | BigInt(lo)) : (hi * 0x100000000 + lo), pos, type: "uint64" }; }
+  if (b === 0xd0) { const v = readU8("int8"); return { value: v > 0x7f ? v - 0x100 : v, pos, type: "int8" }; }
+  if (b === 0xd1) { const v = readU16("int16"); return { value: v > 0x7fff ? v - 0x10000 : v, pos, type: "int16" }; }
+  if (b === 0xd2) return { value: readU32("int32") | 0, pos, type: "int32" };
+  if (b === 0xd3) { ensure(8, "int64"); const dv = new DataView(new ArrayBuffer(8)); for (let i = 0; i < 8; i++) dv.setUint8(i, bytes[pos + i]); pos += 8; return { value: hasBigInt() ? dv.getBigInt64(0, false) : dv.getFloat64(0, false), pos, type: "int64" }; }
+  if (b >= 0xd4 && b <= 0xd8) { const sizes = { 0xd4: 1, 0xd5: 2, 0xd6: 4, 0xd7: 8, 0xd8: 16 }; const len = sizes[b]; const t = readU8("fixext 类型"); const d = readSlice(len, "fixext"); return { value: d, pos, type: "ext", extType: t, length: len }; }
+  if (b === 0xd9) { const len = readU8("str8 长度"); const d = readSlice(len, "str8"); return { value: new TextDecoder("utf-8", { fatal: false }).decode(d), pos, type: "str" }; }
+  if (b === 0xda) { const len = readU16("str16 长度"); const d = readSlice(len, "str16"); return { value: new TextDecoder("utf-8", { fatal: false }).decode(d), pos, type: "str" }; }
+  if (b === 0xdb) { const len = readU32("str32 长度"); const d = readSlice(len, "str32"); return { value: new TextDecoder("utf-8", { fatal: false }).decode(d), pos, type: "str" }; }
+  if (b === 0xdc) return parseArray(readU16("array16 长度"));
+  if (b === 0xdd) return parseArray(readU32("array32 长度"));
+  if (b === 0xde) return parseMap(readU16("map16 长度"));
+  if (b === 0xdf) return parseMap(readU32("map32 长度"));
   if (b >= 0xe0) return { value: b - 0x100, pos, type: "int8" };
   throw new Error(`未知 msgpack 字节: 0x${b.toString(16).padStart(2, "0")} @pos=${pos - 1}`);
 }
@@ -266,19 +287,52 @@ function msgpackParseRun(text, p) {
 
 // ============ CBOR 解析（RFC 8949） ============
 function cborReadHead(bytes, pos) {
-  if (pos >= bytes.length) throw new Error("cbor 读取越界");
+  if (pos < 0 || pos >= bytes.length) throw new Error("cbor 读取越界");
   const b = bytes[pos++];
   const mt = b >> 5;          // major type 0-7
   const ai = b & 0x1f;        // additional info 0-31
+  const need = (n) => {
+    if (pos + n > bytes.length) throw new Error(`cbor 读取越界（截断：需要 ${n} 字节，仅剩 ${bytes.length - pos} 字节）`);
+  };
   let value = null, rawAi = ai;
   if (ai < 24) value = ai;
-  else if (ai === 24) { value = bytes[pos++]; }
-  else if (ai === 25) { const dv = new DataView(new ArrayBuffer(2)); dv.setUint8(0, bytes[pos]); dv.setUint8(1, bytes[pos + 1]); pos += 2; value = dv.getUint16(0, false); }
-  else if (ai === 26) { const dv = new DataView(new ArrayBuffer(4)); for (let i = 0; i < 4; i++) dv.setUint8(i, bytes[pos + i]); pos += 4; value = dv.getUint32(0, false); }
-  else if (ai === 27) { if (hasBigInt()) { const dv = new DataView(new ArrayBuffer(8)); for (let i = 0; i < 8; i++) dv.setUint8(i, bytes[pos + i]); pos += 8; value = dv.getBigUint64(0, false); } else { const hi = ((bytes[pos] << 24) | (bytes[pos + 1] << 16) | (bytes[pos + 2] << 8) | bytes[pos + 3]) >>> 0; const lo = ((bytes[pos + 4] << 24) | (bytes[pos + 5] << 16) | (bytes[pos + 6] << 8) | bytes[pos + 7]) >>> 0; pos += 8; value = hi * 0x100000000 + lo; } }
-  else if (ai === 31) { value = null; } // break / indefinite
+  else if (ai === 24) { need(1); value = bytes[pos++]; }
+  else if (ai === 25) { need(2); const dv = new DataView(new ArrayBuffer(2)); dv.setUint8(0, bytes[pos]); dv.setUint8(1, bytes[pos + 1]); pos += 2; value = dv.getUint16(0, false); }
+  else if (ai === 26) { need(4); const dv = new DataView(new ArrayBuffer(4)); for (let i = 0; i < 4; i++) dv.setUint8(i, bytes[pos + i]); pos += 4; value = dv.getUint32(0, false); }
+  else if (ai === 27) {
+    need(8);
+    if (hasBigInt()) {
+      const dv = new DataView(new ArrayBuffer(8));
+      for (let i = 0; i < 8; i++) dv.setUint8(i, bytes[pos + i]);
+      pos += 8;
+      value = dv.getBigUint64(0, false);
+    } else {
+      const hi = ((bytes[pos] << 24) | (bytes[pos + 1] << 16) | (bytes[pos + 2] << 8) | bytes[pos + 3]) >>> 0;
+      const lo = ((bytes[pos + 4] << 24) | (bytes[pos + 5] << 16) | (bytes[pos + 6] << 8) | bytes[pos + 7]) >>> 0;
+      pos += 8;
+      value = hi * 0x100000000 + lo;
+    }
+  }
+  else if (ai === 31) {
+    // RFC 8949 §3.2.1：ai=31 仅允许用于 mt=2/3/4/5（不定长）与 mt=7（break）
+    if (mt === 0 || mt === 1 || mt === 6) throw new Error(`cbor 非法 ai=31（major type ${mt} 不允许不定长标记）`);
+    value = null;
+  }
   else throw new Error(`cbor 保留 ai=${ai}`);
   return { mt, ai: rawAi, value, pos };
+}
+
+function cborLengthToSafeNum(aiVal, label, maxAvailable) {
+  if (typeof aiVal === "bigint") {
+    if (aiVal < 0n || aiVal > BigInt(maxAvailable)) {
+      throw new Error(`cbor ${label} 长度 ${aiVal.toString()} 越界（剩余可用 ${maxAvailable}）`);
+    }
+    return Number(aiVal);
+  }
+  if (!Number.isSafeInteger(aiVal) || aiVal < 0 || aiVal > maxAvailable) {
+    throw new Error(`cbor ${label} 长度 ${aiVal} 越界（剩余可用 ${maxAvailable}）`);
+  }
+  return aiVal;
 }
 
 function cborParse(bytes, pos = 0, depth = 0, maxDepth = 128) {
@@ -295,7 +349,6 @@ function cborParse(bytes, pos = 0, depth = 0, maxDepth = 128) {
     return { value: -1 - n, pos, type: "nint", mt: 1 };
   }
   if (mt === 2) { // byte string
-    let len = aiVal;
     if (ai === 31) { // indefinite
       const chunks = [];
       while (true) {
@@ -303,7 +356,7 @@ function cborParse(bytes, pos = 0, depth = 0, maxDepth = 128) {
         if (bytes[pos] === 0xFF) { pos++; break; }
         const sub = cborParse(bytes, pos, depth + 1, maxDepth);
         pos = sub.pos;
-        if (sub.mt !== 2) throw new Error("indefinite bstr 含非 bstr 项");
+        if (sub.mt !== 2 || sub.indefinite) throw new Error("indefinite bstr 含非定长 bstr 项");
         chunks.push(sub.value);
       }
       const total = chunks.reduce((a, c) => a + c.length, 0);
@@ -311,12 +364,11 @@ function cborParse(bytes, pos = 0, depth = 0, maxDepth = 128) {
       for (const c of chunks) { out.set(c, o); o += c.length; }
       return { value: out, pos, type: "bstr", mt: 2, indefinite: true };
     }
-    if (pos + len > bytes.length) throw new Error("cbor bstr 越界");
+    const len = cborLengthToSafeNum(aiVal, "bstr", bytes.length - pos);
     const d = bytes.slice(pos, pos + len); pos += len;
     return { value: d, pos, type: "bstr", mt: 2, length: len };
   }
   if (mt === 3) { // text string
-    let len = aiVal;
     if (ai === 31) {
       const chunks = [];
       while (true) {
@@ -324,12 +376,12 @@ function cborParse(bytes, pos = 0, depth = 0, maxDepth = 128) {
         if (bytes[pos] === 0xFF) { pos++; break; }
         const sub = cborParse(bytes, pos, depth + 1, maxDepth);
         pos = sub.pos;
-        if (sub.mt !== 3) throw new Error("indefinite tstr 含非 tstr 项");
+        if (sub.mt !== 3 || sub.indefinite) throw new Error("indefinite tstr 含非定长 tstr 项");
         chunks.push(sub.value);
       }
       return { value: chunks.join(""), pos, type: "tstr", mt: 3, indefinite: true };
     }
-    if (pos + len > bytes.length) throw new Error("cbor tstr 越界");
+    const len = cborLengthToSafeNum(aiVal, "tstr", bytes.length - pos);
     const s = new TextDecoder("utf-8", { fatal: false }).decode(bytes.slice(pos, pos + len));
     pos += len;
     return { value: s, pos, type: "tstr", mt: 3, length: len };
@@ -346,9 +398,10 @@ function cborParse(bytes, pos = 0, depth = 0, maxDepth = 128) {
       }
       return { value: arr, pos, type: "array", mt: 4, indefinite: true };
     }
+    const count = cborLengthToSafeNum(aiVal, "array", bytes.length - pos);
     const arr = [];
-    for (let i = 0; i < aiVal; i++) { const sub = cborParse(bytes, pos, depth + 1, maxDepth); pos = sub.pos; arr.push(sub); }
-    return { value: arr, pos, type: "array", mt: 4, count: Number(aiVal) };
+    for (let i = 0; i < count; i++) { const sub = cborParse(bytes, pos, depth + 1, maxDepth); pos = sub.pos; arr.push(sub); }
+    return { value: arr, pos, type: "array", mt: 4, count };
   }
   if (mt === 5) { // map
     if (ai === 31) {
@@ -362,9 +415,10 @@ function cborParse(bytes, pos = 0, depth = 0, maxDepth = 128) {
       }
       return { value: map, pos, type: "map", mt: 5, indefinite: true };
     }
+    const count = cborLengthToSafeNum(aiVal, "map", Math.floor((bytes.length - pos) / 2));
     const map = [];
-    for (let i = 0; i < aiVal; i++) { const k = cborParse(bytes, pos, depth + 1, maxDepth); pos = k.pos; const v = cborParse(bytes, pos, depth + 1, maxDepth); pos = v.pos; map.push({ key: k, value: v }); }
-    return { value: map, pos, type: "map", mt: 5, count: Number(aiVal) };
+    for (let i = 0; i < count; i++) { const k = cborParse(bytes, pos, depth + 1, maxDepth); pos = k.pos; const v = cborParse(bytes, pos, depth + 1, maxDepth); pos = v.pos; map.push({ key: k, value: v }); }
+    return { value: map, pos, type: "map", mt: 5, count };
   }
   if (mt === 6) { // tag
     const sub = cborParse(bytes, pos, depth + 1, maxDepth);
@@ -398,7 +452,8 @@ function cborParse(bytes, pos = 0, depth = 0, maxDepth = 128) {
       return { value: dv.getFloat64(0, false), pos, type: "float64", mt: 7 };
     }
     if (ai === 31) return { value: "break", pos, type: "break", mt: 7 };
-    return { value: ai, pos, type: "simple", mt: 7, simple: ai };
+    const sv = ai === 24 ? aiVal : ai;
+    return { value: sv, pos, type: "simple", mt: 7, simple: sv };
   }
   throw new Error(`cbor 未知 major type: ${mt}`);
 }
@@ -446,72 +501,90 @@ const BSON_BIN_SUBTYPES = {
   0x04: "UUID", 0x05: "MD5", 0x06: "encrypted", 0x07: "column",
 };
 
-function readCString(bytes, pos) {
+function readCString(bytes, pos, limit = bytes.length) {
   let end = pos;
-  while (end < bytes.length && bytes[end] !== 0) end++;
-  if (end >= bytes.length) throw new Error("cstring 无终止符");
+  while (end < limit && bytes[end] !== 0) end++;
+  if (end >= limit) throw new Error("cstring 无终止符");
   const s = new TextDecoder("utf-8", { fatal: false }).decode(bytes.slice(pos, end));
   return { value: s, pos: end + 1 };
 }
 
-function bsonParseDocument(bytes, pos = 0, depth = 0, maxDepth = 64) {
+function bsonParseDocument(bytes, pos = 0, depth = 0, maxDepth = 64, maxEnd = bytes.length) {
   if (depth > maxDepth) throw new Error("BSON 嵌套深度超限");
-  if (pos + 4 > bytes.length) throw new Error("BSON 文档长度不足");
+  const start = pos;
+  if (pos + 4 > maxEnd) throw new Error("BSON 文档长度不足");
   const len = ((bytes[pos] | (bytes[pos + 1] << 8) | (bytes[pos + 2] << 16) | (bytes[pos + 3] << 24)) | 0);
   pos += 4;
-  if (len < 5 || pos + len - 4 > bytes.length) throw new Error(`BSON 文档长度 ${len} 非法/越界`);
-  const docEnd = pos + len - 5; // 减去 len 自身 4 字节 + 终止符 1 字节
+  if (len < 5 || start + len > maxEnd) throw new Error(`BSON 文档长度 ${len} 非法/越界`);
+  const docEnd = start + len;
+  const contentEnd = docEnd - 1; // 末字节（docEnd - 1）必须为文档终止符 0x00
+  if (bytes[contentEnd] !== 0x00) throw new Error("BSON 文档缺少末尾 0x00 终止符");
+  const need = (n, label) => {
+    if (pos + n > contentEnd) throw new Error(`BSON ${label} 截断越界`);
+  };
   const fields = [];
- // 循环边界用 docEnd（文档声明的长度），不用 bytes.length——嵌套文档缺终止符时不会越读兄弟数据。
-  while (pos < docEnd && pos < bytes.length) {
-    if (bytes[pos] === 0x00) { pos++; break; } // 终止符
+  while (pos < contentEnd) {
     const type = bytes[pos++];
-    const name = readCString(bytes, pos); pos = name.pos;
+    const name = readCString(bytes, pos, contentEnd); pos = name.pos;
     const typeName = BSON_TYPES[type] || `未知(0x${type.toString(16)})`;
     const field = { name: name.value, type, typeName };
     if (type === 0x01) { // double
+      need(8, "double");
       const dv = new DataView(new ArrayBuffer(8)); for (let i = 0; i < 8; i++) dv.setUint8(i, bytes[pos + i]); pos += 8;
       field.value = dv.getFloat64(0, true);
-    } else if (type === 0x02) { // string
+    } else if (type === 0x02 || type === 0x0F) { // string / javascript
+      need(4, "string 长度");
       const slen = (bytes[pos] | (bytes[pos + 1] << 8) | (bytes[pos + 2] << 16) | (bytes[pos + 3] << 24)) | 0; pos += 4;
- // 负长度会使 pos 回退致死循环；越界读会拿到垃圾——两者都直接判非法。
-      if (slen < 1 || pos + slen > bytes.length) throw new Error(`BSON 字符串长度 ${slen} 非法/越界`);
+      if (slen < 1 || pos + slen > contentEnd) throw new Error(`BSON 字符串长度 ${slen} 非法/越界`);
+      if (bytes[pos + slen - 1] !== 0x00) throw new Error("BSON 字符串缺少末尾 0x00 终止符");
       field.value = new TextDecoder("utf-8", { fatal: false }).decode(bytes.slice(pos, pos + slen - 1)); pos += slen;
     } else if (type === 0x03) { // document
-      const sub = bsonParseDocument(bytes, pos, depth + 1, maxDepth); pos = sub.pos;
+      const sub = bsonParseDocument(bytes, pos, depth + 1, maxDepth, contentEnd); pos = sub.pos;
       field.value = sub.fields; field.nested = true;
     } else if (type === 0x04) { // array
-      const sub = bsonParseDocument(bytes, pos, depth + 1, maxDepth); pos = sub.pos;
+      const sub = bsonParseDocument(bytes, pos, depth + 1, maxDepth, contentEnd); pos = sub.pos;
       field.value = sub.fields; field.nested = true; field.isArray = true;
     } else if (type === 0x05) { // binary
+      need(4, "binary 长度");
       const blen = (bytes[pos] | (bytes[pos + 1] << 8) | (bytes[pos + 2] << 16) | (bytes[pos + 3] << 24)) | 0; pos += 4;
-      if (blen < 0 || pos + 1 + blen > bytes.length) throw new Error(`BSON binary 长度 ${blen} 非法/越界`);
+      if (blen < 0 || pos + 1 + blen > contentEnd) throw new Error(`BSON binary 长度 ${blen} 非法/越界`);
       const subtype = bytes[pos++];
       field.subtype = BSON_BIN_SUBTYPES[subtype] || `0x${subtype.toString(16)}`;
       field.value = bytes.slice(pos, pos + blen); pos += blen;
+    } else if (type === 0x06) { // undefined (deprecated)
+      field.value = undefined;
     } else if (type === 0x07) { // ObjectId
+      need(12, "ObjectId");
       field.value = bytesToHex(bytes.slice(pos, pos + 12)); pos += 12;
     } else if (type === 0x08) { // bool
+      need(1, "bool");
       field.value = bytes[pos++] !== 0;
     } else if (type === 0x09) { // datetime (int64 ms)
+      need(8, "datetime");
       const dv = new DataView(new ArrayBuffer(8)); for (let i = 0; i < 8; i++) dv.setUint8(i, bytes[pos + i]); pos += 8;
       let ms = hasBigInt() ? dv.getBigInt64(0, true) : dv.getFloat64(0, true);
       field.value = `${ms} ms`;
     } else if (type === 0x0A) { // null
       field.value = null;
     } else if (type === 0x0B) { // regex
-      const pat = readCString(bytes, pos); pos = pat.pos;
-      const opt = readCString(bytes, pos); pos = opt.pos;
+      const pat = readCString(bytes, pos, contentEnd); pos = pat.pos;
+      const opt = readCString(bytes, pos, contentEnd); pos = opt.pos;
       field.value = `/${pat.value}/${opt.value}`;
     } else if (type === 0x10) { // int32
+      need(4, "int32");
       field.value = (bytes[pos] | (bytes[pos + 1] << 8) | (bytes[pos + 2] << 16) | (bytes[pos + 3] << 24)) | 0; pos += 4;
     } else if (type === 0x11) { // timestamp
+      need(8, "timestamp");
       const dv = new DataView(new ArrayBuffer(8)); for (let i = 0; i < 8; i++) dv.setUint8(i, bytes[pos + i]); pos += 8;
       const inc = dv.getUint32(0, true); const t = dv.getUint32(4, true);
       field.value = `T:${t} I:${inc}`;
     } else if (type === 0x12) { // int64
+      need(8, "int64");
       const dv = new DataView(new ArrayBuffer(8)); for (let i = 0; i < 8; i++) dv.setUint8(i, bytes[pos + i]); pos += 8;
       field.value = hasBigInt() ? dv.getBigInt64(0, true).toString() : dv.getFloat64(0, true);
+    } else if (type === 0x13) { // decimal128
+      need(16, "decimal128");
+      field.value = bytesToHex(bytes.slice(pos, pos + 16)); pos += 16;
     } else if (type === 0xFF || type === 0x7F) { // minKey/maxKey
       field.value = type === 0xFF ? "minKey" : "maxKey";
     } else {
@@ -519,6 +592,10 @@ function bsonParseDocument(bytes, pos = 0, depth = 0, maxDepth = 64) {
     }
     fields.push(field);
   }
+  if (pos !== contentEnd || bytes[pos] !== 0x00) {
+    throw new Error("BSON 文档元素边界与声明长度不匹配");
+  }
+  pos++; // 显式消费文档终止符 0x00，确保 pos === start + len
   return { fields, pos };
 }
 
@@ -554,139 +631,170 @@ function bsonParseRun(text, p) {
 }
 
 // ============ PHP serialize 解析 ============
-function phpSerializeParse(text, pos = 0, depth = 0, maxDepth = 128) {
+const _PHP_TE = new TextEncoder();
+const _PHP_TD = new TextDecoder("utf-8", { fatal: false });
+
+function phpSerializeParseBytes(bytes, pos = 0, depth = 0, maxDepth = 128) {
   if (depth > maxDepth) throw new Error("嵌套深度超限");
-  const s = text;
-  const skipWs = (p) => { while (p < s.length && /\s/.test(s[p])) p++; return p; };
+  const isWs = (b) => b === 0x20 || b === 0x09 || b === 0x0a || b === 0x0d;
+  const skipWs = (p) => { while (p < bytes.length && isWs(bytes[p])) p++; return p; };
+  const readUntil = (start, delimByte, label) => {
+    let i = start;
+    while (i < bytes.length && bytes[i] !== delimByte) i++;
+    if (i >= bytes.length) throw new Error(label);
+    return { text: _PHP_TD.decode(bytes.subarray(start, i)), next: i + 1 };
+  };
+  const parseNonNegInt = (str, label) => {
+    if (!/^\d+$/.test(str)) throw new Error(`${label} 非法: ${str}`);
+    const n = Number(str);
+    if (!Number.isSafeInteger(n) || n < 0) throw new Error(`${label} 越界: ${str}`);
+    return n;
+  };
+  const expectByte = (idx, code, msg) => {
+    if (idx >= bytes.length || bytes[idx] !== code) throw new Error(msg);
+  };
+
   pos = skipWs(pos);
-  if (pos >= s.length) throw new Error("PHP serialize: 输入结束");
-  const t = s[pos];
+  if (pos >= bytes.length) throw new Error("PHP serialize: 输入结束");
+  const t = String.fromCharCode(bytes[pos]);
   if (t === "N") { // null
-    if (s[pos + 1] !== ";") throw new Error("PHP N; 格式错");
+    expectByte(pos + 1, 0x3b, "PHP N; 格式错");
     return { value: null, pos: pos + 2, type: "null" };
   }
   if (t === "b") { // bool
-    if (s[pos + 1] !== ":") throw new Error("PHP b: 格式错");
-    const v = s[pos + 2];
-    if (s[pos + 3] !== ";") throw new Error("PHP b:x; 格式错");
-    return { value: v === "1", pos: pos + 4, type: "bool" };
+    expectByte(pos + 1, 0x3a, "PHP b: 格式错");
+    if (pos + 2 >= bytes.length || (bytes[pos + 2] !== 0x30 && bytes[pos + 2] !== 0x31)) {
+      throw new Error("PHP b:x; 布尔值须为 0 或 1");
+    }
+    expectByte(pos + 3, 0x3b, "PHP b:x; 格式错");
+    return { value: bytes[pos + 2] === 0x31, pos: pos + 4, type: "bool" };
   }
   if (t === "i") { // int
-    if (s[pos + 1] !== ":") throw new Error("PHP i: 格式错");
-    let i = pos + 2; let num = "";
-    while (i < s.length && s[i] !== ";") { num += s[i]; i++; }
-    if (s[i] !== ";") throw new Error("PHP i:N; 缺 ;");
-    return { value: parseInt(num, 10), pos: i + 1, type: "int" };
+    expectByte(pos + 1, 0x3a, "PHP i: 格式错");
+    const r = readUntil(pos + 2, 0x3b, "PHP i:N; 缺 ;");
+    if (!/^-?\d+$/.test(r.text)) throw new Error(`PHP int 非法: ${r.text}`);
+    return { value: parseInt(r.text, 10), pos: r.next, type: "int" };
   }
   if (t === "d") { // float
-    if (s[pos + 1] !== ":") throw new Error("PHP d: 格式错");
-    let i = pos + 2; let num = "";
-    while (i < s.length && s[i] !== ";") { num += s[i]; i++; }
-    if (s[i] !== ";") throw new Error("PHP d:N; 缺 ;");
-    return { value: parseFloat(num), pos: i + 1, type: "float" };
+    expectByte(pos + 1, 0x3a, "PHP d: 格式错");
+    const r = readUntil(pos + 2, 0x3b, "PHP d:N; 缺 ;");
+    if (!r.text) throw new Error("PHP float 为空");
+    const fv = r.text === "INF" ? Infinity : (r.text === "-INF" ? -Infinity : (r.text === "NAN" ? NaN : Number(r.text)));
+    if (Number.isNaN(fv) && r.text !== "NAN") throw new Error(`PHP float 非法: ${r.text}`);
+    return { value: fv, pos: r.next, type: "float" };
   }
-  if (t === "s") { // string: s:LEN:"VAL";
-    if (s[pos + 1] !== ":") throw new Error("PHP s: 格式错");
-    let i = pos + 2; let lenStr = "";
-    while (i < s.length && s[i] !== ":") { lenStr += s[i]; i++; }
-    if (s[i] !== ":") throw new Error("PHP s:LEN: 缺 :");
-    i++; // skip :
-    const len = parseInt(lenStr, 10);
-    if (isNaN(len) || len < 0) throw new Error(`PHP string 长度非法: ${lenStr}`);
-    if (s[i] !== '"') throw new Error('PHP s:LEN:" 缺 "');
-    i++; // skip opening "
- // LEN 是字节长度，但 JS 字符串是 UTF-16。这里按字符处理（CTF 场景多为 ASCII）。
- // 对含多字节字符的情况，用字节长度切分。
-    const startIdx = i;
- // 简化：按字符数 = len 切（ASCII 场景正确；多字节需字节级处理，此处尽力而为）
-    const val = s.substr(i, len);
+  if (t === "s") { // string: s:LEN:"VAL";（LEN 为 UTF-8 字节长度）
+    expectByte(pos + 1, 0x3a, "PHP s: 格式错");
+    const lr = readUntil(pos + 2, 0x3a, "PHP s:LEN: 缺 :");
+    const len = parseNonNegInt(lr.text, "PHP string 长度");
+    let i = lr.next;
+    expectByte(i, 0x22, 'PHP s:LEN:" 缺 "');
+    i++;
+    if (i + len > bytes.length) throw new Error(`PHP string 声明长度 ${len} 字节超出剩余输入（${bytes.length - i} 字节）`);
+    const val = _PHP_TD.decode(bytes.subarray(i, i + len));
     i += len;
-    if (s[i] !== '"') throw new Error('PHP s:LEN:"VAL" 缺闭合 "');
-    i++; // skip closing "
-    if (s[i] !== ";") throw new Error('PHP s:LEN:"VAL"; 缺 ;');
+    expectByte(i, 0x22, 'PHP s:LEN:"VAL" 缺闭合 "');
+    i++;
+    expectByte(i, 0x3b, 'PHP s:LEN:"VAL"; 缺 ;');
     i++;
     return { value: val, pos: i, type: "string", length: len };
   }
-  if (t === "a") { // array: a:LEN:{ key;val;key;val;... }
-    if (s[pos + 1] !== ":") throw new Error("PHP a: 格式错");
-    let i = pos + 2; let lenStr = "";
-    while (i < s.length && s[i] !== ":") { lenStr += s[i]; i++; }
-    if (s[i] !== ":") throw new Error("PHP a:LEN: 缺 :");
+  if (t === "a") { // array: a:LEN:{ key;val;... }
+    expectByte(pos + 1, 0x3a, "PHP a: 格式错");
+    const lr = readUntil(pos + 2, 0x3a, "PHP a:LEN: 缺 :");
+    const len = parseNonNegInt(lr.text, "PHP array 长度");
+    let i = lr.next;
+    expectByte(i, 0x7b, "PHP a:LEN:{ 缺 {");
     i++;
-    const len = parseInt(lenStr, 10);
-    if (s[i] !== "{") throw new Error("PHP a:LEN:{ 缺 {");
-    i++;
+    if (len > Math.floor((bytes.length - i) / 4)) {
+      throw new Error(`PHP array 声明项数 ${len} 超出剩余字节范围`);
+    }
     const entries = [];
     for (let k = 0; k < len; k++) {
-      const key = phpSerializeParse(s, i, depth + 1, maxDepth); i = key.pos;
-      const val = phpSerializeParse(s, i, depth + 1, maxDepth); i = val.pos;
+      const key = phpSerializeParseBytes(bytes, i, depth + 1, maxDepth); i = key.pos;
+      const val = phpSerializeParseBytes(bytes, i, depth + 1, maxDepth); i = val.pos;
       entries.push({ key: key.value, value: val.value, keyType: key.type, valueType: val.type });
     }
     i = skipWs(i);
-    if (s[i] !== "}") throw new Error("PHP a:LEN:{... 缺 }");
+    expectByte(i, 0x7d, "PHP a:LEN:{... 缺 }");
     i++;
     return { value: entries, pos: i, type: "array", count: len };
   }
-  if (t === "O") { // object: O:LEN:"Name":N:{ prop;prop;... }
-    if (s[pos + 1] !== ":") throw new Error("PHP O: 格式错");
-    let i = pos + 2; let nameLenStr = "";
-    while (i < s.length && s[i] !== ":") { nameLenStr += s[i]; i++; }
-    if (s[i] !== ":") throw new Error("PHP O:LEN: 缺 :");
+  if (t === "O") { // object: O:LEN:"Name":N:{ prop;... }
+    expectByte(pos + 1, 0x3a, "PHP O: 格式错");
+    const nr = readUntil(pos + 2, 0x3a, "PHP O:LEN: 缺 :");
+    const nameLen = parseNonNegInt(nr.text, "PHP object 类名长度");
+    let i = nr.next;
+    expectByte(i, 0x22, 'PHP O:LEN:" 缺 "');
     i++;
-    const nameLen = parseInt(nameLenStr, 10);
-    if (s[i] !== '"') throw new Error('PHP O:LEN:" 缺 "');
-    i++;
-    const className = s.substr(i, nameLen);
+    if (i + nameLen > bytes.length) throw new Error(`PHP object 类名长度 ${nameLen} 越界`);
+    const className = _PHP_TD.decode(bytes.subarray(i, i + nameLen));
     i += nameLen;
-    if (s[i] !== '"') throw new Error('PHP O:LEN:"Name" 缺闭合 "');
+    expectByte(i, 0x22, 'PHP O:LEN:"Name" 缺闭合 "');
     i++;
-    if (s[i] !== ":") throw new Error('PHP O:LEN:"Name": 缺 :');
+    expectByte(i, 0x3a, 'PHP O:LEN:"Name": 缺 :');
     i++;
-    let propCountStr = "";
-    while (i < s.length && s[i] !== ":") { propCountStr += s[i]; i++; }
-    if (s[i] !== ":") throw new Error('PHP O:LEN:"Name":N: 缺 :');
+    const pr = readUntil(i, 0x3a, 'PHP O:LEN:"Name":N: 缺 :');
+    const propCount = parseNonNegInt(pr.text, "PHP object 属性数");
+    i = pr.next;
+    expectByte(i, 0x7b, "PHP O:...:{ 缺 {");
     i++;
-    const propCount = parseInt(propCountStr, 10);
-    if (s[i] !== "{") throw new Error("PHP O:...:{ 缺 {");
-    i++;
+    if (propCount > Math.floor((bytes.length - i) / 4)) {
+      throw new Error(`PHP object 声明属性数 ${propCount} 超出剩余字节范围`);
+    }
     const props = [];
     for (let k = 0; k < propCount; k++) {
-      const key = phpSerializeParse(s, i, depth + 1, maxDepth); i = key.pos;
-      const val = phpSerializeParse(s, i, depth + 1, maxDepth); i = val.pos;
+      const key = phpSerializeParseBytes(bytes, i, depth + 1, maxDepth); i = key.pos;
+      const val = phpSerializeParseBytes(bytes, i, depth + 1, maxDepth); i = val.pos;
       props.push({ key: key.value, value: val.value, keyType: key.type, valueType: val.type });
     }
     i = skipWs(i);
-    if (s[i] !== "}") throw new Error("PHP O:...:{... 缺 }");
+    expectByte(i, 0x7d, "PHP O:...:{... 缺 }");
     i++;
     return { value: props, pos: i, type: "object", className, count: propCount };
   }
-  if (t === "C") { // serializable: C:"Name":LEN:{DATA}
-    if (s[pos + 1] !== ":") throw new Error("PHP C: 格式错");
-    let i = pos + 2; let nameLenStr = "";
-    while (i < s.length && s[i] !== ":") { nameLenStr += s[i]; i++; }
+  if (t === "C") { // serializable: C:LEN:"Name":DLEN:{DATA}
+    expectByte(pos + 1, 0x3a, "PHP C: 格式错");
+    const nr = readUntil(pos + 2, 0x3a, "PHP C:LEN: 缺 :");
+    const nameLen = parseNonNegInt(nr.text, "PHP C 类名长度");
+    let i = nr.next;
+    expectByte(i, 0x22, 'PHP C:" 缺 "');
     i++;
-    const nameLen = parseInt(nameLenStr, 10);
-    if (s[i] !== '"') throw new Error('PHP C:" 缺 "');
+    if (i + nameLen > bytes.length) throw new Error(`PHP C 类名长度 ${nameLen} 越界`);
+    const className = _PHP_TD.decode(bytes.subarray(i, i + nameLen));
+    i += nameLen;
+    expectByte(i, 0x22, 'PHP C:"Name" 缺 "');
     i++;
-    const className = s.substr(i, nameLen); i += nameLen;
-    if (s[i] !== '"') throw new Error('PHP C:"Name" 缺 "'); i++;
-    if (s[i] !== ":") throw new Error('PHP C:...: 缺 :'); i++;
-    let dataLenStr = ""; while (i < s.length && s[i] !== ":") { dataLenStr += s[i]; i++; }
+    expectByte(i, 0x3a, "PHP C:...: 缺 :");
     i++;
-    const dataLen = parseInt(dataLenStr, 10);
-    if (s[i] !== "{") throw new Error("PHP C:...:{ 缺 {"); i++;
-    const data = s.substr(i, dataLen); i += dataLen;
-    if (s[i] !== "}") throw new Error("PHP C:...:{... 缺 }"); i++;
+    const dr = readUntil(i, 0x3a, "PHP C:...:DLEN: 缺 :");
+    const dataLen = parseNonNegInt(dr.text, "PHP C 数据长度");
+    i = dr.next;
+    expectByte(i, 0x7b, "PHP C:...:{ 缺 {");
+    i++;
+    if (i + dataLen > bytes.length) throw new Error(`PHP C 数据长度 ${dataLen} 越界`);
+    const data = _PHP_TD.decode(bytes.subarray(i, i + dataLen));
+    i += dataLen;
+    expectByte(i, 0x7d, "PHP C:...:{... 缺 }");
+    i++;
     return { value: data, pos: i, type: "serializable", className, length: dataLen };
   }
   if (t === "r" || t === "R") { // reference
-    if (s[pos + 1] !== ":") throw new Error("PHP r: 格式错");
-    let i = pos + 2; let numStr = "";
-    while (i < s.length && s[i] !== ";") { numStr += s[i]; i++; }
-    if (s[i] !== ";") throw new Error("PHP r:N; 缺 ;");
-    return { value: parseInt(numStr, 10), pos: i + 1, type: t === "r" ? "ref" : "refObj" };
+    expectByte(pos + 1, 0x3a, "PHP r: 格式错");
+    const rr = readUntil(pos + 2, 0x3b, "PHP r:N; 缺 ;");
+    const refId = parseNonNegInt(rr.text, "PHP reference 编号");
+    return { value: refId, pos: rr.next, type: t === "r" ? "ref" : "refObj" };
   }
-  throw new Error(`PHP serialize 未知类型 '${t}' @pos=${pos}`);
+  throw new Error(`PHP serialize 未知类型 '${t}' @byte=${pos}`);
+}
+
+function phpSerializeParse(text, pos = 0, depth = 0, maxDepth = 128) {
+  const s = String(text == null ? "" : text);
+  const slice = pos > 0 ? s.slice(pos) : s;
+  const bytes = _PHP_TE.encode(slice);
+  const res = phpSerializeParseBytes(bytes, 0, depth, maxDepth);
+  const consumedChars = _PHP_TD.decode(bytes.subarray(0, res.pos)).length;
+  return { ...res, pos: pos + consumedChars };
 }
 
 function formatPhp(node, indent = "") {
@@ -747,55 +855,79 @@ function javaSerializeIdentRun(text, p) {
   lines.push(`✓ Version: 0x${version.toString(16).toUpperCase()}${version === 5 ? " (正确)" : " (非标准，期望 0x0005)"}`);
   lines.push("");
 
- // 顶层结构扫描
+ // 顶层结构扫描（严格边界检查 + 字段数/行数护栏，防止截断流放大垃圾输出）
+  const MAX_JAVA_FIELDS = 4096;
+  const MAX_BLOCK_LINES = 2000;
   let pos = 4;
   const handles = [];
   const blockLines = [];
+  const ensure = (n, label) => {
+    if (!Number.isSafeInteger(n) || n < 0 || pos + n > bytes.length) {
+      throw new Error(`${label} 截断越界（需要 ${n} 字节，仅剩 ${bytes.length - pos} 字节）`);
+    }
+  };
+  const readU16 = (label) => { ensure(2, label); const v = (bytes[pos] << 8) | bytes[pos + 1]; pos += 2; return v; };
+  const readU32 = (label) => {
+    ensure(4, label);
+    const v = ((bytes[pos] << 24) | (bytes[pos + 1] << 16) | (bytes[pos + 2] << 8) | bytes[pos + 3]) >>> 0;
+    pos += 4;
+    return v;
+  };
+  const pushLine = (line) => {
+    if (blockLines.length >= MAX_BLOCK_LINES) {
+      throw new Error(`输出行数超过安全上限 ${MAX_BLOCK_LINES}，已中止扫描`);
+    }
+    blockLines.push(line);
+  };
   try {
     while (pos < bytes.length) {
       const tc = bytes[pos];
       const tcName = JAVA_TC[tc] || `0x${tc.toString(16).padStart(2, "0")}`;
       if (tc === 0x78) { // TC_ENDBLOCKDATA
         pos++;
-        blockLines.push(`  @${pos - 1}: TC_ENDBLOCKDATA`);
+        pushLine(`  @${pos - 1}: TC_ENDBLOCKDATA`);
         continue;
       }
       if (tc === 0x70) { // TC_NULL
         pos++;
         handles.push({ type: "null" });
-        blockLines.push(`  @${pos - 1}: TC_NULL`);
+        pushLine(`  @${pos - 1}: TC_NULL`);
         continue;
       }
       if (tc === 0x74) { // TC_STRING
-        pos++;
-        const len = (bytes[pos] << 8) | bytes[pos + 1]; pos += 2;
+        const start = pos++;
+        const len = readU16("TC_STRING 长度");
+        ensure(len, "TC_STRING 内容");
         const str = new TextDecoder("utf-8", { fatal: false }).decode(bytes.slice(pos, pos + len));
         pos += len;
         handles.push({ type: "string", value: str });
-        blockLines.push(`  @${pos - len - 3}: TC_STRING (handle #${handles.length - 1}): "${str}"`);
+        pushLine(`  @${start}: TC_STRING (handle #${handles.length - 1}): "${str}"`);
         continue;
       }
       if (tc === 0x7C) { // TC_LONGSTRING
-        pos++;
-        const hi = ((bytes[pos] << 24) | (bytes[pos + 1] << 16) | (bytes[pos + 2] << 8) | bytes[pos + 3]) >>> 0; pos += 4;
-        const lo = ((bytes[pos] << 24) | (bytes[pos + 1] << 16) | (bytes[pos + 2] << 8) | bytes[pos + 3]) >>> 0; pos += 4;
-        const len = hasBigInt() ? (BigInt(hi) << 32n | BigInt(lo)) : (hi * 0x100000000 + lo);
-        const str = new TextDecoder("utf-8", { fatal: false }).decode(bytes.slice(pos, pos + Number(len)));
-        pos += Number(len);
+        const start = pos++;
+        const hi = readU32("TC_LONGSTRING 高 32 位长度");
+        const lo = readU32("TC_LONGSTRING 低 32 位长度");
+        const lenBig = hasBigInt() ? (BigInt(hi) << 32n | BigInt(lo)) : BigInt(hi * 0x100000000 + lo);
+        if (lenBig > BigInt(bytes.length - pos)) {
+          throw new Error(`TC_LONGSTRING 长度 ${lenBig.toString()} 越界（仅剩 ${bytes.length - pos} 字节）`);
+        }
+        const len = Number(lenBig);
+        const str = new TextDecoder("utf-8", { fatal: false }).decode(bytes.slice(pos, pos + len));
+        pos += len;
         handles.push({ type: "longstring", value: str });
-        blockLines.push(`  @${pos - Number(len) - 9}: TC_LONGSTRING (handle #${handles.length - 1}): "${str}"`);
+        pushLine(`  @${start}: TC_LONGSTRING (handle #${handles.length - 1}): "${str}"`);
         continue;
       }
       if (tc === 0x72) { // TC_CLASSDESC
-        pos++;
-        const start = pos - 1;
- // className: UTF (2 byte len + bytes)
-        const nameLen = (bytes[pos] << 8) | bytes[pos + 1]; pos += 2;
+        const start = pos++;
+        const nameLen = readU16("TC_CLASSDESC 类名长度");
+        ensure(nameLen, "TC_CLASSDESC 类名");
         const className = new TextDecoder("utf-8", { fatal: false }).decode(bytes.slice(pos, pos + nameLen));
         pos += nameLen;
- // serialVersionUID: 8 bytes
+        ensure(8, "TC_CLASSDESC serialVersionUID");
         const suid = bytesToHex(bytes.slice(pos, pos + 8)); pos += 8;
- // classDescFlags: 1 byte
+        ensure(1, "TC_CLASSDESC flags");
         const flags = bytes[pos++];
         const flagStr = [];
         if (flags & 0x01) flagStr.push("SC_WRITE_METHOD");
@@ -803,77 +935,92 @@ function javaSerializeIdentRun(text, p) {
         if (flags & 0x04) flagStr.push("SC_SERIALIZABLE");
         if (flags & 0x08) flagStr.push("SC_EXTERNALIZABLE");
         if (flags & 0x10) flagStr.push("SC_ENUM");
- // fields: count (2 byte) + field descriptors
-        const fieldCount = (bytes[pos] << 8) | bytes[pos + 1]; pos += 2;
+        const fieldCount = readU16("TC_CLASSDESC fieldCount");
+        // 每个字段描述至少占 3 字节（1B 类型码 + 2B 字段名长度），先验上界拦截截断流放大
+        if (fieldCount > MAX_JAVA_FIELDS || fieldCount * 3 > bytes.length - pos) {
+          throw new Error(`TC_CLASSDESC 声明字段数 ${fieldCount} 超出剩余字节范围（仅剩 ${bytes.length - pos} 字节）`);
+        }
         const fields = [];
         for (let i = 0; i < fieldCount; i++) {
+          ensure(3, "TC_CLASSDESC 字段头");
           const ftype = String.fromCharCode(bytes[pos++]);
-          const fnameLen = (bytes[pos] << 8) | bytes[pos + 1]; pos += 2;
+          const fnameLen = readU16("TC_CLASSDESC 字段名长度");
+          ensure(fnameLen, "TC_CLASSDESC 字段名");
           const fname = new TextDecoder("utf-8", { fatal: false }).decode(bytes.slice(pos, pos + fnameLen));
           pos += fnameLen;
           let className2 = "";
           if (ftype === "L" || ftype === "[") {
- // object field: TC_STRING / TC_LONGSTRING / TC_REFERENCE
+            ensure(1, "TC_CLASSDESC 对象字段类型标记");
             const ref = bytes[pos++];
             if (ref === 0x74) { // TC_STRING
-              const slen = (bytes[pos] << 8) | bytes[pos + 1]; pos += 2;
+              const slen = readU16("TC_CLASSDESC 对象类型名长度");
+              ensure(slen, "TC_CLASSDESC 对象类型名");
               className2 = new TextDecoder("utf-8", { fatal: false }).decode(bytes.slice(pos, pos + slen));
               pos += slen;
+            } else if (ref === 0x7C) { // TC_LONGSTRING
+              const rhi = readU32("TC_CLASSDESC 对象长类型名高位");
+              const rlo = readU32("TC_CLASSDESC 对象长类型名低位");
+              const rlenBig = (BigInt(rhi) << 32n) | BigInt(rlo);
+              if (rlenBig > BigInt(bytes.length - pos)) {
+                throw new Error(`TC_CLASSDESC 对象长类型名长度 ${rlenBig.toString()} 越界`);
+              }
+              const rlen = Number(rlenBig);
+              className2 = new TextDecoder("utf-8", { fatal: false }).decode(bytes.slice(pos, pos + rlen));
+              pos += rlen;
             } else if (ref === 0x71) { // TC_REFERENCE
-              pos += 4; // handle
+              ensure(4, "TC_CLASSDESC 对象类型句柄引用");
+              pos += 4;
+            } else {
+              throw new Error(`TC_CLASSDESC 对象字段非法类型标记 0x${ref.toString(16).padStart(2, "0")}`);
             }
           }
           fields.push({ type: ftype, name: fname, className: className2 });
         }
- // classAnnotation: TC_ENDBLOCKDATA (or block data)
- // 跳过 annotation
- // 这里简单跳过到 TC_ENDBLOCKDATA
- // superClassDesc: 递归
         handles.push({ type: "classdesc", className, suid, flags: flagStr.join("|"), fields });
-        blockLines.push(`  @${start}: TC_CLASSDESC (handle #${handles.length - 1}):`);
-        blockLines.push(`    className: ${className}`);
-        blockLines.push(`    serialVersionUID: ${suid}`);
-        blockLines.push(`    flags: ${flagStr.join(" | ") || "(none)"}`);
-        blockLines.push(`    fields (${fieldCount}):`);
+        pushLine(`  @${start}: TC_CLASSDESC (handle #${handles.length - 1}):`);
+        pushLine(`    className: ${className}`);
+        pushLine(`    serialVersionUID: ${suid}`);
+        pushLine(`    flags: ${flagStr.join(" | ") || "(none)"}`);
+        pushLine(`    fields (${fieldCount}):`);
         for (const f of fields) {
-          blockLines.push(`      ${f.type} ${f.name}${f.className ? ` : ${f.className}` : ""}`);
+          pushLine(`      ${f.type} ${f.name}${f.className ? ` : ${f.className}` : ""}`);
         }
         continue;
       }
       if (tc === 0x73) { // TC_OBJECT
-        pos++;
-        const start = pos - 1;
-        blockLines.push(`  @${start}: TC_OBJECT`);
- // classDesc follows, then data
+        const start = pos++;
+        pushLine(`  @${start}: TC_OBJECT`);
         continue;
       }
       if (tc === 0x77) { // TC_BLOCKDATA
-        pos++;
+        const start = pos++;
+        ensure(1, "TC_BLOCKDATA 长度");
         const len = bytes[pos++];
+        ensure(len, "TC_BLOCKDATA 数据");
         const data = bytes.slice(pos, pos + len); pos += len;
-        blockLines.push(`  @${pos - len - 2}: TC_BLOCKDATA (${len} bytes): ${bytesToHex(data, 32)}`);
+        pushLine(`  @${start}: TC_BLOCKDATA (${len} bytes): ${bytesToHex(data, 32)}`);
         continue;
       }
       if (tc === 0x7A) { // TC_BLOCKDATALONG
-        pos++;
-        const len = ((bytes[pos] << 24) | (bytes[pos + 1] << 16) | (bytes[pos + 2] << 8) | bytes[pos + 3]) >>> 0; pos += 4;
+        const start = pos++;
+        const len = readU32("TC_BLOCKDATALONG 长度");
+        ensure(len, "TC_BLOCKDATALONG 数据");
         const data = bytes.slice(pos, pos + len); pos += len;
-        blockLines.push(`  @${pos - len - 5}: TC_BLOCKDATALONG (${len} bytes): ${bytesToHex(data, 32)}`);
+        pushLine(`  @${start}: TC_BLOCKDATALONG (${len} bytes): ${bytesToHex(data, 32)}`);
         continue;
       }
       if (tc === 0x71) { // TC_REFERENCE
-        pos++;
-        const handle = ((bytes[pos] << 24) | (bytes[pos + 1] << 16) | (bytes[pos + 2] << 8) | bytes[pos + 3]) >>> 0; pos += 4;
-        blockLines.push(`  @${pos - 5}: TC_REFERENCE → handle 0x${handle.toString(16).toUpperCase()} (#${handle - JAVA_BASE_WIRE_HANDLE})`);
+        const start = pos++;
+        const handle = readU32("TC_REFERENCE 句柄");
+        pushLine(`  @${start}: TC_REFERENCE → handle 0x${handle.toString(16).toUpperCase()} (#${handle - JAVA_BASE_WIRE_HANDLE})`);
         continue;
       }
       if (tc === 0x79) { // TC_RESET
         pos++;
-        blockLines.push(`  @${pos - 1}: TC_RESET`);
+        pushLine(`  @${pos - 1}: TC_RESET`);
         continue;
       }
- // 未识别/未深入处理
-      blockLines.push(`  @${pos}: ${tcName} (未深入解析)`);
+      pushLine(`  @${pos}: ${tcName} (未深入解析)`);
       pos++;
     }
   } catch (e) {

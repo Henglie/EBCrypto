@@ -22,17 +22,14 @@ import {
   chacha20Block,
   poly1305Mac,
 } from "./poly1305.js";
-import { decodeUtf8Lossless, finishBytesDecode } from "./bytesIo.js";
+import { bytesToHex, decodeUtf8Lossless, finishBytesDecode } from "./bytesIo.js";
 import { inputError } from "./inputContract.js";
 import { namedOperand } from "./namedTextFields.js";
 
 // ============================================================
 // 字节 / hex 工具
 // ============================================================
-
-function bytesToHex(bytes) {
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-}
+const TEXT_ENCODER = new TextEncoder();
 
 /**
  * 严格 hex → 字节。允许 0x 前缀、空白、冒号、下划线、短横线作为分隔。
@@ -60,7 +57,7 @@ function hexToBytesStrict(value, name, expectedLen, allowEmpty = true) {
 }
 
 function textToBytes(text) {
-  return new TextEncoder().encode(String(text == null ? "" : text));
+  return TEXT_ENCODER.encode(String(text == null ? "" : text));
 }
 
 /** 取 acceptsBytes 真字节通道（params.rawBytes）；无则 null。 */
@@ -73,7 +70,7 @@ function rawBytesOf(p) {
 function rawBytesOrNull(p, text) {
   const b = rawBytesOf(p);
   if (!b) return null;
-  const t = new TextEncoder().encode(String(text == null ? "" : text));
+  const t = TEXT_ENCODER.encode(String(text == null ? "" : text));
   if (b.length === t.length) {
     let same = true;
     for (let i = 0; i < b.length; i++) if (b[i] !== t[i]) { same = false; break; }
@@ -109,41 +106,199 @@ function keyNonceAad(p = {}) {
 // GHASH（NIST SP 800-38D §6.4）
 // ============================================================
 
-// GF(2^128) 的 GCM 域多项式：x^128 + x^7 + x^2 + x + 1。
-// 右移时若最低位为 1，异或 R = 0xe1 || 0^120（大端块表示）。
-const GHASH_R = 0xe1000000000000000000000000000000n;
+// GF(2^128) 的 GCM 域多项式：x^128 + x^7 + x^2 + x + 1（MSB-first，归约常数 0xe1000000）。
+// 8-bit 查表（Shoup 256 项 H 乘表 + 256 项 8-bit 归约表），4 KiB 表驻留 L1，建表仅 256 步。
+const GHASH_REDUCE = new Uint16Array(256);
+(function initGhashReduce() {
+  for (let i = 0; i < 256; i++) {
+    let hi = 0;
+    let rem = i;
+    for (let bit = 0; bit < 8; bit++) {
+      const lsb = rem & 1;
+      rem >>>= 1;
+      hi >>>= 1;
+      if (lsb) hi ^= 0xe100;
+    }
+    GHASH_REDUCE[i] = hi;
+  }
+})();
 
-function blockToBigInt(bytes, off) {
-  let v = 0n;
-  const end = Math.min(off + 16, bytes.length);
-  for (let i = off; i < end; i++) v = (v << 8n) | BigInt(bytes[i]);
-  // 不足 16 字节的尾块右侧补 0（GCM 的 pad）。
-  for (let i = end - off; i < 16; i++) v <<= 8n;
-  return v;
+const GHASH_Y = new Uint32Array(4);
+const GHASH_PAD = new Uint8Array(16);
+let ghashCacheTable = null;
+let ghashCacheH0 = 0, ghashCacheH1 = 0, ghashCacheH2 = 0, ghashCacheH3 = 0;
+
+function readU32BE(b, off) {
+  return ((b[off] << 24) | (b[off + 1] << 16) | (b[off + 2] << 8) | b[off + 3]) >>> 0;
 }
 
-function bigIntToBlock(v) {
-  const out = new Uint8Array(16);
-  let x = v & ((1n << 128n) - 1n);
-  for (let i = 15; i >= 0; i--) {
-    out[i] = Number(x & 0xffn);
-    x >>= 8n;
-  }
-  return out;
+function writeU32BE(b, off, v) {
+  b[off] = (v >>> 24) & 0xff;
+  b[off + 1] = (v >>> 16) & 0xff;
+  b[off + 2] = (v >>> 8) & 0xff;
+  b[off + 3] = v & 0xff;
 }
 
-/** GCM 的 GF(2^128) 乘法：X 的位从最高位开始，V 每次右移，按需异或 R。 */
-function ghashMul(x, y) {
-  let z = 0n;
-  let v = y;
-  let mask = 1n << 127n;
-  for (let i = 0; i < 128; i++) {
-    if (x & mask) z ^= v;
-    if (v & 1n) v = (v >> 1n) ^ GHASH_R;
-    else v >>= 1n;
-    mask >>= 1n;
+function ghashBuildTable(h0, h1, h2, h3) {
+  const m = new Uint32Array(256 * 4);
+  // m[0x80] = H（对应块最高字节 MSB=1，即 GF(2^128) 中的 1·H）
+  let v0 = h0, v1 = h1, v2 = h2, v3 = h3;
+  m[0x80 * 4] = v0; m[0x80 * 4 + 1] = v1; m[0x80 * 4 + 2] = v2; m[0x80 * 4 + 3] = v3;
+  for (let bit = 0x40; bit > 0; bit >>>= 1) {
+    const lsb = v3 & 1;
+    v3 = ((v3 >>> 1) | (v2 << 31)) >>> 0;
+    v2 = ((v2 >>> 1) | (v1 << 31)) >>> 0;
+    v1 = ((v1 >>> 1) | (v0 << 31)) >>> 0;
+    v0 = ((v0 >>> 1) ^ (lsb ? 0xe1000000 : 0)) >>> 0;
+    const o = bit << 2;
+    m[o] = v0; m[o + 1] = v1; m[o + 2] = v2; m[o + 3] = v3;
   }
-  return z;
+  for (let i = 2; i < 256; i <<= 1) {
+    const io = i << 2;
+    const m0 = m[io], m1 = m[io + 1], m2 = m[io + 2], m3 = m[io + 3];
+    for (let j = 1; j < i; j++) {
+      const jo = j << 2;
+      const doff = (i | j) << 2;
+      m[doff] = (m0 ^ m[jo]) >>> 0;
+      m[doff + 1] = (m1 ^ m[jo + 1]) >>> 0;
+      m[doff + 2] = (m2 ^ m[jo + 2]) >>> 0;
+      m[doff + 3] = (m3 ^ m[jo + 3]) >>> 0;
+    }
+  }
+  return m;
+}
+
+function ghashGetTable(h0, h1, h2, h3) {
+  if (ghashCacheTable && h0 === ghashCacheH0 && h1 === ghashCacheH1 && h2 === ghashCacheH2 && h3 === ghashCacheH3) {
+    return ghashCacheTable;
+  }
+  ghashCacheTable = ghashBuildTable(h0, h1, h2, h3);
+  ghashCacheH0 = h0; ghashCacheH1 = h1; ghashCacheH2 = h2; ghashCacheH3 = h3;
+  return ghashCacheTable;
+}
+
+/** 原地计算 GHASH_Y = GHASH_Y · H（Horner 8-bit 字节查表，字节 15→0）。 */
+function ghashMulInPlace(m) {
+  const y0 = GHASH_Y[0], y1 = GHASH_Y[1], y2 = GHASH_Y[2], y3 = GHASH_Y[3];
+  let o = (y3 & 0xff) << 2;
+  let z0 = m[o], z1 = m[o + 1], z2 = m[o + 2], z3 = m[o + 3];
+  let rem;
+
+  rem = z3 & 0xff;
+  z3 = (z3 >>> 8) | (z2 << 24); z2 = (z2 >>> 8) | (z1 << 24); z1 = (z1 >>> 8) | (z0 << 24);
+  z0 = (z0 >>> 8) ^ (GHASH_REDUCE[rem] << 16);
+  o = ((y3 >>> 8) & 0xff) << 2;
+  z0 ^= m[o]; z1 ^= m[o + 1]; z2 ^= m[o + 2]; z3 ^= m[o + 3];
+
+  rem = z3 & 0xff;
+  z3 = (z3 >>> 8) | (z2 << 24); z2 = (z2 >>> 8) | (z1 << 24); z1 = (z1 >>> 8) | (z0 << 24);
+  z0 = (z0 >>> 8) ^ (GHASH_REDUCE[rem] << 16);
+  o = ((y3 >>> 16) & 0xff) << 2;
+  z0 ^= m[o]; z1 ^= m[o + 1]; z2 ^= m[o + 2]; z3 ^= m[o + 3];
+
+  rem = z3 & 0xff;
+  z3 = (z3 >>> 8) | (z2 << 24); z2 = (z2 >>> 8) | (z1 << 24); z1 = (z1 >>> 8) | (z0 << 24);
+  z0 = (z0 >>> 8) ^ (GHASH_REDUCE[rem] << 16);
+  o = (y3 >>> 24) << 2;
+  z0 ^= m[o]; z1 ^= m[o + 1]; z2 ^= m[o + 2]; z3 ^= m[o + 3];
+
+  rem = z3 & 0xff;
+  z3 = (z3 >>> 8) | (z2 << 24); z2 = (z2 >>> 8) | (z1 << 24); z1 = (z1 >>> 8) | (z0 << 24);
+  z0 = (z0 >>> 8) ^ (GHASH_REDUCE[rem] << 16);
+  o = (y2 & 0xff) << 2;
+  z0 ^= m[o]; z1 ^= m[o + 1]; z2 ^= m[o + 2]; z3 ^= m[o + 3];
+
+  rem = z3 & 0xff;
+  z3 = (z3 >>> 8) | (z2 << 24); z2 = (z2 >>> 8) | (z1 << 24); z1 = (z1 >>> 8) | (z0 << 24);
+  z0 = (z0 >>> 8) ^ (GHASH_REDUCE[rem] << 16);
+  o = ((y2 >>> 8) & 0xff) << 2;
+  z0 ^= m[o]; z1 ^= m[o + 1]; z2 ^= m[o + 2]; z3 ^= m[o + 3];
+
+  rem = z3 & 0xff;
+  z3 = (z3 >>> 8) | (z2 << 24); z2 = (z2 >>> 8) | (z1 << 24); z1 = (z1 >>> 8) | (z0 << 24);
+  z0 = (z0 >>> 8) ^ (GHASH_REDUCE[rem] << 16);
+  o = ((y2 >>> 16) & 0xff) << 2;
+  z0 ^= m[o]; z1 ^= m[o + 1]; z2 ^= m[o + 2]; z3 ^= m[o + 3];
+
+  rem = z3 & 0xff;
+  z3 = (z3 >>> 8) | (z2 << 24); z2 = (z2 >>> 8) | (z1 << 24); z1 = (z1 >>> 8) | (z0 << 24);
+  z0 = (z0 >>> 8) ^ (GHASH_REDUCE[rem] << 16);
+  o = (y2 >>> 24) << 2;
+  z0 ^= m[o]; z1 ^= m[o + 1]; z2 ^= m[o + 2]; z3 ^= m[o + 3];
+
+  rem = z3 & 0xff;
+  z3 = (z3 >>> 8) | (z2 << 24); z2 = (z2 >>> 8) | (z1 << 24); z1 = (z1 >>> 8) | (z0 << 24);
+  z0 = (z0 >>> 8) ^ (GHASH_REDUCE[rem] << 16);
+  o = (y1 & 0xff) << 2;
+  z0 ^= m[o]; z1 ^= m[o + 1]; z2 ^= m[o + 2]; z3 ^= m[o + 3];
+
+  rem = z3 & 0xff;
+  z3 = (z3 >>> 8) | (z2 << 24); z2 = (z2 >>> 8) | (z1 << 24); z1 = (z1 >>> 8) | (z0 << 24);
+  z0 = (z0 >>> 8) ^ (GHASH_REDUCE[rem] << 16);
+  o = ((y1 >>> 8) & 0xff) << 2;
+  z0 ^= m[o]; z1 ^= m[o + 1]; z2 ^= m[o + 2]; z3 ^= m[o + 3];
+
+  rem = z3 & 0xff;
+  z3 = (z3 >>> 8) | (z2 << 24); z2 = (z2 >>> 8) | (z1 << 24); z1 = (z1 >>> 8) | (z0 << 24);
+  z0 = (z0 >>> 8) ^ (GHASH_REDUCE[rem] << 16);
+  o = ((y1 >>> 16) & 0xff) << 2;
+  z0 ^= m[o]; z1 ^= m[o + 1]; z2 ^= m[o + 2]; z3 ^= m[o + 3];
+
+  rem = z3 & 0xff;
+  z3 = (z3 >>> 8) | (z2 << 24); z2 = (z2 >>> 8) | (z1 << 24); z1 = (z1 >>> 8) | (z0 << 24);
+  z0 = (z0 >>> 8) ^ (GHASH_REDUCE[rem] << 16);
+  o = (y1 >>> 24) << 2;
+  z0 ^= m[o]; z1 ^= m[o + 1]; z2 ^= m[o + 2]; z3 ^= m[o + 3];
+
+  rem = z3 & 0xff;
+  z3 = (z3 >>> 8) | (z2 << 24); z2 = (z2 >>> 8) | (z1 << 24); z1 = (z1 >>> 8) | (z0 << 24);
+  z0 = (z0 >>> 8) ^ (GHASH_REDUCE[rem] << 16);
+  o = (y0 & 0xff) << 2;
+  z0 ^= m[o]; z1 ^= m[o + 1]; z2 ^= m[o + 2]; z3 ^= m[o + 3];
+
+  rem = z3 & 0xff;
+  z3 = (z3 >>> 8) | (z2 << 24); z2 = (z2 >>> 8) | (z1 << 24); z1 = (z1 >>> 8) | (z0 << 24);
+  z0 = (z0 >>> 8) ^ (GHASH_REDUCE[rem] << 16);
+  o = ((y0 >>> 8) & 0xff) << 2;
+  z0 ^= m[o]; z1 ^= m[o + 1]; z2 ^= m[o + 2]; z3 ^= m[o + 3];
+
+  rem = z3 & 0xff;
+  z3 = (z3 >>> 8) | (z2 << 24); z2 = (z2 >>> 8) | (z1 << 24); z1 = (z1 >>> 8) | (z0 << 24);
+  z0 = (z0 >>> 8) ^ (GHASH_REDUCE[rem] << 16);
+  o = ((y0 >>> 16) & 0xff) << 2;
+  z0 ^= m[o]; z1 ^= m[o + 1]; z2 ^= m[o + 2]; z3 ^= m[o + 3];
+
+  rem = z3 & 0xff;
+  z3 = (z3 >>> 8) | (z2 << 24); z2 = (z2 >>> 8) | (z1 << 24); z1 = (z1 >>> 8) | (z0 << 24);
+  z0 = (z0 >>> 8) ^ (GHASH_REDUCE[rem] << 16);
+  o = (y0 >>> 24) << 2;
+  z0 ^= m[o]; z1 ^= m[o + 1]; z2 ^= m[o + 2]; z3 ^= m[o + 3];
+
+  GHASH_Y[0] = z0 >>> 0;
+  GHASH_Y[1] = z1 >>> 0;
+  GHASH_Y[2] = z2 >>> 0;
+  GHASH_Y[3] = z3 >>> 0;
+}
+
+function ghashAbsorb(bytes, m) {
+  const full = bytes.length & ~15;
+  let off = 0;
+  for (; off < full; off += 16) {
+    GHASH_Y[0] = (GHASH_Y[0] ^ readU32BE(bytes, off)) >>> 0;
+    GHASH_Y[1] = (GHASH_Y[1] ^ readU32BE(bytes, off + 4)) >>> 0;
+    GHASH_Y[2] = (GHASH_Y[2] ^ readU32BE(bytes, off + 8)) >>> 0;
+    GHASH_Y[3] = (GHASH_Y[3] ^ readU32BE(bytes, off + 12)) >>> 0;
+    ghashMulInPlace(m);
+  }
+  if (off < bytes.length) {
+    GHASH_PAD.fill(0);
+    GHASH_PAD.set(bytes.subarray(off));
+    GHASH_Y[0] = (GHASH_Y[0] ^ readU32BE(GHASH_PAD, 0)) >>> 0;
+    GHASH_Y[1] = (GHASH_Y[1] ^ readU32BE(GHASH_PAD, 4)) >>> 0;
+    GHASH_Y[2] = (GHASH_Y[2] ^ readU32BE(GHASH_PAD, 8)) >>> 0;
+    GHASH_Y[3] = (GHASH_Y[3] ^ readU32BE(GHASH_PAD, 12)) >>> 0;
+    ghashMulInPlace(m);
+  }
 }
 
 /**
@@ -157,17 +312,25 @@ export function ghash(hBytes, aadBytes, ciphertextBytes) {
   const ct = ciphertextBytes instanceof Uint8Array ? ciphertextBytes : new Uint8Array(ciphertextBytes || []);
   if (h.length !== 16) throw new Error(`GHASH: H 必须为 16 字节（当前 ${h.length} 字节）`);
 
-  const hv = blockToBigInt(h, 0);
-  let y = 0n;
-  for (let off = 0; off < aad.length; off += 16) {
-    y = ghashMul(y ^ blockToBigInt(aad, off), hv);
-  }
-  for (let off = 0; off < ct.length; off += 16) {
-    y = ghashMul(y ^ blockToBigInt(ct, off), hv);
-  }
-  const lenBlock = (BigInt(aad.length) * 8n << 64n) | (BigInt(ct.length) * 8n);
-  y = ghashMul(y ^ lenBlock, hv);
-  return bigIntToBlock(y);
+  const m = ghashGetTable(readU32BE(h, 0), readU32BE(h, 4), readU32BE(h, 8), readU32BE(h, 12));
+  GHASH_Y.fill(0);
+  ghashAbsorb(aad, m);
+  ghashAbsorb(ct, m);
+  const laHi = Math.floor(aad.length / 0x20000000) >>> 0;
+  const laLo = (aad.length << 3) >>> 0;
+  const lcHi = Math.floor(ct.length / 0x20000000) >>> 0;
+  const lcLo = (ct.length << 3) >>> 0;
+  GHASH_Y[0] = (GHASH_Y[0] ^ laHi) >>> 0;
+  GHASH_Y[1] = (GHASH_Y[1] ^ laLo) >>> 0;
+  GHASH_Y[2] = (GHASH_Y[2] ^ lcHi) >>> 0;
+  GHASH_Y[3] = (GHASH_Y[3] ^ lcLo) >>> 0;
+  ghashMulInPlace(m);
+  const out = new Uint8Array(16);
+  writeU32BE(out, 0, GHASH_Y[0]);
+  writeU32BE(out, 4, GHASH_Y[1]);
+  writeU32BE(out, 8, GHASH_Y[2]);
+  writeU32BE(out, 12, GHASH_Y[3]);
+  return out;
 }
 
 // ============================================================

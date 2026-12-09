@@ -18,6 +18,29 @@
   color-scheme: light dark;
 }
 
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+.min-sw-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.75rem;
+  border-bottom: 1px solid;
+}
+
+.min-sw-banner[hidden] {
+  display: none;
+}
+
 *,
 *::before,
 *::after {
@@ -115,6 +138,14 @@ dialog.min-search-results {
   width: 100%;
   text-align: start;
   padding: 0.3rem 0.45rem;
+  text-decoration: none;
+  color: inherit;
+  border: 1px solid transparent;
+}
+
+.min-search-item:hover,
+.min-search-item:focus-visible {
+  border-color: currentColor;
 }
 
 .min-search-item[aria-selected="true"] {
@@ -180,11 +211,37 @@ dialog.min-search-results {
   padding-inline: 0.25rem;
 }
 
+.min-nav-short {
+  display: none;
+  font-size: 0.8em;
+  font-family: ui-monospace, monospace;
+}
+
+.min-layout[data-nav-collapsed="1"] .min-nav-short {
+  display: inline-block;
+  margin-inline: auto;
+}
+
 .min-layout[data-nav-collapsed="1"] .min-nav-label,
 .min-layout[data-nav-collapsed="1"] .min-nav-count,
 .min-layout[data-nav-collapsed="1"] .min-sidenav details ul,
 .min-layout[data-nav-collapsed="1"] .min-nav-plugin-title {
   display: none;
+}
+
+.min-layout[data-nav-collapsed="1"] .min-sidenav summary {
+  justify-content: center;
+  list-style: none;
+  padding: 0.25rem 0.1rem;
+}
+
+.min-layout[data-nav-collapsed="1"] .min-sidenav summary::-webkit-details-marker {
+  display: none;
+}
+
+.min-layout[data-nav-collapsed="1"] .min-nav-link {
+  justify-content: center;
+  padding: 0.25rem 0.1rem;
 }
 
 .min-nav-toggle-row {
@@ -275,6 +332,7 @@ dialog.min-search-results {
 
 .min-workspace {
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 0.75rem 1rem 1.5rem 1rem;
   min-width: 0;
 }
@@ -334,10 +392,40 @@ dialog.min-search-results {
 
 .min-op-workbench[data-layout="split"] {
   display: grid;
-  grid-template-columns: minmax(17rem, var(--op-config-fr, 1fr)) 6px minmax(20rem, var(--op-data-fr, 1.35fr));
+  grid-template-columns: minmax(17rem, var(--op-config-fr, 0.45fr)) 6px minmax(20rem, var(--op-data-fr, 0.55fr));
   gap: 0.35rem;
   align-items: start;
   margin: 0.5rem 0;
+}
+
+.min-op-workbench[data-input-mode="none"] .min-op-data .min-out-ta {
+  min-height: 18rem;
+}
+
+.min-io-coding-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+  padding: 0.3rem 0.45rem;
+  border: 1px dashed;
+  margin: 0.25rem 0;
+}
+
+.min-steg-bitmatrix {
+  display: grid;
+  grid-template-columns: max-content repeat(8, minmax(2.1rem, auto));
+  gap: 0.2rem 0.35rem;
+  align-items: center;
+  overflow-x: auto;
+  margin: 0.35rem 0;
+}
+
+.min-ci-split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 0.6rem;
+  align-items: start;
 }
 
 .min-op-workbench[data-layout="stack"] {

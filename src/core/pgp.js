@@ -13,6 +13,9 @@
  * 北极星：算法实现交给经广泛使用的 openpgp.js（权威源），本文件只做参数封装与产物化。
  */
 import { register, registerAlias } from "./registry.js";
+import { inputBytes, inputError } from "./inputContract.js";
+import { decodeUtf8Lossless } from "./bytesIo.js";
+import { namedOperand } from "./namedTextFields.js";
 
 let _lib = null;
 async function lib() {
@@ -48,9 +51,17 @@ const PGP_ALG_SPEC = {
   ecc384: { type: "ecc", curve: "p384", label: "ECC P-384" },
   ecc521: { type: "ecc", curve: "p521", label: "ECC P-521" },
 };
+function resolvePgpAlg(alg) {
+  const key = (alg === undefined || alg === null || alg === "") ? "ecc" : String(alg);
+  if (!Object.prototype.hasOwnProperty.call(PGP_ALG_SPEC, key)) {
+    throw new Error(`不支持的 PGP 密钥算法：${alg}（仅支持 ${Object.keys(PGP_ALG_SPEC).join(" / ")}）`);
+  }
+  return PGP_ALG_SPEC[key];
+}
+
 async function genKeys({ name, email, passphrase, alg }) {
   const o = await lib();
-  const spec = PGP_ALG_SPEC[alg] || PGP_ALG_SPEC.ecc;
+  const spec = resolvePgpAlg(alg);
   const r = await o.generateKey({
     type: spec.type,
     curve: spec.curve,
@@ -105,13 +116,14 @@ register({
     ],
   },
   run: async (_t, p) => {
+    const spec = resolvePgpAlg(p?.alg);
     const { publicKey, privateKey } = await genKeys(p || {});
     const key = await (await lib()).readKey({ armoredKey: publicKey });
     const keyId = key.getKeyID().toHex();
     const fingerprint = key.getFingerprint().toUpperCase().replace(/(.{4})/g, "$1 ").trim();
     const text = [
       "=== PGP 密钥对生成（RFC 4880）===",
-      `算法: ${(PGP_ALG_SPEC[p?.alg] || PGP_ALG_SPEC.ecc).label}`,
+      `算法: ${spec.label}`,
       `KeyID: ${keyId}`,
       `创建: ${key.getCreationTime().toISOString()}`,
       `用户: ${(key.getUserIDs()[0] || "")}`,
@@ -127,7 +139,7 @@ register({
     return {
       status: "ok",
       ...res,
-      json: { algorithm: (PGP_ALG_SPEC[p?.alg] || PGP_ALG_SPEC.ecc).label, keyId, fingerprint, publicKey, privateKey },
+      json: { algorithm: spec.label, keyId, fingerprint, publicKey, privateKey },
     };
   },
 });
@@ -247,6 +259,18 @@ register({
   },
 });
 
+function pgpSlotText(slot, key) {
+  if (slot == null) return "";
+  if (typeof slot === "string") return slot;
+  if (slot.kind === "text") return String(slot.value ?? "");
+  if (slot.kind === "bytes") {
+    const decoded = decodeUtf8Lossless(inputBytes(slot.value));
+    if (!decoded.ok) throw inputError("INPUT_FIELD_ENCODING", `Field ${key} is not valid UTF-8`);
+    return decoded.text;
+  }
+  throw inputError("INPUT_FIELD_ADAPTER", `Field ${key} must contain text or UTF-8 bytes`);
+}
+
 register({
   id: "pgpVerify",
   metadataVersion: 1,
@@ -254,19 +278,59 @@ register({
   actionVerbs: {"run":"verify"},
   tags: ["domain:cryptography","purpose:authenticity","data:text"], cat: "asym",
   family: "pgp", familyLabel: "verify", name: "PGP 验签",
-  desc: "PGP 验签（openpgp.js）：签名文本/分离签名 + 公钥块 → 合法/不合法 + 签名人",
+  desc: "PGP 验签（openpgp.js）：签名文本/分离签名 + 被签名原文（分离签名时填）+ 公钥块 → 合法/不合法 + 签名人",
+  fieldsMode: "slots",
+  fields: [
+    namedOperand("signature", "签名文本 / 分离签名块（Clearsigned / Detached Sig）", {
+      mirrorParam: "signedOrSig", required: true, allowEmpty: false, rows: 6,
+      placeholder: "-----BEGIN PGP SIGNED MESSAGE----- 或 -----BEGIN PGP SIGNATURE-----",
+    }),
+    namedOperand("message", "被签名原文（分离签名时必填；Clearsigned 可留空）", {
+      required: false, allowEmpty: true, rows: 4,
+      placeholder: "分离签名（PGP SIGNATURE）时填原文；Clearsigned 签名块可留空",
+    }),
+  ],
+  inputToFields: (text, params = {}) => {
+    const hasSig = params && params.signedOrSig != null && String(params.signedOrSig) !== "";
+    return {
+      signature: hasSig ? String(params.signedOrSig) : String(text ?? ""),
+      message: hasSig ? String(text ?? "") : "",
+    };
+  },
   params: [
-    { key: "signedOrSig", label: "签名文本 / 分离签名块", type: "textarea", default: "", acceptFile: "text", placeholder: "-----BEGIN PGP SIGNED MESSAGE----- 或 -----BEGIN PGP SIGNATURE-----" },
+    { key: "signedOrSig", uiHidden: true, label: "签名文本 / 分离签名块", type: "textarea", default: "", acceptFile: "text", placeholder: "-----BEGIN PGP SIGNED MESSAGE----- 或 -----BEGIN PGP SIGNATURE-----" },
     { key: "pubKey", label: "签名者公钥块", type: "textarea", default: "", acceptFile: "text" },
   ],
-  run: async (text, p) => {
+  run: async (text, p = {}) => {
     const o = await lib();
+    let signedInput;
+    let messageText;
+    if (p && Object.prototype.hasOwnProperty.call(p, "fields") && p.fields != null) {
+      const f = p.fields;
+      if (typeof f !== "object" || Array.isArray(f)) throw inputError("INPUT_FIELD_ADAPTER", "Named fields must be a plain object");
+      for (const k of Object.keys(f)) {
+        if (k !== "signature" && k !== "message") throw inputError("INPUT_FIELD_UNKNOWN", `Unknown structured field: ${k}`);
+      }
+      if (text != null && String(text) !== "") {
+        throw inputError("INPUT_CONFLICT", "Named fields cannot be combined with a primary input");
+      }
+      if (!Object.prototype.hasOwnProperty.call(f, "signature")) {
+        throw inputError("INPUT_FIELD_MISSING", "Missing own field signature");
+      }
+      signedInput = pgpSlotText(f.signature, "signature");
+      if (p.signedOrSig != null && String(p.signedOrSig) !== "" && String(p.signedOrSig) !== signedInput) {
+        throw inputError("INPUT_CONFLICT", "Field signature conflicts with parameter signedOrSig");
+      }
+      messageText = Object.prototype.hasOwnProperty.call(f, "message") ? pgpSlotText(f.message, "message") : "";
+    } else {
+      signedInput = String(p.signedOrSig || text || "");
+      messageText = String(text ?? "");
+    }
     const pub = await o.readKey({ armoredKey: p.pubKey });
-    const signedInput = String(p.signedOrSig || text || "");
     const isClear = signedInput.includes("BEGIN PGP SIGNED MESSAGE");
     let data, sigs;
     if (signedInput.includes("BEGIN PGP SIGNATURE") && !isClear) {
-      const msg = await o.createMessage({ text: String(text ?? "") });
+      const msg = await o.createMessage({ text: messageText });
       const signature = await o.readSignature({ armoredSignature: signedInput });
       const r = await o.verify({ message: msg, signature, verificationKeys: pub, format: "utf8" });
       data = r.data; sigs = r.signatures;
@@ -280,12 +344,30 @@ register({
       data = r.data; sigs = r.signatures;
     }
     const lines = [];
-    for (const sig of sigs) {
-      const valid = await sig.verified;
-      lines.push(`${valid ? "✓ 签名有效" : "✗ 签名无效"}（KeyID ${sig.keyID.toHex()}）`);
+    let allValid = Array.isArray(sigs) && sigs.length > 0;
+    for (const sig of sigs || []) {
+      const kid = sig && sig.keyID ? sig.keyID.toHex() : "unknown";
+      try {
+        const valid = (await sig.verified) === true;
+        if (valid) {
+          lines.push(`✓ 签名有效（KeyID ${kid}）`);
+        } else {
+          allValid = false;
+          lines.push(`✗ 签名无效（KeyID ${kid}）`);
+        }
+      } catch (err) {
+        allValid = false;
+        const reason = err && err.message ? err.message : "签名校验失败";
+        lines.push(`✗ 签名无效（KeyID ${kid}，原因：${reason}）`);
+      }
     }
-    if (!sigs.length) lines.push("✗ 未发现签名包");
-    lines.push("", "原文：", data);
+    if (!sigs || !sigs.length) {
+      allValid = false;
+      lines.push("✗ 未发现签名包");
+    }
+    if (allValid) {
+      lines.push("", "原文：", data);
+    }
     return emit(lines.join("\n"), []);
   },
 });
@@ -321,20 +403,40 @@ register({
     { key: "passphrase", label: "私钥口令（可空）", type: "password", default: "", sensitive: true },
     { key: "pubKey", label: "签名者公钥块", type: "textarea", default: "", acceptFile: "text" },
   ],
-  run: async (text, p) => {
+  run: async (text, p = {}) => {
     const o = await lib();
+    const pubText = String(p?.pubKey ?? "").trim();
+    if (!pubText) {
+      throw new Error("PGP 解密并验签必须提供签名者公钥（pubKey）；若仅需无验签解密请使用「PGP 解密」");
+    }
+    const verificationKey = await o.readKey({ armoredKey: pubText });
+    const decryptionKey = await readPriv(p?.privKey, p?.passphrase || undefined);
     const r = await o.decrypt({
       message: await o.readMessage({ armoredMessage: String(text ?? "") }),
-      decryptionKeys: await readPriv(p.privKey, p.passphrase || undefined),
-      verificationKeys: p.pubKey && p.pubKey.trim() ? await o.readKey({ armoredKey: p.pubKey }) : undefined,
+      decryptionKeys: decryptionKey,
+      verificationKeys: verificationKey,
       format: "utf8",
     });
-    const lines = ["=== PGP 解密并验签 ===", "", r.data, ""];
-    for (const sig of r.signatures || []) {
-      let s = "签名：未验证（未提供签名者公钥）";
-      try { s = (await sig.verified) ? `✓ 签名有效（KeyID ${sig.keyID.toHex()}）` : "✗ 签名无效"; } catch { if (p.pubKey && p.pubKey.trim()) s = "✗ 签名验证失败（签名无效或公钥不匹配）"; }
-      lines.push(s);
+    const sigs = r.signatures || [];
+    if (sigs.length === 0) {
+      throw new Error("PGP 认证失败：密文不含有效签名（可能未签名或签名被剥离），拒绝释放未认证明文");
     }
+    const verifiedLines = [];
+    for (const sig of sigs) {
+      const kid = sig && sig.keyID ? sig.keyID.toHex() : "unknown";
+      let ok = false;
+      let errMsg = "";
+      try {
+        ok = (await sig.verified) === true;
+      } catch (err) {
+        errMsg = err && err.message ? err.message : "签名校验失败";
+      }
+      if (!ok) {
+        throw new Error(`PGP 认证失败：签名验证未通过（KeyID ${kid}${errMsg ? "，" + errMsg : ""}），拒绝释放未认证明文`);
+      }
+      verifiedLines.push(`✓ 签名有效（KeyID ${kid}）`);
+    }
+    const lines = ["=== PGP 解密并验签 ===", "", r.data, "", ...verifiedLines];
     return emit(lines.join("\n"), []);
   },
 });

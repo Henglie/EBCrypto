@@ -238,6 +238,7 @@ register({
     return formatResult(res, name || "input");
   },
   acceptsBytes: true,
+  requiresBridge: true,
 });
 
 export { decompileEnv, decompileBytes, formatResult };

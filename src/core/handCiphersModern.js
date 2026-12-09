@@ -843,6 +843,9 @@ function csResolveRounds(p) {
   const ver = (p && p.version) || "cs2";
   if (ver === "cs1") return 1;
   if (ver === "cs2") return 20;
+  if (ver !== "custom") {
+    throw new Error(`CipherSaber 未知规范版本：${ver}（仅支持 cs1 / cs2 / custom）`);
+  }
   const n = Number(p && p.rounds != null ? p.rounds : 20);
   if (!Number.isInteger(n) || n < 1 || n > 10000) {
     throw new Error(`CipherSaber 自定义 KSA 轮数须为 1..10000 的整数，当前 ${p && p.rounds}`);
@@ -855,7 +858,8 @@ function csValidateKey(keyStr, rounds) {
   if (!keyBytes.length) {
     throw new Error("CipherSaber 密钥不能为空");
   }
-  if (rounds <= 3 && keyBytes.length > 246) {
+  // CS1/CS2 规范均要求 key + 10B IV <= 256B：RC4 KSA 仅遍历 i=0..255，超 246B 会导致 IV 无法完整进入密钥调度。
+  if (keyBytes.length > 246) {
     throw new Error(`CipherSaber（N=${rounds}）用户密钥长度不得超过 246 字节（含 10 字节 IV 上限 256 字节），当前 ${keyBytes.length} 字节`);
   }
   return keyBytes;
@@ -1003,7 +1007,7 @@ register({
       label: "用户密钥",
       type: "password",
       default: "asdfg",
-      placeholder: "CS1 上限 246 字节；如 asdfg",
+      placeholder: "上限 246 字节（含 10 字节 IV 共 256 字节）；如 asdfg",
     },
     {
       key: "ivHex",
