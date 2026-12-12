@@ -818,6 +818,13 @@ dialog {
 .min-modal-dialog {
   width: min(94vw, 56rem);
 }
+.min-modal-dialog:has([data-role=desktop-runtime]) {
+  box-sizing: border-box; width: min(calc(100vw - 24px), 60rem);
+}
+.min-modal-dialog:has([data-role=desktop-runtime]) fieldset { min-inline-size: 0; }
+.min-desktop-status, .min-modal-dialog [data-role=desktop-runtime] { min-width: 0; overflow-wrap: anywhere; }
+.min-modal-dialog [data-role=desktop-runtime] .min-row > * { min-width: 0; max-width: 100%; }
+.min-modal-dialog [data-role=desktop-runtime] input[type=number] { inline-size: 8ch; }
 
 .min-modal-header {
   display: flex;

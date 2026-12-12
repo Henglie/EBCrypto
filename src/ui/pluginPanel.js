@@ -27,6 +27,7 @@ import {
   saveMcpRuntimeConfig,
   restartMcpRuntime,
 } from "../core/mcpRuntimeClient.js";
+import { isCnBaseLocale } from "../i18n/index.js";
 // 离线增强包：数据/状态迁移在内核，本面板负责持久化与 SW 消息接线。
 import { PACKS, packPlan, markInstalled, markFailed } from "../core/offlinePacks.js";
 import { offlinePackPanel } from "./offlinePackPanel.js";
@@ -1168,7 +1169,7 @@ function sectionMcp() {
 
   const renderRuntimeStatus = (snap, hydrateForm = false) => {
     runtime = snap;
-    const mode = snap.writable ? "launcher" : "static";
+    const mode = snap.mode === "desktop" ? "desktop" : snap.writable ? "launcher" : "static";
     statusBanner.dataset.mcpMode = mode;
     statusBanner.dataset.mcpState = snap.state || mode;
     statusBadge.dataset.state = snap.state || mode;
@@ -1189,7 +1190,10 @@ function sectionMcp() {
     copyHttp.classList.toggle("primary", !snap.writable);
 
     const detailParts = [];
-    if (!snap.writable) {
+    if (mode === "desktop") {
+      detailParts.push(isCnBaseLocale() ? "桌面端模式 · 服务管理见「环境」。" : "Desktop mode · Manage services in Environment.");
+      if (snap.url) detailParts.push(snap.url);
+    } else if (!snap.writable) {
       detailParts.push(T("ui.plugin.mcpStaticNotice"));
     } else {
       detailParts.push(T("ui.plugin.mcpLauncherNotice", snap.launcher || "launcher", snap.configFile || "ebcrypto.config.json"));

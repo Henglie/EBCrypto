@@ -1,5 +1,6 @@
 import { LOCAL_TOOL_CATALOG, LOCAL_TOOLS_SCHEMA, formatLocalToolArgv, formatLocalToolCommand } from '../core/localToolCatalog.js';
 import { bridgeHealth } from '../core/localBridge.js';
+import { fetchLocalBridge } from '../core/bridgeTransport.js';
 import { icon as iconSvg } from './icons.js';
 import { attachModalLifecycle, closeModalSurface } from './modalLifecycle.js';
 import { enterSurface, animateFeedback } from './expressiveMotion.js';
@@ -76,30 +77,53 @@ const button = (label, action, attrs = {}) => el('button', { type: 'button', onc
 const link = (label, url) => el('a', { class: 'lt-link', href: url, target: '_blank', rel: 'noopener noreferrer', referrerpolicy: 'no-referrer' }, label);
 
 async function defaultRequest(action, payload, { signal } = {}) {
-  const response = await fetch(`http://127.0.0.1:8181/api/local-tools/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal, cache: 'no-store', credentials: 'omit' });
+  const response = await fetchLocalBridge(`http://127.0.0.1:8181/api/local-tools/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal, cache: 'no-store', credentials: 'omit' });
   const value = await response.json().catch(() => null);
   if (!response.ok || !value?.ok || value.schema !== LOCAL_TOOLS_SCHEMA) throw new Error(value?.error || `HTTP ${response.status}`);
   return value;
 }
 
-/** Page-internal M3 confirmation sheet. Never uses window.confirm (project ruling). */
-function confirmSheet({ title, message, confirmLabel, cancelLabel, danger = true }) {
+/** Shared M3 confirmation sheet; optional async action keeps the sheet open until it settles. */
+export function confirmSheet({ title, message, content, confirmLabel, cancelLabel, danger = true, onConfirm, pendingLabel, errorLabel, inertBackground = true }) {
   return new Promise(resolve => {
     const previous = document.activeElement;
     const overlay = el('div', { class: 'lt-confirm' });
     const cancel = button(cancelLabel, () => close(false), { class: 'lt-confirm-cancel' });
-    const accept = button(confirmLabel, () => close(true), { class: `lt-confirm-accept${danger ? ' danger' : ''}` });
+    const accept = button(confirmLabel, run, { class: `lt-confirm-accept${danger ? ' danger' : ''}` });
+    const body = el('p', { 'aria-live': 'polite' }, message);
     const dialog = el('div', { class: 'lt-confirm-card', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'lt-confirm-title' },
-      el('h2', { id: 'lt-confirm-title' }, title), el('p', {}, message), el('div', { class: 'lt-confirm-actions' }, cancel, accept));
+      el('h2', { id: 'lt-confirm-title' }, title), body, content, el('div', { class: 'lt-confirm-actions' }, cancel, accept));
     let closed = false;
+    let pending = false;
     const close = value => {
-      if (closed) return;
+      if (closed || pending) return;
       closed = true;
       closeModalSurface(overlay);
       resolve(value);
     };
+    async function run() {
+      if (closed || pending) return;
+      if (!onConfirm) return close(true);
+      pending = true;
+      cancel.disabled = accept.disabled = true;
+      if (content) content.inert = true;
+      dialog.setAttribute('aria-busy', 'true');
+      body.textContent = pendingLabel || message;
+      try {
+        await onConfirm();
+        pending = false;
+        close(true);
+      } catch (error) {
+        pending = false;
+        cancel.disabled = accept.disabled = false;
+        if (content) content.inert = false;
+        dialog.removeAttribute('aria-busy');
+        body.textContent = typeof errorLabel === 'function' ? errorLabel(error) : (errorLabel || message);
+        accept.focus({ preventScroll: true });
+      }
+    }
     overlay.append(dialog); document.body.append(overlay);
-    attachModalLifecycle(overlay, { dialog, onClose: () => close(false), initialFocus: cancel, restoreFocusTo: previous });
+    attachModalLifecycle(overlay, { dialog, onClose: () => close(false), initialFocus: cancel, restoreFocusTo: previous, inertBackground });
   });
 }
 

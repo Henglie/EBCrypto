@@ -1,8 +1,9 @@
 // Fixed loopback transport. Tokenizer code and vocabularies stay in local Python.
+import { fetchLocalBridge } from './bridgeTransport.js';
 const BASE = 'http://127.0.0.1:8181/api/tokenizer/';
 export async function tokenizerRequest(action, payload, { signal, timeout = 10000 } = {}) {
   if (!['detect', 'start', 'job', 'cancel'].includes(action)) throw new Error('Invalid tokenizer action');
-  const response = await fetch(BASE + action, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+  const response = await fetchLocalBridge(BASE + action, { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload), signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout),
     cache: 'no-store', credentials: 'omit', redirect: 'error' }).catch(error => {
       throw Object.assign(new Error('Local Python bridge unavailable / 本地Python桥未连接，请启动本地版并检测环境'), { code: 'TOKENIZER_BRIDGE', cause: error });

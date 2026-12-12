@@ -6,6 +6,7 @@
 
 /* ============ 下拉面板容器 ============ */
 .env-panel {
+  box-sizing: border-box;
   position: fixed;
   z-index: 50;
   width: 380px;
@@ -19,6 +20,16 @@
   padding: var(--sp-3);
   animation: env-pop var(--dur-medium) var(--ease-out);
 }
+.env-panel-desktop { width: 500px; }
+.env-panel-desktop .env-panel-inner { min-width: 0; overflow-wrap: anywhere; }
+.env-panel-desktop .act-btn {
+  min-width: 0; max-width: 100%; height: auto; min-height: 36px;
+  padding-block: 5px; white-space: normal; text-align: start;
+}
+.env-desktop-runtime { min-width: 0; }
+.env-desktop-details { min-width: 0; border-top: 1px solid var(--line-subtle); }
+.env-desktop-details summary { padding-block: var(--sp-2); cursor: pointer; }
+.env-desktop-details .env-mode-note { overflow-wrap: anywhere; }
 /* 内联形态（renderEnvPanel 挂容器内，非 fixed） */
 .env-panel-inline {
   position: relative;

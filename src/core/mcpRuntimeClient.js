@@ -12,6 +12,61 @@
  */
 import { systemBytes } from "./randSource.js";
 
+/** The embedded Windows host uses native IPC, independently of any HTTP bridge. */
+export function isDesktopRuntime(loc = globalThis.location, host = globalThis.__TAURI__) {
+  return loc?.origin === "https://tauri.localhost" && typeof host?.core?.invoke === "function";
+}
+
+const DESKTOP_RUNTIME_TEXT = [
+  {
+    mode: "桌面端模式", details: "端口与维护", checking: "正在读取桌面运行状态…", error: "桌面运行管理失败", data: "数据目录",
+    restart: "重启服务", stop: "停止服务", bridge_start: "启动本地桥", bridge_stop: "停止本地桥", inspect_port: "查找端口占用", release_port: "释放本程序端口",
+    status: "刷新状态", workspace: "返回工作台", cleanup: "环境清理", exit: "退出桌面端", port: "端口", invalid: "端口须为 1–65535 的整数。",
+    running: "运行中", stopped: "已停止", disabled: "已禁用", degraded: "不可用", absent: "未检测到运行文件", empty: "未发现 TCP 监听者",
+    outside: "占用者是其他程序，未终止该进程。",
+    manageInEnvironment: "服务管理已集成在「环境」面板。",
+  },
+  {
+    mode: "Desktop mode", details: "Ports and maintenance", checking: "Reading desktop runtime status…", error: "Desktop management failed", data: "Data folder",
+    restart: "Restart services", stop: "Stop services", bridge_start: "Start local bridge", bridge_stop: "Stop local bridge", inspect_port: "Find port listeners", release_port: "Release app-owned port",
+    status: "Refresh status", workspace: "Back to workspace", cleanup: "Environment cleanup", exit: "Quit desktop app", port: "Port", invalid: "Enter an integer port from 1 to 65535.",
+    running: "Running", stopped: "Stopped", disabled: "Disabled", degraded: "Unavailable", absent: "Runtime files not found", empty: "No TCP listeners found",
+    outside: "Another program owns this port; it was not stopped.",
+    manageInEnvironment: "Manage desktop services in Environment.",
+  },
+];
+export const desktopRuntimeText = (zh) => DESKTOP_RUNTIME_TEXT[zh ? 0 : 1];
+
+export async function desktopRuntimeAction(action, port = null) {
+  if (!isDesktopRuntime()) throw new Error("DESKTOP_RUNTIME_UNAVAILABLE");
+  const call = globalThis.__TAURI__.core.invoke;
+  if (action === "workspace") return call("desktop_enter_tools");
+  if (action === "cleanup") return call("desktop_show_cleanup");
+  if (action === "exit") return call("desktop_window_action", { action: "close" });
+  return call("desktop_runtime_action", { action, port });
+}
+
+export function describeDesktopRuntime(snapshot, labels) {
+  const mcp = snapshot?.mcp || {};
+  const bridge = snapshot?.bridge || {};
+  const mcpState = mcp.state === "stopped" && !snapshot?.mcpSidecarAvailable ? labels.absent : labels[mcp.state] || labels.stopped;
+  const bridgeState = bridge.running ? labels.running : !bridge.sidecarAvailable ? labels.absent : bridge.error ? labels.degraded : labels.stopped;
+  const extra = (reason) => reason && !["OK", "NOT_STARTED", "STOPPED"].includes(reason) ? ` (${reason})` : "";
+  const owners = Array.isArray(snapshot?.owners) ? snapshot.owners : null;
+  return {
+    bridgeRunning: bridge.running === true,
+    bridgePort: bridge.port ?? null,
+    dataRoot: snapshot?.dataRoot || "",
+    hostVersion: `WebView2 ${snapshot?.webview2 || "—"} · Tauri ${snapshot?.tauri || "—"}`,
+    lines: [
+      `HTTP MCP: ${mcpState}${mcp.url ? ` · ${mcp.url}` : ""}${extra(mcp.reasonCode)}`,
+      `Bridge${bridge.port ? ` 127.0.0.1:${bridge.port}` : ""}: ${bridgeState}${extra(bridge.error)}`,
+      ...(owners === null ? [] : [owners.length ? owners.map(owner => `${owner.process || "—"} (PID ${owner.pid})`).join(" · ") : labels.empty]),
+      ...(snapshot?.notice === "PORT_OWNED_EXTERNALLY" ? [labels.outside] : []),
+    ],
+  };
+}
+
 export const MCP_HTTP_DEFAULTS = Object.freeze({
   enabled: true,
   host: "127.0.0.1",
@@ -280,6 +335,11 @@ export async function fetchMcpRuntimeStatus({
   explicit = false,
   timeoutMs = 2500,
 } = {}) {
+  if (isDesktopRuntime(loc)) {
+    const mcp = await desktopRuntimeAction("status").then(snap => snap.mcp).catch(() => null);
+    return { ...staticRuntimeSnapshot(), mode: "desktop", state: mcp?.running ? "ready" : mcp?.state === "degraded" ? "unavailable" : mcp?.state || "stopped",
+      url: mcp?.url || "", tokenRequired: !!mcp?.tokenRequired, tokenAuto: !!mcp?.tokenAuto };
+  }
   if (!fetchImpl || !isLoopbackPageOrigin(loc)) {
     return staticRuntimeSnapshot();
   }

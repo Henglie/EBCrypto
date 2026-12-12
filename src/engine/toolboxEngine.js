@@ -2562,6 +2562,7 @@ export function createToolboxEngine() {
     },
     env: {
       bridgeHealth,
+      loadBridgeTransport: viewsPlugins.loadBridgeTransport,
       loadLicense,
       OPENSOURCE_LICENSE,
       licensePublicKeyFingerprint,

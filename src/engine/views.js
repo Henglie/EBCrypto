@@ -102,6 +102,7 @@ export const extraPlugins = {
   loadHost: () => import("../plugin/pluginHost.js"),
   loadMcpBridge: () => import("../plugin/mcpBridge.js"),
   loadMcpRuntime: () => import("../core/mcpRuntimeClient.js"),
+  loadBridgeTransport: () => import("../core/bridgeTransport.js"),
   loadOfflinePacks: () => import("../core/offlinePacks.js"),
 };
 

@@ -1144,6 +1144,11 @@ def _strict_json_loads(raw_bytes, allow_empty=False):
 
 
 class BridgeHandler(BaseHTTPRequestHandler):
+    def _origin_allowed(self, origin):
+        if getattr(self.server, "desktop_token", None):
+            return origin == "https://tauri.localhost"
+        return _valid_loopback_origin(origin)
+
     def _is_json_content_type(self):
         raw_ct = self.headers.get("Content-Type")
         if not raw_ct:
@@ -1172,14 +1177,14 @@ class BridgeHandler(BaseHTTPRequestHandler):
             self._send_json(403, {"ok": False, "error": "Invalid Host"}, cors=False)
             return False
         origin = self.headers.get("Origin")
-        if origin is not None and not _valid_loopback_origin(origin):
+        if (origin is not None or getattr(self.server, "desktop_token", None)) and not self._origin_allowed(origin):
             self._send_json(403, {"ok": False, "error": "Local origin required"}, cors=False)
             return False
         if "?" in self.path or "#" in self.path:
             self._send_json(400, {"ok": False, "error": "Query string is not accepted"})
             return False
         if check_token:
-            expected = os.environ.get("EBCTF_BRIDGE_TOKEN", "").strip()
+            expected = getattr(self.server, "desktop_token", None) or os.environ.get("EBCTF_BRIDGE_TOKEN", "").strip()
             if expected:
                 supplied = ""
                 auth = self.headers.get("Authorization", "")
@@ -1261,7 +1266,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
     def _cors(self, emit_origin=True):
         # 严格校验本机 Origin 后反射；非法 Origin 绝不输出 ACAO。
         origin = self.headers.get("Origin", "")
-        if emit_origin and _valid_loopback_origin(origin):
+        if emit_origin and self._origin_allowed(origin):
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Vary", "Origin")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
@@ -1340,7 +1345,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if not self._bridge_guard(require_json=False, check_token=False):
             return
         origin = self.headers.get("Origin", "")
-        if not _valid_loopback_origin(origin):
+        if not self._origin_allowed(origin):
             self._send_json(403, {"ok": False, "error": "Invalid preflight origin"}, cors=False)
             return
         req_method = self.headers.get("Access-Control-Request-Method")
@@ -1742,6 +1747,19 @@ def create_extension_server(web_origins=()):
 
 
 def main():
+    if sys.argv[1:] == ["--desktop"]:
+        # An app-owned listener can coexist with the browser bridge on 8181.
+        # Its credential is sent only to the parent through the inherited pipe.
+        from secrets import token_urlsafe
+        with _QuietBridgeHTTPD(("127.0.0.1", 0), BridgeHandler) as httpd:
+            httpd.desktop_token = token_urlsafe(32)
+            httpd.local_tools = LOCAL_TOOLS
+            print(json.dumps({"port": httpd.server_port, "token": httpd.desktop_token}), flush=True)
+            try:
+                httpd.serve_forever()
+            finally:
+                LOCAL_TOOLS.close()
+        return
     if any(a.isdigit() and a != "8181" for a in sys.argv[1:]):
         raise SystemExit("本地桥固定 127.0.0.1:8181，不支持端口漂移")
     try:

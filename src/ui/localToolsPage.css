@@ -180,6 +180,9 @@
 .lt-confirm { position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; padding: 24px; background: rgb(0 0 0 / .55); }
 .lt-confirm-card { width: min(460px, 100%); padding: 20px; border-radius: var(--r-xl); background: var(--surface-2, #2b2320);
   color: var(--on-surface); border: 1px solid var(--line-subtle); box-shadow: var(--elevation-floating, 0 12px 32px rgb(0 0 0 / .4)); }
+.lt-confirm-card:has(.env-variant-swatch) {
+  box-sizing: border-box; width: min(540px, 100%); max-height: calc(100dvh - 64px); overflow: auto;
+}
 .lt-confirm-card h2 { margin: 0 0 10px; font-size: 20px; line-height: 1.3; font-weight: 600; }
 .lt-confirm-card p { margin: 0; color: var(--on-surface-var); font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
 .lt-confirm-actions { display: flex; justify-content: flex-end; gap: 10px; margin-block-start: 20px; flex-wrap: wrap; }
@@ -190,6 +193,12 @@
 .lt-confirm-accept { color: var(--on-primary); background: var(--primary); }
 .lt-confirm-accept.danger { color: #fff; background: var(--error, #b3261e); }
 .lt-confirm-cancel { border: 1px solid var(--outline-var); color: var(--on-surface); }
+.lt-confirm .env-variant-swatch {
+  display: grid; gap: 2px; width: 100%; padding: var(--sp-2) var(--sp-3);
+  border-color: var(--line-subtle); justify-content: stretch; text-align: start; overflow-wrap: anywhere;
+}
+.lt-confirm .env-variant-swatch.selected { border-color: var(--primary); }
+.lt-confirm .env-variant-swatch code { color: var(--on-surface-var); font-size: var(--fs-xs); }
 
 /* ---- 响应式 ---- */
 @media (max-width: 1100px) { .lt-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lt-field--search { grid-column: span 2; } }

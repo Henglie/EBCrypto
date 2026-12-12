@@ -510,7 +510,7 @@ export async function renderPluginsView(host) {
 
   const renderMcpSnap = (snap, hydrate = false) => {
     mcpSnap = snap;
-    const mode = snap.writable ? "launcher" : "static";
+    const mode = snap.mode === "desktop" ? "desktop" : snap.writable ? "launcher" : "static";
     mcpStatusBox.dataset.mcpMode = mode;
     mcpStatusBox.dataset.mcpState = snap.state || mode;
     const labels = {
@@ -527,7 +527,10 @@ export async function renderPluginsView(host) {
     mcpRefreshBtn.hidden = !snap.writable;
 
     const parts = [];
-    if (!snap.writable) {
+    if (mode === "desktop") {
+      parts.push(L("桌面端模式 · 服务管理见「环境」。", "Desktop mode · Manage services in Environment."));
+      if (snap.url) parts.push(snap.url);
+    } else if (!snap.writable) {
       parts.push(L("当前页面未连接本地启动器管理接口；复制 JSON 不会自动生效，请手动写入 ebcrypto.config.json 后重启启动器或运行 node mcp/server.mjs --http。", "Not connected to local launcher API; copying JSON does NOT apply automatically. Write ebcrypto.config.json and restart the launcher or run node mcp/server.mjs --http."));
     } else {
       parts.push(L(`已连接本地启动器受控接口（${snap.launcher || "launcher"}）→ ${snap.configFile || "ebcrypto.config.json"}`, `Connected to launcher API (${snap.launcher || "launcher"}) → ${snap.configFile || "ebcrypto.config.json"}`));
@@ -819,7 +822,8 @@ export async function renderLocalToolsView(host) {
   const tblHost = el("div", { class: "min-table-wrap" });
 
   async function api(action, payload) {
-    const res = await fetch(`http://127.0.0.1:8181/api/local-tools/${action}`, {
+    const { fetchLocalBridge } = await engine.env.loadBridgeTransport();
+    const res = await fetchLocalBridge(`http://127.0.0.1:8181/api/local-tools/${action}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),

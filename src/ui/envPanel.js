@@ -24,11 +24,12 @@ import { getMotionSpeed, setMotionSpeed } from "./motionPreferences.js";
 import { getOpLayout, setOpLayout } from "./layoutPreferences.js";
 import { clearWorkspaceDrafts, resetWorkspaceDrafts } from "./workspaceDrafts.js";
 import { enterSurface, exitSurface } from './expressiveMotion.js';
+import { createNumberStepper } from "./sharedControls.js";
 // 「增强随机安全」全局入口（并入本环境面板）。独立组件，自带轻量 el/i18n。
 import { renderRandSecureSection } from "./randSecurePanel.js";
 // 仅用于全局 pack-miss 提示（离线包缺失时告知用户）；离线包管理 UI 已迁至扩展面板。
 import { PACKS } from "../core/offlinePacks.js";
-import { fetchMcpRuntimeStatus } from "../core/mcpRuntimeClient.js";
+import { fetchMcpRuntimeStatus, isDesktopRuntime, desktopRuntimeAction, desktopRuntimeText, describeDesktopRuntime } from "../core/mcpRuntimeClient.js";
 // 可选字库平面状态（纯视觉增强包，缺失时平静展示系统字体回退并保留重试入口）。
 import {
   allFontStatus,
@@ -234,7 +235,7 @@ bindPackMissListener();
 /** 顶栏按钮触发：打开/切换下拉面板。anchor = 触发按钮元素（用于定位）。 */
 export function openEnvPanel(anchor) {
   if (_panel) { closeEnvPanel(); return; }
-  _panel = el("div", { class: "env-panel" });
+  _panel = el("div", { class: `env-panel${isDesktopRuntime() ? " env-panel-desktop" : ""}` });
   _panel.addEventListener("keydown", event => {
     if (event.key !== "Escape") return;
     event.preventDefault(); event.stopPropagation();
@@ -305,12 +306,12 @@ function positionPanel(anchor) {
   const viewport = window.visualViewport;
   const width = viewport?.width ?? window.innerWidth, height = viewport?.height ?? window.innerHeight;
   const x = viewport?.offsetLeft ?? 0, y = viewport?.offsetTop ?? 0;
-  const panelWidth = Math.min(380, Math.max(0, width - 16));
+  _panel.style.maxWidth = `${Math.max(0, width - 16)}px`;
+  const panelWidth = Math.min(_panel.offsetWidth, Math.max(0, width - 16));
   const top = Math.max(y + 8, Math.min(r.bottom + 6, y + height - Math.min(120, height - 16) - 8));
   _panel.style.top = `${top}px`;
   _panel.style.left = `${Math.max(x + 8, Math.min(r.right - panelWidth, x + width - panelWidth - 8))}px`;
   _panel.style.right = "auto";
-  _panel.style.maxWidth = `${Math.max(0, width - 16)}px`;
   _panel.style.maxHeight = `${Math.max(0, Math.min(height * (height < 640 ? .94 : .76), y + height - top - 8))}px`;
 }
 
@@ -329,6 +330,11 @@ async function runDetect(root) {
   _detecting = true;
   const target = root || _panel;
   if (!target) { _detecting = false; return; }
+  if (isDesktopRuntime()) {
+    await target.querySelector("[data-role='desktop-runtime']")?.refresh?.();
+    _detecting = false;
+    return;
+  }
   const [result, mcpSnap] = await Promise.all([
     detectEnvironment(),
     fetchMcpRuntimeStatus().catch(() => null),
@@ -348,28 +354,86 @@ async function runDetect(root) {
   }
 }
 
+function renderDesktopRuntimeSection() {
+  const labels = desktopRuntimeText(isCnBaseLocale());
+  const block = el("div", { class: "env-section env-desktop-runtime", "data-role": "desktop-runtime" });
+  const status = el("div", { role: "status", class: "env-mode-note" }, labels.checking);
+  const path = el("div", { class: "env-mode-note" });
+  const version = el("div", { class: "env-mode-note" });
+  const field = createNumberStepper({ value: 8181, min: 1, max: 65535, ariaLabel: labels.port });
+  const buttons = [];
+  let busy = false;
+  let bridgeRunning = false;
+  const bridge = build("bridge_start");
+  async function run(action) {
+    if (busy) return;
+    const port = action.endsWith("_port") ? field.getValue() : null;
+    if (port !== null && (!Number.isInteger(port) || port < 1 || port > 65535)) { status.textContent = labels.invalid; return; }
+    busy = true;
+    buttons.forEach(b => { b.disabled = true; });
+    status.textContent = labels.checking;
+    try {
+      if (action === "workspace") {
+        closeEnvPanel();
+        return;
+      }
+      const snapshot = await desktopRuntimeAction(action, port);
+      if (!snapshot?.mode) return;
+      const info = describeDesktopRuntime(snapshot, labels);
+      path.textContent = `${labels.data}: ${info.dataRoot}`;
+      version.textContent = info.hostVersion;
+      status.replaceChildren(...info.lines.map(line => el("div", {}, line)));
+      if (info.bridgePort && (action === "bridge_start" || action === "restart" || action === "status" && !bridgeRunning && field.getValue() === 8181)) field.setValue(info.bridgePort);
+      bridgeRunning = info.bridgeRunning;
+      bridge.textContent = bridgeRunning ? labels.bridge_stop : labels.bridge_start;
+    } catch (error) {
+      status.textContent = `${labels.error}: ${error?.message || error}`;
+    } finally {
+      busy = false;
+      buttons.forEach(b => { b.disabled = false; });
+    }
+  }
+  function build(action) {
+    const b = el("button", { type: "button", class: "act-btn", "data-runtime-action": action,
+      onclick: () => run(action === "bridge_start" && bridgeRunning ? "bridge_stop" : action) }, labels[action]);
+    buttons.push(b);
+    return b;
+  }
+  block.refresh = () => run("status");
+  block.append(el("div", { class: "env-section-title", "data-role": "desktop-mode" }, labels.mode), status,
+    el("div", { class: "env-theme-toggle" }, build("status"), build("restart"), build("stop"), bridge),
+    el("details", { class: "env-desktop-details" }, el("summary", {}, labels.details), version, path,
+      el("div", { class: "env-theme-toggle" }, field.wrap, build("inspect_port"), build("release_port")),
+      el("div", { class: "env-theme-toggle" }, build("workspace"), build("cleanup"), build("exit"))));
+  return block;
+}
+
 // ---- 面板内容拼装 ----
 function renderPanelContent(state, registerFontOff) {
   const wrap = el("div", { class: "env-panel-inner" });
+  const desktop = isDesktopRuntime();
  // 头：标题 + 隐私声明 + 刷新按钮
   wrap.append(
     el("div", { class: "env-panel-head" },
       el("div", { class: "env-panel-title" }, msym("computer"), t("ui.env.title")),
-      el("button", { class: "env-refresh-btn", title: t("ui.env.refresh"), onclick: () => runDetect() }, msym("refresh")),
+      desktop ? null : el("button", { class: "env-refresh-btn", title: t("ui.env.refresh"), onclick: () => runDetect() }, msym("refresh")),
     ),
     el("div", { class: "env-privacy-note" }, msym("lock"), t("ui.env.privacyNote")),
   );
  // 检测区
-  const detectBox = el("div", { class: "env-detect-box" });
-  detectBox.append(renderDetectContent(state));
-  wrap.append(detectBox);
+  if (desktop) wrap.append(renderDesktopRuntimeSection());
+  else {
+    const detectBox = el("div", { class: "env-detect-box" });
+    detectBox.append(renderDetectContent(state));
+    wrap.append(detectBox);
+  }
   wrap.append(el("div", { class: "env-section" },
     el("button", { type: "button", class: "act-btn", onclick: () => {
       closeEnvPanel();
       location.hash = "#/tools";
     } }, msym("build"), t("ui.env.localToolsTitle")),
     el("div", { class: "env-mode-note" }, t("ui.env.localToolsHint"))));
-  wrap.append(el("div", { class: "env-section" },
+  if (!desktop) wrap.append(el("div", { class: "env-section" },
     el("button", { type: "button", class: "act-btn", onclick: () => {
       closeEnvPanel();
       location.hash = "#/plugins";

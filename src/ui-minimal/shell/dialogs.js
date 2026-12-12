@@ -35,6 +35,62 @@ import {
 import { renderCsvBatchSection } from "../components/specialEditors.js";
 
 /* ============ 1. Environment Dialog (mirrors src/ui/envPanel.js) ============ */
+function mountDesktopRuntime(runtime, bridge, mcp, diagnostics, close) {
+  const labels = runtime.desktopRuntimeText(isZh());
+  const path = el("p", null);
+  const version = el("p", null);
+  const port = el("input", { type: "number", min: 1, max: 65535, value: "8181", "aria-label": labels.port });
+  const controls = [];
+  let bridgeRunning = false;
+  let pending = false;
+  bridge.textContent = labels.mode;
+  bridge.dataset.role = "desktop-mode";
+  mcp.setAttribute("role", "status");
+  const toggleBridge = button("bridge_start");
+  async function run(action) {
+    if (pending) return;
+    const n = action.endsWith("_port") ? Number(port.value) : null;
+    if (n !== null && (!Number.isInteger(n) || n < 1 || n > 65535)) {
+      mcp.textContent = labels.invalid;
+      return;
+    }
+    pending = true;
+    controls.forEach(b => { b.disabled = true; });
+    mcp.textContent = labels.checking;
+    try {
+      if (action === "workspace") { close(); return; }
+      const snapshot = await runtime.desktopRuntimeAction(action, n);
+      if (!snapshot?.mode || !mcp.isConnected) return;
+      const info = runtime.describeDesktopRuntime(snapshot, labels);
+      path.textContent = `${labels.data}: ${info.dataRoot}`;
+      version.textContent = info.hostVersion;
+      mcp.replaceChildren(...info.lines.map(line => el("span", { class: "min-row" }, line)));
+      if (info.bridgePort && (action === "bridge_start" || action === "restart" || action === "status" && !bridgeRunning && port.value === "8181")) port.value = info.bridgePort;
+      bridgeRunning = info.bridgeRunning;
+      toggleBridge.textContent = bridgeRunning ? labels.bridge_stop : labels.bridge_start;
+    } catch (error) {
+      if (mcp.isConnected) mcp.textContent = `${labels.error}: ${error?.message || error}`;
+    } finally {
+      pending = false;
+      controls.forEach(b => { b.disabled = false; });
+    }
+  }
+  function button(action) {
+    const b = el("button", { type: "button", "data-runtime-action": action,
+      onclick: () => run(action === "bridge_start" && bridgeRunning ? "bridge_stop" : action) }, labels[action]);
+    controls.push(b);
+    return b;
+  }
+  const controlsBlock = el("div", { "data-role": "desktop-runtime" },
+    el("div", { class: "min-row" }, button("status"), button("restart"), button("stop"), toggleBridge),
+    el("details", null, el("summary", null, labels.details), version, path, diagnostics,
+      el("div", { class: "min-row" }, port, button("inspect_port"), button("release_port")),
+      el("div", { class: "min-row" }, button("workspace"), button("cleanup"), button("exit"))));
+  mcp.classList.add("min-desktop-status");
+  mcp.after(controlsBlock);
+  void run("status");
+}
+
 export function openEnvDialog() {
   openModal(L("环境与系统设置", "Environment & Settings"), (body, close) => {
     // 1. UI Switch
@@ -70,29 +126,31 @@ export function openEnvDialog() {
     // 2. Local Runtime, Bridge & HTTP MCP Detection
     const bridgeStatus = el("p", null, L("正在检测本机桥接服务...", "Checking local bridge..."));
     const mcpStatus = el("p", null, L("正在检测本机 HTTP MCP 运行态...", "Checking local HTTP MCP runtime..."));
-    body.append(
-      el("fieldset", null,
-        el("legend", null, L("运行环境检测", "Runtime Detection")),
-        el("dl", { class: "min-kv-list" },
+    const diagnostics = el("dl", { class: "min-kv-list" },
           el("dt", null, L("版本号", "Version")), el("dd", null, "v" + engine.version),
           el("dt", null, L("算法实载", "Loaded Ops")), el("dd", null, `${engine.OPS.length} (${engine.CATEGORIES.length} ${L("分类", "categories")})`),
           el("dt", null, L("用户代理", "User Agent")), el("dd", null, navigator.userAgent),
           el("dt", null, L("WebCrypto", "WebCrypto")), el("dd", null, globalThis.crypto?.getRandomValues ? "OK" : "Unavailable"),
           el("dt", null, L("Service Worker", "Service Worker")), el("dd", null, "serviceWorker" in navigator ? (navigator.serviceWorker.controller ? L("已激活", "Active") : L("支持（待激活）", "Supported")) : L("不支持", "Unsupported")),
-        ),
-        bridgeStatus,
-        mcpStatus,
-      ),
     );
-    engine.env.bridgeHealth().then((h) => {
-      if (!bridgeStatus.isConnected) return;
-      bridgeStatus.textContent = h && h.ok
-        ? L("本机桥接已连接（EXE/Python/分词器可用）", "Local bridge connected (EXE/Python/Tokenizer ready)")
-        : L("纯前端离线模式（未检测到本机桥接；全部纯前端算子正常运行）", "Pure frontend offline mode (no local bridge detected; all JS/WASM ops available).");
-    }).catch(() => {
-      if (bridgeStatus.isConnected) bridgeStatus.textContent = L("纯前端离线模式", "Pure frontend offline mode");
-    });
-    engine.plugins.loadMcpRuntime().then((m) => m.fetchMcpRuntimeStatus()).then((snap) => {
+    body.append(
+      el("fieldset", null, el("legend", null, L("运行环境检测", "Runtime Detection")), diagnostics, bridgeStatus, mcpStatus),
+    );
+    engine.plugins.loadMcpRuntime().then(async (runtime) => {
+      if (!mcpStatus.isConnected) return;
+      if (runtime.isDesktopRuntime()) {
+        mountDesktopRuntime(runtime, bridgeStatus, mcpStatus, diagnostics, close);
+        return;
+      }
+      engine.env.bridgeHealth().then((h) => {
+        if (!bridgeStatus.isConnected) return;
+        bridgeStatus.textContent = h && h.ok
+          ? L("本机桥接已连接（EXE/Python/分词器可用）", "Local bridge connected (EXE/Python/Tokenizer ready)")
+          : L("纯前端离线模式（未检测到本机桥接；全部纯前端算子正常运行）", "Pure frontend offline mode (no local bridge detected; all JS/WASM ops available).");
+      }).catch(() => {
+        if (bridgeStatus.isConnected) bridgeStatus.textContent = L("纯前端离线模式", "Pure frontend offline mode");
+      });
+      const snap = await runtime.fetchMcpRuntimeStatus();
       if (!mcpStatus.isConnected) return;
       if (snap && snap.writable) {
         mcpStatus.textContent = L(

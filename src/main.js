@@ -47,6 +47,7 @@ import { refreshManifestBranding } from './ui/appBranding.js';
 import { analyze7zFile } from "./core/sevenzip.js"; // 7z 拖入文件真列表/解压（wasm 缺失降级）
 import { cryptoTryAll } from "./core/cryptoTryAll.js";
 import { bridgeHealth } from "./core/localBridge.js";
+import { fetchLocalBridge } from "./core/bridgeTransport.js";
 import { icon as iconSvg } from "./ui/icons.js";
 import { HLSpring } from "./ui/spring.js"; // 弹簧动效内核（总开关 ebctf.springMotion）
 import { initTopbarMenu } from "./ui/topbarMenu.js";
@@ -8072,7 +8073,7 @@ async function fetchSystemAccent() {
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 1500);
-    const r = await fetch("http://127.0.0.1:8181/api/accent", { signal: ctrl.signal, cache: "no-store" });
+    const r = await fetchLocalBridge("http://127.0.0.1:8181/api/accent", { signal: ctrl.signal, cache: "no-store" });
     clearTimeout(timer);
     if (!r.ok) return null;                 // 501（非 Win/读失败）→ 降级
     const j = await r.json();

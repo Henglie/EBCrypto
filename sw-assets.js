@@ -1,4 +1,4 @@
-self.__EBCTF_ASSET_REV = "62a17a390a72555d";
+self.__EBCTF_ASSET_REV = "4d2de236003c3abd";
 self.__EBCTF_ASSETS = [
   "./",
   "./index.html",
@@ -196,6 +196,7 @@ self.__EBCTF_ASSETS = [
   "./src/core/bombe.js",
   "./src/core/brainpoolProtocolCatalog.js",
   "./src/core/branding.js",
+  "./src/core/bridgeTransport.js",
   "./src/core/bubblebabble.js",
   "./src/core/bullsCowsHistory.js",
   "./src/core/bwt.js",

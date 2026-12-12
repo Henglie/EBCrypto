@@ -23,6 +23,7 @@
  * - bridge 未起 / 非 Win 时，op 返回友好提示字符串，不抛错（灰置语义）。
  */
 import { register } from "./registry.js";
+import { fetchLocalBridge } from "./bridgeTransport.js";
 
 const BRIDGE_URL = "http://localhost:8181";
 const BRIDGE_TIMEOUT = 70000; // 略大于桥的 60s
@@ -80,7 +81,7 @@ async function bridgeRun(tool, args, stdinBytes, filesMap) {
   try {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), BRIDGE_TIMEOUT);
-    const r = await fetch(`${BRIDGE_URL}/api/run`, {
+    const r = await fetchLocalBridge(`${BRIDGE_URL}/api/run`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -105,7 +106,7 @@ async function bridgeLaunch(tool) {
   try {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), LAUNCH_TIMEOUT);
-    const r = await fetch(`${BRIDGE_URL}/api/launch`, {
+    const r = await fetchLocalBridge(`${BRIDGE_URL}/api/launch`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ tool }),
