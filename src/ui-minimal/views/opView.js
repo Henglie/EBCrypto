@@ -77,7 +77,7 @@ export async function renderOpView(host, rawOpId, query) {
   // Special interactive PNG studio op: lovelyPng
   if (canonical === "lovelyPng") {
     try { await engine.ensureOp("lovelyPng"); } catch { /* render workbench even if metadata fails */ }
-    return renderLovelyPngWorkbench(host, engine.getOp("lovelyPng") || null);
+    return renderLovelyPngWorkbench(host);
   }
 
   try {

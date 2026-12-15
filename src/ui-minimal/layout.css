@@ -533,6 +533,22 @@ pre {
   text-decoration: underline;
 }
 
+.min-lovelypng-root :is(input, select, label, button) { max-width: 100%; }
+.min-lovelypng-root .min-card { border: 0; padding: 0.4rem 0; }
+.min-lovelypng-root button {
+  border: 0;
+  background: transparent;
+  color: LinkText;
+  cursor: pointer;
+  padding: 0.25rem 0.35rem;
+}
+.min-lovelypng-root button:disabled { color: GrayText; cursor: default; }
+.min-lovelypng-root button:enabled:hover { text-decoration: underline; }
+.min-lovelypng-root button:focus-visible { outline: 2px solid currentColor; }
+.min-lovelypng-root [data-lp="chunk-bar"] button { background: ButtonFace; color: ButtonText; }
+.min-lovelypng-root button[data-lovely-full] { background: ButtonFace; color: ButtonText; font-weight: bold; padding: .4rem .8rem; }
+.min-lovelypng-root [data-lp-samples] summary { cursor: pointer; }
+
 .min-io-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
@@ -887,6 +903,8 @@ dialog {
     border-bottom: 1px solid;
     max-height: 16rem;
   }
+
+  .min-layout:has(.min-lovelypng-root) .min-sidenav { max-height: 5rem; }
 
   .min-nav-resizer {
     display: none;

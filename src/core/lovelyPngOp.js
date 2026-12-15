@@ -9,6 +9,7 @@
  */
 import { register } from "./registry.js";
 import * as LP from "./lovelyPng/index.js";
+import { inspectImageEvidence, LOVELY_PIC_URL } from "./lovelyPng/imageEvidence.js";
 
 const LP_PAGE_MESSAGE =
   "LovelyPNG 是交互式 PNG 图像工坊。请在左侧「图像 / 二维码」中打开 LovelyPNG 交互工作台；" +
@@ -46,6 +47,7 @@ const MIME_BY_EXT = Object.freeze({
 const MODE_OPTIONS = [
   { value: "page", label: "交互工作台（完整 UI）", labelKey: "op.lovelyPng.param.mode.page" },
   { value: "inspect", label: "结构解析与规范校验（inspect）", labelKey: "op.lovelyPng.param.mode.inspect" },
+  { value: "evidence", label: "多格式原始容器取证（evidence）", labelKey: "op.lovelyPng.param.mode.evidence" },
   { value: "repair", label: "9 引擎智能体检与修复（repair）", labelKey: "op.lovelyPng.param.mode.repair" },
   { value: "forensics", label: "深度隐写搜查与位平面提取（forensics）", labelKey: "op.lovelyPng.param.mode.forensics" },
   { value: "carve", label: "尾随流、侧信道与像素雕刻（carve）", labelKey: "op.lovelyPng.param.mode.carve" },
@@ -1908,6 +1910,12 @@ function lovelyPngRun(text, p = {}) {
     }
 
     if (mode === "inspect") return runInspectMode(input.bytes, p, outputFormat);
+    if (mode === "evidence") {
+      const evidence = inspectImageEvidence(input.bytes);
+      const lines = [`${evidence.format.toUpperCase()} · ${evidence.byteLength} B`, ...evidence.records.map(({ kind, offset, length }) => `${kind} @ 0x${offset.toString(16)} · ${length} B`)];
+      if (evidence.warnings.length) lines.push(`检查限制：${evidence.warnings.join(", ")}`);
+      return buildOutput(lines, { ...evidence, upstream: LOVELY_PIC_URL }, [], outputFormat, mode);
+    }
     if (mode === "repair") return runRepairMode(input.bytes, p, outputFormat);
     if (mode === "forensics") return runForensicsMode(input.bytes, p, outputFormat);
     if (mode === "carve") return runCarveMode(input.bytes, p, outputFormat);
@@ -1943,6 +1951,7 @@ export const LOVELYPNG_OP = register({
   actionModes: [
     { when: { mode: "page" }, actionKind: "analyze", verbs: { run: "inspect" } },
     { when: { mode: "inspect" }, actionKind: "analyze", verbs: { run: "inspect" } },
+    { when: { mode: "evidence" }, actionKind: "analyze", verbs: { run: "inspect" } },
     { when: { mode: "repair" }, actionKind: "transform", verbs: { run: "recover" } },
     { when: { mode: "forensics" }, actionKind: "analyze", verbs: { run: "analyze" } },
     { when: { mode: "carve" }, actionKind: "analyze", verbs: { run: "extract" } },
@@ -1962,10 +1971,11 @@ export const LOVELYPNG_OP = register({
   cat: "image",
   name: "LovelyPNG",
   desc:
-    "LovelyPNG 图像工作台：默认 page 模式打开交互工作台（PNG Chunk 积木工坊、9 引擎智能修复、6 大类统一深度隐写搜查、APNG 帧工坊、调色板/色彩实验室、元数据与隐私脱敏、纯 JS 无损优化）；另提供 9 种纯 JS 无头模式（inspect / repair / forensics / carve / apng / color / metadata / optimize / sample）。",
+    "PNG / APNG 编辑与修复",
   acceptsBytes: true,
   noAuto: true,
   aka: [
+    "LovelyPic",
     "LovelyPNG",
     "PNG积木",
     "PNG修复",
@@ -2101,7 +2111,7 @@ export const LOVELYPNG_OP = register({
       labelKey: "op.lovelyPng.param.outputFormat",
       type: "select",
       default: "report",
-      mode: "inspect,repair,forensics,carve,apng,color,metadata,optimize,sample",
+      mode: "inspect,evidence,repair,forensics,carve,apng,color,metadata,optimize,sample",
       options: OUTPUT_FORMAT_OPTIONS,
     },
   ],

@@ -1,4 +1,4 @@
-self.__EBCTF_ASSET_REV = "4d2de236003c3abd";
+self.__EBCTF_ASSET_REV = "b2f789c01f62464a";
 self.__EBCTF_ASSETS = [
   "./",
   "./index.html",
@@ -754,6 +754,7 @@ self.__EBCTF_ASSETS = [
   "./src/core/lovelyPng/colorLab.js",
   "./src/core/lovelyPng/decoder.js",
   "./src/core/lovelyPng/forensics.js",
+  "./src/core/lovelyPng/imageEvidence.js",
   "./src/core/lovelyPng/index.js",
   "./src/core/lovelyPng/metadata.js",
   "./src/core/lovelyPng/optimize.js",

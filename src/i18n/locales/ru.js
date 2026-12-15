@@ -1,5 +1,5 @@
 /*
- * i18n/locales/ru.js — ru strings (isomorphic with zh/en merged base, 5796 keys: 5684 main + 112 desc_supplement).
+ * i18n/locales/ru.js — ru strings (aligned with the merged zh/en dictionaries).
  *
  * Missing keys fall back to en, then zh, then raw key (see index.js t).
  */
@@ -5945,4 +5945,32 @@ export default {
   "op.lovelyPng.param.outputFormat.report": "Читаемый текстовый отчёт",
   "op.lovelyPng.param.outputFormat.json": "Структурированная сводка JSON",
   "op.lovelyPng.param.outputFormat.png": "Исправленные или обработанные байты PNG",
+  "op.jphsStego.name": "Стеганография JPEG с JPHS (jphide/jpseek): встраивание и извлечение",
+  "op.jphsStego.desc": "Двунаправленная стеганография JPEG по алгоритму JPHS v0.3 (jphide / jpseek) на чистом JS. Четыре потока ПСЧ Blowfish-OFB и адаптивная таблица из 256 частот служат для встраивания и извлечения данных в квантованных коэффициентах ДКП трёхкомпонентных JPEG базового и расширенного последовательного форматов. Поддерживаются 40-битная проверка IV и уведомление о заголовке JPHS v0.5. Вычисления детерминированы и выполняются локально без передачи данных по сети.",
+  "op.jphsStego.param.passphrase": "Парольная фраза (ключ Blowfish)",
+  "op.jphsStego.param.message": "Скрываемое сообщение (кодирование)",
+  "op.jphsStego.param.payloadEnc": "Кодировка текста сообщения (кодирование)",
+  "op.jphsStego.param.payloadEnc.utf8": "Текст UTF-8",
+  "op.jphsStego.param.payloadEnc.hex": "Байты в шестнадцатеричном виде",
+  "op.jphsStego.param.payloadEnc.base64": "Base64",
+  "op.jphsStego.param.inputEnc": "Текстовая кодировка носителя",
+  "op.jphsStego.param.inputEnc.auto": "Авто (hex / Base64)",
+  "op.jphsStego.param.inputEnc.hex": "Hex",
+  "op.jphsStego.param.inputEnc.base64": "Base64",
+  "op.jphsStego.param.outEnc": "Режим просмотра извлечённых данных (декодирование)",
+  "op.jphsStego.param.outEnc.auto": "Hex + ASCII + UTF-8",
+  "op.jphsStego.param.outEnc.hex": "Только Hex",
+  "op.jphsStego.param.maxHex": "Максимум байтов в шестнадцатеричном просмотре (декодирование)",
+  "op.jphsStego.param.allowEmpty": "Разрешить встраивание пустых данных (кодирование, 0 байт)",
+  "op.ourSecretTool.name": "OurSecret: криминалистический анализ и извлечение данных",
+  "op.ourSecretTool.desc": "Ищет сигнатуру контейнера OurSecret в конце файла (9E 97 BA 2A), анализирует 40-байтовый заголовок и энтропию полезной нагрузки. Позволяет без потерь извлечь добавленный блок в исходном виде или удалить его и восстановить исходный файл. Для расшифровки по паролю в закрытом формате нужна оригинальная программа для Windows (oursecretLaunch).",
+  "op.ourSecretTool.param.mode": "Режим",
+  "op.ourSecretTool.param.mode.inspect": "Проверить контейнер и 40-байтовый заголовок",
+  "op.ourSecretTool.param.mode.extractTrailer": "Извлечь исходный блок OurSecret в конце файла",
+  "op.ourSecretTool.param.mode.stripCarrier": "Убрать добавленный блок и восстановить исходный файл",
+  "op.ourSecretTool.param.occurrence": "Номер вхождения сигнатуры (0 = ближайшее к концу файла, 1..N = по номеру)",
+  "op.ourSecretTool.param.inputEnc": "Кодировка входных данных (для текста)",
+  "op.ourSecretTool.param.inputEnc.auto": "Авто (Hex / Base64 / DataURL)",
+  "op.ourSecretTool.param.inputEnc.hex": "Hex",
+  "op.ourSecretTool.param.inputEnc.base64": "Base64",
 };

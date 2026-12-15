@@ -1,5 +1,5 @@
 /*
- * i18n/locales/ja.js — ja strings (isomorphic with zh/en merged base, 5796 keys: 5684 main + 112 desc_supplement).
+ * i18n/locales/ja.js — ja strings (aligned with the merged zh/en dictionaries).
  *
  * Missing keys fall back to en, then zh, then raw key (see index.js t).
  */
@@ -5945,4 +5945,32 @@ export default {
   "op.lovelyPng.param.outputFormat.report": "可読テキストレポート",
   "op.lovelyPng.param.outputFormat.json": "構造化 JSON サマリー",
   "op.lovelyPng.param.outputFormat.png": "修復・処理済みの PNG バイト列",
+  "op.jphsStego.name": "JPHS（jphide/jpseek）JPEG ステガノグラフィの埋め込み・抽出",
+  "op.jphsStego.desc": "JPHS v0.3（jphide / jpseek）による双方向の JPEG ステガノグラフィを JS のみで実装。4 系統の Blowfish-OFB 疑似乱数列と 256 項目の適応型周波数テーブルを使い、3 成分のベースライン／拡張シーケンシャル JPEG の量子化 DCT 係数にデータを埋め込み、抽出します。40 ビットの IV 検証と JPHS v0.5 ヘッダーの検出通知に対応。決定論的なローカル処理で、外部通信は行いません。",
+  "op.jphsStego.param.passphrase": "パスフレーズ（Blowfish 鍵）",
+  "op.jphsStego.param.message": "隠すメッセージ（エンコード時）",
+  "op.jphsStego.param.payloadEnc": "メッセージの文字コード（エンコード時）",
+  "op.jphsStego.param.payloadEnc.utf8": "UTF-8 テキスト",
+  "op.jphsStego.param.payloadEnc.hex": "16 進バイト列",
+  "op.jphsStego.param.payloadEnc.base64": "Base64",
+  "op.jphsStego.param.inputEnc": "カバー画像のテキスト表現",
+  "op.jphsStego.param.inputEnc.auto": "自動（16 進数 / Base64）",
+  "op.jphsStego.param.inputEnc.hex": "16 進数",
+  "op.jphsStego.param.inputEnc.base64": "Base64",
+  "op.jphsStego.param.outEnc": "抽出結果のプレビュー形式（デコード時）",
+  "op.jphsStego.param.outEnc.auto": "Hex + ASCII + UTF-8",
+  "op.jphsStego.param.outEnc.hex": "16 進数のみ",
+  "op.jphsStego.param.maxHex": "16 進プレビューの最大バイト数（デコード時）",
+  "op.jphsStego.param.allowEmpty": "空のデータの埋め込みを許可（エンコード時、0 バイト）",
+  "op.ourSecretTool.name": "OurSecret コンテナのフォレンジック解析と抽出",
+  "op.ourSecretTool.desc": "ファイル末尾の OurSecret コンテナの識別子（9E 97 BA 2A）を検索し、40 バイトのヘッダーとペイロードのエントロピーを解析します。末尾の付加データをそのまま抽出するか、削除して元のファイルを復元できます。独自形式のパスワード復号にはオリジナルの Windows プログラム（oursecretLaunch）が必要です。",
+  "op.ourSecretTool.param.mode": "モード",
+  "op.ourSecretTool.param.mode.inspect": "コンテナと 40 バイトのヘッダーを解析",
+  "op.ourSecretTool.param.mode.extractTrailer": "OurSecret の末尾データをそのまま抽出",
+  "op.ourSecretTool.param.mode.stripCarrier": "末尾の付加データを除去して元のファイルを復元",
+  "op.ourSecretTool.param.occurrence": "対象の識別子の出現順（0 = ファイル末尾に最も近いもの、1..N = 番号指定）",
+  "op.ourSecretTool.param.inputEnc": "入力のエンコード形式（テキスト入力時）",
+  "op.ourSecretTool.param.inputEnc.auto": "自動（Hex / Base64 / DataURL）",
+  "op.ourSecretTool.param.inputEnc.hex": "16 進数",
+  "op.ourSecretTool.param.inputEnc.base64": "Base64",
 };

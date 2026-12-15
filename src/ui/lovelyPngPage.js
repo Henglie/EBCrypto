@@ -13,6 +13,8 @@ import { createSpecialWorkbench } from "./specialWorkbench.js";
 import { connectSpecialDraft, newDraftIdentity } from "./workspaceDrafts.js";
 import { attachModalLifecycle, closeModalSurface } from "./modalLifecycle.js";
 import { special as specialBridge } from "../engine/views.js";
+import { attachAnchoredMenu } from "./anchoredMenu.js";
+import { imageEvidenceFormat, LOVELY_PIC_URL } from "../core/lovelyPng/imageEvidence.js";
 import * as LP from "../core/lovelyPng/index.js";
 
 const STYLE_ID = "lovelypng-page-styles";
@@ -112,7 +114,15 @@ function mkBtn(label, iconName, attrs = {}) {
   const kids = [];
   if (iconName) kids.push(msym(iconName));
   if (label) kids.push(el("span", {}, label));
-  return el("button", { type: "button", class: "lpng-btn", ...attrs }, ...kids);
+  if (!label && attrs.title && !attrs["aria-label"]) attrs["aria-label"] = attrs.title;
+  const classes = attrs.class || "lpng-btn";
+  const variant = classes.includes("primary") ? "btn-filled" : classes.includes("tonal") ? "btn-tonal" : classes.includes("icon-only") ? "btn-icon" : "";
+  return el("button", { type: "button", ...attrs, class: classes.includes("lpng-btn") ? `btn ${variant} ${classes}` : classes }, ...kids);
+}
+
+function switchField(input, label, expert = false) {
+  return el("label", { class: `lpng-check-label${expert ? " lpng-expert-only" : ""}` },
+    el("span", { class: "switch" }, input, el("span", { class: "track" }), el("span", { class: "knob" })), label);
 }
 
 function safeFileBase(name) {
@@ -315,8 +325,8 @@ export function renderLovelyPngPage(container, op = {}) {
 
   const state = {
     disposed: false,
-    name: "studio_demo.png",
-    sampleId: "studio_demo",
+    name: "",
+    sampleId: null,
     binaryKey: newDraftIdentity(),
     originalRawBytes: null,
     rawSourceBytes: null,
@@ -423,9 +433,9 @@ export function renderLovelyPngPage(container, op = {}) {
   const page = el("div", { class: "lpng-page is-expert", "data-lpng-root": "1" });
   const fileInput = el("input", {
     type: "file",
-    accept: ".png,image/png,*/*",
+    accept: ".png,.apng,image/png,image/apng",
     class: "lpng-file-input",
-    "aria-label": lpL("打开 PNG 文件", "Open PNG File"),
+    "aria-label": lpL("打开图像文件", "Open image file"),
   });
   const importChunkInput = el("input", {
     type: "file",
@@ -433,20 +443,12 @@ export function renderLovelyPngPage(container, op = {}) {
     "aria-label": lpL("导入 Chunk 二进制", "Import Chunk Binary"),
   });
 
-  const openBtn = mkBtn(lpL("打开 PNG", "Open PNG"), "upload", {
+  const openBtn = mkBtn(lpL("打开图像", "Open image"), "upload", {
+    class: "lpng-btn primary",
     "data-lp-action": "open",
   });
-  const sampleSelect = el(
-    "select",
-    {
-      class: "lpng-select sm",
-      "data-lp-sample-select": "1",
-      "aria-label": lpL("内置演练样本", "Built-in Sample Presets"),
-    },
-    ...presets.map((p) =>
-      el("option", { value: p.id }, `${lpL(p.titleZh, p.titleEn)} (${lpL(p.badgeZh, p.badgeEn)})`)
-    )
-  );
+  const drop = el("button", { type: "button", class: "file-dropzone", "data-lp-drop": "", onclick: () => fileInput.click() },
+    msym("cloud_upload"), el("span", { class: "file-dropzone-text" }, lpL("打开 PNG / APNG", "Open PNG / APNG")));
 
   const easyModeBtn = el(
     "button",
@@ -456,7 +458,6 @@ export function renderLovelyPngPage(container, op = {}) {
       "data-lp-mode": "easy",
       "aria-pressed": "false",
     },
-    msym("auto_awesome"),
     el("span", {}, lpL("简易模式", "Easy"))
   );
   const expertModeBtn = el(
@@ -467,68 +468,65 @@ export function renderLovelyPngPage(container, op = {}) {
       "data-lp-mode": "expert",
       "aria-pressed": "true",
     },
-    msym("tune"),
     el("span", {}, lpL("专家模式", "Expert"))
   );
   const modeSeg = el(
     "div",
-    { class: "lpng-seg", role: "group", "aria-label": lpL("工作模式", "Workspace Mode") },
+    { class: "dir-seg lpng-seg", "data-segment-key": "lpng-mode", role: "group", "aria-label": lpL("工作模式", "Workspace Mode") },
     easyModeBtn,
     expertModeBtn
   );
 
-  const undoBtn = mkBtn(lpL("撤销", "Undo"), "undo", {
-    class: "lpng-btn sm",
+  const undoBtn = mkBtn("", "undo", {
+    class: "lpng-btn icon-only",
+    "aria-label": lpL("撤销", "Undo"),
     "data-lp-action": "undo",
     title: "Ctrl+Z",
     disabled: true,
   });
-  const redoBtn = mkBtn(lpL("重做", "Redo"), "redo", {
-    class: "lpng-btn sm",
+  const redoBtn = mkBtn("", "redo", {
+    class: "lpng-btn icon-only",
+    "aria-label": lpL("重做", "Redo"),
     "data-lp-action": "redo",
     title: "Ctrl+Y",
     disabled: true,
   });
-  const resetBtn = mkBtn(lpL("恢复原图", "Reset"), "restart_alt", {
-    class: "lpng-btn sm",
+  const resetBtn = mkBtn("", "restart_alt", {
+    class: "lpng-btn icon-only",
+    "aria-label": lpL("恢复原图", "Reset"), title: lpL("恢复原图", "Reset"),
     "data-lp-action": "reset",
   });
   const exportBtn = mkBtn(lpL("导出 PNG", "Export PNG"), "download", {
-    class: "lpng-btn sm primary",
+    class: "lpng-btn tonal",
+    title: lpL("导出 PNG", "Export PNG"),
+    "aria-label": lpL("导出 PNG", "Export PNG"),
     "data-lp-action": "export",
   });
   const sendStegBtn = mkBtn(lpL("发至 StegSolve", "Send to StegSolve"), "grid_view", {
-    class: "lpng-btn sm tonal",
+    class: "lpng-btn",
+    title: lpL("发至 StegSolve", "Send to StegSolve"),
+    "aria-label": lpL("发至 StegSolve", "Send to StegSolve"),
     "data-lp-action": "send-stegsolve",
   });
+  let fileTicket = 0;
 
   const dirtyDot = el("span", { class: "lpng-dirty-dot", hidden: true, title: lpL("已修改", "Modified") });
   const fileNameEl = el("span", { class: "lpng-file-name", text: state.name });
   const fileMetaEl = el("span", { class: "lpng-file-meta", text: "" });
   const fileBadge = el("div", { class: "lpng-file-badge" }, dirtyDot, fileNameEl, fileMetaEl);
 
-  const sampleButtons = new Map();
-  const sampleBar = el(
-    "div",
-    { class: "lpng-topbar-samples" },
-    el("span", { class: "lpng-sample-label", text: lpL("演练样本：", "Samples:") }),
-    ...presets.map((p) => {
-      const b = el(
-        "button",
-        {
-          type: "button",
-          class: "lpng-pill",
-          "data-lp-sample": p.id,
-          title: lpL(p.subtitleZh, p.subtitleEn),
-        },
-        lpL(p.titleZh, p.titleEn)
-      );
-      b.addEventListener("click", () => loadSample(p.id));
-      sampleButtons.set(p.id, b);
-      return b;
-    })
-  );
-
+  const sampleTrigger = mkBtn("", "photo_library", { class: "icon-btn", "data-lp-samples": "", title: lpL("示例图片", "Sample images") });
+  const sampleMenu = el("div", { class: "io-coding-more-menu" }, ...presets.map(p =>
+    el("button", { type: "button", class: "io-coding-more-item", role: "menuitem", "data-lp-sample": p.id,
+      onclick: () => loadSample(p.id) }, lpL(p.titleZh, p.titleEn))));
+  const menu = attachAnchoredMenu(sampleTrigger, sampleMenu);
+  const upstream = el("button", {
+    type: "button", class: "about-repo-btn", title: "Tokeii0/LovelyPic", "data-lovely-full": "",
+    onclick: () => window.open(LOVELY_PIC_URL, "_blank", "noopener,noreferrer"),
+  }, document.querySelector("#btnRepo svg")?.cloneNode(true) || msym("code"), "GitHub");
+  const extras = el("div", { class: "lpng-extras" }, upstream, sampleTrigger);
+  if (op.title) op.title.insertBefore(extras, op.title.querySelector(".fav-btn"));
+  const editActions = el("div", { class: "lpng-edit-actions" }, modeSeg, undoBtn, redoBtn, resetBtn, sendStegBtn);
   const topbar = el(
     "header",
     { class: "lpng-topbar" },
@@ -536,24 +534,16 @@ export function renderLovelyPngPage(container, op = {}) {
       "div",
       { class: "lpng-topbar-row" },
       openBtn,
-      sampleSelect,
-      fileBadge,
-      el("span", { class: "lpng-spacer" }),
-      modeSeg,
-      undoBtn,
-      redoBtn,
-      resetBtn,
-      exportBtn,
-      sendStegBtn
+      editActions,
+      exportBtn
     ),
-    sampleBar
+    fileBadge
   );
 
   const statusEl = el("div", {
     class: "lpng-status",
     role: "status",
     "aria-live": "polite",
-    text: lpL("就绪 — 支持拖放 PNG 或 Ctrl+V 粘贴图片", "Ready — Drop a PNG or press Ctrl+V to paste"),
   });
 
   function setStatus(msg, level = "info") {
@@ -572,7 +562,7 @@ export function renderLovelyPngPage(container, op = {}) {
   const compareBtns = new Map();
   const compareSeg = el(
     "div",
-    { class: "lpng-seg", role: "group", "aria-label": lpL("对比模式", "Compare Mode") },
+    { class: "dir-seg lpng-seg", "data-segment-key": "lpng-compare", role: "group", "aria-label": lpL("对比模式", "Compare Mode") },
     ...compareDefs.map((def) => {
       const b = el("button", {
         type: "button",
@@ -630,7 +620,7 @@ export function renderLovelyPngPage(container, op = {}) {
   const overlayBtns = new Map();
   const overlaySeg = el(
     "div",
-    { class: "lpng-seg", role: "group", "aria-label": lpL("画布图层", "Canvas Overlay") },
+    { class: "dir-seg lpng-seg", "data-segment-key": "lpng-overlay", role: "group", "aria-label": lpL("画布图层", "Canvas Overlay") },
     ...overlayDefs.map((def) => {
       const b = el("button", {
         type: "button",
@@ -653,7 +643,7 @@ export function renderLovelyPngPage(container, op = {}) {
   const zoomBtns = new Map();
   const zoomSeg = el(
     "div",
-    { class: "lpng-seg", role: "group", "aria-label": lpL("画布缩放", "Canvas Zoom") },
+    { class: "dir-seg lpng-seg", "data-segment-key": "lpng-zoom", role: "group", "aria-label": lpL("画布缩放", "Canvas Zoom") },
     ...zoomPresets.map((z) => {
       const b = el("button", {
         type: "button",
@@ -699,11 +689,8 @@ export function renderLovelyPngPage(container, op = {}) {
     "aria-label": lpL("像素放大镜", "Pixel Loupe"),
   });
   const pixelSwatch = el("span", { class: "lpng-swatch-dot" });
-  const pixelInfoEl = el("div", {
-    class: "lpng-pixel-info",
-    text: lpL("悬停画布检视像素坐标、RGBA、调色板与滤波类型", "Hover canvas to inspect (x, y), RGBA, palette index & scanline filter"),
-  });
-  const pixelBar = el("div", { class: "lpng-pixel-bar" }, loupeCanvas, pixelSwatch, pixelInfoEl);
+  const pixelInfoEl = el("div", { class: "lpng-pixel-info" });
+  const pixelBar = el("div", { class: "lpng-pixel-bar", hidden: true }, loupeCanvas, pixelSwatch, pixelInfoEl);
 
   // PNG structure proportion bar
   const propSummaryEl = el("span", { text: "" });
@@ -714,7 +701,7 @@ export function renderLovelyPngPage(container, op = {}) {
     el(
       "div",
       { class: "lpng-prop-head" },
-      el("span", {}, lpL("PNG 结构体积定位条（点击跳转到积木）", "PNG Structure Map (click to jump)")),
+      el("span", {}, lpL("PNG 结构定位条", "PNG Structure Map")),
       propSummaryEl
     ),
     propBarEl
@@ -723,7 +710,8 @@ export function renderLovelyPngPage(container, op = {}) {
   const canvasCard = el(
     "section",
     { class: "lpng-card" },
-    el("div", { class: "lpng-canvas-controls" }, compareSeg, overlaySeg),
+    viewport,
+    filterLegendBar,
     el(
       "div",
       { class: "lpng-canvas-controls" },
@@ -732,10 +720,9 @@ export function renderLovelyPngPage(container, op = {}) {
       liveAlignToggleBtn,
       expandCanvasBtn
     ),
-    overlaySubbar,
     alignHudBar,
-    viewport,
-    filterLegendBar,
+    el("div", { class: "lpng-canvas-controls" }, compareSeg, overlaySeg),
+    overlaySubbar,
     pixelBar,
     propWrap
   );
@@ -744,20 +731,20 @@ export function renderLovelyPngPage(container, op = {}) {
 
   // ---- Right Pane: 7 Workshop Panels ----
   const tabDefs = [
-    { id: "chunks", icon: "layers", zh: "积木工坊", en: "Chunks" },
-    { id: "repair", icon: "build", zh: "9 引擎修复", en: "Repair" },
-    { id: "deepSearch", icon: "travel_explore", zh: "深度搜索", en: "Deep Search" },
-    { id: "apng", icon: "photo_library", zh: "APNG 动图", en: "APNG" },
-    { id: "colorLab", icon: "palette", zh: "色彩实验室", en: "Color Lab" },
-    { id: "metadata", icon: "verified_user", zh: "元数据/隐私", en: "Metadata" },
-    { id: "optimize", icon: "compress", zh: "无损优化", en: "Optimize" },
+    { id: "chunks", zh: "数据块", en: "Chunks" },
+    { id: "repair", zh: "修复", en: "Repair" },
+    { id: "deepSearch", zh: "深度搜索", en: "Deep Search" },
+    { id: "apng", zh: "APNG", en: "APNG" },
+    { id: "colorLab", zh: "色彩", en: "Color" },
+    { id: "metadata", zh: "元数据与隐私", en: "Metadata" },
+    { id: "optimize", zh: "无损优化", en: "Optimize" },
   ];
 
   const tabBtns = new Map();
   const tabBadges = new Map();
   const tabBar = el(
     "nav",
-    { class: "lpng-tabs", role: "tablist", "aria-label": lpL("功能工坊面板", "Studio Panels") },
+    { class: "dir-seg lpng-tabs", "data-segment-key": "lpng-panels", role: "tablist", "aria-label": lpL("图像工具", "Image tools") },
     ...tabDefs.map((def) => {
       const badge = el("span", { class: "lpng-tab-badge", hidden: true });
       const b = el(
@@ -765,11 +752,12 @@ export function renderLovelyPngPage(container, op = {}) {
         {
           type: "button",
           role: "tab",
+          id: `lpng-tab-${def.id}`,
+          "aria-controls": `lpng-panel-${def.id}`,
           class: `lpng-tab${def.id === state.activeTab ? " active" : ""}`,
           "data-lp-tab": def.id,
           "aria-selected": String(def.id === state.activeTab),
         },
-        msym(def.icon),
         el("span", {}, lpL(def.zh, def.en)),
         badge
       );
@@ -785,6 +773,8 @@ export function renderLovelyPngPage(container, op = {}) {
     panels[def.id] = el("section", {
       class: "lpng-panel",
       role: "tabpanel",
+      id: `lpng-panel-${def.id}`,
+      "aria-labelledby": `lpng-tab-${def.id}`,
       "data-lp-panel": def.id,
       hidden: def.id !== state.activeTab,
     });
@@ -792,24 +782,16 @@ export function renderLovelyPngPage(container, op = {}) {
 
   const studioPane = el("div", { class: "lpng-studio-pane" }, tabBar, ...tabDefs.map((d) => panels[d.id]));
 
-  // ---- Special Workbench + EDU Slot ----
+  // mount() appends the bench once, after the file controls.
   const workbench = createSpecialWorkbench("op:lovelyPng", "lpng-workbench");
   workbench.config.append(canvasPane);
   workbench.data.append(studioPane);
 
-  const eduSlot = el("div", { class: "lpng-edu-slot", "data-lpng-edu-slot": op?.id || "lovelyPng" });
-
-  page.append(fileInput, importChunkInput, topbar, statusEl, workbench.element, eduSlot);
+  if (!op.title) page.append(extras);
+  topbar.hidden = workbench.element.hidden = true;
+  page.append(fileInput, importChunkInput, drop, topbar, statusEl);
   container.append(page);
   workbench.mount(page);
-
-  if (op && typeof op.renderEduCard === "function") {
-    try {
-      op.renderEduCard(eduSlot, op.id || "lovelyPng");
-    } catch {
-      /* ignore optional host edu hook */
-    }
-  }
 
   // ---------------------------------------------------------------------------
   // Core Document Lifecycle, Undo/Redo, & Decode Pipeline
@@ -854,20 +836,14 @@ export function renderLovelyPngPage(container, op = {}) {
             state.undoStack[state.undoStack.length - 1].labelZh,
             state.undoStack[state.undoStack.length - 1].labelEn
           )} (Ctrl+Z)`
-        : "Ctrl+Z";
+        : lpL("撤销", "Undo");
     redoBtn.title =
       state.redoStack.length > 0
         ? `${lpL("重做", "Redo")}: ${lpL(
             state.redoStack[state.redoStack.length - 1].labelZh,
             state.redoStack[state.redoStack.length - 1].labelEn
           )} (Ctrl+Y)`
-        : "Ctrl+Y";
-    for (const [id, b] of sampleButtons) {
-      b.classList.toggle("active", state.sampleId === id);
-    }
-    if (state.sampleId && sampleSelect.value !== state.sampleId) {
-      sampleSelect.value = state.sampleId;
-    }
+        : lpL("重做", "Redo");
   }
 
   function getEffectivePreviewOptions() {
@@ -922,11 +898,6 @@ export function renderLovelyPngPage(container, op = {}) {
 
   function updateTabBadges() {
     if (!state.doc) return;
-    const chunkB = tabBadges.get("chunks");
-    chunkB.hidden = false;
-    chunkB.className = "lpng-tab-badge";
-    chunkB.textContent = String(state.doc.chunks.length);
-
     const diag = state.repairDiagnosis;
     const repB = tabBadges.get("repair");
     if (diag && diag.issues.length > 0) {
@@ -1071,6 +1042,9 @@ export function renderLovelyPngPage(container, op = {}) {
   }
 
   function loadDocumentInstance(doc, name, { rawBytes = null, sampleId = null } = {}) {
+    fileTicket++;
+    drop.hidden = true;
+    topbar.hidden = workbench.element.hidden = false;
     exitLiveAlign(true);
     stopApngPlayback();
     state.name = name || "image.png";
@@ -1113,6 +1087,11 @@ export function renderLovelyPngPage(container, op = {}) {
       setStatus(lpL("文件过短，不是有效的 PNG 数据（需 ≥ 8 字节）", "Input too short for PNG (requires >= 8 bytes)"), "error");
       return;
     }
+    const format = imageEvidenceFormat(raw);
+    if (format !== "png" && (format || !/\.a?png$/i.test(name))) {
+      setStatus(lpL("仅支持 PNG / APNG", "PNG / APNG only"), "error");
+      return;
+    }
     try {
       const doc = LP.PngDocument.fromBytes(raw);
       loadDocumentInstance(doc, name, { rawBytes: raw, sampleId: null });
@@ -1121,13 +1100,13 @@ export function renderLovelyPngPage(container, op = {}) {
       if (diag && diag.isDamaged) {
         setStatus(
           lpL(
-            `已载入 ${name} — 检测到 ${diag.issues.length} 项结构/尺寸异常，可在「9 引擎修复」中一键修复`,
+            `已载入 ${name}，检测到 ${diag.issues.length} 项结构或尺寸异常`,
             `Loaded ${name} — ${diag.issues.length} issue(s) detected; open Repair Studio to fix`
           ),
           "warn"
         );
       } else {
-        setStatus(lpL(`已载入 ${name} (${fmtByteSize(raw.length)})`, `Loaded ${name} (${fmtByteSize(raw.length)})`), "ok");
+        setStatus("");
       }
     } catch (err) {
       setStatus(lpL(`解析失败：${err.message}`, `Parse failed: ${err.message}`), "error");
@@ -1137,15 +1116,8 @@ export function renderLovelyPngPage(container, op = {}) {
   function loadSample(id) {
     try {
       const doc = LP.generateSamplePng(id);
-      const preset = presets.find((p) => p.id === id);
       loadDocumentInstance(doc, `${id}.png`, { sampleId: id });
-      setStatus(
-        lpL(
-          `已载入演练样本：${preset ? preset.titleZh : id}`,
-          `Loaded sample preset: ${preset ? preset.titleEn : id}`
-        ),
-        "ok"
-      );
+      setStatus("");
     } catch (err) {
       setStatus(lpL(`样本加载失败：${err.message}`, `Sample load failed: ${err.message}`), "error");
     }
@@ -1153,10 +1125,15 @@ export function renderLovelyPngPage(container, op = {}) {
 
   async function loadFileObj(file) {
     if (!file) return;
+    const ticket = ++fileTicket;
     try {
+      const format = imageEvidenceFormat(new Uint8Array(await file.slice(0, 12).arrayBuffer()));
+      if (format !== "png" && (format || !/\.a?png$/i.test(file.name))) throw new Error(lpL("仅支持 PNG / APNG", "PNG / APNG only"));
       const buf = new Uint8Array(await file.arrayBuffer());
+      if (ticket !== fileTicket || state.disposed) return;
       loadRawBytes(buf, file.name || "pasted.png");
     } catch (err) {
+      if (ticket !== fileTicket || state.disposed) return;
       setStatus(lpL(`读取文件失败：${err.message}`, `Failed to read file: ${err.message}`), "error");
     }
   }
@@ -1464,6 +1441,7 @@ export function renderLovelyPngPage(container, op = {}) {
       parts.push(`Filter ${sample.scanlineFilter}:${LP.filterName(sample.scanlineFilter)}`);
     }
     pixelInfoEl.textContent = parts.join("  ·  ");
+    pixelBar.hidden = false;
 
     // Draw 9x9 pixel loupe
     const lctx = loupeCanvas.getContext("2d");
@@ -1545,7 +1523,7 @@ export function renderLovelyPngPage(container, op = {}) {
     });
 
     alignHudBar.append(
-      el("span", { class: "lpng-badge primary", text: lpL("60fps 实时边缘对齐", "60fps Live Align") }),
+      el("span", { class: "lpng-badge primary", text: lpL("实时边缘对齐", "Live Align") }),
       el("label", { class: "lpng-row" }, "W:", wInput),
       mkBtn("-1", null, { class: "lpng-btn sm", onclick: () => commitAlignDims(state.liveAlignW - 1, state.liveAlignH) }),
       mkBtn("+1", null, { class: "lpng-btn sm", onclick: () => commitAlignDims(state.liveAlignW + 1, state.liveAlignH) }),
@@ -1592,10 +1570,7 @@ export function renderLovelyPngPage(container, op = {}) {
       liveAlignToggleBtn.classList.add("active");
       renderLiveAlignHud();
       renderCanvasSurface();
-      setStatus(
-        lpL("已开启 60fps 实时宽高对齐 — 拖动画面右侧/底侧手柄实时校正错位宽高", "Live 60fps alignment enabled — drag right/bottom canvas handles to tune dimensions"),
-        "info"
-      );
+      setStatus(lpL("已开启实时对齐", "Live alignment enabled"));
     } catch (err) {
       setStatus(lpL(`无法解压 IDAT 以启用实时对齐：${err.message}`, `Cannot inflate IDAT for live align: ${err.message}`), "error");
     }
@@ -1627,6 +1602,7 @@ export function renderLovelyPngPage(container, op = {}) {
   }
 
   function renderCanvasSurface() {
+    pixelBar.hidden = true;
     viewport.replaceChildren();
     liveAlignCanvasRef = null;
 
@@ -1733,7 +1709,7 @@ export function renderLovelyPngPage(container, op = {}) {
         el(
           "div",
           { class: "lpng-row" },
-          mkBtn(lpL("前往 9 引擎修复室", "Open 9-Engine Repair"), "build", {
+          mkBtn(lpL("查看修复选项", "Repair options"), "build", {
             class: "lpng-btn primary",
             onclick: () => switchTab("repair"),
           }),
@@ -2083,10 +2059,10 @@ export function renderLovelyPngPage(container, op = {}) {
       el(
         "div",
         { class: "lpng-sec-head" },
-        el("span", { class: "lpng-sec-title" }, msym("verified_user"), lpL("拖拽安全模式", "Drag Safety Mode")),
+        el("span", { class: "lpng-sec-title" }, lpL("拖拽模式", "Drag mode")),
         el(
           "div",
-          { class: "lpng-seg" },
+          { class: "dir-seg lpng-seg", "data-segment-key": "lpng-drag", "aria-label": lpL("拖拽模式", "Drag mode") },
           ...safetyDefs.map((s) => {
             const b = el("button", {
               type: "button",
@@ -2127,7 +2103,8 @@ export function renderLovelyPngPage(container, op = {}) {
       const meta = LP.getChunkTypeInfo(chunk.typeBytes);
       const isSelected = chunk.id === state.selectedChunkId;
       const item = el("div", {
-        class: `lpng-chunk-item lpng-cat-${meta.category}${isSelected ? " selected" : ""}${chunk.muted ? " muted" : ""}`,
+        class: `lpng-chunk-item${isSelected ? " selected" : ""}${chunk.muted ? " muted" : ""}`,
+        "aria-current": String(isSelected),
         draggable: "true",
         "data-lp-chunk-id": String(chunk.id),
         "data-lp-chunk-type": chunk.type,
@@ -2213,8 +2190,9 @@ export function renderLovelyPngPage(container, op = {}) {
         el("span", { class: "lpng-chunk-idx", text: `#${idx}` }),
         el("span", { class: "lpng-chunk-type", text: meta.display }),
         el("span", { class: "lpng-chunk-label", text: lpL(meta.plainNameZh, meta.plainNameEn), title: lpL(meta.plainDescZh, meta.plainDescEn) }),
-        el("span", { class: "lpng-chunk-meta", text: `${fmtByteSize(chunk.data.length)} · @0x${offsets[idx].toString(16).toUpperCase()}` }),
-        el("span", { class: `lpng-badge ${chunk.crcValid ? "ok" : "err"}`, text: chunk.crcValid ? "CRC" : "BAD" }),
+        el("span", { class: "lpng-chunk-meta" },
+          chunk.crcValid ? null : el("strong", { class: "lpng-badge err" }, lpL("CRC 错误", "Bad CRC")),
+          `${fmtByteSize(chunk.data.length)} · @0x${offsets[idx].toString(16).toUpperCase()}`),
         el("div", { class: "lpng-chunk-actions" }, muteBtn, upBtn, downBtn)
       );
       chunkList.append(item);
@@ -2226,16 +2204,11 @@ export function renderLovelyPngPage(container, op = {}) {
       el(
         "div",
         { class: "lpng-sec-head" },
-        el("span", { class: "lpng-sec-title" }, msym("layers"), lpL(`PNG 积木流水线 (${doc.chunks.length})`, `PNG Chunk Pipeline (${doc.chunks.length})`)),
-        el("span", {
-          class: `lpng-badge ${errCount > 0 ? "err" : warnCount > 0 ? "warn" : "ok"}`,
-          text:
-            errCount > 0
-              ? lpL(`${errCount} 错误 / ${warnCount} 警告`, `${errCount} err / ${warnCount} warn`)
-              : warnCount > 0
-                ? lpL(`${warnCount} 警告`, `${warnCount} warn`)
-                : lpL("规范通过", "Spec Valid"),
-        })
+        el("span", { class: "lpng-sec-title" }, lpL(`PNG 数据块 (${doc.chunks.length})`, `PNG chunks (${doc.chunks.length})`)),
+        (errCount || warnCount) ? el("span", {
+          class: `lpng-badge ${errCount > 0 ? "err" : "warn"}`,
+          text: lpL(`${errCount} 错误 / ${warnCount} 警告`, `${errCount} errors / ${warnCount} warnings`),
+        }) : null
       ),
       chunkList
     );
@@ -2279,13 +2252,7 @@ export function renderLovelyPngPage(container, op = {}) {
             class: "lpng-preset-card",
             "data-lp-preset-block": pb.kind,
           },
-          el(
-            "div",
-            { class: "lpng-preset-top" },
-            el("span", { class: "lpng-preset-dot", style: `background:${pb.accentHex}` }),
-            el("span", {}, lpL(pb.titleZh, pb.titleEn))
-          ),
-          el("div", { class: "lpng-preset-sub", text: lpL(pb.subtitleZh, pb.subtitleEn) })
+          lpL(pb.titleZh, pb.titleEn)
         );
         card.addEventListener("click", () => {
           const next = LP.applyPresetBlockToDoc(state.doc, pb.kind);
@@ -2301,7 +2268,7 @@ export function renderLovelyPngPage(container, op = {}) {
       el(
         "div",
         { class: "lpng-sec" },
-        el("div", { class: "lpng-sec-title" }, msym("auto_awesome"), lpL("7 种预设效果积木（点击插入）", "7 Built-in Preset Effect Blocks")),
+        el("div", { class: "lpng-sec-title" }, lpL("预设效果", "Presets")),
         presetGrid
       )
     );
@@ -2321,7 +2288,7 @@ export function renderLovelyPngPage(container, op = {}) {
     const opsBar = el(
       "div",
       { class: "lpng-sec lpng-expert-only" },
-      el("div", { class: "lpng-sec-title" }, msym("build"), lpL("数据块工具箱", "Chunk Operations")),
+      el("div", { class: "lpng-sec-title" }, lpL("数据块操作", "Chunk Operations")),
       el(
         "div",
         { class: "lpng-row" },
@@ -2494,7 +2461,7 @@ export function renderLovelyPngPage(container, op = {}) {
         el(
           "div",
           { class: "lpng-row" },
-          el("label", { class: "lpng-check-label" }, patchRecalcChk, lpL("同步重算 CRC-32", "Recalculate CRC-32")),
+          switchField(patchRecalcChk, lpL("同步重算 CRC-32", "Recalculate CRC-32")),
           mkBtn(lpL("写入字节补丁", "Patch Bytes"), "edit", {
             class: "lpng-btn sm primary",
             onclick: () => {
@@ -2591,12 +2558,12 @@ export function renderLovelyPngPage(container, op = {}) {
       el(
         "div",
         { class: "lpng-sec-head" },
-        el("span", { class: "lpng-sec-title" }, msym("build"), lpL("PNG 全面健康体检", "PNG Health Diagnosis")),
+        el("span", { class: "lpng-sec-title" }, lpL("PNG 结构检查", "PNG structure")),
         el("span", {
           class: `lpng-badge ${diag.isDamaged ? "err" : "ok"}`,
           text: diag.isDamaged
             ? lpL(`检测到 ${diag.issues.length} 项异常`, `${diag.issues.length} Issue(s) Found`)
-            : lpL("结构健康", "Healthy"),
+            : lpL("未发现异常", "No issues found"),
         })
       ),
       el(
@@ -2615,8 +2582,8 @@ export function renderLovelyPngPage(container, op = {}) {
       el(
         "div",
         { class: "lpng-row" },
-        el("label", { class: "lpng-check-label" }, preserveChk, lpL("保留 CRC 侧信道隐写", "Preserve CRC Side-Channel Stego")),
-        el("label", { class: "lpng-check-label lpng-expert-only" }, crossColorChk, lpL("跨色彩模式求解", "Try Cross Color-Types")),
+        switchField(preserveChk, lpL("保留 CRC 侧信道", "Preserve CRC side channel")),
+        switchField(crossColorChk, lpL("跨色彩模式求解", "Try other color types"), true),
         salvageSel
       ),
       el(
@@ -2627,7 +2594,7 @@ export function renderLovelyPngPage(container, op = {}) {
           "data-lp-action": "auto-repair",
           onclick: () => runAutoRepairAction(),
         }),
-        mkBtn(lpL("重新体检", "Re-diagnose"), "refresh", {
+        mkBtn(lpL("重新检查", "Check again"), "refresh", {
           class: "lpng-btn sm",
           onclick: () => {
             refreshDiagnostics();
@@ -2635,7 +2602,7 @@ export function renderLovelyPngPage(container, op = {}) {
             renderRepairPanel();
           },
         }),
-        mkBtn(lpL("启动 60fps 边缘拖拽对齐 (引擎 C)", "Live 60fps Edge Align (Engine C)"), "crop", {
+        mkBtn(lpL("拖拽对齐宽高 (引擎 C)", "Edge Align (Engine C)"), "crop", {
           class: "lpng-btn sm tonal",
           onclick: () => (state.liveAlignActive ? exitLiveAlign() : startLiveAlign()),
         })
@@ -2655,7 +2622,7 @@ export function renderLovelyPngPage(container, op = {}) {
             el(
               "div",
               { class: "lpng-alert-title" },
-              el("span", { class: `lpng-badge ${cls}`, text: issue.kind }),
+              el("span", { class: `lpng-badge ${cls}`, title: issue.kind }, cls === "err" ? lpL("错误", "Error") : cls === "warn" ? lpL("警告", "Warning") : lpL("提示", "Info")),
               lpL(issue.titleZh, issue.titleEn)
             ),
             el("div", {}, lpL(issue.detailZh, issue.detailEn))
@@ -2698,7 +2665,7 @@ export function renderLovelyPngPage(container, op = {}) {
       el(
         "div",
         { class: "lpng-sec-head" },
-        el("span", { class: "lpng-sec-title" }, msym("grid_view"), lpL("宽高候选画廊 (引擎 A / B)", "Dimension Candidates (Engines A / B)")),
+        el("span", { class: "lpng-sec-title" }, lpL("候选尺寸", "Candidate dimensions")),
         el(
           "div",
           { class: "lpng-row" },
@@ -2761,8 +2728,6 @@ export function renderLovelyPngPage(container, op = {}) {
         grid.append(card);
       }
       candSec.append(grid);
-    } else {
-      candSec.append(el("div", { class: "lpng-pixel-muted", text: lpL("点击上方按钮运行引擎 A (CRC-32 反推) 或引擎 B (IDAT 因数分解)", "Click above to run Engine A (CRC Invert) or Engine B (IDAT Factor Solver)") }));
     }
     host.append(candSec);
 
@@ -2770,7 +2735,7 @@ export function renderLovelyPngPage(container, op = {}) {
     const engSec = el(
       "div",
       { class: "lpng-sec lpng-expert-only" },
-      el("div", { class: "lpng-sec-title" }, msym("tune"), lpL("独立修复引擎操控 (引擎 D – I)", "Individual Repair Engines (D – I)")),
+      el("div", { class: "lpng-sec-title" }, lpL("单项修复", "Repair tools")),
       el(
         "div",
         { class: "lpng-row" },
@@ -2975,22 +2940,13 @@ export function renderLovelyPngPage(container, op = {}) {
       el(
         "div",
         { class: "lpng-sec-head" },
-        el("span", { class: "lpng-sec-title" }, msym("travel_explore"), lpL("统一 6 大类深度隐写搜查", "Unified 6-Axis Deep Stego Search")),
         mkBtn(lpL("执行深度搜索", "Run Deep Search"), "search", {
           class: "lpng-btn primary",
           "data-lp-action": "run-deep-search",
           onclick: () => runDeepSearchAction(),
         })
       ),
-      ds
-        ? el("div", { class: "lpng-pixel-muted", text: lpL(ds.scannedAxesZh, ds.scannedAxesEn) })
-        : el("div", {
-            class: "lpng-pixel-muted",
-            text: lpL(
-              "一键扫描像素位平面 (Zsteg 6 扫描序/稀疏掩码)、Chunk 侧信道、未使用 IDAT、IEND 文件尾、像素缓冲雕刻与 APNG 隐写。",
-              "Scans pixel bit-planes (6 Zsteg orders & sparse masks), chunk side-channels, unused IDAT, IEND trailers, pixel-buffer carving, and APNG stego."
-            ),
-          })
+      ds ? el("div", { class: "lpng-pixel-muted", text: lpL(ds.scannedAxesZh, ds.scannedAxesEn) }) : null
     );
     host.append(headSec);
 
@@ -3344,7 +3300,7 @@ export function renderLovelyPngPage(container, op = {}) {
         el("label", { class: "lpng-field" }, lpL("通道序", "Channels"), orderSel),
         el("label", { class: "lpng-field" }, lpL("扫描序", "Scan Order"), scanSel),
         el("label", { class: "lpng-field" }, lpL("位序", "Bit Order"), msbSel),
-        el("label", { class: "lpng-check-label" }, invChk, lpL("按位取反", "Invert"))
+        switchField(invChk, lpL("按位取反", "Invert"))
       ),
       el(
         "div",
@@ -3438,17 +3394,7 @@ export function renderLovelyPngPage(container, op = {}) {
         el(
           "div",
           { class: "lpng-sec" },
-          el("div", { class: "lpng-sec-title" }, msym("photo_library"), lpL("当前图像不是 APNG 动图", "Not an Animated PNG (APNG)")),
-          el("div", { class: "lpng-pixel-muted", text: lpL("未检测到有效的 acTL / fcTL 动画帧块。可一键载入内置 8 帧 APNG 演练样本进行体验。", "No valid acTL/fcTL animation chunks found. Load the built-in 8-frame APNG sample to explore.") }),
-          el(
-            "div",
-            { class: "lpng-row" },
-            mkBtn(lpL("载入弹跳光球 APNG 样本 (8 帧)", "Load bouncing_apng Sample (8 Frames)"), "play_arrow", {
-              class: "lpng-btn primary",
-              "data-lp-action": "load-apng-sample",
-              onclick: () => loadSample("bouncing_apng"),
-            })
-          )
+          el("div", { class: "lpng-sec-title" }, lpL("未检测到 APNG 动画帧", "No APNG frames found"))
         )
       );
       return;
@@ -3477,7 +3423,7 @@ export function renderLovelyPngPage(container, op = {}) {
         el(
           "div",
           { class: "lpng-sec-head" },
-          el("span", { class: "lpng-sec-title" }, msym("photo_library"), lpL(`APNG 动图工坊 (${info.frames.length} 帧)`, `APNG Studio (${info.frames.length} Frames)`)),
+          el("span", { class: "lpng-sec-title" }, lpL("动画帧", "Frames")),
           el("span", { class: "lpng-badge primary", "data-lp-apng-counter": "1", text: `${curIdx + 1} / ${info.frames.length}` })
         ),
         el(
@@ -3582,8 +3528,8 @@ export function renderLovelyPngPage(container, op = {}) {
           el(
             "div",
             { class: "lpng-row" },
-            el("label", { class: "lpng-field" }, "delay_num", numIn),
-            el("label", { class: "lpng-field" }, "delay_den", denIn),
+            el("label", { class: "lpng-field" }, lpL("延迟分子", "Numerator"), numIn),
+            el("label", { class: "lpng-field" }, lpL("延迟分母", "Denominator"), denIn),
             mkBtn(lpL("更新延迟", "Update Delay"), "schedule", {
               class: "lpng-btn sm",
               onclick: () => {
@@ -3596,8 +3542,8 @@ export function renderLovelyPngPage(container, op = {}) {
           el(
             "div",
             { class: "lpng-row" },
-            el("label", { class: "lpng-field" }, "Dispose", dispSel),
-            el("label", { class: "lpng-field" }, "Blend", blendSel),
+            el("label", { class: "lpng-field" }, lpL("帧处置", "Dispose"), dispSel),
+            el("label", { class: "lpng-field" }, lpL("混合方式", "Blend"), blendSel),
             mkBtn(lpL("更新混合/处置", "Update Ops"), "check", {
               class: "lpng-btn sm",
               onclick: () => {
@@ -3648,7 +3594,7 @@ export function renderLovelyPngPage(container, op = {}) {
       const fSec = el(
         "div",
         { class: "lpng-sec" },
-        el("div", { class: "lpng-sec-title" }, msym("analytics"), lpL("APNG 隐写取证子面板", "APNG Forensics")),
+        el("div", { class: "lpng-sec-title" }, lpL("帧延迟与偏移", "Frame timing and offsets")),
         el(
           "div",
           { class: "lpng-kv-list" },
@@ -3741,13 +3687,7 @@ export function renderLovelyPngPage(container, op = {}) {
       el(
         "div",
         { class: "lpng-sec-head" },
-        el("span", { class: "lpng-sec-title" }, msym("palette"), lpL(`调色板实验室 PLTE + tRNS (${palette.length})`, `Palette Lab PLTE + tRNS (${palette.length})`)),
-        palette.length === 0
-          ? mkBtn(lpL("载入 16 色索引样本", "Load pixel_palette Sample"), "image", {
-              class: "lpng-btn sm tonal",
-              onclick: () => loadSample("pixel_palette"),
-            })
-          : null
+        el("span", { class: "lpng-sec-title" }, lpL(`调色板 (${palette.length})`, `Palette (${palette.length})`)),
       )
     );
 
@@ -3819,16 +3759,13 @@ export function renderLovelyPngPage(container, op = {}) {
         });
         grid.append(cell);
       }
-      palSec.append(
-        el("div", { class: "lpng-pixel-muted", text: lpL("悬停色块可在画布高亮使用该索引的全部像素；点击色块编辑颜色与 Alpha。", "Hover a swatch to highlight its pixels on canvas; click to edit color & alpha.") }),
-        grid
-      );
+      palSec.append(grid);
 
       // Selected Swatch Editor
       const cur = palette[state.selectedPaletteIndex];
       if (cur) {
-        const colorIn = el("input", { type: "color", value: rgbToHex(cur.r, cur.g, cur.b), style: "width:42px;height:32px;padding:2px;border-radius:6px;border:1px solid var(--outline-var);background:transparent" });
-        const alphaIn = el("input", { type: "range", class: "lpng-range", min: "0", max: "255", value: String(cur.alpha) });
+        const colorIn = el("input", { type: "color", value: rgbToHex(cur.r, cur.g, cur.b), "aria-label": lpL("调色板颜色", "Palette color") });
+        const alphaIn = el("input", { type: "range", class: "lpng-range", min: "0", max: "255", value: String(cur.alpha), "aria-label": "Alpha" });
         const alphaVal = el("span", { class: "lpng-badge", text: `α=${cur.alpha}` });
         alphaIn.addEventListener("input", () => {
           alphaVal.textContent = `α=${alphaIn.value}`;
@@ -3895,7 +3832,7 @@ export function renderLovelyPngPage(container, op = {}) {
             slotASel,
             el("span", {}, "⇄"),
             slotBSel,
-            el("label", { class: "lpng-check-label" }, remapChk, lpL("视觉无损像素重映射", "Visual-Lossless Remap")),
+            switchField(remapChk, lpL("重映射像素", "Remap pixels")),
             mkBtn(lpL("交换调色板槽位", "Swap Entries"), "swap_horiz", {
               class: "lpng-btn sm primary",
               "data-lp-action": "swap-palette",
@@ -3921,7 +3858,7 @@ export function renderLovelyPngPage(container, op = {}) {
 
     // 2. Color & Physical Chunks (gAMA, sRGB, bKGD, pHYs, iCCP, Transparent Highlight)
     const curGamma = state.modDecode?.gamma || 0.45455;
-    const gammaRange = el("input", { type: "range", class: "lpng-range", min: "0.10", max: "2.50", step: "0.01", value: curGamma.toFixed(2) });
+    const gammaRange = el("input", { type: "range", class: "lpng-range", min: "0.10", max: "2.50", step: "0.01", value: curGamma.toFixed(2), "aria-label": "Gamma" });
     const gammaOut = el("span", { class: "lpng-badge", text: curGamma.toFixed(5) });
     gammaRange.addEventListener("input", () => {
       gammaOut.textContent = Number(gammaRange.value).toFixed(3);
@@ -3940,7 +3877,7 @@ export function renderLovelyPngPage(container, op = {}) {
     );
 
     const bkgdRgb = state.modDecode?.bkgdRgb || [251, 247, 240];
-    const bkgdColorIn = el("input", { type: "color", value: rgbToHex(bkgdRgb[0], bkgdRgb[1], bkgdRgb[2]), style: "width:42px;height:32px;padding:2px;border-radius:6px;border:1px solid var(--outline-var);background:transparent" });
+    const bkgdColorIn = el("input", { type: "color", value: rgbToHex(bkgdRgb[0], bkgdRgb[1], bkgdRgb[2]), "aria-label": lpL("背景色", "Background color") });
     const showBkgdChk = el("input", { type: "checkbox", checked: state.previewOptions.applyBkgd });
     showBkgdChk.addEventListener("change", () => {
       state.previewOptions.applyBkgd = showBkgdChk.checked;
@@ -3963,7 +3900,7 @@ export function renderLovelyPngPage(container, op = {}) {
     const colorSec = el(
       "div",
       { class: "lpng-sec" },
-      el("div", { class: "lpng-sec-title" }, msym("tune"), lpL("色彩配置与物理参数 (gAMA / sRGB / bKGD / pHYs / iCCP)", "Color & Physical Chunks")),
+      el("div", { class: "lpng-sec-title" }, lpL("色彩与分辨率", "Color and resolution")),
       // gAMA
       el(
         "div",
@@ -4047,7 +3984,7 @@ export function renderLovelyPngPage(container, op = {}) {
             if (LP.removeBkgd(next)) commitDoc(next, "移除 bKGD", "Removed bKGD");
           },
         }),
-        el("label", { class: "lpng-check-label" }, showBkgdChk, lpL("预览显示 bKGD 衬底", "Preview bKGD Matte"))
+        switchField(showBkgdChk, lpL("预览 bKGD 背景", "Preview bKGD"))
       ),
       // pHYs
       el(
@@ -4102,7 +4039,7 @@ export function renderLovelyPngPage(container, op = {}) {
             })
           : null,
         el("span", { class: "lpng-spacer" }),
-        el("label", { class: "lpng-check-label" }, hiTransChk, lpL("高亮透明像素", "Highlight Transparent Pixels"))
+        switchField(hiTransChk, lpL("高亮透明像素", "Highlight transparent pixels"))
       )
     );
     host.append(colorSec);
@@ -4134,7 +4071,7 @@ export function renderLovelyPngPage(container, op = {}) {
         state.privacyOpts[key] = inp.checked;
         if (key === "stripPhys" || key === "stripIccp") renderMetadataPanel();
       });
-      return el("label", { class: "lpng-check-label" }, inp, lpL(zh, en));
+      return switchField(inp, lpL(zh, en));
     };
 
     const privSec = el(
@@ -4143,7 +4080,7 @@ export function renderLovelyPngPage(container, op = {}) {
       el(
         "div",
         { class: "lpng-sec-head" },
-        el("span", { class: "lpng-sec-title" }, msym("verified_user"), lpL("隐私风险审计与一键脱敏", "Privacy Risk Audit & Scrubber")),
+        el("span", { class: "lpng-sec-title" }, lpL("隐私信息", "Privacy")),
         el("span", {
           class: `lpng-badge ${riskCls}`,
           "data-lp-privacy-risk": priv.riskLevel,
@@ -4185,7 +4122,7 @@ export function renderLovelyPngPage(container, op = {}) {
           el(
             "div",
             { class: "lpng-alert-title" },
-            el("span", { class: `lpng-badge ${cls}`, text: item.category }),
+            el("span", { text: lpL(({ "AI Prompt": "生成提示词", Timestamp: "修改时间", "Physical DPI": "分辨率", "ICC Profile": "色彩配置", "Trailing Data": "尾部数据" })[item.category] || item.category, item.category) }),
             el("span", { class: "lpng-pixel-muted", text: fmtByteSize(item.byteSize) })
           ),
           el("div", { text: lpL(item.summaryZh, item.summaryEn) })
@@ -4202,13 +4139,8 @@ export function renderLovelyPngPage(container, op = {}) {
       el(
         "div",
         { class: "lpng-sec-head" },
-        el("span", { class: "lpng-sec-title" }, msym("smart_toy"), lpL("AI 生成元数据与提示词工坊", "AI Generation Prompts & Workflow")),
-        ai
-          ? el("span", { class: "lpng-badge primary", "data-lp-ai-source": ai.source, text: ai.sourceLabel })
-          : mkBtn(lpL("载入 AI 插画样本", "Load ai_artwork Sample"), "image", {
-              class: "lpng-btn sm tonal",
-              onclick: () => loadSample("ai_artwork"),
-            })
+        el("span", { class: "lpng-sec-title" }, lpL("生成信息与提示词", "Generation data and prompts")),
+        ai ? el("span", { class: "lpng-badge", "data-lp-ai-source": ai.source, text: ai.sourceLabel }) : null
       )
     );
 
@@ -4277,12 +4209,8 @@ export function renderLovelyPngPage(container, op = {}) {
           )
         );
       }
-    } else {
-      aiSec.append(
-        el("div", { class: "lpng-pixel-muted", text: lpL("未检测到 SD / ComfyUI / NovelAI / Midjourney 提示词元数据。", "No Stable Diffusion, ComfyUI, NovelAI, or Midjourney metadata detected.") })
-      );
+      host.append(aiSec);
     }
-    host.append(aiSec);
 
     // 3. Text Chunks (tEXt / zTXt / iTXt) CRUD
     const entries = LP.extractTextEntries(doc);
@@ -4500,7 +4428,7 @@ export function renderLovelyPngPage(container, op = {}) {
         el(
           "div",
           { class: "lpng-sec-head" },
-          el("span", { class: "lpng-sec-title" }, msym("bar_chart"), lpL("9 分类体积构成分析", "9-Category Size Breakdown")),
+          el("span", { class: "lpng-sec-title" }, lpL("文件大小分布", "Size breakdown")),
           el("span", { class: "lpng-badge", text: fmtByteSize(bd.totalBytes) })
         ),
         stackBar,
@@ -4508,8 +4436,8 @@ export function renderLovelyPngPage(container, op = {}) {
         el("div", {
           class: "lpng-pixel-muted",
           text: lpL(
-            `保守预估仅清理元数据/尾部/多 IDAT 开销即可节省 ≥ ${fmtByteSize(est.estimatedMinSavedBytes)}${est.isApng ? " · 检测到 APNG（自动保护动画帧）" : ""}${est.isInterlaced ? " · Adam7 交错图（仅重压缩 zlib）" : ""}`,
-            `Instant minimum savings (metadata/trailer/overhead): >= ${fmtByteSize(est.estimatedMinSavedBytes)}`
+            `预计可节省 ${fmtByteSize(est.estimatedMinSavedBytes)}${est.isApng ? " · APNG" : ""}${est.isInterlaced ? " · Adam7" : ""}`,
+            `Estimated savings: ${fmtByteSize(est.estimatedMinSavedBytes)}${est.isApng ? " · APNG" : ""}${est.isInterlaced ? " · Adam7" : ""}`
           ),
         })
       )
@@ -4521,27 +4449,28 @@ export function renderLovelyPngPage(container, op = {}) {
       inp.addEventListener("change", () => {
         state.optimizeOpts[key] = inp.checked;
       });
-      return el("label", { class: "lpng-check-label" }, inp, lpL(zh, en));
+      return switchField(inp, lpL(zh, en));
     };
 
     const lvlRange = el("input", {
       type: "range",
       class: "lpng-range",
+      "aria-label": lpL("压缩等级", "Compression level"),
       min: "1",
       max: "9",
       value: String(state.optimizeOpts.compressionLevel),
     });
-    const lvlBadge = el("span", { class: "lpng-badge", text: `Level ${state.optimizeOpts.compressionLevel}` });
+    const lvlBadge = el("span", { class: "lpng-badge", text: String(state.optimizeOpts.compressionLevel) });
     lvlRange.addEventListener("input", () => {
       state.optimizeOpts.compressionLevel = Number(lvlRange.value);
-      lvlBadge.textContent = `Level ${state.optimizeOpts.compressionLevel}`;
+      lvlBadge.textContent = String(state.optimizeOpts.compressionLevel);
     });
 
     host.append(
       el(
         "div",
         { class: "lpng-sec" },
-        el("div", { class: "lpng-sec-title" }, msym("compress"), lpL("无损压缩策略", "Lossless Compression Options")),
+        el("div", { class: "lpng-sec-title" }, lpL("压缩选项", "Compression options")),
         el(
           "div",
           { class: "lpng-grid-2" },
@@ -4562,7 +4491,7 @@ export function renderLovelyPngPage(container, op = {}) {
         el(
           "div",
           { class: "lpng-row" },
-          mkBtn(lpL("执行 100% 无损优化", "Run 100% Lossless Optimize"), "compress", {
+          mkBtn(lpL("开始优化", "Optimize"), "compress", {
             class: "lpng-btn primary",
             "data-lp-action": "run-optimize",
             onclick: () => {
@@ -4717,10 +4646,6 @@ export function renderLovelyPngPage(container, op = {}) {
     }
   });
 
-  sampleSelect.addEventListener("change", () => {
-    if (sampleSelect.value) loadSample(sampleSelect.value);
-  });
-
   function setWorkspaceMode(mode) {
     state.workspaceMode = mode === "easy" ? "easy" : "expert";
     const isExp = state.workspaceMode === "expert";
@@ -4730,12 +4655,6 @@ export function renderLovelyPngPage(container, op = {}) {
     expertModeBtn.classList.toggle("active", isExp);
     expertModeBtn.setAttribute("aria-pressed", String(isExp));
     if (!isExp) state.safetyMode = LP.EDIT_SAFETY_MODE.guided;
-    setStatus(
-      isExp
-        ? lpL("已切换至专家模式：完整展开安全模式、Hex 补丁、9 引擎与自定义 LSB", "Switched to Expert Mode: all low-level controls unlocked")
-        : lpL("已切换至简易模式：聚焦直观预览、预设积木、一键修复与隐私优化", "Switched to Easy Mode: streamlined visual studio"),
-      "info"
-    );
   }
   easyModeBtn.addEventListener("click", () => setWorkspaceMode("easy"));
   expertModeBtn.addEventListener("click", () => setWorkspaceMode("expert"));
@@ -4832,8 +4751,9 @@ export function renderLovelyPngPage(container, op = {}) {
   }
 
   function onKeyDown(e) {
-    if (state.disposed || !page.isConnected) return;
+    if (state.disposed || !page.isConnected || !state.doc) return;
     const t = e.target;
+    if (t?.closest?.("button, summary, [role=menu]")) return;
     const inEditable = Boolean(t && t.closest && t.closest("input, select, textarea, [contenteditable='true']"));
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {
       const k = e.key.toLowerCase();
@@ -4873,7 +4793,7 @@ export function renderLovelyPngPage(container, op = {}) {
       binaryKey: state.binaryKey,
       name: state.name,
       sampleId: state.sampleId,
-      bytes: state.doc ? state.doc.toBytes() : null,
+      bytes: state.doc && (!state.sampleId || state.undoStack.length) ? state.doc.toBytes() : null,
       activeTab: state.activeTab,
       workspaceMode: state.workspaceMode,
       safetyMode: state.safetyMode,
@@ -4881,6 +4801,12 @@ export function renderLovelyPngPage(container, op = {}) {
     restore: async (saved, current) => {
       if (!saved || !current() || pending || state.disposed) return;
       if (saved.bytes) {
+        // Old builds saved their starter image on every visit, even without edits.
+        if (saved.sampleId && presets.some(p => p.id === saved.sampleId)) {
+          const original = LP.generateSamplePng(saved.sampleId).toBytes();
+          const bytes = byteInput(saved.bytes);
+          if (bytes?.length === original.length && original.every((v, i) => bytes[i] === v)) return;
+        }
         loadRawBytes(saved.bytes, saved.name || "restored.png");
         if (saved.workspaceMode) setWorkspaceMode(saved.workspaceMode);
         if (saved.safetyMode) state.safetyMode = saved.safetyMode;
@@ -4888,11 +4814,21 @@ export function renderLovelyPngPage(container, op = {}) {
       }
     },
     clear() {
-      loadSample("studio_demo");
+      fileTicket++;
+      stopApngPlayback();
+      exitLiveAlign(true);
+      state.doc = state.originalDoc = state.originalRawBytes = state.rawSourceBytes = null;
+      state.name = "";
+      state.sampleId = null;
+      state.undoStack = [];
+      state.redoStack = [];
+      drop.hidden = false;
+      topbar.hidden = workbench.element.hidden = true;
+      setStatus("");
     },
   });
 
-  // ---- Initial Load: Pending Bytes or Default Sample ----
+  // ---- Initial Load: Pending Bytes or Empty Workspace ----
   const pending = takePendingLovelyPng();
   if (pending) {
     setTimeout(() => {
@@ -4902,14 +4838,14 @@ export function renderLovelyPngPage(container, op = {}) {
       }
       loadRawBytes(pending.bytes, pending.name);
     }, 0);
-  } else {
-    loadSample("studio_demo");
   }
 
   const api = {
     element: page,
     dispose() {
       state.disposed = true;
+      menu.destroy();
+      extras.remove();
       stopApngPlayback();
       exitLiveAlign(true);
       if (state.activeLightboxClose) state.activeLightboxClose();

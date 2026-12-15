@@ -3980,6 +3980,8 @@ const eduCardController = createEduCardController({
   getEduContentSettled: () => eduContentSettled,
 });
 function renderEduCard(opId, opts = {}) {
+  // Late English data must not inject a card into LovelyPic's workspace.
+  if (opId === "lovelyPng") return;
   const gen = _wsRenderGeneration;
   eduCardController.mountDeferred($ws, opId, {
     immediate: !!opts.immediate,
@@ -4250,7 +4252,7 @@ function renderOp(inputEditorModule = null) {
     el("div", { class: "op-title" },
       op.requiresBridge ? el("span", { class: "exe-badge" }, "EXE") : null,
       op.tags?.includes('scope:local-python') ? el('span', { class: 'exe-badge python-badge' }, t('ui.op.localPython')) : null, opName(op), versionBadge),
-    opDescEl(op), renderOperationTags(op, state.params),
+    ...(op.id === "lovelyPng" ? [] : [opDescEl(op), renderOperationTags(op, state.params)]),
   );
   const opPreNodes = [head];
   let restoreFamScroll = null;
@@ -4323,26 +4325,23 @@ function renderOp(inputEditorModule = null) {
       .catch((e) => toast("StegSolve 页面加载失败：" + ((e && e.message) || e)));
   }
 
-  // LovelyPNG 独立图像工作台 op：可视化 Chunk 积木、9 引擎修复、统一深度搜索、APNG 与调色板实验室。
+  // LovelyPic keeps its upstream references separate from the toolbox's manual.
   if (op.id === "lovelyPng") {
+    const title = head.querySelector(".op-title");
+    title.setAttribute("role", "heading");
+    title.setAttribute("aria-level", "1");
     $ws.append(...opPreNodes);
     const generation = _wsRenderGeneration;
     return loadLovelyPngPage()
       .then((m) => {
         if (state.view === "op" && state.opId === "lovelyPng" && generation === _wsRenderGeneration) {
           m.renderLovelyPngPage($ws, {
-            ...op,
-            renderEduCard: (slot, id) => {
-              eduCardController.mountDeferred(slot || $ws, id || op.id, {
-                immediate: true,
-                isCurrent: () => state.view === "op" && state.opId === "lovelyPng" && _wsRenderGeneration === generation,
-              });
-            },
+            title,
             onNavigate: (targetId) => { if (targetId) selectOp(targetId); },
           });
         }
       })
-      .catch((e) => toast("LovelyPNG 页面加载失败：" + ((e && e.message) || e)));
+      .catch((e) => toast("LovelyPic 页面加载失败：" + ((e && e.message) || e)));
   }
 
   // exe 型 op（requiresBridge）：无编解码语义，点即启动本机 exe / 跑 CLI。

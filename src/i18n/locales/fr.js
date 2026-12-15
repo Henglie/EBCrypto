@@ -1,5 +1,5 @@
 /*
- * i18n/locales/fr.js — fr strings (isomorphic with zh/en merged base, 5796 keys: 5684 main + 112 desc_supplement).
+ * i18n/locales/fr.js — fr strings (aligned with the merged zh/en dictionaries).
  *
  * Missing keys fall back to en, then zh, then raw key (see index.js t).
  */
@@ -5945,4 +5945,32 @@ export default {
   "op.lovelyPng.param.outputFormat.report": "Rapport textuel lisible",
   "op.lovelyPng.param.outputFormat.json": "Résumé JSON structuré",
   "op.lovelyPng.param.outputFormat.png": "Octets PNG réparés ou traités",
+  "op.jphsStego.name": "Stéganographie JPEG avec JPHS (jphide/jpseek) : insertion et extraction",
+  "op.jphsStego.desc": "Stéganographie JPEG bidirectionnelle en JS pur avec JPHS v0.3 (jphide / jpseek). Utilise 4 flux pseudo-aléatoires Blowfish-OFB et une table adaptative de 256 fréquences pour insérer ou extraire des données dans les coefficients DCT quantifiés des JPEG séquentiels de base ou étendus à 3 composantes. Vérifie le vecteur d’initialisation sur 40 bits et signale les en-têtes JPHS v0.5. Calcul local déterministe, sans transfert réseau.",
+  "op.jphsStego.param.passphrase": "Phrase secrète (clé Blowfish)",
+  "op.jphsStego.param.message": "Message à cacher (encodage)",
+  "op.jphsStego.param.payloadEnc": "Encodage du texte du message (encodage)",
+  "op.jphsStego.param.payloadEnc.utf8": "Texte UTF-8",
+  "op.jphsStego.param.payloadEnc.hex": "Octets en hexadécimal",
+  "op.jphsStego.param.payloadEnc.base64": "Base64",
+  "op.jphsStego.param.inputEnc": "Encodage textuel du support",
+  "op.jphsStego.param.inputEnc.auto": "Auto (hex / Base64)",
+  "op.jphsStego.param.inputEnc.hex": "Hex",
+  "op.jphsStego.param.inputEnc.base64": "Base64",
+  "op.jphsStego.param.outEnc": "Aperçu des données extraites (décodage)",
+  "op.jphsStego.param.outEnc.auto": "Hex + ASCII + UTF-8",
+  "op.jphsStego.param.outEnc.hex": "Hex uniquement",
+  "op.jphsStego.param.maxHex": "Taille maximale de l’aperçu hexadécimal en octets (décodage)",
+  "op.jphsStego.param.allowEmpty": "Autoriser l’insertion de données vides (encodage, 0 octet)",
+  "op.ourSecretTool.name": "OurSecret : analyse forensique et extraction",
+  "op.ourSecretTool.desc": "Recherche la signature du conteneur OurSecret en fin de fichier (9E 97 BA 2A), analyse l’en-tête de 40 octets et l’entropie des données, puis extrait sans perte le bloc final brut ou le retire pour restaurer le support d’origine. Le déchiffrement propriétaire par mot de passe nécessite le programme Windows d’origine (oursecretLaunch).",
+  "op.ourSecretTool.param.mode": "Mode",
+  "op.ourSecretTool.param.mode.inspect": "Examiner le conteneur et son en-tête de 40 octets",
+  "op.ourSecretTool.param.mode.extractTrailer": "Extraire le bloc final brut OurSecret",
+  "op.ourSecretTool.param.mode.stripCarrier": "Retirer le bloc final et restaurer le support d’origine",
+  "op.ourSecretTool.param.occurrence": "Occurrence de la signature (0 = la plus proche de la fin du fichier, 1..N = indice)",
+  "op.ourSecretTool.param.inputEnc": "Encodage de l’entrée (texte)",
+  "op.ourSecretTool.param.inputEnc.auto": "Auto (Hex / Base64 / DataURL)",
+  "op.ourSecretTool.param.inputEnc.hex": "Hex",
+  "op.ourSecretTool.param.inputEnc.base64": "Base64",
 };

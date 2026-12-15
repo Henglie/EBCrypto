@@ -56,6 +56,7 @@ export const special = {
     return p;
   },
   loadLovelyPng: () => import("../core/lovelyPng/index.js"),
+  loadLovelyImageEvidence: () => import("../core/lovelyPng/imageEvidence.js"),
   setPendingLovelyPng: (bytes, name) => {
     _pendingLovelyPng = bytes ? { bytes, name: String(name || "image.png") } : null;
   },

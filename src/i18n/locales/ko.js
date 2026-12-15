@@ -1,5 +1,5 @@
 /*
- * i18n/locales/ko.js — ko strings (isomorphic with zh/en merged base, 5796 keys: 5684 main + 112 desc_supplement).
+ * i18n/locales/ko.js — ko strings (aligned with the merged zh/en dictionaries).
  *
  * Missing keys fall back to en, then zh, then raw key (see index.js t).
  */
@@ -5945,4 +5945,32 @@ export default {
   "op.lovelyPng.param.outputFormat.report": "읽기 쉬운 텍스트 보고서",
   "op.lovelyPng.param.outputFormat.json": "구조화된 JSON 요약",
   "op.lovelyPng.param.outputFormat.png": "복구·처리된 PNG 바이트 출력",
+  "op.jphsStego.name": "JPHS(jphide/jpseek) JPEG 스테가노그래피 삽입 및 추출",
+  "op.jphsStego.desc": "순수 JS로 구현한 JPHS v0.3(jphide / jpseek) 양방향 JPEG 스테가노그래피입니다. Blowfish-OFB 의사 난수 스트림 4개와 항목 256개의 적응형 주파수 표를 사용해 3성분 기본 또는 확장 순차 JPEG의 양자화된 DCT 계수에 데이터를 삽입하거나 추출합니다. 40비트 IV 검증과 JPHS v0.5 헤더 감지 알림을 지원합니다. 모든 연산은 로컬에서 결정론적으로 수행되며 외부로 데이터를 전송하지 않습니다.",
+  "op.jphsStego.param.passphrase": "암호 문구(Blowfish 키)",
+  "op.jphsStego.param.message": "숨길 메시지(인코딩)",
+  "op.jphsStego.param.payloadEnc": "메시지 텍스트 인코딩(삽입 시)",
+  "op.jphsStego.param.payloadEnc.utf8": "UTF-8 텍스트",
+  "op.jphsStego.param.payloadEnc.hex": "16진수 바이트",
+  "op.jphsStego.param.payloadEnc.base64": "Base64",
+  "op.jphsStego.param.inputEnc": "원본 이미지 텍스트 인코딩",
+  "op.jphsStego.param.inputEnc.auto": "자동(16진수 / Base64)",
+  "op.jphsStego.param.inputEnc.hex": "16진수",
+  "op.jphsStego.param.inputEnc.base64": "Base64",
+  "op.jphsStego.param.outEnc": "추출 결과 미리 보기 모드(디코딩)",
+  "op.jphsStego.param.outEnc.auto": "Hex + ASCII + UTF-8",
+  "op.jphsStego.param.outEnc.hex": "16진수만",
+  "op.jphsStego.param.maxHex": "16진수 미리 보기 최대 바이트 수(디코딩)",
+  "op.jphsStego.param.allowEmpty": "빈 데이터 삽입 허용(인코딩, 0바이트)",
+  "op.ourSecretTool.name": "OurSecret 컨테이너 포렌식 분석 및 추출",
+  "op.ourSecretTool.desc": "파일 끝의 OurSecret 컨테이너 시그니처(9E 97 BA 2A)를 찾고 40바이트 헤더와 페이로드 엔트로피를 분석합니다. 끝에 추가된 데이터를 손실 없이 그대로 추출하거나 제거하여 원본 파일을 복원합니다. 독자 형식의 암호 기반 복호화에는 원본 Windows 프로그램(oursecretLaunch)이 필요합니다.",
+  "op.ourSecretTool.param.mode": "모드",
+  "op.ourSecretTool.param.mode.inspect": "컨테이너 및 40바이트 헤더 검사",
+  "op.ourSecretTool.param.mode.extractTrailer": "OurSecret 후행 데이터 원본 추출",
+  "op.ourSecretTool.param.mode.stripCarrier": "후행 데이터 제거 및 원본 파일 복원",
+  "op.ourSecretTool.param.occurrence": "대상 시그니처 출현 순서(0 = 파일 끝에 가장 가까운 항목, 1..N = 번호 지정)",
+  "op.ourSecretTool.param.inputEnc": "입력 인코딩(텍스트 입력 시)",
+  "op.ourSecretTool.param.inputEnc.auto": "자동(Hex / Base64 / DataURL)",
+  "op.ourSecretTool.param.inputEnc.hex": "16진수",
+  "op.ourSecretTool.param.inputEnc.base64": "Base64",
 };

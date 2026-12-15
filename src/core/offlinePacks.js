@@ -261,11 +261,11 @@ export const PACKS = [
 },
 {
   "id": "locales",
-  "bytes": 11164743,
+  "bytes": 12655149,
   "entries": [
     {
       "name": "/src/i18n/locales/ar.js",
-      "bytes": 545640
+      "bytes": 698211
     },
     {
       "name": "/src/i18n/locales/bo.js",
@@ -273,39 +273,39 @@ export const PACKS = [
     },
     {
       "name": "/src/i18n/locales/de.js",
-      "bytes": 438136
+      "bytes": 573897
     },
     {
       "name": "/src/i18n/locales/es.js",
-      "bytes": 437586
+      "bytes": 573867
     },
     {
       "name": "/src/i18n/locales/fa.js",
-      "bytes": 566074
+      "bytes": 719949
     },
     {
       "name": "/src/i18n/locales/fr.js",
-      "bytes": 584879
+      "bytes": 587571
     },
     {
       "name": "/src/i18n/locales/he.js",
-      "bytes": 510902
+      "bytes": 656517
     },
     {
       "name": "/src/i18n/locales/hi.js",
-      "bytes": 741308
+      "bytes": 941602
     },
     {
       "name": "/src/i18n/locales/id.js",
-      "bytes": 415473
+      "bytes": 544107
     },
     {
       "name": "/src/i18n/locales/ja.js",
-      "bytes": 593253
+      "bytes": 596252
     },
     {
       "name": "/src/i18n/locales/ko.js",
-      "bytes": 565602
+      "bytes": 568373
     },
     {
       "name": "/src/i18n/locales/mn-Mong.js",
@@ -313,15 +313,15 @@ export const PACKS = [
     },
     {
       "name": "/src/i18n/locales/pt.js",
-      "bytes": 440810
+      "bytes": 576168
     },
     {
       "name": "/src/i18n/locales/ru.js",
-      "bytes": 791750
+      "bytes": 795612
     },
     {
       "name": "/src/i18n/locales/tr.js",
-      "bytes": 435687
+      "bytes": 568368
     },
     {
       "name": "/src/i18n/locales/ug.js",
@@ -329,7 +329,7 @@ export const PACKS = [
     },
     {
       "name": "/src/i18n/locales/ur.js",
-      "bytes": 546427
+      "bytes": 703439
     },
     {
       "name": "/src/i18n/locales/za-Latn.js",
@@ -339,7 +339,7 @@ export const PACKS = [
 },
 {
   "id": "edu-en",
-  "bytes": 3931531,
+  "bytes": 3930712,
   "entries": [
     {
       "name": "/src/core/edu-en/edu-ana-crypto-new.en.js",
@@ -639,7 +639,7 @@ export const PACKS = [
     },
     {
       "name": "/src/core/edu-en/edu-lovely-png.en.js",
-      "bytes": 18561
+      "bytes": 17742
     },
     {
       "name": "/src/core/edu-en/edu-matrix-keyconv-sm9ext.en.js",

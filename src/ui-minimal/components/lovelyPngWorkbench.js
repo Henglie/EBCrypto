@@ -3,7 +3,7 @@
  * Inspired by LovelyPNG (MIT License, Tokeii0).
  *
  * STRICT ARCHITECTURAL CONTRACT:
- * - Pure native browser controls; imports EXCLUSIVELY ../lib/ctx.js and ./eduCard.js.
+ * - Native browser controls for the PNG editor.
  * - Loads pure-JS LovelyPNG kernel exclusively via engine.views.special.loadLovelyPng().
  * - Strictly isolated native minimal shell: zero external fonts, zero rich-UI imports, safe DOM APIs only.
  */
@@ -17,7 +17,6 @@ import {
   openModal,
   navigate,
 } from "../lib/ctx.js";
-import { renderEduCard } from "./eduCard.js";
 
 const HOST_CLEANUPS = new WeakMap();
 const MAX_UNDO_HISTORY = 50;
@@ -77,46 +76,13 @@ function drawRgbaToCanvas(cvs, rgbaBuf, zoomMode = "fit") {
   }
 }
 
-async function fileBlobToPngBytes(blob, LP) {
-  const raw = new Uint8Array(await blob.arrayBuffer());
-  if (raw.length >= 8 && LP.isValidPngSignature(raw)) return raw;
-  // If user uploaded a damaged PNG (e.g. .png file or PNG-like chunk tags), keep raw bytes verbatim
-  if (blob.type === "image/png" || /\.png$/i.test(blob.name || "")) return raw;
-  // Otherwise convert non-PNG raster images (JPEG/WebP/BMP/GIF) to PNG via native canvas
-  const url = URL.createObjectURL(blob);
-  try {
-    const img = await new Promise((resolve, reject) => {
-      const im = new Image();
-      im.onload = () => resolve(im);
-      im.onerror = () => reject(new Error(L("无法解码所选图像文件", "Failed to decode selected image")));
-      im.src = url;
-    });
-    const tmp = document.createElement("canvas");
-    tmp.width = img.naturalWidth || 1;
-    tmp.height = img.naturalHeight || 1;
-    const c = tmp.getContext("2d");
-    c.drawImage(img, 0, 0);
-    const idata = c.getImageData(0, 0, tmp.width, tmp.height);
-    const convertedDoc = LP.buildPngDocumentFromRgba({
-      width: tmp.width,
-      height: tmp.height,
-      data: new Uint8ClampedArray(idata.data.buffer),
-    });
-    return convertedDoc.toBytes();
-  } catch {
-    return raw;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-
 function makeTable(headers, rows) {
   const thead = el("thead", null, el("tr", null, ...headers.map((h) => el("th", null, h))));
   const tbody = el("tbody", null, ...rows.map((r) => el("tr", null, ...r.map((cell) => el("td", null, cell)))));
   return el("div", { class: "min-table-wrap" }, el("table", null, thead, tbody));
 }
 
-export async function renderLovelyPngWorkbench(host, op = null) {
+export async function renderLovelyPngWorkbench(host) {
   if (!host) return;
   const prevCleanup = HOST_CLEANUPS.get(host);
   if (typeof prevCleanup === "function") {
@@ -125,15 +91,15 @@ export async function renderLovelyPngWorkbench(host, op = null) {
   }
 
   host.replaceChildren(
-    el("h1", null, L("LovelyPNG · PNG 积木工坊与取证修复工作台", "LovelyPNG · PNG Chunk Studio, Repair & Forensics")),
-    el("p", null, L("正在载入纯 JS 图像内核...", "Loading pure-JS PNG kernel...")),
+    el("h1", null, "LovelyPic"),
+    el("p", null, L("正在载入…", "Loading…")),
   );
 
-  const LP = await engine.views.special.loadLovelyPng();
+  const [LP, evidenceApi] = await Promise.all([engine.views.special.loadLovelyPng(), engine.views.special.loadLovelyImageEvidence()]);
   if (!host.isConnected) return;
 
   // ==================== Workbench Reactive State ====================
-  let fileName = "studio_demo.png";
+  let fileName = "";
   let originalBytes = null;
   let originalDoc = null;
   let originalDecoded = null;
@@ -141,6 +107,7 @@ export async function renderLovelyPngWorkbench(host, op = null) {
   let decoded = null;
   let forensicDecoded = null;
   let decodeError = null;
+  let fileTicket = 0;
 
   let undoStack = [];
   let redoStack = [];
@@ -377,6 +344,8 @@ export async function renderLovelyPngWorkbench(host, op = null) {
   };
 
   const loadDocument = (newDoc, rawBytes, name) => {
+    fileTicket++;
+    editor.hidden = false;
     fileName = name || "image.png";
     originalBytes = rawBytes ? new Uint8Array(rawBytes) : newDoc.toBytes();
     originalDoc = newDoc.clone();
@@ -410,6 +379,11 @@ export async function renderLovelyPngWorkbench(host, op = null) {
 
   const loadRawBytes = (bytes, name) => {
     const raw = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    const format = evidenceApi.imageEvidenceFormat(raw);
+    if (format !== "png" && (format || !/\.a?png$/i.test(name))) {
+      statusOut.textContent = L("仅支持 PNG / APNG", "PNG / APNG only");
+      return;
+    }
     try {
       const parsed = LP.parsePngDocument(raw);
       loadDocument(parsed, raw, name);
@@ -428,35 +402,36 @@ export async function renderLovelyPngWorkbench(host, op = null) {
     loadDocument(sampleDoc, sampleDoc.toBytes(), `${sampleId}.png`);
   };
 
+  async function loadFile(file) {
+    if (!file) return;
+    const ticket = ++fileTicket;
+    try {
+      const format = evidenceApi.imageEvidenceFormat(new Uint8Array(await file.slice(0, 12).arrayBuffer()));
+      if (format !== "png" && (format || !/\.a?png$/i.test(file.name))) throw new Error(L("仅支持 PNG / APNG", "PNG / APNG only"));
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (ticket === fileTicket && guardAlive()) loadRawBytes(bytes, file.name || "pasted.png");
+    } catch (err) {
+      if (ticket === fileTicket && guardAlive()) statusOut.textContent = L("载入失败：", "Load failed: ") + (err?.message || err);
+    }
+  }
+
   // ==================== Static Shell Containers ====================
   const fileInp = el("input", {
     type: "file",
-    accept: ".png,image/png,image/*",
+    accept: ".png,.apng,image/png,image/apng",
     "data-lp": "file-input",
     style: { maxWidth: "16rem" },
   });
   fileInp.addEventListener("change", async () => {
     const f = fileInp.files?.[0];
-    if (!f) return;
-    try {
-      const bytes = await fileBlobToPngBytes(f, LP);
-      loadRawBytes(bytes, f.name);
-    } catch (err) {
-      statusOut.textContent = L("载入失败：", "Load failed: ") + (err?.message || err);
-    } finally {
-      fileInp.value = "";
-    }
+    fileInp.value = "";
+    await loadFile(f);
   });
 
   const samplePresets = LP.listSamplePresets();
-  const sampleSel = el("select", { "data-lp": "sample-select", "aria-label": L("内置演练样本", "Built-in Samples") },
-    ...samplePresets.map((p) =>
-      el("option", { value: p.id }, `${L(p.titleZh, p.titleEn)} [${L(p.badgeZh, p.badgeEn)}]`),
-    ),
-  );
-  sampleSel.addEventListener("change", () => {
-    if (sampleSel.value) loadSample(sampleSel.value);
-  });
+  const samples = el("details", { "data-lp-samples": "" }, el("summary", null, L("示例图片", "Sample images")),
+    ...samplePresets.map(p => el("button", { type: "button", "data-lp-sample": p.id,
+      onclick: () => { samples.open = false; loadSample(p.id); } }, L(p.titleZh, p.titleEn))));
 
   const modeBtn = el("button", {
     type: "button",
@@ -502,34 +477,18 @@ export async function renderLovelyPngWorkbench(host, op = null) {
   }, L("发送至 StegSolve", "Send to StegSolve"));
 
   const statusOut = el("output", { "data-lp": "status" });
-  const modeHintBar = el("div", { "data-lp": "mode-hint" });
-
+  const editActions = el("div", { class: "min-row" }, modeBtn, undoBtn, redoBtn, restoreBtn, exportBtn, sendStegBtn);
   const topCard = el("section", { class: "min-card" },
     el("div", { class: "min-row" },
-      el("label", null, L("载入图片 (支持拖放/粘贴)：", "Load Image (drop/paste): "), fileInp),
-      el("label", null, L("演练样本：", "Sample: "), sampleSel),
-      el("button", {
-        type: "button",
-        "data-lp": "sample-load",
-        onclick: () => loadSample(sampleSel.value || "studio_demo"),
-      }, L("加载样本", "Load Sample")),
-    ),
-    el("div", { class: "min-row" },
-      modeBtn,
-      undoBtn,
-      redoBtn,
-      restoreBtn,
-      exportBtn,
-      sendStegBtn,
+      el("label", null, "PNG / APNG ", fileInp), samples,
     ),
     el("p", { style: { margin: "0.25rem 0 0" } }, statusOut),
-    modeHintBar,
   );
 
   const syncHeaderBar = () => {
     modeBtn.textContent = isExpertMode
-      ? L("当前：专家模式（切至简易）", "Mode: Expert (Switch to Simple)")
-      : L("当前：简易模式（切至专家）", "Mode: Simple (Switch to Expert)");
+      ? L("切至简易", "Use simple mode")
+      : L("切至专家", "Use expert mode");
     undoBtn.textContent = L(`撤销 (${undoStack.length})`, `Undo (${undoStack.length})`);
     undoBtn.disabled = undoStack.length === 0;
     redoBtn.textContent = L(`重做 (${redoStack.length})`, `Redo (${redoStack.length})`);
@@ -540,7 +499,6 @@ export async function renderLovelyPngWorkbench(host, op = null) {
 
     if (!doc) {
       statusOut.textContent = L("尚未载入 PNG 文件。", "No PNG loaded.");
-      modeHintBar.replaceChildren();
       return;
     }
     const ihdr = doc.parseIhdr();
@@ -552,16 +510,6 @@ export async function renderLovelyPngWorkbench(host, op = null) {
     const trailText = doc.trailingData?.length ? L(` · 尾随 +${formatBytes(doc.trailingData.length)}`, ` · Trailing +${formatBytes(doc.trailingData.length)}`) : "";
     statusOut.textContent = `${fileName} · ${dimText} · ${formatBytes(doc.totalByteSize())} · ${doc.chunks.length} Chunks · ${L(`错误 ${errCnt} / 警告 ${warnCnt}`, `Errors ${errCnt} / Warnings ${warnCnt}`)}${trailText}`;
 
-    if (!isExpertMode) {
-      modeHintBar.replaceChildren(
-        el("small", null, L(
-          "简易模式：显示通俗中文说明并折叠底层十六进制补丁与单引擎参数（随时可切换专家模式展开全部技术列）。",
-          "Simple Mode: shows plain-language explanations and collapses low-level hex/engine controls (switch to Expert anytime).",
-        )),
-      );
-    } else {
-      modeHintBar.replaceChildren();
-    }
   };
 
   // ==================== Section 2: Native Interactive Canvas Area ====================
@@ -796,9 +744,7 @@ export async function renderLovelyPngWorkbench(host, op = null) {
   const canvasErrorBanner = el("div", { "data-lp": "canvas-error" });
   const overlayLegendBox = el("div", { "data-lp": "overlay-legend" });
   const orderNotesBox = el("div", { "data-lp": "order-notes" });
-  const pixelInspectorOut = el("output", { "data-lp": "pixel-inspector" },
-    L("悬停画布像素可实时查看坐标、RGBA、Hex、调色板索引与扫描行滤波类型。", "Hover over canvas pixels to inspect (x, y), RGBA, Hex, palette index & scanline filter."),
-  );
+  const pixelInspectorOut = el("output", { "data-lp": "pixel-inspector" }, "RGBA");
   const chunkBarHost = el("div", {
     "data-lp": "chunk-bar",
     style: { display: "flex", flexWrap: "wrap", gap: "0.2rem", alignItems: "stretch", margin: "0.35rem 0" },
@@ -963,7 +909,7 @@ export async function renderLovelyPngWorkbench(host, op = null) {
           el("button", {
             type: "button",
             onclick: () => { activeTab = "repair"; syncTabs(); },
-          }, L("前往「9 引擎修复室」一键修复", "Open 9-Engine Repair Room")),
+          }, L("查看修复选项", "Repair options")),
         ),
       );
       return;
@@ -1053,6 +999,8 @@ export async function renderLovelyPngWorkbench(host, op = null) {
   };
 
   const canvasCard = el("section", { class: "min-card" },
+    canvasErrorBanner,
+    canvasGrid,
     el("div", { class: "min-row" },
       el("label", null, L("缩放：", "Zoom: "), zoomSel),
       el("label", null, L("对比：", "Compare: "), compareSel),
@@ -1063,29 +1011,27 @@ export async function renderLovelyPngWorkbench(host, op = null) {
       bpChannelSel,
       bpBitSel,
       spotlightSel,
-      el("label", null, alignChk, " ", L("Engine C 实时对齐", "Engine C Live Align")),
+      el("label", null, alignChk, " ", L("拖拽对齐宽高", "Edge Align")),
     ),
     alignPanel,
-    canvasErrorBanner,
     overlayLegendBox,
-    canvasGrid,
     el("p", { style: { margin: "0.3rem 0" } }, pixelInspectorOut),
     orderNotesBox,
     el("div", null,
-      el("small", null, L("结构定位条（按字节占比展示各 Chunk，点击选中）：", "Chunk Structure Locator (proportional by byte size, click to select):")),
+      el("small", null, L("PNG 结构定位条", "PNG Structure Map")),
       chunkBarHost,
     ),
   );
 
   // ==================== Section 3: 7 Native Tabs ====================
   const tabDefs = [
-    { id: "chunks", label: L("1. Chunk 积木工坊", "1. Chunk Studio") },
-    { id: "repair", label: L("2. 9 引擎修复室", "2. 9-Engine Repair") },
-    { id: "forensics", label: L("3. 深度隐写搜查", "3. Deep Forensics") },
-    { id: "apng", label: L("4. APNG 帧工坊", "4. APNG Studio") },
-    { id: "color", label: L("5. 调色板与色彩实验室", "5. Palette & Color Lab") },
-    { id: "metadata", label: L("6. 元数据 / AI / 脱敏", "6. Metadata / AI / Privacy") },
-    { id: "optimize", label: L("7. 无损体积优化", "7. Lossless Optimize") },
+    { id: "chunks", label: L("数据块", "Chunks") },
+    { id: "repair", label: L("修复", "Repair") },
+    { id: "forensics", label: L("深度搜索", "Deep Search") },
+    { id: "apng", label: "APNG" },
+    { id: "color", label: L("色彩", "Color") },
+    { id: "metadata", label: L("元数据与隐私", "Metadata") },
+    { id: "optimize", label: L("无损优化", "Optimize") },
   ];
 
   const tabBar = el("div", { class: "min-tabs", role: "tablist" });
@@ -1111,11 +1057,6 @@ export async function renderLovelyPngWorkbench(host, op = null) {
     const presetSel = el("select", { "data-lp": "preset-select" },
       ...presets.map((p) => el("option", { value: p.kind }, `${L(p.titleZh, p.titleEn)} [${p.chunkType}]`)),
     );
-    const presetDesc = el("small", null, L(presets[0].subtitleZh, presets[0].subtitleEn));
-    presetSel.addEventListener("change", () => {
-      const found = presets.find((p) => p.kind === presetSel.value);
-      if (found) presetDesc.textContent = L(found.subtitleZh, found.subtitleEn);
-    });
 
     const splitSizeInp = el("input", { type: "number", min: "16", max: "1048576", value: "4096", "data-lp": "split-size", style: { width: "5.5rem" } });
     const importChunkInp = el("input", { type: "file", style: { display: "none" } });
@@ -1216,7 +1157,7 @@ export async function renderLovelyPngWorkbench(host, op = null) {
     const valDetails = el("details", { open: issues.some((i) => i.severity === LP.VALIDATION_SEVERITY.error) },
       el("summary", null, L(`PNG/APNG 规范校验（共 ${issues.length} 条）`, `PNG/APNG Spec Validation (${issues.length} issue(s))`)),
       issues.length === 0
-        ? el("p", null, L("✓ 完全符合 PNG / APNG 规范。", "✓ 100% compliant with PNG / APNG specifications."))
+        ? el("p", null, L("未发现异常", "No issues found"))
         : makeTable(
           [L("级别", "Severity"), L("代码", "Code"), L("说明", "Details")],
           issues.map((i) => [
@@ -1530,7 +1471,6 @@ export async function renderLovelyPngWorkbench(host, op = null) {
 
     panel.append(
       toolbar,
-      el("div", null, presetDesc),
       chunkFeedbackMsg ? el("p", null, el("strong", null, feedbackOut)) : feedbackOut,
       valDetails,
       makeTable(headers, tableRows),
@@ -1604,13 +1544,13 @@ export async function renderLovelyPngWorkbench(host, op = null) {
 
     panel.append(
       el("div", { class: "min-row" },
-        el("button", { type: "button", "data-lp": "repair-diagnose", onclick: runDiagnose }, L("一键体检", "Diagnose PNG")),
-        el("button", { type: "button", "data-lp": "repair-auto", onclick: runAutoRepair }, L("一键自动修复 (A–I 9 引擎)", "One-Click Auto Repair (9 Engines)")),
+        el("button", { type: "button", "data-lp": "repair-diagnose", onclick: runDiagnose }, L("检查结构", "Check structure")),
+        el("button", { type: "button", "data-lp": "repair-auto", onclick: runAutoRepair }, L("一键自动修复", "Auto Repair")),
         el("label", null, preserveChk, " ", L("保护 CRC 侧信道隐写", "Protect CRC Side-Channel Stego")),
         el("label", null, altCtChk, " ", L("跨色型分解", "Cross Color-Types")),
         salvageSel,
       ),
-      el("p", null, el("output", { "data-lp": "repair-status" }, repairStatusMsg || L("点击「一键体检」或「一键自动修复」检测并修复损坏 PNG。", "Click Diagnose or Auto Repair to analyze and fix damaged PNGs."))),
+      el("output", { "data-lp": "repair-status" }, repairStatusMsg),
     );
 
     // Individual 9-engine buttons
@@ -1929,7 +1869,7 @@ export async function renderLovelyPngWorkbench(host, op = null) {
 
     panel.append(
       el("div", { class: "min-row" },
-        el("button", { type: "button", "data-lp": "deep-search-run", onclick: runDeepSearch }, L("一键全量 6 类深度搜查", "Run 6-Axis Deep Search")),
+        el("button", { type: "button", "data-lp": "deep-search-run", onclick: runDeepSearch }, L("执行深度搜索", "Run Deep Search")),
         el("label", null, L("分类筛选：", "Filter: "), catFilterSel),
         el("label", null, L("聚光灯模式：", "Spotlight: "), tabSpotSel),
         el("button", {
@@ -2229,11 +2169,7 @@ export async function renderLovelyPngWorkbench(host, op = null) {
     if (!apngInfo || !apngInfo.frames.length) {
       stopApngPlayback();
       panel.append(
-        el("p", null, L("当前图像不是 APNG 动图（缺少有效的 acTL / fcTL 动画块）。", "Current PNG is not an APNG animation (missing valid acTL / fcTL chunks).")),
-        el("button", {
-          type: "button",
-          onclick: () => { sampleSel.value = "bouncing_apng"; loadSample("bouncing_apng"); },
-        }, L("载入内置「弹跳光球 APNG」演练样本", "Load Built-in Bouncing Orb APNG Sample")),
+        el("p", null, L("未检测到 APNG 动画帧", "No APNG frames found")),
       );
       return;
     }
@@ -2572,10 +2508,6 @@ export async function renderLovelyPngWorkbench(host, op = null) {
     if (palette.length === 0) {
       palFs.append(
         el("p", null, L("当前图片不包含 PLTE 索引调色板块。", "Current PNG has no PLTE indexed palette chunk.")),
-        el("button", {
-          type: "button",
-          onclick: () => { sampleSel.value = "pixel_palette"; loadSample("pixel_palette"); },
-        }, L("载入内置「16 色像素水晶猫」样本", "Load 16-Color Pixel Crystal Cat Sample")),
       );
     } else {
       const maxIdx = Math.max(0, palette.length - 1);
@@ -3083,7 +3015,7 @@ export async function renderLovelyPngWorkbench(host, op = null) {
         ))),
       ),
       el("fieldset", null,
-        el("legend", null, L("无损压缩选项（100% 像素一致）", "100% Lossless Optimization Options")),
+        el("legend", null, L("压缩选项", "Compression options")),
         el("div", { class: "min-row" },
           mkOptChk("stripMetadata", "移除元数据", "Strip Metadata"),
           mkOptChk("stripTrailing", "移除尾部数据", "Strip Trailing"),
@@ -3193,12 +3125,7 @@ export async function renderLovelyPngWorkbench(host, op = null) {
     const f = e.dataTransfer?.files?.[0];
     if (!f) return;
     e.preventDefault();
-    try {
-      const bytes = await fileBlobToPngBytes(f, LP);
-      loadRawBytes(bytes, f.name);
-    } catch (err) {
-      statusOut.textContent = L("拖放载入失败：", "Drop failed: ") + (err?.message || err);
-    }
+    await loadFile(f);
   });
 
   const onPaste = async (e) => {
@@ -3212,12 +3139,7 @@ export async function renderLovelyPngWorkbench(host, op = null) {
         const blob = item.getAsFile();
         if (!blob) continue;
         e.preventDefault();
-        try {
-          const bytes = await fileBlobToPngBytes(blob, LP);
-          loadRawBytes(bytes, blob.name || "pasted.png");
-        } catch (err) {
-          statusOut.textContent = L("粘贴图像失败：", "Paste failed: ") + (err?.message || err);
-        }
+        await loadFile(blob);
         return;
       }
     }
@@ -3226,7 +3148,7 @@ export async function renderLovelyPngWorkbench(host, op = null) {
   cleanups.push(() => document.removeEventListener("paste", onPaste));
 
   const onKeyDown = (e) => {
-    if (!guardAlive()) return;
+    if (!guardAlive() || !doc) return;
     const tag = document.activeElement?.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {
@@ -3241,40 +3163,21 @@ export async function renderLovelyPngWorkbench(host, op = null) {
   document.addEventListener("keydown", onKeyDown);
   cleanups.push(() => document.removeEventListener("keydown", onKeyDown));
 
-  // ==================== Assemble Root & Mount EDU Card ====================
-  const eduHost = el("div", { "data-lp": "edu-host" });
+  // ==================== Assemble Root ====================
+  const editor = el("div", { hidden: true }, editActions, canvasCard, tabBar, ...tabDefs.map(t => tabPanels.get(t.id)));
   root.append(
     el("header", { class: "min-op-header" },
-      el("div", { class: "min-op-title-row" },
-        el("h1", null, L("LovelyPNG · PNG 积木工坊与取证修复工作台", "LovelyPNG · PNG Chunk Studio, Repair & Forensics")),
-        el("code", null, "lovelyPng"),
-      ),
-      el("small", null, L("纯原生浏览器控件 · 本地离线零外发 · 启发自 LovelyPNG (MIT)", "Pure Native Controls · Offline Local-Only · Inspired by LovelyPNG (MIT)")),
+      el("h1", null, "LovelyPic"), el("button", { type: "button", "data-lovely-full": "", title: "Tokeii0/LovelyPic",
+        onclick: () => window.open(evidenceApi.LOVELY_PIC_URL, "_blank", "noopener,noreferrer") }, "GitHub"),
     ),
-    topCard,
-    canvasCard,
-    tabBar,
-    ...tabDefs.map((t) => tabPanels.get(t.id)),
-    eduHost,
+    topCard, editor,
   );
 
   host.replaceChildren(root);
 
-  if (op && op.id && typeof renderEduCard === "function") {
-    renderEduCard(eduHost, op.id, (example) => {
-      const candidate = example?.sample || example?.input;
-      if (typeof candidate === "string" && samplePresets.some((p) => p.id === candidate)) {
-        sampleSel.value = candidate;
-        loadSample(candidate);
-      }
-    }).catch(() => { /* optional */ });
-  }
-
-  // Consume any pending PNG sent from Universal Inspector or load starter sample
+  // Consume any pending PNG sent from Universal Inspector.
   const pending = engine.views.special.takePendingLovelyPng?.();
   if (pending && pending.bytes) {
     loadRawBytes(pending.bytes, pending.name || "pending.png");
-  } else {
-    loadSample("studio_demo");
   }
 }
