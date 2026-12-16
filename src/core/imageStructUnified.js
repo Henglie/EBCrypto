@@ -31,7 +31,7 @@ import { register } from "./registry.js";
 import { pngChunkCrcReport } from "./pngChunks.js";
 import { extractExif, extractXmp } from "./imgMeta.js";
 import {
-  isPng, readPngSize, isPngTampered, recoverPngSize, readJpegSize, readGifSize,
+  isPng, readPngSize, isPngTampered, recoverPngSize, probePngIdat, readJpegSize, readGifSize,
 } from "./imagefix.js";
 
 // ============================================================
@@ -217,23 +217,64 @@ function analyzePng(bytes) {
     }
     return "--------";
   })();
+
+  // 第二判据：IDAT 像素流长度（CRC 被重算时唯一可靠的物理约束）
+  const probe = probePngIdat(bytes);
+  const idatMismatch = probe ? !probe.consistent : false;
+  const suspicious = tampered || idatMismatch; // 任一判据报警即视为可疑
+
   const tamperLines = [
     `IHDR CRC32: 存=${stored} / 算=${calc}`,
-    tampered
-      ? "⚠ CRC 不符 —— 宽高可能被篡改（CTF 经典藏图手法）"
-      : "校验通过 —— 宽高未被篡改",
+    tampered ? "⚠ CRC 不符 —— 宽高可能被篡改（CTF 经典藏图手法）" : "CRC 校验通过",
   ];
+  if (probe) {
+    tamperLines.push(`IDAT 像素流: ${probe.rawLen} 字节，声明尺寸需要 ${probe.expectedLen} 字节（bpp=${probe.bpp}）`);
+    tamperLines.push(idatMismatch
+      ? "⚠ 像素流长度与声明尺寸不符 —— 宽高已被篡改（CRC 可能被同步重算）"
+      : "像素流长度与声明尺寸一致");
+  } else {
+    tamperLines.push("IDAT 不可用（缺失 / 解压失败 / 隔行图），仅依据 CRC 判断");
+  }
+
   let tamperLevel = "info";
-  if (tampered) {
+  if (suspicious) {
     tamperLevel = "alert";
-    tamperLines.push("开始爆破恢复真实宽高（先只爆高度，再爆宽度，最后双爆兜底）...");
-    const r = recoverPngSize(bytes);
-    if (r) {
-      tamperLines.push(`恢复成功 [模式: ${r.mode}]：真实宽高 = ${r.width} × ${r.height}`);
-      tamperLines.push(`建议: 用「PNG 宽高爆破恢复」op 获取修复后 base64`);
-    } else {
-      tamperLines.push("爆破失败：在 1..8192 范围内未找到匹配 CRC 的宽高组合");
+    let recovered = null;
+    // 路径 1：CRC 不符 → CRC 爆破优先（判据可靠）
+    if (tampered) {
+      tamperLines.push("开始爆破恢复真实宽高（先只爆高度，再爆宽度，最后双爆兜底）...");
+      const r = recoverPngSize(bytes);
+      if (r) {
+        recovered = { width: r.width, height: r.height, mode: r.mode };
+        tamperLines.push(`恢复成功 [模式: ${r.mode}]：真实宽高 = ${r.width} × ${r.height}`);
+      } else {
+        tamperLines.push("CRC 爆破未命中，继续尝试 IDAT 像素流精确分解...");
+      }
     }
+    // 路径 2：IDAT 精确因式分解（CRC 自洽时的唯一出路）
+    if (!recovered && probe && probe.cands.length) {
+      const curSize = readPngSize(bytes);
+      const cands = probe.cands.slice().sort((a, b) => {
+        const sa = (a.width !== curSize.width ? 2 : 0) + (a.height !== curSize.height ? 1 : 0);
+        const sb = (b.width !== curSize.width ? 2 : 0) + (b.height !== curSize.height ? 1 : 0);
+        if (sb !== sa) return sb - sa;
+        return (b.validRows / b.totalRows) - (a.validRows / a.totalRows);
+      });
+      const best = cands[0];
+      const mode = (best.width !== curSize.width && best.height !== curSize.height) ? "idat-both"
+        : (best.width !== curSize.width) ? "idat-width-only" : "idat-height-only";
+      recovered = { width: best.width, height: best.height, mode };
+      tamperLines.push(`IDAT 精确分解命中 ${cands.length} 组候选`);
+      tamperLines.push(`恢复成功 [模式: ${mode}]：真实宽高 = ${best.width} × ${best.height}`
+        + `（滤波器有效行 ${best.validRows}/${best.totalRows}）`);
+    }
+    if (recovered) {
+      tamperLines.push(`建议: 用「PNG 宽高爆破恢复」op 获取修复后文件（会同步重算 IHDR CRC）`);
+    } else {
+      tamperLines.push("爆破失败：CRC 与 IDAT 两条路径均未找到候选宽高");
+    }
+  } else {
+    tamperLines.push("两项判据均通过 —— 宽高未被篡改");
   }
   sections.push({
     id: "png-tamper", title: "宽高异常检测 / 爆破恢复",
