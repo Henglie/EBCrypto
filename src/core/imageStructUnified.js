@@ -228,7 +228,7 @@ function analyzePng(bytes) {
     tampered ? "⚠ CRC 不符 —— 宽高可能被篡改（CTF 经典藏图手法）" : "CRC 校验通过",
   ];
   if (probe) {
-    tamperLines.push(`IDAT 像素流: ${probe.rawLen} 字节，声明尺寸需要 ${probe.expectedLen} 字节（bpp=${probe.bpp}）`);
+    tamperLines.push(`IDAT 像素流: ${probe.rawLen} 字节，声明尺寸需要 ${probe.expectedLen} 字节（每像素 ${probe.bitsPerPixel} bit）`);
     tamperLines.push(idatMismatch
       ? "⚠ 像素流长度与声明尺寸不符 —— 宽高已被篡改（CRC 可能被同步重算）"
       : "像素流长度与声明尺寸一致");
