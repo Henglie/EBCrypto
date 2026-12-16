@@ -31,7 +31,7 @@ import { register } from "./registry.js";
 import { pngChunkCrcReport } from "./pngChunks.js";
 import { extractExif, extractXmp } from "./imgMeta.js";
 import {
-  isPng, readPngSize, isPngTampered, recoverPngSize, probePngIdat, readJpegSize, readGifSize,
+  isPng, readPngSize, isPngTampered, recoverPngSize, probePngIdat, sortPngIdatCandidates, readJpegSize, readGifSize,
 } from "./imagefix.js";
 
 // ============================================================
@@ -254,12 +254,7 @@ function analyzePng(bytes) {
     // 路径 2：IDAT 精确因式分解（CRC 自洽时的唯一出路）
     if (!recovered && probe && probe.cands.length) {
       const curSize = readPngSize(bytes);
-      const cands = probe.cands.slice().sort((a, b) => {
-        const sa = (a.width !== curSize.width ? 2 : 0) + (a.height !== curSize.height ? 1 : 0);
-        const sb = (b.width !== curSize.width ? 2 : 0) + (b.height !== curSize.height ? 1 : 0);
-        if (sb !== sa) return sb - sa;
-        return (b.validRows / b.totalRows) - (a.validRows / a.totalRows);
-      });
+      const cands = sortPngIdatCandidates(probe.cands, curSize.width, curSize.height);
       const best = cands[0];
       const mode = (best.width !== curSize.width && best.height !== curSize.height) ? "idat-both"
         : (best.width !== curSize.width) ? "idat-width-only" : "idat-height-only";

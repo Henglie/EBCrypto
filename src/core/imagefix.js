@@ -214,21 +214,27 @@ function probePngIdat(buf, MAX = 8192) {
     if (n % stride !== 0) continue;
     const rowBytes = stride - 1;
     if (rowBytes <= 0) continue;
-    // 由 rowBytes 反推宽度：rowBytes = ceil(w × bitsPerPixel / 8)
-    // 低位深下同一 rowBytes 可能对应多个宽度，取最小可行宽度（与声明最接近的整数解）
-    const w = Math.floor((rowBytes * 8) / bitsPerPixel);
-    if (w < 8 || w > MAX) continue;
-    if (pngRowBytes(w, bitsPerPixel) !== rowBytes) continue;
+    // 由 rowBytes 反推宽度区间：rowBytes = ceil(w × bitsPerPixel / 8)
+    // 低位深（1/2/4 bit）下同一 rowBytes 对应多个宽度（如 1bit rb=11 → 宽 81..88），
+    // 只取区间上界会漏掉真值，故保留完整区间供下游选择。
+    const wMax = Math.floor((rowBytes * 8) / bitsPerPixel);
+    if (wMax < 8 || wMax > MAX) continue;
+    if (pngRowBytes(wMax, bitsPerPixel) !== rowBytes) continue;
+    // 区间下界：满足 pngRowBytes(w) === rowBytes 的最小 w
+    let wMin = wMax;
+    while (wMin > 8 && pngRowBytes(wMin - 1, bitsPerPixel) === rowBytes) wMin--;
     const h = n / stride;
     if (h < 8 || h > MAX) continue;
     // 滤波器字节校验：合法 PNG 每行首字节必须是 0..4
     let validRows = 0;
     for (let r = 0; r < h; r++) { const f = raw[r * stride]; if (f >= 0 && f <= 4) validRows++; }
     if (validRows !== h) continue;
-    if (w === curW && h === curH) continue; // 与声明相同，不算「恢复」
-    cands.push({ width: w, height: h, validRows, totalRows: h });
+    if (wMax === curW && h === curH) continue; // 与声明相同，不算「恢复」
+    // width 取区间上界（最接近 rowBytes×8/bitsPerPixel 的整数解）；
+    // 低位深下真实宽度可能是区间内任意值，widthMin 供报告与人工判断参考。
+    cands.push({ width: wMax, widthMin: wMin, height: h, validRows, totalRows: h });
   }
-  return { rawLen: n, expectedLen, consistent, bitsPerPixel, cands };
+  return { rawLen: n, expectedLen, consistent, bitsPerPixel, widthAmbiguous: bitsPerPixel < 8, cands };
 }
 
 // 修复宽高并同步重算 IHDR CRC。
@@ -237,6 +243,42 @@ function applyPngSizeWithCrc(buf, width, height) {
   const out = applyPngSize(buf, width, height);
   setU32be(out, 29, crc32(out, 12, 29));
   return out;
+}
+
+/**
+ * IDAT 候选排序。
+ *
+ * 排序依据（从强到弱）：
+ * 1. 与声明尺寸的相对改动越小越可信（对数比）。出题人改尺寸通常只改几倍，
+ *    伪解往往是「宽度放大数倍、高度缩小数倍」，总改动量明显更大。
+ * 2. 保留声明单边者次之 —— 只改一边的题，真值必然与声明共享另一边。
+ * 3. 滤波器有效行占比高者优先。
+ *
+ * 为何 drift 优先于 anchor：实测「宽高都改」时（真 300×200 假 150×100），
+ * 伪解 601×100 与声明共享高度、anchor=1，但其 drift=1.388 大于真值的 1.386；
+ * 若 anchor 优先会把伪解排到首位。反之「只改一边」时真值 anchor=1 且 drift 最小，
+ * 两项同时满足，drift 优先不会误伤。
+ *
+ * @param {Array<{width,height,validRows,totalRows}>} cands
+ * @param {number} curW 声明宽度
+ * @param {number} curH 声明高度
+ * @returns {Array} 排序后的候选（原数组副本）
+ */
+function sortPngIdatCandidates(cands, curW, curH) {
+  const score = (c) => {
+    const keepW = c.width === curW, keepH = c.height === curH;
+    // 保留单边 = 1；宽高都变 = 0；与声明完全相同已在 probePngIdat 过滤
+    const anchor = (keepW ? 1 : 0) + (keepH ? 1 : 0);
+    // 相对改动量（对数比），越小越可信
+    const drift = Math.abs(Math.log(c.width / curW)) + Math.abs(Math.log(c.height / curH));
+    return { anchor, drift, ratio: c.validRows / c.totalRows };
+  };
+  return cands.slice().sort((a, b) => {
+    const sa = score(a), sb = score(b);
+    if (Math.abs(sb.drift - sa.drift) > 1e-9) return sa.drift - sb.drift; // 改动小优先
+    if (sb.anchor !== sa.anchor) return sb.anchor - sa.anchor; // 保留单边次之
+    return sb.ratio - sa.ratio;
+  });
 }
 
 // ============================================================
@@ -614,13 +656,9 @@ function formatPngRecoverReport(buf) {
     return { text: lines.join("\n"), fixed: null };
   }
 
-  // 多解时排序：优先「宽高都变」>「只变宽」>「只变高」；同类取有效行占比高者
-  const cands = probe.cands.slice().sort((a, b) => {
-    const sa = (a.width !== cur.width ? 2 : 0) + (a.height !== cur.height ? 1 : 0);
-    const sb = (b.width !== cur.width ? 2 : 0) + (b.height !== cur.height ? 1 : 0);
-    if (sb !== sa) return sb - sa;
-    return (b.validRows / b.totalRows) - (a.validRows / a.totalRows);
-  });
+  // 多解排序：CTF 常见手法是「只改一边」，此时真值必然与声明共享另一边，
+  // 故优先「保留声明单边」的候选；同类再按「与声明的接近程度」排（改动越小越可信）。
+  const cands = sortPngIdatCandidates(probe.cands, cur.width, cur.height);
   const best = cands[0];
   const mode = (best.width !== cur.width && best.height !== cur.height) ? "idat-both"
     : (best.width !== cur.width) ? "idat-width-only" : "idat-height-only";
@@ -628,10 +666,16 @@ function formatPngRecoverReport(buf) {
 
   lines.push(`\nIDAT 像素流可精确分解为 ${cands.length} 组候选宽高：`);
   for (const c of cands.slice(0, 5)) {
-    lines.push(`  候选 ${c.width} × ${c.height}（滤波器有效行 ${c.validRows}/${c.totalRows}）`);
+    // 低位深下同一 rowBytes 对应多个宽度，必须标出区间，避免误当唯一解
+    const wText = (c.widthMin && c.widthMin !== c.width) ? `${c.widthMin}~${c.width}` : `${c.width}`;
+    lines.push(`  候选 宽${wText} × 高${c.height}（滤波器有效行 ${c.validRows}/${c.totalRows}）`);
   }
   if (cands.length > 5) lines.push(`  …其余 ${cands.length - 5} 组略`);
   lines.push(`恢复成功 [模式: ${mode}]：真实宽高 = ${best.width} × ${best.height}（置信度 ${confidence}%）`);
+  if (probe.widthAmbiguous && best.widthMin && best.widthMin !== best.width) {
+    lines.push(`注意：每像素 ${probe.bitsPerPixel} bit 时，同一 rowBytes 对应宽度 ${best.widthMin}~${best.width}，`
+      + `像素流完全相同，无法仅凭长度区分；请按图像内容确认实际宽度。`);
+  }
 
   // IDAT 路径恢复出的尺寸与原 CRC 不匹配 → 必须同步重算
   const fixed = applyPngSizeWithCrc(buf, best.width, best.height);
@@ -760,5 +804,5 @@ register({
 // 函数 readJpegSize/readGifSize + formatJpegSizeReport/formatGifSizeReport 保留（imageStructUnified
 // 仍 import）。pngSizeRecover 不删：唯一产出「修复后文件」，imageStructUnified 只给宽高文字建议。
 
-export { isPng, readPngSize, isPngTampered, recoverPngSize, applyPngSize, probePngIdat, applyPngSizeWithCrc, isBmp, readBmpSize, recoverBmpSize, recoverBmpSizeCandidates, applyBmpSize, readJpegSize, readGifSize, crc32 };
+export { isPng, readPngSize, isPngTampered, recoverPngSize, applyPngSize, probePngIdat, applyPngSizeWithCrc, sortPngIdatCandidates, isBmp, readBmpSize, recoverBmpSize, recoverBmpSizeCandidates, applyBmpSize, readJpegSize, readGifSize, crc32 };
 
