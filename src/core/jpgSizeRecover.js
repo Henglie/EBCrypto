@@ -643,8 +643,10 @@ register({
       ] },
     { key: "width", label: "宽(手动,0=不改)", type: "number", default: 0, placeholder: "仅手动模式生效" },
     { key: "height", label: "高(手动,0=不改)", type: "number", default: 0, placeholder: "仅手动模式生效" },
-    { key: "exportAll", label: "批量导出全部候选(ZIP)", type: "bool", default: false, placeholder: "仅自动模式且宽度可疑时生效" },
-    { key: "topN", label: "只导出前 N 个(0=全部)", type: "number", default: 0, placeholder: "配合批量导出，按改动量由小到大" },
+    { key: "exportAll", label: "批量导出全部候选(ZIP)", type: "bool", default: false },
+    // topN / 扫描参数只在打开批量导出后显示——与「宽/高」这类真实尺寸参数放在一起
+    // 会被误读成「导出图片的宽高」。visibleWhen 由 UI 按 bool 参数显隐。
+    { key: "topN", label: "只导出前 N 个(0=全部)", type: "number", default: 0, placeholder: "按与声明尺寸的改动量由小到大", visibleWhen: { exportAll: true } },
   ],
   run: jpgSizeRecoverRun,
   acceptsBytes: true,
