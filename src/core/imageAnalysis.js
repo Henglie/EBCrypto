@@ -43,7 +43,7 @@ import { getOp } from "./registry.js";
 // 宽高修复直出下载要用到这三个 op。显式副作用导入，保证不依赖 main.js 的导入顺序
 // （否则单独引用本模块（测试/Worker）时 getOp 会拿不到，静默退化成一个下载卡片都没有）。
 import "./imagefix.js";        // pngSizeRecover / bmpSizeRecover
-import { jpegParse, countMcus } from "./jpgSizeRecover.js"; // jpgSizeRecover + 判别用
+import { jpegParse, countMcus, mcuRowsToHeight } from "./jpgSizeRecover.js"; // jpgSizeRecover + 判别用
 // JPEG / GIF 走浏览器 canvas 解码（PNG/BMP 无需，走上面自包含解码）。
 // openPixelFrameStream → 逐帧产出 decoded，处理完即可 releaseDecoded 释放像素。
 // decoded 与 decodePngPixels 同契约 {width,height,channels,samples,...}。
@@ -813,9 +813,15 @@ function jpegSizeChangeIsMeaningful(bytes) {
   try { parsed = jpegParse(bytes); } catch (_) { return false; } // 非 JPEG → 交给其他 op
   const sof = parsed.sof;
   if (!sof || !sof.baseline) return true; // 非基线交给 op（它会给出提示文案，无产物）
-  const trueH = countMcus(bytes, parsed);
-  if (trueH == null) return false;
+  const mcu = countMcus(bytes, parsed);
+  if (mcu == null) return false;
+  const hmax = Math.max(1, ...sof.comps.map((c) => c.h));
   const vmax = Math.max(1, ...sof.comps.map((c) => c.v));
+  const mcusPerRow = Math.ceil(sof.width / (8 * hmax));
+  // 宽度已被篡改（MCU 总数除不尽每行 MCU 数）时高度反推不成立，
+  // 但「声明尺寸可疑」成立 —— 交给 op 出报告与候选，不由拖入路径静默放行。
+  if (mcu % mcusPerRow !== 0) return true;
+  const trueH = mcuRowsToHeight(mcu, mcusPerRow, vmax);
   // 一个 MCU 行 = 8×vmax 像素。合法 JPEG 的记录高度只需向上补齐到 MCU 行边界，
   // 故合法差值上限是 8×vmax − 1；达到 8×vmax 说明扫描数据比记录高度多出整整一行以上，
   // 那才是「高度被改小藏内容」的特征。
@@ -853,6 +859,30 @@ function buildSizeRecoverSections(bytes, name) {
       continue; // 该 op 不吃这种容器（例如 JPEG op 遇 PNG 会按契约抛错）→ 试下一个
     }
     if (!r || typeof r === "string") continue;      // 字符串 = 无需修复/修复失败，无产物
+    // 检测到篡改但无法自动定解（如 JPEG 宽度被改：MCU 总数除不尽每行 MCU 数）。
+    // 这类结果没有可信的修复文件，故不产出下载卡；但告警不能静默丢弃，
+    // 否则拖入路径看不到任何提示，只能以纯报告卡呈现。
+    if (r.json && r.json.widthSuspicious) {
+      const reportText = stripEmbeddedBase64(r.text || "");
+      sections.push({
+        id: "img-sizerecover",
+        title,
+        level: "alert",
+        icon: "download",
+        priority: 26,
+        collapsed: false,
+        defaultOpen: true,
+        tocTitle: title,
+        source: "imageAnalysis",
+        badge: "宽高",
+        body: reportText,
+        actions: [
+          { type: "view", label: "查看宽高修复报告", text: reportText },
+          { type: "copy", label: "复制修复报告", text: reportText },
+        ],
+      });
+      break;
+    }
     if (!Array.isArray(r.files) || !r.files.length) continue;
     const reportText = stripEmbeddedBase64(r.text);
     const fileActions = r.files.flatMap((f) => [
