@@ -400,6 +400,7 @@ import "./progCalc.js"; // 程序员计算器 progCalc（radix, run, 手写递�
 import "./unitConv.js"; // 单位换算 unitConv（data, run, 数据量 SI/IEC 两制并列 + 速率 + 时间 + 时间戳纪元 + 频率 + 角度, BigInt 有理数, 无 detect）
 import "./gifTiming.js"; // GIF 帧时序隐写 gifTiming（stego, run, GCE Delay 厘秒→数字/ASCII/二进制阈值三模式, 无 detect）
 import "./jpgSizeRecover.js"; // JPEG 宽高修复 jpgSizeRecover（forensic, run, SOF+霍夫曼熵解码数 MCU 反推真实高度, 无 detect）
+import "./gifSizeRecover.js"; // GIF 宽高检测 gifSizeRecover（forensic, run, LZW 实解像素数 vs 帧声明尺寸校验, 无 detect）
 import "./zipRepair.js"; // ZIP 伪加密修复/置位 zipRepair+zipPseudoEncrypt（forensic, run, EOCD→CD→LFH 清/置通用位标志 bit0, 无 detect）
 import "./zipExtract.js"; // ZIP 条目列表/提取/解密导出 zipEntries+zipExtract（archive, run）
 import "./adsTools.js"; // NTFS ADS 备用数据流 adsTool（forensic, run, ZIP 内嵌 ADS 检测/提取/删除/添加, APPNOTE 0x000A 口径, 无 detect）——替代 ntfsstreams GUI exe
