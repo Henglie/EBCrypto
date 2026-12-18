@@ -336,7 +336,7 @@ function gifSizeRecoverRun(text, p) {
   lines.push("自动模式只做检测，不给出唯一解。请切「手动」模式填入宽高逐个验证。");
   if (!exportAll) {
     lines.push("💡 勾选参数「批量导出全部候选(ZIP)」可一次导出候选到 ZIP，省去逐个手动试。");
-    lines.push("   注意：真解若不是像素数的约数（尾部填充），需另填「额外扫描宽度中心」才会导到。");
+    lines.push("   注意：真解若不在整除候选里（尾部填充），需另填「补扫宽度中心」才会导到。");
   }
   return {
     status: "ok",
@@ -363,10 +363,12 @@ register({
       ] },
     { key: "width", label: "宽(手动,0=不改)", type: "number", default: 0, placeholder: "仅手动模式生效" },
     { key: "height", label: "高(手动,0=不改)", type: "number", default: 0, placeholder: "仅手动模式生效" },
-    { key: "exportAll", label: "批量导出全部候选(ZIP)", type: "bool", default: false, placeholder: "仅自动模式且检测到异常时生效" },
-    { key: "topN", label: "只导出前 N 个(0=全部)", type: "number", default: 0, placeholder: "配合批量导出，按改动量由小到大" },
-    { key: "scanWidth", label: "额外扫描宽度中心(0=不扫)", type: "number", default: 0, placeholder: "真解不是约数时用，如 940" },
-    { key: "scanRadius", label: "扫描半径(±)", type: "number", default: 10, placeholder: "配合扫描宽度中心" },
+    { key: "exportAll", label: "批量导出全部候选(ZIP)", type: "bool", default: false },
+    // 以下三个只在打开批量导出后显示——与「宽/高」这类真实尺寸参数放在一起
+    // 会被误读成「导出图片的宽高」。visibleWhen 由 UI 按 bool 参数显隐。
+    { key: "topN", label: "只导出前 N 个(0=全部)", type: "number", default: 0, placeholder: "按与声明尺寸的改动量由小到大", visibleWhen: { exportAll: true } },
+    { key: "scanWidth", label: "补扫宽度中心(0=不扫)", type: "number", default: 0, placeholder: "真解不在整除候选里时填，如 940", visibleWhen: { exportAll: true } },
+    { key: "scanRadius", label: "补扫半径(±)", type: "number", default: 10, placeholder: "配合补扫宽度中心", visibleWhen: { exportAll: true } },
   ],
   run: gifSizeRecoverRun,
   acceptsBytes: true,
