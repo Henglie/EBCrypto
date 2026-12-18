@@ -23,6 +23,7 @@
  */
 import { register } from "./registry.js";
 import { lzwDecodeGif } from "./compressExt2.js";
+import { buildZipStore } from "./zipStore.js";
 
 // ============================================================
 // base64 ↔ bytes 工具
@@ -176,6 +177,12 @@ function gifSizeRecoverRun(text, p) {
     ? (p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes))
     : b64ToBytes(text);
   const mode = (p && p.mode) || "auto";
+  // 批量导出：把全部候选写回头字段并打成 ZIP（默认关闭，避免误产大包）。
+  const exportAll = !!(p && p.exportAll);
+  // 非约数型真解的宽度扫描中心与半径（见下方 scanW）。
+  // 0 = 不扫描；仅 exportAll 时生效。
+  const scanWidth = Math.max(0, Math.min(65535, Math.round((p && p.scanWidth) || 0)));
+  const scanRadius = Math.max(0, Math.min(200, Math.round((p && p.scanRadius) || 0)));
   const g = parseGif(buf);
   if (!g) throw new Error("非 GIF 文件（签名非 GIF）");
 
@@ -258,6 +265,65 @@ function gifSizeRecoverRun(text, p) {
       lines.push("   实测 misc36：LZW 实解 243000 像素，真解 940×250（235000）不在候选中，");
       lines.push("   而候选里的 972×250 虽能整除，渲染出的内容却是扭曲的。");
     }
+    // 批量导出：整除候选 + 声明尺寸附近的常见宽高，全部写回头字段打成 ZIP。
+    // GIF 的真解可能不是像素数的约数（尾部填充），故额外补入「像素数够用」的
+    // 邻近宽高（保持声明宽度或高度之一不变），否则真解永远不在包里。
+    if (exportAll && decoded0 != null) {
+      const entries = [];
+      const seen = new Set();
+      const pushCand = (w, h, tag) => {
+        if (w < 1 || h < 1 || w > 65535 || h > 65535) return;
+        const key = `${w}x${h}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        const fixed = applyGifSize(buf, g, w, h);
+        entries.push({
+          name: `${String(entries.length + 1).padStart(3, "0")}_${w}x${h}_${tag}.gif`,
+          bytes: fixed,
+        });
+      };
+      for (const c of cands) pushCand(c.width, c.height, "divisor");
+      // 非约数型真解（尾部填充 / 隐藏块）：真解的宽高不一定是像素数的约数
+      // （misc36 真解 940×250 = 235000，而像素数 243000 —— 940 不是它的约数）。
+      // 这类图渲染时末尾行会被截断或补白，肉眼仍可辨认，故按宽度区间扫描补齐：
+      // 高度取 floor(像素数 ÷ 宽)，覆盖约数列表漏掉的真解。
+      const scanW = (lo, hi, tag) => {
+        for (let w = lo; w <= hi; w++) {
+          const h = Math.floor(decoded0 / w);
+          if (h < 1) break;
+          pushCand(w, h, tag);
+        }
+      };
+      if (scanWidth) {
+        scanW(Math.max(1, scanWidth - scanRadius), scanWidth + scanRadius, "nearW");
+      }
+      if (entries.length) {
+        entries.push({
+          name: "README.txt",
+          bytes: new TextEncoder().encode(
+            `GIF 宽高候选批量导出\n`
+            + `原文件: ${buf.length} 字节，声明 ${g.screenWidth} × ${g.screenHeight}\n`
+            + `LZW 实解像素数: ${decoded0}（声明 ${f0.width}×${f0.height} = ${f0.width * f0.height}）\n`
+            + `条目数: ${entries.length}\n\n`
+            + `文件名格式: 序号_宽x高_来源.gif\n`
+            + `  divisor — 像素数能被该宽度整除\n`
+            + `  nearW  — 指定宽度附近扫描（高度 = floor(像素数 ÷ 宽)，非约数）\n\n`
+            + `请逐个打开，找出内容可读（文字不扭曲、图像连贯）的那个即为真实尺寸。\n`
+            + `注意：真实宽高不一定是像素数的约数（尾部填充 / 隐藏块会让像素数偏大），\n`
+            + `所以 divisor 类候选不保证含真解。\n`,
+          ),
+        });
+        const zip = buildZipStore(entries);
+        lines.push("");
+        lines.push(`已批量导出 ${entries.length - 1} 个候选到 gif_candidates.zip（含 README.txt 说明），点击下方按钮下载后逐个打开验证。`);
+        return {
+          status: "ok",
+          text: lines.join("\n"),
+          json: { sizeSuspicious: true, declared: f0.width * f0.height, decoded: decoded0 },
+          files: [{ name: "gif_candidates.zip", mime: "application/zip", bytes: zip }],
+        };
+      }
+    }
   }
   lines.push("");
   lines.push("自动模式只做检测，不给出唯一解。请切「手动」模式填入宽高逐个验证。");
@@ -286,6 +352,9 @@ register({
       ] },
     { key: "width", label: "宽(手动,0=不改)", type: "number", default: 0, placeholder: "仅手动模式生效" },
     { key: "height", label: "高(手动,0=不改)", type: "number", default: 0, placeholder: "仅手动模式生效" },
+    { key: "exportAll", label: "批量导出全部候选(ZIP)", type: "bool", default: false, placeholder: "仅自动模式且检测到异常时生效" },
+    { key: "scanWidth", label: "额外扫描宽度中心(0=不扫)", type: "number", default: 0, placeholder: "真解不是约数时用，如 940" },
+    { key: "scanRadius", label: "扫描半径(±)", type: "number", default: 10, placeholder: "配合扫描宽度中心" },
   ],
   run: gifSizeRecoverRun,
   acceptsBytes: true,
