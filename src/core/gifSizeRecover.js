@@ -185,6 +185,43 @@ function gifSizeRecoverRun(text, p) {
   // 0 = 不扫描；仅 exportAll 时生效。
   const scanWidth = Math.max(0, Math.min(65535, Math.round((p && p.scanWidth) || 0)));
   const scanRadius = Math.max(0, Math.min(200, Math.round((p && p.scanRadius) || 0)));
+  // 范围爆破：直接枚举 [rangeWMin, rangeWMax] × [rangeHMin, rangeHMax] 的每个宽高组合。
+  // 整除候选、补扫都覆盖不到真解时的兜底手段（misc36 真解 940×250 既不是
+  // 243000 的约数，也不在任何启发式评分的首位）。
+  // 四个框全为 0 = 不启用；**只要有任何一框非 0 就视为用户想启用**，
+  // 填错（比如只填了宽没填高）必须报错而不是静默按「不扫」处理——
+  // 静默失效会让人以为「爆破过了，真解不存在」。
+  const clampDim = (v) => Math.max(0, Math.min(65535, Math.round(v || 0)));
+  const rangeWMin = clampDim(p && p.rangeWMin);
+  const rangeWMax = clampDim(p && p.rangeWMax);
+  const rangeHMin = clampDim(p && p.rangeHMin);
+  const rangeHMax = clampDim(p && p.rangeHMax);
+  const rangeTouched = (rangeWMin | rangeWMax | rangeHMin | rangeHMax) !== 0;
+  let rangeOn = false;
+  if (rangeTouched) {
+    if (rangeWMin < 1 || rangeHMin < 1) {
+      throw new Error(`范围爆破：宽起(${rangeWMin}) 与 高起(${rangeHMin}) 都必须 ≥ 1（宽高为 0 的组合不是合法图片尺寸）。`);
+    }
+    if (rangeWMax < rangeWMin) throw new Error(`范围爆破：宽止(${rangeWMax}) 小于 宽起(${rangeWMin})，区间为空。`);
+    if (rangeHMax < rangeHMin) throw new Error(`范围爆破：高止(${rangeHMax}) 小于 高起(${rangeHMin})，区间为空。`);
+    rangeOn = true;
+  }
+  // 范围爆破是「用户明确要求跑」的兜底手段：它不依赖 LZW 校验是否判出异常，
+  // 也不依赖 exportAll 开关。若填了区间却因为「未勾批量导出」或「像素数一致」
+  // 而被静默跳过，等于骗用户说「扫过了，没有真解」——必须明确报错。
+  if (rangeOn && !exportAll) {
+    throw new Error("范围爆破需要先勾选「批量导出全部候选(ZIP)」——区间枚举的结果要靠 ZIP 交付。");
+  }
+  if (rangeOn && mode !== "auto") {
+    throw new Error("范围爆破只在「自动」模式生效：手动模式直接输出单个指定尺寸，无需枚举。");
+  }
+  // 体积护栏：每条候选 ≈ 原文件大小（只改头字段，像素流原样复制）。
+  // 实测 buildZipStore 峰值 RSS ≈ ZIP 体积 × 2.4（entries 副本 + chunks 分片 +
+  // 最终 out 各占一份），故按峰值内存反推 ZIP 上限；无上限时手滑填 1-65535
+  // 会产生 43 亿条、直接撑爆标签页。
+  const RANGE_PEAK_BYTES = 512 * 1024 * 1024;
+  const RANGE_MAX_BYTES = Math.floor(RANGE_PEAK_BYTES / 2.4);
+  const RANGE_MAX_ENTRIES = 20000;
   const g = parseGif(buf);
   if (!g) throw new Error("非 GIF 文件（签名非 GIF）");
 
@@ -239,22 +276,37 @@ function gifSizeRecoverRun(text, p) {
   }
   for (const l of frameReports) lines.push(l);
 
-  if (!suspicious) {
-    lines.push("");
-    lines.push("各帧 LZW 像素数与声明尺寸一致，未发现宽高篡改。");
-    return lines.join("\n");
-  }
-
   const f0 = g.frames[0];
   let decoded0 = null;
   try {
     decoded0 = lzwDecodeGif(f0.data, f0.minCodeSize, 12, { _allowLimitOverride: true }).bytes.length;
   } catch (_) { decoded0 = null; }
 
-  lines.push("");
-  lines.push("⚠ LZW 像素数与声明尺寸不一致（宽高已被篡改，或流内含额外像素）。");
-  if (decoded0 != null) {
-    const cands = enumerateGifWidthCandidates(decoded0, f0.width, f0.height);
+  // 整除候选只在「检出篡改」时才有意义（像素数与声明不符才需要按整除反推）。
+  let cands = [];
+  if (suspicious) {
+    lines.push("");
+    lines.push("⚠ LZW 像素数与声明尺寸不一致（宽高已被篡改，或流内含额外像素）。");
+  } else {
+    lines.push("");
+    lines.push("各帧 LZW 像素数与声明尺寸一致，未发现宽高篡改。");
+    // 范围爆破是用户显式要求：检测未见篡改也照跑。否则「填了区间却没结果」
+    // 会被误读成「这个区间里没有真解」，而真相是压根没扫。
+    if (!rangeOn) {
+      // 勾了批量导出却无候选可导：说明原因，否则等于骗用户「导出过了」。
+      if (exportAll) {
+        lines.push("");
+        lines.push("⚠ 已勾选「批量导出」但没有任何候选可导出，未生成 ZIP：未检出篡改，整除候选为空。");
+        lines.push("   若仍怀疑尺寸被改，填「范围爆破」的宽起/宽止/高起/高止可直接穷举指定区间。");
+      }
+      return lines.join("\n");
+    }
+    lines.push("");
+    lines.push("已指定范围爆破：检测未见篡改，但仍按区间穷举导出（不依赖上面的结论）。");
+  }
+
+  if (decoded0 != null && suspicious) {
+    cands = enumerateGifWidthCandidates(decoded0, f0.width, f0.height);
     if (cands.length) {
       lines.push(`按「像素数 ${decoded0} 能被宽度整除」列出候选（共 ${cands.length} 个，按与声明尺寸的接近度排序）：`);
       for (const [idx, c] of cands.slice(0, 12).entries()) {
@@ -267,70 +319,123 @@ function gifSizeRecoverRun(text, p) {
       lines.push("   实测 misc36：LZW 实解 243000 像素，真解 940×250（235000）不在候选中，");
       lines.push("   而候选里的 972×250 虽能整除，渲染出的内容却是扭曲的。");
     }
-    // 批量导出：整除候选 + 声明尺寸附近的常见宽高，全部写回头字段打成 ZIP。
-    // GIF 的真解可能不是像素数的约数（尾部填充），故额外补入「像素数够用」的
-    // 邻近宽高（保持声明宽度或高度之一不变），否则真解永远不在包里。
-    if (exportAll && decoded0 != null) {
-      const entries = [];
-      const seen = new Set();
-      const pushCand = (w, h, tag) => {
-        if (w < 1 || h < 1 || w > 65535 || h > 65535) return;
-        const key = `${w}x${h}`;
-        if (seen.has(key)) return;
-        seen.add(key);
-        const fixed = applyGifSize(buf, g, w, h);
-        entries.push({
-          name: `${String(entries.length + 1).padStart(3, "0")}_${w}x${h}_${tag}.gif`,
-          bytes: fixed,
-        });
-      };
-      // topN 只截断约数候选；nearW（指定宽度扫描）不受影响——它本就是用户
-      // 明确指向的区间，截断会直接丢掉真解。
-      const picked = topN > 0 ? cands.slice(0, topN) : cands;
-      for (const c of picked) pushCand(c.width, c.height, "divisor");
-      // 非约数型真解（尾部填充 / 隐藏块）：真解的宽高不一定是像素数的约数
-      // （misc36 真解 940×250 = 235000，而像素数 243000 —— 940 不是它的约数）。
-      // 这类图渲染时末尾行会被截断或补白，肉眼仍可辨认，故按宽度区间扫描补齐：
-      // 高度取 floor(像素数 ÷ 宽)，覆盖约数列表漏掉的真解。
-      const scanW = (lo, hi, tag) => {
-        for (let w = lo; w <= hi; w++) {
-          const h = Math.floor(decoded0 / w);
-          if (h < 1) break;
-          pushCand(w, h, tag);
-        }
-      };
-      if (scanWidth) {
-        scanW(Math.max(1, scanWidth - scanRadius), scanWidth + scanRadius, "nearW");
+  }
+
+  // 批量导出：整除候选 + 补扫 + 范围爆破，全部写回头字段打成 ZIP。
+  // 出口条件是「用户要求导出」而非「检出篡改」——范围爆破是显式兜底手段，
+  // LZW 解不出（decoded0 为 null）或检测未见篡改时同样必须执行，
+  // 否则「填了区间却没结果」会被误读成「区间内没有真解」。
+  if (exportAll) {
+    const entries = [];
+    const seen = new Set();
+    const pushCand = (w, h, tag) => {
+      if (w < 1 || h < 1 || w > 65535 || h > 65535) return;
+      const key = `${w}x${h}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      const fixed = applyGifSize(buf, g, w, h);
+      entries.push({
+        name: `${String(entries.length + 1).padStart(3, "0")}_${w}x${h}_${tag}.gif`,
+        bytes: fixed,
+      });
+    };
+    // topN 只截断约数候选；nearW / range 不受影响——它们本就是用户
+    // 明确指向的区间，截断会直接丢掉真解。
+    const picked = topN > 0 ? cands.slice(0, topN) : cands;
+    for (const c of picked) pushCand(c.width, c.height, "divisor");
+    // 非约数型真解（尾部填充 / 隐藏块）：真解的宽高不一定是像素数的约数
+    // （misc36 真解 940×250 = 235000，而像素数 243000 —— 940 不是它的约数）。
+    // 这类图渲染时末尾行会被截断或补白，肉眼仍可辨认，故按宽度区间扫描补齐：
+    // 高度取 floor(像素数 ÷ 宽)，覆盖约数列表漏掉的真解。
+    if (scanWidth && decoded0 != null) {
+      for (let w = Math.max(1, scanWidth - scanRadius); w <= scanWidth + scanRadius; w++) {
+        const h = Math.floor(decoded0 / w);
+        if (h < 1) break;
+        pushCand(w, h, "nearW");
       }
-      if (entries.length) {
-        entries.push({
-          name: "README.txt",
-          bytes: new TextEncoder().encode(
-            `GIF 宽高候选批量导出\n`
-            + `原文件: ${buf.length} 字节，声明 ${g.screenWidth} × ${g.screenHeight}\n`
-            + `LZW 实解像素数: ${decoded0}（声明 ${f0.width}×${f0.height} = ${f0.width * f0.height}）\n`
-            + `整除候选总数: ${cands.length}，本次导出条目: ${entries.length - 1}`
-            + (topN > 0 ? `（topN=${topN}，约数候选按与声明尺寸的改动量由小到大取前 ${topN} 个）` : "（全部）")
-            + `\n\n`
-            + `文件名格式: 序号_宽x高_来源.gif\n`
-            + `  divisor — 像素数能被该宽度整除\n`
-            + `  nearW  — 指定宽度附近扫描（高度 = floor(像素数 ÷ 宽)，非约数）\n\n`
-            + `请逐个打开，找出内容可读（文字不扭曲、图像连贯）的那个即为真实尺寸。\n`
-            + `注意：真实宽高不一定是像素数的约数（尾部填充 / 隐藏块会让像素数偏大），\n`
-            + `所以 divisor 类候选不保证含真解。\n`,
-          ),
-        });
-        const zip = buildZipStore(entries);
-        lines.push("");
-        lines.push(`已批量导出 ${entries.length - 1} 个候选到 gif_candidates.zip（含 README.txt 说明），点击下方按钮下载后逐个打开验证。`);
-        return {
-          status: "ok",
-          text: lines.join("\n"),
-          json: { sizeSuspicious: true, declared: f0.width * f0.height, decoded: decoded0 },
-          files: [{ name: "gif_candidates.zip", mime: "application/zip", bytes: zip }],
-        };
+    } else if (scanWidth) {
+      lines.push("");
+      lines.push(`⚠ 补扫宽度中心(${scanWidth}) 未执行：LZW 像素数未知，无法按 floor(像素数 ÷ 宽) 推高度。`);
+    }
+    // 范围爆破：枚举用户指定区间内的每个宽高组合，不做任何算术或启发式筛选。
+    // 兜底手段——整除候选与补扫都覆盖不到真解时用它穷举。
+    // 体积按条目数线性增长（每条 ≈ 原文件大小），故先估后跑：超限直接报错，
+    // 不让浏览器在 buildZipStore 里分配几十 GB 后静默崩溃。
+    if (rangeOn) {
+      const nW = rangeWMax - rangeWMin + 1;
+      const nH = rangeHMax - rangeHMin + 1;
+      const plan = nW * nH;
+      const est = plan * buf.length;
+      if (plan > RANGE_MAX_ENTRIES || est > RANGE_MAX_BYTES) {
+        // 报错要给出「本文件最多能扫多少条」与可直接照抄的收窄区间，
+        // 否则用户只能盲目试。
+        const afford = Math.min(RANGE_MAX_ENTRIES, Math.floor(RANGE_MAX_BYTES / Math.max(1, buf.length)));
+        const perW = Math.max(1, Math.floor(afford / nW));
+        const hStop = rangeHMin + perW - 1;
+        throw new Error(
+          `范围爆破范围过大：${nW} × ${nH} = ${plan} 个组合，预计 ZIP ${(est / 1048576).toFixed(0)} MB`
+          + `（上限 ${RANGE_MAX_ENTRIES} 条 / ${(RANGE_MAX_BYTES / 1048576).toFixed(0)} MB，峰值内存约 ${(RANGE_PEAK_BYTES / 1048576).toFixed(0)} MB）。`
+          + `本文件 ${(buf.length / 1024).toFixed(1)} KB 最多可扫 ${afford} 条。`
+          + (hStop <= rangeHMax
+            ? `保持宽 ${rangeWMin}~${rangeWMax} 时，请把高收窄到 ${rangeHMin}~${hStop}。`
+            : `请同比收窄宽高区间。`),
+        );
+      }
+      for (let w = rangeWMin; w <= rangeWMax; w++) {
+        for (let h = rangeHMin; h <= rangeHMax; h++) {
+          pushCand(w, h, "range");
+        }
       }
     }
+    if (entries.length) {
+      const byTag = { divisor: 0, nearW: 0, range: 0 };
+      for (const e of entries) {
+        const m = /_(divisor|nearW|range)\.gif$/.exec(e.name);
+        if (m) byTag[m[1]]++;
+      }
+      entries.push({
+        name: "README.txt",
+        bytes: new TextEncoder().encode(
+          `GIF 宽高候选批量导出\n`
+          + `原文件: ${buf.length} 字节，声明 ${g.screenWidth} × ${g.screenHeight}\n`
+          + `LZW 实解像素数: ${decoded0 == null ? "未知（解码失败）" : decoded0}`
+          + `（声明 ${f0.width}×${f0.height} = ${f0.width * f0.height}）\n`
+          + `整除候选总数: ${cands.length}，本次导出条目: ${entries.length - 1}`
+          + `（divisor ${byTag.divisor} / nearW ${byTag.nearW} / range ${byTag.range}）`
+          + (topN > 0 ? `，约数候选按与声明尺寸的改动量由小到大取前 ${topN} 个` : "")
+          + `\n\n`
+          + `文件名格式: 序号_宽x高_来源.gif\n`
+          + `  divisor — 像素数能被该宽度整除\n`
+          + `  nearW  — 指定宽度附近扫描（高度 = floor(像素数 ÷ 宽)，非约数）\n`
+          + `  range  — 指定宽高区间穷举（不做任何筛选）\n\n`
+          + `请逐个打开，找出内容可读（文字不扭曲、图像连贯）的那个即为真实尺寸。\n`
+          + `注意：真实宽高不一定是像素数的约数（尾部填充 / 隐藏块会让像素数偏大），\n`
+          + `所以 divisor 类候选不保证含真解。\n`,
+        ),
+      });
+      const zip = buildZipStore(entries);
+      lines.push("");
+      lines.push(
+        `已批量导出 ${entries.length - 1} 个候选到 gif_candidates.zip`
+        + `（divisor ${byTag.divisor} / nearW ${byTag.nearW} / range ${byTag.range}，含 README.txt 说明），`
+        + `点击下方按钮下载后逐个打开验证。`,
+      );
+      return {
+        status: "ok",
+        text: lines.join("\n"),
+        json: { sizeSuspicious: suspicious, declared: f0.width * f0.height, decoded: decoded0 },
+        files: [{ name: "gif_candidates.zip", mime: "application/zip", bytes: zip }],
+      };
+    }
+    // 勾了批量导出却一条候选都没有：必须说明原因，否则用户会以为「导出过了，
+    // ZIP 里没有真解」，而真相是压根没东西可导。
+    lines.push("");
+    lines.push("⚠ 已勾选「批量导出」但没有任何候选可导出，未生成 ZIP。原因可能是：");
+    if (decoded0 == null) lines.push("   · LZW 解码失败，无法按像素数枚举整除候选；");
+    else if (!suspicious) lines.push("   · 未检出篡改，整除候选为空；");
+    else lines.push(`   · 像素数 ${decoded0} 在 1~8192 宽度范围内没有合法约数；`);
+    lines.push("   · 未填「补扫宽度中心」与「范围爆破」区间。");
+    lines.push("   建议：填「范围爆破」的宽起/宽止/高起/高止直接穷举指定区间。");
   }
   lines.push("");
   lines.push("自动模式只做检测，不给出唯一解。请切「手动」模式填入宽高逐个验证。");
@@ -341,7 +446,7 @@ function gifSizeRecoverRun(text, p) {
   return {
     status: "ok",
     text: lines.join("\n"),
-    json: { sizeSuspicious: true, declared: f0.width * f0.height, decoded: decoded0 },
+    json: { sizeSuspicious: suspicious, declared: f0.width * f0.height, decoded: decoded0 },
   };
 }
 
@@ -369,6 +474,12 @@ register({
     { key: "topN", label: "只导出前 N 个(0=全部)", type: "number", default: 0, placeholder: "按与声明尺寸的改动量由小到大", visibleWhen: { exportAll: true } },
     { key: "scanWidth", label: "补扫宽度中心(0=不扫)", type: "number", default: 0, placeholder: "真解不在整除候选里时填，如 940", visibleWhen: { exportAll: true } },
     { key: "scanRadius", label: "补扫半径(±)", type: "number", default: 10, placeholder: "配合补扫宽度中心", visibleWhen: { exportAll: true } },
+    // 范围爆破：整除候选与补扫都覆盖不到真解时的兜底穷举。
+    // 四个框都填才生效（宽 max > 0 且 高 max ≥ 高 min）。
+    { key: "rangeWMin", label: "范围爆破·宽起", type: "number", default: 0, placeholder: "如 900", visibleWhen: { exportAll: true } },
+    { key: "rangeWMax", label: "范围爆破·宽止", type: "number", default: 0, placeholder: "如 1000", visibleWhen: { exportAll: true } },
+    { key: "rangeHMin", label: "范围爆破·高起", type: "number", default: 0, placeholder: "如 240", visibleWhen: { exportAll: true } },
+    { key: "rangeHMax", label: "范围爆破·高止", type: "number", default: 0, placeholder: "如 260", visibleWhen: { exportAll: true } },
   ],
   run: gifSizeRecoverRun,
   acceptsBytes: true,

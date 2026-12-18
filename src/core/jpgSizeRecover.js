@@ -343,6 +343,60 @@ function jpgSizeRecoverRun(text, p) {
   const exportAll = !!(p && p.exportAll);
   // 只导出排序靠前的 N 个候选（0 = 全部）。排序口径见 enumerateJpegWidthCandidates。
   const topN = Math.max(0, Math.min(1000, Math.round((p && p.topN) || 0)));
+  // 范围爆破：直接枚举 [rangeWMin, rangeWMax] × [rangeHMin, rangeHMax] 的每个宽高组合。
+  // 整除候选覆盖不到真解时的兜底手段（misc35 真解 1000×504 满足整除，但真解
+  // 未必总在候选集合内；MCU 计数也可能因编码器补齐而与真实尺寸错位）。
+  // 四个框全为 0 = 不启用；只要有任何一框非 0 就视为用户想启用，填错必须报错
+  // 而不是静默按「不扫」处理——静默失效会让人以为「爆破过了，真解不存在」。
+  const clampDim = (v) => Math.max(0, Math.min(65535, Math.round(v || 0)));
+  const rangeWMin = clampDim(p && p.rangeWMin);
+  const rangeWMax = clampDim(p && p.rangeWMax);
+  const rangeHMin = clampDim(p && p.rangeHMin);
+  const rangeHMax = clampDim(p && p.rangeHMax);
+  const rangeTouched = (rangeWMin | rangeWMax | rangeHMin | rangeHMax) !== 0;
+  let rangeOn = false;
+  if (rangeTouched) {
+    if (rangeWMin < 1 || rangeHMin < 1) {
+      throw new Error(`范围爆破：宽起(${rangeWMin}) 与 高起(${rangeHMin}) 都必须 ≥ 1（宽高为 0 的组合不是合法图片尺寸）。`);
+    }
+    if (rangeWMax < rangeWMin) throw new Error(`范围爆破：宽止(${rangeWMax}) 小于 宽起(${rangeWMin})，区间为空。`);
+    if (rangeHMax < rangeHMin) throw new Error(`范围爆破：高止(${rangeHMax}) 小于 高起(${rangeHMin})，区间为空。`);
+    rangeOn = true;
+  }
+  if (rangeOn && !exportAll) {
+    throw new Error("范围爆破需要先勾选「批量导出全部候选(ZIP)」——区间枚举的结果要靠 ZIP 交付。");
+  }
+  if (rangeOn && mode !== "auto") {
+    throw new Error("范围爆破只在「自动」模式生效：手动模式直接输出单个指定尺寸，无需枚举。");
+  }
+  // 体积护栏：每条候选 ≈ 原文件大小（只改 SOF 两个字段，熵数据原样复制）。
+  // 实测（misc35，36 KB）buildZipStore 峰值 RSS ≈ ZIP 体积 × 2.4
+  // （entries 副本 + chunks 分片 + 最终 out 各占一份），故按峰值内存反推 ZIP 上限。
+  const RANGE_PEAK_BYTES = 512 * 1024 * 1024;
+  const RANGE_MAX_BYTES = Math.floor(RANGE_PEAK_BYTES / 2.4);
+  const RANGE_MAX_ENTRIES = 20000;
+  // 体积先估后跑：超限直接报错，不让浏览器分配几十 GB 后静默崩溃。
+  // 报错要给出「本文件最多能扫多少条」，否则用户只能盲目收窄。
+  const assertRangeSize = () => {
+    const nW = rangeWMax - rangeWMin + 1;
+    const nH = rangeHMax - rangeHMin + 1;
+    const plan = nW * nH;
+    const est = plan * buf.length;
+    if (plan > RANGE_MAX_ENTRIES || est > RANGE_MAX_BYTES) {
+      const afford = Math.min(RANGE_MAX_ENTRIES, Math.floor(RANGE_MAX_BYTES / Math.max(1, buf.length)));
+      const perW = Math.max(1, Math.floor(afford / nW));
+      const hStop = rangeHMin + perW - 1;
+      throw new Error(
+        `范围爆破范围过大：${nW} × ${nH} = ${plan} 个组合，预计 ZIP ${(est / 1048576).toFixed(0)} MB`
+        + `（上限 ${RANGE_MAX_ENTRIES} 条 / ${(RANGE_MAX_BYTES / 1048576).toFixed(0)} MB，峰值内存约 ${(RANGE_PEAK_BYTES / 1048576).toFixed(0)} MB）。`
+        + `本文件 ${(buf.length / 1024).toFixed(1)} KB 最多可扫 ${afford} 条。`
+        + (hStop <= rangeHMax
+          ? `保持宽 ${rangeWMin}~${rangeWMax} 时，请把高收窄到 ${rangeHMin}~${hStop}。`
+          : `请同比收窄宽高区间。`),
+      );
+    }
+    return plan;
+  };
   // 注意：非 JPEG 输入**必须抛错**（本文件末尾自检④写死了该契约），
   // 调用方（如 imageAnalysis 的拖入路径）自行 try/catch 判容器。
   const parsed = jpegParse(buf);
@@ -353,6 +407,40 @@ function jpgSizeRecoverRun(text, p) {
   const lines = [];
   lines.push(`JPEG 宽高修复（模式：${mode === "manual" ? "手动" : "自动"}，文件 ${buf.length} 字节）`);
   lines.push(`${sof.name} @ 偏移 ${sof.off}：当前宽高 ${sof.width} × ${sof.height}（精度 ${sof.precision}bit，分量 ${sof.nc} 个，最大采样 ${hmax}×${vmax}${dri ? `，重启间隔 ${dri} MCU` : ""}）`);
+
+  // 范围爆破产物：MCU 计数不可用时也能跑（区间穷举不依赖算术判据）。
+  const exportRangeOnly = (reason) => {
+    assertRangeSize();
+    const entries = [];
+    for (let w = rangeWMin; w <= rangeWMax; w++) {
+      for (let h = rangeHMin; h <= rangeHMax; h++) {
+        entries.push({
+          name: `${String(entries.length + 1).padStart(4, "0")}_${w}x${h}_range.jpg`,
+          bytes: setJpegDims(buf, sof.off, w, h),
+        });
+      }
+    }
+    entries.push({
+      name: "README.txt",
+      bytes: new TextEncoder().encode(
+        `JPEG 宽高范围爆破导出\n`
+        + `原文件: ${buf.length} 字节，声明 ${sof.width} × ${sof.height}\n`
+        + `原因: ${reason}（无法按 MCU 整除枚举候选，改用区间穷举）\n`
+        + `区间: 宽 ${rangeWMin}~${rangeWMax} × 高 ${rangeHMin}~${rangeHMax}，共 ${entries.length - 1} 条\n\n`
+        + `文件名格式: 序号_宽x高_range.jpg\n`
+        + `请逐个打开，找出内容可读（文字不扭曲、图像连贯）的那个即为真实尺寸。\n`,
+      ),
+    });
+    const zip = buildZipStore(entries);
+    lines.push("");
+    lines.push(`已按范围爆破导出 ${entries.length - 1} 个候选到 jpeg_candidates.zip（含 README.txt 说明），点击下方按钮下载后逐个打开验证。`);
+    return {
+      status: "ok",
+      text: lines.join("\n"),
+      json: { widthSuspicious: false, rangeBruteForce: true },
+      files: [{ name: "jpeg_candidates.zip", mime: "application/zip", bytes: zip }],
+    };
+  };
 
   if (mode === "manual") {
     let w = Math.max(0, Math.min(65535, Math.round((p && p.width) || 0)));
@@ -372,14 +460,22 @@ function jpgSizeRecoverRun(text, p) {
   if (!sof.baseline) {
     lines.push(`当前是渐进式/非基线 JPEG（${sof.name}），自动数 MCU 不支持。`);
     lines.push("请切「手动」模式指定高度（把高度调大可显示被裁掉的隐藏内容）。");
-    return lines.join("\n");
+    // 范围爆破不依赖 MCU 计数：渐进式同样可以穷举宽高区间写回 SOF。
+    // 早退会让「填了区间却没结果」被误读成「区间内没有真解」。
+    if (!rangeOn) return lines.join("\n");
+    lines.push("");
+    lines.push("已指定范围爆破：MCU 计数不可用，但仍按区间穷举导出（不依赖上面的结论）。");
+    return exportRangeOnly("MCU 计数不可用（非基线 JPEG）");
   }
 
   const mcu = countMcus(buf, parsed);
   if (mcu == null) {
     lines.push("无法从扫描数据恢复高度（可能重启标记异常或编码非标准）。");
     lines.push("请切「手动」模式指定高度。");
-    return lines.join("\n");
+    if (!rangeOn) return lines.join("\n");
+    lines.push("");
+    lines.push("已指定范围爆破：MCU 计数不可用，但仍按区间穷举导出（不依赖上面的结论）。");
+    return exportRangeOnly("MCU 计数不可用（扫描数据异常）");
   }
 
   const mcuW = 8 * hmax;
@@ -413,37 +509,66 @@ function jpgSizeRecoverRun(text, p) {
     // 批量导出：把每个候选都写回 SOF 打成 ZIP，用户逐个打开看哪个是视觉真解，
     // 省去「手动模式填一次、下载一次、看一次」的重复劳动。
     const files = [];
-    if (exportAll && cands.length) {
+    if (exportAll) {
+      const entries = [];
+      const seen = new Set();
+      const pushCand = (w, h, tag) => {
+        if (w < 1 || h < 1 || w > 65535 || h > 65535) return;
+        const key = `${w}x${h}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        entries.push({
+          name: `${String(entries.length + 1).padStart(4, "0")}_${w}x${h}_${tag}.jpg`,
+          bytes: setJpegDims(buf, sof.off, w, h),
+        });
+      };
       // 排序即「与声明尺寸的改动量」由小到大；topN 取前若干个。
       // 注意：这是启发式排序而非概率，不保证真解在 topN 内（misc36 类尾部填充样本
       // 的真解根本不在候选集合里，topN 再大也取不到）。
+      // range 不受 topN 影响——它是用户明确指向的区间，截断会直接丢掉真解。
       const picked = topN > 0 ? cands.slice(0, topN) : cands;
-      const entries = [];
-      for (const [idx, c] of picked.entries()) {
-        const fixed = setJpegDims(buf, sof.off, c.width, c.height);
-        const name = `${String(idx + 1).padStart(3, "0")}_${c.width}x${c.height}.jpg`;
-        entries.push({ name, bytes: fixed });
+      for (const c of picked) pushCand(c.width, c.height, "divisor");
+      const divisorN = entries.length;
+      if (rangeOn) {
+        assertRangeSize();
+        for (let w = rangeWMin; w <= rangeWMax; w++) {
+          for (let h = rangeHMin; h <= rangeHMax; h++) pushCand(w, h, "range");
+        }
       }
-      entries.push({
-        name: "README.txt",
-        bytes: new TextEncoder().encode(
-          `JPEG 宽高候选批量导出\n`
-          + `原文件: ${buf.length} 字节，声明 ${sof.width} × ${sof.height}\n`
-          + `MCU 总数: ${mcu}（每行 ${mcusPerRow} 个 MCU，除不尽 → 宽度已被篡改）\n`
-          + `候选总数: ${cands.length}，本次导出: ${picked.length}`
-          + (topN > 0 ? `（topN=${topN}，按与声明尺寸的改动量由小到大取前 ${topN} 个）` : "（全部）")
-          + `\n\n`
-          + `文件名格式: 序号_宽x高.jpg\n`
-          + `请逐个打开，找出内容可读（文字不扭曲、图像连贯）的那个即为真实尺寸。\n`
-          + `注意：候选仅满足「MCU 总数能整除每行 MCU 数」的算术约束，不保证是视觉真解。\n`
-          + `排序是启发式（与声明尺寸的改动量），不是概率——topN 靠前的候选同样不保证正确。\n`,
-        ),
-      });
-      const zip = buildZipStore(entries);
-      files.push({ name: "jpeg_candidates.zip", mime: "application/zip", bytes: zip });
-      lines.push("");
-      lines.push(`已批量导出 ${picked.length} 个候选（共 ${cands.length} 个）到 jpeg_candidates.zip（含 README.txt 说明），点击下方按钮下载后逐个打开验证。`);
-    } else if (!exportAll && cands.length) {
+      if (entries.length) {
+        entries.push({
+          name: "README.txt",
+          bytes: new TextEncoder().encode(
+            `JPEG 宽高候选批量导出\n`
+            + `原文件: ${buf.length} 字节，声明 ${sof.width} × ${sof.height}\n`
+            + `MCU 总数: ${mcu}（每行 ${mcusPerRow} 个 MCU，除不尽 → 宽度已被篡改）\n`
+            + `候选总数: ${cands.length}，本次导出: ${entries.length - 1}`
+            + `（divisor ${divisorN} / range ${entries.length - 1 - divisorN}）`
+            + (topN > 0 ? `，约数候选按与声明尺寸的改动量由小到大取前 ${topN} 个` : "")
+            + `\n\n`
+            + `文件名格式: 序号_宽x高_来源.jpg\n`
+            + `  divisor — MCU 总数能整除每行 MCU 数\n`
+            + `  range   — 指定宽高区间穷举（不做任何筛选）\n\n`
+            + `请逐个打开，找出内容可读（文字不扭曲、图像连贯）的那个即为真实尺寸。\n`
+            + `注意：候选仅满足「MCU 总数能整除每行 MCU 数」的算术约束，不保证是视觉真解。\n`
+            + `排序是启发式（与声明尺寸的改动量），不是概率——topN 靠前的候选同样不保证正确。\n`,
+          ),
+        });
+        const zip = buildZipStore(entries);
+        files.push({ name: "jpeg_candidates.zip", mime: "application/zip", bytes: zip });
+        lines.push("");
+        lines.push(
+          `已批量导出 ${entries.length - 1} 个候选到 jpeg_candidates.zip`
+          + `（divisor ${divisorN} / range ${entries.length - 1 - divisorN}，含 README.txt 说明），`
+          + `点击下方按钮下载后逐个打开验证。`,
+        );
+      } else {
+        // 勾了导出却无候选：必须说明原因，否则等于骗用户「导出过了」。
+        lines.push("");
+        lines.push("⚠ 已勾选「批量导出」但没有任何候选可导出，未生成 ZIP：MCU 总数在合法范围内没有约数，且未填「范围爆破」区间。");
+        lines.push("   建议：填「范围爆破」的宽起/宽止/高起/高止直接穷举指定区间。");
+      }
+    } else if (cands.length) {
       lines.push("");
       lines.push("💡 勾选参数「批量导出全部候选(ZIP)」可一次导出全部候选到 ZIP，省去逐个手动试。");
     }
@@ -457,11 +582,24 @@ function jpgSizeRecoverRun(text, p) {
 
   if (trueH === sof.height) {
     lines.push(`高度 ${sof.height} 与扫描数据一致（${sof.width} × ${sof.height}），无需修复。`);
-    return lines.join("\n");
+    // 范围爆破是显式兜底：MCU 校验未见篡改也照跑，否则「填了区间却没结果」
+    // 会被误读成「区间内没有真解」，而真相是压根没扫。
+    if (!rangeOn) return lines.join("\n");
+    lines.push("");
+    lines.push("已指定范围爆破：MCU 校验未见篡改，但仍按区间穷举导出（不依赖上面的结论）。");
+    return exportRangeOnly("MCU 校验未见篡改（高度与扫描数据一致）");
   }
   const fixed = setJpegDims(buf, sof.off, sof.width, trueH);
   lines.push(`按扫描数据恢复：真实高度 ${trueH}（原记录 ${sof.height}，宽度 ${sof.width} 不变）。`);
   lines.push("（真实高度按 MCU 块对齐向上取整，末尾多余数行通常为纯色填充，属正常。）");
+  // 宽度可信、高度已自动恢复：这是「算术上已定解」的路径，默认直接给修复后单图。
+  // 但用户显式要求范围爆破时仍要跑——真解未必唯一（例如隐藏块藏在更靠下的行），
+  // 静默跳过等于替用户下结论。
+  if (rangeOn) {
+    lines.push("");
+    lines.push("已指定范围爆破：高度已按 MCU 恢复，但仍按区间穷举导出（不依赖上面的结论）。");
+    return exportRangeOnly("高度已按 MCU 恢复（宽度可信），区间穷举用于交叉验证");
+  }
   lines.push("");
   lines.push("修复后 base64（已写回 SOF 高度）：");
   lines.push(bytesToB64(fixed));
@@ -647,6 +785,11 @@ register({
     // topN / 扫描参数只在打开批量导出后显示——与「宽/高」这类真实尺寸参数放在一起
     // 会被误读成「导出图片的宽高」。visibleWhen 由 UI 按 bool 参数显隐。
     { key: "topN", label: "只导出前 N 个(0=全部)", type: "number", default: 0, placeholder: "按与声明尺寸的改动量由小到大", visibleWhen: { exportAll: true } },
+    // 范围爆破：整除候选覆盖不到真解时的兜底穷举。四个框都填才生效。
+    { key: "rangeWMin", label: "范围爆破·宽起", type: "number", default: 0, placeholder: "如 900", visibleWhen: { exportAll: true } },
+    { key: "rangeWMax", label: "范围爆破·宽止", type: "number", default: 0, placeholder: "如 1100", visibleWhen: { exportAll: true } },
+    { key: "rangeHMin", label: "范围爆破·高起", type: "number", default: 0, placeholder: "如 400", visibleWhen: { exportAll: true } },
+    { key: "rangeHMax", label: "范围爆破·高止", type: "number", default: 0, placeholder: "如 600", visibleWhen: { exportAll: true } },
   ],
   run: jpgSizeRecoverRun,
   acceptsBytes: true,
