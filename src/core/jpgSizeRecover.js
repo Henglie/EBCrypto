@@ -235,7 +235,9 @@ function countMcus(jpeg, p) {
   const mcuW = 8 * hmax;
   const mcusPerRow = Math.ceil(p.sof.width / Math.max(1, mcuW));
   if (mcusPerRow === 0) return null;
-  const safety = mcusPerRow * 200000; // 防损坏数据死循环
+  // 防损坏数据死循环：上限与声明宽度解耦（原 mcusPerRow×200000 在宽度被篡改时会失真，
+  // 真实 MCU 总数可能远大于按假宽度算出的行数）。
+  const safety = 64 * 1024 * 1024;
   outer:
   for (;;) {
     for (const sc of p.scanComps) {
@@ -274,8 +276,45 @@ function countMcus(jpeg, p) {
     if (mcu > safety) break;
   }
   if (mcu === 0) return null;
+  return mcu;
+}
+
+/**
+ * MCU 几何：给定 MCU 总数与每行 MCU 数，换算满 MCU 行对应的高度（像素）。
+ * @returns {number} 高度（向上取整到 MCU 高度）
+ */
+function mcuRowsToHeight(mcu, mcusPerRow, vmax) {
   const mcuRows = Math.ceil(mcu / mcusPerRow);
   return mcuRows * 8 * vmax;
+}
+
+/**
+ * 宽度被篡改时枚举候选宽高：只保留「MCU 总数能被每行 MCU 数整除」的组合。
+ * 判据是纯算术约束（无视觉假设），因此不会像启发式打分那样在边界样本上选错；
+ * 代价是可能给出多个候选，由用户逐个验证。
+ * @param {number} mcu MCU 总数
+ * @param {number} mcuW MCU 宽度（8×hmax）
+ * @param {number} mcuH MCU 高度（8×vmax）
+ * @param {number} curW 声明宽度（用于排序）
+ * @param {number} curH 声明高度（用于排序）
+ * @returns {Array<{width:number,height:number,cols:number,rows:number}>}
+ */
+function enumerateJpegWidthCandidates(mcu, mcuW, mcuH, curW, curH) {
+  const out = [];
+  for (let cols = 1; cols <= mcu; cols++) {
+    if (mcu % cols !== 0) continue;
+    const rows = mcu / cols;
+    const width = cols * mcuW;
+    const height = rows * mcuH;
+    if (width < 1 || width > 65535 || height < 1 || height > 65535) continue;
+    out.push({ width, height, cols, rows });
+  }
+  // 排序：与声明尺寸的改动量小者优先（对数比避免大尺寸被过度惩罚）。
+  // 仅用于排序可读性，不影响候选集合本身。
+  const drift = (c) =>
+    Math.abs(Math.log(c.width / Math.max(1, curW))) + Math.abs(Math.log(c.height / Math.max(1, curH)));
+  out.sort((a, b) => drift(a) - drift(b));
+  return out;
 }
 
 /** 把宽高写回 SOF 段（高 @off+5，宽 @off+7，均大端）。 */
@@ -331,12 +370,48 @@ function jpgSizeRecoverRun(text, p) {
     return lines.join("\n");
   }
 
-  const trueH = countMcus(buf, parsed);
-  if (trueH == null) {
+  const mcu = countMcus(buf, parsed);
+  if (mcu == null) {
     lines.push("无法从扫描数据恢复高度（可能重启标记异常或编码非标准）。");
     lines.push("请切「手动」模式指定高度。");
     return lines.join("\n");
   }
+
+  const mcuW = 8 * hmax;
+  const mcuH = 8 * vmax;
+  const mcusPerRow = Math.ceil(sof.width / Math.max(1, mcuW));
+  const trueH = mcuRowsToHeight(mcu, mcusPerRow, vmax);
+
+  // 整除校验：MCU 总数必须能被「每行 MCU 数」整除（最后一行允许不足一整行由编码器补齐，
+  // 但补齐只会让总数**多于**理论值，不会出现非整数行）。除不尽 = 声明宽度不可信，
+  // 此时按假宽度算出的高度没有任何意义 —— 这是「宽度被篡改」的唯一可靠信号。
+  // 典型：misc35 声明 900×150，MCU 总数 7875 ÷ 113 = 69.69，除不尽。
+  if (mcu % mcusPerRow !== 0) {
+    lines.push(`MCU 总数 ${mcu}，按声明宽度 ${sof.width} 每行 ${mcusPerRow} 个 MCU → ${mcu} ÷ ${mcusPerRow} = ${(mcu / mcusPerRow).toFixed(2)}，除不尽。`);
+    lines.push("⚠ 声明宽度不可信（宽度已被篡改），按该宽度反推的高度无意义。");
+    const cands = enumerateJpegWidthCandidates(mcu, mcuW, mcuH, sof.width, sof.height);
+    if (cands.length) {
+      lines.push("");
+      lines.push(`满足「MCU 总数整除每行 MCU 数」的候选宽高（共 ${cands.length} 个，按与声明尺寸的接近度排序）：`);
+      for (const [idx, c] of cands.slice(0, 12).entries()) {
+        lines.push(`  #${idx + 1}  ${c.width} × ${c.height}（每行 ${c.cols} MCU × ${c.rows} 行）`);
+      }
+      if (cands.length > 12) lines.push(`  …… 其余 ${cands.length - 12} 个已省略`);
+      lines.push("");
+      lines.push("请切「手动」模式填入上表中的宽高逐个验证（自动模式无法判定哪个候选是视觉上的真解）。");
+    } else {
+      lines.push("未找到合法的整除候选宽高（MCU 总数可能为损坏数据）。");
+      lines.push("请切「手动」模式指定宽高。");
+    }
+    // widthSuspicious 供拖入路径（imageAnalysis）识别「检测到篡改但无可信产物」，
+    // 产出纯报告卡而不是静默丢弃；files 缺省即不产出下载按钮。
+    return {
+      status: "ok",
+      text: lines.join("\n"),
+      json: { widthSuspicious: true, mcuTotal: mcu, mcusPerRow, candidates: cands },
+    };
+  }
+
   if (trueH === sof.height) {
     lines.push(`高度 ${sof.height} 与扫描数据一致（${sof.width} × ${sof.height}），无需修复。`);
     return lines.join("\n");
@@ -501,7 +576,10 @@ function tamperHeight(jpeg, fakeH) {
     return new Uint8Array(parts);
   })();
   const parsedRst = jpegParse(rst);
-  const hRst = countMcus(rst, parsedRst);
+  const mcuRst = countMcus(rst, parsedRst);
+  const vmaxRst = Math.max(1, ...parsedRst.sof.comps.map((c) => c.v));
+  const hRst = mcuRst == null ? null
+    : mcuRowsToHeight(mcuRst, Math.ceil(parsedRst.sof.width / (8 * Math.max(1, ...parsedRst.sof.comps.map((c) => c.h)))), vmaxRst);
   if (hRst !== 24) throw new Error(`jpgSizeRecover 自检⑨失败：DRI 路径真高 ${hRst}（期望 24）`);
 })();
 
@@ -531,6 +609,8 @@ export {
   jpgSizeRecoverRun,
   jpegParse,
   countMcus,
+  mcuRowsToHeight,
+  enumerateJpegWidthCandidates,
   HuffTable,
   BitReader,
   makeBaselineJpeg, // 供回归脚本构造已知结构的测试 JPEG
