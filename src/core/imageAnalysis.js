@@ -802,6 +802,7 @@ const SIZE_RECOVER_OPS = [
   ["pngSizeRecover", "PNG 宽高修复"],
   ["bmpSizeRecover", "BMP 宽高修复"],
   ["jpgSizeRecover", "JPEG 宽高修复"],
+  ["gifSizeRecover", "GIF 宽高检测"],
 ];
 
 // JPEG 的自动模式对**任何**高度非 MCU 对齐的正常照片都会算出「真实高度」比记录值大
@@ -862,7 +863,7 @@ function buildSizeRecoverSections(bytes, name) {
     // 检测到篡改但无法自动定解（如 JPEG 宽度被改：MCU 总数除不尽每行 MCU 数）。
     // 这类结果没有可信的修复文件，故不产出下载卡；但告警不能静默丢弃，
     // 否则拖入路径看不到任何提示，只能以纯报告卡呈现。
-    if (r.json && r.json.widthSuspicious) {
+    if (r.json && (r.json.widthSuspicious || r.json.sizeSuspicious)) {
       const reportText = stripEmbeddedBase64(r.text || "");
       sections.push({
         id: "img-sizerecover",
