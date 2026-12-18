@@ -179,6 +179,8 @@ function gifSizeRecoverRun(text, p) {
   const mode = (p && p.mode) || "auto";
   // 批量导出：把全部候选写回头字段并打成 ZIP（默认关闭，避免误产大包）。
   const exportAll = !!(p && p.exportAll);
+  // 只导出排序靠前的 N 个候选（0 = 全部）。排序口径见 enumerateGifWidthCandidates。
+  const topN = Math.max(0, Math.min(1000, Math.round((p && p.topN) || 0)));
   // 非约数型真解的宽度扫描中心与半径（见下方 scanW）。
   // 0 = 不扫描；仅 exportAll 时生效。
   const scanWidth = Math.max(0, Math.min(65535, Math.round((p && p.scanWidth) || 0)));
@@ -282,7 +284,10 @@ function gifSizeRecoverRun(text, p) {
           bytes: fixed,
         });
       };
-      for (const c of cands) pushCand(c.width, c.height, "divisor");
+      // topN 只截断约数候选；nearW（指定宽度扫描）不受影响——它本就是用户
+      // 明确指向的区间，截断会直接丢掉真解。
+      const picked = topN > 0 ? cands.slice(0, topN) : cands;
+      for (const c of picked) pushCand(c.width, c.height, "divisor");
       // 非约数型真解（尾部填充 / 隐藏块）：真解的宽高不一定是像素数的约数
       // （misc36 真解 940×250 = 235000，而像素数 243000 —— 940 不是它的约数）。
       // 这类图渲染时末尾行会被截断或补白，肉眼仍可辨认，故按宽度区间扫描补齐：
@@ -304,7 +309,9 @@ function gifSizeRecoverRun(text, p) {
             `GIF 宽高候选批量导出\n`
             + `原文件: ${buf.length} 字节，声明 ${g.screenWidth} × ${g.screenHeight}\n`
             + `LZW 实解像素数: ${decoded0}（声明 ${f0.width}×${f0.height} = ${f0.width * f0.height}）\n`
-            + `条目数: ${entries.length}\n\n`
+            + `整除候选总数: ${cands.length}，本次导出条目: ${entries.length - 1}`
+            + (topN > 0 ? `（topN=${topN}，约数候选按与声明尺寸的改动量由小到大取前 ${topN} 个）` : "（全部）")
+            + `\n\n`
             + `文件名格式: 序号_宽x高_来源.gif\n`
             + `  divisor — 像素数能被该宽度整除\n`
             + `  nearW  — 指定宽度附近扫描（高度 = floor(像素数 ÷ 宽)，非约数）\n\n`
@@ -327,6 +334,10 @@ function gifSizeRecoverRun(text, p) {
   }
   lines.push("");
   lines.push("自动模式只做检测，不给出唯一解。请切「手动」模式填入宽高逐个验证。");
+  if (!exportAll) {
+    lines.push("💡 勾选参数「批量导出全部候选(ZIP)」可一次导出候选到 ZIP，省去逐个手动试。");
+    lines.push("   注意：真解若不是像素数的约数（尾部填充），需另填「额外扫描宽度中心」才会导到。");
+  }
   return {
     status: "ok",
     text: lines.join("\n"),
@@ -353,6 +364,7 @@ register({
     { key: "width", label: "宽(手动,0=不改)", type: "number", default: 0, placeholder: "仅手动模式生效" },
     { key: "height", label: "高(手动,0=不改)", type: "number", default: 0, placeholder: "仅手动模式生效" },
     { key: "exportAll", label: "批量导出全部候选(ZIP)", type: "bool", default: false, placeholder: "仅自动模式且检测到异常时生效" },
+    { key: "topN", label: "只导出前 N 个(0=全部)", type: "number", default: 0, placeholder: "配合批量导出，按改动量由小到大" },
     { key: "scanWidth", label: "额外扫描宽度中心(0=不扫)", type: "number", default: 0, placeholder: "真解不是约数时用，如 940" },
     { key: "scanRadius", label: "扫描半径(±)", type: "number", default: 10, placeholder: "配合扫描宽度中心" },
   ],
