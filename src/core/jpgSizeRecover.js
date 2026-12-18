@@ -24,6 +24,7 @@
  * 转写为本文件尾自检 IIFE（手构造的极小基线 JPEG，含灰度/采样因子/重启间隔/手动/非JPEG 边界）。
  */
 import { register } from "./registry.js";
+import { buildZipStore } from "./zipStore.js";
 
 // ============ 通用工具（自包含） ============
 
@@ -338,6 +339,8 @@ function jpgSizeRecoverRun(text, p) {
     ? (p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes))
     : b64ToBytes(text);
   const mode = (p && p.mode) || "auto";
+  // 批量导出：宽度被篡改时把全部候选写回 SOF 并打成 ZIP（默认关闭，避免误产大包）。
+  const exportAll = !!(p && p.exportAll);
   // 注意：非 JPEG 输入**必须抛错**（本文件末尾自检④写死了该契约），
   // 调用方（如 imageAnalysis 的拖入路径）自行 try/catch 判容器。
   const parsed = jpegParse(buf);
@@ -405,10 +408,38 @@ function jpgSizeRecoverRun(text, p) {
     }
     // widthSuspicious 供拖入路径（imageAnalysis）识别「检测到篡改但无可信产物」，
     // 产出纯报告卡而不是静默丢弃；files 缺省即不产出下载按钮。
+    // 批量导出：把每个候选都写回 SOF 打成 ZIP，用户逐个打开看哪个是视觉真解，
+    // 省去「手动模式填一次、下载一次、看一次」的重复劳动。
+    const files = [];
+    if (exportAll && cands.length) {
+      const entries = [];
+      for (const [idx, c] of cands.entries()) {
+        const fixed = setJpegDims(buf, sof.off, c.width, c.height);
+        const name = `${String(idx + 1).padStart(3, "0")}_${c.width}x${c.height}.jpg`;
+        entries.push({ name, bytes: fixed });
+      }
+      entries.push({
+        name: "README.txt",
+        bytes: new TextEncoder().encode(
+          `JPEG 宽高候选批量导出\n`
+          + `原文件: ${buf.length} 字节，声明 ${sof.width} × ${sof.height}\n`
+          + `MCU 总数: ${mcu}（每行 ${mcusPerRow} 个 MCU，除不尽 → 宽度已被篡改）\n`
+          + `候选数: ${cands.length}\n\n`
+          + `文件名格式: 序号_宽x高.jpg\n`
+          + `请逐个打开，找出内容可读（文字不扭曲、图像连贯）的那个即为真实尺寸。\n`
+          + `注意：候选仅满足「MCU 总数能整除每行 MCU 数」的算术约束，不保证是视觉真解。\n`,
+        ),
+      });
+      const zip = buildZipStore(entries);
+      files.push({ name: "jpeg_candidates.zip", mime: "application/zip", bytes: zip });
+      lines.push("");
+      lines.push(`已批量导出全部 ${cands.length} 个候选到 jpeg_candidates.zip（含 README.txt 说明），点击下方按钮下载后逐个打开验证。`);
+    }
     return {
       status: "ok",
       text: lines.join("\n"),
       json: { widthSuspicious: true, mcuTotal: mcu, mcusPerRow, candidates: cands },
+      ...(files.length ? { files } : {}),
     };
   }
 
@@ -600,6 +631,7 @@ register({
       ] },
     { key: "width", label: "宽(手动,0=不改)", type: "number", default: 0, placeholder: "仅手动模式生效" },
     { key: "height", label: "高(手动,0=不改)", type: "number", default: 0, placeholder: "仅手动模式生效" },
+    { key: "exportAll", label: "批量导出全部候选(ZIP)", type: "bool", default: false, placeholder: "仅自动模式且宽度可疑时生效" },
   ],
   run: jpgSizeRecoverRun,
   acceptsBytes: true,
