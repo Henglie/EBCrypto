@@ -1508,6 +1508,7 @@ export default {
  // ---- 新增 op（forensic/stego/modern）----
   "op.gifTiming.name": "GIF 帧时序隐写",
   "op.jpgSizeRecover.name": "JPEG 宽高修复",
+  "op.gifSizeRecover.name": "GIF 宽高检测",
   "op.zipRepair.name": "ZIP 伪加密修复",
   "op.zipPseudoEncrypt.name": "ZIP 伪加密（置位）",
   "op.stringsExtract.name": "字符串提取（strings）",
@@ -3375,6 +3376,7 @@ export default {
   "op.unitConv.desc": "数据量 B/KB/MB/GB/TB/PB 与 KiB/MiB/GiB/TiB/PiB 两制并列（SI 1000 制 vs IEC 60027-2 1024 制，系数全部可溯源）；速率 bps/Kbps/Mbps/Gbps ↔ B/s/KB/s/MB/s（bit×8）；时间 ns~d；纯数字触发时间戳纪元对照（Unix 秒/毫秒、FILETIME、Cocoa、Chrome μs、DOS 打包，数量级自动嗅探）；频率 Hz~GHz；角度 deg/rad/gon。数据量全程 BigInt 有理数，PB 级零精度损失，精确小数与截断位明确标注。",
   "op.gifTiming.desc": "读每帧图形控制扩展的 Delay Time（厘秒），映射为数字序列 / ASCII / 阈值二值化位流，解出藏在播放时长里的信息",
   "op.jpgSizeRecover.desc": "基线 JPEG 数 MCU 反推真实高度（SOF 无校验和，熵解码扫描数据数块即得；CTF 改高度藏图的 JPEG 版）+ 手动强制宽高，输出修复后 base64",
+  "op.gifSizeRecover.desc": "LZW 实解像素数 vs 帧声明尺寸校验，检测 GIF 宽高篡改（GIF 头无校验和，只看字段无法判断；像素流长度是物理约束）+ 手动强制宽高，输出修复后 base64",
   "op.zipRepair.desc": "清除中央目录与本地文件头通用位标志的加密位（bit0，可连带强加密位 bit6）。走 EOCD→中央目录→本地头精确路径，不误伤压缩数据。伪加密=标志位被置 1 但数据未加密，清位即可正常解压；输出修复后 base64",
   "op.zipPseudoEncrypt.desc": "把中央目录与本地文件头的加密位（bit0）置 1 而不动数据——制造「需要密码」假象，「ZIP 伪加密修复」的逆操作，可用于出题与演示；输出置位后 base64",
   "op.adsTool.desc": "检测/提取/删除/添加 ZIP 内嵌的 NTFS 备用数据流（ADS）。Windows 右键压缩会把 ADS 连同 NTFS 扩展字段一起打进 ZIP——「file.txt:secret」类 CTF 题的载体。纯 JS 实现替代原 ntfsstreams GUI exe。注意：浏览器拿不到主机文件系统上文件的真实 ADS，本工具作用于 ZIP 载体。",

@@ -1489,6 +1489,7 @@ export default {
  // ---- new ops (forensic/stego/modern) ----
   "op.gifTiming.name": "GIF Frame Timing Stego",
   "op.jpgSizeRecover.name": "JPEG Size Recover",
+  "op.gifSizeRecover.name": "GIF Size Check",
   "op.zipRepair.name": "ZIP Fake-Encryption Repair",
   "op.zipPseudoEncrypt.name": "ZIP Pseudo-Encrypt (Set Bit)",
   "op.stringsExtract.name": "Strings Extract",
@@ -3368,6 +3369,7 @@ export default {
   "op.unitConv.desc": "Data sizes B/KB/MB/GB/TB/PB alongside KiB/MiB/GiB/TiB/PiB (SI 1000 vs IEC 60027-2 1024, all factors traceable); rates bps/Kbps/Mbps/Gbps ↔ B/s/KB/s/MB/s (bit×8); time ns~d; a pure number triggers timestamp-epoch cross-reference (Unix s/ms, FILETIME, Cocoa, Chrome μs, DOS packed, magnitude auto-sniffed); frequency Hz~GHz; angle deg/rad/gon. Data sizes use BigInt rationals throughout — zero precision loss at PB scale, exact decimals and truncation clearly marked",
   "op.gifTiming.desc": "Reads each frame's Graphic Control Extension Delay Time (centiseconds), mapped to digit sequences / ASCII / threshold-binarized bitstreams, recovering information hidden in playback durations",
   "op.jpgSizeRecover.desc": "Recovers the true height of a baseline JPEG by counting MCUs (SOF has no checksum; entropy-decoding and counting blocks yields it; the JPEG version of CTF hidden images via edited height) + manual forced dimensions, outputs the repaired base64",
+  "op.gifSizeRecover.desc": "Validates LZW-decoded pixel count against the frame's declared dimensions to detect GIF size tampering (GIF headers carry no checksum, so header fields alone cannot tell; the pixel stream length is a physical constraint) + manual forced width/height, outputs the repaired base64",
   "op.zipRepair.desc": "Clears the encryption bit (bit0, optionally the strong-encryption bit6 too) in the central directory and local file headers. Walks the exact EOCD→central directory→local header path, never touching compressed data. Fake encryption = flag bits set but data unencrypted; clearing the bit restores normal extraction; outputs the repaired base64",
   "op.zipPseudoEncrypt.desc": "Sets the encryption bit (bit0) in the central directory and local file headers without touching data — creating a 'password required' illusion; the inverse of 'ZIP Fake-Encryption Repair', useful for challenge authoring and demos; outputs the bit-set base64",
   "op.adsTool.desc": "Detects/extracts/deletes/adds NTFS alternate data streams (ADS) embedded in a ZIP. Windows right-click compression packs ADS into the ZIP along with NTFS extended fields — the carrier of 'file.txt:secret'-style CTF challenges. A pure-JS replacement for the original ntfsstreams GUI exe. Note: the browser cannot see real ADS on host-filesystem files; this tool works on ZIP carriers",
