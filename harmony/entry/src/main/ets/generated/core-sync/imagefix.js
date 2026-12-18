@@ -13,6 +13,7 @@
  * - 字节序：PNG/JPEG 大端，GIF 小端。
  */
 import { register } from "./registry.js";
+import { inflateRaw } from "./pcapDeep.js";
 
 // ============================================================
 // base64 ↔ bytes 工具
@@ -123,6 +124,161 @@ function applyPngSize(buf, width, height) {
   setU32be(out, 16, width);
   setU32be(out, 20, height);
   return out;
+}
+
+// ============================================================
+// PNG 宽高恢复第二判据：IDAT 像素流精确因式分解
+// 背景：出题人改完 IHDR 宽高后可能同步重算 CRC（ctfshow misc34 类），
+//   此时 CRC 判据完全失效。IDAT 解压后的像素流长度是物理约束，无法伪造：
+//     n === height × (rowBytes(width) + 1)     // 每行开头 1 个滤波器字节
+//   枚举能整除 n 的 stride，再用「每行首字节 ∈ {0..4}」过滤伪解。
+// ============================================================
+
+// 探测用的解压上限：低于 pcapDeep 的 64MiB 软阈值，避免 limitGuard 弹窗阻塞 UI。
+// 超过此值的 PNG 本路径直接判「IDAT 不可用」，回退到 CRC 判据。
+const PROBE_MAX_INFLATE = 48 * 1024 * 1024;
+
+// 取出全部 IDAT 并拼接（PNG 规范：IDAT 是一条连续 zlib 流，可任意分块/空块）
+function collectPngIdat(buf) {
+  let off = 8;
+  const parts = [];
+  let total = 0;
+  while (off + 8 <= buf.length) {
+    const len = u32be(buf, off);
+    const type = String.fromCharCode(buf[off + 4], buf[off + 5], buf[off + 6], buf[off + 7]);
+    if (off + 8 + len > buf.length) break; // 越界块：停止
+    if (type === "IDAT") { parts.push(buf.subarray(off + 8, off + 8 + len)); total += len; }
+    if (type === "IEND") break;
+    off += 12 + len;
+  }
+  if (!parts.length) return null;
+  const z = new Uint8Array(total);
+  let o = 0;
+  for (const p of parts) { z.set(p, o); o += p.length; }
+  return z;
+}
+
+// zlib 流解压（RFC 1950）：与 pngChunks.js / stegoImage2.js 的 _inflateZlib 同范式
+function inflateZlibStream(zb, maxOutput) {
+  if (!zb || zb.length < 6) throw new Error("zlib 数据过短");
+  const cmf = zb[0], flg = zb[1];
+  if ((cmf & 0x0f) !== 8) throw new Error("zlib CM≠8（压缩方法非法）");
+  if (((cmf << 8) | flg) % 31 !== 0) throw new Error("zlib 头校验失败（CMF/FLG 非 31 倍数）");
+  return inflateRaw(zb.subarray(2, zb.length - 4), maxOutput);
+}
+
+// 读 PNG 像素流布局参数；隔行/不支持的色彩类型返回 null。
+// 注意：低位深（1/2/4 bit）下「每像素字节数」不是整数，必须按整行算：
+//   rowBytes = ceil(width × samplesPerPixel × bitDepth / 8)
+// 若按 bpp = samples × ceil(bitDepth/8) 算，4bit 调色板图会被误判为不一致。
+function pngPixelLayout(buf) {
+  const bitDepth = buf[24], colorType = buf[25], interlace = buf[28];
+  if (interlace !== 0) return null; // Adam7 隔行：行布局不规则，本路径不适用
+  const sppMap = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }; // 每像素采样数：灰度/RGB/调色板/灰度透明/RGBA
+  if (!(colorType in sppMap)) return null;
+  return { bitDepth, colorType, spp: sppMap[colorType], bitsPerPixel: sppMap[colorType] * bitDepth };
+}
+
+// 给定宽度算该行像素字节数（不含滤波字节）
+function pngRowBytes(width, bitsPerPixel) {
+  return Math.max(1, Math.ceil((width * bitsPerPixel) / 8));
+}
+
+/**
+ * 探测 IDAT 像素流，校验声明尺寸是否自洽并反推候选宽高。
+ * @param {Uint8Array} buf PNG 字节
+ * @param {number} MAX 边长上限（默认 8192，与 CRC 爆破口径一致）
+ * @returns {{rawLen,expectedLen,consistent,bitsPerPixel,cands}|null} IDAT 缺失/解压失败/隔行图返回 null
+ */
+function probePngIdat(buf, MAX = 8192) {
+  const zb = collectPngIdat(buf);
+  if (!zb) return null;
+  let raw;
+  // 显式传 maxOutput：不传会落到 pcapDeep 的默认硬上限（256MiB），
+  // 且超过 64MiB 软阈值时 limitGuard 会调 globalThis.confirm 弹窗阻塞 UI。
+  // 本探测只需验证长度，无需解压超大载荷，超过上限直接视为不可用。
+  try { raw = inflateZlibStream(zb, PROBE_MAX_INFLATE); } catch { return null; }
+  const n = raw.length;
+  const layout = pngPixelLayout(buf);
+  if (!layout) return null;
+  const { bitsPerPixel } = layout;
+
+  const curW = u32be(buf, 16), curH = u32be(buf, 20);
+  const expectedLen = curH * (pngRowBytes(curW, bitsPerPixel) + 1);
+  const consistent = (n === expectedLen); // 声明尺寸与像素流吻合 → 未被篡改
+
+  const cands = [];
+  // stride = rowBytes + 1；上界按 MAX 宽度的最大 rowBytes 算，循环次数有硬上限
+  const strideMax = Math.min(n, pngRowBytes(MAX, bitsPerPixel) + 1);
+  for (let stride = 2; stride <= strideMax; stride++) {
+    if (n % stride !== 0) continue;
+    const rowBytes = stride - 1;
+    if (rowBytes <= 0) continue;
+    // 由 rowBytes 反推宽度区间：rowBytes = ceil(w × bitsPerPixel / 8)
+    // 低位深（1/2/4 bit）下同一 rowBytes 对应多个宽度（如 1bit rb=11 → 宽 81..88），
+    // 只取区间上界会漏掉真值，故保留完整区间供下游选择。
+    const wMax = Math.floor((rowBytes * 8) / bitsPerPixel);
+    if (wMax < 8 || wMax > MAX) continue;
+    if (pngRowBytes(wMax, bitsPerPixel) !== rowBytes) continue;
+    // 区间下界：满足 pngRowBytes(w) === rowBytes 的最小 w
+    let wMin = wMax;
+    while (wMin > 8 && pngRowBytes(wMin - 1, bitsPerPixel) === rowBytes) wMin--;
+    const h = n / stride;
+    if (h < 8 || h > MAX) continue;
+    // 滤波器字节校验：合法 PNG 每行首字节必须是 0..4
+    let validRows = 0;
+    for (let r = 0; r < h; r++) { const f = raw[r * stride]; if (f >= 0 && f <= 4) validRows++; }
+    if (validRows !== h) continue;
+    if (wMax === curW && h === curH) continue; // 与声明相同，不算「恢复」
+    // width 取区间上界（最接近 rowBytes×8/bitsPerPixel 的整数解）；
+    // 低位深下真实宽度可能是区间内任意值，widthMin 供报告与人工判断参考。
+    cands.push({ width: wMax, widthMin: wMin, height: h, validRows, totalRows: h });
+  }
+  return { rawLen: n, expectedLen, consistent, bitsPerPixel, widthAmbiguous: bitsPerPixel < 8, cands };
+}
+
+// 修复宽高并同步重算 IHDR CRC。
+// IDAT 路径恢复出的尺寸与原 CRC 不匹配，必须重算，否则严格解码器会拒读。
+function applyPngSizeWithCrc(buf, width, height) {
+  const out = applyPngSize(buf, width, height);
+  setU32be(out, 29, crc32(out, 12, 29));
+  return out;
+}
+
+/**
+ * IDAT 候选排序。
+ *
+ * 排序依据（从强到弱）：
+ * 1. 与声明尺寸的相对改动越小越可信（对数比）。出题人改尺寸通常只改几倍，
+ *    伪解往往是「宽度放大数倍、高度缩小数倍」，总改动量明显更大。
+ * 2. 保留声明单边者次之 —— 只改一边的题，真值必然与声明共享另一边。
+ * 3. 滤波器有效行占比高者优先。
+ *
+ * 为何 drift 优先于 anchor：实测「宽高都改」时（真 300×200 假 150×100），
+ * 伪解 601×100 与声明共享高度、anchor=1，但其 drift=1.388 大于真值的 1.386；
+ * 若 anchor 优先会把伪解排到首位。反之「只改一边」时真值 anchor=1 且 drift 最小，
+ * 两项同时满足，drift 优先不会误伤。
+ *
+ * @param {Array<{width,height,validRows,totalRows}>} cands
+ * @param {number} curW 声明宽度
+ * @param {number} curH 声明高度
+ * @returns {Array} 排序后的候选（原数组副本）
+ */
+function sortPngIdatCandidates(cands, curW, curH) {
+  const score = (c) => {
+    const keepW = c.width === curW, keepH = c.height === curH;
+    // 保留单边 = 1；宽高都变 = 0；与声明完全相同已在 probePngIdat 过滤
+    const anchor = (keepW ? 1 : 0) + (keepH ? 1 : 0);
+    // 相对改动量（对数比），越小越可信
+    const drift = Math.abs(Math.log(c.width / curW)) + Math.abs(Math.log(c.height / curH));
+    return { anchor, drift, ratio: c.validRows / c.totalRows };
+  };
+  return cands.slice().sort((a, b) => {
+    const sa = score(a), sb = score(b);
+    if (Math.abs(sb.drift - sa.drift) > 1e-9) return sa.drift - sb.drift; // 改动小优先
+    if (sb.anchor !== sa.anchor) return sb.anchor - sa.anchor; // 保留单边次之
+    return sb.ratio - sa.ratio;
+  });
 }
 
 // ============================================================
@@ -461,20 +617,69 @@ function formatPngRecoverReport(buf) {
   const stored = u32be(buf, 29).toString(16).padStart(8, "0");
   const calc = crc32(buf, 12, 29).toString(16).padStart(8, "0");
   lines.push(`当前宽高: ${cur.width} × ${cur.height}`);
-  lines.push(`IHDR CRC32: 存=${stored} / 算=${calc} ${tampered ? "（不符，宽高可能被篡改）" : "（校验通过，宽高未被篡改）"}`);
-  if (!tampered) {
-    lines.push("宽高未被篡改，无需爆破恢复。");
+  lines.push(`IHDR CRC32: 存=${stored} / 算=${calc} ${tampered ? "（不符，宽高可能被篡改）" : "（校验通过）"}`);
+
+  // 统一先探一次 IDAT：CRC 判据在「改宽高后重算 CRC」时完全失效，
+  // 而 IDAT 像素流长度是物理约束，无法伪造，两条判据互为兜底。
+  const probe = probePngIdat(buf);
+  if (probe) {
+    lines.push(`IDAT 像素流: ${probe.rawLen} 字节，声明尺寸需要 ${probe.expectedLen} 字节`
+      + `（每像素 ${probe.bitsPerPixel} bit）→ ${probe.consistent ? "一致" : "不一致（宽高已被篡改）"}`);
+  }
+
+  // ---- 路径 1：CRC 不符 → 原有 CRC 爆破（判据可靠，优先） ----
+  if (tampered) {
+    lines.push("\n开始爆破恢复真实宽高（先只爆高度，再爆宽度，最后双爆兜底）...");
+    const r = recoverPngSize(buf);
+    if (r) {
+      lines.push(`恢复成功 [模式: ${r.mode}]：真实宽高 = ${r.width} × ${r.height}`);
+      const fixed = applyPngSize(buf, r.width, r.height); // CRC 本就匹配，无需重算
+      lines.push(`\n已生成修复后的文件（out.png），用下载按钮保存。`);
+      return { text: lines.join("\n"), fixed };
+    }
+    lines.push("CRC 爆破未命中，继续尝试 IDAT 像素流精确分解...");
+  }
+
+  // ---- 路径 2：IDAT 精确因式分解（对 CRC 自洽/不自洽均有效） ----
+  if (!probe) {
+    lines.push(tampered
+      ? "爆破失败：CRC 与 IDAT 两条路径均不可用（IDAT 缺失/解压失败/隔行图）。"
+      : "IDAT 不可用（缺失/解压失败/隔行图），且 CRC 校验通过，视为正常文件。");
     return { text: lines.join("\n"), fixed: null };
   }
-  lines.push("\n开始爆破恢复真实宽高（先只爆高度，再爆宽度，最后双爆兜底）...");
-  const r = recoverPngSize(buf);
-  if (!r) {
-    lines.push("爆破失败：在 1..8192 范围内未找到匹配 CRC 的宽高组合。");
+
+  // CRC 自洽 + 像素流与声明尺寸吻合 + 无其他候选 → 确实未被篡改（正常文件零误报）
+  if (!probe.cands.length) {
+    lines.push(probe.consistent
+      ? "宽高与 IDAT 像素流长度一致，未发现篡改，无需爆破恢复。"
+      : "未找到能精确分解像素流的宽高组合（数据可能被截断或色彩类型异常）。");
     return { text: lines.join("\n"), fixed: null };
   }
-  lines.push(`恢复成功 [模式: ${r.mode}]：真实宽高 = ${r.width} × ${r.height}`);
-  const fixed = applyPngSize(buf, r.width, r.height);
-  lines.push(`\n已生成修复后的文件（out.png），用下载按钮保存。`);
+
+  // 多解排序：CTF 常见手法是「只改一边」，此时真值必然与声明共享另一边，
+  // 故优先「保留声明单边」的候选；同类再按「与声明的接近程度」排（改动越小越可信）。
+  const cands = sortPngIdatCandidates(probe.cands, cur.width, cur.height);
+  const best = cands[0];
+  const mode = (best.width !== cur.width && best.height !== cur.height) ? "idat-both"
+    : (best.width !== cur.width) ? "idat-width-only" : "idat-height-only";
+  const confidence = Math.round((best.validRows / best.totalRows) * 100);
+
+  lines.push(`\nIDAT 像素流可精确分解为 ${cands.length} 组候选宽高：`);
+  for (const c of cands.slice(0, 5)) {
+    // 低位深下同一 rowBytes 对应多个宽度，必须标出区间，避免误当唯一解
+    const wText = (c.widthMin && c.widthMin !== c.width) ? `${c.widthMin}~${c.width}` : `${c.width}`;
+    lines.push(`  候选 宽${wText} × 高${c.height}（滤波器有效行 ${c.validRows}/${c.totalRows}）`);
+  }
+  if (cands.length > 5) lines.push(`  …其余 ${cands.length - 5} 组略`);
+  lines.push(`恢复成功 [模式: ${mode}]：真实宽高 = ${best.width} × ${best.height}（置信度 ${confidence}%）`);
+  if (probe.widthAmbiguous && best.widthMin && best.widthMin !== best.width) {
+    lines.push(`注意：每像素 ${probe.bitsPerPixel} bit 时，同一 rowBytes 对应宽度 ${best.widthMin}~${best.width}，`
+      + `像素流完全相同，无法仅凭长度区分；请按图像内容确认实际宽度。`);
+  }
+
+  // IDAT 路径恢复出的尺寸与原 CRC 不匹配 → 必须同步重算
+  const fixed = applyPngSizeWithCrc(buf, best.width, best.height);
+  lines.push(`已同步重算 IHDR CRC。\n\n已生成修复后的文件（out.png），用下载按钮保存。`);
   return { text: lines.join("\n"), fixed }; // 产物协议 2026-09-02：fixed 字节交 run 包 files
 }
 
@@ -599,5 +804,5 @@ register({
 // 函数 readJpegSize/readGifSize + formatJpegSizeReport/formatGifSizeReport 保留（imageStructUnified
 // 仍 import）。pngSizeRecover 不删：唯一产出「修复后文件」，imageStructUnified 只给宽高文字建议。
 
-export { isPng, readPngSize, isPngTampered, recoverPngSize, applyPngSize, isBmp, readBmpSize, recoverBmpSize, recoverBmpSizeCandidates, applyBmpSize, readJpegSize, readGifSize, crc32 };
+export { isPng, readPngSize, isPngTampered, recoverPngSize, applyPngSize, probePngIdat, applyPngSizeWithCrc, sortPngIdatCandidates, isBmp, readBmpSize, recoverBmpSize, recoverBmpSizeCandidates, applyBmpSize, readJpegSize, readGifSize, crc32 };
 
