@@ -77,7 +77,7 @@
 .chip-btn.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--error) 20%, transparent); }
 .act-btn.primary { background: var(--primary); }
 .act-btn.primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--on-primary) 8%, var(--primary)); filter: none;
+  background: var(--primary-hover, color-mix(in srgb, var(--on-primary) 8%, var(--primary))); filter: none;
 }
 .onekey-card { border-radius: var(--r-lg); border: 0; }
 .edu-card { background: var(--surface-1); border: 0; border-radius: var(--r-lg); }

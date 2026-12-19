@@ -16,6 +16,8 @@ import { special as specialBridge } from "../engine/views.js";
 import { attachAnchoredMenu } from "./anchoredMenu.js";
 import { imageEvidenceFormat, LOVELY_PIC_URL } from "../core/lovelyPng/imageEvidence.js";
 import * as LP from "../core/lovelyPng/index.js";
+import { createNumberStepper } from "./sharedControls.js";
+import { createMosaicPanel } from "../ui-minimal/components/mosaicPanel.js";
 
 const STYLE_ID = "lovelypng-page-styles";
 const MAX_UNDO_DEPTH = 48;
@@ -72,11 +74,17 @@ export const disposeLovelyPngPage = destroyLovelyPngPage;
 // DOM, Localization & Formatting Helpers
 // ---------------------------------------------------------------------------
 
+const numberControls = new WeakMap();
 function el(tag, attrs = {}, ...children) {
-  const node = document.createElement(tag);
+  const numeric = tag === "input" && (attrs?.type === "number" || attrs?.inputmode === "numeric");
+  const control = numeric ? createNumberStepper({ value: attrs.value, min: attrs.min, max: attrs.max, step: attrs.step || 1,
+    ariaLabel: attrs["aria-label"] || attrs.title || "", className: "lpng-stepper" }) : null;
+  const node = control?.input || document.createElement(tag);
+  if (control) numberControls.set(node, control.wrap);
   for (const [k, v] of Object.entries(attrs || {})) {
     if (v == null || v === false) continue;
-    if (k === "class") node.className = v;
+    if (control && ["type", "inputmode", "min", "max", "step"].includes(k)) continue;
+    if (k === "class") node.className = control ? `stepper-inp ${v.replace(/\blpng-input\b/g, "")}` : v;
     else if (k === "text") node.textContent = String(v);
     else if (k === "style" && typeof v === "string") node.setAttribute("style", v);
     else if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2), v);
@@ -84,7 +92,13 @@ function el(tag, attrs = {}, ...children) {
   }
   for (const c of children.flat()) {
     if (c == null || c === false) continue;
-    node.append(c.nodeType ? c : document.createTextNode(String(c)));
+    node.append(c.nodeType ? numberControls.get(c) || c : document.createTextNode(String(c)));
+  }
+  if (control) { node.removeAttribute("style"); control.wrap.style.maxWidth = "100%"; }
+  if (tag === "input" && node.type === "range") node.classList.add("m3-slider");
+  if (tag === "button" && node.matches(".lpng-pill, .lpng-bit-chip")) {
+    node.classList.add("btn", "lpng-btn", "sm");
+    node.setAttribute("aria-pressed", String(node.matches(".active, .on")));
   }
   return node;
 }
@@ -344,7 +358,7 @@ export function renderLovelyPngPage(container, op = {}) {
     // Canvas & visual modes
     zoomMode: "fit", // "fit" | number (percentage)
     zoomPercent: 100,
-    compareMode: "single", // single | split | sideBySide | diffHeatmap | holdOriginal
+    compareMode: "single", // single | split | sideBySide | diffHeatmap
     splitRatio: 0.5,
     holdingOriginal: false,
     overlayMode: "normal", // normal | channel | filterHeatmap | bitPlane | stegoSpotlight | apngOffsetPlot
@@ -557,7 +571,6 @@ export function renderLovelyPngPage(container, op = {}) {
     { id: "split", zh: "分屏卷帘", en: "Split Wipe" },
     { id: "sideBySide", zh: "并排", en: "Side-by-Side" },
     { id: "diffHeatmap", zh: "差异热图", en: "Diff Heat" },
-    { id: "holdOriginal", zh: "按住看原图", en: "Hold Orig" },
   ];
   const compareBtns = new Map();
   const compareSeg = el(
@@ -570,45 +583,61 @@ export function renderLovelyPngPage(container, op = {}) {
         "data-lp-compare": def.id,
         text: lpL(def.zh, def.en),
       });
-      if (def.id === "holdOriginal") {
-        b.addEventListener("pointerdown", () => {
-          state.holdingOriginal = true;
-          b.classList.add("active");
-          renderCanvasSurface();
-        });
-        const releaseHold = () => {
-          if (!state.holdingOriginal) return;
-          state.holdingOriginal = false;
-          if (state.compareMode !== "holdOriginal") b.classList.remove("active");
-          renderCanvasSurface();
-        };
-        b.addEventListener("pointerup", releaseHold);
-        b.addEventListener("pointerleave", releaseHold);
-        b.addEventListener("pointercancel", releaseHold);
-        b.addEventListener("click", () => {
-          state.compareMode = state.compareMode === "holdOriginal" ? "single" : "holdOriginal";
-          syncCompareButtons();
-          renderCanvasSurface();
-        });
-      } else {
-        b.addEventListener("click", () => {
-          state.compareMode = def.id;
-          state.holdingOriginal = false;
-          syncCompareButtons();
-          renderCanvasSurface();
-        });
-      }
+      b.addEventListener("click", () => {
+        state.compareMode = def.id;
+        releaseOriginal();
+        syncCompareButtons();
+        renderCanvasSurface();
+      });
       compareBtns.set(def.id, b);
       return b;
     })
   );
 
   function syncCompareButtons() {
+    holdOriginalBtn?.setAttribute("aria-pressed", String(state.holdingOriginal));
     for (const [id, b] of compareBtns) {
       b.classList.toggle("active", state.compareMode === id);
       b.setAttribute("aria-pressed", String(state.compareMode === id));
     }
   }
+
+  const holdOriginalBtn = mkBtn(lpL("按住看原图", "Hold to view original"), "visibility", {
+    class: "lpng-btn sm", "data-lp-action": "hold-original", "data-control-kind": "momentary", "aria-pressed": "false",
+    style: "touch-action:none;user-select:none",
+  });
+  function showOriginal() {
+    if (state.disposed || !state.origDecode || state.holdingOriginal) return;
+    state.holdingOriginal = true;
+    holdOriginalBtn.setAttribute("aria-pressed", "true");
+    renderCanvasSurface();
+  }
+  function releaseOriginal() {
+    if (!state.holdingOriginal) return;
+    state.holdingOriginal = false;
+    holdOriginalBtn.setAttribute("aria-pressed", "false");
+    if (!state.disposed) renderCanvasSurface();
+  }
+  holdOriginalBtn.addEventListener("pointerdown", e => {
+    if (e.button !== 0) return;
+    holdOriginalBtn.setPointerCapture(e.pointerId);
+    showOriginal();
+  });
+  for (const name of ["pointerup", "pointercancel", "lostpointercapture", "blur"]) holdOriginalBtn.addEventListener(name, releaseOriginal);
+  holdOriginalBtn.addEventListener("keydown", e => {
+    if (e.code !== "Space" && e.key !== "Enter") return;
+    e.preventDefault();
+    showOriginal();
+  });
+  holdOriginalBtn.addEventListener("keyup", e => {
+    if (e.code !== "Space" && e.key !== "Enter") return;
+    e.preventDefault();
+    releaseOriginal();
+  });
+  holdOriginalBtn.addEventListener("contextmenu", e => e.preventDefault());
+  const releaseHiddenOriginal = () => { if (document.hidden) releaseOriginal(); };
+  window.addEventListener("blur", releaseOriginal);
+  document.addEventListener("visibilitychange", releaseHiddenOriginal);
 
   const overlayDefs = [
     { id: "normal", zh: "正常", en: "Normal" },
@@ -721,7 +750,7 @@ export function renderLovelyPngPage(container, op = {}) {
       expandCanvasBtn
     ),
     alignHudBar,
-    el("div", { class: "lpng-canvas-controls" }, compareSeg, overlaySeg),
+    el("div", { class: "lpng-canvas-controls" }, compareSeg, holdOriginalBtn, overlaySeg),
     overlaySubbar,
     pixelBar,
     propWrap
@@ -738,6 +767,7 @@ export function renderLovelyPngPage(container, op = {}) {
     { id: "colorLab", zh: "色彩", en: "Color" },
     { id: "metadata", zh: "元数据与隐私", en: "Metadata" },
     { id: "optimize", zh: "无损优化", en: "Optimize" },
+    { id: "mosaic", zh: "马赛克文字", en: "Mosaic text" },
   ];
 
   const tabBtns = new Map();
@@ -781,6 +811,15 @@ export function renderLovelyPngPage(container, op = {}) {
   }
 
   const studioPane = el("div", { class: "lpng-studio-pane" }, tabBar, ...tabDefs.map((d) => panels[d.id]));
+  let mosaicPanel = null;
+  function openMosaic() {
+    if (!mosaicPanel) {
+      mosaicPanel = createMosaicPanel({ getImage: () => state.modDecode?.image || state.origDecode?.image, L: lpL, rich: true,
+        numberInput: options => createNumberStepper(options).wrap });
+      panels.mosaic.append(mosaicPanel.element);
+      mosaicPanel.load();
+    }
+  }
 
   // mount() appends the bench once, after the file controls.
   const workbench = createSpecialWorkbench("op:lovelyPng", "lpng-workbench");
@@ -938,6 +977,7 @@ export function renderLovelyPngPage(container, op = {}) {
 
   function fullRefresh({ preserveOriginal = true, recheckRepair = true } = {}) {
     if (!state.doc) return;
+    mosaicPanel?.dispose(); mosaicPanel = null; panels.mosaic.replaceChildren();
     if (state.selectedChunkId == null || !state.doc.chunkById(state.selectedChunkId)) {
       state.selectedChunkId = state.doc.chunks[0]?.id ?? null;
     }
@@ -1259,7 +1299,8 @@ export function renderLovelyPngPage(container, op = {}) {
 
     if (state.overlayMode === "channel") {
       overlaySubbar.hidden = false;
-      overlaySubbar.append(el("span", { class: "lpng-sample-label", text: lpL("隔离通道：", "Channel:") }));
+      const channels = el("div", { class: "dir-seg", "data-segment-key": "lpng-channel", role: "group", "aria-label": lpL("隔离通道", "Channel") });
+      overlaySubbar.append(channels);
       const chList = [
         [LP.CHANNEL_VIEW.rgba, "RGBA"],
         [LP.CHANNEL_VIEW.red, "R"],
@@ -1279,11 +1320,13 @@ export function renderLovelyPngPage(container, op = {}) {
           syncOverlayControls();
           redecodeAndRender({ preserveOriginal: true });
         });
-        overlaySubbar.append(b);
+        channels.append(b);
       }
     } else if (state.overlayMode === "bitPlane") {
       overlaySubbar.hidden = false;
-      overlaySubbar.append(el("span", { class: "lpng-sample-label", text: lpL("通道：", "Channel:") }));
+      const channels = el("div", { class: "dir-seg", "data-segment-key": "lpng-bit-channel", role: "group", "aria-label": lpL("通道", "Channel") });
+      const bits = el("div", { class: "dir-seg", "data-segment-key": "lpng-bit", role: "group", "aria-label": lpL("位平面", "Bit") });
+      overlaySubbar.append(channels, bits);
       for (const info of Object.values(LP.BIT_PLANE_CHANNEL_INFO)) {
         const b = el("button", {
           type: "button",
@@ -1295,9 +1338,8 @@ export function renderLovelyPngPage(container, op = {}) {
           syncOverlayControls();
           renderCanvasSurface();
         });
-        overlaySubbar.append(b);
+        channels.append(b);
       }
-      overlaySubbar.append(el("span", { class: "lpng-sample-label", text: "Bit:" }));
       for (let bit = 0; bit <= 7; bit++) {
         const b = el("button", {
           type: "button",
@@ -1309,7 +1351,7 @@ export function renderLovelyPngPage(container, op = {}) {
           syncOverlayControls();
           renderCanvasSurface();
         });
-        overlaySubbar.append(b);
+        bits.append(b);
       }
     } else if (state.overlayMode === "filterHeatmap") {
       overlaySubbar.hidden = true;
@@ -1525,8 +1567,6 @@ export function renderLovelyPngPage(container, op = {}) {
     alignHudBar.append(
       el("span", { class: "lpng-badge primary", text: lpL("实时边缘对齐", "Live Align") }),
       el("label", { class: "lpng-row" }, "W:", wInput),
-      mkBtn("-1", null, { class: "lpng-btn sm", onclick: () => commitAlignDims(state.liveAlignW - 1, state.liveAlignH) }),
-      mkBtn("+1", null, { class: "lpng-btn sm", onclick: () => commitAlignDims(state.liveAlignW + 1, state.liveAlignH) }),
       el("label", { class: "lpng-row" }, "H:", hInput),
       mkBtn(lpL(`按宽算高 (${autoH})`, `Auto H (${autoH})`), null, {
         class: "lpng-btn sm",
@@ -1724,7 +1764,7 @@ export function renderLovelyPngPage(container, op = {}) {
     }
 
     // Hold Original mode
-    if ((state.compareMode === "holdOriginal" || state.holdingOriginal) && origImg) {
+    if (state.holdingOriginal && origImg) {
       state.currentDisplayRgba = origImg;
       const canvas = el("canvas", {
         class: "lpng-canvas",
@@ -1966,6 +2006,7 @@ export function renderLovelyPngPage(container, op = {}) {
 
   function switchTab(tabId) {
     if (!panels[tabId]) return;
+    if (tabId !== "mosaic") mosaicPanel?.cancel();
     if (state.activeTab === "apng" && tabId !== "apng") {
       stopApngPlayback();
     }
@@ -2005,6 +2046,9 @@ export function renderLovelyPngPage(container, op = {}) {
         break;
       case "optimize":
         renderOptimizePanel();
+        break;
+      case "mosaic":
+        openMosaic();
         break;
     }
   }
@@ -2954,7 +2998,7 @@ export function renderLovelyPngPage(container, op = {}) {
       // Category filter pills
       const counts = new Map();
       for (const f of ds.findings) counts.set(f.category, (counts.get(f.category) || 0) + 1);
-      const filterRow = el("div", { class: "lpng-row" });
+      const filterRow = el("div", { class: "dir-seg", "data-segment-key": "lpng-search-category", role: "group", "aria-label": lpL("搜索分类", "Search category") });
       const mkCatPill = (id, label, cnt) => {
         const b = el("button", {
           type: "button",
@@ -3287,6 +3331,7 @@ export function renderLovelyPngPage(container, op = {}) {
         chip.addEventListener("click", () => {
           state.customLsb.masks[ch] ^= 1 << bit;
           chip.classList.toggle("on", (state.customLsb.masks[ch] & (1 << bit)) !== 0);
+          chip.setAttribute("aria-pressed", String((state.customLsb.masks[ch] & (1 << bit)) !== 0));
         });
         row.append(chip);
       }
@@ -3885,8 +3930,8 @@ export function renderLovelyPngPage(container, op = {}) {
     });
 
     const curPhys = state.modDecode?.phys;
-    const curDpiX = curPhys && curPhys.unit === 1 ? Math.round(curPhys.ppuX * 0.0254) : 72;
-    const curDpiY = curPhys && curPhys.unit === 1 ? Math.round(curPhys.ppuY * 0.0254) : 72;
+    const curDpiX = curPhys && curPhys.unit === 1 ? Math.round(curPhys.x * 0.0254) : 72;
+    const curDpiY = curPhys && curPhys.unit === 1 ? Math.round(curPhys.y * 0.0254) : 72;
     const dpiXIn = el("input", { type: "text", inputmode: "numeric", class: "lpng-input sm mono", min: "1", value: String(curDpiX), style: "width:76px" });
     const dpiYIn = el("input", { type: "text", inputmode: "numeric", class: "lpng-input sm mono", min: "1", value: String(curDpiY), style: "width:76px" });
 
@@ -4612,6 +4657,7 @@ export function renderLovelyPngPage(container, op = {}) {
     document.body.append(overlay);
     attachModalLifecycle(overlay, {
       dialog,
+      swipeZone: bigCanvas,
       onClose: close,
       initialFocus: closeBtn,
       restoreFocusTo: trigger,
@@ -4771,15 +4817,13 @@ export function renderLovelyPngPage(container, op = {}) {
     }
     if (e.code === "Space" && !inEditable && !state.holdingOriginal && state.origDecode) {
       e.preventDefault();
-      state.holdingOriginal = true;
-      renderCanvasSurface();
+      showOriginal();
     }
   }
 
   function onKeyUp(e) {
     if (e.code === "Space" && state.holdingOriginal) {
-      state.holdingOriginal = false;
-      renderCanvasSurface();
+      releaseOriginal();
     }
   }
 
@@ -4844,6 +4888,7 @@ export function renderLovelyPngPage(container, op = {}) {
     element: page,
     dispose() {
       state.disposed = true;
+      mosaicPanel?.dispose();
       menu.destroy();
       extras.remove();
       stopApngPlayback();
@@ -4852,6 +4897,8 @@ export function renderLovelyPngPage(container, op = {}) {
       window.removeEventListener("paste", onPaste);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", releaseOriginal);
+      document.removeEventListener("visibilitychange", releaseHiddenOriginal);
       try {
         draft.dispose();
       } catch {

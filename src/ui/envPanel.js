@@ -251,7 +251,7 @@ export function openEnvPanel(anchor) {
  // 首次渲染：检测中态
   if (_offFont) { _offFont(); _offFont = null; }
   _panel.append(renderPanelContent({ mode: "detecting" }, (off) => { _offFont = off; }));
-  enterSurface(_panel, -4);
+  enterSurface(_panel, -4, { anchor });
   // 触发懒检测
   runDetect();
  // 点面板外关闭
@@ -756,8 +756,8 @@ function renderThemeSection() {
         type: "button", class: "env-variant-swatch" + (cur === variant.id ? " selected" : ""),
         "data-theme-pref": variant.id, "aria-pressed": String(cur === variant.id), title: name,
         onclick: () => choose(variant.id),
-      }, el("span", { class: "swatch-dot", "aria-hidden": "true",
-        style: `background:linear-gradient(135deg,${variant.swatch.join(",")})` }),
+      }, el("span", { class: "swatch-colors", "aria-hidden": "true" },
+        ...variant.swatch.map(color => el("span", { class: "swatch-dot", style: `background:${color}` }))),
       el("span", { class: "swatch-name" }, name)));
     }
     sec.append(grid);

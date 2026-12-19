@@ -1,6 +1,10 @@
 /* Only the operation controls/data row is divided. Education remains a sibling. */
 .op-workbench { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; align-items: start; }
 .op-config, .op-data { min-width: 0; }
+.op-mobile-settings { min-width: 0; margin-bottom: 12px; border-radius: var(--r-md); background: var(--surface-1); }
+.op-mobile-settings > summary { cursor: pointer; min-height: 44px; padding: 12px 14px; color: var(--secondary); font-size: var(--fs-sm); }
+.op-mobile-settings > .ci-anchor, .op-mobile-settings > .rand-sec-host { margin: 10px 14px; }
+.op-mobile-settings > .op-params { margin-bottom: 0; }
 .op-workbench:not(.special-workbench) > .op-data,
 .recipe-workbench > .op-data { container-type: inline-size; container-name: operation-data; }
 .op-config .param { min-width: 0; max-width: 100%; }
@@ -136,6 +140,14 @@ html .op-config .op-params { padding: 14px; background: var(--surface-1); border
 .op-data .io-pane-output .io-pane-tools, .op-data .io-pane-output .io-pane-title { background: var(--surface-1); }
 .op-data .io-pane-title { flex: none; font-size: var(--fs-xs); line-height: 1.5; padding: 0; }
 .op-data .io-pane-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.op-data .io-editor-frame.io-editor-has-widget > .io-pane-head {
+  position: static; width: auto; margin: 8px 16px; min-height: 32px; height: auto;
+  pointer-events: auto;
+}
+.io-editor-has-widget > .io-input-body > .visual-contract-panel,
+.io-editor-has-widget > .io-input-body > .operation-symbol-input,
+.io-editor-has-widget > .io-input-body > .game-input-editor,
+.io-editor-has-widget > .io-input-body > .feedback-history { margin-inline: 16px; }
 .op-workbench[data-layout="split"] > .op-data .io-area {
   border: 0;
   border-radius: 0;
@@ -354,6 +366,7 @@ html .op-data .io-actions > .act-btn:not(.primary):not(.io-chain):hover:not(:dis
   .env-layout-seg > button { padding-inline: 4px; font-size: 12px; }
 }
 @media (pointer: coarse) {
+  .op-data .io-editor-frame.io-editor-has-widget > .io-pane-head { min-height: 44px; }
   .op-data .io-pane-input .io-pane-tools > .tool-btn:nth-child(-n+2) { display: inline-flex; }
   .io-tools-extra > .io-touch-tool { display: none; }
   .op-data .io-tools-extra > .tool-btn { width: 44px; min-width: 44px; height: 44px; }
@@ -374,6 +387,7 @@ html .op-data .io-actions > .act-btn:not(.primary):not(.io-chain):hover:not(:dis
   html .op-data .io-actions > .primary,
   html .op-data .io-actions > .chip-btn,
   html .op-data .io-actions > .act-btn:not(.primary):not(.io-chain) { height: auto; min-height: 44px; }
+  html .op-data .io-actions > .primary { min-height: 48px; }
   html .op-data .io-actions > .io-chain { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
   .op-data .io-area { padding-top: 60px; scroll-padding-top: 60px; }
 }

@@ -343,7 +343,6 @@
   color: var(--on-surface-var);
   cursor: pointer;
 }
-.ci-rec-reset:hover { background: var(--surface-hi); color: var(--on-surface); }
 .ci-rec-drop {
   display: flex;
   align-items: center;
@@ -354,9 +353,8 @@
   background: var(--surface-2);
   color: var(--on-surface-var);
   cursor: pointer;
-  transition: border-color var(--dur-short) var(--ease), background var(--dur-short) var(--ease);
 }
-.ci-rec-drop:hover, .ci-rec-drop.drag {
+.ci-rec-drop.drag {
   border-color: var(--primary);
   background: var(--primary-container);
   color: var(--on-primary-container);
@@ -390,16 +388,6 @@
   border-radius: var(--r-md);
   background: var(--surface-2);
 }
-.ci-rec-hit {
-  --result-edge: var(--primary);
-  --result-tint: 32%;
-  --result-mid-tint: 14%;
-  border: 1px solid color-mix(in srgb, var(--result-edge) 28%, var(--outline-var));
-  background-image: linear-gradient(to left,
-    color-mix(in srgb, var(--result-edge) var(--result-tint), transparent) 0%,
-    color-mix(in srgb, var(--result-edge) var(--result-mid-tint), transparent) 30%,
-    transparent 80%);
-}
 .ci-rec-block-title {
   display: flex;
   align-items: center;
@@ -410,29 +398,6 @@
   color: var(--on-surface-var);
 }
 .ci-rec-muted { font-size: var(--fs-sm); color: var(--on-surface-var); }
-.ci-rec-barcode {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-1) 0;
-}
-.ci-rec-barcode-fmt {
-  flex: none;
-  padding: 1px 7px;
-  border-radius: var(--r-xs);
-  background: var(--primary-container);
-  color: var(--on-primary-container);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-}
-.ci-rec-barcode-text {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-family: var(--mono);
-  font-size: var(--fs-sm);
-  word-break: break-all;
-  user-select: all;
-}
 .ci-rec-copy {
   flex: none;
   display: inline-flex;
@@ -446,7 +411,6 @@
   color: var(--on-surface-var);
   cursor: pointer;
 }
-.ci-rec-copy:hover { background: var(--surface-hi); color: var(--on-surface); }
 /* 字形序列 / 槽位映射：只占结果区，不抢候选卡片 */
 .ci-rec-seq-block { display: flex; flex-direction: column; gap: var(--sp-2); }
 .ci-rec-seq {
@@ -511,8 +475,6 @@
   font-weight: 600;
   cursor: pointer;
 }
-.ci-rec-map-btn:hover,
-.ci-rec-map-save:hover { filter: brightness(1.05); }
 .ci-rec-cands {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -531,6 +493,36 @@
   cursor: pointer;
 }
 .ci-rec-cand:hover { border-color: var(--primary); background: var(--surface-hi); }
+
+/* Local controls share the app's press state. Only the decorative glyph
+   changes size; releasing or cancelling never moves the control itself. */
+html.spring-motion:not(.reduce-motion) :is(.ci-rec-drop, .ci-rec-reset, .ci-rec-copy, .ci-rec-map-btn, .ci-rec-map-save) {
+  transition: background-color calc(155ms * var(--motion-scale, 1)) var(--tg-spring-snappy, ease-out),
+    border-color calc(155ms * var(--motion-scale, 1)) var(--tg-spring-snappy, ease-out),
+    color calc(155ms * var(--motion-scale, 1)) var(--tg-spring-snappy, ease-out);
+}
+html.spring-motion:not(.reduce-motion) .ci-rec-drop-ic {
+  transition: scale calc(155ms * var(--motion-scale, 1)) var(--tg-spring-snappy, ease-out);
+}
+html.spring-motion:not(.reduce-motion) .ci-rec-drop[data-m3-pressed="true"]:not([aria-disabled="true"]) .ci-rec-drop-ic { scale: .91; }
+html.reduce-motion .ci-rec-drop-ic { scale: none; transition: none !important; }
+:is(.ci-rec-drop, .ci-rec-reset, .ci-rec-copy, .ci-rec-map-btn, .ci-rec-map-save):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .ci-rec-drop:not([aria-disabled="true"]):hover { border-color: var(--primary); background: var(--primary-container); }
+  :is(.ci-rec-reset, .ci-rec-copy):hover:not(:disabled) { background: var(--surface-hi); color: var(--on-surface); }
+  :is(.ci-rec-map-btn, .ci-rec-map-save):hover:not(:disabled) {
+    background: color-mix(in srgb, var(--on-primary-container) var(--state-hover), var(--primary-container));
+  }
+}
+:is(.ci-rec-drop, .ci-rec-reset, .ci-rec-copy)[data-m3-pressed="true"]:not(:disabled, [aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--on-surface) var(--state-pressed), var(--surface-2));
+}
+:is(.ci-rec-map-btn, .ci-rec-map-save)[data-m3-pressed="true"]:not(:disabled) {
+  background: color-mix(in srgb, var(--on-primary-container) var(--state-pressed), var(--primary-container));
+}
 .ci-rec-cand img {
   flex: none;
   width: 56px;

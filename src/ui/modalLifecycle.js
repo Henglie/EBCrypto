@@ -10,7 +10,8 @@
 // 3. 释放顺序：先撤监听 → 再撤 inert → 最后归还焦点，保证归还目标此刻已可聚焦；
 // 4. 无外部依赖，零网络请求。
 
-import { enterSurface, exitSurface } from './expressiveMotion.js';
+import { enterSurface, exitSurface, holdSurface, placeSurface, finishSurface, motionAllowed } from './expressiveMotion.js';
+import { bindSwipeDismiss } from './swipeDismiss.js';
 
 // 可聚焦元素选择器（不含 disabled / tabindex=-1 / 隐藏类型）。
 const FOCUSABLE_SELECTOR = [
@@ -57,6 +58,7 @@ export function closeModalSurface(root, complete = () => root.remove()) {
   CLOSING.add(root);
   const dialog = DIALOGS.get(root) || root;
   const cfg = MODAL_MOTION.get(root) || {};
+  cfg.swipe?.cancel(false);
   let remaining = dialog === root ? 1 : 2;
   const finish = () => { if (--remaining === 0) { ACTIVE.get(root)?.release(); complete(); } };
   exitSurface(root, finish, 0, { duration: cfg.isDrawer ? 185 : 170 });
@@ -65,7 +67,8 @@ export function closeModalSurface(root, complete = () => root.remove()) {
       const rtl = getComputedStyle(dialog).direction === 'rtl';
       exitSurface(dialog, finish, rtl ? -28 : 28, { duration: cfg.exitDuration ?? 195, scale: 1, axis: 'x' });
     } else {
-      exitSurface(dialog, finish, cfg.exitY ?? 8, { duration: cfg.exitDuration ?? 175, scale: cfg.exitScale ?? 0.968 });
+      exitSurface(dialog, finish, cfg.releaseVelocity == null ? (cfg.exitY ?? 8) : cfg.swipeTravel,
+        { duration: cfg.exitDuration ?? 175, scale: cfg.exitScale ?? 0.968, velocity: cfg.releaseVelocity == null ? undefined : { y: cfg.releaseVelocity } });
     }
   }
 }
@@ -111,7 +114,7 @@ function focusNode(node) {
  * @param {boolean} [opts.closeOnEscape=true]     是否处理 Esc。
  * @param {"guarded"|"always"|"none"} [opts.closeOnBackdrop="guarded"]
  *        guarded —— 仅点在遮罩本身（e.target === root）时关闭（默认，站内多数弹层口径）；
- *        always  —— 点在遮罩任意位置都关闭（图片灯箱这类「点图即关」的设计）；
+   *        always  —— 完成点击后关闭（图片灯箱这类「点图即关」的设计）；
  *        none    —— 不处理遮罩点击。
  * @param {boolean} [opts.inertBackground=true]   是否把弹层之外的 body 直系子节点置 inert。
  * @param {boolean} [opts.releaseOnDisconnect=true] 节点被摘除时自动 release。
@@ -137,21 +140,25 @@ export function attachModalLifecycle(root, opts = {}) {
 
   const doc = root.ownerDocument || document;
   const dialog = o.dialog || root.querySelector("[role='dialog'],[role='alertdialog']") || root;
+  const panel = o.motionTarget || dialog;
   const isDrawer = o.drawer === true || (dialog !== root && dialog.matches?.(".ctd-drawer, [data-modal-drawer]"));
-  DIALOGS.set(root, dialog);
-  MODAL_MOTION.set(root, {
+  const anchor = o.restoreFocusTo || doc.activeElement;
+  DIALOGS.set(root, panel);
+  const cfg = {
     isDrawer,
     exitY: o.exitY,
     exitScale: o.exitScale,
     exitDuration: o.exitDuration,
-  });
+  };
+  MODAL_MOTION.set(root, cfg);
   enterSurface(root, 0, { duration: o.backdropDuration ?? (isDrawer ? 220 : 210) });
-  if (dialog !== root) {
+  if (panel !== root) {
     if (isDrawer) {
       const rtl = getComputedStyle(dialog).direction === "rtl";
-      enterSurface(dialog, rtl ? -36 : 36, { duration: o.enterDuration ?? 285, scale: 1, axis: "x" });
+      enterSurface(panel, rtl ? -36 : 36, { duration: o.enterDuration ?? 285, scale: 1, axis: "x" });
     } else {
-      enterSurface(dialog, o.enterY ?? 12, { duration: o.enterDuration ?? 265, scale: o.scale ?? 0.955 });
+      enterSurface(panel, o.enterY ?? 10, { duration: o.enterDuration ?? 245, scale: o.scale ?? (anchor === doc.body ? 0.96 : undefined),
+        anchor: anchor === doc.body || root.contains(anchor) ? null : anchor });
     }
   }
   const restoreTarget = o.restoreFocus
@@ -229,6 +236,43 @@ export function attachModalLifecycle(root, opts = {}) {
   STACK.push(root);
   ACTIVE.set(root, { close: requestClose, release });
 
+  // Only non-editing handles and static previews claim a vertical gesture. A
+  // scroll area, range input, editor or pannable preview keeps native handling.
+  const swipeZone = !isDrawer && panel !== root && o.closeOnEscape &&
+    (o.swipeZone || dialog.querySelector('.exp-head, .ci-modal-head, [data-modal-swipe]'));
+  if (swipeZone) {
+    swipeZone.setAttribute('data-swipe-dismiss', '');
+    cfg.swipe = bindSwipeDismiss(swipeZone, {
+      axis: 'y', direction: () => 1,
+      allowed: () => isTopmost(root) && !CLOSING.has(root) && motionAllowed() && innerWidth <= 860,
+      threshold: () => Math.min(96, Math.max(55, panel.offsetHeight * 0.22)),
+      hold() {
+        cfg.swipeTravel = Math.min(300, Math.max(120, panel.offsetHeight * .55));
+        holdSurface(root, { geometry: false });
+        return Math.max(0, holdSurface(panel).y);
+      },
+      move(y) {
+        const offset = Math.min(y, cfg.swipeTravel);
+        const progress = offset / cfg.swipeTravel;
+        placeSurface(panel, { y: offset });
+        placeSurface(root, { opacity: 1 - .55 * progress }, { geometry: false });
+      },
+      release(dismiss, velocity) {
+        if (dismiss) { cfg.releaseVelocity = velocity; requestClose(); }
+        if (!released && !CLOSING.has(root) && root.isConnected) {
+          cfg.releaseVelocity = undefined;
+          enterSurface(panel, 8, { duration: 205, velocity: { y: velocity } });
+          enterSurface(root, 0);
+        }
+      },
+    });
+    cfg.motionObserver = new MutationObserver(() => { if (!motionAllowed()) cfg.swipe.cancel(); });
+    cfg.motionObserver.observe(doc.documentElement, { attributes: true, attributeFilter: ['class'] });
+    cfg.cancelSwipe = () => cfg.swipe.cancel();
+    doc.addEventListener('visibilitychange', cfg.cancelSwipe);
+    doc.defaultView.addEventListener('resize', cfg.cancelSwipe);
+  }
+
   // ---- 遮罩关闭（统一为 mousedown，与站内多数弹层及「按下即响应」口径一致）----
   function onBackdrop(e) {
     if (o.closeOnBackdrop === "guarded") {
@@ -237,7 +281,8 @@ export function attachModalLifecycle(root, opts = {}) {
       requestClose();
     }
   }
-  if (o.closeOnBackdrop !== "none") root.addEventListener("mousedown", onBackdrop);
+  const backdropEvent = o.closeOnBackdrop === 'always' ? 'click' : 'mousedown';
+  if (o.closeOnBackdrop !== "none") root.addEventListener(backdropEvent, onBackdrop);
 
   function requestClose() {
     if (typeof o.onClose === "function") o.onClose();
@@ -253,7 +298,14 @@ export function attachModalLifecycle(root, opts = {}) {
     const at = STACK.lastIndexOf(root);
     if (at > -1) STACK.splice(at, 1);
     ACTIVE.delete(root);
-    if (o.closeOnBackdrop !== "none") root.removeEventListener("mousedown", onBackdrop);
+    if (o.closeOnBackdrop !== "none") root.removeEventListener(backdropEvent, onBackdrop);
+    cfg.swipe?.dispose(); cfg.motionObserver?.disconnect();
+    if (cfg.cancelSwipe) {
+      doc.removeEventListener('visibilitychange', cfg.cancelSwipe);
+      doc.defaultView.removeEventListener('resize', cfg.cancelSwipe);
+    }
+    swipeZone?.removeAttribute?.('data-swipe-dismiss');
+    if (!root.isConnected) { finishSurface(root); if (panel !== root) finishSurface(panel); }
     for (const el of inerted) {
       const ownership = INERT_OWNERS.get(el);
       if (ownership && --ownership.count === 0) {

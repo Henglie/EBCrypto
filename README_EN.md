@@ -40,12 +40,12 @@ Current version **v0.2.0-beta** (latest stable release **v0.1.16**). The source 
 
 ## Changelog
 
-**v0.1.16 (2026-12-05):** Chinese commercial cryptography closure (SM4-CCM, ZUC-GXM / ZUC-MUR, GM/T 0005-2021 randomness test suite, GM/T 0028-2024 software module self-test & integrity gate, X.509 SM2 certificate chain with offline CRL verification, SM2 CMS verification), full 20-language localization (4,123 isomorphic keys), 998 core operations, plus unified resource thresholds, enhanced MCP, local tool management, and security hardening.
+**v0.2.0-beta (in development)**
 
-- Added: ZUC-GXM / ZUC-MUR AEAD, SM4-CCM, all 15 GM/T 0005-2021 binary randomness tests with Annex A profiles & §6 sample-set evaluation, GM/T 0028-2024 SM module KAT self-test and SHA-256 integrity state machine, SM2-with-SM3 & offline CRL verification in X.509 chain verify, SM2/SM3 in CMS verify, model tokenizer, Schnorr / batched DLEQ proofs, local tool manager, launcher HTTP MCP, and CSV batch support expanded to 102 operations.
-- Localization & docs: completed all 20 languages (including RTL and four minority languages) across 4,123 keys with independent review; added bilingual explainer cards and updated offline packs.
-- Fixes & hardening: fail-closed dynamic import isolation in custom implementations, strict report secret redaction, zero-RNG cold startup for SM2 self-check, SM2 CSR/X.509 public key parsing fixes, and unified soft/hard resource thresholds and Worker lifecycle fixes.
-- Validation: passed SM2 boundary 4-way checks (131 assertions), ZUC general-H bit-level 4-way (1,368 checks), GM/T 0005 Appendix C / third-party oracle / exact DFT + certificate/protocol 31-op suite (122 checks), and GM/T 0028 real fault-injection + multi-host Edge E2E (22 checks).
+- Added: six AEGIS AEAD / AEGISMAC pairs and AEGIS-256-SIV; local pixelated-text candidate matching in LovelyPic.
+- Fixed: hold-to-view-original release behavior, LovelyPic DPI display, overlapping music-editor tools, and narrow-screen controls.
+- Improved: shared spring motion, mobile drawer and dialog gestures, search clearing, and stable selection positions; four separate preview circles for all 28 palettes with contrast-matched foregrounds.
+- Validated: both image-workbench interfaces, light/dark interaction states, and offline loading; community PNG / JPEG / GIF dimension-recovery proposals reviewed and awaiting revisions.
 
 Full history: [CHANGELOG.md](./CHANGELOG.md).
 
@@ -140,7 +140,7 @@ Equivalent to the "double-click the exe" flow on Windows. Only the **double-clic
 
 | File | Platform | How to use |
 |---|---|---|
-| `Start-Windows.exe` | Windows | **Double-click** (32-bit single file, works on 64-bit and ARM64 Windows) |
+| `Start-Windows.exe` | Windows | **Double-click** to start the local server and open the web app in your default browser (32-bit; works on 64-bit and ARM64 Windows) |
 | `Start-macOS.command` | macOS | **Double-click** in Finder → Terminal opens and the control panel runs |
 | `Start-Linux.sh` | Linux | KDE (Dolphin): **double-click**; GNOME (Nautilus): right-click → Run (or tick "Allow executing as program" in Properties, then double-click) |
 | `bin/launcher-macos` | macOS | universal2 single file (Apple Silicon + Intel), invoked by the .command above — no need to click directly |
@@ -150,7 +150,11 @@ Equivalent to the "double-click the exe" flow on Windows. Only the **double-clic
 - **First use**: if double-clicking does nothing after unzipping, grant the executable bit once (`chmod +x Start-macOS.command bin/launcher-macos Start-Linux.sh bin/launcher-linux`). The launchers are unsigned — if Gatekeeper blocks the first open on macOS, click "Open Anyway" in System Settings → Privacy & Security, or right-click → Open.
 - **Feature parity with Windows**: same C source; the control panel is 1 restart service / 2 free the occupied port / 3 local-bridge settings / 4 open browser / 5 refresh status / 0 exit (keyboard-driven line menu on Linux/macOS — no mouse hover highlighting, a terminal capability difference); local bridge, MCP, pyc decompile, and environment probing all work. Windows-only GUI tool launching and system accent colour degrade gracefully with a notice on these platforms. Both artifacts have passed static acceptance (architecture / linked dependencies / branch fingerprints / endpoint strings); real-machine acceptance is ongoing.
 
+`EBCrypto.exe` is the separate standalone Windows desktop app. Double-click it to open the embedded workbench in its own window, without launching an external browser. It is not included in the web app source archive described here.
+
 Or point any static server at the project root. There is no build step: edit and refresh.
+
+Search for `AEGIS` to find all six RFC 10032 AEAD and AEGISMAC variants, plus the deterministic AEGIS-256-SIV construction compatible with [fzxx/AEGIS](https://github.com/fzxx/AEGIS).
 
 ### Deploying without Python
 
@@ -290,7 +294,7 @@ The list below follows the order of the "Authors & Contributors" section of the 
 - Jason: proposed adding cryptanalysis tools for Chinese cryptographic standards.
 - [星记 (starnotes-xj)](https://github.com/starnotes-xj): reported the hash length-extension parameter issue and proposed a fix ([#9](https://github.com/Henglie/EBCrypto/pull/9)).
 - [kevinfaustino80-oss](https://github.com/kevinfaustino80-oss): suggested adding Hajimi Cipher, LC4, Fialka M-125, and KL-7 ([#10](https://github.com/Henglie/EBCrypto/issues/10), [#11](https://github.com/Henglie/EBCrypto/issues/11)).
-- [easonn1](https://github.com/easonn1): reported BMP dimension recovery padding and candidate-ranking issues with detailed fix suggestions ([#13](https://github.com/Henglie/EBCrypto/issues/13)).
+- [easonn1](https://github.com/easonn1): reported BMP dimension-recovery issues ([#13](https://github.com/Henglie/EBCrypto/issues/13)) and proposed PNG / JPEG / GIF dimension-detection and recovery improvements ([#14](https://github.com/Henglie/EBCrypto/pull/14), [#15](https://github.com/Henglie/EBCrypto/pull/15); revisions requested).
 
 ## Community
 

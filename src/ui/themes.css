@@ -244,10 +244,11 @@ html[data-palette="rice-paper"] {
 .env-variant-swatch:hover { background: var(--surface-2); }
 .env-variant-swatch.selected { border-color: var(--primary); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--primary); }
 .env-variant-swatch .swatch-dot {
-  width: 22px; height: 22px; border-radius: var(--r-full); flex: none;
+  width: 16px; height: 16px; border-radius: 50%; flex: none;
   border: 1px solid var(--outline-var);
 }
 .env-variant-swatch .swatch-name { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center; line-height: 1.35; }
+.swatch-colors { display: flex; justify-content: center; gap: 5px; max-width: 100%; }
 .env-section-title.env-lovely-title { text-transform: none; }
 
 /* ============ 首页大标题渐变文字（仅五主题启用；出厂主题无 --grad-brand 不命中选择器） ============ */
@@ -274,6 +275,14 @@ html[data-imported-palette] {
   --surface-4: var(--palette-surface-4);
   --surface-hi: var(--palette-surface-hi);
   --primary: var(--palette-primary);
+  --primary-hover: var(--palette-primary-hover);
+  --primary-pressed: var(--palette-primary-pressed);
+  --secondary: var(--palette-secondary);
+  --secondary-container: var(--palette-secondary-container);
+  --on-secondary-container: var(--palette-on-secondary-container);
+  --tertiary: var(--palette-tertiary);
+  --tertiary-container: var(--palette-tertiary-container);
+  --on-tertiary-container: var(--palette-on-tertiary-container);
   --on-primary: var(--palette-on-primary);
   --primary-container: var(--palette-primary-container);
   --on-primary-container: var(--palette-on-primary-container);
@@ -293,3 +302,10 @@ html[data-imported-palette] {
   --grad-primary: var(--palette-grad-primary);
 }
 html[data-imported-palette] .sidenav { background: var(--palette-imported-sidebar); }
+
+/* Companion colours have distinct live roles, beyond the picker thumbnail. */
+:root .nav-item.on { background: var(--secondary-container); color: var(--on-secondary-container); }
+:root .nav-item.on .nav-icon, :root .nav-item.on .msym { color: var(--secondary); }
+:root .edu-title .msym, :root .home-tool-icon { color: var(--tertiary); }
+.lpng-page .dir-seg.lpng-tabs > .m3-segment-thumb { background: var(--tertiary-container); }
+.lpng-page .dir-seg.lpng-tabs > button.active { color: var(--on-tertiary-container); }

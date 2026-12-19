@@ -88,8 +88,35 @@
 | tesseract.js + tesseract.js-core | 随包版本 | Apache-2.0 | `public/vendor/ocr/`（含 `LICENSE-tesseract.js.txt`、`LICENSE-tesseract.js-core.txt`） | https://github.com/naptha/tesseract.js |
 | Simple Icons 工具品牌图标 | 7 个 SVG | CC0-1.0；商标权仍归各权利人 | `public/icons/tools/`（含来源说明） | https://github.com/simple-icons/simple-icons （许可：https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md） |
 | LovelyPNG（算法与工作台设计参考） | 参考上游 MIT 源码（纯 JS 重写） | MIT © 2026 Tokeii0 | `src/core/lovelyPng/`、`src/core/lovelyPngOp.js`、`src/ui/lovelyPngPage.js`、`src/ui-minimal/components/lovelyPngWorkbench.js` | https://github.com/Tokeii0/LovelyPNG |
+| LovelyPic 马赛克字形匹配 | v0.0.9 / `046c16fd46c29ca241965c6855faf7c27eae54ad`，参考 `solver.rs` 与 `glyph.rs` 改写 | MIT © 2026 Tokeii0 | `src/core/lovelyPng/mosaic.js`、`src/ui-minimal/components/mosaicPanel.js` | https://github.com/Tokeii0/LovelyPic |
 
 > **LovelyPNG（MIT License，Copyright (c) 2026 Tokeii0）**：本项目 `lovelyPng` 工作台与 PNG/APNG 取证修复引擎参考上游开源项目 LovelyPNG（https://github.com/Tokeii0/LovelyPNG ，MIT License）的算法设计与交互功能规范，采用纯 ES Module JavaScript 从零重新实现，零外部运行时依赖；发行包不包含上游原始 Rust/GPUI 编译二进制或自动联网更新检查组件，全部解析、修复、隐写搜索与无损优化均在本地离线执行。
+
+马赛克匹配保留上游 MIT 许可：
+
+```text
+MIT License
+
+Copyright (c) 2026 Tokeii0
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 > `src/vendor/t819/licenses/` 另含上述打包内嵌依赖的许可证：estraverse、esutils（BSD-2-Clause）；@jridgewell/gen-mapping、resolve-uri、source-map、sourcemap-codec、trace-mapping（MIT）。
 > zxing-wasm 与 tesseract.js 的 vendor 默认 locateFile/workerPath 指向 jsdelivr，运行时由 `src/core/qrZxing.js`、`src/core/ocr.js` 显式覆盖到 `public/wasm/zxing/`、`public/vendor/ocr/`；默认 CDN 分支不触发。

@@ -1,5 +1,5 @@
 // codeImageViewer.js — 图形编码对照表查询器（外星文字/游戏文字/古文字/符号/旗语/条码等）
-// 左侧分类树 + 名称/别名搜索 + 右侧大图 + 自动识图（条码解码 / 视觉对照候选）。
+// 左侧分类树 + 名称/别名搜索 + 右侧大图 + 自动识图（字形与整图对照）。
 // 图片走本地 public/codeimages/，IntersectionObserver 懒加载，点击看大图。
 // 自持 el/msym（icon 注水），tt/window.__ebctfT 兜底 i18n（不进主表）。零外发。
 import { icon as iconSvg } from "./icons.js";
@@ -64,13 +64,12 @@ const CI_FALLBACK = {
   "ui.ci.rec.title": "自动识图",
   "ui.ci.rec.editImage": "裁剪 / 调整图像",
   "ui.ci.rec.original": "恢复原图",
-  "ui.ci.rec.desc": "上传题目图片：先跑二维码/条形码解码，再做字形与整图对照，给出最可能的编码样式和对照表。全程本地计算。",
+  "ui.ci.rec.visualDesc": "上传题目图片，本地比对字形与整图，给出可能的编码样式和对照表。",
+  "ui.ci.rec.retry": "重新识别",
   "ui.ci.rec.upload": "上传题目图片",
   "ui.ci.rec.drop": "或把图片拖到这里",
   "ui.ci.rec.running": "识别中…",
   "ui.ci.rec.fail": "识别失败：{0}",
-  "ui.ci.rec.barcode": "读码命中",
-  "ui.ci.rec.noBarcode": "未读到二维码/条形码。",
   "ui.ci.rec.candidates": "候选编码样式",
   "ui.ci.rec.noCandidates": "没有足够相似的对照表。可继续按字形/别名搜索。",
   "ui.ci.rec.glyphs": "检测到 {0} 个符号，去重后 {1} 类",
@@ -456,29 +455,6 @@ function buildRecognizePanel(onSelect) {
     );
     result.append(preview);
 
-    if (r.barcodes && r.barcodes.length) {
-      const box = el("div", { class: "ci-rec-block ci-rec-hit" },
-        el("div", { class: "ci-rec-block-title" }, msym("qr_code"), tt("ui.ci.rec.barcode")),
-      );
-      for (const b of r.barcodes) {
-        const line = el("div", { class: "ci-rec-barcode" },
-          el("span", { class: "ci-rec-barcode-fmt" }, b.format || "barcode"),
-          el("code", { class: "ci-rec-barcode-text" }, b.text),
-        );
-        const copy = el("button", {
-          class: "ci-rec-copy", type: "button", title: tt("ui.ci.rec.copy"),
-          onclick: async () => {
-            try { await navigator.clipboard.writeText(b.text); toast(tt("ui.ci.rec.copied")); } catch { /* ignore */ }
-          },
-        }, msym("content_copy"));
-        line.append(copy);
-        box.append(line);
-      }
-      result.append(box);
-    } else {
-      result.append(el("div", { class: "ci-rec-block ci-rec-muted" }, tt("ui.ci.rec.noBarcode")));
-    }
-
     const cands = r.candidates || [];
     const sequenceHost = el('div', { class: 'ci-rec-sequence-host' });
     const box = el("div", { class: "ci-rec-block" },
@@ -649,12 +625,12 @@ function buildRecognizePanel(onSelect) {
   const root = el("div", { class: "ci-rec" },
     el("div", { class: "ci-rec-head" },
       el("div", { class: "ci-rec-title" }, msym("auto_awesome"), tt("ui.ci.rec.title")),
-      el("div", { class: "ci-rec-desc" }, tt("ui.ci.rec.desc")),
+      el("div", { class: "ci-rec-desc" }, tt("ui.ci.rec.visualDesc")),
       resetBtn,
     ),
     drop, input, status, result,
   );
-  const run = el('button', { type: 'button', class: 'act-btn', onclick: () => { if (!busy) { if (lastBytes) runRecognition(); else if (lastFile) handleFile(lastFile, true); } } }, msym('play_arrow'), tt('ui.op.convert'));
+  const run = el('button', { type: 'button', class: 'act-btn', onclick: () => { if (!busy) { if (lastBytes) runRecognition(); else if (lastFile) handleFile(lastFile, true); } } }, msym('play_arrow'), tt('ui.ci.rec.retry'));
   const edit = el('button', { type: 'button', class: 'act-btn', onclick: async () => {
     if (!lastFile || busy) return;
     const file = lastFile, sequence = readSeq;
@@ -681,6 +657,11 @@ function buildRecognizePanel(onSelect) {
       if (!current() || sequence !== readSeq) return;
       identity = saved.binaryKey || newDraftIdentity(); lastFile = saved.file; originalFile = saved.original || saved.file;
       lastBytes = bytes; lastResult = saved.result; selectedCandidate = saved.selectedCandidate;
+      // Discard the retired field from older drafts without rerunning recognition.
+      if (lastResult && Object.hasOwn(lastResult, 'barcodes')) {
+        lastResult = { ...lastResult };
+        delete lastResult.barcodes;
+      }
       pendingMaps = saved.pendingMaps || {};
       resetBtn.hidden = false;
       syncActions();

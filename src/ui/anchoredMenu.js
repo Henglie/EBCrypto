@@ -61,7 +61,7 @@ export function attachAnchoredMenu(trigger, menu) {
     if (!menu.isConnected) document.body.append(menu);
     position();
     if (!expanded) return;
-    enterSurface(menu, openUp ? 6 : -6, { scale: 0.97, duration: 170 });
+    enterSurface(menu, openUp ? 5 : -5, { anchor: trigger, duration: 190 });
     if (!wasExpanded) listen(true);
     const choices = items();
     for (const item of choices) item.tabIndex = -1;

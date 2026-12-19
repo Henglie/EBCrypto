@@ -339,7 +339,7 @@ export const PACKS = [
 },
 {
   "id": "edu-en",
-  "bytes": 3930712,
+  "bytes": 3931332,
   "entries": [
     {
       "name": "/src/core/edu-en/edu-ana-crypto-new.en.js",
@@ -639,7 +639,7 @@ export const PACKS = [
     },
     {
       "name": "/src/core/edu-en/edu-lovely-png.en.js",
-      "bytes": 17742
+      "bytes": 18299
     },
     {
       "name": "/src/core/edu-en/edu-matrix-keyconv-sm9ext.en.js",
@@ -1027,7 +1027,7 @@ export const PACKS = [
     },
     {
       "name": "/src/core/eduContent.en.js",
-      "bytes": 25145
+      "bytes": 25208
     }
   ]
 },

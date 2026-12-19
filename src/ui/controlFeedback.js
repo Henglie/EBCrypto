@@ -1,4 +1,5 @@
 import { enterSurface, exitSurface, animateFeedback } from './expressiveMotion.js';
+import { icon } from './icons.js';
 
 let toastNode = null, toastTimer = 0;
 const actions = new WeakMap();
@@ -49,7 +50,8 @@ export function runControlAction(button, action, { pending, success, failure, st
     }
     if (indicator) {
       stopMotion();
-      indicator.textContent = state === 'success' ? '✓' : state === 'error' ? '!' : '';
+      if (state === 'success') indicator.innerHTML = icon('check');
+      else indicator.textContent = state === 'error' ? '!' : '';
       if (state !== 'pending') stopMotion = animateFeedback(indicator);
     }
   }

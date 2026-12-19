@@ -51,22 +51,27 @@ try {
     await page.evaluate(async () => {
       const { setMotionSpeed } = await import('./src/ui/motionPreferences.js');
       const { enterSurface, exitSurface } = await import('./src/ui/expressiveMotion.js');
+      const { HLSpring } = await import('./src/ui/spring.js');
       const surface = document.createElement('div'); surface.id = 'motion-fixture'; surface.style.cssText = 'position:fixed;width:100px;height:80px;top:100px;left:100px;background:red'; document.body.append(surface);
       window.surfaceMotionResults = [];
       for (const speed of [.75, 1, 1.25]) {
-        setMotionSpeed(speed, false); enterSurface(surface);
-        window.surfaceMotionResults.push({ speed, duration: surface.getAnimations()[0]?.effect.getTiming().duration });
+        setMotionSpeed(speed, false);
+        const start = performance.now();
+        await new Promise(onRest => enterSurface(surface, 8, { onRest }));
+        window.surfaceMotionResults.push({ speed, duration: performance.now() - start });
       }
       setMotionSpeed(1, false);
       enterSurface(surface);
       await new Promise(resolve => setTimeout(resolve, 40));
       const before = Number(getComputedStyle(surface).opacity);
+      const velocity = HLSpring.getState(surface).vopacity;
       exitSurface(surface, () => { surface.remove(); window.surfaceExited = true; });
-      window.surfaceExitStart = { before, from: surface.getAnimations().at(-1).effect.getKeyframes()[0].opacity };
+      window.surfaceExitStart = { before, from: Number(getComputedStyle(surface).opacity), velocity, afterVelocity: HLSpring.getState(surface).vopacity };
     });
     const surface = await page.evaluate(() => ({ speeds: surfaceMotionResults, reverse: surfaceExitStart }));
-    check(surface.speeds.every(s => Math.abs(s.duration - 200 * s.speed) < 1), 'spatial motion respects all three existing pace settings');
+    check(surface.speeds[0].duration < surface.speeds[1].duration && surface.speeds[1].duration < surface.speeds[2].duration, `spatial motion respects all three existing pace settings: ${JSON.stringify(surface.speeds)}`);
     check(Math.abs(surface.reverse.before - Number(surface.reverse.from)) < .02, 'exit samples the interrupted opening frame without snapping');
+    check(surface.reverse.velocity > 0 && surface.reverse.velocity === surface.reverse.afterVelocity, 'interruption preserves actual velocity');
     await page.waitForFunction(() => window.surfaceExited);
     check(await page.locator('#motion-fixture').count() === 0, 'completed exit removes its surface without a fixed timer');
     await page.evaluate(async () => {
@@ -75,13 +80,21 @@ try {
       document.documentElement.classList.add('reduce-motion');
     });
     await page.waitForTimeout(20);
-    check(await page.locator('#motion-reduced-fixture').evaluate(n => n.getAnimations().length === 0), 'enabling reduced motion stops in-flight animation');
+    check(await page.locator('#motion-reduced-fixture').evaluate(n => !n.style.willChange && !n.style.transform), 'enabling reduced motion settles and releases the surface');
     await page.evaluate(() => { document.getElementById('motion-reduced-fixture').remove(); document.documentElement.classList.remove('reduce-motion'); });
     await go('all', '.allops-card');
     const header = page.locator('.allops-section-head').first();
-    const motion = await header.evaluate(n => { n.click(); return n.nextElementSibling.getAnimations().map(a => ({ state: a.playState, duration: a.effect.getTiming().duration })); });
-    check(motion.some(a => a.state === 'running'), 'disclosure has a real intermediate animation');
-    await header.click(); await page.waitForTimeout(260);
+    const motion = await header.evaluate(async n => {
+      n.click();
+      await new Promise(resolve => setTimeout(resolve, 70));
+      const body = n.nextElementSibling;
+      const clip = parseFloat(body.style.clipPath.split(' ')[2]);
+      const data = { hidden: body.hidden, clip, inert: body.inert };
+      n.click();
+      return data;
+    });
+    check(!motion.hidden && motion.inert && motion.clip > 0 && motion.clip < 100, 'disclosure has a real inert intermediate frame');
+    await page.waitForTimeout(300);
     check(await header.getAttribute('aria-expanded') === 'true' && await page.locator('.allops-grid').first().isVisible(), 'mid-flight reversal reaches the latest expanded state');
     for (let i = 0; i < 6; i++) await header.click(); await page.waitForTimeout(300);
     check(await header.getAttribute('aria-expanded') === 'true', 'rapid toggles never queue obsolete states');
@@ -112,20 +125,34 @@ try {
       await page.locator('.io-actions .primary').evaluate(async node => {
         await Promise.all(node.getAnimations().filter(a => Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a => a.finished.catch(() => {})));
       });
-      const ratios = await page.evaluate(async () => {
-        const api = (await import('./src/ui/continuousCorners.js')).setupContinuousCorners();
-        const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1;
-        const c = canvas.getContext('2d');
-        const color = value => { c.clearRect(0, 0, 1, 1); c.fillStyle = value; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data]; };
-        const blend = (f, b) => f.slice(0, 3).map((v, i) => v * f[3] / 255 + b[i] * (1 - f[3] / 255));
-        const lum = rgb => rgb.map(v => v / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [.2126,.7152,.0722][i], 0);
-        return ['.op-config .param > label', '.op-desc', '.op-data .io-actions > .primary', '.ci-toggle-label', '.op-feedback'].map(selector => {
-          const node = document.querySelector(selector), chain = []; for (let p = node; p; p = p.parentElement) chain.unshift(p);
-          let bg = [255,255,255]; for (const p of chain) bg = blend(color(api.inspect(p)?.applied ? api.inspect(p).source.background : getComputedStyle(p).backgroundColor), bg);
-          const fg = blend(color(getComputedStyle(node).color), bg), a = lum(fg), b = lum(bg);
-          return { selector, ratio: (Math.max(a,b)+.05)/(Math.min(a,b)+.05), foreground: getComputedStyle(node).color, background: bg };
-        });
-      });
+      const ratios = [];
+      for (const selector of ['.op-config .param > label', '.op-desc', '.op-data .io-actions > .primary', '.ci-toggle-label', '.op-feedback']) {
+        const target = page.locator(selector).first();
+        const foreground = await target.evaluate(n => getComputedStyle(n).color);
+        // Keep the painted surface and all background layers. Replace only the text paint.
+        const css = await page.addStyleTag({ content: `${selector}, ${selector} * { -webkit-text-fill-color:transparent!important; text-shadow:none!important; }` });
+        let png;
+        try { png = await target.screenshot(); } finally { await css.evaluate(n => n.remove()); }
+        const data = await page.evaluate(async ({ dataURL, foreground }) => {
+          const image = new Image(); image.src = dataURL; await image.decode();
+          const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
+          const c = canvas.getContext('2d', { willReadFrequently: true });
+          c.fillStyle = foreground; c.fillRect(0, 0, 1, 1);
+          const fg = [...c.getImageData(0, 0, 1, 1).data];
+          c.clearRect(0, 0, image.width, image.height); c.drawImage(image, 0, 0);
+          const lum = rgb => rgb.slice(0, 3).map(v => v / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)
+            .reduce((sum, v, i) => sum + v * [.2126,.7152,.0722][i], 0);
+          let worst = { ratio: Infinity };
+          for (const x of [.25, .5, .75]) for (const y of [.35, .5, .65]) {
+            const bg = [...c.getImageData(Math.floor(image.width * x), Math.floor(image.height * y), 1, 1).data];
+            const a = lum(fg.slice(0, 3).map((v, i) => v * fg[3] / 255 + bg[i] * (1 - fg[3] / 255))), b = lum(bg);
+            const ratio = (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+            if (ratio < worst.ratio) worst = { ratio, background: bg.slice(0, 3) };
+          }
+          return worst;
+        }, { foreground, dataURL: `data:image/png;base64,${png.toString('base64')}` });
+        ratios.push({ selector, foreground, ...data });
+      }
       check(ratios.every(r => r.ratio >= 4.5), `${theme}: changed text/surface contrast ${JSON.stringify(ratios)}`);
       measurements.push({ theme, ratios });
     }
@@ -149,7 +176,9 @@ try {
     const mobile = await touch.newPage(); mobile.on('pageerror', e => errors.push(e.message));
     await mobile.goto(new URL('#/op/rot13', base).href); await mobile.locator('#ioIn').fill('uryyb');
     await mobile.locator('.io-actions .primary').tap(); await mobile.waitForFunction(() => document.getElementById('ioOut').textContent === 'hello');
-    check(await mobile.locator('.io-actions .primary').evaluate(n => n.getBoundingClientRect().height >= 48 && !n.hasAttribute('data-m3-pressed')), 'touch activation keeps a 48px stable primary and no sticky pressed state');
+    const touchTarget = await mobile.locator('.io-actions .primary').evaluate(n => ({ height: n.getBoundingClientRect().height,
+      minHeight: getComputedStyle(n).minHeight, pressed: n.hasAttribute('data-m3-pressed'), opData: !!n.closest('.op-data'), width: innerWidth }));
+    check(touchTarget.height >= 48 && !touchTarget.pressed, `touch activation keeps a 48px stable primary and no sticky pressed state: ${JSON.stringify(touchTarget)}`);
     await touch.close();
     check(errors.length === 0, `final page errors: ${errors.join('; ')}`);
     console.log(JSON.stringify({ verdict: 'PASS', engine, checks, measurements, pageErrors: errors }));

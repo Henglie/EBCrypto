@@ -12,7 +12,8 @@
         "spring",
         "sharedControls",
         "modalLifecycle",
-        "controlFeedback"
+        "controlFeedback",
+        "swipeDismiss"
       ]
     },
     "anchored-surface": {
@@ -47,7 +48,7 @@
       ]
     },
     "state-controls-and-view": {
-      "behavior": "Semantic states, shared reversible disclosure and local feedback; filters retain fields/counts; package/batch/font updates retain controls and focus; page regions fade in place; direct manipulation stays 1:1",
+      "behavior": "Semantic states, shared reversible disclosure and local feedback; bounded narrow page entry and keyed list reflow; direct manipulation stays 1:1",
       "modules": [
         "allOpsView",
         "batchPanel",
@@ -89,7 +90,7 @@
       ]
     },
     "existing-explicit-owner": {
-      "behavior": "Boot screen uses its opacity transition; drawer uses paired CSS transitions with native reversal and pointer/focus lifecycle",
+      "behavior": "Boot screen owns its opacity transition; drawer pairs spring translation and scrim fade, and owns pointer/focus lifecycle",
       "modules": [
         "loadingScreen",
         "mobileDrawer"

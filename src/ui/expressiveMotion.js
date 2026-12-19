@@ -1,4 +1,5 @@
 import { getMotionSpeed } from './motionPreferences.js';
+import { HLSpring } from './spring.js';
 
 // Existing product preference is authoritative; OS motion does not override it.
 export const motionAllowed = () => !document.documentElement.classList.contains('reduce-motion')
@@ -6,7 +7,7 @@ export const motionAllowed = () => !document.documentElement.classList.contains(
 const disclosures = new WeakMap();
 const running = new Set();
 const surfaces = new WeakMap();
-const surfaceDefaults = new WeakMap();
+let lastPress = null;
 const detailsStates = new WeakMap();
 const feedbackStates = new WeakMap();
 const controls = 'button, [role="button"], [role="tab"], [role^="menuitem"], .act-btn, .nav-item, .nav-subitem, summary, a.home-tool-card, input[type="checkbox"], input[type="radio"]';
@@ -55,227 +56,179 @@ export function disclosureTravel(node, height) {
   return Math.min(height, Math.max(80, bottom - top));
 }
 
-/** Pure GPU compositor disclosure with clip-path + FLIP sibling glide (zero per-frame height reflow).
- * A new intent samples the current frame before cancelling the previous one. */
-export function setDisclosure(node, expanded) {
-  const old = disclosures.get(node);
-  const wasHidden = node.hidden;
-  const css = old || !expanded ? getComputedStyle(node) : null;
-  const parsedOpacity = css ? Number.parseFloat(css.opacity) : NaN;
-  const startOpacity = old ? (Number.isFinite(parsedOpacity) ? parsedOpacity : (expanded ? 0 : 1))
-    : (expanded ? 0 : 1);
-  const startTransform = old && css?.transform && css.transform !== 'none'
-    ? css.transform
-    : (expanded ? 'translate3d(0, -8px, 0)' : 'translate3d(0, 0, 0)');
-  const savedOrigin = old?.transformOrigin ?? node.style.transformOrigin;
-  const savedWillChange = old?.willChange ?? node.style.willChange;
-  old?.cancel();
-
-  const siblings = [];
-  if (node.parentElement && !old) {
-    let sib = node.nextElementSibling;
-    while (sib && siblings.length < 12) {
-      if (!sib.hidden) siblings.push(sib);
-      sib = sib.nextElementSibling;
-    }
-  }
-  const refSib = siblings[0] || null;
-  const beforeTop = refSib ? refSib.getBoundingClientRect().top : 0;
-  const prevHeight = !expanded && !wasHidden ? Math.min(node.getBoundingClientRect().height, innerHeight) : 0;
-
-  node.hidden = false;
-  node.removeAttribute('inert');
-
-  let animations = [], done = false;
-  const finish = () => {
-    if (done) return;
-    done = true;
-    for (const a of animations) a.cancel();
-    animations = [];
-    node.hidden = !expanded;
-    node.style.transformOrigin = savedOrigin;
-    node.style.willChange = savedWillChange;
-    for (const s of siblings) s.style.willChange = '';
-    if (disclosures.get(node) === entry) disclosures.delete(node);
-    running.delete(entry);
-    node.removeAttribute('inert');
-  };
-  const entry = {
-    transformOrigin: savedOrigin,
-    willChange: savedWillChange,
-    cancel() {
-      if (done) return;
-      done = true;
-      for (const a of animations) a.cancel();
-      animations = [];
-      for (const s of siblings) s.style.willChange = '';
-      running.delete(entry);
-      if (disclosures.get(node) === entry) disclosures.delete(node);
-    },
-    stop: finish,
-  };
-  if (!motionAllowed() || !node.animate || !node.isConnected) { finish(); return; }
-  if (!expanded) node.setAttribute('inert', '');
-  node.style.transformOrigin = 'top center';
-  node.style.willChange = 'opacity, transform, clip-path';
-  const remaining = old ? Math.max(0.25, Math.min(1, Math.abs((expanded ? 1 : 0) - startOpacity))) : 1;
-  const duration = (expanded ? MOTION.disclosure : MOTION.exit) * remaining * getMotionSpeed();
-  const easing = expanded ? MOTION.stateEase : MOTION.exitEase;
-  const frames = expanded
-    ? [
-        { opacity: startOpacity, transform: startTransform, clipPath: 'inset(0 0 100% 0)' },
-        { opacity: 1, transform: 'translate3d(0, 0, 0)', clipPath: 'inset(0 0 0 0)' },
-      ]
-    : [
-        { opacity: startOpacity, transform: startTransform, clipPath: 'inset(0 0 0 0)' },
-        { opacity: 0, transform: 'translate3d(0, -6px, 0)', clipPath: 'inset(0 0 100% 0)' },
-      ];
-  const mainAnim = node.animate(frames, { duration, easing, fill: 'both' });
-  animations.push(mainAnim);
-
-  if (siblings.length) {
-    const shift = expanded
-      ? (refSib ? Math.min(Math.max(0, refSib.getBoundingClientRect().top - beforeTop), innerHeight) : 0)
-      : prevHeight;
-    if (shift > 1) {
-      const sibFrames = expanded
-        ? [{ transform: `translate3d(0, ${-shift}px, 0)` }, { transform: 'translate3d(0, 0, 0)' }]
-        : [{ transform: 'translate3d(0, 0, 0)' }, { transform: `translate3d(0, ${-shift}px, 0)` }];
-      for (const s of siblings) {
-        if (!s.animate) continue;
-        s.style.willChange = 'transform';
-        animations.push(s.animate(sibFrames, { duration, easing, fill: 'both' }));
-      }
-    }
-  }
-
-  disclosures.set(node, entry); running.add(entry);
-  mainAnim.onfinish = finish;
-  mainAnim.oncancel = () => { running.delete(entry); };
+const siblingOffsets = new WeakMap();
+function shiftSibling(node, owner, offset) {
+  let state = siblingOffsets.get(node);
+  if (!state) siblingOffsets.set(node, state = { base: node.style.translate, offsets: new Map() });
+  if (offset == null) state.offsets.delete(owner); else state.offsets.set(owner, offset);
+  if (!state.offsets.size) { node.style.translate = state.base; siblingOffsets.delete(node); return; }
+  node.style.translate = `0 ${[...state.offsets.values()].reduce((a, b) => a + b, 0).toFixed(2)}px`;
 }
 
-function surfaceTransform(distance, scale, axis = 'y') {
-  const hasMove = Number(distance) !== 0;
-  const hasScale = scale != null && Math.abs(scale - 1) > 1e-4;
-  if (!hasMove && !hasScale) return 'none';
-  const move = hasMove ? (axis === 'x' ? `translate3d(${distance}px, 0, 0)` : `translate3d(0, ${distance}px, 0)`) : '';
-  return `${move}${hasMove && hasScale ? ' ' : ''}${hasScale ? `scale(${scale})` : ''}`;
+/** One progress spring owns clip and sibling positions; the layout is not resized per frame. */
+export function setDisclosure(node, expanded, { immediate = false } = {}) {
+  let entry = disclosures.get(node);
+  const continued = Boolean(entry);
+  if (immediate || !motionAllowed() || document.hidden || !node.isConnected || (!entry && node.hidden === !expanded)) {
+    if (entry) { entry.expanded = expanded; entry.stop(); }
+    else { node.hidden = !expanded; node.inert = !expanded; }
+    return;
+  }
+  if (!entry) {
+    const model = {};
+    const siblings = [];
+    for (let sib = node.nextElementSibling; sib && siblings.length < 18; sib = sib.nextElementSibling) {
+      if (!sib.hidden && typeof sib.style.translate === 'string' && (!sib.style.translate || siblingOffsets.has(sib))) siblings.push(sib);
+    }
+    const adjacent = siblings[0];
+    node.hidden = true;
+    const folded = adjacent?.getBoundingClientRect().top;
+    node.hidden = false;
+    const shift = adjacent ? Math.max(0, adjacent.getBoundingClientRect().top - folded) : 0;
+    const saved = { opacity: node.style.opacity, clipPath: node.style.clipPath, willChange: node.style.willChange };
+    const alpha = Number(getComputedStyle(node).opacity);
+    entry = {
+      model,
+      paint({ opacity }) {
+        const progress = Math.max(0, Math.min(1, opacity));
+        node.style.clipPath = `inset(0 0 ${((1 - progress) * 100).toFixed(2)}% 0)`;
+        node.style.opacity = String(alpha * (.65 + .35 * progress));
+        if (shift) for (const sib of siblings) shiftSibling(sib, model, -shift * (1 - progress));
+      },
+      stop() {
+        HLSpring.forget(model);
+        disclosures.delete(node); running.delete(entry);
+        node.hidden = !entry.expanded; node.inert = !entry.expanded;
+        Object.assign(node.style, saved);
+        if (shift) for (const sib of siblings) shiftSibling(sib, model, null);
+      },
+    };
+    node.style.willChange = 'opacity, clip-path';
+    disclosures.set(node, entry); running.add(entry);
+  }
+  entry.expanded = expanded;
+  node.inert = !expanded;
+  HLSpring.to(entry.model, { opacity: expanded ? 1 : 0 }, {
+    preset: 'dur200', from: continued ? undefined : { opacity: expanded ? 0 : 1 }, paint: entry.paint, onRest: entry.stop,
+  });
 }
 
-/** One owner per surface. Retarget from the presented frame before cancelling.
- * Only the latest intent may complete; closing surfaces stop accepting input now. */
-function surfaceMotion(node, entering, distance, complete, duration, scale, axis = 'y') {
+const REST = { x: 0, y: 0, scale: 1, opacity: 1 };
+
+function surfaceState(node, { anchor, geometry, flatBase = false } = {}) {
+  let s = surfaces.get(node);
+  if (s) return s;
   node.setAttribute('data-m3-surface', '');
-  const old = surfaces.get(node);
-  const isPopover = node.matches?.(POPOVER_SELECTOR);
-  const resolvedScale = scale != null ? scale : (isPopover ? 0.96 : 1);
-  const resolvedDuration = duration ?? (isPopover ? (entering ? 230 : 155) : (entering ? MOTION.enter : MOTION.exit));
-  const edgeTransform = surfaceTransform(distance, resolvedScale, axis);
-  const css = old || !entering ? getComputedStyle(node) : null;
-  const from = css ? { opacity: css.opacity, transform: css.transform }
-    : { opacity: 0, transform: edgeTransform };
-  const saved = surfaceDefaults.get(node) || {
-    inert: node.inert,
-    pointerEvents: node.style.pointerEvents,
-    willChange: node.style.willChange,
-  };
-  surfaceDefaults.set(node, saved);
-  old?.cancel();
-  if (entering) { node.inert = saved.inert; node.style.pointerEvents = saved.pointerEvents; }
-  else { node.inert = true; node.style.pointerEvents = 'none'; }
-  let animation = null, done = false;
-  const entry = {
-    saved,
-    cancel() {
-      if (done) return;
-      done = true; animation?.cancel(); running.delete(entry);
-      if (surfaces.get(node) === entry) {
-        surfaces.delete(node);
-        node.style.willChange = saved.willChange;
-      }
+  const saved = Object.fromEntries(['transform', 'opacity', 'transformOrigin', 'willChange', 'pointerEvents']
+    .map(key => [key, node.style[key]]));
+  // A surface with CSS-owned origin and a known opaque/resting pose can avoid
+  // measuring the newly inserted content on its opening critical path.
+  const css = flatBase ? null : getComputedStyle(node);
+  const alpha = css ? Number(css.opacity) : 1;
+  const baseTransform = css && css.transform !== 'none' ? css.transform : '';
+  const inert = node.inert;
+  if (anchor?.isConnected && geometry !== false) {
+    const r = node.getBoundingClientRect(), a = anchor.getBoundingClientRect();
+    const p = lastPress && performance.now() - lastPress.time < 650 && anchor.contains(lastPress.target)
+      ? lastPress : { x: a.left + a.width / 2, y: a.top + a.height / 2 };
+    // An anchor outside the surface uses its nearest corner/edge, not the center.
+    const clamp = (v, max) => Math.max(0, Math.min(max, v));
+    node.style.transformOrigin = `${clamp(p.x - r.left, r.width)}px ${clamp(p.y - r.top, r.height)}px`;
+  }
+  s = {
+    saved, inert, complete: null, entering: true,
+    paint({ x, y, scale, opacity }) {
+      if (geometry !== false) node.style.transform = `${baseTransform} translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0) scale(${scale.toFixed(4)})`;
+      node.style.opacity = (alpha * Math.max(0, Math.min(1, opacity))).toFixed(4);
     },
     stop() {
-      if (done) return;
-      entry.cancel();
-      if (entering) { node.inert = saved.inert; node.style.pointerEvents = saved.pointerEvents; }
-      complete?.();
+      if (surfaces.get(node) !== s) return;
+      surfaces.delete(node); running.delete(s);
+      Object.assign(node.style, saved);
+      node.inert = inert;
+      HLSpring.forget(node);
+      s.complete?.();
     },
   };
-  surfaces.set(node, entry);
-  if (!motionAllowed() || !node.animate || !node.isConnected) { entry.stop(); return; }
-  node.style.willChange = 'opacity, transform';
-  // Rapid reversal travels only the remaining distance, without another full wait.
-  const remaining = old ? Math.max(.2, Math.min(1, Math.abs((entering ? 1 : 0) - Number(from.opacity)))) : 1;
-  animation = node.animate([from, { opacity: entering ? 1 : 0,
-    transform: entering ? 'none' : edgeTransform }],
-  { duration: resolvedDuration * remaining * getMotionSpeed(),
-    easing: entering ? MOTION.enterEase : MOTION.exitEase, fill: 'both' });
-  running.add(entry);
-  animation.onfinish = () => entry.stop();
-  animation.oncancel = () => { running.delete(entry); };
+  node.style.willChange = geometry === false ? 'opacity' : 'transform, opacity';
+  surfaces.set(node, s); running.add(s);
+  return s;
 }
 
-/** Anchored surfaces glide smoothly; dialogs, drawers and popovers use Telegram GPU scale/slide. */
-export function enterSurface(node, distance = 8, { duration, scale, axis = 'y' } = {}) { surfaceMotion(node, true, distance, null, duration, scale, axis); }
-export function exitSurface(node, complete, distance = 4, { duration, scale, axis = 'y' } = {}) { surfaceMotion(node, false, distance, complete, duration, scale, axis); }
+/** One spring retains position and velocity through repeated intents. */
+function surfaceMotion(node, entering, distance, complete, options) {
+  const { duration, scale, axis = 'y', anchor, velocity, fade = true, flatBase, geometry = distance !== 0 || scale != null } = options;
+  const continuing = surfaces.has(node);
+  const isPopover = node.matches?.(POPOVER_SELECTOR);
+  const edge = { ...REST, [axis]: distance, scale: scale ?? (anchor ? 0.88 : isPopover ? 0.95 : 1), opacity: fade ? 0 : 1 };
+  const s = surfaceState(node, { anchor, geometry, flatBase });
+  s.complete = complete; s.entering = entering;
+  node.inert = entering ? s.inert : true;
+  node.style.pointerEvents = entering ? s.saved.pointerEvents : 'none';
+  if (!motionAllowed() || document.hidden || !node.isConnected || typeof requestAnimationFrame !== 'function') { s.stop(); return; }
+  const cadence = duration ?? (entering ? 230 : 165);
+  HLSpring.to(node, entering ? REST : edge, {
+    stiffness: (6.2 / (cadence / 1000)) ** 2,
+    dampingRatio: entering && geometry ? 0.83 : 1,
+    from: continuing ? undefined : entering ? edge : REST,
+    velocity, paint: s.paint, onRest: s.stop,
+  });
+}
 
-/** Native details stay native: pure GPU opacity + translate on body children, zero height reflow. */
+export function enterSurface(node, distance = 8, options = {}) { surfaceMotion(node, true, distance, options.onRest, options); }
+export function exitSurface(node, complete, distance = 4, options = {}) { surfaceMotion(node, false, distance, complete, options); }
+
+/** Pointer claim freezes the presented spring frame and hands it to direct input. */
+export function holdSurface(node, options) {
+  const s = surfaceState(node, options);
+  s.entering = true; s.complete = null;
+  HLSpring.stop(node);
+  return HLSpring.getState(node);
+}
+
+export function placeSurface(node, values, options) {
+  const s = surfaceState(node, options);
+  HLSpring.set(node, values, s.paint);
+}
+
+export function finishSurface(node) { surfaces.get(node)?.stop(); }
+
+/** Native details retain their own DOM and summary. Only the existing body children move. */
 export function setDetailsExpanded(node, expanded) {
   const summary = node.querySelector(':scope > summary');
   if (!summary) return;
-  const old = detailsStates.get(node);
-  const children = old?.children || [...node.children].filter(child => child !== summary)
-    .map(child => ({ el: child, inert: child.inert, willChange: child.style.willChange }));
-  const sampleCss = old && children[0]?.el ? getComputedStyle(children[0].el) : null;
-  const sampleOpacity = sampleCss ? Number.parseFloat(sampleCss.opacity) : NaN;
-  const startOpacity = old && Number.isFinite(sampleOpacity) ? sampleOpacity : (expanded ? 0 : 1);
-  const startTransform = old && sampleCss?.transform && sampleCss.transform !== 'none'
-    ? sampleCss.transform
-    : (expanded ? 'translate3d(0, -6px, 0)' : 'translate3d(0, 0, 0)');
-  old?.cancel();
-  node.open = true;
-  for (const item of children) item.el.inert = expanded ? item.inert : true;
+  let entry = detailsStates.get(node);
+  const continued = Boolean(entry);
   summary.setAttribute('aria-expanded', String(expanded));
-  const animations = [];
-  let done = false;
-  const entry = { expanded, children,
-    cancel() {
-      if (done) return;
-      done = true;
-      for (const a of animations) a.cancel();
-      running.delete(entry);
-      if (detailsStates.get(node) === entry) detailsStates.delete(node);
-    },
-    stop() {
-      if (done) return;
-      entry.cancel();
-      node.open = expanded;
-      for (const item of children) {
-        item.el.inert = item.inert;
-        item.el.style.willChange = item.willChange;
-      }
-    },
-  };
-  detailsStates.set(node, entry);
-  if (!motionAllowed() || !node.animate || !node.isConnected || !children.length) { entry.stop(); return; }
-  const remaining = old ? Math.max(0.2, Math.min(1, Math.abs((expanded ? 1 : 0) - startOpacity))) : 1;
-  const frames = [
-    { opacity: startOpacity, transform: startTransform },
-    { opacity: expanded ? 1 : 0, transform: expanded ? 'translate3d(0, 0, 0)' : 'translate3d(0, -5px, 0)' },
-  ];
-  const timing = {
-    duration: (expanded ? MOTION.disclosure : MOTION.exit) * remaining * getMotionSpeed(),
-    easing: expanded ? MOTION.stateEase : MOTION.exitEase,
-    fill: 'both',
-  };
-  for (const item of children) {
-    if (!item.el.animate) continue;
-    item.el.style.willChange = 'opacity, transform';
-    animations.push(item.el.animate(frames, timing));
+  if (!motionAllowed() || document.hidden || !node.isConnected || (!entry && node.open === expanded)) {
+    if (entry) { entry.expanded = expanded; entry.stop(); } else node.open = expanded;
+    return;
   }
-  if (!animations.length) { entry.stop(); return; }
-  running.add(entry);
-  animations[animations.length - 1].onfinish = () => entry.stop();
+  if (!entry) {
+    node.open = true;
+    const children = [...node.children].filter(child => child !== summary).map(el => ({ el, inert: el.inert,
+      opacity: el.style.opacity, alpha: Number(getComputedStyle(el).opacity) }));
+    entry = {
+      children, model: {},
+      paint({ opacity }) {
+        const p = Math.max(0, Math.min(1, opacity));
+        for (const child of children) child.el.style.opacity = String(child.alpha * p);
+      },
+      stop() {
+        HLSpring.forget(entry.model);
+        detailsStates.delete(node); running.delete(entry);
+        node.open = entry.expanded;
+        for (const child of children) { child.el.inert = child.inert; child.el.style.opacity = child.opacity; }
+      },
+    };
+    detailsStates.set(node, entry); running.add(entry);
+  }
+  entry.expanded = expanded;
+  if (!expanded && node.contains(document.activeElement) && !summary.contains(document.activeElement)) summary.focus();
+  for (const child of entry.children) child.el.inert = !expanded || child.inert;
+  HLSpring.to(entry.model, { opacity: expanded ? 1 : 0 }, {
+    preset: 'dur150', from: continued ? undefined : { opacity: expanded ? 0 : 1 }, paint: entry.paint, onRest: entry.stop,
+  });
 }
 
 let installed = false;
@@ -310,6 +263,7 @@ export function initExpressiveMotion() {
   const clearAll = () => { for (const key of [...pressed.keys()]) clear(key); };
   document.addEventListener('pointerdown', event => {
     if (event.button !== 0) return;
+    lastPress = { x: event.clientX, y: event.clientY, time: performance.now(), target: event.target };
     const node = eligible(event.target); if (!node) return;
     const scope = event.target?.closest?.('.switch, .nv-switch') || event.target?.closest?.('label') || node;
     clear(event.pointerId); pressed.set(event.pointerId, { node, scope }); node.setAttribute('data-m3-pressed', 'true');
@@ -349,6 +303,7 @@ export function initExpressiveMotion() {
     };
   }, true);
   document.addEventListener('keydown', event => {
+    lastPress = null;
     if (event.repeat || event.isComposing || ![' ', 'Enter'].includes(event.key) || !event.target.matches?.(controls)) return;
     const node = eligible(event.target); if (node) { pressed.set('keyboard', { node, scope: node }); node.setAttribute('data-m3-pressed', 'true'); }
   }, true);

@@ -48,8 +48,9 @@ mickey_oracle.obj
 *_oracle.exe
 *_oracle.obj
 
-# Native launcher source and build evidence are retained locally only.
+# Native launcher and standalone Windows sources/builds are retained locally only.
 /原生启动器/
+/Windows独立版/
 *.obj
 *.pdb
 *.ilk

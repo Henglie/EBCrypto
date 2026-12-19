@@ -4,7 +4,10 @@
  * Missing keys fall back to zh, then to the raw key (see index.js t).
  * Keep keys in sync with zh.js.
  */
+import { aegisStrings } from './aegisStrings.js';
+
 export default {
+  ...aegisStrings(true),
   "ui.detectionMode.lsb": "LSB action",
   "ui.detectionMode.scan": "Scan and analyze",
   "ui.detectionMode.extract": "Extract selected combination",
@@ -3947,7 +3950,7 @@ export default {
   "ui.about.contribJiangbei": "Provided massive token credits for project development",
   "ui.about.contribStarnotes": "Reported the hash length-extension parameter issue and proposed a fix",
   "ui.about.contribKevin": "Suggested adding Hajimi Cipher, LC4, Fialka M-125, and KL-7",
-  "ui.about.contribEasonn1": "Reported BMP dimension recovery padding and candidate-ranking issues with detailed fix suggestions",
+  "ui.about.contribEasonn1": "Reported BMP dimension-recovery issues and proposed PNG / JPEG / GIF detection and recovery improvements (revisions requested)",
   "ui.offlinePack.pack.ocr.name": "OCR (Chinese & English)",
   "ui.offlinePack.degrade.ocr.fallback": "When uninstalled, OCR reports a clear error if local assets cannot be fetched; once installed, offline Chinese/English OCR works.",
   "ui.offlinePack.degrade.wasm.fallback": "Affected features show a missing-pack prompt with size and install action; pure JS operations and core UI remain unaffected.",
@@ -4099,13 +4102,12 @@ export default {
   "ui.nv.output": "Output",
   "ui.nv.noOutput": "(No output node)",
   "ui.ci.rec.title": "Auto Image Recognition",
-  "ui.ci.rec.desc": "Upload a challenge image: runs QR/barcode decoding first, then glyph and whole-image matching to suggest the most likely cipher charts locally.",
+  "ui.ci.rec.visualDesc": "Upload an image to compare glyphs and the whole image with local reference charts.",
+  "ui.ci.rec.retry": "Recognize again",
   "ui.ci.rec.upload": "Upload Image",
   "ui.ci.rec.drop": "Or drop an image here",
   "ui.ci.rec.running": "Recognizing…",
   "ui.ci.rec.fail": "Recognition failed: {0}",
-  "ui.ci.rec.barcode": "Barcode decoded",
-  "ui.ci.rec.noBarcode": "No QR or barcode detected.",
   "ui.ci.rec.candidates": "Candidate Charts",
   "ui.ci.rec.noCandidates": "No close chart matches found. Try searching by glyph or alias.",
   "ui.ci.rec.glyphs": "Detected {0} symbols ({1} unique classes)",

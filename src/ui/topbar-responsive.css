@@ -40,6 +40,7 @@
 /* 8 个按钮带文字在 48px 高的顶栏里 ≤860px（nav rail 60px 已生效）时必挤换行/溢出。
  * 断点 860px 与全站窄屏断点对齐（topbar-responsive.css 第 4 区 rail 同为 860px）。 */
 @media (max-width: 860px) {
+  [data-swipe-dismiss] { touch-action: pan-x pinch-zoom; user-select: none; }
  /* 隐藏所有按钮文字（含 btnRepo 的 "GitHub"）与内联版本号 */
   .icon-btn-label { display: none; }
   .update-version { display: none; }
@@ -91,9 +92,11 @@
     width: 44px;
     height: 44px;
     padding: 0;
+    touch-action: manipulation;
     margin-inline-end: var(--sp-1);
   }
   .nav-drawer-toggle .msym { font-size: 22px; }
+  .topbar-search-clear { height: 44px; }
   .nav-drawer-toggle:focus-visible,
   .sidenav .nav-item:focus-visible,
   .sidenav .nav-subitem:focus-visible {
@@ -112,13 +115,11 @@
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    transition: opacity calc(200ms * var(--motion-scale, 1)) ease, visibility 0s linear calc(200ms * var(--motion-scale, 1));
   }
   .nav-drawer-mask.show {
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
-    transition: opacity calc(200ms * var(--motion-scale, 1)) ease, visibility 0s;
   }
 
  /* 抽屉本体：脱离 flex 布局，默认移出屏幕（visibility 隐藏同时移出 Tab 序） */
@@ -132,23 +133,17 @@
     width: min(86vw, 340px);
     max-width: 340px;
     z-index: 40;
-    transform: translateX(calc(-100% - 8px));
     visibility: hidden;
     box-shadow: 0 12px 32px rgba(0, 0, 0, .35);
     padding: 7px 7px calc(15px + env(safe-area-inset-bottom, 0px));
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
-    transition: transform calc(200ms * var(--motion-scale, 1)) ease, visibility 0s linear calc(200ms * var(--motion-scale, 1));
-  }
-  html[dir="rtl"] .sidenav,
-  html[dir="rtl"] .sidenav.collapsed {
-    transform: translateX(calc(100% + 8px));
+    transition: none;
+    touch-action: pan-y pinch-zoom;
   }
   .sidenav.drawer-open,
   html[dir="rtl"] .sidenav.drawer-open {
-    transform: translateX(0);
     visibility: visible;
-    transition: transform calc(200ms * var(--motion-scale, 1)) ease, visibility 0s;
   }
   /* Closing is inert immediately; visibility changes after the exit. */
 
@@ -176,6 +171,22 @@
  /* 触屏可点区 ≥44px；分类标题略高，二级算法项 44px */
   .sidenav .nav-item { min-height: 48px; }
   .sidenav .nav-subitem { min-height: 44px; padding-inline: 24px var(--sp-3); }
+  .sidenav .nav-sub:not([hidden]) {
+    background: var(--surface-2);
+    border-radius: var(--r-md);
+    margin-block: 2px var(--sp-2);
+  }
+  .sidenav .nav-subitem { position: relative; }
+  .sidenav .nav-subitem + .nav-subitem::before {
+    content: '';
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 24px var(--sp-3);
+    height: 1px;
+    background: var(--outline-var);
+    opacity: .65;
+    pointer-events: none;
+  }
 
  /* 抽屉内没有手动折叠/拖宽：隐藏 rail 折叠开关与拖拽把手 */
   .nav-toggle { display: none; }

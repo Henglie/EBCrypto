@@ -25,7 +25,35 @@ export function attachOpWorkbench(workbench) {
   let preferredRatio = loadWorkbenchRatio(key);
   const splitter = workbench.querySelector('.op-splitter');
   const config = workbench.querySelector('.op-config');
+  let mobileSettings = null;
+  const settingsSlots = new Map();
+  function syncMobileSettings(mobile) {
+    if (workbench.classList.contains('special-workbench')) return;
+    if (mobile && !mobileSettings) {
+      const content = [...config.children].filter(n => !n.matches('.op-head, .fam-seg, #dirSeg'));
+      if (!content.length) return;
+      mobileSettings = document.createElement('details'); mobileSettings.className = 'op-mobile-settings';
+      mobileSettings.open = workbench.dataset.inputMode === 'none';
+      const summary = document.createElement('summary');
+      summary.textContent = window.__ebctfIsCnBase?.() === false ? 'Parameters and options' : '参数与选项';
+      mobileSettings.append(summary);
+      for (const node of content) {
+        const slot = document.createComment('configuration position'); node.before(slot); settingsSlots.set(node, slot);
+        mobileSettings.append(node);
+      }
+      config.append(mobileSettings);
+    } else if (!mobile && mobileSettings) {
+      for (const [node, slot] of settingsSlots) { slot.replaceWith(node); }
+      settingsSlots.clear(); mobileSettings.remove(); mobileSettings = null;
+    }
+  }
   const landscape = matchMedia('(orientation: landscape)');
+  const wide = matchMedia('(min-width: 861px)');
+  // A phone's software keyboard changes viewport orientation, not device layout.
+  const portraitTouch = () => matchMedia('(pointer: coarse)').matches &&
+    (screen.orientation?.type?.startsWith('portrait') || (!screen.orientation && screen.width < screen.height));
+  const canSplit = () => wide.matches && landscape.matches && !portraitTouch() &&
+    workbench.clientWidth >= 680 && getOpLayout() !== 'traditional';
   let width = 0, splitterWidth = 0, available = 0, actual = 0, minimum = 0, maximum = 0, drag = null;
   const rtl = () => getComputedStyle(workbench).direction === 'rtl';
   const stop = () => {
@@ -36,7 +64,8 @@ export function attachOpWorkbench(workbench) {
   const attr = (node, name, value) => { if (node.getAttribute(name) !== value) node.setAttribute(name, value); };
   function layout(entries) {
     const observed = Array.isArray(entries);
-    const split = landscape.matches && getOpLayout() !== 'traditional';
+    const split = canSplit();
+    syncMobileSettings(!wide.matches || portraitTouch());
     const modeChanged = workbench.dataset.layout !== (split ? 'split' : 'stack');
     attr(workbench, 'data-layout', split ? 'split' : 'stack');
     if (splitter.tabIndex !== (split ? 0 : -1)) splitter.tabIndex = split ? 0 : -1;
@@ -109,12 +138,15 @@ export function attachOpWorkbench(workbench) {
     observer.observe(splitter);
   }
   landscape.addEventListener('change', layout);
+  wide.addEventListener('change', layout);
+  screen.orientation?.addEventListener?.('change', layout);
   window.addEventListener('resize', layout);
   window.addEventListener('ebctf:op-layout', layout);
   if (observer) {
     // Seed split mode & track ratio synchronously without forcing a layout pass;
     // ResizeObserver delivers exact geometry before first paint.
-    const split = landscape.matches && getOpLayout() !== 'traditional';
+    const split = canSplit();
+    syncMobileSettings(!wide.matches || portraitTouch());
     attr(workbench, 'data-layout', split ? 'split' : 'stack');
     if (splitter.tabIndex !== (split ? 0 : -1)) splitter.tabIndex = split ? 0 : -1;
     attr(splitter, 'aria-hidden', String(!split));
@@ -137,6 +169,8 @@ export function attachOpWorkbench(workbench) {
   return () => {
     stop(); observer?.disconnect();
     landscape.removeEventListener('change', layout);
+    wide.removeEventListener('change', layout);
+    screen.orientation?.removeEventListener?.('change', layout);
     window.removeEventListener('resize', layout);
     window.removeEventListener('ebctf:op-layout', layout);
     config.removeEventListener('focusin', focusConfig);

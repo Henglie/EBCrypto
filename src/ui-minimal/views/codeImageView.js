@@ -12,7 +12,6 @@ import {
   STORAGE_KEYS,
   readStorage,
   writeStorage,
-  copyText,
   openModal,
   appState,
 } from "../lib/ctx.js";
@@ -71,7 +70,7 @@ export async function renderCodeImageView(host) {
 
   // Local image recognizer section (passes items Array + codeImageFingerprints.json + glyph mappings)
   const recFile = el("input", { type: "file", accept: "image/*" });
-  const recHost = el("div", null, el("small", null, L("上传任意图形密码或二维码图片，纯本地离线比对 312 张图鉴指纹。", "Upload any visual cipher / barcode image for offline recognition across 312 charts.")));
+  const recHost = el("div", { class: "min-codeimg-result" }, el("small", null, L("上传题目图片，本地比对字形与整图，给出可能的编码样式和对照表。", "Upload an image to compare glyphs and the whole image with local reference charts.")));
   const glyphMapEditor = el("details", null,
     el("summary", null, L("自定义字形槽位映射表 (ebctf.codeimage.glyphmaps)", "Custom Glyph Slot Mappings")),
   );
@@ -101,7 +100,7 @@ export async function renderCodeImageView(host) {
   recFile.addEventListener("change", async () => {
     const f = recFile.files?.[0];
     if (!f) return;
-    recHost.replaceChildren(el("p", null, L("正在本地离线识别图像字形、指纹与条码...", "Recognizing glyphs, fingerprints & barcodes locally...")));
+    recHost.replaceChildren(el("p", { role: "status" }, L("正在本地比对字形与整图…", "Comparing glyphs and the whole image locally…")));
     try {
       const [bytes, fp, recMod] = await Promise.all([
         f.arrayBuffer().then((b) => new Uint8Array(b)),
@@ -120,27 +119,15 @@ export async function renderCodeImageView(host) {
           `Size: ${res?.width || 0}×${res?.height || 0}${res?.glyphCount ? ` · ${res.glyphCount} glyphs (${res.glyphKinds || 0} kinds)` : ""}`,
         )),
       ];
-      if (Array.isArray(res?.barcodes) && res.barcodes.length) {
-        blocks.push(
-          el("fieldset", null,
-            el("legend", null, L(`条码 / 二维码识别命中 (${res.barcodes.length})`, `Barcode Hits (${res.barcodes.length})`)),
-            ...res.barcodes.map((b) => el("div", { class: "min-row" },
-              el("span", { class: "min-badge" }, b.format || "barcode"),
-              el("code", null, b.text || ""),
-              el("button", { type: "button", onclick: () => copyText(b.text || "") }, L("复制", "Copy")),
-            )),
-          ),
-        );
-      }
-      const cands = res?.candidates || res?.matches || [];
+      const cands = res.candidates;
       if (Array.isArray(cands) && cands.length) {
         blocks.push(
           el("fieldset", null,
             el("legend", null, L(`候选图鉴匹配 (${cands.length})`, `Matched Charts (${cands.length})`)),
             el("ul", null, ...cands.slice(0, 12).map((c) => {
-              const chart = items.find((it) => it.id === (c.id || c.chartId));
-              const name = chart?.cn || chart?.en || c.name || c.id || "";
-              const opId = chart?.opId || c.opId;
+              const chart = c.image;
+              const name = L(chart.cn || chart.nameZh || chart.en || chart.id, chart.en || chart.nameEn || chart.cn || chart.id);
+              const opId = chart.opId;
               return el("li", null,
                 el("strong", null, name),
                 c.score != null ? ` (${Math.round(Number(c.score) * 100) / 100})` : "",
@@ -149,7 +136,7 @@ export async function renderCodeImageView(host) {
             })),
           ),
         );
-      }
+      } else blocks.push(el("p", null, L("没有足够相似的对照表。可继续按名称或别名搜索。", "No sufficiently similar chart. Try searching by name or alias.")));
       blocks.push(
         el("details", null,
           el("summary", null, L("查看完整识别结果 JSON", "Raw Recognition JSON")),

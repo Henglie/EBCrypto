@@ -198,7 +198,7 @@ html .ctd-block-tabs.m3-segmented > button.is-active {
 .env-panel .env-section-title { font-weight: 600; }
 .env-panel .env-privacy-note { font-weight: 500; }
 
-/* Rock-solid flat tonal state layers: zero press scaling, floating, or container jitter. */
+/* Flat tonal feedback keeps layout and hit targets stable. */
 .act-btn:not(.fav-btn), .chip-btn, .btn, .recipe-bake-btn, .et-btn, .tool-btn,
 .home-tool-card, .home-tool-icon, .icon-btn, .nav-item, .nav-subitem,
 .allops-card, .edu-example,
@@ -234,7 +234,7 @@ html .ctd-block-tabs.m3-segmented > button.is-active {
   filter: brightness(.94);
 }
 :is(.act-btn.primary, .recipe-bake-btn, .magic-run)[data-m3-pressed="true"]:not(:disabled) {
-  background-color: color-mix(in srgb, var(--on-primary) var(--state-pressed), var(--primary));
+  background-color: var(--primary-pressed, color-mix(in srgb, var(--on-primary) var(--state-pressed), var(--primary)));
   filter: none;
 }
 :is(
@@ -261,6 +261,16 @@ html .ctd-block-tabs.m3-segmented > button.is-active {
   box-shadow: none;
 }
 .home-tool-card:hover, .home-tool-card:hover .home-tool-icon { transform: none; }
+
+/* Scale the decorative glyph, never the control, text or focus ring. */
+html.spring-motion:not(.reduce-motion) :is(.icon-btn, .topbar-search-clear, .act-btn, .tool-btn, .et-btn, .btn, .chip-btn) > .msym,
+html.spring-motion:not(.reduce-motion) .home-tool-card .home-tool-icon {
+  transition: scale calc(155ms * var(--motion-scale, 1)) var(--tg-spring-snappy, var(--tg-ease));
+}
+html.spring-motion:not(.reduce-motion) :is(.icon-btn, .topbar-search-clear, .act-btn, .tool-btn, .et-btn, .btn, .chip-btn)[data-m3-pressed]:not(:disabled) > .msym,
+html.spring-motion:not(.reduce-motion) .home-tool-card[data-m3-pressed] .home-tool-icon { scale: .91; }
+html.reduce-motion :is(.icon-btn, .topbar-search-clear, .act-btn, .tool-btn, .et-btn, .btn, .chip-btn) > .msym,
+html.reduce-motion .home-tool-card .home-tool-icon { scale: none; transition: none !important; }
 
 /* Unified component-level Telegram nonlinear GPU entrance (eliminates flash-in across all pages). */
 @keyframes tgSurfaceEnter {

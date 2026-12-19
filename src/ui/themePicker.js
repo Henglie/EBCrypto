@@ -10,7 +10,7 @@ export const THEME_VARIANTS = [
   { id: "celadon-night", zh: "夜青瓷", en: "Celadon Night", dark: true, series: "cn", swatch: ["#b3e4d9", "#0d1515"] },
   { id: "imperial-violet", zh: "紫檀", en: "Imperial Violet", dark: true, series: "cn", swatch: ["#dccbf7", "#14101a"] },
   { id: "pine-ink", zh: "松烟", en: "Pine Ink", dark: true, series: "cn", swatch: ["#badbb4", "#0f140f"] },
-  { id: "rice-paper", zh: "宣纸", en: "Rice Paper", dark: false, series: "cn", swatch: ["#f7f1e5", "#7c4a21"] },
+  { id: "rice-paper", zh: "宣纸", en: "Rice Paper", dark: false, series: "cn", swatch: ["#7c4a21", "#f7f1e5"] },
 ];
 
 // Imported palettes retain their paper, panels, accent and names. Text roles are
@@ -32,9 +32,33 @@ const IMPORTED_PALETTES = [
   ["jiaotang", "咖棕焦糖", "Coffee Caramel", true, "#191007", "#271a0e", "#1f150b", "#1d1309", "#f7ede1", "#b39a80", "#d2954f", "#3d2c1a"],
   ["molv", "墨绿玫瑰", "Ink Green Rose", true, "#0d1f19", "#162d24", "#11261e", "#10241d", "#ecf2ec", "#93a89a", "#cf838a", "#26433a"],
 ];
+// Paper, soft mid tone, primary hue, warm accent. Brand neutrals are not
+// independent UI accents. The illustrated Spark palette has its own four hues.
+const COMPANIONS = {
+  "palette-light": "#f59e0b", "palette-dark": "#f59e0b",
+  pink: "#f59e0b", tingwu: "#e0728c", dongfang: "#d99a4e", chunchen: "#d38a72",
+  ruolan: "#dd7b78", linye: "#d98a55", shanhu: "#ff6363", nihong: "#fd72ad",
+  spark: "#f9dbf3", shenhai: "#f0cd8f", wuye: "#f3c98f", jiaotang: "#c98b7d", molv: "#8fbf9d",
+};
 for (const [id, zh, en, dark, bg, panel, tertiary, sidebar, text, muted, accent, border] of IMPORTED_PALETTES) {
-  THEME_VARIANTS.push({ id, zh, en, dark, series: "imported", swatch: [accent, bg],
-    colors: { bg, panel, tertiary, sidebar, text, muted, accent, border } });
+  const companion = COMPANIONS[id];
+  const swatch = id === "spark" ? ["#d1e1fc", "#f9dbf3", "#8eb6fa", "#5d9dfd"] : [bg, tertiary, accent, companion];
+  THEME_VARIANTS.push({ id, zh, en, dark, series: "imported", swatch,
+    colors: { bg, panel, tertiary, sidebar, text, muted, accent, border, companion } });
+}
+// Extend the established tonal colours without introducing unrelated hues.
+const NATIVE_TONES = {
+  'telegram-amoled': ['#1c1c1e', '#eaf5ff'], 'warm-red': ['#232120', '#dd8f80'],
+  'google-blue': ['#1d222c', '#87b3f4'], evergreen: ['#1a231c', '#82c48c'],
+  lavender: ['#f3edf7', '#7f67be'], sunny: ['#f4eada', '#8a6d00'], graphite: ['#1d2023', '#a4aab5'],
+  'obsidian-gold': ['#211d14', '#c9a44f'], 'celadon-night': ['#192929', '#6fb8ad'],
+  'imperial-violet': ['#241e2f', '#a98fd6'], 'pine-ink': ['#1d2a22', '#7fb07f'], 'rice-paper': ['#f5eedd', '#8a5528'],
+};
+for (const variant of THEME_VARIANTS.filter(v => !v.colors)) {
+  const [accent, bg] = variant.swatch;
+  const [mid, detail] = NATIVE_TONES[variant.id];
+  const primary = { 'obsidian-gold': '#d9ba7c', 'celadon-night': '#9fd8cd', 'imperial-violet': '#cfbdf2', 'pine-ink': '#a9cfa4' }[variant.id] || accent;
+  variant.swatch = [bg, mid, primary, detail];
 }
 
 function rgb(hex) { return hex.slice(1).match(/../g).map(c => parseInt(c, 16)); }
@@ -50,6 +74,9 @@ export function colorContrast(a, b) {
   const x = luminance(a), y = luminance(b);
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
+export function foregroundForColor(background) {
+  return colorContrast(background, "#ffffff") >= colorContrast(background, "#000000") ? "#ffffff" : "#000000";
+}
 function readable(color, surfaces, toward, minimum = 4.5) {
   for (let i = 0; i <= 100; i++) {
     const candidate = mix(color, toward, i / 100);
@@ -64,14 +91,24 @@ export function importedThemeTokens(variant) {
   const surfaces = [c.bg, c.panel, c.tertiary, c.sidebar];
   const pole = dark ? "#ffffff" : "#000000";
   const primary = readable(c.accent, surfaces, pole);
-  const onPrimary = colorContrast(primary, "#ffffff") >= colorContrast(primary, "#000000") ? "#ffffff" : "#000000";
-  const container = mix(c.panel, c.accent, dark ? 0.22 : 0.12);
+  const onPrimary = foregroundForColor(primary);
+  const container = variant.id === 'spark' ? '#8eb6fa' : mix(c.panel, c.accent, dark ? 0.22 : 0.12);
+  const secondary = readable(c.accent, surfaces, pole);
+  const tertiary = readable(c.companion, surfaces, pole);
+  const secondaryContainer = variant.id === 'spark' ? '#d1e1fc' : c.tertiary;
+  const tertiaryContainer = variant.id === 'spark' ? '#f9dbf3' : mix(c.panel, c.companion, dark ? .23 : .14);
   const warning = dark ? "#fcd34d" : "#92400e";
   return {
     bg: c.bg, surface: c.bg, "surface-1": c.panel, "surface-2": c.tertiary,
     "surface-3": mix(c.panel, c.accent, 0.06), "surface-4": mix(c.panel, c.accent, 0.10), "surface-hi": container,
     primary, "on-primary": onPrimary, "primary-container": container,
-    "on-primary-container": readable(c.text, [container], pole),
+    "primary-hover": mix(primary, onPrimary === '#ffffff' ? '#000000' : '#ffffff', .08),
+    "primary-pressed": mix(primary, onPrimary === '#ffffff' ? '#000000' : '#ffffff', .14),
+    secondary, "secondary-container": secondaryContainer,
+    "on-secondary-container": foregroundForColor(secondaryContainer),
+    tertiary, "tertiary-container": tertiaryContainer,
+    "on-tertiary-container": foregroundForColor(tertiaryContainer),
+    "on-primary-container": foregroundForColor(container),
     "on-surface": c.text, "on-surface-var": readable(c.muted, surfaces, pole),
     outline: readable(c.muted, surfaces, pole, 3), "outline-var": c.border,
     error: dark ? "#fca5a5" : "#b91c1c", "on-error": dark ? "#450a0a" : "#ffffff",
@@ -80,6 +117,7 @@ export function importedThemeTokens(variant) {
     "field-bg": c.panel, "flag-hit": dark ? "#ffe082" : "#ffb300", "flag-format": dark ? "#ffca28" : "#ffca28",
     "grad-primary": `linear-gradient(135deg, ${primary}, ${primary})`,
     "imported-accent": c.accent, "imported-sidebar": c.sidebar,
+    "imported-companion": c.companion,
   };
 }
 
@@ -91,5 +129,17 @@ export function applyThemeVariant(root, variant) {
   }
   root.toggleAttribute("data-imported-palette", !!variant?.colors);
   for (const [key, value] of Object.entries(tokens)) root.style.setProperty("--palette-" + key, value);
+  for (const role of ['secondary', 'tertiary']) {
+    for (const key of [role, role + '-container', 'on-' + role + '-container']) root.style.removeProperty('--native-' + key);
+  }
+  if (variant && !variant.colors) {
+    const bg = variant.swatch[0], pole = variant.dark ? '#ffffff' : '#000000';
+    for (const [i, role] of ['secondary', 'tertiary'].entries()) {
+      const color = variant.swatch[i + 2], container = role === 'secondary' ? variant.swatch[1] : mix(bg, color, variant.dark ? .24 : .15);
+      root.style.setProperty('--native-' + role, readable(color, [bg, container], pole));
+      root.style.setProperty('--native-' + role + '-container', container);
+      root.style.setProperty('--native-on-' + role + '-container', foregroundForColor(container));
+    }
+  }
 }
 export function themeVariant(id) { return THEME_VARIANTS.find(theme => theme.id === id); }

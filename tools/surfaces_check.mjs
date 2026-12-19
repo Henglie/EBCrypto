@@ -89,7 +89,7 @@ try {
 
   for (const [width, height] of [[1366, 900], [320, 568], [900, 300]]) {
     await page.setViewportSize({ width, height }); await settle();
-    const launcher = page.locator('.exp-btn').first(); await launcher.focus(); await launcher.press('Enter'); await page.locator('.exp-textarea').waitFor(); await settle();
+    const launcher = page.locator('[data-param-expand]').first(); await launcher.focus(); await launcher.press('Enter'); await page.locator('.exp-textarea').waitFor(); await settle();
     const dialog = await paint('.exp-dialog'), area = await paint('.exp-textarea');
     check(dialog.x >= 0 && dialog.right <= width && dialog.y >= 0 && dialog.bottom <= height, 'Expanded editor fits its viewport');
     const m = await page.locator('.exp-dialog').evaluate(n => {

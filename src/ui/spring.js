@@ -1,4 +1,4 @@
-/* spring.js — Telegram-grade Analytical Spring Motion Core (zero-dep · zero-egress)
+/* spring.js — Analytical Spring Motion Core (zero-dep · zero-egress)
  *
  * Exact closed-form analytical damped harmonic oscillator for underdamped (ζ < 1),
  * critically damped (ζ = 1), and overdamped (ζ > 1) springs:
@@ -22,7 +22,7 @@
   "use strict";
 
   var PRESETS = {
-    pill:       { stiffness: 1050, dampingRatio: 0.90 }, // Telegram-crisp ~165-185ms pill settle
+    pill:       { stiffness: 1050, dampingRatio: 0.90 },
     snap:       { stiffness: 1500, dampingRatio: 0.85 }, // Snappy micro-displacement
     gentle:     { stiffness: 200,  dampingRatio: 0.80 }, // Soft long travel
     dur75:      { stiffness: 2844, damping: 107 },       // ≈ --dur-1 75ms  no-bounce
@@ -92,6 +92,7 @@
   function rnd(n) { return Math.round(n * 100) / 100; }
 
   function apply(el, st) {
+    if (st.paint) { st.paint(getState(el)); return; }
     // translate(x,y) translateZ(0) promotes a GPU 3D compositor layer (equivalent to
     // translate3d(x,y,0)) while preserving translate(...) syntax for downstream parsers.
     el.style.transform = "translate(" + rnd(st.x.v) + "px," + rnd(st.y.v) + "px) translateZ(0) scale(" +
@@ -175,6 +176,10 @@
     var st = state(el);
     var cfg = resolveCfg(presetOrOpts);
     st.cfg = cfg;
+    if (presetOrOpts && typeof presetOrOpts === 'object') {
+      if (presetOrOpts.paint) st.paint = presetOrOpts.paint;
+      if (presetOrOpts.from) writeValues(st, presetOrOpts.from);
+    }
     if (presetOrOpts && typeof presetOrOpts === "object" && presetOrOpts.velocity) {
       setVelocity(el, presetOrOpts.velocity);
     }
@@ -188,18 +193,23 @@
       if (cfg.onRest) cfg.onRest(el);
       return { stop: function () {} };
     }
+    if (presetOrOpts && presetOrOpts.from) apply(el, st);
     running.add(el);
     if (!rafId) { lastT = performance.now(); rafId = requestAnimationFrame(tick); }
     return { stop: function () { stop(el); } };
   }
 
   /* Immediate set (no animation): initial state & reduce-motion path. */
-  function set(el, values) {
-    var st = state(el);
+  function writeValues(st, values) {
     if (values) for (var i = 0; i < PROPS.length; i++) {
       var p = PROPS[i];
       if (p in values) { st[p].v = values[p]; st[p].t = values[p]; st[p].vel = 0; st[p].enabled = true; }
     }
+  }
+  function set(el, values, paint) {
+    var st = state(el);
+    if (paint) st.paint = paint;
+    writeValues(st, values);
     apply(el, st);
     running.delete(el);
     if (!running.size && !externalRunning.size) notifyIdle();
@@ -226,11 +236,18 @@
     if (!running.size && !externalRunning.size) notifyIdle();
   }
 
+  function forget(el) {
+    states.delete(el);
+    running.delete(el);
+    notifyIdle();
+  }
+
   function tick(now) {
     var rawDt = (now - lastT) / 1000;
     var dt = rawDt > 0 ? Math.min(rawDt, 1 / 30) : 0;
     if (now > lastT) lastT = now;
-    running.forEach(function (el) {
+    Array.from(running).forEach(function (el) {
+      if (!running.has(el)) return;
       var st = states.get(el);
       if (!st) { running.delete(el); return; }
       var a = st.cfg, alive = false;
@@ -274,6 +291,7 @@
     setVelocity: setVelocity,
     impulse: impulse,
     stop: stop,
+    forget: forget,
     isRunning: isRunning,
     beginExternal: beginExternal,
     endExternal: endExternal,

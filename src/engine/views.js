@@ -57,6 +57,7 @@ export const special = {
   },
   loadLovelyPng: () => import("../core/lovelyPng/index.js"),
   loadLovelyImageEvidence: () => import("../core/lovelyPng/imageEvidence.js"),
+  loadMosaicMatching: () => import("../core/lovelyPng/mosaic.js"),
   setPendingLovelyPng: (bytes, name) => {
     _pendingLovelyPng = bytes ? { bytes, name: String(name || "image.png") } : null;
   },

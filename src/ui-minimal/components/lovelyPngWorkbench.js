@@ -17,6 +17,7 @@ import {
   openModal,
   navigate,
 } from "../lib/ctx.js";
+import { createMosaicPanel } from './mosaicPanel.js';
 
 const HOST_CLEANUPS = new WeakMap();
 const MAX_UNDO_HISTORY = 50;
@@ -118,7 +119,7 @@ export async function renderLovelyPngWorkbench(host) {
 
   // Canvas & Preview state
   let zoomMode = "fit";
-  let compareMode = "current"; // current | split | sideBySide | diff | holdOriginal
+  let compareMode = "current"; // current | split | sideBySide | diff
   let splitPct = 50;
   let holdingOriginal = false;
   let overlayMode = "normal"; // normal | channel | filterHeatmap | bitPlane | stegoSpotlight
@@ -528,16 +529,15 @@ export async function renderLovelyPngWorkbench(host) {
     el("option", { value: "split" }, L("分屏卷帘对比", "Split Wipe")),
     el("option", { value: "sideBySide" }, L("并排对比", "Side by Side")),
     el("option", { value: "diff" }, L("像素差异热力图", "Diff Heatmap")),
-    el("option", { value: "holdOriginal" }, L("按住看原图", "Hold for Original")),
   );
   const splitRange = el("input", { type: "range", min: "0", max: "100", value: "50", "data-lp": "split-range" });
   const splitLbl = el("label", { hidden: true }, L("分屏位置：", "Split: "), splitRange, " ", el("output", { "data-lp": "split-val" }, "50%"));
-  const holdOrigBtn = el("button", { type: "button", "data-lp": "hold-orig", hidden: true }, L("按住查看原图", "Hold to Peek Original"));
+  const holdOrigBtn = el("button", { type: "button", "data-lp": "hold-orig", "data-control-kind": "momentary", "aria-pressed": "false", style: { touchAction: 'none', userSelect: 'none' } }, L("按住查看原图", "Hold to Peek Original"));
 
   const syncCompareControls = () => {
     compareSel.value = compareMode;
     splitLbl.hidden = compareMode !== "split";
-    holdOrigBtn.hidden = compareMode !== "holdOriginal";
+    holdOrigBtn.setAttribute("aria-pressed", String(holdingOriginal));
   };
 
   compareSel.addEventListener("change", () => {
@@ -552,9 +552,13 @@ export async function renderLovelyPngWorkbench(host) {
     if (out) out.textContent = `${splitPct}%`;
     renderCanvasStage();
   });
-  holdOrigBtn.addEventListener("pointerdown", () => { holdingOriginal = true; renderCanvasStage(); });
-  holdOrigBtn.addEventListener("pointerup", () => { holdingOriginal = false; renderCanvasStage(); });
-  holdOrigBtn.addEventListener("pointerleave", () => { if (holdingOriginal) { holdingOriginal = false; renderCanvasStage(); } });
+  const peekOriginal = () => { if (!originalDecoded || holdingOriginal) return; holdingOriginal = true; holdOrigBtn.setAttribute("aria-pressed", "true"); renderCanvasStage(); };
+  const releaseOriginal = () => { if (!holdingOriginal) return; holdingOriginal = false; holdOrigBtn.setAttribute("aria-pressed", "false"); renderCanvasStage(); };
+  holdOrigBtn.addEventListener("pointerdown", e => { if (e.button !== 0) return; holdOrigBtn.setPointerCapture(e.pointerId); peekOriginal(); });
+  for (const name of ["pointerup", "pointercancel", "lostpointercapture", "blur"]) holdOrigBtn.addEventListener(name, releaseOriginal);
+  holdOrigBtn.addEventListener("keydown", e => { if (e.code === "Space" || e.key === "Enter") { e.preventDefault(); peekOriginal(); } });
+  holdOrigBtn.addEventListener("keyup", e => { if (e.code === "Space" || e.key === "Enter") { e.preventDefault(); releaseOriginal(); } });
+  holdOrigBtn.addEventListener("contextmenu", e => e.preventDefault());
 
   const overlaySel = el("select", { "data-lp": "overlay-mode", "aria-label": L("画布叠加", "Canvas Overlay") },
     el("option", { value: "normal", selected: true }, L("正常视图", "Normal")),
@@ -771,10 +775,6 @@ export async function renderLovelyPngWorkbench(host) {
       e.preventDefault();
       return;
     }
-    if (compareMode === "holdOriginal") {
-      holdingOriginal = true;
-      renderCanvasStage();
-    }
   });
 
   mainCanvas.addEventListener("pointermove", (e) => {
@@ -782,7 +782,7 @@ export async function renderLovelyPngWorkbench(host) {
       const edge = detectCanvasEdge(e);
       mainCanvas.style.cursor = edge === "corner" ? "nwse-resize" : edge === "right" ? "ew-resize" : edge === "bottom" ? "ns-resize" : "grab";
     } else if (!alignEnabled) {
-      mainCanvas.style.cursor = compareMode === "holdOriginal" ? "pointer" : "crosshair";
+      mainCanvas.style.cursor = "crosshair";
     }
     if (alignDragMode && alignDragStart) {
       const dx = Math.round(e.clientX - alignDragStart.x);
@@ -825,10 +825,7 @@ export async function renderLovelyPngWorkbench(host) {
       alignDragMode = null;
       alignDragStart = null;
     }
-    if (holdingOriginal) {
-      holdingOriginal = false;
-      renderCanvasStage();
-    }
+    releaseOriginal();
   };
   window.addEventListener("pointerup", onWindowPointerUp);
   cleanups.push(() => window.removeEventListener("pointerup", onWindowPointerUp));
@@ -964,7 +961,11 @@ export async function renderLovelyPngWorkbench(host) {
     origCanvasCol.hidden = compareMode !== "sideBySide";
     let displayRgba = curRgba;
 
-    if (compareMode === "split") {
+    if (holdingOriginal) {
+      displayRgba = origRgba;
+      origCanvasCol.hidden = true;
+      mainCanvasHeading.replaceChildren(el("strong", null, L("原图预览（松开返回当前）", "Showing Original (Release for Current)")));
+    } else if (compareMode === "split") {
       displayRgba = LP.renderSideBySidePreview(origRgba, curRgba, splitPct / 100);
       mainCanvasHeading.replaceChildren(el("strong", null, L(`分屏对比：左原图 / 右当前 (${splitPct}%)`, `Split Wipe: Original | Current (${splitPct}%)`)));
     } else if (compareMode === "sideBySide") {
@@ -973,9 +974,6 @@ export async function renderLovelyPngWorkbench(host) {
     } else if (compareMode === "diff") {
       displayRgba = LP.renderDiffHeatmap(origRgba, curRgba);
       mainCanvasHeading.replaceChildren(el("strong", null, L("像素差异热力图（暗灰=一致，青=微差，金=中差，红=大差）", "Pixel Diff Heatmap (gray=same, cyan=subtle, gold=mod, red=large)")));
-    } else if (compareMode === "holdOriginal") {
-      displayRgba = holdingOriginal ? origRgba : curRgba;
-      mainCanvasHeading.replaceChildren(el("strong", null, holdingOriginal ? L("原图预览（松开返回当前）", "Showing Original (Release for Current)") : overlayLabel));
     } else {
       mainCanvasHeading.replaceChildren(el("strong", null, overlayLabel));
     }
@@ -1032,6 +1030,7 @@ export async function renderLovelyPngWorkbench(host) {
     { id: "color", label: L("色彩", "Color") },
     { id: "metadata", label: L("元数据与隐私", "Metadata") },
     { id: "optimize", label: L("无损优化", "Optimize") },
+    { id: "mosaic", label: L("马赛克文字", "Mosaic text") },
   ];
 
   const tabBar = el("div", { class: "min-tabs", role: "tablist" });
@@ -1039,6 +1038,13 @@ export async function renderLovelyPngWorkbench(host) {
   for (const t of tabDefs) {
     tabPanels.set(t.id, el("section", { class: "min-card", "data-lp-panel": t.id }));
   }
+  let mosaicPanel = null;
+  const openMosaic = () => {
+    if (mosaicPanel) return;
+    mosaicPanel = createMosaicPanel({ getImage: () => decoded?.image, L });
+    tabPanels.get('mosaic').append(mosaicPanel.element); mosaicPanel.load();
+  };
+  cleanups.push(() => mosaicPanel?.dispose());
 
   // -------------------- TAB 1: Chunk Studio --------------------
   const renderChunksTab = () => {
@@ -3081,6 +3087,7 @@ export async function renderLovelyPngWorkbench(host) {
   };
 
   const renderActiveTab = () => {
+    if (activeTab !== "mosaic") mosaicPanel?.cancel();
     if (activeTab !== "apng") stopApngPlayback();
     if (activeTab === "chunks") renderChunksTab();
     else if (activeTab === "repair") renderRepairTab();
@@ -3089,6 +3096,7 @@ export async function renderLovelyPngWorkbench(host) {
     else if (activeTab === "color") renderColorTab();
     else if (activeTab === "metadata") renderMetadataTab();
     else if (activeTab === "optimize") renderOptimizeTab();
+    else if (activeTab === "mosaic") openMosaic();
   };
 
   const syncTabs = () => {
@@ -3113,6 +3121,7 @@ export async function renderLovelyPngWorkbench(host) {
   };
 
   const renderAll = () => {
+    mosaicPanel?.dispose(); mosaicPanel = null; tabPanels.get('mosaic').replaceChildren();
     syncHeaderBar();
     renderCanvasStage();
     renderChunkLocatorBar();
@@ -3146,6 +3155,10 @@ export async function renderLovelyPngWorkbench(host) {
   };
   document.addEventListener("paste", onPaste);
   cleanups.push(() => document.removeEventListener("paste", onPaste));
+  window.addEventListener("blur", releaseOriginal);
+  const releaseHidden = () => { if (document.hidden) releaseOriginal(); };
+  document.addEventListener("visibilitychange", releaseHidden);
+  cleanups.push(() => { window.removeEventListener("blur", releaseOriginal); document.removeEventListener("visibilitychange", releaseHidden); });
 
   const onKeyDown = (e) => {
     if (!guardAlive() || !doc) return;

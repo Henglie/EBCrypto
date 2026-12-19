@@ -40,12 +40,12 @@
 
 ## 更新日志
 
-**v0.1.16（2026-12-05）**：商密能力闭环（SM4-CCM、ZUC-GXM / ZUC-MUR、GM/T 0005-2021 随机性检测、GM/T 0028-2024 商密模块自检与完整性门禁、X.509 SM2 证书链与离线 CRL 联验、SM2 CMS 验签），20 种语言 4123 项文案全量补齐，主注册表增至 998 个算法，同步整合资源阈值、MCP 增强、本机工具管理与安全加固。
+**v0.2.0-beta（开发中）**
 
-- 新增功能：新增 ZUC-GXM / ZUC-MUR、SM4-CCM、GM/T 0005-2021 全部 15 项随机性检测与 §6 样本集判据、GM/T 0028-2024 商密模块 KAT 自检与 SHA-256 完整性状态机；X.509 链验签扩展支持 SM2-with-SM3 与离线 CRL 验签联动，CMS 验签支持 SM2/SM3；新增模型分词器、Schnorr / 批量 DLEQ 证明、本机工具管理页与启动器内置 HTTP MCP，CSV 批处理扩至 102 项。
-- 多语言与文档：完成全部 20 种语言（含 RTL 与四门民族语言）4123 项文案同构补齐与独立校对；补齐新算法中英科普与离线增强包。
-- 修复与安全加固：修复自定义实现沙箱动态导入隔离、报告脱敏防密钥明文泄漏、SM2 冷启动零随机消耗、SM2 CSR/证书公钥点解析与多项算法/交互回归；完善资源软硬阈值与 Worker 生命周期。
-- 验证：商密边界与四路交叉验证、ZUC 一般 H 位级 1368 项、GM/T 0005 附录 C / 第三方对拍 / 精确 DFT 122 项、模块自检真实故障注入与浏览器/Worker/MCP 端到端 22 项全部通过。
+- 新增功能：AEGIS 六组 AEAD / AEGISMAC 与 AEGIS-256-SIV；LovelyPic 增加本地马赛克文字候选比对。
+- 修复：按住查看原图释放恢复；修正 LovelyPic DPI 回显、音乐输入器工具栏遮挡及窄屏控件布局。
+- 优化：共享弹簧动效、移动侧栏与弹窗手势、搜索清空及切换位置保持；28 套主题采用四个独立圆点预览，背景与文字按对比度配对。
+- 验证：通过图像工作台双界面、明暗主题交互与离线回归；复核社区 PNG / JPEG / GIF 尺寸恢复提案，待修订后合入。
 
 完整历史见 [CHANGELOG.md](./CHANGELOG.md)。
 
@@ -140,7 +140,7 @@ python3 GenericStart.py # macOS / Linux
 
 | 文件 | 平台 | 用法 |
 |---|---|---|
-| `Start-Windows.exe` | Windows | **双击**即可（32 位单文件，兼容 64 位与 ARM64 Windows） |
+| `Start-Windows.exe` | Windows | **双击**启动本地服务，在默认浏览器中打开网页版（32 位，兼容 64 位与 ARM64 Windows） |
 | `Start-macOS.command` | macOS | Finder 里**双击**它 → 自动打开「终端」并进入控制面板 |
 | `Start-Linux.sh` | Linux | KDE（Dolphin）直接**双击**；GNOME（Nautilus）右键 → 运行（或属性里勾选「允许作为程序执行」后双击） |
 | `bin/launcher-macos` | macOS | universal2 单文件（Apple Silicon + Intel 双架构），由上面的 .command 调起，无需直接点击 |
@@ -149,6 +149,8 @@ python3 GenericStart.py # macOS / Linux
 - macOS 用 `.command` 是因为 Finder 双击裸二进制不会打开终端；Linux 各桌面对裸二进制双击行为不一致，`.sh` + 可执行位是通用做法。
 - **首次使用**：解压后双击无反应先赋一次执行权限（`chmod +x Start-macOS.command bin/launcher-macos Start-Linux.sh bin/launcher-linux`）；启动器未签名，macOS 首开被 Gatekeeper 拦时在「系统设置 → 隐私与安全性」点「仍要打开」或右键 → 打开。
 - **功能与 Windows 一致**：同一套 C 源码，控制面板同为 1 重启服务 / 2 清除占用端口 / 3 本地桥设置 / 4 打开浏览器 / 5 刷新状态 / 0 退出（Linux/macOS 为键盘行式菜单，无鼠标点击与悬停高亮，属终端能力差异）；本地桥、MCP、pyc 反编、环境探测全可用。Windows 专属的 GUI 工具拉起与系统强调色在这两个平台自动降级提示。两份产物已过静态验收（架构/链接依赖/分支指纹/端点串），真机运行验收持续进行。
+
+Windows 独立桌面版 `EBCrypto.exe` 是另一种产物，内嵌工作台，双击直接打开应用窗口，不启动外部浏览器。它不包含在此处的网页版源码包中。
 
 或直接用任意静态服务器指向项目根目录。首版无需 build，改完刷新即生效。
 
@@ -301,6 +303,8 @@ PQC blob 解析（ML-KEM/ML-DSA/SLH-DSA）、X-Wing 密钥生成、X-Wing 封装
 
 Fernet、XOR 循环补齐、ChaCha20-Poly1305 AEAD、JWT、JWT None 攻击、JWE 结构识别、PASETO 识别、JWT 签发、JWT 验签、哥斯拉 PHP_XOR_BASE64、冰蝎 AES-ECB、ROR13 API 哈希、字节算术 (mod 256)、BWT 块排序变换、Flask Session 解码、Flask Session 签发、Flask Session 验签、HOTP、TOTP、离散对数求解（DLP）、Ascon-AEAD128、JWS 签发、JWS 验签、JWE 加解密、PASETO v4 签发（public）、PASETO v4 验签（public）、Shamir 秘密共享、Xoodyak-AEAD。
 
+AEGIS-128L、AEGIS-128X2、AEGIS-128X4、AEGIS-256、AEGIS-256X2、AEGIS-256X4（均支持 AEAD 和 AEGISMAC）；AEGIS-256-SIV（兼容 [fzxx/AEGIS](https://github.com/fzxx/AEGIS) 的确定性认证加密）。
+
 ### 哈希 / 校验
 
 MD5、MD4、SHA-1、SHA-256、SHA-384、SHA-512、HMAC、CRC32、CRC16、NTLM、SHA-3、Keccak（多档）、SHAKE128、SHAKE256、SSDEEP 模糊哈希、SM3、RIPEMD（多档）、BLAKE2b、BLAKE2s、Adler-32、CRC-8、CRC-8/MAXIM、CRC-64、CRC-32C、FNV-1a、MurmurHash3-32、MD6、Snefru、SHA-0、HAS-160、GOST R 34.11-94、Poly1305 MAC、GHASH（GCM 认证哈希）、Argon2 KDF（Argon2d/i/id）、Tiger / Tiger2 哈希（192-bit）、Kupyna 哈希（DSTU 7564:2014）、KMAC、CMAC 扩展、SHA-224、cSHAKE、
@@ -417,7 +421,7 @@ AI 的联网出口只有可选的 `aiClient`，且必须用户自备 endpoint + 
 - Jason：提出增加国密攻击工具。
 - [星记 (starnotes-xj)](https://github.com/starnotes-xj)：反馈哈希长度扩展的长度参数问题并提交修正建议（[#9](https://github.com/Henglie/EBCrypto/pull/9)）。
 - [kevinfaustino80-oss](https://github.com/kevinfaustino80-oss)：提出增加哈基密文及 LC4、Fialka、KL-7 等手工与机械密码建议（[#10](https://github.com/Henglie/EBCrypto/issues/10)、[#11](https://github.com/Henglie/EBCrypto/issues/11)）。
-- [easonn1](https://github.com/easonn1)：反馈 BMP 宽高修复尾部填充与多候选反推问题并提出详尽改进方案（[#13](https://github.com/Henglie/EBCrypto/issues/13)）。
+- [easonn1](https://github.com/easonn1)：反馈 BMP 宽高修复问题（[#13](https://github.com/Henglie/EBCrypto/issues/13)），并提交 PNG / JPEG / GIF 尺寸检测与恢复改进提案（[#14](https://github.com/Henglie/EBCrypto/pull/14)、[#15](https://github.com/Henglie/EBCrypto/pull/15)，待修订）。
 
 ## Community
 

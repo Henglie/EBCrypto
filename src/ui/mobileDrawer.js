@@ -8,12 +8,14 @@
  * 3. 本模块自行注入汉堡按钮与遮罩，避免改 index.html；开合状态只加/删 class，不重建导航。
  * 4. 关闭时机：汉堡、遮罩、Esc、点击二级算法/置顶入口、hashchange、切回桌面宽度、main.js 调 close。
  * 5. 可访问性：role=dialog + aria-modal + aria-expanded + 焦点移入/循环/归还。
- * 6. 动效走 topbar-responsive.css 第 4 节（200ms 直滑，不弹跳；reduce-motion 直切）。
+ * 6. 抽屉与遮罩共用可打断弹簧；横向手势不接管纵向滚动。
  *    无第三方依赖、零外发、无 emoji。
  */
 
 import { icon } from "./icons.js";
 import { t, onLocaleChange } from "../i18n/index.js";
+import { enterSurface, exitSurface, holdSurface, placeSurface, finishSurface, motionAllowed } from './expressiveMotion.js';
+import { bindSwipeDismiss } from './swipeDismiss.js';
 
 export const MOBILE_NAV_BP = 860;
 
@@ -35,6 +37,10 @@ let observer = null;
 let initialized = false;
 let open = false;
 let lastFocus = null;
+let swipe;
+const side = () => document.documentElement.dir === 'rtl' ? 1 : -1;
+const travel = () => nav.offsetWidth + 8;
+const drawerMotion = { axis: 'x', fade: false, duration: 245 };
 
 function isMobileWidth() {
   return window.innerWidth <= MOBILE_NAV_BP;
@@ -98,6 +104,8 @@ export function openMobileDrawer(options = {}) {
   document.body.classList.add("nav-drawer-open");
   nav.classList.add("drawer-open");
   mask.classList.add("show");
+  enterSurface(nav, side() * travel(), drawerMotion);
+  enterSurface(mask, 0);
   toggle.setAttribute("aria-expanded", "true");
   nav.setAttribute("role", "dialog");
   nav.setAttribute("aria-modal", "true");
@@ -108,9 +116,16 @@ export function openMobileDrawer(options = {}) {
 export function closeMobileDrawer(options = {}) {
   if (!initialized || !open) return;
   open = false;
-  nav.classList.remove("drawer-open");
-  mask.classList.remove("show");
-  if (isMobileWidth()) nav.inert = true;
+  swipe?.cancel(false);
+  if (isMobileWidth()) {
+    exitSurface(nav, () => { nav.classList.remove('drawer-open'); nav.inert = isMobileWidth(); }, side() * travel(),
+      { ...drawerMotion, velocity: options.velocity });
+    exitSurface(mask, () => mask.classList.remove('show'), 0);
+    nav.inert = true;
+  } else {
+    finishSurface(nav); finishSurface(mask);
+    nav.classList.remove('drawer-open'); mask.classList.remove('show');
+  }
   document.body.classList.remove("nav-drawer-open");
   toggle.setAttribute("aria-expanded", "false");
   nav.removeAttribute("role");
@@ -188,7 +203,9 @@ function onHashChange() {
 }
 
 function onViewportChange() {
+  swipe?.cancel(false);
   if (mql && !mql.matches && open) closeMobileDrawer({ restoreFocus: false });
+  finishSurface(nav); finishSurface(mask);
   nav.inert = isMobileWidth() && !open;
 }
 
@@ -238,12 +255,34 @@ export function initMobileDrawer(options = {}) {
   mask.addEventListener("click", onMaskClick);
   document.addEventListener("keydown", onKeydown, true);
   nav.addEventListener("click", onNavClick, true);
+  swipe = bindSwipeDismiss(nav, {
+    axis: 'x', direction: side,
+    allowed: () => open && isMobileWidth() && motionAllowed(),
+    threshold: () => Math.min(112, nav.offsetWidth * .34),
+    hold() { holdSurface(mask, { geometry: false }); return Math.max(0, holdSurface(nav).x * side()); },
+    move(d) {
+      const width = travel(), offset = Math.min(d, width);
+      placeSurface(nav, { x: offset * side() });
+      placeSurface(mask, { opacity: 1 - offset / width }, { geometry: false });
+    },
+    release(close, velocity) {
+      const v = { x: velocity * side() };
+      if (close) closeMobileDrawer({ velocity: v });
+      else if (open) { enterSurface(nav, side() * travel(), { ...drawerMotion, velocity: v }); enterSurface(mask, 0); }
+    },
+  });
+  new MutationObserver(() => { if (!motionAllowed()) swipe.cancel(); })
+    .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) swipe.cancel(); });
   window.addEventListener("hashchange", onHashChange);
   onLocaleChange(refreshMobileDrawerLabels);
 
   mql = window.matchMedia(`(max-width: ${MOBILE_NAV_BP}px)`);
   if (mql.addEventListener) mql.addEventListener("change", onViewportChange);
   else if (mql.addListener) mql.addListener(onViewportChange);
+  // Orientation and split-screen changes can resize a drag without crossing
+  // the breakpoint. Drop that old gesture coordinate space immediately.
+  window.addEventListener('resize', () => { if (open || nav.classList.contains('drawer-open')) onViewportChange(); });
 
   observer = new MutationObserver(onNavMutated);
   observer.observe(nav, { childList: true });

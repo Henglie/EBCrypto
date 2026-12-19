@@ -138,35 +138,8 @@
 .lpng-btn.btn.icon-only.sm { width: 30px; min-width: 30px; min-height: 30px; }
 .lpng-btn.btn.danger { color: var(--error); }
 .lpng-btn.btn.active:not(:hover, :active) { background: var(--primary-container); color: var(--on-primary-container); }
-.lpng-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 28px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--on-surface-var, #b3afac);
-  font-family: inherit;
-  font-size: var(--fs-xs, 12px);
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color var(--dur-short, 150ms) var(--ease, ease),
-    color var(--dur-short, 150ms) var(--ease, ease);
-}
-
-.lpng-pill:hover {
-  background: var(--surface-hi, #403d3b);
-  color: var(--on-surface, #e8e3df);
-}
-
-.lpng-pill.active {
-  background: var(--primary-container, #6b2b23);
-  color: var(--on-primary-container, #ffdad1);
-  font-weight: 600;
-}
+.lpng-page .dir-seg.m3-segmented > .lpng-btn:is(.active, .on) { background: transparent; color: var(--on-primary); }
+.lpng-pill { white-space: nowrap; }
 
 /* Shared controls own the indicator, animation, and keyboard behavior. */
 .lpng-page .dir-seg {
@@ -188,8 +161,8 @@
   padding: 0;
 }
 .lpng-page .dir-seg.lpng-tabs > button { flex: 1 0 auto; padding-inline: 8px; }
-.lpng-page .dir-seg.lpng-tabs > .m3-segment-thumb { background: var(--primary-container); box-shadow: none; }
-.lpng-page .dir-seg.lpng-tabs > button.active { color: var(--on-primary-container); }
+.lpng-page .dir-seg.lpng-tabs > .m3-segment-thumb { background: var(--tertiary-container); box-shadow: none; }
+.lpng-page .dir-seg.lpng-tabs > button.active { color: var(--on-tertiary-container); }
 .lpng-page .dir-seg:not(.m3-segmented) > button.active { background: var(--primary-container); color: var(--on-primary-container); }
 
 /* ---- Inputs & Selects ---- */
@@ -221,6 +194,11 @@
 .lpng-textarea.mono {
   font-family: var(--mono, monospace);
 }
+.lpng-stepper { width: 136px; max-width: 100%; }
+.lpng-stepper .stepper-inp { width: 52px; min-width: 40px; }
+.lpng-stepper .stepper-btn { flex: 0 0 38px; }
+.lpng-input:hover, .lpng-textarea:hover { border-color: var(--primary); }
+.lpng-input:focus, .lpng-textarea:focus { border-color: var(--primary); outline: none; box-shadow: 0 0 0 2px var(--focus-ring); }
 
 .lpng-textarea {
   width: 100%;
@@ -1130,23 +1108,9 @@
   gap: 8px;
 }
 
-.lpng-bit-chip {
-  min-width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: var(--r-xs, 4px);
-  background: var(--surface-1, #1e1c1b);
-  color: var(--on-surface-var, #b3afac);
-  font-family: var(--mono, monospace);
-  font-size: var(--fs-xs, 12px);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.lpng-bit-chip.on {
-  background: var(--primary, #f0b3a7);
-  color: var(--on-primary, #4a1c17);
-}
+.lpng-bit-chip { min-width: 32px; font-family: var(--mono); }
+.lpng-bit-chip.on:not(:hover, :active) { background: var(--primary-container); color: var(--on-primary-container); }
+.dir-seg.m3-segmented > .lpng-bit-chip.on:not(:hover, :active) { background: transparent; }
 
 /* ---- Tab 4: APNG Frame Timeline ---- */
 
@@ -1324,6 +1288,22 @@
 .lpng-page .lpng-sec-title .msym { color: var(--on-surface-var); }
 .lpng-page .lpng-check-label { min-height: 36px; gap: 10px; font-size: var(--fs-sm); }
 .lpng-page .lpng-grid-2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); }
+.lpng-mosaic { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.lpng-mosaic fieldset { min-width: 0; border: 1px solid var(--outline-var); border-radius: var(--r-md); padding: 8px; }
+.lpng-mosaic input:not([type="color"]), .lpng-mosaic select { max-width: 100%; min-width: 0; }
+.lpng-mosaic .lpng-field > input:not([type="color"]) { font: inherit; padding: 8px; background: var(--field-bg); color: var(--on-surface); border: 1px solid var(--outline-var); border-radius: var(--r-sm); }
+.lpng-mosaic input[type="file"]::file-selector-button {
+  font: inherit; padding: 6px 10px; margin-inline-end: 8px; border: 0; border-radius: var(--r-md);
+  background: var(--secondary-container); color: var(--on-secondary-container); cursor: pointer;
+}
+.lpng-mosaic .lpng-field > input:focus-visible { border-color: var(--primary); box-shadow: 0 0 0 2px var(--focus-ring); }
+.lpng-mosaic [data-mosaic-results] { overflow-wrap: anywhere; }
+.lpng-mosaic summary { min-height: 32px; display: flex; align-items: center; gap: 8px; }
+.lpng-mosaic .lpng-field:has(> .stepper) { flex: 0 0 136px; }
+.lpng-mosaic .stepper { width: 136px; max-width: 100% !important; }
+.lpng-mosaic .stepper-inp { width: 52px; min-width: 40px; padding-inline: 4px; }
+.lpng-mosaic .stepper-btn { flex: 0 0 38px; }
+.lpng-mosaic [data-mosaic-canvas] { image-rendering: pixelated; }
 
 @container lovely (max-width: 899px) {
   .lpng-edit-actions { order: 1; flex: 1 0 100%; }
@@ -1351,7 +1331,7 @@
 @container studio (max-width: 540px) {
   .lpng-page .dir-seg.lpng-tabs { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); }
   .lpng-page .dir-seg.lpng-tabs > button { min-height: 38px; height: auto; white-space: normal; padding: 4px; line-height: 1.25; }
-  .lpng-page .dir-seg.lpng-tabs > [data-lp-tab="metadata"] { grid-column: span 2; }
+  .lpng-page .dir-seg.lpng-tabs > [data-lp-tab="metadata"] { grid-column: auto; }
 }
 @media (pointer: coarse) {
   .lpng-page .lpng-btn.btn, .lpng-page .dir-seg > button { min-height: 44px; }

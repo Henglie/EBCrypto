@@ -63,6 +63,7 @@ import "./cnLookupCangjie.js";
 import "./modern.js";
 import "./modernExt.js";
 import "./aeadModes.js"; // AEAD 补口：chacha20Poly1305/poly1305/ghash/aeadNonceReuse（RFC 8439 / NIST GCM）
+import "./aegisOps.js";
 import "./blockMore.js"; // 对称查漏 noekeon/shacal2/cast6（block, 双向, NESSIE/RFC 2612 向量, 无 detect）
 import "./modernExt2.js"; // 现代分组密码补全组2（RC5/IDEA/Blowfish/RC6）
 import "./analysis.js";

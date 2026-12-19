@@ -10,7 +10,10 @@
  * 未在此登记的 op 名/描述，main 层 fallback 到 registry 里的中文字面量
  * 所以增量补全即可，不必一次填满。
  */
+import { aegisStrings } from './aegisStrings.js';
+
 export default {
+  ...aegisStrings(false),
   "ui.detectionMode.lsb": "LSB 操作",
   "ui.detectionMode.scan": "扫描分析",
   "ui.detectionMode.extract": "提取指定组合",
@@ -3954,7 +3957,7 @@ export default {
   "ui.about.contribJiangbei": "提供海量词元用于项目开发",
   "ui.about.contribStarnotes": "反馈哈希长度扩展的长度参数问题并提交修正建议",
   "ui.about.contribKevin": "提出增加哈基密文及 LC4、Fialka、KL-7 等手工与机械密码建议",
-  "ui.about.contribEasonn1": "反馈 BMP 宽高修复尾部填充与多候选反推问题并提出详尽改进方案",
+  "ui.about.contribEasonn1": "反馈 BMP 宽高修复问题；提交 PNG / JPEG / GIF 尺寸检测与恢复改进提案（待修订）",
   "ui.offlinePack.pack.ocr.name": "OCR 中英文识别",
   "ui.offlinePack.degrade.ocr.fallback": "未安装时首次 OCR 会尝试在线取本地资产失败则明确报错，不静默降级；安装后可离线识别中英文。",
   "ui.offlinePack.degrade.wasm.fallback": "打开对应功能时提示「该功能依赖的离线包未安装」，并给出包体积与安装入口；纯 JS 操作与首屏功能不受影响。",
@@ -4106,13 +4109,12 @@ export default {
   "ui.nv.output": "输出",
   "ui.nv.noOutput": "(无输出节点)",
   "ui.ci.rec.title": "自动识图",
-  "ui.ci.rec.desc": "上传题目图片：先跑二维码/条形码解码，再做字形与整图对照，给出最可能的编码样式和对照表。全程本地计算。",
+  "ui.ci.rec.visualDesc": "上传题目图片，本地比对字形与整图，给出可能的编码样式和对照表。",
+  "ui.ci.rec.retry": "重新识别",
   "ui.ci.rec.upload": "上传题目图片",
   "ui.ci.rec.drop": "或把图片拖到这里",
   "ui.ci.rec.running": "识别中…",
   "ui.ci.rec.fail": "识别失败：{0}",
-  "ui.ci.rec.barcode": "读码命中",
-  "ui.ci.rec.noBarcode": "未读到二维码/条形码。",
   "ui.ci.rec.candidates": "候选编码样式",
   "ui.ci.rec.noCandidates": "没有足够相似的对照表。可继续按字形/别名搜索。",
   "ui.ci.rec.glyphs": "检测到 {0} 个符号，去重后 {1} 类",

@@ -18,7 +18,7 @@ export function initTopbarMenu() {
     if (opened) { close(true); return; }
     opened = true;
     actions.classList.add("actions-open");
-    enterSurface(actions, -4);
+    enterSurface(actions, -4, { anchor: toggle });
     toggle.setAttribute("aria-expanded", "true");
     actions.querySelector("button, a[href]")?.focus({ preventScroll: true });
   });

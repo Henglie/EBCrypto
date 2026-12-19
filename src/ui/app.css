@@ -64,6 +64,7 @@ label.switch,
 
 /* ============ 顶栏 ============ */
 .topbar {
+  position: relative;
   flex-shrink: 0;
   height: 56px;
   display: flex;
@@ -71,10 +72,21 @@ label.switch,
   justify-content: space-between;
   padding: 0 var(--sp-4);
   background: var(--surface-2);
-  border-bottom: 1px solid var(--outline-var);
-  box-shadow: var(--el-1);
+  border-bottom: 1px solid transparent;
   z-index: 20;
 }
+.topbar::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 1px;
+  opacity: 0;
+  background: var(--outline-var);
+  box-shadow: 0 2px 6px rgba(0,0,0,.18);
+  pointer-events: none;
+}
+.topbar[data-workspace-scrolled]::after { opacity: 1; }
+html.spring-motion:not(.reduce-motion) .topbar::after { transition: opacity calc(165ms * var(--motion-scale, 1)) var(--tg-ease, ease-out); }
 .topbar-brand { display: flex; align-items: center; gap: var(--sp-3); }
 .brand-icon { width: 28px; height: 28px; border-radius: var(--r-sm); object-fit: cover; display: block; }
 .brand-text { display: flex; flex-direction: column; line-height: 1.15; }
@@ -966,7 +978,7 @@ html.reduce-motion :is(.onekey-card, .onekey-runbar, .onekey-banner, .file-verdi
   width: fit-content; max-width: calc(100vw - 32px); margin-inline: auto;
   overflow-wrap: anywhere; pointer-events: none;
   background: var(--surface-hi); color: var(--on-surface);
-  padding: var(--sp-3) var(--sp-4); border-radius: var(--r-sm);
+  padding: var(--sp-3) var(--sp-4); border-radius: var(--r-lg);
   box-shadow: var(--el-3); font-size: var(--fs-base); z-index: 100;
 }
 
@@ -1210,11 +1222,32 @@ button.ok-expand:focus-visible { outline: 2px solid var(--primary); outline-offs
   pointer-events: none;
   display: inline-flex;
 }
+.topbar-search-clear {
+  position: absolute;
+  inset-inline-start: 0;
+  width: 44px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--on-surface-var);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.topbar-search-clear:not([hidden]) { display: inline-flex; }
+.topbar-search.has-query .topbar-search-icon { visibility: hidden; }
+.topbar-search-clear:focus-visible { outline: 2px solid var(--primary); outline-offset: -3px; }
+.topbar-search-clear:is(:hover, [data-m3-pressed]) { color: var(--on-surface); }
+html.spring-motion:not(.reduce-motion) .topbar-search-clear:not([hidden]) .msym { animation: search-clear-enter calc(145ms * var(--motion-scale, 1)) var(--tg-ease, ease-out); }
+@keyframes search-clear-enter { from { opacity: .3; scale: .7; rotate: -30deg; } to { opacity: 1; scale: 1; rotate: 0deg; } }
 .topbar-search-input {
   width: 100%;
   height: 40px;
   padding-block: 0;
-  padding-inline: 40px var(--sp-4);
+  padding-inline: 44px var(--sp-4);
   background: var(--field-bg);
   border: 1px solid var(--outline-var);
   border-radius: var(--r-md);
@@ -1260,6 +1293,7 @@ button.ok-expand:focus-visible { outline: 2px solid var(--primary); outline-offs
   to   { opacity: 1; transform: translateY(0); }
 }
 .op-search-item {
+  position: relative;
   display: block;
   text-decoration: none;
   color: inherit;
@@ -1267,6 +1301,15 @@ button.ok-expand:focus-visible { outline: 2px solid var(--primary); outline-offs
   border-radius: var(--r-sm);
   cursor: pointer;
   transition: background var(--dur-short) var(--ease);
+}
+.op-search-item + .op-search-item::before {
+  content: '';
+  position: absolute;
+  inset: 0 var(--sp-3) auto;
+  height: 1px;
+  background: var(--outline-var);
+  opacity: .7;
+  pointer-events: none;
 }
 .op-search-item:hover,
 .op-search-item.active { background: var(--surface-hi); }
@@ -2295,6 +2338,8 @@ html.reduce-motion .nav-sub { transition: none !important; }
 .edu-aka-chip { font-size: var(--fs-base); padding: 2px 10px; border-radius: var(--r-sm); background: var(--surface-2); color: var(--on-surface-var); border: 0; white-space: nowrap; }
 
 html.spring-motion .tcm-menu, html.spring-motion .op-search-panel.open { animation: none; }
+#opSearchPanel { transform-origin: 22px top; }
+html[dir="rtl"] #opSearchPanel { transform-origin: calc(100% - 22px) top; }
 
 /* 图片参数：选择图片按钮（图标+文字）与拖拽悬停高亮 */
 .param input.dragover {

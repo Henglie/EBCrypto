@@ -53,7 +53,7 @@ import { HLSpring } from "./ui/spring.js"; // 弹簧动效内核（总开关 ebc
 import { initTopbarMenu } from "./ui/topbarMenu.js";
 import { initMotionPreferences } from "./ui/motionPreferences.js";
 import { initSharedControls } from "./ui/sharedControls.js";
-import { createPageTransition } from "./ui/navigationMotion.js";
+import { createPageTransition, captureListPositions, animateListPositions, initScrollElevation } from "./ui/navigationMotion.js";
 import { createSideNav } from "./ui/sideNav.js";
 import { createEduCardController, parseInline, invalidateAlgoLinkIndex, warmupAlgoLinkIndex } from "./ui/eduCardView.js";
 import { operationActionLabelKey, operationMetadata, operationVerbLabelKey } from "./core/operationMetadata.js";
@@ -98,7 +98,7 @@ import { openDecodeStrength } from "./ui/decodeStrength.js"; // 「解码强度�
 import { applyAccent, enableHctEngine, DEFAULT_ACCENT, resetAccent } from "./ui/dynamicColor.js"; // M3 动态取色（HSL 近似 + HCT 精确引擎）
 import { themeVariant, applyThemeVariant } from "./ui/themePicker.js";
 import { attachEditorToolbar } from "./ui/editorToolbar.js"; // 通用编辑框工具条（记事本化，全站复用）
-import { createIoEditorFrame } from './ui/ioEditorFrame.js';
+import { createIoEditorFrame, syncIoEditorFrame } from './ui/ioEditorFrame.js';
 import { attachIoCodingToolbar } from "./ui/ioCodingToolbar.js"; // 全局 I/O 编码 + 文本/字节双模
 import { attachTextContextMenu } from "./ui/textContextMenu.js"; // 编辑框右键文本处理菜单
 import { attachEditHistory } from "./ui/editHistory.js"; // 通用编辑框撤销/重做（contenteditable/textarea）
@@ -1327,6 +1327,7 @@ function renderWorkspaceInner() {
 
 // Page presentation is independent from job cancellation and draft ownership.
 const workspaceTransition = createPageTransition($ws);
+initScrollElevation($ws, document.querySelector('.topbar'));
 let _wsMotionSeen = false;
 let _wsRenderGeneration = 0;
 function renderWorkspace() {
@@ -1349,7 +1350,7 @@ function renderWorkspace() {
   workspaceTransition.show(() => {
     if (generation !== _wsRenderGeneration) return;
     return renderWorkspaceContent(generation);
-  }, { operation, enter: !first && changed && !sameFamily, regions: workspaceMotionRegions });
+  }, { operation, direction: state.view === 'home' ? -1 : 1, enter: !first && changed && !sameFamily, regions: workspaceMotionRegions });
 }
 function workspaceMotionRegions() {
   return [...$ws.children].flatMap(node => {
@@ -3824,7 +3825,7 @@ function openImageLightbox(url, alt, opts = {}) {
     ownUrl = URL.createObjectURL(new Blob([bytes], { type: opts.mime || "image/png" }));
   }
   const overlay = el("div", { class: "img-lightbox", role: "dialog", "aria-modal": "true", "aria-label": alt || t("ui.file.viewTitle") });
-  const img = el("img", { class: "img-lightbox-img", src: ownUrl || url, alt: alt || "" });
+  const img = el("img", { class: "img-lightbox-img", src: ownUrl || url, alt: alt || "", draggable: "false" });
   const closeBtn = el("button", { type: "button", class: "img-lightbox-close", title: t("ui.expand.cancel"), onclick: close }, msym("close"));
   overlay.append(img, closeBtn);
   document.body.append(overlay);
@@ -3840,7 +3841,8 @@ function openImageLightbox(url, alt, opts = {}) {
       }
     });
   }
-  let lifecycle = attachModalLifecycle(overlay, { dialog: overlay, onClose: close, closeOnBackdrop: "always", initialFocus: closeBtn, restoreFocusTo: previousFocus });
+  attachModalLifecycle(overlay, { dialog: overlay, motionTarget: img, swipeZone: img, onClose: close,
+    closeOnBackdrop: "always", initialFocus: closeBtn, restoreFocusTo: previousFocus });
 }
 
 // 大文件字节 → hex：LUT + 分块拼接，避免 10MB 逐字节 `s += ...` 的 O(n²) 拷贝。
@@ -4979,12 +4981,14 @@ function renderOp(inputEditorModule = null) {
         locale: getLocale(),
       });
       if (vPanel) {
+        syncIoEditorFrame(inputBody);
         paramBar.addEventListener("input", () => vPanel.sync());
         paramBar.addEventListener("change", () => vPanel.sync());
         inArea.addEventListener("input", () => { if (vPanel.family === "square") vPanel.sync(); });
       }
     }).catch(() => {});
   }
+  syncIoEditorFrame(inputBody);
 
   attachIoCodingToolbar(outArea, {
     mount: outputCodingMount,
@@ -7324,41 +7328,49 @@ function searchOps(q) {
 
 let _searchActiveIdx = -1;
 // 搜索面板「代」令牌：closePanel/renderResults 各推进一代；在途关闭的 onRest 只认自己那一代，
-// 避免它把期间新渲染的结果清掉（spring-motion 下关闭动画约 150ms，期间快速连打可复现）。
-let _searchPanelGen = 0;
-let _searchPanelClosing = false;
 let _searchReturnFocus = null;
 function initOpSearch() {
   const input = document.getElementById("opSearchInput");
   const panel = document.getElementById("opSearchPanel");
   if (!input || !panel) return;
   input.title = t('ui.tags.searchHelp');
+  const clear = el('button', { id: 'opSearchClear', class: 'topbar-search-clear', type: 'button', hidden: true }, msym('close'));
+  const search = input.closest('.topbar-search');
+  search.insertBefore(clear, panel);
+  let closing = false;
+  const syncClear = () => {
+    const label = t('ui.allops.clear');
+    clear.title = label;
+    clear.setAttribute('aria-label', label);
+    clear.hidden = !input.value;
+    search.classList.toggle('has-query', !clear.hidden);
+  };
+  const showPanel = () => {
+    if (!panel.classList.contains('open') || closing) {
+      closing = false;
+      panel.classList.add('open');
+      enterSurface(panel, -4, { flatBase: true, scale: .88, duration: 175 });
+    }
+  };
 
   const closePanel = () => {
-    if (!panel.classList.contains("open") && !_searchPanelClosing) {
+    if (!panel.classList.contains("open") && !closing) {
       if (input.getAttribute("aria-expanded") !== "false") input.setAttribute("aria-expanded", "false");
       return;
     }
-    if (_searchPanelClosing) return;
+    if (closing) return;
     input.setAttribute("aria-expanded", "false");
     input.removeAttribute("aria-activedescendant");
-    const gen = ++_searchPanelGen;
-    if (document.documentElement.classList.contains("spring-motion")) {
-      _searchPanelClosing = true;
-      panel.style.pointerEvents = "none";
-      HLSpring.to(panel, { scale: 0.95, opacity: 0 }, { preset: "dur150", onRest: () => {
-        if (gen !== _searchPanelGen) return;   // 期间已重新渲染/再次关闭 → 本次清理作废，绝不碰新内容
-        _searchPanelClosing = false;
-        panel.classList.remove("open"); panel.innerHTML = ""; panel.style.pointerEvents = "";
-        HLSpring.set(panel, { scale: 1, opacity: 1 });
-      } });
-    } else { panel.classList.remove("open"); panel.innerHTML = ""; _searchPanelClosing = false; }
+    closing = true;
+    exitSurface(panel, () => { closing = false; panel.classList.remove('open'); panel.replaceChildren(); }, -3,
+      { flatBase: true, scale: .96, duration: 125 });
     _searchActiveIdx = -1;
   };
 
   const pick = (id) => {
     _searchReturnFocus = null;
     input.value = "";
+    syncClear();
     closePanel();
     input.blur();
     selectOp(id);
@@ -7368,21 +7380,16 @@ function initOpSearch() {
     // 产品负责人 2026-09-02：搜索结果不再砍到 12 条——默认 20 条 + 「加载更多」分页，全量可达。
     const PAGE = 20;
     if (!keepShown) _searchShown = PAGE;
-    _searchPanelGen++;                       // 作废在途关闭：其 onRest 不得清掉本次结果
-    if (_searchPanelClosing) {               // 在途关闭会把面板压成半透明并屏蔽点击，这里复位
-      _searchPanelClosing = false;
-      if (document.documentElement.classList.contains("spring-motion")) {
-        panel.style.pointerEvents = "";
-        HLSpring.set(panel, { scale: 1, opacity: 1 });   // 取消在途补间（set 会 running.delete）
-      }
-    }
+    // Let the first cold query render without geometry reads. Subsequent visible
+    // results retain their identity even when ranking changes.
+    const positions = !closing && panel.classList.contains('open') ? captureListPositions(panel, 'opid') : null;
     panel.innerHTML = "";
     _searchActiveIdx = -1;
     input.removeAttribute("aria-activedescendant");
     input.setAttribute("aria-expanded", "true");
     if (!results.length) {
       panel.append(el("div", { class: "op-search-empty" }, t("ui.search.empty")));
-      panel.classList.add("open");
+      showPanel();
       return;
     }
     results.slice(0, _searchShown).forEach((s, i) => {
@@ -7427,12 +7434,8 @@ function initOpSearch() {
         onclick: (e) => { e.stopPropagation(); _searchShown += PAGE; renderResults(results, true); },
       }, `${t("ui.search.more")}（${results.length - _searchShown}）`));
     }
-    const wasOpen = panel.classList.contains("open");
-    panel.classList.add("open");
-    if (!wasOpen && document.documentElement.classList.contains("spring-motion")) {
-      HLSpring.set(panel, { scale: 0.95, opacity: 0 });
-      HLSpring.to(panel, { scale: 1, opacity: 1 }, "dur150");
-    }
+    showPanel();
+    animateListPositions(panel, 'opid', positions);
   };
   let _searchShown = 20;
 
@@ -7450,6 +7453,7 @@ function initOpSearch() {
   };
 
   input.addEventListener("input", () => {
+    syncClear();
     ensurePinyinSearch(); // 首次键入触发拼音表懒载（就绪后经 _pinyinRerender 重算当前输入）
     const results = searchOps(input.value);
     if (!input.value.trim()) { closePanel(); return; }
@@ -7483,18 +7487,27 @@ function initOpSearch() {
       }
     } else if (e.key === "Escape") {
       input.value = "";
+      syncClear();
       closePanel();
       input.blur();
       if (_searchReturnFocus?.isConnected) _searchReturnFocus.focus({ preventScroll: true });
       _searchReturnFocus = null;
     }
   });
+  clear.addEventListener('mousedown', event => event.preventDefault());
+  clear.addEventListener('click', () => {
+    input.value = '';
+    input.focus({ preventScroll: true });
+    syncClear();
+    closePanel();
+  });
  // 点面板外关闭
   document.addEventListener("click", (ev) => {
     if (!document.getElementById("topbarSearch")?.contains(ev.target)) closePanel();
   });
  // 语言切换后索引失效
-  onLocaleChange(() => { _invalidateSearchIndex(true); invalidateAlgoLinkIndex(); });
+  onLocaleChange(() => { syncClear(); _invalidateSearchIndex(true); invalidateAlgoLinkIndex(); });
+  syncClear();
  // 拼音就绪后重算当前查询（懒载完成回调）；空闲预热让键入前通常已就绪（同 edu defer 门控手法）
   _pinyinRerender = () => { if (input.value.trim()) renderResults(searchOps(input.value)); };
   if (typeof requestIdleCallback === "function") requestIdleCallback(ensurePinyinSearch, { timeout: 3000 });

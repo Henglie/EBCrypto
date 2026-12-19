@@ -564,5 +564,6 @@ for (const [id, patch] of Object.entries(EDU_DCODE_MAIN_AUDIT)) {
 import EDU_LOVELY_PNG from './edu/edu-lovely-png.js';
 import EDU_JPHS from './edu/edu-jphs.js';
 import EDU_OURSECRET from './edu/edu-oursecret.js';
-Object.assign(EDU, EDU_LOVELY_PNG, EDU_JPHS, EDU_OURSECRET);
+import EDU_AEGIS from './edu/edu-aegis.js';
+Object.assign(EDU, EDU_LOVELY_PNG, EDU_JPHS, EDU_OURSECRET, EDU_AEGIS);
 export default EDU;

@@ -12,6 +12,61 @@ let syncFrame = 0;
 const microPending = new Map();
 let microScheduled = false;
 
+// Selection can rebuild a workbench or resize content above its controls. Keep
+// the activated rail at the same viewport Y instead of merely preserving scrollTop.
+let selectionAnchor = null;
+function anchorSelection(event) {
+  const button = event.target?.closest?.('button');
+  const root = button?.parentElement;
+  if (!root?.matches(SEGMENTS) || button.disabled || button.dataset.controlKind === 'momentary' || button.dataset.controlKind === 'action' || button.hasAttribute('data-family-more') || button.hasAttribute('data-menu-button')) return;
+  selectionAnchor?.stop();
+  const key = root.dataset.segmentKey || root.id || instances.get(root)?.key;
+  const y = root.getBoundingClientRect().top;
+  const reserve = node => node?.classList?.contains('fam-seg') ? node.closest('.op-config')?.querySelector('.op-head') : null;
+  const head = reserve(root);
+  const headHeight = head ? head.getBoundingClientRect().height : 0;
+  let frame = 0, stopped = false, dirty = true;
+  const end = performance.now() + 900;
+  const changes = new MutationObserver(() => { dirty = true; });
+  changes.observe(document.querySelector('.workspace') || document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden', 'style'] });
+  const stop = () => {
+    stopped = true; cancelAnimationFrame(frame);
+    changes.disconnect();
+    document.removeEventListener('wheel', stop, true);
+    document.removeEventListener('pointerdown', stop, true);
+    document.removeEventListener('keydown', stop, true);
+    if (selectionAnchor?.stop === stop) selectionAnchor = null;
+  };
+  selectionAnchor = { stop };
+  function stabilize() {
+    if (stopped) return;
+    const current = root.isConnected ? root : key ? [...document.querySelectorAll(SEGMENTS)]
+      .find(n => (n.dataset.segmentKey || n.id || instances.get(n)?.key) === key) : null;
+    if (current && dirty) {
+      dirty = false;
+      const currentHead = reserve(current);
+      // A shorter family description cannot be compensated by negative scroll.
+      // Reserve the old header height for this in-place interaction instead.
+      if (currentHead && currentHead.getBoundingClientRect().height < headHeight - .5) currentHead.style.minHeight = `${headHeight}px`;
+      let delta = current.getBoundingClientRect().top - y;
+      // Inner independently scrolling parameter columns must move before workspace.
+      for (let p = current.parentElement; p && Math.abs(delta) > .5; p = p.parentElement) {
+        if (!/(auto|scroll)/.test(getComputedStyle(p).overflowY)) continue;
+        const before = p.scrollTop;
+        p.scrollTop += delta;
+        delta -= p.scrollTop - before;
+      }
+    }
+    if (performance.now() < end) frame = requestAnimationFrame(stabilize);
+    else stop();
+  }
+  // The first correction runs after synchronous event handlers, before paint.
+  queueMicrotask(stabilize);
+  document.addEventListener('wheel', stop, { capture: true, passive: true });
+  document.addEventListener('pointerdown', stop, { capture: true, passive: true });
+  document.addEventListener('keydown', stop, true);
+}
+
 // Analytical damped harmonic oscillator for WAAPI thumb glide:
 // - Equal-width switches animate pure GPU-compositor `transform: translate3d(...)` only.
 // - Unequal-width switches animate `transform: translate3d(...)` + `width` inside the thumb's
@@ -114,8 +169,10 @@ const resize = typeof ResizeObserver === "function" ? new ResizeObserver(entries
     const control = instances.get(entry.target);
     if (!control) continue;
     const w = Math.round(entry.contentRect?.width ?? 0);
-    if (control._obsW === w && !control.initial && !control.thumb.hidden) continue;
+    const h = Math.round(entry.contentRect?.height ?? 0);
+    if (control._obsW === w && control._obsH === h && !control.initial && !control.thumb.hidden) continue;
     control._obsW = w;
+    control._obsH = h;
     scheduleSync(control, false);
   }
 }) : null;
@@ -220,7 +277,7 @@ class SegmentedControl {
     resize?.observe(root);
     scheduleMicroSync(this, false);
   }
-  buttons() { return Array.from(this.root.children).filter(node => node.tagName === "BUTTON" && !node.hidden && node.getAttribute("aria-hidden") !== "true"); }
+  buttons() { return Array.from(this.root.children).filter(node => node.tagName === "BUTTON" && !node.hidden && node.dataset.controlKind !== "momentary" && node.dataset.controlKind !== "action" && node.getAttribute("aria-hidden") !== "true"); }
   measure() {
     const buttons = this.buttons();
     const selected = buttons.find(button => button.classList.contains("on") || button.classList.contains("active") || button.classList.contains("is-active")) ||
@@ -530,6 +587,7 @@ export function syncSegmentedControl(root, animate = false) {
 export function initSharedControls() {
   if (initialized) return;
   initialized = true;
+  document.addEventListener('click', anchorSelection, true);
   mount(document.body);
   const preferencesChanged = () => {
     const batch = [...document.querySelectorAll(".m3-segmented")].map(root => instances.get(root))

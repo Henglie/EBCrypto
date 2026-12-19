@@ -26,6 +26,7 @@ import { attachParameterField } from './parameterField.js';
 import { parameterFilePolicy, decodeParameterFile } from '../core/parameterFile.js';
 import { enterSurface, exitSurface, animateFeedback, setDetailsExpanded } from './expressiveMotion.js';
 import { attachModalLifecycle, closeModalSurface } from './modalLifecycle.js';
+import { captureListPositions, animateListPositions } from './navigationMotion.js';
 import { decodeUtf8Lossless } from "../core/bytesIo.js";
 import {
   listSavedRecipes, saveNamedRecipe, saveDraft, loadDraft, serializeRecipe,
@@ -2018,7 +2019,7 @@ function openRecipeImagePreview(url, bytes, mime, name) {
     openImageOpsViewer(bytes, { title: name || "图片预览" });
   }).catch(() => {
     const overlay = el("div", { class: "img-lightbox", role: "dialog", "aria-modal": "true", "aria-label": name || "图片预览" });
-    const img = el("img", { class: "img-lightbox-img", src: url, alt: name || "" });
+    const img = el("img", { class: "img-lightbox-img", src: url, alt: name || "", draggable: "false" });
     const closeBtn = el("button", { type: "button", class: "img-lightbox-close", title: tt("ui.expand.cancel"), "aria-label": tt("ui.expand.cancel") }, msym("close"));
     overlay.append(img, closeBtn);
     const close = () => {
@@ -2026,7 +2027,7 @@ function openRecipeImagePreview(url, bytes, mime, name) {
     };
     closeBtn.addEventListener('click', close);
     document.body.append(overlay);
-    attachModalLifecycle(overlay, { dialog: overlay, onClose: close, initialFocus: closeBtn });
+    attachModalLifecycle(overlay, { dialog: overlay, motionTarget: img, swipeZone: img, onClose: close, initialFocus: closeBtn });
   });
 }
 function updateRunUi() {
@@ -2492,6 +2493,7 @@ export function disposeRecipeView({ preserveMode = false } = {}) {
 export function renderRecipe(container) {
   const host = container || _recipeHost || document.getElementById("recipeHost");
   if (!host) return;
+  const positions = captureListPositions(host.querySelector('#recipeChain'), 'uid');
   const restoreNodeMode = _recipeViewMode === "node";
   disposeRecipeView({ preserveMode: restoreNodeMode });
   _recipeHost = host;   // 记住首次拿到的 host，供后续无参调用复用
@@ -2889,11 +2891,8 @@ export function renderRecipe(container) {
   workbench.data.append(inputBlock, outputBlock, inspector);
   host.append(wrap);
   workbench.mount(wrap);
-  if (_lastMutatedUid) {
-    const mutatedCard = chain.querySelector(`.recipe-node[data-uid="${_lastMutatedUid}"]`);
-    _lastMutatedUid = "";
-    if (mutatedCard) enterSurface(mutatedCard, 8, { duration: 185, scale: 0.985 });
-  }
+  animateListPositions(chain, 'uid', positions, _lastMutatedUid);
+  _lastMutatedUid = '';
   if (structureHistory.size() === 0) resetStructureHistory("init");
   updateRunUi();
   reflectPending();   // 重建后同步 Bake 高亮/挂起提示（大输入下切视图回来仍显挂起）

@@ -53,6 +53,12 @@
   --workspace-bg: color-mix(in srgb, var(--surface) 75%, var(--surface-1));
   --control-track: color-mix(in srgb, var(--primary) 12%, var(--surface-1));
   --range-track: color-mix(in srgb, var(--primary) 70%, var(--surface-1));
+  --secondary: var(--native-secondary, var(--primary));
+  --secondary-container: var(--native-secondary-container, var(--surface-2));
+  --on-secondary-container: var(--native-on-secondary-container, var(--on-surface));
+  --tertiary: var(--native-tertiary, var(--primary));
+  --tertiary-container: var(--native-tertiary-container, var(--primary-container));
+  --on-tertiary-container: var(--native-on-tertiary-container, var(--on-primary-container));
   --motion-scale: 1;
   --nav-item-height: 36px;
   --topbar-height: 48px;
@@ -145,6 +151,12 @@
 
 /* ============ 浅色主题 ============ */
 html[data-theme="light"] {
+  --secondary: var(--native-secondary, var(--primary));
+  --secondary-container: var(--native-secondary-container, var(--surface-2));
+  --on-secondary-container: var(--native-on-secondary-container, var(--on-surface));
+  --tertiary: var(--native-tertiary, var(--primary));
+  --tertiary-container: var(--native-tertiary-container, var(--primary-container));
+  --on-tertiary-container: var(--native-on-tertiary-container, var(--on-primary-container));
   --primary: var(--red-40);
   --on-primary: #ffffff;
   --primary-container: var(--red-90);
