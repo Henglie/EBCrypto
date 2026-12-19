@@ -185,25 +185,34 @@ function gifSizeRecoverRun(text, p) {
   // 0 = 不扫描；仅 exportAll 时生效。
   const scanWidth = Math.max(0, Math.min(65535, Math.round((p && p.scanWidth) || 0)));
   const scanRadius = Math.max(0, Math.min(200, Math.round((p && p.scanRadius) || 0)));
+  // 导出内容：auto = 整除候选 + 补扫，range = 只导范围爆破，both = 两者都导。
+  // 默认 both——之前只有「范围爆破」一个开关时，ZIP 里会混进自动候选，
+  // 用户以为「爆破出来的就是这些」，实际一半是整除候选。
+  const exportScope = (p && p.exportScope) || "both";
+  const wantAuto = exportScope === "auto" || exportScope === "both";
+  const wantRange = exportScope === "range" || exportScope === "both";
   // 范围爆破：直接枚举 [rangeWMin, rangeWMax] × [rangeHMin, rangeHMax] 的每个宽高组合。
   // 整除候选、补扫都覆盖不到真解时的兜底手段（misc36 真解 940×250 既不是
   // 243000 的约数，也不在任何启发式评分的首位）。
-  // 四个框全为 0 = 不启用；**只要有任何一框非 0 就视为用户想启用**，
-  // 填错（比如只填了宽没填高）必须报错而不是静默按「不扫」处理——
-  // 静默失效会让人以为「爆破过了，真解不存在」。
+  // **每个维度都可留空**：留空 = 沿用声明值（只爆另一个维度）。
+  // 例：只填高起/高止 → 宽度固定为声明宽度，只穷举高度（misc36 常用这一招）。
+  // 四个框全空 = 不启用范围爆破。
   const clampDim = (v) => Math.max(0, Math.min(65535, Math.round(v || 0)));
-  const rangeWMin = clampDim(p && p.rangeWMin);
-  const rangeWMax = clampDim(p && p.rangeWMax);
-  const rangeHMin = clampDim(p && p.rangeHMin);
-  const rangeHMax = clampDim(p && p.rangeHMax);
-  const rangeTouched = (rangeWMin | rangeWMax | rangeHMin | rangeHMax) !== 0;
+  const rangeWMinIn = clampDim(p && p.rangeWMin);
+  const rangeWMaxIn = clampDim(p && p.rangeWMax);
+  const rangeHMinIn = clampDim(p && p.rangeHMin);
+  const rangeHMaxIn = clampDim(p && p.rangeHMax);
+  const rangeTouched = (rangeWMinIn | rangeWMaxIn | rangeHMinIn | rangeHMaxIn) !== 0;
+  // 声明尺寸在 parseGif 之后才有，故区间先记原始输入，解析后再补默认值。
   let rangeOn = false;
+  let rangeWMin = 0, rangeWMax = 0, rangeHMin = 0, rangeHMax = 0;
   if (rangeTouched) {
-    if (rangeWMin < 1 || rangeHMin < 1) {
-      throw new Error(`范围爆破：宽起(${rangeWMin}) 与 高起(${rangeHMin}) 都必须 ≥ 1（宽高为 0 的组合不是合法图片尺寸）。`);
+    if (rangeWMaxIn && rangeWMinIn && rangeWMaxIn < rangeWMinIn) {
+      throw new Error(`范围爆破：宽止(${rangeWMaxIn}) 小于 宽起(${rangeWMinIn})，区间为空。`);
     }
-    if (rangeWMax < rangeWMin) throw new Error(`范围爆破：宽止(${rangeWMax}) 小于 宽起(${rangeWMin})，区间为空。`);
-    if (rangeHMax < rangeHMin) throw new Error(`范围爆破：高止(${rangeHMax}) 小于 高起(${rangeHMin})，区间为空。`);
+    if (rangeHMaxIn && rangeHMinIn && rangeHMaxIn < rangeHMinIn) {
+      throw new Error(`范围爆破：高止(${rangeHMaxIn}) 小于 高起(${rangeHMinIn})，区间为空。`);
+    }
     rangeOn = true;
   }
   // 范围爆破是「用户明确要求跑」的兜底手段：它不依赖 LZW 校验是否判出异常，
@@ -215,6 +224,9 @@ function gifSizeRecoverRun(text, p) {
   if (rangeOn && mode !== "auto") {
     throw new Error("范围爆破只在「自动」模式生效：手动模式直接输出单个指定尺寸，无需枚举。");
   }
+  if (rangeTouched && !wantRange) {
+    throw new Error(`已填范围爆破区间，但「导出内容」选的是「只导自动候选」——请改选「只导范围爆破」或「两者都导」。`);
+  }
   // 体积护栏：每条候选 ≈ 原文件大小（只改头字段，像素流原样复制）。
   // 实测 buildZipStore 峰值 RSS ≈ ZIP 体积 × 2.4（entries 副本 + chunks 分片 +
   // 最终 out 各占一份），故按峰值内存反推 ZIP 上限；无上限时手滑填 1-65535
@@ -224,6 +236,18 @@ function gifSizeRecoverRun(text, p) {
   const RANGE_MAX_ENTRIES = 20000;
   const g = parseGif(buf);
   if (!g) throw new Error("非 GIF 文件（签名非 GIF）");
+
+  // 区间补默认值：留空的维度沿用声明值（只爆另一个维度）。
+  // 例：只填高起/高止 → 宽度固定为声明宽度 900，只穷举高度。
+  if (rangeOn) {
+    rangeWMin = rangeWMinIn || g.screenWidth;
+    rangeWMax = rangeWMaxIn || g.screenWidth;
+    rangeHMin = rangeHMinIn || g.screenHeight;
+    rangeHMax = rangeHMaxIn || g.screenHeight;
+    if (rangeWMin < 1 || rangeHMin < 1) {
+      throw new Error(`范围爆破：宽起(${rangeWMin}) 与 高起(${rangeHMin}) 必须 ≥ 1（声明尺寸为 0 时请显式填写）。`);
+    }
+  }
 
   const lines = [];
   lines.push(`GIF 宽高检测（模式：${mode === "manual" ? "手动" : "自动"}，文件 ${buf.length} 字节）`);
@@ -341,21 +365,25 @@ function gifSizeRecoverRun(text, p) {
     };
     // topN 只截断约数候选；nearW / range 不受影响——它们本就是用户
     // 明确指向的区间，截断会直接丢掉真解。
-    const picked = topN > 0 ? cands.slice(0, topN) : cands;
-    for (const c of picked) pushCand(c.width, c.height, "divisor");
-    // 非约数型真解（尾部填充 / 隐藏块）：真解的宽高不一定是像素数的约数
-    // （misc36 真解 940×250 = 235000，而像素数 243000 —— 940 不是它的约数）。
-    // 这类图渲染时末尾行会被截断或补白，肉眼仍可辨认，故按宽度区间扫描补齐：
-    // 高度取 floor(像素数 ÷ 宽)，覆盖约数列表漏掉的真解。
-    if (scanWidth && decoded0 != null) {
-      for (let w = Math.max(1, scanWidth - scanRadius); w <= scanWidth + scanRadius; w++) {
-        const h = Math.floor(decoded0 / w);
-        if (h < 1) break;
-        pushCand(w, h, "nearW");
+    // exportScope=range 时不导自动候选：用户明确只要范围爆破的结果，
+    // 混进整除候选会让人误以为「爆破出来的就是这些」。
+    if (wantAuto) {
+      const picked = topN > 0 ? cands.slice(0, topN) : cands;
+      for (const c of picked) pushCand(c.width, c.height, "divisor");
+      // 非约数型真解（尾部填充 / 隐藏块）：真解的宽高不一定是像素数的约数
+      // （misc36 真解 940×250 = 235000，而像素数 243000 —— 940 不是它的约数）。
+      // 这类图渲染时末尾行会被截断或补白，肉眼仍可辨认，故按宽度区间扫描补齐：
+      // 高度取 floor(像素数 ÷ 宽)，覆盖约数列表漏掉的真解。
+      if (scanWidth && decoded0 != null) {
+        for (let w = Math.max(1, scanWidth - scanRadius); w <= scanWidth + scanRadius; w++) {
+          const h = Math.floor(decoded0 / w);
+          if (h < 1) break;
+          pushCand(w, h, "nearW");
+        }
+      } else if (scanWidth) {
+        lines.push("");
+        lines.push(`⚠ 补扫宽度中心(${scanWidth}) 未执行：LZW 像素数未知，无法按 floor(像素数 ÷ 宽) 推高度。`);
       }
-    } else if (scanWidth) {
-      lines.push("");
-      lines.push(`⚠ 补扫宽度中心(${scanWidth}) 未执行：LZW 像素数未知，无法按 floor(像素数 ÷ 宽) 推高度。`);
     }
     // 范围爆破：枚举用户指定区间内的每个宽高组合，不做任何算术或启发式筛选。
     // 兜底手段——整除候选与补扫都覆盖不到真解时用它穷举。
@@ -400,6 +428,7 @@ function gifSizeRecoverRun(text, p) {
           + `原文件: ${buf.length} 字节，声明 ${g.screenWidth} × ${g.screenHeight}\n`
           + `LZW 实解像素数: ${decoded0 == null ? "未知（解码失败）" : decoded0}`
           + `（声明 ${f0.width}×${f0.height} = ${f0.width * f0.height}）\n`
+          + `导出内容: ${{ auto: "只导自动候选", range: "只导范围爆破", both: "自动候选 + 范围爆破" }[exportScope]}\n`
           + `整除候选总数: ${cands.length}，本次导出条目: ${entries.length - 1}`
           + `（divisor ${byTag.divisor} / nearW ${byTag.nearW} / range ${byTag.range}）`
           + (topN > 0 ? `，约数候选按与声明尺寸的改动量由小到大取前 ${topN} 个` : "")
@@ -469,17 +498,25 @@ register({
     { key: "width", label: "宽(手动,0=不改)", type: "number", default: 0, placeholder: "仅手动模式生效" },
     { key: "height", label: "高(手动,0=不改)", type: "number", default: 0, placeholder: "仅手动模式生效" },
     { key: "exportAll", label: "批量导出全部候选(ZIP)", type: "bool", default: false },
-    // 以下三个只在打开批量导出后显示——与「宽/高」这类真实尺寸参数放在一起
-    // 会被误读成「导出图片的宽高」。visibleWhen 由 UI 按 bool 参数显隐。
-    { key: "topN", label: "只导出前 N 个(0=全部)", type: "number", default: 0, placeholder: "按与声明尺寸的改动量由小到大", visibleWhen: { exportAll: true } },
-    { key: "scanWidth", label: "补扫宽度中心(0=不扫)", type: "number", default: 0, placeholder: "真解不在整除候选里时填，如 940", visibleWhen: { exportAll: true } },
-    { key: "scanRadius", label: "补扫半径(±)", type: "number", default: 10, placeholder: "配合补扫宽度中心", visibleWhen: { exportAll: true } },
+    // 导出内容：决定 ZIP 里装什么。默认「两者都导」——但只想看爆破结果时
+    // 选「只导范围爆破」，避免自动候选混进来让人误判。
+    { key: "exportScope", label: "导出内容", type: "select", default: "both",
+      options: [
+        { value: "both", label: "自动候选 + 范围爆破" },
+        { value: "range", label: "只导范围爆破" },
+        { value: "auto", label: "只导自动候选" },
+      ], visibleWhen: { exportAll: true } },
+    // 自动候选子参数：只在「导出内容」含自动候选时显示。
+    { key: "topN", label: "自动候选·只取前 N 个(0=全部)", type: "number", default: 0, placeholder: "按与声明尺寸的改动量由小到大", visibleWhen: { exportAll: true, exportScope: ["auto", "both"] } },
+    { key: "scanWidth", label: "自动候选·补扫宽度中心(0=不扫)", type: "number", default: 0, placeholder: "真解不在整除候选里时填，如 940", visibleWhen: { exportAll: true, exportScope: ["auto", "both"] } },
+    { key: "scanRadius", label: "自动候选·补扫半径(±)", type: "number", default: 10, placeholder: "配合补扫宽度中心", visibleWhen: { exportAll: true, exportScope: ["auto", "both"] } },
     // 范围爆破：整除候选与补扫都覆盖不到真解时的兜底穷举。
-    // 四个框都填才生效（宽 max > 0 且 高 max ≥ 高 min）。
-    { key: "rangeWMin", label: "范围爆破·宽起", type: "number", default: 0, placeholder: "如 900", visibleWhen: { exportAll: true } },
-    { key: "rangeWMax", label: "范围爆破·宽止", type: "number", default: 0, placeholder: "如 1000", visibleWhen: { exportAll: true } },
-    { key: "rangeHMin", label: "范围爆破·高起", type: "number", default: 0, placeholder: "如 240", visibleWhen: { exportAll: true } },
-    { key: "rangeHMax", label: "范围爆破·高止", type: "number", default: 0, placeholder: "如 260", visibleWhen: { exportAll: true } },
+    // **每个框都可留空**——留空表示沿用声明值，只穷举另一个维度。
+    // 例：只填「高起/高止」→ 宽度固定为声明宽度，只穷举高度。
+    { key: "rangeWMin", label: "范围爆破·宽起(空=沿用声明宽)", type: "number", default: 0, placeholder: "留空 = 沿用声明宽", visibleWhen: { exportAll: true, exportScope: ["range", "both"] } },
+    { key: "rangeWMax", label: "范围爆破·宽止(空=沿用声明宽)", type: "number", default: 0, placeholder: "留空 = 沿用声明宽", visibleWhen: { exportAll: true, exportScope: ["range", "both"] } },
+    { key: "rangeHMin", label: "范围爆破·高起(空=沿用声明高)", type: "number", default: 0, placeholder: "留空 = 沿用声明高", visibleWhen: { exportAll: true, exportScope: ["range", "both"] } },
+    { key: "rangeHMax", label: "范围爆破·高止(空=沿用声明高)", type: "number", default: 0, placeholder: "留空 = 沿用声明高", visibleWhen: { exportAll: true, exportScope: ["range", "both"] } },
   ],
   run: gifSizeRecoverRun,
   acceptsBytes: true,

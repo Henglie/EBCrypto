@@ -5360,7 +5360,14 @@ function renderParam(op, d) {
     const conditions = Object.entries(d.visibleWhen);
     if (!conditions.every(([key]) => op.params.some(parameter => parameter.key === key && ['select', 'bool'].includes(parameter.type) && parameter.sensitive !== true))) throw new Error('Parameter visibility requires public finite choices');
     wrap.dataset.conditionalParam = '';
-    wrap.__updateVisibility = () => { wrap.hidden = !conditions.every(([key, value]) => state.params[key] === value); };
+    // 值可以是单值（精确匹配）或数组（任一命中即显示）。
+    // 数组用于「参数在多个选项下都要显示」的场景，例如 exportScope 选 range 或 both
+    // 时范围爆破子参数都要出现——单值匹配表达不了「或」，只能退化成只匹配一个选项。
+    const matches = (key, value) => {
+      const current = state.params[key];
+      return Array.isArray(value) ? value.some(v => current === v) : current === value;
+    };
+    wrap.__updateVisibility = () => { wrap.hidden = !conditions.every(([key, value]) => matches(key, value)); };
     wrap.__updateVisibility();
   }
   if (d.type === "bool") {
