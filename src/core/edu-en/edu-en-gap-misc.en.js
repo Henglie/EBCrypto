@@ -2065,4 +2065,31 @@ export default {
       "morse2text WAV",
     ],
   },
+
+  gifSizeRecover: {
+    what: "GIF headers carry no checksum, so edited dimensions look perfectly normal — but the LZW-decoded pixel count cannot lie: it must equal frame width × height.",
+    principle:
+      "Both the logical screen descriptor and the image descriptor store plain width/height fields with no CRC (unlike PNG's IHDR).\n\n" +
+      "The criterion comes from the pixel stream itself: the LZW-decoded pixel total n is a physical constraint that must equal `frame width × frame height`. Any mismatch means the declared size is untrustworthy (the author edited the header, or extra pixels were stuffed into the stream).\n\n" +
+      "**Why detect-only instead of auto-fix**: the true dimensions do not necessarily satisfy `n % width === 0`. Measured on misc36, LZW decodes 243000 pixels while the true size is 940×250 (235000) — the surplus is trailing padding. Among the divisors of 243000, 972×250 divides evenly but renders visibly distorted. So auto mode only lists candidates and explicitly states that the list is not guaranteed to contain the true answer.\n\n" +
+      "Frame states are tallied in five buckets: skipped (declared size over the probe cap) / decode failure / truncated (missing EOD) / verified match / verified mismatch. A decode failure is not a match — when no frame could be verified the report says \"unverified\" rather than \"passed\".",
+    usage: "Upload a GIF. Auto mode validates the pixel count and lists divisor candidates. Switch to manual mode to force width/height (0 = leave unchanged), which writes back both the logical screen descriptor and the first frame's image descriptor. When the true size is not among the divisor candidates, tick batch export and fill the range-brute-force bounds to enumerate that region directly.",
+    examples: [
+      { in: "misc36.gif (declares 900×150)", out: "LZW decodes 243000 pixels ≠ 135000 → reports tampered dimensions, lists 77 divisor candidates", desc: "The true 940×250 is not among them; use range brute force or manual mode" },
+      { in: "width=940, height=250", param: "mode=manual", out: "writes a 940×250 repaired file with a clearly readable flag", desc: "manual path — both the logical screen and the frame descriptor must be rewritten" },
+      { in: "corrupt GIF whose LZW uses an invalid code", out: "reports \"LZW pixel count unknown (unverified)\" instead of \"no tampering found\"", desc: "a decode failure is not a match; unverified frames are excluded from the conclusion" },
+    ],
+    tips: [
+      "The true size is often absent from the divisor candidates (trailing padding). Fill the range-brute-force bounds to enumerate directly; leaving a bound empty reuses the declared value.",
+      "Header fields alone cannot reveal GIF dimension tampering (no checksum) — you must decode LZW and count pixels. That is what separates this op from gifFrames / gifComment / gifTiming.",
+      "Both the logical screen descriptor and the first frame's image descriptor must be rewritten; changing only the logical screen leaves most decoders cropping by the frame descriptor.",
+      "Multi-frame GIFs only validate per-frame pixel counts; inter-frame disposal/transparent compositing semantics are not handled.",
+    ],
+    aka: [
+      "gif size recover", "gif dimension check", "gif dimension fix", "gif lzw pixel count",
+      "gif width recover", "gif height recover", "gif size tampering", "gif stego size",
+      "gif header no checksum", "gif hidden content", "gif size bruteforce", "gif range bruteforce",
+      "lzw pixel count check", "gif dimensions fix", "gif frame size check",
+    ],
+  },
 };
