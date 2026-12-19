@@ -252,7 +252,9 @@ function analyzePng(bytes) {
       }
     }
     // 路径 2：IDAT 精确因式分解（CRC 自洽时的唯一出路）
-    if (!recovered && probe && probe.cands.length) {
+    // probe.consistent 为真说明声明尺寸已与像素流吻合，属正常文件：
+    // 全零/纯色等退化图在其他 stride 下同样满足滤波器校验，cands 非空不代表篡改。
+    if (!recovered && probe && !probe.consistent && probe.cands.length) {
       const curSize = readPngSize(bytes);
       const cands = sortPngIdatCandidates(probe.cands, curSize.width, curSize.height);
       const best = cands[0];
@@ -260,8 +262,14 @@ function analyzePng(bytes) {
         : (best.width !== curSize.width) ? "idat-width-only" : "idat-height-only";
       recovered = { width: best.width, height: best.height, mode };
       tamperLines.push(`IDAT 精确分解命中 ${cands.length} 组候选`);
-      tamperLines.push(`恢复成功 [模式: ${mode}]：真实宽高 = ${best.width} × ${best.height}`
-        + `（滤波器有效行 ${best.validRows}/${best.totalRows}）`);
+      if (cands.length === 1) {
+        tamperLines.push(`恢复成功 [模式: ${mode}]：真实宽高 = ${best.width} × ${best.height}`
+          + `（滤波器有效行 ${best.validRows}/${best.totalRows}，唯一候选）`);
+      } else {
+        tamperLines.push(`首选候选 [模式: ${mode}]：${best.width} × ${best.height}`
+          + `（滤波器有效行 ${best.validRows}/${best.totalRows}，但共 ${cands.length} 组可行候选，需人工复核）`);
+        tamperLines.push(`⚠ 滤波器校验无法区分同样兼容的多组解，请逐个验证后再确认。`);
+      }
     }
     if (recovered) {
       tamperLines.push(`建议: 用「PNG 宽高爆破恢复」op 获取修复后文件（会同步重算 IHDR CRC）`);
@@ -269,7 +277,13 @@ function analyzePng(bytes) {
       tamperLines.push("爆破失败：CRC 与 IDAT 两条路径均未找到候选宽高");
     }
   } else {
-    tamperLines.push("两项判据均通过 —— 宽高未被篡改");
+    if (probe) {
+      tamperLines.push("两项判据均通过 —— 宽高未被篡改");
+    } else {
+      // IDAT 判据没跑成（缺失/解压失败/隔行），不能把未执行的判据记为通过。
+      tamperLines.push("CRC 校验通过；IDAT 判据未覆盖（缺失 / 解压失败 / 隔行图），无法排除「改宽高后重算 CRC」。");
+      tamperLines.push("建议：换用「PNG 宽高爆破恢复」手动确认，或提供非隔行样本。");
+    }
   }
   sections.push({
     id: "png-tamper", title: "宽高异常检测 / 爆破恢复",

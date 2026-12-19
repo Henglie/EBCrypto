@@ -649,10 +649,20 @@ function formatPngRecoverReport(buf) {
   }
 
   // CRC 自洽 + 像素流与声明尺寸吻合 + 无其他候选 → 确实未被篡改（正常文件零误报）
+  if (probe.consistent) {
+    // 声明尺寸与像素流长度吻合 → 正常文件，绝不能改。
+    // 全零/纯色等退化图的像素流在其他 stride 下同样满足滤波器校验，
+    // cands 非空不代表尺寸有问题，此处必须停止而不是继续走恢复路径。
+    lines.push("宽高与 IDAT 像素流长度一致，未发现篡改，无需爆破恢复。");
+    if (probe.cands.length) {
+      lines.push(`（另有 ${probe.cands.length} 组宽高也能分解同一像素流，但声明尺寸已自洽，`
+        + `属全零/纯色等退化内容的数学巧合，不作为篡改依据。）`);
+    }
+    return { text: lines.join("\n"), fixed: null };
+  }
+
   if (!probe.cands.length) {
-    lines.push(probe.consistent
-      ? "宽高与 IDAT 像素流长度一致，未发现篡改，无需爆破恢复。"
-      : "未找到能精确分解像素流的宽高组合（数据可能被截断或色彩类型异常）。");
+    lines.push("未找到能精确分解像素流的宽高组合（数据可能被截断或色彩类型异常）。");
     return { text: lines.join("\n"), fixed: null };
   }
 
@@ -662,7 +672,10 @@ function formatPngRecoverReport(buf) {
   const best = cands[0];
   const mode = (best.width !== cur.width && best.height !== cur.height) ? "idat-both"
     : (best.width !== cur.width) ? "idat-width-only" : "idat-height-only";
-  const confidence = Math.round((best.validRows / best.totalRows) * 100);
+  // 滤波器有效行比例只说明「该候选与像素流兼容」，不等于「这就是真实尺寸」。
+  // 多组可行候选时更不能报 100%，否则会把伪解当成确定结论。
+  const ratio = Math.round((best.validRows / best.totalRows) * 100);
+  const confidence = cands.length > 1 ? null : ratio;
 
   lines.push(`\nIDAT 像素流可精确分解为 ${cands.length} 组候选宽高：`);
   for (const c of cands.slice(0, 5)) {
@@ -671,7 +684,15 @@ function formatPngRecoverReport(buf) {
     lines.push(`  候选 宽${wText} × 高${c.height}（滤波器有效行 ${c.validRows}/${c.totalRows}）`);
   }
   if (cands.length > 5) lines.push(`  …其余 ${cands.length - 5} 组略`);
-  lines.push(`恢复成功 [模式: ${mode}]：真实宽高 = ${best.width} × ${best.height}（置信度 ${confidence}%）`);
+  if (cands.length === 1) {
+    lines.push(`恢复成功 [模式: ${mode}]：真实宽高 = ${best.width} × ${best.height}`
+      + `（滤波器有效行 ${ratio}%，唯一候选）`);
+  } else {
+    lines.push(`首选候选 [模式: ${mode}]：${best.width} × ${best.height}`
+      + `（滤波器有效行 ${ratio}%，但共 ${cands.length} 组可行候选，需人工复核后确认）`);
+    lines.push(`⚠ 滤波器校验只能排除「与像素流不兼容」的宽高，无法区分同样兼容的多组解；`
+      + `请用手动模式或「PNG 宽高爆破恢复」逐个验证，不要把首选当作确定答案。`);
+  }
   if (probe.widthAmbiguous && best.widthMin && best.widthMin !== best.width) {
     lines.push(`注意：每像素 ${probe.bitsPerPixel} bit 时，同一 rowBytes 对应宽度 ${best.widthMin}~${best.width}，`
       + `像素流完全相同，无法仅凭长度区分；请按图像内容确认实际宽度。`);
