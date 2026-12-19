@@ -326,9 +326,13 @@ function gifSizeRecoverRun(text, p) {
     let note = "";
     let truncated = false;
     try {
-      // 不传 _allowLimitOverride：limitGuard 会按模块级 LZW_OUTPUT_SOFT/HARD 正常拦截。
-      // 声明尺寸小不代表压缩流解不出更多像素，实际输出必须受预算约束（复核 P1）。
-      const r = lzwDecodeGif(f.data, f.minCodeSize, 12, null);
+      // 传 _allowLimitOverride：放宽 8 MiB 软阈值到 64 MiB 硬上限，与 PROBE_MAX_PIXELS
+      // 同口径。**硬上限仍然生效**（limitGuard 的 LZW_OUTPUT_HARD = 64 MiB），
+      // 所以「实际输出受硬预算约束」这一条依然成立。
+      //
+      // 不能传 null：软阈值 8 MiB 会把 4000×4000（1600 万像素）的正常 GIF 拦成
+      // 「解码失败 → 未验证」，这是回归。实测 20 MB 像素流传 override 可正常解出。
+      const r = lzwDecodeGif(f.data, f.minCodeSize, 12, { _allowLimitOverride: true });
       decoded = r.bytes.length;
       if (idx === 0) { firstFrameDecoded = decoded; firstFrameTried = true; }
       if (!r.sawEod) { note = "（LZW 流未正常结束，可能截断）"; truncated = true; }
@@ -365,7 +369,8 @@ function gifSizeRecoverRun(text, p) {
   let decoded0 = firstFrameDecoded;
   if (!firstFrameTried && f0) {
     try {
-      decoded0 = lzwDecodeGif(f0.data, f0.minCodeSize, 12, null).bytes.length;
+    // 与循环内同口径：放宽软阈值到硬上限，避免大图在补解时又被 8 MiB 软阈值拦下。
+    decoded0 = lzwDecodeGif(f0.data, f0.minCodeSize, 12, { _allowLimitOverride: true }).bytes.length;
     } catch (_) { decoded0 = null; }
   }
   // 复算标志位，供报告与 json 使用（注意 suspicious 只统计「已验证不一致」）。
