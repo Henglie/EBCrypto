@@ -343,24 +343,33 @@ function jpgSizeRecoverRun(text, p) {
   const exportAll = !!(p && p.exportAll);
   // 只导出排序靠前的 N 个候选（0 = 全部）。排序口径见 enumerateJpegWidthCandidates。
   const topN = Math.max(0, Math.min(1000, Math.round((p && p.topN) || 0)));
+  // 导出内容：auto = 整除候选，range = 只导范围爆破，both = 两者都导。
+  // 默认 both——之前只有「范围爆破」一个开关时，ZIP 里会混进自动候选，
+  // 用户以为「爆破出来的就是这些」，实际一半是整除候选。
+  const exportScope = (p && p.exportScope) || "both";
+  const wantAuto = exportScope === "auto" || exportScope === "both";
+  const wantRange = exportScope === "range" || exportScope === "both";
   // 范围爆破：直接枚举 [rangeWMin, rangeWMax] × [rangeHMin, rangeHMax] 的每个宽高组合。
   // 整除候选覆盖不到真解时的兜底手段（misc35 真解 1000×504 满足整除，但真解
   // 未必总在候选集合内；MCU 计数也可能因编码器补齐而与真实尺寸错位）。
-  // 四个框全为 0 = 不启用；只要有任何一框非 0 就视为用户想启用，填错必须报错
-  // 而不是静默按「不扫」处理——静默失效会让人以为「爆破过了，真解不存在」。
+  // **每个维度都可留空**：留空 = 沿用声明值（只爆另一个维度）。
+  // 四个框全空 = 不启用范围爆破。
   const clampDim = (v) => Math.max(0, Math.min(65535, Math.round(v || 0)));
-  const rangeWMin = clampDim(p && p.rangeWMin);
-  const rangeWMax = clampDim(p && p.rangeWMax);
-  const rangeHMin = clampDim(p && p.rangeHMin);
-  const rangeHMax = clampDim(p && p.rangeHMax);
-  const rangeTouched = (rangeWMin | rangeWMax | rangeHMin | rangeHMax) !== 0;
+  const rangeWMinIn = clampDim(p && p.rangeWMin);
+  const rangeWMaxIn = clampDim(p && p.rangeWMax);
+  const rangeHMinIn = clampDim(p && p.rangeHMin);
+  const rangeHMaxIn = clampDim(p && p.rangeHMax);
+  const rangeTouched = (rangeWMinIn | rangeWMaxIn | rangeHMinIn | rangeHMaxIn) !== 0;
+  // 声明尺寸在 jpegParse 之后才有，故区间先记原始输入，解析后再补默认值。
   let rangeOn = false;
+  let rangeWMin = 0, rangeWMax = 0, rangeHMin = 0, rangeHMax = 0;
   if (rangeTouched) {
-    if (rangeWMin < 1 || rangeHMin < 1) {
-      throw new Error(`范围爆破：宽起(${rangeWMin}) 与 高起(${rangeHMin}) 都必须 ≥ 1（宽高为 0 的组合不是合法图片尺寸）。`);
+    if (rangeWMaxIn && rangeWMinIn && rangeWMaxIn < rangeWMinIn) {
+      throw new Error(`范围爆破：宽止(${rangeWMaxIn}) 小于 宽起(${rangeWMinIn})，区间为空。`);
     }
-    if (rangeWMax < rangeWMin) throw new Error(`范围爆破：宽止(${rangeWMax}) 小于 宽起(${rangeWMin})，区间为空。`);
-    if (rangeHMax < rangeHMin) throw new Error(`范围爆破：高止(${rangeHMax}) 小于 高起(${rangeHMin})，区间为空。`);
+    if (rangeHMaxIn && rangeHMinIn && rangeHMaxIn < rangeHMinIn) {
+      throw new Error(`范围爆破：高止(${rangeHMaxIn}) 小于 高起(${rangeHMinIn})，区间为空。`);
+    }
     rangeOn = true;
   }
   if (rangeOn && !exportAll) {
@@ -368,6 +377,9 @@ function jpgSizeRecoverRun(text, p) {
   }
   if (rangeOn && mode !== "auto") {
     throw new Error("范围爆破只在「自动」模式生效：手动模式直接输出单个指定尺寸，无需枚举。");
+  }
+  if (rangeTouched && !wantRange) {
+    throw new Error(`已填范围爆破区间，但「导出内容」选的是「只导自动候选」——请改选「只导范围爆破」或「两者都导」。`);
   }
   // 体积护栏：每条候选 ≈ 原文件大小（只改 SOF 两个字段，熵数据原样复制）。
   // 实测（misc35，36 KB）buildZipStore 峰值 RSS ≈ ZIP 体积 × 2.4
@@ -403,6 +415,17 @@ function jpgSizeRecoverRun(text, p) {
   const { sof, dri } = parsed;
   const hmax = Math.max(1, ...sof.comps.map((c) => c.h));
   const vmax = Math.max(1, ...sof.comps.map((c) => c.v));
+
+  // 区间补默认值：留空的维度沿用声明值（只爆另一个维度）。
+  if (rangeOn) {
+    rangeWMin = rangeWMinIn || sof.width;
+    rangeWMax = rangeWMaxIn || sof.width;
+    rangeHMin = rangeHMinIn || sof.height;
+    rangeHMax = rangeHMaxIn || sof.height;
+    if (rangeWMin < 1 || rangeHMin < 1) {
+      throw new Error(`范围爆破：宽起(${rangeWMin}) 与 高起(${rangeHMin}) 必须 ≥ 1（声明尺寸为 0 时请显式填写）。`);
+    }
+  }
 
   const lines = [];
   lines.push(`JPEG 宽高修复（模式：${mode === "manual" ? "手动" : "自动"}，文件 ${buf.length} 字节）`);
@@ -526,8 +549,11 @@ function jpgSizeRecoverRun(text, p) {
       // 注意：这是启发式排序而非概率，不保证真解在 topN 内（misc36 类尾部填充样本
       // 的真解根本不在候选集合里，topN 再大也取不到）。
       // range 不受 topN 影响——它是用户明确指向的区间，截断会直接丢掉真解。
-      const picked = topN > 0 ? cands.slice(0, topN) : cands;
-      for (const c of picked) pushCand(c.width, c.height, "divisor");
+      // exportScope=range 时不导自动候选：用户明确只要范围爆破的结果。
+      if (wantAuto) {
+        const picked = topN > 0 ? cands.slice(0, topN) : cands;
+        for (const c of picked) pushCand(c.width, c.height, "divisor");
+      }
       const divisorN = entries.length;
       if (rangeOn) {
         assertRangeSize();
@@ -542,6 +568,7 @@ function jpgSizeRecoverRun(text, p) {
             `JPEG 宽高候选批量导出\n`
             + `原文件: ${buf.length} 字节，声明 ${sof.width} × ${sof.height}\n`
             + `MCU 总数: ${mcu}（每行 ${mcusPerRow} 个 MCU，除不尽 → 宽度已被篡改）\n`
+          + `导出内容: ${{ auto: "只导自动候选", range: "只导范围爆破", both: "自动候选 + 范围爆破" }[exportScope]}\n`
             + `候选总数: ${cands.length}，本次导出: ${entries.length - 1}`
             + `（divisor ${divisorN} / range ${entries.length - 1 - divisorN}）`
             + (topN > 0 ? `，约数候选按与声明尺寸的改动量由小到大取前 ${topN} 个` : "")
@@ -782,14 +809,22 @@ register({
     { key: "width", label: "宽(手动,0=不改)", type: "number", default: 0, placeholder: "仅手动模式生效" },
     { key: "height", label: "高(手动,0=不改)", type: "number", default: 0, placeholder: "仅手动模式生效" },
     { key: "exportAll", label: "批量导出全部候选(ZIP)", type: "bool", default: false },
-    // topN / 扫描参数只在打开批量导出后显示——与「宽/高」这类真实尺寸参数放在一起
-    // 会被误读成「导出图片的宽高」。visibleWhen 由 UI 按 bool 参数显隐。
-    { key: "topN", label: "只导出前 N 个(0=全部)", type: "number", default: 0, placeholder: "按与声明尺寸的改动量由小到大", visibleWhen: { exportAll: true } },
-    // 范围爆破：整除候选覆盖不到真解时的兜底穷举。四个框都填才生效。
-    { key: "rangeWMin", label: "范围爆破·宽起", type: "number", default: 0, placeholder: "如 900", visibleWhen: { exportAll: true } },
-    { key: "rangeWMax", label: "范围爆破·宽止", type: "number", default: 0, placeholder: "如 1100", visibleWhen: { exportAll: true } },
-    { key: "rangeHMin", label: "范围爆破·高起", type: "number", default: 0, placeholder: "如 400", visibleWhen: { exportAll: true } },
-    { key: "rangeHMax", label: "范围爆破·高止", type: "number", default: 0, placeholder: "如 600", visibleWhen: { exportAll: true } },
+    // 导出内容：决定 ZIP 里装什么。默认「两者都导」——但只想看爆破结果时
+    // 选「只导范围爆破」，避免自动候选混进来让人误判。
+    { key: "exportScope", label: "导出内容", type: "select", default: "both",
+      options: [
+        { value: "both", label: "自动候选 + 范围爆破" },
+        { value: "range", label: "只导范围爆破" },
+        { value: "auto", label: "只导自动候选" },
+      ], visibleWhen: { exportAll: true } },
+    // 自动候选子参数：只在「导出内容」含自动候选时显示。
+    { key: "topN", label: "自动候选·只取前 N 个(0=全部)", type: "number", default: 0, placeholder: "按与声明尺寸的改动量由小到大", visibleWhen: { exportAll: true, exportScope: ["auto", "both"] } },
+    // 范围爆破：整除候选覆盖不到真解时的兜底穷举。
+    // **每个框都可留空**——留空表示沿用声明值，只穷举另一个维度。
+    { key: "rangeWMin", label: "范围爆破·宽起(空=沿用声明宽)", type: "number", default: 0, placeholder: "留空 = 沿用声明宽", visibleWhen: { exportAll: true, exportScope: ["range", "both"] } },
+    { key: "rangeWMax", label: "范围爆破·宽止(空=沿用声明宽)", type: "number", default: 0, placeholder: "留空 = 沿用声明宽", visibleWhen: { exportAll: true, exportScope: ["range", "both"] } },
+    { key: "rangeHMin", label: "范围爆破·高起(空=沿用声明高)", type: "number", default: 0, placeholder: "留空 = 沿用声明高", visibleWhen: { exportAll: true, exportScope: ["range", "both"] } },
+    { key: "rangeHMax", label: "范围爆破·高止(空=沿用声明高)", type: "number", default: 0, placeholder: "留空 = 沿用声明高", visibleWhen: { exportAll: true, exportScope: ["range", "both"] } },
   ],
   run: jpgSizeRecoverRun,
   acceptsBytes: true,
