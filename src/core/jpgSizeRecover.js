@@ -341,12 +341,37 @@ function jpgSizeRecoverRun(text, p) {
   const mode = (p && p.mode) || "auto";
   // 批量导出：宽度被篡改时把全部候选写回 SOF 并打成 ZIP（默认关闭，避免误产大包）。
   const exportAll = !!(p && p.exportAll);
+  // 参数校验：非法值一律显式报错，不能静默夹取后当作用户要求的尺寸。
+  // 静默夹取的危害：用户填 -5 想扫负区间、或填 99999 想扫大图，夹取成 0 / 65535
+  // 后会得到一个「看起来跑成功了」的结果，但扫的根本不是用户要的区间。
+  const readInt = (raw, name, { min, max }) => {
+    if (raw === undefined || raw === null) return 0;
+    const s = String(raw).trim();
+    if (s === "") return 0;
+    if (!/^-?\d+$/.test(s)) {
+      throw new Error(`参数「${name}」必须是非负整数，收到「${raw}」（含小数点/字母/符号的值不接受）。`);
+    }
+    const v = Number(s);
+    if (!Number.isSafeInteger(v)) {
+      throw new Error(`参数「${name}」数值过大：${raw}。`);
+    }
+    if (v < 0) {
+      throw new Error(`参数「${name}」不能为负数，收到 ${v}（尺寸与数量均不接受负值）。`);
+    }
+    if (v < min || v > max) {
+      throw new Error(`参数「${name}」超出允许范围 ${min}~${max}，收到 ${v}。`);
+    }
+    return v;
+  };
   // 只导出排序靠前的 N 个候选（0 = 全部）。排序口径见 enumerateJpegWidthCandidates。
-  const topN = Math.max(0, Math.min(1000, Math.round((p && p.topN) || 0)));
+  const topN = readInt(p && p.topN, "自动候选·只取前 N 个", { min: 0, max: 1000 });
   // 导出内容：auto = 整除候选，range = 只导范围爆破，both = 两者都导。
   // 默认 both——之前只有「范围爆破」一个开关时，ZIP 里会混进自动候选，
   // 用户以为「爆破出来的就是这些」，实际一半是整除候选。
   const exportScope = (p && p.exportScope) || "both";
+  if (!["auto", "range", "both"].includes(exportScope)) {
+    throw new Error(`参数「导出内容」只能是 auto / range / both，收到「${exportScope}」。`);
+  }
   const wantAuto = exportScope === "auto" || exportScope === "both";
   const wantRange = exportScope === "range" || exportScope === "both";
   // 范围爆破：直接枚举 [rangeWMin, rangeWMax] × [rangeHMin, rangeHMax] 的每个宽高组合。
@@ -354,11 +379,10 @@ function jpgSizeRecoverRun(text, p) {
   // 未必总在候选集合内；MCU 计数也可能因编码器补齐而与真实尺寸错位）。
   // **每个维度都可留空**：留空 = 沿用声明值（只爆另一个维度）。
   // 四个框全空 = 不启用范围爆破。
-  const clampDim = (v) => Math.max(0, Math.min(65535, Math.round(v || 0)));
-  const rangeWMinIn = clampDim(p && p.rangeWMin);
-  const rangeWMaxIn = clampDim(p && p.rangeWMax);
-  const rangeHMinIn = clampDim(p && p.rangeHMin);
-  const rangeHMaxIn = clampDim(p && p.rangeHMax);
+  const rangeWMinIn = readInt(p && p.rangeWMin, "范围爆破·宽起", { min: 0, max: 65535 });
+  const rangeWMaxIn = readInt(p && p.rangeWMax, "范围爆破·宽止", { min: 0, max: 65535 });
+  const rangeHMinIn = readInt(p && p.rangeHMin, "范围爆破·高起", { min: 0, max: 65535 });
+  const rangeHMaxIn = readInt(p && p.rangeHMax, "范围爆破·高止", { min: 0, max: 65535 });
   const rangeTouched = (rangeWMinIn | rangeWMaxIn | rangeHMinIn | rangeHMaxIn) !== 0;
   // 声明尺寸在 jpegParse 之后才有，故区间先记原始输入，解析后再补默认值。
   let rangeOn = false;
@@ -466,8 +490,9 @@ function jpgSizeRecoverRun(text, p) {
   };
 
   if (mode === "manual") {
-    let w = Math.max(0, Math.min(65535, Math.round((p && p.width) || 0)));
-    let h = Math.max(0, Math.min(65535, Math.round((p && p.height) || 0)));
+    // 0 = 不改（沿用声明值）；非法值显式报错，不静默夹取。
+    let w = readInt(p && p.width, "宽(手动)", { min: 0, max: 65535 });
+    let h = readInt(p && p.height, "高(手动)", { min: 0, max: 65535 });
     if (w === 0) w = sof.width;
     if (h === 0) h = sof.height;
     const fixed = setJpegDims(buf, sof.off, w, h);
@@ -535,6 +560,37 @@ function jpgSizeRecoverRun(text, p) {
     if (exportAll) {
       const entries = [];
       const seen = new Set();
+      // ---- 统一体积预算：在生成任何副本之前估算全部条目数与总字节 ----
+      // 原实现只在 range 分支检查（assertRangeSize），而 divisor 候选已先经
+      // pushCand 复制完原图（setJpegDims）——预算超了才发现，内存已经占掉
+      // （复核要求）。这里把两类来源一并估算，超限即报错，不分配任何 entries。
+      const planDivisor = wantAuto ? (topN > 0 ? Math.min(topN, cands.length) : cands.length) : 0;
+      const planRange = rangeOn ? (rangeWMax - rangeWMin + 1) * (rangeHMax - rangeHMin + 1) : 0;
+      const planTotal = planDivisor + planRange;
+      // seen 去重会略减条目，故这是上界估计；按上界拦是安全的。
+      const estTotal = planTotal * buf.length;
+      if (planTotal > RANGE_MAX_ENTRIES || estTotal > RANGE_MAX_BYTES) {
+        const afford = Math.min(RANGE_MAX_ENTRIES, Math.floor(RANGE_MAX_BYTES / Math.max(1, buf.length)));
+        const parts = [];
+        if (planDivisor) parts.push(`整除候选 ${planDivisor}`);
+        if (planRange) parts.push(`范围爆破 ${planRange}`);
+        // 给出可直接照抄的收窄区间，否则用户只能盲目试。
+        let advice = "请收窄范围爆破区间，或用「只取前 N 个」截断整除候选。";
+        if (rangeOn) {
+          const nW = rangeWMax - rangeWMin + 1;
+          const perW = Math.max(1, Math.floor(afford / nW));
+          const hStop = rangeHMin + perW - 1;
+          advice = hStop <= rangeHMax
+            ? `保持宽 ${rangeWMin}~${rangeWMax} 时，请把高收窄到 ${rangeHMin}~${hStop}。`
+            : `请同比收窄宽高区间。`;
+        }
+        throw new Error(
+          `导出总量过大：${parts.join(" + ")} = ${planTotal} 条，预计 ZIP ${(estTotal / 1048576).toFixed(0)} MB`
+          + `（上限 ${RANGE_MAX_ENTRIES} 条 / ${(RANGE_MAX_BYTES / 1048576).toFixed(0)} MB，峰值内存约 ${(RANGE_PEAK_BYTES / 1048576).toFixed(0)} MB）。`
+          + `本文件 ${(buf.length / 1024).toFixed(1)} KB 最多可导出 ${afford} 条。`
+          + advice,
+        );
+      }
       const pushCand = (w, h, tag) => {
         if (w < 1 || h < 1 || w > 65535 || h > 65535) return;
         const key = `${w}x${h}`;
@@ -556,7 +612,6 @@ function jpgSizeRecoverRun(text, p) {
       }
       const divisorN = entries.length;
       if (rangeOn) {
-        assertRangeSize();
         for (let w = rangeWMin; w <= rangeWMax; w++) {
           for (let h = rangeHMin; h <= rangeHMax; h++) pushCand(w, h, "range");
         }
