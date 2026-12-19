@@ -272,28 +272,60 @@ function gifSizeRecoverRun(text, p) {
   }
 
   let suspicious = false;
+  // 帧级状态必须分开统计：跳过 / 损坏 / 截断 / 已验证一致 / 已验证不一致。
+  // 「解码失败」不是「一致」，把所有帧未验证的情况输出成「通过」会把
+  // 损坏样本谎报成正常文件（复核 P1）。
+  let nVerifiedMatch = 0;   // 已验证且与声明一致
+  let nVerifiedMismatch = 0; // 已验证且与声明不一致
+  let nSkipped = 0;          // 声明超探测上限，未解码
+  let nFailed = 0;           // LZW 解码抛错
+  let nTruncated = 0;        // 解出像素但流未正常结束（缺 EOD）
   const frameReports = [];
+  // 总帧预算：每帧解码前先扣减剩余额度，避免多帧累加后无界。
+  let budgetLeft = PROBE_MAX_PIXELS;
+  // 首帧解码结果缓存：循环里解过一次，后面算候选时必须复用，
+  // 否则同一帧会被解两次并绕开声明值检查（复核 P1）。
+  let firstFrameDecoded = null;
+  let firstFrameTried = false;
   for (const [idx, f] of g.frames.entries()) {
     const declared = f.width * f.height;
     if (declared > PROBE_MAX_PIXELS) {
       frameReports.push(`  [帧 ${idx + 1}] 声明 ${f.width}×${f.height} = ${declared} 像素，超过探测上限 ${PROBE_MAX_PIXELS}，跳过。`);
+      nSkipped++;
       continue;
     }
     let decoded = null;
     let note = "";
+    let truncated = false;
     try {
-      const r = lzwDecodeGif(f.data, f.minCodeSize, 12, { _allowLimitOverride: true });
+      // 不传 _allowLimitOverride：limitGuard 会按模块级 LZW_OUTPUT_SOFT/HARD 正常拦截。
+      // 声明尺寸小不代表压缩流解不出更多像素，实际输出必须受预算约束（复核 P1）。
+      const r = lzwDecodeGif(f.data, f.minCodeSize, 12, null);
       decoded = r.bytes.length;
-      if (!r.sawEod) note = "（LZW 流未正常结束，可能截断）";
+      if (idx === 0) { firstFrameDecoded = decoded; firstFrameTried = true; }
+      if (!r.sawEod) { note = "（LZW 流未正常结束，可能截断）"; truncated = true; }
     } catch (e) {
       note = `（LZW 解码失败：${e && e.message ? e.message : "未知错误"}）`;
+      nFailed++;
+      if (idx === 0) firstFrameTried = true;
+    }
+    // 解码后立即扣减实际产出并校验总预算（分配已在 lzwDecodeGif 内部受 limitGuard 约束，
+    // 这里防的是多帧累加超出 PROBE_MAX_PIXELS）。
+    if (decoded != null) {
+      budgetLeft -= decoded;
+      if (budgetLeft < 0) {
+        frameReports.push(`  [帧 ${idx + 1}] 累计解码输出超出总预算 ${PROBE_MAX_PIXELS}，后续帧不再校验。`);
+        nSkipped++;
+        break;
+      }
     }
     if (decoded == null) {
-      frameReports.push(`  [帧 ${idx + 1}] 声明 ${f.width}×${f.height} = ${declared} 像素；LZW 像素数未知${note}`);
+      frameReports.push(`  [帧 ${idx + 1}] 声明 ${f.width}×${f.height} = ${declared} 像素；LZW 像素数**未知**（未验证）${note}`);
       continue;
     }
+    if (truncated) nTruncated++;
     const match = decoded === declared;
-    if (!match) suspicious = true;
+    if (!match) { suspicious = true; nVerifiedMismatch++; } else { nVerifiedMatch++; }
     frameReports.push(
       `  [帧 ${idx + 1}] 声明 ${f.width}×${f.height} = ${declared} 像素；LZW 实解 ${decoded} 像素`
       + (match ? "（一致）" : `（不一致，${decoded > declared ? "多出 " + (decoded - declared) : "缺少 " + (declared - decoded)} 像素）`) + note);
@@ -301,19 +333,36 @@ function gifSizeRecoverRun(text, p) {
   for (const l of frameReports) lines.push(l);
 
   const f0 = g.frames[0];
-  let decoded0 = null;
-  try {
-    decoded0 = lzwDecodeGif(f0.data, f0.minCodeSize, 12, { _allowLimitOverride: true }).bytes.length;
-  } catch (_) { decoded0 = null; }
+  // 复用循环里的首帧结果，不再重复解码。
+  let decoded0 = firstFrameDecoded;
+  if (!firstFrameTried && f0) {
+    try {
+      decoded0 = lzwDecodeGif(f0.data, f0.minCodeSize, 12, null).bytes.length;
+    } catch (_) { decoded0 = null; }
+  }
+  // 复算标志位，供报告与 json 使用（注意 suspicious 只统计「已验证不一致」）。
+  const nUnverified = nSkipped + nFailed;
 
   // 整除候选只在「检出篡改」时才有意义（像素数与声明不符才需要按整除反推）。
   let cands = [];
   if (suspicious) {
     lines.push("");
     lines.push("⚠ LZW 像素数与声明尺寸不一致（宽高已被篡改，或流内含额外像素）。");
+  } else if (nVerifiedMatch === 0) {
+    // 没有任何一帧被成功验证 —— 不能输出「通过」。
+    lines.push("");
+    lines.push(`⚠ ${g.frames.length} 帧中没有任何一帧完成像素数校验（跳过 ${nSkipped} / 解码失败 ${nFailed}）。`);
+    lines.push("   无法判定宽高是否被篡改：这既不是「一致」也不是「不一致」，是**未验证**。");
+    lines.push("   请检查文件是否损坏/截断，或换用「手动」模式直接指定宽高。");
   } else {
     lines.push("");
-    lines.push("各帧 LZW 像素数与声明尺寸一致，未发现宽高篡改。");
+    lines.push(`已校验 ${nVerifiedMatch} 帧，LZW 像素数与声明尺寸一致，未发现宽高篡改。`);
+    if (nUnverified > 0) {
+      lines.push(`⚠ 另有 ${nUnverified} 帧未验证（跳过 ${nSkipped} / 解码失败 ${nFailed}），这些帧未纳入结论。`);
+    }
+    if (nTruncated > 0) {
+      lines.push(`⚠ ${nTruncated} 帧的 LZW 流未正常结束（缺 EOD），像素数可能不完整，结论仅供参考。`);
+    }
     // 范围爆破是用户显式要求：检测未见篡改也照跑。否则「填了区间却没结果」
     // 会被误读成「这个区间里没有真解」，而真相是压根没扫。
     if (!rangeOn) {
