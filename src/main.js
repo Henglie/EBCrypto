@@ -23,6 +23,7 @@ import { loadTargetConfig } from "./core/magic/signals.js";
  * 无框架、无构建，原生 ES module。状态极简：当前视图 view + 当前 op + 方向 dir。
  */
 import { CATEGORIES, OPS, opsByCat, getOp, defaultParams, register, familyGroup, FAMILY_NAMES, inferIoMode } from "./core/registry.js";
+import { PRESENTATION_CHANGE, categoryVisible, operationVisible, routeVisible } from './engine/presentationPreferences.js';
 import { ensureOp, ensureCat, ensureAll, preloadIdle } from "./core/lazyCore.js";
 import { isProtectedSmOp, ensureSmModuleReady } from "./core/smModuleGate.js";
 import { OP_FILE_MAP } from "./core/lazyTables.generated.js";
@@ -771,7 +772,7 @@ const sideNav = createSideNav({
   navEl: $nav,
   wsEl: $ws,
   state,
-  getCats: () => CATEGORIES,
+  getCats: () => CATEGORIES.filter(categoryVisible),
   opsByCat,
   familyGroup,
   getOp,
@@ -809,6 +810,19 @@ const sideNav = createSideNav({
 function navRail() { return sideNav.navRail(); }
 function renderNav(onlyCat = null) { return onlyCat ? sideNav.ensureCategorySub(onlyCat) : sideNav.sync(); }
 function syncOpNav(op) { sideNav.syncOp(op); }
+window.addEventListener(PRESENTATION_CHANGE, () => {
+  if (!_appBootReady) return;
+  renderNav();
+  sideNav.refreshFavorites();
+  document.getElementById('opSearchInput')?.dispatchEvent(new Event('input', { bubbles: true }));
+  if (state.view !== 'plugins') renderWorkspace();
+});
+window.addEventListener('storage', event => {
+  if (['ebcrypto-hide-ctf', 'ebcrypto-node-view-enabled', null].includes(event.key)) {
+    window.dispatchEvent(new Event(PRESENTATION_CHANGE));
+    if (_appBootReady && state.view === 'plugins') renderWorkspace();
+  }
+});
 
 let warnedFavoriteStorage = false;
 function showFavoriteMenu(event, options) {
@@ -1206,6 +1220,11 @@ function renderWorkspaceInner() {
   _nodeRouteHandle?.destroy(); _nodeRouteHandle = null;
   _localToolsRoot?.dispose?.(); _localToolsRoot = null;
   $ws.innerHTML = "";
+  if (!routeVisible(state.view, getOp(state.opId))) {
+    $ws.append(el('p', { role: 'status', 'data-feature-hidden': '' }, t('ui.ext.contentHidden'), ' ',
+      el('a', { href: '#/plugins' }, t('ui.plugin.btn'))));
+    return;
+  }
   if (state.view === "home") return renderHome();
   if (state.view === "all") return renderAllOpsView($ws);
   if (state.view === "recipe") return renderRecipe($ws);
@@ -1943,12 +1962,12 @@ function renderHome() {
   const resolvePinEntry = (token) => {
     if (token.startsWith("view:")) {
       const v = HOME_PIN_VIEWS[token.slice(5)];
-      if (!v) return null;
+      if (!v || !routeVisible(v.route)) return null;
       return { token, href: `#/${v.route}`, glyph: v.glyph, title: v.title(), hint: v.hint() };
     }
     if (token.startsWith("op:")) {
       const op = getOp(token.slice(3));
-      if (!op) return null;
+      if (!operationVisible(op)) return null;
       const catObj = CATEGORIES.find((c) => c.id === op.cat);
       return { token, href: "#/op/" + encodeURIComponent(op.id), glyph: catObj?.icon || "bolt", title: opName(op), hint: opDesc(op) || op.id };
     }
@@ -1975,7 +1994,7 @@ function renderHome() {
       ));
     }
     secondaryBar.replaceChildren();
-    const extras = Object.entries(HOME_PIN_VIEWS).filter(([k]) => !pinnedViews.has(k));
+    const extras = Object.entries(HOME_PIN_VIEWS).filter(([k]) => !pinnedViews.has(k) && routeVisible(k));
     if (extras.length) {
       secondaryBar.append(el("span", { class: "home-tools-label" }, tl("ui.home.pinsMoreViews", "更多工作台", "More Workbenches") + ":"));
       for (const [, v] of extras) {
@@ -2035,11 +2054,11 @@ function renderHome() {
       const pinSet = new Set(pins);
       const q = searchInp.value.trim();
       const viewCands = Object.keys(HOME_PIN_VIEWS)
-        .filter((k) => !pinSet.has(`view:${k}`))
+        .filter((k) => !pinSet.has(`view:${k}`) && routeVisible(k))
         .map((k) => ({ token: `view:${k}`, title: HOME_PIN_VIEWS[k].title(), sub: `#/${k}` }))
         .filter((v) => !q || v.title.toLowerCase().includes(q.toLowerCase()) || v.sub.toLowerCase().includes(q.toLowerCase()));
       const opCands = (q ? searchOps(q).slice(0, 12).map((s) => s.e) : OPS.filter((o) => CTF_HOT.has(o.id)).slice(0, 8))
-        .filter((o) => !pinSet.has(`op:${o.id}`))
+        .filter((o) => !pinSet.has(`op:${o.id}`) && operationVisible(o.op || o))
         .map((o) => ({ token: `op:${o.id}`, title: o.name || opName(o), sub: o.id }));
       for (const c of [...viewCands, ...opCands].slice(0, 14)) {
         candList.append(el("button", {
@@ -4043,7 +4062,7 @@ function openOpChainingModal({ value, sourceOp = null, triggerEl = null } = {}) 
     const seen = new Set();
     const items = [];
     for (const candidate of picks) {
-      if (!candidate || seen.has(candidate.id) || candidate.referenceOnly || candidate.requiresBridge || candidate.io === "none") continue;
+      if (!operationVisible(candidate) || seen.has(candidate.id) || candidate.referenceOnly || candidate.requiresBridge || candidate.io === "none") continue;
       if (sourceOp && candidate.id === sourceOp.id && !q) continue;
       seen.add(candidate.id);
       items.push(candidate);
@@ -7152,6 +7171,7 @@ function searchOps(q) {
   if (!terms.length && !compactQuery) {
     for (let i = 0; i < items.length; i++) {
       const e = items[i];
+      if (!operationVisible(e.op)) continue;
       const tags = e._tags || (e._tags = _getMainTagItems(e.op));
       if (!matchesTagQuery(tags, tagQuery.tags)) continue;
       if (e.desc === null) e.desc = opDesc(e.op);
@@ -7228,6 +7248,7 @@ function searchOps(q) {
 
   for (let i = 0; i < items.length; i++) {
     const e = items[i];
+    if (!operationVisible(e.op)) continue;
     if (hasTagFilter) {
       const tags = e._tags || (e._tags = _getMainTagItems(e.op));
       if (!matchesTagQuery(tags, tagQuery.tags)) continue;

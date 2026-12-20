@@ -19,6 +19,7 @@ import { IMAGE_PREVIEW_MAX_COUNT, resolveImageMime, imagePreviewPlan } from "../
 import { icon as iconSvg } from "./icons.js";
 import { attachInlineEditorToolbar } from "./editorToolbar.js";
 import { createIoEditorFrame } from './ioEditorFrame.js';
+import { operationVisible } from '../engine/presentationPreferences.js';
 import { ioArea } from "./ioArea.js"; // 天珩连字：输入/输出改 contenteditable div（textarea 吞 OpenType 特性）
 import { createSpecialWorkbench } from "./specialWorkbench.js";
 import { expandableInput, openExpandModal } from "./expandableInput.js";
@@ -1159,7 +1160,7 @@ function buildOpSearchPicker(onPick) {
   for (const cat of CATEGORIES) {
     if (cat.id === "home") continue;
     for (const op of opsByCat(cat.id)) {
-      if (op.requiresBridge || op.referenceOnly) continue;
+      if (op.requiresBridge || op.referenceOnly || !operationVisible(op)) continue;
       chainable.push(op);
     }
   }

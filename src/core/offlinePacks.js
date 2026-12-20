@@ -8,7 +8,7 @@
 //   wasm     public/wasm/** 下 .wasm|.js（许可/说明 .txt 仍留首屏预缓存，不进包）
 //   fonts    public/fonts/th/th-p<数字>.woff2 四平面（th-ctf-subset.woff2 是首屏基线，不进包）
 //   locales  src/i18n/locales/**（zh/en 在 src/i18n/*.js，属基线，不进包）
-//   edu-en   src/core/eduContent.en.js + src/core/edu-en/**
+//   edu-en   src/core/eduContent.en.js + src/core/edu-en/**（除首屏静态依赖 eduImages.en.js）
 //
 // bytes 与 entries 由构建脚本逐文件 statSync 统计；
 // 同目录 verify 脚本会重新扫盘断言逐字节一致（±0），防止手写数字漂移。
@@ -23,7 +23,7 @@
 export const PACKS = [
 {
   "id": "nodes",
-  "bytes": 436948,
+  "bytes": 437076,
   "entries": [
     {
       "name": "/src/nodeview/core.js",
@@ -127,7 +127,7 @@ export const PACKS = [
     },
     {
       "name": "/src/nodeview/ui/library.js",
-      "bytes": 11834
+      "bytes": 11962
     },
     {
       "name": "/src/nodeview/ui/nodeCard.js",
@@ -339,7 +339,7 @@ export const PACKS = [
 },
 {
   "id": "edu-en",
-  "bytes": 3931332,
+  "bytes": 3888008,
   "entries": [
     {
       "name": "/src/core/edu-en/edu-ana-crypto-new.en.js",
@@ -1020,10 +1020,6 @@ export const PACKS = [
     {
       "name": "/src/core/edu-en/edu-zuc256.en.js",
       "bytes": 13381
-    },
-    {
-      "name": "/src/core/edu-en/eduImages.en.js",
-      "bytes": 43324
     },
     {
       "name": "/src/core/eduContent.en.js",

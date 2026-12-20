@@ -24,6 +24,7 @@ import {
   setNodeViewEnabled,
   requestNetworkConsent,
   appState,
+  visibleCatalog, operationVisible, ctfFeaturesHidden, setCtfFeaturesHidden,
 } from "../lib/ctx.js";
 import { openLangCoverageDialog } from "../shell/dialogs.js";
 
@@ -37,7 +38,7 @@ export function renderAllOpsView(host) {
   const render = () => {
     const q = searchInp.value.trim();
     if (q) {
-      const hits = engine.searchOps(q, { limit: 0 });
+      const hits = engine.searchOps(q, { limit: 0 }).filter(h => operationVisible(h.op));
       countOut.textContent = L(`匹配 ${hits.length} 项算法`, `Matched ${hits.length} operations`);
       listHost.replaceChildren(
         el("div", { class: "min-card-list" },
@@ -58,20 +59,21 @@ export function renderAllOpsView(host) {
       return;
     }
 
-    const tree = engine.getCatalogTree();
+    const tree = visibleCatalog();
     const cross = engine.CROSS_LISTED_BY_CAT || {};
     let crossTotal = 0;
     for (const cat of tree) {
-      crossTotal += (cross[cat.id] || []).filter((id) => engine.getOp(id)).length;
+      crossTotal += (cross[cat.id] || []).filter((id) => operationVisible(engine.getOp(id))).length;
     }
-    const displayTotal = engine.OPS.length + crossTotal;
+    const visibleTotal = engine.OPS.filter(operationVisible).length;
+    const displayTotal = visibleTotal + crossTotal;
     countOut.textContent = L(
-      `全库共 ${displayTotal} 条索引项（${engine.OPS.length} 项独立算子 + ${crossTotal} 项跨类快捷入口），分布在 ${tree.length} 个分类`,
-      `Total ${displayTotal} entries (${engine.OPS.length} unique ops + ${crossTotal} cross-listed) across ${tree.length} categories`,
+      `当前显示 ${displayTotal} 条索引项（${visibleTotal} 项独立算子 + ${crossTotal} 项跨类快捷入口），分布在 ${tree.length} 个分类`,
+      `Showing ${displayTotal} entries (${visibleTotal} unique ops + ${crossTotal} cross-listed) across ${tree.length} categories`,
     );
 
     const sections = tree.map((cat) => {
-      const extraIds = (cross[cat.id] || []).filter((id) => engine.getOp(id));
+      const extraIds = (cross[cat.id] || []).filter((id) => operationVisible(engine.getOp(id)));
       const det = el("details", { open: true },
         el("summary", null, el("strong", null, `${cat.name} (${cat.count}${extraIds.length ? `+${extraIds.length}` : ""})`)),
       );
@@ -116,14 +118,15 @@ export async function renderPluginsView(host) {
   const statusOut = el("output");
 
   // 1. Node View Extension toggle
-  const nvChk = el("input", {
-    type: "checkbox",
-    checked: isNodeViewEnabled(),
-    onchange: () => {
-      setNodeViewEnabled(nvChk.checked);
-      statusOut.textContent = nvChk.checked ? L("已启用节点视图扩展", "Node View enabled") : L("已停用节点视图扩展", "Node View disabled");
-    },
+  const nvInput = el('input', { type: 'checkbox', role: 'switch', switch: true, 'data-role': 'node-view-enabled', checked: isNodeViewEnabled(),
+    onchange: () => setNodeViewEnabled(nvInput.checked),
   });
+  const nvControl = el('label', { class: 'min-row' }, nvInput, L('启用节点视图', 'Enable node view'));
+  const hideCtfInput = el('input', { type: 'checkbox', role: 'switch', switch: true, 'data-role': 'hide-ctf', checked: ctfFeaturesHidden(),
+    title: tKey('ui.ext.hideCtfHint', '屏蔽密码学的无关内容（如 文件算法、图片算法、音频算法、取证算法等等分类、图形编码查询），提供更纯粹的密码学研究面板', 'Hide unrelated file, image, audio, forensics and graphic-code features.'),
+    onchange: () => setCtfFeaturesHidden(hideCtfInput.checked),
+  });
+  const hideCtfControl = el('label', { class: 'min-row', title: hideCtfInput.title }, hideCtfInput, L('屏蔽CTF相关功能', 'Hide CTF-related features'));
 
   // 2. Discover official & bundled addons (addons/official.json + directory scan + builtinAddons)
   async function discoverAddonManifests() {
@@ -667,7 +670,10 @@ export async function renderPluginsView(host) {
     el("p", null, statusOut),
     el("fieldset", null,
       el("legend", null, L("节点视图扩展", "Node View Extension")),
-      el("label", null, nvChk, " ", L("启用可视化节点图视图（#/nodes 与配方链节点模式）", "Enable visual Node Graph (#/nodes & Recipe Node Mode)")),
+      nvControl,
+    ),
+    el('fieldset', null,
+      el('legend', null, L('面板内容', 'Workspace content')), hideCtfControl,
     ),
     el("fieldset", null,
       el("legend", null, L("随包官方扩展与插件配置", "Official Addons & Plugin Config")),

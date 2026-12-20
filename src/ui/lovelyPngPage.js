@@ -96,6 +96,10 @@ function el(tag, attrs = {}, ...children) {
   }
   if (control) { node.removeAttribute("style"); control.wrap.style.maxWidth = "100%"; }
   if (tag === "input" && node.type === "range") node.classList.add("m3-slider");
+  if (tag === "input" && !control && node.matches('.lpng-input')) node.classList.add("control-input");
+  if (tag === "textarea") node.classList.add("control-textarea");
+  if (tag === "input" && node.type === "color") node.classList.add("control-color");
+  if (tag === "button" && node.matches(".lpng-preset-card")) node.classList.add("btn", "btn-outlined");
   if (tag === "button" && node.matches(".lpng-pill, .lpng-bit-chip")) {
     node.classList.add("btn", "lpng-btn", "sm");
     node.setAttribute("aria-pressed", String(node.matches(".active, .on")));
@@ -535,7 +539,7 @@ export function renderLovelyPngPage(container, op = {}) {
       onclick: () => loadSample(p.id) }, lpL(p.titleZh, p.titleEn))));
   const menu = attachAnchoredMenu(sampleTrigger, sampleMenu);
   const upstream = el("button", {
-    type: "button", class: "about-repo-btn", title: "Tokeii0/LovelyPic", "data-lovely-full": "",
+    type: "button", class: "btn btn-tonal about-repo-btn", title: "Tokeii0/LovelyPic", "data-lovely-full": "",
     onclick: () => window.open(LOVELY_PIC_URL, "_blank", "noopener,noreferrer"),
   }, document.querySelector("#btnRepo svg")?.cloneNode(true) || msym("code"), "GitHub");
   const extras = el("div", { class: "lpng-extras" }, upstream, sampleTrigger);
@@ -2148,6 +2152,8 @@ export function renderLovelyPngPage(container, op = {}) {
       const isSelected = chunk.id === state.selectedChunkId;
       const item = el("div", {
         class: `lpng-chunk-item${isSelected ? " selected" : ""}${chunk.muted ? " muted" : ""}`,
+        role: "group", tabindex: "0",
+        "aria-label": lpL(`选择数据块 ${idx} ${chunk.type}`, `Select chunk ${idx} ${chunk.type}`),
         "aria-current": String(isSelected),
         draggable: "true",
         "data-lp-chunk-id": String(chunk.id),
@@ -2161,6 +2167,11 @@ export function renderLovelyPngPage(container, op = {}) {
         state.hexPage = 0;
         renderProportionBar();
         renderChunksPanel();
+      });
+      item.addEventListener("keydown", (e) => {
+        if (e.target !== item || !["Enter", " "].includes(e.key)) return;
+        e.preventDefault(); item.click();
+        panels.chunks.querySelector(`[data-lp-chunk-id="${chunk.id}"]`)?.focus({ preventScroll: true });
       });
 
       item.addEventListener("dragstart", (e) => {
@@ -3526,6 +3537,7 @@ export function renderLovelyPngPage(container, op = {}) {
         {
           type: "button",
           class: `lpng-apng-frame${i === curIdx ? " active" : ""}`,
+          "aria-pressed": String(i === curIdx),
           "data-lp-apng-frame": String(i),
         },
         makeThumbCanvas(f.image, 72, 72),
@@ -3771,6 +3783,8 @@ export function renderLovelyPngPage(container, op = {}) {
           "div",
           {
             class: `lpng-pal-cell${isSel ? " selected" : ""}${isSwap ? " swap-pick" : ""}`,
+            role: "group", tabindex: "0", "aria-current": String(isSel),
+            "aria-label": lpL(`选择调色板颜色 ${entry.index}`, `Select palette color ${entry.index}`),
             "data-lp-pal-idx": String(entry.index),
             title: `#${entry.index} ${rgbToHex(entry.r, entry.g, entry.b)} · α=${entry.alpha} · ${entry.pixelCount} px`,
           },
@@ -3801,6 +3815,11 @@ export function renderLovelyPngPage(container, op = {}) {
         cell.addEventListener("click", () => {
           state.selectedPaletteIndex = entry.index;
           renderColorLabPanel();
+        });
+        cell.addEventListener("keydown", (e) => {
+          if (e.target !== cell || !["Enter", " "].includes(e.key)) return;
+          e.preventDefault(); cell.click();
+          panels.colorLab.querySelector(`[data-lp-pal-idx="${entry.index}"]`)?.focus({ preventScroll: true });
         });
         grid.append(cell);
       }

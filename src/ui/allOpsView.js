@@ -5,6 +5,7 @@ import { eduContentReady, eduAliasesSync } from "../core/eduContent.defer.js";
 import { synonymsOf } from "./searchSynonyms.js";
 import { setDisclosure, enterSurface, animateFeedback } from './expressiveMotion.js';
 import { operationTagItems, splitTagQuery, matchesTagQuery, renderOperationTags } from './operationTags.js';
+import { categoryVisible, operationVisible } from '../engine/presentationPreferences.js';
 
 const HIDDEN_OP_IDS = new Set();
 // Cross-list practical attack operations held in `teaching` under domain categories
@@ -78,6 +79,7 @@ function familyLabelOf(op) {
 }
 
 function isVisibleOp(op) {
+  if (!operationVisible(op)) return false;
   if (!op || !op.id || op.cat === "home") return false;
   if (HIDDEN_OP_IDS.has(op.id) || op.__virtual || op.virtual) return false;
   return true;
@@ -110,6 +112,7 @@ function buildGroups() {
   const aliases = eduAliasesSync() || {};
   const groups = [];
   for (const cat of CATEGORIES) {
+    if (!categoryVisible(cat)) continue;
     if (cat.id === "home") continue;
     const catName = catNameOf(cat);
     const rows = [];

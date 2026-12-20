@@ -34,6 +34,10 @@ export function createMosaicPanel({ getImage, L = (zh, en) => en, numberInput, r
   const fontFile = field(L('导入字体', 'Import font'), node('input')); fontFile.type = 'file'; fontFile.accept = '.ttf,.otf,.woff,.woff2';
   const fg = field(L('字色', 'Text colour'), node('input')); fg.type = 'color'; fg.value = '#000000';
   const bg = field(L('底色', 'Background'), node('input')); bg.type = 'color'; bg.value = '#ffffff';
+  if (rich) {
+    for (const input of [custom, fonts, fontFile]) input.classList.add('control-input');
+    for (const input of [fg, bg]) input.classList.add('control-color');
+  }
   const results = node('div', '', root); results.dataset.mosaicResults = '';
   let image = null, imageData = null, rows = [], start = null, sequence = 0, fontTicket = 0, report = null, loadedFont = null;
   const stop = () => { sequence++; solveBtn.disabled = false; autoBtn.disabled = false; };

@@ -44,7 +44,11 @@ Current version **v0.2.0-beta** (latest stable release **v0.1.16**). The source 
 
 - Added: six AEGIS AEAD / AEGISMAC pairs and AEGIS-256-SIV; local pixelated-text candidate matching in LovelyPic.
 - Fixed: hold-to-view-original release behavior, LovelyPic DPI display, overlapping music-editor tools, and narrow-screen controls.
-- Improved: shared spring motion, mobile drawer and dialog gestures, search clearing, and stable selection positions; four separate preview circles for all 28 palettes with contrast-matched foregrounds.
+- Fixed: clipped narrow-column recipe cards and editor toolbar overlap; improved mobile viewport and on-screen keyboard handling.
+- Fixed: a blank page on offline reload when the default cache lacked a startup dependency.
+- Improved: inset recipe drop outlines, toggle switches and reversible CTF-content filtering in Extensions, and border-free OLC and antipodal coordinate diagrams.
+- Improved: redrawn 118-element vector periodic table, shared by the image gallery and bilingual educational cards.
+- Improved: standardized LovelyPic controls and shared spring interactions; 30 palettes with four-circle previews, companion colors for navigation, secondary actions and selections, and contrast-matched foregrounds.
 - Validated: both image-workbench interfaces, light/dark interaction states, and offline loading; community PNG / JPEG / GIF dimension-recovery proposals reviewed and awaiting revisions.
 
 Full history: [CHANGELOG.md](./CHANGELOG.md).
@@ -303,6 +307,8 @@ The list below follows the order of the "Authors & Contributors" section of the 
 ## License
 
 The project's own code is licensed under the **Apache License 2.0** — free to use, modify, and redistribute; see the full [`LICENSE`](./LICENSE) in the repository root. Third-party resources remain under their respective licences.
+
+See the [Third-party Notice](./public/THIRD-PARTY-NOTICE.md) for bundled component credits, licences and corresponding-source instructions. The native web launchers for all three desktop platforms use GPL-2.0-only; their corresponding-source delivery status is documented in section A4.
 
 Third-party components (e.g. the vendored abracadabra-cn, the various WASM libraries) each follow their original licences.
 

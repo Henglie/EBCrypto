@@ -168,6 +168,27 @@ export function attachModalLifecycle(root, opts = {}) {
   let released = false;
   let observer = null;
   const inerted = [];
+  // Mobile keyboards can shrink only the visual viewport (not CSS dvh).
+  // Expanded text editors must keep their Save/Cancel row above that keyboard.
+  const viewport = doc.defaultView.visualViewport;
+  const fitEditor = () => {
+    if (!viewport || !root.matches('.exp-overlay') || !dialog.matches('.exp-editor-dialog')) return;
+    const fit = doc.defaultView.matchMedia('(pointer: coarse)').matches && viewport.scale === 1;
+    for (const [name, value] of Object.entries({ top: viewport.offsetTop, left: viewport.offsetLeft,
+      width: viewport.width, height: viewport.height })) {
+      root.style[name] = fit ? `${value}px` : '';
+    }
+    root.style.bottom = fit ? 'auto' : '';
+    root.style.right = fit ? 'auto' : '';
+    dialog.style.maxHeight = fit ? '100%' : '';
+    dialog.style.height = fit && !dialog.classList.contains('exp-editor-compact') && viewport.width <= 860 ? '100%' : '';
+  };
+  const fitsEditor = !!viewport && root.matches('.exp-overlay') && dialog.matches('.exp-editor-dialog');
+  if (fitsEditor) {
+    fitEditor();
+    viewport.addEventListener('resize', fitEditor);
+    viewport.addEventListener('scroll', fitEditor);
+  }
 
   // ---- 背景惰性：弹层之外的 body 直系子节点统一置 inert ----
   if (o.inertBackground && doc.body) {
@@ -298,6 +319,10 @@ export function attachModalLifecycle(root, opts = {}) {
     const at = STACK.lastIndexOf(root);
     if (at > -1) STACK.splice(at, 1);
     ACTIVE.delete(root);
+    if (fitsEditor) {
+      viewport.removeEventListener('resize', fitEditor);
+      viewport.removeEventListener('scroll', fitEditor);
+    }
     if (o.closeOnBackdrop !== "none") root.removeEventListener(backdropEvent, onBackdrop);
     cfg.swipe?.dispose(); cfg.motionObserver?.disconnect();
     if (cfg.cancelSwipe) {

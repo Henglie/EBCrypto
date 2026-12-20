@@ -31,6 +31,7 @@ import {
   requestNetworkConsent,
   openModal,
   appState,
+  operationVisible, routeVisible,
 } from "../lib/ctx.js";
 import { renderCsvBatchSection } from "../components/specialEditors.js";
 
@@ -1158,7 +1159,7 @@ export function openHomePinsDialog(onChange) {
 
     const renderViews = () => {
       viewHost.replaceChildren(
-        ...Object.entries(HOME_PIN_VIEWS).map(([key, meta]) => {
+        ...Object.entries(HOME_PIN_VIEWS).filter(([key]) => routeVisible(key)).map(([key, meta]) => {
           const token = `view:${key}`;
           return el("label", { style: { display: "inline-flex", margin: "0.15rem 0.5rem 0.15rem 0" } },
             el("input", {
@@ -1174,7 +1175,7 @@ export function openHomePinsDialog(onChange) {
     };
 
     const renderOps = () => {
-      const hits = engine.searchOps(qInp.value.trim(), { limit: 40 });
+      const hits = engine.searchOps(qInp.value.trim(), { limit: 0 }).filter(h => operationVisible(h.op)).slice(0, 40);
       listHost.replaceChildren(
         ...hits.map((h) => {
           const token = `op:${h.id}`;

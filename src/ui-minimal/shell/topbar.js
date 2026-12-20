@@ -10,6 +10,7 @@ import {
   getFavorites,
   appState,
   navigate,
+  operationVisible,
 } from "../lib/ctx.js";
 import { openEnvDialog } from "./dialogs.js";
 
@@ -131,9 +132,9 @@ export function initTopbar() {
 
     if (!q) {
       // Show Favorites & CTF Hot (NEVER recentOps!)
-      const favIds = [...favs].filter((id) => engine.getOp(id));
+      const favIds = [...favs].filter((id) => operationVisible(engine.getOp(id)));
       const hotArr = engine.smart.CTF_HOT ? [...engine.smart.CTF_HOT] : [];
-      const hotIds = hotArr.filter((id) => engine.getOp(id) && !favs.has(id)).slice(0, 15);
+      const hotIds = hotArr.filter((id) => operationVisible(engine.getOp(id)) && !favs.has(id)).slice(0, 15);
       _searchResults = [
         ...favIds.map((id) => ({ id, group: "fav" })),
         ...hotIds.map((id) => ({ id, group: "hot" })),
@@ -153,7 +154,7 @@ export function initTopbar() {
         });
       }
     } else {
-      const all = engine.searchOps(q, { limit: 0 });
+      const all = engine.searchOps(q, { limit: 0 }).filter(h => operationVisible(h.op));
       _searchResults = all;
       const slice = all.slice(0, _shownCount);
       if (!slice.length) {

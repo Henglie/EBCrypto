@@ -18,6 +18,7 @@ import {
   getFavorites,
   toggleFavorite,
   appState,
+  visibleCatalog, operationVisible, routeVisible,
 } from "../lib/ctx.js";
 
 const _openCats = new Set(["fav"]);
@@ -154,7 +155,7 @@ function skeletonSignature(tree, collapsed) {
 }
 
 function validFavoriteIds() {
-  return getFavorites().filter((id) => engine.getOp(id));
+  return getFavorites().filter((id) => operationVisible(engine.getOp(id)));
 }
 
 function populateFavoritesList(favRec, favIds, showRecipeAdd) {
@@ -378,6 +379,7 @@ function buildSkeleton(nav, tree, collapsed, favIds, showRecipeAdd) {
   ];
   const pinnedWrap = el("div", { class: "min-nav-pinned" });
   for (const p of pinned) {
+    if (!routeVisible(p.view)) continue;
     const link = el("a", {
       class: "min-nav-link",
       href: p.href,
@@ -520,7 +522,7 @@ export function renderSideNav(opts = {}) {
   const activeOp = curView === "op" && curOpId ? engine.getOp(curOpId) : null;
   if (activeOp) _openCats.add(activeOp.cat);
 
-  const tree = engine.getCatalogTree();
+  const tree = visibleCatalog();
   const sig = skeletonSignature(tree, collapsed);
   const favIds = validFavoriteIds();
   const favKey = favIds.join(",");

@@ -166,7 +166,7 @@ input[type="range"].m3-slider:disabled { cursor: not-allowed; opacity: .4; }
   flex-wrap: nowrap; gap: 2px; padding: 3px; border: 0; border-radius: var(--r-md);
   width: fit-content; max-width: 100%; min-width: 0; flex-shrink: 0;
   overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
-  background: var(--surface-2);
+  background: var(--secondary-container);
   box-shadow: none;
   white-space: nowrap;
 }
@@ -175,20 +175,19 @@ input[type="range"].m3-slider:disabled { cursor: not-allowed; opacity: .4; }
   position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center;
   gap: 6px; flex: 0 0 auto; height: var(--segment-height); min-height: var(--segment-height);
   padding: 0 14px; border: 0; border-radius: var(--r-sm); background: transparent;
-  color: var(--on-surface-var); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap;
+  color: var(--on-secondary-container); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap;
   cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent;
-  transition: color calc(190ms * var(--motion-scale, 1)) var(--tg-ease, cubic-bezier(.22, 1, .36, 1)),
-    background-color calc(120ms * var(--motion-scale, 1)) var(--tg-ease, cubic-bezier(.22, 1, .36, 1)),
+  transition: background-color calc(120ms * var(--motion-scale, 1)) var(--tg-ease, cubic-bezier(.22, 1, .36, 1)),
     opacity 90ms var(--tg-ease, cubic-bezier(.22, 1, .36, 1));
 }
 .m3-segmented > button:hover:not(:disabled) {
   background: color-mix(in srgb, var(--on-surface) 7%, transparent);
-  color: var(--on-surface);
+  color: var(--on-secondary-container);
 }
 /* Instant pointerdown tactile state layer: zero ripple, zero hit-target shift. */
 .m3-segmented > button[data-seg-pressed="true"]:not(:disabled):not(.on):not(.active):not(.is-active):not([aria-selected="true"]) {
   background: color-mix(in srgb, var(--on-surface) 12%, transparent);
-  color: var(--on-surface);
+  color: var(--on-secondary-container);
   transition-duration: 30ms;
 }
 .m3-segmented > button[data-seg-pressed="true"]:not(:disabled):is(.on, .active, .is-active, [aria-selected="true"]) {
@@ -245,6 +244,29 @@ input[type="range"].m3-slider:disabled { cursor: not-allowed; opacity: .4; }
 }
 
 /* ---- Telegram flat selects & inputs (8px radius, 1px hairline border) ---- */
+.control-input, .control-textarea {
+  box-sizing: border-box; min-width: 0; max-width: 100%; min-height: 38px;
+  padding: 8px 10px; border: 1px solid var(--outline-var); border-radius: var(--r-md);
+  background: var(--field-bg); color: var(--on-surface);
+  font: var(--fs-sm)/1.45 var(--font);
+  transition: border-color var(--motion-state, 150ms) var(--ease), box-shadow var(--motion-state, 150ms) var(--ease);
+}
+.control-input { height: 38px; }
+.control-textarea { width: 100%; min-height: 88px; resize: vertical; }
+.control-input.mono, .control-textarea.mono { font-family: var(--mono); }
+:is(.control-input, .control-textarea):hover:not(:disabled) { border-color: color-mix(in srgb, var(--primary) 55%, var(--outline-var)); }
+:is(.control-input, .control-textarea):focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--focus-ring); }
+.control-input[type="file"] { height: auto; padding: 4px; }
+.control-input::file-selector-button {
+  min-height: 30px; padding: 4px 10px; margin-inline-end: 8px;
+  border: 0; border-radius: var(--r-sm); font: inherit; cursor: pointer;
+  background: var(--tertiary-container); color: var(--on-tertiary-container);
+}
+.control-color { appearance: none; width: 44px; height: 38px; padding: 3px; border: 1px solid var(--outline-var); border-radius: var(--r-md); background: var(--field-bg); cursor: pointer; }
+.control-color::-webkit-color-swatch-wrapper { padding: 0; }
+.control-color::-webkit-color-swatch { border: 0; border-radius: var(--r-sm); }
+.control-color::-moz-color-swatch { border: 0; border-radius: var(--r-sm); }
+@media (pointer: coarse) { .control-input, .control-textarea, .control-color { min-height: 44px; } }
 :root,
 html[data-theme="dark"] {
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.2 6.2L8 10l3.8-3.8' fill='none' stroke='%239aa4b2' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");

@@ -13,6 +13,8 @@ html, body {
   font-family: var(--font);
   font-size: var(--fs-md);
   -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body { display: flex; flex-direction: column; overflow: hidden; }
@@ -1920,18 +1922,18 @@ a.about-ref-name:hover { text-decoration: underline; }
   height: 38px;
   padding: 0 var(--sp-4);
 }
-.btn-filled:hover:not(:disabled) { background: var(--primary); filter: brightness(1.08); color: var(--on-primary); }
-.btn-filled:active:not(:disabled) { filter: brightness(.96); }
+.btn-filled:hover:not(:disabled) { background: var(--primary-hover, var(--primary)); filter: none; color: var(--on-primary); }
+.btn-filled:active:not(:disabled) { background: var(--primary-pressed, var(--primary)); filter: none; color: var(--on-primary); }
 
 /* 变体：tonal 淡色容器（次操作，M3 filled-tonal） */
 .btn-tonal {
-  background: var(--primary-container);
-  color: var(--on-primary-container);
+  background: var(--tertiary-container);
+  color: var(--on-tertiary-container);
   height: 36px;
   padding: 0 var(--sp-4);
 }
-.btn-tonal:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 28%, var(--surface-1)); color: var(--on-primary-container); }
-.btn-tonal:active:not(:disabled) { background: color-mix(in srgb, var(--primary) 34%, var(--surface-1)); }
+.btn-tonal:hover:not(:disabled) { background: var(--tertiary-container); color: var(--on-tertiary-container); box-shadow: inset 0 0 0 1px var(--tertiary); }
+.btn-tonal:active:not(:disabled) { background: var(--tertiary-container); color: var(--on-tertiary-container); box-shadow: inset 0 0 0 2px var(--tertiary); }
 
 /* 变体：outlined → 无边 tonal 替代操作（去外框噪点） */
 .btn-outlined {
@@ -2288,6 +2290,13 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 
 /* ============ 触屏热区（粗指针设备）≥44px ============ */
 @media (pointer: coarse) {
+  /* Dynamic browser chrome must not hide the bottom of the app's own scroller. */
+  body { height: 100vh; height: 100dvh; }
+  .workspace { padding-bottom: max(var(--sp-4), env(safe-area-inset-bottom, 0px)); }
+  /* A sub-16px editable triggers focus zoom on iOS, changing the layout viewport. */
+  html body :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]), textarea, [contenteditable="true"]) {
+    font-size: max(16px, var(--fs-sm));
+  }
   /* IO 面板头 32px 固定高放不下 44px 按钮：改为自适应行高 */
   .io-pane-head { height: auto; min-height: 44px; }
   /* IO 工具栏小按钮 30→44（44 亦合 M3 触控目标下限） */

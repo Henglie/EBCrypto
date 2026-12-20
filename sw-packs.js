@@ -1,9 +1,9 @@
-self.__EBCTF_PACK_REV = "nodes:6997e30a,wasm:b64beb26,fonts:6adb1f38,locales:89eb73c2,edu-en:1da7db8a,ocr:33614b92";
+self.__EBCTF_PACK_REV = "nodes:fe7d4fc7,wasm:b64beb26,fonts:6adb1f38,locales:89eb73c2,edu-en:6248bdbe,ocr:33614b92";
 self.__EBCTF_PACKS = [
   {
     "id": "nodes",
-    "rev": "6997e30a",
-    "bytes": 436948,
+    "rev": "fe7d4fc7",
+    "bytes": 437076,
     "entries": [
       "/src/nodeview/core.js",
       "/src/nodeview/core/convert.js",
@@ -103,8 +103,8 @@ self.__EBCTF_PACKS = [
   },
   {
     "id": "edu-en",
-    "rev": "1da7db8a",
-    "bytes": 3931332,
+    "rev": "6248bdbe",
+    "bytes": 3888008,
     "entries": [
       "/src/core/edu-en/edu-ana-crypto-new.en.js",
       "/src/core/edu-en/edu-ana-freq.en.js",
@@ -276,7 +276,6 @@ self.__EBCTF_PACKS = [
       "/src/core/edu-en/edu-zk-ext.en.js",
       "/src/core/edu-en/edu-zuc-aead.en.js",
       "/src/core/edu-en/edu-zuc256.en.js",
-      "/src/core/edu-en/eduImages.en.js",
       "/src/core/eduContent.en.js"
     ]
   },

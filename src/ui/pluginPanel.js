@@ -37,6 +37,7 @@ import { writeClipboardText } from "./clipboard.js";
 import { icon } from "./icons.js";
 import { createNumberStepper } from "./sharedControls.js";
 import { nodeViewExtensionControl } from "./nodeViewEntry.js";
+import { ctfFeaturesHidden, setCtfFeaturesHidden } from '../engine/presentationPreferences.js';
 // 天珩字库：复用 fontLoader.js 的平面加载/状态订阅，不复制逻辑。
 import {
   allFontStatus, loadFontPlane, onFontStatusChange, humanSize,
@@ -218,7 +219,16 @@ export function renderPluginsPage(host) {
   // current action. A multi-source import coalesces its notifications locally.
   const pluginSection = sectionPlugins();
   _pluginSection = pluginSection;
-  pluginsHost.append(nodeViewExtensionControl(), pluginSection);
+  const visibility = el('section', { class: 'plugin-sect', 'data-role': 'ctf-visibility' });
+  const visibilityInput = el('input', { type: 'checkbox', role: 'switch', 'data-role': 'hide-ctf',
+    'aria-label': T('ui.ext.hideCtf'), title: T('ui.ext.hideCtfHint') });
+  visibilityInput.checked = ctfFeaturesHidden();
+  visibilityInput.addEventListener('change', () => setCtfFeaturesHidden(visibilityInput.checked));
+  const visibilityControl = el('label', { class: 'plugin-toggle-row', title: T('ui.ext.hideCtfHint') },
+    el('span', { class: 'switch' }, visibilityInput, el('span', { class: 'track', 'aria-hidden': 'true' }), el('span', { class: 'knob', 'aria-hidden': 'true' })),
+    el('span', {}, T('ui.ext.hideCtf')));
+  visibility.append(el('h3', {}, T('ui.ext.workspaceContent')), visibilityControl);
+  pluginsHost.append(nodeViewExtensionControl(), visibility, pluginSection);
   pluginSection.syncBusy();
 
   offlineHost.replaceChildren(sectionOfflinePacks());

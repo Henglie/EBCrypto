@@ -4,6 +4,7 @@ import {
   tNv, categoriesWithOps, opNameOf, opDescOf, searchOps, acceptsWire, portTypeLabel, PORT_TYPE,
 } from "../core.js";
 import { setDisclosure, enterSurface } from '../../ui/expressiveMotion.js';
+import { operationVisible } from '../../engine/presentationPreferences.js';
 
 const FILTERABLE = new Set([PORT_TYPE.TEXT, PORT_TYPE.BYTES]);
 
@@ -71,7 +72,7 @@ export function createLibrary({ onAdd, portFilter = null, query = "", compact = 
   /* ---------------- 渲染 ---------------- */
 
   function visibleOps() {
-    return categoriesWithOps().flatMap((c) => c.ops).filter((op) => !state.filter || acceptsWire(op, state.filter));
+    return categoriesWithOps().flatMap((c) => c.ops).filter((op) => operationVisible(op) && (!state.filter || acceptsWire(op, state.filter)));
   }
 
   function itemButton(op) {
@@ -146,7 +147,7 @@ export function createLibrary({ onAdd, portFilter = null, query = "", compact = 
     } else {
       shown = all;
       for (const cat of categoriesWithOps()) {
-        const ops = cat.ops.filter((op) => !state.filter || acceptsWire(op, state.filter));
+        const ops = cat.ops.filter((op) => operationVisible(op) && (!state.filter || acceptsWire(op, state.filter)));
         if (!ops.length) continue;
         const sec = document.createElement("section");
         sec.className = "nv-lib-cat";

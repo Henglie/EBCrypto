@@ -17,6 +17,18 @@
  * Contract: opId -> [{ src: 'public/codeimages/...', cap: 'English caption' }, ...]
  */
 export default {
+  "element": [
+    {
+      "src": "public/codeimages/periodic-table.svg",
+      "cap": "All 118 elements: atomic numbers, symbols and English names, groups 1–18 and periods 1–7, with separate lanthanoid and actinoid rows. Independently drawn from the IUPAC element list; colors mark layout regions. Atomic weights are not shown."
+    }
+  ],
+  "dcode-extras-2026-10/d4-atomic-number": [
+    {
+      "src": "public/codeimages/periodic-table.svg",
+      "cap": "Atomic numbers 1–118 and their element symbols. Independently drawn vector reference based on the IUPAC element list; zoom for details."
+    }
+  ],
   "dcode-extras-2026-10/sym-klingon": [
     {
       "src": "public/codeimages/source-symbols/extended/klingon-language-complete-table-0.png",
@@ -579,14 +591,14 @@ export default {
   ],
   "dcode-extras-2026-10/e1-antipodal": [
     {
-      "src": "public/codeimages/source-dcode-edu/coordonnees-antipodales-antipodal-globe.png",
-      "cap": "Global antipodal projection map: continents in yellow overlaid with their antipodes in blue. dCode.fr · CC-BY (version unspecified); original image retained unchanged."
+      "src": "public/codeimages/antipodal-coordinates.svg",
+      "cap": "Antipodal coordinate relationship: opposite ends of a diameter, reversed latitude and longitude shifted by 180 degrees and normalized. Geometric schematic only; no coastlines, countries or territory boundaries."
     }
   ],
   "geoPlusCode": [
     {
-      "src": "public/codeimages/source-dcode-edu/code-open-location-open-location-world-grid.png",
-      "cap": "Open Location Code (Plus Code) 18×9 global 20°×20° latitude-longitude base-20 grid. dCode.fr · CC-BY (version unspecified); original image retained unchanged."
+      "src": "public/codeimages/olc-base-grid.svg",
+      "cap": "Complete Plus Code / OLC 18×9 base grid, 20°×20° per cell. Latitude character first, longitude second. Character-mapping reference based on the Open Location Code definition, without country or territory boundaries."
     },
     {
       "src": "public/codeimages/source-dcode-edu/code-open-location-open-location-grid.png",

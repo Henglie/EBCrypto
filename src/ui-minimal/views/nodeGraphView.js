@@ -12,11 +12,17 @@ import {
   downloadText,
   downloadBytes,
   appState,
+  operationVisible, isNodeViewEnabled,
 } from "../lib/ctx.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 export async function renderNodeGraphView(host, { initialFlowState = null, embedded = false } = {}) {
+  if (!isNodeViewEnabled()) {
+    host.replaceChildren(el('p', { role: 'status' }, L('节点视图已在扩展中停用。', 'Node view is disabled in Extensions.'), ' ',
+      el('a', { href: '#/plugins' }, L('扩展', 'Extensions'))));
+    return;
+  }
   host.replaceChildren(el("p", null, L("正在初始化无头节点图引擎...", "Initializing headless node graph engine...")));
 
   const [core, flowBridge, storeMod] = await Promise.all([
@@ -81,7 +87,7 @@ export async function renderNodeGraphView(host, { initialFlowState = null, embed
       el("option", { value: "@input" }, L("[@input] 输入节点", "[@input] Input Node")),
       el("option", { value: "@output" }, L("[@output] 输出节点", "[@output] Output Node")),
     ];
-    const hits = engine.searchOps(q, { limit: 60 }).filter((h) => !h.referenceOnly);
+    const hits = engine.searchOps(q, { limit: 0 }).filter((h) => !h.referenceOnly && operationVisible(h.op)).slice(0, 60);
     opSel.replaceChildren(...specialOpts, ...hits.map((h) => el("option", { value: h.id }, `${h.displayLabel || h.name} (${h.id})`)));
   };
   refreshOpOptions("");

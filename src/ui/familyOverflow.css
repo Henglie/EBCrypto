@@ -5,9 +5,9 @@
 }
 .family-overflow > button { flex: 0 0 auto; font-weight: 500; color: var(--on-surface); }
 .family-overflow > button.on, .family-overflow > button[aria-selected="true"] {
-  font-weight: 500; color: var(--on-primary-container);
+  font-weight: 500; color: var(--on-tertiary-container);
 }
-.family-overflow > .m3-segment-thumb { background: var(--primary-container); }
+.family-overflow > .m3-segment-thumb { background: var(--tertiary-container); }
 .family-overflow > button[hidden] { display: none !important; }
 .family-overflow > .family-more { flex: 0 1 auto; min-width: 44px; overflow: hidden; }
 .family-more-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -25,7 +25,7 @@
   text-align: start; font: inherit; cursor: pointer;
 }
 .family-overflow-choice:hover { background: color-mix(in srgb, var(--on-surface, CanvasText) 8%, transparent); }
-.family-overflow-choice[aria-checked="true"] { background: var(--primary-container, Highlight); color: var(--on-primary-container, HighlightText); font-weight: 600; }
+.family-overflow-choice[aria-checked="true"] { background: var(--tertiary-container, Highlight); color: var(--on-tertiary-container, HighlightText); font-weight: 600; }
 .family-overflow-choice:focus-visible { outline: 2px solid var(--primary, Highlight); outline-offset: -2px; }
 .family-overflow-choice:disabled { opacity: .38; cursor: default; }
 .family-choice-check { width: 18px; flex: none; visibility: hidden; }

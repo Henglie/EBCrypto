@@ -3,9 +3,13 @@
  * favorites, layout preferences, native <dialog> modals & Fail-Closed network consent.
  *
  * STRICT REDLINE: ZERO usage history persistence (agent.md §7.1).
- * Imports EXCLUSIVELY from ../../engine/index.js.
+ * Imports exclusively from the headless engine layer.
  */
 import { createToolboxEngine } from "../../engine/index.js";
+import { nodeViewEnabled, setNodeViewEnabled as setNodes, categoryVisible, operationVisible, routeVisible,
+  ctfFeaturesHidden, setCtfFeaturesHidden, PRESENTATION_CHANGE } from '../../engine/presentationPreferences.js';
+export { categoryVisible, operationVisible, routeVisible, ctfFeaturesHidden, setCtfFeaturesHidden, PRESENTATION_CHANGE };
+export const visibleCatalog = () => engine.getCatalogTree().filter(categoryVisible);
 
 export const engine = createToolboxEngine();
 
@@ -191,11 +195,11 @@ export function setOpLayoutMode(mode) {
 
 /* ============ Node View Enabled Flag (shared key) ============ */
 export function isNodeViewEnabled() {
-  try { return localStorage.getItem(STORAGE_KEYS.nodeViewEnabled) !== "0"; } catch { return true; }
+  return nodeViewEnabled();
 }
 
 export function setNodeViewEnabled(enabled) {
-  try { localStorage.setItem(STORAGE_KEYS.nodeViewEnabled, enabled ? "1" : "0"); } catch { /* ignore */ }
+  setNodes(enabled);
 }
 
 /* ============ Reduced Motion Preference (shared key with Normal Edition) ============ */
@@ -302,11 +306,11 @@ export function resolveHomePin(token) {
   if (norm.startsWith("view:")) {
     const key = norm.slice(5);
     const meta = HOME_PIN_VIEWS[key];
-    return meta ? { token: norm, kind: "view", id: key, label: L(meta.zh, meta.en), route: meta.route } : null;
+    return meta && routeVisible(key) ? { token: norm, kind: "view", id: key, label: L(meta.zh, meta.en), route: meta.route } : null;
   }
   const opId = norm.slice(3);
   const op = engine.getOp(opId);
-  if (!op) return null;
+  if (!operationVisible(op)) return null;
   return { token: norm, kind: "op", id: op.id, label: engine.opName(op), route: `#/op/${encodeURIComponent(op.id)}` };
 }
 
