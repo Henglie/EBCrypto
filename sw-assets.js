@@ -1,4 +1,4 @@
-self.__EBCTF_ASSET_REV = "f108ce3856d4c712";
+self.__EBCTF_ASSET_REV = "1cbd3561b863b85f";
 self.__EBCTF_ASSETS = [
   "./",
   "./index.html",
@@ -609,6 +609,7 @@ self.__EBCTF_ASSETS = [
   "./src/core/geffe.js",
   "./src/core/gematria.js",
   "./src/core/geo.js",
+  "./src/core/gifSizeRecover.js",
   "./src/core/gifTiming.js",
   "./src/core/gifshuffle.js",
   "./src/core/gmEvalProject.js",
@@ -1158,6 +1159,7 @@ self.__EBCTF_ASSETS = [
   "./src/core/zipExtract.js",
   "./src/core/zipOperationContract.js",
   "./src/core/zipRepair.js",
+  "./src/core/zipStore.js",
   "./src/core/zkProofEducation.js",
   "./src/core/zkProofs.js",
   "./src/core/zkProtocols.js",

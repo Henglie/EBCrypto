@@ -339,7 +339,7 @@ export const PACKS = [
 },
 {
   "id": "edu-en",
-  "bytes": 3931332,
+  "bytes": 3934965,
   "entries": [
     {
       "name": "/src/core/edu-en/edu-ana-crypto-new.en.js",
@@ -535,7 +535,7 @@ export const PACKS = [
     },
     {
       "name": "/src/core/edu-en/edu-en-gap-misc.en.js",
-      "bytes": 113956
+      "bytes": 117589
     },
     {
       "name": "/src/core/edu-en/edu-en-gap-text.en.js",

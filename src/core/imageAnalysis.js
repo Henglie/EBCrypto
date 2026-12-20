@@ -43,6 +43,7 @@ import { getOp } from "./registry.js";
 // 宽高修复直出下载要用到这三个 op。显式副作用导入，保证不依赖 main.js 的导入顺序
 // （否则单独引用本模块（测试/Worker）时 getOp 会拿不到，静默退化成一个下载卡片都没有）。
 import "./imagefix.js";        // pngSizeRecover / bmpSizeRecover
+import "./gifSizeRecover.js";  // gifSizeRecover 独立加载时注册 GIF 宽高检测 op
 import { jpegParse, countMcus, mcuRowsToHeight } from "./jpgSizeRecover.js"; // jpgSizeRecover + 判别用
 // JPEG / GIF 走浏览器 canvas 解码（PNG/BMP 无需，走上面自包含解码）。
 // openPixelFrameStream → 逐帧产出 decoded，处理完即可 releaseDecoded 释放像素。

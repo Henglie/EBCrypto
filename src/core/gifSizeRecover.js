@@ -320,6 +320,7 @@ function gifSizeRecoverRun(text, p) {
     if (declared > PROBE_MAX_PIXELS) {
       frameReports.push(`  [帧 ${idx + 1}] 声明 ${f.width}×${f.height} = ${declared} 像素，超过探测上限 ${PROBE_MAX_PIXELS}，跳过。`);
       nSkipped++;
+      if (idx === 0) firstFrameTried = true;
       continue;
     }
     let decoded = null;
@@ -347,7 +348,11 @@ function gifSizeRecoverRun(text, p) {
       budgetLeft -= decoded;
       if (budgetLeft < 0) {
         frameReports.push(`  [帧 ${idx + 1}] 累计解码输出超出总预算 ${PROBE_MAX_PIXELS}，后续帧不再校验。`);
-        nSkipped++;
+        const remaining = g.frames.length - idx - 1;
+        nSkipped += 1 + remaining;
+        if (remaining > 0) {
+          frameReports.push(`  [后续 ${remaining} 帧] 因累计解码预算耗尽，全部未验证。`);
+        }
         break;
       }
     }
