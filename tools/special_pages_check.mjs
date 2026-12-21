@@ -132,13 +132,12 @@ try {
       check(await page.locator(selector).evaluate(n => {
         const area = n.querySelector('.io-area'), head = n.querySelector('.io-pane-head');
         const box = area.getBoundingClientRect(), toolbar = head.getBoundingClientRect();
-        const padding = parseFloat(getComputedStyle(area).paddingTop);
         const tools = head.querySelector(':scope > .io-pane-tools'), r = tools.getBoundingClientRect();
         const buttons = [...tools.querySelectorAll('button')];
         return !n.querySelector('.et-toolbar, .io-tools-more') && buttons.every(n => n.getBoundingClientRect().width >= 32)
-          && r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom
-          && toolbar.bottom <= box.top + padding && head.closest('.io-editor-frame') === area.parentElement;
-      }), `${label}: ${selector} tools remain inside the editor without overlapping text`);
+          && r.left >= box.left && r.right <= box.right && r.top >= toolbar.top && r.bottom <= toolbar.bottom
+          && toolbar.bottom <= box.top && head.closest('.io-editor-frame') === area.parentElement;
+      }), `${label}: ${selector} tools occupy a separate row above the scrolling editor`);
       const buttons = page.locator(selector + ' .io-pane-tools button');
       check(await buttons.count() === (selector.includes('input') ? 11 : 6), `${label}: ${selector} retains every action without duplicate/hidden launchers`);
       for (const button of await buttons.all()) {

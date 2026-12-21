@@ -96,7 +96,8 @@
 }
 .recipe-preset-picker {
   flex: 1 1 180px;
-  min-width: 160px;
+  min-width: 0;
+  max-width: 100%;
   font-size: var(--fs-sm);
   color: var(--on-surface);
   background-color: var(--field-bg);
@@ -118,7 +119,8 @@
 .recipe-op-search {
   position: relative;
   flex: 2 1 260px;
-  min-width: 200px;
+  min-width: 0;
+  max-width: 100%;
 }
 .recipe-op-search-input {
   width: 100%;
@@ -273,11 +275,13 @@
   flex-direction: column;
   gap: 0;
   align-items: stretch;
+  min-width: 0;
+  padding: 4px; /* Keep the external focus/selection outline inside the scroller. */
 }
 /* A4②：左侧 op 拖入画布时的落区高亮（用 theme 令牌，不硬编色） */
 .recipe-chain.recipe-drop-active {
   outline: 2px dashed var(--primary);
-  outline-offset: 4px;
+  outline-offset: -2px;
   border-radius: var(--r-lg);
   background: color-mix(in srgb, var(--primary) 6%, transparent);
 }
@@ -300,6 +304,7 @@
 
 /* 节点卡：无外边框 tonal 卡片，减少线框堆叠 */
 .recipe-view .recipe-node {
+  min-width: 0;
   --result-edge: var(--primary);
   --result-tint: 22%;
   --result-mid-tint: 9%;
@@ -334,6 +339,8 @@
 }
 .recipe-node-head {
   display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
   align-items: center;
   gap: var(--sp-2);
 }
@@ -351,7 +358,7 @@
   border-radius: 50%;
 }
 .recipe-node-name {
-  flex: 1 1 auto;
+  flex: 1 1 120px;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -375,7 +382,16 @@
   background: var(--surface-2);
   border-radius: var(--r-sm);
 }
-.recipe-node-ctrl { display: inline-flex; gap: 2px; }  /* 控制按钮组微间距 2px，--sp-* 最小 4px，保留 */
+.recipe-node-ctrl {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  max-width: 100%;
+  min-width: 0;
+  gap: 2px;
+  margin-inline-start: auto;
+}
+.recipe-node-ctrl > .recipe-mini-btn { flex: none; }
 .recipe-mini-btn {
   display: inline-flex;
   align-items: center;
@@ -413,6 +429,7 @@
 }
 .recipe-param > label:not(.switch) {
   white-space: normal;
+  overflow-wrap: anywhere;
   overflow: visible;
   text-overflow: clip;
   line-height: 1.35;
@@ -425,10 +442,20 @@
 }
 .recipe-param.has-param-editor.has-param-head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   gap: 4px 8px;
 }
+.recipe-param.has-param-head > label:not(.switch) { grid-column: 1; grid-row: 1; }
+.recipe-param.has-param-head > .param-head-tools {
+  grid-column: 1;
+  grid-row: 2;
+  justify-self: start;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.recipe-param .param-head-tools .param-editor-actions { flex-wrap: wrap; max-width: 100%; }
+.recipe-param .param-byte-badge { max-width: 100%; overflow-wrap: anywhere; }
 .recipe-param:has(> .switch) {
   flex-direction: row;
   flex-wrap: nowrap;

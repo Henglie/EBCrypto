@@ -20,6 +20,7 @@ import {
   isNodeViewEnabled,
   appState,
   navigate,
+  operationVisible,
 } from "../lib/ctx.js";
 import { renderNodeGraphView } from "./nodeGraphView.js";
 
@@ -156,7 +157,7 @@ export async function renderRecipeView(host, query) {
     const opSearch = el("input", { type: "search", placeholder: L("搜索要添加的算法（或在左侧菜单点 +）...", "Search op to add...") });
     const opSel = el("select");
     const fillOpSel = (q = "") => {
-      const hits = engine.searchOps(q, { limit: 80 }).filter((h) => !h.referenceOnly);
+      const hits = engine.searchOps(q, { limit: 0 }).filter((h) => !h.referenceOnly && operationVisible(h.op)).slice(0, 80);
       opSel.replaceChildren(...hits.map((h) => el("option", { value: h.id }, `${h.displayLabel || h.name} (${h.id})`)));
     };
     fillOpSel("");

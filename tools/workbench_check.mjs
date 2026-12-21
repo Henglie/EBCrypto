@@ -227,7 +227,7 @@ try {
         wb: rect(wb), config: rect(config), data: rect(data),
         frames: frames?.length || 0, inputFramed: !!ws.querySelector(".io-editor-frame #ioIn") || !ws.querySelector("#ioIn"),
         outputFramed: !!ws.querySelector(".io-editor-frame #ioOut"),
-        toolsFramed: heads.length === 2 && heads.every(node => node.closest(".io-editor-frame") && getComputedStyle(node).position === "absolute"),
+        toolsFramed: heads.length === 2 && heads.every(node => node.closest(".io-editor-frame") && getComputedStyle(node).position === "static"),
         fieldsFramed: [...(io?.querySelectorAll(".io-field-area") || [])].every(node => node.closest(".io-editor-frame")),
         reportOutsideActions: !!report && !actions?.contains(report),
         reportAfterOutput: !!report && !!output && !!(output.compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING),
@@ -243,7 +243,7 @@ try {
     check(result.role === "separator" && result.name && (expected !== "split" || (result.orientation === "vertical" && result.focusable)), `${label}: named separator, keyboard-accessible in split layout`);
     check((result.noInput ? result.inputHidden : result.output.y >= result.input.bottom - 2 && result.actions.y >= result.input.bottom - 2)
       && result.actions.bottom <= result.output.y + 2, `${label}: input / actions / output stay vertical`);
-    check(result.frames === 2 && result.inputFramed && result.outputFramed && result.fieldsFramed && result.toolsFramed, `${label}: titles/tools live inside editor frames with absolute heads`);
+    check(result.frames === 2 && result.inputFramed && result.outputFramed && result.fieldsFramed && result.toolsFramed, `${label}: titles/tools occupy a separate row inside editor frames`);
     check(result.reportOutsideActions && result.reportAfterOutput && result.reportBelowOutput && result.codingInParams, `${label}: report follows output, coding settings stay in config`);
     if (result.directionWidth) check(result.directionWidth < result.config.width - 20, `${label}: direction control has intrinsic width instead of filling config`);
     if (expected === "split") check((result.direction === "rtl" ? result.config.x >= result.data.right - 2 : result.data.x >= result.config.right - 2)
@@ -558,14 +558,16 @@ try {
         const config = document.querySelector(".op-config"), data = document.querySelector(".op-data");
         return { bounds, frames, scrollTop: ws.scrollTop, documentScroll: [scrollX, scrollY], reportBudget, report: rect(report),
           configWidth: config.getBoundingClientRect().width, dataWidth: data.getBoundingClientRect().width,
-          titleSize: parseFloat(getComputedStyle(config.querySelector(".op-title")).fontSize), descAlign: getComputedStyle(config.querySelector(".op-desc")).textAlign };
+          tracks: getComputedStyle(config.parentElement).gridTemplateColumns.match(/[\d.]+px/g).map(parseFloat),
+          titleSize: parseFloat(getComputedStyle(config.querySelector(".op-title")).fontSize), titleToken: parseFloat(getComputedStyle(config).getPropertyValue('--fs-xl')),
+          descAlign: getComputedStyle(config.querySelector(".op-desc")).textAlign };
       });
       geometry.push({ label: `laptop-${width}x${height}-initial`, ...initial });
       check(initial.scrollTop <= 1 && initial.documentScroll.every(value => value === 0), `Initial laptop load has not scrolled: ${JSON.stringify(initial)}`);
       check(initial.frames.length === 2 && initial.frames.every(r => r.left >= initial.bounds.left - 1 && r.right <= initial.bounds.right + 1
         && r.top >= initial.bounds.top - 1 && r.bottom <= initial.bounds.bottom + 1), `Both complete editor frames fit the visible workspace: ${JSON.stringify(initial)}`);
-      check(Math.abs(initial.configWidth - initial.dataWidth) <= 3, "Normal laptop starts at equal config/data widths");
-      check(initial.titleSize >= 28 && ["start", "left"].includes(initial.descAlign), "Config title is at least 28px and description is left/start aligned");
+      check(initial.tracks.length === 3 && Math.abs(initial.tracks[0] - initial.tracks[2]) <= 3, "Normal laptop starts at equal config/data grid tracks (data surface extends into its gutters)");
+      check(initial.titleSize === initial.titleToken && initial.titleToken > 0 && ["start", "left"].includes(initial.descAlign), "Config title uses the shared --fs-xl token and description is left/start aligned");
       check(initial.report.top >= initial.frames[1].bottom - 1, "Report is below the output frame");
       if (initial.reportBudget) check(initial.report.bottom <= initial.bounds.bottom + 1, "Report remains visible when output views/footer fit the height budget");
       await page.locator("#ioIn").fill("aGVsbG8="); await convert(); await output(/^hello$/);
@@ -575,7 +577,7 @@ try {
         return { padding: parseFloat(getComputedStyle(editor).paddingTop), textTop: range.getBoundingClientRect().top,
           headBottom: head.getBoundingClientRect().bottom, toolsRight: head.querySelector(".io-pane-tools").getBoundingClientRect().right, editorRight: r.right };
       }));
-      check(clearance.every(r => r.padding >= 44 && r.textTop >= r.headBottom - 1 && r.toolsRight <= r.editorRight + 1), `Toolbar does not overlap actual editor text: ${JSON.stringify(clearance)}`);
+      check(clearance.every(r => r.padding >= 12 && r.textTop >= r.headBottom - 1 && r.toolsRight <= r.editorRight + 1), `Toolbar does not overlap actual editor text: ${JSON.stringify(clearance)}`);
       check(await page.locator("#workspace").evaluate(node => node.scrollTop <= 1), "Conversion did not scroll the initial laptop layout");
       await capture(`laptop-${width}x${height}-initial`);
       await contract(`laptop-${width}x${height}`, "split", true);
@@ -593,25 +595,21 @@ try {
     });
   }
 
-  await run("editor tools: details keyboard, file picker and toolbar undo/redo", async () => {
+  await run("editor tools: inline keyboard tools, file picker and toolbar undo/redo", async () => {
     await page.setViewportSize({ width: 1366, height: 768 }); await go("op/base64");
     const details = page.locator(".io-pane-input .io-tools-more"), summary = details.locator(":scope > summary");
-    check(await summary.isVisible() && !await details.evaluate(node => node.open), "More tools summary is visible and initially collapsed");
+    check(!await summary.isVisible() && await inputTool("放大字号").isVisible(), "Secondary tools are inline and the obsolete More summary is hidden");
     await page.locator("#ioIn").fill("before-file");
-    await summary.focus(); await summary.press("Enter");
-    check(await details.evaluate(node => node.open) && await inputTool("放大字号").isVisible(), "Enter opens the lower-priority tools");
-    await inputTool("放大字号").focus(); await page.keyboard.press("Escape");
-    check(!await details.evaluate(node => node.open) && await summary.evaluate(node => node === document.activeElement), "Escape closes tools and restores summary focus");
     const originalFont = await page.locator("#ioIn").evaluate(node => parseFloat(getComputedStyle(node).fontSize));
-    await summary.press("Space"); await inputTool("放大字号").click();
-    check(!await details.evaluate(node => node.open) && await read("#ioIn") === "before-file", "Choosing a secondary tool closes the drawer without changing input");
+    await inputTool("放大字号").focus(); await inputTool("放大字号").press("Enter");
+    check(await read("#ioIn") === "before-file", "Keyboard activation of an inline tool preserves input");
     try { await page.waitForFunction(before => parseFloat(getComputedStyle(document.getElementById("ioIn")).fontSize) > before, originalFont, { timeout: 1500 }); }
     catch { throw new Error(`Font tool did not enlarge ${originalFont}px; actual ${await page.locator("#ioIn").evaluate(node => JSON.stringify({ inline: node.style.fontSize, computed: getComputedStyle(node).fontSize }))}`); }
     check(true, "Font tool performs its real action");
-    await summary.click(); await inputTool("缩小字号").click();
+    await inputTool("缩小字号").focus(); await inputTool("缩小字号").press("Space");
     check(await page.locator("#ioIn").evaluate(node => parseFloat(getComputedStyle(node).fontSize)) === originalFont, "Font decrease restores the original size");
-    await summary.click(); await page.locator("#ioIn").focus(); await page.waitForTimeout(50);
-    check(!await details.evaluate(node => node.open), "Leaving the tools closes the secondary drawer");
+    await page.locator("#ioIn").focus(); await page.waitForTimeout(50);
+    check(await inputTool("放大字号").isVisible() && !await summary.isVisible(), "Leaving tools retains the inline toolbar without a popup");
     check(await inputTool("选择文件").isVisible() && !await inputTool("选择文件").evaluate(node => !!node.closest("details")), "File picker stays directly available in the editor header");
     const [chooser] = await Promise.all([page.waitForEvent("filechooser"), inputTool("选择文件").click()]);
     await chooser.setFiles({ name: "workbench-editor.txt", mimeType: "text/plain", buffer: Buffer.from("aGVsbG8=", "ascii") });
@@ -648,7 +646,7 @@ try {
   await run("base64: split, real conversion, cross-pane chain/report and resize", async () => {
     await go("op/base64");
     await contract("base64-desktop", "split", true);
-    check(await page.evaluate(() => Math.abs(document.querySelector(".op-config").getBoundingClientRect().width - document.querySelector(".op-data").getBoundingClientRect().width) <= 3), "Default landscape columns split the available space equally");
+    check(await page.evaluate(() => { const tracks = getComputedStyle(document.querySelector('.op-workbench')).gridTemplateColumns.match(/[\d.]+px/g).map(parseFloat); return tracks.length === 3 && Math.abs(tracks[0] - tracks[2]) <= 3; }), "Default landscape grid tracks split the available space equally");
     await page.locator("#ioIn").fill("hello");
     await page.locator("#dirSeg button").first().click();
     await convert(); await output(/^aGVsbG8=$/);
@@ -759,7 +757,7 @@ try {
     await page.setViewportSize({ width: 1600, height: 1000 }); await go("op/base64");
     const splitter = page.locator(".op-splitter");
     const width = () => page.locator(".op-config").evaluate(node => node.getBoundingClientRect().width);
-    const equal = () => page.evaluate(() => Math.abs(document.querySelector(".op-config").getBoundingClientRect().width - document.querySelector(".op-data").getBoundingClientRect().width) <= 3);
+    const equal = () => page.evaluate(() => { const tracks = getComputedStyle(document.querySelector('.op-workbench')).gridTemplateColumns.match(/[\d.]+px/g).map(parseFloat); return tracks.length === 3 && Math.abs(tracks[0] - tracks[2]) <= 3; });
     await splitter.focus(); await splitter.press("Enter");
     check(await equal(), "Enter resets the columns to equal widths");
     await splitter.press("End");

@@ -82,8 +82,9 @@ export const EXCLUDE_RULES = [
   // 语言包：i18n/index.js 仅静态 import zh；en 已改按需 dynamic import（ensureLoaded/_loadEn，
   // boot 后 warmEnglish 空闲预热），仍留预缓存保离线切换；其余语言同上下文动态加载
   [/^src\/i18n\/locales\//, "i18n 语言包（切语言才动态 import）"],
-  // 英文科普层：main.js:3168 动态 import("./core/eduContent.en.js")，edu-en/ 63 分片全挂其下
-  [/^src\/core\/(eduContent\.en\.js|edu-en\/)$|^src\/core\/edu-en\//, "英文 EDU 科普层（切英文才动态 import）"],
+  // eduCardView statically imports the small English image map even in Chinese UI.
+  // Keep that bootstrap dependency in the shell; only the remaining English EDU is on demand.
+  [/^src\/core\/eduContent\.en\.js$|^src\/core\/edu-en\/(?!eduImages\.en\.js$)/, "英文 EDU 科普层（切英文才动态 import）"],
   // 关于页素材：logo.webp / contributors 头像均为 loading:"lazy" 的 <img>；
   // icons/logo.png 供 README/介绍文章 头图（仅文档引用，运行时不请求；
   // 2026-08-27 双副本合并：public/logo.png 已删，只留 icons/ 份）；

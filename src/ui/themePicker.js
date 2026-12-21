@@ -21,6 +21,7 @@ const IMPORTED_PALETTES = [
   ["pink", "柔樱浅粉", "Pink", false, "#fef7fb", "#ffffff", "#fdf0f5", "#fdf0f5", "#4a2039", "#9d7088", "#e8849f", "#f3dce6"],
   ["tingwu", "庭芜绿 · 姜红", "Tingwu Green · Ginger Red", false, "#f5f6ec", "#ffffff", "#eaeed8", "#eaeed8", "#2f4526", "#6f8560", "#6fa054", "#d8e0c2"],
   ["dongfang", "东方既白 · 鸢色", "Dawn White · Iris Blue", false, "#eef4fa", "#ffffff", "#e2ebf5", "#e2ebf5", "#22405f", "#6b7d99", "#3a679e", "#cdd9e8"],
+  ["dongfang-original", "东方既白 · 原版", "Daybreak Blue · Original", false, "#eef4fa", "#ffffff", "#e2ebf5", "#e2ebf5", "#22405f", "#6b7d99", "#3a679e", "#cdd9e8"],
   ["chunchen", "春辰 · 桃夭粉", "Chunchen · Peach Pink", false, "#f0f1ed", "#ffffff", "#e5e7e0", "#e5e7e0", "#35452a", "#78856a", "#7b9651", "#d7dccd"],
   ["ruolan", "挼蓝 · 绛纱色", "Ruolan Blue · Rose Gauze", false, "#faf4e9", "#ffffff", "#f3e9d8", "#f3e9d8", "#1f4b68", "#7b8a94", "#4b90bf", "#e6dac6"],
   ["linye", "林野脉冲", "Forest Pulse", false, "#f2f7e4", "#ffffff", "#e6eec9", "#e6eec9", "#1e4a50", "#6b8378", "#35858e", "#d3e0b6"],
@@ -31,6 +32,8 @@ const IMPORTED_PALETTES = [
   ["wuye", "午夜蓝紫", "Midnight Blue Violet", true, "#14152e", "#1f2145", "#1a1c38", "#17182f", "#eeecfb", "#9d97c4", "#a79edc", "#332f5c"],
   ["jiaotang", "咖棕焦糖", "Coffee Caramel", true, "#191007", "#271a0e", "#1f150b", "#1d1309", "#f7ede1", "#b39a80", "#d2954f", "#3d2c1a"],
   ["molv", "墨绿玫瑰", "Ink Green Rose", true, "#0d1f19", "#162d24", "#11261e", "#10241d", "#ecf2ec", "#93a89a", "#cf838a", "#26433a"],
+  ["daylight-porcelain", "日光瓷白", "Daylight Porcelain", false, "#f5f8fc", "#ffffff", "#f8fafd", "#f8fafd", "#0f172a", "#475569", "#2563eb", "#e6ecf3"],
+  ["midnight-slate", "午夜石板", "Midnight Slate", true, "#0f1218", "#161a23", "#1c212d", "#1c212d", "#f1f5f9", "#94a3b8", "#3b82f6", "#262c3a"],
 ];
 // Paper, soft mid tone, primary hue, warm accent. Brand neutrals are not
 // independent UI accents. The illustrated Spark palette has its own four hues.
@@ -39,10 +42,24 @@ const COMPANIONS = {
   pink: "#f59e0b", tingwu: "#e0728c", dongfang: "#d99a4e", chunchen: "#d38a72",
   ruolan: "#dd7b78", linye: "#d98a55", shanhu: "#ff6363", nihong: "#fd72ad",
   spark: "#f9dbf3", shenhai: "#f0cd8f", wuye: "#f3c98f", jiaotang: "#c98b7d", molv: "#8fbf9d",
+  "dongfang-original": "#a5b0cb", "daylight-porcelain": "#1d4ed8", "midnight-slate": "#60a5fa",
+};
+const PALETTE_SWATCHES = {
+  "dongfang-original": ["#eef4fa", "#cdd9e8", "#a5b0cb", "#3a679e"],
+  "daylight-porcelain": ["#f5f8fc", "#f8fafd", "#e9effd", "#2563eb"],
+  "midnight-slate": ["#0f1218", "#161a23", "#1c2a43", "#3b82f6"],
+  spark: ["#d1e1fc", "#f9dbf3", "#8eb6fa", "#5d9dfd"],
+};
+// Preserve source color fields; foreground roles still adapt to their surfaces.
+const PALETTE_CONTAINERS = {
+  "dongfang-original": ["#cdd9e8", "#e2ebf5", "#a5b0cb"],
+  "daylight-porcelain": ["#e9effd", "#f8fafd", "#bfd7fe"],
+  "midnight-slate": ["#1c2a43", "#1c212d", "#2a4576"],
+  spark: ["#8eb6fa", "#d1e1fc", "#f9dbf3"],
 };
 for (const [id, zh, en, dark, bg, panel, tertiary, sidebar, text, muted, accent, border] of IMPORTED_PALETTES) {
   const companion = COMPANIONS[id];
-  const swatch = id === "spark" ? ["#d1e1fc", "#f9dbf3", "#8eb6fa", "#5d9dfd"] : [bg, tertiary, accent, companion];
+  const swatch = PALETTE_SWATCHES[id] || [bg, tertiary, accent, companion];
   THEME_VARIANTS.push({ id, zh, en, dark, series: "imported", swatch,
     colors: { bg, panel, tertiary, sidebar, text, muted, accent, border, companion } });
 }
@@ -92,11 +109,12 @@ export function importedThemeTokens(variant) {
   const pole = dark ? "#ffffff" : "#000000";
   const primary = readable(c.accent, surfaces, pole);
   const onPrimary = foregroundForColor(primary);
-  const container = variant.id === 'spark' ? '#8eb6fa' : mix(c.panel, c.accent, dark ? 0.22 : 0.12);
+  const containers = PALETTE_CONTAINERS[variant.id];
+  const container = containers?.[0] || mix(c.panel, c.accent, dark ? 0.22 : 0.12);
   const secondary = readable(c.accent, surfaces, pole);
   const tertiary = readable(c.companion, surfaces, pole);
-  const secondaryContainer = variant.id === 'spark' ? '#d1e1fc' : c.tertiary;
-  const tertiaryContainer = variant.id === 'spark' ? '#f9dbf3' : mix(c.panel, c.companion, dark ? .23 : .14);
+  const secondaryContainer = containers?.[1] || c.tertiary;
+  const tertiaryContainer = containers?.[2] || mix(c.panel, c.companion, dark ? .23 : .14);
   const warning = dark ? "#fcd34d" : "#92400e";
   return {
     bg: c.bg, surface: c.bg, "surface-1": c.panel, "surface-2": c.tertiary,

@@ -1,5 +1,6 @@
 import { icon as iconSvg } from "./icons.js";
 import { setNavigationExpanded, resizeNavigation } from "./navigationMotion.js";
+import { routeVisible, operationVisible } from '../engine/presentationPreferences.js';
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -143,7 +144,7 @@ export function createSideNav(deps) {
 
   function buildFavSubItems(sub) {
     favOpLinks.clear();
-    const ops = loadFavorites().map(getOp).filter(Boolean);
+    const ops = loadFavorites().map(getOp).filter(operationVisible);
     if (favCountEl) favCountEl.textContent = String(ops.length);
     const nodes = [];
     if (!ops.length) {
@@ -190,7 +191,7 @@ export function createSideNav(deps) {
   }
 
   function toggleFavCat() {
-    const ops = loadFavorites().map(getOp).filter(Boolean);
+    const ops = loadFavorites().map(getOp).filter(operationVisible);
     if (navRail()) {
       if (ops.length) selectOp(ops[0].id);
       return;
@@ -211,7 +212,7 @@ export function createSideNav(deps) {
   }
 
   function buildFavItem() {
-    const ops = loadFavorites().map(getOp).filter(Boolean);
+    const ops = loadFavorites().map(getOp).filter(operationVisible);
     const expanded = state.expandedCats.includes("fav") && !navRail();
     favCountEl = el("span", { class: "nav-count" }, String(ops.length));
     favItemEl = el("div", {
@@ -397,6 +398,7 @@ export function createSideNav(deps) {
       { view: "quickconv", cls: "nav-quickconv", href: "#/quickconv", icon: "calculate", label: () => t("ui.nav.quickconv"), go: goQuickConv },
     ];
     for (const entry of pinnedEntries) {
+      if (!routeVisible(entry.view)) continue;
       const labelText = entry.label();
       const link = el("a", {
         class: "nav-item " + entry.cls,

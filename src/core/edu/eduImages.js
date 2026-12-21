@@ -13,6 +13,18 @@
  * 契约：opId -> [{ src: 'public/codeimages/...', cap: '中文图注' }, ...]
  */
 export default {
+  "element": [
+    {
+      "src": "public/codeimages/periodic-table.svg",
+      "cap": "118 元素周期表：原子序数、元素符号与英文名，族 1–18、周期 1–7，镧系与锕系单列。依据 IUPAC 元素表独立绘制；颜色仅区分排版区域，不含原子量。"
+    }
+  ],
+  "dcode-extras-2026-10/d4-atomic-number": [
+    {
+      "src": "public/codeimages/periodic-table.svg",
+      "cap": "原子序数 1–118 与元素符号对照；依据 IUPAC 元素表独立绘制，可放大查看。"
+    }
+  ],
   "dcode-extras-2026-10/sym-klingon": [
     {
       "src": "public/codeimages/source-symbols/extended/klingon-language-complete-table-0.png",
@@ -575,14 +587,14 @@ export default {
   ],
   "dcode-extras-2026-10/e1-antipodal": [
     {
-      "src": "public/codeimages/source-dcode-edu/coordonnees-antipodales-antipodal-globe.png",
-      "cap": "地球对跖点（Antipodes）全球叠加图：黄色为大陆实位，蓝色为其对跖投影。dCode.fr · CC-BY（未注明版本），原站图未重绘。"
+      "src": "public/codeimages/antipodal-coordinates.svg",
+      "cap": "对跖点球面坐标关系示意：两点位于同一直径两端，纬度取反、经度平移 180° 并归一化。仅表示几何关系，不绘制海岸线、国家或地区边界。"
     }
   ],
   "geoPlusCode": [
     {
-      "src": "public/codeimages/source-dcode-edu/code-open-location-open-location-world-grid.png",
-      "cap": "Open Location Code（Plus Code）全球 18×9 初级经纬网格（20°×20° 分区与 20 进制编码）。dCode.fr · CC-BY（未注明版本），原站图未重绘。"
+      "src": "public/codeimages/olc-base-grid.svg",
+      "cap": "Plus Code / OLC 完整 18×9 基础经纬编码网格，每格 20°×20°；首字符表示纬度，次字符表示经度。依据 Open Location Code 定义制作的字符映射参考图，不含国家或地区边界。"
     },
     {
       "src": "public/codeimages/source-dcode-edu/code-open-location-open-location-grid.png",

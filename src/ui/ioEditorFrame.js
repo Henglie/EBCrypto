@@ -5,8 +5,7 @@ export function createIoEditorFrame(title, tools, body) {
   const label = document.createElement('span'); label.className = 'io-pane-title'; label.textContent = title;
   head.append(label, tools);
   frame.append(head, body);
-  // Custom visual inputs precede the text area and must have their own row.
-  // The overlaid heading is suitable only for a plain text editor.
+  // Custom visual inputs need spacing below the shared, in-flow heading.
   syncIoEditorFrame(body);
   return frame;
 }

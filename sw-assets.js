@@ -1,4 +1,4 @@
-self.__EBCTF_ASSET_REV = "1cbd3561b863b85f";
+self.__EBCTF_ASSET_REV = "66b37c406ff4175b";
 self.__EBCTF_ASSETS = [
   "./",
   "./index.html",
@@ -317,6 +317,7 @@ self.__EBCTF_ASSETS = [
   "./src/core/ed25519.js",
   "./src/core/ed448KeyGen.js",
   "./src/core/ed448x448.js",
+  "./src/core/edu-en/eduImages.en.js",
   "./src/core/edu/edu-aegis.js",
   "./src/core/edu/edu-ana-crypto-new.js",
   "./src/core/edu/edu-ana-freq.js",
@@ -846,6 +847,8 @@ self.__EBCTF_ASSETS = [
   "./src/core/ocspTool.js",
   "./src/core/ofdSealVerify.js",
   "./src/core/offlinePacks.js",
+  "./src/core/offlinePacks.js",
+  "./src/core/offlinePacks.js",
   "./src/core/oleExtract.js",
   "./src/core/ooxmlMeta.js",
   "./src/core/opRunClient.js",
@@ -1169,6 +1172,7 @@ self.__EBCTF_ASSETS = [
   "./src/core/zucAead.js",
   "./src/core/zucAeadOps.js",
   "./src/engine/index.js",
+  "./src/engine/presentationPreferences.js",
   "./src/engine/toolboxEngine.js",
   "./src/engine/views.js",
   "./src/i18n/aegisStrings.js",

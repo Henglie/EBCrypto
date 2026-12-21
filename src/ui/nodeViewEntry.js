@@ -1,8 +1,7 @@
 // Lightweight entry and extension switch. No canvas, algorithm or graph modules are loaded here.
 import { t } from '../i18n/index.js';
-const ENABLED_KEY = 'ebcrypto-node-view-enabled';
-export function nodeViewEnabled() { try { return localStorage.getItem(ENABLED_KEY) !== 'off'; } catch { return true; } }
-export function setNodeViewEnabled(enabled) { localStorage.setItem(ENABLED_KEY, enabled ? 'on' : 'off'); window.dispatchEvent(new Event('node-view-enabled')); }
+import { nodeViewEnabled, setNodeViewEnabled } from '../engine/presentationPreferences.js';
+export { nodeViewEnabled, setNodeViewEnabled };
 function disabledView(host) {
   const message = document.createElement('p'); message.setAttribute('role','status'); message.textContent = t('ui.node.disabled');
   const link = document.createElement('a'); link.href = '#/plugins'; link.textContent = t('ui.node.manage'); message.append(' ',link); host.append(message);
@@ -23,10 +22,16 @@ export async function mountNodeRoute(host, options = {}) {
 export function nodeViewExtensionControl() {
   const section = document.createElement('section'); section.className = 'plugin-sect'; section.dataset.role = 'node-view-extension';
   const title = document.createElement('h3'); title.textContent = t('ui.node.extension');
-  const label = document.createElement('label'); label.className = 'plugin-toggle';
-  const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.checked = nodeViewEnabled(); checkbox.dataset.role = 'node-view-enabled';
-  checkbox.addEventListener('change', () => setNodeViewEnabled(checkbox.checked));
-  label.append(checkbox, document.createTextNode(t('ui.node.enable')));
+  const row = document.createElement('label'); row.className = 'plugin-toggle-row';
+  const control = document.createElement('span'); control.className = 'switch';
+  const input = document.createElement('input'); input.type = 'checkbox'; input.setAttribute('role', 'switch'); input.dataset.role = 'node-view-enabled';
+  input.checked = nodeViewEnabled(); input.setAttribute('aria-label', t('ui.node.enable'));
+  input.addEventListener('change', () => setNodeViewEnabled(input.checked));
+  const track = document.createElement('span'); track.className = 'track'; track.setAttribute('aria-hidden', 'true');
+  const knob = document.createElement('span'); knob.className = 'knob'; knob.setAttribute('aria-hidden', 'true');
+  control.append(input, track, knob);
+  const text = document.createElement('span'); text.textContent = t('ui.node.enable');
+  row.append(control, text);
   const description = document.createElement('p'); description.textContent = t('ui.node.extensionDescription');
-  section.append(title,label,description); return section;
+  section.append(title,row,description); return section;
 }

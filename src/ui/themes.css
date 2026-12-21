@@ -304,8 +304,8 @@ html[data-imported-palette] {
 html[data-imported-palette] .sidenav { background: var(--palette-imported-sidebar); }
 
 /* Companion colours have distinct live roles, beyond the picker thumbnail. */
-:root .nav-item.on { background: var(--secondary-container); color: var(--on-secondary-container); }
-:root .nav-item.on .nav-icon, :root .nav-item.on .msym { color: var(--secondary); }
-:root .edu-title .msym, :root .home-tool-icon { color: var(--tertiary); }
+:root .nav-item.on { background: var(--tertiary-container); color: var(--on-tertiary-container); }
+:root .nav-item.on .nav-icon, :root .nav-item.on .msym { color: inherit; }
+:root .edu-title .msym, :root .home-tool-icon { background: var(--tertiary-container); color: var(--on-tertiary-container); }
 .lpng-page .dir-seg.lpng-tabs > .m3-segment-thumb { background: var(--tertiary-container); }
 .lpng-page .dir-seg.lpng-tabs > button.active { color: var(--on-tertiary-container); }

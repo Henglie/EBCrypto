@@ -394,7 +394,7 @@ export function createTargetEditor() {
   font-size:var(--fs-base); color:var(--on-surface); }
 .mt575-box:focus-within { outline:2px solid var(--primary); border-color:transparent; }
 .mt575-chip { display:inline-flex; align-items:center; gap:6px; padding:3px 6px 3px 8px;
-  border-radius:var(--r-sm); background:var(--surface-hi); border:1px solid var(--outline-var);
+  border-radius:var(--r-sm); background:var(--primary-container); color:var(--on-primary-container); border:1px solid var(--outline-var);
   font-size:14px; line-height:20px; max-width:100%; cursor:pointer; user-select:none; }
 .mt575-chip:hover { border-color:var(--outline); }
 .mt575-chip .txt { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:240px; }
@@ -403,10 +403,10 @@ export function createTargetEditor() {
 .mt575-dot { width:8px; height:8px; border-radius:50%; background:var(--outline-var); flex:none;
   pointer-events:none; }
 .mt575-chip:not([aria-pressed="false"]) .mt575-dot { background:var(--primary); }
-.mt575-re { color:var(--primary); font-size:12px; flex:none; user-select:none; pointer-events:none; }
-.mt575-x { border:0; background:none; color:var(--on-surface-var); cursor:pointer; font-size:14px;
+.mt575-re { color:inherit; font-size:12px; flex:none; user-select:none; pointer-events:none; }
+.mt575-x { border:0; background:none; color:inherit; cursor:pointer; font-size:14px;
   line-height:1; padding:2px 4px; flex:none; border-radius:var(--r-sm); }
-.mt575-x:hover { color:var(--on-surface); background:var(--surface-3); }
+.mt575-x:hover { color:var(--on-primary-container); background:var(--primary-container); box-shadow:inset 0 0 0 1px currentColor; }
 .mt575-in { flex:1 1 160px; min-width:155px; border:0; background:transparent; color:var(--on-surface);
   font-size:var(--fs-sm); outline:none; padding:2px 0; }
 .mt575-in::placeholder { color:var(--on-surface-var); }

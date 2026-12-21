@@ -7,7 +7,7 @@
  * - All 14 routes + query parameters + redirects (#/op/hexView -> #/inspect, #/references -> #/all,
  *   #/exhaust -> #/home, #/gmhub -> #/gm) + PWA Service Worker registration.
  */
-import { engine, el, L, appState, applyReduceMotion } from "./lib/ctx.js";
+import { engine, el, L, appState, applyReduceMotion, routeVisible, PRESENTATION_CHANGE } from "./lib/ctx.js";
 import { initTopbar, syncTopbarText } from "./shell/topbar.js";
 import { initSideNav, renderSideNav } from "./shell/sideNav.js";
 import { renderHomeView } from "./views/homeView.js";
@@ -64,6 +64,12 @@ async function handleRoute() {
   renderSideNav();
 
   try {
+    if (!routeVisible(r.view, engine.getOp(r.opId))) {
+      host.replaceChildren(el('p', { role: 'status', 'data-feature-hidden': '' },
+        L('此功能已被“屏蔽CTF相关功能”隐藏，可在扩展中恢复。', 'This feature is hidden. Restore it in Extensions.'), ' ',
+        el('a', { href: '#/plugins' }, L('扩展', 'Extensions'))));
+      return;
+    }
     if (r.view === "home") {
       renderHomeView(host, r.query);
     } else if (r.view === "op") {
@@ -243,6 +249,17 @@ async function boot() {
 
   // Render the visible route immediately without waiting on license I/O or plugin restoration.
   window.addEventListener("hashchange", handleRoute);
+  window.addEventListener(PRESENTATION_CHANGE, () => {
+    renderSideNav({ force: true });
+    document.getElementById('minSearch')?.dispatchEvent(new Event('input', { bubbles: true }));
+    if (appState.route.view !== 'plugins') handleRoute();
+  });
+  window.addEventListener('storage', event => {
+    if (['ebcrypto-hide-ctf', 'ebcrypto-node-view-enabled', null].includes(event.key)) {
+      window.dispatchEvent(new Event(PRESENTATION_CHANGE));
+      if (appState.route.view === 'plugins') handleRoute();
+    }
+  });
   await handleRoute();
 
   // Asynchronous license verification & engine metadata completion (never blocks first paint).
