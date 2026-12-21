@@ -31,6 +31,7 @@
  * 显式触发 op 白名单（id 清单）。判断用 isExplicitRunOp()，勿直接 indexOf（留扩展位）。
  */
 export const EXPLICIT_RUN_OPS = [
+  'unicodeCaesar', // Bounded large Unicode text and custom alphabet processing.
   'schnorrProof', 'schnorrProofVerify', 'dleqProof', 'dleqProofVerify',
   'sigmaComposeProof', 'sigmaComposeVerify', 'bulletproofRangeProve', 'bulletproofRangeVerify',
   'modelTokenizer',

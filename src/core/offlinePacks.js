@@ -261,7 +261,7 @@ export const PACKS = [
 },
 {
   "id": "locales",
-  "bytes": 12655149,
+  "bytes": 12654514,
   "entries": [
     {
       "name": "/src/i18n/locales/ar.js",
@@ -269,7 +269,7 @@ export const PACKS = [
     },
     {
       "name": "/src/i18n/locales/bo.js",
-      "bytes": 1084371
+      "bytes": 1084206
     },
     {
       "name": "/src/i18n/locales/de.js",
@@ -309,7 +309,7 @@ export const PACKS = [
     },
     {
       "name": "/src/i18n/locales/mn-Mong.js",
-      "bytes": 1055830
+      "bytes": 1055665
     },
     {
       "name": "/src/i18n/locales/pt.js",
@@ -325,7 +325,7 @@ export const PACKS = [
     },
     {
       "name": "/src/i18n/locales/ug.js",
-      "bytes": 872118
+      "bytes": 871975
     },
     {
       "name": "/src/i18n/locales/ur.js",
@@ -333,13 +333,13 @@ export const PACKS = [
     },
     {
       "name": "/src/i18n/locales/za-Latn.js",
-      "bytes": 538897
+      "bytes": 538735
     }
   ]
 },
 {
   "id": "edu-en",
-  "bytes": 3888008,
+  "bytes": 3891827,
   "entries": [
     {
       "name": "/src/core/edu-en/edu-ana-crypto-new.en.js",
@@ -1022,8 +1022,12 @@ export const PACKS = [
       "bytes": 13381
     },
     {
+      "name": "/src/core/edu-en/edu-unicode-caesar.en.js",
+      "bytes": 3723
+    },
+    {
       "name": "/src/core/eduContent.en.js",
-      "bytes": 25208
+      "bytes": 25304
     }
   ]
 },

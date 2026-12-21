@@ -43,13 +43,15 @@
 **v0.2.0-beta（开发中）**
 
 - 新增功能：AEGIS 六组 AEAD / AEGISMAC 与 AEGIS-256-SIV；LovelyPic 增加本地马赛克文字候选比对。
+- 新增功能：多语种凯撒，支持 Unicode 文字分环、语言预设与自定义字符环下拉选择。
 - 修复：按住查看原图释放恢复；修正 LovelyPic DPI 回显、音乐输入器工具栏遮挡及窄屏控件布局。
 - 修复：配方顺序卡片窄栏裁切与编辑工具栏遮挡；优化手机视口及软键盘适配。
 - 修复：默认离线缓存缺少启动依赖时重载白屏。
+- 修复：藏文、维吾尔文、蒙古文与壮文未译条目统一使用中文基底，保留已有译文与技术专名。
 - 优化：配方拖入虚线内收；扩展页拨动开关与可恢复的 CTF 内容屏蔽；OLC 与对跖点采用无国界坐标图。
 - 优化：重绘 118 元素高清矢量周期表，同步图鉴与中英科普。
 - 优化：统一 LovelyPic 标准控件及共享弹簧交互；30 套主题支持四圆预览，点缀色用于导航、次操作与选择状态，文字按背景对比度配对。
-- 验证：通过图像工作台双界面、明暗主题交互与离线回归；复核社区 PNG / JPEG / GIF 尺寸恢复提案，待修订后合入。
+- 验证：通过图像工作台双界面、明暗主题交互与离线回归；已合入社区 PNG IDAT 宽高恢复，JPEG / GIF 提案待修订。
 
 完整历史见 [CHANGELOG.md](./CHANGELOG.md)。
 
@@ -251,7 +253,7 @@ Base16 / Hex、Base32、Base36、Base45、Base58、Base62、Base64、Base85 / As
 
 ### 文本 / 传输编码
 
-URL 编码、HTML 实体、Unicode 转义、Quoted-Printable、UUencode、XXencode、JSFuck、UTF-7 编码、Punycode (IDN)、JS Hex 转义、Hex 字节内反转、Leet Speak (1337)、NetBIOS 编码、Caret/M 控制字符、NATO 音标字母、GB18030 严格版（含四字节）、GBK / GB2312 / GB18030、GB2312 区位码、Big5 繁体中文、Shift-JIS 日文、EUC-KR 韩文、Latin / ISO-8859 / Windows 单字节、EBCDIC、UTF-16 BE/LE、乱码修复 (Mojibake)、HTTP Basic 认证、Data URI 解析、Hexdump 互转（xxd）、COBS 编码 / 解码、XML 压缩 (XML Minify)、全角密码、BubbleBabble 编码、JS escape 编码、ppencode、MIME multipart 解析、yEnc 编 / 解码、BinHex 4.0 编 / 解码、模型分词器。
+URL 编码、HTML 实体、Unicode 转义、Quoted-Printable、UUencode、XXencode、JSFuck、UTF-7 编码、Punycode (IDN)、JS Hex 转义、Hex 字节内反转、Leet Speak (1337)、NetBIOS 编码、Caret/M 控制字符、NATO 音标字母、GB18030 严格版（含四字节）、GBK / GB2312 / GB18030、GB2312 区位码、Big5 繁体中文、Shift-JIS 日文、EUC-KR 韩文、Latin / ISO-8859 / Windows 单字节、EBCDIC、UTF-16 BE/LE、乱码修复 (Mojibake)、HTTP Basic 认证、Data URI 解析、Hexdump 互转（xxd）、COBS 编码 / 解码、XML 压缩 (XML Minify)、全角密码、BubbleBabble 编码、JS escape 编码、ppencode、MIME multipart 解析、yEnc 编 / 解码、BinHex 4.0 编 / 解码、模型分词器、分组填充与去填充 (Data Padding)。
 
 ### 文本处理
 
@@ -266,16 +268,17 @@ Twin-Hex 双字符编码、TrollScript、ASCII 前缀累加和、Wabun 和文摩
 
 ### 深奥编程语言
 
-BrainFuck、Whitespace、Malbolge 识别、Deadfish、Befunge-93 执行、Emojicode 识别、Piet 识别、Malbolge 执行、Piet 执行、Blub!、COW / MOO、Brainloller、Braincopter。
+BrainFuck、Whitespace、Malbolge 识别、Deadfish、Befunge-93 执行、Emojicode 识别、Piet 识别、Malbolge 执行、Piet 执行、Blub!、COW / MOO、Brainloller、Braincopter、Jother 编码、rrencode (Ruby 混淆编码)。
 
 ### 中文 / 本土编码
 
-当铺密码、天干地支、百家姓、元素周期表、佛曰、五笔字型、中文电码、郑码、四角号码、仓颉码、社会主义核心价值观、玛卡巴卡、汉字笔画码、随曰 cipher、哦齁编码（仙子曰）、哈基米加密（三进制）、杂鱼编码（Base8 开源版）、杂鱼密语（官方版）、算筹数字、随言随语、佛又曰、天书、熊曰、火星文、简繁转换、数字转拼音、汉字转拼音、魔曰、想曰 XiangYue、曰唱。
+当铺密码、天干地支、百家姓、元素周期表、佛曰、五笔字型、中文电码、郑码、四角号码、仓颉码、社会主义核心价值观、玛卡巴卡、汉字笔画码、随曰 cipher、哦齁编码（仙子曰）、哈基米加密（三进制）、杂鱼编码（Base8 开源版）、杂鱼密语（官方版）、算筹数字、随言随语、佛又曰、天书、熊曰、火星文、简繁转换、数字转拼音、汉字转拼音、魔曰、想曰 XiangYue、曰唱、哈基密文（哈基密语加密器）、台湾注音符号 (Bopomofo)。
 
 ### 古典密码
 
-栅栏密码、凯撒密码、Scytale 密码棒、维吉尼亚、Gronsfeld、Beaufort、AutoKey 自动密钥、Porta、Playfair、Nihilist 虚无党、列移位、Hill 希尔、仿射、Bifid 双分、Trifid 三分、Polybius 方阵、ADFGX、ADFGVX、FourSquare 四方、格雷码 GrayCode、Trithemius 渐进移位、杰斐逊轮盘、AMSCO 密码、Ragbaby 密码、Trilitère 三元密码、Skip 跳读密码、VIC 密码、Phillips 密码、Bellaso 密码、Slidefair 密码、Collon 密码、跳舞小人 Dancing Men、黄道十二宫 Z408、三方密码 Three-square、Monome-Binome 单子双子、元音密码、列置换密码、行置换密码、一次一密 OTP、关键字密码、
-简单替换、滚动密钥、同音替换、双重列移位、Pollux 密码、Morbit 密码、书卷密码、转动格栅、卡丹格 Cardan、Bazeries 密码、Fenham 密码、Pizzini 密码、Kamasutra 爱经密码、Enigma 恩尼格玛机、M-209 转轮密码机、Typex 英国转轮密码机、SIGABA / ECM Mark II 密码机、Lorenz SZ40/42 密码附件、Colossus 计数破译机、Rot 任意位移、GoldBug 金甲虫密码、曲路密码、凯撒箱换位 Caesar Box、曲路密码 Curve Cipher、Chaocipher、跨界棋盘、Nihilist 密码、Solitaire 扑克流密码、LS47 字母牌密码、Alberti 圆盘、Gematria 数值、Four-square 四方（keyword）、Two-square 双方、变体 Beaufort、Redefence 栅栏、Enigma（多转子高级版）。
+栅栏密码、凯撒密码、多语种凯撒、Scytale 密码棒、维吉尼亚、Gronsfeld、Beaufort、AutoKey 自动密钥、Porta、Playfair、Nihilist 虚无党、列移位、Hill 希尔、仿射、Bifid 双分、Trifid 三分、Polybius 方阵、ADFGX、ADFGVX、FourSquare 四方、格雷码 GrayCode、Trithemius 渐进移位、杰斐逊轮盘、AMSCO 密码、Ragbaby 密码、Trilitère 三元密码、Skip 跳读密码、VIC 密码、Phillips 密码、Bellaso 密码、Slidefair 密码、Collon 密码、跳舞小人 Dancing Men、黄道十二宫 Z408、三方密码 Three-square、Monome-Binome 单子双子、元音密码、列置换密码、行置换密码、一次一密 OTP、
+关键字密码、简单替换、滚动密钥、同音替换、双重列移位、Pollux 密码、Morbit 密码、书卷密码、转动格栅、卡丹格 Cardan、Bazeries 密码、Fenham 密码、Pizzini 密码、Kamasutra 爱经密码、Enigma 恩尼格玛机、M-209 转轮密码机、Typex 英国转轮密码机、SIGABA / ECM Mark II 密码机、Lorenz SZ40/42 密码附件、Colossus 计数破译机、Rot 任意位移、GoldBug 金甲虫密码、曲路密码、凯撒箱换位 Caesar Box、曲路密码 Curve Cipher、Chaocipher、跨界棋盘、Nihilist 密码、Solitaire 扑克流密码、LS47 字母牌密码、Alberti 圆盘、Gematria 数值、Four-square 四方（keyword）、Two-square 双方、变体 Beaufort、Redefence 栅栏、Enigma（完整转子配置）、LC4 / ElsieFour 手工认证密码、Gromark 链加混合表密码、Mirdek 扑克牌流密码、
+DIANA 互逆三字母 OTP 密码、CipherSaber-1 / CipherSaber-2 极简流密码、SECOM 冷战手工密码、RS44 镂空网格密码、M-138-A 美军纸条密码、Kryha 机械步进密码盘、Fialka M-125 紫罗兰密码机、TSEC/KL-7 (ADONIS / POLLUX / K7-L)、PURPLE 九七式欧文印字机、NEMA 瑞士十轮密码机、SG-41 希特勒磨坊密码机、Hebern 赫伯恩转子密码机、Hagelin C-52 / CX-52 密码机、夏多密码 (Shadow Cipher)。
 
 ### 现代密码·分组
 
@@ -283,52 +286,54 @@ AES、DES、3DES / TripleDES、Kuznyechik（GOST R 34.12-2015）、TEA、XTEA、
 
 ### 现代密码·流
 
-RC4、XOR、Rabbit 流密码、Salsa20、ChaCha20、FlashSwirl 闪旋、ZUC 祖冲之、ZUC-GXM 鉴别式加密、ZUC-MUR 鉴别式加密、A5/1 流密码、A5/2 流密码、E0 流密码、HC-128 流密码、HC-256 流密码、Sosemanuk、Spritz 流密码、VMPC 流密码、MICKEY-128 2.0、Trivium 流密码、Grain v1 流密码、Grain-128AEAD 认证加密、RC4-drop / CipherSaber-2、XSalsa20。
+RC4、XOR、Rabbit 流密码、Salsa20、ChaCha20、FlashSwirl 闪旋、ZUC 祖冲之、ZUC-GXM 鉴别式加密、ZUC-MUR 鉴别式加密、128-EEA3 保密算法、128-EIA3 完整性算法、ZUC-256 流密码、ZUC-256-MAC 消息认证码、A5/1 流密码、A5/2 流密码、E0 流密码、HC-128 流密码、HC-256 流密码、Sosemanuk、Spritz 流密码、VMPC 流密码、MICKEY-128 2.0、Trivium 流密码、Grain v1 流密码、Grain-128AEAD 认证加密、RC4-drop / CipherSaber-2、XSalsa20。
 
 ### 现代密码·非对称
 
-RSA、RSA 密钥对生成、ECDSA 密钥对生成、ECDSA 签名、ECDSA 验签、ECDSA 签名格式转换、ECC 点运算、ECDH 共享密钥（素数域曲线）、RSA-OAEP 加密、RSA-OAEP 解密、X25519 密钥生成、X25519 共享密钥（私钥+对方公钥）、HPKE 加密（Base）、HPKE 解密（Base）、RSA 参数计算（p,q→n,φ,d）、模逆（a⁻¹ mod m）、扩展欧几里得（Bézout）、中国剩余定理 CRT、大数快速幂（base^exp mod m）、SM2 密钥对生成、SM2 加解密、SM2 签名、SM2 验签、SM2 密钥交换、SM9 密钥生成、SM9 签名、SM9 验签、SM9 加解密、BLS 密钥生成、BLS 签名、BLS 验签、BLS 聚合验签、Merkle 包含证明、Merkle 证明验证、Pedersen 承诺、Feldman VSS、LSAG 环签名、LSAG 环签名验证、ElGamal、ElGamal 密钥生成、
-PEM → DER、DER → PEM、PEM → JWK、JWK → PEM、私钥 → 公钥、RSA 签名、RSA 验签、Ed448 签名、Ed448 验签、X448 密钥生成、X448 共享密钥、GOST R 34.10-2012 签名、GOST R 34.10-2012 验签、PGP 密钥对生成、PGP 加密、PGP 解密、PGP 签名、PGP 验签、PGP 加密并签名、PGP 解密并验签、PGP 密钥解析、Ed25519 密钥生成、Ed25519 签名、Ed25519 验签、背包加密（Merkle-Hellman）、DSA 密钥对/参数组生成、DSA 签名、DSA 验签、DSA 重用 k 攻击、X.509 证书解析、SSH 公钥解析（authorized_keys/known_hosts）、CSR 证书请求解析（PKCS#10）、X.509 CRL 吊销列表解析、Rabin 密码、Paillier 密钥对生成、Paillier 加解密、Paillier 同态加、Schnorr 密钥对生成、Schnorr 签名、Schnorr 验签、
-Schnorr nonce 重用攻击、KZG 证明验证、KZG blob 承诺、OpenSSH 私钥解析、JWK OKP 导入、JWK OKP 导出、CMS / PKCS#7 验签、X.509 证书链验签、OpenSSH SSHSIG 验签、统一验签入口、十六进制 → 对象标识符、对象标识符 → 十六进制。
+RSA、RSA 密钥对生成、ECDSA 密钥对生成、ECDSA 签名、ECDSA 验签、ECDSA 签名格式转换、ECC 点运算、ECDH 共享密钥（素数域曲线）、RSA-OAEP 加密、RSA-OAEP 解密、X25519 密钥生成、X25519 共享密钥（私钥+对方公钥）、HPKE 加密（Base）、HPKE 解密（Base）、RSA 参数计算（p,q→n,φ,d）、模逆（a⁻¹ mod m）、扩展欧几里得（Bézout）、中国剩余定理 CRT、大数快速幂（base^exp mod m）、PEM ↔ DER、PEM ↔ JWK、私钥 → 公钥、X.509 证书解析、SSH 公钥解析（authorized_keys/known_hosts）、SM2 密钥对生成、SM2 加解密、SM2 签名、SM2 验签、SM2 密钥交换、SM9 密钥生成、SM9 签名、SM9 验签、SM9 加解密、BLS 密钥生成、BLS 签名、BLS 验签、BLS 聚合验签、Merkle 包含证明、Merkle 证明验证、Pedersen 承诺、
+Feldman VSS、LSAG 环签名、LSAG 环签名验证、ElGamal、ElGamal 密钥生成、RSA 签名、RSA 验签、Ed448 签名、Ed448 验签、X448 密钥生成、X448 共享密钥、Ed448 密钥生成、GOST R 34.10-2012 签名、GOST R 34.10-2012 验签、PGP 密钥对生成、PGP 加解密、PGP 签名、PGP 验签、PGP 加密并签名、PGP 解密并验签、PGP 密钥解析、Ed25519 密钥生成、Ed25519 签名、Ed25519 验签、背包加密（Merkle-Hellman）、DSA 密钥对/参数组生成、DSA 签名、DSA 验签、DSA 重用 k 攻击、CSR 证书请求解析（PKCS#10）、X.509 CRL 吊销列表解析、Rabin 密码、Paillier 密钥对生成、Paillier 加解密、Paillier 同态加、Schnorr 密钥对生成、Schnorr 签名、Schnorr 验签、Schnorr nonce 重用攻击、KZG 证明验证、
+KZG blob 承诺、OpenSSH 私钥解析、JWK OKP 导入、JWK OKP 导出、CMS / PKCS#7 验签、X.509 证书链验签、OpenSSH SSHSIG 验签、统一验签入口、ASN.1 OID ↔ 十六进制、OFD / PDF 电子印章验签、OCSP 报文与流量解析、证书吊销状态核验（CRL / OCSP）、SM2 Z_A / e 预处理摘要计算、SM2 两方协同签名（含自动验签）、RFC 3161 / GM/T 0033 时间戳解析、X.509 证书合规检查（RFC 5280 / GM/T 0015）、X.509 证书签发与 CSR / PFX 生成、X.509 证书公钥替换与重签、CMS / PKCS#7 签名与信封构建、ECC 公钥点压缩 / 解压缩、非对称密钥格式全能互转、SM9 密钥封装、SM9 密钥交换、经典 DH 密钥协商（RFC 3526）、ASN.1 / DER 结构解析（X.690）。
 
 ### 零知识证明
 
-Schnorr 零知识证明生成、Schnorr 零知识证明验证、DLEQ 批量零知识证明生成、DLEQ 批量零知识证明验证。
+Schnorr 零知识证明生成、Schnorr 零知识证明验证、DLEQ 批量零知识证明生成、DLEQ 批量零知识证明验证、Sigma 组合证明生成（AND / OR）、Sigma 组合证明验证（AND / OR）、Bulletproofs 范围证明生成、Bulletproofs 范围证明验证。
 
 ### 现代密码·格密码
 
-ML-KEM 密钥生成、ML-KEM 封装、ML-KEM 解封装、NTRU 系数打包、NTRU 系数解包、NTRU 密钥生成（真参数）、NTRU 加解密（真参数）、ML-DSA 密钥生成、ML-DSA 签名、ML-DSA 验签、Falcon 密钥生成、Falcon 签名、Falcon 公钥解析、Falcon 验签。
+ML-KEM 密钥生成、ML-KEM 封装、ML-KEM 解封装、NTRU 系数打包、NTRU 系数解包、NTRU 密钥生成（真参数）、NTRU 加解密（真参数）、ML-DSA 密钥生成、ML-DSA 签名、ML-DSA 验签、Falcon 密钥生成、Falcon 签名、Falcon 公钥解析、Falcon 验签、FrodoKEM 密钥生成、FrodoKEM 封装、FrodoKEM 解封装。
 
 ### 现代密码·后量子
 
-PQC blob 解析（ML-KEM/ML-DSA/SLH-DSA）、X-Wing 密钥生成、X-Wing 封装、X-Wing 解封装、XMSS 密钥生成、XMSS 签名、XMSS 验签、LMS/HSS 签名、LMS/HSS 验签、HQC 密钥生成、HQC 加解密、SLH-DSA 密钥生成、SLH-DSA 签名、SLH-DSA 验签。
+PQC blob 解析（ML-KEM/ML-DSA/SLH-DSA）、X-Wing 密钥生成、X-Wing 封装、X-Wing 解封装、XMSS 密钥生成、XMSS 签名、XMSS 验签、LMS 密钥生成、LMS/HSS 签名、LMS/HSS 验签、HQC 密钥生成、HQC 加解密、SLH-DSA 密钥生成、SLH-DSA 签名、SLH-DSA 验签、TLS 1.3 混合 KEM 密钥生成、TLS 1.3 混合 KEM 封装、TLS 1.3 混合 KEM 解封装、ML-KEM / ML-DSA 密钥封装转换 (SPKI / PKCS#8)、Classic McEliece 密钥生成、Classic McEliece 封装、Classic McEliece 解封装、BIKE 密钥生成、BIKE 封装、BIKE 解封装、PQC 迁移就绪度与 CBOM 合规审计、PQC X.509/PKCS#8 密钥编解码 (RFC 9881/9909/9935/10073)、PQC CMS 线格式解析与校验 (RFC 9882/9936/10082)、TLS 1.3 (RFC 10024) 与 OpenSSH (RFC 10042/9941) 混合 KEX 线格式解析、JOSE / COSE ML-DSA 密钥与签名校验转换 (RFC 9964)、量子密码破译资源与 HNDL 风险估算器、MAYO-1 密钥生成（Round 3 候选）、MAYO-1 签名（Round 3 候选）、MAYO-1 验签（Round 3 候选）、FN-DSA 签名（FIPS 206 草案对齐）、FN-DSA 验签（FIPS 206 草案对齐）、FN-DSA / Falcon 头部与草案合规检查。
 
 ### 现代密码·其他
 
-Fernet、XOR 循环补齐、ChaCha20-Poly1305 AEAD、JWT、JWT None 攻击、JWE 结构识别、PASETO 识别、JWT 签发、JWT 验签、哥斯拉 PHP_XOR_BASE64、冰蝎 AES-ECB、ROR13 API 哈希、字节算术 (mod 256)、BWT 块排序变换、Flask Session 解码、Flask Session 签发、Flask Session 验签、HOTP、TOTP、离散对数求解（DLP）、Ascon-AEAD128、JWS 签发、JWS 验签、JWE 加解密、PASETO v4 签发（public）、PASETO v4 验签（public）、Shamir 秘密共享、Xoodyak-AEAD。
+Fernet、XOR 循环补齐、ChaCha20-Poly1305 AEAD、AEGIS-128L、AEGISMAC-128L、AEGIS-128X2、AEGISMAC-128X2、AEGIS-128X4、AEGISMAC-128X4、AEGIS-256、AEGISMAC-256、AEGIS-256X2、AEGISMAC-256X2、AEGIS-256X4、AEGISMAC-256X4、AEGIS-256-SIV、JWT、JWT None 攻击、JWE 结构识别、PASETO 识别、JWT 签发、JWT 验签、哥斯拉 PHP_XOR_BASE64、冰蝎 AES-ECB、ROR13 API 哈希、字节算术 (mod 256)、BWT 块排序变换、Flask Session 解码、Flask Session 签发、Flask Session 验签、HOTP、TOTP、离散对数求解（DLP）、Ascon-AEAD128、JWS 签发、JWS 验签、JWE 加解密、PASETO v4 签发（public）、PASETO v4 验签（public）、Shamir 秘密共享、
+Xoodyak-AEAD、TLS / TLCP PRF 密钥派生、TLS / TLCP 会话密钥展开。
 
-AEGIS-128L、AEGIS-128X2、AEGIS-128X4、AEGIS-256、AEGIS-256X2、AEGIS-256X4（均支持 AEAD 和 AEGISMAC）；AEGIS-256-SIV（兼容 [fzxx/AEGIS](https://github.com/fzxx/AEGIS) 的确定性认证加密）。
+AEGIS-256-SIV 兼容 [fzxx/AEGIS](https://github.com/fzxx/AEGIS) 的确定性认证加密。
 
 ### 哈希 / 校验
 
 MD5、MD4、SHA-1、SHA-256、SHA-384、SHA-512、HMAC、CRC32、CRC16、NTLM、SHA-3、Keccak（多档）、SHAKE128、SHAKE256、SSDEEP 模糊哈希、SM3、RIPEMD（多档）、BLAKE2b、BLAKE2s、Adler-32、CRC-8、CRC-8/MAXIM、CRC-64、CRC-32C、FNV-1a、MurmurHash3-32、MD6、Snefru、SHA-0、HAS-160、GOST R 34.11-94、Poly1305 MAC、GHASH（GCM 认证哈希）、Argon2 KDF（Argon2d/i/id）、Tiger / Tiger2 哈希（192-bit）、Kupyna 哈希（DSTU 7564:2014）、KMAC、CMAC 扩展、SHA-224、cSHAKE、
-通用 CRC（参数化）、CRC-16/MODBUS、CRC-16/CCITT-FALSE、CRC-16/ARC、CRC-16/XMODEM、Fletcher、BSD checksum、SysV checksum、Verhoeff 校验、MD2、PBKDF2、HKDF、LM Hash、EVP_BytesToKey、Ascon-Hash256、Streebog（GOST R 34.11-2012）、Bcrypt、SipHash-2-4 / 1-3、scrypt 密钥派生、Balloon 密钥派生、Lyra2 密钥派生、yescrypt 密钥派生、BLAKE3、Pearson 哈希、Whirlpool（CC 变体/轮数）、Whirlpool、Skein、Grøstl、JH、xxHash 极速哈希、CityHash 非加密哈希、Poseidon、Poseidon2、Xoodyak-Hash、TCP/IP 校验和、XOR 分块校验和、奇偶校验位、CRC Checksum（CC 全预设）、Generate all checksums（CC 对齐）、SHA-2（CC 六档）、
-CTPH（模糊哈希）、Generate all hashes（CC 对齐）。
+通用 CRC（参数化）、CRC-16/MODBUS、CRC-16/CCITT-FALSE、CRC-16/ARC、CRC-16/XMODEM、Fletcher、BSD checksum、SysV checksum、Verhoeff 校验、MD2、PBKDF2、HKDF、LM Hash、EVP_BytesToKey、Ascon-Hash256、Streebog（GOST R 34.11-2012）、Bcrypt、SipHash-2-4 / 1-3、scrypt 密钥派生、Balloon 密钥派生、Lyra2 密钥派生、yescrypt 密钥派生、BLAKE3、Pearson 哈希、Whirlpool（CC 变体/轮数）、Whirlpool、Skein、Grøstl、JH、xxHash 极速哈希、CityHash 非加密哈希、Poseidon、Poseidon2、Xoodyak-Hash、TCP/IP 校验和、XOR 分块校验和、奇偶校验位、CRC Checksum（全预设）、Generate all checksums（全量校验）、SHA-2（全六档）、
+CTPH（模糊哈希）、生成全部哈希（Generate all hashes）。
 
 ### 进制 / 字符集
 
-IBAN 校验位（mod-97）、玛雅数字、巴比伦数字、埃及数字、进制互转、字符↔进制ASCII、IEEE754 浮点、BCD 码、二进制补零对齐、混合进制解码、数字串分割 ASCII、ASCII 偏移、十进制转任意进制浮点、原码反码补码、任意进制浮点转十进制、原反补码转十进制、补零对齐、Hex N 位分割、字符集互转、时间戳 ↔ 时间、最大公约数、素数分解、斐波那契解码、负进制、平衡三进制、阶乘进制、Zeckendorf 表示、罗马数字、中文数字、连分数、Stern-Brocot 路径、Collatz 序列、大素数生成、素性检验（Miller-Rabin）、进制数值串异或、IPv4 ↔ 整数、IPv6 压缩/展开、MAC 地址格式互转、CIDR 子网计算、User-Agent 解析、
-Unix 时间戳 ↔ ISO8601、Windows FILETIME ↔ ISO8601、Mac HFS+ 时间 ↔ ISO8601、Cocoa 时间 ↔ ISO8601、DOS 日期时间 ↔ ISO8601、汉字日期 ↔ ISO8601、时区转换、Luhn 校验位、ISBN-10/13 校验位、EAN-13 校验位、身份证 18 位校验位、UPC-A 校验位、银行卡 BIN 识别、度分秒 ↔ 十进制、Geohash 编码、Plus Code / OLC、Maidenhead 网格、UTM 坐标、颜色编码互转、颜色全息信息、位反转、位循环移位、字节序反转、位平面提取、整串字节倒序、儒略日 ↔ ISO8601、Excel 序列日期 ↔ ISO8601、Chrome 时间 ↔ ISO8601、雪花 ID 解析、UNIX 文件权限、海明码 Hamming Code、Bech32 编码、UUID 解析、VarInt (LEB128)、生成 UUID (Generate UUID)、点数记数（骰面 / 骨牌）、大数计算器（BigInt）、素数判定与筛选、随机种子生成、增强随机安全、
-公开随机信标验证、一键多进制转换、程序员计算器、ObjectID 时间戳解析。
+IBAN 校验位（mod-97）、玛雅数字、巴比伦数字、埃及数字、进制互转、字符↔进制ASCII、IEEE754 浮点、BCD 码、二进制补零对齐、混合进制解码、数字串分割 ASCII、ASCII 偏移、十进制 ↔ 任意进制浮点、原码反码补码、补零对齐、Hex N 位分割、字符集互转、时间戳 ↔ 时间、最大公约数、素数分解、斐波那契解码、负进制、平衡三进制、阶乘进制、Zeckendorf 表示、罗马数字、中文数字、连分数、Stern-Brocot 路径、Collatz 序列、大素数生成、素性检验（Miller-Rabin）、进制数值串异或、IPv4 ↔ 整数、IPv6 压缩/展开、MAC 地址格式互转、CIDR 子网计算、User-Agent 解析、Unix 时间戳 ↔ ISO8601、Windows FILETIME ↔ ISO8601、
+Mac HFS+ 时间 ↔ ISO8601、Cocoa 时间 ↔ ISO8601、DOS 日期时间 ↔ ISO8601、汉字日期 ↔ ISO8601、时区转换、Luhn 校验位、ISBN-10/13 校验位、EAN-13 校验位、身份证 18 位校验位、UPC-A 校验位、银行卡 BIN 识别、大数计算器（BigInt）、度分秒 ↔ 十进制、Geohash 编码、Plus Code / OLC、Maidenhead 网格、UTM 坐标、颜色编码互转、颜色全息信息、位反转、位循环移位、字节序反转、位平面提取、整串字节倒序、儒略日 ↔ ISO8601、Excel 序列日期 ↔ ISO8601、Chrome 时间 ↔ ISO8601、雪花 ID 解析、UNIX 文件权限、海明码 Hamming Code、Bech32 编码、UUID 解析、VarInt (LEB128)、生成 UUID (Generate UUID)、点数记数（骰面 / 骨牌）、素数判定与筛选、随机种子生成、增强随机安全、公开随机信标验证、一键多进制转换、
+程序员计算器、ObjectID 时间戳解析、矩阵模运算 / 线性代数计算。
 
 ### 分析 / 爆破
 
 XOR 单字节爆破、字符频率分布、香农熵、词频统计、汉明距离、编辑距离、等长 ASCII 对比、De Bruijn 序列、文本↔大整数、提取哈希串、大小写全排列、交替大小写、KNN 分类（新能源车 A/B）、字符串异或数字+1 穷举、哈希类型识别、维吉尼亚全自动破解、Hill 已知明文攻击、Playfair 爬山破解、频率分析（n-gram）、重合指数 IC（含分组）、Kasiski 检验、卡方检验（详细）、单表替换自动求解、凯撒/ROT 自动求位移、坐标公式求解（Plausibär）、椭圆曲线参数识别、SSTI 关键字识别、XOR crib-drag 已知明文拖动、SHA 长度扩展、字典生成、格式嗅探、flag 自动提取器、xortool 一体化（重复密钥 XOR 分析）、螺旋矩阵读取、数织 / Nonogram 求解、截断 LCG 种子恢复、Babai 最近平面（CVP）、HNP 隐藏数问题、CRC32 反向碰撞、Geffe 生成器、
-Geffe 相关攻击、pcap 文件修复、LFSR 序列恢复、xorshift 状态恢复、专用文本提取器、Haversine 球面距离、GM/T 0005 随机性检测、商密模块自检（GM/T 0028）。
+Geffe 相关攻击、pcap 文件修复、LFSR 序列恢复、xorshift 状态恢复、专用文本提取器、Haversine 球面距离、GM/T 0005 随机性检测、商密模块自检（GM/T 0028）、哈希算法识别（已知明文比对）、密评量化评估计算（GB/T 39786-2021）、多文件频率矩阵与首字母汇总。
 
 ### 密码攻击
 
-AEAD nonce 重用（ChaCha20-Poly1305）、ECDSA nonce 重用攻击、哈希字典爆破（小字典演示）、HMAC 密钥爆破（小字典演示）、RSA 小 e 攻击（整数开根）、RSA 共模攻击、RSA Wiener 攻击（连分数）、费马分解（p,q 相近）、Pollard rho 分解、格基归约 LLL 攻击、RSA dp/dq 泄露求 d、RSA LSB Oracle 攻击、RSA Bleichenbacher 攻击、RSA Coppersmith 小根攻击、RSA Boneh-Durfee 提示、Bombe 图灵炸弹机、Multiple Bombe 批量炸弹机、SM2 已知明文攻击（随机数复用）、SM2 签名随机数攻击（私钥恢复）、SM2 加密随机数泄露解密、SM3 长度扩展攻击、RSA 公共因子分解（批量 GCD）、RSA Hastad 广播攻击、RSA Pollard p-1 分解、PRNG 破解（LCG / MT19937）、哈希长度扩展攻击（MD5/SHA1/SHA256）、SM4-CTR/OFB 密钥流复用攻击、ZUC 密钥流复用攻击、SM4-CBC 位翻转构造、SM4-ECB 已知明文码本攻击、SM4-GCM nonce 重用认证伪造。
+AEAD nonce 重用（ChaCha20-Poly1305）、ECDSA nonce 重用攻击、哈希字典爆破（小字典演示）、HMAC 密钥爆破（小字典演示）、RSA 小 e 攻击（整数开根）、RSA 共模攻击、RSA Wiener 攻击（连分数）、费马分解（p,q 相近）、Pollard rho 分解、格基归约 LLL 攻击、RSA dp/dq 泄露求 d、RSA LSB Oracle 攻击、RSA Bleichenbacher 攻击、RSA Coppersmith 小根攻击、RSA Boneh-Durfee 提示、Bombe 图灵炸弹机、Multiple Bombe 批量炸弹机、SM2 已知明文攻击（随机数复用）、SM2 签名随机数攻击（私钥恢复）、SM2 加密随机数泄露解密、SM3 长度扩展攻击、RSA 公共因子分解（批量 GCD）、RSA Hastad 广播攻击、RSA Pollard p-1 分解、PRNG 破解（LCG / MT19937）、哈希长度扩展攻击（MD5/SHA1/SHA256）、SM4-CTR/OFB 密钥流复用攻击、ZUC 密钥流复用攻击、SM4-CBC 位翻转构造、SM4-ECB 已知明文码本攻击、SM4-GCM nonce 重用认证伪造、RSA 弱点智能审计与自动攻破、ECC / SM2 弱点审计与攻击恢复、分组密码模式证伪审计、CBC-MAC 拼接伪造攻击、流密钥复用恢复与篡改 (CTR/OFB/流密码)、ECB 块频可视化分析、已知明文码本映射还原、BKZ-β 精确 BigInt 格基归约、256 位 HNP 偏置 Nonce 格攻击、
+相关功耗分析 (CPA)、差分功耗分析 (DPA)、TVLA 泄漏评估 (Welch t-test)、时序侧信道统计分析、ECC Smart 反常曲线攻击、ECC Pohlig-Hellman 光滑阶攻击、ECC MOV 配对归约攻击、Poly1305 Nonce 复用密钥恢复与标签伪造、RSA Boneh-Durfee 真求解（d < N^0.292）、RSA 部分私钥泄露攻击（LSB / MSB）、RSA ROCA 漏洞检测与演示分解（CVE-2017-15361）。
 
 ### 压缩 / 归档
 
@@ -340,7 +345,7 @@ Office 哈希提取（office2john）、CRC32 碰撞爆破、ZIP 弱口令爆破�
 
 ### 取证 / 流量
 
-pcap/pcapng 结构解析、TCP 流重组、HTTP 对象提取、DNS 隧道检测、ICMP 载荷提取、pcap 字段提取/过滤、HTTP 分块解码（Dechunk）、OLE/CFB 容器静态提取、Minecraft level.dat 解析、Minecraft 地图渲染、文件雕刻（Foremost JS）、文件附加数据剥离、流量可读结论、USB 键盘流量解析、USB 鼠标流量解析、FTP 对象提取、TLS1.2 已知密钥还原、WPA2 握手校验/CCMP 解密、Minecraft 文本情报提取、Minecraft NBT 树查看器、剥离 HTTP 头、Defang IP 地址、Defang URL、Fang URL（还原）、剥离 IPv4 头、剥离 TCP 头、剥离 UDP 头、YARA 规则扫描、反汇编 ARM、反汇编 x86。
+pcap/pcapng 结构解析、TCP 流重组、HTTP 对象提取、DNS 隧道检测、ICMP 载荷提取、pcap 字段提取/过滤、HTTP 分块解码（Dechunk）、OLE/CFB 容器静态提取、Minecraft level.dat 解析、Minecraft 地图渲染、文件雕刻（Foremost JS）、文件附加数据剥离、流量可读结论、USB 键盘流量解析、USB 鼠标流量解析、FTP 对象提取、TLS1.2 已知密钥还原、WPA2 握手校验/CCMP 解密、Minecraft 文本情报提取、Minecraft NBT 树查看器、剥离 HTTP 头、Defang IP 地址、URL Defang / Fang（脱敏与还原）、剥离 IPv4 头、剥离 TCP 头、剥离 UDP 头、YARA 规则扫描、反汇编 ARM、反汇编 x86、TLCP / TLS 流量解析与密钥解密、ISO 7816-4 APDU 解析、USB CCID / UKey 报文解析、IPsec / IKE / GM 0022 报文解析、HAR 1.2 HTTP 归档取证分析、多文件 Misc 综合体检、多文件尾部剥离与排序拼接。
 
 ### 文件格式 / 结构
 
@@ -348,16 +353,16 @@ pyc/exe 反编（本地桥）、HTML 注释提取、ZIP 注释提取、sssEFs �
 
 ### 数据结构 / 序列化
 
-隐写检测（文本 / 文件）、Base64url ↔ JSON、PEM/DER 结构解析、ASN.1 TLV 解析、SSH 公钥解析、比特币地址识别、以太坊地址识别、Protobuf Wire 解析、MessagePack 解析、CBOR 解析、BSON 文档解析、PHP serialize 解析、Java 序列化识别、Hex 区间提取、字节分布统计、差异对比、Rison、Pickle 反汇编、CBOR 编码、MessagePack 编码、BSON 序列化、PHP serialize 生成、Protobuf 编码、加密货币地址解析、哈夫曼编解码（通用）、单位换算、JSON / CSV / XML / YAML 转换、SNORT Hex Content 解码、SNORT Hex Content 编码、笛卡尔积、幂集、Jsonata 查询、jq JSON 查询。
+隐写检测（文本 / 文件）、Base64url ↔ JSON、PEM/DER 结构解析、SSH 公钥解析、比特币地址识别、以太坊地址识别、Protobuf Wire 解析、MessagePack 解析、CBOR 解析、BSON 文档解析、PHP serialize 解析、Java 序列化识别、Hex 区间提取、字节分布统计、差异对比、Rison、Pickle 反汇编、CBOR 编码、MessagePack 编码、BSON 序列化、PHP serialize 生成、Protobuf 编码、加密货币地址解析、哈夫曼编解码（通用）、单位换算、JSON / CSV / XML / YAML 转换、SNORT Hex Content、笛卡尔积、幂集、Jsonata 查询、jq JSON 查询。
 
 ### 图像 / 二维码
 
-PNG 全块解析、JPEG APPn 段列举、GIF 注释扩展、GIF 多帧提取、ICC 剥离、图像基础操作、拆分颜色通道（R/G/B/A）、PNG 文本块读写、PNG 高度修改、EXIF 提取、位平面分解、图像差异对比、PNG 宽高爆破恢复、BMP 宽高修复、QR 码生成、条码类型判定、QR 码解码、QR 格式信息爆破、图片横/纵/方形合并、Novel_In_Image 文字↔图片、近邻法图片隐写提取、二维码 / 条形码扫描解析、条码生成（1D/2D 八符号）、OCR 文字识别（英文 / 简体中文）、图像结构分析（归一）、二进制转图片、图片转 Base64/dataURI、Base64/dataURI 转图片、图片转二进制点阵、图片还原数值数据、数值数据渲染成图、BMP 调色板隐写分析、GIF 帧时序隐写、JPEG 宽高修复、图片压缩、图片黑白化、图片像素化、图片毛玻璃、图片转素描、图片文字化（字符画）、
+PNG 全块解析、JPEG APPn 段列举、GIF 注释扩展、GIF / APNG 动图多帧提取、ICC 剥离、图像基础操作、拆分颜色通道（R/G/B/A）、PNG 文本块读写、PNG 高度修改、EXIF 提取、位平面分解、图像差异对比、PNG 宽高爆破恢复、BMP 宽高修复、QR 码生成、条码类型判定、QR 码解码、QR 格式信息爆破、图片横/纵/方形合并、Novel_In_Image 文字↔图片、近邻法图片隐写提取、二维码 / 条形码扫描解析、条码生成（1D/2D 八符号）、OCR 文字识别（英文 / 简体中文）、图像结构分析（归一）、LovelyPNG、二进制转图片、图片转 Base64/dataURI、Base64/dataURI 转图片、图片转二进制点阵、数值数据 ↔ 图片、BMP 调色板隐写分析、GIF 帧时序隐写、JPEG 宽高修复、图片压缩、图片黑白化、图片像素化、图片毛玻璃、图片转素描、图片文字化（字符画）、
 GIF 合成、精灵图互转。
 
 ### 音频 / 音视频
 
-WAV 头解析、SSTV 模式识别、PCM 波形变换、SSTV 慢扫描电视 编/解、DTMF 拨号音 WAV、摩斯音频编解码、音频频谱图（STFT）。
+WAV 头解析、SSTV 模式识别、PCM 波形变换、SSTV 慢扫描电视 编/解、DTMF 拨号音 WAV、摩斯音频编解码、音频频谱图（STFT）、MP3 帧位与结构隐写分析。
 
 ### 文本隐写
 
@@ -365,11 +370,11 @@ WAV 头解析、SSTV 模式识别、PCM 波形变换、SSTV 慢扫描电视 编/
 
 ### 文件隐写
 
-LSB 像素隐写、PixelJihad、Arnold 猫脸变换、Arnold 猫脸暴破、F5 JPEG 隐写 编/解、音频 LSB 提取、音频 LSB 嵌入（出题）、JPHS · JPEG 隐写、OpenPuff · 多载体、OurSecret · 隐写、jsteg JPEG 隐写 编/解、StegoX 深层隐写、LSB 深度扫描（全通道 · 位平面）、光栅隐写拆图、MP3Stego 解码（-X -P）、EXIF 缩略图提取、StegSolve 图像分析、DCT 盲水印、双图盲水印(F) 频域叠加、OutGuess 隐写（双向）、steghide 隐写（双向）、GifShuffle 调色板隐写、WaterMarkH 频域隐形水印、DWT-DCT-SVD 盲水印、幻影坦克、小番茄图片混淆、图像 2D FFT 幅度谱、TTL 隐写（IP 包 TTL 序列）、Stegosaurus pyc 隐写检测、stegpy 隐写（stegv3）、立体图求解、LSB 嵌入（出题）、DeepSound 提取。
+LSB 像素隐写、PixelJihad、Arnold 猫脸变换、Arnold 猫脸暴破、F5 JPEG 隐写 编/解、音频 LSB 提取、音频 LSB 嵌入（出题）、JPHS · JPEG 隐写、OpenPuff · 多载体、OurSecret · 隐写、jsteg JPEG 隐写 编/解、StegoX 深层隐写、LSB 深度扫描（全通道 · 位平面）、光栅隐写拆图、MP3Stego 解码（-X -P）、EXIF 缩略图提取、StegSolve 图像分析、DCT 盲水印、双图盲水印(F) 频域叠加、OutGuess 隐写（双向）、steghide 隐写（双向）、GifShuffle 调色板隐写、WaterMarkH 频域隐形水印、DWT-DCT-SVD 盲水印、幻影坦克、小番茄图片混淆、图像 2D FFT 幅度谱、TTL 隐写（IP 包 TTL 序列）、Stegosaurus pyc 隐写检测、stegpy 隐写（stegv3）、立体图求解、LSB 嵌入（出题）、DeepSound 提取、JPHS (jphide/jpseek) JPEG 隐写 编/解、OurSecret 容器取证与剥离。
 
 ### 教学演示
 
-X25519 共享密钥（双方私钥）、彩虹表查询（本地演示小表）、PBE-AES 口令爆破（小字典演示）、生日碰撞演示、BB84 量子密钥分发仿真、RANDU 弱 LCG、SPN 差分/线性分析、MD5 截断碰撞演示、LWE 玩具加解密、NTRU 玩具加解密、RC4 KSA/PRGA 可视化、JWT 密钥爆破（小字典演示）、GCM nonce 重用攻击、NTRU CCA-2 加解密、ECDH 小子群/无效曲线攻击、BFV 玩具同态加密（教学）、安全多方计算玩具（教学）、量子算法玩具（Grover / Shor）。
+X25519 共享密钥（双方私钥）、彩虹表查询（本地演示小表）、PBE-AES 口令爆破（小字典演示）、生日碰撞演示、BB84 量子密钥分发仿真、RANDU 弱 LCG、SPN 差分/线性分析、MD5 截断碰撞演示、LWE 玩具加解密、NTRU 玩具加解密、RC4 KSA/PRGA 可视化、JWT 密钥爆破（小字典演示）、GCM nonce 重用攻击、NTRU CCA-2 加解密、ECDH 小子群/无效曲线攻击、BFV 玩具同态加密（教学）、安全多方计算玩具（教学）、量子算法玩具（Grover / Shor）、分组密码轮级过程追踪（SM4 / AES）、E91 纠缠量子密钥分发仿真、B92 两非正交态量子密钥分发仿真。
 
 ## 插件与 AI 接入
 
@@ -425,7 +430,7 @@ AI 的联网出口只有可选的 `aiClient`，且必须用户自备 endpoint + 
 - Jason：提出增加国密攻击工具。
 - [星记 (starnotes-xj)](https://github.com/starnotes-xj)：反馈哈希长度扩展的长度参数问题并提交修正建议（[#9](https://github.com/Henglie/EBCrypto/pull/9)）。
 - [kevinfaustino80-oss](https://github.com/kevinfaustino80-oss)：提出增加哈基密文及 LC4、Fialka、KL-7 等手工与机械密码建议（[#10](https://github.com/Henglie/EBCrypto/issues/10)、[#11](https://github.com/Henglie/EBCrypto/issues/11)）。
-- [easonn1](https://github.com/easonn1)：反馈 BMP 宽高修复问题（[#13](https://github.com/Henglie/EBCrypto/issues/13)），并提交 PNG / JPEG / GIF 尺寸检测与恢复改进提案（[#14](https://github.com/Henglie/EBCrypto/pull/14)、[#15](https://github.com/Henglie/EBCrypto/pull/15)，待修订）。
+- [easonn1](https://github.com/easonn1)：反馈 BMP 宽高修复问题（[#13](https://github.com/Henglie/EBCrypto/issues/13)），贡献 PNG CRC 自洽时基于 IDAT 像素流的宽高恢复（[#14](https://github.com/Henglie/EBCrypto/pull/14)），并提交 JPEG / GIF 宽高检测与恢复改进提案（[#15](https://github.com/Henglie/EBCrypto/pull/15)，待修订）。
 
 ## Community
 

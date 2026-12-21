@@ -28,6 +28,7 @@
  */
 
 import EDU_BASE_TEXT from "./eduContent.part-base.js";       // base + text + radix 家族
+import EDU_UNICODE_CAESAR from './edu/edu-unicode-caesar.js';
 import { getOp } from './registry.js';
 import { operationEducation } from './operationEducation.js';
 import EDU_RSA_SMART_AUDIT from "./edu/edu-rsa-smart-audit.js";
@@ -263,6 +264,7 @@ const EDU = Object.assign(
   EDU_GM_EVAL_SCORING,
   EDU_MATRIX_KEYCONV_SM9EXT,
   EDU_BASE_TEXT,
+  EDU_UNICODE_CAESAR,
   EDU_CLASSIC,
   EDU_CRYPTO,
   EDU_MISC,

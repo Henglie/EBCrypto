@@ -4505,7 +4505,9 @@ function renderOp(inputEditorModule = null) {
         const inEl = document.getElementById("ioIn");
         const text = inEl ? inEl.value : "";
         const rb = inEl && inEl._rawBytes ? inEl._rawBytes : null;
-        runCustomWithTimeout({ opId: op.id, code, dir: state.dir, input: text, params: state.params, rawBytes: rb }).then(cb);
+        runCustomWithTimeout({ opId: op.id, code, dir: state.dir, input: text, params: state.params, rawBytes: rb }, {
+          translate: t, onWarning: toast, confirmMainThread: message => window.confirm(message),
+        }).then(cb);
       },
     });
     config.append(ciRow);
@@ -5817,7 +5819,7 @@ async function convert(src) {
   const fn = useCi
     ? (text, p) => runCustomWithTimeout({
         opId: state.opId, code: ci.code, dir: operationDir, input: text, params: p, rawBytes: p.rawBytes || null,
-      }).then((r) => {
+      }, { translate: t, onWarning: toast, confirmMainThread: message => window.confirm(message) }).then((r) => {
         // 主线程降级没有超时硬杀能力：结果里带 warning 时必须让用户看见，不能只写 console。
         if (r.warning) { try { ioCtl?.reportWarnings?.([r.warning]); } catch { /* 无输入工具栏时忽略 */ } }
         if (!r.ok) throw new Error(r.error + (r.line ? `（第 ${r.line} 行）` : ""));

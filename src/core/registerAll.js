@@ -16,6 +16,7 @@ import "./text.js";
 import "./jsfuck.js";
 import "./textExt.js";
 import "./fancy.js";
+import "./unicodeCaesarOp.js";
 import "./fancy2.js";
 import "./fancyExt.js";
 import "./txtmoji.js"; // txtmoji.com emoji 加密 txtmoji（fancy, 双向, AES-256-CBC OpenSSL + 65 emoji 表 + 切固定前缀, 需密码, 逆向自 txtmoji.com）

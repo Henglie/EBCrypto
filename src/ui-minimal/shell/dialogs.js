@@ -938,6 +938,10 @@ export function openCustomImplDialog(opId, onSaved, opts = {}) {
               input: opts.input ?? "Hello",
               params: opts.params || {},
               rawBytes: null,
+            }, {
+              translate: engine.i18n.t,
+              onWarning: message => { statusOut.textContent = message; },
+              confirmMainThread: message => window.confirm(message),
             });
             statusOut.textContent = res.ok
               ? L(`测试通过 (${res.sandbox})：${typeof res.out === "string" ? res.out.slice(0, 160) : JSON.stringify(res.out).slice(0, 160)}`, `Test PASS (${res.sandbox}): ${typeof res.out === "string" ? res.out.slice(0, 160) : JSON.stringify(res.out).slice(0, 160)}`)
