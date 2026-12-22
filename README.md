@@ -431,7 +431,7 @@ AI 的联网出口只有可选的 `aiClient`，且必须用户自备 endpoint + 
 - Jason：提出增加国密攻击工具。
 - [星记 (starnotes-xj)](https://github.com/starnotes-xj)：反馈哈希长度扩展的长度参数问题并提交修正建议（[#9](https://github.com/Henglie/EBCrypto/pull/9)）。
 - [kevinfaustino80-oss](https://github.com/kevinfaustino80-oss)：提出增加哈基密文及 LC4、Fialka、KL-7 等手工与机械密码建议（[#10](https://github.com/Henglie/EBCrypto/issues/10)、[#11](https://github.com/Henglie/EBCrypto/issues/11)）。
-- [easonn1](https://github.com/easonn1)：反馈 BMP 宽高修复问题（[#13](https://github.com/Henglie/EBCrypto/issues/13)），贡献 PNG CRC 自洽时基于 IDAT 像素流的宽高恢复（[#14](https://github.com/Henglie/EBCrypto/pull/14)），并提交 JPEG / GIF 宽高检测与恢复改进提案（[#15](https://github.com/Henglie/EBCrypto/pull/15)，待修订）。
+- [easonn1](https://github.com/easonn1)：反馈 BMP 宽高修复问题（[#13](https://github.com/Henglie/EBCrypto/issues/13)），贡献 PNG CRC 自洽时基于 IDAT 像素流的宽高恢复（[#14](https://github.com/Henglie/EBCrypto/pull/14)），并提交已合入的 JPEG / GIF 宽高检测与恢复改进（[#15](https://github.com/Henglie/EBCrypto/pull/15)）。
 
 ## Community
 
