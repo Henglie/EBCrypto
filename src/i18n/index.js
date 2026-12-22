@@ -51,7 +51,7 @@ export const LOCALE_META = {
 // 的用户由 initLocale 首渲染前 await；zh 用户体验不受影响（tBilingual 在 en
 // 就绪前退化为单语中文，warmEnglish 空闲预热后自动恢复双语注解）。
 const DICTS = { zh: { ...zh, ...supZh } };
-let _enMain = null; // en 主表原值（applyCnBase 占位比对用）
+let _enMain = null; // 历史占位可能仍沿用被补充描述覆盖的主表值。
 let _paramEn = null; // 英文参数词典（懒加载，覆盖全部核心 op 参数/选项/占位符）
 async function _loadEn() {
   const [main, sup, pDict] = await Promise.all([
@@ -59,9 +59,10 @@ async function _loadEn() {
     import("./desc_supplement_en.js"),
     import("./paramDict.en.js").catch(() => null),
   ]);
-  _enMain = main.default || {};
+  const enMain = main.default || {};
+  _enMain = enMain;
   _paramEn = (pDict && pDict.default) || null;
-  DICTS.en = { ..._enMain, ...(sup.default || {}) };
+  DICTS.en = { ...enMain, ...(sup.default || {}) };
   return DICTS.en;
 }
 // 语言文件在途 import 承诺缓存（防同一语言并发重复拉取）。
@@ -103,11 +104,11 @@ syncHtmlLangDir();
  * 汉语术语），也是这些地区用户真实的阅读预期。
  *
  * 触发条件：该语言的值与 en 表逐字相同 = 补翻时留的英文占位（不是真译文）→ 换成 zh 表的值。
- * 排除 op.*.name：算法名全语言保留英文，是项目既定规则（Base64 就该叫 Base64）。
- * 排除 zh 与 en 本就相同的 key：纯技术专名（JSON / Worker / Markdown），换不换一个样。
+ * 名称和描述均使用合并补充表后的最终值比较；中文须含汉字。
+ * zh 与 en 本就相同的技术专名（Base64 / SHA-256 / AES）保持原样。
  *
- * 放在运行时而不是改 locales/*.js 静态文件的理由：将来新增 key 时占位自动生效，
- * 不必每次补翻都记得回来同步这四个文件。补翻真译文后本逻辑自动让路（值 ≠ en 即跳过）。
+ * 静态表同步中文基底；运行时同时保护以后新增的英文占位。
+ * 补翻真译文后本逻辑自动让路（值 ≠ en 即跳过，不按字符集猜测壮文）。
  */
 export const CN_BASE_LOCALES = new Set(["bo", "ug", "za-Latn", "mn-Mong"]);
 
@@ -123,15 +124,14 @@ export function fallbackLocale(loc = _locale) {
 
 async function applyCnBase(dict) {
   if (!dict) return 0;
-  // 占位比对基准是 en 主表：en 现为按需加载，先确保就绪（正常已在空闲预热完成）。
+  // 使用实际生效的英文/中文合并表，避免漏掉补充描述或回填过时主表。
   const en = DICTS.en || (await ensureLoaded("en")) || null;
   if (!en) return 0;
   let n = 0;
-  for (const k of Object.keys(_enMain || en)) {
-    if (k.startsWith("op.") && k.endsWith(".name")) continue; // 算法名保留英文
-    if (dict[k] !== en[k]) continue;                          // 已有真译文
-    const z = zh[k];
-    if (z == null || z === en[k]) continue;                   // 中文表也是同一串
+  for (const k of Object.keys(dict)) {
+    if (dict[k] !== en[k] && dict[k] !== _enMain?.[k]) continue; // 已有真译文
+    const z = DICTS.zh[k];
+    if (typeof z !== "string" || z === en[k] || !/[\u4e00-\u9fff]/.test(z)) continue;
     dict[k] = z;
     n++;
   }

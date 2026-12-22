@@ -19,6 +19,7 @@
 // tiny inflate（DEFLATE 解压，tinf 算法移植，zlib 许可，零依赖）
 // ============================================================
 import { checkLimit, withLimit, isLimitError } from "./limitGuard.js";
+import { extractBytes } from "./bitsource.js";
 
 const TINF_OK = 0, TINF_ERR = -3;
 const MAX_INFLATE_OUT = 96 * 1024 * 1024;      // tinf 单流软输出阈值
@@ -442,16 +443,15 @@ function extractLSB(samples, channels, arrangement, maxBytes = 128) {
   }
   if (seq.length === 0) return new Uint8Array(0);
   const pxCount = Math.floor(samples.length / channels);
-  const out = [];
-  let acc = 0, nbits = 0;
-  for (let px = 0; px < pxCount && out.length < maxBytes; px++) {
-    const base = px * channels;
-    for (const cidx of seq) {
-      acc = (acc << 1) | (samples[base + cidx] & 1);
-      if (++nbits === 8) { out.push(acc & 0xFF); acc = 0; nbits = 0; if (out.length >= maxBytes) break; }
-    }
-  }
-  return Uint8Array.from(out);
+  if (!pxCount || !(maxBytes > 0)) return new Uint8Array(0);
+  // Preserve the legacy row-major/MSB-first plan and trailing incomplete-pixel behavior.
+  // The shared bit source owns bit packing; this adapter owns arrangement compatibility.
+  const sourceSamples = samples.subarray(0, pxCount * channels);
+  const limit = Number.isFinite(Number(maxBytes)) ? Math.ceil(Number(maxBytes)) : null;
+  return extractBytes({ width: pxCount, height: 1, channels, samples: sourceSamples }, {
+    scan: "row", bitOrder: "msb", select: seq.map(channel => ({ channel, plane: 0 })),
+    limit, strict: false,
+  }).bytes;
 }
 
 function _previewBytes(bytes) {
@@ -495,4 +495,3 @@ export {
   lsbReport,
   inflateZlib,
 };
-

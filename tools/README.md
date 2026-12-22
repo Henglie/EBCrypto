@@ -8,6 +8,14 @@ fork 后想复现构建、自己打包发行，看这里。日常开发用不到
 |---|---|---|
 | `operation_audit_check.mjs` | 核对本地审查账本的现用ID/标签、任务全集、来源SHA、唯一主责与验收证据 | `node tools/operation_audit_check.mjs <ledger.json>`；治理校验不代替算法与界面验收 |
 | `gen_sw_assets.mjs` | 扫描 git 跟踪的 `src/` + `public/`，生成根目录 `sw-assets.js`（PWA 预缓存清单 + ASSET_REV） | **改了 src/ 或 public/ 里的任何文件后**。不跑 = 老用户离线缓存对不上 |
+| `sync_cn_locale_base.mjs` | 四门中文基底语言的英文占位检查与同步，保留已有译文及技术专名 | `node tools/sync_cn_locale_base.mjs` 只读检查；`--write` 同步静态表后须更新离线包字节与 SW |
+| `cn_locale_base_check.mjs` | 中文基底静态表、运行时回退、补充描述优先级与已有译文保护回归 | `node tools/cn_locale_base_check.mjs`；可用 `--out <已有目录/结果.json>` 留证 |
+| `custom_impl_host_check.mjs` | 自定义执行显式宿主回调、降级确认、Worker 消息与取消/超时回归 | `node tools/custom_impl_host_check.mjs`；默认不依赖浏览器或 UI 全局 |
+| `packet_dispatch_check.mjs` | PCAP/PCAPNG 声明式分派与旧入口兼容、私有扩展、错误/截断验证 | `node tools/packet_dispatch_check.mjs`；契约见 [协议分派](../docs/packet-dispatch.md) |
+| `lsb_source_check.mjs` | 图像 LSB 到通用位源的通道/位序/尾部/上限差分验证 | `node tools/lsb_source_check.mjs` |
+| `gen_unicode_caesar.mjs` | 从固定 Unicode17.0 UCD 生成字母/文字分环表并记录源SHA；只在开发时联网 | `node tools/gen_unicode_caesar.mjs`；`--check` 核再生字节 |
+| `unicode_caesar_check.mjs` | 多语种凯撒固定向量、全环边界、异常和资源上限 | `node tools/unicode_caesar_check.mjs`；支持`--report <文件>` |
+| `unicode_caesar_browser_check.mjs` | 双UI/中英三模式、Worker结果/错误、数学与窄屏，支持断网 | 本地服务器+Playwright；`--channel chrome`或`msedge`，`--offline`与`--report` |
 | `gen_readme_ops.mjs` | 从 `src/main.js` 静态 import 闭包 + registry 重新生成 README 的「编解码全清单」op 总表 | **增删 op、改分类后**。不跑 = README 数字与实际不符 |
 | `subset_fonts.py` | 把天珩全字库 TTF 切成按 Unicode 区块的 woff2 分片（`public/fonts/`） | 只在换字库时跑。需 Python 3 + `pip install fonttools brotli`，源 TTF 自备（官网 cheonhyeong.com） |
 | `build_bkcrack.md` / `.sh` | bkcrack WASM 版的构建记录与脚本（上游 wasm 分支 + emscripten） | 只在升级 bkcrack 时看 / 跑 |

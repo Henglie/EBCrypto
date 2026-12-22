@@ -167,10 +167,16 @@ try {
     if (shots && [1440, 390].includes(width)) await page.screenshot({ path: join(shots, `custom-editor-${engine}-${theme}-${width}.png`) });
   }
   await page.locator('.ci-header-close').click(); await page.locator('.ci-dialog').waitFor({ state: 'detached' });
-  check(await page.locator('[inert]').count() === 0, 'closing restores the background and focus isolation');
+  check(await page.locator('#ioIn').evaluate(node => !node.closest('[inert]')), 'closing releases the actual operation input');
+  await page.locator('#ioIn').fill('background input restored');
+  check(await page.locator('#ioIn').evaluate(node => node.textContent === 'background input restored'), 'background accepts real input after editor closes');
+  check(await page.locator('#sidenav').evaluate(node => node.inert && !node.classList.contains('drawer-open')),
+    'closed narrow-screen drawer remains correctly inert after the modal releases');
 
   stage = 'late callbacks';
   await page.setViewportSize({ width: 1366, height: 900 });
+  await page.waitForFunction(() => !document.getElementById('sidenav').inert);
+  check(await page.locator('#sidenav').evaluate(node => !node.closest('[inert]')), 'returning to desktop restores navigation interactivity');
   await page.evaluate(async () => {
     const { openCustomImplEditor } = await import('./src/ui/customImplEditor.js');
     const { getOp } = await import('./src/core/registry.js');
@@ -181,7 +187,9 @@ try {
   await content().pressSequentially(' '); await page.evaluate(() => window.finishCustomFixture({ ok: false, line: 1, error: 'obsolete error' }));
   check(!(await page.locator('.ci-status-message').textContent()).includes('obsolete error'), 'late result cannot attach an error to edited code');
   await content().press('Control+Enter'); await page.locator('.ci-header-close').click();
-  await page.evaluate(() => window.finishCustomFixture({ ok: true, out: 'late output' })); await settle();
+  await page.evaluate(() => window.finishCustomFixture({ ok: true, out: 'late output' }));
+  await page.locator('.ci-dialog').waitFor({ state: 'detached' });
+  await page.evaluate(() => window.finishCustomFixture({ ok: true, out: 'late output after removal' })); await settle();
   check(await page.locator('.ci-dialog').count() === 0, 'late test callback cannot revive a closed editor');
 
   stage = 'automatic source race';
@@ -207,7 +215,9 @@ try {
   const touch = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: 'block' });
   await touch.addInitScript(() => localStorage.setItem('ebctf_locale', 'zh'));
   const touchPage = await touch.newPage(); touchPage.on('pageerror', e => errors.push(e.message));
-  await touchPage.goto(new URL('#/op/rot13', base).href); await touchPage.locator('.ci-edit-btn').click();
+  await touchPage.goto(new URL('#/op/rot13', base).href);
+  await touchPage.locator('.op-mobile-settings > summary').click();
+  await touchPage.locator('.ci-edit-btn').click();
   await touchPage.locator('.ci-editor-wrap .cm-content').waitFor(); await touchPage.waitForTimeout(250);
   check(await touchPage.locator('.ci-dialog').evaluate(n => [...n.querySelectorAll('.ci-head .btn-icon,.ci-editor-toolbar .btn-icon,.ci-foot>.btn,.ci-editor-more>summary')]
     .every(b => b.getBoundingClientRect().width >= 44 && b.getBoundingClientRect().height >= 44)), 'touch actions meet the 44px target size');

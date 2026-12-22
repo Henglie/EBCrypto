@@ -61,6 +61,7 @@
 
 | 组件 | 版本（实测） | 许可 | 随包位置 | 上游 |
 |---|---|---|---|---|
+| Unicode Character Database 字母/文字归属派生数据 | 17.0.0 | Unicode License V3 © 1991–2026 Unicode, Inc. | `src/core/unicodeCaesarData.generated.js`；许可全文 `public/licenses/Unicode-3.0.txt` | https://www.unicode.org/Public/17.0.0/ucd/ |
 | noble curves/hashes 最小闭包 | 随包实测 | MIT © 2022 Paul Miller | `src/core/lib/noble/`（含 LICENSE.txt） | https://github.com/paulmillr/noble-curves 、https://github.com/paulmillr/noble-hashes |
 | bwip-js + BWIPP | 4.11.4 (2026-08-19) / BWIPP 2026-05-28（头注 `BWIPJS_VERSION` 实测） | 双 MIT（bwip-js © 2011-2026 Mark Warren；BWIPP © 2004-2024 Terry Burton） | `src/vendor/bwip-js.js`、`src/vendor/bwipp.js`（头注内嵌） | https://github.com/metafilter/bwip-js 、https://github.com/bwipp/postscriptbarcode |
 | material-color-utilities | 0.4.0（package.json 实测） | Apache-2.0 | `public/vendor/material-color/`（含 LICENSE） | https://github.com/material-foundation/material-color-utilities |

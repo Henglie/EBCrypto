@@ -19,6 +19,7 @@
  * parsePcap/parsePcapng/dissectPacket 等核心函数 export 供测试。
  */
 import { register } from "./registry.js";
+import { createPacketDispatch } from "./packetDispatch.js";
 
 // ---- 小端/大端整数读取（pcap magic 决定字节序，pcapng SHB 内嵌 magic 决定） ----
 function u16le(b, i) { return (b[i] | (b[i + 1] << 8)) >>> 0; }
@@ -333,10 +334,10 @@ export function detectFormat(bytes) {
   return "unknown";
 }
 
-export function parseContainer(bytes) {
+export function parseContainer(bytes, dispatch = DEFAULT_PACKET_DISPATCH) {
   const fmt = detectFormat(bytes);
-  if (fmt === "pcap") return parsePcapContainer(bytes);
-  if (fmt === "pcapng") return parsePcapngContainer(bytes);
+  const container = dispatch.decode("container", fmt, bytes) || dispatch.probe("container", bytes);
+  if (container) return container;
   throw new Error(`无法识别的文件格式（magic=0x${u32le(bytes, 0).toString(16)}，期望 pcap 0xa1b2c3d4 或 pcapng 0x0a0d0d0a）`);
 }
 
@@ -753,7 +754,7 @@ function tryHTTP(payload) {
 // ============================================================
 // 单包完整分帧
 // ============================================================
-export function dissectPacket(pkt, linkType) {
+export function dissectPacket(pkt, linkType, dispatch = DEFAULT_PACKET_DISPATCH) {
   const result = {
     index: pkt.index,
     ts: `${pkt.ts_sec}.${String(pkt.ts_usec).padStart(6, "0")}`,
@@ -767,21 +768,8 @@ export function dissectPacket(pkt, linkType) {
   const frame = pkt.raw;
 
  // ---- L2: 链路层 ----
-  let l2;
-  if (linkType === 1) {
-    l2 = dissectEthernet(frame);
-  } else if (linkType === 113) {
-    l2 = dissectLinuxSll(frame);
-  } else if (linkType === 0) {
-    l2 = dissectLoopback(frame);
-  } else if (linkType === 12 || linkType === 101 || linkType === 228) {
- // Raw IPv4
-    l2 = { ok: true, type: "Raw", ethertype: 0x0800, ethertypeName: "IPv4", payload: frame };
-  } else if (linkType === 229) {
- // Raw IPv6
-    l2 = { ok: true, type: "Raw", ethertype: 0x86DD, ethertypeName: "IPv6", payload: frame };
-  } else {
-    l2 = { ok: true, type: `LinkType(${linkType})`, payload: frame };
+  const l2 = dispatch.decode("link", linkType, frame);
+  if (!l2) {
     result.summary = `[${result.index}] ${result.ts} len=${result.length} linkType=${linkType}`;
     result.payload = frame;
     return result;
@@ -794,16 +782,8 @@ export function dissectPacket(pkt, linkType) {
   result.layers.l2 = l2;
 
  // ---- L3: IP 层 ----
-  let l3 = null;
   const ipPayload = l2.payload;
-  if (l2.ethertype === 0x0800) {
-    l3 = dissectIPv4(ipPayload);
-  } else if (l2.ethertype === 0x86DD) {
-    l3 = dissectIPv6(ipPayload);
-  } else if (l2.ethertype === 0x0806) {
- // ARP
-    l3 = { ok: true, type: "ARP", payload: ipPayload };
-  }
+  const l3 = dispatch.decode("network", l2.ethertype, ipPayload);
 
   if (!l3 || !l3.ok) {
     const err = l3 ? l3.error : `ethertype=0x${l2.ethertype.toString(16)}`;
@@ -814,14 +794,7 @@ export function dissectPacket(pkt, linkType) {
   result.layers.l3 = l3;
 
  // ---- L4: 传输层 ----
-  let l4 = null;
-  if (l3.protocol === 6) {
-    l4 = dissectTCP(l3.payload);
-  } else if (l3.protocol === 17) {
-    l4 = dissectUDP(l3.payload);
-  } else if (l3.protocol === 1 || l3.protocol === 58) {
-    l4 = dissectICMP(l3.payload);
-  }
+  const l4 = dispatch.decode("transport", l3.protocol, l3.payload);
 
   if (!l4 || !l4.ok) {
     const protoName = l3.protocolName;
@@ -836,22 +809,7 @@ export function dissectPacket(pkt, linkType) {
  // ---- L7: 应用层 ----
   let l7 = null;
   if (l4.type === "TCP" || l4.type === "UDP") {
-    const appData = l4.payload;
- // DNS: UDP port 53
-    if (l4.type === "UDP" && (l4.srcPort === 53 || l4.dstPort === 53)) {
-      const dns = dissectDNS(appData);
-      if (dns.ok) l7 = { ...dns, proto: "DNS" };
-    }
- // HTTP: port 80/8080 或文本特征
-    if (!l7 && (l4.srcPort === 80 || l4.dstPort === 80 || l4.srcPort === 8080 || l4.dstPort === 8080)) {
-      const http = tryHTTP(appData);
-      if (http && http.ok) l7 = { ...http, proto: "HTTP" };
-    }
- // 即使端口不匹配，也尝试 HTTP 特征匹配（CTF 中可能用非标准端口）
-    if (!l7) {
-      const http = tryHTTP(appData);
-      if (http && http.ok) l7 = { ...http, proto: "HTTP" };
-    }
+    l7 = dispatch.probe("application", l4.payload, { transport: l4 });
   }
 
   if (l7) result.layers.l7 = l7;
@@ -892,6 +850,29 @@ export function dissectPacket(pkt, linkType) {
 
   return result;
 }
+
+// Declarative dispatch preserves the existing parser contracts. New trusted decoders can be
+// composed into a private instance without changing shared protocol branches or global state.
+// LINKTYPE assignments: https://www.tcpdump.org/linktypes.html
+export const PACKET_DECODERS = Object.freeze([
+  { id: "pcap", stage: "container", keys: ["pcap"], decode: parsePcapContainer, authority: "libpcap savefile format" },
+  { id: "pcapng", stage: "container", keys: ["pcapng"], decode: parsePcapngContainer, authority: "pcapng file format 1.0" },
+  { id: "ethernet", stage: "link", keys: [1], decode: dissectEthernet, authority: "RFC 894" },
+  { id: "linux-sll", stage: "link", keys: [113], decode: dissectLinuxSll, authority: "tcpdump LINKTYPE_LINUX_SLL" },
+  { id: "loopback", stage: "link", keys: [0], decode: dissectLoopback, authority: "tcpdump LINKTYPE_NULL" },
+  { id: "raw-ipv4", stage: "link", keys: [12, 101, 228], decode: payload => ({ ok: true, type: "Raw", ethertype: 0x0800, ethertypeName: "IPv4", payload }), authority: "Existing raw IPv4 compatibility; RFC 791" },
+  { id: "raw-ipv6", stage: "link", keys: [229], decode: payload => ({ ok: true, type: "Raw", ethertype: 0x86DD, ethertypeName: "IPv6", payload }), authority: "tcpdump LINKTYPE_IPV6; RFC 8200" },
+  { id: "ipv4", stage: "network", keys: [0x0800], decode: dissectIPv4, authority: "RFC 791" },
+  { id: "ipv6", stage: "network", keys: [0x86DD], decode: dissectIPv6, authority: "RFC 8200" },
+  { id: "arp", stage: "network", keys: [0x0806], decode: payload => ({ ok: true, type: "ARP", payload }), authority: "RFC 826; payload-only compatibility" },
+  { id: "tcp", stage: "transport", keys: [6], decode: dissectTCP, authority: "RFC 9293; existing TCP parser" },
+  { id: "udp", stage: "transport", keys: [17], decode: dissectUDP, authority: "RFC 768" },
+  { id: "icmp", stage: "transport", keys: [1, 58], decode: dissectICMP, authority: "RFC 792; existing ICMPv6 compatibility" },
+  { id: "dns", stage: "application", matches: (_bytes, { transport }) => transport.type === "UDP" && (transport.srcPort === 53 || transport.dstPort === 53), decode: bytes => { const result = dissectDNS(bytes); return result.ok ? { ...result, proto: "DNS" } : null; }, authority: "RFC 1035" },
+  { id: "http", stage: "application", matches: () => true, decode: bytes => { const result = tryHTTP(bytes); return result?.ok ? { ...result, proto: "HTTP" } : null; }, authority: "RFC 9112; existing textual HTTP probe" },
+].map(entry => Object.freeze({ ...entry, ...(entry.keys ? { keys: Object.freeze(entry.keys) } : {}) })));
+
+export const DEFAULT_PACKET_DISPATCH = createPacketDispatch(PACKET_DECODERS);
 
 // ============================================================
 // 报告格式化

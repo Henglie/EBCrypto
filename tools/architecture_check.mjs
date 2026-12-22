@@ -225,6 +225,11 @@ try {
     `Main UI must use createNumberStepper instead of native <input type="number">: ${nativeNumberViolations.join('; ')}`,
   );
 
+  // The migrated execution client must receive UI services explicitly, including fallback consent.
+  const customClientSource = stripComments(await readFile(new URL('../src/core/customImplClient.js', import.meta.url), 'utf8'));
+  assert(!/__ebctf|\bwindow\b|\bdocument\b|globalThis\.confirm/.test(customClientSource),
+    'Custom execution client must not discover UI services through browser/global hooks');
+
   console.log(JSON.stringify({
     verdict: 'PASS',
     registeredOperations: OPS.length,

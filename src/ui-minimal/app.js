@@ -219,9 +219,6 @@ async function restorePluginsAsync() {
 
 async function boot() {
   applyReduceMotion();
-  if (typeof globalThis !== "undefined") {
-    globalThis.__ebctfT = engine.i18n.t;
-  }
   try {
     await engine.i18n.initLocale();
   } catch { /* ignore */ }

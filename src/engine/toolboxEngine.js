@@ -1977,6 +1977,10 @@ export async function executeOp(opId, opts = {}) {
           input: invocationInput,
           params: cloneableParams,
           rawBytes: cloneableParams.rawBytes || null,
+        }, {
+          translate: t,
+          onWarning: opts.onCustomWarning,
+          confirmMainThread: opts.confirmCustomMainThread,
         }).then((r) => {
           if (r.warning) warnings.push(r.warning);
           if (!r.ok) throw new Error(r.error + (r.line ? `（第 ${r.line} 行）` : ""));

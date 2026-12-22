@@ -1,4 +1,4 @@
-self.__EBCTF_ASSET_REV = "66b37c406ff4175b";
+self.__EBCTF_ASSET_REV = "ca91dd655a65bea6";
 self.__EBCTF_ASSETS = [
   "./",
   "./index.html",
@@ -55,6 +55,7 @@ self.__EBCTF_ASSETS = [
   "./public/icons/translate.svg",
   "./public/icons/update.svg",
   "./public/icons/vpn_key.svg",
+  "./public/licenses/Unicode-3.0.txt",
   "./public/licenses/miracl-curve-parameters.txt",
   "./public/vendor/katex/fonts/KaTeX_AMS-Regular.woff2",
   "./public/vendor/katex/fonts/KaTeX_Caligraphic-Bold.woff2",
@@ -494,6 +495,7 @@ self.__EBCTF_ASSETS = [
   "./src/core/edu/edu-text-ppencode.js",
   "./src/core/edu/edu-tlcp-tls-derive.js",
   "./src/core/edu/edu-tools-radix.js",
+  "./src/core/edu/edu-unicode-caesar.js",
   "./src/core/edu/edu-unified-misc.js",
   "./src/core/edu/edu-xmss-lms.js",
   "./src/core/edu/edu-xwing-family.js",
@@ -847,8 +849,6 @@ self.__EBCTF_ASSETS = [
   "./src/core/ocspTool.js",
   "./src/core/ofdSealVerify.js",
   "./src/core/offlinePacks.js",
-  "./src/core/offlinePacks.js",
-  "./src/core/offlinePacks.js",
   "./src/core/oleExtract.js",
   "./src/core/ooxmlMeta.js",
   "./src/core/opRunClient.js",
@@ -861,6 +861,7 @@ self.__EBCTF_ASSETS = [
   "./src/core/otp.js",
   "./src/core/ourSecretTool.js",
   "./src/core/outguess.js",
+  "./src/core/packetDispatch.js",
   "./src/core/paillier.js",
   "./src/core/pairing.js",
   "./src/core/parameterFile.js",
@@ -1121,6 +1122,9 @@ self.__EBCTF_ASSETS = [
   "./src/core/txtmoji.js",
   "./src/core/typex.js",
   "./src/core/ukeyParse.js",
+  "./src/core/unicodeCaesar.js",
+  "./src/core/unicodeCaesarData.generated.js",
+  "./src/core/unicodeCaesarOp.js",
   "./src/core/unicodeNames.js",
   "./src/core/unitConv.js",
   "./src/core/unitTables.js",

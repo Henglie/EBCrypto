@@ -1005,6 +1005,8 @@ export async function renderOpView(host, rawOpId, query) {
       keepBom: keepBomChk.checked,
       bitOrder: bitOrderSel.value,
       confirmNetwork,
+      onCustomWarning: message => { warnBox.textContent = message; },
+      confirmCustomMainThread: message => window.confirm(message),
     };
 
     let res;

@@ -43,13 +43,15 @@ Current version **v0.2.0-beta** (latest stable release **v0.1.16**). The source 
 **v0.2.0-beta (in development)**
 
 - Added: six AEGIS AEAD / AEGISMAC pairs and AEGIS-256-SIV; local pixelated-text candidate matching in LovelyPic.
+- Added: multilingual Caesar with dropdowns for Unicode script groups, language presets and custom alphabet rings.
 - Fixed: hold-to-view-original release behavior, LovelyPic DPI display, overlapping music-editor tools, and narrow-screen controls.
 - Fixed: clipped narrow-column recipe cards and editor toolbar overlap; improved mobile viewport and on-screen keyboard handling.
 - Fixed: a blank page on offline reload when the default cache lacked a startup dependency.
+- Fixed: untranslated Tibetan, Uyghur, Mongolian and Zhuang entries now use the Chinese base while preserving existing translations and technical names.
 - Improved: inset recipe drop outlines, toggle switches and reversible CTF-content filtering in Extensions, and border-free OLC and antipodal coordinate diagrams.
 - Improved: redrawn 118-element vector periodic table, shared by the image gallery and bilingual educational cards.
 - Improved: standardized LovelyPic controls and shared spring interactions; 30 palettes with four-circle previews, companion colors for navigation, secondary actions and selections, and contrast-matched foregrounds.
-- Validated: both image-workbench interfaces, light/dark interaction states, and offline loading; community PNG / JPEG / GIF dimension-recovery proposals reviewed and awaiting revisions.
+- Validated: both image-workbench interfaces, light/dark interaction states, and offline loading; community PNG IDAT dimension recovery merged, with JPEG / GIF proposals awaiting revisions.
 
 Full history: [CHANGELOG.md](./CHANGELOG.md).
 
@@ -298,7 +300,7 @@ The list below follows the order of the "Authors & Contributors" section of the 
 - Jason: proposed adding cryptanalysis tools for Chinese cryptographic standards.
 - [星记 (starnotes-xj)](https://github.com/starnotes-xj): reported the hash length-extension parameter issue and proposed a fix ([#9](https://github.com/Henglie/EBCrypto/pull/9)).
 - [kevinfaustino80-oss](https://github.com/kevinfaustino80-oss): suggested adding Hajimi Cipher, LC4, Fialka M-125, and KL-7 ([#10](https://github.com/Henglie/EBCrypto/issues/10), [#11](https://github.com/Henglie/EBCrypto/issues/11)).
-- [easonn1](https://github.com/easonn1): reported BMP dimension-recovery issues ([#13](https://github.com/Henglie/EBCrypto/issues/13)) and proposed PNG / JPEG / GIF dimension-detection and recovery improvements ([#14](https://github.com/Henglie/EBCrypto/pull/14), [#15](https://github.com/Henglie/EBCrypto/pull/15); revisions requested).
+- [easonn1](https://github.com/easonn1): reported BMP dimension-recovery issues ([#13](https://github.com/Henglie/EBCrypto/issues/13)), contributed IDAT pixel-stream PNG dimension recovery for recomputed-CRC cases ([#14](https://github.com/Henglie/EBCrypto/pull/14)), and proposed JPEG / GIF dimension-detection and recovery improvements ([#15](https://github.com/Henglie/EBCrypto/pull/15); revisions requested).
 
 ## Community
 
