@@ -436,6 +436,13 @@ html .workspace select.io-coding-select {
   height: 34px;
   min-height: 34px;
 }
+/* 原生选择器弹层可能跟随系统浅色主题，选项需同时指定前景和背景。 */
+html[data-theme="dark"] select.io-coding-select { color-scheme: dark; }
+html[data-theme="light"] select.io-coding-select { color-scheme: light; }
+select.io-coding-select option {
+  color: var(--on-surface);
+  background-color: var(--surface);
+}
 @media (pointer: coarse) {
   select:not([multiple]),
   html .workspace select:not([multiple]),

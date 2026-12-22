@@ -595,6 +595,28 @@ try {
     });
   }
 
+  await run("charset dropdown: native menu follows light and dark themes", async () => {
+    await go("op/htmlEntity");
+    const selects = page.locator(".io-coding-select:not(.io-coding-bitorder-select)");
+    check(await selects.count() === 2, "Both charset selectors are present");
+    const theme = await page.locator("html").getAttribute("data-theme");
+    try {
+      for (const mode of ["dark", "light"]) {
+        await page.locator("html").evaluate((root, value) => root.dataset.theme = value, mode);
+        const styles = await selects.evaluateAll(nodes => nodes.map(node => {
+          const select = getComputedStyle(node), option = getComputedStyle(node.options[1]);
+          return { scheme: select.colorScheme, foreground: option.color, background: option.backgroundColor };
+        }));
+        for (const style of styles) {
+          check(style.scheme === mode, "Native dropdown uses " + mode);
+          check(style.background !== "rgba(0, 0, 0, 0)" && style.foreground !== style.background,
+            "Unselected option has explicit contrasting colors");
+        }
+      }
+    } finally {
+      await page.locator("html").evaluate((root, value) => root.dataset.theme = value, theme);
+    }
+  });
   await run("editor tools: inline keyboard tools, file picker and toolbar undo/redo", async () => {
     await page.setViewportSize({ width: 1366, height: 768 }); await go("op/base64");
     const details = page.locator(".io-pane-input .io-tools-more"), summary = details.locator(":scope > summary");
