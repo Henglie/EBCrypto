@@ -626,6 +626,15 @@ html:not(.spring-motion) :is(.param-editor, .param-editor button, .param-head-to
 .io-vert .io-pane { width: 100%; }
 .io-pane { display: flex; flex-direction: column; min-width: 0; }
 .io-pane-head { display: flex; align-items: center; justify-content: space-between; height: 32px; padding: 0 var(--sp-1) 0 2px; }
+.io-char-count {
+  margin-inline-start: .6em;
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--primary);
+  letter-spacing: normal;
+  white-space: nowrap;
+  text-transform: none;
+}
 .io-pane-title { font-size: var(--fs-xs); font-weight: 600; color: var(--on-surface-var); text-transform: uppercase; letter-spacing: .5px; }
 .io-pane-tools { display: flex; gap: 2px; }
 .tool-btn {

@@ -380,6 +380,39 @@ function keyBtn(fn) {
   };
 }
 
+// 按 Unicode 码点统计，保留空白和换行。合并同一帧内的编辑与程序回填。
+function attachCharCount(label, area, read = () => area.value) {
+  const counter = el("span", { class: "io-char-count" });
+  label.replaceChildren(el("span", { class: "io-count-label" }, label.textContent), counter);
+  const unit = isCnBaseLocale() ? "字符" : "chars";
+  let pending = false;
+  function update() {
+    pending = false;
+    if (area._isFilePlaceholder && area._rawBytes) {
+      counter.textContent = humanSize(area._rawBytes.length);
+      return;
+    }
+    const text = read();
+    let count = text.length;
+    // 每个有效代理对只计一次，避免把大文本展开为字符数组。
+    const pairs = /[\uD800-\uDBFF][\uDC00-\uDFFF]/g;
+    while (pairs.test(text)) count--;
+    counter.textContent = count + " " + unit;
+  }
+  function schedule() {
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(update);
+  }
+  if (area.classList.contains("io-readonly")) {
+    new MutationObserver(schedule).observe(area, { childList: true, characterData: true, subtree: true });
+  } else {
+    area.addEventListener("input", schedule);
+    area.addEventListener("edit-history-change", schedule);
+  }
+  update();
+}
+
 // 主 IO 编辑区工厂：contenteditable <div> 取代 <textarea>，让天珩全字库的
 // OpenType 特性（calt/liga/ccmp 连字·上下文替换·组合）走正常文本渲染管线真正生效
 // （textarea 渲染限制会吞掉这些特性）。
@@ -1935,6 +1968,7 @@ function renderHome() {
     toolbar, actions,
     el("div", { class: "home-keyboard-hint" }, t("ui.home.keyboardHint")),
   );
+  attachCharCount(studio.querySelector("#homeInputLabel"), input);
   const HOME_PINS_KEY = "ebctf_home_pins_v1";
   const DEFAULT_HOME_PINS = ["view:recipe", "view:inspect", "view:quickconv", "view:all"];
   const HOME_PIN_VIEWS = {
@@ -4578,6 +4612,7 @@ function renderOp(inputEditorModule = null) {
           attachFieldTools(ta, label, { getEpoch: () => JSON.stringify([workspaceDrafts.epoch, state.dir, state.params.mode]), acceptsBytes: Array.isArray(f.accepts) && f.accepts.includes("bytes"), getFileImport: () => fieldFileImport(f, state.params, op) })),
         ta,
       );
+      attachCharCount(field.querySelector(".io-field-label"), ta);
       if (f.mode) field.dataset.fieldMode = f.mode;
       if (Array.isArray(f.directions)) field.dataset.fieldDirections = f.directions.join(",");
       if (f.mode || Array.isArray(f.directions)) {
@@ -4956,6 +4991,8 @@ function renderOp(inputEditorModule = null) {
       el("div", { class: "io-out-media", id: "ioOutMedia" }),
     ),
   );
+  if (!hasFields) attachCharCount(io.querySelector(".io-pane-input .io-pane-title"), inArea);
+  attachCharCount(io.querySelector(".io-pane-output .io-pane-title"), outArea, () => outAreaFullText(outArea));
   data.append(io);
   const historyEditor = inputEditorModule?.attachFeedbackHistoryEditor?.({ container: inputBody, input: inArea, op, onRun: () => runAct.click(), onEdit: () => { invalidateFileBytes(inArea); workspaceDrafts.save(); }, locale: getLocale() });
   const gameEditor = inputEditorModule?.mountGameInputEditor?.({

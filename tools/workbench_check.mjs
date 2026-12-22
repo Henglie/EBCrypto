@@ -540,6 +540,43 @@ try {
       check(await editor.evaluate(area => !area.__editHistory), "Readonly output does not acquire edit history");
     });
   } else {
+  await run("live character counts: Unicode, conversion, programmatic writes and clear", async () => {
+    await go("op/base64");
+    const input = page.locator("#ioIn");
+    const counts = page.locator(".op-data .io-char-count");
+    check(await counts.count() === 2, "Both editor headings have a counter");
+    const expectCounts = async (a, b) => {
+      await page.waitForFunction(([x, y]) => {
+        const [i, o] = document.querySelectorAll(".op-data .io-char-count");
+        return i?.textContent === x && o?.textContent === y;
+      }, [a + " 字符", b + " 字符"]);
+    };
+    await input.fill("中 😀");
+    await input.press("End");
+    await input.press("Enter");
+    await expectCounts(4, 0);
+    await input.evaluate(node => { node.value = "5LitIPCfmIAK"; });
+    await expectCounts(12, 0);
+    await page.locator("#dirSeg button").nth(1).click();
+    await output(/^中 😀\n$/);
+    await expectCounts(12, 4);
+    await inputTool("清空").click();
+    await expectCounts(0, 0);
+  });
+  await run("live character counts: symbol carrier title keeps the output count", async () => {
+    await go("op/pigpen");
+    await page.locator("#dirSeg button").first().click();
+    await page.locator("#ioIn").fill("ABC");
+    await convert();
+    await output(/^1A 1B 1C$/);
+    await page.locator('#ioOut[data-symbol-carrier="true"]').waitFor();
+    const count = page.locator(".io-pane-output .io-char-count");
+    check(await count.count() === 1, "Symbol carrier keeps its counter");
+    await page.waitForFunction(() => document.querySelector(".io-pane-output .io-char-count")?.textContent === "8 字符");
+    await page.locator("#dirSeg button").nth(1).click();
+    await page.waitForFunction(() => !document.querySelector("#ioOut").dataset.symbolCarrier);
+    check(await count.count() === 1, "Restoring the title keeps its counter");
+  });
   for (const [width, height] of [[1366, 768], [1440, 900]]) {
     await run(`laptop ${width}x${height}: initial frames, text clearance and equal columns`, async () => {
       await page.setViewportSize({ width, height }); await go("op/base64");

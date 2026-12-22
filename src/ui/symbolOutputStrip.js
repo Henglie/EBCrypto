@@ -169,7 +169,8 @@ export async function renderSymbolsToCanvas(items, {
 function setCarrierLabel(outputTextarea, active, locale = 'zh') {
   if (!outputTextarea) return;
   const frame = outputTextarea.closest('.io-editor-frame');
-  const titleEl = frame?.querySelector('.io-pane-title');
+  const title = frame?.querySelector('.io-pane-title');
+  const titleEl = title?.querySelector('.io-count-label') || title;
   if (active) {
     outputTextarea.dataset.symbolCarrier = 'true';
     if (titleEl) {
