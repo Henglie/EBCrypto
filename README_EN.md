@@ -44,6 +44,7 @@ Current version **v0.2.0-beta** (latest stable release **v0.1.16**). The source 
 
 - Added: six AEGIS AEAD / AEGISMAC pairs and AEGIS-256-SIV; local pixelated-text candidate matching in LovelyPic.
 - Added: multilingual Caesar with dropdowns for Unicode script groups, language presets and custom alphabet rings.
+- Added: JPEG width-tampering detection and repair, GIF dimension checks, pixel/MCU constraint validation, manual repair, batch ZIP candidate export, and width/height range brute force.
 - Fixed: hold-to-view-original release behavior, LovelyPic DPI display, overlapping music-editor tools, and narrow-screen controls.
 - Fixed: clipped narrow-column recipe cards and editor toolbar overlap; improved mobile viewport and on-screen keyboard handling.
 - Fixed: a blank page on offline reload when the default cache lacked a startup dependency.
@@ -51,7 +52,7 @@ Current version **v0.2.0-beta** (latest stable release **v0.1.16**). The source 
 - Improved: inset recipe drop outlines, toggle switches and reversible CTF-content filtering in Extensions, and border-free OLC and antipodal coordinate diagrams.
 - Improved: redrawn 118-element vector periodic table, shared by the image gallery and bilingual educational cards.
 - Improved: standardized LovelyPic controls and shared spring interactions; 30 palettes with four-circle previews, companion colors for navigation, secondary actions and selections, and contrast-matched foregrounds.
-- Validated: both image-workbench interfaces, light/dark interaction states, and offline loading; community PNG IDAT dimension recovery merged, with JPEG / GIF proposals awaiting revisions.
+- Validated: both image-workbench interfaces, light/dark interaction states, and offline loading; PNG IDAT dimension recovery, JPEG width-tampering repair, and GIF dimension checks are merged, with offline-resource, malformed-LZW, and parameter-boundary regressions covered.
 
 Full history: [CHANGELOG.md](./CHANGELOG.md).
 
@@ -83,7 +84,7 @@ Core design:
 - **Decoding-strength quartet** (v0.1.2): strength levels + custom algorithm pool + a **separate brute-force channel** (XOR / Caesar / dictionary / rainbow-table / HMAC / PBE / Playfair / ZIP / CRC32 / bkcrack — results are grouped separately so they don't pollute the main ranking) + **decode depth 1–3**.
 - **Lenient matching mode** (v0.1.2): at the Enhanced / Very Strong / Maximum / Custom levels, algorithms are admitted by character-class count alone, so variant-encoding challenges (a "meow" table for 0/1, emoji-as-binary) also participate; Default / Fast keep strict domain detection.
 - **Key + ciphertext one-shot attack**: given ciphertext and a key, automatically enumerates AES / DES / 3DES / RC4 / XOR / Fernet × cipher modes × encoding combinations.
-- **Drag-in file analysis**: dropping a file auto-detects its type, appended data, anomalous image dimensions, and more.
+- **Drag-in file analysis**: dropping a file auto-detects its type, appended data, anomalous image dimensions, and more; JPEG/GIF dimension anomalies enter the detection, reporting, and repair workflow.
 - **Full Unicode display**: bundled Cheonhyeong full-font library, loaded per Unicode plane on demand — rare characters, ancient scripts, and emoji all render correctly.
 - **Cross-linked explainer cards**: when an explainer mentions an algorithm this toolbox implements, the name links to that op page in a new tab; only high-confidence names/aliases qualify, and book titles, code, formulas, and generic words are skipped.
 - **Material 3 warm-red theme**, light / dark toggle, 20 languages.
