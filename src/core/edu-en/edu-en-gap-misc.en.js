@@ -1212,7 +1212,7 @@ export default {
   gifTiming: {
     what: "GIF Frame Timing Steganography extracts frame delay values from Graphic Control Extension (GCE) blocks and decodes them as ASCII bytes or binary bits.",
     principle: "Each animated GIF frame may carry a GCE block (`21 F9 04 <packed> <delay_lo> <delay_hi> <trans> 00`) storing display duration in hundredths of a second (`10 ms` units). Collecting these delays across frames yields either direct ASCII codes (`mode='ascii'`) or binary bits thresholded around `threshold` (`mode='binary'`).",
-    usage: "Provide a GIF file in binary input, choose `mode` (`ascii`, `binary`, or raw `list`), and adjust `threshold` for binary classification when delays represent `0` and `1`.",
+    usage: "Provide a GIF (centiseconds) or APNG (milliseconds) file, choose `mode` (`ascii`, `binary`, or raw `num`), and adjust `threshold` for binary classification when delays represent `0` and `1`.",
     examples: [
       {
         desc: "Extract ASCII characters 'Hi' from 2 GIF frame delays (72, 105)",
@@ -1232,6 +1232,7 @@ export default {
       "Inspect the raw delay sequence first with `list` if ASCII decoding gives non-printable characters.",
     ],
     aka: [
+      "APNG frame delay",
       "GIF timing steganography",
       "GIF frame delay extract",
       "GIF GCE delay decoder",

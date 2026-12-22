@@ -6,7 +6,7 @@ export default {
     principle:
       "GCE 块 = `21 F9 04` + packed(1) + delay(2 LE) + 透明索引(1) + `00`，delay 单位 1/100 秒。逐帧读出 delay 即得数字序列，可当 ASCII 码，也可按阈值二值化取 bit。\n\n" +
       "无 GCE 的帧按 0 计，纯文本扩展（如注释）消费 pending delay 但不计帧——与主流解码器的帧序列一致。",
-    usage: "上传 GIF，选映射模式（字节/ASCII · 原始数字 · 二进制阈值），运行输出每帧时长与映射结果。阈值参数仅在 binary 模式生效。",
+    usage: "上传 GIF 或 APNG，选映射模式（字节/ASCII · 原始数字 · 二进制阈值），运行输出每帧时长与映射结果。阈值参数仅在 binary 模式生效。GIF 使用厘秒。APNG 按 fcTL 分数换算为毫秒，分母为 0 时按 100 处理。整数毫秒值在 0～255 内时可直接按 UTF-8 解读。",
     examples: [
       { in: "构造 delay=[72,105] 的 GIF", param: "mode=ascii", out: "帧时长(厘秒): 72 105 → 映射文本: Hi", desc: "72=H 105=i，标准 ASCII 映射" },
       { in: "构造 delay=[3,9,9,9,9] 的 GIF", param: "mode=binary, threshold=5", out: "01010101 → 'U'", desc: "阈值二值化取 bit" },
@@ -16,7 +16,7 @@ export default {
       "与 gifFrames（拆帧）/ gifComment（注释）配合看——三种 GIF 隐写思路互相补位。",
       "binary 模式位串超长时报告截断展示，字节转换仍用全量位串。",
     ],
-    aka: ["gif 帧时序", "gif 帧延时", "gif 延迟隐写", "帧时序隐写", "gif timing", "gif delay stego", "帧延迟解码", "gif 帧时长", "gif 动画隐写", "帧间延时", "graphic control extension delay", "gif 帧间隔", "delay time 隐写", "gif 帧率隐写", "时间轴隐写"],
+    aka: ["APNG 帧时序", "APNG 帧间隔", "gif 帧时序", "gif 帧延时", "gif 延迟隐写", "帧时序隐写", "gif timing", "gif delay stego", "帧延迟解码", "gif 帧时长", "gif 动画隐写", "帧间延时", "graphic control extension delay", "gif 帧间隔", "delay time 隐写", "gif 帧率隐写", "时间轴隐写"],
   },
 
   jpgSizeRecover: {
