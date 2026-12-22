@@ -1,4 +1,4 @@
-self.__EBCTF_PACK_REV = "nodes:fe7d4fc7,wasm:b64beb26,fonts:6adb1f38,locales:e7564fde,edu-en:a9b5dfa1,ocr:33614b92";
+self.__EBCTF_PACK_REV = "nodes:fe7d4fc7,wasm:b64beb26,fonts:6adb1f38,locales:e7564fde,edu-en:fe483a58,ocr:33614b92";
 self.__EBCTF_PACKS = [
   {
     "id": "nodes",
@@ -103,8 +103,8 @@ self.__EBCTF_PACKS = [
   },
   {
     "id": "edu-en",
-    "rev": "a9b5dfa1",
-    "bytes": 3891827,
+    "rev": "fe483a58",
+    "bytes": 3895460,
     "entries": [
       "/src/core/edu-en/edu-ana-crypto-new.en.js",
       "/src/core/edu-en/edu-ana-freq.en.js",
