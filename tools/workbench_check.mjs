@@ -46,7 +46,7 @@ const trafficIds = ["pcapParse", "pcapTcpReassemble", "pcapHttpExtract", "pcapDn
   "pcapFieldExtract", "httpDechunk", "trafficReadable", "ftpExtract", "tlsDecrypt", "wpaDecrypt", "pcapRepair"];
 const specialOps = ["cryptoTryAll", "stegSolve", "jphswinLaunch", "openpuffLaunch", "oursecretLaunch"];
 const nonOpPages = ["home", "all", "recipe", "exhaust", "inspect", "codeimg", "quickconv", "about", "plugins"];
-const parameterOnlyExecuted = ["rsaEgcd", "rsaModinv"];
+const parameterOnlyExecuted = ["rsaModinv"];
 const uncovered = {
   specialLayoutDecisions: specialOps,
   nonOpLayoutDecisions: nonOpPages,
@@ -113,7 +113,7 @@ if (process.argv.includes("--self-test")) {
   }
   const readable = getOp("trafficReadable");
   assert(resultText(await readable.run(fixture.toString("base64"), defaultParams(readable))).includes(flag), "Traffic base64 fixture");
-  assert.equal(inferIoMode(getOp("rsaEgcd")), "none", "Parameter-only operation has no main input");
+  assert.deepEqual(getOp("rsaEgcd").fields.map(field => field.key), ["a", "b"], "Two named operands");
   const modinv = getOp("rsaModinv");
   assert.equal(modinv.io, "none", "Parameter-only rsaModinv has explicit no-input metadata");
   assert.equal(inferIoMode(modinv), "none", "Parameter-only rsaModinv has no main input");
@@ -205,7 +205,16 @@ try {
     check(sizes.document <= sizes.viewport + 2 && sizes.workspace <= sizes.client + 2, `${label}: no horizontal overflow ${JSON.stringify(sizes)}`);
   };
   const contract = async (label, expected, edu = false) => {
-    if (edu) await page.locator("#workspace > .edu-card").waitFor();
+    if (edu) {
+      const card = page.locator("#workspace > .edu-card");
+      await card.waitFor();
+      // Visibility can precede the end of the workspace entrance transition.
+      await card.evaluate(async node => {
+        const animations = [node, node.parentElement, node.parentElement.querySelector(".op-workbench")]
+          .flatMap(el => el.getAnimations()).filter(a => Number.isFinite(a.effect?.getComputedTiming().endTime));
+        await Promise.allSettled(animations.map(a => a.finished));
+      });
+    }
     const result = await page.evaluate(() => {
       const ws = document.getElementById("workspace"), wb = ws.querySelector(".op-workbench");
       if (!wb) return { missing: "op-workbench" };
@@ -960,12 +969,14 @@ try {
     check(await read("#fld_basis") === "first\nsecond", `Typing after Enter retains line order: ${JSON.stringify(await read("#fld_basis"))}`);
   });
 
-  await run("no-input rsaEgcd: semantic hint and parameter-only execution", async () => {
+  await run("multi-field rsaEgcd: named operands and execution", async () => {
     await page.setViewportSize({ width: 1600, height: 1000 });
     await go("op/rsaEgcd"); await contract("rsaEgcd", "split");
-    check(await page.locator("#ioIn").count() === 0 && await page.locator(".op-config .op-no-input-note").isVisible(), "No fake main input for a parameter-only operation");
-    check(await action("chain").isDisabled(), "No-input chain is disabled");
-    await (await parameter("a")).fill("30"); await (await parameter("b")).fill("18");
+    check(await page.locator("#ioIn").count() === 0 && await page.locator(".io-field-area").count() === 2,
+      "Named operands replace the single main input");
+    check(await action("chain").isDisabled(), "Multi-field chain is disabled");
+    await page.locator("#fld_a").fill("30");
+    await page.locator("#fld_b").fill("18");
     await convert(); await output(/gcd\(a, b\) = 6/);
   });
 
@@ -988,25 +999,25 @@ try {
   await run("no-input custom override: toggling restores a usable main input", async () => {
     await page.setViewportSize({ width: 1600, height: 1000 });
     const moduleUrl = new URL("src/core/customImplStore.js", base).href;
-    await go("op/rsaEgcd");
+    await go("op/rsaModinv");
     await page.evaluate(async url => {
       const { saveCustomImpl } = await import(url);
-      saveCustomImpl("rsaEgcd", { enabled: false, code: 'return "custom:" + input;' });
+      saveCustomImpl("rsaModinv", { enabled: false, code: 'return "custom:" + input;' });
     }, moduleUrl);
     try {
-      await page.reload(); await page.locator("#ci_enable_rsaEgcd").waitFor({ state: "attached" });
+      await page.reload(); await page.locator("#ci_enable_rsaModinv").waitFor({ state: "attached" });
       check(await page.locator("#ioIn").count() === 0, "Disabled custom code preserves no-input semantics");
-      await page.locator('label.switch[for="ci_enable_rsaEgcd"]').click();
+      await page.locator('label.switch[for="ci_enable_rsaModinv"]').click();
       await page.locator("#ioIn").waitFor();
       check(await page.locator(".io-none-hint").count() === 0, "Custom override replaces the no-input hint immediately");
       await page.locator("#ioIn").fill("retained"); await convert(); await output(/^custom:retained$/);
       check(await action("chain").isEnabled(), "Custom input enables chaining");
-      await page.locator('label.switch[for="ci_enable_rsaEgcd"]').click();
+      await page.locator('label.switch[for="ci_enable_rsaModinv"]').click();
       check(await page.locator("#ioIn").count() === 0 && await page.locator(".io-none-hint").isVisible(), "Disabling custom restores semantic no-input mode");
-      await page.locator('label.switch[for="ci_enable_rsaEgcd"]').click();
+      await page.locator('label.switch[for="ci_enable_rsaModinv"]').click();
       check(await read("#ioIn") === "retained", "Re-enabling custom preserves the prior editor input");
     } finally {
-      await page.evaluate(async url => { const { clearCustomImpl } = await import(url); clearCustomImpl("rsaEgcd"); }, moduleUrl);
+      await page.evaluate(async url => { const { clearCustomImpl } = await import(url); clearCustomImpl("rsaModinv"); }, moduleUrl);
     }
   });
 
@@ -1020,10 +1031,11 @@ try {
     });
   }
 
-  const selectors = [".home-input", ".allops-card", ".recipe-bar", ".exhaust-view", ".uv-tabs", ".ci-card", ".qc-view", ".about-page", ".plugin-page"];
+  const selectors = [".home-input", ".allops-card", ".recipe-bar", ".home-input", ".uv-tabs", ".ci-card", ".qc-view", ".about-page", ".plugin-page"];
   for (const [i, route] of nonOpPages.entries()) {
     await run(`${route}: non-op display-only layout isolation`, async () => {
       await page.setViewportSize({ width: 1600, height: 1000 }); await go(route, selectors[i]);
+      if (route === "exhaust") check(new URL(page.url()).hash === "#/home", "Legacy exhaust route redirects home");
       if (route === 'recipe') check(await page.locator('.special-workbench').count() === 1, 'recipe: approved special workbench');
       else if (route === 'codeimg') check(await page.locator('.ci-view > .ci-body').count() === 1 && await page.locator('.special-workbench').count() === 0,
         'codeimg: restored original recognition-and-category layout');
