@@ -379,8 +379,8 @@ function apngParseControl(d) {
     height: u32be(d, 8),
     x: u32be(d, 12),
     y: u32be(d, 16),
-    delayNum: d[20] | (d[21] << 8),
-    delayDen: d[22] | (d[23] << 8),
+    delayNum: (d[20] << 8) | d[21],
+    delayDen: (d[22] << 8) | d[23],
     dispose: d[24],
     blend: d[25],
   };
