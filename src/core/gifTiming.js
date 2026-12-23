@@ -23,6 +23,7 @@
  * 回归断言来源：参考实现的 #[cfg(test)] 单测「"Hi" = [72, 105] 厘秒 → ASCII 模式输出 "Hi"」
  * 已转写为文件尾自检 IIFE（另补数字/二进制/无GCE/非GIF 边界）。
  */
+import { apngTiming } from "./apngTiming.js";
 import { register } from "./registry.js";
 
 // ============ 通用工具（自包含，不依赖其他 core 文件内部函数） ============
@@ -170,23 +171,25 @@ function gifTimingRun(text, p) {
     ? (p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes))
     : b64ToBytes(text);
   const mode = (p && p.mode) || "ascii";
-  const cs = gifDelaysCs(bytes);
-  const delaysStr = cs.join(" ");
+  const apng = apngTiming(bytes);
+  const delays = apng ? apng.delays : gifDelaysCs(bytes);
+  const unit = apng ? "毫秒" : "厘秒";
+  const threshold = Math.round(p?.threshold ?? 5);
 
   const lines = [];
-  let head = `GIF 帧时序隐写（${cs.length} 帧，模式：${MODE_LABEL[mode] || mode}`;
-  if (mode === "binary") head += `，阈值 ${Math.round((p && p.threshold != null ? p.threshold : 5))} 厘秒`;
+  let head = `${apng ? "APNG" : "GIF"} 帧时序隐写（${delays.length} 帧，模式：${MODE_LABEL[mode] || mode}`;
+  if (mode === "binary") head += `，阈值 ${threshold} ${unit}`;
   head += `，文件 ${bytes.length} 字节）`;
   lines.push(head);
-  lines.push(`帧时长(厘秒): ${delaysStr}`);
+  lines.push(`帧时长(${unit}): ${delays.join(" ")}`);
+  if (apng) lines.push(`fcTL 原始分数(秒，分母 0 按 100): ${apng.fractions.join(" ")}`);
   lines.push("");
 
   if (mode === "num") {
     lines.push("数字序列即上述帧时长，人工观察规律（ASCII 码 / 二进制阈值 / 莫尔斯节奏等）。");
   } else if (mode === "binary") {
-    const thr = Math.round(p && p.threshold != null ? p.threshold : 5);
     let bits = "";
-    for (const v of cs) bits += v >= thr ? "1" : "0";
+    for (const v of delays) bits += v >= threshold ? "1" : "0";
     const shownBits = bits;
     lines.push(`位序列: ${shownBits}`);
     const byteArr = bitsToBytes(bits);
@@ -199,11 +202,24 @@ function gifTimingRun(text, p) {
       lines.push(`→ 字节${note}: ${txt}`);
     }
   } else { // ascii（默认）
-    const byteArr = new Uint8Array(cs.length);
+    if (apng) {
+      if (delays.some(v => !Number.isInteger(v) || v > 255)) {
+        lines.push("存在非整数毫秒或超过 255 的时长，无法无损映射为字节。请查看原始数字或使用二进制模式。");
+      } else {
+        const bytes = Uint8Array.from(delays);
+        try {
+          lines.push("映射文本(UTF-8):", new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+        } catch {
+          lines.push("非有效 UTF-8，仅显示可打印 ASCII:", latin1(bytes).replace(/[^\x20-\x7E]/g, "·"));
+        }
+      }
+      return lines.join("\n");
+    }
+    const byteArr = new Uint8Array(delays.length);
     let clipped = 0;
-    for (let i = 0; i < cs.length; i++) {
-      byteArr[i] = cs[i] & 0xFF; // 厘秒 → 低 8 位
-      if (cs[i] > 255) clipped++;
+    for (let i = 0; i < delays.length; i++) {
+      byteArr[i] = delays[i] & 0xFF; // 厘秒 → 低 8 位
+      if (delays[i] > 255) clipped++;
     }
     const note = clipped ? `（${clipped} 帧 delay > 255，按低 8 位截断）` : "";
     lines.push(`映射文本${note}:`);
@@ -277,7 +293,7 @@ register({
   actionKind: "analyze",
   actionVerbs: {"run":"extract"},
   tags: ["domain:steganography","data:image"], family: "gif", familyLabel: "timing", cat: "image", name: "GIF 帧时序隐写",
-  desc: "读每帧图形控制扩展的 Delay Time（厘秒），映射为数字序列 / ASCII / 阈值二值化位流，解出藏在播放时长里的信息",
+  desc: "读取 GIF 帧间隔（厘秒）或 APNG 帧间隔（毫秒），输出数字序列、字节文本或阈值位流。APNG 支持 UTF-8。",
   params: [
     { key: "mode", label: "映射模式", type: "select", default: "ascii",
       options: [
@@ -285,7 +301,7 @@ register({
         { value: "num", label: "原始数字" },
         { value: "binary", label: "二进制（阈值二值化）" },
       ] },
-    { key: "threshold", label: "二进制阈值(厘秒)", type: "number", default: 5, placeholder: "delay ≥ 阈值记 1，仅二进制模式生效" },
+    { key: "threshold", label: "二进制阈值(GIF 厘秒 / APNG 毫秒)", type: "number", default: 5, placeholder: "delay ≥ 阈值记 1，仅二进制模式生效" },
   ],
   run: gifTimingRun,
   acceptsBytes: true,

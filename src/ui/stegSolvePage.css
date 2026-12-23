@@ -251,6 +251,14 @@
 .sspage-count { color: var(--on-surface-var); font-size: var(--fs-xs); }
 .sspage-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
+.sspage-extract-out.sspage-delays {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 0;
+  resize: vertical;
+  margin-top: var(--sp-2, 8px);
+}
 .sspage-extract-out {
   min-height: 160px;
   max-height: 42vh;

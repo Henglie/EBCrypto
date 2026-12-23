@@ -13,6 +13,7 @@ import { downloadBytes } from "./download.js";
 import { createSpecialWorkbench } from "./specialWorkbench.js";
 import { connectSpecialDraft, newDraftIdentity } from "./workspaceDrafts.js";
 import { attachModalLifecycle, closeModalSurface } from "./modalLifecycle.js";
+import { apngTiming } from "../core/apngTiming.js";
 import { buildZip } from "../core/batchRun.js";
 import { isLimitError } from "../core/limitGuard.js";
 import {
@@ -482,6 +483,53 @@ export function renderStegSolvePage(host, op) {
   const frameFlipVChk = el("input", { type: "checkbox", class: "sspage-check" });
   const frameDiffChk = el("input", { type: "checkbox", class: "sspage-check" });
   const frameSave = btn(ssL("保存当前帧", "Save current frame"), "download");
+  const delayUnit = el("select", { class: "sspage-select", "aria-label": ssL("帧间隔单位", "Frame delay unit") },
+    el("option", { value: "ms" }, ssL("毫秒 (ms)", "Milliseconds (ms)")),
+    el("option", { value: "cs" }, ssL("厘秒 (cs)", "Centiseconds (cs)")));
+  const delayList = el("textarea", { class: "sspage-extract-out sspage-delays", readonly: "", rows: "3", dir: "ltr",
+    "aria-label": ssL("全部帧间隔", "All frame delays") });
+  const copyDelays = btn(ssL("复制全部间隔", "Copy all delays"), "content_copy");
+  const delayStatus = el("span", { class: "sspage-tip", role: "status" });
+  const delayPanel = el("div", { hidden: "" },
+    el("div", { class: "sspage-viewbar" },
+      el("strong", {}, ssL("帧间隔", "Frame delays")), delayUnit, delayStatus,
+      el("span", { class: "sspage-grow" }), copyDelays),
+    delayList);
+  let delaysMs = [];
+  function updateDelayList() {
+    delayStatus.textContent = "";
+    delayList.value = (delayUnit.value === "cs" ? delaysMs.map(ms => ms / 10) : delaysMs).join(" ");
+  }
+  function loadDelays(decoded, bytes) {
+    delaysMs = [];
+    delayUnit.value = "ms";
+    if (decoded.format === "apng") {
+      try {
+        const timing = apngTiming(bytes);
+        if (timing?.delays.length === decoded.frames.length) delaysMs = timing.delays;
+      } catch { /* Keep frame browsing available if timing metadata is incomplete. */ }
+    } else if (decoded.format === "gif" && !decoded.note && !decoded.truncated) {
+      delaysMs = decoded.frames.map(frame => frame.delay);
+    }
+    delayPanel.hidden = !delaysMs.length;
+    updateDelayList();
+  }
+  delayUnit.addEventListener("change", () => {
+    updateDelayList();
+    renderFrame();
+  });
+  copyDelays.addEventListener("click", async () => {
+    const text = delayList.value;
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      if (text === delayList.value) delayStatus.textContent = ssL("已复制", "Copied");
+    } catch {
+      delayList.focus();
+      delayList.select();
+      delayStatus.textContent = ssL("已选中，请手动复制", "Selected. Copy manually.");
+    }
+  });
   const framePanel = el("section", { class: "sspage-panel", "data-panel": "frame", hidden: "" },
     el("div", { class: "sspage-viewbar" },
       framePrev, frameLabel, frameNext,
@@ -492,6 +540,7 @@ export function renderStegSolvePage(host, op) {
       frameSave,
     ),
     frameViewport,
+    delayPanel,
     el("p", { class: "sspage-tip" }, ssL("帧浏览支持 GIF / APNG 逐帧查看、水平/垂直镜像纠偏与相邻帧差分；←/→ 切换帧。", "Frame browser supports GIF/APNG stepping, horizontal/vertical mirror flip, and adjacent frame diff; use ←/→ to step.")),
   );
   let _lastRenderedFrame = null;
@@ -516,7 +565,9 @@ export function renderStegSolvePage(host, op) {
     _lastRenderedFrame = frame;
     paint(frameCanvas, frame);
     const flags = [state.frameFlipH ? "FlipH" : "", state.frameFlipV ? "FlipV" : "", state.frameDiffPrev ? "Diff" : ""].filter(Boolean);
-    frameLabel.textContent = `${state.frameIndex + 1} / ${n} · ${frame.width}×${frame.height}${flags.length ? " · " + flags.join("+") : ""}`;
+    const ms = delaysMs[state.frameIndex];
+    const duration = ms == null ? "" : delayUnit.value === "cs" ? ` · ${ms / 10} cs` : ` · ${ms} ms`;
+    frameLabel.textContent = `${state.frameIndex + 1} / ${n} · ${frame.width}×${frame.height}${duration}${flags.length ? " · " + flags.join("+") : ""}`;
   }
   frameFlipHChk.addEventListener("change", () => { state.frameFlipH = frameFlipHChk.checked; renderFrame(); });
   frameFlipVChk.addEventListener("change", () => { state.frameFlipV = frameFlipVChk.checked; renderFrame(); });
@@ -1005,6 +1056,7 @@ export function renderStegSolvePage(host, op) {
     state.name = name;
     state.format = decoded.format;
     state.frames = decoded.frames;
+    loadDelays(decoded, bytes);
     state.frameIndex = 0;
     state.sourceImage = decoded.frames[0];
     state.transformIndex = 0;
@@ -1116,8 +1168,8 @@ export function renderStegSolvePage(host, op) {
     if (!page.isConnected) return;
     const t = e.target;
     if (t && t.closest && t.closest("input, select, textarea, [contenteditable='true']")) return;
-    if (e.key === "ArrowLeft") { e.preventDefault(); prevBtn.click(); }
-    else if (e.key === "ArrowRight") { e.preventDefault(); nextBtn.click(); }
+    if (e.key === "ArrowLeft") { e.preventDefault(); (state.tab === "frame" ? framePrev : prevBtn).click(); }
+    else if (e.key === "ArrowRight") { e.preventDefault(); (state.tab === "frame" ? frameNext : nextBtn).click(); }
   }
   window.addEventListener("keydown", onKey);
 
