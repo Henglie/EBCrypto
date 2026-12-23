@@ -1,12 +1,14 @@
 /*
  * cryptoAddrUnified.js — 加密货币地址解析归一（cat:'analysis'，run 型）。
- * 归一 façade：自动识别 BTC(legacy/segwit/taproot) / ETH / 其他
+ * 归一 façade：自动识别 BTC(legacy/segwit/taproot) / ETH / Nano(XNO) / 其他
  * 输出地址类型/校验和验证/网络/编码方式。
  *
  * 归并对象：
  * - eccdetect.js btcAddressIdent（P2PKH/P2SH/P2WPKH/P2WSH，Bech32）
  * - eccdetect.js ethAddressIdent（ETH EIP-55）
  * - 本文件补充 Bech32m（BIP350）用于 Taproot P2TR（eccdetect 的 bech32Decode 只支持 Bech32）
+ * - 本文件补充 Nano（XNO）地址：nano_/xrb_ 前缀 + 60 位 Nano Base32（4 位填充 + 256 位公钥 + 40 位校验），
+ *   校验 = BLAKE2b-40(公钥) 字节逆序（复用 argon2id.js 的自包含 BLAKE2b）
  *
  * 复用（import）：
  * - eccdetect.js identifyBtcAddress（BTC legacy Base58Check 分支直接复用）
@@ -19,9 +21,11 @@
  * - BIP173 Bech32（const=1，witver=0）
  * - BIP350 Bech32m（const=0x2bc830a3，witver=1+）
  * - EIP-55 ETH 地址混合大小写校验
+ * - Nano 地址格式：https://docs.nano.org/integration-guides/the-basics/#account-public-address
  */
 import { register } from "./registry.js";
 import { identifyBtcAddress, identifyEthAddress } from "./eccdetect.js";
+import { blake2b } from "./argon2id.js";
 
 // ============================================================
 // 工具
@@ -160,11 +164,67 @@ function identifyBtcSegWitUnified(addr) {
 }
 
 // ============================================================
-// 归一入口：自动识别 BTC(legacy/segwit/taproot) / ETH / 其他
+// Nano（XNO）地址识别
+// ============================================================
+// 格式：nano_（旧版 xrb_）+ 60 个 Nano Base32 字符。
+// 60×5 = 300 位 = 4 位零填充 + 256 位 Ed25519 公钥 + 40 位校验。
+// 校验 = BLAKE2b(公钥, 输出 5 字节) 的字节逆序。
+
+const NANO_ALPHABET = "13456789abcdefghijkmnopqrstuwxyz";
+const NANO_ADDR_RE = /^(nano|xrb)_[13][13456789abcdefghijkmnopqrstuwxyz]{59}$/;
+
+// Nano Base32 → 字节（按位拼接，左侧补零到 8 位倍数）
+function nanoBase32Decode(str) {
+  let bits = "";
+  for (const ch of str) {
+    const v = NANO_ALPHABET.indexOf(ch);
+    if (v < 0) throw new Error("Nano Base32 非法字符: '" + ch + "'");
+    bits += v.toString(2).padStart(5, "0");
+  }
+  const pad = (8 - (bits.length % 8)) % 8;
+  bits = "0".repeat(pad) + bits;
+  const out = new Uint8Array(bits.length / 8);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(bits.slice(i * 8, i * 8 + 8), 2);
+  return out;
+}
+
+function identifyNanoAddress(addr) {
+  const lower = addr.toLowerCase();
+  if (!/^(nano|xrb)_/.test(lower)) return null;
+  if (addr !== lower) return { ok: false, error: "Nano 地址须全小写" };
+  if (!NANO_ADDR_RE.test(addr)) {
+    return { ok: false, error: "Nano 地址格式非法（须 nano_/xrb_ + 60 位 Nano Base32，首位为 1 或 3）" };
+  }
+  const prefix = addr.slice(0, addr.indexOf("_") + 1);
+  const body = addr.slice(prefix.length);
+  // 前 52 字符 = 260 位（4 位填充 + 256 位公钥），左补 4 位得 33 字节，首字节为填充
+  const keyBytes = nanoBase32Decode(body.slice(0, 52));
+  if (keyBytes.length !== 33 || keyBytes[0] !== 0) return { ok: false, error: "Nano 地址填充位非零" };
+  const pubkey = keyBytes.slice(1);
+  const checksum = nanoBase32Decode(body.slice(52)); // 后 8 字符 = 40 位 = 5 字节
+  const expected = blake2b(pubkey, 5).reverse();
+  if (!expected.every((b, i) => b === checksum[i])) {
+    return { ok: false, error: "Nano 校验失败：BLAKE2b-40 校验和不匹配（地址损坏或拼错）" };
+  }
+  const pubHex = toHex(pubkey).toUpperCase();
+  const lines = [];
+  lines.push("=== 加密货币地址解析 ===");
+  lines.push("地址: " + addr);
+  lines.push("链: Nano（XNO）");
+  lines.push("编码: Nano Base32（字母表 " + NANO_ALPHABET + "）");
+  lines.push("前缀: " + prefix + (prefix === "xrb_" ? "（旧版前缀，与 nano_ 等价）" : ""));
+  lines.push("公钥: " + pubHex + " (32 字节，Ed25519)");
+  lines.push("类型: 账户地址（Account）");
+  lines.push("校验: ✓ BLAKE2b-40 校验通过（" + toHex(checksum) + "）");
+  return { ok: true, lines: lines.join("\n"), pubkey: pubHex };
+}
+
+// ============================================================
+// 归一入口：自动识别 BTC(legacy/segwit/taproot) / ETH / Nano / 其他
 // ============================================================
 function cryptoAddrUnifiedReport(text) {
   const addr = String(text || "").trim();
-  if (!addr) throw new Error("空输入：请填入 BTC / ETH 地址");
+  if (!addr) throw new Error("空输入：请填入 BTC / ETH / Nano 地址");
 
   const lower = addr.toLowerCase();
 
@@ -216,8 +276,15 @@ function cryptoAddrUnifiedReport(text) {
     throw new Error((r && r.error) || "BTC Legacy 地址识别失败");
   }
 
- // 4. 未识别
-  throw new Error("未识别的地址格式（支持 BTC legacy/SegWit/Taproot + ETH）");
+ // 4. Nano（XNO）：nano_ / xrb_ 开头
+  if (/^(nano|xrb)_/.test(lower)) {
+    const r = identifyNanoAddress(addr);
+    if (r && r.ok) return r.lines;
+    throw new Error((r && r.error) || "Nano 地址识别失败");
+  }
+
+ // 5. 未识别
+  throw new Error("未识别的地址格式（支持 BTC legacy/SegWit/Taproot + ETH + Nano）");
 }
 
 // ============================================================
@@ -231,7 +298,7 @@ register({
   tags: ["domain:analysis","data:structured"],
   cat: "data",
   name: "加密货币地址解析",
-  desc: "自动识别 BTC(P2PKH/P2SH/P2WPKH/P2WSH/P2TR) / ETH 地址类型 + 校验和验证 + 网络 + 编码方式（归一入口，只解析不生成私钥）",
+  desc: "自动识别 BTC(P2PKH/P2SH/P2WPKH/P2WSH/P2TR) / ETH / Nano(XNO) 地址类型 + 校验和验证 + 网络 + 编码方式（归一入口，只解析不生成私钥）",
   params: [],
   run: cryptoAddrUnifiedReport,
 });
@@ -239,6 +306,7 @@ register({
 export {
   cryptoAddrUnifiedReport,
   identifyBtcSegWitUnified,
+  identifyNanoAddress,
   bech32UnifiedDecode,
   bech32ConvertBits8,
 };

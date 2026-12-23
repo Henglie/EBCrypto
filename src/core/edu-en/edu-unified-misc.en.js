@@ -29,15 +29,17 @@ export default {
   },
 
   cryptoAddrUnified: {
-    what: "Cryptocurrency address parsing — drop in a BTC or ETH address, and it automatically recognizes its type, whether the checksum is valid, and which network.",
+    what: "Cryptocurrency address parsing — drop in a BTC, ETH or Nano (XNO) address, and it automatically recognizes its type, whether the checksum is valid, and which network.",
     principle:
       "BTC addresses fall into three categories by prefix: `1` is P2PKH (Legacy, Base58Check), `3` is P2SH (Legacy, Base58Check), `bc1q` is P2WPKH/P2WSH (SegWit, Bech32), `bc1p` is P2TR (Taproot, Bech32m).\n\n" +
       "ETH addresses are 0x + 40 hex digits, checked via EIP-55 mixed case — hash the address once, and use hash bits to decide the case of each hex letter; change one character and the checksum fails.\n\n" +
-      "Base58Check carries a 4-byte checksum tail (first 4 bytes of double SHA256); Bech32 uses a BCH-code checksum (const=1), and Bech32m is the BIP350 variant for Taproot (const=0x2bc830a3). This tool only parses checksums and never generates private keys.",
-    usage: "Enter a BTC or ETH address, click run to output the address type, network (mainnet/testnet), encoding, and whether the checksum passes. No parameters needed.",
+      "Base58Check carries a 4-byte checksum tail (first 4 bytes of double SHA256); Bech32 uses a BCH-code checksum (const=1), and Bech32m is the BIP350 variant for Taproot (const=0x2bc830a3).\n\n" +
+      "Nano (XNO) addresses are `nano_` (legacy `xrb_`) + 60 Nano Base32 characters (alphabet `13456789abcdefghijkmnopqrstuwxyz`, no 0/2/l/v): 300 bits = 4 zero padding bits + a 256-bit Ed25519 public key + a 40-bit checksum, where the checksum is BLAKE2b-40 (5-byte output) of the public key with its bytes reversed. This tool only parses checksums and never generates private keys.",
+    usage: "Enter a BTC, ETH or Nano address, click run to output the address type, network (mainnet/testnet), encoding, and whether the checksum passes. No parameters needed.",
     examples: [
       { in: "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa", out: "Type: BTC P2PKH (Legacy)\nNetwork: mainnet\nEncoding: Base58Check\nChecksum: pass", desc: "genesis block address, P2PKH" },
       { in: "0x52908400098527886E0F7030069857D2E4169EE7", out: "Type: ETH\nEncoding: EIP-55 mixed case\nChecksum: pass", desc: "EIP-55 valid ETH address" },
+      { in: "nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3", out: "Chain: Nano (XNO)\nPublic key: E89208DD038FBB269987689621D52292AE9C35941A7484756ECCED92A65093BA\nChecksum: BLAKE2b-40 pass", desc: "Nano genesis account address" },
     ],
     tips: [
       "In CTF, seeing a string starting with `1` / `3` / `bc1` and about 34 chars long, throw it in first to verify whether it's a BTC address.",
@@ -45,7 +47,7 @@ export default {
       "Bech32 and Bech32m are easy to confuse: witver=0 uses Bech32, witver $\\ge 1$ (Taproot) uses Bech32m; picking the wrong one fails the checksum.",
       "This tool only parses, never generates private keys — safe and risk-free.",
     ],
-    aka: ["crypto address", "加密货币地址", "btc地址", "eth地址", "区块链地址", "比特币地址", "以太坊地址", "钱包地址", "bitcoin address", "ethereum address", "地址校验", "Base58Check Bech32"],
+    aka: ["crypto address", "加密货币地址", "btc地址", "eth地址", "区块链地址", "比特币地址", "以太坊地址", "钱包地址", "bitcoin address", "ethereum address", "nano address", "xno address", "地址校验", "Base58Check Bech32"],
   },
 
   imageStructUnified: {
