@@ -34,15 +34,17 @@ export default {
   },
 
   cryptoAddrUnified: {
-    what: "加密货币地址解析——丢一个 BTC 或 ETH 地址进来，自动认出是什么类型、校验和对不对、哪个网络。",
+    what: "加密货币地址解析——丢一个 BTC、ETH 或 Nano（XNO）地址进来，自动认出是什么类型、校验和对不对、哪个网络。",
     principle:
       "BTC 地址按前缀分三类：`1` 开头是 P2PKH（Legacy，Base58Check）、`3` 开头是 P2SH（Legacy，Base58Check）、`bc1q` 开头是 P2WPKH/P2WSH（SegWit，Bech32）、`bc1p` 开头是 P2TR（Taproot，Bech32m）。\n\n" +
       "ETH 地址是 0x + 40 位 hex，靠 EIP-55 混合大小写做校验——把地址哈希一遍，按哈希位决定每个 hex 字母大小写，改一个字符校验就挂。\n\n" +
-      "Base58Check 自带 4 字节校验尾（双 SHA256 前 4 字节）；Bech32 用 BCH 码校验（const=1），Bech32m 是 BIP350 给 Taproot 的变体（const=0x2bc830a3）。本工具只解析校验，绝不生成私钥。",
-    usage: "输入一个 BTC 或 ETH 地址，点运行输出地址类型、网络（mainnet/testnet）、编码方式、校验和是否通过。无需参数。",
+      "Base58Check 自带 4 字节校验尾（双 SHA256 前 4 字节）；Bech32 用 BCH 码校验（const=1），Bech32m 是 BIP350 给 Taproot 的变体（const=0x2bc830a3）。\n\n" +
+      "Nano（XNO）地址是 `nano_`（旧版 `xrb_`）+ 60 位 Nano Base32（字母表 `13456789abcdefghijkmnopqrstuwxyz`，没有 0/2/l/v）：300 位 = 4 位零填充 + 256 位 Ed25519 公钥 + 40 位校验，校验是公钥的 BLAKE2b-40（5 字节输出）再按字节逆序。本工具只解析校验，绝不生成私钥。",
+    usage: "输入一个 BTC、ETH 或 Nano 地址，点运行输出地址类型、网络（mainnet/testnet）、编码方式、校验和是否通过。无需参数。",
     examples: [
       { in: "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa", out: "类型: BTC P2PKH (Legacy)\n网络: mainnet\n编码: Base58Check\n校验和: 通过", desc: "创世区块地址，P2PKH" },
       { in: "0x52908400098527886E0F7030069857D2E4169EE7", out: "类型: ETH\n编码: EIP-55 混合大小写\n校验和: 通过", desc: "EIP-55 合法 ETH 地址" },
+      { in: "nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3", out: "链: Nano（XNO）", desc: "Nano 创世账户地址，BLAKE2b-40 校验通过", run: { dir: "run", match: "contains" } },
     ],
     tips: [
       "CTF 里看到 `1` / `3` / `bc1` 开头的串 + 长度 34 左右，先扔进来验是不是 BTC 地址。",
@@ -50,7 +52,7 @@ export default {
       "Bech32 和 Bech32m 容易混：witver=0 用 Bech32，witver $\\ge 1$（Taproot）用 Bech32m，选错校验会挂。",
       "本工具只解析不生成私钥，安全无风险。",
     ],
-    aka: ["crypto address", "加密货币地址", "btc地址", "eth地址", "区块链地址", "比特币地址", "以太坊地址", "钱包地址", "bitcoin address", "ethereum address", "地址校验", "Base58Check Bech32"],
+    aka: ["crypto address", "加密货币地址", "btc地址", "eth地址", "区块链地址", "比特币地址", "以太坊地址", "钱包地址", "bitcoin address", "ethereum address", "nano地址", "xno地址", "nano address", "地址校验", "Base58Check Bech32"],
   },
 
   imageStructUnified: {

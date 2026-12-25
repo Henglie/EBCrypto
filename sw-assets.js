@@ -1,4 +1,4 @@
-self.__EBCTF_ASSET_REV = "ca91dd655a65bea6";
+self.__EBCTF_ASSET_REV = "4f5bc714718e29d7";
 self.__EBCTF_ASSETS = [
   "./",
   "./index.html",
@@ -147,6 +147,7 @@ self.__EBCTF_ASSETS = [
   "./src/core/analysis.js",
   "./src/core/apduParse.js",
   "./src/core/apkManifest.js",
+  "./src/core/apngTiming.js",
   "./src/core/archiveUnified.js",
   "./src/core/argon2id.js",
   "./src/core/aria.js",
