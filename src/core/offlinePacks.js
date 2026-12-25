@@ -339,7 +339,7 @@ export const PACKS = [
 },
 {
   "id": "edu-en",
-  "bytes": 3901999,
+  "bytes": 3896596,
   "entries": [
     {
       "name": "/src/core/edu-en/edu-ana-crypto-new.en.js",
@@ -818,10 +818,6 @@ export const PACKS = [
       "bytes": 17012
     },
     {
-      "name": "/src/core/edu-en/edu-rsa-ctf-workbench.en.js",
-      "bytes": 5996
-    },
-    {
       "name": "/src/core/edu-en/edu-rsa-smart-audit.en.js",
       "bytes": 5281
     },
@@ -1003,7 +999,7 @@ export const PACKS = [
     },
     {
       "name": "/src/core/edu-en/edu-unified-misc.en.js",
-      "bytes": 11892
+      "bytes": 12485
     },
     {
       "name": "/src/core/edu-en/edu-xmss-lms.en.js",

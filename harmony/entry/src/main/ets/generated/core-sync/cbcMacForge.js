@@ -334,6 +334,7 @@ export function keystreamRecoverDecrypt(opts = {}) {
   const pt2 = new Uint8Array(decLen);
   for (let i = 0; i < decLen; i++) pt2[i] = ct2[ct2Offset + i] ^ keystream[ksOffset + i];
 
+  const decUtf8 = decodeUtf8Lossless(pt2);
   return {
     mode: "recover_decrypt",
     ct1Offset,
@@ -341,7 +342,10 @@ export function keystreamRecoverDecrypt(opts = {}) {
     ct2Offset,
     ksOffset,
     keystream,
+    keystreamHex: bytesToHex(keystream),
     pt2,
+    pt2Hex: bytesToHex(pt2),
+    ...(decUtf8.ok && !pt2.includes(0x00) ? { pt2Utf8: decUtf8.text } : {}),
     partial: ct2Offset > 0 || decLen < ct2.length,
     coveredBytes: decLen,
     ct2Len: ct2.length,

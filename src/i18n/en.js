@@ -3067,7 +3067,7 @@ export default {
   "op.nthChar.desc": "Text steganography: the N-th character of each line/sentence/word joins into the hidden message (acrostic head = N1, second char = N2). encode replaces the N-th character, decode takes it",
   "op.wordSpacingBits.desc": "Text steganography: the number of spaces between words carries bits (1 space=0, 2 spaces=1). msg → UTF-8 → bits → spacing changes. The first 32 bits are a length prefix",
   "op.imageStructUnified.desc": "Drop an image / paste base64 to auto-identify PNG/JPG/GIF/BMP, unified output of file header/dimensions/chunk structure/EXIF/XMP/trailing appended data/dimension-anomaly fix suggestions. Merges the four ops pngChunks/imgMeta/jpegSizeRead/gifSizeRead; the dimension-fix actions remain separately in pngSizeRecover/bmpSizeRecover/jpgSizeRecover",
-  "op.cryptoAddrUnified.desc": "Auto-identifies BTC (P2PKH/P2SH/P2WPKH/P2WSH/P2TR) / ETH address types + checksum validation + network + encoding scheme (unified entry, parse only, no private-key generation)",
+  "op.cryptoAddrUnified.desc": "Auto-identifies BTC(P2PKH/P2SH/P2WPKH/P2WSH/P2TR) / ETH / Nano(XNO) address types + checksum validation + network + encoding scheme (unified entry, parse only, no private-key generation)",
   "op.fullwidth.desc": "ASCII halfwidth ↔ fullwidth (space included), offset 0xFEE0",
   "op.routeCipher.desc": "Plaintext fills a W-column matrix, read out along serpentine/vertical routes (transposition cipher)",
   "op.md2.desc": "MD2 message digest (128-bit, RFC 1319, 256-byte permutation table + checksum byte, pure JS)",

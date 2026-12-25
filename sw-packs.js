@@ -1,4 +1,4 @@
-self.__EBCTF_PACK_REV = "nodes:fe7d4fc7,wasm:b64beb26,fonts:6adb1f38,locales:e7564fde,edu-en:e1cfb845,ocr:33614b92";
+self.__EBCTF_PACK_REV = "nodes:fe7d4fc7,wasm:b64beb26,fonts:6adb1f38,locales:e7564fde,edu-en:786a4a43,ocr:33614b92";
 self.__EBCTF_PACKS = [
   {
     "id": "nodes",
@@ -103,8 +103,8 @@ self.__EBCTF_PACKS = [
   },
   {
     "id": "edu-en",
-    "rev": "e1cfb845",
-    "bytes": 3901999,
+    "rev": "786a4a43",
+    "bytes": 3896596,
     "entries": [
       "/src/core/edu-en/edu-ana-crypto-new.en.js",
       "/src/core/edu-en/edu-ana-freq.en.js",
@@ -225,7 +225,6 @@ self.__EBCTF_PACKS = [
       "/src/core/edu-en/edu-randomSecure.en.js",
       "/src/core/edu-en/edu-regex.en.js",
       "/src/core/edu-en/edu-rsa-advanced.en.js",
-      "/src/core/edu-en/edu-rsa-ctf-workbench.en.js",
       "/src/core/edu-en/edu-rsa-smart-audit.en.js",
       "/src/core/edu-en/edu-sca-suite.en.js",
       "/src/core/edu-en/edu-sha3-family.en.js",

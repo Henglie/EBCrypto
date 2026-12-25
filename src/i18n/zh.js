@@ -3071,7 +3071,7 @@ export default {
   "op.nthChar.desc": "文本隐写：每行/句/词第 N 字拼隐藏消息（藏头=N1，藏第2字=N2）。encode 替换第 N 字，decode 取第 N 字",
   "op.wordSpacingBits.desc": "文本隐写：用词间空格数承载比特（1空格=0，2空格=1）。msg→UTF-8→比特→改空格数。前 32 比特为长度前缀",
   "op.imageStructUnified.desc": "拖图/粘贴 base64 自动识别 PNG/JPG/GIF/BMP，统一输出文件头/尺寸/块结构/EXIF/XMP/尾部附加数据/宽高异常修复建议。归并 pngChunks/imgMeta/jpegSizeRead/gifSizeRead 四个 op；宽高修复动作仍由 pngSizeRecover/bmpSizeRecover/jpgSizeRecover 单独提供",
-  "op.cryptoAddrUnified.desc": "自动识别 BTC(P2PKH/P2SH/P2WPKH/P2WSH/P2TR) / ETH 地址类型 + 校验和验证 + 网络 + 编码方式（归一入口，只解析不生成私钥）",
+  "op.cryptoAddrUnified.desc": "自动识别 BTC(P2PKH/P2SH/P2WPKH/P2WSH/P2TR) / ETH / Nano(XNO) 地址类型 + 校验和验证 + 网络 + 编码方式（归一入口，只解析不生成私钥）",
   "op.fullwidth.desc": "ASCII 半角 ↔ 全角（含空格），偏移 0xFEE0",
   "op.routeCipher.desc": "明文填入 W 列矩阵，按蛇形/垂直路由读出（置换密码）",
   "op.md2.desc": "MD2 消息摘要（128 位，RFC 1319，256 字节置换表 + 校验字节，纯 JS）",

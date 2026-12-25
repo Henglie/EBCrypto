@@ -1,4 +1,4 @@
-self.__EBCTF_ASSET_REV = "6591b404a51d92d5";
+self.__EBCTF_ASSET_REV = "a5c9930b9813e118";
 self.__EBCTF_ASSETS = [
   "./",
   "./index.html",
@@ -850,6 +850,8 @@ self.__EBCTF_ASSETS = [
   "./src/core/ocrOp.js",
   "./src/core/ocspTool.js",
   "./src/core/ofdSealVerify.js",
+  "./src/core/offlinePacks.js",
+  "./src/core/offlinePacks.js",
   "./src/core/offlinePacks.js",
   "./src/core/oleExtract.js",
   "./src/core/ooxmlMeta.js",
