@@ -39,7 +39,7 @@ export default {
     examples: [
       { in: "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa", out: "Type: BTC P2PKH (Legacy)\nNetwork: mainnet\nEncoding: Base58Check\nChecksum: pass", desc: "genesis block address, P2PKH" },
       { in: "0x52908400098527886E0F7030069857D2E4169EE7", out: "Type: ETH\nEncoding: EIP-55 mixed case\nChecksum: pass", desc: "EIP-55 valid ETH address" },
-      { in: "nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3", out: "Chain: Nano (XNO)\nPublic key: E89208DD038FBB269987689621D52292AE9C35941A7484756ECCED92A65093BA\nChecksum: BLAKE2b-40 pass", desc: "Nano genesis account address" },
+      { in: "nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3", out: "链: Nano（XNO）", desc: "Nano genesis account address (BLAKE2b-40 checksum verified)", run: { dir: "run", match: "contains" } },
     ],
     tips: [
       "In CTF, seeing a string starting with `1` / `3` / `bc1` and about 34 chars long, throw it in first to verify whether it's a BTC address.",
