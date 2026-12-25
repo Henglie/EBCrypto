@@ -339,7 +339,7 @@ export const PACKS = [
 },
 {
   "id": "edu-en",
-  "bytes": 3895460,
+  "bytes": 3901999,
   "entries": [
     {
       "name": "/src/core/edu-en/edu-ana-crypto-new.en.js",
@@ -535,7 +535,7 @@ export const PACKS = [
     },
     {
       "name": "/src/core/edu-en/edu-en-gap-misc.en.js",
-      "bytes": 117589
+      "bytes": 117636
     },
     {
       "name": "/src/core/edu-en/edu-en-gap-text.en.js",
@@ -818,6 +818,10 @@ export const PACKS = [
       "bytes": 17012
     },
     {
+      "name": "/src/core/edu-en/edu-rsa-ctf-workbench.en.js",
+      "bytes": 5996
+    },
+    {
       "name": "/src/core/edu-en/edu-rsa-smart-audit.en.js",
       "bytes": 5281
     },
@@ -1023,11 +1027,11 @@ export const PACKS = [
     },
     {
       "name": "/src/core/edu-en/edu-unicode-caesar.en.js",
-      "bytes": 3723
+      "bytes": 4116
     },
     {
       "name": "/src/core/eduContent.en.js",
-      "bytes": 25304
+      "bytes": 25407
     }
   ]
 },

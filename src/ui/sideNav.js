@@ -259,6 +259,9 @@ export function createSideNav(deps) {
     if (cat.id === "stegoFile") {
       const stegIdx = catOps.findIndex((o) => o.id === "stegSolve");
       if (stegIdx > 0) catOps.unshift(catOps.splice(stegIdx, 1)[0]);
+    } else if (cat.id === "crypto") {
+      const rsaWbIdx = catOps.findIndex((o) => o.id === "rsaCtfWorkbench");
+      if (rsaWbIdx > 0) catOps.unshift(catOps.splice(rsaWbIdx, 1)[0]);
     }
 
     for (const op of catOps) {

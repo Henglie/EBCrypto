@@ -457,17 +457,70 @@ export async function renderPluginsView(host) {
   const mcpClearTokBtn = el("button", { type: "button", hidden: true, "data-action": "clear-mcp-token" }, L("清除令牌", "Clear token"));
   const mcpGenTokBtn = el("button", { type: "button", "data-action": "gen-mcp-token" }, L("随机生成", "Generate"));
   const mcpActionOut = el("p", { role: "status", "aria-live": "polite", "data-role": "mcp-action-status" });
+  const mcpEndpointInp = el("input", {
+    type: "text",
+    readonly: true,
+    spellcheck: "false",
+    dir: "ltr",
+    "data-role": "mcp-endpoint-url",
+    "aria-label": L("当前监听地址", "Endpoint URL"),
+    style: { width: "22rem" },
+  });
+  const mcpCopyUrlBtn = el("button", { type: "button", "data-action": "copy-mcp-url" }, L("复制地址", "Copy URL"));
+  const mcpClientPre = el("textarea", { rows: "8", readonly: true, spellcheck: "false", dir: "ltr", "data-role": "mcp-client-snippet", style: { width: "100%" } });
+  const mcpCopyClientBtn = el("button", { type: "button", "data-action": "copy-mcp-client" }, L("复制客户端连接配置（mcpServers）", "Copy client config (mcpServers)"));
+  const mcpCopyCcCmdBtn = el("button", { type: "button", "data-action": "copy-mcp-cc-cmd" }, L("复制 Claude Code 命令", "Copy Claude Code CLI command"));
   const mcpDraftPre = el("textarea", { rows: "9", readonly: true, spellcheck: "false", dir: "ltr", "data-role": "mcp-config-draft", style: { width: "100%" } });
 
   const mcpApplyBtn = el("button", { type: "button", hidden: true, "data-action": "apply-mcp-http" }, L("保存并应用", "Save & Apply"));
   const mcpRestartBtn = el("button", { type: "button", hidden: true, "data-action": "restart-mcp-http" }, L("重启服务", "Restart service"));
   const mcpRefreshBtn = el("button", { type: "button", hidden: true, "data-action": "refresh-mcp-http" }, L("刷新状态", "Refresh status"));
-  const mcpCopyHttpBtn = el("button", { type: "button", "data-action": "copy-mcp-http" }, L("复制连接配置", "Copy connection config"));
+  const mcpCopyHttpBtn = el("button", { type: "button", "data-action": "copy-mcp-http" }, L("复制服务端配置（ebcrypto.config.json）", "Copy server config (ebcrypto.config.json)"));
+
+  const DIR_KEY = "ebctf:mcpInstallDir";
+  const mcpDirInp = el("input", {
+    type: "text",
+    spellcheck: "false",
+    "data-role": "mcp-install-dir",
+    placeholder: L("安装目录（填入即可生成可直接使用的绝对路径）", "Install directory (fills absolute path for stdio JSON)"),
+    style: { width: "26rem" },
+  });
+  try { mcpDirInp.value = localStorage.getItem(DIR_KEY) || ""; } catch { /* ignore */ }
+  const mcpStdioPre = el("textarea", { rows: "8", readonly: true, spellcheck: "false", dir: "ltr", "data-role": "mcp-stdio-preview", style: { width: "100%" } });
 
   const mcpTokenAction = () => {
     if (mcpTokenInp.value.length > 0) return "set";
     if (mcpSnap?.writable && mcpSnap.config?.tokenConfigured) return mcpTokenClear ? "clear" : "keep";
     return "set";
+  };
+
+  const currentMinClientParams = () => {
+    const parsedPort = /^\d+$/.test(String(mcpPortInp.value).trim()) ? Number(mcpPortInp.value) : mcpRuntime.MCP_HTTP_DEFAULTS.port;
+    const matchesRuntime = Boolean(
+      mcpSnap?.state === "ready"
+      && mcpSnap.url
+      && (!mcpSnap.config || (mcpSnap.config.host === mcpHostSel.value && Number(mcpSnap.config.port) === parsedPort)),
+    );
+    const tokenRequired = Boolean(
+      (mcpSnap?.tokenRequired && !mcpTokenClear)
+      || (mcpSnap?.writable && mcpSnap.config?.tokenConfigured && !mcpTokenClear),
+    );
+    return {
+      url: matchesRuntime ? mcpSnap.url : "",
+      host: mcpHostSel.value,
+      port: parsedPort,
+      token: mcpTokenInp.value,
+      tokenRequired,
+    };
+  };
+
+  const currentMinStdioOpts = () => {
+    const manualDir = mcpDirInp.value.trim();
+    return {
+      installDir: manualDir,
+      serverPath: manualDir ? "" : (mcpSnap?.mcpServerPath || ""),
+      nodeCommand: mcpSnap?.nodePath || "node",
+    };
   };
 
   const updateMcpDraft = () => {
@@ -484,6 +537,10 @@ export async function renderPluginsView(host) {
       mcpTokenHint.textContent = "";
     }
     const parsedPort = /^\d+$/.test(String(mcpPortInp.value).trim()) ? Number(mcpPortInp.value) : mcpRuntime.MCP_HTTP_DEFAULTS.port;
+    const clientParams = currentMinClientParams();
+    const resolvedHost = clientParams.host === "lan" ? "<LAN_IP>" : (clientParams.host === "::1" ? "[::1]" : (clientParams.host || "127.0.0.1"));
+    mcpEndpointInp.value = clientParams.url || `http://${resolvedHost}:${clientParams.port}/mcp`;
+    mcpClientPre.value = mcpRuntime.buildMcpClientSnippet(clientParams);
     mcpDraftPre.value = mcpRuntime.buildMcpConfigJson({
       enabled: mcpEnabledChk.checked,
       host: mcpHostSel.value,
@@ -493,6 +550,7 @@ export async function renderPluginsView(host) {
       timeoutMs: mcpSnap?.config?.timeoutMs || mcpRuntime.MCP_HTTP_DEFAULTS.timeoutMs,
       tokenKeptPlaceholder: mcpTokenAction() === "keep",
     });
+    mcpStdioPre.value = JSON.stringify(mcpRuntime.buildMcpStdioConfig(currentMinStdioOpts()), null, 2);
   };
 
   const ensureMinLanToken = () => {
@@ -534,7 +592,7 @@ export async function renderPluginsView(host) {
       parts.push(L("桌面端模式 · 服务管理见「环境」。", "Desktop mode · Manage services in Environment."));
       if (snap.url) parts.push(snap.url);
     } else if (!snap.writable) {
-      parts.push(L("当前页面未连接本地启动器管理接口；复制 JSON 不会自动生效，请手动写入 ebcrypto.config.json 后重启启动器或运行 node mcp/server.mjs --http。", "Not connected to local launcher API; copying JSON does NOT apply automatically. Write ebcrypto.config.json and restart the launcher or run node mcp/server.mjs --http."));
+      parts.push(L("当前页面未连接本地启动器管理接口（若使用 Start-Windows.exe，HTTP MCP 默认已在 http://127.0.0.1:8182/mcp 启动，仅管理写接口只读）；直接复制下方「AI 客户端连接配置」即可接入。", "Not connected to local launcher API (with Start-Windows.exe, HTTP MCP still runs by default at http://127.0.0.1:8182/mcp; only the config-write API is read-only). Copy the AI client config below to connect."));
     } else {
       parts.push(L(`已连接本地启动器受控接口（${snap.launcher || "launcher"}）→ ${snap.configFile || "ebcrypto.config.json"}`, `Connected to launcher API (${snap.launcher || "launcher"}) → ${snap.configFile || "ebcrypto.config.json"}`));
       if (snap.url) parts.push(L(`当前监听地址：${snap.url}`, `Active endpoint: ${snap.url}`));
@@ -583,11 +641,36 @@ export async function renderPluginsView(host) {
   mcpTokenInp.addEventListener("input", () => { if (mcpTokenInp.value.length > 0) mcpTokenClear = false; updateMcpDraft(); });
   mcpGenTokBtn.addEventListener("click", () => { mcpTokenClear = false; mcpTokenInp.value = mcpRuntime.generateMcpToken(); updateMcpDraft(); mcpActionOut.textContent = L("已生成随机 token（尚未写入）", "Random token generated (not saved yet)"); });
   mcpClearTokBtn.addEventListener("click", () => { mcpTokenClear = !mcpTokenClear; if (mcpTokenClear) mcpTokenInp.value = ""; updateMcpDraft(); });
+  mcpDirInp.addEventListener("input", () => {
+    const v = mcpDirInp.value.trim();
+    try {
+      if (v) localStorage.setItem(DIR_KEY, v);
+      else localStorage.removeItem(DIR_KEY);
+    } catch { /* ignore */ }
+    updateMcpDraft();
+  });
+  mcpCopyUrlBtn.addEventListener("click", () => {
+    updateMcpDraft();
+    copyText(mcpEndpointInp.value, mcpCopyUrlBtn);
+    mcpActionOut.textContent = L("接入地址已复制（也支持省略 /mcp 直接填端口根路径）", "Endpoint URL copied (root URL without /mcp also works)");
+  });
+  mcpCopyClientBtn.addEventListener("click", () => {
+    ensureMinLanToken();
+    updateMcpDraft();
+    copyText(mcpClientPre.value, mcpCopyClientBtn);
+    mcpActionOut.textContent = L("客户端 mcpServers JSON 已复制，可直接粘贴到 Claude Code 等客户端", "Client mcpServers JSON copied — ready to paste into Claude Code or other MCP clients");
+  });
+  mcpCopyCcCmdBtn.addEventListener("click", () => {
+    ensureMinLanToken();
+    updateMcpDraft();
+    copyText(mcpRuntime.buildClaudeCodeHttpCommand(currentMinClientParams()), mcpCopyCcCmdBtn);
+    mcpActionOut.textContent = L("Claude Code 添加命令已复制（在终端执行即可接入）", "Claude Code add command copied (run it in your terminal)");
+  });
   mcpCopyHttpBtn.addEventListener("click", () => {
     ensureMinLanToken();
     updateMcpDraft();
     copyText(mcpDraftPre.value, mcpCopyHttpBtn);
-    mcpActionOut.textContent = L("配置草稿已复制（尚未写入文件或生效）", "Config draft copied (not written or applied yet)");
+    mcpActionOut.textContent = L("服务端配置草稿已复制（请写入 ebcrypto.config.json，勿粘贴到 AI 客户端）", "Server config draft copied (save to ebcrypto.config.json; do not paste into AI clients)");
   });
   mcpApplyBtn.addEventListener("click", async () => {
     if (mcpBusy || !mcpSnap?.writable) return;
@@ -721,6 +804,11 @@ export async function renderPluginsView(host) {
     el("fieldset", { "data-role": "mcp-method-http" },
       el("legend", null, L("方式一：连接版 MCP（HTTP 状态与配置）", "Method 1: Connected HTTP MCP")),
       mcpStatusBox,
+      el("div", { class: "min-row" }, el("label", null, L("接入地址（URL） ", "Endpoint URL "), mcpEndpointInp), mcpCopyUrlBtn),
+      el("p", null, el("small", null, L("推荐填完整路径 http://127.0.0.1:8182/mcp；直接填 http://127.0.0.1:8182 现已兼容（注意均为本机明文 http://，不要写成 https://）。", "Recommended: http://127.0.0.1:8182/mcp; root URL http://127.0.0.1:8182 is also accepted (plain http://, not https://)."))),
+      el("p", null, el("small", null, L("AI 客户端连接配置（直接粘贴进 Claude Code .mcp.json / Cursor / Cline / Trae，注意是 http:// 不是 https://）", "AI client connection config (paste into Claude Code .mcp.json / Cursor / Cline / Trae; plain http://, not https://)"))),
+      mcpClientPre,
+      el("div", { class: "min-row" }, mcpCopyClientBtn, mcpCopyCcCmdBtn),
       el("div", { class: "min-row" },
         el("label", null, mcpEnabledChk, " ", L("启动 HTTP MCP", "Enable HTTP MCP")),
         el("label", null, "host ", mcpHostSel),
@@ -734,7 +822,7 @@ export async function renderPluginsView(host) {
       mcpTokenHint,
       el("div", { class: "min-row" }, mcpApplyBtn, mcpRestartBtn, mcpRefreshBtn, mcpCopyHttpBtn),
       mcpActionOut,
-      el("p", null, el("small", null, L("配置草稿预览（ebcrypto.config.json · 复制不等于生效）", "Config draft preview (ebcrypto.config.json · copying does not apply)"))),
+      el("p", null, el("small", null, L("服务端配置草稿（写入工具箱根目录 ebcrypto.config.json · 请勿粘贴到 AI 客户端）", "Server config draft (save to ebcrypto.config.json in app root · do NOT paste into AI clients)"))),
       mcpDraftPre,
     ),
     el("fieldset", { "data-role": "mcp-method-stdio" },
@@ -742,15 +830,20 @@ export async function renderPluginsView(host) {
       el("p", { "data-role": "mcp-manifest-counts" },
         L(`当前共暴露 ${manifestSnap.tools?.length || 0} 个工具、${manifestSnap.resources?.length || 0} 个资源，覆盖 ${manifestSnap.stats?.ops || 0} 项可见算子。本地 stdio 无网址、离线可用、零外发。`,
           `Exposes ${manifestSnap.tools?.length || 0} tools and ${manifestSnap.resources?.length || 0} resources across ${manifestSnap.stats?.ops || 0} visible ops. Local stdio requires no URL and is zero-outbound.`)),
+      el("div", { class: "min-row" }, el("label", null, L("安装目录 ", "Install dir "), mcpDirInp)),
+      el("p", null, el("small", null, L("stdio 客户端配置预览（mcpServers · 需填绝对路径）", "Stdio client config preview (mcpServers · absolute path required)"))),
+      mcpStdioPre,
       el("div", { class: "min-row" },
         el("button", { type: "button", onclick: showMcp }, L("预览 MCP Manifest", "Preview MCP Manifest")),
         el("button", {
           type: "button",
           "data-action": "copy-mcp-stdio",
           onclick: () => {
-            const cfg = mcpRuntime.buildMcpStdioConfig();
-            copyText(JSON.stringify(cfg, null, 2));
-            statusOut.textContent = L("已复制 MCP stdio 配置 ✓", "Copied MCP stdio config ✓");
+            updateMcpDraft();
+            copyText(mcpStdioPre.value);
+            statusOut.textContent = mcpRuntime.hasResolvedStdioPath(currentMinStdioOpts())
+              ? L("已复制 MCP stdio 配置 ✓", "Copied MCP stdio config ✓")
+              : L("stdio 配置已复制，但仍含 <PROJECT_DIR> 占位符；请填入安装目录或运行 py GenericStart.py --mcp-config", "Copied stdio config, but <PROJECT_DIR> is still a placeholder; fill in install dir or run py GenericStart.py --mcp-config");
           },
         }, L("复制 MCP stdio 配置", "Copy MCP Stdio Config")),
         el("button", {

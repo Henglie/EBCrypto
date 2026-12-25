@@ -12,10 +12,15 @@ export const MAX_TEXT_UNITS = 1048576;
 export const MAX_ALPHABET_UNITS = 65536;
 export const UNICODE_SCRIPTS = Object.freeze([...new Set(LETTER_RINGS.map(ring => ring.id.split(':')[0]))].sort());
 
+const HAN_BMP_START = 0x4E00;
+const HAN_BMP_END = 0x9FFF;
+const HAN_BMP_SIZE = HAN_BMP_END - HAN_BMP_START + 1; // 20,992 contiguous Han:Lo code points (Unicode 17.0.0)
+
 // Explicit, single-code-point alphabets. No folding of accents, final forms,
 // ligatures, voiced/small kana or decomposed sequences: folding loses information.
 const definitions = [
-  ['zh', '中文汉字 / Han · Unicode 码位序', []],
+  ['zh', '中文汉字 / Han 全量 · Unicode 码位序', []],
+  ['zh_bmp', '中文常用基本汉字 / Han BMP · 20,992 (U+4E00–U+9FFF)', []],
   ['en', '基础拉丁 / English · 26', ['ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz']],
   ['es', '西班牙语 / Español · 27', ['ABCDEFGHIJKLMNÑOPQRSTUVWXYZ', 'abcdefghijklmnñopqrstuvwxyz']],
   ['tr', '土耳其语 / Türkçe · 29', ['ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ', 'abcçdefgğhıijklmnoöprsştuüvyz']],
@@ -82,7 +87,7 @@ function selectIndex(mode, params) {
   const id = params.language ?? 'en';
   const entry = LANGUAGE_ALPHABETS.find(item => item.id === id);
   if (!entry) fail('LANGUAGE', 'Unknown language preset / 未知语言预设');
-  if (id === 'zh') return null; // Reuse the fixed Han ranges without expanding a large map.
+  if (id === 'zh' || id === 'zh_bmp') return null; // Reuse fixed Han ranges / BMP arithmetic without expanding a large map.
   if (!languageIndexes.has(id)) languageIndexes.set(id, compileRings(entry.rings));
   return languageIndexes.get(id);
 }
@@ -120,6 +125,7 @@ export function unicodeCaesar(text, params = {}, direction = 1) {
   if (!['unicode', 'language', 'custom'].includes(mode)) fail('MODE', 'Unknown alphabet mode / 未知字母表模式');
   const shift = parseShift(params.shift) * BigInt(direction);
   const index = mode === 'unicode' ? null : selectIndex(mode, params);
+  const isZhBmp = mode === 'language' && params.language === 'zh_bmp';
   const script = mode === 'unicode' ? (params.script ?? 'all') : params.language === 'zh' ? 'Han' : 'all';
   if (mode === 'unicode' && script !== 'all' && !UNICODE_SCRIPTS.includes(script)) fail('SCRIPT', 'Unknown Unicode script / 未知Unicode文字系统');
   const shifts = new Map();
@@ -129,7 +135,11 @@ export function unicodeCaesar(text, params = {}, direction = 1) {
   }
   const output = [];
   for (const char of text) {
-    if (index) {
+    if (isZhBmp) {
+      const cp = char.codePointAt(0);
+      if (cp < HAN_BMP_START || cp > HAN_BMP_END) { output.push(char); continue; }
+      output.push(String.fromCodePoint(HAN_BMP_START + (cp - HAN_BMP_START + delta(HAN_BMP_SIZE)) % HAN_BMP_SIZE));
+    } else if (index) {
       const found = index.get(char);
       output.push(found ? found.chars[(found.position + delta(found.chars.length)) % found.chars.length] : char);
     } else {

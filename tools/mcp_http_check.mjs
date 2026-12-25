@@ -111,10 +111,20 @@ export async function runChecks() {
       assert.equal(r.headers["mcp-session-id"], undefined); assert.equal(r.headers["access-control-allow-origin"], undefined);
       assert.match(r.headers["content-type"], /^application\/json/);
     });
-    await check("HTTP protocol negotiation/fallback/header rejection", async () => {
+    await check("HTTP protocol negotiation/fallback/header compatibility", async () => {
       assert.equal((await exchange(url, { ...init, params: { ...init.params, protocolVersion: "future" } })).json.result.protocolVersion, "2025-11-25");
       assert.equal((await exchange(url, request(2, "ping"), { "MCP-Protocol-Version": undefined })).status, 200);
+      assert.equal((await exchange(url, init, { "MCP-Protocol-Version": "2026-07-28" })).status, 200);
+      assert.equal((await exchange(url, init, { "MCP-Protocol-Version": "2024-11-05" })).status, 200);
+      assert.equal((await exchange(url, request(2, "server/discover"), { "MCP-Protocol-Version": "2026-07-28" })).json.error.code, -32601);
       assert.equal((await exchange(url, init, { "MCP-Protocol-Version": "bad" })).status, 400);
+      assert.equal((await exchange(url, request(2, "ping"), { Accept: "application/json" })).status, 200);
+      assert.equal((await exchange(url, request(2, "ping"), { Accept: "*/*" })).status, 200);
+      assert.equal((await exchange(url, request(2, "ping"), { Accept: undefined })).status, 200);
+      assert.equal((await exchange(url + "/", request(2, "ping"))).status, 200);
+      const rootUrl = new URL("/", url).href;
+      assert.equal((await exchange(rootUrl, init)).status, 200);
+      assert.equal(content(await exchange(rootUrl, call(serial++, "ebctf_run_op", base64))), "Hello");
     });
     await check("HTTP notifications and client responses return empty 202", async () => {
       for (const msg of [request(undefined, "notifications/initialized"), request(undefined, "notifications/cancelled", { requestId: "missing" }), { jsonrpc: "2.0", id: 99, result: {} }]) {
@@ -150,7 +160,7 @@ export async function runChecks() {
       ["malicious Host", { Host: "attacker.invalid" }, 403], ["Host suffix", { Host: `127.0.0.1.attacker.invalid:${new URL(url).port}` }, 403],
       ["malicious Origin", { Origin: "https://attacker.invalid" }, 403], ["null Origin", { Origin: "null" }, 403],
       ["wrong Content-Type", { "Content-Type": "text/plain" }, 415], ["wrong charset", { "Content-Type": "application/json; charset=latin1" }, 415],
-      ["compressed body", { "Content-Encoding": "gzip" }, 415], ["incomplete Accept", { Accept: "application/json" }, 406],
+      ["compressed body", { "Content-Encoding": "gzip" }, 415], ["SSE-only Accept", { Accept: "text/event-stream" }, 406],
       ["zero-q Accept", { Accept: "application/json;q=0, text/event-stream" }, 406],
     ]) await check(`HTTP rejects ${name} before side effects`, async () => {
       const target = `${name.replace(/\W/g, "-")}-not-created`;

@@ -119,13 +119,29 @@ export async function loadMcpHttpConfig({ argv = [], env = process.env, cwd = pr
   return normalizeMcpHttpConfig({ ...fromFile, ...fromEnv, ...flags, ...overrides }, cwd);
 }
 
-function accepts(header, type) {
+function acceptsJson(header) {
+  if (header === undefined || header === null || String(header).trim() === "") return true;
   if (typeof header !== "string") return false;
-  return header.split(",").some((entry) => {
-    const [media, ...params] = entry.trim().toLowerCase().split(";");
-    const q = params.find((p) => p.trim().startsWith("q="));
-    return media.trim() === type && (!q || (/^q=(0(?:\.\d+)?|1(?:\.0+)?)$/.test(q.trim()) && Number(q.trim().slice(2)) > 0));
-  });
+  let exact = null, typeWild = null, anyWild = null;
+  for (const entry of header.split(",")) {
+    const [rawMedia, ...params] = entry.trim().toLowerCase().split(";");
+    const media = rawMedia.trim();
+    if (!media) continue;
+    const qParam = params.find((p) => p.trim().startsWith("q="));
+    let q = 1;
+    if (qParam) {
+      const m = /^q=(0(?:\.\d+)?|1(?:\.0+)?)$/.exec(qParam.trim());
+      if (!m) continue;
+      q = Number(m[1]);
+    }
+    if (media === "application/json") exact = exact === null ? q : Math.max(exact, q);
+    else if (media === "application/*") typeWild = typeWild === null ? q : Math.max(typeWild, q);
+    else if (media === "*/*") anyWild = anyWild === null ? q : Math.max(anyWild, q);
+  }
+  if (exact !== null) return exact > 0;
+  if (typeWild !== null) return typeWild > 0;
+  if (anyWild !== null) return anyWild > 0;
+  return false;
 }
 
 function send(res, status, msg, extra = {}) {
@@ -165,8 +181,13 @@ export function createMcpHttpService(options = {}) {
     if (stopped || !mcp) throw policyError("Service is stopping", 503);
     const hosts = new Set();
     for (const { host, port } of listeners) {
-      hosts.add(`${host.includes(":") ? `[${host}]` : host}:${port}`);
-      if (host === "127.0.0.1") hosts.add(`localhost:${port}`);
+      const bare = host.includes(":") ? `[${host}]` : host;
+      hosts.add(`${bare}:${port}`);
+      if (port === 80) hosts.add(bare);
+      if (host === "127.0.0.1") {
+        hosts.add(`localhost:${port}`);
+        if (port === 80) hosts.add("localhost");
+      }
     }
     const singleton = new Set(["host", "origin", "authorization", "content-type", "mcp-protocol-version"]);
     const seen = new Set();
@@ -175,18 +196,19 @@ export function createMcpHttpService(options = {}) {
       if (singleton.has(key) && seen.has(key)) throw policyError("Duplicate security header", 400);
       seen.add(key);
     }
-    if (!hosts.has(req.headers.host)) throw policyError("Forbidden Host", 403);
-    if (req.headers.origin !== undefined && !new Set([...hosts].map((h) => `http://${h}`)).has(req.headers.origin)) throw policyError("Forbidden Origin", 403);
+    const reqHost = typeof req.headers.host === "string" ? req.headers.host.toLowerCase() : "";
+    if (!hosts.has(reqHost)) throw policyError("Forbidden Host", 403);
+    if (req.headers.origin !== undefined && !new Set([...hosts].map((h) => `http://${h}`)).has(String(req.headers.origin).toLowerCase())) throw policyError("Forbidden Origin", 403);
     if (config.token) {
       const received = Buffer.from(typeof req.headers.authorization === "string" ? req.headers.authorization : "");
       const expected = Buffer.from(`Bearer ${config.token}`);
       if (received.length !== expected.length || !timingSafeEqual(received, expected)) throw policyError("Bearer token required", 401);
     }
-    if (req.url !== "/mcp") throw policyError("Not found", 404);
+    if (req.url !== "/mcp" && req.url !== "/mcp/" && req.url !== "/") throw policyError("Not found", 404);
     const version = req.headers["mcp-protocol-version"] ?? "2025-03-26";
-    if (!HTTP_PROTOCOL_VERSIONS.includes(version)) throw policyError("Unsupported MCP-Protocol-Version", 400);
+    if (typeof version !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(version)) throw policyError("Unsupported MCP-Protocol-Version", 400);
     if (req.method !== "POST") return;
-    if (!accepts(req.headers.accept, "application/json") || !accepts(req.headers.accept, "text/event-stream")) throw policyError("Accept must include application/json and text/event-stream", 406);
+    if (!acceptsJson(req.headers.accept)) throw policyError("Accept must allow application/json", 406);
     if (typeof req.headers["content-type"] !== "string" || !/^application\/json(?:\s*;\s*charset\s*=\s*(?:utf-8|"utf-8"))?\s*$/i.test(req.headers["content-type"])) throw policyError("Content-Type must be application/json (UTF-8)", 415);
     if (req.headers["content-encoding"] && req.headers["content-encoding"] !== "identity") throw policyError("Compressed request bodies are not supported", 415);
     if (req.headers["content-length"] !== undefined && (!/^\d+$/.test(req.headers["content-length"]) || Number(req.headers["content-length"]) > config.maxRequestBytes)) throw policyError("Request body too large", 413);
@@ -232,10 +254,17 @@ export function createMcpHttpService(options = {}) {
       }
       if (msg.method === "initialize") {
         const p = msg.params;
-        if (!isObject(p) || typeof p.protocolVersion !== "string" || !isObject(p.capabilities) || !isObject(p.clientInfo) ||
-            typeof p.clientInfo.name !== "string" || typeof p.clientInfo.version !== "string") throw policyError("Invalid initialize parameters");
+        if (!isObject(p) || typeof p.protocolVersion !== "string" ||
+            (p.capabilities !== undefined && !isObject(p.capabilities)) ||
+            (p.clientInfo !== undefined && (!isObject(p.clientInfo) || typeof p.clientInfo.name !== "string" || (p.clientInfo.version !== undefined && typeof p.clientInfo.version !== "string")))) {
+          throw policyError("Invalid initialize parameters");
+        }
         // Negotiate a supported HTTP version even for a newer client.
-        msg.params = { ...p, protocolVersion: HTTP_PROTOCOL_VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : HTTP_PROTOCOL_VERSIONS[0] };
+        msg.params = {
+          ...p,
+          capabilities: p.capabilities ?? {},
+          protocolVersion: HTTP_PROTOCOL_VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : HTTP_PROTOCOL_VERSIONS[0],
+        };
       }
       if (msg.method === "resources/read" && typeof msg.params?.uri !== "string") throw policyError("resources/read requires uri");
       if (msg.method === "tools/call") {

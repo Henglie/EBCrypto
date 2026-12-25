@@ -74,7 +74,7 @@ export const EXPLICIT_RUN_OPS = [
   "xmssSign", "slhdsaSign", "rsaBatchGcd",
   // crypto：格基 / 预言机 / 分解类重分析（参数给足后秒级到分钟级；LLL / Boneh-Durfee 尤重）
   "lllAttack", "rsaBonehDurfee", "rsaCoppersmith", "rsaLsbOracle",
-  "rsaBleichenbacher", "rsaPollard", "rsaPollardPm1",
+  "rsaBleichenbacher", "rsaPollard", "rsaPollardPm1", "rsaCtfWorkbench",
   // modern：离散对数 BSGS（表随参数膨胀）
   "dlp",
   // modern：JWT 字典爆破

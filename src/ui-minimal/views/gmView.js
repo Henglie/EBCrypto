@@ -27,6 +27,7 @@ import {
 } from "../lib/ctx.js";
 import { openCipherTraceDialog } from "../shell/dialogs.js";
 import { renderMarkdownBlocks } from "../components/eduCard.js";
+import { renderUnifiedMinimalRsa } from "../components/rsaCtfWorkbench.js";
 
 function normalizeSection(raw) {
   const s = String(raw || "sm").toLowerCase();
@@ -499,64 +500,475 @@ async function renderRandomSection(host) {
   runSelfTest();
 }
 
-/* ============ 5. Smart Crypto Weakness Audit (Full 3-Tab RSA / ECC / Block) ============ */
+/* ============ 5. Smart Crypto Weakness Audit (Full 3-Tab RSA / ECC / Block, 1:1 parity) ============ */
+const MIN_AUDIT_PRESETS = Object.freeze({
+  rsa: [
+    {
+      id: "rsa-common-mod",
+      zh: "RSA 共模攻击",
+      en: "RSA Common Modulus",
+      raw: [
+        "n = 1000000000000000000000000000000000000112000000000000000000000000000000000002607",
+        "e1 = 17",
+        "c1 = 251033905062295240452509139456376480136371880295841010870868283198576153215524",
+        "e2 = 65537",
+        "c2 = 187264593584083515794338723632637525825387527961042014670967708528125454241969",
+      ].join("\n"),
+    },
+    {
+      id: "rsa-wiener",
+      zh: "RSA Wiener 小 d",
+      en: "RSA Wiener Small d",
+      raw: [
+        "n = 1500000000000000000000000000000000000524500000000000000000000000000000000013803",
+        "e = 327534464887386305093576123838478260694683070048642072606356027607996737590513",
+        "c = 1088207399463306069126678031951706541949661816007879701244692566013829658623444",
+      ].join("\n"),
+    },
+    {
+      id: "rsa-franklin-reiter",
+      zh: "Franklin-Reiter 相关消息",
+      en: "Franklin-Reiter Related",
+      raw: [
+        "n = 1400000000000000000000000000000000000359600000000000000000000000000000000002739",
+        "e = 3",
+        "c1 = 22817419639855341545122935420970425729690661643204239889039891374548527052101",
+        "c2 = 357059389096209621465748078509277185494520263857727847907267339978346166932954",
+        "hint = delta:12345",
+      ].join("\n"),
+    },
+    {
+      id: "rsa-dp-leak",
+      zh: "RSA dp 泄漏分解",
+      en: "RSA dp Leakage",
+      raw: [
+        "n = 1870000000000000000000000000000000000315000000000000000000000000000000000011223",
+        "e = 65537",
+        "c = 346744953497946748361113849170620366918247947166606941907028016956608728412744",
+        "dp = 1504908677540931077101484657521705296321",
+      ].join("\n"),
+    },
+  ],
+  ecc: [
+    {
+      id: "ecc-reuse-k",
+      zh: "ECDSA 重用随机数 k",
+      en: "ECDSA Reused Nonce k",
+      raw: [
+        "curve = secp256k1",
+        "pubkey = 04e4e1ce6edf7cfac3f6cdc7a87bf6f68c3a3de1e37695d7b348ba119139de53fe88293b978edbdad52834b4a8034877a0a7caac091fc2d8e93acde0671f81ca19",
+        "r1 = 200c9e9b2efecdb877fee50884729f6a5bc0edaf7541f14981dbe2515ad54db3",
+        "s1 = 308e3562e2d0d98ad6d7efd386628cc3c9c4fc7f3587083c6fd2189682b993b8",
+        "z1 = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1",
+        "r2 = 200c9e9b2efecdb877fee50884729f6a5bc0edaf7541f14981dbe2515ad54db3",
+        "s2 = 8afd0432084fc5c4fc2553cb3ad0255fb812bc9827abf945eec8053e3423a49b",
+        "z2 = bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb2",
+      ].join("\n"),
+    },
+    {
+      id: "sm2-linear-k",
+      zh: "SM2 线性关系 k2 = a·k1 + b",
+      en: "SM2 Linear Nonce",
+      raw: [
+        "curve = sm2p256v1",
+        "pubkey = 0409f9df311e5421a150dd7d161e4bc5c672179fad1833fc076bb08ff356f35020ccea490ce26775a52dc6ea718cc1aa600aed05fbf35e084a6632f6072da9ad13",
+        "r1 = 74ca07ecd00cc12f9fe20c7551e5c0dd98dddb289ebf97e17e29efe102a4804a",
+        "s1 = 5f9deba6a34678767da67d390622deb9d71007bccb484d7c86d300911f100e3c",
+        "z1 = b524f552cd82b8b028476e005c377fb19a87e6fc682d48bb5d42e3d9b9effe76",
+        "r2 = 6d7efcf7f668129971c0cda90f70d9312b828ce730ce1d58dfabccc34997c0b3",
+        "s2 = d74aa4b0475e30f3134e3c6115ca1973520b26524096b8d0602f778396c14cba",
+        "z2 = c6350663de93c9c139587f116d4880c2ab98f70d793e59cc6e53f4eac0f00f87",
+        "a = 3",
+        "b = 7",
+      ].join("\n"),
+    },
+    {
+      id: "sm2-weak-k-enc",
+      zh: "SM2 加密弱随机数 k 区间搜索",
+      en: "SM2 Weak-k Ciphertext",
+      raw: [
+        "curve = sm2p256v1",
+        "pubkey = 0409f9df311e5421a150dd7d161e4bc5c672179fad1833fc076bb08ff356f35020ccea490ce26775a52dc6ea718cc1aa600aed05fbf35e084a6632f6072da9ad13",
+        "ct = 04d0d299040f1250d852cd70822173c59f52ed6a3d227ff763c88b69c57731c07eabfc349e2f1d2118648ab14004516e12f6db21dd26bbf9425769c965f01be7a336a586e7915891408c5a893b0a8a033151c6599e5aa054a34f5e21e82007afcad51040d4f2c3be0c020fbd5b0feb4b56",
+        "startK = 1",
+        "endK = 100",
+      ].join("\n"),
+    },
+  ],
+  block: [
+    {
+      id: "block-ecb-dup",
+      zh: "ECB 重复密文块实锤",
+      en: "ECB Duplicate Blocks",
+      relation: "single",
+      raw: "ct1 = bf883ad38975eeacfd52b0eacd5e04465301d1251af08a9ea49cf85982d8df6ebf883ad38975eeacfd52b0eacd5e04469112f5ab06393ddadab691d5ac3e6042",
+    },
+    {
+      id: "block-cbc-perturb",
+      zh: "CBC 单块明文扰动传播",
+      en: "CBC Perturbation",
+      relation: "perturbation_experiment",
+      raw: [
+        "ct1 = e1bd476b961c386510fc1a78f7e0da794101b3d4095cd6a45512b907b0aac85c0a5486a3cd3a63c6795ea85a47dca5a3",
+        "pt1 = BLOCK0_IDENTICALBLOCK1_ORIGINAL!BLOCK2_TAIL_END!",
+        "ct2 = e1bd476b961c386510fc1a78f7e0da7983397bfeeae172f24f8cf7a3f57cd6891e8fb8c4a59c7d0b1726572bddef382a",
+        "pt2 = BLOCK0_IDENTICALBLOCK1_MODIFIED!BLOCK2_TAIL_END!",
+      ].join("\n"),
+    },
+    {
+      id: "block-ctr-reuse",
+      zh: "CTR / OFB 密钥流复用直接解密",
+      en: "CTR / OFB Keystream Reuse",
+      relation: "one_to_one_pairing",
+      raw: [
+        "ct1 = c4475ccd08077191c5d3952db52f13190b06fb359946e0e3fddbfcf20e2b7412",
+        "pt1 = {\"user\":\"guest\",\"role\":\"viewer\"}",
+        "ct2 = d90948d9161627d9b8da8f26a53e6e474c01e73ca316bfa2e4c4fcf70e3d7712",
+      ].join("\n"),
+    },
+  ],
+});
+
+function parseMinKeyValue(raw) {
+  const merged = [];
+  for (const rawLine of String(raw || "").replace(/^\s*```[^\r\n]*$/gm, "").replace(/\\\r?\n/g, " ").split(/\r?\n/)) {
+    const st = rawLine.trim();
+    if (!st) continue;
+    if (!merged.length) { merged.push(st); continue; }
+    const prev = merged[merged.length - 1];
+    const isNew = /^[a-zA-Z_][a-zA-Z0-9_]*\s*(?:=(?!=)|:)/.test(st);
+    if (!isNew && /[:=]\s*$/.test(prev)) { merged[merged.length - 1] = `${prev} ${st}`; continue; }
+    const pa = /^([a-zA-Z_][a-zA-Z0-9_]*)\s*(?:=|:(?!=))\s*([\s\S]*)$/.exec(prev);
+    if (pa && !isNew && /^[0-9a-fA-F_]+$/.test(st) && /^(?:0[xX])?[0-9a-fA-F_]+$/.test(pa[2].trim())) {
+      merged[merged.length - 1] = `${prev}${st}`;
+      continue;
+    }
+    merged.push(st);
+  }
+  const vars = {};
+  for (const line of merged) {
+    const m = /^\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*[:=]\s*(.+?)\s*$/.exec(line);
+    if (!m) continue;
+    let val = m[2].trim();
+    const fh = /^(?:bytes|bytearray)\.fromhex\(\s*['"]([^'"]+)['"]\s*\)$/i.exec(val);
+    if (fh) val = fh[1].replace(/\s+/g, "");
+    else if (/^[bB](["'])[\s\S]*\1$/.test(val)) val = val.slice(2, -1);
+    else val = val.replace(/^["']|["']$/g, "");
+    vars[m[1]] = val;
+  }
+  return vars;
+}
+
+function parseMinBlockSamples(raw) {
+  const vars = parseMinKeyValue(raw);
+  const byIdx = new Map();
+  for (const [k, v] of Object.entries(vars)) {
+    const m = /^(ct|pt)(\d*)$/i.exec(k);
+    if (!m) continue;
+    const idx = m[2] ? Math.max(0, Number(m[2]) - 1) : 0;
+    if (!byIdx.has(idx)) byIdx.set(idx, { ct: "", pt: "" });
+    byIdx.get(idx)[m[1].toLowerCase()] = v;
+  }
+  if (byIdx.size) return [...byIdx.entries()].sort((a, b) => a[0] - b[0]).map(([, x]) => x);
+  const lines = String(raw || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  return lines.map((ct) => ({ ct, pt: "" }));
+}
+
 async function renderAuditSection(host, query) {
-  const [parserMod, rsaMod, eccMod, blkMod] = await Promise.all([
+  const [parserMod, rsaMod, eccMod, blkMod, cbcMod] = await Promise.all([
     engine.gm.loadParamParser(),
     engine.gm.loadRsaAudit(),
     engine.gm.loadEccAudit(),
     engine.gm.loadBlockAudit(),
+    engine.gm.loadCbcMacForge(),
   ]);
 
   let tab = query?.get("tab") || "rsa";
+  let blockRelation = "single";
   const pasteTa = el("textarea", {
     rows: "6",
     spellcheck: "false",
-    placeholder: L("自由粘贴任意 RSA (n/e/c/p/q/dp...)、ECC/SM2 (r/s/z/d/k...) 或 分组模式密文样本，自动提取参数并执行全向量弱点诊断...", "Paste RSA / ECC / SM2 / Block cipher parameters for automatic weakness audit..."),
+    placeholder: L("自由粘贴任意 RSA (n/e/c/p/q/dp/PEM...)、ECC/SM2 (r/s/z/d/k/ct...) 或 分组模式密文样本，自动识别预检并直接执行可触发诊断...", "Paste RSA / ECC / SM2 / Block cipher parameters for actionable weakness diagnostics..."),
     value: query?.get("input") || "",
   });
+  const presetsRow = el("div", { class: "min-row" });
+  const readinessWrap = el("div", { class: "min-row" });
+  const statusEl = el("small", { style: { textAlign: "center" } }, "");
+  const recoveredHost = el("div");
+  const opsRow = el("div", { class: "min-row" });
+  const diagTableHost = el("div", { class: "min-table-wrap" });
   const parsedPre = el("pre");
-  const outPre = el("pre");
   const tabBar = el("div", { class: "min-tabs" });
+
+  const relSel = el("select", null,
+    el("option", { value: "single" }, L("单组密文", "Single Sample")),
+    el("option", { value: "multi_independent" }, L("多组独立", "Multiple Independent")),
+    el("option", { value: "multi_same_mode" }, L("多组同模式", "Multiple Same Mode")),
+    el("option", { value: "one_to_one_pairing" }, L("一一配对 (已知明文)", "1-to-1 Pairing")),
+    el("option", { value: "perturbation_experiment" }, L("扰动对照实验", "Perturbation Experiment")),
+  );
+  relSel.addEventListener("change", () => { blockRelation = relSel.value; refreshReadiness(); });
+  const relWrap = el("div", { class: "min-row" }, el("label", null, L("分组样本关系：", "Relation: "), relSel));
+
+  const statusText = (s) => {
+    const k = String(s || "").toLowerCase();
+    const map = {
+      verified_recovered: L("已恢复并验算", "Recovered"),
+      hit: L("正命中", "Hit"),
+      heuristic_warn: L("启发命中", "Heuristic"),
+      surviving: L("存活候选", "Candidate"),
+      eliminated: L("已证伪", "Eliminated"),
+      not_found_in_budget: L("预算内未命中", "Not Found"),
+      not_applicable: L("不适用", "N/A"),
+      skipped_recovered: L("已恢复跳过", "Skipped"),
+      cancelled: L("已取消", "Cancelled"),
+    };
+    return map[k] || s || "-";
+  };
+
+  const renderRecoveredCards = (items, recOps) => {
+    recoveredHost.replaceChildren();
+    if (items.length) {
+      const fs = el("fieldset", null, el("legend", null, L("已提取与恢复结果", "Recovered Results")));
+      for (const it of items) {
+        fs.append(el("div", { class: "min-row" },
+          el("strong", null, it.label + ": "),
+          el("code", null, it.value),
+          el("button", { type: "button", onclick: () => copyText(it.value) }, L("复制", "Copy")),
+          el("button", { type: "button", onclick: () => navigate("#/home?input=" + encodeURIComponent(it.value.slice(0, 1200))) }, L("送一把梭", "Magic")),
+          it.opId && engine.getOp(it.opId)
+            ? el("a", { class: "min-badge", href: "#/op/" + encodeURIComponent(it.opId) }, engine.opName(engine.getOp(it.opId)))
+            : null,
+        ));
+      }
+      recoveredHost.append(fs);
+    }
+    opsRow.replaceChildren();
+    const validOps = [...new Set(recOps)].filter((id) => engine.getOp(id)).slice(0, 8);
+    if (validOps.length) {
+      opsRow.append(
+        el("strong", null, L("推荐关联算子：", "Recommended Ops: ")),
+        ...validOps.map((id) => el("a", { class: "min-badge", href: "#/op/" + encodeURIComponent(id) }, engine.opName(engine.getOp(id)))),
+      );
+    }
+  };
+
+  const runAudit = async (selectedId = null) => {
+    const raw = pasteTa.value.trim();
+    if (!raw) {
+      statusEl.textContent = L("请先输入参数或选择内置示例。", "Enter parameters or choose a preset first.");
+      return;
+    }
+    const t0 = Date.now();
+    try {
+      const parseFn = parserMod.parseCryptoParams;
+      const parsed = typeof parseFn === "function" ? parseFn(raw) : {};
+      parsedPre.textContent = JSON.stringify(parsed, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2);
+
+      const recItems = [];
+      const recOps = [];
+      let rows = [];
+
+      if (tab === "rsa") {
+        const res = rsaMod.analyzeRsaWeaknesses(raw, { maxMs: 5000, ...(selectedId ? { selectedAttacks: [selectedId] } : {}) });
+        const rec = res.recovered || {};
+        for (const pt of rec.plaintexts || []) {
+          if (pt.flags?.length) recItems.push({ label: "Flag", value: pt.flags.join(", "), opId: "rsaCtfWorkbench" });
+          if (pt.utf8) recItems.push({ label: L("恢复明文 (UTF-8)", "Plaintext (UTF-8)"), value: pt.utf8, opId: "rsaCtfWorkbench" });
+          else if (pt.ascii) recItems.push({ label: L("恢复明文 (ASCII)", "Plaintext (ASCII)"), value: pt.ascii, opId: "rsaCtfWorkbench" });
+          if (pt.mBigInt != null) recItems.push({ label: "m", value: String(pt.mBigInt), opId: "rsa" });
+        }
+        for (const k of ["p", "q", "d"]) if (rec[k] != null) recItems.push({ label: k, value: String(rec[k]), opId: "rsaParams" });
+        rows = (res.diagnostics || []).map((d) => ({
+          id: d.attackId,
+          name: isZh() ? (d.nameZh || d.attackName) : (d.nameEn || d.attackName),
+          status: d.status,
+          reason: d.reason,
+          opId: d.opId,
+          runnable: d.attackId && d.attackId !== "param_advisory",
+        }));
+        recOps.push("rsaCtfWorkbench", "rsaWeaknessAudit", ...rows.filter((r) => /recovered|warn/.test(r.status) && r.opId).map((r) => r.opId));
+        statusEl.textContent = `${Date.now() - t0} ms · ${res.summary || ""}`;
+      } else if (tab === "ecc") {
+        const vars = parseMinKeyValue(raw);
+        const res = eccMod.analyzeEccWeaknesses({ ...vars, text: raw, ciphertext: vars.ct || vars.ciphertext }, { ...(selectedId ? { selectedAttacks: [selectedId] } : {}) });
+        const rec = res.recovered || {};
+        if (rec.plaintextUtf8) recItems.push({ label: L("恢复明文 (UTF-8)", "Plaintext (UTF-8)"), value: rec.plaintextUtf8, opId: "sm2Cipher" });
+        if (rec.plaintextHex) recItems.push({ label: L("恢复明文 (Hex)", "Plaintext (Hex)"), value: rec.plaintextHex, opId: "sm2Cipher" });
+        for (const k of ["d", "k", "d2"]) if (rec[k]) recItems.push({ label: k, value: String(rec[k]), opId: "sm2NonceRecover" });
+        rows = (res.diagnostics || []).map((d) => ({
+          id: d.attackId,
+          name: isZh() ? (d.nameZh || d.attackName) : (d.nameEn || d.attackName),
+          status: d.status,
+          reason: d.reason,
+          opId: d.opId,
+          runnable: Boolean(d.attackId),
+        }));
+        recOps.push("eccWeaknessAudit", ...rows.filter((r) => /recovered|warn/.test(r.status) && r.opId).map((r) => r.opId));
+        statusEl.textContent = `${Date.now() - t0} ms · ${res.summary || ""}`;
+      } else {
+        const samples = parseMinBlockSamples(raw);
+        const known = samples.find((s) => s.pt);
+        if (known && samples.length >= 2 && typeof cbcMod.keystreamRecoverDecrypt === "function") {
+          for (const target of samples.filter((s) => s !== known && s.ct)) {
+            try {
+              const ks = cbcMod.keystreamRecoverDecrypt({ ct1: known.ct, pt1: known.pt, ct2: target.ct, ctEnc: "auto", ptEnc: "utf8" });
+              if (ks?.pt2Utf8) recItems.push({ label: L("密钥流复用恢复明文", "Keystream Plaintext"), value: ks.pt2Utf8, opId: "keystreamReuse" });
+              if (ks?.keystreamHex) recItems.push({ label: L("共享密钥流 (Hex)", "Keystream (Hex)"), value: ks.keystreamHex, opId: "keystreamReuse" });
+              rows.push({
+                id: "keystream_reuse",
+                name: L("CTR / OFB 密钥流复用直接解密", "CTR / OFB Keystream Reuse Decrypt"),
+                status: "verified_recovered",
+                reason: ks?.pt2Utf8 || ks?.pt2Hex || "-",
+                opId: "keystreamReuse",
+                runnable: false,
+              });
+            } catch { /* ignore */ }
+          }
+        }
+        const ptCount = samples.filter((s) => String(s.pt || "").trim().length > 0).length;
+        const autoRel = samples.length <= 1
+          ? "single"
+          : blockRelation === "single"
+            ? (ptCount === samples.length ? "perturbation_experiment" : ptCount > 0 ? "one_to_one_pairing" : "multi_same_mode")
+            : (blockRelation === "perturbation_experiment" && ptCount < samples.length ? (ptCount > 0 ? "one_to_one_pairing" : "multi_same_mode") : blockRelation);
+        const res = blkMod.analyzeBlockCiphertext({
+          relation: autoRel,
+          blockSize: 16,
+          samples: samples.map((s) => ({ ciphertext: s.ct, plaintext: s.pt })),
+        });
+        if (res.hitModes?.length) recItems.push({ label: L("正命中模式", "Matched Modes"), value: res.hitModes.join(" / "), opId: "blockModeAudit" });
+        for (const r of res.table || []) {
+          rows.push({
+            id: r.mode,
+            name: r.mode,
+            status: r.status,
+            reason: Array.isArray(r.reasons) ? r.reasons.join("；") : (r.reason || "-"),
+            opId: r.mode === "ECB" ? "sm4EcbCodebook" : r.mode === "CBC" ? "sm4CbcBitflip" : "keystreamReuse",
+            runnable: false,
+          });
+        }
+        for (const rc of res.riskConditions || []) recOps.push(...(rc.recommendedOpIds || []));
+        recOps.push("blockModeAudit", "keystreamReuse");
+        statusEl.textContent = `${Date.now() - t0} ms · ${res.summary || ""}`;
+      }
+
+      renderRecoveredCards(recItems, recOps);
+      diagTableHost.replaceChildren(el("table", null,
+        el("thead", null, el("tr", null,
+          el("th", null, L("攻击项", "Attack")),
+          el("th", null, L("结论", "Status")),
+          el("th", null, L("数学依据", "Basis")),
+          el("th", null, L("操作", "Action")),
+        )),
+        el("tbody", null, ...rows.map((r) => el("tr", null,
+          el("td", null, r.name),
+          el("td", null, statusText(r.status)),
+          el("td", null, r.reason || "-"),
+          el("td", null,
+            r.runnable ? el("button", { type: "button", onclick: () => runAudit(r.id) }, L("单独复跑", "Run")) : null,
+            r.opId && engine.getOp(r.opId) ? el("a", { class: "min-badge", href: "#/op/" + encodeURIComponent(r.opId) }, L("打开算子", "Open Op")) : null,
+          ),
+        ))),
+      ));
+    } catch (e) {
+      statusEl.textContent = L("诊断错误：", "Audit error: ") + (e?.message || e);
+    }
+  };
+
+  const refreshReadiness = () => {
+    readinessWrap.replaceChildren(el("strong", null, L("实时攻击点预检（点击直接执行）：", "Live Attack Readiness (click to run): ")));
+    const raw = pasteTa.value.trim();
+    if (!raw) {
+      readinessWrap.append(el("small", null, L("粘贴参数或点上方内置示例即可显示可执行项", "Paste input or pick a preset above")));
+      return;
+    }
+    try {
+      let attacks = [];
+      if (tab === "rsa") {
+        attacks = (rsaMod.recommendRsaAttacks(raw)?.attacks || []).filter((a) => a.readiness !== "missing_param");
+      } else if (tab === "ecc") {
+        const vars = parseMinKeyValue(raw);
+        attacks = (eccMod.recommendEccAttacks({ ...vars, text: raw, ciphertext: vars.ct || vars.ciphertext })?.attacks || []).filter((a) => a.readiness !== "missing_param");
+      } else {
+        const samples = parseMinBlockSamples(raw);
+        if (samples.length >= 2 && samples.some((s) => s.pt)) {
+          attacks.push({ id: "keystream_reuse", nameZh: "CTR / OFB 密钥流复用解密", nameEn: "Keystream Reuse Decrypt", readiness: "high_hit" });
+        }
+        attacks.push({ id: null, nameZh: "9 种分组模式证伪推演", nameEn: "9-Mode Elimination", readiness: "ready" });
+      }
+      for (const a of attacks.slice(0, 8)) {
+        const lbl = isZh() ? (a.nameZh || a.id) : (a.nameEn || a.id);
+        readinessWrap.append(el("button", { type: "button", onclick: () => runAudit(a.id) }, `▶ ${lbl}`));
+      }
+    } catch { /* ignore */ }
+  };
+
+  const drawPresets = () => {
+    relWrap.hidden = tab !== "block";
+    presetsRow.replaceChildren(
+      el("strong", null, L("内置一键示例：", "Examples: ")),
+      ...(MIN_AUDIT_PRESETS[tab] || []).map((p) => el("button", {
+        type: "button",
+        onclick: () => {
+          pasteTa.value = p.raw;
+          if (p.relation) { blockRelation = p.relation; relSel.value = p.relation; }
+          refreshReadiness();
+          runAudit();
+        },
+      }, isZh() ? p.zh : p.en)),
+    );
+  };
+
+  const rsaUnifiedHost = el("div");
+  let rsaMounted = false;
+  const nonRsaShell = el("div", null,
+    presetsRow,
+    relWrap,
+    pasteTa,
+    readinessWrap,
+    el("div", { style: { display: "flex", flexDirection: "column", alignItems: "center", gap: "0.35rem", marginBlock: "0.5rem" } },
+      el("button", { type: "button", onclick: () => runAudit() }, L("▶ 开始智能诊断", "▶ Run Diagnostics")),
+      statusEl,
+    ),
+    recoveredHost,
+    opsRow,
+    diagTableHost,
+    el("details", null, el("summary", null, L("已提取结构化参数（JSON）", "Extracted Parameters (JSON)")), parsedPre),
+  );
+
+  const syncAuditTab = () => {
+    const isRsa = tab === "rsa";
+    rsaUnifiedHost.hidden = !isRsa;
+    nonRsaShell.hidden = isRsa;
+    if (isRsa && !rsaMounted) {
+      rsaMounted = true;
+      renderUnifiedMinimalRsa(rsaUnifiedHost, { embedded: true, initialInput: query?.get("input") || "" });
+    } else if (!isRsa) {
+      drawPresets();
+      refreshReadiness();
+    }
+  };
 
   const drawTabs = () => {
     tabBar.replaceChildren(
-      ...[["rsa", L("RSA 智能诊断 (14 向量)", "RSA Audit (14 vectors)")],
-          ["ecc", L("ECC / SM2 智能诊断 (6 曲线 × 8 向量)", "ECC / SM2 Audit")],
-          ["block", L("分组模式 / CBC-MAC / 密钥流复用诊断", "Block Mode Audit")]].map(([id, lbl]) =>
-        el("button", { type: "button", "aria-selected": String(tab === id), onclick: () => { tab = id; drawTabs(); } }, lbl),
+      ...[["rsa", L("RSA 智能诊断与 CTF 攻破", "RSA Smart Audit & CTF")],
+          ["ecc", L("ECC / SM2 智能诊断", "ECC / SM2 Audit")],
+          ["block", L("分组模式 / 密钥流复用诊断", "Block Mode Audit")]].map(([id, lbl]) =>
+        el("button", {
+          type: "button",
+          "aria-selected": String(tab === id),
+          onclick: () => { tab = id; drawTabs(); syncAuditTab(); },
+        }, lbl),
       ),
     );
   };
 
-  const runParseAndAudit = async () => {
-    const raw = pasteTa.value;
-    try {
-      const parseFn = parserMod.parseCryptoParams || parserMod.extractCryptoParams || parserMod.default;
-      const parsed = typeof parseFn === "function" ? parseFn(raw) : {};
-      parsedPre.textContent = JSON.stringify(parsed, null, 2);
-
-      const opId = tab === "rsa" ? "rsaWeaknessAudit" : tab === "ecc" ? "eccWeaknessAudit" : "blockModeAudit";
-      const res = await engine.executeOp(opId, { dir: "run", input: raw });
-      outPre.textContent = res.ok ? res.text : res.error;
-    } catch (e) {
-      outPre.textContent = L("诊断错误：", "Audit error: ") + (e?.message || e);
-    }
-  };
-
+  pasteTa.addEventListener("input", refreshReadiness);
   drawTabs();
-  host.replaceChildren(
-    tabBar,
-    pasteTa,
-    el("div", { class: "min-row" },
-      el("button", { type: "button", onclick: runParseAndAudit }, L("▶ 自动提取参数并执行弱点诊断", "▶ Parse & Run Weakness Audit")),
-      el("button", { type: "button", onclick: () => copyText(outPre.textContent) }, L("复制诊断报告", "Copy Report")),
-      el("button", { type: "button", onclick: () => navigate("#/home?input=" + encodeURIComponent(outPre.textContent.slice(0, 1200))) }, L("送首页继续解", "Send to Home")),
-    ),
-    el("details", null, el("summary", null, L("已提取结构化参数（JSON）", "Extracted Parameters (JSON)")), parsedPre),
-    el("fieldset", null, el("legend", null, L("弱点诊断与自动恢复结果", "Weakness Audit Result")), outPre),
-  );
-  if (pasteTa.value) runParseAndAudit();
+  host.replaceChildren(tabBar, rsaUnifiedHost, nonRsaShell);
+  syncAuditTab();
+  if (tab !== "rsa" && pasteTa.value) runAudit();
 }
 
 /* ============ 6. GM Quantitative Eval + Project Workflow (gmEvalProject.js) ============ */

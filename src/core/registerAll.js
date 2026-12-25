@@ -484,6 +484,7 @@ import "./t842Enigma.js"; // T842 候选：Enigma 3/4 转子全预设（CC 对�
 import "./gmt0005Ops.js"; // GM/T 0005-2021 随机性检测 gmt0005（analysis, run）
 import "./smSelfTest.js"; // GM/T 0028-2024 商密模块上电自检与完整性校验 smModuleSelfTest（analysis, run）
 import "./rsaSmartAudit.js"; // RSA 全量智能弱点诊断 rsaWeaknessAudit（crypto, run）
+import "./rsaCtfWorkbench.js"; // RSA CTF 独立攻击工作台
 import "./eccWeaknessAudit.js"; // ECC / SM2 签名与加密弱点统一分析 eccWeaknessAudit（crypto, run）
 import "./blockModeAudit.js"; // 分组密文模式反证推演 blockModeAudit（crypto, run）
 import "./cbcMacForge.js"; // CBC-MAC 拼接伪造与偏移密钥流复用 cbcMacForge+keystreamReuse（crypto, run）

@@ -1223,11 +1223,10 @@ export function coppersmithStereotyped(n, e, c, prefixBytes, suffixBytes, unknow
  // ---- 构造多项式 f(x) ----
   const hasPrefix = prefixBytes && prefixBytes.length > 0;
   const hasSuffix = suffixBytes && suffixBytes.length > 0;
-  if (!hasPrefix && !hasSuffix) throw new Error("需在参数框提供已知明文前缀或后缀（二者之一）");
-  if (hasPrefix && hasSuffix) throw new Error("前缀与后缀只能二选一（前缀场景：m = 前缀||未知；后缀场景：m = 未知||后缀）");
+  if (!hasPrefix && !hasSuffix) throw new Error("需在参数框提供已知明文前缀或后缀（支持单独或同时提供）");
   let f;      // 多项式系数（BigInt[], mod n，首一）
   let mPoly;  // 描述
-  if (hasPrefix) {
+  if (hasPrefix && !hasSuffix) {
     const A = bigFromBytes(prefixBytes) * (1n << BigInt(8 * u));
  // m = A + x → f = (A + x)^e − c
     const coefs = new Array(d + 1).fill(0n);
@@ -1244,18 +1243,20 @@ export function coppersmithStereotyped(n, e, c, prefixBytes, suffixBytes, unknow
     f = polyTrim(coefs.map((x) => ((x % n) + n) % n));
     mPoly = `f(x) = (${A} + x)^${e} − c  (mod n)，m = 前缀·256^${u} + x`;
   } else {
-    const S = bigFromBytes(suffixBytes);
- // m = x·256^(后缀字节数) + S —— 未知段在高位，位移量由后缀长度决定（不是未知字节数）
-    const K = 1n << BigInt(8 * suffixBytes.length);
+    const suffShift = 1n << BigInt(8 * suffixBytes.length);
+    const prefPart = hasPrefix ? bigFromBytes(prefixBytes) * (1n << BigInt(8 * (u + suffixBytes.length))) : 0n;
+    const S = prefPart + bigFromBytes(suffixBytes);
+ // m = K·x + S（纯后缀：prefPart=0；前后缀夹心：m = 前缀||x||后缀）
+    const K = suffShift;
  // f_raw = (K·x + S)^e − c，首项系数 K^e 非首一 → 乘模逆规整
     const coefs = new Array(d + 1).fill(0n);
     let binom = 1n;
     let sPow = 1n;
     const sPows = [];
-    for (let i = 0; i <= d; i++) { sPows.push(sPow); sPow *= S; }
+    for (let i = 0; i <= d; i++) { sPows.push(sPow); sPow = (sPow * S) % n; }
     let kPow = 1n;
     const kPows = [];
-    for (let i = 0; i <= d; i++) { kPows.push(kPow); kPow *= K; }
+    for (let i = 0; i <= d; i++) { kPows.push(kPow); kPow = (kPow * K) % n; }
     for (let i = 0; i <= d; i++) {
       coefs[i] = (binom * sPows[d - i] % n) * kPows[i] % n;
       binom = binom * BigInt(d - i) / BigInt(i + 1); // C(e,i) 迭代（前缀分支同式）
@@ -1264,14 +1265,18 @@ export function coppersmithStereotyped(n, e, c, prefixBytes, suffixBytes, unknow
     const fRaw = polyTrim(coefs.map((x) => ((x % n) + n) % n));
     const inv = modInverse(fRaw[d], n);
     f = polyTrim(fRaw.map((x) => (x * inv) % n));
-    mPoly = `f(x) = (256^${suffixBytes.length}·x + ${S})^${e} − c  (mod n)（已首一化），m = x·256^${suffixBytes.length} + 后缀`;
+    mPoly = hasPrefix
+      ? `f(x) = (256^${suffixBytes.length}·x + ${S})^${e} − c  (mod n)（已首一化），m = 前缀||x(${u}B)||后缀`
+      : `f(x) = (256^${suffixBytes.length}·x + ${S})^${e} − c  (mod n)（已首一化），m = x·256^${suffixBytes.length} + 后缀`;
   }
   lines.push(`  ${mPoly}`);
   lines.push("");
 
   if (u === 0 || X === 1n) {
  // 未知部分为 0：直接验证
-    const cand = hasPrefix ? bigFromBytes(prefixBytes) * (1n << 0n) : bigFromBytes(suffixBytes);
+    const cand = hasPrefix && hasSuffix
+      ? bigFromBytes(prefixBytes) * (1n << BigInt(8 * suffixBytes.length)) + bigFromBytes(suffixBytes)
+      : hasPrefix ? bigFromBytes(prefixBytes) : bigFromBytes(suffixBytes);
     const ok = modPow(cand, e, n) === c;
     lines.push(ok ? `未知字节数为 0：直接验证 m=${cand}，m^e mod n ≡ c ✓` : "未知字节数为 0：验证未通过，检查输入");
     return lines.join("\n");
@@ -1344,10 +1349,12 @@ export function coppersmithStereotyped(n, e, c, prefixBytes, suffixBytes, unknow
       if (chain.length < 2) continue;
       const roots = isolateIntegerRoots(chain, 0n, X, 4);
       for (const x of roots) {
- // 还原完整明文并验证
-        const fullM = hasPrefix
+        // 还原完整明文并验证
+        const fullM = hasPrefix && !hasSuffix
           ? bigFromBytes(prefixBytes) * (1n << BigInt(8 * u)) + x
-          : x * (1n << BigInt(8 * suffixBytes.length)) + bigFromBytes(suffixBytes);
+          : (hasPrefix ? bigFromBytes(prefixBytes) * (1n << BigInt(8 * (u + suffixBytes.length))) : 0n)
+            + x * (1n << BigInt(8 * suffixBytes.length))
+            + bigFromBytes(suffixBytes);
         if (beta === 1) {
           if (modPow(fullM, e, n) === c) { recovered = { x, fullM }; usedPick = picked; break; }
         } else {

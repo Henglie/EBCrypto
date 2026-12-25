@@ -76,6 +76,7 @@
         "universalViewer",
         "localTokenizerPanel",
         "cryptoAuditView",
+        "rsaCtfPage",
         "gmEvalView",
         "quickConvFourWay",
         "sideNav",

@@ -22,6 +22,7 @@ export const quickConv = {
 let _pendingInspectFiles = null;
 let _pendingStegSolve = null;
 let _pendingLovelyPng = null;
+let _pendingRsaCtf = null;
 
 export const inspect = {
   loadInvisibles: () => import("../core/invisibles.js"),
@@ -47,6 +48,7 @@ export const codeImg = {
 
 export const special = {
   loadStegSolve: () => import("../core/stegSolve.js"),
+  loadApngTiming: () => import("../core/apngTiming.js"),
   setPendingStegSolve: (bytes, name) => {
     _pendingStegSolve = bytes ? { bytes, name: String(name || "image.png") } : null;
   },
@@ -64,6 +66,15 @@ export const special = {
   takePendingLovelyPng: () => {
     const p = _pendingLovelyPng;
     _pendingLovelyPng = null;
+    return p;
+  },
+  loadRsaCtfWorkbench: () => import("../core/rsaCtfWorkbench.js"),
+  setPendingRsaCtf: (payload) => {
+    _pendingRsaCtf = payload || null;
+  },
+  takePendingRsaCtf: () => {
+    const p = _pendingRsaCtf;
+    _pendingRsaCtf = null;
     return p;
   },
   loadCryptoMiscVisual: () => import("../core/cryptoMiscVisual.js"),

@@ -2330,6 +2330,7 @@ export const gm = {
   loadRsaAudit: () => import("../core/rsaSmartAudit.js"),
   loadEccAudit: () => import("../core/eccWeaknessAudit.js"),
   loadBlockAudit: () => import("../core/blockModeAudit.js"),
+  loadCbcMacForge: () => import("../core/cbcMacForge.js"),
   loadParamParser: () => import("../core/cryptoParamParser.js"),
   loadCipherTrace: () => import("../core/blockCipherTrace.js"),
   loadOfdSeal: () => import("../core/ofdSealVerify.js"),

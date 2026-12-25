@@ -43,8 +43,10 @@
 **v0.2.0-beta（开发中）**
 
 - 新增功能：AEGIS 六组 AEAD / AEGISMAC 与 AEGIS-256-SIV；LovelyPic 增加本地马赛克文字候选比对。
-- 新增功能：多语种凯撒，支持 Unicode 文字分环、语言预设与自定义字符环下拉选择。
-- 新增功能：JPEG 宽度篡改检测与修复、GIF 宽高检测，支持像素/MCU 约束校验、手动修复、候选批量 ZIP 导出与宽高范围爆破。
+- 新增功能：多语种凯撒，支持 Unicode 文字分环（171 项文字中英文说明与高频置顶）、中文常用基本汉字（BMP 20,992 字）与 11 组语言预设及自定义字符环。
+- 新增功能：JPEG 宽度篡改检测与修复、GIF 宽高检测，支持像素/MCU 约束校验、手动修复、候选批量 ZIP 导出与宽高范围爆破；StegSolve 帧浏览新增帧间隔列表与一键复制，帧时序隐写支持 APNG UTF-8 解码。
+- 新增功能：统一 RSA CTF 与智能诊断工作台（普通/极简双 UI，融合自由粘贴自动抽参/符号表达式求解、结构化多组格、26 类 RsaCtfTool 离线纯 JS 攻击编排、多公钥/密文导入与 PKCS#1/PKCS#8 私钥 PEM 导出）；重做国密与密码弱点智能诊断（一键示例直出结果、预检芯片单项触发、分组密钥流自动解密、居中操作栏与结果直达算子）。
+- 优化：普通工作台与首页输入框实时显示 Unicode 码点字符数；输入/输出编码下拉菜单随页面深浅主题同步配色。
 - 修复：按住查看原图释放恢复；修正 LovelyPic DPI 回显、音乐输入器工具栏遮挡及窄屏控件布局。
 - 修复：配方顺序卡片窄栏裁切与编辑工具栏遮挡；优化手机视口及软键盘适配。
 - 修复：默认离线缓存缺少启动依赖时重载白屏。
@@ -432,6 +434,7 @@ AI 的联网出口只有可选的 `aiClient`，且必须用户自备 endpoint + 
 - [星记 (starnotes-xj)](https://github.com/starnotes-xj)：反馈哈希长度扩展的长度参数问题并提交修正建议（[#9](https://github.com/Henglie/EBCrypto/pull/9)）。
 - [kevinfaustino80-oss](https://github.com/kevinfaustino80-oss)：提出增加哈基密文及 LC4、Fialka、KL-7 等手工与机械密码建议（[#10](https://github.com/Henglie/EBCrypto/issues/10)、[#11](https://github.com/Henglie/EBCrypto/issues/11)）。
 - [easonn1](https://github.com/easonn1)：反馈 BMP 宽高修复问题（[#13](https://github.com/Henglie/EBCrypto/issues/13)），贡献 PNG CRC 自洽时基于 IDAT 像素流的宽高恢复（[#14](https://github.com/Henglie/EBCrypto/pull/14)），并提交已合入的 JPEG / GIF 宽高检测与恢复改进（[#15](https://github.com/Henglie/EBCrypto/pull/15)）。
+- [dhyabi2](https://github.com/dhyabi2)：为「加密货币地址解析」贡献 Nano（XNO，`nano_` / `xrb_`）地址识别与 BLAKE2b-40 校验验证（[#22](https://github.com/Henglie/EBCrypto/pull/22)，已合入）。
 
 ## Community
 

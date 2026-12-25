@@ -189,7 +189,7 @@ import { renderRecipe, disposeRecipeView, rState as recipeState, clearRecipeIO, 
 // —— inspect / quickconv 两视图懒载（两子树 12 文件退出首屏闭包，约 -108KB gz）——
 // 首次切入对应视图才动态 import（视图切换=用户手势）；文件仍在 SW 预缓存（不匹配 EXCLUDE_RULES），离线可用。
 // dispose 未加载时为 no-op（切走时 _inspectMod 尚未 resolve → 模块无 DOM 实例，无需清理）。
-let _inspectMod = null, _quickConvMod = null, _stegSolveMod = null, _stegSolveModLoaded = null, _lovelyPngMod = null, _lovelyPngModLoaded = null, _auditMod = null, _auditLoaded = null, _gmMod = null, _gmLoaded = null, _gmEvalMod = null, _netConsentMod = null, _traceDrawerMod = null;
+let _inspectMod = null, _quickConvMod = null, _stegSolveMod = null, _stegSolveModLoaded = null, _lovelyPngMod = null, _lovelyPngModLoaded = null, _rsaCtfMod = null, _rsaCtfModLoaded = null, _auditMod = null, _auditLoaded = null, _gmMod = null, _gmLoaded = null, _gmEvalMod = null, _netConsentMod = null, _traceDrawerMod = null;
 let _inspectLoaded = null, _quickConvLoaded = null;
 function loadAuditView() {
   return _auditMod || (_auditMod = import("./ui/cryptoAuditView.js").then(m => { _auditLoaded = m; return m; }).catch((e) => { _auditMod = null; throw e; }));
@@ -228,6 +228,11 @@ function loadLovelyPngPage() {
     .then((m) => { _lovelyPngModLoaded = m; return m; })
     .catch((e) => { _lovelyPngMod = null; _lovelyPngModLoaded = null; throw e; }));
 }
+function loadRsaCtfPage() {
+  return _rsaCtfMod || (_rsaCtfMod = import("./ui/rsaCtfPage.js")
+    .then((m) => { _rsaCtfModLoaded = m; return m; })
+    .catch((e) => { _rsaCtfMod = null; _rsaCtfModLoaded = null; throw e; }));
+}
 function disposeInspectView() {
   if (_inspectMod) _inspectMod.then((m) => m.disposeUniversalViewer()).catch(() => {});
 }
@@ -253,6 +258,18 @@ function disposeLovelyPngView() {
   }
   if (_lovelyPngMod) {
     _lovelyPngMod.then((m) => { if (!stillOnPage()) m.destroyLovelyPngPage?.(); }).catch(() => {});
+  }
+}
+function disposeRsaCtfView() {
+  const stillOnPage = () => state.view === "op" && state.opId === "rsaCtfWorkbench";
+  if (_rsaCtfModLoaded) {
+    if (!stillOnPage()) {
+      try { _rsaCtfModLoaded.disposeRsaCtfPage?.(); } catch { /* ignore */ }
+    }
+    return;
+  }
+  if (_rsaCtfMod) {
+    _rsaCtfMod.then((m) => { if (!stillOnPage()) m.disposeRsaCtfPage?.(); }).catch(() => {});
   }
 }
 import { renderCodeImageViewer, disposeCodeImageViewer, openCodeImagePreview } from "./ui/codeImageViewer.js"; // 编码图鉴查询器（图形编码对照图）
@@ -1221,6 +1238,7 @@ function renderWorkspaceInner() {
   if (state.view !== "gm") disposeGmView();
   if (!(state.view === "op" && state.opId === "stegSolve")) disposeStegSolveView();
   if (!(state.view === "op" && state.opId === "lovelyPng")) disposeLovelyPngView();
+  if (!(state.view === "op" && state.opId === "rsaCtfWorkbench")) disposeRsaCtfView();
   eduCardController.cancel();
   // Job cancellation happens when the navigation intent is accepted, before exit.
   _wsView = state.view;
@@ -4397,6 +4415,38 @@ function renderOp(inputEditorModule = null) {
         }
       })
       .catch((e) => toast("LovelyPic 页面加载失败：" + ((e && e.message) || e)));
+  }
+
+  if (op.id === "rsaCtfWorkbench") {
+    $ws.append(...opPreNodes);
+    const initialInput = (_pendingOpInput && _pendingOpInput.opId === "rsaCtfWorkbench") ? _pendingOpInput.text : "";
+    if (_pendingOpInput && _pendingOpInput.opId === "rsaCtfWorkbench") _pendingOpInput = null;
+    const generation = _wsRenderGeneration;
+    return loadRsaCtfPage()
+      .then((m) => {
+        if (state.view === "op" && state.opId === "rsaCtfWorkbench" && generation === _wsRenderGeneration) {
+          m.renderRsaCtfPage($ws, {
+            initialInput,
+            onSendToHome: (text) => {
+              state.homeInput = String(text || "");
+              _pendingHomeInputOverride = state.homeInput;
+              _pendingHomeRun = true;
+              goHome();
+            },
+            onSendToOp: (text, suggestedOpId, triggerEl) => {
+              if (suggestedOpId && getOp(suggestedOpId)) {
+                _pendingOpInput = { opId: suggestedOpId, text: String(text || "") };
+                _pendingOpRun = false;
+                selectOp(suggestedOpId);
+              } else {
+                openOpChainingModal({ value: String(text || ""), sourceOp: op, triggerEl });
+              }
+            },
+          });
+          renderEduCard("rsaCtfWorkbench");
+        }
+      })
+      .catch((e) => toast("RSA CTF 工作台加载失败：" + ((e && e.message) || e)));
   }
 
   // exe 型 op（requiresBridge）：无编解码语义，点即启动本机 exe / 跑 CLI。

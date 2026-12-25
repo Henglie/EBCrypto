@@ -432,7 +432,8 @@ for (const [id, patch] of Object.entries(EDU_DCODE_MAIN_AUDIT_EN)) {
 import EDU_LOVELY_PNG_EN from './edu-en/edu-lovely-png.en.js';
 import EDU_JPHS_EN from './edu-en/edu-jphs.en.js';
 import EDU_OURSECRET_EN from './edu-en/edu-oursecret.en.js';
+import EDU_RSA_CTF_WORKBENCH_EN from './edu-en/edu-rsa-ctf-workbench.en.js';
 import { aegisEdu } from './edu/edu-aegis.js';
-Object.assign(EDU_EN, EDU_LOVELY_PNG_EN, EDU_JPHS_EN, EDU_OURSECRET_EN, aegisEdu(true));
+Object.assign(EDU_EN, EDU_LOVELY_PNG_EN, EDU_JPHS_EN, EDU_OURSECRET_EN, EDU_RSA_CTF_WORKBENCH_EN, aegisEdu(true));
 registerEduEn(EDU_EN);
 export default EDU_EN;

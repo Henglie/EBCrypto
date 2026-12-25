@@ -567,5 +567,6 @@ import EDU_LOVELY_PNG from './edu/edu-lovely-png.js';
 import EDU_JPHS from './edu/edu-jphs.js';
 import EDU_OURSECRET from './edu/edu-oursecret.js';
 import EDU_AEGIS from './edu/edu-aegis.js';
-Object.assign(EDU, EDU_LOVELY_PNG, EDU_JPHS, EDU_OURSECRET, EDU_AEGIS);
+import EDU_RSA_CTF_WORKBENCH from './edu/edu-rsa-ctf-workbench.js';
+Object.assign(EDU, EDU_LOVELY_PNG, EDU_JPHS, EDU_OURSECRET, EDU_AEGIS, EDU_RSA_CTF_WORKBENCH);
 export default EDU;

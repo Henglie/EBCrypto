@@ -1448,16 +1448,16 @@ function parseSm2CipherContainer(rawCipher, opts = {}) {
 // 6. 参数归一化与实时推荐（recommendEccAttacks）
 // ============================================================
 const ATTACK_META = Object.freeze({
-  edwards_elgamal_bsgs: { id: "edwards_elgamal_bsgs", nameZh: "Twisted Edwards BSGS 与 ElGamal 解密 (edwards_elgamal_bsgs)", nameEn: "Twisted Edwards BSGS & ElGamal Decryption (edwards_elgamal_bsgs)", basePriority: 96 },
-  rrss_d: { id: "rrss_d", nameZh: "Nonce 复用恢复私钥 (rrss_d)", nameEn: "Nonce Reuse Recovery (rrss_d)", basePriority: 100 },
-  eess_d: { id: "eess_d", nameZh: "SM2 无 r 复用 k 攻击 (eess_d)", nameEn: "SM2 r-Omitted Nonce Reuse (eess_d)", basePriority: 95 },
-  linear_k_d: { id: "linear_k_d", nameZh: "仿射关联 Nonce 攻击 (linear_k_d)", nameEn: "Affine Nonce Relation (linear_k_d)", basePriority: 90 },
-  rsk_d: { id: "rsk_d", nameZh: "已知 Nonce k 求私钥 d (rsk_d)", nameEn: "Known Nonce k -> Private Key d (rsk_d)", basePriority: 88 },
-  rsd_k: { id: "rsd_k", nameZh: "已知私钥 d 求 Nonce k (rsd_k)", nameEn: "Known Private Key d -> Nonce k (rsd_k)", basePriority: 80 },
-  sm2_coop_attack: { id: "sm2_coop_attack", nameZh: "SM2 两方协同签名攻击 (sm2_coop_attack)", nameEn: "SM2 2-Party Collaborative Attack (sm2_coop_attack)", basePriority: 85 },
-  sm2_cipher_inspect: { id: "sm2_cipher_inspect", nameZh: "SM2 密文结构诊断 (sm2_cipher_inspect)", nameEn: "SM2 Ciphertext Structure Inspection (sm2_cipher_inspect)", basePriority: 70 },
-  sm2_weak_k_brute: { id: "sm2_weak_k_brute", nameZh: "SM2 弱随机数 k 区间搜索 (sm2_weak_k_brute)", nameEn: "SM2 Weak Encryption Nonce Search (sm2_weak_k_brute)", basePriority: 60 },
-  bsgs_weierstrass: { id: "bsgs_weierstrass", nameZh: "Weierstrass BSGS 小私钥/小 Nonce 求解 (bsgs_weierstrass)", nameEn: "Weierstrass BSGS Discrete Log Recovery (bsgs_weierstrass)", basePriority: 58 },
+  edwards_elgamal_bsgs: { id: "edwards_elgamal_bsgs", nameZh: "Twisted Edwards BSGS 与 ElGamal 解密 (edwards_elgamal_bsgs)", nameEn: "Twisted Edwards BSGS & ElGamal Decryption (edwards_elgamal_bsgs)", basePriority: 96, opId: "eccWeaknessAudit" },
+  rrss_d: { id: "rrss_d", nameZh: "Nonce 复用恢复私钥 (rrss_d)", nameEn: "Nonce Reuse Recovery (rrss_d)", basePriority: 100, opId: "sm2NonceRecover" },
+  eess_d: { id: "eess_d", nameZh: "SM2 无 r 复用 k 攻击 (eess_d)", nameEn: "SM2 r-Omitted Nonce Reuse (eess_d)", basePriority: 95, opId: "sm2NonceRecover" },
+  linear_k_d: { id: "linear_k_d", nameZh: "仿射关联 Nonce 攻击 (linear_k_d)", nameEn: "Affine Nonce Relation (linear_k_d)", basePriority: 90, opId: "sm2NonceRecover" },
+  rsk_d: { id: "rsk_d", nameZh: "已知 Nonce k 求私钥 d (rsk_d)", nameEn: "Known Nonce k -> Private Key d (rsk_d)", basePriority: 88, opId: "sm2LeakedK" },
+  rsd_k: { id: "rsd_k", nameZh: "已知私钥 d 求 Nonce k (rsd_k)", nameEn: "Known Private Key d -> Nonce k (rsd_k)", basePriority: 80, opId: "sm2LeakedK" },
+  sm2_coop_attack: { id: "sm2_coop_attack", nameZh: "SM2 两方协同签名攻击 (sm2_coop_attack)", nameEn: "SM2 2-Party Collaborative Attack (sm2_coop_attack)", basePriority: 85, opId: "sm2CoopSign" },
+  sm2_cipher_inspect: { id: "sm2_cipher_inspect", nameZh: "SM2 密文结构诊断 (sm2_cipher_inspect)", nameEn: "SM2 Ciphertext Structure Inspection (sm2_cipher_inspect)", basePriority: 70, opId: "sm2Cipher" },
+  sm2_weak_k_brute: { id: "sm2_weak_k_brute", nameZh: "SM2 弱随机数 k 区间搜索 (sm2_weak_k_brute)", nameEn: "SM2 Weak Encryption Nonce Search (sm2_weak_k_brute)", basePriority: 60, opId: "sm2Cipher" },
+  bsgs_weierstrass: { id: "bsgs_weierstrass", nameZh: "Weierstrass BSGS 小私钥/小 Nonce 求解 (bsgs_weierstrass)", nameEn: "Weierstrass BSGS Discrete Log Recovery (bsgs_weierstrass)", basePriority: 58, opId: "eccWeaknessAudit" },
 });
 
 const DEFAULT_EXEC_ORDER = [
@@ -1587,7 +1587,7 @@ function normalizeAuditContext(rawInput = {}) {
     } catch { /* validated if coop uses it */ }
   }
 
-  const rawCipher = firstPresent(src.ciphertext, src.cipher, src.c1);
+  const rawCipher = firstPresent(src.ciphertext, src.cipher, src.ct, src.c1);
   const hasCipher = rawCipher instanceof Uint8Array
     ? rawCipher.length > 0
     : !isBlank(rawCipher);
@@ -3195,6 +3195,9 @@ export function analyzeEccWeaknesses(input = {}, opts = {}) {
       diagnostics.push({
         attackId,
         attackName: meta.nameEn,
+        nameZh: meta.nameZh,
+        nameEn: meta.nameEn,
+        opId: meta.id === "rrss_d" && ctx.curve?.scheme !== "sm2" ? "ecdsaReuseK" : meta.opId,
         status: "cancelled",
         reason: "Aborted via AbortSignal.",
         elapsedMs: elapsed(),
@@ -3215,6 +3218,9 @@ export function analyzeEccWeaknesses(input = {}, opts = {}) {
       diagnostics.push({
         attackId,
         attackName: meta.nameEn,
+        nameZh: meta.nameZh,
+        nameEn: meta.nameEn,
+        opId: meta.id === "rrss_d" && ctx.curve?.scheme !== "sm2" ? "ecdsaReuseK" : meta.opId,
         status: "skipped_recovered",
         reason: "Skipped because target secret was already recovered and verified.",
         elapsedMs: elapsed(),
@@ -3243,6 +3249,9 @@ export function analyzeEccWeaknesses(input = {}, opts = {}) {
     diagnostics.push({
       attackId,
       attackName: meta.nameEn,
+      nameZh: meta.nameZh,
+      nameEn: meta.nameEn,
+      opId: meta.id === "rrss_d" && ctx.curve?.scheme !== "sm2" ? "ecdsaReuseK" : meta.opId,
       status: outcome.status,
       reason: outcome.reason,
       elapsedMs: elapsed(),

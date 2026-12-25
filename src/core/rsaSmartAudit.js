@@ -41,6 +41,13 @@ import {
   parseFlexibleBytes,
   parseCryptoParams,
 } from "./cryptoParamParser.js";
+import {
+  bonehDurfeeAttackCore,
+  partialKeyExposureLsbCore,
+  partialKeyExposureMsbCore,
+  rocaDetectCore,
+  rocaDemoFactorCore,
+} from "./rsaAdvancedAttacks.js";
 
 // ============================================================
 // Deterministic math & verification utilities
@@ -182,7 +189,7 @@ function buildPlaintextEntry(groupIndex, mBigInt) {
     }
   }
 
-  const out = { groupIndex, mBigInt, mHex, flags };
+  const out = { groupIndex, mBigInt, mHex, bytes, flags };
   if (utf8 !== undefined) out.utf8 = utf8;
   if (ascii !== undefined) out.ascii = ascii;
   return out;
@@ -244,6 +251,9 @@ function normalizeAuditInput(input) {
     const OBJ_KEY_ALIAS = {
       p_high: "pHigh", phigh: "pHigh", p_msb: "pHigh", pmsb: "pHigh",
       p_low: "pLow", plow: "pLow", p_lsb: "pLow", plsb: "pLow",
+      d_low: "dLow", dlow: "dLow", d_lsb: "dLow", dlsb: "dLow",
+      d_high: "dHigh", dhigh: "dHigh", d_msb: "dHigh", dmsb: "dHigh",
+      known_bits: "knownBits", knownbits: "knownBits", lsb_bits: "knownBits", msb_bits: "knownBits",
       unknown_low_bits: "unknownBits", unknownlowbits: "unknownBits",
       unknown_high_bits: "unknownBits", unknownhighbits: "unknownBits",
       unknown_bits: "unknownBits", unknownbits: "unknownBits",
@@ -259,7 +269,7 @@ function normalizeAuditInput(input) {
       counters: "counter", offsets: "counter", offset: "counter",
       delta: "b", diff: "b",
     };
-    const NUM_KEYS = new Set(["unknownBytes", "unknownBits", "pBits", "beta", "padBits", "deltaShiftBits"]);
+    const NUM_KEYS = new Set(["unknownBytes", "unknownBits", "knownBits", "pBits", "beta", "padBits", "deltaShiftBits"]);
     const vars = {};
     const numberedC = [];
     let counterList = null;
@@ -1040,23 +1050,26 @@ function coppersmithPartialPRun(n, A, X, beta, dimCap, reconstructP, checkAbort)
 // ============================================================
 
 const ATTACK_CATALOG = [
-  { id: "param_advisory", nameZh: "参数与结构弱点审计", nameEn: "Parameter & Structural Audit", basePriority: 100 },
-  { id: "known_secret_decrypt", nameZh: "已知私钥/因子/φ 直接解密", nameEn: "Known Secret / Factor / φ Direct Decryption", basePriority: 98 },
-  { id: "batch_gcd", nameZh: "多模数公共素因子 (Batch GCD)", nameEn: "Shared Prime Factor (Batch GCD)", basePriority: 95 },
-  { id: "dp_dq_leak", nameZh: "dp/dq CRT 私钥碎片泄露攻击", nameEn: "dp / dq CRT Exponent Leak", basePriority: 92 },
-  { id: "common_modulus", nameZh: "共模攻击与广义小 gcd 共模开根", nameEn: "Common Modulus & Small-GCD Attack", basePriority: 90 },
-  { id: "hastad_broadcast", nameZh: "Håstad 低指数广播攻击", nameEn: "Håstad Broadcast Attack", basePriority: 88 },
-  { id: "linear_pad_diff", nameZh: "e=3 连续线性填充差分攻击", nameEn: "e=3 Linear-Padding Finite-Difference Attack", basePriority: 87 },
-  { id: "franklin_reiter", nameZh: "Franklin-Reiter 相关消息多项式 GCD", nameEn: "Franklin-Reiter Related-Message Attack", basePriority: 86 },
-  { id: "small_e", nameZh: "小公钥指数 e 开根攻击", nameEn: "Small Public Exponent Root Attack", basePriority: 84 },
-  { id: "prime_power_gcd_phi", nameZh: "素数幂模数 (p^k) 与小 gcd(e, φ) 求解", nameEn: "Prime-Power (n=p^k) & Small gcd(e, φ) Solver", basePriority: 82 },
-  { id: "wiener", nameZh: "Wiener 连分数小私钥攻击", nameEn: "Wiener Continued-Fraction Attack", basePriority: 78 },
-  { id: "coppersmith_partial_p", nameZh: "Coppersmith 部分 p (MSB/LSB) 格分解", nameEn: "Coppersmith Partial-p (MSB/LSB) Attack", basePriority: 74 },
-  { id: "coppersmith_short_pad", nameZh: "Coppersmith Short Pad 短填充结式格攻击", nameEn: "Coppersmith Short-Pad Resultant Lattice Attack", basePriority: 73 },
-  { id: "coppersmith_stereotyped", nameZh: "Coppersmith 已知前后缀小根攻击", nameEn: "Coppersmith Stereotyped Message Attack", basePriority: 72 },
-  { id: "fermat", nameZh: "Fermat 相近素数分解", nameEn: "Fermat Close-Primes Factorization", basePriority: 65 },
-  { id: "pollard_pm1", nameZh: "Pollard p-1 光滑素因子分解", nameEn: "Pollard p-1 Smooth Factorization", basePriority: 60 },
-  { id: "pollard_rho", nameZh: "Pollard Rho 分解", nameEn: "Pollard Rho Factorization", basePriority: 55 },
+  { id: "param_advisory", nameZh: "参数与结构弱点审计", nameEn: "Parameter & Structural Audit", basePriority: 100, opId: "rsaWeaknessAudit" },
+  { id: "known_secret_decrypt", nameZh: "已知私钥/因子/φ 直接解密", nameEn: "Known Secret / Factor / φ Direct Decryption", basePriority: 98, opId: "rsaParams" },
+  { id: "batch_gcd", nameZh: "多模数公共素因子 (Batch GCD)", nameEn: "Shared Prime Factor (Batch GCD)", basePriority: 95, opId: "rsaBatchGcd" },
+  { id: "dp_dq_leak", nameZh: "dp/dq CRT 私钥碎片泄露攻击", nameEn: "dp / dq CRT Exponent Leak", basePriority: 92, opId: "rsaDpDqLeak" },
+  { id: "common_modulus", nameZh: "共模攻击与广义小 gcd 共模开根", nameEn: "Common Modulus & Small-GCD Attack", basePriority: 90, opId: "rsaCommonModulus" },
+  { id: "hastad_broadcast", nameZh: "Håstad 低指数广播攻击", nameEn: "Håstad Broadcast Attack", basePriority: 88, opId: "rsaHastad" },
+  { id: "linear_pad_diff", nameZh: "e=3 连续线性填充差分攻击", nameEn: "e=3 Linear-Padding Finite-Difference Attack", basePriority: 87, opId: "rsaWeaknessAudit" },
+  { id: "franklin_reiter", nameZh: "Franklin-Reiter 相关消息多项式 GCD", nameEn: "Franklin-Reiter Related-Message Attack", basePriority: 86, opId: "rsaWeaknessAudit" },
+  { id: "small_e", nameZh: "小公钥指数 e 开根攻击", nameEn: "Small Public Exponent Root Attack", basePriority: 84, opId: "rsaSmallE" },
+  { id: "prime_power_gcd_phi", nameZh: "素数幂模数 (p^k) 与小 gcd(e, φ) 求解", nameEn: "Prime-Power (n=p^k) & Small gcd(e, φ) Solver", basePriority: 82, opId: "rsaWeaknessAudit" },
+  { id: "wiener", nameZh: "Wiener 连分数小私钥攻击", nameEn: "Wiener Continued-Fraction Attack", basePriority: 78, opId: "rsaWiener" },
+  { id: "partial_key_exposure", nameZh: "部分私钥 d 泄露攻击 (MSB/LSB)", nameEn: "Partial Private Key d Exposure (MSB/LSB)", basePriority: 77, opId: "rsaPartialKeyExposure" },
+  { id: "boneh_durfee", nameZh: "Boneh-Durfee 低私钥格求解 (d < N^0.292)", nameEn: "Boneh-Durfee Low-d Lattice Solver (d < N^0.292)", basePriority: 76, opId: "rsaBonehDurfeeSolve" },
+  { id: "roca_fingerprint", nameZh: "ROCA 漏洞指纹与演示分解 (CVE-2017-15361)", nameEn: "ROCA Vulnerability Audit & Demo Factor (CVE-2017-15361)", basePriority: 75, opId: "rsaRocaAudit" },
+  { id: "coppersmith_partial_p", nameZh: "Coppersmith 部分 p (MSB/LSB) 格分解", nameEn: "Coppersmith Partial-p (MSB/LSB) Attack", basePriority: 74, opId: "rsaCoppersmith" },
+  { id: "coppersmith_short_pad", nameZh: "Coppersmith Short Pad 短填充结式格攻击", nameEn: "Coppersmith Short-Pad Resultant Lattice Attack", basePriority: 73, opId: "rsaCoppersmith" },
+  { id: "coppersmith_stereotyped", nameZh: "Coppersmith 已知前后缀小根攻击", nameEn: "Coppersmith Stereotyped Message Attack", basePriority: 72, opId: "rsaCoppersmith" },
+  { id: "fermat", nameZh: "Fermat 相近素数分解", nameEn: "Fermat Close-Primes Factorization", basePriority: 65, opId: "rsaFermat" },
+  { id: "pollard_pm1", nameZh: "Pollard p-1 光滑素因子分解", nameEn: "Pollard p-1 Smooth Factorization", basePriority: 60, opId: "rsaPollardPm1" },
+  { id: "pollard_rho", nameZh: "Pollard Rho 分解", nameEn: "Pollard Rho Factorization", basePriority: 55, opId: "rsaPollard" },
 ];
 
 function collectAdvisories(parsed) {
@@ -1158,6 +1171,7 @@ export function recommendRsaAttacks(input) {
       id: meta.id,
       nameZh: meta.nameZh,
       nameEn: meta.nameEn,
+      opId: meta.opId || null,
       readiness,
       priority,
       reason,
@@ -1318,6 +1332,35 @@ export function recommendRsaAttacks(input) {
     hasWienerSignal ? 91 : byId.wiener.basePriority,
     hasWienerSignal ? "Large public exponent e suggests small private exponent d (Wiener bound d < n^{1/4}/3)." : "Tests continued-fraction convergents of e/n for small d.",
     (hasAnyN && hasAnyE) ? [] : ["n", "e"]
+  );
+
+  // 10b. partial_key_exposure
+  const hasPartialD = hasAnyN && hasAnyE && (vars.dLow !== undefined || vars.dHigh !== undefined);
+  pushRec(
+    byId.partial_key_exposure,
+    hasPartialD ? "high_hit" : "missing_param",
+    hasPartialD ? 91 : byId.partial_key_exposure.basePriority,
+    hasPartialD ? "Partial private exponent d (dLow/dHigh) detected; BDF/Blömer-May lattice solver ready." : "Requires (n, e) plus leaked dLow (LSB) or dHigh (MSB).",
+    hasPartialD ? [] : ["n", "e", "dLow or dHigh"]
+  );
+
+  // 10c. boneh_durfee
+  pushRec(
+    byId.boneh_durfee,
+    hasWienerSignal ? "high_hit" : (hasAnyN && hasAnyE) ? "ready" : "missing_param",
+    hasWienerSignal ? 89 : byId.boneh_durfee.basePriority,
+    hasWienerSignal ? "Large e near n: Herrmann-May bivariate lattice can recover d < N^0.292 beyond Wiener's N^0.25 bound." : "Bivariate lattice solver for low secret exponent d < N^0.292.",
+    (hasAnyN && hasAnyE) ? [] : ["n", "e"]
+  );
+
+  // 10d. roca_fingerprint
+  const rocaHit = hasAnyN && groups.some((g) => g.n !== undefined && g.n > 3n && (g.n & 1n) === 1n && rocaDetectCore(g.n).vulnerable);
+  pushRec(
+    byId.roca_fingerprint,
+    rocaHit ? "high_hit" : hasAnyN ? "ready" : "missing_param",
+    rocaHit ? 94 : byId.roca_fingerprint.basePriority,
+    rocaHit ? "ROCA 39-prime discrete-log fingerprint MATCHED (CVE-2017-15361)!" : "Checks Infineon ROCA 39-prime discrete-log fingerprint (CVE-2017-15361).",
+    hasAnyN ? [] : ["n"]
   );
 
   // 11. coppersmith_partial_p
@@ -1548,6 +1591,9 @@ export function analyzeRsaWeaknesses(input, opts = {}) {
     diagnostics.push({
       attackId: meta.id,
       attackName: `${meta.nameEn} (${meta.nameZh})`,
+      nameZh: meta.nameZh,
+      nameEn: meta.nameEn,
+      opId: meta.opId || null,
       groupIndices,
       status,
       reason,
@@ -2397,6 +2443,92 @@ export function analyzeRsaWeaknesses(input, opts = {}) {
         }
       }
       pushDiag(meta, usedIdx, hit ? "verified_recovered" : isAborted() ? "cancelled" : applicable ? "not_found_in_budget" : "not_applicable", reason, stepT0);
+      continue;
+    }
+
+    if (id === "partial_key_exposure") {
+      let applicable = false;
+      let hit = false;
+      const usedIdx = [];
+      let reason = "Requires (n, e) with leaked dLow (LSB) or dHigh (MSB).";
+      if (vars.dLow !== undefined || vars.dHigh !== undefined) {
+        for (const g of groups) {
+          if (g.n === undefined || g.e === undefined || g.n <= 3n || (g.n & 1n) === 0n || factoredByN.has(g.n.toString())) continue;
+          applicable = true;
+          const remMs = Math.max(200, Math.min(2500, Math.floor(deadline - performance.now())));
+          const res = vars.dLow !== undefined
+            ? partialKeyExposureLsbCore(g.n, g.e, vars.dLow, { knownBits: vars.knownBits, maxMs: remMs, signal })
+            : partialKeyExposureMsbCore(g.n, g.e, vars.dHigh, { knownBits: vars.knownBits, maxMs: remMs, signal });
+          if (res?.ok && res.p && res.q && res.p * res.q === g.n) {
+            decryptGroupsForN(g.n, { p: res.p, q: res.q, d: res.d }, checkStop);
+            usedIdx.push(g.index);
+            hit = true;
+            reason = `Partial private key exposure (${vars.dLow !== undefined ? "LSB" : "MSB"}) recovered p, q, d.`;
+            break;
+          }
+          if (res?.reason) reason = res.reason;
+        }
+      }
+      pushDiag(meta, usedIdx, hit ? "verified_recovered" : isAborted() ? "cancelled" : applicable ? "not_found_in_budget" : "not_applicable", reason, stepT0);
+      continue;
+    }
+
+    if (id === "boneh_durfee") {
+      let applicable = false;
+      let hit = false;
+      const usedIdx = [];
+      let reason = "Requires large e comparable to n (or explicit boneh_durfee selection).";
+      const explicitBd = Boolean(selectedSet && selectedSet.has("boneh_durfee"));
+      for (const g of groups) {
+        if (g.n === undefined || g.e === undefined || g.n <= 3n || (g.n & 1n) === 0n || (g.e & 1n) === 0n || factoredByN.has(g.n.toString())) continue;
+        const nBits = bitLenOf(g.n);
+        const eBits = bitLenOf(g.e);
+        if (!explicitBd && eBits < Math.floor(nBits * 0.7)) continue;
+        applicable = true;
+        const remMs = Math.max(250, Math.min(2000, Math.floor(deadline - performance.now())));
+        const res = bonehDurfeeAttackCore(g.n, g.e, { maxMs: remMs, maxDim: 28, signal });
+        if (res?.ok && res.p && res.q && res.p * res.q === g.n) {
+          decryptGroupsForN(g.n, { p: res.p, q: res.q, d: res.d }, checkStop);
+          usedIdx.push(g.index);
+          hit = true;
+          reason = `Boneh-Durfee lattice recovered d (${bitLenOf(res.d)}-bit) and factored n.`;
+          break;
+        }
+        if (res?.reason) reason = res.reason;
+      }
+      pushDiag(meta, usedIdx, hit ? "verified_recovered" : isAborted() ? "cancelled" : applicable ? "not_found_in_budget" : "not_applicable", reason, stepT0);
+      continue;
+    }
+
+    if (id === "roca_fingerprint") {
+      let applicable = false;
+      let hit = false;
+      let warn = false;
+      const usedIdx = [];
+      let reason = "No odd composite modulus present for ROCA check.";
+      for (const g of groups) {
+        if (g.n === undefined || g.n <= 3n || (g.n & 1n) === 0n || factoredByN.has(g.n.toString())) continue;
+        applicable = true;
+        const det = rocaDetectCore(g.n);
+        if (det.ok && (det.vulnerable || det.demoSubPrimorialDetected)) {
+          usedIdx.push(g.index);
+          warn = true;
+          reason = `ROCA fingerprint detected (CVE-2017-15361, ${bitLenOf(g.n)}-bit modulus).`;
+          if (bitLenOf(g.n) <= 512 && !checkStop()) {
+            const remMs = Math.max(200, Math.min(1800, Math.floor(deadline - performance.now())));
+            const fac = rocaDemoFactorCore(g.n, { e: g.e ?? 65537n, detection: det, maxMs: remMs, maxTrials: 300, signal });
+            if (fac?.ok && fac.p && fac.q && fac.p * fac.q === g.n) {
+              decryptGroupsForN(g.n, { p: fac.p, q: fac.q }, checkStop);
+              hit = true;
+              reason = "ROCA vulnerability verified and factored modulus within demo budget.";
+              break;
+            }
+          }
+        } else {
+          reason = "ROCA 39-prime discrete-log fingerprint negative (not Infineon ROCA vulnerable).";
+        }
+      }
+      pushDiag(meta, usedIdx, hit ? "verified_recovered" : warn ? "heuristic_warn" : isAborted() ? "cancelled" : applicable ? "not_found_in_budget" : "not_applicable", reason, stepT0);
       continue;
     }
 

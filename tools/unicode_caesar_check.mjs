@@ -26,6 +26,8 @@ const vectors = [
   ['Combining marks unchanged', 'a\u0301 1!\n😀', { shift: 1 }, 'b\u0301 1!\n😀'],
   ['Negative shift', 'Ab', { shift: -1 }, 'Za'],
   ['Chinese-only preset', '中文𠀀 Abあ', { mode: 'language', language: 'zh', shift: 1 }, '丮斈𠀁 Abあ'],
+  ['Chinese BMP preset wrap & ext passthrough', '一鿿中文𠀀 Abあ', { mode: 'language', language: 'zh_bmp', shift: 1 }, '丁一丮斈𠀀 Abあ'],
+  ['Chinese BMP negative wrap', '一鿿𠀀', { mode: 'language', language: 'zh_bmp', shift: -1 }, '鿿鿾𠀀'],
   ['Script dropdown restricts domain', 'Aあア', { script: 'Hiragana', shift: 1 }, 'Aぃア'],
   ['Big decimal shift', 'Az', { shift: '2600000000000000000000000000000000000001' }, 'Ba'],
 ];
@@ -59,6 +61,16 @@ test('Unicode range map: sorted disjoint and complete indexes', () => {
 });
 for (const preset of LANGUAGE_ALPHABETS) test(`Language ${preset.id}: all letters, wrap and excluded characters`, () => {
   if (preset.id === 'zh') { assert.equal(enc('中文A', { mode: 'language', language: 'zh', shift: 1 }), '丮斈A'); return; }
+  if (preset.id === 'zh_bmp') {
+    const bmp = Array.from({ length: 20992 }, (_, i) => String.fromCodePoint(0x4E00 + i));
+    const text = bmp.join('');
+    assert.equal(enc(text, { mode: 'language', language: 'zh_bmp', shift: 1 }), bmp.slice(1).concat(bmp[0]).join(''));
+    assert.equal(enc(text, { mode: 'language', language: 'zh_bmp', shift: -1 }), bmp.slice(-1).concat(bmp.slice(0, -1)).join(''));
+    assert.equal(enc(text, { mode: 'language', language: 'zh_bmp', shift: 20992 }), text);
+    assert.equal(enc('𠀀Aあ1!', { mode: 'language', language: 'zh_bmp', shift: 12345 }), '𠀀Aあ1!');
+    assert.equal(dec(enc(text, { mode: 'language', language: 'zh_bmp', shift: '900719925474099312345' }), { mode: 'language', language: 'zh_bmp', shift: '900719925474099312345' }), text);
+    return;
+  }
   for (const str of preset.rings) {
     const chars = [...str];
     assert.equal(enc(str, { mode: 'language', language: preset.id, shift: 1 }), chars.slice(1).concat(chars[0]).join(''));
@@ -105,9 +117,12 @@ test('Legal alphabet size upper bound', () => {
 test('Registry entry, defaults and bilingual parameter keys', () => {
   const op = getOp('unicodeCaesar');
   assert.equal(op.encode('XYZ', defaultParams(op)), 'ABC');
-  for (const suffix of ['name', 'desc', ...op.params.flatMap(p => [`param.${p.key}`, ...(p.options || []).filter(v => p.key !== 'script' || v.value === 'all').map(v => `param.${p.key}.${v.value}`)])]) {
+  for (const suffix of ['name', 'desc', ...op.params.flatMap(p => [`param.${p.key}`, ...(p.options || []).map(v => `param.${p.key}.${v.value}`)])]) {
     assert.equal(typeof zh[`op.unicodeCaesar.${suffix}`], 'string', suffix);
     assert.equal(typeof en[`op.unicodeCaesar.${suffix}`], 'string', suffix);
+    if (suffix.startsWith('param.script.') || suffix.startsWith('param.language.') || suffix.startsWith('param.mode.')) {
+      assert(/[\u4e00-\u9fff]/.test(zh[`op.unicodeCaesar.${suffix}`]), `zh label must include Chinese explanation: ${suffix}`);
+    }
   }
   assert.equal(op.metadataVersion, 1); assert.equal(op.actionKind, 'cipher');
 });

@@ -2044,13 +2044,17 @@ const COMBINE_MODE_LABELS = [
 
 export async function renderStegSolveWorkbench(host) {
   host.replaceChildren(el("h1", null, L("StegSolve · 图像位平面与隐写综合分析", "StegSolve · Image Bit-Plane & Stego Analyzer")));
-  const ss = await engine.views.special.loadStegSolve();
+  const [ss, apngMod] = await Promise.all([
+    engine.views.special.loadStegSolve(),
+    engine.views.special.loadApngTiming().catch(() => null),
+  ]);
 
   let currentImg = null;
   let currentRawBytes = null;
   let currentFileName = "stegsolve.png";
   let currentName = "stegsolve";
   let frames = [];
+  let frameDelaysMs = [];
   let frameIdx = 0;
   let txIdx = 0;
   let flipH = false;
@@ -2070,7 +2074,7 @@ export async function renderStegSolveWorkbench(host) {
     try {
       const decoded = await ss.decodeImageFrames(bytes);
       const list = Array.isArray(decoded) ? decoded : (Array.isArray(decoded?.frames) ? decoded.frames : []);
-      if (list.length) return list;
+      if (list.length) return { frames: list, decoded };
     } catch { /* fallback to browser Image */ }
     const blob = fallbackBlob || new Blob([bytes]);
     const url = URL.createObjectURL(blob);
@@ -2087,7 +2091,7 @@ export async function renderStegSolveWorkbench(host) {
       const c = tmp.getContext("2d");
       c.drawImage(im, 0, 0);
       const d = c.getImageData(0, 0, tmp.width, tmp.height);
-      return [{ width: tmp.width, height: tmp.height, data: new Uint8ClampedArray(d.data.buffer) }];
+      return { frames: [{ width: tmp.width, height: tmp.height, data: new Uint8ClampedArray(d.data.buffer) }], decoded: null };
     } finally {
       URL.revokeObjectURL(url);
     }
@@ -2353,6 +2357,37 @@ export async function renderStegSolveWorkbench(host) {
   const fpsInp = el("input", { type: "number", min: "1", max: "30", value: "6", style: { width: "4rem" } });
   const frameDiffChk = el("input", { type: "checkbox" });
   const playBtn = el("button", { type: "button" }, L("播放", "Play"));
+  const delayUnitSel = el("select", { "aria-label": L("帧间隔单位", "Frame delay unit") },
+    el("option", { value: "ms" }, L("毫秒 (ms)", "Milliseconds (ms)")),
+    el("option", { value: "cs" }, L("厘秒 (cs)", "Centiseconds (cs)")),
+  );
+  const delayListTa = el("textarea", { rows: "3", readOnly: true, dir: "ltr", "aria-label": L("全部帧间隔", "All frame delays") });
+  const delayStatusEl = el("small", { role: "status" }, "");
+  const copyDelaysBtn = el("button", {
+    type: "button",
+    onclick: async () => {
+      const txt = delayListTa.value;
+      if (!txt) return;
+      try {
+        await copyText(txt);
+        delayStatusEl.textContent = L("已复制", "Copied");
+      } catch {
+        delayListTa.focus();
+        delayListTa.select();
+        delayStatusEl.textContent = L("已选中，请手动复制", "Selected. Copy manually.");
+      }
+    },
+  }, L("复制全部间隔", "Copy all delays"));
+  const delayPanel = el("fieldset", { hidden: true },
+    el("legend", null, L("帧间隔列表", "Frame Delays")),
+    el("div", { class: "min-row" }, delayUnitSel, copyDelaysBtn, delayStatusEl),
+    delayListTa,
+  );
+  const updateDelayList = () => {
+    delayStatusEl.textContent = "";
+    delayListTa.value = (delayUnitSel.value === "cs" ? frameDelaysMs.map((ms) => ms / 10) : frameDelaysMs).join(" ");
+  };
+  delayUnitSel.addEventListener("change", () => { updateDelayList(); renderFrameView(); });
   const stopPlay = () => {
     if (playTimer) { clearInterval(playTimer); playTimer = null; }
     playBtn.textContent = L("播放", "Play");
@@ -2366,9 +2401,11 @@ export async function renderStegSolveWorkbench(host) {
       img = ss.diffFramesRGBA(frames[frameIdx - 1], img, 4);
     }
     drawRgbaToCanvas(frameCanvas, img, 100);
+    const ms = frameDelaysMs[frameIdx] ?? frames[frameIdx]?.delay ?? frames[frameIdx]?.delayMs;
+    const dur = ms == null ? "" : (delayUnitSel.value === "cs" ? ` · ${ms / 10} cs` : ` · ${ms} ms`);
     frameInfo.textContent = L(
-      `第 ${frameIdx + 1} / ${frames.length} 帧 (${img.width}×${img.height})${frames[frameIdx]?.delayMs ? ` · 延迟 ${frames[frameIdx].delayMs}ms` : ""}`,
-      `Frame ${frameIdx + 1} / ${frames.length} (${img.width}×${img.height})`,
+      `第 ${frameIdx + 1} / ${frames.length} 帧 (${img.width}×${img.height})${dur}`,
+      `Frame ${frameIdx + 1} / ${frames.length} (${img.width}×${img.height})${dur}`,
     );
   };
   playBtn.addEventListener("click", () => {
@@ -2405,6 +2442,7 @@ export async function renderStegSolveWorkbench(host) {
     ),
     el("p", null, frameInfo),
     frameCanvas,
+    delayPanel,
   );
   tabPanels.set("frames", framesPanel);
 
@@ -2576,8 +2614,20 @@ export async function renderStegSolveWorkbench(host) {
     currentFileName = String(name || "image.png");
     currentName = currentFileName.replace(/\.[^.]+$/, "");
     try {
-      const list = await decodeAnyImage(bytes, fallbackBlob);
+      const { frames: list, decoded } = await decodeAnyImage(bytes, fallbackBlob);
       frames = list;
+      frameDelaysMs = [];
+      delayUnitSel.value = "ms";
+      if (decoded?.format === "apng" && typeof apngMod?.apngTiming === "function") {
+        try {
+          const timing = apngMod.apngTiming(bytes);
+          if (timing?.delays?.length === frames.length) frameDelaysMs = timing.delays;
+        } catch { /* ignore incomplete timing metadata */ }
+      } else if (decoded?.format === "gif" && !decoded.note && !decoded.truncated) {
+        frameDelaysMs = frames.map((f) => f.delay);
+      }
+      delayPanel.hidden = !frameDelaysMs.length;
+      updateDelayList();
       currentImg = frames[0];
       frameIdx = 0;
       frameSel.hidden = frames.length <= 1;
@@ -2612,10 +2662,15 @@ export async function renderStegSolveWorkbench(host) {
   // Arrow keys for fast plane stepping when on Transform tab
   dropZone.tabIndex = 0;
   dropZone.addEventListener("keydown", (e) => {
-    if (activeTab !== "transform" || !currentImg) return;
+    if (!currentImg) return;
     if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
-    if (e.key === "ArrowLeft") { e.preventDefault(); txIdx--; renderPlane(); }
-    else if (e.key === "ArrowRight") { e.preventDefault(); txIdx++; renderPlane(); }
+    if (activeTab === "transform") {
+      if (e.key === "ArrowLeft") { e.preventDefault(); txIdx--; renderPlane(); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); txIdx++; renderPlane(); }
+    } else if (activeTab === "frames" && frames.length > 1) {
+      if (e.key === "ArrowLeft") { e.preventDefault(); stopPlay(); frameIdx--; renderFrameView(); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); stopPlay(); frameIdx++; renderFrameView(); }
+    }
   });
 
   dropZone.append(

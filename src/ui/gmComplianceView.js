@@ -93,8 +93,9 @@ const I18N_DICT = {
   ],
 };
 
-// Active view lifecycle handle
+// Active view lifecycle handle & handoff hooks
 let _activeController = null;
+let _activeHandoff = { onSendToHome: null, onSendToOp: null };
 
 function ensureStyles() {
   if (typeof document === "undefined") return;
@@ -339,6 +340,45 @@ function makeOutputPane(tr, titleText, extraHeaderNodes = []) {
     el("span", { text: tr.t("copy") })
   );
 
+  const sendHomeBtn = el(
+    "button",
+    {
+      type: "button",
+      class: "gm-btn sm",
+      hidden: true,
+      onclick: () => {
+        const val = (pre.textContent || "").trim();
+        if (!val) return;
+        if (typeof _activeHandoff.onSendToHome === "function") {
+          _activeHandoff.onSendToHome(val);
+        } else if (typeof window !== "undefined") {
+          window.location.hash = val.length <= 1200 ? `#/?input=${encodeURIComponent(val)}` : "#/home";
+        }
+      },
+    },
+    msym("bolt"),
+    el("span", { text: tr.pair("送入一把梭", "Magic") })
+  );
+  const sendOpBtn = el(
+    "button",
+    {
+      type: "button",
+      class: "gm-btn sm",
+      hidden: true,
+      onclick: (e) => {
+        const val = (pre.textContent || "").trim();
+        if (!val) return;
+        if (typeof _activeHandoff.onSendToOp === "function") {
+          _activeHandoff.onSendToOp(val, "", e.currentTarget);
+        } else if (typeof window !== "undefined") {
+          window.location.hash = "#/all";
+        }
+      },
+    },
+    msym("swap_horiz"),
+    el("span", { text: tr.pair("送入算子…", "Send to Op…") })
+  );
+
   const card = el(
     "section",
     { class: "gm-card" },
@@ -346,7 +386,7 @@ function makeOutputPane(tr, titleText, extraHeaderNodes = []) {
       "div",
       { class: "gm-card-head" },
       el("h3", { class: "gm-card-title" }, msym("description"), el("span", { text: titleText || tr.t("resultLabel") })),
-      el("div", { class: "gm-bar-row" }, badge, ...extraHeaderNodes, copyBtn)
+      el("div", { class: "gm-bar-row" }, badge, ...extraHeaderNodes, sendHomeBtn, sendOpBtn, copyBtn)
     ),
     pre,
     filesWrap
@@ -373,6 +413,9 @@ function makeOutputPane(tr, titleText, extraHeaderNodes = []) {
         : { text: res?.text ?? JSON.stringify(res, null, 2), files: Array.isArray(res?.files) ? res.files : [] };
       pre.dataset.state = state;
       pre.textContent = unwrapped.text || "";
+      const hasActionable = state !== "error" && Boolean((unwrapped.text || "").trim());
+      sendHomeBtn.hidden = !hasActionable;
+      sendOpBtn.hidden = !hasActionable;
       if (badgeText) {
         badge.hidden = false;
         badge.className = `gm-badge ${state === "error" ? "err" : "ok"}`;
@@ -3753,6 +3796,10 @@ export function renderGmComplianceView(host, options = {}) {
   ensureStyles();
 
   let disposed = false;
+  _activeHandoff = {
+    onSendToHome: typeof options.onSendToHome === "function" ? options.onSendToHome : null,
+    onSendToOp: typeof options.onSendToOp === "function" ? options.onSendToOp : null,
+  };
   let currentSection = parseQuerySection(options);
   let currentEvalMode = parseQueryEvalMode(options);
   let sectionCleanup = () => {};

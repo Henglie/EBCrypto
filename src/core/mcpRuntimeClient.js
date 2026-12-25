@@ -225,7 +225,7 @@ export function buildMcpConfigJson({
   }, null, 2);
 }
 
-/** Build a client connection JSON example for Streamable HTTP MCP clients. */
+/** Build a client connection JSON example for Streamable HTTP MCP clients (Claude Code / Cursor / Cline / Trae). */
 export function buildMcpClientSnippet({
   url = "",
   host = MCP_HTTP_DEFAULTS.host,
@@ -248,13 +248,50 @@ export function buildMcpClientSnippet({
   return JSON.stringify({ mcpServers: { "ebctf-codebox-http": entry } }, null, 2);
 }
 
-/** Build canonical stdio MCP configuration template. */
-export function buildMcpStdioConfig() {
+/** Build a one-line Claude Code CLI command for Streamable HTTP MCP registration. */
+export function buildClaudeCodeHttpCommand({
+  url = "",
+  host = MCP_HTTP_DEFAULTS.host,
+  port = MCP_HTTP_DEFAULTS.port,
+  token = "",
+  tokenRequired = false,
+} = {}) {
+  const resolvedHost = host === "lan" ? "<LAN_IP>" : (host === "::1" ? "[::1]" : (host || "127.0.0.1"));
+  const resolvedPort = Number.isSafeInteger(Number(port)) && Number(port) > 0 ? Number(port) : MCP_HTTP_DEFAULTS.port;
+  const endpoint = url || `http://${resolvedHost}:${resolvedPort}/mcp`;
+  const auth = token
+    ? ` --header "Authorization: Bearer ${token}"`
+    : (tokenRequired || host === "lan" ? ' --header "Authorization: Bearer <YOUR_MCP_TOKEN>"' : "");
+  return `claude mcp add --transport http ebctf-codebox-http ${endpoint}${auth}`;
+}
+
+/** Resolve absolute mcp/server.mjs path from launcher metadata or user-supplied install directory. */
+export function resolveMcpStdioServerPath({ installDir = "", serverPath = "" } = {}) {
+  const explicit = String(serverPath || "").trim();
+  if (explicit) return explicit;
+  const dir = String(installDir || "").trim();
+  if (!dir) return "<PROJECT_DIR>/mcp/server.mjs";
+  const useBackslash = dir.includes("\\") || /^[A-Za-z]:/.test(dir);
+  const sep = useBackslash ? "\\" : "/";
+  const trimmed = dir.replace(/[\\/]+$/, "");
+  if (/[\\/]mcp[\\/]server\.mjs$/i.test(trimmed)) return trimmed;
+  if (/[\\/]mcp$/i.test(trimmed)) return `${trimmed}${sep}server.mjs`;
+  return `${trimmed}${sep}mcp${sep}server.mjs`;
+}
+
+/** True when stdio server path is a concrete path rather than a placeholder. */
+export function hasResolvedStdioPath({ installDir = "", serverPath = "" } = {}) {
+  return Boolean(String(serverPath || "").trim() || String(installDir || "").trim());
+}
+
+/** Build canonical stdio MCP configuration object for Claude Code / Cursor / Cline / Claude Desktop. */
+export function buildMcpStdioConfig({ installDir = "", serverPath = "", nodeCommand = "node" } = {}) {
+  const cmd = String(nodeCommand || "").trim() || "node";
   return {
     mcpServers: {
       "ebctf-codebox": {
-        command: "node",
-        args: ["mcp/server.mjs"],
+        command: cmd,
+        args: [resolveMcpStdioServerPath({ installDir, serverPath })],
       },
     },
   };
@@ -273,6 +310,9 @@ export function staticRuntimeSnapshot() {
     error: "",
     nodeAvailable: null,
     cliNoMcp: false,
+    projectRoot: "",
+    mcpServerPath: "",
+    nodePath: "",
     config: {
       enabled: MCP_HTTP_DEFAULTS.enabled,
       host: MCP_HTTP_DEFAULTS.host,
@@ -304,6 +344,9 @@ function normalizeServerSnapshot(raw) {
     error: String(raw.error || ""),
     nodeAvailable: typeof raw.nodeAvailable === "boolean" ? raw.nodeAvailable : null,
     cliNoMcp: Boolean(raw.cliNoMcp),
+    projectRoot: typeof raw.projectRoot === "string" ? raw.projectRoot : "",
+    mcpServerPath: typeof raw.mcpServerPath === "string" ? raw.mcpServerPath : "",
+    nodePath: typeof raw.nodePath === "string" ? raw.nodePath : "",
     saved: Boolean(raw.saved),
     applied: raw.applied !== false,
     restarted: Boolean(raw.restarted),

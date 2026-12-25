@@ -993,23 +993,37 @@ def print_mcp_config():
         '}'
     ) % (_json_str(node), _json_str(server))
 
+    http_block = (
+        '{\n'
+        '  "mcpServers": {\n'
+        '    "ebctf-codebox-http": {\n'
+        '      "type": "http",\n'
+        '      "url": "http://127.0.0.1:8182/mcp"\n'
+        '    }\n'
+        '  }\n'
+        '}'
+    )
+
     print("========== 恒烈CTF编码工具箱 · MCP 接入配置 ==========")
     print("")
-    print("MCP 是本地 stdio 服务：AI 客户端按下面配置自行拉起 node 子进程，")
-    print("纯本地、零外发、无网络出口。把对应 JSON 填进客户端配置即可。")
-    print("")
+    print("方式一：本地 stdio（推荐，AI 客户端自行拉起 node 子进程，无需常驻服务，纯本地零外发）")
     print("---- 通用配置（Claude Code / Cursor / Trae / Cline / Claude Desktop 通用）----")
     print(block)
     print("")
-    print("各客户端配置文件位置：")
-    print("  · Claude Code   : 项目根 .mcp.json，或 `claude mcp add ebctf-codebox -- %s %s`" % (node, server))
-    print("  · Cursor        : 项目根 .cursor/mcp.json（或设置里 MCP 面板）")
-    print("  · Trae          : MCP 设置面板，粘贴上面 mcpServers 块")
-    print("  · Codex / Cline : 其 MCP 配置文件（settings），粘贴上面 mcpServers 块")
-    print("  · Claude Desktop: claude_desktop_config.json")
+    print("方式二：本地 HTTP（需先运行 Start-Windows.exe / GenericStart.py 或 node mcp/server.mjs --http）")
+    print("注意：本机回环使用明文 http://127.0.0.1:8182/mcp，不要写成 https://。")
+    print(http_block)
     print("")
-    print("自测（列出 6 个工具）：")
-    print("  echo {\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"} | %s %s" % (node, server))
+    print("各客户端配置文件位置 / 命令：")
+    print('  · Claude Code (stdio): 项目根 .mcp.json，或 `claude mcp add --transport stdio ebctf-codebox -- "%s" "%s"`' % (node, server))
+    print("  · Claude Code (HTTP) : `claude mcp add --transport http ebctf-codebox-http http://127.0.0.1:8182/mcp`")
+    print("  · Cursor             : 项目根 .cursor/mcp.json（或设置里 MCP 面板）")
+    print("  · Trae               : MCP 设置面板，粘贴上面 mcpServers 块")
+    print("  · Codex / Cline      : 其 MCP 配置文件（settings），粘贴上面 mcpServers 块")
+    print("  · Claude Desktop     : claude_desktop_config.json")
+    print("")
+    print("自测（列出 7 个工具）：")
+    print('  echo {"jsonrpc":"2.0","id":1,"method":"tools/list"} | "%s" "%s"' % (node, server))
     print("")
 
 

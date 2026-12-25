@@ -1,5 +1,6 @@
 import { register } from './registry.js';
 import { unicodeCaesarEncode, unicodeCaesarDecode, LANGUAGE_ALPHABETS, UNICODE_SCRIPTS } from './unicodeCaesar.js';
+import { UNICODE_SCRIPT_LABELS, orderedUnicodeScripts } from './unicodeCaesarScripts.js';
 
 register({
   id: 'unicodeCaesar', cat: 'classic', name: '多语种凯撒',
@@ -15,7 +16,7 @@ register({
     ] },
     { key: 'script', label: '文字系统（Unicode模式）', type: 'select', default: 'all', visibleWhen: { mode: 'unicode' }, options: [
       { value: 'all', label: '全部文字（混合文本自动分环）' },
-      ...UNICODE_SCRIPTS.map(value => ({ value, label: value })),
+      ...orderedUnicodeScripts(UNICODE_SCRIPTS).map(value => ({ value, label: UNICODE_SCRIPT_LABELS[value]?.[0] || value })),
     ] },
     { key: 'language', label: '语言预设（语言模式）', type: 'select', default: 'en', visibleWhen: { mode: 'language' },
       options: LANGUAGE_ALPHABETS.map(({ id, label }) => ({ value: id, label })) },
@@ -23,7 +24,7 @@ register({
     { key: 'alphabet', label: '自定义字母表（每行一环，不重复）', type: 'textarea', default: '', visibleWhen: { mode: 'custom' }, placeholder: '甲乙丙丁\nαβγδ' },
   ].map(param => ({ ...param, labelKey: `op.unicodeCaesar.param.${param.key}`,
     ...(param.options ? { options: param.options.map(option => ({ ...option,
-      ...(param.key !== 'script' || option.value === 'all' ? { labelKey: `op.unicodeCaesar.param.${param.key}.${option.value}` } : {}),
+      labelKey: `op.unicodeCaesar.param.${param.key}.${option.value}`,
     })) } : {}),
   })),
   encode: unicodeCaesarEncode, decode: unicodeCaesarDecode,

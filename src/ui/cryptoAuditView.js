@@ -2,6 +2,7 @@ import { icon as iconSvg } from "./icons.js";
 import { enterSurface, setDisclosure, animateFeedback } from "./expressiveMotion.js";
 import { attachTextContextMenu } from "./textContextMenu.js";
 import { getOp } from "../core/registry.js";
+import { mountUnifiedRsaWorkbench } from "./rsaCtfPage.js";
 
 const STYLE_ID = "ebctf-crypto-audit-styles";
 const AUDIT_HANDOFF_KEY = "ebctf.auditHandoff.v1";
@@ -12,7 +13,7 @@ export const AUDIT_TEXT = Object.freeze({
     "粘贴任意题面、脚本参数或证书即可自动识别参数、预检攻击可行性并组织多步攻击与模式推演。所有计算均在本地完成。",
     "Paste challenge snippets, scripts, or PEM/certificates to auto-extract parameters, preview attack readiness, and run local diagnostics.",
   ],
-  tabRsa: ["RSA 智能诊断", "RSA Smart Audit"],
+  tabRsa: ["RSA 智能诊断与 CTF 攻破", "RSA Smart Audit & CTF"],
   tabEcc: ["ECC / SM2 签名与加密攻击", "ECC / SM2 Attacks"],
   tabBlock: ["分组密文模式反证与弱点", "Block Mode Audit"],
   pasteHeading: ["自由粘贴与自动抽参", "Smart Paste & Variable Extraction"],
@@ -31,6 +32,8 @@ export const AUDIT_TEXT = Object.freeze({
   readinessReady: ["可立即执行", "Ready to Run"],
   readinessMissing: ["缺参数提示", "Missing Params"],
   runBtn: ["开始智能诊断", "Run Diagnostics"],
+  runAttackBtn: ["直接执行", "Run"],
+  runSingleBtn: ["单独复跑", "Run This"],
   cancelBtn: ["取消分析", "Cancel"],
   runningStatus: ["分析进行中… 已耗时 {0} ms", "Analyzing… {0} ms elapsed"],
   cancelledStatus: ["已取消当前分析。", "Analysis cancelled."],
@@ -52,9 +55,14 @@ export const AUDIT_TEXT = Object.freeze({
   colGroup: ["组别", "Group"],
   colConclusion: ["结论", "Conclusion"],
   colBasis: ["数学依据", "Mathematical Basis"],
+  colAction: ["可触发操作", "Actions"],
   recoveredHeading: ["提取与恢复结果", "Recovered Fields & Conclusions"],
   recommendedOpsHeading: ["推荐关联算子", "Recommended Operators"],
-  evidenceEmpty: ["填写或选择示例后点击「开始智能诊断」生成证据报告。", "Enter parameters or pick an example, then run diagnostics to view the evidence table."],
+  evidenceEmpty: ["填写或选择示例后点击「开始智能诊断」（或直接点击上方预检芯片）生成可触发结果。", "Enter parameters or pick an example, then run diagnostics (or click any ready chip above) to get actionable results."],
+  statusSkipped: ["已恢复跳过", "Skipped"],
+  statusCancelled: ["已取消", "Cancelled"],
+  statusHit: ["正命中", "Hit"],
+  openWorkbench: ["在 RSA CTF 工作台打开", "Open in RSA CTF Workbench"],
   relationLabel: ["样本关系", "Sample Relation"],
   blockSizeLabel: ["分组大小", "Block Size"],
   curveLabel: ["椭圆曲线", "Curve"],
@@ -114,18 +122,18 @@ export const AUDIT_PRESETS = Object.freeze({
       id: "rsa-wiener",
       labelZh: "RSA Wiener 小 d",
       labelEn: "RSA Wiener Small d",
-      hintZh: "超大 e（接近 n）暗示小私钥 d < n^(1/4)/3",
-      hintEn: "Huge e near n indicates small private exponent d",
+      hintZh: "超大 e（接近 n）暗示小私钥 d < n^(1/4)/3，可解出完整明文",
+      hintEn: "Huge e near n indicates small private exponent d; recovers plaintext",
       raw: [
-        "n = 1500000000000000000000000000000000000197500000000000000000000000000000000004429",
-        "e = 419120560680562969733213506024012860892247480730851019216265874309191706395973",
-        "c = 58087372627512696950277539613407416845173394139775464673591322055435229906252",
+        "n = 1500000000000000000000000000000000000524500000000000000000000000000000000013803",
+        "e = 327534464887386305093576123838478260694683070048642072606356027607996737590513",
+        "c = 1088207399463306069126678031951706541949661816007879701244692566013829658623444",
       ].join("\n"),
       groups: [
         {
-          n: "1500000000000000000000000000000000000197500000000000000000000000000000000004429",
-          e: "419120560680562969733213506024012860892247480730851019216265874309191706395973",
-          c: "58087372627512696950277539613407416845173394139775464673591322055435229906252",
+          n: "1500000000000000000000000000000000000524500000000000000000000000000000000013803",
+          e: "327534464887386305093576123838478260694683070048642072606356027607996737590513",
+          c: "1088207399463306069126678031951706541949661816007879701244692566013829658623444",
         },
       ],
     },
@@ -160,20 +168,20 @@ export const AUDIT_PRESETS = Object.freeze({
       id: "rsa-dp-leak",
       labelZh: "RSA dp 泄漏分解",
       labelEn: "RSA dp Leakage",
-      hintZh: "已知 dp = d mod (p-1) 可直接分解 n",
-      hintEn: "Known dp = d mod (p-1) factors n",
+      hintZh: "已知 dp = d mod (p-1) 与 e = 65537 直接分解 n 并解密",
+      hintEn: "Known dp = d mod (p-1) with e = 65537 factors n and decrypts",
       raw: [
-        "n = 1500000000000000000000000000000000000197500000000000000000000000000000000004429",
-        "e = 419120560680562969733213506024012860892247480730851019216265874309191706395973",
-        "c = 58087372627512696950277539613407416845173394139775464673591322055435229906252",
-        "dp = 12345678901234577",
+        "n = 1870000000000000000000000000000000000315000000000000000000000000000000000011223",
+        "e = 65537",
+        "c = 346744953497946748361113849170620366918247947166606941907028016956608728412744",
+        "dp = 1504908677540931077101484657521705296321",
       ].join("\n"),
       groups: [
         {
-          n: "1500000000000000000000000000000000000197500000000000000000000000000000000004429",
-          e: "419120560680562969733213506024012860892247480730851019216265874309191706395973",
-          c: "58087372627512696950277539613407416845173394139775464673591322055435229906252",
-          dp: "12345678901234577",
+          n: "1870000000000000000000000000000000000315000000000000000000000000000000000011223",
+          e: "65537",
+          c: "346744953497946748361113849170620366918247947166606941907028016956608728412744",
+          dp: "1504908677540931077101484657521705296321",
         },
       ],
     },
@@ -249,18 +257,18 @@ export const AUDIT_PRESETS = Object.freeze({
       id: "sm2-weak-k-enc",
       labelZh: "SM2 加密弱随机数 k 区间搜索",
       labelEn: "SM2 Weak-k Ciphertext Search",
-      hintZh: "给定公钥 + C1C3C2 密文，区间 [1, 100] 搜索 k=42 解密",
-      hintEn: "Public key + C1C3C2 ciphertext, brute small k in [1, 100]",
+      hintZh: "给定公钥 + 真实 C1C3C2 密文，区间 [1, 100] 搜索 k=42 并验证 C3 解密",
+      hintEn: "Public key + real C1C3C2 ciphertext, brute small k in [1, 100] & verify C3",
       raw: [
         "curve = sm2p256v1",
         "pubkey = 0409f9df311e5421a150dd7d161e4bc5c672179fad1833fc076bb08ff356f35020ccea490ce26775a52dc6ea718cc1aa600aed05fbf35e084a6632f6072da9ad13",
-        "ct = 04d0d299040f1250d852cd70822173c59f52ed6a3d227ff763c88b69c57731c07eabfc349e2f1d2118648ab14004516e12f6db21dd26bbf9425769c965f01be7a336a586e7915891408c5a893b0a8a033151c6599e5aa054a34f5e21e82007afcad51061677b736d325f7765616b5f6b7d",
+        "ct = 04d0d299040f1250d852cd70822173c59f52ed6a3d227ff763c88b69c57731c07eabfc349e2f1d2118648ab14004516e12f6db21dd26bbf9425769c965f01be7a336a586e7915891408c5a893b0a8a033151c6599e5aa054a34f5e21e82007afcad51040d4f2c3be0c020fbd5b0feb4b56",
         "startK = 1",
         "endK = 100",
       ].join("\n"),
       curve: "sm2p256v1",
       pubkey: "0409f9df311e5421a150dd7d161e4bc5c672179fad1833fc076bb08ff356f35020ccea490ce26775a52dc6ea718cc1aa600aed05fbf35e084a6632f6072da9ad13",
-      ct: "04d0d299040f1250d852cd70822173c59f52ed6a3d227ff763c88b69c57731c07eabfc349e2f1d2118648ab14004516e12f6db21dd26bbf9425769c965f01be7a336a586e7915891408c5a893b0a8a033151c6599e5aa054a34f5e21e82007afcad51061677b736d325f7765616b5f6b7d",
+      ct: "04d0d299040f1250d852cd70822173c59f52ed6a3d227ff763c88b69c57731c07eabfc349e2f1d2118648ab14004516e12f6db21dd26bbf9425769c965f01be7a336a586e7915891408c5a893b0a8a033151c6599e5aa054a34f5e21e82007afcad51040d4f2c3be0c020fbd5b0feb4b56",
       startK: "1",
       endK: "100",
       pairs: [{}],
@@ -439,12 +447,40 @@ export function parseCryptoParamsFallback(text) {
       }
     } catch { /* fallback to regex scan */ }
   }
-  // Assignment / Python / key=value / key: value lines
-  const assignRe = /(?:^|[\s,;{])([a-zA-Z_][a-zA-Z0-9_]{0,24})\s*[:=]\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\d+\s*\*\*\s*\d+|(?:0x)?[0-9a-fA-F]+|[^\s,;\n}]+)/gm;
+  // Strip markdown code fences and merge multiline wrapped hex/decimal continuations (e.g. "ct =\n04d0...\n56")
+  const normLines = [];
+  for (const rawLine of src.replace(/^\s*```[^\r\n]*$/gm, "").replace(/\\\r?\n/g, " ").split(/\r?\n/)) {
+    const st = rawLine.trim();
+    if (!st) continue;
+    if (!normLines.length) { normLines.push(st); continue; }
+    const prev = normLines[normLines.length - 1];
+    const isNewAssign = /^[a-zA-Z_][a-zA-Z0-9_]{0,24}\s*(?:=(?!=)|:)/.test(st);
+    if (!isNewAssign && /(?:[=:,+\-*/%]|<<|>>)\s*$/.test(prev)) {
+      normLines[normLines.length - 1] = `${prev} ${st}`;
+      continue;
+    }
+    const prevAssign = /^([a-zA-Z_][a-zA-Z0-9_]{0,24})\s*(?:=|:(?!=))\s*([\s\S]*)$/.exec(prev);
+    if (prevAssign && !isNewAssign && /^[0-9a-fA-F_]+$/.test(st)) {
+      const rhs = prevAssign[2].trim();
+      if (/^(?:0[xX])?[0-9a-fA-F_]+$/.test(rhs)) {
+        normLines[normLines.length - 1] = `${prev}${st}`;
+        continue;
+      }
+    }
+    normLines.push(st);
+  }
+  const mergedSrc = normLines.join("\n");
+
+  // Assignment / Python / key=value / key: value lines (supports Python b'...' / bytes.fromhex('...') / quotes)
+  const assignRe = /(?:^|[\s,;{])([a-zA-Z_][a-zA-Z0-9_]{0,24})\s*[:=]\s*((?:bytes|bytearray)\.fromhex\(\s*['"][^'"]+['"]\s*\)|b"(?:[^"\\]|\\.)*"|b'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\d+\s*\*\*\s*\d+|(?:0x)?[0-9a-fA-F]+|[^\s,;\n}]+)/gm;
   let m;
-  while ((m = assignRe.exec(src)) !== null) {
+  while ((m = assignRe.exec(mergedSrc)) !== null) {
     const key = m[1];
-    const val = normalizeParsedScalar(m[2]);
+    let rawToken = m[2].trim();
+    const fh = /^(?:bytes|bytearray)\.fromhex\(\s*['"]([^'"]+)['"]\s*\)$/i.exec(rawToken);
+    if (fh) rawToken = fh[1].replace(/\s+/g, "");
+    else if (/^[bB](["'])[\s\S]*\1$/.test(rawToken)) rawToken = rawToken.slice(2, -1);
+    const val = normalizeParsedScalar(rawToken);
     if (!val) continue;
     vars[key] = val;
     const im = /^(n|e|c|p|q|d|dp|dq|phi|r|s|z|k|ct|pt)(\d+)$/i.exec(key);
@@ -712,43 +748,117 @@ async function tryImportCore(relPath) {
 }
 
 async function loadCoreModules() {
-  const [parser, rsa, ecc, block] = await Promise.all([
+  const [parser, rsa, ecc, block, cbcMac] = await Promise.all([
     tryImportCore("../core/cryptoParamParser.js"),
     tryImportCore("../core/rsaSmartAudit.js"),
     tryImportCore("../core/eccWeaknessAudit.js"),
     tryImportCore("../core/blockModeAudit.js"),
+    tryImportCore("../core/cbcMacForge.js"),
   ]);
-  return { parser, rsa, ecc, block };
+  return { parser, rsa, ecc, block, cbcMac };
+}
+
+function localizeStatusText(status) {
+  const s = String(status || "").toLowerCase();
+  if (s === "verified_recovered" || s === "recovered") return tr("statusRecovered");
+  if (s === "hit") return tr("statusHit");
+  if (s === "heuristic_warn" || s === "warn") return tr("statusWarn");
+  if (s === "surviving") return tr("statusSurviving");
+  if (s === "eliminated") return tr("statusEliminated");
+  if (s === "not_found_in_budget" || s === "not_found") return tr("statusNotFound");
+  if (s === "skipped_recovered") return tr("statusSkipped");
+  if (s === "cancelled") return tr("statusCancelled");
+  if (s === "ready") return tr("statusReady");
+  if (s === "high_hit") return tr("statusHigh");
+  if (s === "missing_param") return tr("statusMissing");
+  if (s === "not_applicable") return tr("statusNa");
+  return String(status || "-");
 }
 
 function normalizeReadinessList(res) {
   if (!res) return null;
   const arr = Array.isArray(res) ? res : (res.recommendations || res.items || res.attacks || res.candidates);
   if (!Array.isArray(arr)) return null;
+  const zh = isZhLocale();
   return arr.map((it) => ({
-    id: it.id || it.attack || it.name || "item",
-    label: it.label || it.title || it.name || it.attack || it.id || "",
+    id: it.id || it.attackId || it.attack || it.name || "item",
+    label: (zh ? (it.nameZh || it.label || it.title || it.name || it.nameEn) : (it.nameEn || it.label || it.title || it.name || it.nameZh)) || it.attack || it.id || "",
     state: ["high_hit", "ready", "missing_param"].includes(it.state || it.readiness || it.status)
       ? (it.state || it.readiness || it.status)
       : (it.ready ? "ready" : "missing_param"),
     reason: it.reason || it.rationale || it.detail || it.hint || "",
     opId: it.opId || it.recommendedOp || null,
+    missingParams: Array.isArray(it.missingParams) ? it.missingParams : [],
   }));
 }
 
+const DEFAULT_OP_MAP = {
+  param_advisory: "rsaWeaknessAudit",
+  known_secret_decrypt: "rsaParams",
+  batch_gcd: "rsaBatchGcd",
+  dp_dq_leak: "rsaDpDqLeak",
+  common_modulus: "rsaCommonModulus",
+  hastad_broadcast: "rsaHastad",
+  linear_pad_diff: "rsaWeaknessAudit",
+  franklin_reiter: "rsaWeaknessAudit",
+  small_e: "rsaSmallE",
+  prime_power_gcd_phi: "rsaWeaknessAudit",
+  wiener: "rsaWiener",
+  partial_key_exposure: "rsaPartialKeyExposure",
+  boneh_durfee: "rsaBonehDurfeeSolve",
+  roca_fingerprint: "rsaRocaAudit",
+  coppersmith_partial_p: "rsaCoppersmith",
+  coppersmith_short_pad: "rsaCoppersmith",
+  coppersmith_stereotyped: "rsaCoppersmith",
+  fermat: "rsaFermat",
+  pollard_pm1: "rsaPollardPm1",
+  pollard_rho: "rsaPollard",
+  rrss_d: "sm2NonceRecover",
+  eess_d: "sm2NonceRecover",
+  linear_k_d: "sm2NonceRecover",
+  rsk_d: "sm2LeakedK",
+  rsd_k: "sm2LeakedK",
+  sm2_coop_attack: "sm2CoopSign",
+  sm2_cipher_inspect: "sm2Cipher",
+  sm2_weak_k_brute: "sm2Cipher",
+  bsgs_weierstrass: "eccWeaknessAudit",
+  edwards_elgamal_bsgs: "eccWeaknessAudit",
+  ECB: "sm4EcbCodebook",
+  CBC: "sm4CbcBitflip",
+  CTR: "keystreamReuse",
+  OFB: "keystreamReuse",
+  CFB: "keystreamReuse",
+  GCM: "gcmForbidden",
+  CCM: "keystreamReuse",
+  keystream_reuse: "keystreamReuse",
+};
+
 function normalizeAuditOutcome(raw, tab) {
   if (!raw || typeof raw !== "object") return { findings: [], recovered: [], recommendedOps: [], headline: "", warnings: [] };
+  const zh = isZhLocale();
   const findingsSrc = raw.diagnostics || raw.findings || raw.evidence || raw.results || raw.modes || raw.table || (Array.isArray(raw) ? raw : []);
-  const findings = (Array.isArray(findingsSrc) ? findingsSrc : []).map((row) => ({
-    attack: row.attackName || row.attack || row.mode || row.name || row.title || row.attackId || row.id || "-",
-    group: Array.isArray(row.groupIndices)
-      ? (row.groupIndices.length ? row.groupIndices.map((i) => `#${Number(i) + 1}`).join(", ") : "-")
-      : (row.group ?? row.groupIndex ?? row.sample ?? (tab === "block" ? tr("samplePrefix") + " *" : "-")),
-    status: row.status || (row.recovered ? "verified_recovered" : "not_applicable"),
-    conclusion: row.conclusion || row.summary || row.result || row.statusText || row.status || "-",
-    basis: row.basis || row.rationale || row.reason || row.mathBasis || row.detail || "-",
-    opId: row.opId || null,
-  }));
+  const findings = (Array.isArray(findingsSrc) ? findingsSrc : []).map((row) => {
+    const attackId = row.attackId || row.id || row.mode || "";
+    const attackLabel = (zh
+      ? (row.nameZh || row.label || row.attackName || row.attack || row.mode || row.name || row.title || attackId)
+      : (row.nameEn || row.label || row.attackName || row.attack || row.mode || row.name || row.title || attackId)) || "-";
+    const status = row.status || (row.recovered ? "verified_recovered" : "not_applicable");
+    const opId = row.opId || DEFAULT_OP_MAP[attackId] || null;
+    const rawBasis = row.basis || row.rationale || row.reason || row.mathBasis || row.detail
+      || (Array.isArray(row.reasons) ? row.reasons.join("；") : "-");
+    return {
+      attackId,
+      attack: attackLabel,
+      group: Array.isArray(row.groupIndices)
+        ? (row.groupIndices.length ? row.groupIndices.map((i) => `#${Number(i) + 1}`).join(", ") : "-")
+        : (row.group ?? row.groupIndex ?? row.sample ?? (tab === "block" ? tr("samplePrefix") + " *" : "-")),
+      status,
+      conclusion: row.conclusion || row.summary || row.result || row.statusText || localizeStatusText(status),
+      basis: rawBasis || "-",
+      opId,
+      runnableId: tab !== "block" && attackId && attackId !== "param_advisory" ? attackId : (attackId === "keystream_reuse" ? attackId : null),
+    };
+  });
   const recList = [];
   const safeStr = (value) => (
     typeof value === "bigint"
@@ -757,39 +867,70 @@ function normalizeAuditOutcome(raw, tab) {
           ? JSON.stringify(value, (_k, v) => (typeof v === "bigint" ? v.toString() : v))
           : String(value))
   );
-  const pushRec = (label, key, value) => {
+  const pushRec = (label, key, value, preferredOp = null) => {
     if (value == null || value === "") return;
     if (Array.isArray(value) && value.length === 0) return;
-    recList.push({ label, key, value: safeStr(value) });
+    if (recList.some((x) => x.key === key)) return;
+    recList.push({ label, key, value: safeStr(value), preferredOp });
   };
   if (raw.recovered && typeof raw.recovered === "object") {
-    for (const [k, v] of Object.entries(raw.recovered)) {
+    const recObj = raw.recovered;
+    const skipNoise = new Set(["flags", "verified", "dDec", "kDec"]);
+    for (const [k, v] of Object.entries(recObj)) {
+      if (skipNoise.has(k)) continue;
       if (k === "plaintexts" && Array.isArray(v)) {
         v.forEach((pt, idx) => {
           const pfx = v.length > 1 ? `[#${(pt?.groupIndex ?? idx) + 1}] ` : "";
-          if (pt?.utf8) pushRec(`${pfx}plaintext (UTF-8)`, `pt_utf8_${idx}`, pt.utf8);
-          else if (pt?.ascii) pushRec(`${pfx}plaintext (ASCII)`, `pt_ascii_${idx}`, pt.ascii);
-          if (pt?.mHex) pushRec(`${pfx}m (hex)`, `pt_hex_${idx}`, pt.mHex);
+          if (Array.isArray(pt?.flags) && pt.flags.length) pushRec(`${pfx}Flag`, `pt_flag_${idx}`, pt.flags.join(", "));
+          if (pt?.utf8) pushRec(`${pfx}${zh ? "恢复明文 (UTF-8)" : "Plaintext (UTF-8)"}`, `pt_utf8_${idx}`, pt.utf8);
+          else if (pt?.ascii) pushRec(`${pfx}${zh ? "恢复明文 (ASCII)" : "Plaintext (ASCII)"}`, `pt_ascii_${idx}`, pt.ascii);
+          if (pt?.mHex) pushRec(`${pfx}m (Hex)`, `pt_hex_${idx}`, pt.mHex);
           if (pt?.mBigInt != null) pushRec(`${pfx}m`, `pt_int_${idx}`, pt.mBigInt);
-          if (Array.isArray(pt?.flags) && pt.flags.length) pushRec(`${pfx}flag`, `pt_flag_${idx}`, pt.flags.join(", "));
         });
+      } else if (k === "plaintextUtf8") {
+        pushRec(zh ? "恢复明文 (UTF-8)" : "Plaintext (UTF-8)", "plaintextUtf8", v);
+      } else if (k === "plaintextHex") {
+        pushRec(zh ? "恢复明文 (Hex)" : "Plaintext (Hex)", "plaintextHex", v);
+      } else if (k === "keystreamHex") {
+        pushRec(zh ? "恢复密钥流 (Hex)" : "Keystream (Hex)", "keystreamHex", v, "keystreamReuse");
       } else {
         pushRec(k, k, v);
       }
     }
   }
-  for (const fieldKey of ["plaintext", "plaintextUtf8", "m", "d", "p", "q", "k", "keystream", "inferredMode"]) {
-    if (raw[fieldKey] != null && !recList.some((x) => x.key === fieldKey)) {
-      pushRec(fieldKey, fieldKey, raw[fieldKey]);
+  if (Array.isArray(raw.extraRecovered)) {
+    for (const item of raw.extraRecovered) {
+      pushRec(item.label, item.key, item.value, item.preferredOp || null);
     }
   }
-  if (Array.isArray(raw.inferredModes) && raw.inferredModes.length && !recList.some((x) => x.key === "inferredModes")) {
+  for (const fieldKey of ["plaintext", "plaintextUtf8", "m", "d", "p", "q", "k", "keystream", "inferredMode"]) {
+    if (raw[fieldKey] != null) pushRec(fieldKey, fieldKey, raw[fieldKey]);
+  }
+  if (Array.isArray(raw.hitModes) && raw.hitModes.length) {
+    pushRec(zh ? "正命中分组模式" : "Matched Block Modes", "hitModes", raw.hitModes.join(" / "), DEFAULT_OP_MAP[raw.hitModes[0]] || "blockModeAudit");
+  }
+  if (Array.isArray(raw.inferredModes) && raw.inferredModes.length) {
     pushRec(tr("colConclusion"), "inferredModes", raw.inferredModes.join(" / "));
   }
+  const riskOpIds = Array.isArray(raw.riskConditions)
+    ? raw.riskConditions.flatMap((rc) => Array.isArray(rc?.recommendedOpIds) ? rc.recommendedOpIds : [])
+    : [];
+  const hitOpIds = findings
+    .filter((f) => /recovered|hit|warn/i.test(f.status) && f.opId)
+    .map((f) => f.opId);
+  const allOpIds = findings.map((f) => f.opId).filter(Boolean);
+  const tabDefaultOps = tab === "rsa"
+    ? ["rsaCtfWorkbench", "rsaWeaknessAudit"]
+    : tab === "ecc"
+      ? ["eccWeaknessAudit", "sm2NonceRecover", "sm2Cipher"]
+      : ["blockModeAudit", "keystreamReuse"];
   const recommendedOps = [...new Set([
     ...(Array.isArray(raw.recommendedOps) ? raw.recommendedOps : []),
-    ...findings.map((f) => f.opId).filter(Boolean),
-  ])];
+    ...hitOpIds,
+    ...riskOpIds,
+    ...tabDefaultOps,
+    ...allOpIds,
+  ])].filter((id) => !!getOp(id));
   return {
     findings,
     recovered: recList,
@@ -1194,16 +1335,42 @@ function ensureStyles() {
 }
 .audit-run-bar {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3, 12px);
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 2px 0;
 }
 .audit-run-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 8px;
+  width: 100%;
+}
+.audit-run-status {
+  text-align: center;
+}
+.audit-run-status[hidden] {
+  display: none !important;
+}
+.audit-rchip-action {
+  margin-inline-start: 5px;
+  padding-inline-start: 7px;
+  border-inline-start: 1px solid currentColor;
+  opacity: .84;
+  font-weight: 600;
+}
+.audit-row-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.audit-row-actions .audit-chip-btn {
+  min-height: 26px;
+  padding: 0 9px;
 }
 .audit-run-btn {
   min-height: 40px;
@@ -1591,7 +1758,13 @@ export function renderCryptoAuditView(host, options = {}) {
   );
 
   const runBtn = el("button", { type: "button", class: "audit-run-btn", onclick: () => onRunOrCancel() });
-  const runStatus = el("span", { class: "audit-mini-label", role: "status", "aria-live": "polite" });
+  const runStatus = el("span", { class: "audit-mini-label audit-run-status", role: "status", "aria-live": "polite", hidden: true });
+  const setRunStatus = (msg) => {
+    const s = String(msg || "").trim();
+    runStatus.textContent = s;
+    runStatus.hidden = !s;
+    if (s) animateFeedback(runStatus);
+  };
   const resultHost = el("div", { class: "audit-card", "aria-live": "polite" });
 
   const updateRunBtn = () => {
@@ -1626,8 +1799,7 @@ export function renderCryptoAuditView(host, options = {}) {
     state.rawText = content;
     updatePasteMetrics();
     await applySmartParse();
-    runStatus.textContent = tr("dropDone", file.name);
-    animateFeedback(runStatus);
+    setRunStatus(tr("dropDone", file.name));
   }
 
   pasteArea.addEventListener("dragover", (e) => { e.preventDefault(); pasteArea.classList.add("dragover"); });
@@ -1682,19 +1854,34 @@ export function renderCryptoAuditView(host, options = {}) {
         const groups = Array.isArray(ext?.rsaGroups) && ext.rsaGroups.length ? ext.rsaGroups : parsed.rsaGroups;
         if (groups.length) state.rsa.groups = groups.map((g) => ({ n: "", e: "", c: "", p: "", q: "", d: "", dp: "", dq: "", phi: "", hint: "", ...g }));
       } else if (state.tab === "ecc") {
-        if (vars.curve) state.ecc.curve = vars.curve;
-        if (vars.pubkey || vars.pub || vars.pem) state.ecc.pubkey = vars.pubkey || vars.pub || vars.pem;
-        if (vars.d || vars.privkey || vars.priv) state.ecc.privkey = vars.d || vars.privkey || vars.priv;
-        if (vars.a) state.ecc.a = vars.a;
-        if (vars.b) state.ecc.b = vars.b;
-        if (vars.ct || vars.ciphertext) state.ecc.ct = vars.ct || vars.ciphertext;
-        if (vars.startK) state.ecc.startK = vars.startK;
-        if (vars.endK) state.ecc.endK = vars.endK;
+        // Prefer exact hex/PEM strings from fallback & rawVars so leading 04/02/03 bytes are never mangled to decimal BigInt
+        const eccVars = { ...(ext?.rawVars || {}), ...(parsed.vars || {}) };
+        if (eccVars.curve) state.ecc.curve = String(eccVars.curve);
+        if (eccVars.pubkey || eccVars.pub || eccVars.pem) state.ecc.pubkey = String(eccVars.pubkey || eccVars.pub || eccVars.pem);
+        if (eccVars.d || eccVars.privkey || eccVars.priv) state.ecc.privkey = String(eccVars.d || eccVars.privkey || eccVars.priv);
+        if (eccVars.a) state.ecc.a = String(eccVars.a);
+        if (eccVars.b) state.ecc.b = String(eccVars.b);
+        if (eccVars.ct || eccVars.ciphertext) state.ecc.ct = String(eccVars.ct || eccVars.ciphertext);
+        if (eccVars.startK) state.ecc.startK = String(eccVars.startK);
+        if (eccVars.endK) state.ecc.endK = String(eccVars.endK);
         const pairs = Array.isArray(ext?.eccPairs) && ext.eccPairs.length ? ext.eccPairs : parsed.eccPairs;
         if (pairs.length) state.ecc.pairs = pairs.map((p) => ({ r: "", s: "", z: "", k: "", ...p }));
       } else {
         const samples = Array.isArray(ext?.blockSamples) && ext.blockSamples.length ? ext.blockSamples : parsed.blockSamples;
-        if (samples.length) state.block.samples = samples.map((s) => ({ ct: "", pt: "", ...s }));
+        if (samples.length) {
+          state.block.samples = samples.map((s) => ({ ct: "", pt: "", ...s }));
+          const withCt = state.block.samples.filter((s) => cleanSingleParamValue(s.ct));
+          if (withCt.length >= 2 && state.block.relationMode === "single") {
+            const ptCount = withCt.filter((s) => String(s.pt || "").trim().length > 0).length;
+            state.block.relationMode = ptCount === withCt.length
+              ? "perturbation_experiment"
+              : ptCount > 0
+                ? "one_to_one_pairing"
+                : "multi_same_mode";
+          } else if (withCt.length <= 1 && state.block.relationMode !== "single") {
+            state.block.relationMode = "single";
+          }
+        }
       }
       renderStructuredFields();
       refreshReadiness();
@@ -1734,6 +1921,8 @@ export function renderCryptoAuditView(host, options = {}) {
     } finally {
       syncingFromText = false;
     }
+    // Selecting a built-in example runs diagnostics immediately so actionable results appear right away.
+    executeAudit();
   }
 
   function renderPresets() {
@@ -1934,24 +2123,10 @@ export function renderCryptoAuditView(host, options = {}) {
     const mods = state.coreStatus;
     try {
       if (state.tab === "rsa" && mods?.rsa?.recommendRsaAttacks) {
-        items = normalizeReadinessList(mods.rsa.recommendRsaAttacks({ text: state.rawText, groups: state.rsa.groups, ...(state.rsa.groups[0] || {}) }));
+        const rsaPayload = buildRsaPayload();
+        items = normalizeReadinessList(mods.rsa.recommendRsaAttacks(rsaPayload));
       } else if (state.tab === "ecc" && mods?.ecc?.recommendEccAttacks) {
-        const p0 = state.ecc.pairs[0] || {};
-        const p1 = state.ecc.pairs[1] || {};
-        items = normalizeReadinessList(mods.ecc.recommendEccAttacks({
-          text: state.rawText,
-          curve: state.ecc.curve,
-          pubkey: state.ecc.pubkey,
-          privkey: state.ecc.privkey,
-          a: state.ecc.a,
-          b: state.ecc.b,
-          ct: state.ecc.ct,
-          startK: state.ecc.startK,
-          endK: state.ecc.endK,
-          pairs: state.ecc.pairs,
-          r1: p0.r, s1: p0.s, z1: p0.z, e1: p0.z, k1: p0.k,
-          r2: p1.r, s2: p1.s, z2: p1.z, e2: p1.z, k2: p1.k,
-        }));
+        items = normalizeReadinessList(mods.ecc.recommendEccAttacks(buildEccPayload()));
       }
     } catch { items = null; }
 
@@ -1971,14 +2146,110 @@ export function renderCryptoAuditView(host, options = {}) {
         class: "audit-rchip",
         role: "listitem",
         "data-state": item.state,
+        "data-attack-id": item.id,
         title: item.reason ? `${stateName} · ${item.reason}` : stateName,
         onclick: () => {
-          readinessDetail.textContent = `${item.label} (${stateName}): ${item.reason || "-"}`;
+          if (item.state !== "missing_param") {
+            executeAudit({ selectedAttack: item });
+            return;
+          }
+          readinessDetail.replaceChildren(
+            el("span", {}, `${item.label} (${stateName}): ${item.reason || "-"}`),
+            item.opId && getOp(item.opId)
+              ? el("button", {
+                  type: "button",
+                  class: "audit-chip-btn",
+                  style: "margin-inline-start:8px;min-height:24px;padding:0 8px;",
+                  onclick: (ev) => dispatchSendToOp(state.rawText || serializeAuditStateToPaste(state), item.opId, ev.currentTarget),
+                }, msym("chevron_right"), el("span", {}, tr("openOpDirect")))
+              : null,
+          );
           setDisclosure(readinessDetail, true);
         },
       }, msym(glyph), el("span", {}, `${item.label} · ${stateName}`));
+      if (item.state !== "missing_param") {
+        chip.append(el("span", { class: "audit-rchip-action" }, tr("runAttackBtn")));
+      }
       readinessChips.append(chip);
     }
+  }
+
+  function buildRsaPayload() {
+    const raw = String(state.rawText || "").trim();
+    const hasStructured = state.rsa.groups.some((g) => Object.values(g).some((v) => String(v || "").trim()));
+    if (raw && (!hasStructured || /-----BEGIN |[\{\[]/.test(raw))) return raw;
+    return { text: raw, groups: state.rsa.groups, ...(state.rsa.groups[0] || {}) };
+  }
+
+  function buildEccPayload() {
+    const p0 = state.ecc.pairs[0] || {};
+    const p1 = state.ecc.pairs[1] || {};
+    return {
+      text: state.rawText,
+      curve: state.ecc.curve,
+      pubkey: state.ecc.pubkey,
+      privkey: state.ecc.privkey,
+      a: state.ecc.a,
+      b: state.ecc.b,
+      ct: state.ecc.ct,
+      ciphertext: state.ecc.ct,
+      startK: state.ecc.startK,
+      endK: state.ecc.endK,
+      pairs: state.ecc.pairs,
+      r1: p0.r, s1: p0.s, z1: p0.z, e1: p0.z, k1: p0.k,
+      r2: p1.r, s2: p1.s, z2: p1.z, e2: p1.z, k2: p1.k,
+    };
+  }
+
+  function runBlockKeystreamSupplement(mods) {
+    const recoverFn = mods?.cbcMac?.keystreamRecoverDecrypt;
+    if (typeof recoverFn !== "function") return null;
+    const valid = state.block.samples.filter((s) => cleanSingleParamValue(s?.ct));
+    if (valid.length < 2) return null;
+    const known = valid.find((s) => String(s.pt || "").trim().length > 0);
+    if (!known) return null;
+    const targets = valid.filter((s) => s !== known);
+    const zh = isZhLocale();
+    const extraRecovered = [];
+    const recoveredNotes = [];
+    for (let i = 0; i < targets.length; i++) {
+      try {
+        const res = recoverFn({
+          ct1: known.ct,
+          pt1: known.pt,
+          ct2: targets[i].ct,
+          ctEnc: "auto",
+          ptEnc: "utf8",
+        });
+        if (!res) continue;
+        const idxLabel = targets.length > 1 ? `[#${i + 1}] ` : "";
+        if (res.pt2Utf8 != null && res.pt2Utf8.length) {
+          extraRecovered.push({ label: `${idxLabel}${zh ? "密钥流复用恢复明文 (UTF-8)" : "Keystream Reuse Plaintext (UTF-8)"}`, key: `ks_pt_utf8_${i}`, value: res.pt2Utf8, preferredOp: "keystreamReuse" });
+          recoveredNotes.push(`${idxLabel}${res.pt2Utf8}`);
+        }
+        if (res.pt2Hex) {
+          extraRecovered.push({ label: `${idxLabel}${zh ? "恢复明文 (Hex)" : "Recovered Plaintext (Hex)"}`, key: `ks_pt_hex_${i}`, value: res.pt2Hex, preferredOp: "keystreamReuse" });
+        }
+        if (res.keystreamHex && i === 0) {
+          extraRecovered.push({ label: zh ? "共享密钥流 (Hex)" : "Recovered Keystream (Hex)", key: "ks_stream_hex", value: res.keystreamHex, preferredOp: "keystreamReuse" });
+        }
+      } catch { /* ignore incompatible encoding pair */ }
+    }
+    if (!extraRecovered.length) return null;
+    return {
+      extraRecovered,
+      finding: {
+        attackId: "keystream_reuse",
+        nameZh: "CTR / OFB 密钥流复用直接解密 (ct1 ⊕ pt1 ⊕ ct2)",
+        nameEn: "CTR / OFB Keystream Reuse Direct Decrypt (ct1 ⊕ pt1 ⊕ ct2)",
+        status: "verified_recovered",
+        conclusion: tr("statusRecovered"),
+        basis: recoveredNotes.length
+          ? `${zh ? "已异或还原目标明文" : "XOR-recovered target plaintext"}: ${recoveredNotes.join(" | ")}`
+          : (zh ? "已还原目标明文字节与共享密钥流" : "Recovered target plaintext bytes and shared keystream"),
+        opId: "keystreamReuse",
+      },
+    };
   }
 
   function renderCopyButton(value, label) {
@@ -2095,7 +2366,7 @@ export function renderCryptoAuditView(host, options = {}) {
             renderCopyButton(item.value, tr("copyBtn")),
             el("button", { type: "button", class: "audit-chip-btn", onclick: () => dispatchSendToHome(item.value) },
               msym("bolt"), el("span", {}, tr("sendMagic"))),
-            el("button", { type: "button", class: "audit-chip-btn", onclick: (e) => dispatchSendToOp(item.value, outcome.recommendedOps[0] || "", e.currentTarget) },
+            el("button", { type: "button", class: "audit-chip-btn", onclick: (e) => dispatchSendToOp(item.value, item.preferredOp || outcome.recommendedOps[0] || "", e.currentTarget) },
               msym("swap_horiz"), el("span", {}, tr("sendOp"))),
           ),
         ));
@@ -2114,7 +2385,7 @@ export function renderCryptoAuditView(host, options = {}) {
             if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return;
             if (typeof options.onSendToOp === "function") {
               e.preventDefault();
-              dispatchSendToOp(outcome.recovered[0]?.value || state.rawText, id, e.currentTarget);
+              dispatchSendToOp(state.rawText || outcome.recovered[0]?.value || "", id, e.currentTarget);
             }
           },
         }, msym("chevron_right"), el("span", {}, opObj ? opObj.name : id)));
@@ -2126,13 +2397,29 @@ export function renderCryptoAuditView(host, options = {}) {
       const tbody = el("tbody");
       for (const row of outcome.findings) {
         const kind = /recovered|hit/i.test(row.status) ? "recovered"
-          : /warn|heuristic/i.test(row.status) ? "warn"
+          : /warn|heuristic|surviving/i.test(row.status) ? "warn"
             : "neutral";
+        const rowActs = el("div", { class: "audit-row-actions" });
+        if (row.runnableId) {
+          rowActs.append(el("button", {
+            type: "button",
+            class: "audit-chip-btn",
+            onclick: () => executeAudit({ selectedAttack: { id: row.runnableId, label: row.attack, opId: row.opId } }),
+          }, msym("bolt"), el("span", {}, tr("runSingleBtn"))));
+        }
+        if (row.opId && getOp(row.opId)) {
+          rowActs.append(el("button", {
+            type: "button",
+            class: "audit-chip-btn",
+            onclick: (e) => dispatchSendToOp(outcome.recovered[0]?.value || state.rawText || serializeAuditStateToPaste(state), row.opId, e.currentTarget),
+          }, msym("chevron_right"), el("span", {}, tr("openOpDirect"))));
+        }
         tbody.append(el("tr", {},
           el("td", { "data-col": tr("colAttack") }, row.attack),
           el("td", { "data-col": tr("colGroup") }, String(row.group ?? "-")),
           el("td", { "data-col": tr("colConclusion") }, el("span", { class: "audit-status-pill", "data-kind": kind }, row.conclusion)),
           el("td", { "data-col": tr("colBasis") }, row.basis),
+          el("td", { "data-col": tr("colAction") }, rowActs.childElementCount ? rowActs : "-"),
         ));
       }
       const table = el("table", { class: "audit-table" },
@@ -2142,6 +2429,7 @@ export function renderCryptoAuditView(host, options = {}) {
             el("th", { scope: "col" }, tr("colGroup")),
             el("th", { scope: "col" }, tr("colConclusion")),
             el("th", { scope: "col" }, tr("colBasis")),
+            el("th", { scope: "col" }, tr("colAction")),
           ),
         ),
         tbody,
@@ -2151,13 +2439,12 @@ export function renderCryptoAuditView(host, options = {}) {
     enterSurface(resultHost, 4);
   }
 
-  async function onRunOrCancel() {
-    if (state.running) {
-      disposeCryptoAuditView();
-      state.running = false;
-      updateRunBtn();
-      runStatus.textContent = tr("cancelledStatus");
-      animateFeedback(runStatus);
+  async function executeAudit({ selectedAttack = null } = {}) {
+    if (state.running) return;
+    const rawCheck = String(state.rawText || "").trim() || serializeAuditStateToPaste(state).trim();
+    if (!rawCheck) {
+      readinessDetail.textContent = tr("evidenceEmpty");
+      setDisclosure(readinessDetail, true);
       return;
     }
     const ctrl = new AbortController();
@@ -2165,67 +2452,126 @@ export function renderCryptoAuditView(host, options = {}) {
     state.running = true;
     updateRunBtn();
     const startMs = Date.now();
-    runStatus.textContent = tr("runningStatus", 0);
+    setRunStatus(tr("runningStatus", 0));
     activeTimer = setInterval(() => {
-      if (state.running) runStatus.textContent = tr("runningStatus", Date.now() - startMs);
+      if (state.running) setRunStatus(tr("runningStatus", Date.now() - startMs));
     }, 80);
 
     try {
       const mods = state.coreStatus || await corePromise;
       if (ctrl.signal.aborted) return;
       let rawOutcome = null;
+      const singleId = selectedAttack?.id && !["param_advisory", "modeDeduct", "unaligned", "ecbDup", "perturb", "rsaMissing", "eccMissing", "blkMissing", "needMore"].includes(selectedAttack.id)
+        ? selectedAttack.id
+        : null;
+
       if (state.tab === "rsa" && mods?.rsa?.analyzeRsaWeaknesses) {
-        rawOutcome = await mods.rsa.analyzeRsaWeaknesses({ text: state.rawText, groups: state.rsa.groups, ...(state.rsa.groups[0] || {}) }, { signal: ctrl.signal });
+        rawOutcome = await mods.rsa.analyzeRsaWeaknesses(buildRsaPayload(), {
+          maxMs: 5000,
+          signal: ctrl.signal,
+          ...(singleId ? { selectedAttacks: [singleId] } : {}),
+        });
       } else if (state.tab === "ecc" && mods?.ecc?.analyzeEccWeaknesses) {
-        const p0 = state.ecc.pairs[0] || {};
-        const p1 = state.ecc.pairs[1] || {};
-        rawOutcome = await mods.ecc.analyzeEccWeaknesses({
-          text: state.rawText,
-          curve: state.ecc.curve,
-          pubkey: state.ecc.pubkey,
-          privkey: state.ecc.privkey,
-          a: state.ecc.a,
-          b: state.ecc.b,
-          ct: state.ecc.ct,
-          startK: state.ecc.startK,
-          endK: state.ecc.endK,
-          pairs: state.ecc.pairs,
-          r1: p0.r, s1: p0.s, z1: p0.z, e1: p0.z, k1: p0.k,
-          r2: p1.r, s2: p1.s, z2: p1.z, e2: p1.z, k2: p1.k,
-        }, { signal: ctrl.signal });
+        rawOutcome = await mods.ecc.analyzeEccWeaknesses(buildEccPayload(), {
+          signal: ctrl.signal,
+          ...(singleId ? { selectedAttacks: [singleId] } : {}),
+        });
       } else if (state.tab === "block" && mods?.block?.analyzeBlockCiphertext) {
-        rawOutcome = await mods.block.analyzeBlockCiphertext({
-          text: state.rawText,
-          relationMode: state.block.relationMode,
-          relation: state.block.relationMode,
-          blockSize: state.block.blockSize,
-          samples: state.block.samples.map((s) => ({
-            ciphertext: s.ct,
-            plaintext: s.pt,
-            ct: s.ct,
-            pt: s.pt,
-          })),
-        }, { signal: ctrl.signal });
+        const ks = runBlockKeystreamSupplement(mods);
+        const validBlk = state.block.samples.filter((s) => cleanSingleParamValue(s?.ct));
+        const ptCount = validBlk.filter((s) => String(s.pt || "").trim().length > 0).length;
+        let effectiveRel = state.block.relationMode;
+        if (validBlk.length <= 1) effectiveRel = "single";
+        else if (effectiveRel === "single") {
+          effectiveRel = ptCount === validBlk.length
+            ? "perturbation_experiment"
+            : ptCount > 0
+              ? "one_to_one_pairing"
+              : "multi_same_mode";
+        } else if (effectiveRel === "perturbation_experiment" && ptCount < validBlk.length) {
+          effectiveRel = ptCount > 0 ? "one_to_one_pairing" : "multi_same_mode";
+        }
+        const blkSamplesPayload = validBlk.map((s) => ({ ciphertext: s.ct, plaintext: s.pt, ct: s.ct, pt: s.pt }));
+        if (selectedAttack?.id === "keystream" || selectedAttack?.id === "keystream_reuse") {
+          rawOutcome = ks
+            ? {
+                diagnostics: [ks.finding],
+                extraRecovered: ks.extraRecovered,
+                recommendedOps: ["keystreamReuse", "sm4CtrReuse", "zucNonceReuse", "blockModeAudit"],
+                summary: ks.finding.basis,
+              }
+            : await mods.block.analyzeBlockCiphertext({
+                text: state.rawText,
+                relationMode: effectiveRel,
+                relation: effectiveRel,
+                blockSize: state.block.blockSize,
+                samples: blkSamplesPayload,
+              }, { signal: ctrl.signal });
+        } else {
+          rawOutcome = await mods.block.analyzeBlockCiphertext({
+            text: state.rawText,
+            relationMode: effectiveRel,
+            relation: effectiveRel,
+            blockSize: state.block.blockSize,
+            samples: blkSamplesPayload,
+          }, { signal: ctrl.signal });
+          if (ks && rawOutcome && typeof rawOutcome === "object") {
+            rawOutcome = {
+              ...rawOutcome,
+              table: [ks.finding, ...(Array.isArray(rawOutcome.table) ? rawOutcome.table : [])],
+              extraRecovered: ks.extraRecovered,
+              recommendedOps: ["keystreamReuse", "sm4CtrReuse", "zucNonceReuse"],
+            };
+          }
+        }
       }
 
       if (ctrl.signal.aborted) return;
       state.outcome = rawOutcome ? normalizeAuditOutcome(rawOutcome, state.tab) : buildFallbackDiagnostics();
       renderResults(state.outcome);
-      runStatus.textContent = `${Date.now() - startMs} ms`;
-      animateFeedback(runStatus);
+      const tag = selectedAttack?.label ? ` · ${selectedAttack.label}` : "";
+      setRunStatus(`${Date.now() - startMs} ms${tag}`);
     } catch (err) {
       if (ctrl.signal.aborted || err?.name === "AbortError") {
-        runStatus.textContent = tr("cancelledStatus");
+        setRunStatus(tr("cancelledStatus"));
       } else {
-        runStatus.textContent = String(err?.message || err);
+        setRunStatus(String(err?.message || err));
       }
-      animateFeedback(runStatus);
     } finally {
       if (activeController === ctrl) activeController = null;
       clearInterval(activeTimer);
       activeTimer = 0;
       state.running = false;
       updateRunBtn();
+    }
+  }
+
+  async function onRunOrCancel() {
+    if (state.running) {
+      disposeCryptoAuditView();
+      state.running = false;
+      updateRunBtn();
+      setRunStatus(tr("cancelledStatus"));
+      return;
+    }
+    await executeAudit();
+  }
+
+  let rsaUnifiedHandle = null;
+  const rsaUnifiedHost = el("div", { class: "audit-rsa-unified-host" });
+  const eccBlockShell = el("div", { class: "audit-nonrsa-shell", style: "display:flex;flex-direction:column;gap:14px;" });
+
+  function syncTabShell() {
+    const isRsa = state.tab === "rsa";
+    rsaUnifiedHost.hidden = !isRsa;
+    eccBlockShell.hidden = isRsa;
+    if (isRsa && !rsaUnifiedHandle) {
+      rsaUnifiedHandle = mountUnifiedRsaWorkbench(rsaUnifiedHost, {
+        embedded: true,
+        initialInput: state.rawText || "",
+        onSendToHome: options.onSendToHome,
+        onSendToOp: options.onSendToOp,
+      });
     }
   }
 
@@ -2239,7 +2585,12 @@ export function renderCryptoAuditView(host, options = {}) {
       btn.classList.toggle("on", on);
       btn.setAttribute("aria-selected", String(on));
     }
-    structuredTitleEl.textContent = tr(nextTab === "rsa" ? "tabRsa" : nextTab === "ecc" ? "tabEcc" : "tabBlock");
+    syncTabShell();
+    if (nextTab === "rsa") {
+      enterSurface(rsaUnifiedHost, 6, { duration: 165 });
+      return;
+    }
+    structuredTitleEl.textContent = tr(nextTab === "ecc" ? "tabEcc" : "tabBlock");
     state.activePresetId = "";
     state.outcome = null;
     renderPresets();
@@ -2301,28 +2652,37 @@ export function renderCryptoAuditView(host, options = {}) {
   );
 
   const runBar = el("div", { class: "audit-run-bar" },
-    el("div", { class: "audit-run-actions" }, runBtn, runStatus),
+    el("div", { class: "audit-run-actions" }, runBtn),
+    runStatus,
   );
 
-  if (header) root.append(header);
-  root.append(
-    tabsEl,
+  eccBlockShell.append(
     el("div", { class: "audit-grid" }, pasteCard, structuredCard),
     readinessBox,
     runBar,
     resultHost,
   );
 
+  if (header) root.append(header);
+  root.append(tabsEl, rsaUnifiedHost, eccBlockShell);
+
   host.replaceChildren(root);
-  renderPresets();
-  renderStructuredFields();
-  if (state.rawText) applySmartParse();
-  else refreshReadiness();
-  renderResults(null);
+  syncTabShell();
+  if (state.tab !== "rsa") {
+    renderPresets();
+    renderStructuredFields();
+    if (state.rawText) applySmartParse();
+    else refreshReadiness();
+    renderResults(null);
+  }
 
   return {
     root,
-    dispose: disposeCryptoAuditView,
+    dispose: () => {
+      try { rsaUnifiedHandle?.dispose?.(); } catch { /* ignore */ }
+      rsaUnifiedHandle = null;
+      disposeCryptoAuditView();
+    },
     setTab: switchTab,
     getState: () => state,
   };

@@ -37,6 +37,7 @@ import {
 } from "../lib/ctx.js";
 import { renderEduCard } from "../components/eduCard.js";
 import { renderLovelyPngWorkbench } from "../components/lovelyPngWorkbench.js";
+import { renderRsaCtfWorkbench } from "../components/rsaCtfWorkbench.js";
 import {
   renderParamForm,
   mountMinimalSymbolKeyboard,
@@ -78,6 +79,11 @@ export async function renderOpView(host, rawOpId, query) {
   if (canonical === "lovelyPng") {
     try { await engine.ensureOp("lovelyPng"); } catch { /* render workbench even if metadata fails */ }
     return renderLovelyPngWorkbench(host);
+  }
+  // Special interactive RSA CTF attack workbench op: rsaCtfWorkbench
+  if (canonical === "rsaCtfWorkbench") {
+    try { await engine.ensureOp("rsaCtfWorkbench"); } catch { /* render workbench even if metadata fails */ }
+    return renderRsaCtfWorkbench(host);
   }
 
   try {

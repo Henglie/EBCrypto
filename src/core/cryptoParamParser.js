@@ -74,13 +74,47 @@ function parseIntegerLiteralToken(tok) {
   return null;
 }
 
+function safeGcd(a, b) {
+  let x = a < 0n ? -a : a;
+  let y = b < 0n ? -b : b;
+  while (y !== 0n) { const t = x % y; x = y; y = t; }
+  return x;
+}
+
+function safeModInv(a, m) {
+  if (m <= 1n) throw new Error("Modulus for modular inverse must be > 1");
+  let oldR = ((a % m) + m) % m, r = m;
+  let oldS = 1n, s = 0n;
+  while (r !== 0n) {
+    const q = oldR / r;
+    [oldR, r] = [r, oldR - q * r];
+    [oldS, s] = [s, oldS - q * s];
+  }
+  if (oldR !== 1n) throw new Error("Modular inverse does not exist (gcd != 1)");
+  return ((oldS % m) + m) % m;
+}
+
+function safeIsqrt(n) {
+  if (n < 0n) throw new Error("isqrt() of negative integer is undefined");
+  if (n < 2n) return n;
+  let x = 1n << BigInt((n.toString(2).length + 1) >> 1);
+  while (true) {
+    const y = (x + n / x) >> 1n;
+    if (y >= x) return x;
+    x = y;
+  }
+}
+
 function safeModPow(base, exp, mod) {
   if (mod < 1n) throw new Error("Modulus in pow(a, b, m) must be >= 1");
-  if (exp < 0n) throw new Error("Negative exponent in pow(a, b, m) is unsupported");
   if (mod === 1n) return 0n;
   let b = ((base % mod) + mod) % mod;
-  let r = 1n;
   let e = exp;
+  if (e < 0n) {
+    b = safeModInv(b, mod);
+    e = -e;
+  }
+  let r = 1n;
   while (e > 0n) {
     if (e & 1n) r = (r * b) % mod;
     e >>= 1n;
@@ -146,9 +180,19 @@ function tokenizeExpr(expr) {
       i = j;
       continue;
     }
-    if (expr.slice(i, i + 3).toLowerCase() === "pow" && expr[i + 3] === "(") {
-      tokens.push({ t: "fn", v: "pow" });
-      i += 3;
+    if (/[A-Za-z_]/.test(ch)) {
+      let j = i + 1;
+      while (j < expr.length && /[A-Za-z0-9_]/.test(expr[j])) j++;
+      const ident = expr.slice(i, j);
+      let k = j;
+      while (k < expr.length && /\s/.test(expr[k])) k++;
+      const lower = ident.toLowerCase();
+      if (expr[k] === "(" && ["pow", "inverse", "invert", "inv", "modinv", "gcd", "lcm", "abs", "isqrt"].includes(lower)) {
+        tokens.push({ t: "fn", v: lower });
+      } else {
+        tokens.push({ t: "id", v: ident });
+      }
+      i = j;
       continue;
     }
     throw new Error(`Unexpected token near "${expr.slice(i, i + 16)}"`);
@@ -157,7 +201,7 @@ function tokenizeExpr(expr) {
   return tokens;
 }
 
-function evalSafeExpr(expr) {
+function evalSafeExpr(expr, env = null) {
   const tokens = tokenizeExpr(expr);
   if (!tokens.length) throw new Error("Empty expression");
   let pos = 0;
@@ -263,6 +307,11 @@ function evalSafeExpr(expr) {
     const tok = next();
     if (!tok) throw new Error("Unexpected end of expression");
     if (tok.t === "num") { leave(); return tok.v; }
+    if (tok.t === "id") {
+      const val = env && (typeof env[tok.v] === "bigint" ? env[tok.v] : (typeof env[tok.v.toLowerCase()] === "bigint" ? env[tok.v.toLowerCase()] : undefined));
+      if (val !== undefined) { leave(); return val; }
+      throw new Error(`Undefined variable "${tok.v}"`);
+    }
     if (tok.t === "(") {
       const val = parseAddSub();
       const close = next();
@@ -270,23 +319,42 @@ function evalSafeExpr(expr) {
       leave();
       return val;
     }
-    if (tok.t === "fn" && tok.v === "pow") {
+    if (tok.t === "fn") {
+      const fn = tok.v;
       const open = next();
-      if (!open || open.t !== "(") throw new Error("Expected '(' after pow");
-      const a = parseAddSub();
-      if (!peek() || peek().t !== ",") throw new Error("pow() requires at least 2 arguments");
-      next();
-      const b = parseAddSub();
-      let res;
-      if (peek() && peek().t === ",") {
+      if (!open || open.t !== "(") throw new Error(`Expected '(' after ${fn}`);
+      const args = [parseAddSub()];
+      while (peek() && peek().t === ",") {
         next();
-        const m = parseAddSub();
-        res = safeModPow(a, b, m);
-      } else {
-        res = safePow(a, b);
+        args.push(parseAddSub());
+        if (args.length > 4) throw new Error(`Too many arguments to ${fn}()`);
       }
       const close = next();
-      if (!close || close.t !== ")") throw new Error("Unclosed pow(...) call");
+      if (!close || close.t !== ")") throw new Error(`Unclosed ${fn}(...) call`);
+      let res;
+      if (fn === "pow") {
+        if (args.length === 2) res = safePow(args[0], args[1]);
+        else if (args.length === 3) res = safeModPow(args[0], args[1], args[2]);
+        else throw new Error("pow() requires 2 or 3 arguments");
+      } else if (fn === "inverse" || fn === "invert" || fn === "inv" || fn === "modinv") {
+        if (args.length !== 2) throw new Error(`${fn}() requires 2 arguments`);
+        res = safeModInv(args[0], args[1]);
+      } else if (fn === "gcd") {
+        if (args.length !== 2) throw new Error("gcd() requires 2 arguments");
+        res = safeGcd(args[0], args[1]);
+      } else if (fn === "lcm") {
+        if (args.length !== 2) throw new Error("lcm() requires 2 arguments");
+        const g = safeGcd(args[0], args[1]);
+        res = g === 0n ? 0n : (args[0] < 0n ? -args[0] : args[0]) / g * (args[1] < 0n ? -args[1] : args[1]);
+      } else if (fn === "abs") {
+        if (args.length !== 1) throw new Error("abs() requires 1 argument");
+        res = args[0] < 0n ? -args[0] : args[0];
+      } else if (fn === "isqrt") {
+        if (args.length !== 1) throw new Error("isqrt() requires 1 argument");
+        res = safeIsqrt(args[0]);
+      } else {
+        throw new Error(`Unsupported function "${fn}"`);
+      }
       leave();
       return res;
     }
@@ -302,7 +370,7 @@ function evalSafeExpr(expr) {
  * Flexibly parse a BigInt from decimal, 0x hex, bare hex with [a-fA-F],
  * Base64, trailing L, commas/underscores/whitespace, or safe power expressions.
  */
-export function parseFlexibleBigInt(raw, hintFormat = "auto") {
+export function parseFlexibleBigInt(raw, hintFormat = "auto", env = null) {
   if (typeof raw === "bigint") return bigIntMeta(raw, "bigint");
   if (typeof raw === "number") {
     if (!Number.isSafeInteger(raw)) {
@@ -325,6 +393,45 @@ export function parseFlexibleBigInt(raw, hintFormat = "auto") {
   if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
     s = s.slice(1, -1).trim();
     if (!s) return failBigInt("Quoted input is empty", "Provide a non-empty integer representation.");
+  }
+
+  // Handle common Python CTF scalar wrappers: int("...", base), bytes.fromhex("..."), bytes_to_long(b"..."), int.from_bytes(...)
+  const pyIntMatch = /^int\(\s*(['"])([^'"]+)\1\s*(?:,\s*(0|2|8|10|16)\s*)?\)$/i.exec(s);
+  if (pyIntMatch) {
+    const body = pyIntMatch[2].trim().replace(/[\s_]/g, "");
+    const base = pyIntMatch[3] ? Number(pyIntMatch[3]) : 10;
+    if (base === 16) return parseFlexibleBigInt(body, "hex", env);
+    if (base === 2) return parseFlexibleBigInt(body, "bin", env);
+    if (base === 8) return parseFlexibleBigInt(body, "oct", env);
+    if (base === 10) return parseFlexibleBigInt(body, "dec", env);
+    return parseFlexibleBigInt(body, "auto", env);
+  }
+  const pyFromHexMatch = /^(?:bytes|bytearray)\.fromhex\(\s*(['"])([^'"]+)\1\s*\)$/i.exec(s);
+  if (pyFromHexMatch) {
+    return parseFlexibleBigInt(pyFromHexMatch[2], "hex", env);
+  }
+  const pyBtlNestedHex = /^(?:bytes_to_long|int\.from_bytes)\(\s*(?:bytes|bytearray)\.fromhex\(\s*(['"])([^'"]+)\1\s*\)(?:\s*,\s*(['"])(big|little)\3)?\s*\)$/i.exec(s);
+  if (pyBtlNestedHex) {
+    const cleanHex = pyBtlNestedHex[2].replace(/\s+/g, "");
+    if (cleanHex && cleanHex.length % 2 === 0 && /^[0-9a-fA-F]+$/.test(cleanHex)) {
+      const u8 = hexToBytes(cleanHex);
+      if (pyBtlNestedHex[4]?.toLowerCase() === "little") u8.reverse();
+      return bigIntMeta(bytesToBigIntBE(u8), "hex");
+    }
+  }
+  const pyBtlNestedB64 = /^(?:bytes_to_long|int\.from_bytes)\(\s*(?:base64\.)?b64decode\(\s*b?(['"])([^'"]+)\1\s*\)(?:\s*,\s*(['"])(big|little)\3)?\s*\)$/i.exec(s);
+  if (pyBtlNestedB64) {
+    try {
+      const u8 = b64ToBytes(pyBtlNestedB64[2].replace(/\s+/g, ""));
+      if (pyBtlNestedB64[4]?.toLowerCase() === "little") u8.reverse();
+      if (u8.length > 0) return bigIntMeta(bytesToBigIntBE(u8), "base64");
+    } catch { /* fall through */ }
+  }
+  const pyBtlMatch = /^(?:bytes_to_long|int\.from_bytes)\(\s*b(['"])([\s\S]*)\1(?:\s*,\s*(['"])(big|little)\3)?\s*\)$/i.exec(s);
+  if (pyBtlMatch) {
+    const u8 = unescapeBytesLiteral(pyBtlMatch[2]);
+    if (pyBtlMatch[4]?.toLowerCase() === "little") u8.reverse();
+    return bigIntMeta(bytesToBigIntBE(u8), "bytes");
   }
 
   if (fmt === "hex") {
@@ -388,13 +495,18 @@ export function parseFlexibleBigInt(raw, hintFormat = "auto") {
 
   if (fmt === "expr") {
     try {
-      return bigIntMeta(evalSafeExpr(s), "expr");
+      return bigIntMeta(evalSafeExpr(s, env), "expr");
     } catch (e) {
-      return failBigInt(`Invalid integer expression: ${e.message}`, "Supported operators: +, -, *, //, %, **, ^, <<, >>, pow().");
+      return failBigInt(`Invalid integer expression: ${e.message}`, "Supported operators: +, -, *, //, %, **, ^, <<, >>, pow(), inverse(), gcd(), lcm().");
     }
   }
 
   // ---- Auto-detection ----
+  // 0. Exact variable reference when an expression environment is provided
+  if (env && /^[A-Za-z_][A-Za-z0-9_]*$/.test(s)) {
+    const refVal = typeof env[s] === "bigint" ? env[s] : (typeof env[s.toLowerCase()] === "bigint" ? env[s.toLowerCase()] : undefined);
+    if (refVal !== undefined) return bigIntMeta(refVal, "expr");
+  }
   // 1. Explicit prefixed single integer: 0x / 0b / 0o (allowing separators + trailing L)
   const strippedSep = s.replace(/[\s_,:]/g, "");
   const prefMatch = /^([+-]?)(0[xXbBoO])([0-9a-fA-F]+)([Ll]?)$/.exec(strippedSep);
@@ -436,13 +548,18 @@ export function parseFlexibleBigInt(raw, hintFormat = "auto") {
     }
   }
 
-  // 5. Safe power / arithmetic expression (e.g. 2**1024, 2^512 + 1, (1 << 512) + 0x10001)
-  if (/[+*^/%()]|<<|>>|\bpow\(/i.test(s) && !/^[A-Za-z0-9+/_-]+={0,2}$/.test(s)) {
+  // 5. Safe power / arithmetic / symbolic expression (e.g. p*q, (p-1)*(q-1), pow(e,-1,phi), 2**1024 + 1)
+  if (/[+*^/%()]|<<|>>|\b(?:pow|inverse|invert|inv|modinv|gcd|lcm|abs|isqrt)\(/i.test(s) && !/^[A-Za-z0-9+/_-]+={0,2}$/.test(s)) {
     try {
-      return bigIntMeta(evalSafeExpr(s), "expr");
+      return bigIntMeta(evalSafeExpr(s, env), "expr");
     } catch (e) {
-      return failBigInt(`Expression evaluation failed: ${e.message}`, "Check parentheses, integer literals, and safe bit bounds.");
+      return failBigInt(`Expression evaluation failed: ${e.message}`, "Check parentheses, variable names, integer literals, and safe bit bounds.");
     }
+  }
+  if (env && /\s*[-+*/%^]\s*/.test(s)) {
+    try {
+      return bigIntMeta(evalSafeExpr(s, env), "expr");
+    } catch { /* fallthrough */ }
   }
 
   // 6. Base64 big-endian integer (strict heuristic so arbitrary English words are rejected)
@@ -626,6 +743,11 @@ const CANONICAL_ALIAS = {
   q: "q", prime2: "q",
   r: "r",
   d: "d", priv: "d", privateexponent: "d", private_exponent: "d",
+  dlow: "dLow", d_low: "dLow", dlsb: "dLow", d_lsb: "dLow",
+  dhigh: "dHigh", d_high: "dHigh", dmsb: "dHigh", d_msb: "dHigh",
+  knownbits: "knownBits", known_bits: "knownBits",
+  s_fault: "sFault", sfault: "sFault", sig_fault: "sFault", s_bad: "sFault", fault_sig: "sFault",
+  s_valid: "sValid", svalid: "sValid", sig_valid: "sValid", s_ok: "sValid", sig_ok: "sValid", s_good: "sValid",
   phi: "phi", phin: "phi", phi_n: "phi", totient: "phi",
   dp: "dp", dmp1: "dp",
   dq: "dq", dmq1: "dq",
@@ -1019,18 +1141,27 @@ function tryParseRawDerOrJwk(trimmed, warnings) {
   return { handled: false, pemKeys };
 }
 
+export function preprocessMultilineAssignText(text) {
+  return splitTopStatements(text).join("\n");
+}
+
 function splitTopStatements(text) {
-  const statements = [];
+  // Strip markdown triple-backtick code fences (e.g. ```python / ```) and backslash line continuations
+  const cleaned = String(text || "")
+    .replace(/^\s*```[^\r\n]*$/gm, "")
+    .replace(/\\\r?\n/g, " ");
+
+  const rawStatements = [];
   let cur = "";
   let quote = null;
   let triple = false;
   let depth = 0;
 
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
+  for (let i = 0; i < cleaned.length; i++) {
+    const ch = cleaned[i];
     if (quote) {
       if (triple) {
-        if (text.slice(i, i + 3) === quote.repeat(3)) {
+        if (cleaned.slice(i, i + 3) === quote.repeat(3)) {
           cur += quote.repeat(3);
           i += 2;
           quote = null;
@@ -1041,11 +1172,11 @@ function splitTopStatements(text) {
         continue;
       }
       cur += ch;
-      if (ch === "\\" && i + 1 < text.length) { cur += text[++i]; continue; }
+      if (ch === "\\" && i + 1 < cleaned.length) { cur += cleaned[++i]; continue; }
       if (ch === quote) quote = null;
       continue;
     }
-    if ((ch === '"' || ch === "'") && text.slice(i, i + 3) === ch.repeat(3)) {
+    if ((ch === '"' || ch === "'") && cleaned.slice(i, i + 3) === ch.repeat(3)) {
       quote = ch;
       triple = true;
       cur += ch.repeat(3);
@@ -1053,32 +1184,67 @@ function splitTopStatements(text) {
       continue;
     }
     if (ch === '"' || ch === "'") { quote = ch; cur += ch; continue; }
-    if (ch === "#" || (ch === "/" && text[i + 1] === "/")) {
-      while (i < text.length && text[i] !== "\n") i++;
-      if (depth === 0 && cur.trim()) { statements.push(cur.trim()); cur = ""; }
+    if (ch === "#" || (ch === "/" && cleaned[i + 1] === "/")) {
+      while (i < cleaned.length && cleaned[i] !== "\n") i++;
+      if (depth === 0 && cur.trim()) { rawStatements.push(cur.trim()); cur = ""; }
       continue;
     }
     if ("([{".includes(ch)) depth++;
     else if (")]}".includes(ch)) depth = Math.max(0, depth - 1);
 
     if (depth === 0 && (ch === "\n" || ch === ";")) {
-      if (cur.trim()) statements.push(cur.trim());
+      if (cur.trim()) rawStatements.push(cur.trim());
       cur = "";
       continue;
     }
     cur += ch;
   }
-  if (cur.trim()) statements.push(cur.trim());
-  return statements;
+  if (cur.trim()) rawStatements.push(cur.trim());
+
+  // Join multi-line value continuations:
+  //   1. Previous line ends with '=', ':', or an arithmetic operator (e.g. "c =\n4842...")
+  //   2. Previous line is a key=val assignment and next line is a wrapped numeric/hex chunk
+  const merged = [];
+  for (const st of rawStatements) {
+    if (!merged.length) { merged.push(st); continue; }
+    const prev = merged[merged.length - 1];
+    const isNewAssign = /^[A-Za-z_][A-Za-z0-9_[\]]*\s*(?:=(?!=)|:)/.test(st);
+    if (!isNewAssign && /(?:[=:,+\-*/%]|<<|>>)\s*$/.test(prev)) {
+      merged[merged.length - 1] = `${prev} ${st}`;
+      continue;
+    }
+    const prevAssign = /^([A-Za-z_][A-Za-z0-9_[\]]*)\s*(?:=|:(?!=))\s*([\s\S]*)$/.exec(prev);
+    if (prevAssign && !isNewAssign) {
+      const rhs = prevAssign[2].trim();
+      if (/^[0-9_]+$/.test(st) && /^[+-]?[0-9_]+$/.test(rhs)) {
+        merged[merged.length - 1] = `${prev}${st}`;
+        continue;
+      }
+      if (/^[0-9a-fA-F_]+$/.test(st) && /^(?:0[xX])?[0-9a-fA-F_]+$/.test(rhs) && (rhs.startsWith("0x") || rhs.startsWith("0X") || rhs.length >= 16)) {
+        merged[merged.length - 1] = `${prev}${st}`;
+        continue;
+      }
+    }
+    merged.push(st);
+  }
+  return merged;
 }
 
 function splitInlineAssignments(stmt) {
-  // Split "p=61, q=53, e=17" while preserving "n = 1,234,567" and tuple "r1, s1, z1 = 1, 2, 3"
+  // Split "p=61, q=53, e=17" or "n=55 e=3 c=8" while preserving "n = 1,234,567" and tuple "r1, s1, z1 = 1, 2, 3"
   const eqIdx = stmt.indexOf("=");
   if (eqIdx < 0) return [stmt];
   const lhs = stmt.slice(0, eqIdx).trim();
   // Tuple assignment on LHS (contains comma) -> keep single statement
   if (lhs.includes(",") || lhs.startsWith("(")) return [stmt];
+
+  // Space-separated inline key=literal pairs without parens/quotes: "n=55 e=3 c=8"
+  if (!/[()"'[\]{},]/.test(stmt)) {
+    const inlineMatches = stmt.match(/(?:^|\s)[A-Za-z_][A-Za-z0-9_]*\s*=(?!=)\s*(?:0[xXbBoO][0-9a-fA-F_]+|[+-]?\d[0-9_]*)/g);
+    if (inlineMatches && inlineMatches.length >= 2) {
+      return stmt.split(/\s+(?=[A-Za-z_][A-Za-z0-9_]*\s*=(?!=)\s*(?:0[xXbBoO][0-9a-fA-F_]+|[+-]?\d[0-9_]*))/).map((x) => x.trim()).filter(Boolean);
+    }
+  }
 
   const pieces = [];
   let start = 0;
@@ -1146,11 +1312,26 @@ export function parseCryptoParams(rawText) {
 
   const vars = {};
   const rawVars = {};
+  const symEnv = {};
+  const deferredAssignments = [];
   const numberedGroups = new Map();
   const subCipherGroups = new Map();
   const blockGroups = [];
   let currentBlock = {};
   const listFields = {};
+
+  function recordSymEnv(rawName, canonical, index, val) {
+    if (typeof val !== "bigint") return;
+    if (rawName) {
+      symEnv[rawName] = val;
+      symEnv[rawName.toLowerCase()] = val;
+    }
+    if (index !== null && index !== undefined) {
+      symEnv[`${canonical}${index}`] = val;
+    } else {
+      symEnv[canonical] = val;
+    }
+  }
 
   function getNumberedGroup(idx) {
     const key = String(idx);
@@ -1167,7 +1348,7 @@ export function parseCryptoParams(rawText) {
     }
   }
 
-  function assignParsedField(rawName, rawValue) {
+  function assignParsedField(rawName, rawValue, allowDefer = true) {
     const norm = normalizeVarName(rawName);
     const { canonical, index, subIndex, isList } = norm;
     const rawStr = typeof rawValue === "string" ? rawValue : JSON.stringify(rawValue);
@@ -1222,20 +1403,29 @@ export function parseCryptoParams(rawText) {
         valToStore = bi.ok ? bi.value : String(unquoted.value);
       }
     } else {
-      // Numeric/BigInt cryptographic parameter
-      const bi = parseFlexibleBigInt(unquoted.value);
+      // Numeric/BigInt cryptographic parameter (supports symbolic expressions like p*q, (p-1)*(q-1), pow(e,-1,phi))
+      const bi = parseFlexibleBigInt(unquoted.value, "auto", symEnv);
       if (bi.ok) {
         valToStore = bi.value;
       } else if (canonical === "hint") {
         // Hint may be textual description
         valToStore = String(unquoted.value);
+      } else if (allowDefer && typeof unquoted.value === "string" && /[A-Za-z_]/.test(unquoted.value)) {
+        deferredAssignments.push({ rawName, rawValue });
+        return false;
       } else {
         warnings.push(`Could not parse ${rawName} as BigInt: ${bi.message}`);
         return false;
       }
     }
 
-    rawVars[rawName] = rawStr;
+    const isSymbolicOrCall = typeof rawValue === "string"
+      && !/^(?:0[xXbBoO])?[0-9a-fA-F_:\s]{2,}$/.test(rawValue.trim())
+      && /[A-Za-z_*+\-/()<>%]/.test(rawValue);
+    rawVars[rawName] = typeof valToStore === "bigint" && isSymbolicOrCall
+      ? valToStore.toString()
+      : rawStr;
+    recordSymEnv(rawName, canonical, index, valToStore);
 
     if (subIndex !== undefined && index !== null && index !== undefined) {
       const key = String(index);
@@ -1373,6 +1563,33 @@ export function parseCryptoParams(rawText) {
             }
           }
         }
+      }
+    }
+  }
+
+  // Multi-pass resolution for symbolic assignments defined before their dependencies (e.g. "n = p*q" before "p = ...")
+  let pending = deferredAssignments;
+  for (let pass = 0; pass < 6 && pending.length > 0; pass++) {
+    const nextPending = [];
+    let progressed = false;
+    for (const item of pending) {
+      if (assignParsedField(item.rawName, item.rawValue, false)) {
+        parsedAnything = true;
+        progressed = true;
+      } else {
+        nextPending.push(item);
+      }
+    }
+    pending = nextPending;
+    if (!progressed) break;
+  }
+  // If any remained unresolved across passes, keep warning from final pass only (strip duplicates from earlier passes).
+  if (pending.length) {
+    for (const item of pending) {
+      const bi = parseFlexibleBigInt(typeof item.rawValue === "string" ? unquoteScalar(item.rawValue).value : item.rawValue, "auto", symEnv);
+      if (!bi.ok) {
+        const msg = `Could not parse ${item.rawName} as BigInt: ${bi.message}`;
+        if (!warnings.includes(msg)) warnings.push(msg);
       }
     }
   }
@@ -1585,6 +1802,21 @@ export function parseCryptoParams(rawText) {
     groups.push({ index: 0, source: "global", ...vars });
   }
 
+  // Auto-derive missing n = p * q (or product of factors) when prime factors are known
+  for (const g of groups) {
+    if (g.n === undefined && typeof g.p === "bigint" && typeof g.q === "bigint" && g.p > 1n && g.q > 1n) {
+      let prod = g.p * g.q;
+      if (typeof g.r === "bigint" && g.r > 1n) prod *= g.r;
+      g.n = prod;
+      g.derivedN = true;
+      if (vars.n === undefined) vars.n = prod;
+    } else if (g.n === undefined && Array.isArray(g.factors) && g.factors.length >= 2 && g.factors.every((f) => typeof f === "bigint" && f > 1n)) {
+      g.n = g.factors.reduce((a, b) => a * b, 1n);
+      g.derivedN = true;
+      if (vars.n === undefined) vars.n = g.n;
+    }
+  }
+
   if (!parsedAnything && pemKeys.length === 0 && groups.length === 0) {
     errors.push("No recognizable RSA/EC/CTF parameters, JSON, or PEM/DER certificates were found in the input.");
   }
@@ -1604,5 +1836,6 @@ export default {
   parseFlexibleBigInt,
   parseFlexibleBytes,
   formatBytesBitsMeta,
+  preprocessMultilineAssignText,
   parseCryptoParams,
 };

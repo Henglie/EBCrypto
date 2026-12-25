@@ -90,6 +90,7 @@
 | Simple Icons 工具品牌图标 | 7 个 SVG | CC0-1.0；商标权仍归各权利人 | `public/icons/tools/`（含来源说明） | https://github.com/simple-icons/simple-icons （许可：https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md） |
 | LovelyPNG（算法与工作台设计参考） | 参考上游 MIT 源码（纯 JS 重写） | MIT © 2026 Tokeii0 | `src/core/lovelyPng/`、`src/core/lovelyPngOp.js`、`src/ui/lovelyPngPage.js`、`src/ui-minimal/components/lovelyPngWorkbench.js` | https://github.com/Tokeii0/LovelyPNG |
 | LovelyPic 马赛克字形匹配 | v0.0.9 / `046c16fd46c29ca241965c6855faf7c27eae54ad`，参考 `solver.rs` 与 `glyph.rs` 改写 | MIT © 2026 Tokeii0 | `src/core/lovelyPng/mosaic.js`、`src/ui-minimal/components/mosaicPanel.js` | https://github.com/Tokeii0/LovelyPic |
+| RsaCtfTool（攻击目录与工作台参考） | 当前仓库主线 | MIT © RsaCtfTool contributors | 仅作 RSA CTF 攻击目录与独立工作台功能参考；本项目洁净室纯 JS 离线实现位于 `src/core/rsaCtfWorkbench.js`、`src/ui/rsaCtfPage.js`、`src/ui-minimal/components/rsaCtfWorkbench.js`，不包含上游源码且不联网 | https://github.com/RsaCtfTool/RsaCtfTool |
 
 > **LovelyPNG（MIT License，Copyright (c) 2026 Tokeii0）**：本项目 `lovelyPng` 工作台与 PNG/APNG 取证修复引擎参考上游开源项目 LovelyPNG（https://github.com/Tokeii0/LovelyPNG ，MIT License）的算法设计与交互功能规范，采用纯 ES Module JavaScript 从零重新实现，零外部运行时依赖；发行包不包含上游原始 Rust/GPUI 编译二进制或自动联网更新检查组件，全部解析、修复、隐写搜索与无损优化均在本地离线执行。
 

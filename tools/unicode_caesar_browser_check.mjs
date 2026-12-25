@@ -30,6 +30,14 @@ try {
       checks.push({ shell, locale, input: text, output: expected });
     }
     await page.locator(prefix + 'mode').selectOption('unicode');
+    const scriptOpts = await page.locator(prefix + 'script option').evaluateAll(nodes => nodes.map(n => ({ value: n.value, text: n.textContent || '' })));
+    assert.equal(scriptOpts.length, 172);
+    assert.equal(scriptOpts[0].value, 'all');
+    assert.equal(scriptOpts[1].value, 'Han');
+    for (const opt of scriptOpts) {
+      if (locale === 'zh') assert(/[\u4e00-\u9fff]/.test(opt.text), `Missing Chinese script label: ${opt.value} -> ${opt.text}`);
+      else assert(!opt.text.includes('_'), `Raw underscore script code in en: ${opt.value} -> ${opt.text}`);
+    }
     await page.locator(prefix + 'shift').fill('3');
     await result('XYZ xyz', 'ABC abc');
     await page.locator(prefix + 'mode').selectOption('language');
@@ -52,7 +60,7 @@ try {
     await result('甲α', '丙γ');
     // Each documented example must override the previous custom mode and direction.
     const examples = page.locator(shell === 'index.html' ? '.edu-ex-try' : '.min-edu-card button').filter({ hasText: /填入并试跑|Fill & Run/ });
-    for (const [index, expected] of ['ABC abc', 'いあイア', 'ЁЖА'].entries()) {
+    for (const [index, expected] of ['ABC abc', '丁一𠀀', 'いあイア', 'ЁЖА'].entries()) {
       await examples.nth(index).click();
       await page.waitForFunction(expected => document.getElementById('ioOut')?.value === expected, expected);
     }

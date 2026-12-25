@@ -1,4 +1,4 @@
-// BUILD-STAMP: ca91dd655a65bea6
+// BUILD-STAMP: 6591b404a51d92d5
 importScripts("./sw-assets.js", "./sw-packs.js");
 
 // The asset generator synchronizes BUILD-STAMP with the resource revision.
