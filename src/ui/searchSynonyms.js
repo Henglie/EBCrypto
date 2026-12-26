@@ -1,2 +1,2 @@
-export { synonymsOf, expandAliases, SYNONYM_GROUPS } from "../core/searchSynonyms.js";
-export { default } from "../core/searchSynonyms.js";
+export { synonymsOf, expandAliases, SYNONYM_GROUPS } from "../engine/domains/search.js";
+export { default } from "../engine/domains/search.js";

@@ -1,12 +1,13 @@
+import { uiServices } from "../engine/uiServices.js";
 import { attachEditorToolbar } from './editorToolbar.js';
 import { openExpandModal } from './expandableInput.js';
 import { icon } from './icons.js';
-import { bytesToHex, b64ToBytes } from '../core/bytesIo.js';
-import { parseProductDataUrl } from '../core/productResult.js';
-import { checkLimit, isLimitError } from '../core/limitGuard.js';
+import { bytesToHex, b64ToBytes } from '../engine/domains/io.js';
+import { parseProductDataUrl } from '../engine/domains/io.js';
+import { checkLimit, isLimitError } from '../engine/domains/io.js';
 
 export function attachFieldTools(area, label, { getEpoch = () => 0, acceptsBytes = false, getFileImport = () => acceptsBytes ? 'legacy' : 'text' } = {}) {
-  const t = key => window.__ebctfT?.(key) || key;
+  const t = key => uiServices.t?.(key) || key;
   const changed = () => area.dispatchEvent(new Event('input', { bubbles: true }));
   // 手动编辑后框内文本才是事实，载入文件留下的真字节随即作废。
   area.addEventListener('input', () => { area._loadSeq = (area._loadSeq || 0) + 1; if (!area._settingBytes) { delete area._rawBytes; delete area._rawFileName; delete area._rawFileMime; } });
@@ -25,7 +26,7 @@ export function attachFieldTools(area, label, { getEpoch = () => 0, acceptsBytes
       const text = await navigator.clipboard.readText();
       if (epoch !== getEpoch() || seq !== area._loadSeq || !area.isConnected) return;
       area.value = text; changed();
-    } catch { if (epoch === getEpoch() && seq === area._loadSeq && area.isConnected) window.__ebctfToast?.(t('ui.toast.clipFail')); }
+    } catch { if (epoch === getEpoch() && seq === area._loadSeq && area.isConnected) uiServices.toast?.(t('ui.toast.clipFail')); }
   });
   async function read(fileValue) {
     if (!fileValue) return;
@@ -67,7 +68,7 @@ export function attachFieldTools(area, label, { getEpoch = () => 0, acceptsBytes
       area._settingBytes = true;
       try { area.value = text !== null ? text : bytesToHex(raw); area._rawBytes = raw; area._rawFileName = fileValue.name; area._rawFileMime = fileValue.type || 'application/octet-stream'; changed(); }
       finally { area._settingBytes = false; }
-    } catch (error) { if (epoch === getEpoch() && seq === area._loadSeq && area.isConnected) window.__ebctfToast?.(error.message); }
+    } catch (error) { if (epoch === getEpoch() && seq === area._loadSeq && area.isConnected) uiServices.toast?.(error.message); }
     finally { file.value = ''; }
   }
   file.addEventListener('change', () => read(file.files?.[0]));

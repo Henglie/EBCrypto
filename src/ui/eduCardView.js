@@ -1,6 +1,5 @@
-import { eduContentReady, getEduSync, eduAliasesSync } from "../core/eduContent.defer.js";
-import EDU_IMAGES from "../core/edu/eduImages.js";
-import EDU_IMAGES_EN from "../core/edu-en/eduImages.en.js";
+import { eduContentReady, getEduSync, eduAliasesSync } from "../engine/domains/edu.js";
+import { EDU_IMAGES, EDU_IMAGES_EN } from "../engine/domains/eduImages.js";
 import { renderMathIn, loadKatex } from "./katexLoader.js";
 import { icon as iconSvg } from "./icons.js";
 
@@ -635,7 +634,7 @@ export function createEduCardController(deps) {
     );
   }
 
-  function buildEduCardElement(opId, edu) {
+  function buildEduCardElement(opId, edu, { hideHead = false } = {}) {
     const ops = getOps();
     const index = getAlgoLinkIndex({ getLocale, ops, opName });
     const linkOpts = { linkAlgos: true, selfId: opId, index, getOp, opName };
@@ -643,10 +642,12 @@ export function createEduCardController(deps) {
     const paras = (text) => renderMarkdownBlocks(text, parse, linkOpts);
 
     const card = el("div", { class: "edu-card", "data-edu-op": opId });
-    card.append(el("div", { class: "edu-card-head" },
-      msym("menu_book", "edu-glyph"),
-      el("span", { class: "edu-card-title" }, t("ui.edu.title")),
-    ));
+    if (!hideHead) {
+      card.append(el("div", { class: "edu-card-head" },
+        msym("menu_book", "edu-glyph"),
+        el("span", { class: "edu-card-title" }, t("ui.edu.title")),
+      ));
+    }
 
     const section = (labelKey, node) => {
       card.append(el("div", { class: "edu-sec" },
@@ -771,9 +772,9 @@ export function createEduCardController(deps) {
     return card;
   }
 
-  function mountBuiltCard(host, opId, edu, guard, deferMath = false) {
+  function mountBuiltCard(host, opId, edu, guard, deferMath = false, { hideHead = false } = {}) {
     if (!guard()) return;
-    const card = buildEduCardElement(opId, edu);
+    const card = buildEduCardElement(opId, edu, { hideHead });
     if (!guard()) return;
     const slot = host.querySelector(":scope > .edu-slot");
     const previous = host.querySelector(":scope > .edu-card");
@@ -829,7 +830,7 @@ export function createEduCardController(deps) {
     }
   }
 
-  function mountEduCardDeferred(host, opId, { isCurrent, immediate = false } = {}) {
+  function mountEduCardDeferred(host, opId, { isCurrent, immediate = false, hideHead = false } = {}) {
     cancel();
     const myToken = renderToken;
     const guard = () => myToken === renderToken && host.isConnected && (!isCurrent || isCurrent());
@@ -856,14 +857,14 @@ export function createEduCardController(deps) {
         }
         pendingRaf = requestAnimationFrame(() => {
           pendingRaf = 0;
-          scheduleAfterSpring(() => mountBuiltCard(host, opId, resolved, guard, true), guard);
+          scheduleAfterSpring(() => mountBuiltCard(host, opId, resolved, guard, true, { hideHead }), guard);
         });
       });
       return;
     }
 
     if (immediate) {
-      mountBuiltCard(host, opId, edu, guard);
+      mountBuiltCard(host, opId, edu, guard, false, { hideHead });
       return;
     }
 
@@ -879,7 +880,7 @@ export function createEduCardController(deps) {
       if (!guard()) return;
       pendingTimer = setTimeout(() => {
         pendingTimer = 0;
-        scheduleAfterSpring(() => mountBuiltCard(host, opId, edu, guard, true), guard);
+        scheduleAfterSpring(() => mountBuiltCard(host, opId, edu, guard, true, { hideHead }), guard);
       }, 0);
     });
   }

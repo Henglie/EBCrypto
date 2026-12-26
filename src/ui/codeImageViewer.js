@@ -1,14 +1,16 @@
+import { uiServices } from "../engine/uiServices.js";
+import { loadCodeImageRecognize } from "../engine/domains/loaders.js";
 // codeImageViewer.js — 图形编码对照表查询器（外星文字/游戏文字/古文字/符号/旗语/条码等）
 // 左侧分类树 + 名称/别名搜索 + 右侧大图 + 自动识图（字形与整图对照）。
 // 图片走本地 public/codeimages/，IntersectionObserver 懒加载，点击看大图。
-// 自持 el/msym（icon 注水），tt/window.__ebctfT 兜底 i18n（不进主表）。零外发。
+// 自持 el/msym（icon 注水），tt/uiServices.t 兜底 i18n（不进主表）。零外发。
 import { icon as iconSvg } from "./icons.js";
 import { attachModalLifecycle, closeModalSurface } from "./modalLifecycle.js";
 import { enterSurface, setDisclosure, animateFeedback } from "./expressiveMotion.js";
 import { connectSpecialDraft, newDraftIdentity } from "./workspaceDrafts.js";
 // A0 槽位布局 sidecar：仅在打开本页时按需 fetch（public/data/codeimage/codeImageLayout.bin），
 // 不参与分类；加载失败静默回退，不影响识图。
-import { layoutSlotFor, loadCodeImageLayout } from "../core/codeImageLayout.js";
+import { layoutSlotFor, loadCodeImageLayout } from "../engine/domains/image.js";
 
 function el(tag, attrs = {}, ...children) {
   const n = document.createElement(tag);
@@ -30,13 +32,13 @@ function msym(name, cls = "") {
   return s;
 }
 function tt(key, ...args) {
-  try { if (typeof window !== "undefined" && window.__ebctfT) { const s = window.__ebctfT(key, ...args); if (s && s !== key) return s; } } catch { /* 回退 */ }
+  try { if (typeof window !== "undefined" && uiServices.t) { const s = uiServices.t(key, ...args); if (s && s !== key) return s; } } catch { /* 回退 */ }
   let s = CI_FALLBACK[key] || key;
   for (let i = 0; i < args.length; i++) s = s.replace("{" + i + "}", String(args[i]));
   return s;
 }
 function toast(msg) {
-  try { if (typeof window !== "undefined" && window.__ebctfToast) { window.__ebctfToast(msg); return; } } catch { /* 回退 */ }
+  try { if (typeof window !== "undefined" && uiServices.toast) { uiServices.toast(msg); return; } } catch { /* 回退 */ }
 }
 
 // i18n 未接线时的中文兜底
@@ -162,8 +164,8 @@ function matches(img, q) {
   return hay.includes(q.toLowerCase());
 }
 function cnName(img) {
-  const cn = typeof window !== "undefined" && typeof window.__ebctfIsCnBase === "function"
-    ? window.__ebctfIsCnBase()
+  const cn = typeof window !== "undefined" && typeof uiServices.isCnBase === "function"
+    ? uiServices.isCnBase()
     : String(document.documentElement?.getAttribute("lang") || "zh").toLowerCase().startsWith("zh");
   if (cn) return img.cn || img.en;
   if (img.en) return img.en;
@@ -423,7 +425,7 @@ function buildRecognizePanel(onSelect) {
     resetBtn.hidden = false;
     try {
       const fp = await loadFingerprints();
-      const { recognizeCodeImage } = await import("../core/codeImageRecognize.js");
+      const { recognizeCodeImage } = await loadCodeImageRecognize();
       const r = await recognizeCodeImage(bytes.slice(), {
         manifest,
         fingerprints: fp && fp.images,

@@ -51,6 +51,7 @@
       "behavior": "Semantic states, shared reversible disclosure and local feedback; bounded narrow page entry and keyed list reflow; direct manipulation stays 1:1",
       "modules": [
         "allOpsView",
+        "disclosure",
         "batchPanel",
         "batchCsvSection",
         "customCodeInput",

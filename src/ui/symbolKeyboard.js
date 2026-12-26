@@ -4,7 +4,7 @@ import {
   spaceButtonLabel,
   serializeSymbolSequence,
   serializeEncodeSequence,
-} from '../core/symbolInputAdapter.js';
+} from '../engine/domains/symbolAdapter.js';
 
 export function createSymbolPicture(symbol, assetBase = document.baseURI) {
   if (!symbol) {

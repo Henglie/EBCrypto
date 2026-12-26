@@ -1,5 +1,5 @@
-import { operationMetadata, operationVerbLabelKey } from '../core/operationMetadata.js';
-import { CATEGORIES, FAMILY_NAMES } from '../core/registry.js';
+import { operationMetadata, operationVerbLabelKey } from '../engine/domains/registry.js';
+import { CATEGORIES, FAMILY_NAMES } from '../engine/domains/registry.js';
 import { t } from '../i18n/index.js';
 
 const NON_ASCII_RE = /[^\x00-\x7f]/;

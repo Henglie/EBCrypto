@@ -1,3 +1,4 @@
+import { uiServices } from "../engine/uiServices.js";
 /*
  * inputEnhance.js — MT4 输入/输出框显示增强（独立可复用组件）。
  *
@@ -11,7 +12,7 @@
  * 组件范式（仿 envPanel.js / expandableInput.js，低耦合零反向依赖）：
  * - 独立文件，样式由本文件 JS 注入 <style>（幂等），不碰 app.css / theme.css / index.html。
  * - 复用 theme.css 令牌（--surface-* / --primary / --r-* / --sp-* / --error / --success 等）。
- * - i18n 走 window.__ebctfT，自带中文回退字典 _ZH；提示走 window.__ebctfToast（可选）。
+ * - i18n 走 uiServices.t，自带中文回退字典 _ZH；提示走 uiServices.toast（可选）。
  * - 图标复用 icons.js（visibility_off / warning / check_circle / tag）。
  * - 绝不 import main.js。
  *
@@ -29,12 +30,12 @@
  * （Unicode 名称）+ 虚线框，可被读屏 / 悬浮识别。占位符走 CSS ::before，不污染复制文本。
  */
 
-import { findFlags } from "../core/flagpatterns.js";
-import { INVISIBLES, TYPE_LABEL, countByType } from "../core/invisibles.js";
+import { findFlags } from "../engine/domains/io.js";
+import { INVISIBLES, TYPE_LABEL, countByType } from "../engine/domains/io.js";
 import { icon as iconSvg } from "./icons.js";
 
 // ============================================================
-// i18n：优先 window.__ebctfT，回退内置中文字典
+// i18n：优先 uiServices.t，回退内置中文字典
 // ============================================================
 const _ZH = {
   "ui.enh.flagHighlight": "flag 高亮",
@@ -50,8 +51,8 @@ const _ZH = {
 };
 function t(key, ...a) {
   try {
-    if (typeof window !== "undefined" && window.__ebctfT) {
-      const v = window.__ebctfT(key, ...a);
+    if (typeof window !== "undefined" && uiServices.t) {
+      const v = uiServices.t(key, ...a);
       if (v && v !== key) return v;
     }
   } catch { /* 回退 */ }
@@ -61,7 +62,7 @@ function t(key, ...a) {
 }
 function toast(msg) {
   try {
-    if (typeof window !== "undefined" && window.__ebctfToast) window.__ebctfToast(msg);
+    if (typeof window !== "undefined" && uiServices.toast) uiServices.toast(msg);
   } catch { /* 静默 */ }
 }
 

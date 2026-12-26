@@ -1,3 +1,4 @@
+import { uiServices } from "../engine/uiServices.js";
 /*
  * rsaCtfPage.js — Unified Interactive RSA CTF & Smart Audit Workbench UI (Normal M3/Telegram shell).
  *
@@ -21,7 +22,7 @@ import { enterSurface, animateFeedback } from "./expressiveMotion.js";
 import { attachTextContextMenu } from "./textContextMenu.js";
 import { writeClipboardText } from "./clipboard.js";
 import { downloadBytes, fmtByteSize } from "./download.js";
-import { getOp } from "../core/registry.js";
+import { getOp } from "../engine/domains/registry.js";
 import { special as specialBridge } from "../engine/views.js";
 import {
   RSA_CTF_ATTACK_CATALOG,
@@ -30,7 +31,7 @@ import {
   recommendWorkbenchAttacks,
   runRsaCtfWorkbench,
   formatRsaCtfReport,
-} from "../core/rsaCtfWorkbench.js";
+} from "../engine/domains/gm.js";
 
 const STYLE_ID = "rsactf-page-styles";
 const TE = new TextEncoder();
@@ -48,8 +49,8 @@ function ensureStyles() {
 
 function isZhLocale() {
   try {
-    if (typeof window !== "undefined" && typeof window.__ebctfIsCnBase === "function") {
-      return !!window.__ebctfIsCnBase();
+    if (typeof window !== "undefined" && typeof uiServices.isCnBase === "function") {
+      return !!uiServices.isCnBase();
     }
     const lang = typeof document !== "undefined" ? (document.documentElement.getAttribute("lang") || "") : "";
     if (lang) return /^(zh|bo|ug|za|mn)/i.test(lang);
@@ -392,7 +393,7 @@ export function mountUnifiedRsaWorkbench(host, options = {}) {
       if (groupsHost.lastElementChild) enterSurface(groupsHost.lastElementChild, 6, { duration: 150 });
       syncFormToPaste();
     },
-  }, msym("add"), el("span", {}, L("+ 添加 RSA 参数组", "+ Add RSA Group")));
+  }, msym("add"), el("span", {}, L("添加 RSA 参数组", "Add RSA Group")));
 
   const rightCard = el("section", { class: "rsactf-card" },
     el("div", { class: "rsactf-head" },

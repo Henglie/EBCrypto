@@ -120,14 +120,36 @@ try {
   assert.equal(await base.decode('SGVsbG8=', defaultParams(base)), 'Hello');
   const coreModules = loaded.size;
 
-  // 2. Headless engine facade
+  // 2. Headless engine facade + executable UI adapter contract & platform adapters
   layer = 'engine';
   loaded.clear();
-  const { createToolboxEngine } = await import('../src/engine/index.js');
+  const engineMod = await import('../src/engine/index.js');
+  const { createToolboxEngine } = engineMod;
+  for (const sym of [
+    'CONTRACT_VERSION',
+    'UI_ERROR_CODES',
+    'TIER_A_ROLES',
+    'TIER_B_ROLES',
+    'TIER_C_ROLES',
+    'DESIGN_TOKEN_ROLES',
+    'validateExtensionKey',
+    'sanitizeExtensions',
+    'validatePlatformAdapter',
+    'validateUiRendererAdapter',
+    'validateBootAppearance',
+    'renderUnifiedBootSkeleton',
+    'createBootMetrics',
+    'createMemoryPlatformAdapter',
+    'createBrowserPlatformAdapter',
+  ]) {
+    assert(sym in engineMod, `src/engine/index.js missing contract/adapter export: ${sym}`);
+  }
   const engine = createToolboxEngine();
   const res = await engine.executeOp('base64', { dir: 'decode', input: 'SGVsbG8=' });
   assert.equal(res.ok, true);
   assert.equal(res.text, 'Hello');
+  // Finish the engine's deferred import before switching the resolver boundary.
+  await engineMod.edu.ready();
   const engineModules = loaded.size;
 
   // 3. Standalone UI primitives & motion kit
@@ -146,10 +168,25 @@ try {
   }
   const uiKitModules = loaded.size;
 
-  // Verify standalone ui-kit tokens stylesheet (compact radii + nonlinear easing, zero fonts)
+  // Verify standalone ui-kit tokens stylesheet (frozen DESIGN.md concentric radii + 4px rhythm + focus bg + nonlinear easing, zero fonts)
   const uiKitTokens = await readFile(new URL('../src/ui-kit/tokens.css', import.meta.url), 'utf8');
-  for (const token of ['--r-xs: 4px', '--r-sm: 6px', '--r-md: 8px', '--r-lg: 10px', '--r-xl: 12px', '--r-full: 999px', 'cubic-bezier(.22, 1, .36, 1)']) {
-    assert(uiKitTokens.includes(token), `src/ui-kit/tokens.css missing required token: ${token}`);
+  for (const token of [
+    '--r-xs: 4px',
+    '--r-sm: 6px',
+    '--r-md: 8px',
+    '--r-lg: 12px',
+    '--r-xl: 16px',
+    '--r-full: 9999px',
+    '--gap-micro: 4px',
+    '--gap-control: 8px',
+    '--gap-group: 16px',
+    '--gap-section: 24px',
+    '--pad-card: 20px',
+    '--field-focus-bg: #f5f1ec',
+    '--field-focus-bg: #2e2a28',
+    'cubic-bezier(.22, 1, .36, 1)',
+  ]) {
+    assert(uiKitTokens.includes(token), `src/ui-kit/tokens.css missing required DESIGN.md token: ${token}`);
   }
   assert(!/@font-face|public\/fonts|Cheonhyeong/i.test(uiKitTokens), 'src/ui-kit/tokens.css must have zero font-file dependencies');
 
@@ -225,10 +262,72 @@ try {
     `Main UI must use createNumberStepper instead of native <input type="number">: ${nativeNumberViolations.join('; ')}`,
   );
 
-  // The migrated execution client must receive UI services explicitly, including fallback consent.
+  // Guard: zero hidden UI globals in migrated core modules, engine, UI, and plugins (MT875).
+  const zeroGlobalTargets = [
+    '../src/core/customImplClient.js',
+    '../src/core/opRunClient.js',
+    '../src/core/registry.js',
+    '../src/core/limitGuard.js',
+    '../src/core/imageOps.js',
+    '../src/core/imageAnalysis.js',
+    '../src/core/imageToolbox.js',
+    '../src/core/qrscan.js',
+    '../src/core/qrscanSample.js',
+    '../src/engine/toolboxEngine.js',
+    '../src/engine/uiAdapterContract.js',
+    '../src/engine/platformAdapter.js',
+    '../src/engine/uiServices.js',
+    '../src/plugin/pluginContext.js',
+  ];
+  const hiddenGlobalRe = /__ebctfT|__ebctfToast|__ebctfLimitParams|window\.__ebctf|globalThis\.__ebctf|globalThis\.confirm/;
+  for (const rel of zeroGlobalTargets) {
+    const src = stripComments(await readFile(new URL(rel, import.meta.url), 'utf8'));
+    assert(!hiddenGlobalRe.test(src), `${rel} must not contain hidden UI-global references`);
+  }
   const customClientSource = stripComments(await readFile(new URL('../src/core/customImplClient.js', import.meta.url), 'utf8'));
   assert(!/__ebctf|\bwindow\b|\bdocument\b|globalThis\.confirm/.test(customClientSource),
     'Custom execution client must not discover UI services through browser/global hooks');
+
+  // Guard (MT875): src/main.js and src/ui/**/*.js must import ZERO modules directly from src/core/
+  // and must define/read ZERO window.__ebctf* / globalThis.__ebctf* global hooks.
+  const coreRootPath = new URL('../src/core/', import.meta.url).pathname;
+  const uiLayerFiles = [
+    new URL('../src/main.js', import.meta.url),
+    ...(await listFilesRecursive(new URL('../src/ui/', import.meta.url))).filter((u) => u.pathname.endsWith('.js')),
+  ];
+  const directCoreViolations = [];
+  const globalHookViolations = [];
+  for (const fileUrl of uiLayerFiles) {
+    const raw = await readFile(fileUrl, 'utf8');
+    const code = stripComments(raw);
+    if (/window\.__ebctf|globalThis\.__ebctf/.test(code)) {
+      globalHookViolations.push(fileUrl.pathname);
+    }
+    const specRe = /(?:from\s+|import\s*\(\s*)['"]([^'"]+)['"]/g;
+    let sm;
+    while ((sm = specRe.exec(code)) !== null) {
+      const spec = sm[1];
+      if (!spec.startsWith('./') && !spec.startsWith('../')) continue;
+      const resolved = new URL(spec, fileUrl).pathname;
+      if (resolved.startsWith(coreRootPath)) {
+        directCoreViolations.push(`${fileUrl.pathname} -> ${spec}`);
+      }
+    }
+  }
+  assert.deepEqual(
+    directCoreViolations,
+    [],
+    `UI layer must consume src/engine/ instead of direct src/core/ imports: ${directCoreViolations.join('; ')}`,
+  );
+  assert.deepEqual(
+    globalHookViolations,
+    [],
+    `UI layer must use src/engine/uiServices.js instead of window.__ebctf* hooks: ${globalHookViolations.join('; ')}`,
+  );
+
+  // Verify MT875 14-route headless controllers are exported from src/engine/index.js
+  assert.equal(typeof engineMod.createAppControllers, 'function', 'src/engine/index.js must export createAppControllers');
+  assert.equal(typeof engineMod.configureUiServices, 'function', 'src/engine/index.js must export configureUiServices');
 
   console.log(JSON.stringify({
     verdict: 'PASS',
@@ -238,8 +337,10 @@ try {
     uiKitModules,
     uiKitExports: Object.keys(EXPECTED_UI_KIT_EXPORTS).length,
     componentModules: uiKitModules,
+    uiDirectCoreImports: 0,
+    uiGlobalHooks: 0,
     minimalUiImports: minimalImports,
-    scope: 'Actual import boundaries (core, headless engine, standalone ui-kit, minimal native UI) and Base64 execution without DOM/fonts',
+    scope: 'Actual import boundaries (core, headless engine, standalone ui-kit, main UI zero core/globals, minimal native UI) and Base64 execution without DOM/fonts',
   }));
 } finally {
   hook.deregister();

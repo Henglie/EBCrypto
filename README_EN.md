@@ -334,6 +334,7 @@ The project's own code is licensed under Apache License 2.0. Third-party resourc
 - [Unicode Unihan 18.0.0](https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip) (Unicode License v3) — Chinese telegraph, four-corner and Cangjie fields.
 - [node-ctc](https://github.com/lisposter/node-ctc) (MIT) — Chinese telegraph gap filling and cross-check.
 - [hanziDB.csv](https://github.com/ruddfawcett/hanziDB.csv) (MIT; frequency data based on Jun Da's Modern Chinese Character Frequency List) — candidate ordering by frequency.
+- [Ely-GPUI-Components](https://github.com/ELY-Open-Source/Ely-GPUI-Components) (MIT © 2026 Ely GPUI Component contributors, reference commit `0201e1c8`) — visual design, surface hierarchy, radius/density scale and motion contract reference for the modern foundational UI (implemented cleanly in native HTML/CSS/ESM on the web; no Rust/GPUI source bundled).
 
 Full licence texts for the Chinese code tables are in [`src/core/data/README.md`](./src/core/data/README.md).
 

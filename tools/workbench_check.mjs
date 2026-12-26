@@ -206,8 +206,12 @@ try {
   };
   const contract = async (label, expected, edu = false) => {
     if (edu) {
-      const card = page.locator("#workspace > .edu-card");
+      const card = page.locator('#workspace > [data-ui-slot="education"]');
       await card.waitFor();
+      const wasOpen = await card.evaluate(node => node.open);
+      if (!wasOpen) await card.locator('summary').click();
+      await card.locator('.edu-card').waitFor();
+      if (!wasOpen) await card.locator('summary').click();
       // Visibility can precede the end of the workspace entrance transition.
       await card.evaluate(async node => {
         const animations = [node, node.parentElement, node.parentElement.querySelector(".op-workbench")]
@@ -222,7 +226,7 @@ try {
       if (!config || !data || !split) return { missing: "direct config/splitter/data" };
       const rect = node => { const r = node.getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, width: r.width, height: r.height }; };
       const io = data.querySelector(".io.io-vert"), panes = io?.querySelectorAll(":scope > .io-pane"), actions = io?.querySelector(":scope > .io-actions");
-      const card = ws.querySelector(":scope > .edu-card"), output = document.getElementById("ioOut");
+      const card = ws.querySelector(':scope > [data-ui-slot="education"]'), output = document.getElementById("ioOut");
       const frames = io?.querySelectorAll(".io-editor-frame"), report = data.querySelector(".io-report");
       const heads = [...(io?.querySelectorAll(".io-pane-head") || [])];
       const direction = config.querySelector("#dirSeg");
@@ -253,7 +257,7 @@ try {
     check((result.noInput ? result.inputHidden : result.output.y >= result.input.bottom - 2 && result.actions.y >= result.input.bottom - 2)
       && result.actions.bottom <= result.output.y + 2, `${label}: input / actions / output stay vertical`);
     check(result.frames === 2 && result.inputFramed && result.outputFramed && result.fieldsFramed && result.toolsFramed, `${label}: titles/tools occupy a separate row inside editor frames`);
-    check(result.reportOutsideActions && result.reportAfterOutput && result.reportBelowOutput && result.codingInParams, `${label}: report follows output, coding settings stay in config`);
+    check(result.reportOutsideActions && result.reportAfterOutput && result.reportBelowOutput && result.codingInParams, `${label}: report follows output, coding settings stay in params`);
     if (result.directionWidth) check(result.directionWidth < result.config.width - 20, `${label}: direction control has intrinsic width instead of filling config`);
     if (expected === "split") check((result.direction === "rtl" ? result.config.x >= result.data.right - 2 : result.data.x >= result.config.right - 2)
       && Math.abs(result.data.y - result.config.y) <= 4, `${label}: split geometry`);
@@ -551,6 +555,13 @@ try {
   } else {
   await run("live character counts: Unicode, conversion, programmatic writes and clear", async () => {
     await go("op/base64");
+    // This fixture asserts counters before execution; automatic baking is tested separately.
+    const advTrigger = page.locator('.op-advanced-trigger, .min-advanced-trigger');
+    const wasAdvOpen = await page.locator('[data-ui-slot="advanced-settings"]').isVisible();
+    if (!wasAdvOpen) await advTrigger.click();
+    const automatic = page.locator('[data-ui-slot="automatic-execution"]');
+    if (await automatic.isChecked()) await automatic.locator('xpath=ancestor::label[1]').click();
+    if (!wasAdvOpen) await advTrigger.click();
     const input = page.locator("#ioIn");
     const counts = page.locator(".op-data .io-char-count");
     check(await counts.count() === 2, "Both editor headings have a counter");
@@ -567,10 +578,14 @@ try {
     await input.evaluate(node => { node.value = "5LitIPCfmIAK"; });
     await expectCounts(12, 0);
     await page.locator("#dirSeg button").nth(1).click();
+    await convert();
     await output(/^中 😀\n$/);
     await expectCounts(12, 4);
     await inputTool("清空").click();
     await expectCounts(0, 0);
+    if (!wasAdvOpen) await advTrigger.click();
+    await automatic.locator('xpath=ancestor::label[1]').click();
+    if (!wasAdvOpen) await advTrigger.click();
   });
   await run("live character counts: symbol carrier title keeps the output count", async () => {
     await go("op/pigpen");
@@ -926,9 +941,10 @@ try {
     const [chosen] = await Promise.all([page.waitForEvent("filechooser"), inputTool("选择文件").click()]);
     await chosen.setFiles({ name: "workbench-http.pcap", mimeType: "application/vnd.tcpdump.pcap", buffer: fixture });
     await page.waitForFunction(() => document.getElementById("ioIn")?.value.includes("workbench-http.pcap"));
-    await output(/flag\{workbench_fixture\}/);
+    await page.waitForFunction(() => document.querySelector('[data-execution-reason="explicit-operation"]'));
+    check(await page.locator('.op-feedback').getAttribute('data-state') !== 'running', 'Explicit operation does not start when selecting a file');
     check((await read("#ioIn")).includes("workbench-http.pcap"), "File picker keeps a visible filename placeholder");
-    // output already contained the flag before choosing; explicitly rerun to verify the byte path.
+    // A retained result cannot prove the new file ran; explicitly verify the byte path.
     await convert(); await output(/flag\{workbench_fixture\}/);
     await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(350);
     check((await read("#ioIn")).includes("workbench-http.pcap"), "Mobile retains the file input");
@@ -940,6 +956,10 @@ try {
       node.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: transfer }));
       node.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: transfer }));
     }, [...fixture]);
+    await page.waitForFunction(() => document.getElementById("ioIn")?.value.includes("workbench-drop.pcap"));
+    await page.waitForTimeout(200);
+    check((await read('#ioOut')) === empty, 'Explicit operation preserves the prior result until Run after drop');
+    await convert();
     await output(/flag\{workbench_fixture\}/);
     check((await read("#ioIn")).includes("workbench-drop.pcap"), "Browser drop event loads the PCAP");
     await page.locator("#ioIn").fill("00"); await convert();

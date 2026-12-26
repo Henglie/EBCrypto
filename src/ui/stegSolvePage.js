@@ -1,3 +1,5 @@
+import { uiServices } from "../engine/uiServices.js";
+import { loadFileAnalysis } from "../engine/domains/loaders.js";
 /*
  * stegSolvePage.js — StegSolve 1.4 独立 op 页面。
  *
@@ -13,9 +15,9 @@ import { downloadBytes } from "./download.js";
 import { createSpecialWorkbench } from "./specialWorkbench.js";
 import { connectSpecialDraft, newDraftIdentity } from "./workspaceDrafts.js";
 import { attachModalLifecycle, closeModalSurface } from "./modalLifecycle.js";
-import { apngTiming } from "../core/apngTiming.js";
-import { buildZip } from "../core/batchRun.js";
-import { isLimitError } from "../core/limitGuard.js";
+import { apngTiming } from "../engine/domains/image.js";
+import { buildZip } from "../engine/domains/batch.js";
+import { isLimitError } from "../engine/domains/io.js";
 import {
   STEGSOLVE_TRANSFORMS,
   applyStegSolveTransform,
@@ -31,7 +33,7 @@ import {
   findMagicOffsets,
   flipImageRGBA,
   diffFramesRGBA,
-} from "../core/stegSolve.js";
+} from "../engine/domains/image.js";
 import { inspect as inspectBridge } from "../engine/views.js";
 
 const STYLE_ID = "stegsolve-page-styles";
@@ -72,8 +74,8 @@ function msym(name, cls = "") {
 
 function ssL(zh, en) {
   try {
-    if (typeof window !== "undefined" && typeof window.__ebctfIsCnBase === "function") {
-      return window.__ebctfIsCnBase() ? zh : en;
+    if (typeof window !== "undefined" && typeof uiServices.isCnBase === "function") {
+      return uiServices.isCnBase() ? zh : en;
     }
   } catch {}
   return zh;
@@ -81,8 +83,8 @@ function ssL(zh, en) {
 
 function ssT(key, fallback, ...args) {
   try {
-    if (typeof window !== "undefined" && typeof window.__ebctfT === "function") {
-      const v = window.__ebctfT(key, ...args);
+    if (typeof window !== "undefined" && typeof uiServices.t === "function") {
+      const v = uiServices.t(key, ...args);
       if (v && v !== key) return v;
     }
   } catch {}
@@ -695,7 +697,7 @@ export function renderStegSolvePage(host, op) {
     formatBtn.disabled = true;
     formatOut.textContent = "正在分析文件结构…";
     try {
-      const fa = await import("../core/fileAnalysis.js");
+      const fa = await loadFileAnalysis();
       const r = await fa.analyzeFile(bytes, name || "image");
       if (state.disposed || sequence !== reportSeq || bytes !== state.bytes) return;
       const lines = [];
@@ -1191,7 +1193,7 @@ export function renderStegSolvePage(host, op) {
     controls.hidden = def.id !== state.tab;
     controlPanels.set(def.id, controls); workbench.config.append(controls); workbench.data.append(panel);
   }
-  const expand = btn(window.__ebctfT?.('ui.ci.zoom') || 'Expand', 'open_in_full', { onclick: async () => {
+  const expand = btn(uiServices.t?.('ui.ci.zoom') || 'Expand', 'open_in_full', { onclick: async () => {
     const canvas = panels[state.tab]?.querySelector('canvas');
     if (!canvas || !state.sourceImage) return;
     const source = canvas.toDataURL('image/png');
@@ -1214,7 +1216,7 @@ export function renderStegSolvePage(host, op) {
       scroll: { x: transformViewport.scrollLeft, y: transformViewport.scrollTop } }),
     restore: async (saved, current) => {
       if (!saved || pending || !current()) return;
-      if (!(saved.file instanceof Blob)) { if (saved.name) status(window.__ebctfT?.('ui.workbench.draftFileMissing') || 'Draft file missing', 'error'); return; }
+      if (!(saved.file instanceof Blob)) { if (saved.name) status(uiServices.t?.('ui.workbench.draftFileMissing') || 'Draft file missing', 'error'); return; }
       const sequence = primarySeq;
       try {
         const bytes = new Uint8Array(await saved.file.arrayBuffer()), decoded = await decodeFramesWithFallback(bytes);
@@ -1233,7 +1235,7 @@ export function renderStegSolvePage(host, op) {
         formatOut.textContent = state.fileReport || '点「生成报告」分析文件结构。';
         renderTransform(); renderCombine(); renderFrame(); renderStereo();
         switchTab(panels[saved.tab] ? saved.tab : 'transform', true);
-        status(window.__ebctfT?.('ui.workbench.draftRestored') || 'Draft restored', 'ok');
+        status(uiServices.t?.('ui.workbench.draftRestored') || 'Draft restored', 'ok');
         requestAnimationFrame(() => { if (current()) { transformViewport.scrollLeft = saved.scroll?.x || 0; transformViewport.scrollTop = saved.scroll?.y || 0; } });
       } catch (error) { if (current()) status(error.message, 'error'); }
     },

@@ -1,5 +1,6 @@
+import { uiServices } from "../engine/uiServices.js";
 // envPanel.js — 环境管理面板（顶栏下拉，懒检测本机环境）。
-// 独立模块，自带轻量 el/msym，经 window.__ebctfT 取 i18n，不反向 import main.js。
+// 独立模块，自带轻量 el/msym，经 uiServices.t 取 i18n，不反向 import main.js。
 // 范式仿 recipeView.js / 现有 toggleFontPanel（main.js 第 1105-1157 行）。
 //
 // 功能：
@@ -14,7 +15,7 @@
 // 零外发红线：bridge 只在 localhost 起、只跑白名单版本参数、不联网、不上传任何信息。
 // 系统信息仅本地显示，前端不存储不外发。
 
-// 动态取色：预设 + 默认 + 回退函数。ui 层平级 import；选色/清除走 window.__ebctfSetAccent / __ebctfClearAccent（main.js 暴露），不反向 import main.js。
+// 动态取色：预设 + 默认 + 回退函数。ui 层平级 import；选色/清除走 uiServices.setAccent / __ebctfClearAccent（main.js 暴露），不反向 import main.js。
 import { ACCENT_PRESETS, DEFAULT_ACCENT, resetAccent } from "./dynamicColor.js";
 import { icon as iconSvg } from "./icons.js";
 import { THEME_VARIANTS } from "./themePicker.js";
@@ -25,11 +26,12 @@ import { getOpLayout, setOpLayout } from "./layoutPreferences.js";
 import { clearWorkspaceDrafts, resetWorkspaceDrafts } from "./workspaceDrafts.js";
 import { enterSurface, exitSurface } from './expressiveMotion.js';
 import { createNumberStepper } from "./sharedControls.js";
+import { getBrowserUiPluginHost, switchBrowserUiPlugin } from "../plugin/uiPluginRuntime.js";
 // 「增强随机安全」全局入口（并入本环境面板）。独立组件，自带轻量 el/i18n。
 import { renderRandSecureSection } from "./randSecurePanel.js";
 // 仅用于全局 pack-miss 提示（离线包缺失时告知用户）；离线包管理 UI 已迁至扩展面板。
-import { PACKS } from "../core/offlinePacks.js";
-import { fetchMcpRuntimeStatus, isDesktopRuntime, desktopRuntimeAction, desktopRuntimeText, describeDesktopRuntime } from "../core/mcpRuntimeClient.js";
+import { PACKS } from "../engine/domains/platform.js";
+import { fetchMcpRuntimeStatus, isDesktopRuntime, desktopRuntimeAction, desktopRuntimeText, describeDesktopRuntime } from "../engine/domains/platform.js";
 // 可选字库平面状态（纯视觉增强包，缺失时平静展示系统字体回退并保留重试入口）。
 import {
   allFontStatus,
@@ -101,11 +103,11 @@ const _ZH = {
   "ui.env.syncAccentFail": "系统强调色不可用",
  // ---- 一键重置（产品负责人 2026-08-26 需求；i18n 冻结期走本地兜底）----
   "ui.env.resetTitle": "重置",
-  "ui.env.resetNote": "清除本站全部本地数据（自定义实现、配方、方案、设置、离线缓存），程序回到首次使用的状态。",
+  "ui.env.resetNote": "清除本站全部本地数据（自定义代码、配方、方案、设置、离线缓存），程序回到首次使用的状态。",
   "ui.env.resetBtn": "一键重置程序",
   "ui.env.resetTip": "一键清理cookie和缓存，浏览器会强制刷新该程序。",
   "ui.env.resetConfirmTitle": "一键重置程序？",
-  "ui.env.resetConfirmBody": "将清除 Cookie、缓存与全部本地数据（自定义实现 / 方案 / 设置都会消失），随后强制刷新。此操作不可撤销。",
+  "ui.env.resetConfirmBody": "将清除 Cookie、缓存与全部本地数据（自定义代码 / 方案 / 设置都会消失），随后强制刷新。此操作不可撤销。",
   "ui.env.resetConfirmOk": "确认重置",
   "ui.env.resetCancel": "取消",
   // ---- 可选字库状态（移除 public/fonts/ 时平静回退系统字体，保留重试入口）----
@@ -152,8 +154,8 @@ const _EN = {
 };
 function t(key, ...a) {
   try {
-    if (typeof window !== "undefined" && window.__ebctfT) {
-      const v = window.__ebctfT(key, ...a);
+    if (typeof window !== "undefined" && uiServices.t) {
+      const v = uiServices.t(key, ...a);
       if (v && v !== key) return v;
     }
   } catch { /* 回退 */ }
@@ -227,7 +229,7 @@ function bindPackMissListener() {
     const pack = PACKS.find((p) => p.id === data.packId);
     const name = pack ? pack.id : String(data.packId);
     const text = `${name} 未安装，相关功能离线不可用：${data.url || ""}`;
-    try { if (window.__ebctfToast) window.__ebctfToast(text); } catch { /* 忽略 */ }
+    try { if (uiServices.toast) uiServices.toast(text); } catch { /* 忽略 */ }
   });
 }
 bindPackMissListener();
@@ -251,6 +253,8 @@ export function openEnvPanel(anchor) {
  // 首次渲染：检测中态
   if (_offFont) { _offFont(); _offFont = null; }
   _panel.append(renderPanelContent({ mode: "detecting" }, (off) => { _offFont = off; }));
+  _panel.tabIndex = -1;
+  _panel.focus({ preventScroll: true });
   enterSurface(_panel, -4, { anchor });
   // 触发懒检测
   runDetect();
@@ -263,6 +267,7 @@ export function openEnvPanel(anchor) {
       // 故先看事件路径里有没有面板；节点已脱离文档的一律视为面板内点击，不关。
       const path = typeof ev.composedPath === "function" ? ev.composedPath() : [];
       if (path.includes(_panel)) return;
+      if (ev.target instanceof Element && ev.target.closest(".env-reset-mask")) return;
       if (ev.target instanceof Node && !ev.target.isConnected) return;
       if (!_panel.contains(ev.target) && ev.target !== anchor && !anchor.contains(ev.target)) {
         closeEnvPanel();
@@ -464,7 +469,7 @@ function renderPanelContent(state, registerFontOff) {
   const clearIO = el("button", { type: "button", class: "act-btn env-clear-io", "aria-label": t("ui.env.clearIO") }, msym("delete"), t("ui.env.clearIO"));
   clearIO.addEventListener("click", async () => {
     clearIO.disabled = true;
-    try { await clearWorkspaceDrafts(); window.__ebctfToast?.(t("ui.env.clearedIO")); }
+    try { await clearWorkspaceDrafts(); uiServices.toast?.(t("ui.env.clearedIO")); }
     finally {
       clearIO.disabled = false;
       if (clearIO.isConnected && document.activeElement === document.body) clearIO.focus({ preventScroll: true });
@@ -698,7 +703,7 @@ function renderSystemSection(env) {
 }
 
 // ---- 强调色区（动态取色）----
-// 预设色板 + 自定义选色器 + 恢复默认。桥走 window.__ebctfSetAccent / __ebctfClearAccent
+// 预设色板 + 自定义选色器 + 恢复默认。桥走 uiServices.setAccent / __ebctfClearAccent
 // 回退清覆盖走本模块平级 import 的 resetAccent。选中态读 localStorage(ACCENT_KEY)。
 function currentAccentSeed() {
   try { return localStorage.getItem(ACCENT_KEY); } catch { return null; }  // 隐私模式忽略
@@ -718,10 +723,10 @@ function normHex(v) {
 function renderThemeSection() {
   const sec = el("div", { class: "env-section env-theme-box" });
   sec.append(el("div", { class: "env-section-title" }, msym("dark_mode"), t("ui.env.theme")));
-  const cur = (typeof window.__ebctfGetThemePref === "function") ? window.__ebctfGetThemePref() : "system";
+  const cur = (typeof uiServices.getThemePref === "function") ? uiServices.getThemePref() : "system";
   const group = el("div", { class: "env-theme-toggle" });
   const choose = pref => {
-    window.__ebctfSetThemePref?.(pref);
+    uiServices.setThemePref?.(pref);
     sec.querySelectorAll("[data-theme-pref]").forEach(button => {
       const selected = button.dataset.themePref === pref;
       button.classList.toggle("selected", selected);
@@ -794,20 +799,143 @@ function renderThemeSection() {
       el("span", { class: "env-motion-label" }, t("ui.env.reduceMotion")),
       el("span", { class: "env-motion-note", id: "envReduceMotionNote" }, t("ui.env.reduceMotionNote"))),
     el("span", { class: "switch" }, reduced, el("span", { class: "track" }), el("span", { class: "knob" }))));
-  const minimalLink = el("a", {
-    class: "env-accent-reset env-minimal-switch",
-    id: "envMinimalUiLink",
-    href: "minimal.html" + (typeof location !== "undefined" ? (location.hash || "#/home") : "#/home"),
-    title: isCnBaseLocale()
-      ? "切换到纯浏览器原生控件、无背景、无主题、零字体依赖的极简原生界面（保留当前页面）"
-      : "Switch to zero-theme native browser controls UI (preserves current route)",
-  }, msym("terminal"), el("span", {}, isCnBaseLocale() ? "切换到极简原生 UI（无主题 · 纯原生控件）" : "Switch to Minimal Native UI"));
-  sec.append(el("div", { class: "env-minimal-setting" },
-    minimalLink,
-    el("div", { class: "env-accent-note" }, isCnBaseLocale()
-      ? "独立调用无头引擎，零 UI 框架、零主题背景、零字体依赖；不改动当前顶栏按钮。"
-      : "Runs directly on the headless engine with native HTML controls and zero theme/font dependencies.")));
+  const uiPluginBox = renderUiPluginSection();
+  sec.append(uiPluginBox);
   return sec;
+}
+
+function openUiPluginRiskModal(info) {
+  return new Promise((resolve) => {
+    const cn = isCnBaseLocale();
+    let settled = false;
+    const finish = (val, mask) => {
+      if (settled) return;
+      settled = true;
+      closeModalSurface(mask, () => {
+        mask.remove();
+        resolve(val);
+      });
+    };
+    const cancelBtn = el("button", { type: "button", class: "env-reset-btn-cancel", id: "uiPluginRiskCancel" },
+      cn ? "取消（不写入任何数据）" : "Cancel (No Changes)");
+    const confirmBtn = el("button", { type: "button", class: "env-reset-btn-ok", id: "uiPluginRiskConfirm" },
+      msym("warning"), cn ? "我已知晓风险并导入" : "I Understand, Import");
+    const dlg = el("div", { class: "env-reset-dialog", role: "alertdialog", "aria-modal": "true", "aria-label": cn ? "第三方本地 UI 插件安全确认" : "Third-Party UI Plugin Risk Confirmation" },
+      el("div", { class: "env-reset-dialog-icon" }, msym("shield")),
+      el("div", { class: "env-reset-dialog-title" }, cn ? "导入第三方本地 UI 插件" : "Import Third-Party Local UI Plugin"),
+      el("div", { class: "env-reset-dialog-body" },
+        cn
+          ? `即将导入本地皮肤「${info.name}」(${info.pluginId} · v${info.version} · ${info.level})。第三方 UI 插件可读取页面 DOM 输入与显示状态；高保密/涉密任务建议使用官方内置 M3UI 或极简原生 UI。核心敏感草稿保护与零外发边界仍由宿主强制执行。`
+          : `Importing local UI plugin "${info.name}" (${info.pluginId} v${info.version}, ${info.level}). Third-party UI plugins can observe DOM inputs and screen state; high-security workflows should stay on Official Built-in UI or Minimal Native UI. Core secretPolicy and zero-outbound guards remain enforced.`),
+      el("div", { class: "env-reset-dialog-actions" }, cancelBtn, confirmBtn));
+    const mask = el("div", { class: "env-reset-mask", id: "uiPluginRiskMask" }, dlg);
+    document.body.append(mask);
+    attachModalLifecycle(mask, {
+      dialog: dlg,
+      onClose: () => finish(false, mask),
+      initialFocus: cancelBtn,
+    });
+    cancelBtn.addEventListener("click", () => finish(false, mask));
+    confirmBtn.addEventListener("click", () => finish(true, mask));
+  });
+}
+
+function renderUiPluginSection() {
+  const cn = isCnBaseLocale();
+  const wrap = el("div", { class: "env-minimal-setting env-ui-plugin-section", id: "envUiPluginSection", "data-ui-slot": "ui-plugin-switcher" });
+  const head = el("div", { class: "env-section-title" }, msym("style"), cn ? "UI 皮肤插件（解耦热切）" : "UI Skin Plugins");
+  const list = el("div", { class: "env-ui-plugin-list", role: "list" });
+  const fileInput = el("input", { type: "file", accept: ".json,application/json", hidden: true, id: "envUiPluginFileInput" });
+  const importBtn = el("button", {
+    type: "button",
+    class: "env-ui-plugin-import",
+    id: "envUiPluginImportBtn",
+  }, msym("upload_file"), cn ? "导入本地离线 UI 插件 (.json)" : "Import Local Offline UI Plugin (.json)");
+  const note = el("div", { class: "env-accent-note" }, cn
+    ? "切换后将持久化并重载进入对应外壳（保留当前路由）；高保密/涉密场景推荐官方内置或极简原生 UI，拒绝任何远程 URL 插件。"
+    : "Switching persists and reloads into the selected shell (preserving current route). High-security workflows should use Official Built-in or Minimal Native UI; remote URL plugins are blocked.");
+
+  const trustLabel = (p) => {
+    if (p.trust === "official-builtin") return cn ? "官方内置 · 高保密推荐" : "Official · High-Security";
+    if (p.trust === "official-example") return cn ? `官方示例 · ${p.level}` : `Official Example · ${p.level}`;
+    return cn ? `第三方本地 · ${p.level}` : `Local 3rd-Party · ${p.level}`;
+  };
+
+  const renderList = async () => {
+    try {
+      const host = await getBrowserUiPluginHost();
+      const plugins = host.listUiPlugins();
+      list.replaceChildren(...plugins.map((p) => {
+        const isMin = p.id === "official-minimal";
+        const switchBtn = el("button", {
+          type: "button",
+          class: "env-ui-plugin-btn" + (p.active ? " active" : ""),
+          id: isMin ? "envMinimalUiLink" : `envUiPlugin_${p.id}`,
+          "data-ui-plugin-id": p.id,
+          "aria-pressed": String(Boolean(p.active)),
+          title: cn ? p.descriptionZh : p.description,
+          onclick: async () => {
+            try {
+              await switchBrowserUiPlugin(p.id);
+            } catch (err) {
+              uiServices.toast?.(String(err?.message || err));
+            }
+          },
+        },
+          el("span", { class: "env-ui-plugin-main" },
+            el("span", { class: "env-ui-plugin-name" }, cn ? p.nameZh : p.name),
+            el("span", { class: "env-ui-plugin-badge" + (p.highSecurityRecommended ? " safe" : "") }, trustLabel(p))),
+          el("span", { class: "env-ui-plugin-state" }, p.active ? (cn ? "当前" : "Active") : (cn ? "切换" : "Use")));
+        const row = el("div", { class: "env-ui-plugin-item", role: "listitem" }, switchBtn);
+        if (p.removable) {
+          row.append(el("button", {
+            type: "button",
+            class: "env-ui-plugin-del",
+            "aria-label": cn ? `移除 ${p.name}` : `Remove ${p.name}`,
+            title: cn ? "移除本地 UI 插件" : "Remove local UI plugin",
+            onclick: async () => {
+              await host.removeLocalUiPlugin(p.id);
+              await renderList();
+              uiServices.toast?.(cn ? "已移除本地 UI 插件" : "Local UI plugin removed");
+            },
+          }, msym("delete")));
+        }
+        return row;
+      }));
+    } catch {
+      list.replaceChildren(el("a", {
+        class: "env-accent-reset env-minimal-switch",
+        id: "envMinimalUiLink",
+        href: "minimal.html" + (typeof location !== "undefined" ? (location.hash || "#/home") : "#/home"),
+      }, msym("terminal"), el("span", {}, cn ? "切换到极简原生 UI" : "Switch to Minimal Native UI")));
+    }
+  };
+
+  importBtn.addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", async () => {
+    const file = fileInput.files && fileInput.files[0];
+    fileInput.value = "";
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const host = await getBrowserUiPluginHost();
+      const res = await host.importLocalUiPlugin(text, {
+        confirmRisk: (info) => openUiPluginRiskModal(info),
+      });
+      if (res.cancelled) {
+        uiServices.toast?.(cn ? "已取消导入，未写入任何数据" : "Import cancelled; no changes made");
+      } else {
+        await renderList();
+        uiServices.toast?.(cn ? `已导入本地 UI 插件：${res.plugin.name}` : `Imported local UI plugin: ${res.plugin.name}`);
+      }
+    } catch (err) {
+      uiServices.toast?.((cn ? "导入失败：" : "Import failed: ") + String(err?.message || err));
+    }
+  });
+
+  wrap.append(head, list, fileInput, importBtn, note);
+  renderList();
+  return wrap;
 }
 
 function renderAccentSection() {
@@ -838,7 +966,7 @@ function renderAccentSection() {
       "aria-pressed": String(selected),
     });
     btn.addEventListener("click", () => {
-      try { window.__ebctfSetAccent(p.seed); } catch { /* 桥缺失忽略 */ }
+      try { uiServices.setAccent(p.seed); } catch { /* 桥缺失忽略 */ }
       markSelected(swatches, btn, colorInput, false);
     });
     swatches.append(btn);
@@ -854,7 +982,7 @@ function renderAccentSection() {
     "aria-label": t("ui.env.accentCustom"),
   });
   colorInput.addEventListener("input", (e) => {
-    try { window.__ebctfSetAccent(e.target.value); } catch { /* 忽略 */ }
+    try { uiServices.setAccent(e.target.value); } catch { /* 忽略 */ }
     markSelected(swatches, null, colorInput, true);
   });
   const customWrap = el("label", { class: "env-accent-custom-wrap" },
@@ -864,7 +992,7 @@ function renderAccentSection() {
  // ③ 恢复默认
   const resetBtn = el("button", { class: "env-accent-reset" }, msym("restart_alt"), t("ui.env.accentReset"));
   resetBtn.addEventListener("click", () => {
-    window.__ebctfResetAccentToOriginal();
+    uiServices.resetAccentToOriginal();
  // 选中态回到默认预设
     const btns = swatches.querySelectorAll(".env-accent-swatch");
     btns.forEach((b) => { b.classList.remove("selected"); b.setAttribute("aria-pressed", "false"); });
@@ -876,9 +1004,9 @@ function renderAccentSection() {
   sec.append(resetBtn);
 
  // ④ 同步系统色（仅本地版）。读 Windows 注册表 AccentColor 并应用为选择。
- // 桥走 window.__ebctfSyncAccent（main.js 暴露，返 {ok, accent}）。
- // 形态探测复用 window.__ebctfRuntime（"local" | "server" | null）：非本地版禁用按钮。
-  const isLocal = (typeof window !== "undefined" && window.__ebctfRuntime === "local");
+ // 桥走 uiServices.syncAccent（main.js 暴露，返 {ok, accent}）。
+ // 形态探测复用 uiServices.getRuntime()（"local" | "server" | null）：非本地版禁用按钮。
+  const isLocal = (typeof window !== "undefined" && uiServices.getRuntime() === "local");
   const syncBtn = el("button", {
     class: "env-accent-sync",
     title: t("ui.env.syncAccentTip"),
@@ -887,7 +1015,7 @@ function renderAccentSection() {
   syncBtn.addEventListener("click", async () => {
     if (syncBtn.disabled) return;
     let r = { ok: false };
-    try { r = await window.__ebctfSyncAccent(); } catch { r = { ok: false }; }
+    try { r = await uiServices.syncAccent(); } catch { r = { ok: false }; }
     if (r && r.ok && r.accent) {
  // 同步成功：更新选中态（系统色多为自定义，按预设匹配落点）
       const seedNorm = normHex(r.accent);
@@ -901,9 +1029,9 @@ function renderAccentSection() {
       });
       colorInput.classList.toggle("selected", !matched);
       if (!matched && seedNorm) colorInput.value = seedNorm;
-      try { window.__ebctfToast && window.__ebctfToast(t("ui.env.syncAccentOk")); } catch { /* 忽略 */ }
+      try { uiServices.toast && uiServices.toast(t("ui.env.syncAccentOk")); } catch { /* 忽略 */ }
     } else {
-      try { window.__ebctfToast && window.__ebctfToast(t("ui.env.syncAccentFail")); } catch { /* 忽略 */ }
+      try { uiServices.toast && uiServices.toast(t("ui.env.syncAccentFail")); } catch { /* 忽略 */ }
     }
   });
   sec.append(syncBtn);

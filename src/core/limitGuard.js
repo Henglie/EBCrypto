@@ -1,11 +1,12 @@
 /*
- * limitGuard.js — 资源软阈值确认 / 硬上限守卫（零依赖，主线程与 Worker 共用）。
+ * limitGuard.js — 资源软阈值确认 / 硬上限守卫（零依赖、零隐式全局，主线程与 Worker 共用）。
  *
  * 约定：
  * - actual <= soft：直接放行，正常小文件零行为变化。
  * - params._allowLimitOverride：调用方已确认，放宽到 hard；actual > hard 仍拒绝。
- * - 主线程有 confirm：弹窗询问；确认放行，取消抛 LIMIT_CANCEL_CODE（cancelled=true）。
- * - Worker / Node 无 confirm：抛 LIMIT_CONFIRM_CODE，err.meta 携带完整阈值信息，
+ * - 调用方通过 withLimitContext(params, fn, { confirmLimit }) 或宿主启动时
+ *   setLimitConfirmHandler(fn) 显式注入确认回调；确认放行，取消或异常均 fail-closed 抛 LIMIT_CANCEL_CODE。
+ * - 无确认回调（Worker / Node / 无头）：抛 LIMIT_CONFIRM_CODE，err.meta 携带完整阈值信息，
  *   由 opRunClient 在主线程补弹窗并用同一 runId 带 _allowLimitOverride 重试。
  */
 export const LIMIT_CONFIRM_CODE = "EBCTF_LIMIT_CONFIRM";
@@ -15,6 +16,18 @@ export const EXEC_BUDGET_CODE = "EBCTF_EXEC_BUDGET";
 
 let _allowAllLimits = false;
 let _limitMessageBuilder = null;
+let _limitCtx = null;
+let _limitConfirmHandler = null;
+
+/** 读取当前调用作用域内的限额上下文（替代全局隐式变量）。 */
+export function getLimitContext() {
+  return _limitCtx;
+}
+
+/** 由宿主显式注册默认软阈值确认回调（传 null 清除）。 */
+export function setLimitConfirmHandler(fn) {
+  _limitConfirmHandler = typeof fn === "function" ? fn : null;
+}
 
 /** 批处理等显式场景：本次全部允许超限（仍受硬上限约束）。 */
 export function setAllowAllLimits(bool) {
@@ -73,16 +86,23 @@ export function checkLimit({ scope, actual, soft, hard, params, label, unit } = 
   }
   if (a <= s) return;
 
-  const ctx = globalThis.__ebctfLimitParams;
+  const ctx = _limitCtx;
   const allowOverride = !!((params && params._allowLimitOverride) ||
     (ctx && ctx._allowLimitOverride) || _allowAllLimits);
   if (allowOverride) return;
 
-  if (typeof globalThis.confirm === "function") {
-    const ok = globalThis.confirm(buildMessage("confirm", info));
+  const hasLocalConfirm = !!(ctx && Object.prototype.hasOwnProperty.call(ctx, "confirmLimit"));
+  const confirmFn = hasLocalConfirm ? ctx.confirmLimit : _limitConfirmHandler;
+  if (typeof confirmFn === "function") {
+    let ok = false;
+    try {
+      ok = !!confirmFn(buildMessage("confirm", info), info);
+    } catch {
+      ok = false;
+    }
     if (ok) {
-      // 让同一次 op 内后续嵌套解码/解压检查也视为已确认；调用方应在 op 结束时还原 ctx。
-      globalThis.__ebctfLimitParams = { ...(ctx || {}), _allowLimitOverride: true };
+      // 让同一次 op 内后续嵌套解码/解压检查也视为已确认；withLimitContext 结束时还原 ctx。
+      _limitCtx = { ...(ctx || {}), _allowLimitOverride: true };
       return;
     }
     throw limitError(LIMIT_CANCEL_CODE, `${name}：用户取消。`, { cancelled: true });
@@ -94,15 +114,22 @@ export function checkLimit({ scope, actual, soft, hard, params, label, unit } = 
 
 /**
  * 在 op 调用期间设置资源确认上下文，结束后恢复。用于主线程直接执行、批量、
- * 穷举回退和 Worker 入口，避免 `__ebctfLimitParams` 泄漏到下一次无关操作。
+ * 穷举回退和 Worker 入口，避免上下文泄漏到下一次无关操作。
+ * 第三参数 host 可显式传入 { confirmLimit }（含 null，用于抑制默认回调避免二次弹窗）。
  */
-export async function withLimitContext(params, fn) {
-  const prev = globalThis.__ebctfLimitParams;
-  globalThis.__ebctfLimitParams = { _allowLimitOverride: !!(params && params._allowLimitOverride) };
+export async function withLimitContext(params, fn, host) {
+  const prev = _limitCtx;
+  const next = { _allowLimitOverride: !!(params && params._allowLimitOverride) };
+  if (host && typeof host === "object" && Object.prototype.hasOwnProperty.call(host, "confirmLimit")) {
+    next.confirmLimit = typeof host.confirmLimit === "function" ? host.confirmLimit : null;
+  } else if (prev && Object.prototype.hasOwnProperty.call(prev, "confirmLimit")) {
+    next.confirmLimit = prev.confirmLimit;
+  }
+  _limitCtx = next;
   try {
     return await fn();
   } finally {
-    globalThis.__ebctfLimitParams = prev;
+    _limitCtx = prev;
   }
 }
 

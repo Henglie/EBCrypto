@@ -41,7 +41,33 @@ input[type="checkbox"]:not(.switch input):disabled { opacity: .4; }
   flex: none; vertical-align: middle; cursor: pointer;
   contain: layout style; -webkit-tap-highlight-color: transparent;
 }
-.switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+/* DESIGN.md 4px rhythm: consistent 12px (var(--sp-3)) gap between every switch & its adjacent label */
+.op-config .param:has(> .switch),
+.op-workbench .param:has(> .switch),
+.param:has(> .switch),
+.ci-anchor .ci-seg:has(> .switch),
+.ci-seg:has(> .switch),
+.lp-switch-row:has(> .switch),
+.edu-keep-open,
+.recipe-step-toggle,
+.uv-export-opt,
+.rand-sec-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-3, 12px) !important;
+}
+.op-config .param:has(> .switch),
+.op-workbench .param:has(> .switch),
+.param:has(> .switch),
+.rand-sec-row { display: flex; }
+/* Fallback spacing for browsers/containers without flex gap or older selectors */
+:not(.param):not(.ci-seg):not(.lp-switch-row):not(.edu-keep-open):not(.recipe-step-toggle):not(.uv-export-opt):not(.rand-sec-row):not(.env-motion-setting) > .switch + :is(label, span) {
+  margin-inline-start: var(--sp-3, 12px);
+}
+.switch input {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  margin: 0; opacity: 0; cursor: pointer; z-index: 2;
+}
 .switch .track {
   position: absolute; inset: 0; border: 0; border-radius: var(--r-full);
   background: color-mix(in srgb, var(--on-surface) 22%, var(--surface-2));
@@ -252,7 +278,53 @@ input[type="range"].m3-slider:disabled { cursor: not-allowed; opacity: .4; }
   transition: border-color var(--motion-state, 150ms) var(--ease), box-shadow var(--motion-state, 150ms) var(--ease);
 }
 .control-input { height: 38px; }
-.control-textarea { width: 100%; min-height: 88px; resize: vertical; }
+.control-textarea { width: 100%; min-height: 88px; resize: none; }
+
+/* Universal bottom drag resizer for all textareas & io-areas (replaces native browser corner grip). */
+textarea:not([data-native-resize]),
+.io-area:not([data-native-resize]) { resize: none !important; }
+.io-bottom-resizer,
+.textarea-bottom-resizer {
+  position: relative;
+  width: 100%;
+  height: 12px;
+  flex: none;
+  cursor: row-resize;
+  touch-action: none;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.io-bottom-resizer::after,
+.textarea-bottom-resizer::after {
+  content: "";
+  width: 36px;
+  height: 3px;
+  border-radius: var(--r-full);
+  background: var(--outline-var);
+  opacity: .45;
+  transition: width var(--dur-short) var(--ease), background var(--dur-short) var(--ease), opacity var(--dur-short) var(--ease);
+}
+.io-bottom-resizer:hover::after,
+.io-bottom-resizer:focus-visible::after,
+.io-bottom-resizer.is-resizing::after,
+.textarea-bottom-resizer:hover::after,
+.textarea-bottom-resizer:focus-visible::after,
+.textarea-bottom-resizer.is-resizing::after {
+  width: 56px;
+  background: var(--primary);
+  opacity: 1;
+}
+.io-bottom-resizer:focus-visible,
+.textarea-bottom-resizer:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.is-io-resizing, .is-io-resizing * {
+  cursor: row-resize !important;
+  user-select: none !important;
+}
 .control-input.mono, .control-textarea.mono { font-family: var(--mono); }
 :is(.control-input, .control-textarea):hover:not(:disabled) { border-color: color-mix(in srgb, var(--primary) 55%, var(--outline-var)); }
 :is(.control-input, .control-textarea):focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--focus-ring); }

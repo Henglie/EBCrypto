@@ -21,8 +21,8 @@
  *
  * 返回的根节点带 dispose()：面板关闭后，迟到的执行结果不再写回界面。
  */
-import { BATCH_TASK_OPS, BATCH_TASK_LIMITS } from '../core/batchTaskContract.js';
-import { operationMetadata, operationAction, operationActionLabelKey } from '../core/operationMetadata.js';
+import { BATCH_TASK_OPS, BATCH_TASK_LIMITS } from '../engine/domains/batch.js';
+import { operationMetadata, operationAction, operationActionLabelKey } from '../engine/domains/registry.js';
 import { createNumberStepper } from './sharedControls.js';
 import { animateFeedback, enterSurface } from './expressiveMotion.js';
 
@@ -83,8 +83,8 @@ function el(tag, attrs, ...kids) {
   return node;
 }
 
-import { schemaForOp } from '../core/batchCsvSchema.js';
-export { schemaForOp } from '../core/batchCsvSchema.js';
+import { schemaForOp } from '../engine/domains/batch.js';
+export { schemaForOp } from '../engine/domains/batch.js';
 
 /** 已选 File → 相对路径键：目录选择去掉所选目录名，单独选文件用文件名。不合法则返回 null。 */
 export function relativeKeyForFile(file) {

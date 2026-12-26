@@ -1,1 +1,1 @@
-export { PINYIN_CHARS, PINYIN_READ } from "../core/pinyinTable.js";
+export { PINYIN_CHARS, PINYIN_READ } from "../engine/domains/search.js";

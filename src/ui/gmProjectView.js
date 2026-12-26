@@ -36,14 +36,14 @@ import {
   importProjectJson,
   exportProjectMarkdown,
   exportProjectCsv,
-} from "../core/gmEvalProject.js";
-import { GB39786_DOMAINS, importGmEvalJson } from "../core/gmEvalScoring.js";
-import { ASN1_SAMPLE_DER } from "../core/asn1Parse.js";
-import { getOp } from "../core/registry.js";
-import { ensureOp } from "../core/lazyCore.js";
-import { ensureSmModuleReady, isProtectedSmOp } from "../core/smModuleGate.js";
-import { sm3Bytes } from "../core/hashExt.js";
-import { bytesToHex } from "../core/bytesIo.js";
+} from "../engine/domains/gm.js";
+import { GB39786_DOMAINS, importGmEvalJson } from "../engine/domains/gm.js";
+import { ASN1_SAMPLE_DER } from "../engine/domains/gm.js";
+import { getOp } from "../engine/domains/registry.js";
+import { ensureOp } from "../engine/domains/registry.js";
+import { ensureSmModuleReady, isProtectedSmOp } from "../engine/domains/registry.js";
+import { sm3Bytes } from "../engine/domains/gm.js";
+import { bytesToHex } from "../engine/domains/io.js";
 import { icon as iconSvg } from "./icons.js";
 import { enterSurface, setDisclosure, animateFeedback } from "./expressiveMotion.js";
 import { showToast } from "./controlFeedback.js";

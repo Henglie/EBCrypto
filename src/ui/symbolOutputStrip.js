@@ -1,4 +1,4 @@
-import { findSymbolDefinition, resolveOutputSymbols } from '../core/symbolInputController.js';
+import { findSymbolDefinition, resolveOutputSymbols } from '../engine/domains/symbols.js';
 import { createSymbolPicture } from './symbolKeyboard.js';
 
 function ensureSymbolKeyboardStylesheet() {

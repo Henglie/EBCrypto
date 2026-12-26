@@ -11,7 +11,7 @@
 //
 // 依赖：limitGuard.js（资源预算）。
 
-import { checkLimit } from "./limitGuard.js";
+import { checkLimit, getLimitContext } from "./limitGuard.js";
 
 const MAX_DIM = 16384;
 const IMAGE_PIXELS_SOFT = 16 * 1024 * 1024;
@@ -19,7 +19,7 @@ const IMAGE_PIXELS_HARD = 64 * 1024 * 1024;
 
 function _limitParams(params) {
   if (params && typeof params === "object") return params;
-  const g = globalThis.__ebctfLimitParams;
+  const g = getLimitContext();
   return g && typeof g === "object" ? g : null;
 }
 

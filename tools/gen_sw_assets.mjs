@@ -160,7 +160,7 @@ export async function generateSwAssets({ dryRun = false, json = false } = {}) {
   if (leaked.length) {
     throw new Error(`离线包条目仍在预缓存清单（EXCLUDE_RULES 失配）：${leaked.join(", ")}`);
   }
-  const assets = ["./", "./index.html", "./minimal.html", "./manifest.json", "./sw.js", "./sw-assets.js", "./sw-packs.js"]
+  const assets = ["./", "./index.html", "./minimal.html", "./ui-shell.html", "./manifest.json", "./sw.js", "./sw-assets.js", "./sw-packs.js"]
     .concat(kept.map((file) => `./${file.replaceAll("\\", "/")}`));
 
   // ② 离线使用手册（manual/*.html）显式禁止进入预缓存清单
@@ -170,7 +170,7 @@ export async function generateSwAssets({ dryRun = false, json = false } = {}) {
   const swSource = await readFile("sw.js", "utf8");
   // Exclude the generated stamp from its own digest so regeneration is idempotent.
   const swWithoutStamp = swSource.replace(/^\/\/ BUILD-STAMP:.*\r?\n/m, "");
-  for (const file of ["index.html", "minimal.html", "manifest.json", "sw.js", ...kept]) {
+  for (const file of ["index.html", "minimal.html", "ui-shell.html", "manifest.json", "sw.js", ...kept]) {
     hash.update(file);
     hash.update(file === "sw.js" ? swWithoutStamp : await readFile(file));
   }

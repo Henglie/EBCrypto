@@ -1,6 +1,7 @@
-import { LOCAL_TOOL_CATALOG, LOCAL_TOOLS_SCHEMA, formatLocalToolArgv, formatLocalToolCommand } from '../core/localToolCatalog.js';
-import { bridgeHealth } from '../core/localBridge.js';
-import { fetchLocalBridge } from '../core/bridgeTransport.js';
+import { uiServices } from "../engine/uiServices.js";
+import { LOCAL_TOOL_CATALOG, LOCAL_TOOLS_SCHEMA, formatLocalToolArgv, formatLocalToolCommand } from '../engine/domains/platform.js';
+import { bridgeHealth } from '../engine/domains/platform.js';
+import { fetchLocalBridge } from '../engine/domains/platform.js';
 import { icon as iconSvg } from './icons.js';
 import { attachModalLifecycle, closeModalSurface } from './modalLifecycle.js';
 import { enterSurface, animateFeedback } from './expressiveMotion.js';
@@ -36,7 +37,7 @@ export const LOCAL_TOOLS_TEXT = {
 };
 
 function isCnBase() {
-  if (typeof globalThis.window?.__ebctfIsCnBase === 'function') return globalThis.window.__ebctfIsCnBase();
+  if (typeof globalThis.window?.__ebctfIsCnBase === 'function') return globalThis.uiServices.isCnBase();
   const lang = globalThis.document?.documentElement.lang || globalThis.navigator?.language || 'zh';
   return /^(zh|bo|ug|za-Latn|mn-Mong)/i.test(lang);
 }

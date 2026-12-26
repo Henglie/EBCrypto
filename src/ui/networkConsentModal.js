@@ -1,3 +1,4 @@
+import { uiServices } from "../engine/uiServices.js";
 import { icon as iconSvg } from "./icons.js";
 import { attachModalLifecycle, closeModalSurface } from "./modalLifecycle.js";
 
@@ -27,8 +28,8 @@ export const NETWORK_CONSENT_TEXT = Object.freeze({
 
 function isZhLocale() {
   try {
-    if (typeof window !== "undefined" && typeof window.__ebctfIsCnBase === "function") {
-      return !!window.__ebctfIsCnBase();
+    if (typeof window !== "undefined" && typeof uiServices.isCnBase === "function") {
+      return !!uiServices.isCnBase();
     }
     const lang = typeof document !== "undefined" ? (document.documentElement.getAttribute("lang") || "") : "";
     if (lang) return /^(zh|bo|ug|za|mn)/i.test(lang);
@@ -39,8 +40,8 @@ function isZhLocale() {
 function tr(key, ...args) {
   const fullKey = `ui.netConsent.${key}`;
   try {
-    if (typeof window !== "undefined" && typeof window.__ebctfT === "function") {
-      const val = window.__ebctfT(fullKey, ...args);
+    if (typeof window !== "undefined" && typeof uiServices.t === "function") {
+      const val = uiServices.t(fullKey, ...args);
       if (val && val !== fullKey) return val;
     }
   } catch { /* fallback below */ }

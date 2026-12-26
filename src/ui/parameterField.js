@@ -55,7 +55,8 @@ export function measureParamValueSize(value, kind = 'auto') {
 export function attachParameterField(input, { container = input.parentElement, expand = true, clean = false, metrics = false,
   metricKind = 'auto', file = null, parseFile, openEditor, getContext = () => null, apply, text = key => key, title = '' } = {}) {
   if (!input || !container) return;
-  if (input.placeholder && !input.title) input.title = input.placeholder;
+  const baseTitle = input.title || input.placeholder || '';
+  if (baseTitle && !input.title) input.title = baseTitle;
   const multiline = input.tagName === 'TEXTAREA';
   if (input.__parameterField) return input.__parameterField;
   const editor = document.createElement('div'); editor.className = 'param-editor' + (multiline ? ' param-editor-multiline' : '');
@@ -69,15 +70,27 @@ export function attachParameterField(input, { container = input.parentElement, e
   for (const accessory of container.querySelectorAll('.secret-eye-btn, :scope > .exp-btn')) controls.append(accessory);
   const status = document.createElement('span'); status.className = 'param-import-status';
   status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); status.setAttribute('aria-atomic', 'true');
-  const sizeBadge = document.createElement('span'); sizeBadge.className = 'param-byte-badge';
-  sizeBadge.setAttribute('aria-live', 'polite');
   const syncSizeBadge = () => {
-    if (!metrics) { sizeBadge.textContent = ''; sizeBadge.hidden = true; return; }
+    const fallbackTitle = input.dataset.baseTitle ?? baseTitle;
+    if (!metrics) {
+      delete input.dataset.paramSize;
+      if (fallbackTitle) input.title = fallbackTitle; else input.removeAttribute('title');
+      editor.removeAttribute('title');
+      return;
+    }
     const { bytes, bits } = measureParamValueSize(input.value, metricKind);
-    if (!bytes && !bits) { sizeBadge.textContent = ''; sizeBadge.hidden = true; return; }
+    if (!bytes && !bits) {
+      delete input.dataset.paramSize;
+      if (fallbackTitle) input.title = fallbackTitle; else input.removeAttribute('title');
+      editor.removeAttribute('title');
+      return;
+    }
     const customText = text('sizeBadge', bytes, bits);
-    sizeBadge.textContent = customText && customText !== 'sizeBadge' ? customText : `${bytes} B · ${bits} bit`;
-    sizeBadge.hidden = false;
+    const sizeText = customText && customText !== 'sizeBadge' ? customText : `${bytes} B · ${bits} bit`;
+    input.dataset.paramSize = sizeText;
+    const hoverText = fallbackTitle ? `${sizeText}\n${fallbackTitle}` : sizeText;
+    input.title = hoverText;
+    editor.title = hoverText;
   };
   let revision = 0, loadSequence = 0;
   input.addEventListener('input', () => { revision++; loadSequence++; status.textContent = ''; delete status.dataset.state; syncSizeBadge(); });
@@ -175,7 +188,6 @@ export function attachParameterField(input, { container = input.parentElement, e
   if (labelNode) {
     const headTools = document.createElement('div'); headTools.className = 'param-head-tools';
     if (mode) headTools.append(mode);
-    if (metrics) headTools.append(sizeBadge);
     headTools.append(controls);
     labelNode.after(headTools);
     editor.classList.add('param-editor-headed');
@@ -185,7 +197,6 @@ export function attachParameterField(input, { container = input.parentElement, e
       footer.append(status); editor.after(footer);
     }
   } else {
-    if (metrics) controls.prepend(sizeBadge);
     editor.append(controls);
     if (file || expand || metrics || (clean && !secret)) {
       const footer = document.createElement('div'); footer.className = 'param-import-footer';

@@ -31,9 +31,9 @@
 import { connectSpecialDraft, newDraftIdentity } from './workspaceDrafts.js';
 import { batchCsvSection } from './batchCsvSection.js';
 import { enterSurface, animateFeedback } from './expressiveMotion.js';
-import { createFileBatchRunner } from '../core/fileBatchRunner.js';
-import { fileBatchArtifacts, normalizeFileBatchProduct } from '../core/fileBatchProducts.js';
-import { isResultSecretOp, isSensitiveParamKey, sanitizeReport } from '../core/secretPolicy.js';
+import { createFileBatchRunner } from '../engine/domains/batch.js';
+import { fileBatchArtifacts, normalizeFileBatchProduct } from '../engine/domains/batch.js';
+import { isResultSecretOp, isSensitiveParamKey, sanitizeReport } from '../engine/domains/security.js';
 
 const FALLBACK = {
   "ui.batch.title": "批量处理",

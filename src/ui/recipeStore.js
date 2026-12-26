@@ -1,1 +1,1 @@
-export * from "../core/recipeStore.js";
+export * from "../engine/domains/recipe.js";

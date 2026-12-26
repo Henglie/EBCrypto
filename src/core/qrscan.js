@@ -51,7 +51,7 @@ import { detectAndSample } from "./symboldetect.js";
 import { decodeFindlessFromGray, decodeFindless, estimateInk, moduleInkConfidence } from "./qrFindless.js";
 import { zxingReadRgba, qrZxingFormatsOf } from "./qrZxing.js";
 import { fixQrText, qrPayloadKind } from "./qrText.js";
-import { checkLimit, withLimit } from "./limitGuard.js";
+import { checkLimit, withLimit, getLimitContext } from "./limitGuard.js";
 
 const IMAGE_PIXELS_SOFT = 16 * 1024 * 1024;
 const IMAGE_PIXELS_HARD = 64 * 1024 * 1024;
@@ -71,7 +71,7 @@ function _budgetOf(jpeg) {
 function _limitParams(params) {
   if (params && params.params && typeof params.params === "object") return params.params;
   if (params && typeof params === "object") return params;
-  const g = globalThis.__ebctfLimitParams;
+  const g = getLimitContext();
   return g && typeof g === "object" ? g : null;
 }
 

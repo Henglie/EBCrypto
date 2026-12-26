@@ -1,5 +1,6 @@
+import { uiServices } from "../engine/uiServices.js";
 // loadingScreen.js — 启动加载屏（盖白屏 + 进度 + 当前加载项）。
-// 独立模块，自带轻量 el/msym，经 window.__ebctfT 取 i18n，不反向 import main.js。
+// 独立模块，自带轻量 el/msym，经 uiServices.t 取 i18n，不反向 import main.js。
 // 范式仿 envPanel.js / recipeView.js：样式走 JS 注入幂等 <style>，复用 theme.css 令牌。
 //
 // 关键约束：本组件在 DOMContentLoaded 尽早调用，此刻字库子集 / Material Symbols 图标字体
@@ -38,8 +39,8 @@ const _ZH = {
 };
 function t(key, ...a) {
   try {
-    if (typeof window !== "undefined" && window.__ebctfT) {
-      const v = window.__ebctfT(key, ...a);
+    if (typeof window !== "undefined" && uiServices.t) {
+      const v = uiServices.t(key, ...a);
       if (v && v !== key) return v;
     }
   } catch { /* 回退 */ }

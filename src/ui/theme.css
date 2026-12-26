@@ -41,13 +41,13 @@
   --n-95: #f6f3f1;
   --n-99: #fffbff;
 
- /* ---- 圆角（Telegram 原生紧凑圆角刻度） ---- */
+ /* ---- 圆角（与 DESIGN.md / src/ui-kit/tokens.css 同心圆角单源对齐） ---- */
   --r-xs: 4px;
   --r-sm: 6px;
   --r-md: 8px;
-  --r-lg: 10px;
-  --r-xl: 12px;
-  --r-full: 999px;
+  --r-lg: 12px;
+  --r-xl: 16px;
+  --r-full: 9999px;
   --line-subtle: color-mix(in srgb, var(--outline-var) 55%, transparent);
   --focus-ring: color-mix(in srgb, var(--primary) 22%, transparent);
   --workspace-bg: color-mix(in srgb, var(--surface) 75%, var(--surface-1));
@@ -63,13 +63,18 @@
   --nav-item-height: 36px;
   --topbar-height: 48px;
 
- /* ---- 间距 ---- */
+ /* ---- 间距（严格 4px 疏密节奏，与 DESIGN.md / src/ui-kit/tokens.css 对齐） ---- */
   --sp-1: 4px;
   --sp-2: 8px;
   --sp-3: 12px;
   --sp-4: 16px;
   --sp-5: 24px;
   --sp-6: 32px;
+  --gap-micro: 4px;
+  --gap-control: 8px;
+  --gap-group: 16px;
+  --gap-section: 24px;
+  --pad-card: 20px;
 
  /* ---- 字体 ----
   * --font 追加民族文字字体（民族文字字体批落地）：系统自带的蒙文/维文字体优先，天珩全字库兜底
@@ -144,6 +149,9 @@
   --warning-text: #ffb77c;
 
   --field-bg: var(--surface-1);
+  --editor-well-bg: color-mix(in srgb, #000000 32%, var(--surface));
+  --field-focus-bg: color-mix(in srgb, var(--on-surface) 5%, var(--field-bg));
+  --field-inset-shadow: inset 0 2px 5px rgba(0, 0, 0, .58), inset 0 1px 1px rgba(0, 0, 0, .42), inset 0 0 0 1px rgba(0, 0, 0, .28), inset 0 -1px 0 rgba(255, 255, 255, .07);
 
   --flag-hit: #ffe082;
   --flag-format: #ffca28;
@@ -184,7 +192,27 @@ html[data-theme="light"] {
   --warning-text: #a34e00;
 
   --field-bg: var(--surface-1);
+  --editor-well-bg: color-mix(in srgb, var(--on-surface) 4.5%, var(--surface));
+  --field-focus-bg: color-mix(in srgb, var(--on-surface) 4%, var(--field-bg));
+  --field-inset-shadow: inset 0 2px 4px rgba(0, 0, 0, .10), inset 0 1px 1px rgba(0, 0, 0, .08), inset 0 0 0 1px rgba(0, 0, 0, .06), inset 0 -1px 0 rgba(255, 255, 255, .75);
 
   --flag-hit: #ffb300;
   --flag-format: #ffca28;
+}
+
+/* ============ Style-Agnostic Standard Semantic UI Token Bridge (MT876) ============ */
+:root {
+  --ui-surface-bg: var(--bg);
+  --ui-surface-1: var(--surface-1);
+  --ui-surface-2: var(--surface-2);
+  --ui-surface-hover: var(--surface-3);
+  --ui-surface-active: var(--surface-4);
+  --ui-ink: var(--on-surface);
+  --ui-ink-muted: var(--on-surface-var);
+  --ui-accent: var(--primary);
+  --ui-on-accent: var(--on-primary);
+  --ui-font: var(--font);
+  --ui-radius-sm: var(--r-sm);
+  --ui-radius-md: var(--r-md);
+  --ui-radius-lg: var(--r-lg);
 }

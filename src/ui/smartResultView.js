@@ -1,4 +1,4 @@
-import { computeSignals, SIGNAL_LIMITS } from "../core/magic/signals.js";
+import { computeSignals, SIGNAL_LIMITS } from "../engine/domains/magic.js";
 import { ensureExpStyles } from "./expandableInput.js";
 import { attachModalLifecycle, closeModalSurface } from "./modalLifecycle.js";
 import { enterSurface, exitSurface, animateFeedback } from './expressiveMotion.js';
@@ -9,7 +9,7 @@ import { createRegexEngine, DEFAULT_LIMITS } from "./targetRegexEngine.js";
 // ============ 真实有界正则引擎接入（/接线）============
 // 引擎在专用 Worker 内真执行，父级 budgetMs 到点 terminate 真杀（非同线程伪超时）。
 const STORE_KEY = "ebctf.targets.v2";
-const PREVIEW_KEY = "mt575.preview.targets.v2";
+const PREVIEW_KEY = "ebctf.preview.targets.v2";
 const LEGACY_KEY = "ebctf.targets.v1";
 const MAXT = DEFAULT_LIMITS.maxTargets;       // 64
 const MAXLEN = DEFAULT_LIMITS.maxPatternLen;  // 256
@@ -345,20 +345,20 @@ export function createTargetEditor() {
   // ---- DOM ----
   const root = document.createElement("div");
   const rowEl = document.createElement("div");
-  rowEl.className = "mt575-row";
+  rowEl.className = "target-row";
   const label = document.createElement("span");
-  label.className = "mt575-label";
+  label.className = "target-label";
   label.textContent = words().title;
   const box = document.createElement("span");
-  box.className = "mt575-box";
+  box.className = "target-box";
   box.title = words().boxTitle;
   const input = document.createElement("input");
-  input.className = "mt575-in";
+  input.className = "target-in";
   input.spellcheck = false;
   input.setAttribute("aria-label", words().inputAria);
   input.placeholder = words().literalHint;
   const mode = document.createElement("span");
-  mode.className = "mt575-mode";
+  mode.className = "target-mode";
   mode.setAttribute("role", "group");
   mode.setAttribute("aria-label", words().modeAria);
   const mLit = document.createElement("button");
@@ -372,80 +372,90 @@ export function createTargetEditor() {
   expBtn.title = words().expandAria; expBtn.setAttribute("aria-label", words().expandAria);
   try { expBtn.innerHTML = iconSvg("open_in_full"); } catch { expBtn.textContent = "□"; }
   const statusEl = document.createElement("div");
-  statusEl.className = "mt582-status";
+  statusEl.className = "target-status";
   statusEl.setAttribute("role", "status");
-  box.append(input);
-  rowEl.append(label, box, expBtn, mode);
+  box.append(input, expBtn);
+  rowEl.append(label, box, mode);
   root.append(rowEl, statusEl);
 
   if (broken) statusEl.textContent = words().brokenConfig + broken;
   else if (safeGet(STORE_KEY) === null) { try { localStorage.setItem(STORE_KEY, JSON.stringify(config)); } catch {} }
   setActiveTargets(config.targets);
 
-  if (!document.getElementById("mt575-tags-style")) {
+  if (!document.getElementById("target-tags-style")) {
     const st = document.createElement("style");
-    st.id = "mt575-tags-style";
+    st.id = "target-tags-style";
     st.textContent = `
-.mt575-row { display:flex; align-items:center; gap:var(--sp-2); width:100%; min-width:0; }
-.mt575-label { font-size:var(--fs-sm); color:var(--on-surface-var); flex:none; }
-.mt575-box { flex:1; min-width:120px; display:flex; flex-wrap:wrap; align-items:center; gap:6px;
-  padding:calc(var(--sp-2) - 2px) var(--sp-3); cursor:text;
-  background:var(--field-bg); border:1px solid var(--outline-var); border-radius:var(--r-sm);
+.target-row { display:flex; align-items:center; gap:var(--sp-2); width:100%; min-width:0; }
+.target-label { font-size:var(--fs-sm); color:var(--on-surface-var); flex:none; }
+.target-box { flex:1; min-width:120px; display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px;
+   padding:6px 8px 6px 12px; cursor:text;
+   background:var(--field-bg, var(--surface)); border:0; border-radius:var(--r-md);
   font-size:var(--fs-base); color:var(--on-surface); }
-.mt575-box:focus-within { outline:2px solid var(--primary); border-color:transparent; }
-.mt575-chip { display:inline-flex; align-items:center; gap:6px; padding:3px 6px 3px 8px;
-  border-radius:var(--r-sm); background:var(--primary-container); color:var(--on-primary-container); border:1px solid var(--outline-var);
+.target-box:focus-within { outline:none; background:var(--field-focus-bg, var(--surface-hi)); }
+.target-box > .exp-btn {
+  margin-inline-start:auto; flex:none;
+  width:28px; height:28px; min-width:28px; min-height:28px; padding:0;
+  display:inline-flex; align-items:center; justify-content:center;
+  border:0; border-radius:var(--r-sm);
+  background:transparent; color:var(--on-surface-var); cursor:pointer;
+}
+.target-box > .exp-btn:hover { background:var(--surface-hi); color:var(--on-surface); }
+.target-box > .exp-btn .msym { font-size:17px; }
+.target-chip { display:inline-flex; align-items:center; gap:4px; padding:4px 8px;
+   border-radius:var(--r-sm); background:var(--primary-container); color:var(--on-primary-container); border:0;
   font-size:14px; line-height:20px; max-width:100%; cursor:pointer; user-select:none; }
-.mt575-chip:hover { border-color:var(--outline); }
-.mt575-chip .txt { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:240px; }
-.mt575-chip[aria-pressed="false"] { opacity:.45; border-style:dashed; }
-.mt575-chip[aria-pressed="false"] .txt { text-decoration:line-through; }
-.mt575-dot { width:8px; height:8px; border-radius:50%; background:var(--outline-var); flex:none;
+.target-chip:hover { border-color:var(--outline); }
+.target-chip .txt { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:240px; }
+.target-chip[aria-pressed="false"] { opacity:.45; }
+.target-chip[aria-pressed="false"] .txt { text-decoration:line-through; }
+.target-dot { width:8px; height:8px; border-radius:50%; background:var(--outline-var); flex:none;
   pointer-events:none; }
-.mt575-chip:not([aria-pressed="false"]) .mt575-dot { background:var(--primary); }
-.mt575-re { color:inherit; font-size:12px; flex:none; user-select:none; pointer-events:none; }
-.mt575-x { border:0; background:none; color:inherit; cursor:pointer; font-size:14px;
+.target-chip:not([aria-pressed="false"]) .target-dot { background:var(--primary); }
+.target-re { color:inherit; font-size:12px; flex:none; user-select:none; pointer-events:none; }
+.target-x { border:0; background:none; color:inherit; cursor:pointer; font-size:14px;
   line-height:1; padding:2px 4px; flex:none; border-radius:var(--r-sm); }
-.mt575-x:hover { color:var(--on-primary-container); background:var(--primary-container); box-shadow:inset 0 0 0 1px currentColor; }
-.mt575-in { flex:1 1 160px; min-width:155px; border:0; background:transparent; color:var(--on-surface);
+.target-x:hover { color:var(--on-primary-container); background:var(--primary-container); }
+.target-in { flex:1 1 160px; min-width:155px; border:0; background:transparent; color:var(--on-surface);
   font-size:var(--fs-sm); outline:none; padding:2px 0; }
-.mt575-in::placeholder { color:var(--on-surface-var); }
-.mt575-in[aria-invalid="true"] { outline:1px solid var(--primary); }
-.mt575-mode { display:inline-flex; border:1px solid var(--outline-var); border-radius:var(--r-sm);
-  overflow:hidden; flex:none; }
-.mt575-mode button { border:0; background:var(--field-bg); color:var(--on-surface-var); font-size:var(--fs-sm);
+.target-in::placeholder { color:var(--on-surface-var); }
+.target-in[aria-invalid="true"] { outline:1px solid var(--primary); }
+.target-mode { --segment-height:30px; flex:none; background:var(--surface-2); border-radius:var(--r-md); }
+.target-mode:not(.m3-segmented) { display:inline-flex; padding:3px; gap:2px; border:0; }
+.target-mode:not(.m3-segmented) button { border:0; border-radius:var(--r-sm); background:transparent; color:var(--on-surface-var); font-size:var(--fs-sm);
   padding:4px 10px; cursor:pointer; }
-.mt575-mode button[aria-pressed="true"] { background:var(--surface-hi); color:var(--primary); }
-.mt582-status { font-size:12px; color:var(--primary); min-height:18px; margin-top:6px; }
-.mt575-list-status { font-size:12px; color:var(--primary); min-height:18px; margin-top:6px; }
+.target-mode:not(.m3-segmented) button[aria-pressed="true"] { background:var(--primary); color:var(--on-primary); }
+html[data-contrast="high"] :is(.target-box, .target-chip, .target-mode) { border:1px solid var(--on-surface); }
+.target-status { font-size:12px; color:var(--primary); min-height:18px; margin-top:6px; }
+.target-list-status { font-size:12px; color:var(--primary); min-height:18px; margin-top:6px; }
 /* 右键菜单 */
-.mt575-menu { position:fixed; z-index:130; min-width:140px; padding:4px; display:flex; flex-direction:column;
+.target-menu { position:fixed; z-index:130; min-width:140px; padding:4px; display:flex; flex-direction:column;
   background:var(--surface-2); border:1px solid color-mix(in srgb, var(--outline-var) 60%, transparent); border-radius:10px;
   box-shadow:var(--elevation-floating, var(--el-2)); }
-.mt575-menu button { display:flex; align-items:center; gap:var(--sp-2); border:0; background:none;
+.target-menu button { display:flex; align-items:center; gap:var(--sp-2); border:0; background:none;
   color:var(--on-surface); font-size:14px; text-align:start; padding:8px 12px; cursor:pointer;
   border-radius:7px; }
-.mt575-menu button:hover { background:var(--surface-hi); }
-.mt575-list-scroll { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; gap:var(--sp-2); }
-.mt575-li { display:flex; align-items:center; gap:var(--sp-2); padding:6px 8px; min-height:44px;
+.target-menu button:hover { background:var(--surface-hi); }
+.target-list-scroll { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; gap:var(--sp-2); }
+.target-li { display:flex; align-items:center; gap:var(--sp-2); padding:6px 8px; min-height:44px;
   background:var(--field-bg); border:1px solid var(--outline-var); border-radius:var(--r-sm); cursor:pointer; }
-.mt575-li:hover { border-color:var(--outline); }
-.mt575-li .mt575-dot { width:10px; height:10px; }
-.mt575-li .txt { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--on-surface); }
-.mt575-li[aria-pressed="false"] .txt { text-decoration:line-through; color:var(--on-surface-var); }
-.mt575-li .act { flex:none; border:1px solid var(--outline); background:var(--surface-3);
+.target-li:hover { border-color:var(--outline); }
+.target-li .target-dot { width:10px; height:10px; }
+.target-li .txt { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--on-surface); }
+.target-li[aria-pressed="false"] .txt { text-decoration:line-through; color:var(--on-surface-var); }
+.target-li .act { flex:none; border:1px solid var(--outline); background:var(--surface-3);
   color:var(--on-surface); border-radius:var(--r-md); padding:7px 16px; font-size:13px;
   font-weight:600; cursor:pointer; line-height:1;
   transition: background var(--dur-short) var(--ease), color var(--dur-short) var(--ease), border-color var(--dur-short) var(--ease); }
-.mt575-li .act:hover { background:var(--surface-hi); border-color:var(--on-surface-var); }
-.mt575-li .act:active { filter: brightness(.94); }
-.mt575-list-foot { display:flex; align-items:center; gap:var(--sp-2); margin-top:var(--sp-4); }
-.mt575-list-foot input { flex:1; min-width:0; padding:8px 12px; font-size:var(--fs-base); color:var(--on-surface);
+.target-li .act:hover { background:var(--surface-hi); border-color:var(--on-surface-var); }
+.target-li .act:active { filter: brightness(.94); }
+.target-list-foot { display:flex; align-items:center; gap:var(--sp-2); margin-top:var(--sp-4); }
+.target-list-foot input { flex:1; min-width:0; padding:8px 12px; font-size:var(--fs-base); color:var(--on-surface);
   background:var(--field-bg); border:1px solid var(--outline-var); border-radius:var(--r-sm); outline:none; }
-.mt575-list-foot input:focus { outline:2px solid var(--primary); border-color:transparent; }
+.target-list-foot input:focus { outline:2px solid var(--primary); border-color:transparent; }
 @media (max-width:600px) {
-  .mt575-row { flex-wrap:wrap; }
-  .mt575-box { width:100%; }
+  .target-row { flex-wrap:wrap; }
+  .target-box { width:100%; }
 }`;
     document.head.appendChild(st);
   }
@@ -501,7 +511,7 @@ export function createTargetEditor() {
     e.preventDefault(); e.stopPropagation();
     closeMenu();
     menu = document.createElement("div");
-    menu.className = "mt575-menu";
+    menu.className = "target-menu";
     menu.setAttribute("role", "menu");
     const mk = (txt, fn) => {
       const b = document.createElement("button");
@@ -534,7 +544,7 @@ export function createTargetEditor() {
       catch (e) {
         statusEl.textContent = (e && e.code ? e.code + " " : "") + (e && e.message ? e.message : words().invalidRegex);
         animateFeedback(statusEl);
-        const c = box.querySelectorAll(".mt575-chip");
+        const c = box.querySelectorAll(".target-chip");
         const idx = config.targets.indexOf(t);
         if (c[idx]) c[idx].setAttribute("aria-invalid", "true");
         saving = false; return;
@@ -547,7 +557,7 @@ export function createTargetEditor() {
   /* ---- chip（框内紧凑态）：整 chip 点击=启停；× 删除；右键菜单 ---- */
   function chip(t) {
     const c = document.createElement("span");
-    c.className = "mt575-chip";
+    c.className = "target-chip";
     c.setAttribute("role", "button");
     c.setAttribute("tabindex", "0");
     c.setAttribute("aria-pressed", t.enabled ? "true" : "false");
@@ -559,11 +569,11 @@ export function createTargetEditor() {
     });
     c.addEventListener("contextmenu", (e) => openMenu(e, t));
     const dot = document.createElement("span");
-    dot.className = "mt575-dot"; dot.title = t.enabled ? words().enable : words().disable;
+    dot.className = "target-dot"; dot.title = t.enabled ? words().enable : words().disable;
     const txt = document.createElement("span");
     txt.className = "txt"; txt.textContent = t.expression;
     const x = document.createElement("button");
-    x.type = "button"; x.className = "mt575-x"; x.textContent = "×";
+    x.type = "button"; x.className = "target-x"; x.textContent = "×";
     x.setAttribute("aria-label", words().deleteAria + t.expression);
     x.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -573,7 +583,7 @@ export function createTargetEditor() {
     c.append(dot);
     if (t.mode === "regex") {
       const re = document.createElement("span");
-      re.className = "mt575-re"; re.textContent = ".*"; re.title = words().regexTarget;
+      re.className = "target-re"; re.textContent = ".*"; re.title = words().regexTarget;
       c.append(re);
     }
     c.append(txt, x);
@@ -581,17 +591,17 @@ export function createTargetEditor() {
   }
 
   function draw() {
-    box.querySelectorAll(".mt575-chip").forEach((n) => n.remove());
+    box.querySelectorAll(".target-chip").forEach((n) => n.remove());
     for (const t of config.targets) box.insertBefore(chip(t), input);
   }
 
   /* ---- 框内原位编辑 ---- */
   function startEdit(t) {
     const i = config.targets.indexOf(t);
-    const c = box.querySelectorAll(".mt575-chip")[i];
+    const c = box.querySelectorAll(".target-chip")[i];
     if (!c) return;
     const edit = document.createElement("input");
-    edit.className = "mt575-in"; edit.value = t.expression;
+    edit.className = "target-in"; edit.value = t.expression;
     edit.setAttribute("aria-label", words().editAria);
     c.replaceChildren(edit);
     edit.focus(); edit.select();
@@ -627,7 +637,7 @@ export function createTargetEditor() {
   let listModal = null;
   function drawList() {
     if (!listDialog) return;
-    const scroll = listDialog.querySelector(".mt575-list-scroll");
+    const scroll = listDialog.querySelector(".target-list-scroll");
     scroll.replaceChildren();
     if (!config.targets.length) {
       const empty = document.createElement("div");
@@ -637,7 +647,7 @@ export function createTargetEditor() {
     }
     for (const t of config.targets) {
       const li = document.createElement("div");
-      li.className = "mt575-li";
+      li.className = "target-li";
       li.setAttribute("role", "button"); li.setAttribute("tabindex", "0");
       li.setAttribute("aria-pressed", t.enabled ? "true" : "false");
       li.title = words().rowTitle;
@@ -647,7 +657,7 @@ export function createTargetEditor() {
         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleEnable(t); }
       });
       li.addEventListener("contextmenu", (e) => openMenu(e, t));
-      const dot = document.createElement("span"); dot.className = "mt575-dot";
+      const dot = document.createElement("span"); dot.className = "target-dot";
       const txt = document.createElement("span"); txt.className = "txt"; txt.textContent = t.expression;
       const bEdit = document.createElement("button");
       bEdit.type = "button"; bEdit.className = "act"; bEdit.textContent = words().edit;
@@ -660,13 +670,13 @@ export function createTargetEditor() {
       });
       li.append(dot);
       if (t.mode === "regex") {
-        const re = document.createElement("span"); re.className = "mt575-re"; re.textContent = ".*";
+        const re = document.createElement("span"); re.className = "target-re"; re.textContent = ".*";
         li.append(re);
       }
       li.append(txt, bEdit, bDel);
       scroll.appendChild(li);
     }
-    const cnt = listDialog.querySelector(".mt575-count");
+    const cnt = listDialog.querySelector(".target-count");
     if (cnt) cnt.textContent = String(config.targets.length);
   }
   function closeList() {
@@ -678,9 +688,9 @@ export function createTargetEditor() {
   expBtn.addEventListener("click", () => {
     if (listDialog) { closeList(); return; }
     const ov = document.createElement("div");
-    ov.className = "exp-overlay mt575-anim";
+    ov.className = "exp-overlay target-anim";
     const dlg = document.createElement("div");
-    dlg.className = "exp-dialog mt575-anim";
+    dlg.className = "exp-dialog target-anim";
     dlg.setAttribute("role", "dialog");
     dlg.setAttribute("aria-modal", "true");
     dlg.setAttribute("aria-label", words().listAria);
@@ -690,7 +700,7 @@ export function createTargetEditor() {
     title.className = "exp-title";
     title.append(words().title + " ", (() => {
       const s = document.createElement("span");
-      s.className = "mt575-count"; s.style.cssText = "color:var(--on-surface-var);font-size:14px";
+      s.className = "target-count"; s.style.cssText = "color:var(--on-surface-var);font-size:14px";
       return s;
     })());
     const closeBtn = document.createElement("button");
@@ -700,9 +710,9 @@ export function createTargetEditor() {
     closeBtn.addEventListener("click", closeList);
     head.append(title, closeBtn);
     const scroll = document.createElement("div");
-    scroll.className = "mt575-list-scroll";
+    scroll.className = "target-list-scroll";
     const foot = document.createElement("div");
-    foot.className = "mt575-list-foot";
+    foot.className = "target-list-foot";
     const addIn = document.createElement("input");
     addIn.placeholder = words().addPlaceholder;
     addIn.setAttribute("aria-label", words().addAria);
@@ -729,11 +739,11 @@ export function createTargetEditor() {
       if (e.isComposing || e.keyCode === 229) return;
       if (e.key === "Enter") { e.preventDefault(); doAdd(); }
     });
-    addIn.setAttribute("aria-describedby", "mt575-list-status");
+    addIn.setAttribute("aria-describedby", "target-list-status");
     foot.append(addIn, addBtn);
     const listStatus = document.createElement("div");
-    listStatus.className = "mt575-list-status";
-    listStatus.id = "mt575-list-status";
+    listStatus.className = "target-list-status";
+    listStatus.id = "target-list-status";
     listStatus.setAttribute("role", "status");
     listStatus.setAttribute("aria-live", "polite");
     dlg.append(head, scroll, foot, listStatus);

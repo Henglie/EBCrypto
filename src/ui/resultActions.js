@@ -1,3 +1,4 @@
+import { uiServices } from "../engine/uiServices.js";
 /*
  * resultActions.js — 结果类型动作按钮行（不依赖 main.js / app.css）
  *
@@ -13,7 +14,7 @@
  * 返回 { root, element, result, actions, dispose }。
  */
 
-import { classifyResult, sanitizeOpenUrl } from "../core/resultTypes.js";
+import { classifyResult, sanitizeOpenUrl } from "../engine/domains/io.js";
 import { icon as iconSvg } from "./icons.js";
 import { writeClipboardText } from './clipboard.js';
 import { runControlAction } from './controlFeedback.js';
@@ -74,8 +75,8 @@ const UI_TEXT = {
 
 function normalizeLocale(locale) {
   if (typeof locale === "string") return /^(zh|bo|ug|za-Latn|mn-Mong)/i.test(locale) ? "zh" : "en";
-  if (typeof window !== "undefined" && typeof window.__ebctfIsCnBase === "function") {
-    return window.__ebctfIsCnBase() ? "zh" : "en";
+  if (typeof window !== "undefined" && typeof uiServices.isCnBase === "function") {
+    return uiServices.isCnBase() ? "zh" : "en";
   }
   if (typeof document !== "undefined") {
     const lang = (document.documentElement && document.documentElement.lang) || "";

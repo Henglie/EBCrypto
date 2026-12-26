@@ -195,7 +195,7 @@ function probePngIdat(buf, MAX = 8192) {
   if (!zb) return null;
   let raw;
   // 显式传 maxOutput：不传会落到 pcapDeep 的默认硬上限（256MiB），
-  // 且超过 64MiB 软阈值时 limitGuard 会调 globalThis.confirm 弹窗阻塞 UI。
+  // 且超过 64MiB 软阈值时 limitGuard 会触发宿主确认或返回 LIMIT_CONFIRM_CODE。
   // 本探测只需验证长度，无需解压超大载荷，超过上限直接视为不可用。
   try { raw = inflateZlibStream(zb, PROBE_MAX_INFLATE); } catch { return null; }
   const n = raw.length;

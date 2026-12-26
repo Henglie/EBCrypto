@@ -73,14 +73,24 @@ export const CATEGORIES = [
 export const OPS = [];
 const _byId = new Map();
 
-// 参数 label 的 i18n：core 不 import i18n，运行期通过 main 暴露的 window.__ebctfT 取值。
+// 参数 label 的 i18n：core 不 import i18n，由宿主/引擎通过 setParamLabelTranslator 显式注入。
 // 参数声明写 labelKey（如 "op.xorBrute.param.keyLength"），label 保留中文作兜底；
 // 语言切换后 renderParam 重新读 d.label 时自动取当前语言，无需重建 op。
+let _paramLabelTranslator = null;
+
+export function setParamLabelTranslator(fn) {
+  _paramLabelTranslator = typeof fn === "function" ? fn : null;
+}
+
+export function getParamLabelTranslator() {
+  return _paramLabelTranslator;
+}
+
 function resolveParamLabel(def) {
   const key = def && def.labelKey;
   if (typeof key !== "string" || !key) return def && def.label;
   try {
-    const tt = typeof window !== "undefined" ? window.__ebctfT : null;
+    const tt = _paramLabelTranslator;
     if (typeof tt === "function") {
       const s = tt(key);
       if (s != null && s !== key) return s;

@@ -27,7 +27,7 @@ export const MOTION = Object.freeze({
   stateEase: SUPPORTS_CSS_LINEAR ? LINEAR_SPRING_SNAPPY : 'cubic-bezier(.22, 1, .36, 1)',
 });
 
-const POPOVER_SELECTOR = '.env-panel, .lang-menu, .family-overflow-menu, .tcm-menu, .io-coding-more-menu, .mt575-menu, .fam-pick-menu, .topbar-actions, [role="menu"]';
+const POPOVER_SELECTOR = '.env-panel, .lang-menu, .family-overflow-menu, .tcm-menu, .io-coding-more-menu, .target-menu, .fam-pick-menu, .topbar-actions, [role="menu"]';
 
 /** Local status changes keep their content readable while settling. */
 export function animateFeedback(node) {
@@ -65,7 +65,7 @@ function shiftSibling(node, owner, offset) {
   node.style.translate = `0 ${[...state.offsets.values()].reduce((a, b) => a + b, 0).toFixed(2)}px`;
 }
 
-/** One progress spring owns clip and sibling positions; the layout is not resized per frame. */
+/** One progress spring owns height and opacity so outer container backgrounds expand/collapse smoothly with zero flash. */
 export function setDisclosure(node, expanded, { immediate = false } = {}) {
   let entry = disclosures.get(node);
   const continued = Boolean(entry);
@@ -76,34 +76,45 @@ export function setDisclosure(node, expanded, { immediate = false } = {}) {
   }
   if (!entry) {
     const model = {};
-    const siblings = [];
-    for (let sib = node.nextElementSibling; sib && siblings.length < 18; sib = sib.nextElementSibling) {
-      if (!sib.hidden && typeof sib.style.translate === 'string' && (!sib.style.translate || siblingOffsets.has(sib))) siblings.push(sib);
-    }
-    const adjacent = siblings[0];
-    node.hidden = true;
-    const folded = adjacent?.getBoundingClientRect().top;
+    const saved = {
+      opacity: node.style.opacity,
+      clipPath: node.style.clipPath,
+      height: node.style.height,
+      overflow: node.style.overflow,
+      paddingTop: node.style.paddingTop,
+      paddingBottom: node.style.paddingBottom,
+      marginTop: node.style.marginTop,
+      marginBottom: node.style.marginBottom,
+      willChange: node.style.willChange,
+    };
     node.hidden = false;
-    const shift = adjacent ? Math.max(0, adjacent.getBoundingClientRect().top - folded) : 0;
-    const saved = { opacity: node.style.opacity, clipPath: node.style.clipPath, willChange: node.style.willChange };
-    const alpha = Number(getComputedStyle(node).opacity);
+    const cs = getComputedStyle(node);
+    const alpha = Number(cs.opacity) || 1;
+    const padTop = parseFloat(cs.paddingTop) || 0;
+    const padBot = parseFloat(cs.paddingBottom) || 0;
+    const marTop = parseFloat(cs.marginTop) || 0;
+    const marBot = parseFloat(cs.marginBottom) || 0;
+    const fullHeight = node.getBoundingClientRect().height;
+    node.style.overflow = 'hidden';
+    node.style.willChange = 'height, opacity';
     entry = {
       model,
       paint({ opacity }) {
         const progress = Math.max(0, Math.min(1, opacity));
-        node.style.clipPath = `inset(0 0 ${((1 - progress) * 100).toFixed(2)}% 0)`;
-        node.style.opacity = String(alpha * (.65 + .35 * progress));
-        if (shift) for (const sib of siblings) shiftSibling(sib, model, -shift * (1 - progress));
+        node.style.height = `${(fullHeight * progress).toFixed(2)}px`;
+        node.style.paddingTop = `${(padTop * progress).toFixed(2)}px`;
+        node.style.paddingBottom = `${(padBot * progress).toFixed(2)}px`;
+        node.style.marginTop = `${(marTop * progress).toFixed(2)}px`;
+        node.style.marginBottom = `${(marBot * progress).toFixed(2)}px`;
+        node.style.opacity = String(alpha * (.25 + .75 * progress));
       },
       stop() {
         HLSpring.forget(model);
         disclosures.delete(node); running.delete(entry);
         node.hidden = !entry.expanded; node.inert = !entry.expanded;
         Object.assign(node.style, saved);
-        if (shift) for (const sib of siblings) shiftSibling(sib, model, null);
       },
     };
-    node.style.willChange = 'opacity, clip-path';
     disclosures.set(node, entry); running.add(entry);
   }
   entry.expanded = expanded;
@@ -193,7 +204,7 @@ export function placeSurface(node, values, options) {
 
 export function finishSurface(node) { surfaces.get(node)?.stop(); }
 
-/** Native details retain their own DOM and summary. Only the existing body children move. */
+/** Native details retain their own DOM and summary while smoothly animating outer height with zero background flash. */
 export function setDetailsExpanded(node, expanded) {
   const summary = node.querySelector(':scope > summary');
   if (!summary) return;
@@ -205,18 +216,28 @@ export function setDetailsExpanded(node, expanded) {
     return;
   }
   if (!entry) {
+    const savedNode = { height: node.style.height, overflow: node.style.overflow, willChange: node.style.willChange };
+    node.open = false;
+    const closedHeight = node.getBoundingClientRect().height;
     node.open = true;
+    const openHeight = node.getBoundingClientRect().height;
     const children = [...node.children].filter(child => child !== summary).map(el => ({ el, inert: el.inert,
-      opacity: el.style.opacity, alpha: Number(getComputedStyle(el).opacity) }));
+      opacity: el.style.opacity, alpha: Number(getComputedStyle(el).opacity) || 1 }));
+    node.style.overflow = 'hidden';
+    node.style.willChange = 'height';
     entry = {
       children, model: {},
       paint({ opacity }) {
         const p = Math.max(0, Math.min(1, opacity));
-        for (const child of children) child.el.style.opacity = String(child.alpha * p);
+        if (openHeight > closedHeight + 0.5) {
+          node.style.height = `${(closedHeight + (openHeight - closedHeight) * p).toFixed(2)}px`;
+        }
+        for (const child of children) child.el.style.opacity = String(child.alpha * (.25 + .75 * p));
       },
       stop() {
         HLSpring.forget(entry.model);
         detailsStates.delete(node); running.delete(entry);
+        Object.assign(node.style, savedNode);
         node.open = entry.expanded;
         for (const child of children) { child.el.inert = child.inert; child.el.style.opacity = child.opacity; }
       },
@@ -240,7 +261,7 @@ export function initExpressiveMotion() {
     const summary = event.target.closest?.('summary');
     const details = summary?.parentElement;
     if (details?.tagName !== 'DETAILS' || details.matches('.io-tools-more, [data-motion="native"]')
-      || event.target.closest('a, button, input, select, textarea') || details.closest('.cm-editor')) return;
+      || event.target.closest('a, button, input, select, textarea, label') || details.closest('.cm-editor')) return;
     event.preventDefault();
     setDetailsExpanded(details, !(detailsStates.get(details)?.expanded ?? details.open));
   });

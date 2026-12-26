@@ -1,3 +1,4 @@
+import { uiServices } from "../engine/uiServices.js";
 /*
  * Result navigation: a plate-free dot/line rail opens a grouped title list.
  * Colors share the result verdict tokens. Group disclosure is retained during
@@ -12,8 +13,8 @@ let tocSequence = 0;
 
 function rt(key, fallback, ...args) {
   try {
-    if (typeof window !== "undefined" && typeof window.__ebctfT === "function") {
-      const v = window.__ebctfT(key, ...args);
+    if (typeof window !== "undefined" && typeof uiServices.t === "function") {
+      const v = uiServices.t(key, ...args);
       if (v && v !== key) return v;
     }
   } catch {}

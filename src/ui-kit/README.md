@@ -44,7 +44,7 @@
 <link rel="stylesheet" href="src/ui-kit/tokens.css" />
 ```
 
-`tokens.css` 提供紧凑几何圆角（`--r-xs: 4px`、`--r-sm: 6px`、`--r-md: 8px`、`--r-lg: 10px`、`--r-xl: 12px`、`--r-full: 999px`）、间距与非线性 GPU 曲线（`cubic-bezier(.22, 1, .36, 1)`），并自动响应 `html.reduce-motion`。
+`tokens.css` 与根目录已冻结的 `DESIGN.md`（`2026-12-25`）严格对齐，提供同心圆角（`--r-sm: 6px`、`--r-md: 8px`、`--r-lg: 12px`、`--r-xl: 16px`、`--r-full: 9999px`）、`4px` 疏密节奏（`--gap-micro: 4px` / `--gap-control: 8px` / `--gap-group: 16px` / `--gap-section: 24px` / `--pad-card: 20px`）、三档控件密度、整块编辑域聚焦底色（`--field-focus-bg`：浅 `#f5f1ec` / 深 `#2e2a28`，无顶部强调线）、Telegram 液态开关弹簧 `--tg-spring-switch` 与非线性减速曲线（`cubic-bezier(.22, 1, .36, 1)`），并自动响应 `html.reduce-motion`。
 
 ### 2. 按需导入交互与动效原语
 

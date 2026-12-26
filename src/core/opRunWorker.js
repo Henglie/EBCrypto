@@ -66,7 +66,7 @@ async function runOne(msg) {
     if (isProtectedSmOp(opId) || isProtectedSmOp(op.id)) {
       await ensureSmModuleReady();
     }
-    // 串行执行：单 Worker 上多个异步 op 交错会互相覆盖 __ebctfLimitParams。
+    // 串行执行：单 Worker 上多个异步 op 交错会互相覆盖限额上下文。
     const out = await withLimitContext(params || {}, () => fn.call(op, input, params || {}));
     try {
       self.postMessage({ type: "final", runId, out });

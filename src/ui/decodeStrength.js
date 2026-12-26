@@ -1,3 +1,4 @@
+import { uiServices } from "../engine/uiServices.js";
 /*
  * decodeStrength.js — 「解码强度」弹窗（首页一键解码的强度滑块 + 参与算法多选）。
  *
@@ -23,7 +24,7 @@
  * 分层与持久化逻辑全在 core/decodeProfile.js（纯逻辑，本模块只管渲染 + 事件）。
  *
  * 红线：ui 层平级 import（core/decodeProfile + ui/icons），不反向 import main.js；
- * i18n 经 window.__ebctfT 取（与 envPanel.js 同一范式），缺失回退内置中文。
+ * i18n 经 uiServices.t 取（与 envPanel.js 同一范式），缺失回退内置中文。
  */
 import {
   STRENGTH_LEVELS,
@@ -41,9 +42,9 @@ import {
   isBruteOp,
   normalizeScopeBundle,
   buildApplyPayload,
-} from "../core/decodeProfile.js";
-import { ensureAll } from "../core/lazyCore.js";
-import { readFileAudioPreviewMinutes, saveFileAudioPreviewMinutes, fmtAudioPreviewMinutes } from "../core/audioPreview.js";
+} from "../engine/domains/magic.js";
+import { ensureAll } from "../engine/domains/registry.js";
+import { readFileAudioPreviewMinutes, saveFileAudioPreviewMinutes, fmtAudioPreviewMinutes } from "../engine/domains/magic.js";
 import { icon as iconSvg } from "./icons.js";
 import { attachModalLifecycle, closeModalSurface } from "./modalLifecycle.js";
 import { setDisclosure, enterSurface, animateFeedback } from "./expressiveMotion.js";
@@ -143,7 +144,7 @@ const _ZH = {
 };
 function t(key, ...args) {
   let s = key;
-  const fn = typeof window !== "undefined" && window.__ebctfT;
+  const fn = typeof window !== "undefined" && uiServices.t;
   if (typeof fn === "function") {
     const v = fn(key);
     if (v && v !== key) s = v;

@@ -1,5 +1,5 @@
-import { sanitizeDraftRecord, migrateDraftRecord, isResultSecretOp, opIdFromDraftId, policyVersion } from '../core/secretPolicy.js';
-import { getOp } from '../core/registry.js';
+import { sanitizeDraftRecord, migrateDraftRecord, isResultSecretOp, opIdFromDraftId, policyVersion } from '../engine/domains/security.js';
+import { getOp } from '../engine/domains/registry.js';
 import { encodeDraftFiles, decodeDraftFiles } from './draftBinary.js';
 
 const DB_NAME = 'ebctf-workspace-drafts';

@@ -1,3 +1,5 @@
+import { uiServices } from "../engine/uiServices.js";
+import { loadCustomImplSource } from "../engine/domains/loaders.js";
 /*
  * customImplEditor.js — 自定义算法编辑器 UI。
  *
@@ -15,11 +17,11 @@
  * 分层：本文件只管渲染与事件。执行走 core/customImplClient.js（Worker 沙箱 + 超时硬杀），
  * 持久化走 core/customImplStore.js（纯数据）。UI 层零算法实现。
  */
-import { presetsFor, CUSTOM_VAR_SIGNATURES, CUSTOM_HELPER_SIGNATURES } from "../core/customImpl.js";
+import { presetsFor, CUSTOM_VAR_SIGNATURES, CUSTOM_HELPER_SIGNATURES } from "../engine/domains/platform.js";
 import {
   getCustomImpl, saveCustomImpl, setEnabled, clearCustomImpl,
-} from "../core/customImplStore.js";
-import { probeSandbox } from "../core/customImplClient.js";
+} from "../engine/domains/platform.js";
+import { probeSandbox } from "../engine/domains/platform.js";
 import { icon as iconSvg } from "./icons.js";
 import { attachModalLifecycle, closeModalSurface } from "./modalLifecycle.js";
 import { codeInputExtensions } from './customCodeInput.js';
@@ -68,9 +70,9 @@ function msym(name, cls = "") {
 
 // i18n 缺 key 时的中文兜底（新 key 补翻前 UI 也不露裸键名）
 const _ZH = {
-  "ui.custom.title": "高级 · 自定义实现",
+  "ui.custom.title": "高级 · 自定义代码",
   "ui.custom.editBtn": "编辑代码",
-  "ui.custom.editorTitle": "自定义实现编辑器",
+  "ui.custom.editorTitle": "自定义代码编辑器",
   "ui.custom.preset": "预设",
   "ui.custom.vars": "可用变量",
   "ui.custom.helpers": "工具函数",
@@ -103,7 +105,7 @@ const _ZH = {
   "ui.custom.sandboxWorker": "沙箱：独立线程（网络可用，外发与否由你的代码决定；超时可强制终止）",
   "ui.custom.sandboxMain": "降级：主线程执行（无线程隔离，死循环无法中断）",
   "ui.custom.randWarn": "取随机请用 H.randBytes / H.randHex / H.randInt；不要直接调 crypto.getRandomValues——那是裸系统随机，不受「增强随机性」控制。",
-  "ui.custom.clear": "清除本 op 的自定义实现",
+  "ui.custom.clear": "清除本 op 的自定义代码",
   "ui.custom.errLine": "第 {0} 行",
   "ui.custom.lineCol": "行 {0}，列 {1}",
   // ---- 新增（自定义实现编辑器扩充批）----
@@ -159,7 +161,7 @@ const _ZH = {
 };
 function t(key, ...args) {
   let s = key;
-  const fn = typeof window !== "undefined" && window.__ebctfT;
+  const fn = typeof window !== "undefined" && uiServices.t;
   if (typeof fn === "function") {
     try { const v = fn(key); if (v && v !== key) s = v; } catch { /* 回退 */ }
   }
@@ -167,7 +169,7 @@ function t(key, ...args) {
   return args.length ? s.replace(/\{(\d+)\}/g, (m, i) => (args[i] != null ? args[i] : m)) : s;
 }
 function toast(msg) {
-  try { if (window.__ebctfToast) window.__ebctfToast(msg); } catch { /* 无 UI 环境忽略 */ }
+  try { if (uiServices.toast) uiServices.toast(msg); } catch { /* 无 UI 环境忽略 */ }
 }
 
 // CM6 原生搜索/跳转面板中文化（EditorState.phrases，左右实例共用）。
@@ -1547,7 +1549,7 @@ export async function openCustomImplEditor(opId, ctx = {}) {
       const text = await loadSource();
       if (closed) return false;
       if (!text) throw new Error(t("ui.custom.sourceNoFile"));
-      const { buildSourceBundle } = await import("../core/customImplSource.js");
+      const { buildSourceBundle } = await loadCustomImplSource();
       const bundle = await buildSourceBundle({
         fileText: text,
         fileUrl: op.sourceFile,

@@ -16,20 +16,20 @@
  *   - 零玻璃态、零彩色 Emoji（仅 Monochrome SVG icons）
  */
 
-import { getOp } from "../core/registry.js";
-import { ensureOp } from "../core/lazyCore.js";
+import { getOp } from "../engine/domains/registry.js";
+import { ensureOp } from "../engine/domains/registry.js";
 import {
   isProtectedSmOp,
   ensureSmModuleReady,
   getSmModuleStatus,
-} from "../core/smModuleGate.js";
-import { eduContentReady, getEduSync } from "../core/eduContent.defer.js";
-import { b64ToBytes, bytesToB64, bytesToHex, hexToBytes } from "../core/bytesIo.js";
-import { CURVE as SM2_CURVE, sm2Sign, sm2Encrypt } from "../core/sm2.js";
-import { sm3Bytes } from "../core/hashExt.js";
-import { checkCertRevocation, formatRevocationReport } from "../core/ocspTool.js";
-import { DH_GROUPS } from "../core/classicDh.js";
-import { ASN1_SAMPLE_DER } from "../core/asn1Parse.js";
+} from "../engine/domains/registry.js";
+import { eduContentReady, getEduSync } from "../engine/domains/edu.js";
+import { b64ToBytes, bytesToB64, bytesToHex, hexToBytes } from "../engine/domains/io.js";
+import { CURVE as SM2_CURVE, sm2Sign, sm2Encrypt } from "../engine/domains/gm.js";
+import { sm3Bytes } from "../engine/domains/gm.js";
+import { checkCertRevocation, formatRevocationReport } from "../engine/domains/gm.js";
+import { DH_GROUPS } from "../engine/domains/gm.js";
+import { ASN1_SAMPLE_DER } from "../engine/domains/gm.js";
 import {
   GM_STANDARD_VECTORS,
   GM_TOPIC_GUIDES,
@@ -41,7 +41,7 @@ import {
   rsaSm3Sign,
   rsaSm3Verify,
   SM3_DIGEST_INFO_OIDS,
-} from "../core/gmStandardsData.js";
+} from "../engine/domains/gm.js";
 import { icon as iconSvg } from "./icons.js";
 import { enterSurface, animateFeedback, setDisclosure } from "./expressiveMotion.js";
 import { showToast } from "./controlFeedback.js";

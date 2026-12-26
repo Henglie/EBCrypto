@@ -1,6 +1,6 @@
 // The board owns immediate pointer/keyboard edits. Shared feedback owns status
 // motion; native details and standard buttons use the application's controllers.
-import { gameInputDeclaration, gameBoard, validateGameBoard, gameRowText, parseGameText, gameInputInvocation, gameRowsInvocation, playGameCell } from '../core/gameInputContract.js';
+import { gameInputDeclaration, gameBoard, validateGameBoard, gameRowText, parseGameText, gameInputInvocation, gameRowsInvocation, playGameCell } from '../engine/domains/games.js';
 import {
   gamePuzzleDeclaration, createBlankState, exampleState, validateState,
   serializeText, parseText, cycleGridCell, buildInvocation, puzzleError,
@@ -8,9 +8,9 @@ import {
   TAROT_MAJOR_ARCANA, PLAYING_CARD_SUITS, PLAYING_CARD_RANKS, PLAYING_CARD_SUIT_SYMBOLS,
   stepAndroidPattern, inspectAndroidPattern, generateCanonicalMagicSquare, inspectMagicSquare,
   toggleBiologyLifeCell, toggleMazeCell, describeSetCardSvg,
-} from '../core/gamePuzzleContracts.js';
+} from '../engine/domains/games.js';
 import { animateFeedback } from './expressiveMotion.js';
-import * as bullsHistoryContract from '../core/bullsCowsHistory.js';
+import * as bullsHistoryContract from '../engine/domains/games.js';
 
 const WORDS = {
   zh: { size: '棋盘尺寸', mode: '操作方式', edit: '编辑盘面', play: '试玩', clear: '清空棋盘', solved: '还原棋盘', example: '载入示例', text: '导入或查看文本', import: '导入棋盘', export: '更新文本', source: '棋盘文本', ready: '棋盘可以求解', imported: '已导入棋盘', cleared: '已清空棋盘', cell: (r, c) => `第 ${r} 行，第 ${c} 列`, on: '亮', off: '灭', blank: '空格', empty: '未填写', move: '只能移动空格相邻的数字', invalid: '请检查棋盘：', sudoku: '每行、每列、每宫数字不能重复。空格留空；12 阶可填 10/11/12 或 A/B/C。', lightsout: '编辑时点击单格开关灯；试玩时点击会翻转本格及上下左右四格。目标为全部熄灭。', taquin: '编辑时填写 0 到 N²−1，每个数字一次，0 表示唯一空格；试玩时点击相邻数字移动。', keyboard: '方向键移动焦点；Home/End 跳到行首/尾；Ctrl+Enter 求解。大棋盘可在框内横向滚动。', modeEdit: '已切换为编辑盘面', modePlay: '已切换为试玩', importError: '导入失败，原棋盘已保留：' },

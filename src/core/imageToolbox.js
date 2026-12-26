@@ -32,7 +32,7 @@
  */
 import { register } from "./registry.js";
 import { decodePNG, dataURLToBytes, encodePNG, rgbaToDataURL } from "./stegoPixels.js";
-import { checkLimit, withLimit, isLimitError } from "./limitGuard.js";
+import { checkLimit, withLimit, isLimitError, getLimitContext } from "./limitGuard.js";
 import { inputError } from "./inputContract.js";
 
 const IMAGE_PIXELS_SOFT = 16 * 1024 * 1024;
@@ -44,7 +44,7 @@ const _imageMeta = new WeakMap();
 
 function _limitParams(params) {
   if (params && typeof params === "object") return params;
-  const g = globalThis.__ebctfLimitParams;
+  const g = getLimitContext();
   return g && typeof g === "object" ? g : null;
 }
 

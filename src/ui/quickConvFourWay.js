@@ -1,3 +1,4 @@
+import { uiServices } from "../engine/uiServices.js";
 /*
  * quickConvFourWay.js — 快速换算「四向编码与长度识别」子面板辅助模块。
  *
@@ -8,7 +9,7 @@
  * - 动效归属：由 quickConv.js 视图容器拥有标签页入场（state-controls-and-view）。
  */
 import { icon as iconSvg } from "./icons.js";
-import { convertFourEncodings, matchAlgorithmsByByteLength } from "../core/encodingLengthHint.js";
+import { convertFourEncodings, matchAlgorithmsByByteLength } from "../engine/domains/quickConv.js";
 
 function el(tag, attrs = {}, ...children) {
   const n = document.createElement(tag);
@@ -60,8 +61,8 @@ const FALLBACK = {
 
 function tt(key) {
   try {
-    if (typeof window !== "undefined" && window.__ebctfT) {
-      const v = window.__ebctfT(key);
+    if (typeof window !== "undefined" && uiServices.t) {
+      const v = uiServices.t(key);
       if (v && v !== key) return v;
     }
   } catch { /* fallback */ }
@@ -69,7 +70,7 @@ function tt(key) {
 }
 
 function toast(msg) {
-  try { if (typeof window !== "undefined" && window.__ebctfToast) window.__ebctfToast(msg); } catch { /* ignore */ }
+  try { if (typeof window !== "undefined" && uiServices.toast) uiServices.toast(msg); } catch { /* ignore */ }
 }
 
 async function copyValue(text) {
@@ -149,7 +150,7 @@ export function renderQuickConvFourWayPanel(container) {
   for (const meta of FORMAT_META) {
     const ta = el("textarea", {
       class: "qc-asm-in mono",
-      rows: 2,
+      rows: 1,
       spellcheck: "false",
       autocomplete: "off",
       "data-fourway-format": meta.id,
@@ -226,7 +227,7 @@ export function renderQuickConvFourWayPanel(container) {
 
         const strengthText = `${tt("ui.qc.fourWay.colOutputBits")}: ${item.outputOrKeyBits} bit | ${tt("ui.qc.fourWay.colSecurityBits")}: ${item.securityStrengthBits} bit`;
         const card = el("div", {
-          style: "display:flex;flex-direction:column;gap:4px;padding:var(--sp-2);border:1px solid var(--outline-var);border-radius:var(--r-sm);background:var(--surface);",
+          style: "display:flex;flex-direction:column;gap:4px;padding:var(--sp-2) var(--sp-3);border:0;border-bottom:1px solid var(--line-subtle);background:transparent;",
         },
           el("div", { style: "display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-weight:600;color:var(--on-surface);" },
             el("span", {}, item.name),

@@ -1,1 +1,1 @@
-export { pinyinKeys } from "../core/pinyinSearch.js";
+export { pinyinKeys } from "../engine/domains/search.js";

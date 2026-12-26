@@ -42,7 +42,7 @@ try {
   releaseMain(); await app.locator('.home-studio').waitFor();
   await app.locator('#btnFont').click(); await app.locator('.env-panel').waitFor();
   await app.locator('#envMotionSpeed').focus(); await app.keyboard.press('Escape');
-  await app.goto(new URL('#/op/chacha20Poly1305', base).href); await app.locator('.op-params').waitFor();
+  await app.goto(new URL('#/op/chacha20Poly1305', base).href); await app.locator('.op-config > .op-params').waitFor();
   await app.locator('[data-param-expand]').first().click(); await app.locator('.exp-dialog').waitFor();
   await app.waitForTimeout(250);
   const evidence = await app.evaluate(() => ({ seen: [...firstPaintSeen], failures: firstPaintFailures }));

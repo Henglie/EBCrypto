@@ -1,7 +1,7 @@
-import { CATEGORIES, FAMILY_NAMES, opsByCat, getOp } from "../core/registry.js";
+import { CATEGORIES, FAMILY_NAMES, opsByCat, getOp } from "../engine/domains/registry.js";
 import { t, isCnBaseLocale } from "../i18n/index.js";
 import { icon } from "./icons.js";
-import { eduContentReady, eduAliasesSync } from "../core/eduContent.defer.js";
+import { eduContentReady, eduAliasesSync } from "../engine/domains/edu.js";
 import { synonymsOf } from "./searchSynonyms.js";
 import { setDisclosure, enterSurface, animateFeedback } from './expressiveMotion.js';
 import { operationTagItems, splitTagQuery, matchesTagQuery, renderOperationTags } from './operationTags.js';

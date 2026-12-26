@@ -8,7 +8,7 @@
  * - 工具条挂在结果容器外侧，结果重渲染不会移除输入节点，焦点/光标/IME 状态不丢。
  */
 import { t, isCnBaseLocale } from "../i18n/index.js";
-import { getOp } from "../core/registry.js";
+import { getOp } from "../engine/domains/registry.js";
 import { setDisclosure } from "./expressiveMotion.js";
 
 const stateByWrap = new WeakMap();

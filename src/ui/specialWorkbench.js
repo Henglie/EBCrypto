@@ -1,7 +1,8 @@
+import { uiServices } from "../engine/uiServices.js";
 import { attachOpWorkbench } from './opWorkbench.js';
 
 const active = new Set();
-const text = key => window.__ebctfT?.(key) || key;
+const text = key => uiServices.t?.(key) || key;
 
 /** Reuses the ordinary workbench geometry without rebuilding any field/canvas. */
 export function createSpecialWorkbench(key, className = '') {

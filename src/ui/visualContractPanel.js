@@ -5,14 +5,14 @@ import {
   hasRotorMachineContract,
   parseMachineParams,
   describeMachineVisualState,
-} from "../core/rotorMachineContracts.js";
+} from "../engine/domains/visualContracts.js";
 import {
   hasSquareCipherContract,
   getSquareCipherContract,
   buildPreview as buildSquarePreview,
   toggleStencilCell,
   serializeConfig as serializeSquareConfig,
-} from "../core/squareCipherContracts.js";
+} from "../engine/domains/visualContracts.js";
 import {
   getMatrixGraphSpec,
   defaultMatrixGraphState,
@@ -29,7 +29,7 @@ import {
   upsertGraphEdge,
   removeGraphEdge,
   MATRIX_GRAPH_PRESETS,
-} from "../core/matrixGraphContracts.js";
+} from "../engine/domains/visualContracts.js";
 import {
   hasBoardGridAdapter,
   getBoardGridSpec,
@@ -37,7 +37,7 @@ import {
   hillMatrixToKey,
   inspectHillMatrix,
   BOARD_GRID_PRESETS,
-} from "../core/boardGridAdapterSpecs.js";
+} from "../engine/domains/visualContracts.js";
 import {
   getPhysicalToolSpec,
   defaultPhysicalToolState,
@@ -70,7 +70,7 @@ import {
   rotateCadranWheel,
   cadranKeyString,
   PHYSICAL_TOOL_PRESETS,
-} from "../core/physicalToolContracts.js";
+} from "../engine/domains/visualContracts.js";
 
 const RESISTOR_COLOR_ZH = Object.freeze({
   black: "黑",

@@ -1,3 +1,4 @@
+import { uiServices } from "../engine/uiServices.js";
 /*
  * expandableInput.js — MT5 通用「可展开输入框」组件（密钥/IV/crib 等短输入通用）。
  *
@@ -58,8 +59,8 @@ function expandIconName() {
  */
 function expT(key, fallback) {
   try {
-    if (typeof window !== "undefined" && typeof window.__ebctfT === "function") {
-      const v = window.__ebctfT(key);
+    if (typeof window !== "undefined" && typeof uiServices.t === "function") {
+      const v = uiServices.t(key);
       if (v && v !== key) return v;
     }
   } catch {}

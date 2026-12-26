@@ -1,3 +1,4 @@
+import { uiServices } from "../engine/uiServices.js";
 /*
  * ioCodingToolbar.js — 全局输入/输出编码工具栏（文本 / 字节双模）。
  *
@@ -25,8 +26,8 @@
 import {
   CHARSETS, VIEWS, detectBom, decodeText, encodeText,
   bytesToView, viewToBytes, normalizeCharset, normalizeBitOrder,
-} from "../core/ioCoding.js";
-import { COMMON_IO_VIEWS, ioPresentationRule, ioPresentationExtraViews } from '../core/ioPresentation.js';
+} from "../engine/domains/io.js";
+import { COMMON_IO_VIEWS, ioPresentationRule, ioPresentationExtraViews } from '../engine/domains/io.js';
 import { attachAnchoredMenu } from './anchoredMenu.js';
 import { animateFeedback } from './expressiveMotion.js';
 
@@ -120,8 +121,8 @@ export function resetIoCodingDefaults() {
 
 function t(key, ...args) {
   try {
-    if (typeof window !== "undefined" && typeof window.__ebctfT === "function") {
-      const s = window.__ebctfT(key, ...args);
+    if (typeof window !== "undefined" && typeof uiServices.t === "function") {
+      const s = uiServices.t(key, ...args);
       if (s && s !== key) return s;
     }
   } catch { /* i18n 不可用时回退 */ }
@@ -340,7 +341,7 @@ export function attachIoCodingToolbar(area, opts = {}) {
 
   const charsetSel = el("select", { class: "io-coding-select", "aria-label": t("ui.io.charset") });
   charsetSel.append(el("option", { value: "auto", title: t("ui.io.charsetAutoHint") }, t("ui.io.charsetAuto")));
-  const isCnBase = typeof window !== "undefined" && typeof window.__ebctfIsCnBase === "function" ? window.__ebctfIsCnBase() : true;
+  const isCnBase = typeof window !== "undefined" && typeof uiServices.isCnBase === "function" ? uiServices.isCnBase() : true;
   for (const c of CHARSETS) {
     const label = !isCnBase && c.label === "gbk" ? "GBK (incl. GB2312)" : c.name;
     charsetSel.append(el("option", { value: c.label, title: c.label }, label));

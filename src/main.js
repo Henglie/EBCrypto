@@ -1,7 +1,8 @@
-import { isResultSecretOp, sanitizeReport, isSensitiveParamKey, SECRET_INPUT_OPS } from "./core/secretPolicy.js";
-import { literalMatcher, groupSingleCandidates } from "./core/magic/smartCandidates.js";
+import { loadAudioAnalysis, loadBase, loadEduContentEn, loadFileAnalysis, loadImageAnalysis, loadSpecialInput, loadStegoFileScan, loadZstegScan } from "./engine/domains/loaders.js";
+import { isResultSecretOp, sanitizeReport, isSensitiveParamKey, SECRET_INPUT_OPS } from "./engine/domains/security.js";
+import { literalMatcher, groupSingleCandidates } from "./engine/domains/magic.js";
 import { createTargetEditor, renderCandidateRow, highlightResult } from "./ui/smartResultView.js";
-import { classifyResult } from "./core/resultTypes.js";
+import { classifyResult } from "./engine/domains/io.js";
 import { renderResultActions } from "./ui/resultActions.js";
 import { localTokenizerPanel } from './ui/localTokenizerPanel.js';
 import { attachParameterHints } from './ui/parameterHints.js';
@@ -9,7 +10,7 @@ import { operationTagItems, splitTagQuery, matchesTagQuery, renderOperationTags,
 import { renderSymbolOutputStrip, clearSymbolOutputStrip } from "./ui/symbolOutputStrip.js";
 import { mountRelatedOpsSection } from "./ui/relatedOpsSection.js";
 import { resultSearchState } from "./ui/resultFilter.js";
-import { loadTargetConfig } from "./core/magic/signals.js";
+import { loadTargetConfig } from "./engine/domains/magic.js";
 /*
  * main.js — 入口 + UI 驱动（全部由 registry 声明式渲染）。
  *
@@ -22,33 +23,38 @@ import { loadTargetConfig } from "./core/magic/signals.js";
  *
  * 无框架、无构建，原生 ES module。状态极简：当前视图 view + 当前 op + 方向 dir。
  */
-import { CATEGORIES, OPS, opsByCat, getOp, defaultParams, register, familyGroup, FAMILY_NAMES, inferIoMode } from "./core/registry.js";
+import { CATEGORIES, OPS, opsByCat, getOp, defaultParams, register, familyGroup, FAMILY_NAMES, inferIoMode, setParamLabelTranslator } from "./engine/domains/registry.js";
 import { PRESENTATION_CHANGE, categoryVisible, operationVisible, routeVisible } from './engine/presentationPreferences.js';
-import { ensureOp, ensureCat, ensureAll, preloadIdle } from "./core/lazyCore.js";
-import { isProtectedSmOp, ensureSmModuleReady } from "./core/smModuleGate.js";
-import { OP_FILE_MAP } from "./core/lazyTables.generated.js";
+import { createWorkbenchController, createExecutionPreference } from './engine/workbenchController.js';
+import { createBrowserPlatformAdapter } from './engine/platformAdapter.js';
+import { parseApplicationRoute } from './engine/applicationController.js';
+import { createDisclosurePreference, nonDefaultParameters, isAdvancedParameter } from './engine/workbenchPresentation.js';
+import { configureUiServices, uiServices } from './engine/uiServices.js';
+import { ensureOp, ensureCat, ensureAll, preloadIdle } from "./engine/domains/registry.js";
+import { isProtectedSmOp, ensureSmModuleReady } from "./engine/domains/registry.js";
+import { OP_FILE_MAP } from "./engine/domains/registry.js";
 import { t, tBilingual, tParam, getLocale, setLocale, locales, onLocaleChange, initLocale, warmEnglish, getDir, LOCALE_META, localeCoverage, mergeDict, isCnBaseLocale, fallbackLocale } from "./i18n/index.js";
 import { downloadBytes, cloudWarnGate, fmtByteSize, isCloudDeploy } from "./ui/download.js";
-import { productFileEntries, PRODUCT_INLINE_MAX_BYTES, IMAGE_PREVIEW_MAX_BYTES, IMAGE_PREVIEW_MAX_COUNT, base64DecodedSize, dataUrlDecodedSize, planDataUrlMedia, resolveImageMime, imagePreviewPlan } from "./core/productResult.js";
+import { productFileEntries, PRODUCT_INLINE_MAX_BYTES, IMAGE_PREVIEW_MAX_BYTES, IMAGE_PREVIEW_MAX_COUNT, base64DecodedSize, dataUrlDecodedSize, planDataUrlMedia, resolveImageMime, imagePreviewPlan } from "./engine/domains/io.js";
 import { magicFilterReset, filterMagicCands, filterBruteCands, magicFilterBar } from "./ui/resultFilter.js";
-import { magicDecode } from "./core/magic/magic.js";
-import { runMagic, cancelMagic, pauseMagic, resumeMagic } from "./core/magic/magicClient.js"; // 真多线程调度（Worker 优先，降级主线程）+ 中断/暂停接管
+import { magicDecode } from "./engine/domains/magic.js";
+import { runMagic, cancelMagic, pauseMagic, resumeMagic } from "./engine/domains/magic.js"; // 真多线程调度（Worker 优先，降级主线程）+ 中断/暂停接管
 import { createResultToc } from "./ui/resultToc.js"; // 一键解码结果右侧浮动缩略目录
 import { batchPanel } from "./ui/batchPanel.js"; // 批处理面板（多文件 / 目录 + ZIP）
-import { planBatch as batchPlanBatch, runBatch as batchRunBatch, buildZip as batchBuildZip, makeCancelToken as batchMakeCancelToken } from "./core/batchRun.js"; // 批处理内核
-import { buildTemplate as csvBuildTemplate, tasksFromCsv as csvTasksFromCsv } from "./core/batchCsv.js"; // CSV 批量任务：模板与逐行解析
-import { resultsToCsv as csvResultsToCsv, resultsToJson as csvResultsToJson, collectArtifacts as csvCollectArtifacts, artifactsToZipEntries as csvArtifactsToZipEntries } from "./core/batchTaskExport.js"; // CSV 批量任务：结果导出
-import { createBatchTaskRunner } from "./core/batchTaskRunner.js"; // CSV 批量任务：独立 Worker 队列
+import { planBatch as batchPlanBatch, runBatch as batchRunBatch, buildZip as batchBuildZip, makeCancelToken as batchMakeCancelToken } from "./engine/domains/batch.js"; // 批处理内核
+import { buildTemplate as csvBuildTemplate, tasksFromCsv as csvTasksFromCsv } from "./engine/domains/batch.js"; // CSV 批量任务：模板与逐行解析
+import { resultsToCsv as csvResultsToCsv, resultsToJson as csvResultsToJson, collectArtifacts as csvCollectArtifacts, artifactsToZipEntries as csvArtifactsToZipEntries } from "./engine/domains/batch.js"; // CSV 批量任务：结果导出
+import { createBatchTaskRunner } from "./engine/domains/batch.js"; // CSV 批量任务：独立 Worker 队列
 // fileAnalysis / imageAnalysis / audioAnalysis（智能分析三链，含 QR·pcap·inflate·音频子树）已改懒载，见 ensureAnalysisChains()
-import { loadLicense, OPENSOURCE_LICENSE, PUBLIC_KEY_B64, licensePublicKeyFingerprint } from "./core/license.js";
-import { prepareLicenseBranding, resolveLicenseBranding } from './core/licenseBranding.js';
-import { displayAppName, showLocalQuote, LOCAL_QUOTE } from './core/branding.js';
-import { OTHER_CONTRIBUTORS } from './core/contributors.js';
+import { loadLicense, OPENSOURCE_LICENSE, PUBLIC_KEY_B64, licensePublicKeyFingerprint } from "./engine/domains/security.js";
+import { prepareLicenseBranding, resolveLicenseBranding } from './engine/domains/security.js';
+import { displayAppName, showLocalQuote, LOCAL_QUOTE } from './engine/domains/security.js';
+import { OTHER_CONTRIBUTORS } from './engine/domains/security.js';
 import { refreshManifestBranding } from './ui/appBranding.js';
-import { analyze7zFile } from "./core/sevenzip.js"; // 7z 拖入文件真列表/解压（wasm 缺失降级）
-import { cryptoTryAll } from "./core/cryptoTryAll.js";
-import { bridgeHealth } from "./core/localBridge.js";
-import { fetchLocalBridge } from "./core/bridgeTransport.js";
+import { analyze7zFile } from "./engine/domains/magic.js"; // 7z 拖入文件真列表/解压（wasm 缺失降级）
+import { cryptoTryAll } from "./engine/domains/magic.js";
+import { bridgeHealth } from "./engine/domains/platform.js";
+import { fetchLocalBridge } from "./engine/domains/platform.js";
 import { icon as iconSvg } from "./ui/icons.js";
 import { HLSpring } from "./ui/spring.js"; // 弹簧动效内核（总开关 ebctf.springMotion）
 import { initTopbarMenu } from "./ui/topbarMenu.js";
@@ -57,23 +63,25 @@ import { initSharedControls } from "./ui/sharedControls.js";
 import { createPageTransition, captureListPositions, animateListPositions, initScrollElevation } from "./ui/navigationMotion.js";
 import { createSideNav } from "./ui/sideNav.js";
 import { createEduCardController, parseInline, invalidateAlgoLinkIndex, warmupAlgoLinkIndex } from "./ui/eduCardView.js";
-import { operationActionLabelKey, operationMetadata, operationVerbLabelKey } from "./core/operationMetadata.js";
-import { attachOpWorkbench } from "./ui/opWorkbench.js";
+import { operationActionLabelKey, operationMetadata, operationVerbLabelKey } from "./engine/domains/registry.js";
+import { attachOpWorkbench, attachUnifiedIoResizers } from "./ui/opWorkbench.js";
 import { disposeSpecialWorkbenches } from "./ui/specialWorkbench.js";
 import { attachFieldTools } from "./ui/fieldTools.js";
-import { activeFieldsForDirection, operationFieldInvocation, fieldFileImport } from "./core/objectInputContract.js";
-import { ioParameterViewOwned } from "./core/ioPresentation.js";
+import { activeFieldsForDirection, operationFieldInvocation, fieldFileImport } from "./engine/domains/io.js";
+import { ioParameterViewOwned } from "./engine/domains/io.js";
 import { createOpFeedback } from "./ui/opFeedback.js";
 import { showToast, runControlAction } from './ui/controlFeedback.js';
 import { writeClipboardText } from './ui/clipboard.js';
-import { initExpressiveMotion, finishExpressiveMotion, enterSurface, exitSurface } from "./ui/expressiveMotion.js";
+import { initExpressiveMotion, finishExpressiveMotion, enterSurface, exitSurface, setDetailsExpanded } from "./ui/expressiveMotion.js";
+import { bootBrowserUiPlugin } from "./plugin/uiPluginRuntime.js";
 import { initOpLayout } from "./ui/layoutPreferences.js";
 import { attachFamilyOverflow } from "./ui/familyOverflow.js";
+import { attachDisclosure } from "./ui/disclosure.js";
 import { createWorkspaceDrafts, newDraftIdentity } from "./ui/workspaceDrafts.js";
 // pinyinSearch（拼音全拼/首字母搜索兼容层，含 58KB 数据表）已改懒载，见 ensurePinyinSearch()，首屏闭包 -29KB gz
 import { FONT_PLANES, loadFontPlane, fontStatus, onFontStatusChange, humanSize, preloadAllPlanes, prepareContentFont, waitForContentFont } from "./ui/fontLoader.js";
-import { CTF_HOT, CTF_HOT_META } from "./core/ctfPresets.js";
-import { eduContentReady, eduAliasesSync } from "./core/eduContent.defer.js"; // 科普数据懒加载门面（zh 分片 1.4MB 退出首屏关键路径）
+import { CTF_HOT, CTF_HOT_META } from "./engine/domains/registry.js";
+import { eduContentReady, eduAliasesSync } from "./engine/domains/edu.js"; // 科普数据懒加载门面（zh 分片 1.4MB 退出首屏关键路径）
 let eduContentSettled = false; // true = 懒加载已落定（成功或失败），renderEduCard 不再等待补渲
 eduContentReady().then(() => {
   eduContentSettled = true;
@@ -82,23 +90,23 @@ eduContentReady().then(() => {
 });
 import { renderMathIn } from "./ui/katexLoader.js";
 import { showLoadingScreen, setLoadingProgress, hideLoadingScreen } from "./ui/loadingScreen.js";
-import { APP_VERSION } from "./core/version.js";
+import { APP_VERSION } from "./engine/domains/security.js";
 import { renderEnhancedView, invisibleReport, invisibleToggle } from "./ui/inputEnhance.js";
 import { openEnvPanel } from "./ui/envPanel.js";
 // 「增强随机安全」每 op 内嵌勾选框 + 档位标识；启动接线（读存储→注入随机源单例）。
 import { renderRandSecureToggle, installRandConfig, currentRandMode, serverArmed, loadRandConfig } from "./ui/randSecurePanel.js";
-import { opUsesRandom, opExternalRand, externalRandLib } from "./core/randOps.js"; // 随机性 op 白名单 + 「随机来自内置库」清单
-import { RAND_MODES, warmupServer } from "./core/randSource.js";
-import { resolveDecodeConfig, loadLastConfig, saveLastConfig } from "./core/decodeProfile.js"; // 解码强度档 → op 白名单 + 预算
-import { normalizeAudioPreviewMinutes, readFileAudioPreviewMinutes, fmtAudioPreviewMinutes } from "./core/audioPreview.js"; // 音频仅分析前 N 分钟（解码强度·文件页编辑）
-import { isExplicitRunOp, explicitRunHint, isLazyRunOp, lazyRunHint, manualRunHint } from "./core/explicitRun.js"; // 重运算 op 显式触发白名单 + 图像惰执行清单
-import { productExecutionStatus, productWarnings } from "./core/productStatus.js";
-import { runOpOffThread, cancelOpRun, opRunBusy } from "./core/opRunClient.js"; // 重 op 独立线程执行（可取消/超时）
-import { setLimitMessageBuilder, withLimitContext } from "./core/limitGuard.js";
+import { opUsesRandom, opExternalRand, externalRandLib } from "./engine/domains/security.js"; // 随机性 op 白名单 + 「随机来自内置库」清单
+import { RAND_MODES, warmupServer } from "./engine/domains/security.js";
+import { resolveDecodeConfig, loadLastConfig, saveLastConfig } from "./engine/domains/magic.js"; // 解码强度档 → op 白名单 + 预算
+import { normalizeAudioPreviewMinutes, readFileAudioPreviewMinutes, fmtAudioPreviewMinutes } from "./engine/domains/magic.js"; // 音频仅分析前 N 分钟（解码强度·文件页编辑）
+import { isExplicitRunOp, isLazyRunOp } from "./engine/domains/registry.js"; // 重运算 op 显式触发白名单 + 图像惰执行清单
+import { productExecutionStatus, productWarnings } from "./engine/domains/io.js";
+import { runOpOffThread, cancelOpRun, opRunBusy } from "./engine/domains/io.js"; // 重 op 独立线程执行（可取消/超时）
+import { setLimitMessageBuilder, setLimitConfirmHandler, withLimitContext } from "./engine/domains/io.js";
 import { openDecodeStrength } from "./ui/decodeStrength.js"; // 「解码强度」弹窗（5 档滑块 + 参与算法多选 + 命名方案）
 import { applyAccent, enableHctEngine, DEFAULT_ACCENT, resetAccent } from "./ui/dynamicColor.js"; // M3 动态取色（HSL 近似 + HCT 精确引擎）
 import { themeVariant, applyThemeVariant } from "./ui/themePicker.js";
-import { attachEditorToolbar } from "./ui/editorToolbar.js"; // 通用编辑框工具条（记事本化，全站复用）
+import { attachInlineEditorToolbar } from "./ui/editorToolbar.js";
 import { createIoEditorFrame, syncIoEditorFrame } from './ui/ioEditorFrame.js';
 import { attachIoCodingToolbar } from "./ui/ioCodingToolbar.js"; // 全局 I/O 编码 + 文本/字节双模
 import { attachTextContextMenu } from "./ui/textContextMenu.js"; // 编辑框右键文本处理菜单
@@ -107,8 +115,8 @@ import { ioArea } from "./ui/ioArea.js";
 import { loadFavorites, isFavorite, toggleFavorite, openFavMenu } from "./ui/favorites.js";
 // 自定义算法（魔改）——UI 开关/编辑器 + Worker 沙箱执行（magic/穷举侧排除）
 import { renderCustomToggle } from "./ui/customImplEditor.js";
-import { getCustomImpl, listEnabledOpIds } from "./core/customImplStore.js";
-import { runCustomWithTimeout, cancelCustomImpl } from "./core/customImplClient.js";
+import { getCustomImpl, listEnabledOpIds } from "./engine/domains/platform.js";
+import { runCustomWithTimeout, cancelCustomImpl } from "./engine/domains/platform.js";
 
 // ---------- i18n 包装 ----------
 // t 缺 key 时回退到 key 本身；这里再包一层：查不到就回退 registry 里的中文字面量
@@ -137,18 +145,22 @@ function familyName(famId, fallback) {
   return FAMILY_NAMES[famId] || fallback || famId;
 }
 
-// 暴露给独立视图模块（recipeView / exhaustiveView）复用，避免它们反向 import main.js
-if (typeof window !== "undefined") {
-  window.__ebctfOpName = opName;
-  window.__ebctfOpNameBi = opNameBi;
-  window.__ebctfT = (k, ...a) => t(k, ...a);
-  window.__ebctfTParam = (s) => tParam(s);
-  window.__ebctfFamilyName = familyName;
-  window.__ebctfIsCnBase = (loc) => isCnBaseLocale(loc);
-  window.__ebctfFallbackLocale = (loc) => fallbackLocale(loc);
-  window.__ebctfCatName = (id) => catNameById(id);
-  window.__ebctfToast = (m) => toast(m);
-}
+// 显式注入独立视图与插件共用的运行时服务（零 window 全局钩子）
+configureUiServices({
+  opName,
+  opNameBi,
+  t: (k, ...a) => t(k, ...a),
+  tParam: (s) => tParam(s),
+  familyName,
+  isCnBase: (loc) => isCnBaseLocale(loc),
+  fallbackLocale: (loc) => fallbackLocale(loc),
+  getLang: () => getLocale(),
+  catName: (id) => catNameById(id),
+  toast: (m) => toast(m),
+});
+// 显式向 core 注入参数译文与软阈值确认回调（避免 core 读取 window.__ebctfT / globalThis.confirm）。
+setParamLabelTranslator((k, ...a) => t(k, ...a));
+setLimitConfirmHandler((msg) => (typeof window !== "undefined" && typeof window.confirm === "function" ? !!window.confirm(msg) : false));
 // 限额确认文案走 i18n；缺 key 时 limitGuard 回退内置中文。
 setLimitMessageBuilder(({ kind, label, actual, soft, hard, unit }) => {
   const key = kind === "hard" ? "ui.limit.hard"
@@ -277,16 +289,16 @@ import { renderAllOpsView } from "./ui/allOpsView.js"; // 全部算法平铺矩�
 import { renderReferenceTable } from './ui/referenceTables.js';
 import { refreshMobileDrawerLabels } from "./ui/mobileDrawer.js"; // ≤860px 导航抽屉：自注入汉堡/遮罩；navRail() 窄屏返回 false 配合完整导航
 import { synonymsOf, expandAliases, SYNONYM_GROUPS } from "./ui/searchSynonyms.js"; // 图像/视频/编码等同义词检索（只改检索，不改 op 名）
-import { exhaustiveDecode } from "./core/exhaustiveDecode.js"; // 穷举全解并入首页智能解码（末尾追加可折叠区）
+import { exhaustiveDecode } from "./engine/domains/magic.js"; // 穷举全解并入首页智能解码（末尾追加可折叠区）
 import { expandableInput, ensureExpStyles, openExpandModal } from "./ui/expandableInput.js";
 import { attachParameterField, cleanParamWhitespace } from './ui/parameterField.js';
-import { parameterFilePolicy, decodeParameterFile } from './core/parameterFile.js';
+import { parameterFilePolicy, decodeParameterFile } from './engine/domains/io.js';
 import { attachModalLifecycle, releaseAllModals, closeModalSurface } from "./ui/modalLifecycle.js"; // 密钥/IV/crib 可展开输入框 + 弹层样式注入
-import { decompileBytes, formatResult as formatDecompileResult } from "./core/exebridge.js"; // 拖入分派用
+import { decompileBytes, formatResult as formatDecompileResult } from "./engine/domains/platform.js"; // 拖入分派用
 // 以下模块已注册 op 且有 detect 的须排在下方 detectExt3/detectSupplement 之前，避免 detect 覆盖顺序错乱。
 import "./core/detectExt3.js"; // EASY 30 op detect 补齐（须在所有 op 注册后）
 import "./core/detectSupplement.js"; // 编码类 detect 覆盖补齐（须在所有 op 注册后）
-import { decodeUtf8Lossless } from "./core/bytesIo.js";
+import { decodeUtf8Lossless } from "./engine/domains/io.js";
 
 // BOM 保真的严格 UTF-8 解码（bytesIo 单一源）：非法序列抛 TypeError（同旧 fatal TextDecoder 语义），
 // 唯一行为差异是合法 BOM（U+FEFF 开头）不再被静默吞掉。
@@ -338,7 +350,7 @@ const workspaceDrafts = createWorkspaceDrafts($ws, {
     output?.__opFeedback?.set(output.classList.contains("error") ? "error" : output.hasAttribute('data-result-stale') ? 'stale' : _lastOpOutput ? "restored" : "idle");
   },
   onClear: () => {
-    _convSeq++; clearTimeout(_paramConvertTimer);
+    _convSeq++; _activeWorkbenchController?.cancel();
     cancelOpRun(); cancelMagic();
     if (_activeFileCtrl) { _activeFileCtrl.cancelled = true; _activeFileCtrl = null; }
     _lastOpOutput = null; state.homeInput = "";
@@ -351,6 +363,7 @@ const workspaceDrafts = createWorkspaceDrafts($ws, {
   },
 });
 window.addEventListener('pagehide', () => {
+  _activeWorkbenchController?.cancel();
   const running = opRunBusy() || !!document.querySelector('.op-feedback[data-state="running"]');
   _convSeq++; // Drafts checkpoint first; unloading jobs cannot write back a late result.
   cancelOpRun();
@@ -1041,99 +1054,29 @@ function writeHash(h) {
   setTimeout(() => { _routing = false; }, 0);
 }
 function applyRoute() {
-  const h = location.hash || "";
-  const qPos = h.indexOf("?");
-  const hashPath = qPos >= 0 ? h.slice(0, qPos) : h;
-  const hashParams = qPos >= 0 ? new URLSearchParams(h.slice(qPos + 1)) : null;
-  const m = hashPath.match(/^#\/op\/(.+)$/);
-  if (hashPath === "#/all") {
-    state.view = "all";
+  const route = parseApplicationRoute(location.hash);
+  if (route.view !== 'unknown' && route.view !== 'op') {
+    if (route.view === 'home' && route.query.has('input')) {
+      state.homeInput = route.query.get('input');
+      _pendingHomeInputOverride = state.homeInput;
+      _pendingHomeRun = true;
+    }
+    state.view = route.view;
     state.opId = null;
-    state.expandedCats = [];
-    renderNav();
-    renderWorkspace();
-  } else if (hashPath === "#/recipe" || hashPath === "#/nodes") {
-    state.view = hashPath === "#/nodes" ? "nodes" : "recipe";
-    state.opId = null;
-    state.expandedCats = [];
-    renderNav();
-    renderWorkspace();
-  } else if (hashPath === "#/audit") {
-    state.view = "audit";
-    state.opId = null;
-    state.expandedCats = ["crypto"];
-    renderNav();
-    renderWorkspace();
-  } else if (hashPath === "#/gm" || hashPath === "#/gmhub") {
-    state.view = "gm";
-    state.opId = null;
-    state.expandedCats = [];
-    renderNav();
-    renderWorkspace();
-  } else if (hashPath === "#/gmeval") {
-    state.view = "gmeval";
-    state.opId = null;
-    state.expandedCats = ["analysis"];
-    renderNav();
-    renderWorkspace();
-  } else if (hashPath === "#/exhaust") {
-    goHome();
-  } else if (hashPath === "#/inspect") {
-    state.view = "inspect";
-    state.opId = null;
-    state.expandedCats = [];
-    renderNav();
-    renderWorkspace();
-  } else if (hashPath === "#/codeimg") {
-    state.view = "codeimg";
-    state.opId = null;
-    state.expandedCats = [];
-    renderNav();
-    renderWorkspace();
-  } else if (hashPath === "#/quickconv") {
-    state.view = "quickconv";
-    state.opId = null;
-    state.expandedCats = [];
-    renderNav();
-    renderWorkspace();
-  } else if (hashPath === '#/references') {
-    goAllOps();
-  } else if (hashPath === "#/about") {
-    state.view = "about";
-    state.opId = null;
-    state.expandedCats = [];
-    renderNav();
-    renderWorkspace();
-  } else if (hashPath === '#/tools') {
-    state.view = 'tools'; state.opId = null; state.expandedCats = [];
+    state.expandedCats = route.view === 'audit' ? ['crypto'] : route.view === 'gmeval' ? ['analysis'] : [];
     renderNav(); renderWorkspace();
-  } else if (hashPath === "#/plugins") {
-    state.view = "plugins";
-    state.opId = null;
-    state.expandedCats = [];
-    renderNav();
-    renderWorkspace();
-  } else if (m && getOp(decodeURIComponent(m[1]))) {
-    const targetOpId = decodeURIComponent(m[1]);
-    if (hashParams?.get("input")) {
-      _pendingOpInput = { opId: targetOpId, text: hashParams.get("input") };
+    return;
+  }
+  if (route.view === 'op' && getOp(route.opId)) {
+    const targetOpId = route.opId;
+    if (route.query.has('input')) {
+      _pendingOpInput = { opId: targetOpId, text: route.query.get('input') };
       _pendingOpRun = false;
     }
     selectOpFromRoute(targetOpId);
-  } else if (m && decodeURIComponent(m[1]) === "hexView") {
-    // ：hexView op 已移除，旧深链迁移到字符显示器（默认 Hex+ASCII 视图，可拖入文件）。
-    // 不伪造同 id op 把计数加回来；URL 同步改写为 #/inspect，避免刷新重复走迁移分支。
-    state.view = "inspect";
-    state.opId = null;
-    state.expandedCats = [];
-    renderNav();
-    renderWorkspace();
-    writeHash("#/inspect");
-    toast("「十六进制查看器」op 已移除：请改用字符显示器的 Hex+ASCII 视图（支持拖入文件）。");
   } else {
- // 无匹配 / #/home / #/?input=... → 首页
-    if (hashParams?.get("input")) {
-      state.homeInput = hashParams.get("input");
+    if (route.query.has('input')) {
+      state.homeInput = route.query.get('input');
       _pendingHomeInputOverride = state.homeInput;
       _pendingHomeRun = true;
     }
@@ -1169,6 +1112,8 @@ function selectOpFromRoute(id) {
   state.params = defaultParams(op);
   if (!state.expandedCats.includes(op.cat)) state.expandedCats.push(op.cat);
   state.dir = op.decode ? "decode" : (op.encode ? "encode" : "run");
+  const requestedDir = parseApplicationRoute(location.hash).query.get('dir');
+  if (['encode', 'decode', 'run'].includes(requestedDir) && typeof op[requestedDir] === 'function') state.dir = requestedDir;
   syncOpNav(op);
   renderWorkspace();
 }
@@ -1411,7 +1356,7 @@ function renderWorkspace() {
   if (changed) {
     workspaceDrafts.release();
     _convSeq++;
-    clearTimeout(_paramConvertTimer);
+    _activeWorkbenchController?.cancel();
     if (opRunBusy()) cancelOpRun();
     if (state.view !== 'home' && _activeFileCtrl) { _activeFileCtrl.cancelled = true; _activeFileCtrl = null; }
     releaseAllModals();
@@ -1534,6 +1479,20 @@ function mountWorkspaceContent(generation) {
   };
   const restoreAndSyncDraft = () => {
     bindDraft();
+    if (generation === _wsRenderGeneration && view === 'op') {
+      const requestedDir = parseApplicationRoute(location.hash).query.get('dir');
+      if (['encode', 'decode', 'run'].includes(requestedDir) && typeof getOp(opId)?.[requestedDir] === 'function') {
+        state.dir = requestedDir; updateDirSeg();
+      }
+      document.querySelector('[data-ui-slot="advanced-settings"]')?.__syncConfigured?.();
+    }
+    if (generation === _wsRenderGeneration && view === 'recipe' && $ws.__operationRecipeHandoff) {
+      const handoff = $ws.__operationRecipeHandoff;
+      delete $ws.__operationRecipeHandoff;
+      const input = document.getElementById('recipeIn'), output = document.getElementById('recipeOut');
+      if (input) input.value = handoff.input;
+      if (output) output.value = '';
+    }
     if (generation === _wsRenderGeneration && view === "op") document.getElementById("ioIn")?.__symbolInput?.reset();
   };
   if (rendered?.then) return rendered.then(restoreAndSyncDraft);
@@ -1833,16 +1792,15 @@ function renderHome() {
   const runBtn = el("button", { class: "act-btn primary magic-run" },
     msym("bolt"), el("span", {}, t("ui.home.runBtn")));
   let filePicker = null;
-  const uploadBtn = el("button", {
-    class: "chip-btn", type: "button", title: t("ui.home.uploadFile"),
-    onclick: () => { if (filePicker) filePicker.click(); },
-  }, msym("attach_file"), el("span", {}, t("ui.home.uploadFile")));
   // 批量处理入口：不抢占单文件按钮，单独一个 chip；也可直接把多个文件/文件夹拖进输入框。
   const batchBtn = el("button", {
     class: "chip-btn batch-open", type: "button", title: t("ui.batch.title"),
     onclick: () => openBatchDialog(null, {}),
   }, msym("layers"), el("span", {}, t("ui.batch.title")));
-  const toolbar = el("div", { class: "magic-toolbar" },
+  const homeSettingsTrigger = el('button', {
+    type: 'button', class: 'chip-btn settings-trigger', 'data-ui-role': 'Button', 'data-ui-slot': 'home-options-trigger',
+  }, msym('tune'), el('span', {}, t('ui.home.settings')), msym('expand_more'));
+  const toolbar = el("div", { class: "magic-toolbar", 'data-ui-role': 'Disclosure', 'data-ui-slot': 'home-options' },
  // 第一行：目标特征
     el("div", { class: "magic-row" },
       targetEditor.element,
@@ -1853,7 +1811,9 @@ function renderHome() {
     ),
   );
   const actions = el("div", { class: "magic-row magic-row-actions" },
-    strengthBtn, uploadBtn, batchBtn, runBtn);
+    homeSettingsTrigger, runBtn);
+  toolbar.append(el('div', { class: 'magic-row magic-settings-actions' }, strengthBtn, batchBtn));
+  attachDisclosure(homeSettingsTrigger, toolbar);
 
  // 单一输入框：输入 = 拖放。粘贴文本 → Magic 解码；拖入文件 → 文本读内容解码，二进制跑 analyzeFile。
   const input = ioArea({
@@ -1963,7 +1923,8 @@ function renderHome() {
   });
   // 首页一把梭输入框接通用编辑框工具条（粘贴/清空/复制/全选/导出/字号 + Ctrl+A/S）。
  // onChange 只存 state 不自动解码——解码统一由「一键解码」按钮触发（与逐字输入一致，不卡）。
-  const homeToolbar = attachEditorToolbar(input, {
+  const homeToolbar = attachInlineEditorToolbar(input, {
+    onPickFile: () => filePicker.click(), pickFileLabel: t('ui.home.uploadFile'),
     onChange: () => {
       state.homeInput = input.value;
      // 工具条「清空」= 完整清场：输入 + 文件分析报告 + 解码卡片 + 横幅全部归零，
@@ -1977,178 +1938,15 @@ function renderHome() {
     exportName: "onekey-input.txt",
   });
 
-  const studio = el("section", { class: "home-studio", "aria-labelledby": "homeInputLabel" },
-    el("div", { class: "home-editor-head" },
-      el("span", { class: "home-input-label", id: "homeInputLabel" }, t("ui.home.inputLabel")),
-      homeToolbar,
-    ),
-    topBanner, input,
-    toolbar, actions,
+  const inputFrame = createIoEditorFrame(t('ui.home.inputLabel'), homeToolbar, input);
+  inputFrame.querySelector('.io-pane-title').id = 'homeInputLabel';
+  const studio = el("section", { class: "home-studio op-data", "aria-labelledby": "homeInputLabel" },
+    topBanner, inputFrame,
+    actions, toolbar,
     el("div", { class: "home-keyboard-hint" }, t("ui.home.keyboardHint")),
   );
   attachCharCount(studio.querySelector("#homeInputLabel"), input);
-  const HOME_PINS_KEY = "ebctf_home_pins_v1";
-  const DEFAULT_HOME_PINS = ["view:recipe", "view:inspect", "view:quickconv", "view:all"];
-  const HOME_PIN_VIEWS = {
-    recipe: { route: "recipe", glyph: "account_tree", title: () => t("ui.nav.recipe"), hint: () => t("ui.home.recipeHint") },
-    all: { route: "all", glyph: "apps", title: () => allOpsLabel(), hint: () => t("ui.home.browseHint") },
-    inspect: { route: "inspect", glyph: "visibility", title: () => t("ui.nav.inspect"), hint: () => t("ui.home.inspectHint") },
-    quickconv: { route: "quickconv", glyph: "calculate", title: () => t("ui.nav.quickconv"), hint: () => t("ui.home.convertHint") },
-    codeimg: { route: "codeimg", glyph: "menu_book", title: () => t("ui.nav.codeimg"), hint: () => t("ui.nav.codeimg") },
-  };
-  const loadHomePins = () => {
-    try {
-      const raw = localStorage.getItem(HOME_PINS_KEY);
-      if (!raw) return DEFAULT_HOME_PINS.slice();
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length) {
-        const clean = [...new Set(parsed.filter((x) => typeof x === "string" && ((x.startsWith("view:") && Object.prototype.hasOwnProperty.call(HOME_PIN_VIEWS, x.slice(5))) || x.startsWith("op:"))))].slice(0, 12);
-        if (clean.length) return clean;
-      }
-    } catch { /* ignore */ }
-    return DEFAULT_HOME_PINS.slice();
-  };
-  const saveHomePins = (pins) => {
-    try { localStorage.setItem(HOME_PINS_KEY, JSON.stringify(pins)); } catch { /* ignore */ }
-  };
-  const resolvePinEntry = (token) => {
-    if (token.startsWith("view:")) {
-      const v = HOME_PIN_VIEWS[token.slice(5)];
-      if (!v || !routeVisible(v.route)) return null;
-      return { token, href: `#/${v.route}`, glyph: v.glyph, title: v.title(), hint: v.hint() };
-    }
-    if (token.startsWith("op:")) {
-      const op = getOp(token.slice(3));
-      if (!operationVisible(op)) return null;
-      const catObj = CATEGORIES.find((c) => c.id === op.cat);
-      return { token, href: "#/op/" + encodeURIComponent(op.id), glyph: catObj?.icon || "bolt", title: opName(op), hint: opDesc(op) || op.id };
-    }
-    return null;
-  };
-
-  const grid = el("div", { class: "home-tools-grid" });
-  const secondaryBar = el("div", { class: "home-secondary-views" });
-  const renderHomePins = () => {
-    const pins = loadHomePins();
-    grid.replaceChildren();
-    const pinnedViews = new Set();
-    for (const token of pins) {
-      if (token.startsWith("view:")) pinnedViews.add(token.slice(5));
-      const info = resolvePinEntry(token);
-      if (!info) continue;
-      grid.append(el("a", { class: "home-tool-card", href: info.href },
-        msym(info.glyph, "home-tool-icon"),
-        el("div", { class: "home-tool-copy" },
-          el("span", { class: "home-tool-title" }, info.title),
-          el("span", { class: "home-tool-hint" }, info.hint),
-        ),
-        msym("chevron_right", "home-tool-arrow"),
-      ));
-    }
-    secondaryBar.replaceChildren();
-    const extras = Object.entries(HOME_PIN_VIEWS).filter(([k]) => !pinnedViews.has(k) && routeVisible(k));
-    if (extras.length) {
-      secondaryBar.append(el("span", { class: "home-tools-label" }, tl("ui.home.pinsMoreViews", "更多工作台", "More Workbenches") + ":"));
-      for (const [, v] of extras) {
-        secondaryBar.append(el("a", { class: "home-secondary-pill", href: `#/${v.route}` },
-          msym(v.glyph), el("span", {}, v.title())));
-      }
-    }
-  };
-  const openHomePinsModal = (triggerEl) => {
-    ensureExpStyles();
-    let pins = loadHomePins();
-    const overlay = el("div", { class: "exp-overlay" });
-    const dialog = el("div", { class: "exp-dialog", role: "dialog", "aria-modal": "true", "aria-label": tl("ui.home.pinsTitle", "自定义首页常用快捷入口", "Customize Home Quick Shortcuts") });
-    let closeModal;
-    const closeBtn = el("button", { type: "button", class: "exp-close", title: t("ui.expand.cancel"), onclick: () => closeModal() }, msym("close"));
-    const body = el("div", { style: "display:flex;flex-direction:column;gap:12px;" });
-    const note = el("p", { style: "margin:0;font-size:13px;color:var(--on-surface-var);" },
-      tl("ui.home.pinsHint", "增删或上下调整首页常用卡片顺序（仅保存至本地偏好，不记录使用历史）。", "Add, remove, or reorder Home shortcut cards (saved locally only; no usage history recorded)."));
-    const curList = el("div", { class: "op-picker-list" });
-    const searchInp = el("input", {
-      type: "text", class: "op-picker-search",
-      placeholder: tl("ui.home.pinsAddPlaceholder", "搜索并添加算法或页面到首页快捷区…", "Search an operation or tool to pin on Home…"),
-      spellcheck: "false",
-    });
-    const candList = el("div", { class: "op-picker-list", style: "max-height:180px;" });
-    const commitPins = (next) => {
-      pins = next.length ? next : DEFAULT_HOME_PINS.slice();
-      saveHomePins(pins);
-      renderHomePins();
-      renderModalLists();
-    };
-    const renderModalLists = () => {
-      curList.replaceChildren();
-      pins.forEach((tok, idx) => {
-        const info = resolvePinEntry(tok);
-        if (!info) return;
-        const row = el("div", { class: "op-picker-row", style: "cursor:default;" },
-          el("span", { style: "font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" }, info.title),
-          el("div", { style: "display:flex;gap:4px;flex:none;" },
-            el("button", {
-              type: "button", class: "chip-btn", disabled: idx === 0, "aria-label": t("ui.recipe.moveUp"),
-              onclick: () => { if (idx > 0) { const arr = pins.slice(); [arr[idx - 1], arr[idx]] = [arr[idx], arr[idx - 1]]; commitPins(arr); } },
-            }, msym("arrow_upward")),
-            el("button", {
-              type: "button", class: "chip-btn", disabled: idx === pins.length - 1, "aria-label": t("ui.recipe.moveDown"),
-              onclick: () => { if (idx < pins.length - 1) { const arr = pins.slice(); [arr[idx + 1], arr[idx]] = [arr[idx], arr[idx + 1]]; commitPins(arr); } },
-            }, msym("arrow_downward")),
-            el("button", {
-              type: "button", class: "chip-btn", disabled: pins.length <= 1, "aria-label": t("ui.recipe.remove"),
-              onclick: () => { if (pins.length > 1) commitPins(pins.filter((_, j) => j !== idx)); },
-            }, msym("close")),
-          ),
-        );
-        curList.append(row);
-      });
-      candList.replaceChildren();
-      const pinSet = new Set(pins);
-      const q = searchInp.value.trim();
-      const viewCands = Object.keys(HOME_PIN_VIEWS)
-        .filter((k) => !pinSet.has(`view:${k}`) && routeVisible(k))
-        .map((k) => ({ token: `view:${k}`, title: HOME_PIN_VIEWS[k].title(), sub: `#/${k}` }))
-        .filter((v) => !q || v.title.toLowerCase().includes(q.toLowerCase()) || v.sub.toLowerCase().includes(q.toLowerCase()));
-      const opCands = (q ? searchOps(q).slice(0, 12).map((s) => s.e) : OPS.filter((o) => CTF_HOT.has(o.id)).slice(0, 8))
-        .filter((o) => !pinSet.has(`op:${o.id}`) && operationVisible(o.op || o))
-        .map((o) => ({ token: `op:${o.id}`, title: o.name || opName(o), sub: o.id }));
-      for (const c of [...viewCands, ...opCands].slice(0, 14)) {
-        candList.append(el("button", {
-          type: "button", class: "op-picker-row",
-          onclick: () => { if (pins.length < 12) commitPins([...pins, c.token]); },
-        }, el("span", { style: "font-weight:500;" }, c.title), el("span", { style: "font-size:12px;opacity:.75;" }, "+ " + c.sub)));
-      }
-    };
-    searchInp.addEventListener("input", renderModalLists);
-    const resetBtn = el("button", {
-      type: "button", class: "chip-btn",
-      onclick: () => commitPins(DEFAULT_HOME_PINS.slice()),
-    }, msym("restart_alt"), el("span", {}, tl("ui.home.pinsReset", "恢复默认 4 项", "Reset Default 4")));
-    body.append(note, curList, searchInp, candList, el("div", { style: "display:flex;justify-content:flex-end;" }, resetBtn));
-    dialog.append(
-      el("div", { class: "exp-head" }, el("div", { class: "exp-title" }, tl("ui.home.pinsTitle", "自定义首页常用快捷入口", "Customize Home Quick Shortcuts")), closeBtn),
-      body,
-    );
-    overlay.append(dialog);
-    document.body.append(overlay);
-    renderModalLists();
-    closeModal = () => closeModalSurface(overlay, () => overlay.remove());
-    attachModalLifecycle(overlay, { dialog, onClose: closeModal, initialFocus: searchInp, restoreFocusTo: triggerEl });
-  };
-
-  renderHomePins();
-  const tools = el("section", { class: "home-tools", "aria-labelledby": "homeToolsLabel" },
-    el("div", { class: "home-tools-head" },
-      el("h2", { class: "home-tools-label", id: "homeToolsLabel" }, t("ui.home.toolsLabel")),
-      el("button", {
-        type: "button", class: "home-pins-customize",
-        onclick: (e) => openHomePinsModal(e.currentTarget),
-      }, msym("tune"), el("span", {}, tl("ui.home.customizePins", "自定义快捷入口", "Customize Shortcuts"))),
-    ),
-    grid,
-    secondaryBar,
-  );
-  wrap.append(studio, filePicker, fileReport, outWrap, tools);
+  wrap.append(studio, filePicker, fileReport, outWrap);
   $ws.append(wrap);
   input.focus();
 }
@@ -2391,7 +2189,11 @@ async function runOneKey(text, outWrap, crib, strengthCfg, force = false, topBan
       if (token !== runOneKey._token) return;  // 被新输入接管，弃未跑完的爆破
       try {
         // 重爆破走独立线程：主线程零阻塞；超时到点真 terminate，不再「弃结果但跑到底」。
-        const r = await runOpOffThread(bop.id, q, {}, { timeoutMs: 30000 });
+        const r = await runOpOffThread(bop.id, q, {}, { timeoutMs: 30000 }, {
+          translate: (k, ...a) => t(k, ...a),
+          confirmLimit: (msg) => (typeof window !== "undefined" && typeof window.confirm === "function" ? !!window.confirm(msg) : false),
+          confirmTimeout: (msg) => (typeof window !== "undefined" && typeof window.confirm === "function" ? !!window.confirm(msg) : false),
+        });
         results.push({ id: bop.id, name: bop.name || bop.id, output: String(r), timedOut: false });
       } catch (e) {
         results.push({ id: bop.id, name: bop.name || bop.id, output: String((e && e.message) || e), timedOut: String(e) === "Error: timeout" });
@@ -2408,7 +2210,7 @@ async function runOneKey(text, outWrap, crib, strengthCfg, force = false, topBan
 // 固定头/固定形态补充卡片（在 magic/爆破结果之后追加；不参与主排序）。
 async function appendSpecialTextSections(outWrap, q, token, key, rawText = q) {
   if (token !== runOneKey._token) return;
-  const sp = await import("./core/specialInput.js");
+  const sp = await loadSpecialInput();
   const imgs = sp.findDataUriImages(q);
   for (let i = 0; i < imgs.length; i++) {
     if (token !== runOneKey._token) return;
@@ -3016,9 +2818,9 @@ function ensureAnalysisChains() {
   if (_analysisChains) return Promise.resolve(_analysisChains);
   if (!_analysisChainsLoading) {
     _analysisChainsLoading = Promise.all([
-      import("./core/fileAnalysis.js"),
-      import("./core/imageAnalysis.js"),
-      import("./core/audioAnalysis.js"),
+      loadFileAnalysis(),
+      loadImageAnalysis(),
+      loadAudioAnalysis(),
     ]).then(([fa, ia, aa]) => {
       _analysisChains = {
         analyzeFile: fa.analyzeFile,
@@ -3192,7 +2994,7 @@ async function handleFile(file, outWrap, fileStrength, control = null, token = 0
     try {
       const ext = (report.ext || file.name.split(".").pop() || "").toLowerCase();
       if (/^(png|bmp|jpe?g|wav|mp3)$/.test(ext) && bytes.length <= 32 * 1024 * 1024) {
-        const { scanStegoFile } = await import("./core/stegoFileScan.js");
+        const { scanStegoFile } = await loadStegoFileScan();
         const stegoSeen = new Set();
         const emitStego = (s) => {
           if (!s || stegoSeen.has(s) || stale() || ctrl.cancelled) return;
@@ -3223,7 +3025,7 @@ async function handleFile(file, outWrap, fileStrength, control = null, token = 0
       const ext = (report.ext || "").toLowerCase();
       const mime = report.detected || "";
       if (ext === "png" || ext === "bmp" || /png|bmp/i.test(mime)) {
-        const { zstegScan } = await import("./core/zstegScan.js");
+        const { zstegScan } = await loadZstegScan();
         const z = zstegScan(bytes, { maxBit: 2 });
         const plausible = (t) => t && t.length >= 4 && !t.includes("\uFFFD")
           && !/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(t);
@@ -3944,6 +3746,7 @@ function bytesToHexFast(bytes) {
 // 文本 TextDecoder 进框；二进制转 hex。载入后 onLoaded(bytes) 触发 convert。
 async function loadFileIntoArea(ta, f, onLoaded) {
   if (!f) return;
+  if (state.view === 'op') _activeWorkbenchController?.cancel();
   const epoch = workspaceDrafts.epoch;
   const sequence = ta._loadSeq = (ta._loadSeq || 0) + 1;
   const curOp = getOp(state.opId);
@@ -4021,6 +3824,7 @@ initMotionPreferences();
 initOpLayout();
 initSharedControls();
 initExpressiveMotion();
+bootBrowserUiPlugin().catch(() => {});
 const _famSegScroll = new Map(); // 族滑块横向滚动位置跨重渲染保持（点档位后滚动条不跟手的反馈）
 function famLblText(lk) {
   const v = t(lk);
@@ -4056,10 +3860,46 @@ function renderEduCard(opId, opts = {}) {
   // Late English data must not inject a card into LovelyPic's workspace.
   if (opId === "lovelyPng") return;
   const gen = _wsRenderGeneration;
-  eduCardController.mountDeferred($ws, opId, {
-    immediate: !!opts.immediate,
-    isCurrent: () => state.view === "op" && state.opId === opId && _wsRenderGeneration === gen,
+  const body = el('div', { class: 'edu-disclosure-body' });
+  const keepOpen = el('input', { type: 'checkbox', 'aria-label': t('ui.op.educationAlways') });
+  const keepOpenLabel = el('label', { class: 'switch-row edu-keep-open' },
+    el('span', { class: 'switch' }, keepOpen, el('span', { class: 'track' }), el('span', { class: 'knob' })),
+    el('span', {}, t('ui.op.educationAlways')));
+  keepOpenLabel.addEventListener('click', event => event.stopPropagation());
+  keepOpenLabel.addEventListener('keydown', event => {
+    if (event.key === ' ' || event.key === 'Enter') event.stopPropagation();
   });
+  keepOpenLabel.addEventListener('keyup', event => {
+    if (event.key === ' ' || event.key === 'Enter') event.stopPropagation();
+  });
+  const summary = el('summary', { class: 'edu-disclosure-summary' },
+    el('span', { class: 'edu-disclosure-head' },
+      msym('menu_book', 'edu-disclosure-glyph'),
+      el('span', { class: 'edu-disclosure-title' }, t('ui.edu.title'))),
+    keepOpenLabel,
+    msym('expand_more', 'edu-disclosure-chevron'));
+  const disclosure = el('details', { class: 'edu-disclosure', 'data-ui-role': 'Disclosure', 'data-ui-slot': 'education' },
+    summary, body);
+  $ws.append(disclosure);
+  let educationMounted = false;
+  const mountEducation = () => {
+    if (!disclosure.open || educationMounted || !disclosure.isConnected) return;
+    educationMounted = true;
+    eduCardController.mountDeferred(body, opId, {
+      immediate: !!opts.immediate,
+      hideHead: true,
+      isCurrent: () => state.view === 'op' && state.opId === opId && _wsRenderGeneration === gen,
+    });
+  };
+  disclosure.addEventListener('toggle', mountEducation);
+  keepOpen.checked = educationPreference.get(); disclosure.open = educationPreference.get();
+  educationPreference.ready.then(() => { if (disclosure.isConnected) { keepOpen.checked = educationPreference.get(); disclosure.open = educationPreference.get(); mountEducation(); } });
+  keepOpen.addEventListener('change', () => {
+    setDetailsExpanded(disclosure, keepOpen.checked);
+    mountEducation();
+    educationPreference.set(keepOpen.checked).catch(() => toast(t('ui.workbench.draftStorageError')));
+  });
+  mountEducation();
 }
 
 const AUTO_MULTILINE_KEYS = new Set([
@@ -4473,8 +4313,8 @@ function renderOp(inputEditorModule = null) {
    const isDual = op.encode && op.decode;
    if (isDual) {
      const seg = el("div", { class: "dir-seg" },
-         el("button", { class: state.dir === "encode" ? "on" : "", onclick: () => { state.dir = "encode"; updateDirSeg(); convert(); } }, operationLabel(op, 'encode', state.params)),
-         el("button", { class: state.dir === "decode" ? "on" : "", onclick: () => { state.dir = "decode"; updateDirSeg(); convert(); } }, operationLabel(op, 'decode', state.params)),
+         el("button", { class: state.dir === "encode" ? "on" : "", onclick: () => { state.dir = "encode"; updateDirSeg(); convert('param'); } }, operationLabel(op, 'encode', state.params)),
+         el("button", { class: state.dir === "decode" ? "on" : "", onclick: () => { state.dir = "decode"; updateDirSeg(); convert('param'); } }, operationLabel(op, 'decode', state.params)),
     );
     seg.id = "dirSeg";
     config.append(seg);
@@ -4482,6 +4322,7 @@ function renderOp(inputEditorModule = null) {
 
   // 算法参数和输入、输出的格式设置使用同一面板。
   const paramBar = el("div", { class: "op-params" });
+  const advancedParams = el('div', { class: 'op-advanced-params', 'data-ui-slot': 'advanced-parameters' });
   // 统一：acceptsBytes 的 op 其"输入/输出编码"由全局视图接管，不再单独显示重复控件。
   // 分两类：
   //  · 输入侧（inputEnc/inEnc/dataEnc/...）：完全隐藏，由输入视图决定。
@@ -4514,15 +4355,38 @@ function renderOp(inputEditorModule = null) {
       control.dataset.opDirection = d.dir;
       control.hidden = state.dir !== d.dir;
     }
-    paramBar.append(control);
+    (isAdvancedParameter(op, d) ? advancedParams : paramBar).append(control);
   }
   const inputCodingMount = el("div", { class: "io-coding-mount", "data-scope": "input", hidden: true });
   const outputCodingMount = el("div", { class: "io-coding-mount", "data-scope": "output" });
   const codingSettingsEl = el("div", { class: "io-coding-settings" }, inputCodingMount, outputCodingMount);
-  paramBar.append(codingSettingsEl);
+  const advancedTrigger = el('button', {
+    type: 'button', class: 'op-advanced-trigger', 'data-ui-role': 'Button',
+    'aria-label': t('ui.op.advancedSettings'), title: t('ui.op.advancedSettings'),
+  }, msym('tune'), el('span', {}, t('ui.op.advancedSettings')), msym('expand_more'));
+  const advancedActions = el('div', { class: 'op-advanced-actions' });
+  const advancedSettings = el('div', {
+    class: 'op-advanced-panel', 'data-ui-role': 'Disclosure', 'data-ui-slot': 'advanced-settings',
+  }, advancedParams, codingSettingsEl);
+  paramBar.append(advancedTrigger, advancedSettings);
+  attachDisclosure(advancedTrigger, advancedSettings);
+  const tags = head.querySelector('[data-op-tags]');
+  const syncAdvancedSummary = () => {
+    const changed = nonDefaultParameters(state.params, defaultParams(op)) || Boolean(getCustomImpl(op.id)?.enabled)
+      || [inArea, outArea].some(area => {
+        const coding = area.__ioCoding?.getState();
+        return coding && (coding.charset !== 'auto' || coding.view !== 'text' || coding.keepBom || coding.bitOrder !== 'msb');
+      });
+    advancedTrigger.toggleAttribute('data-configured', changed);
+    advancedSettings.toggleAttribute('data-configured', changed);
+  };
+  config.addEventListener('input', syncAdvancedSummary);
+  config.addEventListener('change', syncAdvancedSummary);
+  advancedSettings.__syncConfigured = syncAdvancedSummary;
   const rebuildParamControls = () => {
+    advancedParams.replaceChildren();
     for (const child of Array.from(paramBar.children)) {
-      if (child !== codingSettingsEl && !child.classList?.contains("op-param-actions")) child.remove();
+      if (child !== advancedTrigger && child !== advancedSettings && !child.classList?.contains("op-param-actions")) child.remove();
     }
     const frag = document.createDocumentFragment();
     for (const d of op.params) {
@@ -4533,9 +4397,10 @@ function renderOp(inputEditorModule = null) {
         control.dataset.opDirection = d.dir;
         control.hidden = state.dir !== d.dir;
       }
-      frag.append(control);
+      (isAdvancedParameter(op, d) ? advancedParams : frag).append(control);
     }
-    paramBar.insertBefore(frag, codingSettingsEl);
+    paramBar.insertBefore(frag, advancedTrigger);
+    syncAdvancedSummary();
     if (hasFields) {
       for (const field of fieldAreas) {
         const m = field.dataset.fieldMode;
@@ -4549,7 +4414,7 @@ function renderOp(inputEditorModule = null) {
   };
   config.append(paramBar);
   if (op.tags?.includes('scope:local-python')) config.insertBefore(localTokenizerPanel({
-    controls: key => paramBar.querySelector('#p_' + key), read: () => state.params,
+    controls: key => config.querySelector('#p_' + key), read: () => state.params,
   }), paramBar);
 
  // 增强随机安全（每 op 内嵌勾选框，默认不勾）。
@@ -4560,13 +4425,13 @@ function renderOp(inputEditorModule = null) {
   if (opUsesRandom(op.id)) {
     const randHost = el("div", { class: "rand-sec-host" });
     renderRandSecureToggle(randHost);
-    config.append(randHost);
+    advancedSettings.append(randHost);
   } else if (opExternalRand(op.id)) {
     // 随机在**内置第三方库**内部生成（不受本工具控制）→ 不挂开关，只如实说明「为什么没有」。
     const host = el("div", { class: "rand-sec-host" });
     host.append(el("div", { class: "rand-external-note" },
       msym("info"), el("span", {}, t("ui.rand.externalNote", externalRandLib(op.id)))));
-    config.append(host);
+    advancedSettings.append(host);
   }
 
  // 高级 · 自定义实现（默认关；勾上 = 用用户 JS 替换本 op 的 encode/decode）。
@@ -4594,8 +4459,11 @@ function renderOp(inputEditorModule = null) {
         }).then(cb);
       },
     });
-    config.append(ciRow);
+    advancedSettings.append(ciRow);
   }
+  if (tags) advancedSettings.append(tags);
+  // Footer action row stays at the very bottom of advancedSettings (after params, IO coding, RNG, custom impl, tags).
+  advancedSettings.append(advancedActions);
 
  // 纵向 IO：输入/输出上下堆叠，等宽撑满内容区。
  // IO 框可 resize:vertical（CSS）+ A-/A+ 调字号（会话态 state.ioFont）。
@@ -4619,6 +4487,7 @@ function renderOp(inputEditorModule = null) {
       rebuildParamControls();
       workspaceDrafts.save();
       outArea.__opFeedback?.markStale?.();
+      _activeWorkbenchController?.changed();
       toast(tl("ui.op.resetParamsDone", "参数已重置为默认值", "Parameters reset to defaults"));
     },
   }, msym("restart_alt"), el("span", {}, tl("ui.op.resetParams", "重置参数", "Reset params"))) : null;
@@ -4626,13 +4495,15 @@ function renderOp(inputEditorModule = null) {
     class: "chip-btn batch-open", type: "button", title: t("ui.workbench.batch"),
     onclick: () => openBatchDialog(null, { op: currentBatchOp(), params: { ...state.params } }),
   }, msym("layers"), el("span", {}, t("ui.workbench.batch")));
-  paramBar.append(el("div", { class: "op-param-actions" }, resetParamsBtn, paramBatch));
+  advancedActions.append(...[resetParamsBtn, paramBatch].filter(Boolean));
   // Whitespace programs require literal spaces, tabs and line feeds, not rich-text DOM.
   const inArea = op.verbatimInput
     ? el("textarea", { class: "io-area", placeholder: t("ui.op.inPlaceholder"), spellcheck: "false" })
     : ioArea({ class: "io-area", placeholder: t("ui.op.inPlaceholder") });
   const outArea = ioArea({ class: "io-area", placeholder: t("ui.op.outPlaceholder"), readonly: true });
   inArea.id = "ioIn"; outArea.id = "ioOut";
+  inArea.setAttribute('data-ui-role', 'TextArea'); inArea.setAttribute('data-ui-slot', 'input');
+  outArea.setAttribute('data-ui-role', 'TextArea'); outArea.setAttribute('data-ui-slot', 'output');
   inArea.setAttribute("aria-label", t("ui.op.inTitle"));
   outArea.setAttribute("aria-label", t("ui.op.outTitle"));
   attachEditHistory(inArea); // verbatimInput 的 textarea 也走统一撤销；ioArea 已挂则幂等
@@ -4654,7 +4525,7 @@ function renderOp(inputEditorModule = null) {
       if (f.mirrorParam && typeof state.params[f.mirrorParam] === "string" && state.params[f.mirrorParam]) ta.value = state.params[f.mirrorParam];
       ta.style.fontSize = state.ioFont + "px";
       ta.addEventListener("keydown", (e) => {
-        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); triggerConvert(); }
+        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); runAct.click(); }
       });
       const field = el("div", { class: "io-field" },
         el("div", { class: "io-field-head" },
@@ -4686,14 +4557,14 @@ function renderOp(inputEditorModule = null) {
     state.ioFont = Math.min(28, state.ioFont + 1); applyFont();
   });
 
- // 转换动作条：显式「转换/一键解码」按钮，不监听 input 实时跑。
+  // Explicit execution shares the same invalidation boundary as Live Bake.
   // encode-only 的按钮此前一律写「解码」（qrGen 实际在编码），按真实方向取文案。
    const actionDirection = isDual ? state.dir : op.run ? 'run' : op.decode ? 'decode' : 'encode';
    const actLabel = operationLabel(op, actionDirection, state.params, isDual || op.run ? 'ui.op.convert' : undefined);
-   const runAct = el("button", { class: "act-btn primary", type: "button", "aria-keyshortcuts": "Control+Enter Meta+Enter" },
+   const runAct = el("button", { class: "act-btn primary", type: "button", "data-ui-role": "Button", "data-ui-slot": "run", "aria-keyshortcuts": "Control+Enter Meta+Enter" },
      msym(isDual ? "sync_alt" : "bolt"), el('span', { 'data-operation-action': '' }, actLabel));
   runAct.addEventListener("click", async () => {
-    clearTimeout(_paramConvertTimer);
+    _activeWorkbenchController?.flush();
     runAct.classList.remove("pending-run"); // 惰执行 pending 高亮：用户已显式执行，撤掉呼吸提示
    // 重运算 op（explicitRun 白名单）：独立线程跑，主线程零阻塞；运行卡 = 读秒 + 取消。
    // 随机源非 system 档时**强制走主线程**（Worker 拿不到用户熵，否则会静默退回
@@ -4742,7 +4613,11 @@ function renderOp(inputEditorModule = null) {
             runParams.rawFileName = inArea && inArea._rawFileName;
           }
         }
-        const out = await runOpOffThread(op.id, runInput, runParams, { dir: state.dir });
+        const out = await runOpOffThread(op.id, runInput, runParams, { dir: state.dir }, {
+          translate: (k, ...a) => t(k, ...a),
+          confirmLimit: (msg) => (typeof window !== "undefined" && typeof window.confirm === "function" ? !!window.confirm(msg) : false),
+          confirmTimeout: (msg) => (typeof window !== "undefined" && typeof window.confirm === "function" ? !!window.confirm(msg) : false),
+        });
         if (seq !== _convSeq || !outArea.isConnected) return;
        // 对象产物协议与 convert() 同口径：text 进输出框，files 渲染下载按钮。
         let outText = out, outFiles = null;
@@ -4764,30 +4639,9 @@ function renderOp(inputEditorModule = null) {
     }
     convert();
   });
- // Ctrl+Enter / 拖入文件 / 选择文件与运行按钮同口径——显式重 op 一律复用
- // runAct 监听器走 Worker 通道（busy 卡/取消/超时文案/对象产物渲染均由其处理），不再经
- // convert() 在主线程同步直跑（旧旁路实测 883ms 级长任务）。轻 op 行为不变（仍 convert()）。
- // 函数声明提升：上方 fieldAreas 的 keydown 闭包可先引用（触发时本函数体早已可用）。
+  // File imports and editor helpers are automatic edits; only Run/keyboard is explicit.
   function triggerConvert() {
-   // 图像惰执行 op（canvas 重算系）：拖入/选文件/快捷键等自动路径不跑——填好输入后
-   // 输出区放「待执行」提示 + 转换按钮呼吸高亮，点按钮才执行（恒烈 2026-10-12）。
-    if (isLazyRunOp(op.id)) { markPendingRun(); return; }
-    if (isExplicitRunOp(op.id) && (op.run || op.requiresWorker) && !op.requiresBridge
-      && (op.requiresWorker || currentRandMode() === RAND_MODES.SYSTEM)) runAct.click();
-    else convert();
-  }
- // 惰执行 pending 态：输出区占位 + 转换按钮高亮；点击按钮（runAct click）时清除。
-  function markPendingRun() {
-    const outArea = document.getElementById("ioOut");
-    if (_lastOpOutput?.opId === op.id && outArea?.value) { outArea.__opFeedback?.markStale(); return; }
-    if (outArea) {
-      outArea.value = lazyRunHint(opName(op));
-      outArea.style.color = "";
-      outArea.classList.remove("error");
-      renderOutMedia(document.getElementById("ioOutMedia"), "");
-    }
-    runAct.classList.add("pending-run");
-    outArea.__opFeedback?.set("pending");
+    _activeWorkbenchController?.changed();
   }
   const chainAct = el("button", { class: "act-btn io-chain", type: "button", title: t("ui.op.chainToInput"), "aria-label": t("ui.op.chainToInput") },
     msym("swap_vert"));
@@ -4836,6 +4690,7 @@ function renderOp(inputEditorModule = null) {
     onAutoConvert: () => triggerConvert(),
   }) : null;
   const clearAll = () => {
+    _activeWorkbenchController?.cancel();
     _lastOpOutput = null;
     cancelOpRun();
     syncFormatRecovery("");
@@ -4882,7 +4737,51 @@ function renderOp(inputEditorModule = null) {
     inArea.value, fieldAreas.map(w => w.querySelector('.io-field-area').value),
     state.params, state.dir, inArea._rawFileName || null, inArea.__ioCoding?.getState(),
   ]) });
+  const generation = _wsRenderGeneration;
+  const liveBake = createWorkbenchController({
+    automatic: workbenchExecutionPreference.get(),
+    isCurrent: () => workbench.isConnected && generation === _wsRenderGeneration && state.view === 'op' && state.opId === op.id,
+    getContext: () => {
+      const custom = getCustomImpl(op.id);
+      const fields = fieldAreas.map(w => w.querySelector('.io-field-area'));
+      const inputUnits = Math.max(inArea.value.length, inArea._rawBytes?.length || 0)
+        + fields.reduce((sum, area) => sum + Math.max(area.value.length, area._rawBytes?.length || 0), 0)
+        + Object.values(state.params).reduce((sum, value) => sum + (typeof value === 'string' ? value.length : 0), 0);
+      return {
+        operation: { ...op, explicitRun: isExplicitRunOp(op.id), lazyRun: isLazyRunOp(op.id), usesRandom: opUsesRandom(op.id) || opExternalRand(op.id), hasInput: showInput || hasFields },
+        inputUnits,
+        customImplementation: Boolean(custom?.enabled && custom.code?.trim()),
+        requiresConsent: (op.id === 'certRevocationCheck' && Boolean(state.params.online)) || (currentRandMode() === RAND_MODES.SERVER && serverArmed()),
+      };
+    },
+    invalidate: () => {
+      _convSeq++;
+      if (opRunBusy()) cancelOpRun();
+      if (feedback.element.dataset.state === 'running') feedback.set('pending');
+    },
+    run: () => convert('automatic'),
+    onState: ({ status, reason }) => {
+      workbench.dataset.executionState = status;
+      if (reason) workbench.dataset.executionReason = reason; else delete workbench.dataset.executionReason;
+      if (['manual', 'scheduled', 'composing'].includes(status)) {
+        feedback.markStale();
+        if (!outArea.value) feedback.set('pending');
+      }
+    },
+    onError: error => toast(String(error.message || error)),
+  });
+  _activeWorkbenchController = liveBake;
+  const automaticInput = el('input', { type: 'checkbox', checked: workbenchExecutionPreference.get(),
+    'aria-label': t('ui.op.liveBake'), 'data-ui-role': 'Toggle', 'data-ui-slot': 'automatic-execution',
+    onchange: () => { workbenchExecutionPreference.set(automaticInput.checked); },
+  });
+  const automaticControl = el('label', { class: 'switch-row', title: t('ui.op.liveBakeHint') },
+    el('span', { class: 'switch' }, automaticInput, el('span', { class: 'track' }), el('span', { class: 'knob' })),
+    el('span', {}, t('ui.op.liveBake')));
+  advancedActions.append(automaticControl);
+  const stopExecutionPreference = workbenchExecutionPreference.subscribe(value => { automaticInput.checked = value; liveBake.setAutomatic(value); });
   const markEditedResult = event => {
+    if (event.target === automaticInput) return;
     if (event.target === outArea || event.target.closest('.io-pane-output, .io-coding-mount[data-scope="output"]')) return;
     if (feedback.matchesInput()) return;
     if (feedback.element.dataset.state === 'running') {
@@ -4892,10 +4791,20 @@ function renderOp(inputEditorModule = null) {
     feedback.markStale();
   };
   workbench.addEventListener('input', markEditedResult);
+  workbench.addEventListener('input', event => {
+    if (event.target === automaticInput || outputCodingMount.contains(event.target) || event.target.closest('.io-pane-output') || event.isComposing) return;
+    if (event.target === inArea) invalidateFileBytes(inArea);
+    liveBake.changed();
+  });
+  workbench.addEventListener('compositionstart', event => { if (!event.target.closest('.io-pane-output')) liveBake.compositionStart(); });
+  workbench.addEventListener('compositionend', event => { if (!event.target.closest('.io-pane-output')) liveBake.compositionEnd(); });
   workbench.addEventListener('change', event => {
     // Text controls already report input. Their later blur/change must not
     // invalidate a result calculated from that same edit (notably in WebKit).
-    if (event.target.matches('select, input[type="checkbox"], input[type="radio"]')) markEditedResult(event);
+    if (event.target !== automaticInput && event.target.matches('select, input[type="checkbox"], input[type="radio"]')) {
+      markEditedResult(event);
+      if (!outputCodingMount.contains(event.target) && !event.target.closest('.io-pane-output')) liveBake.changed();
+    }
   });
   outArea.__opFeedback = feedback;
   const formatRecoveryEl = el("div", { class: "op-format-recovery", hidden: true });
@@ -4947,7 +4856,7 @@ function renderOp(inputEditorModule = null) {
     b64StegHintEl.replaceChildren();
     b64StegHintEl.hidden = true;
     if (op.id !== "base64" || state.dir !== "decode" || !rawInput || rawInput.length < 4) return;
-    import("./core/base.js").then((mod) => {
+    loadBase().then((mod) => {
       if (!b64StegHintEl.isConnected || state.opId !== "base64" || state.dir !== "decode") return;
       if (typeof mod.detectBase64StegoBits !== "function") return;
       const info = mod.detectBase64StegoBits(rawInput);
@@ -4972,74 +4881,87 @@ function renderOp(inputEditorModule = null) {
   };
   outArea.__syncB64StegHint = syncB64StegHint;
 
-  const io = el("div", { class: "io io-vert" },
-  // 输入
-    el("div", { class: "io-pane io-pane-input" },
-      createIoEditorFrame(t('ui.op.inTitle'),
-        el("div", { class: "io-pane-tools", onfocusin: keepToolVisible },
-          hasFields ? null : toolBtn("undo", t("ui.op.undo"), () => inArea.__editHistory?.undo()),
-          hasFields ? null : toolBtn("redo", t("ui.op.redo"), () => inArea.__editHistory?.redo()),
-          hasFields ? null : toolBtn("content_paste", t("ui.op.paste"), event => {
-            const sequence = inArea._loadSeq, epoch = workspaceDrafts.epoch;
-            runControlAction(event.currentTarget, async () => {
-              const value = await navigator.clipboard.readText();
-              if (!inArea.isConnected || sequence !== inArea._loadSeq || epoch !== workspaceDrafts.epoch) return false;
-              inArea.value = value; invalidateFileBytes(inArea); inArea.__symbolInput?.reset(); outArea.__opFeedback?.markStale();
-            }, { failure: t('ui.toast.clipFail') });
-          }),
-          hasFields ? null : toolBtn("cloud_upload", t("ui.op.pickFile"), () => pickFileIntoArea(inArea, triggerConvert)),
-          toolBtn("delete", t("ui.op.clear"), clearAll),
-          extraInputTools,
+  // 动作条（嵌入输入/输出统一“日”字框中缝）：转换 / 输出接下一轮输入 / 可选逐轮计算过程抽屉（SM4 / AES / cipherStepTrace）
+  const ioActions = (() => {
+    const traceBtn = (op.id === "sm4" || op.id === "aes" || op.id === "cipherStepTrace")
+      ? el("button", {
+          type: "button",
+          class: "act-btn",
+          onclick: async (e) => {
+            const trigger = e.currentTarget;
+            try {
+              const { openCipherTraceDrawer } = await loadCipherTraceDrawer();
+              const algGuess = op.id === "sm4" ? "SM4" : (op.id === "aes" ? "AES-128" : (state.params?.alg || "SM4"));
+              openCipherTraceDrawer({
+                triggerEl: trigger,
+                alg: algGuess,
+                dir: state.dir === "decode" ? "decrypt" : "encrypt",
+                mode: state.params?.mode || "ECB",
+                padding: state.params?.padding || "none",
+                key: state.params?.key || "",
+                iv: state.params?.iv || "",
+                data: inArea ? inArea.value : "",
+                dataEnc: state.params?.dataEnc || state.params?.inEnc || "hex",
+              });
+            } catch (err) {
+              toast(String(err && err.message || err));
+            }
+          },
+        }, msym("visibility"), el("span", {}, tl("ui.cipherTrace.openBtn", "计算过程", "Step Trace")))
+      : null;
+    return el("div", { class: "io-actions" }, runAct, chainAct, traceBtn);
+  })();
+
+  const io = el("div", { class: "io io-vert io-unified" },
+    el("div", { class: "io-unified-box" },
+      // 输入（上半区）
+      el("div", { class: "io-pane io-pane-input" },
+        createIoEditorFrame(t('ui.op.inTitle'),
+          el("div", { class: "io-pane-tools", onfocusin: keepToolVisible },
+            hasFields ? null : toolBtn("undo", t("ui.op.undo"), () => inArea.__editHistory?.undo()),
+            hasFields ? null : toolBtn("redo", t("ui.op.redo"), () => inArea.__editHistory?.redo()),
+            hasFields ? null : toolBtn("content_paste", t("ui.op.paste"), event => {
+              const sequence = inArea._loadSeq, epoch = workspaceDrafts.epoch;
+              runControlAction(event.currentTarget, async () => {
+                const value = await navigator.clipboard.readText();
+                if (!inArea.isConnected || sequence !== inArea._loadSeq || epoch !== workspaceDrafts.epoch) return false;
+                inArea.value = value; invalidateFileBytes(inArea); inArea.__symbolInput?.reset(); outArea.__opFeedback?.markStale();
+                workspaceDrafts.save(); triggerConvert();
+              }, { failure: t('ui.toast.clipFail') });
+            }),
+            hasFields ? null : toolBtn("cloud_upload", t("ui.op.pickFile"), () => pickFileIntoArea(inArea, triggerConvert)),
+            toolBtn("delete", t("ui.op.clear"), clearAll),
+            extraInputTools,
+          ),
+          inputBody,
         ),
-      inputBody,
       ),
-    ),
-  // 动作条（居中）：转换 / 输出接下一轮输入 / 可选逐轮计算过程抽屉（SM4 / AES / cipherStepTrace）
-    (() => {
-      const traceBtn = (op.id === "sm4" || op.id === "aes" || op.id === "cipherStepTrace")
-        ? el("button", {
-            type: "button",
-            class: "act-btn",
-            onclick: async (e) => {
-              const trigger = e.currentTarget;
-              try {
-                const { openCipherTraceDrawer } = await loadCipherTraceDrawer();
-                const algGuess = op.id === "sm4" ? "SM4" : (op.id === "aes" ? "AES-128" : (state.params?.alg || "SM4"));
-                openCipherTraceDrawer({
-                  triggerEl: trigger,
-                  alg: algGuess,
-                  dir: state.dir === "decode" ? "decrypt" : "encrypt",
-                  mode: state.params?.mode || "ECB",
-                  padding: state.params?.padding || "none",
-                  key: state.params?.key || "",
-                  iv: state.params?.iv || "",
-                  data: inArea ? inArea.value : "",
-                  dataEnc: state.params?.dataEnc || state.params?.inEnc || "hex",
-                });
-              } catch (err) {
-                toast(String(err && err.message || err));
-              }
-            },
-          }, msym("visibility"), el("span", {}, tl("ui.cipherTrace.openBtn", "计算过程", "Step Trace")))
-        : null;
-      return el("div", { class: "io-actions" }, runAct, chainAct, traceBtn);
-    })(),
- // 输出
-    el("div", { class: "io-pane io-pane-output" },
-      createIoEditorFrame(t('ui.op.outTitle'),
-        el("div", { class: "io-pane-tools", onfocusin: keepToolVisible },
-          toolBtn("content_copy", t("ui.op.copy"), event => copyPlainText(outAreaFullText(outArea), t('ui.toast.copied'), event.currentTarget)),
-          toolBtn("download", t("ui.op.export"), () => exportTextAsFile(outAreaFullText(outArea))),
-          extraOutputTools,
+      // 输出（下半区；中缝横条嵌入执行与上下对调按钮，不遮挡左右原有标题与工具按钮）
+      el("div", { class: "io-pane io-pane-output" },
+        createIoEditorFrame(t('ui.op.outTitle'),
+          el("div", { class: "io-pane-tools", onfocusin: keepToolVisible },
+            toolBtn("content_copy", t("ui.op.copy"), event => copyPlainText(outAreaFullText(outArea), t('ui.toast.copied'), event.currentTarget)),
+            toolBtn("download", t("ui.op.export"), () => exportTextAsFile(outAreaFullText(outArea))),
+            extraOutputTools,
+          ),
+          outArea,
+          { actions: ioActions, headClass: "io-seam-head" },
         ),
-      outArea,
       ),
-      el("div", { class: "io-report-footer" }, feedback.element, reportAct),
-      formatRecoveryEl,
-      b64StegHintEl,
- // 出图类 op 的图片预览区（convert 检测输出中的 data:image URL 后填充，可预览+下载）。
-      el("div", { class: "io-out-media", id: "ioOutMedia" }),
+      el("div", {
+        class: "io-bottom-resizer",
+        role: "separator",
+        "aria-orientation": "horizontal",
+        tabindex: "0",
+        "aria-label": tl("ui.workbench.resizeOutput", "拖动调整输出框高度（双击重置）", "Drag to resize output height (double-click to reset)"),
+        title: tl("ui.workbench.resizeOutput", "拖动调整输出框高度（双击重置）", "Drag to resize output height (double-click to reset)"),
+      }),
     ),
+    el("div", { class: "io-report-footer" }, feedback.element, reportAct),
+    formatRecoveryEl,
+    b64StegHintEl,
+    // 出图类 op 的图片预览区（convert 检测输出中的 data:image URL 后填充，可预览+下载）。
+    el("div", { class: "io-out-media", id: "ioOutMedia" }),
   );
   if (!hasFields) attachCharCount(io.querySelector(".io-pane-input .io-pane-title"), inArea);
   attachCharCount(io.querySelector(".io-pane-output .io-pane-title"), outArea, () => outAreaFullText(outArea));
@@ -5054,7 +4976,7 @@ function renderOp(inputEditorModule = null) {
     onParamsChange: patch => {
       Object.assign(state.params, patch);
       for (const [k, v] of Object.entries(patch)) {
-        const ctrl = paramBar.querySelector('#p_' + k);
+        const ctrl = config.querySelector('#p_' + k);
         if (ctrl && ctrl.value !== String(v)) ctrl.value = String(v);
       }
     },
@@ -5067,8 +4989,8 @@ function renderOp(inputEditorModule = null) {
       try { gameEditor.prepare(); }
       catch (error) { event.preventDefault(); event.stopImmediatePropagation(); outArea.value = error.message; outArea.classList.add("error"); feedback.set("error"); }
     }, { capture: true });
-    paramBar.addEventListener("input", () => gameEditor.syncParams());
-    paramBar.addEventListener("change", () => gameEditor.syncParams());
+    config.addEventListener("input", () => gameEditor.syncParams());
+    config.addEventListener("change", () => gameEditor.syncParams());
   } else if (!historyEditor && op.inputEditor?.kind !== "symbol-keyboard") {
     import("./ui/visualContractPanel.js").then(mod => {
       if (!inputBody.isConnected) return;
@@ -5080,7 +5002,7 @@ function renderOp(inputEditorModule = null) {
         onParamsChange: patch => {
           Object.assign(state.params, patch);
           for (const [k, v] of Object.entries(patch)) {
-            const ctrl = paramBar.querySelector("#p_" + k);
+            const ctrl = config.querySelector("#p_" + k);
             if (ctrl && ctrl.value !== String(v)) ctrl.value = String(v);
           }
           workspaceDrafts.save();
@@ -5090,8 +5012,8 @@ function renderOp(inputEditorModule = null) {
       });
       if (vPanel) {
         syncIoEditorFrame(inputBody);
-        paramBar.addEventListener("input", () => vPanel.sync());
-        paramBar.addEventListener("change", () => vPanel.sync());
+        config.addEventListener("input", () => vPanel.sync());
+        config.addEventListener("change", () => vPanel.sync());
         inArea.addEventListener("input", () => { if (vPanel.family === "square") vPanel.sync(); });
       }
     }).catch(() => {});
@@ -5101,7 +5023,7 @@ function renderOp(inputEditorModule = null) {
   attachIoCodingToolbar(outArea, {
     mount: outputCodingMount,
     scope: "output",
-    onChange: () => rerenderOpOutput(),
+    onChange: () => { rerenderOpOutput(); syncAdvancedSummary(); },
     getOp: () => op,
     getParams: () => state.params,
     getDir: () => state.dir,
@@ -5131,17 +5053,18 @@ function renderOp(inputEditorModule = null) {
     if (!inputCodingMount.hidden && !inArea.__ioCoding) attachIoCodingToolbar(inArea, {
       mount: inputCodingMount,
       outArea,
-      onChange: () => triggerConvert(),
+      onChange: () => { triggerConvert(); syncAdvancedSummary(); },
       getOp: () => op,
       getParams: () => state.params,
       getDir: () => state.dir,
     });
   }
   syncInputVisibility();
+  syncAdvancedSummary();
 
- // 不做 input 实时转换（增删过程性能浪费）。Ctrl+Enter 快捷触发。
+  // Ctrl+Enter bypasses the automatic debounce through the explicit runner.
   inArea.addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); triggerConvert(); }
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); runAct.click(); }
   });
  // 编辑框记事本化——Ctrl+S 导出输入内容为 .txt（Ctrl+Z 撤销走 contenteditable 原生）。
   attachEditorShortcuts(inArea);
@@ -5172,9 +5095,14 @@ function renderOp(inputEditorModule = null) {
   mountRelatedOpsSection($ws, op.id, { getOp, opName, onNavigate: (targetId) => selectOp(targetId) });
 
   const stopWorkbench = attachOpWorkbench(workbench);
+  const stopIoResizers = attachUnifiedIoResizers(io);
   const family = config.querySelector(".fam-seg");
   if (family && !mountedFamily.dispose) mountedFamily.dispose = attachFamilyOverflow(family, { moreLabel: t("ui.workbench.moreAlgorithms"), ariaLabel: family.getAttribute("aria-label") });
-  disposeOpWorkbench = () => { symbolInput?.destroy(); historyEditor?.dispose(); gameEditor?.dispose(); feedback.dispose(); stopWorkbench(); };
+  disposeOpWorkbench = () => {
+    stopExecutionPreference(); liveBake.dispose();
+    if (_activeWorkbenchController === liveBake) _activeWorkbenchController = null;
+    symbolInput?.destroy(); historyEditor?.dispose(); gameEditor?.dispose(); feedback.dispose(); stopIoResizers(); stopWorkbench();
+  };
   if (family && mountedFamily.restoreFocus) {
     mountedFamily.restoreFocus = false;
     requestAnimationFrame(() => {
@@ -5724,18 +5652,11 @@ const EXPANDABLE_KEYS = new Set([
 // op 的 encode/decode/run 可返回值或 Promise（WebCrypto 类算法异步）。
 // 用 _convSeq 防竞态：慢的异步结果回来时若已不是最新一次调用，丢弃。
 let _convSeq = 0;
-let _paramConvertTimer = 0;
-let _paramFlush = false;
-
-// 参数框输入防抖：不再每敲一个字符就跑一次转换。
-function scheduleParamConvert() {
-  clearTimeout(_paramConvertTimer);
-  _paramConvertTimer = setTimeout(() => {
-    _paramConvertTimer = 0;
-    _paramFlush = true;
-    try { convert("param"); } finally { _paramFlush = false; }
-  }, 240);
-}
+let _activeWorkbenchController = null;
+const workbenchExecutionPreference = createExecutionPreference(createBrowserPlatformAdapter(), {
+  onError: () => toast(t('ui.workbench.draftStorageError')),
+});
+const educationPreference = createDisclosurePreference(createBrowserPlatformAdapter());
 
 let _lastOpOutput = null;
 
@@ -5808,58 +5729,13 @@ function rerenderOpOutput() {
 
 async function convert(src) {
   updateOperationLabels();
-  if (src !== "param") clearTimeout(_paramConvertTimer);
-  // 所有参数框的自动路径统一防抖；显式按钮/Ctrl+Enter 不走这里。
-  if (src === "param" && !_paramFlush) { scheduleParamConvert(); return; }
+  if (src === 'param') { _activeWorkbenchController?.changed(); return; }
+  if (src !== 'automatic') _activeWorkbenchController?.flush();
   const seq = ++_convSeq;
   if (opRunBusy()) cancelOpRun();
   const operationDir = state.dir;
   const op = getOp(state.opId);
   if (!op) return;
-  // 插件可声明 autoRun:false：参数改动只更新状态，不自动运算，等显式按钮/Ctrl+Enter。
-  // 适用于数学/数论等「边输边算毫无意义且可能极重」的 op。
-  if (src === "param" && op.autoRun === false) {
-    const outAreaHint = document.getElementById("ioOut");
-    if (_lastOpOutput?.opId === op.id && outAreaHint?.value) { outAreaHint.__opFeedback?.markStale(); return; }
-    if (outAreaHint) {
-      const localized = t("ui.op.manualRunHint", opName(op));
-      outAreaHint.value = localized === "ui.op.manualRunHint" ? manualRunHint(opName(op)) : localized;
-      outAreaHint.style.color = "";
-      outAreaHint.classList.remove("error");
-      renderOutMedia(document.getElementById("ioOutMedia"), "");
-    }
-    document.querySelector(".act-btn.primary")?.classList.add("pending-run");
-    outAreaHint?.__opFeedback?.set("pending");
-    return;
-  }
-  // 重运算 op 显式触发：src="param"（参数框逐键等自动路径）命中白名单不跑，
-  // 输出区给「点击运行」占位；显式路径（转换按钮 / Ctrl+Enter，src 省略）照旧执行。
-  // 仅 system 档走 Worker 通道（非 system 档在 runAct 里已改走主线程 convert）。
-  if (src === "param" && isExplicitRunOp(op.id) && currentRandMode() === RAND_MODES.SYSTEM) {
-    const outAreaHint = document.getElementById("ioOut");
-    if (_lastOpOutput?.opId === op.id && outAreaHint?.value) { outAreaHint.__opFeedback?.markStale(); return; }
-    if (outAreaHint) {
-      outAreaHint.value = explicitRunHint(opName(op));
-      outAreaHint.style.color = "";
-      outAreaHint.classList.remove("error");
-      renderOutMedia(document.getElementById("ioOutMedia"), "");
-    }
-    outAreaHint?.__opFeedback?.set("pending");
-    return;
-  }
- // 图像惰执行 op：参数框逐键改动也不自动跑（输出区放「待执行」占位），点转换才执行。
-  if (src === "param" && isLazyRunOp(op.id)) {
-    const outAreaHint = document.getElementById("ioOut");
-    if (_lastOpOutput?.opId === op.id && outAreaHint?.value) { outAreaHint.__opFeedback?.markStale(); return; }
-    if (outAreaHint) {
-      outAreaHint.value = lazyRunHint(opName(op));
-      outAreaHint.style.color = "";
-      outAreaHint.classList.remove("error");
-      renderOutMedia(document.getElementById("ioOutMedia"), "");
-    }
-    outAreaHint?.__opFeedback?.set("pending");
-    return;
-  }
   const inArea = document.getElementById("ioIn");
   const outArea = document.getElementById("ioOut");
   _lastOpOutput = null;
@@ -6130,13 +6006,13 @@ function cycleTheme() {
   const next = order[(order.indexOf(cur) + 1) % 3];
   return applyThemePref(next, true);
 }
-// 供 envPanel 调用：切换偏好（含 system）+ 读当前偏好（高亮对应按钮）。
-// ⚠ 钩子名必须与 envPanel.js 一致：envPanel 用 __ebctfSetThemePref / __ebctfGetThemePref。
-window.__ebctfSetThemePref = (pref) => applyThemePref(pref, true);
-window.__ebctfGetThemePref = () => themePref();   // 返回偏好（system/light/dark），供 envPanel 高亮
-// 旧名保留兼容（顶栏等其它调用方）。
-window.__ebctfToggleTheme = (next) => setTheme(next);
-window.__ebctfGetTheme = () => themePref();
+// 供 envPanel 等调用：切换偏好（含 system）+ 读当前偏好（高亮对应按钮），经 uiServices 注入。
+configureUiServices({
+  setThemePref: (pref) => applyThemePref(pref, true),
+  getThemePref: () => themePref(),
+  toggleTheme: (next) => setTheme(next),
+  getTheme: () => themePref(),
+});
 // 启动时按偏好应用（默认 system 跟随系统）。不持久化（未改变用户选择）。
 // skipAccent=true：此刻 _systemAccentSeed(const) 尚在 TDZ，reapplyAccent 会崩，跳过。
 applyThemePref(themePref(), false, true);
@@ -7804,7 +7680,7 @@ function renderAbout(host) {
  // ⚠ 许可红线（产品负责人）：只列 MIT/BSD/Apache 等宽松许可；GPL/LGPL 等传染性协议不在此列
  //  （如快速换算的 WASM 汇编引擎 Keystone 为 GPL-2.0，按规不展示，许可信息仅存 PROGRESS.md）。
   const _DEP_ZH = {
-    "ui.about.depCm": "自定义实现编辑器内核（行号 / 语法高亮 / 查找 / 撤销 / 括号配对），以 MIT 许可内嵌打包，零运行时外发。",
+    "ui.about.depCm": "自定义代码编辑器内核（行号 / 语法高亮 / 查找 / 撤销 / 括号配对），以 MIT 许可内嵌打包，零运行时外发。",
     "ui.about.depCapstone": "机器码反汇编引擎（WASM 编译版），多架构指令级解析，BSD-3-Clause 许可。",
     "ui.about.depNoble": "椭圆曲线与哈希最小闭包（noble-curves/noble-hashes），MIT 许可内嵌打包（含 LICENSE.txt）。",
     "ui.about.depBwip": "条形码生成引擎 bwip-js + BWIPP，双 MIT 许可，零运行时外发。",
@@ -8040,7 +7916,7 @@ function applyStaticI18n() {
 // Late education data updates only its own card, preserving editors, current
 // control focus and in-flight work after the selected interface is ready.
 function loadEnglishEducation() {
-  import('./core/eduContent.en.js').then(() => {
+  loadEduContentEn().then(() => {
     invalidateAlgoLinkIndex();
     if (!isCnBaseLocale(getLocale()) && state.view === 'op' && _wsOpId === state.opId) renderEduCard(state.opId, { immediate: true });
   }).catch(e => console.warn('[edu-en] 英文科普层加载失败，回落中文科普：', e));
@@ -8076,6 +7952,7 @@ function initNavResizer() {
     const w = Math.max(180, Math.min(480, x - nav.getBoundingClientRect().left));
     state.navW = w;
     document.documentElement.style.setProperty("--nav-w", w + "px");
+    nav.parentElement.style.setProperty('--navigation-reserved', `${w + 3}px`);
   };
   const stop = () => {
     if (!dragging) return;
@@ -8097,6 +7974,7 @@ function initNavResizer() {
   rez.addEventListener("dblclick", () => {
     state.navW = 0;
     document.documentElement.style.removeProperty("--nav-w");
+    nav.parentElement.style.removeProperty('--navigation-reserved');
   });
 }
 
@@ -8228,35 +8106,37 @@ async function initSystemAccent() {
 function exitPaletteKeepLightness() {
   if (document.documentElement.hasAttribute("data-palette")) applyThemePref(currentThemeDark() ? "dark" : "light", true);
 }
-window.__ebctfSyncAccent = async () => {
-  const hex = await fetchSystemAccent();
-  if (!hex) return { ok: false };
-  exitPaletteKeepLightness();
-  try { applyAccent(hex, { dark: currentThemeDark() }); } catch { return { ok: false }; }
-  try { localStorage.setItem(ACCENT_KEY, hex); } catch { /* 忽略 */ }
-  _systemAccentSeed = null;                 // 已持久化为用户选择，清系统色临时态
-  return { ok: true, accent: hex };
-};
-// 供 envPanel 色板 UI 调用：选色即时应用 + 持久化；resetAccent 由 envPanel 直接 import。
-window.__ebctfSetAccent = (seed) => {
-  seed = normAccentHex(seed);
-  if (!seed) return;
-  exitPaletteKeepLightness();
-  try { applyAccent(seed, { dark: currentThemeDark() }); } catch { /* 忽略 */ }
-  try { localStorage.setItem(ACCENT_KEY, seed); } catch { /* 忽略 */ }
-};
-window.__ebctfClearAccent = () => {
+function clearAccentPref() {
   try { localStorage.removeItem(ACCENT_KEY); } catch { /* 忽略 */ }
-};
-window.__ebctfResetAccentToOriginal = () => {
-  exitPaletteKeepLightness();
-  _systemAccentSeed = null;
-  window.__ebctfClearAccent();
-  applyAccent(DEFAULT_ACCENT.seed, { dark: currentThemeDark() });
-};
+}
+configureUiServices({
+  syncAccent: async () => {
+    const hex = await fetchSystemAccent();
+    if (!hex) return { ok: false };
+    exitPaletteKeepLightness();
+    try { applyAccent(hex, { dark: currentThemeDark() }); } catch { return { ok: false }; }
+    try { localStorage.setItem(ACCENT_KEY, hex); } catch { /* 忽略 */ }
+    _systemAccentSeed = null;                 // 已持久化为用户选择，清系统色临时态
+    return { ok: true, accent: hex };
+  },
+  setAccent: (seed) => {
+    seed = normAccentHex(seed);
+    if (!seed) return;
+    exitPaletteKeepLightness();
+    try { applyAccent(seed, { dark: currentThemeDark() }); } catch { /* 忽略 */ }
+    try { localStorage.setItem(ACCENT_KEY, seed); } catch { /* 忽略 */ }
+  },
+  clearAccent: clearAccentPref,
+  resetAccentToOriginal: () => {
+    exitPaletteKeepLightness();
+    _systemAccentSeed = null;
+    clearAccentPref();
+    applyAccent(DEFAULT_ACCENT.seed, { dark: currentThemeDark() });
+  },
+});
 
-// window.__ebctfRuntime 供 envPanel 等读取当前形态（"local" | "server"，探测前 null）。
-window.__ebctfRuntime = null;
+// 运行时形态（"local" | "server"，探测前 null），经 uiServices 暴露给 envPanel 等读取。
+uiServices.setRuntime(null);
 // 与 envPanel 的 PACK_STATE_KEY 同源；只读判断用户是否真的装过可选的 fonts 包。
 function offlinePackInstalled(id) {
   try {
@@ -8273,7 +8153,7 @@ async function detectRuntimeAndPreload() {
     const h = await bridgeHealth();
     isLocal = !!(h && h.ok);
   } catch { isLocal = false; }
-  window.__ebctfRuntime = isLocal ? "local" : "server";
+  uiServices.setRuntime(isLocal ? "local" : "server");
   if (isLocal) {
     // 全量字体是可选离线包，不能因本地桥在线就自动拉 31MB。
     // 用户装过 fonts 包才后台补全量；未装时仍可用首屏子集与手动加载。
@@ -8317,27 +8197,29 @@ async function restorePlugins() {
   }
 }
 // 配方页 Magic 薄钩子：UI 层只负责「候选 → 节点」，magic 全量候选/强度/预算仍留在主入口。
-window.__ebctfRecipeMagic = async function (text, opts = {}) {
-  const q = String(text || "");
-  if (!q.trim()) return [];
-  await ensureAll().catch(() => { /* 缺模块时 magic 自行降级 */ });
-  const cands = await magicDecode(q, {
-    maxDepth: opts.maxDepth || 2,
-    paramScan: opts.paramScan !== false,
-    lenient: true,
-    timeBudget: opts.timeBudget || 5000,
-    maxCandidates: opts.maxCandidates || 20,
-  });
-  return (cands || []).slice(0, 10).map((c) => ({
-    confidence: c.confidence,
-    result: c.result,
-    steps: (c.steps || []).map((s) => ({
-      opId: s.opId,
-      params: s.params || {},
-      paramLabel: s.paramLabel || "",
-    })),
-  }));
-};
+configureUiServices({
+  recipeMagic: async function (text, opts = {}) {
+    const q = String(text || "");
+    if (!q.trim()) return [];
+    await ensureAll().catch(() => { /* 缺模块时 magic 自行降级 */ });
+    const cands = await magicDecode(q, {
+      maxDepth: opts.maxDepth || 2,
+      paramScan: opts.paramScan !== false,
+      lenient: true,
+      timeBudget: opts.timeBudget || 5000,
+      maxCandidates: opts.maxCandidates || 20,
+    });
+    return (cands || []).slice(0, 10).map((c) => ({
+      confidence: c.confidence,
+      result: c.result,
+      steps: (c.steps || []).map((s) => ({
+        opId: s.opId,
+        params: s.params || {},
+        paramLabel: s.paramLabel || "",
+      })),
+    }));
+  },
+});
 
 if (document.readyState === "complete") detectRuntimeAndPreload();
 else window.addEventListener("load", detectRuntimeAndPreload, { once: true });

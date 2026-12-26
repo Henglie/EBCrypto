@@ -4,21 +4,20 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>码小妹 · EBCrypto — 极简原生模式</title>
-  <meta name="description" content="码小妹 · EBCrypto 极简原生浏览器控件界面：与完整版排版、操作逻辑及全部功能 100% 一致，零框架、零主题、零字体依赖、纯前端零外发。" />
+  <meta name="description" content="码小妹 · EBCrypto 极简原生浏览器控件界面：基于统一无头引擎薄适配，零框架、零主题、零字体依赖、纯前端零外发。" />
   <link rel="icon" type="image/png" sizes="32x32" href="public/icons/app-icon-32.png" />
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="src/ui-minimal/layout.css" />
   <script type="module" src="src/ui-minimal/app.js"></script>
 </head>
 <body>
-  <!-- ============ PWA 更新提示横幅（与 index.html 同步） ============ -->
   <div id="minSwUpdateBanner" class="min-sw-banner" role="status" aria-live="polite" hidden>
     <span id="minSwUpdateText">检测到新版本已就绪</span>
     <button type="button" id="minSwUpdateBtn">立即刷新更新</button>
     <button type="button" id="minSwUpdateDismiss" aria-label="稍后">×</button>
   </div>
 
-  <!-- ============ 顶栏（与 index.html 1:1 同构） ============ -->
+  <!-- 顶栏：与 index.html 1:1 对齐，零多余塞入按钮；切壳入口收敛在「环境」弹窗中 -->
   <header class="min-topbar" id="minTopbar">
     <div class="min-topbar-brand">
       <img src="public/icons/app-icon-32.png" alt="" width="24" height="24" />
@@ -29,6 +28,8 @@
       <input
         type="search"
         id="minSearch"
+        data-ui-role="SearchBox"
+        data-ui-slot="command-search"
         role="combobox"
         aria-autocomplete="list"
         aria-expanded="false"
@@ -53,12 +54,11 @@
         <small id="minAppVer">v0.2.0-beta</small>
       </a>
       <a id="minBtnRepo" href="https://github.com/Henglie/EBCrypto" target="_blank" rel="noopener noreferrer">GitHub</a>
-      <a id="switchToTelegram" href="index.html#/home">完整界面</a>
     </div>
   </header>
 
-  <!-- ============ 双栏主壳（与 index.html 1:1 同构：可折叠可拖拽侧栏 + 中心工作区） ============ -->
-  <div class="min-layout" id="minLayout">
+  <!-- 双栏主壳：纯 CSS 折叠不重建 DOM、不丢滚动与焦点、不致中心工作区变形 -->
+  <div class="min-layout" id="minLayout" data-nav-collapsed="0">
     <nav class="min-sidenav" id="minSidenav" aria-label="算法分类导航"></nav>
     <div
       class="min-nav-resizer"
@@ -69,12 +69,11 @@
       tabindex="0"
       title="拖动调整侧栏宽度（双击重置）"
     ></div>
-    <main class="min-workspace" id="minWorkspace" tabindex="-1">
+    <main class="min-workspace" id="minWorkspace" data-ui-slot="workspace" tabindex="-1">
       <p>正在加载算法引擎...</p>
     </main>
   </div>
 
-  <!-- ============ 强制联网确认弹窗（Fail-Closed） ============ -->
   <dialog id="minConsentDialog" aria-labelledby="minConsentTitle">
     <form method="dialog">
       <h2 id="minConsentTitle">确认联网请求</h2>
@@ -87,7 +86,6 @@
     </form>
   </dialog>
 
-  <!-- ============ 通用原生模态弹窗（环境 / 解码强度 / 目标正则 / 批处理 / 自定义实现 / 步进追踪 / 展开编辑） ============ -->
   <dialog id="minModalDialog" class="min-modal-dialog" aria-labelledby="minModalTitle">
     <header class="min-modal-header">
       <h2 id="minModalTitle"></h2>

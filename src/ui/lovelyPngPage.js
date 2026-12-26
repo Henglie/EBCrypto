@@ -1,3 +1,4 @@
+import { uiServices } from "../engine/uiServices.js";
 /*
  * lovelyPngPage.js — LovelyPNG Interactive PNG Studio Workbench (Material 3 Expressive).
  * Inspired by LovelyPNG (MIT License, Tokeii0).
@@ -14,8 +15,8 @@ import { connectSpecialDraft, newDraftIdentity } from "./workspaceDrafts.js";
 import { attachModalLifecycle, closeModalSurface } from "./modalLifecycle.js";
 import { special as specialBridge } from "../engine/views.js";
 import { attachAnchoredMenu } from "./anchoredMenu.js";
-import { imageEvidenceFormat, LOVELY_PIC_URL } from "../core/lovelyPng/imageEvidence.js";
-import * as LP from "../core/lovelyPng/index.js";
+import { imageEvidenceFormat, LOVELY_PIC_URL } from "../engine/domains/lovelyPng.js";
+import * as LP from "../engine/domains/lovelyPng.js";
 import { createNumberStepper } from "./sharedControls.js";
 import { createMosaicPanel } from "../ui-minimal/components/mosaicPanel.js";
 
@@ -115,8 +116,8 @@ function msym(name, cls = "") {
 
 function isCn() {
   try {
-    if (typeof window !== "undefined" && typeof window.__ebctfIsCnBase === "function") {
-      return Boolean(window.__ebctfIsCnBase());
+    if (typeof window !== "undefined" && typeof uiServices.isCnBase === "function") {
+      return Boolean(uiServices.isCnBase());
     }
   } catch {
     /* ignore */

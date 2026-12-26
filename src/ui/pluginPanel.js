@@ -1,5 +1,6 @@
+import { uiServices } from "../engine/uiServices.js";
 // pluginPanel.js — 扩展 / MCP 管理页（独立路由 #/plugins，工作区内渲染，非弹窗）。
-// 独立模块，自持轻量 el，经 window.__ebctfT 取 i18n，不反向 import main.js。
+// 独立模块，自持轻量 el，经 uiServices.t 取 i18n，不反向 import main.js。
 //
 // 四大分区（一级标题 + 卡片）：
 // 1. 扩展：列已加载扩展（op/解码贡献/AI 提供方计数）+ 停用/卸载；从 URL 加载新扩展；
@@ -29,10 +30,10 @@ import {
   fetchMcpRuntimeStatus,
   saveMcpRuntimeConfig,
   restartMcpRuntime,
-} from "../core/mcpRuntimeClient.js";
+} from "../engine/domains/platform.js";
 import { isCnBaseLocale } from "../i18n/index.js";
 // 离线增强包：数据/状态迁移在内核，本面板负责持久化与 SW 消息接线。
-import { PACKS, packPlan, markInstalled, markFailed } from "../core/offlinePacks.js";
+import { PACKS, packPlan, markInstalled, markFailed } from "../engine/domains/platform.js";
 import { offlinePackPanel } from "./offlinePackPanel.js";
 import { animateFeedback, enterSurface, setDisclosure } from "./expressiveMotion.js";
 import { runControlAction } from "./controlFeedback.js";
@@ -131,14 +132,14 @@ function applyArgs(s, a) {
 }
 const T = (k, ...a) => {
   try {
-    if (typeof window !== "undefined" && window.__ebctfT) {
-      const v = window.__ebctfT(k, ...a);
+    if (typeof window !== "undefined" && uiServices.t) {
+      const v = uiServices.t(k, ...a);
       if (v && v !== k) return v;
     }
   } catch { /* 回退 */ }
   return applyArgs(_ZH[k] || k, a);
 };
-const toast = (m) => { try { window.__ebctfToast?.(m); } catch { /* 无 UI 忽略 */ } };
+const toast = (m) => { try { uiServices.toast?.(m); } catch { /* 无 UI 忽略 */ } };
 
 function fmtBytes(n) {
   if (!Number.isFinite(n) || n < 0) return "0 B";
@@ -346,7 +347,7 @@ function renderOfficial(host, installed, load, onReady) {
     for (const p of off) {
       const btn = actionButton(T('ui.plugin.enable'), 'extension', { class: 'chip-btn primary plugin-action-button', 'data-plugin-action': 'official' });
       btn.addEventListener('click', () => load(btn, p.url || `./addons/${p.id}/index.js`));
-      const cnBase = typeof window !== 'undefined' && typeof window.__ebctfIsCnBase === 'function' ? window.__ebctfIsCnBase() : true;
+      const cnBase = typeof window !== 'undefined' && typeof uiServices.isCnBase === 'function' ? uiServices.isCnBase() : true;
       const nameKey = `ui.plugin.official.${p.id}.name`;
       const descKey = `ui.plugin.official.${p.id}.desc`;
       const nameLoc = T(nameKey);
@@ -706,7 +707,7 @@ async function removeOfflinePack(id, panel) {
   if (panel) panel.refresh(next);
   try {
     const pack = PACKS.find((p) => p.id === id);
-    if (window.__ebctfToast) window.__ebctfToast(T("ui.env.packsRemoved", pack ? (T(`ui.offlinePack.pack.${pack.id}.name`) || pack.id) : id));
+    if (uiServices.toast) uiServices.toast(T("ui.env.packsRemoved", pack ? (T(`ui.offlinePack.pack.${pack.id}.name`) || pack.id) : id));
   } catch { /* toast 不可用不影响移除结果 */ }
 }
 
@@ -974,8 +975,8 @@ function sectionFonts() {
   );
   const list = el("div", { class: "ext-font-list" });
   sec.append(list);
-  const isCn = typeof window !== "undefined" && typeof window.__ebctfIsCnBase === "function"
-    ? window.__ebctfIsCnBase()
+  const isCn = typeof window !== "undefined" && typeof uiServices.isCnBase === "function"
+    ? uiServices.isCnBase()
     : String(document.documentElement && document.documentElement.getAttribute("lang") || "").toLowerCase().startsWith("zh");
   const rows = new Map();
   list.append(el('div', { class: 'ext-font-row subset' },

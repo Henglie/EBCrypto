@@ -1,7 +1,7 @@
 import { HLSpring } from "./spring.js";
 import { icon } from "./icons.js";
 
-const SEGMENTS = ".dir-seg, .uv-tabs, .qc-tabs, .ds-tabs, .ds-depth-row, .io-coding-seg, .uv-ids-subtabs, .imgops-tabs, .stegsolve-tabs, .sspage-tabs, .sspage-gallery-tabs, .audit-tabs, .gm-tabs, .gm-subtabs, .gmp-subtabs, .ci-assist-tabs, .nv-side-tabs, .nv-mobile-tabs, .ctd-block-tabs, .mt575-mode";
+const SEGMENTS = ".dir-seg, .uv-tabs, .qc-tabs, .ds-tabs, .ds-depth-row, .io-coding-seg, .uv-ids-subtabs, .imgops-tabs, .stegsolve-tabs, .sspage-tabs, .sspage-gallery-tabs, .audit-tabs, .gm-tabs, .gm-subtabs, .gmp-subtabs, .ci-assist-tabs, .nv-side-tabs, .nv-mobile-tabs, .ctd-block-tabs, .target-mode";
 const instances = new WeakMap();
 const positions = new Map();
 let activeCount = 0;
@@ -224,7 +224,7 @@ class SegmentedControl {
         root.matches(".gmp-subtabs") ? "gmp-subtabs" :
         root.matches(".ci-assist-tabs") ? "ci-assist-tabs" :
         root.matches(".ctd-block-tabs") ? "ctd-block-tabs" :
-        root.matches(".mt575-mode") ? "mt575-mode" : "");
+        root.matches(".target-mode") ? "target-mode" : "");
     root.classList.add("m3-segmented");
     root.setAttribute("data-cc-skip", "1");
     if (!root.hasAttribute("role")) root.setAttribute("role", "group");
@@ -537,17 +537,95 @@ function registerControl(node) {
   }
 }
 
+const textareaResizers = new WeakMap();
+
+function shouldSkipTextareaResizer(ta) {
+  if (!(ta instanceof Element) || !ta.matches("textarea, .io-area") || textareaResizers.has(ta)) return true;
+  if (ta.hidden || ta.hasAttribute("data-no-resize") || ta.closest(".io-unified-box, .cm-editor, .exp-editor-dialog, .qc-grid")) return true;
+  return false;
+}
+
+function attachTextareaBottomResizer(ta) {
+  if (shouldSkipTextareaResizer(ta)) return;
+  const hostParent = ta.parentElement;
+  if (!hostParent) return;
+  // If textarea sits inside a horizontal flex wrapper (e.g. .param-bigbox / .secret-field),
+  // place the drag bar cleanly below that wrapper rather than beside the textarea.
+  const anchor = (hostParent.classList.contains("param-bigbox") || hostParent.classList.contains("secret-field"))
+    ? hostParent
+    : ta;
+  if (!anchor.parentElement) return;
+  if (anchor.nextElementSibling?.classList.contains("textarea-bottom-resizer")) return;
+  const bar = document.createElement("div");
+  bar.className = "io-bottom-resizer textarea-bottom-resizer";
+  bar.setAttribute("role", "separator");
+  bar.setAttribute("aria-orientation", "horizontal");
+  bar.tabIndex = 0;
+  let drag = null;
+  const minH = 64;
+  const maxH = () => Math.max(240, Math.round(window.innerHeight * 0.78));
+  const apply = (px) => {
+    const clamped = Math.round(Math.max(minH, Math.min(maxH(), px)));
+    ta.style.height = `${clamped}px`;
+    bar.setAttribute("aria-valuenow", String(clamped));
+  };
+  const end = () => {
+    if (drag && bar.hasPointerCapture?.(drag.id)) bar.releasePointerCapture(drag.id);
+    drag = null;
+    bar.classList.remove("is-resizing");
+    document.documentElement.classList.remove("is-io-resizing");
+  };
+  bar.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || ta.hidden) return;
+    event.preventDefault();
+    drag = { id: event.pointerId, startY: event.clientY, startH: ta.getBoundingClientRect().height };
+    bar.setPointerCapture?.(event.pointerId);
+    bar.classList.add("is-resizing");
+    document.documentElement.classList.add("is-io-resizing");
+  });
+  bar.addEventListener("pointermove", (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    apply(drag.startH + (event.clientY - drag.startY));
+  });
+  for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) bar.addEventListener(name, end);
+  bar.addEventListener("dblclick", () => { ta.style.removeProperty("height"); bar.removeAttribute("aria-valuenow"); });
+  bar.addEventListener("keydown", (event) => {
+    const step = event.shiftKey ? 48 : 16;
+    if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+      event.preventDefault();
+      apply(ta.getBoundingClientRect().height + (event.key === "ArrowDown" ? step : -step));
+    } else if (event.key === "Enter" || event.key === "Home") {
+      event.preventDefault();
+      ta.style.removeProperty("height");
+      bar.removeAttribute("aria-valuenow");
+    }
+  });
+  anchor.after(bar);
+  textareaResizers.set(ta, { bar, dispose: () => { end(); bar.remove(); } });
+}
+
 function mount(node) {
   if (!(node instanceof Element) || isSkippableSubtree(node)) return;
   registerControl(node);
+  if (node.matches("textarea, .io-area")) attachTextareaBottomResizer(node);
   if (node.firstElementChild === null) return;
-  for (const child of node.querySelectorAll(`input[type="range"], ${SEGMENTS}`)) {
-    registerControl(child);
+  for (const child of node.querySelectorAll(`input[type="range"], ${SEGMENTS}, textarea, .io-area`)) {
+    if (child.matches("textarea, .io-area")) attachTextareaBottomResizer(child);
+    else registerControl(child);
   }
 }
 
 function unmount(node) {
-  if (!(node instanceof Element) || activeCount === 0) return;
+  if (!(node instanceof Element)) return;
+  const taInst = textareaResizers.get(node);
+  if (taInst) { taInst.dispose(); textareaResizers.delete(node); }
+  if (node.firstElementChild !== null && !isSkippableSubtree(node)) {
+    for (const ta of node.querySelectorAll("textarea, .io-area")) {
+      const ti = textareaResizers.get(ta);
+      if (ti) { ti.dispose(); textareaResizers.delete(ta); }
+    }
+  }
+  if (activeCount === 0) return;
   const own = instances.get(node);
   if (own) {
     own.dispose();

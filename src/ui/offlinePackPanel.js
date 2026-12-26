@@ -8,7 +8,7 @@
 // 返回的根节点附带 refresh(nextState)：上层持久化状态变化后调用即可重绘。
 // 安装成功与否由上层落盘后通过 refresh 回灌，本面板不自行改写状态。
 
-import { packPlan, offlineReadiness } from "../core/offlinePacks.js";
+import { packPlan, offlineReadiness } from "../engine/domains/platform.js";
 import { animateFeedback, setDisclosure } from './expressiveMotion.js';
 
 function el(tag, attrs = {}, ...children) {

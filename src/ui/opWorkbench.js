@@ -1,14 +1,17 @@
+import { uiServices } from "../engine/uiServices.js";
 import { getOpLayout } from './layoutPreferences.js';
 
 const RATIO_KEY = 'ebctf.workbenchRatios';
+const DEFAULT_OP_RATIO = 1 / 3;
+const DEFAULT_SPECIAL_RATIO = .5;
 const sessionRatios = new Map();
-export function loadWorkbenchRatio(key) {
-  if (!key) return .5;
+export function loadWorkbenchRatio(key, fallback = DEFAULT_OP_RATIO) {
+  if (!key) return fallback;
   try {
     const value = JSON.parse(localStorage.getItem(RATIO_KEY) || '{}')[key];
     if (typeof value === 'number' && Number.isFinite(value) && value > 0 && value < 1) return value;
   } catch { /* Session memory still works when storage is unavailable. */ }
-  return sessionRatios.get(key) ?? .5;
+  return sessionRatios.get(key) ?? fallback;
 }
 function saveRatio(key, ratio) {
   if (!key) return;
@@ -22,7 +25,8 @@ function saveRatio(key, ratio) {
 
 export function attachOpWorkbench(workbench) {
   const key = workbench.dataset.workbenchKey;
-  let preferredRatio = loadWorkbenchRatio(key);
+  const defaultRatio = workbench.classList.contains('special-workbench') ? DEFAULT_SPECIAL_RATIO : DEFAULT_OP_RATIO;
+  let preferredRatio = loadWorkbenchRatio(key, defaultRatio);
   const splitter = workbench.querySelector('.op-splitter');
   const config = workbench.querySelector('.op-config');
   let mobileSettings = null;
@@ -35,7 +39,7 @@ export function attachOpWorkbench(workbench) {
       mobileSettings = document.createElement('details'); mobileSettings.className = 'op-mobile-settings';
       mobileSettings.open = workbench.dataset.inputMode === 'none';
       const summary = document.createElement('summary');
-      summary.textContent = window.__ebctfIsCnBase?.() === false ? 'Parameters and options' : '参数与选项';
+      summary.textContent = uiServices.isCnBase?.() === false ? 'Parameters and options' : '参数与选项';
       mobileSettings.append(summary);
       for (const node of content) {
         const slot = document.createComment('configuration position'); node.before(slot); settingsSlots.set(node, slot);
@@ -65,7 +69,7 @@ export function attachOpWorkbench(workbench) {
   function layout(entries) {
     const observed = Array.isArray(entries);
     const split = canSplit();
-    syncMobileSettings(!wide.matches || portraitTouch());
+    syncMobileSettings(false);
     const modeChanged = workbench.dataset.layout !== (split ? 'split' : 'stack');
     attr(workbench, 'data-layout', split ? 'split' : 'stack');
     if (splitter.tabIndex !== (split ? 0 : -1)) splitter.tabIndex = split ? 0 : -1;
@@ -92,7 +96,7 @@ export function attachOpWorkbench(workbench) {
     minimum = Math.min(240, available * .3);
     maximum = available - minimum;
     actual = Math.max(minimum, Math.min(maximum, available * preferredRatio));
-    const ratio = available > 0 ? Math.round(actual / available * 1e6) / 1e6 : .5;
+    const ratio = available > 0 ? Math.round(actual / available * 1e6) / 1e6 : defaultRatio;
     for (const [name, value] of [['--op-config-fr', `${ratio}fr`], ['--op-data-fr', `${1 - ratio}fr`]]) {
       if (workbench.style.getPropertyValue(name) !== value) workbench.style.setProperty(name, value);
     }
@@ -101,7 +105,7 @@ export function attachOpWorkbench(workbench) {
     attr(splitter, 'aria-valuenow', String(Math.round(actual)));
   }
   const resize = value => { preferredRatio = Math.max(minimum, Math.min(maximum, value)) / (available || 1); saveRatio(key, preferredRatio); layout(); };
-  const reset = () => { preferredRatio = .5; saveRatio(key, preferredRatio); layout(); };
+  const reset = () => { preferredRatio = defaultRatio; saveRatio(key, preferredRatio); layout(); };
   splitter.addEventListener('pointerdown', event => {
     if (event.button !== 0 || workbench.dataset.layout !== 'split') return;
     layout();
@@ -146,7 +150,7 @@ export function attachOpWorkbench(workbench) {
     // Seed split mode & track ratio synchronously without forcing a layout pass;
     // ResizeObserver delivers exact geometry before first paint.
     const split = canSplit();
-    syncMobileSettings(!wide.matches || portraitTouch());
+    syncMobileSettings(false);
     attr(workbench, 'data-layout', split ? 'split' : 'stack');
     if (splitter.tabIndex !== (split ? 0 : -1)) splitter.tabIndex = split ? 0 : -1;
     attr(splitter, 'aria-hidden', String(!split));
@@ -175,4 +179,83 @@ export function attachOpWorkbench(workbench) {
     window.removeEventListener('ebctf:op-layout', layout);
     config.removeEventListener('focusin', focusConfig);
   };
+}
+
+/** Vertical drag resizing for the unified 日-box: middle seam resizes input, bottom bar resizes output. */
+export function attachUnifiedIoResizers(ioRoot) {
+  const seam = ioRoot?.querySelector?.('.io-seam-head');
+  const bottomBar = ioRoot?.querySelector?.('.io-bottom-resizer');
+  const inArea = ioRoot?.querySelector?.('#ioIn');
+  const outArea = ioRoot?.querySelector?.('#ioOut');
+  const cleanups = [];
+
+  function bindVerticalDrag(handle, target, { ignoreInteractive = false } = {}) {
+    if (!handle || !target) return;
+    let drag = null;
+    const minH = 96;
+    const maxH = () => Math.max(240, Math.round(window.innerHeight * 0.78));
+    const apply = (px) => {
+      const clamped = Math.round(Math.max(minH, Math.min(maxH(), px)));
+      target.style.height = `${clamped}px`;
+      handle.setAttribute('aria-valuenow', String(clamped));
+    };
+    const end = () => {
+      if (drag && handle.hasPointerCapture?.(drag.id)) handle.releasePointerCapture(drag.id);
+      drag = null;
+      handle.classList.remove('is-resizing');
+      ioRoot.classList.remove('is-io-resizing');
+    };
+    const onDown = (event) => {
+      if (event.button !== 0) return;
+      if (ignoreInteractive && event.target.closest?.('button, a, input, select, textarea, summary, [role="button"], .io-actions, .io-pane-tools')) return;
+      if (target.closest?.('[hidden]')) return;
+      event.preventDefault();
+      drag = { id: event.pointerId, startY: event.clientY, startH: target.getBoundingClientRect().height };
+      handle.setPointerCapture?.(event.pointerId);
+      handle.classList.add('is-resizing');
+      ioRoot.classList.add('is-io-resizing');
+    };
+    const onMove = (event) => {
+      if (!drag || event.pointerId !== drag.id) return;
+      apply(drag.startH + (event.clientY - drag.startY));
+    };
+    const onDblClick = (event) => {
+      if (ignoreInteractive && event.target.closest?.('button, a, input, select, textarea, summary, [role="button"], .io-actions, .io-pane-tools')) return;
+      target.style.removeProperty('height');
+      handle.removeAttribute('aria-valuenow');
+    };
+    const onKeyDown = (event) => {
+      if (event.target !== handle) return;
+      const step = event.shiftKey ? 48 : 16;
+      if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+        event.preventDefault();
+        apply(target.getBoundingClientRect().height + (event.key === 'ArrowDown' ? step : -step));
+      } else if (event.key === 'Enter' || event.key === 'Home') {
+        event.preventDefault();
+        target.style.removeProperty('height');
+        handle.removeAttribute('aria-valuenow');
+      }
+    };
+    handle.addEventListener('pointerdown', onDown);
+    handle.addEventListener('pointermove', onMove);
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+    handle.addEventListener('lostpointercapture', end);
+    handle.addEventListener('dblclick', onDblClick);
+    handle.addEventListener('keydown', onKeyDown);
+    cleanups.push(() => {
+      end();
+      handle.removeEventListener('pointerdown', onDown);
+      handle.removeEventListener('pointermove', onMove);
+      handle.removeEventListener('pointerup', end);
+      handle.removeEventListener('pointercancel', end);
+      handle.removeEventListener('lostpointercapture', end);
+      handle.removeEventListener('dblclick', onDblClick);
+      handle.removeEventListener('keydown', onKeyDown);
+    });
+  }
+
+  bindVerticalDrag(seam, inArea, { ignoreInteractive: true });
+  bindVerticalDrag(bottomBar, outArea, { ignoreInteractive: false });
+  return () => { for (const fn of cleanups) fn(); };
 }

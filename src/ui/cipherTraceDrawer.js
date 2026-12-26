@@ -1,3 +1,4 @@
+import { uiServices } from "../engine/uiServices.js";
 /*
  * cipherTraceDrawer.js — Reusable M3 block-cipher step-by-step trace side-drawer.
  *
@@ -16,7 +17,7 @@ import {
   traceSm4,
   traceAes,
   formatTraceText,
-} from "../core/blockCipherTrace.js";
+} from "../engine/domains/gm.js";
 
 const STYLE_ID = "ebctf-cipher-trace-drawer-styles";
 
@@ -61,8 +62,8 @@ export const CIPHER_TRACE_TEXT = Object.freeze({
 function resolveLang(explicitLang) {
   if (explicitLang === "en" || explicitLang === "zh") return explicitLang;
   try {
-    if (typeof window !== "undefined" && typeof window.__ebctfIsCnBase === "function") {
-      return window.__ebctfIsCnBase() ? "zh" : "en";
+    if (typeof window !== "undefined" && typeof uiServices.isCnBase === "function") {
+      return uiServices.isCnBase() ? "zh" : "en";
     }
     const attr = typeof document !== "undefined" ? (document.documentElement?.getAttribute("lang") || "") : "";
     if (attr) return /^(zh|bo|ug|za|mn)/i.test(attr) ? "zh" : "en";
@@ -75,8 +76,8 @@ function makeTranslator(explicitLang) {
   const t = (key, ...args) => {
     const fullKey = `ui.cipherTrace.${key}`;
     try {
-      if (!explicitLang && typeof window !== "undefined" && typeof window.__ebctfT === "function") {
-        const val = window.__ebctfT(fullKey, ...args);
+      if (!explicitLang && typeof window !== "undefined" && typeof uiServices.t === "function") {
+        const val = uiServices.t(fullKey, ...args);
         if (val && val !== fullKey) return val;
       }
     } catch { /* fallback below */ }

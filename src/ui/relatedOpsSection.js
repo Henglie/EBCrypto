@@ -5,8 +5,8 @@
  * Uses native <a href="#/op/..."> links so middle-click, Ctrl/Cmd-click, and
  * right-click "Open in new tab" work natively alongside SPA hash routing.
  */
-import { getRelatedOps } from "../core/relatedOps.js";
-import { getOp as defaultGetOp } from "../core/registry.js";
+import { getRelatedOps } from "../engine/domains/registry.js";
+import { getOp as defaultGetOp } from "../engine/domains/registry.js";
 import { t, getLocale, isCnBaseLocale } from "../i18n/index.js";
 import { icon as iconSvg } from "./icons.js";
 

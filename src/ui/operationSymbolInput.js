@@ -2,7 +2,7 @@ import {
   createSymbolInputController,
   findSymbolDefinition,
   paramsSignature,
-} from '../core/symbolInputController.js';
+} from '../engine/domains/symbols.js';
 import { createSymbolKeyboard } from './symbolKeyboard.js';
 
 function ensureSymbolKeyboardStylesheet() {

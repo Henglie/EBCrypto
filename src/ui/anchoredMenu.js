@@ -4,13 +4,13 @@ let sequence = 0;
 
 /** A menu owns its presentation and focus; item callbacks own application values.
  * Portaling the surface keeps it outside segmented/scroll-container clipping. */
-export function attachAnchoredMenu(trigger, menu) {
+export function attachAnchoredMenu(trigger, menu, { role = 'menu', initialFocus = null } = {}) {
   let expanded = false, frame = 0, disposed = false, openUp = false;
   menu.id ||= `control-menu-${++sequence}`;
   menu.hidden = true;
-  menu.setAttribute('role', 'menu');
+  menu.setAttribute('role', role);
   menu.setAttribute('aria-label', trigger.getAttribute('aria-label') || trigger.title || trigger.textContent);
-  trigger.setAttribute('aria-haspopup', 'menu');
+  trigger.setAttribute('aria-haspopup', role === 'menu' ? 'menu' : 'dialog');
   trigger.setAttribute('aria-expanded', 'false');
   trigger.setAttribute('aria-controls', menu.id);
   trigger.setAttribute('data-menu-button', '');
@@ -22,9 +22,10 @@ export function attachAnchoredMenu(trigger, menu) {
     if (!trigger.isConnected || trigger.disabled || !anchor.width || !anchor.height || anchor.bottom < 0 || anchor.top > innerHeight) { close(); return; }
     menu.dir = getComputedStyle(trigger).direction;
     const below = innerHeight - anchor.bottom - 12, above = anchor.top - 12;
-    const up = below < Math.min(menu.scrollHeight, 180) && above > below;
+    const naturalHeight = Math.min(menu.scrollHeight, 720);
+    const up = below < Math.min(naturalHeight, 280) && above > below;
     openUp = up;
-    menu.style.maxHeight = `${Math.max(44, up ? above : below)}px`;
+    menu.style.maxHeight = `${Math.max(44, Math.min(naturalHeight, up ? above : below))}px`;
     menu.style.maxWidth = `${Math.max(0, innerWidth - 16)}px`;
     const box = menu.getBoundingClientRect();
     const left = menu.dir === 'rtl' ? anchor.left : anchor.right - box.width;
@@ -63,10 +64,15 @@ export function attachAnchoredMenu(trigger, menu) {
     if (!expanded) return;
     enterSurface(menu, openUp ? 5 : -5, { anchor: trigger, duration: 190 });
     if (!wasExpanded) listen(true);
-    const choices = items();
-    for (const item of choices) item.tabIndex = -1;
-    const selected = choices.find(item => item.getAttribute('aria-checked') === 'true' || item.classList.contains('on'));
-    (edge === 'last' ? choices.at(-1) : edge === 'first' ? choices[0] : selected || choices[0])?.focus({ preventScroll: true });
+    if (role === 'menu') {
+      const choices = items();
+      for (const item of choices) item.tabIndex = -1;
+      const selected = choices.find(item => item.getAttribute('aria-checked') === 'true' || item.classList.contains('on'));
+      (edge === 'last' ? choices.at(-1) : edge === 'first' ? choices[0] : selected || choices[0])?.focus({ preventScroll: true });
+    } else {
+      const focusTarget = typeof initialFocus === 'function' ? initialFocus(menu) : initialFocus;
+      focusTarget?.focus?.({ preventScroll: true });
+    }
   }
   function close(restoreFocus = false) {
     if (!expanded) return;

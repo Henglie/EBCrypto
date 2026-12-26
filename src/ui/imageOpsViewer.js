@@ -1,3 +1,4 @@
+import { uiServices } from "../engine/uiServices.js";
 // imageOpsViewer.js — 统一图像查看器（缩放/平移/像素网格 + 旋转/翻转/裁剪/缩放/调色/通道/位平面）。
 //
 // 用法：
@@ -28,7 +29,7 @@ import {
   extractChannel,
   mapChannels,
   bitPlane,
-} from "../core/imageOps.js";
+} from "../engine/domains/image.js";
 
 const STYLE_ID = "imgops-styles";
 
@@ -232,8 +233,8 @@ function sanitizeFileName(title) {
  */
 function ioT(key, fallback, ...args) {
   try {
-    if (typeof window !== "undefined" && typeof window.__ebctfT === "function") {
-      const v = window.__ebctfT(key, ...args);
+    if (typeof window !== "undefined" && typeof uiServices.t === "function") {
+      const v = uiServices.t(key, ...args);
       if (v && v !== key) return v;
     }
   } catch {}
@@ -1089,7 +1090,7 @@ export function openImageOpsViewer(source, opts = {}) {
       if (result && typeof result.then === "function") {
         result.catch((err) => {
           try {
-            if (typeof window.__ebctfToast === "function") window.__ebctfToast("用作输入失败：" + (err && err.message ? err.message : err));
+            if (typeof uiServices.toast === "function") uiServices.toast("用作输入失败：" + (err && err.message ? err.message : err));
           } catch { /* 忽略 */ }
         });
       }

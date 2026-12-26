@@ -19,6 +19,7 @@ import {
   FAMILY_NAMES,
   inferIoMode,
   canonicalOpId,
+  setParamLabelTranslator,
 } from "../core/registry.js";
 import { ensureOp, ensureCat, ensureAll, preloadIdle, lazyStats } from "../core/lazyCore.js";
 import { getRelatedOps } from "../core/relatedOps.js";
@@ -83,7 +84,7 @@ import { BATCH_TASK_OPS, BATCH_TASK_LIMITS } from "../core/batchTaskContract.js"
 import { schemaForOp as csvSchemaForOp } from "../core/batchCsvSchema.js";
 import { fieldFileImport } from "../core/objectInputContract.js";
 import { activeFieldsForDirection, normalizeInput, legacyInvocation, inputBytes } from "../core/inputContract.js";
-import { withLimitContext } from "../core/limitGuard.js";
+import { withLimitContext, setLimitMessageBuilder } from "../core/limitGuard.js";
 import { isProtectedSmOp, ensureSmModuleReady, getSmModuleStatus } from "../core/smModuleGate.js";
 import { isExplicitRunOp, explicitRunHint, isLazyRunOp, lazyRunHint } from "../core/explicitRun.js";
 import { opUsesRandom, opExternalRand, externalRandLib } from "../core/randOps.js";
@@ -278,11 +279,16 @@ export async function ensureEduEn() {
   return _eduEnPromise;
 }
 
-/** Initialize engine: i18n, global label hook for registry params, license metadata. */
+/** Initialize engine: i18n, explicit param label translator, limit message builder, license metadata. */
 export async function initEngine() {
-  if (typeof globalThis !== "undefined") {
-    globalThis.__ebctfT = t;
-  }
+  setParamLabelTranslator(t);
+  setLimitMessageBuilder(({ kind, label, actual, soft, hard, unit }) => {
+    const key = kind === "hard" ? "ui.limit.hard"
+      : kind === "notice" ? "ui.limit.softNotice"
+        : "ui.limit.softConfirm";
+    const s = t(key, label, actual, unit, soft, hard);
+    return s === key ? null : s;
+  });
   if (!_initialized) {
     _initialized = true;
     // Register virtual symmetric brute-force op (matches src/main.js)
@@ -1988,7 +1994,8 @@ export async function executeOp(opId, opts = {}) {
         })
       : await withLimitContext(
           { opId: op.id, direction: dir },
-          () => Promise.resolve(fn(invocationInput, invocationParams))
+          () => Promise.resolve(fn(invocationInput, invocationParams)),
+          opts.confirmLimit ? { confirmLimit: opts.confirmLimit } : undefined
         );
 
     const files = productFileEntries(rawResult);
@@ -2487,7 +2494,13 @@ export function createToolboxEngine() {
     searchOps,
     warmupSearchIndex,
     executeOp,
-    runOpOffThread,
+    runOpOffThread: (opId, input, params, opts, host) => runOpOffThread(
+      opId,
+      input,
+      params,
+      opts,
+      { translate: t, ...(host && typeof host === "object" ? host : {}) },
+    ),
     cancelOpRun,
     forceCancelOpRun,
     opRunBusy,

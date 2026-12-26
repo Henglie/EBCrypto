@@ -53,7 +53,7 @@ import { openPixelFrameStream, releaseDecoded } from "./canvasDecode.js";
 // 半色调的通用检测。与工具页扫码**同一条链**（qrscan.scanRgba），保证两入口结论一致。
 import { scanRgba } from "./qrscan.js";
 import { finalizeSections } from "./fileAnalysis.js";
-import { checkLimit, withLimit } from "./limitGuard.js";
+import { checkLimit, withLimit, getLimitContext } from "./limitGuard.js";
 
 // flag 正则（照 section schema 契约，冻结）
 const FLAG_RE = /(flag|ctf|key)\{[^}]+\}/i;
@@ -66,7 +66,7 @@ const JPEG_PIXELS_HARD = 144 * 1024 * 1024;
 function _limitParamsOf(opts) {
   if (opts && opts.params && typeof opts.params === "object") return opts.params;
   if (opts && typeof opts === "object") return opts;
-  const g = globalThis.__ebctfLimitParams;
+  const g = getLimitContext();
   return g && typeof g === "object" ? g : null;
 }
 

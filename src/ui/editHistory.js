@@ -11,7 +11,7 @@
  * - 中文 IME 组合输入期间不记历史，compositionend 后再记。
  */
 
-import { createHistory } from "../core/historyStack.js";
+import { createHistory } from "../engine/domains/io.js";
 
 const SKIP_SELECTOR = ".cm-editor, .cm-content, [data-no-history]";
 const DEFAULT_CAPACITY = 100;

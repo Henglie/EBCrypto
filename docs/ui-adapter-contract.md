@@ -1,6 +1,14 @@
 # UI adapter contract v1
 
-Status: frozen interface for incremental adoption. The current default and minimal renderers remain operational; this document does not assert that all views have migrated.
+Status: frozen interface aligned with root `DESIGN.md` (`FROZEN · 2026-12-25`) for incremental adoption. Executable runtime validators, token descriptors, boot-appearance validation, and platform adapters live in `src/engine/uiAdapterContract.js` and `src/engine/platformAdapter.js`. The current default and minimal renderers remain operational; this document does not assert that all views have migrated.
+
+## Alignment with frozen `DESIGN.md`
+
+Renderers implementing the official baseline UI follow root `DESIGN.md` (`Operate` tool-workbench mode):
+- **Single depth strategy**: borderless tonal layering (no nested 1px box-in-box borders; borders restricted to the 4 allowlisted cases).
+- **Editor/input focus rule**: zero top `2px` / `border-t-2` accent bar; distinguish focus with subtle whole-field background deepening via `--field-focus-bg` (light `#f5f1ec` / dark `#2e2a28`). Buttons, switches, and links retain keyboard `:focus-visible` outlines.
+- **Spacing & radii**: strict `4px` spacing scale (`--gap-micro: 4px`, `--gap-control: 8px`, `--gap-group: 16px`, `--gap-section: 24px`, `--pad-card: 20px`) and concentric radii (`--r-sm: 6px`, `--r-md: 8px`, `--r-lg: 12px`, `--r-xl: 16px`, `--r-full: 9999px`).
+- **Density, contrast, motion, icons**: three density tiers (`compact` / `standard` / `comfortable`, `±4px` steps), WCAG AA+ contrast (`>= 4.5:1` text/controls, `>= 3.0:1` focus), sole app-controlled `html.reduce-motion` reduced-motion source, and monochrome Material Symbols Rounded inline SVG (zero colored emoji).
 
 ## Separation and ownership
 
@@ -95,11 +103,17 @@ All canvas cores accept immutable geometry/state snapshots and return commands p
 
 Semantic paint tokens are `surface`, `surfaceAlternate`, `foreground`, `foregroundMuted`, `accent`, `selection`, `selectionText`, `border`, `focus`, `danger`, `warning`, `success`; fonts are `body`, `code`, `symbol`; measures are `borderWidth`, `focusWidth`, `gridGap`, `lineHeight`. Core commands reference token names, never platform color strings or a particular skin. Missing optional tokens fall back to the corresponding foreground/surface; contrast remains renderer responsibility. No algorithm behavior may depend on a visual token.
 
+Canonical cross-shell design token roles (`DESIGN_TOKEN_ROLES` in `src/engine/uiAdapterContract.js`): `bg`, `surface`, `surface1`, `fieldFocusBg` (`--field-focus-bg`, light `#f5f1ec` / dark `#2e2a28`), `sunken`, `overlay`, `hover`, `active`, `accent`, `onAccent`, `accentSubtle`, `onAccentSubtle`, `fg`, `fgMuted`, `fgSubtle`, `success`, `warning`, `danger`, `info`, plus spacing (`gapMicro`, `gapControl`, `gapGroup`, `gapSection`, `padCard`), concentric radii (`rSm`, `rMd`, `rLg`, `rXl`, `rFull`), and density heights (`ctrlHSm`, `ctrlHMd`, `ctrlHLg`, `tableRowH`).
+
 ## Nonconflicting extensions
 
 Extensions use `ext.<plugin-id>.<capability>`; plugin IDs match `[a-z0-9]+(?:-[a-z0-9]+)*`. An extension value must be JSON-compatible, bounded data, never executable code or a selector. Standard names cannot be overwritten. Unknown extensions are ignored without failing rendering. Mandatory behavior belongs in negotiated standard capabilities, not an extension that another UI could silently ignore.
 
-Example: `ext.tg-m3.spring`, `ext.tg-m3.density`. Their absence cannot remove actions, consent, cancellation, secret handling or accessible labels.
+Examples:
+- `ext.ely-tg.liquidSwitch`, `ext.ely-tg.segmentedSpring`, `ext.ely-tg.density`, `ext.ely-tg.highContrast`, `ext.ely-tg.squircle`
+- `ext.tg-m3.spring`, `ext.tg-m3.density`
+
+Their absence cannot remove actions, consent, cancellation, secret handling or accessible labels.
 
 ## PlatformAdapter
 
@@ -143,6 +157,11 @@ runCustomWithTimeout(request, {
 
 Worker execution receives only the original cloneable request. If Worker fallback occurs, warning is delivered before confirmation/execution; throwing/rejected confirmation cancels. Headless callers may omit callbacks and receive the bilingual warning in the result. Official browser shells supply confirmation explicitly. No hidden translation/toast lookup is performed by the client.
 
+Additional zero-global core host boundaries (MT874 closure):
+- `src/core/registry.js`: `setParamLabelTranslator(fn)` / `getParamLabelTranslator()` replaces `window.__ebctfT` for dynamic `labelKey` resolution.
+- `src/core/limitGuard.js`: `getLimitContext()`, `setLimitConfirmHandler(fn)`, and `withLimitContext(params, fn, host)` replace `globalThis.__ebctfLimitParams` and `globalThis.confirm`. An explicit own property `host.confirmLimit` (including `null`) overrides the default handler for that invocation so Worker fallbacks never double-prompt.
+- `src/core/opRunClient.js`: `runOpOffThread(opId, input, params, opts, host)` accepts invocation-local `{ translate, confirmLimit, confirmTimeout }`, supporting synchronous or asynchronous `Promise<boolean>` confirmations; host callbacks are snapshotted per call and never enter `params` or `worker.postMessage(...)`. Missing `confirmLimit` rejects with `EBCTF_LIMIT_CONFIRM`; declined or throwing `confirmLimit` rejects with `EBCTF_LIMIT_CANCEL`. Missing `confirmTimeout` does not force-cancel sibling Worker tasks.
+
 ## UiRendererAdapter
 
 ```ts
@@ -165,10 +184,16 @@ L1 receives the host's view structure and supplies controls/tokens. L2 receives 
 The future unified entry may embed a **strictly less than 2,048 UTF-8 bytes** HTML+CSS skeleton, zero imports/fonts/network/JavaScript dependencies. Only bounded, validated appearance data is read before renderer mount:
 
 ```json
-{"version":1,"pluginId":"native","mode":"light","surface":"#ffffff","foreground":"#111111","accent":"#446644","label":"Loading","indicator":"bar"}
+{"version":1,"pluginId":"official-default","mode":"light","surface":"#faf7f3","foreground":"#181613","accent":"#8f3d33","label":"Loading","indicator":"bar"}
 ```
 
-Allowed fields: version 1; plugin ID ≤64 ASCII characters; mode `light|dark|system`; opaque `#RRGGBB` colors; plain-text label ≤80 Unicode code points; indicator `none|bar|dots`. Unknown fields are ignored. Reject URLs, HTML, SVG, script, arbitrary CSS, font references, long values and non-finite numbers; failed validation uses official neutral appearance. Saved appearance contains no input, output, filename, key, endpoint or task state. Third-party appearance becomes eligible only after explicit plugin trust confirmation.
+Dark baseline neutral appearance:
+
+```json
+{"version":1,"pluginId":"official-default","mode":"dark","surface":"#1e1c1b","foreground":"#f3f0ed","accent":"#f0b3a7","label":"Loading","indicator":"bar"}
+```
+
+Allowed fields: version 1; plugin ID ≤64 ASCII characters; mode `light|dark|system`; opaque `#RRGGBB` colors; plain-text label ≤80 Unicode code points; indicator `none|bar|dots`. Unknown fields are ignored. Reject URLs, HTML, SVG, script, arbitrary CSS, font references, long values and non-finite numbers; failed validation uses official neutral appearance (`DEFAULT_BOOT_APPEARANCE_LIGHT` / `DEFAULT_BOOT_APPEARANCE_DARK`). Saved appearance contains no input, output, filename, key, endpoint or task state. Third-party appearance becomes eligible only after explicit plugin trust confirmation.
 
 The loading skeleton is hidden when the mounted renderer reports `interactive`, not after a timer. Metrics are separate monotonic marks:
 

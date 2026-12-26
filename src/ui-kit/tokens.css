@@ -1,39 +1,56 @@
 /*
- * src/ui-kit/tokens.css — Standalone Compact Geometry & Nonlinear GPU Motion Tokens.
+ * src/ui-kit/tokens.css — Standalone Foundational Design Geometry & Motion Tokens.
  *
- * Drop-in stylesheet for any external project consuming src/ui-kit/index.js:
- *   - ZERO application color theme coupling
+ * Aligned with root DESIGN.md (FROZEN 2026-12-25) for any external project consuming
+ * src/ui-kit/index.js:
+ *   - ZERO application color-accent theme coupling (only neutral focus-bg ramp)
  *   - ZERO custom or bundled font file dependencies (system font stacks only)
  *   - ZERO network / CDN references
- *   - Compact Telegram-native radii & nonlinear deceleration curves
+ *   - Concentric radii (6/8/12/16/9999px), 4px spacing rhythm, 3 density modes,
+ *     whole-field focus bg deepening (no top accent bar), nonlinear GPU springs
  */
 
 :root {
-  /* ---- Compact Telegram-Native Geometry Scale ---- */
+  /* ---- Concentric Radius Scale (outer = inner + padding; DESIGN.md v3) ---- */
   --r-xs: 4px;
   --r-sm: 6px;
   --r-md: 8px;
-  --r-lg: 10px;
-  --r-xl: 12px;
-  --r-full: 999px;
+  --r-lg: 12px;
+  --r-xl: 16px;
+  --r-full: 9999px;
 
-  /* ---- Spacing Scale ---- */
+  /* ---- Strict 4px Spacing Rhythm (group tight < between loose < section wide) ---- */
   --sp-1: 4px;
   --sp-2: 8px;
   --sp-3: 12px;
   --sp-4: 16px;
   --sp-5: 24px;
   --sp-6: 32px;
+  --gap-micro: 4px;
+  --gap-control: 8px;
+  --gap-group: 16px;
+  --gap-section: 24px;
+  --pad-card: 20px;
+
+  /* ---- Density-Driven Control Measures (Standard default, ±4px steps) ---- */
+  --ctrl-h-sm: 28px;
+  --ctrl-h-md: 32px;
+  --ctrl-h-lg: 38px;
+  --table-row-h: 38px;
+
+  /* ---- Whole-Field Editor/Input Focus Deepening (No Top Accent Bar) ---- */
+  --field-focus-bg: #f5f1ec;
 
   /* ---- Compact Control & Chrome Metrics ---- */
   --nav-item-height: 36px;
   --topbar-height: 48px;
 
-  /* ---- Nonlinear GPU Motion Curves ---- */
+  /* ---- Nonlinear GPU Motion Curves & Telegram Liquid Switch Spring ---- */
   --motion-scale: 1;
   --tg-ease: cubic-bezier(.22, 1, .36, 1);
   --tg-ease-out: cubic-bezier(.16, 1, .3, 1);
   --tg-ease-in: cubic-bezier(.4, 0, 1, 1);
+  --tg-spring-switch: linear(0.0000, 0.0317 3.6%, 0.1112 7.1%, 0.2189 10.7%, 0.3395 14.3%, 0.4617 17.9%, 0.5777 21.4%, 0.6826 25%, 0.7736 28.6%, 0.8496 32.1%, 0.9108 35.7%, 0.9581 39.3%, 0.9931 42.9%, 1.0176 46.4%, 1.0333 50%, 1.0422 53.6%, 1.0457 57.1%, 1.0454 60.7%, 1.0425 64.3%, 1.0380 67.9%, 1.0326 71.4%, 1.0270 75%, 1.0215 78.6%, 1.0164 82.1%, 1.0120 85.7%, 1.0082 89.3%, 1.0051 92.9%, 1.0027 96.4%, 1.0000);
   --ease: cubic-bezier(.22, 1, .36, 1);
   --ease-emph: cubic-bezier(.22, 1, .36, 1);
   --ease-out: cubic-bezier(.16, 1, .3, 1);
@@ -68,6 +85,26 @@
   --ui-kit-font-sans: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei UI",
     "PingFang SC", "Noto Sans CJK SC", sans-serif;
   --ui-kit-font-mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
+}
+
+/* Dark warm-charcoal neutral field focus surface (DESIGN.md v3) */
+html[data-theme="dark"] {
+  --field-focus-bg: #2e2a28;
+}
+
+/* Density modes (±4px steps) */
+html[data-density="compact"] {
+  --ctrl-h-sm: 24px;
+  --ctrl-h-md: 28px;
+  --ctrl-h-lg: 32px;
+  --table-row-h: 30px;
+}
+
+html[data-density="comfortable"] {
+  --ctrl-h-sm: 32px;
+  --ctrl-h-md: 36px;
+  --ctrl-h-lg: 42px;
+  --table-row-h: 44px;
 }
 
 /* Explicit reduced-motion preference collapses CSS transition cadence cleanly. */

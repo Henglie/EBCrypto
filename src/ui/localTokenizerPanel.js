@@ -1,7 +1,7 @@
-import { detectLocalTokenizers } from '../core/localTokenizerClient.js';
+import { detectLocalTokenizers } from '../engine/domains/platform.js';
 import { runControlAction } from './controlFeedback.js';
 import { t } from '../i18n/index.js';
-import { TOKENIZER_PRESETS } from '../core/tokenizerPresets.js';
+import { TOKENIZER_PRESETS } from '../engine/domains/platform.js';
 
 /** Explicit local inspection. No detection, imports or downloads on app startup. */
 export function localTokenizerPanel({ controls, apply, read }) {

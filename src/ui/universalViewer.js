@@ -1,3 +1,4 @@
+import { uiServices } from "../engine/uiServices.js";
 // universalViewer.js — 字符显示器视图
 // 与 exhaustiveView（穷举全解）并列的独立视图：多视角透视同一段输入。
 // 多视图并列：① Hex+ASCII 双栏 ② 全字库 Unicode 逐字符表 ③ 不可见/零宽字符标记
@@ -6,14 +7,14 @@
 // 复用：core/hexview.js（buildHexRows/byteStats）+ core/invisibles.js（scan/strip）
 // + core/confusables.js（detect）+ core/unicodeNames.js（blockOf/planeOf/categoryOf/nameHint）
 // + ui/inputEnhance.js（invisibleReport/visualizeInvisiblesHTML）
-// 自持 el/msym（msym 须 icon 注水），window.__ebctfT/__ebctfToast 取值。零外发。
+// 自持 el/msym（msym 须 icon 注水），uiServices.t/__ebctfToast 取值。零外发。
 import { icon as iconSvg } from "./icons.js";
 import { enterSurface, animateFeedback } from "./expressiveMotion.js";
-import { scan as invisScan, strip as invisStrip, INVISIBLES, TYPE_LABEL, cpLabel } from "../core/invisibles.js";
+import { scan as invisScan, strip as invisStrip, INVISIBLES, TYPE_LABEL, cpLabel } from "../engine/domains/io.js";
 import { invisibleReport, visualizeInvisiblesHTML } from "./inputEnhance.js";
-import { buildHexRows, byteStats } from "../core/hexview.js";
-import { blockOf, planeOf, categoryOf, nameHint } from "../core/unicodeNames.js";
-import { detect as confusDetect } from "../core/confusables.js";
+import { buildHexRows, byteStats } from "../engine/domains/inspect.js";
+import { blockOf, planeOf, categoryOf, nameHint } from "../engine/domains/inspect.js";
+import { detect as confusDetect } from "../engine/domains/inspect.js";
 import { renderMathIn } from "./katexLoader.js";
 import { attachEditorToolbar } from "./editorToolbar.js";
 import { ioArea } from "./ioArea.js"; // 天珩连字：输入/输出改 contenteditable div（textarea 吞 OpenType 特性）
@@ -41,14 +42,14 @@ function msym(name, cls = "") {
   return s;
 }
 function tt(key, ...args) {
-  try { if (typeof window !== "undefined" && window.__ebctfT) { const s = window.__ebctfT(key, ...args); if (s && s !== key) return s; } } catch { /* 回退 */ }
+  try { if (typeof window !== "undefined" && uiServices.t) { const s = uiServices.t(key, ...args); if (s && s !== key) return s; } } catch { /* 回退 */ }
   let s = UV_FALLBACK[key] || key;
  // {0}/{1} 占位替换（replaceAll：同一占位复用的 key 也会全部替换，审计 P3-21）
   for (let i = 0; i < args.length; i++) s = s.replaceAll("{" + i + "}", String(args[i]));
   return s;
 }
 function toast(msg) {
-  try { if (typeof window !== "undefined" && window.__ebctfToast) { window.__ebctfToast(msg); return; } } catch { /* 回退 */ }
+  try { if (typeof window !== "undefined" && uiServices.toast) { uiServices.toast(msg); return; } } catch { /* 回退 */ }
 }
 // i18n 未接线时的中文兜底
 const UV_FALLBACK = {
@@ -185,7 +186,7 @@ export function getUniversalViewerDraft() {
 export function restoreUniversalViewerDraft(saved) {
   if (!saved || typeof saved.input !== "string") return;
   uvState.input = saved.input;
-  if (typeof saved.activeTab === "string") uvState.activeTab = saved.activeTab;
+  if (typeof saved.activeTab === "string" && saved.activeTab !== "triage") uvState.activeTab = saved.activeTab;
   uvState.splitCodepoints = !!saved.splitCodepoints;
   uvState.bytes = saved.bytes ? new Uint8Array(saved.bytes) : null;
   uvState.text = typeof saved.text === "string" ? saved.text : "";
@@ -1962,13 +1963,13 @@ function renderTriageView(loadHexFromArtifact) {
 // Tab 切换
 // ============================================================
 function makeTabs() {
+  if (uvState.activeTab === "triage") uvState.activeTab = "renderall";
   const tabs = [
     { id: "hex", label: tt("ui.uv.tabHex"), icon: "text_fields" },
     { id: "unicode", label: tt("ui.uv.tabUnicode"), icon: "font_download" },
     { id: "invisible", label: tt("ui.uv.tabInvisible"), icon: "visibility_off" },
     { id: "renderall", label: tt("ui.uv.tabRenderAll"), icon: "menu_book" },
     { id: "ids", label: tt("ui.uv.tabIds"), icon: "account_tree" },
-    { id: "triage", label: tt("ui.uv.tabTriage"), icon: "bolt" },
   ];
   const bar = el("div", { class: "uv-tabs" });
   const buttons = [];

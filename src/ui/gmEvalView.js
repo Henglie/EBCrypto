@@ -21,7 +21,7 @@ import {
   exportGmEvalJson,
   importGmEvalJson,
   switchGmEvalLevel,
-} from "../core/gmEvalScoring.js";
+} from "../engine/domains/gm.js";
 import { icon as iconSvg } from "./icons.js";
 import { setDisclosure, animateFeedback, enterSurface } from "./expressiveMotion.js";
 import { showToast } from "./controlFeedback.js";

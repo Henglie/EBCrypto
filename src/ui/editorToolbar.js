@@ -1,6 +1,7 @@
+import { uiServices } from "../engine/uiServices.js";
 // editorToolbar.js — 通用编辑框工具条（记事本化，扩展到全站编辑框）
 // 一处实现，多处复用：op 框（main.js 已自带同款）、首页一把梭、配方链、字符显示器。
-// 零耦合：自持 el/msym/tt/toast，复用 icons.js 内联 SVG，通过 window.__ebctfT/__ebctfToast 取值。
+// 零耦合：自持 el/msym/tt/toast，复用 icons.js 内联 SVG，通过 uiServices.t/__ebctfToast 取值。
 //
 // 设计：attachEditorToolbar(textareaLike, opts) 在编辑框前插一行按钮，并挂 Ctrl+A/Ctrl+S 快捷键。
 // - textareaLike 需支持 .value 读写（原生 textarea 或 main.js ioArea 的 contenteditable 代理均可）
@@ -50,11 +51,11 @@ const ET_FALLBACK = {
   "ui.expand.title": "展开编辑",
 };
 function tt(key) {
-  try { if (typeof window !== "undefined" && window.__ebctfT) { const s = window.__ebctfT(key); if (s && s !== key) return s; } } catch { /* 回退 */ }
+  try { if (typeof window !== "undefined" && uiServices.t) { const s = uiServices.t(key); if (s && s !== key) return s; } } catch { /* 回退 */ }
   return ET_FALLBACK[key] || key;
 }
 function toast(msg) {
-  try { if (typeof window !== "undefined" && window.__ebctfToast) { window.__ebctfToast(msg); } } catch { /* 忽略 */ }
+  try { if (typeof window !== "undefined" && uiServices.toast) { uiServices.toast(msg); } } catch { /* 忽略 */ }
 }
 
 // 全选编辑框内容：textarea 用 select，contenteditable 用 Range 选中。

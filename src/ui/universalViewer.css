@@ -15,6 +15,9 @@
   width: 100%;
   box-sizing: border-box;
   min-height: 200px; /* 编辑框默认高一档（与 JS 内联 min-height 一致，双保险） */
+  border: 0;
+  background: var(--editor-well-bg, var(--field-bg));
+  border-radius: var(--r-lg);
 }
 .uv-input.dragover {
   border-color: var(--primary);
@@ -31,22 +34,24 @@
   min-height: 1.2em;
 }
 
-/* Tab 栏 */
+/* Tab 栏（无边框 tonal 分层，对齐 DESIGN.md） */
 .uv-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--sp-2);
-  border-bottom: 1px solid var(--outline-var);
-  padding-bottom: var(--sp-2);
+  gap: 6px;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--surface-1);
 }
 .uv-tab {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-1);
-  padding: var(--sp-1) var(--sp-3);
-  border: 1px solid var(--outline-var);
-  border-radius: var(--r-md);
-  background: var(--surface-1);
+  padding: 6px var(--sp-3);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
   color: var(--on-surface-var);
   font-size: var(--fs-sm);
   cursor: pointer;
@@ -54,11 +59,11 @@
 }
 .uv-tab:hover {
   background: var(--surface-hi);
+  color: var(--on-surface);
 }
 .uv-tab.active {
   background: var(--primary);
   color: var(--on-primary);
-  border-color: var(--primary);
 }
 .uv-tab .msym {
   font-size: var(--fs-base);
@@ -98,7 +103,7 @@
   padding: var(--sp-2) var(--sp-3);
   margin-bottom: var(--sp-2);
   background: var(--surface-1);
-  border: 1px solid var(--outline-var);
+  border: 0;
   border-radius: var(--r-lg);
   min-height: 1.5em;
 }
@@ -109,7 +114,7 @@
   font-size: var(--fs-sm);
   line-height: 1.6;
   background: var(--surface-1);
-  border: 1px solid var(--outline-var);
+  border: 0;
   border-radius: var(--r-lg);
   padding: var(--sp-2) 0;
   overflow-x: auto;
@@ -173,7 +178,7 @@
   border-collapse: collapse;
   font-size: var(--fs-sm);
   background: var(--surface-1);
-  border: 1px solid var(--outline-var);
+  border: 0;
   border-radius: var(--r-lg);
   overflow: hidden;
 }
@@ -280,14 +285,14 @@
   color: var(--success, #4caf50);
   font-size: var(--fs-base);
   background: var(--surface-1);
-  border: 1px solid var(--outline-var);
+  border: 0;
   border-radius: var(--r-lg);
 }
 .uv-invisible-stat {
   padding: var(--sp-2) var(--sp-3);
-  background: color-mix(in srgb, var(--warning, #ff9800) 15%, var(--surface-1));
-  border: 1px solid var(--warning, #ff9800);
-  border-radius: var(--r-xs);
+  background: color-mix(in srgb, var(--warning, #ff9800) 14%, var(--surface-1));
+  border: 0;
+  border-radius: var(--r-md);
   font-size: var(--fs-base);
   color: var(--on-surface);
   font-weight: 600;
@@ -321,7 +326,7 @@
 .uv-invisible-viz {
   padding: var(--sp-2);
   background: var(--surface-1);
-  border: 1px solid var(--outline-var);
+  border: 0;
   border-radius: var(--r-lg);
   font-family: var(--mono, ui-monospace, monospace);
   font-size: var(--fs-sm);
@@ -335,7 +340,7 @@
   border-collapse: collapse;
   font-size: var(--fs-sm);
   background: var(--surface-1);
-  border: 1px solid var(--outline-var);
+  border: 0;
   border-radius: var(--r-lg);
   overflow: hidden;
 }
@@ -378,7 +383,7 @@
   margin: 0;
   padding: var(--sp-2);
   background: var(--surface-1);
-  border: 1px solid var(--outline-var);
+  border: 0;
   border-radius: var(--r-lg);
   white-space: pre-wrap;
   word-break: break-all;
@@ -399,7 +404,7 @@
   padding: var(--sp-2) var(--sp-3);
   margin-bottom: var(--sp-2);
   background: var(--surface-1);
-  border: 1px solid var(--outline-var);
+  border: 0;
   border-radius: var(--r-lg);
 }
 .uv-hex-stat > span:first-child {
@@ -420,7 +425,7 @@
   margin-bottom: var(--sp-4);
   padding: var(--sp-3);
   background: var(--surface-1);
-  border: 1px solid var(--outline-var);
+  border: 0;
   border-radius: var(--r-lg);
 }
 .uv-confus-title {
@@ -507,7 +512,7 @@
   margin: var(--sp-2) 0;
   padding: var(--sp-2) var(--sp-3);
   background: var(--surface-2);
-  border: 1px solid var(--outline-var);
+  border: 0;
   border-radius: var(--r-sm);
   overflow-x: auto;
 }
@@ -568,7 +573,7 @@
 .uv-render-stage {
   padding: var(--sp-3);
   background: var(--surface-1);
-  border: 1px solid var(--outline-var);
+  border: 0;
   border-radius: var(--r-lg);
   min-height: 140px;
   /* 超长行（长公式/长串）不出卡穿模：内容在卡内滚动 */
@@ -589,30 +594,30 @@
   font-size: var(--fs-sm, 13px);
   padding: 5px 12px;
   border-radius: var(--r-md);
-  border: 1px solid var(--outline, #3a2f2b);
-  background: var(--surface-1, #1d1815);
-  color: var(--on-surface, #e8e0dc);
+  border: 0;
+  background: var(--surface-2);
+  color: var(--on-surface);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
 }
-.uv-export-row .btn:hover:not(:disabled) { filter: brightness(1.15); }
+.uv-export-row .btn:hover:not(:disabled) { background: var(--surface-3); }
 .uv-export-opt {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-1, 4px);
+  gap: var(--sp-3, 12px);
   font-size: var(--fs-sm);
-  color: var(--on-surface-var, #999);
+  color: var(--on-surface-var);
   cursor: pointer;
   user-select: none;
 }
 .uv-export-scale {
   height: 40px;
-  background: var(--surface-1, #1d1815);
-  border: 1px solid var(--outline, #3a2f2b);
-  border-radius: var(--r-sm);
-  color: var(--on-surface, #e8e0dc);
+  background: var(--surface-2);
+  border: 0;
+  border-radius: var(--r-md);
+  color: var(--on-surface);
   padding: 0 var(--sp-3);
   font: inherit;
 }

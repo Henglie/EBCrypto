@@ -1,3 +1,4 @@
+import { uiServices } from "../engine/uiServices.js";
 /*
  * quickConv.js — 「快速换算」置顶视图。
  *
@@ -27,13 +28,13 @@
  */
 import { icon as iconSvg } from "./icons.js";
 import { enterSurface, animateFeedback } from "./expressiveMotion.js";
-import { evalProgExpr } from "../core/progCalc.js";
-import { UNIT_CATS, getCat, convertAll, parseQty } from "../core/unitTables.js";
-import { moneyToCn } from "../core/moneyAmount.js";
-import { dateDiff as dcDateDiff, addDays as dcAddDays, weekday as dcWeekday } from "../core/dateCalc.js";
+import { evalProgExpr } from "../engine/domains/quickConv.js";
+import { UNIT_CATS, getCat, convertAll, parseQty } from "../engine/domains/quickConv.js";
+import { moneyToCn } from "../engine/domains/quickConv.js";
+import { dateDiff as dcDateDiff, addDays as dcAddDays, weekday as dcWeekday } from "../engine/domains/quickConv.js";
 // 机器码&汇编互转面板核心（WASM 引擎，懒加载，非 op）
-import { asmDisasmRun } from "../core/asmDisasm.js";
-import { asmAssembleRun } from "../core/asmAssemble.js";
+import { asmDisasmRun } from "../engine/domains/quickConv.js";
+import { asmAssembleRun } from "../engine/domains/quickConv.js";
 import {
   renderQuickConvFourWayPanel,
   getQuickConvFourWayDraft,
@@ -63,8 +64,8 @@ function msym(name, cls = "") {
 }
 function tt(key, ...args) {
   try {
-    if (typeof window !== "undefined" && window.__ebctfT) {
-      const s = window.__ebctfT(key, ...args);
+    if (typeof window !== "undefined" && uiServices.t) {
+      const s = uiServices.t(key, ...args);
       if (s && s !== key) return s;
     }
   } catch { /* 回退 */ }
@@ -73,11 +74,11 @@ function tt(key, ...args) {
   return s;
 }
 function toast(msg) {
-  try { if (typeof window !== "undefined" && window.__ebctfToast) window.__ebctfToast(msg); } catch { /* 回退 */ }
+  try { if (typeof window !== "undefined" && uiServices.toast) uiServices.toast(msg); } catch { /* 回退 */ }
 }
 function isZh() {
   try {
-    if (typeof window !== "undefined" && typeof window.__ebctfIsCnBase === "function") return window.__ebctfIsCnBase();
+    if (typeof window !== "undefined" && typeof uiServices.isCnBase === "function") return uiServices.isCnBase();
     return (document.documentElement.getAttribute("lang") || "zh").toLowerCase().startsWith("zh");
   } catch { return true; }
 }

@@ -466,6 +466,7 @@ AI 的联网出口只有可选的 `aiClient`，且必须用户自备 endpoint + 
 - [Unicode Unihan 18.0.0](https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip)（Unicode License v3）— 中文电码、四角号码、仓颉码字段。
 - [node-ctc](https://github.com/lisposter/node-ctc)（MIT）— 中文电码补缺与交叉核对。
 - [hanziDB.csv](https://github.com/ruddfawcett/hanziDB.csv)（MIT；字频源自 Jun Da 现代汉语字频表）— 同码候选的词频排序。
+- [Ely-GPUI-Components](https://github.com/ELY-Open-Source/Ely-GPUI-Components)（MIT © 2026 Ely GPUI Component contributors，参考提交 `0201e1c8`）— 现代化基础 UI 视觉、色彩层级、圆角/密度与动效契约设计参考（Web 端由原生 HTML/CSS/ESM 独立实现，不包含 Rust/GPUI 源码）。
 
 以上汉字码表的完整许可文本见 [`src/core/data/README.md`](./src/core/data/README.md)。
 

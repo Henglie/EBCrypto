@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EBCrypto · UI Plugin Shell</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="public/icons/app-icon-32.png" />
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; }
+    #ebctf-boot-splash { min-height: 100vh; display: grid; place-items: center; }
+  </style>
+</head>
+<body>
+  <div id="ebctf-boot-splash" role="status" aria-live="polite"></div>
+  <div id="uiShellRoot"></div>
+  <script type="module">
+    import { createToolboxEngine, createBrowserPlatformAdapter, createAppControllers } from './src/engine/index.js';
+    import { createUiPluginHost, DEFAULT_UI_PLUGIN_ID } from './src/plugin/uiPluginHost.js';
+    import { BUILTIN_UI_PLUGINS } from './src/plugin/ui/builtins.js';
+
+    const splash = document.getElementById('ebctf-boot-splash');
+    const root = document.getElementById('uiShellRoot');
+    const platform = createBrowserPlatformAdapter();
+    const uiHost = createUiPluginHost({ platform, builtins: BUILTIN_UI_PLUGINS });
+    await uiHost.restore();
+
+    const params = new URLSearchParams(location.search);
+    const requested = params.get('plugin');
+    if (requested && uiHost.getUiPlugin(requested)) {
+      await uiHost.selectUiPlugin(requested);
+    }
+
+    splash.innerHTML = uiHost.renderSplashHtml();
+    const active = uiHost.getActiveUiPlugin();
+    if (!active || active.id === DEFAULT_UI_PLUGIN_ID || active.level === 'L1') {
+      location.replace('index.html' + (location.hash || '#/home'));
+    } else if (active.id === 'official-minimal') {
+      location.replace('minimal.html' + (location.hash || '#/home'));
+    } else {
+      const engine = createToolboxEngine();
+      await engine.init?.();
+      const controllers = createAppControllers({ engine, platform });
+      const res = await uiHost.mountActive({ root, controllers, engine, platform, uiHost });
+      splash.remove();
+      if (res.fallback) {
+        location.replace('index.html' + (location.hash || '#/home'));
+      }
+      document.documentElement.dataset.uiBootReady = String(Boolean(res.metrics?.isReady));
+    }
+  </script>
+</body>
+</html>

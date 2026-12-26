@@ -91,6 +91,7 @@
 | LovelyPNG（算法与工作台设计参考） | 参考上游 MIT 源码（纯 JS 重写） | MIT © 2026 Tokeii0 | `src/core/lovelyPng/`、`src/core/lovelyPngOp.js`、`src/ui/lovelyPngPage.js`、`src/ui-minimal/components/lovelyPngWorkbench.js` | https://github.com/Tokeii0/LovelyPNG |
 | LovelyPic 马赛克字形匹配 | v0.0.9 / `046c16fd46c29ca241965c6855faf7c27eae54ad`，参考 `solver.rs` 与 `glyph.rs` 改写 | MIT © 2026 Tokeii0 | `src/core/lovelyPng/mosaic.js`、`src/ui-minimal/components/mosaicPanel.js` | https://github.com/Tokeii0/LovelyPic |
 | RsaCtfTool（攻击目录与工作台参考） | 当前仓库主线 | MIT © RsaCtfTool contributors | 仅作 RSA CTF 攻击目录与独立工作台功能参考；本项目洁净室纯 JS 离线实现位于 `src/core/rsaCtfWorkbench.js`、`src/ui/rsaCtfPage.js`、`src/ui-minimal/components/rsaCtfWorkbench.js`，不包含上游源码且不联网 | https://github.com/RsaCtfTool/RsaCtfTool |
+| Ely-GPUI-Components（现代化基础 UI 设计参考） | commit `0201e1c8a15007e53e580cf2c628fbc8d1c0fc6a`（研究快照 `资料/参考项目/Ely-GPUI-Components`） | MIT © 2026 Ely GPUI Component contributors | 仅作现代化基础 UI 的语义色彩层级、圆角/密度标尺、控件状态与动效契约设计参考；本项目 Web 端采用原生 HTML/CSS/ESM 独立实现，不包含 Rust/GPUI 上游源码或二进制 | https://github.com/ELY-Open-Source/Ely-GPUI-Components |
 
 > **LovelyPNG（MIT License，Copyright (c) 2026 Tokeii0）**：本项目 `lovelyPng` 工作台与 PNG/APNG 取证修复引擎参考上游开源项目 LovelyPNG（https://github.com/Tokeii0/LovelyPNG ，MIT License）的算法设计与交互功能规范，采用纯 ES Module JavaScript 从零重新实现，零外部运行时依赖；发行包不包含上游原始 Rust/GPUI 编译二进制或自动联网更新检查组件，全部解析、修复、隐写搜索与无损优化均在本地离线执行。
 

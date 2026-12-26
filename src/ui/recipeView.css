@@ -101,7 +101,7 @@
   font-size: var(--fs-sm);
   color: var(--on-surface);
   background-color: var(--field-bg);
-  border: 1px solid var(--outline-var);
+  border: 0;
   border-radius: var(--r-md);
   cursor: pointer;
 }
@@ -130,7 +130,7 @@
   font-size: var(--fs-sm);
   color: var(--on-surface);
   background: var(--field-bg);
-  border: 1px solid var(--outline-var);
+  border: 0;
   border-radius: var(--r-md);
 }
 .recipe-op-search-input:focus {
@@ -168,7 +168,7 @@
 .recipe-step-toggle {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-3);
   font-size: var(--fs-sm);
   color: var(--on-surface-var);
   white-space: nowrap;
@@ -746,3 +746,21 @@
   .recipe-head .recipe-help-btn { width: 30px; padding: 0; justify-content: center; }
 }
 .recipe-node-err { color: var(--error, Mark); padding: 12px; }
+/* Unified "日"-shaped IO box inside Recipe workbench */
+.recipe-io-unified { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.recipe-io-unified .io-unified-box { min-height: 0; }
+.recipe-io-unified .io-area.recipe-io {
+  height: calc(clamp(140px, calc((100dvh - 320px) / 2), 290px) * var(--io-height-scale));
+  min-height: 110px;
+}
+.recipe-io-unified .io-seam-head {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-height: 38px;
+  padding: 2px 12px;
+}
+.recipe-io-unified .recipe-bake-btn {
+  min-height: 30px; height: 30px; min-width: 0; padding: 0 12px; font-size: var(--fs-sm);
+  background: var(--primary); color: var(--on-primary);
+}
+.recipe-io-unified .io-seam-head .et-toolbar { flex-wrap: nowrap; margin-bottom: 0; gap: 1px; }
+.recipe-io-unified .io-seam-head .et-btn { width: 28px; height: 28px; }

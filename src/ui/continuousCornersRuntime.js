@@ -40,7 +40,7 @@ const APPLE_CORNER_EXTENT = 1.52866483;
 // Discovery checks only computed radius (no layout); IO/RO and full paint reads
 // are reserved for rounded boxes, not every text span or font glyph in a report.
 const CANDIDATES = '*';
-const CIRCLES = '.fav-btn, .stepper-btn, .mid-btn, .switch .knob, .about-capsule-avatar, .env-accent-swatch, .swatch-dot, .mt575-dot, .m3-ripple-dot, .rtoc-dot, .rtoc-rail-dot, .rtoc-close, .ds-close, .exp-close, .ci-modal-close, .nav-drawer-toggle, #btnRepo, #btnTheme, #btnMoreActions';
+const CIRCLES = '.fav-btn, .stepper-btn, .mid-btn, .switch .knob, .about-capsule-avatar, .env-accent-swatch, .swatch-dot, .target-dot, .m3-ripple-dot, .rtoc-dot, .rtoc-rail-dot, .rtoc-close, .ds-close, .exp-close, .ci-modal-close, .nav-drawer-toggle, #btnRepo, #btnTheme, #btnMoreActions';
 const ATTR = 'data-cc-rendered';
 const MEASURE = 'data-cc-measure';
 const PROPERTIES = ['--cc-image', '--cc-outset', '--cc-transition', '--cc-track', '--cc-thumb', '--cc-select-end', '--cc-select-height', '--cc-clip'];
