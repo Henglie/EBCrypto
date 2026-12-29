@@ -97,3 +97,22 @@ The host validates and caches `bootAppearance` (< 2,048 bytes inline HTML, zero 
   "css": "html[data-ui-plugin=\"my-tui-theme\"] { --bg: #0b0f0c; --primary: #39d353; }"
 }
 ```
+
+## 7. Windows external UI packages
+
+The existing Windows desktop host scans `plugins/<package>/plugin.json` beside the EXE and in the selected data directory. Scanning is read-only and never installs or executes a package.
+
+```json
+{
+  "id": "local-paper",
+  "kind": "ui",
+  "name": "Local Paper",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "entry": "skin.json"
+}
+```
+
+`skin.json` contains the declarative L1 bundle shown above, with the same `id`. The desktop reader accepts at most 512 KiB of UTF-8 JSON; it rejects invalid IDs, traversal, symlinks/junctions, mismatched IDs and executable/L2 entries. In **Environment → UI Skin Plugins → Scan External plugins/ UI Skins**, select **Review and Import**, approve the risk dialog, then select the imported skin to reload. Cancelling leaves the UI registry and preferences unchanged. Imported bundles are cached by the shared local importer; rescanning does not automatically replace an installed version.
+
+For seamless window chrome, provide paired `bg` / `on-surface` and `ui-surface-bg` / `ui-ink` values. The titlebar consumes the `--ui-*` roles. Choose complete, contrast-tested surface/foreground pairs rather than replacing a background alone.

@@ -19,7 +19,7 @@ export const chapters = {
 | macOS | \`Start-macOS.command\` | \`bin/launcher-macos\`（universal2） | 否 |
 | Linux | \`Start-Linux.sh\` | \`bin/launcher-linux\`（ELF64 x86-64） | 否 |
 
-三个入口共用同一套启动逻辑与控制面板指令。没有对应启动器或需显式指定端口时，可使用 \`GenericStart.py\`（需本机 Python 3）。本书对应运行版本 \`{{APP_VERSION}}\`（唯一来源 \`src/core/version.js\`）；总计加载 \`{{TOTAL_OPS}}\` 项算子（主库 \`{{MAIN_OPS}}\` + 官方扩展 \`{{ADDON_OPS}}\`）。
+三个入口共用同一套启动逻辑与控制面板指令。没有对应启动器或需显式指定端口时，可使用 \`runtime/GenericStart.py\`（需本机 Python 3）。本书对应运行版本 \`{{APP_VERSION}}\`（唯一来源 \`src/core/version.js\`）；总计加载 \`{{TOTAL_OPS}}\` 项算子（主库 \`{{MAIN_OPS}}\` + 官方扩展 \`{{ADDON_OPS}}\`）。
 
 ## 1.2 Windows
 把完整发行包解压到当前用户可写目录，双击 \`Start-Windows.exe\`。启动器本体不含网页资源，会在自身所在目录或上级目录寻找同时包含 \`index.html\` 与 \`src/main.js\` 的项目根，不要把 exe 单独拖出解压目录。
@@ -31,8 +31,8 @@ export const chapters = {
 本地桥的外部工具调用仅在 Windows 下配有对应可执行文件。没有可用启动器时，可在完整目录运行本机 Python：
 
 \`\`\`text
-py GenericStart.py
-python GenericStart.py
+py runtime/GenericStart.py
+python runtime/GenericStart.py
 \`\`\`
 
 ## 1.3 macOS
@@ -57,14 +57,14 @@ chmod +x Start-Linux.sh bin/launcher-linux
 
 ## 1.5 所有平台共用的首启事实
 - 静态服务默认只监听回环地址 \`127.0.0.1:8180\`（冲突时顺延）；\`8181\` 保留给本地桥。
-- \`GenericStart.py\` 下发 \`Cross-Origin-Opener-Policy: same-origin\` 与 \`Cross-Origin-Embedder-Policy: require-corp\`，多线程 WASM 依赖这两个响应头；若多线程不可用，按 1.7 排查响应头，不要把单线程降级当算法错误。
+- \`runtime/GenericStart.py\` 下发 \`Cross-Origin-Opener-Policy: same-origin\` 与 \`Cross-Origin-Embedder-Policy: require-corp\`，多线程 WASM 依赖这两个响应头；若多线程不可用，按 1.7 排查响应头，不要把单线程降级当算法错误。
 - 浏览器需支持 ES module、WebAssembly、Web Worker 与 Service Worker。
 - 关闭顺序：先在控制面板按 \`0\`（或结束服务进程），再关闭浏览器标签，以免下次启动误判端口占用。
 
 ## 1.6 手机、平板、PWA 与鸿蒙
 Android、iOS/iPadOS 与 ChromeOS 没有本地启动器，入口是用现代浏览器访问已部署的 HTTP(S) 站点。\`manifest.json\` 声明了 \`standalone\` 显示模式；Safari 可通过分享菜单「添加到主屏幕」安装为 PWA。HarmonyOS 需严格区分浏览器访问与原生应用包：仅凭源码目录或构建环境存在，不宣称原生安装包已签名或已通过赛事规则验收。
 
-PWA 离线能力取决于实际已缓存资源。\`sw-assets.js\` 当前预缓存清单包含 \`{{SW_ASSETS_COUNT}}\` 项资源（清单 REV \`{{SW_REV}}\`），大体积字库、按需 WASM 与图鉴/科普扩展包按需加载。验证离线前，请先联网打开目标页面与资源，再断网重载核验。移动端没有 Windows 外部可执行桥。
+PWA 离线能力取决于实际已缓存资源。\`src/generated/sw-assets.js\` 当前预缓存清单包含 \`{{SW_ASSETS_COUNT}}\` 项资源（清单 REV \`{{SW_REV}}\`），大体积字库、按需 WASM 与图鉴/科普扩展包按需加载。验证离线前，请先联网打开目标页面与资源，再断网重载核验。移动端没有 Windows 外部可执行桥。
 
 ## 1.7 第一次成功与排错
 首次成功只做一个可核对动作：在 \`#/home\` 粘贴 \`Zm9v\` 点「一键解码」，或在 \`#/op/base64\` 选「解码」，核对 \`base64.decode("Zm9v") = "foo"\`。随后拖入一份自建小文件确认报告、下载与取消，再清空输入确认旧输出不会残留。
@@ -74,7 +74,7 @@ PWA 离线能力取决于实际已缓存资源。\`sw-assets.js\` 当前预缓�
 | 页面空白或模块加载失败 | 是否通过 HTTP 服务打开；开发者工具网络请求状态 | 修改密文凑答案 |
 | 多线程 WASM 不可用 | 服务是否下发 COOP / COEP 响应头 | 把单线程降级当算法错误 |
 | 图片、音频、压缩包无结果 | 是否走文件拖入/选择通道，而非把 hex 文本粘进文本框 | 先怀疑算法实现 |
-| 端口被占用 | 控制面板清端口，或为 \`GenericStart.py\` 换端口 | 盲目结束未知系统进程 |
+| 端口被占用 | 控制面板清端口，或为 \`runtime/GenericStart.py\` 换端口 | 盲目结束未知系统进程 |
 
 ## 1.8 安全与联网边界
 本地计算不代表所有操作永不联网：手动外链、版本检查链接、按需资源拉取、用户自备 AI endpoint 以及在线 OCSP/CRL 证书撤销核验属于独立边界。应用内所有网络外发路径受 Fail-Closed 联网确认门禁保护——未显式确认时零外发。截屏或录屏切勿包含真实密码、私钥、个人目录或授权文件；回环启动说明不可直接套用于局域网或公网暴露。
@@ -235,18 +235,18 @@ PWA 离线能力取决于实际已缓存资源。\`sw-assets.js\` 当前预缓�
 本手册对应运行时版本 \`{{APP_VERSION}}\`（取自 \`src/core/version.js\`）。构建时实时统计基线如下：
 - 全库算子总数：\`{{TOTAL_OPS}}\` 项（主库 \`{{MAIN_OPS}}\` 项 + 官方扩展 \`{{ADDON_OPS}}\` 项）。
 - 图鉴与交互输入：\`{{CODEIMAGE_COUNT}}\` 张编码图鉴、\`{{SYMBOL_KEYBOARDS}}\` 项符号键盘算子、\`{{GAME_EDITORS}}\` 项交互式棋盘/谜题视觉编辑器（协同命名字段覆盖 44/44 游戏类算子）。
-- 批处理与离线缓存：\`{{BATCH_OPS}}\` 项 CSV 批处理算子；\`sw-assets.js\` 预缓存 \`{{SW_ASSETS_COUNT}}\` 项静态资源（REV \`{{SW_REV}}\`）。
+- 批处理与离线缓存：\`{{BATCH_OPS}}\` 项 CSV 批处理算子；\`src/generated/sw-assets.js\` 预缓存 \`{{SW_ASSETS_COUNT}}\` 项静态资源（REV \`{{SW_REV}}\`）。
 
 本书是一份带证据状态的技术参考，**不是**对全部条目已完成独立第三方密码学审计的认证书，亦**不**构成商用密码产品认证或 GM/T 0028 / GM/T 0039 机构检测声明。
 
 ## 6.2 事实从哪来
 - 算子名称、方向、参数与输出端口定义来自注册表实际加载结果（\`src/core/registry.js\`、\`src/core/registerAll.js\`）及官方扩展入口（\`addons/dcode-extras-2026-10/index.js\`）。
-- 启动器、路由与双端界面行为来自包根启动脚本、\`GenericStart.py\`、\`src/main.js\` 与 \`src/ui-minimal/app.js\`。
+- 启动器、路由与双端界面行为来自包根启动脚本、\`runtime/GenericStart.py\`、\`src/main.js\` 与 \`src/ui-minimal/app.js\`。
 - 图鉴、符号键盘、游戏编辑器、批处理与离线清单计数由构建脚本 \`tools/build_manual.mjs\` 在生成时从对应模块实时采集，拒绝使用过期硬编码数字。
 
 ## 6.3 许可与参考致谢
 - 仓库根 \`LICENSE\` 为 Apache License 2.0。
-- 原生启动器子项目单独按 GPL-2.0-only 分发，内含 Mongoose 7.23 采用其 GPLv2 选项（见 \`原生启动器/COPYING\`、\`原生启动器/LICENSE.mongoose\` 与 \`原生启动器/THIRD_PARTY_NOTICES.md\`）。
+- 原生启动器子项目单独按 GPL-2.0-only 分发，内含 Mongoose 7.23 采用其 GPLv2 选项（见 \`platforms/launcher-native/COPYING\`、\`platforms/launcher-native/LICENSE.mongoose\` 与 \`platforms/launcher-native/THIRD_PARTY_NOTICES.md\`）。
 - MIRACL Core 曲线参数表按 Apache-2.0 使用，来源说明见 \`public/licenses/miracl-curve-parameters.txt\`。
 - 符号键盘所引用的原站图符保留 CC-BY 署名与未重绘原文件；天珩全字库按原作者非商用声明引用（见 \`src/ui/fonts.css\`）。
 - 完整开源依赖、参考项目与作者信息（EternalBlaze）详见应用内 \`#/about\` 页面。
@@ -277,7 +277,7 @@ Alongside the default full UI (\`index.html\`), the distribution ships a **Minim
 | macOS | \`Start-macOS.command\` | \`bin/launcher-macos\` (universal2) | no |
 | Linux | \`Start-Linux.sh\` | \`bin/launcher-linux\` (ELF64 x86-64) | no |
 
-All three share one startup model and console panel. When no native launcher fits or when specifying a custom port, use \`GenericStart.py\` (requires Python 3). This manual documents runtime version \`{{APP_VERSION}}\` (single source in \`src/core/version.js\`), covering \`{{TOTAL_OPS}}\` loaded operations (\`{{MAIN_OPS}}\` built-in + \`{{ADDON_OPS}}\` official extension).
+All three share one startup model and console panel. When no native launcher fits or when specifying a custom port, use \`runtime/GenericStart.py\` (requires Python 3). This manual documents runtime version \`{{APP_VERSION}}\` (single source in \`src/core/version.js\`), covering \`{{TOTAL_OPS}}\` loaded operations (\`{{MAIN_OPS}}\` built-in + \`{{ADDON_OPS}}\` official extension).
 
 ## 1.2 Windows
 Extract the full package into a writable folder and double-click \`Start-Windows.exe\`. The launcher does not embed web assets; it locates a project root containing both \`index.html\` and \`src/main.js\`, so never drag the executable out of the extracted directory.
@@ -289,8 +289,8 @@ On first launch:
 External tool invocation via the bridge is available only on Windows where helper executables ship. Without a native launcher, run Python from the package root:
 
 \`\`\`text
-py GenericStart.py
-python GenericStart.py
+py runtime/GenericStart.py
+python runtime/GenericStart.py
 \`\`\`
 
 ## 1.3 macOS
@@ -315,14 +315,14 @@ chmod +x Start-Linux.sh bin/launcher-linux
 
 ## 1.5 Facts shared across all platforms
 - Static serving binds to loopback \`127.0.0.1:8180\` by default (scanning upward if busy); \`8181\` is reserved for the local bridge.
-- \`GenericStart.py\` emits \`Cross-Origin-Opener-Policy: same-origin\` and \`Cross-Origin-Embedder-Policy: require-corp\`, which threaded WASM requires. If threaded execution falls back to single-thread mode, inspect response headers rather than suspecting the algorithm.
+- \`runtime/GenericStart.py\` emits \`Cross-Origin-Opener-Policy: same-origin\` and \`Cross-Origin-Embedder-Policy: require-corp\`, which threaded WASM requires. If threaded execution falls back to single-thread mode, inspect response headers rather than suspecting the algorithm.
 - Browsers must support ES modules, WebAssembly, Web Workers and Service Workers.
 - Shutdown order: press \`0\` in the console panel (or stop the server) before closing browser tabs so the next start does not see a lingering socket.
 
 ## 1.6 Phones, tablets, PWA and HarmonyOS
 Android, iOS/iPadOS and ChromeOS have no local launcher; open a deployed HTTP(S) URL in a modern browser. \`manifest.json\` declares \`standalone\` display mode, and iOS/iPadOS users can use Safari's Share → Add to Home Screen. For HarmonyOS, keep browser access distinct from native packages: the presence of engineering folders does not imply a signed native installer or competition compliance.
 
-Offline PWA availability depends strictly on cached assets. \`sw-assets.js\` currently lists \`{{SW_ASSETS_COUNT}}\` precached resources (manifest REV \`{{SW_REV}}\`), while large CJK font planes, WASM packs and code-image/edu packs load on demand. Always open needed views while online, then test reloading offline. Mobile platforms have no Windows executable bridge.
+Offline PWA availability depends strictly on cached assets. \`src/generated/sw-assets.js\` currently lists \`{{SW_ASSETS_COUNT}}\` precached resources (manifest REV \`{{SW_REV}}\`), while large CJK font planes, WASM packs and code-image/edu packs load on demand. Always open needed views while online, then test reloading offline. Mobile platforms have no Windows executable bridge.
 
 ## 1.7 First success and troubleshooting
 Make one checkable test your first success: decode \`Zm9v\` with Base64 on \`#/home\` or \`#/op/base64\` and verify \`base64.decode("Zm9v") = "foo"\`. Next, drop a small synthetic file to test reporting, download and cancellation, then clear the input to confirm stale outputs do not persist.
@@ -332,7 +332,7 @@ Make one checkable test your first success: decode \`Zm9v\` with Base64 on \`#/h
 | Blank page or module load error | HTTP serving and browser network request status | Mutate ciphertext to force an answer |
 | Threaded WASM unavailable | Whether COOP / COEP headers are present | Treat single-thread fallback as an algorithm bug |
 | No output on image, audio or archive | Use the file drop/picker channel rather than pasting hex text | Blame the cipher first |
-| Port already in use | Free the port in the panel or pass another port to \`GenericStart.py\` | Kill unfamiliar system processes |
+| Port already in use | Free the port in the panel or pass another port to \`runtime/GenericStart.py\` | Kill unfamiliar system processes |
 
 ## 1.8 Security and network boundaries
 Local execution does not mean nothing can ever touch the network: manual external links, update-check links, on-demand asset packs, user-configured AI endpoints and online OCSP/CRL checks are separate boundaries. Every outbound network path is guarded by a Fail-Closed consent dialog—declining guarantees zero outbound traffic. Keep real passwords, private keys, personal paths and license files out of screenshots, and do not apply loopback instructions to LAN or public deployments without separate access controls.
@@ -493,18 +493,18 @@ Heuristic fingerprints narrow candidates without proving uniqueness. Weakness Au
 This manual documents runtime version \`{{APP_VERSION}}\` (from \`src/core/version.js\`). Build-time verified live metrics:
 - Loaded operations: \`{{TOTAL_OPS}}\` total (\`{{MAIN_OPS}}\` built-in + \`{{ADDON_OPS}}\` official extension).
 - Visual references & adaptive inputs: \`{{CODEIMAGE_COUNT}}\` code-image charts, \`{{SYMBOL_KEYBOARDS}}\` symbol keyboard ops and \`{{GAME_EDITORS}}\` visual board/puzzle editors (covering 44/44 \`cat-game\` operations alongside typed fields).
-- Batch & offline assets: \`{{BATCH_OPS}}\` CSV batch operations; \`sw-assets.js\` precaches \`{{SW_ASSETS_COUNT}}\` entries (REV \`{{SW_REV}}\`).
+- Batch & offline assets: \`{{BATCH_OPS}}\` CSV batch operations; \`src/generated/sw-assets.js\` precaches \`{{SW_ASSETS_COUNT}}\` entries (REV \`{{SW_REV}}\`).
 
 This is an evidence-labelled reference edition, **not** an independent cryptographic audit certificate and **not** a claim of commercial certification or GM/T 0028 / GM/T 0039 institutional testing.
 
 ## 6.2 Where the facts come from
 - Operation names, directions, parameters and output ports come from live registry loading (\`src/core/registry.js\`, \`src/core/registerAll.js\`) and the official extension (\`addons/dcode-extras-2026-10/index.js\`).
-- Launcher, routing and dual-UI behaviour come from the package launchers, \`GenericStart.py\`, \`src/main.js\` and \`src/ui-minimal/app.js\`.
+- Launcher, routing and dual-UI behaviour come from the package launchers, \`runtime/GenericStart.py\`, \`src/main.js\` and \`src/ui-minimal/app.js\`.
 - Gallery, keyboard, puzzle, batch and Service Worker counts are collected dynamically at build time by \`tools/build_manual.mjs\` instead of hardcoding stale figures.
 
 ## 6.3 Licences and acknowledgements
 - The repository root \`LICENSE\` is Apache License 2.0.
-- The native launcher subproject is distributed separately under GPL-2.0-only, with Mongoose 7.23 under its GPLv2 option (see \`原生启动器/COPYING\`, \`原生启动器/LICENSE.mongoose\` and \`原生启动器/THIRD_PARTY_NOTICES.md\`).
+- The native launcher subproject is distributed separately under GPL-2.0-only, with Mongoose 7.23 under its GPLv2 option (see \`platforms/launcher-native/COPYING\`, \`platforms/launcher-native/LICENSE.mongoose\` and \`platforms/launcher-native/THIRD_PARTY_NOTICES.md\`).
 - MIRACL Core curve parameters are used under Apache-2.0 (see \`public/licenses/miracl-curve-parameters.txt\`).
 - Original symbol-keyboard source images retain CC-BY attribution unchanged; the Tianheng full Unicode font is referenced under its non-commercial notice (\`src/ui/fonts.css\`).
 - Full permissive dependency notices, reference projects and author credit (EternalBlaze) are displayed on \`#/about\`.

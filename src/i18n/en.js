@@ -936,7 +936,7 @@ export default {
   "ui.uv.renderAllSrc": "Source text (editable, live re-render)",
   "ui.uv.renderAllSrcPh": "Edit the source text here; the render below updates live…",
   "ui.uv.cpDescV2": "Convert code point descriptions (e.g. U+529B → 力)",
-  "ui.custom.title": "Advanced: custom implementation",
+  "ui.custom.title": "Custom code",
   "ui.custom.editBtn": "Edit code",
   "ui.custom.editorTitle": "Custom implementation editor",
   "ui.custom.unsaved": "Unsaved",

@@ -72,7 +72,10 @@ export async function engineInfo() {
   const v = await import(pathToFileURL(path.join(CORE, "version.js")).href);
   let rev = null;
   try {
-    const t = fs.readFileSync(path.join(ROOT, "sw-assets.js"), "utf8");
+    const swAssetPath = fs.existsSync(path.join(ROOT, "src", "generated", "sw-assets.js"))
+      ? path.join(ROOT, "src", "generated", "sw-assets.js")
+      : path.join(ROOT, "sw-assets.js");
+    const t = fs.readFileSync(swAssetPath, "utf8");
     const m = /\bREV\s*=\s*"([0-9a-fA-F]+)"/.exec(t);
     if (m) rev = m[1];
   } catch { /* 资源清单缺失不阻塞解码 */ }

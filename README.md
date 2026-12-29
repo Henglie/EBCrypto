@@ -29,32 +29,26 @@
 
 ## 快速下载
 
-> 核心处理本地运行、零外发。下载解压后按平台双击 `Start-Windows.exe`、`Start-macOS.command` 或 `Start-Linux.sh`。原生静态服务无需 Python；CLI / MCP 仍需 Node.js，Python 工具功能另需本机 Python。也可使用 `GenericStart.py`（需 Python 3）。
+> 核心处理本地运行、零外发。下载解压后按平台双击 `Start-Windows.exe`、`Start-macOS.command` 或 `Start-Linux.sh`。原生静态服务无需 Python；CLI / MCP 仍需 Node.js，Python 工具功能另需本机 Python。也可使用 `runtime/GenericStart.py`（需 Python 3）。
 
 | 网盘 | 链接 | 提取码 |
 |---|---|---|
 | 百度网盘 | https://pan.baidu.com/s/1Uqq_ONMBG9qA0dJvUG53Og?pwd=0000 | 0000 |
 | 夸克网盘 | https://pan.quark.cn/s/3b7e573b19c0 | 无 |
 
-当前版本 **v0.2.0-beta**（最新正式版 **v0.1.16**）。源码始终以 GitHub 仓库为准：[github.com/Henglie/EBCrypto](https://github.com/Henglie/EBCrypto)。
+当前版本 **v0.1.17**。源码始终以 GitHub 仓库为准：[github.com/Henglie/EBCrypto](https://github.com/Henglie/EBCrypto)。
 
 ## 更新日志
 
-**v0.2.0-beta（开发中）**
+**v0.1.17（2026-12-29）**
 
-- 新增功能：AEGIS 六组 AEAD / AEGISMAC 与 AEGIS-256-SIV；LovelyPic 增加本地马赛克文字候选比对。
-- 新增功能：多语种凯撒，支持 Unicode 文字分环（171 项文字中英文说明与高频置顶）、中文常用基本汉字（BMP 20,992 字）与 11 组语言预设及自定义字符环。
-- 新增功能：JPEG 宽度篡改检测与修复、GIF 宽高检测，支持像素/MCU 约束校验、手动修复、候选批量 ZIP 导出与宽高范围爆破；StegSolve 帧浏览新增帧间隔列表与一键复制，帧时序隐写支持 APNG UTF-8 解码。
-- 新增功能：统一 RSA CTF 与智能诊断工作台（普通/极简双 UI，融合自由粘贴自动抽参/符号表达式求解、结构化多组格、26 类 RsaCtfTool 离线纯 JS 攻击编排、多公钥/密文导入与 PKCS#1/PKCS#8 私钥 PEM 导出）；重做国密与密码弱点智能诊断（一键示例直出结果、预检芯片单项触发、分组密钥流自动解密、居中操作栏与结果直达算子）。
-- 优化：普通工作台与首页输入框实时显示 Unicode 码点字符数；输入/输出编码下拉菜单随页面深浅主题同步配色。
-- 修复：按住查看原图释放恢复；修正 LovelyPic DPI 回显、音乐输入器工具栏遮挡及窄屏控件布局。
-- 修复：配方顺序卡片窄栏裁切与编辑工具栏遮挡；优化手机视口及软键盘适配。
-- 修复：默认离线缓存缺少启动依赖时重载白屏。
-- 修复：藏文、维吾尔文、蒙古文与壮文未译条目统一使用中文基底，保留已有译文与技术专名。
-- 优化：配方拖入虚线内收；扩展页拨动开关与可恢复的 CTF 内容屏蔽；OLC 与对跖点采用无国界坐标图。
-- 优化：重绘 118 元素高清矢量周期表，同步图鉴与中英科普。
-- 优化：统一 LovelyPic 标准控件及共享弹簧交互；30 套主题支持四圆预览，点缀色用于导航、次操作与选择状态，文字按背景对比度配对。
-- 验证：通过图像工作台双界面、明暗主题交互与离线回归；PNG IDAT 宽高恢复、JPEG 宽度篡改修正与 GIF 宽高检测已合入，并完成离线资源、损坏 LZW 与参数边界回归。
+- 新增功能：多语种凯撒（Unicode 文字分环、171 项文字双语说明、常用基本汉字预设）、AEGIS 六组 AEAD/AEGISMAC 与 AEGIS-256-SIV、Nano（XNO）地址解析。
+- 新增功能：统一 RSA CTF 与智能诊断工作台、JPEG/GIF/PNG 尺寸检测修复、StegSolve 帧间隔复制与 APNG 时序解码、LovelyPic 本地马赛克选区比对。
+- 新增功能：UI 插件宿主与四套内置外壳切换（官方 M3 / 极简原生 / GPUI 风格 / Go 命令壳），支持本地离线皮肤风险确认导入与坏包自动回退。
+- 修复：藏/维/蒙/壮未译条目统一回退中文、默认离线缓存重载白屏、APNG 延迟字节序、30 套主题及深色确认按钮可读性错色与缺失图标。
+- 优化：界面样式精简合并为三层文件，双界面共享无头控制器、一体化输入输出框、实时字符计数与渐进披露减负；重绘 118 元素矢量周期表。
+- 优化：重构项目与发行目录结构（运行时归 `runtime/`、脚本归 `scripts/`、跨平台归 `platforms/`），发行包根目录更精简。
+- 验证：通过双界面明暗/窄屏/离线重载回归、商密边界校验，以及 Windows 启动器、独立桌面实窗与 Apple Silicon macOS 实机验证。
 
 完整历史见 [CHANGELOG.md](./CHANGELOG.md)。
 
@@ -137,11 +131,11 @@
 纯静态，任意静态服务器即可。推荐用附带脚本（双击或命令行）：
 
 ```bash
-py GenericStart.py     # Windows（用 py，不用 python3）
-python3 GenericStart.py # macOS / Linux
+py runtime/GenericStart.py     # Windows（用 py，不用 python3）
+python3 runtime/GenericStart.py # macOS / Linux
 ```
 
-脚本会同时起静态服务器 + 本地桥（bridge.py，固定 8181，仅 Windows 有实际能力），并用系统默认浏览器打开。桥在同进程后台线程内运行，不弹第二个窗口。
+脚本会同时起静态服务器 + 本地桥（`runtime/bridge.py`，固定 8181，仅 Windows 有实际能力），并用系统默认浏览器打开。桥在同进程后台线程内运行，不弹第二个窗口。
 
 ### Linux / macOS 双击启动
 
@@ -183,7 +177,7 @@ nginx / Apache / Caddy 等正式 Web 服务器同样可用，需注意两点：
    Cross-Origin-Embedder-Policy: require-corp
    ```
 
-   附带的 `GenericStart.py` 已默认下发这两个头；自建服务器需自行配置。缺失这两个头时，多线程 WASM op 会优雅降级或提示不可用，纯前端功能不受影响。
+   附带的 `runtime/GenericStart.py` 已默认下发这两个头；自建服务器需自行配置。缺失这两个头时，多线程 WASM op 会优雅降级或提示不可用，纯前端功能不受影响。
 
 PWA 已接线（`manifest.json` + `sw.js`）：当前预缓存清单含 1120 项核心运行资源（随版本变化，更新时按校验和增量下载），完成缓存安装后支持核心功能离线使用；大体积按需资产（天珩字库四平面、WASM、IDS 拼字数据、编码对照图、多语言分片、英文科普与 OCR）需先在线加载或安装对应离线包。顶栏“检查更新”目前打开版本页面；Service Worker 的版本激活与跨浏览器离线升级仍持续验证。
 
@@ -191,14 +185,14 @@ PWA 已接线（`manifest.json` + `sw.js`）：当前预缓存清单含 1120 项
 
 | 平台 | 前端功能 | 本地桥（exe 工具） | 启动方式 |
 |---|---|---|---|
-| Windows | 全功能（主平台） | JPHS / OpenPuff / OurSecret（GUI 启动）+ pyc/exe 本地反编 + 系统强调色同步 | `py GenericStart.py` |
-| macOS | 全功能 | 不可用（无 .exe），桥自动跳过，相关 op 灰置提示 | 双击 `Start-macOS.command`，或 `python3 GenericStart.py` |
-| Linux | 全功能 | 同 macOS，桥自动跳过 | 双击 `Start-Linux.sh`，或 `python3 GenericStart.py` |
-| ChromeOS | 全功能（经 Crostini Linux 容器） | 同 Linux | `python3 GenericStart.py`（Crostini 内） |
+| Windows | 全功能（主平台） | JPHS / OpenPuff / OurSecret（GUI 启动）+ pyc/exe 本地反编 + 系统强调色同步 | `py runtime/GenericStart.py` |
+| macOS | 全功能 | 不可用（无 .exe），桥自动跳过，相关 op 灰置提示 | 双击 `Start-macOS.command`，或 `python3 runtime/GenericStart.py` |
+| Linux | 全功能 | 同 macOS，桥自动跳过 | 双击 `Start-Linux.sh`，或 `python3 runtime/GenericStart.py` |
+| ChromeOS | 全功能（经 Crostini Linux 容器） | 同 Linux | `python3 runtime/GenericStart.py`（Crostini 内） |
 | 鸿蒙 / Android / iOS | 全功能（PWA，触屏响应式） | 不可用（移动端无法运行 exe） | 浏览器打开部署地址，可选「添加到主屏幕」 |
 
 说明：
-- 「本地桥」指 `bridge.py`（端口 8181，仅 Windows）提供 GUI 启动、pyc/exe 反编与系统强调色等本机能力。桥不可用时，浏览器本地能力仍正常，依赖桥的入口会降级提示。
+- 「本地桥」指 `runtime/bridge.py`（端口 8181，仅 Windows）提供 GUI 启动、pyc/exe 反编与系统强调色等本机能力。桥不可用时，浏览器本地能力仍正常，依赖桥的入口会降级提示。
 - 移动端 / 鸿蒙经 PWA 安装后可离线使用；字库 / WASM / 图鉴等大资产按需缓存，首次使用时在线加载一次。
 - 桥只监听 `127.0.0.1`，绝不外发，恪守零外发红线。
 
@@ -314,8 +308,6 @@ PQC blob 解析（ML-KEM/ML-DSA/SLH-DSA）、X-Wing 密钥生成、X-Wing 封装
 Fernet、XOR 循环补齐、ChaCha20-Poly1305 AEAD、AEGIS-128L、AEGISMAC-128L、AEGIS-128X2、AEGISMAC-128X2、AEGIS-128X4、AEGISMAC-128X4、AEGIS-256、AEGISMAC-256、AEGIS-256X2、AEGISMAC-256X2、AEGIS-256X4、AEGISMAC-256X4、AEGIS-256-SIV、JWT、JWT None 攻击、JWE 结构识别、PASETO 识别、JWT 签发、JWT 验签、哥斯拉 PHP_XOR_BASE64、冰蝎 AES-ECB、ROR13 API 哈希、字节算术 (mod 256)、BWT 块排序变换、Flask Session 解码、Flask Session 签发、Flask Session 验签、HOTP、TOTP、离散对数求解（DLP）、Ascon-AEAD128、JWS 签发、JWS 验签、JWE 加解密、PASETO v4 签发（public）、PASETO v4 验签（public）、Shamir 秘密共享、
 Xoodyak-AEAD、TLS / TLCP PRF 密钥派生、TLS / TLCP 会话密钥展开。
 
-AEGIS-256-SIV 兼容 [fzxx/AEGIS](https://github.com/fzxx/AEGIS) 的确定性认证加密。
-
 ### 哈希 / 校验
 
 MD5、MD4、SHA-1、SHA-256、SHA-384、SHA-512、HMAC、CRC32、CRC16、NTLM、SHA-3、Keccak（多档）、SHAKE128、SHAKE256、SSDEEP 模糊哈希、SM3、RIPEMD（多档）、BLAKE2b、BLAKE2s、Adler-32、CRC-8、CRC-8/MAXIM、CRC-64、CRC-32C、FNV-1a、MurmurHash3-32、MD6、Snefru、SHA-0、HAS-160、GOST R 34.11-94、Poly1305 MAC、GHASH（GCM 认证哈希）、Argon2 KDF（Argon2d/i/id）、Tiger / Tiger2 哈希（192-bit）、Kupyna 哈希（DSTU 7564:2014）、KMAC、CMAC 扩展、SHA-224、cSHAKE、
@@ -335,8 +327,8 @@ Geffe 相关攻击、pcap 文件修复、LFSR 序列恢复、xorshift 状态恢�
 
 ### 密码攻击
 
-AEAD nonce 重用（ChaCha20-Poly1305）、ECDSA nonce 重用攻击、哈希字典爆破（小字典演示）、HMAC 密钥爆破（小字典演示）、RSA 小 e 攻击（整数开根）、RSA 共模攻击、RSA Wiener 攻击（连分数）、费马分解（p,q 相近）、Pollard rho 分解、格基归约 LLL 攻击、RSA dp/dq 泄露求 d、RSA LSB Oracle 攻击、RSA Bleichenbacher 攻击、RSA Coppersmith 小根攻击、RSA Boneh-Durfee 提示、Bombe 图灵炸弹机、Multiple Bombe 批量炸弹机、SM2 已知明文攻击（随机数复用）、SM2 签名随机数攻击（私钥恢复）、SM2 加密随机数泄露解密、SM3 长度扩展攻击、RSA 公共因子分解（批量 GCD）、RSA Hastad 广播攻击、RSA Pollard p-1 分解、PRNG 破解（LCG / MT19937）、哈希长度扩展攻击（MD5/SHA1/SHA256）、SM4-CTR/OFB 密钥流复用攻击、ZUC 密钥流复用攻击、SM4-CBC 位翻转构造、SM4-ECB 已知明文码本攻击、SM4-GCM nonce 重用认证伪造、RSA 弱点智能审计与自动攻破、ECC / SM2 弱点审计与攻击恢复、分组密码模式证伪审计、CBC-MAC 拼接伪造攻击、流密钥复用恢复与篡改 (CTR/OFB/流密码)、ECB 块频可视化分析、已知明文码本映射还原、BKZ-β 精确 BigInt 格基归约、256 位 HNP 偏置 Nonce 格攻击、
-相关功耗分析 (CPA)、差分功耗分析 (DPA)、TVLA 泄漏评估 (Welch t-test)、时序侧信道统计分析、ECC Smart 反常曲线攻击、ECC Pohlig-Hellman 光滑阶攻击、ECC MOV 配对归约攻击、Poly1305 Nonce 复用密钥恢复与标签伪造、RSA Boneh-Durfee 真求解（d < N^0.292）、RSA 部分私钥泄露攻击（LSB / MSB）、RSA ROCA 漏洞检测与演示分解（CVE-2017-15361）。
+AEAD nonce 重用（ChaCha20-Poly1305）、ECDSA nonce 重用攻击、哈希字典爆破（小字典演示）、HMAC 密钥爆破（小字典演示）、RSA 小 e 攻击（整数开根）、RSA 共模攻击、RSA Wiener 攻击（连分数）、费马分解（p,q 相近）、Pollard rho 分解、格基归约 LLL 攻击、RSA dp/dq 泄露求 d、RSA LSB Oracle 攻击、RSA Bleichenbacher 攻击、RSA Coppersmith 小根攻击、RSA Boneh-Durfee 提示、Bombe 图灵炸弹机、Multiple Bombe 批量炸弹机、SM2 已知明文攻击（随机数复用）、SM2 签名随机数攻击（私钥恢复）、SM2 加密随机数泄露解密、SM3 长度扩展攻击、RSA 公共因子分解（批量 GCD）、RSA Hastad 广播攻击、RSA Pollard p-1 分解、PRNG 破解（LCG / MT19937）、哈希长度扩展攻击（MD5/SHA1/SHA256）、SM4-CTR/OFB 密钥流复用攻击、ZUC 密钥流复用攻击、SM4-CBC 位翻转构造、SM4-ECB 已知明文码本攻击、SM4-GCM nonce 重用认证伪造、RSA Boneh-Durfee 真求解（d < N^0.292）、RSA 部分私钥泄露攻击（LSB / MSB）、RSA ROCA 漏洞检测与演示分解（CVE-2017-15361）、RSA 弱点智能审计与自动攻破、RSA CTF 独立攻击工作台、ECC / SM2 弱点审计与攻击恢复、分组密码模式证伪审计、CBC-MAC 拼接伪造攻击、流密钥复用恢复与篡改 (CTR/OFB/流密码)、
+ECB 块频可视化分析、已知明文码本映射还原、BKZ-β 精确 BigInt 格基归约、256 位 HNP 偏置 Nonce 格攻击、相关功耗分析 (CPA)、差分功耗分析 (DPA)、TVLA 泄漏评估 (Welch t-test)、时序侧信道统计分析、ECC Smart 反常曲线攻击、ECC Pohlig-Hellman 光滑阶攻击、ECC MOV 配对归约攻击、Poly1305 Nonce 复用密钥恢复与标签伪造。
 
 ### 压缩 / 归档
 
@@ -348,7 +340,7 @@ Office 哈希提取（office2john）、CRC32 碰撞爆破、ZIP 弱口令爆破�
 
 ### 取证 / 流量
 
-pcap/pcapng 结构解析、TCP 流重组、HTTP 对象提取、DNS 隧道检测、ICMP 载荷提取、pcap 字段提取/过滤、HTTP 分块解码（Dechunk）、OLE/CFB 容器静态提取、Minecraft level.dat 解析、Minecraft 地图渲染、文件雕刻（Foremost JS）、文件附加数据剥离、流量可读结论、USB 键盘流量解析、USB 鼠标流量解析、FTP 对象提取、TLS1.2 已知密钥还原、WPA2 握手校验/CCMP 解密、Minecraft 文本情报提取、Minecraft NBT 树查看器、剥离 HTTP 头、Defang IP 地址、URL Defang / Fang（脱敏与还原）、剥离 IPv4 头、剥离 TCP 头、剥离 UDP 头、YARA 规则扫描、反汇编 ARM、反汇编 x86、TLCP / TLS 流量解析与密钥解密、ISO 7816-4 APDU 解析、USB CCID / UKey 报文解析、IPsec / IKE / GM 0022 报文解析、HAR 1.2 HTTP 归档取证分析、多文件 Misc 综合体检、多文件尾部剥离与排序拼接。
+pcap/pcapng 结构解析、TCP 流重组、HTTP 对象提取、DNS 隧道检测、ICMP 载荷提取、pcap 字段提取/过滤、HTTP 分块解码（Dechunk）、Minecraft level.dat 解析、Minecraft 地图渲染、OLE/CFB 容器静态提取、文件雕刻（Foremost JS）、文件附加数据剥离、流量可读结论、USB 键盘流量解析、USB 鼠标流量解析、FTP 对象提取、TLS1.2 已知密钥还原、WPA2 握手校验/CCMP 解密、Minecraft 文本情报提取、Minecraft NBT 树查看器、剥离 HTTP 头、Defang IP 地址、URL Defang / Fang（脱敏与还原）、剥离 IPv4 头、剥离 TCP 头、剥离 UDP 头、YARA 规则扫描、反汇编 ARM、反汇编 x86、TLCP / TLS 流量解析与密钥解密、ISO 7816-4 APDU 解析、USB CCID / UKey 报文解析、IPsec / IKE / GM 0022 报文解析、HAR 1.2 HTTP 归档取证分析、多文件 Misc 综合体检、多文件尾部剥离与排序拼接。
 
 ### 文件格式 / 结构
 
@@ -360,8 +352,8 @@ pyc/exe 反编（本地桥）、HTML 注释提取、ZIP 注释提取、sssEFs �
 
 ### 图像 / 二维码
 
-PNG 全块解析、JPEG APPn 段列举、GIF 注释扩展、GIF / APNG 动图多帧提取、ICC 剥离、图像基础操作、拆分颜色通道（R/G/B/A）、PNG 文本块读写、PNG 高度修改、EXIF 提取、位平面分解、图像差异对比、PNG 宽高爆破恢复、BMP 宽高修复、QR 码生成、条码类型判定、QR 码解码、QR 格式信息爆破、图片横/纵/方形合并、Novel_In_Image 文字↔图片、近邻法图片隐写提取、二维码 / 条形码扫描解析、条码生成（1D/2D 八符号）、OCR 文字识别（英文 / 简体中文）、图像结构分析（归一）、LovelyPNG、二进制转图片、图片转 Base64/dataURI、Base64/dataURI 转图片、图片转二进制点阵、数值数据 ↔ 图片、BMP 调色板隐写分析、GIF 帧时序隐写、JPEG 宽高修复、图片压缩、图片黑白化、图片像素化、图片毛玻璃、图片转素描、图片文字化（字符画）、
-GIF 合成、精灵图互转。
+PNG 全块解析、JPEG APPn 段列举、GIF 注释扩展、GIF / APNG 动图多帧提取、ICC 剥离、图像基础操作、拆分颜色通道（R/G/B/A）、PNG 文本块读写、PNG 高度修改、EXIF 提取、位平面分解、图像差异对比、PNG 宽高爆破恢复、BMP 宽高修复、QR 码生成、条码类型判定、QR 码解码、QR 格式信息爆破、图片横/纵/方形合并、Novel_In_Image 文字↔图片、近邻法图片隐写提取、二维码 / 条形码扫描解析、条码生成（1D/2D 八符号）、OCR 文字识别（英文 / 简体中文）、图像结构分析（归一）、LovelyPNG、二进制转图片、图片转 Base64/dataURI、Base64/dataURI 转图片、图片转二进制点阵、数值数据 ↔ 图片、BMP 调色板隐写分析、GIF 帧时序隐写、JPEG 宽高修复、GIF 宽高检测、图片压缩、图片黑白化、图片像素化、图片毛玻璃、图片转素描、
+图片文字化（字符画）、GIF 合成、精灵图互转。
 
 ### 音频 / 音视频
 
@@ -498,7 +490,7 @@ AI 的联网出口只有可选的 `aiClient`，且必须用户自备 endpoint + 
 - **RSA 弱参数**：验签/参数计算统一拒绝 e<3 或偶数 e；证书/CSR 解析对 e=3、小模数给出警告。证书解析只做结构展示，不验证签名/信任链。
 - **7-Zip WASM**：随包 7zz 24.09 在 CVE-2025-11001 / 11002（目录穿越 RCE，修复 25.00）版本范围内；本工具只在本地 Emscripten MEMFS 解压用户主动选择的 CTF 文件，不暴露网络服务，风险受限；升级到 7-Zip ≥25.00 已列入后续项。
 - **eMudhra 事件**：2026-10 印度 CA eMudhra 的中间 CA 使用极小 ECDSA 私钥标量（媒体称“私钥为 4”），Chrome / Firefox / Apple / Microsoft 已阻断。本项目不内置 CA 信任库、不引用 eMudhra，证书验证交给浏览器/系统信任库，不受该事件直接影响。
-- **PWA 缓存**：`tools/gen_sw_assets.mjs` 的 revision 现已覆盖按需资产（WASM / KaTeX / 语言包等）内容哈希，旧库不会因缓存名不变而长期滞留。
+- **PWA 缓存**：`scripts/build/gen_sw_assets.mjs` 的 revision 现已覆盖按需资产（WASM / KaTeX / 语言包等）内容哈希，旧库不会因缓存名不变而长期滞留。
 
 ## 关键词 / Keywords
 

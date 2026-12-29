@@ -18,7 +18,7 @@ import { attachAnchoredMenu } from "./anchoredMenu.js";
 import { imageEvidenceFormat, LOVELY_PIC_URL } from "../engine/domains/lovelyPng.js";
 import * as LP from "../engine/domains/lovelyPng.js";
 import { createNumberStepper } from "./sharedControls.js";
-import { createMosaicPanel } from "../ui-minimal/components/mosaicPanel.js";
+import { createMosaicPanel } from "./mosaicPanel.js";
 
 const STYLE_ID = "lovelypng-page-styles";
 const MAX_UNDO_DEPTH = 48;

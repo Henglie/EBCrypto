@@ -989,7 +989,7 @@ export default {
   // 码位描述编码渲染（U+4E00 / \uXXXX / &#x4E00; / 0x4E00 → 真字符）
   "ui.uv.cpDescV2": "转换 Unicode 描述编码（U+529B → 力）",
   // 自定义算法（魔改）
-  "ui.custom.title": "高级 · 自定义代码",
+  "ui.custom.title": "自定义代码",
   "ui.custom.editBtn": "编辑代码",
   "ui.custom.editorTitle": "自定义代码编辑器",
   "ui.custom.unsaved": "未保存",

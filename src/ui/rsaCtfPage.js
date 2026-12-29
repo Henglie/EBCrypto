@@ -802,7 +802,7 @@ export function mountUnifiedRsaWorkbench(host, options = {}) {
         ));
       }
       resultHost.append(el("section", { class: "rsactf-card" },
-        el("h3", { class: "rsactf-title" }, msym("list_alt"), el("span", {}, L("攻击执行轨迹与数学依据", "Attack Trace & Mathematical Basis"))),
+        el("h3", { class: "rsactf-title" }, msym("list"), el("span", {}, L("攻击执行轨迹与数学依据", "Attack Trace & Mathematical Basis"))),
         el("div", { class: "rsactf-table-wrap" },
           el("table", { class: "rsactf-table" },
             el("thead", {},

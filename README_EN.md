@@ -29,30 +29,26 @@
 
 ## Quick Download
 
-> Core processing runs locally with zero upload. Unzip and double-click `Start-Windows.exe`, `Start-macOS.command`, or `Start-Linux.sh` for your platform. The native static server needs no Python; CLI / MCP still require Node.js, and Python-based tools require a local Python installation. The alternative `GenericStart.py` launcher requires Python 3.
+> Core processing runs locally with zero upload. Unzip and double-click `Start-Windows.exe`, `Start-macOS.command`, or `Start-Linux.sh` for your platform. The native static server needs no Python; CLI / MCP still require Node.js, and Python-based tools require a local Python installation. The alternative `runtime/GenericStart.py` launcher requires Python 3.
 
 | Cloud drive | Link | Passcode |
 |---|---|---|
 | Baidu Netdisk | https://pan.baidu.com/s/1Uqq_ONMBG9qA0dJvUG53Og?pwd=0000 | 0000 |
 | Quark | https://pan.quark.cn/s/3b7e573b19c0 | none |
 
-Current version **v0.2.0-beta** (latest stable release **v0.1.16**). The source of truth is always the GitHub repository: [github.com/Henglie/EBCrypto](https://github.com/Henglie/EBCrypto).
+Current version **v0.1.17**. The source of truth is always the GitHub repository: [github.com/Henglie/EBCrypto](https://github.com/Henglie/EBCrypto).
 
 ## Changelog
 
-**v0.2.0-beta (in development)**
+**v0.1.17 (2026-12-29)**
 
-- Added: six AEGIS AEAD / AEGISMAC pairs and AEGIS-256-SIV; local pixelated-text candidate matching in LovelyPic.
-- Added: multilingual Caesar with dropdowns for Unicode script groups, language presets and custom alphabet rings.
-- Added: JPEG width-tampering detection and repair, GIF dimension checks, pixel/MCU constraint validation, manual repair, batch ZIP candidate export, and width/height range brute force.
-- Fixed: hold-to-view-original release behavior, LovelyPic DPI display, overlapping music-editor tools, and narrow-screen controls.
-- Fixed: clipped narrow-column recipe cards and editor toolbar overlap; improved mobile viewport and on-screen keyboard handling.
-- Fixed: a blank page on offline reload when the default cache lacked a startup dependency.
-- Fixed: untranslated Tibetan, Uyghur, Mongolian and Zhuang entries now use the Chinese base while preserving existing translations and technical names.
-- Improved: inset recipe drop outlines, toggle switches and reversible CTF-content filtering in Extensions, and border-free OLC and antipodal coordinate diagrams.
-- Improved: redrawn 118-element vector periodic table, shared by the image gallery and bilingual educational cards.
-- Improved: standardized LovelyPic controls and shared spring interactions; 30 palettes with four-circle previews, companion colors for navigation, secondary actions and selections, and contrast-matched foregrounds.
-- Validated: both image-workbench interfaces, light/dark interaction states, and offline loading; PNG IDAT dimension recovery, JPEG width-tampering repair, and GIF dimension checks are merged, with offline-resource, malformed-LZW, and parameter-boundary regressions covered.
+- Added: multilingual Caesar (Unicode script rings, 171 bilingual script labels, common CJK preset), six AEGIS AEAD/AEGISMAC variants + AEGIS-256-SIV, and Nano (XNO) address parsing.
+- Added: unified RSA CTF & smart-audit workbench, JPEG/GIF/PNG dimension recovery, StegSolve frame-delay copy & APNG timing decode, and local pixelated-text matching in LovelyPic.
+- Added: UI plugin host with four built-in shells (official M3 / minimal native / GPUI-style / Go command shell), offline local skin import with risk confirmation, and automatic fallback.
+- Fixed: Chinese-base fallback for untranslated Tibetan/Uyghur/Mongolian/Zhuang entries, offline reload blank page, APNG delay byte order, readability polarity across 30 themes and dark danger dialogs, and missing icons.
+- Improved: consolidated UI stylesheets into 3 clean layers, shared headless controllers across both shells, unified I/O editors with live character counts and progressive disclosure, and redrawn 118-element vector periodic table.
+- Improved: reorganized repository and release layout (`runtime/`, `scripts/`, `platforms/`, `public/icons/HenglieICO.png`) for a cleaner distribution root.
+- Validated: dual-UI light/dark/narrow/offline regressions, SM2 boundary checks, Windows native launcher, standalone Windows desktop window, and Apple Silicon macOS real-machine launch.
 
 Full history: [CHANGELOG.md](./CHANGELOG.md).
 
@@ -135,11 +131,11 @@ Core design:
 Pure static — any static server works. The bundled script is recommended (double-click or command line):
 
 ```bash
-py GenericStart.py     # Windows (use py, not python3)
-python3 GenericStart.py # macOS / Linux
+py runtime/GenericStart.py     # Windows (use py, not python3)
+python3 runtime/GenericStart.py # macOS / Linux
 ```
 
-The script starts the static server and the local bridge (bridge.py, fixed port 8181, real capabilities on Windows only) together, then opens your default browser. The bridge runs in a background thread of the same process — no second window.
+The script starts the static server and the local bridge (`runtime/bridge.py`, fixed port 8181, real capabilities on Windows only) together, then opens your default browser. The bridge runs in a background thread of the same process — no second window.
 
 ### Double-click launch on Linux / macOS
 
@@ -183,7 +179,7 @@ Full web servers (nginx / Apache / Caddy, …) work too; two caveats:
    Cross-Origin-Embedder-Policy: require-corp
    ```
 
-   The bundled `GenericStart.py` sends both headers by default; self-hosted servers need their own configuration. When the headers are missing, multithreaded WASM ops degrade gracefully or report unavailable — pure frontend features are unaffected.
+   The bundled `runtime/GenericStart.py` sends both headers by default; self-hosted servers need their own configuration. When the headers are missing, multithreaded WASM ops degrade gracefully or report unavailable — pure frontend features are unaffected.
 
 The PWA is wired through `manifest.json` and `sw.js`. The current precache list contains 1,120 core runtime assets (the count changes with each version; updates download changed content by checksum). Core features work offline after cache installation completes; large on-demand assets (the four Cheonhyeong font planes, WASM, IDS data, encoding charts, locale shards, English explainers, and OCR packs) must first be loaded online or installed through an offline pack. The top-bar "Check for updates" button currently opens the version page; Service Worker activation and cross-browser offline upgrades remain under verification.
 
@@ -191,15 +187,15 @@ The PWA is wired through `manifest.json` and `sw.js`. The current precache list 
 
 | Platform | Frontend features | Local bridge (exe tools) | Launch |
 |---|---|---|---|
-| Windows | Full (primary platform) | JPHS / OpenPuff / OurSecret (GUI launch) + pyc/exe local decompile + system accent colour sync | `py GenericStart.py` |
-| macOS | Full | Unavailable (no .exe); the bridge is auto-skipped and related ops grey out with a notice | Double-click `Start-macOS.command`, or `python3 GenericStart.py` |
-| Linux | Full | Same as macOS, bridge auto-skipped | Double-click `Start-Linux.sh`, or `python3 GenericStart.py` |
-| ChromeOS | Full (via the Crostini Linux container) | Same as Linux | `python3 GenericStart.py` (inside Crostini) |
+| Windows | Full (primary platform) | JPHS / OpenPuff / OurSecret (GUI launch) + pyc/exe local decompile + system accent colour sync | `py runtime/GenericStart.py` |
+| macOS | Full | Unavailable (no .exe); the bridge is auto-skipped and related ops grey out with a notice | Double-click `Start-macOS.command`, or `python3 runtime/GenericStart.py` |
+| Linux | Full | Same as macOS, bridge auto-skipped | Double-click `Start-Linux.sh`, or `python3 runtime/GenericStart.py` |
+| ChromeOS | Full (via the Crostini Linux container) | Same as Linux | `python3 runtime/GenericStart.py` (inside Crostini) |
 | HarmonyOS / Android / iOS | Full (PWA, touch-responsive) | Unavailable (no exe on mobile) | Open the deployed URL in a browser; optionally "Add to Home Screen" |
 
 Notes:
 
-- "Local bridge" refers to `bridge.py` (port 8181, Windows only), providing GUI launching, pyc/exe decompile, system accent colour, and other on-device capabilities. When the bridge is unavailable, in-browser features still work; bridge-dependent entries degrade with a notice.
+- "Local bridge" refers to `runtime/bridge.py` (port 8181, Windows only), providing GUI launching, pyc/exe decompile, system accent colour, and other on-device capabilities. When the bridge is unavailable, in-browser features still work; bridge-dependent entries degrade with a notice.
 - Mobile / HarmonyOS works offline after installing as a PWA; large assets (fonts / WASM / charts) are cached on demand and fetched once online at first use.
 - The bridge only listens on `127.0.0.1` and never sends anything out — the zero-upload rule holds.
 
@@ -366,7 +362,7 @@ User-enabled features are explicit exceptions: the opt-in randomness server, and
 - **Weak RSA parameters**: verification/parameter ops reject e<3 or even e; certificate/CSR parsing warns about e=3 and short moduli. Certificate parsing is structural only — it does not verify signatures or trust chains.
 - **7-Zip WASM**: the bundled 7zz 24.09 falls in the CVE-2025-11001 / 11002 range (directory-traversal RCE, fixed in 25.00). This tool only extracts user-selected CTF archives inside a local Emscripten MEMFS and exposes no network service, limiting exposure; upgrading to 7-Zip ≥25.00 is on the follow-up list.
 - **eMudhra incident**: in October 2026 several eMudhra intermediate CAs were found to use extremely small ECDSA private scalars (reported as "the private key was 4"); Chrome / Firefox / Apple / Microsoft have blocked them. This project ships no CA trust store and does not reference eMudhra — certificate trust is delegated to the browser/system store, so it is not directly affected.
-- **PWA cache**: the revision produced by `tools/gen_sw_assets.mjs` now covers on-demand assets (WASM / KaTeX / locales, etc.) as content hashes, so stale libraries cannot linger behind an unchanged cache name.
+- **PWA cache**: the revision produced by `scripts/build/gen_sw_assets.mjs` now covers on-demand assets (WASM / KaTeX / locales, etc.) as content hashes, so stale libraries cannot linger behind an unchanged cache name.
 
 ## Keywords
 

@@ -70,7 +70,7 @@ function msym(name, cls = "") {
 
 // i18n 缺 key 时的中文兜底（新 key 补翻前 UI 也不露裸键名）
 const _ZH = {
-  "ui.custom.title": "高级 · 自定义代码",
+  "ui.custom.title": "自定义代码",
   "ui.custom.editBtn": "编辑代码",
   "ui.custom.editorTitle": "自定义代码编辑器",
   "ui.custom.preset": "预设",

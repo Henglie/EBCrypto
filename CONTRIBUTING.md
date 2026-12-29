@@ -2,7 +2,7 @@
 
 项目使用原生 ES modules，前端无需构建。算法实现位于 `src/core/`，界面位于 `src/ui/` 与 `src/main.js`，翻译位于 `src/i18n/`。
 
-新增操作须按 [操作元数据合同](docs/operation-metadata.md) 在描述符或算法伴生模块声明动作语义；分类用途标签、算法族、输入输出合同分别维护。界面读取显式动作，不按参数名猜加解密，内部 `encode/decode/run` 值保持兼容。改声明后运行 `node tools/operation_metadata_check.mjs`，并重生成惰载元数据；旧操作的 `unreviewed` 状态代表尚未审核，不能当作默认编码已通过。
+新增操作须按 [操作元数据合同](docs/operation-metadata.md) 在描述符或算法伴生模块声明动作语义；分类用途标签、算法族、输入输出合同分别维护。界面读取显式动作，不按参数名猜加解密，内部 `encode/decode/run` 值保持兼容。改声明后运行 `node scripts/checks/operation_metadata_check.mjs`，并重生成惰载元数据；旧操作的 `unreviewed` 状态代表尚未审核，不能当作默认编码已通过。
 
 ## 分支与 PR
 
@@ -37,13 +37,13 @@ git switch -c feat/ui-refinement
 Windows：
 
 ```powershell
-py -3.11 GenericStart.py
+py -3.11 runtime/GenericStart.py
 ```
 
 macOS / Linux：
 
 ```bash
-python3 GenericStart.py
+python3 runtime/GenericStart.py
 ```
 
 也可使用项目根目录的原生启动器。浏览器验证优先用项目启动器，确保 `.mjs` 的 JavaScript MIME 与跨源隔离响应头正确；Windows 的通用 `http.server` 会受系统 MIME 表影响。
@@ -55,8 +55,8 @@ python3 GenericStart.py
 ```bash
 npm install --no-save --package-lock=false playwright
 npx playwright install chromium
-node tools/ui_smoke.mjs --base-url http://127.0.0.1:8180/
-node tools/motion_check.mjs
+node scripts/checks/ui_smoke.mjs --base-url http://127.0.0.1:8180/
+node scripts/checks/motion_check.mjs
 ```
 
 已全局安装 Playwright 时，可用环境变量 `PLAYWRIGHT_MODULE` 指向其模块目录。其他参数：
@@ -69,19 +69,19 @@ node tools/motion_check.mjs
 界面脚本检查中英文键集合、离线语言包字节数、320–1440px 布局、48px 顶栏与更新文字对齐、批处理文字及滑轨明暗对比度、共享滑块、编码图浮层缩放、分类批量折叠、IME 输入、解码、搜索焦点与减少动效。开发期间新增文案以中英文为主，其余维护语言在发布前对齐。动效脚本验证弹簧低帧率稳定性、中途反向、节奏持久化及减少动效。
 
 ```bash
-node tools/workbench_check.mjs --base-url http://127.0.0.1:8180/ --channel msedge
-node tools/workbench_check.mjs --base-url http://127.0.0.1:8180/ --browser firefox --editor-only
-node tools/corners_check.mjs --base-url http://127.0.0.1:8180/ --browser webkit --app-perf
-node tools/alignment_check.mjs --base-url http://127.0.0.1:8180/ --channel msedge
-node tools/surfaces_check.mjs --base-url http://127.0.0.1:8180/ --channel msedge
-node tools/special_pages_check.mjs --base-url http://127.0.0.1:8180/ --channel msedge --audit-inputs
-node tools/draft_binary_check.mjs
-node tools/worker_lifecycle_check.mjs
-node tools/apple_profile_check.mjs
-node tools/expressive_check.mjs --base-url http://127.0.0.1:8180/ --channel msedge
-node tools/first_paint_check.mjs --base-url http://127.0.0.1:8180/ --channel msedge
-node tools/ui_followup.mjs --base-url http://127.0.0.1:8180/ --channel msedge
-node tools/drafts_check.mjs --base-url http://127.0.0.1:8180/ --channel msedge
+node scripts/checks/workbench_check.mjs --base-url http://127.0.0.1:8180/ --channel msedge
+node scripts/checks/workbench_check.mjs --base-url http://127.0.0.1:8180/ --browser firefox --editor-only
+node scripts/checks/corners_check.mjs --base-url http://127.0.0.1:8180/ --browser webkit --app-perf
+node scripts/checks/alignment_check.mjs --base-url http://127.0.0.1:8180/ --channel msedge
+node scripts/checks/surfaces_check.mjs --base-url http://127.0.0.1:8180/ --channel msedge
+node scripts/checks/special_pages_check.mjs --base-url http://127.0.0.1:8180/ --channel msedge --audit-inputs
+node scripts/checks/draft_binary_check.mjs
+node scripts/checks/worker_lifecycle_check.mjs
+node scripts/checks/apple_profile_check.mjs
+node scripts/checks/expressive_check.mjs --base-url http://127.0.0.1:8180/ --channel msedge
+node scripts/checks/first_paint_check.mjs --base-url http://127.0.0.1:8180/ --channel msedge
+node scripts/checks/ui_followup.mjs --base-url http://127.0.0.1:8180/ --channel msedge
+node scripts/checks/drafts_check.mjs --base-url http://127.0.0.1:8180/ --channel msedge
 ```
 
 操作台检查包括桌面分栏、工作区自身宽度变化、手机堆叠、分隔条鼠标/键盘/RTL、真实转换与 PCAP 文件输入、多字段、参数式工具、自定义实现、独立页面隔离。`--editor-only` 检查真实键入、纯文本粘贴、换行、IME 事件及撤销重做；`--self-test` 无需浏览器，检查注册表与 PCAP 夹具；`--filter <正则>` 定向回归，`--json` 输出完整几何证据。圆角检查包含截图像素负控、描边/焦点/阴影、下拉外壳、动态控件与千卡页面性能，需分别跑三种引擎。
@@ -93,16 +93,16 @@ node tools/drafts_check.mjs --base-url http://127.0.0.1:8180/ --channel msedge
 运行资源变更后，重新生成 PWA 清单并确认第二次结果一致：
 
 ```bash
-node tools/gen_sw_assets.mjs
-node tools/gen_sw_assets.mjs
+node scripts/build/gen_sw_assets.mjs
+node scripts/build/gen_sw_assets.mjs
 git diff --check
 ```
 
-修改语言文件时，同步 `src/core/offlinePacks.js` 中对应文件的真实字节数及包总数，再生成清单。正式发行由维护者按 `tools/README.md` 的 stage / verify 流程完成。
+修改语言文件时，同步 `src/core/offlinePacks.js` 中对应文件的真实字节数及包总数，再生成清单。正式发行由维护者按 `scripts/README.md` 的 stage / verify 流程完成。
 
 ## 界面约定
 
-计算核、共享组件、应用装配和可选字体的依赖方向见 [架构边界](docs/architecture.md)。共享组件改动运行 `node tools/architecture_check.mjs`，动效语义以 [动效契约](docs/ui-motion.md) 为准；算法族内选择不触发页面转场。
+计算核、共享组件、应用装配和可选字体的依赖方向见 [架构边界](docs/architecture.md)。共享组件改动运行 `node scripts/checks/architecture_check.mjs`，动效语义以 [动效契约](docs/ui-motion.md) 为准；算法族内选择不触发页面转场。
 
 - 视觉与交互向 Material 3 Expressive 对齐；容器优先以色阶和留白分组，搜索框与普通按钮不画常驻描边，编辑区保留封闭边界。
 - 非全圆矩形在三引擎由 `continuousCornersRuntime.js` 按 PixelCut 公开 UIKit shape_1 的四角原始参数绘制底色、描边、焦点与阴影；不得镜像一角代替四角、删减小数或另套超椭圆。`continuousCorners.js` 只作 ES module 门面，二者共用一个实现。入口在 head 通过经典脚本同步加载，DOM MutationObserver 检查点内完成新节点绘制，不等待 IO/下一 RAF，不用隐藏整页掩盖闪现。宿主不裁切浮层，CodeMirror 内容和媒体使用匹配裁剪。M3 正圆、胶囊与 range 圆弧保留原生几何；系统 select 弹出菜单和未支持复杂背景保留原生处理，`inspect()` 返回具体原因。该公开轮廓不声称与各代 Apple 私有实现逐像素一致。

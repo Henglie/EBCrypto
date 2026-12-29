@@ -26,7 +26,7 @@ import { getOpLayout, setOpLayout } from "./layoutPreferences.js";
 import { clearWorkspaceDrafts, resetWorkspaceDrafts } from "./workspaceDrafts.js";
 import { enterSurface, exitSurface } from './expressiveMotion.js';
 import { createNumberStepper } from "./sharedControls.js";
-import { getBrowserUiPluginHost, switchBrowserUiPlugin } from "../plugin/uiPluginRuntime.js";
+import { getBrowserUiPluginHost, switchBrowserUiPlugin, discoverDesktopUiPlugins, importDesktopUiPlugin } from "../plugin/uiPluginRuntime.js";
 // 「增强随机安全」全局入口（并入本环境面板）。独立组件，自带轻量 el/i18n。
 import { renderRandSecureSection } from "./randSecurePanel.js";
 // 仅用于全局 pack-miss 提示（离线包缺失时告知用户）；离线包管理 UI 已迁至扩展面板。
@@ -821,7 +821,7 @@ function openUiPluginRiskModal(info) {
     const confirmBtn = el("button", { type: "button", class: "env-reset-btn-ok", id: "uiPluginRiskConfirm" },
       msym("warning"), cn ? "我已知晓风险并导入" : "I Understand, Import");
     const dlg = el("div", { class: "env-reset-dialog", role: "alertdialog", "aria-modal": "true", "aria-label": cn ? "第三方本地 UI 插件安全确认" : "Third-Party UI Plugin Risk Confirmation" },
-      el("div", { class: "env-reset-dialog-icon" }, msym("shield")),
+      el("div", { class: "env-reset-dialog-icon" }, msym("verified_user")),
       el("div", { class: "env-reset-dialog-title" }, cn ? "导入第三方本地 UI 插件" : "Import Third-Party Local UI Plugin"),
       el("div", { class: "env-reset-dialog-body" },
         cn
@@ -843,14 +843,14 @@ function openUiPluginRiskModal(info) {
 function renderUiPluginSection() {
   const cn = isCnBaseLocale();
   const wrap = el("div", { class: "env-minimal-setting env-ui-plugin-section", id: "envUiPluginSection", "data-ui-slot": "ui-plugin-switcher" });
-  const head = el("div", { class: "env-section-title" }, msym("style"), cn ? "UI 皮肤插件（解耦热切）" : "UI Skin Plugins");
+  const head = el("div", { class: "env-section-title" }, msym("layers"), cn ? "UI 皮肤插件（解耦热切）" : "UI Skin Plugins");
   const list = el("div", { class: "env-ui-plugin-list", role: "list" });
   const fileInput = el("input", { type: "file", accept: ".json,application/json", hidden: true, id: "envUiPluginFileInput" });
   const importBtn = el("button", {
     type: "button",
     class: "env-ui-plugin-import",
     id: "envUiPluginImportBtn",
-  }, msym("upload_file"), cn ? "导入本地离线 UI 插件 (.json)" : "Import Local Offline UI Plugin (.json)");
+  }, msym("upload"), cn ? "导入本地离线 UI 插件 (.json)" : "Import Local Offline UI Plugin (.json)");
   const note = el("div", { class: "env-accent-note" }, cn
     ? "切换后将持久化并重载进入对应外壳（保留当前路由）；高保密/涉密场景推荐官方内置或极简原生 UI，拒绝任何远程 URL 插件。"
     : "Switching persists and reloads into the selected shell (preserving current route). High-security workflows should use Official Built-in or Minimal Native UI; remote URL plugins are blocked.");
@@ -934,6 +934,36 @@ function renderUiPluginSection() {
   });
 
   wrap.append(head, list, fileInput, importBtn, note);
+  if (typeof window.__TAURI__?.core?.invoke === 'function') {
+    const externalList = el('div', { class: 'env-ui-plugin-list', id: 'envDesktopUiPluginList', role: 'list', 'aria-live': 'polite' });
+    const scan = el('button', { type: 'button', class: 'env-ui-plugin-import', id: 'envDesktopUiPluginScan' },
+      msym('extension'), cn ? '扫描外置 plugins/ UI 插件' : 'Scan External plugins/ UI Skins');
+    scan.addEventListener('click', async () => {
+      scan.disabled = true;
+      try {
+        const plugins = await discoverDesktopUiPlugins();
+        externalList.replaceChildren(...plugins.map(p => {
+          const button = el('button', { type: 'button', class: 'env-ui-plugin-btn', 'data-desktop-ui-plugin-id': p.id },
+            el('span', { class: 'env-ui-plugin-main' }, el('span', { class: 'env-ui-plugin-name' }, p.name),
+              el('span', { class: 'env-ui-plugin-badge' }, `${p.id} · ${p.version}`)),
+            el('span', { class: 'env-ui-plugin-state' }, cn ? '查看并导入' : 'Review and Import'));
+          button.addEventListener('click', async () => {
+            button.disabled = true;
+            try {
+              const result = await importDesktopUiPlugin(p.id, { confirmRisk: openUiPluginRiskModal });
+              if (!result.cancelled) await renderList();
+              uiServices.toast?.(result.cancelled ? (cn ? '已取消，未写入任何数据' : 'Cancelled; no changes made') : (cn ? '已导入，可从上方切换' : 'Imported; select the skin above'));
+            } catch (error) { uiServices.toast?.(String(error?.message || error)); }
+            finally { button.disabled = false; }
+          });
+          return el('div', { class: 'env-ui-plugin-item', role: 'listitem' }, button);
+        }));
+        if (!plugins.length) externalList.append(el('div', { class: 'env-accent-note' }, cn ? '未发现有效的外置 UI 插件' : 'No valid external UI plugins found'));
+      } catch (error) { externalList.textContent = String(error?.message || error); }
+      finally { scan.disabled = false; }
+    });
+    wrap.append(scan, externalList);
+  }
   renderList();
   return wrap;
 }

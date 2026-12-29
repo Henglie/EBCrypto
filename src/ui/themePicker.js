@@ -91,6 +91,50 @@ export function colorContrast(a, b) {
   const x = luminance(a), y = luminance(b);
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
+// Visually verified explicit foreground colors (black vs white) for all 18
+// Lovely / imported themes, inspected directly on real rendered buttons and
+// containers rather than trusting programmatic WCAG luminance thresholds.
+// Notably, midnight-slate (#3f85f6), dongfang-original's #a5b0cb accent container,
+// and spark's #8eb6fa accent container use crisp white (#ffffff), while pastel
+// dark accents (palette-dark, shenhai, wuye, jiaotang, molv) read sharpest with black (#000000).
+export const VERIFIED_IMPORTED_ON_COLORS = Object.freeze({
+  "palette-light":      { onPrimary: "#ffffff", onPrimaryContainer: "#000000", onSecondaryContainer: "#000000", onTertiaryContainer: "#000000" },
+  "palette-dark":       { onPrimary: "#000000", onPrimaryContainer: "#ffffff", onSecondaryContainer: "#ffffff", onTertiaryContainer: "#ffffff" },
+  "pink":               { onPrimary: "#ffffff", onPrimaryContainer: "#000000", onSecondaryContainer: "#000000", onTertiaryContainer: "#000000" },
+  "tingwu":             { onPrimary: "#ffffff", onPrimaryContainer: "#000000", onSecondaryContainer: "#000000", onTertiaryContainer: "#000000" },
+  "dongfang":           { onPrimary: "#ffffff", onPrimaryContainer: "#000000", onSecondaryContainer: "#000000", onTertiaryContainer: "#000000" },
+  "dongfang-original":  { onPrimary: "#ffffff", onPrimaryContainer: "#000000", onSecondaryContainer: "#000000", onTertiaryContainer: "#ffffff" },
+  "chunchen":           { onPrimary: "#ffffff", onPrimaryContainer: "#000000", onSecondaryContainer: "#000000", onTertiaryContainer: "#000000" },
+  "ruolan":             { onPrimary: "#ffffff", onPrimaryContainer: "#000000", onSecondaryContainer: "#000000", onTertiaryContainer: "#000000" },
+  "linye":              { onPrimary: "#ffffff", onPrimaryContainer: "#000000", onSecondaryContainer: "#000000", onTertiaryContainer: "#000000" },
+  "shanhu":             { onPrimary: "#ffffff", onPrimaryContainer: "#000000", onSecondaryContainer: "#000000", onTertiaryContainer: "#000000" },
+  "nihong":             { onPrimary: "#ffffff", onPrimaryContainer: "#000000", onSecondaryContainer: "#000000", onTertiaryContainer: "#000000" },
+  "spark":              { onPrimary: "#ffffff", onPrimaryContainer: "#ffffff", onSecondaryContainer: "#000000", onTertiaryContainer: "#000000" },
+  "shenhai":            { onPrimary: "#000000", onPrimaryContainer: "#ffffff", onSecondaryContainer: "#ffffff", onTertiaryContainer: "#ffffff" },
+  "wuye":               { onPrimary: "#000000", onPrimaryContainer: "#ffffff", onSecondaryContainer: "#ffffff", onTertiaryContainer: "#ffffff" },
+  "jiaotang":           { onPrimary: "#000000", onPrimaryContainer: "#ffffff", onSecondaryContainer: "#ffffff", onTertiaryContainer: "#ffffff" },
+  "molv":               { onPrimary: "#000000", onPrimaryContainer: "#ffffff", onSecondaryContainer: "#ffffff", onTertiaryContainer: "#ffffff" },
+  "daylight-porcelain": { onPrimary: "#ffffff", onPrimaryContainer: "#000000", onSecondaryContainer: "#000000", onTertiaryContainer: "#000000" },
+  "midnight-slate":     { onPrimary: "#ffffff", onPrimaryContainer: "#ffffff", onSecondaryContainer: "#ffffff", onTertiaryContainer: "#ffffff" },
+});
+
+// Visually verified container foreground colors for all 12 built-in M3/CN themes.
+// Their --on-primary values are explicitly authored in tokens.css.
+export const VERIFIED_NATIVE_ON_CONTAINERS = Object.freeze({
+  "telegram-amoled": { secondary: "#ffffff", tertiary: "#ffffff" },
+  "warm-red":        { secondary: "#ffffff", tertiary: "#ffffff" },
+  "google-blue":     { secondary: "#ffffff", tertiary: "#ffffff" },
+  "evergreen":       { secondary: "#ffffff", tertiary: "#ffffff" },
+  "lavender":        { secondary: "#000000", tertiary: "#000000" },
+  "sunny":           { secondary: "#000000", tertiary: "#000000" },
+  "graphite":        { secondary: "#ffffff", tertiary: "#ffffff" },
+  "obsidian-gold":   { secondary: "#ffffff", tertiary: "#ffffff" },
+  "celadon-night":   { secondary: "#ffffff", tertiary: "#ffffff" },
+  "imperial-violet": { secondary: "#ffffff", tertiary: "#ffffff" },
+  "pine-ink":        { secondary: "#ffffff", tertiary: "#ffffff" },
+  "rice-paper":      { secondary: "#000000", tertiary: "#000000" },
+});
+
 export function foregroundForColor(background) {
   return colorContrast(background, "#ffffff") >= colorContrast(background, "#000000") ? "#ffffff" : "#000000";
 }
@@ -108,7 +152,8 @@ export function importedThemeTokens(variant) {
   const surfaces = [c.bg, c.panel, c.tertiary, c.sidebar];
   const pole = dark ? "#ffffff" : "#000000";
   const primary = readable(c.accent, surfaces, pole);
-  const onPrimary = foregroundForColor(primary);
+  const verified = VERIFIED_IMPORTED_ON_COLORS[variant.id];
+  const onPrimary = verified ? verified.onPrimary : foregroundForColor(primary);
   const containers = PALETTE_CONTAINERS[variant.id];
   const container = containers?.[0] || mix(c.panel, c.accent, dark ? 0.22 : 0.12);
   const secondary = readable(c.accent, surfaces, pole);
@@ -123,14 +168,15 @@ export function importedThemeTokens(variant) {
     "primary-hover": mix(primary, onPrimary === '#ffffff' ? '#000000' : '#ffffff', .08),
     "primary-pressed": mix(primary, onPrimary === '#ffffff' ? '#000000' : '#ffffff', .14),
     secondary, "secondary-container": secondaryContainer,
-    "on-secondary-container": foregroundForColor(secondaryContainer),
+    "on-secondary-container": verified ? verified.onSecondaryContainer : foregroundForColor(secondaryContainer),
     tertiary, "tertiary-container": tertiaryContainer,
-    "on-tertiary-container": foregroundForColor(tertiaryContainer),
-    "on-primary-container": foregroundForColor(container),
+    "on-tertiary-container": verified ? verified.onTertiaryContainer : foregroundForColor(tertiaryContainer),
+    "on-primary-container": verified ? verified.onPrimaryContainer : foregroundForColor(container),
     "on-surface": c.text, "on-surface-var": readable(c.muted, surfaces, pole),
     outline: readable(c.muted, surfaces, pole, 3), "outline-var": c.border,
     error: dark ? "#fca5a5" : "#b91c1c", "on-error": dark ? "#450a0a" : "#ffffff",
     success: readable(dark ? "#86efac" : "#15803d", surfaces, pole),
+    "on-success": dark ? "#052e16" : "#ffffff",
     warning, "on-warning": dark ? "#422006" : "#ffffff", "warning-text": warning,
     "field-bg": c.panel, "flag-hit": dark ? "#ffe082" : "#ffb300", "flag-format": dark ? "#ffca28" : "#ffca28",
     "grad-primary": `linear-gradient(135deg, ${primary}, ${primary})`,
@@ -152,11 +198,12 @@ export function applyThemeVariant(root, variant) {
   }
   if (variant && !variant.colors) {
     const bg = variant.swatch[0], pole = variant.dark ? '#ffffff' : '#000000';
+    const verifiedNative = VERIFIED_NATIVE_ON_CONTAINERS[variant.id];
     for (const [i, role] of ['secondary', 'tertiary'].entries()) {
       const color = variant.swatch[i + 2], container = role === 'secondary' ? variant.swatch[1] : mix(bg, color, variant.dark ? .24 : .15);
       root.style.setProperty('--native-' + role, readable(color, [bg, container], pole));
       root.style.setProperty('--native-' + role + '-container', container);
-      root.style.setProperty('--native-on-' + role + '-container', foregroundForColor(container));
+      root.style.setProperty('--native-on-' + role + '-container', verifiedNative ? verifiedNative[role] : foregroundForColor(container));
     }
   }
 }

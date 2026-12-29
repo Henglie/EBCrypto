@@ -10,6 +10,22 @@ import { BUILTIN_UI_PLUGINS } from './ui/builtins.js';
 
 let _hostPromise = null;
 
+/** Read-only desktop discovery. No bundle is imported or enabled by scanning. */
+export async function discoverDesktopUiPlugins() {
+  const invoke = globalThis.window?.__TAURI__?.core?.invoke;
+  if (typeof invoke !== 'function') return [];
+  const report = await invoke('desktop_discover_plugins');
+  return (report.discovered || []).filter(p => p.kind === 'ui' && p.status === 'ok' && !p.duplicate);
+}
+
+export async function importDesktopUiPlugin(id, { confirmRisk } = {}) {
+  const invoke = globalThis.window?.__TAURI__?.core?.invoke;
+  if (typeof invoke !== 'function') throw new Error('DESKTOP_REQUIRED');
+  const text = await invoke('desktop_read_ui_plugin', { id });
+  const host = await getBrowserUiPluginHost();
+  return host.importLocalUiPlugin(text, { confirmRisk });
+}
+
 export async function getBrowserUiPluginHost() {
   if (!_hostPromise) {
     _hostPromise = (async () => {
