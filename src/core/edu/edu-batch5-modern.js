@@ -8,7 +8,7 @@ export default {
       "这是 Windows shellcode / PE 导入表混淆的招牌手法——恶意代码不直接存 `LoadLibraryA` 字符串，而是存它的 ROR13 哈希，运行时遍历导出表算哈希比对，躲静态特征扫描。单向不可逆，靠预置 API 名表反查。",
     usage: "输入框填 API 名（或任意字符串），参数选大小写（原样/转小写/转大写），点 run 输出 8 位十六进制哈希。单向，无 decode。",
     formulas: [
-      { tex: "h \\leftarrow \\mathrm{ROR}_{13}(h) + b_i \\pmod{2^{32}}", caption: "每字节：先循环右移 13 再加字节" },
+      { tex: "h \\leftarrow (\\mathrm{ROR}_{13}(h) + b_i) \\bmod 2^{32}", caption: "每字节：先循环右移 13 再加字节" },
     ],
     examples: [
       { in: "LoadLibraryA", param: "大小写=原样", out: "0xEC0E4E8E", desc: "PE 标准 API 哈希向量，逆向题常给此值让你反查 API 名" },
@@ -50,7 +50,7 @@ export default {
     usage: "encode：输入文本→输出 `BWT串|primary`（分隔符可配）；哨兵模式输出含 `$` 的 BWT 串。decode：输入同格式→还原。注意哨兵模式要求原文不含 `$`。",
     examples: [
       { in: "banana", param: "无哨兵（分隔符 |）：输出=BWT 串|primary", out: "nnbaaa|3", desc: "BWT 串=nnbaaa，primary=3；本工具输出含分隔符与索引，常见在线工具多只给 BWT 串，方向口径不同", run: { dir: "encode", params: {"eofSentinel": false, "separator": "|"} } },
-      { in: "banana", param: "哨兵模式（加 $）", out: "annb$aa", desc: "$ 位置即隐含 primary，解码去掉末尾 $；与 dCode 无索引口径相比，本工具带哨兵/索引信息", run: { dir: "encode", params: {"eofSentinel": true} } },
+      { in: "banana", param: "哨兵模式（加 $）", out: "annb$aa", desc: "`$` 位置即隐含 primary，解码去掉末尾 `$`；与 dCode 无索引口径相比，本工具带哨兵/索引信息", run: { dir: "encode", params: {"eofSentinel": true} } },
     ],
     tips: [
       "可逆不加密——CTF 里常作为压缩或隐写的前置层，看到 `nnbaaa|数字` 这种「乱序串+索引」长相就是它。",
@@ -81,7 +81,7 @@ export default {
   hotp: {
     what: "HOTP——RFC 4226 的计数器式一次性密码（HMAC-Based OTP），你手上的硬件令牌按键出码的那种。",
     principle:
-      "用密钥 K 和计数器 C 算 HMAC-SHA1（也可 SHA-256/512），取 20 字节结果。动态截断：取最后一字节的低 4 位作偏移 offset，从 offset 起取 4 字节、清掉最高位得到 31 位整数，再模 $10^{digits}$ 取指定位数（通常 6 位），左侧补零。\n\n" +
+      "用密钥 K 和计数器 C 算 HMAC-SHA1（也可 SHA-256/512），取 20 字节结果。动态截断：取最后一字节的低 4 位作偏移 offset，从 offset 起取 4 字节、清掉最高位得到 31 位整数，再模 $10^{\\text{digits}}$ 取指定位数（通常 6 位），左侧补零。\n\n" +
       "计数器每用一次递增，客户端和服务端同步。单向（哈希），不可逆。密钥在 OTP 生态里默认按 Base32 编码。",
     usage: "输入框填密钥 secret（默认 Base32，可选 hex/utf8），参数填计数器 counter、位数 digits（6-8）、HMAC 算法。点 run 输出 OTP 数字串。单向，无 decode。",
     formulas: [

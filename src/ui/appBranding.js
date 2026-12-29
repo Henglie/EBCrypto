@@ -1,4 +1,4 @@
-import { localizedManifest } from '../core/branding.js';
+import { localizedManifest } from '../engine/domains/security.js';
 let baseManifest = null, manifestUrl = null, generation = 0;
 export function refreshManifestBranding(locale, license) {
   const current = ++generation;

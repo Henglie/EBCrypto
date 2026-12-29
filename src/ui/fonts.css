@@ -12,14 +12,15 @@
  * 天珩全字库来源：http://cheonhyeong.com/index.html（沈天珩「全字堂」，覆盖全 Unicode）。
  * 许可：天珩说明第六条「请勿用于商业用途」——本工具开源非商用，纯本地引用开源字库，合规。
  *
- * 双层加载（MT8），首屏轻 + 最终全：
+ * 双层按需加载，首屏轻 + 最终全（且可整包剔除）：
  * 1. 首屏：本文件只挂 th-ctf-subset.woff2（约 1.52 MB，14594 字形）——扫全项目源码 + i18n
  * + GB2312 全集 + ASCII/标点合成，覆盖全部 CTF 编码表（社会主义核心价值观/佛曰/玛卡巴卡/
  * 天干地支/百家姓/六十四卦/当铺 等）零缺失。首屏只下这一片，秒开。
  * 2. 后台：页面渲染完后 fontLoader.js 的 preloadAllPlanes 趁空闲逐个把天珩全量 4 平面
  * woff2（共约 31 MB，ttf 无损转码砍 64%）拉进 document.fonts，补齐子集外冷僻字。
- * 全量随发行版打包、本地加载、零外发、不阻塞 UI。
- * 子集未命中且全量尚未加载完的瞬间，系统 CJK 字体顶上（font-display: swap），绝不白屏。
+ * 全量随发行版可选打包、本地加载、零外发、不阻塞 UI。
+ * 若整个 public/fonts/ 被移除，或子集未命中且全量尚未加载完，立即无缝回退系统 CJK 字体
+ * （font-display: swap），绝不白屏、绝不影响图标与任何核心计算能力。
  */
 
 /* ============ UI 图标（内联 SVG 容器） ============ */
@@ -71,12 +72,12 @@
  */
 
 /*
- * 内容区用这个字体族：先天珩子集（命中即用），子集外的字回退系统 CJK 字体。
- * UI 外壳不用它，保证秒开。
+ * 内容区用这个字体族：先天珩子集（命中即用），子集缺失或移除 public/fonts/ 时
+ * 无缝回退系统 CJK 字体栈；UI 外壳与内联 SVG 图标（.msym）零字库依赖。
  */
 :root {
-  --font-content: "Cheonhyeong", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
- /* 天珩全字库靠 OpenType 组合特性拼字：ccmp 组合分解、calt 上下文替换、liga 连字。
+  --font-content: "Cheonhyeong", "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif;
+  /* 天珩全字库靠 OpenType 组合特性拼字：ccmp 组合分解、calt 上下文替换、liga 连字。
      不开则堆叠/连字规则失效（一键解码框显示不对）。内容区统一引用此变量。 */
   --font-features: "ccmp" 1, "calt" 1, "liga" 1;
 }

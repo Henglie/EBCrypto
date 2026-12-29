@@ -1,10 +1,11 @@
 /*
  * dcode-extras · 符号字母表批（逐源核验子集）
  *
- * 来源纪律：每个表/规则均经外部权威来源核验（码位经 Unicode 官方数据或本机 unicodedata，
- * 字母表映射经权威页面原文）。无权威文本表的符号字母一律不收录（图像源无法转写为可靠文本表）。
- * 逐项来源与未收录清单见符号来源档案。
+ * 保留已有文本编码接口。部分旧映射与原始字形不等价，不能把码位有效
+ * 当成字母表符合标准；真实来源、原图和兼容差异见 education/symbol-details.js。
  */
+
+import SYMBOL_EDUCATION from "../education/symbol-details.js";
 
 import { big, runOp } from "../lib/util.js";
 import { CP437 } from "./cp437data.js";
@@ -26,6 +27,7 @@ const KLINGON_ORDER = ["tlh", "ng", "gh", "ch", "a", "b", "D", "e", "H", "i", "j
 
 export const klingonOps = {
   id: "dcode-extras-2026-10/sym-klingon", cat: CAT,
+  inputEditor: { version: 1, kind: "symbol-keyboard" },
   name: "克林贡 pIqaD",
   desc: "拉丁转写 ↔ pIqaD（ConScript Unicode Registry 注册区 U+F8D0-F8FF，KLI 口径；大小写敏感：q/Q 与 D/H/S 大写表特殊音）。表源 evertype.com CSUR 码表",
   params: [],
@@ -62,25 +64,44 @@ const GUA64_ZH = ["乾", "坤", "屯", "蒙", "需", "讼", "师", "比", "小�
 
 export const hexagramOps = {
   id: "dcode-extras-2026-10/sym-hexagram", cat: CAT,
-  name: "易经六十四卦 ䷀䷁",
+  name: "文王卦序 / Unicode 卦符查询",
   desc: "卦序 1-64 ↔ 卦符（Unicode U+4DC0-4DFF 按文王卦序连续排列：1=䷀ 乾 … 64=䷿ 未济）。附 Unicode 官方名（英文）与卦名",
   params: [],
   encode(text) {
-    const n = big(text);
-    if (n === null || n < 1n || n > 64n) throw new Error("卦序需为 1-64（文王卦序）");
-    const cp = 0x4dc0 + Number(n) - 1;
-    return `${CP(cp)} 第${n}卦 ${GUA64_ZH[Number(n) - 1]}（Unicode HEXAGRAM U+${cp.toString(16).toUpperCase()}）`;
+    const raw = String(text ?? "").trim();
+    if (!raw) throw new Error("卦序需为 1-64（文王卦序）");
+    const toks = raw.split(/[\s,;，、]+/).filter(Boolean);
+    if (toks.length === 1) {
+      const n = big(toks[0]);
+      if (n === null || n < 1n || n > 64n) throw new Error("卦序需为 1-64（文王卦序）");
+      const cp = 0x4dc0 + Number(n) - 1;
+      return `${CP(cp)} 第${n}卦 ${GUA64_ZH[Number(n) - 1]}（Unicode HEXAGRAM U+${cp.toString(16).toUpperCase()}）`;
+    }
+    const glyphs = [];
+    for (const tok of toks) {
+      const n = big(tok);
+      if (n === null || n < 1n || n > 64n) throw new Error(`卦序「${tok}」需为 1-64（文王卦序）`);
+      glyphs.push(CP(0x4dc0 + Number(n) - 1));
+    }
+    return glyphs.join("");
   },
   decode(text) {
-    const s = String(text).trim();
-    if (/^\d+$/.test(s)) {
-      const n = Number(s);
-      if (n < 1 || n > 64) throw new Error("卦序需为 1-64");
-      return s;
+    const s = String(text ?? "").trim();
+    if (!s) throw new Error("输入需为 1-64 的卦序数字，或 U+4DC0-4DFF 卦符");
+    const hexNums = [];
+    for (const ch of s) {
+      const cp = ch.codePointAt(0);
+      if (cp >= 0x4dc0 && cp <= 0x4dff) hexNums.push(String(cp - 0x4dc0 + 1));
     }
-    for (let i = 0; i < s.length; i++) {
-      const cp = s.codePointAt(i);
-      if (cp >= 0x4dc0 && cp <= 0x4dff) return String(cp - 0x4dc0 + 1);
+    if (hexNums.length > 0) return hexNums.join(" ");
+    const toks = s.split(/[\s,;，、]+/).filter(Boolean);
+    if (toks.length > 0 && toks.every((t) => /^\d+$/.test(t))) {
+      const nums = toks.map((t) => {
+        const n = Number(t);
+        if (n < 1 || n > 64) throw new Error("卦序需为 1-64");
+        return String(n);
+      });
+      return nums.join(" ");
     }
     throw new Error("输入需为 1-64 的卦序数字，或 U+4DC0-4DFF 卦符");
   },
@@ -89,6 +110,7 @@ export const hexagramOps = {
 // ---------- Kaktovik 数字 Unicode 字形（Unicode 15.0 U+1D2C0-1D2D3；来源 unicode.org 官方 NamesList，2026-10-25 核验 ZERO..NINETEEN 连续） ----------
 export const kaktovikUnicodeOps = {
   id: "dcode-extras-2026-10/sym-kaktovik-uni", cat: CAT,
+  inputEditor: { version: 1, kind: "symbol-keyboard" },
   name: "Kaktovik 数字（Unicode 字形 𝋀𝋁）",
   desc: "十进制 ↔ Kaktovik 因纽特数字 Unicode 15.0 字形（U+1D2C0-1D2D3，0-19 连续）；多位数按二十进制逐位映射字形（与结构式 op 同口径）。显示需支持 Unicode 15 的字体",
   params: [],
@@ -116,8 +138,8 @@ export const kaktovikUnicodeOps = {
   },
 };
 
-// ---------- 盲文 GS8（8 点计算机盲文；6 点字母域为标准布莱叶，大写加点 7；码位经本机 unicodedata 官方名核验） ----------
-// 点位位值：dot1=0x01 … dot8=0x80。a-j 标准点位；k-t=a-j+点3；u/v/x/y/z=a-e+点3+点6；w=点2456。
+// ---------- 八点盲文旧版兼容：不是完整 GS8；e/f、w/z 等映射与原表有差异 ----------
+// 点位位值：dot1=0x01 … dot8=0x80；有效 Unicode 码位不证明对应字母正确。
 const BR_BITS = [0x01, 0x03, 0x09, 0x19, 0x0b, 0x11, 0x1b, 0x13, 0x0a, 0x1a];
 const BR_LETTER = new Map();
 "abcdefghij".split("").forEach((c, i) => BR_LETTER.set(c, BR_BITS[i]));
@@ -132,8 +154,8 @@ const NUM_SIGN = 0x3c; // 点 3456 数字记号
 
 export const brailleGS8Ops = {
   id: "dcode-extras-2026-10/sym-braille-gs8", cat: CAT,
-  name: "盲文 GS8（8 点计算机盲文）",
-  desc: "拉丁字母/数字 ↔ 盲文 Unicode（U+2800-28FF）。字母域=标准 6 点布莱叶；大写=字母格加点 7（GS8/NBCB 计算机盲文口径）；数字=数字记号 ⠼ + a-j（1-9,0）",
+  name: "八点盲文旧版兼容（非完整 GS8）",
+  desc: "旧版盲文文本载体：大写加点7，数字以⠼引导；部分字母点位与GS8原表不一致，数字/字母混排有歧义。保留旧调用兼容，具体差异见科普原图；不作为标准盲文出版工具",
   params: [],
   encode(text) {
     const s = String(text);
@@ -194,7 +216,7 @@ export const brailleGS8Ops = {
 export const altCodesOps = {
   id: "dcode-extras-2026-10/sym-altcodes", cat: CAT,
   name: "Alt 码（CP437 小键盘）",
-  desc: "十进制 Alt 码 ↔ IBM PC CP437 字形（Alt+NNN 口径；Alt+0NNN 的 Windows ANSI 口径不支持，显式报错）。1-31 为 DOS 显示字形（☺♥♦…），码表见 ops/cp437data.js（机器生成自官方图表与 codec）",
+  desc: "十进制 Alt 码 ↔ IBM PC CP437 字形（Alt+NNN 口径；不支持 Alt+0NNN 的 Windows ANSI 口径；前导零仍按十进制处理）。1-31 为 DOS 显示字形（☺♥♦…），码表见 ops/cp437data.js（机器生成自官方图表与 codec）",
   params: [],
   encode(text) {
     const src = String(text).trim();
@@ -219,7 +241,7 @@ export const altCodesOps = {
   },
 };
 
-// ---------- 猪圈密码（共济会栅格 · 结构式。A-R 双井格为无争议标准；S-V=X 形四臂、W-Y=折线三袋、Z=带点中袋——维基百科主图口径，K-Z 分组排布存在公认变体） ----------
+// ---------- 猪圈旧版结构式：W-Z 的 V 袋是本地旧约定，不是标准带点 X 原图 ----------
 const PIGPEN = {
   A: "#1", B: "#2", C: "#3", D: "#4", E: "#5", F: "#6", G: "#7", H: "#8", I: "#9",
   J: "#·1", K: "#·2", L: "#·3", M: "#·4", N: "#·5", O: "#·6", P: "#·7", Q: "#·8", R: "#·9",
@@ -231,8 +253,8 @@ const PIGPEN_REV = new Map(Object.entries(PIGPEN).map(([k, v]) => [v, k]));
 
 export const pigpenOps = {
   id: "dcode-extras-2026-10/sym-pigpen", cat: CAT,
-  name: "猪圈密码（共济会栅格 · 结构式）",
-  desc: "拉丁字母 ↔ 猪圈密码结构式：A-I=井格 #1-#9（行主序），J-R=带点井格 #·1-#·9，S-V=X 形 X1-X4（左上/右上/左下/右下），W-Y=折线 V1-V3（上/中/下），Z=带点中袋 V·2。S-Z 分组排布存在公认变体（本表按维基百科主图口径）；图形渲染需图像，此处为文本结构式",
+  name: "猪圈旧结构码（兼容表示）",
+  desc: "拉丁字母 ↔ 猪圈密码结构式：A-I=井格 #1-#9（行主序），J-R=带点井格 #·1-#·9，S-V=X 形 X1-X4（左上/右上/左下/右下），W-Y=折线 V1-V3（上/中/下），Z=带点中袋 V·2。W-Z 的 V 袋是本地旧约定，不等同标准带点 X 原图；九种已核原图布局请使用主库猪圈入口",
   params: [],
   encode(text) {
     const s = String(text).toUpperCase();
@@ -257,3 +279,98 @@ export const pigpenOps = {
 };
 
 export const OPS = [klingonOps, hexagramOps, kaktovikUnicodeOps, brailleGS8Ops, altCodesOps, pigpenOps];
+for (const op of OPS) op.education = SYMBOL_EDUCATION[op.id.split("/").pop()];
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "sym-klingon": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "sym-braille-gs8": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "sym-hexagram": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:number"
+      ]
+    },
+    "sym-kaktovik-uni": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:number"
+      ]
+    },
+    "sym-altcodes": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "sym-pigpen": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}

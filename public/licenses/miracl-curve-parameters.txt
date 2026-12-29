@@ -1,0 +1,10 @@
+MIRACL Core curve parameter tables
+
+Copyright (c) 2012-2020 MIRACL UK Ltd.
+Licensed under the Apache License, Version 2.0; see ../../LICENSE.
+Source: https://github.com/miracl/core/tree/a6df6733c1ad1ad0918306abd0c3983b4cd4a58c/javascript/src
+
+The parameter facts in src/core/researchCurveData.js were converted from
+ctx.js, rom_curve.js and rom_field.js. Full group cofactors are distinguished
+from optimized cofactor-clearing scalars. The point-arithmetic implementation
+is maintained separately in src/core/curveArithmetic.js.

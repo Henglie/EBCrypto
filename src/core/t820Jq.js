@@ -39,7 +39,7 @@ register({
   tags: ["domain:data","purpose:query","data:text"],
   cat: "data",
   name: "jq JSON 查询",
-  desc: "用 jq 表达式查询 JSON（如 .foo.bar、.[] | .name）；Raw 开时字符串结果不加引号。口径同 CyberChef「Jq」",
+  desc: "用 jq 表达式查询 JSON（如 .foo.bar、.[] | .name）；Raw 开时字符串结果不加引号（Jq）",
   params: [
     { key: "query", label: "Query", type: "text", default: "", placeholder: ".foo" },
     { key: "raw", label: "Raw", type: "bool", default: false },

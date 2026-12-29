@@ -4,7 +4,7 @@
 export default {
   hnpRecover: {
     what: "Teaching recovery for ECDSA nonces k_i=t_i+x sharing one small unknown x. This is bounded enumeration, not a general lattice HNP solver.",
-    principle: "For 0 <= x < xBound, solve s*k = h+r*d (mod n) for d using the first signature, then check all remaining signature equations.",
+    principle: "For 0 <= x < xBound, solve $s \\cdot k \\equiv h + r \\cdot d \\pmod{n}$ for $d$ using the first signature, then check all remaining signature equations.",
     usage: "Enter at least three h r s t rows. n is the group order; blank uses the secp256k1 order, not its coordinate-field prime. Output: shared x and candidate d in hex.",
     examples: [{ in: "7 3 36 11\n13 9 31 21\n17 13 10 30", param: "n=101 xBound=8", out: "x=1, d=7", desc: "Small signature-equation fixture, not a full curve-signature vector" }],
     tips: ["All nonces must share the same unknown offset. Different small offsets require a different attack."],
@@ -42,10 +42,10 @@ export default {
   },
 
   truncLcgRecover: {
-    what: "Truncated LCG seed recovery: with an LCG $x = a \\cdot x + c \\bmod 2^{32}$ whose outputs only expose the top k bits, enumerate the unknown low bits to recover the seed. Common in CTF (e.g. Python random truncated output).",
+    what: "Truncated LCG seed recovery: with an LCG $x_{n+1} = (a \\cdot x_n + c) \\bmod 2^{32}$ whose outputs only expose the top k bits, enumerate the unknown low bits to recover the seed. Common in CTF (e.g. Python random truncated output).",
     principle:
-      "The first full state = first output << (32-k) | low, with $2^{32-k}$ candidates for low. Each candidate is iterated forward and checked against subsequent outputs; on a hit, step back ($x_0 = (x_1 - c) \\cdot a^{-1} \\bmod 2^{32}$) to recover the seed. Unknown low bits ≤ 24 are enumerable.",
-    usage: "Input: consecutive truncated outputs (space separated). Params: a/c (default 1664525/1013904223, ANSI C), k (known high bits, default 24). Outputs candidate seeds.",
+      "The first full state = first output << (32-k) | low, with $2^{32-k}$ candidates for low. Each candidate is iterated forward and checked against subsequent outputs; on a hit, step back ($x_0 = ((x_1 - c) \\cdot a^{-1}) \\bmod 2^{32}$) to recover the seed. Unknown low bits ≤ 24 are enumerable.",
+    usage: "Input: consecutive truncated outputs (space separated). Params: a/c (default 1664525/1013904223, Numerical Recipes), k (known high bits, default 24). Outputs candidate seeds.",
     examples: [
       { in: "1234567 8901234 …", param: "a=1664525 c=1013904223 k=24", out: "candidate seeds", desc: "seeds reproducing the sequence" },
     ],

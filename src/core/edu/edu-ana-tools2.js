@@ -58,7 +58,7 @@ export default {
     tips: [
       "32 位 hex 在 Windows 取证场景优先怀疑 NTLM（MD4 of UTF-16LE），Web 场景优先 MD5。",
       "64 位 hex 别忘了 SM3（国密），国内 CTF 常见。",
-      "bcrypt（$2b$）和 Argon2 是慢哈希，字典爆破不适用，需 hashcat 专用模式。",
+      "bcrypt（`$2b$`）和 Argon2 是慢哈希，字典爆破不适用，需 hashcat 专用模式。",
     ],
     aka: ["哈希识别", "hash type detect", "hash identifier", "哈希算法识别", "哈希类型猜测", "hash identify", "analyse hash", "hashid", "哈希类型识别", "hash类型判断", "识别哈希算法", "哈希指纹"],
   },

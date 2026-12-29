@@ -138,14 +138,17 @@ export default {
   bmpSizeRecover: {
     what: "Repair for a BMP whose width/height were altered. BMP has no CRC check, so it infers the true dimensions from the pixel data byte count. The BMP version of hiding an image by changing the height.",
     principle:
-      "Each BMP row is aligned to 4 bytes (rowSize = ⌈bpp×width/32⌉×4). Available pixel bytes = file end − data offset. Enumerate widths so that `pixel bytes % rowSize == 0`, which gives the height. It prioritizes keeping the declared width and brute-forcing the height, then keeping the height and brute-forcing the width, then falls back to full enumeration.",
-    usage: "Drop in a BMP; it automatically checks whether the width/height match the pixel data amount, and if not, infers the true dimensions and outputs the repaired base64.",
+      "In uncompressed BMP (`biCompression = 0`, supporting `1/4/8/16/24/32 bpp`), each scanline is padded to a 4-byte boundary:\n\n" +
+      "$$\\text{rowSize} = \\left\\lfloor\\frac{\\text{bpp}\\cdot w + 31}{32}\\right\\rfloor \\times 4$$\n\n" +
+      "Recovery prioritizes the DIB header's `biSizeImage` (offset 34) alongside `fileSize - dataOffset`, tolerating `1–3` trailing padding bytes (e.g., $675002 = 2700 \\times 250 + 2$) as well as appended EOF data. Candidates from keeping declared width, keeping declared height, and near-square fallback enumeration are ranked by source authority, single-axis preservation, aspect ratio, and remainder.",
+    usage: "Drop in a BMP or paste Base64; it checks whether the declared dimensions match the pixel data size, lists ranked candidates when mismatched, and outputs a downloadable repaired `out.bmp` (preserving negative top-down height sign).",
     examples: [
-      { in: "a 24-bit BMP with altered dimensions", out: "repaired BMP (true dimensions) + inference report" },
+      { in: "a 24-bit BMP altered to 900×150 with biSizeImage=675002", out: "top candidate 900×250 (2B pad) + alternate 1500×150 + repaired out.bmp" },
     ],
     tips: [
-      "BMP has no CRC, so changing the dimensions won't error like PNG does — you have to infer from the data amount.",
-      "Pairs with PNG dimension brute-force recovery (pngSizeRecover) to cover both major dimension-altering image-hiding tricks.",
+      "BMP has no CRC, so changing dimensions won't raise a header checksum error like PNG — dimensions must be inferred from `biSizeImage` and pixel byte length.",
+      "Compressed bitmaps (`biCompression != 0`, e.g., RLE8/RLE4/BITFIELDS) do not have a linear row-stride relation and are explicitly rejected.",
+      "Pairs with PNG dimension brute-force recovery (pngSizeRecover) and JPEG size recovery (jpgSizeRecover) to cover common dimension-tampering stego challenges.",
     ],
     aka: ["bmp修复", "bmp宽高", "fix bmp", "bmp尺寸修复", "改宽高藏图"],
   },

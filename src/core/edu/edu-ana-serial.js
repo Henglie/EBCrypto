@@ -12,31 +12,29 @@ export default {
     aka: ["证书格式", "pem", "der", "pem解析", "密钥解析", "证书解析", "privacy enhanced mail", "PEM格式", "DER编码", "x.509证书", "certificate parse", "PEM结构解析", "-----BEGIN-----"],
   },
 
-  asn1Parse: {
-    what: "ASN.1 TLV 解析：几乎所有证书、密钥、协议数据底层都是 ASN.1 的「标签-长度-值」嵌套结构，这个工具把它展成一棵可读的树。",
-    principle:
-      "DER 编码里每个节点是 TLV 三段：Tag（类型，如 SEQUENCE/INTEGER/OID）、Length（长度，可能多字节）、Value（内容，可再嵌 TLV）。递归解析就还原出整棵结构树，OID 会翻成人类可读的名字（如 1.2.840.113549.1.1.1 = rsaEncryption）。",
-    usage: "粘贴 DER 的 Hex/Base64，或拖入 DER 文件。结果保留完整的标签、长度、长值 Hex 和 OID 名称；旧配方中的 `truncateOctets` 不再裁剪结果。",
-    examples: [
-      { in: "30 06 02 01 05 02 01 03", out: "SEQUENCE { INTEGER 5, INTEGER 3 }", desc: "一个含两整数的序列" },
-    ],
-    tips: ["看不懂的二进制密钥/协议包，先丢 ASN.1 解析看结构。常见标签：0x30 SEQUENCE、0x02 INTEGER、0x06 OID。"],
-    aka: ["asn1", "asn.1", "tlv", "der解析", "x.690", "abstract syntax notation one", "抽象语法记法", "tag length value", "标签长度值", "ASN.1解析", "TLV解析", "DER TLV"],
-  },
+  // asn1Parse edu moved to standalone ./edu-asn1-parse.js
+
 
   ecCurveIdent: {
-    what: "椭圆曲线参数识别：给曲线名、OID 或 DER，认出它是 secp256k1、P-256 还是 Curve25519，并列出域参数 p、a、b、基点 G、阶 n 等。",
+    what: "椭圆曲线参数识别：给曲线名、OID、DER 或 `p=...` 参数键值对，从内置 155 个具名参数/坐标模型与 4 个素数阶群中识别曲线，并列出域参数 p、a、b/d、基点 G、阶 n 与安全/生成元提示。",
     principle:
-      "椭圆曲线密码建在方程 $y^2 = x^3 + ax + b \\pmod p$ 上。每条标准曲线由一组固定参数 (p,a,b,G,n,h) 定义，并有唯一 OID。工具按名字/OID 匹配内置曲线库，回填全套参数。",
-    usage: "输入曲线名（如 secp256k1）、点分 OID 或 DER OID，输出该曲线的域参数。",
+      "椭圆曲线密码建在方程 $y^2 \\equiv x^3 + ax + b \\pmod{p}$（短 Weierstrass）、$a x^2 + y^2 \\equiv 1 + d x^2 y^2 \\pmod{p}$（扭曲 Edwards）、$B y^2 \\equiv x^3 + A x^2 + x \\pmod{p}$（Montgomery）或二元域 $y^2 + xy = x^3 + ax^2 + b$ 上。部分标准域分配了 OID，研究曲线与商群不一定有 OID。工具按名字、OID、DER 或显式域参数键值对匹配内置曲线库，并对反常曲线（$n = p$）与不同生成元约定给出明确警示。",
+    usage: "输入曲线名（如 `secp256k1`、`GOLDILOCKS`、`Anomalous`）、点分 OID、DER OID，或 `p=..., Gx=...` 形式的参数键值对（支持十进制与 `0x` 十六进制）。输入 `jq255s`、`jq255e`、`ristretto255` 或 `decaf448` 可查看素数阶群信息；名称查询不等于自动识别任意原始字节，也不代表对应签名/配对协议支持。",
     examples: [
       { in: "secp256k1", out: "p, a=0, b=7, G, n, h=1", desc: "比特币/以太坊用的曲线" },
+      { in: "GOLDILOCKS", out: "edwards over Fp, 448 bit, G_GOLDILOCKS = 2·G_Edwards448", desc: "MIRACL 早期 Goldilocks 生成元约定（与 RFC 8032 Edwards448 明确区分）" },
+      { in: "Anomalous", out: "SafeCurves-Anomalous (n = p) + 安全警告: COMPLETELY INSECURE / Smart's attack", desc: "SafeCurves 反常曲线教学样本，严禁生产使用" },
     ],
     formulas: [
-      { tex: "y^2 = x^3 + a x + b \\pmod p", caption: "短 Weierstrass 形式椭圆曲线方程" },
+      { tex: "y^2 \\equiv x^3 + a x + b \\pmod{p}", caption: "短 Weierstrass 形式椭圆曲线方程" },
+      { tex: "a x^2 + y^2 \\equiv 1 + d x^2 y^2 \\pmod{p}", caption: "扭曲 Edwards 形式椭圆曲线方程" },
     ],
-    tips: ["ECC 题先认曲线：secp256k1(a=0,b=7) 是加密货币标配；P-256 是 TLS 常用；Curve25519 走 Montgomery 形式。"],
-    aka: ["椭圆曲线", "ec curve", "secp256k1", "曲线识别", "ecc参数", "elliptic curve", "curve identification", "P-256", "curve25519", "曲线参数", "域参数", "曲线OID识别"],
+    tips: [
+      "ECC 题先认曲线：secp256k1 ($a=0, b=7$) 是加密货币标配；P-256 是 TLS 常用；Curve25519 走 Montgomery 形式；`p=...` 参数匹配可直接从题面素数反查曲线。",
+      "`GOLDILOCKS`（MIRACL 2023 前生成元，$G_{\\text{GOLDILOCKS}} = 2 \\cdot G_{\\text{Edwards448}}$）与 RFC 8032 `Edwards448`（也是 MIRACL 现行 `ED448`）及 SafeCurves 论文生成元（$G_y = 19$）方程相同但基点不同，切勿混用。",
+      "查询 `SafeCurves-Anomalous` / `Anomalous` 时工具会显式输出不安全警示：反常曲线满足 $n = p$（迹 $t = 1$），Smart $p$-adic 加法迁移可在线性时间内求解 ECDLP，仅作教学与攻击基准。",
+    ],
+    aka: ["椭圆曲线", "ec curve", "secp256k1", "曲线识别", "ecc参数", "elliptic curve", "curve identification", "P-256", "curve25519", "曲线参数", "域参数", "曲线OID识别", "GOLDILOCKS", "SafeCurves-Anomalous", "Anomalous"],
   },
 
   sshPubkeyParse: {

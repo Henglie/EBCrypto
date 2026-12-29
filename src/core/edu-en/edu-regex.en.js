@@ -20,7 +20,7 @@ export default {
       "each iteration consumes a fixed (or bounded) number of characters, so the split is unique and there is no exponential branching.\n" +
       "③ **Lookbehind** `(?<=...)` / `(?<!...)`: requires scanning history backwards, cost unbounded — rejected.\n" +
       "④ **Empty-matchable patterns**: a pattern that matches the empty string (`a*`, `^`, `(a|)`) makes the global loop spin in place — rejected.\n" +
-      "⑤ **Non-standard extensions**: `(?(`、`(?>`、`(?#`、`(?P<`、`(?i)` are all rejected; only `(?:`, `(?=`, `(?!`, `(?<name>` are supported.\n\n" +
+      "⑤ **Non-standard extensions**: `(?(` , `(?>` , `(?#` , `(?P<` , `(?i)` are all rejected; only `(?:`, `(?=`, `(?!`, `(?<name>` are supported.\n\n" +
       "**Budget guard for bounded nesting**: variable-length inner + `{m,n}` outer is estimated as the product of per-level upper bounds; above 10000 the pattern is rejected — " +
       "so `(\\d{1,3}\\.){3}` (3×3=9) passes while `(\\d{1,3}\\.){4000}` (12000) does not.\n\n" +
       "**Known residual risk (stated honestly)**: alternation is only compared by whether the **first characters** of the branches are pairwise distinct, so `(abc|abd)+` — same first char, separable suffix — is rejected as a conservative false positive; " +
@@ -39,11 +39,11 @@ export default {
       { in: "k1=v1", param: "extract: group=all joins every group of one match with tabs", out: "k1\tv1", desc: "all groups", run: { dir: "run", params: {"mode": "extract", "pattern": "([a-z0-9]+)=([a-z0-9]+)", "group": "all"} } },
       { in: "a b a c", param: "extract: pattern=[a-c], dedupe=true removes duplicates keeping first order", out: "a\nb\nc", desc: "dedupe", run: { dir: "run", params: {"mode": "extract", "pattern": "[a-c]", "dedupe": true} } },
       { in: "2026-10-26", param: "replace: pattern=(\\d{4})-(\\d{2})-(\\d{2}), replacement=$3/$2/$1", out: "26/10/2026", desc: "replace mode", run: { dir: "run", params: {"mode": "replace", "pattern": "(\\d{4})-(\\d{2})-(\\d{2})", "replacement": "$3/$2/$1", "replaceMode": "regex"} } },
-      { in: "abc", param: "replace: pattern=b, replacement=[$&] where $& is the whole match", out: "a[b]c", desc: "whole match reference", run: { dir: "run", params: {"mode": "replace", "pattern": "b", "replacement": "[$&]", "replaceMode": "regex"} } },
+      { in: "abc", param: "replace: pattern=b, replacement=[$&]", out: "a[b]c", desc: "whole match reference (`$&` is the whole match)", run: { dir: "run", params: {"mode": "replace", "pattern": "b", "replacement": "[$&]", "replaceMode": "regex"} } },
     ],
     formulas: [
       { tex: "\\text{extract}(s,p,g)=\\mathrm{join}(\\mathit{sep},\\ \\{m[g]\\mid m\\in\\mathrm{exec}_{g}(p,s)\\})", caption: "extract = repeated global matches, take group g from each, join by sep" },
-      { tex: "\\text{replace}(s,p,r)=s_0\\,r^{\\ast}\\,s_1\\,r^{\\ast}\\cdots", caption: "replace = unmatched segments interleaved with expanded templates ($n = group n)" },
+      { tex: "\\text{replace}(s,p,r)=s_0\\,r^{\\ast}\\,s_1\\,r^{\\ast}\\cdots", caption: "replace = unmatched segments interleaved with expanded templates (`$n` = group n)" },
     ],
     tips: [
       "For flags prefer `flag\\{[^}]+\\}` over `flag\\{.*\\}`: `.*` does not cross newlines without the `s` flag.",

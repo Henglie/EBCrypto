@@ -12,6 +12,7 @@
  * exeBridge — 通用本地桥（tool/args/stdin/files 自由组合，cat:'bridgeForensic'，requiresBridge）
  */
 import { register } from "./registry.js";
+import { fetchLocalBridge } from "./bridgeTransport.js";
 
 const BRIDGE_URL = "http://127.0.0.1:8181";  // 127.0.0.1 保证命中 bridge 监听的 IPv4 地址（localhost 可能解析到 ::1）
 const BRIDGE_TIMEOUT = 70000; // 略大于 bridge 的 60s
@@ -26,7 +27,7 @@ async function fetchJsonWithTimeout(url, ms, opts) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), ms);
   try {
-    const r = await fetch(url, { ...(opts || {}), signal: ctrl.signal });
+    const r = await fetchLocalBridge(url, { ...(opts || {}), signal: ctrl.signal });
     if (!r.ok) return { ok: false, error: `HTTP ${r.status}` };
     try {
       return { ok: true, json: await r.json() };
@@ -142,7 +143,7 @@ async function bridgeRun(tool, args, stdinBytes, filesMap, limits) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), BRIDGE_TIMEOUT);
   try {
-    const r = await fetch(`${BRIDGE_URL}/api/run`, {
+    const r = await fetchLocalBridge(`${BRIDGE_URL}/api/run`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

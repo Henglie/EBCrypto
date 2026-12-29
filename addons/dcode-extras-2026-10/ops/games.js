@@ -1,3 +1,4 @@
+import GAME_EDUCATION from "../education/game-inputs.js";
 /*
  * dcode-extras · 谜题求解器批（对标 dCode Jeux de Société / Jeux de Nombres 未入主件部分）
  * 数独 9×9 / 24 点 / Mastermind / 幻方 已由 dcode-puzzlesolver 插件覆盖，不重复。
@@ -5,6 +6,11 @@
  */
 
 import { runOp, parseList, shuffled } from "../lib/util.js";
+import { wordQueryFields, wordQueryInput, wordQueryToFields } from "../lib/wordInputAdapters.js";
+import { runLatinSquare } from "../../../src/core/latinSquare.js";
+import LATIN_EDUCATION from "../education/latin-square.js";
+import TAKUZU_EDUCATION from "../education/takuzu.js";
+import GAME_DETAILS from "../education/games-details.js";
 
 const CAT = "dcode-extras-2026-10/cat-game";
 const P = (key, label, ph) => ({ key, label, type: "text", default: "", placeholder: ph || "" });
@@ -15,7 +21,7 @@ function taquinSolve(start, size, budget) {
   const n2 = size * size;
   const goal = Array.from({ length: n2 }, (_, i) => (i + 1) % n2); // 0 = 空格
   const startKey = start.join(",");
-  if (startKey === goal.join(",")) return { moves: [], note: "已还原" };
+  if (startKey === goal.join(",")) return { moves: [], nodes: 0, note: "已还原" };
   // 可解性：逆序数奇偶（宽度奇数：逆序数须为偶）
   let inv = 0;
   const tiles = start.filter((x) => x !== 0);
@@ -61,7 +67,7 @@ function taquinSolve(start, size, budget) {
   const board = start.slice();
   const zpos0 = start.indexOf(0);
   while (bound <= 80) {
-    nodes = 0; path = [];
+    path = [];
     const b = board.slice();
     if (DFS(b, zpos0, 0, bound, 0)) return { moves: path, nodes };
     bound += 2;
@@ -70,17 +76,21 @@ function taquinSolve(start, size, budget) {
 }
 export const taquinOps = runOp("dcode-extras-2026-10/game-taquin", CAT, "数字华容道求解（Taquin）", "3×3 最优解 / 4×4 预算内解（IDA*+曼哈顿）。输入：按行空格分隔，0=空格，行间换行或 / 。输出移动数字序列",
   (t, p) => {
-    const src = String(t).replace(/\//g, "\n").trim();
+    const src = String(t).replace(/_/g, "0").replace(/\//g, "\n").trim();
+    if (src.length > 16384) throw new Error("盘面文本超过 16 KiB");
     let toks = src.split(/[\s,]+/).filter(Boolean);
-    // 兼容粘连输入：9/16/25 连写数字按字符拆
-    if (toks.length === 1 && /^\d+$/.test(toks[0]) && [9, 16, 25].includes(toks[0].length)) {
+    // Only the 3×3 format has single-digit tile identities.
+    if (toks.length === 1 && /^[0-8]{9}$/.test(toks[0])) {
       toks = [...toks[0]];
     }
+    if (!toks.every(token => /^\d+$/.test(token))) throw new Error("盘面只接受十进制整数，空格用 0 或 _");
     const nums = toks.map(Number);
-    const size = Number((p && p.size) || 0) || (nums.length === 9 ? 3 : nums.length === 16 ? 4 : nums.length === 25 ? 5 : 0);
-    if (!size) throw new Error("自动识别失败：需要 9/16/25 个数字（0=空格）");
+    const explicitSize = Number(p?.size ?? 0);
+    const size = explicitSize === 0 ? Math.sqrt(nums.length) : explicitSize;
+    if (![3, 4, 5].includes(size) || nums.length !== size * size) throw new Error("边长必须为 3/4/5，且恰好提供 N² 个数字（0=空格）");
     if (!nums.every((x) => Number.isInteger(x) && x >= 0 && x < size * size) || new Set(nums).size !== nums.length) throw new Error("数字必须是 0..N²-1 的一个排列");
-    const budget = Math.min(Number((p && p.budget) || 2e6) || 2e6, 2e7);
+    const budget = p?.budget == null || String(p.budget).trim() === "" ? 2e6 : Number(p.budget);
+    if (!Number.isSafeInteger(budget) || budget < 1 || budget > 2e7) throw new Error("节点预算必须是 1..20000000 的整数");
     const r = taquinSolve(nums, size, budget);
     if (r.unsolvable) return "该盘面不可解（逆序数奇偶性不符）";
     return `可解。最优/找到的移动序列（依次点击这些数字）：\n${r.moves.join(" → ") || "（已还原）"}\n共 ${r.moves.length} 步（搜索 ${r.nodes} 节点）`;
@@ -139,11 +149,11 @@ export const lightsoutOps = runOp("dcode-extras-2026-10/game-lightsout", CAT, "�
     for (let i = 0; i < N; i++) if (!pivots.includes(i)) free.push(i);
     const grid = [];
     for (let r = 0; r < n; r++) grid.push(clicks.slice(r * n, r * n + n).join(""));
-    return (free.length ? `解不唯一（自由变量 ${free.length} 个），以下是一个最简解：\n` : "") + grid.join("\n") + `\n共点击 ${clicks.filter(Boolean).length} 次`;
+    return (free.length ? `解不唯一（自由变量 ${free.length} 个），以下是一个可行解（不保证最少点击）：\n` : "") + grid.join("\n") + `\n共点击 ${clicks.filter(Boolean).length} 次`;
   });
 
 // ---------- Bulls & Cows ----------
-export const bullscowsOps = runOp("dcode-extras-2026-10/game-bullscows", CAT, "Bulls & Cows 候选枚举", "按历史猜测反馈（格式：猜测 :xAyB 每行一条）枚举全部一致 4 位候选；数字可重复开关",
+export const bullscowsOps = runOp("dcode-extras-2026-10/game-bullscows", CAT, "Bulls & Cows 候选枚举", "按历史猜测反馈（格式：猜测 :xAyB 每行一条）枚举全部一致 3..6 位数字候选；数字可重复开关",
   (t, p) => {
     const uniq = String((p && p.uniq) || "oui") === "oui";
     const lines = parseList(t);
@@ -155,6 +165,8 @@ export const bullscowsOps = runOp("dcode-extras-2026-10/game-bullscows", CAT, "B
       hist.push({ g: m[1], a: +m[2], b: +m[3] });
     }
     const L = hist[0].g.length;
+    if (hist.some(h => h.g.length !== L)) throw new Error("所有猜测的长度必须一致");
+    if (hist.some(h => h.a > L || h.b > L || h.a + h.b > L)) throw new Error("反馈 A/B 不能超过猜测长度，且 A+B 不能大于长度");
     const score = (cand, g) => {
       let a = 0, b = 0;
       const cc = [...cand], gg = [...g];
@@ -163,9 +175,9 @@ export const bullscowsOps = runOp("dcode-extras-2026-10/game-bullscows", CAT, "B
       return [a, b];
     };
     const out = [];
-    const total = uniq ? 10 * 9 * 8 * 7 : 10 ** L;
+    const total = uniq ? Array.from({ length: L }, (_, i) => 10 - i).reduce((a, b) => a * b, 1) : 10 ** L;
     if (total > 1e7) throw new Error("位数过长");
-    if (uniq && L <= 4) {
+    if (uniq) {
       for (let i = 0; i < 10 ** L; i++) {
         const c = String(i).padStart(L, "0");
         if (new Set(c).size !== L) continue;
@@ -180,13 +192,31 @@ export const bullscowsOps = runOp("dcode-extras-2026-10/game-bullscows", CAT, "B
     return `一致候选 ${out.length} 个：\n${out.join(" ")}`;
   }, [SEL("uniq", "数字不重复", "oui", [{ value: "oui", label: "不重复" }, { value: "non", label: "可重复" }])]);
 
+bullscowsOps.inputEditor = { version: 1, kind: "feedback-history", game: "bulls-cows", serialization: "guess-ab" };
+
 // ---------- Cryptarithme（字谜算式） ----------
 export const cryptarithmOps = runOp("dcode-extras-2026-10/game-cryptarithm", CAT, "Cryptarithme 字谜算式", "SEND+MORE=MONEY 类字母算式求解（不同字母=不同数字，首字母≠0；支持 + - = ；预算 5e6 节点）",
   (t) => {
-    const src = String(t).replace(/\s+/g, "");
-    if (!/^[A-Z+\-]*=[A-Z+\-]*$|^[A-Z+\-]+=[A-Z+\-]+$/.test(src) || !src.includes("=")) throw new Error("格式：SEND+MORE=MONEY（大写字母与 + − =）");
+    const raw = String(t);
+    if (raw.length > 8192) throw Object.assign(new Error("字谜原始输入超过 8192 字符"), { code: "CRYPTARITHM_INPUT_LIMIT" });
+    const src = raw.replace(/\s+/g, "");
+    if (src.length > 512) throw Object.assign(new Error("字谜去空白后的算式超过 512 字符"), { code: "CRYPTARITHM_INPUT_LIMIT" });
+    if (!/^[A-Z]+(?:[+\-][A-Z]+)*=[A-Z]+$/.test(src)) throw new Error("格式：SEND+MORE=MONEY（左侧为大写字母词的加减式，右侧为单个大写字母词）");
     const [lhs, rhs] = src.split("=");
     const terms = lhs.split(/(?=[+\-])/).map((x) => x.replace(/^[+\-]/, ""));
+    // Conservative bounds cover every assignment before searching. All word
+    // accumulations and partial signed sums must stay exact Number integers.
+    const wordBound = word => {
+      if (word.length > 15) throw Object.assign(new Error("字谜每个字母词最多 15 位，以保证十进制整数精确计算"), { code: "CRYPTARITHM_PRECISION" });
+      return 10 ** word.length - 1;
+    };
+    wordBound(rhs);
+    let sumBound = 0;
+    for (const term of terms) {
+      const bound = wordBound(term);
+      if (bound > Number.MAX_SAFE_INTEGER - sumBound) throw Object.assign(new Error("字谜各项的保守绝对和超过 Number.MAX_SAFE_INTEGER；请缩短数字词或减少项数"), { code: "CRYPTARITHM_PRECISION" });
+      sumBound += bound;
+    }
     const signs = [];
     for (const m of lhs.matchAll(/[+\-]/g)) signs.push(m[0] === "-" ? -1 : 1);
     const letters = [...new Set(src.replace(/[^A-Z]/g, "").split(""))];
@@ -300,51 +330,20 @@ export const takuzuOps = runOp("dcode-extras-2026-10/game-takuzu", CAT, "Takuzu/
   });
 
 // ---------- 拉丁方 ----------
-export const latinOps = runOp("dcode-extras-2026-10/game-latin", CAT, "拉丁方生成/校验（Carré Latin）", "生成 n 阶循环拉丁方（(i+j) mod n）；若输入网格（含 _ 空格）则校验规则或补全循环结构",
-  (t, p) => {
-    const src = String(t).trim();
-    if (/^[\d_.\s]+$/.test(src) && src.includes("_")) {
-      const rows = parseList(src).map((r) => r.replace(/[^0-9_]/g, ""));
-      const n = rows.length;
-      if (n < 2 || n > 12 || !rows.every((r) => r.length === n)) throw new Error("需要 n×n 网格（n=2..12），空格 _");
-      const missing = [];
-      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (rows[i][j] === "_") missing.push([i, j]);
-      // 单元约束传播 + 回溯
-      let nodes = 0;
-      const ok = (i, j, v, grid) => {
-        for (let k = 0; k < n; k++) { if (grid[i][k] === v && k !== j) return false; if (grid[k][j] === v && k !== i) return false; }
-        return true;
-      };
-      const grid = rows.map((r) => [...r]);
-      const rec = (idx) => {
-        if (++nodes > 1e6) throw new Error("搜索超限");
-        if (idx === missing.length) return true;
-        const [i, j] = missing[idx];
-        for (let v = 1; v <= n; v++) {
-          if (!ok(i, j, v, grid)) continue;
-          grid[i][j] = v;
-          if (rec(idx + 1)) return true;
-          grid[i][j] = "_";
-        }
-        return false;
-      };
-      const has = rec(0);
-      return has ? `补全（${missing.length} 空格）：\n${grid.map((r) => r.join("")).join("\n")}` : "无解";
-    }
-    const n = Number((p && p.n) || t) || 0;
-    if (!Number.isInteger(n) || n < 2 || n > 26) throw new Error("给 n（2..26）生成循环拉丁方，或给带 _ 的网格");
-    const sym = n <= 9;
-    const rows = [];
-    for (let i = 0; i < n; i++) {
-      const row = [];
-      for (let j = 0; j < n; j++) {
-        const v = ((i + j) % n) + 1;
-        row.push(sym ? String(v) : String.fromCharCode(64 + v));
-      }
-      rows.push(row.join(" "));
-    }
-    return `循环拉丁方 L(i,j) = (i+j) mod ${n} + 1：\n${rows.join("\n")}`;
-  }, [P("n", "阶数（生成模式）", "5")]);
+export const latinOps = runOp("dcode-extras-2026-10/game-latin", CAT, "拉丁方生成/校验（Carré Latin）", "生成 2..26 阶循环拉丁方；按行列约束校验或补全 2..12 阶网格，不要求数独宫格约束。",
+  runLatinSquare, [
+    { key: "mode", label: "操作模式", type: "select", default: "auto", uiHidden: true, options: [{ value: "auto", label: "兼容旧输入" }, { value: "solve", label: "补全棋盘" }, { value: "generate", label: "生成循环方阵" }] },
+    P("n", "阶数（生成模式，2..26）", "5"),
+  ]);
+latinOps.fieldsJoin = "\n";
+latinOps.fields = Array.from({ length: 12 }, (_, i) => ({ key: "r" + (i + 1), label: "第 " + (i + 1) + " 行", rows: 1, required: false, allowEmpty: true }));
+latinOps.inputToFields = text => {
+  const rows = String(text ?? "").replace(/\r\n?/g, "\n").trim().split("\n");
+  if (rows.length > 12) throw new Error("拉丁方求解最多 12 行；大阶数只支持生成");
+  return Object.fromEntries(rows.map((value, i) => ["r" + (i + 1), value]));
+};
+latinOps.inputEditor = { version: 1, kind: "game-grid", game: "latin", sizes: [2,3,4,5,6,7,8,9,10,11,12], defaultSize: 5, rowFields: latinOps.fields.map(field => field.key), serialization: "latin-integers", empty: 0, modeParameter: "mode" };
+latinOps.education = LATIN_EDUCATION;
 
 // ---------- 通用尺寸数独（4/6/9/12） ----------
 export const sudokuOps = runOp("dcode-extras-2026-10/game-sudoku", CAT, "数独 · 尺寸泛化（4/6/9/12）", "标准盒式数独求解：4×4(2×2 盒)、6×6(2×3)、9×9(3×3)、12×12(3×4)。输入按行，0/_/. 为空；回溯+候选最少优先（9×9 已有数独插件，此为尺寸泛化）",
@@ -410,11 +409,11 @@ export const sudokuOps = runOp("dcode-extras-2026-10/game-sudoku", CAT, "数独 
   });
 
 // ---------- Set（纸牌游戏集合） ----------
-export const setOps = runOp("dcode-extras-2026-10/game-set", CAT, "Set 集合牌求解", "12 张牌找全部合法 Set（三张牌每项属性：全同或全不同）。牌记法：四个字符 数字 颜色 形状 填充，如 1RSD=1红菱实",
+export const setOps = runOp("dcode-extras-2026-10/game-set", CAT, "Set 集合牌求解", "找出输入牌组的全部合法 Set（三张牌每项属性全同或全不同）。牌记法为数量/颜色/形状/填充四个字符，如 1RSS；文字码不是原站牌面图片",
   (t) => {
     const cards = String(t).trim().split(/[\s,;]+/).filter(Boolean);
-    if (cards.length < 3 || cards.length > 20) throw new Error("3..20 张牌，每张 4 字符（如 1RSD）");
-    for (const c of cards) if (!/^[123][RGBP][SDO][SEHO]$/i.test(c)) throw new Error(`牌「${c}」记法应为：数量123 颜色RGB紫P 形状S菱O椭圆D? 详见说明`);
+    if (cards.length < 3 || cards.length > 20) throw new Error("3..20 张牌，每张 4 字符（如 1RSS）");
+    for (const c of cards) if (!/^[123][RGBP][SDO][SEHO]$/i.test(c)) throw new Error(`牌「${c}」记法应为：数量123、颜色RGBP、形状SDO、填充SEHO；每个属性使用一致记号`);
     const sets = [];
     for (let a = 0; a < cards.length; a++)
       for (let b = a + 1; b < cards.length; b++)
@@ -433,9 +432,8 @@ export const setOps = runOp("dcode-extras-2026-10/game-set", CAT, "Set 集合牌
 export const lexiconOps = runOp("dcode-extras-2026-10/game-lexicon", CAT, "词典求解引擎（词表自带）", "自带词表（每行一词）之上做：Boggle 网格搜词 / Wordle 反馈过滤 / 变位词 anagram / 模式匹配（. 任意、* 任意长）。dCode 内置法语词典，本件不捆绑词典、由用户提供（体积与授权考虑）",
   (t, p) => {
     const mode = String((p && p.mode) || "pattern");
-    const parts = String(t).split(/^\s*={3,}\s*$/m);
-    if (parts.length !== 2) throw new Error("上半区：查询（Boggle 网格行 / Wordle 反馈行 / 字母集 / 模式），一行 === 分隔，下半区：词表每行一词");
-    const q = parts[0].trim(), words = parseList(parts[1]).map((w) => w.toUpperCase());
+    const operands = wordQueryInput(t, p);
+    const q = operands.query.trim(), words = parseList(operands.dictionary).map((w) => w.toUpperCase());
     if (!words.length || words.length > 200000) throw new Error("词表 1..200000 行");
     if (mode === "pattern") {
       const pat = new RegExp("^" + q.trim().replace(/[.+*?^${}()|[\]\\]/g, (c) => (c === "." ? "." : c === "*" ? ".*" : "\\" + c)) + "$", "i");
@@ -449,15 +447,16 @@ export const lexiconOps = runOp("dcode-extras-2026-10/game-lexicon", CAT, "词�
       return hits.length ? `字母集 ${k.split("").join(",")} 的变位词 ${hits.length} 个：\n${hits.join("\n")}` : "词表中无变位词";
     }
     if (mode === "wordle") {
-      // 输入：既有猜测与反馈，每行 "stare : GYYB."（G绿 Y黄 .灰），多行
+      // 输入：既有猜测与反馈，每行 "stare : GYY.."（G绿 Y黄 .灰），多行
       const hist = parseList(q).map((l) => {
         const m = l.replace(/\s/g, "").match(/^([A-Za-z]+):([GY.]+)$/);
-        if (!m) throw new Error(`反馈行「${l}」格式应为 stare:GYYB.`);
+        if (!m) throw new Error(`反馈行「${l}」格式应为 stare:GYY..`);
         if (m[1].length !== m[2].length) throw new Error(`「${l}」猜测与反馈长度不一致`);
         return { g: m[1].toUpperCase(), f: m[2] };
       });
-      if (!hist.length) throw new Error("至少一行「stare:GYYB.»");
+      if (!hist.length) throw new Error("至少一行「stare:GYY..」");
       const L = hist[0].g.length;
+      if (hist.some(h => h.g.length !== L)) throw new Error("所有 Wordle 猜测的长度必须一致");
       const filter = (w) => {
         if (w.length !== L) return false;
         for (const { g, f } of hist) {
@@ -467,6 +466,7 @@ export const lexiconOps = runOp("dcode-extras-2026-10/game-lexicon", CAT, "词�
           }
           for (let i = 0; i < L; i++) {
             if (f[i] === "Y") {
+              if (w[i] === g[i]) return false;
               const k = rest.indexOf(g[i]);
               if (k < 0) return false;
               rest[k] = null;
@@ -513,17 +513,28 @@ export const lexiconOps = runOp("dcode-extras-2026-10/game-lexicon", CAT, "词�
     throw new Error(`未知模式 ${mode}`);
   }, [SEL("mode", "模式", "pattern", [{ value: "pattern", label: "模式匹配" }, { value: "anagram", label: "变位词" }, { value: "wordle", label: "Wordle 过滤" }, { value: "boggle", label: "Boggle 网格" }])]);
 
+lexiconOps.fieldsMode = "slots";
+lexiconOps.fields = wordQueryFields;
+lexiconOps.inputToFields = wordQueryToFields;
+lexiconOps.batchExample = { inputKind: "none", input: "", params: { mode: "pattern" }, fields: { query: "C.T", dictionary: "CAT\nCOT\nCUT\nCOAT" } };
+
 export const OPS = [
   taquinOps, hanoiOps, lightsoutOps, bullscowsOps, cryptarithmOps, kakuroOps,
   takuzuOps, latinOps, sudokuOps, setOps, lexiconOps,
 ];
 
 // Operation semantic metadata declarations (v1, metadata only).
+for (const op of OPS) {
+  const shortId = op.id.slice(op.id.lastIndexOf("/") + 1);
+  if (GAME_DETAILS[shortId]) op.education = GAME_DETAILS[shortId];
+}
+
 const __opSemantics = Object.freeze({
   "game-bullscows": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:analysis"]},
   "game-cryptarithm": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:analysis"]},
   "game-hanoi": {"metadataVersion":1,"actionKind":"generate","actionVerbs":{"run":"construct"},"tags":["domain:recreation","purpose:generation"]},
   "game-kakuro": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:recreation","purpose:calculation"]},
+  "game-latin": {"metadataVersion":1,"actionDefault":"unreviewed","actionModes":[{"when":{"mode":"solve"},"actionKind":"analyze","verbs":{"run":"analyze"}},{"when":{"mode":"generate"},"actionKind":"generate","verbs":{"run":"generate"}}],"tags":["domain:recreation","math:combinatorics"]},
   "game-lexicon": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:analysis","data:text"]},
   "game-lightsout": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:analysis","math:algebra"]},
   "game-set": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:analysis"]},
@@ -536,3 +547,112 @@ for (const __op of OPS) {
   const __d = __opSemantics[__short];
   if (__d) Object.assign(__op, __d);
 }
+
+
+takuzuOps.fieldsJoin = "\n";
+takuzuOps.fields = Array.from({ length: 10 }, (_,i) => ({ key: "r" + (i + 1), label: "第 " + (i + 1) + " 行", rows: 1, required: false, allowEmpty: true }));
+takuzuOps.inputEditor = { version: 1, kind: "game-grid", game: "takuzu", sizes: [2,4,6,8,10], defaultSize: 4, rowFields: takuzuOps.fields.map(field => field.key), serialization: "takuzu-symbols", empty: null };
+takuzuOps.education = TAKUZU_EDUCATION;
+
+// Board editing is declared as data; the existing text solvers remain unchanged.
+sudokuOps.inputEditor = {
+  "version": 1,
+  "kind": "game-grid",
+  "game": "sudoku",
+  "sizes": [
+    4,
+    6,
+    9,
+    12
+  ],
+  "defaultSize": 9,
+  "rowFields": [
+    "r1",
+    "r2",
+    "r3",
+    "r4",
+    "r5",
+    "r6",
+    "r7",
+    "r8",
+    "r9",
+    "r10",
+    "r11",
+    "r12"
+  ],
+  "serialization": "sudoku-symbols",
+  "empty": 0,
+  "boxes": {
+    "4": [
+      2,
+      2
+    ],
+    "6": [
+      2,
+      3
+    ],
+    "9": [
+      3,
+      3
+    ],
+    "12": [
+      3,
+      4
+    ]
+  }
+};
+sudokuOps.education = GAME_EDUCATION["game-sudoku"];
+lightsoutOps.inputEditor = {
+  "version": 1,
+  "kind": "game-grid",
+  "game": "lightsout",
+  "sizes": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+  ],
+  "defaultSize": 5,
+  "rowFields": [
+    "r1",
+    "r2",
+    "r3",
+    "r4",
+    "r5",
+    "r6",
+    "r7",
+    "r8",
+    "r9",
+    "r10"
+  ],
+  "serialization": "binary-rows",
+  "empty": 0
+};
+lightsoutOps.education = GAME_EDUCATION["game-lightsout"];
+taquinOps.inputEditor = {
+  "version": 1,
+  "kind": "game-grid",
+  "game": "taquin",
+  "sizes": [
+    3,
+    4,
+    5
+  ],
+  "defaultSize": 4,
+  "rowFields": [
+    "r1",
+    "r2",
+    "r3",
+    "r4",
+    "r5"
+  ],
+  "serialization": "space-integers",
+  "empty": 0,
+  "sizeParameter": "size"
+};
+taquinOps.education = GAME_EDUCATION["game-taquin"];

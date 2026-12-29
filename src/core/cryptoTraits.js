@@ -3,18 +3,22 @@ const groups = [
   [["math:lattice", "domain:post-quantum"], [
     "mlkemKeyGen", "mlkemEncaps", "mlkemDecaps", "mldsaKeyGen", "mldsaSign", "mldsaVerify",
     "falconKeyGen", "falconSign", "falconVerify", "falconPkParse", "ntruKeyGen", "ntru",
-    "ntruPack", "ntruUnpack",
+    "ntruPack", "ntruUnpack", "frodoKemKeyGen", "frodoKemEncaps", "frodoKemDecaps",
   ]],
   [["math:lattice", "scope:simulation", "scope:education"], ["lweToy", "ntruToy"]],
   [["math:lattice", "scope:education"], ["ntruCca2"]],
   [["math:lattice", "scope:simulation", "scope:education", "domain:homomorphic"], ["bfvToy"]],
-  [["math:code-based", "domain:post-quantum"], ["hqcKeyGen", "hqc"]],
-  [["domain:post-quantum", "scope:hybrid"], ["xwingKeyGen", "xwingEncaps", "xwingDecaps"]],
-  [["domain:post-quantum", "scope:format"], ["pqcBlobParse"]],
-  [["math:hash-based", "domain:post-quantum"], [
-    "slhdsaKeyGen", "slhdsaSign", "slhdsaVerify", "xmssKeyGen", "xmssSign", "xmssVerify", "lmsSign", "lmsVerify",
+  [["math:code-based", "domain:post-quantum"], [
+    "hqcKeyGen", "hqc",
+    "mcelieceKeyGen", "mcelieceEncaps", "mcelieceDecaps",
+    "bikeKemKeyGen", "bikeKemEncaps", "bikeKemDecaps",
   ]],
-  [["domain:quantum", "scope:simulation", "scope:education"], ["bb84Qkd", "quantumToy"]],
+  [["domain:post-quantum", "scope:hybrid"], ["xwingKeyGen", "xwingEncaps", "xwingDecaps", "tlsHybridKemKeyGen", "tlsHybridKemEncaps", "tlsHybridKemDecaps"]],
+  [["domain:post-quantum", "scope:format"], ["pqcBlobParse", "pqcKeyFormat"]],
+  [["math:hash-based", "domain:post-quantum"], [
+    "slhdsaKeyGen", "slhdsaSign", "slhdsaVerify", "xmssKeyGen", "xmssSign", "xmssVerify", "lmsKeyGen", "lmsSign", "lmsVerify",
+  ]],
+  [["domain:quantum", "scope:simulation", "scope:education"], ["bb84Qkd", "e91Qkd", "b92Qkd", "quantumToy"]],
   [["scope:simulation", "scope:education"], ["mpcToy"]],
 ];
 const traitsById = new Map();

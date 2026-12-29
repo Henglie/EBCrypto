@@ -2,8 +2,9 @@
  * cshake.js — cSHAKE128 / cSHAKE256 可定制可扩展输出函数（NIST SP 800-185 §3.3）。
  *
  * cSHAKE = SHAKE 加「函数名 N」与「定制串 S」两个域分隔输入：
- *   cSHAKE128(X, L, N, S) = KECCAK[168](bytepad(encode_string(N) || encode_string(S), 168) ‖ X, L)
- *   cSHAKE256(X, L, N, S) = KECCAK[136](bytepad(encode_string(N) || encode_string(S), 136) ‖ X, L)
+ *   cSHAKE128(X, L, N, S) = KECCAK[256](bytepad(encode_string(N) || encode_string(S), 168) ‖ X ‖ 00, L)
+ *   cSHAKE256(X, L, N, S) = KECCAK[512](bytepad(encode_string(N) || encode_string(S), 136) ‖ X ‖ 00, L)
+ *   KECCAK[c] 的 c 是容量位数；00 是两个域分隔零比特，字节实现的定界后缀是 0x04。
  *   spec 规定：N 与 S 同时为空时等价于 SHAKE128/256（无前缀，pad 0x1f）——实现必须
  *   特判，否则 bytepad(01 00 01 00, rate) 前缀会破坏等价性（pycryptodomex 同口径）。
  *
@@ -95,12 +96,21 @@ function toHex(b) { return Array.from(b).map((x) => x.toString(16).padStart(2, "
 
 register({
   id: "cshake",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"],
   cat: "hash",
   name: "cSHAKE",
   family: "cshake",
   familyLabel: "cSHAKE",
   desc: "cSHAKE128/256 可定制 XOF（NIST SP 800-185 §3.3）：SHAKE 加「函数名 N」与「定制串 S」域分隔输入（bytepad(encode_string(N)‖encode_string(S)) 前缀，pad 0x04）。N=S 同时为空 ⇔ SHAKE128/256（spec 等价）。KMAC = cSHAKE(N=\"KMAC\") 的封装（见 KMAC op）；SHA-3 = 定长 KECCAK[c]。海绵复用 hash.js Keccak-f[1600]，与 pycryptodomex 逐字节对拍",
   acceptsBytes: true, textTransit: true,
+  // inputEnc represents N/S only. The primary message has its own byte view.
+  ioPresentation: {
+    version: 1,
+    input: { run: { owner: 'view', defaultView: 'text', extraViews: ['base32'] } },
+  },
   params: [
     { key: "bits", label: "安全强度", type: "select", default: 128, options: [
       { value: 128, label: "128（cSHAKE128，rate 168）" },

@@ -7,6 +7,9 @@ export default {
       { in: "dCode", out: "52b5wk540", desc: "Decodes to dCode followed by one space." },
       { in: "Twin Hex", out: "3x35gu14 56g", desc: "Even-length plaintext is preserved." },
     ],
+    formulas: [
+      { tex: "\\mathrm{idx}(x,y) = (x - 32) \\times 96 + (y - 32)", caption: "Twin-Hex 96×96 character-pair index (encoded as 3-char base36)" },
+    ],
     tips: ["a and a followed by one space have the same encoding.", "Reference: https://www.dcode.fr/twin-hex-cipher", "Twin-Hex uses base36, not hexadecimal."],
     aka: ["twin hex", "twinhex", "twin-hex", "Twin Hex cipher", "character pair encoding", "96x96 table", "base36 pairs", "Twin Hex decoder", "Twin Hex encoder", "paired ASCII encoding", "双字符编码", "双字符查表"],
   },

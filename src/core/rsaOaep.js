@@ -11,12 +11,13 @@
  *   （OpenSSL/Node `RSA_PKCS1_OAEP_PADDING` 同款口径，可互解）。
  *
  * 密钥输入：加密 = 公钥（PEM 或 n,e 十进制）；解密 = 私钥（PEM 或 n,e,d 十进制）。
+ *   SPKI / PKCS#8 解析严格校验 rsaEncryption OID（1.2.840.113549.1.1.1）与 PKCS#8 version=0。
  * 随机性：加密 seed 默认取统一随机源（randSource.randomBytes），
  *   可显式给 seed（hLen 字节 hex）用于确定性复现。解密不取随机。
  *
  * 红线：纯 BigInt 本地计算，零外发；与 node:crypto（OpenSSL）逐字节对拍通过。
- *       解密失败统一报错文案，不区分「格式错 / 密钥错」（RFC 8017 §7.1.2 侧信道要求，
- *       本工具按显式报错处理并如实告知该限制）。
+ *       解码路径不因 em[0] !== 0 早退跳过 MGF1，始终完成两次 MGF1 与常结构扫描并汇总至
+ *       单一位掩码后抛出统一错误文案（RFC 8017 §7.1.2 Step 1c & 3g；纯 JS 非硬件级恒时证明）。
  */
 
 import { register } from "./registry.js";
@@ -33,15 +34,18 @@ const HASH_OPTIONS = Object.entries(HASHES).map(([value, h]) => ({
   value, label: `${h.label}（hLen=${h.hLen} 字节，MGF1 同源）`,
 }));
 
+/** rsaEncryption OID (1.2.840.113549.1.1.1) DER 内容字节（RFC 8017 §A.1）。 */
+const RSA_ENCRYPTION_OID_BYTES = Uint8Array.of(0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01);
+
 async function hashBytes(hashKey, data) {
   const h = HASHES[hashKey];
+  if (!h) throw new Error(`未知哈希档：${hashKey}`);
   if (!globalThis.crypto?.subtle) throw new Error("当前环境不支持 WebCrypto（需 HTTPS 或 localhost）");
   return new Uint8Array(await crypto.subtle.digest(h.subtleName, data));
 }
 
 /** MGF1（RFC 8017 附录 B.2.1）：T = Hash(seed‖I2OSP(counter,4)) 串联截断。 */
 async function mgf1(hashKey, seed, maskLen) {
-  const hLen = HASHES[hashKey].hLen;
   const out = new Uint8Array(maskLen);
   const block = new Uint8Array(seed.length + 4);
   block.set(seed, 0);
@@ -65,7 +69,7 @@ function hexToBytes(hex, label = "hex") {
   if (!s) throw new Error(`缺少输入（${label}）`);
   if (s.length % 2 || /[^0-9a-fA-F]/.test(s)) throw new Error(`${label} 非法：须为偶数个 hex 字符`);
   const out = new Uint8Array(s.length / 2);
-  for (let i = 0; i < out.length; i++) out[i] = parseInt(s.substr(i * 2, 2), 16);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(s.slice(i * 2, i * 2 + 2), 16);
   return out;
 }
 function bytesToHex(b) { return Array.from(b).map((x) => x.toString(16).padStart(2, "0")).join(""); }
@@ -81,6 +85,12 @@ function xorBytes(a, b) {
   const out = new Uint8Array(a.length);
   for (let i = 0; i < a.length; i++) out[i] = a[i] ^ b[i];
   return out;
+}
+
+function bytesEqualExact(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
 }
 
 // ---- RSA 密钥解析（十进制 / PEM） ----
@@ -109,6 +119,23 @@ function pemToDer(pem) {
   return { label: m[1], der: Uint8Array.from(bin, (ch) => ch.charCodeAt(0)) };
 }
 
+/** 严格校验 SPKI / PKCS#8 AlgorithmIdentifier 为 rsaEncryption (1.2.840.113549.1.1.1)。 */
+function assertRsaAlgorithmIdentifier(algNode, containerLabel) {
+  if (!algNode || algNode.tag !== 0x30 || !Array.isArray(algNode.children) || algNode.children.length < 1 || algNode.children.length > 2) {
+    throw new Error(`${containerLabel} 非法：AlgorithmIdentifier 结构不符`);
+  }
+  const oidNode = algNode.children[0];
+  if (oidNode.tag !== 0x06 || !bytesEqualExact(oidNode.value, RSA_ENCRYPTION_OID_BYTES)) {
+    throw new Error(`${containerLabel} 非法：算法 OID 不是 rsaEncryption (1.2.840.113549.1.1.1)`);
+  }
+  if (algNode.children.length === 2) {
+    const paramNode = algNode.children[1];
+    if (paramNode.tag !== 0x05 || paramNode.value.length !== 0) {
+      throw new Error(`${containerLabel} 非法：rsaEncryption AlgorithmIdentifier 参数须为 NULL 或省略`);
+    }
+  }
+}
+
 /** DER SEQUENCE(RSAPublicKey) → {n,e}。 */
 function rsaPubFromDer(der) {
   const root = derDecode(der);
@@ -126,7 +153,8 @@ function parsePublicPem(pem) {
   if (label === "RSA PUBLIC KEY") return rsaPubFromDer(der);
   if (label === "PUBLIC KEY") {
     const root = derDecode(der); // SubjectPublicKeyInfo
-    if (root.tag !== 0x30 || root.children.length < 2) throw new Error("SPKI 非法：结构不符");
+    if (root.tag !== 0x30 || root.children.length !== 2) throw new Error("SPKI 非法：结构不符");
+    assertRsaAlgorithmIdentifier(root.children[0], "SPKI");
     const bit = root.children[1];
     if (bit.tag !== 0x03 || bit.value.length < 1 || bit.value[0] !== 0) {
       throw new Error("SPKI 非法：subjectPublicKey 须为 0 未用位的 BIT STRING");
@@ -143,6 +171,11 @@ function parsePrivatePem(pem) {
   if (label === "PRIVATE KEY") {
     const root = derDecode(der); // PKCS#8 PrivateKeyInfo
     if (root.tag !== 0x30 || root.children.length < 3) throw new Error("PKCS#8 非法：结构不符");
+    const ver = root.children[0];
+    if (ver.tag !== 0x02 || derBytesToBigint(ver.value) !== 0n) {
+      throw new Error("PKCS#8 非法：PrivateKeyInfo version 须为 0");
+    }
+    assertRsaAlgorithmIdentifier(root.children[1], "PKCS#8");
     const oct = root.children[2];
     if (oct.tag !== 0x04) throw new Error("PKCS#8 非法：缺 privateKey OCTET STRING");
     return rsaPrivFromDer(oct.value);
@@ -182,10 +215,21 @@ function checkRsaPublicPart(key) {
   return checked.warnings;
 }
 
+function makeOaepError() {
+  return new Error("OAEP 解密失败：密文与密钥/哈希档不匹配，或数据被篡改（错误类型按统一文案报告，防侧信道区分）");
+}
+
 // ---- EME-OAEP ----
 async function oaepEncode(hashKey, msg, k, seed) {
   const h = HASHES[hashKey];
+  if (!h) throw new Error(`未知哈希档：${hashKey}`);
   const hLen = h.hLen;
+  if (k < 2 * hLen + 2) {
+    throw new Error(`RSA 模数过短：k = ${k} 字节 < 2·hLen + 2 = ${2 * hLen + 2} 字节（${h.label}）`);
+  }
+  if (!seed || seed.length !== hLen) {
+    throw new Error(`seed 长度须等于 hLen = ${hLen} 字节（${hashKey}）`);
+  }
   const maxLen = k - 2 * hLen - 2;
   if (msg.length > maxLen) {
     throw new Error(`明文超长：${msg.length} 字节 > k-2hLen-2 = ${maxLen} 字节（k=${k}，${h.label}）`);
@@ -210,25 +254,44 @@ async function oaepEncode(hashKey, msg, k, seed) {
 
 async function oaepDecode(hashKey, em, k) {
   const h = HASHES[hashKey];
+  if (!h) throw new Error(`未知哈希档：${hashKey}`);
   const hLen = h.hLen;
-  if (em[0] !== 0) throw OAEP_ERR;
-  const maskedSeed = em.slice(1, 1 + hLen);
-  const maskedDB = em.slice(1 + hLen);
+  // RFC 8017 §7.1.2 Step 1c：前置检验 k < 2*hLen + 2，统一抛出通用解密失败错误。
+  if (k < 2 * hLen + 2 || !em || em.length !== k) throw makeOaepError();
+
+  // RFC 8017 §7.1.2 Step 3：禁止因 Y = em[0] !== 0 早退跳过 MGF1，
+  // 始终完整执行两次 MGF1 与常结构扫描，将全部错误条件汇总到单一掩码 bad。
+  let bad = em[0] | 0;
+  const maskedSeed = em.subarray(1, 1 + hLen);
+  const maskedDB = em.subarray(1 + hLen, k);
   const seedMask = await mgf1(hashKey, maskedDB, hLen);
   const seed = xorBytes(maskedSeed, seedMask);
   const dbMask = await mgf1(hashKey, seed, k - hLen - 1);
   const db = xorBytes(maskedDB, dbMask);
   const lHash = await hashBytes(hashKey, new Uint8Array(0));
-  let bad = 0;
-  for (let i = 0; i < hLen; i++) if (db[i] !== lHash[i]) bad = 1;
-  let idx = hLen;
-  while (idx < db.length && db[idx] === 0) idx++;
-  if (idx >= db.length || db[idx] !== 1) bad = 1;
-  if (bad) throw OAEP_ERR;
-  return db.slice(idx + 1);
-}
 
-const OAEP_ERR = new Error("OAEP 解密失败：密文与密钥/哈希档不匹配，或数据被篡改（错误类型按统一文案报告，防侧信道区分）");
+  for (let i = 0; i < hLen; i++) {
+    bad |= db[i] ^ lHash[i];
+  }
+
+  // 常结构遍历 DB[hLen..]：定位首个非零字节并校验其恰为 0x01，不因首非零而提前终止循环。
+  let foundSep = 0;
+  let sepIdx = 0;
+  for (let i = hLen; i < db.length; i++) {
+    const b = db[i];
+    const isZero = ((b | -b) >>> 31) ^ 1;
+    const isOne = (((b ^ 1) | -(b ^ 1)) >>> 31) ^ 1;
+    const firstNonZero = (~foundSep) & (~isZero) & 1;
+    bad |= firstNonZero & (isOne ^ 1);
+    const takeIdx = firstNonZero & isOne;
+    sepIdx = (sepIdx & (-1 ^ -takeIdx)) | (i & -takeIdx);
+    foundSep |= firstNonZero;
+  }
+  bad |= (foundSep ^ 1);
+
+  if (bad !== 0) throw makeOaepError();
+  return db.slice(sepIdx + 1);
+}
 
 // 核心加密/解密原语（导出供验证/复用）
 /** RSAES-OAEP 加密：返回定宽 k 字节密文。 */
@@ -242,7 +305,10 @@ export async function rsaOaepEncrypt(key, hashKey, msg, seed) {
 export async function rsaOaepDecrypt(key, hashKey, ct) {
   checkRsaPublicPart(key);
   if (typeof key.d !== "bigint" || key.d <= 0n) throw new Error("RSA 私钥指数 d 不合法：需为正整数");
+  const h = HASHES[hashKey];
+  if (!h) throw new Error(`未知哈希档：${hashKey}`);
   const k = keyModulusBytes(key);
+  if (k < 2 * h.hLen + 2) throw makeOaepError();
   if (ct.length !== k) throw new Error(`密文长度须等于模数字节数 k = ${k}，当前 ${ct.length} 字节`);
   const c = bytesToBigInt(ct);
   if (c >= key.n) throw new Error(`密文数值 ≥ n（超出 RSA 定义域，k = ${k} 字节）`);
@@ -292,11 +358,12 @@ register({
   family: "rsaOaep",
   familyLabel: "enc",
   name: "RSA-OAEP 加密",
-  desc: "RSAES-OAEP（RFC 8017 §7.1，PKCS#1 v2.2）：EME-OAEP 填充 + RSAEP。哈希 SHA-1/SHA-256（MGF1 同源，与 OpenSSL/Node 口径一致可互解）。公钥 PEM（PKCS#1/SPKI）或 n,e 十进制；seed 可留空随机（增强随机性开关生效）或给定复现",
+  desc: "RSAES-OAEP（RFC 8017 §7.1，PKCS#1 v2.2）：EME-OAEP 填充 + RSAEP（支持 0 字节空明文）。哈希 SHA-1/SHA-256（MGF1 同源，与 OpenSSL/Node 口径一致可互解）。公钥 PEM（PKCS#1/SPKI，严格校验 rsaEncryption OID）或 n,e 十进制；seed 可留空随机（增强随机性开关生效）或给定复现",
   params: PUB_PARAMS,
   run: async (text, p) => {
-    const msg = typeof text === "string" ? new TextEncoder().encode(text) : new Uint8Array(text || []);
-    if (msg.length === 0) throw new Error("明文为空：请输入要加密的文本");
+    const msg = typeof text === "string"
+      ? new TextEncoder().encode(text)
+      : (text == null ? new Uint8Array(0) : new Uint8Array(text));
     const hashKey = String((p && p.hash) || "sha256");
     if (!HASHES[hashKey]) throw new Error(`未知哈希档：${hashKey}`);
     const key = ((p && p.keyEnc) === "dec")
@@ -305,6 +372,9 @@ register({
     const warnings = checkRsaPublicPart(key);
     const k = keyModulusBytes(key);
     const hLen = HASHES[hashKey].hLen;
+    if (k < 2 * hLen + 2) {
+      throw new Error(`RSA 模数过短：k = ${k} 字节 < 2·hLen + 2 = ${2 * hLen + 2} 字节（${HASHES[hashKey].label}）`);
+    }
     const seedRaw = (p && p.seed && String(p.seed).trim());
     const seed = seedRaw ? (() => {
       const b = hexToBytes(seedRaw, "seed");
@@ -339,7 +409,7 @@ register({
   family: "rsaOaep",
   familyLabel: "dec",
   name: "RSA-OAEP 解密",
-  desc: "RSAES-OAEP 解密（RFC 8017 §7.1.2）：RSADP + EME-OAEP 解码。私钥 PEM（PKCS#1/PKCS#8）或 n,e,d 十进制；哈希档须与加密一致。失败统一文案报错（防 Manger 类区分）；解密不取随机",
+  desc: "RSAES-OAEP 解密（RFC 8017 §7.1.2）：RSADP + 常结构 EME-OAEP 解码。私钥 PEM（PKCS#1/PKCS#8，严格校验 rsaEncryption OID 与 version=0）或 n,e,d 十进制；哈希档须与加密一致。失败统一文案报错（防 Manger 类区分）；解密不取随机",
   params: PRIV_PARAMS,
   run: async (text, p) => {
     const ct = hexToBytes(text, "密文 hex");
@@ -351,6 +421,8 @@ register({
     const warnings = checkRsaPublicPart(key);
     if (typeof key.d !== "bigint" || key.d <= 0n) throw new Error("RSA 私钥指数 d 不合法：需为正整数");
     const k = keyModulusBytes(key);
+    const hLen = HASHES[hashKey].hLen;
+    if (k < 2 * hLen + 2) throw makeOaepError();
     if (ct.length !== k) throw new Error(`密文长度须等于模数字节数 k = ${k}，当前 ${ct.length} 字节`);
     const c = bytesToBigInt(ct);
     if (c >= key.n) throw new Error(`密文数值 ≥ n（超出 RSA 定义域，k = ${k} 字节）`);

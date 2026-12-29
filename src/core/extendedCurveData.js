@@ -710,6 +710,20 @@ const records = [
     "Gx": "93de051d62bf718ff5ed0704487d01d6e1e4086909dc3280e8c4e4817c66dddd",
     "Gy": "21fe8dda4f21e607631065125c395bbc1c1c00cbfa6024350c464cd70a3ea616",
     "h": "1"
+  },
+  {
+    "id": "secq256k1",
+    "aliases": [],
+    "oid": null,
+    "model": "weierstrass",
+    "source": "Arkworks algebra secq256k1 (722284bc16aa), https://github.com/arkworks-rs/algebra/blob/722284bc16aaf3eae2c49a28840477745b37ac46/curves/secq256k1/src/curves/mod.rs; reciprocal fields of secp256k1, not a SEC 2 standardized curve",
+    "p": "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141",
+    "a": "0",
+    "b": "7",
+    "n": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f",
+    "h": "1",
+    "Gx": "76c39f5585cb160eb6b06c87a2ce32e23134e45a097781a6a24288e37702eda6",
+    "Gy": "3ffc646c7b2918b5dc2d265a8e82a7f7d18983d26e8dc055a4120ddad952677f"
   }
 ];
 export const EXTENDED_CURVES = Object.freeze(records.map(record => Object.freeze({

@@ -435,6 +435,10 @@ function playfairCrack(text, p = {}) {
 // ============================================================
 register({
   id: "vigenereAuto",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography","purpose:cryptanalysis","data:text"],
   cat: "analysis",
   name: "维吉尼亚全自动破解",
   desc: "guballa 相邻 bigram 算法：语言画像 + 逐密钥长度全枚举 + 全段精修；支持经典/Beaufort/变体/Autokey、6 种语言、flag 前缀 crib",
@@ -458,6 +462,10 @@ register({
 
 register({
   id: "hillKnownPlain",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography","purpose:cryptanalysis","data:text"],
   cat: "analysis",
   name: "Hill 已知明文攻击",
   desc: "已知明文+密文还原 Hill 密钥矩阵（C·P⁻¹ mod 26，须可逆）",
@@ -470,6 +478,10 @@ register({
 
 register({
   id: "playfairCrack",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"attack"},
+  tags: ["domain:cryptography","purpose:cryptanalysis","data:text"],
   cat: "analysis",
   name: "Playfair 爬山破解",
   desc: "模拟退火 + 四元组适应度爬山恢复 Playfair 方阵与明文（长密文更稳）",

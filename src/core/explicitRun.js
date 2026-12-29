@@ -31,7 +31,9 @@
  * 显式触发 op 白名单（id 清单）。判断用 isExplicitRunOp()，勿直接 indexOf（留扩展位）。
  */
 export const EXPLICIT_RUN_OPS = [
+  'unicodeCaesar', // Bounded large Unicode text and custom alphabet processing.
   'schnorrProof', 'schnorrProofVerify', 'dleqProof', 'dleqProofVerify',
+  'sigmaComposeProof', 'sigmaComposeVerify', 'bulletproofRangeProve', 'bulletproofRangeVerify',
   'modelTokenizer',
   // radix 进制/字符集：素数与大数
   "primeGen", "primeTest", "primeFactor", "bigCalc", "primeInspector",
@@ -57,7 +59,7 @@ export const EXPLICIT_RUN_OPS = [
   "bombe", "multipleBombe", "colossus",
   "lzma", "tar", "ocr",
   // PGP 全家：涉及私钥/口令且耗时，禁止边输边跑
-  "pgpGenKeyPair", "pgpEncrypt", "pgpDecrypt", "pgpSign", "pgpVerify",
+  "pgpGenKeyPair", "pgp", "pgpEncrypt", "pgpDecrypt", "pgpSign", "pgpVerify",
   "pgpEncryptAndSign", "pgpDecryptAndVerify", "pgpParseKey",
   // 作者已标注 noAuto 的重 op（工具页同样要显式触发）
   "qrFormatBrute", "xiangyue", "xiangyueEnc", "adsTool",
@@ -72,7 +74,7 @@ export const EXPLICIT_RUN_OPS = [
   "xmssSign", "slhdsaSign", "rsaBatchGcd",
   // crypto：格基 / 预言机 / 分解类重分析（参数给足后秒级到分钟级；LLL / Boneh-Durfee 尤重）
   "lllAttack", "rsaBonehDurfee", "rsaCoppersmith", "rsaLsbOracle",
-  "rsaBleichenbacher", "rsaPollard", "rsaPollardPm1",
+  "rsaBleichenbacher", "rsaPollard", "rsaPollardPm1", "rsaCtfWorkbench",
   // modern：离散对数 BSGS（表随参数膨胀）
   "dlp",
   // modern：JWT 字典爆破

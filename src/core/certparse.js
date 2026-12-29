@@ -959,6 +959,11 @@ async function sshHostKeyParseRun(text) {
 
 register({
   id: "x509Parse",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"parse"},
+  actionModes: [{"when":{"output":"publicKeyPem"},"actionKind":"analyze","verbs":{"run":"extract"}},{"when":{"output":"publicKeyDerHex"},"actionKind":"analyze","verbs":{"run":"extract"}}],
+  tags: ["domain:cryptography","scope:format","data:text"],
   cat: "asym",
   name: "X.509 证书解析",
   desc: "解析 X.509 证书（RFC 5280 §4.1）：PEM（CERTIFICATE）或 DER hex 输入。输出版本/序列号/签名算法（OID+名称，含 RSASSA-PSS 参数）/签发者与主体 DN（X.501 逐 RDN，CN/O/C 等 100+ OID 友好名 + RFC 4514 串）/有效期（UTCTime/GeneralizedTime + 过期判定，时间基准可参数覆盖）/公钥参数（RSA n 位长+e、EC 曲线+点、Ed25519/DSA）/扩展明细（SAN DNS/IP/email/URI、BasicConstraints CA、KeyUsage 位、SKID/AKID、EKU、AIA + 全扩展 OID 总表）/签名值 hex。对拍 openssl x509 -text -noout。负例（非证书 PEM/截断 DER）中文报错",
@@ -976,6 +981,10 @@ register({
 
 register({
   id: "sshHostKeyParse",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"parse"},
+  tags: ["domain:cryptography","scope:format","data:text"],
   cat: "asym",
   name: "SSH 公钥解析（authorized_keys/known_hosts）",
   desc: "解析 SSH 公钥：authorized_keys 行（ssh-ed25519 AAAA... comment）、known_hosts 行（含 @revoked/@cert-authority 标记与主机列表前缀）、RFC 4716 SSH2 公钥块（ssh-keygen -e 输出）或裸 base64 blob。按 RFC 4251 §5 wire 格式解出算法与参数（ssh-rsa n 位长+e / ssh-ed25519 32 字节公钥 / ecdsa-sha2-nistp256|384|521 曲线+点 / ssh-dss / sk-* FIDO 变体），输出 SHA-256（SHA256:xxx 无 padding base64）与 MD5 两版指纹（与 ssh-keygen -lf / -E md5 -lf 逐字一致）+ 规范行重建。不支持的 key 类型（如 SSH 证书）中文报错",

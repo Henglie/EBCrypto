@@ -38,6 +38,8 @@
  */
 
 import { register } from "./registry.js";
+import { PEER_OPERAND_EDUCATION } from "./peerOperandEducation.js";
+import { namedTextParams } from "./namedTextFields.js";
 import { generatePrime, isProbablePrime } from "./primeGen.js"; // keygen 参数组生成复用（Miller-Rabin，FIPS 186-5 一致判据）
 import { randomBytes as randBytes } from "./randSource.js"; // 统一随机源（默认档 system 逐字节零回归）
 
@@ -277,10 +279,10 @@ function dsaVerify(z, r, s, p, q, g, y) {
 function attackReuseK(z1, s1, z2, s2, r, q) {
   const sDiff = mod(s1 - s2, q);
   if (sDiff === 0n) throw new Error("s1 == s2 (mod q)，无法恢复 k（消息 hash 相同或数据异常）");
- // k = (z1 - z2)/(s1 - s2) mod q
+ // k = (z1 - z2)·(s1 - s2)^{-1} mod q
   const k = mod(mod(z1 - z2, q) * modInverse(sDiff, q), q);
   if (k === 0n) throw new Error("恢复出 k=0，数据异常");
- // x = (s1·k - z1)/r mod q
+ // x = (s1·k - z1)·r^{-1} mod q
   const rInv = modInverse(r, q);
   const x = mod((mod(s1 * k, q) - mod(z1, q)) * rInv, q);
   return { k, x };
@@ -312,6 +314,10 @@ const DEMO = {
 // ---- 档① 生成密钥对/参数组 ----
 register({
   id: "dsaParamGen",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"generateKeyPair"},
+  tags: ["domain:cryptography","purpose:key-generation","data:text"],
   cat: "asym",
   family: "dsa",
   familyLabel: "keygen",
@@ -327,6 +333,15 @@ register({
       ],
     },
   ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "参数组与密钥摘要 JSON" },
+      { key: "publicKey", source: "json", path: ["y"], format: "text", label: "公钥 y (十进制)" },
+      { key: "privateKey", source: "json", path: ["x"], format: "text", label: "私钥 x (十进制)" },
+      { key: "status", source: "status", format: "text", label: "执行状态" },
+    ],
+  },
   run: (_text, p) => {
     // 现行标准仅认可 (L,N) = (2048,224)/(2048,256)/(3072,256)；(1024,160) 及以下已废止
     // （NIST SP 800-131A Rev.2 disallow），本工具不提供废止参数生成，历史题请手填参数。
@@ -358,6 +373,7 @@ register({
     // 产物协议（2026-09-02）：公钥（p/q/g/y）/ 私钥（p/q/x）分开交付下载按钮（十进制文本，
     // 可直接粘回参数框）。
     return {
+      status: "ok",
       text: [
         `DSA 参数组 + 密钥对（FIPS 186-5，L=${L}, N=${N}）`,
         `p(${P.toString(2).length} 位素数) = ${P}`,
@@ -370,6 +386,7 @@ register({
         "",
         "公钥 / 私钥已分开生成：私钥 ⚠ 敏感请妥善保管。点击下方按钮下载。",
       ].join("\n"),
+      json: { L, N, p: P.toString(), q: Q.toString(), g: G.toString(), x: X.toString(), y: Y.toString() },
       files: [
         { name: `dsa_pub_${L}_${N}.txt`, mime: "text/plain",
           bytes: new TextEncoder().encode(`p = ${P}\nq = ${Q}\ng = ${G}\ny = ${Y}\n`) },
@@ -383,6 +400,10 @@ register({
 // ---- 档② 签名 ----
 register({
   id: "dsaSign",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"sign"},
+  tags: ["domain:cryptography","purpose:authenticity","data:text"],
   cat: "asym",
   family: "dsa",
   familyLabel: "sign",
@@ -445,6 +466,10 @@ register({
 // ---- 档③ 验签 ----
 register({
   id: "dsaVerify",
+  metadataVersion: 1,
+  actionKind: "signature",
+  actionVerbs: {"run":"verify"},
+  tags: ["domain:cryptography","purpose:verification","data:text"],
   cat: "asym",
   family: "dsa",
   familyLabel: "verify",
@@ -501,11 +526,16 @@ register({
 
 // ---- 档④ 重用 k 攻击 ----
 register({
-  id: "dsaReuseK",
+  id: "dsaReuseK", education: PEER_OPERAND_EDUCATION.dsaReuseK,
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"recover"},
+  tags: ["domain:cryptography","purpose:cryptanalysis","math:number-theory","data:text"],
   cat: "asym",
   family: "dsa",
   familyLabel: "attack",
   name: "DSA 重用 k 攻击",
+  io: "none",
   desc: "DSA nonce 重用攻击（CTF 高频）：两条签名用同一 k（表现为 r1==r2）时，k=(z1-z2)(s1-s2)⁻¹ mod q，x=(s1·k-z1)·r⁻¹ mod q。hash 支持直接整数 H(m) 或 SHA-1(消息文本)。可选填 p/g/y 反向校验",
   params: [
     {
@@ -526,6 +556,7 @@ register({
     { key: "y", label: "公钥 y（可选校验）", type: "text", default: "", placeholder: "同上" },
   ],
   run: (_text, p) => {
+    p = namedTextParams(_text, p, ["s1","z1","s2","z2"]);
     const hashMode = (p && p.hashMode) || "int";
     const Q = parseBig((p && p.q) || DEMO.q, "q");
     const R = parseBig((p && p.r), "r（两签名公共 r）");

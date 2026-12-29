@@ -1,0 +1,362 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700" role="img" aria-labelledby="title desc">
+<title id="title">Plus Code / OLC: complete 18 by 9 base grid</title>
+<desc id="desc">Each cell spans 20 degrees of latitude and longitude. Latitude character first, longitude character second. Coordinate grid only; no country or territory boundaries.</desc>
+<rect width="1200" height="700" fill="#fff"/>
+<g font-family="sans-serif" fill="#182b3a" text-anchor="middle">
+<text x="600" y="30" font-size="24" font-weight="600">Plus Code / OLC · 18 × 9 · 20° × 20°</text>
+<rect x="70" y="70" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="100" y="107" font-size="23" data-code="C2">C2</text>
+<rect x="130" y="70" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="160" y="107" font-size="23" data-code="C3">C3</text>
+<rect x="190" y="70" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="220" y="107" font-size="23" data-code="C4">C4</text>
+<rect x="250" y="70" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="280" y="107" font-size="23" data-code="C5">C5</text>
+<rect x="310" y="70" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="340" y="107" font-size="23" data-code="C6">C6</text>
+<rect x="370" y="70" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="400" y="107" font-size="23" data-code="C7">C7</text>
+<rect x="430" y="70" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="460" y="107" font-size="23" data-code="C8">C8</text>
+<rect x="490" y="70" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="520" y="107" font-size="23" data-code="C9">C9</text>
+<rect x="550" y="70" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="580" y="107" font-size="23" data-code="CC">CC</text>
+<rect x="610" y="70" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="640" y="107" font-size="23" data-code="CF">CF</text>
+<rect x="670" y="70" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="700" y="107" font-size="23" data-code="CG">CG</text>
+<rect x="730" y="70" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="760" y="107" font-size="23" data-code="CH">CH</text>
+<rect x="790" y="70" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="820" y="107" font-size="23" data-code="CJ">CJ</text>
+<rect x="850" y="70" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="880" y="107" font-size="23" data-code="CM">CM</text>
+<rect x="910" y="70" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="940" y="107" font-size="23" data-code="CP">CP</text>
+<rect x="970" y="70" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="1000" y="107" font-size="23" data-code="CQ">CQ</text>
+<rect x="1030" y="70" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="1060" y="107" font-size="23" data-code="CR">CR</text>
+<rect x="1090" y="70" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="1120" y="107" font-size="23" data-code="CV">CV</text>
+<rect x="70" y="130" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="100" y="167" font-size="23" data-code="92">92</text>
+<rect x="130" y="130" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="160" y="167" font-size="23" data-code="93">93</text>
+<rect x="190" y="130" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="220" y="167" font-size="23" data-code="94">94</text>
+<rect x="250" y="130" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="280" y="167" font-size="23" data-code="95">95</text>
+<rect x="310" y="130" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="340" y="167" font-size="23" data-code="96">96</text>
+<rect x="370" y="130" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="400" y="167" font-size="23" data-code="97">97</text>
+<rect x="430" y="130" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="460" y="167" font-size="23" data-code="98">98</text>
+<rect x="490" y="130" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="520" y="167" font-size="23" data-code="99">99</text>
+<rect x="550" y="130" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="580" y="167" font-size="23" data-code="9C">9C</text>
+<rect x="610" y="130" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="640" y="167" font-size="23" data-code="9F">9F</text>
+<rect x="670" y="130" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="700" y="167" font-size="23" data-code="9G">9G</text>
+<rect x="730" y="130" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="760" y="167" font-size="23" data-code="9H">9H</text>
+<rect x="790" y="130" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="820" y="167" font-size="23" data-code="9J">9J</text>
+<rect x="850" y="130" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="880" y="167" font-size="23" data-code="9M">9M</text>
+<rect x="910" y="130" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="940" y="167" font-size="23" data-code="9P">9P</text>
+<rect x="970" y="130" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="1000" y="167" font-size="23" data-code="9Q">9Q</text>
+<rect x="1030" y="130" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="1060" y="167" font-size="23" data-code="9R">9R</text>
+<rect x="1090" y="130" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="1120" y="167" font-size="23" data-code="9V">9V</text>
+<rect x="70" y="190" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="100" y="227" font-size="23" data-code="82">82</text>
+<rect x="130" y="190" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="160" y="227" font-size="23" data-code="83">83</text>
+<rect x="190" y="190" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="220" y="227" font-size="23" data-code="84">84</text>
+<rect x="250" y="190" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="280" y="227" font-size="23" data-code="85">85</text>
+<rect x="310" y="190" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="340" y="227" font-size="23" data-code="86">86</text>
+<rect x="370" y="190" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="400" y="227" font-size="23" data-code="87">87</text>
+<rect x="430" y="190" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="460" y="227" font-size="23" data-code="88">88</text>
+<rect x="490" y="190" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="520" y="227" font-size="23" data-code="89">89</text>
+<rect x="550" y="190" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="580" y="227" font-size="23" data-code="8C">8C</text>
+<rect x="610" y="190" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="640" y="227" font-size="23" data-code="8F">8F</text>
+<rect x="670" y="190" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="700" y="227" font-size="23" data-code="8G">8G</text>
+<rect x="730" y="190" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="760" y="227" font-size="23" data-code="8H">8H</text>
+<rect x="790" y="190" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="820" y="227" font-size="23" data-code="8J">8J</text>
+<rect x="850" y="190" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="880" y="227" font-size="23" data-code="8M">8M</text>
+<rect x="910" y="190" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="940" y="227" font-size="23" data-code="8P">8P</text>
+<rect x="970" y="190" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="1000" y="227" font-size="23" data-code="8Q">8Q</text>
+<rect x="1030" y="190" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="1060" y="227" font-size="23" data-code="8R">8R</text>
+<rect x="1090" y="190" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="1120" y="227" font-size="23" data-code="8V">8V</text>
+<rect x="70" y="250" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="100" y="287" font-size="23" data-code="72">72</text>
+<rect x="130" y="250" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="160" y="287" font-size="23" data-code="73">73</text>
+<rect x="190" y="250" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="220" y="287" font-size="23" data-code="74">74</text>
+<rect x="250" y="250" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="280" y="287" font-size="23" data-code="75">75</text>
+<rect x="310" y="250" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="340" y="287" font-size="23" data-code="76">76</text>
+<rect x="370" y="250" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="400" y="287" font-size="23" data-code="77">77</text>
+<rect x="430" y="250" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="460" y="287" font-size="23" data-code="78">78</text>
+<rect x="490" y="250" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="520" y="287" font-size="23" data-code="79">79</text>
+<rect x="550" y="250" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="580" y="287" font-size="23" data-code="7C">7C</text>
+<rect x="610" y="250" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="640" y="287" font-size="23" data-code="7F">7F</text>
+<rect x="670" y="250" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="700" y="287" font-size="23" data-code="7G">7G</text>
+<rect x="730" y="250" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="760" y="287" font-size="23" data-code="7H">7H</text>
+<rect x="790" y="250" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="820" y="287" font-size="23" data-code="7J">7J</text>
+<rect x="850" y="250" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="880" y="287" font-size="23" data-code="7M">7M</text>
+<rect x="910" y="250" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="940" y="287" font-size="23" data-code="7P">7P</text>
+<rect x="970" y="250" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="1000" y="287" font-size="23" data-code="7Q">7Q</text>
+<rect x="1030" y="250" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="1060" y="287" font-size="23" data-code="7R">7R</text>
+<rect x="1090" y="250" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="1120" y="287" font-size="23" data-code="7V">7V</text>
+<rect x="70" y="310" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="100" y="347" font-size="23" data-code="62">62</text>
+<rect x="130" y="310" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="160" y="347" font-size="23" data-code="63">63</text>
+<rect x="190" y="310" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="220" y="347" font-size="23" data-code="64">64</text>
+<rect x="250" y="310" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="280" y="347" font-size="23" data-code="65">65</text>
+<rect x="310" y="310" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="340" y="347" font-size="23" data-code="66">66</text>
+<rect x="370" y="310" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="400" y="347" font-size="23" data-code="67">67</text>
+<rect x="430" y="310" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="460" y="347" font-size="23" data-code="68">68</text>
+<rect x="490" y="310" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="520" y="347" font-size="23" data-code="69">69</text>
+<rect x="550" y="310" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="580" y="347" font-size="23" data-code="6C">6C</text>
+<rect x="610" y="310" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="640" y="347" font-size="23" data-code="6F">6F</text>
+<rect x="670" y="310" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="700" y="347" font-size="23" data-code="6G">6G</text>
+<rect x="730" y="310" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="760" y="347" font-size="23" data-code="6H">6H</text>
+<rect x="790" y="310" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="820" y="347" font-size="23" data-code="6J">6J</text>
+<rect x="850" y="310" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="880" y="347" font-size="23" data-code="6M">6M</text>
+<rect x="910" y="310" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="940" y="347" font-size="23" data-code="6P">6P</text>
+<rect x="970" y="310" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="1000" y="347" font-size="23" data-code="6Q">6Q</text>
+<rect x="1030" y="310" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="1060" y="347" font-size="23" data-code="6R">6R</text>
+<rect x="1090" y="310" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="1120" y="347" font-size="23" data-code="6V">6V</text>
+<rect x="70" y="370" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="100" y="407" font-size="23" data-code="52">52</text>
+<rect x="130" y="370" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="160" y="407" font-size="23" data-code="53">53</text>
+<rect x="190" y="370" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="220" y="407" font-size="23" data-code="54">54</text>
+<rect x="250" y="370" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="280" y="407" font-size="23" data-code="55">55</text>
+<rect x="310" y="370" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="340" y="407" font-size="23" data-code="56">56</text>
+<rect x="370" y="370" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="400" y="407" font-size="23" data-code="57">57</text>
+<rect x="430" y="370" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="460" y="407" font-size="23" data-code="58">58</text>
+<rect x="490" y="370" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="520" y="407" font-size="23" data-code="59">59</text>
+<rect x="550" y="370" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="580" y="407" font-size="23" data-code="5C">5C</text>
+<rect x="610" y="370" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="640" y="407" font-size="23" data-code="5F">5F</text>
+<rect x="670" y="370" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="700" y="407" font-size="23" data-code="5G">5G</text>
+<rect x="730" y="370" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="760" y="407" font-size="23" data-code="5H">5H</text>
+<rect x="790" y="370" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="820" y="407" font-size="23" data-code="5J">5J</text>
+<rect x="850" y="370" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="880" y="407" font-size="23" data-code="5M">5M</text>
+<rect x="910" y="370" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="940" y="407" font-size="23" data-code="5P">5P</text>
+<rect x="970" y="370" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="1000" y="407" font-size="23" data-code="5Q">5Q</text>
+<rect x="1030" y="370" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="1060" y="407" font-size="23" data-code="5R">5R</text>
+<rect x="1090" y="370" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="1120" y="407" font-size="23" data-code="5V">5V</text>
+<rect x="70" y="430" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="100" y="467" font-size="23" data-code="42">42</text>
+<rect x="130" y="430" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="160" y="467" font-size="23" data-code="43">43</text>
+<rect x="190" y="430" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="220" y="467" font-size="23" data-code="44">44</text>
+<rect x="250" y="430" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="280" y="467" font-size="23" data-code="45">45</text>
+<rect x="310" y="430" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="340" y="467" font-size="23" data-code="46">46</text>
+<rect x="370" y="430" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="400" y="467" font-size="23" data-code="47">47</text>
+<rect x="430" y="430" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="460" y="467" font-size="23" data-code="48">48</text>
+<rect x="490" y="430" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="520" y="467" font-size="23" data-code="49">49</text>
+<rect x="550" y="430" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="580" y="467" font-size="23" data-code="4C">4C</text>
+<rect x="610" y="430" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="640" y="467" font-size="23" data-code="4F">4F</text>
+<rect x="670" y="430" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="700" y="467" font-size="23" data-code="4G">4G</text>
+<rect x="730" y="430" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="760" y="467" font-size="23" data-code="4H">4H</text>
+<rect x="790" y="430" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="820" y="467" font-size="23" data-code="4J">4J</text>
+<rect x="850" y="430" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="880" y="467" font-size="23" data-code="4M">4M</text>
+<rect x="910" y="430" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="940" y="467" font-size="23" data-code="4P">4P</text>
+<rect x="970" y="430" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="1000" y="467" font-size="23" data-code="4Q">4Q</text>
+<rect x="1030" y="430" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="1060" y="467" font-size="23" data-code="4R">4R</text>
+<rect x="1090" y="430" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="1120" y="467" font-size="23" data-code="4V">4V</text>
+<rect x="70" y="490" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="100" y="527" font-size="23" data-code="32">32</text>
+<rect x="130" y="490" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="160" y="527" font-size="23" data-code="33">33</text>
+<rect x="190" y="490" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="220" y="527" font-size="23" data-code="34">34</text>
+<rect x="250" y="490" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="280" y="527" font-size="23" data-code="35">35</text>
+<rect x="310" y="490" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="340" y="527" font-size="23" data-code="36">36</text>
+<rect x="370" y="490" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="400" y="527" font-size="23" data-code="37">37</text>
+<rect x="430" y="490" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="460" y="527" font-size="23" data-code="38">38</text>
+<rect x="490" y="490" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="520" y="527" font-size="23" data-code="39">39</text>
+<rect x="550" y="490" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="580" y="527" font-size="23" data-code="3C">3C</text>
+<rect x="610" y="490" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="640" y="527" font-size="23" data-code="3F">3F</text>
+<rect x="670" y="490" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="700" y="527" font-size="23" data-code="3G">3G</text>
+<rect x="730" y="490" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="760" y="527" font-size="23" data-code="3H">3H</text>
+<rect x="790" y="490" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="820" y="527" font-size="23" data-code="3J">3J</text>
+<rect x="850" y="490" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="880" y="527" font-size="23" data-code="3M">3M</text>
+<rect x="910" y="490" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="940" y="527" font-size="23" data-code="3P">3P</text>
+<rect x="970" y="490" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="1000" y="527" font-size="23" data-code="3Q">3Q</text>
+<rect x="1030" y="490" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="1060" y="527" font-size="23" data-code="3R">3R</text>
+<rect x="1090" y="490" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="1120" y="527" font-size="23" data-code="3V">3V</text>
+<rect x="70" y="550" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="100" y="587" font-size="23" data-code="22">22</text>
+<rect x="130" y="550" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="160" y="587" font-size="23" data-code="23">23</text>
+<rect x="190" y="550" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="220" y="587" font-size="23" data-code="24">24</text>
+<rect x="250" y="550" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="280" y="587" font-size="23" data-code="25">25</text>
+<rect x="310" y="550" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="340" y="587" font-size="23" data-code="26">26</text>
+<rect x="370" y="550" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="400" y="587" font-size="23" data-code="27">27</text>
+<rect x="430" y="550" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="460" y="587" font-size="23" data-code="28">28</text>
+<rect x="490" y="550" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="520" y="587" font-size="23" data-code="29">29</text>
+<rect x="550" y="550" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="580" y="587" font-size="23" data-code="2C">2C</text>
+<rect x="610" y="550" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="640" y="587" font-size="23" data-code="2F">2F</text>
+<rect x="670" y="550" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="700" y="587" font-size="23" data-code="2G">2G</text>
+<rect x="730" y="550" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="760" y="587" font-size="23" data-code="2H">2H</text>
+<rect x="790" y="550" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="820" y="587" font-size="23" data-code="2J">2J</text>
+<rect x="850" y="550" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="880" y="587" font-size="23" data-code="2M">2M</text>
+<rect x="910" y="550" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="940" y="587" font-size="23" data-code="2P">2P</text>
+<rect x="970" y="550" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="1000" y="587" font-size="23" data-code="2Q">2Q</text>
+<rect x="1030" y="550" width="60" height="60" fill="#f6f9fb" stroke="#6c8494"/>
+<text x="1060" y="587" font-size="23" data-code="2R">2R</text>
+<rect x="1090" y="550" width="60" height="60" fill="#eaf2f6" stroke="#6c8494"/>
+<text x="1120" y="587" font-size="23" data-code="2V">2V</text>
+<text x="70" y="58" font-size="13">180°W</text>
+<text x="130" y="58" font-size="13">160°W</text>
+<text x="190" y="58" font-size="13">140°W</text>
+<text x="250" y="58" font-size="13">120°W</text>
+<text x="310" y="58" font-size="13">100°W</text>
+<text x="370" y="58" font-size="13">80°W</text>
+<text x="430" y="58" font-size="13">60°W</text>
+<text x="490" y="58" font-size="13">40°W</text>
+<text x="550" y="58" font-size="13">20°W</text>
+<text x="610" y="58" font-size="13">0°</text>
+<text x="670" y="58" font-size="13">20°E</text>
+<text x="730" y="58" font-size="13">40°E</text>
+<text x="790" y="58" font-size="13">60°E</text>
+<text x="850" y="58" font-size="13">80°E</text>
+<text x="910" y="58" font-size="13">100°E</text>
+<text x="970" y="58" font-size="13">120°E</text>
+<text x="1030" y="58" font-size="13">140°E</text>
+<text x="1090" y="58" font-size="13">160°E</text>
+<text x="1150" y="58" font-size="13">180°E</text>
+<text x="36" y="75" font-size="14">90°N</text>
+<text x="36" y="135" font-size="14">70°N</text>
+<text x="36" y="195" font-size="14">50°N</text>
+<text x="36" y="255" font-size="14">30°N</text>
+<text x="36" y="315" font-size="14">10°N</text>
+<text x="36" y="375" font-size="14">10°S</text>
+<text x="36" y="435" font-size="14">30°S</text>
+<text x="36" y="495" font-size="14">50°S</text>
+<text x="36" y="555" font-size="14">70°S</text>
+<text x="36" y="615" font-size="14">90°S</text>
+<text x="600" y="640" font-size="18">First character: latitude (south → north). Second: longitude (west → east).</text>
+<text x="600" y="667" font-size="16">Alphabet: 23456789CFGHJMPQRVWX · Coordinate grid only — no political boundaries.</text>
+</g></svg>

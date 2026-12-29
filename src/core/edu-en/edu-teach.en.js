@@ -10,10 +10,10 @@ export default {
       "a ternary secret and Δ=⌊q/t⌋ scaling, so you can **add and multiply ciphertexts directly** and get the corresponding plaintext operation after decryption. " +
       "It demonstrates BFV's algebraic skeleton and its **noise ledger** — it is not a usable FHE library.",
     principle:
-      "**Why it is homomorphic**: a BFV ciphertext is (c0, c1) with c0 + c1·s ≈ Δ·m + e (mod q), where e is small noise. " +
+      "**Why it is homomorphic**: a BFV ciphertext is (c0, c1) with c0 + c1·s ≡ Δ·m + e (mod q), where e is small noise. " +
       "Adding two ciphertexts gives Δ(m1+m2) + (e1+e2) — noise adds but stays within budget, so decryption yields m1+m2. " +
       "Multiplying (tensor product) produces Δ²m1m2 plus cross terms, which must be scaled back by t/q; noise is amplified accordingly (no relinearisation here, so the ciphertext grows from 2 to 3 components).\n\n" +
-      "**Noise budget**: correct decryption requires ‖e‖∞ < Δ/2 = q/(2t). This op prints the measured ‖e‖∞ and the budget usage after every operation; " +
+      "**Noise budget**: correct decryption requires ‖e‖∞ < Δ/2 ≈ q/(2t). This op prints the measured ‖e‖∞ and the budget usage after every operation; " +
       "once multiplication overflows it **fails explicitly with a reason** (`✗ explicit failure, no garbage`), never returning something that merely looks like plaintext.\n\n" +
       "**Why the parameters are tiny**: n ≤ 16, q ≤ 2³², t ≤ 2¹⁶. At this size the instance is directly breakable by lattice reduction; it is only good for watching noise grow. " +
       "Real BFV needs n ≥ 4096, NTT acceleration, relinearisation keys and modulus switching — none of which are implemented here.",
@@ -28,8 +28,8 @@ export default {
       { in: "(n=16, other defaults)", out: "multiplication noise ≈ 88014 (1.05% of the 8388607 budget)", desc: "Larger ring dimension slows noise growth, but breakability is unchanged" },
     ],
     formulas: [
-      { tex: "c_0 + c_1 s = \\Delta m + e \\pmod q,\\quad \\Delta=\\lfloor q/t\\rfloor", caption: "BFV ciphertext invariant: decrypt = drop noise, divide by Δ" },
-      { tex: "\\|e\\|_\\infty < \\Delta/2 = q/(2t)", caption: "Noise budget for correct decryption; multiplication amplifies it, overflow fails explicitly" },
+      { tex: "c_0 + c_1 s \\equiv \\Delta m + e \\pmod{q},\\quad \\Delta=\\lfloor q/t\\rfloor", caption: "BFV ciphertext invariant: decrypt = drop noise, divide by Δ" },
+      { tex: "\\|e\\|_\\infty < \\Delta/2 \\approx q/(2t)", caption: "Noise budget for correct decryption; multiplication amplifies it, overflow fails explicitly" },
     ],
     tips: [
       "Watch the noise, not the ciphertext: length and randomness never tell you whether an operation still holds — only ‖e‖∞ versus Δ/2 does.",
@@ -66,8 +66,8 @@ export default {
       { in: "ot, choice bit 0", out: "only m₀ is opened; m₁ stays masked", desc: "Simulation only; the public seed opens both, so there is no real OT security" },
     ],
     formulas: [
-      { tex: "a=\\sum_i a_i,\\ b=\\sum_i b_i,\\ z=xy=\\sum_i z_i \\pmod p", caption: "Additive sharing: the shares sum back to the secret" },
-      { tex: "w_i = z_i + d\\,y_i + e\\,x_i\\ (+\\,d e\\ \\text{for one party})", caption: "Beaver online phase: additions only, using public masks d and e" },
+      { tex: "a \\equiv \\sum_i a_i,\\; b \\equiv \\sum_i b_i,\\; z \\equiv xy \\equiv \\sum_i z_i \\pmod{p}", caption: "Additive sharing: the shares sum back to the secret" },
+      { tex: "w_i \\equiv z_i + d\\,y_i + e\\,x_i \\pmod{p}\\quad(\\text{one party also adds } d e)", caption: "Beaver online phase: additions only, using public masks d and e" },
     ],
     tips: [
       "Beaver's essence is turning multiplication into addition: no multiplication round-trip online, at the cost of pre-generating triples offline.",
@@ -90,7 +90,7 @@ export default {
       "**Grover**: over the uniform superposition of n qubits the target amplitude is 1/√N. Each round (oracle flips the target's sign, then reflection about the mean) moves amplitude toward the target: " +
       "after k rounds the hit probability is sin²((2k+1)θ) with θ = arcsin(1/√N). The optimal count is k_opt = round(π/(4θ) − 1/2); " +
       "the common approximation ⌈π/4·√N⌉ **overestimates by one** for small N (this op prints both: 3 vs 4 at n=4). Past the optimum the probability falls again (over-rotation), which is observable here.\n\n" +
-      "**Shor**: period finding → continued fractions give r → if r is even, gcd(a^{r/2} ± 1, N) yields a factor. " +
+      "**Shor**: period finding → continued fractions give r → if r is even and a^{r/2} ≢ −1 (mod N), gcd(a^{r/2} ± 1, N) yields non-trivial factors. " +
       "This implementation applies the modular-exponentiation permutation directly to the joint statevector |x⟩|y⟩ (length M×N) and then does a DFT on the counting register; " +
       "**this is not a gate-level decomposition** (no controlled modular-multiply gates, no gate-by-gate inverse QFT), and measurement is a deterministic max-probability pick rather than truly random.\n\n" +
       "**Complexity boundary**: n ≤ 5 (statevector length ≤ 32); Shor accepts only 15/21. Every extra bit doubles the statevector — " +
@@ -107,10 +107,10 @@ export default {
     ],
     formulas: [
       { tex: "P_k = \\sin^2\\!\\big((2k+1)\\theta\\big),\\quad \\theta=\\arcsin(1/\\sqrt{N})", caption: "Grover hit probability after k rounds; optimum k_opt = round(π/(4θ) − 1/2)" },
-      { tex: "a^{r/2}\\pm 1 \\ \\Rightarrow\\ \\gcd(a^{r/2}\\pm1, N)", caption: "Shor post-processing: two gcds give non-trivial factors when r is even" },
+      { tex: "a^{r/2}\\pm 1 \\ \\Rightarrow\\ \\gcd(a^{r/2}\\pm1, N)", caption: "Shor post-processing: two gcds give non-trivial factors when r is even and a^{r/2} ≢ −1 (mod N)" },
     ],
     tips: [
-      "Grover's \"√N speedup\" is relative to classical unordered search O(N); at N=16 only 3 rounds are optimal, but each round still costs O(N) oracle calls — the speedup is in round count, not per-round cost.",
+      "Grover's \"√N speedup\" over classical unordered search O(N) is in quantum oracle queries: a real quantum circuit uses 1 oracle query per round (O(√N) total; 3 rounds optimal at N=16), whereas this classical statevector simulator updates all N amplitudes per round (O(N) classical ops) and therefore does not get the quantum speedup.",
       "Falling probability is not a bug: that is over-rotation, the intuitive lesson in \"knowing when to stop\".",
       "Shor's hard part is **gate-level modular exponentiation** (controlled modular multiplies, gate-by-gate QFT); this op bypasses it by acting on the statevector directly — so it does not prove \"quantum computers can factor large numbers\".",
       "N=15/21 are the classic teaching cases (small period, small statevector); anything larger blows up exponentially and is rejected rather than attempted.",

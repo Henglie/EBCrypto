@@ -14,8 +14,8 @@
  * - 只新建 compress.js，不碰任何现有 core/*.js。
  * - DecompressionStream/CompressionStream 浏览器（Chrome 103+/Firefox 113+）可用；
  * node 端 18+ 实验性支持 globalThis.DecompressionStream，旧 node 无 → 抛清晰错误标注「浏览器实测」。
- * - ⚠ Chromium 的 DecompressionStream 对部分合法 deflate 流会无限挂死（v0.1.5 修复）：
- *   原生流加超时竞速，超时/失败 fallback 到 pcapDeep.js 的纯 JS inflateRaw（RFC 1951）。
+ * - 原生 CompressionStream / DecompressionStream 并发驱动读写，避免背压死锁，
+ *   并对解压输出施加软/硬字节上限护栏；运行时缺失 Streams 或触发超时时才回退纯 JS 实现。
  * - zip 只读结构不解压加密项（加密项仅列出元信息 + 标记）。
  * - 零外发：全部本地计算。
  *
@@ -27,8 +27,9 @@
  * PKZIP APPNOTE 6.3.x（ZIP 结构）；POSIX tar (ustar)。
  */
 import { register } from "./registry.js";
-import { inflateRaw } from "./pcapDeep.js"; // 纯 JS inflate（RFC 1951），DecompressionStream 挂死时的兜底
-import { decodeUtf8Lossless } from "./bytesIo.js";
+import { inflateRaw } from "./pcapDeep.js"; // 纯 JS inflate（RFC 1951），原生流不可用或超时时的兜底
+import { decodeUtf8Lossless, bytesToB64 } from "./bytesIo.js";
+import { checkLimit, withLimit, isLimitError } from "./limitGuard.js";
 
 // BOM 保真的严格 UTF-8 解码（bytesIo 单一源）：非法序列抛 TypeError（同旧 fatal TextDecoder 语义），
 // 唯一行为差异是合法 BOM（U+FEFF 开头）不再被静默吞掉。
@@ -38,8 +39,10 @@ function _decodeUtf8Fatal(bytes) {
   return r.text;
 }
 
-const te = (s) => new TextEncoder().encode(s);
-const td = (b) => new TextDecoder("utf-8", { fatal: false }).decode(new Uint8Array(b));
+const _TE = new TextEncoder();
+const _TD_LOSSY = new TextDecoder("utf-8", { fatal: false });
+const te = (s) => _TE.encode(s);
+const td = (b) => _TD_LOSSY.decode(b instanceof Uint8Array ? b : new Uint8Array(b));
 
 // ============================================================
 // 字节读写小工具
@@ -123,17 +126,34 @@ function inputToBytes(text, p) {
   if (p && p.rawBytes != null) {
     return p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes);
   }
+  if (text != null && typeof text === "object") {
+    if (text instanceof Uint8Array) return text;
+    if (text.bytes != null) return text.bytes instanceof Uint8Array ? text.bytes : new Uint8Array(text.bytes);
+    if (Array.isArray(text.files) && text.files.length === 1 && text.files[0] && text.files[0].bytes != null) {
+      const fb = text.files[0].bytes;
+      return fb instanceof Uint8Array ? fb : new Uint8Array(fb);
+    }
+    if (typeof text.text === "string") text = text.text;
+  }
   const enc = (p && p.inputEnc) || "auto";
-  const s = String(text).trim().replace(/\s+/g, "");
+  const rawStr = String(text == null ? "" : text);
+  let candidate = rawStr;
+  // 兼容可能残留的括号状态注释首行（如 "(...)\n<hex>"），不把注释误当数据
+  if (enc !== "utf8" && /^\([^)\r\n]*\)\r?\n/.test(rawStr)) {
+    const body = rawStr.replace(/^\([^)\r\n]*\)\r?\n/, "");
+    const compactBody = body.trim().replace(/\s+/g, "");
+    if (isHex(compactBody) || (enc !== "hex" && isB64(compactBody))) candidate = body;
+  }
+  const s = candidate.trim().replace(/\s+/g, "");
   if (enc === "hex") { if (!isHex(s)) throw new Error("输入不是合法 hex（偶数长度 0-9a-f）"); return hexToBytes(s); }
   if (enc === "base64") { try { return b64ToBytes(s); } catch { throw new Error("输入不是合法 base64"); } }
-  if (enc === "utf8") return te(text);
+  if (enc === "utf8") return te(rawStr);
  // auto：优先 hex，其次 base64，最后 UTF-8
   if (isHex(s)) return hexToBytes(s);
   if (isB64(s)) { try { return b64ToBytes(s); } catch { /* fall through */ } }
  // base64url（含 - 或 _，无法走标准 base64）
   if (isB64Url(s) && /[\-_]/.test(s)) { try { return b64urlToBytes(s); } catch { /* fall through */ } }
-  return te(text);
+  return te(rawStr);
 }
 
 /** 字节 → 输出文本：可打印率高 → UTF-8 文本，否则 hex。返回 {text, mode}。 */
@@ -157,117 +177,342 @@ function bytesToOutput(bytes) {
 // 流式压缩 / 解压（CompressionStream / DecompressionStream）
 // format: 'gzip' | 'deflate' | 'deflate-raw'
 //
-// ⚠ Chromium 的 DecompressionStream 对部分合法 deflate 流会无限挂死
-// （v0.1.5 实锤：headless/真实浏览器均复现，node 正常）。故原生流走
-// 超时竞速（TIMEOUT_MS），超时或报错 → fallback 到 pcapDeep.js 的纯 JS
-// inflateRaw（RFC 1951）。gzip/zlib 先剥外层头尾再喂 inflateRaw。
-// 超时取 2s：原生流要么瞬好要么永久挂，无中间态；超时后立刻走纯 JS，
-// 纯 JS 同步执行毫秒级完成，总耗时 ≈ 2s，远快于挂死。
+// 读写端并发驱动（Promise.all）避免 WHATWG Streams 背压死锁，
+// 解压端在读循环中按累计字节实施软/硬输出上限护栏防压缩炸弹 OOM。
+// 仅在运行时缺少 Streams API 或触发超时时才回退纯 JS 实现；
+// 原生流检出的损坏数据 / 校验失败 / 超限错误直接传播，不静默回退。
 // ============================================================
 const TIMEOUT_MS = 2000;
+const DECOMPRESS_SOFT_MAX_BYTES = 16 * 1024 * 1024; // 默认解压输出软阈值（16 MiB，可确认放宽）
+const DECOMPRESS_HARD_MAX_BYTES = 64 * 1024 * 1024; // 默认解压输出硬上限（64 MiB，防膨胀 OOM）
 
 function hasStreams() {
   return typeof globalThis.CompressionStream === "function" &&
     typeof globalThis.DecompressionStream === "function";
 }
 
-/** 原生 DecompressionStream 解压（不带兜底，挂死风险点在 reader.read）。 */
-async function nativeDecompress(format, bytes) {
+function resolveDecompressLimits(opts) {
+  if (typeof opts === "number") {
+    const lim = Math.floor(opts);
+    if (!Number.isFinite(lim) || lim <= 0) {
+      throw new Error("解压输出上限必须为正整数");
+    }
+    const hard = Math.min(lim, DECOMPRESS_HARD_MAX_BYTES);
+    return { soft: hard, hard, params: undefined };
+  }
+  const o = opts && typeof opts === "object" ? opts : {};
+  const params = o.params || (o._allowLimitOverride !== undefined ? o : undefined);
+  if (o.maxOutputBytes != null) {
+    const lim = Math.floor(Number(o.maxOutputBytes));
+    if (!Number.isFinite(lim) || lim <= 0) {
+      throw new Error("解压输出上限必须为正整数");
+    }
+    const hard = Math.min(lim, DECOMPRESS_HARD_MAX_BYTES);
+    return { soft: hard, hard, params };
+  }
+  return { soft: DECOMPRESS_SOFT_MAX_BYTES, hard: DECOMPRESS_HARD_MAX_BYTES, params };
+}
+
+/** 并发驱动原生 DecompressionStream：防背压死锁、带输出字节上限护栏与安全超时。 */
+async function nativeDecompress(format, bytes, opts, timeoutMs = TIMEOUT_MS) {
+  const { soft, hard, params } = resolveDecompressLimits(opts);
   const ds = new globalThis.DecompressionStream(format);
   const writer = ds.writable.getWriter();
-  try { await writer.write(bytes); await writer.close(); }
-  catch (e) { throw new Error(format + " 解压失败: " + (e && e.message ? e.message : String(e))); }
   const reader = ds.readable.getReader();
-  const chunks = [];
-  let total = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value); total += value.length;
+  let limitParams = params;
+  let softChecked = hard <= soft;
+  let abortedErr = null;
+  let timer = null;
+
+  const cancelStream = (reason) => {
+    try { reader.cancel(reason).catch(() => {}); } catch { /* ignore */ }
+    try { writer.abort(reason).catch(() => {}); } catch { /* ignore */ }
+  };
+
+  const writeP = (async () => {
+    try {
+      if (bytes.byteLength > 0) await writer.write(bytes);
+      await writer.close();
+    } catch (e) {
+      if (abortedErr) return;
+      throw new Error(format + " 解压失败: " + (e && e.message ? e.message : String(e)));
+    }
+  })();
+  writeP.catch(() => {});
+
+  const readP = (async () => {
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value || value.length === 0) continue;
+        total += value.length;
+        if (total > hard || (!softChecked && total > soft)) {
+          try {
+            checkLimit({
+              scope: "compress.decompress",
+              actual: total,
+              soft,
+              hard,
+              params: limitParams,
+              label: format + " 解压输出",
+              unit: " 字节",
+            });
+            limitParams = withLimit(limitParams, { _allowLimitOverride: true });
+            softChecked = true;
+          } catch (limitErr) {
+            abortedErr = limitErr;
+            cancelStream(limitErr);
+            throw limitErr;
+          }
+        }
+        chunks.push(value);
+      }
+      const out = new Uint8Array(total);
+      let off = 0;
+      for (const c of chunks) { out.set(c, off); off += c.length; }
+      return out;
+    } catch (e) {
+      if (abortedErr) throw abortedErr;
+      if (isLimitError(e)) throw e;
+      throw new Error(format + " 解压失败: " + (e && e.message ? e.message : String(e)));
+    }
+  })();
+  readP.catch(() => {});
+
+  const work = Promise.all([writeP, readP]).then(([, out]) => out);
+  const raceP = timeoutMs > 0
+    ? new Promise((resolve, reject) => {
+        timer = setTimeout(() => {
+          const tErr = new Error("STREAM_TIMEOUT");
+          abortedErr = tErr;
+          cancelStream(tErr);
+          reject(tErr);
+        }, timeoutMs);
+        work.then(
+          (v) => { clearTimeout(timer); timer = null; resolve(v); },
+          (e) => { clearTimeout(timer); timer = null; reject(e); }
+        );
+      })
+    : work;
+
+  try {
+    return await raceP;
+  } catch (e) {
+    if (abortedErr) throw abortedErr;
+    cancelStream(e);
+    throw e;
+  } finally {
+    if (timer) { clearTimeout(timer); timer = null; }
+    try { reader.releaseLock(); } catch { /* ignore */ }
+    try { writer.releaseLock(); } catch { /* ignore */ }
   }
-  const out = new Uint8Array(total);
-  let off = 0;
-  for (const c of chunks) { out.set(c, off); off += c.length; }
-  return out;
 }
 
-/** 原生 CompressionStream 压缩。 */
-async function nativeCompress(format, bytes) {
+/** 并发驱动原生 CompressionStream：防背压死锁与安全超时。 */
+async function nativeCompress(format, bytes, timeoutMs = TIMEOUT_MS) {
   const cs = new globalThis.CompressionStream(format);
   const writer = cs.writable.getWriter();
-  try { await writer.write(bytes); await writer.close(); }
-  catch (e) { throw new Error(format + " 压缩失败: " + (e && e.message ? e.message : String(e))); }
   const reader = cs.readable.getReader();
-  const chunks = [];
-  let total = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value); total += value.length;
+  let abortedErr = null;
+  let timer = null;
+
+  const cancelStream = (reason) => {
+    try { reader.cancel(reason).catch(() => {}); } catch { /* ignore */ }
+    try { writer.abort(reason).catch(() => {}); } catch { /* ignore */ }
+  };
+
+  const writeP = (async () => {
+    try {
+      if (bytes.byteLength > 0) await writer.write(bytes);
+      await writer.close();
+    } catch (e) {
+      if (abortedErr) return;
+      throw new Error(format + " 压缩失败: " + (e && e.message ? e.message : String(e)));
+    }
+  })();
+  writeP.catch(() => {});
+
+  const readP = (async () => {
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value || value.length === 0) continue;
+        chunks.push(value);
+        total += value.length;
+      }
+      const out = new Uint8Array(total);
+      let off = 0;
+      for (const c of chunks) { out.set(c, off); off += c.length; }
+      return out;
+    } catch (e) {
+      if (abortedErr) throw abortedErr;
+      throw new Error(format + " 压缩失败: " + (e && e.message ? e.message : String(e)));
+    }
+  })();
+  readP.catch(() => {});
+
+  const work = Promise.all([writeP, readP]).then(([, out]) => out);
+  const raceP = timeoutMs > 0
+    ? new Promise((resolve, reject) => {
+        timer = setTimeout(() => {
+          const tErr = new Error("STREAM_TIMEOUT");
+          abortedErr = tErr;
+          cancelStream(tErr);
+          reject(tErr);
+        }, timeoutMs);
+        work.then(
+          (v) => { clearTimeout(timer); timer = null; resolve(v); },
+          (e) => { clearTimeout(timer); timer = null; reject(e); }
+        );
+      })
+    : work;
+
+  try {
+    return await raceP;
+  } catch (e) {
+    if (abortedErr) throw abortedErr;
+    cancelStream(e);
+    throw e;
+  } finally {
+    if (timer) { clearTimeout(timer); timer = null; }
+    try { reader.releaseLock(); } catch { /* ignore */ }
+    try { writer.releaseLock(); } catch { /* ignore */ }
   }
-  const out = new Uint8Array(total);
-  let off = 0;
-  for (const c of chunks) { out.set(c, off); off += c.length; }
-  return out;
 }
 
-/**
- * 超时竞速：promise 若在 timeoutMs 内未完成则抛 TimeoutError。
- * 竞速失败后原生流的 reader 未消费，遗留挂起任务会被 GC 处理（无法强制
- * 中止 DecompressionStream 内部，但结果已被丢弃，不影响 UI）。
- */
-function withTimeout(promise, timeoutMs) {
-  return new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error("STREAM_TIMEOUT")), timeoutMs);
-    promise.then(
-      (v) => { clearTimeout(t); resolve(v); },
-      (e) => { clearTimeout(t); reject(e); }
-    );
-  });
-}
-
-/** 剥 gzip 头（可变长）+ 8 字节尾（CRC32+ISIZE）→ 纯 JS inflate。 */
-function inflateGzipFallback(bytes) {
+/** 剥 gzip 头（可变长，RFC 1952）+ 8 字节尾（CRC32+ISIZE 完整校验）→ 纯 JS inflate。 */
+function inflateGzipFallback(bytes, opts) {
+  const { soft, hard, params } = resolveDecompressLimits(opts);
   if (bytes.length < 18 || bytes[0] !== 0x1F || bytes[1] !== 0x8B) {
     throw new Error("gzip 头无效（缺 1F 8B magic）");
   }
   if (bytes[2] !== 8) throw new Error("gzip 非 deflate 方法");
   const flg = bytes[3];
+  if ((flg & 0xE0) !== 0) throw new Error("gzip 头 FLG 保留位非零");
+  const trailerStart = bytes.length - 8;
   let off = 10;
-  if (flg & 0x04) { const xlen = bytes[off] | (bytes[off + 1] << 8); off += 2 + xlen; } // FEXTRA
-  if (flg & 0x08) { while (off < bytes.length && bytes[off] !== 0) off++; off++; }        // FNAME
-  if (flg & 0x10) { while (off < bytes.length && bytes[off] !== 0) off++; off++; }        // FCOMMENT
-  if (flg & 0x02) off += 2;                                                                // FHCRC
-  return inflateRaw(bytes.subarray(off, bytes.length - 8));
+  if (flg & 0x04) {
+    if (off + 2 > trailerStart) throw new Error("gzip FEXTRA 截断");
+    const xlen = bytes[off] | (bytes[off + 1] << 8);
+    off += 2 + xlen;
+    if (off > trailerStart) throw new Error("gzip FEXTRA 越界");
+  }
+  if (flg & 0x08) {
+    while (off < trailerStart && bytes[off] !== 0) off++;
+    if (off >= trailerStart) throw new Error("gzip FNAME 缺少终止符");
+    off++;
+  }
+  if (flg & 0x10) {
+    while (off < trailerStart && bytes[off] !== 0) off++;
+    if (off >= trailerStart) throw new Error("gzip FCOMMENT 缺少终止符");
+    off++;
+  }
+  if (flg & 0x02) {
+    if (off + 2 > trailerStart) throw new Error("gzip FHCRC 截断");
+    const expectHcrc = u16le(bytes, off);
+    const actualHcrc = crc32Bytes(bytes.subarray(0, off)) & 0xFFFF;
+    if (actualHcrc !== expectHcrc) throw new Error("gzip FHCRC 校验失败");
+    off += 2;
+  }
+  if (off > trailerStart) throw new Error("gzip 负载区越界");
+  const out = inflateRaw(bytes.subarray(off, trailerStart), hard, params);
+  if (out.length > soft) {
+    checkLimit({
+      scope: "compress.decompress",
+      actual: out.length,
+      soft,
+      hard,
+      params,
+      label: "gzip 解压输出",
+      unit: " 字节",
+    });
+  }
+  const expectCrc = u32le(bytes, trailerStart);
+  const actualCrc = crc32Bytes(out);
+  if (actualCrc !== expectCrc) {
+    throw new Error("gzip CRC32 校验失败（期望 0x" + expectCrc.toString(16) + "，实际 0x" + actualCrc.toString(16) + "）");
+  }
+  const expectIsize = u32le(bytes, trailerStart + 4);
+  const actualIsize = out.length >>> 0;
+  if (actualIsize !== expectIsize) {
+    throw new Error("gzip ISIZE 校验失败（期望 " + expectIsize + "，实际 " + actualIsize + "）");
+  }
+  return out;
 }
 
-/** 剥 zlib 2 字节头 + 4 字节 adler32 尾 → 纯 JS inflate。 */
-function inflateZlibFallback(bytes) {
+/** 剥 zlib 2 字节头（RFC 1950 FCHECK/CINFO/FDICT）+ 4 字节 Adler-32 尾完整校验 → 纯 JS inflate。 */
+function inflateZlibFallback(bytes, opts) {
+  const { soft, hard, params } = resolveDecompressLimits(opts);
   if (bytes.length < 6) throw new Error("zlib 数据过短");
-  if ((bytes[0] & 0x0F) !== 8) throw new Error("zlib 头 CM!=8（非 deflate 方法）");
-  return inflateRaw(bytes.subarray(2, bytes.length - 4));
+  const cmf = bytes[0], flg = bytes[1];
+  if ((cmf & 0x0F) !== 8) throw new Error("zlib 头 CM!=8（非 deflate 方法）");
+  if ((cmf >>> 4) > 7) throw new Error("zlib 头 CINFO>7 非法");
+  if ((((cmf << 8) | flg) % 31) !== 0) throw new Error("zlib 头 FCHECK 校验失败");
+  if ((flg & 0x20) !== 0) throw new Error("zlib 预置字典（FDICT）未支持");
+  const out = inflateRaw(bytes.subarray(2, bytes.length - 4), hard, params);
+  if (out.length > soft) {
+    checkLimit({
+      scope: "compress.decompress",
+      actual: out.length,
+      soft,
+      hard,
+      params,
+      label: "deflate 解压输出",
+      unit: " 字节",
+    });
+  }
+  const expectAdler = u32be(bytes, bytes.length - 4);
+  const actualAdler = adler32Bytes(out);
+  if (actualAdler !== expectAdler) {
+    throw new Error("zlib Adler-32 校验失败（期望 0x" + expectAdler.toString(16) + "，实际 0x" + actualAdler.toString(16) + "）");
+  }
+  return out;
 }
 
 /** 纯 JS 解压兜底：format ∈ gzip | deflate(zlib) | deflate-raw。 */
-function jsInflateFallback(format, bytes) {
-  if (format === "gzip") return inflateGzipFallback(bytes);
-  if (format === "deflate") return inflateZlibFallback(bytes);
-  if (format === "deflate-raw") return inflateRaw(bytes);
+function jsInflateFallback(format, bytes, opts) {
+  if (format === "gzip") return inflateGzipFallback(bytes, opts);
+  if (format === "deflate") return inflateZlibFallback(bytes, opts);
+  if (format === "deflate-raw") {
+    const { soft, hard, params } = resolveDecompressLimits(opts);
+    const out = inflateRaw(bytes, hard, params);
+    if (out.length > soft) {
+      checkLimit({
+        scope: "compress.decompress",
+        actual: out.length,
+        soft,
+        hard,
+        params,
+        label: "deflate-raw 解压输出",
+        unit: " 字节",
+      });
+    }
+    return out;
+  }
   throw new Error("不支持的解压格式: " + format);
 }
 
-/** 解压：原生流 + 超时竞速，超时/失败 → 纯 JS 兜底。同步返回 Uint8Array（Promise 包装）。 */
-async function streamDecompress(format, bytes) {
-  if (!hasStreams()) return jsInflateFallback(format, bytes);
+/**
+ * 解压：优先使用并发原生 DecompressionStream；仅在运行时缺 Streams API 或
+ * 触发超时时回退纯 JS 完整校验路径。原生流检出的坏流 / CRC / Adler-32 错误与
+ * 超限护栏错误直接抛出，绝不静默吞掉。
+ */
+async function streamDecompress(format, bytes, opts) {
+  if (!hasStreams()) return jsInflateFallback(format, bytes, opts);
   try {
-    return await withTimeout(nativeDecompress(format, bytes), TIMEOUT_MS);
+    return await nativeDecompress(format, bytes, opts, TIMEOUT_MS);
   } catch (e) {
+    if (isLimitError(e)) throw e;
     if (e && e.message === "STREAM_TIMEOUT") {
-      // Chromium DecompressionStream 挂死 → 纯 JS 兜底
-      return jsInflateFallback(format, bytes);
+      return jsInflateFallback(format, bytes, opts);
     }
-    // 原生解压真失败（非法流）→ 再试纯 JS（非法时同样抛错，给统一错误形态）
-    return jsInflateFallback(format, bytes);
+    throw e;
   }
 }
 
@@ -290,7 +535,18 @@ function crc32Bytes(bytes) {
 }
 function adler32Bytes(bytes) {
   let a = 1, b = 0;
-  for (let i = 0; i < bytes.length; i++) { a = (a + bytes[i]) % 65521; b = (b + a) % 65521; }
+  const len = bytes.length;
+  let i = 0;
+  // RFC 1950 NMAX=5552：延迟取模保证无 32 位溢出且精确等价逐字节取模
+  while (i < len) {
+    const end = Math.min(len, i + 5552);
+    for (; i < end; i++) {
+      a += bytes[i];
+      b += a;
+    }
+    a %= 65521;
+    b %= 65521;
+  }
   return ((b << 16) | a) >>> 0;
 }
 /** RFC 1951 stored 块 raw deflate：每块 ≤65535 字节，BTYPE=00，末块 BFINAL=1。 */
@@ -337,22 +593,17 @@ function jsDeflateFallback(format, bytes) {
   }
   throw new Error("不支持的压缩格式: " + format);
 }
-/** 压缩：原生流 + 超时（无纯 JS deflate 实现，超时直接报错）。 */
+/** 压缩：并发原生流 + 安全超时；仅缺 Streams API 或超时回退 stored deflate。 */
 async function streamCompress(format, bytes) {
-  if (!hasStreams()) return jsDeflateFallback(format, bytes); // ：无 Streams 也走 stored 兜底
+  if (!hasStreams()) return jsDeflateFallback(format, bytes);
   try {
-    return await withTimeout(nativeCompress(format, bytes), TIMEOUT_MS);
+    return await nativeCompress(format, bytes, TIMEOUT_MS);
   } catch (e) {
-    // 补齐（2026-09-02，产品裁决压缩侧不能留尾巴）：超时/失败/无 Streams →
-    // stored deflate 兜底（合法 deflate 流、任何解压器可解；不压缩体积但 100% 正确）。
-    return jsDeflateFallback(format, bytes);
+    if (e && e.message === "STREAM_TIMEOUT") {
+      return jsDeflateFallback(format, bytes);
+    }
+    throw e;
   }
-}
-
-function bytesToB64(bytes) {
-  let bin = "";
-  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-  return btoa(bin);
 }
 
 // ============================================================
@@ -369,7 +620,7 @@ const ENCODE_FILE_META = {
   "deflate-raw": { name: "out.deflate", mime: "application/octet-stream" },
 };
 
-// Fixed-Huffman raw deflate（RFC 1951 BTYPE=01，全字面量）；CC Fixed 档用。
+// Fixed-Huffman raw deflate（RFC 1951 BTYPE=01，全字面量）；Fixed Huffman 档用。
 function deflateFixedRaw(data) {
   const out = [];
   let bit = 0, n = 0;
@@ -409,12 +660,20 @@ function gzipWrap(bytes, type, filename, comment, fhcrc) {
     const hc = crc32Bytes(Uint8Array.from(head)) & 0xffff;
     head.push(hc & 0xff, (hc >>> 8) & 0xff);
   }
-  const tail = [crc32Bytes(bytes), bytes.length];
-  const tailBytes = new Uint8Array(8);
-  tailBytes.set([crc32Bytes(bytes) & 0xff, (crc32Bytes(bytes) >>> 8) & 0xff, (crc32Bytes(bytes) >>> 16) & 0xff, (crc32Bytes(bytes) >>> 24) & 0xff], 0);
-  tailBytes.set([bytes.length & 0xff, (bytes.length >>> 8) & 0xff, (bytes.length >>> 16) & 0xff, (bytes.length >>> 24) & 0xff], 4);
+  const crc = crc32Bytes(bytes);
+  const isize = bytes.length >>> 0;
   const out = new Uint8Array(head.length + body.length + 8);
-  out.set(head, 0); out.set(body, head.length); out.set(tailBytes, head.length + body.length);
+  out.set(head, 0);
+  out.set(body, head.length);
+  const t = head.length + body.length;
+  out[t] = crc & 0xff;
+  out[t + 1] = (crc >>> 8) & 0xff;
+  out[t + 2] = (crc >>> 16) & 0xff;
+  out[t + 3] = (crc >>> 24) & 0xff;
+  out[t + 4] = isize & 0xff;
+  out[t + 5] = (isize >>> 8) & 0xff;
+  out[t + 6] = (isize >>> 16) & 0xff;
+  out[t + 7] = (isize >>> 24) & 0xff;
   return out;
 }
 
@@ -462,30 +721,30 @@ function makeCompressOps(format, label) {
     const bytes = inputToBytes(text, p);
     let out;
     try {
-      out = await streamDecompress(format, bytes);
+      out = await streamDecompress(format, bytes, {
+        params: p,
+        maxOutputBytes: p && p.maxOutputBytes,
+      });
     } catch (e) {
+      if (isLimitError(e)) throw e;
       throw new Error(label + " 解压失败：" + (e && e.message ? e.message : String(e)) +
         "（确认输入为 " + label + " 流；浏览器实测，node 旧版无 DecompressionStream）");
     }
     const r = bytesToOutput(out);
     if (p && p.toFile && r.mode !== "text") {
-      // P2：二进制解压产物走 files 协议给下载。默认关——本 op 参与 magic
-      // 一键解码（Worker 路径不认对象返回，registry 红线），仅用户显式开启时
-      // 改变返回形态，detect/配方默认路径零变化。
+      // 二进制解压产物走 files 协议供下载；text 保持纯 hex 无损形态（通过配方链护栏且可直接继续串联）。
       return {
-        text: "(解压成功，结果为二进制 " + out.length + " 字节，已提供完整文件下载；hex 预览前 4096 字节)\n" + r.text,
+        text: r.text,
         files: [{ name: "decompressed.bin", mime: "application/octet-stream", bytes: out }],
       };
     }
-    return r.mode === "text"
-      ? r.text
-      : "(解压成功，但结果非可打印文本，输出 hex)\n" + r.text;
+    return r.text;
   }
   return { encode, decode };
 }
 
 const OUTPUT_FILE_PARAM = { key: "toFile", label: "二进制结果输出为文件", type: "bool", default: false };
-const COMPRESSION_TYPE_PARAM = { key: "compressionType", label: "Compression type（同 CyberChef）", type: "select", default: "Dynamic Huffman Coding", options: [
+const COMPRESSION_TYPE_PARAM = { key: "compressionType", label: "压缩方式（Compression type）", type: "select", default: "Dynamic Huffman Coding", options: [
   { value: "Dynamic Huffman Coding", label: "Dynamic Huffman Coding（默认，原生流）" },
   { value: "Fixed Huffman Coding", label: "Fixed Huffman Coding（全字面量固定表）" },
   { value: "None (Store)", label: "None (Store)" },
@@ -1238,11 +1497,24 @@ const INPUT_ENC_PARAM = {
   ],
 };
 
+const CODEC_IO_PRESENTATION = {
+  version: 1,
+  input: {
+    encode: { owner: "view", defaultView: "text" },
+    decode: { owner: "operation", defaultView: "text", parameter: "inputEnc" },
+  },
+};
+
 // ============================================================
 // 注册
 // ============================================================
 register({
-  id: "gzipCodec", cat: "archive", name: "Gzip 解压 / 压缩",
+  id: "gzipCodec",
+  ioPresentation: CODEC_IO_PRESENTATION,
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"], cat: "archive", name: "Gzip 解压 / 压缩",
   desc: "gzip 流双向（浏览器 DecompressionStream；输入 hex/base64/UTF-8 自动识别）",
   params: [INPUT_ENC_PARAM, OUTPUT_FILE_PARAM, COMPRESSION_TYPE_PARAM, ...GZIP_EXTRA_PARAMS],
   encode: gzipOps.encode, decode: gzipOps.decode,
@@ -1250,7 +1522,12 @@ register({
   acceptsBytes: true,
 });
 register({
-  id: "zlibCodec", cat: "archive", name: "Zlib 解压 / 压缩",
+  id: "zlibCodec",
+  ioPresentation: CODEC_IO_PRESENTATION,
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"], cat: "archive", name: "Zlib 解压 / 压缩",
   desc: "zlib 流（含 2 字节头 + adler32 尾）双向；浏览器实测",
   params: [INPUT_ENC_PARAM, OUTPUT_FILE_PARAM, COMPRESSION_TYPE_PARAM],
   encode: zlibOps.encode, decode: zlibOps.decode,
@@ -1258,7 +1535,12 @@ register({
   acceptsBytes: true,
 });
 register({
-  id: "deflateRawCodec", cat: "archive", name: "Raw Deflate 解压 / 压缩",
+  id: "deflateRawCodec",
+  ioPresentation: CODEC_IO_PRESENTATION,
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"], cat: "archive", name: "Raw Deflate 解压 / 压缩",
   desc: "raw deflate（无 zlib 头）双向；浏览器实测",
   params: [INPUT_ENC_PARAM, OUTPUT_FILE_PARAM, COMPRESSION_TYPE_PARAM],
   encode: deflateRawOps.encode, decode: deflateRawOps.decode,
@@ -1271,7 +1553,11 @@ register({
 // 函数本体 archiveIdentifyRun/zipListRun/tarListRun 保留 + export（供导出/测试）。
 // b64CompressedProbe 保留：扫「文本内嵌 base64 压缩流」是 archiveUnified（整体归档）不覆盖的独有场景。
 register({
-  id: "b64CompressedProbe", cat: "archive", name: "Base64 内嵌压缩流探测",
+  id: "b64CompressedProbe",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"identify"},
+  tags: ["domain:analysis","data:bytes"], cat: "archive", name: "Base64 内嵌压缩流探测",
   desc: "扫文本中 base64 段 → 解码 → magic 识别 → 尝试 gzip/zlib/deflate 解压",
   params: [
     { key: "minLen", label: "最小 base64 段长度", type: "number", default: 40, placeholder: "8-1000" },
@@ -1285,5 +1571,6 @@ export {
   parseZipStructure, parseTarString, detectArchiveMagic, inputToBytes, bytesToOutput,
   parseZipCentralDirectory, zipEntryPlainProbe, zipEncryptionScan, zipEncryptionLines, zipEncryptionTag,
   hasStreams, streamCompress, streamDecompress,
+  DECOMPRESS_SOFT_MAX_BYTES, DECOMPRESS_HARD_MAX_BYTES,
   jsDeflateFallback, deflateStoredRaw, crc32Bytes, adler32Bytes, // 压缩兜底（stored deflate）
 };

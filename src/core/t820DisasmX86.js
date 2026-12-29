@@ -17,6 +17,7 @@ function rawBytesOf(p) {
 
 register({
   id: "disasmX86",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"view","defaultView":"hex","parameter":"enc","values":{"hex":"hex","base64":"base64"}}}},
   metadataVersion: 1,
   actionKind: "analyze",
   actionVerbs: {"run":"inspect"},

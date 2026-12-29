@@ -1,6 +1,6 @@
 # HTML entities
 
-> UI path: **Text / transfer encodings** → `HTML entities`. Family: Text transfer encodings.
+> UI path: **Text / Transport** → `HTML entities`. Family: Text transfer encodings.
 
 ## L1 Quick reference
 
@@ -18,7 +18,7 @@ Click Encode → Output: &lt;a&gt;&amp;
 ## L2 Details
 
 **Walkthrough**:
-1. Pick **Text / transfer encodings** → `HTML entities`.
+1. Pick **Text / Transport** → `HTML entities`.
 2. Paste text containing `&...;` and click Decode.
 3. The encode direction automatically escapes the five dangerous characters (`&` `<` `>` `"` `'`).
 
@@ -26,7 +26,7 @@ Click Encode → Output: &lt;a&gt;&amp;
 
 **Common pitfalls**:
 1. **`&` must be escaped first.** If you escape `<` first you get `&lt;`, and then escaping `&` turns the `&` you just produced into `&amp;lt;` — double escaping.
-2. **`&#39;` and `&apos;` are not the same thing.** `&apos;` is an XML entity and is not defined in HTML4; this tool emits `&#39;`.
+2. **Compatibility difference between `&#39;` and `&apos;`.** `&apos;` originates in XML and is valid in HTML5, though undefined in legacy HTML4. **This tool emits `&apos;` when encoding `'`** (and accepts both `&apos;` and `&#39;` on decode). Replace `&apos;` with `&#39;` if targeting strict HTML4.
 3. **Numeric entities may be decimal or hexadecimal.** `&#102;` and `&#x66;` are both `f`. Matching only `&#x` misses the decimal form.
 4. **The semicolon is not optional.** `&lt` without `;` is literal text under a strict parser. Browser error-recovery behaviour is not the standard.
 

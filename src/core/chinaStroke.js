@@ -43,6 +43,10 @@ function encode(text) {
 
 register({
   id: "chinaStroke",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"],
   cat: "cn",
   name: "汉字笔画码",
   desc: "汉字↔笔画数数字流：按 V8 china_stroke.py 的 3471 字笔画表，每位数字随机取同笔画汉字（编码）/ 笔画数-1 还原（解码），双向。",

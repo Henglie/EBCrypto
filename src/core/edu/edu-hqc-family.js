@@ -7,9 +7,9 @@ export default {
   hqcKeyGen: {
     what: "生成 HQC（Hamming Quasi-Cyclic，汉明准循环）后量子 KEM 的密钥对：公钥 ek（种子 + 环上向量 s）与私钥 dk（ek + 私钥种子 + σ + 主种子）。",
     principle:
-      "HQC 是基于码的 KEM，安全性归约到准循环伴随式译码问题（QCSD）。私钥是两个固定重量（ω）的稀疏向量 (x,y)，公钥 h 是环 $GF(2)[X]/(X^n-1)$ 上的随机向量，$s = x + h \\cdot y$。\n\n" +
+      "HQC 是基于码的 KEM，安全性归约到准循环伴随式译码问题（QCSD）。私钥是两个固定重量（ω）的稀疏向量 (x,y)，公钥 h 是环 $\\mathrm{GF}(2)[X]/(X^n-1)$ 上的随机向量，$s = x + h \\cdot y$。\n\n" +
       "密钥生成完全由 32 字节主种子驱动：SHAKE256 派生出 (seed_dk, seed_ek, σ)，私钥向量 (x,y) 与公钥 h 全部从 XOF 流采样——所以 dk 里根本不存大向量，只存种子，需要时现场重采样。攻击者要从 $s = x + h \\cdot y$ 里解出稀疏的 (x,y)，就是 QCSD 难题；量子计算机也只用 Grover 提速常数级，所以是「后量子」的。\n\n" +
-      "三档参数（HQC-128/192/256）对应 n=17669/35851/57637，ω=66/100/131，均取「大于 $n1 \\cdot n2$ 的最小素数」。2025-03 NIST 宣布 HQC 成为继 ML-KEM 后第二个标准化的 KEM（第四轮入选）。",
+      "三档参数（HQC-128/192/256）对应 n=17669/35851/57637，ω=66/100/131，均取「大于 $n_1 \\cdot n_2$ 的最小素数」。2025-03 NIST 宣布 HQC 成为继 ML-KEM 后第二个标准化的 KEM（第四轮入选）。",
     usage:
       "参数选档 HQC-128/192/256，seed 留空即随机生成（可填 32 字节 hex 固定复现教学向量）。输出 ek / dk 的 hex（dk=ek‖seed_dk‖σ‖seed_kem，比 ek 长 96~128 字节），并给出下载文件。ek 粘到「HQC 加密」、dk 粘到「HQC 解密」即可完成链路。",
     examples: [
@@ -20,6 +20,8 @@ export default {
       "认档位看长度：HQC-128 ek=2241 B、HQC-192 ek=4514 B、HQC-256 ek=7237 B，CTF 里给一坨 hex 先量长度。",
       "HQC 与 ML-KEM 是 NIST 仅有的两个标准化 KEM：ML-KEM 基于格，HQC 基于码——两者抗量子原理完全不同，互为备份。",
       "seed_kem 是全链路唯一真随机源：泄露 seed_kem 等于泄露整副密钥（一切都能重采样出来）。",
+      "安全状态与边界（2026-12 复核）：HQC（2025-03 NIST 第四轮入选 KEM，FIPS 207 规划）基于准循环汉明编码（QCSD），不依赖结构化格假设，因此完全不受结构化格理论量子界或非标格/秩度量候选破译（如 HAWK、LOCKER/ROLLO-I）影响，标准化参数 HQC-128/192/256 未被攻破。",
+      "工程部署建议：与 ML-KEM 并行提供多数学假设冗余与密码敏捷性；推荐结合经典 ECDH 混合部署，并在生产端确保编码译码与种子重采样为常时间/掩码实现以防侧信道。",
     ],
     aka: ["HQC 密钥生成", "HQC keygen", "HQC 密钥对", "HQC 后量子密钥", "HQC KEM 密钥", "准循环密钥生成", "码基密码密钥", "post-quantum keygen", "HQC-128 密钥", "HQC-256 密钥", "QCSD 密钥", "NIST HQC 密钥", "汉明准循环密钥", "HQC 密钥封装密钥"],
   },
@@ -28,7 +30,7 @@ export default {
     principle:
       "加密三步走（HQC-PKE.Encrypt + FO 变换）：\n" +
       "① 从 θ 派生三个固定重量向量 (r2, e, r1)，算 u = r1 + h·r2；\n" +
-      "② 把 m 用「$\\mathrm{RS}(n1,k)$ over $GF(2^{8})$ $\otimes$ 重复 $\\mathrm{RM}(1,7)$」的拼接码展开成 $n1 \\cdot n2$ 位，加上掩码 $\\mathrm{Truncate}(s \\cdot r2 + e)$ 得 $v = \\mathrm{C.Encode}(m) + \\mathrm{Truncate}(s \\cdot r2 + e)$；\n" +
+      "② 把 m 用「$\\mathrm{RS}(n_1,k)$ over $\\mathrm{GF}(2^8)$ $\\otimes$ 重复 $\\mathrm{RM}(1,7)$」的拼接码展开成 $n_1 \\cdot n_2$ 位，加上掩码 $\\mathrm{Truncate}(s \\cdot r_2 + e)$ 得 $v = \\mathrm{C.Encode}(m) + \\mathrm{Truncate}(s \\cdot r_2 + e)$；\n" +
       "③ KEM 层做加盐 Fujisaki-Okamoto 变换：(K,θ) = G(H(ek)‖m‖salt)，SS = K，密文 = u‖v‖salt。\n\n" +
       "解密端算 v − u·y = C.Encode(m) + (x·r2 − r1·y + e)：后一项是「可控噪声」，只要重量落在拼接码纠错半径内，纠错译码就能还原 m——这就是 HQC 把「加密」变成「往码字上泼沙子再筛出来」的思路。IND-CCA2 靠解密时重加密比对实现（隐式拒绝）。",
     usage:
@@ -38,17 +40,18 @@ export default {
     ],
     tips: [
       "HQC 是 KEM 不是「加密任意长度文件」的魔盒：明文硬上限 k 字节（16/24/32），长数据要 SS 套 AES-CTR/ChaCha20 自己包一层。",
-      "密文结构 u‖v‖salt 三段：u 是 $\\lceil n/8 \\rceil$ 字节环上向量、v 是 $\\lceil n1 \\cdot n2/8 \\rceil$ 字节码字、salt 固定 16 字节——尾部 32 个 hex 字符就是 salt。",
+      "密文结构 u‖v‖salt 三段：u 是 $\\lceil n/8 \\rceil$ 字节环上向量、v 是 $\\lceil n_1 \\cdot n_2/8 \\rceil$ 字节码字、salt 固定 16 字节——尾部 32 个 hex 字符就是 salt。",
       "明文每次加密理论上可复现（m/salt 固定时密文确定），但规范口径下 m 应随机——固定 m 加盐 FO 变换仍是 IND-CCA2 的。",
       "SS 和接收方解密算出的 SS 逐字节相同（32B hex），CTF 里直接拿它当对称密钥解后续数据。",
+      "安全边界（2026-12 复核）：标准 HQC-128/192/256 未被攻破；生产封装中的固定重量向量采样与矩阵运算必须采用常时间与掩码实现，避免通过时序或功耗侧信道泄露随机明文 m。",
     ],
     aka: ["HQC 加密", "HQC encrypt", "HQC 封装", "HQC encapsulation", "HQC KEM 加密", "后量子 KEM 封装", "码基加密", "HQC 公钥加密", "HQC-128 加密", "准循环加密", "RMRS 编码加密", "NIST HQC 封装", "post-quantum encryption", "HQC 共享密钥派生"],
   },
   hqcDecrypt: {
     what: "HQC KEM 解封装（解密方向）：用私钥 dk 从密文 c 中恢复明文 m，并重算出与加密端一致的 32 字节共享密钥 SS；密文被篡改时输出伪随机 K̄（隐式拒绝）而非报错。",
     principle:
-      "解密 = 纠错译码：m = $\\mathrm{C.Decode}(v - \\mathrm{Truncate}(u \\cdot y))$。减掉 $u \\cdot y$ 后剩下 $\\mathrm{C.Encode}(m) + e'$，其中 $e' = x \\cdot r2 - r1 \\cdot y + e$ 的重量以压倒性概率落在拼接码纠错半径内。\n\n" +
-      "译码两级流水：内码 RM(1,7) 重复 3/5 倍，用快速 Hadamard 变换（Green machine）做最大似然译码，把每个 128 位块投票成一个字节；外码缩短 RS 码（RS-S1/2/3 = [46,16]、[56,24]、[90,32] over $GF(2^{8})$，纠 15/16/29 个符号）用 Berlekamp-Massey + Chien 搜索 + Forney 算法做代数译码。\n\n" +
+      "解密 = 纠错译码：m = $\\mathrm{C.Decode}(v - \\mathrm{Truncate}(u \\cdot y))$。减掉 $u \\cdot y$ 后剩下 $\\mathrm{C.Encode}(m) + e'$，其中 $e' = x \\cdot r_2 - r_1 \\cdot y + e$ 的重量以压倒性概率落在拼接码纠错半径内。\n\n" +
+      "译码两级流水：内码 RM(1,7) 重复 3/5 倍，用快速 Hadamard 变换（Green machine）做最大似然译码，把每个 128 位块投票成一个字节；外码缩短 RS 码（RS-S1/2/3 = [46,16]、[56,24]、[90,32] over $\\mathrm{GF}(2^8)$，纠 15/16/29 个符号）用 Berlekamp-Massey + Chien 搜索 + Forney 算法做代数译码。\n\n" +
       "拿到 m' 后重新加密一次与收到的密文比对：一致 → SS = G(H(ek)‖m'‖salt)；不一致或译码失败 → SS = J(H(ek)‖σ‖c)（伪随机拒绝钥）。攻击者无法区分两种情况，这就是隐式抵抗选择密文攻击的核心。",
     usage:
       "输入框填密文 c 的 hex（u‖v‖salt 全串），参数填私钥 dk hex 与参数集。输出共享密钥 SS（32 B）与明文（自动去除右补零）；若显示「隐式拒绝路径」说明密文不完整或被篡改，SS 是伪随机值。",
@@ -60,13 +63,14 @@ export default {
       "dk 是 2321/4602/7333 字节（按档位），粘少了会报长度错误；它的第 2241~2273 字节就是 32 字节的 seed_dk（HQC-128）。",
       "纠错译码是 HQC 的心脏：注入不超过纠错半径的随机比特，解密照样还原明文——想验真伪实现，给 v 加几十个随机比特再解。",
       "CTF 套路：题目给「加密的 flag + 私钥种子」，先把 dk 拼出来（ek‖seed_dk‖σ‖seed_kem），再走本档解密；SS 通常还要喂给后面的对称解密。",
+      "侧信道提醒（2026-12 复核）：HQC-128/192/256 标准参数安全且不受格密码论文影响；但生产解封装的 RMRS 译码、FO 重加密比对与隐式拒绝分支必须严格常时间及掩码防护（历史上针对码基 KEM 译码失败率与时序的侧信道均要求常时间译码）。本纯 JS 实现用于教学与向量验证。",
     ],
     aka: ["HQC 解密", "HQC decrypt", "HQC 解封装", "HQC decapsulation", "HQC KEM 解密", "后量子解封装", "码基解密", "HQC 私钥解密", "HQC-128 解密", "准循环译码", "RMRS 译码", "Berlekamp-Massey 译码", "Hadamard 译码", "隐式拒绝解密"],
   },
   hqc: {
     what: "HQC 加解密一体（NIST 第四轮后量子 KEM，基于码的 KEM）：编码方向用公钥 ek 把明文封装成密文 c=u‖v‖salt 并派生 32 字节共享密钥 SS；解码方向用私钥 dk 从密文解封装出同一个 SS 与明文，篡改走隐式拒绝。",
     principle:
-      "封装：把明文 m（≤k 字节，右补零）与随机 salt 经 SFO 变换映射到码字空间，用公钥矩阵乘出 $u$，加噪声得 $v$；密文 $c=u\\|v\\|\\mathrm{salt}$，共享密钥 $SS=\\mathrm{KDF}(m\\|u\\|v)$。\n\n" +
+      "封装：把明文 m（≤k 字节，右补零）与随机 salt 经加盐 FO 变换 $(K, \\theta) = G(H(ek) \\| m \\| \\mathrm{salt})$ 映射到码字空间，用公钥向量乘出 $u$，加噪声得 $v$；密文 $c=u\\|v\\|\\mathrm{salt}$，共享密钥 $SS=K$。\n\n" +
       "解封装：用私钥 dk（含 seed_dk）重建私钥矩阵，对 $u$ 做纠错译码恢复 m；重算 SS 并校验——不通过时不报错，而是返回一个伪随机 K̄（隐式拒绝），避免给攻击者区分信息。HQC-128/192/256 三档对应不同的 n/k/纠错能力。",
     usage: "方向滑块选「编码」= 封装：填公钥 ek（hex）、参数集（128/192/256），salt 留空随机（固定可复现）。选「解码」= 解封装：填私钥 dk（hex，2321/4602/7333 字节按档位）与密文。密钥在「HQC 密钥生成」档生成。旧 id `hqcEncrypt` / `hqcDecrypt` 仍可用，自动落到对应方向。",
     examples: [
@@ -78,6 +82,7 @@ export default {
       "纠错译码是 HQC 的心脏：注入不超过纠错半径的随机比特，解封装照样还原明文——想验真伪实现，给 v 加几十个随机比特再解。",
       "dk 是 2321/4602/7333 字节（按档位），粘少了直接报长度错误；HQC-128 的 2241~2273 字节就是 32 字节 seed_dk。",
       "CTF 里 HQC 常与对称加密串起来：题目给「HQC 密文 + 私钥」，先解封装拿 SS，再用 SS 当 AES 密钥解正文。",
+      "安全状态与部署建议（2026-12 复核）：HQC（FIPS 207 规划）标准参数未被攻破，且免疫结构化格理论量子算法与非标格/秩度量候选（HAWK、LOCKER/ROLLO-I）漏洞；建议过渡期与经典密钥交换混合部署，并在生产中使用常时间/掩码译码与 FO 隐式拒绝实现。",
     ],
     aka: ["HQC 加解密", "HQC 加密解密", "HQC 封装解封装", "HQC encaps/decaps", "HQC KEM", "后量子 KEM", "码基密码", "HQC-128", "HQC-192", "HQC-256", "NIST 第四轮 KEM", "隐式拒绝", "准循环码 KEM", "HQC 双向"],
   },

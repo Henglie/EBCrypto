@@ -387,6 +387,10 @@ export function extractAllRun(text, p) {
 
 register({
   id: "extractAll",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"extract"},
+  tags: ["domain:analysis","purpose:extraction","data:text"],
   cat: "analysis",
   name: "专用文本提取器",
   desc:

@@ -177,8 +177,14 @@ function bytesToHex(b) { return Array.from(b).map((x) => x.toString(16).padStart
 
 register({
   id: "gb18030",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"run":"encode"},
+  tags: ["domain:encoding","data:text"],
+  actionModes: [{"when":{"dir":"decode"},"verbs":{"run":"decode"}}],
   cat: "text",
   name: "GB18030 严格版（含四字节）",
+  acceptsBytes: true,
   desc: "GB18030 严格编解码（WHATWG Encoding 官方索引同源，与浏览器/Node TextDecoder 一致）：完整覆盖四字节区（生僻汉字、emoji、增补平面线性区），编码仅 U+E5E5 与未配对代理显式报错（spec 唯一例外），不再静默回退 UTF-8 字节；解码非法序列/截断/越界指针显式报错而非 U+FFFD。GBK/GB2312 档请用「GBK / GB2312 / GB18030」op。字节序：GB18030 为变长字节编码无端序；0x80 单字节=欧元符",
   params: [
     { key: "dir", label: "方向", type: "select", default: "encode", options: [

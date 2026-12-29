@@ -14,12 +14,20 @@
  * - COW：esolangs.org "COW" 规范，12 指令（moo/mOo/moO/mvo…/MOO/OOO/MMM/Moo 等）。
  */
 import { register } from "./registry.js";
+import { createExecutionBudget, EXEC_BUDGET_CODE } from "./limitGuard.js";
 
 const MAX_STEPS = 5_000_000;
+const DEFAULT_WALL_MS = 3000;
+
+function resolveSteps(v, fallback) {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 1) return fallback;
+  return Math.min(Math.floor(n), fallback);
+}
 
 // ============ 通用 BrainFuck 解释器（自包含） ============
 // 8 指令 > < + - . , [ ]；无输入源时 , 读 0；步数上限保护。
-function bfRun(bf) {
+function bfRun(bf, opts = {}) {
   const code = String(bf).replace(/[^><+\-.,\[\]]/g, "");
  // 括号配对表。宽容孤儿括号：无匹配的 ] 与多余 [ 当 NOP（同 fancy2 brainfuckDecode 口径）
   const jump = new Map();
@@ -37,10 +45,20 @@ function bfRun(bf) {
   // 多余的 [：同样不进 jump 表（等效匹配到程序尾）
 
   const tape = new Uint8Array(30000);
-  let ptr = 0, ip = 0, steps = 0;
+  let ptr = 0, ip = 0;
   let out = "";
+  const budget = createExecutionBudget({
+    maxSteps: resolveSteps(opts && opts.maxSteps, MAX_STEPS),
+    maxWallMs: opts && opts.maxWallMs != null ? opts.maxWallMs : DEFAULT_WALL_MS,
+    label: "BF",
+  });
   while (ip < code.length) {
-    if (++steps > MAX_STEPS) throw new Error("BF: 超过步数上限，可能死循环");
+    if (!budget.tick()) {
+      const err = new Error(budget.reason());
+      err.code = EXEC_BUDGET_CODE;
+      if (out.length) err.partialOutput = utf8FromLatin1(out);
+      throw err;
+    }
     switch (code[ip]) {
       case ">": ptr = (ptr + 1) % tape.length; break;
       case "<": ptr = (ptr - 1 + tape.length) % tape.length; break;
@@ -93,7 +111,7 @@ function blubEncode(text) {
   const bf = textToBf(text);
   return [...bf].map((c) => BF_TO_BLUB[c]).filter(Boolean).join(" ");
 }
-function blubDecode(src) {
+function blubDecode(src, opts) {
   const toks = String(src).match(/Blub[.?!]/g) || [];
   if (toks.length % 2 !== 0) throw new Error("Blub: token 数须为偶数");
   let bf = "";
@@ -103,7 +121,7 @@ function blubDecode(src) {
     if (!cmd) throw new Error("Blub: 非法组合 " + pair);
     bf += cmd;
   }
-  return bfRun(bf);
+  return bfRun(bf, opts);
 }
 
 // ============ COW / MOO（12 指令自解释系统） ============
@@ -133,7 +151,7 @@ function cowTokenize(src) {
   return toks;
 }
 
-function cowRun(src) {
+function cowRun(src, opts = {}) {
   const prog = cowTokenize(src);
  // MOO/moo 括号配对
   const jump = new Map();
@@ -149,9 +167,14 @@ function cowRun(src) {
   if (stack.length) throw new Error("COW: MOO 无匹配 moo");
 
   const tape = new Int32Array(30000);
-  let ptr = 0, ip = 0, steps = 0;
+  let ptr = 0, ip = 0;
   let reg = null; // MMM 寄存器
   let out = "";
+  const budget = createExecutionBudget({
+    maxSteps: resolveSteps(opts && opts.maxSteps, MAX_STEPS),
+    maxWallMs: opts && opts.maxWallMs != null ? opts.maxWallMs : DEFAULT_WALL_MS,
+    label: "COW",
+  });
 
   const exec = (tok, fromMOO) => {
     switch (tok) {
@@ -186,7 +209,12 @@ function cowRun(src) {
   };
 
   while (ip < prog.length) {
-    if (++steps > MAX_STEPS) throw new Error("COW: 超过步数上限，可能死循环");
+    if (!budget.tick()) {
+      const err = new Error(budget.reason());
+      err.code = EXEC_BUDGET_CODE;
+      if (out.length) err.partialOutput = utf8FromLatin1(out);
+      throw err;
+    }
     const tok = prog[ip];
     if (tok === "MOO") {
       if (tape[ptr] === 0) { ip = jump.get(ip); ip++; continue; }
@@ -214,7 +242,7 @@ function cowEncode(text) {
   }
   return out.join(" ");
 }
-function cowDecode(src) { return cowRun(src); }
+function cowDecode(src, opts) { return cowRun(src, opts); }
 
 // ---- 注册 ----
 register({

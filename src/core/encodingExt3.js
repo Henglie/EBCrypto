@@ -49,6 +49,7 @@
  * 与 base32 op 交叉对拍 + 往返 + 异常路径）。本文件为自研实现，无外部依赖。
  */
 import { register } from "./registry.js";
+import { namedTextFields, namedOperand } from "./namedTextFields.js";
 
 const te = (s) => new TextEncoder().encode(String(s ?? ""));
 const td = (bytes) => new TextDecoder().decode(new Uint8Array(bytes));
@@ -123,7 +124,11 @@ function crockfordDecode(text, p) {
 }
 
 register({
-  id: "crockford32", cat: "base", name: "Crockford Base32",
+  id: "crockford32",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"], cat: "base", name: "Crockford Base32",
   desc: "人类可读 Base32（排 I/L/O/U，o→0 i/l→1 容错，- 忽略；可选 mod 37 校验位 * ~ $ = U）；位流与 Base32 op 的 crockford 档同口径",
   params: [
     { key: "check", label: "校验位（数值 mod 37，扩展符 * ~ $ = U）", type: "bool", default: false },
@@ -165,25 +170,33 @@ function futurama2Run(text, inv) {
 
 function alienEncode(text, p) {
   if ((p && p.mode) === "futurama2") return futurama2Run(text, false);
+  if ((p && p.mode) === "futurama1") return String(text ?? "").toUpperCase();
   let out = "";
   for (const ch of String(text ?? "")) out += ALIEN_MAP[ch.toUpperCase()] || ch;
   return out;
 }
 function alienDecode(text, p) {
   if ((p && p.mode) === "futurama2") return futurama2Run(text, true);
+  if ((p && p.mode) === "futurama1") return String(text ?? "").toUpperCase();
   let out = "";
   for (const ch of String(text ?? "")) out += ALIEN_REV.get(ch) || ch;
   return out;
 }
 
 register({
-  id: "alienAlphabet", cat: "fancy", name: "外星字母",
-  desc: "unicode 档：26 拉丁字母 ↔ 26 个 Unicode 符号（⏃⏚☊⎅…，dCode Alien Language 表）；futurama2 档：Futurama AL2 自修改 Cᵢ=(Pᵢ+Cᵢ₋₁) mod 26（字母级，剧中字形无 Unicode）",
+  id: "alienAlphabet",
+  inputEditor: { version: 1, kind: "symbol-keyboard" },
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "外星字母",
+  desc: "unicode 档：26 拉丁字母 ↔ 26 个 Unicode 符号（⏃⏚☊⎅…，dCode Alien Language 表）；futurama1 档：Futurama AL1 原图直接替换（A-Z/0-9）；futurama2 档：Futurama AL2 自修改 Cᵢ=(Pᵢ+Cᵢ₋₁) mod 26",
   params: [
-    { key: "mode", label: "字母表", type: "select", default: "unicode",
+    { key: "mode", label: "字母表", type: "select", control: "segmented", default: "unicode",
       options: [
-        { value: "unicode", label: "Unicode 外星符号（⏃⌰⟟⟒⋏=ALIEN，dCode 表）" },
-        { value: "futurama2", label: "Futurama AL2 自修改（FUTURAMA→FZSMDDPP）" },
+        { value: "unicode", label: "Unicode 外星符号" },
+        { value: "futurama1", label: "Futurama AL1" },
+        { value: "futurama2", label: "Futurama AL2 自修改" },
       ] },
   ],
   encode: alienEncode,
@@ -267,13 +280,18 @@ function futharkDecode(text, p) {
 }
 
 register({
-  id: "futhark", cat: "fancy", name: "卢恩符文 Futhark",
+  id: "futhark",
+  inputEditor: { version: 1, kind: "symbol-keyboard" },
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "卢恩符文 Futhark",
   desc: "elder 24 符 / younger 16 符（fuþąrkhniastbmlʀ）；TH 双字母组（elder 另有 NG）；解码容错 ᛋᛝ 与短枝变体；多字母合流（C/K/Q→ᚲ 等）致往返有损",
   params: [
-    { key: "variant", label: "体系", type: "select", default: "elder",
+    { key: "variant", label: "体系", type: "select", control: "segmented", default: "elder",
       options: [
-        { value: "elder", label: "老弗萨克 Elder（24 符，ᚠᚢᚦᚨᚱᚲ…）" },
-        { value: "younger", label: "新弗萨克 Younger（16 符，长枝形）" },
+        { value: "elder", label: "老弗萨克 Elder（24 符）" },
+        { value: "younger", label: "新弗萨克 Younger（16 符）" },
       ] },
     { key: "digraph", label: "双字母组（TH→ᚦ，elder 另 NG→ᛜ）", type: "bool", default: true },
   ],
@@ -333,7 +351,11 @@ function rodsDecode(text, p) {
 }
 
 register({
-  id: "countingRods", cat: "cn", name: "算筹数字",
+  id: "countingRods",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:number"], cat: "cn", name: "算筹数字",
   desc: "中国算筹记数：个、百、万位用纵式 𝍠-𝍨，十、千、十万位用横式 𝍩-𝍱（一纵十横，纵横相间），0 用〇；空格分隔多个数，双向",
   params: [],
   encode: rodsEncode,
@@ -391,7 +413,11 @@ function chuckDecode(text, p) {
 }
 
 register({
-  id: "chuckUnary", cat: "fancy", name: "Chuck Norris 一元码",
+  id: "chuckUnary",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"], cat: "fancy", name: "Chuck Norris 一元码",
   desc: "字符→7/8 位 ASCII 连成位流做游程：连 N 个 1→「0」+N 个 0，连 N 个 0→「00」+N 个 0，组间空格（Codingame 同款）",
   params: [
     { key: "width", label: "ASCII 宽度", type: "select", default: 7,
@@ -422,7 +448,7 @@ const WINGDINGS2 = [
   0x20, 0x1f58a, 0x1f58b, 0x1f58c, 0x1f58d, 0x2704, 0x2700, 0x1f57e, 0x1f57d, 0x1f5c5, 0x1f5c6, 0x1f5c7, 0x1f5c8, 0x1f5c9, 0x1f5ca, 0x1f5cb,
   0x1f5cc, 0x1f5cd, 0x1f4cb, 0x1f5d1, 0x1f5d4, 0x1f5b5, 0x1f5b6, 0x1f5b7, 0x1f5b8, 0x1f5ad, 0x1f5af, 0x1f5b1, 0x1f592,
   0x1f593, 0x1f598, 0x1f599, 0x1f59a, 0x1f59b, 0x1f448, 0x1f449, 0x1f59c, 0x1f59d, 0x1f59e, 0x1f59f, 0x1f5a0, 0x1f5a1, 0x1f446, 0x1f447, 0x1f5a2, 0x1f5a3, 0x1f591, 0x1f5f4,
-  0x2713, 0x1f5f5, 0x2611, 0x2612, 0x2612, 0x2bbe, 0x2bbf, 0x29b8, 0x29b8, 0x1f671, 0x1f674, 0x1f672, 0x1f673, 0x203d, 0x1f679, 0x1f67a,
+  0x2713, 0x1f5f5, 0x2611, 0x2612, 0x1f5f7, 0x2bbe, 0x2bbf, 0x29b8, 0x1f6c7, 0x1f671, 0x1f674, 0x1f672, 0x1f673, 0x203d, 0x1f679, 0x1f67a,
   0x1f67b, 0x1f666, 0x1f664, 0x1f665, 0x1f667, 0x1f65a, 0x1f658, 0x1f659, 0x1f65b, 0x24ea, 0x2460, 0x2461, 0x2462, 0x2463, 0x2464, 0x2465,
   0x2466, 0x2467, 0x2468, 0x2469, 0x24ff, 0x2776, 0x2777, 0x2778, 0x2779, 0x277a, 0x277b, 0x277c, 0x277d, 0x277e, 0x277f,
 ];
@@ -483,7 +509,7 @@ function wingDecode(text, p) {
   const mode = (p && p.mode) || "unicode";
   const rev = new Map();
   if (mode !== "pua") {
-    t.forEach((code, i) => { if (!rev.has(code)) rev.set(code, i); }); // 重复槽取首个（W2 的 S/T、W/X）
+    t.forEach((code, i) => { if (!rev.has(code)) rev.set(code, i); }); // 95 槽一一对应
     for (const [ch, alt] of WING_ALTERNATES)
       if (alt.font === font && !rev.has(ch.codePointAt(0))) rev.set(ch.codePointAt(0), alt.slot - 0x20);
   }
@@ -505,20 +531,25 @@ function wingDecode(text, p) {
 }
 
 register({
-  id: "wingdings", cat: "fancy", name: "Wingdings 符号字体",
+  id: "wingdings",
+  inputEditor: { version: 1, kind: "symbol-keyboard" },
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "Wingdings 符号字体",
   desc: "明文 ↔ Wingdings 符号：unicode 档用真实码位（☺✈☠★…，Alan Wood/Adobe 表）；pua 档用 U+F020-F0FF（本机 wingding.ttf cmap 实测，Word 同款）；四字体 wingdings1/2/3/zapf",
   params: [
-    { key: "font", label: "字体", type: "select", default: "wingdings1",
+    { key: "font", label: "字体", type: "select", control: "segmented", default: "wingdings1",
       options: [
-        { value: "wingdings1", label: "Wingdings（J=☺ Q=✈ N=☠）" },
-        { value: "wingdings2", label: "Wingdings 2（P=✓ R=☑ S=☒）" },
-        { value: "wingdings3", label: "Wingdings 3（箭头族 f=← p=▲）" },
-        { value: "zapf", label: "Zapf Dingbats（Adobe 编码，!=✁ 3=✓）" },
+        { value: "wingdings1", label: "Wingdings" },
+        { value: "wingdings2", label: "Wingdings 2" },
+        { value: "wingdings3", label: "Wingdings 3" },
+        { value: "zapf", label: "Zapf Dingbats" },
       ] },
-    { key: "mode", label: "码位模式", type: "select", default: "unicode",
+    { key: "mode", label: "码位模式", type: "select", control: "segmented", default: "unicode",
       options: [
-        { value: "unicode", label: "unicode：真实码位（普通字体可见）" },
-        { value: "pua", label: "pua：U+F020-F0FF（装了对应字体才可见，严格往返）" },
+        { value: "unicode", label: "Unicode 码位" },
+        { value: "pua", label: "PUA (U+F020–F0FF)" },
       ] },
   ],
   encode: wingEncode,
@@ -557,16 +588,20 @@ function cardanMask(param) {
 }
 
 function cardanEncode(text, p) {
-  const { len, holes } = cardanMask(p && p.mask);
+  const f = namedTextFields(text, p, ["text", "mask", "coverText"]);
+  const rawText = f ? f.text : text;
+  const rawMask = f && f.mask != null ? f.mask : (p && p.mask);
+  const rawCover = f && f.coverText != null ? f.coverText : (p && p.coverText);
+  const { len, holes } = cardanMask(rawMask);
   const mode = (p && p.mode) || "fill";
-  const secret = [...String(text ?? "")];
+  const secret = [...String(rawText ?? "")];
   if (secret.length > holes.length)
     throw new Error(`卡丹格：明文 ${secret.length} 字超出掩模孔数 ${holes.length}（加长掩模或拆段）。`);
   const grid = new Array(len).fill(null);
   let fillerPool = null, rng = null;
   const fillerText = String((p && p.filler) || "");
   if (mode === "hide") {
-    const cover = [...String((p && p.coverText) || "").replace(/\r\n/g, "\n")];
+    const cover = [...String(rawCover || "").replace(/\r\n/g, "\n")];
     const solidCount = len - holes.length;
     const flat = cover.filter((c) => c !== "\n");
     if (flat.length < solidCount)
@@ -591,24 +626,37 @@ function cardanEncode(text, p) {
 }
 
 function cardanDecode(text, p) {
-  const { len, holes } = cardanMask(p && p.mask);
-  const t = String(text ?? "").replace(/[\r\n]+/g, "");
+  const f = namedTextFields(text, p, ["text", "mask"]);
+  const rawText = f ? f.text : text;
+  const rawMask = f && f.mask != null ? f.mask : (p && p.mask);
+  const { len, holes } = cardanMask(rawMask);
+  const t = String(rawText ?? "").replace(/[\r\n]+/g, "");
   if (t.length !== len)
     throw new Error(`卡丹格：密文 ${t.length} 字，掩模长 ${len}——两者必须等长对齐（掩模逐格盖上去取孔）。`);
   return holes.map((h) => t[h]).join("");
 }
 
 register({
-  id: "cardanGrille", cat: "classic", name: "卡丹格 Cardan",
+  id: "cardanGrille",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "卡丹格 Cardan",
   desc: "固定格栅掩模取字（不旋转，区别于转动格栅）：X 实格 _ 孔；fill 档孔位藏明文+随机字母补实位（dCode 主形态），hide 档掩护文本补实位（Richelieu 形态）；解密取孔位",
+  fieldsMode: "slots",
+  fields: [
+    namedOperand("text", "明文 / 密文", { rows: 4, sample: "HELLO", placeholder: "编码填明文，解码填完整密文" }),
+    namedOperand("mask", "掩模（X 实格 _ 孔）", { rows: 3, sample: "_X_X_X_X_", mirrorParam: "mask", placeholder: "例如 _X_X_X_X_" }),
+    namedOperand("coverText", "掩护文本（hide 档，仅编码）", { rows: 4, sample: "ABCD", mode: "hide", directions: ["encode"], mirrorParam: "coverText", placeholder: "实格数量对应的掩护文本" }),
+  ],
   params: [
-    { key: "mode", label: "形态", type: "select", default: "fill",
+    { key: "mode", label: "形态", type: "select", control: "segmented", default: "fill",
       options: [
         { value: "fill", label: "填充（明文入孔，实位随机字母）" },
         { value: "hide", label: "隐藏于掩护文本（Richelieu 形态）" },
       ] },
-    { key: "mask", label: "掩模（X 实格 _ 孔，任意长度）", type: "textarea", default: "" },
-    { key: "coverText", label: "掩护文本（hide 档用）", type: "textarea", default: "" },
+    { key: "mask", label: "掩模（X 实格 _ 孔，任意长度）", type: "textarea", default: "", uiHidden: true },
+    { key: "coverText", label: "掩护文本（hide 档用）", type: "textarea", default: "", uiHidden: true },
     { key: "filler", label: "自定填充串（fill 档，空=种子随机 A-Z）", type: "text", default: "" },
     { key: "seed", label: "随机填充种子", type: "number", default: 1 },
     { key: "padChar", label: "孔位补位字符（明文短于孔数时）", type: "text", default: "X" },

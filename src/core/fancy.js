@@ -257,15 +257,33 @@ function caesarShift(text, shift) {
   });
 }
 // encode +shift，decode -shift（互逆）
-// 递增/递减凯撒：第 x 字符位移 shift±x（参考实现 mode3/mode4 的字母版；非字母原样）
-function caesarProgressive(text, shift, isEncode, isDec, charset) {
+// 递增/递减凯撒：第 k 步位移 shift±k*step（advanceOn=all 按全部字符下标推进；alpha 仅字母推进）
+function caesarProgressive(text, shift, isEncode, isDec, charset, step = 1, advanceOn = "all") {
   const mod = charset === "ascii" ? 94 : 26;
   const s = ((shift % mod) + mod) % mod;
+  const st = Number.isFinite(step) ? step : 1;
   const shiftFn = charset === "ascii" ? caesarShiftAscii : caesarShift;
+  const alphaOnly = advanceOn === "alpha";
   let out = "";
+  let k = 0;
   for (let x = 0; x < text.length; x++) {
-    const delta = isDec ? s - x : s + x;
-    out += shiftFn(text[x], isEncode ? delta : -delta);
+    const ch = text[x];
+    if (alphaOnly) {
+      const code = ch.charCodeAt(0);
+      const isAlpha = (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+      if (!isAlpha) {
+        out += charset === "ascii"
+          ? shiftFn(ch, isEncode ? (isDec ? s - k * st : s + k * st) : -(isDec ? s - k * st : s + k * st))
+          : ch;
+        continue;
+      }
+      const delta = isDec ? s - k * st : s + k * st;
+      out += shiftFn(ch, isEncode ? delta : -delta);
+      k++;
+    } else {
+      const delta = isDec ? s - x * st : s + x * st;
+      out += shiftFn(ch, isEncode ? delta : -delta);
+    }
   }
   return out;
 }
@@ -279,20 +297,29 @@ function caesarShiftAscii(text, s) {
     return String.fromCharCode(33 + ((((code - 33 + s) % 94) + 94) % 94));
   }).join("");
 }
+function caesarNumParam(v, fallback) {
+  if (v === undefined || v === null || v === "") return fallback;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+}
 function caesarEncode(t, p) {
-  const shift = Number((p && p.shift) || 3);
+  const shift = caesarNumParam(p && p.shift, 3);
   const mode = (p && p.mode) || "standard";
   const charset = (p && p.charset) || "alpha";
-  if (mode === "progInc") return caesarProgressive(t, shift, true, false, charset);
-  if (mode === "progDec") return caesarProgressive(t, shift, true, true, charset);
+  const step = caesarNumParam(p && p.step, 1);
+  const advanceOn = (p && p.advanceOn) || "all";
+  if (mode === "progInc") return caesarProgressive(t, shift, true, false, charset, step, advanceOn);
+  if (mode === "progDec") return caesarProgressive(t, shift, true, true, charset, step, advanceOn);
   return charset === "ascii" ? caesarShiftAscii(t, shift) : caesarShift(t, shift);
 }
 function caesarDecode(t, p) {
-  const shift = Number((p && p.shift) || 3);
+  const shift = caesarNumParam(p && p.shift, 3);
   const mode = (p && p.mode) || "standard";
   const charset = (p && p.charset) || "alpha";
-  if (mode === "progInc") return caesarProgressive(t, shift, false, false, charset);
-  if (mode === "progDec") return caesarProgressive(t, shift, false, true, charset);
+  const step = caesarNumParam(p && p.step, 1);
+  const advanceOn = (p && p.advanceOn) || "all";
+  if (mode === "progInc") return caesarProgressive(t, shift, false, false, charset, step, advanceOn);
+  if (mode === "progDec") return caesarProgressive(t, shift, false, true, charset, step, advanceOn);
   return charset === "ascii" ? caesarShiftAscii(t, -shift) : caesarShift(t, -shift);
 }
 
@@ -323,7 +350,7 @@ function atbash(text) {
 }
 
 // ============ A1Z26（数字 ↔ 字母） ============
-// delimiter：CC A1Z26 的 Delimiter 参数（Space/Comma/Semi-colon/Colon/LF/CRLF）。
+// delimiter：A1Z26 的分隔符参数（Space/Comma/Semi-colon/Colon/LF/CRLF）。
 // auto 为项目兼容档：encode 用空格、decode 沿用旧的宽分隔（空白/逗号/点/连字符），保证旧配方不回归。
 const A1Z26_DELIMS = {
   Auto: null,
@@ -450,15 +477,20 @@ function scoutDecode(text, p = {}) {
 
 register({
   id: "scoutStick",
+  inputEditor: { version: 1, kind: "symbol-keyboard" },
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"],
   cat: "fancy",
   name: "童子军木棍密码",
   desc: "dCode 的 Code Chinois（又称 Samurai/武士码）：横线=元音序号（A/E/I/O/U/Y=1-6），竖线=该元音之后的辅音序号；例 DCODE = `|||- ||- ---- |||- --`（竖线在前）。可切 Samurai 反置与横线在前写法；非字母原样透传",
   params: [
-    { key: "variant", label: "变体", type: "select", default: "classic", options: [
+    { key: "variant", label: "变体", type: "select", control: "segmented", default: "classic", options: [
       { value: "classic", label: "经典中国码（横=元音，竖=辅音）" },
       { value: "samurai", label: "Samurai 反置（横=辅音，竖=元音）" },
     ] },
-    { key: "order", label: "书写顺序", type: "select", default: "vh", options: [
+    { key: "order", label: "书写顺序", type: "select", control: "segmented", default: "vh", options: [
       { value: "vh", label: "竖线在前（dCode 示例）" },
       { value: "hv", label: "横线在前" },
     ] },
@@ -517,19 +549,20 @@ function dnaDecode(text) {
   return out;
 }
 
-// ============ 键盘坐标（C7-P14 合并：吸收 kbdFullCoord）============
+// ============ 键盘坐标（合并含数字行坐标布局）============
 // layout=qwerty3（默认）：3 字母行 QWERTYUIOP/ASDFGHJKL/ZXCVBNM，二位连写 R+C（Q=11）。
 // layout=full4：4 行含数字行，"R.C" 点分隔（Q=2.1，1=1.1，0=1.10），列可到 10 故必须点分。
 const KBD_ROWS = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
 const KBD_FULL_ROWS = ["1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
 function keyboardEncode(text, p) {
   const layout = (p && p.layout) || "qwerty3";
+  const colRow = (p && p.order) === "colRow";
   if (layout === "full4") {
     const sep = (p && p.sep) || " ";
     return [...text.toUpperCase()].map((ch) => {
       for (let r = 0; r < KBD_FULL_ROWS.length; r++) {
         const c = KBD_FULL_ROWS[r].indexOf(ch);
-        if (c !== -1) return (r + 1) + "." + (c + 1);
+        if (c !== -1) return colRow ? (c + 1) + "." + (r + 1) : (r + 1) + "." + (c + 1);
       }
       return ch;
     }).join(sep);
@@ -538,19 +571,20 @@ function keyboardEncode(text, p) {
   return [...text.toUpperCase()].map((ch) => {
     for (let r = 0; r < KBD_ROWS.length; r++) {
       const c = KBD_ROWS[r].indexOf(ch);
-      if (c !== -1) return String(r + 1) + String(c + 1);
+      if (c !== -1) return colRow ? String(c + 1) + String(r + 1) : String(r + 1) + String(c + 1);
     }
     return ch;
   }).join(sep);
 }
 function keyboardDecode(text, p) {
   const layout = (p && p.layout) || "qwerty3";
+  const colRow = (p && p.order) === "colRow";
   if (layout === "full4") {
     return text.split(/[\s,;]+/).filter(Boolean).map((token) => {
       const m = /^(\d+)\.(\d+)$/.exec(token);
       if (m) {
-        const r = parseInt(m[1], 10) - 1;
-        const c = parseInt(m[2], 10) - 1;
+        const r = parseInt(colRow ? m[2] : m[1], 10) - 1;
+        const c = parseInt(colRow ? m[1] : m[2], 10) - 1;
         if (r >= 0 && r < KBD_FULL_ROWS.length && c >= 0 && c < KBD_FULL_ROWS[r].length) {
           return KBD_FULL_ROWS[r][c];
         }
@@ -560,16 +594,16 @@ function keyboardDecode(text, p) {
   }
   return text.split(/[\s,;]+/).filter(Boolean).map((token) => {
     if (token.length === 2 && /^\d{2}$/.test(token)) {
-      const r = parseInt(token[0], 10) - 1;
-      const c = parseInt(token[1], 10) - 1;
+      const r = parseInt(colRow ? token[1] : token[0], 10) - 1;
+      const c = parseInt(colRow ? token[0] : token[1], 10) - 1;
       if (r >= 0 && r < KBD_ROWS.length && c >= 0 && c < KBD_ROWS[r].length) {
         return KBD_ROWS[r][c];
       }
     }
-    // 3 位 token：首 1 位行、后 2 位列，兼容 P=(1,10) → "110" 这类第 10 列键。
+    // 3 位 token：行在前为首 1 位行+后 2 位列（P="110"），列在前为前 2 位列+末 1 位行（P="101"）。
     if (token.length === 3 && /^\d{3}$/.test(token)) {
-      const r = parseInt(token[0], 10) - 1;
-      const c = parseInt(token.slice(1), 10) - 1;
+      const r = parseInt(colRow ? token[2] : token[0], 10) - 1;
+      const c = parseInt(colRow ? token.slice(0, 2) : token.slice(1), 10) - 1;
       if (r >= 0 && r < KBD_ROWS.length && c >= 0 && c < KBD_ROWS[r].length) {
         return KBD_ROWS[r][c];
       }
@@ -614,13 +648,21 @@ function yunyingEncode(text) {
 
 // ---- 注册 ----
 register({
-  id: "morse", cat: "fancy", name: "摩斯电码", desc: "ITU-R M.1677（字母/数字/标点，/ 分词）；不支持字符编码时原样保留，解码未知 token 也原样保留（不静默丢字）",
+  id: "morse",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "摩斯电码", desc: "ITU-R M.1677（字母/数字/标点，/ 分词）；不支持字符编码时原样保留，解码未知 token 也原样保留（不静默丢字）",
   encode: morseEncode, decode: morseDecode,
   detect: (t) => (/^[.\-/\s]+$/.test(t.trim()) && /[.-]/.test(t) && t.trim().length >= 5 ? 0.6 : 0),
 });
 
 register({
-  id: "bacon", cat: "fancy", name: "培根密码", desc: "5 位 a/b（24/26 字母两版）",
+  id: "bacon",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "培根密码", desc: "5 位 a/b（24/26 字母两版）",
   params: [
     { key: "version", label: "版本（Alphabet）", type: "select", default: "26",
       options: [
@@ -644,14 +686,22 @@ register({
 });
 
 register({
-  id: "yunying", cat: "fancy", name: "云影密码（01248）",
+  id: "yunying",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "云影密码（01248）",
   desc: "01248/云影密码：0 分隔字母，1/2/4/8 数字和映射 A=1..Z=26；encode 仅接受 A-Z，decode 严格校验每段数字和 1-26。",
   encode: yunyingEncode, decode: yunyingDecode,
   detect: (t) => (/^[01248\s]+$/.test(t.trim()) && /0/.test(t) && t.replace(/[^01248]/g, "").length >= 2 ? 0.45 : 0),
 });
 
 register({
-  id: "railFence", family: "railfence", familyLabel: "rail", cat: "classic", name: "栅栏密码", desc: "两种走法：W 型锯齿 zigzag（可带偏移量）/ Z 型传统分栏（按列写、按行读）；参数：栏数 + 模式 + 偏移量",
+  id: "railFence",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","data:text"], family: "railfence", familyLabel: "rail", cat: "classic", name: "栅栏密码", desc: "两种走法：W 型锯齿 zigzag（可带偏移量）/ Z 型传统分栏（按列写、按行读）；参数：栏数 + 模式 + 偏移量",
   params: [
     { key: "rails", label: "栏数", type: "number", default: 2, placeholder: "2-64" },
     { key: "mode", label: "模式", type: "select", default: "w",
@@ -665,14 +715,24 @@ register({
 });
 
 register({
-  id: "caesar", cat: "classic", name: "凯撒密码", desc: "指定位移量（encode +shift，decode -shift）；mode 可切递增/递减凯撒（第 x 字符位移 shift±x）；字符集可切仅字母位移，或 ASCII 可打印区 33-126 全字符位移（处理非字母也在动的变体题）",
+  id: "caesar",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "凯撒密码", desc: "指定位移量（encode +shift，decode -shift）；mode 可切递增/递减凯撒（第 k 步位移 shift±k*step，支持自定义步长与仅字母推进）；字符集可切仅字母位移，或 ASCII 可打印区 33-126 全字符位移（处理非字母也在动的变体题）",
   params: [
-    { key: "shift", label: "位移量", type: "number", default: 3, placeholder: "1-25" },
+    { key: "shift", label: "位移量", type: "number", default: 3, placeholder: "0-25" },
     { key: "mode", label: "模式", type: "select", default: "standard",
       options: [
         { value: "standard", label: "标准（固定位移）" },
-        { value: "progInc", label: "递增凯撒（第 x 字符位移 shift+x）" },
-        { value: "progDec", label: "递减凯撒（第 x 字符位移 shift-x）" },
+        { value: "progInc", label: "递增凯撒（第 k 步位移 shift+k*step）" },
+        { value: "progDec", label: "递减凯撒（第 k 步位移 shift-k*step）" },
+      ] },
+    { key: "step", label: "递增/递减步长", type: "number", default: 1, placeholder: "非零整数，如 1、2、-2" },
+    { key: "advanceOn", label: "递增推进方式", type: "select", default: "all",
+      options: [
+        { value: "all", label: "按全部字符下标推进（兼容默认）" },
+        { value: "alpha", label: "仅字母推进（跳过数字与符号）" },
       ] },
     { key: "charset", label: "字符集", type: "select", default: "alpha",
       options: [
@@ -691,25 +751,45 @@ register({
   encode: rot13, decode: rot13,
 });
 register({
-  id: "rot5", family: "rot", familyLabel: "rot5", cat: "fancy", name: "ROT5", desc: "数字移位 5（自反）",
+  id: "rot5",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], family: "rot", familyLabel: "rot5", cat: "fancy", name: "ROT5", desc: "数字移位 5（自反）",
   encode: rot5, decode: rot5,
 });
 register({
-  id: "rot18", family: "rot", familyLabel: "rot18", cat: "fancy", name: "ROT18", desc: "ROT13 + ROT5（自反）",
+  id: "rot18",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], family: "rot", familyLabel: "rot18", cat: "fancy", name: "ROT18", desc: "ROT13 + ROT5（自反）",
   encode: rot18, decode: rot18,
 });
 register({
-  id: "rot47", family: "rot", familyLabel: "rot47", cat: "fancy", name: "ROT47", desc: "ASCII 33-126 移位 47（自反）",
+  id: "rot47",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], family: "rot", familyLabel: "rot47", cat: "fancy", name: "ROT47", desc: "ASCII 33-126 移位 47（自反）",
   encode: rot47, decode: rot47,
 });
 
 register({
-  id: "atbash", cat: "fancy", name: "Atbash", desc: "字母反转（A↔Z，自反）",
+  id: "atbash",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "Atbash", desc: "字母反转（A↔Z，自反）",
   encode: atbash, decode: atbash,
 });
 
 register({
-  id: "a1z26", cat: "fancy", name: "A1Z26", desc: "字母 ↔ 数字（1-26）",
+  id: "a1z26",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "A1Z26", desc: "字母 ↔ 数字（1-26）",
   params: [
     { key: "delimiter", label: "分隔符", type: "select", default: "Auto",
       options: [
@@ -727,19 +807,33 @@ register({
 });
 
 register({
-  id: "dna", cat: "fancy", name: "DNA 编码", desc: "3 字母密码子（A/C/G/T）↔ 字符",
+  id: "dna",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "DNA 编码", desc: "3 字母密码子（A/C/G/T）↔ 字符",
   encode: dnaEncode, decode: dnaDecode,
   detect: (t) => (/^[ACGTacgt\s]+$/.test(t.trim()) && t.replace(/\s/g, "").length % 3 === 0 && t.trim().length >= 3 ? 0.4 : 0),
 });
 
 register({
-  id: "keyboard", cat: "fancy", name: "键盘坐标",
+  id: "keyboard",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "键盘坐标",
   desc: "键盘行列坐标：qwerty3=3 字母行二位连写（Q=11）；full4=4 行含数字行 R.C 点分隔（Q=2.1，0=1.10）",
   params: [
     { key: "layout", label: "布局", type: "select", default: "qwerty3",
       options: [
         { value: "qwerty3", label: "三字母行（Q=11）" },
         { value: "full4", label: "含数字行 R.C（Q=2.1）" },
+      ],
+    },
+    { key: "order", label: "坐标顺序", type: "select", control: "segmented", default: "rowCol",
+      options: [
+        { value: "rowCol", label: "行在前 (R,C)" },
+        { value: "colRow", label: "列在前 (C,R)" },
       ],
     },
   ],
@@ -758,7 +852,7 @@ export {
   baconEncode, baconDecode, BACON24, BACON26, BACON24_ALPHA,
   yunyingEncode, yunyingDecode,
   railFenceEncode, railFenceDecode,
-  caesarShift, rot13, rot5, rot18, rot47, atbash,
+  caesarShift, caesarProgressive, caesarEncode, caesarDecode, rot13, rot5, rot18, rot47, atbash,
   a1z26Encode, a1z26Decode,
   scoutEncode, scoutDecode, SCOUT_VOWELS, SCOUT_AFTER,
   dnaEncode, dnaDecode, DNA_MAP, DNA_REV,

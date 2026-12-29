@@ -17,7 +17,7 @@ register({
   cat: "hash",
   name: "TCP/IP 校验和",
   acceptsBytes: true,
-  desc: "RFC 1071 反码和校验：16 位大端分组、进位回卷、取反码，输出小写十六进制。口径同 CyberChef「TCP/IP Checksum」",
+  desc: "RFC 1071 反码和校验：16 位大端分组、进位回卷、取反码，输出小写十六进制（TCP/IP Checksum）",
   params: [],
   run(text, p) {
     const bytes = bytesOf(text, p);

@@ -2,19 +2,16 @@
  * codeImageRecognize.js — 图形编码题目图片自动识别。
  *
  * 流程（全本地、零外发）：
- *   图片字节 → RGBA
- *     ├─ ZXing-C++(WASM) 全格式读码：二维码 / 条形码直接出文本与符号类型
- *     └─ 视觉对照：
- *          · 整图 dHash/aHash + 灰度直方图 → 截图/翻拍对照表匹配
- *          · 连通域切字形 → 16×16 归一化位图描述子 → 与对照表字形库投票
- *   输出 { barcodes, candidates, glyphCount, glyphKinds, ... }。
+ *   图片字节 → RGBA → 视觉对照：
+ *     · 整图 dHash/aHash + 灰度直方图 → 截图/翻拍对照表匹配
+ *     · 连通域切字形 → 归一化位图描述子 → 与对照表字形库投票
+ *   输出 { candidates, glyphCount, glyphKinds, ... }。
  *
  * 说明：字形投票只负责识别「像哪张对照表」；外星文字/游戏文字的
  * 字形→字母映射仍以对照表人工确认为准，不伪造完整解码结果。
  */
 import { decodePNG } from "./stegoPixels.js";
 import { isLimitError } from "./limitGuard.js";
-import { zxingReadRgba } from "./qrZxing.js";
 import { buildModel, classifyGlyph, loadExternalWeights, DEFAULT_TOPK, DESCRIPTOR_VERSION } from "./codeImageModel.js";
 
 // ============================================================
@@ -599,20 +596,6 @@ export async function recognizeCodeImage(bytes, opts = {}) {
   const glyphKinds = new Set(glyphs.map((g) => g.shapeKey)).size;
   const weights = normalizeWeights(opts.weights);
 
-  // 二维码/条形码：ZXing 全格式。引擎缺失时静默降级。
-  let barcodes = [];
-  try {
-    const hits = await zxingReadRgba(data, width, height, { formats: [] });
-    if (Array.isArray(hits)) {
-      const seen = new Set();
-      for (const h of hits) {
-        if (!h || !h.text || seen.has(h.format + "\n" + h.text)) continue;
-        seen.add(h.format + "\n" + h.text);
-        barcodes.push({ format: h.format || "", text: h.text });
-      }
-    }
-  } catch { /* 读码失败不阻断视觉对照 */ }
-
   const externalWeights = opts.model ? null : await getExternalWeights(opts);
   const model = opts.model || buildModel(opts.fingerprints || {}, { weights: externalWeights, descriptor });
   const charts = buildIndex(opts.fingerprints || {});
@@ -658,7 +641,6 @@ export async function recognizeCodeImage(bytes, opts = {}) {
   return {
     width,
     height,
-    barcodes,
     candidates: top,
     sequences,
     weights,
@@ -682,4 +664,3 @@ export default {
   toGray, resizeGray, RECOGNIZE_WEIGHTS,
   buildGlyphCandidates, normalizeLabels,
 };
-

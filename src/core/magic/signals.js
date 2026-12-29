@@ -31,9 +31,9 @@ const KEYWORD_RE = /flag|ctf|key|pass/i;
 const WEAK_SYMBOL_RE = /[{}]|==|===|:\/\//;
 const STRUCTURE = [
   { id: "url", label: "URL", re: /https?:\/\/[^\s"'<>]{4,}/i },
-  { id: "json", label: "JSON", re: /^\s*[\[{][\s\S]*[\]}]\s*$/ },
+  { id: "json", label: "JSON", re: /^\s*[\[{][\s\S]*[\]}]\s*$/, validate: (txt) => { try { const v = JSON.parse(txt.trim()); return v !== null && typeof v === "object"; } catch { return false; } } },
   { id: "jwt", label: "JWT", re: /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}/ },
-  { id: "credential", label: "凭证格式", re: /\b(ghp_|github_pat_|gho_|ghu_|ghs_|ghr_|AKIA|ASIA|xox[baprs]-)[A-Za-z0-9_-]{8,}/ },
+  { id: "credential", label: "凭证格式", re: /\b(sk-|ghp_|github_pat_|gho_|ghu_|ghs_|ghr_|AKIA|ASIA|xox[baprs]-)[A-Za-z0-9_-]{8,}/ },
   { id: "pem", label: "PEM", re: /-----BEGIN [A-Z ]+-----/ },
   { id: "success", label: "成功文本", re: /\b(success|passed|verified|unlocked|correct|恭喜|成功)\b/i },
   { id: "base64ish", label: "Base64 结构", re: /^[A-Za-z0-9+/]{16,}={0,2}$/ },
@@ -243,7 +243,7 @@ export function computeSignals(text, opts = {}) {
   for (const d of STRUCTURE) {
     if (stHits >= SIGNAL_LIMITS.maxStructureHits) break;
     const m = d.re.exec(s);
-    if (m) { out.push({ kind: "structure", label: d.label, span: [m.index, m.index + m[0].length], weight: SIGNAL_WEIGHTS.structure }); stHits++; }
+    if (m && (!d.validate || d.validate(m[0]))) { out.push({ kind: "structure", label: d.label, span: [m.index, m.index + m[0].length], weight: SIGNAL_WEIGHTS.structure }); stHits++; }
   }
   const wm = WEAK_SYMBOL_RE.exec(s);
   if (wm) out.push({ kind: "weakSymbol", label: "弱符号", span: [wm.index, wm.index + wm[0].length], weight: SIGNAL_WEIGHTS.weakSymbol });

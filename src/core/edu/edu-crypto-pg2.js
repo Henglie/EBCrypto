@@ -26,7 +26,7 @@ export default {
 			{ in: "0000000000000000", param: "keyBits=80, key=00000000000000000000", out: "5579c1387b228445", desc: "80 位全零密钥加密全零明文块，标准测试向量" },
 		],
 		formulas: [
-			{ tex: "P(i) = \\begin{cases} i \\cdot 16 \\bmod 63, & i < 63 \\\\ 63, & i = 63 \\end{cases}", caption: "PRESENT 的 pLayer 位置换函数：bit i 移到 bit P(i)" },
+			{ tex: "P(i) = \\begin{cases} (i \\cdot 16) \\bmod 63, & i < 63 \\\\ 63, & i = 63 \\end{cases}", caption: "PRESENT 的 pLayer 位置换函数：bit i 移到 bit P(i)" },
 		],
 		tips: [
 			"PRESENT 块大小 64 位（16 hex），输入必须是 16 hex 字符。",
@@ -53,7 +53,7 @@ export default {
 			{ in: "", param: "variant=2-4, key=000102030405060708090a0b0c0d0e0f, inputMode=text", out: "310e0edd47db6f72", desc: "标准测试向量：空消息、全递增 key，SipHash-2-4" },
 		],
 		formulas: [
-			{ tex: "v_0 \\mathrel{+}= v_1;\\ v_1 \\lll 13;\\ v_1 \\mathrel{\\oplus}= v_0;\\ v_0 \\lll 32", caption: "SipRound 对 (v0,v1) 的半轮 ARX 操作" },
+			{ tex: "v_0 \\leftarrow (v_0 + v_1) \\bmod 2^{64};\\ v_1 \\leftarrow v_1 \\lll 13;\\ v_1 \\mathrel{\\oplus}= v_0;\\ v_0 \\leftarrow v_0 \\lll 32", caption: "SipRound 对 (v0,v1) 的半轮 ARX 操作（模 $2^{64}$ 加法）" },
 		],
 		tips: [
 			"key 必须 16 字节（32 hex），否则报错。",
@@ -80,7 +80,7 @@ export default {
 			{ in: "password", param: "passEnc=utf8, salt=NaCl, saltEnc=utf8, N=1024, r=8, p=16, dkLen=64, hash=SHA-256", out: "fdbabe1c9d34790e5374f2f25c9cc9d2ae0514a823cac3ae5777be738eb6367fbec858f6dd49d71cfedd5abadba63e38767c4d7c2f0fad84c13f92e67f7f3e6a", desc: "标准测试向量：N=1024 r=8 p=16 dkLen=64，对拍 Node scryptSync ✓" },
 		],
 		formulas: [
-			{ tex: "\\text{scrypt}(P,S,N,r,p,dkLen) = \\text{PBKDF2}(\\text{ROMix}(\\text{PBKDF2}(P,S,1,p\\cdot128r), N), S, 1, dkLen)", caption: "scrypt 的结构：PBKDF2 前后夹 ROMix" },
+			{ tex: "\\mathrm{scrypt}(P,S,N,r,p,\\mathrm{dkLen}) = \\mathrm{PBKDF2}\\bigl(P,\\; \\mathrm{ROMix}(\\mathrm{PBKDF2}(P,S,1,p\\cdot 128r), N),\\; 1,\\; \\mathrm{dkLen}\\bigr)", caption: "scrypt 的结构（RFC 7914 §7）：外层 PBKDF2 以口令 P 为密码、ROMix 输出为盐" },
 		],
 		tips: [
 			"scrypt 参数越大越慢，N=16384 r=8 p=1 是常用安全参数，CTF 里题目常给小值。",
@@ -95,7 +95,7 @@ export default {
 		what: "BLAKE3——Jack O'Connor 等设计的下一代高速加密哈希（2020）。基于 Bao tree 二叉哈希树 + 简化版 ChaCha 轮函数，原生支持并行和可扩展输出（XOF）。",
 		principle:
 			"BLAKE3 的核心创新是用二叉哈希树（Bao tree）代替 Merkle-Damgard 链式结构，天然适合 SIMD 并行和增量更新。\n\n" +
-			"压缩函数：对 16 个 32 位字 + 参数块（chaining value、消息块、计数器、flags）做 7 轮简化 ChaCha 轮函数（quarter round 的 4 字混合：a+=b, d=(d^a)<<<16, c+=d, b=(b^c)<<<12, a+=b, d=(d^a)<<<8, c+=d, b=(b^c)<<<7），每轮操作列和对角线。\n\n" +
+			"压缩函数：对 16 个 32 位状态字（chaining value、IV、计数器、块长、flags）做 7 轮混合，每轮 8 次 G 函数调用（4 列 + 4 对角线，模 $2^{32}$ 加法 + 循环右移）：`a += b + mx; d = (d^a)>>>16; c += d; b = (b^c)>>>12; a += b + my; d = (d^a)>>>8; c += d; b = (b^c)>>>7`，轮间对消息字做固定置换。\n\n" +
 			"树结构：叶子层每 1024 字节一块，父层对子节点 CV（chaining value）压缩。所有层并行计算后根 CV 即为 hash。\n\n" +
 			"XOF（可扩展输出）：从根 CV 继续输出任意长度 hash，只需迭代计数器递增，天然支持。\n\n" +
 			"BLAKE3 比 SHA-3 快约 10-20 倍（单线程），多线程线性加速。",
@@ -104,7 +104,7 @@ export default {
 			{ in: "abc", param: "inputMode=text, outLen=32", out: "6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85", desc: "BLAKE3 官方测试向量：'abc' → 32 字节输出" },
 		],
 		formulas: [
-			{ tex: "a \\mathrel{+}= b;\\ d = (d \\oplus a) \\lll 16;\\ c \\mathrel{+}= d;\\ b = (b \\oplus c) \\lll 12;\\ a \\mathrel{+}= b;\\ d = (d \\oplus a) \\lll 8;\\ c \\mathrel{+}= d;\\ b = (b \\oplus c) \\lll 7", caption: "BLAKE3 的 Quarter Round（7 轮，每轮 4 次 QR）" },
+			{ tex: "a \\mathrel{+}= b + m_x;\\ d = (d \\oplus a) \\ggg 16;\\ c \\mathrel{+}= d;\\ b = (b \\oplus c) \\ggg 12;\\ a \\mathrel{+}= b + m_y;\\ d = (d \\oplus a) \\ggg 8;\\ c \\mathrel{+}= d;\\ b = (b \\oplus c) \\ggg 7", caption: "BLAKE3 的 G 函数（模 $2^{32}$ 加法与循环右移；7 轮，每轮 4 列 + 4 对角线共 8 次 G）" },
 		],
 		tips: [
 			"BLAKE3 通过 Bao tree 实现并行：大文件可多线程同时哈希不同块。",
@@ -141,9 +141,9 @@ export default {
 
 	// ============ hash: Skein SHA-3 决赛候选哈希 ============
 	skein: {
-		what: "Skein——NIST SHA-3 决赛五强之一（Ferguson 等七人设计，2010 提交）。基于自家的 Threefish 可调分组密码，以 Miyaguchi-Preneel 模式构建，SHA-3 决赛圈里以极快速度著称。支持 Skein-256/512/1024 三种状态（32/64/128 字节块）与 224~1024 位多种输出。",
+		what: "Skein——NIST SHA-3 决赛五强之一（Ferguson 等七人设计，2010 提交）。基于自家的 Threefish 可调分组密码，以 Matyas–Meyer–Oseas（MMO）模式构建（UBI 链式压缩），SHA-3 决赛圈里以极快速度著称。支持 Skein-256/512/1024 三种状态（32/64/128 字节块）与 224~1024 位多种输出。",
 		principle:
-			"Skein 的压缩函数就是 Threefish：把当前链值 X（如 8 个 64 位字）当密钥、消息块 M_i 当明文、tweak（[T0,T1] = 长度计数器 + 块类型/首末标志）当调节值，加密后与明文异或回馈（Miyaguchi-Preneel）：\n\n" +
+			"Skein 的压缩函数就是 Threefish：把当前链值 X（如 8 个 64 位字）当密钥、消息块 $M_i$ 当明文、tweak（`[T0,T1]` = 长度计数器 + 块类型/首末标志）当调节值，加密后与明文异或回馈（Matyas–Meyer–Oseas 模式）：\n\n" +
 			"$$X_{i} = \\mathrm{Threefish}_{X_{i-1},\\ T_0,T_1}(M_i) \\oplus M_i$$\n\n" +
 			"块类型字段（MSG/OUT/CFG）和 FINAL/FIRST 标志嵌在 tweak 高位，输出阶段用同一压缩跑 counter 模式逐块产出摘要。",
 		usage: "选 variant（状态-输出位，如 Skein-512-512），inputMode 选 text/hex。输入消息输出摘要 hex。CTF 里见到既非 MD5 系也非 SHA 系的长哈希，可试 Skein。",
@@ -152,15 +152,15 @@ export default {
 			{ in: "abc", param: "variant=512-512, inputMode=text", out: "8f5dd9ec798152668e35129496b029a960c9a9b88662f7f9482f110b31f9f93893ecfb25c009baad9e46737197d5630379816a886aa05526d3a70df272d96e75", desc: "Skein-512-512 对 abc，C 参考 oracle 输出" },
 		],
 		formulas: [
-			{ tex: "X_i = \\mathrm{Threefish}_{X_{i-1},T_0,T_1}(M_i) \\oplus M_i", caption: "Skein 的 Miyaguchi-Preneel 压缩（Threefish 做分组密码）" },
+			{ tex: "X_i = \\mathrm{Threefish}_{X_{i-1},T_0,T_1}(M_i) \\oplus M_i", caption: "Skein 的 Matyas–Meyer–Oseas（MMO）压缩（Threefish 做可调分组密码）" },
 		],
 		tips: [
 			"Skein 与 Threefish 同核：Threefish 做压缩、Skein 只是套 Merkle-Damgard 外壳 + counter 输出。",
 			"SHA-3 决赛五强（Keccak/Blake/Skein/Grøstl/JH）里 Skein 速度最快，但最终 Keccak 胜出。",
 			"tweak 里的块类型是 Skein 特色：CFG/KEY/MSG/OUT 分阶段，天然支持 tree hashing 与 MAC。",
-			"与 Whirlpool 同是 Miyaguchi-Preneel 结构，但 Whirlpool 用 AES 风分组密码、Skein 用 Threefish，二者不可互换。",
+			"Skein 采用 Matyas–Meyer–Oseas（仅异或 $M_i$）而 Whirlpool 采用 Miyaguchi–Preneel（同时异或 $H_{i-1}$ 和 $M_i$），二者底层密码与回馈模式均不同。",
 		],
-		aka: ["Skein", "threefish哈希", "SHA-3决赛", "Threefish", "Miyaguchi-Preneel", "Skein-512", "Skein-256", "Skein-1024", "NIST SHA-3", "Skein哈希", "Ferguson", "Lucks", "Schneier", "Skein算法", "threefish压缩", "skein512", "skein256", "skein1024", "SHA3候选", "可调分组密码哈希"],
+		aka: ["Skein", "threefish哈希", "SHA-3决赛", "Threefish", "Matyas-Meyer-Oseas", "MMO", "Skein-512", "Skein-256", "Skein-1024", "NIST SHA-3", "Skein哈希", "Ferguson", "Lucks", "Schneier", "Skein算法", "threefish压缩", "skein512", "skein256", "skein1024", "SHA3候选", "可调分组密码哈希"],
 	},
 
 	// ============ hash: Grøstl SHA-3 决赛候选哈希 ============
@@ -201,13 +201,13 @@ export default {
 			{ in: "abc", param: "variant=512, inputMode=text", out: "a05eab9c641cb901107d9880bcdf0eedb19b0073188896365921bd200225d9176cf136e7af90d67bdb05dfa3037e48b757d23a905b2270db67255b9eca982973", desc: "JH-512 对 abc，C oracle 输出" },
 		],
 		formulas: [
-			{ tex: "H' = H \\oplus \\mathrm{E8}(H \\oplus M)", caption: "JH 压缩：消息异或进前一半状态后做 E8 双射" },
+			{ tex: "H' = E_8\\bigl(H \\oplus (M \\parallel 0^{512})\\bigr) \\oplus (0^{512} \\parallel M)", caption: "JH 压缩函数 F8：消息 M 先异或进前 512 位状态，经 E8 双射后再异或进后 512 位" },
 		],
 		tips: [
 			"JH 与 Keccak 同代：SHA-3 决赛五强（Keccak/Blake/Skein/Grøstl/JH）之一，最终 Keccak 胜出。",
 			"bitslice 是 JH 的标志：S 盒用逐位逻辑门表达，SIMD 友好，在 Intel 平台有极速实现。",
 			"E8 的轮常数同时注入 S 盒选择位（cc0/cc1），常数本身即「密钥」的一部分。",
-			"JH-224 输出只有 28 字节——比 SHA-224 还少 4 字节，是给低资源环境的变体。",
+			"JH-224 与 SHA-224 同为 28 字节（224 位）摘要，比 JH-256/SHA-256 少 4 字节，是面向低带宽场景的短输出变体。",
 		],
 		aka: ["JH", "jh哈希", "SHA-3决赛", "bitslice", "Hongjun Wu", "吴鸿君", "NIST SHA-3", "JH-512", "JH-256", "JH-384", "JH-224", "SHA3候选", "bitslice哈希", "E8双射", "jh512", "jh256", "JH算法", "宽管道", "MDS扩散"],
 	},
@@ -246,7 +246,7 @@ export default {
 			"xorshift64（64 位种子）：state ^= state<<13, state ^= state>>7, state ^= state<<17。\n" +
 			"xorshift128（四字状态 [a,b,c,d]）：t=d, s=a; d=c, c=b, b=a; t^=t<<11, t^=t>>8; a=t^s^(s>>19)。\n\n" +
 			"逆向原理：xorshift 每步都是可逆的——左移异或可通过逐步消除恢复（低位先没被搅动，直接恢复）。\n" +
-			"xorshift32 反推：对 state >> 5, state >> 17, state << 13 的顺序逐位求逆。从最后一次 >>5 开始，高位由已知低位反推。完整过程需逆向三步，每次处理一个移位操作。\n\n" +
+			"xorshift32 反推：按逆序对 `state ^= state << 5`、`state ^= state >> 17`、`state ^= state << 13` 逐位求逆。从最后一步 `<< 5` 开始，低 5 位未被改动，据此逐段向上反推高位；三步逆操作全部完成后即还原出原状态。\n\n" +
 			"本工具从连续输出数中恢复内部状态，然后前向预测指定数量的下一个输出。",
 		usage: "输入框填连续输出（空格/逗号分隔），参数 variant 选 xorshift32/64/128、radix 选 dec/hex、count 填预测数（默认 5）。输出状态和预测值。",
 		examples: [
@@ -293,8 +293,8 @@ export default {
 		what: "BinHex 4.0——经典 Macintosh 二进制编码格式，把任意二进制文件（含资源分支）转为 ASCII 文本（.hqx 文件），以便在非二进制通道传输。",
 		principle:
 			"BinHex 4.0 的编码流程：\n\n" +
-			"1. RLE 压缩（行程编码）：连续相同字节用 0x90 + 计数 + 值 替换（计数从 0 开始表示 1 次重复，最大 255 次）。\n" +
-			"2. 6 位编码：将 RLE 压缩后的比特流每 6 位一组映射为可打印字符。字符表从 '!'（0x21）开始，跳过 'i'（含 Delete 键意味）后继续到 'z'，总共 64 个字符（0..63）。\n" +
+			"1. RLE90 压缩（行程编码）：连续相同字节编码为 `<值> 0x90 <计数>`（计数 3..255 表示该字节总共出现次数；计数为 0 表示字面量 `0x90` 本身）。\n" +
+			"2. 6 位编码：将 RLE90 压缩后的比特流每 6 位一组映射为 BinHex 4.0 既定的 64 字符码表（`!\"#$%&'()*+,-012345689@ABCDEFGHIJKLMNPQRSTUVXYZ[` + 反引号 + `abcdefhijklmpqr`，特意避开易混淆/不安全字符，缺数字 7 和字母 O/W/g/n/o 等）。\n" +
 			"3. 格式头：文件以 \"This file must be converted with BinHex 4.0\" 行开始（或以冒号结尾），后续跟编码体，以 ':' 结尾。\n\n" +
 			"BinHex 封装完整 Mac 文件元信息：文件名、文件类型（TYPE）、创建者（CREA）、Finder 标志、数据分支和资源分支。\n\n" +
 			"解码：先解析头尾，去掉格式行，6 位解码回字节，再 RLE 解压即得原始文件。",
@@ -303,7 +303,7 @@ export default {
 			{ in: "Hello", out: "(BinHex 编码体，含 'This file must be converted with BinHex 4.0' 头)", desc: "'Hello' 编码产出标准 BinHex 头 + 编码体" },
 		],
 		formulas: [
-			{ tex: "\\text{ch}(n) = \\begin{cases} \\text{chr}(33 + n), & n < 14 \\\\ \\text{chr}(34 + n), & n \\ge 14 \\end{cases}", caption: "BinHex 4.0 6 位编码字符映射（跳过 ASCII 105 'i'）" },
+			{ tex: "\\text{ch}(n) = \\mathrm{ALPHABET}[n],\\quad n \\in \\{0, 1, \\dots, 63\\}", caption: "BinHex 4.0 6 位编码查表映射（ALPHABET 为规范既定的 64 字符码表）" },
 		],
 		tips: [
 			"BinHex 文件头 'This file must be converted with BinHex 4.0' 是识别标志。",
@@ -327,7 +327,7 @@ export default {
 			{ in: "00000000000000000000000000000000", param: "keyBits=128, key=80000000000000000000000000000000", out: "b3e2ad5608ac1b6733a7cb4fdf8f9952", desc: "MARS-128 官方向量（Crypto++ marsval.dat：key=8000.., pt=0）" },
 		],
 		formulas: [
-			{ tex: "r = ((a \\lll 13) \\cdot k_2) \\lll 5;\\quad c \\mathrel{+}= m \\lll (r \\bmod 32);\\quad b \\mathrel{+}= l \\lll (r \\bmod 32)", caption: "MARS 加密核心 CORE：乘法取高位 + 变量旋转" },
+			{ tex: "r_1 = ((a \\lll 13) \\cdot k_2) \\lll 5,\\quad r_2 = r_1 \\lll 5;\\quad c \\mathrel{+}= m \\lll (r_1 \\bmod 32);\\quad b \\mathrel{+}= l \\lll (r_2 \\bmod 32)", caption: "MARS 加密核心 CORE：模 $2^{32}$ 乘法 + 两级数据相关旋转" },
 		],
 		tips: [
 			"MARS 密钥 128/192/256 位任选；128 位分组不变。",
@@ -352,7 +352,7 @@ export default {
 			{ in: "0000000000000000", param: "key=80000000000000000000", out: "7a00e49441461f5a", desc: "NIST SP800-17 Table 6 官方向量（key=8000.., pt=0）" },
 		],
 		formulas: [
-			{ tex: "G_k(w):\\ g_3 = F[g_2 \\oplus kv_0] \\oplus g_1;\\ g_6 = F[g_5 \\oplus kv_3] \\oplus g_4", caption: "Skipjack G 置换：4 步 F 表查表（kv = key 4 字节轮转）" },
+			{ tex: "G_k(w):\\quad g_{j+2} = F[g_{j+1} \\oplus kv_{j-1}] \\oplus g_j \\quad (j = 1,2,3,4)", caption: "Skipjack G 置换：4 步 Feistel F 表查表（kv 为轮转的 4 字节密钥）" },
 		],
 		tips: [
 			"Skipjack 密钥固定 80 位（20 hex），不能改长度。",
@@ -375,7 +375,7 @@ export default {
 			{ in: "00000000000000000000000000000000", param: "size=256, key=00000000000000000000000000000000, tweak=00000000000000000000000000000000", out: "84da2a1f8beaee947066ae3e3103f1ad536db1f4a1192495116b9f3ce6133fd8", desc: "Threefish-256 全零 key/tweak/pt 官方向量（Crypto++ threefish.txt）" },
 		],
 		formulas: [
-			{ tex: "y_0 = x_0 + x_1;\\quad y_1 = (x_1 \\lll R) \\oplus y_0", caption: "Threefish MIX 轮操作：加 + 循环左移异或" },
+			{ tex: "y_0 = (x_0 + x_1) \\bmod 2^{64};\\quad y_1 = (x_1 \\lll R) \\oplus y_0", caption: "Threefish MIX 轮操作：模 $2^{64}$ 加法 + 循环左移异或" },
 		],
 		tips: [
 			"Threefish-256 分组 = 4 字（32 hex），512 = 8 字（64 hex），1024 = 16 字（128 hex），数据须为分组整数倍。",
@@ -390,14 +390,14 @@ export default {
 		what: "Streebog——俄罗斯联邦国标哈希（GOST R 34.11-2012，RFC 6986），512 位输出（可 256 位截断），Merkle-Damgård + 12 轮压缩函数，信创与俄系赛题常见。",
 		principle:
 			"Streebog 是 512 位输出哈希，内部用 512 位分组密码 E 构建：\n\n" +
-			"压缩函数：$g_N(h,m) = E_{LPS(h\\oplus N)}(m) \\oplus h \\oplus m$\n" +
+			"压缩函数：$g_N(h,m) = E_{\\mathrm{LPS}(h\\oplus N)}(m) \\oplus h \\oplus m$\n" +
 			"即前态 h 与计数 N 异或后过 LPS 得密钥 K，K 加密消息块 m（E 函数 = 12 轮 LPSX），再异或回 h 和 m（类似 Miyaguchi-Preneel）。\n\n" +
 			"轮内变换 LPS：\n" +
 			"1. S——逐字节过 Pi 替换盒（256 项）\n" +
 			"2. P——64 字节按 8×8 矩阵转置\n" +
-			"3. L——每 64 位字过 $GF(2)$ 线性变换矩阵 A（$2^{64}$ 空间扩散）\n\n" +
-			"密钥编排：$K_{i+1} = LPS(K_i \\oplus C_i)$，12 个迭代常数 C 取黄金比小数位。\n\n" +
-			"消息按 512 位块从右往左压缩，末块补 $0^*||1||M$ 并编码长度；最终再压 N 和校验和（消息逐块加和）两轮。256 位输出取 512 位摘要的高 256 位，IV 不同。\n\n" +
+			"3. L——每 64 位字过 $\\mathrm{GF}(2)$ 线性变换矩阵 A（$2^{64}$ 空间扩散）\n\n" +
+			"密钥编排：$K_{i+1} = \\mathrm{LPS}(K_i \\oplus C_i)$，12 个 512 位迭代常数 $C_1 \\dots C_{12}$ 由 RFC 6986 §6.5 固定定义。\n\n" +
+			"消息按 512 位块从右往左压缩，末块补 $0^* \\| 1 \\| M$ 并编码长度；最终再压 N 和校验和（消息逐块加和）两轮。256 位输出取 512 位摘要的高 256 位，IV 不同。\n\n" +
 			"本实现已验证 RFC 6986 §10.1 的 M1 向量与空串，512/256 位各一组共 4 条。注意本算法内部按「低位在后」处理 512 位块，与标准字节序相反，消息与摘要都需整体字节反转——全同字节的测试数据反转后不变，查不出这类错位，必须用 M1 这种非均匀向量。",
 		usage:
 			"输入框填消息（文本或 hex）。参数 len 选 512 或 256 位输出。输出固定 128/64 个 hex 字符，完全单向。",
@@ -406,7 +406,7 @@ export default {
 			{ in: "012345678901234567890123456789012345678901234567890123456789012", param: "len=256", out: "9d151eefd8590b89daa6ba6cb74af9275dd051026bb149a452fd84e5e57b5500", desc: "同一 M1 向量的 256 位输出" },
 		],
 		formulas: [
-			{ tex: "g_N(h,m) = E_{LPS(h\\oplus N)}(m) \\oplus h \\oplus m", caption: "Streebog 压缩函数：LPS 派生密钥加密消息块，再异或回 h 和 m" },
+			{ tex: "g_N(h,m) = E_{\\mathrm{LPS}(h\\oplus N)}(m) \\oplus h \\oplus m", caption: "Streebog 压缩函数：LPS 派生密钥加密消息块，再异或回 h 和 m" },
 		],
 		tips: [
 			"Streebog 是俄罗斯国标（对应我国 SM3），俄系 CTF（如 RACTF）和信创考试常见。",

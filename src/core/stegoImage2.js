@@ -20,6 +20,13 @@ import { register } from "./registry.js";
 import { encodePNG } from "./mcMap.js";
 import { inflateRaw } from "./pcapDeep.js";
 import { pngChunkRawExport, parsePngChunkSelection } from "./pngChunks.js";
+import {
+  detectImageFormat,
+  decodeImageFrames,
+  flipImageRGBA,
+  diffFramesRGBA,
+  imageToPNG,
+} from "./stegSolve.js";
 
 // ============ 通用工具（自包含，不依赖 stegoImage2 内部函数） ============
 
@@ -237,7 +244,7 @@ function pngParseChunks(bytes) {
  * @param {string} text base64 PNG
  * @returns {string} 多行报告
  */
-function pngChunkListRun(text, p) {
+function pngChunkListDetailed(text, p) {
   const bytes = (p && p.rawBytes && p.rawBytes.length)
     ? (p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes))
     : b64ToBytes(text);
@@ -417,10 +424,40 @@ function pngChunkListRun(text, p) {
       lines.push(`⚠ 索引位流导出失败: ${rx.indexError}`);
     }
     if (rx.exportTruncated) lines.push("⚠ 导出块数达到硬上限，已截断");
-    return { text: lines.join("\n"), files };
+    return {
+      text: lines.join("\n"),
+      files,
+      _meta: {
+        chunkCount: chunks.length,
+        hasIccp,
+        ihdr: ihdr && ihdr.len >= 13 ? { width: readU32be(bytes, ihdr.dataOff), height: readU32be(bytes, ihdr.dataOff + 4) } : null,
+        chunks: chunks.map((c, idx) => ({ index: idx, type: c.type, offset: c.totalOff, len: c.len, lenInvalid: !!c.lenInvalid })),
+      },
+    };
   }
 
-  return lines.join("\n");
+  return {
+    text: lines.join("\n"),
+    _meta: {
+      chunkCount: chunks.length,
+      hasIccp,
+      ihdr: ihdr && ihdr.len >= 13 ? { width: readU32be(bytes, ihdr.dataOff), height: readU32be(bytes, ihdr.dataOff + 4) } : null,
+      chunks: chunks.map((c, idx) => ({ index: idx, type: c.type, offset: c.totalOff, len: c.len, lenInvalid: !!c.lenInvalid })),
+    },
+  };
+}
+function pngChunkListRun(text, p) {
+  const r = pngChunkListDetailed(text, p);
+  return r.files ? { text: r.text, files: r.files } : r.text;
+}
+function pngChunkListOp(text, p) {
+  const r = pngChunkListDetailed(text, p);
+  return {
+    status: "ok",
+    text: r.text,
+    ...(r.files ? { files: r.files } : {}),
+    json: r._meta,
+  };
 }
 
 // ============ JPEG APPn 段列举 ============
@@ -448,7 +485,7 @@ const JPEG_APP_NAMES = {
  * @param {string} text base64 JPEG
  * @returns {string} 多行报告
  */
-function jpegAppListRun(text, p) {
+function jpegAppListDetailed(text, p) {
   const bytes = (p && p.rawBytes && p.rawBytes.length)
     ? (p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes))
     : b64ToBytes(text);
@@ -463,6 +500,7 @@ function jpegAppListRun(text, p) {
   let i = 2;
   let appCount = 0;
   let reachedSOS = false;
+  const segments = [];
   while (i + 1 < bytes.length) {
     if (bytes[i] !== 0xFF) { i++; continue; }
  // 跳过填充 FF
@@ -496,6 +534,7 @@ function jpegAppListRun(text, p) {
  // 读标识符（null 结尾 ASCII）
       const nul = data.indexOf(0);
       const ident = nul >= 0 ? latin1(data.subarray(0, nul)) : latin1(data.subarray(0, Math.min(data.length, 20)));
+      segments.push({ marker: `FF${marker.toString(16).toUpperCase().padStart(2, "0")}`, label: appLabel, offset: i, length: segLen, ident });
       lines.push(`[${appLabel}] 偏移=${i} 段长=${segLen} 标识符="${ident}"`);
  // 特定段补充信息
       if (marker === 0xE0 && ident === "JFIF") {
@@ -556,7 +595,14 @@ function jpegAppListRun(text, p) {
   }
   lines.push("");
   lines.push(`APPn 段总数: ${appCount}`);
-  return lines.join("\n");
+  return {
+    status: "ok",
+    text: lines.join("\n"),
+    json: { appCount, reachedSOS, segments },
+  };
+}
+function jpegAppListRun(text, p) {
+  return jpegAppListDetailed(text, p).text;
 }
 
 // ============ GIF 注释扩展块提取 ============
@@ -600,7 +646,7 @@ function gifReadSubBlocks(bytes, pos, strict = false) {
  * @param {string} text base64 GIF
  * @returns {string} 多行报告
  */
-function gifCommentRun(text, p) {
+function gifCommentDetailed(text, p) {
   const bytes = (p && p.rawBytes && p.rawBytes.length)
     ? (p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes))
     : b64ToBytes(text);
@@ -693,7 +739,14 @@ function gifCommentRun(text, p) {
       lines.push(`  [注释 ${idx + 1}] (${c.length} 字节): "${c}"`);
     });
   }
-  return lines.join("\n");
+  return {
+    status: "ok",
+    text: lines.join("\n"),
+    json: { frameCount, commentCount: comments.length, comments },
+  };
+}
+function gifCommentRun(text, p) {
+  return gifCommentDetailed(text, p).text;
 }
 
 // ============ GIF 多帧提取 ============
@@ -837,7 +890,7 @@ async function encodeFramePNG(rgba, width, height) {
       }
     } catch { /* 回退 stored PNG */ }
   }
-  const png = await encodePNG(rgba, width, height);
+  const png = await imageToPNG({ width, height, data: rgba instanceof Uint8ClampedArray ? rgba : new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.byteLength) });
   return png instanceof Uint8Array ? png : new Uint8Array(png);
 }
 
@@ -851,11 +904,129 @@ function interlaceRowOrder(h) {
   return rows;
 }
 
+function normalizeMirrorMode(v) {
+  const s = String(v ?? "none").trim().toLowerCase();
+  if (!s || s === "none") return "none";
+  if (s === "horizontal" || s === "vertical" || s === "both") return s;
+  throw new Error(`mirror 参数不支持：${v}（可选 none / horizontal / vertical / both）`);
+}
+
+function isTruthyFlag(v) {
+  return v === true || v === 1 || v === "1" || v === "true";
+}
+
 /**
- * gifFrames run：解码 GIF 每一帧为真实 RGBA，合成后逐帧导出 PNG。
- * 处理帧偏移、局部/全局调色板、透明索引、处置方法（恢复背景/恢复前帧）。
- * @param {string} text base64 GIF
- * @returns {string|{text,files}} 多行报告；≥1 帧解码成功时附单 ZIP（全部帧 PNG + frames.txt）
+ * APNG 动图多帧提取（复用 stegSolve.decodeImageFrames + flipImageRGBA + diffFramesRGBA + imageToPNG）。
+ */
+async function extractApngFrames(bytes, { maxFrames, mirror, diffPrev, checkCurrent }) {
+  const lines = [];
+  lines.push(`APNG 动图多帧提取（文件大小 ${bytes.length} 字节）`);
+  if (mirror !== "none") lines.push(`镜像翻转: ${mirror}`);
+  if (diffPrev) lines.push("相邻帧差分: 开启");
+  lines.push("");
+
+  const decoded = decodeImageFrames(bytes, { maxFrames: maxFrames || 4096 });
+  if (!decoded.frames || decoded.frames.length === 0) {
+    lines.push("(APNG 未包含可解码帧)");
+    return lines.join("\n");
+  }
+  const screenW = decoded.width, screenH = decoded.height;
+  lines.push(`画布尺寸: ${screenW}×${screenH}`);
+  lines.push(`帧数: ${decoded.frames.length}${decoded.total > decoded.frames.length ? ` / 总声明 ${decoded.total}` : ""}${decoded.loop != null ? `，循环次数: ${decoded.loop}` : ""}`);
+  if (maxFrames && decoded.truncated) {
+    lines.push(`用户选择仅导出前${maxFrames}帧；后续帧未解码，非完整动画包。`);
+  }
+  lines.push("");
+
+  const disposeNames = ["不处置", "清为透明", "恢复前帧"];
+  const blendNames = ["覆盖(SOURCE)", "混合(OVER)"];
+  const frameEntries = [];
+  const diffEntries = [];
+  let packBytes = 0;
+  let prevImg = null;
+  let totalDelay = 0;
+
+  for (let idx = 0; idx < decoded.frames.length; idx++) {
+    checkCurrent();
+    const f = decoded.frames[idx];
+    const baseImg = {
+      width: f.width,
+      height: f.height,
+      data: f.data instanceof Uint8ClampedArray ? f.data : new Uint8ClampedArray(f.data),
+    };
+    const curImg = mirror !== "none" ? flipImageRGBA(baseImg, mirror) : baseImg;
+    const png = await encodeFramePNG(curImg.data, curImg.width, curImg.height);
+    checkCurrent();
+    if (packBytes + png.length > GIF_PACK_BYTES_MAX) throw new Error("APNG ZIP预算超过128MiB，未生成不完整包");
+    packBytes += png.length;
+    frameEntries.push({
+      name: `frame_${String(idx + 1).padStart(3, "0")}.png`,
+      mime: "image/png",
+      bytes: png,
+    });
+    const rect = f.sourceRect || { x: 0, y: 0, width: f.width, height: f.height };
+    totalDelay += Number(f.delay || 0);
+    let diffNote = "";
+    if (diffPrev && prevImg) {
+      const diff = diffFramesRGBA(prevImg, curImg, 1);
+      const diffPng = await encodeFramePNG(diff.data, diff.width, diff.height);
+      checkCurrent();
+      if (packBytes + diffPng.length > GIF_PACK_BYTES_MAX) throw new Error("APNG ZIP预算超过128MiB，未生成不完整包");
+      packBytes += diffPng.length;
+      diffEntries.push({
+        name: `diff_${String(idx).padStart(3, "0")}_${String(idx + 1).padStart(3, "0")}.png`,
+        mime: "image/png",
+        bytes: diffPng,
+      });
+      diffNote = ` 变化像素=${diff.changedPixels}`;
+    }
+    if (diffPrev) prevImg = curImg;
+    lines.push(`[帧 ${idx + 1}] 位置=(${rect.x},${rect.y}) 尺寸=${rect.width}×${rect.height} 延迟=${f.delay || 0}ms 处置=${disposeNames[f.dispose] || f.dispose} 混合=${blendNames[f.blend] || f.blend}${diffNote}`);
+    await new Promise(resolve => queueMicrotask(resolve));
+  }
+
+  if (decoded.frames.length > 1) {
+    lines.push("");
+    lines.push(`动画总延迟: ${totalDelay}ms；成功解码 ${frameEntries.length}/${decoded.frames.length} 帧为 PNG（画布 ${screenW}×${screenH}）${diffEntries.length ? `，并生成 ${diffEntries.length} 张相邻帧差分图` : ""}`);
+  }
+
+  const meta = lines.join("\n") + "\n";
+  checkCurrent();
+  const zipEntriesAll = [
+    ...frameEntries,
+    ...diffEntries,
+    { name: "frames.txt", bytes: new TextEncoder().encode(meta) },
+  ];
+  const zip = buildZipMulti(zipEntriesAll);
+  if (zip.length > GIF_PACK_BYTES_MAX) throw new Error("ZIP容器和元数据超过128MiB，未交付不完整包");
+  lines.push("");
+  const previewCount = Math.min(frameEntries.length, 8);
+  const diffPreviewCount = Math.min(diffEntries.length, 8);
+  if (frameEntries.length > previewCount) {
+    lines.push(`已内联预览前 ${previewCount} 帧；其余 ${frameEntries.length - previewCount} 帧在 ZIP 中。`);
+  }
+  lines.push(`已打包 ${frameEntries.length} 帧${diffEntries.length ? ` + ${diffEntries.length} 张差分图` : ""}（ZIP 共 ${zip.length} 字节，含 frame_*.png${diffEntries.length ? "、diff_*.png" : ""} 与 frames.txt 元数据），点击下方按钮直接下载。`);
+  return {
+    text: lines.join("\n"),
+    files: [
+      { name: "apng_frames.zip", mime: "application/zip", bytes: zip },
+      ...frameEntries.slice(0, previewCount),
+      ...diffEntries.slice(0, diffPreviewCount),
+    ],
+    _meta: {
+      format: "apng",
+      frameCount: frameEntries.length,
+      width: screenW,
+      height: screenH,
+      diffCount: diffEntries.length,
+    },
+  };
+}
+
+/**
+ * gifFrames run：统一解码 GIF / APNG 动图每一帧为真实 RGBA，可选镜像翻转与相邻帧差分，逐帧导出 PNG。
+ * @param {string} text base64 GIF/APNG
+ * @returns {string|{text,files}} 多行报告；≥1 帧解码成功时附单 ZIP（全部帧 PNG + 可选差分图 + frames.txt）
  */
 // Encode each frame before advancing; never retain a list of RGBA snapshots.
 const GIF_PACK_BYTES_MAX = 128 * 1024 * 1024;
@@ -874,18 +1045,30 @@ function gifFramesRun(text, p = {}) {
 }
 
 async function extractGifFrames(text, p, checkCurrent) {
-  if (!p.rawBytes && String(text).length > 48 * 1024 * 1024) throw new Error("GIF文本输入超过48MiB预算");
+  if (!p.rawBytes && String(text).length > 48 * 1024 * 1024) throw new Error("动图文本输入超过48MiB预算");
   const bytes = (p && p.rawBytes && p.rawBytes.length)
     ? (p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes))
     : b64ToBytes(text);
-  if (!gifCheckSig(bytes)) throw new Error("非 GIF 文件（签名非 GIF87a/GIF89a）");
-  if (bytes.length > 32 * 1024 * 1024) throw new Error("GIF 输入超过32MiB预算");
+  if (bytes.length > 32 * 1024 * 1024) throw new Error("动图输入超过32MiB预算");
   const maxFrames = Number(p.maxFrames ?? 0);
   if (!Number.isInteger(maxFrames) || maxFrames < 0 || maxFrames > 4096) throw new Error("maxFrames 须为0..4096整数，0表示全部");
+  const mirror = normalizeMirrorMode(p.mirror);
+  const diffPrev = isTruthyFlag(p.diffPrev);
+
+  const fmt = detectImageFormat(bytes);
+  if (fmt === "apng") {
+    return await extractApngFrames(bytes, { maxFrames, mirror, diffPrev, checkCurrent });
+  }
+  if (fmt !== "gif" && !gifCheckSig(bytes)) {
+    throw new Error(`非 GIF / APNG 动图文件（检测到格式: ${fmt}）`);
+  }
+
   const lines = [];
   lines.push(`GIF 多帧提取（文件大小 ${bytes.length} 字节）`);
   const sig = latin1(bytes.subarray(0, 6));
   lines.push(`版本: ${sig}`);
+  if (mirror !== "none") lines.push(`镜像翻转: ${mirror}`);
+  if (diffPrev) lines.push("相邻帧差分: 开启");
   lines.push("");
 
   let pos = 6;
@@ -909,6 +1092,8 @@ async function extractGifFrames(text, p, checkCurrent) {
   const canvas = new Uint8Array(screenW * screenH * 4); // 初始全透明
   const frames = [];
   const frameEntries = [];
+  const diffEntries = [];
+  let prevFrameImg = null;
   let packBytes = 0, totalPixels = 0, reachedTrailer = false, userLimited = false;
   let pendingDelay = 0;
   let pendingDispose = 0;
@@ -948,6 +1133,7 @@ async function extractGifFrames(text, p, checkCurrent) {
       const backup = dispose === 3 ? canvas.slice() : null;
 
       let rendered = null;
+      let diffChangedPixels = null;
       if (palette && w > 0 && h > 0 && minCodeSize >= 2 && minCodeSize <= 8) {
         try {
           const indices = gifLzwDecode(sub.data, minCodeSize, w * h);
@@ -973,11 +1159,34 @@ async function extractGifFrames(text, p, checkCurrent) {
               canvas[co + 3] = 255;
             }
           }
-          const png = await encodeFramePNG(canvas, screenW, screenH);
+          const rawImg = {
+            width: screenW,
+            height: screenH,
+            data: new Uint8ClampedArray(canvas.buffer, canvas.byteOffset, canvas.byteLength),
+          };
+          const outImg = mirror !== "none" ? flipImageRGBA(rawImg, mirror) : rawImg;
+          const png = await encodeFramePNG(outImg.data, screenW, screenH);
           checkCurrent();
           if (packBytes + png.length > GIF_PACK_BYTES_MAX) throw new Error("GIF ZIP预算超过128MiB，未生成不完整包");
           packBytes += png.length;
-          frameEntries.push({ name: `frame_${String(frames.length + 1).padStart(3, "0")}.png`, bytes: png });
+          frameEntries.push({ name: `frame_${String(frames.length + 1).padStart(3, "0")}.png`, mime: "image/png", bytes: png });
+          if (diffPrev) {
+            const curCopy = { width: screenW, height: screenH, data: outImg.data.slice() };
+            if (prevFrameImg) {
+              const diff = diffFramesRGBA(prevFrameImg, curCopy, 1);
+              diffChangedPixels = diff.changedPixels;
+              const diffPng = await encodeFramePNG(diff.data, screenW, screenH);
+              checkCurrent();
+              if (packBytes + diffPng.length > GIF_PACK_BYTES_MAX) throw new Error("GIF ZIP预算超过128MiB，未生成不完整包");
+              packBytes += diffPng.length;
+              diffEntries.push({
+                name: `diff_${String(frames.length).padStart(3, "0")}_${String(frames.length + 1).padStart(3, "0")}.png`,
+                mime: "image/png",
+                bytes: diffPng,
+              });
+            }
+            prevFrameImg = curCopy;
+          }
           rendered = true;
           await new Promise(resolve => queueMicrotask(resolve));
         } catch (e) {
@@ -991,11 +1200,12 @@ async function extractGifFrames(text, p, checkCurrent) {
         localColorTable: lctFlag, interlace,
         delay, dispose, transparentIndex: transIdx,
         encoded: rendered,
+        diffChangedPixels,
       });
 
  // 应用处置方法，为下一帧准备画布
       if (dispose === 2) {
- // 恢复背景：本帧区域清成透明（CTF/多数查看器按透明处理）
+ // 恢复背景：本帧区域清成透明
         for (let ry = 0; ry < h; ry++) {
           const cy = top + ry;
           if (cy < 0 || cy >= screenH) continue;
@@ -1049,11 +1259,10 @@ async function extractGifFrames(text, p, checkCurrent) {
   const disposeNames = ["未指定", "不处置", "恢复背景", "恢复前帧"];
   let decodedCount = 0;
   frames.forEach((f, idx) => {
-    lines.push(`[帧 ${idx + 1}] 位置=(${f.left},${f.top}) 尺寸=${f.width}×${f.height} 延迟=${f.delay * 10}ms 处置=${disposeNames[f.dispose] || f.dispose} 透明索引=${f.transparentIndex >= 0 ? f.transparentIndex : "无"}`);
+    const diffNote = f.diffChangedPixels != null ? ` 变化像素=${f.diffChangedPixels}` : "";
+    lines.push(`[帧 ${idx + 1}] 位置=(${f.left},${f.top}) 尺寸=${f.width}×${f.height} 延迟=${f.delay * 10}ms 处置=${disposeNames[f.dispose] || f.dispose} 透明索引=${f.transparentIndex >= 0 ? f.transparentIndex : "无"}${diffNote}`);
     if (f.encoded) {
       decodedCount++;
-      // （产品负责人 2026-09-06 下单）：帧 PNG 进单个压缩包，不再往报告里倾倒 dataURL
-      //（旧版逐帧下载按钮 + 大文本正是卡死根因）。
     } else {
       lines.push("  (本帧无调色板或 LZW 解码失败，仅列信息)");
     }
@@ -1061,32 +1270,58 @@ async function extractGifFrames(text, p, checkCurrent) {
   if (frames.length > 1) {
     const totalDelay = frames.reduce((s, f) => s + f.delay, 0);
     lines.push("");
-    lines.push(`动画总延迟: ${totalDelay * 10}ms；成功解码 ${decodedCount}/${frames.length} 帧为 PNG（每帧合成到 ${screenW}×${screenH} 逻辑屏尺寸）`);
+    lines.push(`动画总延迟: ${totalDelay * 10}ms；成功解码 ${decodedCount}/${frames.length} 帧为 PNG（每帧合成到 ${screenW}×${screenH} 逻辑屏尺寸）${diffEntries.length ? `，并生成 ${diffEntries.length} 张相邻帧差分图` : ""}`);
   }
   if (frameEntries.length === 0) return lines.join("\n");
 
-  // （产品负责人 2026-09-06 下单）：全部帧打包成单个 ZIP 一次性下载。
-  // 附 frames.txt 元数据（帧信息与报告一致，供离线核对）。
   const meta = lines.join("\n") + "\n";
   checkCurrent();
   const zipEntriesAll = [
     ...frameEntries,
+    ...diffEntries,
     { name: "frames.txt", bytes: new TextEncoder().encode(meta) },
   ];
   const zip = buildZipMulti(zipEntriesAll);
   if (zip.length > GIF_PACK_BYTES_MAX) throw new Error("ZIP容器和元数据超过128MiB，未交付不完整包");
   lines.push("");
-  // 产品负责人：帧图直接内联预览；帧多时只交付前 8 帧单图，其余仍在 ZIP 中，
-  // 既避免上千个文件行拖垮界面，也保证每一帧都能从 ZIP 取到。
   const previewCount = Math.min(frameEntries.length, 8);
+  const diffPreviewCount = Math.min(diffEntries.length, 8);
   if (frameEntries.length > previewCount) {
     lines.push(`已内联预览前 ${previewCount} 帧；其余 ${frameEntries.length - previewCount} 帧在 ZIP 中。`);
   }
-  lines.push(`已打包 ${frameEntries.length} 帧（ZIP 共 ${zip.length} 字节，含 frame_*.png 与 frames.txt 元数据），点击下方按钮直接下载。`);
+  lines.push(`已打包 ${frameEntries.length} 帧${diffEntries.length ? ` + ${diffEntries.length} 张差分图` : ""}（ZIP 共 ${zip.length} 字节，含 frame_*.png${diffEntries.length ? "、diff_*.png" : ""} 与 frames.txt 元数据），点击下方按钮直接下载。`);
   return {
     text: lines.join("\n"),
     // ZIP 保持在 files[0]：批处理取首文件作为该条目的产物，不能被预览帧挤掉。
-    files: [{ name: "gif_frames.zip", mime: "application/zip", bytes: zip }, ...frameEntries.slice(0, previewCount)],
+    files: [
+      { name: "gif_frames.zip", mime: "application/zip", bytes: zip },
+      ...frameEntries.slice(0, previewCount),
+      ...diffEntries.slice(0, diffPreviewCount),
+    ],
+    _meta: {
+      format: "gif",
+      frameCount: frameEntries.length,
+      width: screenW,
+      height: screenH,
+      diffCount: diffEntries.length,
+    },
+  };
+}
+async function gifFramesOp(text, p = {}) {
+  const res = await gifFramesRun(text, p);
+  if (typeof res === "string") {
+    return {
+      status: "error",
+      error: { code: "NO_GIF_FRAMES", message: "未提取到有效动图帧" },
+      text: res,
+    };
+  }
+  const meta = res._meta || {};
+  return {
+    status: "ok",
+    text: res.text,
+    files: res.files,
+    json: meta,
   };
 }
 
@@ -1098,7 +1333,7 @@ async function extractGifFrames(text, p, checkCurrent) {
  * @param {string} text base64 图像
  * @returns {{text:string, files:[{name,mime,bytes}]}}
  */
-function iccStripRun(text, p) {
+function iccStripDetailed(text, p) {
   const bytes = (p && p.rawBytes && p.rawBytes.length)
     ? (p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes))
     : b64ToBytes(text);
@@ -1112,8 +1347,10 @@ function iccStripRun(text, p) {
     if (iccp.length === 0) {
       // 产物协议 2026-09-02：文件未被修改，原 PNG 字节仍走 files 交付，text 保留 base64 + 报告行。
       return {
+        status: "ok",
         text: bytesToB64(bytes) + "\n[报告] PNG: 无 iCCP chunk，无需剥离",
         files: [{ name: "out.png", mime: "image/png", bytes }],
+        json: { format: "png", stripped: false, removedCount: 0, originalBytes: bytes.length, outputBytes: bytes.length },
       };
     }
  // 构造新文件：跳过 iCCP chunk
@@ -1137,7 +1374,12 @@ function iccStripRun(text, p) {
     for (const b of out) { newBytes.set(b, off); off += b.length; }
     report.push(`PNG: ${bytes.length} → ${newBytes.length} 字节（减少 ${bytes.length - newBytes.length}）`);
     // 产物协议 2026-09-02：去 ICC 后的 PNG 字节走 files 下载按钮，text 保留原 base64（链式/复制兼容）。
-    return { text: bytesToB64(newBytes), files: [{ name: "out.png", mime: "image/png", bytes: newBytes }] };
+    return {
+      status: "ok",
+      text: bytesToB64(newBytes),
+      files: [{ name: "out.png", mime: "image/png", bytes: newBytes }],
+      json: { format: "png", stripped: true, removedCount: iccp.length, originalBytes: bytes.length, outputBytes: newBytes.length },
+    };
   }
 
   if (bytes.length >= 4 && bytes[0] === 0xFF && bytes[1] === 0xD8) {
@@ -1176,8 +1418,10 @@ function iccStripRun(text, p) {
     if (stripped === 0) {
       // 产物协议 2026-09-02：文件未被修改，原 JPEG 字节仍走 files 交付，text 保留 base64 + 报告行。
       return {
+        status: "ok",
         text: bytesToB64(bytes) + "\n[报告] JPEG: 无 ICC_PROFILE 段，无需剥离",
         files: [{ name: "out.jpg", mime: "image/jpeg", bytes }],
+        json: { format: "jpeg", stripped: false, removedCount: 0, originalBytes: bytes.length, outputBytes: bytes.length },
       };
     }
     const totalLen = out.reduce((s, b) => s + b.length, 0);
@@ -1186,10 +1430,19 @@ function iccStripRun(text, p) {
     for (const b of out) { newBytes.set(b, off); off += b.length; }
     report.push(`JPEG: ${bytes.length} → ${newBytes.length} 字节（减少 ${bytes.length - newBytes.length}，剥离 ${stripped} 段）`);
     // 产物协议 2026-09-02：去 ICC 后的 JPEG 字节走 files 下载按钮，text 保留原 base64（链式/复制兼容）。
-    return { text: bytesToB64(newBytes), files: [{ name: "out.jpg", mime: "image/jpeg", bytes: newBytes }] };
+    return {
+      status: "ok",
+      text: bytesToB64(newBytes),
+      files: [{ name: "out.jpg", mime: "image/jpeg", bytes: newBytes }],
+      json: { format: "jpeg", stripped: true, removedCount: stripped, originalBytes: bytes.length, outputBytes: newBytes.length },
+    };
   }
 
   throw new Error("非 PNG/JPEG 文件，无法剥离 ICC");
+}
+function iccStripRun(text, p) {
+  const r = iccStripDetailed(text, p);
+  return { text: r.text, files: r.files };
 }
 
 // ============ register ============
@@ -1204,7 +1457,16 @@ register({
     { key: "exportRaw", label: "导出原块 / PLTE / 索引流", type: "bool", default: false },
     { key: "selectedChunks", label: "导出块选择（索引/类型，逗号分隔；空=不导出）", type: "text", default: "", placeholder: "0,3,IDAT" },
   ],
-  run: pngChunkListRun,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "chunk 报告", format: "text", source: "text" },
+      { key: "chunks", label: "chunk 列表 (JSON)", format: "json", source: "json", path: ["chunks"] },
+      { key: "hasIccp", label: "含 iCCP", format: "text", source: "json", path: ["hasIccp"] },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
+  run: pngChunkListOp,
   acceptsBytes: true,
 });
 
@@ -1216,7 +1478,16 @@ register({
   tags: ["domain:steganography","purpose:inspection","data:bytes"], family: "jpeg", familyLabel: "app", cat: "image", name: "JPEG APPn 段列举",
   desc: "列举 JPEG 所有 APP0-APP15 段及 marker 段（SOF/DQT/DHT/COM 等），标识段内容",
   params: [],
-  run: jpegAppListRun,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "段列举报告", format: "text", source: "text" },
+      { key: "appCount", label: "APPn 段数", format: "text", source: "json", path: ["appCount"] },
+      { key: "segments", label: "APPn 段列表 (JSON)", format: "json", source: "json", path: ["segments"] },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
+  run: jpegAppListDetailed,
   acceptsBytes: true,
 });
 
@@ -1228,7 +1499,16 @@ register({
   tags: ["domain:steganography","purpose:inspection","data:bytes"], family: "gif", familyLabel: "comment", cat: "image", name: "GIF 注释扩展",
   desc: "提取 GIF 89a 注释扩展块（0x21 0xFE），拼接所有 sub-block 文本",
   params: [],
-  run: gifCommentRun,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "注释报告", format: "text", source: "text" },
+      { key: "comments", label: "注释列表 (JSON)", format: "json", source: "json", path: ["comments"] },
+      { key: "frameCount", label: "帧数", format: "text", source: "json", path: ["frameCount"] },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
+  run: gifCommentDetailed,
   acceptsBytes: true,
 });
 
@@ -1237,10 +1517,32 @@ register({
   metadataVersion: 1,
   actionKind: "transform",
   actionVerbs: {"run":"extract"},
-  tags: ["domain:steganography","purpose:inspection","data:bytes"], family: "gif", familyLabel: "frames", cat: "image", name: "GIF 多帧提取",
-  desc: "逐帧解码合成并编码为 PNG，单 ZIP 下载；默认全部帧，受4096帧/128MiB ZIP及像素上限约束，失败不交付不完整包",
-  params: [{ key: "maxFrames", label: "仅导出前N帧（0=全部，最大4096）", type: "number", default: 0 }],
-  run: gifFramesRun,
+  tags: ["domain:steganography","purpose:inspection","data:bytes"], family: "gif", familyLabel: "frames", cat: "image", name: "GIF / APNG 动图多帧提取",
+  desc: "统一解码 GIF 与 APNG 动图逐帧合成 PNG，支持水平/垂直镜像翻转与相邻帧像素差分导出，单 ZIP 下载；默认全部帧，受4096帧/128MiB ZIP及像素上限约束，失败不交付不完整包",
+  params: [
+    { key: "maxFrames", label: "仅导出前N帧（0=全部，最大4096）", type: "number", default: 0 },
+    {
+      key: "mirror", label: "镜像翻转", type: "select", default: "none",
+      options: [
+        { value: "none", label: "不翻转" },
+        { value: "horizontal", label: "水平镜像（左右翻转）" },
+        { value: "vertical", label: "垂直镜像（上下翻转）" },
+        { value: "both", label: "双向翻转（180°）" },
+      ],
+    },
+    { key: "diffPrev", label: "导出相邻帧差异图（diff）", type: "bool", default: false },
+  ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "帧提取报告", format: "text", source: "text" },
+      { key: "frameCount", label: "提取帧数", format: "text", source: "json", path: ["frameCount"] },
+      { key: "width", label: "画布宽度", format: "text", source: "json", path: ["width"] },
+      { key: "height", label: "画布高度", format: "text", source: "json", path: ["height"] },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
+  run: gifFramesOp,
   acceptsBytes: true,
 });
 
@@ -1252,7 +1554,16 @@ register({
   tags: ["domain:steganography","purpose:sanitization","data:bytes"], cat: "image", name: "ICC 剥离",
   desc: "剥离 ICC profile（PNG iCCP chunk / JPEG APP2 ICC_PROFILE 段），返回去 ICC 后的 base64",
   params: [],
-  run: iccStripRun,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "输出文本", format: "text", source: "text" },
+      { key: "stripped", label: "是否已剥离", format: "text", source: "json", path: ["stripped"] },
+      { key: "format", label: "图像格式", format: "text", source: "json", path: ["format"] },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
+  run: iccStripDetailed,
   acceptsBytes: true,
 });
 

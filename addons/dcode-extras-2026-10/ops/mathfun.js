@@ -10,6 +10,8 @@ import {
   factorialBudgetBytes, factorialBigAsync, factorialBigSync, formatBytes, firstPrimes, productTreeBig,
 } from "../lib/util.js";
 
+import { CANTOR_EDUCATION } from "../education/cantor.js";
+
 const CAT = "dcode-extras-2026-10/cat-math";
 const P = (key, label, ph) => ({ key, label, type: "text", default: "", placeholder: ph || "" });
 
@@ -130,16 +132,23 @@ export const OPS = [
 
   runOp("dcode-extras-2026-10/math-armstrong", CAT, "Armstrong 自恋数判定", "各位数字的 n 次幂之和是否等于自身（153=1³+5³+3³）；附区间列举",
     (t, p) => {
-      const src = String((p && p.n) || t).trim();
-      if (/^\d+$/.test(src)) {
+      const mode = p && Object.prototype.hasOwnProperty.call(p, "mode") ? String(p.mode) : "auto";
+      if (!["auto", "check", "list"].includes(mode)) throw new Error(`未知模式 ${mode}（支持 auto/check/list）`);
+      const src = String((p && p.n) || t || "").trim();
+      const single = /^\d+$/.test(src);
+      if (mode === "check" && !single) throw new Error("单数判定模式仅接受单个非负整数 n");
+      if (mode === "check" || (mode === "auto" && single)) {
         const L = src.length;
         assertBudget("chars", L * L + L * 8 + 50, "Armstrong 判定输出（每位 L 位幂值）");
         assertBudget("bigSteps", L * Math.max(1, Math.log2(L + 1)) * Math.max(1, Math.ceil(L / 9)), "Armstrong 大数幂运算");
         const n = BigInt(src), k = BigInt(L), s = [...src].reduce((a, c) => a + BigInt(c) ** k, 0n);
         return s === n ? `${n} 是 ${L} 位 Armstrong 数（${[...src].map((c) => `${c}^${L}`).join(" + ")} = ${n}）` : `${n} 不是 Armstrong 数（各位 ${L} 次幂和 = ${s}）`;
       }
-      const [a, b] = src.split(/\s*[,~到]\s*/).map(Number);
-      if (!Number.isInteger(a) || !Number.isInteger(b) || b < a) throw new Error("给单个整数做判定，或给区间 a,b");
+      const parts = src.split(/\s*[,~到]\s*/);
+      const [a, b] = parts.map(Number);
+      if (parts.length !== 2 || !parts.every((x) => /^-?\d+$/.test(x)) || !Number.isInteger(a) || !Number.isInteger(b) || b < a) {
+        throw new Error(mode === "list" ? "区间列举模式需要区间 a,b（a ≤ b）" : "给单个整数做判定，或给区间 a,b");
+      }
       if (b > Number.MAX_SAFE_INTEGER) throw new Error("区间端点需 ≤ 2^53-1（JS 可精确枚举的整数域）");
       const count = b - a + 1, digits = String(b).length;
       assertBudget("steps", count * digits, `Armstrong 区间 ${a}..${b} 逐数判定`);
@@ -151,23 +160,38 @@ export const OPS = [
       }
       assertBudget("chars", hits.length * (digits + 8) + 80, `Armstrong 区间 ${a}..${b} 结果输出`);
       return `[${a},${b}] 内 Armstrong 数（${hits.length} 个）：${hits.join(", ") || "无"}`;
-    }, [P("n", "n 或区间 a,b", "如 153 或 100,10000")]),
+    }, [
+      P("n", "n 或区间 a,b", "如 153 或 100,10000"),
+      { key: "mode", label: "模式", type: "select", default: "auto", options: [
+        { value: "auto", label: "兼容自动模式（单数判定 / 区间列举）" },
+        { value: "check", label: "单数判定" },
+        { value: "list", label: "区间列举" },
+      ] },
+    ]),
 
   runOp("dcode-extras-2026-10/math-harshad", CAT, "Harshad 数判定", "位和整除自身（18/(1+8)=2）；附区间列举",
     (t, p) => {
-      const src = String((p && p.n) || t).trim();
+      const mode = p && Object.prototype.hasOwnProperty.call(p, "mode") ? String(p.mode) : "auto";
+      if (!["auto", "check", "list"].includes(mode)) throw new Error(`未知模式 ${mode}（支持 auto/check/list）`);
+      const src = String((p && p.n) || t || "").trim();
       const digitSumBig = (x) => { let s = 0n; for (const c of x.toString()) s += BigInt(c.charCodeAt(0) - 48); return s; };
-      if (/^\d+$/.test(src)) {
+      const single = /^\d+$/.test(src);
+      if (mode === "check" && !single) throw new Error("单数判定模式仅接受单个非负整数 n");
+      if (mode === "check" || (mode === "auto" && single)) {
         assertBudget("chars", src.length, "Harshad 输入位数");
         assertBudget("steps", src.length, "Harshad 位和判定");
         const n = big(src);
+        if (n === 0n) throw new Error("Harshad 数定义在正整数上（n ≥ 1）");
         const s = digitSumBig(n);
         return n % s === 0n
           ? `${n} 是 Harshad 数（位和 ${s}，${n}/${s}=${n / s}）`
           : `${n} 不是 Harshad 数（位和 ${s}，不整除）`;
       }
-      const [a, b] = src.split(/\s*[,~到]\s*/).map(Number);
-      if (!Number.isInteger(a) || !Number.isInteger(b) || b < a) throw new Error("给单个整数，或区间 a,b");
+      const parts = src.split(/\s*[,~到]\s*/);
+      const [a, b] = parts.map(Number);
+      if (parts.length !== 2 || !parts.every((x) => /^-?\d+$/.test(x)) || !Number.isInteger(a) || !Number.isInteger(b) || b < a) {
+        throw new Error(mode === "list" ? "区间列举模式需要区间 a,b（a ≤ b）" : "给单个整数，或区间 a,b");
+      }
       if (b > Number.MAX_SAFE_INTEGER) throw new Error("区间端点需 ≤ 2^53-1（JS 可精确枚举的整数域）");
       const lo = Math.max(1, a);
       if (b < lo) return `[${a},${b}] 内 Harshad 数（0 个）：`;
@@ -180,7 +204,14 @@ export const OPS = [
       }
       assertBudget("chars", hits.length * (digits + 6) + 80, `Harshad 区间 ${a}..${b} 结果输出`);
       return `[${a},${b}] 内 Harshad 数（${hits.length} 个）：${hits.join(", ")}`;
-    }, [P("n", "n 或区间 a,b", "如 18 或 1,100")]),
+    }, [
+      P("n", "n 或区间 a,b", "如 18 或 1,100"),
+      { key: "mode", label: "模式", type: "select", default: "auto", options: [
+        { value: "auto", label: "兼容自动模式（单数判定 / 区间列举）" },
+        { value: "check", label: "单数判定" },
+        { value: "list", label: "区间列举" },
+      ] },
+    ]),
 
   runOp("dcode-extras-2026-10/math-carmichael", CAT, "Carmichael 数判定", "合数且对全部互素 a 满足 aⁿ⁻¹≡1 (mod n)（561/1105/1729）；用 Korselt 判据：无平方因子且 p−1 | n−1",
     (t, p) => {
@@ -845,7 +876,9 @@ export const OPS = [
     (t, p) => {
       const raw = String((p && p.nums) || t || "");
       assertBudget("chars", raw.length, "统计输入文本");
-      const xs = parseNums(raw);
+      const tokens = raw.trim().split(/[\s,;]+/).filter(Boolean);
+      const xs = tokens.map(Number);
+      if (xs.some(value => !Number.isFinite(value))) throw new Error("统计样本必须全部为有限数字");
       if (xs.length < 1) throw new Error("至少 1 个数字");
       assertBudget("items", xs.length, "统计样本数");
       assertBudget("steps", xs.length * 4, "统计遍历");
@@ -971,4 +1004,413 @@ for (const op of OPS) {
  const key = op.id.replace(/^dcode-extras-2026-10\//, '');
  const group = navigationFamilies[key];
  if (group) { op.family = group[0]; op.familyLabel = group[1]; }
+}
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "math-kaprekar": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:number-theory"
+      ]
+    },
+    "math-carmichael": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:number-theory"
+      ]
+    },
+    "math-pascal": {
+      "metadataVersion": 1,
+      "actionKind": "generate",
+      "actionVerbs": {
+        "run": "generate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:sequence"
+      ]
+    },
+    "math-pythagorean": {
+      "metadataVersion": 1,
+      "actionKind": "generate",
+      "actionVerbs": {
+        "run": "generate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:number-theory"
+      ]
+    },
+    "math-primecount": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:number-theory"
+      ]
+    },
+    "math-digitsum": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:arithmetic"
+      ]
+    },
+    "math-bell": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:combinatorics"
+      ]
+    },
+    "math-factorial": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:arithmetic"
+      ]
+    },
+    "math-negabase": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "run": "encode"
+      },
+      "tags": [
+        "domain:encoding",
+        "math:number-theory"
+      ],
+      "actionModes": [
+        {
+          "when": {
+            "dir": "from"
+          },
+          "actionKind": "codec",
+          "verbs": {
+            "run": "decode"
+          }
+        }
+      ]
+    },
+    "math-fraction": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:arithmetic"
+      ]
+    },
+    "math-wordvalue": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:arithmetic"
+      ]
+    },
+    "math-armstrong": {
+      "metadataVersion": 1,
+      "actionDefault": "unreviewed",
+      "actionModes": [
+        {
+          "when": {
+            "mode": "check"
+          },
+          "actionKind": "analyze",
+          "verbs": {
+            "run": "verify"
+          }
+        },
+        {
+          "when": {
+            "mode": "list"
+          },
+          "actionKind": "generate",
+          "verbs": {
+            "run": "generate"
+          }
+        }
+      ],
+      "tags": [
+        "domain:mathematics",
+        "math:number-theory",
+        "data:number"
+      ]
+    },
+    "math-harshad": {
+      "metadataVersion": 1,
+      "actionDefault": "unreviewed",
+      "actionModes": [
+        {
+          "when": {
+            "mode": "check"
+          },
+          "actionKind": "analyze",
+          "verbs": {
+            "run": "verify"
+          }
+        },
+        {
+          "when": {
+            "mode": "list"
+          },
+          "actionKind": "generate",
+          "verbs": {
+            "run": "generate"
+          }
+        }
+      ],
+      "tags": [
+        "domain:mathematics",
+        "math:number-theory",
+        "data:number"
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "math-lychrel": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:number-theory"
+      ]
+    },
+    "math-partitions": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:combinatorics"
+      ]
+    },
+    "math-primorial": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:number-theory"
+      ]
+    },
+    "math-derangement": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:combinatorics"
+      ]
+    },
+    "math-doublefactorial": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:arithmetic"
+      ]
+    },
+    "math-vonmangoldt": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:number-theory"
+      ]
+    },
+    "math-v2adic": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:number-theory"
+      ]
+    },
+    "math-knuth": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:arithmetic"
+      ]
+    },
+    "math-lookandsay": {
+      "metadataVersion": 1,
+      "actionKind": "generate",
+      "actionVerbs": {
+        "run": "generate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:sequence"
+      ]
+    },
+    "math-primenear": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:number-theory"
+      ]
+    },
+    "math-binom": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:combinatorics"
+      ]
+    },
+    "math-factorialscale": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:arithmetic"
+      ]
+    },
+    "math-rpn": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:arithmetic"
+      ]
+    },
+    "math-basefactorial": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "convert"
+      },
+      "tags": [
+        "domain:encoding",
+        "math:number-theory"
+      ]
+    },
+    "math-benford": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:statistics"
+      ]
+    },
+    "math-sydney": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:sequence"
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}
+
+
+// Classification follows the current query or statistics operation.
+{
+  const op = OPS.find(value => value.id === "dcode-extras-2026-10/math-stats" || value.id === "math-stats");
+  if (!op) throw new Error('Missing operation declaration');
+  Object.assign(op, {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:mathematics","math:statistics"]});
+}
+
+// Ranking and unranking convert between two representations of a permutation.
+{
+  const op = OPS.find(value => value.id === "dcode-extras-2026-10/math-cantor");
+  if (!op) throw new Error("Missing permutation rank operation");
+  Object.assign(op, {
+    metadataVersion: 1,
+    actionKind: "transform",
+    actionVerbs: { run: "convert" },
+    tags: ["domain:mathematics", "math:combinatorics"],
+    education: CANTOR_EDUCATION,
+  });
 }

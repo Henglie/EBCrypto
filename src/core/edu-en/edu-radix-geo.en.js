@@ -5,14 +5,14 @@ export default {
     what: "Converts latitude/longitude between \"degrees-minutes-seconds\" (DMS) and \"decimal degrees\" (DD) notation. The `39°30'0\"N` you see on maps is degrees-minutes-seconds.",
     principle:
       "Decimal degrees to DMS: the integer part is degrees, the fractional part ×60 gives minutes (integer part), and the remainder ×60 gives seconds. Hemisphere is marked with N/S (latitude) and E/W (longitude) for sign.\n\n" +
-      "$DD = degrees + \\dfrac{minutes}{60} + \\dfrac{seconds}{3600}$, and the reverse just truncates level by level.",
+      "$\\mathrm{DD} = \\text{degrees} + \\dfrac{\\text{minutes}}{60} + \\dfrac{\\text{seconds}}{3600}$, and the reverse just truncates level by level.",
     usage: "encode turns `lat,lon` (decimal degrees) into DMS. decode turns a DMS string back into decimal degrees.",
     examples: [
       { in: "39.5,116.5", param: "Encode", out: "39°30'0\"N, 116°30'0\"E" },
       { in: "39°30'0\"N, 116°30'0\"E", param: "Decode", out: "39.5,116.5" },
     ],
     formulas: [
-      { tex: "DD = D + \\frac{M}{60} + \\frac{S}{3600}", caption: "degrees-minutes-seconds → decimal degrees" },
+      { tex: "\\mathrm{DD} = D + \\frac{M}{60} + \\frac{S}{3600}", caption: "degrees-minutes-seconds → decimal degrees" },
     ],
     tips: ["GPS devices, marine and aviation mostly use DMS; navigation apps and programming mostly use decimal degrees.", "A minus sign = south latitude / west longitude, equivalent to the S/W hemisphere marker."],
     aka: ["dms", "度分秒", "经纬度", "十进制度", "dd", "degrees minutes seconds",
@@ -20,10 +20,9 @@ export default {
   },
 
   geoPlusCode: {
-    what: "Google's Plus Code (Open Location Code, OLC): encodes latitude/longitude into a short code, so even places with no street address can be pinpointed precisely.",
+    what: "Google's Plus Code (Open Location Code, OLC), developed by Google's Zurich engineering office in 2014: encodes latitude and longitude into short alphanumeric grid codes.",
     principle:
-      "On the grid of latitude [-90,90] and longitude [-180,180], subdivide level by level: each pair of characters locates one grid layer, with the alphabet `23456789CFGHJMPQRVWX` (easily-confused characters removed).\n\n" +
-      "A `+` separator is inserted after the 8th character; code length (significant digits, excluding +) sets precision: 10 digits is about 14 m, an 11-digit grid code about 3 m; fewer than 8 digits are padded with `0` (e.g. `7FG49Q00+`).",
+      "The globe is first divided into an `18 × 9` grid of `20° × 20°` blocks, then subdivided up to 5 times into `20 × 20` subgrids using the 20-character alphabet `23456789CFGHJMPQRVWX` (latitude character first, longitude second), with an optional final `4 × 5` refinement (~3.5 m precision).\n\nA `+` separator follows the 8th character; codes shorter than 8 digits are padded with `0` (e.g. `7FG49Q00+`).",
     usage: "encode turns `lat,lon` into a Plus Code (code length = significant digits, default 10 digits = 11 chars incl. +). decode turns a full code back into its center point (short codes need a reference point and are not supported here).",
     examples: [
       { in: "39.9,116.4", param: "10-digit full code", out: "8PFRWC22+22", desc: "near Beijing" },

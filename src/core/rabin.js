@@ -181,6 +181,7 @@ function rabinDecode(text, params) {
 
 register({
   id: "rabin",
+  ioPresentation: {"version":1,"input":{"encode":{"owner":"operation","defaultView":"text","parameter":"inputMode"},"decode":{"owner":"operation","defaultView":"text","parameter":"inputMode"}}},
   metadataVersion: 1,
   actionKind: "cipher",
   actionVerbs: {"encode":"encrypt","decode":"decrypt"},

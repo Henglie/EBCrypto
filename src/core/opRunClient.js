@@ -26,36 +26,35 @@ function workerSupported() {
   return typeof Worker !== "undefined" && !_workerBroken;
 }
 
-function tr(key, fallback, ...args) {
+function tr(translate, key, fallback, ...args) {
   try {
-    const f = globalThis.__ebctfT;
-    if (typeof f === "function") {
-      const s = f(key, ...args);
+    if (typeof translate === "function") {
+      const s = translate(key, ...args);
       if (typeof s === "string" && s && s !== key) return s;
     }
   } catch { /* i18n 未接线时回退中文 */ }
   return fallback;
 }
 
-function limitConfirmText(meta) {
+function limitConfirmText(translate, meta) {
   const fallback = (meta && (meta.message || meta.label)) ||
     "资源用量超过软阈值，继续可能占用大量内存/时间。是否继续？";
   if (!meta || meta.actual === undefined) return fallback;
-  return tr("ui.limit.softConfirm", fallback,
+  return tr(translate, "ui.limit.softConfirm", fallback,
     meta.label || meta.scope || "资源", meta.actual, meta.unit || "", meta.soft, meta.hard);
 }
 
-function armJobTimer(runId, timeoutMs) {
+function armJobTimer(runId, timeoutMs, job) {
   if (!(timeoutMs > 0)) return null;
   return setTimeout(() => {
-    const job = _pending.get(runId);
-    if (!job) return;
+    const activeJob = _pending.get(runId);
+    if (!activeJob) return;
     _pending.delete(runId);
-    if (job.localRequestId) void cancelLocalTokenizer(job.localRequestId);
-    if (job.timer) clearTimeout(job.timer);
+    if (activeJob.localRequestId) void cancelLocalTokenizer(activeJob.localRequestId);
+    if (activeJob.timer) clearTimeout(activeJob.timer);
     const timeoutErr = new Error("timeout");
     timeoutErr.code = "EBCTF_TIMEOUT";
-    job.reject(timeoutErr);
+    activeJob.reject(timeoutErr);
     // 没有其他在途任务时直接回收僵尸 Worker，避免下一任务排在它后面超时。
     if (_pending.size === 0) {
       const w = _worker;
@@ -63,11 +62,14 @@ function armJobTimer(runId, timeoutMs) {
       if (w) { try { w.terminate(); } catch { /* ignore */ } }
       return;
     }
-    // 还有别的任务：是否连坐终止必须由用户明确确认。
-    if (typeof globalThis.confirm === "function") {
-      let force = false;
-      try { force = !!globalThis.confirm(tr("ui.oprun.timeoutConfirm", "任务超时，是否强制终止 Worker？")); } catch { /* 确认框异常按取消处理 */ }
-      if (force) forceCancelOpRun();
+    // 还有别的任务：仅在宿主显式提供 confirmTimeout 回调且用户确认后才连坐终止。
+    const confirmTimeout = (job || activeJob).confirmTimeout;
+    if (typeof confirmTimeout === "function") {
+      const prompt = tr((job || activeJob).translate, "ui.oprun.timeoutConfirm", "任务超时，是否强制终止 Worker？");
+      Promise.resolve()
+        .then(() => confirmTimeout(prompt))
+        .then((force) => { if (force) forceCancelOpRun(); })
+        .catch(() => { /* 确认异常按取消处理，不连坐终止其他任务 */ });
     }
   }, timeoutMs);
 }
@@ -98,26 +100,33 @@ function spawnWorker() {
       if (m.meta) err.meta = m.meta;
       const canConfirm = m.code === LIMIT_CONFIRM_CODE &&
         !(job.params && job.params._allowLimitOverride);
-      if (canConfirm && typeof globalThis.confirm === "function") {
-        if (globalThis.confirm(limitConfirmText(m.meta))) {
-          job.params = { ...(job.params || {}), _allowLimitOverride: true };
-          if (job.timer) clearTimeout(job.timer);
-          job.timer = armJobTimer(m.runId, job.timeoutMs);
-          try {
-            worker.postMessage({ type: "run", runId: m.runId, opId: job.opId, input: job.input, params: job.params, dir: job.dir });
-          } catch (postErr) {
-            _pending.delete(m.runId);
-            if (job.timer) clearTimeout(job.timer);
-            job.reject(postErr);
-          }
-          return;
-        }
-        _pending.delete(m.runId);
+      if (canConfirm && typeof job.confirmLimit === "function") {
         if (job.timer) clearTimeout(job.timer);
-        const cancelErr = new Error("用户取消：资源用量超过软阈值");
-        cancelErr.code = LIMIT_CANCEL_CODE;
-        cancelErr.cancelled = true;
-        job.reject(cancelErr);
+        const prompt = limitConfirmText(job.translate, m.meta);
+        Promise.resolve()
+          .then(() => job.confirmLimit(prompt, m.meta))
+          .catch(() => false)
+          .then((accepted) => {
+            if (_pending.get(m.runId) !== job) return;
+            if (!accepted) {
+              _pending.delete(m.runId);
+              if (job.timer) clearTimeout(job.timer);
+              const cancelErr = new Error("用户取消：资源用量超过软阈值");
+              cancelErr.code = LIMIT_CANCEL_CODE;
+              cancelErr.cancelled = true;
+              job.reject(cancelErr);
+              return;
+            }
+            job.params = { ...(job.params || {}), _allowLimitOverride: true };
+            job.timer = armJobTimer(m.runId, job.timeoutMs, job);
+            try {
+              worker.postMessage({ type: "run", runId: m.runId, opId: job.opId, input: job.input, params: job.params, dir: job.dir });
+            } catch (postErr) {
+              _pending.delete(m.runId);
+              if (job.timer) clearTimeout(job.timer);
+              job.reject(postErr);
+            }
+          });
         return;
       }
       _pending.delete(m.runId);
@@ -166,9 +175,18 @@ function failAll(message) {
  * @param {object} [params] op 参数（须可结构化克隆；rawBytes 走 Uint8Array 可克隆）
  * @param {object} [opts] { dir:"run"|"encode"|"decode"（默认按 op.run 优先），
  *                          timeoutMs:number 0=不限时 }
+ * @param {object|null} [host] 调用级宿主回调（快照保存，绝不进入 params 或 Worker 消息）：
+ *                             { translate, confirmLimit, confirmTimeout }
  * @returns {Promise<string|object>} op 返回值（对象产物协议原样透传）；异常 reject
  */
-export function runOpOffThread(opId, input, params = {}, opts = {}) {
+export function runOpOffThread(opId, input, params = {}, opts = {}, host = null) {
+  const hostSrc = (host && typeof host === "object")
+    ? host
+    : (opts && opts.host && typeof opts.host === "object" ? opts.host : null);
+  const translate = typeof hostSrc?.translate === "function" ? hostSrc.translate : null;
+  const confirmLimit = typeof hostSrc?.confirmLimit === "function" ? hostSrc.confirmLimit : null;
+  const confirmTimeout = typeof hostSrc?.confirmTimeout === "function" ? hostSrc.confirmTimeout : null;
+
   const dir = opts.dir || "run";
   const descriptor = getOp(opId);
   const localRequestId = descriptor?.tags?.includes('scope:local-python') ? crypto.randomUUID() : null;
@@ -178,16 +196,22 @@ export function runOpOffThread(opId, input, params = {}, opts = {}) {
   if (!w) {
     if (descriptor?.requiresWorker) return Promise.reject(new Error('This operation requires a worker / 此操作需要独立计算线程'));
     // 降级：无 Worker 环境，主线程同步跑（承诺不变：结果形态与 Worker 一致）。
-    // 软阈值错误同样确认后带 _allowLimitOverride 重试一次。
+    // 显式传入 confirmLimit: null，避免 checkLimit 读取默认回调造成二次弹窗。
     const op = getOp(opId);
     const fn = op && ((dir === "encode" ? op.encode : dir === "decode" ? op.decode : null) || op.run);
     if (typeof fn !== "function") return Promise.reject(new Error("op 不可执行: " + opId));
-    const invoke = (p) => withLimitContext(p, () => fn.call(op, input, p));
-    return invoke(params).catch((err) => {
+    const invoke = (p) => withLimitContext(p, () => fn.call(op, input, p), { confirmLimit: null });
+    return invoke(params).catch(async (err) => {
       if (err && err.code === LIMIT_CONFIRM_CODE &&
           !(params && params._allowLimitOverride) &&
-          typeof globalThis.confirm === "function") {
-        if (globalThis.confirm(limitConfirmText(err.meta))) {
+          typeof confirmLimit === "function") {
+        let accepted = false;
+        try {
+          accepted = !!(await confirmLimit(limitConfirmText(translate, err.meta), err.meta));
+        } catch {
+          accepted = false;
+        }
+        if (accepted) {
           return invoke({ ...(params || {}), _allowLimitOverride: true });
         }
         const cancelErr = new Error("用户取消：资源用量超过软阈值");
@@ -200,8 +224,8 @@ export function runOpOffThread(opId, input, params = {}, opts = {}) {
   }
   return new Promise((resolve, reject) => {
     const runId = ++_runSeq;
-    const job = { resolve, reject, timer: null, opId, input, params, dir, timeoutMs, localRequestId };
-    job.timer = armJobTimer(runId, timeoutMs);
+    const job = { resolve, reject, timer: null, opId, input, params, dir, timeoutMs, localRequestId, translate, confirmLimit, confirmTimeout };
+    job.timer = armJobTimer(runId, timeoutMs, job);
     _pending.set(runId, job);
     try {
       w.postMessage({ type: "run", runId, opId, input, params, dir });

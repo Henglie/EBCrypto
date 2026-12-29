@@ -2,7 +2,7 @@ import { attachModalLifecycle, closeModalSurface } from "./modalLifecycle.js";
 import { ensureExpStyles } from "./expandableInput.js";
 import { icon as iconSvg } from "./icons.js";
 import { downloadBytes } from "./download.js";
-import { isLimitError } from "../core/limitGuard.js";
+import { isLimitError } from "../engine/domains/io.js";
 import {
   CHANNELS,
   COMBINE_MODES,
@@ -15,7 +15,7 @@ import {
   imageToPNG,
   stegSolveAnalyze,
   dataURLToBytes,
-} from "../core/stegSolve.js";
+} from "../engine/domains/image.js";
 
 const STYLE_ID = "stegsolve-styles";
 

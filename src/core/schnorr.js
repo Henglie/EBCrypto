@@ -18,7 +18,7 @@
  * nonce 重用攻击（同一 d、同一 k 签两条不同消息 m1≠m2）：
  *   s1 = k + e1·d，s2 = k + e2·d
  *   ⇒ s1 − s2 = (e1 − e2)·d
- *   ⇒ d = (s1 − s2) / (e1 − e2) mod n
+ *   ⇒ d = (s1 − s2)·(e1 − e2)⁻¹ mod n
  *   ⇒ k = s1 − e1·d mod n
  *
  * 红线：
@@ -32,6 +32,8 @@
  *        schnorrReuseK，family:"schnorr"。
  */
 import { register } from "./registry.js";
+import { PEER_OPERAND_EDUCATION } from "./peerOperandEducation.js";
+import { namedTextParams } from "./namedTextFields.js";
 import { CURVES, ecMul, ecToAffine, mod, modInverse } from "./ecdsaReuseK.js";
 import { randomBytes as randBytes } from "./randSource.js"; // 统一随机源（默认档 system 逐字节零回归）
 
@@ -108,7 +110,13 @@ function sha256Bytes(bytes) {
 // 工具
 // ============================================================
 const CURVE = CURVES.secp256k1;
-const { n: N, Gx: GX, Gy: GY, a: A, p: P } = CURVE;
+const { n: N, Gx: GX, Gy: GY, a: A, b: B, p: P } = CURVE;
+
+function isValidPubPoint(Px, Py) {
+  if (typeof Px !== "bigint" || typeof Py !== "bigint") return false;
+  if (Px < 0n || Px >= P || Py < 0n || Py >= P) return false;
+  return mod(Py * Py - (Px * Px * Px + A * Px + B), P) === 0n;
+}
 
 function hexToBytes(s) {
   const clean = String(s).replace(/[^0-9a-fA-F]/g, "");
@@ -170,6 +178,7 @@ function challenge(Rx, Px, msgBytes) {
 
 // EC 点：s·G − e·P（用于验签）；点减 = 加负点
 function pointSub(P1, P2) {
+  if (P2 === null) return P1;
   // P1, P2 为仿射 [x,y]；返回 P1 + (−P2)
   const negP2 = [P2[0], mod(-P2[1], P)];
   return ecAdd(P1, negP2);
@@ -204,6 +213,9 @@ function schnorrSign(d, msgBytes, kOverride) {
 }
 
 function schnorrVerify(Px, Py, e, s, msgBytes) {
+  if (!isValidPubPoint(Px, Py)) return false;
+  if (typeof e !== "bigint" || e <= 0n || e >= N) return false;
+  if (typeof s !== "bigint" || s <= 0n || s >= N) return false;
   // R' = s·G − e·P
   const sG = ecToAffine(ecMul(s, GX, GY, A, P), P);
   const eP = ecToAffine(ecMul(e, Px, Py, A, P), P);
@@ -213,7 +225,7 @@ function schnorrVerify(Px, Py, e, s, msgBytes) {
   return ep === e;
 }
 
-// nonce 重用恢复私钥：d = (s1−s2)/(e1−e2) mod n
+// nonce 重用恢复私钥：d = (s1 − s2)·(e1 − e2)⁻¹ mod n
 function recoverPrivFromReusedNonce(e1, s1, e2, s2) {
   const den = mod(e1 - e2, N);
   if (den === 0n) throw new Error("e1 == e2，无法恢复（需两条不同消息）");
@@ -244,22 +256,37 @@ register({
   name: "Schnorr 密钥对生成",
   desc: "生成 Schnorr 密钥对（secp256k1）：私钥 d ∈ [1,n-1]，公钥 P=d·G。配套「签名/验签/nonce 重用攻击」档使用",
   params: [],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "密钥摘要 JSON" },
+      { key: "publicKey", source: "json", path: ["publicKey"], format: "text", label: "公钥 P (64B hex)" },
+      { key: "privateKey", source: "json", path: ["privateKey"], format: "text", label: "私钥 d (32B hex)" },
+      { key: "status", source: "status", format: "text", label: "执行状态" },
+    ],
+  },
   run: () => {
     const d = randScalar();
     const Pt = ecToAffine(ecMul(d, GX, GY, A, P), P);
+    const privHex = bytesToHex(bigToBytes32(d));
+    const pxHex = bytesToHex(bigToBytes32(Pt[0]));
+    const pyHex = bytesToHex(bigToBytes32(Pt[1]));
+    const pubHex = pxHex + pyHex;
     // 产物协议（2026-09-02）：私钥 / 公钥分开交付下载按钮（hex 文本）。
     return {
+      status: "ok",
       text: [
         "生成密钥对：",
-        "私钥 d  = " + bytesToHex(bigToBytes32(d)),
-        "公钥 Px = " + bytesToHex(bigToBytes32(Pt[0])),
-        "公钥 Py = " + bytesToHex(bigToBytes32(Pt[1])),
+        "私钥 d  = " + privHex,
+        "公钥 Px = " + pxHex,
+        "公钥 Py = " + pyHex,
         "",
         "私钥 / 公钥已分开生成：私钥 ⚠ 敏感请妥善保管。点击下方按钮下载。",
       ].join("\n"),
+      json: { curve: "secp256k1", privateKey: privHex, publicKey: pubHex, px: pxHex, py: pyHex },
       files: [
-        { name: "schnorr_priv.hex", mime: "text/plain", bytes: new TextEncoder().encode(bytesToHex(bigToBytes32(d)) + "\n") },
-        { name: "schnorr_pub.hex", mime: "text/plain", bytes: new TextEncoder().encode(bytesToHex(bigToBytes32(Pt[0])) + bytesToHex(bigToBytes32(Pt[1])) + "\n") },
+        { name: "schnorr_priv.hex", mime: "text/plain", bytes: new TextEncoder().encode(privHex + "\n") },
+        { name: "schnorr_pub.hex", mime: "text/plain", bytes: new TextEncoder().encode(pubHex + "\n") },
       ],
     };
   },
@@ -354,7 +381,7 @@ register({
 
 // ---- 档④ nonce 重用攻击 ----
 register({
-  id: "schnorrReuseK",
+  id: "schnorrReuseK", education: PEER_OPERAND_EDUCATION.schnorrReuseK,
   metadataVersion: 1,
   actionKind: "attack",
   actionVerbs: {"run":"attack"},
@@ -364,7 +391,8 @@ register({
   family: "schnorr",
   familyLabel: "attack",
   name: "Schnorr nonce 重用攻击",
-  desc: "Schnorr nonce 重用攻击（ECDSA 重用 k 的姊妹题）：同一私钥、同一 k 签两条不同消息 ⇒ d=(s1−s2)/(e1−e2) mod n，k=s1−e1·d mod n。输入两条签名 (e1,s1)(e2,s2)",
+  io: "none",
+  desc: "Schnorr nonce 重用攻击（ECDSA 重用 k 的姊妹题）：同一私钥、同一 k 签两条不同消息 ⇒ d = (s1 − s2)·(e1 − e2)⁻¹ mod n，k = (s1 − e1·d) mod n。输入两条签名 (e1,s1)(e2,s2)",
   params: [
     { key: "e1", label: "e1", type: "text", default: "", placeholder: "签名1 的挑战 e" },
     { key: "s1", label: "s1", type: "text", default: "", placeholder: "签名1 的 s" },
@@ -372,6 +400,7 @@ register({
     { key: "s2", label: "s2", type: "text", default: "", placeholder: "签名2 的 s" },
   ],
   run: (_text, p) => {
+    p = namedTextParams(_text, p, ["e1","s1","e2","s2"]);
     const e1 = parseBig(p && p.e1, "e1");
     const s1 = parseBig(p && p.s1, "s1");
     const e2 = parseBig(p && p.e2, "e2");
@@ -379,7 +408,7 @@ register({
     const r = recoverPrivFromReusedNonce(e1, s1, e2, s2);
     return [
       "=== Schnorr nonce 重用攻击 ===",
-      "公式：d = (s1−s2)/(e1−e2) mod n,  k = s1 − e1·d mod n",
+      "公式：d = (s1 − s2)·(e1 − e2)⁻¹ mod n,  k = (s1 − e1·d) mod n",
       "",
       "恢复私钥 d = " + bytesToHex(bigToBytes32(r.d)),
       "恢复 nonce k = " + bytesToHex(bigToBytes32(r.k)),

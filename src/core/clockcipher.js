@@ -102,17 +102,24 @@ function clockEncode(text, p) {
 // decode：时钟码 → 文本（分割后逐个反查）
 // ============================================================
 function clockDecode(text, p) {
-  const sep = (p && p.sep != null) ? p.sep : " ";
+  const sep = (p && p.sep != null) ? String(p.sep) : " ";
   const input = String(text);
-  const parts = input.split(sep);
+  const parts = sep === ""
+    ? (input.match(/1[0-2]:\d{2}|[1-9]:\d{2}|[\s\S]/g) || [])
+    : input.split(sep);
   let result = "";
   for (const part of parts) {
     if (part === "") continue; // 跳过空段（连续 sep 产生）
-    const ch = decodeMap[part];
-    if (ch != null) {
-      result += ch;
+    const direct = decodeMap[part];
+    if (direct != null) {
+      result += direct;
+      continue;
+    }
+    const trimmed = part.trim();
+    if (trimmed && decodeMap[trimmed] != null) {
+      result += decodeMap[trimmed];
     } else {
- // 未知符号：原样透传
+      // 未知符号：原样透传
       result += part;
     }
   }
@@ -124,6 +131,11 @@ function clockDecode(text, p) {
 // ============================================================
 register({
   id: "clockCipher",
+  inputEditor: { version: 1, kind: "symbol-keyboard" },
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"],
   cat: "fancy",
   name: "表盘码 / 时钟码",
   desc: "12 小时制表盘 + 5 分钟刻度时钟码。字母 A-Z / 数字 0-9 / 常用标点 → \"H:MM\"（如 A=1:00, B=1:05, M=2:00）。空格分隔。通用可逆方案（非对齐对标工具具体变体）。",

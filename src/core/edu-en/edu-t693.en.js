@@ -31,7 +31,7 @@ export default {
     tips: [
       "Recognition: a .wasm/.wat file in the challenge, or the words \"WebAssembly\", \"emscripten\", \"WASI\"; a .wasm in browser DevTools Sources also points here.",
       "The import module name reveals the origin: `wasi_*` = WASI command-line program (directly runnable), `env` = emscripten, `__cxa_throw` = C++ exceptions.",
-      "The name subsection is a reversing goldmine: original function names survive (only with -g builds); stripped wasm shows only $func$N.",
+      "The name subsection is a reversing goldmine: original function names survive (only with -g builds); stripped wasm shows only `$func$N`.",
       "Flags often hide in the data section: structure parsing gives its offset and size, then extract with file-extraction/strings ops.",
       "Not decompiling is deliberate: untrusted wasm code is never executed; use wabt (wasm2wat) or browser DevTools for disassembly.",
       "Standards: W3C WebAssembly Core Specification 2.0 §5 (Binary Format) / §5.2.2 (LEB128) / the name-section subspec; imports/exports cross-checked item-by-item against browser WebAssembly.Module.imports/exports.",
@@ -60,7 +60,7 @@ export default {
       { in: "cafebabe 00000063 (fat header claiming 99 arches)", out: "报错：fat 头声称 99 个架构，超出文件大小", desc: "strict architecture-table bounds check" },
     ],
     formulas: [
-      { tex: "\\text{fat} = \\underbrace{\\text{cafebabe}\\|n}_{8\\text{B}} \\;\\|\\; (\\text{cputype}\\|\\text{subtype}\\|\\text{offset}\\|\\text{size}\\|\\text{align})^{n}_{20\\text{B/条}}", caption: "Fat header fully big-endian; offset points at each slice" },
+      { tex: "\\text{fat} = \\underbrace{\\text{cafebabe}\\|n}_{8\\text{B}} \\;\\|\\; (\\text{cputype}\\|\\text{subtype}\\|\\text{offset}\\|\\text{size}\\|\\text{align})^{n}_{20\\text{B/entry}}", caption: "Fat header fully big-endian; offset points at each slice" },
       { tex: "\\text{lc} = cmd \\;(4\\text{B}) \\;\\|\\; cmdsize \\;(4\\text{B}) \\;\\|\\; \\text{payload}", caption: "Generic load-command shape; unknown cmds skipped by cmdsize" },
     ],
     tips: [

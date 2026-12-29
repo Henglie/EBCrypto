@@ -100,6 +100,10 @@ function ttlEncode(text) {
 
 register({
   id: "ttlStego",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","domain:steganography","data:text"],
   cat: "stegoFile",
   name: "TTL 隐写（IP 包 TTL 序列）",
   desc: "IP 包 TTL 值序列 ↔ 文本：4 锚点(0/64/128/255)各代表 2bit，4 个包拼 1 字节。解码容忍实测抖动值（按最近锚点归一）",

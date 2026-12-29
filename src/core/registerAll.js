@@ -16,6 +16,7 @@ import "./text.js";
 import "./jsfuck.js";
 import "./textExt.js";
 import "./fancy.js";
+import "./unicodeCaesarOp.js";
 import "./fancy2.js";
 import "./fancyExt.js";
 import "./txtmoji.js"; // txtmoji.com emoji 加密 txtmoji（fancy, 双向, AES-256-CBC OpenSSL + 65 emoji 表 + 切固定前缀, 需密码, 逆向自 txtmoji.com）
@@ -63,6 +64,7 @@ import "./cnLookupCangjie.js";
 import "./modern.js";
 import "./modernExt.js";
 import "./aeadModes.js"; // AEAD 补口：chacha20Poly1305/poly1305/ghash/aeadNonceReuse（RFC 8439 / NIST GCM）
+import "./aegisOps.js";
 import "./blockMore.js"; // 对称查漏 noekeon/shacal2/cast6（block, 双向, NESSIE/RFC 2612 向量, 无 detect）
 import "./modernExt2.js"; // 现代分组密码补全组2（RC5/IDEA/Blowfish/RC6）
 import "./analysis.js";
@@ -197,6 +199,7 @@ import "./sm2Attacks.js";
 import "./sm3Extension.js";
 import "./sm.js"; // 国密 ZUC 流密码（GB/T 33133.1-2016 完整实现；SM2/SM9 已独立成模块）
 import "./zucAeadOps.js";
+import "./zuc256.js"; // 128-EEA3 / 128-EIA3 / ZUC-256 / ZUC-256-MAC（3GPP TS 35.221 / GB/T 33133.2-.3 / ZUC-256 v1.1）
 import "./pairing.js"; // SM9 双线性对内核（BN 曲线 R-ate pairing：Fp2/Fp4/Fp12 扩域塔 + Miller + finalExp）
 import "./sm9ops.js"; // 国密 SM9 完整运算（GB/T 38635-2020：标识密钥生成/签名/验签/加密/解密五档族）
 import "./archiveUnified.js"; // 压缩/归档归一（analysis, run 型, 复用 compress+sevenzip 纯函数）
@@ -229,6 +232,7 @@ import "./stegdetect.js"; // stegdetect JPEG 隐写检测（analysis）
 import "./jsteg.js";
 import "./stegox.js"; // StegoX 容器双向 stegox（stegoFile, 双向, AES-GCM+PBKDF2, 与官方站互通）
 import "./stegoOpWrappers.js"; // lsbDeep/rasterStego/mp3stego/imageThumb（stegoFile，acceptsBytes） // jsteg JPEG 系数隐写（stego）
+import "./lovelyPngOp.js"; // LovelyPNG 图像工作台与 9 引擎 PNG 修复/深搜/APNG/调色板/优化（image）
 import "./dtmfWav.js"; // DTMF 拨号音 WAV 编/解（stego；此前仅经 audioAnalysis 间接注册，Node/Worker 闭包缺项）
 import "./morseWav.js"; // 摩斯音频解码 morseWav（audio, decode, WAV→包络→Otsu 自适应阈值→点划分类→明文, 无 detect）
 import "./xmssLms.js"; // XMSS/LMS 哈希签名（asym，PQC）
@@ -292,6 +296,7 @@ import "./ascon.js"; // Ascon-AEAD128/Hash256（modern/hash, run, NIST SP 800-23
 import "./keywrap.js"; // AES 密钥包装 aesKeyWrap（modern, run, RFC 3394/5649, 无 detect）
 import "./rsasign.js"; // RSA 签名/验签 rsaSign/rsaVerify（crypto, run, RFC 8017 PKCS#1 v1.5+PSS, 无 detect）
 import "./ed448x448.js"; // Ed448 签名+验签与 X448 ed448Sign/ed448Verify/x448KeyGen/x448Shared（asym, run, RFC 8032 §7.4 九组+RFC 7748 向量, 无 detect）
+import "./ed448KeyGen.js";
 import "./gostsign.js"; // GOST R 34.10-2012 签名/验签 gostSign/gostVerify（asym, run, RFC 7091 官方向量+pygost 对拍, 无 detect） // RSA 签名/验签 rsaSign/rsaVerify（crypto, run, RFC 8017 PKCS#1 v1.5+PSS, 无 detect）
 import "./pgp.js";
 import "./quantumBB84.js";
@@ -397,6 +402,7 @@ import "./progCalc.js"; // 程序员计算器 progCalc（radix, run, 手写递�
 import "./unitConv.js"; // 单位换算 unitConv（data, run, 数据量 SI/IEC 两制并列 + 速率 + 时间 + 时间戳纪元 + 频率 + 角度, BigInt 有理数, 无 detect）
 import "./gifTiming.js"; // GIF 帧时序隐写 gifTiming（stego, run, GCE Delay 厘秒→数字/ASCII/二进制阈值三模式, 无 detect）
 import "./jpgSizeRecover.js"; // JPEG 宽高修复 jpgSizeRecover（forensic, run, SOF+霍夫曼熵解码数 MCU 反推真实高度, 无 detect）
+import "./gifSizeRecover.js"; // GIF 宽高检测 gifSizeRecover（forensic, run, LZW 实解像素数 vs 帧声明尺寸校验, 无 detect）
 import "./zipRepair.js"; // ZIP 伪加密修复/置位 zipRepair+zipPseudoEncrypt（forensic, run, EOCD→CD→LFH 清/置通用位标志 bit0, 无 detect）
 import "./zipExtract.js"; // ZIP 条目列表/提取/解密导出 zipEntries+zipExtract（archive, run）
 import "./adsTools.js"; // NTFS ADS 备用数据流 adsTool（forensic, run, ZIP 内嵌 ADS 检测/提取/删除/添加, APPNOTE 0x000A 口径, 无 detect）——替代 ntfsstreams GUI exe
@@ -444,17 +450,14 @@ import "./quantumToy.js"; // 量子算法玩具 quantumToy（modern, run, 教学
 import "./t813IpChecksum.js"; // TCP/IP 校验和 ipChecksum（hash, run, RFC 1071）
 import "./t813XorChecksum.js"; // XOR 分块校验和 xorChecksum（hash, run）
 import "./t813ParityBit.js"; // 奇偶校验位 parityBit（hash, run）
-import "./t813HexToOid.js"; // 十六进制→OID hexToOid（asym, run, X.690）
-import "./t813OidToHex.js"; // OID→十六进制 oidToHex（asym, run, X.690）
-import "./t813FromHexContent.js"; // SNORT Hex Content 解码 fromHexContent（data, run）
-import "./t813ToHexContent.js"; // SNORT Hex Content 编码 toHexContent（data, run）
+import "./t813OidToHex.js"; // ASN.1 OID ↔ 十六进制双向编解码 oidHex（asym, encode/decode；兼容旧 id oidToHex/hexToOid）
+import "./t813ToHexContent.js"; // SNORT Hex Content 双向编解码 hexContent（data, encode/decode；兼容旧 id toHexContent/fromHexContent）
 import "./t813EscapeSmartCharacters.js"; // 转义智能字符 escapeSmartChars（text, run）
 import "./t813RemoveDiacritics.js"; // 去除变音符号 removeDiacritics（text, run）
 import "./t813StripHttpHeaders.js"; // 剥离 HTTP 头 stripHttpHeaders（forensic, run, RFC 7230）
 import "./t816CartesianProduct.js"; // 笛卡尔积 cartesianProduct（data, run）
 import "./t816DefangIp.js"; // Defang IP defangIp（forensic, run）
-import "./t816DefangUrl.js"; // Defang URL defangUrl（forensic, run）
-import "./t816FangUrl.js"; // Fang URL fangUrl（forensic, run）
+import "./t816DefangUrl.js"; // URL Defang / Fang 双向脱敏还原 urlDefang（forensic, encode/decode；兼容旧 id defangUrl/fangUrl）
 import "./t816FromCiRegex.js"; // 还原大小写不敏感正则 fromCiRegex（text, run）
 import "./t816Haversine.js"; // Haversine 球面距离 haversine（analysis, run）
 import "./t816PowerSet.js"; // 幂集 powerSet（data, run）
@@ -480,3 +483,58 @@ import "./t842Hashes.js"; // T842 候选：SHA2 六档 + CTPH + Generate all has
 import "./t842Enigma.js"; // T842 候选：Enigma 3/4 转子全预设（CC 对齐）
 import "./gmt0005Ops.js"; // GM/T 0005-2021 随机性检测 gmt0005（analysis, run）
 import "./smSelfTest.js"; // GM/T 0028-2024 商密模块上电自检与完整性校验 smModuleSelfTest（analysis, run）
+import "./rsaSmartAudit.js"; // RSA 全量智能弱点诊断 rsaWeaknessAudit（crypto, run）
+import "./rsaCtfWorkbench.js"; // RSA CTF 独立攻击工作台
+import "./eccWeaknessAudit.js"; // ECC / SM2 签名与加密弱点统一分析 eccWeaknessAudit（crypto, run）
+import "./blockModeAudit.js"; // 分组密文模式反证推演 blockModeAudit（crypto, run）
+import "./cbcMacForge.js"; // CBC-MAC 拼接伪造与偏移密钥流复用 cbcMacForge+keystreamReuse（crypto, run）
+import "./ofdSealVerify.js"; // OFD / PDF 电子签章离线验章 ofdSealVerify（asym, run）
+import "./tlsKeyDerive.js"; // TLS / TLCP PRF 与主密钥/EMS/会话密钥派生 tlsPrf+tlsKeyGen（modern, run）
+import "./tlcpAnalyze.js"; // TLCP / TLS 抓包解析与已知密钥解密 tlcpAnalyze（forensic, run）
+import "./ocspTool.js"; // OCSP 报文解析与证书撤销状态校验 ocspParse+certRevocationCheck（asym, run）
+import "./blockCipherTrace.js"; // SM4 / AES 逐轮计算过程追踪 cipherStepTrace（teaching, run）
+import "./hashGuess.js"; // 已知明文与未知摘要哈希猜测 hashGuess（analysis, run）
+import "./dataPadding.js"; // 独立分组数据填充 dataPadding（text, 双向）
+import "./sm2CoopAndZe.js"; // SM2 Z/e 值计算与两方协同签名 sm2ZeCalc+sm2CoopSign（asym, run）
+import "./rfc3161.js"; // RFC 3161 / GM/T 0033 时间戳解析 timestampTokenParse（asym, run）
+import "./certTools.js"; // X.509 证书合规性检查 certComplianceCheck（asym, run）
+import "./certIssue.js"; // 离线 CSR/CA 签发、PFX 与证书替换 certIssue+certReplace（asym, run）
+import "./cmsBuild.js"; // PKCS#7 / CMS 签名与数字信封构造解析 cmsSignEnvelope（asym, run）
+import "./apduParse.js"; // ISO/IEC 7816-4 智能卡 APDU 解析 apduParse（forensic, run）
+import "./ukeyParse.js"; // USB CCID 与智能密码钥匙报文解析 ukeyPacketParse（forensic, run）
+import "./ipsecParse.js"; // IKEv1/IKEv2/GM/T 0022 IPSec 报文解析 ipsecParse（forensic, run）
+import "./harParse.js"; // HAR 1.2 本地离线解析与安全检视 harParse（forensic, run）
+import "./gmEvalScoring.js"; // GB/T 39786 / GM/T 0115 密评量化评估评分 gmEvalScore（analysis, run）
+import "./matrixMod.js"; // 整数 / 模 m / GF(2) 矩阵运算 matrixModCalc（radix, run）
+import "./eccPointTools.js"; // SEC 1 椭圆曲线点压缩与解压 eccPointCompress（asym, 双向）
+import "./keyFormatConvert.js"; // PEM/DER/JWK/Raw 密钥格式互转 keyFormatConvert（asym, run）
+import "./sm9Ext.js"; // GM/T 0044 SM9 密钥封装与密钥协商 sm9KeyEncaps+sm9KeyExchange（asym）
+import "./classicDh.js"; // RFC 3526 经典有限域 DH 密钥协商 classicDh（asym, run）
+import "./asn1Parse.js"; // ITU-T X.690 (02/2021) 独立通用 ASN.1 / DER 解析器 asn1Parse（asym, run）
+import "./miscTriage.js"; // 多文件 Misc 综合体检、批量频率矩阵与批量尾部剥离拼接 miscTriage+batchFreqMatrix+batchCarveConcat（forensic/analysis, run）
+import "./cryptoMiscVisual.js"; // ECB 块频可视化与已知明文码本对照替换 ecbVisualize+codebookMap（crypto, run）
+import "./mp3FrameStego.js"; // MP3 帧位与结构隐写分析 mp3FrameAnalyze（audio, run）
+import "./hajimiCipher.js"; // 哈基密文（哈基密语加密器）hajimiCipher（cn, ChaCha20-Poly1305 AEAD + zlib + X25519/Ed25519 + v1 Base64）
+import "./handCiphersModern.js"; // 现代手工/纸笔密码组 lc4+gromark+mirdek+diana+ciphersaber（classic, 双向）
+import "./coldWarHandCiphers.js"; // 冷战/二战手工栅格与条带/机械盘组 secom+rs44+m138a+kryha（classic, 双向）
+import "./coldWarRotors.js"; // 冷战多转子核心密码机 fialka (Фиалка М-125)+kl7 (TSEC/KL-7 / K7-L)（classic, 双向）
+import "./classicMachinesExt.js"; // 二战与战后经典机械密码机 purple+nema+sg41+hebern+cx52（classic, 双向）
+import "./tlsHybridKem.js"; // RFC 10024 TLS 1.3 后量子混合密钥交换 tlsHybridKemKeyGen/Encaps/Decaps（postQuantum, run）
+import "./quantumQkdExt.js"; // E91 / B92 量子密钥分发统计仿真 e91Qkd+b92Qkd（teaching, run, 纯仿真）
+import "./zkProtocols.js"; // CDS94 Sigma AND/OR 组合证明与 Bulletproofs 内积范围证明 sigmaComposeProof/Verify+bulletproofRangeProve/Verify（zeroKnowledge, run）
+import "./frodokem.js"; // FrodoKEM-640/976/1344-SHAKE（ISO/IEC 18033-2 保守标准 LWE KEM，lattice, run）
+import "./pqcKeyFormat.js"; // RFC 9935 / RFC 9881 ML-KEM & ML-DSA SPKI/PKCS#8 PEM/DER 密钥互转（postQuantum, run）
+import "./classicMcEliece.js"; // Classic McEliece mceliece348864（NIST PQC R4 / ISO 18033-2 候选 Goppa 码 KEM，postQuantum, run）
+import "./bikeKem.js"; // BIKE Level 1（NIST PQC R4 候选 QC-MDPC 准循环码 KEM，postQuantum, run）
+import "./ctfEncodingsExt.js"; // Jother / rrencode / 夏多密码 / 台湾注音符号（fancy/cn/classic，双向）
+import "./pqcReadinessAudit.js"; // PQC CBOM / CNSA 2.0 / NIST IR 8547 迁移就绪度审计 pqcReadinessAudit（postQuantum, run）
+import "./pqcProtocolRfcs.js"; // 协议层 PQC RFC 线格式与封装 pqcX509KeyRfc/pqcCmsRfc/pqcTlsSshWireRfc/pqcJoseCoseRfc（postQuantum, run）
+import "./quantumResourceEst.js"; // 量子破译资源与 HNDL 风险估算器 quantumResourceEst（postQuantum, run）
+import "./hnpBkzLattice.js"; // 精确 BigInt BKZ-β 格基规约与 256-bit HNP 偏置 Nonce 攻击 bkzReduce/hnpLattice256（crypto, run）
+import "./mayoSig.js"; // MAYO-1 多元二次后量子签名 mayoKeyGen/mayoSign/mayoVerify（postQuantum, run）
+import "./fndsaFips206.js"; // FIPS 206 FN-DSA 草案对齐签名/验签/检查 fndsaDraftSign/fndsaDraftVerify/fndsaDraftInspect（postQuantum, run）
+import "./scaSuite.js"; // 纯 JS 离线侧信道分析套件 scaCpa/scaDpa/scaTvla/scaTimingTest（crypto, run）
+import "./eccAttacksExt.js"; // ECC Smart/Pohlig-Hellman/MOV 攻击与 Poly1305 Nonce 重用伪造 eccSmartAttack/eccPohligHellman/eccMovAttack/poly1305NonceReuse（crypto, run）
+import "./rsaAdvancedAttacks.js"; // RSA 真双变量 Boneh-Durfee / Partial Key Exposure / ROCA CVE-2017-15361 检测与分解 rsaBonehDurfeeSolve/rsaPartialKeyExposure/rsaRocaAudit（crypto, run）
+import "./jphsStego.js"; // JPHS v0.3 (jphide/jpseek) 纯 JS JPEG DCT 隐写双向实现（stegoFile, encode/decode）
+import "./ourSecretTool.js"; // OurSecret EOF 附加容器取证检测、原始尾部提取与无损载体剥离（stegoFile, run）

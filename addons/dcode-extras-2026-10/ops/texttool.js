@@ -405,3 +405,328 @@ for (const __op of OPS) {
   const __d = __opSemantics[__short];
   if (__d) Object.assign(__op, __d);
 }
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "txt-boustrophedon": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "convert"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "txt-reverse": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "convert"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "txt-case": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "convert"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "txt-duplicates": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": [
+        "domain:analysis",
+        "data:text"
+      ]
+    },
+    "txt-despace": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "convert"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "txt-blocks": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "encode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ],
+      "actionModes": [
+        {
+          "when": {
+            "dir": "join"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "decode"
+          }
+        }
+      ]
+    },
+    "txt-joindelim": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "convert"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ],
+      "actionModes": [
+        {
+          "when": {
+            "dir": "split"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "split"
+          }
+        }
+      ]
+    },
+    "txt-vowelcons": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": [
+        "domain:linguistics",
+        "purpose:analysis",
+        "data:text"
+      ],
+      "actionModes": [
+        {
+          "when": {
+            "mode": "keepV"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "extract"
+          }
+        },
+        {
+          "when": {
+            "mode": "keepC"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "extract"
+          }
+        },
+        {
+          "when": {
+            "mode": "dropV"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "convert"
+          }
+        },
+        {
+          "when": {
+            "mode": "dropC"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "convert"
+          }
+        }
+      ]
+    },
+    "txt-extract": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "extract"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "txt-acrostic": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "extract"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "txt-diff": {
+      "metadataVersion": 1,
+      "actionKind": "compare",
+      "actionVerbs": {
+        "run": "compare"
+      },
+      "tags": [
+        "domain:analysis",
+        "data:text"
+      ]
+    },
+    "txt-mixletters": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "convert"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "txt-mixwords": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "convert"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "txt-piglatin": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "run": "encode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ],
+      "actionModes": [
+        {
+          "when": {
+            "dir": "dec"
+          },
+          "actionKind": "codec",
+          "verbs": {
+            "run": "decode"
+          }
+        }
+      ]
+    },
+    "txt-javanais": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "run": "encode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ],
+      "actionModes": [
+        {
+          "when": {
+            "dir": "dec"
+          },
+          "actionKind": "codec",
+          "verbs": {
+            "run": "decode"
+          }
+        }
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "txt-accents": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "convert"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "txt-count": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": [
+        "domain:analysis",
+        "data:text"
+      ]
+    },
+    "txt-common": {
+      "metadataVersion": 1,
+      "actionKind": "compare",
+      "actionVerbs": {
+        "run": "compare"
+      },
+      "tags": [
+        "domain:analysis",
+        "data:text"
+      ]
+    },
+    "txt-draw": {
+      "metadataVersion": 1,
+      "actionKind": "generate",
+      "actionVerbs": {
+        "run": "generate"
+      },
+      "tags": [
+        "domain:analysis",
+        "data:text"
+      ]
+    },
+    "txt-keysmash": {
+      "metadataVersion": 1,
+      "actionKind": "generate",
+      "actionVerbs": {
+        "run": "generate"
+      },
+      "tags": [
+        "domain:analysis",
+        "data:text"
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}

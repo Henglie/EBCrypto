@@ -8,7 +8,7 @@ export default {
   blsKeyGen: {
     what: "生成 BLS 签名密钥对：私钥 sk 是一个随机标量，公钥 pk = [sk]G1（48 字节压缩曲线点，无需证书即可公开，与 ETH2 同一套）。",
     principle:
-      "BLS（Boneh–Lynn–Shacham 2001）是双线性对签名。本工具按 IETF draft-irtf-cfrg-bls-signature 对齐：曲线 BLS12-381，公钥 $pk = [sk]G_1$（48 字节压缩 G1）。\n\n" +
+      "BLS（Boneh–Lynn–Shacham 2001）是双线性对签名。本工具按 IETF draft-irtf-cfrg-bls-signature 对齐：曲线 BLS12-381，公钥 $\\mathrm{pk} = [\\mathrm{sk}]G_1$（48 字节压缩 G1）。\n\n" +
       "私钥是 32 字节标量（留空随机，填固定值可复现）。\n\n" +
       "曲线/配对/hash-to-curve 实现取自 @noble/curves 2.4.0（作者 Paul Miller，MIT License © 2022 Paul Miller）。来源：https://github.com/paulmillr/noble-curves 与 https://www.npmjs.com/package/@noble/curves（tarball SHA256 55279c71b0201d6c0e58d0206d15825359e02a3932f326ba7b7909ac2d334aa9）；其唯一运行时依赖 @noble/hashes 2.4.0（MIT，同作者；tarball SHA256 e1946149b780017b2564fcc092cb01c04e1d7f20627d0296c17da8868f4436dc）。两库内联于本项目源码 src/core/lib/noble/（许可文本随目录保留）。访问日期：2026-10-08。审计：Trail of Bits 2026-08（全量）、Cure53 2024-09（覆盖 bls12-381 与 hash-to-curve）。",
     usage: "参数填固定 sk（hex 32B）可复现，留空随机。输出 sk（hex 32B，⚠ 保密）与 pk（48 字节压缩 G1，96 个 hex 字符）。",
@@ -43,7 +43,7 @@ export default {
     what: "BLS 验签：公钥与签名各一个点，一次双线性配对 $e(\\sigma, G_1) \\stackrel{?}{=} e(H(m), \\mathrm{pk})$ 即完成验证；含 KeyValidate（非无穷远 + 子群校验）。",
     principle:
       "验方算两个配对并比对：$e(\\sigma, G_1)$ 与 $e(H(m), \\mathrm{pk})$。BLS 的核心恒等式保证持正确 sk 的签名让两者相等；消息/公钥/签名任一被改即不等。\n\n" +
-      "公钥先过 KeyValidate：非无穷远点、属于正确子群——非子群公钥直接拒绝（旧版不校验子群可被恶意公钥伪造，此为修复点）。聚合验签把 n 组的配对积合成一次：$\\prod e(\\sigma_i, G_1) \\stackrel{?}{=} \\prod e(H(m_i), \\mathrm{pk}_i)$——以太坊验证千笔投票就靠它。",
+      "公钥先过 KeyValidate：非无穷远点、属于正确子群——非子群公钥直接拒绝（旧版不校验子群可被恶意公钥伪造，此为修复点）。聚合验签把 n 组签名聚合成 $\\sigma_{\\mathrm{agg}} = \\sum_{i=1}^{n} \\sigma_i$ 并一次多配对检查：$e(\\sigma_{\\mathrm{agg}}, G_1) \\stackrel{?}{=} \\prod_{i=1}^{n} e(H(m_i), \\mathrm{pk}_i)$——以太坊验证千笔投票就靠它。",
     usage: "主输入填原消息；参数填 pk（48 字节压缩 G1，96 个 hex 字符）与 σ（96 字节压缩 G2，192 个 hex 字符）。输出有效/无效。聚合验签 op 支持多组一次性验证。",
     examples: [
       { in: "HENG{bls-test}", param: "pk + σ", out: "✓ 验签通过", desc: "改消息一个字节立即变 ✗" },
@@ -58,7 +58,7 @@ export default {
   blsAggVerify: {
     what: "BLS 聚合验签（basic 方案）：n 组 (pk, 消息, 签名) 聚合成一次配对检查——验 n 个签名的成本 ≈ 验 1 个。",
     principle:
-      "聚合 = 签名点相加：$\\sigma_{\\mathrm{agg}} = \\sigma_1 + \\sigma_2 + \\cdots + \\sigma_n$。验证检查 $\\prod e(\\sigma_i, G_1) \\stackrel{?}{=} \\prod e(H(m_i), \\mathrm{pk}_i)$——双线性把每个签名项分到自己的公钥上，任何人伪造一项都会让乘积失衡。\n\n" +
+      "聚合 = 签名点相加：$\\sigma_{\\mathrm{agg}} = \\sigma_1 + \\sigma_2 + \\cdots + \\sigma_n$。验证检查 $e(\\sigma_{\\mathrm{agg}}, G_1) \\stackrel{?}{=} \\prod_{i=1}^{n} e(H(m_i), \\mathrm{pk}_i)$——双线性把每个签名项分到自己的公钥上，任何人伪造一项都会让乘积失衡。\n\n" +
       "basic 方案的 rogue-key 防护 = 消息两两互异：同一条消息出现两次会被显式拒绝；逐组 KeyValidate 拦截无穷远/非子群公钥。",
     usage: "主输入每行一组：pk_hex 空格 签名_hex；参数框逐行填对应消息（行数一致，须两两互异）。输出聚合验签通过/失败。",
     examples: [

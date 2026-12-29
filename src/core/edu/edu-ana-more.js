@@ -26,10 +26,10 @@ export default {
   },
 
   truncLcgRecover: {
-    what: "截断 LCG 种子恢复：$\\bmod\\ 2^{32}$ 的 LCG（$x = a \\cdot x + c$）只给出输出高位（k 位）时，穷举低未知位恢复种子。CTF 常见（Python random 取高位/截断输出）。",
+    what: "截断 LCG 种子恢复：LCG（$x_{n+1} = (a \\cdot x_n + c) \\bmod 2^{32}$）只给出输出高位（k 位）时，穷举低未知位恢复种子。CTF 常见（Python random 取高位/截断输出）。",
     principle:
-      "第一个完整状态 = 首项高位 << (32-k) | low，low 有 $2^{32-k}$ 种可能。对每个候选按 LCG 递推，用后续输出校验高位是否一致；命中后回退一步（$x_0 = (x_1 - c) \\cdot a^{-1} \\bmod 2^{32}$）恢复种子。未知低位 ≤24 位可穷举。",
-    usage: "输入：连续截断输出（空格分隔）。参数：a/c（默认 1664525/1013904223 即 ANSI C）、k（已知高位位数，默认 24）。输出候选种子。",
+      "第一个完整状态 = 首项高位 << (32-k) | low，low 有 $2^{32-k}$ 种可能。对每个候选按 LCG 递推，用后续输出校验高位是否一致；命中后回退一步（$x_0 = ((x_1 - c) \\cdot a^{-1}) \\bmod 2^{32}$）恢复种子。未知低位 ≤24 位可穷举。",
+    usage: "输入：连续截断输出（空格分隔）。参数：a/c（默认 1664525/1013904223 即 Numerical Recipes）、k（已知高位位数，默认 24）。输出候选种子。",
     examples: [
       { in: "1234567 8901234 …", param: "a=1664525 c=1013904223 k=24", out: "候选种子列表", desc: "复现序列的种子" },
     ],
@@ -76,7 +76,7 @@ export default {
   hnpRecover: {
     what: "HNP 隐藏数问题：ECDSA 签名 nonce k = t + x（t 已知、x 是小未知量）时，从 m 个签名恢复私钥 d。CTF 弱 nonce 题（如 k 只取部分随机位）的标准解法。",
     principle:
-      "ECDSA 签名方程 $s \\cdot k \\equiv h + r \\cdot d \\pmod{n}$。若 $k_i = t_i + x$（共享小 x），对第一个签名穷举 x（xBound 次），每个 x 解出候选 d，再用其余签名的方程验证（$s \\cdot k \\equiv h + r \\cdot d$）。大 nonce 空间版本用格（Boneh-Venkatesan）——本 op 为小空间穷举教学版。",
+      "ECDSA 签名方程 $s \\cdot k \\equiv h + r \\cdot d \\pmod{n}$。若 $k_i = t_i + x$（共享小 x），对第一个签名穷举 x（xBound 次），每个 x 解出候选 d，再用其余签名的方程验证（$s_i \\cdot k_i \\equiv h_i + r_i \\cdot d \\pmod{n}$）。大 nonce 空间版本用格（Boneh-Venkatesan）——本 op 为小空间穷举教学版。",
     usage: "输入：每行 `h r s t`（≥3 行），共享未知量满足 0 ≤ x < xBound；n 为曲线群阶，留空用 secp256k1 的 n（不是坐标域素数 p）。输出共享 x 与候选私钥 d（hex）。",
     examples: [
       { in: "h1 r1 s1 t1\\nh2 r2 s2 t2\\nh3 r3 s3 t3", param: "xBound=4096", out: "候选 d（hex）", desc: "用多签名交叉验证" },
@@ -112,24 +112,30 @@ export default {
   lweToy: {
     what: "LWE 玩具加解密：Regev 学习带错误（Learning With Errors）的最小可运行实现（q=257, n=8），比特级加解密演示——后量子格密码的核心机制。",
     principle:
-      "私钥 $s \\in \\mathbb{Z}_q^n$；公钥 $(A,\\ b = A \\cdot s + e \\bmod q)$，e 是小噪声（±1）。加密比特 m：选随机 r，输出 $(u = A^{T} \\cdot r,\\ v = b \\cdot r + m \\cdot \\lfloor q/2 \\rfloor \\bmod q)$。解密：$v - u \\cdot s = m \\cdot \\lfloor q/2 \\rfloor + e \\cdot r$，小噪声不越阈值，取整还原。安全性来自「无噪声时解线性方程组易、带噪声时难」（LWE 困难假设）。",
+      "私钥 $s \\in \\mathbb{Z}_q^n$；公钥 $(A,\\ b = (A \\cdot s + e) \\bmod q)$，e 是小噪声（±1）。加密比特 m：选随机 r，输出 $(u = (A^{T} \\cdot r) \\bmod q,\\ v = (b \\cdot r + m \\cdot \\lfloor q/2 \\rfloor) \\bmod q)$。解密：$v - u \\cdot s \\equiv m \\cdot \\lfloor q/2 \\rfloor + e \\cdot r \\pmod q$，小噪声不越阈值，取整还原。安全性来自「无噪声时解线性方程组易、带噪声时难」（LWE 困难假设）。",
     usage: "填比特串（0/1，最多 8 位），输出每位加密→解密结果与正确率。教学参数保证 100% 正确。",
     examples: [
       { in: "1010", out: "4 位全部 ✓", desc: "教学参数无错误" },
     ],
-    tips: ["LWE 是 Kyber（ML-KEM）等 PQC 标准的基础——理解它就看懂 Kyber 骨架。本 op 教学参数无安全强度，勿用于真实加密。"],
-    aka: ["lwe", "learning with errors", "regev", "格密码", "后量子", "lwe加密", "post-quantum", "格加密", "kyber基础", "lwe玩具"],
+    tips: [
+      "LWE 是 Kyber（ML-KEM）等 PQC 标准的基础——理解它就看懂 Kyber 骨架。本 op 教学参数（$n=8, q=257$）无安全强度，勿用于真实加密。",
+      "安全边界校准（2026-12 复核）：近期 ML/AI 辅助格攻击仅能攻破此类降维玩具参数或存在特殊代数缺陷的非标候选（如 2026-07 退出的 HAWK），而标准化参数 ML-KEM / ML-DSA / SLH-DSA / FN-DSA / HQC 与混合方案 X-Wing 均未被攻破；生产系统请选用标准参数、混合部署及常时间/掩码实现。",
+    ],
+    aka: ["lwe", "learning with errors", "regev", "格密码", "后量子", "lwe加密", "post-quantum", "格加密", "kyber基础", "lwe玩具", "lwe演示", "学习带错误"],
   },
 
   ntruToy: {
     what: "NTRU 玩具加解密：截断多项式环 $\\mathbb{Z}_q[x]/(x^n-1)$ 的最小可运行实现（n=8, q=257, p=3）——最古老的格密码方案之一的机制演示。",
     principle:
-      "私钥 f（本教学用常数 2，与 p 互素）；公钥 $h = p \\cdot f^{-1} \\cdot g \\bmod q$。加密：$c = p \\cdot h \\cdot r + m \\bmod q$。解密：$f \\cdot c \\bmod q$ 后 $\\bmod\\ p$——$p \\cdot h \\cdot r$ 项被 p 整除消失，余 $f \\cdot m \\bmod p$，乘 $f^{-1} \\bmod p$ 还原 m。安全性来自「环上找 f 相当于格上最短向量问题」。",
-    usage: "填消息多项式（8 项 $\\bmod\\ 3$），输出密文与解密结果。留空用默认 1 0 1 0 0 0 0 0。",
+      "私钥 f（本教学用常数 2，与 p、q 均互素，设 $f_q^{-1} = f^{-1} \\bmod q$、$f_p^{-1} = f^{-1} \\bmod p$）；公钥 $h = (p \\cdot f_q^{-1} \\cdot g) \\bmod q$。加密：$c = (p \\cdot h \\cdot r + m) \\bmod q$。解密：先算 $(f \\cdot c) \\bmod q \\equiv p^2 \\cdot g \\cdot r + f \\cdot m \\pmod q$，再对 $p$ 取模——含 $p$ 项消失，余 $(f \\cdot m) \\bmod p$，乘 $f_p^{-1}$ 模 $p$ 还原 m。安全性来自「环上找 f 相当于格上最短向量问题」。",
+    usage: "填消息多项式（8 项，系数 $\\bmod 3$），输出密文与解密结果。留空用默认 1 0 1 0 0 0 0 0。",
     examples: [
       { in: "1 0 1 0 0 0 0 0", out: "往返一致 ✓", desc: "教学参数" },
     ],
-    tips: ["NTRU 与 LWE 都是格密码：一个环上一个向量问题。f 与 p 必须互素（$f \\bmod p \\ne 0$），否则解密丢消息。"],
-    aka: ["ntru", "格密码", "多项式环", "ntru加密", "post-quantum", "后量子", "环格", "ntru玩具", "ntru解密", "格加密"],
+    tips: [
+      "NTRU 与 LWE 都是格密码：一个环上一个向量问题。f 与 p 必须互素（$f \\bmod p \\ne 0$），否则解密丢消息。",
+      "安全边界校准（2026-12 复核）：$n=8, q=257$ 属于可被格基归约或 ML 辅助方法瞬间求解的降维教学实例；真正用于生产的 NIST 标准（ML-KEM / ML-DSA / SLH-DSA / FN-DSA / HQC 及 X-Wing 混合方案）在标准参数下保持安全，实际部署须配合混合模式与常时间/掩码实现。",
+    ],
+    aka: ["ntru", "格密码", "多项式环", "ntru加密", "post-quantum", "后量子", "环格", "ntru玩具", "ntru解密", "格加密", "ntru演示", "ntru教学"],
   },
 };

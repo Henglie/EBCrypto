@@ -107,3 +107,60 @@ export const LOCAL_TOOL_CATALOG = [
   {"id":"gdb","name":"GDB","kind":"command","category":"general","level":"intermediate","package":"gdb","modules":[],"url":"https://www.sourceware.org/gdb/","purpose":"动态调试与内存检查","purposeEn":"Dynamic debugging and memory inspection","command":"gdb --version","probe":["gdb","--version"]},
   {"id":"sqlmap","name":"sqlmap","kind":"command","category":"general","level":"intermediate","package":"sqlmap","modules":[],"url":"https://sqlmap.org/","purpose":"SQL 注入检测（仅授权目标）","purposeEn":"SQL injection testing on authorized targets only","command":"sqlmap --version","probe":["sqlmap","--version"]}
 ];
+
+function quoteLocalToolArg(value) {
+  const s = String(value ?? "");
+  return /[\s"]/.test(s) ? `"${s.replace(/"/g, '\\"')}"` : s;
+}
+
+/**
+ * Pure single-source-of-truth command argv builder matching local_tools.py:plan().argv
+ * flag-for-flag (A1). Used by both normal UI and minimal UI.
+ */
+export function buildLocalToolArgv(item, { action = "install", mirror = "default", data = null } = {}) {
+  if (!item || (item.kind !== "pip" && item.kind !== "npm")) return [];
+  const mirrorInfo = LOCAL_TOOL_MIRRORS[mirror] || LOCAL_TOOL_MIRRORS.default;
+  const isUninstall = action === "uninstall";
+  if (item.kind === "pip") {
+    const pythonPath = data?.interpreters?.find((v) => v.id === data?.selected?.pythonId)?.path || "python";
+    if (isUninstall) {
+      return [
+        pythonPath, "-I", "-m", "pip", "uninstall", "--yes", "--no-input",
+        "--disable-pip-version-check", "--", item.package,
+      ];
+    }
+    return [
+      pythonPath, "-I", "-m", "pip", "--isolated", "--disable-pip-version-check",
+      "install", "--no-input", "--prefer-binary", "--retries", "1", "--timeout", "15",
+      "--index-url", mirrorInfo.pip, "--", item.package,
+    ];
+  }
+  const selected = data?.nodes?.find((v) => v.id === data?.selected?.nodeId);
+  const nodePath = selected?.path || "node";
+  const npmCli = selected?.npmCli || "<npm-cli.js>";
+  const rawManaged = data?.npmScopes?.find((v) => v.id === "managed")?.path || "";
+  const prefix = rawManaged.replace(/[\\/]node_modules[\\/]?$/, "") || "<npm-prefix>";
+  if (isUninstall) {
+    return [
+      nodePath, npmCli, "uninstall", "--prefix", prefix, "--no-audit",
+      "--no-fund", "--package-lock=false", "--save=false", "--", item.package,
+    ];
+  }
+  const sep = prefix.includes("\\") ? "\\" : "/";
+  const cleanPrefix = prefix.replace(/[\\/]+$/, "");
+  return [
+    nodePath, npmCli, "install", "--prefix", prefix, "--ignore-scripts", "--no-audit",
+    "--no-fund", "--package-lock=false", "--save=false", "--fetch-retries=1",
+    `--userconfig=${cleanPrefix}${sep}.ebcrypto-user.npmrc`,
+    `--globalconfig=${cleanPrefix}${sep}.ebcrypto-global.npmrc`,
+    "--fetch-timeout=15000", `--registry=${mirrorInfo.npm}`, "--", item.package,
+  ];
+}
+
+export function formatLocalToolArgv(argv) {
+  return (argv || []).map(quoteLocalToolArg).join(" ");
+}
+
+export function formatLocalToolCommand(item, options = {}) {
+  return formatLocalToolArgv(buildLocalToolArgv(item, options));
+}

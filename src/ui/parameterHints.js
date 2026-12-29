@@ -16,10 +16,14 @@ export function attachParameterHints(wrap, input, { label = '', hint = '' } = {}
     node.title = [full, extra].filter(Boolean).join('\n');
   }
   if (!input) return;
-  const details = [...new Set([full !== short ? full : '', extra, input.getAttribute('placeholder') || '', input.title || ''].filter(Boolean))];
+  const existingTitle = input.dataset.baseTitle ?? input.title ?? '';
+  const details = [...new Set([full !== short ? full : '', extra, input.getAttribute('placeholder') || '', existingTitle].filter(Boolean))];
+  const baseText = details.join('\n');
+  input.dataset.baseTitle = baseText;
   const update = () => {
     const option = input.tagName === 'SELECT' ? input.selectedOptions[0]?.textContent : '';
-    input.title = [...new Set([...details, option].filter(Boolean))].join('\n');
+    const size = input.dataset.paramSize || '';
+    input.title = [...new Set([size, ...details, option].filter(Boolean))].join('\n');
   };
   update();
   if (input.tagName === 'SELECT') input.addEventListener('change', update);

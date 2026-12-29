@@ -44,11 +44,11 @@ export default {
     what: "RSA-OAEP 加密——目前标准化的 RSA 加密填充方案（PKCS#1 v2.2，RFC 8017 §7.1）。相比老旧的 PKCS#1 v1.5 填充，OAEP 把明文与随机种子经两轮 MGF1 掩码搅乱，可证明在随机预言机模型下抗选择密文攻击（OAEP = Optimal Asymmetric Encryption Padding）。CTF 里「RSA 加密给 n,e,c」的现代题、OpenSSL 默认 `openssl pkeyutl -encrypt`、WebCrypto RSA-OAEP 全是这套。",
     principle:
       "**编码（EME-OAEP）**：把明文 M 编成长度 $k$（模数字节数）的 EM：\n\n" +
-      "$EM = 0x00 \\| maskedSeed \\| maskedDB$，其中 $DB = lHash \\| PS \\| 0x01 \\| M$（$lHash$ 是空标签的哈希，PS 是全 0 填充，0x01 是分隔字节）。\n\n" +
-      "两轮掩码：$maskedDB = DB \\oplus MGF1(seed)$，$maskedSeed = seed \\oplus MGF1(maskedDB)$。seed 是 $hLen$ 字节随机数。\n\n" +
-      "**加密**：$C = EM^e \\bmod n$，输出定宽 $k$ 字节。\n\n" +
-      "**明文上限**：$k - 2hLen - 2$ 字节（RSA-2048 + SHA-256 时是 190 字节），超限明确报错——这是 OAEP 的硬约束，不是工具限制。\n\n" +
-      "**MGF1**：掩码生成函数，$T = Hash(seed\\|I2OSP(i,4))$ 逐块串联截断，哈希与 OAEP 本体同档（SHA-1/SHA-256）。OpenSSL、WebCrypto、Java 默认都是「OAEP 哈希 = MGF1 哈希」同源口径，本工具与之逐字节互通。",
+      "$\\mathrm{EM} = \\mathtt{0x00} \\| \\mathrm{maskedSeed} \\| \\mathrm{maskedDB}$，其中 $\\mathrm{DB} = \\mathrm{lHash} \\| \\mathrm{PS} \\| \\mathtt{0x01} \\| M$（$\\mathrm{lHash}$ 是空标签的哈希，PS 是全 0 填充，0x01 是分隔字节）。\n\n" +
+      "两轮掩码：$\\mathrm{maskedDB} = \\mathrm{DB} \\oplus \\mathrm{MGF1}(\\mathrm{seed})$，$\\mathrm{maskedSeed} = \\mathrm{seed} \\oplus \\mathrm{MGF1}(\\mathrm{maskedDB})$。seed 是 $h_{\\mathrm{Len}}$ 字节随机数。\n\n" +
+      "**加密**：$C = \\mathrm{EM}^e \\bmod n$，输出定宽 $k$ 字节。\n\n" +
+      "**明文上限**：$k - 2h_{\\mathrm{Len}} - 2$ 字节（RSA-2048 + SHA-256 时是 190 字节），超限明确报错——这是 OAEP 的硬约束，不是工具限制。\n\n" +
+      "**MGF1**：掩码生成函数，$T = \\mathrm{Hash}(\\mathrm{seed}\\|\\mathrm{I2OSP}(i,4))$ 逐块串联截断，哈希与 OAEP 本体同档（SHA-1/SHA-256）。OpenSSL、WebCrypto、Java 默认都是「OAEP 哈希 = MGF1 哈希」同源口径，本工具与之逐字节互通。",
     usage:
       "加密：输入明文文本；公钥给 PEM（PUBLIC KEY/SPKI 或 RSA PUBLIC KEY/PKCS#1）或十进制 n,e；哈希档 SHA-1（互操作老系统）或 SHA-256（现代默认）。\n\n" +
       "seed 参数留空则取系统随机（每条密文不同，这是正确行为）；给定 seed 时密文完全可复现，用来对拍 RFC/OpenSSL 结果。\n\n" +
@@ -60,8 +60,8 @@ export default {
       { in: "（256 字节明文，RSA-2048）", out: "报错：明文超长 190 字节上限", desc: "k-2hLen-2 = 256-64-2 = 190，超限硬报错" },
     ],
     formulas: [
-      { tex: "EM = 0x00 \\|\\| maskedSeed \\|\\| maskedDB,\\quad C = EM^e \\bmod n", caption: "EME-OAEP 编码 + RSAEP 原语" },
-      { tex: "|M| \\le k - 2h_{Len} - 2", caption: "明文长度上限；RSA-2048/SHA-256 为 190 字节" },
+      { tex: "\\mathrm{EM} = \\mathtt{0x00} \\| \\mathrm{maskedSeed} \\| \\mathrm{maskedDB},\\quad C = \\mathrm{EM}^e \\bmod n", caption: "EME-OAEP 编码 + RSAEP 原语" },
+      { tex: "|M| \\le k - 2h_{\\mathrm{Len}} - 2", caption: "明文长度上限；RSA-2048/SHA-256 为 190 字节" },
     ],
     tips: [
       "认题：RSA 题里密文长度 ≈ n 字节且解出后开头不是 0x00 0x02（v1.5 特征）的，先试 OAEP；题目说「padding=oaep」「RSAES-OAEP」「sha256 padding」都是它。",
@@ -79,7 +79,7 @@ export default {
   rsaOaepDec: {
     what: "RSA-OAEP 解密——RSAES-OAEP 的解密方向（RFC 8017 §7.1.2）：私钥模幂还原 EM，再逆向 EME-OAEP 去掩码、验 lHash 与分隔字节，恢复明文。与「RSA-OAEP 加密」配套，也与 OpenSSL / WebCrypto / node:crypto 的同档互解。",
     principle:
-      "**解密两步**：① RSADP 原语：$EM = C^d \\bmod n$，按 $k$ 字节定宽还原；② EME-OAEP 解码：拆出 maskedSeed 与 maskedDB，$seed = maskedSeed \\oplus MGF1(maskedDB)$，$DB = maskedDB \\oplus MGF1(seed)$，然后检查 $DB$ 开头是 $lHash$（空标签哈希）、中间全 0、直到出现 0x01 分隔字节，其后就是明文。\n\n" +
+      "**解密两步**：① RSADP 原语：$\\mathrm{EM} = C^d \\bmod n$，按 $k$ 字节定宽还原；② EME-OAEP 解码：拆出 maskedSeed 与 maskedDB，$\\mathrm{seed} = \\mathrm{maskedSeed} \\oplus \\mathrm{MGF1}(\\mathrm{maskedDB})$，$\\mathrm{DB} = \\mathrm{maskedDB} \\oplus \\mathrm{MGF1}(\\mathrm{seed})$，然后检查 $\\mathrm{DB}$ 开头是 $\\mathrm{lHash}$（空标签哈希）、中间全 0、直到出现 0x01 分隔字节，其后就是明文。\n\n" +
       "**错误统一文案**：lHash 不符、找不到 0x01、EM 首字节非 0 等所有失败都报同一句「OAEP 解密失败」，不区分具体原因——这是 RFC 8017 §7.1.2 与 Manger 2001 攻击的侧信道要求（区分错误类型会给攻击者逐字节 oracle）。本工具如实遵守：所有格式失败同一句话，你只能靠换参数排查。\n\n" +
       "**与签名解密的区别**：RSA-OAEP 解密走的是 $C^d$（私钥加密方向），与 RSA 签名验证的 $S^e$ 不同。拿到「私钥求明文」的题先看填充结构再选 op。",
     usage:
@@ -92,8 +92,8 @@ export default {
       { in: "（密文长度 254 字节，k=256）", out: "报错：密文长度须等于模数字节数 k = 256", desc: "长度校验先行，数值 ≥ n 也单独报错" },
     ],
     formulas: [
-      { tex: "EM = C^d \\bmod n", caption: "RSADP 私钥原语，先于 OAEP 解码" },
-      { tex: "M = DB[k - |M| :],\\quad DB = maskedDB \\oplus MGF1(seed)", caption: "去掩码后按 0x01 分隔字节定位明文" },
+      { tex: "\\mathrm{EM} = C^d \\bmod n", caption: "RSADP 私钥原语，先于 OAEP 解码" },
+      { tex: "\\mathrm{DB} = \\mathrm{maskedDB} \\oplus \\mathrm{MGF1}(\\mathrm{seed}) = \\mathrm{lHash} \\| \\mathrm{PS} \\| \\mathtt{0x01} \\| M,\\quad |\\mathrm{DB}| = k - h_{\\mathrm{Len}} - 1", caption: "去掩码后校验 lHash 并按 0x01 分隔字节定位明文 M" },
     ],
     tips: [
       "CTF「给 d 求 m」通用套路：$m = c^d \\bmod n$ 先算出来，看字节结构——0x00‖maskedSeed‖maskedDB 开头就是 OAEP，0x00‖0x02‖PS‖0x00 开头是 v1.5，裸数据就是 textbook RSA。",
@@ -112,8 +112,8 @@ export default {
     what: "HPKE 加密（Base 模式）——RFC 9180 混合公钥加密（Hybrid Public Key Encryption），2024 年 IETF 标准，TLS Encrypted Client Hello（ECH）、MLS 消息加密的底层原语。把「临时密钥对 + KEM 封装 + KDF 派生 + AEAD 加密」串成一条标准管线，一次调用完成公钥加密。本工具实现固定套件：DHKEM(X25519, HKDF-SHA256) + HKDF-SHA256 + ChaCha20-Poly1305（RFC 9180 附录 A.2 官方向量套件）。",
     principle:
       "**三件套（§5）**：\n\n" +
-      "① **KEM 封装**：发送方生成临时密钥对 $(skE, pkE)$，$dh = X25519(skE, pkR)$，经 LabeledExtract/Expand（\"eae_prk\" → \"shared_secret\"，域分隔串 `KEM`‖0x0020）得 $shared\\_secret$；enc = pkE 随密文一起发送。\n\n" +
-      "② **KeySchedule**：以 $shared\\_secret$ 为 ikm、info 为上下文，经 psk_id_hash/info_hash 拼出 key_schedule_context（base 模式首字节 0x00），派生 key（32B）、base_nonce（12B）、exporter_secret。标签域分隔串是 `HPKE`‖kem_id‖kdf_id‖aead_id。\n\n" +
+      "① **KEM 封装**：发送方生成临时密钥对 $(\\mathrm{sk}_E, \\mathrm{pk}_E)$，$dh = \\mathrm{X25519}(\\mathrm{sk}_E, \\mathrm{pk}_R)$，经 LabeledExtract/Expand（\"eae_prk\" → \"shared_secret\"，域分隔串 `KEM`‖0x0020）得 $\\mathrm{shared\\_secret}$；enc = pkE 随密文一起发送。\n\n" +
+      "② **KeySchedule**：以 $\\mathrm{shared\\_secret}$ 为 ikm、info 为上下文，经 psk_id_hash/info_hash 拼出 key_schedule_context（base 模式首字节 0x00），派生 key（32B）、base_nonce（12B）、exporter_secret。标签域分隔串是 `HPKE`‖kem_id‖kdf_id‖aead_id。\n\n" +
       "③ **AEAD 加密**：ChaCha20-Poly1305 以 key、base_nonce（seq=0）加密明文，密文后附 16 字节 tag。多包发送时 nonce 按 seq 递增（本工具单包口径，nonce 即 base_nonce）。\n\n" +
       "**Base 模式**：只有「加密到公钥」这一个认证面（收方能确认只有私钥持有者能解）；发送方认证要 PSK 模式或 Auth 模式，本工具未实现（见 edu 边界说明）。",
     usage:
@@ -126,8 +126,8 @@ export default {
       { in: "空明文", out: "报错：明文为空", desc: "空明文无意义，明确报错" },
     ],
     formulas: [
-      { tex: "shared\\_secret = Expand(Extract(\\text{\"eae\\_prk\"}, dh), pk_E \\| pk_R)", caption: "KEM 封装核心；dh = X25519(skE, pkR)" },
-      { tex: "ct = \\mathrm{ChaCha20\\text{-}Poly1305.Seal}(key, base\\_nonce, aad, pt)", caption: "AEAD 层；nonce = base_nonce（seq=0）" },
+      { tex: "\\mathrm{eae\\_prk} = \\mathrm{LabeledExtract}(\\varepsilon,\\,\\text{\"eae\\_prk\"},\\,dh),\\quad \\mathrm{shared\\_secret} = \\mathrm{LabeledExpand}(\\mathrm{eae\\_prk},\\,\\text{\"shared\\_secret\"},\\,\\mathrm{pk}_E \\| \\mathrm{pk}_R,\\,N_{\\mathrm{secret}})", caption: "KEM 封装核心（RFC 9180 §4.1）；dh = X25519(skE, pkR)" },
+      { tex: "\\mathrm{ct} = \\mathrm{ChaCha20\\text{-}Poly1305.Seal}(\\mathrm{key},\\,\\mathrm{base\\_nonce},\\,\\mathrm{aad},\\,\\mathrm{pt})", caption: "AEAD 层；nonce = base_nonce（seq=0）" },
     ],
     tips: [
       "认题：CTF 里出现「hpke」「RFC 9180」「ECH」「Encrypted Client Hello」「MLS 加密」字样，或题目直接给 enc/ct 分开的两个 hex 串 + X25519 密钥对，就是 HPKE。",
@@ -145,7 +145,7 @@ export default {
   hpkeOpen: {
     what: "HPKE 解密（Base 模式）——RFC 9180 的收方侧（Open）：用 enc（发送方临时公钥）+ 自己的私钥重演 KEM 封装得 shared_secret，重放 KeySchedule 派生 key/nonce，ChaCha20-Poly1305 验 tag 后解出明文。与「HPKE 加密」同套件（DHKEM(X25519)+HKDF-SHA256+ChaCha20-Poly1305）。",
     principle:
-      "**Decap（§4.1）**：$dh = X25519(skR, enc)$，kem_context = enc‖pkR（pkR 由私钥推出），经与加密侧完全相同的 LabeledExtract(\"eae_prk\")/LabeledExpand(\"shared_secret\") 得到同一个 shared_secret——这正是 X25519 结合律的又一次应用。\n\n" +
+      "**Decap（§4.1）**：$dh = \\mathrm{X25519}(\\mathrm{sk}_R, \\mathrm{enc})$，kem_context = enc‖pkR（pkR 由私钥推出），经与加密侧完全相同的 LabeledExtract(\"eae_prk\")/LabeledExpand(\"shared_secret\") 得到同一个 shared_secret——这正是 X25519 结合律的又一次应用。\n\n" +
       "**KeySchedule 重放**：输入相同（shared_secret、info、mode=0），派生相同 key/base_nonce。AEAD 的认证性保证：info/aad/key 任一不一致、密文或 tag 改动一个 bit，tag 校验即失败。\n\n" +
       "**失败语义**：tag 校验不过统一报「解密失败」，不区分是密钥错、enc 错、info/aad 不一致还是密文被改——与加密认证的语义一致，也避免给攻击者区分信息。",
     usage:
@@ -157,8 +157,8 @@ export default {
       { in: "（info 与加密侧不同）", out: "报错：HPKE 解密失败（统一文案）", desc: "info 参与 KeySchedule，不一致派生出不同 key" },
     ],
     formulas: [
-      { tex: "dh = X25519(sk_R, enc),\\quad shared\\_secret = \\mathrm{ExtractAndExpand}(dh, enc \\| pk_R)", caption: "Decap 与 Encap 得到同一 shared_secret" },
-      { tex: "pt = \\mathrm{ChaCha20\\text{-}Poly1305.Open}(key, base\\_nonce, aad, ct)", caption: "tag 不过即整体失败，无部分解密" },
+      { tex: "dh = \\mathrm{X25519}(\\mathrm{sk}_R,\\,\\mathrm{enc}),\\quad \\mathrm{shared\\_secret} = \\mathrm{ExtractAndExpand}(dh,\\,\\mathrm{enc} \\| \\mathrm{pk}_R)", caption: "Decap 与 Encap 得到同一 shared_secret" },
+      { tex: "\\mathrm{pt} = \\mathrm{ChaCha20\\text{-}Poly1305.Open}(\\mathrm{key},\\,\\mathrm{base\\_nonce},\\,\\mathrm{aad},\\,\\mathrm{ct})", caption: "tag 不过即整体失败，无部分解密" },
     ],
     tips: [
       "解 HPKE 题的输入清单：enc、ct、skR（或 skE+pkR 对拍）、info、aad——题目一般全给，缺哪个就补哪个的默认值（空）。",

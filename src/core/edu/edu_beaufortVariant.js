@@ -27,7 +27,7 @@ export default {
       { tex: "p_i = (c_i + k_{i \\bmod L}) \\bmod 26", caption: "解密：密文加密钥（即标准维吉尼亚的加密式）" },
     ],
     tips: [
-      "三者一眼分辨：维吉尼亚 $c=p+k$；标准 Beaufort $c=k-p$ 且自反；变体 Beaufort $c=p-k$ 且**不**自反。",
+      "三者一眼分辨：维吉尼亚 $c=(p+k)\\bmod 26$；标准 Beaufort $c=(k-p)\\bmod 26$ 且自反；变体 Beaufort $c=(p-k)\\bmod 26$ 且**不**自反。",
       "判别技巧：把密文当明文再跑一次「加密」——若得到可读文本，那是标准 Beaufort（自反）；变体 Beaufort 必须切到解码方向。",
       "等价用法：想用现成的维吉尼亚工具解变体 Beaufort，就**交换编解码按钮**——变体 Beaufort 的加密正是维吉尼亚的解密。",
       "别名很多：「德意志变体」「Beaufort 的德国变体」（法文 Variante allemande de Beaufort）都指本算法；注意与标准 Beaufort 不是同一个东西。",

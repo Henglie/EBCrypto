@@ -457,6 +457,34 @@ function allEncrypted(b) {
 
 // ============ register ============
 
+function zipRepairOp(text, p) {
+  const res = zipRepairRun(text, p);
+  if (typeof res === "string") {
+    return { status: "ok", text: res, json: { changed: false } };
+  }
+  return {
+    status: "ok",
+    text: res.text,
+    files: res.files,
+    bytes: res.files[0].bytes,
+    json: { changed: true, byteLength: res.files[0].bytes.length },
+  };
+}
+
+function zipPseudoEncryptOp(text, p) {
+  const res = zipPseudoEncryptRun(text, p);
+  if (typeof res === "string") {
+    return { status: "ok", text: res, json: { changed: false } };
+  }
+  return {
+    status: "ok",
+    text: res.text,
+    files: res.files,
+    bytes: res.files[0].bytes,
+    json: { changed: true, byteLength: res.files[0].bytes.length },
+  };
+}
+
 register({
   id: "zipRepair",
   metadataVersion: 1,
@@ -467,7 +495,16 @@ register({
   params: [
     { key: "clearStrong", label: "同时清强加密位(bit6)", type: "bool", default: false },
   ],
-  run: zipRepairRun,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "修复报告", format: "text", source: "text" },
+      { key: "changed", label: "是否已修改", format: "text", source: "json", path: ["changed"] },
+      { key: "fixedBytes", label: "修复后 ZIP 字节", format: "bytes", source: "bytes", optional: true },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
+  run: zipRepairOp,
   acceptsBytes: true,
 });
 
@@ -479,7 +516,16 @@ register({
   tags: ["domain:archive","purpose:obfuscation","data:bytes"], family: "zip", familyLabel: "pseudo", cat: "archive", name: "ZIP 伪加密（置位）",
   desc: "把中央目录与本地文件头的加密位（bit0）置 1 而不动数据——制造「需要密码」假象，「ZIP 伪加密修复」的逆操作，可用于出题与演示；输出置位后 base64",
   params: [],
-  run: zipPseudoEncryptRun,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "置位报告", format: "text", source: "text" },
+      { key: "changed", label: "是否已置位", format: "text", source: "json", path: ["changed"] },
+      { key: "pseudoBytes", label: "伪加密 ZIP 字节", format: "bytes", source: "bytes", optional: true },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
+  run: zipPseudoEncryptOp,
   acceptsBytes: true,
 });
 

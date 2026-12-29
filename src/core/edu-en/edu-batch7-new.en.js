@@ -33,7 +33,7 @@ export default {
     ],
     formulas: [
       { tex: "b = d_2 \\cdot 7^2 + d_1 \\cdot 7 + d_0,\\qquad d_i \\in [0,6]", caption: "Each byte becomes 3 base-7 digits; three digits span 0-342, enough for every byte value" },
-      { tex: "\\text{stream} = \\underbrace{0x80}_{\\text{协议}} \\;\\|\\; \\mathrm{varint}(|meta|) \\;\\|\\; meta \\;\\|\\; payload", caption: "The control byte's top bit marks the protocol, the 0x40 bit marks a compressed payload" },
+      { tex: "\\text{stream} = \\underbrace{\\mathrm{0x80}}_{\\text{protocol}} \\;\\|\\; \\mathrm{varint}(|\\mathrm{meta}|) \\;\\|\\; \\mathrm{meta} \\;\\|\\; \\mathrm{payload}", caption: "The control byte's top bit marks the protocol, the 0x40 bit marks a compressed payload" },
     ],
     tips: [
       "Recognition: the whole string is built from the seven characters 哦/齁/♥/啊/呜/嗯/唔 and starts with `仙子曰：` — that is this codec. If the prefix is missing, prepend it and try again.",
@@ -126,8 +126,8 @@ export default {
       { in: "（任意普通 emoji 文本）", out: "（报错：未找到不可见载荷 / 缺少 ZK 魔数）", desc: "Ordinary emoji VS16 is a variation selector too, but there is no ZK header, so the tool will not misjudge it" },
     ],
     formulas: [
-      { tex: "K = \\mathrm{PBKDF2\\text{-}SHA256}(pw, salt, iter),\\quad C = \\mathrm{AES\\text{-}GCM}_K(IV, AAD=header, P)", caption: "Key derivation and authenticated encryption; the header is integrity-protected as AAD" },
-      { tex: "byte\\ b \\mapsto \\begin{cases} U+FE00 + b, & b < 16 \\\\ U+E0100 + b - 16, & b \\ge 16 \\end{cases}", caption: "Each ciphertext byte corresponds to one invisible variation selector" },
+      { tex: "K = \\mathrm{PBKDF2\\text{-}SHA256}(\\mathrm{pw}, \\mathrm{salt}, \\mathrm{iter}),\\quad C = \\mathrm{AES\\text{-}GCM}_K(\\mathrm{IV}, \\mathrm{AAD}=\\mathrm{header}, P)", caption: "Key derivation and authenticated encryption; the header is integrity-protected as AAD" },
+      { tex: "\\text{byte}\\ b \\mapsto \\begin{cases} \\mathrm{U{+}FE00} + b, & b < 16 \\\\ \\mathrm{U{+}E0100} + b - 16, & b \\ge 16 \\end{cases}", caption: "Each ciphertext byte corresponds to one invisible variation selector" },
     ],
     tips: [
       "Recognition: a normal Chinese conversation riddled with invisible characters (they show up as blanks or placeholders in an editor) and a zako theme almost certainly means this codec.",
@@ -178,7 +178,7 @@ export default {
     what: "Image to binary bitmap — the reverse of \"binary to image\". It samples a black-and-white dot matrix into a 0/1 bit stream (dark=1, white=0 by default), supporting threshold, sampling step, per-row line breaks, channel selection and inversion. PNG is decoded in pure JS; JPG/GIF/BMP/WebP use the browser decoder.",
     principle:
       "**Sampling grid**: starting at offset `floor(scale/2)`, one pixel is taken every `scale` pixels, with the same step in rows and columns. If encoding enlarged each bit to $N \\times N$ pixels, set scale to $N$ when decoding and the original bits come back exactly.\n\n" +
-      "**Dark or light**: by default the luminance $Y = 0.299R + 0.587G + 0.114B$ is used, $Y \\le$ threshold is dark (1) and anything else is white (0), matching the 1=black, 0=white convention of \"binary to image\". You can also sample the red/green/blue/alpha channel directly, or invert so white counts as 1.\n\n" +
+      "**Dark or light**: by default the luminance $Y = 0.299R + 0.587G + 0.114B$ is used, $Y \\le T$ ($T$ = threshold) is dark (1) and anything else is white (0), matching the 1=black, 0=white convention of \"binary to image\". You can also sample the red/green/blue/alpha channel directly, or invert so white counts as 1.\n\n" +
       "**Line breaks**: when `lineWidth` is non-zero a newline is added after that many bits, which makes it easy to eyeball the original width; 0 outputs a single line.\n\n" +
       "**Why it exists**: CTF challenges often draw a flag's bits as black and white squares, or enlarge a QR code/text and ask you to recover the bit stream; when you have only the image and no original bit string, this op is the reverse entry point.",
     usage:
@@ -195,8 +195,8 @@ export default {
       { in: "（白底黑字的文字图）", param: "threshold=100, invert=false", out: "文字轮廓的位流", desc: "Adjusting the threshold removes anti-aliased gray fringes" },
     ],
     formulas: [
-      { tex: "Y = 0.299R + 0.587G + 0.114B,\\qquad bit = [Y \\le T]", caption: "Default luminance test; T is the threshold and dark pixels become 1" },
-      { tex: "bit_{x,y} = f\\bigl(I(\\lfloor scale/2 \\rfloor + x \\cdot scale,\\; \\lfloor scale/2 \\rfloor + y \\cdot scale)\\bigr)", caption: "Uniform-step sampling; the offset is half a step, landing in the centre of an enlarged block" },
+      { tex: "Y = 0.299R + 0.587G + 0.114B,\\qquad \\mathrm{bit} = [Y \\le T]", caption: "Default luminance test; T is the threshold and dark pixels become 1" },
+      { tex: "\\mathrm{bit}_{x,y} = f\\bigl(I(\\lfloor \\mathrm{scale}/2 \\rfloor + x \\cdot \\mathrm{scale},\\; \\lfloor \\mathrm{scale}/2 \\rfloor + y \\cdot \\mathrm{scale})\\bigr)", caption: "Uniform-step sampling; the offset is half a step, landing in the centre of an enlarged block" },
     ],
     tips: [
       "All-zero or all-one output: usually the wrong threshold or an image that is not black and white; try `invert` first, then adjust threshold.",
@@ -209,6 +209,40 @@ export default {
       "位图解码", "图片转 bit", "binary image decode", "点阵图还原", "图片转 0/1", "黑白图转二进制",
       "位流提取", "image2bits",
       "image to bitstream", "bitmap to bits", "dot matrix decode"],
+  },
+
+  dataImage: {
+    what: "Numeric Data ↔ Image bidirectional converter: encode renders RGB(A) rows, `(x,y)` coordinates, scalar grids, or compact `0/1` bitstreams into lossless PNGs; decode samples PNG images back into per-pixel numeric rows using matching channel order, scan order, and scale.",
+    principle:
+      "CTF misc tasks frequently convert pixel arrays or plot coordinates into plain numeric text, or ask you to recover raw pixel numbers from an image:\n\n" +
+      "- **Encode (Data → PNG)**: detects data shape (`channels`, `points`, `grid`, `bits`), documents its reasoning in the report, infers image width from row-boundary continuity when omitted, and emits a lossless PNG artifact.\n" +
+      "- **Decode (Image → Data)**: samples the exact matching grid starting at offset $\\lfloor s/2 \\rfloor$ with step $s = \\text{scale}$ in row-major or column-major order; grayscale uses luminance $Y = \\mathrm{round}(0.299R + 0.587G + 0.114B)$.",
+    formulas: [
+      {
+        tex: "Y = \\mathrm{round}(0.299 R + 0.587 G + 0.114 B), \\qquad p_k = \\left\\lfloor \\frac{s}{2} \\right\\rfloor + k \\cdot s",
+        caption: "Grayscale luminance formula and center-sampling grid for scale factor s",
+      },
+    ],
+    usage:
+      "Switch direction in this single entry:\n" +
+      "- **Encode (Data → PNG)**: paste numeric rows or bitstreams and configure `kind`, `width`, `channels`, `scan`, `order`, `scale`, `invertY`, `connect`, and `normalize`;\n" +
+      "- **Decode (Image → Data)**: drop an image (or paste Base64/dataURL) and set `decodeChannels`, `order`, `scan`, `scale`, and `format`;\n" +
+      "- Legacy links `#/op/dataToImage` and `#/op/imageToData` remain 100% compatible via aliases.",
+    examples: [
+      { in: "255,0,0\n0,255,0\n0,0,255\n255,255,0", param: "dir=encode, kind=channels, width=2, scale=1", out: "2 × 2", desc: "Encode 4 RGB rows into a 2×2 lossless PNG", run: { dir: "encode", params: { kind: "channels", width: 2, scan: "row", channels: 3, order: "rgb", scale: 1, invertY: false, connect: false, normalize: false }, match: "contains" } },
+      { in: "0101\n1010", param: "dir=encode, kind=bits, width=4, scale=1", out: "bits", desc: "Encode a 0/1 bitstream into a monochrome PNG", run: { dir: "encode", params: { kind: "bits", width: 4, scan: "row", channels: 1, order: "rgb", scale: 1, invertY: false, connect: false, normalize: false }, match: "contains" } },
+      { in: "(2×1 PNG with red and green pixels)", param: "dir=decode, decodeChannels=3, order=rgb, scan=row, scale=1", out: "255,0,0\n0,255,0", desc: "Decode row-major pixels back into RGB numeric lines" },
+    ],
+    tips: [
+      "For lossless round-trips, disable scalar normalization (`normalize=false`), keep PNG lossless, and match `scan`, `order`, and `scale` across encode and decode.",
+      "If auto-inferred width reports low confidence, pass `width` explicitly using a divisor of total pixel count.",
+      "Enable `invertY` when plotting mathematical `(x,y)` coordinates whose y-axis points upward.",
+    ],
+    aka: [
+      "Numeric Data ↔ Image", "Data to Image", "Image to Data", "dataToImage", "imageToData",
+      "dataImage", "RGB list to PNG", "PNG to RGB", "pixel list renderer", "coordinate plot",
+      "gnuplot points", "image pixel extractor", "数值数据 ↔ 图片", "数值数据渲染成图", "图片还原数值数据",
+    ],
   },
 
   imageToData: {
@@ -232,7 +266,7 @@ export default {
       { tex: "\\mathrm{idx}_{\\text{row}} = y \\cdot W + x,\\qquad \\mathrm{idx}_{\\text{col}} = x \\cdot H + y", caption: "Row-major and column-major sampling order; each is the other's transpose" },
     ],
     tips: [
-      "The number of output lines should be $\\lceil W/scale \\rceil \\times \\lceil H/scale \\rceil$; if it does not match, check scale first.",
+      "The number of output lines should be $\\lceil W/\\mathrm{scale} \\rceil \\times \\lceil H/\\mathrm{scale} \\rceil$; if it does not match, check scale first.",
       "Red and blue swapped: the renderer used BGR, so choose BGR on the decoding side as well.",
       "The image looks \"transposed\": switch scan (row-major ↔ column-major) instead of suspecting the data.",
       "Lossy formats (JPG) and normalization shift the values; for exact recovery use PNG and render without normalization.",
@@ -248,7 +282,7 @@ export default {
   floatToDecimal: {
     what: "Any-base float to decimal — the reverse of \"decimal to any-base float\". It parses a base 2/8/10/16 float string (optional sign and 0b/0o/0x prefix), expands it by place value into a decimal value, and reports the requested precision.",
     principle:
-      "**Place-value expansion**: the integer part accumulates left to right as $v = v \\cdot base + d$; each fractional digit is weighted by its position starting from $base^{-1}$, i.e. $d \\cdot base^{-k}$. For example binary `101.1` = $1\\cdot4 + 0\\cdot2 + 1\\cdot1 + 1\\cdot\\tfrac12 = 5.5$.\n\n" +
+      "**Place-value expansion**: the integer part accumulates left to right as $v = v \\cdot \\mathrm{base} + d$; each fractional digit is weighted by its position starting from $\\mathrm{base}^{-1}$, i.e. $d \\cdot \\mathrm{base}^{-k}$. For example binary `101.1` = $1\\cdot4 + 0\\cdot2 + 1\\cdot1 + 1\\cdot\\tfrac12 = 5.5$.\n\n" +
       "**Prefix and sign**: strip the sign first, then the optional `0b`/`0o`/`0x` prefix; the prefix is not required but must agree with the chosen base (for example with base=16, `0x1A.8` is valid).\n\n" +
       "**Character validation**: every character must be inside the chosen base, otherwise it reports \"illegal base-N character\"; at most one decimal point.\n\n" +
       "**Precision**: output uses `toFixed(precision)` with trailing zeros trimmed, precision capped at 64. Note that JavaScript uses IEEE-754 double precision, so decimal results beyond roughly 15-17 significant digits are inexact by nature; this tool shows the double value, not an arbitrary-precision decimal.",
@@ -299,9 +333,9 @@ export default {
       { in: "1010", param: "bits=4", out: "原码 -2 / 反码 -5 / 补码 -6", desc: "A 4-bit negative under the three conventions" },
     ],
     formulas: [
-      { tex: "\\text{原码} = \\begin{cases} R, & s=0 \\\\ -M, & s=1 \\end{cases}", caption: "Sign bit s and magnitude bits M" },
-      { tex: "\\text{反码} = \\begin{cases} R, & s=0 \\\\ -((2^{n-1}-1)-M), & s=1 \\end{cases}", caption: "Negative numbers invert every magnitude bit" },
-      { tex: "\\text{补码} = \\begin{cases} R, & s=0 \\\\ R-2^{n}, & s=1 \\end{cases}", caption: "The representation modern computers use" },
+      { tex: "\\text{Sign-mag} = \\begin{cases} R, & s=0 \\\\ -M, & s=1 \\end{cases}", caption: "Sign bit s and magnitude bits M" },
+      { tex: "\\text{Ones' comp.} = \\begin{cases} R, & s=0 \\\\ -((2^{n-1}-1)-M), & s=1 \\end{cases}", caption: "Negative numbers invert every magnitude bit" },
+      { tex: "\\text{Two's comp.} = \\begin{cases} R, & s=0 \\\\ R-2^{n}, & s=1 \\end{cases}", caption: "The representation modern computers use" },
     ],
     tips: [
       "Look at the top bit first: when it is 0 all three interpretations agree, so there is nothing to debate; only a 1 forces you to decide which convention the challenge uses.",
@@ -332,7 +366,7 @@ export default {
       "**Web compromise: crossing glyphs vs. this tool's linear text**: dCode's alphabet draws the bars as **crossing strokes** (stacked horizontal bars give the vowel index, vertical bars crossing them give the consonant index). This tool's output is a **linear text notation of the same rule**, because a text box cannot draw crossings. There are two orders, both meaning exactly the same: the default `vh` writes vertical bars first (D = `|||-`, matching dCode's displayed example), `hv` writes horizontal bars first (D = `-|||`). Each letter's bars are written consecutively, letters are separated by spaces, and spaces in the plaintext become `/`. The linear form is not a different cipher; decoding must return the same letters.\n\n" +
       "**Samurai variant**: swap the roles of horizontal and vertical bars (equivalent to rotating the classic glyph by 90°) — vertical bars now give the vowel index and horizontal bars the consonant index. The same DCODE becomes `|--- |-- |||| |--- ||`.\n\n" +
       "**Letter case**: the bar counts carry no case information, so decoding always outputs uppercase; non-letters pass through unchanged, and characters that clash with `|`, `-` or `/` are backslash-escaped.\n\n" +
-      "**Figures**: two self-made 26-slot charts for the classic and Samurai forms (gallery ids `scoutstickclassic` / `scoutsticksamurai`); every slot's bar counts were checked against the mapping table. The dCode originals are kept for internal comparison only — not copied, not traced.",
+      "**Figures and case blocks**: The two charts below cite dCode.fr's published reference PNGs under CC-BY with original watermarks intact (`public/codeimages/source-symbols/scout-stick/classic-chart.png` and `samurai-chart.png`, gallery ids `scoutstickclassic` / `scoutsticksamurai`). The classic chart (628×294) has 26 slots (A–Z, crossed straight bars). The Samurai chart (628×566) has 52 slots in two brush-style blocks (`a–z` above and `A–Z` below; 78 visible slots across both charts), and both blocks follow the exact same rule (vertical bars = vowel index, horizontal bars = consonant offset). Because stick counts do not carry letter case, `scoutStick` encodes `dcode` and `DCODE` identically, always outputs uppercase on decode, and passes non-letters through unchanged; the two Samurai blocks reflect calligraphy styling only.",
     usage:
       "Encoding: enter letter text, choose the variant (classic/samurai) and the writing order (vh/hv); the output is a stick string made of `|`, `-`, spaces and `/`.\n\n" +
       "Decoding: paste the stick string and pick the same variant and order; each space-separated token is one letter and `/` is a space in the plaintext. Letters must be separated by spaces, otherwise a run such as `|||-` is read as a single glyph.\n\n" +
@@ -347,7 +381,7 @@ export default {
       { in: "|||||---", param: "classic, order=vh", out: "N", desc: "Reverse check: 3 horizontal + 5 vertical decodes to N, not the 1st consonant after O", run: { dir: "decode", params: { variant: "classic", order: "vh" } } },
     ],
     formulas: [
-      { tex: "\\text{letter} = \\mathrm{V}[\\,h\\,]\\text{-th consonant after } \\mathrm{V}[\\,h\\,]", caption: "Classic code: h is the vowel index (1-6) and v the consonant index after it; v=0 means the vowel itself" },
+      { tex: "\\text{letter}(h,v) = \\begin{cases} \\mathrm{V}[h], & v = 0 \\\\ v\\text{-th consonant after } \\mathrm{V}[h], & v \\ge 1 \\end{cases}", caption: "Classic code: h is the vowel index (1-6) and v the consonant index after it; v=0 means the vowel itself" },
       { tex: "\\text{Samurai}: h \\leftrightarrow v", caption: "The Samurai variant swaps the roles of horizontal and vertical bars; everything else is unchanged" },
     ],
     tips: [
@@ -358,7 +392,7 @@ export default {
       "Also do not confuse it with the Scytale (cipher rod): the Scytale wraps a strip of cloth around a stick to transpose the letters; this op has nothing to do with the physical shape of a stick, it merely draws sticks as horizontal and vertical lines.",
       "Y is the 6th vowel: Y itself = 6 horizontal bars, Z = 6 horizontal + 1 vertical. Many implementations miss Y/Z, so these two letters make a good check.",
       "Only B/C/D follow A and only Z follows Y; a vertical-bar count above that limit cannot belong to the vowel, so first check whether the variant is inverted.",
-      "Source: rules, examples and the current web alphabet on dCode.fr/code-chinois (visited 2026-11-15). The original code-chinois.png / code-samurai.png remain dCode copyright, internal comparison only; the charts are self-made SVGs built from the mapping table.",
+      "Source: rules, examples, and published reference charts from dCode.fr/code-chinois (cited under dCode's CC-BY terms with original dcode.fr watermarks preserved, not redrawn). Where the charts draw crossed or brush-style strokes, this tool uses the equivalent linear `|`/`-` notation; no unverified ancient Chinese or samurai historical origin claims are added beyond dCode's documented naming.",
     ],
     aka: ["童子军木棍密码", "童子军密码", "木棍密码", "棍棒密码", "棍码", "童军码",
       "中国码", "中国密码", "中国木棍密码", "武士码", "武士密码", "Samurai code", "Samurai cipher",

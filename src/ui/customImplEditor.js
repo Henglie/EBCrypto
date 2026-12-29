@@ -1,3 +1,5 @@
+import { uiServices } from "../engine/uiServices.js";
+import { loadCustomImplSource } from "../engine/domains/loaders.js";
 /*
  * customImplEditor.js — 自定义算法编辑器 UI。
  *
@@ -15,11 +17,11 @@
  * 分层：本文件只管渲染与事件。执行走 core/customImplClient.js（Worker 沙箱 + 超时硬杀），
  * 持久化走 core/customImplStore.js（纯数据）。UI 层零算法实现。
  */
-import { presetsFor, CUSTOM_VAR_SIGNATURES, CUSTOM_HELPER_SIGNATURES } from "../core/customImpl.js";
+import { presetsFor, CUSTOM_VAR_SIGNATURES, CUSTOM_HELPER_SIGNATURES } from "../engine/domains/platform.js";
 import {
   getCustomImpl, saveCustomImpl, setEnabled, clearCustomImpl,
-} from "../core/customImplStore.js";
-import { probeSandbox } from "../core/customImplClient.js";
+} from "../engine/domains/platform.js";
+import { probeSandbox } from "../engine/domains/platform.js";
 import { icon as iconSvg } from "./icons.js";
 import { attachModalLifecycle, closeModalSurface } from "./modalLifecycle.js";
 import { codeInputExtensions } from './customCodeInput.js';
@@ -68,9 +70,9 @@ function msym(name, cls = "") {
 
 // i18n 缺 key 时的中文兜底（新 key 补翻前 UI 也不露裸键名）
 const _ZH = {
-  "ui.custom.title": "高级 · 自定义实现",
+  "ui.custom.title": "自定义代码",
   "ui.custom.editBtn": "编辑代码",
-  "ui.custom.editorTitle": "自定义实现编辑器",
+  "ui.custom.editorTitle": "自定义代码编辑器",
   "ui.custom.preset": "预设",
   "ui.custom.vars": "可用变量",
   "ui.custom.helpers": "工具函数",
@@ -103,7 +105,7 @@ const _ZH = {
   "ui.custom.sandboxWorker": "沙箱：独立线程（网络可用，外发与否由你的代码决定；超时可强制终止）",
   "ui.custom.sandboxMain": "降级：主线程执行（无线程隔离，死循环无法中断）",
   "ui.custom.randWarn": "取随机请用 H.randBytes / H.randHex / H.randInt；不要直接调 crypto.getRandomValues——那是裸系统随机，不受「增强随机性」控制。",
-  "ui.custom.clear": "清除本 op 的自定义实现",
+  "ui.custom.clear": "清除本 op 的自定义代码",
   "ui.custom.errLine": "第 {0} 行",
   "ui.custom.lineCol": "行 {0}，列 {1}",
   // ---- 新增（自定义实现编辑器扩充批）----
@@ -159,7 +161,7 @@ const _ZH = {
 };
 function t(key, ...args) {
   let s = key;
-  const fn = typeof window !== "undefined" && window.__ebctfT;
+  const fn = typeof window !== "undefined" && uiServices.t;
   if (typeof fn === "function") {
     try { const v = fn(key); if (v && v !== key) s = v; } catch { /* 回退 */ }
   }
@@ -167,7 +169,7 @@ function t(key, ...args) {
   return args.length ? s.replace(/\{(\d+)\}/g, (m, i) => (args[i] != null ? args[i] : m)) : s;
 }
 function toast(msg) {
-  try { if (window.__ebctfToast) window.__ebctfToast(msg); } catch { /* 无 UI 环境忽略 */ }
+  try { if (uiServices.toast) uiServices.toast(msg); } catch { /* 无 UI 环境忽略 */ }
 }
 
 // CM6 原生搜索/跳转面板中文化（EditorState.phrases，左右实例共用）。
@@ -210,7 +212,7 @@ function ensureCiCss() {
  */
 const CI_CSS = `
 /* ============ 开关行编组（产品负责人：开关与「编辑代码」是同一件事的两个入口，整组激活态） ============ */
-.ci-group{display:inline-flex;align-items:stretch;border:0;border-radius:var(--r-full);overflow:hidden;background:var(--control-track);min-height:44px;transition:background var(--dur-short) var(--ease);}
+.ci-group{display:inline-flex;align-items:stretch;border:1px solid var(--line-subtle);border-radius:var(--r-md);overflow:hidden;background:var(--control-track);min-height:40px;transition:background var(--dur-short) var(--ease);}
 .ci-group.on{border-color:var(--primary);background:color-mix(in srgb,var(--primary) 10%,var(--surface-1));}
 .ci-group .ci-seg{display:flex;align-items:center;gap:var(--sp-2);padding:0 var(--sp-3);}
 .ci-group .ci-seg+.ci-seg{border:0;}
@@ -219,7 +221,7 @@ const CI_CSS = `
 /* ⚠ .ci-badge 与 codeImageViewer.css 同名冲突（其规则 position:absolute + padding:1px 6px 会让徽标脱流/变椭圆），此处显式覆盖 */
 .ci-toggle-row .ci-badge{display:inline-block;width:10px;height:10px;padding:0;box-sizing:border-box;border-radius:50%;background:var(--surface-4);border:1px solid var(--outline);margin-inline-start:6px;flex:none;position:static;vertical-align:middle;}
 .ci-toggle-row .ci-badge.on{background:var(--primary);border-color:var(--primary);}
-.ci-edit-btn{display:inline-flex;align-items:center;gap:var(--sp-1);border:0;background:none;color:var(--on-surface);font-size:var(--fs-sm);cursor:pointer;padding:0 var(--sp-1);white-space:nowrap;border-radius:var(--r-full);}
+.ci-edit-btn{display:inline-flex;align-items:center;gap:var(--sp-1);border:0;background:none;color:var(--on-surface);font-size:var(--fs-sm);cursor:pointer;padding:0 var(--sp-2);white-space:nowrap;border-radius:var(--r-sm);}
 .ci-edit-btn:hover{color:var(--primary);}
 .ci-edit-btn .msym svg{width:18px;height:18px;}
 
@@ -304,7 +306,7 @@ const CI_CSS = `
 .ci-dialog .ci-spanel{flex:none;width:44%;max-width:520px;min-width:220px;display:flex;flex-direction:column;gap:var(--sp-1);}
 .ci-dialog .ci-spanel.hidden{display:none;}
 /* 编辑区 | 源码面板 之间的竖向分隔条（可拖拽调源码面板宽度） */
-.ci-dialog .ci-src-resize{flex:none;width:6px;cursor:col-resize;touch-action:none;background:transparent;border-radius:var(--r-full);transition:background var(--dur-short) var(--ease);margin:0 1px;}
+.ci-dialog .ci-src-resize{flex:none;width:6px;cursor:col-resize;touch-action:none;background:transparent;border-radius:var(--r-xs);transition:background var(--dur-short) var(--ease);margin:0 1px;}
 .ci-dialog .ci-src-resize:hover,.ci-dialog .ci-src-resize:active{background:color-mix(in srgb,var(--primary) 35%,transparent);}
 /* 右侧源码工具栏 = 左侧编辑区工具栏同款浮动卡片（同边距/同圆角/同底色，产品裁决两边一模一样） */
 .ci-dialog .ci-spanel-toolbar{display:flex;align-items:center;gap:4px;padding:0 0 8px;border:0;background:transparent;flex-wrap:wrap;flex:none;margin:0;}
@@ -334,7 +336,7 @@ const CI_CSS = `
 .ci-status{display:flex;align-items:center;gap:12px;padding:8px 0;font-size:12px;color:var(--on-surface-var);min-height:32px;}
 .ci-position{flex:none;font-variant-numeric:tabular-nums;color:var(--on-surface-var);}
 .ci-status-message{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.ci-draft-state{font-size:12px;color:var(--primary);padding:4px 8px;background:var(--control-track);border-radius:var(--r-full);}
+.ci-draft-state{font-size:12px;color:var(--primary);padding:4px 8px;background:var(--control-track);border-radius:var(--r-xs);}
 .ci-draft-state[hidden]{display:none;}
 .ci-status.err{color:var(--error);}
 .ci-status.ok{color:var(--success);}
@@ -354,9 +356,12 @@ const CI_CSS = `
 .ci-randwarn{display:flex;align-items:flex-start;gap:6px;margin:8px 8px 4px;padding:6px 8px;border:1px solid var(--outline-var);border-radius:var(--r-sm);color:var(--warning);font-size:11.5px;line-height:1.6;}
 .ci-randwarn .msym{flex:none;font-size:15px;}
 .ci-panel-filter input{width:100%;box-sizing:border-box;height:38px;background:var(--surface-2);border:1px solid var(--outline-var);border-radius:var(--r-sm);color:var(--on-surface);padding:0 10px;font-size:12px;}
-.ci-assist-tabs{display:flex;gap:4px;padding:6px 8px;background:var(--surface-1);position:sticky;top:0;z-index:2;}
-.ci-assist-tab{flex:1;min-height:36px;border:0;border-radius:var(--r-full);background:transparent;color:var(--on-surface-var);cursor:pointer;font:inherit;font-size:12px;}
-.ci-assist-tab.on,.ci-assist-tab:hover{background:var(--primary-container);color:var(--on-primary-container);}
+.ci-assist-tabs{display:flex;gap:4px;padding:4px;background:var(--surface-1);position:sticky;top:0;z-index:2;}
+.ci-assist-tabs.m3-segmented{position:sticky;top:0;z-index:2;padding:4px;--segment-height:36px;border-radius:var(--r-sm);background:var(--surface-1);}
+.ci-assist-tabs.m3-segmented>.m3-segment-thumb{background:var(--primary-container);border-radius:var(--r-sm);box-shadow:none;}
+.ci-assist-tab{flex:1;min-height:36px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--on-surface-var);cursor:pointer;font:inherit;font-size:12px;font-weight:500;}
+.ci-assist-tabs:not(.m3-segmented) .ci-assist-tab.on,.ci-assist-tab:hover{background:var(--primary-container);color:var(--on-primary-container);}
+.ci-assist-tabs.m3-segmented>.ci-assist-tab.on,.ci-assist-tabs.m3-segmented>.ci-assist-tab.on:hover{background:transparent;color:var(--on-primary-container);font-weight:500;}
 .ci-panel [hidden]{display:none!important;}
 .ci-chip{display:block;width:100%;min-height:36px;text-align:start;background:none;border:0;color:var(--on-surface-var);padding:8px 12px;cursor:pointer;font-family:var(--mono,monospace);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:ltr;}
 .ci-chip:hover{background:color-mix(in srgb,var(--primary) 18%,transparent);color:var(--on-primary-container);}
@@ -588,6 +593,7 @@ function builtinTemplate(op, dir) {
   const which = op.encode && op.decode ? dir : (op.run ? "run" : (op.encode ? "encode" : "decode"));
   return [
     "// 内置实现 · " + op.id + " · " + which,
+    "// 提示：若只需在外层加前后置魔改，可直接写 `return await H.orig(input, params, dir);`（零拷贝跟随上游）。",
     "// 改这里就是改本算法的行为。参数从 params 取（与上方参数栏同名）。",
     "// ⚠ 下面这段是主项目源码原样抄出。它若调用了模块内部的辅助函数，",
     "// " + t("ui.custom.entryOnlyHint", t("ui.custom.assistant"), t("ui.custom.loadFull")),
@@ -1543,7 +1549,7 @@ export async function openCustomImplEditor(opId, ctx = {}) {
       const text = await loadSource();
       if (closed) return false;
       if (!text) throw new Error(t("ui.custom.sourceNoFile"));
-      const { buildSourceBundle } = await import("../core/customImplSource.js");
+      const { buildSourceBundle } = await loadCustomImplSource();
       const bundle = await buildSourceBundle({
         fileText: text,
         fileUrl: op.sourceFile,

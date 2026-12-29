@@ -437,6 +437,7 @@ function pickleDetect(t) {
 // ============================================================
 register({
   id: "pickleDisasm",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"operation","defaultView":"text","parameter":"inputEnc"}}},
   metadataVersion: 1,
   actionKind: "analyze",
   actionVerbs: {"run":"inspect"},

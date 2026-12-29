@@ -302,6 +302,7 @@ function keyboardSurroundEncode(text, p) {
 const QWERTY_LAYOUT = "QWERTYUIOPASDFGHJKLZXCVBNMqwertyuiopasdfghjklzxcvbnm";
 const QWERTZ_LAYOUT = "QWERTZUIOPASDFGHJKLYXCVBNMqwertzuiopasdfghjklyxcvbnm";
 const AZERTY_LAYOUT = "AZERTYUIOPQSDFGHJKLWXCVBNMazertyuiopqsdfghjklwxcvbnm";
+const MNB_LAYOUT = "MNBVCXZLKJHGFDSAPOIUYTREWQmnbvcxzlkjhgfdsapoiuytrewq";
 const ABC_LAYOUT = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 function qweAbcRun(text) {
   const txt = text.trim();
@@ -319,13 +320,14 @@ function qweAbcRun(text) {
     convert(QWERTY_LAYOUT, "qwerty"),
     convert(QWERTZ_LAYOUT, "qwertz"),
     convert(AZERTY_LAYOUT, "azerty"),
+    convert(MNB_LAYOUT, "mnb"),
   ].join("\n");
 }
 
 // 编码方向：ABC 标准字母表 → 按参数选定的键盘布局；非表字符原样保留
 function qweAbcEncode(text, p) {
   const layout = p && p.layout ? p.layout : "qwerty";
-  const table = { qwerty: QWERTY_LAYOUT, qwertz: QWERTZ_LAYOUT, azerty: AZERTY_LAYOUT }[layout];
+  const table = { qwerty: QWERTY_LAYOUT, qwertz: QWERTZ_LAYOUT, azerty: AZERTY_LAYOUT, mnb: MNB_LAYOUT }[layout];
   if (!table) throw new Error("qweAbc 未知布局: " + layout);
   let out = "";
   for (const c of text) {
@@ -337,14 +339,22 @@ function qweAbcEncode(text, p) {
 
 // ============ 注册 ============
 register({
-  id: "keyCode", cat: "fancy", name: "JS keyCode 表",
+  id: "keyCode",
+  metadataVersion: 1,
+  actionKind: "identify",
+  actionVerbs: {"run":"identify"},
+  tags: ["domain:analysis","data:text"], cat: "fancy", name: "JS keyCode 表",
   desc: "JS event.keyCode 8-222 → 键名（支持空格/逗号/分号分隔多个）",
   params: [],
   run: keyCodeRun,
 });
 
 register({
-  id: "shiftKey", cat: "fancy", name: "上档键符号",
+  id: "shiftKey",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "上档键符号",
   desc: "Shift+数字/符号 ↔ 符号/数字（自反双向）",
   params: [],
   encode: shiftKeyConvert,
@@ -352,7 +362,11 @@ register({
 });
 
 register({
-  id: "keyword9", cat: "fancy", name: "T9 九宫格",
+  id: "keyword9",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "T9 九宫格",
   desc: "手机 T9 键盘四模式：二位数字 / 重复数字 / 数字+\\|/ / 字母+长度；编码支持后两模式",
   params: [
     { key: "mode", label: "编码模式", type: "select", default: "slash",
@@ -367,7 +381,11 @@ register({
 });
 
 register({
-  id: "keyboardSurround", cat: "fancy", name: "键盘包围键",
+  id: "keyboardSurround",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "键盘包围键",
   desc: "相邻键集合→中心键 或 数字坐标→字符（nliqwerty）；编码反向：中心键→相邻键集合 / 字符→坐标",
   params: [
     { key: "mode", label: "编码模式", type: "select", default: "surround",
@@ -382,7 +400,11 @@ register({
 });
 
 register({
-  id: "qweAbc", cat: "fancy", name: "QWERTY→ABC",
+  id: "qweAbc",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "QWERTY→ABC",
   desc: "QWERTY/QWERTZ/AZERTY 键盘 ↔ ABC 标准字母表（解码逐布局出对照，编码按目标布局）",
   params: [
     { key: "layout", label: "编码目标布局", type: "select", default: "qwerty",
@@ -390,6 +412,7 @@ register({
         { value: "qwerty", label: "QWERTY" },
         { value: "qwertz", label: "QWERTZ" },
         { value: "azerty", label: "AZERTY" },
+        { value: "mnb", label: "MNB 逆序" },
       ],
     },
   ],

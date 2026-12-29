@@ -32,6 +32,7 @@
  * 契约：register({ id, cat:"crypto", name, desc, params, run })，无 detect。
  */
 import { register } from "./registry.js";
+import { parseCryptoParams } from "./cryptoParamParser.js";
 import {
   egcd,
   bigGcd,
@@ -192,29 +193,42 @@ function runDpDqLeak(text, p) {
   return lines.join("\n");
 }
 
+function parseOracleBigInt(raw, label, { min = 0n, max = null, oddRequired = false } = {}) {
+  const s = String(raw ?? "").trim();
+  if (!s) throw new Error(`缺少${label}`);
+  if (!/^(?:\d+|0x[0-9a-fA-F]+)$/i.test(s)) {
+    throw new Error(`${label} 必须为非负整数（十进制或 0x 十六进制）`);
+  }
+  const val = BigInt(s);
+  if (val < min) throw new Error(`${label} 必须 >= ${min}`);
+  if (max !== null && val > max) throw new Error(`${label} 必须 < ${max + 1n}`);
+  if (oddRequired && (val & 1n) === 0n) throw new Error(`${label} 必须为奇数（RSA 模数要求奇整数）`);
+  return val;
+}
+
+function oracleProductError(code, message, text = message, json = {}) {
+  return {
+    status: "error",
+    error: { code, message },
+    text: String(text || message),
+    json,
+  };
+}
+
 // ============ 2. LSB Oracle 攻击（真实现） ============
-/**
- * RSA LSB Oracle 攻击（模拟模式：已知 m 时本地模拟 oracle，逐位恢复并验证）。
- * @param {bigint} n
- * @param {bigint} e
- * @param {bigint} c
- * @param {bigint} m 明文（模拟 oracle 用）
- * @param {number} maxBits 最多恢复位数
- * @returns {string} 多行报告
- */
-export function lsbOracleAttack(n, e, c, m, maxBits = 0) {
-  const nBits = Number(n.toString(2).length);
+function lsbOracleAttackCore(n, e, c, m, maxBits = 0) {
+  const nBits = bigBitLen(n);
   const limit = maxBits > 0 ? Math.min(maxBits, nBits) : nBits;
   const twoE = modPow(2n, e, n);
- // 口径：第 i 轮（i≥1）响应 = LSB(m·2^i mod n) = floor(m·2^i/n) 的奇偶（n 奇）→ 决定第 i 次对分。
- // 第 0 轮响应 LSB(m) 本身不携带对分信息（floor(m/n)=0 恒），仅用于收尾修正/校验。
- // 恢复用精确网格：K_i = k_i 的二进制（b_1..b_i），m ∈ [n·K/2^N, n·(K+1)/2^N)，N=nBits-1。
+  // 口径：第 i 轮（i≥1）响应 = LSB(m·2^i mod n) = floor(m·2^i/n) 的奇偶（n 奇）→ 决定第 i 次对分。
+  // 第 0 轮响应 LSB(m) 本身不携带对分信息（floor(m/n)=0 恒），仅用于收尾修正/校验。
+  // 恢复用精确网格：K_i = k_i 的二进制（b_1..b_i），m ∈ [n·K/2^N, n·(K+1)/2^N)，N=nBits-1。
   let cCur = c;
   let K = 0n;
   const steps = [];
   for (let i = 1; i < limit; i++) {
     cCur = (cCur * twoE) % n;
- // 模拟 oracle: Dec(cCur) = m * 2^i mod n 的最低位
+    // 模拟 oracle: Dec(cCur) = m * 2^i mod n 的最低位
     const shifted = (m * modPow(2n, BigInt(i), n)) % n;
     const bit = shifted & 1n;
     K = K * 2n + bit;
@@ -226,16 +240,33 @@ export function lsbOracleAttack(n, e, c, m, maxBits = 0) {
       steps.push("  ... (省略中间步骤) ...");
     }
   }
- // 终态：N = limit-1 次对分 → 区间宽 n/2^N < 2 → 候选 {⌊n·K/2^N⌋, +1}，LSB 奇偶 + m^e ≡ c 校验定夺
+  // 终态：N = limit-1 次对分 → 精确网格 [ceil(n·K/2^N), floor((n·(K+1)-1)/2^N)]，结合 LSB(m) 与 m^e ≡ c 定夺
   const N2 = BigInt(Math.max(1, limit - 1));
-  const c0 = (n * K) >> N2;
-  const cands = [c0, c0 + 1n];
-  let finalM = c0;
-  for (const cand of cands) {
-    if (cand >= 0n && cand < n && modPow(cand, e, n) === c) { finalM = cand; break; }
+  const pow2N = 1n << N2;
+  const loExact = limit <= 1 ? 0n : divCeil(n * K, pow2N);
+  const hiExact = limit <= 1 ? (n - 1n) : divFloor(n * (K + 1n) - 1n, pow2N);
+  const lsb0 = m & 1n;
+  let finalM = null;
+  if (limit > 1) {
+    for (let cand = loExact; cand <= hiExact; cand++) {
+      if (cand >= 0n && cand < n && (cand & 1n) === lsb0 && modPow(cand, e, n) === c) {
+        finalM = cand;
+        break;
+      }
+    }
+    if (finalM === null) {
+      for (let cand = loExact; cand <= hiExact; cand++) {
+        if (cand >= 0n && cand < n && modPow(cand, e, n) === c) {
+          finalM = cand;
+          break;
+        }
+      }
+    }
   }
-  const correct = finalM === m;
-  let lines = [
+  const verified = finalM !== null && modPow(finalM, e, n) === c;
+  const matched = finalM !== null && finalM === m && verified;
+  const displayM = finalM !== null ? finalM : loExact;
+  const lines = [
     "LSB Oracle 攻击（模拟模式，已知明文验证）",
     `  n = ${n}`,
     `  e = ${e}`,
@@ -244,60 +275,104 @@ export function lsbOracleAttack(n, e, c, m, maxBits = 0) {
     "",
     ...steps.slice(0, Math.min(steps.length, 25)),
     "",
-    `恢复明文 m = ${finalM}`,
+    `恢复明文 m = ${displayM}`,
+    `实际明文 m = ${m}`,
+    `匹配: ${matched ? "✓ 成功" : "✗ 失败"}`,
+    `校验: m^e mod n ${verified ? "≡ c ✓" : "≠ c ✗"}`,
+    "",
+    "原理: oracle(Dec(c')) 返回明文最低位。c' = c * 2^e mod n → Dec(c') = 2m mod n。",
+    "     若 2m < n → LSB=0, m ∈ [0, n/2)；若 2m ≥ n → LSB=1, m ∈ [n/2, n)。",
+    "     每次乘 2（密文乘 2^e），二分逼近明文区间，log2(n) 轮恢复全部位。",
   ];
-  lines.push(`实际明文 m = ${m}`);
-  lines.push(`匹配: ${correct ? "✓ 成功" : "✗ 失败"}`);
-  lines.push(`校验: m^e mod n ${modPow(finalM, e, n) === c ? "≡ c ✓" : "≠ c ✗"}`);
-  lines.push("");
-  lines.push("原理: oracle(Dec(c')) 返回明文最低位。c' = c * 2^e mod n → Dec(c') = 2m mod n。");
-  lines.push("     若 2m < n → LSB=0, m ∈ [0, n/2)；若 2m ≥ n → LSB=1, m ∈ [n/2, n)。");
-  lines.push("     每次乘 2（密文乘 2^e），二分逼近明文区间，log2(n) 轮恢复全部位。");
-  return lines.join("\n");
+  const text = lines.join("\n");
+  if (!matched) {
+    return oracleProductError(
+      "RSA_LSB_SIM_FAILED",
+      "模拟恢复结果与给定明文或 m^e mod n === c 校验不匹配",
+      text,
+      { mode: "simulate", matched: false, verified, rounds: limit },
+    );
+  }
+  return {
+    status: "ok",
+    text,
+    json: { mode: "simulate", matched: true, verified: true, rounds: limit },
+  };
 }
 
 /**
- * LSB Oracle 攻击（真实模式：用户粘贴逐轮 oracle 响应序列）。
- * 响应序列 = 每轮一位 0/1（第 i 轮对应查询 c·(2^e)^i mod n 的解密最低位），
- * 支持每行一位或连续 0/1 串（解析时忽略空白与其他字符）。
+ * RSA LSB Oracle 攻击（模拟模式：已知 m 时本地模拟 oracle，逐位恢复并验证）。
  * @param {bigint} n
  * @param {bigint} e
  * @param {bigint} c
- * @param {string} oracleLog 响应序列文本
+ * @param {bigint} m 明文（模拟 oracle 用）
+ * @param {number} maxBits 最多恢复位数
  * @returns {string} 多行报告
  */
-export function lsbOracleFromLog(n, e, c, oracleLog) {
-  const nBits = Number(n.toString(2).length);
-  const matches = String(oracleLog || "").match(/[01]/g) || [];
-  const bits = matches.map((ch) => BigInt(ch));
+export function lsbOracleAttack(n, e, c, m, maxBits = 0) {
+  return lsbOracleAttackCore(n, e, c, m, maxBits).text;
+}
+
+function lsbOracleFromLogCore(n, e, c, oracleLog) {
+  const nBits = bigBitLen(n);
+  const rawLog = String(oracleLog ?? "");
+  const compact = rawLog.replace(/\s+/g, "");
   const lines = [];
   lines.push("LSB Oracle 攻击（oracle 响应序列模式）");
   lines.push(`  n = ${n}`);
   lines.push(`  e = ${e}`);
   lines.push(`  c = ${c}`);
-  lines.push(`  解析到响应位: ${bits.length} 个（需要 ${nBits} 轮）`);
-  if (bits.length === 0) {
+
+  if (!compact) {
+    lines.push("  解析到响应位: 0 个（需要 " + nBits + " 轮）");
     lines.push("");
     lines.push("× 响应序列为空：请在 oracleLog 参数粘贴逐轮 oracle 响应（每轮一位 0/1，每行一轮）。");
-    lines.push(`  第 i 轮查询 = c·(2^e)^i mod n，响应 = 该密文解密结果的最低位。`);
+    lines.push("  第 i 轮查询 = c·(2^e)^i mod n，响应 = 该密文解密结果的最低位。");
     lines.push(`  共需 ${nBits} 轮（n 的位长）。`);
-    return lines.join("\n");
+    return oracleProductError(
+      "RSA_LSB_EMPTY_LOG",
+      `oracleLog 为空；需要 ${nBits} 轮 0/1 响应`,
+      lines.join("\n"),
+      { mode: "recover", parsedBits: 0, requiredRounds: nBits },
+    );
   }
+
+  if (!/^[01]+$/.test(compact)) {
+    lines.push(`  解析失败：含非 0/1 字符（需要 ${nBits} 轮纯 0/1 响应）`);
+    lines.push("");
+    lines.push("× oracleLog 格式非法：仅允许 0、1 与空白分隔符（空格/换行）。");
+    return oracleProductError(
+      "RSA_LSB_INVALID_LOG",
+      "oracleLog 含非 0/1 非法字符；仅允许 0、1 与空白分隔",
+      lines.join("\n"),
+      { mode: "recover", parsedBits: 0, requiredRounds: nBits },
+    );
+  }
+
+  const bits = Array.from(compact, (ch) => BigInt(ch));
+  lines.push(`  解析到响应位: ${bits.length} 个（需要 ${nBits} 轮）`);
+
   if (bits.length < nBits) {
     lines.push("");
     lines.push(`× 响应不足：需要 ${nBits} 轮（n 的位长），实际只有 ${bits.length} 轮，还差 ${nBits - bits.length} 轮。`);
     lines.push("  请补齐剩余轮次的 oracle 响应后再运行。");
     lines.push(`  第 ${bits.length} 轮（下一轮）查询密文 = c·(2^e)^${bits.length} mod n。`);
-    return lines.join("\n");
+    return oracleProductError(
+      "RSA_LSB_SHORT_LOG",
+      `响应不足：需要 ${nBits} 轮（n 的位长），实际只有 ${bits.length} 轮，还差 ${nBits - bits.length} 轮`,
+      lines.join("\n"),
+      { mode: "recover", parsedBits: bits.length, requiredRounds: nBits, remainingRounds: nBits - bits.length },
+    );
   }
   if (bits.length > nBits) {
     lines.push(`  响应多于需要，取前 ${nBits} 位（多余 ${bits.length - nBits} 位忽略）。`);
   }
- // 口径：响应第 i 个（i 从 0）= LSB(c·(2^i)^e mod n 的解密) = LSB(m·2^i mod n)。
- // i=0 → LSB(m)，不携带对分信息（floor(m/n)=0 恒），留作收尾修正；
- // i≥1 → floor(m·2^i/n) 的奇偶 → 依次决定第 i 次对分。
- // 恢复用精确网格：K = b_1..b_N 的二进制（N = nBits-1），m ∈ [n·K/2^N, n·(K+1)/2^N)（宽 <2），
- // 终态候选 {⌊n·K/2^N⌋, +1}，用第 0 位奇偶 + m^e ≡ c mod n 校验定夺（避免逐轮取整漂移）。
+
+  // 口径：响应第 i 个（i 从 0）= LSB(c·(2^i)^e mod n 的解密) = LSB(m·2^i mod n)。
+  // i=0 → LSB(m)，不携带对分信息（floor(m/n)=0 恒），留作收尾修正；
+  // i≥1 → floor(m·2^i/n) 的奇偶 → 依次决定第 i 次对分。
+  // 恢复用精确网格：K = b_1..b_N 的二进制（N = nBits-1），m ∈ [n·K/2^N, n·(K+1)/2^N)（宽 <2），
+  // 终态候选在整数闭区间 [ceil(n·K/2^N), floor((n·(K+1)-1)/2^N)] 内结合第 0 位奇偶 + m^e ≡ c 定夺。
   const twoE = modPow(2n, e, n);
   let cCur = c;
   let K = 0n;
@@ -315,18 +390,15 @@ export function lsbOracleFromLog(n, e, c, oracleLog) {
       shown.push("  ...（中间轮次省略）...");
     }
   }
- // 终态：精确网格候选 + 第 0 位奇偶 + m^e ≡ c 校验
   const lsb0 = bits[0];
-  const c0 = (n * K) >> BigInt(N);
-  const cands = [c0, c0 + 1n];
+  const pow2N = 1n << BigInt(N);
+  const loExact = N <= 0 ? 0n : divCeil(n * K, pow2N);
+  const hiExact = N <= 0 ? (n - 1n) : divFloor(n * (K + 1n) - 1n, pow2N);
   let m = null;
-  for (const cand of cands) {
-    if (cand >= 0n && cand < n && (cand & 1n) === lsb0 && modPow(cand, e, n) === c) { m = cand; break; }
-  }
-  if (m === null) {
- // 奇偶口径不一致时退化为纯 m^e 校验
-    for (const cand of cands) {
-      if (cand >= 0n && cand < n && modPow(cand, e, n) === c) { m = cand; break; }
+  for (let cand = loExact; cand <= hiExact; cand++) {
+    if (cand >= 0n && cand < n && (cand & 1n) === lsb0 && modPow(cand, e, n) === c) {
+      m = cand;
+      break;
     }
   }
   lines.push("");
@@ -334,58 +406,210 @@ export function lsbOracleFromLog(n, e, c, oracleLog) {
   lines.push(...shown);
   lines.push("");
   if (m !== null) {
-    const k = Math.ceil(Number(n.toString(2).length) / 8);
+    const k = Math.ceil(nBits / 8);
     const mb = bigToBytes(m, k);
+    const recoveredDec = m.toString();
+    const recoveredHex = "0x" + bytesToHexStr(mb);
     lines.push("=== 攻击成功 ===");
-    lines.push(`恢复明文 m = ${m}`);
-    lines.push(`hex = 0x${bytesToHexStr(mb)}`);
+    lines.push(`恢复明文 m = ${recoveredDec}`);
+    lines.push(`hex = ${recoveredHex}`);
     lines.push(`UTF-8 尝试: ${bytesToUtf8Safe(mb)}`);
-    lines.push(`校验: m^e mod n ≡ c ✓`);
-  } else {
-    lines.push("× 二分完成但候选均未通过校验。");
-    lines.push(`  终态精确网格下界 ${c0}（候选 c0 / c0+1）`);
-    lines.push("  请确认响应序列口径：第 i 个响应 = LSB(c·(2^i)^e mod n 的解密)，i 从 0 计（第 0 个 = c 本身的 LSB(m)）。");
+    lines.push("校验: m^e mod n ≡ c ✓");
+    lines.push("");
+    lines.push("原理: 第 i 轮（i≥1）查询 c·(2^e)^i mod n，Dec = 2^i·m mod n，其最低位 = floor(2^i·m/n) 的奇偶，");
+    lines.push("     给出 m 落在当前区间的上/下半区；第 0 轮响应 LSB(m) 用于终态奇偶修正。");
+    return {
+      status: "ok",
+      text: lines.join("\n"),
+      json: {
+        mode: "recover",
+        recoveredDec,
+        recoveredHex,
+        verified: true,
+        rounds: nBits,
+      },
+    };
   }
+  lines.push("× 二分完成但候选均未通过校验。");
+  lines.push(`  终态精确网格区间 [${loExact}, ${hiExact}]`);
+  lines.push("  请确认响应序列口径：第 i 个响应 = LSB(c·(2^i)^e mod n 的解密)，i 从 0 计（第 0 个 = c 本身的 LSB(m)）。");
   lines.push("");
   lines.push("原理: 第 i 轮（i≥1）查询 c·(2^e)^i mod n，Dec = 2^i·m mod n，其最低位 = floor(2^i·m/n) 的奇偶，");
   lines.push("     给出 m 落在当前区间的上/下半区；第 0 轮响应 LSB(m) 用于终态奇偶修正。");
-  return lines.join("\n");
+  return oracleProductError(
+    "RSA_LSB_VERIFY_FAILED",
+    "二分恢复候选未通过 LSB(m) 与 m^e mod n === c 校验",
+    lines.join("\n"),
+    {
+      mode: "recover",
+      recoveredDec: null,
+      recoveredHex: null,
+      verified: false,
+      rounds: nBits,
+    },
+  );
+}
+
+/**
+ * LSB Oracle 攻击（真实模式：用户粘贴逐轮 oracle 响应序列）。
+ * 响应序列 = 每轮一位 0/1（第 i 轮对应查询 c·(2^e)^i mod n 的解密最低位），
+ * 支持每行一位或连续 0/1 串（解析时忽略空白）。
+ * @param {bigint} n
+ * @param {bigint} e
+ * @param {bigint} c
+ * @param {string} oracleLog 响应序列文本
+ * @returns {string} 多行报告
+ */
+export function lsbOracleFromLog(n, e, c, oracleLog) {
+  return lsbOracleFromLogCore(n, e, c, oracleLog).text;
+}
+
+function lsbOracleExplain(n, e, c) {
+  const nBits = n !== null ? bigBitLen(n) : null;
+  const lines = ["LSB Oracle 攻击"];
+  if (n !== null) lines.push(`  n = ${n} (${nBits} bits)`);
+  if (e !== null) lines.push(`  e = ${e}`);
+  if (c !== null) lines.push(`  c = ${c}`);
+  lines.push("");
+  lines.push("两种用法（可通过 mode 显式切换 recover / simulate）：");
+  lines.push(
+    `  1. oracleLog（recover 模式）：粘贴逐轮 oracle 响应序列（每轮一位 0/1，每行一轮；连续 0/1 串亦可），` +
+    (nBits !== null ? `\n     共需 ${nBits} 位（n 的位长）。` : "\n     共需 bitLen(n) 位。"),
+  );
+  lines.push("     第 i 个响应 = LSB(c·(2^e)^i mod n 的解密)，i 从 0 计：第 0 个 = LSB(m)，第 i≥1 个决定第 i 次区间对分。");
+  lines.push("  2. m（simulate 模式）：仅用于本地测试时提供已知明文 m 模拟 oracle 并验证二分正确性（非模拟模式不读取也不回显 m）。");
+  lines.push("");
+  lines.push("原理：c' = c·2^e mod n → Dec(c') = 2m mod n；LSB(2m mod n) = floor(2m/n) 的奇偶 →");
+  lines.push("     LSB=0 → m ∈ 下半区，LSB=1 → m ∈ 上半区。逐轮密文乘 2^e、区间对分，log2(n) 轮收敛。");
+  return {
+    status: "ok",
+    text: lines.join("\n"),
+    json: {
+      mode: "explain",
+      hasParams: Boolean(n !== null || e !== null || c !== null),
+      modulusBits: nBits,
+      requiredRounds: nBits,
+      eProvided: e !== null,
+      cProvided: c !== null,
+    },
+  };
 }
 
 function runLsbOracle(text, p) {
-  const nStr = String((p && p.n) || "").trim();
-  const eStr = String((p && p.e) || "").trim();
-  const cStr = String((p && p.c) || "").trim();
-  const mStr = String((p && p.m) || "").trim();
-  const logStr = String((p && p.oracleLog) || "");
-  if (!nStr || !eStr || !cStr) return "需在参数框填入 n、e、c（十进制）；oracle 响应序列或 m 二选一";
-  const n = BigInt(nStr), e = BigInt(eStr), c = BigInt(cStr);
-  const maxBits = Number((p && p.maxBits) || 0);
+  const params = p && typeof p === "object" ? p : {};
+  const hasMode = Object.prototype.hasOwnProperty.call(params, "mode") && params.mode !== undefined;
+  const mode = hasMode ? params.mode : "auto";
+  if (!["auto", "explain", "recover", "simulate"].includes(mode)) {
+    return oracleProductError(
+      "RSA_LSB_UNKNOWN_MODE",
+      `未知运行模式: ${String(mode)}（允许 auto / explain / recover / simulate）`,
+      `未知运行模式: ${String(mode)}（允许 auto / explain / recover / simulate）`,
+      { mode: String(mode), errorCode: "RSA_LSB_UNKNOWN_MODE" },
+    );
+  }
+
+  let maxBits = 0;
+  if (params.maxBits !== undefined && params.maxBits !== "" && params.maxBits !== null) {
+    const rawMaxBits = Number(params.maxBits);
+    if (!Number.isFinite(rawMaxBits) || !Number.isInteger(rawMaxBits) || rawMaxBits < 0) {
+      return oracleProductError(
+        "RSA_LSB_INVALID_PARAMS",
+        "maxBits 必须为非负整数（0 表示自动取 n 的位长）",
+        "参数解析失败：maxBits 必须为非负整数",
+        { mode, errorCode: "RSA_LSB_INVALID_PARAMS" },
+      );
+    }
+    maxBits = rawMaxBits;
+  }
+
+  const nStr = String(params.n ?? "").trim();
+  const eStr = String(params.e ?? "").trim();
+  const cStr = String(params.c ?? "").trim();
+  const mStr = String(params.m ?? "").trim();
+  const logStr = String(params.oracleLog ?? "");
+
+  if (mode === "explain") {
+    let n = null, e = null, c = null;
+    try {
+      if (nStr) n = parseOracleBigInt(nStr, "模数 n", { min: 3n, oddRequired: true });
+      if (eStr) e = parseOracleBigInt(eStr, "公钥指数 e", { min: 1n });
+      if (cStr) c = parseOracleBigInt(cStr, "密文 c", { min: 0n, max: n !== null ? n - 1n : null });
+    } catch (err) {
+      const msg = err && err.message ? err.message : String(err);
+      return oracleProductError("RSA_LSB_INVALID_PARAMS", msg, `参数解析失败：${msg}`, { mode: "explain", errorCode: "RSA_LSB_INVALID_PARAMS" });
+    }
+    return lsbOracleExplain(n, e, c);
+  }
+
+  if (!nStr || !eStr || !cStr) {
+    const msg = "需在参数框填入 n、e、c（十进制）；recover 模式需填 oracleLog，simulate 模式需填模拟明文 m";
+    return oracleProductError("RSA_LSB_INVALID_PARAMS", msg, msg, { mode, errorCode: "RSA_LSB_INVALID_PARAMS" });
+  }
+
+  let n, e, c;
+  try {
+    n = parseOracleBigInt(nStr, "模数 n", { min: 3n, oddRequired: true });
+    e = parseOracleBigInt(eStr, "公钥指数 e", { min: 1n });
+    c = parseOracleBigInt(cStr, "密文 c", { min: 0n, max: n - 1n });
+  } catch (err) {
+    const msg = err && err.message ? err.message : String(err);
+    return oracleProductError("RSA_LSB_INVALID_PARAMS", msg, `参数解析失败：${msg}`, { mode, errorCode: "RSA_LSB_INVALID_PARAMS" });
+  }
+
+  if (mode === "recover") {
+    return lsbOracleFromLogCore(n, e, c, logStr);
+  }
+
+  if (mode === "simulate") {
+    if (!mStr) {
+      return oracleProductError(
+        "RSA_LSB_MISSING_M",
+        "simulate 模式必须提供已知明文 m（仅用于本地模拟验证）",
+        "simulate 模式缺少参数 m：请填入 0 <= m < n 且满足 m^e mod n === c 的明文整数",
+        { mode: "simulate", matched: false, verified: false, rounds: 0 },
+      );
+    }
+    let m;
+    try {
+      m = parseOracleBigInt(mStr, "模拟明文 m", { min: 0n });
+    } catch (err) {
+      const msg = err && err.message ? err.message : String(err);
+      return oracleProductError("RSA_LSB_INVALID_PARAMS", msg, `参数解析失败：${msg}`, { mode: "simulate", matched: false, verified: false, rounds: 0 });
+    }
+    if (m >= n || modPow(m, e, n) !== c) {
+      return oracleProductError(
+        "RSA_LSB_MISMATCH",
+        "给定明文 m 不满足 0 <= m < n 且 m^e mod n === c",
+        "simulate 前置校验失败：给定明文 m 不满足 0 <= m < n 且 m^e mod n === c。",
+        { mode: "simulate", matched: false, verified: false, rounds: 0 },
+      );
+    }
+    return lsbOracleAttackCore(n, e, c, m, maxBits);
+  }
+
+  // mode === "auto"：保留旧版自动分派，但非法/不足响应与不匹配明文均显式报 error
   if (logStr && logStr.trim()) {
-    return lsbOracleFromLog(n, e, c, logStr);
+    return lsbOracleFromLogCore(n, e, c, logStr);
   }
   if (mStr) {
-    const m = BigInt(mStr);
-    return lsbOracleAttack(n, e, c, m, maxBits);
+    let m;
+    try {
+      m = parseOracleBigInt(mStr, "模拟明文 m", { min: 0n });
+    } catch (err) {
+      const msg = err && err.message ? err.message : String(err);
+      return oracleProductError("RSA_LSB_INVALID_PARAMS", msg, `参数解析失败：${msg}`, { mode: "simulate", matched: false, verified: false, rounds: 0 });
+    }
+    if (m >= n || modPow(m, e, n) !== c) {
+      return oracleProductError(
+        "RSA_LSB_MISMATCH",
+        "给定明文 m 不满足 0 <= m < n 且 m^e mod n === c",
+        "simulate 前置校验失败：给定明文 m 不满足 0 <= m < n 且 m^e mod n === c。",
+        { mode: "simulate", matched: false, verified: false, rounds: 0 },
+      );
+    }
+    return lsbOracleAttackCore(n, e, c, m, maxBits);
   }
- // 两者都没给：方法说明
-  const nBits = Number(n.toString(2).length);
-  let lines = [
-    "LSB Oracle 攻击",
-    `  n = ${n}`,
-    `  e = ${e}`,
-    `  c = ${c}`,
-    "",
-    "两种用法（参数框二选一）：",
-    `  1. oracleLog：粘贴逐轮 oracle 响应序列（每轮一位 0/1，每行一轮；连续 0/1 串亦可），`,
-    `     共需 ${nBits} 位（n 的位长）。第 i 个响应 = LSB(c·(2^e)^i mod n 的解密)，i 从 0 计：`,
-    "     第 0 个 = LSB(m)（终态修正用），第 i≥1 个决定第 i 次区间对分。",
-    "  2. m：填入实际明文进入本地模拟模式（自带 oracle 验证攻击正确性）。",
-    "",
-    "原理：c' = c·2^e mod n → Dec(c') = 2m mod n；LSB(2m mod n) = floor(2m/n) 的奇偶 →",
-    "     LSB=0 → m ∈ 下半区，LSB=1 → m ∈ 上半区。逐轮密文乘 2^e、区间对分，log2(n) 轮收敛。",
-  ];
-  return lines.join("\n");
+  return lsbOracleExplain(n, e, c);
 }
 
 // ============ 3. Bleichenbacher 攻击（真实现：双角色本地模拟） ============
@@ -401,7 +625,6 @@ function isPkcsV15(mm, k) {
   if (bytes[0] !== 0x00 || bytes[1] !== 0x02) return false;
   let j = 2;
   while (j < k && bytes[j] !== 0x00) {
-    if (bytes[j] === 0x00) break; // PS 中不允许 00（循环条件已保证，此处双保险）
     j++;
   }
   if (j >= k) return false;      // 没找到 00 分隔符
@@ -410,25 +633,31 @@ function isPkcsV15(mm, k) {
 
 /**
  * 解析 serverKey（hex）：单个大数 = 私钥 d；含分隔符（, ; : 空白 / -）= p,q。
+ * 错误消息绝不回显原始私钥或因子。
  * @returns {{d: bigint}}
  */
 function parseServerKey(hexStr, n, e) {
-  let s = String(hexStr || "").trim().replace(/^0x/i, "");
-  if (!s) throw new Error("serverKey 为空");
-  let parts;
-  if (/[,;:\s-]/.test(s)) {
-    parts = s.split(/[,;:\s-]+/).filter(Boolean);
-    if (parts.length !== 2) throw new Error("serverKey p,q 格式：两个 hex 数用逗号/分号/冒号分隔");
+  const trimmed = String(hexStr || "").trim();
+  if (!trimmed) throw new Error("serverKey 为空");
+  if (/[,;:\s-]/.test(trimmed)) {
+    const parts = trimmed.split(/[,;:\s-]+/).filter(Boolean).map((part) => part.replace(/^0x/i, ""));
+    if (parts.length !== 2) throw new Error("serverKey p,q 格式：需提供两个由逗号/分号/冒号分隔的 hex 素因子");
+    if (!parts[0] || !parts[1] || !/^[0-9a-fA-F]+$/.test(parts[0]) || !/^[0-9a-fA-F]+$/.test(parts[1])) {
+      throw new Error("serverKey p,q 含非法 hex 字符");
+    }
     const p = BigInt("0x" + parts[0]);
     const q = BigInt("0x" + parts[1]);
-    if (p * q !== n) throw new Error("p·q ≠ n：serverKey 与模数不匹配");
+    if (p <= 1n || q <= 1n || p * q !== n) throw new Error("p·q ≠ n：serverKey 与模数不匹配");
     const phi = (p - 1n) * (q - 1n);
     const d = modInverse(e, phi);
+    if (d < 1n) throw new Error("派生私钥 d 非法");
     return { d };
   }
-  s = s.replace(/\s+/g, "");
-  if (!/^[0-9a-fA-F]+$/.test(s)) throw new Error("serverKey 含非法 hex 字符");
-  return { d: BigInt("0x" + s) };
+  const s = trimmed.replace(/^0x/i, "").replace(/\s+/g, "");
+  if (!s || !/^[0-9a-fA-F]+$/.test(s)) throw new Error("serverKey 含非法 hex 字符");
+  const d = BigInt("0x" + s);
+  if (d < 1n) throw new Error("serverKey 私钥 d 必须 >= 1");
+  return { d };
 }
 
 /**
@@ -447,24 +676,33 @@ function mergeIntervals(list) {
   return out;
 }
 
-/**
- * Bleichenbacher 攻击主循环（标准 Step 1 / 2a / 2b / 2c / 3 / 4）。
- * oracle：本地模拟——m0 = c^d mod n 预计算一次，查询 s 的解密 = m0·s mod n
- * （恒等式 (c·s^e)^d ≡ m0·s mod n，gcd(s,n)=1 时精确成立）。
- * @returns {string} 多行报告
- */
-export function bleichenbacherAttack(n, e, c, d, maxS) {
-  const k = Math.ceil(Number(n.toString(2).length) / 8);
-  const B = 1n << BigInt(8 * (k - 2));
+function bleichenbacherAttackCore(n, e, c, d, maxS) {
+  const nBits = bigBitLen(n);
+  const k = Math.ceil(nBits / 8);
+  const maxSBig = BigInt(maxS);
   const lines = [];
   lines.push("Bleichenbacher PKCS#1 v1.5 Padding Oracle 攻击（双角色本地模拟）");
   lines.push(`  n = ${n} (${k} 字节)`);
   lines.push(`  e = ${e}`);
   lines.push(`  c = ${c}`);
-  lines.push(`  B = 2^(8·(${k}-2)) = 2^${8 * (k - 2)}`);
-  lines.push(`  maxS 护栏 = ${maxS} 次 oracle 查询`);
 
- // oracle 侧：本地模拟私钥解密
+  if (k < 12) {
+    lines.push(`  maxS 护栏 = ${maxSBig} 次 oracle 查询`);
+    lines.push("");
+    lines.push(`× 模数长度过小（${k} 字节 < 12 字节）：无法满足 PKCS#1 v1.5 最小填充 0x00 02 + PS(>=8) + 0x00 + 明文。`);
+    return oracleProductError(
+      "RSA_BLEICHENBACHER_PRECONDITION",
+      `模数长度 ${k} 字节过小（PKCS#1 v1.5 至少需要 12 字节）`,
+      lines.join("\n"),
+      { mode: "simulate", modulusBytes: k, preconditionOk: false },
+    );
+  }
+
+  const B = 1n << BigInt(8 * (k - 2));
+  lines.push(`  B = 2^(8·(${k}-2)) = 2^${8 * (k - 2)}`);
+  lines.push(`  maxS 护栏 = ${maxSBig} 次 oracle 查询`);
+
+  // oracle 侧：本地模拟私钥解密
   const m0 = modPow(c, d, n);
   const m0Ok = isPkcsV15(m0, k);
   lines.push(`  oracle 侧解密 c^d mod n ${m0Ok ? "是合法 PKCS#1 v1.5 padding ✓（攻击前提成立）" : "不是合法 PKCS#1 v1.5 padding ✗（m 不在 [2B,3B)，攻击无法收敛）"}`);
@@ -472,9 +710,14 @@ export function bleichenbacherAttack(n, e, c, d, maxS) {
     lines.push("");
     lines.push("说明：Bleichenbacher 攻击要求原始明文本身 padding 合法（m ∈ [2B, 3B-1]）。");
     lines.push("      请用 0x0002||随机非零 PS(≥8)||0x00||message 构造合法密文再试。");
-    return lines.join("\n");
+    return oracleProductError(
+      "RSA_BLEICHENBACHER_PRECONDITION",
+      "oracle 侧解密 c^d mod n 不满足 PKCS#1 v1.5 padding 前提（m 不在 [2B, 3B) 或格式非法）",
+      lines.join("\n"),
+      { mode: "simulate", modulusBytes: k, preconditionOk: false },
+    );
   }
- // 模拟 oracle：查询 s → Dec(c·s^e) = m0·s mod n（精确恒等式，见文件头注释）
+  // 模拟 oracle：查询 s → Dec(c·s^e) = m0·s mod n（精确恒等式，见文件头注释）
   const oracle = (s) => isPkcsV15((m0 * s) % n, k);
 
   let intervals = [[2n * B, 3n * B - 1n]];
@@ -490,19 +733,19 @@ export function bleichenbacherAttack(n, e, c, d, maxS) {
 
   while (true) {
     round++;
- // ---- Step 2：寻找下一个 s ----
+    // ---- Step 2：寻找下一个 s ----
     let sNew = null;
     if (round === 1 || intervals.length >= 2) {
- // Step 1 / 2b：从 ceil(n/3B)（首轮）或 s+1（多区间）线性扫描
-      let cand = round === 1 ? n / (3n * B) + 1n : s + 1n;
+      // Step 1 / 2b：从 ceil(n/3B)（首轮）或 s+1（多区间）线性扫描
+      let cand = round === 1 ? divCeil(n, 3n * B) : s + 1n;
       while (true) {
-        if (oracle(cand)) { sNew = cand; break; }
+        if (BigInt(queries) >= maxSBig) { aborted = true; break; }
         queries++;
-        if (queries > maxS) { aborted = true; break; }
+        if (oracle(cand)) { sNew = cand; break; }
         cand += 1n;
       }
     } else {
- // Step 2c：单区间 [a,b]（a<b），按论文公式逐 r 扫描
+      // Step 2c：单区间 [a,b]（a<b），按论文公式逐 r 扫描
       const [a, b] = intervals[0];
       let r = divCeil(2n * (b * s - 2n * B), n);
       outer:
@@ -511,9 +754,9 @@ export function bleichenbacherAttack(n, e, c, d, maxS) {
         const hi = divFloor(3n * B - 1n + r * n, a);
         let cand = lo > s + 1n ? lo : s + 1n;
         for (; cand <= hi; cand++) {
-          if (oracle(cand)) { sNew = cand; break outer; }
+          if (BigInt(queries) >= maxSBig) { aborted = true; break outer; }
           queries++;
-          if (queries > maxS) { aborted = true; break outer; }
+          if (oracle(cand)) { sNew = cand; break outer; }
         }
         r++;
         if (r > 4n * B + 16n) break; // 病态防护（理论上到不了）
@@ -523,7 +766,7 @@ export function bleichenbacherAttack(n, e, c, d, maxS) {
     s = sNew;
     if (sTrace.length < 8 || sTrace.length % 50 === 0) sTrace.push(s);
 
- // ---- Step 3：区间收缩 / 合并 ----
+    // ---- Step 3：区间收缩 / 合并 ----
     const newIntervals = [];
     for (const [a, b] of intervals) {
       const rMin = divCeil(a * s - 3n * B + 1n, n);
@@ -541,7 +784,7 @@ export function bleichenbacherAttack(n, e, c, d, maxS) {
     let width = 0n;
     for (const [a, b] of intervals) width += b - a + 1n;
 
- // ---- Step 4：单点区间 → 解出 m ----
+    // ---- Step 4：单点区间 → 解出 m ----
     if (intervals.length === 1 && intervals[0][0] === intervals[0][1]) {
       mFound = intervals[0][0];
       break;
@@ -564,71 +807,249 @@ export function bleichenbacherAttack(n, e, c, d, maxS) {
     if (progress.length > 6) lines.push(`  ...（共 ${progress.length} 条快照，略）`);
   }
   lines.push("");
+
+  let resultStatus = "error";
+  let resultError = null;
+  let resultJson = null;
+
   if (mFound !== null) {
- // 最终校验：m^e ≡ c mod n
+    // 最终校验：m^e ≡ c mod n
     const ok = modPow(mFound, e, n) === c;
     const mb = bigToBytes(mFound, k);
+    const recoveredDec = mFound.toString();
+    const recoveredHex = "0x" + bytesToHexStr(mb);
     lines.push(ok ? "=== 攻击成功 ===" : "=== 结束（校验未通过）===");
     lines.push(`轮数: ${round}`);
-    lines.push(`oracle 查询总数: ${queries + 1}`);
+    lines.push(`oracle 查询总数: ${queries}`);
     lines.push(`最终区间: [${intervals[0][0]}, ${intervals[0][1]}]`);
-    lines.push(`恢复明文 m = ${mFound}`);
-    lines.push(`hex = 0x${bytesToHexStr(mb)}`);
+    lines.push(`恢复明文 m = ${recoveredDec}`);
+    lines.push(`hex = ${recoveredHex}`);
     lines.push(`UTF-8 尝试: ${bytesToUtf8Safe(mb)}`);
     lines.push(`校验: m^e mod n ${ok ? "≡ c ✓" : "≠ c ✗"}`);
+    if (ok) {
+      resultStatus = "ok";
+      resultJson = {
+        mode: "simulate",
+        queries,
+        rounds: round,
+        converged: true,
+        verified: true,
+        recoveredDec,
+        recoveredHex,
+      };
+    } else {
+      resultStatus = "error";
+      resultError = {
+        code: "RSA_BLEICHENBACHER_VERIFY_FAILED",
+        message: "收敛结果未通过 m^e mod n === c 校验（请确认 serverKey 与公钥匹配）",
+      };
+      resultJson = {
+        mode: "simulate",
+        queries,
+        rounds: round,
+        converged: true,
+        verified: false,
+      };
+    }
   } else if (aborted) {
-    lines.push(`× 达到 maxS 护栏（${maxS} 次查询），攻击中止。`);
+    lines.push(`× 达到 maxS 护栏（${maxSBig} 次查询），攻击中止。`);
     lines.push(`轮数: ${round} · 已用查询: ${queries} · 当前 s = ${s}`);
     lines.push(`当前区间（${intervals.length} 个）:`);
     for (const [a, b] of intervals.slice(0, 5)) lines.push(`  [${a}, ${b}] 宽 ${b - a + 1n}`);
     lines.push("建议：增大 maxS（1024-bit 通常需 ~2^20 次查询），或确认 oracle 侧私钥正确。");
+    resultStatus = "timeout";
+    resultError = {
+      code: "RSA_BLEICHENBACHER_BUDGET",
+      message: `达到 maxS 护栏（${maxSBig} 次查询），模拟在收敛前中止`,
+    };
+    resultJson = {
+      mode: "simulate",
+      queries,
+      maxS: Number(maxSBig),
+      rounds: round,
+      converged: false,
+      verified: false,
+      intervalCount: intervals.length,
+    };
   } else {
     lines.push(`× 循环异常终止（轮数 ${round}，查询 ${queries}）。`);
+    resultStatus = "error";
+    resultError = {
+      code: "RSA_BLEICHENBACHER_FAILED",
+      message: "Bleichenbacher 区间归约未收敛",
+    };
+    resultJson = {
+      mode: "simulate",
+      queries,
+      rounds: round,
+      converged: false,
+      verified: false,
+    };
   }
+
   lines.push("");
   lines.push("原理：oracle 只回答 padding 合法与否。构造 c' = c·s^e mod n 使 Dec(c') = m·s mod n 落在");
   lines.push("     [2B,3B) → 以 s 反解 m 的可行区间；Step 3 收缩合并区间，直到区间收缩为单点即 m。");
-  return lines.join("\n");
+  return {
+    status: resultStatus,
+    ...(resultError ? { error: resultError } : {}),
+    text: lines.join("\n"),
+    json: resultJson,
+  };
+}
+
+/**
+ * Bleichenbacher 攻击主循环（标准 Step 1 / 2a / 2b / 2c / 3 / 4）。
+ * oracle：本地模拟——m0 = c^d mod n 预计算一次，查询 s 的解密 = m0·s mod n
+ * （恒等式 (c·s^e)^d ≡ m0·s mod n，gcd(s,n)=1 时精确成立）。
+ * @returns {string} 多行报告
+ */
+export function bleichenbacherAttack(n, e, c, d, maxS) {
+  return bleichenbacherAttackCore(n, e, c, d, maxS).text;
+}
+
+function bleichenbacherExplain(n, e, c) {
+  const modulusBytes = n !== null ? Math.ceil(bigBitLen(n) / 8) : null;
+  const bExponent = modulusBytes !== null && modulusBytes >= 2 ? 8 * (modulusBytes - 2) : null;
+  const B = bExponent !== null ? (1n << BigInt(bExponent)) : null;
+  const twoB = B !== null ? (2n * B).toString() : null;
+  const threeBMinus1 = B !== null ? (3n * B - 1n).toString() : null;
+  const maxMessageBytes = modulusBytes !== null ? modulusBytes - 11 : null;
+  const preconditionEligible = modulusBytes !== null ? modulusBytes >= 12 : null;
+
+  const lines = ["Bleichenbacher PKCS#1 v1.5 Padding Oracle 攻击"];
+  if (n !== null) lines.push(`  n = ${n} (${modulusBytes} 字节)`);
+  if (e !== null) lines.push(`  e = ${e}`);
+  if (c !== null) lines.push(`  c = ${c}`);
+  lines.push("");
+  lines.push("本次仅输出 PKCS#1 v1.5 参数边界与攻击前提（不使用也不读取私钥）：");
+  lines.push("  PKCS#1 v1.5 格式：0x00 02 <PS≥8字节非零> 0x00 <message>");
+  if (modulusBytes !== null) {
+    if (modulusBytes >= 2) {
+      lines.push(`  B = 2^(8·(${modulusBytes}-2)) = 2^${bExponent}（padding 下界），初始明文区间 [2B, 3B-1]`);
+    } else {
+      lines.push(`  模数仅 ${modulusBytes} 字节（不足 2 字节，无法定义 PKCS#1 v1.5 B 边界）`);
+    }
+    lines.push(`  明文最大长度: ${maxMessageBytes} 字节${modulusBytes < 12 ? "（模数 < 12 字节，无法容纳最小合法 PKCS#1 v1.5 填充）" : ""}`);
+  } else {
+    lines.push("  B = 2^(8·(k-2))（k 为模数字节长），初始明文区间 [2B, 3B-1]，模数至少需 12 字节");
+  }
+  lines.push("");
+  lines.push("本地模拟需在 simulate 模式并在 serverKey 填入 oracle 侧私钥（hex）：");
+  lines.push("  · 私钥 d（单个 hex 大数），或");
+  lines.push("  · p,q（两个 hex 数，逗号分隔）——自动算 d");
+  lines.push("");
+  lines.push("填入后本工具在本地运行标准 Bleichenbacher 区间归约循环（Step 1/2a/2b/2c/3/4）模拟解出 m：");
+  lines.push("  s1 从 ceil(n/3B) 起线性扫描找 PKCS 合规 s；随后按论文公式收缩/合并区间；");
+  lines.push("  区间收缩为单点即明文。maxS 护栏默认 100 万次查询防卡死，每 5000 次查询输出进度快照。");
+
+  return {
+    status: "ok",
+    text: lines.join("\n"),
+    json: {
+      mode: "explain",
+      modulusBytes,
+      bExponent,
+      twoB,
+      threeBMinus1,
+      maxMessageBytes,
+      preconditionEligible,
+    },
+  };
 }
 
 function runBleichenbacher(text, p) {
-  const nStr = String((p && p.n) || "").trim();
-  const eStr = String((p && p.e) || "").trim();
-  const cStr = String((p && p.c) || "").trim();
-  const keyStr = String((p && p.serverKey) || "").trim();
-  const maxS = Math.max(1000, Number((p && p.maxS) || 1000000));
-  if (!nStr || !eStr || !cStr) return "需在参数框填入 n、e、c（十进制）+ serverKey（hex：私钥 d，或 p,q 用逗号分隔）";
-  const n = BigInt(nStr), e = BigInt(eStr), c = BigInt(cStr);
-  if (!keyStr) {
-    const nBytes = Math.ceil(Number(n.toString(2).length) / 8);
-    let lines = [
-      "Bleichenbacher PKCS#1 v1.5 Padding Oracle 攻击",
-      `  n = ${n} (${nBytes} 字节)`,
-      `  e = ${e}`,
-      `  c = ${c}`,
-      "",
-      "本次未提供 serverKey，仅输出参数与攻击前提：",
-      "  PKCS#1 v1.5 格式：0x00 02 <PS≥8字节非零> 0x00 <message>",
-      `  B = 2^(8·(${nBytes}-2)) = 2^${8 * (nBytes - 2)}（padding 下界），初始明文区间 [2B, 3B-1]`,
-      `  明文最大长度: ${nBytes - 11} 字节`,
-      "",
-      "完整攻击需在 serverKey 填入 oracle 侧私钥（hex）：",
-      "  · 私钥 d（单个 hex 大数），或",
-      "  · p,q（两个 hex 数，逗号分隔）——自动算 d",
-      "",
-      "填入后本工具即运行标准 Bleichenbacher 区间归约循环（Step 1/2a/2b/2c/3/4）解出 m：",
-      "  s1 从 ceil(n/3B) 起线性扫描找 PKCS 合规 s；随后按论文公式收缩/合并区间；",
-      "  区间收缩为单点即明文。maxS 护栏默认 100 万次查询防卡死，每 5000 次查询输出进度快照。",
-    ];
-    return lines.join("\n");
+  const params = p && typeof p === "object" ? p : {};
+  const hasMode = Object.prototype.hasOwnProperty.call(params, "mode") && params.mode !== undefined;
+  const mode = hasMode ? params.mode : "auto";
+  if (!["auto", "explain", "simulate"].includes(mode)) {
+    return oracleProductError(
+      "RSA_BLEICHENBACHER_UNKNOWN_MODE",
+      `未知运行模式: ${String(mode)}（允许 auto / explain / simulate）`,
+      `未知运行模式: ${String(mode)}（允许 auto / explain / simulate）`,
+      { mode: String(mode), errorCode: "RSA_BLEICHENBACHER_UNKNOWN_MODE" },
+    );
   }
+
+  const nStr = String(params.n ?? "").trim();
+  const eStr = String(params.e ?? "").trim();
+  const cStr = String(params.c ?? "").trim();
+  const keyStr = String(params.serverKey ?? "").trim();
+
+  if (mode === "explain") {
+    if (keyStr) {
+      const msg = "explain 模式仅做 PKCS#1 v1.5 前提分析，不接受也不使用 serverKey；如需本地模拟请切换 simulate 模式";
+      return oracleProductError(
+        "RSA_BLEICHENBACHER_KEY_CONFLICT",
+        msg,
+        msg,
+        { mode: "explain", errorCode: "RSA_BLEICHENBACHER_KEY_CONFLICT" },
+      );
+    }
+    let n = null, e = null, c = null;
+    try {
+      if (nStr) n = parseOracleBigInt(nStr, "模数 n", { min: 3n });
+      if (eStr) e = parseOracleBigInt(eStr, "公钥指数 e", { min: 1n });
+      if (cStr) c = parseOracleBigInt(cStr, "密文 c", { min: 0n, max: n !== null ? n - 1n : null });
+    } catch (err) {
+      const msg = err && err.message ? err.message : String(err);
+      return oracleProductError("RSA_BLEICHENBACHER_INVALID_PARAMS", msg, `参数解析失败：${msg}`, { mode: "explain", errorCode: "RSA_BLEICHENBACHER_INVALID_PARAMS" });
+    }
+    return bleichenbacherExplain(n, e, c);
+  }
+
+  if (!nStr || !eStr || !cStr) {
+    const msg = "需在参数框填入 n、e、c（十进制）+ serverKey（hex：私钥 d，或 p,q 用逗号分隔）";
+    return oracleProductError("RSA_BLEICHENBACHER_INVALID_PARAMS", msg, msg, { mode, errorCode: "RSA_BLEICHENBACHER_INVALID_PARAMS" });
+  }
+
+  let n, e, c;
+  try {
+    n = parseOracleBigInt(nStr, "模数 n", { min: 3n });
+    e = parseOracleBigInt(eStr, "公钥指数 e", { min: 1n });
+    c = parseOracleBigInt(cStr, "密文 c", { min: 0n, max: n - 1n });
+  } catch (err) {
+    const msg = err && err.message ? err.message : String(err);
+    return oracleProductError("RSA_BLEICHENBACHER_INVALID_PARAMS", msg, `参数解析失败：${msg}`, { mode, errorCode: "RSA_BLEICHENBACHER_INVALID_PARAMS" });
+  }
+
+  let maxS = 1000000;
+  if (params.maxS !== undefined && params.maxS !== "" && params.maxS !== null) {
+    const rawMaxS = Number(params.maxS);
+    if (!Number.isFinite(rawMaxS) || !Number.isInteger(rawMaxS) || rawMaxS < 1) {
+      return oracleProductError(
+        "RSA_BLEICHENBACHER_INVALID_PARAMS",
+        "maxS 必须为有限正整数（>= 1）",
+        "参数解析失败：maxS 必须为有限正整数（>= 1）",
+        { mode, errorCode: "RSA_BLEICHENBACHER_INVALID_PARAMS" },
+      );
+    }
+    maxS = rawMaxS;
+  }
+
+  if (mode === "auto" && !keyStr) {
+    return bleichenbacherExplain(n, e, c);
+  }
+
+  if (!keyStr) {
+    const msg = "simulate 模式必须提供 serverKey（hex：私钥 d，或 p,q 逗号分隔）";
+    return oracleProductError("RSA_BLEICHENBACHER_BAD_KEY", msg, msg, { mode: "simulate", errorCode: "RSA_BLEICHENBACHER_BAD_KEY" });
+  }
+
   let d;
   try {
     ({ d } = parseServerKey(keyStr, n, e));
   } catch (err) {
-    return "serverKey 解析失败：" + (err && err.message ? err.message : String(err));
+    const msg = err && err.message ? err.message : String(err);
+    return oracleProductError(
+      "RSA_BLEICHENBACHER_BAD_KEY",
+      `serverKey 解析失败：${msg}`,
+      `serverKey 解析失败：${msg}`,
+      { mode: "simulate", errorCode: "RSA_BLEICHENBACHER_BAD_KEY" },
+    );
   }
-  return bleichenbacherAttack(n, e, c, d, BigInt(maxS));
+
+  return bleichenbacherAttackCore(n, e, c, d, BigInt(maxS));
 }
 
 // ============ 4. Coppersmith 小根攻击（真实现：Howgrave-Graham + LLL） ============
@@ -802,11 +1223,10 @@ export function coppersmithStereotyped(n, e, c, prefixBytes, suffixBytes, unknow
  // ---- 构造多项式 f(x) ----
   const hasPrefix = prefixBytes && prefixBytes.length > 0;
   const hasSuffix = suffixBytes && suffixBytes.length > 0;
-  if (!hasPrefix && !hasSuffix) throw new Error("需在参数框提供已知明文前缀或后缀（二者之一）");
-  if (hasPrefix && hasSuffix) throw new Error("前缀与后缀只能二选一（前缀场景：m = 前缀||未知；后缀场景：m = 未知||后缀）");
+  if (!hasPrefix && !hasSuffix) throw new Error("需在参数框提供已知明文前缀或后缀（支持单独或同时提供）");
   let f;      // 多项式系数（BigInt[], mod n，首一）
   let mPoly;  // 描述
-  if (hasPrefix) {
+  if (hasPrefix && !hasSuffix) {
     const A = bigFromBytes(prefixBytes) * (1n << BigInt(8 * u));
  // m = A + x → f = (A + x)^e − c
     const coefs = new Array(d + 1).fill(0n);
@@ -823,18 +1243,20 @@ export function coppersmithStereotyped(n, e, c, prefixBytes, suffixBytes, unknow
     f = polyTrim(coefs.map((x) => ((x % n) + n) % n));
     mPoly = `f(x) = (${A} + x)^${e} − c  (mod n)，m = 前缀·256^${u} + x`;
   } else {
-    const S = bigFromBytes(suffixBytes);
- // m = x·256^(后缀字节数) + S —— 未知段在高位，位移量由后缀长度决定（不是未知字节数）
-    const K = 1n << BigInt(8 * suffixBytes.length);
+    const suffShift = 1n << BigInt(8 * suffixBytes.length);
+    const prefPart = hasPrefix ? bigFromBytes(prefixBytes) * (1n << BigInt(8 * (u + suffixBytes.length))) : 0n;
+    const S = prefPart + bigFromBytes(suffixBytes);
+ // m = K·x + S（纯后缀：prefPart=0；前后缀夹心：m = 前缀||x||后缀）
+    const K = suffShift;
  // f_raw = (K·x + S)^e − c，首项系数 K^e 非首一 → 乘模逆规整
     const coefs = new Array(d + 1).fill(0n);
     let binom = 1n;
     let sPow = 1n;
     const sPows = [];
-    for (let i = 0; i <= d; i++) { sPows.push(sPow); sPow *= S; }
+    for (let i = 0; i <= d; i++) { sPows.push(sPow); sPow = (sPow * S) % n; }
     let kPow = 1n;
     const kPows = [];
-    for (let i = 0; i <= d; i++) { kPows.push(kPow); kPow *= K; }
+    for (let i = 0; i <= d; i++) { kPows.push(kPow); kPow = (kPow * K) % n; }
     for (let i = 0; i <= d; i++) {
       coefs[i] = (binom * sPows[d - i] % n) * kPows[i] % n;
       binom = binom * BigInt(d - i) / BigInt(i + 1); // C(e,i) 迭代（前缀分支同式）
@@ -843,14 +1265,18 @@ export function coppersmithStereotyped(n, e, c, prefixBytes, suffixBytes, unknow
     const fRaw = polyTrim(coefs.map((x) => ((x % n) + n) % n));
     const inv = modInverse(fRaw[d], n);
     f = polyTrim(fRaw.map((x) => (x * inv) % n));
-    mPoly = `f(x) = (256^${suffixBytes.length}·x + ${S})^${e} − c  (mod n)（已首一化），m = x·256^${suffixBytes.length} + 后缀`;
+    mPoly = hasPrefix
+      ? `f(x) = (256^${suffixBytes.length}·x + ${S})^${e} − c  (mod n)（已首一化），m = 前缀||x(${u}B)||后缀`
+      : `f(x) = (256^${suffixBytes.length}·x + ${S})^${e} − c  (mod n)（已首一化），m = x·256^${suffixBytes.length} + 后缀`;
   }
   lines.push(`  ${mPoly}`);
   lines.push("");
 
   if (u === 0 || X === 1n) {
  // 未知部分为 0：直接验证
-    const cand = hasPrefix ? bigFromBytes(prefixBytes) * (1n << 0n) : bigFromBytes(suffixBytes);
+    const cand = hasPrefix && hasSuffix
+      ? bigFromBytes(prefixBytes) * (1n << BigInt(8 * suffixBytes.length)) + bigFromBytes(suffixBytes)
+      : hasPrefix ? bigFromBytes(prefixBytes) : bigFromBytes(suffixBytes);
     const ok = modPow(cand, e, n) === c;
     lines.push(ok ? `未知字节数为 0：直接验证 m=${cand}，m^e mod n ≡ c ✓` : "未知字节数为 0：验证未通过，检查输入");
     return lines.join("\n");
@@ -923,10 +1349,12 @@ export function coppersmithStereotyped(n, e, c, prefixBytes, suffixBytes, unknow
       if (chain.length < 2) continue;
       const roots = isolateIntegerRoots(chain, 0n, X, 4);
       for (const x of roots) {
- // 还原完整明文并验证
-        const fullM = hasPrefix
+        // 还原完整明文并验证
+        const fullM = hasPrefix && !hasSuffix
           ? bigFromBytes(prefixBytes) * (1n << BigInt(8 * u)) + x
-          : x * (1n << BigInt(8 * suffixBytes.length)) + bigFromBytes(suffixBytes);
+          : (hasPrefix ? bigFromBytes(prefixBytes) * (1n << BigInt(8 * (u + suffixBytes.length))) : 0n)
+            + x * (1n << BigInt(8 * suffixBytes.length))
+            + bigFromBytes(suffixBytes);
         if (beta === 1) {
           if (modPow(fullM, e, n) === c) { recovered = { x, fullM }; usedPick = picked; break; }
         } else {
@@ -971,6 +1399,1152 @@ function zerosThenOne(i) {
   return a;
 }
 
+// 灵活大整数解析：支持十进制、0x/0b/0o 前缀、下划线/空格分隔及尾缀 L
+function parseBigInput(raw, label) {
+  if (typeof raw === "bigint") return raw;
+  if (typeof raw === "number") {
+    if (!Number.isSafeInteger(raw)) throw new Error(`${label} 非安全整数`);
+    return BigInt(raw);
+  }
+  let s = String(raw ?? "").trim();
+  if (!s) throw new Error(`缺少参数 ${label}`);
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+    s = s.slice(1, -1).trim();
+  }
+  const clean = s.replace(/[\s_,]/g, "").replace(/[Ll]$/, "");
+  if (!clean) throw new Error(`缺少参数 ${label}`);
+  let sign = 1n;
+  let body = clean;
+  if (body.startsWith("+")) body = body.slice(1);
+  else if (body.startsWith("-")) { sign = -1n; body = body.slice(1); }
+  if (/^0[xX][0-9a-fA-F]+$/.test(body)) return sign * BigInt(body);
+  if (/^0[bB][01]+$/.test(body)) return sign * BigInt(body);
+  if (/^0[oO][0-7]+$/.test(body)) return sign * BigInt(body);
+  if (/^\d+$/.test(body)) return sign * BigInt(body);
+  if (/^[0-9a-fA-F]+$/.test(body) && /[a-fA-F]/.test(body)) return sign * BigInt("0x" + body);
+  throw new Error(`${label} 格式非法：${s.slice(0, 40)}`);
+}
+
+function parseBigInputOpt(raw, label) {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw === "string" && !raw.trim()) return null;
+  return parseBigInput(raw, label);
+}
+
+function bigToMinBytes(v) {
+  if (v <= 0n) return new Uint8Array([0]);
+  let hex = v.toString(16);
+  if (hex.length % 2) hex = "0" + hex;
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
+
+function extractPrintableRuns(bytes, minLen = 6) {
+  const runs = [];
+  let cur = "";
+  for (let i = 0; i < bytes.length; i++) {
+    const b = bytes[i];
+    if (b >= 0x20 && b <= 0x7e) {
+      cur += String.fromCharCode(b);
+    } else {
+      if (cur.length >= minLen) runs.push(cur);
+      cur = "";
+    }
+  }
+  if (cur.length >= minLen) runs.push(cur);
+  return runs;
+}
+
+// ============================================================
+// 高性能确定性 BigFloat LLL（用于高维 / 大数 Coppersmith 格归约）
+// 算法依据：Lenstra-Lenstra-Lovász (1982) + Nguyen-Stehlé 浮点重正交思想，
+// 结合下三角精确整数预归约 + 指数归一化 BigInt 浮点 + 周期性高精度 MGS 刷新。
+// 纯 BigInt 实现，无 DOM、无随机源，带时间 / 迭代 / AbortSignal 三重护栏。
+// ============================================================
+const HEX_TOP_BITS = new Uint8Array(128);
+for (let i = 1; i < 16; i++) {
+  HEX_TOP_BITS[i.toString(16).charCodeAt(0)] = 32 - Math.clz32(i);
+}
+function fastBitLenPos(a) {
+  const h = a.toString(16);
+  return ((h.length - 1) << 2) + HEX_TOP_BITS[h.charCodeAt(0)];
+}
+function bigBitLen(x) {
+  if (x === 0n) return 0;
+  return fastBitLenPos(x < 0n ? -x : x);
+}
+function roundDivBig(a, b) {
+  if (b < 0n) { a = -a; b = -b; }
+  const neg = a < 0n;
+  const abs = neg ? -a : a;
+  const q = (abs + (b >> 1n)) / b;
+  return neg ? -q : q;
+}
+function modNorm(a, m) {
+  const r = a % m;
+  return r < 0n ? r + m : r;
+}
+
+export function fastBigFloatLLL(inputBasis, opts = {}) {
+  const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
+  const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+  const dim = inputBasis.length;
+  if (dim === 0) return { basis: [], finished: true, iter: 0, swaps: 0, elapsedMs: 0 };
+  const cols = inputBasis[0].length;
+  const B = inputBasis.map((r) => r.slice());
+
+  const maxIter = Math.max(1000, Number(opts.maxIter || 150000));
+  const maxMs = Number.isFinite(Number(opts.maxMs)) && Number(opts.maxMs) > 0 ? Number(opts.maxMs) : 15000;
+  const shouldStop = typeof opts.shouldStop === "function" ? opts.shouldStop : () => false;
+  const deltaNum = BigInt(opts.deltaNum || 3n);
+  const deltaDen = BigInt(opts.deltaDen || 4n);
+
+  // Detect lower-triangular square basis with non-zero diagonal
+  let isLowerTri = dim === cols;
+  if (isLowerTri) {
+    outerTri:
+    for (let i = 0; i < dim; i++) {
+      if (B[i][i] === 0n) { isLowerTri = false; break; }
+      for (let j = i + 1; j < cols; j++) {
+        if (B[i][j] !== 0n) { isLowerTri = false; break outerTri; }
+      }
+    }
+  }
+
+  // Exact lower-triangular integer pre-reduction: reduces every |mu[i][j]| <= 0.5 at zero precision cost
+  let minDiagBits = Infinity;
+  let maxDiagBits = 0;
+  if (isLowerTri) {
+    for (let i = 0; i < dim; i++) {
+      if (B[i][i] < 0n) {
+        for (let c = 0; c <= i; c++) B[i][c] = -B[i][c];
+      }
+      const bl = bigBitLen(B[i][i]);
+      if (bl < minDiagBits) minDiagBits = bl;
+      if (bl > maxDiagBits) maxDiagBits = bl;
+      for (let j = i - 1; j >= 0; j--) {
+        const q = roundDivBig(B[i][j], B[j][j]);
+        if (q !== 0n) {
+          for (let c = 0; c <= j; c++) B[i][c] -= q * B[j][c];
+        }
+      }
+    }
+  } else {
+    for (let i = 0; i < dim; i++) {
+      let rowMax = 0;
+      for (let c = 0; c < cols; c++) {
+        const bl = bigBitLen(B[i][c]);
+        if (bl > rowMax) rowMax = bl;
+      }
+      if (rowMax > 0) {
+        if (rowMax < minDiagBits) minDiagBits = rowMax;
+        if (rowMax > maxDiagBits) maxDiagBits = rowMax;
+      }
+    }
+  }
+
+  const spreadBits = Number.isFinite(minDiagBits) ? Math.max(0, maxDiagBits - minDiagBits) : 256;
+  const P = opts.precisionBits
+    ? Math.max(128, Math.min(2048, Number(opts.precisionBits)))
+    : Math.max(384, Math.min(1024, Math.ceil((spreadBits * 0.75 + 128) / 64) * 64));
+  const refreshEvery = Math.max(200, Number(opts.refreshEvery || 2500));
+  const refreshBits = Math.max(P * 2, spreadBits + 256, 1024);
+
+  const ZERO = { m: 0n, e: 0 };
+  function makeBF(bits) {
+    const shDivNum = bits + 8;
+    const shDiv = BigInt(shDivNum);
+    function norm(m, e) {
+      if (m === 0n) return ZERO;
+      const neg = m < 0n;
+      let a = neg ? -m : m;
+      const bl = fastBitLenPos(a);
+      if (bl > bits) { const sh = bl - bits; a >>= BigInt(sh); e += sh; }
+      else if (bl < bits) { const sh = bits - bl; a <<= BigInt(sh); e -= sh; }
+      return { m: neg ? -a : a, e };
+    }
+    const fromBig = (x) => norm(x, 0);
+    function add(a, b) {
+      if (a.m === 0n) return b;
+      if (b.m === 0n) return a;
+      if (a.e < b.e) { const t = a; a = b; b = t; }
+      const diff = a.e - b.e;
+      if (diff > shDivNum) return a;
+      return norm((a.m << BigInt(diff)) + b.m, b.e);
+    }
+    const sub = (a, b) => add(a, { m: -b.m, e: b.e });
+    const mul = (a, b) => (a.m === 0n || b.m === 0n) ? ZERO : norm(a.m * b.m, a.e + b.e);
+    function div(a, b) {
+      if (a.m === 0n || b.m === 0n) return ZERO;
+      return norm((a.m << shDiv) / b.m, a.e - b.e - shDivNum);
+    }
+    function round(a) {
+      if (a.m === 0n) return 0n;
+      if (a.e >= 0) return a.m << BigInt(a.e);
+      const sh = -a.e;
+      if (sh > bits + 2) return 0n;
+      const neg = a.m < 0n;
+      const abs = neg ? -a.m : a.m;
+      const q = (abs + (1n << BigInt(sh - 1))) >> BigInt(sh);
+      return neg ? -q : q;
+    }
+    const cmp = (a, b) => { const d = sub(a, b); return d.m < 0n ? -1 : d.m > 0n ? 1 : 0; };
+    return { norm, fromBig, add, sub, mul, div, round, cmp };
+  }
+
+  const bf = makeBF(P);
+  function computeMgsGso(mat, bits) {
+    const hbf = makeBF(bits);
+    const Bstar = new Array(dim);
+    const muH = Array.from({ length: dim }, () => new Array(dim).fill(ZERO));
+    const BnH = new Array(dim).fill(ZERO);
+    const dot = (u, v) => {
+      let s = ZERO;
+      for (let c = 0; c < cols; c++) {
+        if (u[c].m !== 0n && v[c].m !== 0n) s = hbf.add(s, hbf.mul(u[c], v[c]));
+      }
+      return s;
+    };
+    for (let i = 0; i < dim; i++) {
+      const v = mat[i].map(hbf.fromBig);
+      for (let pass = 0; pass < 2; pass++) {
+        for (let j = 0; j < i; j++) {
+          const m = BnH[j].m === 0n ? ZERO : hbf.div(dot(v, Bstar[j]), BnH[j]);
+          muH[i][j] = pass === 0 ? m : hbf.add(muH[i][j], m);
+          if (m.m !== 0n) {
+            const bsj = Bstar[j];
+            for (let c = 0; c < cols; c++) {
+              if (bsj[c].m !== 0n) v[c] = hbf.sub(v[c], hbf.mul(m, bsj[c]));
+            }
+          }
+        }
+      }
+      Bstar[i] = v;
+      BnH[i] = dot(v, v);
+    }
+    const muOut = Array.from({ length: dim }, (_, i) =>
+      Array.from({ length: dim }, (_, j) => (j < i ? bf.norm(muH[i][j].m, muH[i][j].e) : ZERO))
+    );
+    const BnOut = BnH.map((x) => bf.norm(x.m, x.e));
+    return { mu: muOut, Bn: BnOut };
+  }
+
+  let mu;
+  let Bn;
+  if (isLowerTri) {
+    mu = Array.from({ length: dim }, () => new Array(dim).fill(ZERO));
+    Bn = new Array(dim).fill(ZERO);
+    for (let i = 0; i < dim; i++) {
+      const di = bf.fromBig(B[i][i]);
+      Bn[i] = bf.mul(di, di);
+      for (let j = 0; j < i; j++) {
+        mu[i][j] = bf.div(bf.fromBig(B[i][j]), bf.fromBig(B[j][j]));
+      }
+    }
+  } else {
+    ({ mu, Bn } = computeMgsGso(B, refreshBits));
+  }
+
+  const deltaBF = bf.div(bf.fromBig(deltaNum), bf.fromBig(deltaDen));
+  let k = 1;
+  let iter = 0;
+  let swaps = 0;
+  let aborted = false;
+
+  while (k < dim && iter++ < maxIter) {
+    if ((iter & 255) === 0 && (now() - t0 > maxMs || shouldStop())) {
+      aborted = true;
+      break;
+    }
+    let needRefresh = false;
+    for (let j = k - 1; j >= 0; j--) {
+      const q = bf.round(mu[k][j]);
+      if (q === 0n) continue;
+      const bk = B[k];
+      const bj = B[j];
+      for (let c = 0; c < cols; c++) bk[c] -= q * bj[c];
+      if (bigBitLen(q) > P - 64) {
+        needRefresh = true;
+        break;
+      }
+      const qbf = bf.fromBig(q);
+      for (let l = 0; l < j; l++) mu[k][l] = bf.sub(mu[k][l], bf.mul(qbf, mu[j][l]));
+      mu[k][j] = bf.sub(mu[k][j], qbf);
+    }
+    if (needRefresh) {
+      ({ mu, Bn } = computeMgsGso(B, refreshBits));
+      continue;
+    }
+    const muk = mu[k][k - 1];
+    const rhs = bf.mul(bf.sub(deltaBF, bf.mul(muk, muk)), Bn[k - 1]);
+    if (Bn[k - 1].m === 0n || bf.cmp(Bn[k], rhs) >= 0) {
+      k++;
+    } else {
+      swaps++;
+      const tmp = B[k]; B[k] = B[k - 1]; B[k - 1] = tmp;
+      const Bk1 = Bn[k - 1];
+      const Bk = Bn[k];
+      const Bnew = bf.add(Bk, bf.mul(bf.mul(muk, muk), Bk1));
+      if (Bnew.m === 0n) {
+        ({ mu, Bn } = computeMgsGso(B, refreshBits));
+        k = Math.max(k - 1, 1);
+        continue;
+      }
+      const newMuk = bf.div(bf.mul(muk, Bk1), Bnew);
+      for (let j = 0; j < k - 1; j++) {
+        const t = mu[k][j]; mu[k][j] = mu[k - 1][j]; mu[k - 1][j] = t;
+      }
+      mu[k][k - 1] = newMuk;
+      Bn[k - 1] = Bnew;
+      Bn[k] = bf.div(bf.mul(Bk1, Bk), Bnew);
+      for (let i = k + 1; i < dim; i++) {
+        const t = mu[i][k];
+        const mik = bf.sub(mu[i][k - 1], bf.mul(muk, t));
+        mu[i][k] = mik;
+        mu[i][k - 1] = bf.add(t, bf.mul(newMuk, mik));
+      }
+      if (swaps % refreshEvery === 0) {
+        ({ mu, Bn } = computeMgsGso(B, refreshBits));
+      }
+      k = Math.max(k - 1, 1);
+    }
+  }
+
+  return {
+    basis: B,
+    finished: k === dim && !aborted,
+    aborted,
+    iter,
+    swaps,
+    precisionBits: P,
+    elapsedMs: Number((now() - t0).toFixed(2)),
+  };
+}
+
+// ============================================================
+// 确定性 Cantor-Zassenhaus 模素数求根（毫秒级提取高次整系数多项式小整数根）
+// 使用确定性公开大素数常量（M127 / P130 / P255 / M521）与确定性 LCG，零随机依赖。
+// ============================================================
+const ROOT_PRIMES = [
+  { maxBits: 125, p: (1n << 127n) - 1n },
+  { maxBits: 128, p: (1n << 130n) - 5n },
+  { maxBits: 253, p: (1n << 255n) - 19n },
+  { maxBits: 519, p: (1n << 521n) - 1n },
+];
+
+function polyTrimModP(a, p) {
+  const r = a.map((c) => modNorm(c, p));
+  while (r.length && r[r.length - 1] === 0n) r.pop();
+  return r;
+}
+function polyMulModP(a, b, p) {
+  if (!a.length || !b.length) return [];
+  const r = new Array(a.length + b.length - 1).fill(0n);
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] === 0n) continue;
+    for (let j = 0; j < b.length; j++) r[i + j] = (r[i + j] + a[i] * b[j]) % p;
+  }
+  return polyTrimModP(r, p);
+}
+function polyAddModP(a, b, p) {
+  const L = Math.max(a.length, b.length);
+  const r = new Array(L).fill(0n);
+  for (let i = 0; i < L; i++) r[i] = modNorm((a[i] || 0n) + (b[i] || 0n), p);
+  return polyTrimModP(r, p);
+}
+function polyDivRemModP(a, b, p) {
+  let r = polyTrimModP(a, p);
+  const db = b.length - 1;
+  if (db < 0) return { q: [], r: [] };
+  const invLc = modPow(b[db], p - 2n, p);
+  const qLen = Math.max(0, r.length - db);
+  const q = new Array(qLen).fill(0n);
+  while (r.length - 1 >= db && r.length > 0) {
+    const sh = r.length - 1 - db;
+    const fac = (r[r.length - 1] * invLc) % p;
+    q[sh] = fac;
+    for (let i = 0; i <= db; i++) r[i + sh] = modNorm(r[i + sh] - fac * b[i], p);
+    while (r.length && r[r.length - 1] === 0n) r.pop();
+  }
+  return { q: polyTrimModP(q, p), r };
+}
+function polyGcdModP(a, b, p) {
+  let x = polyTrimModP(a, p);
+  let y = polyTrimModP(b, p);
+  while (y.length) {
+    const rem = polyDivRemModP(x, y, p).r;
+    x = y;
+    y = rem;
+  }
+  if (x.length) {
+    const inv = modPow(x[x.length - 1], p - 2n, p);
+    x = x.map((c) => (c * inv) % p);
+  }
+  return x;
+}
+function polyPowModPolyP(base, exp, modPoly, p) {
+  let res = [1n];
+  let b = polyDivRemModP(base, modPoly, p).r;
+  let e = exp;
+  while (e > 0n) {
+    if (e & 1n) res = polyDivRemModP(polyMulModP(res, b, p), modPoly, p).r;
+    e >>= 1n;
+    if (e > 0n) b = polyDivRemModP(polyMulModP(b, b, p), modPoly, p).r;
+  }
+  return res;
+}
+
+export function polyRootsModPrime(polyZ, p) {
+  let f = polyTrimModP(polyZ, p);
+  if (f.length <= 1) return [];
+  const roots = [];
+  if (f[0] === 0n) {
+    roots.push(0n);
+    while (f.length && f[0] === 0n) f.shift();
+  }
+  if (f.length <= 1) return roots;
+  const xp = polyPowModPolyP([0n, 1n], p, f, p);
+  const xpx = polyAddModP(xp, [0n, p - 1n], p);
+  const g = polyGcdModP(f, xpx, p);
+  if (g.length <= 1) return roots;
+
+  const stack = [g];
+  let seed = 1n;
+  let guard = 0;
+  while (stack.length && guard++ < 512) {
+    const cur = stack.pop();
+    if (cur.length === 2) {
+      roots.push(modNorm(-cur[0], p));
+      continue;
+    }
+    let split = false;
+    for (let tries = 0; tries < 64; tries++) {
+      seed = (seed * 6364136223846793005n + 1442695040888963407n) % p;
+      const h = polyPowModPolyP([seed, 1n], (p - 1n) >> 1n, cur, p);
+      const h1 = polyAddModP(h, [p - 1n], p);
+      const d = polyGcdModP(cur, h1, p);
+      if (d.length > 1 && d.length < cur.length) {
+        const q = polyDivRemModP(cur, d, p).q;
+        stack.push(d, q);
+        split = true;
+        break;
+      }
+    }
+    if (!split) break;
+  }
+  return roots;
+}
+
+export function findSmallIntegerRoots(polyZ, X, opts = {}) {
+  const gp = polyTrim(polyZ);
+  if (gp.length < 2) return [];
+  const signed = opts.signed !== false;
+  const lo = signed ? -X : 0n;
+  const hi = X;
+
+  if (gp.length === 2) {
+    if (gp[1] !== 0n && gp[0] % gp[1] === 0n) {
+      const r = -gp[0] / gp[1];
+      if (r >= lo && r <= hi) return [r];
+    }
+    return [];
+  }
+
+  // Divide out content GCD so poly doesn't vanish mod prime P
+  let content = 0n;
+  for (const c of gp) {
+    if (c !== 0n) content = content === 0n ? (c < 0n ? -c : c) : bigGcd(content, c < 0n ? -c : c);
+    if (content === 1n) break;
+  }
+  const prim = content > 1n ? gp.map((c) => c / content) : gp;
+
+  const xBits = bigBitLen(X);
+  const candidates = ROOT_PRIMES.filter((entry) => entry.maxBits >= xBits);
+  const found = [];
+  for (const { p } of candidates.slice(0, 2)) {
+    const fMod = polyTrimModP(prim, p);
+    if (fMod.length < 2) continue;
+    const modRoots = polyRootsModPrime(fMod, p);
+    const halfP = p >> 1n;
+    for (const r of modRoots) {
+      const cand = r > halfP ? r - p : r;
+      if (cand >= lo && cand <= hi && !found.includes(cand)) {
+        if (polyEval(prim, cand) === 0n) found.push(cand);
+      }
+    }
+    if (found.length) return found;
+  }
+
+  // Fallback to Sturm isolation for small-degree polynomials if X > 2^519
+  if (prim.length <= 12) {
+    const chain = sturmChain(prim);
+    if (chain.length >= 2) return isolateIntegerRoots(chain, lo, hi, 8);
+  }
+  return found;
+}
+
+// ============================================================
+// 4B. Coppersmith 素因子 p 高/低位泄露分解（factorP 模式，按比特数）
+// ============================================================
+function countTrailingZerosBig(v) {
+  if (v <= 0n) return 0;
+  let tz = 0;
+  let tmp = v;
+  while ((tmp & 1n) === 0n) { tz++; tmp >>= 1n; }
+  return tz;
+}
+
+function pickFactorPLatticeParams(nBits, lnX, beta, dimCap) {
+  const lnN = Number(nBits) * Math.LN2;
+  const lnB = beta * lnN;
+  const lnLll = Math.LN2 / 4;
+  const picks = [];
+  for (let m = 2; m <= 16; m++) {
+    for (let t = 0; t <= m + 6; t++) {
+      const w = m + t;
+      if (w < 4 || w > dimCap) continue;
+      const logDet = (m * (m + 1) / 2) * lnN + (w * (w - 1) / 2) * lnX;
+      const rhs = m * lnB - Math.log(w) / 2;
+      if (logDet / w + (w - 1) * lnLll < rhs) picks.push({ m, t, w });
+    }
+  }
+  picks.sort((a, b) => a.w - b.w || a.m - b.m);
+  return picks;
+}
+
+export function coppersmithFactorPCore(n, opts = {}) {
+  const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
+  const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+  const nBits = bigBitLen(n);
+  const pBitsEst = opts.pBits ? Math.max(2, Math.floor(Number(opts.pBits))) : Math.ceil(nBits / 2);
+  const rawBeta = Number(opts.beta);
+  const beta = Number.isFinite(rawBeta) && rawBeta > 0.1 && rawBeta < 0.99 ? rawBeta : 0.49;
+  const dimCap = Math.max(6, Math.min(32, Math.floor(Number(opts.dimCap || 20))));
+  const maxMs = Number.isFinite(Number(opts.maxMs)) && Number(opts.maxMs) > 0 ? Number(opts.maxMs) : 15000;
+  const checkAbort = typeof opts.checkAbort === "function" ? opts.checkAbort : () => false;
+
+  const attempts = [];
+  const pHigh = opts.pHigh ?? null;
+  const pLow = opts.pLow ?? null;
+  const uBitsRaw = opts.unknownBits !== undefined && opts.unknownBits !== null && String(opts.unknownBits).trim() !== ""
+    ? Math.max(1, Math.floor(Number(opts.unknownBits)))
+    : null;
+  const xMaxOverride = opts.xMax && opts.xMax > 0n ? opts.xMax : null;
+
+  if (pHigh !== null && pHigh > 0n) {
+    const phBits = bigBitLen(pHigh);
+    const tz = countTrailingZerosBig(pHigh);
+    if (uBitsRaw !== null) {
+      const X = xMaxOverride || (1n << BigInt(uBitsRaw));
+      const looksShifted = phBits + uBitsRaw <= pBitsEst + 4 && tz < uBitsRaw;
+      if (looksShifted) {
+        const pKnown = pHigh << BigInt(uBitsRaw);
+        attempts.push({ A: pKnown, X, modeTag: `pHigh << ${uBitsRaw}`, reconstructP: (x) => pKnown + x });
+        if (phBits >= pBitsEst - 4) {
+          attempts.push({ A: pHigh, X, modeTag: `pHigh (aligned)`, reconstructP: (x) => pHigh + x });
+        }
+      } else {
+        attempts.push({ A: pHigh, X, modeTag: `pHigh (aligned)`, reconstructP: (x) => pHigh + x });
+        if (phBits + uBitsRaw <= pBitsEst + 6) {
+          const pKnown = pHigh << BigInt(uBitsRaw);
+          attempts.push({ A: pKnown, X, modeTag: `pHigh << ${uBitsRaw}`, reconstructP: (x) => pKnown + x });
+        }
+      }
+    } else {
+      if (phBits < pBitsEst - 2 && tz < Math.max(8, pBitsEst - phBits)) {
+        const kBase = Math.max(1, pBitsEst - phBits);
+        const dkList = kBase <= Math.floor(nBits * 0.18)
+          ? [0, -1, 1, -2, 2, -3, 3, -4, 4]
+          : [0, -1, 1, -2, 2];
+        for (const dk of dkList) {
+          const k = kBase + dk;
+          if (k > 0 && k < pBitsEst) {
+            const pKnown = pHigh << BigInt(k);
+            const X = xMaxOverride || (1n << BigInt(k));
+            attempts.push({ A: pKnown, X, maxPicks: Math.abs(dk) <= 1 ? 2 : 1, modeTag: `pHigh << ${k}`, reconstructP: (x) => pKnown + x });
+          }
+        }
+      }
+      if (tz >= 8 || phBits >= pBitsEst - 4) {
+        const uGuess = tz >= 8 ? tz : Math.max(8, Math.floor(pBitsEst * 0.4));
+        const X = xMaxOverride || (1n << BigInt(uGuess));
+        attempts.push({ A: pHigh, X, modeTag: `pHigh (aligned, ~${uGuess}b)`, reconstructP: (x) => pHigh + x });
+      }
+    }
+  }
+
+  if (pLow !== null && pLow >= 0n) {
+    const kCandidates = new Set();
+    if (uBitsRaw !== null && uBitsRaw < pBitsEst) kCandidates.add(pBitsEst - uBitsRaw);
+    const plBits = bigBitLen(pLow);
+    if (plBits > 0 && plBits < pBitsEst) {
+      kCandidates.add(plBits);
+      const byteAligned = Math.ceil(plBits / 8) * 8;
+      if (byteAligned < pBitsEst) kCandidates.add(byteAligned);
+    }
+    for (const kBits of kCandidates) {
+      if (kBits <= 0 || kBits >= pBitsEst) continue;
+      const K = 1n << BigInt(kBits);
+      const [g, invK] = egcd(modNorm(K, n), n);
+      if (g !== 1n) continue;
+      const A = modNorm(pLow * modNorm(invK, n), n);
+      const X = xMaxOverride || (1n << BigInt(Math.max(1, pBitsEst - kBits + 1)));
+      attempts.push({ A, X, modeTag: `pLow (known ${kBits} LSB)`, reconstructP: (x) => pLow + K * x });
+    }
+  }
+
+  const triedDesc = [];
+  for (const att of attempts) {
+    if (checkAbort() || now() - t0 > maxMs) break;
+    const lnX = Math.max(1, bigBitLen(att.X)) * Math.LN2;
+    const picks = pickFactorPLatticeParams(nBits, lnX, beta, dimCap);
+    const f = polyTrim([modNorm(att.A, n), 1n]); // monic f(x) = x + A (deg 1)
+
+    for (const { m, t, w } of picks.slice(0, att.maxPicks || 3)) {
+      if (checkAbort() || now() - t0 > maxMs) break;
+      triedDesc.push(`${att.modeTag} [m=${m},t=${t},w=${w}]`);
+      const fPows = [[1n]];
+      for (let j = 1; j <= m; j++) fPows.push(polyMul(fPows[j - 1], f));
+
+      const basis = [];
+      for (let j = 0; j < m; j++) {
+        const mult = n ** BigInt(m - j);
+        const row = new Array(w).fill(0n);
+        const poly = fPows[j];
+        for (let k2 = 0; k2 < poly.length && k2 < w; k2++) {
+          row[k2] = poly[k2] * (att.X ** BigInt(k2)) * mult;
+        }
+        basis.push(row);
+      }
+      for (let i = 0; i < t; i++) {
+        const row = new Array(w).fill(0n);
+        const poly = fPows[m];
+        for (let k2 = 0; k2 < poly.length && k2 + i < w; k2++) {
+          row[k2 + i] = poly[k2] * (att.X ** BigInt(k2 + i));
+        }
+        basis.push(row);
+      }
+
+      let reducedBasis;
+      try {
+        if (w <= 6 && nBits <= 256) {
+          reducedBasis = basis.map((r) => r.slice());
+          lllReduce(reducedBasis, { n: 3n, d: 4n }, 150000);
+        } else {
+          const remMs = Math.max(500, maxMs - (now() - t0));
+          reducedBasis = fastBigFloatLLL(basis, { maxMs: remMs, shouldStop: checkAbort }).basis;
+        }
+      } catch {
+        continue;
+      }
+
+      for (let rIdx = 0; rIdx < Math.min(4, reducedBasis.length); rIdx++) {
+        if (checkAbort()) break;
+        const row = reducedBasis[rIdx];
+        const g = [];
+        let okDiv = true;
+        for (let k2 = 0; k2 < w; k2++) {
+          const den = att.X ** BigInt(k2);
+          if (row[k2] % den !== 0n) { okDiv = false; break; }
+          g.push(row[k2] / den);
+        }
+        if (!okDiv) continue;
+        const gp = polyTrim(g);
+        if (gp.length < 2) continue;
+
+        let roots = [];
+        if (gp.length === 2) {
+          if (gp[1] !== 0n && gp[0] % gp[1] === 0n) roots = [-gp[0] / gp[1]];
+        } else {
+          roots = findSmallIntegerRoots(gp, att.X, { signed: true });
+          if (!roots.length && gp.length <= 6) {
+            const chain = sturmChain(gp);
+            if (chain.length >= 2) roots = isolateIntegerRoots(chain, -att.X, att.X, 6);
+          }
+        }
+
+        for (const x0 of roots) {
+          const pCand = att.reconstructP(x0);
+          if (pCand > 1n && pCand < n && n % pCand === 0n) {
+            return {
+              ok: true,
+              p: pCand,
+              q: n / pCand,
+              x0,
+              dims: w,
+              m,
+              t,
+              modeTag: att.modeTag,
+              triedDesc,
+              elapsedMs: Number((now() - t0).toFixed(2)),
+            };
+          }
+          const gDiv = bigGcd(modNorm(x0 + att.A, n), n);
+          if (gDiv > 1n && gDiv < n) {
+            return {
+              ok: true,
+              p: gDiv,
+              q: n / gDiv,
+              x0,
+              dims: w,
+              m,
+              t,
+              modeTag: att.modeTag,
+              triedDesc,
+              elapsedMs: Number((now() - t0).toFixed(2)),
+            };
+          }
+        }
+      }
+    }
+  }
+  return {
+    ok: false,
+    triedDesc,
+    elapsedMs: Number((now() - t0).toFixed(2)),
+    reason: attempts.length === 0 ? "未提供有效的 pHigh 或 pLow 参数" : "格归约完成但未在界内找到分解因子",
+  };
+}
+
+export function coppersmithFactorPReport(n, opts = {}) {
+  const nBits = bigBitLen(n);
+  const res = coppersmithFactorPCore(n, opts);
+  const lines = [
+    "Coppersmith 小根攻击 · factorP（素因子 p 高/低位泄露格分解）",
+    `  n = ${n} (${nBits} bits)`,
+  ];
+  if (opts.pHigh !== null && opts.pHigh !== undefined) lines.push(`  pHigh = 0x${opts.pHigh.toString(16)} (${bigBitLen(opts.pHigh)} bits)`);
+  if (opts.pLow !== null && opts.pLow !== undefined) lines.push(`  pLow = 0x${opts.pLow.toString(16)} (${bigBitLen(opts.pLow)} bits)`);
+  if (opts.unknownBits) lines.push(`  未知比特数 unknownBits = ${opts.unknownBits}`);
+  if (opts.e) lines.push(`  e = ${opts.e}`);
+  if (opts.c) lines.push(`  c = ${opts.c}`);
+  lines.push(`● 尝试格序列: ${res.triedDesc.length ? res.triedDesc.join(" → ") : "(无满足 Howgrave-Graham 条件的候选)"}`);
+  lines.push("");
+
+  if (res.ok) {
+    lines.push("=== 攻击成功 ===");
+    lines.push(`命中模式: ${res.modeTag} · 格维 ${res.dims}×${res.dims} (m=${res.m}, t=${res.t}) · 耗时 ${res.elapsedMs} ms`);
+    lines.push(`小根 x = ${res.x0} (0x${(res.x0 < 0n ? -res.x0 : res.x0).toString(16)})`);
+    lines.push(`p = ${res.p}`);
+    lines.push(`q = ${res.q}`);
+    lines.push(`校验: p * q == n ✓`);
+    if (opts.e && opts.c) {
+      const phi = (res.p - 1n) * (res.q - 1n);
+      if (bigGcd(opts.e, phi) === 1n) {
+        const d = modInverse(opts.e, phi);
+        const m = modPow(opts.c, d, n);
+        const ok = modPow(m, opts.e, n) === modNorm(opts.c, n);
+        const mb = bigToMinBytes(m);
+        lines.push(`d = ${d}`);
+        lines.push(`恢复明文 m = ${m}`);
+        lines.push(`hex = 0x${bytesToHexStr(mb)}`);
+        lines.push(`UTF-8 尝试: ${bytesToUtf8Safe(mb)}`);
+        lines.push(`校验: m^e mod n ${ok ? "≡ c ✓" : "≠ c ✗"}`);
+      } else {
+        lines.push(`提示: gcd(e, φ(n)) = ${bigGcd(opts.e, phi)} > 1，无法直接求模逆 d`);
+      }
+    }
+  } else {
+    lines.push(`× 攻击未命中（${res.elapsedMs} ms）：${res.reason}`);
+    lines.push("  建议检查 unknownBits / pBits / beta 是否准确，或提高 maxDim。");
+  }
+  return lines.join("\n");
+}
+
+// ============================================================
+// 4C. Coppersmith Short Pad 攻击（e=3 结式 + 高效 BigFloat LLL + Franklin-Reiter GCD）
+// 依据：Coppersmith 1996《Finding a Small Root of a Univariate Modular Equation》
+//      + Franklin-Reiter 1996《A Linear Protocol Failure for RSA with Exponent Three》
+// ============================================================
+function polyModNTrim(a, n) {
+  const r = a.map((c) => modNorm(c, n));
+  while (r.length && r[r.length - 1] === 0n) r.pop();
+  return r;
+}
+function polyMulModN(a, b, n) {
+  if (!a.length || !b.length) return [];
+  const r = new Array(a.length + b.length - 1).fill(0n);
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] === 0n) continue;
+    for (let j = 0; j < b.length; j++) r[i + j] = (r[i + j] + a[i] * b[j]) % n;
+  }
+  return polyModNTrim(r, n);
+}
+function polyAddModN(a, b, n) {
+  const L = Math.max(a.length, b.length);
+  const r = new Array(L).fill(0n);
+  for (let i = 0; i < L; i++) r[i] = modNorm((a[i] || 0n) + (b[i] || 0n), n);
+  return polyModNTrim(r, n);
+}
+function polyEvalModN(poly, x, n) {
+  let s = 0n;
+  for (let i = poly.length - 1; i >= 0; i--) s = modNorm(s * x + poly[i], n);
+  return s;
+}
+function franklinReiterCubeGcd(n, c1, c2, delta) {
+  // g1(x) = x^3 - c1, g2(x) = (x + delta)^3 - c2
+  const d = modNorm(delta, n);
+  const d2 = (d * d) % n;
+  const d3 = (d2 * d) % n;
+  let a = polyModNTrim([modNorm(-c1, n), 0n, 0n, 1n], n);
+  let b = polyModNTrim([modNorm(d3 - c2, n), modNorm(3n * d2, n), modNorm(3n * d, n), 1n], n);
+  while (b.length > 1) {
+    const db = b.length - 1;
+    const [g, inv] = egcd(modNorm(b[db], n), n);
+    if (g !== 1n) {
+      if (g > 1n && g < n) return { ok: true, factor: g };
+      return { ok: false };
+    }
+    const invLc = modNorm(inv, n);
+    let r = a.slice();
+    while (r.length - 1 >= db && r.length > 0) {
+      const sh = r.length - 1 - db;
+      const fac = (r[r.length - 1] * invLc) % n;
+      for (let i = 0; i <= db; i++) r[i + sh] = modNorm(r[i + sh] - fac * b[i], n);
+      while (r.length && r[r.length - 1] === 0n) r.pop();
+    }
+    a = b;
+    b = r;
+  }
+  if (a.length === 2) {
+    const [g, inv] = egcd(modNorm(a[1], n), n);
+    if (g !== 1n) return g > 1n && g < n ? { ok: true, factor: g } : { ok: false };
+    const m1 = modNorm(-a[0] * modNorm(inv, n), n);
+    const m2 = modNorm(m1 + d, n);
+    if (modPow(m1, 3n, n) === modNorm(c1, n) && modPow(m2, 3n, n) === modNorm(c2, n)) {
+      return { ok: true, m1, m2 };
+    }
+  }
+  return { ok: false };
+}
+
+function buildShortPadResultantE3(n, c1, c2, d0) {
+  // f(x) = ((d0 + x)^3 + c1 - c2)^3 + 27 * c1 * c2 * (d0 + x)^3 mod n (monic degree 9)
+  const dPoly = [modNorm(d0, n), 1n];
+  const d2 = polyMulModN(dPoly, dPoly, n);
+  const d3 = polyMulModN(d2, dPoly, n);
+  const t1 = polyAddModN(d3, [modNorm(c1 - c2, n)], n);
+  const t1_2 = polyMulModN(t1, t1, n);
+  const t1_3 = polyMulModN(t1_2, t1, n);
+  const k27 = modNorm(27n * modNorm(c1, n) % n * modNorm(c2, n), n);
+  const t2 = d3.map((co) => (k27 * co) % n);
+  return polyAddModN(t1_3, t2, n);
+}
+
+function pickShortPadLatticeParams(nBits, padBits, dimCap, deg = 9, rootBits = padBits) {
+  const picks = [];
+  const maxM = deg === 3 ? 6 : 4;
+  const maxT = deg === 3 ? 8 : 12;
+  const minW = deg === 3 ? 4 : 10;
+  for (let m = 1; m <= maxM; m++) {
+    for (let t = 0; t <= maxT; t++) {
+      const w = deg * m + t;
+      if (w < minW || w > dimCap) continue;
+      const logDetBits = (deg * m * (m + 1) / 2) * nBits + (w * (w - 1) / 2) * rootBits;
+      const lhs = logDetBits / w + (w - 1) / 4;
+      const rhs = m * nBits;
+      const margin = rhs - lhs;
+      if (margin > 0) picks.push({ m, t, w, margin });
+    }
+  }
+  const safe = picks.filter((p) => p.margin >= 8).sort((a, b) => a.w - b.w || b.margin - a.margin);
+  const tight = picks.filter((p) => p.margin < 8).sort((a, b) => a.w - b.w || b.margin - a.margin);
+  return [...safe, ...tight];
+}
+
+function buildShortPadResultantY3(n, c1, c2) {
+  // For d0 = 0, resultant is degree 3 in y = x^3: g(y) = (y + c1 - c2)^3 + 27*c1*c2*y mod n
+  const diff = modNorm(c1 - c2, n);
+  const t1 = [diff, 1n];
+  const t1_2 = polyMulModN(t1, t1, n);
+  const t1_3 = polyMulModN(t1_2, t1, n);
+  const k27 = modNorm(27n * modNorm(c1, n) % n * modNorm(c2, n), n);
+  return polyAddModN(t1_3, [0n, k27], n);
+}
+
+export function coppersmithShortPadCore(n, e, c1, c2, opts = {}) {
+  const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
+  const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+  if (e !== 3n) {
+    return { ok: false, reason: `Short Pad 结式攻击当前支持 e = 3（收到 e = ${e}）`, elapsedMs: 0 };
+  }
+  const nBits = bigBitLen(n);
+  const d0 = opts.deltaBase !== undefined && opts.deltaBase !== null
+    ? opts.deltaBase
+    : opts.deltaShiftBits
+      ? (1n << BigInt(Math.max(0, Math.floor(Number(opts.deltaShiftBits)))))
+      : 0n;
+  const xMaxOverride = opts.xMax && opts.xMax > 0n ? opts.xMax : null;
+  const padBits = xMaxOverride
+    ? Math.max(1, bigBitLen(xMaxOverride))
+    : opts.padBits
+      ? Math.max(1, Math.floor(Number(opts.padBits)))
+      : Math.max(8, Math.min(64, Math.floor(nBits / 11)));
+  const X = xMaxOverride || (1n << BigInt(padBits));
+  const dimCap = Math.max(14, Math.min(36, Math.floor(Number(opts.dimCap || 24))));
+  const maxMs = Number.isFinite(Number(opts.maxMs)) && Number(opts.maxMs) > 0 ? Number(opts.maxMs) : 15000;
+  const checkAbort = typeof opts.checkAbort === "function" ? opts.checkAbort : () => false;
+
+  const triedDesc = [];
+
+  // Fast degree-3 substitution y = x^3 when d0 = 0 (3x smaller lattice, zero block decoupling)
+  if (d0 === 0n) {
+    const gPoly = buildShortPadResultantY3(n, c1, c2);
+    const Y = X * X * X;
+    const yBits = padBits * 3;
+    const yPicks = pickShortPadLatticeParams(nBits, padBits, dimCap, 3, yBits);
+    if (gPoly.length === 4 && yPicks.length) {
+      const halfN = n >> 1n;
+      const gC = gPoly.map((v) => (v > halfN ? v - n : v));
+      const gPows = [[1n], gC];
+      for (const pick of yPicks.slice(0, 3)) {
+        if (checkAbort() || now() - t0 > maxMs) break;
+        const { m, t, w } = pick;
+        triedDesc.push(`y=x^3[m=${m},t=${t},w=${w}]`);
+        while (gPows.length <= m) {
+          const kPow = gPows.length;
+          const modK = n ** BigInt(kPow);
+          const halfK = modK >> 1n;
+          const prod = polyMul(gPows[kPow - 1], gC).map((v) => {
+            const r = modNorm(v, modK);
+            return r > halfK ? r - modK : r;
+          });
+          gPows.push(prod);
+        }
+        const yPows = new Array(w);
+        let yp = 1n;
+        for (let c = 0; c < w; c++) { yPows[c] = yp; yp *= Y; }
+        const basis = [];
+        for (let i = 0; i < m; i++) {
+          const nPow = n ** BigInt(m - i);
+          const gp = gPows[i];
+          for (let j = 0; j < 3; j++) {
+            const row = new Array(w).fill(0n);
+            for (let k2 = 0; k2 < gp.length && j + k2 < w; k2++) row[j + k2] = gp[k2] * nPow * yPows[j + k2];
+            basis.push(row);
+          }
+        }
+        const gm = gPows[m];
+        for (let j = 0; j < t; j++) {
+          const row = new Array(w).fill(0n);
+          for (let k2 = 0; k2 < gm.length && j + k2 < w; k2++) row[j + k2] = gm[k2] * yPows[j + k2];
+          basis.push(row);
+        }
+        const remMs = Math.max(500, maxMs - (now() - t0));
+        const lllRes = fastBigFloatLLL(basis, { maxMs: remMs, maxIter: 120000, shouldStop: checkAbort });
+        for (let rIdx = 0; rIdx < Math.min(6, lllRes.basis.length); rIdx++) {
+          if (checkAbort()) break;
+          const row = lllRes.basis[rIdx];
+          const h = new Array(w);
+          let okDiv = true;
+          for (let c = 0; c < w; c++) {
+            if (row[c] % yPows[c] !== 0n) { okDiv = false; break; }
+            h[c] = row[c] / yPows[c];
+          }
+          if (!okDiv) continue;
+          const hp = polyTrim(h);
+          if (hp.length < 2) continue;
+          const yRoots = findSmallIntegerRoots(hp, Y, { signed: true });
+          for (const y0 of yRoots) {
+            if (polyEvalModN(gPoly, y0, n) !== 0n) continue;
+            const sign = y0 < 0n ? -1n : 1n;
+            const absY = y0 < 0n ? -y0 : y0;
+            const rCube = iroot(absY, 3n);
+            if (rCube * rCube * rCube !== absY) continue;
+            const x0 = sign * rCube;
+            const delta = modNorm(x0, n);
+            const fr = franklinReiterCubeGcd(n, c1, c2, delta);
+            if (fr.ok) {
+              const totalMs = Number((now() - t0).toFixed(2));
+              if (fr.factor) {
+                return { ok: true, factor: fr.factor, x0, delta, dims: w, m, t, swapped: false, lllMs: lllRes.elapsedMs, totalMs, triedDesc };
+              }
+              return { ok: true, x0, delta, m1: fr.m1, m2: fr.m2, dims: w, m, t, swapped: false, lllMs: lllRes.elapsedMs, totalMs, triedDesc };
+            }
+          }
+        }
+      }
+    }
+    return {
+      ok: false,
+      triedDesc,
+      elapsedMs: Number((now() - t0).toFixed(2)),
+      reason: yPicks.length
+        ? "未在预算内找到满足结式的小根（请确认 e=3、padBits 合理且两密文同模短填充）"
+        : `padBits=${padBits} 超出 e=3 Short Pad 理论界（约 nBits/9 = ${Math.floor(nBits / 9)} bits）或 dimCap=${dimCap} 过小`,
+    };
+  }
+
+  const picks = pickShortPadLatticeParams(nBits, padBits, dimCap, 9, padBits);
+  if (!picks.length) {
+    return {
+      ok: false,
+      reason: `padBits=${padBits} 超出 e=3 Short Pad 理论界（约 nBits/9 = ${Math.floor(nBits / 9)} bits）或 dimCap=${dimCap} 过小`,
+      elapsedMs: Number((now() - t0).toFixed(2)),
+    };
+  }
+
+  const orders = [{ ca: c1, cb: c2, swapped: false }, { ca: c2, cb: c1, swapped: true }];
+  for (const ord of orders) {
+    if (checkAbort() || now() - t0 > maxMs) break;
+    const fPoly = buildShortPadResultantE3(n, ord.ca, ord.cb, d0);
+    if (fPoly.length !== 10) continue;
+
+    // Centered polynomial powers f_c^i mod n^i
+    const halfN = n >> 1n;
+    const fC = fPoly.map((v) => (v > halfN ? v - n : v));
+    const fPows = [[1n], fC];
+
+    for (const pick of picks.slice(0, 2)) {
+      if (checkAbort() || now() - t0 > maxMs) break;
+      const { m, t, w } = pick;
+      triedDesc.push(`m=${m},t=${t},w=${w}${ord.swapped ? "(swap)" : ""}`);
+
+      while (fPows.length <= m) {
+        const kPow = fPows.length;
+        const modK = n ** BigInt(kPow);
+        const halfK = modK >> 1n;
+        const prod = polyMul(fPows[kPow - 1], fC).map((v) => {
+          const r = modNorm(v, modK);
+          return r > halfK ? r - modK : r;
+        });
+        fPows.push(prod);
+      }
+
+      const xPows = new Array(w);
+      let xp = 1n;
+      for (let c = 0; c < w; c++) { xPows[c] = xp; xp *= X; }
+
+      const basis = [];
+      for (let i = 0; i < m; i++) {
+        const nPow = n ** BigInt(m - i);
+        const fp = fPows[i];
+        for (let j = 0; j < 9; j++) {
+          const row = new Array(w).fill(0n);
+          for (let k2 = 0; k2 < fp.length && j + k2 < w; k2++) {
+            row[j + k2] = fp[k2] * nPow * xPows[j + k2];
+          }
+          basis.push(row);
+        }
+      }
+      const fm = fPows[m];
+      for (let j = 0; j < t; j++) {
+        const row = new Array(w).fill(0n);
+        for (let k2 = 0; k2 < fm.length && j + k2 < w; k2++) {
+          row[j + k2] = fm[k2] * xPows[j + k2];
+        }
+        basis.push(row);
+      }
+
+      const remMs = Math.max(500, maxMs - (now() - t0));
+      const lllRes = fastBigFloatLLL(basis, { maxMs: remMs, maxIter: 160000, shouldStop: checkAbort });
+
+      for (let rIdx = 0; rIdx < Math.min(6, lllRes.basis.length); rIdx++) {
+        if (checkAbort()) break;
+        const row = lllRes.basis[rIdx];
+        const g = new Array(w);
+        let okDiv = true;
+        for (let c = 0; c < w; c++) {
+          if (row[c] % xPows[c] !== 0n) { okDiv = false; break; }
+          g[c] = row[c] / xPows[c];
+        }
+        if (!okDiv) continue;
+        const gp = polyTrim(g);
+        if (gp.length < 2) continue;
+
+        const roots = findSmallIntegerRoots(gp, X, { signed: true });
+        for (const x0 of roots) {
+          if (polyEvalModN(fPoly, x0, n) !== 0n) continue;
+          const delta = modNorm(d0 + x0, n);
+          const fr = franklinReiterCubeGcd(n, ord.ca, ord.cb, delta);
+          if (fr.ok) {
+            const totalMs = Number((now() - t0).toFixed(2));
+            if (fr.factor) {
+              return {
+                ok: true,
+                factor: fr.factor,
+                x0,
+                delta,
+                dims: w,
+                m,
+                t,
+                swapped: ord.swapped,
+                lllMs: lllRes.elapsedMs,
+                totalMs,
+                triedDesc,
+              };
+            }
+            return {
+              ok: true,
+              x0,
+              delta,
+              m1: ord.swapped ? fr.m2 : fr.m1,
+              m2: ord.swapped ? fr.m1 : fr.m2,
+              dims: w,
+              m,
+              t,
+              swapped: ord.swapped,
+              lllMs: lllRes.elapsedMs,
+              totalMs,
+              triedDesc,
+            };
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    ok: false,
+    triedDesc,
+    elapsedMs: Number((now() - t0).toFixed(2)),
+    reason: "未在预算内找到满足结式的小根（请确认 e=3、padBits 合理且两密文同模短填充）",
+  };
+}
+
+export function coppersmithShortPadReport(n, e, c1, c2, opts = {}) {
+  const nBits = bigBitLen(n);
+  const res = coppersmithShortPadCore(n, e, c1, c2, opts);
+  const lines = [
+    "Coppersmith 小根攻击 · shortPad（e=3 结式 + BigFloat LLL + Franklin-Reiter 多项式 GCD）",
+    `  n = ${n} (${nBits} bits)`,
+    `  e = ${e}`,
+    `  c1 = ${c1}`,
+    `  c2 = ${c2}`,
+  ];
+  if (opts.deltaShiftBits) lines.push(`  已知高位差 deltaBase = 2^${opts.deltaShiftBits}`);
+  else if (opts.deltaBase) lines.push(`  已知高位差 deltaBase = ${opts.deltaBase}`);
+  if (opts.padBits) lines.push(`  未知短填充上界 padBits = ${opts.padBits} bits (X = 2^${opts.padBits})`);
+  if (res.triedDesc?.length) lines.push(`● 尝试格序列: ${res.triedDesc.join(" → ")}`);
+  lines.push("");
+
+  if (res.ok) {
+    lines.push("=== 攻击成功 ===");
+    lines.push(`格维: ${res.dims}×${res.dims} (m=${res.m}, t=${res.t}) · LLL 耗时 ${res.lllMs} ms · 总耗时 ${res.totalMs} ms`);
+    lines.push(`小根 x = ${res.x0}`);
+    lines.push(`完整明文差 delta = ${res.delta} (0x${res.delta.toString(16)})`);
+    if (res.factor) {
+      lines.push(`意外分解出非平凡因子 p = ${res.factor}`);
+      lines.push(`q = ${n / res.factor}`);
+    } else {
+      const m1b = bigToMinBytes(res.m1);
+      const m2b = bigToMinBytes(res.m2);
+      lines.push(`恢复明文 m1 = ${res.m1}`);
+      lines.push(`m1 hex = 0x${bytesToHexStr(m1b)}`);
+      lines.push(`m1 UTF-8 尝试: ${bytesToUtf8Safe(m1b)}`);
+      const runs = extractPrintableRuns(m1b, 6);
+      if (runs.length) lines.push(`m1 可打印片段: ${runs.join(" | ")}`);
+      lines.push(`恢复明文 m2 = ${res.m2}`);
+      lines.push(`m2 hex = 0x${bytesToHexStr(m2b)}`);
+      lines.push(`校验: m1^3 ≡ c1 且 m2^3 ≡ c2 (mod n) ✓`);
+    }
+  } else {
+    lines.push(`× 攻击未命中（${res.elapsedMs} ms）：${res.reason}`);
+  }
+  return lines.join("\n");
+}
+
 // 已知明文参数解析：UTF-8 字符串，或 0x 前缀 hex
 function parseKnownBytes(str, label) {
   const s = String(str || "").trim();
@@ -985,7 +2559,115 @@ function parseKnownBytes(str, label) {
   return new TextEncoder().encode(s);
 }
 
-function runCoppersmith(text, p) {
+function extractCoppersmithFallbackFromText(text) {
+  const s = String(text || "").trim();
+  if (!s) return {};
+  try {
+    const parsed = parseCryptoParams(s);
+    const v = parsed?.vars || {};
+    const cList = Array.isArray(parsed?.ciphers) ? parsed.ciphers : [];
+    const grp = Array.isArray(parsed?.groups) ? parsed.groups : [];
+    const c1 = v.c ?? cList[0] ?? grp[0]?.c ?? null;
+    const c2 = v.c2 ?? cList[1] ?? grp[1]?.c ?? null;
+    return {
+      n: v.n ?? grp[0]?.n ?? null,
+      e: v.e ?? grp[0]?.e ?? null,
+      c: c1,
+      c2,
+      pHigh: v.pHigh ?? null,
+      pLow: v.pLow ?? null,
+      unknownBits: v.unknownBits ?? null,
+      pBits: v.pBits ?? null,
+      padBits: v.padBits ?? null,
+      deltaShiftBits: v.deltaShiftBits ?? null,
+      deltaBase: v.deltaBase ?? null,
+    };
+  } catch {
+    return {};
+  }
+}
+
+function firstNonEmpty(...vals) {
+  for (const v of vals) {
+    if (v === undefined || v === null) continue;
+    if (typeof v === "string" && !v.trim()) continue;
+    return v;
+  }
+  return undefined;
+}
+
+function runCoppersmith(text, p = {}) {
+  const mode = String((p && p.mode) || "stereotyped").trim();
+  const dimCap = Math.max(8, Math.min(48, Math.floor(Number((p && p.maxDim) || 32))));
+
+  if (mode === "factorP") {
+    const fb = extractCoppersmithFallbackFromText(text);
+    let n, e, c, pHigh, pLow, xMax;
+    try {
+      n = parseBigInput(firstNonEmpty(p.n, fb.n), "模数 n");
+      e = parseBigInputOpt(firstNonEmpty(p.e, fb.e), "公钥指数 e");
+      c = parseBigInputOpt(firstNonEmpty(p.c, fb.c), "密文 c");
+      pHigh = parseBigInputOpt(firstNonEmpty(p.pHigh, p.p_high, fb.pHigh), "p 高位 pHigh");
+      pLow = parseBigInputOpt(firstNonEmpty(p.pLow, p.p_low, fb.pLow), "p 低位 pLow");
+      xMax = parseBigInputOpt(p.xMax, "根上界 xMax");
+    } catch (err) {
+      return "参数解析失败：" + (err && err.message ? err.message : String(err));
+    }
+    if (pHigh === null && pLow === null) {
+      return "factorP 模式需在参数框或输入框提供模数 n 以及素因子高位 pHigh 或低位 pLow（支持十进制或 0x 十六进制）";
+    }
+    const rawUnknownBits = firstNonEmpty(p.unknownBits, p.unknown_low_bits, p.unknown_high_bits, p.unknown_bits);
+    const unknownBits = (rawUnknownBits !== undefined && Number(rawUnknownBits) > 0)
+      ? Number(rawUnknownBits)
+      : (fb.unknownBits !== null && fb.unknownBits !== undefined ? Number(fb.unknownBits) : undefined);
+    const rawPBits = firstNonEmpty(p.pBits, p.p_bits);
+    const pBits = (rawPBits !== undefined && Number(rawPBits) > 0)
+      ? Number(rawPBits)
+      : (fb.pBits !== null && fb.pBits !== undefined ? Number(fb.pBits) : undefined);
+    const rawBeta = Number(p.beta);
+    const beta = Number.isFinite(rawBeta) && rawBeta > 0.1 && rawBeta < 0.99 ? rawBeta : 0.49;
+    try {
+      return coppersmithFactorPReport(n, {
+        pHigh, pLow, unknownBits, pBits, beta, xMax, dimCap, e, c,
+        maxMs: p.maxMs,
+      });
+    } catch (err) {
+      return "Coppersmith factorP 攻击失败：" + (err && err.message ? err.message : String(err));
+    }
+  }
+
+  if (mode === "shortPad") {
+    const fb = extractCoppersmithFallbackFromText(text);
+    let n, e, c1, c2, deltaBase, xMax;
+    try {
+      n = parseBigInput(firstNonEmpty(p.n, fb.n), "模数 n");
+      e = parseBigInputOpt(firstNonEmpty(p.e, fb.e), "公钥指数 e") ?? 3n;
+      c1 = parseBigInput(firstNonEmpty(p.c, p.c1, fb.c), "密文 c1");
+      c2 = parseBigInput(firstNonEmpty(p.c2, fb.c2), "密文 c2");
+      deltaBase = parseBigInputOpt(firstNonEmpty(p.deltaBase, p.delta_base, p.d0, fb.deltaBase), "已知高位差 deltaBase");
+      xMax = parseBigInputOpt(p.xMax, "根上界 xMax");
+    } catch (err) {
+      return "参数解析失败：" + (err && err.message ? err.message : String(err));
+    }
+    const rawDeltaShift = firstNonEmpty(p.deltaShiftBits, p.delta_shift_bits);
+    const deltaShiftBits = (rawDeltaShift !== undefined && Number(rawDeltaShift) > 0)
+      ? Number(rawDeltaShift)
+      : (fb.deltaShiftBits !== null && fb.deltaShiftBits !== undefined ? Number(fb.deltaShiftBits) : undefined);
+    const rawPadBits = firstNonEmpty(p.padBits, p.pad_bits, p.unknownBits);
+    const padBits = (rawPadBits !== undefined && Number(rawPadBits) > 0)
+      ? Number(rawPadBits)
+      : (fb.padBits !== null && fb.padBits !== undefined ? Number(fb.padBits) : (fb.unknownBits !== null && fb.unknownBits !== undefined ? Number(fb.unknownBits) : undefined));
+    try {
+      return coppersmithShortPadReport(n, e, c1, c2, {
+        deltaBase, deltaShiftBits, padBits, xMax, dimCap,
+        maxMs: p.maxMs,
+      });
+    } catch (err) {
+      return "Coppersmith Short Pad 攻击失败：" + (err && err.message ? err.message : String(err));
+    }
+  }
+
+  // Default: stereotyped message mode (100% backward compatible, now also supporting 0x hex)
   const nStr = String((p && p.n) || "").trim();
   const eStr = String((p && p.e) || "").trim();
   const cStr = String((p && p.c) || "").trim();
@@ -993,17 +2675,18 @@ function runCoppersmith(text, p) {
   const suffixStr = String((p && p.knownSuffix) || "").trim();
   const unknownBytes = Math.max(0, Math.floor(Number((p && p.unknownBytes) || 0)));
   const beta = Math.min(1, Math.max(0.5, Number((p && p.beta) || 1)));
-  const dimCap = Math.max(8, Math.min(48, Math.floor(Number((p && p.maxDim) || 32))));
   const xMaxStr = String((p && p.xMax) || "").trim();
   if (!nStr || !eStr || !cStr) {
-    return "需在参数框填入 n、e、c（十进制）+ 已知前缀（或后缀）+ 未知字节数；这是 stereotyped message 攻击的必要输入";
+    return "需在参数框填入 n、e、c（十进制或 0x 十六进制）+ 已知前缀（或后缀）+ 未知字节数；这是 stereotyped message 攻击的必要输入";
   }
-  const n = BigInt(nStr), e = BigInt(eStr), c = BigInt(cStr);
-  let prefixBytes, suffixBytes, xMax = 0n;
+  let n, e, c, prefixBytes, suffixBytes, xMax = 0n;
   try {
+    n = parseBigInput(nStr, "模数 n");
+    e = parseBigInput(eStr, "公钥指数 e");
+    c = parseBigInput(cStr, "密文 c");
     prefixBytes = parseKnownBytes(prefixStr, "已知前缀");
     suffixBytes = parseKnownBytes(suffixStr, "已知后缀");
-    if (xMaxStr) xMax = BigInt(xMaxStr);
+    if (xMaxStr) xMax = parseBigInput(xMaxStr, "根上界 xMax");
   } catch (err) {
     return "参数解析失败：" + (err && err.message ? err.message : String(err));
   }
@@ -1076,23 +2759,71 @@ register({
 });
 
 register({
-  id: "rsaLsbOracle", family: "rsaatk", familyLabel: "lsb", cat: "crypto", name: "RSA LSB Oracle 攻击",
-  desc: "LSB Oracle 逐位二分恢复明文。两种用法：①oracleLog 粘贴逐轮 oracle 响应（0/1，每行一轮，共 n 位长轮数）按标准二分恢复 m；②填 m 进入本地模拟验证。参数框填 n/e/c（十进制）",
+  id: "rsaLsbOracle",
+  metadataVersion: 1,
+  actionDefault: "unreviewed",
+  tags: ["domain:cryptography", "purpose:cryptanalysis", "math:number-theory"],
+  actionModes: [
+    { when: { mode: "explain" }, actionKind: "analyze", verbs: { run: "analyze" } },
+    { when: { mode: "recover" }, actionKind: "attack", verbs: { run: "attack" } },
+    { when: { mode: "simulate" }, actionKind: "analyze", verbs: { run: "simulate" } },
+  ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", optional: true },
+      { key: "status", source: "status", format: "text" },
+    ],
+  },
+  family: "rsaatk", familyLabel: "lsb", cat: "crypto", name: "RSA LSB Oracle 攻击",
+  desc: "LSB Oracle 逐位二分恢复明文。显式模式：explain 讲原理前提、recover 用 oracleLog 恢复明文、simulate 用已知测试明文 m 本地模拟验证；auto 保留兼容自动分派。",
   params: [
+    {
+      key: "mode", label: "运行模式", type: "select", default: "auto",
+      options: [
+        { value: "auto", label: "auto（兼容自动分派）" },
+        { value: "explain", label: "explain（原理与前提说明）" },
+        { value: "recover", label: "recover（按 oracleLog 恢复明文）" },
+        { value: "simulate", label: "simulate（已知测试明文 m 本地模拟）" },
+      ],
+    },
     { key: "n", label: "模数 n", type: "text", default: "", placeholder: "十进制模数" },
     { key: "e", label: "公钥指数 e", type: "text", default: "", placeholder: "十进制公钥指数" },
     { key: "c", label: "密文 c", type: "text", default: "", placeholder: "c = m^e mod n，十进制" },
     { key: "oracleLog", label: "oracle 响应序列（每轮一位 0/1，每行一轮）", type: "text", default: "", placeholder: "第 i 轮 = c·(2^e)^i mod n 的解密最低位；共需 n 的位长轮；连续 0/1 串亦可" },
-    { key: "m", label: "实际明文 m（可选，模拟模式）", type: "text", default: "", placeholder: "填入后本地模拟 oracle 并验证（oracleLog 优先）" },
+    { key: "m", label: "模拟用测试明文 m（仅 simulate/auto 模拟分派读取，非模拟模式不读取不回显）", type: "text", default: "", placeholder: "仅本地模拟时填入已知明文验证（非模拟模式留空且绝不回显）" },
     { key: "maxBits", label: "最多恢复位数（0=自动 n 的位数）", type: "number", default: 0, placeholder: "0=自动" },
   ],
   run: runLsbOracle,
 });
 
 register({
-  id: "rsaBleichenbacher", family: "rsaatk", familyLabel: "bleichenbacher", cat: "crypto", name: "RSA Bleichenbacher 攻击",
-  desc: "PKCS#1 v1.5 padding oracle 区间归约攻击（真实现）：serverKey 填 oracle 侧私钥（hex：d，或 p,q 逗号分隔）本地模拟判定，标准 Bleichenbacher 循环解出 m；maxS 护栏默认 100 万次查询，每 5000 次输出进度",
+  id: "rsaBleichenbacher",
+  metadataVersion: 1,
+  actionDefault: "unreviewed",
+  tags: ["domain:cryptography", "purpose:cryptanalysis", "math:number-theory"],
+  actionModes: [
+    { when: { mode: "explain" }, actionKind: "analyze", verbs: { run: "analyze" } },
+    { when: { mode: "simulate" }, actionKind: "analyze", verbs: { run: "simulate" } },
+  ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", optional: true },
+      { key: "status", source: "status", format: "text" },
+    ],
+  },
+  family: "rsaatk", familyLabel: "bleichenbacher", cat: "crypto", name: "RSA Bleichenbacher 攻击",
+  desc: "PKCS#1 v1.5 padding oracle 区间归约攻击（本地模拟）：explain 输出前提与区间边界（拒绝 serverKey）；simulate 需在 serverKey 填 oracle 侧私钥（hex：d 或 p,q）本地模拟判定，maxS 护栏默认 100 万次查询。",
   params: [
+    {
+      key: "mode", label: "运行模式", type: "select", default: "auto",
+      options: [
+        { value: "auto", label: "auto（兼容自动分派）" },
+        { value: "explain", label: "explain（PKCS#1 v1.5 前提与边界分析）" },
+        { value: "simulate", label: "simulate（本地私钥模拟 padding oracle）" },
+      ],
+    },
     { key: "n", label: "模数 n", type: "text", default: "", placeholder: "十进制模数" },
     { key: "e", label: "公钥指数 e", type: "text", default: "", placeholder: "十进制公钥指数" },
     { key: "c", label: "密文 c", type: "text", default: "", placeholder: "c = m^e mod n（m 须为合法 PKCS#1 v1.5 padding），十进制" },
@@ -1109,16 +2840,32 @@ register({
   actionVerbs: {"run":"attack"},
   tags: ["domain:cryptography","math:lattice"],
   family: "rsaatk", familyLabel: "coppersmith", cat: "crypto", name: "RSA Coppersmith 小根攻击",
-  desc: "stereotyped message 小根恢复（真实现：Howgrave-Graham 构格 + BigInt LLL）：已知明文前缀或后缀 + 未知字节数，构造 f(x)=(已知±x)^e−c mod n 求小根恢复完整明文；beta<1 支持根在 n 的因子上（命中给因子）",
+  desc: "单变量 Coppersmith 格攻击（Howgrave-Graham 构格 + LLL），支持三种模式：① stereotyped 已知明文前后缀；② factorP 素因子 p 高/低位按比特数泄露分解（可自动解密）；③ shortPad 同模 e=3 短填充结式 + Franklin-Reiter GCD；全部数值支持十进制与 0x 十六进制",
   params: [
-    { key: "n", label: "模数 n", type: "text", default: "", placeholder: "十进制模数" },
-    { key: "e", label: "公钥指数 e（小指数，建议 ≤16）", type: "text", default: "", placeholder: "十进制，如 3、5、17" },
-    { key: "c", label: "密文 c", type: "text", default: "", placeholder: "c = m^e mod n，十进制" },
-    { key: "knownPrefix", label: "已知明文前缀（与后缀二选一）", type: "text", default: "", placeholder: "UTF-8 字符串或 0x 开头 hex" },
-    { key: "knownSuffix", label: "已知明文后缀（可选）", type: "text", default: "", placeholder: "m = 未知||后缀 时填这里" },
-    { key: "unknownBytes", label: "未知字节数", type: "number", default: 8, placeholder: "未知部分长度（字节数）" },
-    { key: "beta", label: "beta（根所在因子下界指数）", type: "number", default: 1, placeholder: "1=模 n 本身；<1 时根模 n 的因子 b≥n^beta" },
-    { key: "xMax", label: "根上界 xMax（可选，十进制）", type: "text", default: "", placeholder: "留空按未知字节数取 2^(8·字节数)" },
+    {
+      key: "mode", label: "攻击模式", type: "select", default: "stereotyped",
+      options: [
+        { value: "stereotyped", label: "stereotyped（已知明文前后缀）" },
+        { value: "factorP", label: "factorP（素因子 p 高/低位泄露分解）" },
+        { value: "shortPad", label: "shortPad（e=3 短填充结式 + LLL）" },
+      ],
+    },
+    { key: "n", label: "模数 n", type: "text", default: "", placeholder: "十进制或 0x 十六进制（factorP/shortPad 也可直接粘贴 JSON/参数到主输入框）" },
+    { key: "e", label: "公钥指数 e", type: "text", default: "", placeholder: "十进制或 0x（stereotyped/shortPad 建议小指数如 3；factorP 可选用于自动解密）" },
+    { key: "c", label: "密文 c / c1", type: "text", default: "", placeholder: "c = m^e mod n，十进制或 0x（factorP 可选）" },
+    { key: "c2", label: "第二密文 c2（shortPad）", type: "text", default: "", placeholder: "shortPad 模式下的第二条同模密文，十进制或 0x" },
+    { key: "pHigh", label: "素因子高位 pHigh（factorP）", type: "text", default: "", placeholder: "p 高位，十进制或 0x（右移截断值或已对齐高位均可）" },
+    { key: "pLow", label: "素因子低位 pLow（factorP）", type: "text", default: "", placeholder: "p 低位，十进制或 0x" },
+    { key: "unknownBits", label: "未知比特数（factorP）", type: "number", default: 0, placeholder: "按比特指定未知低/高位宽（如 27；0=自动估计）" },
+    { key: "pBits", label: "素因子 p 位长（factorP 可选）", type: "number", default: 0, placeholder: "0=自动取 ⌈nBits/2⌉" },
+    { key: "deltaShiftBits", label: "已知高位差位移（shortPad）", type: "number", default: 0, placeholder: "如 384 表示 deltaBase = 2^384（0=无高位差）" },
+    { key: "deltaBase", label: "已知明文差基值 deltaBase（shortPad 可选）", type: "text", default: "", placeholder: "自定义十进制或 0x 基值，优先于 deltaShiftBits" },
+    { key: "padBits", label: "未知短填充比特上界 padBits（shortPad）", type: "number", default: 0, placeholder: "如 64 表示 |x| < 2^64（0=按 nBits/11 自动估算）" },
+    { key: "knownPrefix", label: "已知明文前缀（stereotyped，与后缀二选一）", type: "text", default: "", placeholder: "UTF-8 字符串或 0x 开头 hex" },
+    { key: "knownSuffix", label: "已知明文后缀（stereotyped 可选）", type: "text", default: "", placeholder: "m = 未知||后缀 时填这里" },
+    { key: "unknownBytes", label: "未知字节数（stereotyped）", type: "number", default: 8, placeholder: "未知部分长度（字节数）" },
+    { key: "beta", label: "beta（根所在因子下界指数）", type: "number", default: 1, placeholder: "stereotyped 默认 1；factorP 填 0.45~0.5（留 1 自动按 0.49）" },
+    { key: "xMax", label: "根上界 xMax（可选，十进制或 0x）", type: "text", default: "", placeholder: "留空按未知字节/比特数自动计算" },
     { key: "maxDim", label: "格维度上限 dimCap", type: "number", default: 32, placeholder: "8~48，防止 LLL 超时" },
   ],
   run: runCoppersmith,

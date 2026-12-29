@@ -18,6 +18,8 @@
  * 对拍验证：与 snow.exe 三档（明文 / -C / -p）双向互通。
  */
 import { register } from "./registry.js";
+import { protectionParameters } from "./protectionMode.js";
+import { STEGO_PROTECTION_EDUCATION } from "./stegoProtectionEducation.js";
 import { decodeUtf8Lossless } from "./bytesIo.js";
 
 // BOM 保真的严格 UTF-8 解码（bytesIo 单一源）：非法序列抛 TypeError（同旧 fatal TextDecoder 语义），
@@ -1063,17 +1065,45 @@ function snowDecodeDetailed(text, opts) {
 
 register({
 	id: "snow",
+  metadataVersion: 1,
+  actionDefault: "unreviewed",
+  actionModes: [{"when":{"protection":"plain"},"actionKind":"transform","verbs":{"encode":"embed","decode":"extract"}},{"when":{"protection":"ice"},"actionKind":"cipher","verbs":{"encode":"encrypt","decode":"decrypt"}}],
+  tags: ["domain:cryptography", "purpose:steganography"],
+  education: STEGO_PROTECTION_EDUCATION.snow,
 	cat: "stegoText",
 	name: "SNOW 空白隐写",
 	desc: "行尾空白隐写（原版 mattkwan/snow 格式）：TAB 标记数据起点，每 3bit 编码为 TAB+空格串，行宽 8 列对齐。支持 -C Huffman 压缩与 -p ICE 加密，与 snow.exe 双向互通。encode: 消息+容器→隐写文本；decode: 隐写文本→消息",
+	fieldsMode: "slots",
+	fields: [
+		{ key: "carrier", label: "载体文本", labelKey: "ui.field.carrierText", accepts: ["text"], fileImport: "text", required: true, directions: ["encode", "decode"] },
+		{ key: "message", label: "隐藏消息", labelKey: "ui.field.hiddenMessage", mirrorParam: "text", accepts: ["text"], fileImport: "text", required: true, directions: ["encode"] },
+	],
 	params: [
-		{ key: "text", label: "容器文本（隐写追加到各行尾）", type: "text", default: "" },
+    {"key":"protection","label":"保护模式","labelKey":"ui.protectionMode.label","type":"select","default":"auto","options":[{"value":"auto","label":"兼容自动模式","labelKey":"ui.actionMode.auto"},{"value":"plain","label":"仅隐写（不加密）","labelKey":"ui.protectionMode.plain"},{"value":"ice","label":"ICE-CFB","labelKey":"ui.protectionMode.ice"}]},
+		{ key: "text", uiHidden: true, label: "容器文本（隐写追加到各行尾）", type: "text", default: "" },
 		{ sensitive: true, key: "password", label: "密码（-p，留空不加密）", type: "password", default: "" },
 		{ key: "compress", label: "Huffman 压缩（-C）", type: "bool", default: false },
 		{ key: "lineLength", label: "最大行宽（默认 80，最小 8）", type: "number", default: 80 },
 	],
-	encode: (t, p) => snowEncode(t, p || {}),
-	decode: (t, p) => snowDecode(t, p || {}),
+	encode: (t, p) => {
+		const opts = protectionParameters(p, "ice");
+		if (opts.fields && (opts.fields.carrier || opts.fields.message)) {
+			const carrier = opts.fields.carrier?.value ?? "";
+			const msg = opts.fields.message?.value ?? "";
+			return snowEncode(msg, { ...opts, text: carrier });
+		}
+		return snowEncode(t, opts);
+	},
+	decode: (t, p) => {
+		const opts = protectionParameters(p, "ice");
+		if (opts.fields) {
+			if (Object.prototype.hasOwnProperty.call(opts.fields, "message")) {
+				throw new Error("SNOW 解码方向不接受隐藏消息字段");
+			}
+			if (opts.fields.carrier) return snowDecode(opts.fields.carrier.value ?? "", opts);
+		}
+		return snowDecode(t, opts);
+	},
 });
 
 export { snowEncode, snowDecode, snowDecodeDetailed, IceKey };

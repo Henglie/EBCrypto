@@ -1,6 +1,6 @@
 # Base32
 
-> UI path: **Base encoding** → `Base32`. Family: Base encoding.
+> UI path: **Base Family** → `Base32`. Family: Base encoding.
 
 ## L1 Quick reference
 
@@ -26,7 +26,7 @@ Click Encode → Output: MFRGG===
 ## L2 Details
 
 **Walkthrough**:
-1. Pick **Base encoding** → `Base32`.
+1. Pick **Base Family** → `Base32`.
 2. Paste a Base32 string and click Decode; use Encode for the reverse direction.
 3. Identify the variant before decoding: uppercase and only `A-Z2-7` → rfc4648; contains `0-9A-V` → hex; contains `0-9A-HJKMNP-TV-Z` with no `=` → Crockford; all lowercase → zbase32.
 

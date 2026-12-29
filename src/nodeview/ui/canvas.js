@@ -1,16 +1,4 @@
-/**
- * canvas.js — 节点画布引擎（DOM 节点卡片 + SVG 连线，自研，无框架无打包）。
- *
- * 合同（MT809 / T952）：
- *   · 只认图格式 v1 与一个「端口表提供者」回调；不执行算法、不 import src/core。
- *   · 对外只发事件：nv:selection-change / nv:connect-request / nv:graph-change /
- *     nv:request-node-search / nv:viewport-change / nv:announce。
- *   · 节点文字是真实 DOM 文本，可选中、可被读屏；不使用 canvas 位图。
- *   · 颜色全部走主题变量，无硬编码色值；RTL 与 390px 由 CSS 逻辑属性承担。
- *
- * 坐标：世界坐标 = 节点 x/y；屏幕坐标 = 视口内像素。
- *   screen = world * k + view   （world 层整体 transform，平移缩放只改一个 transform）
- */
+/* Native node workspace module. Graph execution, editing and persistence use explicit contracts. */
 
 import {
   GEO,
@@ -33,6 +21,8 @@ import {
   stableStringify,
 } from './canvasModel.js';
 import { createHistory, createClipboard } from './canvasHistory.js';
+import { motionAllowed, MOTION } from '../../ui/expressiveMotion.js';
+import { getMotionSpeed } from '../../ui/motionPreferences.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -60,6 +50,7 @@ const STRINGS = {
     'connect.reason.type': '类型不匹配：{from} 不能直接接到 {to}，中间需要显式转换节点',
     'connect.reason.self': '不能连到同一个节点',
     'connect.reason.duplicate': '这条连线已经存在',
+    'connect.reason.occupied': '输入端口已有连线；请先删除或改接原连线',
     'connect.reason.cycle': '会形成环：图必须是有向无环图',
     'connect.reason.node-missing': '端口所属节点不存在',
     'connect.reason.port-missing': '端口不存在',
@@ -103,6 +94,7 @@ const STRINGS = {
     'connect.reason.type': 'Type mismatch: {from} cannot connect to {to} without an explicit converter',
     'connect.reason.self': 'Cannot connect a node to itself',
     'connect.reason.duplicate': 'This connection already exists',
+    'connect.reason.occupied': 'Input already connected; remove or reconnect its existing edge',
     'connect.reason.cycle': 'This would create a cycle; the graph must stay acyclic',
     'connect.reason.node-missing': 'The node of this port no longer exists',
     'connect.reason.port-missing': 'The port does not exist',
@@ -148,13 +140,21 @@ export class NodeCanvas {
     this._listeners = [];
     this._listenerCount = 0;
     this._nodeEls = new Map();
+    this._nodeById = new Map();
     this._edgeEls = new Map();
     this._groupEls = new Map();
     this._meta = new Map();
     this._boxes = new Map();
     this._portsCache = new Map();
+    this._collapseAnimations = new Map();
+    this._animatedAnchors = new Map();
     this._raf = 0;
+    this._moveRaf = 0;
+    this._pendingMove = null;
     this._mmRaf = 0;
+    this._mmViewRaf = 0;
+    this._lastZoomPct = -1;
+    this._vpSize = { w: 0, h: 0 };
     this._destroyed = false;
 
     this.mode = 'idle';
@@ -273,6 +273,7 @@ export class NodeCanvas {
     this.mmContent = document.createElementNS(SVG_NS, 'g');
     this.mmViewRect = document.createElementNS(SVG_NS, 'rect');
     this.mmViewRect.setAttribute('class', 'nv-mm-view');
+    this.mmViewRect.setAttribute('vector-effect', 'non-scaling-stroke');
     this.mmViewRect.dataset.nvMmView = '';
     this.mmSvg.append(this.mmContent, this.mmViewRect);
     minimap.appendChild(this.mmSvg);
@@ -293,7 +294,7 @@ export class NodeCanvas {
     reason.setAttribute('role', 'status');
 
     const hint = document.createElement('p');
-    hint.className = 'nv-hint';
+    hint.className = 'nv-hint nv-live';
     hint.id = `nv-hint-${uid}`;
     hint.textContent = this.t('canvas.hint');
 
@@ -365,6 +366,7 @@ export class NodeCanvas {
     if (force || !this._rect) {
       const r = this.viewportEl.getBoundingClientRect();
       this._rect = { left: r.left, top: r.top, width: r.width, height: r.height };
+      this._vpSize = { w: r.width, h: r.height };
     }
     return this._rect;
   }
@@ -385,7 +387,7 @@ export class NodeCanvas {
   /* ------------------------------------------------------------ 端口表缓存 */
 
   _tableFor(node) {
-    const key = `${node.opId}|${node.direction || ''}`;
+    const key = `${node.opId}|${node.id || ''}|${node.direction || ''}|${node.params?.kind || ''}|${node.params?.mode || ''}|${node.params?.count || ''}|${(node.promoted || []).join(',')}`;
     if (this._portsCache.has(key)) return this._portsCache.get(key);
     let raw = null;
     if (this.portProvider) {
@@ -426,9 +428,11 @@ export class NodeCanvas {
   /* ---------------------------------------------------------------- 渲染 */
 
   _rebuildAll() {
+    for (const entry of [...this._collapseAnimations.values()]) entry.finish();
     this._meta.clear();
     this._boxes.clear();
     this._nodeEls.clear();
+    this._nodeById.clear();
     this._edgeEls.clear();
     this._groupEls.clear();
     this.edgeGroup.textContent = '';
@@ -437,6 +441,7 @@ export class NodeCanvas {
 
     for (const g of this.graph.groups) this.groupLayer.appendChild(this._createGroupEl(g));
     for (const n of this.graph.nodes) {
+      this._nodeById.set(n.id, n);
       const el = this._createNodeEl(n);
       this.nodeLayer.appendChild(el);
       this._boxes.set(n.id, this._boxOf(n));
@@ -461,7 +466,7 @@ export class NodeCanvas {
     const size = nodeSize(node, meta.ports);
     el.style.width = `${size.w}px`;
     el.style.height = `${size.h}px`;
-    el.style.transform = `translate(${node.x}px, ${node.y}px)`;
+    el.style.transform = `translate3d(${node.x}px, ${node.y}px, 0)`;
 
     if (isNoteNode(node)) {
       el.classList.add('nv-note');
@@ -559,7 +564,7 @@ export class NodeCanvas {
     el.className = 'nv-group';
     el.dataset.id = group.id;
     el.dataset.nvGroup = '';
-    el.style.transform = `translate(${group.x}px, ${group.y}px)`;
+    el.style.transform = `translate3d(${group.x}px, ${group.y}px, 0)`;
     el.style.width = `${group.w}px`;
     el.style.height = `${group.h}px`;
     const head = document.createElement('div');
@@ -593,8 +598,14 @@ export class NodeCanvas {
     return g;
   }
 
+  _nodeOf(nodeId) {
+    return this._nodeById.get(nodeId) || this.graph?.nodes.find((n) => n.id === nodeId) || null;
+  }
+
   _anchor(nodeId, portId) {
-    const node = this.graph.nodes.find((n) => n.id === nodeId);
+    const animated = this._animatedAnchors.get(nodeId)?.get(portId);
+    if (animated) return animated;
+    const node = this._nodeOf(nodeId);
     if (!node) return null;
     const meta = this._metaFor(node);
     return portAnchor(node, portId, meta.ports, GEO, this.rtl);
@@ -626,12 +637,16 @@ export class NodeCanvas {
     }
   }
 
-  _applyView() {
-    this.worldEl.style.transform = `translate(${this.view.x}px, ${this.view.y}px) scale(${this.view.k})`;
-    this.zoomLabel.textContent = `${Math.round(this.view.k * 100)}%`;
+  _applyView({ emit = true } = {}) {
+    this.worldEl.style.transform = `translate3d(${this.view.x}px, ${this.view.y}px, 0) scale(${this.view.k})`;
+    const pct = Math.round(this.view.k * 100);
+    if (pct !== this._lastZoomPct) {
+      this._lastZoomPct = pct;
+      this.zoomLabel.textContent = `${pct}%`;
+    }
     this.graph.viewport = { ...this.view };
-    this._updateMinimapView();
-    this._emit('viewport-change', { ...this.view });
+    this._scheduleMinimapView();
+    if (emit) this._emit('viewport-change', { ...this.view });
   }
 
   _syncSelectionClasses() {
@@ -722,21 +737,30 @@ export class NodeCanvas {
         }
       }
     }
-    this._updateMinimapView();
+    this._scheduleMinimapView();
+  }
+
+  _scheduleMinimapView() {
+    if (this._mmViewRaf || this._destroyed) return;
+    this._mmViewRaf = requestAnimationFrame(() => {
+      this._mmViewRaf = 0;
+      if (!this._destroyed) this._updateMinimapView();
+    });
   }
 
   _updateMinimapView() {
     const world = this._mmWorld;
     if (!world) return;
+    const w = this._vpSize?.w || this.viewportEl.clientWidth;
+    const h = this._vpSize?.h || this.viewportEl.clientHeight;
     const vx = -this.view.x / this.view.k;
     const vy = -this.view.y / this.view.k;
-    const vw = this.viewportEl.clientWidth / this.view.k;
-    const vh = this.viewportEl.clientHeight / this.view.k;
+    const vw = w / this.view.k;
+    const vh = h / this.view.k;
     this.mmViewRect.setAttribute('x', vx);
     this.mmViewRect.setAttribute('y', vy);
     this.mmViewRect.setAttribute('width', Math.max(1, vw));
     this.mmViewRect.setAttribute('height', Math.max(1, vh));
-    this.mmViewRect.setAttribute('vector-effect', 'non-scaling-stroke');
   }
 
   /* ------------------------------------------------------------ 视口操作 */
@@ -776,10 +800,17 @@ export class NodeCanvas {
       this._applyView();
       return;
     }
-    const k = clamp(Math.min((W - padding * 2) / bbox.w, (H - padding * 2) / bbox.h), GEO.minZoom, 1.5);
+    const hud = this.root.querySelector('.nv-hud');
+    const hudH = hud ? (hud.offsetHeight || this.minimapEl?.offsetHeight || 0) : 0;
+    const padX = padding;
+    const padTop = Math.max(padding, 60);
+    const padBottom = hudH > 0 ? Math.max(padding, Math.min(H * 0.36, hudH + 28)) : padding;
+    const availW = Math.max(120, W - padX * 2);
+    const availH = Math.max(120, H - padTop - padBottom);
+    const k = clamp(Math.min(availW / bbox.w, availH / bbox.h), GEO.minZoom, 1.5);
     this.view = {
-      x: (W - bbox.w * k) / 2 - bbox.x * k,
-      y: (H - bbox.h * k) / 2 - bbox.y * k,
+      x: padX + (availW - bbox.w * k) / 2 - bbox.x * k,
+      y: padTop + (availH - bbox.h * k) / 2 - bbox.y * k,
       k,
     };
     this._applyView();
@@ -801,17 +832,77 @@ export class NodeCanvas {
     return clone(this.graph);
   }
 
-  setGraph(raw, { preserveView = false, silent = false } = {}) {
+  setGraph(raw, { preserveView = false, silent = false, record = false } = {}) {
+    const before = record ? this._snapshot() : null;
     const g = normalizeGraph(raw);
     this.graph = g;
     this._portsCache.clear();
-    this.history.clear();
+    if (record) this.history.record(before); else this.history.clear();
     if (!preserveView) this.view = { ...g.viewport };
     this.selection = new Set([...this.selection].filter((id) => this._idExists(id)));
     this._rebuildAll();
     this._applyView();
     if (!silent) this._emit('graph-change', { graph: this.getGraph(), reason: 'set-graph' });
     return this;
+  }
+
+  editGraph(edit, reason = 'edit') {
+    const before = this._snapshot();
+    const next = clone(this.graph);
+    edit(next);
+    this.graph = normalizeGraph(next);
+    this._portsCache.clear();
+    this._rebuildAll();
+    this._applyView();
+    this._commit(before, reason);
+    return this;
+  }
+
+  updateNode(id, changes, reason = 'parameters') {
+    return this.editGraph(g => {
+      const node = g.nodes.find(n => n.id === id);
+      if (node) Object.assign(node, clone(changes));
+    }, reason);
+  }
+
+  addGroup(title = '') {
+    const ids = new Set([...this.graph.nodes, ...this.graph.edges, ...this.graph.groups].map(n => n.id));
+    const id = createId('group', ids);
+    const boxes = this.graph.nodes.filter(n => this.selection.has(n.id)).map(n => this._boxOf(n));
+    const box = selectionBBox(boxes) || { x: 0, y: 0, w: 280, h: 180 };
+    this.editGraph(g => g.groups.push({ id, title, x: box.x - 24, y: box.y - 48, w: box.w + 48, h: box.h + 72 }), 'group');
+    this.select([id]);
+    return id;
+  }
+
+  autoLayout() {
+    const indeg = new Map(this.graph.nodes.map(n => [n.id, 0]));
+    const levels = new Map(this.graph.nodes.map(n => [n.id, 0]));
+    const adj = new Map(this.graph.nodes.map(n => [n.id, []]));
+    for (const e of this.graph.edges) { indeg.set(e.to.node, indeg.get(e.to.node) + 1); adj.get(e.from.node)?.push(e.to.node); }
+    const queue = this.graph.nodes.filter(n => !indeg.get(n.id)).map(n => n.id);
+    for (let i = 0; i < queue.length; i++) for (const id of adj.get(queue[i]) || []) {
+      levels.set(id, Math.max(levels.get(id), levels.get(queue[i]) + 1));
+      indeg.set(id, indeg.get(id) - 1); if (!indeg.get(id)) queue.push(id);
+    }
+    const heights = new Map(), widths = new Map(), xs = new Map();
+    for (const n of this.graph.nodes) widths.set(levels.get(n.id), Math.max(widths.get(levels.get(n.id)) || 0, this._boxOf(n).w));
+    let x = 40; for (const l of [...widths.keys()].sort((a,b) => a-b)) { xs.set(l, x); x += widths.get(l) + 100; }
+    this.editGraph(g => { for (const n of g.nodes) {
+      const level = levels.get(n.id), y = heights.get(level) || 40;
+      n.x = xs.get(level); n.y = y; heights.set(level, y + this._boxOf(n).h + 64);
+    } }, 'layout');
+    this.fitView();
+  }
+
+  setNodeState(id, record) {
+    const node = this._nodeEls.get(id); if (!node) return;
+    node.dataset.status = record?.status || 'idle';
+    let badge = node.querySelector('.nv-node-status');
+    if (!badge) { badge = document.createElement('span'); badge.className = 'nv-node-status'; node.querySelector('.nv-node-head')?.append(badge); }
+    badge.textContent = record?.label || '';
+    badge.title = record?.error?.message || record?.preview?.text || '';
+    if (record?.ms) badge.textContent += ` · ${record.ms} ms`;
   }
 
   _idExists(id) {
@@ -843,16 +934,18 @@ export class NodeCanvas {
     const node = {
       id,
       opId: spec.opId,
-      direction: spec.direction === 'decode' ? 'decode' : 'encode',
       params: spec.params && typeof spec.params === 'object' ? clone(spec.params) : {},
       x: Number.isFinite(spec.x) ? Math.round(spec.x) : Math.round(center.x - size.w / 2),
       y: Number.isFinite(spec.y) ? Math.round(spec.y) : Math.round(center.y - size.h / 2),
       w: spec.w || GEO.width,
     };
+    if (!spec.opId.startsWith('@')) node.direction = spec.direction || 'encode';
+    if (Array.isArray(spec.promoted)) node.promoted = [...spec.promoted];
     if (spec.collapsed === true) node.collapsed = true;
     if (spec.disabled === true) node.disabled = true;
     if (typeof spec.note === 'string') node.note = spec.note;
     this.graph.nodes.push(node);
+    this._nodeById.set(node.id, node);
     this._meta.delete(node.id);
     const el = this._createNodeEl(node);
     this.nodeLayer.appendChild(el);
@@ -862,6 +955,7 @@ export class NodeCanvas {
     if (commit) this._commit(before, 'add-node');
     else this._afterGraphChange('add-node');
     if (focus) this.focusNode(node.id);
+    if (select) this._emit('selection-change', { selection: [node.id] });
     return node.id;
   }
 
@@ -949,6 +1043,7 @@ export class NodeCanvas {
     });
     for (const n of newNodes) {
       this.graph.nodes.push(n);
+      this._nodeById.set(n.id, n);
       this._meta.delete(n.id);
       this.nodeLayer.appendChild(this._createNodeEl(n));
       this._boxes.set(n.id, this._boxOf(n));
@@ -1085,6 +1180,9 @@ export class NodeCanvas {
   toggleCollapse(nodeId) {
     const node = this.graph.nodes.find((n) => n.id === nodeId);
     if (!node || isNoteNode(node)) return false;
+    const element = this._nodeEls.get(nodeId), sourceHeight = element?.getBoundingClientRect().height / this.view.k;
+    const sourceAnchors = new Map(this._metaFor(node).ports.map(port => [port.id, this._anchor(nodeId, port.id)]));
+    this._collapseAnimations.get(nodeId)?.finish();
     const before = this._snapshot();
     if (node.collapsed === true) delete node.collapsed;
     else node.collapsed = true;
@@ -1107,6 +1205,45 @@ export class NodeCanvas {
     this._boxes.set(nodeId, this._boxOf(node));
     this._updateEdgesFor(new Set([nodeId]));
     this._commit(before, 'collapse');
+    if (el && motionAllowed() && sourceHeight) {
+      const targetHeight = nodeSize(node, this._metaFor(node).ports).h;
+      const targetAnchors = new Map(this._metaFor(node).ports.map(port => [port.id, this._anchor(nodeId, port.id)]));
+      const duration = Math.max(1, MOTION.disclosure * getMotionSpeed());
+      const body = el.querySelector('.nv-body');
+      let bodyAnim = null;
+      if (body && !node.collapsed && body.animate) {
+        body.style.transformOrigin = 'top center';
+        body.style.willChange = 'opacity, transform';
+        bodyAnim = body.animate([
+          { opacity: 0, transform: 'translate3d(0, -6px, 0)' },
+          { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+        ], { duration, easing: MOTION.stateEase, fill: 'both' });
+      }
+      const startTime = performance.now();
+      let frame = 0, done = false;
+      const entry = { finish: () => {
+        if (done) return; done = true; cancelAnimationFrame(frame);
+        if (bodyAnim) { bodyAnim.cancel(); body.style.transformOrigin = ''; body.style.willChange = ''; }
+        this._animatedAnchors.delete(nodeId); this._collapseAnimations.delete(nodeId);
+        el.style.height = targetHeight + 'px'; this._updateEdgesFor(new Set([nodeId]));
+      } };
+      const tick = (now) => {
+        if (done) return;
+        if (!motionAllowed() || document.hidden || !el.isConnected) { entry.finish(); return; }
+        const raw = clamp((now - startTime) / duration, 0, 1);
+        const progress = 1 - Math.pow(1 - raw, 3);
+        const anchors = new Map();
+        for (const [id, target] of targetAnchors) {
+          const source = sourceAnchors.get(id) || target;
+          if (source && target) anchors.set(id, { x: source.x + (target.x - source.x) * progress, y: source.y + (target.y - source.y) * progress });
+        }
+        this._animatedAnchors.set(nodeId, anchors); this._updateEdgesFor(new Set([nodeId]));
+        if (raw >= 1) { entry.finish(); return; }
+        frame = requestAnimationFrame(tick);
+      };
+      this._collapseAnimations.set(nodeId, entry);
+      frame = requestAnimationFrame(tick);
+    }
     this._announce(this.t(node.collapsed === true ? 'a11y.collapsed' : 'a11y.expanded'));
     return true;
   }
@@ -1244,12 +1381,14 @@ export class NodeCanvas {
     if (portEl) {
       e.preventDefault();
       portEl.focus({ preventScroll: true });
-      this._startConnect({
+      const info = {
         node: portEl.dataset.node,
         port: portEl.dataset.port,
         dir: portEl.dataset.dir,
         type: portEl.dataset.type,
-      });
+      };
+      if (this.pending && this.pending.fixed.dir !== info.dir) this._completeConnect(info, 'pointer');
+      else this._startConnect(info);
       return;
     }
 
@@ -1290,7 +1429,7 @@ export class NodeCanvas {
         return cx >= group.x && cx <= group.x + group.w && cy >= group.y && cy <= group.y + group.h;
       });
       this.mode = 'drag-group';
-      this.drag = { before: this._snapshot(), group, children, start: this._worldPoint(e), orig: { x: group.x, y: group.y } };
+      this.drag = { before: this._snapshot(), id: group.id, group, children, start: this._worldPoint(e), orig: { x: group.x, y: group.y } };
       return;
     }
 
@@ -1310,20 +1449,29 @@ export class NodeCanvas {
       if (!this.selection.size) return;
       nodeEl.focus({ preventScroll: true });
       const origins = new Map();
+      const items = [];
       for (const nid of this.selection) {
-        const n = this.graph.nodes.find((x) => x.id === nid);
-        if (n) origins.set(nid, { x: n.x, y: n.y });
+        const n = this._nodeOf(nid);
+        if (n) {
+          const origin = { x: n.x, y: n.y };
+          const box = this._boxes.get(nid) || this._boxOf(n);
+          origins.set(nid, origin);
+          items.push({ id: nid, node: n, el: this._nodeEls.get(nid), origin, w: box.w, h: box.h });
+        }
       }
       this.mode = 'drag-nodes';
       const moving = new Set(origins.keys());
+      const edges = this.graph.edges.filter((edge) => moving.has(edge.from.node) || moving.has(edge.to.node));
       this.drag = {
         before: this._snapshot(),
         start: this._worldPoint(e),
         origins,
+        items,
         moved: false,
-        // 拖动期间其余节点不动：一次性缓存，避免每帧重建 300 个包围盒
+        // 拖动期间其余节点不动：一次性缓存，避免每帧重建 300 个包围盒或线性查找
         others: this.graph.nodes.filter((n) => !moving.has(n.id)).map((n) => this._boxes.get(n.id) || this._boxOf(n)),
-        edgeIds: this.graph.edges.filter((edge) => moving.has(edge.from.node) || moving.has(edge.to.node)).map((edge) => edge.id),
+        edges,
+        edgeIds: edges.map((edge) => edge.id),
       };
       this.root.classList.add('is-dragging');
       return;
@@ -1354,48 +1502,85 @@ export class NodeCanvas {
 
   _pointerMove(e) {
     if (this.pointers.has(e.pointerId)) this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
-    if (this.mode === 'pinch') {
-      this._updatePinch();
-      return;
-    }
     if (this.mode === 'idle' && !this.pending) return;
     if (Math.abs(e.clientX - (this._downClient ? this._downClient.x : e.clientX)) > 3 ||
         Math.abs(e.clientY - (this._downClient ? this._downClient.y : e.clientY)) > 3) {
       this._moved = true;
     }
+    // 合并高频指针事件到每帧一次 rAF（适配 120Hz/240Hz/1000Hz 鼠标与触控板，零掉帧）
+    this._pendingMove = { clientX: e.clientX, clientY: e.clientY, pointerId: e.pointerId, pointerType: e.pointerType };
+    if (!this._moveRaf) {
+      this._moveRaf = requestAnimationFrame(() => this._flushPointerMove());
+    }
+  }
 
+  _flushPointerMove() {
+    if (this._moveRaf) {
+      cancelAnimationFrame(this._moveRaf);
+      this._moveRaf = 0;
+    }
+    const ev = this._pendingMove;
+    this._pendingMove = null;
+    if (!ev || this._destroyed) return;
+    if (this.mode === 'pinch') {
+      this._updatePinch();
+      return;
+    }
     switch (this.mode) {
       case 'pan': {
-        const dx = e.clientX - this.drag.startClient.x;
-        const dy = e.clientY - this.drag.startClient.y;
+        if (!this.drag) break;
+        const dx = ev.clientX - this.drag.startClient.x;
+        const dy = ev.clientY - this.drag.startClient.y;
         this.view = { ...this.view, x: this.drag.view.x + dx, y: this.drag.view.y + dy };
-        this._applyView();
+        this._applyView({ emit: false });
         break;
       }
       case 'drag-nodes':
-        this._dragNodes(e);
+        this._dragNodes(ev);
         break;
       case 'drag-group':
-        this._dragGroup(e);
+        this._dragGroup(ev);
         break;
       case 'resize-group':
-        this._resizeGroup(e);
+        this._resizeGroup(ev);
         break;
       case 'marquee':
-        this._updateMarquee(this._localPoint(e));
+        this._updateMarquee(this._localPoint(ev));
         break;
       default:
         break;
     }
-    if (this.pending) this._updateConnectPreview(e);
+    if (this.pending) this._updateConnectPreview(ev);
+  }
+
+  _cancelPendingMove() {
+    if (this._moveRaf) {
+      cancelAnimationFrame(this._moveRaf);
+      this._moveRaf = 0;
+    }
+    this._pendingMove = null;
   }
 
   _pointerUp(e) {
     this.pointers.delete(e.pointerId);
+    if (e.type === 'pointercancel') {
+      this._cancelPendingMove();
+      if (this.drag?.before) this._restore(this.drag.before, 'pointer-cancel');
+      this.drag = null; this.pinch = null; this.mode = 'idle';
+      this.marqueeEl.hidden = true; this._hideGuides();
+      this.root.classList.remove('is-panning', 'is-dragging');
+      if (this.pending) this._cancelConnect({ requestSearch: false });
+      return;
+    }
+    // 松手前同步冲刷挂起帧，确保落点与合成事件 100% 精确
+    if (this._pendingMove) this._flushPointerMove();
+    else this._cancelPendingMove();
     if (this.mode === 'pinch') {
       if (this.pointers.size < 2) {
         this.mode = 'idle';
         this.pinch = null;
+        this.root.classList.remove('is-panning');
+        this._emit('viewport-change', { ...this.view });
       }
       return;
     }
@@ -1438,10 +1623,7 @@ export class NodeCanvas {
     }
 
     if (this.pending) {
-      if (!this._moved) {
-        this._cancelConnect({ requestSearch: false });
-        return;
-      }
+      if (!this._moved) return; // Tap one port, then another, also works on touch screens.
       const portEl = this._portAt(e.clientX, e.clientY);
       if (portEl) {
         this._completeConnect({
@@ -1473,11 +1655,8 @@ export class NodeCanvas {
     if (Math.abs(dx) > 0.001 || Math.abs(dy) > 0.001) drag.moved = true;
 
     const movingBoxes = [];
-    for (const [id, origin] of drag.origins) {
-      const n = this.graph.nodes.find((x) => x.id === id);
-      if (!n) continue;
-      const box = this._boxes.get(id) || this._boxOf(n);
-      movingBoxes.push({ x: origin.x + dx, y: origin.y + dy, w: box.w, h: box.h });
+    for (const item of drag.items) {
+      movingBoxes.push({ x: item.origin.x + dx, y: item.origin.y + dy, w: item.w, h: item.h });
     }
     const union = selectionBBox(movingBoxes);
     let snapped = { dx: 0, dy: 0, guides: [] };
@@ -1495,20 +1674,18 @@ export class NodeCanvas {
     }
     this._showGuides(snapped.guides);
 
-    for (const [id, origin] of drag.origins) {
-      const n = this.graph.nodes.find((x) => x.id === id);
-      if (!n) continue;
-      n.x = Math.round(origin.x + dx);
-      n.y = Math.round(origin.y + dy);
-      const el = this._nodeEls.get(id);
-      if (el) el.style.transform = `translate(${n.x}px, ${n.y}px)`;
-      this._boxes.set(id, this._boxOf(n));
+    for (const item of drag.items) {
+      const n = item.node;
+      n.x = Math.round(item.origin.x + dx);
+      n.y = Math.round(item.origin.y + dy);
+      if (item.el) item.el.style.transform = `translate3d(${n.x}px, ${n.y}px, 0)`;
+      const box = this._boxes.get(item.id);
+      if (box) { box.x = n.x; box.y = n.y; }
+      else this._boxes.set(item.id, { x: n.x, y: n.y, w: item.w, h: item.h });
     }
-    for (const id of drag.edgeIds) {
-      const edge = this.graph.edges.find((x) => x.id === id);
-      if (!edge) continue;
+    for (const edge of drag.edges) {
       this._updateEdge(edge);
-      if (this.selection.has(id)) this._positionHandles(id);
+      if (this.selection.has(edge.id)) this._positionHandles(edge.id);
     }
     this._moveMinimapRects(drag.origins.keys());
   }
@@ -1522,14 +1699,16 @@ export class NodeCanvas {
     drag.group.x = Math.round(drag.orig.x + dx);
     drag.group.y = Math.round(drag.orig.y + dy);
     const el = this._groupEls.get(drag.id);
-    if (el) el.style.transform = `translate(${drag.group.x}px, ${drag.group.y}px)`;
+    if (el) el.style.transform = `translate3d(${drag.group.x}px, ${drag.group.y}px, 0)`;
     const changed = new Set();
     for (const child of drag.children) {
       child.x += dx - (drag.lastDx || 0);
       child.y += dy - (drag.lastDy || 0);
       const cel = this._nodeEls.get(child.id);
-      if (cel) cel.style.transform = `translate(${child.x}px, ${child.y}px)`;
-      this._boxes.set(child.id, this._boxOf(child));
+      if (cel) cel.style.transform = `translate3d(${child.x}px, ${child.y}px, 0)`;
+      const box = this._boxes.get(child.id);
+      if (box) { box.x = child.x; box.y = child.y; }
+      else this._boxes.set(child.id, this._boxOf(child));
       changed.add(child.id);
     }
     drag.lastDx = dx;
@@ -1559,7 +1738,7 @@ export class NodeCanvas {
     const y = Math.min(a.y, pt.y);
     const w = Math.abs(pt.x - a.x);
     const h = Math.abs(pt.y - a.y);
-    this.marqueeEl.style.transform = `translate(${x}px, ${y}px)`;
+    this.marqueeEl.style.transform = `translate3d(${x}px, ${y}px, 0)`;
     this.marqueeEl.style.width = `${w}px`;
     this.marqueeEl.style.height = `${h}px`;
   }
@@ -1630,7 +1809,7 @@ export class NodeCanvas {
   }
 
   _portInfo(nodeId, portId) {
-    const node = this.graph.nodes.find((n) => n.id === nodeId);
+    const node = this._nodeOf(nodeId);
     if (!node) return null;
     const meta = this._metaFor(node);
     const port = meta.ports.find((p) => p.id === portId);
@@ -1639,7 +1818,7 @@ export class NodeCanvas {
   }
 
   _nodeTitle(id) {
-    const node = this.graph.nodes.find((n) => n.id === id);
+    const node = this._nodeOf(id);
     if (!node) return id;
     return this._metaFor(node).table.title || node.opId;
   }
@@ -1652,7 +1831,8 @@ export class NodeCanvas {
         btn.classList.remove('is-candidate', 'is-hover-ok', 'is-hover-bad');
         if (btn.dataset.dir !== requireDir) continue;
         if (nodeId === fixed.node) continue;
-        const compatible = btn.dataset.type === fixed.type || btn.dataset.type === 'any' || fixed.type === 'any';
+        const target = this._portInfo(nodeId, btn.dataset.port);
+        const compatible = target && this._validatePending(target).ok;
         if (compatible) btn.classList.add('is-candidate');
       }
     }
@@ -1857,13 +2037,13 @@ export class NodeCanvas {
     const gy = guides.find((g) => g.axis === 'y');
     if (gx) {
       this.guideX.hidden = false;
-      this.guideX.style.transform = `translateX(${gx.pos * this.view.k + this.view.x}px)`;
+      this.guideX.style.transform = `translate3d(${gx.pos * this.view.k + this.view.x}px, 0, 0)`;
     } else {
       this.guideX.hidden = true;
     }
     if (gy) {
       this.guideY.hidden = false;
-      this.guideY.style.transform = `translateY(${gy.pos * this.view.k + this.view.y}px)`;
+      this.guideY.style.transform = `translate3d(0, ${gy.pos * this.view.k + this.view.y}px, 0)`;
     } else {
       this.guideY.hidden = true;
     }
@@ -1885,6 +2065,7 @@ export class NodeCanvas {
   }
 
   _beginPinch() {
+    if (this.drag?.before && this.drag.moved) this._commit(this.drag.before, 'move-before-pinch');
     const pts = [...this.pointers.values()];
     const a = pts[0];
     const b = pts[1];
@@ -1909,14 +2090,14 @@ export class NodeCanvas {
     const b = pts[1];
     const dist = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
     const center = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    const rect = this.viewportEl.getBoundingClientRect();
+    const rect = this._viewportRect();
     const localCenter = { x: center.x - rect.left, y: center.y - rect.top };
     const localStart = { x: this.pinch.center.x - rect.left, y: this.pinch.center.y - rect.top };
     const k = clamp(this.pinch.view.k * (dist / this.pinch.dist), GEO.minZoom, GEO.maxZoom);
     const wx = (localStart.x - this.pinch.view.x) / this.pinch.view.k;
     const wy = (localStart.y - this.pinch.view.y) / this.pinch.view.k;
     this.view = { x: localCenter.x - wx * k, y: localCenter.y - wy * k, k };
-    this._applyView();
+    this._applyView({ emit: false });
   }
 
   /* -------------------------------------------------------------- 小地图交互 */
@@ -1961,9 +2142,12 @@ export class NodeCanvas {
   /* -------------------------------------------------------------- 键盘 */
 
   _keyDown(e) {
-    if (e.target.matches && e.target.matches('input, textarea, [contenteditable="true"]')) return;
+    if (e.target.matches && e.target.matches('input, textarea, select, [contenteditable="true"]')) return;
     const mod = e.ctrlKey || e.metaKey;
     const portEl = e.target.closest ? e.target.closest('.nv-port') : null;
+    if (e.key === 'Enter' && e.target.matches?.('.nv-node')) {
+      e.preventDefault(); this.select([e.target.dataset.id], { add: e.shiftKey }); return;
+    }
 
     if ((e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') && portEl) {
       e.preventDefault();
@@ -2024,9 +2208,10 @@ export class NodeCanvas {
       e.preventDefault();
       if (this.pending) this._cancelConnect({ requestSearch: false });
       else if (this.mode !== 'idle') {
+        this._cancelPendingMove();
         this.mode = 'idle';
         this.marqueeEl.hidden = true;
-        this.root.classList.remove('is-connecting');
+        this.root.classList.remove('is-connecting', 'is-panning', 'is-dragging');
       } else this.clearSelection();
       return;
     }
@@ -2120,7 +2305,7 @@ export class NodeCanvas {
       n.x += dx;
       n.y += dy;
       const el = this._nodeEls.get(n.id);
-      if (el) el.style.transform = `translate(${n.x}px, ${n.y}px)`;
+      if (el) el.style.transform = `translate3d(${n.x}px, ${n.y}px, 0)`;
       this._boxes.set(n.id, this._boxOf(n));
     }
     this._updateEdgesFor(new Set(nodes.map((n) => n.id)));
@@ -2149,7 +2334,10 @@ export class NodeCanvas {
   destroy() {
     if (this._destroyed) return;
     this._destroyed = true;
+    for (const entry of [...this._collapseAnimations.values()]) entry.finish();
+    this._cancelPendingMove();
     cancelAnimationFrame(this._mmRaf);
+    cancelAnimationFrame(this._mmViewRaf);
     clearTimeout(this._reasonTimer);
     if (this._ro) this._ro.disconnect();
     for (const { target, type, fn, opts } of this._listeners) target.removeEventListener(type, fn, opts);
@@ -2157,11 +2345,15 @@ export class NodeCanvas {
     this._listenerCount = 0;
     this.host.removeChild(this.root);
     this._nodeEls.clear();
+    this._nodeById.clear();
     this._edgeEls.clear();
     this._groupEls.clear();
     this._meta.clear();
     this._boxes.clear();
     this._portsCache.clear();
+    this.history.clear();
+    this.clipboard.clear();
+    this.graph = null;
   }
 }
 

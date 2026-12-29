@@ -69,10 +69,14 @@ export function validateToolCall(params) {
     if (rule.enum && !rule.enum.includes(value)) throw policyError(`Invalid value: ${key}`);
     if (typeof value === "number" && !Number.isFinite(value)) throw policyError(`Invalid number: ${key}`);
   }
-  for (const [key, max] of [["maxDepth", 3], ["limit", 50], ["maxBytes", 8 * 1024 * 1024]]) {
+  const limitMax = params.name === "ebctf_list_ops" ? 2000 : 50;
+  for (const [key, max] of [["maxDepth", 3], ["limit", limitMax], ["maxBytes", 8 * 1024 * 1024]]) {
     if (args[key] !== undefined && (!Number.isSafeInteger(args[key]) || args[key] < 1 || args[key] > max)) {
       throw policyError(`Invalid budget: ${key} (1..${max})`);
     }
+  }
+  if (args.offset !== undefined && (!Number.isSafeInteger(args.offset) || args.offset < 0 || args.offset > 100000)) {
+    throw policyError("Invalid budget: offset (0..100000)");
   }
   if (params.name === "ebctf_run_op") {
     const op = getOp(args.opId);

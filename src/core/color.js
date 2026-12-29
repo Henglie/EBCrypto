@@ -438,7 +438,11 @@ const FORMAT_OPTIONS = [
   { value: "cssname", label: "CSS 颜色名（如 red）" },
 ];
 register({
-  id: "color", cat: "radix", name: "颜色编码互转",
+  id: "color",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:color"], cat: "radix", name: "颜色编码互转",
   desc: "RGB ↔ HSL ↔ HSV ↔ CMYK ↔ Hex ↔ 整数色值 ↔ CSS 颜色名（W3C 标准 147 命名色）多向互转。encode=from→to，decode=to→from",
   params: [
     { key: "from", label: "源格式", type: "select", default: "auto", options: FORMAT_OPTIONS },
@@ -451,7 +455,11 @@ register({
 
 // ============ 注册 op：colorInfo（颜色全息信息，单向 run） ============
 register({
-  id: "colorInfo", cat: "radix", name: "颜色全息信息",
+  id: "colorInfo",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"analyze"},
+  tags: ["domain:analysis","data:color"], cat: "radix", name: "颜色全息信息",
   desc: "输入任意格式颜色，输出 RGB/Hex/HSL/HSV/CMYK/整数/CSS 命名色 + 最近命名色 + 24 位二进制",
   params: [],
   run: (t) => {

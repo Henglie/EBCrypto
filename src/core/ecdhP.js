@@ -2,7 +2,7 @@
  * ecdhP.js — 素数域椭圆曲线 ECDH 共享密钥（短魏尔斯特拉斯形式）。
  *
  * 覆盖 X25519（Montgomery，见 x25519.js）之外的短 Weierstrass 曲线：
- *   secp256k1（SEC 2 v2.0 §2.4.1）/ P-256 / P-384 / P-521（FIPS 186-4 D.1.2）。
+ *   secp256k1（SEC 2 v2.0 §2.4.1）/ P-256 / P-384 / P-521（NIST SP 800-186）及14条 Brainpool（RFC 5639）。
  *
  * 算法（ANSI X9.63 / SEC 1 v2.0 §3.3.1 口径）：
  *   共享点 S = d · Q_peer（对方公钥点），共享密钥 = S 的 x 坐标
@@ -14,7 +14,7 @@
  */
 
 import { register } from "./registry.js";
-import { CURVES, parsePoint, fmtUncompressed } from "./ecdsa.js";
+import { CURVES, CURVE_OPTIONS as ECDSA_CURVE_OPTIONS, parsePoint, fmtUncompressed } from "./ecdsa.js";
 
 // ---- 素数域点乘（Jacobian 坐标，避免每次点加做模逆） ----
 function mod(a, p) { const r = a % p; return r < 0n ? r + p : r; }
@@ -110,18 +110,17 @@ function parsePriv(raw, label) {
   return v;
 }
 
-const CURVE_OPTIONS = [
-  { value: "secp256k1", label: "secp256k1（比特币/以太坊，SEC 2 v2）" },
-  { value: "p256", label: "P-256 / secp256r1（NIST）" },
-  { value: "p384", label: "P-384 / secp384r1（NIST）" },
-  { value: "p521", label: "P-521 / secp521r1（NIST）" },
-];
+const CURVE_OPTIONS = ECDSA_CURVE_OPTIONS;
 
 register({
   id: "ecdhP",
+  metadataVersion: 1,
+  actionKind: "derive",
+  actionVerbs: {"run":"derive"},
+  tags: ["domain:cryptography","purpose:key-agreement","data:text"],
   cat: "asym",
   name: "ECDH 共享密钥（素数域曲线）",
-  desc: "素数域 ECDH（SEC 1 v2.0 §3.3.1 / RFC 5903 口径）：我方私钥 d + 对方公钥点 Q → 共享点 d·Q 的 x 坐标即共享密钥。曲线 secp256k1/P-256/P-384/P-521。X25519/X448 见各自独立 op。RFC 5903 §8 P-256/384/521 官方向量逐字节验证",
+  desc: "素数域 ECDH（SEC 1 v2.0 §3.3.1 / RFC 5903 口径）：我方私钥 d + 对方公钥点 Q → 共享点 d·Q 的 x 坐标即共享密钥。曲线 secp256k1/P-256/P-384/P-521 及 RFC 5639 全部14条Brainpool r1/t1。低于256位的Brainpool仅供旧制兼容。X25519/X448 见各自独立 op。RFC 5903 §8 P-256/384/521 官方向量逐字节验证",
   params: [
     { key: "curve", label: "曲线", type: "select", default: "secp256k1", options: CURVE_OPTIONS },
     { sensitive: true, key: "priv", label: "我方私钥 d", type: "text", default: "", placeholder: "十进制或 0x hex（可用 ECDSA 密钥生成档产出）" },
@@ -134,7 +133,7 @@ register({
   ],
   run: (_text, p) => {
     const c = CURVES[String((p && p.curve) || "secp256k1")];
-    if (!c) throw new Error(`未知曲线：${p.curve}（可选 secp256k1 / p256 / p384 / p521）`);
+    if (!c) throw new Error(`未知曲线：${p.curve}（请选择已声明的曲线预设）`);
     const d = parsePriv(p && p.priv, "我方私钥 d");
     if (d >= c.n) throw new Error(`私钥 d 须在 [1, n-1] 内（n 为曲线阶，当前曲线 n = ${c.n}）`);
     const Q = parsePoint(p && p.peerPub, c, "对方公钥点 Q");

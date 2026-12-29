@@ -432,6 +432,7 @@ export function makeApk(manifest) {
 
 register({
   id: "apkManifest",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"operation","defaultView":"text","parameter":"inputEnc"}}},
   metadataVersion: 1,
   actionKind: "analyze",
   actionVerbs: {"run":"parse"},
@@ -447,7 +448,32 @@ register({
       ],
     },
   ],
-  run: apkManifestRun,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "Manifest 摘要 JSON" },
+      { key: "packageName", source: "json", path: ["package"], format: "text", optional: true, label: "包名 package" },
+      { key: "permissions", source: "json", path: ["permissions"], format: "json", label: "权限列表 JSON" },
+      { key: "status", source: "status", format: "text", label: "执行状态" },
+    ],
+  },
+  run: (text, p = {}) => {
+    const outText = apkManifestRun(text, p);
+    if (outText.startsWith("（空输入）") || outText.startsWith("输入解析失败") || outText.includes("不是 ZIP 容器") || outText.includes("未找到 AndroidManifest.xml")) {
+      return { status: "error", error: { code: "APK_MANIFEST_ERROR", message: outText }, text: outText };
+    }
+    const pkgMatch = outText.match(/package:\s*(\S+)/);
+    const perms = [];
+    for (const line of outText.split("\n")) {
+      const pm = /uses-permission(?:-sdk-23)?:\s*(.+)$/.exec(line.trim());
+      if (pm) perms.push(pm[1].trim());
+    }
+    return {
+      status: "ok",
+      text: outText,
+      json: { ...(pkgMatch ? { package: pkgMatch[1] } : {}), permissions: perms, permissionCount: perms.length },
+    };
+  },
   acceptsBytes: true,
 });
 

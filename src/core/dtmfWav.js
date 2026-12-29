@@ -12,6 +12,7 @@
  * 与 audiostego.js 的 dtmfDecode(仅解码 run) 区别：本 op 双向，opId 独立。
  */
 import { register } from "./registry.js";
+import { isWavBytes, ensureWavBytes } from "./audioDecodeHelper.js";
 
 const ROW = [697, 770, 852, 941];
 const COL = [1209, 1336, 1477, 1633];
@@ -234,6 +235,9 @@ function dtmfDecode(text, p) {
   const wavBytes = (p && p.rawBytes && p.rawBytes.length)
     ? (p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes))
     : toBytes(text);
+  if (!isWavBytes(wavBytes) && (typeof globalThis.AudioContext === "function" || typeof globalThis.webkitAudioContext === "function" || typeof globalThis.OfflineAudioContext === "function")) {
+    return ensureWavBytes(wavBytes).then((decodedWav) => dtmfDecode("", { ...(p || {}), rawBytes: decodedWav }));
+  }
   const { sig, sampleRate } = parseWavPcm(wavBytes);
   const sr = sampleRate;
   if (sr <= 0) throw new Error("DTMF 解码: 采样率非法");
@@ -298,9 +302,30 @@ function dtmfDecode(text, p) {
   return out.join("");
 }
 
+function dtmfEncodePort(text, p) {
+  const res = dtmfEncode(text, p);
+  return {
+    status: "ok",
+    text: res.text,
+    files: res.files,
+    json: { direction: "encode", byteLength: res.files[0].bytes.length },
+  };
+}
+function dtmfDecodePort(text, p) {
+  const res = dtmfDecode(text, p);
+  if (res && typeof res.then === "function") {
+    return res.then((keys) => ({ status: "ok", text: keys, json: { direction: "decode", keys } }));
+  }
+  return { status: "ok", text: res, json: { direction: "decode", keys: res } };
+}
+
 // ---- 注册 ----
 register({
   id: "dtmfWav",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:audio"],
   cat: "audio",
   name: "DTMF 拨号音 WAV",
   desc: "按键序列 ↔ 拨号音 WAV：encode 数字(0-9 A-D * #)→叠加行/列双正弦 16位单声道 WAV(base64)；decode WAV(base64/hex)→Goertzel 检 8 基频→按键。解码支持整数 PCM(8/16/24/32bit)/IEEE float(32/64bit)/µ-law，对标并超越 dtmf2num。",
@@ -314,8 +339,17 @@ register({
     { key: "minKeyMs", label: "最短按键时长(ms)", type: "number", default: 30, placeholder: "0-1000（仅 decode，去毛刺）" },
     { key: "mergeGapMs", label: "同键空隙合并上限(ms)", type: "number", default: 200, placeholder: "0-1000（仅 decode，0=不合并；实际容差 = min(本值, 本文件键间静音中位数/2)）" },
   ],
-  encode: dtmfEncode,
-  decode: dtmfDecode,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "output", label: "输出按键/base64", format: "text", source: "text" },
+      { key: "keys", label: "识别按键", format: "text", source: "json", path: ["keys"], directions: ["decode"], optional: true },
+      { key: "direction", label: "方向", format: "text", source: "json", path: ["direction"] },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
+  encode: dtmfEncodePort,
+  decode: dtmfDecodePort,
   acceptsBytes: true,
 });
 

@@ -22,13 +22,13 @@ export default {
   rsaPollard: {
     what: "Pollard's rho factorization: an integer-factoring algorithm much faster than trial division, especially good at splitting a composite n that 'contains a not-too-large prime factor'.",
     principle:
-      "Use a pseudo-random iteration $x_{i+1}=x_i^2+c \\bmod n$ to produce a sequence, and use Floyd's tortoise-and-hare cycle detection to find two values satisfying $x_i \\equiv x_j \\pmod p$ (p being some prime factor). At that point $\\gcd(|x_i-x_j|,\\,n)$ is very likely a non-trivial factor of p.",
+      "Use a pseudo-random iteration $x_{i+1}=(x_i^2+c) \\bmod n$ to produce a sequence, and use Floyd's tortoise-and-hare cycle detection to find two values satisfying $x_i \\equiv x_j \\pmod p$ (p being some prime factor). At that point $\\gcd(|x_i-x_j|,\\,n)$ is very likely a non-trivial factor of n (typically p itself).",
     usage: "Fill in the n to factor; the tool runs Pollard's rho to find a factor. Suited to semiprimes containing a smaller factor.",
     examples: [
       { in: "n=8051", out: "8051 = 83 × 97" },
     ],
     formulas: [
-      { tex: "x_{i+1} = x_i^2 + c \\bmod n,\\quad p = \\gcd(|x_i - x_j|,\\, n)", caption: "Pollard's rho iteration and factor extraction" },
+      { tex: "x_{i+1} = (x_i^2 + c) \\bmod n,\\quad p = \\gcd(|x_i - x_j|,\\, n)", caption: "Pollard's rho iteration and factor extraction" },
     ],
     tips: [
       "When both prime factors of n are very large and close together, Pollard doesn't have the edge → switch to Fermat (rsaFermat).",
@@ -54,9 +54,9 @@ export default {
   },
 
   rsaEgcd: {
-    what: "Extended Euclidean: while computing the $\\gcd(a,b)$, also produce the Bézout coefficients x, y such that $a \\cdot x + b \\cdot y = \\gcd$. The underlying building block for modular inverse and common-modulus attacks.",
+    what: "Extended Euclidean: while computing the $\\gcd(a,b)$, also produce the Bézout coefficients x, y such that $a \\cdot x + b \\cdot y = \\gcd(a,b)$. The underlying building block for modular inverse and common-modulus attacks.",
     principle:
-      "Plain Euclidean division only yields the gcd; the extended version back-substitutes each step's quotient to additionally solve for the coefficients x, y. When $\\gcd(a,b)=1$, x is the inverse of a modulo b.",
+      "Plain Euclidean division only yields the gcd; the extended version back-substitutes each step's quotient to additionally solve for the coefficients x, y. When $\\gcd(a,b)=1$, $x \\bmod b$ is the inverse of a modulo b.",
     usage: "Fill in a and b (decimal); outputs the gcd along with integers x, y satisfying ax+by=g.",
     examples: [
       { in: "", param: "a=240, b=46", out: "=== 扩展欧几里得 ===\na = 240\nb = 46\ngcd(a, b) = 2\nx = -9\ny = 47\n\nBézout 等式: a·x + b·y = 2 (应 = g = 2)", desc: "240·(-9)+46·47 = 2; verbatim from the parameter boxes" },
@@ -64,7 +64,7 @@ export default {
     formulas: [
       { tex: "a\\,x + b\\,y = \\gcd(a,b)", caption: "Bézout's identity" },
     ],
-    tips: ["In common-modulus attacks use it to solve $a \\cdot e1 + b \\cdot e2 = 1$; for the inverse just take $x \\bmod m$."],
+    tips: ["In common-modulus attacks use it to solve $a \\cdot e_1 + b \\cdot e_2 = 1$; for the inverse just take $x \\bmod m$."],
     aka: ["扩展欧几里得", "extended euclidean", "egcd", "bezout", "贝祖", "扩展欧几里得算法", "贝祖系数", "bezout coefficients", "extended gcd", "ext euclid", "裴蜀定理", "ax+by=gcd", "扩展辗转相除"],
   },
 

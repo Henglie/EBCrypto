@@ -16,7 +16,16 @@
 <textarea id="public-key" rows="4" spellcheck="false" placeholder="留空使用内置公钥"></textarea>
 <label for="key-file">或选择公钥文件</label><input type="file" id="key-file" accept=".pem,.b64,.txt">
 <p id="key-kind">当前信任锚：内置公钥</p><output id="fingerprint"></output>
-<p><a href="public-key.pem" download>下载内置公钥 PEM</a> · <a href="fingerprint.txt" download>下载指纹</a> · <a href="说明.md">使用与证明边界</a></p>
+<p><a href="public-key.pem" download>下载内置公钥 PEM</a> · <a href="fingerprint.txt" download>下载指纹</a></p>
+<details><summary>使用与证明边界</summary>
+<ul>
+<li><strong>使用方式</strong>：将本目录完整保存在本地，双击本页或经静态 HTTP 打开（需支持 Web Crypto 的现代浏览器；非回环纯 HTTP 下浏览器可能禁用 Web Crypto）。请先通过恒烈独立可信渠道核对上方公钥指纹，再选择 <code>license.bin</code> 点击「验证签名」。</li>
+<li><strong>格式与原字节验签</strong>：授权文件为两段 Base64URL（UTF-8 原文与 64 字节 IEEE-P1363 <code>r||s</code> 签名，算法 ECDSA P-256 / SHA-256），始终对解码后的原始字节验签，不重排、不重新序列化 JSON；与 OpenPGP 包/证书/装甲格式不互通。</li>
+<li><strong>预算与展示回退</strong>：签名有效与展示有效相互独立。信封上限 8 MiB；应用图标仅接受内嵌 PNG/JPEG（≤256 KiB、≤1024×1024），附加展示图≤1 MiB、≤2048×2048；禁止 SVG、HTML、动画图（APNG/GIF）与远程图片。图片超限或解码失败时仅回退或隐藏展示，不否定原签名。</li>
+<li><strong>公开边界与隐私</strong>：公钥可公开且无法反推私钥，但其可信性依赖指纹的独立核对；<code>license.bin</code> 载荷为 Base64URL 编码而非加密，公开原文件会暴露授权对象、备注、联系项与图片。本页不建立逐授权公开列表，也不上传或保存任何本地数据。</li>
+<li><strong>未涵盖范围</strong>：离线验签仅证明原文由对应私钥签署且未被篡改，不证明现实主体身份、法律上的绝对不可否认性、有效期或未撤销状态；签发日期为签发者自述，无可信时间戳与在线撤销查询，公钥轮换与撤销政策由恒烈另行决定。</li>
+</ul>
+</details>
 </section>
 <section><h2>选择授权</h2>
 <label for="license-file">license.bin（≤8 MiB）</label><input type="file" id="license-file">

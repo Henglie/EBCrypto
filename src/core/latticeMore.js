@@ -12,6 +12,8 @@
  * 红线：算法层零 UI 依赖；纯本地；件内自注册。
  */
 import { register } from "./registry.js";
+import { PEER_OPERAND_EDUCATION } from "./peerOperandEducation.js";
+import { namedTextFields, namedTextParams, legacyParameterFields, namedOperand } from "./namedTextFields.js";
 import { lllReduce, gso, fromInt, fadd, fmul, fdiv } from "./lllAttack.js";
 
 /** Babai 最近平面：LLL 归约格基 B（BigInt 矩阵）找 t 的近似最近格点。 */
@@ -86,14 +88,15 @@ export function hnpRecover(sigs, curveN, xBound) {
 }
 
 function babaiOp(text, p = {}) {
-  const lines = String(text || "").trim().split("\n").map((l) => l.trim()).filter(Boolean);
-  // 输入由 fields 拼接：「格基向量」框每行一个基向量（空格分隔整数），「目标向量」框为目标
-  if (lines.length < 2) throw new Error("需在「格基向量」框每行填一个基向量（空格分隔整数），并在「目标向量」框填入目标向量");
+  const operands = namedTextFields(text, p, ["basis", "target"]);
+  const lines = String(operands ? operands.basis : text || "").trim().split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const target = operands ? operands.target.trim() : lines.pop();
+  if (!lines.length || !target) throw new Error("需在「格基向量」框每行填一个基向量（空格分隔整数），并在「目标向量」框填入目标向量");
   const parseIntBig = (s) => {
     try { return BigInt(s); } catch { throw new Error("格基/目标向量须为整数（当前：" + s + "）"); }
   };
-  const B = lines.slice(0, -1).map((l) => l.split(/\s+/).map(parseIntBig));
-  const t = lines[lines.length - 1].split(/\s+/).map(parseIntBig);
+  const B = lines.map((l) => l.split(/\s+/).map(parseIntBig));
+  const t = target.split(/\s+/).map(parseIntBig);
   if (B.some((r) => r.length !== t.length)) throw new Error("向量维数不一致");
   const red = lllReduce(B, { n: 99n, d: 100n }, 300);
   const nearest = babaiCvp(red, t);
@@ -124,19 +127,22 @@ function hnpOp(text, p = {}) {
 }
 
 register({
-  id: "babaiCvp", cat: "analysis", name: "Babai 最近平面（CVP）",
+  id: "babaiCvp", education: PEER_OPERAND_EDUCATION.babaiCvp, metadataVersion: 1, actionKind: "transform", actionVerbs: {"run":"calculate"}, tags: ["domain:cryptography","math:lattice","data:text"], cat: "analysis", name: "Babai 最近平面（CVP）",
   desc: "LLL 归约 + Babai 最近平面：格上最近向量问题 CVP 的近似求解（「格基向量」框每行一个基向量，「目标向量」框填目标）",
- // 多输入框（参照 rsaCrt）：格基、目标分两框，UI 层按 fieldsJoin 换行拼回 babaiOp 的「末行为目标」约定。
+  fieldsMode: "slots",
   fields: [
-    { key: "basis", label: "格基向量（每行一个，空格分隔整数）", placeholder: "例：\n14 23 5\n7 12 3\n3 8 2", rows: 3 },
-    { key: "target", label: "目标向量", placeholder: "例：10 19 4", rows: 1 },
+    namedOperand("basis", "格基向量（每行一个，空格分隔整数）", { placeholder: "例：\n14 23 5\n7 12 3\n3 8 2", rows: 4 }),
+    namedOperand("target", "目标向量", { placeholder: "例：10 19 4", rows: 3 }),
   ],
-  fieldsJoin: "\n",
+  inputToFields(text) {
+    const lines = String(text).trim().split(/\r?\n/);
+    return { basis: lines.length > 1 ? lines.slice(0, -1).join("\n") : (lines[0] || ""), target: lines.length > 1 ? lines.at(-1) : "" };
+  },
   run: babaiOp,
 });
 
 register({
-  id: "hnpRecover", cat: "analysis", name: "HNP 隐藏数问题",
+  id: "hnpRecover", metadataVersion: 1, actionKind: "attack", actionVerbs: {"run":"recover"}, tags: ["domain:cryptography","purpose:cryptanalysis","math:number-theory","data:text"], cat: "analysis", name: "HNP 隐藏数问题",
   desc: "ECDSA 弱 nonce 攻击：m 个签名 nonce k_i = t_i + x（x 共享小未知量）时穷举 x 恢复私钥 d（输入：每行 h r s t）",
   params: [
     { key: "xBound", label: "nonce 未知量范围", type: "number", default: 4096, placeholder: "1-2^24" },

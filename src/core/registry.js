@@ -29,7 +29,9 @@
 import { getCryptoTraits } from "./cryptoTraits.js";
 import { validateOperationMetadata } from "./operationMetadata.js";
 import { ioPresentationDeclaration } from './ioPresentation.js';
+import { operationOutputDeclaration } from './operationOutputs.js';
 import { guardSmOpHandlers } from "./smModuleGate.js";
+import { applyVariantSliderPatches } from "./variantSliderPatches.js";
 
 // ---- 分类定义（左侧菜单分组，顺序即显示顺序） ----
 export const CATEGORIES = [
@@ -71,14 +73,24 @@ export const CATEGORIES = [
 export const OPS = [];
 const _byId = new Map();
 
-// 参数 label 的 i18n：core 不 import i18n，运行期通过 main 暴露的 window.__ebctfT 取值。
+// 参数 label 的 i18n：core 不 import i18n，由宿主/引擎通过 setParamLabelTranslator 显式注入。
 // 参数声明写 labelKey（如 "op.xorBrute.param.keyLength"），label 保留中文作兜底；
 // 语言切换后 renderParam 重新读 d.label 时自动取当前语言，无需重建 op。
+let _paramLabelTranslator = null;
+
+export function setParamLabelTranslator(fn) {
+  _paramLabelTranslator = typeof fn === "function" ? fn : null;
+}
+
+export function getParamLabelTranslator() {
+  return _paramLabelTranslator;
+}
+
 function resolveParamLabel(def) {
   const key = def && def.labelKey;
   if (typeof key !== "string" || !key) return def && def.label;
   try {
-    const tt = typeof window !== "undefined" ? window.__ebctfT : null;
+    const tt = _paramLabelTranslator;
     if (typeof tt === "function") {
       const s = tt(key);
       if (s != null && s !== key) return s;
@@ -143,6 +155,7 @@ export function seedStub(stub) {
   }
   validateOperationMetadata(stub, { stub: true });
   ioPresentationDeclaration(stub, { stub: true });
+  operationOutputDeclaration(stub, { stub: true });
   // 真实 op 已先注册（如工具按序加载、Worker 全量路径）→ 无需 stub，静默跳过（任意加载序安全）
   const existed = _byId.get(stub.id);
   if (existed && !existed.__stub) return existed;
@@ -165,6 +178,7 @@ export function register(op) {
   }
   validateOperationMetadata(op);
   ioPresentationDeclaration(op);
+  operationOutputDeclaration(op);
   Object.assign(op, getCryptoTraits(op.id));
   validateOperationMetadata(op);
   applyTeachingCategory(op);
@@ -176,6 +190,7 @@ export function register(op) {
     if (!_catIds.has(op.cat)) {
       throw new Error(`op ${op.id} 的 cat "${op.cat}" 不在 CATEGORIES 中`);
     }
+    op = applyVariantSliderPatches(op);
     op.params = op.params || [];
     bindParamLabels(op.params); guardSmOpHandlers(op);
     if (stub.detect && op.detect === undefined) op.detect = stub.detect;
@@ -199,6 +214,7 @@ export function register(op) {
   if (!op.encode && !op.decode && !op.run) {
     throw new Error(`op ${op.id} 必须至少有 encode / decode / run 之一`);
   }
+  op = applyVariantSliderPatches(op);
   op.params = op.params || [];
  // 记录 op 注册所在模块的源文件 URL（编辑器「权威实现」面板 fetch 用）。
  // 用调用栈定位调用方模块；找不到置 null（插件/异常环境不崩）。
@@ -236,11 +252,20 @@ const LEGACY_OP_IDS = {
   brainlollerEncode: "brainloller", brainlollerDecode: "brainloller",
   braincopterEncode: "braincopter", braincopterDecode: "braincopter",
   jweEncrypt: "jweCipher", jweDecrypt: "jweCipher",
+  pgpEncrypt: "pgp", pgpDecrypt: "pgp",
   ntruEncrypt: "ntru", ntruDecrypt: "ntru",
   chinesecode: "scoutStick",
   hqcEncrypt: "hqc", hqcDecrypt: "hqc",
   ntruCca2Encrypt: "ntruCca2", ntruCca2Decrypt: "ntruCca2",
   bzip2Enc: "bzip2Dec", lz4Compress: "lz4Dec",
+  fromHexContent: "hexContent", toHexContent: "hexContent",
+  hexToOid: "oidHex", oidToHex: "oidHex",
+  defangUrl: "urlDefang", fangUrl: "urlDefang",
+  pemToHex: "pemDer", hexToPem: "pemDer",
+  pemToJwk: "pemJwk", jwkToPem: "pemJwk",
+  decimalToFloat: "radixFloat", floatToDecimal: "radixFloat",
+  complementToDec: "binaryComplement",
+  dataToImage: "dataImage", imageToData: "dataImage",
 };
 
 // 旧 id 别名：能被 getOp 取到并执行，但不进 OPS（列表 / 搜索 / 计数 / 一键解码都看不到）。
@@ -256,6 +281,7 @@ export function registerAlias(alias) {
   }
   validateOperationMetadata(alias);
   ioPresentationDeclaration(alias);
+  operationOutputDeclaration(alias);
   const target = _byId.get(alias.aliasOf);
   if (!target || target.__stub) throw new Error(`别名 ${alias.id} 的承接算法未注册: ${alias.aliasOf}`);
   const existed = _byId.get(alias.id);
@@ -339,10 +365,17 @@ export const FAMILY_NAMES = {
   schnorr: "Schnorr",
   schnorrZk: "Schnorr ZK",
   dleqZk: "DLEQ",
+  sigmaComposeZk: "Sigma AND/OR ZK",
+  bulletproofRangeZk: "Bulletproofs Range",
   ed25519: "Ed25519",
   x25519: "X25519",
   sm9: "SM9 国密标识",
   xwing: "X-Wing",
+  tlsHybridKem: "TLS 1.3 混合 KEM (RFC 10024)",
+  frodokem: "FrodoKEM (ISO 18033-2)",
+  mceliece: "Classic McEliece (NIST R4)",
+  bike: "BIKE (NIST R4)",
+  pqcBlob: "PQC 格式与封装",
   hqc: "HQC",
   ntru: "NTRU",
   bls: "BLS 签名",

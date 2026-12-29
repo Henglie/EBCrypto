@@ -10,13 +10,13 @@ export default {
   chacha20Poly1305: {
     what: "RFC 8439 的 AEAD（带关联数据的认证加密）：ChaCha20 负责加密，Poly1305 负责认证。TLS 1.3、WireGuard、QUIC 都在用；同一 key+nonce 下不能加密两条消息。",
     principle:
-      "ChaCha20 把 32B key、12B nonce、32 位块计数器排成状态矩阵，跑 20 轮后得到 64B 密钥流块；块计数器从 1 开始，$C = P \\oplus KS$。\n\n" +
-      "认证密钥 $otk$ 取块计数器 0 的前 32B，Poly1305 对 `AAD ‖ pad16(AAD) ‖ C ‖ pad16(C) ‖ le64(|AAD|) ‖ le64(|C|)` 计算 16B tag。解密必须先验证 tag，失败就不能返回明文。",
+      "ChaCha20 把 32B key、12B nonce、32 位块计数器排成状态矩阵，跑 20 轮后得到 64B 密钥流块；块计数器从 1 开始，$C = P \\oplus \\mathrm{KS}$。\n\n" +
+      "认证密钥 $\\mathrm{otk}$ 取块计数器 0 的前 32B，Poly1305 对 `AAD ‖ pad16(AAD) ‖ C ‖ pad16(C) ‖ le64(|AAD|) ‖ le64(|C|)` 计算 16B tag。解密必须先验证 tag，失败就不能返回明文。",
     usage:
       "加密：填 `key`（32B hex）、`nonce`（12B hex）、`aad`（hex，可空），`inputMode` 选文本/hex，输出 `密文‖16B tag` 的 hex。\n\n" +
       "解密：主输入粘 `密文‖tag`，或在 `tag` 参数单独填 16B tag；tag 不符立即报错。",
     examples: [
-      { in: "hello", param: "key=000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f, nonce=000102030405060708090a0b, aad=空, inputMode=text", out: "e19e646c46f5939695c670586d63a69f58c41396dd", desc: "10B 密文 + 16B tag；改任意一位再解密会报认证失败" },
+      { in: "hello", param: "key=000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f, nonce=000102030405060708090a0b, aad=空, inputMode=text", out: "e19e646c46f5939695c670586d63a69f58c41396dd", desc: "5B 密文 + 16B tag；改任意一位再解密会报认证失败" },
       { in: "e19e646c46f5939695c670586d63a69f58c41396dd", param: "key/nonce 同上, aad=空", out: "hello", desc: "反向解密" },
     ],
     tips: [
@@ -34,7 +34,7 @@ export default {
   poly1305: {
     what: "Poly1305 是 Bernstein 设计的一次性消息认证码，输出 16B tag；它只做认证，不加密。在 ChaCha20-Poly1305 里负责给密文加“防篡改封条”。",
     principle:
-      "32B 一次性密钥拆成 r（前 16B，先 clamp）和 s（后 16B）。消息按 16B 分块、每块补 1 位当小端整数，在素数 $p = 2^{130}-5$ 上迭代 $acc \\leftarrow ((acc + m_i) \\cdot r) \\bmod p$，最后 $tag = (acc + s) \\bmod 2^{128}$。",
+      "32B 一次性密钥拆成 r（前 16B，先 clamp）和 s（后 16B）。消息按 16B 分块、每块补 1 位当小端整数，在素数 $p = 2^{130}-5$ 上迭代 $\\mathrm{acc} \\leftarrow ((\\mathrm{acc} + m_i) \\cdot r) \\bmod p$，最后 $\\mathrm{tag} = (\\mathrm{acc} + s) \\bmod 2^{128}$。",
     usage: "填 `key`（32B hex），主输入消息，`inputMode` 选文本/hex，输出 16B tag 的 hex。只做 MAC，没有反向解密。",
     examples: [
       { in: "Cryptographic Forum Research Group", param: "key=85d6be7857556d337f4452fe42d506a80103808afb0db2fd4abff6af4149f51b, inputMode=text", out: "a8061dc1305136c6c22b8baf0c0127a9", desc: "RFC 8439 §2.5.2 官方向量" },
@@ -73,7 +73,7 @@ export default {
   aeadNonceReuse: {
     what: "演示 ChaCha20-Poly1305 在同一 key+nonce 下加密两条消息的后果：两条密文共用密钥流和 Poly1305 一次性密钥；已知一侧明文即可恢复另一侧。",
     principle:
-      "同 key+nonce 时 $C_1 = P_1 \\oplus KS$、$C_2 = P_2 \\oplus KS$，所以 $C_1 \\oplus C_2 = P_1 \\oplus P_2$。已知 $P_1$ 就能恢复 $KS = C_1 \\oplus P_1$，再算 $P_2 = C_2 \\oplus KS$。tag 都会通过，因为认证不能阻止跨密文恢复。",
+      "同 key+nonce 时 $C_1 = P_1 \\oplus \\mathrm{KS}$、$C_2 = P_2 \\oplus \\mathrm{KS}$，所以 $C_1 \\oplus C_2 = P_1 \\oplus P_2$。已知 $P_1$ 就能恢复 $\\mathrm{KS} = C_1 \\oplus P_1$，再算 $P_2 = C_2 \\oplus \\mathrm{KS}$。tag 都会通过，因为认证不能阻止跨密文恢复。",
     usage: "主输入粘两组密文 hex（换行/竖线/逗号分隔，默认末尾含 16B tag）；填共用的 `key`/`nonce`/`aad`；`knownMode` 选已知明文形式，`known` 填 ct1 对应的明文。输出恢复的密钥流、P2、tag 验证结论。",
     examples: [
       { in: "e88f7c614a7c8521c3a35b92ef73af52a0bc4333b0f2169aa931fc88514e\nfb9e7c724c76d160d9ec48d2b9339a7cbaca5de56e7bc7805eac3137fc", param: "key=000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f, nonce=000102030405060708090a0b, aad=空, known=attack at dawn", out: "retreat now!!", desc: "恢复 P2；两条 tag 均通过" },
@@ -104,6 +104,7 @@ export default {
       "PKCS#8 可能是 seed 形态（ML-DSA 32B、ML-KEM 64B），比 expanded 私钥短。",
       "证书（CERTIFICATE）本 op 不解析；先提取 SPKI 再粘。",
       "没有 OID 时只能叫“候选”，不能叫“识别”。",
+      "标准与安全状态（2026-12 复核）：ML-KEM（FIPS 203）、ML-DSA（FIPS 204）与 SLH-DSA（FIPS 205）标准参数均未被攻破；生产系统应优先部署上述定稿标准或 X-Wing 混合方案，避免使用未定稿或已退赛候选（如 2026-07 退出的 HAWK）。",
     ],
     aka: ["PQC blob 解析", "post-quantum blob parser", "ML-KEM 长度识别", "ML-DSA 长度识别",
       "SLH-DSA 长度识别", "PQC 公钥长度", "PQC 私钥长度", "PQC 签名长度", "Kyber blob", "Dilithium blob",
@@ -124,6 +125,7 @@ export default {
       "三元 -1 是 10，不是补码 11；11 会被解包拒绝。",
       "位流是大端口径，与现有真参数 NTRU op 一致，不声称是 EESS 官方线格式。",
       "tag 只是本工具的参数集标识，不是 ASN.1/OID。",
+      "定位说明（2026-12 复核）：EESS NTRU 系数序列化仅服务历史结构分析与教学；生产 PQC 密钥封装请用标准 ML-KEM（FIPS 203）或 X-Wing 混合 KEM 并采用常时间/掩码实现。",
     ],
     aka: ["NTRU 系数打包", "NTRU coefficient packing", "NTRU bit-pack", "NTRU pack", "EESS 系数编码",
       "NTRU 11 bit 系数", "NTRU 2 bit 三元系数", "NTRU 私钥打包", "NTRU 公钥打包", "NTRU 系数序列化",
@@ -138,7 +140,7 @@ export default {
       { in: "000007ff802007003ff8…（552B）", param: "set=ees401ep2, field=q, tag=false", out: "0 1 2047 2 3 1024 2047 0 …", desc: "与 ntruPack 往返" },
       { in: "11…（三元含 11）", param: "set=ees401ep2, field=ternary", out: "非法三元编码 11", desc: "异常面" },
     ],
-    tips: ["解包长度必须精确等于参数集期望字节数；多余字节会报错。", "tag 打开时先校验 1B 参数集标识。", "三元 11 是非法编码，不是 -1。", "只做系数反序列化，不做 CCA-2/SVES。"],
+    tips: ["解包长度必须精确等于参数集期望字节数；多余字节会报错。", "tag 打开时先校验 1B 参数集标识。", "三元 11 是非法编码，不是 -1。", "只做系数反序列化，不做 CCA-2/SVES。", "生产后量子封装请采用标准 ML-KEM（FIPS 203）或混合 X-Wing 的常时间实现。"],
     aka: ["NTRU 系数解包", "NTRU coefficient unpacking", "NTRU bit-unpack", "NTRU unpack", "EESS 系数解码",
       "NTRU 11 bit 解包", "NTRU 三元系数解包", "NTRU 私钥解包", "NTRU 公钥解包", "NTRU 系数反序列化",
       "EESS1 参数解包", "NTRU 多项式解包"],
@@ -168,6 +170,41 @@ export default {
       "压缩包提取", "ZIP 解密导出", "ZipCrypto 解密", "ZIP 伪加密提取", "unzip", "ZIP 内容提取"],
   },
 
+  radixFloat: {
+    what: "十进制 ↔ 任意进制浮点双向精确换基（2–36 进制）：基于 `BigInt` 精确有理数运算与循环节检测，消除 IEEE 754 双精度浮点舍入误差。",
+    principle:
+      "常规 `Number` 只有 53 位有效尾数，转换 `0.1` 或超长循环小数必然失真。本算子全程使用精确有理数 $p/q$（`BigInt` 分子与分母）：\n\n" +
+      "- **编码（十进制 → 任意进制浮点）**：支持十进制小数、分数 `1/3`、科学计数法与循环节 `0.(3)`，按目标进制 $B \\in [2, 36]$ 执行长除法并在余数首次重复处标注循环节；`base = 0` 输出 2/8/10/16 四档总览。\n" +
+      "- **解码（任意进制浮点 → 十进制）**：输入 $B$ 进制小数（支持正负号、与进制匹配的 `0b`/`0o`/`0d`/`0x` 前缀及循环节 `0.(01)`），按位权与等比级数解析为精确分数并展开为十进制。",
+    formulas: [
+      {
+        tex: "0.d_1\\dots d_m(r_1\\dots r_k)_B = \\frac{D}{B^m} + \\frac{R}{B^m(B^k - 1)}",
+        caption: "B 进制混循环小数到精确有理数 p/q 的等比级数解析公式",
+      },
+    ],
+    usage:
+      "切换方向滑块即可双向精确换基：\n" +
+      "- **编码（十进制 → 任意进制）**：设置目标进制 `base`（`0` 为四档，`2–36` 为指定进制）与精度上限 `precision`；\n" +
+      "- **解码（任意进制 → 十进制）**：设置输入进制 `inBase`（`2–36`）与输出小数位数 `precision`；\n" +
+      "- 旧配方与深链 `#/op/decimalToFloat`、`#/op/floatToDecimal` 自动兼容。",
+    examples: [
+      { in: "1/3", param: "dir=encode, base=2, precision=16", out: "0.(01)", desc: "编码：1/3 精确转为二进制循环小数 0.(01)", run: { dir: "encode", params: { base: 2, precision: 16 }, match: "contains" } },
+      { in: "0.1", param: "dir=encode, base=2, precision=16", out: "0.0(0011)", desc: "编码：十进制 0.1 的二进制精确循环表示", run: { dir: "encode", params: { base: 2, precision: 16 }, match: "contains" } },
+      { in: "0.(01)", param: "dir=decode, inBase=2, precision=16", out: "精确分数: 1/3", desc: "解码：二进制循环小数 0.(01) 精确还原为 1/3", run: { dir: "decode", params: { inBase: 2, precision: 16 }, match: "contains" } },
+      { in: "0xA.8", param: "dir=decode, inBase=16, precision=16", out: "10.5", desc: "解码：十六进制浮点 0xA.8 还原为十进制 10.5", run: { dir: "decode", params: { inBase: 16, precision: 16 }, match: "contains" } },
+    ],
+    tips: [
+      "循环节统一写作 `0.(3)` / `0.0(0011)`，精确分数始终随报告输出。",
+      "37–95 进制小数不支持，因为其字母表包含 `.`、`(`、`)`、`+`、`-`，会与小数/循环节语法冲突；大进制整数请使用 `radixN`。",
+      "前缀必须与选定进制一致：例如在 16 进制下 `0BEEF` 是合法数字，不会被误判为二进制 `0b` 前缀。",
+    ],
+    aka: [
+      "十进制 ↔ 任意进制浮点", "任意进制浮点", "decimalToFloat", "floatToDecimal", "radixFloat",
+      "十进制转任意进制浮点", "任意进制浮点转十进制", "小数进制转换", "任意进制小数",
+      "二进制小数", "十六进制小数", "循环小数换基", "BigInt 进制小数", "radix fraction", "进制浮点互转",
+    ],
+  },
+
   decimalToFloat: {
     what: "把十进制小数/分数精确转成 2–36 进制小数；余数重复时自动标循环节，用 BigInt 有理数，不再用双精度浮点冒充精确。",
     principle:
@@ -185,7 +222,7 @@ export default {
 
   floatToDecimal: {
     what: "2–36 进制小数/循环小数 → 十进制精确值与分数；支持正负号、匹配进制的 0b/0o/0d/0x 前缀、循环节 0.(3)。",
-    principle: "按位权展开为精确有理数：整数部分 $v = v \\cdot base + d$，小数部分 $d \\cdot base^{-k}$；循环节按几何级数解析。输出十进制值与精确分数，循环/截断明确标注。",
+    principle: "按位权展开为精确有理数：整数部分 $v = v \\cdot \\mathrm{base} + d$，小数部分 $d \\cdot \\mathrm{base}^{-k}$；循环节按几何级数解析。输出十进制值与精确分数，循环/截断明确标注。",
     usage: "`base` 填输入进制（2–36），`precision` 填输出小数位数（0–2048）。输入可带前缀、负号、循环节。",
     examples: [
       { in: "0b101.1", param: "base=2, precision=8", out: "2 进制浮点: 0b101.1\n十进制: 5.5\n精度: 8 位小数（上限 2048）\n精确分数: 11/2（BigInt 有理数，无浮点误差）", desc: "4+0+1+0.5=5.5" },

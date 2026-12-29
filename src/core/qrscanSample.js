@@ -10,7 +10,7 @@
  * 候选枚举按「稳健外接框 + 游程众数估 pitch」生成，全部有界（见各函数注释里的预算说明）。
  */
 
-import { checkLimit } from "./limitGuard.js";
+import { checkLimit, getLimitContext } from "./limitGuard.js";
 
 // 合法 QR 尺寸：21 + 4k, k = 0..40
 export const LEGAL_SIZES = Array.from({ length: 40 }, (_, i) => 21 + 4 * i);
@@ -23,7 +23,7 @@ function _checkPixels(pixels, label, limit) {
   const soft = limit && Number.isFinite(Number(limit.soft)) ? Number(limit.soft) : IMAGE_PIXELS_SOFT;
   const hard = limit && Number.isFinite(Number(limit.hard)) ? Number(limit.hard) : IMAGE_PIXELS_HARD;
   if (!Number.isFinite(n) || n <= soft) return;
-  const params = (limit && limit.params) || globalThis.__ebctfLimitParams || null;
+  const params = (limit && limit.params) || getLimitContext() || null;
   checkLimit({
     scope: "qrscanSample.pixels",
     actual: n,

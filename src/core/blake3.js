@@ -805,7 +805,7 @@ register({
   desc: "BLAKE3 加密哈希（O'Connor/Aumasson/Neves/Wilcox-O'Hearn 2020）：BLAKE2 G 函数 + Merkle 树 + 无限输出（XOF）。7 轮压缩，chunk=1024 字节。默认 32 字节输出，可扩展。官方 test_vectors 验证。",
   params: [
     { key: "outLen", label: "输出字节数", type: "number", default: 32, placeholder: "默认 32（XOF 可扩展，最大 4096）" },
-    { key: "keyText", label: "密钥（UTF-8，恰 32 字节；留空=普通哈希）", type: "text", default: "", placeholder: "CyberChef Key；非空时启用 keyed 模式" },
+    { key: "keyText", label: "密钥（UTF-8，恰 32 字节；留空=普通哈希）", type: "text", default: "", placeholder: "32 字节密钥；非空时启用 keyed 模式" },
   ],
   run: blake3Run,
   acceptsBytes: true,

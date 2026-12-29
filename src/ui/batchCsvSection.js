@@ -21,8 +21,10 @@
  *
  * 返回的根节点带 dispose()：面板关闭后，迟到的执行结果不再写回界面。
  */
-import { BATCH_TASK_OPS, BATCH_TASK_LIMITS } from '../core/batchTaskContract.js';
-import { operationMetadata, operationAction, operationActionLabelKey } from '../core/operationMetadata.js';
+import { BATCH_TASK_OPS, BATCH_TASK_LIMITS } from '../engine/domains/batch.js';
+import { operationMetadata, operationAction, operationActionLabelKey } from '../engine/domains/registry.js';
+import { createNumberStepper } from './sharedControls.js';
+import { animateFeedback, enterSurface } from './expressiveMotion.js';
 
 const FB = {
   title: 'CSV 批量任务',
@@ -81,56 +83,8 @@ function el(tag, attrs, ...kids) {
   return node;
 }
 
-import { isSensitiveParamKey } from '../core/secretPolicy.js';
-const optionValue = (o) => (typeof o === 'string' ? o : (o && typeof o === 'object' && typeof o.value === 'string' ? o.value : null));
-
-/** 参数定义 → CSV 列定义：只映射冻结类型，不做猜测。样例行必须能原样通过预检。 */
-export function schemaForOp(op) {
-  const directions = ['run', 'encode', 'decode'].filter((d) => typeof op[d] === 'function');
-  // 没有字节适配器的 op 在预检阶段就拒绝 bytes/file，而不是等到执行才逐行失败。
-  const kinds = op.acceptsBytes === true ? ['text', 'bytes', 'file', 'none'] : ['text', 'none'];
-  const columns = [
-    { key: 'taskId', type: 'text', required: true, sample: 'row-1', note: '每行唯一标识' },
-    { key: 'opId', type: 'enum', options: [op.id], required: true, default: op.id, sample: op.id },
-    { key: 'direction', type: 'enum', options: directions, sample: directions[0] },
-    { key: 'inputKind', type: 'enum', options: kinds, default: 'text', sample: 'text' },
-    { key: 'input', type: 'text', note: '主输入；inputKind=bytes 时按 encoding 解成字节，file 时填已选文件的相对路径' },
-    { key: 'encoding', type: 'text', note: 'inputKind=bytes 时必填：hex / base64 / utf8' },
-  ];
-  const params = Array.isArray(op.params) ? op.params : [];
-  for (const p of params) {
-    if (!p || typeof p.key !== 'string') continue;
-    const col = { key: 'param.' + p.key, type: 'text', note: p.label || '' };
-    if (p.default !== undefined) { col.default = p.default; col.sample = p.default; }
-    if (p.type === 'number' || p.type === 'int' || p.type === 'float') col.type = 'number';
-    else if (p.type === 'bool' || p.type === 'boolean') col.type = 'bool';
-    else if (Array.isArray(p.options) && p.options.length) {
-      const values = p.options.map(optionValue);
-      if (values.every((v) => v !== null)) { col.type = 'enum'; col.options = values; }
-    }
-    // 数字/布尔/枚举列的空单元格会被预检拒绝，样例必须给出合法值；无默认值时取首个可用值。
-    if (col.sample === undefined || col.sample === '') {
-      if (col.type === 'number') col.sample = 0;
-      else if (col.type === 'bool') col.sample = false;
-      else if (col.type === 'enum') col.sample = col.options[0];
-    }
-    columns.push(col);
-  }
-  const fields = Array.isArray(op.fields) ? op.fields : [];
-  for (const f of fields) {
-    if (!f || typeof f.key !== 'string') continue;
-    columns.push({ key: 'field.' + f.key, type: 'text', note: f.label || '结构化输入' });
-  }
-  // Explicit CSV input may provide secrets; templates never carry their values.
-  const sensitiveKeys = params.filter(p => p && p.sensitive === true).map(p => p.key);
-  for (const col of columns) {
-    if (col.key.startsWith('param.') && isSensitiveParamKey(op.id, col.key.slice(6), sensitiveKeys)) {
-      delete col.default;
-      col.sample = '';
-    }
-  }
-  return { columns };
-}
+import { schemaForOp } from '../engine/domains/batch.js';
+export { schemaForOp } from '../engine/domains/batch.js';
 
 /** 已选 File → 相对路径键：目录选择去掉所选目录名，单独选文件用文件名。不合法则返回 null。 */
 export function relativeKeyForFile(file) {
@@ -199,8 +153,16 @@ export function batchCsvSection(ctx = {}) {
   const btnCsv = el('button', { type: 'button', text: t('csv'), disabled: '' });
   const btnJson = el('button', { type: 'button', text: t('json'), disabled: '' });
   const btnZip = el('button', { type: 'button', text: t('zip'), disabled: '' });
-  const timeoutInput = el('input', { type: 'number', min: '1', max: '3600', step: '1', value: '60', class: 'bp-csv-timeout', 'aria-label': t('timeout') });
-  const timeoutLabel = el('label', { class: 'bp-sub bp-csv-timeout-label' }, el('span', { text: t('timeout') }), timeoutInput);
+  const timeoutStepper = createNumberStepper({
+    min: 1,
+    max: 3600,
+    step: 1,
+    value: '60',
+    inputClassName: 'bp-csv-timeout',
+    ariaLabel: t('timeout'),
+  });
+  const timeoutInput = timeoutStepper.input;
+  const timeoutLabel = el('label', { class: 'bp-sub bp-csv-timeout-label' }, el('span', { text: t('timeout') }), timeoutStepper.wrap);
 
   root.append(
     hint,
@@ -210,11 +172,18 @@ export function batchCsvSection(ctx = {}) {
     status, errBox, rowBox, csvInput, filesInput, dirInput,
   );
 
+  function setStatus(msg) {
+    if (status.textContent !== msg) {
+      status.textContent = msg;
+      if (msg) animateFeedback(status);
+    }
+  }
   function renderList(box, lines, more) {
     box.textContent = '';
     const max = 10;
     for (let i = 0; i < Math.min(lines.length, max); i++) box.append(el('div', { class: 'bp-err', text: lines[i] }));
     if (lines.length > max) box.append(el('div', { class: 'bp-err', text: t(more, lines.length - max) }));
+    if (lines.length > 0) enterSurface(box, 4, { duration: 150 });
   }
   function renderErrors(errors) {
     const lines = [];
@@ -225,6 +194,7 @@ export function batchCsvSection(ctx = {}) {
     const lines = [];
     if (run) {
       for (const r of run.results) {
+        for (const message of r.warnings || []) lines.push(`${r.taskId}: ${message}`);
         if (r.status === 'ok') continue;
         lines.push(t('rowFail', r.taskId, r.status, (r.error && (r.error.code + ' ' + r.error.message)) || ''));
       }
@@ -237,6 +207,7 @@ export function batchCsvSection(ctx = {}) {
     const names = [...fileMap.keys()];
     const shown = names.slice(0, 6).join('、');
     fileStatus.textContent = t('filesInfo', fileMap.size, fileBytes) + '：' + shown + (names.length > 6 ? ' ' + t('filesMore', names.length - 6) : '');
+    animateFeedback(fileStatus);
   }
 
   function setBusy(v) {
@@ -268,7 +239,7 @@ export function batchCsvSection(ctx = {}) {
     }
     parsed = { ...r, name: csvName };
     run = null;
-    status.textContent = summaryText();
+    setStatus(summaryText());
     renderErrors(r.errors);
     renderRunRows();
     setBusy(busy);
@@ -307,10 +278,10 @@ export function batchCsvSection(ctx = {}) {
     try {
       const tpl = c.buildTemplate(schema);
       c.download(new TextEncoder().encode(tpl.csv), op.id + '-batch-template.csv', 'text/csv');
-      status.textContent = t('tplDone', tpl.csv.split(/\r?\n/)[0]);
+      setStatus(t('tplDone', tpl.csv.split(/\r?\n/)[0]));
       renderErrors([]);
     } catch (e) {
-      status.textContent = t('tplFail', (e && e.message) || String(e));
+      setStatus(t('tplFail', (e && e.message) || String(e)));
     }
   });
 
@@ -375,11 +346,11 @@ export function batchCsvSection(ctx = {}) {
       if (disposed || mine !== epoch) return;
       run = res;
       const s = res.stats || {};
-      status.textContent = t('done', s.ok ?? 0, s.error ?? 0, s.timeout ?? 0, s.cancelled ?? 0, s.skipped ?? 0);
+      setStatus(t('done', s.ok ?? 0, s.error ?? 0, s.timeout ?? 0, s.cancelled ?? 0, s.skipped ?? 0));
       renderRunRows();
     } catch (e) {
       if (disposed || mine !== epoch) return;
-      status.textContent = t('runFail', (e && e.message) || String(e));
+      setStatus(t('runFail', (e && e.message) || String(e)));
     } finally {
       if (!disposed && mine === epoch) setBusy(false);
     }

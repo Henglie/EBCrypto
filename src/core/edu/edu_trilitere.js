@@ -21,7 +21,7 @@ export default {
       { in: "DCODE", param: "variant=base3, symbols=123", out: "121113223121122", desc: "同一张表，改用 1/2/3 书写" },
     ],
     formulas: [
-      { tex: "v = \\text{idx}(c),\\quad \\text{tri} = d_2 d_1 d_0 \\ \\ (v = 9 d_2 + 3 d_1 + d_0,\\ d_k \\in \\{A,B,C\\})", caption: "字母下标的三进制展开即三元组" },
+      { tex: "v = \\text{idx}(c),\\quad \\text{tri} = d_2 d_1 d_0 \\ \\ (v = 9 d_2 + 3 d_1 + d_0,\\ d_k \\in \\{0,1,2\\},\\ 0{\\mapsto}\\text{A},\\ 1{\\mapsto}\\text{B},\\ 2{\\mapsto}\\text{C})", caption: "字母下标的三进制展开即三元组" },
     ],
     tips: [
       "识别：密文只由 3 个不同符号（常见 A/B/C，也可能是 1/2/3、0/1/2，甚至是三种字体/大小写/粗细）组成，且三种符号出现得比较均匀。",

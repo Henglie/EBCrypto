@@ -424,9 +424,15 @@ register({
   },
 });
 
+const SM9_VIEW_MAP = { utf8: "text", hex: "hex", base64: "base64" };
+
 // ---- 档② 签名 ----
 register({
   id: "sm9Sign",
+  ioPresentation: {
+    version: 1,
+    input: { run: { owner: "view", defaultView: "text", parameter: "dataEnc", values: SM9_VIEW_MAP } },
+  },
   metadataVersion: 1,
   actionKind: "signature",
   actionVerbs: {"run":"sign"},
@@ -463,6 +469,10 @@ register({
 // ---- 档③ 验签 ----
 register({
   id: "sm9Verify",
+  ioPresentation: {
+    version: 1,
+    input: { run: { owner: "view", defaultView: "text", parameter: "dataEnc", values: SM9_VIEW_MAP } },
+  },
   metadataVersion: 1,
   actionKind: "signature",
   actionVerbs: {"run":"verify"},
@@ -525,6 +535,17 @@ function sm9CipherDecode(text, p) {
 }
 register({
   id: "sm9Cipher",
+  ioPresentation: {
+    version: 1,
+    input: {
+      encode: { owner: "view", defaultView: "text", parameter: "dataEnc", values: SM9_VIEW_MAP },
+      decode: { owner: "view", defaultView: "hex" },
+    },
+    output: {
+      encode: { owner: "view", defaultView: "hex", parameter: "outEnc", values: SM9_VIEW_MAP },
+      decode: { owner: "view", defaultView: "text" },
+    },
+  },
   metadataVersion: 1,
   actionKind: "cipher",
   actionVerbs: {"encode":"encrypt","decode":"decrypt"},

@@ -59,6 +59,33 @@ sensitive parameters and cannot overlap. Defaults come from the existing
 parameter descriptor. Unknown values do not create new executable directions.
 No runtime callback or user content is serialized into this declaration.
 
+For a legacy automatic path whose action depends on input content, declare
+`actionDefault: 'unreviewed'` instead of base `actionKind` / `actionVerbs`.
+This explicit opt-in requires a nonempty `actionModes` array, and every mode
+must provide its own `actionKind` and verbs for **all** executable directions.
+Only an exact match on public finite settings is reviewed. An unmatched setting,
+including the legacy `auto` choice, stays `unreviewed` with null action semantics;
+it does not inherit a guessed encryption, analysis or conversion label.
+
+```js
+metadataVersion: 1,
+actionDefault: 'unreviewed',
+actionModes: [
+  { when: { protection: 'plain' }, actionKind: 'transform',
+    verbs: { encode: 'embed', decode: 'extract' } },
+  { when: { protection: 'encrypted' }, actionKind: 'cipher',
+    verbs: { encode: 'encrypt', decode: 'decrypt' } },
+],
+```
+
+The operation separately declares the public `protection` parameter and enforces
+its execution policy. The metadata resolver never reads a password or payload
+to pick the mode. An operation with an automatic default is still counted as
+unreviewed at that default; reviewed explicit modes are reported separately.
+Keeping this distinction prevents partial migration from appearing as full
+operation coverage. Run `node tools/operation_action_modes_check.mjs` when
+changing this boundary, in addition to the registry and consumer checks.
+
 Registry validation rejects malformed declarations before registering an
 operation. Lazy stubs carry the same declaration, supported direction names and
 only the categorical parameter definitions needed for mode resolution. A stub
@@ -124,6 +151,14 @@ Run `node tools/operation_metadata_check.mjs` after changing declarations or laz
 metadata. New operations must declare their actual action semantics; legacy
 entries are migrated only with recorded evidence. An unreviewed count is an
 explicit remaining audit scope, not a silent success category.
+
+Use `node tools/operation_inventory.mjs --out inventory.json` to collect the
+current built-in and official-extension inventory together. `--compare` accepts
+a previous inventory or audit ledger and reports added and retired IDs. The
+report separates action declarations, named inputs, representation ownership,
+batch rollout, language coverage and unreviewed output/node adapters. Its lazy
+import entry is not necessarily the file that defines an operation: dependency
+registration must be traced before editing a declaration.
 
 Per-operation review assignments and evidence use the separate
 [audit governance contract](operation-audits.md). Workflow state does not enter

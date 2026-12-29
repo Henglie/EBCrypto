@@ -193,3 +193,61 @@ export const OPS = [
     },
   },
 ];
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "num-greek": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:number"
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "num-hebrew": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:number"
+      ]
+    },
+    "num-unicodedigits": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:number"
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}

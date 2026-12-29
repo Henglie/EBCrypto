@@ -26,6 +26,8 @@
  * 契约：register({ id:"ecdsaReuseK", cat:"crypto", name, desc, params, run })。
  */
 import { register } from "./registry.js";
+import { PEER_OPERAND_EDUCATION } from "./peerOperandEducation.js";
+import { namedTextParams } from "./namedTextFields.js";
 
 // ============================================================
 // 数论工具（BigInt）
@@ -157,6 +159,7 @@ function recoverD(z1, s1, r, k, n) {
 // run
 // ============================================================
 function ecdsaReuseKRun(text, p = {}) {
+  p = namedTextParams(text, p, ["s1", "z1", "s2", "z2"]);
   const curveName = (p && p.curve) || "secp256k1";
   let n, curveParams = null;
   if (curveName === "custom") {
@@ -178,7 +181,7 @@ function ecdsaReuseKRun(text, p = {}) {
   const lines = [];
   lines.push("=== ECDSA nonce(k) 重用攻击 ===");
   lines.push("前提：两条签名使用同一私钥 d 与同一随机数 k（表现为 r1 == r2）");
-  lines.push("公式：k=(z1-z2)/(s1-s2) mod n,  d=(s1·k - z1)/r mod n");
+  lines.push("公式：k = (z1-z2)·(s1-s2)⁻¹ mod n,  d = (s1·k - z1)·r⁻¹ mod n");
   lines.push("");
   lines.push(`曲线 = ${curveName}`);
   lines.push(`n  = ${n}`);
@@ -274,10 +277,15 @@ function ecdsaReuseKRun(text, p = {}) {
 }
 
 register({
-  id: "ecdsaReuseK",
+  id: "ecdsaReuseK", education: PEER_OPERAND_EDUCATION.ecdsaReuseK,
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"recover"},
+  tags: ["domain:cryptography","purpose:cryptanalysis","math:number-theory","data:text"],
   cat: "crypto",
   name: "ECDSA nonce 重用攻击",
-  desc: "ECDSA nonce(k) 重用攻击（CTF 经典）：同私钥同 k 签两条消息（共享 r）→ 由 (r,s1,s2,z1,z2,n) 纯数论恢复 k 与私钥 d。k=(z1-z2)/(s1-s2) mod n, d=(s1·k-z1)/r mod n。内置 secp256k1/P-256，填公钥 Qx/Qy 可自动校验并消除 s 符号歧义。",
+  io: "none",
+  desc: "ECDSA nonce(k) 重用攻击（CTF 经典）：同私钥同 k 签两条消息（共享 r）→ 由 (r,s1,s2,z1,z2,n) 纯数论恢复 k 与私钥 d。k = (z1-z2)·(s1-s2)⁻¹ mod n, d = (s1·k - z1)·r⁻¹ mod n。内置 secp256k1/P-256，填公钥 Qx/Qy 可自动校验并消除 s 符号歧义。",
   params: [
     {
       key: "curve", label: "曲线（提供阶 n）", type: "select", default: "secp256k1",

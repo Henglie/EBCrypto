@@ -119,7 +119,7 @@ ok(decoded.length === cols && /^0+$/.test(decoded), "soroban decode 不再受 10
 eq(dec("sevenseg", enc("sevenseg", "2026")), "2026", "七段 2026 往返");
 throws(() => enc("sevenseg", "A"), /不是数字/, "七段非数字报错");
 
-has(enc("cistercian", "1234"), "个位(左上)=1", "cistercian 1234 结构式");
+has(enc("cistercian", "1234"), "千位(左下)=1(右杆)，百位(右下)=2(右杆)，十位(左上)=3(双杆)，个位(右上)=4(反向双杆)", "cistercian 1234 结构式");
 eq(dec("cistercian", enc("cistercian", "1234")), "1234", "cistercian 往返");
 eq(dec("cistercian", "9999"), "9999", "cistercian 纯数字解码");
 

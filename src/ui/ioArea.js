@@ -114,6 +114,11 @@ export function ioArea(attrs = {}) {
     // A prevented keydown does not produce a native beforeinput, so Enter is not doubled.
     div.addEventListener("beforeinput", (e) => {
       if (composing || e.isComposing || !e.cancelable) return;
+      // Native multi-line insertText/replacement can discard LF in an editable
+      // div. Preserve the supplied characters with the same path as plain paste.
+      if ((e.inputType === "insertText" || e.inputType === "insertReplacementText") && typeof e.data === "string" && /[\r\n]/.test(e.data)) {
+        e.preventDefault(); insertPlainText(e.data, e.inputType); return;
+      }
       if (e.inputType === "insertParagraph" || e.inputType === "insertLineBreak") {
         e.preventDefault(); insertPlainText("\n", e.inputType);
       }

@@ -1,12 +1,20 @@
-import { CATEGORIES, FAMILY_NAMES, opsByCat } from "../core/registry.js";
+import { CATEGORIES, FAMILY_NAMES, opsByCat, getOp } from "../engine/domains/registry.js";
 import { t, isCnBaseLocale } from "../i18n/index.js";
 import { icon } from "./icons.js";
-import { eduContentReady, eduAliasesSync } from "../core/eduContent.defer.js";
+import { eduContentReady, eduAliasesSync } from "../engine/domains/edu.js";
 import { synonymsOf } from "./searchSynonyms.js";
-import { setDisclosure } from './expressiveMotion.js';
+import { setDisclosure, enterSurface, animateFeedback } from './expressiveMotion.js';
 import { operationTagItems, splitTagQuery, matchesTagQuery, renderOperationTags } from './operationTags.js';
+import { categoryVisible, operationVisible } from '../engine/presentationPreferences.js';
 
-const HIDDEN_OP_IDS = new Set(["cryptoTryAll"]);
+const HIDDEN_OP_IDS = new Set();
+// Cross-list practical attack operations held in `teaching` under domain categories
+// without mutating `op.cat`, keeping operation_metadata_check parity intact.
+const CROSS_LISTED_BY_CAT = {
+  crypto: ["gcmForbidden", "pbeAesBrute", "rainbowQuery", "eccSubgroupAttack"],
+  crack: ["gcmForbidden", "jwtCrack", "pbeAesBrute", "rainbowQuery"],
+  modern: ["jwtCrack"],
+};
 // Leave room for style/layout and first-frame corner drawing after each batch.
 const CARD_CHUNK = 40;
 
@@ -14,6 +22,7 @@ const _collapsed = new Set();
 const _searchCollapsed = new Set();
 let _query = "";
 let _activeRefresh = null;
+let _activeTagListener = null;
 
 function isZh() {
   return isCnBaseLocale();
@@ -70,6 +79,7 @@ function familyLabelOf(op) {
 }
 
 function isVisibleOp(op) {
+  if (!operationVisible(op)) return false;
   if (!op || !op.id || op.cat === "home") return false;
   if (HIDDEN_OP_IDS.has(op.id) || op.__virtual || op.virtual) return false;
   return true;
@@ -102,6 +112,7 @@ function buildGroups() {
   const aliases = eduAliasesSync() || {};
   const groups = [];
   for (const cat of CATEGORIES) {
+    if (!categoryVisible(cat)) continue;
     if (cat.id === "home") continue;
     const catName = catNameOf(cat);
     const rows = [];
@@ -122,7 +133,30 @@ function buildGroups() {
         famLabel,
         ...aka,
       ].join("\u0001"));
-      rows.push({ op, name, desc, catName, famName, famLabel, hay, tags: operationTagItems(op) });
+      rows.push({ op, name, desc, catName, famName, famLabel, hay, tags: operationTagItems(op), crossListed: false });
+    }
+    const existingIds = new Set(rows.map((r) => r.op.id));
+    for (const xrefId of CROSS_LISTED_BY_CAT[cat.id] || []) {
+      if (existingIds.has(xrefId)) continue;
+      const op = getOp(xrefId);
+      if (!isVisibleOp(op)) continue;
+      const name = nameOf(op);
+      const desc = descOf(op);
+      const aka = Array.isArray(aliases[op.id]) ? aliases[op.id] : [];
+      const famName = familyNameOf(op);
+      const famLabel = familyLabelOf(op);
+      const hay = norm([
+        name,
+        op.id,
+        desc,
+        op.cat,
+        catName,
+        famName,
+        famLabel,
+        ...aka,
+      ].join("\u0001"));
+      rows.push({ op, name, desc, catName, famName, famLabel, hay, tags: operationTagItems(op), crossListed: true });
+      existingIds.add(xrefId);
     }
     if (rows.length) groups.push({ id: cat.id, name: catName, rows });
   }
@@ -152,7 +186,7 @@ function countRows(groups) {
   return total;
 }
 
-function makeCard(row) {
+function makeCard(row, onTagClick) {
   const op = row.op;
   const card = el("a", {
     class: "allops-card",
@@ -167,6 +201,9 @@ function makeCard(row) {
   );
   if (op.requiresBridge) {
     head.append(el("span", { class: "allops-badge allops-badge-exe", text: "EXE" }));
+  }
+  if (row.crossListed) {
+    head.append(el("span", { class: "allops-badge", text: lt("ui.allops.crossListed", "关联入口", "Cross-listed") }));
   }
   if (op.family) {
     const fam = el("span", {
@@ -185,7 +222,7 @@ function makeCard(row) {
   }
 
   card.append(el("div", { class: "allops-card-meta" },
-    renderOperationTags(op),
+    renderOperationTags(op, {}, onTagClick ? { onTagClick } : {}),
     row.famLabel ? el("span", { class: "allops-card-famlbl", text: row.famLabel }) : null,
   ));
 
@@ -196,23 +233,34 @@ export function renderAllOpsView(host, options = {}) {
   if (!host) return;
   host.scrollTop = 0;
 
+  if (typeof location !== "undefined" && location.hash) {
+    const qPos = location.hash.indexOf("?");
+    if (qPos >= 0) {
+      const hp = new URLSearchParams(location.hash.slice(qPos + 1));
+      const qParam = hp.get("q");
+      const tagParam = hp.get("tag");
+      if (qParam !== null) _query = qParam;
+      else if (tagParam) _query = "#" + tagParam.replace(/^#/, "");
+    }
+  }
+
   const title = lt("ui.allops.title", "全部算法", "All Operations");
   const subtitle = lt(
     "ui.allops.subtitle",
-    "按原分类平铺全部算法；点击卡片进入算法页，可搜索名称、ID、描述、分类或别名。",
-    "Every operation grouped by its original category. Open a card to use it; search by name, ID, description, category or alias.",
+    "按原分类平铺全部算法；点击卡片进入算法页，点击 #标签 可按标签筛选，也可搜索名称、ID、描述、分类或别名。",
+    "Every operation grouped by its original category. Open a card to use it, click a #tag to filter, or search by name, ID, description, category or alias.",
   );
   const placeholder = lt(
     "ui.allops.searchPlaceholder",
-    "搜索名称 / ID / 描述 / 分类 / 别名",
-    "Search name / ID / description / category / alias",
+    "搜索名称 / ID / 描述 / 分类 / 别名 / #标签",
+    "Search name / ID / description / category / alias / #tag",
   );
   const clearText = lt("ui.allops.clear", "清空", "Clear");
   const emptyTitle = lt("ui.allops.empty", "没有匹配的算法", "No matching operations");
   const emptyHint = lt(
     "ui.allops.emptyHint",
-    "试试算法名、opId、描述或分类关键词，或点「清空」查看全部。",
-    "Try a name, opId, description or category keyword, or clear the search to see everything.",
+    "试试算法名、opId、描述、分类或 #标签 关键词，或点「清空」查看全部。",
+    "Try a name, opId, description, category or #tag keyword, or clear the search to see everything.",
   );
   const collapseLabel = lt("ui.allops.collapse", "折叠分类", "Collapse category");
   const expandLabel = lt("ui.allops.expand", "展开分类", "Expand category");
@@ -273,8 +321,13 @@ export function renderAllOpsView(host, options = {}) {
   host.append(page);
 
   const refreshCount = (matched, total) => {
-    count.textContent = fmt(countTemplate, matched, total);
+    const next = fmt(countTemplate, matched, total);
+    if (count.textContent !== next) {
+      count.textContent = next;
+      if (filterRuns > 0) animateFeedback(count);
+    }
   };
+  let filterRuns = 0;
   let sections = [];
   const refreshBulk = () => {
     collapseAll.disabled = !sections.some(section => !section.node.classList.contains("is-collapsed"));
@@ -330,7 +383,7 @@ export function renderAllOpsView(host, options = {}) {
         "aria-expanded": String(!collapsed),
         "aria-controls": gridId,
       },
-        makeIcon(collapsed ? "chevron_right" : "expand_more", "allops-caret"),
+        makeIcon("chevron_right", "allops-caret"),
         el("span", { class: "allops-section-name", text: group.name }),
         el("span", { class: "allops-section-count", text: String(group.rows.length) }),
       );
@@ -341,8 +394,6 @@ export function renderAllOpsView(host, options = {}) {
         setDisclosure(grid, !next);
         header.setAttribute("aria-expanded", String(!next));
         header.setAttribute("aria-label", (next ? expandLabel : collapseLabel) + " · " + group.name);
-        const caret = header.querySelector(".allops-caret");
-        if (caret) caret.innerHTML = icon(next ? "chevron_right" : "expand_more");
         const collapsedSet = query ? _searchCollapsed : _collapsed;
         if (next) collapsedSet.add(group.id);
         else collapsedSet.delete(group.id);
@@ -356,6 +407,7 @@ export function renderAllOpsView(host, options = {}) {
       queue.push({ grid, rows: group.rows });
     }
     body.append(fragment);
+    if (filterRuns++ > 0) enterSurface(body, 6, { duration: 155 });
     refreshBulk();
 
     let queueIndex = 0;
@@ -371,7 +423,7 @@ export function renderAllOpsView(host, options = {}) {
         const item = queue[queueIndex];
         const chunk = document.createDocumentFragment();
         while (rowIndex < item.rows.length && budget > 0) {
-          chunk.append(makeCard(item.rows[rowIndex++]));
+          chunk.append(makeCard(item.rows[rowIndex++], handleCardTagClick));
           budget--;
         }
         item.grid.append(chunk);
@@ -392,6 +444,51 @@ export function renderAllOpsView(host, options = {}) {
     };
   };
 
+  const syncHashQuery = (nextQuery) => {
+    if (typeof history === "undefined" || typeof location === "undefined") return;
+    if (!location.hash.startsWith("#/all")) return;
+    const trimmed = String(nextQuery || "").trim();
+    const target = trimmed ? "#/all?q=" + encodeURIComponent(trimmed) : "#/all";
+    if (location.hash !== target) {
+      try { history.replaceState(null, "", target); } catch { /* ignore */ }
+    }
+  };
+
+  const applyTagToken = (tagId, append = false) => {
+    if (!tagId) return;
+    const token = "#" + String(tagId).replace(/^#/, "");
+    const cur = input.value.trim();
+    let next = token;
+    if (append && cur) {
+      const parts = cur.split(/\s+/);
+      next = parts.includes(token) ? cur : cur + " " + token;
+    }
+    input.value = next;
+    applyFilter(next);
+    syncHashQuery(next);
+    host.scrollTop = 0;
+  };
+
+  const handleCardTagClick = (item, event) => {
+    applyTagToken(item.id, !!(event && (event.shiftKey || event.ctrlKey || event.metaKey)));
+  };
+
+  if (typeof window !== "undefined") {
+    if (_activeTagListener) window.removeEventListener("henglie:tag-filter", _activeTagListener);
+    _activeTagListener = (event) => {
+      if (!host.isConnected) {
+        window.removeEventListener("henglie:tag-filter", _activeTagListener);
+        _activeTagListener = null;
+        return;
+      }
+      const tag = event?.detail?.tag;
+      if (!tag) return;
+      event.preventDefault();
+      applyTagToken(tag, !!event.detail.append);
+    };
+    window.addEventListener("henglie:tag-filter", _activeTagListener);
+  }
+
   let composing = false;
   const onSearch = () => { if (!composing) applyFilter(input.value); };
   input.addEventListener('compositionstart', () => { composing = true; });
@@ -403,6 +500,7 @@ export function renderAllOpsView(host, options = {}) {
         event.preventDefault();
         input.value = "";
         applyFilter("");
+        syncHashQuery("");
       } else {
         input.blur();
       }
@@ -411,6 +509,7 @@ export function renderAllOpsView(host, options = {}) {
   clearButton.addEventListener("click", () => {
     input.value = "";
     applyFilter("");
+    syncHashQuery("");
     input.focus();
   });
 

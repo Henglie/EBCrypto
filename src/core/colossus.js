@@ -626,6 +626,10 @@ export function formatColossusResult(result) {
 
 register({
   id: "colossus",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: { run: "simulate" },
+  tags: ["domain:cryptography", "purpose:cryptanalysis", "data:text"],
   cat: "classic",
   name: "Colossus 计数破译机",
   desc: "英国二战 Colossus 对 Lorenz SZ40/42 密文的计数/破译仿真：KH/ZMUG/BREAM、QBus、限制、4 个预设程序与自定义开关",

@@ -29,7 +29,7 @@ export default {
     ],
     formulas: [
       { tex: "b = d_2 \\cdot 7^2 + d_1 \\cdot 7 + d_0,\\qquad d_i \\in [0,6]", caption: "每个字节编码为 3 位七进制；三位可表示 0-342，覆盖全部字节值" },
-      { tex: "\\text{stream} = \\underbrace{0x80}_{\\text{协议}} \\;\\|\\; \\mathrm{varint}(|meta|) \\;\\|\\; meta \\;\\|\\; payload", caption: "控制字节最高位表示带协议；0x40 位表示 payload 已压缩" },
+      { tex: "\\text{stream} = \\underbrace{\\mathrm{0x80}}_{\\text{协议}} \\;\\|\\; \\mathrm{varint}(|\\mathrm{meta}|) \\;\\|\\; \\mathrm{meta} \\;\\|\\; \\mathrm{payload}", caption: "控制字节最高位表示带协议；0x40 位表示 payload 已压缩" },
     ],
     tips: [
       "认题：看到整段只有「哦齁♥啊呜嗯唔」七个字、且以「仙子曰：」开头，就是它；没有前缀的同类串先补上前缀再试。",
@@ -119,8 +119,8 @@ export default {
       { in: "（任意普通 emoji 文本）", out: "（报错：未找到不可见载荷 / 缺少 ZK 魔数）", desc: "普通 emoji 的 VS16 也是变体选择器，但没有 ZK 头，工具不会误判" },
     ],
     formulas: [
-      { tex: "K = \\mathrm{PBKDF2\\text{-}SHA256}(pw, salt, iter),\\quad C = \\mathrm{AES\\text{-}GCM}_K(IV, AAD=header, P)", caption: "密钥派生与认证加密；头部作为 AAD 被完整性保护" },
-      { tex: "byte\\ b \\mapsto \\begin{cases} U+FE00 + b, & b < 16 \\\\ U+E0100 + b - 16, & b \\ge 16 \\end{cases}", caption: "每个密文字节对应一个不可见变体选择器" },
+      { tex: "K = \\mathrm{PBKDF2\\text{-}SHA256}(\\mathrm{pw}, \\mathrm{salt}, \\mathrm{iter}),\\quad C = \\mathrm{AES\\text{-}GCM}_K(\\mathrm{IV}, \\mathrm{AAD}=\\mathrm{header}, P)", caption: "密钥派生与认证加密；头部作为 AAD 被完整性保护" },
+      { tex: "\\text{byte}\\ b \\mapsto \\begin{cases} \\mathrm{U{+}FE00} + b, & b < 16 \\\\ \\mathrm{U{+}E0100} + b - 16, & b \\ge 16 \\end{cases}", caption: "每个密文字节对应一个不可见变体选择器" },
     ],
     tips: [
       "认题：一段正常中文对话里夹着大量看不见的字符（复制到编辑器会显示为空白/占位符），配合「杂鱼」主题，基本就是它。",
@@ -169,7 +169,7 @@ export default {
     what: "图片转二进制点阵——「二进制转图片」的反向。把黑白点阵图按像素采样成 0/1 位流（默认暗=1、白=0），支持阈值、采样步长、按行换行、指定通道与反色。PNG 用纯 JS 解码，JPG/GIF/BMP/WebP 走浏览器解码。",
     principle:
       "**采样网格**：从偏移 `floor(scale/2)` 开始，每隔 `scale` 个像素取一个点，行列都按同样步长。编码时若把 1 位放大成 $N \\times N$ 像素，解码就把 scale 填成 $N$，正好取回原始位。\n\n" +
-      "**判黑白**：默认用亮度 $Y = 0.299R + 0.587G + 0.114B$，$Y \\le$ 阈值判为暗（1），否则为白（0）；这与「二进制转图片」的 1=黑、0=白一致。也可以直接取红/绿/蓝/Alpha 通道，或用反色把白当 1。\n\n" +
+      "**判黑白**：默认用亮度 $Y = 0.299R + 0.587G + 0.114B$，$Y \\le T$（$T$ 为阈值）判为暗（1），否则为白（0）；这与「二进制转图片」的 1=黑、0=白一致。也可以直接取红/绿/蓝/Alpha 通道，或用反色把白当 1。\n\n" +
       "**换行**：`lineWidth` 非 0 时每输出这么多位加一个换行，方便肉眼对照原图宽度；设为 0 则输出一整行。\n\n" +
       "**为什么需要它**：CTF 里常把 flag 的二进制写成黑白格，或把二维码/文字放大后让你还原位流；只有图片没有原始位串时，这个 op 就是反向入口。",
     usage:
@@ -186,8 +186,8 @@ export default {
       { in: "（白底黑字的文字图）", param: "threshold=100, invert=false", out: "文字轮廓的位流", desc: "调整阈值可去掉抗锯齿灰边" },
     ],
     formulas: [
-      { tex: "Y = 0.299R + 0.587G + 0.114B,\\qquad bit = [Y \\le T]", caption: "默认亮度判据；T 为阈值，暗像素记为 1" },
-      { tex: "bit_{x,y} = f\\bigl(I(\\lfloor scale/2 \\rfloor + x \\cdot scale,\\; \\lfloor scale/2 \\rfloor + y \\cdot scale)\\bigr)", caption: "等步长采样；偏移取步长一半，落在放大块中心" },
+      { tex: "Y = 0.299R + 0.587G + 0.114B,\\qquad \\mathrm{bit} = [Y \\le T]", caption: "默认亮度判据；T 为阈值，暗像素记为 1" },
+      { tex: "\\mathrm{bit}_{x,y} = f\\bigl(I(\\lfloor \\mathrm{scale}/2 \\rfloor + x \\cdot \\mathrm{scale},\\; \\lfloor \\mathrm{scale}/2 \\rfloor + y \\cdot \\mathrm{scale})\\bigr)", caption: "等步长采样；偏移取步长一半，落在放大块中心" },
     ],
     tips: [
       "输出全是 0 或全是 1：多半是阈值不对或图片不是黑白图；先试 `invert`，再调 threshold。",
@@ -199,6 +199,40 @@ export default {
     aka: ["图片转二进制", "图片转01", "图片转位流", "点阵转比特", "image to bits", "image to binary",
       "位图解码", "图片转 bit", "binary image decode", "点阵图还原", "图片转 0/1", "黑白图转二进制",
       "位流提取", "image2bits"],
+  },
+
+  dataImage: {
+    what: "数值数据 ↔ 图片双向转换：编码将每行像素 RGB(A)、坐标点集 `(x,y)`、标量网格或紧凑 `0/1` 位流渲染为可下载 PNG；解码将 PNG/图片按同一采样网格（通道数、通道顺序、扫描序与步长）还原为每行一个像素的数值列表。",
+    principle:
+      "CTF Misc 题目经常把图像像素或绘图坐标导成纯文本，或者反过来要求从渲染图恢复像素矩阵：\n\n" +
+      "- **编码（数值 → PNG）**：自动识别文本形态（`channels` / `points` / `grid` / `bits`）并将判定依据写入报告；通道数据缺宽时按行边界连续性自动推断宽度，使用无损 PNG 编码直接产出下载文件。\n" +
+      "- **解码（图片 → 数值）**：与编码端共享采样几何——从偏移 $\\lfloor s/2 \\rfloor$ 起每隔 $s = \\text{scale}$ 像素按行主序或列主序读取像素；灰度转换按标准亮度 $Y = \\mathrm{round}(0.299R + 0.587G + 0.114B)$ 计算。",
+    formulas: [
+      {
+        tex: "Y = \\mathrm{round}(0.299 R + 0.587 G + 0.114 B), \\qquad p_k = \\left\\lfloor \\frac{s}{2} \\right\\rfloor + k \\cdot s",
+        caption: "灰度亮度换算与放大倍数 s 的中心采样网格公式",
+      },
+    ],
+    usage:
+      "切换方向滑块即可在同一入口完成双向转换：\n" +
+      "- **编码（数值 → PNG）**：粘贴 RGB/坐标/位流文本，按需配置 `kind`、`width`、`channels`、`scan`、`order`、`scale`、`invertY`、`connect`、`normalize`；\n" +
+      "- **解码（图片 → 数值）**：拖入图片（或粘贴 Base64/dataURL），设置 `decodeChannels`、`order`、`scan`、`scale`、`format`；\n" +
+      "- 旧配方与深链 `#/op/dataToImage`、`#/op/imageToData` 自动兼容。",
+    examples: [
+      { in: "255,0,0\n0,255,0\n0,0,255\n255,255,0", param: "dir=encode, kind=channels, width=2, scale=1", out: "2 × 2", desc: "编码：4 行 RGB 数值渲染为 2×2 无损 PNG", run: { dir: "encode", params: { kind: "channels", width: 2, scan: "row", channels: 3, order: "rgb", scale: 1, invertY: false, connect: false, normalize: false }, match: "contains" } },
+      { in: "0101\n1010", param: "dir=encode, kind=bits, width=4, scale=1", out: "数据形态: bits", desc: "编码：0/1 位流渲染为黑白点阵 PNG", run: { dir: "encode", params: { kind: "bits", width: 4, scan: "row", channels: 1, order: "rgb", scale: 1, invertY: false, connect: false, normalize: false }, match: "contains" } },
+      { in: "（2×1 PNG，红/绿像素）", param: "dir=decode, decodeChannels=3, order=rgb, scan=row, scale=1", out: "255,0,0\n0,255,0", desc: "解码：按行主序采样还原每像素 RGB 数值行" },
+    ],
+    tips: [
+      "要实现无损精确往返，编码端应关闭标量归一化（`normalize=false`）、保持无损 PNG 且两端使用相同的 `scan`、`order` 与 `scale`。",
+      "若编码时自动宽度推断置信度偏低，请用 `width` 参数显式指定图像宽度（通常取像素总数的因子）。",
+      "若图片是坐标绘图（`points`），需注意数学坐标系通常 `y` 轴向上，勾选 `invertY` 可翻转至标准直角坐标系。",
+    ],
+    aka: [
+      "数值数据 ↔ 图片", "数值数据渲染成图", "图片还原数值数据", "dataToImage", "imageToData",
+      "dataImage", "RGB 转图片", "图片转 RGB", "像素数值转图", "坐标绘图", "gnuplot 坐标图",
+      "像素列表转 PNG", "PNG 转像素数值", "data to image", "image to data", "像素采样",
+    ],
   },
 
   imageToData: {
@@ -222,7 +256,7 @@ export default {
       { tex: "\\mathrm{idx}_{\\text{row}} = y \\cdot W + x,\\qquad \\mathrm{idx}_{\\text{col}} = x \\cdot H + y", caption: "行主序与列主序的采样顺序；两者互为转置" },
     ],
     tips: [
-      "输出的行数应该是 $\\lceil W/scale \\rceil \\times \\lceil H/scale \\rceil$；对不上先查 scale。",
+      "输出的行数应该是 $\\lceil W/\\mathrm{scale} \\rceil \\times \\lceil H/\\mathrm{scale} \\rceil$；对不上先查 scale。",
       "红蓝对调：出图用了 BGR，解码端也要选 BGR。",
       "图像看起来被「转置」：换 scan（行主序 ↔ 列主序），不要怀疑数据错。",
       "有损格式（JPG）和归一化会让数值偏移；要精确还原请用 PNG 且出图时不归一化。",
@@ -237,7 +271,7 @@ export default {
   floatToDecimal: {
     what: "任意进制浮点转十进制——「十进制转任意进制浮点」的反向。解析 2/8/10/16 进制浮点串（可带正负号与 0b/0o/0x 前缀），按位权展开成十进制值，并给出指定精度。",
     principle:
-      "**位权展开**：整数部分从左到右 $v = v \\cdot base + d$；小数部分从 $base^{-1}$ 开始，每位乘当前位置的权 $d \\cdot base^{-k}$。例如二进制 `101.1` = $1\\cdot4 + 0\\cdot2 + 1\\cdot1 + 1\\cdot\\tfrac12 = 5.5$。\n\n" +
+      "**位权展开**：整数部分从左到右 $v = v \\cdot \\mathrm{base} + d$；小数部分从 $\\mathrm{base}^{-1}$ 开始，每位乘当前位置的权 $d \\cdot \\mathrm{base}^{-k}$。例如二进制 `101.1` = $1\\cdot4 + 0\\cdot2 + 1\\cdot1 + 1\\cdot\\tfrac12 = 5.5$。\n\n" +
       "**前缀与符号**：先剥正负号，再剥可选 `0b`/`0o`/`0x` 前缀；前缀不强制，但必须与所选进制一致（例如 base=16 时 `0x1A.8` 合法）。\n\n" +
       "**字符校验**：每个字符必须在所选进制范围内，否则报「非法 N 进制字符」；小数点最多一个。\n\n" +
       "**精度**：输出用 `toFixed(precision)` 后去掉尾随 0，precision 上限 64。注意 JavaScript 用 IEEE-754 双精度，超过约 15-17 位有效数字的十进制结果本身就不精确；本工具展示的是双精度值，不是任意精度小数。",
@@ -319,7 +353,7 @@ export default {
       "**网页折衷：原图的交叉画法 ↔ 本工具的线性写法**：dCode 网页字母表把横线和竖线画成**相交的笔画**（横线叠放给出元音序号，竖线穿过横线给出辅音序号）；本工具输出是同一规则的**线性文本写法**，因为输入框里画不出交叉。线性写法有两种顺序，语义完全相同：默认 `vh` 先竖后横（D = `|||-`，与 dCode 展示例一致），`hv` 先横后竖（D = `-|||`）。每个字母的笔画连写，字母之间用空格分隔；原文的空格用 `/` 表示。线性写法不是另一种密码，同一串解码结果必须一致。\n\n" +
       "**Samurai 变体**：把横/竖的角色对调（等价于把经典字形旋转 90°）——竖线数表示元音序号，横线数表示辅音序号。同一段 DCODE 在 Samurai 下写成 `|--- |-- |||| |--- ||`。\n\n" +
       "**大小写**：木棍计数不携带大小写，解码统一输出大写；非字母字符原样透传，与 `|`、`-`、`/` 冲突的字符用反斜杠转义。\n\n" +
-      "**对照图**：本项目自制「经典」「Samurai」两张 26 槽对照图（图鉴 id `scoutstickclassic` / `scoutsticksamurai`），每槽横/竖笔画数已与映射表逐槽核对；dCode 原图仅作内部对照，未复制、未描摹。",
+      "**对照图与大小写块说明**：下方两张对照图直接引用 dCode.fr 公开插图（CC-BY，保留原水印；资源路径 `public/codeimages/source-symbols/scout-stick/classic-chart.png` 与 `samurai-chart.png`，图鉴 id `scoutstickclassic` / `scoutsticksamurai`）：经典图（628×294）含 A–Z 共 26 槽（交叉直线）；Samurai 图（628×566）含上块小写 `a–z`（26 槽）与下块大写 `A–Z`（26 槽）两套手绘毛笔字形，合计 52 槽（两图共 78 个可见槽位），两块共用同一套「竖线=元音、横线=辅音」计数规则。需注意：算法本体的木棍计数不携带大小写（编码时 `dcode` 与 `DCODE` 输出完全一致，解码统一输出大写，非字母原样透传），Samurai 图中的大小写分区仅体现书体风格。",
     usage:
       "编码：输入字母文本，选择变体（classic/samurai）与书写顺序（vh/hv），输出由 `|`、`-`、空格、`/` 组成的木棍串。\n\n" +
       "解码：粘贴木棍串，选对同样的变体和顺序；每个用空格分开的 token 是一个字母，`/` 是原文空格。字母之间必须有空格，否则连在一起的 `|||-` 会被当成一个字形。\n\n" +
@@ -334,7 +368,7 @@ export default {
       { in: "|||||---", param: "classic, order=vh", out: "N", desc: "反向核对：3 横 5 竖解回 N，不是「O 后第 1 个辅音」", run: { dir: "decode", params: { variant: "classic", order: "vh" } } },
     ],
     formulas: [
-      { tex: "\\text{letter} = \\mathrm{V}[\\,h\\,]\\text{-th consonant after } \\mathrm{V}[\\,h\\,]", caption: "经典码：h 为元音序号（1-6），v 为其后辅音序号；v=0 时就是该元音本身" },
+      { tex: "\\text{letter}(h,v) = \\begin{cases} \\mathrm{V}[h], & v = 0 \\\\ \\text{位于 } \\mathrm{V}[h] \\text{ 后的第 } v \\text{ 个辅音}, & v \\ge 1 \\end{cases}", caption: "经典码：h 为元音序号（1-6），v 为其后辅音序号；v=0 时就是该元音本身" },
       { tex: "\\text{Samurai}: h \\leftrightarrow v", caption: "Samurai 变体交换横/竖的角色，其余规则不变" },
     ],
     tips: [
@@ -345,7 +379,7 @@ export default {
       "也别和 Scytale（密码棒）混淆：Scytale 是把布条缠在木棍上做换位；本 op 与木棍的物理形状无关，只是把木棍画成横竖线。",
       "Y 是第 6 个元音：Y 本身 = 6 横，Z = 6 横 + 1 竖。很多实现漏掉 Y/Z，看到这两个字母就能验。",
       "A 后只有 B/C/D 三个辅音、Y 后只有 Z 一个；竖线数超过上限一定不是该元音，先检查变体是否选反。",
-      "来源：dCode.fr/code-chinois 的规则、示例与当前网页字母表（访问日期 2026-11-15）。原图 code-chinois.png / code-samurai.png 版权归 dCode，仅内部对照，不复制进产品；对照图为本项目按映射表自制的 SVG。",
+      "来源：dCode.fr/code-chinois 的规则、示例与公开对照插图（按 dCode CC-BY 条款引用，保留 dcode.fr 原图水印，未重绘）；原图将横竖笔画画成交叉或毛笔字形，网页输入/输出采用等效的线性 `|`/`-` 记法。历史来源方面，dCode 页面仅给出名称而未附可验证的古代中国或武士史料出处，故不作无依据的历史起源演绎。",
     ],
     aka: ["童子军木棍密码", "童子军密码", "木棍密码", "棍棒密码", "棍码", "童军码",
       "中国码", "中国密码", "中国木棍密码", "武士码", "武士密码", "Samurai code", "Samurai cipher",

@@ -1,92 +1,147 @@
-import { motionAllowed, disclosureTravel } from './expressiveMotion.js';
+import { MOTION, motionAllowed, setDisclosure } from './expressiveMotion.js';
 import { getMotionSpeed } from './motionPreferences.js';
 
 // Navigation owns only presentation. Callers cancel work and save drafts before
 // requesting a page; rendering and input identity never belong to a timer.
 const active = new Set();
-const menus = new WeakMap();
 const sidebars = new WeakMap();
 const enabled = () => motionAllowed() && !document.hidden;
+let firstPaintDone = typeof requestAnimationFrame !== 'function';
+if (!firstPaintDone) {
+  requestAnimationFrame(() => { firstPaintDone = true; });
+}
 
-/** Fix the sibling at its destination width while the rail moves. Its editors,
- * font layout and rounded surfaces are laid out once, not every animation frame. */
+/** True FLIP sidebar toggle with native GPU compositor spring glide (zero per-frame width reflow). */
 export function resizeNavigation(nav, workspace, update) {
   const start = nav.getBoundingClientRect().width;
+  const wsStart = workspace ? workspace.getBoundingClientRect().left : 0;
   sidebars.get(nav)?.finish();
-  const saved = { transition: nav.style.transition, flex: workspace.style.flex, width: workspace.style.width,
-    overflow: nav.parentElement.style.overflow };
+  const saved = {
+    transition: nav.style.transition,
+    willChange: nav.style.willChange,
+    wsWillChange: workspace?.style.willChange || '',
+  };
   nav.style.transition = 'none';
   update();
   const end = nav.getBoundingClientRect().width;
-  const width = workspace.getBoundingClientRect().width;
-  let animation;
-  const entry = { sidebar: true, finish() {
-    if (sidebars.get(nav) !== entry) return;
-    animation?.cancel(); active.delete(entry); sidebars.delete(nav);
-    nav.style.transition = saved.transition;
-    workspace.style.flex = saved.flex; workspace.style.width = saved.width;
-    nav.parentElement.style.overflow = saved.overflow;
-  } };
+  const wsEnd = workspace ? workspace.getBoundingClientRect().left : 0;
+  const animations = [];
+  const entry = {
+    sidebar: true,
+    finish() {
+      if (sidebars.get(nav) !== entry) return;
+      for (const a of animations) a.cancel();
+      active.delete(entry);
+      sidebars.delete(nav);
+      nav.style.transition = saved.transition;
+      nav.style.willChange = saved.willChange;
+      if (workspace) workspace.style.willChange = saved.wsWillChange;
+    },
+  };
   sidebars.set(nav, entry);
   if (!enabled() || !nav.animate || start === end) { entry.finish(); return; }
-  workspace.style.flex = `0 0 ${width}px`; workspace.style.width = `${width}px`;
-  nav.parentElement.style.overflow = 'hidden';
-  animation = nav.animate([{ width: `${start}px` }, { width: `${end}px` }],
-    { duration: 200 * getMotionSpeed(), easing: 'ease', fill: 'both' });
-  animation.id = 'navigation-rail'; active.add(entry); animation.onfinish = () => entry.finish();
+  const rtl = getComputedStyle(nav).direction === 'rtl';
+  const dir = rtl ? -1 : 1;
+  const delta = start - end;
+  const duration = 270 * getMotionSpeed();
+  nav.style.willChange = 'opacity, transform';
+  const navShift = Math.max(-44, Math.min(44, delta * 0.25)) * dir;
+  const navAnim = nav.animate([
+    { opacity: 0.72, transform: `translate3d(${navShift}px, 0, 0)` },
+    { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+  ], { duration, easing: MOTION.enterEase, fill: 'both' });
+  navAnim.id = 'navigation-rail';
+  animations.push(navAnim);
+  if (workspace?.animate) {
+    const wsDx = Math.max(-280, Math.min(280, wsStart - wsEnd));
+    if (Math.abs(wsDx) > 1) {
+      workspace.style.willChange = 'transform';
+      const wsAnim = workspace.animate([
+        { transform: `translate3d(${wsDx}px, 0, 0)` },
+        { transform: 'translate3d(0, 0, 0)' },
+      ], { duration, easing: MOTION.enterEase, fill: 'both' });
+      wsAnim.id = 'navigation-rail-workspace';
+      animations.push(wsAnim);
+    }
+  }
+  active.add(entry);
+  navAnim.onfinish = () => entry.finish();
 }
 
 export function setNavigationExpanded(node, expanded, { immediate = false } = {}) {
-  const old = menus.get(node);
-  const height = node.hidden ? 0 : node.getBoundingClientRect().height;
-  const shown = getComputedStyle(node);
-  const from = Object.fromEntries(['paddingTop', 'paddingBottom', 'marginTop', 'marginBottom']
-    .map(key => [key, node.hidden ? '0px' : shown[key]]));
-  old?.cancel();
-  node.hidden = false;
-  const css = getComputedStyle(node);
-  const full = node.scrollHeight;
-  const travel = disclosureTravel(node, full);
-  const start = disclosureTravel(node, height);
-  const end = expanded ? travel : 0;
-  const savedOverflow = old?.overflow ?? node.style.overflow;
-  node.inert = !expanded;
-  let animation;
-  const entry = {
-    overflow: savedOverflow,
-    cancel() { animation?.cancel(); active.delete(entry); },
-    finish() {
-      if (menus.get(node) !== entry) return;
-      entry.cancel(); menus.delete(node);
-      node.hidden = !expanded;
-      node.inert = !expanded;
-      node.style.overflow = savedOverflow;
-    },
-  };
-  menus.set(node, entry);
-  if (immediate || !enabled() || !node.animate || !node.isConnected) { entry.finish(); return; }
-  node.style.overflow = 'hidden';
-  const remaining = old ? Math.min(1, Math.abs(end - start) / Math.max(travel, start, 1)) : 1;
-  animation = node.animate([
-    { height: `${start}px`, ...from },
-    { height: `${end}px`, paddingTop: expanded ? css.paddingTop : '0px', paddingBottom: expanded ? css.paddingBottom : '0px',
-      marginTop: expanded ? css.marginTop : '0px', marginBottom: expanded ? css.marginBottom : '0px' },
-  ], { duration: 200 * remaining * getMotionSpeed(), easing: 'ease-in-out', fill: 'both' });
-  animation.id = 'navigation-disclosure';
-  active.add(entry); animation.onfinish = () => entry.finish();
+  setDisclosure(node, expanded, { immediate: immediate || !firstPaintDone });
+}
+
+const listMotion = new WeakMap();
+const limit = 24;
+function listItems(host, key) {
+  return [...host.children].filter(node => node.dataset[key]).slice(0, limit);
+}
+
+/** Measure presented positions before replacement; only persistent identities move. */
+export function captureListPositions(host, key) {
+  if (!host?.isConnected || !enabled()) return null;
+  const viewport = host.getBoundingClientRect();
+  const result = new Map();
+  for (const node of listItems(host, key)) {
+    const { top, bottom, left } = node.getBoundingClientRect();
+    if (bottom >= Math.max(0, viewport.top) && top <= Math.min(innerHeight, viewport.bottom)) {
+      result.set(node.dataset[key], { top, left });
+    }
+  }
+  return result;
+}
+
+export function animateListPositions(host, key, before, insertedKey) {
+  if (!before || !enabled() || !host.animate) return;
+  const items = listItems(host, key);
+  for (const item of items) listMotion.get(item)?.finish();
+  const frames = items.map(node => {
+    const id = node.dataset[key];
+    const old = before.get(id);
+    const { top, left, bottom } = node.getBoundingClientRect();
+    if (bottom < 0 || top > innerHeight) return null;
+    if (!old) return id === insertedKey ? { node, dx: 0, dy: 7, inserted: true } : null;
+    const dx = Math.max(-64, Math.min(64, old.left - left)), dy = Math.max(-160, Math.min(160, old.top - top));
+    return Math.abs(dx) + Math.abs(dy) > 1 ? { node, dx, dy } : null;
+  });
+  for (const frame of frames) {
+    if (!frame) continue;
+    const { node, dx, dy, inserted } = frame;
+    const animation = node.animate([
+      { transform: `translate3d(${dx}px,${dy}px,0)`, ...(inserted && { opacity: .68 }) },
+      { transform: 'translate3d(0,0,0)', ...(inserted && { opacity: 1 }) },
+    ], { duration: 220 * getMotionSpeed(), easing: MOTION.stateEase, fill: 'both' });
+    animation.id = 'list-reflow';
+    const entry = { finish() { animation.cancel(); listMotion.delete(node); active.delete(entry); } };
+    listMotion.set(node, entry); active.add(entry);
+    animation.onfinish = animation.oncancel = entry.finish;
+  }
+}
+
+export function initScrollElevation(scroller, topbar) {
+  if (!scroller || !topbar) return;
+  const sync = () => topbar.toggleAttribute('data-workspace-scrolled', scroller.scrollTop > 2);
+  scroller.addEventListener('scroll', sync, { passive: true });
+  sync();
 }
 
 export function createPageTransition(host) {
   let current = null;
   function cancel() {
     if (!current) return;
-    const old = current; current = null;
-    cancelAnimationFrame(old.frame);
-    for (const animation of old.animations) animation.cancel(); active.delete(old);
+    const old = current;
+    current = null;
+    for (const { node, willChange, animation } of old.items) {
+      animation.cancel();
+      if (node.isConnected) node.style.willChange = willChange;
+    }
+    active.delete(old);
   }
-  function show(render, { enter = true, operation = false, regions = () => host.children } = {}) {
+  function show(render, { enter = true, operation = false, direction = 1, regions = () => host.children } = {}) {
     cancel();
-    const entry = { animations: [], frame: 0,
+    const entry = {
+      items: [],
       finish() {
         if (current !== entry) return;
         cancel();
@@ -97,23 +152,28 @@ export function createPageTransition(host) {
     function reveal() {
       if (current !== entry) return;
       if (!enter || !enabled() || !host.animate) { entry.finish(); return; }
-      // Start after mounting/first-frame geometry. Keeping content visible
-      // avoids a blank interval while the application prepares the next view.
-      entry.frame = requestAnimationFrame(() => {
-        if (current !== entry) return;
-        if (!enabled()) { entry.finish(); return; }
-        entry.animations = [...regions()].filter(node => host.contains(node) && !node.hidden).map((node, index) => {
-          const animation = node.animate([
-            { opacity: .82 },
-            { opacity: 1 },
-          ], { duration: 180 * getMotionSpeed(), delay: Math.min(index, 2) * 20 * getMotionSpeed(),
-            easing: 'cubic-bezier(0.2, 0, 0, 1)', fill: 'both' });
-          animation.id = operation ? 'page-op-enter' : 'page-reveal';
-          return animation;
+      // The desktop stays anchored. Narrow layout gets a short logical push,
+      // never a full-screen sweep or a wait for the previous page to exit.
+      const speed = getMotionSpeed();
+      const duration = 180 * speed;
+      const dx = matchMedia('(max-width: 860px)').matches
+        ? direction * (getComputedStyle(host).direction === 'rtl' ? -1 : 1) * (operation ? 8 : 12) : 0;
+      entry.items = [...regions()].filter(node => host.contains(node) && !node.hidden).slice(0, 8).map((node, index) => {
+        const willChange = node.style.willChange;
+        node.style.willChange = dx ? 'opacity, transform' : 'opacity';
+        const animation = node.animate(dx
+          ? [{ opacity: .87, transform: `translate3d(${dx}px,0,0)` }, { opacity: 1, transform: 'translate3d(0,0,0)' }]
+          : [{ opacity: .87 }, { opacity: 1 }], {
+          duration,
+          delay: Math.min(index, 2) * 20 * speed,
+          easing: MOTION.stateEase,
+          fill: 'both',
         });
-        if (!entry.animations.length) { entry.finish(); return; }
-        entry.animations.at(-1).onfinish = () => entry.finish();
+        animation.id = operation ? 'page-op-enter' : 'page-reveal';
+        return { node, willChange, animation };
       });
+      if (!entry.items.length) { entry.finish(); return; }
+      entry.items.at(-1).animation.onfinish = () => entry.finish();
     }
     let rendered;
     try { rendered = render(); } catch (error) { entry.finish(); throw error; }

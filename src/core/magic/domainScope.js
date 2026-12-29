@@ -224,8 +224,8 @@ export const SMALL_ALPHABET_OPS = new Set([
   "bcd", "binPad", "graycode", "bitReverse", "bitRotate",
   // 两符号结构码：| 与 -（木棍密码）
   "scoutStick",
-  // 双符号/点划解释
-  "morse", "bacon",
+  // 双符号/点划/四碱基解释
+  "morse", "bacon", "dna",
   // 对串本身做可见结构变换（换位/逐字移位/通用替换——保字母表，动位置或映射）
   "railFence", "scytale", "caesarBox", "everyN",
   "rot13", "rot18", "rot47", "rot5", "rotSpecial",

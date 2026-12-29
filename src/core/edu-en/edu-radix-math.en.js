@@ -13,7 +13,7 @@ export default {
       { in: "6", out: "步数: 8\n峰值: 16\n序列(9 项): 6 → 3 → 10 → 5 → 16 → 8 → 4 → 2 → 1" },
     ],
     formulas: [
-      { tex: "f(n)=\\begin{cases} n/2 & n\\ \\text{偶}\\\\ 3n+1 & n\\ \\text{奇}\\end{cases}", caption: "the Collatz iteration rule" },
+      { tex: "f(n)=\\begin{cases} n/2 & n\\ \\text{even}\\\\ 3n+1 & n\\ \\text{odd}\\end{cases}", caption: "the Collatz iteration rule" },
     ],
     tips: ["Also called \"hailstone numbers\" or the \"Kakutani conjecture\" — the sequence rises and falls like hailstones.", "CTF challenges occasionally use the step count or peak value as a puzzle answer, or use the sequence as a kind of encoding carrier."],
     aka: ["collatz", "3n+1", "冰雹数", "角谷猜想", "考拉兹猜想", "Collatz conjecture", "考拉茨猜想", "3n加1", "冰雹猜想", "Collatz序列", "hailstone sequence", "乌拉姆猜想", "Syracuse问题"],

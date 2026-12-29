@@ -147,6 +147,10 @@ function buildCharset(name) {
 
 register({
   id: "crc32Reverse",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"recover"},
+  tags: ["domain:cryptography","purpose:cryptanalysis","data:text"],
   cat: "analysis",
   name: "CRC32 反向碰撞",
   desc: "表驱动 CRC32 反向求解：给定目标 CRC32 直接反推 4 字节补丁（O(1) 查表不穷举），可加可打印字符前缀搜索得到可读碰撞串。CTF 伪造文件 CRC / ZIP 伪加密用",

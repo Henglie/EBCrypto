@@ -257,16 +257,17 @@ function injectStyle() {
   const css = `
 .tcm-menu{position:fixed;z-index:9999;min-width:180px;max-height:80vh;overflow-y:auto;
   padding:var(--sp-1,4px);background:var(--surface-3,#2a2a2a);color:var(--on-surface,#eee);
-  border:1px solid var(--outline-var,#555);border-radius:var(--r-md,12px);
-  box-shadow:var(--el-3,0 4px 12px rgba(0,0,0,.4));
+  border:1px solid color-mix(in srgb,var(--outline-var,#555) 60%,transparent);border-radius:10px;
+  box-shadow:var(--elevation-floating,0 6px 20px -4px rgba(0,0,0,.28));
   font-family:var(--font,system-ui);font-size:var(--fs-base,15px);
   user-select:none;-webkit-user-select:none;}
-.tcm-item{display:block;width:100%;border:0;background:transparent;color:inherit;font:inherit;text-align:start;padding:6px 12px;border-radius:var(--r-sm,8px);cursor:pointer;white-space:nowrap;
-  transition:background var(--dur-short,.12s) var(--ease,ease);}
+.tcm-item{display:block;width:100%;border:0;background:transparent;color:inherit;font:inherit;text-align:start;padding:6px 12px;border-radius:7px;cursor:pointer;white-space:nowrap;
+  transition:background-color var(--motion-state,110ms) var(--tg-ease,cubic-bezier(.22,1,.36,1)),color var(--motion-state,110ms) var(--tg-ease,cubic-bezier(.22,1,.36,1));}
 .tcm-item:hover{background:var(--surface-hi,#3a3a3a);}
 .tcm-item:focus-visible{outline:2px solid var(--primary);outline-offset:-2px;}
 .tcm-item:active{background:var(--surface-hi);}
 .tcm-sep{height:1px;margin:4px 6px;background:var(--outline-var,#555);opacity:.5;}
+html.reduce-motion .tcm-item{transition:none !important;}
 `;
   const st = document.createElement("style");
   st.textContent = css;
@@ -274,11 +275,13 @@ function injectStyle() {
 }
 
 let openMenu = null;
+let openMenuDir = -6;
 function closeMenu() {
   if (openMenu) {
     const m = openMenu;
+    const dir = openMenuDir > 0 ? 4 : -4;
     openMenu = null;
-    exitSurface(m, () => m.remove());
+    exitSurface(m, () => m.remove(), dir, { scale: 0.97, duration: 115 });
   }
   document.removeEventListener("pointerdown", onDocDown, true);
   document.removeEventListener("keydown", onKeyDown, true);
@@ -321,11 +324,15 @@ function buildMenu(items, area, opts, x, y) {
               const after = it.fn(before, chars);
               if (after !== before) { area.value = after; onChange?.(); }
             }, { modalTitle: t(it.inputKey), cancelLabel: t("ui.textMenu.cancel"), saveLabel: t("ui.textMenu.apply"),
-              closeOnClear: true, onClose: () => abort.abort() });
+              closeOnClear: true, compact: true, onClose: () => abort.abort() });
             return;
           }
           const after = it.fn(before);
-          if (after !== before) { area.value = after; if (onChange) onChange(); }
+          if (after !== before) {
+            area.value = after;
+            if (onChange) onChange();
+            else area.dispatchEvent?.(new Event("input", { bubbles: true }));
+          }
         }
       } catch { /* 单项异常不影响菜单 */ }
     });
@@ -333,15 +340,18 @@ function buildMenu(items, area, opts, x, y) {
   }
   document.body.append(menu);
 
- // 边界回弹到可视区
+ // 边界回弹到可视区（并按展开方向设置 Telegram 缩放原点）
   const r = menu.getBoundingClientRect();
   let nx = x, ny = y;
-  if (nx + r.width > window.innerWidth) nx = Math.max(4, window.innerWidth - r.width - 4);
-  if (ny + r.height > window.innerHeight) ny = Math.max(4, window.innerHeight - r.height - 4);
+  let flipX = false, flipY = false;
+  if (nx + r.width > window.innerWidth) { nx = Math.max(4, window.innerWidth - r.width - 4); flipX = true; }
+  if (ny + r.height > window.innerHeight) { ny = Math.max(4, window.innerHeight - r.height - 4); flipY = true; }
   menu.style.left = nx + "px";
   menu.style.top = ny + "px";
+  menu.style.transformOrigin = `${flipY ? "bottom" : "top"} ${flipX ? "right" : "left"}`;
+  openMenuDir = flipY ? 6 : -6;
 
-  enterSurface(menu, 4);
+  enterSurface(menu, openMenuDir, { scale: 0.97, duration: 165 });
   openMenu = menu;
   document.addEventListener("pointerdown", onDocDown, true);
   document.addEventListener("keydown", onKeyDown, true);
@@ -356,7 +366,17 @@ function losslessItems() {
   return [
     { labelKey: "ui.op.copy", label: "复制", action: (area) => {
         let txt = "";
-        try { const s = window.getSelection?.(); txt = s && s.toString() ? s.toString() : String(area.value ?? ""); } catch { txt = String(area.value ?? ""); }
+        try {
+          if (typeof area.selectionStart === "number" && typeof area.selectionEnd === "number" && area.selectionEnd > area.selectionStart) {
+            txt = String(area.value ?? "").slice(area.selectionStart, area.selectionEnd);
+          } else {
+            const s = window.getSelection?.();
+            const selStr = s && s.toString() ? s.toString() : "";
+            txt = selStr || String(area.value ?? area.textContent ?? "");
+          }
+        } catch {
+          txt = String(area.value ?? area.textContent ?? "");
+        }
         try { navigator.clipboard?.writeText(txt); } catch { /* 忽略 */ }
       } },
     { labelKey: "ui.op.selectAll", label: "全选", action: (area) => {
@@ -370,15 +390,41 @@ function losslessItems() {
   ];
 }
 
+function pasteItem(opts) {
+  return {
+    labelKey: "ui.op.paste",
+    label: "粘贴",
+    action: async (area) => {
+      try {
+        const clip = await navigator.clipboard?.readText?.();
+        if (typeof clip !== "string") return;
+        if (typeof area.selectionStart === "number" && typeof area.selectionEnd === "number" && "value" in area) {
+          const cur = String(area.value ?? "");
+          const start = area.selectionStart;
+          const end = area.selectionEnd;
+          area.value = cur.slice(0, start) + clip + cur.slice(end);
+          const pos = start + clip.length;
+          try { area.setSelectionRange(pos, pos); } catch { /* ignore */ }
+        } else if ("value" in area) {
+          area.value = String(area.value ?? "") + clip;
+        }
+        if (typeof opts?.onChange === "function") opts.onChange();
+        else area.dispatchEvent?.(new Event("input", { bubbles: true }));
+      } catch { /* Clipboard read may be denied by browser policy */ }
+    },
+  };
+}
+
 /**
  * attachTextContextMenu(area, opts) — 在 area 上绑右键菜单。
  * - opts.readonly=true → 仅「复制/全选」
  * - opts.onChange → 写回后回调
  */
 export function attachTextContextMenu(area, opts = {}) {
-  if (!area) return;
+  if (!area || area.__tcmAttached) return;
+  area.__tcmAttached = true;
   const ro = opts.readonly === true;
-  const items = ro ? losslessItems() : EDIT_ITEMS;
+  const items = ro ? losslessItems() : [...losslessItems(), pasteItem(opts), { sep: true }, ...EDIT_ITEMS];
   area.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     buildMenu(items, area, opts, e.clientX, e.clientY);

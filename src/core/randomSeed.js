@@ -40,7 +40,7 @@ register({
         { value: "hex", label: "Hex" },
         { value: "base64", label: "Base64" },
       ] },
-    { key: "outputAs", label: "Output as（同 CyberChef Pseudo-Random Number Generator）", type: "select", default: "default",
+    { key: "outputAs", label: "输出格式（Output as）", type: "select", default: "default",
       options: [
         { value: "default", label: "沿用 format（Hex/Base64）" },
         { value: "Hex", label: "Hex" },

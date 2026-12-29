@@ -116,6 +116,10 @@ function extractOkp(text) {
 
 register({
   id: "jwkOkpImport",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:cryptography","purpose:conversion","data:structured"],
   cat: "asym",
   family: "jwkOkp",
   familyLabel: "import",
@@ -180,6 +184,10 @@ register({
 
 register({
   id: "jwkOkpExport",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:cryptography","purpose:conversion","data:structured"],
   cat: "asym",
   family: "jwkOkp",
   familyLabel: "export",

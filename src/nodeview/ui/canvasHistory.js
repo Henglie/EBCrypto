@@ -1,9 +1,4 @@
-/**
- * canvasHistory.js — 撤销/重做栈（快照式）与内部剪贴板。
- *
- * 快照式：每次提交存「变更前」的图与选中集；栈上限默认 200（MT809 要求 ≥100）。
- * 画布只在离散操作（拖动结束、连线、删除、粘贴、折叠…）时提交，拖动过程中不提交。
- */
+/* Native node workspace module. Graph execution, editing and persistence use explicit contracts. */
 
 import { clone } from './canvasModel.js';
 

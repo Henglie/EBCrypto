@@ -1,3 +1,4 @@
+import WAVE3_SYM_EDU from "../education/wave3-symbol-edu.js";
 import { runOp } from "../lib/util.js";
 
 const NS = "dcode-extras-2026-10/";
@@ -641,7 +642,7 @@ const __opSemantics = Object.freeze({
   "e1-geo-calc": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:geography","purpose:calculation","math:geometry"]},
   "e1-haversine": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:geography","purpose:calculation","math:geometry"]},
   "e1-mult-vigenere": {"metadataVersion":1,"actionKind":"cipher","actionVerbs":{"encode":"encrypt","decode":"decrypt"},"tags":["domain:cryptography","purpose:confidentiality"]},
-  "e1-webdings": {"metadataVersion":1,"actionKind":"codec","actionVerbs":{"encode":"encode","decode":"decode"},"tags":["domain:information","purpose:transformation","data:text"]},
+  "e1-webdings": {"inputEditor":{"version":1,"kind":"symbol-keyboard"},"education":WAVE3_SYM_EDU["e1-webdings"],"metadataVersion":1,"actionKind":"codec","actionVerbs":{"encode":"encode","decode":"decode"},"tags":["domain:information","purpose:transformation","data:text"]},
 });
 for (const __op of OPS) {
   const __short = String(__op.id || "").replace(/^dcode-extras-2026-10\//, "");

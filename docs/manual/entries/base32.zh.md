@@ -1,6 +1,6 @@
 # Base32
 
-> 对应 UI：左侧「Base 编码」→ `Base32`。所属：Base 编码族。
+> 对应 UI：左侧「Base 系列」→ `Base32`。所属：Base 编码族。
 
 ## L1 速查
 
@@ -26,7 +26,7 @@
 ## L2 详解
 
 **操作全流程**：
-1. 左侧「Base 编码」→ `Base32`；
+1. 左侧「Base 系列」→ `Base32`；
 2. 粘 Base32 串点「解码」；编码方向把原文转 Base32；
 3. 先判断变体：全大写且只含 `A-Z2-7` → rfc4648；含 `0-9A-V` → hex；含 `0-9A-HJKMNP-TV-Z` 且没有 `=` → Crockford；全小写 → zbase32。
 

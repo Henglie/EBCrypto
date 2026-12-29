@@ -38,41 +38,137 @@ export default {
   },
 
   hammingDistance: {
-    what: "汉明距离：两段等长数据有多少个 bit 不一样。破多字节 XOR 时用它估密钥长度。",
-    principle:
-      "两串逐比特异或，数结果里 1 的个数就是汉明距离。破重复密钥 XOR：正确的密钥长度 L 处，相邻两块（各 L 字节）的归一化汉明距离最小——因为它们被同一段密钥流异或，明文英语的规律性显露出来。",
-    usage: "用换行分隔两段等长文本粘进来，输出字节级汉明距离。估 XOR key 长时对不同块长比较归一化距离。",
-    examples: [
-      { in: "this is a test\nwokka wokka!!!", out: "37", desc: "Cryptopals 经典样例" },
+    "what": "比较两段文本的 UTF-8 字节，统计不同的比特数。等长输入时是逐位汉明距离；不等长输入使用本工具的尾部惩罚规则。",
+    "principle": "先分别把 A、B 编码为 UTF-8，再对重叠位置的字节做异或并统计 1 的数量。长度不同的尾部每字节计 8 位差异；这是项目约定，不是等长汉明距离的标准定义，也不是补零后继续比较。",
+    "usage": "1. 在独立的 A、B 输入框中填写文本，或分别导入 UTF-8 文本文件。每个框保留自己的换行，空文本也可比较。\n2. 运行后查看比特差异、两侧 UTF-8 字节数及归一化结果。\n3. 旧调用仍支持主输入以换行分隔两段；需要双方包含多行时使用 A、B 字段。",
+    "examples": [
+      {
+        "in": "this is a test\nwokka wokka!!!",
+        "out": "汉明距离: 37 bits\n长度: 14 vs 14\n归一化: 0.3304",
+        "desc": "Cryptopals 第 6 题给出的独立参考距离为 37；这里保留本工具完整输出。",
+        "run": {
+          "dir": "run",
+          "params": {},
+          "match": "exact"
+        }
+      }
     ],
-    formulas: [{ tex: "d_H(a,b) = \\text{popcount}(a \\oplus b)", caption: "异或后数 1 的个数" }],
-    tips: ["密钥长 L 候选：对每个 L 取前几块两两算归一化距离(÷L)，最小的那个 L 最可能是真实密钥长。"],
-    aka: ["hamming distance", "汉明距离", "海明距离", "hamming", "汉明", "比特距离",
-      "bit distance", "异或距离", "xor距离", "汉明重量", "hamming weight", "popcount距离"],
+    "formulas": [
+      {
+        "tex": "d=\\sum_{i=1}^{\\min(m,n)}\\operatorname{popcount}(A_i\\oplus B_i)+8|m-n|",
+        "caption": "m、n 是 UTF-8 字节数；最后一项是本工具的非等长扩展。"
+      },
+      {
+        "tex": "r=\\frac{d}{8\\max(m,n)}",
+        "caption": "页面归一化为不同位占比；两侧均空时约定为 0。"
+      }
+    ],
+    "tips": [
+      "重复密钥 XOR 的候选长度只能作为统计线索，不保证最小距离就是密钥长度。Cryptopals 按字节块长归一化，和本页按比特总数归一化的数值相差 8 倍。",
+      "汉字或 emoji 的 UTF-8 字节数通常不同于屏幕字符数。参考：Cryptopals Set 1 Challenge 6。"
+    ],
+    "aka": [
+      "hamming distance",
+      "汉明距离",
+      "海明距离",
+      "hamming",
+      "汉明",
+      "比特距离",
+      "bit distance",
+      "异或距离",
+      "xor距离",
+      "汉明重量",
+      "hamming weight",
+      "popcount距离"
+    ]
   },
 
   levenshtein: {
-    what: "编辑距离：把一个字符串改成另一个，最少要几次插入/删除/替换。衡量两串有多像。",
-    principle:
-      "动态规划填一张 (m+1)×(n+1) 表，dp[i][j] 表示前缀 a[..i] 变成 b[..j] 的最小操作数。字符相同则继承左上角，不同则取三个方向最小值 +1。",
-    usage: "用换行分隔两段文本，输出最小编辑距离。用来做模糊比对、找相近串。",
-    examples: [{ in: "kitten\nsitting", out: "3", desc: "k→s、e→i、末尾 +g" }],
-    formulas: [
-      { tex: "dp[i][j] = \\min(dp[i-1][j]+1,\\ dp[i][j-1]+1,\\ dp[i-1][j-1]+[a_i\\ne b_j])", caption: "编辑距离递推" },
+    "what": "计算把 A 转换成 B 的最小插入、删除和替换代价；三个代价均为 1 时就是通常的 Levenshtein 编辑距离。",
+    "principle": "动态规划状态 $D_{i,j}$ 表示 A 的前 $i$ 个 UTF-16 代码单元变成 B 的前 $j$ 个代码单元的最小代价。边界为 $D_{i,0}=i c_d$、$D_{0,j}=j c_i$；相同单元替换代价为 0。这里按 JavaScript 字符串的 UTF-16 单元比较，不按 Unicode 码点或可见字素分组。",
+    "usage": "1. 在 A、B 两个框分别填写文本或导入 UTF-8 文本文件；多行与显式空文本均保留。\n2. `insCost`、`delCost`、`subCost` 分别设置插入、删除、替换代价，默认均为 `1`，可为 `0` 或非负有限小数。\n3. 输出距离、两侧 UTF-16 长度及相似度指标。旧主输入调用仍支持 `sampleDelimiter` 分隔；该参数不重新拆分 A、B 字段。",
+    "examples": [
+      {
+        "in": "kitten\nsitting",
+        "out": "编辑距离: 3\n长度: 6 vs 7\n相似度: 0.5714",
+        "desc": "把 k 改为 s、e 改为 i，再插入 g；三个代价均为 1。",
+        "run": {
+          "dir": "run",
+          "params": {
+            "insCost": 1,
+            "delCost": 1,
+            "subCost": 1
+          },
+          "match": "exact"
+        }
+      }
     ],
-    aka: ["levenshtein", "编辑距离", "edit distance", "莱文斯坦距离", "字符串相似度", "levenshtein distance",
-      "最小编辑距离", "字符串距离", "模糊匹配", "相似度算法", "字符串比对", "序列相似度"],
+    "formulas": [
+      {
+        "tex": "D_{i,j}=\\min\\left(D_{i-1,j}+c_d,\\ D_{i,j-1}+c_i,\\ D_{i-1,j-1}+c_s[A_i\\ne B_j]\\right)",
+        "caption": "A → B 的加权递推：删除来自上一行，插入来自左一列。"
+      }
+    ],
+    "aka": [
+      "levenshtein",
+      "编辑距离",
+      "edit distance",
+      "莱文斯坦距离",
+      "字符串相似度",
+      "levenshtein distance",
+      "最小编辑距离",
+      "字符串距离",
+      "模糊匹配",
+      "相似度算法",
+      "字符串比对",
+      "序列相似度"
+    ],
+    "tips": [
+      "一个 emoji 可能占两个 UTF-16 单元，组合字符也不会自动规范化。",
+      "默认等权距离关于 A、B 对称；插入与删除代价不同时不保证对称。相似度是页面派生指标，不是概率。"
+    ]
   },
 
   strContrast: {
-    what: "等长 ASCII 差值对比：两段等长文本逐字符相减，看每一位差了多少。",
-    principle:
-      "把两串对齐，逐位算 ASCII 码差 b−a。差值恒定 → 凯撒式整体偏移；差值有规律 → 可能是维吉尼亚/流密码的密钥流；差值为 0 的位是相同字符。",
-    usage: "用换行分隔两段等长文本，输出逐字符 ASCII 差值序列。",
-    examples: [{ in: "ABC\nBCD", out: "+1 +1 +1", desc: "整体偏移 1，像凯撒" }],
-    tips: ["差值全相等 → 凯撒；差值周期性重复 → 维吉尼亚，周期就是密钥长。"],
-    aka: ["string contrast", "ascii 差值", "等长对比", "字符差值", "ascii 对比", "逐字符相减",
-      "码值差", "差值序列", "char diff", "ascii diff", "字符串对比", "偏移检测"],
+    "what": "将 A、B 按 UTF-16 代码单元对齐，列出每个位置的码值差和异或值；ASCII 是其中一个子集。",
+    "principle": "每行计算 $\\Delta_i=A_i-B_i$ 和 $X_i=A_i\\oplus B_i$，减法方向是 A 减 B。任一侧缺少该位置时显示 `∅`，计算时取码值 `0`；空格显示 `␠`。差值规律只能提示可能的关系，不能单凭恒定差值确定一种密码。",
+    "usage": "1. 将两段文本分别填入 A、B，或各自导入 UTF-8 文本文件。支持空串、不同长度与多行，换行也是参与比较的数据。\n2. 查看制表符分隔的表格：位置、A、B、`ASCII差`、`XOR`。`ASCII差` 是沿用的列名，对非 ASCII 输入实际仍是 UTF-16 码值差。\n3. 旧主输入的换行分隔调用保持兼容；多行双方使用具名字段。",
+    "examples": [
+      {
+        "in": "ABC\nBCD",
+        "out": "位置\tA\tB\tASCII差\tXOR\n1\tA\tB\t-1\t0x03\n2\tB\tC\t-1\t0x01\n3\tC\tD\t-1\t0x07",
+        "desc": "三行差值均为 -1；XOR 分别为 0x03、0x01、0x07。",
+        "run": {
+          "dir": "run",
+          "params": {},
+          "match": "exact"
+        }
+      }
+    ],
+    "tips": [
+      "ASCII 和普通 BMP 字符能逐单元显示；非 BMP 字符由代理对组成，表格会拆为两个单元，不能当作一个完整字符比较。",
+      "若需要 UTF-8 比特距离使用汉明距离；若需要插入、删除或替换代价使用编辑距离。"
+    ],
+    "aka": [
+      "string contrast",
+      "ascii 差值",
+      "等长对比",
+      "字符差值",
+      "ascii 对比",
+      "逐字符相减",
+      "码值差",
+      "差值序列",
+      "char diff",
+      "ascii diff",
+      "字符串对比",
+      "偏移检测"
+    ],
+    "formulas": [
+      {
+        "tex": "\\Delta_i=A_i-B_i,\\qquad X_i=A_i\\oplus B_i",
+        "caption": "数值来自 UTF-16 单元；这不是字母表模 26 的偏移。"
+      }
+    ]
   },
 
   icAnalysis: {

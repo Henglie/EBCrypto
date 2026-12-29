@@ -14,7 +14,7 @@ export default {
       "① Each 2-byte group (byte1, byte2) outputs 6 characters:\n" +
       "   `vowels[((byte1>>6 & 3) + c) % 6]` `consonants[(byte1>>2) & 15]` `vowels[((byte1 & 3) + c//6) % 6]` `consonants[(byte2>>4) & 15]` `-` `consonants[byte2 & 15]`;\n" +
       "② After each group: `c = (c*5 + byte1*7 + byte2) % 36`;\n" +
-      "③ Odd trailing byte: checksum tuple `vowels[c%6]` + `consonants[16]` + `vowels[c//6]`;\n" +
+      "③ Final tuple: for even byte length (no trailing byte), emit the checksum tuple `vowels[c%6]` + `consonants[16]` + `vowels[c//6]`; for odd length (trailing byte `b`), emit `vowels[((b>>6 & 3) + c) % 6]` + `consonants[(b>>2) & 15]` + `vowels[((b & 3) + c//6) % 6]`;\n" +
       "④ Wrap with padding 'x'; empty input → `xexax`.\n\n" +
       "Decoding reverses this: each 6-char group restores 2 bytes, and the checksum tuple verifies seed consistency (anti-tamper / anti-copy-error).\n\n" +
       "Key point: c is a content-rolling checksum seed, so any single-character tampering is detected at decode time — that is the essence of its misreading resistance.",

@@ -90,3 +90,14 @@ export function ioPresentationExtraViews(op, scope) {
   const rules = ioPresentationDeclaration(op)?.[scope];
   return [...new Set(Object.values(rules || {}).flatMap(rule => rule.extraViews || []))];
 }
+
+/** null leaves a legacy operation's presentation unchanged. A declared
+ * operation hides a format parameter only when its actual views own it in
+ * every direction that references it; internal/key encodings stay editable. */
+export function ioParameterViewOwned(op, parameter) {
+  const declaration = ioPresentationDeclaration(op);
+  if (!declaration) return null;
+  const rules = ['input', 'output'].flatMap(scope => Object.values(declaration[scope] || {}))
+    .filter(rule => rule.parameter === parameter);
+  return rules.length > 0 && rules.every(rule => rule.owner === 'view');
+}

@@ -929,7 +929,7 @@ const __opSemantics = Object.freeze({
   "e4-charabia": {"metadataVersion":1,"actionKind":"codec","actionVerbs":{"encode":"encode","decode":"decode"},"tags":["domain:linguistics","purpose:transformation","data:text"]},
   "e4-codabar": {"metadataVersion":1,"actionKind":"codec","actionVerbs":{"encode":"encode","decode":"decode"},"tags":["domain:information","purpose:transformation","data:text"]},
   "e4-code93": {"metadataVersion":1,"actionKind":"codec","actionVerbs":{"encode":"encode","decode":"decode"},"tags":["domain:information","purpose:transformation","data:text"]},
-  "e4-crypt": {"metadataVersion":1,"actionKind":"hash","actionVerbs":{"run":"hash"},"tags":["domain:cryptography","purpose:integrity","math:numbertheory"]},
+  "e4-crypt": {"metadataVersion":1,"actionKind":"hash","actionVerbs":{"run":"hash"},"tags":["domain:cryptography","purpose:integrity"]},
   "e4-digrafid": {"metadataVersion":1,"actionKind":"cipher","actionVerbs":{"encode":"encrypt","decode":"decrypt"},"tags":["domain:cryptography","purpose:confidentiality"]},
   "e4-geek": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"parse"},"tags":["domain:recreation","purpose:analysis","data:text"]},
   "e4-pairs": {"metadataVersion":1,"actionKind":"generate","actionVerbs":{"run":"construct"},"tags":["domain:recreation","purpose:generation"]},

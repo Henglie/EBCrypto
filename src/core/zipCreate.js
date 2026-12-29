@@ -25,6 +25,9 @@
  * 解回 "flag{zip_it}"；及 Deflated/默认名/UTF-8 名/空输入/hex 输入）。
  */
 import { register } from "./registry.js";
+import { inputBytes } from "./inputContract.js";
+import { protectionParameters } from "./protectionMode.js";
+import { ZIP_EDUCATION, ZIP_BATCH_EXAMPLES, ZIP_INPUT_PRESENTATION } from "./zipOperationContract.js";
 import { inputToBytes } from "./compress.js";
 import { crc32Bytes } from "./zipRepair.js";
 import { zipEntries, zipReadEntry } from "./ooxmlMeta.js";
@@ -32,10 +35,10 @@ import { keysFromPassword, updateKeys, decryptByte } from "./zipCrack.js";
 import { randomBytes as randBytes } from "./randSource.js";
 
 /** ZipCrypto（传统 PKWARE）加密：12 字节加密头 + 数据流，校验字节 = CRC32 高字节。 */
-function zipCryptoEncrypt(data, password) {
+function zipCryptoEncrypt(data, password, crc) {
   const keys = keysFromPassword(new TextEncoder().encode(String(password)));
   const header = new Uint8Array(randBytes(12));
-  header[11] = (crc32Bytes(data) >>> 24) & 0xff;
+  header[11] = (crc >>> 24) & 0xff;
   const out = new Uint8Array(12 + data.length);
   for (let i = 0; i < 12; i++) {
     const ks = decryptByte(keys);
@@ -91,16 +94,19 @@ function pushU32(parts, v) { pushInto(parts, v & 0xFF, (v >>> 8) & 0xFF, (v >>> 
  * @returns {{bytes:Uint8Array, method:number, name:string, size:number, compSize:number}}
  */
 export function makeZip(data, filename, methodName, comment = "", os = "Unix", password = "") {
+  data = inputBytes(data);
   const name = (filename && String(filename).trim()) ? String(filename) : "flag.txt";
-  const commentB = Array.from(String(comment || ""), (c) => c.charCodeAt(0) & 0xff);
+  const commentB = new TextEncoder().encode(String(comment || ""));
+  if (commentB.length > 65535) throw new Error("ZIP 注释最长 65535 字节");
   const versionMade = os === "MSDOS" ? 0x0014 : os === "Macintosh" ? 0x0714 : 0x031E;
   const method = methodName === "Stored" ? 0 : 8;
-  const nameB = Array.from(name, (c) => c.charCodeAt(0) & 0xff);
+  const nameB = new TextEncoder().encode(name);
+  if (nameB.length > 65535) throw new Error("ZIP 文件名最长 65535 字节");
   const crc = crc32Bytes(data);
   let comp = (typeof methodName === "string" && methodName === "Stored") ? data : deflateFixedRaw(data);
-  let flag = nameB.some((b) => b > 127) ? 0x0800 : 0; // 非 ASCII 文件名 → UTF-8 标志
+  let flag = nameB.some((b) => b > 127) || commentB.some((b) => b > 127) ? 0x0800 : 0; // APPNOTE 4.4.4 bit 11 applies to both name and comment.
   if (password) {
-    comp = zipCryptoEncrypt(comp, password);
+    comp = zipCryptoEncrypt(comp, password, crc);
     flag |= 0x0001; // APPNOTE §4.4.4：bit0=加密
   }
 
@@ -112,7 +118,8 @@ export function makeZip(data, filename, methodName, comment = "", os = "Unix", p
   pushU16(parts, 0x4800); pushU16(parts, 0x5987); // 时间/日期（任意合法值）
   pushU32(parts, crc); pushU32(parts, comp.length); pushU32(parts, data.length);
   pushU16(parts, nameB.length); pushU16(parts, 0);
-  parts.push(...nameB, ...comp);
+  for (const byte of nameB) parts.push(byte);
+  for (const byte of comp) parts.push(byte);
 
   // CDH
   const cdOff = parts.length;
@@ -124,7 +131,8 @@ export function makeZip(data, filename, methodName, comment = "", os = "Unix", p
   pushU16(parts, nameB.length); pushU16(parts, 0); pushU16(parts, commentB.length);
   pushU16(parts, 0); pushU16(parts, 0); pushU32(parts, 0); // 盘/内部/外部属性
   pushU32(parts, lfhOff);
-  parts.push(...nameB, ...commentB);
+  for (const byte of nameB) parts.push(byte);
+  for (const byte of commentB) parts.push(byte);
 
   // EOCD
   const cdSize = parts.length - cdOff;
@@ -132,7 +140,7 @@ export function makeZip(data, filename, methodName, comment = "", os = "Unix", p
   pushU16(parts, 0); pushU16(parts, 0); pushU16(parts, 1); pushU16(parts, 1);
   pushU32(parts, cdSize); pushU32(parts, cdOff);
   pushU16(parts, commentB.length);
-  parts.push(...commentB);
+  for (const byte of commentB) parts.push(byte);
 
   return { bytes: Uint8Array.from(parts), method, name, size: data.length, compSize: comp.length };
 }
@@ -156,19 +164,17 @@ export function bytesToBase64(bytes) {
 function rawBytesOf(p) {
   const b = p && p.rawBytes;
   if (b == null) return null;
-  return b instanceof Uint8Array ? b : new Uint8Array(b);
+  return inputBytes(b);
 }
 
 function zipCreateRun(text, p) {
-  const pp = p || {};
+  const pp = protectionParameters(p, "zipcrypto");
   const rb = rawBytesOf(pp);
-  if ((!text || !String(text).trim()) && !(rb && rb.length)) {
-    return "（空输入）请在输入区粘贴要打包的内容（UTF-8 文本 / hex / base64），或拖入文件直接打包。";
-  }
+  if (text == null && rb === null) throw new Error("缺少要打包的输入；空文本或零字节文件是有效内容。");
   let data;
  // 拖入文件 / hex·base64 视图走 rawBytes 通道（acceptsBytes 约定）：真字节无条件优先，跳过文本解析。
-  try { data = (rb && rb.length) ? rb : inputToBytes(text, pp); }
-  catch (e) { return "输入解析失败：" + (e && e.message ? e.message : String(e)); }
+  try { data = rb !== null ? rb : inputToBytes(text, pp); }
+  catch (e) { throw new Error("输入解析失败：" + (e && e.message ? e.message : String(e))); }
 
   const comment = String(pp.comment || "");
   if (new TextEncoder().encode(comment).length > 65535) throw new Error("ZIP 注释最长 65535 字节");
@@ -178,6 +184,8 @@ function zipCreateRun(text, p) {
   // 需要文本形态时可用 Base 系列对下载文件再编码；zipRepair/zipPseudoEncrypt 等链式 op 走文件导入。
   const zipName = (z.name && /\.[^./\\]+$/.test(z.name) ? z.name.replace(/\.[^./\\]+$/, "") : (z.name || "out")) + ".zip";
   return {
+    status: "ok",
+    json: { entry: z.name, method: z.method, size: z.size, compressedSize: z.compSize, archiveSize: z.bytes.length },
     text: [
       `已打包 ${z.size} 字节到「${z.name}」（${methodName}），ZIP 共 ${z.bytes.length} 字节（压缩后 ${z.compSize}）。`,
       "",
@@ -221,10 +229,10 @@ function zipCreateRun(text, p) {
     const flag = (z.bytes[6] | (z.bytes[7] << 8)) & 0xffff;
     if ((flag & 0x0800) === 0) throw new Error("zipCreate 自检④应置 UTF-8 标志");
   }
-  // ⑤ 空输入提示
+  // ⑤ An explicit empty payload is a valid zero-byte member.
   {
-    const out = zipCreateRun("", {});
-    if (!out.includes("空输入")) throw new Error("zipCreate 自检⑤-空输入失败");
+    const out = zipCreateRun("", { inputEnc: "utf8" });
+    if (out.json.size !== 0 || !out.files[0].bytes.length) throw new Error("zipCreate 自检⑤-空文件失败");
   }
   // ⑥ hex 输入路径：把 "AB" 字节打包再解回
   {
@@ -252,9 +260,35 @@ function zipCreateRun(text, p) {
 // ============ register ============
 
 register({
+  education: ZIP_EDUCATION.zipCreate,
+  batchExample: ZIP_BATCH_EXAMPLES.zipCreate,
+  outputPorts: { version: 1, ports: [
+    { key: 'summary', source: 'json', format: 'json', labelKey: 'ui.output.summary' },
+    { key: 'status', source: 'status', format: 'text', labelKey: 'ui.output.status' },
+  ] },
+  ioPresentation: ZIP_INPUT_PRESENTATION,
+  metadataVersion: 1,
+  actionDefault: "unreviewed",
+  actionModes: [
+    { when: { protection: "plain" }, actionKind: "transform", verbs: { run: "convert" } },
+    { when: { protection: "zipcrypto" }, actionKind: "cipher", verbs: { run: "encrypt" } },
+  ],
+  tags: ["domain:archive", "purpose:transformation", "data:bytes"],
   id: "zipCreate", family: "zip", familyLabel: "create", cat: "archive", name: "ZIP 创建（出题）",
   desc: "把一段数据（文本/任意字节）打包成单文件 ZIP，可选内部文件名与压缩方式（Deflated/Stored）；出 misc 题常接 ZIP 伪加密（置位）做伪加密题",
   params: [
+    {
+      key: "protection",
+      label: "保护模式",
+      labelKey: "ui.protectionMode.label",
+      type: "select",
+      default: "auto",
+      options: [
+        { value: "auto", label: "兼容自动模式", labelKey: "ui.actionMode.auto" },
+        { value: "plain", label: "仅归档（不加密）", labelKey: "ui.protectionMode.zipPlain" },
+        { value: "zipcrypto", label: "ZipCrypto 加密", labelKey: "ui.protectionMode.zipcrypto" },
+      ],
+    },
     { key: "inputEnc", label: "输入编码（文本输入时）", type: "select", default: "auto",
       options: [
         { value: "auto", label: "自动（hex/base64/UTF-8）" },

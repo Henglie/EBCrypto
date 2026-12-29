@@ -5,7 +5,7 @@ export default {
     what: "Image compress: re-encodes an image at a chosen quality level to shrink the file, optionally normalizing the format (JPEG/PNG/WebP) and dimensions.",
     principle:
       "JPEG/WebP are lossy: the image is cut into 8×8 blocks and transformed with the DCT; high-frequency components the eye is insensitive to are discarded — the lower the quality, the more is thrown away, the smaller the file and the blockier the artifacts. PNG is lossless (prediction + zlib), so the quality slider has no effect on it.\n\n" +
-      "Max width uses nearest-neighbor downscaling: each output pixel copies the source pixel at $src=\\lfloor (dst+0.5)\\cdot W_{src}/W_{dst}\\rfloor$ (same center convention as Pillow NEAREST).",
+      "Max width uses nearest-neighbor downscaling: each output pixel copies the source pixel at $\\text{src}=\\lfloor (\\text{dst}+0.5)\\cdot W_{\\text{src}}/W_{\\text{dst}}\\rfloor$ (same center convention as Pillow NEAREST).",
     usage: "Drop an image (or paste base64/dataURL), pick quality (0-100) and output format, optionally set a max width. Output preview + download. For small files choose JPEG/WebP with mid/low quality; for exact pixels choose PNG.",
     examples: [
       { in: "（一张 2MB 的截图 PNG）", param: "quality=70, format=jpeg", out: "A few hundred KB JPEG, visually lossless", desc: "Screenshots/photos compress 5-20×" },
@@ -75,7 +75,7 @@ export default {
   imageSketch: {
     what: "Image to sketch: turns a photo into a pencil drawing — two flavors: color-dodge sketch (dodge) and Sobel edge map.",
     principle:
-      "dodge (classic pencil-sketch recipe): ① take the grayscale $g$; ② invert to $255-g$ and box-blur to get $b$; ③ color-dodge blend $out=g\\times 255/(255-b)$ (denominator 0 → 255). The blur radius controls stroke thickness.\n\n" +
+      "dodge (classic pencil-sketch recipe): ① take the grayscale $g$; ② invert to $255-g$ and box-blur to get $b$; ③ color-dodge blend $\\text{out}=g\\times 255/(255-b)$ (denominator 0 → 255). The blur radius controls stroke thickness.\n\n" +
       "edge: Sobel operator — two 3×3 convolutions compute horizontal/vertical gradients $G_x,G_y$; magnitude $\\sqrt{G_x^2+G_y^2}$ maps darker for stronger edges, producing black lines on white.",
     usage: "Drop an image, choose dodge (sketchy) or edge (outlines); dodge exposes a blur radius (1-40). Output preview + download.",
     examples: [
@@ -94,7 +94,7 @@ export default {
   imageToText: {
     what: "Image to text (ASCII art): turns an image into characters — light areas get sparse glyphs (like . or space), dark areas get dense ones (like @ #).",
     principle:
-      "① Split the image into a grid with the chosen column count (vertical step = 2× horizontal step to compensate for monospace glyphs being about twice as tall as wide, otherwise faces look squashed); ② average the luminance $L=0.299R+0.587G+0.114B$ per cell; ③ map $idx=\\lfloor L/256\\times n\\rfloor$ into the gradient charset. Invert swaps the mapping for light-background images.",
+      "① Split the image into a grid with the chosen column count (vertical step = 2× horizontal step to compensate for monospace glyphs being about twice as tall as wide, otherwise faces look squashed); ② average the luminance $L=0.299R+0.587G+0.114B$ per cell; ③ map $\\text{idx}=\\lfloor L/256\\times n\\rfloor$ into the gradient charset. Invert swaps the mapping for light-background images.",
     usage: "Drop an image, tune columns (20-400, default 80), charset and invert. Output is plain text, ready to copy.",
     examples: [
       { in: "（一张 flag 文字图）", param: "width=100", out: "An @#* character drawing that spells the flag from afar" },
@@ -148,7 +148,7 @@ export default {
   spriteSheet: {
     what: "Sprite sheet ↔ frame sequence converter: slice a grid-arranged sprite sheet into individual frames, or pack a set of equal-size frames back into one grid sheet.",
     principle:
-      "A sprite sheet is the standard game-asset format: every frame is the same size, laid out row-major (row 1 left to right, then row 2, …) into a $cols\\times rows$ grid. Slicing is pure geometry: frame width $fw=W/cols$, frame height $fh=H/rows$; frame $(r,c)$ copies the source rectangle $(c\\cdot fw, r\\cdot fh)$ pixel-for-pixel with zero resampling — a lossless round trip (slice then merge reproduces the original byte-for-byte). Sheet width/height must divide evenly by cols/rows, otherwise it fails loudly instead of silently cropping.",
+      "A sprite sheet is the standard game-asset format: every frame is the same size, laid out row-major (row 1 left to right, then row 2, …) into a $\\text{cols}\\times \\text{rows}$ grid. Slicing is pure geometry: frame width $\\text{fw}=W/\\text{cols}$, frame height $\\text{fh}=H/\\text{rows}$; frame $(r,c)$ copies the source rectangle $(c\\cdot \\text{fw}, r\\cdot \\text{fh})$ pixel-for-pixel with zero resampling — a lossless round trip (slice then merge reproduces the original byte-for-byte). Sheet width/height must divide evenly by cols/rows, otherwise it fails loudly instead of silently cropping.",
     usage: "Slice: drop a sprite sheet, enter columns and rows of the grid, and download frames as frame_000 onwards. Merge: switch direction to \"frames → sheet\", drop the first frame, paste the rest one base64/dataURL per line into the extra box, and set frames per row (empty trailing cells are transparent).",
     examples: [
       { in: "(a 512×512 sprite sheet)", param: "mode=split, cols=4, rows=4", out: "16 PNGs of 128×128, frame_000…frame_015", desc: "Row-major numbering; feed them into GIF Compose for an animation" },

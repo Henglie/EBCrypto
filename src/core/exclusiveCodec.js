@@ -329,7 +329,11 @@ function rowsReplaceDecode(text, p = {}) {
 
 // ============ 注册 ============
 register({
-  id: "shzyhxjzg", cat: "cn", name: "社会主义核心价值观",
+  id: "shzyhxjzg",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "cn", name: "社会主义核心价值观",
   desc: "UTF-8 hex → duo（10/11 前缀）→ 富强民主…友善 12 对字",
   encode: shzyhxjzgEncode, decode: shzyhxjzgDecode,
   detect: (t) => {
@@ -340,28 +344,44 @@ register({
 });
 
 register({
-  id: "makkaPakka", cat: "cn", name: "玛卡巴卡",
+  id: "makkaPakka",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "cn", name: "玛卡巴卡",
   desc: "字符 → 玛卡巴卡/阿巴雅卡/咿呀呦…轰 段（玛卡巴卡语言）",
   encode: makkaPakkaEncode, decode: makkaPakkaDecode,
   detect: (t) => (/轰/.test(t) && /玛卡|阿巴雅卡|咿呀呦|达姆阿卡|呀呦|巴卡/.test(t) ? 0.5 : 0),
 });
 
 register({
-  id: "yuanYin", cat: "classic", name: "元音密码",
+  id: "yuanYin",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "classic", name: "元音密码",
   desc: "数字 → 字母（1/2/3/4/5=a/e/i/o/u，辅音两位）",
   params: [{ key: "sep", label: "编码分隔符", type: "text", default: " ", placeholder: "encode 时数字间分隔符" }],
   encode: yuanYinEncode, decode: yuanYinDecode,
 });
 
 register({
-  id: "columnReplace", cat: "classic", name: "列置换密码",
+  id: "columnReplace",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "列置换密码",
   desc: "按密钥字母序读列（明文补空格至 keylen 整数倍）",
   params: [{ key: "key", label: "密钥", type: "text", default: "ZEBRA", placeholder: "建议无重复字母" }],
   encode: columnReplaceEncode, decode: columnReplaceDecode,
 });
 
 register({
-  id: "rowsReplace", cat: "classic", name: "行置换密码",
+  id: "rowsReplace",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "行置换密码",
   desc: "每 keylen 一块块内按密钥字母序重排",
   params: [{ key: "key", label: "密钥", type: "text", default: "KEY", placeholder: "建议无重复字母" }],
   encode: rowsReplaceEncode, decode: rowsReplaceDecode,

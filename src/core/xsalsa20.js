@@ -43,6 +43,7 @@
  */
 import { register } from "./registry.js";
 import { finishBytesDecode } from "./bytesIo.js";
+import { cipherByteEntry } from "./cipherRepresentation.js";
 
 const SIGMA = [0x61707865, 0x3320646e, 0x79622d32, 0x6b206574]; // "expand 32-byte k"
 const TAU = [0x61707865, 0x3120646e, 0x79622d36, 0x6b206574];   // "expand 16-byte k"
@@ -322,6 +323,17 @@ function encodeInputCc(text, p) {
 
 register({
   id: "xsalsa20",
+  ioPresentation: {
+    version: 1,
+    input: {
+      encode: { owner: "operation", defaultView: "text", parameter: "inEnc" },
+      decode: { owner: "operation", defaultView: "text", parameter: "outEnc" },
+    },
+    output: {
+      encode: { owner: "operation", defaultView: "text", parameter: "outEnc" },
+      decode: { owner: "view", defaultView: "text" },
+    },
+  },
   metadataVersion: 1,
   actionKind: "cipher",
   actionVerbs: {"encode":"encrypt","decode":"decrypt"},
@@ -350,12 +362,12 @@ register({
     const data = rawBytesOf(p) || encodeInputCc(text, p);
     return encodeOutput(xsalsa20(data, key, nonce, Number((p && p.counter) || 0), Number((p && p.rounds) || 20)), p.outEnc || "base64");
   },
-  decode: (text, p) => {
+  decode: cipherByteEntry((text, p) => {
     const key = decodeInput(p.key || "", p.keyEnc || "hex");
     const nonce = buildNonce(p);
     const data = rawBytesOf(p) || decodeInput(String(text).trim(), p.outEnc || "base64");
     return finishBytesDecode(xsalsa20(data, key, nonce, Number((p && p.counter) || 0), Number((p && p.rounds) || 20)));
-  },
+  }, null, true),
 });
 
 export { xsalsa20, xsalsa20Keystream, hsalsa20, salsa20Block, salsa20BlockCc, salsaRounds, salsa20Core, SIGMA, TAU, hexToBytes, bytesToHex };

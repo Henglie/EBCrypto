@@ -71,9 +71,28 @@ function reverseByte(b) {
   b = ((b & 0xaa) >> 1) | ((b & 0x55) << 1);
   return b & 0xff;
 }
-function bitReverseBytes(bytes) {
+function bitReverseGroupSize(period, len) {
+  if (period === "byte") return 1;
+  if (period === "word16") return 2;
+  if (period === "dword32") return 4;
+  if (period === "whole") return Math.max(1, len);
+  throw new Error(`bitReverse: 未知翻转粒度「${period}」`);
+}
+function bitReverseBytes(bytes, period = "byte") {
+  const p = String(period || "byte");
+  const group = bitReverseGroupSize(p, bytes.length);
   const out = new Uint8Array(bytes.length);
-  for (let i = 0; i < bytes.length; i++) out[i] = reverseByte(bytes[i]);
+  if (group === 1) {
+    for (let i = 0; i < bytes.length; i++) out[i] = reverseByte(bytes[i]);
+    return out;
+  }
+  for (let i = 0; i < bytes.length; i += group) {
+    const end = Math.min(i + group, bytes.length);
+    const len = end - i;
+    for (let j = 0; j < len; j++) {
+      out[i + j] = reverseByte(bytes[end - 1 - j]);
+    }
+  }
   return out;
 }
 
@@ -313,10 +332,24 @@ register({
   actionKind: "codec",
   actionVerbs: {"encode":"encode","decode":"decode"},
   tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "radix", name: "位反转",
-  desc: "每字节 8 位镜像翻转（bit 0↔7, 1↔6...）。encode: 文本→Hex；decode: Hex→文本。自逆变换。",
-  params: [],
-  encode: (t) => bytesToHex(bitReverseBytes(strToBytes(t))),
-  decode: (t) => finishBytesDecode(bitReverseBytes(hexToBytes(t)), { textMode: "hex", name: "bitReverse" }),
+  desc: "按字节 / 16位字 / 32位双字 / 整串位镜像翻转（默认每字节 bit 0↔7, 1↔6...）。encode: 文本→Hex；decode: Hex→文本。自逆变换。",
+  params: [
+    {
+      key: "period",
+      label: "翻转粒度",
+      type: "select",
+      control: "segmented",
+      default: "byte",
+      options: [
+        { value: "byte", label: "按字节 (8 bit)" },
+        { value: "word16", label: "按 16 位字" },
+        { value: "dword32", label: "按 32 位双字" },
+        { value: "whole", label: "整串位反转" },
+      ],
+    },
+  ],
+  encode: (t, p = {}) => bytesToHex(bitReverseBytes(strToBytes(t), (p && p.period) || "byte")),
+  decode: (t, p = {}) => finishBytesDecode(bitReverseBytes(hexToBytes(t), (p && p.period) || "byte"), { textMode: "hex", name: "bitReverse" }),
 });
 
 // 2. bitRotate（循环移位，encode 正向 / decode 反向）
@@ -332,8 +365,12 @@ function bitShiftBytes(bytes, mode, n, type) {
 }
 
 register({
-  id: "bitRotate", cat: "radix", name: "位循环移位",
-  desc: "字节内循环移位 1-7 位（或 CyberChef Bit shift left/right 同口径的逐字节移位）。encode 按所选方向移；decode 反向移还原（shift 档不还原，同 CC 单向语义）。文本↔Hex。",
+  id: "bitRotate",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:transformation","data:bytes"], cat: "radix", name: "位循环移位",
+  desc: "字节内循环移位 1-7 位（或逐字节左右逻辑/算术移位）。encode 按所选方向移；decode 反向移还原（shift 档按单向语义执行）。文本↔Hex。",
   params: [
     { key: "opMode", label: "模式", type: "select", default: "rotate", options: [
       { value: "rotate", label: "循环移位（原有模式）" },
@@ -389,7 +426,7 @@ register({
     { key: "mode", label: "模式", type: "select", default: "text", options: [
       { value: "text", label: "文本 ↔ Hex" },
       { value: "hex", label: "Hex ↔ Hex（大小端）" },
-      { value: "raw", label: "Raw ↔ Raw（同 CyberChef Data format=Raw）" },
+      { value: "raw", label: "Raw ↔ Raw（原始字节直出）" },
     ] },
     { key: "group", label: "分组字节数", type: "select", default: 2, options: [
       { value: 2, label: "2 字节（16 位）" },
@@ -523,7 +560,7 @@ function byteArithReadParams(p) {
   return { op, key, keyAlign: (p && p.keyAlign) || "left" };
 }
 register({
-  id: "byteArith", cat: "modern", name: "字节算术 (mod 256)",
+  id: "byteArith", metadataVersion: 1, actionKind: "transform", actionVerbs: {"encode":"encode","decode":"decode"}, actionModes: [{"when":{"op":"and"},"actionKind":"transform","verbs":{"encode":"convert","decode":"convert"}},{"when":{"op":"or"},"actionKind":"transform","verbs":{"encode":"convert","decode":"convert"}},{"when":{"op":"not"},"actionKind":"transform","verbs":{"encode":"convert","decode":"convert"}}], tags: ["domain:cryptography","math:bitwise","purpose:transformation","data:bytes"], cat: "modern", name: "字节算术 (mod 256)",
   desc: "逐字节算术/位运算。算术档 add/sub/mul 模 256 可逆（mul 仅奇数 key 有逆元）；位运算档 and/or/not 为 CC BitwiseOp 语义（decode 不还原）。key 支持 Hex/Decimal/Binary/Base64/UTF8/Latin1 字节数组，left=周期重复、right=左补 0 对齐。",
   params: [
     { key: "op", label: "运算", type: "select", default: "add",

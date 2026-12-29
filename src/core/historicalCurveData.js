@@ -682,6 +682,22 @@ const records = [
     "b": "4",
     "Gx": "ca5adae39135d62ef818bf5e9d9ba26d78402f5862e3b454a8631c1b3ee1e2acf02833c70f864dc562ac104e271a0e3651cf3680473e49a0bfe8fd4a974dbd401c1baf955862ccbc702e9be23e8007",
     "Gy": "4ad25aef78defa0901b20f415b59b018d6f97584bff7f11eab0c05f1a29fbe6dfd38931b87cfc4ea9ef9bb67d620c4c5e1c834db3bf144fbeb364bc91ef89e8dcfbdae111856eaf201017f21a12e3a"
+  },
+  {
+    "id": "SafeCurves-Anomalous",
+    "aliases": [
+      "Anomalous"
+    ],
+    "oid": null,
+    "model": "weierstrass",
+    "source": "SafeCurves illustrative anomalous curve (n = p); COMPLETELY INSECURE (Smart's p-adic additive transfer solves ECDLP in linear time) — educational/Smart-attack benchmark only, NEVER for cryptographic use.",
+    "p": "b0000000000000000000000953000000000000000000001f9d7",
+    "a": "98d0fac687d6343eb1a1f595283eb1a1f58d0fac687d635f5e4",
+    "b": "4a1f58d0fac687d6343eb1a5e2d6343eb1a1f58d0fac688ab3f",
+    "n": "b0000000000000000000000953000000000000000000001f9d7",
+    "h": "1",
+    "Gx": "101efb35fd1963c4871a2d17edaafa7e249807f58f8705126c6",
+    "Gy": "22389a3954375834304ba1d509a97de6c07148ea7f5951b20e7"
   }
 ];
 export const HISTORICAL_CURVES = Object.freeze(records.map(record => Object.freeze({

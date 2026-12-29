@@ -62,7 +62,7 @@ function generateCartesian(positions, maxCount) {
 }
 
 register({
-  id: "dictGen", cat: "analysis", name: "字典生成",
+  id: "dictGen", metadataVersion: 1, actionKind: "generate", actionVerbs: {"run":"generate"}, tags: ["domain:analysis","purpose:generation","data:text"], cat: "analysis", name: "字典生成",
   desc: "字符集笛卡尔积 / 掩码（@小写 !大写 #数字 $符号）生成字典，上限 100 万条",
   params: [
     { key: "mode", label: "模式", type: "select", default: "charset",

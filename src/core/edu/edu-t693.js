@@ -30,7 +30,7 @@ export default {
     tips: [
       "认题：题目给 .wasm/.wat 文件或「WebAssembly」「emscripten」「WASI」字样；浏览器里 F12 看 Sources 有 .wasm 也是它。",
       "导入的 module 名直接暴露来源：`wasi_*` = WASI 命令行程序（能直接跑）、`env` = emscripten、`__cxa_throw` = C++ 异常。",
-      "name 子节是逆向金矿：保留了原始函数名（-g 编译才有）；剥离过的 wasm 函数名只有 $func$N。",
+      "name 子节是逆向金矿：保留了原始函数名（-g 编译才有）；剥离过的 wasm 函数名只有 `$func$N`。",
       "flag 常藏在 data 段：结构解析告诉你 data 段偏移与大小，再用「文件提取/strings」类 op 抠内容。",
       "本工具不做反编译是刻意的：不可信 wasm 代码绝不执行；反汇编请用 wabt（wasm2wat）或浏览器 DevTools。",
       "标准来源：W3C WebAssembly Core Specification 2.0 §5（Binary Format）/ §5.2.2（LEB128）/ WebAssembly Binary Format 附加规范（name 子节）；导入导出与浏览器 WebAssembly.Module.imports/exports 逐条对拍。",
@@ -92,7 +92,7 @@ export default {
       "它只修文件头，不重建数据：结构校验不过说明文件被截断或中间缺块，补头也救不回来。",
       "扩展名是线索不是结论——`fake.png` 里装着 GIF，会按 GIF 判定并提示冲突，绝不按扩展名硬改。",
       "「缺头」和「坏头」处理方式不同：缺头是插入，坏头是覆写；报告里会写清补了几字节 / 改了哪几个偏移。",
-      "ZIP 家族（docx/xlsx/pptx/apk/jar）共用 `PK\x03\x04`；空归档是 `PK\x05\x06`，也认。",
+      "ZIP 家族（docx/xlsx/pptx/apk/jar）共用 `PK\\x03\\x04`；空归档是 `PK\\x05\\x06`，也认。",
       "RIFF 容器（wav/avi/webp）的偏移 8 才是格式标识，只认偏移 0 的 `RIFF` 会把正常文件判错。",
       "小于 16 字节不修，是为了避免把残余数据截成「一段标准头」——这类文件更适合直接看十六进制。",
     ],

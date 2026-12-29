@@ -22,7 +22,7 @@ export default {
       "nextState：先更新计数器（带进位链），再用 g 函数 $g(u) = \\text{low}_{32}(u^2) \\oplus \\text{high}_{32}(u^2)$ 算出 G[0..7]，最后按旋转加法公式更新 X。提取密钥流时把 X 的 16 位半字异或输出 16 字节块。\n\n" +
       "加解密同形：密文 = 明文 $\\oplus$ 密钥流，解密用同样的 key/IV 再异或一次即还原。\n\n" +
       "变体换算：不同生态（CryptoJS / RFC 文档）对密钥、IV 字节串如何装入状态的约定不同，换算只是字节重排，不影响安全性；本工具三档变体即对应三套约定。",
-    usage: "输入框填文本或密文。密钥填 32 位 hex（16 字节）为原始模式（IV 填 16 位 hex 或留空 = 无 IV）；密钥填其他内容或留空则按 CryptoJS 口令封装（base64 Salted__ 密文）加解密——解码 U2FsdGVkX1 开头的密文会自动带空口令与常见口令尝试。",
+    usage: "输入框填文本或密文。密钥填 32 位 hex（16 字节）为原始模式（IV 填 16 位 hex 或留空 = 无 IV）；密钥填其他内容或留空则按 CryptoJS 口令封装（base64 Salted__ 密文）加解密——解码 U2FsdGVkX1 开头的密文会自动带空口令与常见口令尝试。\n\n`rabbitMode` 选择完整的输入输出契约，不由 `outEnc` 推断。`cc` 模式的输入 `Raw` 按 UTF-8 解释、`Hex` 按十六进制解释；输出 `Raw` 是逐字节字符显示，需原字节或 Hex 才能无损跨工具传递。`classic` 的原始密钥加解密保留完整字节，口令加密返回含 `Salted__` 头的完整封装；口令解密仍可能返回候选列表或未命中报告，该报告不是密文载荷。参数只在自身模式中生效，密钥/IV编码不合并。消息视图因此保持算法所有，避免将报告二次编码。",
     examples: [
       { in: "Hello", param: "key=00000000000000000000000000000000, iv=0000000000000000", out: "A5D2690B58", desc: "全 0 key/IV：密钥流取 RFC 4503 附录 A.2 首条向量的实现字节序（edb70567…），前 5 字节与 Hello 异或" },
     ],
@@ -69,8 +69,8 @@ export default {
     what: "PBKDF2——基于口令的密钥派生函数，把一个弱口令 + 盐值反复哈希很多次，拉伸成指定长度的密钥。",
     principle:
       "PBKDF2（Password-Based Key Derivation Function 2，RFC 2898/8018）用伪随机函数 PRF（通常是 HMAC-SHA-256）迭代计算：\n\n" +
-      "$$DK = T_1 \\| T_2 \\| \\cdots \\| T_{dkLen/hLen}$$\n" +
-      "其中每块 $T_i = F(\\text{Password}, \\text{Salt}, c, i)$，$F$ 的迭代式为 $U_1 = \\text{PRF}(P, S \\| i)$，$U_2 = \\text{PRF}(P, U_1)$，…，$U_c = \\text{PRF}(P, U_{c-1})$，最终 $T_i = U_1 \\oplus U_2 \\oplus \\cdots \\oplus U_c$。\n\n" +
+      "$$\\mathrm{DK} = \\mathrm{Trunc}_{\\mathrm{dkLen}}\\bigl(T_1 \\| T_2 \\| \\cdots \\| T_{\\lceil \\mathrm{dkLen}/\\mathrm{hLen} \\rceil}\\bigr)$$\n" +
+      "其中每块 $T_i = F(\\text{Password}, \\text{Salt}, c, i)$，$F$ 的迭代式为 $U_1 = \\text{PRF}(P, S \\| \\mathrm{INT}_{32\\text{BE}}(i))$，$U_2 = \\text{PRF}(P, U_1)$，…，$U_c = \\text{PRF}(P, U_{c-1})$，最终 $T_i = U_1 \\oplus U_2 \\oplus \\cdots \\oplus U_c$。\n\n" +
       "迭代次数 c 越大，暴力破解越慢，安全性越高（典型 1 万到 10 万次）。本工具走 WebCrypto subtle.deriveBits 原生实现。",
     usage: "输入框填口令（UTF-8），参数 salt 填盐值、saltFormat 选格式（utf8/hex/base64）、iterations 填迭代次数（默认 1000）、keyLen 填输出字节数（默认 32）、hash 选哈希算法（SHA-1/256/384/512）。输出为 hex 串。",
     examples: [
@@ -92,15 +92,15 @@ export default {
     what: "HKDF——基于 HMAC 的密钥派生函数，把一段输入密钥材料（IKM）提取精炼再扩展成指定长度的密钥。",
     principle:
       "HKDF（HMAC-based Key Derivation Function，RFC 5869）分两步：\n\n" +
-      "Extract（提取）：用盐 salt 对 IKM 做一次 HMAC，得到固定长度的伪随机密钥 PRK：$PRK = \\text{HMAC}(\\text{salt}, \\text{IKM})$。salt 为空时用全零串。\n\n" +
-      "Expand（扩展）：用 PRK 和 info 上下文串迭代生成所需长度的密钥块：$OKM = T(1) \\| T(2) \\| \\cdots$，其中 $T(0)$ 为空，$T(i) = \\text{HMAC}(PRK, T(i-1) \\| \\text{info} \\| i)$。\n\n" +
+      "Extract（提取）：用盐 salt 对 IKM 做一次 HMAC，得到固定长度的伪随机密钥 PRK：$\\mathrm{PRK} = \\text{HMAC}(\\text{salt}, \\text{IKM})$。salt 为空时用全零串。\n\n" +
+      "Expand（扩展）：用 PRK 和 info 上下文串迭代生成所需长度的密钥块：$\\mathrm{OKM} = T(1) \\| T(2) \\| \\cdots$（截断至目标长度），其中 $T(0)$ 为空，$T(i) = \\text{HMAC}(\\mathrm{PRK}, T(i-1) \\| \\text{info} \\| i)$。\n\n" +
       "本工具走 WebCrypto subtle.deriveBits 原生实现，IKM / salt / info 均支持 utf8/hex/base64 三种格式。",
     usage: "输入框填 IKM（输入密钥材料），参数 ikmFormat 选 IKM 格式、salt/saltFormat 填盐值（可空）、info/infoFormat 填上下文（可空）、keyLen 填输出字节数（默认 32）、hash 选哈希算法。输出为 hex 串。",
     examples: [
       { in: "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b", param: "ikmFormat=hex, salt=000102030405060708090a0b0c, saltFormat=hex, info=f0f1f2f3f4f5f6f7f8f9, infoFormat=hex, keyLen=42, hash=SHA-256", out: "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865", desc: "RFC 5869 测试用例 1（HKDF-SHA256）" },
     ],
     formulas: [
-      { tex: "PRK = \\text{HMAC}(\\text{salt},\\,\\text{IKM}),\\quad T(i) = \\text{HMAC}(PRK,\\,T(i{-}1)\\|\\text{info}\\|i)", caption: "HKDF 的 extract + expand 两步" },
+      { tex: "\\mathrm{PRK} = \\text{HMAC}(\\text{salt},\\,\\text{IKM}),\\quad T(i) = \\text{HMAC}(\\mathrm{PRK},\\,T(i{-}1)\\|\\text{info}\\|i)", caption: "HKDF 的 extract + expand 两步" },
     ],
     tips: [
       "HKDF 适合 IKM 已经有足够熵（如 DH 共享密钥）的场景，不靠迭代抗暴力。",
@@ -116,8 +116,8 @@ export default {
     principle:
       "MD2 处理流程：\n\n" +
       "1. 填充：把消息补到 16 字节整数倍，补 i 个值为 i 的字节（i = 16 - len%16，恒为 1..16）。\n\n" +
-      "2. 校验和：用 16 字节 checksum 逐块更新，每字节 `checksum[j] ^= S[msg[off+j] ^ L]`，其中 L 是上一轮的 checksum 值，S 是 256 字节的 pi 置换表。\n\n" +
-      "3. 主循环：48 字节状态 X，对每个 16 字节块（含尾接的 checksum 块）做 18 轮更新：`X[j] ^= S[t]`（t 是上一轮末值），每轮后 `t = (t + round) & 0xff`。\n\n" +
+      "2. 校验和：用 16 字节 checksum 逐块更新，L 初值为 0，每字节执行 `L = checksum[j] ^= S[msg[off+j] ^ L]`（L 随每字节更新为当前 checksum[j]），S 是 256 字节的 pi 置换表。\n\n" +
+      "3. 主循环：48 字节状态 X，对每个 16 字节块（含尾接的 checksum 块）将 t 置 0 后做 18 轮更新（round=0..17）：每轮逐字节更新 `t = X[j] ^= S[t]`（j=0..47），每轮结束后再做 `t = (t + round) & 0xff`。\n\n" +
       "最终取 X 的前 16 字节作为 128 位摘要。WebCrypto 不支持 MD2，本工具纯 JS 实现并按 RFC 1319 附录验证。",
     usage: "输入框填文本，点运行即输出 128 位（32 位 hex）摘要。单向不可逆，无参数。",
     examples: [

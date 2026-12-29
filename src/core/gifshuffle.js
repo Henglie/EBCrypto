@@ -35,6 +35,8 @@
  *     CompuServe Incorporated.
  */
 import { register } from "./registry.js";
+import { protectionParameters } from "./protectionMode.js";
+import { STEGO_PROTECTION_EDUCATION } from "./stegoProtectionEducation.js";
 
 /* ================= 基础工具 ================= */
 
@@ -834,6 +836,16 @@ function pickInputBytes(text, p) {
   if (p && p.rawBytes && p.rawBytes.length) {
     return p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes);
   }
+  if (p && p.fields && p.fields.carrier) {
+    const carrier = p.fields.carrier;
+    if (carrier.kind === "bytes") {
+      return carrier.value instanceof Uint8Array ? carrier.value : new Uint8Array(carrier.value);
+    }
+    const cs = String(carrier.value || "");
+    try { return b64ToBytes(cs); } catch (e) {
+      try { return hexToBytes(cs); } catch (e2) { throw new Error("无法解析封面 GIF 输入（需要拖入文件或 base64/hex）"); }
+    }
+  }
   const s = String(text || "");
   // auto：dataURL / base64 优先，失败再试 hex
   try { return b64ToBytes(s); } catch (e) {
@@ -842,12 +854,14 @@ function pickInputBytes(text, p) {
 }
 
 function messageBytesFromParam(p) {
-  const s = (p && p.message) != null ? String(p.message) : "";
+  const s = p && p.fields && p.fields.message != null
+    ? String(p.fields.message.value ?? "")
+    : ((p && p.message) != null ? String(p.message) : "");
   return utf8ToBytes(s);
 }
 
 function gifshuffleEncodeOp(text, p) {
-  p = p || {};
+  p = protectionParameters(p, "ice");
   const bytes = pickInputBytes(text, p);
   const msg = messageBytesFromParam(p);
   const out = gifshuffleEmbed(bytes, msg, {
@@ -868,7 +882,10 @@ function gifshuffleEncodeOp(text, p) {
 }
 
 function gifshuffleDecodeOp(text, p) {
-  p = p || {};
+  if (p && p.fields && Object.prototype.hasOwnProperty.call(p.fields, "message")) {
+    throw new Error("GifShuffle 解码方向不接受隐藏消息字段");
+  }
+  p = protectionParameters(p, "ice");
   const bytes = pickInputBytes(text, p);
   const msg = gifshuffleExtract(bytes, {
     password: p.password != null && p.password !== "" ? p.password : undefined,
@@ -937,10 +954,22 @@ function makeTestGif() {
 /* ================= register ================= */
 
 register({
-  id: "gifshuffle", family: "gif", familyLabel: "shuffle", cat: "stegoFile", name: "GifShuffle 调色板隐写",
+  id: "gifshuffle",
+  metadataVersion: 1,
+  actionDefault: "unreviewed",
+  actionModes: [{"when":{"protection":"plain"},"actionKind":"transform","verbs":{"encode":"embed","decode":"extract"}},{"when":{"protection":"ice"},"actionKind":"cipher","verbs":{"encode":"encrypt","decode":"decrypt"}}],
+  tags: ["domain:cryptography", "purpose:steganography"],
+  education: STEGO_PROTECTION_EDUCATION.gifshuffle,
+  family: "gif", familyLabel: "shuffle", cat: "stegoFile", name: "GifShuffle 调色板隐写",
   desc: "通过重排 GIF 全局调色板条目顺序藏比特（外观逐像素不变）；兼容 gifshuffle 2.0 的 ICE 加密与内置 Huffman 压缩，支持透明色/动画/局部色表",
+  fieldsMode: "slots",
+  fields: [
+    { key: "carrier", label: "载体 GIF", labelKey: "ui.field.carrierGif", accepts: ["bytes", "text"], fileImport: "bytes", required: true, directions: ["encode", "decode"] },
+    { key: "message", label: "隐藏消息", labelKey: "ui.field.hiddenMessage", mirrorParam: "message", accepts: ["text"], fileImport: "text", required: true, directions: ["encode"] },
+  ],
   params: [
-    { key: "message", label: "待嵌入文本（编码时用）", type: "text", default: "" },
+    {"key":"protection","label":"保护模式","labelKey":"ui.protectionMode.label","type":"select","default":"auto","options":[{"value":"auto","label":"兼容自动模式","labelKey":"ui.actionMode.auto"},{"value":"plain","label":"仅隐写（不加密）","labelKey":"ui.protectionMode.plain"},{"value":"ice","label":"ICE-CFB","labelKey":"ui.protectionMode.ice"}]},
+    { key: "message", uiHidden: true, label: "待嵌入文本（编码时用）", type: "text", default: "" },
     { sensitive: true, key: "password", label: "口令（可选，ICE 加密）", type: "password", default: "" },
     { key: "compress", label: "使用内置 Huffman 压缩", type: "bool", default: false },
     { key: "v1", label: "兼容 1.0 排序（口令下仍用自然序排色表）", type: "bool", default: false },

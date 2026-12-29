@@ -345,9 +345,13 @@ function foremostCarveRun(text, p = {}) {
   const bytes = (p && p.rawBytes && p.rawBytes.length)
     ? (p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes))
     : b64ToBytes(text);
-  if (!bytes || bytes.length === 0) return "(空输入，请粘贴 base64 或拖入文件)";
+  if (!bytes || bytes.length === 0) {
+    const msg = "(空输入，请粘贴 base64 或拖入文件)";
+    return { status: "error", error: { code: "FOREMOST_EMPTY", message: msg }, text: msg };
+  }
   if (bytes.length > MAX_INPUT) {
-    return `(输入 ${bytes.length} 字节，超过 50MB 上限，文件雕刻拒绝处理——请先截取目标区段再雕)`;
+    const msg = `(输入 ${bytes.length} 字节，超过 50MB 上限，文件雕刻拒绝处理——请先截取目标区段再雕)`;
+    return { status: "error", error: { code: "FOREMOST_TOO_LARGE", message: msg }, text: msg };
   }
   const { found, report } = carve(bytes, {
     formats: p.formats,
@@ -358,18 +362,42 @@ function foremostCarveRun(text, p = {}) {
     mime: FORMATS[f.ext].mime,
     bytes: f.bytes,
   }));
-  return { text: report, files };
+  return {
+    status: "ok",
+    text: report,
+    json: {
+      inputBytes: bytes.length,
+      foundCount: found.length,
+      entries: found.map((f, i) => ({
+        index: i + 1,
+        ext: f.ext,
+        offset: f.offset,
+        size: f.size,
+        truncated: !!f.truncated,
+        name: files[i].name,
+      })),
+    },
+    files,
+  };
 }
 
 // ============ register ============
 register({
-  id: "foremostCarve", cat: "forensic", name: "文件雕刻（Foremost JS）",
+  id: "foremostCarve", metadataVersion: 1, actionKind: "analyze", actionVerbs: {"run":"extract"}, tags: ["domain:forensics","purpose:extraction","data:bytes"], cat: "forensic", name: "文件雕刻（Foremost JS）",
   desc: "纯 JS 版 foremost：从混合二进制容器/磁盘镜像/流量 dump 里按头尾魔数雕刻内嵌文件。支持 JPEG/PNG/GIF/ZIP/PDF/WAV/MP3/RAR/7z，头尾配对+长度护栏防误切+截断标注+字节级去重，产物可直接下载",
   params: [
     { key: "formats", label: "启用格式（逗号分隔）", type: "text", default: "jpg,png,zip,gif,pdf",
       placeholder: "jpg,png,zip,gif,pdf,wav,mp3,rar,7z" },
     { key: "minSize", label: "最小文件大小（字节，小于忽略）", type: "number", default: 32 },
   ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "雕刻摘要 JSON" },
+      { key: "entries", source: "json", path: ["entries"], format: "json", label: "雕刻条目 JSON" },
+      { key: "status", source: "status", format: "text", label: "执行状态" },
+    ],
+  },
   run: foremostCarveRun,
   acceptsBytes: true,
 });

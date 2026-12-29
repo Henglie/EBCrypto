@@ -51,7 +51,7 @@ function valType(b, off, label) {
 }
 
 /** 解析 wasm 字节 → 结构化摘要（行数组）。 */
-function parseWasm(b) {
+function parseWasmDetailed(b) {
   if (b.length < 8) throw new Error(`WASM 解析失败：文件过短（${b.length} 字节，头部至少 8 字节）`);
   const magic = b[0] * 0x1000000 + b[1] * 0x10000 + b[2] * 0x100 + b[3];
   if (magic !== 0x0061736d) { const h = Array.from(b.subarray(0, 4), (x) => x.toString(16).padStart(2, "0")).join(""); throw new Error(`WASM 解析失败：magic 非法（${h}，应为 0061736d "\\0asm"）`); }
@@ -227,7 +227,10 @@ function parseWasm(b) {
     secIdx++;
   }
   lines.push("", `共 ${secIdx} 个 section；导入 ${stats.imports.length} / 导出 ${stats.exports.length} / 类型 ${stats.types} / 函数 ${stats.funcs}`);
-  return lines.join("\n");
+  return { text: lines.join("\n"), stats };
+}
+function parseWasm(b) {
+  return parseWasmDetailed(b).text;
 }
 
 register({
@@ -241,6 +244,16 @@ register({
   desc: "WebAssembly 二进制结构解析（W3C 规范 §5 Binary Format，只解析展示不反编译不执行）：magic/version、逐 section（id/偏移/大小，custom 段解 name 子节）、type 签名、import/export 清单（模块.名字/kind/索引）、memory/table/起始函数。LEB128 严格校验（截断/越界/section 顺序违规显式报错）。输入 wasm 文件字节或 hex",
   acceptsBytes: true,
   params: [],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "WASM 解析报告", format: "text", source: "text" },
+      { key: "imports", label: "导入列表 (JSON)", format: "json", source: "json", path: ["imports"] },
+      { key: "exports", label: "导出列表 (JSON)", format: "json", source: "json", path: ["exports"] },
+      { key: "sections", label: "段 ID 列表 (JSON)", format: "json", source: "json", path: ["sections"] },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
   run: (t, p) => {
     const raw = p && p.rawBytes;
     const s = String(t ?? "").trim().replace(/^0x/i, "").replace(/\s+/g, "");
@@ -251,6 +264,8 @@ register({
       if (s.length % 2 || /[^0-9a-fA-F]/.test(s)) throw new Error("输入非法：须为 wasm 文件字节或偶数位 hex");
       b = hexToBytes(s);
     }
-    return parseWasm(b instanceof Uint8Array ? b : new Uint8Array(b));
+    const u8 = b instanceof Uint8Array ? b : new Uint8Array(b);
+    const res = parseWasmDetailed(u8);
+    return { status: "ok", text: res.text, json: res.stats };
   },
 });

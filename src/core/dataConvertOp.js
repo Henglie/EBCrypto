@@ -28,6 +28,10 @@ function readIndent(raw) {
 
 register({
   id: "dataConvert",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:encoding","data:structured"],
   cat: "data",
   name: "JSON / CSV / XML / YAML 转换",
   desc:

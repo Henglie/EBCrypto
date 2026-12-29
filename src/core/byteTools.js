@@ -215,6 +215,10 @@ function varintDecode(text, p) {
 // ============================================================
 register({
   id: "uuidParse",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"parse"},
+  tags: ["domain:analysis","data:structured"],
   cat: "radix",
   name: "UUID 解析",
   desc: "UUID v1-v8 解析（版本/变体/时间戳/MAC/命名空间说明，RFC 4122）",
@@ -224,6 +228,10 @@ register({
 
 register({
   id: "varint",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:number"],
   cat: "radix",
   name: "VarInt (LEB128)",
   desc: "Protobuf LEB128 变长整数编解码（无符号 + ZigZag 有符号，BigInt 支持大数）",

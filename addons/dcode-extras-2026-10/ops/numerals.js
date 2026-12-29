@@ -1,3 +1,4 @@
+import WAVE3_SYM_EDU from "../education/wave3-symbol-edu.js";
 /*
  * dcode-extras · 记数系统批（对标 dCode Système de Numération / Substitution par Symboles 中未入主件部分）
  * 码位来源：Unicode 16.0 字符库（骰子 U+2680-2685、多米诺 U+1F031-、孟加拉数字 U+09E6-09EF、
@@ -221,6 +222,7 @@ const SEG = {
 };
 export const sevenSegOps = {
   id: "dcode-extras-2026-10/num-sevenseg", cat: CAT,
+  inputEditor: { version: 1, kind: "symbol-keyboard" },
   name: "七段数码管（ASCII）",
   desc: "数字 ↔ 经典七段三行 ASCII 字形（横杠 + 竖杠）；双向",
   params: [],
@@ -233,7 +235,9 @@ export const sevenSegOps = {
     return rows.map((r) => r.trimEnd()).join("\n");
   },
   decode(text) {
-    const lines = String(text).replace(/\r/g, "").split("\n").filter((l) => l.trim() !== "");
+    const lines = String(text).replace(/\r/g, "").split("\n");
+    while (lines.length > 3 && lines[lines.length - 1].trim() === "") lines.pop();
+    while (lines.length > 3 && lines[0].trim() === "") lines.shift();
     if (lines.length !== 3) throw new Error("需要恰好 3 行七段字形");
     const rows = lines.map((l) => l.replace(/\s+$/, "").padEnd(Math.max(...lines.map((x) => x.replace(/\s+$/, "").length)), " "));
     const w = rows[0].length;
@@ -345,6 +349,7 @@ export const cistercianOps = {
 // 下半记余数 0-4 笔、0 = 交叉臂（记作 X）。
 export const kaktovikOps = {
   id: "dcode-extras-2026-10/num-kaktovik", cat: CAT,
+  inputEditor: { version: 1, kind: "symbol-keyboard" },
   name: "Kaktovik 因纽特数字（结构式）",
   desc: "十进制 ↔ 二十进制 Kaktovik 结构式：每位记「上:5 的笔数 下:余量笔数」（0 记作 X）；20 = [1|0] 即「上0下1 + X」",
   params: [],
@@ -519,3 +524,197 @@ export const OPS = [
   diceOps, dominoOps, bengaliOps, oghamOps, tifinaghOps, tallyOps, bibiOps, shadokOps,
   sevenSegOps, sorobanOps, cistercianOps, kaktovikOps, frenchNumberOps, powers10Ops,
 ];
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "num-dice": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:number"
+      ]
+    },
+    "num-bengali": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:number"
+      ]
+    },
+    "num-ogham": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "num-tifinagh": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "num-shadok": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:number"
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "num-domino": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:number"
+      ]
+    },
+    "num-tally": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:number"
+      ]
+    },
+    "num-bibi": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:number"
+      ]
+    },
+    "num-sevenseg": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:number"
+      ]
+    },
+    "num-soroban": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:number"
+      ]
+    },
+    "num-cistercian": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:number"
+      ]
+    },
+    "num-kaktovik": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:number"
+      ]
+    },
+    "num-frenchwords": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:number"
+      ]
+    },
+    "num-powers10": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "math:arithmetic"
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}
+
+for (const op of OPS) {
+  const shortId = String(op.id || "").replace(/^dcode-extras-2026-10\//, "");
+  if (!op.education && WAVE3_SYM_EDU[shortId]) op.education = WAVE3_SYM_EDU[shortId];
+}

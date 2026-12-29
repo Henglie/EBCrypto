@@ -70,7 +70,7 @@ export default {
     principle:
       "Two things define it:\n\n" +
       "(1) A keyword alphabet: the distinct letters of the keyword first, then the rest of the alphabet in order. Keyword `CIPHER` gives the 24-letter alphabet `CIPHERABDFGKLMNOQSTUVWYZ`.\n\n" +
-      "(2) The shift: for letter $p$ inside word $w$ (both 1-based), shift $= w + p - 1$. So the first word shifts 1,2,3…, the second word starts at 2 and shifts 2,3,4…, the third starts at 3 — each new word starts one higher than the last.\n\n" +
+      "(2) The shift: for letter $p$ inside word $w$ (both 1-based), the shift is $w + p - 1$. So the first word shifts 1,2,3…, the second word starts at 2 and shifts 2,3,4…, the third starts at 3 — each new word starts one higher than the last.\n\n" +
       "Encryption moves each plaintext letter that many places forward in the keyword alphabet; decryption moves it back the same amount (modulo the alphabet length).\n\n" +
       "The original version uses 24 letters, merging I/J and W/X — equivalent to dropping J and X. This tool also offers a 26-letter mode that round-trips losslessly.",
     usage:

@@ -489,6 +489,11 @@ register({
   actionVerbs: {"run":"calculate"},
   tags: ["domain:mathematics","purpose:calculation","math:arithmetic"], cat: "radix", name: "大数计算器（BigInt）",
   desc: "BigInt 大整数运算：四则/截断余/整数幂/模幂/模逆/gcd·extgcd·lcm/素性检验/邻素数/素因子分解（试除+Pollard rho Brent）/整数开方/位长。div 为截断除、mod 符号随被除数（同 BigInt 语义）",
+  fieldsMode: "slots",
+  fields: [
+    { key: "a", label: "操作数 a", accepts: ["text"], fileImport: "text", mirrorParam: "a", required: false, allowEmpty: true, rows: 3 },
+    { key: "b", label: "操作数 b", accepts: ["text"], fileImport: "text", mirrorParam: "b", required: false, allowEmpty: true, rows: 3 },
+  ],
   params: [
     { key: "op", label: "运算", type: "select", default: "add",
       options: [
@@ -510,13 +515,13 @@ register({
         { value: "sqrtInt", label: "整数开方 floor(√a)" },
         { value: "bitLen", label: "二进制位长 |a|" },
       ] },
-    { key: "a", label: "a（十进制大整数）", type: "text", ui: "bigText", rows: 5, default: "",
+    { key: "a", uiHidden: true, label: "a（十进制大整数）", type: "text", ui: "bigText", rows: 5, default: "",
       placeholder: "支持负号与千分位逗号，如 -1,234,567,890" },
-    { key: "b", label: "b（十进制，单参运算留空）", type: "text", ui: "bigText", rows: 5, default: "",
+    { key: "b", uiHidden: true, label: "b（十进制，单参运算留空）", type: "text", ui: "bigText", rows: 5, default: "",
       placeholder: "二元运算第二操作数；modpow 的指数" },
     { key: "m", label: "m 模数（modpow/modinv 必填）", type: "text", default: "",
       placeholder: "十进制，>= 1" },
-    { key: "listMode", label: "列表运算（十进制小数/0x 整数，同 CyberChef Sum/Subtract/Multiply/Divide/Mean/Median）", type: "select", default: "",
+    { key: "listMode", label: "列表运算（十进制小数/0x 整数，支持 Sum/Subtract/Multiply/Divide/Mean/Median）", type: "select", default: "",
       options: [
         { value: "", label: "不启用（走上方 a/b 参数）" },
         { value: "sum", label: "Sum（求和）" },
@@ -527,7 +532,7 @@ register({
         { value: "mean", label: "Mean（算术平均，整数截断）" },
         { value: "median", label: "Median（中位数，整数截断）" },
       ] },
-    { key: "modulus", label: "MOD：Modulus（同 CyberChef，默认 2）", type: "number", default: 2 },
+    { key: "modulus", label: "MOD：Modulus（模数，默认 2）", type: "number", default: 2 },
     { key: "delimiter", label: "列表分隔符", type: "select", default: "Space",
       options: [
         { value: "Space", label: "Space" },
@@ -540,11 +545,17 @@ register({
       ] },
   ],
   run: (text, p) => {
-    if (p && p.listMode) return listCalc(text, p);
-    const op = String(p?.op || "add");
-    const a = parseBigDec(p?.a, "a");
-    const b = BINARY_OPS.includes(op) ? parseBigDec(p?.b, "b") : null;
-    const m = op === "modpow" || op === "modinv" ? parseBigDec(p?.m, "m（模数）") : null;
+    const pp = p || {};
+    if (pp.listMode) {
+      const listSrc = (text != null && String(text) !== "")
+        ? text
+        : [pp.a, pp.b].filter((v) => v != null && String(v).trim() !== "").join(" ");
+      return listCalc(listSrc, pp);
+    }
+    const op = String(pp.op || "add");
+    const a = parseBigDec(pp.a, "a");
+    const b = BINARY_OPS.includes(op) ? parseBigDec(pp.b, "b") : null;
+    const m = op === "modpow" || op === "modinv" ? parseBigDec(pp.m, "m（模数）") : null;
 
     switch (op) {
       case "add": return (a + b).toString();

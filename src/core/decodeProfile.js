@@ -206,6 +206,7 @@ export function bruteOpGroup() {
  */
 export function isAutoDecodable(op) {
   if (!op || op.requiresBridge || op.noAuto) return false;
+  if (op.__stub) return Array.isArray(op.availableDirections) && op.availableDirections.includes("decode");
   return typeof op.decode === "function";
 }
 
@@ -221,6 +222,10 @@ function acceptsBytes(op) {
  */
 export function isFileRunnable(op) {
   if (!op || op.requiresBridge) return false;
+  if (op.__stub) {
+    return Array.isArray(op.availableDirections)
+      && (op.availableDirections.includes("decode") || op.availableDirections.includes("run"));
+  }
   return typeof op.decode === "function" || typeof op.run === "function";
 }
 
@@ -233,6 +238,7 @@ export function isFileRunnable(op) {
  */
 const KEY_PARAM_RE = /^(key|key1|key2|keyword|password|passphrase|secret|pass)$/i;
 function needsKey(op) {
+  if (op && op.__stub && op.needsKey !== undefined) return !!op.needsKey;
   const ps = (op && op.params) || [];
   return ps.some((p) => p && KEY_PARAM_RE.test(String(p.key || "")));
 }
@@ -248,7 +254,7 @@ function needsKey(op) {
 export function opTier(op) {
   if (!isAutoDecodable(op)) return 0;
   const meta = CTF_HOT_META[op.id];
-  const hasDetect = typeof op.detect === "function";
+  const hasDetect = op.__stub ? (!!op.hasDetect || typeof op.detect === "function") : typeof op.detect === "function";
   // 热度优先：人工标注的高频考点无条件排前（哪怕它需要密钥，如 aes/xor）
   if (meta && meta.rank === 1) return 1;
   if (meta && meta.rank === 2) return 2;
@@ -449,9 +455,14 @@ export function normalizeScopeBundle(cfg = {}) {
  *   allowOps 为 null 表示不限制（max 档全放开，交给 magic 原有逻辑）。
  *   file 作用域的 allowOps 同时含 decode/run 两类，供文件分析按强度过滤。
  */
-export function resolveDecodeConfig(cfg = {}) {
-  const src = cfg && typeof cfg === "object" ? cfg : {};
-  const scope = SCOPES.includes(src.scope) ? src.scope : "text";
+export function resolveDecodeConfig(cfg = {}, scopeHint) {
+  let src = cfg && typeof cfg === "object" ? cfg : {};
+  const scope = SCOPES.includes(scopeHint)
+    ? scopeHint
+    : (SCOPES.includes(src.scope) ? src.scope : "text");
+  if (isScopeBundle(src) && src[scope] && typeof src[scope] === "object") {
+    src = src[scope];
+  }
   const level = src.level === "custom" || STRENGTH_PRESETS[src.level] ? src.level : "normal";
   const bruteOps = scope === "text" ? bruteIdsOf(src.bruteIds) : [];
 
@@ -584,14 +595,25 @@ export function deleteProfile(name, scope = "text") {
   return false;
 }
 
-/** 记住上次用的配置（下次进首页沿用）。 */
+/** 记住上次用的配置（下次进首页沿用）。支持单作用域对象或 { text, file } 双作用域 bundle。 */
 export function saveLastConfig(cfg, scope = "text") {
   const store = readStore();
   if (!store.last) store.last = {};
-  store.last[scope] = {
-    level: cfg && cfg.level ? cfg.level : "normal",
-    customIds: Array.isArray(cfg && cfg.customIds) ? cfg.customIds.slice() : [],
+  const pack = (c) => {
+    const out = {
+      level: c && c.level ? c.level : "normal",
+      customIds: Array.isArray(c && c.customIds) ? c.customIds.slice() : [],
+    };
+    if (c && Number.isFinite(Number(c.depth))) out.depth = normalizeDepth(c.depth);
+    if (c && Array.isArray(c.bruteIds)) out.bruteIds = c.bruteIds.slice();
+    return out;
   };
+  if (isScopeBundle(cfg)) {
+    if (cfg.text && typeof cfg.text === "object") store.last.text = pack(cfg.text);
+    if (cfg.file && typeof cfg.file === "object") store.last.file = pack(cfg.file);
+  } else {
+    store.last[scope] = pack(cfg);
+  }
   writeStore(store);
 }
 
@@ -600,10 +622,13 @@ export function loadLastConfig(scope = "text") {
   const store = readStore();
   const l = (store.last || {})[scope];
   if (!l) return { level: "normal", customIds: [] };
-  return {
+  const out = {
     level: l.level || "normal",
     customIds: Array.isArray(l.customIds) ? l.customIds : [],
   };
+  if (Number.isFinite(Number(l.depth))) out.depth = normalizeDepth(l.depth);
+  if (Array.isArray(l.bruteIds)) out.bruteIds = l.bruteIds.slice();
+  return out;
 }
 
 /** 导出全部方案为 JSON 字符串（用户可存文件/贴给队友）。 */

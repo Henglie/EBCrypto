@@ -14,6 +14,7 @@
  *     把配置传进 Worker；自定义实现这边可以，故不做这个牺牲）。
  */
 import { runCustomImpl, buildHelpers } from "./customImpl.js";
+import { createOrigHelper } from "./customImplOrig.js";
 import { getRandConfig, randomBytes as randSourceBytes, isMouseAuxOn, takeServerPool } from "./randSource.js";
 
 let _worker = null;
@@ -48,11 +49,10 @@ const MAIN_THREAD_WARNING =
   + "（Main-thread fallback: Worker unavailable or crashed, no Worker isolation; "
   + "a synchronous infinite loop cannot be forcibly terminated）";
 
-/** 主线程入口的可见警告：优先走页面 toast，非 UI 环境静默跳过。 */
-function warnMainThreadVisible() {
+/** 宿主显式提供可见警告；没有 UI 时仍在执行结果中携带纯文本警告。 */
+function warnMainThreadVisible(host) {
   try {
-    const host = typeof window !== "undefined" ? window : globalThis;
-    if (host && typeof host.__ebctfToast === "function") host.__ebctfToast(MAIN_THREAD_WARNING);
+    host.onWarning?.(MAIN_THREAD_WARNING);
   } catch { /* 非 UI 环境忽略 */ }
 }
 
@@ -111,9 +111,9 @@ export function cancelCustomImpl() {
   return waiting.length > 0;
 }
 
-function tr(key, fallback) {
+function tr(host, key, fallback) {
   try {
-    const f = globalThis.__ebctfT;
+    const f = host.translate;
     if (typeof f === "function") {
       const s = f(key);
       if (typeof s === "string" && s && s !== key) return s;
@@ -123,21 +123,21 @@ function tr(key, fallback) {
 }
 
 /** 主线程直跑（降级路径 / Worker 不可用 / 增强随机性生效时）。 */
-async function runOnMainThread(req) {
+async function runOnMainThread(req, host) {
   // 主线程直连统一随机源 → H.randBytes 跟随「增强随机性」当前档位。
   // 这里没有超时看门狗：同步死循环无法安全硬杀，故显式警告而非假装有超时。
   // 入口先给可见警告（toast），再让出一次事件循环确保它在可能卡死前完成绘制。
-  warnMainThreadVisible();
+  warnMainThreadVisible(host);
   await new Promise((resolve) => {
     try { setTimeout(resolve, 0); } catch { resolve(); }
   });
-  if (typeof globalThis.confirm === "function") {
+  if (typeof host.confirmMainThread === "function") {
     let ok = false;
     try {
-      ok = !!globalThis.confirm(tr(
+      ok = !!(await host.confirmMainThread(tr(host,
         "ui.custom.mainThreadConfirm",
         "无 Worker 隔离，死循环可能冻结页面；是否继续？",
-      ));
+      )));
     } catch { /* 确认框异常按取消处理 */ }
     if (!ok) {
       return {
@@ -151,7 +151,10 @@ async function runOnMainThread(req) {
     }
   }
   console.warn("[customImpl] " + MAIN_THREAD_WARNING);
-  const res = await runCustomImpl({ ...req, helpers: buildHelpers(_mainRandProvider) });
+  const origHelper = req.opId
+    ? createOrigHelper({ opId: req.opId, dir: req.dir, input: req.input, params: req.params || {}, rawBytes: req.rawBytes || null })
+    : undefined;
+  const res = await runCustomImpl({ ...req, helpers: buildHelpers(_mainRandProvider, origHelper) });
   return res.ok
     ? { ok: true, out: res.out, sandbox: "main", degraded: true, warning: MAIN_THREAD_WARNING }
     : { ok: false, error: res.error, line: res.line ?? null, phase: res.phase || null, reason: res.reason || null, sandbox: "main", degraded: true, warning: MAIN_THREAD_WARNING };
@@ -160,20 +163,27 @@ async function runOnMainThread(req) {
 /**
  * 执行用户自定义实现，带超时看门狗。
  * @param {{code:string, dir:string, input:string, params:object, rawBytes:?Uint8Array, timeoutMs:?number}} req
+ * @param {{translate?:function,onWarning?:function,confirmMainThread?:function}} [host] Per-invocation callbacks, never sent to Worker or persisted.
  * @returns {Promise<{ok:true,out:(string|{text:string,files?:Array}),sandbox:string}|{ok:false,error:string,line:?number,timedOut?:boolean,sandbox:string}>}
  */
-export function runCustomWithTimeout(req) {
+export function runCustomWithTimeout(req, host = {}) {
+  // Snapshot callback references before asynchronous fallback; no cross-shell global state.
+  const callbacks = {
+    translate: typeof host?.translate === "function" ? host.translate : null,
+    onWarning: typeof host?.onWarning === "function" ? host.onWarning : null,
+    confirmMainThread: typeof host?.confirmMainThread === "function" ? host.confirmMainThread : null,
+  };
   // The shared Worker cannot start a second job until the first settles.
   if (_running) return Promise.resolve({ ok: false, error: "自定义实现正在执行，请稍后重试", sandbox: "worker", busy: true });
-  const { code, dir, input, params, rawBytes } = req;
+  const { code, dir, input, params, rawBytes, opId } = req;
   const timeoutMs = Number(req.timeoutMs) > 0 ? Number(req.timeoutMs) : CUSTOM_TIMEOUT_MS;
-  const plain = { code, dir, input, params: params || {}, rawBytes: rawBytes || null };
+  const plain = { code, dir, input, params: params || {}, rawBytes: rawBytes || null, ...(opId ? { opId: String(opId) } : {}) };
 
   // 增强随机性生效时，把「档位配置 + 供本次执行独占的服务器预取池」随请求送进 Worker：
   // Worker 端用同一份 randSource 复现同源取数，H.randBytes 跟随所选档位。
   // **沙箱隔离与超时硬杀全部保留**（不必像 op 那样把执行赶到主线程）。
   const worker = spawnWorker();
-  if (!worker) return Promise.resolve(runOnMainThread(plain));
+  if (!worker) return Promise.resolve(runOnMainThread(plain, callbacks));
 
   // Claim only after choosing the Worker path. Main-thread execution consumes its own pool.
   const randSpec = randEnhanced() ? buildRandSpec() : null;
@@ -199,7 +209,7 @@ export function runCustomWithTimeout(req) {
         retryStarted = true;
         clearTimeout(timer);
         _pending.delete(runId);
-        runOnMainThread(plain).then((r) => {
+        runOnMainThread(plain, callbacks).then((r) => {
           settled = true;
           _running = false;
           resolve(r);

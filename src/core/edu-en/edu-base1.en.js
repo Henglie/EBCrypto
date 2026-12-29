@@ -66,6 +66,9 @@ export default {
       { in: "🐸", out: "A", desc: "'A'=65 → U+1F3F7+65" },
       { in: "🐿👠", out: "Hi" },
     ],
+    formulas: [
+      { tex: "\\text{emoji} = \\text{U+1F3F7} + b", caption: "b is a byte value 0–255" },
+    ],
     tips: [
       "All emojis from the same contiguous Unicode block → base100.",
       "Output length is always 4× the original in bytes (each emoji is 4 UTF-8 bytes).",
@@ -109,11 +112,14 @@ export default {
   base58check: {
     what: "Bitcoin's address encoding: Base58 (no 0/O/I/l) with a 4-byte checksum appended before encoding.",
     principle:
-      "1. Append a 4-byte checksum: first 4 bytes of SHA256(SHA256(payload)).\n2. Encode the result in Base58 (same big-integer method, alphabet `123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz`).\n\n" +
+      "1. Append a 4-byte checksum: first 4 bytes of $\\text{SHA256}(\\text{SHA256}(\\text{payload}))$.\n2. Encode the result in Base58 (same big-integer method, alphabet `123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz`).\n\n" +
       "Decoding validates the checksum — a single typo changes the address and fails verification.",
     usage: "Paste a Base58Check string to decode and verify checksum. Encode direction computes and appends the checksum.",
     examples: [
       { in: "1A1zP1eP5QGefi2DMPTfTL5SLmv7Divf", out: "Bitcoin genesis block coinbase address" },
+    ],
+    formulas: [
+      { tex: "\\text{checksum} = \\text{SHA256}(\\text{SHA256}(\\text{payload}))[0:4]", caption: "append the first 4 bytes as the checksum" },
     ],
     tips: [
       "Bitcoin addresses (starting with 1 or 3), WIF private keys, extended keys — all use Base58Check.",
@@ -154,7 +160,7 @@ export default {
   },
 
   z85: {
-    what: "ZeroMQ's binary-to-text encoding: 5 bytes → 5 printable characters using an 85-character alphabet. Denser than Base64.",
+    what: "ZeroMQ's binary-to-text encoding: 4 bytes → 5 printable characters using an 85-character alphabet. Denser than Base64.",
     principle:
       "Every 4 bytes are treated as a 32-bit big-endian integer, then written in 5 base-85 digits.\n\n" +
       "The 85-char alphabet is `0-9a-zA-Z.-:+=^!/*?&<>()[]{}@%$#`. Input must be a multiple of 4 bytes.",
@@ -187,7 +193,7 @@ export default {
   base2048: {
     what: "Encodes binary data using 2048 carefully selected Unicode characters — mostly emoji and symbols — optimized for Twitter/SMS character limits.",
     principle:
-      "Every 11 bits map to one Unicode code point from a fixed 2048-character table.\n\n" +
+      "Every 11 bits ($2^{11}=2048$) map to one Unicode code point from a fixed 2048-character table.\n\n" +
       "Each encoded character is visually distinct and survives most Unicode-normalizing platforms. Denser than Base64 in characters-per-tweet.",
     usage: "Paste base2048 text (likely emoji/symbols) to decode; encode direction converts binary to the Unicode representation.",
     examples: [

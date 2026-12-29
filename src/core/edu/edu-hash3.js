@@ -96,7 +96,7 @@ export default {
       { in: "12", param: "bits=16, inputMode=text", out: "9463", desc: "纯 hex 串按文本解；默认 auto 会按字节解为 1212" },
     ],
     formulas: [
-      { tex: "\\text{sum1} \\mathrel{+}= d_i,\\quad \\text{sum2} \\mathrel{+}= \\text{sum1}\\ (\\bmod\\ M)", caption: "Fletcher 双累加器（16 位 M=255，32 位 M=65535）" },
+      { tex: "\\text{sum1} \\leftarrow (\\text{sum1} + d_i) \\bmod M,\\quad \\text{sum2} \\leftarrow (\\text{sum2} + \\text{sum1}) \\bmod M", caption: "Fletcher 双累加器（16 位 M=255，32 位 M=65535）" },
     ],
     tips: [
       "和 Adler-32 思路像（都双累加器），区别在模数：Fletcher-16 模 255，Adler 模 65521。",

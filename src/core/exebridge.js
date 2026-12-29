@@ -23,6 +23,7 @@
  * decompileBytes(bytes,...) —— 在 handleFile 里按 .pyc/.exe 分派调用
  */
 import { register } from "./registry.js";
+import { fetchLocalBridge } from "./bridgeTransport.js";
 
 // 固定 127.0.0.1：bridge.py 只监听 IPv4 回环；localhost 在部分 Windows 环境先解析到
 // ::1，浏览器会白等到超时（旧版报 request timeout 的诱因之一）。
@@ -54,7 +55,7 @@ async function fetchWithTimeout(url, ms, opts) {
   const ctrl = new AbortController();
   const id = setTimeout(() => ctrl.abort(), ms);
   try {
-    return await fetch(url, { ...(opts || {}), signal: ctrl.signal });
+    return await fetchLocalBridge(url, { ...(opts || {}), signal: ctrl.signal });
   } finally {
     clearTimeout(id);
   }
@@ -202,6 +203,8 @@ function formatResult(res, srcName) {
 
 register({
   id: "pycExeDecompile",
+  metadataVersion: 1, actionKind: 'transform', actionVerbs: { run: 'convert' },
+  tags: ['domain:tooling', 'data:file'],
   cat: "filefmt",
   name: "pyc/exe 反编（本地桥）",
   desc: "拖入 .pyc 或 PyInstaller 打包 .exe，经本地 bridge.py 自动判 Python 版本并反编为源码（uncompyle6/decompyle3，3.9+ 走 pylingual 实验链路；仅 Windows，需先起 python bridge.py）",
@@ -236,6 +239,7 @@ register({
     return formatResult(res, name || "input");
   },
   acceptsBytes: true,
+  requiresBridge: true,
 });
 
 export { decompileEnv, decompileBytes, formatResult };

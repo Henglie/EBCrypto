@@ -1,3 +1,4 @@
+import { uiServices } from "../engine/uiServices.js";
 /*
  * quickConv.js — 「快速换算」置顶视图。
  *
@@ -26,13 +27,20 @@
  *     无法新增 <link>；发布时若解冻可拆分。）
  */
 import { icon as iconSvg } from "./icons.js";
-import { evalProgExpr } from "../core/progCalc.js";
-import { UNIT_CATS, getCat, convertAll, parseQty } from "../core/unitTables.js";
-import { moneyToCn } from "../core/moneyAmount.js";
-import { dateDiff as dcDateDiff, addDays as dcAddDays, weekday as dcWeekday } from "../core/dateCalc.js";
+import { enterSurface, animateFeedback } from "./expressiveMotion.js";
+import { evalProgExpr } from "../engine/domains/quickConv.js";
+import { UNIT_CATS, getCat, convertAll, parseQty } from "../engine/domains/quickConv.js";
+import { moneyToCn } from "../engine/domains/quickConv.js";
+import { dateDiff as dcDateDiff, addDays as dcAddDays, weekday as dcWeekday } from "../engine/domains/quickConv.js";
 // 机器码&汇编互转面板核心（WASM 引擎，懒加载，非 op）
-import { asmDisasmRun } from "../core/asmDisasm.js";
-import { asmAssembleRun } from "../core/asmAssemble.js";
+import { asmDisasmRun } from "../engine/domains/quickConv.js";
+import { asmAssembleRun } from "../engine/domains/quickConv.js";
+import {
+  renderQuickConvFourWayPanel,
+  getQuickConvFourWayDraft,
+  restoreQuickConvFourWayDraft,
+  clearQuickConvFourWayIO,
+} from "./quickConvFourWay.js";
 
 // ---- 轻量 DOM 工具（本模块自持，与 universalViewer 同款，零耦合）----
 function el(tag, attrs = {}, ...children) {
@@ -56,8 +64,8 @@ function msym(name, cls = "") {
 }
 function tt(key, ...args) {
   try {
-    if (typeof window !== "undefined" && window.__ebctfT) {
-      const s = window.__ebctfT(key, ...args);
+    if (typeof window !== "undefined" && uiServices.t) {
+      const s = uiServices.t(key, ...args);
       if (s && s !== key) return s;
     }
   } catch { /* 回退 */ }
@@ -66,11 +74,11 @@ function tt(key, ...args) {
   return s;
 }
 function toast(msg) {
-  try { if (typeof window !== "undefined" && window.__ebctfToast) window.__ebctfToast(msg); } catch { /* 回退 */ }
+  try { if (typeof window !== "undefined" && uiServices.toast) uiServices.toast(msg); } catch { /* 回退 */ }
 }
 function isZh() {
   try {
-    if (typeof window !== "undefined" && typeof window.__ebctfIsCnBase === "function") return window.__ebctfIsCnBase();
+    if (typeof window !== "undefined" && typeof uiServices.isCnBase === "function") return uiServices.isCnBase();
     return (document.documentElement.getAttribute("lang") || "zh").toLowerCase().startsWith("zh");
   } catch { return true; }
 }
@@ -105,6 +113,7 @@ const QC_FALLBACK = {
   "ui.qc.title": "快速换算",
   "ui.qc.desc": "程序员进制互转与单位换算工作台：改任一个框，其余实时跟着变。纯本地零外发。",
   "ui.qc.tabRadix": "程序员进制",
+  "ui.qc.tabFourWay": "编码与长度识别",
   "ui.qc.tabUnit": "单位换算",
   "ui.qc.tabAsm": "机器码&汇编 互转",
   "ui.qc.tabMoney": "金额",
@@ -230,13 +239,14 @@ const S = {
 const MOD = () => 1n << BigInt(S.width);
 let ioEpoch = 0;
 
-export function getQuickConvDraft() { return { ...S, value: S.value.toString(), rva: { ...S.rva }, date: { ...S.date }, asm: { ...S.asm } }; }
+export function getQuickConvDraft() { return { ...S, value: S.value.toString(), rva: { ...S.rva }, date: { ...S.date }, asm: { ...S.asm }, fourway: getQuickConvFourWayDraft() }; }
 export function restoreQuickConvDraft(saved) {
   if (!saved || typeof saved.value !== "string") return;
   try {
     const value = BigInt(saved.value);
     for (const key of Object.keys(S)) if (key in saved && key !== "value") S[key] = saved[key];
     S.value = value;
+    if (saved.fourway) restoreQuickConvFourWayDraft(saved.fourway);
   } catch { /* Ignore damaged drafts. */ }
 }
 export function clearQuickConvIO() {
@@ -244,6 +254,7 @@ export function clearQuickConvIO() {
   S.value = 0n; S.expr = ""; S.rva = { base: "", off: "", va: "" };
   S.unitQty = ""; S.money = ""; S.date = { from: "", to: "", base: "", n: "", wd: "" };
   S.asm.input = ""; S.asm.lastOut = ""; S.asm.lastErr = false;
+  clearQuickConvFourWayIO();
   document.querySelector(".qc-asm-out")?.replaceChildren();
 }
 const MASK = () => MOD() - 1n;
@@ -311,13 +322,13 @@ export function renderQuickConv(root) {
 
   view.append(
     el("div", { class: "qc-head" },
-      el("h2", { class: "qc-title" }, msym("calculate"), el("span", {}, tt("ui.qc.title"))),
+      el("h2", { class: "qc-title" }, el("span", {}, tt("ui.qc.title"))),
       el("div", { class: "qc-desc" }, tt("ui.qc.desc")),
     ),
   );
 
   const tabs = el("div", { class: "qc-tabs" });
-  for (const [id, ico, key] of [["radix", "tag", "ui.qc.tabRadix"], ["unit", "swap_horiz", "ui.qc.tabUnit"], ["asm", "data_object", "ui.qc.tabAsm"], ["money", "currency_exchange", "ui.qc.tabMoney"], ["date", "schedule", "ui.qc.tabDate"]]) {
+  for (const [id, ico, key] of [["radix", "tag", "ui.qc.tabRadix"], ["fourway", "sync_alt", "ui.qc.tabFourWay"], ["unit", "swap_horiz", "ui.qc.tabUnit"], ["asm", "data_object", "ui.qc.tabAsm"], ["money", "currency_exchange", "ui.qc.tabMoney"], ["date", "schedule", "ui.qc.tabDate"]]) {
     tabs.append(el("button", {
       class: "qc-tab" + (S.tab === id ? " active" : ""),
       type: "button",
@@ -331,10 +342,12 @@ export function renderQuickConv(root) {
   root.append(view);
 
   if (S.tab === "radix") renderRadixPanel();
+  else if (S.tab === "fourway") renderQuickConvFourWayPanel($panel);
   else if (S.tab === "asm") renderAsmPanel();
   else if (S.tab === "money") renderMoneyPanel();
   else if (S.tab === "date") renderDatePanel();
   else renderUnitPanel();
+  enterSurface($panel, 6, { duration: 165 });
 }
 
 // ---------- 面板 ①：程序员进制 ----------
@@ -471,7 +484,7 @@ function setWidth(w, opts = {}) {
   S.width = w;
   if (!opts.keepCustom) S.customWidth = w;
   S.value &= MASK(); // 缩窄字宽 → 高位截掉
-  if (!opts.inPlace) { renderRadixPanel(); return; }
+  if (!opts.inPlace) { renderRadixPanel(); enterSurface($panel, 5, { duration: 155 }); return; }
   // 自定义框是边打字边改字宽的：整面板重建会把输入框连同焦点和光标一起换掉，
   // 打完第一位就再也打不进第二位。这条路径只更新受字宽影响的部分。
   for (const [cw, node] of R.widthChips || []) node.classList.toggle("active", cw === w);
@@ -483,15 +496,23 @@ function onRadixInput(row, raw) {
   if (r.empty) { R.notice.textContent = ""; return; } // 半成品，静默等待
   if (!r.bad && r.ok) {
     const w = wrap(r.v);
-    R.notice.textContent = w !== r.v
+    const nextNotice = w !== r.v
       ? tt("ui.qc.wrapped", S.width, w.toString(16).toUpperCase())
       : "";
+    if (R.notice.textContent !== nextNotice) {
+      R.notice.textContent = nextNotice;
+      if (nextNotice) animateFeedback(R.notice);
+    }
     R.notice.classList.toggle("qc-warn", w !== r.v);
     S.value = w;
     refreshAll(row.id);
     return;
   }
-  R.notice.textContent = tt("ui.qc.badInput", r.bad, tt(row.key));
+  const badMsg = tt("ui.qc.badInput", r.bad, tt(row.key));
+  if (R.notice.textContent !== badMsg) {
+    R.notice.textContent = badMsg;
+    animateFeedback(R.notice);
+  }
   R.notice.classList.add("qc-warn");
 }
 
@@ -566,6 +587,7 @@ function runExpr() {
     refreshAll();
   } catch (e) {
     R.exprErr.textContent = String(e && e.message ? e.message : e);
+    animateFeedback(R.exprErr);
   }
 }
 
@@ -624,6 +646,7 @@ function recalcRva(editedId) {
       vals[id] = parseHexField(S.rva[id]);
     } catch (e) {
       R.rvaErr.textContent = tt("ui.qc.rvaBad", String(e.message));
+      animateFeedback(R.rvaErr);
       return;
     }
   }
@@ -675,6 +698,7 @@ function pickCat(id) {
   S.unitQty = "1";
   if (isCurCat(id)) S.lastCur = id;
   renderUnitPanel();
+  enterSurface($panel, 6, { duration: 165 });
 }
 
 function renderUnitPanel() {
@@ -906,11 +930,11 @@ function renderAsmPanel() {
   const bar = el("div", { class: "qc-bar qc-toolbar" });
 
   // 方向 seg（汇编 / 反汇编）
-  const seg = el("div", { class: "dir-seg" });
+  const seg = el("div", { class: "dir-seg", "data-segment-key": "qc-asm-dir" });
   const mkDirBtn = (dir, key) => el("button", {
     class: A.dir === dir ? "on" : "",
     type: "button",
-    onclick: () => { if (A.dir === dir) return; A.dir = dir; renderAsmPanel(); },
+    onclick: () => { if (A.dir === dir) return; A.dir = dir; renderAsmPanel(); enterSurface($panel, 5, { duration: 155 }); },
   }, tt(key));
   seg.append(mkDirBtn("asm", "ui.qc.asmAssemble"), mkDirBtn("disasm", "ui.qc.asmDisasm"));
   bar.append(seg);
@@ -1013,10 +1037,12 @@ async function runAsmPanel() {
     A.lastErr = false;
     outPre.textContent = A.lastOut;
     outPre.style.color = "";
+    animateFeedback(outPre);
   } catch (e) {
     if (epoch !== ioEpoch || !outPre.isConnected) return;
     A.lastErr = true;
     outPre.textContent = "✗ " + (e && e.message ? e.message : String(e));
     outPre.style.color = "var(--error,#ff8a80)";
+    animateFeedback(outPre);
   }
 }

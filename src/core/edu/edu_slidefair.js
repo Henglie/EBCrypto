@@ -5,7 +5,7 @@
  */
 export default {
   slidefair: {
-    what: "Slidefair 密码——把维吉勒表当滑尺用的双字母（digraph）代换：密钥逐双字母循环选表行，两个明文字母在表里张成一个矩形，密文取矩形另外两个角，可视为 Playfair 与 Vigenère 的混血。",
+    what: "Slidefair 密码——20 世纪古典密码学（美国密码协会 ACA 经典体系）中把维吉尼亚族方阵当作滑尺使用的双字母（digraph）代换：密钥逐双字母循环选行，两个明文字母张成矩形并取另外两角；奇数长明文按约定在末尾补 `X`。",
     principle:
       "1. 表：顶行是普通 A-Z 表头；下面每行由密钥字母决定——Vigenère 行 K 第 j 列 = j+K，Variant = j−K，Beaufort = K−j。\n" +
       "2. 明文按双字母分组，第 i 组配密钥第 i 个字母 K（循环）。\n" +
@@ -31,7 +31,7 @@ export default {
     ],
     formulas: [
       { tex: "(C_1, C_2) = \\big(\\text{top}[c_2],\\ \\text{row}_K[c_1]\\big)", caption: "密文取矩形另两角，顶行角在前" },
-      { tex: "c_1 = c_2 \\Rightarrow (C_1, C_2) = \\big(\\text{top}[c_1{+}1],\\ \\text{row}_K[c_1{+}1]\\big)", caption: "竖直对退化：取正右侧一对" },
+      { tex: "c_1 = c_2 \\Rightarrow (C_1, C_2) = \\big(\\text{top}[(c_1{+}1) \\bmod 26],\\ \\text{row}_K[(c_1{+}1) \\bmod 26]\\big)", caption: "竖直对退化：取正右侧一对（按 26 循环回绕）" },
     ],
     tips: [
       "识别：密文长度恒为偶数、重合指数低（多表特征）但相邻两字母存在相关性（双字母特征）——与 Playfair 的区别是" +

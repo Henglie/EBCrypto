@@ -298,6 +298,21 @@ register({
   name: "NTFS ADS 备用数据流",
   desc: "检测/提取/删除/添加 ZIP 内嵌的 NTFS 备用数据流（ADS）。Windows 右键压缩会把 ADS 连同 NTFS 扩展字段一起打进 ZIP——「file.txt:secret」类 CTF 题的载体。纯 JS 实现替代原 ntfsstreams GUI exe。注意：浏览器拿不到主机文件系统上文件的真实 ADS，本工具作用于 ZIP 载体。",
   noAuto: true,
+  fieldsMode: "slots",
+  fields: [
+    { key: "carrier", label: "ZIP 载体文件", accepts: ["bytes", "text"], fileImport: "bytes", required: true },
+    { key: "payload", label: "新流内容 (add 模式)", accepts: ["text", "bytes"], fileImport: "text", mirrorParam: "payload", required: false, allowEmpty: true },
+  ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "ADS 操作报告", format: "text", source: "text" },
+      { key: "mode", label: "执行模式", format: "text", source: "json", path: ["mode"] },
+      { key: "streams", label: "ADS 列表 (JSON)", format: "json", source: "json", path: ["streams"] },
+      { key: "outputBytes", label: "产物字节", format: "bytes", source: "bytes", optional: true },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
   params: [
     { key: "mode", label: "模式", type: "select", default: "scan", options: [
       { value: "scan", label: "检测（列出全部 ADS）" },
@@ -306,7 +321,7 @@ register({
       { value: "add", label: "添加新流" },
     ] },
     { key: "streamName", label: "流（宿主:流名）", type: "text", default: "", placeholder: "如 file.txt:secret；删除模式可填 * 表示全部" },
-    { key: "payload", label: "新流内容（添加模式）", type: "textarea", default: "", placeholder: "要藏进新流的文本（添加模式）" },
+    { key: "payload", uiHidden: true, label: "新流内容（添加模式）", type: "textarea", default: "", placeholder: "要藏进新流的文本（添加模式）" },
   ],
   acceptsBytes: true,
   run: async (text, p) => {
@@ -337,9 +352,17 @@ register({
       if (!lines.length) {
         // 顺带给包结构速览（无 ADS 也不白跑）
         const brief = entries.map((e) => `  - ${e.name}  ${e.usize}B  method=${e.method}`).join("\n");
-        return `未检测到 ADS（包内 ${entries.length} 个条目均无 NTFS 扩展字段流配对、也无「宿主:流名」条目）。\n\n条目速览：\n${brief}\n\n提示：ADS 藏数据的 ZIP 通常由 Windows 资源管理器或 Info-ZIP 系工具打包。`;
+        return {
+          status: "ok",
+          text: `未检测到 ADS（包内 ${entries.length} 个条目均无 NTFS 扩展字段流配对、也无「宿主:流名」条目）。\n\n条目速览：\n${brief}\n\n提示：ADS 藏数据的 ZIP 通常由 Windows 资源管理器或 Info-ZIP 系工具打包。`,
+          json: { mode, count: 0, streams: found },
+        };
       }
-      return `检测到 ${found.length} 个 ADS：\n${lines.join("\n")}\n\n操作：提取/删除填「宿主:流名」（可从上面复制）；添加模式填新流名并在内容框写数据。`;
+      return {
+        status: "ok",
+        text: `检测到 ${found.length} 个 ADS：\n${lines.join("\n")}\n\n操作：提取/删除填「宿主:流名」（可从上面复制）；添加模式填新流名并在内容框写数据。`,
+        json: { mode, count: found.length, streams: found },
+      };
     }
 
     if (mode === "extract") {
@@ -361,8 +384,11 @@ register({
       const head = _decodeUtf8Fatal(bytes.slice(0, 64)).replace(/[^\x20-\x7e\u4e00-\u9fa5]/g, "·");
       const outName = want.replace(/[:\\\/]/g, "_") + ".bin";
       return {
+        status: "ok",
         text: `已提取 ${want}（${bytes.length}B）\n预览（前 64B 文本视图）：${head}${bytes.length > 64 ? "…" : ""}\n完整字节见下载。`,
         files: [{ name: outName, mime: "application/octet-stream", bytes }],
+        bytes,
+        json: { mode, count: found.length, streams: found, extracted: want, byteLength: bytes.length },
       };
     }
 
@@ -390,22 +416,27 @@ register({
       });
       const outZip = rebuildZip(kept);
       return {
+        status: "ok",
         text: `已删除 ${victims.length} 个 ADS（${victims.map((v) => `${v.host}:${v.stream}`).join("、")}），包内其余 ${kept.length} 个条目原样保留（压缩数据未重压）。\n清理后的 ZIP 见下载。`,
         files: [{ name: "ads_cleaned.zip", mime: "application/zip", bytes: outZip }],
+        bytes: outZip,
+        json: { mode, count: found.length - victims.length, deletedCount: victims.length, streams: found },
       };
     }
 
     if (mode === "add") {
       const want = (p.streamName || "").trim();
-      const payloadText = (p.payload != null ? String(p.payload) : "");
+      const payloadSlot = p && p.fields && p.fields.payload;
+      const bytes = payloadSlot && payloadSlot.kind === "bytes"
+        ? (payloadSlot.value instanceof Uint8Array ? payloadSlot.value : new Uint8Array(payloadSlot.value))
+        : new TextEncoder().encode(p.payload != null ? String(p.payload) : "");
       if (!want || !want.includes(":")) throw new Error("添加模式需填「宿主:流名」（宿主须是包内已有条目名）");
-      if (!payloadText) throw new Error("请在「新流内容」填写要藏入的数据");
+      if (!bytes.length) throw new Error("请在「新流内容」填写要藏入的数据");
       const ads = adsEntryOf(want);
       if (!ads) throw new Error("流名形如 宿主:流名（如 file.txt:secret），且不能是盘符/URL 形态");
       const host = entries.find((e) => e.name === ads.host);
       if (!host) throw new Error(`宿主条目「${ads.host}」不在包内。现有：` + entries.map((e) => e.name).join("、"));
       if (seen.has(want)) throw new Error(`流「${want}」已存在——删除后可重加，或换名。`);
-      const bytes = new TextEncoder().encode(payloadText);
       // ① 宿主 extra：追加流配对（原时间戳保留）
       const nt = readNtfsExtra(host.extraRaw);
       const newStreams = [...nt.streams, { name: ads.stream, size: bytes.length }];
@@ -427,8 +458,11 @@ register({
       kept.push(streamEntry);
       const outZip = rebuildZip(kept);
       return {
+        status: "ok",
         text: `已添加流 ${want}（${bytes.length}B，stored）——宿主「${ads.host}」的 NTFS 扩展字段已写入配对，流条目已随包写入。\n新 ZIP 见下载；用本工具检测模式可回读验证。`,
         files: [{ name: "ads_added.zip", mime: "application/zip", bytes: outZip }],
+        bytes: outZip,
+        json: { mode, count: found.length + 1, added: want, streams: [...found, { host: ads.host, stream: ads.stream, size: bytes.length, src: "added" }] },
       };
     }
 

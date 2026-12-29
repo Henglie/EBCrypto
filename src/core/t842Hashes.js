@@ -161,8 +161,8 @@ register({
   actionVerbs: {"run":"hash"},
   tags: ["domain:cryptography","purpose:integrity","data:bytes"],
   cat: "hash",
-  name: "SHA-2（CC 六档）",
-  desc: "SHA-2 全六档（SHA-512/384/256/224/512-256/512-224）+ Rounds，输出小写 hex；参数与 CyberChef SHA2 对齐。",
+  name: "SHA-2（全六档）",
+  desc: "SHA-2 全六档（SHA-512/384/256/224/512-256/512-224）+ 可调 Rounds，输出小写 hex。",
   acceptsBytes: true,
   params: [
     { key: "size", label: "摘要长度", labelKey: "op.sha2.param.size", type: "select", default: "512", options: ["512", "384", "256", "224", "512/256", "512/224"] },
@@ -325,8 +325,8 @@ register({
   actionVerbs: {"run":"hashAll"},
   tags: ["domain:cryptography","purpose:integrity","data:bytes"],
   cat: "hash",
-  name: "Generate all hashes（CC 对齐）",
-  desc: "CyberChef Generate all hashes 对齐：按 CC 同顺序输出 44 个摘要（含 Whirlpool 三变体、GOST、SSDEEP、CTPH），支持 Length (bits) 过滤与 Include names。",
+  name: "生成全部哈希（Generate all hashes）",
+  desc: "批量输出 44 个摘要（含 MD/SHA/Keccak/RIPEMD/BLAKE2/Whirlpool 三变体、GOST、SSDEEP、CTPH），支持 Length (bits) 过滤与 Include names。",
   acceptsBytes: true,
   params: [
     { key: "length", label: "长度（位）", labelKey: "op.generateAllHashes.param.length", type: "select", default: "All", options: ALL_LENGTHS },

@@ -73,14 +73,43 @@ function zwToText(z) {
     return Number.isFinite(n) ? String.fromCodePoint(n) : "";
   }).join("");
 }
+function zwLibSlotText(slot) {
+  if (!slot) return "";
+  if (slot.kind === "bytes") {
+    return td(slot.value instanceof Uint8Array ? slot.value : new Uint8Array(slot.value));
+  }
+  return String(slot.value ?? "");
+}
 function zwLibEncode(text, p) {
-  const cover = String(text ?? "");
-  const hidden = String((p && p.hidden) ?? "");
+  let cover;
+  if (p && p.fields && Object.prototype.hasOwnProperty.call(p.fields, "carrier")) {
+    cover = zwLibSlotText(p.fields.carrier);
+  } else if (p && p.rawBytes && p.rawBytes.length) {
+    cover = td(p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes));
+  } else {
+    cover = String(text ?? "");
+  }
+  let hidden;
+  if (p && p.fields && Object.prototype.hasOwnProperty.call(p.fields, "hidden")) {
+    hidden = zwLibSlotText(p.fields.hidden);
+  } else {
+    hidden = String((p && p.hidden) ?? "");
+  }
   const hid = textToZw(hidden);
   return cover ? cover.slice(0, 1) + hid + cover.slice(1) : hid;
 }
-function zwLibDecode(text) {
-  const s = String(text ?? "");
+function zwLibDecode(text, p) {
+  if (p && p.fields && Object.prototype.hasOwnProperty.call(p.fields, "hidden")) {
+    throw new Error("zero-width-lib 解码方向不接受隐藏消息字段");
+  }
+  let s;
+  if (p && p.fields && Object.prototype.hasOwnProperty.call(p.fields, "carrier")) {
+    s = zwLibSlotText(p.fields.carrier);
+  } else if (p && p.rawBytes && p.rawBytes.length) {
+    s = td(p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes));
+  } else {
+    s = String(text ?? "");
+  }
   const vis = Array.from(s).filter((ch) => !ZW_SET.has(ch));
   const first = Array.from(s).findIndex((ch) => !ZW_SET.has(ch));
   const rest = first < 0 ? [] : Array.from(s).slice(first + 1);
@@ -129,7 +158,11 @@ function b85Decode(s0, dict = B85) {
 }
 
 register({
-  id: "baguaCodec", cat: "fancy", name: "八卦符编码",
+  id: "baguaCodec",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "八卦符编码",
   desc: "8 卦 3-bit 口径三套表：☰-☷ 符号 / 乾坤汉字（按 UTF-8 字节每字节 3 位八进制）/ 震离兑乾…（按 Unicode 码点 9 位三组）。V8 char_cipher_3/bagua.py。",
   params: [
     { key: "variant", label: "解码变体", type: "select", default: "auto", options: [
@@ -141,22 +174,36 @@ register({
 });
 
 register({
-  id: "zeroWidthLib", cat: "stegoText", name: "零宽字符 zero-width-lib",
+  id: "zeroWidthLib",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"encode":"embed","decode":"extract"},
+  tags: ["domain:steganography","data:text"], cat: "stegoText", name: "零宽字符 zero-width-lib",
   desc: "6 个零宽字符的五进制隐写（U+200E/200F/200C/200D/FEFF/200B）：隐藏文本逐字符 ord→5 进制→零宽串，插在载体首字符之后；解码抽取并还原。V8 vendor/zbCrypto/zb_zero_width_lib.py。",
+  fieldsMode: "slots",
+  fields: [
+    { key: "carrier", label: "载体文本", labelKey: "ui.field.carrierText", accepts: ["text", "bytes"], fileImport: "text", required: true, allowEmpty: true, directions: ["encode", "decode"] },
+    { key: "hidden", label: "隐藏消息", labelKey: "ui.field.hiddenMessage", mirrorParam: "hidden", accepts: ["text", "bytes"], fileImport: "text", required: true, directions: ["encode"] },
+  ],
   params: [
-    { key: "hidden", label: "要隐藏的文本（编码时填）", type: "text", default: "" },
+    { key: "hidden", uiHidden: true, label: "要隐藏的文本（编码时填）", type: "text", default: "" },
   ],
   encode: (text, p) => zwLibEncode(text, p),
-  decode: (text) => zwLibDecode(text),
+  decode: (text, p) => zwLibDecode(text, p),
+  acceptsBytes: true,
 });
 
 register({
-  id: "base85b", cat: "base", name: "Base85(b) RFC 1924",
+  id: "base85b",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"], cat: "base", name: "Base85(b) RFC 1924",
   desc: "RFC 1924 Base85（Python b85 口径，任意长度，尾组 2-4 字符）；key 可给 ≥85 字符自定义字典（取前 85 个映射到标准字典）。V8 baserot/base85b_decode.py。",
   params: [
     { key: "dict", label: "自定义字典（≥85 字符，留空用 RFC 1924 标准表）", type: "text", default: "" },
   ],
-  encode: (text, p) => td(b85Encode(te(text), dictOf(p))),
+  encode: (text, p) => b85Encode(te(text), dictOf(p)),
   decode: (text, p) => td(b85Decode(text, dictOf(p))),
 });
 

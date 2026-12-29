@@ -80,6 +80,10 @@ function trithemiusDecode(text, start = 0) {
 // ============ 注册 ============
 register({
   id: "trithemius",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"],
   cat: "classic",
   name: "Trithemius 渐进移位",
   desc: "第 i 个字母移位 (start+i) mod 26（多表密码早期形式，Tabula Recta 渐进）",

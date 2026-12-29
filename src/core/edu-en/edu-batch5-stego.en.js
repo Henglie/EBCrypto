@@ -17,7 +17,7 @@ export default {
     ],
     formulas: [
       { tex: "\\text{sample}_t = \\text{amp}\\cdot(\\sin(2\\pi f_{\\text{row}} t)+\\sin(2\\pi f_{\\text{col}} t))", caption: "Per-key PCM sample = row-frequency sine + column-frequency sine superimposed" },
-      { tex: "P(f) = \\sum_{n=0}^{N-1} x_n \\cdot e^{-j2\\pi f n/N}", caption: "The Goertzel algorithm computes single-frequency energy (lighter than FFT, only computing the 8 target frequencies)" },
+      { tex: "P(f) = \\left|\\sum_{n=0}^{N-1} x_n \\, e^{-j 2\\pi k n / N}\\right|^2,\\quad k = \\mathrm{round}\\!\\left(\\frac{N f}{f_s}\\right)", caption: "The Goertzel algorithm computes single-frequency energy ($f_s$ = sample rate; lighter than FFT, only computing the 8 target frequencies)" },
     ],
     tips: [
       "DTMF is the standard for phone dial tones; the most common CTF play is being given a WAV file and asked to decode a phone number / password — this tool's decode outputs the key sequence directly.",

@@ -43,7 +43,7 @@ export default {
   sevenZip2john: {
     what: "7z 哈希提取（7z2john）：从加密的 7z 压缩包里提取 John/hashcat 能用的 hash 串（只提取不爆破），输出 `$7z$` 格式，对应 hashcat mode 11600。",
     principle:
-      "7z 用 AES-256 + SHA-256 KDF 加密。工具解析 7z 的 SignatureHeader（magic 37 7A BC AF 27 1C）和 NextHeader，从 Folder 的 Coder 链里找 AES 编码器（codecId 06F10701），取出它的 Properties：NumCyclesPower（KDF 迭代 $= 2^{n}$）、salt、IV，再读加密数据、CRC、pack/dec 长度，拼成 `$7z$type$NumCyclesPower$saltLen$salt$ivLen$iv$crc$encLen$decLen$encData` 的 hash 串。头部加密（-mhe=on）时从 ENCODED_HEADER 提取。",
+      "7z 用 AES-256 + SHA-256 KDF 加密。工具解析 7z 的 SignatureHeader（magic 37 7A BC AF 27 1C）和 NextHeader，从 Folder 的 Coder 链里找 AES 编码器（codecId 06F10701），取出它的 Properties：NumCyclesPower（记作 $n$，KDF 迭代次数 $= 2^{n}$）、salt、IV，再读加密数据、CRC、pack/dec 长度，拼成 `$7z$type$NumCyclesPower$saltLen$salt$ivLen$iv$crc$encLen$decLen$encData` 的 hash 串。头部加密（-mhe=on）时从 ENCODED_HEADER 提取。",
     usage: "输入 7z 文件（hex/base64/拖文件），选输入编码，maxDataLen 控制内联加密数据上限。输出 `$7z$` hash 串，喂给 `hashcat -m 11600` 或 john。",
     examples: [
       { in: "加密 7z 文件字节", out: "$7z$0$19$0$$8$<iv>$<crc>$<encLen>$<decLen>$<encData>", desc: "type=0 stored, NumCyclesPower=19 即 2^19 次" },

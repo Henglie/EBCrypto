@@ -503,6 +503,12 @@ function wpaDecryptRun(text, p = {}) {
 
 register({
   id: "wpaDecrypt",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"operation","defaultView":"text","parameter":"inputEnc"}}},
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"run":"decrypt"},
+  actionModes: [{"when":{"decrypt":"off"},"actionKind":"analyze","verbs":{"run":"analyze"}}],
+  tags: ["domain:forensics","domain:networking","purpose:inspection","data:bytes"],
   family: "pcap",
   familyLabel: "wpa",
   cat: "forensic",

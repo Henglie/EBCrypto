@@ -71,7 +71,7 @@ export default {
       "zlib = 2 字节头（首字节常见 `78`，如 78 9C/78 DA）+ DEFLATE 数据 + 4 字节 Adler-32 校验尾。工具用浏览器实测双向处理。",
     usage: "粘 zlib 数据，解压得原文；反向可压缩。",
     examples: [
-      { in: "78 9c ...", out: "解压后的原文", desc: "78 9C 是 zlib 默认压缩头" },
+      { in: "zlib 字节（Hello 的 zlib 流，hex 789cf348cdc9c90700058c01f5）", param: "方向：解码（zlib → 原文），含 2B 头 + Adler-32", out: "Hello", desc: "78 9C 是 RFC 1950 zlib 默认压缩头，尾部 058C01F5 为 Adler-32 校验", run: { dir: "decode", inputHex: "789cf348cdc9c90700058c01f5" } },
     ],
     tips: ["开头 `78 9C`/`78 DA`/`78 01` = zlib。PNG 的 IDAT chunk 内容就是 zlib 流，Git 对象也是。"],
     aka: ["zlib", "zlib解压", "zlib codec", "deflate+adler", "zlib压缩", "zlib解码", "78 9c", "78da", "adler32", "zlib流", "zlib decompress", "IDAT解压"],

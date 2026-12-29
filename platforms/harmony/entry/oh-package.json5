@@ -1,0 +1,9 @@
+{
+  "name": "entry",
+  "version": "0.2.0",
+  "description": "HarmonyOS Stage-model ArkUI entry module for EBCTF CodeBox.",
+  "main": "",
+  "author": "",
+  "license": "Apache-2.0",
+  "dependencies": {}
+}

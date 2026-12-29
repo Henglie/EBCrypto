@@ -14,7 +14,8 @@
 //   这里不再需要劫持 process.stdout.write。
 import { createInterface } from "node:readline";
 import { Worker } from "node:worker_threads";
-import { pathToFileURL } from "node:url";
+import { realpathSync } from "node:fs";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 import {
   resolveCallTimeoutMs,
@@ -492,7 +493,7 @@ export function createMcpServer({
 
     if (method === "initialize") {
       const reqVersion = params && params.protocolVersion;
-      const protocolVersion = SUPPORTED_PROTOCOL_VERSIONS.includes(reqVersion) ? reqVersion : "2024-11-05";
+      const protocolVersion = SUPPORTED_PROTOCOL_VERSIONS.includes(reqVersion) ? reqVersion : SUPPORTED_PROTOCOL_VERSIONS[0];
       return ok({
         protocolVersion,
         capabilities: { tools: {}, resources: {} },
@@ -593,8 +594,11 @@ export function createMcpServer({
 function isMainModule() {
   try {
     if (!process.argv[1]) return false;
-    const entry = pathToFileURL(path.resolve(process.argv[1])).href;
-    return entry.toLowerCase() === import.meta.url.toLowerCase();
+    const resolvedArg = path.resolve(process.argv[1]);
+    if (pathToFileURL(resolvedArg).href.toLowerCase() === import.meta.url.toLowerCase()) return true;
+    const realArg = realpathSync(resolvedArg);
+    const realSelf = realpathSync(fileURLToPath(import.meta.url));
+    return realArg.toLowerCase() === realSelf.toLowerCase();
   } catch {
     return false;
   }

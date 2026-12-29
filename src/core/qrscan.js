@@ -35,6 +35,7 @@
  * 配方链、批量解码）依赖该契约；图片扫描是**新增能力**，独立成 op 不破坏既有契约。
  */
 import { register } from "./registry.js";
+import { DETECTION_EDUCATION } from "./detectionActionEducation.js";
 import { qrDecodeMatrix, ALIGNMENT_PATTERN_CENTERS } from "./qrdecode.js";
 import { decodeBruteWithErasures } from "./qrErasureDecode.js";
 import { pickMode, encodedBitLength, getNumDataCodewords, qrParseOp } from "./qrcode.js";
@@ -50,7 +51,7 @@ import { detectAndSample } from "./symboldetect.js";
 import { decodeFindlessFromGray, decodeFindless, estimateInk, moduleInkConfidence } from "./qrFindless.js";
 import { zxingReadRgba, qrZxingFormatsOf } from "./qrZxing.js";
 import { fixQrText, qrPayloadKind } from "./qrText.js";
-import { checkLimit, withLimit } from "./limitGuard.js";
+import { checkLimit, withLimit, getLimitContext } from "./limitGuard.js";
 
 const IMAGE_PIXELS_SOFT = 16 * 1024 * 1024;
 const IMAGE_PIXELS_HARD = 64 * 1024 * 1024;
@@ -70,7 +71,7 @@ function _budgetOf(jpeg) {
 function _limitParams(params) {
   if (params && params.params && typeof params.params === "object") return params.params;
   if (params && typeof params === "object") return params;
-  const g = globalThis.__ebctfLimitParams;
+  const g = getLimitContext();
   return g && typeof g === "object" ? g : null;
 }
 
@@ -347,11 +348,15 @@ export function renderDiagReport(diag, result) {
   L.push("");
   if (result) {
     L.push("命中路径: " + result.via);
-    L.push("版本: v" + result.version + "（" + result.size + "×" + result.size + "）");
-    L.push("纠错级: " + (typeof result.ecl === "number" ? ["L", "M", "Q", "H"][result.ecl] : result.ecl) +
-      "   掩码: " + result.mask);
-    L.push("RS 纠正: " + (result.errorCount == null ? "-" : result.errorCount) + " 个错误" +
-      (result.erasureCount ? ("，擦除 " + result.erasureCount + " 个") : ""));
+    if (result.format && !/qr/i.test(result.format)) {
+      L.push("条码格式: " + result.format);
+    } else {
+      L.push("版本: v" + result.version + "（" + result.size + "×" + result.size + "）");
+      L.push("纠错级: " + (typeof result.ecl === "number" ? ["L", "M", "Q", "H"][result.ecl] : result.ecl) +
+        "   掩码: " + result.mask);
+      L.push("RS 纠正: " + (result.errorCount == null ? "-" : result.errorCount) + " 个错误" +
+        (result.erasureCount ? ("，擦除 " + result.erasureCount + " 个") : ""));
+    }
     L.push("");
     L.push("原文:");
     L.push(result.text);
@@ -680,10 +685,17 @@ function scanGrayDiag(gray, w, h, opt = {}) {
   // 仅在既有两条路径**全部失败**时运行 —— 因此当前可解的图行为完全不变。
   if (!hit && Date.now() <= deadline) {
     try {
-      const sd = detectAndSample(gray, w, h, { tryInverted: true });
+      const allowOneD = opt.formats !== "qr" && opt.oneD !== false;
+      const oneDOpt = allowOneD ? (Array.isArray(opt.oneD) ? opt.oneD : true) : false;
+      const sd = detectAndSample(gray, w, h, { tryInverted: true, oneD: oneDOpt });
       const q = sd && sd.qr;
       const cands = q && q.candidates ? q.candidates : [];
-      rec(diag, "paths", { name: "symboldetect", candidates: cands.length, inverted: !!(q && q.inverted) });
+      rec(diag, "paths", {
+        name: "symboldetect",
+        candidates: cands.length,
+        inverted: !!(q && q.inverted),
+        oneD: !!(sd && sd.oneD && sd.oneD.ok),
+      });
       for (const c of cands) {
         if (Date.now() > deadline) break;
         const tag = `symboldetect${q.inverted ? "/inv" : ""}/n${c.n}`;
@@ -694,6 +706,24 @@ function scanGrayDiag(gray, w, h, opt = {}) {
         const tr = c.grid.map((row, r) => row.map((_, cc) => c.grid[cc][r]));
         const m2 = tryMatrix(tr, c.n, tag + "/T");
         if (m2 && fitsCapacity(m2.text, vers, m2.ecl)) { hit = m2; break; }
+      }
+      if (!hit && sd && sd.oneD && sd.oneD.ok) {
+        const symFmt = { code128: "Code128", code39: "Code39", ean13: "EAN-13" };
+        const fmt = symFmt[sd.oneD.symbology] || sd.oneD.symbology || "Barcode";
+        const via = `symboldetect/${sd.oneD.symbology}${sd.oneD.scan ? "/" + sd.oneD.scan : ""}${sd.oneD.reversed ? "/rev" : ""}`;
+        hit = {
+          text: sd.oneD.text,
+          format: fmt,
+          symbology: sd.oneD.symbology,
+          via,
+          version: "-",
+          size: "?",
+          ecl: "-",
+          mask: "-",
+          errorCount: null,
+          erasureCount: 0,
+        };
+        rec(diag, "decodes", { via, n: 0, ok: true, stage: "done", format: fmt, text: String(hit.text).slice(0, 80) });
       }
     } catch (e) { lastErr = e; noteDecode("symboldetect", 0, null, e); }
   }
@@ -850,6 +880,14 @@ async function tryZxing(rgba, w, h, opt = {}) {
   if (remaining() <= 0) return null;
   try {
     const formats = qrZxingFormatsOf(opt.formats);
+    const baseOpts = { formats };
+    if (typeof opt.tryHarder === "boolean") baseOpts.tryHarder = opt.tryHarder;
+    if (typeof opt.tryDownscale === "boolean") baseOpts.tryDownscale = opt.tryDownscale;
+    if (typeof opt.tryRotate === "boolean") baseOpts.tryRotate = opt.tryRotate;
+    if (typeof opt.tryInvert === "boolean") baseOpts.tryInvert = opt.tryInvert;
+    if (Number.isFinite(opt.maxNumberOfSymbols) && opt.maxNumberOfSymbols > 0) {
+      baseOpts.maxNumberOfSymbols = Math.floor(opt.maxNumberOfSymbols);
+    }
     const workerScan = async (options) => {
       const left = remaining();
       if (left <= 0) return null;
@@ -861,12 +899,13 @@ async function tryZxing(rgba, w, h, opt = {}) {
       if (r.timeout || r.error) return null;
       return r.hits || [];
     };
-    let hits = await workerScan({ formats });
+    let hits = await workerScan(baseOpts);
     if (!hits || !hits.length) {
-      // 失败重试：tryDownscale 对「超小图/1D 码」不友好；但超时后不再重试，避免双倍卡死。
+      // 失败重试：tryDownscale 对「超小图/1D 码」不友好；但超时或已显式关闭 tryDownscale 后不再重复扫描。
       if (hits === null) return null;
+      if (baseOpts.tryDownscale === false) return null;
       if (remaining() <= 0) return null;
-      hits = await workerScan({ formats, tryDownscale: false });
+      hits = await workerScan({ ...baseOpts, tryDownscale: false });
     }
     if (!hits || !hits.length) return null;
     // 逐符号补 textFixed（GBK/GB18030 乱码修复）与 source（出处），随后稳定排序。
@@ -972,7 +1011,12 @@ async function qrScanImage(input, p = {}) {
 
   if (p.report) {
     // 报告口径：成/败都返回完整诊断汇总（失败原因不再只留最后一条）
-    return renderDiagReport(r.diag, r.ok ? r.result : null);
+    const text = renderDiagReport(r.diag, r.ok ? r.result : null);
+    if (p.inputType === "image") return {
+      status: r.ok ? "ok" : "error", text, json: { found: r.ok },
+      ...(r.ok ? {} : { error: { code: "QR_NOT_FOUND", message: String(r.error?.message || r.error || "No readable symbol found") } }),
+    };
+    return text;
   }
   if (r.ok) return r.result.text;
   throw r.error;
@@ -1020,6 +1064,13 @@ function isMatrixInput(input) {
 
 /** 合并后的单入口：图片 → 扫描（qrScanImage 全契约，含 report/budgetMs）；矩阵 → 结构解析（qrParseOp）。 */
 function qrScanUnified(input, p = {}) {
+  const inputType = p.inputType ?? "auto";
+  if (!["auto", "image", "matrix"].includes(inputType)) throw new Error("Unknown QR input type");
+  if (inputType === "matrix") {
+    if (p.rawBytes != null || typeof input !== "string" || isImageInput(input)) throw new Error("Matrix parsing requires text cells, not an image file");
+    return qrParseOp(input);
+  }
+  if (inputType === "image") return qrScanImage(p.rawBytes != null ? p.rawBytes : input, p);
   // acceptsBytes 约定：拖入/选择文件的**真字节**在 p.rawBytes，输入框里只是占位文案。
   // 统一入口必须先规范化 rawBytes 再分图像/文本，否则单 op 拖图会被当矩阵解析而报
   // 「无法解析为矩阵」。有 rawBytes 时无条件走图像扫描（它就是图片字节）。
@@ -1034,6 +1085,15 @@ function qrScanUnified(input, p = {}) {
 // ============================================================
 register({
   id: "qrScanImage",
+  education: DETECTION_EDUCATION.qrScanImage,
+  metadataVersion: 1,
+  actionDefault: "unreviewed",
+  actionModes: [
+    { when: { inputType: "image", report: false }, actionKind: "codec", verbs: { run: "decode" } },
+    { when: { inputType: "image", report: true }, actionKind: "analyze", verbs: { run: "analyze" } },
+    { when: { inputType: "matrix" }, actionKind: "analyze", verbs: { run: "parse" } },
+  ],
+  tags: ["domain:encoding", "data:image"],
   cat: "image",
   family: "qr",
   familyLabel: "scan",
@@ -1041,6 +1101,11 @@ register({
   desc: "二维码与条形码统一扫描入口：默认读全部可读格式（QR / Code128 / Code39 / EAN / UPC / ITF / Codabar / DataMatrix / PDF417 / Aztec）。粘贴图片自动扫描，粘贴文本矩阵自动解析。图片（PNG/JPEG/GIF/BMP/WebP）解出内容；0/1 矩阵或 ASCII art 给出版本/纠错级/掩码/finder 体检。定位符被抹掉或遮挡也能解（网格重建 + 穷举 + 擦除纠错）。「读码范围」放开后可一并读出图中的条码（Code128/EAN/UPC/ITF 等）与 DataMatrix/PDF417/Aztec，多枚符号在诊断报告里逐个列出；勾「诊断报告」失败时给出卡在哪一步与建议。全程本地计算。",
   acceptsBytes: true,
   params: [
+    { key: "inputType", label: "输入对象", labelKey: "ui.detectionMode.inputType", type: "select", default: "auto", options: [
+      { value: "auto", label: "兼容自动模式", labelKey: "ui.actionMode.auto" },
+      { value: "image", label: "图像扫描", labelKey: "ui.detectionMode.image" },
+      { value: "matrix", label: "矩阵结构解析", labelKey: "ui.detectionMode.matrix" },
+    ] },
     { key: "report", label: "诊断报告", type: "bool", default: false },
     { key: "budgetMs", label: "单张时间预算(ms)", type: "number", default: 8000 },
     { key: "formats", label: "读码范围", type: "select", default: "all",

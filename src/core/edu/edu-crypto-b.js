@@ -67,7 +67,7 @@ export default {
     what: "HC-128——香港科技大学吴宏刚设计的流密码，128 位密钥，eSTREAM 项目决赛入选的 7 个算法之一，核心是一张 512×32 位的状态表，软件速度极快。",
     principle:
       "两张 512×32 位表 P 和 Q。密钥和 IV 经扩展填满两张表，然后「预热」1024 步让状态充分混合（预热步更新时除加法外还异或中间值）。\n\n" +
-      "正式产密钥流：每步用两个表互相交叉更新——P[j] 由 P[j-10]、P[j-3]、P[j+1] 和 Q 表的 h 函数结果计算，Q 同理反过来用 P 表。h1/h2 函数用输入的低 16 位（两个字节）索引表的两个 256 项分区做查表加法。\n\n" +
+      "正式产密钥流：每步用两个表互相交叉更新——P[j] 由 P[j-10]、P[j-3]、P[j+1] 和 Q 表的 h 函数结果计算，Q 同理反过来用 P 表。h1/h2 函数用输入的第 0 与第 2 字节（即 `x & 0xFF` 与 `(x >>> 16) & 0xFF`）分别索引表的两个 256 项分区做模 $2^{32}$ 查表加法。\n\n" +
       "每步更新后同时输出一个 32 位密钥流字，明文 XOR 上密钥流即得密文。P/Q 两表交替做「生成器」和「辅助表」，交叉引用造成很强的扩散。",
     usage: "key 填 128 位密钥（32 hex，默认全 0），iv 填 128 位 IV（32 hex，默认全 0）。encode 明文→密文 hex，decode 反向，key+iv 必须一致。",
     examples: [
@@ -87,7 +87,7 @@ export default {
     principle:
       "结构是 HC-128 的等比放大：密钥+IV 共 512 位扩展成 W[16..2559]，切成 P（512..1535）和 Q（1536..2559）两张 1024 字表；预热 4096 步后正式产流。\n\n" +
       "更新公式比 HC-128 多一项：P[j] += P[j-10] + G1(P[j-3], P[j+1], Q)，其中 G1 含 Q 表查表项（HC-128 没有这一步），H 函数也从 2 字节索引升级成 4 字节索引 4 个 256 项分区。\n\n" +
-      "每个密钥流字 = P[j] 的 h 查表混合再异或 P[j-512] 等项，表间交叉引用与 HC-128 同构但规模翻倍。",
+      "每个密钥流字 = `h1(P[(j-12) mod 1024], Q) ^ P[j]`（更新 Q 表时对称地用 `h2(Q[(j-12) mod 1024], P) ^ Q[j]`），表间交叉引用与 HC-128 同构但规模翻倍。",
     usage: "key 填 256 位密钥（64 hex，默认全 0），iv 填 256 位 IV（64 hex，默认全 0）。encode/decode 参数须一致。",
     examples: [
       { in: "HC256", param: "key=iv=全 0（64 hex）", out: "1344bbb0ee", desc: "实测密文，同参解回" },
@@ -104,9 +104,9 @@ export default {
   sosemanuk: {
     what: "Sosemanuk——2008 年由 Berbain、Billet 等人设计的流密码，eSTREAM 决赛 7 个算法之一，把 Serpent 分组密码的 S 盒装进 LFSR+FSM 结构，软件实现极快。",
     principle:
-      "LFSR 有 10 个 32 位状态字，反馈多项式里嵌了 Serpent 的 S2 盒做非线性；FSM（有限状态机）由 r1/r2 两个字组成，核心运算 r2 = ROTL7(r1 × 0x54655307)——0x54655307 是「Sosemanuk」的十六进制念法，乘法取低 32 位。\n\n" +
+      "LFSR 有 10 个 32 位状态字，反馈多项式里嵌了 Serpent 的 S2 盒做非线性；FSM（有限状态机）由 r1/r2 两个字组成，核心运算 $r_2 = \\mathrm{ROTL}_7\\bigl((r_1 \\cdot \\mathtt{0x54655307}) \\bmod 2^{32}\\bigr)$（$\\mathtt{0x54655307}$ 是规范给定的固定 FSM 乘法常数，乘法取低 32 位）。\n\n" +
       "密钥调度用截断的 Serpent 密钥编排展开 100 个子密钥字，IV 经 3 个 Serpent 8 轮块（第 12/18/24 轮提取中间态）初始化 LFSR 和 FSM。\n\n" +
-      "每 20 步（5 个 LFSR 步 + 4 次 FSM 更新 + 1 次 Serpent S2 输出）产出 20 字密钥流，再经 4 字置换输出 16 字（64 字节）密钥流块。",
+      "每轮生成 5 组「4 步 LFSR/FSM 更新 + 1 次 Serpent S2 块变换」，合计每 20 步产出 20 个 32 位字（80 字节）密钥流块。",
     usage: "key 填 128~256 位密钥（32~64 hex，默认 00112233445566778899aabbccddeeff），iv 填 128 位 IV（32 hex，默认全 0）。encode 明文→密文 hex，decode 反向。",
     examples: [
       { in: "Sosemanuk", param: "key=001122…ff（32 hex）, iv=全 0", out: "62ada57d79c333589a", desc: "实测密文，同参解回" },
@@ -114,7 +114,7 @@ export default {
     ],
     tips: [
       "官方测试向量 key=A7C083FEB7 iv=00112233445566778899aabbccddeeff（注意 key 是 80 位）是公认基准。",
-      "名字梗：0x54655307 = ASCII「Sosemanuk」，看到这个常数就知道是它。",
+      "识别常数：0x54655307（Sosemanuk 规范专用的固定 FSM 乘法常数，对应字节 'T','e','S',0x07），在逆向/源码里看到这个常数基本就能锁定是它。",
       "乘法 r2 = ROTL7(r1 × 0x54655307) 的低 32 位处理是移植最大坑，JS 要用拆半乘法或 BigInt 防浮点溢出。",
       "eSTREAM 决赛算法里它的软件速度纪录保持者之一，出题频率高于 HC-256。",
     ],
@@ -123,9 +123,9 @@ export default {
   spritz: {
     what: "Spritz——2014 年 Ron Rivest（RSA 发明人之一）和 Jacob Schuldt 发布的流密码，是 RC4 的「改良后代」，修掉了 RC4 的偏置输出问题，密钥设置与 IV 用法更规范。",
     principle:
-      "核心是一个 256 字节状态数组 S 和 6 个指针 i/j/k/w/z/a。吸收（absorb）密钥时不是简单 KSA 打乱，而是用「whip 甩动 + crush 挤压」两阶段：先甩 3 轮每轮 N 步（每步交换 S[i] 与 S[j] 并按 a 值调整），再挤压 2 轮（把 S[i] 与 S[128+i] 逐项有条件交换），保证状态彻底均匀。\n\n" +
+      "核心是一个 256 字节状态数组 S 和 6 个指针 i/j/k/w/z/a。吸收（absorb）密钥半字节后会触发 shuffle（`whip(2N) → crush() → whip(2N) → crush() → whip(2N)`）：每次 whip 运行 $2N=512$ 步 update 更新并把步长 w 递增到与 N 互素，每次 crush 对 $v=0\\dots 127$ 比较 `S[v]` 与 `S[N-1-v]` 并在前者更大时交换，保证状态充分打散。\n\n" +
       "与早期 spritz.c 版不同，论文版用 a 计数器参与吸收（密钥字节交换到 S[a] 槽位），update 时 k 也参与运算，crush 是条件交换。\n\n" +
-      "每产一个密钥流字节先做 N/2 步甩动；输出 z = S[j+S[i]]，然后做一步「shuffle」让相邻输出互不相关。加密就是明文 XOR 密钥流（自反）。",
+      "产密钥流（drip）时若 $a>0$ 先执行一次 shuffle，随后每产一字节执行一次 update 与 output：$z = S\\bigl[(j + S[(i + S[(z + k) \\bmod 256]) \\bmod 256]) \\bmod 256\\bigr]$。加密即明文 XOR 密钥流（自反）。",
     usage: "key 填密钥 hex（任意长度，可含 IV：先 absorb key 再 absorb IV，默认 key=414243 即 ASCII 的 ABC）。encode 明文→密文 hex，decode 反向，同一 key（含 IV 顺序）才能解回。",
     examples: [
       { in: "Spritz", param: "key=414243（ABC）", out: "24eafc688d93", desc: "实测密文，同参解回" },
@@ -143,7 +143,7 @@ export default {
     what: "VMPC——2004 年波兰密码学家 Bartosz Zoltak 设计的流密码，全称 Variably Modified Permutation Composition，256 字节置换表驱动的查表式流密码，可以看作 RC4 的增强变体。",
     principle:
       "状态是一张 256 字节置换表 P 和两个计数器 s、n。初始化（KSA）分模式：BASIC 模式按 Key→IV 顺序各做 768 轮置换打乱；FULL 模式多一遍 Key 重打（Key→IV→Key），表状态更随机。\n\n" +
-      "每轮核心：n 递增，输出 z = P[P[P[n]] + s]（三层置换嵌套查表），然后交换 P[n] 与 P[s] 并更新 s = P[s]……整张表在「置换合成」的意义下逐轮演化。\n\n" +
+      "每轮核心：先更新 $s = P[(s + P[n]) \\bmod 256]$，输出 $z = P[(P[P[s]] + 1) \\bmod 256]$（三层置换嵌套查表），然后交换 $P[n] \\leftrightarrow P[s]$ 并令 $n = (n + 1) \\bmod 256$——整张表在「置换合成」的意义下逐轮演化。\n\n" +
       "加密即密钥流 XOR 明文（自反），密钥长度 1~64 字节、IV 1~64 字节。",
     usage: "key 填密钥 hex（1~64 字节，默认 414243 即 ABC），iv 填 IV hex（1~64 字节）。mode 可选 basic/full（默认 basic）。encode 明文→密文 hex，decode 反向。",
     examples: [

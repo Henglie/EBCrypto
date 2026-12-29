@@ -376,6 +376,10 @@ function ensureLzResult(out, fmt) {
 // ============================================================
 register({
   id: "lzstring",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"],
   family: "lz",
   familyLabel: "LZString",
   cat: "archive",

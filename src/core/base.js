@@ -7,7 +7,7 @@
  * 每个编码都用往返测试验证。
  */
 import { register } from "./registry.js";
-import { finishBytesDecode, b64ToBytes, bytesToB64, bytesToHex, hexToBytes } from "./bytesIo.js";
+import { finishBytesDecode, decodeUtf8Lossless, b64ToBytes, bytesToB64, bytesToHex, hexToBytes } from "./bytesIo.js";
 
 // 文本 → UTF-8 字节；已是 Uint8Array 则原样直通（F02：编码族要吃真字节）
 const te = (s) => (s instanceof Uint8Array ? s : new TextEncoder().encode(s));
@@ -127,7 +127,7 @@ function hexEncode(text, p) {
     out[i * 2 + 1] = L[b & 0xf];
   }
   let s = out.join("");
-  // CyberChef To Hex 同口径：分隔符/每行字节数（默认不启用，保持旧输出）
+  // To Hex 扩展格式：分隔符/每行字节数（默认不启用，保持旧输出）
   const toHexDelim = p && p.encodeDelimiter;
   if (toHexDelim) {
     const lineSize = Math.max(0, Math.floor(Number(p.bytesPerLine) || 0));
@@ -239,11 +239,25 @@ function base32Decode(text, p) {
   const D = hasCustom ? validateDict(p.dict, 32, "Base32") : v.alphabet;
  // 大小写/容错归一随 variant 分支（不再无条件 toUpperCase）。
  // 自定义码表按原样查（不套变体 norm，否则大小写会被强改致查不到）。
-  const stripped = text.replace(/=+$/, "").replace(/\s/g, "");
+  const compact = String(text == null ? "" : text).replace(/\s+/g, "");
+  let padCount = 0;
+  let end = compact.length;
+  while (end > 0 && compact[end - 1] === "=") { padCount++; end--; }
+  const stripNonAlpha = !!(p && p.removeNonAlphabet);
+  if (!stripNonAlpha) {
+    if (padCount > 6) throw new Error("非法 Base32 填充：末尾 '=' 数量超过 6 个");
+    if (padCount > 0 && (end === 0 || (compact.length & 7) !== 0)) {
+      throw new Error("非法 Base32 填充长度：含 '=' 时总长度须为 8 的倍数且非纯填充");
+    }
+  }
+  const stripped = compact.slice(0, end);
+  if (!stripNonAlpha && stripped.includes("=")) {
+    throw new Error("非法 Base32：数据段内出现 '='");
+  }
   const normalized = hasCustom ? stripped : v.norm(stripped);
   const lut = asciiLut(D);
   let clean = normalized;
-  if (p && p.removeNonAlphabet) {
+  if (stripNonAlpha) {
     const arr = [];
     for (let i = 0; i < clean.length; i++) {
       const c = clean.charCodeAt(i);
@@ -252,7 +266,15 @@ function base32Decode(text, p) {
     }
     clean = arr.join("");
   }
-  const out = new Uint8Array(Math.ceil(clean.length * 5 / 8));
+  if (padCount > 0 && clean.length === 0) {
+    throw new Error("非法 Base32：纯填充无有效数据");
+  }
+  // RFC 4648 §6：Base32 有效字符长度 mod 8 只可能为 0/2/4/5/7，其余余数（1/3/6）为非法编码。
+  const rem = clean.length & 7;
+  if (rem === 1 || rem === 3 || rem === 6) {
+    throw new Error(`非法 Base32 长度：有效字符长度 mod 8 不能为 ${rem}（仅允许 0/2/4/5/7）`);
+  }
+  const out = new Uint8Array(Math.floor(clean.length * 5 / 8));
   let oi = 0, bits = 0, value = 0;
   if (lut) {
     for (let i = 0; i < clean.length; i++) {
@@ -401,7 +423,7 @@ function bytesFromBase64Text(raw) {
   return b64ToBytes(String(raw || ""));
 }
 
-/** CyberChef Show Base64 offsets：返回三个偏移的静态段（或带可变段标注）。 */
+/** 显示全部 3 种 Base64 字节对齐偏移的静态段（可选标注可变/填充段）。 */
 function showBase64Offsets(text, p) {
   const alphabet = String((p && p.offsetAlphabet) || "A-Za-z0-9+/=");
   const expanded = alphabet === "A-Za-z0-9+/=" ? B64_STD : alphabet;
@@ -415,7 +437,7 @@ function showBase64Offsets(text, p) {
   const pads = [e0.indexOf("="), e1.indexOf("="), e2.indexOf("=")];
   const cut = (s, len) => (len === -1 ? s : len % 4 === 2 ? s.slice(0, -3) : len % 4 === 3 ? s.slice(0, -2) : s);
   if (!showVariable) return full.map((s, i) => cut(s, pads[i])).join("\n");
-  // 可变/填充段用 [] 标注（纯文本等价展示，CC 用 HTML span 高亮）
+  // 可变/填充段用 [] 标注（纯文本等价展示）
   return full.map((s, i) => {
     const len = pads[i];
     if (len === -1) return s;
@@ -425,9 +447,17 @@ function showBase64Offsets(text, p) {
   }).join("\n");
 }
 
+function resolveBase64Dict(p) {
+  if (p != null && Object.prototype.hasOwnProperty.call(p, "dict") && p.dict !== undefined) {
+    const D = validateDict(p.dict, 64, "Base64");
+    return { D, isCustom: D !== B64_STD };
+  }
+  return { D: B64_STD, isCustom: false };
+}
+
 function base64Encode(text, p) {
   if (p && p.showOffsets === true) return showBase64Offsets(text, p);
-  const D = (p && p.dict) ? validateDict(p.dict, 64, "Base64") : B64_STD;
+  const { D } = resolveBase64Dict(p);
   const bytes = te(text);
   const wantPad = (p && p.padding !== undefined) ? p.padding : true;
   // 标准码表快路径：btoa 原生（urlsafe 仅 +/→-_ 字符替换）
@@ -437,7 +467,7 @@ function base64Encode(text, p) {
     if (!wantPad) out = out.replace(/=+$/, "");
     return out;
   }
-  // 自定义码表：手工编码（直接索引读字节，避免逐 3 字节 slice 数组分配）
+  // 自定义码表：手工编码（直接索引读字节，避免逐 3 字节 slice 数组分配；不做 urlsafe 字符改写）
   const total = Math.ceil(bytes.length / 3) * 4;
   const codes = new Uint16Array(total);
   let ci = 0;
@@ -454,20 +484,24 @@ function base64Encode(text, p) {
     parts.push(String.fromCharCode.apply(null, codes.subarray(i, Math.min(i + 0x2000, ci))));
   }
   let out = parts.join("");
-  if (p && p.urlsafe) out = out.replace(/\+/g, "-").replace(/\//g, "_");
   if (!wantPad) out = out.replace(/=+$/, "");
   return out;
 }
-function base64Decode(text, p) {
-  const D = (p && p.dict) ? validateDict(p.dict, 64, "Base64") : B64_STD;
-  let s = text.replace(/\s/g, "");
-  if (p && p.urlsafe || /[-_]/.test(s)) s = s.replace(/-/g, "+").replace(/_/g, "/");
-  const lut = asciiLut(D);
-  const at = (str, i) => {
-    const c = str.charCodeAt(i);
-    return lut && c < 256 ? lut[c] : D.indexOf(str[i]);
-  };
-  if (p && p.removeNonAlphabet) {
+function cleanBase64Segment(raw, p, at, isCustom = false) {
+  let s = String(raw == null ? "" : raw).replace(/\s+/g, "");
+  const strictMode = !!(p && p.strictMode);
+  if (!isCustom) {
+    if (strictMode) {
+      if (p && p.urlsafe) {
+        if (/[+/]/.test(s)) throw new Error("Base64 strictMode (urlsafe) 遇到非 URL-safe 字符（+ 或 /）");
+        s = s.replace(/-/g, "+").replace(/_/g, "/");
+      }
+    } else if ((p && p.urlsafe) || /[-_]/.test(s)) {
+      s = s.replace(/-/g, "+").replace(/_/g, "/");
+    }
+  }
+  // strictMode 优先级高于 removeNonAlphabet：严格模式下绝不在校验前静默剥除非字母表字符。
+  if (!strictMode && p && p.removeNonAlphabet) {
     const arr = [];
     for (let i = 0; i < s.length; i++) {
       const ch = s[i];
@@ -475,44 +509,197 @@ function base64Decode(text, p) {
     }
     s = arr.join("");
   }
-  if (p && p.strictMode) {
-    const body = s.replace(/=+$/, "");
+  return s;
+}
+
+function isValidBase64Segment(seg, at) {
+  if (!seg) return false;
+  let pad = 0;
+  let end = seg.length;
+  while (end > 0 && seg[end - 1] === "=") { pad++; end--; }
+  if (pad > 2 || end === 0) return false;
+  if ((end & 3) === 1) return false;
+  if (pad > 0 && (seg.length & 3) !== 0) return false;
+  for (let i = 0; i < end; i++) {
+    if (at(seg, i) < 0) return false;
+  }
+  return true;
+}
+
+function decodeBase64SegmentToBytes(seg, D, at, strictMode) {
+  let pad = 0;
+  let end = seg.length;
+  while (end > 0 && seg[end - 1] === "=") { pad++; end--; }
+  if (pad > 2) throw new Error("非法 Base64 填充：末尾 '=' 数量超过 2 个");
+  const body = seg.slice(0, end);
+  if (body.includes("=")) throw new Error("非法 Base64：数据段内出现 '='");
+  if ((body.length & 3) === 1 || (body.length === 0 && pad > 0)) {
+    throw new Error("非法 Base64 长度：有效字符长度不能为 4k+1 或纯填充");
+  }
+  if (pad > 0 && (seg.length & 3) !== 0) {
+    throw new Error("非法 Base64 填充长度：含 '=' 时总长度须为 4 的倍数");
+  }
+  if (strictMode) {
     for (let i = 0; i < body.length; i++) {
       const idx = at(body, i);
       if (idx < 0) throw new Error("Base64 strictMode 遇到非字母表字符: " + body[i]);
     }
   }
- // 标准码表用 atob 快路径（bytesIo 分块 atob + LUT 校验）
+  // 标准码表用 atob 快路径（bytesIo 分块 atob + LUT 校验）
   if (D === B64_STD) {
-    const body = s.replace(/=+$/, "");
-    // 单余字符（mod 4 = 1）或纯 padding 在 atob 下非法；旧实现即在此抛错，勿静默接受。
-    if ((body.length & 3) === 1 || (body.length === 0 && s.length > 0)) {
-      let t = s;
-      while (t.length % 4) t += "=";
-      atob(t);
-    }
-    try {
-      return finishBytesDecode(b64ToBytes(s), { name: "base64" });
-    } catch (e) {
-      // 保持旧实现的 DOMException 错误路径（非法字符 / 非法 padding）
-      let t = s;
-      while (t.length % 4) t += "=";
-      atob(t);
-      throw e;
-    }
+    return b64ToBytes(seg);
   }
   // 自定义码表：手工解码
-  const clean = s.replace(/=+$/, "");
-  const out = new Uint8Array(Math.ceil(clean.length * 3 / 4));
+  const out = new Uint8Array(Math.floor(body.length * 3 / 4));
   let oi = 0, bits = 0, val = 0;
-  for (let i = 0; i < clean.length; i++) {
-    const idx = at(clean, i);
-    if (idx === -1) throw new Error("非法 Base64 字符: " + clean[i]);
+  for (let i = 0; i < body.length; i++) {
+    const idx = at(body, i);
+    if (idx === -1) throw new Error("非法 Base64 字符: " + body[i]);
     val = (val << 6) | idx;
     bits += 6;
     if (bits >= 8) { bits -= 8; out[oi++] = (val >> bits) & 0xff; }
   }
-  return finishBytesDecode(out.subarray(0, oi), { name: "base64" });
+  return out.subarray(0, oi);
+}
+
+function extractMultiBase64Segments(text, p, at, isCustom = false) {
+  const raw = String(text == null ? "" : text);
+  // 多行独立 Base64（如逐行编码文本或隐写文件）：至少一条非末行以 '=' 结尾；
+  // 普通 PEM/76 列 MIME 折行只在末尾出现 '='，仍走单流合并解码，零破坏。
+  const rawLines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (rawLines.length >= 2) {
+    const cleaned = rawLines.map((l) => cleanBase64Segment(l, p, at, isCustom)).filter(Boolean);
+    if (cleaned.length >= 2 && cleaned.slice(0, -1).some((seg) => seg.endsWith("="))) {
+      if (cleaned.every((seg) => isValidBase64Segment(seg, at))) {
+        return { segments: cleaned, joinWithNewline: true };
+      }
+    }
+  }
+  // 单行空白分隔或紧邻 '=' 边界的多段独立 Base64
+  const wsTokens = raw.trim().split(/\s+/).filter(Boolean);
+  if (wsTokens.length >= 2) {
+    const cleaned = wsTokens.map((t) => cleanBase64Segment(t, p, at, isCustom)).filter(Boolean);
+    if (cleaned.length >= 2 && cleaned.slice(0, -1).some((seg) => seg.endsWith("="))) {
+      if (cleaned.every((seg) => isValidBase64Segment(seg, at))) {
+        return { segments: cleaned, joinWithNewline: false };
+      }
+    }
+  }
+  const compact = cleanBase64Segment(raw, p, at, isCustom);
+  if (/=[^=]/.test(compact)) {
+    const parts = compact.split(/(?<==)(?=[^=])/).filter(Boolean);
+    if (parts.length >= 2 && parts.every((seg) => isValidBase64Segment(seg, at))) {
+      return { segments: parts, joinWithNewline: false };
+    }
+  }
+  return null;
+}
+
+function base64Decode(text, p) {
+  const { D, isCustom } = resolveBase64Dict(p);
+  const lut = asciiLut(D);
+  const at = (str, i) => {
+    const c = str.charCodeAt(i);
+    return lut && c < 256 ? lut[c] : D.indexOf(str[i]);
+  };
+  if (!(p && p.strictMode)) {
+    const multi = extractMultiBase64Segments(text, p, at, isCustom);
+    if (multi) {
+      const byteChunks = multi.segments.map((seg) => decodeBase64SegmentToBytes(seg, D, at, false));
+      const textChunks = [];
+      let allUtf8 = true;
+      for (const b of byteChunks) {
+        const u = decodeUtf8Lossless(b);
+        if (!u.ok) { allUtf8 = false; break; }
+        textChunks.push(u.text);
+      }
+      if (allUtf8) {
+        if (!multi.joinWithNewline) return textChunks.join("");
+        const alreadyEndsNl = textChunks.every((s, idx) => idx === textChunks.length - 1 || s.endsWith("\n"));
+        return textChunks.join(alreadyEndsNl ? "" : "\n");
+      }
+      const total = byteChunks.reduce((acc, b) => acc + b.length, 0);
+      const merged = new Uint8Array(total);
+      let off = 0;
+      for (const b of byteChunks) { merged.set(b, off); off += b.length; }
+      return finishBytesDecode(merged, { name: "base64" });
+    }
+  }
+  const s = cleanBase64Segment(String(text == null ? "" : text), p, at, isCustom);
+  const bytes = decodeBase64SegmentToBytes(s, D, at, !!(p && p.strictMode));
+  return finishBytesDecode(bytes, { name: "base64" });
+}
+
+/**
+ * 检测 Base64 文本各行是否存在非零 padding 隐写位（RFC 4648 末尾未用位）。
+ * 单 `=` 检查倒数第 2 字符低 2 位；双 `==` 检查倒数第 3 字符低 4 位。
+ * @returns {{ hasStego: boolean, bitCount: number, linesWithHidden: number, decodedPreview: string }}
+ */
+function detectBase64StegoBits(text) {
+  const empty = { hasStego: false, bitCount: 0, linesWithHidden: 0, decodedPreview: "" };
+  if (typeof text !== "string" || !text.trim()) return empty;
+  const rawLines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (!rawLines.length) return empty;
+  const lut = asciiLut(B64_STD);
+  const idxOf = (ch) => {
+    const mapped = ch === "-" ? "+" : ch === "_" ? "/" : ch;
+    const c = mapped.charCodeAt(0);
+    return c < 256 ? lut[c] : -1;
+  };
+  let validLines = 0;
+  let linesWithHidden = 0;
+  let bits = "";
+  for (const line of rawLines) {
+    if (line.length < 4 || (line.length & 3) !== 0) continue;
+    if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(line)) continue;
+    validLines++;
+    if (line.endsWith("==")) {
+      const v = idxOf(line[line.length - 3]);
+      if (v < 0) continue;
+      const low4 = v & 0x0f;
+      bits += low4.toString(2).padStart(4, "0");
+      if (low4 !== 0) linesWithHidden++;
+    } else if (line.endsWith("=")) {
+      const v = idxOf(line[line.length - 2]);
+      if (v < 0) continue;
+      const low2 = v & 0x03;
+      bits += low2.toString(2).padStart(2, "0");
+      if (low2 !== 0) linesWithHidden++;
+    }
+  }
+  if (validLines === 0 || validLines * 2 < rawLines.length) return empty;
+  if (linesWithHidden === 0) return empty;
+
+  const byteCount = Math.floor(bits.length / 8);
+  const bytes = new Uint8Array(byteCount);
+  for (let i = 0; i < byteCount; i++) {
+    bytes[i] = parseInt(bits.slice(i * 8, i * 8 + 8), 2);
+  }
+  let end = bytes.length;
+  while (end > 0 && bytes[end - 1] === 0) end--;
+  const trimmed = bytes.subarray(0, end);
+  let decodedPreview = "";
+  if (trimmed.length > 0) {
+    const u = decodeUtf8Lossless(trimmed);
+    if (u.ok) {
+      let ctrl = 0;
+      for (const ch of u.text) {
+        const cp = ch.codePointAt(0);
+        if (cp < 0x20 && cp !== 0x09 && cp !== 0x0a && cp !== 0x0d) ctrl++;
+      }
+      decodedPreview = ctrl / u.text.length < 0.2
+        ? u.text.slice(0, 256)
+        : bytesToHex(trimmed).slice(0, 256);
+    } else {
+      decodedPreview = bytesToHex(trimmed).slice(0, 256);
+    }
+  }
+  return {
+    hasStego: true,
+    bitCount: bits.length,
+    linesWithHidden,
+    decodedPreview,
+  };
 }
 
 // ============ Base85 / Ascii85（Adobe <~ ~>，z 压缩零组） ============
@@ -545,7 +732,7 @@ function base85GenericEncode(text, p, D) {
   return parts.join("");
 }
 function base85GenericDecode(text, p, D) {
-  let s = String(text).replace(/^<~/, "").replace(/~>$/, "").replace(/\s/g, "");
+  let s = String(text == null ? "" : text).trim().replace(/^<~/, "").replace(/~>$/, "").replace(/\s+/g, "");
   const lut = asciiLut(D);
   const at = (i) => { const c = s.charCodeAt(i); return lut && c < 256 ? lut[c] : D.indexOf(s[i]); };
   if (p && p.removeNonAlphabet) {
@@ -593,7 +780,7 @@ function ascii85Decode(text, p) {
   const D = b85Alphabet(p);
   if (D) return base85GenericDecode(text, p, D);
   const zero = (p && p.allZeroGroupChar) || "z";
-  let s = text.replace(/^<~/, "").replace(/~>$/, "").replace(/\s/g, "");
+  let s = String(text == null ? "" : text).trim().replace(/^<~/, "").replace(/~>$/, "").replace(/\s+/g, "");
   if (p && p.removeNonAlphabet) {
     const arr = [];
     for (let i = 0; i < s.length; i++) {
@@ -607,6 +794,7 @@ function ascii85Decode(text, p) {
   while (i < s.length) {
     if (s[i] === zero) { bytes.push(0, 0, 0, 0); i++; continue; }
     const size = Math.min(5, s.length - i);
+    if (size === 1) throw new Error("非法 Ascii85 长度：末尾不能只剩 1 个字符");
     const pad = 5 - size;
     let num = 0;
     for (let k = 0; k < 5; k++) {
@@ -615,6 +803,7 @@ function ascii85Decode(text, p) {
       if (v < 0 || v > 84) throw new Error("非法 Ascii85 字符");
       num = num * 85 + v;
     }
+    if (num > 0xffffffff) throw new Error("Ascii85 组值超出 32 位无符号整数上限（>0xFFFFFFFF）");
     const n0 = (num >>> 24) & 255, n1 = (num >>> 16) & 255, n2 = (num >>> 8) & 255, n3 = num & 255;
     if (4 - pad > 0) bytes.push(n0);
     if (4 - pad > 1) bytes.push(n1);
@@ -689,8 +878,8 @@ function base92Encode(text, p) {
   // floor(8191/91)=90，索引只到 90；给 92 字符时末位是永不产出的死字符，
   // 解码端还会算出 idx*91+idx>8191 的溢出组合。默认 B92 本身即 91 字符，校验必须与之一致。
   const D = (p && p.dict) ? validateDict(p.dict, 91, "Base92") : B92;
-  if (text === "") return "~";
   const bytes = te(text);
+  if (bytes.length === 0) return "~";
   const out = [];
   let acc = 0, bits = 0;
   for (let i = 0; i < bytes.length; i++) {
@@ -717,8 +906,8 @@ function base92Decode(text, p) {
   const D = (p && p.dict) ? validateDict(p.dict, 91, "Base92") : B92;
   // 空白允许存在（分隔/换行），其余字母表外字符显式报错；旧实现 indexOf=-1
   // 会参与数值运算产出 NaN/垃圾字节。
-  const s = text.replace(/\s+/g, "");
-  if (s === "~") return "";
+  const s = String(text == null ? "" : text).replace(/\s+/g, "");
+  if (s === "~" || s === "") return "";
   const lut = asciiLut(D);
   const idx = (ch, i) => {
     const c = s.charCodeAt(i);
@@ -731,11 +920,19 @@ function base92Decode(text, p) {
   for (let i = 0; i < s.length; i += 2) {
     const pair = s.slice(i, i + 2);
     if (pair.length > 1) {
-      acc = (acc << 13) | (idx(pair[0], i) * 91 + idx(pair[1], i + 1));
+      const val = idx(pair[0], i) * 91 + idx(pair[1], i + 1);
+      if (val > 8191) {
+        throw new Error(`非法 Base92 字符对 ${JSON.stringify(pair)}：解码值 ${val} 超出 13 位上限（8191）`);
+      }
+      acc = (acc << 13) | val;
       bits += 13;
     } else {
- // 单字符尾块代表 6 bit（含尾部补零），须补足前导零方能正确还原
-      acc = (acc << 6) | idx(pair[0], i);
+ // 单字符尾块代表 6 bit（含尾部补零），有效值须在 0..63 范围内
+      const val = idx(pair[0], i);
+      if (val > 63) {
+        throw new Error(`非法 Base92 尾部单字符 ${JSON.stringify(pair[0])}：解码值 ${val} 超出 6 位上限（63）`);
+      }
+      acc = (acc << 6) | val;
       bits += 6;
     }
     while (bits >= 8) { bits -= 8; out[oi++] = (acc >>> bits) & 0xff; }
@@ -745,7 +942,7 @@ function base92Decode(text, p) {
 }
 
 // ============ Base100（emoji 编码，每字节 → U+1F3F7 + b） ============
-// 算法源：ToolsFx，每字节映射为 4 字节 UTF-8（0xF0 0x9F XX YY）
+// 每字节映射为 U+1F3F7..U+1F4F6 区间码点（4 字节 UTF-8: 0xF0 0x9F XX YY）
 function base100Encode(text) {
   const bytes = te(text);
   const parts = [];
@@ -759,15 +956,17 @@ function base100Encode(text) {
   return parts.join("");
 }
 function base100Decode(text) {
-  const u8 = te(text);
-  const out = new Uint8Array(Math.floor(u8.length / 4));
-  let oi = 0;
-  for (let i = 0; i + 4 <= u8.length; i += 4) {
-    if (u8[i] === 0xf0 && u8[i + 1] === 0x9f) {
-      out[oi++] = ((u8[i + 2] - 143) * 64 + u8[i + 3] - 128 - 55) & 0xff;
+  const s = String(text == null ? "" : text);
+  const out = [];
+  for (const ch of s) {
+    const cp = ch.codePointAt(0);
+    if (cp === 0x20 || cp === 0x09 || cp === 0x0a || cp === 0x0d) continue;
+    if (cp < 0x1F3F7 || cp > 0x1F4F6) {
+      throw new Error(`非法 Base100 字符: ${JSON.stringify(ch)}（合法码点范围 U+1F3F7..U+1F4F6）`);
     }
+    out.push(cp - 0x1F3F7);
   }
-  return finishBytesDecode(out.subarray(0, oi), { name: "base100" });
+  return finishBytesDecode(new Uint8Array(out), { name: "base100" });
 }
 
 // ============ 任意进制（文本 ↔ N 进制大整数，N = 2..95） ============
@@ -949,7 +1148,7 @@ register({
     { key: "removeNonAlphabet", label: "解码时移除非字母表字符", type: "bool", default: false },
     { key: "strictMode", label: "严格模式（解码遇非字母表字符即报错）", type: "bool", default: false },
     { key: "dict", label: "自定义码表", type: "text", default: B64_STD, placeholder: B64_STD },
-    { key: "showOffsets", label: "显示所有 Base64 偏移（同 CyberChef Show Base64 offsets）", type: "bool", default: false },
+    { key: "showOffsets", label: "显示所有 Base64 偏移（3 种字节对齐静态段）", type: "bool", default: false },
     { key: "offsetAlphabet", label: "偏移展示：字母表", type: "text", default: "A-Za-z0-9+/=" },
     { key: "offsetShowVariable", label: "偏移展示：标注可变/填充字符", type: "bool", default: false },
     { key: "offsetInputFormat", label: "偏移展示：输入格式", type: "select", default: "Raw", options: [
@@ -961,9 +1160,10 @@ register({
   encode: (t, p) => base64Encode(p?.rawBytes ?? t, p), decode: base64Decode,
   detect: (t) => {
     const s = t.trim();
+    const compact = s.replace(/\s+/g, "");
  // 含 -_ 是 base64url 强信号（标准 base64 无），从 detectExt2 base64url 判据并入。
     if (/[-_]/.test(s) && /^[A-Za-z0-9\-_]+={0,2}$/.test(s) && s.length >= 8) return 0.4;
-    return /^[A-Za-z0-9+/=\s]+$/.test(s) && s.length % 4 === 0 && s.length >= 4 ? 0.55 : 0;
+    return /^[A-Za-z0-9+/=\s]+$/.test(s) && compact.length % 4 === 0 && compact.length >= 4 ? 0.55 : 0;
   },
 });
 register({
@@ -1087,7 +1287,7 @@ export {
   base45Encode, base45Decode,
   base58Encode, base58Decode,
   base62Encode, base62Decode,
-  base64Encode, base64Decode,
+  base64Encode, base64Decode, detectBase64StegoBits,
   ascii85Encode, ascii85Decode,
   base91Encode, base91Decode,
   base92Encode, base92Decode,

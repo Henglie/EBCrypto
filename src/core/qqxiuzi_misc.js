@@ -521,8 +521,8 @@ function detectMusic(text) {
 register({
   id: "qqxiuzi_braille",
   metadataVersion: 1,
-  actionKind: "codec",
-  actionVerbs: {"encode":"encode","decode":"decode"},
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
   tags: ["domain:encoding","data:text","scope:esoteric"], family: "qqxiuzi", familyLabel: "braille",
   cat: "fancy",
   name: "千千秀字·盲文",
@@ -536,8 +536,8 @@ register({
 register({
   id: "qqxiuzi_chinese",
   metadataVersion: 1,
-  actionKind: "codec",
-  actionVerbs: {"encode":"encode","decode":"decode"},
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
   tags: ["domain:encoding","data:text","scope:esoteric"], family: "qqxiuzi", familyLabel: "chinese",
   cat: "fancy",
   name: "千千秀字·汉字",
@@ -551,8 +551,8 @@ register({
 register({
   id: "qqxiuzi_music",
   metadataVersion: 1,
-  actionKind: "codec",
-  actionVerbs: {"encode":"encode","decode":"decode"},
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
   tags: ["domain:encoding","data:text","scope:esoteric"], family: "qqxiuzi", familyLabel: "music",
   cat: "fancy",
   name: "千千秀字·音乐",

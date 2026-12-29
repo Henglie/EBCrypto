@@ -12,31 +12,29 @@ export default {
     aka: ["证书格式", "pem", "der", "pem解析", "密钥解析", "证书解析", "privacy enhanced mail", "PEM格式", "DER编码", "x.509证书", "certificate parse", "PEM结构解析", "-----BEGIN-----"],
   },
 
-  asn1Parse: {
-    what: "ASN.1 TLV parsing: almost all certificates, keys, and protocol data are underlyingly ASN.1's nested 'Tag-Length-Value' structure; this tool expands it into a readable tree.",
-    principle:
-      "In DER encoding each node is a TLV triple: Tag (type, e.g. SEQUENCE/INTEGER/OID), Length (may be multi-byte), Value (content, which may nest further TLVs). Recursive parsing reconstructs the whole structure tree, and OIDs are translated into human-readable names (e.g. 1.2.840.113549.1.1.1 = rsaEncryption).",
-    usage: "Paste DER as hex/Base64 or drop a DER file to see its full tag/length/value tree, long hex values, and OID names. The legacy `truncateOctets` recipe parameter no longer shortens results.",
-    examples: [
-      { in: "30 06 02 01 05 02 01 03", out: "SEQUENCE { INTEGER 5, INTEGER 3 }", desc: "a sequence containing two integers" },
-    ],
-    tips: ["For a binary key/protocol packet you can't read, throw it at ASN.1 parsing first to see the structure. Common tags: 0x30 SEQUENCE, 0x02 INTEGER, 0x06 OID."],
-    aka: ["asn1", "asn.1", "tlv", "der解析", "x.690", "abstract syntax notation one", "抽象语法记法", "tag length value", "标签长度值", "ASN.1解析", "TLV解析", "DER TLV"],
-  },
+  // asn1Parse edu moved to standalone ./edu-asn1-parse.en.js
+
 
   ecCurveIdent: {
-    what: "Elliptic-curve parameter identification: given a curve name, OID, or DER, recognize whether it's secp256k1, P-256, or Curve25519, and list the domain parameters p, a, b, base point G, order n, etc.",
+    what: "Elliptic-curve parameter identification: given a curve name, OID, DER, or `p=...` parameter key-value query, match across 155 built-in named parameter/coordinate models and 4 prime-order groups, and list p, a, b/d, base point G, order n, and generator/security warnings.",
     principle:
-      "Elliptic-curve cryptography is built on the equation $y^2 = x^3 + ax + b \\pmod p$. Each standard curve is defined by a fixed set of parameters (p,a,b,G,n,h) and has a unique OID. The tool matches the built-in curve library by name/OID and fills in the full parameter set.",
-    usage: "Enter a curve name (e.g. secp256k1), a dotted OID, or a DER OID; outputs that curve's domain parameters.",
+      "Elliptic-curve cryptography is built on equations such as $y^2 \\equiv x^3 + ax + b \\pmod{p}$ (short Weierstrass), $a x^2 + y^2 \\equiv 1 + d x^2 y^2 \\pmod{p}$ (twisted Edwards), $B y^2 \\equiv x^3 + A x^2 + x \\pmod{p}$ (Montgomery), or binary $y^2 + xy = x^3 + ax^2 + b$. Some standardized domains have OIDs, while research curves and quotient groups need not have one. The tool matches by name, OID, DER, or explicit parameter key-value pairs and surfaces explicit warnings for anomalous curves ($n = p$) and distinct generator conventions.",
+    usage: "Enter a curve name (for example `secp256k1`, `GOLDILOCKS`, `Anomalous`), dotted OID, DER OID, or `p=..., Gx=...` key-value pairs (decimal or `0x` hex). Names `jq255s`, `jq255e`, `ristretto255`, and `decaf448` report prime-order group metadata. Lookup is not automatic detection of arbitrary raw bytes and does not imply protocol/pairing support.",
     examples: [
       { in: "secp256k1", out: "p, a=0, b=7, G, n, h=1", desc: "the curve used by Bitcoin/Ethereum" },
+      { in: "GOLDILOCKS", out: "edwards over Fp, 448 bit, G_GOLDILOCKS = 2·G_Edwards448", desc: "MIRACL pre-2023 Goldilocks generator convention, kept distinct from RFC 8032 Edwards448" },
+      { in: "Anomalous", out: "SafeCurves-Anomalous (n = p) + SECURITY WARNING: COMPLETELY INSECURE / Smart's attack", desc: "SafeCurves illustrative anomalous curve — educational/benchmark only" },
     ],
     formulas: [
-      { tex: "y^2 = x^3 + a x + b \\pmod p", caption: "short Weierstrass form elliptic-curve equation" },
+      { tex: "y^2 \\equiv x^3 + a x + b \\pmod{p}", caption: "short Weierstrass form elliptic-curve equation" },
+      { tex: "a x^2 + y^2 \\equiv 1 + d x^2 y^2 \\pmod{p}", caption: "twisted Edwards form elliptic-curve equation" },
     ],
-    tips: ["For ECC challenges identify the curve first: secp256k1 (a=0,b=7) is the crypto-currency standard; P-256 is common in TLS; Curve25519 uses the Montgomery form."],
-    aka: ["椭圆曲线", "ec curve", "secp256k1", "曲线识别", "ecc参数", "elliptic curve", "curve identification", "P-256", "curve25519", "曲线参数", "域参数", "曲线OID识别"],
+    tips: [
+      "For ECC challenges identify the curve first: secp256k1 ($a=0, b=7$) is standard in cryptocurrencies; P-256 is common in TLS; Curve25519 uses Montgomery form; `p=...` parameter queries match a prime modulus directly against the built-in catalog.",
+      "`GOLDILOCKS` (MIRACL pre-2023 base point, $G_{\\text{GOLDILOCKS}} = 2 \\cdot G_{\\text{Edwards448}}$) shares the same equation and order as RFC 8032 `Edwards448` (also active MIRACL `ED448`) and SafeCurves' paper generator ($G_y = 19$), but uses a different generator — never mix them across protocols.",
+      "Querying `SafeCurves-Anomalous` / `Anomalous` prints an explicit security warning: an anomalous curve has $n = p$ (trace $t = 1$), so Smart's $p$-adic additive transfer solves ECDLP in linear time. Educational / Smart-attack benchmark only.",
+    ],
+    aka: ["椭圆曲线", "ec curve", "secp256k1", "曲线识别", "ecc参数", "elliptic curve", "curve identification", "P-256", "curve25519", "曲线参数", "域参数", "曲线OID识别", "GOLDILOCKS", "SafeCurves-Anomalous", "Anomalous"],
   },
 
   sshPubkeyParse: {

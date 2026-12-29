@@ -1,0 +1,60 @@
+// 科普内容分片：RSA CTF 独立攻击工作台（rsaCtfWorkbench）。纯数据，无 import 无副作用。
+export default {
+  rsaCtfWorkbench: {
+    what: "RSA CTF 独立攻击工作台：对标开源项目 RsaCtfTool 的纯前端离线 RSA 攻防工坊。支持同时拖入多个 PEM/DER 公钥与密文文件或自由粘贴脚本参数，自由勾选编排 26 类纯 JS 密码分析攻击，成功攻破后自动验算明文、提取 `flag{...}` 并导出标准 RFC 8017 PKCS#1 / RFC 5208 PKCS#8 私钥 PEM。",
+    principle: "工作台将 26 类确定性纯 JS 算法按计算代价分为三阶段预算调度管道（**代数秒杀 → 因子分解矩阵 → 格基与椭圆曲线**）：\n\n1. **代数与多公钥直解**：包括参数结构审计、已知私钥/因子/$\\varphi$/素数模数直接解密、**Bellcore RSA-CRT 故障签名攻击**（$\\gcd(s_{\\text{fault}}^e - m, n) = p$）、多公钥 Batch GCD、$dp/dq$ 泄露、共模与广义共模、Håstad 广播、$e=3$ 线性填充差分、Franklin-Reiter 多项式 GCD、小 $e$ 开根、素数幂 $n=p^k$ 与小 $\\gcd(e,\\varphi(n))$（AMM + Hensel）、Wiener 连分数（$d < N^{0.25}/3$）、部分私钥泄露（LSB/MSB）与 ROCA 39 素数离散对数指纹（CVE-2017-15361）。\n\n2. **RsaCtfTool 离线因子分解矩阵**：依次尝试 **Small-q 试除与多素数完全分解**（$q \\le 10^5$）、**Mersenne / Fermat / $2^k \\pm c$ / Novelty 特殊 CTF 素数**、Fermat 相近素数、**Small Fractions 推广 Fermat**（$p/q \\approx a/b$）、Pollard $p-1$、**Williams $p+1$ Lucas 序列**（专破 $p+1$ 光滑素数）与 Pollard Rho（Floyd + 批量 GCD Brent）。\n\n3. **格基与椭圆曲线阶段**：包括 **Lenstra ECM 阶段 1**（Montgomery $x$-only 差分阶梯 + Suyama 确定性曲线序列，可离线分解 40–64 bit 随机中小素因子）、**Boneh-Durfee 二元格真求解**（$d < N^{0.292}$）以及 Coppersmith 部分 $p$、Short Pad 与已知前后缀攻击。\n\n4. **严格验证与离线边界**：所有恢复的因子必过 $\\prod p_i = n$ 校验，所有明文必过 $m^e \\equiv c \\pmod n$ 验算，私钥导出严格遵循 RFC 8017 §A.1.2 与 ITU-T X.690 DER 规范；本工作台坚持 **100% 纯前端零外发**（不连接 FactorDB 等远程接口，亦不包含 Yafu/CADO-NFS/SageMath 的 GNFS/SIQS 通用大数筛）。",
+    usage: "打开「密码分析 → RSA CTF 独立攻击工作台」后，可直接点击左侧 9 组内置实战演练一键体验，或拖放多个 `.pem/.pub/.der` 公钥与 `.enc/.bin` 密文文件，或在右侧粘贴 Python 变量/JSON/PEM。上方实时预检芯片点击即可单跑对应攻击；左侧可按组勾选参与编排的攻击向量并调整时间预算（3s–60s）。CLI / 配方调用同样支持 `mode`、`selectedAttacks`、`maxMs`、`outputFormat`（含 `pem` 直出私钥）。",
+    examples: [
+      {
+        in: "n = 1005306552331000000000000000000000000000000000000001396370801187759\ne = 65537\nc = 399311114116965695408641481999359857036701642383055066075900165909",
+        param: "mode=attack, selectedAttacks=small_q",
+        out: "flag{rsactf_small_q_multi}",
+        desc: "Small-q 试除完整分解多素数模数并导出私钥与明文",
+        run: { dir: "run", params: { mode: "attack", selectedAttacks: "small_q", maxMs: 5000, outputFormat: "report" }, match: "contains" },
+      },
+      {
+        in: "n = 1870000000000000000000000000000000000315000000000000000000000000000000000011223\ne = 65537\nm = 1337\ns_fault = 1577042972668241563427931254285775250011110044964711076296801466487677084014535\nc = 1513868057982260141234770543422723386998683229839745169456439703231873820361002",
+        param: "mode=attack, selectedAttacks=bellcore_crt_fault",
+        out: "flag{rsactf_bellcore_crt}",
+        desc: "Bellcore RSA-CRT 故障签名攻击：gcd(s_fault^e - m, n) 一击分解模数",
+        run: { dir: "run", params: { mode: "attack", selectedAttacks: "bellcore_crt_fault", maxMs: 5000, outputFormat: "report" }, match: "contains" },
+      },
+      {
+        in: "n = 210000000000000000000000000000000000020000000000000000000000000000000000000459\ne = 65537\nc = 7108603595581717612454884509381009585244053336699969922769858239725116765118",
+        param: "mode=attack, selectedAttacks=small_fractions",
+        out: "flag{rsactf_small_frac}",
+        desc: "Small Fractions 推广 Fermat 分解（p/q 接近 3/7）并恢复 PKCS#1 私钥 PEM",
+        run: { dir: "run", params: { mode: "attack", selectedAttacks: "small_fractions", maxMs: 5000, outputFormat: "report" }, match: "contains" },
+      },
+    ],
+    formulas: [
+      { tex: "p = \\gcd\\big(s_{\\text{fault}}^e - m,\\; n\\big)", caption: "Bellcore RSA-CRT 故障签名分解（EUROCRYPT 1997）" },
+      { tex: "(ap + bq)^2 - 4abn = (ap - bq)^2 \\;\\Rightarrow\\; p = \\gcd(s + r,\\; n)", caption: "Small Fractions 推广 Fermat 分解（当 p/q ≈ a/b）" },
+      { tex: "V_{2k} = V_k^2 - 2,\\quad V_{2k+1} = V_k V_{k+1} - P,\\quad p \\mid \\gcd(V_M(P,1) - 2,\\; n)", caption: "Williams p+1 Lucas 序列光滑分解" },
+    ],
+    tips: [
+      "可一次性拖入多把 `.pem/.pub` 公钥与多份 `.enc/.bin` 密文，工作台会自动对齐参数组并触发 Batch GCD、共模或 Håstad 广播攻击。",
+      "若已知题型特点，优先点击预检芯片或攻击列表右侧「单跑」，可把全部时间预算集中在单一攻击上（如 Williams p+1 或 ECM）。",
+      "攻破标准两素数 RSA 后可直接下载 PKCS#1 或 PKCS#8 `.pem` 私钥文件，与 OpenSSL 完全互通。",
+      "对规范生成的 2048+ 位随机强素数且无侧信道/低指数泄露的模数，任何纯离线脚本都不可能瞬间分解，工具会在预算内诚实报告未命中。",
+    ],
+    aka: [
+      "RsaCtfTool",
+      "RSA CTF工作台",
+      "RSA独立攻击工作台",
+      "rsaCtfWorkbench",
+      "RSA自动攻破工作台",
+      "RSA攻击编排",
+      "Williams p+1分解",
+      "Lenstra ECM分解",
+      "Bellcore故障攻击",
+      "Small Fractions分解",
+      "Small-q多素数分解",
+      "Mersenne素数分解",
+      "RSA PEM私钥恢复",
+      "RSA multi-key attack",
+      "RSA CTF solver workbench",
+      "RSA offline attack suite",
+    ],
+  },
+};

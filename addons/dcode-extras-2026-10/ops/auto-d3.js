@@ -14,6 +14,7 @@
  */
 
 import { runOp, parseList, parseNums, randInt } from "../lib/util.js";
+import WORD_GAME_EDUCATION from "../education/word-games.js";
 
 const CAT_GAME = "dcode-extras-2026-10/cat-game";
 const CAT_NUM = "dcode-extras-2026-10/cat-numeral";
@@ -185,8 +186,8 @@ const opWordfind = runOp(
 // =====================================================================================
 const opSpellingbee = runOp(
   "d3-spellingbee", CAT_GAME,
-  "Spelling Bee / Blossom（中心字母必用）",
-  "7 个字母（中心字母默认第一个）中找长度 ≥4 的词：必须含中心字母、只能用给定字母；标出全字母 pangram。内置 EN/FR 词典或 === 后词表。Spelling Bee 与 Blossom 共用此规则",
+  "中心字母必用找词（Spelling Bee规则）",
+  "7 个字母（中心字母默认第一个）中找长度 ≥4 的词：必须含中心字母、只能用给定字母；标出全字母 pangram。内置 EN/FR 词典或 === 后词表。采用Spelling Bee式分数；不计算Blossom十二词回合或奖励花瓣分数",
   (t, p) => {
     const { main, words } = splitDoc(t);
     const lettersLine = main.split(/\r?\n/).map((x) => x.trim()).filter(Boolean)[0] || "";
@@ -232,6 +233,7 @@ const opLetterboxed = runOp(
     const first = main.split(/\r?\n/).map((x) => x.trim()).filter(Boolean)[0] || "";
     const sides = first.split(/[\s,;/]+/).filter(Boolean).map((s) => [...new Set(s.toLowerCase().replace(/[^a-zà-ÿ]/g, ""))]);
     if (sides.length !== 4 || sides.some((s) => s.length < 2)) throw new Error("第一行给四边字母，如 abcd efgh ijkl mnop（每边 ≥2 个）");
+    if (new Set(sides.flat()).size !== sides.flat().length) throw new Error("同一个字母不能同时属于两条边");
     const allowedLetters = [...new Set(sides.flat())];
     if (allowedLetters.length > 16) throw new Error("字母总数需 ≤16（位掩码上限）");
     const letterIndex = new Map(allowedLetters.map((c, i) => [c, i]));
@@ -250,36 +252,48 @@ const opLetterboxed = runOp(
       if (wordsOk.length > 5000) throw new Error("合法词超过 5000，请缩小词表");
     }
     if (!wordsOk.length) return "词表中没有满足『相邻字母不同边』的词";
-    const byFirst = new Map();
-    for (const w of wordsOk) {
-      if (!byFirst.has(w[0])) byFirst.set(w[0], []);
-      byFirst.get(w[0]).push(w);
-    }
     const cover = (w) => {
       let m = 0;
       for (const c of w) m |= 1 << letterIndex.get(c);
       return m;
     };
+    const byFirst = new Map();
+    const byFirstSeen = new Map();
+    const q = [];
+    const seen = new Set();
     let best = null;
     for (const w of wordsOk) {
-      const start = { last: w[w.length - 1], mask: cover(w), chain: [w] };
-      const q = [start];
-      const seen = new Set([`${start.last}|${start.mask}`]);
-      let guard = 0;
-      while (q.length) {
-        if (++guard > 50000) throw new Error("链搜索超 50000 状态");
-        const cur = q.shift();
-        if (cur.mask === fullMask) { if (!best || cur.chain.length < best.length) best = cur.chain; break; }
-        if (cur.chain.length >= 8) continue;
-        for (const nw of byFirst.get(cur.last) || []) {
-          const nm = cur.mask | cover(nw);
-          const key = `${nw[nw.length - 1]}|${nm}`;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          q.push({ last: nw[nw.length - 1], mask: nm, chain: [...cur.chain, nw] });
-        }
+      const m = cover(w);
+      const firstCh = w[0];
+      const lastCh = w[w.length - 1];
+      if (m === fullMask) { best = [w]; break; }
+      const transKey = `${firstCh}|${lastCh}|${m}`;
+      if (!byFirstSeen.has(transKey)) {
+        byFirstSeen.set(transKey, true);
+        if (!byFirst.has(firstCh)) byFirst.set(firstCh, []);
+        byFirst.get(firstCh).push({ w, last: lastCh, mask: m });
       }
-      if (best && best.length <= 2) break;
+      const stateKey = `${lastCh}|${m}`;
+      if (!seen.has(stateKey)) {
+        seen.add(stateKey);
+        q.push({ last: lastCh, mask: m, chain: [w] });
+      }
+    }
+    let head = 0;
+    let guard = 0;
+    while (!best && head < q.length) {
+      if (++guard > 50000) throw new Error("链搜索超 50000 状态");
+      const cur = q[head++];
+      if (cur.chain.length >= 8) continue;
+      for (const next of byFirst.get(cur.last) || []) {
+        const nm = cur.mask | next.mask;
+        if (nm === cur.mask) continue;
+        if (nm === fullMask) { best = [...cur.chain, next.w]; break; }
+        const key = `${next.last}|${nm}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        q.push({ last: next.last, mask: nm, chain: [...cur.chain, next.w] });
+      }
     }
     if (!best) return `没有 ≤8 词的链能覆盖全部 ${allowedLetters.length} 个字母（合法词 ${wordsOk.length} 个）`;
     return `最短链 ${best.length} 词：\n${best.join(" → ")}\n覆盖 ${allowedLetters.length}/${allowedLetters.length} 字母`;
@@ -380,7 +394,7 @@ const opWordpyramid = runOp(
     let nodes = 0;
     const rec = (word, chain) => {
       if (++nodes > 200000) throw new Error("金字塔搜索超 20 万节点");
-      if (chain.length === target) return chain;
+      if (word.length === target) return chain;
       const key = sortLetters(word);
       const seenKeys = new Set();
       for (let i = 0; i <= key.length; i++) for (const c of A26) {
@@ -514,6 +528,7 @@ const opJotto = runOp(
       return { g: m[1].toLowerCase(), n: Number(m[2]) };
     });
     const L = hist[0].g.length;
+    if (hist.some(h => h.g.length !== L || !Number.isSafeInteger(h.n) || h.n < 0 || h.n > L)) throw new Error("Jotto 猜测长度必须一致，分数须在0..词长之间");
     const lang = String((p && p.lang) || "en");
     const hits = [];
     for (const w of dict(lang, words)) {
@@ -828,7 +843,7 @@ const opCard = runOp(
     if (!suit || rank === null || rank < 0 || rank > 12 || !Number.isInteger(rank)) throw new Error("无法识别牌名：用 V♥ / Dame de Pique / Lahire / Queen of Hearts");
     const key = `${CARD_SHORT[rank]}${suit.sym}`;
     const fig = CARD_FIGURE[key];
-    return `${src} = ${CARD_RANKS[rank]} de ${suit.fr}（${CARD_RANKS[rank]} of ${suit.en}）\n点数=${rank + 1 === 1 ? 14 : rank + 1}，${suit.color}色，${rank >= 10 ? "honor/人物牌" : "数字牌"}${fig ? `，传统人物=${fig}` : ""}\n缩写=${CARD_SHORT[rank]}${suit.letter}，Unicode 花色=${suit.sym}`;
+    return `${src} = ${CARD_RANKS[rank]} de ${suit.fr}（${rank === 0 ? "Ace" : rank === 10 ? "Jack" : rank === 11 ? "Queen" : rank === 12 ? "King" : CARD_RANKS[rank]} of ${suit.en}）\n点数=${rank + 1 === 1 ? 14 : rank + 1}，${suit.color}色，${rank >= 10 ? "人物牌" : rank === 0 ? "A牌" : "数字牌"}${fig ? `，传统人物=${fig}` : ""}\n缩写=${CARD_SHORT[rank]}${suit.letter}，Unicode 花色=${suit.sym}`;
   },
   [SEL("mode", "模式", "lookup", [{ value: "lookup", label: "查询单张（空输入则列 52 张）" }, { value: "list", label: "列出 52 张" }])]
 );
@@ -871,7 +886,10 @@ const opMastermind = runOp(
       const m = l.replace(/\s/g, "").match(/^([A-Za-z]+):(\d+)[,;](\d+)$/);
       if (!m) throw new Error(`行「${l}」格式应为 RGBY:2,1`);
       if (m[1].length !== L) throw new Error(`「${l}」猜测长度应为 ${L}`);
-      return { g: m[1].toUpperCase(), b: Number(m[2]), w: Number(m[3]) };
+      const guess = m[1].toUpperCase(), black = Number(m[2]), white = Number(m[3]);
+      if ([...guess].some(ch => !alphabet.includes(ch))) throw new Error("猜测含颜色字母表之外的符号");
+      if (!Number.isSafeInteger(black) || !Number.isSafeInteger(white) || black + white > L) throw new Error("黑白反馈总和不能超过代码长度");
+      return { g: guess, b: black, w: white };
     });
     const out = [];
     const idx = new Array(L).fill(0);
@@ -948,8 +966,12 @@ const opMagicSquare = runOp(
   "幻方生成 / 校验（Carré Magique）",
   "n=3..12 生成标准 1..n² 幻方（奇数=Siamese、4 的倍数=补数、单偶数=Strachey）；也可输入 n 行数字做校验。输出幻和",
   (t, p) => {
+    const mode = p && Object.prototype.hasOwnProperty.call(p, "mode") ? String(p.mode) : "auto";
+    if (!["auto", "generate", "verify"].includes(mode)) throw new Error(`未知模式 ${mode}（支持 auto/generate/verify）`);
     const src = String(t || "").trim();
-    if (/[\n\s]/.test(src) && /^[\d\s]+$/.test(src)) {
+    const isGrid = /[\n\s]/.test(src) && /^[\d\s]+$/.test(src);
+    if (mode === "verify" || (mode === "auto" && isGrid)) {
+      if (!/^[\d\s]+$/.test(src)) throw new Error("校验模式需 n 行 n 列整数（3..12）");
       const rows = parseList(src).map((r) => r.trim().split(/\s+/).map(Number));
       const n = rows.length;
       if (n < 3 || n > 12 || !rows.every((r) => r.length === n && r.every(Number.isInteger))) throw new Error("校验模式需 n 行 n 列整数（3..12）");
@@ -966,7 +988,14 @@ const opMagicSquare = runOp(
     if (err) throw new Error("内部生成校验失败：" + err);
     return `${n} 阶幻方（幻和 ${n * (n * n + 1) / 2}）：\n${m.map((r) => r.join("\t")).join("\n")}`;
   },
-  [P("n", "阶数 3..12（或输入 n 行数字校验）", "3")]
+  [
+    SEL("mode", "模式", "auto", [
+      { value: "auto", label: "兼容自动模式（网格校验 / 阶数生成）" },
+      { value: "generate", label: "生成幻方" },
+      { value: "verify", label: "校验幻方" },
+    ]),
+    P("n", "阶数 3..12（或输入 n 行数字校验）", "3"),
+  ]
 );
 
 // =====================================================================================
@@ -1468,7 +1497,7 @@ function parseFen(fen) {
   if (!/^[wb]$/.test(side)) throw new Error("FEN 行棋方需 w/b");
   if (!/^(-|K?Q?k?q?)$/.test(castling)) throw new Error("FEN 王车易位字段非法");
   if (!/^(-|[a-h][36])$/.test(ep)) throw new Error("FEN 吃过路兵字段非法");
-  if (!/^\d+$/.test(half) || !/^\d+$/.test(full)) throw new Error("FEN 半回合/回合字段需数字");
+  if (!/^\d+$/.test(half) || !/^\d+$/.test(full) || /^0+$/.test(full)) throw new Error("FEN 半回合须非负整数，回合编号须从1开始");
   return { grid, side, castling, ep, half, full, board };
 }
 const opChess = runOp(
@@ -1482,7 +1511,7 @@ const opChess = runOp(
     if (mode === "fen") {
       const f = parseFen(src.split(/\r?\n/)[0]);
       const ascii = f.grid.map((row, i) => `${8 - i} ${row.join(" ")}`).join("\n");
-      return `FEN 有效（${f.side === "w" ? "白" : "黑"}方行棋）：
+      return `FEN 语法有效（${f.side === "w" ? "白" : "黑"}方行棋；未核局面合法性）：
 ${ascii}
   a b c d e f g h
 行棋方=${f.side} 易位=${f.castling} 吃过路兵=${f.ep} 半回合=${f.half} 回合=${f.full}`;
@@ -2601,6 +2630,8 @@ export const COVERAGE = CATALOG.flatMap(([cat, text]) =>
   })
 );
 
+for (const op of OPS) { const id = op.id.replace(/^dcode-extras-2026-10\//, ""); if (WORD_GAME_EDUCATION[id]) op.education = WORD_GAME_EDUCATION[id]; }
+
 // Related lookup/number-theory tools share navigation, with distinct callable IDs.
 const navigationFamilies = {"d3-wordregex":["wordLookup","patterns"],"d3-wordorder":["wordLookup","neighbors"]};
 for (const op of OPS) {
@@ -2611,30 +2642,332 @@ for (const op of OPS) {
 
 // Operation semantic metadata declarations (v1, metadata only).
 const __opSemantics = Object.freeze({
-  "d3-mastermind": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
-  "d3-maze": {"metadataVersion":1,"actionKind":"generate","actionVerbs":{"run":"generate"},"tags":["data:text"]},
-  "d3-missingletters": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
-  "d3-motus": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
-  "d3-palindrome-gen": {"metadataVersion":1,"actionKind":"generate","actionVerbs":{"run":"generate"},"tags":["data:text"]},
+  "d3-mastermind": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:identification","data:text"]},
+  "d3-maze": {"metadataVersion":1,"actionKind":"generate","actionVerbs":{"run":"generate"},"tags":["domain:recreation","purpose:generation","data:text"]},
+  "d3-missingletters": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:linguistics","purpose:identification","data:text"]},
+  "d3-motus": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:identification","data:text"]},
+  "d3-palindrome-gen": {"metadataVersion":1,"actionKind":"generate","actionVerbs":{"run":"generate"},"tags":["domain:recreation","purpose:generation","data:text"]},
   "d3-passvariants": {"metadataVersion":1,"actionKind":"generate","actionVerbs":{"run":"generate"},"tags":["domain:cryptography","purpose:key-generation","data:text"]},
-  "d3-phrasefilter": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
-  "d3-portmanteau": {"metadataVersion":1,"actionKind":"generate","actionVerbs":{"run":"generate"},"tags":["data:text"]},
-  "d3-random": {"metadataVersion":1,"actionKind":"generate","actionVerbs":{"run":"generate"},"tags":["data:text"]},
-  "d3-readability": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
-  "d3-spellingbee": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
+  "d3-phrasefilter": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:identification","data:text"]},
+  "d3-portmanteau": {"metadataVersion":1,"actionKind":"generate","actionVerbs":{"run":"generate"},"tags":["domain:linguistics","purpose:generation","data:text"]},
+  "d3-random": {"metadataVersion":1,"actionKind":"generate","actionVerbs":{"run":"generate"},"tags":["domain:recreation","purpose:generation","data:text"]},
+  "d3-readability": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:linguistics","purpose:identification","data:text"]},
+  "d3-spellingbee": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:identification","data:text"]},
   "d3-strings": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"extract"},"tags":["domain:forensics","data:text","data:bytes"]},
-  "d3-sudoku-n": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
+  "d3-sudoku-n": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:identification","data:text"]},
   "d3-timedilation": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:mathematics"]},
-  "d3-wordextend": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
-  "d3-wordfind": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
-  "d3-wordorder": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
-  "d3-wordpyramid": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
-  "d3-wordregex": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
-  "d3-wordsearch": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["purpose:identification","data:text"]},
+  "d3-wordextend": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:linguistics","purpose:identification","data:text"]},
+  "d3-wordfind": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:identification","data:text"]},
+  "d3-wordorder": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:linguistics","purpose:identification","data:text"]},
+  "d3-wordpyramid": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:identification","data:text"]},
+  "d3-wordregex": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:linguistics","purpose:identification","data:text"]},
+  "d3-wordsearch": {"metadataVersion":1,"actionKind":"analyze","actionVerbs":{"run":"analyze"},"tags":["domain:recreation","purpose:identification","data:text"]},
   "d3-zodiac": {"metadataVersion":1,"actionKind":"transform","actionVerbs":{"run":"calculate"},"tags":["domain:mathematics","data:text"]},
 });
 for (const __op of OPS) {
   const __short = String(__op.id || "").replace(/^dcode-extras-2026-10\//, "");
   const __d = __opSemantics[__short];
   if (__d) Object.assign(__op, __d);
+}
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "d3-countdown": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d3-calcspell": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "run": "encode"
+      },
+      "actionModes": [
+        {
+          "when": {
+            "dir": "decode"
+          },
+          "actionKind": "codec",
+          "verbs": {
+            "run": "decode"
+          }
+        }
+      ],
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d3-constants": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d3-birthday": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d3-date": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "calculate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "data:text"
+      ],
+      "actionModes": [
+        {
+          "when": {
+            "mode": "format"
+          },
+          "actionKind": "transform",
+          "verbs": {
+            "run": "convert"
+          }
+        }
+      ]
+    },
+    "d3-latin-date": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "convert"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d3-ami": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "run": "encode"
+      },
+      "actionModes": [
+        {
+          "when": {
+            "dir": "decode"
+          },
+          "actionKind": "codec",
+          "verbs": {
+            "run": "decode"
+          }
+        }
+      ],
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d3-chess": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "parse"
+      },
+      "tags": ["domain:recreation","purpose:identification","data:text"]
+    },
+    "d3-midi": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "convert"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text",
+        "data:bytes"
+      ],
+      "actionModes": [
+        {
+          "when": {
+            "mode": "file"
+          },
+          "actionKind": "analyze",
+          "verbs": {
+            "run": "parse"
+          }
+        }
+      ]
+    },
+    "d3-chartype": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": ["domain:text","purpose:identification","data:text"]
+    },
+    "d3-fakeid": {
+      "metadataVersion": 1,
+      "actionKind": "generate",
+      "actionVerbs": {
+        "run": "generate"
+      },
+      "tags": ["domain:recreation","purpose:generation","data:text"]
+    },
+    "d3-homoglyph": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "run": "encode"
+      },
+      "actionModes": [
+        {
+          "when": {
+            "dir": "decode"
+          },
+          "actionKind": "codec",
+          "verbs": {
+            "run": "decode"
+          }
+        }
+      ],
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d3-holecalc": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    },
+    "d3-card": {
+      "metadataVersion": 1,
+      "actionKind": "identify",
+      "actionVerbs": {
+        "run": "identify"
+      },
+      "tags": [
+        "domain:recreation",
+        "purpose:query",
+        "data:text"
+      ]
+    },
+    "d3-magicsquare": {
+      "metadataVersion": 1,
+      "actionDefault": "unreviewed",
+      "actionModes": [
+        {
+          "when": {
+            "mode": "generate"
+          },
+          "actionKind": "generate",
+          "verbs": {
+            "run": "generate"
+          }
+        },
+        {
+          "when": {
+            "mode": "verify"
+          },
+          "actionKind": "analyze",
+          "verbs": {
+            "run": "verify"
+          }
+        }
+      ],
+      "tags": [
+        "domain:mathematics",
+        "domain:recreation",
+        "math:combinatorics"
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "d3-boggle": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": ["domain:recreation","purpose:identification","data:text"]
+    },
+    "d3-letterboxed": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": ["domain:recreation","purpose:identification","data:text"]
+    },
+    "d3-jotto": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "run": "analyze"
+      },
+      "tags": ["domain:recreation","purpose:identification","data:text"]
+    },
+    "d3-anagram-gen": {
+      "metadataVersion": 1,
+      "actionKind": "generate",
+      "actionVerbs": {
+        "run": "generate"
+      },
+      "tags": [
+        "domain:mathematics",
+        "data:text"
+      ]
+    },
+    "d3-life": {
+      "metadataVersion": 1,
+      "actionKind": "transform",
+      "actionVerbs": {
+        "run": "simulate"
+      },
+      "tags": [
+        "domain:mathematics"
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}
+
+
+// Classification follows the current query or statistics operation.
+{
+  const op = OPS.find(value => value.id === "dcode-extras-2026-10/d3-anacyclic" || value.id === "d3-anacyclic");
+  if (!op) throw new Error('Missing operation declaration');
+  Object.assign(op, {"metadataVersion":1,"actionKind":"identify","actionVerbs":{"run":"identify"},"tags":["domain:linguistics","purpose:identification","data:text"]});
 }

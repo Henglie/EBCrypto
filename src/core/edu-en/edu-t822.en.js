@@ -97,6 +97,49 @@ export default {
     ],
   },
 
+  urlDefang: {
+    what:
+      "URL Defang / Fang bidirectional sanitizer: encode (Defang) turns URLs and domains into non-clickable IOC text (`.` → `[.]`, `http` → `hxxp`, `://` → `[://]`), and decode (Fang) restores defanged IOCs back to live URLs.",
+    principle:
+      "Threat-intelligence and incident reports defang indicators of compromise so editors, mail clients, and chat platforms do not auto-link or pre-fetch malicious URLs:\n\n" +
+      "- **Encode (Defang)**: applies independent toggles `dots` (`.` $\\to$ `[.]`), `http` (case-insensitive `http` $\\to$ `hxxp`, covering `https` $\\to$ `hxxps`), and `slashes` (`://` $\\to$ `[://]`) across `process` (`domains`, `fullUrls`, or `everything`).\n" +
+      "- **Decode (Fang)**: reverses `[.]` $\\to$ `.`, `hxxp` $\\to$ `http`, and `[://]` $\\to$ `://` according to the same three toggles.",
+    formulas: [
+      {
+        tex: "\\text{Defang}:\\; (\\texttt{.},\\; \\texttt{http},\\; \\texttt{://}) \\mapsto (\\texttt{[.]},\\; \\texttt{hxxp},\\; \\texttt{[://]}), \\qquad \\text{Fang} = \\text{Defang}^{-1}",
+        caption: "Three toggleable reversible IOC URL defang/fang substitutions",
+      },
+    ],
+    usage:
+      "Switch direction in this single entry: `dots`, `http`, and `slashes` apply to both directions (all enabled by default), while `process` limits replacement scope during encode (Defang). Legacy links `#/op/defangUrl` and `#/op/fangUrl` stay compatible via aliases.",
+    examples: [
+      {
+        in: "https://example.com/login",
+        param: "dir=encode, dots=true, http=true, slashes=true, process=domains",
+        out: "hxxps[://]example[.]com/login",
+        desc: "Defang: bracket dots and scheme separator, neutralize http",
+        run: { dir: "encode", params: { dots: true, http: true, slashes: true, process: "domains" } },
+      },
+      {
+        in: "hxxps[://]example[.]com/login",
+        param: "dir=decode, dots=true, http=true, slashes=true",
+        out: "https://example.com/login",
+        desc: "Fang: restore a defanged IOC back to its original URL",
+        run: { dir: "decode", params: { dots: true, http: true, slashes: true } },
+      },
+    ],
+    tips: [
+      "Switch `process` to `fullUrls` during encode if bare domain names in surrounding prose should stay untouched.",
+      "Fang restores lowercase `hxxp`; normalize `hXXp` to lowercase first if an upstream feed used mixed case.",
+      "Never open restored malicious URLs directly in a host browser—keep analysis offline.",
+    ],
+    aka: [
+      "URL Defang / Fang", "Defang URL", "Fang URL", "Refang URL",
+      "defangUrl", "fangUrl", "urlDefang", "IOC URL sanitizer", "click-safe URL",
+      "hxxp defang", "hxxp fang", "URL defanging", "URL refanging", "URL 脱敏", "URL 还原",
+    ],
+  },
+
   defangUrl: {
     what:
       "Defang URL: turn URLs and domain names into non-clickable IOC text by bracketing dots, changing `http` to `hxxp`, and bracketing `://`.",
@@ -201,8 +244,8 @@ export default {
       "Haversine distance: compute the great-circle distance between two latitude/longitude points on a sphere.",
     principle:
       "The haversine formula gives the central angle between two points:\n\n" +
-      "$\\operatorname{hav}(\\Delta\\sigma)=\\operatorname{hav}(\\varphi_2-\\varphi_1)+\\cos\\varphi_1\\cos\\varphi_2\\operatorname{hav}(\\Delta\\lambda)$, where $\\operatorname{hav}(x)=\\sin^2(x/2)$.\n\n" +
-      "The distance is $d=2R\\arctan2(\\sqrt{a},\\sqrt{1-a})$ with $R=6371000$ metres. The implementation parses exactly four comma-separated decimal values — `lat1, lng1, lat2, lng2` — in degrees, converts them to radians and returns the distance as a decimal string in metres.",
+      "$a=\\operatorname{hav}(\\Delta\\sigma)=\\operatorname{hav}(\\varphi_2-\\varphi_1)+\\cos\\varphi_1\\cos\\varphi_2\\operatorname{hav}(\\Delta\\lambda)$, where $\\operatorname{hav}(x)=\\sin^2(x/2)$.\n\n" +
+      "The distance is $d=2R\\operatorname{atan2}(\\sqrt{a},\\sqrt{1-a})$ with $R=6371000$ metres. The implementation parses exactly four comma-separated decimal values — `lat1, lng1, lat2, lng2` — in degrees, converts them to radians and returns the distance as a decimal string in metres.",
     usage:
       "Enter `lat1, lng1, lat2, lng2`, for example `51.487263,-0.124323, 38.9517,-77.1467`. One space after a comma is allowed, but leading spaces, doubled spaces or a different number of values raise an error.\n" +
       "Latitude comes first, then longitude. Negative values are accepted.",

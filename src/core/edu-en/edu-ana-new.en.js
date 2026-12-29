@@ -20,7 +20,7 @@ export default {
     usage: "Paste suspicious request parameters, URLs, or response bodies and run it; outputs the detected delimiters, keywords, probe payloads, and the inferred template engine. The one-shot detect also invokes it automatically.",
     examples: [
       { in: "{{7*7}}", out: "Jinja2/Twig probe payload", desc: "7×7 probe; rendering to 49 confirms SSTI" },
-      { in: "${7*7}", out: "FreeMarker/JSP EL probe", desc: "${} is the FreeMarker/JSP EL delimiter" },
+      { in: "${7*7}", out: "FreeMarker/JSP EL probe", desc: "`${}` is the FreeMarker/JSP EL delimiter" },
       { in: "{{''.__class__}}", out: "Jinja2 Python sandbox escape chain", desc: "accessing __class__ is a typical Python template exploitation technique" },
     ],
     tips: [
@@ -39,7 +39,7 @@ export default {
       "CRC-32/ISO-HDLC (IEEE 802.3, same as zip/gzip) is a 32-bit checksum: reflected polynomial 0xEDB88320, init=0xFFFFFFFF, refIn/refOut=true, xorOut=0xFFFFFFFF.\n\n" +
       "With only about 4.2 billion possible values, brute-forcing all possible contents for short plaintext (≤5 bytes) and comparing CRC32 is entirely feasible:\n" +
       "- 4 printable ASCII bytes: $95^{4} \\approx 81$ million, seconds\n" +
-      "- 5 printable ASCII bytes: 95⁵ ≈ 7.7 billion, a browser doing this synchronously will stall; hard cap set to 5\n" +
+      "- 5 printable ASCII bytes: $95^{5} \\approx 7.7$ billion, a browser doing this synchronously will stall; hard cap set to 5\n" +
       "- 6 bytes reaches 730 billion, infeasible in a browser; needs offline hashcat / a custom script\n\n" +
       "This tool uses table-driven + DFS incremental computation (reusing the CRC register along the search path), about 8× faster than recomputing each candidate from scratch.",
     usage: "Fill in the target CRC32 (e.g. 0x414fa339 or 414fa339), choose the charset (printable ASCII / alphanumeric / digits only) and the plaintext length cap (default 4, hard cap 5), then click Run to enumerate matching candidates.",
@@ -48,7 +48,7 @@ export default {
       { in: "CRC32=0xd1f4eb9a, charset=lower, maxLen=4", out: '"flag"', desc: 'CRC32("flag") = 0xd1f4eb9a' },
     ],
     formulas: [
-      { tex: "\\text{CRC32} = \\bigoplus_{i}\\ \\text{table}[(c \\oplus \\text{byte}_i) \\& 0xFF] \\oplus (c \\gg 8)", caption: "table-driven CRC32 incremental computation (c is the register, reused along the DFS path)" },
+      { tex: "c \\leftarrow \\text{table}[(c \\oplus \\text{byte}_i) \\mathbin{\\&} \\mathtt{0xFF}] \\oplus (c \\gg 8),\\quad \\text{CRC32} = c \\oplus \\mathtt{0xFFFFFFFF}", caption: "table-driven CRC32 incremental computation (register c starts at 0xFFFFFFFF, reused along the DFS path)" },
     ],
     tips: [
       "Classic CTF misc format: a ZIP contains a small Stored (method=0) file whose CRC32 is known but whose content is encrypted/truncated",
@@ -104,7 +104,7 @@ export default {
       { in: "ZIP + custom dictionary flag\\nctf2024\\nadmin", out: "password: ctf2024", desc: "dictionary mode verifies one by one" },
     ],
     formulas: [
-      { tex: "\\text{key}_{i+1} = \\text{CRC32}(\\text{key}_i,\\ \\text{byte})", caption: "ZipCrypto key update (table-driven CRC32)" },
+      { tex: "k_0 \\leftarrow \\mathrm{crc32}(k_0, b),\\; k_1 \\leftarrow \\bigl((k_1 + (k_0 \\mathbin{\\&} \\mathtt{0xFF})) \\cdot 134775813 + 1\\bigr) \\bmod 2^{32},\\; k_2 \\leftarrow \\mathrm{crc32}(k_2, k_1 \\gg 24)", caption: "ZipCrypto 3-key per-byte update (PKWARE APPNOTE §6.1; crc32 is single-byte register step)" },
     ],
     tips: [
       "Frequent CTF misc format: given an encrypted ZIP whose password is a weak one (digits, common words), just enumerate",
@@ -116,7 +116,7 @@ export default {
     aka: ["zip password crack", "zipcrypto brute", "zip 弱口令", "zip 密码爆破", "zip爆破", "zip密码破解", "ZipCrypto crack", "zip字典爆破", "压缩包密码爆破", "zip brute force", "PKWARE加密破解", "zip口令爆破"],
   },
   huffmanCodec: {
-    what: "Huffman coding: lossless compression assigning variable-length codes by symbol frequency (frequent = short). Two modes — frequency mode (input statistics or a weights table → deterministic canonical codes) and table mode (user-supplied symbol→code table), both directions.",
+    what: "Huffman coding (devised by David A. Huffman in 1952): lossless prefix-free compression assigning variable-length codes by symbol frequency, supporting both deterministic canonical `freq` mode and explicit `table` mode.",
     principle:
       "Two steps: (1) build the tree with a min-heap keyed by (frequency, smallest byte), merging the two smallest nodes until one tree remains; the assignment follows the canonical rule (sort by code length then byte value, incrementing codes), so both ends derive the identical table. (2) encode by concatenating code words per symbol, pack bits MSB-first into bytes, with bitLen recording the true bit count. Decoding walks the table bit by bit. The prefix-free property guarantees unambiguous decoding.",
     usage: "Encode: pick a mode (frequency mode may take a weights table; empty = count from input), paste text → table + hex + bitLen. Decode: paste hex, set bitLen, supply the same weights/table → original text.",
@@ -124,12 +124,7 @@ export default {
       { in: "ABRACADABRA (frequency mode, from input)", out: "A=0, R=10, B=110, C=1110, D=1111 (canonical), 23 bits → hex 69cf68, bitLen=23", desc: "Classic example: 5 symbols, frequencies 5/2/2/1/1" },
       { in: "Table mode: a 0 / b 110 / c 111 / d 10 + input abdacdbcdabcd", out: "29-bit stream (hex 69ede6f0), decodes back to the original", desc: "User tables need not be canonical, only prefix-free" },
     ],
-    tips: [
-      "Frequency-mode decoding requires the same weights table used for encoding (or re-count the same source text); a different table yields garbage or a truncation error.",
-      "Lines starting with '#' are comments in weights/table inputs; the '#' symbol itself is written \"#\" or \\x23.",
-      "Weights accept \\xNN/0xNN for arbitrary bytes; Chinese text expands into multi-byte UTF-8 symbols.",
-      "The bitstream ships as hex + bitLen as two separate values — no private container format is defined.",
-    ],
+    tips: ["In `freq` mode, decoding requires the exact same `weights` (or weight source) used for encoding.","Canonical Huffman preserves optimal code lengths while reassigning bit patterns lexicographically by `(length, byte)`, so its concrete `0/1` codewords can differ from non-canonical textbook/dCode trees (like the `DCODEMOI` diagram) without affecting optimality."],
     aka: ["huffman", "huffman coding", "huffman encode", "huffman decode", "canonical huffman", "huffman table", "prefix code", "huffman compression", "huffman tree", "variable length code", "赫夫曼编码"],
   },
 };

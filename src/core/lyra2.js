@@ -277,6 +277,10 @@ function lyra2Run(text, p = {}) {
 
 register({
   id: "lyra2",
+  metadataVersion: 1,
+  actionKind: "derive",
+  actionVerbs: {"run":"derive"},
+  tags: ["domain:cryptography","purpose:key-derivation"],
   cat: "hash",
   name: "Lyra2 密钥派生",
   desc: "Lyra2 内存硬口令 KDF（PHC 2014，Blake2b 海绵位率 768bit）：reduced-round duplex 填充内存矩阵 + 奇偶轮 Wandering 随机访问。抗 GPU/ASIC 暴力。参数 tCost（轮数）/mCost（行数，≥2）/nCols（basil 参数）/kLen。",

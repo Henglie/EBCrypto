@@ -15,6 +15,8 @@
  * 契约：register({ id:"stegpy", cat:"stego", name, desc, encode, decode, acceptsBytes })。
  */
 import { register } from "./registry.js";
+import { protectionParameters } from "./protectionMode.js";
+import { STEGO_PROTECTION_EDUCATION } from "./stegoProtectionEducation.js";
 import { decodePNG, rgbaToDataURL, dataURLToBytes } from "./stegoPixels.js";
 import { fernetEncrypt, fernetDecrypt } from "./modern.js";
 import { randomBytes as randBytes } from "./randSource.js"; // 统一随机源（默认档 system 逐字节零回归）
@@ -146,10 +148,24 @@ function rgbToRgba(rgb) {
   return out;
 }
 
+function _stegpyCarrierImg(text, p) {
+  if (p && p.rawBytes && p.rawBytes.length) return decodePNG(p.rawBytes);
+  if (p && p.fields && p.fields.carrier) {
+    const carrier = p.fields.carrier;
+    if (carrier.kind === "bytes") return decodePNG(carrier.value);
+    return decodePNG(dataURLToBytes(carrier.value));
+  }
+  return decodePNG(dataURLToBytes(text));
+}
+
 // ---- op ----
 async function stegpyEncodeOp(text, p = {}) {
-  const img = decodePNG(p && p.rawBytes && p.rawBytes.length ? p.rawBytes : dataURLToBytes(text));
-  const message = new TextEncoder().encode(String(p.message || ""));
+  p = protectionParameters(p, "fernet");
+  const img = _stegpyCarrierImg(text, p);
+  const msgStr = p && p.fields && p.fields.message != null
+    ? String(p.fields.message.value ?? "")
+    : String(p.message || "");
+  const message = new TextEncoder().encode(msgStr);
   const bits = [1, 2, 4].includes(Number(p.bits)) ? Number(p.bits) : 2;
   let payload = formatMessage(message, null);
   if (p.password) {
@@ -168,7 +184,11 @@ async function stegpyEncodeOp(text, p = {}) {
 }
 
 async function stegpyDecodeOp(text, p = {}) {
-  const img = decodePNG(p && p.rawBytes && p.rawBytes.length ? p.rawBytes : dataURLToBytes(text));
+  if (p && p.fields && Object.prototype.hasOwnProperty.call(p.fields, "message")) {
+    throw new Error("stegpy 解码方向不接受隐藏消息字段");
+  }
+  p = protectionParameters(p, "fernet");
+  const img = _stegpyCarrierImg(text, p);
   let payload = stegpyDecodeBits(rgbaToRgb(img.data));
   if (p.password) {
     if (payload.length < 16) throw new Error("数据过短，无法解密");
@@ -212,10 +232,22 @@ async function stegpyDecodeOp(text, p = {}) {
 }
 
 register({
-  id: "stegpy", cat: "stegoFile", name: "stegpy 隐写（stegv3）",
+  id: "stegpy",
+  metadataVersion: 1,
+  actionDefault: "unreviewed",
+  actionModes: [{"when":{"protection":"plain"},"actionKind":"transform","verbs":{"encode":"embed","decode":"extract"}},{"when":{"protection":"fernet"},"actionKind":"cipher","verbs":{"encode":"encrypt","decode":"decrypt"}}],
+  tags: ["domain:cryptography", "purpose:steganography"],
+  education: STEGO_PROTECTION_EDUCATION.stegpy,
+  cat: "stegoFile", name: "stegpy 隐写（stegv3）",
   desc: "stegpy 工具兼容隐写：bit 平面交错 1/2/4 位 + 可选 PBKDF2-Fernet 密码加密，无损图像载体（stegv3 魔数帧）",
+  fieldsMode: "slots",
+  fields: [
+    { key: "carrier", label: "载体 PNG", labelKey: "ui.field.carrierPng", accepts: ["bytes", "text"], fileImport: "image", required: true, directions: ["encode", "decode"] },
+    { key: "message", label: "隐藏消息", labelKey: "ui.field.hiddenMessage", mirrorParam: "message", accepts: ["text"], fileImport: "text", required: true, directions: ["encode"] },
+  ],
   params: [
-    { key: "message", label: "待隐藏文本", type: "text", default: "", placeholder: "编码方向要藏进图片的文本" },
+    {"key":"protection","label":"保护模式","labelKey":"ui.protectionMode.label","type":"select","default":"auto","options":[{"value":"auto","label":"兼容自动模式","labelKey":"ui.actionMode.auto"},{"value":"plain","label":"仅隐写（不加密）","labelKey":"ui.protectionMode.plain"},{"value":"fernet","label":"PBKDF2 / Fernet","labelKey":"ui.protectionMode.fernet"}]},
+    { key: "message", uiHidden: true, label: "待隐藏文本", type: "text", default: "", placeholder: "编码方向要藏进图片的文本" },
     { key: "bits", label: "每像素位数", type: "select", default: 2,
       options: [
         { value: 1, label: "1 位（最隐蔽，容量最小）" },

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>码小妹 · EBCrypto — 极简原生模式</title>
+  <meta name="description" content="码小妹 · EBCrypto 极简原生浏览器控件界面：基于统一无头引擎薄适配，零框架、零主题、零字体依赖、纯前端零外发。" />
+  <link rel="icon" type="image/png" sizes="32x32" href="public/icons/app-icon-32.png" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="src/ui-minimal/layout.css" />
+  <script type="module" src="src/ui-minimal/app.js"></script>
+</head>
+<body>
+  <div id="minSwUpdateBanner" class="min-sw-banner" role="status" aria-live="polite" hidden>
+    <span id="minSwUpdateText">检测到新版本已就绪</span>
+    <button type="button" id="minSwUpdateBtn">立即刷新更新</button>
+    <button type="button" id="minSwUpdateDismiss" aria-label="稍后">×</button>
+  </div>
+
+  <!-- 顶栏：与 index.html 1:1 对齐，零多余塞入按钮；切壳入口收敛在「环境」弹窗中 -->
+  <header class="min-topbar" id="minTopbar">
+    <div class="min-topbar-brand">
+      <img src="public/icons/app-icon-32.png" alt="" width="24" height="24" />
+      <a href="#/home" id="minBrand" class="min-brand-link">码小妹</a>
+    </div>
+
+    <div class="min-topbar-search" id="minSearchWrap">
+      <input
+        type="search"
+        id="minSearch"
+        data-ui-role="SearchBox"
+        data-ui-slot="command-search"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded="false"
+        aria-controls="minSearchResults"
+        aria-label="搜索编解码 / 加解密"
+        placeholder="搜索编解码 / 加解密（中文 / 拼音 / 英文 / 别名 / #标签）"
+        autocomplete="off"
+        spellcheck="false"
+      />
+      <kbd aria-hidden="true">Ctrl K</kbd>
+      <dialog id="minSearchResults" class="min-search-results" role="listbox" aria-label="算法搜索结果"></dialog>
+    </div>
+
+    <div class="min-topbar-actions" id="minTopbarActions">
+      <a href="#/all" id="minBtnAllOps">全部算法</a>
+      <a href="#/about" id="minBtnAbout">关于</a>
+      <button type="button" id="minBtnEnv">环境</button>
+      <a href="#/plugins" id="minBtnPlugins">扩展</a>
+      <select id="minLang" aria-label="语言 / Language"></select>
+      <a id="minBtnUpdate" href="https://pan.quark.cn/s/8b85e4a2d220" target="_blank" rel="noopener noreferrer">
+        <span id="minBtnUpdateLabel">检查更新</span>
+        <small id="minAppVer">v0.1.17</small>
+      </a>
+      <a id="minBtnRepo" href="https://github.com/Henglie/EBCrypto" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </div>
+  </header>
+
+  <!-- 双栏主壳：纯 CSS 折叠不重建 DOM、不丢滚动与焦点、不致中心工作区变形 -->
+  <div class="min-layout" id="minLayout" data-nav-collapsed="0">
+    <nav class="min-sidenav" id="minSidenav" aria-label="算法分类导航"></nav>
+    <div
+      class="min-nav-resizer"
+      id="minNavResizer"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="拖动调整侧栏宽度"
+      tabindex="0"
+      title="拖动调整侧栏宽度（双击重置）"
+    ></div>
+    <main class="min-workspace" id="minWorkspace" data-ui-slot="workspace" tabindex="-1">
+      <p>正在加载算法引擎...</p>
+    </main>
+  </div>
+
+  <dialog id="minConsentDialog" aria-labelledby="minConsentTitle">
+    <form method="dialog">
+      <h2 id="minConsentTitle">确认联网请求</h2>
+      <p id="minConsentDesc"></p>
+      <dl id="minConsentDetails" class="min-kv-list"></dl>
+      <menu class="min-dialog-actions">
+        <button type="submit" value="cancel" id="minConsentCancel">取消（绝不发送）</button>
+        <button type="submit" value="confirm" id="minConsentConfirm">确认发送</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <dialog id="minModalDialog" class="min-modal-dialog" aria-labelledby="minModalTitle">
+    <header class="min-modal-header">
+      <h2 id="minModalTitle"></h2>
+      <button type="button" id="minModalClose" aria-label="关闭">×</button>
+    </header>
+    <div id="minModalBody" class="min-modal-body"></div>
+  </dialog>
+</body>
+</html>

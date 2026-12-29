@@ -319,6 +319,17 @@ function encodeOutput(bytes, enc) {
 // ZUC op（流密码，encode=decode 自反）
 register({
   id: "zuc",
+  ioPresentation: {
+    version: 1,
+    input: {
+      encode: { owner: "view", defaultView: "text" },
+      decode: { owner: "view", defaultView: "hex" },
+    },
+    output: {
+      encode: { owner: "operation", defaultView: "text", parameter: "outEnc" },
+      decode: { owner: "operation", defaultView: "text", parameter: "outEnc" },
+    },
+  },
   family: "zuc",
   familyLabel: "128",
   metadataVersion: 1,

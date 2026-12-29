@@ -189,6 +189,10 @@ function bwtDecodeOp(text, p) {
 // ============================================================
 register({
   id: "bwt",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","purpose:transformation","data:text"],
   cat: "modern",
   name: "BWT 块排序变换",
   desc: "Burrows-Wheeler 变换（bzip2 核心，可逆不加密）。encode 输出 'BWT串|primary'；哨兵模式末尾加 $ 无需 primary。decode 用 LF-mapping 还原",

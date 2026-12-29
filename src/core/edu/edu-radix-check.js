@@ -40,7 +40,7 @@ export default {
       { in: "400638133393", param: "编码", out: "1", desc: "完整 4006381333931" },
     ],
     formulas: [
-      { tex: "d_{13} = (10 - (\\textstyle\\sum_{i} w_i d_i) \\bmod 10) \\bmod 10", caption: "奇位权 1、偶位权 3" },
+      { tex: "d_{13} = \\big(10 - ((\\textstyle\\sum_{i=1}^{12} w_i d_i) \\bmod 10)\\big) \\bmod 10", caption: "奇位权 1、偶位权 3" },
     ],
     tips: ["前 2-3 位是国家/地区码，比如 690-699 是中国大陆。", "EAN-13 和 UPC-A 权重相反（EAN 奇位×1，UPC 奇位×3），别搞混。"],
     aka: ["ean13", "ean-13", "商品条码", "商品码", "条形码校验", "EAN13", "European Article Number", "欧洲商品编码", "国际商品条码", "超市条码", "条码校验位", "商品条形码"],

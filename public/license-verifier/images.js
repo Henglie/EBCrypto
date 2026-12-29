@@ -18,30 +18,50 @@
     }
     return { image, info };
   }
-  /** 只解析 PNG/JPEG 头部拿真实尺寸；不套 LIMITS 上限（上传端要能先缩再验）。 */
+  /** 只解析 PNG/JPEG 头部拿真实尺寸；先判魔数与动画块，不套 LIMITS 边长上限（上传端先缩再验）。 */
   function peekRaster(bytes) {
-    if (bytes.length < 24) return null;
     const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    if (v.getUint32(0) === 0x89504e47 && v.getUint32(12) === 0x49484452) {
-      return { mime: "image/png", width: v.getUint32(16), height: v.getUint32(20) };
+    if (bytes.length >= 8 && [137, 80, 78, 71, 13, 10, 26, 10].every((n, idx) => bytes[idx] === n)) {
+      let pos = 8, chunks = 0, width = 0, height = 0, ended = false;
+      while (pos + 12 <= bytes.length) {
+        const len = v.getUint32(pos), end = pos + 12 + len;
+        if (++chunks > 4096 || end > bytes.length) throw new Error("IMAGE_CORRUPT");
+        const type = String.fromCharCode(...bytes.subarray(pos + 4, pos + 8));
+        if (!/^[A-Za-z]{4}$/.test(type)) throw new Error("IMAGE_CORRUPT");
+        if (chunks === 1) {
+          if (type !== "IHDR" || len !== 13) throw new Error("IMAGE_CORRUPT");
+          width = v.getUint32(pos + 8);
+          height = v.getUint32(pos + 12);
+        } else if (type === "IHDR") throw new Error("IMAGE_CORRUPT");
+        if (type === "acTL") throw new Error("IMAGE_ANIMATED");
+        if (type === "IEND") { if (len || end !== bytes.length) throw new Error("IMAGE_CORRUPT"); ended = true; break; }
+        pos = end;
+      }
+      if (!ended) throw new Error("IMAGE_CORRUPT");
+      return { mime: "image/png", width, height };
     }
-    if (bytes[0] === 0xff && bytes[1] === 0xd8) {
-      let i = 2;
-      while (i + 9 < bytes.length) {
-        if (bytes[i] !== 0xff) { i++; continue; }
-        const marker = bytes[i + 1]; i += 2;
+    if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xd8) {
+      let i = 2, markers = 0;
+      while (i < bytes.length) {
+        if (++markers > 65536 || bytes[i++] !== 0xff) throw new Error("IMAGE_CORRUPT");
+        while (i < bytes.length && bytes[i] === 0xff) i++;
+        if (i >= bytes.length) throw new Error("IMAGE_CORRUPT");
+        const marker = bytes[i++];
+        if (marker === 0xd9 || marker === 0xda) break;
         if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
-        if (marker === 0xd9) break;
+        if (i + 2 > bytes.length) throw new Error("IMAGE_CORRUPT");
         const len = v.getUint16(i);
-        if (len < 2) break;
+        if (len < 2 || i + len > bytes.length) throw new Error("IMAGE_CORRUPT");
         if ((marker >= 0xc0 && marker <= 0xc3) || (marker >= 0xc5 && marker <= 0xc7) ||
             (marker >= 0xc9 && marker <= 0xcb) || (marker >= 0xcd && marker <= 0xcf)) {
+          if (len < 8) throw new Error("IMAGE_CORRUPT");
           return { mime: "image/jpeg", width: v.getUint16(i + 5), height: v.getUint16(i + 3) };
         }
         i += len;
       }
+      throw new Error("IMAGE_CORRUPT");
     }
-    return null;
+    throw new Error("IMAGE_TYPE");
   }
   function loadRawImage(url) {
     return new Promise((resolve, reject) => {
@@ -64,10 +84,15 @@
    */
   async function uploadRaster(file, kind) {
     const limit = api.LIMITS[kind];
-    if (file.size > limit.bytes) throw new Error("IMAGE_BYTES");
+    if (!limit || !["icon", "feed"].includes(kind)) throw new Error("IMAGE_KIND");
+    if (!file.size || file.size > limit.bytes) throw new Error("IMAGE_BYTES");
     const bytes = new Uint8Array(await file.arrayBuffer());
     const peek = peekRaster(bytes);
-    if (!peek || !peek.width || !peek.height || Math.max(peek.width, peek.height) > 4096) throw new Error("IMAGE_DIMENSIONS");
+    if (file.type) {
+      if (file.type !== "image/png" && file.type !== "image/jpeg") throw new Error("IMAGE_TYPE");
+      if (file.type !== peek.mime) throw new Error("IMAGE_MIME");
+    }
+    if (!peek.width || !peek.height || Math.max(peek.width, peek.height) > 4096) throw new Error("IMAGE_DIMENSIONS");
     const image = await loadRawImage(`data:${peek.mime};base64,${api.encode64(bytes)}`);
     const maxSide = Math.min(kind === "icon" ? 256 : 960, limit.side);
     const targetBytes = kind === "icon" ? 96 * 1024 : 320 * 1024;

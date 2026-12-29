@@ -1192,6 +1192,12 @@ function argon2Compare(text, p) {
 
 register({
   id: "argon2",
+  ioPresentation: {"version":1,"output":{"run":{"owner":"operation","defaultView":"text","parameter":"outputFormat"}}},
+  metadataVersion: 1,
+  actionKind: "derive",
+  actionVerbs: {"run":"derive"},
+  actionModes: [{"when":{"mode":"compare"},"actionKind":"compare","verbs":{"run":"compare"}}],
+  tags: ["domain:cryptography","purpose:key-derivation"],
   acceptsBytes: true,
   cat: "hash",
   name: "Argon2 KDF（Argon2d/i/id）",
@@ -1199,7 +1205,7 @@ register({
   params: [
     { key: "mode", label: "模式", type: "select", default: "derive", options: [
       { value: "derive", label: "派生（原有模式）" },
-      { value: "compare", label: "比对 PHC hash（同 CyberChef Argon2 compare）" },
+      { value: "compare", label: "比对 PHC hash（Argon2 校验）" },
     ] },
     { key: "encodedHash", label: "Encoded hash（compare 模式）", type: "text", default: "", placeholder: "$argon2id$v=19$m=...$salt$hash" },
     { key: "type", label: "类型", type: "select", default: "argon2id", options: [
@@ -1261,6 +1267,10 @@ register({
 
 register({
   id: "tiger",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"],
   acceptsBytes: true,
   cat: "hash",
   name: "Tiger / Tiger2 哈希（192-bit）",
@@ -1279,6 +1289,10 @@ register({
 
 register({
   id: "kupyna",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"],
   acceptsBytes: true,
   cat: "hash",
   name: "Kupyna 哈希（DSTU 7564:2014）",

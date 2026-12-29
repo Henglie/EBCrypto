@@ -1,3 +1,4 @@
+import { uiServices } from "../engine/uiServices.js";
 /*
  * ioCodingToolbar.js — 全局输入/输出编码工具栏（文本 / 字节双模）。
  *
@@ -25,9 +26,10 @@
 import {
   CHARSETS, VIEWS, detectBom, decodeText, encodeText,
   bytesToView, viewToBytes, normalizeCharset, normalizeBitOrder,
-} from "../core/ioCoding.js";
-import { COMMON_IO_VIEWS, ioPresentationRule, ioPresentationExtraViews } from '../core/ioPresentation.js';
+} from "../engine/domains/io.js";
+import { COMMON_IO_VIEWS, ioPresentationRule, ioPresentationExtraViews } from '../engine/domains/io.js';
 import { attachAnchoredMenu } from './anchoredMenu.js';
+import { animateFeedback } from './expressiveMotion.js';
 
 const BOM_LABELS = new Set(CHARSETS.filter((c) => c.bom).map((c) => c.label));
 
@@ -119,8 +121,8 @@ export function resetIoCodingDefaults() {
 
 function t(key, ...args) {
   try {
-    if (typeof window !== "undefined" && typeof window.__ebctfT === "function") {
-      const s = window.__ebctfT(key, ...args);
+    if (typeof window !== "undefined" && typeof uiServices.t === "function") {
+      const s = uiServices.t(key, ...args);
       if (s && s !== key) return s;
     }
   } catch { /* i18n 不可用时回退 */ }
@@ -266,6 +268,7 @@ function ensureStyles() {
 }
 .io-coding-heading { font-weight: 600; color: var(--on-surface); }
 .io-coding-options, .io-coding-field { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
+.io-coding-field[hidden] { display: none; }
 .io-coding-label { font-size: var(--fs-xs); line-height: 1.5; }
 .io-coding-select {
   height: 36px; width: min(160px, 100%); padding: 0 var(--sp-3);
@@ -276,15 +279,16 @@ function ensureStyles() {
 .io-coding-select:focus { outline: 2px solid var(--primary); border-color: transparent; }
 .io-coding-seg {
   display: inline-flex; background: var(--surface-2);
-  border-radius: var(--r-full); padding: 4px; min-width: 0; max-width: 100%; overflow-x: auto;
+  border-radius: var(--r-md); padding: 4px; min-width: 0; max-width: 100%; overflow-x: auto;
 }
 .io-coding-seg button {
   flex-shrink: 0;
-  height: 26px; padding: 0 var(--sp-2); border-radius: var(--r-full);
+  height: 26px; padding: 0 var(--sp-2); border-radius: var(--r-sm);
   font-size: var(--fs-xs); color: var(--on-surface-var); white-space: nowrap;
 }
-.io-coding-seg.m3-segmented > button { flex: 1 0 auto; }
-.io-coding-seg button.on { background: var(--primary); color: var(--on-primary); font-weight: 600; }
+.io-coding-seg.m3-segmented > button { flex: 1 0 auto; font-weight: 500; }
+.io-coding-seg:not(.m3-segmented) button.on { background: var(--primary); color: var(--on-primary); font-weight: 500; }
+.io-coding-seg.m3-segmented > button.on { background: transparent; color: var(--on-primary); font-weight: 500; }
 .io-coding-seg.m3-segmented { flex-shrink: 1; }
 .io-coding-bom {
   display: inline-flex; align-items: center;
@@ -337,7 +341,7 @@ export function attachIoCodingToolbar(area, opts = {}) {
 
   const charsetSel = el("select", { class: "io-coding-select", "aria-label": t("ui.io.charset") });
   charsetSel.append(el("option", { value: "auto", title: t("ui.io.charsetAutoHint") }, t("ui.io.charsetAuto")));
-  const isCnBase = typeof window !== "undefined" && typeof window.__ebctfIsCnBase === "function" ? window.__ebctfIsCnBase() : true;
+  const isCnBase = typeof window !== "undefined" && typeof uiServices.isCnBase === "function" ? uiServices.isCnBase() : true;
   for (const c of CHARSETS) {
     const label = !isCnBase && c.label === "gbk" ? "GBK (incl. GB2312)" : c.name;
     charsetSel.append(el("option", { value: c.label, title: c.label }, label));
@@ -397,6 +401,25 @@ export function attachIoCodingToolbar(area, opts = {}) {
     viewSeg.append(b);
   }
 
+  const bitOrderSel = el("select", {
+    class: "io-coding-select io-coding-bitorder-select",
+    "data-io-bitorder": stateScope,
+    "aria-label": t("ui.io.bitOrder"),
+    title: t("ui.io.bitOrderHint"),
+  },
+    el("option", { value: "msb" }, t("ui.io.bitOrder.msb")),
+    el("option", { value: "lsb" }, t("ui.io.bitOrder.lsb")),
+  );
+  const bitOrderField = el("label", {
+    class: "io-coding-field io-coding-bitorder",
+    title: t("ui.io.bitOrderHint"),
+    hidden: state.view !== "bits",
+  },
+    el("span", { class: "io-coding-label" }, t("ui.io.bitOrder")),
+    bitOrderSel,
+  );
+  bitOrderSel.addEventListener("change", () => controller.setBitOrder(bitOrderSel.value));
+
   const bomInput = el("input", { type: "checkbox", "aria-label": t("ui.io.keepBom") });
   const bomLabel = el("label", { class: "io-coding-bom", title: t("ui.io.keepBomHint") },
     bomInput, el("span", {}, t("ui.io.keepBom")));
@@ -412,6 +435,7 @@ export function attachIoCodingToolbar(area, opts = {}) {
         el("span", { class: "io-coding-label" }, t("ui.io.charset")),
         charsetSel,
       ),
+      bitOrderField,
       bomLabel,
     ),
     status,
@@ -447,6 +471,7 @@ export function attachIoCodingToolbar(area, opts = {}) {
     status.classList.remove("warn", "error");
     if (k === "warn") status.classList.add("warn");
     else if (k === "error") status.classList.add("error");
+    if (s) animateFeedback(status);
   }
 
   function setBomTip(text) {
@@ -493,6 +518,11 @@ export function attachIoCodingToolbar(area, opts = {}) {
         it.setAttribute('aria-checked', String(it.dataset.view === cur));
       }
     }
+    const showBitOrder = state.view === "bits" && !viewLockLabel;
+    bitOrderField.hidden = !showBitOrder;
+    bitOrderSel.disabled = !showBitOrder;
+    bitOrderSel.value = state.bitOrder;
+    if (bitOrderSel.value !== state.bitOrder) bitOrderSel.value = "msb";
     const supports = bomSupported(state.charset);
     bomInput.checked = state.keepBom && supports;
     bomInput.disabled = !supports;
@@ -580,7 +610,7 @@ export function attachIoCodingToolbar(area, opts = {}) {
     // 输出侧不再强制文本视图：op 返回 {text, bytes} 时由视图渲染 hex/base64；
     // 仅返回文本的 op，非文本视图保持原文并给"不适用"提示（formatOutput 内已有，不会双编码）。
     // 锁视图只用于输入侧：算法自带"域元素进制/码表"类编码时，文本↔字节视图语义不成立。
-    const lockParam = stateScope === "input" ? selfEncoded : null;
+    const lockParam = stateScope === "input" || presentation?.owner === 'operation' ? selfEncoded : null;
     const nextLock = lockParam ? String(lockParam.label || lockParam.key || "") : "";
     if (nextLock !== viewLockLabel) { viewLockLabel = nextLock; syncControls(); }
     // 默认视图跟随 op 的默认编码（用户没手动选过视图时）：

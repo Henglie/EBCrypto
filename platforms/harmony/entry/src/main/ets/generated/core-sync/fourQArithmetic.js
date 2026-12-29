@@ -1,0 +1,19 @@
+// FourQ public affine arithmetic over Fp[i]/(i²+1), p=2^127-1.
+// Parameters: Microsoft FourQlib FourQ_params.h (little-endian 64-bit limbs),
+// cofactor 392: eccp2.c cofactor_clearing. This is not SchnorrQ or ECDH.
+const p = (1n << 127n) - 1n, mod = x => ((x % p) + p) % p;
+const add=(a,b)=>[mod(a[0]+b[0]),mod(a[1]+b[1])],neg=a=>[mod(-a[0]),mod(-a[1])];
+const mul=(a,b)=>[mod(a[0]*b[0]-a[1]*b[1]),mod(a[0]*b[1]+a[1]*b[0])];
+function inv(a){let t=mod(a[0]*a[0]+a[1]*a[1]);if(!t)throw new Error('Non-invertible Fp2 value');let e=p-2n,r=1n;while(e){if(e&1n)r=r*t%p;t=t*t%p;e>>=1n;}return [a[0]*r%p,mod(-a[1]*r)];}
+const one=[1n,0n],same=(a,b)=>a[0]===b[0]&&a[1]===b[1];
+export const FOUR_Q = Object.freeze({id:'FourQ',model:'edwards-fp2',p,h:392n,n:0x29cbc14e5e0a72f05397829cbc14e5dfbd004dfe0f79992fb2540ec7768ce7n,
+ d:Object.freeze([0xe40000000000000142n,0x5e472f846657e0fcb3821488f1fc0c8dn]),
+ G:Object.freeze([Object.freeze([0x1a3472237c2fb305286592ad7b3833aan,0x1e1f553f2878aa9c96869fb360ac77f6n]),Object.freeze([0xe3fee9ba120785ab924a2462bcbb287n,0x6e1c4af8630e024249a7c344844c8b5cn])])});
+export function fourQOnCurve(P){if(P===null)return true;if(!Array.isArray(P)||P.length!==2||P.some(v=>!Array.isArray(v)||v.length!==2||v.some(x=>typeof x!=='bigint'||x<0n||x>=p)))return false;const xx=mul(P[0],P[0]),yy=mul(P[1],P[1]);return same(add(neg(xx),yy),add(one,mul(FOUR_Q.d,mul(xx,yy))));}
+export const fourQNegate=P=>P===null?null:[neg(P[0]),[...P[1]]];
+function sum(P,Q){if(P===null)return Q;if(Q===null)return P;const[x,y]=P,[u,v]=Q,d=mul(FOUR_Q.d,mul(mul(x,u),mul(y,v))),X=mul(add(mul(x,v),mul(y,u)),inv(add(one,d))),Y=mul(add(mul(y,v),mul(x,u)),inv(add(one,neg(d))));return same(X,[0n,0n])&&same(Y,one)?null:[X,Y];}
+export function fourQAdd(P,Q){if(!fourQOnCurve(P)||!fourQOnCurve(Q))throw new Error('Invalid FourQ point');return sum(P,Q);}
+export function fourQMultiply(P,k){if(!fourQOnCurve(P)||typeof k!=='bigint'||k.toString(2).replace('-','').length>4096)throw new Error('Invalid FourQ point/scalar');if(k<0n){P=fourQNegate(P);k=-k;}let R=null;while(k){if(k&1n)R=sum(R,P);k>>=1n;if(k)P=sum(P,P);}return R;}
+export function fourQDecode(text){text=String(text??'').trim();if(/^g$/i.test(text))return FOUR_Q.G;if(/^(o|infinity|00)$/i.test(text))return null;if(text.length>2048)throw new Error('FourQ point exceeds 2048 characters');let data;try{data=JSON.parse(text);}catch{throw new Error('FourQ: use [["0xReX","0xImX"],["0xReY","0xImY"]]');}if(!Array.isArray(data)||data.length!==2||data.some(v=>!Array.isArray(v)||v.length!==2||v.some(x=>typeof x!=='string'||!/^(0x[0-9a-f]+|[0-9]+)$/i.test(x))))throw new Error('FourQ coordinates must be exact integer strings');const P=data.map(v=>v.map(BigInt));if(!fourQOnCurve(P))throw new Error('Point is outside FourQ');return same(P[0],[0n,0n])&&same(P[1],one)?null:P;}
+export const fourQEncode=P=>{if(!fourQOnCurve(P))throw new Error('Invalid FourQ point');return P===null?'O':JSON.stringify(P.map(v=>v.map(x=>'0x'+x.toString(16))));};
+export function fourQRun(_text,params={}){const P=fourQDecode(params.P??'G'),operation=params.op||'add';let R;if(['add','sub'].includes(operation)){const Q=fourQDecode(params.Q??'G');R=fourQAdd(P,operation==='sub'?fourQNegate(Q):Q);}else if(['mul','double'].includes(operation)){const raw=operation==='double'?'2':String(params.k??'2').trim();if(raw.length>1236||! /^-?(0x[0-9a-f]+|[0-9]+)$/i.test(raw))throw new Error('Invalid scalar');const k=raw.startsWith('-')?-BigInt(raw.slice(1)):BigInt(raw);R=fourQMultiply(P,operation==='double'?2n:k);}else throw new Error('Unknown point operation');return ['FourQ · Fp2 affine point arithmetic',`p = ${p}; i² = -1; cofactor h = 392`,`Operation: ${operation}`,`Result: ${fourQEncode(R)}`,'Coordinates: [[Re(x),Im(x)],[Re(y),Im(y)]]. This JSON is not the FourQ compressed wire format.'].join('\n');}

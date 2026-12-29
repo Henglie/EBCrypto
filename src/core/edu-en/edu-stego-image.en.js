@@ -24,7 +24,7 @@ export default {
       { in: "color image scrambled per channel by a MATLAB/GitHub experiment script", param: "tick per-channel, fill a/b/convention from the script", out: "original restored", desc: "R/G/B planes scrambled independently, alpha untouched" },
     ],
     formulas: [
-      { tex: "\\begin{pmatrix}x'\\\\y'\\end{pmatrix}=\\begin{pmatrix}2&1\\\\1&1\\end{pmatrix}\\begin{pmatrix}x\\\\y\\end{pmatrix}\\bmod N", caption: "Arnold cat map matrix" },
+      { tex: "\\begin{pmatrix}x'\\\\y'\\end{pmatrix}=\\begin{pmatrix}1&1\\\\1&2\\end{pmatrix}\\begin{pmatrix}x\\\\y\\end{pmatrix}\\bmod N", caption: "Arnold cat map matrix (classic a=b=1 form)" },
       { tex: "x'=(x+ay)\\bmod W,\\ y'=(y+b x')\\bmod H", caption: "M×N rectangle: row/column moduli split (two shears)" },
     ],
     tips: ["An image obviously block-scrambled and square → try Arnold. If you don't know the iteration count, just keep iterating; the moment it suddenly looks clear is the restore point.", "Scrambled by a Python cat-map script and this tool cannot restore it? Likely a row/column convention mismatch: enable Row-first, fill a/b as-is and decode once — no swapping, no need to iterate to the period.", "Rectangles work too: the cat map is not limited to squares — row/column moduli split by width/height. Circulating scripts often support squares only; for rectangular scrambles suspect a generalized cat map.", "GitHub/MATLAB image-encryption experiments often scramble per channel (img[:,:,i] each pass) — tick Per-channel to match (the alpha channel does not take part)."],
@@ -142,14 +142,14 @@ export default {
   arnoldCatBrute: {
     what: "Arnold Cat Map brute-force: when you don't know the Arnold parameters (a/b/iterations), exhaustively try every combination in reverse and tile the candidates into a grid image — scan the grid and spot the restored image. Can scan both conventions (column-first ∪ row-first).",
     principle:
-      "The parameterized Arnold matrix is $\\begin{pmatrix}1&a\\\\b&ab+1\\end{pmatrix}\\bmod N$ (determinant 1, hence invertible). Forward: $\\begin{pmatrix}x'\\\\y'\\end{pmatrix}=M\\begin{pmatrix}x\\\\y\\end{pmatrix}$; inverse uses $M^{-1}=\\begin{pmatrix}ab+1&-a\\\\-b&1\\end{pmatrix}$. Brute force nests loops over a, b and iteration count, inverts the image for each combination and tiles thumbnails into a grid. Convention axis: column-first (first coordinate = column) and row-first (first coordinate = row) are decoded separately; row-first candidates carry an r suffix in their labels.",
+      "The parameterized Arnold matrix is $M=\\begin{pmatrix}1&a\\\\b&ab+1\\end{pmatrix}$ (determinant 1, hence invertible). Forward: $\\begin{pmatrix}x'\\\\y'\\end{pmatrix}=M\\begin{pmatrix}x\\\\y\\end{pmatrix}\\bmod N$; inverse uses $M^{-1}=\\begin{pmatrix}ab+1&-a\\\\-b&1\\end{pmatrix}$ (modulo $N$). Brute force nests loops over a, b and iteration count, inverts the image for each combination and tiles thumbnails into a grid. Convention axis: column-first (first coordinate = column) and row-first (first coordinate = row) are decoded separately; row-first candidates carry an r suffix in their labels.",
     usage: "Upload a square image, set start/end ranges for a/b/iterations (default a:1-3, b:1-3, times:1-5 = 45 combos), output the candidate grid. If the convention is suspect, tick Enumerate row-first to run each (a,b,t) combo under row-first too. Cap is 2000 combos.",
     examples: [
       { in: "scrambled image", param: "a:1-3 b:1-3 times:1-5", out: "45-cell candidate grid", desc: "the restored image is one cell" },
       { in: "image scrambled by a row-first script", param: "default range + Enumerate row-first", out: "grid with r-suffixed labels", desc: "both conventions in one scan" },
     ],
     formulas: [
-      { tex: "M=\\begin{pmatrix}1&a\\\\b&ab+1\\end{pmatrix},\\ M^{-1}=\\begin{pmatrix}ab+1&-a\\\\-b&1\\end{pmatrix}\\pmod N", caption: "parameterized Arnold matrix and inverse" },
+      { tex: "M=\\begin{pmatrix}1&a\\\\b&ab+1\\end{pmatrix},\\quad M^{-1}\\equiv\\begin{pmatrix}ab+1&-a\\\\-b&1\\end{pmatrix}\\pmod{N}", caption: "parameterized Arnold matrix and mod-N inverse" },
     ],
     tips: ["Challenge gives only the image → scan the default range first; cells with clean straight edges are candidates. a=b=1 is the classic cat map (degenerate case). Image must be square.", "No candidate and the convention is suspect (Python reference scripts are usually row-first) → tick Enumerate row-first to scan both; a trailing r marks row-first candidates."],
     aka: ["arnold暴破", "猫脸暴破", "arnold brute force", "猫脸破解", "arnold参数破解", "猫脸暴力破解", "arnold穷举", "猫脸穷举", "arnold crack", "猫脸还原", "arnold约定枚举", "猫脸暴破行优先"],
@@ -179,5 +179,48 @@ export default {
     ],
     tips: ["Stereogram challenges nearly all work this way: subtract the image from its own shifted copy. Not found → widen the scan range (step can go to 1). Works even on fully random dot fields."],
     aka: ["立体图", "autostereogram", "sirds", "立体图求解", "stereogram", "随机点立体图", "立体图隐写", "stereogram solver", "3d立体图", "魔眼图"],
+  },
+
+  stegox: {
+    what: "StegoX deep-stego container: encrypts text and optional payload files with AES-256-GCM and appends them to the tail of **any carrier file** while preserving its appearance; supports both in-memory (format 1) and 1 MiB streaming chunked (format 2) layouts, with passphrase or SHA-512 keyfile derivation, and auto-detects the layout on extraction.",
+    principle:
+      "Output file = carrier bytes ‖ payload ‖ 48-byte trailer. Trailer fields: `u32 MAGIC (0x59435A53)`, `u8 format (1 in-memory / 2 streaming)`, `f64 totalLen`, `12B IV (memory payload IV / stream manifest IV)`, `u32 encLen`, `16B salt`, `3B reserved`.\n\n" +
+      "Key derivation: UTF-8 passphrase bytes, or `SHA-512(keyFileBytes)` when a keyfile is provided (keyfile takes precedence over passphrase), fed into `PBKDF2-HMAC-SHA512(250000)` to derive a 256-bit AES-GCM key. Format 1 (in-memory) encrypts `1B reserved ‖ u32 manifestLen ‖ manifestJSON ‖ file bytes` as a single ciphertext; Format 2 (streaming) splits concatenated file bytes into $1\\,\\text{MiB}$ chunks each prefixed with its own `12B IV ‖ AES-256-GCM(chunk)` followed by the encrypted manifest (whose 12B IV lives in the 48B trailer; text-only streaming uses 0 blocks). A wrong passphrase/keyfile or a single flipped byte fails GCM verification and is rejected.",
+    usage: "Encode: load any carrier into the Carrier/Container slot, select memory (format 1) or streaming (format 2), supply hidden text and/or an optional Payload File (original filename preserved), and supply either a Keyfile or Passphrase (keyfile takes priority). Decode: load the container and matching keyfile or passphrase to auto-detect format 1/2, recover hidden text, and download all embedded files.",
+    examples: [
+      {
+        in: "carrier.bin (PNG header sample)",
+        param: "encode · format=memory · pwd=demo-key · text=flag{stegox}",
+        out: "StegoX",
+        desc: "Format 1 (in-memory): carrier + single AES-256-GCM block + 48B trailer",
+        run: { dir: "encode", inputHex: "89504e470d0a1a0a", params: { pwd: "demo-key", format: "memory", text: "flag{stegox}" }, match: "contains" },
+      },
+      {
+        in: "carrier.bin (PNG header sample)",
+        param: "encode · format=stream · pwd=demo-key · text=flag{stegox_stream}",
+        out: "48 B",
+        desc: "Format 2 (streaming): 1 MiB chunked AES-256-GCM + encrypted manifest + 48B trailer",
+        run: { dir: "encode", inputHex: "89504e470d0a1a0a", params: { pwd: "demo-key", format: "stream", text: "flag{stegox_stream}" }, match: "contains" },
+      },
+      {
+        in: "StegoX stream container (format 2)",
+        param: "decode · pwd=demo-key",
+        out: "flag{stegox_stream}",
+        desc: "Auto-detects memory/stream layout and recovers hidden text and files",
+        run: {
+          dir: "decode",
+          inputHex: "89504e470d0a1a0a4779920e2d1165e3ae169eb05b7ef89df9e80331f4de8781d04d8c126eda0cafda2d224e52e8e409522fd9b93d61b70e0243bbbcf54576e6fd535a43590200000000000000004104018811080e5848edecf53900000097d62e2dff6dc95fa14c706d0e53e1ea000000",
+          params: { pwd: "demo-key" },
+          match: "contains",
+        },
+      },
+    ],
+    tips: [
+      "Instead of hiding bits inside pixels, it appends an **encrypted block or chunked stream** to the file tail — so any format can be a carrier, and the file size grows by payload + 48B.",
+      "When both a keyfile and a passphrase are supplied, the keyfile takes priority (SHA-512 derived). Both keyfile and passphrase are treated as sensitive and excluded from automatic draft persistence.",
+      "A wrong passphrase or keyfile never yields garbage; it fails GCM authentication outright — expected AEAD behavior, not a bug.",
+      "Detection relies solely on the magic `0x59435A53` in the final 48 bytes; truncating the file or overwriting its tail prevents recognition. Prefer streaming mode (format 2) for large payloads.",
+    ],
+    aka: ["StegoX", "stegox", "深层隐写", "文件尾部隐写", "任意载体隐写", "AES-GCM 隐写", "PBKDF2 隐写", "StegoX 提取", "StegoX 解密", "容器隐写", "流式隐写", "密钥文件隐写", "大文件隐写"],
   },
 };

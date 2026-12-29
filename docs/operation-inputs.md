@@ -41,6 +41,16 @@ URL. `normalizeInput` resolves the selected bytes and rejects a missing,
 ambiguous or invalid path. A control that advertises file references must pass
 the selected-file collection through this same boundary.
 
+CSV keeps named operands in `field.<key>`. A byte-capable slot additionally
+offers `fieldKind.<key>` (`text`, `bytes`, or `file`) and
+`fieldEncoding.<key>` (`hex`, `base64`, or `utf8` for bytes). Missing kind columns
+retain the existing literal text route. A file value is a path in the explicitly
+selected file collection, with an empty encoding cell. Each operand resolves
+independently, preserves its filename, MIME and complete bytes, and distinguishes
+an empty file from a missing file. A primary encoding never applies to other
+fields. These columns describe the carrier; batch availability still requires
+the operation's actual execution and result consumer to pass verification.
+
 `normalizeInput(op, request)` normalizes the carrier;
 `legacyInvocation(op, normalized)` selects the existing operation adapter.
 Use both in acceptance tests. The latter rejects unsupported named fields;
@@ -49,7 +59,41 @@ Legacy joined fields currently require an empty text primary input and a
 lossless, explicitly defined separator. Slot-based operations consume separate
 values. Do not change one form into the other by inspecting parameter names.
 
+An operation may provide the pure `inputToFields(text, params)` adapter when a
+legacy combined text must populate its newer peer editors. The adapter returns
+values keyed by the declared fields. The workbench uses this explicit conversion
+for older drafts, incoming text links and text examples; an existing peer draft
+takes precedence. Examples can also supply `run.fields` directly. This editing
+adapter does not alter the old computational invocation or infer a separator for
+unrelated operations.
+
 ## Ports, parameters and editing
+
+Named output products use `outputPorts: { version: 1, ports: [...] }` beside the
+operation descriptor. Each entry has a stable `key`, a `source` (`text`, `bytes`,
+`json` or `status`) and a `format` (`text`, `bytes` or serialized `json`). An
+optional `path` selects own properties in the JSON product; `directions` limits
+the port to real execution entries. `optional: true` permits a missing product;
+required products missing from successful execution are errors. Existing `out`
+and `files` ports remain separate and cannot be overwritten by a declaration.
+
+The node executor routes each declared output independently. JSON ports carry
+JSON text, preserving the current explicit text/byte boundary. Status ports
+carry an execution token (`ok`, `error`, `cancelled`, `timeout` or `skipped`). An
+explicit status connection may observe a failed execution, while payload
+descendants remain blocked and failures remain excluded from the cache. This
+does not convert partial failure to success or automatically certify every op.
+
+ZIP creation and extraction expose structured summaries separately from report
+text and file products. Extraction also exposes per-entry records. No output
+port is inferred from a parameter name, display string or translated report.
+
+Products may include `warnings`, a dense array of string data properties. These
+describe display limitations separately from output bytes, text and execution
+status. Workbench, CLI/MCP and batch consumers preserve them; batch results and
+JSON/CSV exports keep them separate from `text`, and both row and job output
+budgets include their encoded size. A warning does not silently remove bytes or
+turn an incomplete result into success.
 
 Each proposed data port records its stable key, meaning, accepted types,
 required/optional status, empty-value policy, multiplicity, sensitivity and
@@ -167,6 +211,35 @@ views use top-level bytes, or the bytes of exactly one file; multiple files need
 an explicit payload selection and are not replaced by the first file. Local
 extra views never become a global default for unrelated operations.
 
+## Optional board editors
+
+An operation can declare a pure-data `inputEditor` with `version: 1` and a
+supported `kind`. The workbench loads its editor module only when that operation
+opens. Editors call the existing computational channel; their presence does not
+add a node port or certify recipe and CSV support.
+
+`game-grid` declarations identify the game, supported sizes, named row fields,
+serialization and optional public size parameter. `gameInputContract.js`
+validates complete board shape and cell domains, preserves the distinction
+between an empty tile and a missing value, and uses `normalizeInput` followed by
+`legacyInvocation`. Sudoku values above nine use single-symbol A/B/C rows;
+sliding puzzles use separated decimal integers. A board size selector owns its
+size parameter, so the workbench hides the duplicate parameter control.
+
+Before execution, editors must consume any programmatic carrier update in the
+same task, without waiting for a MutationObserver. Invalid restored input must
+block execution instead of reusing the preceding board.
+Clearing, replacing a draft, changing operations and disposing a workbench must
+invalidate the old editor state.
+
+Repeated feedback is a sequence of records, rather than a grid of game cells.
+The `feedback-history` editor uses `bullsCowsHistory.js` for decimal Bulls & Cows
+records: a string guess and explicit nonnegative A/B counts. Leading zeros and
+zero feedback remain data. Its add/remove controls share the existing text
+carrier, preserve the old `guess:xAyB` notation, and reject malformed restored
+text before execution. The editor's row and text limits do not change the
+underlying operation's legacy API.
+
 ## Products and execution status
 
 Keep result text, structured data, byte payloads and files separate from
@@ -175,12 +248,35 @@ or preview URL cannot replace the payload supplied to a downstream consumer.
 Display summaries may contain `size`, but must not put a number in a `bytes`
 field or discard the authoritative product.
 
+The batch result carries `text`, optional `bytes`, optional `json`, and `files`
+independently. Top-level bytes retain the selected view's exact range, including
+zero length. JSON data must be finite, plain, dense and free of accessors. Every
+retained payload counts toward the output budget, and the Worker host rechecks
+that accounting. JSON export serializes primary bytes as `{ encoding: 'hex',
+value: '...' }` and retains structured JSON; downloadable files stay separate.
+An explicit product status must be one of `ok`, `error`, `cancelled`, `timeout`
+or `skipped`. A failed status without text is still a failed result. A Worker
+cannot claim `ok` while supplying an error or omitted output.
+
 Batch success uses `status: 'ok'`; error, cancellation, timeout and skipped tasks
 are distinct terminal states. Use the execution host's failure path for these
 states. The existing `taskFailure` and `normalizeTaskResult` define the batch
 envelope and output-budget failures. A helper that only summarizes products
 must not invent status from output text. Existing presentation heuristics still
 require separate migration and are not a node execution contract.
+
+`productStatus.productExecutionStatus` reads explicit product status for the
+single-operation engine, normal workbench, CLI/MCP and node executor. Domain JSON
+such as `{status: 'active'}` is not an execution envelope. Partial extraction
+retains successfully produced files while reporting failure. The node executor
+keeps those files available for download, does not cache the failed result, and
+blocks dependent nodes; independent branches can continue. Run
+`node tools/node_product_status_check.mjs` to verify that behavior.
+
+CSV schemas come from the pure `batchCsvSchema.schemaForOp` helper used by both
+interfaces. An operation may declare a `batchExample` with executable input and
+configuration; templates never copy entered secrets. Enabling an operation for
+batch execution still requires its actual Worker loader and product contract.
 
 Future named output ports must identify their actual payload locations and
 types, including multi-file selection. Do not generate stable port keys from a

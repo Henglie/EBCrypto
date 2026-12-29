@@ -36,6 +36,8 @@
 // 预检上限。取值理由见证据目录报告：单文件 8 MiB 覆盖常见 CTF 附件（图片、
 // 小型压缩包、pyc），总 32 MiB 让内存里的 ZIP 峰值（原始 + 头部 + 拼接副本）
 // 留在 100 MiB 以内，条目数 200 保证结果表还能一屏一屏翻完而不是卡死渲染。
+import { productExecutionStatus } from './productStatus.js';
+
 export const BATCH_LIMITS = Object.freeze({
   maxFiles: 200,
   maxFileBytes: 8 * 1024 * 1024,
@@ -398,6 +400,7 @@ export async function runBatch(plan, runner, opts) {
   let next = 0;
   let okCount = 0;
   let failCount = 0;
+  let retainedBytes = 0;
 
   function report(rec, item) {
     if (!onProgress) return;
@@ -420,10 +423,19 @@ export async function runBatch(plan, runner, opts) {
       let rec;
       try {
         const out = await runner(item, { index: i, total: queue.length, cancelToken: token, concurrency });
-        rec = { id: item.id, ok: true, out, error: "", ms: round3(nowMs() - s) };
-        okCount++;
+        const state = productExecutionStatus(out);
+        const used = Number.isSafeInteger(out?.budget?.usedBytes) ? out.budget.usedBytes : 0;
+        if (retainedBytes + used > BATCH_LIMITS.maxTotalBytes) {
+          const error = Object.assign(new Error('Cumulative retained file-batch output exceeds 32 MiB'), { code: 'RESULT_BATCH_BUDGET' });
+          throw error;
+        }
+        retainedBytes += used;
+        rec = { id: item.id, name: item.name, ok: state.status === 'ok', status: state.status, skipped: state.status === 'skipped' || state.status === 'cancelled', out,
+          error: state.error?.message || '', errorCode: state.error?.code || '', ms: round3(nowMs() - s) };
+        if (rec.ok) okCount++; else failCount++;
       } catch (e) {
-        rec = { id: item.id, ok: false, out: null, error: errText(e), ms: round3(nowMs() - s) };
+        rec = { id: item.id, name: item.name, ok: false, status: e?.cancelled || e?.code === 'TASK_CANCELLED' ? 'cancelled' : 'error',
+          out: null, error: errText(e), errorCode: e?.code || '', ms: round3(nowMs() - s) };
         failCount++;
       }
       results[i] = rec;
@@ -443,7 +455,9 @@ export async function runBatch(plan, runner, opts) {
     const item = queue[i];
     const rec = {
       id: item.id,
+      name: item.name,
       ok: false,
+      status: 'skipped',
       out: null,
       error: "未执行：" + (cancelReason || "已取消"),
       skipped: true,

@@ -115,7 +115,11 @@ function paramK(p) {
   return n;
 }
 register({
-  id: "hammingCode", cat: "radix", name: "海明码 Hamming Code",
+  id: "hammingCode",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"], cat: "radix", name: "海明码 Hamming Code",
   desc: "单纠错海明码 (n,k)：编码插校验位，解码纠 1 位错（默认 k=4 即 (7,4)）",
   params: [{ key: "k", label: "数据位/块（4→(7,4), 11→(15,11)）", type: "number", default: 4 }],
   encode: (t, p) => hammingEncode(t, paramK(p)),

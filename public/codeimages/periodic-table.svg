@@ -1,0 +1,882 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1840" height="1230" viewBox="0 0 1840 1230" role="img" aria-labelledby="title desc">
+<title id="title">元素周期表 · Periodic Table of Elements</title>
+<desc id="desc">118 elements with atomic numbers, symbols and English names. Groups 1–18 and periods 1–7. Lanthanoids 57–71 and actinoids 89–103 are shown below the main table. Colors distinguish layout regions, not electron configurations.</desc>
+<rect width="1840" height="1230" rx="24" fill="#fafbf9"/>
+<g font-family="Arial, Microsoft YaHei, sans-serif" fill="#20313e">
+<text x="64" y="65" font-size="34" font-weight="700">元素周期表</text>
+<text x="64" y="106" font-size="25" letter-spacing="1">PERIODIC TABLE OF ELEMENTS</text>
+<text x="1776" y="67" text-anchor="end" font-size="18">118 ELEMENTS · ATOMIC NUMBER / SYMBOL / NAME</text>
+<text x="1776" y="105" text-anchor="end" font-size="16">族 Groups 1–18 · 周期 Periods 1–7</text>
+<text x="109" y="160" font-size="16" text-anchor="middle" font-weight="600">1</text>
+<text x="205" y="160" font-size="16" text-anchor="middle" font-weight="600">2</text>
+<text x="301" y="160" font-size="16" text-anchor="middle" font-weight="600">3</text>
+<text x="397" y="160" font-size="16" text-anchor="middle" font-weight="600">4</text>
+<text x="493" y="160" font-size="16" text-anchor="middle" font-weight="600">5</text>
+<text x="589" y="160" font-size="16" text-anchor="middle" font-weight="600">6</text>
+<text x="685" y="160" font-size="16" text-anchor="middle" font-weight="600">7</text>
+<text x="781" y="160" font-size="16" text-anchor="middle" font-weight="600">8</text>
+<text x="877" y="160" font-size="16" text-anchor="middle" font-weight="600">9</text>
+<text x="973" y="160" font-size="16" text-anchor="middle" font-weight="600">10</text>
+<text x="1069" y="160" font-size="16" text-anchor="middle" font-weight="600">11</text>
+<text x="1165" y="160" font-size="16" text-anchor="middle" font-weight="600">12</text>
+<text x="1261" y="160" font-size="16" text-anchor="middle" font-weight="600">13</text>
+<text x="1357" y="160" font-size="16" text-anchor="middle" font-weight="600">14</text>
+<text x="1453" y="160" font-size="16" text-anchor="middle" font-weight="600">15</text>
+<text x="1549" y="160" font-size="16" text-anchor="middle" font-weight="600">16</text>
+<text x="1645" y="160" font-size="16" text-anchor="middle" font-weight="600">17</text>
+<text x="1741" y="160" font-size="16" text-anchor="middle" font-weight="600">18</text>
+<text x="35" y="231" font-size="17" text-anchor="middle" font-weight="600">1</text>
+<g data-number="1" data-symbol="H" data-name="Hydrogen" transform="translate(64 176)">
+<title>1 · H · Hydrogen</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">1</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">H</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Hydrogen</text>
+</g>
+<g data-number="2" data-symbol="He" data-name="Helium" transform="translate(1696 176)">
+<title>2 · He · Helium</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">2</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">He</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Helium</text>
+</g>
+<text x="35" y="335" font-size="17" text-anchor="middle" font-weight="600">2</text>
+<g data-number="3" data-symbol="Li" data-name="Lithium" transform="translate(64 280)">
+<title>3 · Li · Lithium</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">3</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Li</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Lithium</text>
+</g>
+<g data-number="4" data-symbol="Be" data-name="Beryllium" transform="translate(160 280)">
+<title>4 · Be · Beryllium</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">4</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Be</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Beryllium</text>
+</g>
+<g data-number="5" data-symbol="B" data-name="Boron" transform="translate(1216 280)">
+<title>5 · B · Boron</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">5</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">B</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Boron</text>
+</g>
+<g data-number="6" data-symbol="C" data-name="Carbon" transform="translate(1312 280)">
+<title>6 · C · Carbon</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">6</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">C</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Carbon</text>
+</g>
+<g data-number="7" data-symbol="N" data-name="Nitrogen" transform="translate(1408 280)">
+<title>7 · N · Nitrogen</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">7</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">N</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Nitrogen</text>
+</g>
+<g data-number="8" data-symbol="O" data-name="Oxygen" transform="translate(1504 280)">
+<title>8 · O · Oxygen</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">8</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">O</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Oxygen</text>
+</g>
+<g data-number="9" data-symbol="F" data-name="Fluorine" transform="translate(1600 280)">
+<title>9 · F · Fluorine</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">9</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">F</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Fluorine</text>
+</g>
+<g data-number="10" data-symbol="Ne" data-name="Neon" transform="translate(1696 280)">
+<title>10 · Ne · Neon</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">10</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Ne</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Neon</text>
+</g>
+<text x="35" y="439" font-size="17" text-anchor="middle" font-weight="600">3</text>
+<g data-number="11" data-symbol="Na" data-name="Sodium" transform="translate(64 384)">
+<title>11 · Na · Sodium</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">11</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Na</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Sodium</text>
+</g>
+<g data-number="12" data-symbol="Mg" data-name="Magnesium" transform="translate(160 384)">
+<title>12 · Mg · Magnesium</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">12</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Mg</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Magnesium</text>
+</g>
+<g data-number="13" data-symbol="Al" data-name="Aluminium" transform="translate(1216 384)">
+<title>13 · Al · Aluminium</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">13</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Al</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Aluminium</text>
+</g>
+<g data-number="14" data-symbol="Si" data-name="Silicon" transform="translate(1312 384)">
+<title>14 · Si · Silicon</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">14</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Si</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Silicon</text>
+</g>
+<g data-number="15" data-symbol="P" data-name="Phosphorus" transform="translate(1408 384)">
+<title>15 · P · Phosphorus</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">15</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">P</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Phosphorus</text>
+</g>
+<g data-number="16" data-symbol="S" data-name="Sulfur" transform="translate(1504 384)">
+<title>16 · S · Sulfur</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">16</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">S</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Sulfur</text>
+</g>
+<g data-number="17" data-symbol="Cl" data-name="Chlorine" transform="translate(1600 384)">
+<title>17 · Cl · Chlorine</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">17</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Cl</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Chlorine</text>
+</g>
+<g data-number="18" data-symbol="Ar" data-name="Argon" transform="translate(1696 384)">
+<title>18 · Ar · Argon</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">18</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Ar</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Argon</text>
+</g>
+<text x="35" y="543" font-size="17" text-anchor="middle" font-weight="600">4</text>
+<g data-number="19" data-symbol="K" data-name="Potassium" transform="translate(64 488)">
+<title>19 · K · Potassium</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">19</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">K</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Potassium</text>
+</g>
+<g data-number="20" data-symbol="Ca" data-name="Calcium" transform="translate(160 488)">
+<title>20 · Ca · Calcium</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">20</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Ca</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Calcium</text>
+</g>
+<g data-number="21" data-symbol="Sc" data-name="Scandium" transform="translate(256 488)">
+<title>21 · Sc · Scandium</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">21</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Sc</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Scandium</text>
+</g>
+<g data-number="22" data-symbol="Ti" data-name="Titanium" transform="translate(352 488)">
+<title>22 · Ti · Titanium</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">22</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Ti</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Titanium</text>
+</g>
+<g data-number="23" data-symbol="V" data-name="Vanadium" transform="translate(448 488)">
+<title>23 · V · Vanadium</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">23</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">V</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Vanadium</text>
+</g>
+<g data-number="24" data-symbol="Cr" data-name="Chromium" transform="translate(544 488)">
+<title>24 · Cr · Chromium</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">24</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Cr</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Chromium</text>
+</g>
+<g data-number="25" data-symbol="Mn" data-name="Manganese" transform="translate(640 488)">
+<title>25 · Mn · Manganese</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">25</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Mn</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Manganese</text>
+</g>
+<g data-number="26" data-symbol="Fe" data-name="Iron" transform="translate(736 488)">
+<title>26 · Fe · Iron</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">26</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Fe</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Iron</text>
+</g>
+<g data-number="27" data-symbol="Co" data-name="Cobalt" transform="translate(832 488)">
+<title>27 · Co · Cobalt</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">27</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Co</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Cobalt</text>
+</g>
+<g data-number="28" data-symbol="Ni" data-name="Nickel" transform="translate(928 488)">
+<title>28 · Ni · Nickel</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">28</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Ni</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Nickel</text>
+</g>
+<g data-number="29" data-symbol="Cu" data-name="Copper" transform="translate(1024 488)">
+<title>29 · Cu · Copper</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">29</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Cu</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Copper</text>
+</g>
+<g data-number="30" data-symbol="Zn" data-name="Zinc" transform="translate(1120 488)">
+<title>30 · Zn · Zinc</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">30</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Zn</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Zinc</text>
+</g>
+<g data-number="31" data-symbol="Ga" data-name="Gallium" transform="translate(1216 488)">
+<title>31 · Ga · Gallium</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">31</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Ga</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Gallium</text>
+</g>
+<g data-number="32" data-symbol="Ge" data-name="Germanium" transform="translate(1312 488)">
+<title>32 · Ge · Germanium</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">32</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Ge</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Germanium</text>
+</g>
+<g data-number="33" data-symbol="As" data-name="Arsenic" transform="translate(1408 488)">
+<title>33 · As · Arsenic</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">33</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">As</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Arsenic</text>
+</g>
+<g data-number="34" data-symbol="Se" data-name="Selenium" transform="translate(1504 488)">
+<title>34 · Se · Selenium</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">34</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Se</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Selenium</text>
+</g>
+<g data-number="35" data-symbol="Br" data-name="Bromine" transform="translate(1600 488)">
+<title>35 · Br · Bromine</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">35</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Br</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Bromine</text>
+</g>
+<g data-number="36" data-symbol="Kr" data-name="Krypton" transform="translate(1696 488)">
+<title>36 · Kr · Krypton</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">36</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Kr</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Krypton</text>
+</g>
+<text x="35" y="647" font-size="17" text-anchor="middle" font-weight="600">5</text>
+<g data-number="37" data-symbol="Rb" data-name="Rubidium" transform="translate(64 592)">
+<title>37 · Rb · Rubidium</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">37</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Rb</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Rubidium</text>
+</g>
+<g data-number="38" data-symbol="Sr" data-name="Strontium" transform="translate(160 592)">
+<title>38 · Sr · Strontium</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">38</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Sr</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Strontium</text>
+</g>
+<g data-number="39" data-symbol="Y" data-name="Yttrium" transform="translate(256 592)">
+<title>39 · Y · Yttrium</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">39</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Y</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Yttrium</text>
+</g>
+<g data-number="40" data-symbol="Zr" data-name="Zirconium" transform="translate(352 592)">
+<title>40 · Zr · Zirconium</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">40</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Zr</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Zirconium</text>
+</g>
+<g data-number="41" data-symbol="Nb" data-name="Niobium" transform="translate(448 592)">
+<title>41 · Nb · Niobium</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">41</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Nb</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Niobium</text>
+</g>
+<g data-number="42" data-symbol="Mo" data-name="Molybdenum" transform="translate(544 592)">
+<title>42 · Mo · Molybdenum</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">42</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Mo</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Molybdenum</text>
+</g>
+<g data-number="43" data-symbol="Tc" data-name="Technetium" transform="translate(640 592)">
+<title>43 · Tc · Technetium</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">43</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Tc</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Technetium</text>
+</g>
+<g data-number="44" data-symbol="Ru" data-name="Ruthenium" transform="translate(736 592)">
+<title>44 · Ru · Ruthenium</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">44</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Ru</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Ruthenium</text>
+</g>
+<g data-number="45" data-symbol="Rh" data-name="Rhodium" transform="translate(832 592)">
+<title>45 · Rh · Rhodium</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">45</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Rh</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Rhodium</text>
+</g>
+<g data-number="46" data-symbol="Pd" data-name="Palladium" transform="translate(928 592)">
+<title>46 · Pd · Palladium</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">46</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Pd</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Palladium</text>
+</g>
+<g data-number="47" data-symbol="Ag" data-name="Silver" transform="translate(1024 592)">
+<title>47 · Ag · Silver</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">47</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Ag</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Silver</text>
+</g>
+<g data-number="48" data-symbol="Cd" data-name="Cadmium" transform="translate(1120 592)">
+<title>48 · Cd · Cadmium</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">48</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Cd</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Cadmium</text>
+</g>
+<g data-number="49" data-symbol="In" data-name="Indium" transform="translate(1216 592)">
+<title>49 · In · Indium</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">49</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">In</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Indium</text>
+</g>
+<g data-number="50" data-symbol="Sn" data-name="Tin" transform="translate(1312 592)">
+<title>50 · Sn · Tin</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">50</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Sn</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Tin</text>
+</g>
+<g data-number="51" data-symbol="Sb" data-name="Antimony" transform="translate(1408 592)">
+<title>51 · Sb · Antimony</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">51</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Sb</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Antimony</text>
+</g>
+<g data-number="52" data-symbol="Te" data-name="Tellurium" transform="translate(1504 592)">
+<title>52 · Te · Tellurium</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">52</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Te</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Tellurium</text>
+</g>
+<g data-number="53" data-symbol="I" data-name="Iodine" transform="translate(1600 592)">
+<title>53 · I · Iodine</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">53</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">I</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Iodine</text>
+</g>
+<g data-number="54" data-symbol="Xe" data-name="Xenon" transform="translate(1696 592)">
+<title>54 · Xe · Xenon</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">54</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Xe</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Xenon</text>
+</g>
+<text x="35" y="751" font-size="17" text-anchor="middle" font-weight="600">6</text>
+<g data-number="55" data-symbol="Cs" data-name="Caesium" transform="translate(64 696)">
+<title>55 · Cs · Caesium</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">55</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Cs</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Caesium</text>
+</g>
+<g data-number="56" data-symbol="Ba" data-name="Barium" transform="translate(160 696)">
+<title>56 · Ba · Barium</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">56</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Ba</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Barium</text>
+</g>
+<rect x="256" y="696" width="90" height="96" rx="8" fill="#f5e9d5" stroke="#9baab4" stroke-dasharray="4 3"/>
+<text x="301" y="736" font-size="20" text-anchor="middle" font-weight="700">57–71</text>
+<text x="301" y="766" font-size="15" text-anchor="middle">La–Lu ↓</text>
+<g data-number="72" data-symbol="Hf" data-name="Hafnium" transform="translate(352 696)">
+<title>72 · Hf · Hafnium</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">72</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Hf</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Hafnium</text>
+</g>
+<g data-number="73" data-symbol="Ta" data-name="Tantalum" transform="translate(448 696)">
+<title>73 · Ta · Tantalum</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">73</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Ta</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Tantalum</text>
+</g>
+<g data-number="74" data-symbol="W" data-name="Tungsten" transform="translate(544 696)">
+<title>74 · W · Tungsten</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">74</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">W</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Tungsten</text>
+</g>
+<g data-number="75" data-symbol="Re" data-name="Rhenium" transform="translate(640 696)">
+<title>75 · Re · Rhenium</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">75</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Re</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Rhenium</text>
+</g>
+<g data-number="76" data-symbol="Os" data-name="Osmium" transform="translate(736 696)">
+<title>76 · Os · Osmium</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">76</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Os</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Osmium</text>
+</g>
+<g data-number="77" data-symbol="Ir" data-name="Iridium" transform="translate(832 696)">
+<title>77 · Ir · Iridium</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">77</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Ir</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Iridium</text>
+</g>
+<g data-number="78" data-symbol="Pt" data-name="Platinum" transform="translate(928 696)">
+<title>78 · Pt · Platinum</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">78</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Pt</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Platinum</text>
+</g>
+<g data-number="79" data-symbol="Au" data-name="Gold" transform="translate(1024 696)">
+<title>79 · Au · Gold</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">79</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Au</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Gold</text>
+</g>
+<g data-number="80" data-symbol="Hg" data-name="Mercury" transform="translate(1120 696)">
+<title>80 · Hg · Mercury</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">80</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Hg</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Mercury</text>
+</g>
+<g data-number="81" data-symbol="Tl" data-name="Thallium" transform="translate(1216 696)">
+<title>81 · Tl · Thallium</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">81</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Tl</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Thallium</text>
+</g>
+<g data-number="82" data-symbol="Pb" data-name="Lead" transform="translate(1312 696)">
+<title>82 · Pb · Lead</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">82</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Pb</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Lead</text>
+</g>
+<g data-number="83" data-symbol="Bi" data-name="Bismuth" transform="translate(1408 696)">
+<title>83 · Bi · Bismuth</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">83</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Bi</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Bismuth</text>
+</g>
+<g data-number="84" data-symbol="Po" data-name="Polonium" transform="translate(1504 696)">
+<title>84 · Po · Polonium</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">84</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Po</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Polonium</text>
+</g>
+<g data-number="85" data-symbol="At" data-name="Astatine" transform="translate(1600 696)">
+<title>85 · At · Astatine</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">85</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">At</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Astatine</text>
+</g>
+<g data-number="86" data-symbol="Rn" data-name="Radon" transform="translate(1696 696)">
+<title>86 · Rn · Radon</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">86</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Rn</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Radon</text>
+</g>
+<text x="35" y="855" font-size="17" text-anchor="middle" font-weight="600">7</text>
+<g data-number="87" data-symbol="Fr" data-name="Francium" transform="translate(64 800)">
+<title>87 · Fr · Francium</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">87</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Fr</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Francium</text>
+</g>
+<g data-number="88" data-symbol="Ra" data-name="Radium" transform="translate(160 800)">
+<title>88 · Ra · Radium</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">88</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Ra</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Radium</text>
+</g>
+<rect x="256" y="800" width="90" height="96" rx="8" fill="#ece5f5" stroke="#9baab4" stroke-dasharray="4 3"/>
+<text x="301" y="840" font-size="20" text-anchor="middle" font-weight="700">89–103</text>
+<text x="301" y="870" font-size="15" text-anchor="middle">Ac–Lr ↓</text>
+<g data-number="104" data-symbol="Rf" data-name="Rutherfordium" transform="translate(352 800)">
+<title>104 · Rf · Rutherfordium</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">104</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Rf</text>
+<text x="45" y="80" text-anchor="middle" font-size="10.5">Rutherfordium</text>
+</g>
+<g data-number="105" data-symbol="Db" data-name="Dubnium" transform="translate(448 800)">
+<title>105 · Db · Dubnium</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">105</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Db</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Dubnium</text>
+</g>
+<g data-number="106" data-symbol="Sg" data-name="Seaborgium" transform="translate(544 800)">
+<title>106 · Sg · Seaborgium</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">106</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Sg</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Seaborgium</text>
+</g>
+<g data-number="107" data-symbol="Bh" data-name="Bohrium" transform="translate(640 800)">
+<title>107 · Bh · Bohrium</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">107</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Bh</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Bohrium</text>
+</g>
+<g data-number="108" data-symbol="Hs" data-name="Hassium" transform="translate(736 800)">
+<title>108 · Hs · Hassium</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">108</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Hs</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Hassium</text>
+</g>
+<g data-number="109" data-symbol="Mt" data-name="Meitnerium" transform="translate(832 800)">
+<title>109 · Mt · Meitnerium</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">109</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Mt</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Meitnerium</text>
+</g>
+<g data-number="110" data-symbol="Ds" data-name="Darmstadtium" transform="translate(928 800)">
+<title>110 · Ds · Darmstadtium</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">110</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Ds</text>
+<text x="45" y="80" text-anchor="middle" font-size="10.5">Darmstadtium</text>
+</g>
+<g data-number="111" data-symbol="Rg" data-name="Roentgenium" transform="translate(1024 800)">
+<title>111 · Rg · Roentgenium</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">111</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Rg</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Roentgenium</text>
+</g>
+<g data-number="112" data-symbol="Cn" data-name="Copernicium" transform="translate(1120 800)">
+<title>112 · Cn · Copernicium</title>
+<rect width="90" height="96" rx="8" fill="#e4efeb" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">112</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Cn</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Copernicium</text>
+</g>
+<g data-number="113" data-symbol="Nh" data-name="Nihonium" transform="translate(1216 800)">
+<title>113 · Nh · Nihonium</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">113</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Nh</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Nihonium</text>
+</g>
+<g data-number="114" data-symbol="Fl" data-name="Flerovium" transform="translate(1312 800)">
+<title>114 · Fl · Flerovium</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">114</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Fl</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Flerovium</text>
+</g>
+<g data-number="115" data-symbol="Mc" data-name="Moscovium" transform="translate(1408 800)">
+<title>115 · Mc · Moscovium</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">115</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Mc</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Moscovium</text>
+</g>
+<g data-number="116" data-symbol="Lv" data-name="Livermorium" transform="translate(1504 800)">
+<title>116 · Lv · Livermorium</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">116</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Lv</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Livermorium</text>
+</g>
+<g data-number="117" data-symbol="Ts" data-name="Tennessine" transform="translate(1600 800)">
+<title>117 · Ts · Tennessine</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">117</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Ts</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Tennessine</text>
+</g>
+<g data-number="118" data-symbol="Og" data-name="Oganesson" transform="translate(1696 800)">
+<title>118 · Og · Oganesson</title>
+<rect width="90" height="96" rx="8" fill="#e5edf8" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">118</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Og</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Oganesson</text>
+</g>
+<rect x="360" y="210" width="90" height="96" rx="8" fill="#fff" stroke="#9baab4"/>
+<text x="370" y="231" font-size="15" >1</text>
+<text x="405" y="267" font-size="32" text-anchor="middle" font-weight="700">H</text>
+<text x="405" y="290" font-size="12" text-anchor="middle">Hydrogen</text>
+<text x="480" y="231" font-size="17" >原子序数 / Atomic number</text>
+<text x="480" y="265" font-size="20" font-weight="600">元素符号 / Symbol</text>
+<text x="480" y="295" font-size="17" >英文名称 / English name</text>
+<text x="360" y="342" font-size="17" >按原子序数排列 · Ordered by atomic number</text>
+<text x="360" y="373" font-size="15" >颜色仅区分排版区域 · Colors mark layout regions</text>
+<text x="64" y="975" font-size="17" font-weight="600">镧系 / Lanthanoids</text>
+<text x="64" y="1005" font-size="16" >57–71</text>
+<g data-number="57" data-symbol="La" data-name="Lanthanum" transform="translate(352 940)">
+<title>57 · La · Lanthanum</title>
+<rect width="90" height="96" rx="8" fill="#f5e9d5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">57</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">La</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Lanthanum</text>
+</g>
+<g data-number="58" data-symbol="Ce" data-name="Cerium" transform="translate(448 940)">
+<title>58 · Ce · Cerium</title>
+<rect width="90" height="96" rx="8" fill="#f5e9d5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">58</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Ce</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Cerium</text>
+</g>
+<g data-number="59" data-symbol="Pr" data-name="Praseodymium" transform="translate(544 940)">
+<title>59 · Pr · Praseodymium</title>
+<rect width="90" height="96" rx="8" fill="#f5e9d5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">59</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Pr</text>
+<text x="45" y="80" text-anchor="middle" font-size="10.5">Praseodymium</text>
+</g>
+<g data-number="60" data-symbol="Nd" data-name="Neodymium" transform="translate(640 940)">
+<title>60 · Nd · Neodymium</title>
+<rect width="90" height="96" rx="8" fill="#f5e9d5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">60</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Nd</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Neodymium</text>
+</g>
+<g data-number="61" data-symbol="Pm" data-name="Promethium" transform="translate(736 940)">
+<title>61 · Pm · Promethium</title>
+<rect width="90" height="96" rx="8" fill="#f5e9d5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">61</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Pm</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Promethium</text>
+</g>
+<g data-number="62" data-symbol="Sm" data-name="Samarium" transform="translate(832 940)">
+<title>62 · Sm · Samarium</title>
+<rect width="90" height="96" rx="8" fill="#f5e9d5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">62</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Sm</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Samarium</text>
+</g>
+<g data-number="63" data-symbol="Eu" data-name="Europium" transform="translate(928 940)">
+<title>63 · Eu · Europium</title>
+<rect width="90" height="96" rx="8" fill="#f5e9d5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">63</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Eu</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Europium</text>
+</g>
+<g data-number="64" data-symbol="Gd" data-name="Gadolinium" transform="translate(1024 940)">
+<title>64 · Gd · Gadolinium</title>
+<rect width="90" height="96" rx="8" fill="#f5e9d5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">64</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Gd</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Gadolinium</text>
+</g>
+<g data-number="65" data-symbol="Tb" data-name="Terbium" transform="translate(1120 940)">
+<title>65 · Tb · Terbium</title>
+<rect width="90" height="96" rx="8" fill="#f5e9d5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">65</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Tb</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Terbium</text>
+</g>
+<g data-number="66" data-symbol="Dy" data-name="Dysprosium" transform="translate(1216 940)">
+<title>66 · Dy · Dysprosium</title>
+<rect width="90" height="96" rx="8" fill="#f5e9d5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">66</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Dy</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Dysprosium</text>
+</g>
+<g data-number="67" data-symbol="Ho" data-name="Holmium" transform="translate(1312 940)">
+<title>67 · Ho · Holmium</title>
+<rect width="90" height="96" rx="8" fill="#f5e9d5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">67</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Ho</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Holmium</text>
+</g>
+<g data-number="68" data-symbol="Er" data-name="Erbium" transform="translate(1408 940)">
+<title>68 · Er · Erbium</title>
+<rect width="90" height="96" rx="8" fill="#f5e9d5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">68</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Er</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Erbium</text>
+</g>
+<g data-number="69" data-symbol="Tm" data-name="Thulium" transform="translate(1504 940)">
+<title>69 · Tm · Thulium</title>
+<rect width="90" height="96" rx="8" fill="#f5e9d5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">69</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Tm</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Thulium</text>
+</g>
+<g data-number="70" data-symbol="Yb" data-name="Ytterbium" transform="translate(1600 940)">
+<title>70 · Yb · Ytterbium</title>
+<rect width="90" height="96" rx="8" fill="#f5e9d5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">70</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Yb</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Ytterbium</text>
+</g>
+<g data-number="71" data-symbol="Lu" data-name="Lutetium" transform="translate(1696 940)">
+<title>71 · Lu · Lutetium</title>
+<rect width="90" height="96" rx="8" fill="#f5e9d5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">71</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Lu</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Lutetium</text>
+</g>
+<text x="64" y="1079" font-size="17" font-weight="600">锕系 / Actinoids</text>
+<text x="64" y="1109" font-size="16" >89–103</text>
+<g data-number="89" data-symbol="Ac" data-name="Actinium" transform="translate(352 1044)">
+<title>89 · Ac · Actinium</title>
+<rect width="90" height="96" rx="8" fill="#ece5f5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">89</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Ac</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Actinium</text>
+</g>
+<g data-number="90" data-symbol="Th" data-name="Thorium" transform="translate(448 1044)">
+<title>90 · Th · Thorium</title>
+<rect width="90" height="96" rx="8" fill="#ece5f5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">90</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Th</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Thorium</text>
+</g>
+<g data-number="91" data-symbol="Pa" data-name="Protactinium" transform="translate(544 1044)">
+<title>91 · Pa · Protactinium</title>
+<rect width="90" height="96" rx="8" fill="#ece5f5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">91</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Pa</text>
+<text x="45" y="80" text-anchor="middle" font-size="10.5">Protactinium</text>
+</g>
+<g data-number="92" data-symbol="U" data-name="Uranium" transform="translate(640 1044)">
+<title>92 · U · Uranium</title>
+<rect width="90" height="96" rx="8" fill="#ece5f5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">92</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">U</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Uranium</text>
+</g>
+<g data-number="93" data-symbol="Np" data-name="Neptunium" transform="translate(736 1044)">
+<title>93 · Np · Neptunium</title>
+<rect width="90" height="96" rx="8" fill="#ece5f5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">93</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Np</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Neptunium</text>
+</g>
+<g data-number="94" data-symbol="Pu" data-name="Plutonium" transform="translate(832 1044)">
+<title>94 · Pu · Plutonium</title>
+<rect width="90" height="96" rx="8" fill="#ece5f5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">94</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Pu</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Plutonium</text>
+</g>
+<g data-number="95" data-symbol="Am" data-name="Americium" transform="translate(928 1044)">
+<title>95 · Am · Americium</title>
+<rect width="90" height="96" rx="8" fill="#ece5f5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">95</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Am</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Americium</text>
+</g>
+<g data-number="96" data-symbol="Cm" data-name="Curium" transform="translate(1024 1044)">
+<title>96 · Cm · Curium</title>
+<rect width="90" height="96" rx="8" fill="#ece5f5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">96</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Cm</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Curium</text>
+</g>
+<g data-number="97" data-symbol="Bk" data-name="Berkelium" transform="translate(1120 1044)">
+<title>97 · Bk · Berkelium</title>
+<rect width="90" height="96" rx="8" fill="#ece5f5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">97</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Bk</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Berkelium</text>
+</g>
+<g data-number="98" data-symbol="Cf" data-name="Californium" transform="translate(1216 1044)">
+<title>98 · Cf · Californium</title>
+<rect width="90" height="96" rx="8" fill="#ece5f5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">98</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Cf</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Californium</text>
+</g>
+<g data-number="99" data-symbol="Es" data-name="Einsteinium" transform="translate(1312 1044)">
+<title>99 · Es · Einsteinium</title>
+<rect width="90" height="96" rx="8" fill="#ece5f5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">99</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Es</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Einsteinium</text>
+</g>
+<g data-number="100" data-symbol="Fm" data-name="Fermium" transform="translate(1408 1044)">
+<title>100 · Fm · Fermium</title>
+<rect width="90" height="96" rx="8" fill="#ece5f5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">100</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Fm</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Fermium</text>
+</g>
+<g data-number="101" data-symbol="Md" data-name="Mendelevium" transform="translate(1504 1044)">
+<title>101 · Md · Mendelevium</title>
+<rect width="90" height="96" rx="8" fill="#ece5f5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">101</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Md</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Mendelevium</text>
+</g>
+<g data-number="102" data-symbol="No" data-name="Nobelium" transform="translate(1600 1044)">
+<title>102 · No · Nobelium</title>
+<rect width="90" height="96" rx="8" fill="#ece5f5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">102</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">No</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Nobelium</text>
+</g>
+<g data-number="103" data-symbol="Lr" data-name="Lawrencium" transform="translate(1696 1044)">
+<title>103 · Lr · Lawrencium</title>
+<rect width="90" height="96" rx="8" fill="#ece5f5" stroke="#9baab4" stroke-width="1"/>
+<text x="10" y="21" font-size="15" font-weight="600">103</text>
+<text x="45" y="57" text-anchor="middle" font-size="32" font-weight="700">Lr</text>
+<text x="45" y="80" text-anchor="middle" font-size="12">Lawrencium</text>
+</g>
+<text x="64" y="1180" font-size="16" >编号、符号与英文名 / Numbers, symbols and names: IUPAC · iupac.qmul.ac.uk/AtWt/</text>
+<text x="64" y="1208" font-size="15" >独立绘制矢量参考图 · Independent vector reference · 不含原子量 / Atomic weights not shown</text>
+</g></svg>

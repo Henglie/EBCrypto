@@ -2,15 +2,18 @@
  * smSelfTest.js — GM/T 0028-2024 限定商密模块已知答案自检（KAT）+ 软件完整性核验 + 自检入口 op。
  *
  * 覆盖范围：
- *   - 全部 14 个受保护商密操作（sm3 / sm4 / zuc / zucGxm / zucMur /
+ *   - 全部 18 个受保护商密操作（sm3 / sm4 / zuc / zucEea3 / zucEia3 / zuc256 / zuc256Mac / zucGxm / zucMur /
  *     sm2KeyGen / sm2Cipher / sm2Sign / sm2Verify / sm2KeyExchange /
- *     sm9KeyGen / sm9Sign / sm9Verify / sm9Cipher）及 4 个兼容别名（sm2Encrypt/Decrypt, sm9Encrypt/Decrypt）。
+ *     sm9KeyGen / sm9Sign / sm9Verify / sm9Cipher，并含 sm2CoopSign / sm9KeyEncaps / sm9KeyExchange 等扩展协议）
+ *     及 4 个兼容别名（sm2Encrypt/Decrypt, sm9Encrypt/Decrypt）。
  *
  * 冻结官方 KAT 来源（零运行时自算预期，零调用随机源）：
  *   - SM3：GB/T 32905-2016 附录 A.1 ("abc")、A.2 ("abcd"*16)
  *   - SM4：GB/T 32907-2016 附录 A.1 (ECB)、OpenSSL 3.6.1 EVP 冻结向量 (CBC/CFB/OFB/CTR)、
  *          RFC 8998 Appendix A.1 (GCM)、RFC 8998 Appendix A.2 (CCM)
  *   - ZUC-128：GB/T 33133.1-2016 附录 A 测试 1
+ *   - 128-EEA3 / 128-EIA3：3GPP TS 35.222 / GB/T 33133.2-.3 Test Set 1 & 2
+ *   - ZUC-256 / ZUC-256-MAC：ZUC-256 Specification v1.1 Test Set 1 (Keystream & MAC-32/64/128)
  *   - ZUC-GXM / ZUC-MUR：GM/T 0001.4-2024 附录 C.2.4 / C.3.1
  *   - SM2：GB/T 32918.2-2016 附录 A.2 (签验)、GB/T 32918.4-2016 附录 A.2 (加解密)、
  *          GB/T 32918.3-2016 附录 A.2 (密钥交换 KDF/确认值)
@@ -42,6 +45,14 @@ import {
 } from "./modernExt.js";
 import { ZucState } from "./sm.js";
 import { zucGxmEncrypt, zucGxmDecrypt, zucMurEncrypt, zucMurDecrypt } from "./zucAead.js";
+import {
+  eea3Crypt,
+  eia3Mac,
+  eia3Verify,
+  zuc256Keystream,
+  zuc256Mac,
+  zuc256MacVerify,
+} from "./zuc256.js";
 import {
   sm2Sign,
   sm2Verify,
@@ -196,6 +207,51 @@ export function runAllSmKats() {
     expectEq(b2h(zucMurDecrypt(mur.ciphertext, mur.tag, k1, k2, iv, h, aad, { tagBits: 128 })), b2h(pt), "ZUC-MUR C.3.1 dec");
     const badMurTag = mur.tag.slice(); badMurTag[0] ^= 1;
     expectThrows(() => zucMurDecrypt(mur.ciphertext, badMurTag, k1, k2, iv, h, aad, { tagBits: 128 }), "ZUC-MUR tamper");
+  }));
+
+  // 3b. ZUC-256 / 128-EEA3 / 128-EIA3 — 3GPP TS 35.222 & ZUC-256 Spec v1.1
+  results.push(checkKat("ZUC-256/128-EEA3/128-EIA3", "3GPP TS 35.222 & ZUC-256 Spec v1.1", () => {
+    const eeaKey = h2b("173d14ba5003731d7a60049470f00a29");
+    const eeaPt = h2b("6cf65340735552ab0c9752fa6f9025fe0bd675d9005875b200");
+    const eeaCt = eea3Crypt(eeaPt, eeaKey, 0x66035492, 0x0f, 0, 193);
+    expectEq(b2h(eeaCt), "a6c85fc66afb8533aafc2518dfe784940ee1e4b030238cc800", "128-EEA3 TS1 enc");
+    expectEq(b2h(eea3Crypt(eeaCt, eeaKey, 0x66035492, 0x0f, 0, 193)), b2h(eeaPt), "128-EEA3 TS1 dec");
+
+    const eiaZeroKey = new Uint8Array(16);
+    const eiaZeroMsg = new Uint8Array([0]);
+    const eiaMac1 = eia3Mac(eiaZeroMsg, eiaZeroKey, 0, 0, 0, 1);
+    expectEq(b2h(eiaMac1), "c8a9595e", "128-EIA3 TS1 mac");
+    if (!eia3Verify(eiaZeroMsg, eiaMac1, eiaZeroKey, 0, 0, 0, 1)) throw new Error("128-EIA3 TS1 verify failed");
+    const badEiaMac1 = eiaMac1.slice(); badEiaMac1[0] ^= 1;
+    if (eia3Verify(eiaZeroMsg, badEiaMac1, eiaZeroKey, 0, 0, 0, 1)) throw new Error("128-EIA3 TS1 accepted tampered MAC");
+    const badEiaMsg1 = eiaZeroMsg.slice(); badEiaMsg1[0] ^= 0x80;
+    if (eia3Verify(badEiaMsg1, eiaMac1, eiaZeroKey, 0, 0, 0, 1)) throw new Error("128-EIA3 TS1 accepted tampered msg");
+
+    const eiaKey2 = h2b("c9e6cec4607c72db000aefa88385ab0a");
+    const eiaMsg2 = h2b(
+      "983b41d47d780c9e1ad11d7eb70391b1de0b35da2dc62f83e7b78d6306ca0ea0" +
+      "7e941b7be91348f9fcb170e2217fecd97f9f68adb16e5d7d21e569d280ed775c" +
+      "ebde3f4093c5388100"
+    );
+    const eiaMac2 = eia3Mac(eiaMsg2, eiaKey2, 0xa94059da, 0x0a, 1, 577);
+    expectEq(b2h(eiaMac2), "fae8ff0b", "128-EIA3 TS2 mac");
+    if (!eia3Verify(eiaMsg2, eiaMac2, eiaKey2, 0xa94059da, 0x0a, 1, 577)) throw new Error("128-EIA3 TS2 verify failed");
+
+    const z256Key = new Uint8Array(32);
+    const z256Iv = new Uint8Array(23);
+    const z256Ks = zuc256Keystream(z256Key, z256Iv, 160);
+    expectEq(b2h(z256Ks), "58d03ad62e032ce2dafc683a39bdcb0352a2bc67", "ZUC-256 KS TS1");
+
+    const z256Msg = new Uint8Array(50);
+    expectEq(b2h(zuc256Mac(z256Msg, z256Key, z256Iv, 32, 400)), "9b972a74", "ZUC-256-MAC-32 TS1");
+    expectEq(b2h(zuc256Mac(z256Msg, z256Key, z256Iv, 64, 400)), "673e54990034d38c", "ZUC-256-MAC-64 TS1");
+    const z256Tag128 = zuc256Mac(z256Msg, z256Key, z256Iv, 128, 400);
+    expectEq(b2h(z256Tag128), "d85e54bbcb9600967084c952a1654b26", "ZUC-256-MAC-128 TS1");
+    if (!zuc256MacVerify(z256Msg, z256Tag128, z256Key, z256Iv, 128, 400)) throw new Error("ZUC-256-MAC-128 verify failed");
+    const badZ256Tag = z256Tag128.slice(); badZ256Tag[0] ^= 1;
+    if (zuc256MacVerify(z256Msg, badZ256Tag, z256Key, z256Iv, 128, 400)) throw new Error("ZUC-256-MAC-128 accepted tampered tag");
+    const badZ256Msg = z256Msg.slice(); badZ256Msg[0] ^= 0x80;
+    if (zuc256MacVerify(badZ256Msg, z256Tag128, z256Key, z256Iv, 128, 400)) throw new Error("ZUC-256-MAC-128 accepted tampered msg");
   }));
 
   // 4. SM2 — GB/T 32918.2 / 32918.3 / 32918.4 Appendix A.2 (deterministic fixed k, zero RNG)

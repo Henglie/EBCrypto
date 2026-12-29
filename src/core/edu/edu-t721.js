@@ -48,12 +48,12 @@ export default {
         "caption": "签名输入不是 SignerInfo 里的 [0] IMPLICIT 标签"
       },
       {
-        "tex": "EM = 00 \\;\\|\\; 01 \\;\\|\\; \\mathrm{FF}^{\\ge 8} \\;\\|\\; 00 \\;\\|\\; \\mathrm{DigestInfo}",
+        "tex": "\\mathrm{EM} = 00 \\;\\|\\; 01 \\;\\|\\; \\mathrm{FF}^{\\ge 8} \\;\\|\\; 00 \\;\\|\\; \\mathrm{DigestInfo}",
         "caption": "RSA PKCS#1 v1.5 的 EM 结构（RFC 8017 §9.2）"
       },
       {
-        "tex": "s = \\mathrm{SIG}^{e} \\bmod n, \\qquad R = u_1 G + u_2 Q, \\qquad R_x \\bmod n = r",
-        "caption": "RSA 恢复 EM；ECDSA 的验证等式（u1=e·s⁻¹, u2=r·s⁻¹）"
+        "tex": "\\mathrm{EM} = \\mathrm{SIG}^{e} \\bmod n, \\qquad R = u_1 G + u_2 Q, \\qquad R_x \\bmod n = r",
+        "caption": "RSA 恢复 EM；ECDSA 的验证等式（$u_1 = e s^{-1} \\bmod n,\\; u_2 = r s^{-1} \\bmod n$）"
       }
     ],
     "tips": [

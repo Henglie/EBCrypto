@@ -12,7 +12,7 @@ export default {
     formulas: [
       { tex: "p = \\gcd\\big(g^{\\,e\\cdot dp} - g,\\ n\\big)", caption: "g is an arbitrary base; in most cases this gives the non-trivial factor p" },
     ],
-    tips: ["When the problem statement gives dp, dmp1 (the CRT parameters in a PEM) separately → this is the challenge. dp being far smaller than p is the key to it being exploitable."],
+    tips: ["When the problem statement gives dp, dmp1 (the CRT parameters in a PEM) separately → this is the challenge. $dp < p$ is far smaller than n and satisfies $e \\cdot dp - 1 = k(p-1)$ ($1 \\le k < e$), allowing $k$-enumeration for small e or direct extraction via $\\gcd(g^{\\,e\\cdot dp}-g,\\,n)$."],
     aka: ["dp leak", "dq leak", "dp泄露", "crt参数泄露", "dp dq leak", "RSA dp泄露",
       "CRT参数攻击", "dmp1 dmq1", "dp dq攻击", "dp leak attack", "私钥碎片泄露", "CRT指数泄露"],
   },
@@ -68,7 +68,7 @@ export default {
   rsaBonehDurfee: {
     what: "Boneh-Durfee attack: an upgraded version of Wiener's attack, raising the 'small private key is breakable' threshold from $d < N^{0.25}$ to $d < N^{0.292}$, taking down more small-d challenges.",
     principle:
-      "When the private key $d < N^{0.292}$, the problem of finding d can be turned into a bivariate modular equation $f(x,y)\\equiv 0$, solved for a small root via Coppersmith-style lattice reduction (LLL) to get d, without factoring n.\n\n" +
+      "When the private key $d < N^{0.292}$, the problem of finding d can be turned into a bivariate modular equation $f(x,y)\\equiv 0 \\pmod e$, solved for a small root via Coppersmith-style lattice reduction (LLL) to get d, without factoring n.\n\n" +
       "This tool checks whether d falls within the attackable threshold and explains the lattice-construction method; the actual solving needs a SageMath lattice-reduction script.",
     usage: "Fill e, n (and, if known, the bit-length upper bound of d); the tool determines whether $d < N^{0.292}$ is satisfied and explains the method.",
     examples: [

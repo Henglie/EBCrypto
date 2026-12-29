@@ -587,24 +587,52 @@ function imageDataToPNG(img) {
   return rgbaToDataURL(new Uint8Array(img.data.buffer, img.data.byteOffset, img.data.length), img.width, img.height);
 }
 
-/** 取输入图字节：拖入走 p.rawBytes，粘贴走 base64/dataURL（与项目图像 op 一致）。 */
-function inputBytes(text, p) {
-  if (p && p.rawBytes && p.rawBytes.length) {
-    return p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes);
+function textToBytes(s) {
+  const str = String(s == null ? "" : s);
+  const trimmed = str.trim();
+  if (!trimmed) return new Uint8Array(0);
+  if (/^data:/i.test(trimmed)) return b64ToBytes(trimmed);
+  const hex = trimmed.replace(/\s+/g, "");
+  if (/^[0-9a-fA-F]+$/.test(hex) && hex.length % 2 === 0 && hex.length >= 8) {
+    const out = new Uint8Array(hex.length >> 1);
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+    return out;
   }
-  const s = String(text == null ? "" : text);
-  const trimmed = s.trim();
-  if (/^data:/i.test(trimmed) || /^[A-Za-z0-9+/=\s]{16,}$/.test(trimmed)) {
+  if (/^[A-Za-z0-9+/=\s]{16,}$/.test(trimmed)) {
     const b = b64ToBytes(trimmed);
     if (b.length) return b;
   }
-  return dataURLToBytes(s);
+  return dataURLToBytes(str);
+}
+
+/** 取输入图字节：优先 fields.carrier，其次 p.rawBytes，最后粘贴的 base64/dataURL/hex。 */
+function inputBytes(text, p) {
+  if (p && p.fields && p.fields.carrier) {
+    const slot = p.fields.carrier;
+    if (slot.kind === "bytes") {
+      return slot.value instanceof Uint8Array ? slot.value : new Uint8Array(slot.value);
+    }
+    return textToBytes(slot.value);
+  }
+  if (p && p.rawBytes && p.rawBytes.length) {
+    return p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes);
+  }
+  return textToBytes(text);
 }
 
 async function secondImageData(p) {
+  if (p && p.fields && Object.prototype.hasOwnProperty.call(p.fields, "secondImage")) {
+    const slot = p.fields.secondImage;
+    if (slot.kind === "bytes") {
+      const u8 = slot.value instanceof Uint8Array ? slot.value : new Uint8Array(slot.value);
+      return u8.length ? bytesToImageData(u8) : null;
+    }
+    const bytes = textToBytes(slot.value);
+    return bytes.length ? bytesToImageData(bytes) : null;
+  }
   const src = p && p.secondImage != null ? String(p.secondImage).trim() : "";
   if (!src) return null;
-  const bytes = b64ToBytes(src);
+  const bytes = textToBytes(src);
   if (!bytes.length) return null;
   return bytesToImageData(bytes);
 }
@@ -646,6 +674,11 @@ register({
     "双图盲水印（半盲）：载体图 + 水印图 → 合成图；给「原图 + 合成图」还原出水印图。" +
     "2D FFT 域加性扩频 + 行列随机置乱（seed 即工具里的 key）+ 180° 镜像补齐。" +
     "单张 base64 放不下两张图，第二张图从参数栏粘贴（同「图像差异对比」）。",
+  fieldsMode: "slots",
+  fields: [
+    { key: "carrier", label: "载体图像（编码=载体图 / 解码=合成图）", labelKey: "ui.field.carrierImage", accepts: ["bytes", "text"], fileImport: "image", required: true, directions: ["encode", "decode"] },
+    { key: "secondImage", label: "第二张图（编码=水印图 / 解码=原图）", mirrorParam: "secondImage", accepts: ["bytes", "text"], fileImport: "image", required: true, directions: ["encode", "decode"] },
+  ],
   params: [
     { key: "seed", label: "key（置乱随机种子）", type: "number", default: DEF_SEED,
       placeholder: "默认 20160930（参考实现默认值）；工具里可自定义 key" },
@@ -663,7 +696,7 @@ register({
         { value: "clamp", label: "钳位 0-255（观感更接近原水印图）" },
       ] },
     { key: "mirrorAvg", label: "镜像冗余平均去噪（仅提取方向）", type: "bool", default: false },
-    { key: "secondImage", label: "第二张图（可直接选图/拖图）", type: "image", default: "",
+    { key: "secondImage", uiHidden: true, label: "第二张图（可直接选图/拖图）", type: "image", default: "",
       placeholder: "嵌入方向填水印图；提取方向填原图" },
   ],
   encode: dualEncodeOp,

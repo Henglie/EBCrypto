@@ -1,22 +1,15 @@
-/*
- * inspector.js — T953 检查器候选（按算法参数定义渲染全部参数类型 + 提升为端口）。
- *
- * 合同（MT809）：
- *   - 参数类型全覆盖：text / number / bool / select / password / textarea / image；
- *     与算法页（main.js renderParam）同一套取值与校验规则，见 core.validateParam 注释；
- *   - 每个参数旁有「提升为端口 / 收回」按钮；
- *   - 口令类（type=password）与敏感参数（d.sensitive / 敏感 key 名单）默认遮蔽，可点眼睛临时显示。
- *
- * DOM 契约（check.mjs 依赖）：
- *   [data-nv="inspector"] / insp-param[data-key][data-type][data-value] /
- *   insp-input / insp-toggle / insp-select / insp-promote[data-key][aria-pressed] /
- *   insp-hint / insp-eye / insp-empty / insp-param-count
- */
+/* Native node workspace module. Graph execution, editing and persistence use explicit contracts. */
 
 import {
   tNv, opNameOf, paramKind, paramLabel, isSensitive, optionValue, optionLabel,
   initialParams, validateParam, validateParams, defaultParamValue,
 } from "../core.js";
+import { attachParameterField } from '../../ui/parameterField.js';
+import { parameterFilePolicy, decodeParameterFile } from '../../core/parameterFile.js';
+import { openExpandModal } from '../../ui/expandableInput.js';
+import { icon } from '../../ui/icons.js';
+import { enterSurface, animateFeedback } from '../../ui/expressiveMotion.js';
+import { t } from '../../i18n/index.js';
 
 function el(tag, cls, text) {
   const n = document.createElement(tag);
@@ -47,6 +40,7 @@ export function createInspector(op, options = {}) {
   const count = el("span", "nv-count", "");
   count.dataset.nv = "insp-param-count";
   head.append(title, sub, count);
+  if (options.hideHeader) head.hidden = true;
 
   const list = el("div", "nv-insp-list");
   list.dataset.nv = "insp-list";
@@ -67,8 +61,24 @@ export function createInspector(op, options = {}) {
   function setHint(key, hint) {
     const r = rows.get(key);
     if (!r) return;
-    r.hint.hidden = !hint;
-    r.hint.textContent = hint || "";
+    const next = hint || "";
+    const changed = r.hint.textContent !== next;
+    r.hint.hidden = !next;
+    r.hint.textContent = next;
+    if (changed && next && r.hint.isConnected) animateFeedback(r.hint);
+  }
+
+  function isDefaultValue(d, val) {
+    const def = defaultParamValue(d);
+    if (val === def) return true;
+    if ((val == null || val === "") && (def == null || def === "")) return true;
+    return String(val) === String(def);
+  }
+
+  function syncReset(key, d) {
+    const r = rows.get(key);
+    if (!r || !r.reset) return;
+    r.reset.hidden = isDefaultValue(d, state.values[key]);
   }
 
   /** 写入一个参数值：clamp/回退规则同算法页；同步 data-value 与提示。 */
@@ -94,8 +104,9 @@ export function createInspector(op, options = {}) {
     }
     const r = rows.get(key);
     if (r) {
-      r.row.dataset.value = String(state.values[key]);
+      r.row.dataset.value = isSensitive(d) ? '' : String(state.values[key]);
       r.row.dataset.invalid = String(!!state.errors[key]);
+      syncReset(key, d);
     }
     emit(key);
     return res;
@@ -112,20 +123,25 @@ export function createInspector(op, options = {}) {
   }
 
   function eyeButton(input) {
-    const b = el("button", "nv-eye-btn");
+    const b = el("button", "secret-eye-btn");
     b.type = "button";
     b.dataset.nv = "insp-eye";
     b.setAttribute("aria-pressed", "true"); // true = 当前遮蔽
     b.title = tNv("nv.insp.show");
     b.setAttribute("aria-label", tNv("nv.insp.show"));
-    b.textContent = "\u25c9";
+    const glyph = el("span", "msym");
+    glyph.setAttribute("aria-hidden", "true");
+    glyph.innerHTML = icon("visibility_off");
+    b.append(glyph);
     b.addEventListener("click", () => {
-      const masked = input.type === "password";
-      input.type = masked ? "text" : "password";
+      const textarea = input.tagName === 'TEXTAREA';
+      const masked = textarea ? input.classList.contains('is-masked') : input.type === "password";
+      if (textarea) input.classList.toggle('is-masked', !masked); else input.type = masked ? "text" : "password";
       b.setAttribute("aria-pressed", String(!masked));
       b.title = masked ? tNv("nv.insp.hide") : tNv("nv.insp.show");
       b.setAttribute("aria-label", b.title);
       b.dataset.masked = String(!masked);
+      glyph.innerHTML = icon(masked ? "visibility" : "visibility_off");
     });
     return b;
   }
@@ -137,13 +153,13 @@ export function createInspector(op, options = {}) {
     row.dataset.key = d.key;
     row.dataset.type = kind;
     row.dataset.sensitive = String(isSensitive(d));
-    row.dataset.value = String(state.values[d.key]);
+    row.dataset.value = isSensitive(d) ? '' : String(state.values[d.key]);
     row.dataset.invalid = "false";
 
-    const headRow = el("div", "nv-insp-row-head");
+    const headRow = el("div", "nv-insp-row-head nv-param-head");
     const lab = el("label", "nv-insp-label", paramLabel(d));
     lab.htmlFor = "nv_p_" + d.key;
-    if (isSensitive(d)) lab.append(el("span", "nv-tag", tNv("nv.insp.sensitive")));
+    if (isSensitive(d)) lab.title = tNv("nv.insp.sensitive");
     const promote = el("button", "nv-promote-btn");
     promote.type = "button";
     promote.dataset.nv = "insp-promote";
@@ -158,6 +174,8 @@ export function createInspector(op, options = {}) {
     let input = null;
 
     if (kind === "bool") {
+      row.classList.add("nv-insp-param-bool");
+      ctl.classList.add("nv-insp-ctl-bool");
       const wrap = el("label", "nv-switch");
       input = document.createElement("input");
       input.type = "checkbox";
@@ -182,6 +200,7 @@ export function createInspector(op, options = {}) {
       input.addEventListener("change", () => write(d.key, input.value, { commit: true }));
       ctl.append(input);
     } else if (kind === "number") {
+      ctl.classList.add("nv-insp-ctl-num");
       input = document.createElement("input");
       input.type = "text";
       input.inputMode = "numeric";
@@ -230,6 +249,7 @@ export function createInspector(op, options = {}) {
       input = sensitive
         ? maskedInput({ className: "nv-input", id: "nv_p_" + d.key })
         : document.createElement("input");
+      if (!sensitive) input.className = "nv-input";
       input.dataset.nv = "insp-input";
       input.id = "nv_p_" + d.key;
       input.placeholder = d.placeholder || "";
@@ -250,22 +270,30 @@ export function createInspector(op, options = {}) {
 
     const meta = el("div", "nv-insp-meta");
     meta.dataset.nv = "insp-meta";
-    const bits = [];
     if (kind === "number" && (Number.isFinite(d.min) || Number.isFinite(d.max))) {
-      bits.push(tNv("nv.insp.range",
-        Number.isFinite(d.min) ? d.min : "-", Number.isFinite(d.max) ? d.max : "-"));
+      meta.textContent = tNv("nv.insp.range",
+        Number.isFinite(d.min) ? d.min : "-", Number.isFinite(d.max) ? d.max : "-");
+    } else {
+      meta.hidden = true;
     }
-    if (kind === "select") bits.push(tNv("nv.insp.options", (d.options || []).length));
-    if (d.default !== undefined && d.default !== "") bits.push(tNv("nv.insp.default") + ": " + String(d.default));
-    if (bits.length) meta.textContent = bits.join(" · ");
-    else meta.hidden = true;
 
     const reset = el("button", "nv-link-btn nv-reset-btn", tNv("nv.insp.reset"));
     reset.type = "button";
     reset.dataset.nv = "insp-reset";
+    reset.hidden = isDefaultValue(d, state.values[d.key]);
     reset.addEventListener("click", () => api.setValue(d.key, defaultParamValue(d)));
 
     row.append(headRow, ctl, meta, hint, reset);
+    if (['text', 'password', 'textarea'].includes(kind)) {
+      const policy = parameterFilePolicy(d);
+      attachParameterField(input, {
+        container: ctl, expand: true, file: policy, title: paramLabel(d),
+        text: key => t('ui.parameterFile.' + key), openEditor: openExpandModal,
+        getContext: () => `${options.contextKey?.() || op.id}/${state.values.mode ?? ''}/${state.values[policy?.rawEncodingParam] ?? ''}`,
+        parseFile: (bytes, settings) => decodeParameterFile(bytes, policy, { ...settings, encoding: state.values[policy?.rawEncodingParam] || 'utf8' }),
+        apply: value => write(d.key, value, { commit: true }),
+      });
+    }
     rows.set(d.key, { row, input, hint, promote, reset });
     return row;
   }
@@ -277,6 +305,7 @@ export function createInspector(op, options = {}) {
     count.textContent = tNv("nv.insp.paramCount", params.length);
     empty.hidden = params.length > 0;
     for (const d of params) list.append(buildRow(d));
+    if (root.isConnected && params.length) enterSurface(list, 6, { duration: 160 });
   }
 
   function syncPromoteButtons() {

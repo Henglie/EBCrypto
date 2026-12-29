@@ -1,6 +1,6 @@
 # URL encoding (percent-encoding)
 
-> UI path: **Text / transfer encodings** → `URL encoding`. Family: Text transfer encodings.
+> UI path: **Text / Transport** → `URL encoding`. Family: Text transfer encodings.
 
 ## L1 Quick reference
 
@@ -10,7 +10,7 @@
 
 | Parameter | Type | Default | Notes |
 |---|---|---|---|
-| Mode | select | `standard` | `standard` (matches encodeURIComponent, leaves `!*'()` alone) / `full` (encodes `!*'()` too) / `plus` (space→`+`, encodes `!*'()`) |
+| Mode | select | `standard` | Encode-only: `standard` (matches encodeURIComponent, leaves `!*'()` alone) / `full` (encodes `!*'()` too) / `plus` (space→`+`, encodes `!*'()`); decoding converts `+` to a space in all modes |
 
 **Minimal example**:
 
@@ -23,7 +23,7 @@ Click Encode → Output: a%20b%26c
 ## L2 Details
 
 **Walkthrough**:
-1. Pick **Text / transfer encodings** → `URL encoding`.
+1. Pick **Text / Transport** → `URL encoding`.
 2. Paste a string containing `%XX` and click Decode.
 3. When encoding, choose by context: `standard` for ordinary parameters, `full` when everything must be escaped, `plus` for `application/x-www-form-urlencoded` form bodies.
 
@@ -31,7 +31,7 @@ Click Encode → Output: a%20b%26c
 
 **Common pitfalls**:
 1. **The three modes disagree on `!*'()`.** `standard` keeps them (matching browser `encodeURIComponent`), `full` encodes them. The decoded result is identical, so when comparing against another tool you must match its mode first.
-2. **Spaces have two spellings.** `%20` is used in paths and general URLs; `+` is used in query strings of form submissions. Only `plus` mode turns `+` back into a space — the other modes treat it as a literal plus sign.
+2. **Encoding distinguishes `%20` vs. `+`, but this tool decodes `+` to a space in all modes.** On encode, `standard` and `full` emit `%20` while only `plus` emits `+`; on decode, **this tool ignores `mode` and unconditionally turns `+` into a space across `standard`, `full`, and `plus`** (for `application/x-www-form-urlencoded` compatibility). If your input contains a literal plus sign that must be preserved, replace it with `%2B` before decoding.
 3. **Chinese is three UTF-8 bytes, not one Latin-1 byte.** A single CJK character such as U+4F60 occupies three UTF-8 bytes and becomes `%E4%BD%A0`. A two-byte form such as `%C4%E3` is GBK; decode the bytes as GBK before converting to text.
 4. **Double encoding is common.** `%` itself becomes `%25`, so `%2520` decodes once to `%20` and twice to a space. Challenges often stack exactly two layers.
 

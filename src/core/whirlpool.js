@@ -274,7 +274,7 @@ register({
   tags: ["domain:hash","purpose:integrity","data:bytes"],
   cat: "hash",
   name: "Whirlpool（CC 变体/轮数）",
-  desc: "Whirlpool-0 / Whirlpool-T / Whirlpool 三变体 + Rounds 1-10，输出小写 hex；参数与 CyberChef Whirlpool 对齐。",
+  desc: "Whirlpool-0 / Whirlpool-T / Whirlpool 三变体 + 可调 Rounds 1-10，输出小写 hex。",
   acceptsBytes: true,
   params: [
     { key: "variant", label: "变体", labelKey: "op.whirlpoolHash.param.variant", type: "select", default: "Whirlpool", options: ["Whirlpool", "Whirlpool-T", "Whirlpool-0"] },

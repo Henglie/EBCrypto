@@ -49,7 +49,7 @@ function normLogn(v) {
 }
 
 register({
-  id: "falconKeyGen", family: "falcon", familyLabel: "keygen",
+  id: "falconKeyGen", metadataVersion: 1, actionKind: "generate", actionVerbs: {"run":"generateKeyPair"}, tags: ["domain:cryptography","purpose:key-generation","data:file"], family: "falcon", familyLabel: "keygen",
   cat: "asym",
   name: "Falcon 密钥生成",
   desc: "Falcon/FN-DSA 密钥生成（规范 v1.2）：logn=9/10 → n=512/1024，采样 f,g，Berd 判界，解 NTRU 方程 f·G−g·F=q，输出公钥（0x09/0x0A + 14bit 系数流）与官方三段私钥（0x59/0x5A + trim_i8(f,g,F)）。纯 JS；1024 档通常 <2s。种子留空走统一随机源，固定 48B seed 可复现。",
@@ -60,6 +60,15 @@ register({
     ] },
     { sensitive: true, key: "seed", label: "种子（48B hex，可选）", type: "text", default: "", placeholder: "留空随机；固定种子用于复现/KAT" },
   ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "密钥摘要 JSON" },
+      { key: "publicKey", source: "json", path: ["publicKey"], format: "text", label: "公钥 (hex)" },
+      { key: "privateKey", source: "json", path: ["privateKey"], format: "text", label: "私钥 (hex)" },
+      { key: "status", source: "status", format: "text", label: "执行状态" },
+    ],
+  },
   run: (_text, p) => {
     const logn = normLogn(p && p.logn);
     const seedText = String((p && p.seed) || "").replace(/\s+/g, "");
@@ -69,6 +78,8 @@ register({
     const key = falconKeygenCore(logn, seed);
     const pk = encodePublicKey(key.h, logn);
     const sk = encodePrivateKeyOfficial(key);
+    const pkHex = bytesToHex(pk);
+    const skHex = bytesToHex(sk);
     const ms = Date.now() - t0;
     const st = key.stats || {};
     const text = [
@@ -78,23 +89,25 @@ register({
       `耗时：${ms} ms`,
       `种子：${bytesToHex(key.seed)}`,
       "",
-      `公钥（hex，${pk.length}B）：${bytesToHex(pk)}`,
-      `私钥（hex，${sk.length}B）：${bytesToHex(sk)}`,
+      `公钥（hex，${pk.length}B）：${pkHex}`,
+      `私钥（hex，${sk.length}B）：${skHex}`,
       "",
       "⚠ 私钥是签名密钥，请本地保管；公钥交给「Falcon 验签」。",
     ].join("\n");
     return {
+      status: "ok",
       text,
+      json: { parameterSet: FALCON_L2[logn], n: key.n, publicKey: pkHex, privateKey: skHex, pkBytes: pk.length, skBytes: sk.length },
       files: [
-        { name: `falcon-${key.n}-public.hex`, mime: "text/plain", bytes: new TextEncoder().encode(bytesToHex(pk) + "\n") },
-        { name: `falcon-${key.n}-private.hex`, mime: "text/plain", bytes: new TextEncoder().encode(bytesToHex(sk) + "\n") },
+        { name: `falcon-${key.n}-public.hex`, mime: "text/plain", bytes: new TextEncoder().encode(pkHex + "\n") },
+        { name: `falcon-${key.n}-private.hex`, mime: "text/plain", bytes: new TextEncoder().encode(skHex + "\n") },
       ],
     };
   },
 });
 
 register({
-  id: "falconSign", family: "falcon", familyLabel: "sign",
+  id: "falconSign", metadataVersion: 1, actionKind: "signature", actionVerbs: {"run":"sign"}, tags: ["domain:cryptography","purpose:authenticity","data:bytes"], family: "falcon", familyLabel: "sign",
   acceptsBytes: true,
   cat: "asym",
   name: "Falcon 签名",

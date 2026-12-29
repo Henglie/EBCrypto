@@ -38,11 +38,11 @@ export default {
       { in: "k1=v1", param: "extract：group=all，一次匹配的全部组用制表符连接", out: "k1\tv1", desc: "全部组", run: { dir: "run", params: {"mode": "extract", "pattern": "([a-z0-9]+)=([a-z0-9]+)", "group": "all"} } },
       { in: "a b a c", param: "extract：pattern=[a-c]，dedupe=true 去重且保首次顺序", out: "a\nb\nc", desc: "去重", run: { dir: "run", params: {"mode": "extract", "pattern": "[a-c]", "dedupe": true} } },
       { in: "2026-10-26", param: "replace：pattern=(\\d{4})-(\\d{2})-(\\d{2})，replacement=$3/$2/$1", out: "26/10/2026", desc: "替换模式", run: { dir: "run", params: {"mode": "replace", "pattern": "(\\d{4})-(\\d{2})-(\\d{2})", "replacement": "$3/$2/$1", "replaceMode": "regex"} } },
-      { in: "abc", param: "replace：pattern=b，replacement=[$&]，$& 代表整段匹配", out: "a[b]c", desc: "整段匹配引用", run: { dir: "run", params: {"mode": "replace", "pattern": "b", "replacement": "[$&]", "replaceMode": "regex"} } },
+      { in: "abc", param: "replace：pattern=b，replacement=[$&]", out: "a[b]c", desc: "整段匹配引用（`$&` 代表整段匹配）", run: { dir: "run", params: {"mode": "replace", "pattern": "b", "replacement": "[$&]", "replaceMode": "regex"} } },
     ],
     formulas: [
       { tex: "\\text{extract}(s,p,g)=\\mathrm{join}(\\mathit{sep},\\ \\{m[g]\\mid m\\in\\mathrm{exec}_{g}(p,s)\\})", caption: "提取 = 逐次全局匹配后按 group 取值，用 sep 连接" },
-      { tex: "\\text{replace}(s,p,r)=s_0\\,r^{\\ast}\\,s_1\\,r^{\\ast}\\cdots", caption: "替换 = 未匹配段与展开后的替换串交替拼接（$n 取第 n 组）" },
+      { tex: "\\text{replace}(s,p,r)=s_0\\,r^{\\ast}\\,s_1\\,r^{\\ast}\\cdots", caption: "替换 = 未匹配段与展开后的替换串交替拼接（`$n` 取第 n 组）" },
     ],
     tips: [
       "抽 flag 用 `flag\\{[^}]+\\}` 比 `flag\\{.*\\}` 稳：`.*` 在 `s` 标志缺失时不跨行，跨行要加 `s`。",

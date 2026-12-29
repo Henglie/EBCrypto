@@ -566,12 +566,27 @@ function matrixToDataURL(matrix, scale) {
   return rgbaToDataURL(rgba, outW, outH);
 }
 
-function qrEncodeOp(text, p = {}) {
+function qrGenOp(text, p = {}) {
   const g = qrGenerate(text, p);
   let scale = parseInt(p.scale, 10);
   if (!Number.isFinite(scale) || scale < 1 || scale > 20) scale = 6;
   g.image = matrixToDataURL(g.matrix, scale);
-  return JSON.stringify(g);
+  return {
+    status: "ok",
+    text: JSON.stringify(g),
+    json: {
+      version: g.version,
+      size: g.size,
+      ecl: g.ecl,
+      mask: g.mask,
+      mode: g.mode,
+      image: g.image,
+      matrix: g.matrix,
+    },
+  };
+}
+function qrEncodeOp(text, p = {}) {
+  return qrGenOp(text, p).text;
 }
 
 // ============================================================
@@ -905,7 +920,17 @@ register({
     { key: "mask", label: "掩码", type: "number", default: -1, placeholder: "-1=自动，0-7 指定" },
     { key: "scale", label: "放大倍数", type: "number", default: 6, placeholder: "每模块像素数（1-20）" },
   ],
-  encode: qrEncodeOp,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "QR JSON 文本", format: "text", source: "text" },
+      { key: "version", label: "QR 版本", format: "text", source: "json", path: ["version"] },
+      { key: "ecl", label: "纠错级别", format: "text", source: "json", path: ["ecl"] },
+      { key: "image", label: "Data URL 图像", format: "text", source: "json", path: ["image"] },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
+  encode: qrGenOp,
 });
 
 register({

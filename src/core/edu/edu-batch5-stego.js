@@ -29,7 +29,7 @@ export default {
     ],
     formulas: [
       { tex: "\\text{sample}_t = \\text{amp}\\cdot(\\sin(2\\pi f_{\\text{row}} t)+\\sin(2\\pi f_{\\text{col}} t))", caption: "每键 PCM 样本 = 行频正弦 + 列频正弦叠加" },
-      { tex: "P(f) = \\sum_{n=0}^{N-1} x_n \\cdot e^{-j2\\pi f n/N}", caption: "Goertzel 算法算单频能量（比 FFT 轻量，只算 8 个目标频率）" },
+      { tex: "P(f) = \\left|\\sum_{n=0}^{N-1} x_n \\, e^{-j 2\\pi k n / N}\\right|^2,\\quad k = \\mathrm{round}\\!\\left(\\frac{N f}{f_s}\\right)", caption: "Goertzel 算法算单频能量（$f_s$ 为采样率，比 FFT 轻量，只算 8 个目标频率）" },
     ],
     tips: [
       "DTMF 是电话拨号音的标准，CTF 给个 WAV 文件让你解出电话号码 / 密码是最常见玩法——本工具 decode 直接出按键序列。",

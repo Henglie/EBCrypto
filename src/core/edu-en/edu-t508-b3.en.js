@@ -8,8 +8,8 @@ export default {
     what: "RLE (Run-Length Encoding) — the oldest compression idea in the book: replace runs of a repeated field with a count plus the character, so AAAAA becomes 5A. It shines on heavily repetitive data, bloats on incompressible data, and it is the common ancestor of fax (G3/G4), PCX, BMP RLE lines and bzip2's front-end stage.",
     principle:
       "Three dialects:\n\n" +
-      "- Count-first: `4A3B` = AAAABB (dCode \"Nombre puis Caractère\")\n" +
-      "- Char-first: `A4B3` = AAAABB (dCode default; a count of 1 may be omitted)\n" +
+      "- Count-first: `4A3B` = AAAABBB (dCode \"Nombre puis Caractère\")\n" +
+      "- Char-first: `A4B3` = AAAABBB (dCode default; a count of 1 may be omitted)\n" +
       "- Packed: hex pairs of (count, value) bytes, e.g. `02410342` = AABBB (count 1-255)\n\n" +
       "Counts can be variable-length (`12W` = twelve W's) or fixed N digits (`04A`). In variable mode a repeated DIGIT character is ambiguous (`121` is unreadable), so digit payloads need fixed-width or packed mode (dCode example: 11111111111122 → 12-1,2-2). Compression ratio $\\frac{\\text{orig}-\\text{coded}}{\\text{orig}}$ goes negative with no repeats.",
     usage: "Defaults: count-first + variable counts. Decode with the same format; for digit-only ciphertext switch to fixed-width or packed mode. Over-long runs auto-split in fixed mode (300 A's → 99A+99A+99A+3A).",
@@ -71,10 +71,10 @@ export default {
   },
 
   verhoeff: {
-    what: "Verhoeff check — a decimal check-digit scheme built on the dihedral group $D_5$ (the 10 symmetries of a pentagon): it catches 100% of single-digit errors and virtually all adjacent transpositions (except 0↔9), far stronger than mod-11 weighted sums. India's Aadhaar IDs and German VAT numbers use it.",
+    what: "Verhoeff check — a decimal check-digit scheme built on the dihedral group $D_5$ (the 10 symmetries of a pentagon): it catches 100% of single-digit errors and 100% of all adjacent transpositions (including 0↔9), far stronger than Luhn or mod-11 weighted sums. India's Aadhaar IDs and German VAT numbers use it.",
     principle:
-      "Three tables carry everything: $d$ — the 10×10 Cayley table of $D_5$ (non-commutative!); $p$ — the 8-cycle permutation $(1\\,5\\,8\\,9\\,4\\,2\\,7\\,0)(3\\,6)$ indexed by position $i \\bmod 8$; $inv$ — inverses.\n\n" +
-      "Validate: process digits right-to-left with $c = d[c][\\;p[i \\bmod 8][n_i]\\;]$; $c = 0$ at the end means valid. Generate: append a 0 placeholder and run the same loop (all other digits shift one position), check digit = $inv[c]$ (Wikipedia example: 236 → 2363).",
+      "Three tables carry everything: $d$ — the 10×10 Cayley table of $D_5$ (non-commutative!); $p$ — the 8-cycle permutation $(1\\,5\\,8\\,9\\,4\\,2\\,7\\,0)(3\\,6)$ indexed by position $i \\bmod 8$; $\\mathrm{inv}$ — inverses.\n\n" +
+      "Validate: process digits right-to-left with $c = d[c][\\;p[i \\bmod 8][n_i]\\;]$; $c = 0$ at the end means valid. Generate: append a 0 placeholder and run the same loop (all other digits shift one position), check digit = $\\mathrm{inv}[c]$ (Wikipedia example: 236 → 2363).",
     usage: "validate checks the whole string (reports pass/fail plus the expected digit); generate computes and appends the check digit (plain digit output, chainable); strip removes the last digit after validation passes. Spaces/hyphens tolerated.",
     examples: [
       { in: "236", param: "generate", out: "2363", desc: "Wikipedia example: check digit = inv(2) = 3" },
@@ -83,7 +83,7 @@ export default {
     ],
     tips: [
       "For mystery long digit strings (ID-card style), trying Verhoeff / Luhn / Damm / mod 97 in turn is the standard opening move.",
-      "Unlike Luhn (double-and-mod-10), which misses some transpositions, Verhoeff theoretically only lets 0↔9 swaps through.",
+      "Unlike Luhn (double-and-mod-10), which misses 09↔90 adjacent transpositions, Verhoeff catches 100% of single-digit errors and 100% of all adjacent transpositions.",
       "Processing right-to-left is the critical pitfall — left-to-right computation is always wrong. Reference: Wikipedia \"Verhoeff algorithm\" (full tables included).",
     ],
     aka: ["verhoeff", "verhoeff 算法", "verhoeff 校验", "verhoeff algorithm", "verhoeff check", "二面体群校验", "d5 校验", "verhoeff checksum", "verhoeff check digit", "dihedral group 校验", "aadhaar 校验"],

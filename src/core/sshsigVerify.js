@@ -33,6 +33,7 @@
 import { register } from "./registry.js";
 import { CURVES, ecdsaVerifyRaw, hashToE, parsePoint } from "./ecdsa.js";
 import { verify as ed25519Verify } from "./ed25519.js";
+import { inputBytes, inputError } from "./inputContract.js";
 
 const CODE = Object.freeze({
   FORMAT: "FORMAT_ERROR",
@@ -458,6 +459,8 @@ function parseExpectedKey(raw, publicKey) {
 // 消息 / 签名验证
 // ============================================================
 function decodeMessage(text, enc) {
+  if (text instanceof Uint8Array) return text;
+  if (ArrayBuffer.isView(text)) return new Uint8Array(text.buffer, text.byteOffset, text.byteLength);
   const s = String(text == null ? "" : text);
   if (enc === "hex") {
     const h = s.replace(/^0x/i, "").replace(/[\s:]/g, "");
@@ -788,18 +791,48 @@ export function formatSshsigResult(result) {
   return out.join("\n");
 }
 
+function slotSshsigValue(slot, key) {
+  if (slot == null) return null;
+  if (typeof slot === "string") return slot;
+  if (slot.kind === "bytes") return inputBytes(slot.value);
+  if (slot.kind === "text") return String(slot.value ?? "");
+  throw inputError("INPUT_FIELD_ADAPTER", `Field ${key} must contain text or bytes`);
+}
+
 export async function sshsigVerifyRun(text, p = {}) {
   const params = p || {};
   if (params.msgEnc != null && String(params.msgEnc).toLowerCase() !== "text") {
     throw new Error("msgEnc 该参数已废弃，请改用输入视图");
   }
   let input = text;
-  if (params.rawBytes && params.rawBytes.length) {
+  let messageVal = params.message;
+  if (Object.prototype.hasOwnProperty.call(params, "fields") && params.fields != null) {
+    const f = params.fields;
+    if (typeof f !== "object" || Array.isArray(f)) throw inputError("INPUT_FIELD_ADAPTER", "Named fields must be a plain object");
+    for (const k of Object.keys(f)) {
+      if (k !== "signature" && k !== "message") throw inputError("INPUT_FIELD_UNKNOWN", `Unknown structured field: ${k}`);
+    }
+    if ((text != null && String(text) !== "") || (params.rawBytes && params.rawBytes.length)) {
+      throw inputError("INPUT_CONFLICT", "Named fields cannot be combined with a primary input");
+    }
+    if (!Object.prototype.hasOwnProperty.call(f, "signature")) {
+      throw inputError("INPUT_FIELD_MISSING", "Missing own field signature");
+    }
+    input = slotSshsigValue(f.signature, "signature");
+    if (Object.prototype.hasOwnProperty.call(f, "message")) {
+      const msgSlot = slotSshsigValue(f.message, "message");
+      if (params.message != null && String(params.message) !== ""
+        && !(typeof msgSlot === "string" && msgSlot === String(params.message))) {
+        throw inputError("INPUT_CONFLICT", "Field message conflicts with parameter message");
+      }
+      messageVal = msgSlot;
+    }
+  } else if (params.rawBytes && params.rawBytes.length) {
     input = Uint8Array.from(params.rawBytes);
   }
   try {
     const result = await verifySshsig(input, {
-      message: params.message,
+      message: messageVal,
       msgEnc: "text",
       key: params.key,
       namespace: params.namespace,
@@ -832,9 +865,38 @@ register({
   name: "OpenSSH SSHSIG 验签",
   desc: "解析 OpenSSH SSHSIG 签名（armored 或 binary），验签 Ed25519 / RSA（rsa-sha2-256/512）/ ECDSA P-256/384/521；检查 namespace、hash_algorithm、内嵌公钥类型与签名类型；可提供期望公钥（authorized_keys 行）或 SHA-256 指纹建立身份信任；不读私钥、不联网、不做 allowed_signers 多签名者策略。",
   acceptsBytes: true,
+  fieldsMode: "slots",
+  fields: [
+    {
+      key: "signature",
+      label: "SSHSIG 签名（armored / binary / hex）",
+      accepts: ["text", "bytes"],
+      fileImport: "bytes",
+      required: true,
+      allowEmpty: false,
+      rows: 6,
+      placeholder: "-----BEGIN SSH SIGNATURE----- … 或拖入 .sig 文件",
+    },
+    {
+      key: "message",
+      label: "消息内容（被签名的文本或文件）",
+      accepts: ["text", "bytes"],
+      fileImport: "bytes",
+      mirrorParam: "message",
+      required: false,
+      allowEmpty: true,
+      rows: 5,
+      placeholder: "粘贴被签名的消息文本，或直接拖入被签名文件（允许空消息）",
+    },
+  ],
+  inputToFields: (text, params = {}) => ({
+    signature: String(text ?? ""),
+    message: params && params.message != null ? String(params.message) : "",
+  }),
   params: [
     {
       key: "message",
+      uiHidden: true,
       label: "消息内容（被签名的文件/文本）",
       type: "textarea",
       rows: 6,

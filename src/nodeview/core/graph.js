@@ -1,24 +1,4 @@
-/*
- * graph.js — 图格式 v1 的创建 / 校验 / 规范化 / 稳定序列化 / 分享串（T951 候选，无 DOM）。
- *
- * 图格式 v1（MT809 冻结）：
- * {
- *   schemaVersion: 1,
- *   nodes: [{ id, opId, direction, params, x, y, w?, collapsed?, disabled?, note? }],
- *   edges: [{ id, from: { node, port }, to: { node, port } }],
- *   groups: [{ id, title, x, y, w, h }],
- *   viewport: { x, y, k }
- * }
- *
- * 设计取舍（写进回执，接线方照此实现）：
- *  · 结构字段严格：顶层 / 节点 / 边 / 端点 / 分组 / 视口 出现未知字段一律报错（E_UNKNOWN_FIELD），
- *    不静默丢弃——导入别人给的 JSON 时，丢字段等于悄悄改图。
- *  · 算法参数键不在结构白名单里（它们是开放集合，且 mode/join/rawBytes 等会被通用机制读取），
- *    未知参数键给 W_UNKNOWN_PARAM 警告，不阻断；错误与警告都回报，不吞。
- *  · 规范化不把算法默认参数写进图：默认值属于算法定义，写死进图会让算法升级后旧图行为被冻结。
- *  · 序列化键序稳定（对象键递归按字典序），同一张图永远得到同一串字符；
- *    分享串 = "EBG1." + base64url(UTF-8 JSON) + "." + CRC32 校验，任何一段坏了都能明确报错。
- */
+/* Native node workspace module. Graph execution, editing and persistence use explicit contracts. */
 
 import {
   ERROR_CODES,
@@ -36,12 +16,13 @@ import {
 } from "./ports.js";
 import { findSensitiveValues as findSensitiveValuesCore } from "../../core/secretPolicy.js";
 import { allowedDirectionsOf, defaultDirectionOf, resolveOp } from "./runtime.js";
+import { cloneValue, encodeValues, decodeValues } from './values.js';
 
 export const GRAPH_SCHEMA_VERSION = 1;
 export const SHARE_PREFIX = "EBG1";
 
 const GRAPH_KEYS = ["schemaVersion", "nodes", "edges", "groups", "viewport"];
-const NODE_KEYS = ["id", "opId", "direction", "params", "x", "y", "w", "collapsed", "disabled", "note"];
+const NODE_KEYS = ["id", "opId", "direction", "params", "x", "y", "w", "collapsed", "disabled", "note", "promoted", "recipeShape"];
 const EDGE_KEYS = ["id", "from", "to"];
 const ENDPOINT_KEYS = ["node", "port"];
 const GROUP_KEYS = ["id", "title", "x", "y", "w", "h"];
@@ -55,7 +36,7 @@ const GROUP_KEY_SET = new Set(GROUP_KEYS);
 const VIEWPORT_KEY_SET = new Set(VIEWPORT_KEYS);
 
 export function isPlainObject(v) {
-  return !!v && typeof v === "object" && !Array.isArray(v);
+  return !!v && typeof v === "object" && [Object.prototype, null].includes(Object.getPrototypeOf(v));
 }
 
 function unknownKeys(obj, allowedSet) {
@@ -124,6 +105,8 @@ export function createNode(spec = {}) {
   if (spec.collapsed === true) node.collapsed = true;
   if (spec.disabled === true) node.disabled = true;
   if (typeof spec.note === "string" && spec.note) node.note = spec.note;
+  if (Array.isArray(spec.promoted)) node.promoted = [...new Set(spec.promoted)];
+  if (isPlainObject(spec.recipeShape)) node.recipeShape = cloneValue(spec.recipeShape);
   return node;
 }
 
@@ -194,7 +177,7 @@ export function removeEdge(graph, edgeId) {
 }
 
 export function cloneGraph(graph) {
-  return JSON.parse(JSON.stringify(graph));
+  return cloneValue(graph);
 }
 
 /**
@@ -395,6 +378,7 @@ export function validateGraph(input, opts = {}) {
 
   const nodes = input.nodes;
   const edges = input.edges;
+  if (nodes.length > 2000 || edges.length > 10000) return { ok: false, errors: [issue(ERROR_CODES.E_INVALID_FIELD, 'Graph exceeds 2000 nodes or 10000 edges')], warnings, schemaVersion: input.schemaVersion };
   const nodeIds = new Set();
   const tables = new Map();
   const nodeOf = new Map();
@@ -442,14 +426,20 @@ export function validateGraph(input, opts = {}) {
     if (n.note !== undefined && typeof n.note !== "string") {
       errors.push(issue(ERROR_CODES.E_INVALID_FIELD, "节点 note 必须是字符串", `${path}.note`));
     }
+    if (n.promoted !== undefined && (!Array.isArray(n.promoted) || n.promoted.some(k => typeof k !== 'string'))) {
+      errors.push(issue(ERROR_CODES.E_INVALID_FIELD, 'promoted must contain parameter keys', `${path}.promoted`));
+    }
     if (typeof n.opId !== "string" || !n.opId) return;
 
-    const table = derivePorts(n.opId, {
+    let table;
+    try { table = derivePorts(n.opId, {
       registry: opts.registry,
       params: isPlainObject(n.params) ? n.params : {},
       direction: n.direction,
       hasFiles: opts.hasFiles,
-    });
+    }); } catch (error) {
+      errors.push(issue(ERROR_CODES.E_INVALID_FIELD, error.message, `${path}.params`)); return;
+    }
     if (!table) {
       errors.push(
         issue(
@@ -480,8 +470,8 @@ export function validateGraph(input, opts = {}) {
       }
       if (n.opId === SPECIAL_OPS.OUTPUT) {
         const fmt = String((n.params && n.params.format) || "text");
-        if (!["text", "hex", "download"].includes(fmt)) {
-          errors.push(issue(ERROR_CODES.E_SPECIAL_PARAM, `@output 的 format 只能是 text/hex/download（拿到 ${JSON.stringify(fmt)}）`, `${path}.params.format`));
+        if (!["text", "hex", "base64", "download"].includes(fmt)) {
+          errors.push(issue(ERROR_CODES.E_SPECIAL_PARAM, `@output 的 format 只能是 text/hex/base64/download（拿到 ${JSON.stringify(fmt)}）`, `${path}.params.format`));
         }
       }
       return;
@@ -722,13 +712,26 @@ export function validateGraph(input, opts = {}) {
 
 /** 校验并在通过时返回规范化图（导入入口统一走这里）。 */
 export function parseGraph(input, opts = {}) {
+  // Normalization may supply defaults, but must not erase unsupported structure.
+  const structuralErrors = [];
+  const checkKeys = (value, allowed, path) => {
+    if (!isPlainObject(value)) return;
+    for (const key of unknownKeys(value, allowed)) structuralErrors.push(issue(ERROR_CODES.E_UNKNOWN_FIELD, `Unknown graph field: ${key}`, path ? `${path}.${key}` : key));
+  };
+  checkKeys(input, GRAPH_KEY_SET, '');
+  for (const [i, node] of (Array.isArray(input?.nodes) ? input.nodes : []).entries()) checkKeys(node, NODE_KEY_SET, `nodes[${i}]`);
+  for (const [i, edge] of (Array.isArray(input?.edges) ? input.edges : []).entries()) {
+    checkKeys(edge, EDGE_KEY_SET, `edges[${i}]`); checkKeys(edge?.from, ENDPOINT_KEY_SET, `edges[${i}].from`); checkKeys(edge?.to, ENDPOINT_KEY_SET, `edges[${i}].to`);
+  }
+  for (const [i, group] of (Array.isArray(input?.groups) ? input.groups : []).entries()) checkKeys(group, GROUP_KEY_SET, `groups[${i}]`);
+  checkKeys(input?.viewport, VIEWPORT_KEY_SET, 'viewport');
   const norm = normalizeGraph(input, opts);
   const v = validateGraph(norm.graph, opts);
-  const errors = [];
+  const errors = [...structuralErrors];
   if (norm.error) errors.push(norm.error);
   if (!norm.error) errors.push(...v.errors);
   return {
-    ok: v.ok && !norm.error,
+    ok: v.ok && !norm.error && !structuralErrors.length,
     graph: norm.graph,
     errors,
     warnings: [...norm.warnings, ...v.warnings],
@@ -815,7 +818,8 @@ export function exportGraphJSON(graph, opts = {}) {
       stripped.push({ ...h, action: "blanked" });
     }
   }
-  const json = opts.pretty ? JSON.stringify(out, null, 2) : stableStringify(out);
+  const encoded = encodeValues(out);
+  const json = opts.pretty ? JSON.stringify(encoded, null, 2) : stableStringify(encoded);
   return { ok: true, graph: out, json, stripped, errors: [], warnings: [...norm.warnings, ...v.warnings] };
 }
 
@@ -824,7 +828,7 @@ export function importGraphJSON(input, opts = {}) {
   if (typeof input === "string") {
     let obj;
     try {
-      obj = JSON.parse(input);
+      obj = decodeValues(JSON.parse(input));
     } catch (e) {
       return {
         ok: false,

@@ -1009,11 +1009,49 @@ export function normalizeBitOrder(bitOrder) {
 }
 
 const B32_ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+const B32_DEC = new Int8Array(128).fill(-1);
+for (let i = 0; i < B32_ALPHA.length; i++) {
+  const c = B32_ALPHA.charCodeAt(i);
+  B32_DEC[c] = i;
+  if (c >= 0x41 && c <= 0x5a) B32_DEC[c + 32] = i; // ASCII a–z 大小写不敏感；不做 Unicode 折合
+}
 
-/** 字节 → RFC 4648 base32：大写字母表、5 位分组、尾部补 '=' 到 8 的倍数。 */
+const BITS_MSB = new Array(256);
+const BITS_LSB = new Array(256);
+for (let byte = 0; byte < 256; byte++) {
+  let msb = "";
+  let lsb = "";
+  for (let k = 0; k < 8; k++) {
+    msb += (byte >> (7 - k)) & 1;
+    lsb += (byte >> k) & 1;
+  }
+  BITS_MSB[byte] = msb;
+  BITS_LSB[byte] = lsb;
+}
+
+const MAX_BITS_BYTES = Math.floor(LIMITS.maxText / 8);
+const MAX_B32_BYTES = Math.floor(LIMITS.maxText / 8) * 5;
+
+function isSpaceChar(str, i) {
+  const cc = str.charCodeAt(i);
+  if (cc === 0x20 || cc === 0x09 || cc === 0x0a || cc === 0x0d || cc === 0x0b || cc === 0x0c) return true;
+  return cc >= 0x80 && /\s/.test(str[i]);
+}
+
+/** 字节 → RFC 4648 §6 base32：大写字母表、5 位分组、尾部补 '=' 到 8 的倍数。 */
 function bytesToB32(bytes) {
   const b = toBytes(bytes);
-  let out = "";
+  checkBytes(b);
+  if (b.length > MAX_B32_BYTES) {
+    throw new Error(
+      "base32 视图输入字节数 " + b.length + " 超过上限 " + MAX_B32_BYTES
+      + "（输出将超过 " + LIMITS.maxText + " 码元）：本模块不截断输入，请分段处理。",
+    );
+  }
+  if (!b.length) return "";
+  const parts = [];
+  let chunk = "";
+  let totalLen = 0;
   let value = 0;
   let bits = 0;
   for (let i = 0; i < b.length; i++) {
@@ -1021,82 +1059,118 @@ function bytesToB32(bytes) {
     bits += 8;
     while (bits >= 5) {
       bits -= 5;
-      out += B32_ALPHA[(value >>> bits) & 0x1f];
+      chunk += B32_ALPHA[(value >>> bits) & 0x1f];
     }
     value &= (1 << bits) - 1;
-  }
-  if (bits > 0) out += B32_ALPHA[(value << (5 - bits)) & 0x1f];
-  while (out.length % 8 !== 0) out += "=";
-  return out;
-}
-
-/** base32 → 字节。大小写不敏感；容忍缺省尾部填充；长度/填充/字符非法均显式抛错。 */
-function b32ToBytes(str) {
-  const raw = String(str == null ? "" : str);
-  let t = "";
-  for (let i = 0; i < raw.length; i++) {
-    if (!/\s/.test(raw[i])) t += raw[i];
-  }
-  const padAt = t.indexOf("=");
-  if (padAt >= 0) {
-    for (let i = padAt; i < t.length; i++) {
-      if (t[i] !== "=") {
-        throw new Error(
-          "base32 填充非法：'=' 只能连续出现在末尾，偏移 " + i + " 处出现 "
-          + JSON.stringify(t[i]) + "，原文 " + JSON.stringify(t.slice(0, 48)) + "。",
-        );
-      }
+    if (chunk.length >= 16384) {
+      totalLen += chunk.length;
+      parts.push(chunk);
+      chunk = "";
     }
   }
-  const body = t.replace(/=+$/, "");
-  const padCount = t.length - body.length;
-  const upper = body.toUpperCase();
-  for (let i = 0; i < upper.length; i++) {
-    if (B32_ALPHA.indexOf(upper[i]) < 0) {
+  if (bits > 0) chunk += B32_ALPHA[(value << (5 - bits)) & 0x1f];
+  totalLen += chunk.length;
+  const pad = (8 - (totalLen % 8)) % 8;
+  if (pad) chunk += "=".repeat(pad);
+  if (chunk) parts.push(chunk);
+  return parts.join("");
+}
+
+/**
+ * base32 → 字节（RFC 4648 §3.3 / §3.5 / §6）。
+ * 仅 ASCII A–Z/a–z 与 2–7（不做 Unicode 大小写折合）；容忍缺省尾部填充；
+ * 长度/填充/字符非法及末字符非零残余比特均显式抛错。
+ */
+function b32ToBytes(str) {
+  const raw = String(str == null ? "" : str);
+  checkText(raw);
+  let bodyCount = 0;
+  let padCount = 0;
+  let sawPad = false;
+  for (let i = 0; i < raw.length; i++) {
+    if (isSpaceChar(raw, i)) continue;
+    const cc = raw.charCodeAt(i);
+    if (cc === 0x3d) {
+      sawPad = true;
+      padCount++;
+      continue;
+    }
+    if (sawPad) {
+      const ch = String.fromCodePoint(raw.codePointAt(i));
       throw new Error(
-        "base32 含非法字符 " + JSON.stringify(body[i]) + "（第 " + (i + 1)
+        "base32 填充非法：'=' 只能连续出现在末尾，原文偏移 " + i + " 处出现 "
+        + JSON.stringify(ch) + "。",
+      );
+    }
+    if (cc >= 128 || B32_DEC[cc] < 0) {
+      const ch = String.fromCodePoint(raw.codePointAt(i));
+      throw new Error(
+        "base32 含非法字符 " + JSON.stringify(ch) + "（原文偏移 " + i + "，第 " + (bodyCount + 1)
         + " 个有效字符）：RFC 4648 标准字母表为 A–Z 与 2–7，不含 0/1/8/9。",
       );
     }
+    bodyCount++;
   }
-  const rem = upper.length % 8;
-  if (![0, 2, 4, 5, 7].includes(rem)) {
+  const rem = bodyCount % 8;
+  if (rem === 1 || rem === 3 || rem === 6) {
     throw new Error(
-      "base32 长度非法：有效字符 " + upper.length + " 个（长度 mod 8 = " + rem
+      "base32 长度非法：有效字符 " + bodyCount + " 个（长度 mod 8 = " + rem
       + "）；整字节输入只可能产生 0/2/4/5/7 的余数，请检查是否缺字符或混入非字母表字符。",
     );
   }
   const expectedPad = rem === 0 ? 0 : 8 - rem;
   if (padCount > 0 && padCount !== expectedPad) {
     throw new Error(
-      "base32 填充数量非法：有效字符 " + upper.length + " 个应对应 " + expectedPad
+      "base32 填充数量非法：有效字符 " + bodyCount + " 个应对应 " + expectedPad
       + " 个 '='，实际 " + padCount + " 个。",
     );
   }
-  const out = [];
+  if (bodyCount === 0) return new Uint8Array(0);
+  const out = new Uint8Array(Math.floor((bodyCount * 5) / 8));
+  let oi = 0;
   let value = 0;
   let bits = 0;
-  for (let i = 0; i < upper.length; i++) {
-    value = (value << 5) | B32_ALPHA.indexOf(upper[i]);
+  for (let i = 0; i < raw.length; i++) {
+    const cc = raw.charCodeAt(i);
+    if (cc === 0x3d) break;
+    if (isSpaceChar(raw, i)) continue;
+    value = (value << 5) | B32_DEC[cc];
     bits += 5;
     if (bits >= 8) {
       bits -= 8;
-      out.push((value >>> bits) & 0xff);
+      out[oi++] = (value >>> bits) & 0xff;
       value &= (1 << bits) - 1;
     }
   }
-  return new Uint8Array(out);
+  if (bits > 0 && value !== 0) {
+    throw new Error(
+      "base32 尾部残余比特非零（" + bits + " 位残余值为 0b" + value.toString(2).padStart(bits, "0")
+      + "）：依据 RFC 4648 §3.5，末字符未用低位必须为 0。",
+    );
+  }
+  return out;
 }
 
 /** 字节 → 0/1 位串（无分隔）。msb = 每字节 bit7→bit0；lsb = bit0→bit7。 */
 function bytesToBits(bytes, opts) {
   const b = toBytes(bytes);
+  checkBytes(b);
   const order = normalizeBitOrder(opts && opts.bitOrder);
+  if (b.length > MAX_BITS_BYTES) {
+    throw new Error(
+      "bits 视图输入字节数 " + b.length + " 超过上限 " + MAX_BITS_BYTES
+      + "（输出将超过 " + LIMITS.maxText + " 码元）：本模块不截断输入，请分段处理。",
+    );
+  }
+  if (!b.length) return "";
+  const lut = order === "msb" ? BITS_MSB : BITS_LSB;
+  const CHUNK = 1 << 14;
   const parts = [];
-  for (let i = 0; i < b.length; i++) {
-    for (let k = 0; k < 8; k++) {
-      parts.push(order === "msb" ? (b[i] >> (7 - k)) & 1 : (b[i] >> k) & 1);
-    }
+  for (let i = 0; i < b.length; i += CHUNK) {
+    const n = Math.min(CHUNK, b.length - i);
+    const a = new Array(n);
+    for (let j = 0; j < n; j++) a[j] = lut[b[i + j]];
+    parts.push(a.join(""));
   }
   return parts.join("");
 }
@@ -1105,32 +1179,41 @@ function bytesToBits(bytes, opts) {
 function bitsToBytes(str, opts) {
   const order = normalizeBitOrder(opts && opts.bitOrder);
   const s = String(str == null ? "" : str);
-  const chars = [];
+  checkText(s);
+  if (!s.length) return new Uint8Array(0);
+  const out = new Uint8Array(Math.floor(s.length / 8));
+  let oi = 0;
+  let acc = 0;
+  let bitInByte = 0;
+  let totalBits = 0;
   for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (c === "0" || c === "1") { chars.push(c); continue; }
-    if (/\s/.test(c)) continue;
+    const cc = s.charCodeAt(i);
+    if (cc === 0x30 || cc === 0x31) {
+      const bit = cc - 0x30;
+      acc |= order === "msb" ? (bit << (7 - bitInByte)) : (bit << bitInByte);
+      bitInByte++;
+      totalBits++;
+      if (bitInByte === 8) {
+        out[oi++] = acc;
+        acc = 0;
+        bitInByte = 0;
+      }
+      continue;
+    }
+    if (isSpaceChar(s, i)) continue;
+    const ch = String.fromCodePoint(s.codePointAt(i));
     throw new Error(
-      "bits 视图含非法字符 " + JSON.stringify(c) + "（原文偏移 " + i + "，第 " + (chars.length + 1)
+      "bits 视图含非法字符 " + JSON.stringify(ch) + "（原文偏移 " + i + "，第 " + (totalBits + 1)
       + " 个有效位）：只接受 0 / 1，空白（空格、制表、换行）只作分隔。",
     );
   }
-  if (chars.length % 8 !== 0) {
+  if (bitInByte !== 0) {
     throw new Error(
-      "bits 长度必须为 8 的倍数（按字节对齐）：当前 " + chars.length + " 位，余 "
-      + (chars.length % 8) + " 位不足一个字节。",
+      "bits 长度必须为 8 的倍数（按字节对齐）：当前 " + totalBits + " 位，余 "
+      + bitInByte + " 位不足一个字节。",
     );
   }
-  const out = new Uint8Array(chars.length / 8);
-  for (let i = 0; i < out.length; i++) {
-    let v = 0;
-    for (let k = 0; k < 8; k++) {
-      const bit = chars[i * 8 + k] === "1" ? 1 : 0;
-      v |= order === "msb" ? bit << (7 - k) : bit << k;
-    }
-    out[i] = v;
-  }
-  return out;
+  return oi === out.length ? out : out.subarray(0, oi);
 }
 
 /* ============================== 视图（字节的文本表示） ============================== */
@@ -1148,16 +1231,17 @@ function bitsToBytes(str, opts) {
  */
 export function bytesToView(bytes, view, opts) {
   const b = toBytes(bytes);
+  checkBytes(b);
   const v = String(view == null ? "text" : view);
   if (!VIEWS.includes(v)) {
     throw new Error("未知视图 " + JSON.stringify(v) + "：可选 " + VIEWS.join(" / ") + "。");
   }
+  if (v === "bits") return bytesToBits(b, opts);
+  if (v === "base32") return bytesToB32(b);
   if (!b.length) return "";
   if (v === "hex") return bytesToHex(b);
   if (v === "base64") return bytesToB64(b);
   if (v === "escaped") return bytesToEscapedText(b);
-  if (v === "bits") return bytesToBits(b, opts);
-  if (v === "base32") return bytesToB32(b);
   try {
     return utf8DecodeStrict(b, 0);
   } catch (e) {
@@ -1207,10 +1291,13 @@ function escapedToBytes(str) {
  */
 export function viewToBytes(str, view, opts) {
   const s = str == null ? "" : String(str);
+  checkText(s);
   const v = String(view == null ? "text" : view);
   if (!VIEWS.includes(v)) {
     throw new Error("未知视图 " + JSON.stringify(v) + "：可选 " + VIEWS.join(" / ") + "。");
   }
+  if (v === "bits") return bitsToBytes(s, opts);
+  if (v === "base32") return b32ToBytes(s);
   if (!s.length) return new Uint8Array(0);
   if (v === "hex") return hexToBytes(s);
   if (v === "escaped") return escapedToBytes(s);
@@ -1225,8 +1312,6 @@ export function viewToBytes(str, view, opts) {
     }
     return b64ToBytes(t);
   }
-  if (v === "bits") return bitsToBytes(s, opts);
-  if (v === "base32") return b32ToBytes(s);
   const lone = findLoneSurrogate(s);
   if (lone) throw loneSurrogateError(lone, "utf-8");
   return utf8Encode(s);

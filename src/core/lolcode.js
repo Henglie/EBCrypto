@@ -58,7 +58,11 @@ function lolcodeDetect(_text) {
 }
 
 register({
-  id: "lolcode", cat: "fancy",
+  id: "lolcode",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy",
   name: "LOLCODE",
   desc: "LOLCODE 语言字符移位编码（-3 后 >69 +5 否则 +2，非双射 H/I/J 不可逆）",
   encode: lolcodeEncode, decode: lolcodeDecode,

@@ -386,6 +386,11 @@ export function gostKeyWrapRun(text, p) {
 
 register({
   id: "gostKeyWrap",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"run":"encrypt"},
+  actionModes: [{"when":{"mode":"wrap"},"actionKind":"cipher","verbs":{"run":"encrypt"}},{"when":{"mode":"unwrap"},"actionKind":"cipher","verbs":{"run":"decrypt"}}],
+  tags: ["domain:cryptography","purpose:confidentiality","data:text"],
   cat: "block",
   name: "GOST 28147-89 Key Wrap",
   desc: "GOST 28147-89 密钥包装（RFC 4357 §6.1）：UKM(8B) || CEK_ENC(32B) || CEK_MAC(4B)，CryptoPro KEK 多样化可选（§6.3-6.5），S-box 为 CryptoPro-A。解包严格校验长度与 MAC，失败明示报错；固定向量 + pygost 现场对拍。",

@@ -97,17 +97,42 @@ function hexToHsl(hex) {
 /* M3 tone 刻度 */
 export const TONES = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 95, 99, 100];
 
+/* CIE L* (0..100) → sRGB 相对亮度 Y (0..1)，使 A 路线回退在亮色相（青/绿/黄）同样具备正确深浅 */
+function lstarToY(tone) {
+  if (tone <= 0) return 0;
+  if (tone >= 100) return 1;
+  if (tone <= 8) return tone / 903.2962962;
+  const f = (tone + 16) / 116;
+  return f * f * f;
+}
+
+function relativeLuminanceHex(hex) {
+  const { r, g, b } = hexToRgb(hex);
+  const lin = (c) => {
+    const v = c / 255;
+    return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
 /*
- * 单个 tone 取色：色相恒定，明度=tone%，饱和度随 tone 向两端衰减。
- * factor = 1 - (|tone-50|/50)^1.5 * 0.55
- * → tone50 满饱和，tone0/100 保留约 45%，避免极端处灰死或过艳。
+ * 单个 tone 取色：色相恒定，通过二分搜索 HSL-L 逼近 M3 CIE L*=tone 的真实相对亮度，
+ * 避免青/黄/绿在 HSL L=40% 时亮度过高导致浅色模式白字发糊。
  */
 function toneColor(hue, baseSat, tone) {
-  const l = tone / 100;
+  if (tone <= 0) return '#000000';
+  if (tone >= 100) return '#ffffff';
   const dist = Math.abs(tone - 50) / 50;          // 0..1
   const factor = 1 - Math.pow(dist, 1.5) * 0.55;  // 0.45..1
   const s = clamp(baseSat * factor, 0, 1);
-  return hslToHex(hue, s, l);
+  const targetY = lstarToY(tone);
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 16; i++) {
+    const mid = (lo + hi) * 0.5;
+    if (relativeLuminanceHex(hslToHex(hue, s, mid)) < targetY) lo = mid;
+    else hi = mid;
+  }
+  return hslToHex(hue, s, (lo + hi) * 0.5);
 }
 
 /*
@@ -282,13 +307,14 @@ export function resetAccent() {
  * id 'brick' 为默认，与 theme.css 砖红观感一致。
  */
 export const ACCENT_PRESETS = [
-  { id: 'brick',  label: '陶土砖红', seed: '#b0503f' },  // 默认，对齐 theme.css
-  { id: 'purple', label: '雅致紫',   seed: '#6750a4' },  // M3 baseline
-  { id: 'blue',   label: '沉静蓝',   seed: '#0061a4' },
-  { id: 'teal',   label: '松石青',   seed: '#00696d' },
-  { id: 'green',  label: '苔原绿',   seed: '#3a6a35' },
-  { id: 'amber',  label: '琥珀橙',   seed: '#8a5100' },
-  { id: 'pink',   label: '绯红粉',   seed: '#a83b62' },
+  { id: 'brick',    label: '陶土砖红',     seed: '#b0503f' },  // 默认，对齐 theme.css
+  { id: 'purple',   label: '雅致紫',       seed: '#6750a4' },  // M3 baseline
+  { id: 'blue',     label: '沉静蓝',       seed: '#0061a4' },
+  { id: 'telegram', label: 'Telegram 蓝',  seed: '#2481cc' },
+  { id: 'teal',     label: '松石青',       seed: '#00696d' },
+  { id: 'green',    label: '苔原绿',       seed: '#3a6a35' },
+  { id: 'amber',    label: '琥珀橙',       seed: '#8a5100' },
+  { id: 'pink',     label: '绯红粉',       seed: '#a83b62' },
 ];
 
 export const DEFAULT_ACCENT = ACCENT_PRESETS[0];

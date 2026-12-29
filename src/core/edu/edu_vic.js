@@ -29,7 +29,7 @@ export default {
       { in: "MEETMEATMIDNIGHT", param: "cut=6（对半倒置）", out: "06866 32922 30096 76790 6562", desc: "开启对半倒置（本工具自算），解码自动按 '/' 标记复原顺序" },
     ],
     formulas: [
-      { tex: "d_{n} = (d_{n-2} + d_{n-1}) \\bmod 10", caption: "链式相加（lagged Fibonacci 生成器）" },
+      { tex: "d_{n} = (d_{n-L} + d_{n-L+1}) \\bmod 10", caption: "链式相加（lagged Fibonacci 生成器，步长 L=5 用于 C→F1，L=10 用于 H→K..P）" },
       { tex: "C_i = (A_i - B_i + 10) \\bmod 10", caption: "密钥组减日期：逐位 mod 10 不借位" },
     ],
     tips: [

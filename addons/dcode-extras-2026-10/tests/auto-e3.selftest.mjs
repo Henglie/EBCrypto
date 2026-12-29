@@ -61,9 +61,9 @@ for (const e of COVERAGE) {
   if (e.status === "blocked") ok(Boolean(e.reason), `blocked 有原因 (${e.name})`);
   ok(!String(e.reason || "").includes("台账缺失"), `台账无内部缺口 (${e.name})`);
 }
-eq(statusCount.implemented, 12, "台账 implemented = 12");
-eq(statusCount.mapped, 7, "台账 mapped = 7");
-eq(statusCount.blocked, 23, "台账 blocked = 23");
+eq(statusCount.implemented, 8, "台账 implemented = 8");
+eq(statusCount.mapped, 8, "台账 mapped = 8");
+eq(statusCount.blocked, 26, "台账 blocked = 26");
 eq(statusCount.implemented + statusCount.mapped + statusCount.blocked, 42, "台账计数合计 = 42");
 eq(new Set(COVERAGE.map((e) => `${e.cat}\t${e.name}`)).size, COVERAGE.length, "分类内名称无重复");
 eq(COVERAGE.filter((e) => e.tag === "upgrade").length, 1, "Kakuro 升级条目 = 1");
@@ -96,7 +96,7 @@ const tect = run("e3-tectonic", `6
 ....6.
 .2....
 ...1..
-.....5`);
+.....5`, { rule: "nonconsecutive" });
 has(tect, "1 5 3 1 6 3", "tectonic row 1");
 has(tect, "4 2 6 4 2 5", "tectonic row 2");
 has(tect, "区域大小 6,6,6,6,6,6", "tectonic region sizes");

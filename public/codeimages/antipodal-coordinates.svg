@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="560" viewBox="0 0 1100 560" role="img" aria-labelledby="title desc">
+  <title id="title">Antipodal points: opposite ends of a diameter</title>
+  <desc id="desc">Schematic sphere without countries, coastlines or territorial boundaries. Points P and P prime lie on a diameter through the center O. An antipode reverses latitude and shifts longitude by 180 degrees.</desc>
+  <rect width="1100" height="560" fill="#fff"/>
+  <g font-family="sans-serif" fill="#182b3a">
+    <text x="550" y="42" text-anchor="middle" font-size="26" font-weight="600">Antipodal points · Coordinate relationship</text>
+    <circle cx="250" cy="280" r="170" fill="#edf4f8" stroke="#587487" stroke-width="2"/>
+    <ellipse cx="250" cy="280" rx="170" ry="42" fill="none" stroke="#a5b7c3" stroke-dasharray="6 5"/>
+    <ellipse cx="250" cy="280" rx="60" ry="170" fill="none" stroke="#a5b7c3" stroke-dasharray="6 5"/>
+    <path d="M148 416L352 144" fill="none" stroke="#235d86" stroke-width="3"/>
+    <circle cx="352" cy="144" r="8" fill="#235d86"/>
+    <circle cx="148" cy="416" r="8" fill="#a44a30"/>
+    <circle cx="250" cy="280" r="5" fill="#182b3a"/>
+    <text x="370" y="138" font-size="23" font-weight="600">P</text>
+    <text x="102" y="435" font-size="23" font-weight="600">P′</text>
+    <text x="266" y="297" font-size="21">O</text>
+    <text x="250" y="492" text-anchor="middle" font-size="17">P — O — P′ form a straight diameter.</text>
+    <text x="250" y="519" text-anchor="middle" font-size="15">Schematic sphere, not a map projection.</text>
+    <rect x="490" y="115" width="560" height="347" rx="12" fill="#f5f8fa" stroke="#a5b7c3"/>
+    <text x="518" y="155" font-size="22" font-weight="600">P = (latitude φ, longitude λ)</text>
+    <text x="518" y="200" font-size="21">Latitude: φ′ = −φ</text>
+    <text x="518" y="238" font-size="21">Longitude: shift λ by 180°</text>
+    <text x="518" y="276" font-size="18">Normalize longitude to [−180°, 180°).</text>
+    <path d="M518 300H1022" stroke="#a5b7c3"/>
+    <text x="518" y="337" font-size="20">30°N, 60°E → 30°S, 120°W</text>
+    <text x="518" y="375" font-size="20">20°S, 150°W → 20°N, 30°E</text>
+    <text x="518" y="423" font-size="17">Opposite position vectors: r′ = −r</text>
+    <text x="770" y="519" text-anchor="middle" font-size="15">Coordinates only — no country or territory boundaries.</text>
+  </g>
+</svg>

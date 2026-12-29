@@ -23,8 +23,8 @@ export default {
       { in: "one million 'a'", out: "20794655980c91d8bbb4c1ea97618a4bf03f42581948b2ee4ee7ad67", desc: "FIPS 180-4 million-a vector, byte-exact" },
     ],
     formulas: [
-      { tex: "H_i = H_{i-1} + \\mathrm{Compress}(H_{i-1}, M_i)\\quad(\\text{SHA-256 compression})", caption: "Shares the compression function and K table (64 prime cube roots) with SHA-256" },
-      { tex: "\\mathrm{SHA\\text{-}224}(M) = H_0\\|H_1\\|\\cdots\\|H_6\\;(\\text{first 28 bytes})", caption: "The only differences = the primes-9..16 square-root IV + truncation" },
+      { tex: "H^{(i)} = H^{(i-1)} \\boxplus \\mathrm{Compress}(H^{(i-1)}, M_i)\\quad(\\text{SHA-256 compression})", caption: "Shares the compression function and K table (64 prime cube roots) with SHA-256; $\\boxplus$ is word-wise addition modulo $2^{32}$" },
+      { tex: "\\mathrm{SHA\\text{-}224}(M) = H_0^{(N)}\\|H_1^{(N)}\\|\\cdots\\|H_6^{(N)}\\;(\\text{first 28 bytes})", caption: "The only differences = the primes-9..16 square-root IV + truncating the final 8 words to the first 7" },
     ],
     tips: [
       "Recognition: a 56-hex-character (28-byte) hash → SHA-224; hashcat mode 1300.",
@@ -42,14 +42,14 @@ export default {
   cshake: {
     what: "cSHAKE128/256, the customizable extendable-output function (NIST SP 800-185 §3.3) — the \"customizable\" SHAKE: on top of SHAKE it adds two domain-separation inputs — a **function name N** (distinguishing protocols/algorithms that consume the output) and a **customization string S** (distinguishing applications within one algorithm). Output length is arbitrary (XOF). cSHAKE is the common base of the three derived functions KMAC, TupleHash and ParallelHash.",
     principle:
-      "**Construction**: cSHAKE128(X, L, N, S) = KECCAK[168](bytepad(encode_string(N) ‖ encode_string(S), 168) ‖ X, L). The three encodings (§2.3):\n\n" +
+      "**Construction**: when N or S is non-empty, cSHAKE128(X, L, N, S) = KECCAK[256](bytepad(encode_string(N) ‖ encode_string(S), 168) ‖ X ‖ 00, L) (when both are empty it reduces to SHAKE128). The three encodings (§2.3):\n\n" +
       "① `left_encode(x)` = [byte-count] ‖ x big-endian — self-describing length;\n" +
       "② `encode_string(s)` = left_encode(8·len(s)) ‖ s — length-prefixed string;\n" +
       "③ `bytepad(X, w)` = left_encode(w) ‖ X ‖ 0x00… — pads the prefix to whole rate blocks w.\n\n" +
       "N/S become a **whole-rate-block prefix** absorbed before the message; cSHAKE's domain padding is 0x04 (SHAKE uses 0x1f, SHA-3 uses 0x06 — one Keccak sponge, three functions separated by the domain byte).\n\n" +
       "**Spec equivalence rule**: when N and S are **both empty**, cSHAKE128(X, L, \"\", \"\") is just SHAKE128(X, L) — implementations must special-case and skip the prefix (otherwise bytepad(01 00 01 00, w) would break the equivalence); this tool asserts that property against its existing SHAKE op.\n\n" +
       "**The family in one line**: SHAKE = cSHAKE(N=S=empty) ⊂ cSHAKE ⊃ KMAC = cSHAKE(N=\"KMAC\") (SP 800-185 §4.3, this tool's KMAC op); TupleHash/ParallelHash follow the same pattern (N = \"TupleHash\"/\"ParallelHash\"). SHA-3 = the fixed-length tier (sponge pad 0x06) and does not go through cSHAKE.\n\n" +
-      "**Rate**: cSHAKE128 rate = 168 bytes (capacity 512 bits, 128-bit collision resistance); cSHAKE256 rate = 136 (256-bit).",
+      "**Rate & capacity**: Keccak-f[1600] satisfies r + c = 1600 bits; cSHAKE128 has rate = 168 bytes (1344 bits), capacity = 256 bits (128-bit collision resistance); cSHAKE256 has rate = 136 bytes (1088 bits), capacity = 512 bits (256-bit collision resistance).",
     usage:
       "Parameters: security strength 128/256, function name N, customization string S (text as UTF-8 or hex byte-for-byte), output length in bytes (arbitrary). Input any text/bytes.\n\n" +
       "Leave N empty unless you are implementing an algorithm defined on top of cSHAKE (e.g. KMAC's N=\"KMAC\"); S is your application's label (the sample strings \"Email Signature\" and \"My Tagged Application\" come from SP 800-185).\n\n" +
@@ -60,7 +60,7 @@ export default {
       { in: "KMAC-composed input, N=\"KMAC\", S=\"Email Signature\"", out: "(byte-exact against pycryptodomex KMAC128)", desc: "KMAC ≡ cSHAKE(N=\"KMAC\") — the authoritative anchor for the N/S paths" },
     ],
     formulas: [
-      { tex: "\\mathrm{cSHAKE128}(X,L,N,S) = \\mathrm{KECCAK}[168](\\mathrm{bytepad}(\\mathrm{encode\\_string}(N)\\|\\mathrm{encode\\_string}(S), 168)\\|X, L)", caption: "The cSHAKE definition (SP 800-185 §3.3); cSHAKE256 mirrors it with rate=136" },
+      { tex: "\\mathrm{cSHAKE128}(X,L,N,S) = \\mathrm{KECCAK}[256](\\mathrm{bytepad}(\\mathrm{encode\\_string}(N)\\|\\mathrm{encode\\_string}(S), 168)\\|X\\|00, L)", caption: "The cSHAKE128 definition (SP 800-185 §3.3, for non-empty N or S; cSHAKE256 uses KECCAK[512] and rate=136)" },
       { tex: "\\mathrm{bytepad}(X,w) = \\mathrm{left\\_encode}(w)\\|X\\|0^{*}\\;(\\text{padded to } w \\text{ bytes})", caption: "The prefix fills whole rate blocks, keeping domain separation block-aligned" },
     ],
     tips: [

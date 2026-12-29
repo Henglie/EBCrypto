@@ -1,0 +1,60 @@
+// English EDU shard: RSA CTF Independent Attack Workbench (rsaCtfWorkbench). Pure data.
+export default {
+  rsaCtfWorkbench: {
+    what: "RSA CTF Independent Attack Workbench: a 100% offline pure-JS RSA cryptanalysis studio inspired by RsaCtfTool. Drop multiple PEM/DER public keys and ciphertext files or paste script variables, toggle and orchestrate 26 pure-JS attacks, verify recovered plaintexts/flags, and export RFC 8017 PKCS#1 / RFC 5208 PKCS#8 private key PEM files.",
+    principle: "The workbench schedules 26 deterministic pure-JS attacks in three budgeted stages (**Algebraic & Direct → Factorization Matrix → Lattice & ECM**):\n\n1. **Algebraic, Multi-Key & Leak Attacks**: parameter structural audit, known-secret direct decrypt, **Bellcore RSA-CRT fault signature attack** ($\\gcd(s_{\\text{fault}}^e - m, n) = p$), multi-key Batch GCD, $dp/dq$ leakage, common & small-gcd common modulus, Håstad broadcast, $e=3$ linear-padding finite differences, Franklin-Reiter polynomial GCD, small-$e$ root extraction, prime-power $n=p^k$ & small $\\gcd(e,\\varphi(n))$ (AMM + Hensel), Wiener continued fractions ($d < N^{0.25}/3$), partial private-key exposure (LSB/MSB), and ROCA 39-prime discrete-log fingerprinting (CVE-2017-15361).\n\n2. **Offline Factorization Matrix**: **Small-q trial division & multi-prime factoring** ($q \\le 10^5$), **Mersenne / Fermat / $2^k \\pm c$ / Novelty CTF primes**, Fermat close-primes, **Small Fractions generalized Fermat** ($p/q \\approx a/b$), Pollard $p-1$, **Williams $p+1$ Lucas V-sequence**, and Pollard Rho (Floyd + batched Brent).\n\n3. **ECM & Lattice Stage**: **Lenstra ECM Stage 1** (Montgomery $x$-only ladder with deterministic Suyama curves, factoring 40–64-bit prime factors offline), **Boneh-Durfee bivariate lattice solver** ($d < N^{0.292}$), and Coppersmith partial-$p$, Short-Pad, and stereotyped message attacks.\n\n4. **Verification & Honest Boundaries**: Every factor is checked via $\\prod p_i = n$, every plaintext via $m^e \\equiv c \\pmod n$, and PEM exports conform to RFC 8017 §A.1.2 / ITU-T X.690 DER. Zero network requests (no FactorDB queries) and no Yafu/CADO-NFS/SageMath GNFS/SIQS.",
+    usage: "Open Crypto Analysis → RSA CTF Attack Workbench. Click any of the 9 verified built-in presets to test immediately, drop multiple `.pem/.pub/.der` keys and `.enc/.bin` ciphertexts, or paste Python/JSON/PEM text. Click live readiness chips to trigger individual attacks directly, toggle catalog checkboxes, adjust time budget (3s–60s), and export PKCS#1/PKCS#8 PEM or recovered plaintext bytes. CLI and Recipes also support `mode`, `selectedAttacks`, `maxMs`, and `outputFormat` (`report`/`json`/`pem`).",
+    examples: [
+      {
+        in: "n = 1005306552331000000000000000000000000000000000000001396370801187759\ne = 65537\nc = 399311114116965695408641481999359857036701642383055066075900165909",
+        param: "mode=attack, selectedAttacks=small_q",
+        out: "flag{rsactf_small_q_multi}",
+        desc: "Small-q trial division completely factors multi-prime RSA modulus and recovers plaintext",
+        run: { dir: "run", params: { mode: "attack", selectedAttacks: "small_q", maxMs: 5000, outputFormat: "report" }, match: "contains" },
+      },
+      {
+        in: "n = 1870000000000000000000000000000000000315000000000000000000000000000000000011223\ne = 65537\nm = 1337\ns_fault = 1577042972668241563427931254285775250011110044964711076296801466487677084014535\nc = 1513868057982260141234770543422723386998683229839745169456439703231873820361002",
+        param: "mode=attack, selectedAttacks=bellcore_crt_fault",
+        out: "flag{rsactf_bellcore_crt}",
+        desc: "Bellcore RSA-CRT fault attack recovers p via gcd(s_fault^e - m, n)",
+        run: { dir: "run", params: { mode: "attack", selectedAttacks: "bellcore_crt_fault", maxMs: 5000, outputFormat: "report" }, match: "contains" },
+      },
+      {
+        in: "n = 210000000000000000000000000000000000020000000000000000000000000000000000000459\ne = 65537\nc = 7108603595581717612454884509381009585244053336699969922769858239725116765118",
+        param: "mode=attack, selectedAttacks=small_fractions",
+        out: "flag{rsactf_small_frac}",
+        desc: "Small Fractions generalized Fermat factors p/q ≈ 3/7 and generates PKCS#1 PEM",
+        run: { dir: "run", params: { mode: "attack", selectedAttacks: "small_fractions", maxMs: 5000, outputFormat: "report" }, match: "contains" },
+      },
+    ],
+    formulas: [
+      { tex: "p = \\gcd\\big(s_{\\text{fault}}^e - m,\\; n\\big)", caption: "Bellcore RSA-CRT Fault Signature Attack (EUROCRYPT 1997)" },
+      { tex: "(ap + bq)^2 - 4abn = (ap - bq)^2 \\;\\Rightarrow\\; p = \\gcd(s + r,\\; n)", caption: "Small Fractions Generalized Fermat (p/q ≈ a/b)" },
+      { tex: "V_{2k} = V_k^2 - 2,\\quad V_{2k+1} = V_k V_{k+1} - P,\\quad p \\mid \\gcd(V_M(P,1) - 2,\\; n)", caption: "Williams p+1 Lucas V-Sequence Factorization" },
+    ],
+    tips: [
+      "Drop multiple `.pem/.pub` keys and `.enc/.bin` ciphertexts at once to trigger Batch GCD, common modulus, or Håstad broadcast attacks.",
+      "Use single-attack Run buttons when targeting a specific weakness (e.g., Williams p+1 or ECM) to focus the entire time budget.",
+      "Recovered 2-prime RSA keys can be exported directly as OpenSSL-compatible PKCS#1 or PKCS#8 `.pem` files.",
+      "Properly generated 2048+ bit strong RSA keys without structural leaks cannot be factored instantaneously offline; the workbench reports honestly within budget.",
+    ],
+    aka: [
+      "RsaCtfTool",
+      "RSA CTF Workbench",
+      "RSA Attack Workbench",
+      "rsaCtfWorkbench",
+      "RSA CTF工作台",
+      "RSA独立攻击工作台",
+      "Williams p+1",
+      "Lenstra ECM",
+      "Bellcore CRT fault",
+      "Small Fractions Fermat",
+      "Small-q multi-prime",
+      "Mersenne prime RSA",
+      "RSA PEM recovery",
+      "RSA multi-key attack",
+      "RSA CTF solver workbench",
+      "RSA offline attack suite",
+    ],
+  },
+};

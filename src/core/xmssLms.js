@@ -2,40 +2,37 @@
  * xmssLms.js — XMSS（RFC 8391）与 LMS/HSS（RFC 8554）基于状态的哈希签名。
  *
  * XMSS：
- *   参数集 XMSS-SHA2_10_256（RFC 8391 §5.3 REQUIRED，OID 0x00000001）：
- *   n=32, w=16, len=67, h=10。算法照 RFC 8391 原文实现：
- *   §2.5 ADRS（32B 地址，layer/tree/type/ots/chain/hash/keyAndMask）
- *   §3.1 WOTS+（chain / base_w / 校验和 csum<<(8-(len_2*lg(w))%8) / pkFromSig）
- *   §4.1 RAND_HASH / ltree / treeHash / XMSS_keyGen / XMSS_sign / XMSS_verify
- *   §5.1 SHA2 n=32 域分隔：F=SHA256(toByte(0,32)||KEY||M)  H=…(1,32)…
- *        H_msg=…(2,32)…  PRF=…(3,32)…
- *   伪随机密钥生成按 RFC 作者官方参考实现（XMSS/xmss-reference）的
- *   prf_keygen 变体：SK_i = SHA256(toByte(4,32) || SK_SEED || PUB_SEED || ADRS)，
- *   ADRS 为 OTS 地址（ots=叶子号, chain=元素序号, hash=0, keyAndMask=0）。
- *   官方 RFC 文本无逐字节测试向量附录；本实现对拍锚点为参考实现确定性
- *   KAT（XMSS-SHA2_10_256，NIST PQCsignKAT 格式，root/R/签名逐字节全过）。
+ *   支持参数集：
+ *     - XMSS-SHA2_10_256（RFC 8391 §5.3 REQUIRED，OID 0x00000001）：SHA-256, n=32, w=16, len=67, h=10
+ *     - XMSS-SHAKE_10_256（RFC 8391 §5.2/§5.3，OID 0x00000007）：SHAKE128(256-bit), n=32, w=16, len=67, h=10
+ *   算法照 RFC 8391 原文实现：
+ *     §2.5 ADRS（32B 地址，layer/tree/type/ots/chain/hash/keyAndMask）
+ *     §3.1 WOTS+（chain / base_w / 校验和 csum<<(8-(len_2*lg(w))%8) / pkFromSig）
+ *     §4.1 RAND_HASH / ltree / treeHash / XMSS_keyGen / XMSS_sign / XMSS_verify
+ *     §5.1-5.2 域分隔：F(0,32) / H(1,32) / H_msg(2,32) / PRF(3,32)，以及参考实现 prf_keygen(4,32)。
  *
  * LMS/HSS（RFC 8554）：
  *   LMOTS_SHA256_N32_W8（type 4, p=34, ls=0）、N32_W4（type 3, p=67, ls=4）；
  *   LMS_SHA256_M32_H5（type 5）、H10（type 6）；D_MESG=0x8181 D_PBLC=0x8080
  *   D_LEAF=0x8282 D_INTR=0x8383；coef/checksum/Alg 0-6a/Appendix A 伪随机私钥
  *   x_q[i]=H(I||u32str(q)||u16str(i)||u8str(0xff)||SEED) 照原文。
- *   对拍：Appendix F Test Case 1（两级 HSS）签名逐字节验证 VALID；
- *   Test Case 2（私钥 SEED/I 齐全）从种子完整复现两级签名逐字节一致。
  *
  * ⚠ 状态签名：OTS 索引（XMSS idx / LMS q）绝对不可重用，同一 index 签两次
- *   = 私钥泄露。本工具接受固定 index 仅为复现 CTF 向量，真实使用必须维护
- *   持久化 state。
+ *   = 私钥泄露。本工具接受固定 index 仅为复现 KAT/向量，真实使用必须维护持久化 state。
  *
- * op id：xmssKeyGen / xmssSign / xmssVerify / lmsSign / lmsVerify。
+ * op id：xmssKeyGen / xmssSign / xmssVerify / lmsKeyGen / lmsSign / lmsVerify。
  */
 
 import { register } from "./registry.js";
-import { randomBytes as randBytes } from "./randSource.js"; // 统一随机源（默认档 system 逐字节零回归）
+import { keccak } from "./hash.js";
+import { randomBytes as randBytes } from "./randSource.js";
 
 // ============================================================
 // 字节工具
 // ============================================================
+
+const HEX2 = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"));
+const ENC = new TextEncoder();
 
 function hexToBytes(hex) {
   let h = String(hex == null ? "" : hex).replace(/^0x/i, "").replace(/\s+/g, "");
@@ -48,7 +45,9 @@ function hexToBytes(hex) {
 }
 
 function bytesToHex(bytes) {
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  const out = new Array(bytes.length);
+  for (let i = 0; i < bytes.length; i++) out[i] = HEX2[bytes[i]];
+  return out.join("");
 }
 
 function concatBytes(...arrs) {
@@ -79,7 +78,7 @@ function toByte(x, y) {
 }
 
 // ============================================================
-// SHA-256（纯 JS，FIPS 180-4，与 slhdsa.js 同实现）
+// SHA-256（纯 JS，FIPS 180-4，可复用块缓冲，零内循环 GC）
 // ============================================================
 
 const K256 = new Uint32Array([
@@ -93,51 +92,94 @@ const K256 = new Uint32Array([
   0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ]);
 
-function sha256(msg) {
-  const H = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
-  const l = msg.length;
-  const bitLen = l * 8;
-  let padLen = (56 - (l + 1) % 64 + 64) % 64;
-  const total = l + 1 + padLen + 8;
-  const padded = new Uint8Array(total);
-  padded.set(msg, 0);
-  padded[l] = 0x80;
-  const bitLenB = BigInt(bitLen);
-  for (let i = 0; i < 8; i++) padded[total - 1 - i] = Number((bitLenB >> BigInt(8 * i)) & 0xffn);
+const SHA_W = new Uint32Array(64);
+const SHA_H = new Uint32Array(8);
+const SHA_BLK = new Uint8Array(64);
 
-  const w = new Uint32Array(64);
-  for (let off = 0; off < total; off += 64) {
-    for (let i = 0; i < 16; i++) {
-      w[i] = (padded[off + i * 4] << 24) | (padded[off + i * 4 + 1] << 16) | (padded[off + i * 4 + 2] << 8) | padded[off + i * 4 + 3];
-    }
-    for (let i = 16; i < 64; i++) {
-      const s0 = ((w[i - 15] >>> 7) | (w[i - 15] << 25)) ^ ((w[i - 15] >>> 18) | (w[i - 15] << 14)) ^ (w[i - 15] >>> 3);
-      const s1 = ((w[i - 2] >>> 17) | (w[i - 2] << 15)) ^ ((w[i - 2] >>> 19) | (w[i - 2] << 13)) ^ (w[i - 2] >>> 10);
-      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
-    }
-    let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
-    for (let i = 0; i < 64; i++) {
-      const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
-      const ch = (e & f) ^ (~e & g);
-      const t1 = (h + S1 + ch + K256[i] + w[i]) >>> 0;
-      const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
-      const maj = (a & b) ^ (a & c) ^ (b & c);
-      const t2 = (S0 + maj) >>> 0;
-      h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
-    }
-    H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
-    H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+function sha256Compress(H, blk, off) {
+  const w = SHA_W;
+  for (let i = 0; i < 16; i++) {
+    const p = off + i * 4;
+    w[i] = (blk[p] << 24) | (blk[p + 1] << 16) | (blk[p + 2] << 8) | blk[p + 3];
   }
-  const out = new Uint8Array(32);
+  for (let i = 16; i < 64; i++) {
+    const x15 = w[i - 15], x2 = w[i - 2];
+    const s0 = ((x15 >>> 7) | (x15 << 25)) ^ ((x15 >>> 18) | (x15 << 14)) ^ (x15 >>> 3);
+    const s1 = ((x2 >>> 17) | (x2 << 15)) ^ ((x2 >>> 19) | (x2 << 13)) ^ (x2 >>> 10);
+    w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+  }
+  let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+  for (let i = 0; i < 64; i++) {
+    const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+    const ch = (e & f) ^ (~e & g);
+    const t1 = (h + S1 + ch + K256[i] + w[i]) >>> 0;
+    const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+    const maj = (a & b) ^ (a & c) ^ (b & c);
+    const t2 = (S0 + maj) >>> 0;
+    h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+  }
+  H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+  H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+}
+
+function sha256Reset(H) {
+  H[0] = 0x6a09e667; H[1] = 0xbb67ae85; H[2] = 0x3c6ef372; H[3] = 0xa54ff53a;
+  H[4] = 0x510e527f; H[5] = 0x9b05688c; H[6] = 0x1f83d9ab; H[7] = 0x5be0cd19;
+}
+
+function sha256WriteDigest(H, out, outOff) {
   for (let i = 0; i < 8; i++) {
-    out[i * 4] = (H[i] >> 24) & 0xff; out[i * 4 + 1] = (H[i] >> 16) & 0xff;
-    out[i * 4 + 2] = (H[i] >> 8) & 0xff; out[i * 4 + 3] = H[i] & 0xff;
+    const v = H[i];
+    out[outOff + i * 4] = (v >>> 24) & 0xff;
+    out[outOff + i * 4 + 1] = (v >>> 16) & 0xff;
+    out[outOff + i * 4 + 2] = (v >>> 8) & 0xff;
+    out[outOff + i * 4 + 3] = v & 0xff;
   }
+}
+
+function sha256Into(msg, out, outOff = 0) {
+  const H = SHA_H;
+  sha256Reset(H);
+  const l = msg.length;
+  let off = 0;
+  for (; off + 64 <= l; off += 64) sha256Compress(H, msg, off);
+  const rem = l - off;
+  const blk = SHA_BLK;
+  for (let i = 0; i < rem; i++) blk[i] = msg[off + i];
+  blk[rem] = 0x80;
+  if (rem < 56) {
+    blk.fill(0, rem + 1, 56);
+  } else {
+    blk.fill(0, rem + 1, 64);
+    sha256Compress(H, blk, 0);
+    blk.fill(0, 0, 56);
+  }
+  const bitHi = Math.floor(l / 0x20000000);
+  const bitLo = (l << 3) >>> 0;
+  blk[56] = (bitHi >>> 24) & 0xff; blk[57] = (bitHi >>> 16) & 0xff;
+  blk[58] = (bitHi >>> 8) & 0xff; blk[59] = bitHi & 0xff;
+  blk[60] = (bitLo >>> 24) & 0xff; blk[61] = (bitLo >>> 16) & 0xff;
+  blk[62] = (bitLo >>> 8) & 0xff; blk[63] = bitLo & 0xff;
+  sha256Compress(H, blk, 0);
+  sha256WriteDigest(H, out, outOff);
+}
+
+function sha256(msg) {
+  const out = new Uint8Array(32);
+  sha256Into(msg, out, 0);
   return out;
 }
 
+/** Fast single-block 55-byte padded SHA-256 directly from 64-byte block buffer. */
+function sha256OneBlock55(blk64, out, outOff) {
+  const H = SHA_H;
+  sha256Reset(H);
+  sha256Compress(H, blk64, 0);
+  sha256WriteDigest(H, out, outOff);
+}
+
 // ============================================================
-// XMSS（RFC 8391，XMSS-SHA2_10_256）
+// XMSS（RFC 8391：XMSS-SHA2_10_256 + XMSS-SHAKE_10_256）
 // ============================================================
 
 const XN = 32;      // n
@@ -145,15 +187,48 @@ const XW = 16;      // w
 const XLEN = 67;    // len = len_1 + len_2
 const XLEN1 = 64;   // len_1 = 8n/lg(w)
 const XLEN2 = 3;    // len_2 = floor(lg(len_1*(w-1))/lg(w)) + 1
-const XH = 10;      // 树高
-const XOID = 0x00000001;
+const XH = 10;      // tree height
+
+export const XMSS_SETS = Object.freeze({
+  "XMSS-SHA2_10_256": Object.freeze({
+    name: "XMSS-SHA2_10_256",
+    oid: 0x00000001,
+    n: XN,
+    w: XW,
+    len: XLEN,
+    h: XH,
+    hashName: "SHA-256",
+    hashFn: (m) => sha256(m),
+  }),
+  "XMSS-SHAKE_10_256": Object.freeze({
+    name: "XMSS-SHAKE_10_256",
+    oid: 0x00000007,
+    n: XN,
+    w: XW,
+    len: XLEN,
+    h: XH,
+    hashName: "SHAKE128 (256-bit)",
+    hashFn: (m) => keccak(168, 0x1f, m, 32),
+  }),
+});
+
+function getXmssSet(setKey) {
+  const k = setKey == null || String(setKey).trim() === "" ? "XMSS-SHA2_10_256" : String(setKey).trim();
+  const s = XMSS_SETS[k] || Object.values(XMSS_SETS).find((x) => x.name.toLowerCase() === k.toLowerCase());
+  if (!s) throw new Error(`不支持的 XMSS 参数集: ${k}（可选 XMSS-SHA2_10_256 / XMSS-SHAKE_10_256）`);
+  return s;
+}
+
+function xmssSetByOid(oid) {
+  return Object.values(XMSS_SETS).find((x) => x.oid === oid) || null;
+}
 
 // ADRS：32 字节地址（RFC 8391 §2.5）
 const ADRS_OTS = 0, ADRS_LTREE = 1, ADRS_HASHTREE = 2;
 
 function newAdrs() { return new Uint8Array(32); }
 function adrsToBytes(a) { return a.slice(0, 32); }
-function setLayerAddr(a, v) { const b = toByte(v, 4); a.set(b, 0); }
+function setLayerAddr(a, v) { a.set(toByte(v, 4), 0); }
 function setTreeAddr(a, v) { a.set(toByte(v, 8), 4); }
 function setType(a, t) { a.set(toByte(t, 4), 12); for (let i = 16; i < 32; i++) a[i] = 0; }
 function setOtsAddr(a, v) { a.set(toByte(v, 4), 16); }
@@ -164,39 +239,39 @@ function setTreeHeight(a, v) { a.set(toByte(v, 4), 20); }
 function setTreeIndex(a, v) { a.set(toByte(v, 4), 24); }
 function setKeyAndMask(a, v) { a.set(toByte(v, 4), 28); }
 
-// §5.1：PRF = SHA2-256(toByte(3,32) || KEY || M)；prf_keygen 用 padding 4（参考实现口径）
-function prf(key, m) {
+// §5.1-5.2：PRF = H_func(toByte(3,32) || KEY || M)；prf_keygen 用 padding 4
+function prf(key, m, hashFn) {
   const b = new Uint8Array(32 + key.length + m.length);
   b.set(toByte(3, 32), 0); b.set(key, 32); b.set(m, 32 + key.length);
-  return sha256(b);
+  return hashFn(b);
 }
-function prfKeygen(key, m) {
+function prfKeygen(key, m, hashFn) {
   const b = new Uint8Array(32 + key.length + m.length);
   b.set(toByte(4, 32), 0); b.set(key, 32); b.set(m, 32 + key.length);
-  return sha256(b);
+  return hashFn(b);
 }
 
-// F：SHA2-256(toByte(0,32) || KEY || M)，KEY/M 由 PRF(PUB_SEED, ADRS) 生成
-function thashF(inp, pubSeed, adrs) {
+// F：H_func(toByte(0,32) || KEY || M)，KEY/M 由 PRF(PUB_SEED, ADRS) 生成
+function thashF(inp, pubSeed, adrs, hashFn) {
   setKeyAndMask(adrs, 0);
-  const KEY = prf(pubSeed, adrsToBytes(adrs));
+  const KEY = prf(pubSeed, adrsToBytes(adrs), hashFn);
   setKeyAndMask(adrs, 1);
-  const BM = prf(pubSeed, adrsToBytes(adrs));
+  const BM = prf(pubSeed, adrsToBytes(adrs), hashFn);
   const x = new Uint8Array(XN);
   for (let i = 0; i < XN; i++) x[i] = inp[i] ^ BM[i];
   const b = new Uint8Array(32 + XN + XN);
   b.set(toByte(0, 32), 0); b.set(KEY, 32); b.set(x, 32 + XN);
-  return sha256(b);
+  return hashFn(b);
 }
 
-// H：SHA2-256(toByte(1,32) || KEY || M)，M 为 2n 字节 XOR 2n 位掩码
-function thashH(in2n, pubSeed, adrs) {
+// H：H_func(toByte(1,32) || KEY || M)，M 为 2n 字节 XOR 2n 位掩码
+function thashH(in2n, pubSeed, adrs, hashFn) {
   setKeyAndMask(adrs, 0);
-  const KEY = prf(pubSeed, adrsToBytes(adrs));
+  const KEY = prf(pubSeed, adrsToBytes(adrs), hashFn);
   setKeyAndMask(adrs, 1);
-  const BM0 = prf(pubSeed, adrsToBytes(adrs));
+  const BM0 = prf(pubSeed, adrsToBytes(adrs), hashFn);
   setKeyAndMask(adrs, 2);
-  const BM1 = prf(pubSeed, adrsToBytes(adrs));
+  const BM1 = prf(pubSeed, adrsToBytes(adrs), hashFn);
   const x = new Uint8Array(2 * XN);
   for (let i = 0; i < XN; i++) {
     x[i] = in2n[i] ^ BM0[i];
@@ -204,7 +279,7 @@ function thashH(in2n, pubSeed, adrs) {
   }
   const b = new Uint8Array(32 + XN + 2 * XN);
   b.set(toByte(1, 32), 0); b.set(KEY, 32); b.set(x, 32 + XN);
-  return sha256(b);
+  return hashFn(b);
 }
 
 // §2.6 base_w（w=16，半字节）
@@ -226,32 +301,31 @@ function chainLengths(msg) {
   let csum = 0;
   for (let i = 0; i < XLEN1; i++) csum += XW - 1 - lengths[i];
   csum = csum << (8 - ((XLEN2 * 4) % 8));
-  const csumBytes = toByte(csum, 2); // len_2_bytes = ceil(len_2*lg(w)/8) = 2
+  const csumBytes = toByte(csum, 2);
   lengths.set(baseW(csumBytes, XLEN2), XLEN1);
   return lengths;
 }
 
 // §3.1.2 chain（迭代实现，等价于 RFC 递归式）
-function chain(inp, start, steps, pubSeed, adrs) {
+function chain(inp, start, steps, pubSeed, adrs, hashFn) {
   const out = inp.slice(0, XN);
+  const b = new Uint8Array(32 + XN + XN);
+  b.set(toByte(0, 32), 0);
   for (let i = start; i < start + steps && i < XW; i++) {
     setHashAddr(adrs, i);
     setKeyAndMask(adrs, 0);
-    const KEY = prf(pubSeed, adrsToBytes(adrs));
+    const KEY = prf(pubSeed, adrsToBytes(adrs), hashFn);
     setKeyAndMask(adrs, 1);
-    const BM = prf(pubSeed, adrsToBytes(adrs));
-    const x = new Uint8Array(XN);
-    for (let j = 0; j < XN; j++) x[j] = out[j] ^ BM[j];
-    const b = new Uint8Array(32 + XN + XN);
-    b.set(toByte(0, 32), 0); b.set(KEY, 32); b.set(x, 32 + XN);
-    out.set(sha256(b));
+    const BM = prf(pubSeed, adrsToBytes(adrs), hashFn);
+    b.set(KEY, 32);
+    for (let j = 0; j < XN; j++) b[32 + XN + j] = out[j] ^ BM[j];
+    out.set(hashFn(b));
   }
   return out;
 }
 
-// 伪随机密钥生成（参考实现 expand_seed + prf_keygen）：
-// SK_i = SHA256(toByte(4,32) || SK_SEED || PUB_SEED || ADRS)，ADRS.chain=i
-function expandSeed(skSeed, pubSeed, adrs) {
+// 伪随机密钥生成（参考实现 expand_seed + prf_keygen）
+function expandSeed(skSeed, pubSeed, adrs, hashFn) {
   const seeds = new Uint8Array(XLEN * XN);
   const buf = new Uint8Array(XN + 32);
   buf.set(pubSeed, 0);
@@ -260,45 +334,45 @@ function expandSeed(skSeed, pubSeed, adrs) {
   for (let i = 0; i < XLEN; i++) {
     setChainAddr(adrs, i);
     buf.set(adrsToBytes(adrs), XN);
-    seeds.set(prfKeygen(skSeed, buf), i * XN);
+    seeds.set(prfKeygen(skSeed, buf, hashFn), i * XN);
   }
   return seeds;
 }
 
-// §3.1.4 WOTS_genPK（伪随机私钥口径）
-function wotsPkgen(skSeed, pubSeed, adrs) {
-  const pk = expandSeed(skSeed, pubSeed, adrs);
+// §3.1.4 WOTS_genPK
+function wotsPkgen(skSeed, pubSeed, adrs, hashFn) {
+  const pk = expandSeed(skSeed, pubSeed, adrs, hashFn);
   for (let i = 0; i < XLEN; i++) {
     setChainAddr(adrs, i);
-    pk.set(chain(pk.subarray(i * XN), 0, XW - 1, pubSeed, adrs), i * XN);
+    pk.set(chain(pk.subarray(i * XN), 0, XW - 1, pubSeed, adrs, hashFn), i * XN);
   }
   return pk;
 }
 
 // §3.1.5 WOTS_sign
-function wotsSign(msg, skSeed, pubSeed, adrs) {
+function wotsSign(msg, skSeed, pubSeed, adrs, hashFn) {
   const lengths = chainLengths(msg);
-  const sig = expandSeed(skSeed, pubSeed, adrs);
+  const sig = expandSeed(skSeed, pubSeed, adrs, hashFn);
   for (let i = 0; i < XLEN; i++) {
     setChainAddr(adrs, i);
-    sig.set(chain(sig.subarray(i * XN), 0, lengths[i], pubSeed, adrs), i * XN);
+    sig.set(chain(sig.subarray(i * XN), 0, lengths[i], pubSeed, adrs, hashFn), i * XN);
   }
   return sig;
 }
 
 // §3.1.6 WOTS_pkFromSig
-function wotsPkFromSig(sig, msg, pubSeed, adrs) {
+function wotsPkFromSig(sig, msg, pubSeed, adrs, hashFn) {
   const lengths = chainLengths(msg);
   const pk = new Uint8Array(XLEN * XN);
   for (let i = 0; i < XLEN; i++) {
     setChainAddr(adrs, i);
-    pk.set(chain(sig.subarray(i * XN, (i + 1) * XN), lengths[i], XW - 1 - lengths[i], pubSeed, adrs), i * XN);
+    pk.set(chain(sig.subarray(i * XN, (i + 1) * XN), lengths[i], XW - 1 - lengths[i], pubSeed, adrs, hashFn), i * XN);
   }
   return pk;
 }
 
 // §4.1.5 ltree（67 个元素 → 1 个叶节点）
-function ltree(pk, pubSeed, adrs) {
+function ltree(pk, pubSeed, adrs, hashFn) {
   let l = XLEN;
   let height = 0;
   setTreeHeight(adrs, height);
@@ -307,7 +381,7 @@ function ltree(pk, pubSeed, adrs) {
     const parentNodes = l >> 1;
     for (let i = 0; i < parentNodes; i++) {
       setTreeIndex(adrs, i);
-      buf.set(thashH(buf.subarray(i * 2 * XN, i * 2 * XN + 2 * XN), pubSeed, adrs), i * XN);
+      buf.set(thashH(buf.subarray(i * 2 * XN, i * 2 * XN + 2 * XN), pubSeed, adrs, hashFn), i * XN);
     }
     if (l & 1) {
       buf.set(buf.subarray((l - 1) * XN, l * XN), (l >> 1) * XN);
@@ -321,14 +395,13 @@ function ltree(pk, pubSeed, adrs) {
   return buf.slice(0, XN);
 }
 
-// 叶子 = WOTS 公钥经 L-tree 压缩（参考实现 gen_leaf_wots）
-function genLeafWots(skSeed, pubSeed, ltreeAddr, otsAddr) {
-  const pk = wotsPkgen(skSeed, pubSeed, otsAddr);
-  return ltree(pk, pubSeed, ltreeAddr);
+function genLeafWots(skSeed, pubSeed, ltreeAddr, otsAddr, hashFn) {
+  const pk = wotsPkgen(skSeed, pubSeed, otsAddr, hashFn);
+  return ltree(pk, pubSeed, ltreeAddr, hashFn);
 }
 
-// §4.1.6/参考实现 treeHash：root + 认证路径一次算出
-function treeHash(skSeed, pubSeed, leafIdx, subtreeAddr) {
+// §4.1.6 treeHash
+function treeHash(skSeed, pubSeed, leafIdx, subtreeAddr, hashFn) {
   const stack = [];
   const auth = new Uint8Array(XH * XN);
   const otsAddr = newAdrs(), ltreeAddr = newAdrs(), nodeAddr = newAdrs();
@@ -338,7 +411,7 @@ function treeHash(skSeed, pubSeed, leafIdx, subtreeAddr) {
   for (let idx = 0; idx < (1 << XH); idx++) {
     setLtreeAddr(ltreeAddr, idx);
     setOtsAddr(otsAddr, idx);
-    stack.push({ node: genLeafWots(skSeed, pubSeed, ltreeAddr, otsAddr), h: 0 });
+    stack.push({ node: genLeafWots(skSeed, pubSeed, ltreeAddr, otsAddr, hashFn), h: 0 });
 
     if ((leafIdx ^ 0x1) === idx) auth.set(stack[stack.length - 1].node, 0);
 
@@ -349,7 +422,7 @@ function treeHash(skSeed, pubSeed, leafIdx, subtreeAddr) {
       const treeIdx = idx >> (nh + 1);
       setTreeHeight(nodeAddr, nh);
       setTreeIndex(nodeAddr, treeIdx);
-      const parent = thashH(concatBytes(left.node, right.node), pubSeed, nodeAddr);
+      const parent = thashH(concatBytes(left.node, right.node), pubSeed, nodeAddr, hashFn);
       stack.push({ node: parent, h: nh + 1 });
       if (((leafIdx >> (nh + 1)) ^ 0x1) === treeIdx) {
         auth.set(parent, (nh + 1) * XN);
@@ -359,33 +432,27 @@ function treeHash(skSeed, pubSeed, leafIdx, subtreeAddr) {
   return { root: stack[0].node, auth };
 }
 
-// XMSS_keyGen（§4.1.7）：输入 SK_SEED/SK_PRF/PUB_SEED（各 32B），输出 root
-function xmssRootFromSeeds(skSeed, pubSeed) {
-  const adrs = newAdrs(); // 单树全零（layer=0, tree=0）
-  return treeHash(skSeed, pubSeed, 0, adrs).root;
+function xmssRootFromSeeds(skSeed, pubSeed, hashFn) {
+  const adrs = newAdrs();
+  return treeHash(skSeed, pubSeed, 0, adrs, hashFn).root;
 }
 
-// XMSS_sign（§4.1.8-4.1.9）：签名 = idx(4) || r(n) || sig_ots(len*n) || auth(h*n)
-function xmssSignBytes(msg, skSeed, skPrf, pubSeed, root, idx) {
+function xmssSignBytes(msg, skSeed, skPrf, pubSeed, root, idx, hashFn) {
   if (!Number.isInteger(idx) || idx < 0 || idx >= (1 << XH)) {
     throw new Error(`index 须为 0..${(1 << XH) - 1} 的整数（当前 ${idx}）`);
   }
   const adrs = newAdrs();
-  // r = PRF(SK_PRF, toByte(idx_sig, 32))
-  const r = prf(skPrf, toByte(idx, 32));
-  // M' = H_msg(r || root || toByte(idx, n), M) = SHA256(toByte(2,32) || r || root || toByte(idx,32) || M)
+  const r = prf(skPrf, toByte(idx, 32), hashFn);
   const mIn = concatBytes(toByte(2, 32), r, root, toByte(idx, XN), msg);
-  const mhash = sha256(mIn);
-  // treeSig
+  const mhash = hashFn(mIn);
   setType(adrs, ADRS_OTS);
   setLayerAddr(adrs, 0); setTreeAddr(adrs, 0); setOtsAddr(adrs, idx);
-  const sigOts = wotsSign(mhash, skSeed, pubSeed, adrs);
-  const { auth } = treeHash(skSeed, pubSeed, idx, adrs);
+  const sigOts = wotsSign(mhash, skSeed, pubSeed, adrs, hashFn);
+  const { auth } = treeHash(skSeed, pubSeed, idx, adrs, hashFn);
   return concatBytes(toByte(idx, 4), r, sigOts, auth);
 }
 
-// XMSS_verify（§4.1.10 + 参考实现 compute_root）
-function xmssVerifyBytes(msg, sig, root, pubSeed) {
+function xmssVerifyBytes(msg, sig, root, pubSeed, hashFn) {
   const expLen = 4 + XN + XLEN * XN + XH * XN;
   if (sig.length !== expLen) {
     return { valid: false, reason: `签名长度不符（应 ${expLen} 字节，实得 ${sig.length}）` };
@@ -396,16 +463,14 @@ function xmssVerifyBytes(msg, sig, root, pubSeed) {
   const sigOts = sig.subarray(4 + XN, 4 + XN + XLEN * XN);
   const auth = sig.subarray(4 + XN + XLEN * XN);
   const adrs = newAdrs();
-  const mhash = sha256(concatBytes(toByte(2, 32), r, root, toByte(idx, XN), msg));
-  // WOTS_pkFromSig → ltree → compute_root
+  const mhash = hashFn(concatBytes(toByte(2, 32), r, root, toByte(idx, XN), msg));
   setType(adrs, ADRS_OTS);
   setLayerAddr(adrs, 0); setTreeAddr(adrs, 0); setOtsAddr(adrs, idx);
-  const pk = wotsPkFromSig(sigOts, mhash, pubSeed, adrs);
+  const pk = wotsPkFromSig(sigOts, mhash, pubSeed, adrs, hashFn);
   setType(adrs, ADRS_LTREE);
   setLtreeAddr(adrs, idx);
-  const leaf = ltree(pk, pubSeed, adrs);
+  const leaf = ltree(pk, pubSeed, adrs, hashFn);
   setType(adrs, ADRS_HASHTREE);
-  // compute_root（照参考实现：buffer 两槽 + auth 逐层填入）
   const buffer = new Uint8Array(2 * XN);
   let leafIdx = idx;
   if (leafIdx & 1) {
@@ -421,10 +486,10 @@ function xmssVerifyBytes(msg, sig, root, pubSeed) {
     leafIdx >>= 1;
     setTreeIndex(adrs, leafIdx);
     if (leafIdx & 1) {
-      buffer.set(thashH(buffer, pubSeed, adrs), XN);
+      buffer.set(thashH(buffer, pubSeed, adrs, hashFn), XN);
       buffer.set(auth.subarray(ap, ap + XN), 0);
     } else {
-      buffer.set(thashH(buffer, pubSeed, adrs), 0);
+      buffer.set(thashH(buffer, pubSeed, adrs, hashFn), 0);
       buffer.set(auth.subarray(ap, ap + XN), XN);
     }
     ap += XN;
@@ -432,7 +497,7 @@ function xmssVerifyBytes(msg, sig, root, pubSeed) {
   setTreeHeight(adrs, XH - 1);
   leafIdx >>= 1;
   setTreeIndex(adrs, leafIdx);
-  const rootC = thashH(buffer, pubSeed, adrs);
+  const rootC = thashH(buffer, pubSeed, adrs, hashFn);
   const valid = bytesEqual(rootC, root);
   return {
     valid,
@@ -446,12 +511,12 @@ function xmssVerifyBytes(msg, sig, root, pubSeed) {
 // ============================================================
 
 const LMOTS_TYPES = {
-  w8: { type: 4, n: 32, w: 8, p: 34, ls: 0 },
-  w4: { type: 3, n: 32, w: 4, p: 67, ls: 4 },
+  w8: { type: 4, n: 32, w: 8, p: 34, ls: 0, name: "LMOTS_SHA256_N32_W8" },
+  w4: { type: 3, n: 32, w: 4, p: 67, ls: 4, name: "LMOTS_SHA256_N32_W4" },
 };
 const LMS_TYPES = {
-  h5: { type: 5, h: 5, m: 32 },
-  h10: { type: 6, h: 10, m: 32 },
+  h5: { type: 5, h: 5, m: 32, name: "LMS_SHA256_M32_H5" },
+  h10: { type: 6, h: 10, m: 32, name: "LMS_SHA256_M32_H10" },
 };
 const D_PBLC = 0x8080, D_MESG = 0x8181, D_LEAF = 0x8282, D_INTR = 0x8383;
 
@@ -459,14 +524,12 @@ const u32str = (v) => toByte(v, 4);
 const u16str = (v) => toByte(v, 2);
 const u8str = (v) => toByte(v, 1);
 
-// §3.1.3 coef(S, i, w)
 function coef(S, i, w) {
   const byteIdx = Math.floor((i * w) / 8);
   const shift = 8 - (w * (i % (8 / w)) + w);
   return ((1 << w) - 1) & (S[byteIdx] >> shift);
 }
 
-// §4.4 Cksm：16 位校验和，左移 ls
 function lmsChecksum(S, otsw) {
   const { n, w, ls } = otsw;
   let sum = 0;
@@ -474,55 +537,93 @@ function lmsChecksum(S, otsw) {
   return (sum << ls) & 0xffff;
 }
 
-// Q || Cksm(Q) 展开成 w 位系数流（coef 直接按位取，不预转字节）
 function lmotsCoefStream(Q, otsw) {
-  // 返回取 coef 的虚拟串：Q(n 字节) || u16str(Cksm<<ls 已含于值)
   const cksm = lmsChecksum(Q, otsw);
   const full = concatBytes(Q, u16str(cksm));
   return { full, w: otsw.w, count: otsw.p };
 }
 function streamCoef(st, i) {
-  // 与 coef(Q||Cksm(Q), i, w) 一致：Cksm 值本身已左移 ls，u16str 即可
   return coef(st.full, i, st.w);
 }
 
 // Appendix A 伪随机私钥：x_q[i] = H(I || u32str(q) || u16str(i) || u8str(0xff) || SEED)
-function lmotsPrivKey(I, q, otsw, SEED) {
+// 16 + 4 + 2 + 1 + 32 = 55 bytes (fits in single 64-byte SHA-256 block!)
+const CHAIN_BLK64 = new Uint8Array(64);
+CHAIN_BLK64[55] = 0x80;
+CHAIN_BLK64[62] = 0x01;
+CHAIN_BLK64[63] = 0xb8; // 55 * 8 = 440 = 0x01b8
+
+function init55BlockPrefix(blk, I, q) {
+  blk.set(I, 0);
+  blk[16] = (q >>> 24) & 0xff; blk[17] = (q >>> 16) & 0xff;
+  blk[18] = (q >>> 8) & 0xff; blk[19] = q & 0xff;
+  blk[55] = 0x80;
+  blk.fill(0, 56, 62);
+  blk[62] = 0x01;
+  blk[63] = 0xb8;
+}
+
+function lmotsPrivKeyInto(I, q, otsw, SEED, xOut) {
   const { n, p } = otsw;
-  const x = new Uint8Array(p * n);
+  const blk = CHAIN_BLK64;
+  init55BlockPrefix(blk, I, q);
+  blk[22] = 0xff;
+  blk.set(SEED, 23);
   for (let i = 0; i < p; i++) {
-    x.set(sha256(concatBytes(I, u32str(q), u16str(i), u8str(0xff), SEED)), i * n);
+    blk[20] = (i >>> 8) & 0xff;
+    blk[21] = i & 0xff;
+    sha256OneBlock55(blk, xOut, i * n);
   }
+}
+
+function lmotsPrivKey(I, q, otsw, SEED) {
+  const x = new Uint8Array(otsw.p * otsw.n);
+  lmotsPrivKeyInto(I, q, otsw, SEED, x);
   return x;
 }
 
-// §4.3 Algorithm 1：LM-OTS 公钥 K
-function lmotsPubkeyK(x, I, q, otsw) {
+// §4.3 Algorithm 1：LM-OTS 公钥 K（零分配链压缩）
+function lmotsPubkeyKFromX(x, I, q, otsw, yBuf, pblcBuf, kOut, kOff) {
   const { n, p, w } = otsw;
-  const y = new Uint8Array(p * n);
+  const maxJ = (1 << w) - 1;
+  const blk = CHAIN_BLK64;
+  init55BlockPrefix(blk, I, q);
   for (let i = 0; i < p; i++) {
-    let tmp = x.subarray(i * n, (i + 1) * n).slice();
-    for (let j = 0; j < (1 << w) - 1; j++) {
-      tmp = sha256(concatBytes(I, u32str(q), u16str(i), u8str(j), tmp));
+    blk[20] = (i >>> 8) & 0xff;
+    blk[21] = i & 0xff;
+    blk.set(x.subarray(i * n, (i + 1) * n), 23);
+    for (let j = 0; j < maxJ; j++) {
+      blk[22] = j;
+      sha256OneBlock55(blk, blk, 23);
     }
-    y.set(tmp, i * n);
+    yBuf.set(blk.subarray(23, 55), i * n);
   }
-  return { K: sha256(concatBytes(I, u32str(q), u16str(D_PBLC), y)), y };
+  pblcBuf.set(I, 0);
+  pblcBuf[16] = (q >>> 24) & 0xff; pblcBuf[17] = (q >>> 16) & 0xff;
+  pblcBuf[18] = (q >>> 8) & 0xff; pblcBuf[19] = q & 0xff;
+  pblcBuf[20] = (D_PBLC >>> 8) & 0xff; pblcBuf[21] = D_PBLC & 0xff;
+  pblcBuf.set(yBuf, 22);
+  sha256Into(pblcBuf, kOut, kOff);
 }
 
-// §4.5 Algorithm 3：LM-OTS 签名（C 固定 → 可复现向量）
+// §4.5 Algorithm 3：LM-OTS 签名
 function lmotsSign(x, I, q, otsw, msg, C) {
-  const { n, p, w, type } = otsw;
+  const { n, p, type } = otsw;
   const Q = sha256(concatBytes(I, u32str(q), u16str(D_MESG), C, msg));
   const st = lmotsCoefStream(Q, otsw);
   const y = new Uint8Array(p * n);
+  const blk = CHAIN_BLK64;
+  init55BlockPrefix(blk, I, q);
   for (let i = 0; i < p; i++) {
     const a = streamCoef(st, i);
-    let tmp = x.subarray(i * n, (i + 1) * n).slice();
+    blk[20] = (i >>> 8) & 0xff;
+    blk[21] = i & 0xff;
+    blk.set(x.subarray(i * n, (i + 1) * n), 23);
     for (let j = 0; j < a; j++) {
-      tmp = sha256(concatBytes(I, u32str(q), u16str(i), u8str(j), tmp));
+      blk[22] = j;
+      sha256OneBlock55(blk, blk, 23);
     }
-    y.set(tmp, i * n);
+    y.set(blk.subarray(23, 55), i * n);
   }
   return concatBytes(u32str(type), C, y);
 }
@@ -538,19 +639,23 @@ function lmotsPkFromSig(lmotsSig, msg, I, q, otsw) {
   const Q = sha256(concatBytes(I, u32str(q), u16str(D_MESG), C, msg));
   const st = lmotsCoefStream(Q, otsw);
   const z = new Uint8Array(p * n);
+  const blk = CHAIN_BLK64;
+  init55BlockPrefix(blk, I, q);
+  const maxJ = (1 << w) - 1;
   for (let i = 0; i < p; i++) {
     const a = streamCoef(st, i);
-    let tmp = y.subarray(i * n, (i + 1) * n).slice();
-    for (let j = a; j < (1 << w) - 1; j++) {
-      tmp = sha256(concatBytes(I, u32str(q), u16str(i), u8str(j), tmp));
+    blk[20] = (i >>> 8) & 0xff;
+    blk[21] = i & 0xff;
+    blk.set(y.subarray(i * n, (i + 1) * n), 23);
+    for (let j = a; j < maxJ; j++) {
+      blk[22] = j;
+      sha256OneBlock55(blk, blk, 23);
     }
-    z.set(tmp, i * n);
+    z.set(blk.subarray(23, 55), i * n);
   }
   return { Kc: sha256(concatBytes(I, u32str(q), u16str(D_PBLC), z)) };
 }
 
-// §5.3：T[r] 与 LMS 公钥
-// OTS_PUB_HASH[i] = K of leaf i（K 已含 I||q 域分隔）
 function lmsLeafHash(I, r, otsPubHash) {
   return sha256(concatBytes(I, u32str(r), u16str(D_LEAF), otsPubHash));
 }
@@ -558,24 +663,24 @@ function lmsIntrHash(I, r, left, right) {
   return sha256(concatBytes(I, u32str(r), u16str(D_INTR), left, right));
 }
 
-// 计算 2^h 个叶子的 OTS_PUB_HASH（Appendix A 私钥口径）
 function lmsOtsPubHashes(I, lmsT, otsw, SEED) {
   const leaves = 1 << lmsT.h;
   const hashes = new Uint8Array(leaves * 32);
+  const xBuf = new Uint8Array(otsw.p * otsw.n);
+  const yBuf = new Uint8Array(otsw.p * otsw.n);
+  const pblcBuf = new Uint8Array(22 + otsw.p * otsw.n);
   for (let q = 0; q < leaves; q++) {
-    const x = lmotsPrivKey(I, q, otsw, SEED);
-    hashes.set(lmotsPubkeyK(x, I, q, otsw).K, q * 32);
+    lmotsPrivKeyInto(I, q, otsw, SEED, xBuf);
+    lmotsPubkeyKFromX(xBuf, I, q, otsw, yBuf, pblcBuf, hashes, q * 32);
   }
   return hashes;
 }
 
-// 全树节点 T[1..2^(h+1)-1]，栈式（Appendix C 等价实现）
 function lmsTreeNodes(I, lmsT, otsPubHashes) {
   const { h } = lmsT;
   const leaves = 1 << h;
-  // 节点号 1..2^(h+1)-1，多留 1 槽方便 r*32 直写
   const nodes = new Uint8Array((1 << (h + 1)) * 32);
-  const stack = []; // 值栈（Appendix C）
+  const stack = [];
   for (let i = 0; i < leaves; i++) {
     let r = leaves + i;
     let temp = lmsLeafHash(I, r, otsPubHashes.subarray(i * 32, i * 32 + 32));
@@ -590,15 +695,13 @@ function lmsTreeNodes(I, lmsT, otsPubHashes) {
     }
     stack.push(temp);
   }
-  return nodes; // T[r] 位于 nodes[r*32..]
+  return nodes;
 }
 
-// LMS 公钥字节串：u32str(type) || u32str(otstype) || I || T[1]
 function lmsPubkeyBytes(I, lmsT, otsw, nodes) {
   return concatBytes(u32str(lmsT.type), u32str(otsw.type), I, nodes.subarray(1 * 32, 2 * 32));
 }
 
-// LMS 签名（§5.4.1）：q 由调用方指定（CTF 复现），path 取 T[兄弟节点]
 function lmsSignBytes(msg, I, lmsT, otsw, SEED, q, otsPubHashes, nodes, C) {
   const { h } = lmsT;
   if (!Number.isInteger(q) || q < 0 || q >= (1 << h)) {
@@ -616,7 +719,6 @@ function lmsSignBytes(msg, I, lmsT, otsw, SEED, q, otsPubHashes, nodes, C) {
   return concatBytes(u32str(q), lmotsSig, u32str(lmsT.type), path);
 }
 
-// §5.4.2 Algorithm 6a：LMS 验证
 function lmsVerifyBytes(msg, sig, pub) {
   if (pub.length !== 56) return { valid: false, reason: `LMS 公钥长度不符（应 56 字节，实得 ${pub.length}）` };
   const pubtype = u32read(pub, 0);
@@ -640,7 +742,6 @@ function lmsVerifyBytes(msg, sig, pub) {
   const path = sig.subarray(8 + lmotsSigLen);
   const kc = lmotsPkFromSig(lmotsSig, msg, I, q, otsw);
   if (kc.error) return { valid: false, reason: kc.error };
-  // Alg 6a step 4
   let nodeNum = (1 << lmsT.h) + q;
   let tmp = lmsLeafHash(I, nodeNum, kc.Kc);
   for (let i = 0; nodeNum > 1; i++) {
@@ -661,9 +762,7 @@ function u32read(b, off) {
 function typeToLms(t) { return Object.values(LMS_TYPES).find((v) => v.type === t) || null; }
 function typeToOtsw(t) { return Object.values(LMOTS_TYPES).find((v) => v.type === t) || null; }
 
-// HSS 两级签名（§6.2，L=2）：u32str(1) || sig[0] || pub[1] || sig[1]
 function hssSign2(msg, top, bot) {
-  // top/bot: { I, SEED, lmsT, otsw, q, C }
   const topHashes = lmsOtsPubHashes(top.I, top.lmsT, top.otsw, top.SEED);
   const topNodes = lmsTreeNodes(top.I, top.lmsT, topHashes);
   const botHashes = lmsOtsPubHashes(bot.I, bot.lmsT, bot.otsw, bot.SEED);
@@ -675,14 +774,13 @@ function hssSign2(msg, top, bot) {
   return { hssPub: concatBytes(u32str(2), pub0), hssSig: concatBytes(u32str(1), sig0, pub1, sig1) };
 }
 
-// HSS 验证（§6.3）：签名自描述解析，逐层验签
 function hssVerifyBytes(msg, sig, pub) {
   if (pub.length < 4) return { valid: false, reason: "公钥过短" };
   const L = u32read(pub, 0);
   if (sig.length < 4) return { valid: false, reason: "签名过短" };
   const Nspk = u32read(sig, 0);
   if (Nspk + 1 !== L) return { valid: false, reason: `Nspk+1=${Nspk + 1} ≠ 公钥层数 L=${L}` };
-  let key = pub.subarray(4);       // 当前层 LMS 公钥
+  let key = pub.subarray(4);
   let off = 4;
   for (let i = 0; i < Nspk; i++) {
     const sigLen = parseLmsSigLen(sig, off);
@@ -704,7 +802,6 @@ function hssVerifyBytes(msg, sig, pub) {
   return lmsVerifyBytes(msg, sigMsg, key);
 }
 
-// 解析 LMS 签名长度（自描述：q + lmots type → 长度；lms type → path 长度）
 function parseLmsSigLen(sig, off) {
   if (sig.length < off + 8) return { error: "LMS 签名头部截断" };
   const otssigtype = u32read(sig, off + 4);
@@ -726,7 +823,7 @@ function parseLmsPubLen(sig, off) {
 // 顶层 API（供 op 与测试）
 // ============================================================
 
-function u8ToHex(b) { return Array.from(b).map((x) => x.toString(16).padStart(2, "0")).join(""); }
+function u8ToHex(b) { return bytesToHex(b); }
 function parseHexField(v, name, len) {
   if (v instanceof Uint8Array) v = u8ToHex(v);
   const b = hexToBytes(v);
@@ -734,8 +831,9 @@ function parseHexField(v, name, len) {
   return b;
 }
 
-/** XMSS 密钥生成：skSeed/skPrf/pubSeed 各 32B hex（留空随机）。 */
-export function xmssKeyGenBytes(skSeedHex, skPrfHex, pubSeedHex) {
+/** XMSS 密钥生成：skSeed/skPrf/pubSeed 各 32B hex（留空随机），支持 SHA2_10_256 / SHAKE_10_256。 */
+export function xmssKeyGenBytes(skSeedHex, skPrfHex, pubSeedHex, setKey = "XMSS-SHA2_10_256") {
+  const s = getXmssSet(setKey);
   let skSeed, skPrf, pubSeed;
   if (String(skSeedHex || "").trim() === "" && String(skPrfHex || "").trim() === "" && String(pubSeedHex || "").trim() === "") {
     const all = randomBytes(3 * XN);
@@ -745,36 +843,78 @@ export function xmssKeyGenBytes(skSeedHex, skPrfHex, pubSeedHex) {
     skPrf = parseHexField(skPrfHex, "SK_PRF", XN);
     pubSeed = parseHexField(pubSeedHex, "PUB_SEED", XN);
   }
-  const root = xmssRootFromSeeds(skSeed, pubSeed);
-  return { skSeed, skPrf, pubSeed, root, pk: concatBytes(root, pubSeed), pkOid: concatBytes(u32str(XOID), root, pubSeed) };
+  const root = xmssRootFromSeeds(skSeed, pubSeed, s.hashFn);
+  return { set: s.name, oid: s.oid, skSeed, skPrf, pubSeed, root, pk: concatBytes(root, pubSeed), pkOid: concatBytes(u32str(s.oid), root, pubSeed) };
 }
 
 /** XMSS 签名。root 为 32B。 */
-export function xmssSignFull(msg, skSeedHex, skPrfHex, pubSeedHex, rootHex, idx) {
+export function xmssSignFull(msg, skSeedHex, skPrfHex, pubSeedHex, rootHex, idx, setKey = "XMSS-SHA2_10_256") {
+  const s = getXmssSet(setKey);
   const skSeed = parseHexField(skSeedHex, "SK_SEED", XN);
   const skPrf = parseHexField(skPrfHex, "SK_PRF", XN);
   const pubSeed = parseHexField(pubSeedHex, "PUB_SEED", XN);
   const root = parseHexField(rootHex, "root", XN);
-  const sig = xmssSignBytes(msg, skSeed, skPrf, pubSeed, root, idx);
-  return { sig, pk: concatBytes(root, pubSeed) };
+  const sig = xmssSignBytes(msg, skSeed, skPrf, pubSeed, root, idx, s.hashFn);
+  return { set: s.name, oid: s.oid, sig, pk: concatBytes(root, pubSeed), pkOid: concatBytes(u32str(s.oid), root, pubSeed) };
 }
 
 /** XMSS 验签：pk 64B（root||SEED）或 68B（OID||root||SEED）。 */
-export function xmssVerifyFull(msg, pkHex, sigHex) {
+export function xmssVerifyFull(msg, pkHex, sigHex, setKey = "auto") {
   if (pkHex instanceof Uint8Array) pkHex = u8ToHex(pkHex);
   if (sigHex instanceof Uint8Array) sigHex = u8ToHex(sigHex);
   const pk = hexToBytes(pkHex);
-  let root, pubSeed;
-  if (pk.length === 64) { root = pk.subarray(0, XN); pubSeed = pk.subarray(XN); }
-  else if (pk.length === 68) {
+  let root, pubSeed, s;
+  if (pk.length === 64) {
+    s = getXmssSet(setKey === "auto" ? "XMSS-SHA2_10_256" : setKey);
+    root = pk.subarray(0, XN);
+    pubSeed = pk.subarray(XN);
+  } else if (pk.length === 68) {
     const oid = u32read(pk, 0);
-    if (oid !== XOID) return { valid: false, reason: `OID 不符（${oid} ≠ ${XOID}，本工具仅支持 XMSS-SHA2_10_256）` };
-    root = pk.subarray(4, 4 + XN); pubSeed = pk.subarray(4 + XN);
+    s = xmssSetByOid(oid);
+    if (!s) return { valid: false, reason: `未知 XMSS OID 0x${oid.toString(16).padStart(8, "0")}（仅支持 SHA2_10_256=0x1 / SHAKE_10_256=0x7）` };
+    if (setKey && setKey !== "auto") {
+      const want = getXmssSet(setKey);
+      if (want.oid !== s.oid) {
+        return { valid: false, reason: `公钥 OID (${s.name}) 与选定参数集 (${want.name}) 不一致` };
+      }
+    }
+    root = pk.subarray(4, 4 + XN);
+    pubSeed = pk.subarray(4 + XN);
   } else {
     return { valid: false, reason: `公钥长度不符（应 64 或 68 字节，实得 ${pk.length}）` };
   }
   const sig = hexToBytes(sigHex);
-  return xmssVerifyBytes(msg, sig, root, pubSeed);
+  const res = xmssVerifyBytes(msg, sig, root, pubSeed, s.hashFn);
+  return { ...res, set: s.name, oid: s.oid };
+}
+
+/** RFC 8554 LMS 密钥生成：h=h5/h10，w=w8/w4，seed (32B)/i (16B) 留空走随机源。 */
+export function lmsKeyGenBytes(p = {}) {
+  const lmsT = LMS_TYPES[p.h] || LMS_TYPES.h5;
+  const otsw = LMOTS_TYPES[p.w] || LMOTS_TYPES.w8;
+  if (p.h != null && !LMS_TYPES[p.h]) {
+    throw new Error(`不支持的 LMS 树高参数 h: ${p.h}（可选 h5 / h10）`);
+  }
+  if (p.w != null && !LMOTS_TYPES[p.w]) {
+    throw new Error(`不支持的 LMOTS Winternitz 参数 w: ${p.w}（可选 w4 / w8）`);
+  }
+  const SEED = String(p.seed || "").trim() === "" ? randomBytes(32) : parseHexField(p.seed, "SEED", 32);
+  const I = String(p.i || "").trim() === "" ? randomBytes(16) : parseHexField(p.i, "I", 16);
+  const hashes = lmsOtsPubHashes(I, lmsT, otsw, SEED);
+  const nodes = lmsTreeNodes(I, lmsT, hashes);
+  const pk = lmsPubkeyBytes(I, lmsT, otsw, nodes);
+  const hssPk = concatBytes(u32str(1), pk);
+  const root = nodes.subarray(32, 64).slice();
+  return {
+    lmsType: lmsT,
+    otsType: otsw,
+    seed: SEED,
+    i: I,
+    root,
+    pk,
+    hssPk,
+    maxSignatures: 1 << lmsT.h,
+  };
 }
 
 /**
@@ -786,7 +926,6 @@ export function lmsSignFull(msg, p) {
   const lmsT = LMS_TYPES[p.h] || LMS_TYPES.h5;
   const otsw = LMOTS_TYPES[p.w] || LMOTS_TYPES.w8;
   if (p.mode === "hss") {
-    // HSS 各级允许不同参数集（RFC 8554 §6：TC2 即顶层 h10/w4 + 底层 h5/w8）
     const lmsT2 = LMS_TYPES[p.h2] || LMS_TYPES.h5;
     const otsw2 = LMOTS_TYPES[p.w2] || LMOTS_TYPES.w8;
     const r = hssSign2(msg,
@@ -796,7 +935,7 @@ export function lmsSignFull(msg, p) {
   }
   const I = parseHexField(p.i, "I", 16);
   const SEED = parseHexField(p.seed, "SEED", 32);
-  const C = parseHexField(p.c, "C", 32);
+  const C = String(p.c || "").trim() === "" ? randomBytes(32) : parseHexField(p.c, "C", 32);
   const hashes = lmsOtsPubHashes(I, lmsT, otsw, SEED);
   const nodes = lmsTreeNodes(I, lmsT, hashes);
   const pk = lmsPubkeyBytes(I, lmsT, otsw, nodes);
@@ -816,36 +955,16 @@ export function lmsVerifyFull(msg, pkHex, sigHex, format) {
 // op 注册
 // ============================================================
 
-const ENC = new TextEncoder();
-const MSG_MODE_OPTIONS = [
-  { value: "text", label: "文本 (UTF-8)" },
-  { value: "hex", label: "Hex" },
-];
-
 function msgBytes(t, mode) {
   const s0 = String(t == null ? "" : t);
   if (mode === "hex") return hexToBytes(s0.replace(/\s+/g, ""));
   return new TextEncoder().encode(s0);
 }
 
-/** 取视图真字节通道（params.rawBytes）；无则 null。 */
 function rawBytesOf(p) {
   const b = p && p.rawBytes;
   if (b == null) return null;
   return b instanceof Uint8Array ? b : new Uint8Array(b);
-}
-
-/** 视图 text 模式字节与文本同构时让位给原文本层；真字节（hex/base64 视图、文件）原样优先。 */
-function rawBytesOrNull(p, text) {
-  const b = rawBytesOf(p);
-  if (!b) return null;
-  const t = new TextEncoder().encode(String(text == null ? "" : text));
-  if (b.length === t.length) {
-    let same = true;
-    for (let i = 0; i < b.length; i++) if (b[i] !== t[i]) { same = false; break; }
-    if (same) return null;
-  }
-  return b;
 }
 
 const XMSS_KAT = {
@@ -855,37 +974,68 @@ const XMSS_KAT = {
   root: "B901B8D9332FE458EB6DE87AF74655D0B5AD936A66FDB6AC9D1B8CF25BB6DB84",
 };
 
+const XMSS_SET_OPTIONS = [
+  { value: "XMSS-SHA2_10_256", label: "XMSS-SHA2_10_256 (OID 0x00000001)" },
+  { value: "XMSS-SHAKE_10_256", label: "XMSS-SHAKE_10_256 (OID 0x00000007)" },
+];
+
+const XMSS_VERIFY_SET_OPTIONS = [
+  { value: "auto", label: "自动（按 68B OID 识别，64B 默认 SHA2_10_256）" },
+  ...XMSS_SET_OPTIONS,
+];
+
 register({
   id: "xmssKeyGen",
   metadataVersion: 1,
   actionKind: "generate",
-  actionVerbs: {"run":"generateKeyPair"},
-  tags: ["domain:post-quantum","math:hash-based","purpose:authentication","data:text"], family: "xmss", familyLabel: "keygen",
+  actionVerbs: { run: "generateKeyPair" },
+  tags: ["domain:post-quantum", "math:hash-based", "purpose:authentication", "data:text"],
+  family: "xmss",
+  familyLabel: "keygen",
   cat: "asym",
   name: "XMSS 密钥生成",
-  desc: "RFC 8391 XMSS-SHA2_10_256（n=32,w=16,h=10）密钥对生成，纯 JS。SK_SEED/SK_PRF/PUB_SEED 各 32B hex 可固定复现；默认随机。树建房 2^10 个 WOTS+ 叶子（约百万次哈希，数秒）。⚠ 状态签名：idx 不可重用",
+  desc: "RFC 8391 XMSS-SHA2_10_256 / XMSS-SHAKE_10_256（n=32,w=16,h=10）密钥对生成，纯 JS。SK_SEED/SK_PRF/PUB_SEED 各 32B hex 可固定复现；默认随机。⚠ 状态签名：idx 不可重用",
   params: [
+    { key: "set", label: "参数集", type: "select", default: "XMSS-SHA2_10_256", options: XMSS_SET_OPTIONS },
     { sensitive: true, key: "skSeed", label: "SK_SEED (hex 32B，留空随机)", type: "text", default: "", placeholder: XMSS_KAT.skSeed },
     { key: "skPrf", label: "SK_PRF (hex 32B，留空随机)", type: "text", default: "", placeholder: XMSS_KAT.skPrf },
     { key: "pubSeed", label: "PUB_SEED (hex 32B，留空随机)", type: "text", default: "", placeholder: XMSS_KAT.pubSeed },
   ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "密钥摘要 JSON" },
+      { key: "publicKey", source: "json", path: ["pkOid"], format: "text", label: "公钥 pk (hex)" },
+      { key: "root", source: "json", path: ["root"], format: "text", label: "Merkle 根 root (hex)" },
+      { key: "privateKey", source: "json", path: ["skSeed"], format: "text", label: "私钥种子 SK_SEED (hex)" },
+      { key: "status", source: "status", format: "text", label: "执行状态" },
+    ],
+  },
   run: (_t, p = {}) => {
-    const r = xmssKeyGenBytes(p.skSeed, p.skPrf, p.pubSeed);
+    const r = xmssKeyGenBytes(p.skSeed, p.skPrf, p.pubSeed, p.set);
     const fixed = String(p.skSeed || p.skPrf || p.pubSeed).trim() !== "";
+    const oidHex = "0x" + r.oid.toString(16).padStart(8, "0");
+    const skSeedHex = bytesToHex(r.skSeed);
+    const skPrfHex = bytesToHex(r.skPrf);
+    const pubSeedHex = bytesToHex(r.pubSeed);
+    const rootHex = bytesToHex(r.root);
+    const pkOidHex = bytesToHex(r.pkOid);
     return {
+      status: "ok",
       text: [
-        "参数集: XMSS-SHA2_10_256 (n=32, w=16, len=67, h=10, OID 0x00000001)",
-        `SK_SEED: ${bytesToHex(r.skSeed)}`,
-        `SK_PRF:  ${bytesToHex(r.skPrf)}`,
-        `PUB_SEED: ${bytesToHex(r.pubSeed)}`,
-        `root: ${bytesToHex(r.root)}`,
+        `参数集: ${r.set} (n=32, w=16, len=67, h=10, OID ${oidHex})`,
+        `SK_SEED: ${skSeedHex}`,
+        `SK_PRF:  ${skPrfHex}`,
+        `PUB_SEED: ${pubSeedHex}`,
+        `root: ${rootHex}`,
         "",
         `公钥 pk (${r.pkOid.length}B = OID‖root‖PUB_SEED):`,
-        bytesToHex(r.pkOid),
+        pkOidHex,
         "",
         "⚠ 状态签名：每签一条消息消耗一个 index（0..1023），index 重用=私钥泄露。",
-        fixed ? "（固定种子 → 可复现官方 KAT 向量）" : "（本次为随机种子）",
+        fixed ? "（固定种子 → 可复现确定性向量）" : "（本次为随机种子）",
       ].join("\n"),
+      json: { parameterSet: r.set, oid: oidHex, skSeed: skSeedHex, skPrf: skPrfHex, pubSeed: pubSeedHex, root: rootHex, pkOid: pkOidHex },
     };
   },
 });
@@ -894,13 +1044,16 @@ register({
   id: "xmssSign",
   metadataVersion: 1,
   actionKind: "signature",
-  actionVerbs: {"run":"sign"},
-  tags: ["domain:post-quantum","math:hash-based","purpose:authentication","data:text"], family: "xmss", familyLabel: "sign",
+  actionVerbs: { run: "sign" },
+  tags: ["domain:post-quantum", "math:hash-based", "purpose:authentication", "data:text"],
+  family: "xmss",
+  familyLabel: "sign",
   acceptsBytes: true,
   cat: "asym",
   name: "XMSS 签名",
-  desc: "RFC 8391 XMSS-SHA2_10_256 签名：R=PRF(SK_PRF,idx)，M'=H_msg(R‖root‖idx‖M)，WOTS+ 签 M' + 认证路径。签名 2500B=idx(4)‖R‖WOTS(2144)‖auth(320)。⚠ 真实使用必须维护 state，index 重用=私钥泄露",
+  desc: "RFC 8391 XMSS-SHA2_10_256 / XMSS-SHAKE_10_256 签名：R=PRF(SK_PRF,idx)，M'=H_msg(R‖root‖idx‖M)，WOTS+ 签 M' + 认证路径。签名 2500B。⚠ 真实使用必须维护 state，index 重用=私钥泄露",
   params: [
+    { key: "set", label: "参数集", type: "select", default: "XMSS-SHA2_10_256", options: XMSS_SET_OPTIONS },
     { sensitive: true, key: "skSeed", label: "SK_SEED (hex 32B)", type: "text", default: "", placeholder: XMSS_KAT.skSeed },
     { key: "skPrf", label: "SK_PRF (hex 32B)", type: "text", default: "", placeholder: XMSS_KAT.skPrf },
     { key: "pubSeed", label: "PUB_SEED (hex 32B)", type: "text", default: "", placeholder: XMSS_KAT.pubSeed },
@@ -913,10 +1066,10 @@ register({
     }
     const raw = rawBytesOf(p);
     const msg = raw != null ? raw : msgBytes(t, "text");
-    const r = xmssSignFull(msg, p.skSeed, p.skPrf, p.pubSeed, p.root, Number(p.idx));
+    const r = xmssSignFull(msg, p.skSeed, p.skPrf, p.pubSeed, p.root, Number(p.idx), p.set);
     return {
       text: [
-        "参数集: XMSS-SHA2_10_256 (n=32, w=16, len=67, h=10)",
+        `参数集: ${r.set} (n=32, w=16, len=67, h=10)`,
         `消息 M: ${msg.length} B（UTF-8）`,
         `index idx_sig: ${Number(p.idx)}（已消耗，不可再用）`,
         `签名 Sig (${r.sig.length} B = idx4 ‖ R32 ‖ WOTS+2144 ‖ auth320):`,
@@ -925,7 +1078,7 @@ register({
         "⚠ 真实使用须把 index +1 持久化到 state 后才能输出签名。",
       ].join("\n"),
       files: [
-        { name: `xmss_sha2_10_256_idx${Number(p.idx)}.sig`, mime: "application/octet-stream", bytes: r.sig },
+        { name: `${r.set.toLowerCase()}_idx${Number(p.idx)}.sig`, mime: "application/octet-stream", bytes: r.sig },
       ],
     };
   },
@@ -935,13 +1088,16 @@ register({
   id: "xmssVerify",
   metadataVersion: 1,
   actionKind: "signature",
-  actionVerbs: {"run":"verify"},
-  tags: ["domain:post-quantum","math:hash-based","purpose:authentication","data:text"], family: "xmss", familyLabel: "verify",
+  actionVerbs: { run: "verify" },
+  tags: ["domain:post-quantum", "math:hash-based", "purpose:authentication", "data:text"],
+  family: "xmss",
+  familyLabel: "verify",
   acceptsBytes: true,
   cat: "asym",
   name: "XMSS 验签",
-  desc: "RFC 8391 XMSS-SHA2_10_256 验签：WOTS_pkFromSig → L-tree → 认证路径重算根节点，比对公钥 root。pk 64B（root‖PUB_SEED）或 68B（含 OID）。签名长度不符/index 超界直接判非法",
+  desc: "RFC 8391 XMSS-SHA2_10_256 / XMSS-SHAKE_10_256 验签：WOTS_pkFromSig → L-tree → 认证路径重算根节点，比对公钥 root。pk 64B（root‖PUB_SEED）或 68B（含 OID）",
   params: [
+    { key: "set", label: "参数集", type: "select", default: "auto", options: XMSS_VERIFY_SET_OPTIONS },
     { key: "pk", label: "公钥 pk (hex 64B 或 68B 带 OID)", type: "text", default: "", placeholder: "root‖PUB_SEED 或 OID‖root‖PUB_SEED" },
     { key: "sig", label: "签名 Sig (hex 2500B)", type: "text", default: "", placeholder: "签名输出的 Sig hex" },
   ],
@@ -951,9 +1107,9 @@ register({
     }
     const raw = rawBytesOf(p);
     const msg = raw != null ? raw : msgBytes(t, "text");
-    const r = xmssVerifyFull(msg, p.pk, p.sig);
+    const r = xmssVerifyFull(msg, p.pk, p.sig, p.set || "auto");
     const lines = [
-      "参数集: XMSS-SHA2_10_256 (n=32, w=16, len=67, h=10)",
+      `参数集: ${r.set || "XMSS"} (n=32, w=16, len=67, h=10)`,
       `消息 M: ${msg.length} B（UTF-8）`,
     ];
     if (r.idx != null) lines.push(`签名 index: ${r.idx}`);
@@ -970,11 +1126,87 @@ const LMS_KAT2 = {
 };
 
 register({
+  id: "lmsKeyGen",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: { run: "generateKeyPair" },
+  tags: ["domain:post-quantum", "math:hash-based", "purpose:key-generation", "data:text"],
+  family: "lms",
+  familyLabel: "keygen",
+  io: "none",
+  cat: "postQuantum",
+  name: "LMS 密钥生成",
+  desc: "RFC 8554 LMS 密钥对生成（LMS_SHA256_M32_H5 / H10 + LMOTS_SHA256_N32_W4 / W8），按 Appendix A 从 SEED 与树标识 I 构建 Merkle 树，输出 56B LMS 公钥与 60B HSS L=1 公钥（兼容 lmsSign / lmsVerify）",
+  params: [
+    { key: "h", label: "树高 h", type: "select", default: "h5", options: [
+      { value: "h5", label: "LMS_SHA256_M32_H5 (type 5, 32 次签名)" },
+      { value: "h10", label: "LMS_SHA256_M32_H10 (type 6, 1024 次签名)" },
+    ] },
+    { key: "w", label: "Winternitz w", type: "select", default: "w8", options: [
+      { value: "w8", label: "LMOTS_SHA256_N32_W8 (type 4, p=34)" },
+      { value: "w4", label: "LMOTS_SHA256_N32_W4 (type 3, p=67)" },
+    ] },
+    { sensitive: true, key: "seed", label: "私钥 SEED (hex 32B，留空随机)", type: "text", default: "", placeholder: LMS_KAT2.seedTop },
+    { key: "i", label: "树标识 I (hex 16B，留空随机)", type: "text", default: "", placeholder: LMS_KAT2.iTop },
+  ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "密钥对摘要 JSON", labelKey: "op.lmsKeyGen.port.summary" },
+      { key: "publicKey", source: "json", path: ["pk"], format: "text", label: "LMS 公钥 pk (hex 56B)", labelKey: "op.lmsKeyGen.port.publicKey" },
+      { key: "hssPublicKey", source: "json", path: ["hssPk"], format: "text", label: "HSS L=1 公钥 (hex 60B)", labelKey: "op.lmsKeyGen.port.hssPublicKey" },
+      { key: "seed", source: "json", path: ["seed"], format: "text", label: "私钥 SEED (hex 32B)", labelKey: "op.lmsKeyGen.port.seed" },
+      { key: "identifier", source: "json", path: ["i"], format: "text", label: "树标识 I (hex 16B)", labelKey: "op.lmsKeyGen.port.identifier" },
+      { key: "status", source: "status", format: "text", label: "执行状态", labelKey: "op.lmsKeyGen.port.status" },
+    ],
+  },
+  run: (_t, p = {}) => {
+    const r = lmsKeyGenBytes(p);
+    const pkHex = bytesToHex(r.pk);
+    const hssPkHex = bytesToHex(r.hssPk);
+    const seedHex = bytesToHex(r.seed);
+    const iHex = bytesToHex(r.i);
+    const rootHex = bytesToHex(r.root);
+    return {
+      status: "ok",
+      text: [
+        `标准: RFC 8554 — ${r.lmsType.name} (type ${r.lmsType.type}, 2^${r.lmsType.h}=${r.maxSignatures} 次签名) + ${r.otsType.name} (type ${r.otsType.type}, p=${r.otsType.p})`,
+        `树标识 I (16 B): ${iHex}`,
+        `私钥 SEED (32 B): ${seedHex}`,
+        `根节点 T[1] (32 B): ${rootHex}`,
+        `LMS 公钥 pk (${r.pk.length} B = lmsType‖otsType‖I‖T[1]):`,
+        pkHex,
+        `HSS L=1 公钥 (${r.hssPk.length} B = u32(1)‖pk):`,
+        hssPkHex,
+        "",
+        "⚠ 状态签名：SEED 与已消耗索引 q 属于敏感状态材料，同一 q 绝不可重复签名。",
+      ].join("\n"),
+      json: {
+        lmsType: r.lmsType.name,
+        otsType: r.otsType.name,
+        maxSignatures: r.maxSignatures,
+        i: iHex,
+        seed: seedHex,
+        root: rootHex,
+        pk: pkHex,
+        hssPk: hssPkHex,
+      },
+      files: [
+        { name: "lms_pub.hex", mime: "text/plain", bytes: ENC.encode(pkHex + "\n") },
+        { name: "lms_seed.priv.hex", mime: "text/plain", bytes: ENC.encode(seedHex + "\n") },
+      ],
+    };
+  },
+});
+
+register({
   id: "lmsSign",
   metadataVersion: 1,
   actionKind: "signature",
-  actionVerbs: {"run":"sign"},
-  tags: ["domain:post-quantum","math:hash-based","purpose:authentication","data:text"], family: "lms", familyLabel: "sign",
+  actionVerbs: { run: "sign" },
+  tags: ["domain:post-quantum", "math:hash-based", "purpose:authentication", "data:text"],
+  family: "lms",
+  familyLabel: "sign",
   acceptsBytes: true,
   cat: "asym",
   name: "LMS/HSS 签名",
@@ -986,7 +1218,7 @@ register({
     ] },
     { key: "h", label: "顶层/单级树高 h", type: "select", default: "h5", options: [
       { value: "h5", label: "LMS_SHA256_M32_H5 (type 5)" },
-      { value: "h10", label: "LMS_SHA256_M32_H10 (type 6, 慢)" },
+      { value: "h10", label: "LMS_SHA256_M32_H10 (type 6)" },
     ] },
     { key: "w", label: "顶层/单级 Winternitz w", type: "select", default: "w8", options: [
       { value: "w8", label: "LMOTS_SHA256_N32_W8 (type 4, p=34)" },
@@ -994,7 +1226,7 @@ register({
     ] },
     { key: "h2", label: "底层树高 h（仅 HSS，可与顶层不同）", type: "select", default: "h5", options: [
       { value: "h5", label: "LMS_SHA256_M32_H5 (type 5)" },
-      { value: "h10", label: "LMS_SHA256_M32_H10 (type 6, 慢)" },
+      { value: "h10", label: "LMS_SHA256_M32_H10 (type 6)" },
     ] },
     { key: "w2", label: "底层 Winternitz w（仅 HSS）", type: "select", default: "w8", options: [
       { value: "w8", label: "LMOTS_SHA256_N32_W8 (type 4, p=34)" },
@@ -1007,7 +1239,7 @@ register({
     { sensitive: true, key: "seed2", label: "底层 SEED (hex 32B，仅 HSS)", type: "text", default: "", placeholder: LMS_KAT2.seedBot },
     { key: "i2", label: "底层 I (hex 16B，仅 HSS)", type: "text", default: "", placeholder: LMS_KAT2.iBot },
     { key: "q", label: "底层/单级 index q（签消息用，不可重用）", type: "number", default: 0 },
-    { sensitive: true, key: "c", label: "底层/单级随机数 C (hex 32B)", type: "text", default: "", placeholder: "官方 TC2 底层 C 可留空随机" },
+    { sensitive: true, key: "c", label: "底层/单级随机数 C (hex 32B)", type: "text", default: "", placeholder: "留空随机；固定可复现向量" },
   ],
   run: (t, p = {}) => {
     if (p && p.msgMode != null && String(p.msgMode).toLowerCase() !== "text") {
@@ -1061,8 +1293,10 @@ register({
   id: "lmsVerify",
   metadataVersion: 1,
   actionKind: "signature",
-  actionVerbs: {"run":"verify"},
-  tags: ["domain:post-quantum","math:hash-based","purpose:authentication","data:text"], family: "lms", familyLabel: "verify",
+  actionVerbs: { run: "verify" },
+  tags: ["domain:post-quantum", "math:hash-based", "purpose:authentication", "data:text"],
+  family: "lms",
+  familyLabel: "verify",
   acceptsBytes: true,
   cat: "asym",
   name: "LMS/HSS 验签",

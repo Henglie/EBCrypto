@@ -71,7 +71,7 @@ export default {
       "zlib = a 2-byte header (first byte commonly `78`, e.g. 78 9C/78 DA) + DEFLATE data + a 4-byte Adler-32 checksum trailer. The tool processes both directions using the browser natively.",
     usage: "Paste zlib data to decompress to the original; the reverse compresses.",
     examples: [
-      { in: "78 9c ...", out: "the decompressed original", desc: "78 9C is the zlib default compression header" },
+      { in: "zlib bytes (zlib stream of Hello, hex 789cf348cdc9c90700058c01f5)", param: "Direction: decode (zlib → original), with 2-byte header + Adler-32", out: "Hello", desc: "78 9C is the RFC 1950 zlib default compression header, and 058C01F5 is the trailing Adler-32 checksum", run: { dir: "decode", inputHex: "789cf348cdc9c90700058c01f5" } },
     ],
     tips: ["Starting `78 9C`/`78 DA`/`78 01` = zlib. A PNG's IDAT chunk content is a zlib stream, and so are Git objects."],
     aka: ["zlib", "zlib解压", "zlib codec", "deflate+adler", "zlib压缩", "zlib解码", "78 9c", "78da", "adler32", "zlib流", "zlib decompress", "IDAT解压"],

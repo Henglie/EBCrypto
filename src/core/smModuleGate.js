@@ -19,11 +19,16 @@ export const PROTECTED_SM_OPS = Object.freeze(new Set([
   "sm3",
   "sm4",
   "zuc",
+  "zucEea3",
+  "zucEia3",
+  "zuc256",
+  "zuc256Mac",
   "zucGxm",
   "zucMur",
   "sm2KeyGen",
   "sm2Cipher",
   "sm2Sign",
+  "sm2CoopSign",
   "sm2Verify",
   "sm2KeyExchange",
   "sm2Encrypt",
@@ -34,6 +39,8 @@ export const PROTECTED_SM_OPS = Object.freeze(new Set([
   "sm9Cipher",
   "sm9Encrypt",
   "sm9Decrypt",
+  "sm9KeyEncaps",
+  "sm9KeyExchange",
 ]));
 
 export const SM_TRUST_BOUNDARY =

@@ -145,6 +145,32 @@ function normalizePath(raw, opts = {}) {
   return directory ? joined + "/" : joined;
 }
 
+/**
+ * 审查 symlink / hardlink 目标路径，检测路径穿越（../、绝对路径、盘符、控制字符）。
+ * 不抛出中断整包提取，返回显式告警供调用方展示与取证审计。
+ */
+function inspectLinkTarget(type, linkname) {
+  const raw = String(linkname || "");
+  if (!raw) return { linkTraversal: false, linkWarning: "" };
+  const normalized = raw.replace(/\\/g, "/");
+  const reasons = [];
+  if (raw.includes("\0") || /[\x00-\x1F\x7F]/.test(raw)) {
+    reasons.push("含控制字符");
+  }
+  if (normalized.startsWith("/") || /^[A-Za-z]:/.test(normalized)) {
+    reasons.push("绝对路径");
+  }
+  const segments = normalized.split("/");
+  if (segments.includes("..")) {
+    reasons.push("包含上级目录引用 (..)");
+  }
+  if (!reasons.length) return { linkTraversal: false, linkWarning: "" };
+  return {
+    linkTraversal: true,
+    linkWarning: `路径穿越告警：${type} 目标「${raw}」${reasons.join("、")}`,
+  };
+}
+
 function splitUstarName(name) {
   const raw = ENC.encode(name);
   if (raw.length <= 100) return { name, prefix: "" };
@@ -560,7 +586,21 @@ export function tarExtract(input, options = {}) {
       totalData += bodySize;
       enforceLimit(ctx, "tar.extract.totalOutput", totalData, limits.totalSize, "TAR 提取总输出", " 字节");
     }
-    entries.push({
+
+    const isLink = type === "symlink" || type === "hardlink";
+    const resolvedLink = isLink ? linkname : "";
+    const linkAudit = isLink ? inspectLinkTarget(type, resolvedLink) : { linkTraversal: false, linkWarning: "" };
+
+    // 提取模式下，非普通文件（symlink/hardlink/other）不再返回 data: null，
+    // 改为 undefined（使产物收集层安全跳过非文件条目，绝不触发 productFileEntries 崩溃清空同包常规文件）。
+    let entryData = null;
+    if (type === "file") {
+      entryData = includeData ? new Uint8Array(body) : null;
+    } else if (type !== "dir" && includeData) {
+      entryData = undefined;
+    }
+
+    const item = {
       name: safeName,
       type,
       typeflag: h.typeflag,
@@ -571,9 +611,14 @@ export function tarExtract(input, options = {}) {
       mtime: overrides.mtime != null ? overrides.mtime : h.mtime,
       uname: h.uname,
       gname: h.gname,
-      linkname: type === "symlink" || type === "hardlink" ? linkname : "",
-      data: type === "file" && includeData ? new Uint8Array(body) : null,
-    });
+      linkname: resolvedLink,
+      data: entryData,
+    };
+    if (isLink) {
+      item.linkTraversal = linkAudit.linkTraversal;
+      if (linkAudit.linkWarning) item.linkWarning = linkAudit.linkWarning;
+    }
+    entries.push(item);
 
     nextPax = null;
     longName = null;
@@ -584,17 +629,22 @@ export function tarExtract(input, options = {}) {
 }
 
 export function tarList(input, options = {}) {
-  return tarExtract(input, { ...options, includeData: false }).map((entry) => ({
-    name: entry.name,
-    type: entry.type,
-    typeflag: entry.typeflag,
-    size: entry.size,
-    mode: entry.mode,
-    uid: entry.uid,
-    gid: entry.gid,
-    mtime: entry.mtime,
-    linkname: entry.linkname,
-  }));
+  return tarExtract(input, { ...options, includeData: false }).map((entry) => {
+    const row = {
+      name: entry.name,
+      type: entry.type,
+      typeflag: entry.typeflag,
+      size: entry.size,
+      mode: entry.mode,
+      uid: entry.uid,
+      gid: entry.gid,
+      mtime: entry.mtime,
+      linkname: entry.linkname,
+    };
+    if (entry.linkTraversal) row.linkTraversal = true;
+    if (entry.linkWarning) row.linkWarning = entry.linkWarning;
+    return row;
+  });
 }
 
 export {

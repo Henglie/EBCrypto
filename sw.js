@@ -1,9 +1,9 @@
-// BUILD-STAMP: 7f74247a76d3be00
-importScripts("./sw-assets.js", "./sw-packs.js");
+// BUILD-STAMP: 3e63ff77320b48df
+importScripts("./src/generated/sw-assets.js", "./src/generated/sw-packs.js");
 
 // The asset generator synchronizes BUILD-STAMP with the resource revision.
 
-const APP_VERSION = "0.1.16";
+const APP_VERSION = "0.1.17";
 const CACHE_PREFIX = "ebctf-shell-";
 const CACHE_NAME = `${CACHE_PREFIX}${APP_VERSION}-${self.__EBCTF_ASSET_REV}`;
 const ASSETS = self.__EBCTF_ASSETS;
@@ -257,6 +257,7 @@ async function reportPackStatus(msg, port, source) {
 // 在线用过一次即离线可用（rt_browser_ids.mjs ⑤ 断网段依赖此回填）。
 // ---------------------------------------------------------------------------
 const RUNTIME_CACHE_FIRST = [
+  "/src/nodeview/",
   "/public/fonts/",          // 天珩全量平面（subset 同时在预缓存，命中即回等价）
   "/public/wasm/",           // 7zz/bkcrack/asm/disasm 引擎
   "/public/data/",           // ids.dat
@@ -398,18 +399,21 @@ self.addEventListener("fetch", (event) => {
   const siteRel = url.pathname.startsWith(SCOPE_DIR + "/") ? url.pathname.slice(SCOPE_DIR.length) : url.pathname;
   // The standalone utility never enters the app's navigation fallback or asset caches.
   if (siteRel === "/public/license-verifier" || siteRel.startsWith("/public/license-verifier/")) return;
+  // Offline manual files (~8 MiB each) bypass navigation fallback and precache to avoid overwriting ./index.html.
+  if (siteRel === "/manual" || siteRel.startsWith("/manual/")) return;
 
   if (request.mode === "navigate") {
+    const shellFallback = siteRel === "/minimal.html" ? "./minimal.html" : "./index.html";
     event.respondWith((async () => {
       try {
         const response = await fetch(request);
         if (response.ok) {
           const cache = await caches.open(CACHE_NAME);
-          cache.put("./index.html", response.clone()).catch(() => {});
+          cache.put(shellFallback, response.clone()).catch(() => {});
         }
         return response;
       } catch {
-        return (await caches.match("./index.html")) ||
+        return (await caches.match(shellFallback)) ||
           new Response("离线缓存尚未安装完成。", {
             status: 503,
             headers: { "Content-Type": "text/plain; charset=utf-8" },

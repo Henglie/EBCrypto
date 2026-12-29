@@ -1,3 +1,4 @@
+import { uiServices } from "../engine/uiServices.js";
 // universalViewer.js — 字符显示器视图
 // 与 exhaustiveView（穷举全解）并列的独立视图：多视角透视同一段输入。
 // 多视图并列：① Hex+ASCII 双栏 ② 全字库 Unicode 逐字符表 ③ 不可见/零宽字符标记
@@ -6,16 +7,19 @@
 // 复用：core/hexview.js（buildHexRows/byteStats）+ core/invisibles.js（scan/strip）
 // + core/confusables.js（detect）+ core/unicodeNames.js（blockOf/planeOf/categoryOf/nameHint）
 // + ui/inputEnhance.js（invisibleReport/visualizeInvisiblesHTML）
-// 自持 el/msym（msym 须 icon 注水），window.__ebctfT/__ebctfToast 取值。零外发。
+// 自持 el/msym（msym 须 icon 注水），uiServices.t/__ebctfToast 取值。零外发。
 import { icon as iconSvg } from "./icons.js";
-import { scan as invisScan, strip as invisStrip, INVISIBLES, TYPE_LABEL, cpLabel } from "../core/invisibles.js";
+import { enterSurface, animateFeedback } from "./expressiveMotion.js";
+import { scan as invisScan, strip as invisStrip, INVISIBLES, TYPE_LABEL, cpLabel } from "../engine/domains/io.js";
 import { invisibleReport, visualizeInvisiblesHTML } from "./inputEnhance.js";
-import { buildHexRows, byteStats } from "../core/hexview.js";
-import { blockOf, planeOf, categoryOf, nameHint } from "../core/unicodeNames.js";
-import { detect as confusDetect } from "../core/confusables.js";
+import { buildHexRows, byteStats } from "../engine/domains/inspect.js";
+import { blockOf, planeOf, categoryOf, nameHint } from "../engine/domains/inspect.js";
+import { detect as confusDetect } from "../engine/domains/inspect.js";
 import { renderMathIn } from "./katexLoader.js";
 import { attachEditorToolbar } from "./editorToolbar.js";
 import { ioArea } from "./ioArea.js"; // 天珩连字：输入/输出改 contenteditable div（textarea 吞 OpenType 特性）
+import { downloadBytes } from "./download.js";
+import { inspect as inspectBridge } from "../engine/views.js";
 
 // ---- 轻量 DOM 工具（本模块自持，零耦合）----
 function el(tag, attrs = {}, ...children) {
@@ -38,14 +42,14 @@ function msym(name, cls = "") {
   return s;
 }
 function tt(key, ...args) {
-  try { if (typeof window !== "undefined" && window.__ebctfT) { const s = window.__ebctfT(key, ...args); if (s && s !== key) return s; } } catch { /* 回退 */ }
+  try { if (typeof window !== "undefined" && uiServices.t) { const s = uiServices.t(key, ...args); if (s && s !== key) return s; } } catch { /* 回退 */ }
   let s = UV_FALLBACK[key] || key;
  // {0}/{1} 占位替换（replaceAll：同一占位复用的 key 也会全部替换，审计 P3-21）
   for (let i = 0; i < args.length; i++) s = s.replaceAll("{" + i + "}", String(args[i]));
   return s;
 }
 function toast(msg) {
-  try { if (typeof window !== "undefined" && window.__ebctfToast) { window.__ebctfToast(msg); return; } } catch { /* 回退 */ }
+  try { if (typeof window !== "undefined" && uiServices.toast) { uiServices.toast(msg); return; } } catch { /* 回退 */ }
 }
 // i18n 未接线时的中文兜底
 const UV_FALLBACK = {
@@ -139,6 +143,7 @@ const UV_FALLBACK = {
   "ui.uv.idsEmptyFwdTop": "在上方输入框输入汉字，此处显示拼字分解树。",
   "ui.uv.idsEmptyRevTop": "在上方输入框输入部件（如：亻 吉）或 IDS 表达式（如：⿰亻吉）反查汉字。",
   "ui.uv.idsEmptyConvTop": "在上方输入框输入汉字或 IDS 表达式，此处双向互转。",
+  "ui.uv.tabTriage": "综合体检 / Misc",
 };
 
 // ---- 状态 ----
@@ -148,6 +153,17 @@ const uvState = {
   splitCodepoints: false, // Unicode 视图切分口径：false=字素簇（默认，正确显示组合序列）/ true=逐码位
   bytes: null,            // 最近一次「分析」的结果字节（null=尚未分析）
   text: "",               // 最近一次「分析」的解码文本（""=尚未分析）
+  triageFiles: [],        // 多文件 Misc 综合体检队列 [{ name, bytes, lastModified }]
+  triageSub: "triage",    // triage | freq | concat
+  triageFlagRegex: "[A-Za-z0-9_]{0,16}(?:flag|ctf|key)[A-Za-z0-9_]{0,8}\\{[^}\\r\\n]{1,200}\\}",
+  triageRecursiveZip: true,
+  triageMaxDepth: 3,
+  freqSortBy: "countDesc",
+  freqJoinCase: "lower",
+  concatMode: "autoTail",
+  concatOffset: "0",
+  concatSortBy: "mtimeAsc",
+  concatOutName: "concat_out",
   // 渲染全部 tab 的控件记忆（审计 P1-1）：rerender 会整块重建视图，局部变量切 tab 即静默重置——
   // 用户关掉的「转换 Unicode 描述编码」会自己重开。三态入 uvState，与 splitCodepoints 同模式。
   renderall: { cpDesc: true, embedFont: false, pngScale: 2 },
@@ -170,7 +186,7 @@ export function getUniversalViewerDraft() {
 export function restoreUniversalViewerDraft(saved) {
   if (!saved || typeof saved.input !== "string") return;
   uvState.input = saved.input;
-  if (typeof saved.activeTab === "string") uvState.activeTab = saved.activeTab;
+  if (typeof saved.activeTab === "string" && saved.activeTab !== "triage") uvState.activeTab = saved.activeTab;
   uvState.splitCodepoints = !!saved.splitCodepoints;
   uvState.bytes = saved.bytes ? new Uint8Array(saved.bytes) : null;
   uvState.text = typeof saved.text === "string" ? saved.text : "";
@@ -178,7 +194,7 @@ export function restoreUniversalViewerDraft(saved) {
   uvState._tabCache = null;
 }
 export function clearUniversalViewerIO() {
-  inputEpoch++; uvState.input = ""; uvState.text = ""; uvState.bytes = null; uvState._tabCache = null;
+  inputEpoch++; uvState.input = ""; uvState.text = ""; uvState.bytes = null; uvState.triageFiles = []; uvState._tabCache = null;
   document.querySelector(".uv-stat")?.replaceChildren();
   uvState._rerender?.();
 }
@@ -519,7 +535,7 @@ function renderInvisibleView(text) {
   const visBox = el("div", { class: "uv-invisible-viz" });
   const renderViz = () => { visBox.innerHTML = visualizeInvisiblesHTML(text, { showSpace }).html; };
   renderViz();
-  spaceCb.addEventListener("change", () => { showSpace = spaceCb.checked; renderViz(); });
+  spaceCb.addEventListener("change", () => { showSpace = spaceCb.checked; renderViz(); animateFeedback(visBox); });
 
   wrap.append(visLabel);
   wrap.append(visBox);
@@ -1050,6 +1066,7 @@ function renderRenderAllView(text) {
   cpDescChk.addEventListener("change", () => {
     uvState.renderall.cpDesc = cpDescChk.checked;
     render();
+    animateFeedback(body);
   });
   render();
 
@@ -1225,12 +1242,14 @@ function renderIdsView() {
       if (!body.isConnected) return;
       body.innerHTML = "";
       renderIdsBody(body, idx);
+      enterSurface(body, 6, { duration: 165 });
     },
     (err) => {
       if (!body.isConnected) return;
       body.innerHTML = "";
       body.append(el("div", { class: "uv-ids-error" },
         tt("ui.uv.idsLoadFail") + (err && err.message ? "（" + err.message + "）" : "")));
+      enterSurface(body, 4, { duration: 150 });
     },
   );
   return wrap;
@@ -1243,27 +1262,28 @@ function renderIdsBody(body, idx) {
     { id: "rev", label: tt("ui.uv.idsRev") },
     { id: "conv", label: tt("ui.uv.idsConv") },
   ];
-  const bar = el("div", { class: "uv-ids-subtabs" });
+  const bar = el("div", { class: "uv-ids-subtabs", "data-segment-key": "uv-ids-subtabs" });
   const pane = el("div", { class: "uv-ids-pane" });
   const btns = [];
-  const switchSub = (id) => {
+  const switchSub = (id, animate = true) => {
     idsState.sub = id;
     for (const b of btns) b.classList.toggle("active", b.dataset.sub === id);
     pane.innerHTML = "";
     pane.append(id === "fwd" ? renderIdsFwdPane(idx)
       : id === "rev" ? renderIdsRevPane(idx)
       : renderIdsConvPane(idx));
+    if (animate) enterSurface(pane, 6, { duration: 160 });
   };
   for (const t of subtabs) {
     const b = el("button", { class: "uv-ids-subtab" + (idsState.sub === t.id ? " active" : ""), "data-sub": t.id, type: "button" }, t.label);
-    b.addEventListener("click", () => switchSub(t.id));
+    b.addEventListener("click", () => switchSub(t.id, true));
     btns.push(b);
     bar.append(b);
   }
   body.append(el("div", { class: "uv-ids-desc" }, tt("ui.uv.idsDesc")));
   body.append(bar);
   body.append(pane);
-  switchSub(idsState.sub);
+  switchSub(idsState.sub, false);
 }
 
 // ---- 通用格子：上字形 + 下标签（同一盒子，中心对齐）----
@@ -1468,6 +1488,7 @@ function renderIdsRevResults(results, idx, value) {
   function rerender() {
     results.innerHTML = "";
     renderIdsRevResults(results, idx, uvState.text || "");
+    enterSurface(results, 4, { duration: 150 });
   }
 }
 
@@ -1534,9 +1555,11 @@ const IDS_CSS = `
 .uv-ids-desc{font-size:var(--fs-xs);color:var(--on-surface-var);}
 .uv-ids-error{padding:var(--sp-3);background:var(--surface-1);border:1px solid var(--error,#f44336);border-radius:var(--r-lg);color:var(--error,#f44336);font-size:var(--fs-sm);}
 .uv-ids-subtabs{display:flex;flex-wrap:wrap;gap:var(--sp-3);}
-.uv-ids-subtab{display:inline-flex;align-items:center;gap:var(--sp-1);padding:8px 18px;min-height:40px;box-sizing:border-box;border:1px solid var(--outline-var);border-radius:var(--r-full);background:var(--surface-1);color:var(--on-surface-var);font-size:var(--fs-sm);cursor:pointer;transition:background var(--dur-short) var(--ease),color var(--dur-short) var(--ease);}
+.uv-ids-subtab{display:inline-flex;align-items:center;gap:var(--sp-1);padding:8px 14px;min-height:38px;box-sizing:border-box;border:1px solid var(--outline-var);border-radius:var(--r-md);background:var(--surface-1);color:var(--on-surface-var);font-size:var(--fs-sm);font-weight:500;cursor:pointer;transition:background-color calc(160ms * var(--motion-scale, 1)) var(--tg-ease, var(--ease)),color calc(190ms * var(--motion-scale, 1)) var(--tg-ease, var(--ease)),border-color calc(160ms * var(--motion-scale, 1)) var(--tg-ease, var(--ease));}
 .uv-ids-subtab:hover{background:var(--surface-hi);}
-.uv-ids-subtab.active{background:var(--primary);color:var(--on-primary);border-color:var(--primary);}
+.uv-ids-subtabs:not(.m3-segmented) .uv-ids-subtab.active{background:var(--primary);color:var(--on-primary);border-color:var(--primary);}
+.uv-ids-subtabs.m3-segmented>.uv-ids-subtab{border-color:transparent;background:transparent;}
+.uv-ids-subtabs.m3-segmented>.uv-ids-subtab.active,.uv-ids-subtabs.m3-segmented>.uv-ids-subtab.active:hover{background:transparent;border-color:transparent;color:var(--on-primary);font-weight:500;}
 .uv-ids-pane{display:flex;flex-direction:column;gap:var(--sp-4);}
 .uv-ids-ctrl{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-3);}
 .uv-ids-pagesize-label{font-size:var(--fs-sm);color:var(--on-surface-var);}
@@ -1550,10 +1573,10 @@ const IDS_CSS = `
 .uv-ids-fwd-cp{font-family:var(--mono,ui-monospace,monospace);font-size:var(--fs-xs);color:var(--on-surface-var);}
 .uv-ids-entry{display:flex;flex-direction:column;gap:var(--sp-3);padding:var(--sp-3) var(--sp-4);background:var(--surface-1);border:1px solid var(--outline-var);border-radius:var(--r-lg);}
 .uv-ids-entry-top{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;}
-.uv-ids-src{display:inline-flex;align-items:center;padding:2px 10px;border:1px solid var(--outline-var);border-radius:var(--r-full);background:var(--surface-2);font-size:var(--fs-xs);font-weight:700;color:var(--primary);}
+.uv-ids-src{display:inline-flex;align-items:center;padding:2px 8px;border:1px solid var(--outline-var);border-radius:var(--r-xs);background:var(--surface-2);font-size:var(--fs-xs);font-weight:700;color:var(--primary);}
 .uv-ids-raw{font-family:var(--mono,ui-monospace,monospace);font-size:var(--fs-sm);color:var(--on-surface-var);word-break:break-all;}
 .uv-ids-tools{margin-inline-start:auto;display:flex;gap:var(--sp-2);}
-.uv-ids-mini{font-size:var(--fs-xs);padding:6px 14px;min-height:32px;box-sizing:border-box;border:1px solid var(--outline-var);border-radius:var(--r-full);background:var(--surface-2);color:var(--on-surface-var);cursor:pointer;}
+.uv-ids-mini{font-size:var(--fs-xs);padding:6px 12px;min-height:32px;box-sizing:border-box;border:1px solid var(--outline-var);border-radius:var(--r-sm);background:var(--surface-2);color:var(--on-surface-var);cursor:pointer;}
 .uv-ids-mini:hover{background:var(--surface-hi);}
 /* 分解树 */
 .uv-ids-tree{display:flex;align-items:flex-start;gap:var(--sp-3);flex-wrap:wrap;}
@@ -1576,18 +1599,371 @@ const IDS_CSS = `
 .uv-ids-cell-glyph{font-size:1.7em;line-height:1.3;color:var(--on-surface);font-family:var(--font-content),var(--font);font-feature-settings:var(--font-features);text-align:center;white-space:nowrap;}
 .uv-ids-cell-cp{font-size:10px;font-family:var(--mono,ui-monospace,monospace);color:var(--on-surface-var);text-align:center;white-space:nowrap;}
 .uv-ids-pager{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;font-size:var(--fs-sm);color:var(--on-surface-var);}
-.uv-ids-pager-btn{display:inline-flex;align-items:center;gap:5px;padding:7px 16px;min-height:36px;box-sizing:border-box;border:1px solid var(--outline-var);border-radius:var(--r-full);background:var(--surface-2);color:var(--on-surface);cursor:pointer;font-size:var(--fs-sm);}
+.uv-ids-pager-btn{display:inline-flex;align-items:center;gap:5px;padding:7px 14px;min-height:36px;box-sizing:border-box;border:1px solid var(--outline-var);border-radius:var(--r-md);background:var(--surface-2);color:var(--on-surface);cursor:pointer;font-size:var(--fs-sm);}
 .uv-ids-pager-btn:disabled{opacity:.4;cursor:default;}
 .uv-ids-pager-btn:not(:disabled):hover{background:var(--surface-hi);}
 .uv-ids-pageinfo{font-variant-numeric:tabular-nums;}
 /* 互转 */
 .uv-ids-conv-pre{font-family:var(--mono,ui-monospace,monospace);font-size:var(--fs-sm);margin:0;padding:var(--sp-3) var(--sp-4);background:var(--surface-1);border:1px solid var(--outline-var);border-radius:var(--r-lg);white-space:pre-wrap;word-break:break-all;max-height:320px;overflow-y:auto;}
+/* 综合体检 / Misc */
+.uv-triage{display:flex;flex-direction:column;gap:var(--sp-3);}
+.uv-triage-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);padding:var(--sp-3);background:var(--surface-1);border:1px solid var(--outline-var);border-radius:var(--r-lg);}
+.uv-triage-subtabs{display:flex;flex-wrap:wrap;gap:6px;}
+.uv-triage-sub{padding:7px 14px;border:1px solid var(--outline-var);border-radius:var(--r-md);background:var(--surface-2);color:var(--on-surface-var);font-size:var(--fs-sm);cursor:pointer;}
+.uv-triage-sub.active{background:var(--primary-container);border-color:color-mix(in srgb,var(--primary) 45%,transparent);color:var(--on-primary-container);font-weight:600;}
+.uv-triage-inp{padding:6px 10px;border:1px solid var(--outline-var);border-radius:var(--r-sm);background:var(--surface-2);color:var(--on-surface);font-family:var(--mono,ui-monospace,monospace);font-size:var(--fs-xs);}
+.uv-triage-hits{display:flex;flex-direction:column;gap:8px;}
+.uv-triage-card{display:flex;flex-direction:column;gap:6px;padding:var(--sp-3);background:var(--surface-1);border:1px solid var(--outline-var);border-radius:var(--r-md);}
+.uv-triage-card.high{border-color:color-mix(in srgb,var(--primary) 55%,var(--outline-var));}
+.uv-triage-card-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:var(--fs-sm);font-weight:600;color:var(--on-surface);}
+.uv-triage-badge{padding:2px 8px;border-radius:var(--r-xs);background:var(--primary-container);color:var(--on-primary-container);font-size:var(--fs-xs);font-family:var(--mono,ui-monospace,monospace);}
+.uv-triage-val{font-family:var(--mono,ui-monospace,monospace);font-size:var(--fs-xs);color:var(--on-surface);word-break:break-all;background:var(--surface-2);padding:6px 8px;border-radius:var(--r-xs);}
+.uv-triage-art-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;background:var(--surface-1);border:1px solid var(--outline-var);border-radius:var(--r-sm);font-size:var(--fs-xs);}
+.uv-triage-tbl{width:100%;border-collapse:collapse;font-size:var(--fs-xs);font-family:var(--mono,ui-monospace,monospace);}
+.uv-triage-tbl th,.uv-triage-tbl td{padding:6px 8px;border:1px solid var(--outline-var);text-align:start;word-break:break-all;}
+.uv-triage-tbl th{background:var(--surface-2);color:var(--on-surface);}
 `;
+
+// ============================================================
+// 视图 ⑥：多文件 Misc 综合体检 / 频率矩阵 / 尾部剥离拼接
+// ============================================================
+function renderTriageView(loadHexFromArtifact) {
+  const wrap = el("div", { class: "uv-triage" });
+  const filePicker = el("input", { type: "file", multiple: "", style: "display:none" });
+  const pickBtn = el("button", { type: "button", class: "uv-ids-mini", onclick: () => filePicker.click() }, "选择多文件…");
+  const clearFilesBtn = el("button", {
+    type: "button", class: "uv-ids-mini",
+    onclick: () => { uvState.triageFiles = []; if (uvState._rerender) uvState._rerender(false); },
+  }, "清空队列");
+  const fileStat = el("span", { class: "uv-ids-rev-stat" });
+  const syncFileStat = () => {
+    const n = uvState.triageFiles.length;
+    if (n > 0) {
+      const totalB = uvState.triageFiles.reduce((a, f) => a + (f.bytes?.length || 0), 0);
+      fileStat.textContent = `已载入 ${n} 个文件（共 ${totalB} B）：${uvState.triageFiles.slice(0, 5).map((f) => f.name).join(", ")}${n > 5 ? "…" : ""}`;
+    } else if (uvState.bytes && uvState.bytes.length) {
+      fileStat.textContent = `未选多文件，将体检上方当前输入（${uvState.bytes.length} B）`;
+    } else {
+      fileStat.textContent = "拖入或选择 1 个或多个文件（支持批量 PNG/ZIP/WAV/TXT），或在上方输入框粘贴文本。";
+    }
+  };
+  syncFileStat();
+
+  const fileBar = el("div", { class: "uv-triage-bar" }, filePicker, pickBtn, clearFilesBtn, fileStat);
+  const subBar = el("div", { class: "uv-triage-subtabs" });
+  const subDefs = [
+    { id: "triage", label: "① 一键综合体检" },
+    { id: "freq", label: "② 多文件频率矩阵" },
+    { id: "concat", label: "③ 尾部剥离排序拼接" },
+  ];
+  const bodyHost = el("div", { class: "uv-triage-body" });
+
+  const effectiveFiles = () => {
+    if (uvState.triageFiles.length) return uvState.triageFiles;
+    if (uvState.bytes && uvState.bytes.length) {
+      return [{ name: "input.bin", bytes: uvState.bytes, text: uvState.text || undefined, lastModified: Date.now() }];
+    }
+    if (uvState.input && uvState.input.trim()) {
+      return [{ name: "input.txt", bytes: te(uvState.input), text: uvState.input, lastModified: Date.now() }];
+    }
+    return [];
+  };
+
+  filePicker.addEventListener("change", async () => {
+    const list = Array.from(filePicker.files || []);
+    filePicker.value = "";
+    if (!list.length) return;
+    const loaded = [];
+    for (const f of list) {
+      loaded.push({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()), lastModified: f.lastModified || 0 });
+    }
+    uvState.triageFiles = loaded;
+    syncFileStat();
+    runCurrentSub();
+  });
+
+  wrap.addEventListener("dragover", (e) => { e.preventDefault(); });
+  wrap.addEventListener("drop", async (e) => {
+    e.preventDefault();
+    const list = Array.from(e.dataTransfer?.files || []);
+    if (!list.length) return;
+    const loaded = [];
+    for (const f of list) {
+      loaded.push({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()), lastModified: f.lastModified || 0 });
+    }
+    uvState.triageFiles = loaded;
+    syncFileStat();
+    runCurrentSub();
+  });
+
+  const subButtons = [];
+  for (const sd of subDefs) {
+    const b = el("button", {
+      type: "button",
+      class: "uv-triage-sub" + (uvState.triageSub === sd.id ? " active" : ""),
+      onclick: () => {
+        uvState.triageSub = sd.id;
+        for (const x of subButtons) x.classList.remove("active");
+        b.classList.add("active");
+        renderSub();
+      },
+    }, sd.label);
+    subButtons.push(b);
+    subBar.append(b);
+  }
+
+  let runCurrentSub = () => {};
+
+  function renderSub() {
+    bodyHost.replaceChildren();
+    const sub = uvState.triageSub;
+    const resHost = el("div", { class: "uv-triage-hits" });
+
+    if (sub === "triage") {
+      const rxInp = el("input", { type: "text", class: "uv-triage-inp", value: uvState.triageFlagRegex, style: "min-width:240px;flex:1" });
+      const recChk = el("input", { type: "checkbox" });
+      recChk.checked = uvState.triageRecursiveZip !== false;
+      const depthInp = el("select", { class: "uv-triage-inp" },
+        ...[0, 1, 2, 3, 4, 5, 6, 7, 8].map((n) => el("option", { value: String(n) }, String(n))),
+      );
+      depthInp.value = String(uvState.triageMaxDepth ?? 3);
+      const goBtn = el("button", { type: "button", class: "act-btn primary" }, msym("search"), el("span", {}, "开始综合体检"));
+      const ctrl = el("div", { class: "uv-triage-bar" },
+        el("label", {}, "Flag 正则 ", rxInp),
+        el("label", {}, recChk, " 自动修复并递归展开 ZIP"),
+        el("label", {}, "深度 ", depthInp),
+        goBtn,
+      );
+      runCurrentSub = async () => {
+        uvState.triageFlagRegex = rxInp.value;
+        uvState.triageRecursiveZip = recChk.checked;
+        uvState.triageMaxDepth = Number(depthInp.value) || 3;
+        const files = effectiveFiles();
+        if (!files.length) {
+          resHost.replaceChildren(el("div", { class: "uv-empty" }, "请先选择/拖入待体检文件，或在上方输入文本。"));
+          return;
+        }
+        resHost.replaceChildren(el("div", { class: "uv-ids-rev-stat" }, "正在递归扫描文件结构、ZIP 伪加密、PNG 元数据/LSB、内嵌魔数与隐写线索…"));
+        try {
+          const mod = await inspectBridge.loadMiscTriage();
+          const r = mod.runMiscTriage(files, {
+            flagRegex: uvState.triageFlagRegex,
+            recursiveZip: uvState.triageRecursiveZip,
+            maxDepth: uvState.triageMaxDepth,
+          });
+          if (!resHost.isConnected) return;
+          const nodes = [];
+          const scannedN = r.summary?.itemCount ?? r.items?.length ?? files.length;
+          nodes.push(el("div", { class: "uv-triage-bar" },
+            el("strong", {}, `已扫描 ${scannedN} 项 · 置顶命中 ${r.hits.length} 条 · 提取产物 ${r.artifacts.length} 个`),
+            el("button", {
+              type: "button", class: "uv-ids-mini",
+              onclick: () => { navigator.clipboard?.writeText(r.text).then(() => toast(tt("ui.uv.copied"))).catch(() => {}); },
+            }, "复制完整报告"),
+          ));
+          if (r.hits.length) {
+            for (const h of r.hits.slice(0, 60)) {
+              const badgeTxt = h.score != null ? `${h.kind || "hit"} · ${h.score}` : (h.kind || "hit");
+              nodes.push(el("div", { class: "uv-triage-card" + ((h.score || 0) >= 80 || h.kind === "flag" ? " high" : "") },
+                el("div", { class: "uv-triage-card-head" },
+                  el("span", { class: "uv-triage-badge" }, badgeTxt),
+                  el("span", {}, h.title || h.path || h.source || ""),
+                  el("button", {
+                    type: "button", class: "uv-ids-mini", style: "margin-inline-start:auto",
+                    onclick: () => { navigator.clipboard?.writeText(String(h.value || h.detail || "")).then(() => toast(tt("ui.uv.copied"))).catch(() => {}); },
+                  }, "复制"),
+                ),
+                h.source && h.title ? el("div", { class: "uv-ids-rev-stat" }, `@ ${h.source}`) : null,
+                h.detail ? el("div", { class: "uv-ids-rev-stat" }, h.detail) : null,
+                h.value ? el("div", { class: "uv-triage-val" }, String(h.value).slice(0, 800)) : null,
+              ));
+            }
+          } else {
+            nodes.push(el("div", { class: "uv-ids-rev-stat" }, "未命中高置信 Flag/隐写告警，可展开下方完整结构体检报告细查。"));
+          }
+          if (r.artifacts.length) {
+            nodes.push(el("div", { class: "uv-triage-card-head" }, `提取 / 修复产物 (${r.artifacts.length})`));
+            for (const a of r.artifacts.slice(0, 40)) {
+              const isImg = /^image\//i.test(a.mime || "") || /\.(png|apng|gif|jpe?g|bmp|webp)$/i.test(a.name || "");
+              nodes.push(el("div", { class: "uv-triage-art-row" },
+                el("strong", {}, a.name),
+                el("span", { class: "uv-ids-rev-stat" }, `${a.mime || "application/octet-stream"} · ${a.bytes.length} B${a.reason ? " · " + a.reason : ""}`),
+                el("button", { type: "button", class: "uv-ids-mini", onclick: () => downloadBytes(a.bytes, a.name, a.mime || "application/octet-stream") }, "下载"),
+                el("button", { type: "button", class: "uv-ids-mini", onclick: () => loadHexFromArtifact(a.bytes, a.name) }, "Hex 检查"),
+                isImg ? el("button", {
+                  type: "button", class: "uv-ids-mini",
+                  onclick: async () => {
+                    const modSs = await import("./stegSolvePage.js");
+                    modSs.setPendingStegSolve(a.bytes, a.name);
+                    location.hash = "#/op/stegSolve";
+                  },
+                }, "送入 StegSolve") : null,
+              ));
+            }
+          }
+          const det = el("details", {}, el("summary", { style: "cursor:pointer;font-size:var(--fs-sm)" }, "查看完整文本体检报告"), el("pre", { class: "uv-ids-conv-pre" }, r.text));
+          nodes.push(det);
+          resHost.replaceChildren(...nodes);
+        } catch (err) {
+          resHost.replaceChildren(el("div", { class: "uv-empty" }, "体检失败：" + (err?.message || err)));
+        }
+      };
+      goBtn.addEventListener("click", runCurrentSub);
+      bodyHost.append(ctrl, resHost);
+      if (effectiveFiles().length) runCurrentSub();
+      return;
+    }
+
+    if (sub === "freq") {
+      const sortSel = el("select", { class: "uv-triage-inp" },
+        el("option", { value: "countDesc" }, "按 Top-1 频次降序"),
+        el("option", { value: "ratioDesc" }, "按 Top-1 占比降序"),
+        el("option", { value: "nameAsc" }, "按文件名自然升序"),
+        el("option", { value: "entropyDesc" }, "按香农熵降序"),
+      );
+      sortSel.value = uvState.freqSortBy;
+      const caseSel = el("select", { class: "uv-triage-inp" },
+        el("option", { value: "lower" }, "拼接小写"),
+        el("option", { value: "upper" }, "拼接大写"),
+        el("option", { value: "keep" }, "保持原样"),
+      );
+      caseSel.value = uvState.freqJoinCase;
+      const goBtn = el("button", { type: "button", class: "act-btn primary" }, msym("search"), el("span", {}, "生成频率矩阵"));
+      runCurrentSub = async () => {
+        uvState.freqSortBy = sortSel.value;
+        uvState.freqJoinCase = caseSel.value;
+        const files = effectiveFiles();
+        if (!files.length) { resHost.replaceChildren(el("div", { class: "uv-empty" }, "请先选择多个文本文件，或在上方输入 `=== 文件名 ===` 分段文本。")); return; }
+        try {
+          const mod = await inspectBridge.loadMiscTriage();
+          const r = mod.runBatchFreqMatrix(files, { sortBy: sortSel.value, joinCase: caseSel.value });
+          if (!resHost.isConnected) return;
+          const tbl = el("table", { class: "uv-triage-tbl" },
+            el("thead", {}, el("tr", {},
+              el("th", {}, "#"), el("th", {}, "文件"), el("th", {}, "字符"), el("th", {}, "Top-1"),
+              el("th", {}, "频次"), el("th", {}, "占比"), el("th", {}, "Top-3"), el("th", {}, "熵"), el("th", {}, "不可见"),
+            )),
+            el("tbody", {}, ...r.rows.map((row, i) => el("tr", {},
+              el("td", {}, String(i + 1)),
+              el("td", {}, row.name),
+              el("td", {}, String(row.charCount)),
+              el("td", {}, row.top1.char || "-"),
+              el("td", {}, String(row.top1.count)),
+              el("td", {}, `${(row.top1.ratio * 100).toFixed(2)}%`),
+              el("td", {}, row.top3.map((x) => `${x.char}:${x.count}`).join(" ")),
+              el("td", {}, row.entropy.toFixed(3)),
+              el("td", {}, String(row.invisibleCount)),
+            ))),
+          );
+          resHost.replaceChildren(
+            el("div", { class: "uv-triage-card high" },
+              el("div", { class: "uv-triage-card-head" },
+                el("span", { class: "uv-triage-badge" }, "Top-1 拼接串"),
+                el("code", {}, r.joinedTop1 || "(空)"),
+                el("button", {
+                  type: "button", class: "uv-ids-mini", style: "margin-inline-start:auto",
+                  onclick: () => { navigator.clipboard?.writeText(r.joinedTop1 || "").then(() => toast(tt("ui.uv.copied"))).catch(() => {}); },
+                }, "复制拼接结果"),
+              ),
+            ),
+            tbl,
+          );
+        } catch (err) {
+          resHost.replaceChildren(el("div", { class: "uv-empty" }, "矩阵计算失败：" + (err?.message || err)));
+        }
+      };
+      goBtn.addEventListener("click", runCurrentSub);
+      sortSel.addEventListener("change", runCurrentSub);
+      caseSel.addEventListener("change", runCurrentSub);
+      bodyHost.append(el("div", { class: "uv-triage-bar" }, sortSel, caseSel, goBtn), resHost);
+      if (effectiveFiles().length) runCurrentSub();
+      return;
+    }
+
+    // concat
+    const modeSel = el("select", { class: "uv-triage-inp" },
+      el("option", { value: "autoTail" }, "自动剥离容器尾部（PNG IEND / JPG / GIF）"),
+      el("option", { value: "fixedOffset" }, "按固定起始偏移截断"),
+      el("option", { value: "raw" }, "直接按整文件拼接"),
+    );
+    modeSel.value = uvState.concatMode;
+    const offInp = el("input", { type: "text", class: "uv-triage-inp", value: uvState.concatOffset, placeholder: "0 或 0x100", style: "width:100px" });
+    const sortSel = el("select", { class: "uv-triage-inp" },
+      el("option", { value: "mtimeAsc" }, "修改时间升序"),
+      el("option", { value: "mtimeDesc" }, "修改时间降序"),
+      el("option", { value: "nameAsc" }, "文件名自然升序"),
+      el("option", { value: "nameDesc" }, "文件名自然降序"),
+      el("option", { value: "magicFirst" }, "文件头魔数优先"),
+      el("option", { value: "sizeAsc" }, "片段大小升序"),
+    );
+    sortSel.value = uvState.concatSortBy;
+    const outInp = el("input", { type: "text", class: "uv-triage-inp", value: uvState.concatOutName, style: "width:120px" });
+    const goBtn = el("button", { type: "button", class: "act-btn primary" }, msym("bolt"), el("span", {}, "执行剥离并拼接"));
+    runCurrentSub = async () => {
+      uvState.concatMode = modeSel.value;
+      uvState.concatOffset = offInp.value;
+      uvState.concatSortBy = sortSel.value;
+      uvState.concatOutName = outInp.value;
+      const files = effectiveFiles();
+      if (!files.length) { resHost.replaceChildren(el("div", { class: "uv-empty" }, "请先选择多个待剥离拼接的文件。")); return; }
+      try {
+        const mod = await inspectBridge.loadMiscTriage();
+        const r = mod.runBatchCarveConcat(files, {
+          extractMode: modeSel.value,
+          skipOffset: offInp.value,
+          sortBy: sortSel.value,
+          outputName: outInp.value,
+        });
+        if (!resHost.isConnected) return;
+        const tbl = el("table", { class: "uv-triage-tbl" },
+          el("thead", {}, el("tr", {},
+            el("th", {}, "#"), el("th", {}, "文件"), el("th", {}, "源格式"), el("th", {}, "剥离起点"), el("th", {}, "片段大小"), el("th", {}, "魔数"),
+          )),
+          el("tbody", {}, ...r.parts.map((p, i) => el("tr", {},
+            el("td", {}, String(i + 1)),
+            el("td", {}, p.name),
+            el("td", {}, p.sourceFormat),
+            el("td", {}, p.offset >= 0 ? "0x" + p.offset.toString(16) : "-"),
+            el("td", {}, `${p.size} B`),
+            el("td", {}, p.headMagic || (p.hasEocd ? "ZIP-EOCD" : "-")),
+          ))),
+        );
+        resHost.replaceChildren(
+          el("div", { class: "uv-triage-card high" },
+            el("div", { class: "uv-triage-card-head" },
+              el("span", { class: "uv-triage-badge" }, `${r.fileName} (${r.bytes.length} B · ${r.format})`),
+              el("button", { type: "button", class: "uv-ids-mini", onclick: () => downloadBytes(r.bytes, r.fileName, r.mime) }, "下载拼接产物"),
+              el("button", {
+                type: "button", class: "uv-ids-mini",
+                onclick: () => {
+                  uvState.triageFiles = [{ name: r.fileName, bytes: r.bytes, lastModified: Date.now() }];
+                  uvState.triageSub = "triage";
+                  if (uvState._rerender) uvState._rerender(false);
+                },
+              }, "送入一键综合体检"),
+            ),
+          ),
+          tbl,
+        );
+      } catch (err) {
+        resHost.replaceChildren(el("div", { class: "uv-empty" }, "剥离拼接失败：" + (err?.message || err)));
+      }
+    };
+    goBtn.addEventListener("click", runCurrentSub);
+    bodyHost.append(el("div", { class: "uv-triage-bar" }, modeSel, offInp, sortSel, outInp, goBtn), resHost);
+    if (effectiveFiles().length) runCurrentSub();
+  }
+
+  renderSub();
+  wrap.append(fileBar, subBar, bodyHost);
+  return wrap;
+}
 
 // ============================================================
 // Tab 切换
 // ============================================================
 function makeTabs() {
+  if (uvState.activeTab === "triage") uvState.activeTab = "renderall";
   const tabs = [
     { id: "hex", label: tt("ui.uv.tabHex"), icon: "text_fields" },
     { id: "unicode", label: tt("ui.uv.tabUnicode"), icon: "font_download" },
@@ -1598,7 +1974,7 @@ function makeTabs() {
   const bar = el("div", { class: "uv-tabs" });
   const buttons = [];
   for (const t of tabs) {
-    const btn = el("button", { class: "uv-tab" + (uvState.activeTab === t.id ? " active" : "") },
+    const btn = el("button", { class: "uv-tab" + (uvState.activeTab === t.id ? " active" : ""), "data-tab": t.id },
       msym(t.icon), el("span", {}, t.label),
     );
     btn.addEventListener("click", () => {
@@ -1610,6 +1986,9 @@ function makeTabs() {
     buttons.push(btn);
     bar.append(btn);
   }
+  bar._syncActive = () => {
+    for (const b of buttons) b.classList.toggle("active", b.dataset.tab === uvState.activeTab);
+  };
   return bar;
 }
 
@@ -1631,7 +2010,7 @@ export function renderUniversalViewer(container) {
 
  // 标题
   wrap.append(el("div", { class: "op-head" },
-    el("div", { class: "op-title" }, msym("search"), tt("ui.uv.title")),
+    el("div", { class: "op-title" }, tt("ui.uv.title")),
     el("div", { class: "op-desc" }, tt("ui.uv.desc")),
   ));
 
@@ -1642,13 +2021,40 @@ export function renderUniversalViewer(container) {
   });
   input.value = uvState.input || "";
 
- // 拖放：二进制文件 → hex 填入
+  // 消费来自 StegSolve 等页面送入综合体检的待检文件
+  const pendingFiles = inspectBridge.takePendingFiles();
+  if (pendingFiles && pendingFiles.length) {
+    uvState.triageFiles = pendingFiles;
+    uvState.triageSub = "triage";
+    uvState.activeTab = "triage";
+  }
+
+  // 拖放：单文件 → hex 填入；多文件 → 自动切入「综合体检 / Misc」
   input.addEventListener("dragover", (e) => { e.preventDefault(); input.classList.add("dragover"); });
   input.addEventListener("dragleave", () => input.classList.remove("dragover"));
   input.addEventListener("drop", async (e) => {
     e.preventDefault();
     input.classList.remove("dragover");
-    const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    const dropped = Array.from(e.dataTransfer?.files || []);
+    if (dropped.length > 1) {
+      try {
+        const epoch = inputEpoch;
+        const loaded = [];
+        for (const f of dropped) {
+          loaded.push({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()), lastModified: f.lastModified || 0 });
+        }
+        if (epoch !== inputEpoch || !input.isConnected) return;
+        uvState.triageFiles = loaded;
+        uvState.activeTab = "triage";
+        tabBar._syncActive?.();
+        toast(`已载入 ${loaded.length} 个文件至综合体检`);
+        rerender(true);
+      } catch (err) {
+        toast("多文件读取失败：" + (err.message || err));
+      }
+      return;
+    }
+    const file = dropped[0];
     if (file) {
       try {
         const epoch = inputEpoch;
@@ -1657,6 +2063,7 @@ export function renderUniversalViewer(container) {
         const bytes = new Uint8Array(buf);
         input.value = bytesToHex(bytes, 100000);
         uvState.input = input.value;
+        uvState.triageFiles = [{ name: file.name, bytes, lastModified: file.lastModified || 0 }];
         toast(tt("ui.uv.fileLoaded", file.name, bytes.length));
         run();
       } catch (err) {
@@ -1681,14 +2088,30 @@ export function renderUniversalViewer(container) {
  // 13.9 万节点的重建（100-300ms）只在输入/口径变化时发生；活节点缓存还让
  // 控件状态（cpDesc 开关/导出选项/翻页位置）跨 tab 切换自然保留。
  // ids 除外：数据异步加载，body.isConnected 守卫要求节点挂在文档内。
-  function rerender() {
+  function loadHexFromArtifact(bytes, name) {
+    uvState.bytes = bytes;
+    uvState.text = td(bytes, "utf-8", false) || "";
+    uvState._tabCache = null;
+    uvState.activeTab = "hex";
+    tabBar._syncActive?.();
+    toast(tt("ui.uv.fileLoaded", name || "artifact.bin", bytes.length));
+    rerender(true);
+  }
+
+  function rerender(animate = true) {
     out.innerHTML = "";
     const tab = uvState.activeTab;
+    tabBar._syncActive?.();
     const bytes = uvState.bytes || new Uint8Array(0);
     const text = uvState.text || "";
-    if (tab !== "ids") {
+    const heavy = (tab === "hex" && bytes.length > 4096) || (tab === "unicode" && text.length > 500);
+    if (tab !== "ids" && tab !== "triage") {
       const cache = uvState._tabCache || (uvState._tabCache = {});
-      if (cache[tab]) { out.append(cache[tab]); return; }
+      if (cache[tab]) {
+        out.append(cache[tab]);
+        if (animate) enterSurface(cache[tab], heavy ? 0 : 6, { duration: heavy ? 140 : 165 });
+        return;
+      }
     }
     const holder = el("div", { class: "uv-out-holder" });
     switch (tab) {
@@ -1697,10 +2120,12 @@ export function renderUniversalViewer(container) {
       case "invisible": holder.append(renderInvisibleView(text)); break;
       case "renderall": holder.append(renderRenderAllView(text)); break;
       case "ids": holder.append(renderIdsView()); break;
+      case "triage": holder.append(renderTriageView(loadHexFromArtifact)); break;
       default: holder.append(renderHexView(bytes)); break;
     }
-    if (tab !== "ids") (uvState._tabCache || (uvState._tabCache = {}))[tab] = holder;
+    if (tab !== "ids" && tab !== "triage") (uvState._tabCache || (uvState._tabCache = {}))[tab] = holder;
     out.append(holder);
+    if (animate) enterSurface(holder, heavy ? 0 : 6, { duration: heavy ? 140 : 165 });
   }
   uvState._rerender = rerender;
 
@@ -1738,7 +2163,8 @@ export function renderUniversalViewer(container) {
     statBar.textContent = bytes.length + " " + tt("ui.uv.bytes")
       + " / " + [...utf8Text].length + " " + tt("ui.uv.chars")
       + " / " + graphemes(utf8Text).length + " " + tt("ui.uv.graphemes");
-    rerender();
+    animateFeedback(statBar);
+    rerender(true);
   }
 
   runBtn.addEventListener("click", run);

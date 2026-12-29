@@ -21,8 +21,8 @@ export default {
       { in: "（100 万个 a）", out: "20794655980c91d8bbb4c1ea97618a4bf03f42581948b2ee4ee7ad67", desc: "FIPS 180-4 百万 a 向量，逐字节一致" },
     ],
     formulas: [
-      { tex: "H_i = H_{i-1} + \\mathrm{Compress}(H_{i-1}, M_i)\\quad(\\text{SHA-256 压缩})", caption: "与 SHA-256 共用压缩函数与 K 表（64 个素数立方根）" },
-      { tex: "\\mathrm{SHA\\text{-}224}(M) = H_0\\|H_1\\|\\cdots\\|H_6\\;(\\text{前 28 字节})", caption: "唯一差异 = 第 9..16 素数平方根 IV + 截断" },
+      { tex: "H^{(i)} = H^{(i-1)} \\boxplus \\mathrm{Compress}(H^{(i-1)}, M_i)\\quad(\\text{SHA-256 压缩})", caption: "与 SHA-256 共用压缩函数与 K 表（64 个素数立方根），$\\boxplus$ 为 8 个 32 位字逐字模 $2^{32}$ 加法" },
+      { tex: "\\mathrm{SHA\\text{-}224}(M) = H_0^{(N)}\\|H_1^{(N)}\\|\\cdots\\|H_6^{(N)}\\;(\\text{前 28 字节})", caption: "唯一差异 = 第 9..16 素数平方根 IV + 截断最终 8 字中的前 7 字" },
     ],
     tips: [
       "认题：56 个 hex 字符（28 字节）的哈希 → SHA-224；配合 hashcat/john 的命名 hashcat -m 1300。",
@@ -40,14 +40,14 @@ export default {
   cshake: {
     what: "cSHAKE128/256 可定制可扩展输出函数（NIST SP 800-185 §3.3）——SHAKE 的「可定制」版：在 SHAKE 之上加两个域分隔输入——「函数名 N」（区分使用该输出的不同协议/算法）与「定制串 S」（区分同一算法的不同应用场景）。输出长度任意（XOF 可扩展输出）。cSHAKE 是 KMAC、TupleHash、ParallelHash 三个派生函数的共同底座。",
     principle:
-      "**构造**：cSHAKE128(X, L, N, S) = KECCAK[168](bytepad(encode_string(N) ‖ encode_string(S), 168) ‖ X, L)。三件套（§2.3）：\n\n" +
+      "**构造**：当 N 或 S 非空时，cSHAKE128(X, L, N, S) = KECCAK[256](bytepad(encode_string(N) ‖ encode_string(S), 168) ‖ X ‖ 00, L)（两者皆空时退化为 SHAKE128）。三件套（§2.3）：\n\n" +
       "① `left_encode(x)` = [x 的字节数] ‖ x 大端——长度自描述编码；\n" +
       "② `encode_string(s)` = left_encode(8·len(s)) ‖ s——带长度的串；\n" +
       "③ `bytepad(X, w)` = left_encode(w) ‖ X ‖ 0x00…——把前缀凑满整个速率块 w。\n\n" +
       "N/S 经这三件套变成一个**完整速率块的前缀**，先于消息被吸收；cSHAKE 的域填充用 0x04（SHAKE 是 0x1f、SHA-3 是 0x06——同一条 Keccak 海绵靠域字节区分三种函数）。\n\n" +
       "**spec 等价规则**：N 与 S **同时为空**时 cSHAKE128(X, L, \"\", \"\") 就是 SHAKE128(X, L)——实现必须特判跳过前缀（否则 bytepad(01 00 01 00, w) 会破坏等价）；本工具实现已用现有 SHAKE op 断言该性质。\n\n" +
       "**家族关系一张图**：SHAKE = cSHAKE(N=S=空) ⊂ cSHAKE ⊃ KMAC = cSHAKE(N=\"KMAC\")（SP 800-185 §4.3，本工具 KMAC op）→ TupleHash/ParallelHash 同理（N 各为 \"TupleHash\"/\"ParallelHash\"）。SHA-3 = 定长档（Keccak 海绵 pad 0x06），不经过 cSHAKE。\n\n" +
-      "**rate**：cSHAKE128 rate=168 字节（容量 512 位，碰撞抗性 128 位）；cSHAKE256 rate=136（碰撞 256 位）。",
+      "**rate 与 capacity**：Keccak-f[1600] 满足 r + c = 1600 位；cSHAKE128 的 rate=168 字节（1344 位）、capacity=256 位（碰撞抗性 128 位）；cSHAKE256 的 rate=136 字节（1088 位）、capacity=512 位（碰撞抗性 256 位）。",
     usage:
       "参数：安全强度 128/256、函数名 N、定制串 S（text 按 UTF-8 或 hex 逐字节）、输出字节数（任意长）。输入任意文本/字节。\n\n" +
       "N 通常留空（除非你实现的是某个以 cSHAKE 为底座的算法，如 KMAC 的 N=\"KMAC\"）；S 是应用自己的定制标签（样例 \"Email Signature\"、\"My Tagged Application\" 来自 SP 800-185）。\n\n" +
@@ -58,7 +58,7 @@ export default {
       { in: "KMAC 组装输入，N=\"KMAC\"，S=\"Email Signature\"", out: "（与 pycryptodomex KMAC128 输出逐字节一致）", desc: "KMAC ≡ cSHAKE(N=\"KMAC\")——N/S 路径的权威锚点" },
     ],
     formulas: [
-      { tex: "\\mathrm{cSHAKE128}(X,L,N,S) = \\mathrm{KECCAK}[168](\\mathrm{bytepad}(\\mathrm{encode\\_string}(N)\\|\\mathrm{encode\\_string}(S), 168)\\|X, L)", caption: "cSHAKE 主式（SP 800-185 §3.3）；cSHAKE256 同构 rate=136" },
+      { tex: "\\mathrm{cSHAKE128}(X,L,N,S) = \\mathrm{KECCAK}[256](\\mathrm{bytepad}(\\mathrm{encode\\_string}(N)\\|\\mathrm{encode\\_string}(S), 168)\\|X\\|00, L)", caption: "cSHAKE128 主式（SP 800-185 §3.3，N 或 S 非空；cSHAKE256 用 KECCAK[512] 与 rate=136）" },
       { tex: "\\mathrm{bytepad}(X,w) = \\mathrm{left\\_encode}(w)\\|X\\|0^{*}\\;(\\text{凑满 } w \\text{ 字节})", caption: "前缀凑满整个速率块，保证域分隔与消息不跨块混淆" },
     ],
     tips: [

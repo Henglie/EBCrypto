@@ -1,3 +1,4 @@
+import { uiServices } from "../engine/uiServices.js";
 /*
  * randSecurePanel.js — 「增强随机安全」共享 UI 组件。
  *
@@ -34,10 +35,10 @@
  * 非 system 档强制走主线程：本模块只负责「切换档位 + 持久化 + 显示标识」；主线程判定在
  * main.js（读 getMode()），复用 core/explicitRun.js 的显式触发机制。
  *
- * 零依赖：自带轻量 el/msym（与 envPanel.js 同形）；i18n 优先 window.__ebctfT，缺键回退本
+ * 零依赖：自带轻量 el/msym（与 envPanel.js 同形）；i18n 优先 uiServices.t，缺键回退本
  * 模块内置中文兜底（zh/en 建议键见交付报告，由 i18n 侧落 src/i18n/**）。
  */
-import { RAND_MODES, getRandConfig, setRandConfig, onRandConfigChange, isServerReady, isMouseReady, warmupServer, sha256HexOfUtf8 } from "../core/randSource.js";
+import { RAND_MODES, getRandConfig, setRandConfig, onRandConfigChange, isServerReady, isMouseReady, warmupServer, sha256HexOfUtf8 } from "../engine/domains/security.js";
 import { icon as iconSvg } from "./icons.js";
 import { attachModalLifecycle, closeModalSurface } from './modalLifecycle.js';
 
@@ -141,8 +142,8 @@ const _ZH = {
 };
 function t(key, ...a) {
   try {
-    if (typeof window !== "undefined" && window.__ebctfT) {
-      const v = window.__ebctfT(key, ...a);
+    if (typeof window !== "undefined" && uiServices.t) {
+      const v = uiServices.t(key, ...a);
       if (v && v !== key) return v;
     }
   } catch { /* 回退 */ }

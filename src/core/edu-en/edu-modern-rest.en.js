@@ -2,9 +2,9 @@
 export default {
   aes: {
     what: "AES (Advanced Encryption Standard): today's most widely used symmetric cipher — key length 128/192/256 bits, supporting ECB/CBC/CFB/OFB/CTR/GCM modes.",
-    principle: "AES is a block cipher that splits plaintext into 16-byte (128-bit) blocks, each transformed over 10/12/14 rounds (for 128/192/256-bit keys). Each round has 4 steps: SubBytes (S-box byte substitution), ShiftRows (row shifting), MixColumns (column mixing, $GF(2^{8})$ matrix multiplication), AddRoundKey (round key XOR). ECB mode encrypts each block independently (identical plaintext → identical ciphertext, insecure); CBC/CFB/OFB/CTR use an IV (initialization vector) to chain block dependencies. GCM mode runs on native WebCrypto acceleration.",
+    principle: "AES is a block cipher that splits plaintext into 16-byte (128-bit) blocks, each transformed over 10/12/14 rounds (for 128/192/256-bit keys). Each round has 4 steps: SubBytes (S-box byte substitution), ShiftRows (row shifting), MixColumns (column mixing, $\\mathrm{GF}(2^{8})$ matrix multiplication, omitted in the final round), AddRoundKey (round key XOR). ECB mode encrypts each block independently (identical plaintext → identical ciphertext, insecure); CBC/CFB/OFB/CTR use an IV (initialization vector) to chain block dependencies. GCM mode runs on native WebCrypto acceleration.",
     formulas: [
-      { tex: "\\text{State}' = \\text{AddRoundKey}(\\text{MixColumns}(\\text{ShiftRows}(\\text{SubBytes}(\\text{State}))), K_r)", caption: "AES per-round four-step transform" },
+      { tex: "\\text{State}' = \\text{AddRoundKey}(\\text{MixColumns}(\\text{ShiftRows}(\\text{SubBytes}(\\text{State}))), K_r)", caption: "AES per-round four-step transform (MixColumns omitted in the final round)" },
     ],
     usage: "Enter plaintext (encode) or ciphertext (decode) in the input box. Params: choose mode (ECB/CBC/...), key (16/24/32 bytes), key encoding, ciphertext encoding. ECB needs no IV; other modes require one.",
     examples: [
@@ -13,7 +13,7 @@ export default {
     tips: [
       "ECB mode encrypts identical plaintext blocks identically — an encrypted image still shows its outline (the classic ECB penguin), so CTF challenges can identify ECB this way.",
       "Key length must be 16/24/32 bytes or it errors — a hex-encoded 32-char key = 16 bytes.",
-      "CBC mode needs an IV (usually 16 zero bytes or random); a wrong IV garbles output but the first block may be partly correct.",
+      "CBC mode needs an IV (usually 16 zero bytes or random); a wrong IV garbles only the first block, while blocks from the second onward still decrypt cleanly.",
     ],
     aka: ["AES", "Rijndael", "Advanced Encryption Standard", "FIPS 197", "高级加密标准", "AES-128", "AES-256", "AES-GCM", "AES-CBC", "对称加密"],
   },
@@ -54,7 +54,7 @@ export default {
   rc4: {
     what: "RC4 stream cipher: uses a key to initialize a 256-byte state table, then generates a pseudorandom keystream byte by byte and XORs it with the plaintext — self-inverse (encrypt and decrypt are the same operation), once used in WEP/TLS.",
     principle: "RC4 has two steps: ① KSA (Key Scheduling Algorithm): uses the key to shuffle the initial S[0..255] arrangement; ② PRGA (Pseudo-Random Generation Algorithm): each step swaps S[i] and S[j] to generate a pseudorandom byte XORed with a plaintext byte. KSA: `j = (j + S[i] + key[i % keylen]) % 256`, PRGA: `j = (j + S[i]) % 256`. Encrypt and decrypt use the same function (XOR self-inverse).",
-    usage: "Enter plaintext (encode) or ciphertext (decode). Params: key (any length), key encoding, ciphertext encoding. Encode and decode use the same key.",
+    usage: "Enter plaintext (encode) or ciphertext (decode). Params: key (any length), key encoding, ciphertext encoding. Encode and decode use the same key.\n\n`inEnc` is interpreted by the operation. Empty means UTF-8 when encrypting and `outEnc` when decrypting. Explicit choices include UTF-8, Hex, Base64, Latin-1 and UTF-16/BE/LE. `keyEnc` remains independent. Imported files use their original bytes without another text decode. `outEnc` controls encrypted text; decryption preserves the byte payload with lossless text. UTF-16 text cannot represent an unpaired final byte, so odd lengths produce a notice. Use Hex/Base64 or the complete byte product for lossless transfer.",
     examples: [
       { in: "Hello", param: "key='Key', outEnc=hex", out: "a3fa1bedd8", desc: "RC4('Hello', 'Key') → 5-byte ciphertext" },
     ],
@@ -73,7 +73,7 @@ export default {
     formulas: [
       { tex: "c_i = m_i \\oplus k_{i \\bmod n}", caption: "XOR encryption: cyclically repeated key XOR" },
     ],
-    usage: "Enter plaintext (encode) or ciphertext (decode). Params: key, key encoding, ciphertext encoding.",
+    usage: "Enter plaintext (encode) or ciphertext (decode). Params: key, key encoding, ciphertext encoding.\n\nThe input and output byte views own the message representation. Legacy Hex/Base64 `outEnc` values remain valid in scripts, recipes and CSV; the interface hides that duplicate setting. `keyEnc` applies only to the key. Base32 is available locally for this operation. Files and explicitly selected encoded views are converted once, and empty byte payloads remain empty.",
     examples: [
       { in: "Hello", param: "key='ABC', outEnc=hex", out: "09272f2d2d", desc: "H⊕A=0x09 e⊕B=0x27 l⊕C=0x2f l⊕A=0x2d o⊕B=0x2d" },
     ],
@@ -108,13 +108,13 @@ export default {
   xorStrings: {
     what: "XOR cyclic-pad: the shorter of plaintext and key is cyclically padded to match the longer side, then XORed byte by byte, self-inverse.",
     principle: "Unlike ordinary XOR: xorStrings treats plaintext and key as equal-length byte strings, cyclically repeating the shorter side until it matches the longer, then XORing byte by byte. For example with a 5-byte plaintext and 2-byte key, the key is cyclically padded to 5 bytes (ABABA) then XORed. Thus ciphertext length = max(plaintext length, key length).",
-    usage: "encode: enter plaintext, params key, key encoding, plaintext encoding, ciphertext encoding. decode: enter ciphertext, same params. Self-inverse.",
+    usage: "encode: enter plaintext, params key, key encoding, plaintext encoding, ciphertext encoding. decode: enter ciphertext, same params. Self-inverse.\n\n`inEnc` is the plaintext representation: input on encryption and output on decryption. `outEnc` is the ciphertext representation: output on encryption and input on decryption. Both retain UTF-8, Hex, Base64 and Latin-1 choices under operation control; `keyEnc` affects only the key. Files bypass text parsing and preserve complete bytes. Leading and trailing Latin-1 whitespace is data. If plaintext is shorter than the key, decryption recovers the repeated plaintext, not its unsaved original length.",
     examples: [
       { in: "Hello", param: "key='AB', outEnc=hex", out: "09272d2e2e", desc: "Key 'AB' cyclically padded to 'ABABA' then XORed: H⊕A e⊕B l⊕A l⊕B o⊕A" },
     ],
     tips: [
       "Difference from ordinary XOR (key padded to plaintext length): xorStrings ciphertext length = max(plaintext, key), which may exceed the plaintext.",
-      "Self-inverse: run decode again with the same key to restore.",
+      "Decryption with the same key recovers the repeated plaintext. If the original message was shorter than the key, its length is not encoded and cannot be restored automatically.",
       "Cyclic XOR of two unequal-length data segments.",
     ],
     aka: ["XOR循环补齐", "xor_strings", "循环异或", "XOR extend", "循环补齐异或", "xor strings", "等长循环异或", "cyclic xor", "循环密钥异或", "双串循环异或"],

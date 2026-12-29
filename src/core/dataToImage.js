@@ -24,7 +24,7 @@
  */
 
 import { encodePNG } from "./mcMap.js";
-import { register } from "./registry.js";
+import { register, registerAlias } from "./registry.js";
 import { imageInputBytes, decodeImageToRgba } from "./imageBytes.js";
 
 // ------------------------------------------------------------
@@ -292,7 +292,7 @@ export default { parseNumberRows, parseBitString, detectKind, inferWidth, render
 // 诚实边界：有损格式、放大/归一化/调色板等不可逆步骤无法还原原始数值，
 // 只能给出「按当前图像像素采样」的结果；参数需与出图时一致。
 // ------------------------------------------------------------
-async function imageToDataRun(text, p = {}) {
+async function imageToDataDetailed(text, p = {}) {
   const bytes = imageInputBytes(text, p, "图片还原数值");
   const img = await decodeImageToRgba(bytes, "图片还原数值");
   const { width, height, data } = img;
@@ -330,40 +330,28 @@ async function imageToDataRun(text, p = {}) {
   } else {
     for (let y = off; y < height; y += scale) for (let x = off; x < width; x += scale) push(x, y);
   }
-  return lines.join("\n");
+  return {
+    status: "ok",
+    text: lines.join("\n"),
+    json: { rows: lines.length, width, height, channels, scale, scan, order },
+  };
 }
-
-register({
-  id: "imageToData",
-  cat: "image",
-  name: "图片还原数值数据",
-  desc: "「数值数据渲染成图」的反向：把图片按像素采样还原成一行一个的 RGB/RGBA/灰度数值。scale 与出图时的放大倍数一致（放大 N 倍就填 N），scan/order 与出图参数一致。有损/归一化/调色板渲染无法精确逆推，只还原当前像素值",
-  params: [
-    { key: "channels", label: "通道数", type: "select", default: "0", options: [
-      { value: "0", label: "自动（有 alpha 用 4，否则 3）" },
-      { value: "3", label: "RGB" }, { value: "4", label: "RGBA" },
-      { value: "1", label: "灰度" },
-    ] },
-    { key: "order", label: "通道顺序", type: "select", default: "rgb",
-      options: [{ value: "rgb", label: "RGB" }, { value: "bgr", label: "BGR" }] },
-    { key: "scan", label: "扫描序", type: "select", default: "row",
-      options: [{ value: "row", label: "行主序（先横后纵）" }, { value: "column", label: "列主序（先纵后横）" }] },
-    { key: "scale", label: "采样步长（与出图放大倍数一致）", type: "number", default: 1 },
-    { key: "format", label: "数值分隔符", type: "select", default: "comma",
-      options: [{ value: "comma", label: "逗号" }, { value: "space", label: "空格" }, { value: "tab", label: "制表符" }] },
-  ],
-  acceptsBytes: true,
-  run: imageToDataRun,
-});
+async function imageToDataRun(text, p = {}) {
+  return (await imageToDataDetailed(text, p)).text;
+}
+// imageToData 已与 dataToImage 合并为双向算子 dataImage，旧 id 由下方 registerAlias 永久兼容。
 
 // ------------------------------------------------------------
 // op 入口：自动判形态 → 渲染 → 出可下载 PNG
 // 形态判定结果**写进报告**（显式声明，不静默猜），用户可据此改参数。
 // ------------------------------------------------------------
-export function dataToImageRun(text, p) {
+function dataToImageDetailed(text, p) {
   const o = p || {};
   const src = String(text == null ? "" : text);
-  if (!src.trim()) return "（空输入）请粘贴「一行一个像素 / 一行一个坐标」的数值文本。";
+  if (!src.trim()) {
+    const msg = "（空输入）请粘贴「一行一个像素 / 一行一个坐标」的数值文本。";
+    return { status: "error", error: { code: "EMPTY_INPUT", message: msg }, text: msg };
+  }
 
   let parsed = parseNumberRows(src);
   let kind = String(o.kind || "auto");
@@ -373,7 +361,10 @@ export function dataToImageRun(text, p) {
   if (!parsed.rows.length) {
     // 退回紧凑位流（"01001101" 这种一行连写）
     const bits = parseBitString(src);
-    if (!bits.length) return "未能从输入里解析出数字。请检查每行是否为「数值」或「数值,数值」。";
+    if (!bits.length) {
+      const msg = "未能从输入里解析出数字。请检查每行是否为「数值」或「数值,数值」。";
+      return { status: "error", error: { code: "PARSE_ERROR", message: msg }, text: msg };
+    }
     parsed = { rows: bits, maxCols: 1 };
     kind = "bits";
     reason = "输入是紧凑 0/1 串（无分隔符）→ 位流";
@@ -381,7 +372,10 @@ export function dataToImageRun(text, p) {
 
   if (kind === "auto") {
     const d = detectKind(parsed);
-    if (!d.kind) return "无法判定数据形态：" + d.reason;
+    if (!d.kind) {
+      const msg = "无法判定数据形态：" + d.reason;
+      return { status: "error", error: { code: "DETECT_ERROR", message: msg }, text: msg };
+    }
     kind = d.kind;
     reason = d.reason;
     if (d.channels) channels = d.channels;
@@ -399,7 +393,9 @@ export function dataToImageRun(text, p) {
     });
     meta.push(`点数: ${pts.length}`);
     if (rendered.bbox) meta.push(`包围盒: x ${rendered.bbox.minX}..${rendered.bbox.maxX}  y ${rendered.bbox.minY}..${rendered.bbox.maxY}`);
-    return toPngResult(rendered, meta);
+    const out = toPngResult(rendered, meta);
+    if (rendered.error) return { status: "error", error: { code: "RENDER_ERROR", message: rendered.error }, text: out.text };
+    return { status: "ok", ...out, json: { kind, width: rendered.width, height: rendered.height, channels: 4, points: pts.length } };
   }
 
   // channels / grid / bits 都归到「通道数据 + 布局」
@@ -444,12 +440,102 @@ export function dataToImageRun(text, p) {
     range: kind === "channels" && o._range ? o._range : null,
   });
   meta.push(`通道数: ${channels}`);
-  return toPngResult(rendered, meta);
+  const out = toPngResult(rendered, meta);
+  if (rendered.error) return { status: "error", error: { code: "RENDER_ERROR", message: rendered.error }, text: out.text };
+  return { status: "ok", ...out, json: { kind, width: rendered.width, height: rendered.height, channels } };
+}
+
+export function dataToImageRun(text, p) {
+  const r = dataToImageDetailed(text, p);
+  return r.files ? { text: r.text, files: r.files } : r.text;
+}
+
+// Canonical bidirectional op: dataImage (encode: data -> PNG; decode: image -> pixel rows)
+// Legacy ids `dataToImage` and `imageToData` remain registered via registerAlias for 100% compatibility.
+const DATA_TO_IMAGE_PARAMS = [
+  { key: "kind", dir: "encode", label: "数据形态", labelKey: "op.dataImage.param.kind", type: "select", default: "auto",
+    options: [
+      { value: "auto", label: "自动判定", labelKey: "op.dataImage.kind.auto" },
+      { value: "channels", label: "RGB(A) 通道", labelKey: "op.dataImage.kind.channels" },
+      { value: "points", label: "坐标点集", labelKey: "op.dataImage.kind.points" },
+      { value: "grid", label: "标量网格", labelKey: "op.dataImage.kind.grid" },
+      { value: "bits", label: "0/1 位流", labelKey: "op.dataImage.kind.bits" },
+    ] },
+  { key: "width", dir: "encode", label: "宽度（0=自动）", labelKey: "op.dataImage.param.width", type: "number", default: 0, placeholder: "0=按行边界连续性自动推断" },
+  { key: "scan", label: "扫描序", labelKey: "op.dataImage.param.scan", type: "select", default: "row",
+    options: [
+      { value: "row", label: "行主序（先横后纵）", labelKey: "op.dataImage.scan.row" },
+      { value: "column", label: "列主序（先纵后横）", labelKey: "op.dataImage.scan.column" },
+    ] },
+  { key: "channels", dir: "encode", label: "通道数（0=自动）", labelKey: "op.dataImage.param.channels", type: "number", default: 0 },
+  { key: "decodeChannels", dir: "decode", label: "采样通道数", labelKey: "op.dataImage.param.decodeChannels", type: "select", default: "0",
+    options: [
+      { value: "0", label: "自动（有 alpha 用 4，否则 3）", labelKey: "op.dataImage.decodeChannels.0" },
+      { value: "3", label: "RGB", labelKey: "op.dataImage.decodeChannels.3" },
+      { value: "4", label: "RGBA", labelKey: "op.dataImage.decodeChannels.4" },
+      { value: "1", label: "灰度", labelKey: "op.dataImage.decodeChannels.1" },
+    ] },
+  { key: "order", label: "通道顺序", labelKey: "op.dataImage.param.order", type: "select", default: "rgb",
+    options: [
+      { value: "rgb", label: "RGB", labelKey: "op.dataImage.order.rgb" },
+      { value: "bgr", label: "BGR", labelKey: "op.dataImage.order.bgr" },
+    ] },
+  { key: "scale", label: "放大倍数 / 采样步长", labelKey: "op.dataImage.param.scale", type: "number", default: 1 },
+  { key: "invertY", dir: "encode", label: "y 轴向上（数学坐标）", labelKey: "op.dataImage.param.invertY", type: "bool", default: false },
+  { key: "connect", dir: "encode", label: "点集连线（折线）", labelKey: "op.dataImage.param.connect", type: "bool", default: false },
+  { key: "normalize", dir: "encode", label: "标量按值域归一化", labelKey: "op.dataImage.param.normalize", type: "bool", default: true },
+  { key: "format", dir: "decode", label: "数值分隔符", labelKey: "op.dataImage.param.format", type: "select", default: "comma",
+    options: [
+      { value: "comma", label: "逗号", labelKey: "op.dataImage.format.comma" },
+      { value: "space", label: "空格", labelKey: "op.dataImage.format.space" },
+      { value: "tab", label: "制表符", labelKey: "op.dataImage.format.tab" },
+    ] },
+];
+
+function dataImageDecodeAdapter(text, p = {}) {
+  const ch = p?.decodeChannels != null ? p.decodeChannels : (p?.channels != null ? String(p.channels) : "0");
+  return imageToDataDetailed(text, { ...p, channels: ch });
 }
 
 register({
+  id: "dataImage",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: { encode: "encode", decode: "decode" },
+  tags: ["domain:encoding", "data:image"],
+  cat: "image",
+  family: "render",
+  familyLabel: "data",
+  name: "数值数据 ↔ 图片",
+  desc: "数值列表与 PNG 图像双向转换：encode 将 RGB(A) 通道、坐标点集、标量网格或 0/1 位流渲染为可下载 PNG；decode 将 PNG 按通道顺序、扫描序与步长采样还原为像素数值列表",
+  acceptsBytes: true,
+  params: DATA_TO_IMAGE_PARAMS,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "文本输出 / 渲染报告", format: "text", source: "text" },
+      { key: "kind", label: "数据形态", format: "text", source: "json", path: ["kind"] },
+      { key: "rows", label: "采样行数", format: "text", source: "json", path: ["rows"] },
+      { key: "width", label: "图像宽度", format: "text", source: "json", path: ["width"] },
+      { key: "height", label: "图像高度", format: "text", source: "json", path: ["height"] },
+      { key: "channels", label: "通道数", format: "text", source: "json", path: ["channels"] },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
+  encode: dataToImageDetailed,
+  decode: dataImageDecodeAdapter,
+});
+
+registerAlias({
   id: "dataToImage",
-  cat: "image", family: "render", familyLabel: "data",
+  aliasOf: "dataImage",
+  dir: "encode",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: { encode: "generate", run: "generate" },
+  tags: ["domain:encoding", "data:image"],
+  family: "render",
+  familyLabel: "data",
   name: "数值数据渲染成图",
   desc: "把「一行一个像素 / 一行一个坐标 / 一行一个数」的数值文本渲染成 PNG：自动判形态（RGB(A) 通道、坐标点集、"
       + "标量网格、0/1 位流），自动推导宽高（平方根或按行数），可选放大、通道顺序、y 轴方向、点集连线。"
@@ -477,5 +563,56 @@ register({
     { key: "connect", label: "点集连线（折线）", type: "bool", default: false },
     { key: "normalize", label: "标量按值域归一化", type: "bool", default: true },
   ],
-  run: dataToImageRun,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", label: "渲染报告", format: "text", source: "text" },
+      { key: "kind", label: "数据形态", format: "text", source: "json", path: ["kind"] },
+      { key: "width", label: "图像宽度", format: "text", source: "json", path: ["width"] },
+      { key: "height", label: "图像高度", format: "text", source: "json", path: ["height"] },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
+  encode: dataToImageDetailed,
+  run: dataToImageDetailed,
+});
+
+registerAlias({
+  id: "imageToData",
+  aliasOf: "dataImage",
+  dir: "decode",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: { decode: "extract", run: "extract" },
+  tags: ["domain:encoding", "data:image"],
+  name: "图片还原数值数据",
+  desc: "「数值数据渲染成图」的反向：把图片按像素采样还原成一行一个的 RGB/RGBA/灰度数值。scale 与出图时的放大倍数一致（放大 N 倍就填 N），scan/order 与出图参数一致。有损/归一化/调色板渲染无法精确逆推，只还原当前像素值",
+  params: [
+    { key: "channels", label: "通道数", type: "select", default: "0", options: [
+      { value: "0", label: "自动（有 alpha 用 4，否则 3）" },
+      { value: "3", label: "RGB" }, { value: "4", label: "RGBA" },
+      { value: "1", label: "灰度" },
+    ] },
+    { key: "order", label: "通道顺序", type: "select", default: "rgb",
+      options: [{ value: "rgb", label: "RGB" }, { value: "bgr", label: "BGR" }] },
+    { key: "scan", label: "扫描序", type: "select", default: "row",
+      options: [{ value: "row", label: "行主序（先横后纵）" }, { value: "column", label: "列主序（先纵后横）" }] },
+    { key: "scale", label: "采样步长（与出图放大倍数一致）", type: "number", default: 1 },
+    { key: "format", label: "数值分隔符", type: "select", default: "comma",
+      options: [{ value: "comma", label: "逗号" }, { value: "space", label: "空格" }, { value: "tab", label: "制表符" }] },
+  ],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "data", label: "像素数值列表", format: "text", source: "text" },
+      { key: "rows", label: "采样行数", format: "text", source: "json", path: ["rows"] },
+      { key: "width", label: "图像宽度", format: "text", source: "json", path: ["width"] },
+      { key: "height", label: "图像高度", format: "text", source: "json", path: ["height"] },
+      { key: "channels", label: "通道数", format: "text", source: "json", path: ["channels"] },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
+  acceptsBytes: true,
+  decode: imageToDataDetailed,
+  run: imageToDataDetailed,
 });

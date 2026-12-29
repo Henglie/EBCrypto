@@ -12,13 +12,16 @@ export default {
       "comes back. The classic CTF shape is \"two images, one of them processed\".",
     principle:
       "Treat the image as a 2-D signal, take its Fourier transform, and embed additively in the frequency plane " +
-      "(the classic spread-spectrum idea of Cox et al. 1997 §III): $$F' = F + \\alpha \\cdot R$$ where $F$ is the " +
+      "(the classic spread-spectrum idea of Cox et al. 1997 §III):\n\n" +
+      "$$F' = F + \\alpha \\cdot R$$\n\n" +
+      "where $F$ is the " +
       "carrier's 2D FFT, $\\alpha$ the embedding strength (parameter alpha, default 3.0), and $R$ the real matrix " +
       "obtained by moving the watermark into the upper half of the spectrum, shuffling rows/columns with a random " +
       "permutation, then completing with a 180° rotation.\n\n" +
       "Because $R$ is spread over the whole spectrum, the spatial-domain difference is invisible. Extraction needs " +
-      "no watermark but does need the **original**: $$R \\approx \\frac{\\mathcal{F}(\\text{stego}) - " +
-      "\\mathcal{F}(\\text{original})}{\\alpha}$$ then un-shuffle with the same permutation and the watermark returns " +
+      "no watermark but does need the **original**:\n\n" +
+      "$$R \\approx \\frac{\\mathcal{F}(\\text{stego}) - \\mathcal{F}(\\text{original})}{\\alpha}$$\n\n" +
+      "then un-shuffle with the same permutation and the watermark returns " +
       "to the top-left corner.\n\n" +
       "The permutation is driven by `seed` (the key field, default 20160930) — a **shuffling seed, not a key**: with " +
       "original + stego anyone can extract. This tool replicates the reference implementation's Python Mersenne " +
@@ -111,7 +114,7 @@ export default {
       "The pattern is first **mirrored centre-symmetrically** ($W[y][x] = W[h-1-y][w-1-x]$) so its inverse transform is real-valued " +
       "(only a half-sample linear phase remains) and the image does not suffer random complex-phase distortion. The cost is that " +
       "extraction shows the text **together with its 180°-rotated copy**.\n\n" +
-      "Extraction takes the channel **magnitude spectrum** $|\\mathrm{DFT}(x)|\\times 256\\times gain$ (gain = brightness/5, default 10). " +
+      "Extraction takes the channel **magnitude spectrum** $|\\mathrm{DFT}(x)|\\times 256\\times \\text{gain}$ (gain = brightness/5, default 10). " +
       "The image's own frequency content forms a noisy background with the watermark text as bright glyphs on top.\n\n" +
       "**Both dimensions must be powers of two**, which is why the original tool offers 5 geometry schemes (scale / pad / crop) " +
       "to bring an image to a power-of-two size.",

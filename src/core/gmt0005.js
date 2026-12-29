@@ -1329,6 +1329,7 @@ export function runGmt0005Suite(input, options = {}) {
 
   const profileSpec = GMT0005_PROFILES[chosenProfile];
   const lengthMatchesNormative = profileSpec ? n >= profileSpec.normativeBits : false;
+  const fullSuiteComplete = method !== "all" || (lengthMatchesNormative && notApplicableCount === 0);
 
   return {
     standard: "GM/T 0005-2021",
@@ -1339,12 +1340,13 @@ export function runGmt0005Suite(input, options = {}) {
     profile: method === "all" ? chosenProfile : `single:${method}`,
     alpha,
     lengthMatchesNormative,
+    incomplete: !fullSuiteComplete,
     items,
     applicableCount,
     passedCount,
     failedCount,
     notApplicableCount,
-    singleSamplePass: applicableCount > 0 && failedCount === 0,
+    singleSamplePass: fullSuiteComplete && applicableCount > 0 && failedCount === 0,
     scopeNotice: "Single-sample statistical pass does NOT prove cryptographic unpredictability or certified RNG compliance; GM/T 0005-2021 §6 requires evaluating a 1,000-sample set on both pass-rate (alpha=0.01) and Q-value uniformity (alpha_T=0.0001).",
   };
 }
@@ -1429,6 +1431,16 @@ export function evaluateGmt0005SampleSet(itemSeries, options = {}) {
 
   const sampleCount = perItem[0].sampleCount;
   const normativeSampleCount = sampleCount === 1000;
+  const insufficientSamples = sampleCount < bins;
+  const incomplete = Boolean(options.incomplete) || insufficientSamples;
+  const notes = [];
+  if (options.incompleteReason) notes.push(String(options.incompleteReason));
+  if (insufficientSamples) {
+    notes.push(`Sample count s=${sampleCount} is smaller than uniformity bin count k=${bins}; chi-square uniformity test is invalid.`);
+  }
+  if (!normativeSampleCount) {
+    notes.push(`Evaluated s=${sampleCount} samples; GM/T 0005-2021 §6 normative sample-set size is s=1000 (minimum pass >= 981).`);
+  }
   return {
     standard: "GM/T 0005-2021 §6",
     alpha,
@@ -1436,10 +1448,9 @@ export function evaluateGmt0005SampleSet(itemSeries, options = {}) {
     bins,
     sampleCount,
     normativeSampleCount,
-    overallPass: perItem.every((it) => it.itemPass),
+    incomplete,
+    overallPass: !incomplete && perItem.every((it) => it.itemPass),
     items: perItem,
-    ...(normativeSampleCount ? {} : {
-      note: `Evaluated s=${sampleCount} samples; GM/T 0005-2021 §6 normative sample-set size is s=1000 (minimum pass >= 981).`,
-    }),
+    ...(notes.length ? { note: notes.join(" ") } : {}),
   };
 }

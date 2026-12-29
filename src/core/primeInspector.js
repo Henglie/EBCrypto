@@ -31,7 +31,12 @@ const BOOL_PARAMS = COND_DEFS.map((c) => ({
 }));
 
 register({
-  id: "primeInspector", cat: "radix", name: "素数判定与筛选",
+  id: "primeInspector",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"analyze"},
+  tags: ["domain:cryptography","purpose:inspection","math:number-theory"],
+  actionModes: [{"when":{"mode":"filterBits"},"actionKind":"generate","verbs":{"run":"generate"}}], cat: "radix", name: "素数判定与筛选",
   desc: "对大整数输出 8 档判定依据报告（梅森 Lucas-Lehmer/孪生/索菲·热尔曼/安全/费马/2^(2^e)−1 形「P素数」/强素数/p±1 B-光滑），或按区间·位数+条件勾选筛选素数（梅森/费马走特形枚举；限时+上限，可取消）",
   params: [
     { key: "mode", label: "档位", type: "select", default: "judge",

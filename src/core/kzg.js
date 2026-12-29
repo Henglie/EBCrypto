@@ -567,6 +567,10 @@ const fmtHex = (t) => (t && !String(t).trim().toLowerCase().startsWith("0x") ? "
 
 register({
   id: "kzgVerify",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"verify"},
+  tags: ["domain:cryptography","purpose:commitment","purpose:verification","math:finite-field","data:text"],
   cat: "asym", family: "kzg", familyLabel: "verify",
   name: "KZG 证明验证",
   desc: "KZG 多项式承诺打开验证（EIP-4844）：配对恒等式 e(C − y·G1, [1]₂) == e(π, [s]₂ − z·[1]₂)。手动四元组模式验 z/y/承诺/证明；blob 模式由 blob+承诺按 Fiat-Shamir（FSBLOBVERIFY_V1_）自动派生 z/y 再验。BLS12-381 主网可信设置公开常量，与 c-kzg-4844 官方向量逐字节对拍。这是承诺体系验证原语，不是加密",
@@ -642,6 +646,10 @@ register({
 
 register({
   id: "kzgCommit",
+  metadataVersion: 1,
+  actionKind: "generate",
+  actionVerbs: {"run":"generate"},
+  tags: ["domain:cryptography","purpose:commitment","math:finite-field","data:text"],
   cat: "asym", family: "kzg", familyLabel: "gen",
   name: "KZG blob 承诺",
   desc: "由 EIP-4844 blob（4096 个 32 字节域元素）计算 KZG 承诺与版本哈希：承诺 = 取值向量对主网可信设置 G1 Lagrange 点的线性组合（位反转域序）；版本哈希 = 0x01 ‖ SHA-256(承诺)[1..31]。可同时生成打开证明并自验。不实现可信设置生成；这是承诺，不是加密，无法从承诺还原 blob",
@@ -682,6 +690,10 @@ register({
 
 register({
   id: "kzgBlobParse",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"parse"},
+  tags: ["domain:cryptography","purpose:integrity"],
   cat: "filefmt", family: "kzg", familyLabel: "parse",
   name: "EIP-4844 blob 解析",
   desc: "解析 EIP-4844 相关字段并展示结构：blob（131072 字节 = 4096 个 32B BLS12-381 标量域元素，逐块规范校验）、交易侧的 blob versioned hash 列表（32 字节 = 版本字节 0x01 + SHA-256(承诺) 截断 31 字节）、单个 48B KZG 承诺。只解析展示，不联网、不计算承诺（那归 KZG blob 承诺 op）",

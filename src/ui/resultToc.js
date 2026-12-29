@@ -1,3 +1,4 @@
+import { uiServices } from "../engine/uiServices.js";
 /*
  * Result navigation: a plate-free dot/line rail opens a grouped title list.
  * Colors share the result verdict tokens. Group disclosure is retained during
@@ -5,14 +6,15 @@
  */
 
 import { icon } from "./icons.js";
+import { animateFeedback, setDetailsExpanded } from "./expressiveMotion.js";
 
 const ACTIVE_PAD = 88;
 let tocSequence = 0;
 
 function rt(key, fallback, ...args) {
   try {
-    if (typeof window !== "undefined" && typeof window.__ebctfT === "function") {
-      const v = window.__ebctfT(key, ...args);
+    if (typeof window !== "undefined" && typeof uiServices.t === "function") {
+      const v = uiServices.t(key, ...args);
       if (v && v !== key) return v;
     }
   } catch {}
@@ -155,7 +157,9 @@ export function createResultToc() {
       ? document.activeElement.querySelector('.rtoc-group-name')?.textContent : null;
     if (activeId && !items.some((x) => x.id === activeId)) activeId = "";
     const n = items.length;
+    const prevCount = count.textContent;
     count.textContent = String(n);
+    if (n > 0 && prevCount !== count.textContent) animateFeedback(count);
     root.classList.toggle("empty", !n);
     const track = el("span", "rtoc-rail-track");
     track.setAttribute("aria-hidden", "true");
@@ -225,7 +229,7 @@ export function createResultToc() {
     // 当前项落在手动收起的分组里：先展开，否则 scrollTop 会滚到一个不可见项。
     const group = active.closest("details.rtoc-group");
     if (group && !group.open) {
-      group.open = true;
+      setDetailsExpanded(group, true);
       const name = group.querySelector(".rtoc-group-name")?.textContent;
       if (name) groupOpen.set(name, true);
     }

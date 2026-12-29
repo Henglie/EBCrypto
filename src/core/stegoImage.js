@@ -4,7 +4,8 @@
 //
 // 算法来源：
 // lsbImage —— 通用 LSB 像素隐写（标准实现，参考 Steganography Wikipedia）
-// pixelJihad —— res/html/PixelJihad/main.js（Owen Campbell-Moore, MIT）
+// pixelJihad —— https://github.com/oakes/PixelJihad (README: public domain).
+// SJCL remains separately licensed; see src/core/lib/sjcl.js.
 // SHA-256 hash 种子 + 伪随机位置 LSB + 跳过 alpha 通道。
 // sjcl.js 移到 src/core/lib/sjcl.js（本地，不引 CDN）。
 // arnoldCat —— Arnold 猫脸变换（纯数学置乱，N×N 矩阵周期性置换）。
@@ -17,6 +18,8 @@
 // 注意：为兼容 registry 的 (text, p) 签名，图像类 op 的 text 参数实际是 base64 dataURL
 // UI 层在 app.js 里特殊处理（文件上传 → dataURL → canvas → imageData → 调 op → 输出 dataURL）。
 import { register } from "./registry.js";
+import { protectionParameters } from "./protectionMode.js";
+import { STEGO_PROTECTION_EDUCATION } from "./stegoProtectionEducation.js";
 import { dataURLToBytes, decodePNG, rgbaToDataURL } from "./stegoPixels.js";
 import { inflateRaw } from "./pcapDeep.js";
 import { checkLimit, isLimitError } from "./limitGuard.js";
@@ -173,6 +176,7 @@ function pjDecodeMessage(colors, hash) {
 // 如果无密码：消息包成 JSON {"text": message}
 // 如果有密码：sjcl.encrypt(password, message) 返回 JSON 串（含 ct/iv/salt/adata）
 function pixelJihadEncode(imageData, text, p = {}) {
+  p = protectionParameters(p, "ccm");
   const password = p.password || "";
   const sjcl = (typeof window !== "undefined" && window.sjcl) || (typeof globalThis !== "undefined" && globalThis.sjcl);
   if (!sjcl || !sjcl.hash || !sjcl.hash.sha256) {
@@ -197,6 +201,7 @@ function pixelJihadEncode(imageData, text, p = {}) {
 }
 
 function pixelJihadDecode(imageData, p = {}) {
+  p = protectionParameters(p, "ccm");
   const password = p.password || "";
   const sjcl = (typeof window !== "undefined" && window.sjcl) || (typeof globalThis !== "undefined" && globalThis.sjcl);
   if (!sjcl || !sjcl.hash || !sjcl.hash.sha256) {
@@ -217,6 +222,8 @@ function pixelJihadDecode(imageData, p = {}) {
     throw new Error("PixelJihad 解码失败：按长度头读出 " + message.length + " 字符但不是有效载荷结构——口令错误的可能性最大"
       + (password ? "（请核对当前口令）" : "（原图若带口令请填入口令重试）") + "，其次该图可能不是 PixelJihad 编码生成");
   }
+  if (p.protection === "plain" && obj.ct) throw new Error("Plain mode cannot decrypt an encrypted PixelJihad payload");
+  if (p.protection === "ccm" && !obj.ct) throw new Error("AES-CCM mode requires an encrypted PixelJihad payload");
   if (obj.ct) {
     try {
       return sjcl.decrypt(password, message);
@@ -426,6 +433,9 @@ function imageBasicTransform(imageData, p = {}) {
 // 在 node 测试环境无 canvas，这些函数会抛错；浏览器 UI 层使用。
 async function dataURLToImageData(dataURL) {
   if (typeof document === "undefined") {
+    if (typeof createImageBitmap === "function" && typeof OffscreenCanvas !== "undefined") {
+      return _decodeImageToImageData(_b64ToBytes(String(dataURL || "")));
+    }
     throw new Error("dataURLToImageData 需要浏览器环境（document/canvas）");
   }
   const img = new Image();
@@ -437,6 +447,35 @@ async function dataURLToImageData(dataURL) {
   const ctx = canvas.getContext("2d");
   ctx.drawImage(img, 0, 0);
   return ctx.getImageData(0, 0, img.width, img.height);
+}
+
+function _bytesToBase64Chunked(bytes) {
+  let out = "";
+  const CHUNK = 0x8000;
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    out += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+  }
+  return btoa(out);
+}
+
+async function _imageDataToDataURLAsync(imageData, type = "image/png") {
+  if (typeof document !== "undefined") return imageDataToDataURL(imageData, type);
+  if (typeof OffscreenCanvas !== "undefined") {
+    const canvas = new OffscreenCanvas(imageData.width, imageData.height);
+    const ctx = canvas.getContext("2d");
+    let id = imageData;
+    const isReal = typeof ImageData !== "undefined" && imageData instanceof ImageData;
+    if (!isReal) {
+      id = ctx.createImageData(imageData.width, imageData.height);
+      id.data.set(imageData.data);
+    }
+    ctx.putImageData(id, 0, 0);
+    const blob = await canvas.convertToBlob({ type });
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    return `data:${blob.type || type};base64,${_bytesToBase64Chunked(bytes)}`;
+  }
+  if (type === "image/png") return rgbaToDataURL(imageData.data, imageData.width, imageData.height);
+  throw new Error("imageDataToDataURL 需要浏览器环境（document/canvas）");
 }
 
 function imageDataToDataURL(imageData, type = "image/png") {
@@ -466,7 +505,8 @@ function imageDataToDataURL(imageData, type = "image/png") {
 // 通吃 PNG/JPG/BMP/GIF）。不填白底，尽量保留原像素——LSB/位平面提取依赖像素低位不被改动。
 // 注意：半透明像素经 canvas 往返可能因预乘 alpha 有取整误差；隐写题多为不透明图，无碍。
 async function _decodeImageToImageData(bytes, params) {
-  if (typeof createImageBitmap !== "function" || typeof document === "undefined") {
+  const hasCanvas = typeof document !== "undefined" || typeof OffscreenCanvas !== "undefined";
+  if (typeof createImageBitmap !== "function" || !hasCanvas) {
     throw new Error("图像解码需要浏览器环境（createImageBitmap/canvas 不可用）");
   }
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
@@ -489,7 +529,7 @@ async function _decodeImageToImageData(bytes, params) {
     label: `图片 canvas 解码（${_sniffImageMime(u8).replace(/^image\//, "").toUpperCase()} ${w}×${h}）`,
     unit: "像素",
   });
-  const canvas = document.createElement("canvas");
+  const canvas = typeof document !== "undefined" ? document.createElement("canvas") : new OffscreenCanvas(w, h);
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext("2d");
@@ -536,21 +576,42 @@ async function _inputImageData(text, p) {
 // 下列函数只做取字节→解像素→调原算法→包输出的搬运，算法本身（lsbMulti/pixelJihad/
 // arnoldCat/imageBasic/bitplaneSlicing/imageDiff）一行不改。
 
+function _lsbSlotCarrier(text, p) {
+  const carrier = p && p.fields && p.fields.carrier;
+  if (!carrier) return { text, p };
+  if (carrier.kind === "bytes") {
+    const raw = carrier.value instanceof Uint8Array ? carrier.value : new Uint8Array(carrier.value);
+    return { text, p: { ...p, rawBytes: raw } };
+  }
+  return { text: carrier.value ?? "", p };
+}
+
 async function lsbImageEncodeOp(text, p = {}) {
-  const msg = p && p.message != null ? String(p.message) : "";
-  if (!msg) throw new Error("请在「待隐藏文本」参数中填入要隐藏的内容");
+  let msg;
+  if (p && p.fields && Object.prototype.hasOwnProperty.call(p.fields, "message")) {
+    const slot = p.fields.message;
+    msg = slot.kind === "bytes"
+      ? (slot.value instanceof Uint8Array ? slot.value : new Uint8Array(slot.value))
+      : String(slot.value ?? "");
+  } else {
+    msg = p && p.message != null ? String(p.message) : "";
+  }
+  if (msg instanceof Uint8Array ? msg.length === 0 : !msg) {
+    throw new Error("请在「待隐藏文本」参数中填入要隐藏的内容");
+  }
   // 输入：PNG 载体优先纯 JS 解码（stegoPixels.decodePNG），半透明 PNG 的 RGB 低位
   // 不被 canvas drawImage 预乘破坏；非 PNG（JPG/BMP/GIF）或解码器不支持的 PNG 回退 canvas。
+  const src = _lsbSlotCarrier(text, p);
   let imageData;
-  const bytes = _imageInputBytes(text, p);
+  const bytes = _imageInputBytes(src.text, src.p);
   if (bytes && bytes.length) {
     try { imageData = decodePNG(bytes); }
     catch (e) {
       if (isLimitError(e)) throw e;
-      imageData = await _inputImageData(text, p);
+      imageData = await _inputImageData(src.text, src.p);
     }
   } else {
-    imageData = await _inputImageData(text, p);
+    imageData = await _inputImageData(src.text, src.p);
   }
   const out = lsbMultiEncode(imageData, msg, p);
   // 输出：纯 JS PNG 编码（mcMap.encodePNG / rgbaToDataURL），绕过 canvas
@@ -558,9 +619,13 @@ async function lsbImageEncodeOp(text, p = {}) {
   return rgbaToDataURL(out.data, out.width, out.height);
 }
 async function lsbImageDecodeOp(text, p = {}) {
+  if (p && p.fields && Object.prototype.hasOwnProperty.call(p.fields, "message")) {
+    throw new Error("LSB 像素隐写解码方向不接受隐藏消息字段");
+  }
   // 解码：PNG 优先纯 JS 解码（decodePNG），绕过 canvas drawImage 预乘舍入，
   // alpha 通道承载的消息位可被精确读取；非 PNG 或不支持的 PNG 回退 canvas。
-  const bytes = _imageInputBytes(text, p);
+  const src = _lsbSlotCarrier(text, p);
+  const bytes = _imageInputBytes(src.text, src.p);
   if (bytes && bytes.length) {
     try {
       return lsbMultiDecode(decodePNG(bytes), p);
@@ -569,24 +634,49 @@ async function lsbImageDecodeOp(text, p = {}) {
       if (isLimitError(e)) throw e;
     }
   }
-  const imageData = await _inputImageData(text, p);
+  const imageData = await _inputImageData(src.text, src.p);
   return lsbMultiDecode(imageData, p);
 }
 
+function _pixelJihadSlotCarrier(text, p) {
+  const carrier = p && p.fields && p.fields.carrier;
+  if (!carrier) return { text, p };
+  if (carrier.kind === "bytes") return { text, p: { ...p, rawBytes: carrier.value } };
+  return { text: carrier.value ?? "", p };
+}
+async function _pixelJihadImageData(text, p) {
+  const src = _pixelJihadSlotCarrier(text, p);
+  const bytes = _imageInputBytes(src.text, src.p);
+  if (bytes && bytes.length) {
+    try { return decodePNG(bytes); }
+    catch (e) {
+      if (isLimitError(e)) throw e;
+    }
+  }
+  return _inputImageData(src.text, src.p);
+}
+
 async function pixelJihadEncodeOp(text, p = {}) {
-  const imageData = await _inputImageData(text, p);
-  const msg = p && p.message != null ? String(p.message) : "";
+  p = protectionParameters(p, "ccm");
+  const imageData = await _pixelJihadImageData(text, p);
+  const msg = p && p.fields && p.fields.message != null
+    ? String(p.fields.message.value ?? "")
+    : (p && p.message != null ? String(p.message) : "");
   if (!msg) throw new Error("请在「待隐藏文本」参数中填入要隐藏的内容");
-  return imageDataToDataURL(pixelJihadEncode(imageData, msg, p));
+  return _imageDataToDataURLAsync(pixelJihadEncode(imageData, msg, p));
 }
 async function pixelJihadDecodeOp(text, p = {}) {
-  const imageData = await _inputImageData(text, p);
+  if (p && p.fields && Object.prototype.hasOwnProperty.call(p.fields, "message")) {
+    throw new Error("PixelJihad 解码方向不接受隐藏消息字段");
+  }
+  p = protectionParameters(p, "ccm");
+  const imageData = await _pixelJihadImageData(text, p);
   return pixelJihadDecode(imageData, p);
 }
 
 async function arnoldCatOp(text, p = {}) {
   const imageData = await _inputImageData(text, p);
-  return imageDataToDataURL(arnoldCatTransform(imageData, p));
+  return _imageDataToDataURLAsync(arnoldCatTransform(imageData, p));
 }
 
 async function imageBasicOp(text, p = {}) {
@@ -597,12 +687,12 @@ async function imageBasicOp(text, p = {}) {
     return rgbaToDataURL(out.data, out.width, out.height);
   }
   const imageData = await _inputImageData(text, p);
-  return imageDataToDataURL(imageBasicTransform(imageData, p));
+  return _imageDataToDataURLAsync(imageBasicTransform(imageData, p));
 }
 
 async function bitplaneSlicingOp(text, p = {}) {
   const imageData = await _inputImageData(text, p);
-  return imageDataToDataURL(bitplaneSlicingTransform(imageData, p));
+  return _imageDataToDataURLAsync(bitplaneSlicingTransform(imageData, p));
 }
 
 // ============ imageDiff 双图输入归一（fields 新通道 / 主输入 + params.image2 旧通道） ============
@@ -687,7 +777,7 @@ async function imageDiffFieldRun(text, p) {
     ? await _decodeImageToImageData(imageDiffSlotBytes(pair.a, "imageA"), p)
     : await _inputImageData(text, p);
   const image2 = await _decodeImageToImageData(imageDiffSlotBytes(pair.b, "imageB"), p);
-  return imageDataToDataURL(imageDiffTransform(imageData, { ...p, image2 }));
+  return _imageDataToDataURLAsync(imageDiffTransform(imageData, { ...p, image2 }));
 }
 
 async function imageDiffOp(text, p = {}) {
@@ -699,7 +789,7 @@ async function imageDiffOp(text, p = {}) {
   try { bytes2 = _b64ToBytes(img2src); } catch (e) { bytes2 = new Uint8Array(0); }
   if (!bytes2.length) throw new Error("第二张图解析失败：请粘贴有效的 base64/dataURL");
   const image2 = await _decodeImageToImageData(bytes2, p);
-  return imageDataToDataURL(imageDiffTransform(imageData, { ...p, image2 }));
+  return _imageDataToDataURLAsync(imageDiffTransform(imageData, { ...p, image2 }));
 }
 
 // ============ register（图像类 op 特殊：text 实际是 dataURL，UI 层适配） ============
@@ -717,6 +807,11 @@ register({
   tags: ["domain:encoding","purpose:steganography","data:image"],
   cat: "stegoFile", name: "LSB 像素隐写",
   desc: "最低有效位像素隐写（前 32 位存长度，支持 R/G/B/A 通道选择，多位深 1-3 位/通道）。提取时若图中不是本格式（位流无长度前缀），自动改按原始位流提取最长可读文本；两者都没有才报错并给出原因。",
+  fieldsMode: "slots",
+  fields: [
+    { key: "carrier", label: "载体图像", labelKey: "ui.field.carrierImage", accepts: ["bytes", "text"], fileImport: "image", required: true, directions: ["encode", "decode"] },
+    { key: "message", label: "隐藏消息", labelKey: "ui.field.hiddenMessage", mirrorParam: "message", accepts: ["text", "bytes"], fileImport: "text", required: true, directions: ["encode"] },
+  ],
   params: [
     { key: "channels", label: "通道", type: "select", default: "RGB",
       options: [
@@ -735,18 +830,30 @@ register({
         { value: 3, label: "3 位（容量 3 倍）" },
       ],
     },
-    { key: "message", label: "待隐藏文本", type: "text", default: "", placeholder: "编码方向要藏进图片的文本" },
+    { key: "message", uiHidden: true, label: "待隐藏文本", type: "text", default: "", placeholder: "编码方向要藏进图片的文本" },
   ],
   encode: lsbImageEncodeOp, decode: lsbImageDecodeOp,
   acceptsBytes: true,
 });
 
 register({
-  id: "pixelJihad", cat: "stegoFile", name: "PixelJihad",
+  id: "pixelJihad",
+  metadataVersion: 1,
+  actionDefault: "unreviewed",
+  actionModes: [{"when":{"protection":"plain"},"actionKind":"transform","verbs":{"encode":"embed","decode":"extract"}},{"when":{"protection":"ccm"},"actionKind":"cipher","verbs":{"encode":"encrypt","decode":"decrypt"}}],
+  tags: ["domain:cryptography", "purpose:steganography"],
+  education: STEGO_PROTECTION_EDUCATION.pixelJihad,
+  cat: "stegoFile", name: "PixelJihad",
   desc: "PixelJihad 隐写（SHA-256 种子 + 伪随机 LSB + 可选 AES-CCM 加密）",
+  fieldsMode: "slots",
+  fields: [
+    { key: "carrier", label: "载体图像", labelKey: "ui.field.carrierImage", accepts: ["bytes", "text"], fileImport: "image", required: true, directions: ["encode", "decode"] },
+    { key: "message", label: "隐藏消息", labelKey: "ui.field.hiddenMessage", mirrorParam: "message", accepts: ["text"], fileImport: "text", required: true, directions: ["encode"] },
+  ],
   params: [
+    {"key":"protection","label":"保护模式","labelKey":"ui.protectionMode.label","type":"select","default":"auto","options":[{"value":"auto","label":"兼容自动模式","labelKey":"ui.actionMode.auto"},{"value":"plain","label":"仅隐写（不加密）","labelKey":"ui.protectionMode.plain"},{"value":"ccm","label":"AES-CCM","labelKey":"ui.protectionMode.ccm"}]},
     { sensitive: true, key: "password", label: "密码", type: "password", default: "", placeholder: "可选密码（空则不加密）" },
-    { key: "message", label: "待隐藏文本", type: "text", default: "", placeholder: "编码方向要藏进图片的文本" },
+    { key: "message", uiHidden: true, label: "待隐藏文本", type: "text", default: "", placeholder: "编码方向要藏进图片的文本" },
   ],
   encode: pixelJihadEncodeOp, decode: pixelJihadDecodeOp,
   acceptsBytes: true,
@@ -1025,7 +1132,7 @@ async function splitChannelsOp(text, p = {}) {
   const src = await _inputImageData(text, p);
   const files = [];
   for (const out of splitChannelsTransform(src)) {
-    const url = imageDataToDataURL({ width: out.width, height: out.height, data: out.data });
+    const url = await _imageDataToDataURLAsync({ width: out.width, height: out.height, data: out.data });
     const b64 = url.slice(url.indexOf(",") + 1);
     files.push({ name: `channel_${out.ch}.png`, mime: "image/png", bytes: _b64ToBytes(b64) });
   }
@@ -1033,8 +1140,12 @@ async function splitChannelsOp(text, p = {}) {
 }
 
 register({
-  id: "splitChannels", cat: "image", name: "拆分颜色通道（R/G/B/A）",
-  desc: "同 CyberChef Split Colour Channels：输入图片 → 输出 4 张 PNG（R/G/B/A 各一张，其余通道置 0）",
+  id: "splitChannels",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"split"},
+  tags: ["domain:steganography","purpose:inspection","data:image"], cat: "image", name: "拆分颜色通道（R/G/B/A）",
+  desc: "拆分颜色通道（Split Colour Channels）：输入图片 → 输出 4 张 PNG（R/G/B/A 各一张，其余通道置 0）",
   params: [],
   run: splitChannelsOp,
   acceptsBytes: true,
@@ -1132,7 +1243,7 @@ function lsbMultiEncode(imageData, text, p = {}) {
   const chanMask = _lsbChannelMask(channels);
   const bitDepth = Math.max(1, Math.min(3, Number(p.bitDepth) || 1));
   const data = imageData.data;
-  const bytes = new TextEncoder().encode(text);
+  const bytes = text instanceof Uint8Array ? text : new TextEncoder().encode(text);
   const totalBits = LSB_HEADER_BITS + bytes.length * 8;
   const capacity = Math.floor(data.length / 4) * chanMask.length * bitDepth;
   if (totalBits > capacity) {

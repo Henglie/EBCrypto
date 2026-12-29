@@ -108,6 +108,10 @@ function pearsonRun(text, p = {}) {
 
 register({
   id: "pearson",
+  metadataVersion: 1,
+  actionKind: "hash",
+  actionVerbs: {"run":"hash"},
+  tags: ["domain:cryptography","purpose:integrity"],
   cat: "hash",
   name: "Pearson 哈希",
   desc: "Pearson 快速哈希（CACM 1990）：h:=T[h^c] 逐字节迭代，T 为 0..255 置换表（Wikipedia 参考表）。极简非加密哈希，多字节输出用首字节替身扩展。可选输出 1..32 字节。",

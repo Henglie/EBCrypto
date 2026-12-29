@@ -17,6 +17,7 @@
  *   - 二维码：ISO/IEC 18004（定位符 1:1:3:1:1、模块网格、版本 21+4i、静默区 4 模块）
  *   - Code 39：ISO/IEC 16388（每字符 9 元素 / 3 宽，宽窄比 3:1，字符间 1 窄间隙，起止符 `*`）
  *   - EAN-13 / UPC-A：ISO/IEC 15420（95 模块，左 6 位 L/G 混合、中分隔 01010、右 6 位 R）
+ *   - Code 128：ISO/IEC 15417（每码字 6 元素 11 模块，Start A/B/C + Code A/B/C + Shift + mod-103 校验 + Stop 2331112）
  *
  * 说明（重要，避免被误读为「自动推断」）：宽窄比、扫描序、静默区长度**全部显式声明**，
  * 不做「看情况猜」；声明之外的形态一律返回 null，不猜、不兜底。
@@ -267,6 +268,29 @@ const EAN_R = EAN_L.map((s) => s.split("").map((c) => (c === "0" ? "1" : "0")).j
 const EAN_G = EAN_R.map(rev7);
 const EAN_PARITY = ["LLLLLL", "LLGLGG", "LLGGLG", "LLGGGL", "LGLLGG", "LGGLLG", "LGGGLL", "LGLGLG", "LGLGGL", "LGGLGL"];
 
+// Code 128（ISO/IEC 15417）：码字 0..105 各 6 元素（11 模块，条空交替），106 为 7 元素终止符（13 模块 2331112）
+const CODE128_PATTERNS = [
+  "212222", "222122", "222221", "121223", "121322", "131222", "122213", "122312", "132212", "221213",
+  "221312", "231212", "112232", "122132", "122231", "113222", "123122", "123221", "223211", "221132",
+  "221231", "213212", "223112", "312131", "311222", "321122", "321221", "312212", "322112", "322211",
+  "212123", "212321", "232121", "111323", "131123", "131321", "112313", "132113", "132311", "211313",
+  "231113", "231311", "112133", "112331", "132131", "113123", "113321", "133121", "313121", "211331",
+  "231131", "213113", "213311", "213131", "311123", "311321", "331121", "312113", "312311", "332111",
+  "314111", "221411", "431111", "111224", "111422", "121124", "121421", "141122", "141221", "112214",
+  "112412", "122114", "122411", "142112", "142211", "241211", "221114", "413111", "241112", "134111",
+  "111242", "121142", "121241", "114212", "124112", "124211", "411212", "421112", "421211", "212141",
+  "214121", "412121", "111143", "111341", "131141", "114113", "114311", "411113", "411311", "113141",
+  "114131", "311141", "411131", "211412", "211214", "211232", "2331112",
+];
+const CODE128_REV = new Map();
+const CODE128_VEC = [];
+for (let i = 0; i <= 105; i++) {
+  CODE128_REV.set(CODE128_PATTERNS[i], i);
+  CODE128_VEC.push(CODE128_PATTERNS[i].split("").map(Number));
+}
+const CODE128_STOP_VEC = [2, 3, 3, 1, 1, 1, 2];
+const DEFAULT_ONE_D_SYMS = ["code128", "ean13", "code39"];
+
 export const SYMBOLOGY = {
   code39: {
     id: "code39", name: "Code 39", spec: "ISO/IEC 16388",
@@ -281,6 +305,13 @@ export const SYMBOLOGY = {
     guardStart: "101", guardCenter: "01010", guardEnd: "101",
     L: EAN_L, R: EAN_R, G: EAN_G, parity: EAN_PARITY,
   },
+  code128: {
+    id: "code128", name: "Code 128", spec: "ISO/IEC 15417",
+    kind: "modules", elements: 6, symbolModules: 11,
+    stopElements: 7, stopModules: 13, stopPattern: "2331112",
+    startCodes: { A: 103, B: 104, C: 105 },
+    patterns: CODE128_PATTERNS,
+  },
 };
 
 /** Code 39 单字符：9 元素宽度 → 字符 */
@@ -294,12 +325,21 @@ export function matchCode39ElementWidths(nineWidths, opt = {}) {
 /**
  * 一维条码解码（宽度比实例化）。逐扫描线尝试，返回首个成功结果。
  * @param {Array<{values:number[]}>} lines scanlines 的产物
- * @param {object} [opt] {symbology:"code39"|"ean13", minBars, wideAt}
- * @returns {{ok:boolean, text?:string, symbology?:string, line?:number, lineIndex?:number, len?:number, reason?:string}}
+ * @param {object} [opt] {symbology:"code128"|"code39"|"ean13"|"auto", minBars, wideAt, tryReversed}
+ * @returns {{ok:boolean, text?:string, symbology?:string, line?:number, lineIndex?:number, len?:number, reversed?:boolean, reason?:string}}
  */
 export function decode1D(lines, opt = {}) {
   const which = opt.symbology || "code39";
-  const dec = which === "ean13" ? decodeEan13Runs : decodeCode39Runs;
+  if (which === "auto") {
+    for (const sym of DEFAULT_ONE_D_SYMS) {
+      const r = decode1D(lines, { ...opt, symbology: sym });
+      if (r.ok) return r;
+    }
+    return { ok: false, symbology: "auto", reason: "所有扫描线上均未解出 1D 条码（Code 128 / EAN-13 / Code 39）" };
+  }
+  const dec = which === "code128"
+    ? decodeCode128Runs
+    : (which === "ean13" ? decodeEan13Runs : decodeCode39Runs);
   for (const L of lines) {
     const runs = rleRuns(L.values);
     if (runs.length < (opt.minBars == null ? 12 : opt.minBars)) continue;
@@ -309,14 +349,234 @@ export function decode1D(lines, opt = {}) {
   return { ok: false, symbology: which, reason: "所有扫描线上均未解出（宽度比 / 起止符 / 校验任一项不满足）" };
 }
 
-/** Code 39：在游程里找起始 `*` → 连续读字符（每字符 9 元素 + 1 间隙） */
-function decodeCode39Runs(runs, opt) {
+/** Code 128 单码字匹配（6 元素 = 11 模块，支持精确量化 + 子像素最近邻容差） */
+function matchCode128Pattern(runs, offset, expectedUnit) {
+  if (offset + 6 > runs.length) return null;
+  if (!runs[offset].value) return null; // 码字必须以暗条起头
+  const w0 = runs[offset].width;
+  const w1 = runs[offset + 1].width;
+  const w2 = runs[offset + 2].width;
+  const w3 = runs[offset + 3].width;
+  const w4 = runs[offset + 4].width;
+  const w5 = runs[offset + 5].width;
+  const sum = w0 + w1 + w2 + w3 + w4 + w5;
+  if (sum <= 0) return null;
+  const u = sum / 11;
+  if (expectedUnit > 0 && (u < expectedUnit * 0.7 || u > expectedUnit * 1.35)) return null;
+
+  const n0 = w0 / u, n1 = w1 / u, n2 = w2 / u, n3 = w3 / u, n4 = w4 / u, n5 = w5 / u;
+  const q0 = Math.round(n0), q1 = Math.round(n1), q2 = Math.round(n2);
+  const q3 = Math.round(n3), q4 = Math.round(n4), q5 = Math.round(n5);
+  if (
+    q0 >= 1 && q0 <= 4 && q1 >= 1 && q1 <= 4 && q2 >= 1 && q2 <= 4 &&
+    q3 >= 1 && q3 <= 4 && q4 >= 1 && q4 <= 4 && q5 >= 1 && q5 <= 4 &&
+    (q0 + q1 + q2 + q3 + q4 + q5) === 11
+  ) {
+    const maxD = Math.max(
+      Math.abs(n0 - q0), Math.abs(n1 - q1), Math.abs(n2 - q2),
+      Math.abs(n3 - q3), Math.abs(n4 - q4), Math.abs(n5 - q5),
+    );
+    if (maxD <= 0.48) {
+      const key = `${q0}${q1}${q2}${q3}${q4}${q5}`;
+      const cw = CODE128_REV.get(key);
+      if (cw !== undefined) return { cw, unit: u };
+    }
+  }
+
+  let bestCw = -1;
+  let bestErr = 1.25;
+  for (let i = 0; i <= 105; i++) {
+    const p = CODE128_VEC[i];
+    const d0 = Math.abs(n0 - p[0]); if (d0 > 0.55) continue;
+    const d1 = Math.abs(n1 - p[1]); if (d1 > 0.55) continue;
+    const d2 = Math.abs(n2 - p[2]); if (d2 > 0.55) continue;
+    const d3 = Math.abs(n3 - p[3]); if (d3 > 0.55) continue;
+    const d4 = Math.abs(n4 - p[4]); if (d4 > 0.55) continue;
+    const d5 = Math.abs(n5 - p[5]); if (d5 > 0.55) continue;
+    const err = d0 + d1 + d2 + d3 + d4 + d5;
+    if (err < bestErr) { bestErr = err; bestCw = i; }
+  }
+  return bestCw >= 0 ? { cw: bestCw, unit: u } : null;
+}
+
+/** Code 128 终止符匹配（7 元素 2331112 = 13 模块） */
+function matchCode128Stop(runs, offset, expectedUnit) {
+  if (offset + 7 > runs.length) return false;
+  if (!runs[offset].value) return false;
+  let sum = 0;
+  for (let k = 0; k < 7; k++) sum += runs[offset + k].width;
+  if (sum <= 0) return false;
+  const u = sum / 13;
+  if (expectedUnit > 0 && (u < expectedUnit * 0.65 || u > expectedUnit * 1.45)) return false;
+  let err = 0;
+  for (let k = 0; k < 7; k++) {
+    const d = Math.abs(runs[offset + k].width / u - CODE128_STOP_VEC[k]);
+    if (d > 0.55) return false;
+    err += d;
+  }
+  return err <= 1.5;
+}
+
+/**
+ * Code 128 码字序列（含 Start 与 mod-103 校验位，不含 Stop 106）→ 文本解码（ISO/IEC 15417）。
+ * 完整支持 Start A/B/C、Code A/B/C 切换、Shift 单字切换、FNC1..4 与严格 mod-103 校验。
+ */
+export function decodeCode128Codewords(cws) {
+  if (!Array.isArray(cws) || cws.length < 3) return null;
+  const start = cws[0];
+  if (start !== 103 && start !== 104 && start !== 105) return null;
+
+  let checksum = start;
+  for (let i = 1; i < cws.length - 1; i++) {
+    const v = cws[i];
+    if (!Number.isInteger(v) || v < 0 || v > 102) return null;
+    checksum += v * i;
+  }
+  const actualCheck = cws[cws.length - 1];
+  if ((checksum % 103) !== actualCheck) return null;
+
+  let set = start === 103 ? "A" : (start === 104 ? "B" : "C");
+  let shift = false;
+  let fnc4Shift = false;
+  let fnc4Latch = false;
+  let prevFnc4 = false;
+  let text = "";
+
+  const emitChar = (code) => {
+    prevFnc4 = false;
+    let ch = code;
+    if (fnc4Latch !== fnc4Shift) ch = (ch + 128) & 0xff;
+    fnc4Shift = false;
+    text += String.fromCharCode(ch);
+  };
+
+  for (let i = 1; i < cws.length - 1; i++) {
+    const cw = cws[i];
+    if (shift) {
+      const eff = set === "A" ? "B" : "A";
+      shift = false;
+      if (eff === "A") {
+        if (cw <= 63) emitChar(cw + 32);
+        else if (cw <= 95) emitChar(cw - 64);
+        else return null;
+      } else {
+        if (cw <= 95) emitChar(cw + 32);
+        else return null;
+      }
+      continue;
+    }
+
+    if (set === "C") {
+      if (cw <= 99) {
+        prevFnc4 = false;
+        text += (cw < 10 ? "0" : "") + cw;
+      } else if (cw === 100) {
+        prevFnc4 = false;
+        set = "B";
+      } else if (cw === 101) {
+        prevFnc4 = false;
+        set = "A";
+      } else if (cw === 102) {
+        prevFnc4 = false;
+      }
+    } else if (set === "B") {
+      if (cw <= 95) {
+        emitChar(cw + 32);
+      } else if (cw === 96 || cw === 97 || cw === 102) {
+        prevFnc4 = false;
+      } else if (cw === 98) {
+        prevFnc4 = false;
+        shift = true;
+      } else if (cw === 99) {
+        prevFnc4 = false;
+        set = "C";
+      } else if (cw === 100) {
+        if (prevFnc4) { fnc4Latch = !fnc4Latch; fnc4Shift = false; prevFnc4 = false; }
+        else { fnc4Shift = true; prevFnc4 = true; }
+      } else if (cw === 101) {
+        prevFnc4 = false;
+        set = "A";
+      }
+    } else {
+      if (cw <= 63) {
+        emitChar(cw + 32);
+      } else if (cw <= 95) {
+        emitChar(cw - 64);
+      } else if (cw === 96 || cw === 97 || cw === 102) {
+        prevFnc4 = false;
+      } else if (cw === 98) {
+        prevFnc4 = false;
+        shift = true;
+      } else if (cw === 99) {
+        prevFnc4 = false;
+        set = "C";
+      } else if (cw === 100) {
+        prevFnc4 = false;
+        set = "B";
+      } else if (cw === 101) {
+        if (prevFnc4) { fnc4Latch = !fnc4Latch; fnc4Shift = false; prevFnc4 = false; }
+        else { fnc4Shift = true; prevFnc4 = true; }
+      }
+    }
+  }
+
+  if (shift || !text.length) return null;
+  return { ok: true, started: true, text, chars: text.length, check: actualCheck, codewords: cws };
+}
+
+function decodeCode128Forward(runs) {
+  if (runs.length < 25) return null; // Start(6) + >=1 data(6) + check(6) + Stop(7)
+  for (let s = 0; s + 25 <= runs.length; s++) {
+    if (!runs[s].value) continue;
+    const m0 = matchCode128Pattern(runs, s, 0);
+    if (!m0 || (m0.cw !== 103 && m0.cw !== 104 && m0.cw !== 105)) continue;
+    const cws = [m0.cw];
+    let uAvg = m0.unit;
+    let uCnt = 1;
+    let pos = s + 6;
+    while (pos + 7 <= runs.length && cws.length <= 128) {
+      if (cws.length >= 3 && matchCode128Stop(runs, pos, uAvg)) {
+        const res = decodeCode128Codewords(cws);
+        if (res) return res;
+      }
+      if (pos + 6 > runs.length) break;
+      const m = matchCode128Pattern(runs, pos, uAvg);
+      if (!m || m.cw > 102) break;
+      cws.push(m.cw);
+      uAvg = (uAvg * uCnt + m.unit) / (uCnt + 1);
+      uCnt++;
+      pos += 6;
+    }
+  }
+  return null;
+}
+
+/** Code 128：支持正向与 180° 反向扫描线 */
+function decodeCode128Runs(runs, opt = {}) {
+  const fwd = decodeCode128Forward(runs);
+  if (fwd) return { ...fwd, reversed: false };
+  if (opt.tryReversed !== false) {
+    const rev = decodeCode128Forward(runs.slice().reverse());
+    if (rev) return { ...rev, reversed: true };
+  }
+  return { ok: false, reason: "未找到合法 Code 128（起止符 / 宽度比 / mod-103 校验不满足）" };
+}
+
+/** Code 39：在游程里找起始 `*` → 连续读字符（每字符 9 元素 + 1 间隙），支持正向与反向 */
+function decodeCode39Runs(runs, opt = {}) {
   const S = SYMBOLOGY.code39;
   const wideAt = opt.wideAt == null ? 2.0 : opt.wideAt;
   const step = S.elements + S.gapElements; // 10
   for (let s = 0; s + step <= runs.length; s++) {
     const cand = readCode39From(runs, s, wideAt);
-    if (cand && cand.text.length >= 1 && cand.started) return cand;
+    if (cand && cand.text.length >= 1 && cand.started) return { ...cand, reversed: false };
+  }
+  if (opt.tryReversed !== false) {
+    const rev = runs.slice().reverse();
+    for (let s = 0; s + step <= rev.length; s++) {
+      const cand = readCode39From(rev, s, wideAt);
+      if (cand && cand.text.length >= 1 && cand.started) return { ...cand, reversed: true };
+    }
   }
   return { ok: false, reason: "未找到 Code 39 起始符 `*`" };
 }
@@ -355,22 +615,31 @@ function readCode39From(runs, s, wideAt) {
   return null;
 }
 
-/** EAN-13 / UPC-A：游程 → 模块位串（宽度比实例化本体）→ 95 模块窗口 → 位模式解析 */
-function decodeEan13Runs(runs, opt) {
-  const S = SYMBOLOGY.ean13;
-  const { unit } = normalizeWidths(runs, 0.15);
-  if (!unit || unit <= 0) return { ok: false, reason: "单位宽估计失败" };
-  // 每个游程按「宽度 / 最窄单位」四舍五入展开成等宽模块 —— 这就是「把宽度比序列变回模块」的一步
-  let s = "";
-  for (const r of runs) {
-    const n = Math.max(1, Math.round(r.width / unit));
-    s += (r.value ? "1" : "0").repeat(n);
-  }
-  for (let i = 0; i + S.totalModules <= s.length; i++) {
-    if (s.slice(i, i + S.guardStart.length) !== S.guardStart) continue;
-    const win = s.slice(i, i + S.totalModules);
-    const r = parseEan13Bits(win);
-    if (r.ok) return r;
+/** EAN-13 / UPC-A：游程 → 模块位串（宽度比实例化本体）→ 95 模块窗口 → 位模式解析（支持正反向） */
+function decodeEan13Runs(runs, opt = {}) {
+  const tryDir = (seq) => {
+    const S = SYMBOLOGY.ean13;
+    const { unit } = normalizeWidths(seq, 0.15);
+    if (!unit || unit <= 0) return null;
+    // 每个游程按「宽度 / 最窄单位」四舍五入展开成等宽模块 —— 这就是「把宽度比序列变回模块」的一步
+    let s = "";
+    for (const r of seq) {
+      const n = Math.max(1, Math.round(r.width / unit));
+      s += (r.value ? "1" : "0").repeat(n);
+    }
+    for (let i = 0; i + S.totalModules <= s.length; i++) {
+      if (s.slice(i, i + S.guardStart.length) !== S.guardStart) continue;
+      const win = s.slice(i, i + S.totalModules);
+      const r = parseEan13Bits(win);
+      if (r.ok) return r;
+    }
+    return null;
+  };
+  const fwd = tryDir(runs);
+  if (fwd) return { ...fwd, reversed: false };
+  if (opt.tryReversed !== false) {
+    const rev = tryDir(runs.slice().reverse());
+    if (rev) return { ...rev, reversed: true };
   }
   return { ok: false, reason: "未找到可解出的 EAN-13（起始符 101 / 95 模块窗口 / 校验）" };
 }
@@ -409,31 +678,85 @@ function parseEan13Bits(win) {
 // 4. 统一入口：任意图像 → 符号候选（检测 + 采样，不含语义解码）
 // ============================================================
 /**
+ * 归一化二值位平面：纯二值图（如 0/255 合成条码）在 Otsu 下可能因严格 `< threshold` 退化为全 0，
+ * 当灰度本身存在明暗差时按 Otsu 定义补用 `<= threshold` 恢复暗/亮平面。
+ */
+function resolveBinaryPlane(gray, w, h, opt = {}) {
+  const bin = binarize(gray, w, h, opt.binarize || "otsu", opt.binarizeOpt || {});
+  let bits = bin.bits;
+  if (bin.method === "otsu" && Number.isFinite(bin.threshold)) {
+    let hasDark = false;
+    let hasLight = false;
+    for (let i = 0; i < bits.length; i++) {
+      if (bits[i]) hasDark = true;
+      else hasLight = true;
+      if (hasDark && hasLight) break;
+    }
+    if (!hasDark || !hasLight) {
+      let minG = 255, maxG = 0;
+      for (let i = 0; i < gray.length; i++) {
+        const v = gray[i];
+        if (v < minG) minG = v;
+        if (v > maxG) maxG = v;
+      }
+      if (minG < maxG) {
+        const th = bin.threshold;
+        const fixed = new Uint8Array(bits.length);
+        for (let i = 0; i < bits.length; i++) fixed[i] = gray[i] <= th ? 1 : 0;
+        bits = fixed;
+      }
+    }
+  }
+  return { bin, bits };
+}
+
+/**
  * @param {ArrayLike<number>} gray 灰度（0..255，行主序）
  * @returns {{width,height,bits,binMethod,qr,oneD,ecl}}
  */
 export function detectAndSample(gray, w, h, opt = {}) {
-  const bin = binarize(gray, w, h, opt.binarize || "otsu", opt.binarizeOpt || {});
-  const bits = bin.bits;                       // binarize 返回 {bits,w,h,method,...}，此处只取位平面
+  const { bin, bits } = resolveBinaryPlane(gray, w, h, opt);
   const out = { width: w, height: h, bits, binMethod: bin.method, binInfo: bin, qr: null, oneD: null };
+  let invBits = null;
+  const getInvBits = () => {
+    if (!invBits) {
+      invBits = new Uint8Array(bits.length);
+      for (let i = 0; i < bits.length; i++) invBits[i] = bits[i] ? 0 : 1;
+    }
+    return invBits;
+  };
   if (opt.qr !== false) {
     const inv = opt.invertFinders ? { ...opt, finderColor: 0 } : opt;
     out.qr = qrInstantiate(bits, w, h, inv);
     if ((!out.qr.candidates || out.qr.candidates.length === 0) && opt.tryInverted !== false) {
       // 反色图：对 0/1 取反后再试一次（声明式兜底，不是猜阈值）
-      const inv2 = new Uint8Array(bits.length);
-      for (let i = 0; i < bits.length; i++) inv2[i] = bits[i] ? 0 : 1;
-      const alt = qrInstantiate(inv2, w, h, { ...opt, bitsAreInverted: true });
+      const alt = qrInstantiate(getInvBits(), w, h, { ...opt, bitsAreInverted: true });
       if (alt.candidates && alt.candidates.length) { out.qr = alt; out.qr.inverted = true; }
     }
   }
   if (opt.oneD) {
-    for (const sym of (Array.isArray(opt.oneD) ? opt.oneD : [opt.oneD])) {
-      for (const scan of (opt.scans || SCANS)) {
-        const r = decode1D(scanlines(bits, w, h, { scan, stride: opt.stride || 1 }), { symbology: sym, minBars: opt.minBars });
-        if (r.ok) { out.oneD = { ...r, scan }; break; }
+    const syms = opt.oneD === true
+      ? DEFAULT_ONE_D_SYMS
+      : (Array.isArray(opt.oneD) ? opt.oneD : [opt.oneD]);
+    const scans = opt.scans || SCANS;
+    const tryOneDOn = (plane, inverted) => {
+      for (const sym of syms) {
+        for (const scan of scans) {
+          const dim = scan === "row" ? h : w;
+          const stride = opt.stride != null ? opt.stride : Math.max(1, Math.floor(dim / 80));
+          const r = decode1D(scanlines(plane, w, h, { scan, stride }), {
+            symbology: sym,
+            minBars: opt.minBars,
+            tryReversed: opt.tryReversed,
+          });
+          if (r.ok) return { ...r, scan, inverted };
+        }
       }
-      if (out.oneD) break;
+      return null;
+    };
+    out.oneD = tryOneDOn(bits, false);
+    if (!out.oneD && opt.tryInverted !== false) {
+      out.oneD = tryOneDOn(getInvBits(), true);
     }
   }
   return out;
@@ -446,4 +769,9 @@ export function widthsToModules(widths) {
   return s;
 }
 
-export const _spec = { QR_SPEC, code39: SYMBOLOGY.code39.spec, ean13: SYMBOLOGY.ean13.spec };
+export const _spec = {
+  QR_SPEC,
+  code39: SYMBOLOGY.code39.spec,
+  ean13: SYMBOLOGY.ean13.spec,
+  code128: SYMBOLOGY.code128.spec,
+};

@@ -1,0 +1,303 @@
+{
+  "selectedEntries": [
+    "lib/sjcl.js",
+    "stegoText.js",
+    "invisibles.js",
+    "confusables.js"
+  ],
+  "badModules": [
+    {
+      "file": "smModuleGate.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "ecdsa.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "lib/noble/abstract/modular.js",
+      "reason": "bare import @noble/curves/abstract/modular.js"
+    },
+    {
+      "file": "lib/noble/utils.js",
+      "reason": "bare import @noble/curves/utils.js"
+    },
+    {
+      "file": "lib/nobleGroups/hashes/utils.js",
+      "reason": "bare import @noble/hashes/sha2.js"
+    },
+    {
+      "file": "lib/nobleGroups/hashes/_md.js",
+      "reason": "bare import @noble/hashes/legacy.js"
+    },
+    {
+      "file": "lib/nobleGroups/curves/utils.js",
+      "reason": "bare import @noble/hashes/sha2.js"
+    },
+    {
+      "file": "lib/nobleGroups/curves/abstract/curve.js",
+      "reason": "bare import @noble/curves/nist.js"
+    },
+    {
+      "file": "lib/nobleGroups/curves/abstract/modular.js",
+      "reason": "bare import @noble/curves/abstract/modular.js"
+    },
+    {
+      "file": "lib/nobleGroups/curves/ed25519.js",
+      "reason": "bare import @noble/curves/ed25519.js"
+    },
+    {
+      "file": "lib/nobleGroups/curves/abstract/oprf.js",
+      "reason": "bare import @noble/hashes/sha2.js"
+    },
+    {
+      "file": "lib/nobleGroups/curves/abstract/hash-to-curve.js",
+      "reason": "bare import @noble/curves/abstract/modular.js"
+    },
+    {
+      "file": "lib/nobleGroups/curves/abstract/montgomery.js",
+      "reason": "bare import @noble/curves/abstract/montgomery.js"
+    },
+    {
+      "file": "lib/nobleGroups/curves/abstract/frost.js",
+      "reason": "bare import @noble/hashes/sha2.js"
+    },
+    {
+      "file": "lib/nobleGroups/curves/abstract/fft.js",
+      "reason": "bare import @noble/curves/abstract/modular.js"
+    },
+    {
+      "file": "lib/nobleGroups/curves/abstract/edwards.js",
+      "reason": "bare import @noble/hashes/sha2.js"
+    },
+    {
+      "file": "lib/nobleGroups/curves/nist.js",
+      "reason": "bare import @noble/curves/nist.js"
+    },
+    {
+      "file": "lib/nobleGroups/curves/abstract/weierstrass.js",
+      "reason": "bare import @noble/hashes/sha2.js"
+    },
+    {
+      "file": "stegoImage2.js",
+      "reason": "canvas getContext"
+    },
+    {
+      "file": "cmsBuild.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "t842Hashes.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "smSelfTest.js",
+      "reason": "fetch"
+    },
+    {
+      "file": "asmDisasm.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "t820Yara.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "t820Jq.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "t819XPath.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "t819SqlBeautify.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "t819Jsonata.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "t819JsParser.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "t819JsMinify.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "t819JsBeautify.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "t819CssSelector.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "bridgeTransport.js",
+      "reason": "fetch"
+    },
+    {
+      "file": "lib/noble/abstract/weierstrass.js",
+      "reason": "bare import @noble/curves/nist.js"
+    },
+    {
+      "file": "lib/noble/abstract/curve.js",
+      "reason": "bare import @noble/curves/nist.js"
+    },
+    {
+      "file": "lib/noble/abstract/tower.js",
+      "reason": "bare import @noble/curves/abstract/tower.js"
+    },
+    {
+      "file": "lib/noble/abstract/hash-to-curve.js",
+      "reason": "bare import @noble/curves/abstract/modular.js"
+    },
+    {
+      "file": "lib/noble/abstract/bls.js",
+      "reason": "bare import @noble/curves/bls12-381.js"
+    },
+    {
+      "file": "imageToolbox.js",
+      "reason": "canvas getContext"
+    },
+    {
+      "file": "../vendor/bzip2-wasm/bzip2-1.0.8/bzip2.mjs",
+      "reason": "WebAssembly"
+    },
+    {
+      "file": "yescrypt.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "balloon.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "lyra2.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "vmpc.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "spritz.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "a52.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "imageBytes.js",
+      "reason": "canvas getContext"
+    },
+    {
+      "file": "tokensign.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "pgp.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "bkcrack.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "cnImageStego.js",
+      "reason": "canvas getContext"
+    },
+    {
+      "file": "blindWatermarkDwtSvd.js",
+      "reason": "canvas getContext"
+    },
+    {
+      "file": "watermarkhFft.js",
+      "reason": "canvas getContext"
+    },
+    {
+      "file": "steghide.js",
+      "reason": "Worker"
+    },
+    {
+      "file": "outguess.js",
+      "reason": "Worker"
+    },
+    {
+      "file": "blindWatermarkDualFft.js",
+      "reason": "canvas getContext"
+    },
+    {
+      "file": "blindWatermark.js",
+      "reason": "canvas getContext"
+    },
+    {
+      "file": "lib/nobleGroups/curves/ed448.js",
+      "reason": "bare import @noble/curves/ed448.js"
+    },
+    {
+      "file": "morseWav.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "trafficReadable.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "ocr.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "lzma.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "sevenzip.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "jjencode.js",
+      "reason": "new Function"
+    },
+    {
+      "file": "barcodeGen.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "qrscan.js",
+      "reason": "Worker"
+    },
+    {
+      "file": "qrZxing.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "cryptoTryAll.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "jwtsign.js",
+      "reason": "dynamic import"
+    },
+    {
+      "file": "workerPool.js",
+      "reason": "Worker"
+    },
+    {
+      "file": "stegoImage.js",
+      "reason": "canvas getContext"
+    },
+    {
+      "file": "cnLookupUtil.js",
+      "reason": "fetch"
+    },
+    {
+      "file": "jsfuck.js",
+      "reason": "new Function"
+    }
+  ],
+  "ops": 0
+}

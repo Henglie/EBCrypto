@@ -68,7 +68,7 @@ export default {
       { in: "Wikipedia", out: "11e60398", desc: "The classic example from the Wikipedia article" },
     ],
     formulas: [
-      { tex: "A = 1 + \\textstyle\\sum d_i \\bmod 65521,\\quad B = \\textstyle\\sum A_i \\bmod 65521", caption: "Adler-32 dual accumulators" },
+      { tex: "A = \\Bigl(1 + \\sum_i d_i\\Bigr) \\bmod 65521,\\quad B = \\Bigl(\\sum_i A_i\\Bigr) \\bmod 65521", caption: "Adler-32 dual accumulators" },
     ],
     tips: [
       "The last 4 bytes at the tail of a zlib data stream are Adler-32, usable to verify decompression is correct.",
@@ -142,7 +142,7 @@ export default {
       { in: "(empty string, 64)", out: "0xCBF29CE484222325", desc: "Empty input is directly the 64-bit offset basis" },
     ],
     formulas: [
-      { tex: "h \\leftarrow (h \\oplus b_i)\\times \\mathtt{prime} \\bmod 2^{n}", caption: "FNV-1a per byte: XOR first, then multiply (n=32 or 64)" },
+      { tex: "h \\leftarrow \\bigl((h \\oplus b_i)\\cdot \\mathtt{prime}\\bigr) \\bmod 2^{n}", caption: "FNV-1a per byte: XOR first, then multiply (n=32 or 64)" },
     ],
     tips: [
       "Recognize by signature: constants `0x811C9DC5`/`0x01000193` → 32-bit; `0xCBF29CE484222325`/`0x100000001B3` → 64-bit.",

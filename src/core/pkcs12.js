@@ -1,15 +1,15 @@
 /*
  * pkcs12.js — PKCS#12 / PFX 容器解析（含口令解密与 MAC 校验）。
  *
- * 标准依据（照标准实现，不编造）：
+ * 标准依据：
  * - PFX 结构 = RFC 7292（PKCS#12 v1.1）§4：SEQ{ version=3, authSafe ContentInfo,
- *   [0] macData 可选 }；authSafe(data) 内嵌 DER AuthenticatedSafe = SEQ OF ContentInfo，
+ *   macData 可选 }；authSafe(data) 内嵌 DER AuthenticatedSafe = SEQ OF ContentInfo，
  *   每项为 data（明文 SafeContents）或 encryptedData（SEQ{version, EncryptedContentInfo}，
  *   其 [0] 为 IMPLICIT OCTET STRING）。
  * - SafeBag = SEQ{ bagId OID, [0] bagValue, 属性 SET 可选 }；keyBag / pkcs8ShroudedKeyBag /
  *   certBag（CertBag 内 x509Certificate）等 bagId 见 §4.2-4.3。
  * - 口令 KDF = RFC 7292 附录 B：口令为 UTF-16BE（无 BOM）+ 2 字节 0x00 终止（空口令 =
- *   空字节串，与 OpenSSL 行为一致）；D/S/P/I 拼装，A=H^r(D‖I)，B=AI 重复到 v 字节，
+ *   2 字节终止符，与 OpenSSL 行为一致）；D/S/P/I 拼装，A=H^r(D‖I)，B=AI 重复到 v 字节，
  *   I_j=(I_j+B+1) mod 2^v；ID=1 密钥 / 2 IV / 3 MAC 密钥；SHA-1 u=20 v=64，SHA-256 u=32 v=64。
  * - 传统 PBE OID：pbeWithSHAAnd{3-Key,2-Key}TripleDES-CBC = 1.2.840.113549.1.12.1.{3,4}，
  *   pbeWithSHAAnd{128,40}BitRC2-CBC = 1.2.840.113549.1.12.1.{5,6}；参数 pkcs-12PbeParams
@@ -32,8 +32,16 @@ import { aesDecrypt, des3Decrypt } from "./modern.js";
 // 基础工具
 // ============================================================
 
+const PKCS12_MODES = ["auto", "parse", "verify", "decrypt"];
+
 function bytesToHex(b) { let s = ""; for (const x of b) s += x.toString(16).padStart(2, "0"); return s; }
 function te(s) { return new TextEncoder().encode(String(s)); }
+
+function rawBytesOf(p) {
+  const b = p && p.rawBytes;
+  if (b == null) return null;
+  return b instanceof Uint8Array ? b : new Uint8Array(b);
+}
 
 function b64ToBytes(s) {
   const t = String(s || "").replace(/-/g, "+").replace(/_/g, "/").replace(/[^A-Za-z0-9+/]/g, "");
@@ -136,7 +144,7 @@ async function digestBytes(name, bytes) {
 }
 
 // ============================================================
-// RC2（RFC 2268，CBC 只需解密，两个方向都给以便对拍）
+// RC2（RFC 2268，CBC 只需解密，两个方向都给以便校验）
 // ============================================================
 
 // PITABLE = π 十六进制小数位的随机排列（RFC 2268 §1.1 逐项）
@@ -350,8 +358,7 @@ function unpadPkcs7(b, bs) {
 /**
  * 按算法 OID + 参数节点解密（legacy PKCS#12 PBE 与 PBES2）。
  * 口令语义：legacy PKCS#12 PBE 用 BMPString（RFC 7292 B.1）；
- * PBES2（RFC 8018）口令为原始 UTF-8 字节（与 OpenSSL/浏览器互操作实测一致，
- * PKCS#12 内嵌 PBES2 时不做 BMP 转换）。
+ * PBES2（RFC 8018）口令为原始 UTF-8 字节（PKCS#12 内嵌 PBES2 时不做 BMP 转换）。
  * @returns {Promise<Uint8Array>} 去填充后的明文
  */
 export async function pbeDecrypt(algNode, ct, password) {
@@ -419,7 +426,7 @@ export async function pbeDecrypt(algNode, ct, password) {
     }
     return unpadPkcs7(dec, bs);
   }
-  throw new Error(`不支持的 PBE 算法：${oidLabel(oid)}`);
+  throw new Error(`不支持的 PBE 算法：${oidLabel(oidArcs)}`);
 }
 
 // ============================================================
@@ -527,45 +534,89 @@ function bagAttributes(setNode) {
   return attrs;
 }
 
-/** SafeContents（SEQ OF SafeBag）→ 报告行 + 产物 */
-async function walkSafeContents(der, password, lines, files, counters, prefix) {
+/** SafeContents（SEQ OF SafeBag）→ 报告行 + 产物 + 结构化摘要 */
+async function walkSafeContents(der, password, lines, files, state, prefix) {
+  const { mode, counters, certSummaries, bagSummaries, decryptErrors } = state;
+  const allowDecrypt = mode === "auto" || mode === "decrypt";
   const seq = derDecode(der);
   if (seq.tag !== 0x30) throw new Error("SafeContents 结构不符");
   for (const bag of seq.children) {
-    if (bag.tag !== 0x30 || !bag.children || bag.children.length < 2) { lines.push(`${prefix}· 非常规 bag 节点（tag 0x${bag.tag.toString(16)}），跳过`); continue; }
+    if (bag.tag !== 0x30 || !bag.children || bag.children.length < 2) {
+      lines.push(`${prefix}· 非常规 bag 节点（tag 0x${bag.tag.toString(16)}），跳过`);
+      continue;
+    }
     const bagId = oidKey(oidFromBytes(bag.children[0].value));
     const bagValue = bag.children[1];
     const attrs = bag.children[2] ? bagAttributes(bag.children[2]) : { friendlyName: "", localKeyID: "" };
     const attrStr = [attrs.friendlyName ? `名称=${attrs.friendlyName}` : "", attrs.localKeyID ? `localKeyID=${attrs.localKeyID}` : ""].filter(Boolean).join("，");
+    const attrMeta = {
+      ...(attrs.friendlyName ? { friendlyName: attrs.friendlyName } : {}),
+      ...(attrs.localKeyID ? { localKeyID: attrs.localKeyID } : {}),
+    };
+
     if (bagId === OID.keyBag) {
       const info = pkcs8FromNode(ctx0Node(bagValue));
+      const keyName = `key_${++counters.keys}.pem`;
       lines.push(`${prefix}· keyBag（明文私钥）：${info.alg}${attrStr ? "，" + attrStr : ""} → 已输出 PEM`);
-      files.push({ name: `key_${++counters.keys}.pem`, mime: "text/plain", bytes: te(info.pem + "\n") });
+      files.push({ name: keyName, mime: "text/plain", bytes: te(info.pem + "\n") });
+      bagSummaries.push({ kind: "keyBag", status: "parsed", alg: info.alg, file: keyName, ...attrMeta });
     } else if (bagId === OID.pkcs8ShroudedKeyBag) {
       const epki = ctx0Node(bagValue);
       if (epki.tag !== 0x30 || !epki.children || epki.children.length < 2) throw new Error("EncryptedPrivateKeyInfo 结构不符");
+      const algDesc = epkiAlg(epki.children[0]);
+      counters.encryptedBags++;
+      if (!allowDecrypt) {
+        lines.push(`${prefix}· pkcs8ShroudedKeyBag（加密私钥，未解密）：${algDesc}${attrStr ? "，" + attrStr : ""} → 已锁定（需 decrypt 模式与口令）`);
+        bagSummaries.push({ kind: "pkcs8ShroudedKeyBag", status: "locked", alg: algDesc, ...attrMeta });
+        continue;
+      }
       try {
         const info = await pbeDecrypt(epki.children[0], epki.children[1].value, password);
         const pk8 = parsePkcs8(info);
-        lines.push(`${prefix}· pkcs8ShroudedKeyBag（加密私钥）：${epkiAlg(epki.children[0])}${attrStr ? "，" + attrStr : ""} → 口令解密成功，${pk8.alg}，已输出 PEM`);
-        files.push({ name: `key_${++counters.keys}.pem`, mime: "text/plain", bytes: te(pk8.pem + "\n") });
+        const keyName = `key_${++counters.keys}.pem`;
+        counters.decrypted++;
+        lines.push(`${prefix}· pkcs8ShroudedKeyBag（加密私钥）：${algDesc}${attrStr ? "，" + attrStr : ""} → 口令解密成功，${pk8.alg}，已输出 PEM`);
+        files.push({ name: keyName, mime: "text/plain", bytes: te(pk8.pem + "\n") });
+        bagSummaries.push({ kind: "pkcs8ShroudedKeyBag", status: "decrypted", alg: pk8.alg, cipher: algDesc, file: keyName, ...attrMeta });
       } catch (e) {
-        lines.push(`${prefix}· pkcs8ShroudedKeyBag（加密私钥）：${epkiAlg(epki.children[0])}${attrStr ? "，" + attrStr : ""} → 口令解密失败：${e.message}`);
+        counters.failedDecrypts++;
+        decryptErrors.push(e.message);
+        lines.push(`${prefix}· pkcs8ShroudedKeyBag（加密私钥）：${algDesc}${attrStr ? "，" + attrStr : ""} → 口令解密失败：${e.message}`);
+        bagSummaries.push({ kind: "pkcs8ShroudedKeyBag", status: "failed", alg: algDesc, error: e.message, ...attrMeta });
       }
     } else if (bagId === OID.certBag) {
       const certBag = ctx0Node(bagValue);
       if (certBag.tag !== 0x30 || !certBag.children || certBag.children.length < 2) throw new Error("CertBag 结构不符");
       const certId = oidKey(oidFromBytes(certBag.children[0].value));
-      if (certId !== OID.x509Certificate) { lines.push(`${prefix}· certBag：${oidLabel(certId.split(".").map(Number))}（非 X.509，跳过）`); continue; }
+      if (certId !== OID.x509Certificate) {
+        const label = oidLabel(certId.split(".").map(Number));
+        lines.push(`${prefix}· certBag：${label}（非 X.509，跳过）`);
+        bagSummaries.push({ kind: "certBag", status: "skipped", certType: label, ...attrMeta });
+        continue;
+      }
       const certDer = ctx0Value(certBag.children[1]);
       const cert = parseCertificate(certDer);
-      lines.push(`${prefix}· certBag：X.509 v${cert.version}，序列号 ${cert.serial.toString(16)}` +
+      const certName = `cert_${++counters.certs}.pem`;
+      const serialHex = cert.serial.toString(16);
+      lines.push(`${prefix}· certBag：X.509 v${cert.version}，序列号 ${serialHex}` +
         `${attrStr ? "，" + attrStr : ""}；主题 ${cert.subject || "(空)"}；签发者 ${cert.issuer || "(空)"}；` +
         `有效期 ${cert.notBefore} ~ ${cert.notAfter} → 已输出 PEM（不验证证书链）`);
-      files.push({ name: `cert_${++counters.certs}.pem`, mime: "text/plain", bytes: te(derToPem("CERTIFICATE", certDer) + "\n") });
+      files.push({ name: certName, mime: "text/plain", bytes: te(derToPem("CERTIFICATE", certDer) + "\n") });
+      certSummaries.push({
+        name: certName,
+        version: cert.version,
+        serial: serialHex,
+        subject: cert.subject,
+        issuer: cert.issuer,
+        notBefore: cert.notBefore,
+        notAfter: cert.notAfter,
+      });
+      bagSummaries.push({ kind: "certBag", status: "parsed", file: certName, subject: cert.subject, ...attrMeta });
     } else {
       const v = (() => { try { return ctx0Value(bagValue); } catch { return bagValue.value; } })();
-      lines.push(`${prefix}· ${oidLabel(bagId.split(".").map(Number))}（${v.length} 字节，仅列出）${attrStr ? "，" + attrStr : ""}`);
+      const label = oidLabel(bagId.split(".").map(Number));
+      lines.push(`${prefix}· ${label}（${v.length} 字节，仅列出）${attrStr ? "，" + attrStr : ""}`);
+      bagSummaries.push({ kind: label, status: "listed", bytes: v.length, ...attrMeta });
     }
   }
 }
@@ -598,59 +649,114 @@ function describeAlg(algNode) {
   return oidLabel(arcs);
 }
 
-/** PFX 全解析（口令解密 + MAC 校验） */
-export async function parsePfx(der, password) {
-  const passBmp = pkcs12PasswordBytes(password);
+/** PFX 全解析（支持 mode: 'auto' | 'parse' | 'verify' | 'decrypt'） */
+export async function parsePfx(der, password, options = {}) {
+  const mode = options?.mode === undefined ? "auto" : options.mode;
+  if (!PKCS12_MODES.includes(mode)) {
+    throw new Error(`未知操作模式：${String(mode)}`);
+  }
+  const pass = password == null ? "" : String(password);
+  if (mode === "parse" && pass !== "") {
+    throw new Error("parse 模式仅做结构解析，不接受口令；请清空口令或改用 verify / decrypt 模式。");
+  }
+
   const root = derDecode(der);
   if (root.tag !== 0x30 || !root.children || root.children.length < 2) throw new Error("PFX 结构不符（根 SEQUENCE）");
   const version = Number(derToInt(root.children[0].value));
   if (version !== 3) throw new Error(`PFX version=${version}，应为 3`);
   const lines = [`PFX version = ${version}`];
   const files = [];
-  const counters = { certs: 0, keys: 0 };
+  const state = {
+    mode,
+    counters: {
+      certs: 0,
+      keys: 0,
+      safeContents: 0,
+      encryptedSafeContents: 0,
+      encryptedBags: 0,
+      decrypted: 0,
+      failedDecrypts: 0,
+    },
+    certSummaries: [],
+    bagSummaries: [],
+    decryptErrors: [],
+  };
+
   // authSafe ContentInfo
   const authSafe = root.children[1];
   if (authSafe.tag !== 0x30 || !authSafe.children || authSafe.children.length < 2) throw new Error("authSafe ContentInfo 结构不符");
   const authOid = oidKey(oidFromBytes(authSafe.children[0].value));
   if (authOid !== OID.data) throw new Error(`authSafe 内容类型应为 data，实际 ${oidLabel(authOid.split(".").map(Number))}`);
   const authContent = ctx0Value(authSafe.children[1]);
-  // macData（RFC 7292 §4：PFX 第三个直接子字段，非 [0] 包装）
-  if (root.children[2] && (root.children[2].tag === 0x30 || root.children[2].tag === 0xA0)) {
+
+  // macData（RFC 7292 §4：PFX 第三个直接子字段，或上下文包装）
+  let macStatus = "none";
+  let macAlgName = null;
+  let macIterations = null;
+  let macSaltHex = null;
+  const warnings = [];
+
+  if (root.children[2]) {
+    if (root.children[2].tag !== 0x30 && root.children[2].tag !== 0xA0) {
+      throw new Error("macData 结构不符");
+    }
     const macData = root.children[2].tag === 0x30 ? root.children[2] : root.children[2].children?.[0];
-    if (macData && macData.children && macData.children.length >= 2) {
-      // MacData ::= SEQ{ mac DigestInfo, macSalt OCTET STRING, iterations INTEGER DEFAULT 1 }
-      const di = macData.children[0];
-      const macSalt = macData.children[1] ? macData.children[1].value : new Uint8Array(0);
-      const iter = macData.children[2] ? Number(derToInt(macData.children[2].value)) : 1;
-      const macAlg = algId(di.children[0]);
-      const expected = di.children[1].value;
-      const hp = HASH_PARAMS[oidKey(macAlg.oid)];
-      if (!hp) {
-        lines.push(`macData：${oidLabel(macAlg.oid)}（不支持的哈希，跳过校验），迭代 ${iter}`);
-      } else {
-        const macKey = await pkcs12Kdf(3, passBmp, macSalt, iter, hp.u, oidKey(macAlg.oid));
-        const mac = await hmacHash(hp.subtle, macKey, authContent);
-        const okMac = mac.length === expected.length && mac.every((b, i) => b === expected[i]);
-        lines.push(`macData：${hp.subtle.replace("-", "")}，迭代 ${iter}，salt ${bytesToHex(macSalt)}`,
-          `MAC 校验：${okMac ? "✓ 通过" : "✗ 不一致（口令可能错误或数据被改）"}`);
-      }
+    if (!macData || !macData.children || macData.children.length < 2) {
+      throw new Error("macData 结构不符");
+    }
+    const di = macData.children[0];
+    if (!di || !di.children || di.children.length < 2) throw new Error("macData DigestInfo 结构不符");
+    const macSalt = macData.children[1] ? macData.children[1].value : new Uint8Array(0);
+    const iter = macData.children[2] ? Number(derToInt(macData.children[2].value)) : 1;
+    const macAlg = algId(di.children[0]);
+    const expected = di.children[1].value;
+    const hp = HASH_PARAMS[oidKey(macAlg.oid)];
+    macAlgName = hp ? hp.subtle.replace("-", "") : oidLabel(macAlg.oid);
+    macIterations = iter;
+    macSaltHex = bytesToHex(macSalt);
+
+    if (mode === "parse") {
+      macStatus = "skipped";
+      lines.push(`macData：${macAlgName}，迭代 ${iter}，salt ${macSaltHex}（parse 模式跳过 MAC 校验）`);
+    } else if (!hp) {
+      macStatus = "unsupported";
+      lines.push(`macData：${macAlgName}（不支持的哈希，跳过校验），迭代 ${iter}`);
+      warnings.push(`macData 使用了当前不支持的摘要算法 ${macAlgName}，无法校验完整性。`);
+    } else {
+      const passBmp = pkcs12PasswordBytes(pass);
+      const macKey = await pkcs12Kdf(3, passBmp, macSalt, iter, hp.u, oidKey(macAlg.oid));
+      const mac = await hmacHash(hp.subtle, macKey, authContent);
+      const okMac = mac.length === expected.length && mac.every((b, i) => b === expected[i]);
+      macStatus = okMac ? "valid" : "invalid";
+      lines.push(
+        `macData：${macAlgName}，迭代 ${iter}，salt ${macSaltHex}`,
+        `MAC 校验：${okMac ? "✓ 通过" : "✗ 不一致（口令可能错误或数据被改）"}`,
+      );
     }
   } else {
     lines.push("macData：无（未启用口令完整性校验）");
   }
   lines.push("");
+
   // AuthenticatedSafe
   const authSafeSeq = derDecode(authContent);
   if (authSafeSeq.tag !== 0x30) throw new Error("AuthenticatedSafe 结构不符");
   let idx = 0;
+  const skipDecryptBecauseMacFailed = mode === "decrypt" && (macStatus === "invalid" || macStatus === "unsupported");
+
   for (const ci of authSafeSeq.children) {
     if (ci.tag !== 0x30 || !ci.children || ci.children.length < 2) continue;
     const cOid = oidKey(oidFromBytes(ci.children[0].value));
     idx++;
+    state.counters.safeContents = idx;
     if (cOid === OID.data) {
       const sc = ctx0Value(ci.children[1]);
       lines.push(`—— 安全内容 ${idx}（data，明文）——`);
-      await walkSafeContents(sc, password, lines, files, counters, "");
+      if (skipDecryptBecauseMacFailed) {
+        await walkSafeContents(sc, pass, lines, files, { ...state, mode: "verify" }, "");
+      } else {
+        await walkSafeContents(sc, pass, lines, files, state, "");
+      }
     } else if (cOid === OID.encryptedData) {
       const edSeq = ctx0Node(ci.children[1]);
       if (edSeq.tag !== 0x30 || !edSeq.children || edSeq.children.length < 2) throw new Error("encryptedData 结构不符");
@@ -664,18 +770,108 @@ export async function parsePfx(der, password) {
       if (!ctNode) throw new Error("EncryptedContentInfo 缺少密文 [0]");
       const ct = ctx0Value(ctNode);
       const algName = describeAlg(algNode);
-      try {
-        const plain = await pbeDecrypt(algNode, ct, password);
-        lines.push(`—— 安全内容 ${idx}（encryptedData，${algName}）—— 口令解密成功：`);
-        await walkSafeContents(plain, password, lines, files, counters, "  ");
-      } catch (e) {
-        lines.push(`—— 安全内容 ${idx}（encryptedData，${algName}）—— 口令解密失败：${e.message}`);
+      state.counters.encryptedSafeContents++;
+      state.counters.encryptedBags++;
+
+      if (mode === "parse" || mode === "verify" || skipDecryptBecauseMacFailed) {
+        lines.push(`—— 安全内容 ${idx}（encryptedData，${algName}，未解密）——（已锁定；需 decrypt 模式与有效 MAC/口令）`);
+        state.bagSummaries.push({ kind: "encryptedData", status: "locked", alg: algName, ciphertextBytes: ct.length });
+      } else {
+        try {
+          const plain = await pbeDecrypt(algNode, ct, pass);
+          state.counters.decrypted++;
+          lines.push(`—— 安全内容 ${idx}（encryptedData，${algName}）—— 口令解密成功：`);
+          state.bagSummaries.push({ kind: "encryptedData", status: "decrypted", alg: algName, ciphertextBytes: ct.length });
+          await walkSafeContents(plain, pass, lines, files, state, "  ");
+        } catch (e) {
+          state.counters.failedDecrypts++;
+          state.decryptErrors.push(e.message);
+          lines.push(`—— 安全内容 ${idx}（encryptedData，${algName}）—— 口令解密失败：${e.message}`);
+          state.bagSummaries.push({ kind: "encryptedData", status: "failed", alg: algName, error: e.message });
+        }
       }
     } else {
-      lines.push(`—— 安全内容 ${idx}：${oidLabel(cOid.split(".").map(Number))}（未知类型，跳过）`);
+      const label = oidLabel(cOid.split(".").map(Number));
+      lines.push(`—— 安全内容 ${idx}：${label}（未知类型，跳过）`);
+      state.bagSummaries.push({ kind: label, status: "skipped" });
     }
   }
-  return { lines, files };
+
+  let status = "ok";
+  let error = null;
+  if (mode === "verify") {
+    if (macStatus === "none") {
+      status = "error";
+      error = { code: "PKCS12_NO_MAC", message: "PFX 不含 macData，verify 模式无法执行 MAC 完整性校验。" };
+    } else if (macStatus === "unsupported") {
+      status = "error";
+      error = { code: "PKCS12_MAC_UNSUPPORTED", message: `macData 使用了不支持的摘要算法（${macAlgName}），无法完成校验。` };
+    } else if (macStatus === "invalid") {
+      status = "error";
+      error = { code: "PKCS12_MAC_MISMATCH", message: "PFX MAC 校验失败：口令错误或数据已被篡改。" };
+    }
+  } else if (mode === "decrypt") {
+    if (macStatus === "invalid") {
+      status = "error";
+      error = { code: "PKCS12_MAC_MISMATCH", message: "PFX MAC 校验失败：口令错误或数据已被篡改，已中止解密。" };
+    } else if (macStatus === "unsupported") {
+      status = "error";
+      error = { code: "PKCS12_MAC_UNSUPPORTED", message: `macData 使用了不支持的摘要算法（${macAlgName}），无法完成完整性校验。` };
+    } else if (state.counters.encryptedBags === 0) {
+      status = "error";
+      error = { code: "PKCS12_NO_ENCRYPTED_BAGS", message: "PFX 中不含任何加密内容（encryptedData / pkcs8ShroudedKeyBag），decrypt 模式拒绝将纯明文解析标为解密。" };
+    } else if (state.counters.failedDecrypts > 0) {
+      status = "error";
+      error = {
+        code: "PKCS12_DECRYPT_FAILED",
+        message: `有 ${state.counters.failedDecrypts} 项加密内容解密失败（${state.decryptErrors[0] || "口令错误或算法不受支持"}）${files.length > 0 ? `；已保留 ${files.length} 个成功产物` : ""}。`,
+      };
+    }
+  } else if (mode === "auto") {
+    if (macStatus === "invalid") {
+      status = "error";
+      error = {
+        code: "PKCS12_MAC_MISMATCH",
+        message: state.counters.failedDecrypts > 0
+          ? `PFX MAC 校验失败，且有 ${state.counters.failedDecrypts} 项加密内容解密失败${files.length > 0 ? `；已保留 ${files.length} 个部分产物` : ""}。`
+          : `PFX MAC 校验失败：口令错误或数据已被篡改${files.length > 0 ? `；已保留 ${files.length} 个部分产物` : ""}。`,
+      };
+    } else if (state.counters.failedDecrypts > 0) {
+      status = "error";
+      error = {
+        code: "PKCS12_DECRYPT_FAILED",
+        message: `有 ${state.counters.failedDecrypts} 项加密内容解密失败（${state.decryptErrors[0] || "口令错误或算法不受支持"}）${files.length > 0 ? `；已保留 ${files.length} 个部分产物` : ""}。`,
+      };
+    }
+  }
+
+  const json = {
+    version,
+    mode,
+    macStatus,
+    macAlgorithm: macAlgName,
+    macIterations,
+    safeContentsCount: state.counters.safeContents,
+    encryptedSafeContentsCount: state.counters.encryptedSafeContents,
+    encryptedBagCount: state.counters.encryptedBags,
+    decryptedCount: state.counters.decrypted,
+    failedDecryptCount: state.counters.failedDecrypts,
+    certCount: state.counters.certs,
+    keyCount: state.counters.keys,
+    hasPrivateKey: state.counters.keys > 0,
+    certificates: state.certSummaries,
+    bags: state.bagSummaries,
+  };
+
+  return {
+    status,
+    ...(error ? { error } : {}),
+    lines,
+    files,
+    json,
+    ...(warnings.length ? { warnings } : {}),
+    ...(state.counters.keys > 0 ? { sensitive: true } : {}),
+  };
 }
 
 /** 手工 HMAC（RFC 2104/6234 口径，哈希走 WebCrypto） */
@@ -695,35 +891,97 @@ async function hmacHash(subtleName, key, msg) {
   return digestBytes(subtleName, opad2);
 }
 
+function decodePfxText(rawText) {
+  const raw = String(rawText || "");
+  const stripped = raw.replace(/-----[A-Z ]+-----/g, "").trim();
+  if (!stripped) throw new Error("输入为空（粘贴 PFX 的 base64 或 hex）");
+  // base64 优先（PFX 常见形态）；首字节非 0x30 再试 hex
+  let der;
+  try { der = b64ToBytes(stripped); } catch { der = new Uint8Array(0); }
+  if (der.length === 0 || der[0] !== 0x30) {
+    try {
+      const h = hexToBytes(stripped);
+      if (h.length > 0 && h[0] === 0x30) der = h;
+    } catch { /* 保持 base64 结果 */ }
+  }
+  if (der.length === 0 || der[0] !== 0x30) throw new Error("输入不是 DER（首字节应为 0x30 SEQUENCE）");
+  return der;
+}
+
 // ============================================================
 // op 注册
 // ============================================================
 
 register({
   id: "pkcs12Parse",
+  metadataVersion: 1,
+  actionDefault: "unreviewed",
+  actionModes: [
+    { when: { mode: "parse" }, actionKind: "analyze", verbs: { run: "parse" } },
+    { when: { mode: "verify" }, actionKind: "analyze", verbs: { run: "verify" } },
+    { when: { mode: "decrypt" }, actionKind: "cipher", verbs: { run: "decrypt" } },
+  ],
+  tags: ["domain:cryptography", "domain:file-format", "purpose:inspection", "data:bytes"],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", optional: true },
+      { key: "status", source: "status", format: "text" },
+    ],
+  },
   cat: "filefmt",
   name: "PKCS#12/PFX 解析",
   desc: "PKCS#12/PFX 容器解析（RFC 7292）：版本/结构树、macData 口令完整性校验、口令解密 encryptedData 与 pkcs8ShroudedKeyBag（传统 pbeWithSHAAnd3-Key/2-KeyTripleDES、SHA/RC2-128/40 及 PBES2+PBKDF2+AES/3DES），证书列序列号/主题/有效期并输出 PEM，私钥输出 PKCS#8 PEM；不做证书链验证，口令只在本地处理零外发",
   params: [
-    { sensitive: true, key: "pass", label: "口令（加密内容才填）", type: "password", default: "", placeholder: "PFX 口令，留空按空口令尝试" },
+    { key: "mode", label: "操作模式", type: "select", default: "auto",
+      options: [
+        { value: "auto", label: "自动（校验 MAC 并尽力解析/解密，兼容旧行为）" },
+        { value: "parse", label: "仅结构解析（parse，跳过 MAC 与解密并拒绝口令）" },
+        { value: "verify", label: "MAC 完整性校验（verify）" },
+        { value: "decrypt", label: "解密导出（decrypt，要求含加密内容并校验 MAC）" },
+      ],
+    },
+    { sensitive: true, key: "pass", label: "口令（加密内容或 MAC 校验才填）", type: "password", default: "", placeholder: "PFX 口令，留空按空口令尝试" },
   ],
+  acceptsBytes: true,
   run: async (_text, p) => {
-    const raw = String(_text || "");
-    const stripped = raw.replace(/-----[A-Z ]+-----/g, "").trim();
-    if (!stripped) throw new Error("输入为空（粘贴 PFX 的 base64 或 hex）");
-    // base64 优先（PFX 常见形态）；首字节非 0x30 再试 hex
-    let der;
-    try { der = b64ToBytes(stripped); } catch { der = new Uint8Array(0); }
-    if (der.length === 0 || der[0] !== 0x30) {
-      try {
-        const h = hexToBytes(stripped);
-        if (h.length > 0 && h[0] === 0x30) der = h;
-      } catch { /* 保持 base64 结果 */ }
+    const opts = p || {};
+    const mode = opts.mode === undefined ? "auto" : opts.mode;
+    if (!PKCS12_MODES.includes(mode)) {
+      throw new Error(`未知操作模式：${String(mode)}`);
     }
-    if (der.length === 0 || der[0] !== 0x30) throw new Error("输入不是 DER（首字节应为 0x30 SEQUENCE）");
-    const pass = String((p && p.pass) ?? "");
-    const { lines, files } = await parsePfx(der, pass);
+    const pass = opts.pass == null ? "" : String(opts.pass);
+    if (mode === "parse" && pass !== "") {
+      throw new Error("parse 模式仅做结构解析，不接受口令；请清空口令或改用 verify / decrypt 模式。");
+    }
+
+    const rb = rawBytesOf(opts);
+    let der;
+    if (rb !== null) {
+      if (rb.length === 0) throw new Error("输入为空（PFX 字节为空）");
+      if (rb[0] === 0x30) {
+        der = rb;
+      } else {
+        der = decodePfxText(new TextDecoder("utf-8", { fatal: false }).decode(rb));
+      }
+    } else {
+      der = decodePfxText(_text);
+    }
+
+    const result = await parsePfx(der, pass, { mode });
+    const lines = [...result.lines];
+    if (result.error) {
+      lines.push("", `错误 [${result.error.code}]：${result.error.message}`);
+    }
     lines.push("", "说明：证书/私钥已输出为 PEM 可下载；本工具不做证书链验证；口令与私钥只在本地内存处理。");
-    return { text: lines.join("\n"), files };
+    return {
+      status: result.status,
+      ...(result.error ? { error: result.error } : {}),
+      text: lines.join("\n"),
+      files: result.files,
+      json: result.json,
+      ...(result.warnings ? { warnings: result.warnings } : {}),
+      ...(result.sensitive ? { sensitive: true } : {}),
+    };
   },
 });

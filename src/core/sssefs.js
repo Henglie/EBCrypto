@@ -262,6 +262,7 @@ function sssEFsRun(text, p = {}) {
 
 register({
   id: "sssEFs",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"operation","defaultView":"text","parameter":"inputEnc"}}},
   cat: "filefmt",
   name: "sssEFs 文件加密",
   desc: "兼容吾爱破解 sssEFs v1.2 文件格式：按比例异或选定字节，AES-256-ECB 加密尾部 JSON 信息；支持口令、自定义文件标识、加密字节数与文件头字节数。注意：该格式不是现代 AEAD，不提供强完整性证明。",
@@ -270,6 +271,7 @@ register({
   metadataVersion: 1,
   actionKind: "cipher",
   actionVerbs: { run: "encrypt" },
+  tags: ["domain:cryptography", "domain:file-format", "purpose:confidentiality", "data:file", "data:bytes"],
   actionModes: [
     { when: { mode: "encrypt" }, verbs: { run: "encrypt" } },
     { when: { mode: "decrypt" }, verbs: { run: "decrypt" } },

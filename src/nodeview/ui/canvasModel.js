@@ -1,21 +1,4 @@
-/**
- * canvasModel.js — 节点画布纯函数层（无 DOM、无事件、无算法）。
- *
- * 只做四件事：
- *   1. 图格式 v1 的克隆 / 规范化 / 结构校验（未知字段保留，保证往返不丢数据）；
- *   2. 端口几何：端口表 → 端口行号 → 节点尺寸 → 锚点坐标；
- *   3. SVG 贝塞尔走线；
- *   4. 连线合法性判定（方向、类型、自连、重复、成环）与对齐吸附计算。
- *
- * 图格式 v1（MT809 冻结）：
- *   { schemaVersion:1,
- *     nodes:[{ id, opId, direction, params, x, y, w?, collapsed?, disabled?, note? }],
- *     edges:[{ id, from:{node,port}, to:{node,port} }],
- *     groups:[{ id, title, x, y, w, h }],
- *     viewport:{ x, y, k } }
- *
- * 画布不认识任何算法的语义：端口表由宿主通过 portProvider 注入。
- */
+/* Native node workspace module. Graph execution, editing and persistence use explicit contracts. */
 
 export const SCHEMA_VERSION = 1;
 
@@ -102,12 +85,13 @@ export function normalizeGraph(raw, { strict = true } = {}) {
       ...clone(n),
       id,
       opId,
-      direction: n.direction === 'decode' ? 'decode' : (n.direction === 'encode' ? 'encode' : str(n.direction, 'encode')),
       params: n.params && typeof n.params === 'object' ? clone(n.params) : {},
       x: num(n.x, 0),
       y: num(n.y, 0),
       w,
     };
+    if (n.direction != null) node.direction = n.direction;
+    else if (!opId.startsWith('@')) node.direction = 'encode';
     if (n.collapsed === true) node.collapsed = true; else delete node.collapsed;
     if (n.disabled === true) node.disabled = true; else delete node.disabled;
     if (typeof n.note === 'string') node.note = n.note;
@@ -183,6 +167,7 @@ function portEntry(p) {
     id,
     dir,
     type: str(p && p.type, 'text'),
+    accepts: Array.isArray(p?.accepts) ? [...p.accepts] : [str(p?.type, 'text')],
     label: str(p && p.label, id),
     required: !!(p && p.required),
   };
@@ -284,7 +269,9 @@ export function validateConnection({ graph, from, to, getPorts, rtl = false }) {
   if (from.node === to.node) return { ok: false, code: 'self', vars: {} };
   const dup = graph.edges.some((e) => e.from.node === from.node && e.from.port === from.port && e.to.node === to.node && e.to.port === to.port);
   if (dup) return { ok: false, code: 'duplicate', vars: {} };
-  const compat = pa.type === pb.type || pa.type === 'any' || pb.type === 'any';
+  const occupied = graph.edges.some(e => e.to.node === to.node && e.to.port === to.port);
+  if (occupied) return { ok: false, code: 'occupied', vars: { port: to.port } };
+  const compat = pb.accepts.includes(pa.type) || pa.type === 'any' || pb.type === 'any';
   if (!compat) return { ok: false, code: 'type', vars: { from: pa.type, to: pb.type } };
   if (createsCycle(graph, from.node, to.node)) return { ok: false, code: 'cycle', vars: {} };
   void rtl;

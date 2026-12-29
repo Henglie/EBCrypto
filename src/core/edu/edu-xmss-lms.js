@@ -19,6 +19,7 @@ export default {
       "SK_SEED 和 PUB_SEED 千万别填反：SK_SEED 派生 WOTS 私钥（机密），PUB_SEED 只派生掩码（公开）。",
       "CTF 复现向量直接抄 placeholder 里的 KAT 种子，root 应为 B901B8D9332FE458…。",
       "公钥两种口径都认：64B 裸 root‖PUB_SEED 或 68B 带算法 OID 0x00000001 前缀。",
+      "安全状态与边界（2026-12 复核）：XMSS（RFC 8391 / NIST SP 800-208）基于纯哈希树构造，安全假设仅依赖 SHA-2 族，在标准参数下未被攻破，且完全不受结构化格理论量子界或非标格/秩度量候选（如 HAWK、LOCKER）影响；生产重点在于严防索引状态重用与侧信道/故障注入。",
     ],
     aka: ["XMSS 密钥生成", "XMSS keygen", "RFC 8391 密钥", "XMSS-SHA2_10_256 密钥", "XMSS Merkle 树生成", "基于哈希的签名密钥", "hash-based signature keygen", "XMSS 公钥生成", "WOTS+ 树密钥", "后量子签名密钥 XMSS", "XMSS root 计算", "有状态签名密钥", "XMSS key pair", "状态哈希签名密钥"],
   },
@@ -37,6 +38,7 @@ export default {
       "真实系统必须把 index 持久化到磁盘再输出签名（RFC 8391 明确要求先更新 state 后发签名）。",
       "签名的 4 字节前缀就是 index——CTF 里看到 00000000 开头的 2500B blob 大概率就是 XMSS-SHA2_10_256 签名。",
       "index 由签名自带，验签方从签名里读——伪造者改 index 会导致 H_msg 重算不一致而验签失败。",
+      "安全实现边界（2026-12 复核）：XMSS 标准参数本身未受实破；除严格单调状态持久化外，生产签名必须防范对 PRF 与 WOTS+ 链的侧信道与故障注入攻击（使用常时间与防故障实现）。",
     ],
     aka: ["XMSS 签名", "XMSS sign", "RFC 8391 签名", "XMSS-SHA2_10_256 签名", "WOTS+ 签名", "Merkle 树签名", "哈希签名", "hash-based signature", "后量子签名 XMSS", "有状态签名", "stateful hash signature", "XMSS 一次性签名树", "XMSS authentication path", "L-tree 签名"],
   },
@@ -55,6 +57,7 @@ export default {
       "验签通过 ≠ 安全：如果同一 index 的两条不同签名都流传，整棵树作废，CTF 题目常考这一点。",
       "排查验签失败：先查消息编码（text/hex 弄反必挂），再查 pk 是否多了/少了 OID 前缀。",
       "2500B 是 XMSS-SHA2_10_256 的标志尺寸；签名长度不对说明参数集认错了。",
+      "安全状态（2026-12 复核）：XMSS 纯哈希签名算法在标准参数下保持安全，不受格密码渐近理论结果影响；注意验签本身无法识别发送方是否违规重用过同一 index。",
     ],
     aka: ["XMSS 验签", "XMSS verify", "RFC 8391 验证", "XMSS 签名校验", "WOTS+ 验签", "Merkle 树验证", "哈希签名验证", "hash-based verify", "后量子验签", "XMSS root 重算", "认证路径验证", "XMSS signature verification", "有状态签名验证", "XMSS pkFromSig"],
   },
@@ -62,7 +65,7 @@ export default {
     what: "LMS（RFC 8554，Leighton-Micali Signature）单级或 HSS 两级签名：LM-OTS 哈希链 + Merkle 树（LMS），多棵树层级相叠（HSS）实现海量签名。",
     principle:
       "LM-OTS：私钥元素 x[i]=H(I‖q‖i‖0xff‖SEED)（Appendix A 伪随机派生，只需记 32B SEED+16B I），对消息哈希 Q 的每个 w 位系数走对应步数的哈希链，Cksm 校验和防「只进不退」篡改。LMS 树：32 个 LM-OTS 公钥经 D_LEAF(0x8282)/D_INTR(0x8383) 域分隔哈希建树。\n\n" +
-      "HSS：顶层树签「底层树的公钥」，底层树才签消息——密钥生成时间从 $2^{(h1+h2)}$ 降到 $2^{h1} + 2^{h2}$，这是它相对单棵大树的核心优势。",
+      "HSS：顶层树签「底层树的公钥」，底层树才签消息——密钥生成时间从 $2^{h_1+h_2}$ 降到 $2^{h_1} + 2^{h_2}$，这是它相对单棵大树的核心优势。",
     usage:
       "选模式（单级/两级）、各级参数集（h=5/10，w=4/8，RFC 允许两级不同，官方向量 TC2 就是顶层 H10/W4 + 底层 H5/W8）、各级 SEED/I/index/随机数 C。全固定即可逐字节复现 RFC 8554 Appendix F 的 Test Case 2 签名。",
     examples: [
@@ -70,10 +73,11 @@ export default {
     ],
     tips: [
       "LMS 签名自描述：开头 4 字节 q，后面 LMOTS typecode 决定签名长度——CTF 里可直接按 typecode 解析结构。",
-      "w=8 签名短（p=34）但链长 255；w=4 签名长（p=67）但链短一半——空间换时间。",
+      "w=8 签名短（p=34）但链长 255；w=4 签名长（p=67）但链长仅 15 步——空间换时间。",
       "D_MESG=0x8181、D_PBLC=0x8080、D_LEAF=0x8282、D_INTR=0x8383 四个域分隔符是 LMS 的身份证，实现错一个全盘皆输。",
       "HSS 的 Nspk 字段=级数-1；L=1 时 HSS 签名就是 u32str(0)‖LMS 签名。",
       "⚠ 和 XMSS 一样：q 是一次性资源，重用=私钥泄露。",
+      "安全状态与边界（2026-12 复核）：LMS/HSS（RFC 8554 / NIST SP 800-208）基于纯哈希树，在标准参数下未被攻破且免疫结构化格理论量子算法与非标格候选漏洞；生产环境除强制一次性索引持久化外，还需采用常时间与抗故障注入实现保护 LM-OTS 密钥派生。",
     ],
     aka: ["LMS 签名", "HSS 签名", "RFC 8554 签名", "LMS sign", "HSS hierarchical signature", "LM-OTS 签名", "Leighton-Micali 签名", "LMS 哈希签名", "hash-based signature LMS", "后量子签名 LMS", "多级 Merkle 签名", "LMS Merkle 树签名", "LMOTS Winternitz 签名", "有状态哈希签名", "NIST SP 800-208 LMS"],
   },
@@ -92,6 +96,7 @@ export default {
       "验签失败排查顺序：typecode 是否被截断 → 公钥/签名字节长度 → 消息编码一致性。",
       "「候选根节点不符」但公钥没被改过？查消息是不是差了一个字节、或 C/y 元素被调换顺序。",
       "LMS 验签同样检测不出 index 重用——两个不同消息的签名共用一个 q 即为致命信号。",
+      "安全状态（2026-12 复核）：LMS/HSS 仅依赖哈希原语安全性，标准化参数保持稳固（广泛用于固件与引导链验签），与格签名（ML-DSA / FN-DSA）可共同构成多假设密码敏捷体系。",
     ],
     aka: ["LMS 验签", "HSS 验签", "RFC 8554 验证", "LMS verify", "LM-OTS 验证", "Leighton-Micali 验签", "LMS 签名校验", "hash-based verify LMS", "后量子验签 LMS", "HSS 证书链验证", "Merkle 树验证 LMS", "LMS signature verification", "多级哈希签名验证", "SP 800-208 验签"],
   },

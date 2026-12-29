@@ -1,7 +1,10 @@
-import { LOCAL_TOOL_CATALOG, LOCAL_TOOLS_SCHEMA, LOCAL_TOOL_MIRRORS } from '../core/localToolCatalog.js';
-import { bridgeHealth } from '../core/localBridge.js';
+import { uiServices } from "../engine/uiServices.js";
+import { LOCAL_TOOL_CATALOG, LOCAL_TOOLS_SCHEMA, formatLocalToolArgv, formatLocalToolCommand } from '../engine/domains/platform.js';
+import { bridgeHealth } from '../engine/domains/platform.js';
+import { fetchLocalBridge } from '../engine/domains/platform.js';
 import { icon as iconSvg } from './icons.js';
 import { attachModalLifecycle, closeModalSurface } from './modalLifecycle.js';
+import { enterSurface, animateFeedback } from './expressiveMotion.js';
 
 export const LOCAL_TOOLS_TEXT = {
   title: ['本机环境工具管理', 'Local environment tools'],
@@ -25,10 +28,16 @@ export const LOCAL_TOOLS_TEXT = {
   metadataNote: ['元数据版本不代表模块可导入或 ABI 兼容。npm 逐个读取所选目录的 package.json，不运行 npm list / require。SageMath 仅检测本机 sage 命令，不把同名 pip 包算作已装。', 'Metadata versions do not prove importability or ABI compatibility. npm detection reads package.json without npm list / require. SageMath requires a local sage command.'],
   searchEmpty: ['输入关键词过滤', 'Type to filter'],
   version: ['版本', 'Version'], mirror: ['镜像', 'Mirror'], defaultMirror: ['官方源', 'Official'], tunaMirror: ['清华镜像', 'TUNA mirror'], aliyunMirror: ['阿里云镜像', 'Aliyun mirror'], ustcMirror: ['中科大镜像', 'USTC mirror'], tencentMirror: ['腾讯云镜像', 'Tencent Cloud mirror'], path: ['路径', 'Path'], copyPath: ['复制路径', 'Copy path'],
+  cancelJob: ['取消任务', 'Cancel job'], cancelling: ['正在取消…', 'Cancelling…'], jobCancelled: ['操作已取消', 'Operation cancelled'],
+  jobLog: ['任务日志', 'Job log'], copyLog: ['复制日志', 'Copy log'], logCopied: ['日志已复制', 'Log copied'], dismissLog: ['关闭日志', 'Dismiss log'], noLogYet: ['等待命令输出…', 'Waiting for command output…'],
+  readonlyScopeHint: ['当前 npm 范围为只读检测，切回「应用专用目录」后可安装或卸载', 'Selected npm scope is read-only; switch to App-managed directory to install or uninstall.'],
+  noPipHint: ['未检测到可用 Python / pip 解释器', 'No usable Python / pip interpreter detected.'],
+  noNodeHint: ['未检测到可用 Node / npm 运行时', 'No usable Node / npm runtime detected.'],
+  jobRunning: ['运行中', 'Running'], jobSucceeded: ['已完成', 'Succeeded'], jobFailed: ['失败', 'Failed'], jobCancelledBadge: ['已取消', 'Cancelled'], executedCmd: ['执行参数', 'Command argv'],
 };
 
 function isCnBase() {
-  if (typeof globalThis.window?.__ebctfIsCnBase === 'function') return globalThis.window.__ebctfIsCnBase();
+  if (typeof globalThis.window?.__ebctfIsCnBase === 'function') return globalThis.uiServices.isCnBase();
   const lang = globalThis.document?.documentElement.lang || globalThis.navigator?.language || 'zh';
   return /^(zh|bo|ug|za-Latn|mn-Mong)/i.test(lang);
 }
@@ -69,30 +78,53 @@ const button = (label, action, attrs = {}) => el('button', { type: 'button', onc
 const link = (label, url) => el('a', { class: 'lt-link', href: url, target: '_blank', rel: 'noopener noreferrer', referrerpolicy: 'no-referrer' }, label);
 
 async function defaultRequest(action, payload, { signal } = {}) {
-  const response = await fetch(`http://127.0.0.1:8181/api/local-tools/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal, cache: 'no-store', credentials: 'omit' });
+  const response = await fetchLocalBridge(`http://127.0.0.1:8181/api/local-tools/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal, cache: 'no-store', credentials: 'omit' });
   const value = await response.json().catch(() => null);
   if (!response.ok || !value?.ok || value.schema !== LOCAL_TOOLS_SCHEMA) throw new Error(value?.error || `HTTP ${response.status}`);
   return value;
 }
 
-/** Page-internal M3 confirmation sheet. Never uses window.confirm (project ruling). */
-function confirmSheet({ title, message, confirmLabel, cancelLabel, danger = true }) {
+/** Shared M3 confirmation sheet; optional async action keeps the sheet open until it settles. */
+export function confirmSheet({ title, message, content, confirmLabel, cancelLabel, danger = true, onConfirm, pendingLabel, errorLabel, inertBackground = true }) {
   return new Promise(resolve => {
     const previous = document.activeElement;
     const overlay = el('div', { class: 'lt-confirm' });
     const cancel = button(cancelLabel, () => close(false), { class: 'lt-confirm-cancel' });
-    const accept = button(confirmLabel, () => close(true), { class: `lt-confirm-accept${danger ? ' danger' : ''}` });
+    const accept = button(confirmLabel, run, { class: `lt-confirm-accept${danger ? ' danger' : ''}` });
+    const body = el('p', { 'aria-live': 'polite' }, message);
     const dialog = el('div', { class: 'lt-confirm-card', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'lt-confirm-title' },
-      el('h2', { id: 'lt-confirm-title' }, title), el('p', {}, message), el('div', { class: 'lt-confirm-actions' }, cancel, accept));
+      el('h2', { id: 'lt-confirm-title' }, title), body, content, el('div', { class: 'lt-confirm-actions' }, cancel, accept));
     let closed = false;
+    let pending = false;
     const close = value => {
-      if (closed) return;
+      if (closed || pending) return;
       closed = true;
       closeModalSurface(overlay);
       resolve(value);
     };
+    async function run() {
+      if (closed || pending) return;
+      if (!onConfirm) return close(true);
+      pending = true;
+      cancel.disabled = accept.disabled = true;
+      if (content) content.inert = true;
+      dialog.setAttribute('aria-busy', 'true');
+      body.textContent = pendingLabel || message;
+      try {
+        await onConfirm();
+        pending = false;
+        close(true);
+      } catch (error) {
+        pending = false;
+        cancel.disabled = accept.disabled = false;
+        if (content) content.inert = false;
+        dialog.removeAttribute('aria-busy');
+        body.textContent = typeof errorLabel === 'function' ? errorLabel(error) : (errorLabel || message);
+        accept.focus({ preventScroll: true });
+      }
+    }
     overlay.append(dialog); document.body.append(overlay);
-    attachModalLifecycle(overlay, { dialog, onClose: () => close(false), initialFocus: cancel, restoreFocusTo: previous });
+    attachModalLifecycle(overlay, { dialog, onClose: () => close(false), initialFocus: cancel, restoreFocusTo: previous, inertBackground });
   });
 }
 
@@ -101,12 +133,25 @@ export function renderLocalToolsPage(host, options = {}) {
   host.querySelector('.local-tools-page')?.dispose?.();
   const root = el('section', { class: 'local-tools-page', 'aria-label': text('title') }); host.replaceChildren(root);
   const request = options.request || defaultRequest;
-  let data = null, dead = false, sequence = 0, mirror = 'default', busy = '';
+  let data = null, dead = false, sequence = 0, mirror = 'default', busy = '', activeJobId = null;
   const controllers = new Set();
   const status = el('p', { class: 'lt-status', role: 'status', 'aria-live': 'polite' }, text('checking'));
   const controls = el('div', { class: 'lt-controls' });
   const grid = el('div', { class: 'lt-grid' });
   const resultCount = el('p', { class: 'lt-count', role: 'status' });
+  const jobTitle = el('strong', { class: 'lt-job-title' });
+  const jobBadge = el('span', { class: 'lt-badge' });
+  const jobCancelBtn = button(text('cancelJob'), () => cancelActiveJob(), { class: 'lt-action lt-action--danger lt-job-cancel', hidden: true });
+  const jobCopyLogBtn = button(text('copyLog'), () => copyLogText(), { class: 'lt-copy' });
+  const jobDismissBtn = button(text('dismissLog'), () => { jobPanel.hidden = true; }, { class: 'lt-copy' });
+  const jobCmdEl = el('code', { class: 'lt-job-cmd', dir: 'ltr' });
+  const jobLogEl = el('pre', { class: 'lt-job-log', dir: 'ltr' });
+  const jobPanel = el('section', { class: 'lt-job-panel', hidden: true, 'aria-live': 'polite', 'aria-label': text('jobLog') },
+    el('div', { class: 'lt-job-head' },
+      el('div', { class: 'lt-job-head-left' }, jobTitle, jobBadge),
+      el('div', { class: 'lt-job-head-actions' }, jobCancelBtn, jobCopyLogBtn, jobDismissBtn)),
+    el('div', { class: 'lt-job-cmd-row' }, el('span', { class: 'lt-meta-key' }, text('executedCmd')), jobCmdEl),
+    jobLogEl);
   const field = (label, id, values, extra = '') => {
     const select = el('select', { id, class: 'lt-select', 'aria-label': label }, ...values.map(([value, caption]) => el('option', { value }, caption)));
     controls.append(el('div', { class: `lt-field ${extra}`.trim() }, el('span', { class: 'lt-field-label', id: `${id}-label` }, label), select));
@@ -118,7 +163,7 @@ export function renderLocalToolsPage(host, options = {}) {
   const scope = field(text('scope'), 'lt-scope', [['managed', text('managed')]]);
   const mirrorField = field(localLabel('mirror'), 'lt-mirror', [['default', localLabel('defaultMirror')], ['tuna', localLabel('tunaMirror')], ['aliyun', localLabel('aliyunMirror')], ['ustc', localLabel('ustcMirror')], ['tencent', localLabel('tencentMirror')]]);
   mirrorField.value = mirror;
-  mirrorField.addEventListener('change', () => { mirror = mirrorField.value || 'default'; });
+  mirrorField.addEventListener('change', () => { mirror = mirrorField.value || 'default'; renderCards(false); });
   const search = el('input', { type: 'search', placeholder: text('search'), 'aria-label': text('search') });
   search.id = 'lt-search';
   const searchField = el('label', { class: 'lt-field lt-field--search', for: 'lt-search' }, el('span', { class: 'lt-field-label' }, localLabel('searchLabel')), search);
@@ -131,6 +176,7 @@ export function renderLocalToolsPage(host, options = {}) {
       el('div', { class: 'lt-hero-copy' }, el('h1', {}, text('title')), el('p', { class: 'lt-sub' }, text('subtitle'))),
       refresh),
     el('div', { class: 'lt-status-row' }, status, resultCount),
+    jobPanel,
     controls,
     grid,
     el('p', { class: 'lt-note' }, text('metadataNote')),
@@ -145,66 +191,153 @@ export function renderLocalToolsPage(host, options = {}) {
     if (!values.length) select.append(el('option', { value: '' }, text('none')));
     select.value = selected || ''; select.disabled = !values.length;
   }
-  async function detect(force = false) {
-    const token = ++sequence; refresh.disabled = true; status.textContent = text('checking'); status.dataset.state = 'busy';
+  function setStatus(msg, state) {
+    if (state !== undefined) status.dataset.state = state;
+    if (status.textContent !== msg) {
+      status.textContent = msg;
+      if (msg) animateFeedback(status);
+    }
+  }
+  async function detect(force = false, { keepStatus = false } = {}) {
+    const token = ++sequence; refresh.disabled = true;
+    if (!keepStatus) setStatus(text('checking'), 'busy');
     try {
       if (!options.request && !data) { const health = await bridgeHealth(); if (!health.ok) throw new Error(text('static')); }
       const result = await call('detect', { refresh: force, ...(python.value ? { pythonId: python.value } : {}), ...(node.value ? { nodeId: node.value } : {}), ...(scope.value ? { npmScope: scope.value } : {}) });
-      if (dead || token !== sequence) return; data = result; status.textContent = text('connected'); status.dataset.state = 'ok';
+      if (dead || token !== sequence) return; data = result;
+      if (!keepStatus) setStatus(text('connected'), 'ok');
     } catch (error) {
-      if (!dead && token === sequence) { data = null; status.dataset.state = 'error'; status.textContent = `${text('static')} ${error.message === text('static') ? '' : error.message}`.trim(); }
+      if (!dead && token === sequence) { data = null; setStatus(`${text('static')} ${error.message === text('static') ? '' : error.message}`.trim(), 'error'); }
     } finally {
       if (!dead && token === sequence) {
         refresh.disabled = false;
         setOptions(python, data?.interpreters?.map(value => [value.id, `${value.default ? text('default') + ' · ' : ''}${value.version} · ${value.path}`]) || [], data?.selected?.pythonId);
         setOptions(node, data?.nodes?.map(value => [value.id, value.path]) || [], data?.selected?.nodeId);
         setOptions(scope, data?.npmScopes?.map(value => [value.id, `${value.id === 'managed' ? text('managed') : text('readonly')} · ${value.path}`]) || [['managed', text('managed')]], data?.selected?.npmScope || 'managed');
-        renderCards();
+        renderCards(true);
       }
     }
   }
-  async function copyText(value) {
-    try { await navigator.clipboard.writeText(value); status.textContent = text('copied'); status.dataset.state = 'ok'; }
-    catch { status.textContent = text('copyFailed'); status.dataset.state = 'error'; }
+  async function copyText(value, successKey = 'copied') {
+    try { await navigator.clipboard.writeText(value); setStatus(text(successKey), 'ok'); }
+    catch { setStatus(text('copyFailed'), 'error'); }
+  }
+  function copyLogText() {
+    copyText(jobLogEl.textContent || '', 'logCopied');
   }
   function targetArgs(item) {
     return item.kind === 'pip'
       ? { pythonId: data?.selected?.pythonId }
       : { nodeId: data?.selected?.nodeId, npmScope: data?.selected?.npmScope || 'managed' };
   }
+  function isReadonlyNpmScope() {
+    const sel = data?.selected?.npmScope;
+    return !!data && ((sel && sel !== 'managed') || data.install?.npm === false);
+  }
+  function disabledReason(item, action = 'install') {
+    if (!data) return text('static');
+    if (item.kind === 'npm') {
+      if (isReadonlyNpmScope()) return text('readonlyScopeHint');
+      if (!data.selected?.nodeId) return text('noNodeHint');
+      if (action === 'uninstall' && data.install?.uninstallNpm === false) return text('readonlyScopeHint');
+    }
+    if (item.kind === 'pip') {
+      if (!data.selected?.pythonId || data.pipAvailable === false || data.install?.pip === false) return text('noPipHint');
+      if (action === 'uninstall' && data.install?.uninstallPip === false) return text('noPipHint');
+    }
+    return text('static');
+  }
   function installReady(item) {
     if (!data) return false;
     return item.kind === 'pip'
       ? !!data.selected?.pythonId && data.pipAvailable !== false && data.install?.pip !== false
-      : !!data.selected?.nodeId && data.install?.npm !== false;
+      : !!data.selected?.nodeId && !isReadonlyNpmScope();
   }
   function uninstallReady(item) {
     if (!data || data.tools?.[item.id]?.status !== 'installed') return false;
-    return item.kind === 'pip' ? data.install?.uninstallPip !== false && !!data.selected?.pythonId : data.install?.uninstallNpm !== false && !!data.selected?.nodeId;
+    return item.kind === 'pip'
+      ? data.install?.uninstallPip !== false && !!data.selected?.pythonId
+      : data.install?.uninstallNpm !== false && !!data.selected?.nodeId && !isReadonlyNpmScope();
+  }
+  function renderJobState(item, action, state, fallbackCmd = '') {
+    const st = state?.state || 'running';
+    jobPanel.hidden = false;
+    jobPanel.dataset.state = st;
+    jobTitle.textContent = `${action === 'uninstall' ? text('uninstall') : text('install')} · ${item.name} (${item.package})`;
+    const badgeMap = {
+      running: ['jobRunning', 'lt-badge--unavailable'],
+      cancelling: ['cancelling', 'lt-badge--unavailable'],
+      succeeded: ['jobSucceeded', 'lt-badge--installed'],
+      cancelled: ['jobCancelledBadge', 'lt-badge--missing'],
+      failed: ['jobFailed', 'lt-badge--error'],
+    };
+    const [bKey, bCls] = badgeMap[st] || ['jobRunning', ''];
+    jobBadge.textContent = text(bKey);
+    jobBadge.className = `lt-badge ${bCls}`.trim();
+    const argvText = state?.plan?.argv?.length ? formatLocalToolArgv(state.plan.argv) : fallbackCmd;
+    jobCmdEl.textContent = argvText || item.package;
+    const logText = typeof state?.log === 'string' && state.log.length ? state.log : (st === 'running' || st === 'cancelling' ? text('noLogYet') : (state?.reason || ''));
+    jobLogEl.textContent = logText;
+    jobLogEl.scrollTop = jobLogEl.scrollHeight;
+    const active = st === 'running' || st === 'cancelling';
+    jobCancelBtn.hidden = !active;
+    jobCancelBtn.disabled = st !== 'running' || !activeJobId;
+    jobCancelBtn.textContent = st === 'cancelling' ? text('cancelling') : text('cancelJob');
+    jobDismissBtn.hidden = active;
+  }
+  async function cancelActiveJob() {
+    if (!activeJobId) return;
+    jobCancelBtn.disabled = true;
+    jobCancelBtn.textContent = text('cancelling');
+    setStatus(text('cancelling'), 'busy');
+    try {
+      const res = await call('cancel', { jobId: activeJobId });
+      if (res?.job) {
+        jobPanel.dataset.state = res.job.state || 'cancelling';
+        jobBadge.textContent = text('cancelling');
+        if (typeof res.job.log === 'string' && res.job.log.length) jobLogEl.textContent = res.job.log;
+      }
+    } catch (error) {
+      setStatus(`${text('installFailed')}: ${error.message}`, 'error');
+    }
   }
   async function runJob(item, action, trigger) {
     if (busy) return;
     busy = item.id; trigger.disabled = true;
     const original = trigger.textContent;
     trigger.textContent = action === 'uninstall' ? localLabel('uninstalling') : localLabel('installing');
+    const fallbackCmd = commandText(item, action);
     try {
       const job = await call(action, { id: item.id, mirror, ...targetArgs(item) });
-      status.textContent = `${action === 'uninstall' ? text('uninstalling') : text('installing')} ${job.plan?.argv?.slice(-1)[0] || item.package}`;
-      status.dataset.state = 'busy';
       let state = job.job;
+      activeJobId = state?.jobId || null;
+      setStatus(`${action === 'uninstall' ? text('uninstalling') : text('installing')} ${state?.plan?.argv?.slice(-1)[0] || item.package}`, 'busy');
+      renderJobState(item, action, state, fallbackCmd);
       while (state && ['running', 'cancelling'].includes(state.state)) {
-        await new Promise(resolve => setTimeout(resolve, 350));
+        await new Promise(resolve => setTimeout(resolve, options.pollMs ?? 350));
         state = (await call('job', { jobId: state.jobId })).job;
         if (dead) return;
+        renderJobState(item, action, state, fallbackCmd);
       }
+      activeJobId = null;
+      renderJobState(item, action, state, fallbackCmd);
       if (state?.state === 'succeeded') {
-        status.textContent = action === 'uninstall' ? text('uninstalledNow') : text('installedNow');
-        status.dataset.state = 'ok';
-        await detect(true);
-      } else throw new Error(state?.reason || text('installFailed'));
+        setStatus(action === 'uninstall' ? text('uninstalledNow') : text('installedNow'), 'ok');
+        await detect(true, { keepStatus: true });
+      } else if (state?.state === 'cancelled') {
+        setStatus(text('jobCancelled'), 'cancelled');
+        await detect(true, { keepStatus: true });
+      } else {
+        throw new Error(state?.reason || text('installFailed'));
+      }
     } catch (error) {
-      status.textContent = `${text('installFailed')}: ${error.message}`; status.dataset.state = 'error';
+      activeJobId = null;
+      setStatus(`${text('installFailed')}: ${error.message}`, 'error');
+      if (!jobPanel.hidden && ['running', 'cancelling'].includes(jobPanel.dataset.state)) {
+        renderJobState(item, action, { state: 'failed', reason: error.message, log: jobLogEl.textContent }, fallbackCmd);
+      }
     } finally {
+      activeJobId = null;
       busy = ''; trigger.disabled = false; trigger.textContent = original;
     }
   }
@@ -217,30 +350,21 @@ export function renderLocalToolsPage(host, options = {}) {
     if (!ok || dead) return;
     await runJob(item, 'uninstall', trigger);
   }
-  const quote = value => /[\s"]/.test(value) ? `"${value.replace(/"/g, '\\"')}"` : value;
-  function commandText(item) {
-    const mirrorInfo = LOCAL_TOOL_MIRRORS[mirror] || LOCAL_TOOL_MIRRORS.default;
-    if (item.kind === 'pip') {
-      const pythonPath = data?.interpreters?.find(value => value.id === data?.selected?.pythonId)?.path || 'python';
-      return `${quote(pythonPath)} -I -m pip --isolated install --no-input --prefer-binary --index-url ${mirrorInfo.pip} -- ${item.package}`;
-    }
-    if (item.kind === 'npm') {
-      const selected = data?.nodes?.find(value => value.id === data?.selected?.nodeId);
-      const nodePath = selected?.path || 'node';
-      const npmCli = selected?.npmCli || '<npm-cli.js>';
-      const prefix = (data?.npmScopes?.find(value => value.id === 'managed')?.path || '').replace(/[\\/]node_modules[\\/]?$/, '') || '<npm-prefix>';
-      return `${quote(nodePath)} ${quote(npmCli)} install --prefix ${quote(prefix)} --ignore-scripts --no-audit --no-fund --package-lock=false --save=false --registry=${mirrorInfo.npm} -- ${item.package}`;
-    }
-    return '';
+  function commandText(item, action = 'install') {
+    return formatLocalToolCommand(item, { action, mirror, data });
   }
-  function renderCards() {
+  function renderCards(animate = false) {
     const query = search.value.trim().toLocaleLowerCase();
     const order = ['runtime', 'crypto', 'math', 'general']; const levels = { common: 0, intermediate: 1 };
     const list = LOCAL_TOOL_CATALOG.filter(item => (category.value === 'all' || category.value === item.category) && (level.value === 'anyLevel' || level.value === item.level) && [item.name, item.package, ...item.modules, item.purpose, item.purposeEn].join(' ').toLocaleLowerCase().includes(query))
       .sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category) || (levels[a.level] ?? 9) - (levels[b.level] ?? 9) || a.name.localeCompare(b.name));
     resultCount.textContent = `${list.length} / ${LOCAL_TOOL_CATALOG.length} ${localLabel('count')}`;
     grid.replaceChildren();
-    if (!list.length) { grid.append(el('p', { class: 'lt-empty' }, text('noMatches'))); return; }
+    if (!list.length) {
+      grid.append(el('p', { class: 'lt-empty' }, text('noMatches')));
+      if (animate) enterSurface(grid, 5, { duration: 155 });
+      return;
+    }
     let current = null;
     for (const item of list) {
       if (!current || current.id !== item.category) {
@@ -251,13 +375,16 @@ export function renderLocalToolsPage(host, options = {}) {
         grid.append(details); current = { id: item.category, body, count, total: 0 };
       }
       current.total++;
-      const info = data?.tools?.[item.id]; const state = info?.status || 'unknown'; const cmd = commandText(item);
+      const info = data?.tools?.[item.id]; const state = info?.status || 'unknown';
+      const cmdAction = state === 'installed' ? 'uninstall' : 'install';
+      const cmd = commandText(item, cmdAction);
+      const cmdLabel = cmdAction === 'uninstall' ? localLabel('uninstallCommand') : localLabel('installCommand');
       const installable = item.kind === 'pip' || item.kind === 'npm';
-      const installBtn = installable ? button(localLabel('install'), () => runJob(item, 'install', installBtn), { class: 'lt-action lt-action--primary', disabled: !installReady(item), hidden: state === 'installed', title: installReady(item) ? '' : text('static') }) : null;
-      const uninstallBtn = installable ? button(localLabel('uninstall'), () => uninstall(item, uninstallBtn), { class: 'lt-action lt-action--danger', disabled: !uninstallReady(item), hidden: state !== 'installed' }) : null;
+      const installBtn = installable ? button(localLabel('install'), () => runJob(item, 'install', installBtn), { class: 'lt-action lt-action--primary', disabled: !installReady(item), hidden: state === 'installed', title: installReady(item) ? '' : disabledReason(item, 'install') }) : null;
+      const uninstallBtn = installable ? button(localLabel('uninstall'), () => uninstall(item, uninstallBtn), { class: 'lt-action lt-action--danger', disabled: !uninstallReady(item), hidden: state !== 'installed', title: uninstallReady(item) ? '' : disabledReason(item, 'uninstall') }) : null;
       const copyBtn = installable ? button(localLabel('copy'), () => copyText(cmd || ''), { class: 'lt-copy' }) : null;
       const commandBlock = el('div', { class: 'lt-command-block' },
-        el('div', { class: 'lt-command-head' }, el('span', {}, installable ? localLabel('installCommand') : text('installHint')), copyBtn),
+        el('div', { class: 'lt-command-head' }, el('span', {}, installable ? cmdLabel : text('installHint')), copyBtn),
         installable ? el('pre', { class: 'lt-command', dir: 'ltr' }, cmd) : el('p', { class: 'lt-command-note' }, text('notInstallable')));
       const badge = el('span', { class: `lt-badge lt-badge--${state}`, title: info?.error || '' }, localLabel(state));
       const card = el('article', { class: 'lt-card', 'data-tool-id': item.id, 'data-state': state },
@@ -279,11 +406,13 @@ export function renderLocalToolsPage(host, options = {}) {
         el('div', { class: 'lt-card-actions' },
           link(localLabel('website'), item.url),
           installBtn, uninstallBtn),
-        installable ? el('details', { class: 'lt-command-details' }, el('summary', {}, icon('terminal'), el('span', {}, localLabel('installCommand'))), commandBlock) : null);
+        installable ? el('details', { class: 'lt-command-details' }, el('summary', {}, icon('terminal'), el('span', {}, cmdLabel)), commandBlock) : null);
       current.body.append(card); current.count.textContent = `${current.total} ${localLabel('count')}`;
     }
+    if (animate) enterSurface(grid, 6, { duration: 165 });
   }
-  for (const fieldNode of [search, category, level]) fieldNode.addEventListener(fieldNode === search ? 'input' : 'change', renderCards);
+  search.addEventListener('input', () => renderCards(false));
+  for (const fieldNode of [category, level]) fieldNode.addEventListener('change', () => renderCards(true));
   for (const fieldNode of [python, node, scope]) fieldNode.addEventListener('change', () => detect(true));
   const observer = new MutationObserver(() => { if (!root.isConnected) root.dispose(); }); observer.observe(host, { childList: true });
   root.dispose = () => { dead = true; sequence++; controllers.forEach(value => value.abort()); observer.disconnect(); };

@@ -325,7 +325,7 @@ register({
   actionKind: "analyze",
   actionVerbs: {"run":"parse"},
   tags: ["domain:analysis","data:text"], cat: "textProcessing", name: "URL Query 解析",
-  desc: "解析 URL 查询串（? 后的 k=v&k=v），percent-decode + '+' 转空格，逐行列出键值。支持传入完整 URL；mode=uri 时同 CyberChef Parse URI 输出协议/认证/主机/端口/路径/参数/锚点。",
+  desc: "解析 URL 查询串（? 后的 k=v&k=v），percent-decode + '+' 转空格，逐行列出键值。支持传入完整 URL；mode=uri 时按 RFC 3986 输出协议/认证/主机/端口/路径/参数/锚点。",
   params: [
     { key: "mode", label: "模式", type: "select", default: "query", options: [
       { value: "query", label: "Query 解析（原有模式）" },

@@ -39,7 +39,7 @@ export default {
       { in: "192.168.1.0/24", out: "子网掩码:    255.255.255.0\n广播地址:    192.168.1.255\n主机最小:    192.168.1.1\n主机最大:    192.168.1.254\n主机数量:    254", desc: "excerpt" },
     ],
     formulas: [
-      { tex: "\\text{可用主机数} = 2^{32-N} - 2", caption: "N is the prefix length (/31, /32 are exceptions)" },
+      { tex: "\\text{usable hosts} = 2^{32-N} - 2", caption: "N is the prefix length (/31, /32 are exceptions)" },
     ],
     tips: ["`/24` is the most common home/small-office block: 256 addresses minus the network and broadcast addresses leaves 254 usable.", "10.x, 172.16-31.x, and 192.168.x are the three private address ranges; the tool marks them \"private\"."],
     aka: ["cidr", "子网计算", "subnet", "网段计算", "ip子网", "cidr calculator", "子网掩码计算", "subnet calculator", "无类域间路由", "网络地址计算", "ip网段", "掩码计算器"],

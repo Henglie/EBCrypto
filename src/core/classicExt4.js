@@ -28,6 +28,7 @@
 import { register } from "./registry.js";
 import { morseDecode, MORSE_REV } from "./fancy.js";
 import { columnarEncode, columnarDecode } from "./classic.js";
+import { namedTextFields, namedOperand } from "./namedTextFields.js";
 
 /* ---------- 公共：种子化 PRNG（mulberry32 + FNV-1a 字符串哈希） ---------- */
 function fnv1a(str) {
@@ -154,7 +155,11 @@ function homophonicDecode(text, p) {
 }
 
 register({
-  id: "homophonic", cat: "classic", name: "同音替换",
+  id: "homophonic",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "同音替换",
   desc: "一明文字母映射多个密文符号（00-99 数字池或自定义池）抗频率分析；密表由密钥+分配方式派生，轮转/随机两种选择",
   params: [
     { key: "pool", label: "符号池", type: "select", default: "digits2",
@@ -184,7 +189,11 @@ register({
  * A2 双重列移位 doubleTrans
  * ================================================================ */
 register({
-  id: "doubleTrans", cat: "classic", name: "双重列移位",
+  id: "doubleTrans",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "双重列移位",
   desc: "列移位连用两次（密钥1 加密后再用密钥2 加密，解密反序）；与「列移位」op 同口径（只保留 A-Z，按 key 字母序读列）",
   params: [
     { key: "key1", label: "密钥1", type: "text", default: "BATTLE" },
@@ -288,7 +297,11 @@ function polluxDecode(text, p) {
 }
 
 register({
-  id: "pollux", cat: "classic", name: "Pollux 密码",
+  id: "pollux",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "Pollux 密码",
   desc: "摩斯衍生：点/划/分隔各映射一组符号（默认 047/158/2369），轮转或随机取用；词分隔双符号（默认，可往返）或单符号",
   params: [
     { key: "mapSpec", label: "映射（点,划,分隔 三组互斥符号集）", type: "text", default: "047,158,2369" },
@@ -359,7 +372,11 @@ function morbitDecode(text, p) {
 }
 
 register({
-  id: "morbit", cat: "classic", name: "Morbit 密码",
+  id: "morbit",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "Morbit 密码",
   desc: "摩斯衍生：含分隔符的摩斯流按两位一组（9 种对），9 字符密钥按字母序定秩映射数字 1-9；奇数长补分隔符",
   params: [
     { key: "key", label: "密钥（恰好 9 字符）", type: "text", default: "MORSECODE" },
@@ -384,7 +401,9 @@ function bookIndex(ref, policy) {
 }
 
 function bookEncode(text, p) {
-  const ref = String((p && p.refText) || "");
+  const operands = namedTextFields(text, p || {}, ["text", "refText"]);
+  const body = operands ? operands.text : text;
+  const ref = String(operands ? operands.refText : ((p && p.refText) || ""));
   if (!ref.trim()) throw new Error("书卷密码：共享文本为空——书卷密码必须先给一本「书」。");
   const mode = (p && p.mode) || "word";
   const policy = (p && p.matchPolicy) || "loose";
@@ -400,7 +419,7 @@ function bookEncode(text, p) {
   let cursor = -1;
   const nums = [];
   const missing = [];
-  for (const tok of String(text ?? "").split(/\s+/).filter(Boolean)) {
+  for (const tok of String(body ?? "").split(/\s+/).filter(Boolean)) {
     const nt = normWord(tok, policy);
     if (!nt) { nums.push("?"); continue; }
     const positions = posByNorm.get(nt);
@@ -437,12 +456,14 @@ function bookEncode(text, p) {
 }
 
 function bookDecode(text, p) {
-  const ref = String((p && p.refText) || "");
+  const operands = namedTextFields(text, p || {}, ["text", "refText"]);
+  const body = operands ? operands.text : text;
+  const ref = String(operands ? operands.refText : ((p && p.refText) || ""));
   if (!ref.trim()) throw new Error("书卷密码：共享文本为空——书卷密码必须先给一本「书」。");
   const mode = (p && p.mode) || "word";
   const policy = (p && p.matchPolicy) || "loose";
   const { words } = bookIndex(ref, policy);
-  const t = String(text ?? "").trim();
+  const t = String(body ?? "").trim();
   if (!t) return "";
   const out = [];
   if (mode === "word") {
@@ -468,10 +489,23 @@ function bookDecode(text, p) {
 }
 
 register({
-  id: "bookCipher", cat: "classic", name: "书卷密码",
+  id: "bookCipher",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "书卷密码",
   desc: "Beale 式编号指向共享文本：word=全序第 N 词；line-word=第 l 行第 w 词；first/next 两种取位，宽松/严格两种匹配",
+  fieldsMode: "slots",
+  fields: [
+    namedOperand("text", "明文 / 编号密文（Text / Codes）", { placeholder: "加密填明文词句；解密填编号（如 1.3.5 或 1.2 2.4）", rows: 4 }),
+    namedOperand("refText", "共享文本（那本「书」）", { mirrorParam: "refText", placeholder: "粘贴作为密钥本的共享文章或书段", rows: 6 }),
+  ],
+  inputToFields: (text, params = {}) => ({
+    text: String(text ?? ""),
+    refText: params && params.refText != null ? String(params.refText) : "",
+  }),
   params: [
-    { key: "refText", label: "共享文本（那本「书」）", type: "textarea", default: "" },
+    { key: "refText", uiHidden: true, label: "共享文本（那本「书」）", type: "textarea", default: "" },
     { key: "mode", label: "编号制", type: "select", default: "word",
       options: [
         { value: "word", label: "word：全序第 N 词（1 起）" },
@@ -608,7 +642,11 @@ function grilleRun(text, n, holesParam, dir, padChar, decodeMode) {
 }
 
 register({
-  id: "turningGrille", cat: "classic", name: "转动格栅",
+  id: "turningGrille",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "classic", name: "转动格栅",
   desc: "Fleissner 格栅：N×N 格栅 4 次 90° 旋转逐格填入/读出（顺/逆时针）；格栅串 # 孔 . 实 / seed:种子 / 空=规范形；每轨道恰 1 孔",
   params: [
     { key: "n", label: "尺寸 N（2-12）", type: "number", default: 6 },
@@ -666,7 +704,11 @@ function kennyDecode(text, p) {
 }
 
 register({
-  id: "kenny", cat: "fancy", name: "Kenny 语",
+  id: "kenny",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"], cat: "fancy", name: "Kenny 语",
   desc: "South Park Kenny 语：M=0/P=1/F=2 三进制，A=MMM … Z=FFP 每字母三音节；FFF 可作空格（扩展档）",
   params: [
     { key: "spaceMode", label: "空格档", type: "select", default: "fff",

@@ -247,6 +247,11 @@ function lznt1Run(text, p) {
 
 register({
   id: "lznt1",
+  ioPresentation: {"version":1,"input":{"run":{"owner":"operation","defaultView":"text","parameter":"inputEnc"}}},
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"convert"},
+  tags: ["domain:analysis","data:bytes"],
   family: "lz",
   familyLabel: "LZNT1",
   cat: "archive",

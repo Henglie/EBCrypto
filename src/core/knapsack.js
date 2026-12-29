@@ -386,6 +386,11 @@ function resolveKeyForDecode(p) {
 
 register({
   id: "knapsack",
+  ioPresentation: {"version":1,"input":{"encode":{"owner":"view","defaultView":"text","parameter":"dataEnc","values":{"utf8":"text","hex":"hex","base64":"base64"}}},"output":{"decode":{"owner":"operation","defaultView":"text","parameter":"outEnc"}}},
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","data:bytes"],
   cat: "asym",
   name: "背包加密（Merkle-Hellman）",
   desc: "Merkle-Hellman 背包公钥加密：私钥超递增序列 w+模数 q+乘数 r，公钥 β=w·r mod q；加密按 bit 求和，解密用 r⁻¹ 还原后贪心解背包。密文=逗号分隔十进制块。",

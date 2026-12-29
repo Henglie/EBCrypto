@@ -443,7 +443,7 @@ register({
   desc: "Bcrypt 口令哈希 / 校验（OpenBSD，$2a$/$2b$/$2y$，EksBlowfish，cost 4-31）",
   params: [
     { key: "mode", label: "模式", type: "select", default: "hash",
-      options: [{ value: "hash", label: "生成哈希" }, { value: "verify", label: "校验" }, { value: "parse", label: "解析哈希（同 CyberChef Bcrypt parse）" }] },
+      options: [{ value: "hash", label: "生成哈希" }, { value: "verify", label: "校验" }, { value: "parse", label: "解析哈希（Bcrypt 字段解析）" }] },
     { key: "cost", label: "cost（对数轮数）", type: "number", default: 10, placeholder: "4..31，默认 10" },
     { key: "salt", label: "盐", type: "text", default: "", placeholder: "留空随机；或 22位bcrypt / 32位hex" },
     { key: "saltEnc", label: "盐编码", type: "select", default: "auto", options: SALT_ENC_OPTS },

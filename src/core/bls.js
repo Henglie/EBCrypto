@@ -14,6 +14,7 @@
 import { register } from "./registry.js";
 import { randomBytes as randBytes } from "./randSource.js";
 import { bls12_381 } from "./lib/noble/bls12-381.js";
+import { namedTextFields, namedOperand } from "./namedTextFields.js";
 
 const BLS = bls12_381.longSignatures; // basic：pk ∈ G1 / σ ∈ G2，默认 DST 即官方 ciphersuite
 const G1Point = bls12_381.G1.Point;
@@ -112,18 +113,27 @@ export function blsAggVerifyBytes(pkHexList, msgList, sigHexList) {
 
 // ============ op 注册（三档族，familyLabel 复用既有 keygen/sign/verify） ============
 register({
-  id: "blsKeyGen", cat: "asym", family: "bls", familyLabel: "keygen",
+  id: "blsKeyGen", metadataVersion: 1, actionKind: "generate", actionVerbs: {"run":"generateKeyPair"}, tags: ["domain:cryptography","purpose:key-generation","data:text"], cat: "asym", family: "bls", familyLabel: "keygen",
   name: "BLS 密钥生成",
   desc: "BLS（Boneh–Lynn–Shacham）密钥生成，对齐 IETF draft-irtf-cfrg-bls-signature：BLS12-381 + RFC 9380，ciphersuite BLS_SIG_BLS12381G2_XMD:SHA-256_SSWU_RO_。sk ∈ [1,r-1]（留空按 draft KeyGen 随机），pk=[sk]G1（48B 压缩，与 ETH2 互通）",
   params: [{ sensitive: true, key: "sk", label: "私钥 sk (hex，留空随机)", type: "text", default: "", placeholder: "复现用固定私钥" }],
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "summary", source: "json", format: "json", label: "密钥摘要 JSON" },
+      { key: "publicKey", source: "json", path: ["pk"], format: "text", label: "公钥 pk (48B G1 hex)" },
+      { key: "privateKey", source: "json", path: ["sk"], format: "text", label: "私钥 sk (32B hex)" },
+      { key: "status", source: "status", format: "text", label: "执行状态" },
+    ],
+  },
   run(_t, p = {}) {
     const r = blsKeyGenBytes(p.sk);
-    return { text: ["私钥 sk: " + r.sk, "公钥 pk ([sk]G1, 48B 压缩): " + r.pk].join("\n"), files: [] };
+    return { status: "ok", text: ["私钥 sk: " + r.sk, "公钥 pk ([sk]G1, 48B 压缩): " + r.pk].join("\n"), json: { curve: "BLS12-381", pk: r.pk, sk: r.sk }, files: [] };
   },
 });
 
 register({
-  id: "blsSign", cat: "asym", family: "bls", familyLabel: "sign",
+  id: "blsSign", metadataVersion: 1, actionKind: "signature", actionVerbs: {"run":"sign"}, tags: ["domain:cryptography","purpose:authenticity","data:text"], cat: "asym", family: "bls", familyLabel: "sign",
   name: "BLS 签名",
   desc: "BLS 签名：σ = [sk]·H(m)，H 为 RFC 9380 hash_to_curve（恒定时间，官方 ciphersuite DST）。签名 σ 为 96B 压缩 G2 点；同域签名可聚合（见聚合验签）",
   params: [
@@ -138,7 +148,7 @@ register({
 });
 
 register({
-  id: "blsVerify", cat: "asym", family: "bls", familyLabel: "verify",
+  id: "blsVerify", metadataVersion: 1, actionKind: "signature", actionVerbs: {"run":"verify"}, tags: ["domain:cryptography","purpose:verification","data:text"], cat: "asym", family: "bls", familyLabel: "verify",
   name: "BLS 验签",
   desc: "BLS 验签：e(σ, G1) ?= e(H(m), pk)，含公钥 KeyValidate（非无穷远 + 子群校验）。主输入填原消息；参数填公钥（48B）与签名（96B）",
   params: [
@@ -159,19 +169,31 @@ register({
   actionKind: "signature",
   actionVerbs: {"run":"verify"},
   tags: ["domain:cryptography","purpose:integrity"], family: "bls", familyLabel: "aggverify", cat: "asym", name: "BLS 聚合验签",
-  desc: "BLS 聚合验签（basic 方案）：n 组 (pk, 消息, 签名) 聚合后一次配对检查；消息须两两互异（draft §3.1.1，防 rogue-key），逐组 KeyValidate。主输入每行一组：pk_hex 空格 签名_hex；消息放参数框逐行对应",
+  desc: "BLS 聚合验签（basic 方案）：n 组 (pk, 消息, 签名) 聚合后一次配对检查；消息须两两互异（draft §3.1.1，防 rogue-key），逐组 KeyValidate。分别填写「公钥与签名列表」（每行 pk_hex 空格 签名_hex）与「消息列表」（每行一条一一对应）",
+  fieldsMode: "slots",
+  fields: [
+    namedOperand("signatures", "公钥与签名列表（每行 pk_hex 空格 签名_hex）", { placeholder: "pk1_hex sig1_hex\npk2_hex sig2_hex", rows: 4 }),
+    namedOperand("msgs", "消息列表（每行一条，与签名行对应）", { mirrorParam: "msgs", placeholder: "消息1\n消息2\n…", rows: 4 }),
+  ],
+  inputToFields: (text, params = {}) => ({
+    signatures: String(text ?? ""),
+    msgs: params && params.msgs != null ? String(params.msgs) : "",
+  }),
   params: [
-    { key: "msgs", label: "消息列表（每行一条，与主输入行对应）", type: "textarea", default: "", placeholder: "消息1\n消息2\n…" },
+    { key: "msgs", uiHidden: true, label: "消息列表（每行一条，与主输入行对应）", type: "textarea", default: "", placeholder: "消息1\n消息2\n…" },
   ],
   run(t, p = {}) {
-    const lines = String(t || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-    const msgs = String(p.msgs || "").split(/\r?\n/).filter((s) => s !== "");
-    if (!lines.length) throw new Error("主输入每行填：pk_hex 签名_hex");
-    if (msgs.length !== lines.length) throw new Error(`消息行数（${msgs.length}）须与主输入组数（${lines.length}）一致`);
+    const operands = namedTextFields(t, p, ["signatures", "msgs"]);
+    const sigText = operands ? operands.signatures : t;
+    const msgText = operands ? operands.msgs : p.msgs;
+    const lines = String(sigText || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    const msgs = String(msgText || "").split(/\r?\n/).filter((s) => s !== "");
+    if (!lines.length) throw new Error("公钥与签名列表每行填：pk_hex 签名_hex");
+    if (msgs.length !== lines.length) throw new Error(`消息行数（${msgs.length}）须与签名组数（${lines.length}）一致`);
     const pks = [], sigs = [];
     for (const line of lines) {
       const m = line.split(/\s+/);
-      if (m.length !== 2) throw new Error("主输入每行格式：pk_hex 空格 签名_hex");
+      if (m.length !== 2) throw new Error("公钥与签名列表每行格式：pk_hex 空格 签名_hex");
       pks.push(m[0]); sigs.push(m[1]);
     }
     const ok = blsAggVerifyBytes(pks, msgs.map((m) => new TextEncoder().encode(m)), sigs);

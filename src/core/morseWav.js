@@ -43,6 +43,7 @@
 import { OPS, register } from "./registry.js";
 import { bytesToB64 } from "./bytesIo.js";
 import { checkLimit, withLimit, isLimitError } from "./limitGuard.js";
+import { isWavBytes, ensureWavBytes } from "./audioDecodeHelper.js";
 
 // ============ ITU-R M.1677-1 码表（与 fancy.js id:"morse" 同源，保持一致） ============
 const MORSE = {
@@ -789,7 +790,49 @@ async function followupReference(text, enabled) {
     + lines.join("\n");
 }
 
-// ---- 文本输入 → 字节（base64 / hex，照 dtmfWav.js 的输入约定）----
+async function morseWavOpDecodePort(text, p) {
+  const params = p || {};
+  let bytes;
+  try {
+    bytes = (params.rawBytes && params.rawBytes.length)
+      ? toU8(params.rawBytes instanceof Uint8Array ? params.rawBytes : new Uint8Array(params.rawBytes))
+      : toBytes(text);
+    if (!isWavBytes(bytes) && (typeof globalThis.AudioContext === "function" || typeof globalThis.webkitAudioContext === "function" || typeof globalThis.OfflineAudioContext === "function")) {
+      bytes = await ensureWavBytes(bytes);
+    }
+  } catch (e) {
+    const msg = "摩斯音频解析失败: " + e.message;
+    return { status: "error", error: { code: "MORSE_DECODE_ERROR", message: msg }, text: msg };
+  }
+  const res = morseWavDecode(bytes, params);
+  const showDiag = params.diag === undefined ? true : !!params.diag;
+  if (!res.ok) {
+    const diag = formatMorseWavDiag(res);
+    return { status: "error", error: { code: "MORSE_DECODE_ERROR", message: "未从音频中解码出有效的摩斯电码" }, text: diag };
+  }
+  const wantFollowup = params.followup === undefined ? true : !!params.followup;
+  const outText = !showDiag
+    ? res.text
+    : res.text + "\n\n--- 诊断 ---\n" + formatMorseWavDiag(res) + await followupReference(res.text, wantFollowup);
+  return {
+    status: "ok",
+    text: outText,
+    json: { direction: "decode", decodedText: res.text, unitMs: res.unitMs ?? null, wpm: res.wpm ?? null },
+  };
+}
+
+function morseWavOpEncodePort(text, p) {
+  const res = morseWavOpEncode(text, p);
+  if (typeof res === "string") {
+    return { status: "error", error: { code: "MORSE_ENCODE_ERROR", message: res }, text: res };
+  }
+  return {
+    status: "ok",
+    text: res.text,
+    files: res.files,
+    json: { direction: "encode", byteLength: res.files[0].bytes.length },
+  };
+}
 function toBytes(text) {
   const s = String(text == null ? "" : text).trim().replace(/\s+/g, "");
   if (!s) throw new Error("输入为空");
@@ -819,6 +862,9 @@ async function morseWavOpDecode(text, p) {
     bytes = (params.rawBytes && params.rawBytes.length)
       ? toU8(params.rawBytes instanceof Uint8Array ? params.rawBytes : new Uint8Array(params.rawBytes))
       : toBytes(text);
+    if (!isWavBytes(bytes) && (typeof globalThis.AudioContext === "function" || typeof globalThis.webkitAudioContext === "function" || typeof globalThis.OfflineAudioContext === "function")) {
+      bytes = await ensureWavBytes(bytes);
+    }
   } catch (e) {
     return "摩斯音频解析失败: " + e.message;
   }
@@ -886,6 +932,8 @@ function morseWavOpEncode(text, p) {
 // ============ 注册 ============
 register({
   id: "morseWav",
+  metadataVersion: 1, actionKind: 'codec', actionVerbs: { encode: 'encode', decode: 'decode' },
+  tags: ['domain:encoding', 'data:audio', 'data:file'],
   cat: "audio",
   name: "摩斯音频编解码",
   desc: "摩斯电码音频（WAV）双向（ITU-R M.1677-1）。"
@@ -906,8 +954,17 @@ register({
     { key: "followup", label: "附「再解一层」参考", type: "bool", default: true, placeholder: "仅 decode；属展示层，关掉「附加诊断信息」即一并关闭" },
     { key: "diag", label: "附加诊断信息", type: "bool", default: true, placeholder: "仅 decode" },
   ],
-  encode: morseWavOpEncode,
-  decode: morseWavOpDecode,
+  outputPorts: {
+    version: 1,
+    ports: [
+      { key: "output", label: "输出文本/base64", format: "text", source: "text" },
+      { key: "decodedText", label: "解码明文", format: "text", source: "json", path: ["decodedText"], directions: ["decode"], optional: true },
+      { key: "direction", label: "方向", format: "text", source: "json", path: ["direction"] },
+      { key: "status", label: "状态", format: "text", source: "status" },
+    ],
+  },
+  encode: morseWavOpEncodePort,
+  decode: morseWavOpDecodePort,
   acceptsBytes: true,
 });
 

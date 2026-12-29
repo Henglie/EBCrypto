@@ -40,7 +40,7 @@ export default {
   ecdsaSign: {
     what: "用椭圆曲线私钥给消息做数字签名（ECDSA）。支持 RFC 6979 确定 k（可复现）与随机 k 两种模式。",
     principle:
-      "先哈希消息得 e = H(msg)，签名时抽临时随机数 k，算 $r = (kG)\\ x \\bmod n$、$s = k^{-1}(e + r d) \\bmod n$，签名就是 (r, s)。\n\n" +
+      "先哈希消息得 $e = H(\\mathrm{msg})$，签名时抽临时随机数 $k$，算 $r = (kG)_x \\bmod n$、$s = k^{-1}(e + r d) \\bmod n$，签名就是 $(r, s)$。\n\n" +
       "k 是 ECDSA 的命门：k 重用或泄露 → 私钥直接被解（CTF 经典题 ecdsaReuseK）；k 有偏差也能被格攻击恢（Hidden Number Problem）。RFC 6979 用 HMAC(d, e) 派生确定 k，同钥同文签名必相同，教学复现友好。\n\n" +
       "输出 r/s 的十进制+hex、DER hex（ASN.1 编码）与所用 k，验算走「ECDSA 验签」。RFC 6979 A.2.5 官方向量逐字验证。",
     usage: "消息（text/hex）+ 私钥 d，选曲线（secp256k1/P-256/P-384/P-521）与哈希（SHA-256/384/512）、k 模式。默认 RFC 6979，结果可复现。",
@@ -51,7 +51,7 @@ export default {
     tips: [
       "比特币/以太坊约定低 s（BIP62）：s > n/2 时换成 n-s，工具会给出候选提示但不自动替换。",
       "消息编码别选错：text 是按 UTF-8 哈希整条消息，很多链上签名实际是对「消息前缀+消息」再哈希，先看题面。",
-      "同一 k 签两条不同消息 → $k = (e1-e2)/(s1-s2)$，私钥 $d = (s1 \\cdot k - e1)/r$，这是 ecdsaReuseK 攻击的算式。",
+      "同一 k 签两条不同消息 → $k = (e_1 - e_2)(s_1 - s_2)^{-1} \\bmod n$，私钥 $d = (s_1 k - e_1) r^{-1} \\bmod n$，这是 ecdsaReuseK 攻击的算式。",
     ],
     aka: ["ecdsa签名", "椭圆曲线签名", "ecdsa sign", "ecdsa signature", "rfc 6979", "确定性签名", "deterministic ecdsa", "ecdsa签名生成", "elliptic curve digital signature algorithm", "椭圆曲线数字签名", "ecc签名", "secp256k1签名", "p-256签名", "私钥签名", "数字签名生成"],
   },
@@ -59,7 +59,7 @@ export default {
   ecdsaVerify: {
     what: "拿椭圆曲线公钥验证一条 ECDSA 签名：合法还是不合法，中间量 w/u1/u2/R 全过程给你看。",
     principle:
-      "验签是把签名算式倒着走：$w = s^{-1} \\bmod n$，$u_1 = e·w$，$u_2 = r·w$，算点 $R = u_1 G + u_2 Q$，若 $R.x \\bmod n = r$ 则合法。\n\n" +
+      "验签是把签名算式倒着走：$w = s^{-1} \\bmod n$，$u_1 = (e \\cdot w) \\bmod n$，$u_2 = (r \\cdot w) \\bmod n$，算点 $R = u_1 G + u_2 Q$，若 $R_x \\bmod n = r$ 则合法。\n\n" +
       "公钥自动识别压缩 `02/03‖X`、非压缩 `04‖X‖Y`、裸 `X‖Y` hex，特殊值 G=生成元；签名自动识别 raw（r;s 十进制或 hex）与 DER hex（ASN.1 SEQUENCE）。",
     usage: "消息 + 公钥 Q + 签名，选曲线与哈希（必须与签发时一致，否则必失败）。",
     examples: [
@@ -94,24 +94,32 @@ export default {
   },
 
   eccCalc: {
-    what: "椭圆曲线点加、点减、标量乘和倍点。内置134个具名参数与坐标模型，另有 ristretto255、decaf448 两个素数阶群；可自定义素数域参数。别名不重复计数，不同模型保留各自坐标。",
+    what: "椭圆曲线点加、点减、标量乘和倍点。内置155个具名参数与坐标模型，另有 ristretto255、decaf448、jq255s、jq255e 四个素数阶群；可自定义素数域参数。别名不重复计数，不同模型保留各自坐标。",
     principle:
-      "椭圆曲线 $y^2 = x^3 + ax + b \\pmod{p}$ 上的点有套几何加法：两点相加是连线与曲线的第三点取负，自加即倍点。标量乘 $k \\cdot P$ 就是反复倍点相加（double-and-add）。\n\n" +
+      "椭圆曲线 $y^2 \\equiv x^3 + ax + b \\pmod{p}$ 上的点有套几何加法：两点相加是连线与曲线的第三点取负，自加即倍点。标量乘 $k \\cdot P$ 就是反复倍点相加（double-and-add）。\n\n" +
       "点支持压缩 `02/03‖X`、非压缩 `04‖X‖Y`、裸 `X‖Y`，特殊值 G（生成元）和 O（无穷远点，加法单位元）；k 支持十进制/0x hex/负数（负 k = $|k| \\cdot (-P)$）。\n\n" +
-      "SEC 二元域使用 $y^2+xy=x^3+ax^2+b$，加法是多项式异或并按不可约多项式约简。SEC 1 压缩位为 $y/x$ 的最低位（$x=0$ 时取0），不是素数域的 y 奇偶。新增预设不盲目将标量模 n 约简，避免把余因子大于1的任意点误当成基点子群。\n\n" +
-      "参数来自 SEC 2 v1/v2、RFC 5639 §§3–4；SM2 来自 GB/T 32918.5-2017 §3 / RFC 8998 §3.2.1。旧曲线只用于兼容与研究；P-192一般离散对数强度约96位。点运算预设不等于签名、协商或密钥格式支持，本计算器为变时实现，不用于处理签名私钥。",
-    usage: "选 `add` / `sub` / `mul` / `double` 和曲线，填点 `P`；加减再填 `Q`，标量乘填整数 `k`。SEC/Brainpool等短Weierstrass及二元域使用SEC 1 hex；Edwards/Montgomery使用十进制或0x坐标 `x,y`，不等于EdDSA/X25519编码。FourQ使用精确字符串数组 `[[\"0xReX\",\"0xImX\"],[\"0xReY\",\"0xImY\"]]`。ristretto255/decaf448使用RFC 9496的32/56字节hex。所有模型可用 `G` 和 `O`；自定义素数域填 `p/a/b/Gx/Gy/n`。\n\n```text\ncurve=Pallas\nop=mul\nP=G\nk=17\n```",
+      "SEC 二元域使用 $y^2+xy=x^3+ax^2+b$，加法是多项式异或并按不可约多项式约简。SEC 1 压缩位为 $y \\cdot x^{-1} \\in \\mathbb{F}_{2^m}$ 的最低位（$x=0$ 时取0），不是素数域的 y 奇偶。新增预设不盲目将标量模 n 约简，避免把余因子大于1的任意点误当成基点子群。\n\n" +
+      "参数来自 SEC 2 v1/v2、RFC 5639 §§3–4、NIST SP 800-186、SafeCurves、Arkworks 与 MIRACL Core；SM2 来自 GB/T 32918.5-2017 §3 / RFC 8998 §3.2.1。旧曲线与教学曲线只用于兼容与研究；P-192 一般离散对数强度约96位，`SafeCurves-Anomalous`（$n=p$）完全不安全。点运算预设不等于签名、协商、G2 或配对协议支持，本计算器为变时实现，不用于处理签名私钥。",
+    usage: "选 `add` / `sub` / `mul` / `double` 和曲线，填点 `P`；加减再填 `Q`，标量乘填整数 `k`。SEC/Brainpool等短Weierstrass及二元域使用SEC 1 hex；Edwards/Montgomery使用十进制或0x坐标 `x,y`，不等于EdDSA/X25519编码。FourQ使用精确字符串数组 `[[\"0xReX\",\"0xImX\"],[\"0xReY\",\"0xImY\"]]`。ristretto255/decaf448使用RFC 9496的32/56字节hex。jq255s/jq255e使用各自规范的32字节hex编码（域元素按小端排列），不填SEC 1前缀、仿射坐标或do255字节。所有模型可用 `G` 和 `O`；自定义素数域填 `p/a/b/Gx/Gy/n`。\n\n```text\ncurve=Pallas\nop=mul\nP=G\nk=17\n```",
     examples: [
+      {"in":"","param":"curve=jq255s, op=mul, P=G, k=2","out":"8f98e9f272d01d4cf1b661debb86bd1acf0278a718d493da1296a7638b13bb10","desc":"jq255s 的 2G，由原作者 Python 与 Go 独立实现复算。","run":{"dir":"run","params":{"curve":"jq255s","op":"mul","P":"G","k":"2"},"match":"contains"}},
+      {"in":"","param":"curve=C13318, op=mul, P=G, k=2","out":"0478cb271ee27ce959e8aa3588943f246015f66434292dfbe1cd36384760c5a96a30f0533a94780044196584ce00322c07d139cf1cfafcfa6007772661131831aa","desc":"C13318 的 2G；使用固定上游实现独立计算。","run":{"dir":"run","params":{"curve":"C13318","op":"mul","P":"G","k":"2"},"match":"contains"}},
+      {"in":"","param":"curve=GOLDILOCKS, op=mul, P=G, k=2","out":"0x49dcbc5c6c0cce2c1419a17226f929ea255a09cf4e0891c693fda4be70c74cc301b7bdf1515dd8ba21aee1798949e120e2ce42ac48ba7f30,0xd49077e4accde527164b33a5de021b979cb7c02f0457d845c90dc3227b8a5bc1c0d8f97ea1ca9472b5d444285d0d4f5b32e236f86de51839","desc":"MIRACL 早期 GOLDILOCKS 的 2G（等于 RFC 8032 Edwards448 的 4G），由独立 Python 实现复算核对。","run":{"dir":"run","params":{"curve":"GOLDILOCKS","op":"mul","P":"G","k":"2"},"match":"contains"}},
       { in: "P=G, k=2", param: "标量乘, secp256k1", out: "非压缩 = 04c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee51ae168fea63dc339a3c58419466ceaeef7f632653266d0e1236431a950cfe52a", desc: "secp256k1 的 2G，与公开常数一致" },
+      {"in":"","param":"curve=secq256k1, op=mul, P=G, k=7","out":"04fe60ee504a86133e310f6effc6ae4d04284d73ddb661c946eebc77086a8551c1d34d28c6196fd290e0e25b4754f4b82ff03d037c6d06548962d3b67a4b452e38","run":{"dir":"run","params":{"curve":"secq256k1","op":"mul","P":"G","k":"7"},"match":"contains"},"desc":"secq256k1 的 7G；由独立参考实现计算并逐字节验证。"},
       { in: "P=04c604…cfe52a（2G）", param: "倍点, secp256k1", out: "非压缩 = 04e493dbf1c10d80f3581e4904930b1404cc6c13900ee0758474fa94abe8c4cd1351ed993ea0d455b75642e2098ea51448d967ae33bfbdfe40cfe97bdc47739922", desc: "2G 再倍点 = 4G" },
     ],
     tips: [
       "本工具计算给定标量与点的结果，不执行从公钥求私钥。",
-      "覆盖SEC、Brainpool、NIST模型、SM2/SM9、GOST、FRP、NUMS、Pasta、BN/BLS/BW/MNT的G1、Jubjub/BabyJubjub/Bandersnatch、FourQ、Stark及历史ANSI/WTLS/Oakley参数。研究曲线及旧制曲线不是现代协议推荐；G1点算不等于G2、配对或证明系统。",
+      "jq255s 与 jq255e 是素数阶商群，不是新增两个普通仿射模型。其 Jacobi 四次曲线分别为 $e^2=-u^4+2u^2+1$ 与 $e^2=8u^4+1$，代表点 $(e,u)$ 与 $(-e,-u)$ 表示同一群元素。编码取偶数 $e$ 对应的 $u$，按小端写成32字节。全零是单位元，本点算器允许，但不能作为 ECDH 公钥。标量（含负数）按素数群阶约简，输入限制4096位。依据 [Pornin 2022 第5–6节](https://doubleodd.group/doubleodd-jq.pdf)。本实现仅提供公开数据的变时群运算，未接 jq255 的 ECDH、Schnorr 签名或哈希到曲线；jq255 与旧 do255 编码不能互换。",
+      "MIRACL 研究预设涵盖 HIFIVE、C13318、C1665、MDC、Tweedledum/Tweedledee、GOLDILOCKS、BN254CX、FP256BN/FP512BN、BN462/BN158 及 BLS12/24/48 的公开 G1 点算。参数取自 [固定版本原始参数表](https://github.com/miracl/core/tree/a6df6733c1ad1ad0918306abd0c3983b4cd4a58c/javascript/src)。其中 `GOLDILOCKS`（别名 `MIRACL-GOLDILOCKS`）保留 MIRACL 2023 年改用 RFC 8032 基点之前的生成元约定：与 `Edwards448` 共用同一方程 $x^2+y^2 \\equiv 1 - 39081x^2y^2 \\pmod{p}$ 与素阶 $n$，但基点满足 $G_{\\text{GOLDILOCKS}} = 2 \\cdot G_{\\text{Edwards448}}$（且 $G_x \\equiv -\\sqrt{5}/3 \\pmod{p}$），不与 RFC 8032 `Edwards448`（也是 MIRACL 现行 `ED448`）或 SafeCurves 论文基点（$G_y = 19$）静默合并。`h` 是完整群余因子；C1665、BN158 仅作历史研究；这些预设不增加 ECDSA、ECDH、G2 或配对能力。",
+      "`SafeCurves-Anomalous`（别名 `Anomalous`）是 SafeCurves 公开的反常曲线教学样本（204 位素域且 $n = p$、迹 $t = 1$）：**完全不安全**，Smart / Semaev / Satoh–Araki 的 $p$-adic 加法迁移攻击可在线性时间内攻破 ECDLP。仅限教学、CTF 演练与 Smart 攻击基准对照，严禁用于任何真实密码场景。",
+      "secq256k1 与 secp256k1 的基域和标量域互换；它是独立的研究曲线，不是 SEC 2 标准曲线。参数取自 [Arkworks 固定版本](https://github.com/arkworks-rs/algebra/blob/722284bc16aaf3eae2c49a28840477745b37ac46/curves/secq256k1/src/curves/mod.rs)，本工具仅提供公开点运算。",
+      "覆盖SEC、Brainpool、NIST模型、SM2/SM9、GOST、FRP、NUMS、Pasta、BN/BLS/BW/MNT的G1、Jubjub/BabyJubjub/Bandersnatch、FourQ、Stark、MIRACL（含 GOLDILOCKS）、SafeCurves（含不安全教学曲线 Anomalous）及历史ANSI/WTLS/Oakley参数。研究曲线及旧制曲线不是现代协议推荐；G1点算不等于G2、配对或证明系统。",
       "结果出现 Infinity 就是撞到无穷远点（比如 P + (-P)），属正常运算结果。",
       "自定义n只记录所声明的阶，不对任意点盲目约简标量；负标量计算逆点。p必须大于3且不超过1024位，标量最多4096位。",
     ],
-    aka: ["椭圆曲线计算器", "ecc计算器", "ecc calculator", "点加", "点乘", "标量乘", "倍点", "point addition", "scalar multiplication", "ec point multiplication", "椭圆曲线点运算", "曲线点计算", "secp256k1计算", "生成元g", "无穷远点", "double and add"],
+    aka: ["椭圆曲线计算器", "ecc计算器", "ecc calculator", "点加", "点乘", "标量乘", "倍点", "point addition", "scalar multiplication", "ec point multiplication", "椭圆曲线点运算", "曲线点计算", "secp256k1计算", "生成元g", "无穷远点", "double and add", "jq255s", "jq255e", "Jacobi quartic", "double-odd group", "GOLDILOCKS", "MIRACL-GOLDILOCKS", "SafeCurves-Anomalous", "Anomalous"],
   },
 
   bigCalc: {
@@ -128,7 +136,7 @@ export default {
     ],
     tips: [
       "RSA 手算三件套：modpow 算 $c^{d} \\bmod n$，modinv 求 d 或 qinv，extgcd 的贝祖系数直接当逆元用。",
-      "mod 的符号约定要看清：本工具 $-7 \\bmod 3 = -1$（随被除数），Python 里是 2，跨语言对拍别冤枉自己。",
+      "mod 的符号约定要看清：本工具 $(-7) \\bmod 3 = -1$（随被除数），Python 里是 2，跨语言对拍别冤枉自己。",
       "分解 $2^{64}$ 以内的数秒出；更大的先丢 primeTest 确认是合数再动手。",
     ],
     aka: ["大数计算器", "大整数计算", "bigint计算器", "大数运算", "模幂", "幂模运算", "modpow", "模逆", "modinv", "求逆元", "扩展欧几里得", "extgcd", "素因子分解", "pollard rho", "big integer calculator", "modular exponentiation"],
@@ -137,7 +145,7 @@ export default {
   primeTest: {
     what: "判定一个大整数是不是素数，附位长与所用方法说明。Miller-Rabin 检验，小数字走确定性判定。",
     principle:
-      "费马小定理的加强版：对随机基 a 若 $a^{n-1} \\not\\equiv 1$ 或中间步骤出现「1 的非平凡平方根」，n 必是合数。\n\n" +
+      "费马小定理的加强版：对随机基 a 若 $a^{n-1} \\not\\equiv 1 \\pmod n$ 或中间步骤出现「1 的非平凡平方根」，n 必是合数。\n\n" +
       "$n < 3.3 \\times 10^{24}$ 时用 13 个固定质数 witness 即可确定性判定（FIPS 186-4 Table C.2）；更大的 n 按轮数随机判定，误判概率 $< 4^{-\\mathrm{rounds}}$（FIPS 186-5 App. B；本实现取前若干小质数为固定基）。\n\n" +
       "Miller-Rabin 强于费马测试：卡迈克尔数（费马测试的克星）骗不过它。",
     usage: "n 填十进制大整数，轮数默认 24。输出 判定/位长/方法 三行。",
@@ -374,6 +382,8 @@ export default {
     tips: [
       "ek/dk 长度是指纹：512 档 ek=800B，768 档 ek=1184B/dk=2400B，1024 档 ek=1568B——拿到密文长度（768 档 ct=1088B）也能反推档位。",
       "Chrome/OpenSSH/Signal 都已部署 ML-KEM 做混合密钥交换（X25519+ML-KEM-768），流量分析题会遇到。",
+      "安全状态与边界（2026-12 复核）：标准化参数 ML-KEM-512/768/1024（FIPS 203）在密码学上未被攻破。近期公开的 $n^{O(\\log n)}$ 结构化格量子算法属需容错量子计算机且常数巨大的纯理论渐近结果（实用参数量子操作远超 $2^{1000}$），对经典计算无加速；实破事件均针对非标候选（如 2026-07 退赛的 HAWK）或降维玩具参数。",
+      "工程部署建议：过渡期优先采用混合方案（如 X-Wing = X25519 + ML-KEM-768）防范“先窃取、后解密（HNDL）”，并在生产环境使用常时间（constant-time）及掩码防护实现以抵御时序/物理与 ML 辅助侧信道分析。",
       "真实场景 d/z 必须真随机（CSPRNG），固定种子只配教学演示。",
     ],
     aka: ["ml-kem", "ml-kem密钥生成", "mlkem keygen", "kyber", "crystals kyber", "kyber768", "ml-kem-768", "ml-kem-512", "ml-kem-1024", "fips 203", "后量子密钥", "post-quantum", "抗量子密码", "pqc", "module-lattice kem", "kem密钥生成"],
@@ -382,7 +392,7 @@ export default {
   mlkemEncaps: {
     what: "ML-KEM 封装：拿接收方的公钥 ek，产出密文 ct 和共享密钥 SS——发方这边的一次密钥交换。",
     principle:
-      "封装 = 「用公钥造一段密文，双方各自能从中算出同一个 32 字节共享密钥」：随机性 m 经哈希进入，K-PKE.Encrypt 加密出 ct，SS = ct 经 KDF 派生。\n\n" +
+      "封装 = 「用公钥造一段密文，双方各自能从中算出同一个 32 字节共享密钥」：随机性 $m$ 与公钥哈希 $H(ek)$ 经哈希函数 $G$ 派生 $(SS, r) = G(m \\| H(ek))$，再用 K-PKE.Encrypt 以随机币 $r$ 加密 $m$ 得到密文 ct（FIPS 203 口径，共享密钥 $SS$ 直接来自 $G$ 而不依赖 ct）。\n\n" +
       "与 RSA 加密的本质区别：KEM 不加密任意明文，只「封装」密钥材料；SS 直接当对称密钥用（或再进 KDF）。\n\n" +
       "随机性 m 可固定 32 字节 hex 复现（教学），留空随机。含 ek 类型/模数检查。",
     usage: "主输入填 ek（公钥 hex），选参数集（须与 ek 档位一致），可固定 m。输出 ct 与 SS。",
@@ -392,7 +402,8 @@ export default {
     tips: [
       "封装与解封装要同一档位：拿 768 的 ek 跑 1024 档直接被类型/模数检查拦下。",
       "m 固定时 ct/SS 完全可复现，做题对拍方便；真实使用必须随机 m。",
-      "混合模式（X25519+ML-KEM）里 SS 还要和 ECDH 的共享值拼接再 KDF，别拿裸 SS 直接当会话密钥。",
+      "混合模式（X25519+ML-KEM）里 SS 还要和 ECDH 的共享值拼接再 KDF，别拿裸 SS 直接当会话密钥；推荐直接采用规范化的 X-Wing（X25519 + ML-KEM-768）混合 KEM。",
+      "标准化 FIPS 203 参数（512/768/1024）未被攻破；生产封装必须使用常时间实现与合规随机源，防侧信道泄露随机性 m。",
     ],
     aka: ["ml-kem封装", "mlkem encaps", "kyber encaps", "密钥封装", "encapsulation", "kem封装", "kem encaps", "共享密钥封装", "后量子密钥交换", "kem ct", "封装密文", "kyber encrypt"],
   },
@@ -400,7 +411,7 @@ export default {
   mlkemDecaps: {
     what: "ML-KEM 解封装：拿私钥 dk 和密文 ct，恢复 32 字节共享密钥 SS。密文被篡改时走「隐式拒绝」，不报错但给你伪随机值。",
     principle:
-      "解封装先重加密验证（FO 变换）：用 H(ct) 当随机性重新加密比对 ct，一致则出真 SS；不一致不抛异常，而是返回 $\\bar{K} = J(z \\| c)$ 伪随机值——「隐式拒绝」是 FIPS 203 明文规定的防选择密文攻击（CCA）设计。\n\n" +
+      "解封装先用 $dk_{\\mathrm{PKE}}$ 解密得 $m'$，再由 $(K', r') = G(m' \\| H(ek))$ 重加密并比对 ct（FO 变换），一致则出真 $SS = K'$；不一致不抛异常，而是返回 $\\bar{K} = J(z \\| c)$ 伪随机值——「隐式拒绝」是 FIPS 203 明文规定的防选择密文攻击（CCA）设计。\n\n" +
       "所以解封装永远「成功」：密文错只表现为 SS 对不上（发方那边 SS 是另一个值），没有错误信息可给攻击者当预言机。",
     usage: "主输入填 dk（私钥 hex），参数填 ct（封装输出的密文 hex），选参数集。",
     examples: [
@@ -411,8 +422,99 @@ export default {
       "双方 SS 对不上先查：ct 是否被截断/篡改（重加密比对很严）、dk 档位、dk 是否完整（dk 内嵌 $ek \\| H(ek) \\| z$）。",
       "「解封装永远成功」是特性不是缺陷：给攻击者可区分的错误信号会打开 CCA 攻击面。",
       "CTF 出题常拿隐式拒绝做文章：篡改 ct 后 SS 变但流程不炸，取证时别指望报错线索。",
+      "安全实现边界：ML-KEM-512/768/1024 标准参数仍安全；生产解封装的重加密比对与隐式拒绝分支必须严格常时间与掩码实现，避免通过时序/功耗/EM 侧信道旁路 Fujisaki-Okamoto 保护。本纯 JS 工具仅作标准验证与教学演示。",
     ],
     aka: ["ml-kem解封装", "mlkem decaps", "kyber decaps", "解封装", "decapsulation", "kem decaps", "共享密钥恢复", "隐式拒绝", "implicit rejection", "后量子解封装", "kem解封", "kyber decrypt", "fujisaki-okamoto"],
+  },
+
+  pemDer: {
+    what: "PEM ↔ DER 双向互转（RFC 7468）：编码将 DER 原始字节（或 hex/base64）按 64 列折行封装为带 `-----BEGIN/END label-----` 的 PEM 文本；解码将任意标签 PEM 经 RFC 7468 §6 宽松清洗提取为 DER hex / hexdump 与 `.der` 文件。",
+    principle:
+      "PEM（Privacy-Enhanced Mail，RFC 7468）本质是对二进制 ASN.1 DER 字节流做 Base64 文本封装并按每行 64 字符折行，首尾配 `-----BEGIN <LABEL>-----` 与 `-----END <LABEL>-----` 定界符：\n\n" +
+      "- **编码（DER → PEM）**：支持原始文件字节视图、十六进制或 Base64 自动判别，按选定标准标签（`PUBLIC KEY` / `PRIVATE KEY` / `RSA PRIVATE KEY` / `EC PRIVATE KEY` / `CERTIFICATE` 或自定义标签）封装输出并附带 DER 顶层 `0x30` SEQUENCE 结构提示；\n" +
+      "- **解码（PEM → DER）**：自动剔除空白、历史注脚行与多余 `EC PARAMETERS` 块，还原 DER 原始字节并同时导出 `.der` 下载文件与规范 Base64。",
+    formulas: [
+      {
+        tex: "\\mathrm{PEM}(L, B) = \\texttt{-----BEGIN }L\\texttt{-----}\\;\\Vert\\;\\mathrm{wrap}_{64}(\\mathrm{Base64}(B))\\;\\Vert\\;\\texttt{-----END }L\\texttt{-----}",
+        caption: "RFC 7468 §5.2 PEM 封装与 DER 原始字节的双向关系",
+      },
+    ],
+    usage:
+      "在同一入口切换方向滑块即可双向转换：\n" +
+      "- **编码（DER → PEM）**：粘贴 DER hex/base64 或切字节视图导入 `.der` 文件，选择 `label`（及自定义 `customLabel`）；\n" +
+      "- **解码（PEM → DER）**：粘贴 PEM 文本或导入 UTF-8 PEM 文件，通过 `output` 选择 `hex` 或 `dump`；\n" +
+      "- 旧配方与深链 `#/op/hexToPem`、`#/op/pemToHex` 自动兼容。",
+    examples: [
+      {
+        in: "3005020101020102",
+        param: "dir=encode, label=PUBLIC KEY",
+        out: "-----BEGIN PUBLIC KEY-----",
+        desc: "编码：将 DER hex 封装为标准 PEM 块",
+        run: { dir: "encode", params: { label: "PUBLIC KEY", customLabel: "" }, match: "contains" },
+      },
+      {
+        in: "-----BEGIN PUBLIC KEY-----\nMAUCAQECAQI=\n-----END PUBLIC KEY-----",
+        param: "dir=decode, output=hex",
+        out: "3005020101020102",
+        desc: "解码：从 PEM 提取原始 DER 十六进制",
+        run: { dir: "decode", params: { output: "hex" }, match: "contains" },
+      },
+    ],
+    tips: [
+      "本工具只负责 PEM/DER 外层封装与剥离，不改写内部 ASN.1 字段；如需解析密钥参数请使用 `PEM ↔ JWK` 或 `ASN.1 DER/BER 解析`。",
+      "若在编码阶段粘贴了损坏或非 SEQUENCE 结构的 DER，仍会按指定标签封装并在报告底部给出提示，方便 CTF 畸形样本调试。",
+      "涉及私钥时导出产物仅驻留内存供手动下载，不写入自动草稿缓存。",
+    ],
+    aka: [
+      "PEM ↔ DER", "PEM 转 DER", "DER 转 PEM", "PEM to DER", "DER to PEM",
+      "pemToHex", "hexToPem", "pemDer", "PEM 转 hex", "hex 转 PEM",
+      "RFC 7468", "ASN.1 DER PEM", "证书格式互转", "PEM 编解码", "BASE64 PEM",
+    ],
+  },
+
+  pemJwk: {
+    what: "PEM ↔ JWK 密钥双向互转（RFC 7517 / RFC 7518）：编码将 RSA/EC 的 PEM 公私钥转为无填充 base64url JWK JSON；解码将 JWK JSON 还原为 PKCS#1/PKCS#8/SEC 1/SPKI PEM 文本与 `.pem` 文件。",
+    principle:
+      "JWK（JSON Web Key，RFC 7517/7518）以 JSON 对象表达公钥与私钥整数分量，各分量采用无填充 base64url 编码（RFC 4648 §5）：\n\n" +
+      "- **编码（PEM → JWK）**：解析 RSA（PKCS#1 / PKCS#8 / SPKI）输出 `n,e` 及私钥 `d,p,q,dp,dq,qi`，或解析 EC（SEC 1 / PKCS#8 / SPKI，支持 `P-256`、`P-384`、`P-521`、`secp256k1`）输出 `crv,x,y[,d]`；若私钥缺失公钥点则自动计算 $Q = d \\cdot G$ 并执行模数与曲线自检。\n" +
+      "- **解码（JWK → PEM）**：由 JWK 重建标准 DER 并封装为 PEM；RSA 私钥同时输出 PKCS#1 与 PKCS#8（缺 `dp`/`dq`/`qi` 时自动按 CRT 推导），EC 私钥同时输出 SEC 1 与 PKCS#8，公钥输出 SPKI。",
+    formulas: [
+      {
+        tex: "d_p = d \\bmod (p-1), \\quad d_q = d \\bmod (q-1), \\quad q_i = q^{-1} \\bmod p, \\qquad Q = d \\cdot G",
+        caption: "RSA-CRT 私钥分量自动补全与椭圆曲线公钥点自检公式",
+      },
+    ],
+    usage:
+      "无需额外参数，切换方向滑块即可双向互转：\n" +
+      "- **编码（PEM → JWK）**：粘贴 RSA/EC 公钥或私钥 PEM，输出格式化 JWK JSON、关键十六进制分量与 `.jwk` 文件；\n" +
+      "- **解码（JWK → PEM）**：粘贴标准 RSA/EC JWK JSON，输出规范 PEM 块与 `.pem` 文件；\n" +
+      "- 旧配方与深链 `#/op/pemToJwk`、`#/op/jwkToPem` 自动兼容。",
+    examples: [
+      {
+        in: "{\"kty\":\"RSA\",\"n\":\"AL0\",\"e\":\"AQAB\"}",
+        param: "dir=decode",
+        out: "-----BEGIN PUBLIC KEY-----",
+        desc: "解码：将 RSA 公钥 JWK 转为 SPKI PEM",
+        run: { dir: "decode", params: {}, match: "contains" },
+      },
+      {
+        in: "-----BEGIN PUBLIC KEY-----\nMB0wDQYJKoZIhvcNAQEBBQADDAAwCQICAL0CAwEAAQ==\n-----END PUBLIC KEY-----",
+        param: "dir=encode",
+        out: "\"kty\": \"RSA\"",
+        desc: "编码：将 RSA SPKI PEM 公钥转为 JWK JSON",
+        run: { dir: "encode", params: {}, match: "contains" },
+      },
+    ],
+    tips: [
+      "RSA 私钥 JWK 转 PEM 必须含素数 `p`、`q`（仅给 `n,e,d` 无法不经分解重建 PKCS#1/PKCS#8 结构）。",
+      "Ed25519 / X25519 等 OKP 曲线 JWK 请使用 `jwkOkpImport` / `jwkOkpExport`。",
+      "输出同时附带模数 `n` 与曲线点 `(x, y)` 十六进制，便于与 `openssl rsa -text` / `openssl ec -text` 对拍。",
+    ],
+    aka: [
+      "PEM ↔ JWK", "PEM 转 JWK", "JWK 转 PEM", "PEM to JWK", "JWK to PEM",
+      "pemToJwk", "jwkToPem", "pemJwk", "RSA JWK", "EC JWK",
+      "RFC 7517", "RFC 7518", "JWT 密钥转换", "JWK 密钥互转", "PKCS8 JWK",
+    ],
   },
 
   pemToHex: {

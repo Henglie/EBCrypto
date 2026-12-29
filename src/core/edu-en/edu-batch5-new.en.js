@@ -59,14 +59,23 @@ export default {
  // Exclusive fancy / classical
  // ============================================================
   bazeries: {
-    what: "Bazeries cipher, designed by the 19th-century French cryptologist Bazeries. It stacks Polybius-square substitution and 'digit-group reversal' into two steps, making it more resistant to analysis than plain square substitution.",
+    what: "**Bazeries cipher**: a late-19th-century compound cipher devised by French cryptologist **Étienne Bazeries** (*Les Chiffres secrets dévoilés*, 1901), combining digit-group reversal transposition with **dual 5×5 square letter substitution**.",
     principle:
-      "A numeric key (e.g. 81257) drives two things:\n\n1. Spell the number as an English word (num2words) and use its letter order to build a 5×5 key square (I/J merged).\n2. First group the plaintext by the digits of the number, reverse the letter order within each group, then apply Polybius coordinate substitution using the square.\n\nDecryption reverses the order to restore.",
-    usage: "Enter the numeric key (e.g. `81257`). encode encrypts, decode decrypts. Only letters are processed; non-letters pass through. A key containing 0 causes grouping anomalies, and the tool blocks it with an error.",
+      "A single positive integer key $N$ (e.g., `81257`, no zeros) drives both transposition and dual-square letter substitution (**note: it substitutes letters directly across two squares rather than outputting numeric Polybius coordinates**):\n\n" +
+      "1. **Build two 5×5 squares** (25 letters, `I`/`J` merged): the standard square $S_1$ is filled **vertically by columns** (`A B C D E` in col 1, `F G H I K` in col 2, …); the keyed square $S_2$ spells out $N$ in words (English `num2words` here, e.g. `81257` → `EIGHTY ONE THOUSAND TWO HUNDRED FIFTY SEVEN`; French in Bazeries's original and dCode), deduplicates its letters, appends the remaining alphabet, and fills **horizontally by rows**.\n" +
+      "2. **Group reversal + same-cell lookup**: split plaintext into groups whose lengths cycle through the digits of $N$, reverse each group, locate each letter at $(r, c)$ in $S_1$, and output the letter at $(r, c)$ in $S_2$: $E(p) = S_2[r, c]$.\n\n" +
+      "Decryption maps back from $S_2$ to $S_1$ and reverses each digit group.",
+    usage: "Enter a numeric key without zeros in `key` (default `81257`). Bidirectional `encode`/`decode`; only letters are processed (`J` merges into `I`), and keys containing `0` raise an error.",
     examples: [
       { in: "HELLO", param: "key=81257 (group reversal + square substitution)", out: "cggmd ", desc: "This tool converts numbers to English words (TWENTY-THREE etc.); dCode/original uses French (VINGT-TROIS), so the official example cannot be reproduced directly; the trailing space is part of the real output (exact match)", run: { dir: "encode", params: {"key": "81257"} } },
     ],
-    tips: ["Bazeries is a mixed 'transposition + substitution' cipher, harder to crack directly with frequency analysis than pure substitution."],
+    formulas: [
+      { tex: "E(p) = S_2[r, c] \\quad \\text{where } S_1[r, c] = p", caption: "Same-coordinate letter substitution from vertical standard square S1 to spelled-number keyed square S2" },
+    ],
+    tips: [
+      "Bazeries pairs digit-group reversal with dual 5×5 square letter-to-letter substitution — it does not output numeric Polybius coordinates.",
+      "This implementation spells $N$ in English, whereas Bazeries's original and dCode use French (`VINGT-TROIS`), so cross-tool vectors differ for the same number.",
+    ],
     aka: ["Bazeries", "巴泽里斯密码", "Bazeries cipher", "巴泽里密码", "Étienne Bazeries", "波利比奥斯变体", "Polybius变体", "数字分组反转", "换位替换混合密码", "法国密码", "巴泽利斯", "方阵替换密码", "Polybius variant"],
   },
 
@@ -122,7 +131,7 @@ export default {
   clockCipher: {
     what: "Clock cipher, mapping letters to 'hour:minute' on a clock face and encoding via the hand positions. An intuitive fancy encoding.",
     principle:
-      "Letters are mapped in order onto the 12-hour ring plus the minute-hand ticks, each letter corresponding to a unique 'hour:minute' moment. Decoding just looks the moment back up to a letter. The rule is clear and reversible (see the in-tool comments).",
+      "Clock ciphers have no single universal letter-to-time standard: classical variants often use 15-minute steps ($12 \\times 4 = 48$ positions, where `00:00` and `12:00` share the same hand placement) with schemes such as `00:00=A, 01:00=B` or `00:00=A, 00:15=B`.\n\nThis tool implements one deterministic reversible convention over a 12-hour face (`1..12`) with 5-minute ticks (`00, 05, ..., 55`, yielding $12 \\times 12 = 144$ slots): `A–Z` occupy `1:00`–`3:05`, `0–9` occupy `3:10`–`3:55`, followed by common punctuation. Check external puzzle conventions if an analog clock image uses 15-minute intervals.",
     usage: "encode turns text into a string of moments (e.g. `1:35 1:20 …`), decode restores a moment string to text.",
     examples: [
       { in: "HELLO", out: "1:35 1:20 1:55 1:55 2:10", desc: "One moment per letter, space-separated" },
@@ -142,7 +151,7 @@ export default {
     usage: "encode: input text → output `BWTstring|primary` (separator configurable); sentinel mode outputs a BWT string containing `$`. decode: input the same format → restore. Note sentinel mode requires the original text not contain `$`.",
     examples: [
       { in: "banana", param: "no sentinel (separator |): output = BWT string|primary", out: "nnbaaa|3", desc: "BWT string=nnbaaa, primary=3; this tool appends separator and index, unlike sites that output only the BWT string", run: { dir: "encode", params: {"eofSentinel": false, "separator": "|"} } },
-      { in: "banana", param: "sentinel mode (add $)", out: "annb$aa", desc: "The position of $ is the implicit primary; decode drops the trailing $", run: { dir: "encode", params: {"eofSentinel": true} } },
+      { in: "banana", param: "sentinel mode (add $)", out: "annb$aa", desc: "The position of `$` is the implicit primary; decode drops the trailing `$`", run: { dir: "encode", params: {"eofSentinel": true} } },
     ],
     tips: [
       "Reversible, not encrypting — in CTF it's often a preprocessing layer for compression or steganography; a \"shuffled string + index\" look like `nnbaaa|number` is it.",

@@ -3,9 +3,10 @@
 import { NAMED_CURVES } from './namedCurveData.js';
 import { EXTENDED_CURVES } from './extendedCurveData.js';
 import { HISTORICAL_CURVES } from './historicalCurveData.js';
+import { RESEARCH_CURVES } from './researchCurveData.js';
 
 const byName = new Map();
-for (const curve of [...NAMED_CURVES, ...EXTENDED_CURVES, ...HISTORICAL_CURVES]) for (const name of [curve.id, ...curve.aliases]) {
+for (const curve of [...NAMED_CURVES, ...EXTENDED_CURVES, ...HISTORICAL_CURVES, ...RESEARCH_CURVES]) for (const name of [curve.id, ...curve.aliases]) {
   if (byName.has(name.toLowerCase()) && byName.get(name.toLowerCase()) !== curve) throw new Error('Duplicate curve alias');
   byName.set(name.toLowerCase(), curve);
 }

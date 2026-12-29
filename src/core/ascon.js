@@ -449,6 +449,11 @@ function asconHashRun(text, p) {
 
 register({
   id: "ascon",
+  ioPresentation: {
+    version: 1,
+    input: { run: { owner: "operation", defaultView: "text", parameter: "inEnc" } },
+    output: { run: { owner: "operation", defaultView: "text", parameter: "outEnc" } },
+  },
   metadataVersion: 1,
   actionKind: "cipher",
   actionVerbs: {"run":"encrypt"},

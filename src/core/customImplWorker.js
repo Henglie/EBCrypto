@@ -8,6 +8,7 @@
  * 死循环由主线程 terminate 硬杀（见 customImplClient.js 的看门狗）。
  */
 import { runCustomImpl, buildHelpers } from "./customImpl.js";
+import { createOrigHelper } from "./customImplOrig.js";
 import { setRandConfig, installServerPool, randomBytes as randSourceBytes } from "./randSource.js";
 
 // 先抓住自己要用的引用，再动手抹能力（顺序不能反）。
@@ -60,6 +61,9 @@ if (inWorker) {
     // 增强随机性：主线程把档位配置 + 服务器预取池快照一并送来 → 本 realm 复现同一随机源，
     // 于是 H.randBytes 跟随所选档位，而**沙箱隔离与超时硬杀都不受影响**。
     // randSpec 缺失（system 档）→ 用默认 helpers（本 realm 系统档，与 system 档等价）。
+    const origHelper = m.opId
+      ? createOrigHelper({ opId: m.opId, dir: m.dir, input: m.input, params: m.params || {}, rawBytes: m.rawBytes || null })
+      : undefined;
     let helpers = null;
     if (m.randSpec) {
       try {
@@ -70,12 +74,14 @@ if (inWorker) {
           mouseOn: m.randSpec.mouseOn,
         });
         installServerPool(m.randSpec.serverPool || null);
-        helpers = buildHelpers((n) => randSourceBytes(n));
+        helpers = buildHelpers((n) => randSourceBytes(n), origHelper);
       } catch (e) {
         // 配置失败绝不静默：显式回传错误（不回落系统档）。
         post({ type: "error", runId: m.runId, message: "随机源配置失败：" + ((e && e.message) || String(e)), line: null, phase: "config" });
         return;
       }
+    } else if (origHelper) {
+      helpers = buildHelpers(null, origHelper);
     }
     const res = await runCustomImpl({
       code: m.code,

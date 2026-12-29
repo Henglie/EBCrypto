@@ -178,7 +178,11 @@ async function ycDecode(text, p) {
 // 注册
 // ============================================================
 register({
-  id: "dxBase64", cat: "base", name: "DXBase64",
+  id: "dxBase64",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:bytes"], cat: "base", name: "DXBase64",
   desc: "风之暇想 DXBase64：raw deflate + 随机 salt 循环 XOR + CRC16 校验的 Base64 变体（带校验、每次密文不同、无需密钥，防和谐）",
   family: "base64", familyLabel: "dxBase64",
   // encode 方向吃字节；decode 输入是 base64 帧，不吃字节。
@@ -188,7 +192,11 @@ register({
 });
 
 register({
-  id: "yueChang", cat: "cn", name: "曰唱",
+  id: "yueChang",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"encode":"encrypt","decode":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality"], cat: "cn", name: "曰唱",
   desc: "风之暇想 曰唱：deflate + PBKDF2-SHA256(10万次) + AES-GCM-256，Base64 逐字符映射为中文拟声字（前缀「唱：」，口令可空则用默认 YueChang）",
   params: [
     { sensitive: true, key: "password", label: "口令", type: "password", default: "", placeholder: "留空用默认口令 YueChang" },

@@ -151,8 +151,8 @@ register({
   actionVerbs: {"encode":"encrypt","decode":"decrypt"},
   tags: ["domain:cryptography","purpose:confidentiality","data:text"],
   cat: "classic",
-  name: "Enigma（CyberChef 对齐）",
-  desc: "CC Enigma 对齐：3/4 转子、I-VIII + Beta/Gamma、B/C/B Thin/C Thin、环设置/初始位置/插线板、Strict output（去非字母 + 5 字符分组）。",
+  name: "Enigma（完整转子配置）",
+  desc: "3/4 转子完整配置：I-VIII + Beta/Gamma、B/C/B Thin/C Thin、环设置/初始位置/插线板、Strict output（去非字母 + 5 字符分组）。",
   params: [
     { key: "model", label: "型号", labelKey: "op.enigmaCC.param.model", type: "select", default: "3-rotor", options: ["3-rotor", "4-rotor"] },
     { key: "fourthRotor", label: "最左（第 4）转子", labelKey: "op.enigmaCC.param.fourthRotor", type: "text", default: "Beta" },

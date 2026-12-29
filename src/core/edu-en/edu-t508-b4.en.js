@@ -8,7 +8,7 @@ export default {
     what: "Hexdump — the classic three-column byte view (offset: hexadecimal + ASCII) that is the standard language of reverse engineering and forensics. The encode direction of this tool reproduces the xxd default format byte-for-byte (diffed against a real xxd run); the decode direction restores raw data from dumps produced by xxd, hexdump -C, CyberChef and other common tools.",
     principle:
       "Each line has three columns:\n\n" +
-      "1. Offset: position of the line's first byte in the file, 8 hex digits (line $k$ = $k \\times$ width);\n" +
+      "1. Offset: position of the line's first byte in the file, 8 hex digits (line $k$ = $k \\times \\text{width}$);\n" +
       "2. Hex column: two hex digits per byte, **grouped in byte pairs** (xxd's signature — 4 hex chars per group, single space between groups);\n" +
       "3. ASCII column: printable bytes (0x20-0x7E) shown literally, everything else as `.`.\n\n" +
       "Short lines pad the hex column with spaces so the ASCII column stays aligned. Decoding reverses this: strip the offset, collect hex tokens — and stop at a **double space** (the ASCII column boundary, so ASCII text like `abcdef` is never mistaken for data). A `*` line means the previous line repeats (xxd -a / hexdump squashing); the repeat count comes from the next line's offset gap.",
@@ -51,9 +51,9 @@ export default {
     principle:
       "Two steps:\n\n" +
       "1. Expand the plaintext as UTF-16LE bytes (2 bytes per character, CJK included);\n" +
-      "2. Chained XOR: $temp_i = b_i \\oplus \\mathrm{0xA5} \\oplus temp_{i-1}$ ($temp$ starts at 0) — each step folds in the previous result, so the same plaintext byte encodes differently at different positions;\n" +
-      "3. Split each $temp$ into nibbles and add 0x41 to each, mapping to two `A`-`P` letters (high nibble first).\n\n" +
-      "Decoding inverts everything: restore $val$ from letter pairs, $b_i = val_i \\oplus \\mathrm{0xA5} \\oplus val_{i-1}$, then reassemble the string as UTF-16LE. Ciphertext length must be a multiple of 4.",
+      "2. Chained XOR: $\\mathrm{temp}_i = b_i \\oplus \\mathrm{0xA5} \\oplus \\mathrm{temp}_{i-1}$ ($\\mathrm{temp}$ starts at 0) — each step folds in the previous result, so the same plaintext byte encodes differently at different positions;\n" +
+      "3. Split each $\\mathrm{temp}$ into nibbles and add 0x41 to each, mapping to two `A`-`P` letters (high nibble first).\n\n" +
+      "Decoding inverts everything: restore $\\mathrm{val}$ from letter pairs, $b_i = \\mathrm{val}_i \\oplus \\mathrm{0xA5} \\oplus \\mathrm{val}_{i-1}$, then reassemble the string as UTF-16LE. Ciphertext length must be a multiple of 4.",
     usage: "No parameters, both directions. Ciphertext accepts A-P only (either case). Hand-verification: plaintext `P` (0x50) → temp = 0x50⊕0xA5 = 0xF5 → outputs `PF`; second byte 0x00 → temp = 0xA5⊕0xF5 = 0x50 → outputs `FA`; together `PFFA`.",
     examples: [
       { in: "Password1", param: "encode", out: "PFFAJEDBOHECJEDBODEGIMCJPOFLJKDPKLAO", desc: "CyberChef official test vector (9 chars → 36 letters)" },
@@ -115,7 +115,7 @@ export default {
   unixPerms: {
     what: "UNIX file permissions — the 10 leading characters of every `ls -l` line (`-rwsr-xr-t`) and the chmod number (`4755`) converted into each other, as a full report: read/write/execute for owner/group/other plus the setuid/setgid/sticky special bits. Used when triaging webshell permissions and writing deployment scripts.",
     principle:
-      "The 9 basic bits split into three triples (u owner / g group / o others); each rwx triple maps to $4+2+1$: `rwxr-xr-x` = $(4{+}2{+}1)(4{+}1)(4{+}1) = 755$.\n\n" +
+      "The 9 basic bits split into three triples (u owner / g group / o others); each rwx triple maps to $4+2+1$: `rwxr-xr-x` gives $(4{+}2{+}1),\\ (4{+}1),\\ (4{+}1) \\to 755$.\n\n" +
       "The leading fourth digit adds special bits the same way: setuid=4 (execute as the file's owner), setgid=2 (execute as the group; on directories new files inherit the group), sticky=1 (only the owner may delete files inside the directory — `/tmp` is 1777). So `4755` = setuid + 755.\n\n" +
       "In symbolic form special bits occupy the execute slot: with execute they show `s`/`t`, without it uppercase `S`/`T` — e.g. 4644 → `rwSr--r--` (setuid, no execute). Leading type char: `-` regular, `d` directory, `l` link, `c`/`b` devices, `p` pipe, `s` socket.",
     usage: "Run-type report: feed any one form (755 / 0755 / 4755 / rwxr-xr-x / drwxr-xr-t / -rwSr--r--) and get every other form: symbolic, with type char, 3/4-digit octal, binary bits, numeric and symbolic chmod commands, special-bit explanations, and per-identity details.",

@@ -40,16 +40,15 @@ license.bin
 # 一次性草稿 / 本地脚本，不入库
 启动无限制克劳德.*
 /.workbuddy-ai/
-/启动OpenCode.ps1
-/启动无限制Codex.ps1
 
 # ── C oracle 调试产物（本地验证用，不入库）──
 mickey_oracle.obj
 *_oracle.exe
 *_oracle.obj
 
-# Native launcher source and build evidence are retained locally only.
-/原生启动器/
+# Native launcher and standalone Windows sources/builds are retained locally only.
+/platforms/launcher-native/
+/platforms/desktop-win/
 *.obj
 *.pdb
 *.ilk
@@ -57,7 +56,6 @@ mickey_oracle.obj
 # ── 本地插件安装数据 / 本地工具残留（不入库）──
 /plugins/
 /.zcodeignore
-/bridge_cli.py
 
 # ── 浏览器扩展全线取消后的 MCP 桥残留（保留本地，不上传）──
 /mcp/extension_bridge.py
@@ -68,4 +66,6 @@ mickey_oracle.obj
 
 # ── 鸿蒙构建产物（任何人在仓库内跑 hvigor 都会生成）──
 .hvigor/
-build/
+/build/
+/platforms/harmony/build/
+/platforms/harmony/entry/build/

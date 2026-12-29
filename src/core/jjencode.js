@@ -189,6 +189,10 @@ function jjDecode(code, p) {
 
 register({
   id: "jjencode",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:text"],
   cat: "fancy",
   name: "JJEncode",
   desc: "JavaScript 符号混淆编码（Yosuke Hasegawa），源码 → 仅 []()!+$_ 符号",

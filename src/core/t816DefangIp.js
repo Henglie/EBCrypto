@@ -18,7 +18,7 @@ register({
   cat: "forensic",
   io: "text",
   name: "Defang IP 地址",
-  desc: "把 IPv4/IPv6 地址改写成不可直接点击的形式：IPv4 的 . → [.]，IPv6 的 : → [:]。用于安全报告/IOC。口径同 CyberChef「Defang IP Addresses」",
+  desc: "把 IPv4/IPv6 地址改写成不可直接点击的形式：IPv4 的 . → [.]，IPv6 的 : → [:]。用于安全报告/IOC（Defang IP Addresses）",
   params: [],
   run(text) {
     let input = String(text == null ? "" : text);

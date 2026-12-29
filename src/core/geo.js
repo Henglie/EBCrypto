@@ -596,6 +596,10 @@ const maidenheadPairsParam = {
 
 register({
   id: "geoDms",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:geo"],
   cat: "radix",
   name: "度分秒 ↔ 十进制",
   desc: "DMS（度°分′秒″H，H=N/S/E/W）↔ DD（十进制度）。秒可带小数。",
@@ -610,6 +614,10 @@ register({
 
 register({
   id: "geoHash",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:geo"],
   cat: "radix",
   name: "Geohash 编码",
   desc: "geohash.org 算法。base32 表去 a/i/l/o，纬经度交替二分。CTF 地理坐标高频。",
@@ -627,6 +635,10 @@ register({
 
 register({
   id: "geoPlusCode",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:geo"],
   cat: "radix",
   name: "Plus Code / OLC",
   desc: "Google Open Location Code（OLC）。字母表 23456789CFGHJMPQRVWX。码长为显著位数（不含 +）：2/4/6/8/10 成对编码，11~15 追加 4×5 网格细分；<8 用 0 填充。默认 10 位（11 字符含 +）。",
@@ -644,6 +656,10 @@ register({
 
 register({
   id: "geoMaidenhead",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:geo"],
   cat: "radix",
   name: "Maidenhead 网格",
   desc: "业余无线电网格定位。field(20°/10°)+square(2°/1°)+subsquare(5'/2.5')，可扩展。CTF Ham 常见。",
@@ -661,6 +677,10 @@ register({
 
 register({
   id: "geoUtm",
+  metadataVersion: 1,
+  actionKind: "codec",
+  actionVerbs: {"encode":"encode","decode":"decode"},
+  tags: ["domain:encoding","data:geo"],
   cat: "radix",
   name: "UTM 坐标",
   desc: "WGS84 椭球 + Snyder USGS 公式。60 区 6°宽，字母带 C-X（跳 I/O）。输出 Zone+字母带+东距+北距（如 31U 448251 5411937）。",

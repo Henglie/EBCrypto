@@ -1,7 +1,7 @@
 export default {
   falconKeyGen: {
-    what: "Falcon/FN-DSA 密钥生成：在 NTRU 格上生成一对 Falcon-512（n=512）或 Falcon-1024（n=1024）密钥。公钥是 h=g/f mod (x^n+1,12289)，私钥是满足 f·G−g·F=q 的短多项式四元组。",
-    principle: "先按高斯分布采样短多项式 f,g，检查系数界与 ‖(f,g)‖²，再用 Berd 判界确认对应的 NTRU 格有足够短的基；通过后解 f·G−g·F=q，得到 F,G，并计算 h=g/f。私钥按规范 trim_i8 编码，公钥按 14 bit 系数流编码。",
+    what: "Falcon/FN-DSA 密钥生成：在 NTRU 格上生成一对 Falcon-512（n=512）或 Falcon-1024（n=1024）密钥。公钥是 $h = g \\cdot f^{-1} \\bmod (x^n+1,\\, 12289)$，私钥是满足 $f\\cdot G - g\\cdot F = q$ 的短多项式四元组。",
+    principle: "先按高斯分布采样短多项式 f,g，检查系数界与 ‖(f,g)‖²，再用 Berd 判界确认对应的 NTRU 格有足够短的基；通过后解 $f\\cdot G - g\\cdot F = q$，得到 F,G，并在多项式商环 $\\mathbb{Z}_q[x]/(x^n+1)$ 中求 $f$ 的乘法逆元计算 $h = g \\cdot f^{-1} \\bmod (x^n+1,\\, q)$。私钥按规范 trim_i8 编码，公钥按 14 bit 系数流编码。",
     usage: "选择 Falcon-512 或 Falcon-1024；种子留空时从统一随机源取 48 字节，填入固定 48 字节 hex 可复现同一密钥。输出公钥/私钥 hex 与两个下载文件。私钥只在本机使用，不要上传。",
     examples: [
       { in: "参数档 Falcon-512；种子留空", param: "logn=9", out: "公钥 897 B、私钥 1281 B；报告采样次数与耗时", desc: "常用档，通常远快于 1024" },
@@ -12,6 +12,8 @@ export default {
       "公钥可以公开；私钥是签名密钥，泄露即可伪造签名。",
       "Falcon 的 keygen 有拒绝采样，采样次数随种子与参数波动，不是固定耗时。",
       "本工具输出官方三段私钥，可直接交给 Falcon 签名；也保留四段兼容格式。",
+      "安全状态与边界（2026-12 复核）：Falcon-512/1024（规划中的 FN-DSA / FIPS 206）标准参数集在密码学上未被攻破；2026 年理论 $n^{O(\\log n)}$ 结构化格量子结果对实用参数不构成现实攻击，同属格签名的 HAWK 退赛漏洞源于 Module-LIP 自同构，不影响 Falcon。",
+      "侧信道与部署警告：Falcon 密钥生成与签名涉及浮点 FFT 与离散高斯采样，极易成为时序/电磁/功耗与 ML 辅助侧信道攻击目标；生产环境务必使用常时间、整数或严格掩码实现（并配合混合部署与密码敏捷性策略），本纯 JS 实现仅用于标准向量核验与教学。",
     ],
     aka: [
       "Falcon keygen", "FN-DSA keygen", "Falcon 密钥生成", "Falcon 密钥对生成",
@@ -21,7 +23,7 @@ export default {
   },
   falconSign: {
     what: "Falcon/FN-DSA 签名：用 Falcon 私钥对消息生成格签名。签名包含 40 字节 nonce 与压缩后的 s2，可直接交给 Falcon 验签。",
-    principle: "先计算 c=HashToPoint(nonce‖消息)，把签名问题化为在 NTRU 格中寻找短向量 (s1,s2)，使 s1+s2·h=c；用 ffSampling 在 FFT/LDL 树上做高斯采样，若 ‖(s1,s2)‖² 超过 ⌊β²⌋ 就重采样。最终编码为 0x39/0x3A（Falcon-512/1024）‖ nonce ‖ comp(s2)。",
+    principle: "先计算 c=HashToPoint(nonce‖消息)，把签名问题化为在 NTRU 格中寻找短向量 $(s_1, s_2)$，使 $s_1 + s_2 \\cdot h \\equiv c \\pmod{x^n+1,\\, q}$；用 ffSampling 在 FFT/LDL 树上做高斯采样，若 $\\|(s_1, s_2)\\|^2$ 超过 $\\lfloor \\beta^2 \\rfloor$ 就重采样。最终编码为 0x39/0x3A（Falcon-512/1024）‖ nonce ‖ comp(s2)。",
     usage: "消息可选 UTF-8 文本或 hex；私钥填官方三段（0x59/0x5A）或本工具四段格式。nonce 40 字节、签名种子 48 字节均可留空随机；显式填入可复现 KAT。输出签名 hex 与 .sig 文件。",
     examples: [
       { in: "消息 hello；Falcon-512 私钥；nonce/seed 留空", param: "msgMode=text", out: "签名 hex（约 666 B）；报告范数与重采样次数", desc: "常规签名" },
@@ -33,6 +35,7 @@ export default {
       "同一 nonce/种子只应用于复现测试；生产签名应留空让统一随机源生成。",
       "签名范数必须 ≤⌊β²⌋（512 档 34034726，1024 档 70265242）；超界会重采样。",
       "公钥、签名和原文必须匹配；篡改任意一项，验签会失败。",
+      "安全实现边界（2026-12 复核）：Falcon/FN-DSA 标准参数未被攻破，但生产签名端的高斯采样与浮点运算若非常时间，可能通过时序/侧信道或 ML 辅助轮廓分析泄露私钥基 $(f,g,F,G)$；生产环境须部署常时间与掩码实现，本纯 JS 工具不保证抗侧信道。",
     ],
     aka: [
       "Falcon signature", "FN-DSA sign", "Falcon 签名", "Falcon 签名生成",

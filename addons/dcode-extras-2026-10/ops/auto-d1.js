@@ -1,3 +1,5 @@
+import SYMBOL_EDUCATION from "../education/symbol-details.js";
+
 import { A26, big, factorizeBounded, makeMapOp, runOp } from "../lib/util.js";
 
 const CAT_SYM = "dcode-extras-2026-10/cat-symbol";
@@ -104,6 +106,7 @@ const albhedOp = makeMapOp({
   desc: "拉丁字母 ↔ Al Bhed 26 字母替换（FFX 官方表）；HELLO → RAMMU。大小写不敏感，非字母透传",
   table: ALBHED_TABLE,
 });
+albhedOp.inputEditor = { version: 1, kind: "symbol-keyboard" };
 
 const CLAW_SUB = {
   A: "B", B: "C", C: "D", D: "F", E: "E", F: "H", G: "G", H: "I", I: "J", J: "K",
@@ -480,8 +483,8 @@ function mirrorDigits(text) {
 
 const mirrorDigitsOp = {
   id: "d1-mirror-digits", cat: CAT_SYM,
-  name: "镜像数字（Chiffres Miroir）",
-  desc: "0↔0, 1↔1, 2↔5, 5↔2, 6↔9, 8↔8, 9↔6；3/4/7 无镜像，显式报错。2026 → 5059",
+  name: "数字互换旧码（非原图镜像）",
+  desc: "旧表逐位互换0/1/2/5/6/8/9；3/4/7不在旧表。2026→5059。不等同原站将数字及其左右镜像拼成图符的编码，原始对照图与差异见科普",
   params: [],
   encode: mirrorDigits,
   decode: mirrorDigits,
@@ -1110,6 +1113,7 @@ function tictactoeDecode(text) {
 
 const tictactoeOp = {
   id: "d1-tictactoe", cat: CAT_SYM,
+  inputEditor: { version: 1, kind: "symbol-keyboard" },
   name: "Tic-Tac-Toe 井字格密码",
   desc: "结构式：A-I=#1..#9（空格位）、J-R=X1..X9（叉）、S-Z=O1..O8（圈）；每个 token 对应格位+标记。TICTACTOE 可往返",
   params: [],
@@ -3539,3 +3543,384 @@ export const COVERAGE_COUNTS = COVERAGE.reduce((acc, e) => {
   acc[e.status] += 1;
   return acc;
 }, { implemented: 0, mapped: 0, blocked: 0 });
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "d1-playfair": {
+      "metadataVersion": 1,
+      "actionKind": "cipher",
+      "actionVerbs": {
+        "encode": "encrypt",
+        "decode": "decrypt"
+      },
+      "tags": [
+        "domain:cryptography",
+        "purpose:confidentiality",
+        "data:text"
+      ]
+    },
+    "d1-albhed": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-prime-mult": {
+      "metadataVersion": 1,
+      "actionKind": "cipher",
+      "actionVerbs": {
+        "encode": "encrypt",
+        "decode": "decrypt"
+      },
+      "tags": [
+        "domain:cryptography",
+        "purpose:confidentiality",
+        "data:text"
+      ]
+    },
+    "d1-mirror-digits": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-ascii-shift": {
+      "metadataVersion": 1,
+      "actionKind": "cipher",
+      "actionVerbs": {
+        "encode": "encrypt",
+        "decode": "decrypt"
+      },
+      "tags": [
+        "domain:cryptography",
+        "purpose:confidentiality",
+        "data:text"
+      ]
+    },
+    "d1-progressive-caesar": {
+      "metadataVersion": 1,
+      "actionKind": "cipher",
+      "actionVerbs": {
+        "encode": "encrypt",
+        "decode": "decrypt"
+      },
+      "tags": [
+        "domain:cryptography",
+        "purpose:confidentiality",
+        "data:text"
+      ]
+    },
+    "d1-unicode-shift": {
+      "metadataVersion": 1,
+      "actionKind": "cipher",
+      "actionVerbs": {
+        "encode": "encrypt",
+        "decode": "decrypt"
+      },
+      "tags": [
+        "domain:cryptography",
+        "purpose:confidentiality",
+        "data:text"
+      ]
+    },
+    "d1-word-pattern": {
+      "metadataVersion": 1,
+      "actionKind": "analyze",
+      "actionVerbs": {
+        "encode": "extract",
+        "decode": "identify"
+      },
+      "tags": ["domain:linguistics","purpose:identification","data:text"]
+    },
+    "d1-four-elements": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-chinese-zodiac": {
+      "metadataVersion": 1,
+      "actionKind": "identify",
+      "actionVerbs": {
+        "run": "identify"
+      },
+      "tags": [
+        "domain:time",
+        "purpose:query",
+        "data:text"
+      ]
+    },
+    "d1-wolseley": {
+      "metadataVersion": 1,
+      "actionKind": "cipher",
+      "actionVerbs": {
+        "encode": "encrypt",
+        "decode": "decrypt"
+      },
+      "tags": [
+        "domain:cryptography",
+        "purpose:confidentiality",
+        "data:text"
+      ]
+    },
+    "d1-swagman": {
+      "metadataVersion": 1,
+      "actionKind": "cipher",
+      "actionVerbs": {
+        "encode": "encrypt",
+        "decode": "decrypt"
+      },
+      "tags": [
+        "domain:cryptography",
+        "purpose:confidentiality",
+        "data:text"
+      ]
+    },
+    "d1-grandpre": {
+      "metadataVersion": 1,
+      "actionKind": "cipher",
+      "actionVerbs": {
+        "encode": "encrypt",
+        "decode": "decrypt"
+      },
+      "tags": [
+        "domain:cryptography",
+        "purpose:confidentiality",
+        "data:text"
+      ]
+    },
+    "d1-rozier": {
+      "metadataVersion": 1,
+      "actionKind": "cipher",
+      "actionVerbs": {
+        "encode": "encrypt",
+        "decode": "decrypt"
+      },
+      "tags": [
+        "domain:cryptography",
+        "purpose:confidentiality",
+        "data:text"
+      ]
+    },
+    "d1-cadran": {
+      "metadataVersion": 1,
+      "actionKind": "cipher",
+      "actionVerbs": {
+        "encode": "encrypt",
+        "decode": "decrypt"
+      },
+      "tags": [
+        "domain:cryptography",
+        "purpose:confidentiality",
+        "data:text"
+      ]
+    },
+    "d1-nomenclature": {
+      "metadataVersion": 1,
+      "actionKind": "cipher",
+      "actionVerbs": {
+        "encode": "encrypt",
+        "decode": "decrypt"
+      },
+      "tags": [
+        "domain:cryptography",
+        "purpose:confidentiality",
+        "data:text"
+      ]
+    },
+    "d1-scream": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}
+
+
+// Declared actions for the existing execution entries.
+{
+  const semantics = {
+    "d1-code-claw": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-rank-anchor": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-greek-rank": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-alpha-sum": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-cv-rank": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-prime-subst": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-ascii-controls": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-tomtom": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-naknak": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-tictactoe": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-mac-option": {
+      "metadataVersion": 1,
+      "actionKind": "codec",
+      "actionVerbs": {
+        "encode": "encode",
+        "decode": "decode"
+      },
+      "tags": [
+        "domain:encoding",
+        "data:text"
+      ]
+    },
+    "d1-modulo": {
+      "metadataVersion": 1,
+      "actionKind": "cipher",
+      "actionVerbs": {
+        "encode": "encrypt",
+        "decode": "decrypt"
+      },
+      "tags": [
+        "domain:cryptography",
+        "purpose:confidentiality",
+        "data:text"
+      ]
+    }
+  };
+  for (const op of OPS) {
+    const declaration = semantics[op.id.replace('dcode-extras-2026-10/', '')];
+    if (declaration) Object.assign(op, declaration);
+  }
+}
+
+for (const op of OPS) { const key=op.id.replace(/^dcode-extras-2026-10\//, ""); if (SYMBOL_EDUCATION[key]) op.education=SYMBOL_EDUCATION[key]; }

@@ -28,7 +28,7 @@ export default {
     ],
     formulas: [
       { tex: "\\mathrm{trigger}_i \\iff (\\mathrm{roll\\_sum}+1) \\bmod (3\\cdot 2^i) = 0", caption: "第 i 档（blocksize 3·2^i）分段触发条件" },
-      { tex: "\\mathrm{score} = 100 - \\left\\lfloor \\frac{100\\,(64\\,D/(L_1+L_2))}{64} \\right\\rfloor", caption: "D=编辑距离（插 1/删 1/换 2），L=两签名段长" },
+      { tex: "\\mathrm{score} = 100 - \\left\\lfloor \\frac{100\\,\\lfloor 64\\,D/(L_1+L_2)\\rfloor}{64} \\right\\rfloor", caption: "D=编辑距离（插 1/删 1/换 2），L=两签名段长" },
     ],
     tips: [
       "识别：签名格式固定 ^\\d+:[A-Za-z0-9+/]{0,64}:[A-Za-z0-9+/]{0,64}$；blocksize 恒为 3·2^k。",

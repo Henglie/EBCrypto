@@ -236,6 +236,10 @@ function flagExtractRun(text, p) {
 // ============================================================
 register({
   id: "flagExtract",
+  metadataVersion: 1,
+  actionKind: "analyze",
+  actionVerbs: {"run":"extract"},
+  tags: ["domain:analysis","purpose:extraction","data:text"],
   cat: "analysis",
   name: "flag 自动提取器",
   desc: "递归多编码解码 + flag{} 正则闭环：白名单 26 个常用 decode op 递归跑，命中即输出 flag + 解码链路（maxDepth 默认 3）",

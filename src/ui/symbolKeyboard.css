@@ -1,0 +1,60 @@
+/* Lazy page layout only; appearance belongs to primitives.css. */
+.io-editor-frame .operation-symbol-input { padding-top: 48px; }
+.io-editor-frame .operation-symbol-input.operation-symbol-input--text { padding-bottom: 8px; }
+.io-editor-frame .operation-symbol-input.operation-symbol-input--text + #ioIn { padding-top: 12px; }
+.operation-symbol-input[hidden],
+.symbol-keyboard-host[hidden],
+.symbol-mode-notice[hidden],
+.symbol-sync-btn[hidden],
+.symbol-mode-badge[hidden] { display: none !important; }
+@media (pointer: coarse) {
+.io-editor-frame .operation-symbol-input { padding-top: 60px; }
+}
+.symbol-mode-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 0 12px 10px; }
+.symbol-mode-seg { margin-bottom: 0 !important; }
+.symbol-mode-seg > button { height: 30px; padding: 0 12px; }
+.symbol-mode-meta { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.symbol-mode-badge { padding: 3px 8px; }
+.symbol-sync-btn { padding: 5px 10px; min-height: 30px; }
+.symbol-mode-notice { margin: 0 12px 8px; padding: 6px 10px; }
+.symbol-keyboard { margin: 0 12px 12px; padding: 12px; max-width: 100%; box-sizing: border-box; }
+.symbol-keyboard-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.symbol-keyboard-note { margin: 0; }
+.symbol-keyboard-toggle { display: inline-flex; align-items: center; gap: 6px; }
+.symbol-keyboard-tray { min-height: 54px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 8px; margin-bottom: 10px; }
+.symbol-keyboard-chip { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 34px; min-height: 36px; padding: 3px 5px; }
+.symbol-keyboard-chip-del { position: absolute; top: -5px; right: -5px; width: 15px; height: 15px; }
+.symbol-keyboard-space { display: inline-block; min-width: 22px; }
+.symbol-keyboard-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.symbol-keyboard-tool { min-height: 34px; padding: 6px 12px; }
+.symbol-keyboard-palette { display: flex; flex-direction: column; gap: 10px; }
+.symbol-keyboard-group-title { margin: 2px 0 6px; }
+.symbol-keyboard-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
+.symbol-keyboard-key { position: relative; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 6px 3px; }
+.symbol-keyboard-flag-badge { padding: 1px 4px; }
+.symbol-keyboard-caption { max-width: 100%; overflow: hidden; }
+.symbol-keyboard--hide-hints .symbol-keyboard-caption { display: none; }
+.symbol-keyboard img,
+.symbol-output-strip img { object-fit: contain; max-width: 100%; flex-shrink: 0; }
+.symbol-keyboard-crop { display: inline-block; position: relative; overflow: hidden; flex-shrink: 0; }
+.symbol-keyboard-glyph { display: inline-grid; min-width: 34px; min-height: 34px; padding: 0 5px; flex-shrink: 0; }
+.symbol-keyboard-carrier { margin-top: 10px; }
+.symbol-keyboard-carrier-summary { display: flex; align-items: center; gap: 8px; padding: 7px 10px; }
+.symbol-keyboard-carrier-meta { margin-inline-start: auto; }
+.symbol-keyboard-carrier-copy { padding: 3px 8px; min-height: 24px; }
+.symbol-keyboard-carrier-body { padding: 0 10px 10px; }
+.symbol-keyboard-carrier-code { margin: 0 0 6px; padding: 8px; max-height: 120px; overflow: auto; }
+.symbol-keyboard-carrier-warn { margin: 0; }
+.symbol-keyboard-credit { margin: 8px 0 0; }
+.symbol-output-strip { margin-top: 8px; padding: 12px; }
+.symbol-output-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.symbol-output-title-wrap { display: flex; align-items: center; gap: 8px; }
+.symbol-output-count { padding: 2px 8px; }
+.symbol-output-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.symbol-output-btn { min-height: 30px; padding: 4px 10px; }
+.symbol-output-visual { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; padding: 12px; }
+.symbol-output-tile { display: inline-flex; align-items: center; justify-content: center; }
+.symbol-output-space { display: inline-block; width: 22px; height: 1px; }
+.symbol-output-break { flex-basis: 100%; height: 4px; }
+.symbol-output-raw { padding: 0 3px; }
+.symbol-output-note { margin: 8px 0 0; }

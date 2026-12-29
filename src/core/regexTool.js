@@ -481,6 +481,11 @@ function escapeRegex(s) {
 
 register({
   id: "regexTool",
+  metadataVersion: 1,
+  actionKind: "transform",
+  actionVerbs: {"run":"extract"},
+  tags: ["domain:text","purpose:extraction","data:text"],
+  actionModes: [{"when":{"mode":"replace"},"verbs":{"run":"convert"}}],
   cat: "textProcessing",
   name: "通用正则提取 / 替换",
   desc:

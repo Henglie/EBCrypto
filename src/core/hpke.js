@@ -137,6 +137,10 @@ const COMMON_PARAMS = [
 
 register({
   id: "hpkeSeal",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"run":"encrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","data:text"],
   cat: "asym",
   family: "hpke",
   familyLabel: "seal",
@@ -177,6 +181,10 @@ register({
 
 register({
   id: "hpkeOpen",
+  metadataVersion: 1,
+  actionKind: "cipher",
+  actionVerbs: {"run":"decrypt"},
+  tags: ["domain:cryptography","purpose:confidentiality","data:text"],
   cat: "asym",
   family: "hpke",
   familyLabel: "open",

@@ -40,7 +40,7 @@ export async function loadLicense({ url = "license.bin", fetchImpl = globalThis.
     const length = Number(res.headers?.get("content-length"));
     if (length > engine.LIMITS.binBytes) return OPENSOURCE_LICENSE;
     const { payload } = await verifyLicense(await readLicenseText(res), { publicKey });
-    const ext = payload.ext && typeof payload.ext === "object" ? payload.ext : null;
+    const ext = payload.ext && typeof payload.ext === "object" && !Array.isArray(payload.ext) ? payload.ext : null;
     const appName = typeof payload.appName === "string" && payload.appName.trim() ? payload.appName.trim() : null;
     return {
       verified: true,

@@ -35,7 +35,7 @@ register({
   cat: "data",
   io: "text",
   name: "幂集",
-  desc: "按元素分隔符切分输入，列出全部子集（含空集），按长度排序、每行一个。口径同 CyberChef「Power Set」",
+  desc: "按元素分隔符切分输入，列出全部子集（含空集），按长度排序、每行一个（Power Set）",
   params: [
     { key: "delimiter", label: "元素分隔符", type: "text", default: ",", placeholder: "如 , 或空格；可用 \\n" },
   ],

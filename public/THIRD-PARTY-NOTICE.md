@@ -61,6 +61,7 @@
 
 | 组件 | 版本（实测） | 许可 | 随包位置 | 上游 |
 |---|---|---|---|---|
+| Unicode Character Database 字母/文字归属派生数据 | 17.0.0 | Unicode License V3 © 1991–2026 Unicode, Inc. | `src/core/unicodeCaesarData.generated.js`；许可全文 `public/licenses/Unicode-3.0.txt` | https://www.unicode.org/Public/17.0.0/ucd/ |
 | noble curves/hashes 最小闭包 | 随包实测 | MIT © 2022 Paul Miller | `src/core/lib/noble/`（含 LICENSE.txt） | https://github.com/paulmillr/noble-curves 、https://github.com/paulmillr/noble-hashes |
 | bwip-js + BWIPP | 4.11.4 (2026-08-19) / BWIPP 2026-05-28（头注 `BWIPJS_VERSION` 实测） | 双 MIT（bwip-js © 2011-2026 Mark Warren；BWIPP © 2004-2024 Terry Burton） | `src/vendor/bwip-js.js`、`src/vendor/bwipp.js`（头注内嵌） | https://github.com/metafilter/bwip-js 、https://github.com/bwipp/postscriptbarcode |
 | material-color-utilities | 0.4.0（package.json 实测） | Apache-2.0 | `public/vendor/material-color/`（含 LICENSE） | https://github.com/material-foundation/material-color-utilities |
@@ -87,11 +88,53 @@
 | js-yaml | 随包版本 | MIT © 2011–2015 Vitaly Puzrin | `src/vendor/js-yaml.mjs` + `src/vendor/LICENSE-js-yaml.txt` | https://github.com/nodeca/js-yaml |
 | tesseract.js + tesseract.js-core | 随包版本 | Apache-2.0 | `public/vendor/ocr/`（含 `LICENSE-tesseract.js.txt`、`LICENSE-tesseract.js-core.txt`） | https://github.com/naptha/tesseract.js |
 | Simple Icons 工具品牌图标 | 7 个 SVG | CC0-1.0；商标权仍归各权利人 | `public/icons/tools/`（含来源说明） | https://github.com/simple-icons/simple-icons （许可：https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md） |
+| LovelyPNG（算法与工作台设计参考） | 参考上游 MIT 源码（纯 JS 重写） | MIT © 2026 Tokeii0 | `src/core/lovelyPng/`、`src/core/lovelyPngOp.js`、`src/ui/lovelyPngPage.js`、`src/ui-minimal/components/lovelyPngWorkbench.js` | https://github.com/Tokeii0/LovelyPNG |
+| LovelyPic 马赛克字形匹配 | v0.0.9 / `046c16fd46c29ca241965c6855faf7c27eae54ad`，参考 `solver.rs` 与 `glyph.rs` 改写 | MIT © 2026 Tokeii0 | `src/core/lovelyPng/mosaic.js`、`src/ui-minimal/components/mosaicPanel.js` | https://github.com/Tokeii0/LovelyPic |
+| RsaCtfTool（攻击目录与工作台参考） | 当前仓库主线 | MIT © RsaCtfTool contributors | 仅作 RSA CTF 攻击目录与独立工作台功能参考；本项目洁净室纯 JS 离线实现位于 `src/core/rsaCtfWorkbench.js`、`src/ui/rsaCtfPage.js`、`src/ui-minimal/components/rsaCtfWorkbench.js`，不包含上游源码且不联网 | https://github.com/RsaCtfTool/RsaCtfTool |
+| Ely-GPUI-Components（现代化基础 UI 设计参考） | commit `0201e1c8a15007e53e580cf2c628fbc8d1c0fc6a`（研究快照 `资料/参考项目/Ely-GPUI-Components`） | MIT © 2026 Ely GPUI Component contributors | 仅作现代化基础 UI 的语义色彩层级、圆角/密度标尺、控件状态与动效契约设计参考；本项目 Web 端采用原生 HTML/CSS/ESM 独立实现，不包含 Rust/GPUI 上游源码或二进制 | https://github.com/ELY-Open-Source/Ely-GPUI-Components |
+
+> **LovelyPNG（MIT License，Copyright (c) 2026 Tokeii0）**：本项目 `lovelyPng` 工作台与 PNG/APNG 取证修复引擎参考上游开源项目 LovelyPNG（https://github.com/Tokeii0/LovelyPNG ，MIT License）的算法设计与交互功能规范，采用纯 ES Module JavaScript 从零重新实现，零外部运行时依赖；发行包不包含上游原始 Rust/GPUI 编译二进制或自动联网更新检查组件，全部解析、修复、隐写搜索与无损优化均在本地离线执行。
+
+马赛克匹配保留上游 MIT 许可：
+
+```text
+MIT License
+
+Copyright (c) 2026 Tokeii0
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 > `src/vendor/t819/licenses/` 另含上述打包内嵌依赖的许可证：estraverse、esutils（BSD-2-Clause）；@jridgewell/gen-mapping、resolve-uri、source-map、sourcemap-codec、trace-mapping（MIT）。
 > zxing-wasm 与 tesseract.js 的 vendor 默认 locateFile/workerPath 指向 jsdelivr，运行时由 `src/core/qrZxing.js`、`src/core/ocr.js` 显式覆盖到 `public/wasm/zxing/`、`public/vendor/ocr/`；默认 CDN 分支不触发。
 
 > **安全提示（2026-10）**：7-Zip 24.09 位于 CVE-2025-11001 / CVE-2025-11002（目录穿越 RCE，25.00 修复）影响范围。本项目仅在本地 Emscripten MEMFS 中解压用户主动选择的 CTF 文件，不暴露网络服务；升级到 7-Zip ≥25.00 已列入后续项。OpenPGP.js 已于 2026-10 升级至 5.11.3（CVE-2025-47934 修复），详见 A3。
+
+## C 组 · 可选本地桥接第三方 Windows 桌面工具（`tools/exe/gui/`）
+
+> 以下独立可执行文件仅在用户主动启用 Windows 本地桥接服务并显式点击启动时由操作系统作为外部独立进程拉起，未与本项目 Apache-2.0 源码进行链接或衍生整合；其版权与原始分发条款归各自原作者所有，不适用本项目 Apache-2.0 授权。
+
+| 工具 | 随包位置 | 性质与版权归属 | 说明 |
+|---|---|---|---|
+| JPHSwin（JP Hide & Seek for Windows） | `tools/exe/gui/Jphswin.exe` | 经典免费工具（原作者 Allan Latham） | JPEG DCT 隐写（`jphide`/`jpseek`）独立桌面程序 |
+| OpenPuff | `tools/exe/gui/OpenPuff_release/`（`OpenPuff.exe`、`libObfuscate.dll` 等） | 免费闭源专业隐写工具（原作者 Cosimo Oliboni） | 多载体多层密码隐写独立桌面程序（含 `libObfuscate.dll` 闭源混淆模块） |
+| OurSecret | `tools/exe/gui/OurSecret.exe` | 第三方免费 Windows GUI 工具（版权归原作者） | 私有格式隐写独立桌面程序 |
 
 ---
 

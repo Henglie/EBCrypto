@@ -12,6 +12,7 @@
 import { register, unregister, addCategory as registryAddCategory, getOp, OPS } from "../core/registry.js";
 import { mergeDict, unmergeDict, getLocale, onLocaleChange } from "../i18n/index.js";
 import { addCustomPreset, removeCustomPreset } from "../core/customImpl.js";
+import { uiServices } from "../engine/uiServices.js";
 
 /**
  * 为一个插件构造受控上下文。所有注册动作都记进 record，供 pluginHost 卸载时精确回收。
@@ -146,7 +147,7 @@ export function makeContext(manifest, record) {
 
  /** 提示条（复用主项目 toast，不自造 UI）。 */
     toast(msg) {
-      try { window.__ebctfToast?.(String(msg)); } catch { /* 无 UI 环境忽略 */ }
+      try { uiServices.toast?.(String(msg)); } catch { /* 无 UI 环境忽略 */ }
     },
 
  /** 结构化日志，带插件前缀，便于排障（不外发）。 */

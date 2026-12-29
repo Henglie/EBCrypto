@@ -242,6 +242,10 @@ function lfsrRecoverRun(text, p) {
 // ============================================================
 register({
   id: "lfsrRecover",
+  metadataVersion: 1,
+  actionKind: "attack",
+  actionVerbs: {"run":"recover"},
+  tags: ["domain:cryptography","purpose:cryptanalysis","data:text"],
   cat: "analysis",
   name: "LFSR 序列恢复",
   desc: "Berlekamp-Massey 求二元序列最短 LFSR：线性复杂度 L + 反馈多项式 + 抽头 + 初始状态，可外推预测后续比特。输入一串 0/1（容忍空格/换行/逗号分隔）",
