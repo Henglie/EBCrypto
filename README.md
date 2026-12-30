@@ -36,7 +36,8 @@
 | 百度网盘 | https://pan.baidu.com/s/1Uqq_ONMBG9qA0dJvUG53Og?pwd=0000 | 0000 |
 | 夸克网盘 | https://pan.quark.cn/s/3b7e573b19c0 | 无 |
 
-当前版本 **v0.1.17**。源码始终以 GitHub 仓库为准：[github.com/Henglie/EBCrypto](https://github.com/Henglie/EBCrypto)。
+当前版本 **v0.1.17**。源码始终以 GitHub 仓库为准：[github.com/Henglie/EBCrypto](https://github.com/Henglie/EBCrypto)。  
+下阶段演进方向与开发企划请见 **[v0.2.0 更新预告（ROADMAP.md）](./ROADMAP.md)** · [v0.2.0 Milestone](https://github.com/Henglie/EBCrypto/milestone/1) · [公开进度看板](https://github.com/users/Henglie/projects/1)。
 
 ## 更新日志
 
