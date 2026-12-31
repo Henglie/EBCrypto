@@ -46,7 +46,7 @@ const ENC_SM4_B64 = "MH8GCSqGSIb3DQEHBqByMHACAQAwawYJKoZIhvcNAQcBMBwGCCqBHM9VAWg
 
 export default {
   timestampTokenParse: {
-    what: "Offline RFC 3161 and GM/T 0033-2014 Time-Stamp Protocol (TSQ / TSR / TimeStampToken / TSTInfo) parser and cryptographic verifier.",
+    what: "Offline RFC 3161 and GM/T 0033-2023 Time-Stamp Protocol (TSQ / TSR / TimeStampToken / TSTInfo) parser and cryptographic verifier.",
     principle:
       "Trusted timestamping proves that data existed at a given UTC time using RSA, ECDSA, or SM2-with-SM3 signatures:\n\n" +
       "- **TimeStampReq (TSQ)**: carries version `v1`, `MessageImprint(hashAlgorithm, hashedMessage)`, optional `reqPolicy`, replay-protection `nonce`, `certReq`, and extensions.\n" +
@@ -65,14 +65,14 @@ export default {
         in: TS_RESP_SM2_B64,
         param: "data=<original>; verifySig=true",
         out: "总体结论        : PASS",
-        desc: "Parse and verify a GM/T 0033-2014 SM2-with-SM3 TimeStampResp with TSTInfo signature and SM3 imprint check",
+        desc: "Parse and verify a GM/T 0033-2023 SM2-with-SM3 TimeStampResp with TSTInfo signature and SM3 imprint check",
         run: { dir: "run", params: { data: TS_MSG, dataEnc: "utf8", verifySig: true }, match: "contains" },
       },
     ],
     formulas: [
       {
         tex: "\\mathrm{MessageImprint} = \\bigl(\\mathrm{HashAlgOID},\\; H(\\mathrm{Data})\\bigr)",
-        caption: "RFC 3161 §2.4.1 / GM/T 0033-2014 message digest binding",
+        caption: "RFC 3161 §2.4.1 / GM/T 0033-2023 message digest binding",
       },
       {
         tex: "\\mathrm{TimeStampToken} = \\mathrm{ContentInfo}\\bigl(\\mathrm{id\\text{-}signedData},\\; \\mathrm{Sign}_{\\mathrm{TSA}}(\\mathrm{DER}(\\mathrm{TSTInfo}))\\bigr)",
@@ -85,7 +85,7 @@ export default {
     ],
     aka: [
       "RFC 3161",
-      "GM/T 0033-2014",
+      "GM/T 0033-2023",
       "Timestamp parser",
       "TimeStampReq",
       "TimeStampResp",
@@ -101,7 +101,7 @@ export default {
   },
 
   certComplianceCheck: {
-    what: "Structured X.509 certificate compliance auditor against RFC 5280 and GM/T 0015-2021 (PASS / WARN / FAIL).",
+    what: "Structured X.509 certificate compliance auditor against RFC 5280 and GM/T 0015-2023 (PASS / WARN / FAIL).",
     principle:
       "Evaluates nine standards-based controls for every target certificate:\n\n" +
       "- **Version & Serial**: enforces X.509 `v3` and positive DER serial numbers of at most 20 bytes (RFC 5280 §4.1.2.2).\n" +
@@ -258,7 +258,7 @@ export default {
   },
 
   cmsSignEnvelope: {
-    what: "Standards-compliant RFC 5652 and GM/T 0010-2012 CMS / PKCS#7 builder, decryptor, and ASN.1 inspector.",
+    what: "Standards-compliant RFC 5652 and GM/T 0010-2023 CMS / PKCS#7 builder, decryptor, and ASN.1 inspector.",
     principle:
       "Constructs, decrypts, and inspects all four primary CMS / PKCS#7 content types:\n\n" +
       "- **`SignedData` (`sign`)**: attached or detached signatures over DER-sorted `signedAttrs` (`contentType`, `signingTime`, `messageDigest`) for RSA-SHA256, ECDSA P-256/P-384, and SM2-with-SM3.\n" +
@@ -314,7 +314,7 @@ export default {
       "SM2 CMS envelope",
       "SM4-CBC CMS",
       "RSA-OAEP CMS",
-      "GM/T 0010-2012",
+      "GM/T 0010-2023",
       "RFC 5652",
       "cmsSignEnvelope",
     ],

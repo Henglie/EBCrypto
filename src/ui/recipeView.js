@@ -155,7 +155,7 @@ const RECIPE_FALLBACK = {
   "ui.recipe.helpShort": "F1 快捷键",
   "ui.recipe.helpTitle": "配方链快捷键",
   "ui.recipe.close": "关闭",
-  "ui.recipe.helpBody": "Ctrl+Enter / Ctrl+Alt+Space：执行\nCtrl+Z / Ctrl+Shift+Z / Ctrl+Y：撤销/重做配方结构（焦点在输入框时仍撤销文本）\nDelete：删除当前节点\nAlt+↑ / Alt+↓：上移/下移当前节点\nCtrl+Alt+B / F9：断点\nCtrl+Alt+D：禁用/启用\nF1：本帮助；Esc：关闭\n\n控制节点：工具条「控制节点」插入。Register 捕获 $R0..$Rn；Conditional Jump / Jump 的落点是 Label；Fork 与 Merge 之间是分支体；Subsection 只分组折叠，不改变执行顺序。跳转/总步数超预算会显式报错。",
+  "ui.recipe.helpBody": "Ctrl+Enter / Ctrl+Alt+Space：执行\nCtrl+Z / Ctrl+Shift+Z / Ctrl+Y：撤销/重做配方结构\nDelete：删除当前节点\nAlt+↑ / Alt+↓：上移/下移当前节点\nCtrl+Alt+B / F9：断点\nCtrl+Alt+D：禁用/启用\nF1：帮助；Esc：关闭\n\n控制节点：Register 捕获 $R0..$Rn；Conditional Jump / Jump 跳转至 Label；Fork 与 Merge 之间为分支体；Subsection 用于分组折叠。",
   "ui.recipe.exportFileOmitted": "导出成功；文件字节未包含在 JSON 中，导入后需重新载入文件。",
   "ui.recipe.shareFileOmitted": "分享链接已复制（{0} 字符）；文件字节未包含，接收方需重新载入文件。",
   "ui.recipe.exportNoInput": "导出成功；未包含输入内容（仅配方）。",
@@ -613,7 +613,7 @@ const CONTROL_DEFS = [
   {
     id: "register", short: "Register", name: "Register（正则捕获）", icon: "data_object",
     hint: "正则捕获 $R0..$Rn，后续参数可引用",
-    note: "$R0 = 整个匹配，$R1..$Rn = 捕获组。后续节点参数里写 $R1 即可替换；未定义的寄存器会显式报错。",
+    note: "$R0 = 整个匹配，$R1..$Rn = 捕获组，可在后续节点参数中用 $R1 引用。",
     defaults: { regex: "", flags: "", strict: false, caseInsensitive: false, multiline: false, dotAll: false },
     fields: [
       { key: "regex", label: "正则表达式", type: "text", placeholder: "(\\w+)@(\\w+)" },
@@ -649,7 +649,7 @@ const CONTROL_DEFS = [
   {
     id: "jump", short: "Jump", name: "Jump（跳转）", icon: "redo",
     hint: "无条件跳到 Label",
-    note: "回跳受「跳转次数 / 总步数」预算保护，超限会显式报错而不是卡死页面。",
+    note: "回跳受最大跳转次数与总步数限制。",
     defaults: { label: "" },
     fields: [{ key: "label", label: "目标标签", type: "label", placeholder: "loop" }],
   },
@@ -1801,12 +1801,13 @@ function showMagicCandidates(items, ctx, anchor) {
   );
   document.body.append(menu);
   const vw = window.innerWidth, vh = window.innerHeight;
+  const chromeTop = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--desktop-chrome-h")) || 0;
   const mr = menu.getBoundingClientRect();
   const ar = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
   const left = ar ? ar.left : 20;
-  const top = ar ? ar.bottom + 4 : 20;
+  const top = ar ? ar.bottom + 4 : chromeTop + 20;
   menu.style.left = Math.max(8, Math.min(left, vw - mr.width - 8)) + "px";
-  menu.style.top = Math.max(8, Math.min(top, vh - mr.height - 8)) + "px";
+  menu.style.top = Math.max(chromeTop + 8, Math.min(top, vh - mr.height - 8)) + "px";
   menu.style.transformOrigin = "top left";
   enterSurface(menu, -6, { scale: 0.97, duration: 170 });
   _magicMenu = menu;
@@ -2126,7 +2127,7 @@ async function runChain(opts = {}) {
     updateRunUi();
     return true;
   }
-  const firstStep = rState.nodes.find(node => node.enabled !== false && node.kind !== 'control');
+  const firstStep = rState.nodes.find(node => !node.disabled && node.kind !== 'control');
   const hasFieldInput = firstStep?.params?.fields && Object.keys(firstStep.params.fields).length > 0;
   if (rState.input === "" && !rState.file && rState.inputKind !== "file" && !hasFieldInput) {
     out.value = "";
@@ -2226,6 +2227,7 @@ async function runChain(opts = {}) {
   updateRunUi();
 
   const liveSteps = [];
+  if (!stepMode && stepsBox) stepsBox.innerHTML = "";
   const onStep = (step) => {
     if (seq !== _seq) return;
     liveSteps.push(step);
@@ -2368,8 +2370,8 @@ function ensureRecipeStyle() {
 .recipe-run-status { font-size: var(--fs-xs); color: var(--on-surface-var); max-width: 34rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recipe-manual-notice { margin: 0 0 8px; padding: 8px 10px; border-inline-start: 3px solid var(--warning); background: var(--surface-2); color: var(--on-surface-var); font-size: var(--fs-xs); line-height: 1.5; border-radius: 8px; }
 @media (max-width: 860px) { .recipe-run-status { flex-basis: 100%; white-space: normal; } }
-.recipe-help-overlay { position: fixed; inset: 0; z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,.45); }
-.recipe-help-card { max-width: 560px; width: 100%; max-height: 80vh; overflow: auto; padding: 18px 20px; background: var(--surface-1); color: var(--on-surface); border: 1px solid var(--outline-var); border-radius: 14px; box-shadow: 0 12px 40px rgba(0,0,0,.35); }
+.recipe-help-overlay { position: fixed; inset: var(--desktop-chrome-h, 0px) 0 0 0; z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,.45); }
+.recipe-help-card { max-width: 560px; width: 100%; max-height: min(80vh, calc(100dvh - var(--desktop-chrome-h, 0px) - 32px)); overflow: auto; padding: 18px 20px; background: var(--surface-1); color: var(--on-surface); border: 1px solid var(--outline-var); border-radius: 14px; box-shadow: 0 12px 40px rgba(0,0,0,.35); }
 .recipe-help-card h3 { margin: 0 0 10px; font-size: 16px; }
 .recipe-help-card pre { margin: 0; white-space: pre-wrap; font-family: var(--mono); font-size: 13px; line-height: 1.7; color: var(--on-surface-var); }
 .recipe-node-badge { display: inline-flex; align-items: center; color: var(--primary); }
@@ -2432,7 +2434,7 @@ function ensureGlobalKeyHandler() {
   document.addEventListener("keydown", onGlobalRecipeKey, true);
 }
 function onGlobalRecipeKey(e) {
-  if (!recipeViewActive()) return;
+  if (!recipeViewActive() || _recipeViewMode !== "flow") return;
   const mod = e.ctrlKey || e.metaKey;
   const key = String(e.key || "").toLowerCase();
 
@@ -3010,8 +3012,9 @@ function openFamilyPicker(familyId, clientX, clientY, idx) {
   // 视口内夹取：防菜单一半在屏幕外
   const r = menu.getBoundingClientRect();
   const vw = window.innerWidth, vh = window.innerHeight;
+  const chromeTop = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--desktop-chrome-h")) || 0;
   const nx = Math.max(8, Math.min(clientX, vw - r.width - 8));
-  const ny = Math.max(8, Math.min(clientY, vh - r.height - 8));
+  const ny = Math.max(chromeTop + 8, Math.min(clientY, vh - r.height - 8));
   menu.style.left = nx + "px";
   menu.style.top = ny + "px";
   menu.style.transformOrigin = `${ny < clientY ? "bottom" : "top"} ${nx < clientX ? "right" : "left"}`;
@@ -3055,12 +3058,13 @@ function openControlMenu(anchor) {
   );
   document.body.append(menu);
   const vw = window.innerWidth, vh = window.innerHeight;
+  const chromeTop = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--desktop-chrome-h")) || 0;
   const mr = menu.getBoundingClientRect();
   const ar = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
   const left = ar ? ar.left : 20;
-  const top = ar ? ar.bottom + 4 : 20;
+  const top = ar ? ar.bottom + 4 : chromeTop + 20;
   menu.style.left = Math.max(8, Math.min(left, vw - mr.width - 8)) + "px";
-  menu.style.top = Math.max(8, Math.min(top, vh - mr.height - 8)) + "px";
+  menu.style.top = Math.max(chromeTop + 8, Math.min(top, vh - mr.height - 8)) + "px";
   menu.style.transformOrigin = "top left";
   enterSurface(menu, -6, { scale: 0.97, duration: 170 });
   _ctlMenu = menu;

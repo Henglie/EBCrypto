@@ -6,7 +6,7 @@
  *     §6.1 Bulk-OUT (0x61..0x73) & §6.2 Bulk-IN (0x80..0x84) 10 字节固定消息头与状态/错误字
  *   - ISO/IEC 7816-3 (ATR 复位应答：TS/T0/TAi..TDi/历史字节/TCK 校验)
  *   - ISO/IEC 7816-4 (嵌入 APDU 报文，复用 apduParse.js)
- *   - GM/T 0016-2012 / GM/T 0017-2012 智能密码钥匙密码应用接口（COS/SKF 常见指令与 Escape 透传识别）
+ *   - GM/T 0016-2023 / GM/T 0017-2023 智能密码钥匙密码应用接口（COS/SKF 常见指令与 Escape 透传识别）
  *   - USBPCAP (LINKTYPE 249) & Linux USBMon (LINKTYPE 189 / 220) 容器抓包解析（复用 pcapParse.js）
  *
  * 纯前端零 UI/DOM/网络依赖，可 Node / Worker 直跑。

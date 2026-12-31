@@ -29,19 +29,19 @@ export const GM_CHAPTER_GROUPS = Object.freeze([
     id: "pki",
     titleZh: "数字证书、CRL 与数字信封",
     titleEn: "Certificates, CRL & Digital Envelopes",
-    standards: Object.freeze(["GB/T 20518-2018", "GM/T 0015-2021", "GM/T 0010-2023", "RFC 5652"]),
+    standards: Object.freeze(["GB/T 20518-2018", "GM/T 0015-2023", "GM/T 0010-2023", "RFC 5652"]),
   }),
   Object.freeze({
     id: "seal",
     titleZh: "电子签章与合规排错",
     titleEn: "Electronic Seals & Troubleshooting",
-    standards: Object.freeze(["GM/T 0031-2014", "GB/T 38540-2020", "ISO 32000"]),
+    standards: Object.freeze(["GM/T 0031-2025", "GB/T 38540-2020", "ISO 32000"]),
   }),
   Object.freeze({
     id: "compliance",
     titleZh: "随机性检测、模块自检与密评量化",
-    titleEn: "Randomness, Self-Test & GM/T 0115 Eval",
-    standards: Object.freeze(["GM/T 0005-2021", "GM/T 0028-2024", "GB/T 39786-2021", "GM/T 0115-2021"]),
+    titleEn: "Randomness, Self-Test & GB/T 43206 Eval",
+    standards: Object.freeze(["GM/T 0005-2021", "GM/T 0028-2024", "GB/T 39786-2021", "GB/T 43206-2023"]),
   }),
 ]);
 
@@ -668,19 +668,19 @@ export const GM_STANDARD_CHAPTERS = Object.freeze([
     topicId: "pki",
     volumeLabelZh: "证书分卷",
     volumeLabelEn: "PKI Vol. 1",
-    standardRef: "GB/T 20518-2018 §5.1 / GM/T 0015-2021 §§5–7",
+    standardRef: "GB/T 20518-2018 §5.1 / GM/T 0015-2023 §§5–7",
     titleZh: "X.509 v3 证书 ASN.1 结构与 GM/T 0015 国密双证书体系",
     titleEn: "X.509 v3 ASN.1 Structure & GM/T 0015 Dual-Certificate Architecture",
     summaryZh: "详解 TBSCertificate 逐字段 DER 编码、签名证书与加密证书分离原因，以及密钥托管合规要求。",
     summaryEn: "Covers TBSCertificate DER encoding, why GM PKI separates signing vs. encryption certs, and key-escrow rules.",
     bodyZh:
-      "GB/T 20518-2018 与 GM/T 0015-2021 规定了基于 SM2 算法的数字证书格式：外层 `Certificate` 为三元 ASN.1 序列 `SEQUENCE { tbsCertificate, signatureAlgorithm, signatureValue }`，其中对 `tbsCertificate` 的精确 DER 字节流计算 SM2-with-SM3（OID `1.2.156.10197.1.501`）签名。\n\n" +
+      "GB/T 20518-2018 与 GM/T 0015-2023《数字证书格式》（替代 GM/T 0015-2012）规定了基于 SM2 算法的数字证书格式：外层 `Certificate` 为三元 ASN.1 序列 `SEQUENCE { tbsCertificate, signatureAlgorithm, signatureValue }`，其中对 `tbsCertificate` 的精确 DER 字节流计算 SM2-with-SM3（OID `1.2.156.10197.1.501`）签名。\n\n" +
       "- **为何采用国密双证书**：\n" +
       "  1. **签名证书（KeyUsage 仅 `digitalSignature` / `nonRepudiation`）**：私钥必须在用户端或密码模块内部生成并永不离开、永不备份托管，确保法律意义上的不可否认性。\n" +
       "  2. **加密证书（KeyUsage 仅 `keyEncipherment` / `dataEncipherment` / `keyAgreement`）**：私钥可由密钥管理中心（KMC）安全生成、备份与归档恢复，避免设备损毁导致历史密文永久丢失。\n" +
-      "- **TLCP（GM/T 0024）双证握手**：服务端在 `Certificate` 握手消息中连续发送「签名证书 + 加密证书」两张证书，前者认证身份，后者封装预主密钥。",
+      "- **TLCP（GM/T 0024-2023 / GB/T 38636-2020）双证握手**：服务端在 `Certificate` 握手消息中连续发送「签名证书 + 加密证书」两张证书，前者认证身份，后者封装预主密钥。",
     bodyEn:
-      "GB/T 20518-2018 and GM/T 0015-2021 define X.509 v3 certificates using SM2-with-SM3 (OID `1.2.156.10197.1.501`) over the exact DER encoding of `tbsCertificate`.\n\n" +
+      "GB/T 20518-2018 and GM/T 0015-2023 (superseding GM/T 0015-2012) define X.509 v3 certificates using SM2-with-SM3 (OID `1.2.156.10197.1.501`) over the exact DER encoding of `tbsCertificate`.\n\n" +
       "- **Why dual certificates exist in GM PKI**:\n" +
       "  1. **Signing certificate (`digitalSignature` / `nonRepudiation`)**: Private key is generated locally and never escrowed, preserving non-repudiation.\n" +
       "  2. **Encryption certificate (`keyEncipherment` / `dataEncipherment` / `keyAgreement`)**: Private key may be backed up by a KMC so encrypted archives remain recoverable.\n" +
@@ -790,13 +790,13 @@ export const GM_STANDARD_CHAPTERS = Object.freeze([
     topicId: "seal",
     volumeLabelZh: "OFD 电子印章",
     volumeLabelEn: "OFD Seal v1/v4",
-    standardRef: "GM/T 0031-2014 / GB/T 38540-2020 §§5–6",
+    standardRef: "GM/T 0031-2025（代替 0031-2014） / GB/T 38540-2020 §§5–6",
     titleZh: "OFD 电子印章 v1 与 v4 结构对比、双层验签链与排错要点",
     titleEn: "OFD Electronic Seals (v1 vs v4), Dual Signature Chain & Troubleshooting",
-    summaryZh: "逐字段对照 GM/T 0031 v1 与 GB/T 38540 v4 的 SESeal / SES_Signature ASN.1 差异与验章四步闭环。",
-    summaryEn: "Compares GM/T 0031 v1 and GB/T 38540 v4 SESeal/SES_Signature structures and the 4-step verification chain.",
+    summaryZh: "逐字段对照历史 v1（GM/T 0031-2014）与现行 v4（GB/T 38540-2020 / GM/T 0031-2025）的 SESeal / SES_Signature ASN.1 差异与验章四步闭环。",
+    summaryEn: "Compares legacy v1 (GM/T 0031-2014) and current v4 (GB/T 38540-2020 / GM/T 0031-2025) SESeal/SES_Signature structures and the 4-step verification chain.",
     bodyZh:
-      "我国电子公文与版式文件（OFD）的电子签章主要遵循两代标准：**GM/T 0031-2014（版本 v1）** 与 **GB/T 38540-2020（版本 v4）**。一个完整的 OFD 签章验证必须跑通「文件摘要 → 签章值验签 → 印章制章人验签 → 证书与有效期核验」四重闭环。\n\n" +
+      "我国电子公文与版式文件（OFD）的电子签章主要遵循 **GB/T 38540-2020（版本 v4）** 与行业标准 **GM/T 0031-2025**（2026-07-01 实施，代替 **GM/T 0031-2014（历史版本 v1）**）。实际验章仍需同时兼容存量 v1 与现行 v4 签章，一个完整的 OFD 签章验证必须跑通「文件摘要 → 签章值验签 → 印章制章人验签 → 证书与有效期核验」四重闭环。\n\n" +
       "- **v1 与 v4 核心结构差异**：\n" +
       "  1. `SESeal`：v1 使用 `SES_SignInfo` 将制章人证书、签名算法 OID 与签名值打包成嵌套序列；v4 将 `cert`、`signAlgID`、`signedValue` 直接平铺在 `SESeal` 顶层，并允许在 `SES_ESPropertyInfo` 放签章人证书摘要列表（`certListType = 2`）。\n" +
       "  2. `SES_Signature`：v4 新增了外层 `cert`、`signatureAlgID` 与可选时间戳 `timeStamp` 字段，且 `toSign` 内部 `timeInfo` 改用标准 `GeneralizedTime`（v1 为 `BIT STRING`）。\n" +
@@ -954,21 +954,21 @@ export const GM_STANDARD_CHAPTERS = Object.freeze([
     groupId: "compliance",
     topicId: "gmeval",
     volumeLabelZh: "密评量化规则",
-    volumeLabelEn: "GM/T 0115 Scoring",
-    standardRef: "GB/T 39786-2021 §§6–9 / GM/T 0115-2021",
-    titleZh: "GB/T 39786 与 GM/T 0115 密评 D/A/K 量化打分与高风险否决规则",
-    titleEn: "GB/T 39786 & GM/T 0115 D/A/K Quantitative Scoring & High-Risk Veto",
+    volumeLabelEn: "GB/T 43206 Scoring",
+    standardRef: "GB/T 39786-2021 §§6–9 / GB/T 43206-2023（原 GM/T 0115-2021）",
+    titleZh: "GB/T 39786 与 GB/T 43206-2023（原 GM/T 0115）密评 D/A/K 量化打分与高风险否决规则",
+    titleEn: "GB/T 39786 & GB/T 43206-2023 (ex GM/T 0115) D/A/K Quantitative Scoring & High-Risk Veto",
     summaryZh: "系统梳理 8 大安全层面 41 项指标权重、技术单元 D/A/K 判定表、整层面 N/A 权重重分配及高风险一票否决。",
     summaryEn: "Summarizes the 8 domains, 41 indicators, D/A/K technical scoring table, N/A weight normalization, and high-risk veto.",
     bodyZh:
-      "GB/T 39786-2021《信息系统密码应用基本要求》与 GM/T 0115-2021《测评要求》按一至四级将信息系统划分为 **4 个技术层面（总权 70 分：物理 10、网络 20、设备 10、应用 30）** 与 **4 个管理层面（总权 30 分：制度 8、人员 8、建设 8、应急 6）**，共 41 项指标。\n\n" +
+      "GB/T 39786-2021《信息系统密码应用基本要求》与国家标准 **GB/T 43206-2023《信息系统密码应用测评要求》**（2023 年发布、2024-04-01 实施，由原行标 GM/T 0115-2021 升级转化，配套设计指南 GB/T 43207-2023 与 2023 版《量化评估规则》）按一至四级将信息系统划分为 **4 个技术层面（总权 70 分：物理 10、网络 20、设备 10、应用 30）** 与 **4 个管理层面（总权 30 分：制度 8、人员 8、建设 8、应急 6）**，共 41 项指标。\n\n" +
       "- **技术指标 D/A/K 三元模型**：每个测评对象独立评估密码算法合规性 $D$、密码技术/协议合规性 $A$、密码产品与密钥管理合规性 $K$：\n" +
       "  - 若 $D = 0$（未使用合规商密算法），无论 $A, K$ 如何直接得 **0 分**；\n" +
       "  - $D=1$ 时：$(A,K)=(0,0) \\to 0.25$；$(1,0)$ 或 $(0,1) \\to 0.50$；$(1,1) \\to 1.00$；多对象取算术均值。\n" +
       "- **要求程度权重与 N/A 归一化**：`应 (1.0)`、`宜 (0.7)`、`可 (0.4)`；不适用项自动剔除并在层内/层间按名义权重等比例重分配，保持满分基准为 100。\n" +
       "- **高风险否决与弥补**：若存在高风险判定项未通过风险弥补消除，即使总分达到 60 分以上，最终综合结论仍**一票否决判为「不符合」**。",
     bodyEn:
-      "GB/T 39786-2021 and GM/T 0115-2021 organize 41 indicators across **4 technical domains (70 pts: Physical 10, Network 20, Device 10, Application 30)** and **4 management domains (30 pts: Policy 8, Personnel 8, Construction 8, Emergency 6)**.\n\n" +
+      "GB/T 39786-2021 and national standard **GB/T 43206-2023** (effective 2024-04-01, elevating GM/T 0115-2021 alongside design guide GB/T 43207-2023 and the 2023 quantitative scoring rules) organize 41 indicators across **4 technical domains (70 pts: Physical 10, Network 20, Device 10, Application 30)** and **4 management domains (30 pts: Policy 8, Personnel 8, Construction 8, Emergency 6)**.\n\n" +
       "- **D/A/K technical unit model**: Each object scores Algorithm compliance ($D$), Technique/Protocol compliance ($A$), and Product/Key-management compliance ($K$). If $D = 0$, the score is strictly **0**; for $D = 1$, scores are $0.25$ ($A=K=0$), $0.5$ ($A \\oplus K = 1$), or $1.0$ ($A=K=1$).\n" +
       "- **Modality weights & N/A normalization**: SHALL (`1.0`), SHOULD (`0.7`), MAY (`0.4`); N/A items/domains redistribute weight proportionally across applicable entries so total scale remains 100.\n" +
       "- **High-risk veto**: Any unmitigated high-risk finding forces an overall **Non-Compliant** verdict regardless of numeric score.",
@@ -976,7 +976,7 @@ export const GM_STANDARD_CHAPTERS = Object.freeze([
       Object.freeze({
         tex: "S_{\\text{DAK}}(D, A, K) = \\begin{cases} 0 & D = 0 \\\\ 0.25 & D=1, A=0, K=0 \\\\ 0.50 & D=1, A + K = 1 \\\\ 1.00 & D=1, A=1, K=1 \\end{cases}",
         captionZh: "密评技术测评对象 D/A/K 量化打分函数",
-        captionEn: "GM/T 0115 D/A/K quantitative scoring function",
+        captionEn: "GB/T 43206-2023 (ex GM/T 0115) D/A/K quantitative scoring function",
       }),
       Object.freeze({
         tex: "S_{\\text{total}} = \\sum_{i \\in \\mathcal{A}} W'_i \\cdot \\frac{\\sum_{j \\in \\mathcal{A}_i} w_{i,j} \\cdot s_{i,j}}{\\sum_{j \\in \\mathcal{A}_i} w_{i,j}}, \\qquad W'_i = 100 \\cdot \\frac{W_i}{\\sum_{k \\in \\mathcal{A}} W_k}",

@@ -1,11 +1,12 @@
-# DESIGN.md — EBCrypto 与工作室现代化基础 UI 统一设计契约
+# DESIGN.md — 霜晨M3（Shuangchen M3）统一设计契约
 
-> **状态：FROZEN · 2026-12-25 恒烈拍板定调（全站唯一视觉真相源，正式解除 `MT874 → MT876` 阻塞）**
-> **适用范围**：`恒烈CTF编码工具箱项目`（EBCrypto / 码小妹 `0.2.0-beta`）及后续工作室 Web 基础组件库（`Operate` 高密度工具工作台模式，非营销落地页）。
+> **状态：FROZEN · 2026-12-25 冻结定调；2026-12-29 恒烈最高指示正式定名「霜晨M3」（Shuangchen M3），全工作室新项目与未加限定 M3 默认均以本契约及独立仓 [`../霜晨M3/`](../霜晨M3/README.md) 为唯一权威真相源。**
+> **适用范围**：`恒烈CTF编码工具箱项目`（EBCrypto / 码小妹 `0.2.0-beta`）及后续工作室全部 Web / 跨平台新项目（`Operate` 高密度工具工作台模式，非营销落地页）。
+> **定位说明**：霜晨M3 是 2026-12-16「Telegram 风格 M3UI」与 2026-12-24「Ely 现代化参考」融合定型后的唯一标准（原独立仓目录名 `Telegram风格M3UI` 已于 2026-12-29 同步更名为 `霜晨M3`）。
 > **技术边界**：原生 HTML + CSS 语义令牌 + 按需 ES Module（零框架、零构建、零 CDN、零外发）。不改 GPUI / WASM UI 运行时，不放开 WebView。
 > **上游与参考来源（MIT / Apache-2.0，均已本地只读留档）**：
-> - [`ELY-Open-Source/Ely-GPUI-Components`](https://github.com/ELY-Open-Source/Ely-GPUI-Components)（MIT，commit `0201e1c8a15007e53e580cf2c628fbc8d1c0fc6a`，`资料/参考项目/Ely-GPUI-Components`）：温润中性色阶、语义令牌角色、三档密度标尺、WCAG AA+ 门禁。
-> - 大厂设计工程实践库（已克隆至 `C:\Users\Administrator\.cc-switch\skills\`）：`pbakaus/impeccable`（Apache-2.0，`Operate` 克制 / 眯眼测试 / 邻近分组 / 禁框套框）、`Dammyjay93/interface-design`（MIT，单一深度策略 / 四级主次 / 系统防漂移）、`emilkowalski/skills`（MIT，频次动效克制 / 弹簧可打断 / 锚点展开）、`jakubkrehel/make-interfaces-feel-better`（MIT，同心圆角 / 光学对齐 / `tabular-nums`）、`vercel-labs/agent-skills`（MIT，对比度与状态审计）。
+> - [`ELY-Open-Source/Ely-GPUI-Components`](https://github.com/ELY-Open-Source/Ely-GPUI-Components)（MIT，commit `0201e1c8a15007e53e580cf2c628fbc8d1c0fc6a`）：温润中性色阶、语义令牌角色、三档密度标尺、WCAG AA+ 门禁。
+> - 开源设计工程实践参考库：`pbakaus/impeccable`（Apache-2.0，`Operate` 克制 / 眯眼测试 / 邻近分组 / 禁框套框）、`Dammyjay93/interface-design`（MIT，单一深度策略 / 四级主次 / 系统防漂移）、`emilkowalski/skills`（MIT，频次动效克制 / 弹簧可打断 / 锚点展开）、`jakubkrehel/make-interfaces-feel-better`（MIT，同心圆角 / 光学对齐 / `tabular-nums`）、`vercel-labs/agent-skills`（MIT，对比度与状态审计）。
 > - **工作室 VIS 与 EBCrypto 既有资产**：默认陶土砖红 + 全部 30 套具名主题（7 M3 + 5 国风 + 18 扩展，含东方既白原版、日光瓷白、午夜石板及小小火花粉色点缀角色）+ 4 独立正圆色卡 + 8 种子色 + 自选色 + 明/暗/跟随系统 + 洁净室 Telegram 弹簧动效。
 
 ---
@@ -156,4 +157,5 @@
 
 - **Google Stitch 画布项目**：`https://stitch.google.com/projects/1708363522305876668`（含本冻结 `DESIGN.md` 与 6 张 `1440px` 桌面端母版屏：基础控件状态板 / 首页一把梭 / Base64 工作台 / 配方链 / **RSA CTF 治理版** / 深色主题工坊）。
 - **本地零构建可交互原型**：`资料/工程留存/MT884/prototype/index.html`（本地预览 `http://127.0.0.1:8774/`，支持 30 套主题、密度/高对比/减动效、Telegram 液态开关与 RSA 旧版多框灾区一键 A/B 对比）。
-- **冻结记录**：`MT884` 于 `2026-12-25` 正式冻结本契约（`DONE`），旧草案 `资料/工程留存/MT884/DESIGN.draft.md` 仅留作过程档案。
+- **独立通用组件库（霜晨M3 权威入口）**：`../霜晨M3/`（`index.html`、`kit/current.js`、`kit/shape-current.css`、`kit/unified-editor.js`、`kit/current/src/ui/{tokens,primitives,shell}.css`）。
+- **冻结记录**：`MT884` 于 `2026-12-25` 正式冻结本契约（`DONE`）；`MT862` 于 `2026-12-29` 完成独立仓提取、净仓与正式定名「霜晨M3」对齐；`2026-12-30` 增补右下角 Windows 通知式堆栈（Toast 与更新提示统一 `bottom: 20px; inset-inline-end: 20px;` + Telegram 风格 `axis: 'x'` 侧滑弹簧与 FLIP 补位），同步入账 `霜晨M3/VIS.md` 与 `【项目规范】/1）VIS视觉规范.md`。旧草案 `资料/工程留存/MT884/DESIGN.draft.md` 仅留作过程档案。

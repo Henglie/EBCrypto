@@ -226,9 +226,9 @@ const CI_CSS = `
 .ci-edit-btn .msym svg{width:18px;height:18px;}
 
 /* ============ 遮罩 + 弹窗（对齐 .ds-overlay/.ds-dialog 范本） ============ */
-.ci-mask{position:fixed;inset:0;background:rgb(0 0 0 / .58);z-index:900;display:flex;align-items:center;justify-content:center;padding:var(--sp-4);backdrop-filter:none!important;filter:none!important;}
+.ci-mask{position:fixed;inset:var(--desktop-chrome-h,0px) 0 0 0;background:rgb(0 0 0 / .58);z-index:900;display:flex;align-items:center;justify-content:center;padding:var(--sp-4);backdrop-filter:none!important;filter:none!important;}
 .ci-mask.full{padding:0;}
-.ci-dialog{--ci-fs:15px;--ci-lh:23px;position:relative;background:var(--surface-1);border:0;border-radius:var(--r-xl);max-width:1440px;width:100%;height:calc(100dvh - 32px);display:flex;flex-direction:column;overflow:hidden;box-shadow:var(--elevation-floating,var(--el-3));touch-action:manipulation;}
+.ci-dialog{--ci-fs:15px;--ci-lh:23px;position:relative;background:var(--surface-1);border:0;border-radius:var(--r-xl);max-width:1440px;width:100%;height:calc(100dvh - var(--desktop-chrome-h,0px) - 32px);display:flex;flex-direction:column;overflow:hidden;box-shadow:var(--elevation-floating,var(--el-3));touch-action:manipulation;}
 .ci-mask.full .ci-dialog{max-width:none;width:100%;height:100%;border-radius:0;border:0;animation:none;}
 .ci-loading-card{width:min(440px,100%);box-sizing:border-box;padding:24px;display:flex;flex-direction:column;gap:16px;background:var(--surface-2);color:var(--on-surface);border-radius:var(--r-xl);box-shadow:var(--elevation-floating,var(--el-3));}
 .ci-loading-card h3,.ci-loading-card p{margin:0;overflow-wrap:anywhere;}
@@ -640,7 +640,7 @@ export async function openCustomImplEditor(opId, ctx = {}) {
     catch (error) {
       if (!cancelled && epoch === editorEpoch) {
         progress.remove(); message.textContent = t('ui.custom.loadFailed', error.message || String(error));
-        card.append(el('button', { class: 'btn', type: 'button', onclick: () => { cancel(); openCustomImplEditor(opId, ctx); } }, t('ui.custom.retry')));
+        card.append(el('button', { class: 'btn', type: 'button', onclick: () => { dispose(); openCustomImplEditor(opId, ctx); } }, t('ui.custom.retry')));
       } else dispose();
       return;
     }
@@ -671,13 +671,14 @@ export async function openCustomImplEditor(opId, ctx = {}) {
 
   const op = ctx.op;
   const dir = ctx.dir || "encode";
+  const draftKey = `${opId}:${dir}`;
   const saved = getCustomImpl(opId) || { enabled: false, code: "" };
   const presets = presetsFor(opId);
   // Show a small entry immediately, then hydrate the complete implementation
   // only while the untouched document still belongs to this open editor.
   // Testing is a preview; persistence belongs to the explicit Save action.
   const btpl = builtinTemplate(op, dir);
-  const sessionDraft = _sessionDrafts.get(opId);
+  const sessionDraft = _sessionDrafts.get(draftKey);
   const initialCode = sessionDraft?.code ?? (saved.code || btpl || "");
   let closed = false, revision = 0, applyingDocument = false, running = false, runSeq = 0, lastTestRevision = null;
   let savedDocument = null;
@@ -1323,10 +1324,10 @@ export async function openCustomImplEditor(opId, ctx = {}) {
   function close() {
     if (closed) return;
     if (view && (!savedDocument || !view.state.doc.eq(savedDocument))) {
-      _sessionDrafts.delete(opId);
-      _sessionDrafts.set(opId, { code: getCode(), selection: view.state.selection, scrollTop: view.scrollDOM.scrollTop, scrollLeft: view.scrollDOM.scrollLeft });
+      _sessionDrafts.delete(draftKey);
+      _sessionDrafts.set(draftKey, { code: getCode(), selection: view.state.selection, scrollTop: view.scrollDOM.scrollTop, scrollLeft: view.scrollDOM.scrollLeft });
       if (_sessionDrafts.size > 12) _sessionDrafts.delete(_sessionDrafts.keys().next().value);
-    } else _sessionDrafts.delete(opId);
+    } else _sessionDrafts.delete(draftKey);
     closed = true; runSeq++; sourceAbort.abort();
     narrowMedia.removeEventListener('change', syncResponsiveWrap);
     document.removeEventListener('pointerdown', onAssistOutside, true);
@@ -1350,7 +1351,7 @@ export async function openCustomImplEditor(opId, ctx = {}) {
     if (!code.trim()) { setStatus(t("ui.custom.noCode"), "err"); return false; }
     const cur = getCustomImpl(opId) || { enabled: false };
     saveCustomImpl(opId, { enabled: cur.enabled, code });
-    savedDocument = view.state.doc; _sessionDrafts.delete(opId); updateDirty();
+    savedDocument = view.state.doc; _sessionDrafts.delete(draftKey); updateDirty();
     if (!silent) setStatus(t("ui.custom.saved"), "ok");
     if (typeof ctx.onStateChange === "function") ctx.onStateChange();
     if (cur.enabled && typeof ctx.onToggle === "function") ctx.onToggle(true);
@@ -1461,6 +1462,13 @@ export async function openCustomImplEditor(opId, ctx = {}) {
   function loadSource() {
     const url = op && op.sourceFile;
     if (!url) return Promise.resolve("");
+    try {
+      const resolved = new URL(url, document.baseURI);
+      const base = new URL(document.baseURI);
+      if (resolved.origin !== base.origin || !['http:', 'https:'].includes(resolved.protocol)) {
+        return Promise.resolve("");
+      }
+    } catch { return Promise.resolve(""); }
     if (_sourcePromise) return _sourcePromise.then(text => { mountSource(text); return text; });
     _sourcePromise = fetch(url, { signal: sourceAbort.signal }).then((r) => {
       if (!r.ok) throw new Error(r.status + " " + r.statusText);

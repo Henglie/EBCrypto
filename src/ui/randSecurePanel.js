@@ -41,8 +41,35 @@ import { uiServices } from "../engine/uiServices.js";
 import { RAND_MODES, getRandConfig, setRandConfig, onRandConfigChange, isServerReady, isMouseReady, warmupServer, sha256HexOfUtf8 } from "../engine/domains/security.js";
 import { icon as iconSvg } from "./icons.js";
 import { attachModalLifecycle, closeModalSurface } from './modalLifecycle.js';
+import { requestNetworkConsent } from './networkConsentModal.js';
 
 const RAND_KEY = "ebctf_rand_config";
+// 会话内易失状态：serverOn 与密钥/熵材料（auth/seed/mouse）绝不写入 localStorage，重载后自动归零。
+let _sessionServerOn = false;
+let _sessionSecrets = { seed: "", auth: "", mouse: "" };
+let _sessionArmedEndpoint = "";
+let _sessionArmedAuth = "";
+const _panelSyncListeners = new Set();
+function notifyRandPanels() {
+  for (const fn of [..._panelSyncListeners]) {
+    try { fn(); } catch { /* 忽略已卸载面板 */ }
+  }
+}
+
+function validateServerEndpoint(rawUrl, authToken) {
+  const s = String(rawUrl || "").trim();
+  if (!s) return { ok: false, reason: "missing" };
+  let parsed;
+  try { parsed = new URL(s); } catch { return { ok: false, reason: "invalid_url" }; }
+  const isLoopback = parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost" || parsed.hostname === "[::1]";
+  if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && isLoopback)) {
+    return { ok: false, reason: "https_required" };
+  }
+  if (parsed.protocol === "http:" && !isLoopback && String(authToken || "").trim()) {
+    return { ok: false, reason: "http_bearer_forbidden" };
+  }
+  return { ok: true, url: parsed.href };
+}
 // 下拉只列增强档；系统档由「关掉开关」表达（不再出现在下拉里）。鼠标熵是**辅助项**，不是档位。
 const MODE_ORDER = [RAND_MODES.MIXED, RAND_MODES.CUSTOM, RAND_MODES.SERVER];
 // 控件唯一 id 计数器（环境面板与每 op 面板可能同屏，避免 id 撞车）。
@@ -74,7 +101,7 @@ function msym(name, cls = "") {
 const _ZH = {
   "ui.rand.title": "增强随机安全",
   "ui.rand.toggle": "增强随机安全",
-  "ui.rand.note": "本工具用于接管随机数来源，目的有二：① 复现「可预测伪随机」的 CTF 题目（自定义档）；② 在不受信任的机器上，不让系统随机源成为单点——可叠加你自己的熵（手输 / 鼠标 / 自配服务器），用着不烧心。默认走系统随机源，纯本地计算。",
+  "ui.rand.note": "可切换随机源：系统默认、可复现固定种子（自定义档）或叠加用户熵源。",
   "ui.rand.off": "已关闭（使用系统随机源 crypto.getRandomValues）。",
   "ui.rand.mode": "档位",
   "ui.rand.modeSystem": "系统（默认）",
@@ -84,7 +111,7 @@ const _ZH = {
   "ui.rand.modeSystemDesc": "crypto.getRandomValues 直通，与默认行为逐字节等价。",
   "ui.rand.modeMixedDesc": "用户输入作加料与系统熵经 HKDF 混合——只增不减，结果永不弱于系统档。",
   "ui.rand.modeCustomDesc": "只用你提供的随机流（可复现）；风险自担，可能弱于系统随机。",
-  "ui.rand.modeServerDesc": "向你填写的地址取随机字节；未就绪时一律报错，绝不回落。",
+  "ui.rand.modeServerDesc": "从自定义地址获取随机字节（未就绪时报错）。",
   "ui.rand.seed": "用户随机输入",
   "ui.rand.seedPh": "mixed 档的加料 / custom 档的种子（可复现）",
   "ui.rand.endpoint": "服务器地址",
@@ -96,7 +123,7 @@ const _ZH = {
   "ui.rand.testConn": "测试连接",
   "ui.rand.testOk": "连接成功",
   "ui.rand.warnCustom": "⚠ 本档完全依赖你提供的随机性。若来源可预测，生成的密钥与签名可被他人复现。仅在你明确知道自己在做什么时使用。",
-  "ui.rand.warnServer": "启用后本工具将向你填写的地址发起网络请求以获取随机数；这是你主动配置的联网，本项目不中转、不记录、不预置服务器。",
+  "ui.rand.warnServer": "启用后将向你填写的地址请求随机字节。",
   "ui.rand.workerNote": "非系统档下，相关 op 强制在主线程运行，避免 Worker 拿不到用户熵而静默退回系统档。",
   "ui.rand.statusReady": "已就绪",
   "ui.rand.statusNotReady": "未就绪",
@@ -179,28 +206,68 @@ export function normalizeRandConfig(o) {
   };
 }
 
-/** 读 localStorage 配置（缺省 = 全 system；隐私模式容错）。 */
+/** 读 localStorage 配置（缺省 = 全 system；严禁从存储恢复敏感材料或自动武装 serverOn）。 */
 export function loadRandConfig() {
   try {
     const raw = localStorage.getItem(RAND_KEY);
-    if (!raw) return { ..._EMPTY };
-    return normalizeRandConfig(JSON.parse(raw));
+    if (!raw) return normalizeRandConfig({ ..._EMPTY, ..._sessionSecrets, serverOn: _sessionServerOn });
+    const parsed = JSON.parse(raw);
+    // 自动清洗历史版本残留的明文敏感键（auth/seed/mouse/serverOn）
+    if (parsed && typeof parsed === "object" && ("auth" in parsed || "seed" in parsed || "mouse" in parsed || parsed.serverOn === true)) {
+      const sanitized = {
+        mode: parsed.mode,
+        endpoint: parsed.endpoint || "",
+        count: normalizeCount(parsed.count),
+        customField: parsed.customField || "",
+        mouseOn: parsed.mouseOn === true,
+      };
+      try { localStorage.setItem(RAND_KEY, JSON.stringify(sanitized)); } catch { /* 隐私模式忽略 */ }
+    }
+    return normalizeRandConfig({
+      ...parsed,
+      seed: _sessionSecrets.seed,
+      auth: _sessionSecrets.auth,
+      mouse: _sessionSecrets.mouse,
+      serverOn: _sessionServerOn,
+    });
   } catch {
-    return { ..._EMPTY };
+    return normalizeRandConfig({ ..._EMPTY, ..._sessionSecrets, serverOn: _sessionServerOn });
   }
 }
 
-/** 写 localStorage（隐私模式忽略）。 */
+/** 写 localStorage（隐私模式忽略；仅持久化非敏感字段，auth/seed/mouse/serverOn 仅留会话内存）。 */
 export function saveRandConfig(cfg) {
-  try { localStorage.setItem(RAND_KEY, JSON.stringify(normalizeRandConfig(cfg))); } catch { /* 隐私模式忽略 */ }
+  const c = normalizeRandConfig(cfg);
+  _sessionSecrets = { seed: c.seed, auth: c.auth, mouse: c.mouse };
+  // endpoint/auth 发生篡改则强制撤防，防双面板不同步绕过授权
+  if (_sessionServerOn && (c.endpoint !== _sessionArmedEndpoint || c.auth !== _sessionArmedAuth)) {
+    _sessionServerOn = false;
+  }
+  if (c.serverOn === true) {
+    _sessionServerOn = true;
+    _sessionArmedEndpoint = c.endpoint;
+    _sessionArmedAuth = c.auth;
+  } else {
+    _sessionServerOn = false;
+  }
+  const persisted = {
+    mode: c.mode,
+    endpoint: c.endpoint,
+    count: c.count,
+    customField: c.customField,
+    mouseOn: c.mouseOn,
+  };
+  try { localStorage.setItem(RAND_KEY, JSON.stringify(persisted)); } catch { /* 隐私模式忽略 */ }
 }
 
-/** 应用配置到内存单例（core 不读存储；此处注入）+ 持久化。 */
+/** 应用配置到内存单例（core 不读存储；此处注入）+ 持久化非敏感偏好。 */
 export function applyRandConfig(cfg) {
   const c = normalizeRandConfig(cfg);
-  setRandConfig(c);
   saveRandConfig(c);
-  return c;
+  const effective = { ...c, serverOn: _sessionServerOn };
+  setRandConfig(effective);
+  notifyRandPanels();
+  return effective;
 }
 
 /**
@@ -245,8 +312,10 @@ export function currentFullConfig() {
  */
 export function serverArmed() {
   const c = getRandConfig();
-  if (c.mode !== RAND_MODES.SERVER || !String(c.endpoint || "").trim()) return false;
-  try { return loadRandConfig().serverOn === true; } catch { return false; }
+  const ep = String(c.endpoint || "").trim();
+  if (c.mode !== RAND_MODES.SERVER || !ep) return false;
+  if (!_sessionServerOn || ep !== _sessionArmedEndpoint || String(c.auth || "") !== _sessionArmedAuth) return false;
+  return validateServerEndpoint(ep, c.auth).ok;
 }
 
 function modeLabel(mode) {
@@ -351,9 +420,10 @@ function openMouseCollector(onDone, onCancel) {
     const now = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
     if (lastX != null) {
       const dx = x - lastX, dy = y - lastY, dt = now - lastT;
-      // 每样本熵估计：位移方向/幅度的不确定性（上限 8 位/样本），时间抖动只作辅助。
-      const moveBits = Math.min(8, Math.log2(1 + Math.abs(dx) + Math.abs(dy)));
-      bits += Math.max(0, moveBits);
+      if (dx === 0 && dy === 0) return;
+      // 保守熵估计：每移动样本上限 2.5 bit，总熵上限 256 bit，防止短距直线虚报高熵。
+      const moveBits = Math.min(2.5, 0.5 * Math.log2(1 + Math.abs(dx) + Math.abs(dy)));
+      bits = Math.min(256, bits + Math.max(0, moveBits));
       if (samples.length < 4096) samples.push(`${dx},${dy},${Math.round(dt)}`);
     }
     lastX = x; lastY = y; lastT = now;
@@ -434,7 +504,7 @@ function buildConfigControls(cfg0, onChange, opts = {}) {
     const ep = el("input", { type: "text", class: "rand-input", spellcheck: "false", autocomplete: "off",
       placeholder: t("ui.rand.endpointPh"), value: cfg.endpoint });
     ep.addEventListener("input", () => emitField({ endpoint: ep.value }));
-    const auth = el("input", { type: "text", class: "rand-input", spellcheck: "false", autocomplete: "off",
+    const auth = el("input", { type: "password", class: "rand-input", spellcheck: "false", autocomplete: "off",
       placeholder: t("ui.rand.authPh"), value: cfg.auth });
     auth.addEventListener("input", () => emitField({ auth: auth.value }));
     // 取数量：自实现 M3 stepper（[−][框][＋]），不再用浏览器原生 number spinner。
@@ -470,14 +540,28 @@ function buildConfigControls(cfg0, onChange, opts = {}) {
         el("div", { class: "rand-confirm-text" }, msym("warning"), t("ui.rand.confirmBarWarn")));
       const ok = el("button", { type: "button", class: "rand-confirm-btn primary" }, t("ui.rand.confirmOk"));
       const cancel = el("button", { type: "button", class: "rand-confirm-btn" }, t("ui.rand.confirmCancel"));
-      ok.addEventListener("click", () => {
+      ok.addEventListener("click", async () => {
         confirmOut.textContent = "";
         confirmOut.classList.remove("error");
-        if (!cfg.endpoint.trim()) {
-          confirmOut.textContent = t("ui.rand.confirmNeedEndpoint");
+        const check = validateServerEndpoint(cfg.endpoint, cfg.auth);
+        if (!check.ok) {
+          confirmOut.textContent = check.reason === "missing"
+            ? t("ui.rand.confirmNeedEndpoint")
+            : (check.reason === "https_required"
+              ? "安全限制：仅允许 HTTPS 地址（本机回环 127.0.0.1/localhost 除外）"
+              : "地址格式非法，请检查 URL");
           confirmOut.classList.add("error");
           return;
         }
+        const allowed = await requestNetworkConsent({
+          url: check.url,
+          method: "GET",
+          purpose: t("ui.rand.modeServer"),
+          payloadSummary: `count=${cfg.count}` + (cfg.auth ? ", Authorization: Bearer ***" : ""),
+          riskNote: t("ui.rand.warnServer"),
+          triggerEl: ok,
+        });
+        if (!allowed) return;
         emit({ serverOn: true }, { structural: true });
       });
       cancel.addEventListener("click", () => {
@@ -495,7 +579,7 @@ function buildConfigControls(cfg0, onChange, opts = {}) {
       testBtn.addEventListener("click", async () => {
         testOut.textContent = "";
         testOut.classList.remove("error");
-        if (!cfg.serverOn) {
+        if (!cfg.serverOn || !serverArmed()) {
           // 未在确认条启用联网 → 不发任何请求（默认关闭零请求硬门禁）。
           testOut.textContent = "✗ " + t("ui.rand.errDisabled");
           testOut.classList.add("error");
@@ -504,9 +588,12 @@ function buildConfigControls(cfg0, onChange, opts = {}) {
         try {
           const got = await warmupServer({ count: cfg.count, customField: cfg.customField }); // 已确认启用后才联网
           testOut.textContent = "✓ " + t("ui.rand.testOkBytes", got);
+          refreshStatusLine();
+          notifyRandPanels();
         } catch (e) {
           testOut.textContent = "✗ " + ((e && e.message) || String(e));
           testOut.classList.add("error");
+          refreshStatusLine();
         }
       });
       box.append(el("div", { class: "rand-test-row" }, testBtn, testOut));
@@ -552,16 +639,19 @@ function buildConfigControls(cfg0, onChange, opts = {}) {
   }
 
   // 状态行
-  let statusText;
-  if (cfg.mode === RAND_MODES.SERVER) {
-    statusText = t("ui.rand.endpoint") + "：" + (cfg.endpoint ? t("ui.rand.statusConfigured") : t("ui.rand.statusUnconfigured")) +
-      " · " + t("ui.rand.status") + "：" + (isServerReady() ? t("ui.rand.statusReady") : t("ui.rand.statusNotReady")) +
-      " · " + (cfg.serverOn ? t("ui.rand.statusArmed") : t("ui.rand.statusDisarmed")) +
-      " · " + t("ui.rand.count") + "=" + cfg.count;
-  } else {
-    statusText = t("ui.rand.status") + "：" + t("ui.rand.statusReady");
-  }
-  box.append(el("div", { class: "rand-status" }, statusText));
+  const statusEl = el("div", { class: "rand-status" });
+  const refreshStatusLine = () => {
+    if (cfg.mode === RAND_MODES.SERVER) {
+      statusEl.textContent = t("ui.rand.endpoint") + "：" + (cfg.endpoint ? t("ui.rand.statusConfigured") : t("ui.rand.statusUnconfigured")) +
+        " · " + t("ui.rand.status") + "：" + (isServerReady() ? t("ui.rand.statusReady") : t("ui.rand.statusNotReady")) +
+        " · " + (cfg.serverOn ? t("ui.rand.statusArmed") : t("ui.rand.statusDisarmed")) +
+        " · " + t("ui.rand.count") + "=" + cfg.count;
+    } else {
+      statusEl.textContent = t("ui.rand.status") + "：" + t("ui.rand.statusReady");
+    }
+  };
+  refreshStatusLine();
+  box.append(statusEl);
 
   // 主线程说明（非 system 档才有意义）
   box.append(el("div", { class: "rand-note-worker" }, msym("warning"), t("ui.rand.workerNote")));
@@ -594,18 +684,20 @@ export function renderRandSecureSection() {
   sec.append(el("div", { class: "env-section-title" }, msym("vpn_key"), t("ui.rand.title")));
   sec.append(el("div", { class: "rand-note" }, t("ui.rand.note")));
 
+  let selfUpdating = false;
   const build = () => {
     sec.querySelectorAll(".rand-sec-row, .rand-body, .rand-off-hint, .rand-mode-badge").forEach((n) => n.remove());
     const cfg = currentFullConfig();
     const on = cfg.mode !== RAND_MODES.SYSTEM;
-    const { row, cb } = buildToggleRow(on, "randEnvCb");
+    const { row, cb } = buildToggleRow(on, "randEnvCb_" + (++_uid));
     sec.append(row);
     const badge = modeBadge(cfg.mode);
     if (badge) sec.append(badge);
     if (on) {
       const body = el("div", { class: "rand-body" });
       body.append(buildConfigControls(cfg, (next, meta) => {
-        applyRandConfig(next);
+        selfUpdating = true;
+        try { applyRandConfig(next); } finally { selfUpdating = false; }
         // 仅档位本身变化才重建本区（控件结构随档位条件变化）；字段值变化不重建，保住输入焦点。
         if (meta && meta.structural) build();
       }, { showTest: true, onMouseDone: () => build() }));
@@ -615,15 +707,25 @@ export function renderRandSecureSection() {
     }
     cb.addEventListener("change", () => {
       const cur = currentFullConfig();
-      if (cb.checked) {
-        const nextMode = cur.mode === RAND_MODES.SYSTEM ? RAND_MODES.MIXED : cur.mode;
-        applyRandConfig({ ...cur, mode: nextMode });
-      } else {
-        applyRandConfig({ ...cur, mode: RAND_MODES.SYSTEM });
-      }
+      selfUpdating = true;
+      try {
+        if (cb.checked) {
+          const nextMode = cur.mode === RAND_MODES.SYSTEM ? RAND_MODES.MIXED : cur.mode;
+          applyRandConfig({ ...cur, mode: nextMode });
+        } else {
+          applyRandConfig({ ...cur, mode: RAND_MODES.SYSTEM });
+        }
+      } finally { selfUpdating = false; }
       build();
     });
   };
+  const onExternalSync = () => {
+    if (!sec.isConnected) { _panelSyncListeners.delete(onExternalSync); return; }
+    if (selfUpdating) return;
+    if (sec.contains(document.activeElement)) return;
+    build();
+  };
+  _panelSyncListeners.add(onExternalSync);
   build();
   return sec;
 }
@@ -638,12 +740,13 @@ export function renderRandSecureSection() {
  */
 export function renderRandSecureToggle(host, opts = {}) {
   const wrap = el("div", { class: "rand-sec" });
+  let selfUpdating = false;
   const render = () => {
     wrap.innerHTML = "";
     const cfg = currentFullConfig();
     const checked = cfg.mode !== RAND_MODES.SYSTEM;
 
-    const { row, cb } = buildToggleRow(checked, "randSecureCb");
+    const { row, cb } = buildToggleRow(checked, "randSecureCb_" + (++_uid));
     const badge = modeBadge(cfg.mode);
     if (badge) row.append(badge);
     wrap.append(row);
@@ -652,7 +755,8 @@ export function renderRandSecureToggle(host, opts = {}) {
       // 开 → 就地展开档位选择与配置
       const expand = el("div", { class: "rand-sec-expand" });
       expand.append(buildConfigControls(cfg, (next, meta) => {
-        applyRandConfig(next);
+        selfUpdating = true;
+        try { applyRandConfig(next); } finally { selfUpdating = false; }
         // 仅档位变化才重建（保住 seed/endpoint 输入焦点）；字段值变化就地生效。
         if (meta && meta.structural) { render(); opts.onChange && opts.onChange(); }
       }, { onMouseDone: () => { render(); opts.onChange && opts.onChange(); } }));
@@ -661,18 +765,28 @@ export function renderRandSecureToggle(host, opts = {}) {
 
     cb.addEventListener("change", () => {
       const cur = currentFullConfig();
-      if (cb.checked) {
-        // 开：system → 默认切到 mixed（最稳的增强档）；已有非 system 则保持
-        const nextMode = cur.mode === RAND_MODES.SYSTEM ? RAND_MODES.MIXED : cur.mode;
-        applyRandConfig({ ...cur, mode: nextMode });
-      } else {
-        // 关：回到 system（保留 seed/endpoint/auth/mouse 便于再开）
-        applyRandConfig({ ...cur, mode: RAND_MODES.SYSTEM });
-      }
+      selfUpdating = true;
+      try {
+        if (cb.checked) {
+          // 开：system → 默认切到 mixed（最稳的增强档）；已有非 system 则保持
+          const nextMode = cur.mode === RAND_MODES.SYSTEM ? RAND_MODES.MIXED : cur.mode;
+          applyRandConfig({ ...cur, mode: nextMode });
+        } else {
+          // 关：回到 system（保留 seed/endpoint/auth/mouse 便于再开）
+          applyRandConfig({ ...cur, mode: RAND_MODES.SYSTEM });
+        }
+      } finally { selfUpdating = false; }
       render();
       opts.onChange && opts.onChange();
     });
   };
+  const onExternalSync = () => {
+    if (!wrap.isConnected) { _panelSyncListeners.delete(onExternalSync); return; }
+    if (selfUpdating) return;
+    if (wrap.contains(document.activeElement)) return;
+    render();
+  };
+  _panelSyncListeners.add(onExternalSync);
   render();
   host.append(wrap);
   return wrap;

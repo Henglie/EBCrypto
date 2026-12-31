@@ -5,7 +5,7 @@
  *   - ITU-T X.690 (02/2021) / ISO/IEC 8825-1:2021: BER / CER / DER encoding rules (§8, §10, §11)
  *   - RFC 7468: Textual Encodings of PKIX, PKCS, and CMS Structures (PEM)
  *   - RFC 5280 / RFC 5652 / RFC 6960 / RFC 3161 / RFC 8017 / RFC 5480 / RFC 8410
- *   - GM/T 0006-2012 / GM/T 0009-2023 / GM/T 0010-2023 / GM/T 0015-2021 / GM/T 0031-2014 / GB/T 38540-2020
+ *   - GM/T 0006-2023 / GM/T 0009-2023 / GM/T 0010-2023 / GM/T 0015-2023 / GM/T 0031-2025 / GB/T 38540-2020
  *   - NIST FIPS 203 (ML-KEM) / FIPS 204 (ML-DSA) / FIPS 205 (SLH-DSA) OID assignments
  *
  * Architectural boundary:

@@ -1,4 +1,5 @@
 import { getOp } from "../../../../src/core/registry.js";
+import { isProtectedSmOp, ensureSmModuleReady } from "../../../../src/core/smModuleGate.js";
 import { CATALOG } from "../generated/catalog.js";
 
 export const DESC_BY_ID = new Map(CATALOG.map((o) => [o.id, o]));
@@ -28,11 +29,14 @@ export function normalizeResult(out) {
 export async function runOp(id, dir, input, params = {}) {
   const op = getOp(id);
   if (!op) throw new Error("算法不存在：" + id);
-  const fn = dir === "encode" ? op.encode : dir === "decode" ? op.decode : op.run;
-  const run = typeof fn === "function" ? fn : op.run;
-  if (typeof run !== "function") throw new Error("该方向不可用");
+  const reqDir = dir == null || dir === "" ? "" : String(dir);
+  const fn = reqDir
+    ? (reqDir === "encode" ? op.encode : reqDir === "decode" ? op.decode : reqDir === "run" ? op.run : null)
+    : (op.run || op.decode || op.encode);
+  if (typeof fn !== "function") throw new Error(`该算子不支持方向：${reqDir || "default"}`);
+  if (isProtectedSmOp(op.id)) await ensureSmModuleReady();
   const p = { ...params };
-  const out = await run.call(op, String(input ?? ""), p);
+  const out = await fn.call(op, String(input ?? ""), p);
   return normalizeResult(out);
 }
 

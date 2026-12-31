@@ -51,8 +51,8 @@
 .sspage-tab { min-height: 38px; padding: 0 10px; }
 .sspage-bit { min-width: 30px; height: 30px; }
 }
-.sspage-gallery-overlay { position: fixed; inset: 0; z-index: 1400; display: flex; align-items: center; justify-content: center; padding: var(--sp-4, 16px); }
-.sspage-gallery-dialog { display: flex; flex-direction: column; width: min(1180px, 100%); max-height: min(90dvh, 1000px); min-height: 0; overflow: hidden; }
+.sspage-gallery-overlay { position: fixed; inset: var(--desktop-chrome-h, 0px) 0 0 0; z-index: 1400; display: flex; align-items: center; justify-content: center; padding: var(--sp-4, 16px); }
+.sspage-gallery-dialog { display: flex; flex-direction: column; width: min(1180px, 100%); max-height: min(calc(90dvh - var(--desktop-chrome-h, 0px)), 1000px); min-height: 0; overflow: hidden; }
 .sspage-gallery-head { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; padding: 16px; }
 .sspage-gallery-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .sspage-gallery-source { max-width: 100%; overflow: hidden; }
@@ -68,7 +68,7 @@
 .sspage-gallery-status { min-height: 20px; padding: 0 16px 14px; }
 @media (max-width: 600px) {
 .sspage-gallery-overlay { padding: 8px; }
-.sspage-gallery-dialog { max-height: 94dvh; }
+.sspage-gallery-dialog { max-height: 100%; }
 .sspage-gallery-head { padding: 12px; }
 .sspage-gallery-grid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); padding: 10px 12px; }
 .sspage-gallery-thumb { height: 100px; }

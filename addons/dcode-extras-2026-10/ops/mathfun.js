@@ -113,6 +113,7 @@ export const OPS = [
   runOp("dcode-extras-2026-10/math-kaprekar", CAT, "Kaprekar 例行程序", "四位（或三位）Kaprekar：位降序−位升序反复迭代至 6174/495，给步数轨迹（OEIS A099009 口径）",
     (t, p) => {
       const n = needBig(big((p && p.n) || t), "n（3 或 4 位，各位不全同）");
+      if (n < 100n || n > 9999n) throw new Error("n 必须是 3 位或 4 位正整数");
       const digits = n.toString();
       if (digits.length !== 3 && digits.length !== 4) throw new Error("n 必须是 3 位或 4 位正整数");
       if (new Set(digits).size === 1) throw new Error("各位全相同的数在 Kaprekar 例行中永远不动，请换一个");

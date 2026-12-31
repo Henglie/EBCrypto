@@ -6,10 +6,12 @@ import { icon as iconSvg } from './icons.js';
 import { attachModalLifecycle, closeModalSurface } from './modalLifecycle.js';
 import { enterSurface, animateFeedback } from './expressiveMotion.js';
 
+let _confirmSeq = 0;
+
 export const LOCAL_TOOLS_TEXT = {
   title: ['本机环境工具管理', 'Local environment tools'],
-  subtitle: ['检测只读取本机元数据，不导入第三方模块、不联网；安装与卸载使用固定的分发包目录，执行前需再次确认。', 'Detection only reads local metadata without importing third-party modules or using the network. Install and uninstall use the fixed package catalog and require a second confirmation.'],
-  privacy: ['检测仅读取本机元数据，不导入第三方模块、不联网。', 'Detection reads local metadata without importing third-party modules or using the network.'],
+  subtitle: ['检测本机已安装工具；安装与卸载使用固定包目录，执行前需确认。', 'Detects installed local tools; install and uninstall use the fixed catalog with confirmation.'],
+  privacy: ['仅检测本机已安装工具元数据。', 'Reads local tool metadata only.'],
   static: ['本地工具 API 不可用。静态部署仅提供目录、详情和官网链接；连接本地服务后显示实际检测结果。', 'Local tools API unavailable. Static deployments provide catalog, details and official links; a local service provides actual metadata.'],
   checking: ['正在读取本机元数据…', 'Reading local metadata…'],
   connected: ['本地元数据检测已完成', 'Local metadata detection completed'],
@@ -37,12 +39,16 @@ export const LOCAL_TOOLS_TEXT = {
 };
 
 function isCnBase() {
-  if (typeof globalThis.window?.__ebctfIsCnBase === 'function') return globalThis.uiServices.isCnBase();
+  if (typeof uiServices?.isCnBase === 'function') return Boolean(uiServices.isCnBase());
   const lang = globalThis.document?.documentElement.lang || globalThis.navigator?.language || 'zh';
   return /^(zh|bo|ug|za-Latn|mn-Mong)/i.test(lang);
 }
 function text(key) {
-  try { const value = globalThis.window?.__ebctfT?.(`ui.localTools.${key}`); if (value && value !== `ui.localTools.${key}`) return value; } catch {}
+  try {
+    const full = `ui.localTools.${key}`;
+    const value = typeof uiServices?.t === 'function' ? uiServices.t(full) : null;
+    if (value && value !== full) return value;
+  } catch {}
   return LOCAL_TOOLS_TEXT[key]?.[isCnBase() ? 0 : 1] || key;
 }
 function localLabel(key) {
@@ -56,7 +62,7 @@ function el(tag, attrs = {}, ...children) {
   for (const [key, value] of Object.entries(attrs)) {
     if (value == null || value === false) continue;
     if (key === 'class') node.className = value;
-    else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    else if (key.startsWith('on') && typeof value === 'function') node.addEventListener(key.slice(2), value);
     else node.setAttribute(key, value === true ? '' : String(value));
   }
   node.append(...children.flat().filter(value => value != null));
@@ -92,8 +98,9 @@ export function confirmSheet({ title, message, content, confirmLabel, cancelLabe
     const cancel = button(cancelLabel, () => close(false), { class: 'lt-confirm-cancel' });
     const accept = button(confirmLabel, run, { class: `lt-confirm-accept${danger ? ' danger' : ''}` });
     const body = el('p', { 'aria-live': 'polite' }, message);
-    const dialog = el('div', { class: 'lt-confirm-card', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'lt-confirm-title' },
-      el('h2', { id: 'lt-confirm-title' }, title), body, content, el('div', { class: 'lt-confirm-actions' }, cancel, accept));
+    const titleId = `lt-confirm-title-${++_confirmSeq}`;
+    const dialog = el('div', { class: 'lt-confirm-card', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId },
+      el('h2', { id: titleId }, title), body, content, el('div', { class: 'lt-confirm-actions' }, cancel, accept));
     let closed = false;
     let pending = false;
     const close = value => {
@@ -134,6 +141,7 @@ export function renderLocalToolsPage(host, options = {}) {
   const root = el('section', { class: 'local-tools-page', 'aria-label': text('title') }); host.replaceChildren(root);
   const request = options.request || defaultRequest;
   let data = null, dead = false, sequence = 0, mirror = 'default', busy = '', activeJobId = null;
+  let detectController = null, pollTimer = null;
   const controllers = new Set();
   const status = el('p', { class: 'lt-status', role: 'status', 'aria-live': 'polite' }, text('checking'));
   const controls = el('div', { class: 'lt-controls' });
@@ -199,16 +207,22 @@ export function renderLocalToolsPage(host, options = {}) {
     }
   }
   async function detect(force = false, { keepStatus = false } = {}) {
+    if (detectController) { try { detectController.abort(); } catch {} detectController = null; }
     const token = ++sequence; refresh.disabled = true;
+    const ctrl = new AbortController();
+    detectController = ctrl;
+    controllers.add(ctrl);
     if (!keepStatus) setStatus(text('checking'), 'busy');
     try {
       if (!options.request && !data) { const health = await bridgeHealth(); if (!health.ok) throw new Error(text('static')); }
-      const result = await call('detect', { refresh: force, ...(python.value ? { pythonId: python.value } : {}), ...(node.value ? { nodeId: node.value } : {}), ...(scope.value ? { npmScope: scope.value } : {}) });
+      const result = await request('detect', { refresh: force, ...(python.value ? { pythonId: python.value } : {}), ...(node.value ? { nodeId: node.value } : {}), ...(scope.value ? { npmScope: scope.value } : {}) }, { signal: ctrl.signal });
       if (dead || token !== sequence) return; data = result;
       if (!keepStatus) setStatus(text('connected'), 'ok');
     } catch (error) {
-      if (!dead && token === sequence) { data = null; setStatus(`${text('static')} ${error.message === text('static') ? '' : error.message}`.trim(), 'error'); }
+      if (!dead && token === sequence && error?.name !== 'AbortError') { data = null; setStatus(`${text('static')} ${error.message === text('static') ? '' : error.message}`.trim(), 'error'); }
     } finally {
+      controllers.delete(ctrl);
+      if (detectController === ctrl) detectController = null;
       if (!dead && token === sequence) {
         refresh.disabled = false;
         setOptions(python, data?.interpreters?.map(value => [value.id, `${value.default ? text('default') + ' · ' : ''}${value.version} · ${value.path}`]) || [], data?.selected?.pythonId);
@@ -314,7 +328,8 @@ export function renderLocalToolsPage(host, options = {}) {
       setStatus(`${action === 'uninstall' ? text('uninstalling') : text('installing')} ${state?.plan?.argv?.slice(-1)[0] || item.package}`, 'busy');
       renderJobState(item, action, state, fallbackCmd);
       while (state && ['running', 'cancelling'].includes(state.state)) {
-        await new Promise(resolve => setTimeout(resolve, options.pollMs ?? 350));
+        await new Promise(resolve => { pollTimer = setTimeout(() => { pollTimer = null; resolve(); }, options.pollMs ?? 350); });
+        if (dead) return;
         state = (await call('job', { jobId: state.jobId })).job;
         if (dead) return;
         renderJobState(item, action, state, fallbackCmd);
@@ -380,8 +395,8 @@ export function renderLocalToolsPage(host, options = {}) {
       const cmd = commandText(item, cmdAction);
       const cmdLabel = cmdAction === 'uninstall' ? localLabel('uninstallCommand') : localLabel('installCommand');
       const installable = item.kind === 'pip' || item.kind === 'npm';
-      const installBtn = installable ? button(localLabel('install'), () => runJob(item, 'install', installBtn), { class: 'lt-action lt-action--primary', disabled: !installReady(item), hidden: state === 'installed', title: installReady(item) ? '' : disabledReason(item, 'install') }) : null;
-      const uninstallBtn = installable ? button(localLabel('uninstall'), () => uninstall(item, uninstallBtn), { class: 'lt-action lt-action--danger', disabled: !uninstallReady(item), hidden: state !== 'installed', title: uninstallReady(item) ? '' : disabledReason(item, 'uninstall') }) : null;
+      const installBtn = installable ? button(localLabel('install'), () => runJob(item, 'install', installBtn), { class: 'lt-action lt-action--primary', disabled: !!busy || !installReady(item), hidden: state === 'installed', title: installReady(item) ? '' : disabledReason(item, 'install') }) : null;
+      const uninstallBtn = installable ? button(localLabel('uninstall'), () => uninstall(item, uninstallBtn), { class: 'lt-action lt-action--danger', disabled: !!busy || !uninstallReady(item), hidden: state !== 'installed', title: uninstallReady(item) ? '' : disabledReason(item, 'uninstall') }) : null;
       const copyBtn = installable ? button(localLabel('copy'), () => copyText(cmd || ''), { class: 'lt-copy' }) : null;
       const commandBlock = el('div', { class: 'lt-command-block' },
         el('div', { class: 'lt-command-head' }, el('span', {}, installable ? cmdLabel : text('installHint')), copyBtn),
@@ -413,8 +428,17 @@ export function renderLocalToolsPage(host, options = {}) {
   }
   search.addEventListener('input', () => renderCards(false));
   for (const fieldNode of [category, level]) fieldNode.addEventListener('change', () => renderCards(true));
-  for (const fieldNode of [python, node, scope]) fieldNode.addEventListener('change', () => detect(true));
+  python.addEventListener('change', () => detect(true));
+  node.addEventListener('change', () => { scope.value = 'managed'; detect(true); });
+  scope.addEventListener('change', () => detect(true));
   const observer = new MutationObserver(() => { if (!root.isConnected) root.dispose(); }); observer.observe(host, { childList: true });
-  root.dispose = () => { dead = true; sequence++; controllers.forEach(value => value.abort()); observer.disconnect(); };
+  root.dispose = () => {
+    dead = true;
+    sequence++;
+    if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+    controllers.forEach(value => value.abort());
+    controllers.clear();
+    observer.disconnect();
+  };
   root.refresh = () => detect(true); renderCards(); root.ready = options.autoDetect === false ? Promise.resolve() : detect(); return root;
 }

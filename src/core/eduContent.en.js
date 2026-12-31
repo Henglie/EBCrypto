@@ -71,14 +71,12 @@ import E_EN_EDU_BATCH5_MODERN from "./edu-en/edu-batch5-modern.en.js";
 import E_EN_EDU_BATCH5_NEW from "./edu-en/edu-batch5-new.en.js";
 import E_EN_EDU_BATCH5_STEGO from "./edu-en/edu-batch5-stego.en.js";
 import E_EN_EDU_BATCH6 from "./edu-en/edu-batch6.en.js";
-import E_EN_EDU_BRIDGE_NEW from "./edu-en/edu-bridge-new.en.js";
 import E_EN_EDU_CLASSIC_NEW from "./edu-en/edu-classic-new.en.js";
 import E_EN_EDU_CLASSIC_REST from "./edu-en/edu-classic-rest.en.js";
 import E_EN_EDU_CLASSIC1 from "./edu-en/edu-classic1.en.js";
 import E_EN_EDU_CLASSIC2 from "./edu-en/edu-classic2.en.js";
 import EDU_EN_CLASSIC_DISKS_TRANSPOSITION from "./edu-en/edu-classic-disks-transposition.en.js";
 import E_EN_EDU_CRYPTO_PG from "./edu-en/edu-crypto-pg.en.js";
-import E_EN_EDU_EXE from "./edu-en/edu-exe.en.js";
 import E_EN_EDU_FANCY_CN from "./edu-en/edu-fancy-cn.en.js";
 import E_EN_EDU_FANCY_MODERN_NEW from "./edu-en/edu-fancy-modern-new.en.js";
 import EDU_EN_FANCY_ROAR from "./edu-en/edu-fancy-roar.en.js"; // roar 1
@@ -194,7 +192,6 @@ const EDU_EN = Object.assign(
   E_EN_EDU_BATCH5_NEW,
   E_EN_EDU_BATCH5_STEGO,
   E_EN_EDU_BATCH6,
-  E_EN_EDU_BRIDGE_NEW,
   E_EN_EDU_CLASSIC_NEW,
   E_EN_EDU_CLASSIC_REST,
   E_EN_EDU_CLASSIC1,
@@ -202,7 +199,6 @@ const EDU_EN = Object.assign(
   EDU_EN_CLASSIC_DISKS_TRANSPOSITION,
   EDU_EN_CRYPTO_PG,
   EDU_EN_CRYPTO_B,
-  E_EN_EDU_EXE,
   E_EN_EDU_FANCY_CN,
   E_EN_EDU_FANCY_MODERN_NEW,
   EDU_EN_FANCY_ROAR,
@@ -432,8 +428,9 @@ for (const [id, patch] of Object.entries(EDU_DCODE_MAIN_AUDIT_EN)) {
 import EDU_LOVELY_PNG_EN from './edu-en/edu-lovely-png.en.js';
 import EDU_JPHS_EN from './edu-en/edu-jphs.en.js';
 import EDU_OURSECRET_EN from './edu-en/edu-oursecret.en.js';
+import EDU_OPENPUFF_EN from './edu-en/edu-openpuff.en.js';
 import EDU_RSA_CTF_WORKBENCH_EN from './edu-en/edu-rsa-ctf-workbench.en.js';
 import { aegisEdu } from './edu/edu-aegis.js';
-Object.assign(EDU_EN, EDU_LOVELY_PNG_EN, EDU_JPHS_EN, EDU_OURSECRET_EN, EDU_RSA_CTF_WORKBENCH_EN, aegisEdu(true));
+Object.assign(EDU_EN, EDU_LOVELY_PNG_EN, EDU_JPHS_EN, EDU_OURSECRET_EN, EDU_OPENPUFF_EN, EDU_RSA_CTF_WORKBENCH_EN, aegisEdu(true));
 registerEduEn(EDU_EN);
 export default EDU_EN;

@@ -292,7 +292,7 @@ export function renderStegSolvePage(host, op) {
   },
     msym("cloud_upload", "sspage-drop-icon"),
     el("div", { class: "sspage-drop-title", text: ssT("ui.stegsolve.dropMain", "拖入图片，或点击此处选择") }),
-    el("div", { class: "sspage-drop-sub", text: ssT("ui.stegsolve.dropSub", "支持 PNG / APNG / GIF / JPEG / BMP / WebP；全部本地计算") }),
+    el("div", { class: "sspage-drop-sub", text: ssT("ui.stegsolve.dropSub", "支持 PNG / APNG / GIF / JPEG / BMP / WebP") }),
   );
   drop.addEventListener("click", () => fileInput.click());
   drop.addEventListener("keydown", (e) => {

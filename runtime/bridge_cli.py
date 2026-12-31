@@ -42,40 +42,12 @@ def _emit(obj):
 
 
 def cmd_decompile_env(_args):
-    _emit(bridge.decompile_env())
+    _emit({"ok": False, "retired": True, "error": "Python 反编功能已移除"})
     return 0
 
 
-def cmd_decompile(args):
-    raw = sys.stdin.buffer.read(MAX_PAYLOAD + 1)
-    if len(raw) > MAX_PAYLOAD:
-        _emit({"ok": False, "error": "载荷超过 %d 字节上限" % MAX_PAYLOAD})
-        return 0
-    if not raw:
-        _emit({"ok": False, "error": "stdin 载荷为空"})
-        return 0
-
-    kind = (args.kind or "auto").lower()
-    if kind not in ("pyc", "exe", "auto"):
-        _emit({"ok": False, "error": "kind 只能是 pyc/exe/auto"})
-        return 0
-    if kind == "auto":
-        kind = "exe" if raw[:2] == b"MZ" else "pyc"
-
-    # 复用 bridge 的安全化：非法名退回安全默认名（骨架从宽，安全从严）
-    label = bridge._safe_label(args.name, None) or ("input." + kind)
-
-    workdir = tempfile.mkdtemp(prefix="decompile_")
-    try:
-        if kind == "exe":
-            result = bridge._decompile_exe_bytes(raw, workdir, label=label)
-        else:
-            result = bridge._decompile_pyc_bytes(raw, workdir, label=label)
-        result.setdefault("kind", kind)
-        _emit(result)
-    finally:
-        # 与 bridge.py 同一处置：送回收站，失败才回退；绝不 rm -rf
-        bridge._recycle_dir(workdir)
+def cmd_decompile(_args):
+    _emit({"ok": False, "retired": True, "error": "Python 反编功能已移除"})
     return 0
 
 

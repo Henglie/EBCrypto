@@ -198,6 +198,8 @@ export struct WorkbenchTab {
   @State eduSheetOpen: boolean = false;
 
   private taskCounter: number = 0;
+  private pendingBinaryBytes: Uint8Array | null = null;
+  private pendingBinaryName: string = '';
 
   aboutToAppear(): void {
     this.syncFromExternalProps();
@@ -403,6 +405,7 @@ export struct WorkbenchTab {
       direction: this.currentDirection,
       inputText: this.inputText,
       paramsJson: this.paramsJson,
+      inputBytes: this.pendingBinaryBytes !== null ? this.pendingBinaryBytes : undefined,
       cancellationToken: token,
       timeoutMs: 10000,
     };
@@ -461,29 +464,52 @@ export struct WorkbenchTab {
       this.feedbackNote = `${outcome.status}: ${outcome.errorMessage}`;
       return;
     }
-    let hexPreview: string = '';
-    const limit = Math.min(outcome.bytes.byteLength, 4096);
-    for (let i = 0; i < limit; i++) {
-      const b = outcome.bytes[i];
-      hexPreview += (b < 16 ? '0' : '') + b.toString(16);
+    // Preserve full binary bytes in memory (up to MAX_BINARY_FILE_BYTES) instead of silently truncating at 4 KiB.
+    this.pendingBinaryBytes = outcome.bytes;
+    this.pendingBinaryName = outcome.fileName;
+    const desc = this.getCurrentDescriptor();
+    const acceptsRaw = desc !== null && desc.acceptsBytes;
+    if (acceptsRaw) {
+      const previewLimit = Math.min(outcome.bytes.byteLength, 4096);
+      let hexPreview: string = '';
+      for (let i = 0; i < previewLimit; i++) {
+        const b = outcome.bytes[i];
+        hexPreview += (b < 16 ? '0' : '') + b.toString(16);
+      }
+      this.inputText = hexPreview;
+      this.feedbackNote = outcome.byteLength > 4096
+        ? `Loaded full binary ${outcome.fileName} (${outcome.byteLength} B, ${outcome.mime}; preview displays first 4096 B hex)`
+        : `Loaded ${outcome.fileName} (${outcome.byteLength} B, ${outcome.mime})`;
+    } else {
+      let fullHex: string = '';
+      for (let i = 0; i < outcome.bytes.byteLength; i++) {
+        const b = outcome.bytes[i];
+        fullHex += (b < 16 ? '0' : '') + b.toString(16);
+      }
+      this.inputText = fullHex;
+      this.feedbackNote = `Loaded full ${outcome.fileName} (${outcome.byteLength} B, ${outcome.mime})`;
     }
-    this.inputText = hexPreview;
-    this.feedbackNote = `Loaded ${outcome.fileName} (${outcome.byteLength} B, ${outcome.mime})`;
   }
 
   private async handleSaveOutputArtifact(): Promise<void> {
-    if (this.lastResult === null || this.lastResult.outputText.length === 0) {
+    if (this.lastResult === null) {
       this.feedbackNote = 'No output artifact to save.';
       return;
     }
     const hasArtifact: boolean = this.lastResult.artifacts.length > 0;
-    const artifactMime: string = hasArtifact ? this.lastResult.artifacts[0].mime : '';
-    const expectedLen: number = hasArtifact ? this.lastResult.artifacts[0].byteLength : 0;
-    const outBytes: Uint8Array | null = encodeArtifactPayloadBytes(
-      this.lastResult.outputText,
-      artifactMime,
-      expectedLen
-    );
+    const directBytes: Uint8Array | undefined = hasArtifact ? this.lastResult.artifacts[0].bytes : undefined;
+    let outBytes: Uint8Array | null = null;
+    if (directBytes instanceof Uint8Array && directBytes.byteLength > 0) {
+      outBytes = directBytes;
+    } else if (this.lastResult.outputText.length > 0) {
+      const artifactMime: string = hasArtifact ? this.lastResult.artifacts[0].mime : '';
+      const expectedLen: number = hasArtifact ? this.lastResult.artifacts[0].byteLength : 0;
+      outBytes = encodeArtifactPayloadBytes(
+        this.lastResult.outputText,
+        artifactMime,
+        expectedLen
+      );
+    }
     if (outBytes === null) {
       this.feedbackNote = 'Failed to decode binary artifact payload before saving.';
       return;

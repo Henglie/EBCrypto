@@ -2337,13 +2337,8 @@ export function analyzeRsaWeaknesses(input, opts = {}) {
 
       for (const list of byN.values()) {
         if (list.length < 2 || checkStop()) continue;
-        const g1 = list[0];
-        const g2 = list[1];
-        if (g1.c === g2.c) continue;
-        applicable = true;
-        const n = g1.n;
+        const n = list[0].n;
         const nBits = bitLenOf(n);
-        const remMs = Math.max(800, deadline - performance.now());
         const padBits = vars.padBits !== undefined
           ? Number(vars.padBits)
           : vars.unknownBits !== undefined && !vars.pHigh && !vars.pLow
@@ -2351,30 +2346,41 @@ export function analyzeRsaWeaknesses(input, opts = {}) {
             : nBits <= 640
               ? Math.max(8, Math.min(40, Math.floor(nBits / 12)))
               : Math.min(48, Math.floor(nBits / 18));
-        const dimCap = hasSpHints ? 24 : (nBits <= 640 ? 20 : 16);
-        const res = coppersmithShortPadCore(n, 3n, g1.c, g2.c, {
-          deltaBase: vars.deltaBase,
-          deltaShiftBits: vars.deltaShiftBits,
-          padBits,
-          dimCap,
-          maxMs: remMs,
-          checkAbort: checkStop,
-        });
-        if (res.ok) {
-          if (res.factor) {
-            decryptGroupsForN(n, { p: res.factor, q: n / res.factor }, checkStop);
-            usedIdx.push(g1.index, g2.index);
-            hit = true;
-            reason = `Coppersmith Short Pad (dim ${res.dims}) factored modulus n during GCD.`;
-          } else {
-            recordPlaintext(g1.index, res.m1, (mv) => powMod(mv, 3n, n) === modNorm(g1.c, n));
-            recordPlaintext(g2.index, res.m2, (mv) => powMod(mv, 3n, n) === modNorm(g2.c, n));
-            usedIdx.push(g1.index, g2.index);
-            hit = true;
-            reason = `Coppersmith Short Pad (dim ${res.dims}, LLL ${res.lllMs} ms) + Franklin-Reiter recovered and verified m1, m2.`;
+        const dimCap = hasSpHints ? 28 : (nBits <= 640 ? 20 : 16);
+        let pairTried = 0;
+        for (let i = 0; i < list.length && !hit && pairTried < 6 && !checkStop(); i++) {
+          for (let j = i + 1; j < list.length && !hit && pairTried < 6 && !checkStop(); j++) {
+            const g1 = list[i];
+            const g2 = list[j];
+            if (g1.c === g2.c) continue;
+            applicable = true;
+            pairTried++;
+            const remMs = Math.max(800, deadline - performance.now());
+            const res = coppersmithShortPadCore(n, 3n, g1.c, g2.c, {
+              deltaBase: vars.deltaBase,
+              deltaShiftBits: vars.deltaShiftBits,
+              padBits,
+              dimCap,
+              maxMs: remMs,
+              checkAbort: checkStop,
+            });
+            if (res.ok) {
+              if (res.factor) {
+                decryptGroupsForN(n, { p: res.factor, q: n / res.factor }, checkStop);
+                usedIdx.push(g1.index, g2.index);
+                hit = true;
+                reason = `Coppersmith Short Pad (dim ${res.dims}) factored modulus n during GCD.`;
+              } else {
+                recordPlaintext(g1.index, res.m1, (mv) => powMod(mv, 3n, n) === modNorm(g1.c, n));
+                recordPlaintext(g2.index, res.m2, (mv) => powMod(mv, 3n, n) === modNorm(g2.c, n));
+                usedIdx.push(g1.index, g2.index);
+                hit = true;
+                reason = `Coppersmith Short Pad (dim ${res.dims}, LLL ${res.lllMs} ms) + Franklin-Reiter recovered and verified m1, m2.`;
+              }
+            } else if (res.reason) {
+              reason = res.reason;
+            }
           }
-        } else if (res.reason) {
-          reason = res.reason;
         }
       }
       pushDiag(meta, [...new Set(usedIdx)], hit ? "verified_recovered" : isAborted() ? "cancelled" : applicable ? "not_found_in_budget" : "not_applicable", reason, stepT0);

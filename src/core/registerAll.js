@@ -189,7 +189,6 @@ import "./streamcipher.js"; // Rabbit 流密码
 import "./flashswirl.js"; // FlashSwirl 闪旋 ARX 流密码（风之暇想）
 import "./flasksession.js"; // Flask Session 解码/签发/验签（crypto, run async, itsdangerous v1/v2, 无 detect）
 import "./sevenzip.js"; // 7z 归档解析/解压（run 型，wasm 缺失降级纯头解析）
-import "./exebridge.js"; // pyc/exe 反编译（本地桥，run 型 op）
 import "./crc32collision.js"; // CRC32 碰撞爆破（analysis, run 型）
 import "./rotspecial.js"; // Rot 任意位移 + ROT8000（classic/fancy）
 import "./pickle.js"; // Pickle 反汇编（analysis, run 型, 危险 opcode 告警）
@@ -213,7 +212,6 @@ import "./pinyin.js"; // 数字转拼音 + 汉字转拼音（cn）
 import "./goldbug.js"; // Goldbug 金甲虫密码（classic, 有 detect, 须在 detectSupplement 前）
 import "./trafficReadable.js"; // 流量可读结论 trafficReadable（forensic, run, 一键出人话报告+键鼠真彩图, 无 detect；注册序须在 usbHid 前 → usb 族滑块第一档「智能报告」）
 import "./usbHid.js"; // USB HID 流量解析（键盘/鼠标 leftover capture data, run 型 analysis）
-import "./exeTools.js"; // 外部 exe 工具接入(bftools/npiet/stegdetect)+GUI直启(watermarkH/JPHS/NTFS流/OpenPuff/OurSecret)，带 requiresBridge 徽章
 import "./textStego.js"; // 文本隐写入口（acrostic/everyN/caseBitStego/nthChar/wordSpacingBits，明文藏明文，区别于零宽）
 import "./imageStructUnified.js"; // 图像结构归一（PNG/JPG/GIF/BMP 按 magic 分派 sections，有 detect）
 import "./cryptoAddrUnified.js"; // 加密货币地址解析（BTC/ETH/LTC/DOGE/TRON，有 detect）
@@ -538,3 +536,4 @@ import "./eccAttacksExt.js"; // ECC Smart/Pohlig-Hellman/MOV 攻击与 Poly1305 
 import "./rsaAdvancedAttacks.js"; // RSA 真双变量 Boneh-Durfee / Partial Key Exposure / ROCA CVE-2017-15361 检测与分解 rsaBonehDurfeeSolve/rsaPartialKeyExposure/rsaRocaAudit（crypto, run）
 import "./jphsStego.js"; // JPHS v0.3 (jphide/jpseek) 纯 JS JPEG DCT 隐写双向实现（stegoFile, encode/decode）
 import "./ourSecretTool.js"; // OurSecret EOF 附加容器取证检测、原始尾部提取与无损载体剥离（stegoFile, run）
+import "./openPuffTool.js"; // OpenPuff 多载体隐写结构取证与三层口令离散 LSB 工作台（stegoFile, run）

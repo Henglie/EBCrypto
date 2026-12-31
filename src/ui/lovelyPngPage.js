@@ -174,15 +174,33 @@ function hexToRgb(hex) {
   return [(n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff];
 }
 
-function paintRgbaToCanvas(canvas, rgba) {
+function paintRgbaToCanvas(canvas, rgba, flipH = false) {
   if (!canvas || !rgba || !rgba.width || !rgba.height) return;
-  canvas.width = rgba.width;
-  canvas.height = rgba.height;
+  const w = rgba.width;
+  const h = rgba.height;
+  canvas.width = w;
+  canvas.height = h;
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
-  const data =
+  const src =
     rgba.data instanceof Uint8ClampedArray ? rgba.data : new Uint8ClampedArray(rgba.data);
-  ctx.putImageData(new ImageData(data, rgba.width, rgba.height), 0, 0);
+  if (!flipH) {
+    ctx.putImageData(new ImageData(src, w, h), 0, 0);
+    return;
+  }
+  const mirrored = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const rowBase = y * w * 4;
+    for (let x = 0; x < w; x++) {
+      const sOff = rowBase + x * 4;
+      const dOff = rowBase + (w - 1 - x) * 4;
+      mirrored[dOff] = src[sOff];
+      mirrored[dOff + 1] = src[sOff + 1];
+      mirrored[dOff + 2] = src[sOff + 2];
+      mirrored[dOff + 3] = src[sOff + 3];
+    }
+  }
+  ctx.putImageData(new ImageData(mirrored, w, h), 0, 0);
 }
 
 function makeThumbCanvas(rgba, maxW = 140, maxH = 96) {
@@ -366,6 +384,7 @@ export function renderLovelyPngPage(container, op = {}) {
     compareMode: "single", // single | split | sideBySide | diffHeatmap
     splitRatio: 0.5,
     holdingOriginal: false,
+    flipH: false,
     overlayMode: "normal", // normal | channel | filterHeatmap | bitPlane | stegoSpotlight | apngOffsetPlot
     overlayChannel: LP.CHANNEL_VIEW.rgba,
     bitPlaneChannel: LP.BIT_PLANE_CHANNEL.red,
@@ -704,6 +723,16 @@ export function renderLovelyPngPage(container, op = {}) {
     class: "lpng-btn sm",
     "data-lp-action": "toggle-live-align",
   });
+  const flipHBtn = mkBtn(lpL("水平镜像", "Flip H"), "swap_horiz", {
+    class: "lpng-btn sm",
+    title: lpL("水平镜像翻转画布", "Flip canvas horizontally"),
+    "aria-pressed": "false",
+    "data-lp-action": "flip-h",
+  });
+  function syncFlipHButton() {
+    flipHBtn.classList.toggle("active", state.flipH);
+    flipHBtn.setAttribute("aria-pressed", String(state.flipH));
+  }
   const expandCanvasBtn = mkBtn("", "open_in_full", {
     class: "lpng-btn sm icon-only",
     title: lpL("放大检视画布", "Expand Canvas View"),
@@ -752,6 +781,7 @@ export function renderLovelyPngPage(container, op = {}) {
       zoomSeg,
       el("span", { class: "lpng-spacer" }),
       liveAlignToggleBtn,
+      flipHBtn,
       expandCanvasBtn
     ),
     alignHudBar,
@@ -1077,6 +1107,8 @@ export function renderLovelyPngPage(container, op = {}) {
 
   function resetToOriginal() {
     if (!state.originalDoc) return;
+    state.flipH = false;
+    syncFlipHButton();
     commitDoc(state.originalDoc.clone(), "恢复至原始图像", "Reset to Original", { clearDeepSearch: true });
     if (state.originalRawBytes) {
       state.rawSourceBytes = new Uint8Array(state.originalRawBytes);
@@ -1106,6 +1138,8 @@ export function renderLovelyPngPage(container, op = {}) {
     state.hexPage = 0;
     state.compareMode = "single";
     state.holdingOriginal = false;
+    state.flipH = false;
+    syncFlipHButton();
     state.overlayMode = "normal";
     state.showCarvedPreviewOnCanvas = false;
     state.previewOptions = LP.defaultPreviewOptions();
@@ -1461,7 +1495,8 @@ export function renderLovelyPngPage(container, op = {}) {
     if (!rgba || !rgba.width || !rgba.height) return;
     const rect = canvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
-    const px = Math.floor(((evt.clientX - rect.left) * rgba.width) / rect.width);
+    const rawPx = Math.floor(((evt.clientX - rect.left) * rgba.width) / rect.width);
+    const px = state.flipH ? rgba.width - 1 - rawPx : rawPx;
     const py = Math.floor(((evt.clientY - rect.top) * rgba.height) / rect.height);
     if (px < 0 || py < 0 || px >= rgba.width || py >= rgba.height) return;
 
@@ -1496,7 +1531,7 @@ export function renderLovelyPngPage(container, op = {}) {
       const imgData = lctx.createImageData(9, 9);
       for (let dy = -4; dy <= 4; dy++) {
         for (let dx = -4; dx <= 4; dx++) {
-          const sx = px + dx;
+          const sx = state.flipH ? px - dx : px + dx;
           const sy = py + dy;
           const dOff = ((dy + 4) * 9 + (dx + 4)) * 4;
           if (sx >= 0 && sy >= 0 && sx < rgba.width && sy < rgba.height) {
@@ -1638,7 +1673,7 @@ export function renderLovelyPngPage(container, op = {}) {
           512
         );
         state.currentDisplayRgba = preview;
-        paintRgbaToCanvas(liveAlignCanvasRef, preview);
+        paintRgbaToCanvas(liveAlignCanvasRef, preview, state.flipH);
         applyCanvasZoom();
       } catch {
         /* ignore transient dim */
@@ -1675,7 +1710,7 @@ export function renderLovelyPngPage(container, op = {}) {
         "data-lp-main-canvas": "1",
         "aria-label": lpL("实时宽高对齐预览", "Live Dimension Alignment Preview"),
       });
-      paintRgbaToCanvas(canvas, preview);
+      paintRgbaToCanvas(canvas, preview, state.flipH);
       liveAlignCanvasRef = canvas;
 
       const rightHandle = el("div", {
@@ -1777,7 +1812,7 @@ export function renderLovelyPngPage(container, op = {}) {
         "data-lp-main-canvas": "1",
         "aria-label": lpL("原始图像预览", "Original Image Preview"),
       });
-      paintRgbaToCanvas(canvas, origImg);
+      paintRgbaToCanvas(canvas, origImg, state.flipH);
       canvas.addEventListener("pointermove", (e) => handleCanvasPointerInspect(canvas, origImg, e));
       const wrap = el(
         "div",
@@ -1800,7 +1835,7 @@ export function renderLovelyPngPage(container, op = {}) {
         "data-lp-main-canvas": "1",
         "aria-label": lpL("像素差异热力图", "Pixel Difference Heatmap"),
       });
-      paintRgbaToCanvas(canvas, diffImg);
+      paintRgbaToCanvas(canvas, diffImg, state.flipH);
       canvas.addEventListener("pointermove", (e) => handleCanvasPointerInspect(canvas, diffImg, e));
       viewport.append(el("div", { class: "lpng-stage-wrap" }, canvas));
       applyCanvasZoom();
@@ -1816,13 +1851,13 @@ export function renderLovelyPngPage(container, op = {}) {
         "data-lp-main-canvas": "1",
         "aria-label": lpL("修改后图像", "Modified Image"),
       });
-      paintRgbaToCanvas(afterCanvas, rendered);
+      paintRgbaToCanvas(afterCanvas, rendered, state.flipH);
 
       const beforeCanvas = el("canvas", {
         class: "lpng-canvas",
         "aria-label": lpL("原始图像", "Original Image"),
       });
-      paintRgbaToCanvas(beforeCanvas, origImg);
+      paintRgbaToCanvas(beforeCanvas, origImg, state.flipH);
 
       const beforeWrap = el(
         "div",
@@ -1909,8 +1944,8 @@ export function renderLovelyPngPage(container, op = {}) {
         "data-lp-main-canvas": "1",
         "aria-label": lpL("修改后", "Modified"),
       });
-      paintRgbaToCanvas(cOrig, origImg);
-      paintRgbaToCanvas(cMod, rendered);
+      paintRgbaToCanvas(cOrig, origImg, state.flipH);
+      paintRgbaToCanvas(cMod, rendered, state.flipH);
       const scrollL = el("div", { class: "lpng-sbs-scroll" }, cOrig);
       const scrollR = el("div", { class: "lpng-sbs-scroll" }, cMod);
       let syncing = false;
@@ -1949,7 +1984,7 @@ export function renderLovelyPngPage(container, op = {}) {
       "data-lp-main-canvas": "1",
       "aria-label": lpL("PNG 实时画布", "PNG Live Canvas"),
     });
-    paintRgbaToCanvas(canvas, rendered);
+    paintRgbaToCanvas(canvas, rendered, state.flipH);
     canvas.addEventListener("pointermove", (e) => handleCanvasPointerInspect(canvas, rendered, e));
     viewport.append(el("div", { class: "lpng-stage-wrap" }, canvas));
     applyCanvasZoom();
@@ -4637,12 +4672,12 @@ export function renderLovelyPngPage(container, op = {}) {
     const trigger = document.activeElement;
     const overlay = el("div", {
       style:
-        "position:fixed;inset:0;z-index:1400;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.68);",
+        "position:fixed;inset:var(--desktop-chrome-h,0px) 0 0 0;z-index:1400;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.68);",
     });
     const bigCanvas = el("canvas", {
-      style: "max-width:88vw;max-height:78vh;image-rendering:pixelated;border-radius:6px;background:#111;",
+      style: "max-width:88vw;max-height:calc(78vh - var(--desktop-chrome-h,0px));image-rendering:pixelated;border-radius:6px;background:#111;",
     });
-    paintRgbaToCanvas(bigCanvas, state.currentDisplayRgba);
+    paintRgbaToCanvas(bigCanvas, state.currentDisplayRgba, state.flipH);
 
     let closed = false;
     const close = () => {
@@ -4663,7 +4698,7 @@ export function renderLovelyPngPage(container, op = {}) {
         "aria-modal": "true",
         "aria-label": state.name,
         style:
-          "display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:12px;background:var(--surface-1,#1e1c1b);border:1px solid var(--outline-var,#4e4b49);max-width:94vw;max-height:92vh;",
+          "display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:12px;background:var(--surface-1,#1e1c1b);border:1px solid var(--outline-var,#4e4b49);max-width:94vw;max-height:100%;",
       },
       el(
         "div",
@@ -4763,6 +4798,11 @@ export function renderLovelyPngPage(container, op = {}) {
   liveAlignToggleBtn.addEventListener("click", () => {
     if (state.liveAlignActive) exitLiveAlign();
     else startLiveAlign();
+  });
+  flipHBtn.addEventListener("click", () => {
+    state.flipH = !state.flipH;
+    syncFlipHButton();
+    renderCanvasSurface();
   });
   expandCanvasBtn.addEventListener("click", openCanvasLightbox);
 

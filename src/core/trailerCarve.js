@@ -313,7 +313,7 @@ function trailerReport(bytes, fmt) {
     } else {
       lines.push(`▸ 附加数据开头识别为: ${idMagic.name}（${idMagic.desc}）— 尾部粘连了一个完整文件`);
       if (idMagic.name === "OurSecret") {
-        lines.push("  提示: 可转交 ourSecretTool 剖析 40B 头部、提取附加容器或还原干净载体；私有加密解密需原版 Windows 程序（oursecretLaunch）。");
+        lines.push("  提示: 可转交 ourSecretTool 剖析 40B 头部、提取附加容器或还原干净载体。");
       }
       const EXT = [["ZIP", "zip", "application/zip"], ["PNG", "png", "image/png"], ["GIF", "gif", "image/gif"], ["JPEG|JPG|JFIF", "jpg", "image/jpeg"], ["RAR", "rar", "application/vnd.rar"], ["7Z", "7z", "application/x-7z-compressed"], ["PDF", "pdf", "application/pdf"], ["ELF", "bin", "application/octet-stream"], ["MZ|EXE|PE", "exe", "application/octet-stream"], ["OurSecret", "ourse", "application/octet-stream"]];
       const hit = EXT.find(([re]) => new RegExp(re, "i").test(idMagic.name)) || ["", "bin", "application/octet-stream"];
@@ -321,6 +321,47 @@ function trailerReport(bytes, fmt) {
     }
   } else {
     lines.push("▸ 附加数据开头未匹配已知魔数");
+  }
+
+  // 扫描附加数据内部（若开头未命中已知魔数，则从 +0x0 起全扫）
+  const tailSlice = bytes.subarray(end);
+  const startRel = idMagic ? 1 : 0;
+  const embeddedHits = [];
+  for (let i = startRel; i < tailSlice.length; i++) {
+    let matched = null;
+    for (const m of MAGIC_TABLE) {
+      if (matchAt(tailSlice, i, m.magic)) {
+        if (!matched || m.magic.length > matched.magic.length) matched = m;
+      }
+    }
+    if (matched) {
+      if (binwalkValidate(tailSlice, i, matched.name)) {
+        embeddedHits.push({ relOff: i, name: matched.name, desc: matched.desc });
+      }
+      i += matched.magic.length - 1;
+    }
+  }
+  const embeddedFiles = [];
+  const EMBED_CAP = 8;
+  for (const h of embeddedHits) {
+    const ext = BINWALK_EXT[h.name];
+    if (!ext) continue;
+    if (embeddedFiles.length >= EMBED_CAP) {
+      lines.push(`▸ 附加数据内部已达 ${EMBED_CAP} 个内嵌雕刻产物上限，其余命中省略`);
+      break;
+    }
+    try {
+      const r = foremostCarve(tailSlice.subarray(h.relOff), { formats: [ext], minSize: 16 });
+      const f = r.found && r.found[0];
+      if (f && f.bytes && f.bytes.length && !f.offset) {
+        const totalOff = end + h.relOff;
+        const name = `trailer_carved_0x${totalOff.toString(16)}.${f.ext}`;
+        embeddedFiles.push({ name, mime: BINWALK_MIME[f.ext] || "application/octet-stream", bytes: f.bytes });
+        lines.push(`▸ 附加数据内部偏移 +0x${h.relOff.toString(16)} (总偏移 0x${totalOff.toString(16)}) 发现内嵌 ${h.name} → ${name}（${f.bytes.length} 字节${f.truncated ? "，截断" : ""}）`);
+      }
+    } catch (e) {
+      lines.push(`▸ 附加数据内部偏移 +0x${h.relOff.toString(16)} (${h.name}) 雕刻失败（${(e && e.message) || e}）`);
+    }
   }
 
   lines.push("");
@@ -352,9 +393,19 @@ function trailerReport(bytes, fmt) {
   if (carvedFile) {
     lines.push("");
     lines.push("▸ 已识别为完整尾部文件，可直接下载（hex/base64 输出保留作配方链兼容）。");
-    return { text: lines.join("\n"), files: [carvedFile] };
+    return { text: lines.join("\n"), files: [carvedFile, ...embeddedFiles] };
   }
-  return lines.join("\n");
+  const rawTrailerFile = {
+    name: `trailer_0x${end.toString(16)}.bin`,
+    mime: "application/octet-stream",
+    bytes: bytes.slice(end),
+  };
+  const files = [rawTrailerFile, ...embeddedFiles];
+  lines.push("");
+  lines.push(embeddedFiles.length
+    ? `▸ 已提取原始尾部数据（${rawTrailerFile.name}）及 ${embeddedFiles.length} 个内嵌文件，可直接下载。`
+    : `▸ 已提取原始尾部数据（${rawTrailerFile.name}），可直接下载。`);
+  return { text: lines.join("\n"), files };
 }
 
 // 2 字节 magic 与短头部容器的结构校验：避免把压缩流里的 "BM"/"MZ" 或不足 40B 的偶发字节当有效容器。
@@ -528,16 +579,21 @@ register({
     const tailMatch = outText.match(/附加数据:\s*(\d+)\s*字节/);
     const endMatch = outText.match(/结束偏移:\s*(?:0x[0-9a-fA-F]+)?\s*\(?(\d+)/);
     const tailLength = tailMatch ? Number(tailMatch[1]) : 0;
+    const endOffset = endMatch ? Number(endMatch[1]) : undefined;
     const json = {
       mode,
       fileCount: files.length,
       tailBytes: tailLength,
-      ...(endMatch ? { endOffset: Number(endMatch[1]) } : {}),
+      ...(endOffset != null ? { endOffset } : {}),
     };
     const raw = (p && p.rawBytes && p.rawBytes.length)
       ? (p.rawBytes instanceof Uint8Array ? p.rawBytes : new Uint8Array(p.rawBytes))
       : b64ToBytes(text);
-    const tailSlice = files.length === 1 ? files[0].bytes : undefined;
+    const tailSlice = files.length === 1
+      ? files[0].bytes
+      : (mode === "trailer" && endOffset != null && tailLength > 0 && endOffset < raw.length
+          ? raw.subarray(endOffset)
+          : undefined);
     return {
       status: "ok",
       text: outText,

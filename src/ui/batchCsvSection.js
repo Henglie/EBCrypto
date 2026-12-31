@@ -364,7 +364,7 @@ export function batchCsvSection(ctx = {}) {
 
   btnCsv.addEventListener('click', () => {
     if (!run) { status.textContent = t('noResult'); return; }
-    const csv = c.resultsToCsv(run.results, { bom: true });
+    const csv = c.resultsToCsv(run.results, { bom: true, escapeFormula: true });
     c.download(new TextEncoder().encode(csv), op.id + '-batch-results.csv', 'text/csv');
   });
 
@@ -378,8 +378,16 @@ export function batchCsvSection(ctx = {}) {
     if (!run) { status.textContent = t('noResult'); return; }
     const arts = c.collectArtifacts(run.results);
     if (!arts.length || typeof c.buildZip !== 'function') { status.textContent = t('zipEmpty'); return; }
-    const bytes = c.buildZip(c.artifactsToZipEntries(arts));
-    c.download(bytes, op.id + '-batch-artifacts.zip', 'application/zip');
+    const safeArts = arts.map((a, idx) => ({
+      ...a,
+      taskId: String(a.taskId || `row-${idx + 1}`).replace(/[\\/:*?"<>|]+/g, '_').replace(/\.\.+/g, '_'),
+    }));
+    try {
+      const bytes = c.buildZip(c.artifactsToZipEntries(safeArts));
+      c.download(bytes, op.id + '-batch-artifacts.zip', 'application/zip');
+    } catch (e) {
+      setStatus(t('runFail', (e && e.message) || String(e)));
+    }
   });
 
   root.dispose = () => { disposed = true; epoch++; fileMap.clear(); fileBytes = 0; };

@@ -29,7 +29,7 @@ export const OURSECRET_HEADER_SIZE = 40;
 const VALID_MODES = Object.freeze(["inspect", "extractTrailer", "stripCarrier"]);
 const VALID_INPUT_ENCS = Object.freeze(["auto", "hex", "base64"]);
 const HONEST_BOUNDARY_NOTE =
-  "OurSecret 为闭源 Windows 私有格式，尚无公开的加密算法与口令 KDF 规范；纯前端仅执行容器取证检测、40 字节头部剖析、原始附加容器提取与原载体无损剥离，口令解密需通过本机 Windows 桥接启动原版程序（oursecretLaunch）。";
+  "OurSecret 为闭源 Windows 私有格式，尚无公开的加密算法与口令 KDF 规范；本工作台执行容器取证检测、40 字节头部剖析、原始附加容器提取与原载体无损剥离。";
 
 function makeError(code, message) {
   const err = new Error(message);
@@ -495,7 +495,7 @@ export const OURSECRET_OP = {
   tags: ["domain:steganography", "purpose:extraction", "data:bytes"],
   cat: "stegoFile",
   name: "OurSecret 容器取证与剥离",
-  desc: "扫描 OurSecret EOF 附加容器签名（9E 97 BA 2A）并解析 40 字节头部与载荷熵值，支持无损提取原始附加容器及还原干净载体；私有加密载荷解密需配合原版 Windows 程序（oursecretLaunch）",
+  desc: "扫描 OurSecret EOF 附加容器签名（9E 97 BA 2A）并解析 40 字节头部与载荷熵值，支持无损提取原始附加容器及还原干净载体。",
   noAuto: true,
   acceptsBytes: true,
   ioPresentation: {

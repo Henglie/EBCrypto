@@ -1,10 +1,10 @@
 /*
- * rfc3161.js — RFC 3161 / GM/T 0033-2014 时间戳请求与响应（TSQ / TSR / TimeStampToken）解析与核验。
+ * rfc3161.js — RFC 3161 / GM/T 0033-2023 时间戳请求与响应（TSQ / TSR / TimeStampToken）解析与核验。
  *
  * 标准依据：
  *   - RFC 3161 §§2.4.1, 2.4.2（TimeStampReq, TimeStampResp, PKIStatusInfo, TSTInfo）
  *   - RFC 5816（ESSCertIDv2 / signingCertificateV2）
- *   - GM/T 0033-2014《时间戳接口规范》（SM3 + SM2-with-SM3 时间戳令牌）
+ *   - GM/T 0033-2023《时间戳接口规范》（SM3 + SM2-with-SM3 时间戳令牌）
  *
  * 能力边界：
  *   - 纯 JS，零 UI/DOM/网络依赖，零随机数消耗；
@@ -581,7 +581,7 @@ function detectContainerKind(root) {
 // ============================================================
 
 /**
- * 解析并可选验证 RFC 3161 / GM/T 0033-2014 时间戳请求、响应或令牌。
+ * 解析并可选验证 RFC 3161 / GM/T 0033-2023 时间戳请求、响应或令牌。
  *
  * @param {Uint8Array|string} bytes
  * @param {object} [opts]
@@ -754,7 +754,7 @@ function formatImprintLines(lines, mi, indent = "") {
 
 function formatTsReport(res) {
   const L = [];
-  L.push(`RFC 3161 / GM/T 0033-2014 时间戳${res.kind === "TimeStampReq" ? "请求" : "响应"}分析`);
+  L.push(`RFC 3161 / GM/T 0033-2023 时间戳${res.kind === "TimeStampReq" ? "请求" : "响应"}分析`);
   L.push(`总体结论        : ${res.ok ? "PASS（结构与核验通过）" : "FAIL（存在校验错误）"}`);
   L.push(`报文类型        : ${res.kind}（输入格式：${res.inputFormat}，${res.byteLength} 字节）`);
 
@@ -844,7 +844,7 @@ register({
   cat: "asym",
   acceptsBytes: true,
   name: "RFC 3161 / GM/T 0033 时间戳解析",
-  desc: "解析与核验 RFC 3161 / GM/T 0033-2014 时间戳请求（TSQ: TimeStampReq）与响应（TSR: TimeStampResp / TimeStampToken / TSTInfo），支持 DER/PEM/Base64/Hex 自动识别；复用 CMS SignedData 验签（RSA/ECDSA/SM2-with-SM3），检查 TSA EKU（id-kp-timeStamping）与可选原文 MessageImprint / Nonce 匹配",
+  desc: "解析与核验 RFC 3161 / GM/T 0033-2023 时间戳请求（TSQ: TimeStampReq）与响应（TSR: TimeStampResp / TimeStampToken / TSTInfo），支持 DER/PEM/Base64/Hex 自动识别；复用 CMS SignedData 验签（RSA/ECDSA/SM2-with-SM3），检查 TSA EKU（id-kp-timeStamping）与可选原文 MessageImprint / Nonce 匹配",
   params: [
     {
       key: "data",

@@ -59,6 +59,7 @@ function bytesToB64(bytes) {
 const u16le = (b, o) => (b[o] | (b[o + 1] << 8)) >>> 0;
 const u32le = (b, o) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] * 0x1000000)) >>> 0;
 function setU16le(b, o, v) { b[o] = v & 0xFF; b[o + 1] = (v >>> 8) & 0xFF; }
+function setU32le(b, o, v) { b[o] = v & 0xFF; b[o + 1] = (v >>> 8) & 0xFF; b[o + 2] = (v >>> 16) & 0xFF; b[o + 3] = (v >>> 24) & 0xFF; }
 
 const LFH_SIG = [0x50, 0x4B, 0x03, 0x04];
 const CDH_SIG = [0x50, 0x4B, 0x01, 0x02];
@@ -76,6 +77,156 @@ function findEocd(b) {
     if (isSig(b, i, EOCD_SIG)) return i;
   }
   return -1;
+}
+
+/** 校验某位置是否像合法的 LFH 字段（从 version 字段算起，已跳过 4 字节签名）。 */
+function looksLikeLfhFields(b, off) {
+  if (off + 26 > b.length) return false;
+  const ver = u16le(b, off);
+  const method = u16le(b, off + 4);
+  const compSize = u32le(b, off + 14);
+  const nameLen = u16le(b, off + 22);
+  const extraLen = u16le(b, off + 24);
+  if (ver < 10 || ver > 63) return false;
+  if (method !== 0 && method !== 8 && method !== 9 && method !== 12 && method !== 14) return false;
+  if (nameLen < 1 || nameLen > 512) return false;
+  if (off + 26 + nameLen + extraLen > b.length) return false;
+  if (off + 26 + nameLen + extraLen + compSize > b.length) return false;
+  for (let i = 0; i < nameLen; i++) {
+    const ch = b[off + 26 + i];
+    if (ch < 0x20 || ch === 0x7F) return false;
+  }
+  return true;
+}
+
+/**
+ * 降级恢复路径：当中央目录（EOCD）缺失/截断，或文件开头缺失 4 字节 PK\x03\x04 签名时，
+ * 扫描本地文件头（LFH）并重建完整的中央目录（CDH）与 EOCD，同时清除伪加密位。
+ */
+function recoverMissingCentralDir(rawBytes, withStrong) {
+  let work = rawBytes;
+  let restoredHeadSig = false;
+
+  // 1) 若全文没有 PK\x03\x04，但开头恰好是缺失 4 字节签名的 LFH（如 "Where is my head" 03_signature.zip）
+  let firstLfh = -1;
+  for (let i = 0; i + 30 <= work.length; i++) {
+    if (isSig(work, i, LFH_SIG) && looksLikeLfhFields(work, i + 4)) { firstLfh = i; break; }
+  }
+  if (firstLfh < 0 && looksLikeLfhFields(work, 0)) {
+    const patched = new Uint8Array(work.length + 4);
+    patched.set(LFH_SIG, 0);
+    patched.set(work, 4);
+    work = patched;
+    firstLfh = 0;
+    restoredHeadSig = true;
+  }
+  if (firstLfh < 0) return null;
+
+  // 2) 扫描全部合法 LFH 条目
+  const entries = [];
+  let pos = firstLfh;
+  while (pos + 30 <= work.length) {
+    if (!isSig(work, pos, LFH_SIG) || !looksLikeLfhFields(work, pos + 4)) {
+      // 遇到 CDH/EOCD 残段停止；否则尝试向前寻找下一个合法 LFH
+      if (isSig(work, pos, CDH_SIG) || isSig(work, pos, EOCD_SIG)) break;
+      pos++;
+      continue;
+    }
+    const ver = u16le(work, pos + 4);
+    const oldFlag = u16le(work, pos + 6);
+    const newFlag = (oldFlag & (withStrong ? 0xFFBE : 0xFFFE)) >>> 0;
+    const method = u16le(work, pos + 8);
+    const modTime = u16le(work, pos + 10);
+    const modDate = u16le(work, pos + 12);
+    const crc = u32le(work, pos + 14);
+    const compSize = u32le(work, pos + 18);
+    const uncompSize = u32le(work, pos + 22);
+    const nameLen = u16le(work, pos + 26);
+    const extraLen = u16le(work, pos + 28);
+    const dataStart = pos + 30 + nameLen + extraLen;
+    const dataEnd = dataStart + compSize;
+    if (dataEnd > work.length) break;
+
+    const nameBytes = work.slice(pos + 30, pos + 30 + nameLen);
+    const extraBytes = work.slice(pos + 30 + nameLen, dataStart);
+    const payload = work.slice(dataStart, dataEnd);
+    let name = "(空名)";
+    try { name = new TextDecoder().decode(nameBytes); } catch { name = "(解码失败)"; }
+    entries.push({
+      ver, oldFlag, newFlag, method, modTime, modDate, crc,
+      compSize, uncompSize, nameBytes, extraBytes, payload, name, srcOff: pos,
+    });
+    pos = dataEnd;
+    // 若存在 Data Descriptor（bit3=1），跳过其 16B 或 12B 结构
+    if ((oldFlag & 0x0008) && pos + 16 <= work.length && work[pos] === 0x50 && work[pos + 1] === 0x4B && work[pos + 2] === 0x07 && work[pos + 3] === 0x08) {
+      pos += 16;
+    }
+  }
+  if (!entries.length) return null;
+
+  // 3) 重建标准 ZIP（LFH + payload + CDH + EOCD）
+  const chunks = [];
+  let offset = 0;
+  for (const e of entries) {
+    e.newLfhOff = offset;
+    const hdr = new Uint8Array(30 + e.nameBytes.length + e.extraBytes.length);
+    hdr.set(LFH_SIG, 0);
+    setU16le(hdr, 4, e.ver);
+    setU16le(hdr, 6, e.newFlag);
+    setU16le(hdr, 8, e.method);
+    setU16le(hdr, 10, e.modTime);
+    setU16le(hdr, 12, e.modDate);
+    setU32le(hdr, 14, e.crc);
+    setU32le(hdr, 18, e.compSize);
+    setU32le(hdr, 22, e.uncompSize);
+    setU16le(hdr, 26, e.nameBytes.length);
+    setU16le(hdr, 28, e.extraBytes.length);
+    hdr.set(e.nameBytes, 30);
+    hdr.set(e.extraBytes, 30 + e.nameBytes.length);
+    chunks.push(hdr, e.payload);
+    offset += hdr.length + e.payload.length;
+  }
+  const cdOff = offset;
+  let cdSize = 0;
+  for (const e of entries) {
+    const cdh = new Uint8Array(46 + e.nameBytes.length);
+    cdh.set(CDH_SIG, 0);
+    setU16le(cdh, 4, 0x031E);
+    setU16le(cdh, 6, e.ver);
+    setU16le(cdh, 8, e.newFlag);
+    setU16le(cdh, 10, e.method);
+    setU16le(cdh, 12, e.modTime);
+    setU16le(cdh, 14, e.modDate);
+    setU32le(cdh, 16, e.crc);
+    setU32le(cdh, 20, e.compSize);
+    setU32le(cdh, 24, e.uncompSize);
+    setU16le(cdh, 28, e.nameBytes.length);
+    setU16le(cdh, 30, 0);
+    setU16le(cdh, 32, 0);
+    setU16le(cdh, 34, 0);
+    setU16le(cdh, 36, 0);
+    setU32le(cdh, 38, 0);
+    setU32le(cdh, 42, e.newLfhOff);
+    cdh.set(e.nameBytes, 46);
+    chunks.push(cdh);
+    cdSize += cdh.length;
+  }
+  const eocd = new Uint8Array(22);
+  eocd.set(EOCD_SIG, 0);
+  setU16le(eocd, 4, 0);
+  setU16le(eocd, 6, 0);
+  setU16le(eocd, 8, entries.length);
+  setU16le(eocd, 10, entries.length);
+  setU32le(eocd, 12, cdSize);
+  setU32le(eocd, 16, cdOff);
+  setU16le(eocd, 20, 0);
+  chunks.push(eocd);
+
+  const totalLen = cdOff + cdSize + 22;
+  const out = new Uint8Array(totalLen);
+  let cursor = 0;
+  for (const c of chunks) { out.set(c, cursor); cursor += c.length; }
+  return { bytes: out, entries, restoredHeadSig, cdOff, cdSize };
 }
 
 // ============ 核心：EOCD→CD→LFH 精确路径改写通用位标志 ============
@@ -186,7 +337,35 @@ function zipRepairRun(text, p) {
   const headNote = headCheck(bytes);
   const withStrong = !!(p && p.clearStrong);
 
-  const r = rewriteFlagBits(bytes, "clear", withStrong);
+  let r;
+  try {
+    r = rewriteFlagBits(bytes, "clear", withStrong);
+  } catch (eocdErr) {
+    // 降级恢复：缺失 EOCD / 截断中央目录 / 缺失开头 4 字节 PK\x03\x04 签名时，从 LFH 重建完整 ZIP
+    const rec = recoverMissingCentralDir(bytes, withStrong);
+    if (!rec) throw eocdErr;
+    const lines = [];
+    lines.push(`ZIP 结构与伪加密修复（降级恢复模式：原文件 ${bytes.length} 字节 → 重建 ${rec.bytes.length} 字节，恢复条目 ${rec.entries.length} 个）`);
+    if (rec.restoredHeadSig) lines.push("▸ 检测到文件开头缺失 4 字节本地文件头签名（50 4B 03 04），已自动补全 PK\\x03\\x04。");
+    lines.push(`▸ 原文件缺失中央目录 / EOCD，已按本地文件头（LFH）重建中央目录（CD @ 0x${rec.cdOff.toString(16)}，${rec.cdSize} 字节）与 EOCD。`);
+    lines.push("恢复条目明细：");
+    rec.entries.forEach((e, i) => {
+      const flg = e.newFlag !== e.oldFlag ? `LFH ${hex4(e.oldFlag)}→${hex4(e.newFlag)}（已清伪加密位）` : `LFH ${hex4(e.oldFlag)}`;
+      lines.push(`  [${i + 1}] ${e.name}  method=${e.method}，压缩 ${e.compSize}B / 原文 ${e.uncompSize}B，${flg}`);
+    });
+    lines.push("");
+    lines.push("重建后的标准 ZIP 已生成，点击下方按钮直接下载。");
+    if (rec.bytes.length <= PRODUCT_INLINE_MAX_BYTES) {
+      lines.push("修复后 base64：");
+      lines.push(bytesToB64(rec.bytes));
+    } else {
+      lines.push(`修复后 base64 已省略（${rec.bytes.length} 字节 > ${PRODUCT_INLINE_MAX_BYTES} 字节内联阈值），请用下方下载按钮获取 out_fixed.zip。`);
+    }
+    return {
+      text: lines.join("\n"),
+      files: [{ name: "out_fixed.zip", mime: "application/zip", bytes: rec.bytes }],
+    };
+  }
 
   const lines = [];
   lines.push(`ZIP 伪加密修复（文件 ${bytes.length} 字节，条目 ${r.scanned} 个，EOCD @ 0x${r.eocd.toString(16)}，中央目录 @ 0x${r.cdOff.toString(16)}${withStrong ? "，连带清强加密位 bit6" : ""}）`);
@@ -226,6 +405,8 @@ function zipRepairRun(text, p) {
 // ============ op 2：ZIP 伪加密置位（伪造） ============
 
 function zipPseudoEncryptRun(text, p) {
+  const action = (p && p.action) || "set";
+  if (action === "clear") return zipRepairRun(text, p);
   const bytes = inputZipBytes(text, p);
   const headNote = headCheck(bytes);
 
@@ -427,12 +608,25 @@ function allEncrypted(b) {
   catch (e) { threw = true; msg = String(e && e.message); }
   if (!threw || !msg.includes("EOCD")) throw new Error(`zipRepair 自检⑦失败：${msg}`);
 
-  // ⑧ 截断（砍掉 CD+EOCD）：报截断
+  // ⑧ 截断（砍掉 CD+EOCD）：降级扫描 LFH 重建完整中央目录与 EOCD
   const eocdOff = findEocd(plain);
-  threw = false; msg = "";
-  try { zipRepairRun("", { rawBytes: plain.slice(0, eocdOff - 10) }); }
-  catch (e) { threw = true; msg = String(e && e.message); }
-  if (!threw || !msg.includes("EOCD")) throw new Error(`zipRepair 自检⑧失败：${msg}`);
+  out = zipRepairRun("", { rawBytes: plain.slice(0, eocdOff - 10) });
+  if (!outText(out).includes("降级恢复模式") || !outText(out).includes("flag.txt")) {
+    throw new Error(`zipRepair 自检⑧失败（缺 EOCD 降级重建）：\n${outText(out)}`);
+  }
+  const rebuilt = outBytes(out);
+  if (findEocd(rebuilt) < 0) throw new Error("zipRepair 自检⑧失败：重建后仍无 EOCD");
+
+  // ⑪ 缺失开头 4 字节 PK\x03\x04 签名且缺失 CD+EOCD：补头 + 重建 CD/EOCD
+  const noHead = plain.slice(4, eocdOff - 10);
+  out = zipRepairRun("", { rawBytes: noHead });
+  if (!outText(out).includes("补全 PK") || !outText(out).includes("flag.txt") || findEocd(outBytes(out)) < 0) {
+    throw new Error(`zipRepair 自检⑪失败（缺头降级重建）：\n${outText(out)}`);
+  }
+
+  // ⑫ zipPseudoEncrypt 支持 action="clear" 双向清除
+  out = zipPseudoEncryptRun("", { rawBytes: encBytes, action: "clear" });
+  if (!bytesEqual(outBytes(out), plain)) throw new Error("zipPseudoEncrypt 自检⑫失败：action=clear 未还原");
 
   // ⑨ base64 文本输入路径（无 rawBytes）
   out = zipRepairRun(bytesToB64(setFakeEncryption(plain)), {});
@@ -490,8 +684,8 @@ register({
   metadataVersion: 1,
   actionKind: "transform",
   actionVerbs: {"run":"convert"},
-  tags: ["domain:archive","purpose:recovery","data:bytes"], family: "zip", familyLabel: "repair", cat: "archive", name: "ZIP 伪加密修复",
-  desc: "清除中央目录与本地文件头通用位标志的加密位（bit0，可连带强加密位 bit6）。走 EOCD→中央目录→本地头精确路径，不误伤压缩数据。伪加密=标志位被置 1 但数据未加密，清位即可正常解压；输出修复后 base64",
+  tags: ["domain:archive","purpose:recovery","data:bytes"], family: "zip", familyLabel: "repair", cat: "archive", name: "ZIP 伪加密与缺失目录/头修复",
+  desc: "清除中央目录与本地文件头通用位标志的加密位（bit0，可连带强加密位 bit6）；当遇到缺失中央目录/EOCD 或缺失开头 4 字节 PK\\x03\\x04 签名的残缺 ZIP 时，自动降级扫描本地文件头并重建完整可解压的 ZIP",
   params: [
     { key: "clearStrong", label: "同时清强加密位(bit6)", type: "bool", default: false },
   ],
@@ -513,9 +707,17 @@ register({
   metadataVersion: 1,
   actionKind: "transform",
   actionVerbs: {"run":"convert"},
-  tags: ["domain:archive","purpose:obfuscation","data:bytes"], family: "zip", familyLabel: "pseudo", cat: "archive", name: "ZIP 伪加密（置位）",
-  desc: "把中央目录与本地文件头的加密位（bit0）置 1 而不动数据——制造「需要密码」假象，「ZIP 伪加密修复」的逆操作，可用于出题与演示；输出置位后 base64",
-  params: [],
+  tags: ["domain:archive","purpose:obfuscation","data:bytes"], family: "zip", familyLabel: "pseudo", cat: "archive", name: "ZIP 伪加密（置位 / 清除）",
+  desc: "对 ZIP 中央目录与本地文件头的加密位（bit0）执行置位（制造伪加密）或一键清除（修复伪加密及缺失中央目录/文件头）；输出处理后 ZIP 下载文件与 base64",
+  params: [
+    { key: "action", label: "操作方向", type: "select", default: "set",
+      options: [
+        { value: "set", label: "置位（制造伪加密）" },
+        { value: "clear", label: "清除（修复伪加密）" },
+      ],
+    },
+    { key: "clearStrong", label: "清除时连带强加密位(bit6)", type: "bool", default: false, visibleWhen: { action: "clear" } },
+  ],
   outputPorts: {
     version: 1,
     ports: [

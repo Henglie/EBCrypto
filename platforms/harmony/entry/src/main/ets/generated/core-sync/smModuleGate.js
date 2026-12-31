@@ -18,6 +18,7 @@
 export const PROTECTED_SM_OPS = Object.freeze(new Set([
   "sm3",
   "sm4",
+  "sm4Cmac",
   "zuc",
   "zucEea3",
   "zucEia3",
@@ -29,6 +30,7 @@ export const PROTECTED_SM_OPS = Object.freeze(new Set([
   "sm2Cipher",
   "sm2Sign",
   "sm2CoopSign",
+  "sm2ZeCalc",
   "sm2Verify",
   "sm2KeyExchange",
   "sm2Encrypt",

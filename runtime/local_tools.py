@@ -28,9 +28,17 @@ MAX_INTERPRETERS = 8
 
 
 def _catalog_data(name):
-    text = (ROOT / "src/core/localToolCatalog.js").read_text(encoding="utf-8")
-    prefix = "export const " + name + " = "
-    return json.loads(text.split(prefix, 1)[1].split(";\n", 1)[0])
+    js_path = ROOT / "src/core/localToolCatalog.js"
+    if js_path.is_file():
+        text = js_path.read_text(encoding="utf-8")
+        prefix = "export const " + name + " = "
+        return json.loads(text.split(prefix, 1)[1].split(";\n", 1)[0])
+    snap_path = RUNTIME_DIR / "local_tool_catalog.json"
+    if snap_path.is_file():
+        data = json.loads(snap_path.read_text(encoding="utf-8"))
+        if name in data:
+            return data[name]
+    raise FileNotFoundError(f"Local tool catalog not found ({js_path} or {snap_path})")
 
 
 CATALOG = _catalog_data("LOCAL_TOOL_CATALOG")
@@ -408,7 +416,7 @@ class LocalToolsService:
                         "--disable-pip-version-check", "--", item["package"]]
             else:
                 argv = [interpreter["path"], "-I", "-m", "pip", "--isolated", "--disable-pip-version-check",
-                        "install", "--no-input", "--prefer-binary", "--retries", "1", "--timeout", "15",
+                        "install", "--no-input", "--only-binary=:all:", "--retries", "1", "--timeout", "15",
                         "--index-url", mirror["pip"], "--", item["package"]]
             target = interpreter["path"]
         else:
@@ -419,8 +427,11 @@ class LocalToolsService:
             if not cli:
                 raise LocalToolsError("Select an enumerated Node with npm")
             if uninstall:
-                argv = [node, cli, "uninstall", "--prefix", str(self.npm_prefix), "--no-audit",
-                        "--no-fund", "--package-lock=false", "--save=false", "--", item["package"]]
+                argv = [node, cli, "uninstall", "--prefix", str(self.npm_prefix), "--ignore-scripts", "--no-audit",
+                        "--no-fund", "--package-lock=false", "--save=false",
+                        "--userconfig=" + str(self.npm_prefix / ".ebcrypto-user.npmrc"),
+                        "--globalconfig=" + str(self.npm_prefix / ".ebcrypto-global.npmrc"),
+                        "--", item["package"]]
             else:
                 argv = [node, cli, "install", "--prefix", str(self.npm_prefix), "--ignore-scripts", "--no-audit",
                         "--no-fund", "--package-lock=false", "--save=false", "--fetch-retries=1",
@@ -599,7 +610,8 @@ if __name__ == "__main__":
         index = args.index("--root")
         if index + 1 >= len(args):
             raise SystemExit("Missing --root directory")
-        os.chdir(args[index + 1])
+        ROOT = Path(args[index + 1]).resolve()
+        os.chdir(str(ROOT))
         del args[index:index + 2]
     if args != ["--stdio"]:
         raise SystemExit("Usage: local_tools.py [--root directory] --stdio")

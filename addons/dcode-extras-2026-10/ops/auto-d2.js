@@ -3988,6 +3988,7 @@ const OPS_CORE = [
       const mode = String((p && p.mode) || "lookup");
       const v = String((p && p.value) || t || "").trim();
       const lookup = (q) => {
+        if (!q) return 0;
         if (/^\d+$/.test(q)) { const n = Number(q); return n >= 1 && n <= 118 ? n : 0; }
         const up = q[0].toUpperCase() + q.slice(1).toLowerCase();
         let i = SYM.indexOf(up); if (i >= 0) return i + 1;
@@ -4030,6 +4031,7 @@ const OPS_CORE = [
       }
       if (mode === "encode") {
         const s = v.replace(/\s+/g, "");
+        if (!s) err("请输入元素符号或化学式");
         const out = [];
         for (let i = 0; i < s.length;) {
           let hit = null;
@@ -4045,8 +4047,10 @@ const OPS_CORE = [
         return `元素符号 → 原子序数：\n${out.join("-")}`;
       }
       if (mode === "decode") {
-        const nums = v.split(/[-,\s]+/).filter(Boolean).map(Number);
-        if (nums.some((n) => n < 1 || n > 118)) err("原子序数需在 1..118");
+        const rawTokens = v.split(/[-,\s]+/).filter(Boolean);
+        if (!rawTokens.length) err("请输入 1..118 范围内的原子序数");
+        const nums = rawTokens.map((tok) => (/^\d+$/.test(tok) ? Number(tok) : NaN));
+        if (nums.some((n) => !Number.isInteger(n) || n < 1 || n > 118)) err("原子序数需为 1..118 的整数");
         return `原子序数 → 元素符号：\n${nums.map((n) => SYM[n - 1]).join("")}\n${nums.map((n) => `${n}=${SYM[n - 1]}`).join(", ")}`;
       }
       err(`未知模式 ${mode}`);

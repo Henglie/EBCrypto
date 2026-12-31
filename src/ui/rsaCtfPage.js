@@ -253,8 +253,8 @@ export function mountUnifiedRsaWorkbench(host, options = {}) {
       el("div", { class: "rsactf-hero-main" },
         el("h1", { class: "rsactf-hero-title" }, msym("vpn_key"), el("span", {}, L("RSA CTF 攻击与智能诊断工作台", "RSA CTF & Smart Audit Workbench"))),
         el("p", { class: "rsactf-hero-sub" }, L(
-          "融合自由粘贴自动抽参（支持 Python 表达式如 n = p*q 与多行大整数）、结构化多组参数格、多 PEM/密文文件导入、26 类 RsaCtfTool 离线纯 JS 攻击编排与 RFC 8017 私钥 PEM 导出。全程本地零联网。",
-          "Unified offline RSA workbench: smart paste (incl. Python expressions like n = p*q & multiline ints), 2-way synced structured grid, multi-file PEM/DER/ciphertext loader, 26 pure-JS RsaCtfTool attacks, and RFC 8017 PEM export.",
+          "支持自由粘贴抽参（含 Python 表达式与多行大整数）、结构化参数格、多 PEM/密文文件导入、26 类攻击自动编排与 RFC 8017 私钥 PEM 导出。",
+          "Unified RSA workbench: smart paste (incl. Python expressions & multiline ints), structured grid, multi-file PEM/DER/ciphertext loader, 26 orchestrated attacks, and RFC 8017 PEM export.",
         )),
       ),
       el("span", { class: "rsactf-badge sync" }, msym("sync"), el("span", {}, L("双向同步已开启", "2-Way Sync Active"))),

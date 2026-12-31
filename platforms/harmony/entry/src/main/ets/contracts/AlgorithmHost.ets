@@ -152,6 +152,7 @@ export interface TaskRequest {
   direction: DirectionKind;
   inputText: string;
   paramsJson: string;
+  inputBytes?: Uint8Array;
   cancellationToken?: TaskCancellationToken;
   timeoutMs?: number;
 }
@@ -160,6 +161,7 @@ export interface TaskArtifact {
   name: string;
   mime: string;
   byteLength: number;
+  bytes?: Uint8Array;
 }
 
 export interface TaskResult {
@@ -886,7 +888,8 @@ export class NativeSharedCoreHost implements AlgorithmHost {
         desc.opId,
         request.direction,
         request.inputText,
-        request.paramsJson
+        request.paramsJson,
+        request.inputBytes
       );
 
       if (token.isCancelled()) {
@@ -924,11 +927,15 @@ export class NativeSharedCoreHost implements AlgorithmHost {
       }
 
       const artifacts: TaskArtifact[] = [];
-      if (raw.artifactName.length > 0 || raw.artifactByteLength > 0) {
+      if (raw.artifactName.length > 0 || raw.artifactByteLength > 0 || (raw.artifactBytes && raw.artifactBytes.byteLength > 0)) {
+        const rawBytes = raw.artifactBytes instanceof Uint8Array && raw.artifactBytes.byteLength > 0
+          ? raw.artifactBytes
+          : undefined;
         artifacts.push({
           name: raw.artifactName.length > 0 ? raw.artifactName : `${desc.opId}.bin`,
           mime: raw.artifactMime.length > 0 ? raw.artifactMime : 'application/octet-stream',
-          byteLength: raw.artifactByteLength,
+          byteLength: rawBytes ? rawBytes.byteLength : raw.artifactByteLength,
+          bytes: rawBytes,
         });
       }
 

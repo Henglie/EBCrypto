@@ -85,6 +85,7 @@ function parseBytesLiteral(text) {
       if (!/^[0-9a-fA-F]{2}$/.test(h)) throw new Error(`bytes 字面量：\\x 后需要两位十六进制，实际「${h}」`);
       out.push(parseInt(h, 16)); i += 3;
     } else if (n >= "0" && n <= "7") {
+      i++;
       let oct = "";
       while (oct.length < 3 && /[0-7]/.test(s[i] || "")) { oct += s[i]; i++; }
       out.push(parseInt(oct, 8) & 0xff); i--;

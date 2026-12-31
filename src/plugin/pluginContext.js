@@ -74,7 +74,10 @@ export function makeContext(manifest, record) {
  * @param {{id:string, label:string, when?:(input:string)=>boolean, run:(input:string)=>Promise<any>}} contrib
  */
     registerDecoder(contrib) {
-      if (!contrib || typeof contrib.run !== "function") throw new Error(`registerDecoder 需要 {id,run}`);
+      if (!contrib || typeof contrib.id !== "string" || typeof contrib.run !== "function") {
+        throw new Error(`registerDecoder 需要 {id,run}`);
+      }
+      nsCheck(contrib.id);
       const c = { ...contrib, __plugin: pid };
       record.decoders.push(c);
       return c;
@@ -86,7 +89,10 @@ export function makeContext(manifest, record) {
  * 由 aiClient 统一调度。key/endpoint 用户在设置里填，插件只声明形状。
  */
     registerAiProvider(provider) {
-      if (!provider || typeof provider.id !== "string") throw new Error(`registerAiProvider 需要 {id,label,chat}`);
+      if (!provider || typeof provider.id !== "string" || typeof provider.chat !== "function") {
+        throw new Error(`registerAiProvider 需要 {id,label,chat}`);
+      }
+      nsCheck(provider.id);
       const p = { ...provider, __plugin: pid };
       record.aiProviders.push(p);
       return p;
@@ -122,7 +128,15 @@ export function makeContext(manifest, record) {
     listOps() {
       return OPS.map((o) => ({ id: o.id, cat: o.cat, name: o.name }));
     },
-    getOp(id) { return getOp(id); },
+    getOp(id) {
+      const op = getOp(id);
+      if (!op) return undefined;
+      return Object.freeze({
+        ...op,
+        params: Array.isArray(op.params) ? Object.freeze(op.params.map((p) => Object.freeze({ ...p }))) : op.params,
+        tags: Array.isArray(op.tags) ? Object.freeze([...op.tags]) : op.tags,
+      });
+    },
 
  /** 当前语言码 + 语言变化订阅（插件 UI 跟随切换）。返回的取消函数会在卸载时自动调用。 */
     getLocale,

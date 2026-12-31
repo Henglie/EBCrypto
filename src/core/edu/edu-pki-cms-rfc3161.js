@@ -46,9 +46,9 @@ const ENC_SM4_B64 = "MH8GCSqGSIb3DQEHBqByMHACAQAwawYJKoZIhvcNAQcBMBwGCCqBHM9VAWg
 
 export default {
   timestampTokenParse: {
-    what: "RFC 3161 / GM/T 0033-2014 时间戳请求（TSQ）与响应/令牌（TSR / TimeStampToken / TSTInfo）离线解析与验签工具。",
+    what: "RFC 3161 / GM/T 0033-2023 时间戳请求（TSQ）与响应/令牌（TSR / TimeStampToken / TSTInfo）离线解析与验签工具。",
     principle:
-      "时间戳协议通过可信第三方时间戳权威（TSA）对文档摘要签发不可否认的时间绑定凭证，核心标准为 RFC 3161（通用 PKI）与 GM/T 0033-2014（国密 SM3+SM2）：\n\n" +
+      "时间戳协议通过可信第三方时间戳权威（TSA）对文档摘要签发不可否认的时间绑定凭证，核心标准为 RFC 3161（通用 PKI）与 GM/T 0033-2023（国密 SM3+SM2）：\n\n" +
       "- **TimeStampReq (TSQ)**：包含协议版本 `v1`、`MessageImprint(hashAlgorithm, hashedMessage)`、可选策略 OID `reqPolicy`、防重放随机数 `nonce`、是否内嵌证书 `certReq` 及扩展项。\n" +
       "- **TimeStampResp (TSR)**：由 `PKIStatusInfo`（状态码 `0=granted`..`5=revocationNotification`、`statusString`、`failInfo` 位标志）与可选 `timeStampToken`（CMS `SignedData`，`eContentType = 1.2.840.113549.1.9.16.1.4` `id-ct-TSTInfo`）组成。\n" +
       "- **验签与原文核对**：内部复用 CMS SignedData 验签内核校验 `SignedData` 对 `TSTInfo` 原始 DER 切片及 `signedAttrs` 的 RSA / ECDSA / SM2-with-SM3 签名，查验 TSA 证书的 `id-kp-timeStamping` 扩展密钥用法，并在提供原始数据时重算 `MessageImprint` 摘要逐字节核对。",
@@ -65,14 +65,14 @@ export default {
         in: TS_RESP_SM2_B64,
         param: "data=<原文>; verifySig=true",
         out: "总体结论        : PASS",
-        desc: "解析并验证 GM/T 0033-2014 SM2-with-SM3 TimeStampResp（含 TSTInfo 验签与原文 SM3 摘要核对）",
+        desc: "解析并验证 GM/T 0033-2023 SM2-with-SM3 TimeStampResp（含 TSTInfo 验签与原文 SM3 摘要核对）",
         run: { dir: "run", params: { data: TS_MSG, dataEnc: "utf8", verifySig: true }, match: "contains" },
       },
     ],
     formulas: [
       {
         tex: "\\mathrm{MessageImprint} = \\bigl(\\mathrm{HashAlgOID},\\; H(\\mathrm{Data})\\bigr)",
-        caption: "RFC 3161 §2.4.1 / GM/T 0033-2014 原文摘要绑定结构（H 可取 SHA-256 / SHA-384 / SHA-512 / SM3 等）",
+        caption: "RFC 3161 §2.4.1 / GM/T 0033-2023 原文摘要绑定结构（H 可取 SHA-256 / SHA-384 / SHA-512 / SM3 等）",
       },
       {
         tex: "\\mathrm{TimeStampToken} = \\mathrm{ContentInfo}\\bigl(\\mathrm{id\\text{-}signedData},\\; \\mathrm{Sign}_{\\mathrm{TSA}}(\\mathrm{DER}(\\mathrm{TSTInfo}))\\bigr)",
@@ -85,7 +85,7 @@ export default {
     ],
     aka: [
       "RFC 3161",
-      "GM/T 0033-2014",
+      "GM/T 0033-2023",
       "时间戳解析",
       "时间戳验签",
       "TSQ 解析",
@@ -101,7 +101,7 @@ export default {
   },
 
   certComplianceCheck: {
-    what: "依据 RFC 5280 与 GM/T 0015-2021 的 X.509 数字证书结构化合规审计工具（PASS / WARN / FAIL）。",
+    what: "依据 RFC 5280 与 GM/T 0015-2023 的 X.509 数字证书结构化合规审计工具（PASS / WARN / FAIL）。",
     principle:
       "对 X.509 证书依次审计 9 项标准基线：\n\n" +
       "- **基础结构与序列号**：强制 X.509 `v3`，禁止显式 v1；序列号须为正整数且 DER 编码长度不超过 20 字节（RFC 5280 §4.1.2.2）。\n" +
@@ -258,7 +258,7 @@ export default {
   },
 
   cmsSignEnvelope: {
-    what: "RFC 5652 与 GM/T 0010-2012 标准的 CMS / PKCS#7 签名、数字信封、签密组合、对称加密容器构建、解封与解析工具。",
+    what: "RFC 5652 与 GM/T 0010-2023 标准的 CMS / PKCS#7 签名、数字信封、签密组合、对称加密容器构建、解封与解析工具。",
     principle:
       "全面覆盖密码消息语法（CMS / PKCS#7）四类安全容器：\n\n" +
       "- **`SignedData`（签名）**：支持内嵌正文（attached）与分离原文（detached），生成含 `contentType`、`signingTime`、`messageDigest` 的 DER 排序 `signedAttrs SET OF`，支持 RSA-SHA256、ECDSA P-256/P-384 与 SM2-with-SM3。\n" +

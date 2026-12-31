@@ -66,12 +66,16 @@ function xorBrute(text, p) {
 function freqDist(text, p) {
   const top = Math.max(1, Math.min(50, Number((p && p.top) || 20)));
   const caseMode = (p && p.caseMode) || "keep";
+  const filter = (p && p.filter) || "all";
   const asc = !!(p && p.asc); // 倒序开关：true = 按次数升序
+  const skipNoSpace = /[\s\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/;
   let src = text;
   if (caseMode === "toUpper") src = text.toUpperCase();
   else if (caseMode === "toLower") src = text.toLowerCase();
   const freq = new Map();
   for (const ch of src) {
+    if (filter === "alpha" && !/[A-Za-z]/.test(ch)) continue;
+    if (filter === "noSpace" && skipNoSpace.test(ch)) continue;
     if (caseMode === "upper" && !(ch >= "A" && ch <= "Z")) continue;
     if (caseMode === "lower" && !(ch >= "a" && ch <= "z")) continue;
     freq.set(ch, (freq.get(ch) || 0) + 1);
@@ -362,6 +366,11 @@ register({
       { value: "lower", label: "仅小写字母" },
       { value: "toUpper", label: "全转大写后统计" },
       { value: "toLower", label: "全转小写后统计" },
+    ] },
+    { key: "filter", label: "字符过滤", type: "select", default: "all", options: [
+      { value: "all", label: "全部字符（默认）" },
+      { value: "alpha", label: "仅英文字母（A-Z / a-z）" },
+      { value: "noSpace", label: "忽略空白与不可见/零宽字符" },
     ] },
     { key: "asc", label: "按次数升序", type: "bool", default: false },
   ],

@@ -51,7 +51,7 @@ import {
 const _ZH = {
   // 离线增强包（原 envPanel 文案，迁移入口）
   "ui.env.packs": "离线增强包",
-  "ui.env.packsNote": "可选能力包：WASM 引擎、天珩全量字库、界面语言包、英文科普。仅在你点击安装时从本站下载，不改变首屏预缓存，不上传任何数据。",
+  "ui.env.packsNote": "可选能力包（WASM 引擎、天珩全量字库、界面语言包、英文科普），按需安装。",
   "ui.env.packsUnsupported": "当前浏览器不支持 Service Worker，离线包不可用。",
   "ui.env.packsNoController": "离线服务尚未接管，请刷新页面后重试。",
   "ui.env.packsOffline": "当前处于离线状态，无法下载离线包；已安装的包仍可使用。",
@@ -83,10 +83,10 @@ const _ZH = {
   "ui.offlinePack.pack.locales.name": "界面语言包",
   "ui.offlinePack.pack.edu-en.name": "英文科普",
   "ui.offlinePack.pack.ocr.name": "OCR 中英文识别",
-  "ui.offlinePack.degrade.ocr.fallback": "未安装时首次 OCR 会尝试在线取本地资产失败则明确报错，不静默降级；安装后可离线识别中英文。",
-  "ui.offlinePack.degrade.wasm.fallback": "打开对应功能时提示「该功能依赖的离线包未安装」，并给出包体积与安装入口；纯 JS 操作与首屏功能不受影响。",
+  "ui.offlinePack.degrade.ocr.fallback": "未安装时无法离线识别中英文；安装后可离线使用。",
+  "ui.offlinePack.degrade.wasm.fallback": "未安装时打开对应功能会提示包体积与安装入口。",
   "ui.offlinePack.degrade.fonts.fallback": "仅使用首屏子集字体，生僻字/扩展平面字符显示为缺字方框（tofu），文本内容本身不丢失。",
-  "ui.offlinePack.degrade.locales.fallback": "界面回退到中文，语言菜单中该语言标注「未安装离线包」，不静默切成别的语言。",
+  "ui.offlinePack.degrade.locales.fallback": "未安装时界面回退到中文，语言菜单标注「未安装」。",
   "ui.offlinePack.degrade.edu-en.fallback": "操作仍可执行，说明区回退中文科普；若中文条目也不存在则显示「英文科普未安装」。",
   // 新增：批量缓存 / 批量移除 / 字库管理
   "ui.ext.batchCacheTitle": "一键缓存所有离线包",
@@ -109,7 +109,7 @@ const _ZH = {
   "ui.ext.batchCancel": "取消",
   "ui.ext.batchCancelled": "已取消（当前包完成后停止）。",
   "ui.ext.batchClose": "关闭",
-  "ui.ext.fontsNote": "首屏子集默认已加载；全量四平面按需拉取，点击「加载」即刻补齐子集外生僻字。全部本地文件，零外发。",
+  "ui.ext.fontsNote": "首屏子集默认可用，全量四平面生僻字按需加载。",
   "ui.plugin.pendingRemote": "待确认的远程扩展",
   "ui.plugin.pendingRemoteNote": "以下远程扩展上次已启用，但本会话尚未确认。确认后本次会话可运行；刷新页面后需重新确认。",
   "ui.plugin.pendingConfirm": "确认并加载",

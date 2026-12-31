@@ -73,7 +73,7 @@ export const HANDSHAKE_TYPES = Object.freeze({
 });
 
 export const TLCP_CIPHER_SUITES = Object.freeze({
-  // GM/T 0024-2014 / GB/T 38636-2020 TLCP 1.1 国密套件
+  // GM/T 0024-2023 / GB/T 38636-2020 TLCP 1.1 国密套件
   0xe001: { name: "ECDHE_SM1_CBC_SM3", isTlcp: true, kex: "ECDHE", enc: "SM1-CBC", mode: "cbc", prfHash: "SM3", macHash: "SM3", encKeyLen: 16, macKeyLen: 32, fixedIvLen: 0, blockSize: 16, decryptable: false, reason: "SM1 分组密码算法非公开标准且未内置" },
   0xe003: { name: "ECC_SM1_CBC_SM3", isTlcp: true, kex: "ECC", enc: "SM1-CBC", mode: "cbc", prfHash: "SM3", macHash: "SM3", encKeyLen: 16, macKeyLen: 32, fixedIvLen: 0, blockSize: 16, decryptable: false, reason: "SM1 分组密码算法非公开标准且未内置" },
   0xe005: { name: "IBSDH_SM1_CBC_SM3", isTlcp: true, kex: "IBSDH", enc: "SM1-CBC", mode: "cbc", prfHash: "SM3", macHash: "SM3", encKeyLen: 16, macKeyLen: 32, fixedIvLen: 0, blockSize: 16, decryptable: false, reason: "SM1 分组密码算法非公开标准且未内置" },

@@ -263,32 +263,51 @@ export function tBilingual(key, fallback) {
  * @param {boolean} [overwrite=false] 是否覆盖已有 key
  * @returns {number} 实际写入的 key 总数
  */
+const _mergedOwnKeys = new WeakMap();
+
 export function mergeDict(dicts, overwrite = false) {
   if (!dicts || typeof dicts !== "object") return 0;
   let n = 0;
+  const ownByLoc = {};
   for (const [loc, dict] of Object.entries(dicts)) {
     if (!dict || typeof dict !== "object") continue;
     const target = DICTS[loc] || (DICTS[loc] = {});
+    const added = new Set();
     for (const [k, v] of Object.entries(dict)) {
       if (!overwrite && target[k] != null) continue;
       target[k] = v;
+      added.add(k);
       n++;
     }
+    if (added.size) ownByLoc[loc] = added;
   }
+  _mergedOwnKeys.set(dicts, ownByLoc);
   return n;
 }
 
 /**
- * 撤销 mergeDict（插件卸载用）。按传入的同一 dicts 形状逐 key 删除。
- * 只删插件自己注入的 key，不动内置文案（内置 key 本就不在插件 dicts 里）。
+ * 撤销 mergeDict（插件卸载用）。仅删除当初由该 dicts 实际新写入的 key，
+ * 绝不误删主项目内置文案（如插件字典中含已有 `op.base64.name`）。
  * @param {Record<string, Record<string,string>>} dicts 当初 mergeDict 传入的字典
  */
 export function unmergeDict(dicts) {
   if (!dicts || typeof dicts !== "object") return;
+  const tracked = _mergedOwnKeys.get(dicts);
+  if (tracked) {
+    for (const [loc, keys] of Object.entries(tracked)) {
+      const target = DICTS[loc];
+      if (!target) continue;
+      for (const k of keys) delete target[k];
+    }
+    _mergedOwnKeys.delete(dicts);
+    return;
+  }
   for (const [loc, dict] of Object.entries(dicts)) {
     const target = DICTS[loc];
     if (!target || !dict) continue;
-    for (const k of Object.keys(dict)) delete target[k];
+    for (const [k, v] of Object.entries(dict)) {
+      if (target[k] === v) delete target[k];
+    }
   }
 }
 

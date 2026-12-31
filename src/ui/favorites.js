@@ -58,8 +58,9 @@ export function openFavMenu(x, y, { opId, entries, onChange } = {}) {
   });
   document.body.append(menu);
   // Layout dimensions are unaffected by the menu's opening transform.
+  const chromeTop = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--desktop-chrome-h")) || 0;
   menu.style.left = Math.max(4, Math.min(x, innerWidth - menu.offsetWidth - 4)) + "px";
-  menu.style.top = Math.max(4, Math.min(y, innerHeight - menu.offsetHeight - 4)) + "px";
+  menu.style.top = Math.max(chromeTop + 4, Math.min(y, innerHeight - menu.offsetHeight - 4)) + "px";
   enterSurface(menu, 4);
   const events = new AbortController();
   let timer;

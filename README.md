@@ -29,14 +29,15 @@
 
 ## 快速下载
 
-> 核心处理本地运行、零外发。下载解压后按平台双击 `Start-Windows.exe`、`Start-macOS.command` 或 `Start-Linux.sh`。原生静态服务无需 Python；CLI / MCP 仍需 Node.js，Python 工具功能另需本机 Python。也可使用 `runtime/GenericStart.py`（需 Python 3）。
+> 核心处理本地运行、零外发。下载解压后按平台双击 `Start-Windows.exe`、`Start-macOS.command` 或 `Start-Linux.sh`。原生静态服务无需 Python；CLI / MCP 仍需 Node.js，Python 工具功能另需本机 Python。也可使用 `GenericStart.py`（需 Python 3）。
 
 | 网盘 | 链接 | 提取码 |
 |---|---|---|
 | 百度网盘 | https://pan.baidu.com/s/1Uqq_ONMBG9qA0dJvUG53Og?pwd=0000 | 0000 |
 | 夸克网盘 | https://pan.quark.cn/s/3b7e573b19c0 | 无 |
 
-当前版本 **v0.1.17**。源码始终以 GitHub 仓库为准：[github.com/Henglie/EBCrypto](https://github.com/Henglie/EBCrypto)。
+当前版本 **v0.1.17**。源码始终以 GitHub 仓库为准：[github.com/Henglie/EBCrypto](https://github.com/Henglie/EBCrypto)。  
+下阶段演进方向与开发企划请见 **[v0.2.0 更新预告（ROADMAP.md）](./ROADMAP.md)** · [v0.2.0 Milestone](https://github.com/Henglie/EBCrypto/milestone/1) · [公开进度看板](https://github.com/users/Henglie/projects/1)。
 
 ## 更新日志
 
@@ -131,8 +132,8 @@
 纯静态，任意静态服务器即可。推荐用附带脚本（双击或命令行）：
 
 ```bash
-py runtime/GenericStart.py     # Windows（用 py，不用 python3）
-python3 runtime/GenericStart.py # macOS / Linux
+py GenericStart.py     # Windows（用 py，不用 python3）
+python3 GenericStart.py # macOS / Linux
 ```
 
 脚本会同时起静态服务器 + 本地桥（`runtime/bridge.py`，固定 8181，仅 Windows 有实际能力），并用系统默认浏览器打开。桥在同进程后台线程内运行，不弹第二个窗口。
@@ -151,7 +152,7 @@ python3 runtime/GenericStart.py # macOS / Linux
 
 - macOS 用 `.command` 是因为 Finder 双击裸二进制不会打开终端；Linux 各桌面对裸二进制双击行为不一致，`.sh` + 可执行位是通用做法。
 - **首次使用**：解压后双击无反应先赋一次执行权限（`chmod +x Start-macOS.command bin/launcher-macos Start-Linux.sh bin/launcher-linux`）；启动器未签名，macOS 首开被 Gatekeeper 拦时在「系统设置 → 隐私与安全性」点「仍要打开」或右键 → 打开。
-- **功能与 Windows 一致**：同一套 C 源码，控制面板同为 1 重启服务 / 2 清除占用端口 / 3 本地桥设置 / 4 打开浏览器 / 5 刷新状态 / 0 退出（Linux/macOS 为键盘行式菜单，无鼠标点击与悬停高亮，属终端能力差异）；本地桥、MCP、pyc 反编、环境探测全可用。Windows 专属的 GUI 工具拉起与系统强调色在这两个平台自动降级提示。两份产物已过静态验收（架构/链接依赖/分支指纹/端点串），真机运行验收持续进行。
+- **功能与 Windows 一致**：同一套 C 源码，控制面板同为 1 重启服务 / 2 清除占用端口 / 3 本地桥设置 / 4 打开浏览器 / 5 刷新状态 / 0 退出（Linux/macOS 为键盘行式菜单，无鼠标点击与悬停高亮，属终端能力差异）；本地桥、MCP 与环境探测全可用。Windows 专属的系统强调色在这两个平台自动降级提示。两份产物已过静态验收（架构/链接依赖/分支指纹/端点串），真机运行验收持续进行。
 
 Windows 独立桌面版 `EBCrypto.exe` 是另一种产物，内嵌工作台，双击直接打开应用窗口，不启动外部浏览器。它不包含在此处的网页版源码包中。
 
@@ -177,7 +178,7 @@ nginx / Apache / Caddy 等正式 Web 服务器同样可用，需注意两点：
    Cross-Origin-Embedder-Policy: require-corp
    ```
 
-   附带的 `runtime/GenericStart.py` 已默认下发这两个头；自建服务器需自行配置。缺失这两个头时，多线程 WASM op 会优雅降级或提示不可用，纯前端功能不受影响。
+   附带的 `GenericStart.py` 已默认下发这两个头；自建服务器需自行配置。缺失这两个头时，多线程 WASM op 会优雅降级或提示不可用，纯前端功能不受影响。
 
 PWA 已接线（`manifest.json` + `sw.js`）：当前预缓存清单含 1120 项核心运行资源（随版本变化，更新时按校验和增量下载），完成缓存安装后支持核心功能离线使用；大体积按需资产（天珩字库四平面、WASM、IDS 拼字数据、编码对照图、多语言分片、英文科普与 OCR）需先在线加载或安装对应离线包。顶栏“检查更新”目前打开版本页面；Service Worker 的版本激活与跨浏览器离线升级仍持续验证。
 
@@ -185,14 +186,14 @@ PWA 已接线（`manifest.json` + `sw.js`）：当前预缓存清单含 1120 项
 
 | 平台 | 前端功能 | 本地桥（exe 工具） | 启动方式 |
 |---|---|---|---|
-| Windows | 全功能（主平台） | JPHS / OpenPuff / OurSecret（GUI 启动）+ pyc/exe 本地反编 + 系统强调色同步 | `py runtime/GenericStart.py` |
-| macOS | 全功能 | 不可用（无 .exe），桥自动跳过，相关 op 灰置提示 | 双击 `Start-macOS.command`，或 `python3 runtime/GenericStart.py` |
-| Linux | 全功能 | 同 macOS，桥自动跳过 | 双击 `Start-Linux.sh`，或 `python3 runtime/GenericStart.py` |
-| ChromeOS | 全功能（经 Crostini Linux 容器） | 同 Linux | `python3 runtime/GenericStart.py`（Crostini 内） |
+| Windows | 全功能（主平台） | 本地工具链管理 + 系统强调色同步 | `py GenericStart.py` |
+| macOS | 全功能 | 不可用（无 .exe），桥自动跳过，相关 op 灰置提示 | 双击 `Start-macOS.command`，或 `python3 GenericStart.py` |
+| Linux | 全功能 | 同 macOS，桥自动跳过 | 双击 `Start-Linux.sh`，或 `python3 GenericStart.py` |
+| ChromeOS | 全功能（经 Crostini Linux 容器） | 同 Linux | `python3 GenericStart.py`（Crostini 内） |
 | 鸿蒙 / Android / iOS | 全功能（PWA，触屏响应式） | 不可用（移动端无法运行 exe） | 浏览器打开部署地址，可选「添加到主屏幕」 |
 
 说明：
-- 「本地桥」指 `runtime/bridge.py`（端口 8181，仅 Windows）提供 GUI 启动、pyc/exe 反编与系统强调色等本机能力。桥不可用时，浏览器本地能力仍正常，依赖桥的入口会降级提示。
+- 「本地桥」指 `runtime/bridge.py`（端口 8181）提供本机工具探测、分词器与系统强调色等本机能力。桥不可用时，浏览器本地能力仍正常。
 - 移动端 / 鸿蒙经 PWA 安装后可离线使用；字库 / WASM / 图鉴等大资产按需缓存，首次使用时在线加载一次。
 - 桥只监听 `127.0.0.1`，绝不外发，恪守零外发红线。
 
@@ -344,7 +345,7 @@ pcap/pcapng 结构解析、TCP 流重组、HTTP 对象提取、DNS 隧道检测�
 
 ### 文件格式 / 结构
 
-pyc/exe 反编（本地桥）、HTML 注释提取、ZIP 注释提取、sssEFs 文件加密、Mach-O 结构解析、WASM 结构解析、文件头检测与修复、文件↔字节桥接、MS 脚本解码（.vbe/.jse）、NTFS ADS 备用数据流、字符串提取（strings）、PDF 对象解析、OOXML 元数据提取、APK Manifest 解析、ELF 可执行信息、PE 可执行信息、EIP-4844 blob 解析、PKCS#12/PFX 解析。
+HTML 注释提取、ZIP 注释提取、sssEFs 文件加密、Mach-O 结构解析、WASM 结构解析、文件头检测与修复、文件↔字节桥接、MS 脚本解码（.vbe/.jse）、NTFS ADS 备用数据流、字符串提取（strings）、PDF 对象解析、OOXML 元数据提取、APK Manifest 解析、ELF 可执行信息、PE 可执行信息、EIP-4844 blob 解析、PKCS#12/PFX 解析。
 
 ### 数据结构 / 序列化
 
@@ -427,6 +428,8 @@ AI 的联网出口只有可选的 `aiClient`，且必须用户自备 endpoint + 
 - [kevinfaustino80-oss](https://github.com/kevinfaustino80-oss)：提出增加哈基密文及 LC4、Fialka、KL-7 等手工与机械密码建议（[#10](https://github.com/Henglie/EBCrypto/issues/10)、[#11](https://github.com/Henglie/EBCrypto/issues/11)）。
 - [easonn1](https://github.com/easonn1)：反馈 BMP 宽高修复问题（[#13](https://github.com/Henglie/EBCrypto/issues/13)），贡献 PNG CRC 自洽时基于 IDAT 像素流的宽高恢复（[#14](https://github.com/Henglie/EBCrypto/pull/14)），并提交已合入的 JPEG / GIF 宽高检测与恢复改进（[#15](https://github.com/Henglie/EBCrypto/pull/15)）。
 - [dhyabi2](https://github.com/dhyabi2)：为「加密货币地址解析」贡献 Nano（XNO，`nano_` / `xrb_`）地址识别与 BLAKE2b-40 校验验证（[#22](https://github.com/Henglie/EBCrypto/pull/22)，已合入）。
+- **SunFlowers**：全仓库模块级深度审计。
+- **chen7chen**：全仓库模块级深度审计。
 
 ## Community
 

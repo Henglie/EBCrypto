@@ -19,11 +19,13 @@ if (!SEMVER.test(APP_VERSION)) throw new Error("MINI_APP_VERSION 必须是 x.y.z
 if (!UUID7.test(APP_ID)) throw new Error("MINI_APP_ID 必须是 UUIDv7：" + APP_ID);
 
 const shim = path.join(ROOT, "src", "shims", "randServer.js");
+const smSelfTestShim = path.join(ROOT, "src", "shims", "smSelfTest.js");
 
 const shimPlugin = {
   name: "mapp-shims",
   setup(build) {
     build.onResolve({ filter: /randServer\.js$/ }, () => ({ path: shim }));
+    build.onResolve({ filter: /smSelfTest\.js$/ }, () => ({ path: smSelfTestShim }));
   },
 };
 

@@ -52,9 +52,9 @@ function migrateLegacy(store) {
             store.impls[opId] = { enabled: !!o.enabled, code: o.code, ts: now() };
             moved++;
           }
+          stale.push(k);
         }
-      } catch { /* 坏数据直接丢 */ }
-      stale.push(k);
+      } catch { /* 非旧版 per-op 布局（如 UI 偏好键）保留不删 */ }
     }
     for (const k of stale) lsDel(k);
   } catch { /* 环境不支持枚举则跳过 */ }

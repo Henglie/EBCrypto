@@ -1,4 +1,4 @@
-// BUILD-STAMP: 3e63ff77320b48df
+// BUILD-STAMP: bb23d19d3b61dde4
 importScripts("./src/generated/sw-assets.js", "./src/generated/sw-packs.js");
 
 // The asset generator synchronizes BUILD-STAMP with the resource revision.
@@ -430,7 +430,7 @@ self.addEventListener("fetch", (event) => {
   // 子路径 scope='/EBCTFCodeBox/'——拿绝对 pathname 直接比对会全体失配，按需回填
   // 整链断（在线用过≠离线可用，含语言包/字库/WASM）。剥掉 scope 目录前缀后两种部署同判。
   event.respondWith((async () => {
-    const cached = await caches.match(request);
+    const cached = (await caches.match(request)) || (await caches.match(request, { ignoreSearch: true }));
     // 204/空响应是 Chromium 对 .bin + force-cache 的下载处理产物，不能当真值返回，
     // 否则一次毒化会让该按需资产在线/离线永久空缓存。
     if (cached && cached.status !== 204) return cached;

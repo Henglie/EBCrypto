@@ -3,7 +3,7 @@
  */
 export default {
   ourSecretTool: {
-    what: "Scans and inspects **OurSecret** EOF-appended steganography containers (magic signature `9E 97 BA 2A` and `40`-byte header), measures encrypted payload Shannon entropy, and losslessly extracts the raw trailer or strips it to restore the clean original carrier; password decryption of the proprietary payload requires the original Windows binary (`oursecretLaunch`).",
+    what: "Scans and inspects **OurSecret** EOF-appended steganography containers (magic signature `9E 97 BA 2A` and `40`-byte header), measures encrypted payload Shannon entropy, and losslessly extracts the raw trailer or strips it to restore the clean original carrier.",
     principle:
       "Unlike pixel-domain LSB or JPEG DCT steganography, the closed-source Windows freeware **OurSecret** embeds data through **EOF container appending**: the original carrier file $C$ remains completely untouched from byte $0$ to $L_{\\mathrm{carrier}} - 1$, and a proprietary container $T$ is concatenated right after the carrier's end-of-file ($\\mathrm{EOF}$), forming $F = C \\parallel T$.\n\n" +
       "Public digital forensics literature documents that an OurSecret container begins with the fixed `4`-byte magic signature `9E 97 BA 2A`, followed by `36` bytes of proprietary header metadata, making a `40`-byte header block ($H = 40$). Bytes from offset $+40$ to EOF store the encrypted payload stream of length $L_{\\mathrm{payload}} = L_{\\mathrm{trailer}} - 40$:\n\n" +
@@ -17,7 +17,7 @@ export default {
       "1. Full-buffer scanning locates every occurrence of `9E 97 BA 2A` and measures $L_{\\mathrm{trailer}} = L_{\\mathrm{total}} - \\mathrm{off}$; any hit with $L_{\\mathrm{trailer}} < 40$ bytes is flagged as a **truncated container or accidental 4-byte false positive**.\n" +
       "2. Shannon entropy $H(P_{\\mathrm{enc}})$ is computed on bytes after the `40`-byte header; authentic encrypted payloads typically sit near $7.5\\text{--}8.0\\ \\mathrm{bits/byte}$.\n" +
       "3. Because compressed media streams can occasionally contain `9E 97 BA 2A` by coincidence, targeting the **EOF-nearest (last) occurrence** (`occurrence = 0`) protects extraction and carrier stripping while `inspect` enumerates all hits for review.\n\n" +
-      "**Honest Closed-Source Boundary**: OurSecret is closed-source Delphi Windows freeware with no publicly documented cipher, padding, or password KDF specification. This pure-JS module never fabricates a guessed decryption routine; it delivers lossless detection, header inspection, raw trailer extraction, and clean carrier recovery, while password decryption requires the native Windows binary via `oursecretLaunch`.",
+      "**Honest Closed-Source Boundary**: OurSecret is closed-source Delphi Windows freeware with no publicly documented cipher, padding, or password KDF specification. This pure-JS module never fabricates a guessed decryption routine; it delivers lossless detection, header inspection, raw trailer extraction, and clean carrier recovery.",
     formulas: [
       {
         tex: "L_{\\mathrm{total}} = L_{\\mathrm{carrier}} + L_{\\mathrm{trailer}}, \\qquad L_{\\mathrm{trailer}} = 40 + L_{\\mathrm{payload}} \\quad (L_{\\mathrm{trailer}} \\ge 40)",
@@ -82,7 +82,7 @@ export default {
       "Because OurSecret appends strictly after EOF, `stripCarrier` restores a clean carrier whose SHA-256 matches the original untouched file, making it easy to rule out secondary LSB or metadata tampering.",
       "Compressed streams inside large carriers can accidentally contain `9E 97 BA 2A`; always check whether the hit sits at the carrier's true EOF and use `occurrence = 0` to default to the EOF-nearest match.",
       "Any match with fewer than `40` trailing bytes is either truncated during transfer or a coincidental 4-byte collision rather than a complete OurSecret container.",
-      "Once confirmed as an OurSecret container, gather candidate passphrases from challenge text, EXIF metadata, or earlier stages, and decrypt using the native Windows binary via `oursecretLaunch`.",
+      "Once confirmed as an OurSecret container, gather candidate passphrases from challenge text, EXIF metadata, or earlier stages alongside the carved `.ourse` trailer artifact.",
     ],
     aka: [
       "OurSecret",

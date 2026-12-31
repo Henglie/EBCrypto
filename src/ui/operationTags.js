@@ -97,7 +97,16 @@ export function updateOperationTags(row, op, params = {}, options = {}) {
   if (!row) return;
   if (options && typeof options.onTagClick === 'function') row.__onTagClick = options.onTagClick;
   bindTagInteraction(row);
-  const items = operationTagItems(op, params), identity = JSON.stringify(items.map(({id,label}) => [id,label]));
+  const allItems = operationTagItems(op, params);
+  const seenLabels = new Set();
+  const items = [];
+  for (const item of allItems) {
+    const key = normalize(item.label);
+    if (seenLabels.has(key)) continue;
+    seenLabels.add(key);
+    items.push(item);
+  }
+  const identity = JSON.stringify(items.map(({id,label}) => [id,label]));
   if (row.__tagIdentity === identity) return;
   row.__tagIdentity = identity;
   row.replaceChildren(...items.map(item => {

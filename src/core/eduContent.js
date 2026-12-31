@@ -111,7 +111,6 @@ import EDU_RADIX_HAMMING from "./edu/edu-radix-hamming.js";  // hammingCode 1
 // ---- 6 个真缺 edu 分片归并（20 op 科普，redundant 全空零冲突，其余 9 冗余分片仍不引见上）----
 import EDU_ANA_NEW from "./edu/edu-ana-new.js";              // sstiKeyword/crc32Collision/pickleDisasm/zipBrute 4
 import EDU_CLASSIC_NEW from "./edu/edu-classic-new.js";      // routeCipher/rotSpecial/fullwidth/chaocipher/straddleCheckerboard 5
-import EDU_EXE from "./edu/edu-exe.js";                      // pycExeDecompile 1
 import EDU_FANCY_NEW from "./edu/edu-fancy-new.js";          // jjencode 1
 import EDU_MODERN_NEW from "./edu/edu-modern-new.js";        // rabbit/pbkdf2/hkdf/md2 4
 import EDU_FOREMOST from "./edu/edu-foremost.js";            // foremostCarve 1（文件雕刻 Foremost JS 版）
@@ -141,7 +140,6 @@ import EDU_ANA_GEFTE from "./edu/edu-ana-geffe.js";  // geffe 1
 import EDU_FANCY_MODERN_NEW from "./edu/edu-fancy-modern-new.js";
 import EDU_FANCY_ROAR from "./edu/edu-fancy-roar.js"; // roar 1
 import EDU_MISC2_NEW from "./edu/edu-misc2-new.js";              // cn/stego/hash/base/radix/classic 24
-import EDU_BRIDGE_NEW from "./edu/edu-bridge-new.js";            // 本地桥 exe 15
 import EDU_BATCH_NEW from "./edu/edu-batch-new.js";              // 本轮新增 9：txtmoji/webshell/二进制图像/取证/爆破
 import EDU_CRYPTO_PG2 from "./edu/edu-crypto-pg2.js";       // present/siphash/scrypt/blake3/whirlpool/pearson/xorshiftRecover/yenc/binhex 9
 import EDU_CRYPTO_B from "./edu/edu-crypto-b.js";           // a52/e0/hc128/hc256/sosemanuk/spritz/vmpc/balloon/lyra2/yescrypt 10
@@ -319,7 +317,6 @@ const EDU = Object.assign(
   EDU_RADIX_HAMMING,
   EDU_ANA_NEW,
   EDU_CLASSIC_NEW,
-  EDU_EXE,
   EDU_FANCY_NEW,
   EDU_MODERN_NEW,
   EDU_FOREMOST,
@@ -347,7 +344,6 @@ const EDU = Object.assign(
   EDU_FANCY_MODERN_NEW,
   EDU_FANCY_ROAR,
   EDU_MISC2_NEW,
-  EDU_BRIDGE_NEW,
   EDU_ANA_GEFTE,
   EDU_BATCH_NEW,
   EDU_CRYPTO_PG2,
@@ -566,7 +562,8 @@ for (const [id, patch] of Object.entries(EDU_DCODE_MAIN_AUDIT)) {
 import EDU_LOVELY_PNG from './edu/edu-lovely-png.js';
 import EDU_JPHS from './edu/edu-jphs.js';
 import EDU_OURSECRET from './edu/edu-oursecret.js';
+import EDU_OPENPUFF from './edu/edu-openpuff.js';
 import EDU_AEGIS from './edu/edu-aegis.js';
 import EDU_RSA_CTF_WORKBENCH from './edu/edu-rsa-ctf-workbench.js';
-Object.assign(EDU, EDU_LOVELY_PNG, EDU_JPHS, EDU_OURSECRET, EDU_AEGIS, EDU_RSA_CTF_WORKBENCH);
+Object.assign(EDU, EDU_LOVELY_PNG, EDU_JPHS, EDU_OURSECRET, EDU_OPENPUFF, EDU_AEGIS, EDU_RSA_CTF_WORKBENCH);
 export default EDU;

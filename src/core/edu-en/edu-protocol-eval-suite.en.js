@@ -85,12 +85,12 @@ export default {
   },
 
   ipsecParse: {
-    what: "IPsec / IKE / GM/T 0022-2014 packet parser: dissects IKEv1 (RFC 2409), IKEv2 (RFC 7296), GM/T 0022-2014 IPSec VPN, NAT-T (UDP 4500), ESP (IP proto 50), and AH (IP proto 51) from raw hex or PCAP/PCAPNG captures.",
+    what: "IPsec / IKE / GM/T 0022-2023 packet parser: dissects IKEv1 (RFC 2409), IKEv2 (RFC 7296), GM/T 0022-2023 IPSec VPN, NAT-T (UDP 4500), ESP (IP proto 50), and AH (IP proto 51) from raw hex or PCAP/PCAPNG captures.",
     principle:
       "**1. 28-Byte ISAKMP / IKE Header (RFC 2409 / RFC 7296)**\n" +
       "Fixed layout: `Initiator SPI (8B) | Responder SPI (8B) | Next Payload (1B) | Version (1B) | Exchange Type (1B) | Flags (1B) | Message ID (4B) | Length (4B BE)`. Payloads are walked sequentially (`SA`, `Proposal`, `Transform`, `KE`, `IDi`/`IDr`, `CERT`, `CERTREQ`, `AUTH`, `Nonce`, `Notify`, `Delete`, `Vendor ID`, `TSi`/`TSr`, `SK`).\n\n" +
-      "**2. Standard & GM/T 0022-2014 Transforms**\n" +
-      "Recognizes both standard RFC 7296/2409 transform IDs (AES-CBC/GCM, ChaCha20-Poly1305, HMAC-SHA2, MODP/ECP/Curve25519) and **GM/T 0022-2014** transforms (`SM1-CBC`, `SM4-CBC`, `SM4-GCM`, `SM3`/`HMAC-SM3`, `SM2` authentication, `SM2-256` group).\n\n" +
+      "**2. Standard & GM/T 0022-2023 Transforms**\n" +
+      "Recognizes both standard RFC 7296/2409 transform IDs (AES-CBC/GCM, ChaCha20-Poly1305, HMAC-SHA2, MODP/ECP/Curve25519) and **GM/T 0022-2023** transforms (`SM1-CBC`, `SM4-CBC`, `SM4-GCM`, `SM3`/`HMAC-SM3`, `SM2` authentication, `SM2-256` group).\n\n" +
       "**3. NAT-T, ESP & AH**\n" +
       "Handles RFC 3948 UDP 4500 Non-ESP Marker (`00000000` + IKE) and UDP-encapsulated ESP, plus raw/IP-layer ESP (`SPI`, `Sequence Number`, encrypted length) and AH (`Next Header`, `Payload Len`, `SPI`, `Seq`, `ICV`).",
     usage:
@@ -106,8 +106,8 @@ export default {
       {
         in: "112233445566778800000000000000000110020000000000000000540000003800000001000000010000002c01010001000000240101000080010081800200808003008080040080800b0001000c000400007080",
         param: "proto=ike, inputEnc=hex",
-        out: "SM4-CBC (GM/T 0022-2014)",
-        desc: "IKEv1 / GM/T 0022-2014 SA proposal (SM4-CBC + SM3 + SM2)",
+        out: "SM4-CBC (GM/T 0022-2023)",
+        desc: "IKEv1 / GM/T 0022-2023 SA proposal (SM4-CBC + SM3 + SM2)",
         run: { dir: "run", params: { proto: "ike", inputEnc: "hex" }, match: "contains" },
       },
     ],
@@ -118,7 +118,7 @@ export default {
     ],
     aka: [
       "IPsec parser", "IKEv1", "IKEv2", "RFC 2409", "RFC 7296",
-      "GM/T 0022-2014", "ISAKMP", "ESP header", "AH header", "NAT-T 4500",
+      "GM/T 0022-2023", "ISAKMP", "ESP header", "AH header", "NAT-T 4500",
       "SM4 IPsec", "IKE SA Proposal", "IPsec 解析", "国密 IPSec",
     ],
   },

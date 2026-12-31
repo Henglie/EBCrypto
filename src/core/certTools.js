@@ -1,5 +1,5 @@
 /*
- * certTools.js — X.509 证书合规性核查（RFC 5280 / GM/T 0015-2021）。
+ * certTools.js — X.509 证书合规性核查（RFC 5280 / GM/T 0015-2023）。
  *
  * 核查清单（PASS / WARN / FAIL）：
  *   1. version            — X.509 v3 强制与版本/扩展匹配（RFC 5280 §4.1.2.1）
@@ -410,7 +410,7 @@ function parseAtTimestamp(at) {
 // ============================================================
 
 /**
- * 按 RFC 5280 与 GM/T 0015-2021 核查单张 X.509 证书（或证书链首张目标证书）的合规性。
+ * 按 RFC 5280 与 GM/T 0015-2023 核查单张 X.509 证书（或证书链首张目标证书）的合规性。
  *
  * @param {Uint8Array|string} certInput
  * @param {object} [opts]
@@ -573,7 +573,7 @@ export async function checkCertCompliance(certInput, opts = {}) {
       pushRule("key_strength", "RFC 5280 / NIST SP 800-57", "公钥类型与密码强度", "PASS", `RSA-${spki.bits} (e=${spki.e})`);
     }
   } else if (spki.kind === "sm2") {
-    pushRule("key_strength", "GM/T 0015-2021", "公钥类型与密码强度", spki.onCurve ? "PASS" : "FAIL",
+    pushRule("key_strength", "GM/T 0015-2023", "公钥类型与密码强度", spki.onCurve ? "PASS" : "FAIL",
       spki.onCurve ? "SM2 (sm2p256v1, 256-bit) 点校验通过" : "SM2 公钥点不在 sm2p256v1 曲线上");
   } else if (spki.kind === "ec") {
     if (!spki.onCurve) {
@@ -743,7 +743,7 @@ export async function checkCertCompliance(certInput, opts = {}) {
   return {
     overall,
     compliant: summaryCounts.fail === 0,
-    profileUsed: isGmProfile ? "GM/T 0015-2021 + RFC 5280" : `RFC 5280 (${profile})`,
+    profileUsed: isGmProfile ? "GM/T 0015-2023 + RFC 5280" : `RFC 5280 (${profile})`,
     certificate: {
       version,
       serialHex,
@@ -800,7 +800,7 @@ register({
   cat: "asym",
   acceptsBytes: true,
   name: "X.509 证书合规检查（RFC 5280 / GM/T 0015）",
-  desc: "依据 RFC 5280 与 GM/T 0015-2021 对 X.509 证书执行结构化合规审计（PASS/WARN/FAIL）：X.509 v3 版本、正整数序列号 ≤20B、签名算法（拒绝 MD5/SHA-1，支持 SM2-with-SM3 / SHA-256+ / Ed25519）、密钥强度（RSA≥2048/SM2/ECDSA≥P-256）、有效期窗口、BasicConstraints 与 KeyUsage（含 keyCertSign）一致性、SKI/AKI、SAN/CRLDP/AIA 及可选证书链验签",
+  desc: "依据 RFC 5280 与 GM/T 0015-2023 对 X.509 证书执行结构化合规审计（PASS/WARN/FAIL）：X.509 v3 版本、正整数序列号 ≤20B、签名算法（拒绝 MD5/SHA-1，支持 SM2-with-SM3 / SHA-256+ / Ed25519）、密钥强度（RSA≥2048/SM2/ECDSA≥P-256）、有效期窗口、BasicConstraints 与 KeyUsage（含 keyCertSign）一致性、SKI/AKI、SAN/CRLDP/AIA 及可选证书链验签",
   params: [
     {
       key: "profile",
@@ -812,7 +812,7 @@ register({
         { value: "auto", label: "自动识别（RFC 5280 / GM/T 0015）", labelKey: "op.certComplianceCheck.profile.auto" },
         { value: "rfc5280_server", label: "RFC 5280 TLS 服务器叶子证书", labelKey: "op.certComplianceCheck.profile.rfc5280_server" },
         { value: "rfc5280_ca", label: "RFC 5280 CA 证书", labelKey: "op.certComplianceCheck.profile.rfc5280_ca" },
-        { value: "gmt0015", label: "GM/T 0015-2021 国密数字证书", labelKey: "op.certComplianceCheck.profile.gmt0015" },
+        { value: "gmt0015", label: "GM/T 0015-2023 国密数字证书", labelKey: "op.certComplianceCheck.profile.gmt0015" },
       ],
     },
     {

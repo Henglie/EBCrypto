@@ -305,17 +305,13 @@ export function rc5Decrypt(data, key, opts = {}) {
 // ============================================================
 const IDEA_MOD = 0x10001; // 65537（素数）
 
-// 乘法 mod 65537：0 表示 65536
+// 乘法 mod 65537：0 表示 65536（用精确 IEEE-754 整数算术防 65536*65536=2^32 被 ToUint32 截断为 0）
 function ideaMulMod(a, b) {
   if (a < 0 || a > 0xFFFF || b < 0 || b > 0xFFFF) throw new Error("ideaMulMod 越界");
   if (a === 0) a = 0x10000;
   if (b === 0) b = 0x10000;
-  const r = a * b; // 最大 65536 * 65536 = 2^32，JS 安全
-  let lo = r & 0xFFFF;
-  let hi = r >>> 16;
-  let result = lo - hi;
-  if (result < 0) result += IDEA_MOD;
-  return result & 0xFFFF;
+  const prod = (a * b) % IDEA_MOD;
+  return prod === 0x10000 ? 0 : prod;
 }
 
 // 乘法逆元 mod 65537（扩展欧几里得，用 BigInt 保证安全）

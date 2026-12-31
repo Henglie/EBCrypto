@@ -524,9 +524,10 @@ html[data-contrast="high"] :is(.target-box, .target-chip, .target-mode) { border
     mk(words().del, () => { config.targets = config.targets.filter((o) => o !== t); save(); notify(); });
     document.body.appendChild(menu);
     const r = menu.getBoundingClientRect();
-    let nx = e.clientX, ny = e.clientY, flipX = false, flipY = false;
+    const chromeTop = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--desktop-chrome-h")) || 0;
+    let nx = e.clientX, ny = Math.max(chromeTop + 8, e.clientY), flipX = false, flipY = false;
     if (nx + r.width > innerWidth - 8) { nx = Math.max(8, innerWidth - r.width - 8); flipX = true; }
-    if (ny + r.height > innerHeight - 8) { ny = Math.max(8, innerHeight - r.height - 8); flipY = true; }
+    if (ny + r.height > innerHeight - 8) { ny = Math.max(chromeTop + 8, innerHeight - r.height - 8); flipY = true; }
     menu.style.left = nx + "px";
     menu.style.top = ny + "px";
     menu.style.transformOrigin = `${flipY ? "bottom" : "top"} ${flipX ? "right" : "left"}`;

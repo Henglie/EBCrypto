@@ -71,10 +71,30 @@ export function fmtBytes(n) {
 
 export function debounce(fn, ms) {
   let timer = null;
-  return (...args) => {
+  let pendingArgs = null;
+  const debounced = (...args) => {
+    pendingArgs = args;
     if (timer) clearTimeout(timer);
-    timer = setTimeout(() => fn(...args), ms);
+    timer = setTimeout(() => {
+      const a = pendingArgs;
+      timer = null;
+      pendingArgs = null;
+      fn(...a);
+    }, ms);
   };
+  debounced.cancel = () => {
+    if (timer) { clearTimeout(timer); timer = null; }
+    pendingArgs = null;
+  };
+  debounced.flush = () => {
+    if (!timer) return;
+    const a = pendingArgs;
+    clearTimeout(timer);
+    timer = null;
+    pendingArgs = null;
+    fn(...a);
+  };
+  return debounced;
 }
 
 export function escapeHtml(s) {

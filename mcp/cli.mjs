@@ -570,8 +570,18 @@ async function persistTextResult(r, outDir) {
     .map((c) => String(c.text ?? ""));
   if (!parts.length || (r && r.isError)) return;
   const dir = resolve(outDir);
-  await mkdir(dir, { recursive: true });
   const file = join(dir, "result.txt");
+  // 若 mcpBridge 已因超长输出把完整全文落盘至 textPath，绝不用 4 KiB 预览 JSON 覆盖毁掉完整文件。
+  if (parts.length === 1 && parts[0].trimStart().startsWith("{")) {
+    try {
+      const parsed = JSON.parse(parts[0]);
+      if (parsed && parsed.textOmitted === true && typeof parsed.textPath === "string") {
+        process.stderr.write(`[--out] 完整文本结果已由桥接写入 ${parsed.textPath}\n`);
+        return;
+      }
+    } catch { /* 普通文本，继续落盘 */ }
+  }
+  await mkdir(dir, { recursive: true });
   await writeFile(file, parts.join("\n"), "utf8");
   process.stderr.write(`[--out] 文本结果已写入 ${file}\n`);
 }

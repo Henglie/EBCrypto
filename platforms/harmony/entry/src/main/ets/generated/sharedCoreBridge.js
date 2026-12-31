@@ -8,7 +8,8 @@ import { PRF_HASH_SPECS, hmacHash } from './core-sync/tlsKeyDerive.js';
 import { finishBytesDecode } from './core-sync/bytesIo.js';
 import { qrGenerate } from './core-sync/qrcode.js';
 import { generateUuid } from './core-sync/textUtils.js';
-import { sha256HexBytes } from './core-sync/smModuleGate.js';
+import { sha256HexBytes, isProtectedSmOp, ensureSmModuleReady, getSmModuleStatus } from './core-sync/smModuleGate.js';
+import './core-sync/smSelfTest.js';
 import { OPS, getSyncedOp, defaultSyncedParams, listSyncedOpIds } from './core-sync/registry.js';
 import { setHarmonyRandomProvider, randomBytes as syncedRandomBytes } from './core-sync/randSource.js';
 import './core-sync/a51.js';
@@ -406,6 +407,10 @@ export function getDetectorOpCount() {
     if (OPS[i] && typeof OPS[i].detect === 'function') count++;
   }
   return count;
+}
+
+export function getSmGateStatus() {
+  return getSmModuleStatus();
 }
 
 function toUint8View(data) {
@@ -825,12 +830,13 @@ function formatDecompressedOutput(decomp, toFile) {
     artifactName: emitBinaryArtifact ? 'decompressed.bin' : '',
     artifactMime: emitBinaryArtifact ? 'application/octet-stream' : '',
     artifactByteLength: decomp.byteLength || decomp.bytes.length,
+    artifactBytes: emitBinaryArtifact ? decomp.bytes : null,
     errorCode: '',
     errorMessage: ''
   };
 }
 
-export async function executeSyncedCoreOp(opId, direction, inputText, paramsJson) {
+export async function executeSyncedCoreOp(opId, direction, inputText, paramsJson, rawBytes = null) {
   let parsedParams = {};
   if (paramsJson && String(paramsJson).trim().length > 0) {
     try {
@@ -1002,6 +1008,7 @@ export async function executeSyncedCoreOp(opId, direction, inputText, paramsJson
           artifactName: firstFile && firstFile.name ? String(firstFile.name) : 'out.gz',
           artifactMime: firstFile && firstFile.mime ? String(firstFile.mime) : 'application/gzip',
           artifactByteLength: firstFile && firstFile.bytes ? firstFile.bytes.length : 0,
+          artifactBytes: firstFile && firstFile.bytes instanceof Uint8Array ? firstFile.bytes : null,
           errorCode: '',
           errorMessage: ''
         };
@@ -1043,6 +1050,7 @@ export async function executeSyncedCoreOp(opId, direction, inputText, paramsJson
             artifactName: 'out.gz',
             artifactMime: 'application/gzip',
             artifactByteLength: comp.byteLength || comp.bytes.length,
+            artifactBytes: comp.bytes instanceof Uint8Array ? comp.bytes : null,
             errorCode: '',
             errorMessage: ''
           };
@@ -1076,7 +1084,7 @@ export async function executeSyncedCoreOp(opId, direction, inputText, paramsJson
         if (!comp || !comp.ok) {
           return { ok: false, outputText: '', artifactName: '', artifactMime: '', artifactByteLength: 0, errorCode: (comp && comp.errorCode) || 'ZLIB_COMPRESS_FAILED', errorMessage: (comp && comp.errorMessage) || 'Platform zlib compress failed' };
         }
-        return { ok: true, outputText: uint8ToBase64(comp.bytes), artifactName: 'out.zlib', artifactMime: 'application/zlib', artifactByteLength: comp.byteLength || comp.bytes.length, errorCode: '', errorMessage: '' };
+        return { ok: true, outputText: uint8ToBase64(comp.bytes), artifactName: 'out.zlib', artifactMime: 'application/zlib', artifactByteLength: comp.byteLength || comp.bytes.length, artifactBytes: comp.bytes instanceof Uint8Array ? comp.bytes : null, errorCode: '', errorMessage: '' };
       }
     }
 
@@ -1095,7 +1103,7 @@ export async function executeSyncedCoreOp(opId, direction, inputText, paramsJson
         if (!comp || !comp.ok) {
           return { ok: false, outputText: '', artifactName: '', artifactMime: '', artifactByteLength: 0, errorCode: (comp && comp.errorCode) || 'ZLIB_COMPRESS_FAILED', errorMessage: (comp && comp.errorMessage) || 'Platform deflate-raw compress failed' };
         }
-        return { ok: true, outputText: uint8ToBase64(comp.bytes), artifactName: 'out.deflate', artifactMime: 'application/octet-stream', artifactByteLength: comp.byteLength || comp.bytes.length, errorCode: '', errorMessage: '' };
+        return { ok: true, outputText: uint8ToBase64(comp.bytes), artifactName: 'out.deflate', artifactMime: 'application/octet-stream', artifactByteLength: comp.byteLength || comp.bytes.length, artifactBytes: comp.bytes instanceof Uint8Array ? comp.bytes : null, errorCode: '', errorMessage: '' };
       }
     }
 
@@ -1112,7 +1120,8 @@ export async function executeSyncedCoreOp(opId, direction, inputText, paramsJson
       };
     }
 
-    const handler = op[direction] || op.run || op.encode || op.decode;
+    const reqDir = (direction == null || String(direction).trim() === '') ? '' : String(direction).trim();
+    const handler = reqDir ? op[reqDir] : (op.run || op.encode || op.decode);
     if (typeof handler !== 'function') {
       return {
         ok: false,
@@ -1120,12 +1129,19 @@ export async function executeSyncedCoreOp(opId, direction, inputText, paramsJson
         artifactName: '',
         artifactMime: '',
         artifactByteLength: 0,
+        artifactBytes: null,
         errorCode: 'UNSUPPORTED_DIRECTION',
-        errorMessage: 'Operation ' + opId + ' does not implement direction ' + direction
+        errorMessage: 'Operation ' + opId + ' does not implement direction ' + (reqDir || 'default')
       };
     }
 
+    if (isProtectedSmOp(op.id) || isProtectedSmOp(opId)) {
+      await ensureSmModuleReady();
+    }
     const merged = Object.assign(defaultSyncedParams(op), parsedParams);
+    if (rawBytes instanceof Uint8Array && rawBytes.byteLength > 0) {
+      merged.rawBytes = rawBytes;
+    }
     const raw = await Promise.resolve(handler(String(inputText == null ? '' : inputText), merged));
     if (typeof raw === 'string') {
       return {
@@ -1134,6 +1150,7 @@ export async function executeSyncedCoreOp(opId, direction, inputText, paramsJson
         artifactName: '',
         artifactMime: '',
         artifactByteLength: 0,
+        artifactBytes: null,
         errorCode: '',
         errorMessage: ''
       };
@@ -1145,19 +1162,24 @@ export async function executeSyncedCoreOp(opId, direction, inputText, paramsJson
         artifactName: '',
         artifactMime: '',
         artifactByteLength: 0,
+        artifactBytes: null,
         errorCode: '',
         errorMessage: ''
       };
     }
     if (raw && typeof raw === 'object') {
       const firstFile = Array.isArray(raw.files) && raw.files.length > 0 ? raw.files[0] : null;
-      const byteLen = firstFile && firstFile.bytes ? firstFile.bytes.length : (raw.bytes ? raw.bytes.length : 0);
+      const binBytes = (firstFile && firstFile.bytes instanceof Uint8Array)
+        ? firstFile.bytes
+        : (raw.bytes instanceof Uint8Array ? raw.bytes : null);
+      const byteLen = binBytes ? binBytes.byteLength : 0;
       return {
         ok: true,
         outputText: String(raw.text == null ? '' : raw.text),
         artifactName: firstFile && firstFile.name ? String(firstFile.name) : '',
         artifactMime: firstFile && firstFile.mime ? String(firstFile.mime) : '',
         artifactByteLength: byteLen,
+        artifactBytes: binBytes,
         errorCode: '',
         errorMessage: ''
       };

@@ -72,11 +72,11 @@ function msym(name, cls = "") {
 // ---- i18n：优先 window 主表（main.js 暴露 __ebctfT），回退内置中文字典 ----
 const _ZH = {
   "ui.env.title": "环境管理",
-  "ui.env.privacyNote": "以下信息仅本地显示、绝不外发",
+  "ui.env.privacyNote": "仅本机环境信息",
   "ui.env.refresh": "重新检测",
   "ui.env.modeLocal": "本地模式（bridge 已连接）",
   "ui.env.modeServer": "服务端模式（bridge 不可用）",
-  "ui.env.modeServerNote": "本机环境检测不可用，仅显示浏览器信息。如需检测本机 Python / Node / Java / 7-Zip，请运行 bridge.py。",
+  "ui.env.modeServerNote": "本机环境检测不可用，仅显示浏览器信息。如需检测本机 Python / Node / Java / 7-Zip，请运行 Start-Windows.exe / GenericStart.py 或 runtime/bridge.py。",
   "ui.env.system": "系统",
   "ui.env.browser": "浏览器",
   "ui.env.tools": "本机工具",
@@ -94,7 +94,7 @@ const _ZH = {
   "ui.env.detectBtn": "检测环境",
   "ui.env.close": "关闭",
   "ui.env.accent": "强调色",
-  "ui.env.accentNote": "运行时从种子色生成整套配色，纯本地计算不外发",
+  "ui.env.accentNote": "从种子色生成配色方案",
   "ui.env.accentCustom": "自定义",
   "ui.env.accentReset": "恢复默认",
   "ui.env.syncAccent": "同步系统色",
@@ -311,9 +311,10 @@ function positionPanel(anchor) {
   const viewport = window.visualViewport;
   const width = viewport?.width ?? window.innerWidth, height = viewport?.height ?? window.innerHeight;
   const x = viewport?.offsetLeft ?? 0, y = viewport?.offsetTop ?? 0;
+  const chromeTop = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--desktop-chrome-h")) || 0;
   _panel.style.maxWidth = `${Math.max(0, width - 16)}px`;
   const panelWidth = Math.min(_panel.offsetWidth, Math.max(0, width - 16));
-  const top = Math.max(y + 8, Math.min(r.bottom + 6, y + height - Math.min(120, height - 16) - 8));
+  const top = Math.max(y + chromeTop + 8, Math.min(r.bottom + 6, y + height - Math.min(120, height - chromeTop - 16) - 8));
   _panel.style.top = `${top}px`;
   _panel.style.left = `${Math.max(x + 8, Math.min(r.right - panelWidth, x + width - panelWidth - 8))}px`;
   _panel.style.right = "auto";

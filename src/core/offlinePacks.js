@@ -23,7 +23,7 @@
 export const PACKS = [
 {
   "id": "nodes",
-  "bytes": 437076,
+  "bytes": 440431,
   "entries": [
     {
       "name": "/src/nodeview/core.js",
@@ -39,11 +39,11 @@ export const PACKS = [
     },
     {
       "name": "/src/nodeview/core/exec.js",
-      "bytes": 38086
+      "bytes": 38256
     },
     {
       "name": "/src/nodeview/core/graph.js",
-      "bytes": 37936
+      "bytes": 40022
     },
     {
       "name": "/src/nodeview/core/helpers.js",
@@ -143,7 +143,7 @@ export const PACKS = [
     },
     {
       "name": "/src/nodeview/workbench.css",
-      "bytes": 30436
+      "bytes": 30498
     },
     {
       "name": "/src/nodeview/workbench.js",
@@ -155,7 +155,7 @@ export const PACKS = [
     },
     {
       "name": "/src/nodeview/workspaceStore.js",
-      "bytes": 8117
+      "bytes": 9154
     }
   ]
 },
@@ -339,7 +339,7 @@ export const PACKS = [
 },
 {
   "id": "edu-en",
-  "bytes": 3896596,
+  "bytes": 3898910,
   "entries": [
     {
       "name": "/src/core/edu-en/edu-ana-crypto-new.en.js",
@@ -436,10 +436,6 @@ export const PACKS = [
     {
       "name": "/src/core/edu-en/edu-brainpool-protocols.en.js",
       "bytes": 12009
-    },
-    {
-      "name": "/src/core/edu-en/edu-bridge-new.en.js",
-      "bytes": 6049
     },
     {
       "name": "/src/core/edu-en/edu-cipher-step-trace.en.js",
@@ -546,10 +542,6 @@ export const PACKS = [
       "bytes": 334572
     },
     {
-      "name": "/src/core/edu-en/edu-exe.en.js",
-      "bytes": 2951
-    },
-    {
       "name": "/src/core/edu-en/edu-fancy-cn.en.js",
       "bytes": 12093
     },
@@ -579,7 +571,7 @@ export const PACKS = [
     },
     {
       "name": "/src/core/edu-en/edu-gm-eval-scoring.en.js",
-      "bytes": 7090
+      "bytes": 7235
     },
     {
       "name": "/src/core/edu-en/edu-gmt0005.en.js",
@@ -690,12 +682,16 @@ export const PACKS = [
       "bytes": 27482
     },
     {
+      "name": "/src/core/edu-en/edu-openpuff.en.js",
+      "bytes": 5267
+    },
+    {
       "name": "/src/core/edu-en/edu-openssl.en.js",
       "bytes": 5036
     },
     {
       "name": "/src/core/edu-en/edu-oursecret.en.js",
-      "bytes": 8045
+      "bytes": 7836
     },
     {
       "name": "/src/core/edu-en/edu-outguess.en.js",
@@ -818,6 +814,10 @@ export const PACKS = [
       "bytes": 17012
     },
     {
+      "name": "/src/core/edu-en/edu-rsa-ctf-workbench.en.js",
+      "bytes": 5996
+    },
+    {
       "name": "/src/core/edu-en/edu-rsa-smart-audit.en.js",
       "bytes": 5281
     },
@@ -859,7 +859,7 @@ export const PACKS = [
     },
     {
       "name": "/src/core/edu-en/edu-stego-detect.en.js",
-      "bytes": 5873
+      "bytes": 6067
     },
     {
       "name": "/src/core/edu-en/edu-stego-image.en.js",
@@ -998,6 +998,10 @@ export const PACKS = [
       "bytes": 9265
     },
     {
+      "name": "/src/core/edu-en/edu-unicode-caesar.en.js",
+      "bytes": 4116
+    },
+    {
       "name": "/src/core/edu-en/edu-unified-misc.en.js",
       "bytes": 12485
     },
@@ -1022,12 +1026,8 @@ export const PACKS = [
       "bytes": 13381
     },
     {
-      "name": "/src/core/edu-en/edu-unicode-caesar.en.js",
-      "bytes": 4116
-    },
-    {
       "name": "/src/core/eduContent.en.js",
-      "bytes": 25407
+      "bytes": 25328
     }
   ]
 },

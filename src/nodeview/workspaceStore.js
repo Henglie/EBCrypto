@@ -35,16 +35,37 @@ export function sanitizeWorkspaceGraph(graph, { includeInput = true, includeSecr
   };
   if (!includeSecrets) {
     for (const edge of value.edges) {
-      const target = byId.get(edge.to.node), op = resolveOp(target?.opId);
+      const target = byId.get(edge?.to?.node), op = resolveOp(target?.opId);
+      const toPort = String(edge?.to?.port || '');
+      const fromNode = edge?.from?.node;
       const keys = (op?.params || []).filter(p => p.sensitive).map(p => p.key);
-      if (edge.to.port.startsWith('param:') && isSensitiveParamKey(target?.opId, edge.to.port.slice(6), keys)) taint(edge.from.node);
+      if (toPort.startsWith('param:') && isSensitiveParamKey(target?.opId, toPort.slice(6), keys)) taint(fromNode);
+      if (toPort.startsWith('field:') && (SECRET_INPUT_OPS.includes(target?.opId) || isSensitiveParamKey(target?.opId, toPort.slice(6), keys))) {
+        taint(fromNode);
+      }
       if (SECRET_INPUT_OPS.includes(target?.opId)) taint(edge.from.node);
     }
     for (const hit of findSensitiveValues(value)) if (hit.hasValue) stripped.push(hit.path);
     for (const node of value.nodes) {
       const op = resolveOp(node.opId), keys = (op?.params || []).filter(p => p.sensitive).map(p => p.key);
-      node.params = filterParams(node.opId, node.params, keys).value;
-      if (node.params.sensitive === true && ['@input', '@const'].includes(node.opId)) secretSources.add(node.id);
+      const res = filterParams(node.opId, node.params, keys);
+      node.params = res.value;
+      for (const sk of res.stripped || []) stripped.push(`${node.id}.params.${sk}`);
+      // 同时清洗多字段槽位 node.params.fields（如 jwkOkpImport / PEM 私钥槽位）
+      if (node.params.fields && typeof node.params.fields === 'object') {
+        const nextFields = { ...node.params.fields };
+        for (const [fk, fv] of Object.entries(nextFields)) {
+          if (fv != null && fv !== '' && (SECRET_INPUT_OPS.includes(node.opId) || isSensitiveParamKey(node.opId, fk, keys))) {
+            stripped.push(`${node.id}.params.fields.${fk}`);
+            nextFields[fk] = '';
+          }
+        }
+        node.params.fields = nextFields;
+      }
+      if (node.params.sensitive === true && ['@input', '@const'].includes(node.opId)) taint(node.id);
+      if (SECRET_INPUT_OPS.includes(node.opId)) taint(node.id);
+    }
+    for (const node of value.nodes) {
       if (secretSources.has(node.id)) {
         // Derived secrets may also be embedded in the parameters of an upstream adapter.
         for (const key of Object.keys(node.params)) if (!['kind','mode','format','count','separator','index','path','sensitive'].includes(key)) {

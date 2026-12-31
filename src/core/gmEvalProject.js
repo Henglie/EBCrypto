@@ -4,9 +4,10 @@
  * 契约与标准依据：
  *   - schemaVersion: 1
  *   - ruleVersion  : "GB/T 39786-2021 + GM/T 0115-2021 (local-v1)"
- *   - 适用标准目录 : GB/T 39786-2021、GM/T 0115-2021、GB/T 32918-2016、GB/T 32905-2016、
- *                    GB/T 32907-2016、GB/T 38635-2020、GM/T 0005-2021、GM/T 0010-2023、
- *                    GM/T 0015-2021、GM/T 0024-2023、GM/T 0028-2024、GM/T 0031-2014、GB/T 38540-2020
+ *   - 适用标准目录 : GB/T 39786-2021、GB/T 43206-2023（原 GM/T 0115-2021）、GB/T 43207-2023、
+ *                    GB/T 32918-2016、GB/T 32905-2016、GB/T 32907-2016、GB/T 38635-2020、
+ *                    GM/T 0005-2021、GM/T 0009-2023、GM/T 0010-2023、GM/T 0015-2023、
+ *                    GM/T 0022-2023、GM/T 0024-2023、GM/T 0028-2024、GM/T 0031-2025、GM/T 0033-2023、GB/T 38540-2020
  *
  * 架构红线：
  *   - 100% 纯函数、零 DOM/window/UI/i18n/网络/持久化/随机源依赖，可 Node 直测。
@@ -39,21 +40,31 @@ export const GM_PROJECT_DISCLAIMER_EN =
 
 export const GM_APPLICABLE_STANDARDS = Object.freeze([
   Object.freeze({ code: "GB/T 39786-2021", nameZh: "信息系统密码应用基本要求", nameEn: "Baseline Requirements for Information System Cryptography" }),
-  Object.freeze({ code: "GM/T 0115-2021", nameZh: "信息系统密码应用测评要求", nameEn: "Assessment Requirements for Information System Cryptography" }),
+  Object.freeze({ code: "GB/T 43206-2023", nameZh: "信息系统密码应用测评要求（原 GM/T 0115-2021）", nameEn: "Assessment Requirements for Information System Cryptography (ex GM/T 0115-2021)" }),
+  Object.freeze({ code: "GB/T 43207-2023", nameZh: "信息系统密码应用设计指南", nameEn: "Design Guide for Information System Cryptography" }),
   Object.freeze({ code: "GB/T 32918-2016", nameZh: "SM2 椭圆曲线公钥密码算法", nameEn: "SM2 Elliptic Curve Public Key Cryptography" }),
   Object.freeze({ code: "GB/T 32905-2016", nameZh: "SM3 密码杂凑算法", nameEn: "SM3 Cryptographic Hash Algorithm" }),
   Object.freeze({ code: "GB/T 32907-2016", nameZh: "SM4 分组密码算法", nameEn: "SM4 Block Cipher Algorithm" }),
   Object.freeze({ code: "GB/T 38635-2020", nameZh: "SM9 标识密码算法", nameEn: "SM9 Identity-Based Cryptographic Algorithms" }),
   Object.freeze({ code: "GM/T 0005-2021", nameZh: "随机性检测规范", nameEn: "Randomness Test Specification" }),
+  Object.freeze({ code: "GM/T 0009-2023", nameZh: "SM2 密码算法使用规范", nameEn: "SM2 Cryptographic Algorithm Application Specification" }),
   Object.freeze({ code: "GM/T 0010-2023", nameZh: "SM2 密码算法加密签名消息语法规范", nameEn: "SM2 Cryptographic Message Syntax Specification" }),
-  Object.freeze({ code: "GM/T 0015-2021", nameZh: "基于 SM2 密码算法的数字证书格式规范", nameEn: "SM2 Digital Certificate Format Specification" }),
+  Object.freeze({ code: "GM/T 0015-2023", nameZh: "数字证书格式", nameEn: "Digital Certificate Format (SM2)" }),
+  Object.freeze({ code: "GM/T 0022-2023", nameZh: "IPSec VPN 技术规范", nameEn: "IPSec VPN Technical Specification" }),
   Object.freeze({ code: "GM/T 0024-2023", nameZh: "SSL VPN 技术规范", nameEn: "SSL VPN Technical Specification (TLCP)" }),
   Object.freeze({ code: "GM/T 0028-2024", nameZh: "密码模块安全要求", nameEn: "Security Requirements for Cryptographic Modules" }),
-  Object.freeze({ code: "GM/T 0031-2014", nameZh: "安全电子签章密码技术规范", nameEn: "Secure Electronic Seal Cryptographic Specification" }),
+  Object.freeze({ code: "GM/T 0031-2025", nameZh: "安全电子签章密码技术规范（代替 0031-2014）", nameEn: "Secure Electronic Seal Cryptographic Specification (supersedes 0031-2014)" }),
+  Object.freeze({ code: "GM/T 0033-2023", nameZh: "时间戳接口规范", nameEn: "Time-Stamp Interface Specification" }),
   Object.freeze({ code: "GB/T 38540-2020", nameZh: "安全电子签章密码技术规范（v4）", nameEn: "Secure Electronic Seal Technical Specification (v4)" }),
 ]);
 
-const STANDARD_CODE_SET = new Set(GM_APPLICABLE_STANDARDS.map((s) => s.code));
+const STANDARD_CODE_SET = new Set([
+  ...GM_APPLICABLE_STANDARDS.map((s) => s.code),
+  // 向后兼容历史导出工程中的旧标准号
+  "GM/T 0115-2021",
+  "GM/T 0015-2021",
+  "GM/T 0031-2014",
+]);
 
 export const WORKSHEET_CATEGORIES = Object.freeze([
   Object.freeze({
@@ -75,14 +86,14 @@ export const WORKSHEET_CATEGORIES = Object.freeze([
     nameZh: "证书、ASN.1 与电子签章验证",
     nameEn: "Cert, ASN.1 & Electronic Seals",
     tools: Object.freeze(["certComplianceCheck", "asn1Parse", "ofdSealVerify"]),
-    defaultClause: "GM/T 0015-2021 / GB/T 38540-2020",
+    defaultClause: "GM/T 0015-2023 / GB/T 38540-2020",
   }),
   Object.freeze({
     id: "protocol_eval",
     nameZh: "协议合规与密评指标核对",
-    nameEn: "Protocol & GM/T 0115 Indicators",
+    nameEn: "Protocol & GB/T 43206 Indicators",
     tools: Object.freeze(["gmEvalScore", "cmsVerify", "ocspParse"]),
-    defaultClause: "GB/T 39786-2021 / GM/T 0115-2021",
+    defaultClause: "GB/T 39786-2021 / GB/T 43206-2023",
   }),
 ]);
 
@@ -316,7 +327,7 @@ function makeStarterWorksheets() {
       category: "cert_seal",
       title: "数字证书规范性、ASN.1 结构与电子签章离线验证",
       targetId: "",
-      clauseRef: "GM/T 0015-2021 / GB/T 38540-2020",
+      clauseRef: "GM/T 0015-2023 / GB/T 38540-2020",
       indicatorId: "app_non_repudiation",
       status: "untested",
       evidenceIds: [],
@@ -344,7 +355,7 @@ export function createGmEvalProject(opts = {}) {
   const securityLevel = assertSecurityLevel(opts.securityLevel ?? 3);
   const standards = Array.isArray(opts.applicableStandards) && opts.applicableStandards.length
     ? [...new Set(opts.applicableStandards.map((s) => String(s).trim()).filter(Boolean))]
-    : ["GB/T 39786-2021", "GM/T 0115-2021", "GB/T 32918-2016", "GB/T 32905-2016", "GB/T 32907-2016", "GM/T 0015-2021", "GM/T 0028-2024"];
+    : ["GB/T 39786-2021", "GB/T 43206-2023", "GB/T 32918-2016", "GB/T 32905-2016", "GB/T 32907-2016", "GM/T 0015-2023", "GM/T 0028-2024"];
 
   const createdAt = opts.createdAt || nowIso();
   return {
@@ -1199,7 +1210,7 @@ export function createSyntheticDemoProject() {
       "GB/T 32905-2016",
       "GB/T 32907-2016",
       "GM/T 0005-2021",
-      "GM/T 0015-2021",
+      "GM/T 0015-2023",
       "GM/T 0024-2023",
       "GM/T 0028-2024",
       "GB/T 38540-2020",
@@ -1238,7 +1249,7 @@ export function createSyntheticDemoProject() {
     title: "合成 SM2 SPKI 公钥 DER 样本",
     kind: "asn1",
     targetId: tGw.id,
-    clauseRef: "GM/T 0015-2021 §5",
+    clauseRef: "GM/T 0015-2023 §5",
     fileName: "synthetic_sm2_spki.pem",
     sourceOrigin: "pasted_synthetic",
     content:
@@ -1299,7 +1310,7 @@ export function createSyntheticDemoProject() {
     category: "cert_seal",
     title: "网关 SM2 证书与 ASN.1 DER 编码结构合规核查",
     targetId: tGw.id,
-    clauseRef: "GM/T 0015-2021 / X.690",
+    clauseRef: "GM/T 0015-2023 / X.690",
     indicatorId: "net_auth",
     status: "partial",
     evidenceIds: [evSpki.id],

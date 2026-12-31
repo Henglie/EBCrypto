@@ -21,7 +21,8 @@ export function attachAnchoredMenu(trigger, menu, { role = 'menu', initialFocus 
     const anchor = trigger.getBoundingClientRect();
     if (!trigger.isConnected || trigger.disabled || !anchor.width || !anchor.height || anchor.bottom < 0 || anchor.top > innerHeight) { close(); return; }
     menu.dir = getComputedStyle(trigger).direction;
-    const below = innerHeight - anchor.bottom - 12, above = anchor.top - 12;
+    const chromeTop = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--desktop-chrome-h')) || 0;
+    const below = innerHeight - anchor.bottom - 12, above = anchor.top - chromeTop - 12;
     const naturalHeight = Math.min(menu.scrollHeight, 720);
     const up = below < Math.min(naturalHeight, 280) && above > below;
     openUp = up;
@@ -30,7 +31,7 @@ export function attachAnchoredMenu(trigger, menu, { role = 'menu', initialFocus 
     const box = menu.getBoundingClientRect();
     const left = menu.dir === 'rtl' ? anchor.left : anchor.right - box.width;
     menu.style.left = `${Math.max(8, Math.min(innerWidth - box.width - 8, left))}px`;
-    menu.style.top = `${Math.max(8, up ? anchor.top - box.height - 4 : anchor.bottom + 4)}px`;
+    menu.style.top = `${Math.max(chromeTop + 8, up ? anchor.top - box.height - 4 : anchor.bottom + 4)}px`;
     menu.style.transformOrigin = `${up ? 'bottom' : 'top'} ${menu.dir === 'rtl' ? 'left' : 'right'}`;
   }
   const schedule = event => {

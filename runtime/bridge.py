@@ -85,14 +85,7 @@ WHITELIST = {
 # 这些是纯 GUI 隐写/工具程序，无无人值守 CLI（或私有格式无法脚本化）。/api/launch 仅
 # Popen 拉起进程即返回，用户在弹出窗口里自己操作。安全：仍走白名单，绝不启动名单外的东西。
 LAUNCH_WHITELIST = {
-    # watermarkH：已纯前端复刻为内置 op（watermarkhFft），exe 退场、条目移除。
-    # JPHS for Windows：JPEG 图像隐写 GUI（jphide/jpseek）
-    "jphswin":      os.path.join(EXE_BASE, "gui", "Jphswin.exe"),
-    # NTFS 数据流编辑器（ADS 交换数据流查看/编辑）
-    # OpenPuff：多载体隐写 GUI（图/音/视/PDF/flash 等）
-    "openpuff":     os.path.join(EXE_BASE, "gui", "OpenPuff_release", "OpenPuff.exe"),
-    # OurSecret：GUI 隐写工具，私有格式无法纯前端复刻，随项目入库
-    "oursecret":    os.path.join(EXE_BASE, "gui", "OurSecret.exe"),
+    # 全部历史外置 GUI 隐写 exe（watermarkH/NTFS流/JPHS/OpenPuff/OurSecret）均已改为内置工作台功能并退役。
 }
 
 TIMEOUT = 60  # 秒
@@ -291,6 +284,7 @@ DECOMPILE_TOOLS = {
     #   ② 探测仍校验 `-h` 输出含 input.pyc。
     # 不再从 PATH 盲找同名命令，避免把无关程序当反编器执行。
     "pycdc": ([
+        os.path.join(EXE_BASE, "cli", "pycdc.exe"),
         os.path.join(ROOT, "tools", "exe", "cli", "pycdc.exe"),
         os.path.join(os.path.dirname(ROOT), "PyKC", "third_party", "bin", "pycdc.exe"),
     ] + ([os.environ.get("EBCTF_PYCDC_PATH", "").strip()]
@@ -1189,7 +1183,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
             self._send_json(400, {"ok": False, "error": "Query string is not accepted"})
             return False
         if check_token:
-            expected = getattr(self.server, "desktop_token", None) or os.environ.get("EBCTF_BRIDGE_TOKEN", "").strip()
+            expected = (
+                getattr(self.server, "desktop_token", None)
+                or getattr(self.server, "session_token", None)
+                or os.environ.get("EBCTF_BRIDGE_TOKEN", "").strip()
+            )
             if expected:
                 supplied = ""
                 auth = self.headers.get("Authorization", "")
@@ -1379,7 +1377,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
     do_HEAD = _reject_method
 
     def do_GET(self):
-        if not self._bridge_guard(require_json=False, check_token=True, reject_body_on_get=True):
+        # /api/health 保持可读供健康探测；所有敏感读取与全部 POST 端点强制校验会话 Bearer Token 防跨端口 CSRF。
+        need_token = self.path != "/api/health"
+        if not self._bridge_guard(require_json=False, check_token=need_token, reject_body_on_get=True):
             return
         path = urlparse(self.path).path
         if path == "/api/health":
@@ -1413,8 +1413,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 "tools": probe_env(),
             })
         elif path == "/api/decompile-env":
-            # MT7 反编工具链可用性探测（前端据此灰置/实验标记）
-            self._send_json(200, decompile_env())
+            # Python 反编链路已退役移除，明确返回 retired 提示
+            self._send_json(410, {"ok": False, "retired": True, "error": "Python 反编功能已移除"})
         elif path == "/api/accent":
             # 读 Windows 注册表系统强调色（ARGB），供前端 M3 动态取色
             info = read_accent_color()
@@ -1434,7 +1434,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if not self._bridge_guard(require_json=True, check_token=True):
             return
         if path == "/api/decompile":
-            self._handle_decompile()
+            self._send_json(410, {"ok": False, "retired": True, "error": "Python 反编功能已移除"})
             return
         if path == "/api/launch":
             self._handle_launch()
@@ -1771,7 +1771,12 @@ def main():
         httpd = create_extension_server(("http://localhost:8180", "http://127.0.0.1:8180"))
     except OSError as exc:
         raise SystemExit(str(exc))
-    print("本地桥 http://127.0.0.1:8181/；按 Ctrl+C 停止")
+    if not os.environ.get("EBCTF_BRIDGE_TOKEN", "").strip() and "--no-auth" not in sys.argv[1:]:
+        from secrets import token_urlsafe
+        httpd.session_token = token_urlsafe(32)
+        print("本地桥 http://127.0.0.1:8181/（已启用每会话随机 Bearer 鉴权，防跨端口 CSRF）；按 Ctrl+C 停止")
+    else:
+        print("本地桥 http://127.0.0.1:8181/；按 Ctrl+C 停止")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

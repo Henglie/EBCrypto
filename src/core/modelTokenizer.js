@@ -9,6 +9,7 @@ register({
   desc: '通过本机Python库转换文本与token ID；需本地桥和已有词表，不附带分词引擎或词表。',
   metadataVersion: 1, actionKind: 'codec', actionVerbs: { encode: 'encode', decode: 'decode' },
   tags: ['domain:encoding', 'data:text', 'scope:local-python'],
+  requiresBridge: true,
   noAuto: true, autoRun: false, requiresWorker: true, timeoutMs: 65000,
   params: [
     { key: 'pythonId', type: 'select', label: 'Python解释器', labelKey: 'op.modelTokenizer.param.python', default: '', options: [{ value: '', label: '自动选择已安装依赖的环境', labelKey: 'op.modelTokenizer.python.auto' }] },

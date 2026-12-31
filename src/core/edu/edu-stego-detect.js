@@ -13,7 +13,7 @@ export default {
       "前 8 个模式落在文本观测面、后 3 个落在文件观测面，统一入口只按 `mode` 分派到对应检测器，**同一内核不重复实现**。",
     usage:
       "先选 `mode`，再给输入。文本模式直接把文本粘进输入框；文件模式拖入文件，或粘 hex / base64（`inputEnc` 默认 `auto`，会自动嗅探 hex / base64 / UTF-8，无需先手动转换）。\n\n" +
-      "按模式生效的参数：`unicodeNormalize` 用 `form`（默认 NFC）；`stegdetect` 用 `comp`（分析分量，默认仅 Y 亮度）与 `sens`（灵敏度）；`zstegScan` 用 `maxBit`（最大位平面）、`columnMajor`（列主序）、`flagRegex`（命中正则）、`exportCombo`（命中后导出可下载产物）、`exportMaxBytes`。非当前模式的参数会被忽略，不会报错。",
+      "按模式生效的参数：`unicodeNormalize` 用 `form`（默认 NFC）；`stegdetect` 用 `comp`（分析分量，默认仅 Y 亮度）与 `sens`（灵敏度）；`zstegScan` 用 `maxBit`（最大位平面）、`columnMajor`（列主序）、`flagRegex`（命中正则）、`exportCombo`（命中后导出可下载产物，支持 `bit0 bg msb`、`b1,bg,msb,xy`、`b2,rgb,lsb,xy` 等记法，涵盖单/双/三/四通道全排列及 b2/b4 多比特与 ZIP/PNG/zlib 等嵌入文件魔数识别）、`exportMaxBytes`。非当前模式的参数会被忽略，不会报错。",
     examples: [
       { in: "Hello\\u200BWorld\\u200C\\u200D!", param: "mode = zwScan", out: "命中不可见字符 3 个：U+200B ZERO WIDTH SPACE、U+200C ZWNJ、U+200D ZWJ —— 附位置表、高亮视图（· 标出命中处）与剥离后的文本", desc: "零宽字符不占位、肉眼不可见，扫描模式一列即现形" },
       { in: "拖入一张疑似 jsteg 隐写的 JPEG", param: "mode = stegdetect，分量 = 仅 Y，灵敏度 = 标准", out: "χ² 与 p 值、20 级累计卡方曲线、10 段分块 p 分布、直方特征，综合给出「疑似 LSB 顺序嵌入」结论", desc: "方向别记反：p≈0 干净，p→1 越像嵌过" },

@@ -151,13 +151,19 @@ export function createRecipeController({ engine, platform }) {
   }
 
   function exportJson({ includeInput = false } = {}) {
-    const safeSteps = steps.map((s) => ({
-      opId: s.opId,
-      dir: s.dir,
-      enabled: s.enabled !== false,
-      params: engine.secret.filterParams(s.opId, s.params || {}),
-    }));
-    const hasSecretOp = safeSteps.some((s) => engine.secret.isResultSecretOp(s.opId));
+    const safeSteps = steps.map((s) => {
+      const op = engine.getOp(s.opId);
+      const sensitiveKeys = Array.isArray(op?.params)
+        ? op.params.filter((p) => p && p.sensitive && p.key).map((p) => p.key)
+        : [];
+      return {
+        opId: s.opId,
+        dir: s.dir,
+        enabled: s.enabled !== false,
+        params: engine.secret.filterParams(s.opId, s.params || {}, sensitiveKeys).value,
+      };
+    });
+    const hasSecretOp = safeSteps.some((s) => engine.secret.isResultSecretOp(s.opId, engine.getOp(s.opId)));
     const payload = { version: 1, steps: safeSteps };
     if (includeInput && !hasSecretOp) payload.input = input;
     return JSON.stringify(payload, null, 2);

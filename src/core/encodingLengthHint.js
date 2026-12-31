@@ -152,7 +152,7 @@ export const BYTE_LENGTH_CATALOG = Object.freeze({
       { id: "chacha_nonce64", name: "ChaCha20 / Salsa20 原始 64-bit Nonce", role: "iv_nonce", outputOrKeyBits: 64, securityStrengthBits: 64, strengthBasis: "nonce_uniqueness", isGm: false, standard: "Bernstein Salsa20/ChaCha", note: "8 字节原始 nonce（IETF RFC 8439 ChaCha20 使用 12 字节）" },
     ],
     mac_tag: [
-      { id: "zuc256_mac64", name: "ZUC-256 MAC-64", role: "mac_tag", outputOrKeyBits: 64, securityStrengthBits: 64, strengthBasis: "mac_tag_forgery_bound", isGm: true, standard: "GM/T 0001.2-2024", note: "ZUC-256 64 位认证标签" },
+      { id: "zuc256_mac64", name: "ZUC-256 MAC-64", role: "mac_tag", outputOrKeyBits: 64, securityStrengthBits: 64, strengthBasis: "mac_tag_forgery_bound", isGm: true, standard: "ZUC-256 v1.1 (3GPP)", note: "ZUC-256 64 位认证标签" },
       { id: "siphash64", name: "SipHash-2-4 Tag", role: "mac_tag", outputOrKeyBits: 64, securityStrengthBits: 64, strengthBasis: "prf_mac_output_bits", isGm: false, standard: "SipHash Spec", note: "64 位短消息 PRF/MAC 标签" },
     ],
   },
@@ -218,7 +218,7 @@ export const BYTE_LENGTH_CATALOG = Object.freeze({
       { id: "blake2_3", name: "BLAKE2s-256 / BLAKE2b-256 / BLAKE3 / Streebog-256", role: "digest", outputOrKeyBits: 256, securityStrengthBits: 128, collisionBits: 128, strengthBasis: "collision_resistance_birthday_n_div_2", isGm: false, standard: "RFC 7693 / BLAKE3 / RFC 6986", note: "256 位现代哈希摘要（抗碰撞 128 bit）" },
     ],
     symmetric: [
-      { id: "zuc256_key", name: "ZUC-256 密钥", role: "key", outputOrKeyBits: 256, securityStrengthBits: 256, strengthBasis: "symmetric_key_bits", isGm: true, standard: "GM/T 0001.2-2024", note: "国密 ZUC-256 256 位流密码密钥（256 位对称安全强度）" },
+      { id: "zuc256_key", name: "ZUC-256 密钥", role: "key", outputOrKeyBits: 256, securityStrengthBits: 256, strengthBasis: "symmetric_key_bits", isGm: true, standard: "ZUC-256 v1.1 / GM/T 0001.4-2024", note: "国密 ZUC-256 256 位流密码密钥（256 位对称安全强度）" },
       { id: "aes256_chacha20", name: "AES-256 / ChaCha20 / Salsa20 密钥", role: "key", outputOrKeyBits: 256, securityStrengthBits: 256, strengthBasis: "symmetric_key_bits", isGm: false, standard: "FIPS 197 / RFC 8439", note: "256 位对称密钥（经典 256 位 / Grover 后 128 位量子搜索边界）" },
     ],
     asymmetric: [

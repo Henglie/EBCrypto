@@ -1,18 +1,31 @@
 import { register } from "./registry.js";
+import { evalSafeJsCoercionAst } from "./ctfEncodingsExt.js";
 
-// JSFuck only uses []()!+. Decoding executes the validated expression locally.
-function jsFuckDecode(text) {
-  const s = text.trim();
+const JSFUCK_ALLOWED_RE = /^[\[\]()!+\s]+$/;
+const JSFUCK_MAX_INPUT = 2 * 1024 * 1024;
+const JSFUCK_MAX_STEPS = 2500000;
+const JSFUCK_MAX_DEPTH = 128;
+
+// JSFuck only uses []()!+. Decoding uses a deterministic no-eval AST evaluator (zero eval / new Function).
+function jsFuckDecode(text, params = {}) {
+  const s = String(text ?? "").trim();
   if (!s) return "";
-  if (!/^[\[\]()!+\s]+$/.test(s)) {
+  if (!JSFUCK_ALLOWED_RE.test(s)) {
     throw new Error("JSFuck 只含 []()!+ 六字符");
   }
   try {
-    const fn = new Function('"use strict"; return (' + s + ');');
-    const r = fn();
-    return typeof r === "string" ? r : String(r);
+    return evalSafeJsCoercionAst(s, {
+      label: "JSFuck AST",
+      allowedRe: JSFUCK_ALLOWED_RE,
+      allowedError: "JSFuck 只含 []()!+ 六字符",
+      maxInput: JSFUCK_MAX_INPUT,
+      maxStepsCap: JSFUCK_MAX_STEPS,
+      maxSteps: params && params.maxSteps,
+      maxWallMs: params && params.maxWallMs,
+      maxDepth: JSFUCK_MAX_DEPTH,
+    });
   } catch (e) {
-    throw new Error("JSFuck 执行失败: " + e.message);
+    throw new Error("JSFuck 解析失败: " + e.message);
   }
 }
 
@@ -326,10 +339,10 @@ register({
   metadataVersion: 1,
   actionKind: "codec",
   actionVerbs: {"encode":"encode","decode":"decode"},
-  tags: ["domain:encoding","data:text"], cat: "text", name: "JSFuck", desc: "六字符 []()!+ 构造的 JS（双向：编码出求值即原文的表达式，解码走 Function 沙箱）",
+  tags: ["domain:encoding","data:text"], cat: "text", name: "JSFuck", desc: "六字符 []()!+ 构造的 JS（双向：编码出求值即原文的表达式，解码走无 eval 静态 AST 求值）",
   encode: jsFuckEncode,
   decode: jsFuckDecode,
-  // decode 会 new Function 执行输入里的 JS：不参与一键解码自动池（手动运行仍可）。
+  // 保持手动运行，不参与一键解码自动池（避免大表达式拖慢自动扫描）。
   noAuto: true,
   detect: (t) => (/^[\[\]()!+]+$/.test(t.trim()) && t.length >= 10 ? 0.6 : 0),
 });

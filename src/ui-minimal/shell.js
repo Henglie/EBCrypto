@@ -168,7 +168,7 @@ export function initTopbar() {
       ? controllers.navigation.search(q, { limit: 30 }).filter((x) => operationVisible(engine.getOp(x.id)))
       : [
           ...favIds.map((id) => engine.getOp(id)).filter(Boolean),
-          ...(engine.smart.CTF_HOT || []).filter((id) => !favIds.includes(id)).slice(0, 14).map((id) => engine.getOp(id)).filter(Boolean),
+          ...[...(engine.smart.CTF_HOT || [])].filter((id) => !favIds.includes(id)).slice(0, 14).map((id) => engine.getOp(id)).filter(Boolean),
         ];
 
     dlg.replaceChildren(

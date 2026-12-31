@@ -56,7 +56,7 @@ function injectStyle() {
   const css = `
 .load-screen {
   position: fixed;
-  inset: 0;
+  inset: var(--desktop-chrome-h, 0px) 0 0 0;
   z-index: 99999;
   display: flex;
   flex-direction: column;

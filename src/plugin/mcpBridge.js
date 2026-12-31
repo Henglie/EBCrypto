@@ -441,7 +441,16 @@ async function assertInsideWorkspace(input, label = "路径") {
 
 async function readInputBytes(args) {
   if (args.fileBase64 != null && String(args.fileBase64).length) {
-    const bytes = b64ToBytes(args.fileBase64);
+    const rawB64 = String(args.fileBase64);
+    // 预检 base64 字符长度，避免在 64 MiB 限制校验前把超大负载解码进内存造成 OOM。
+    const maxB64Len = Math.ceil(MAX_FILE_BYTES * 4 / 3) + 64;
+    if (rawB64.length > maxB64Len) {
+      const err = new Error(`fileBase64 超过 ${MAX_FILE_BYTES} 字节上限`);
+      err.code = "EBCTF_MCP_INPUT_TOO_LARGE";
+      err.meta = { source: "fileBase64", actualBase64Chars: rawB64.length, limitBytes: MAX_FILE_BYTES };
+      throw err;
+    }
+    const bytes = b64ToBytes(rawB64);
     if (bytes.length > MAX_FILE_BYTES) {
       const err = new Error(`fileBase64 超过 ${MAX_FILE_BYTES} 字节上限`);
       err.code = "EBCTF_MCP_INPUT_TOO_LARGE";
@@ -499,6 +508,32 @@ async function sha256Hex(bytes) {
   return "";
 }
 
+const WIN_RESERVED_RE = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i;
+
+function sanitizeOutputFileName(rawName, fallback) {
+  let safe = String(rawName || fallback).replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").trim();
+  if (!safe || safe === "." || safe === ".." || /^\.+$/.test(safe)) safe = fallback;
+  if (WIN_RESERVED_RE.test(safe)) safe = "_" + safe;
+  return safe;
+}
+
+async function assertSafeWriteTarget(fs, path, realBase, fileName, fallback) {
+  const safe = sanitizeOutputFileName(path.basename(String(fileName || fallback)), fallback);
+  const full = path.resolve(realBase, safe);
+  if (!full.startsWith(realBase + path.sep) && full !== realBase) {
+    throw new Error(`产物文件名越界：${fileName}`);
+  }
+  try {
+    const lst = await fs.lstat(full);
+    if (lst.isSymbolicLink() || !lst.isFile()) {
+      throw new Error(`拒绝覆盖符号链接或非普通文件：${safe}`);
+    }
+  } catch (e) {
+    if (!e || e.code !== "ENOENT") throw e;
+  }
+  return { safe, full };
+}
+
 async function saveProductFiles(files, outputDir) {
   const fs = await nodeFs();
   const path = await import("node:path");
@@ -510,9 +545,7 @@ async function saveProductFiles(files, outputDir) {
     : base;
   const saved = [];
   for (const f of files) {
-    const safe = path.basename(String(f.name || "download.bin")).replace(/[<>:"/\\|?*\x00-\x1f]/g, "_") || "download.bin";
-    const full = path.resolve(realBase, safe);
-    if (!full.startsWith(realBase + path.sep) && full !== realBase) throw new Error(`产物文件名越界：${f.name}`);
+    const { safe, full } = await assertSafeWriteTarget(fs, path, realBase, f.name, "download.bin");
     await fs.writeFile(full, f.bytes);
     saved.push({ ...f, name: safe, path: full });
   }
@@ -522,9 +555,8 @@ async function saveProductFiles(files, outputDir) {
 async function saveTextOutputFile(text, savedDir, fileName = "output.txt") {
   const fs = await nodeFs();
   const path = await import("node:path");
-  const safe = path.basename(String(fileName || "output.txt")).replace(/[<>:"/\\|?*\x00-\x1f]/g, "_") || "output.txt";
-  const full = path.resolve(savedDir, safe);
-  if (!full.startsWith(savedDir + path.sep) && full !== savedDir) throw new Error(`输出文本文件名越界：${fileName}`);
+  const realBase = await fs.realpath(savedDir).catch(() => path.resolve(savedDir));
+  const { full } = await assertSafeWriteTarget(fs, path, realBase, fileName, "output.txt");
   await fs.writeFile(full, String(text), "utf8");
   return full;
 }
@@ -554,6 +586,31 @@ function clampText(text, max = MAX_TEXT_CHARS) {
 }
 
 function clampJsonResult(obj) {
+  if (Array.isArray(obj)) {
+    let text;
+    try {
+      text = JSON.stringify(obj, null, 2);
+    } catch (e) {
+      return {
+        text: JSON.stringify({
+          code: "EBCTF_MCP_SERIALIZE",
+          message: `结果序列化失败：${e && e.message ? e.message : e}`,
+          retryable: false,
+        }, null, 2),
+        isError: true,
+      };
+    }
+    if (text.length <= MAX_RESULT_JSON_CHARS) return { text, isError: false };
+    return {
+      text: JSON.stringify({
+        code: "EBCTF_MCP_OUTPUT_TOO_LARGE",
+        message: `数组结果 ${text.length} 字符超过上限 ${MAX_RESULT_JSON_CHARS} 字符`,
+        totalItems: obj.length,
+        preview: obj.slice(0, 50),
+      }, null, 2),
+      isError: true,
+    };
+  }
   const copy = { ...obj };
   // 先按字段上限预截断，避免对超大报告（例如 40MB base64 文本）做一次完整 stringify。
   for (const field of ["text", "content"]) {
@@ -742,7 +799,7 @@ async function dispatchMcpTool(name, args = {}) {
       if (!input) return wrap("（空输入）", true);
       const limit = Number.isFinite(args.limit) && args.limit > 0 ? Math.min(args.limit, 50) : 15;
       const hits = [];
-      for (const op of visibleOps(false)) {
+      for (const op of visibleOps(includeUnsafe())) {
         if (op.requiresBridge || typeof op.detect !== "function") continue;
         let score = 0;
         try { score = Number(op.detect(input)) || 0; } catch { score = 0; }
@@ -801,7 +858,7 @@ async function dispatchMcpTool(name, args = {}) {
           if (input !== '' || bytes || Object.prototype.hasOwnProperty.call(p, 'fields')) return fail('EBCTF_MCP_INPUT_CONFLICT', 'Named fields cannot be combined with primary input/file or params.fields');
           if (!op.fields?.length) return fail('EBCTF_MCP_INPUT_FIELDS', 'This operation has no named input fields');
           if (!args.fields || typeof args.fields !== 'object' || Array.isArray(args.fields) || !Object.keys(args.fields).length) return fail('EBCTF_MCP_INPUT_FIELDS', 'Named fields must be a nonempty object');
-          const normalized = normalizeInput(op, { inputKind: 'text', input: '', fields: args.fields, params: p });
+          const normalized = normalizeInput(op, { direction: dir, inputKind: 'text', input: '', fields: args.fields, params: p });
           const adapted = legacyInvocation(op, normalized);
           input = adapted.input;
           p = adapted.params;
@@ -941,16 +998,33 @@ async function dispatchMcpTool(name, args = {}) {
       const safePath = await assertInsideWorkspace(args.path, "path");
       const st = await fs.stat(safePath);
       if (!st.isFile()) return wrap(`不是文件：${args.path}`, true);
-      const limit = Math.max(1, Math.min(Number(args.maxBytes) || 1024 * 1024, 8 * 1024 * 1024));
-      const bytes = new Uint8Array(await fs.readFile(safePath));
-      const slice = bytes.subarray(0, limit);
+      const limit = Math.max(1, Math.min(Number(args.maxBytes) || 128 * 1024, 8 * 1024 * 1024));
+      const readLen = Math.min(st.size, limit);
+      const slice = new Uint8Array(readLen);
+      if (readLen > 0) {
+        const fh = await fs.open(safePath, "r");
+        try {
+          let offset = 0;
+          while (offset < readLen) {
+            const { bytesRead } = await fh.read(slice, offset, readLen - offset, offset);
+            if (!bytesRead) break;
+            offset += bytesRead;
+          }
+        } finally {
+          await fh.close();
+        }
+      }
+      // 仅对读取片段算 sha256（大文件不整体读入内存防 OOM）；整文件未截断时两者一致。
+      const sliceSha = await sha256Hex(slice);
       const enc = args.encoding || "auto";
       let content = bytesToText(slice, enc);
       let used = enc;
       if (content == null) { content = bytesToB64(slice); used = "base64"; }
       return json({
-        path: args.path, size: bytes.length, readBytes: slice.length, truncated: bytes.length > slice.length,
-        mime: guessMime(bytes), encoding: used, sha256: await sha256Hex(bytes), content,
+        path: args.path, size: st.size, readBytes: slice.length, truncated: st.size > slice.length,
+        mime: guessMime(slice), encoding: used, sha256: sliceSha,
+        ...(st.size > slice.length ? { sha256Scope: "readBytes" } : {}),
+        content,
       });
     }
 
@@ -1091,9 +1165,12 @@ export function readMcpResourceContents(uri) {
  * @param {{timeoutMs?:number, signal?:AbortSignal}} [opts]
  */
 export async function handleMcpRequest(req, opts = {}) {
-  const { id, method, params } = req || {};
-  const isNotification = (!req || !Object.prototype.hasOwnProperty.call(req, "id") || id === undefined)
-    && typeof method === "string" && method.startsWith("notifications/");
+  if (!req || typeof req !== "object" || Array.isArray(req) || typeof req.method !== "string") {
+    return { jsonrpc: "2.0", id: (req && typeof req === "object" && "id" in req) ? req.id : null, error: { code: -32600, message: "Invalid Request" } };
+  }
+  const { id, method, params } = req;
+  const isNotification = (!Object.prototype.hasOwnProperty.call(req, "id") || id === undefined)
+    && method.startsWith("notifications/");
   if (isNotification) return null;
   const ok = (result) => ({ jsonrpc: "2.0", id, result });
   const err = (code, message) => ({ jsonrpc: "2.0", id, error: { code, message } });
@@ -1112,8 +1189,14 @@ export async function handleMcpRequest(req, opts = {}) {
     const { name, arguments: args } = params || {};
     let timeoutMs = opts.timeoutMs;
     if (timeoutMs === undefined && params) {
-      timeoutMs = params.timeoutMs;
-      if (timeoutMs === undefined && params._meta) timeoutMs = params._meta.timeoutMs;
+      const clientTimeout = params.timeoutMs !== undefined ? params.timeoutMs : params._meta?.timeoutMs;
+      // 不可信客户端传 timeoutMs<=0 绝不允许关闭服务端超时保护；强制钳制在 [100ms, 300s]。
+      if (clientTimeout !== undefined) {
+        const n = Number(clientTimeout);
+        if (Number.isFinite(n) && n > 0) {
+          timeoutMs = Math.max(100, Math.min(n, 300_000));
+        }
+      }
     }
     try {
       const result = await callMcpTool(name, args || {}, { timeoutMs, signal: opts.signal });
@@ -1168,7 +1251,7 @@ export function exportManifest() {
     capabilities: { tools: {}, resources: {} },
     tools: MCP_TOOLS,
     resources: resourceDescriptors(),
-    stats: { ops: opCount, categories: CATEGORIES.length },
+    stats: { ops: opCount, categories: visibleCategories().length },
     usage: {
       inProcess: "浏览器内调 handleMcpRequest(jsonrpc) 即可，零外发无端口。",
       stdio: "桌面 MCP 客户端（Claude Desktop 等）走 Node stdio server，见 mcp/README.md。",

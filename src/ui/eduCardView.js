@@ -344,13 +344,96 @@ export function linkifyDomTextNodes(root, opts) {
   }
 }
 
+const EDU_ALLOWED_INLINE_TAG_RE = /<\/?(?:b|i|em|strong|sub|sup|code|kbd|mark|small|span|br)(?:\s+class="[\w\s-]+")?\s*\/?>/i;
+const EDU_SAFE_TAGS = new Set([
+  "table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption",
+  "ul", "ol", "li", "pre", "code", "div", "span", "p", "br", "hr",
+  "figure", "figcaption", "blockquote", "strong", "em", "b", "i",
+  "sub", "sup", "kbd", "mark", "small", "a",
+]);
+const EDU_SAFE_ATTRS = new Set(["class", "colspan", "rowspan", "scope", "dir", "lang", "title"]);
+const EDU_TAG_TOKEN_RE = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)([^>]*)>/g;
+
+// 仅保留合法 HTML 边界的白名单标签与已知危险标签（交由 DOMParser 剥除），
+// 其余非 HTML 尖括号（如数学内积 `<r,b_i*>`、`<b,c>`）先转义为字面 `&lt;...&gt;`，
+// 避免混排在含 `<b>` 等标签的段落中被 DOMParser 吞掉。
+function preserveNonHtmlAngleBrackets(rawHtml) {
+  const s = String(rawHtml ?? "");
+  return s.replace(EDU_TAG_TOKEN_RE, (m, slash, name, rest) => {
+    const tag = name.toLowerCase();
+    const isHtmlBoundary = rest === "" || /^[\s/]/.test(rest);
+    if (isHtmlBoundary && (EDU_SAFE_TAGS.has(tag) || /^(?:script|style|iframe|object|embed|svg|math|img|video|audio|link|meta|base|form|input|button|textarea|select|details|summary)$/.test(tag))) {
+      return m;
+    }
+    return `&lt;${slash}${name}${rest}&gt;`;
+  });
+}
+
+function sanitizeEduHtmlToFragment(rawHtml) {
+  const frag = document.createDocumentFragment();
+  if (!rawHtml) return frag;
+  let doc = null;
+  if (typeof DOMParser === "function") {
+    try { doc = new DOMParser().parseFromString(preserveNonHtmlAngleBrackets(rawHtml), "text/html"); } catch { doc = null; }
+  }
+  if (!doc || !doc.body) {
+    frag.append(document.createTextNode(String(rawHtml)));
+    return frag;
+  }
+  const cloneSafe = (node) => {
+    if (node.nodeType === 3) return document.createTextNode(node.nodeValue || "");
+    if (node.nodeType !== 1) return null;
+    const tag = node.tagName.toLowerCase();
+    if (tag === "script" || tag === "style" || tag === "iframe" || tag === "object" || tag === "embed" || tag === "svg" || tag === "math") {
+      return null;
+    }
+    if (!EDU_SAFE_TAGS.has(tag)) {
+      const sub = document.createDocumentFragment();
+      for (const ch of node.childNodes) {
+        const c = cloneSafe(ch);
+        if (c) sub.append(c);
+      }
+      return sub;
+    }
+    const clean = document.createElement(tag);
+    for (const attr of node.attributes) {
+      const name = attr.name.toLowerCase();
+      if (EDU_SAFE_ATTRS.has(name)) {
+        clean.setAttribute(name, attr.value);
+      } else if (tag === "a" && name === "href") {
+        const trimmedHref = String(attr.value || "").trim();
+        if (!trimmedHref || trimmedHref.startsWith("//") || /^\/\\/.test(trimmedHref)) continue;
+        try {
+          const u = new URL(trimmedHref, "https://invalid.local/");
+          const isRel = trimmedHref.startsWith("#") || (trimmedHref.startsWith("/") && !trimmedHref.startsWith("//")) || trimmedHref.startsWith("./");
+          if (isRel || u.protocol === "http:" || u.protocol === "https:") {
+            clean.setAttribute("href", trimmedHref);
+            clean.setAttribute("target", "_blank");
+            clean.setAttribute("rel", "noopener noreferrer");
+          }
+        } catch { /* 拒绝非法 href */ }
+      }
+    }
+    for (const ch of node.childNodes) {
+      const c = cloneSafe(ch);
+      if (c) clean.append(c);
+    }
+    return clean;
+  };
+  for (const ch of doc.body.childNodes) {
+    const c = cloneSafe(ch);
+    if (c) frag.append(c);
+  }
+  return frag;
+}
+
 export function parseInline(text, plainMath, opts) {
   const frag = document.createDocumentFragment();
   const pushPlain = (target, s) => {
     if (!s) return;
-    if (/<[a-z][\s\S]*?>/i.test(s)) {
+    if (EDU_ALLOWED_INLINE_TAG_RE.test(s)) {
       const span = el("span", { class: "edu-rich" });
-      span.innerHTML = s;
+      span.append(sanitizeEduHtmlToFragment(s));
       if (opts && opts.linkAlgos) linkifyDomTextNodes(span, opts);
       target.append(span);
     } else if (opts && opts.linkAlgos) {
@@ -414,7 +497,7 @@ export function renderMarkdownBlocks(text, parse, linkOpts) {
     for (const seg of source.split(/\n\n+/).filter(Boolean)) {
       if (/^\s*<(table|ul|ol|pre|div|figure|blockquote)\b/i.test(seg)) {
         const block = el("div", { class: "edu-rich-block" });
-        block.innerHTML = seg;
+        block.append(sanitizeEduHtmlToFragment(seg));
         if (linkOpts && linkOpts.linkAlgos) linkifyDomTextNodes(block, linkOpts);
         wrap.append(block);
         continue;

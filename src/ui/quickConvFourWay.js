@@ -43,7 +43,7 @@ const FALLBACK = {
   "ui.qc.fourWay.bitsLabel": "比特长度",
   "ui.qc.fourWay.utf8StatusOk": "UTF-8 无损可逆",
   "ui.qc.fourWay.utf8StatusRaw": "非 UTF-8 原始字节（已启用 \\xNN 转义保护）",
-  "ui.qc.fourWay.hintEmpty": "在任意输入框输入或粘贴内容，其余 3 路编码与长度匹配算法即时同步更新。",
+  "ui.qc.fourWay.hintEmpty": "",
   "ui.qc.fourWay.matchTitle": "按字节长度匹配候选密码学算法",
   "ui.qc.fourWay.matchNone": "当前长度暂无常见定长密码算法匹配（可尝试输入 16/20/28/32/48/64/65/128/256 字节）。",
   "ui.qc.fourWay.group.hash": "哈希摘要 (Hash)",
@@ -192,7 +192,7 @@ export function renderQuickConvFourWayPanel(container) {
       notice.textContent = `! ${res.warning}`;
       notice.classList.add("qc-warn");
     } else {
-      notice.textContent = res.byteLen === 0 ? tt("ui.qc.fourWay.hintEmpty") : "";
+      notice.textContent = "";
       notice.classList.remove("qc-warn");
     }
 

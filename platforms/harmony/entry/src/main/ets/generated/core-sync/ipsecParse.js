@@ -1,10 +1,10 @@
 /*
- * ipsecParse.js — IKEv1 / IKEv2 / GM/T 0022-2014 / NAT-T / ESP / AH 报文解析器（cat:'forensic'，单向 run）。
+ * ipsecParse.js — IKEv1 / IKEv2 / GM/T 0022-2023 / NAT-T / ESP / AH 报文解析器（cat:'forensic'，单向 run）。
  *
  * 规范依据：
  *   - RFC 2408 (ISAKMP) & RFC 2409 (IKEv1)：28 字节 ISAKMP 头、SA/Proposal/Transform 载荷链与 TV/TLV 属性
  *   - RFC 7296 (IKEv2)：IKE_SA_INIT / IKE_AUTH / CREATE_CHILD_SA / INFORMATIONAL 与载荷链（SA/KE/IDi/IDr/CERT/AUTH/Ni/Nr/N/D/V/TSi/TSr/SK）
- *   - GM/T 0022-2014《IPSec VPN 密码应用规范》：SM1 / SM4 / SM2 / SM3 / HMAC-SM3 算法与变换标识
+ *   - GM/T 0022-2023《IPSec VPN 密码应用规范》：SM1 / SM4 / SM2 / SM3 / HMAC-SM3 算法与变换标识
  *   - RFC 3948 (NAT-T UDP 4500 Non-ESP Marker 0x00000000 与 UDP 封装 ESP)
  *   - RFC 4303 (ESP, IP 协议号 50) & RFC 4302 (AH, IP 协议号 51)
  *
@@ -114,11 +114,11 @@ const IKEV2_ENCR_IDS = Object.freeze({
   20: "ENCR_AES_GCM_16",
   23: "ENCR_CAMELLIA_CBC",
   28: "ENCR_CHACHA20_POLY1305",
-  128: "ENCR_SM1_CBC (GM/T 0022-2014)",
-  129: "ENCR_SM4_CBC (GM/T 0022-2014)",
-  1024: "ENCR_SM1_CBC (GM/T 0022-2014)",
-  1025: "ENCR_SM4_CBC (GM/T 0022-2014)",
-  1026: "ENCR_SM4_GCM (GM/T 0022-2014)",
+  128: "ENCR_SM1_CBC (GM/T 0022-2023)",
+  129: "ENCR_SM4_CBC (GM/T 0022-2023)",
+  1024: "ENCR_SM1_CBC (GM/T 0022-2023)",
+  1025: "ENCR_SM4_CBC (GM/T 0022-2023)",
+  1026: "ENCR_SM4_GCM (GM/T 0022-2023)",
 });
 
 const IKEV2_PRF_IDS = Object.freeze({
@@ -129,8 +129,8 @@ const IKEV2_PRF_IDS = Object.freeze({
   6: "PRF_HMAC_SHA2_384",
   7: "PRF_HMAC_SHA2_512",
   8: "PRF_AES128_CMAC",
-  128: "PRF_HMAC_SM3 (GM/T 0022-2014)",
-  1024: "PRF_HMAC_SM3 (GM/T 0022-2014)",
+  128: "PRF_HMAC_SM3 (GM/T 0022-2023)",
+  1024: "PRF_HMAC_SM3 (GM/T 0022-2023)",
 });
 
 const IKEV2_INTEG_IDS = Object.freeze({
@@ -141,8 +141,8 @@ const IKEV2_INTEG_IDS = Object.freeze({
   12: "AUTH_HMAC_SHA2_256_128",
   13: "AUTH_HMAC_SHA2_384_192",
   14: "AUTH_HMAC_SHA2_512_256",
-  128: "AUTH_HMAC_SM3 (GM/T 0022-2014)",
-  1024: "AUTH_HMAC_SM3 (GM/T 0022-2014)",
+  128: "AUTH_HMAC_SM3 (GM/T 0022-2023)",
+  1024: "AUTH_HMAC_SM3 (GM/T 0022-2023)",
 });
 
 const DH_GROUPS = Object.freeze({
@@ -160,8 +160,8 @@ const DH_GROUPS = Object.freeze({
   21: "ECP-521",
   31: "Curve25519",
   32: "Curve448",
-  128: "SM2-256 ECC (GM/T 0022-2014)",
-  1024: "SM2-256 ECC (GM/T 0022-2014)",
+  128: "SM2-256 ECC (GM/T 0022-2023)",
+  1024: "SM2-256 ECC (GM/T 0022-2023)",
 });
 
 const IKEV1_ISAKMP_ENCR = Object.freeze({
@@ -173,9 +173,9 @@ const IKEV1_ISAKMP_ENCR = Object.freeze({
   6: "CAST-CBC",
   7: "AES-CBC",
   8: "Camellia-CBC",
-  128: "SM1-CBC (GM/T 0022-2014)",
-  129: "SM4-CBC (GM/T 0022-2014)",
-  130: "ZUC (GM/T 0022-2014)",
+  128: "SM1-CBC (GM/T 0022-2023)",
+  129: "SM4-CBC (GM/T 0022-2023)",
+  130: "ZUC (GM/T 0022-2023)",
 });
 
 const IKEV1_ISAKMP_HASH = Object.freeze({
@@ -185,8 +185,8 @@ const IKEV1_ISAKMP_HASH = Object.freeze({
   4: "SHA2-256",
   5: "SHA2-384",
   6: "SHA2-512",
-  20: "SM3 (GM/T 0022-2014)",
-  128: "SM3 (GM/T 0022-2014)",
+  20: "SM3 (GM/T 0022-2023)",
+  128: "SM3 (GM/T 0022-2023)",
 });
 
 const IKEV1_ISAKMP_AUTH = Object.freeze({
@@ -195,8 +195,8 @@ const IKEV1_ISAKMP_AUTH = Object.freeze({
   3: "RSA Signatures",
   4: "Encryption with RSA",
   5: "Revised Encryption with RSA",
-  128: "SM2 Signature (GM/T 0022-2014)",
-  129: "SM2 Encryption (GM/T 0022-2014)",
+  128: "SM2 Signature (GM/T 0022-2023)",
+  129: "SM2 Encryption (GM/T 0022-2023)",
   65001: "XAUTH Pre-shared Key",
 });
 
@@ -207,8 +207,8 @@ const IKEV1_ESP_TRANS = Object.freeze({
   12: "ESP_AES_CBC",
   13: "ESP_AES_CTR",
   20: "ESP_AES_GCM_16",
-  128: "ESP_SM1_CBC (GM/T 0022-2014)",
-  129: "ESP_SM4_CBC (GM/T 0022-2014)",
+  128: "ESP_SM1_CBC (GM/T 0022-2023)",
+  129: "ESP_SM4_CBC (GM/T 0022-2023)",
 });
 
 const IKEV1_AH_TRANS = Object.freeze({
@@ -217,7 +217,7 @@ const IKEV1_AH_TRANS = Object.freeze({
   5: "AH_SHA256",
   6: "AH_SHA384",
   7: "AH_SHA512",
-  128: "AH_HMAC_SM3 (GM/T 0022-2014)",
+  128: "AH_HMAC_SM3 (GM/T 0022-2023)",
 });
 
 const IKEV1_IPSEC_AUTH_ATTR = Object.freeze({
@@ -226,7 +226,7 @@ const IKEV1_IPSEC_AUTH_ATTR = Object.freeze({
   5: "HMAC-SHA2-256",
   6: "HMAC-SHA2-384",
   7: "HMAC-SHA2-512",
-  128: "HMAC-SM3 (GM/T 0022-2014)",
+  128: "HMAC-SM3 (GM/T 0022-2023)",
 });
 
 const ID_TYPES = Object.freeze({
@@ -262,7 +262,7 @@ const AUTH_METHODS = Object.freeze({
   10: "ECDSA SHA-384 on P-384",
   11: "ECDSA SHA-512 on P-521",
   14: "Digital Signature (RFC 7427)",
-  128: "SM2 Digital Signature (GM/T 0022-2014)",
+  128: "SM2 Digital Signature (GM/T 0022-2023)",
 });
 
 const NOTIFY_TYPES = Object.freeze({
@@ -992,7 +992,7 @@ export function parseIpsecPacket(input, opts = {}) {
 // ============================================================
 export function formatIpsecReport(parsed) {
   const lines = [];
-  lines.push(`=== IPsec / IKE / GM/T 0022-2014 报文解析 (${parsed.sourceType.toUpperCase()}) ===`);
+  lines.push(`=== IPsec / IKE / GM/T 0022-2023 报文解析 (${parsed.sourceType.toUpperCase()}) ===`);
   lines.push(`提取消息数: ${parsed.ipsecMessageCount}`);
   lines.push("");
 
@@ -1063,7 +1063,7 @@ register({
   cat: "forensic",
   acceptsBytes: true,
   name: "IPsec / IKE / GM 0022 报文解析",
-  desc: "解析 IKEv1 (RFC 2409)、IKEv2 (RFC 7296)、GM/T 0022-2014 国密 IPSec VPN（SM1/SM4/SM2/SM3）、NAT-T UDP 4500、ESP 与 AH 报文及 PCAP/PCAPNG 抓包",
+  desc: "解析 IKEv1 (RFC 2409)、IKEv2 (RFC 7296)、GM/T 0022-2023 国密 IPSec VPN（SM1/SM4/SM2/SM3）、NAT-T UDP 4500、ESP 与 AH 报文及 PCAP/PCAPNG 抓包",
   params: [
     {
       key: "proto",

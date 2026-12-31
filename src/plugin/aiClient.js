@@ -17,20 +17,67 @@
 import { MCP_TOOLS, callMcpTool } from "./mcpBridge.js";
 import { allAiProviders } from "./pluginHost.js";
 
-const STORE = "ebctf_ai_config"; // { providerId, endpoint, apiKey, model }
+const STORE = "ebctf_ai_config"; // { providerId, endpoint, model } — apiKey 仅留会话内存，严禁落盘
+const DEFAULT_AI_TIMEOUT_MS = 60_000;
+let _sessionApiKey = "";
 
-/** 读取用户本地 AI 配置（不存在返回空壳，全部字段空 = 未配置 = 不发请求）。 */
-export function getAiConfig() {
-  try {
-    const raw = localStorage.getItem(STORE);
-    if (raw) return JSON.parse(raw);
-  } catch { /* 忽略 */ }
-  return { providerId: "openai-compat", endpoint: "", apiKey: "", model: "" };
+function validateAiEndpoint(rawEndpoint) {
+  const s = String(rawEndpoint || "").trim();
+  if (!s) throw new Error("未配置 AI endpoint");
+  let u;
+  try { u = new URL(s); } catch { throw new Error("AI endpoint 不是合法 URL"); }
+  const isLoopback = u.hostname === "127.0.0.1" || u.hostname === "localhost" || u.hostname === "[::1]";
+  if (u.protocol !== "https:" && !(u.protocol === "http:" && isLoopback)) {
+    throw new Error("安全限制：AI endpoint 仅允许 HTTPS（本机回环 127.0.0.1/localhost 除外）");
+  }
+  return u.href.replace(/\/+$/, "");
 }
 
-/** 保存 AI 配置到本地（仅本地，绝不外发）。 */
+function buildChatCompletionsUrl(rawEndpoint) {
+  const base = validateAiEndpoint(rawEndpoint);
+  if (/\/chat\/completions$/i.test(base)) return base;
+  if (/\/v1$/i.test(base)) return `${base}/chat/completions`;
+  return `${base}/v1/chat/completions`;
+}
+
+/** 读取用户本地 AI 配置（apiKey 仅取会话内存，顺手清除历史残留的明文 apiKey）。 */
+export function getAiConfig() {
+  const base = { providerId: "openai-compat", endpoint: "", apiKey: _sessionApiKey, model: "" };
+  try {
+    const raw = localStorage.getItem(STORE);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") {
+        if ("apiKey" in parsed && parsed.apiKey) {
+          const clean = {
+            providerId: String(parsed.providerId || "openai-compat"),
+            endpoint: String(parsed.endpoint || ""),
+            model: String(parsed.model || ""),
+          };
+          try { localStorage.setItem(STORE, JSON.stringify(clean)); } catch { /* 隐私模式忽略 */ }
+        }
+        return {
+          providerId: String(parsed.providerId || "openai-compat"),
+          endpoint: String(parsed.endpoint || ""),
+          apiKey: _sessionApiKey,
+          model: String(parsed.model || ""),
+        };
+      }
+    }
+  } catch { /* 忽略 */ }
+  return base;
+}
+
+/** 保存 AI 非敏感配置到本地（apiKey 仅保存于当前会话内存，严禁写入 localStorage）。 */
 export function setAiConfig(cfg) {
-  try { localStorage.setItem(STORE, JSON.stringify(cfg)); } catch { /* 隐私模式忽略 */ }
+  const c = cfg && typeof cfg === "object" ? cfg : {};
+  if ("apiKey" in c) _sessionApiKey = String(c.apiKey || "");
+  const persisted = {
+    providerId: String(c.providerId || "openai-compat"),
+    endpoint: String(c.endpoint || ""),
+    model: String(c.model || ""),
+  };
+  try { localStorage.setItem(STORE, JSON.stringify(persisted)); } catch { /* 隐私模式忽略 */ }
 }
 
 /** 是否已配置可用（endpoint + apiKey 都填了）。未配置时 UI 灰置、绝不发请求。 */
@@ -46,12 +93,12 @@ const OPENAI_COMPAT = {
   label: "OpenAI 兼容 (/v1/chat/completions)",
  /**
  * @param {Array<{role:string,content:string}>} messages
- * @param {{model?:string, tools?:any[], signal?:AbortSignal, temperature?:number}} opts
+ * @param {{model?:string, tools?:any[], signal?:AbortSignal, temperature?:number, timeoutMs?:number}} opts
  */
   async chat(messages, opts = {}) {
     const cfg = getAiConfig();
     if (!cfg.endpoint || !cfg.apiKey) throw new Error("未配置 AI endpoint / apiKey");
-    const url = cfg.endpoint.replace(/\/+$/, "") + "/v1/chat/completions";
+    const url = buildChatCompletionsUrl(cfg.endpoint);
     const body = {
       model: opts.model || cfg.model || "gpt-4o-mini",
       messages,
@@ -61,15 +108,29 @@ const OPENAI_COMPAT = {
       body.tools = opts.tools;
       body.tool_choice = "auto";
     }
-    const resp = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${cfg.apiKey}`,
-      },
-      body: JSON.stringify(body),
-      signal: opts.signal,
-    });
+    const timeoutMs = Number.isFinite(opts.timeoutMs) && opts.timeoutMs > 0 ? opts.timeoutMs : DEFAULT_AI_TIMEOUT_MS;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(new Error(`AI 请求超时（${timeoutMs}ms）`)), timeoutMs);
+    const onExternalAbort = () => ctrl.abort(opts.signal?.reason);
+    if (opts.signal) {
+      if (opts.signal.aborted) { clearTimeout(timer); ctrl.abort(opts.signal.reason); }
+      else opts.signal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+    let resp;
+    try {
+      resp = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${cfg.apiKey}`,
+        },
+        body: JSON.stringify(body),
+        signal: ctrl.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+      if (opts.signal) opts.signal.removeEventListener("abort", onExternalAbort);
+    }
     if (!resp.ok) {
       const errText = await resp.text().catch(() => "");
       throw new Error(`AI 请求失败 ${resp.status}：${errText.slice(0, 200)}`);
@@ -81,7 +142,7 @@ const OPENAI_COMPAT = {
 
 /** 全部可用 provider = 内置 + 插件注册的。 */
 export function listProviders() {
-  return [OPENAI_COMPAT, ...allAiProviders()];
+  return [OPENAI_COMPAT, ...allAiProviders().filter((p) => p && typeof p.chat === "function")];
 }
 
 function getProvider(id) {
@@ -92,17 +153,22 @@ function getProvider(id) {
 
 /**
  * 暴露给 AI 的工具集（OpenAI function-calling 形状），从 MCP 单一事实源派生。
- * MCP 的 inputSchema 就是 function-calling 的 parameters，两者同为 JSON Schema。
- * AI 只能通过这些工具操作工具箱，每个工具都在本地执行、结果回灌，拿不到网络/文件系统等原语。
+ * 浏览器端无文件系统权限，不向远端 AI 暴露 `ebctf_read_file`。
  */
-export const AI_TOOLS = MCP_TOOLS.map((t) => ({
-  type: "function",
-  function: { name: t.name, description: t.description, parameters: t.inputSchema },
-}));
+const BROWSER_BLOCKED_AI_TOOLS = new Set(["ebctf_read_file"]);
+export const AI_TOOLS = MCP_TOOLS
+  .filter((t) => !BROWSER_BLOCKED_AI_TOOLS.has(t.name))
+  .map((t) => ({
+    type: "function",
+    function: { name: t.name, description: t.description, parameters: t.inputSchema },
+  }));
 
 /** 在本地执行 AI 请求的工具调用，转发给 MCP 后把 content 拍平成字符串回灌给 AI。 */
-export async function execAiTool(name, args) {
-  const result = await callMcpTool(name, args || {});
+export async function execAiTool(name, args, opts = {}) {
+  if (BROWSER_BLOCKED_AI_TOOLS.has(name)) {
+    return JSON.stringify({ code: "EBCTF_AI_TOOL_BLOCKED", message: `浏览器端 AI 不可调用 ${name}` });
+  }
+  const result = await callMcpTool(name, args || {}, { signal: opts.signal });
   return result.content?.[0]?.text ?? "";
 }
 
@@ -129,7 +195,7 @@ export async function chatWithTools(messages, opts = {}) {
       let args = {};
       try { args = JSON.parse(call.function.arguments || "{}"); } catch { /* 参数非法当空 */ }
       opts.onStep?.({ tool: call.function.name, args });
-      const result = await execAiTool(call.function.name, args);
+      const result = await execAiTool(call.function.name, args, { signal: opts.signal });
       convo.push({ role: "tool", tool_call_id: call.id, content: result });
     }
   }

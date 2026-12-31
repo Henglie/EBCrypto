@@ -14,7 +14,7 @@ import {
   outputPortOf,
   canConnect,
 } from "./ports.js";
-import { findSensitiveValues as findSensitiveValuesCore } from "../../core/secretPolicy.js";
+import { findSensitiveValues as findSensitiveValuesCore, isSensitiveParamKey } from "../../core/secretPolicy.js";
 import { allowedDirectionsOf, defaultDirectionOf, resolveOp } from "./runtime.js";
 import { cloneValue, encodeValues, decodeValues } from './values.js';
 
@@ -754,7 +754,8 @@ export function stableStringify(value) {
     if (t === "bigint") return JSON.stringify(v.toString());
     if (t === "undefined" || t === "function" || t === "symbol") return "null";
     if (Array.isArray(v)) return "[" + v.map((x) => (x === undefined ? "null" : walk(x))).join(",") + "]";
-    if (v instanceof Uint8Array) return JSON.stringify({ $bytes: bytesToHex(v) });
+    if (v instanceof ArrayBuffer) return JSON.stringify({ $bytes: bytesToHex(new Uint8Array(v)) });
+    if (ArrayBuffer.isView(v)) return JSON.stringify({ $bytes: bytesToHex(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)) });
     if (v instanceof Map) {
       const obj = {};
       for (const [k, val] of v) obj[String(k)] = val;
@@ -809,13 +810,51 @@ export function exportGraphJSON(graph, opts = {}) {
   const stripped = [];
   if (stripSensitive) {
     const hits = findSensitiveValues(out, opts);
+    const byId = new Map(out.nodes.map((n) => [n.id, n]));
+    const incoming = new Map(out.nodes.map((n) => [n.id, []]));
+    for (const edge of out.edges || []) incoming.get(edge.to.node)?.push(edge.from.node);
+    const tainted = new Set();
+    const taint = (id) => {
+      if (tainted.has(id)) return;
+      tainted.add(id);
+      for (const srcId of incoming.get(id) || []) taint(srcId);
+    };
     for (const h of hits) {
       if (!h.hasValue) {
         stripped.push({ ...h, action: "promoted-port" });
+        for (const edge of out.edges || []) {
+          if (edge.to.node === h.nodeId && edge.to.port === `param:${h.paramKey}`) taint(edge.from.node);
+        }
         continue;
       }
-      out.nodes.find((n) => n.id === h.nodeId).params[h.paramKey] = "";
+      const targetNode = byId.get(h.nodeId);
+      if (targetNode && targetNode.params) targetNode.params[h.paramKey] = "";
       stripped.push({ ...h, action: "blanked" });
+    }
+    for (const n of out.nodes) {
+      if (n.params?.sensitive === true && ["@input", "@const"].includes(n.opId)) {
+        taint(n.id);
+      }
+      if (n.params?.fields && typeof n.params.fields === "object") {
+        const op = resolveOp(n.opId, opts.registry);
+        const declKeys = (op?.params || []).filter((d) => d && d.sensitive === true).map((d) => d.key);
+        for (const [fk, fv] of Object.entries(n.params.fields)) {
+          if (fv != null && fv !== "" && isSensitiveParamKey(n.opId, fk, declKeys)) {
+            n.params.fields[fk] = "";
+            stripped.push({ nodeId: n.id, opId: n.opId, paramKey: `fields.${fk}`, path: `${n.id}.params.fields.${fk}`, promoted: false, hasValue: true, action: "blanked" });
+          }
+        }
+      }
+    }
+    for (const n of out.nodes) {
+      if (!tainted.has(n.id) || !n.params) continue;
+      for (const key of Object.keys(n.params)) {
+        if (["kind", "mode", "format", "count", "separator", "index", "path", "sensitive"].includes(key)) continue;
+        if (n.params[key] != null && n.params[key] !== "") {
+          n.params[key] = "";
+          stripped.push({ nodeId: n.id, opId: n.opId, paramKey: key, path: `${n.id}.params.${key}`, promoted: false, hasValue: true, action: "tainted-upstream" });
+        }
+      }
     }
   }
   const encoded = encodeValues(out);

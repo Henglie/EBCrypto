@@ -44,7 +44,7 @@ const fingerprint = () => Object.fromEntries(sourcePaths.map(path => {
 const baseline = fingerprint();
 const trafficIds = ["pcapParse", "pcapTcpReassemble", "pcapHttpExtract", "pcapDnsTunnel", "pcapIcmpPayload",
   "pcapFieldExtract", "httpDechunk", "trafficReadable", "ftpExtract", "tlsDecrypt", "wpaDecrypt", "pcapRepair"];
-const specialOps = ["cryptoTryAll", "stegSolve", "jphswinLaunch", "openpuffLaunch", "oursecretLaunch"];
+const specialOps = ["cryptoTryAll", "stegSolve", "jphsStego", "openPuffTool", "ourSecretTool"];
 const nonOpPages = ["home", "all", "recipe", "exhaust", "inspect", "codeimg", "quickconv", "about", "plugins"];
 const parameterOnlyExecuted = ["rsaModinv"];
 const uncovered = {

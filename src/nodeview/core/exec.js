@@ -401,7 +401,8 @@ export async function defaultRunNode(node, ctx) {
  *  4) 若被旁路的节点声明了 files 端口，files 端口输出空字节串（不伪造文件）。
  */
 function bypassValue(table, portInputs) {
-  const connected = table.inputs.filter((p) => portInputs[p.name]);
+  // 绝不把 param:*（如 param:key/iv/password）旁路成数据输出 out，防禁用加密节点泄漏明文密钥。
+  const connected = table.inputs.filter((p) => !String(p.name || "").startsWith("param:") && portInputs[p.name]);
   const first = connected[0] || null;
   const ignored = connected.slice(1).map((p) => p.name);
   const value = first ? portInputs[first.name] : textValue("");

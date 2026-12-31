@@ -161,7 +161,8 @@ export function renderHome(root, ctx) {
   );
 
   return () => {
-    save();
+    save.cancel();
+    setDraft("home", input.value);
     input.value = "";
   };
 }

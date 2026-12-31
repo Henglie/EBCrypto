@@ -22,6 +22,7 @@ import {
   uiServices,
   configureUiServices,
 } from '../../src/engine/index.js';
+import { setCtfFeaturesHidden } from '../../src/engine/presentationPreferences.js';
 
 const results = [];
 const check = async (name, fn) => {
@@ -54,6 +55,56 @@ try {
     assert.equal(await app.navigation.toggleFavorite('base64'), true);
     assert.equal(app.navigation.isFavorite('base64'), true);
     assert.equal(await app.navigation.toggleFavorite('base64'), false);
+  });
+
+  await check('navigationController: ctfFeaturesHidden keeps non-CTF #/op/<id> visible while masking CTF routes', async () => {
+    setCtfFeaturesHidden(true);
+    try {
+      const okOp = app.navigation.navigate('#/op/base64');
+      assert.equal(okOp.ok, true, 'Non-CTF op #/op/base64 must remain reachable when CTF features are hidden');
+      const okSha = app.navigation.navigate('#/op/sha256');
+      assert.equal(okSha.ok, true, 'Non-CTF op #/op/sha256 must remain reachable when CTF features are hidden');
+      const maskedImg = app.navigation.navigate('#/codeimg');
+      assert.equal(maskedImg.ok, false);
+      assert.equal(maskedImg.reason, 'route-masked');
+      const maskedCtfOp = app.navigation.navigate('#/op/pngChunkList');
+      assert.equal(maskedCtfOp.ok, false);
+      assert.equal(maskedCtfOp.reason, 'route-masked');
+    } finally {
+      setCtfFeaturesHidden(false);
+    }
+  });
+
+  await check('operationController: consent callbacks invoke platform.consent.network and platform.consent.mainThread without TypeError', async () => {
+    let networkCalled = 0;
+    let mainThreadCalled = 0;
+    const consentPlatform = createMemoryPlatformAdapter({
+      initialRoute: '#/home',
+      consent: {
+        async network() { networkCalled++; return false; },
+        async mainThread() { mainThreadCalled++; return true; },
+      },
+    });
+    const fakeEngine = {
+      ...engine,
+      async executeOp(_opId, opts) {
+        const netAllowed = await opts.confirmNetwork({ url: 'https://example.invalid' });
+        const limitAllowed = await opts.confirmLimit('Confirm main thread');
+        const customAllowed = await opts.confirmCustomMainThread('Confirm custom fallback');
+        return { ok: true, text: `${netAllowed}:${limitAllowed}:${customAllowed}`, files: [], warnings: [] };
+      },
+    };
+    const consentApp = createAppControllers({ engine: fakeEngine, platform: consentPlatform });
+    try {
+      await consentApp.routes.op.open('base64', { dir: 'encode', input: 'hi' });
+      const res = await consentApp.routes.op.run();
+      assert.equal(res.ok, true);
+      assert.equal(res.text, 'false:true:true');
+      assert.equal(networkCalled, 1);
+      assert.equal(mainThreadCalled, 2);
+    } finally {
+      consentApp.dispose();
+    }
   });
 
   await check('draftController: enforces secretPolicy & rejects recent-op history redline', async () => {
@@ -113,20 +164,31 @@ try {
     assert.equal(app.routes.recipe.redo(), true);
     assert.equal(app.routes.recipe.getState().steps.length, 2);
 
+    await app.routes.recipe.addStep('aes', { dir: 'encode', params: { key: 'TOPSECRETKEY1234', mode: 'CBC' } });
     const exported = JSON.parse(app.routes.recipe.exportJson({ includeInput: true }));
-    assert.equal(exported.steps.length, 2);
+    assert.equal(exported.steps.length, 3);
+    const aesStep = exported.steps[2];
+    assert.equal(aesStep.opId, 'aes');
+    assert.equal('value' in aesStep.params, false, 'exportJson must unwrap filterParams().value, not embed { value, stripped }');
+    assert.equal('stripped' in aesStep.params, false, 'exportJson must not leak stripped metadata keys');
+    assert.equal(aesStep.params.key, '', 'AES key must be blanked in exported JSON');
+    assert.equal(aesStep.params.mode, 'CBC', 'Non-sensitive AES params must be preserved');
 
     const nodeCore = await app.routes.nodes.loadNodeGraphCore();
     assert(nodeCore && typeof nodeCore === 'object');
   });
 
-  await check('Routes #5, #6, #7 gmController: sections, audit tabs, and SM self-test', async () => {
+  await check('Routes #5, #6, #7 gmController: sections, audit tabs, SM self-test and runGmEval', async () => {
     app.routes.gm.setSection('audit');
     app.routes.gm.setAuditTab('rsa');
     assert.equal(app.routes.gm.getState().section, 'audit');
     assert.equal(app.routes.gm.getState().auditTab, 'rsa');
     const st = await app.routes.gm.runSelfTest();
     assert.equal(st.ok, true);
+    const evalRes = await app.routes.gm.runGmEval('', { preset: 'demo_l3', outputFormat: 'json' });
+    assert.equal(evalRes.ok, true, `gmController.runGmEval failed: ${evalRes.error || ''}`);
+    const parsedEval = JSON.parse(evalRes.text);
+    assert(parsedEval && typeof parsedEval === 'object');
   });
 
   await check('Routes #8-#14 domain view controllers: inspect, codeimg, quickconv, all, plugins, tools, about', async () => {

@@ -150,11 +150,12 @@ export function mountVisualContractPanel({
     "data-visual-family": family,
     "data-visual-op": op.id,
     style: {
-      border: "1px solid var(--border, #d0d7de)",
+      border: "1px solid var(--outline-var)",
       borderRadius: "10px",
       padding: "10px 12px",
       marginBottom: "10px",
-      background: "var(--surface-2, rgba(127,127,127,0.04))",
+      background: "var(--surface-1)",
+      color: "var(--on-surface)",
     },
   });
   const familyTitle = {

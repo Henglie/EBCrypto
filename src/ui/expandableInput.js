@@ -312,7 +312,7 @@ const CSS = `
 
 .exp-overlay {
   position: fixed;
-  inset: 0;
+  inset: var(--desktop-chrome-h, 0px) 0 0 0;
   background: rgba(0, 0, 0, .5);
   display: flex;
   align-items: center;
@@ -328,7 +328,7 @@ const CSS = `
 .exp-dialog {
   width: 100%;
   max-width: 560px;
-  max-height: 82vh;
+  max-height: min(82vh, calc(100dvh - var(--desktop-chrome-h, 0px) - 32px));
   display: flex;
   flex-direction: column;
   background: var(--surface-2);
@@ -351,8 +351,8 @@ const CSS = `
 .exp-dialog.exp-editor-dialog {
   width: min(1320px, calc(100vw - 32px));
   max-width: 1440px;
-  height: min(860px, calc(100dvh - 32px));
-  max-height: calc(100dvh - 32px);
+  height: min(860px, calc(100dvh - var(--desktop-chrome-h, 0px) - 32px));
+  max-height: calc(100dvh - var(--desktop-chrome-h, 0px) - 32px);
   overflow: hidden;
   padding: 16px 20px;
 }
@@ -360,7 +360,7 @@ const CSS = `
   width: 100%;
   max-width: 560px;
   height: auto;
-  max-height: 82vh;
+  max-height: min(82vh, calc(100dvh - var(--desktop-chrome-h, 0px) - 32px));
   padding: var(--sp-5);
 }
 @media (max-width: 860px) {
@@ -368,8 +368,8 @@ const CSS = `
   .exp-dialog.exp-editor-dialog:not(.exp-editor-compact) {
     width: 100%;
     max-width: none;
-    height: 100dvh;
-    max-height: 100dvh;
+    height: 100%;
+    max-height: 100%;
     border-radius: 0;
   }
 }

@@ -23,7 +23,7 @@ const STYLE_ID = "ebctf-cipher-trace-drawer-styles";
 
 export const CIPHER_TRACE_TEXT = Object.freeze({
   title: ["分组密码轮级过程追踪", "Block Cipher Step-by-Step Trace"],
-  subtitle: ["SM4 (GB/T 32907-2016) · AES-128/192/256 (FIPS 197) · 纯本地离线计算", "SM4 (GB/T 32907-2016) · AES-128/192/256 (FIPS 197) · 100% Offline"],
+  subtitle: ["SM4 (GB/T 32907-2016) · AES-128/192/256 (FIPS 197)", "SM4 (GB/T 32907-2016) · AES-128/192/256 (FIPS 197)"],
   closeAria: ["关闭过程追踪抽屉", "Close trace drawer"],
   presetLabel: ["标准向量", "Standard Vector"],
   fillVectorBtn: ["填入标准向量", "Fill Standard Vector"],
@@ -233,17 +233,24 @@ export function openCipherTraceDrawer(options = {}) {
   const uid = Math.random().toString(36).slice(2, 8);
   const titleId = `ctd-title-${uid}`;
 
+  const ip = options.initialParams || options;
   const defaultVec = STANDARD_BLOCK_VECTORS.sm4_gbt32907_a1;
+  const rawAlg = ip.alg || options.trace?.meta?.algorithm || defaultVec.alg;
+  const rawKey = ip.key ?? (options.trace?.meta?.keyHex || defaultVec.key);
+  const cleanKeyHexLen = String(rawKey || "").replace(/[^0-9a-fA-F]/g, "").length;
+  const resolvedAlg = rawAlg === "AES-128" && cleanKeyHexLen === 48 ? "AES-192"
+    : rawAlg === "AES-128" && cleanKeyHexLen === 64 ? "AES-256"
+    : rawAlg;
   const formState = {
-    preset: options.initialParams?.preset || defaultVec.id,
-    alg: options.initialParams?.alg || (options.trace?.meta?.algorithm || defaultVec.alg),
-    dir: options.initialParams?.dir || (options.trace?.meta?.dir || defaultVec.dir),
-    mode: options.initialParams?.mode || (options.trace?.meta?.mode || defaultVec.mode),
-    padding: options.initialParams?.padding || (options.trace?.meta?.paddingNormalized || defaultVec.padding),
-    dataEnc: options.initialParams?.dataEnc || "hex",
-    key: options.initialParams?.key ?? (options.trace?.meta?.keyHex || defaultVec.key),
-    iv: options.initialParams?.iv ?? (options.trace?.meta?.ivHex || defaultVec.iv),
-    data: options.initialParams?.data ?? (options.trace?.meta?.inputHex || defaultVec.pt),
+    preset: ip.preset || defaultVec.id,
+    alg: resolvedAlg,
+    dir: ip.dir || (options.trace?.meta?.dir || defaultVec.dir),
+    mode: ip.mode || (options.trace?.meta?.mode || defaultVec.mode),
+    padding: ip.padding || (options.trace?.meta?.paddingNormalized || defaultVec.padding),
+    dataEnc: ip.dataEnc || "hex",
+    key: rawKey,
+    iv: ip.iv ?? (options.trace?.meta?.ivHex || defaultVec.iv),
+    data: ip.data ?? (options.trace?.meta?.inputHex || defaultVec.pt),
   };
 
   let currentTrace = options.trace || null;
@@ -966,7 +973,7 @@ export function openCipherTraceDrawer(options = {}) {
 const CSS = `
 .ctd-overlay {
   position: fixed;
-  inset: 0;
+  inset: var(--desktop-chrome-h, 0px) 0 0 0;
   z-index: 360;
   display: flex;
   justify-content: flex-end;
@@ -976,7 +983,7 @@ const CSS = `
 .ctd-drawer {
   width: min(860px, 100vw);
   max-width: 100%;
-  height: 100dvh;
+  height: 100%;
   display: flex;
   flex-direction: column;
   background: var(--surface-1, #1e1c1b);
@@ -1060,8 +1067,11 @@ const CSS = `
 }
 .ctd-form-keys {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--sp-2, 8px);
+}
+.ctd-form-keys > :last-child {
+  grid-column: 1 / -1;
 }
 .ctd-field {
   display: flex;
@@ -1089,7 +1099,8 @@ const CSS = `
   font-size: var(--fs-sm, 14px);
   box-sizing: border-box;
 }
-.ctd-mono { font-family: var(--mono, monospace); font-variant-numeric: tabular-nums; }
+.ctd-mono { font-family: var(--mono, monospace); font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
+.ctd-input.ctd-mono { font-size: 12.5px; }
 .ctd-select:focus-visible,
 .ctd-input:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; border-color: var(--primary); }
 

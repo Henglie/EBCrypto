@@ -53,7 +53,7 @@ export function createGmController({ engine, platform }) {
   }
 
   async function runGmEval(input = '', params = {}) {
-    const res = await engine.executeOp('gmEvalScoring', {
+    const res = await engine.executeOp('gmEvalScore', {
       dir: 'run',
       input: String(input || ''),
       params,

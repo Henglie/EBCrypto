@@ -56,10 +56,11 @@ export async function bootBrowserUiPlugin() {
   }
 
   // If the user explicitly returned to index.html from minimal.html / ui-shell.html (e.g. link or Back),
-  // honor their return and persist official-tg-m3 so subsequent hard reloads stay on index.html.
+  // only reset alt-shell plugins (minimal / L2); preserve L1 skins (e.g. gpui-geek-dark) hosted on index.html.
   const ref = String(document.referrer || '');
   const returnedFromAltShell = !requested && /(?:\/|^)(?:minimal|ui-shell)\.html(?:[?#]|$)/i.test(ref);
-  if (returnedFromAltShell) {
+  const currentActive = host.getActiveUiPlugin();
+  if (returnedFromAltShell && currentActive && (currentActive.id === MINIMAL_UI_PLUGIN_ID || currentActive.level === 'L2')) {
     await host.selectUiPlugin(DEFAULT_UI_PLUGIN_ID);
   }
 

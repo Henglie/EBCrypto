@@ -207,14 +207,13 @@ function assertLoadableSource(url) {
  */
 export async function loadFromUrl(url, opts = {}) {
   const info = assertLoadableSource(url);
-  if (info.remote && !_sessionConfirmed.has(info.href)) {
-    if (!opts || opts.confirmed !== true) {
-      throw new Error(`远程插件源需用户显式确认后才能执行：${info.href}`);
-    }
-    _sessionConfirmed.add(info.href);
+  const needsConfirm = info.remote && !_sessionConfirmed.has(info.href);
+  if (needsConfirm && (!opts || opts.confirmed !== true)) {
+    throw new Error(`远程插件源需用户显式确认后才能执行：${info.href}`);
   }
   const mod = await import(/* @vite-ignore */ info.href);
   const rec = await activate(mod);
+  if (needsConfirm) _sessionConfirmed.add(info.href);
   _pendingRemote.delete(rec.manifest.id);
   const sources = readSources();
   sources[rec.manifest.id] = url;
@@ -260,7 +259,13 @@ export async function restoreEnabled(builtins = {}) {
         console.warn(`[pluginHost] 远程插件 ${id} 需用户确认后运行，已暂缓：${info.href}`);
         continue;
       }
-      await import(/* @vite-ignore */ info.href).then(activate);
+      const mod = await import(/* @vite-ignore */ info.href);
+      const manifestId = mod?.manifest?.id;
+      if (manifestId !== id) {
+        console.warn(`[pluginHost] 恢复插件 ${id} 失败：源清单 id (${manifestId}) 与记录不匹配`);
+        continue;
+      }
+      await activate(mod);
       _pendingRemote.delete(id);
     } catch (e) {
       console.warn(`[pluginHost] 恢复插件 ${id} 失败，已跳过：`, e && e.message ? e.message : e);
@@ -335,7 +340,13 @@ export async function importConfig(cfg, opts = {}) {
       _sessionConfirmed.add(info.href);
     }
     try {
-      await import(/* @vite-ignore */ info.href).then(activate);
+      const mod = await import(/* @vite-ignore */ info.href);
+      const manifestId = mod?.manifest?.id;
+      if (manifestId !== id) {
+        console.warn(`[pluginHost] 恢复插件 ${id} 失败：源清单 id (${manifestId}) 与记录不匹配`);
+        continue;
+      }
+      await activate(mod);
       _pendingRemote.delete(id);
       sources[id] = url;
       enabled.add(id);

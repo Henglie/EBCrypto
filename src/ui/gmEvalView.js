@@ -34,10 +34,10 @@ export const GM_EVAL_DRAFT_KEY = "ebctf_gmeval_draft_v1";
 const STYLE_ID = "ebctf-gm-eval-styles";
 
 const FALLBACK_TEXT = {
-  "ui.gmEval.title": ["商用密码应用安全性评估量化工作台", "GM/T 0115-2021 Quantitative Evaluation Workbench"],
+  "ui.gmEval.title": ["商用密码应用安全性评估量化工作台", "GB/T 43206-2023 Quantitative Evaluation Workbench"],
   "ui.gmEval.subtitle": [
-    "依据 GB/T 39786-2021 与 GM/T 0115-2021 执行 8 大安全层面 41 项指标的 D/A/K 量化打分、N/A 权重归一化、弥补修正与高风险判定，全程本地离线运行。",
-    "Evaluate all 41 indicators across 8 domains under GB/T 39786-2021 & GM/T 0115-2021 with D/A/K scoring, N/A weight normalization, risk compensations, and high-risk veto checks strictly offline.",
+    "依据 GB/T 39786-2021 与 GB/T 43206-2023（原 GM/T 0115-2021）执行 8 大安全层面 41 项指标的 D/A/K 量化打分、N/A 权重归一化、弥补修正与高风险判定，全程本地离线运行。",
+    "Evaluate all 41 indicators across 8 domains under GB/T 39786-2021 & GB/T 43206-2023 (ex GM/T 0115-2021) with D/A/K scoring, N/A weight normalization, risk compensations, and high-risk veto checks strictly offline.",
   ],
   "ui.gmEval.levelLabel": ["安全保护等级", "Security Level"],
   "ui.gmEval.level1": ["第一级", "Level 1"],
@@ -1017,7 +1017,7 @@ export function renderGmEvalView(container, options = {}) {
           el("div", { class: "gmeval-title-wrap" },
             el("div", { class: "gmeval-title" },
               el("span", { text: lt("ui.gmEval.title") }),
-              el("span", { class: "gmeval-std-badge", text: "GB/T 39786-2021 · GM/T 0115-2021" }),
+              el("span", { class: "gmeval-std-badge", text: "GB/T 39786-2021 · GB/T 43206-2023 (原 GM/T 0115-2021)" }),
             ),
             el("p", { class: "gmeval-subtitle", text: lt("ui.gmEval.subtitle") }),
           ),

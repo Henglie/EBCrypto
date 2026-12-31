@@ -497,22 +497,29 @@ function safeCall(callee, args) {
   throw new Error(`Jother AST: unsupported call "${callee.name || callee[SAFE_TAG]}"`);
 }
 
-function jotherDecode(text, params = {}) {
+function evalSafeJsCoercionAst(text, opts = {}) {
   const raw = String(text ?? "").trim();
   if (!raw) return "";
-  if (raw.length > JOTHER_MAX_INPUT) {
-    throw new Error(`Jother: input exceeds ${JOTHER_MAX_INPUT} character safety limit`);
+  const label = opts.label || "Jother AST";
+  const maxInput = Number.isFinite(opts.maxInput) && opts.maxInput > 0 ? opts.maxInput : JOTHER_MAX_INPUT;
+  const maxStepsCap = Number.isFinite(opts.maxStepsCap) && opts.maxStepsCap > 0 ? opts.maxStepsCap : JOTHER_MAX_STEPS;
+  const maxDepth = Number.isFinite(opts.maxDepth) && opts.maxDepth > 0 ? opts.maxDepth : JOTHER_MAX_DEPTH;
+  const allowedRe = opts.allowedRe || JOTHER_ALLOWED_RE;
+  const allowedError = opts.allowedError || "Jother: input may contain ONLY the 8 characters ! + [ ] ( ) { } and whitespace";
+
+  if (raw.length > maxInput) {
+    throw new Error(`${label}: input exceeds ${maxInput} character safety limit`);
   }
-  if (!JOTHER_ALLOWED_RE.test(raw)) {
-    throw new Error("Jother: input may contain ONLY the 8 characters ! + [ ] ( ) { } and whitespace");
+  if (!allowedRe.test(raw)) {
+    throw new Error(allowedError);
   }
   const src = raw.replace(/\s+/g, "");
   let pos = 0;
   let depth = 0;
   const budget = createExecutionBudget({
-    maxSteps: resolveStepCap(params && params.maxSteps, JOTHER_MAX_STEPS),
-    maxWallMs: params && params.maxWallMs != null ? params.maxWallMs : EXEC_DEFAULT_WALL_MS,
-    label: "Jother AST",
+    maxSteps: resolveStepCap(opts.maxSteps, maxStepsCap),
+    maxWallMs: opts.maxWallMs != null ? opts.maxWallMs : EXEC_DEFAULT_WALL_MS,
+    label,
   });
 
   const tick = () => {
@@ -523,8 +530,8 @@ function jotherDecode(text, params = {}) {
     }
   };
   const enter = () => {
-    if (++depth > JOTHER_MAX_DEPTH) {
-      throw new Error("Jother AST: nesting depth limit exceeded");
+    if (++depth > maxDepth) {
+      throw new Error(`${label}: nesting depth limit exceeded`);
     }
   };
   const leave = () => { depth--; };
@@ -547,7 +554,7 @@ function jotherDecode(text, params = {}) {
 
   function parseUnary() {
     tick();
-    if (pos >= src.length) throw new Error("Jother AST: unexpected end of expression");
+    if (pos >= src.length) throw new Error(`${label}: unexpected end of expression`);
     const ch = src[pos];
     if (ch === "!") {
       pos++;
@@ -568,7 +575,7 @@ function jotherDecode(text, params = {}) {
         tick();
         pos++;
         const idx = parseAdditive();
-        if (src[pos] !== "]") throw new Error(`Jother AST: expected "]" at position ${pos}`);
+        if (src[pos] !== "]") throw new Error(`${label}: expected "]" at position ${pos}`);
         pos++;
         val = safeGetMember(val, idx);
       } else if (ch === "(") {
@@ -578,7 +585,7 @@ function jotherDecode(text, params = {}) {
         if (pos < src.length && src[pos] !== ")") {
           args.push(parseAdditive());
         }
-        if (src[pos] !== ")") throw new Error(`Jother AST: expected ")" at position ${pos}`);
+        if (src[pos] !== ")") throw new Error(`${label}: expected ")" at position ${pos}`);
         pos++;
         val = safeCall(val, args);
       } else {
@@ -590,12 +597,12 @@ function jotherDecode(text, params = {}) {
 
   function parsePrimary() {
     tick();
-    if (pos >= src.length) throw new Error("Jother AST: unexpected end of expression");
+    if (pos >= src.length) throw new Error(`${label}: unexpected end of expression`);
     const ch = src[pos];
     if (ch === "(") {
       pos++;
       const v = parseAdditive();
-      if (src[pos] !== ")") throw new Error(`Jother AST: expected ")" at position ${pos}`);
+      if (src[pos] !== ")") throw new Error(`${label}: expected ")" at position ${pos}`);
       pos++;
       return v;
     }
@@ -606,24 +613,37 @@ function jotherDecode(text, params = {}) {
         return [];
       }
       const item = parseAdditive();
-      if (src[pos] !== "]") throw new Error(`Jother AST: expected "]" at position ${pos}`);
+      if (src[pos] !== "]") throw new Error(`${label}: expected "]" at position ${pos}`);
       pos++;
       return [item];
     }
     if (ch === "{") {
       pos++;
-      if (src[pos] !== "}") throw new Error(`Jother AST: expected "}" after "{" at position ${pos}`);
+      if (src[pos] !== "}") throw new Error(`${label}: expected "}" after "{" at position ${pos}`);
       pos++;
       return makeSafeBuiltin("PlainObject");
     }
-    throw new Error(`Jother AST: unexpected token "${ch}" at position ${pos}`);
+    throw new Error(`${label}: unexpected token "${ch}" at position ${pos}`);
   }
 
   const result = parseAdditive();
   if (pos !== src.length) {
-    throw new Error(`Jother AST: trailing unexpected token "${src[pos]}" at position ${pos}`);
+    throw new Error(`${label}: trailing unexpected token "${src[pos]}" at position ${pos}`);
   }
   return safeToPrimitiveString(result);
+}
+
+function jotherDecode(text, params = {}) {
+  return evalSafeJsCoercionAst(text, {
+    label: "Jother AST",
+    allowedRe: JOTHER_ALLOWED_RE,
+    allowedError: "Jother: input may contain ONLY the 8 characters ! + [ ] ( ) { } and whitespace",
+    maxInput: JOTHER_MAX_INPUT,
+    maxStepsCap: JOTHER_MAX_STEPS,
+    maxSteps: params && params.maxSteps,
+    maxWallMs: params && params.maxWallMs,
+    maxDepth: JOTHER_MAX_DEPTH,
+  });
 }
 
 // ============================================================================
@@ -1518,6 +1538,9 @@ register({
 });
 
 export {
+  evalSafeJsCoercionAst,
+  parseSafeJsStringLiteral,
+  safeEvalStaticFunctionBody,
   jotherEncode,
   jotherDecode,
   rrencodeEncode,

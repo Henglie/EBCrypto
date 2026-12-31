@@ -50,6 +50,7 @@ finally:
 # Exercise the real static listener; replace only the system browser handoff
 # and hold MCP in initialization until the browser can already fetch the page.
 sys.path.insert(0, str(runtime_dir))
+sys.path.insert(0, str(root))
 from GenericStart import Service, Handler, _QuietHTTPD
 
 launcher = Service(0, False, False, False)

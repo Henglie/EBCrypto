@@ -23,6 +23,7 @@ export interface BridgeExecutionOutput {
   artifactName: string;
   artifactMime: string;
   artifactByteLength: number;
+  artifactBytes?: Uint8Array | null;
   errorCode: string;
   errorMessage: string;
 }
@@ -76,11 +77,14 @@ export declare function getBoundOpCount(): number;
 
 export declare function getDetectorOpCount(): number;
 
+export declare function getSmGateStatus(): Record<string, unknown>;
+
 export declare function executeSyncedCoreOp(
   opId: string,
   direction: string,
   inputText: string,
-  paramsJson: string
+  paramsJson: string,
+  rawBytes?: Uint8Array | null
 ): Promise<BridgeExecutionOutput>;
 
 export declare function executeSyncedRecipe(

@@ -6,10 +6,11 @@ export const SM_INTEGRITY_MANIFEST = Object.freeze({
   version: 1,
   algorithm: "SHA-256",
   files: Object.freeze([
-    Object.freeze({ path: "smModuleGate.js", bytes: 13279, sha256: "2a79187b5f3df1b15d8d8b854da6f5e320e283c59782a0bf4d24b8c3954f9f18" }),
+    Object.freeze({ path: "smModuleGate.js", bytes: 13307, sha256: "b416c26ac628c16a64fa6a8df395155370500e4604ec82006c2bcf18f1ae4d2d" }),
     Object.freeze({ path: "smSelfTest.js", bytes: 26810, sha256: "4c117930bb860cb7a726eacf82e5fed31b5eb4ff2113ef5e8b992a97d97949b8" }),
     Object.freeze({ path: "hashExt.js", bytes: 42376, sha256: "52e476c564a0393253368dd25b048e12a8b56dc1ee9c1b7b32c2c443f03805cc" }),
-    Object.freeze({ path: "modernExt.js", bytes: 79795, sha256: "66fe9bcee469950d9fdd13f2d7f405a2ac2a092f4e67ecb5fe7d8f77cc36ea54" }),
+    Object.freeze({ path: "modernExt.js", bytes: 79852, sha256: "916924b91ab95832870bbdea1bdb3c80f90bb19414512ec7946b8b9cb920b8f8" }),
+    Object.freeze({ path: "cmac.js", bytes: 18313, sha256: "c48bede412e675143368b76fe4a961d0a82ed50ca7e0f535b086812bccddb175" }),
     Object.freeze({ path: "sm.js", bytes: 14606, sha256: "969e4abfc1694d778702d24a83b81c09142a392b1a38e8015d3aa916c045d15a" }),
     Object.freeze({ path: "zuc256.js", bytes: 36675, sha256: "40003f3186b4ecb6d0d1bc328375f458c8310e9266716affdeb88e87b0524315" }),
     Object.freeze({ path: "zucAead.js", bytes: 13241, sha256: "5e5e6c9dd9073fff2981d78b6ea3ff146778c887e44b2145fb43ae4f4e755d86" }),

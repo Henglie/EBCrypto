@@ -442,6 +442,12 @@ class McpService:
                     result_box.append({"ok": False, "error": str(error)})
                 finally:
                     wake.set()
+                # Continue draining child stdout so the OS pipe buffer never fills and deadlocks the MCP subprocess.
+                try:
+                    while proc.stdout and proc.stdout.read(4096):
+                        pass
+                except OSError:
+                    pass
 
             reader = threading.Thread(target=ready_record, name="mcp-ready", daemon=True)
             with self._lock:

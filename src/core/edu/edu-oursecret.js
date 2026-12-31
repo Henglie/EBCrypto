@@ -3,7 +3,7 @@
  */
 export default {
   ourSecretTool: {
-    what: "扫描并剖析 **OurSecret** 的 EOF 附加隐写容器（签名 `9E 97 BA 2A` 与 `40` 字节头部），计算尾部加密载荷香农熵，支持无损提取原始附加容器与无损剥离还原干净载体；私有加密载荷的口令解密需配合原版 Windows 程序（`oursecretLaunch`）。",
+    what: "扫描并剖析 **OurSecret** 的 EOF 附加隐写容器（签名 `9E 97 BA 2A` 与 `40` 字节头部），计算尾部加密载荷香农熵，支持无损提取原始附加容器与无损剥离还原干净载体。",
     principle:
       "与修改图像像素最低有效位（LSB）或 JPEG 变换域（DCT）系数的传统隐写不同，Windows 闭源免费隐写工具 **OurSecret** 采用**文件尾附加（EOF Appending）**机制：原始载体文件 $C$ 从字节 $0$ 到 $L_{\\mathrm{carrier}} - 1$ 保持原样不被改动，工具仅在载体文件尾（$\\mathrm{EOF}$）之后顺序拼接一个私有容器 $T$，形成 $F = C \\parallel T$。\n\n" +
       "公开数字取证资料确认，OurSecret 附加容器以固定 `4` 字节魔数 `9E 97 BA 2A` 开头，紧随 `36` 字节私有头部元数据，共同构成总长 $H = 40$ 字节的容器头；偏移 $+40$ 字节至文件末尾为长度 $L_{\\mathrm{payload}} = L_{\\mathrm{trailer}} - 40$ 的加密载荷字节流：\n\n" +
@@ -17,7 +17,7 @@ export default {
       "1. 全字节扫描所有 `9E 97 BA 2A` 偏移，对每处命中检查剩余长度 $L_{\\mathrm{trailer}} = L_{\\mathrm{total}} - \\mathrm{off}$；若 $L_{\\mathrm{trailer}} < 40$，则判定为**截断容器或载体正文中的偶发字节碰撞**，避免误报。\n" +
       "2. 对偏移 $+40$ 之后的载荷段计算香农熵 $H(P_{\\mathrm{enc}})$；真实加密载荷通常接近 $7.5\\text{--}8.0\\ \\mathrm{bits/byte}$ 的高随机分布。\n" +
       "3. 当压缩或媒体载体内部偶发出现 `9E 97 BA 2A` 时，默认按**最靠近 EOF 的末尾命中**（`occurrence = 0`）定位真正的附加容器起点，同时在剖析模式列出全部命中供人工核验。\n\n" +
-      "**诚实边界声明**：OurSecret 为闭源 Delphi Windows 程序，其私有加密算法、填充格式与口令密钥派生（KDF）从未公开发布规范。本工具绝不伪造或猜测解密流程，仅提供无损检测、头部剖析、原始容器提取与载体剥离；需要凭口令解密载荷时，应通过本机 Windows 桥接调用 `oursecretLaunch` 在原版程序中解密。",
+      "**诚实边界声明**：OurSecret 为闭源 Delphi Windows 程序，其私有加密算法、填充格式与口令密钥派生（KDF）从未公开发布规范。本工具绝不伪造或猜测解密流程，仅提供无损检测、头部剖析、原始容器提取与载体剥离。",
     formulas: [
       {
         tex: "L_{\\mathrm{total}} = L_{\\mathrm{carrier}} + L_{\\mathrm{trailer}}, \\qquad L_{\\mathrm{trailer}} = 40 + L_{\\mathrm{payload}} \\quad (L_{\\mathrm{trailer}} \\ge 40)",
@@ -82,7 +82,7 @@ export default {
       "OurSecret 不会破坏载体像素或音频采样，使用 `stripCarrier` 还原后的载体与原始文件 SHA-256 完全一致，可辅助判断载体是否同时藏有 LSB/EXIF 等二层线索。",
       "若媒体压缩流中偶发出现 `9E 97 BA 2A`，`inspect` 会列出全部命中；通常最靠近 EOF 且剩余长度 $\\ge 40$ 字节的末尾命中才是真正的附加容器。",
       "如果某处命中剩余不足 `40` 字节，大概率是文件传输截断或普通二进制数据中的 `4` 字节巧合碰撞，不应将其误判为完整 OurSecret 容器。",
-      "提取出完整容器确认属于 OurSecret 后，请优先从题干、EXIF、注释或前置步骤寻找口令，再在 Windows 下用 `oursecretLaunch` 启动原版程序完成解密。",
+      "提取出完整容器确认属于 OurSecret 后，请优先从题干、EXIF、注释或前置步骤寻找口令线索，并结合提取出的 `.ourse` 原始容器留证分析。",
     ],
     aka: [
       "OurSecret",

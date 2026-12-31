@@ -157,7 +157,6 @@ export const MAIN_VARIANT_SLIDER_PATCHES = Object.freeze({
   "present": Object.freeze(["mode"]),
   "progCalc": Object.freeze(["width"]),
   "pwmPpm": Object.freeze(["inputFormat","mode"]),
-  "pycExeDecompile": Object.freeze(["kind"]),
   "quantumToy": Object.freeze(["algo"]),
   "qweAbc": Object.freeze(["layout"]),
   "rabin": Object.freeze(["inputMode"]),

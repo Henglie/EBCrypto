@@ -110,8 +110,27 @@ export function renderHomeView(host) {
       const f = fileInput.files?.[0];
       fileInput.value = '';
       if (!f) return;
-      inputEl.value = await f.text();
-      home.setInput(inputEl.value);
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      // 严禁用 f.text() 破坏二进制文件字节：先严格 UTF-8 校验，非文本字节转 hex/原始文件通道。
+      let isBinary = false;
+      let decoded = '';
+      try {
+        decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+        if (/[\x00-\x08\x0E-\x1F]/.test(decoded)) isBinary = true;
+      } catch {
+        isBinary = true;
+      }
+      if (isBinary) {
+        const previewLen = Math.min(bytes.length, 4096);
+        let hex = '';
+        for (let i = 0; i < previewLen; i++) hex += bytes[i].toString(16).padStart(2, '0');
+        inputEl.value = `[${L('二进制文件', 'Binary file')}: ${f.name} (${bytes.length} B)]`;
+        home.setFile({ bytes, name: f.name, hexPreview: hex });
+        statusEl.textContent = L(`已载入二进制文件 ${f.name}（${bytes.length} B）`, `Loaded binary file ${f.name} (${bytes.length} B)`);
+      } else {
+        inputEl.value = decoded;
+        home.setInput(decoded);
+      }
     },
   });
 

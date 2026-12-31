@@ -815,7 +815,7 @@ export function renderGmProjectView(host, options = {}) {
     }
     const wsTgtSel = el("select", { class: "gmp-select" }, el("option", { value: "" }, tr.pair("（未绑定测评对象）", "(No target)")));
     for (const t of project.targets) wsTgtSel.append(el("option", { value: t.id }, `${t.name} (${domainLabel(t.domain)})`));
-    const wsClauseIn = el("input", { class: "gmp-input", type: "text", placeholder: "GM/T 0015-2021 §5 / GB/T 39786" });
+    const wsClauseIn = el("input", { class: "gmp-input", type: "text", placeholder: "GM/T 0015-2023 §5 / GB/T 39786" });
     addWrap.append(
       el(
         "div",
@@ -1313,11 +1313,11 @@ export function renderGmProjectView(host, options = {}) {
     for (const k of EVIDENCE_KINDS) kindSel.append(el("option", { value: k.id }, tr.zh ? k.labelZh : k.labelEn));
     const tgtSel = el("select", { class: "gmp-select" }, el("option", { value: "" }, tr.pair("（未绑定对象）", "(No target)")));
     for (const t of project.targets) tgtSel.append(el("option", { value: t.id }, t.name));
-    const clauseIn = el("input", { class: "gmp-input", type: "text", placeholder: "GM/T 0015-2021 §5" });
+    const clauseIn = el("input", { class: "gmp-input", type: "text", placeholder: "GM/T 0015-2023 §5" });
     const contentIn = el("textarea", {
       class: "gmp-textarea mono",
       "data-gmp-ev-content": "1",
-      placeholder: tr.pair("粘贴证据文本/合成样本（若含 PRIVATE KEY 或口令将自动强制脱敏，绝不明文落盘）…", "Paste evidence text (PRIVATE KEY / password fields are automatically redacted)…"),
+      placeholder: tr.pair("粘贴证据文本/合成样本（含私钥或口令时将自动脱敏）…", "Paste evidence text (private keys / passwords are redacted automatically)…"),
     });
 
     const formCard = el(

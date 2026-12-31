@@ -13,7 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const CORE = process.env.EBCTF_CORE_DIR || path.resolve(HERE, "..", "..", "..", "src", "core");
+const CORE = process.env.EBCTF_CORE_DIR || path.resolve(HERE, "..", "..", "src", "core");
 const ROOT = path.resolve(CORE, "..", "..");
 
 /** 协议 §5 硬限额（服务端强制） */
@@ -76,7 +76,7 @@ export async function engineInfo() {
       ? path.join(ROOT, "src", "generated", "sw-assets.js")
       : path.join(ROOT, "sw-assets.js");
     const t = fs.readFileSync(swAssetPath, "utf8");
-    const m = /\bREV\s*=\s*"([0-9a-fA-F]+)"/.exec(t);
+    const m = /(?:__EBCTF_ASSET_REV|\bREV)\s*=\s*"([0-9a-fA-F]+)"/.exec(t);
     if (m) rev = m[1];
   } catch { /* 资源清单缺失不阻塞解码 */ }
   _engine = { appVersion: v.APP_VERSION, rev };

@@ -95,12 +95,13 @@ export function attachFamilyOverflow(root, { moreLabel, ariaLabel } = {}) {
     popup.dir = rtl ? "rtl" : "ltr";
     const width = Math.min(Math.max(root.getBoundingClientRect().width, 200), 360, Math.max(0, innerWidth - 16));
     popup.style.width = `${width}px`;
-    const below = innerHeight - rect.bottom - 12, above = rect.top - 12;
+    const chromeTop = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--desktop-chrome-h")) || 0;
+    const below = innerHeight - rect.bottom - 12, above = rect.top - chromeTop - 12;
     const upward = below < Math.min(popup.scrollHeight, 240) && above > below;
     popup.style.maxHeight = `${Math.max(44, upward ? above : below)}px`;
     const height = popup.getBoundingClientRect().height;
     popup.style.left = `${Math.max(8, Math.min(innerWidth - width - 8, rtl ? rect.right - width : rect.left))}px`;
-    popup.style.top = `${Math.max(8, upward ? rect.top - height - 4 : rect.bottom + 4)}px`;
+    popup.style.top = `${Math.max(chromeTop + 8, upward ? rect.top - height - 4 : rect.bottom + 4)}px`;
   }
   function open(which = "selected") {
     if (disposed || more.hidden || !overflow.length) return;

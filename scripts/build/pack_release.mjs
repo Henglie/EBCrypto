@@ -68,6 +68,7 @@ const INCLUDE_FILES = [
   "Start-Windows.exe",
   "Start-Linux.sh",
   "Start-macOS.command",
+  "GenericStart.py",
 ];
 
 // 随包离线双语使用手册白名单（仅发布构建成品，排除草稿/预览）
@@ -77,7 +78,7 @@ const REQUIRED_MANUAL_FILES = Object.freeze([
 ]);
 
 // 整目录递归（src 含 core/ui/i18n/plugin/generated/main.js；public 含 fonts/th 五个 woff2
-// 与 icons/HenglieICO.png；runtime 含全部 Python 启动/桥接/分词脚本及 runtime/exe/；
+// 与 icons/HenglieICO.png；runtime 含全部内部 Python 桥接/服务/分词脚本及 runtime/exe/；
 // manual 仅随包分发 manual.zh.html / manual.en.html，由 DIR_EXCLUDE 严格收口）
 const INCLUDE_DIRS = ["src", "public", "runtime", "mcp", "skills", "bin", "addons", "manual"];
 
@@ -148,14 +149,13 @@ const FORBIDDEN_NAMES = ["private_key.enc", "keygen.mjs", "sign.mjs", "encrypt_k
 // bridge.py 运行必需的扩展桥/CLI 文件。缺任何一个，发行包里的桥要么起不来要么降级，
 // stage/verify 都必须直接报错（2026-11 修复：旧清单把 mcp/extension_* 排除了）。
 const REQUIRED_RUNTIME_FILES = [
-  "runtime/GenericStart.py",
+  "GenericStart.py",
   "runtime/runtime_services.py",
   "runtime/local_tools.py",
   "runtime/tokenizer_service.py",
   "runtime/tokenizer_runtime.py",
   "runtime/bridge.py",
   "runtime/bridge_cli.py",
-  "runtime/exe/gui/OurSecret.exe",
   "public/icons/HenglieICO.png",
   "src/generated/sw-assets.js",
   "src/generated/sw-packs.js",
@@ -515,10 +515,10 @@ async function cmdVerify(target, channel) {
 // ==================== 入口 ====================
 function usage() {
   console.log(`用法：
-  node tools/pack_release.mjs stage [--channel <渠道名>] [--out-dir <目录>] [--root <项目根>]
-  node tools/pack_release.mjs verify <目录> [--channel <渠道名>] [--root <项目根>]
-  node tools/pack_release.mjs version [--root <项目根>]
-  node tools/pack_release.mjs list [--channel <渠道名>] [--root <项目根>]
+  node scripts/build/pack_release.mjs stage [--channel <渠道名>] [--out-dir <目录>] [--root <项目根>]
+  node scripts/build/pack_release.mjs verify <目录> [--channel <渠道名>] [--root <项目根>]
+  node scripts/build/pack_release.mjs version [--root <项目根>]
+  node scripts/build/pack_release.mjs list [--channel <渠道名>] [--root <项目根>]
 
 渠道名（授权/成品授权/ 动态扫描）：${listChannels().join(" / ") || "（目录空）"}`);
 }

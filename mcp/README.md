@@ -87,11 +87,11 @@ stdio 协议要求 stdout 只承载 JSON-RPC 消息。core 模块加载期的诊
 
 ## 一键接入（推荐）
 
-`runtime/GenericStart.py` 已内置 MCP 两个模式，无需手抄路径：
+`GenericStart.py` 已内置 MCP 两个模式，无需手抄路径：
 
 ```
-py runtime/GenericStart.py --mcp-config   # 打印各客户端接入配置（已填好本机绝对路径），照抄即可
-py runtime/GenericStart.py --mcp          # 直接跑 MCP stdio server（供手动调试 / 客户端 command 指本脚本）
+py GenericStart.py --mcp-config   # 打印各客户端接入配置（已填好本机绝对路径），照抄即可
+py GenericStart.py --mcp          # 直接跑 MCP stdio server（供手动调试 / 客户端 command 指本脚本）
 ```
 
 `--mcp-config` 会输出 Claude Code / Cursor / Trae / Codex / Cline / Claude Desktop 通用的

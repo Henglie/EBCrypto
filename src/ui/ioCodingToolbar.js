@@ -47,7 +47,7 @@ const FALLBACK = {
   "ui.io.bitOrder": "位序",
   "ui.io.bitOrder.msb": "MSB 优先",
   "ui.io.bitOrder.lsb": "LSB 优先",
-  "ui.io.bitOrderHint": "仅位串视图生效：MSB 优先 = 每字节 bit7→bit0；LSB 优先 = bit0→bit7。两种位序与字节严格互逆。",
+  "ui.io.bitOrderHint": "仅位串视图生效：MSB 优先 = bit7→bit0；LSB 优先 = bit0→bit7。",
   "ui.io.keepBom": "保留 BOM",
   "ui.io.keepBomHint": "勾选后起始 U+FEFF 原样保留；不勾选则剥离并在结果里标注",
   "ui.io.noBom": "该字符集没有 BOM 定义",
@@ -61,8 +61,8 @@ const FALLBACK = {
   "ui.io.bomDetected": "检测到 {0} BOM（{1} 字节）",
   "ui.io.opOverride": "{0} 由 op 参数覆盖",
   "ui.io.viewHint": "若这是二进制数据，请改用十六进制或转义字节视图",
-  "ui.io.textAutoEncoded": "字符集为自动识别，但 op 声明 acceptsBytes：输入文本已按 utf-8 编码为字节（显式记录，未静默猜测）",
-  "ui.io.outputAutoEncoded": "字符集为自动识别：输出文本已按 utf-8 编码为字节（显式记录，未静默猜测）",
+  "ui.io.textAutoEncoded": "字符集为自动识别：输入文本按 UTF-8 编码为字节。",
+  "ui.io.outputAutoEncoded": "字符集为自动识别：输出文本按 UTF-8 编码为字节。",
   "ui.io.outputNoBytes": "输出既没有 text 也没有 bytes，无法生成 {0} 视图",
   "ui.io.fileBytes": "已使用拖入文件的原始字节，输入框中的 {0} 文本未参与解码",
   "ui.io.emptyBytes": "空字节输入（合法）",
@@ -73,7 +73,7 @@ const FALLBACK = {
   "ui.io.err.area": "attachIoCodingToolbar: area 不能为空",
   "ui.io.err.dom": "attachIoCodingToolbar 需要 DOM 环境；纯算法调用请直接使用核心模块。",
   "ui.io.err.utf32": "检测到 UTF-32 BOM {0}（{1} 字节）：本模块不提供 UTF-32 编解码，也不会把它当 UTF-16 处理。请先转码为 UTF-8 或 UTF-16。",
-  "ui.io.err.bomMismatch": "BOM 与所选字符集不符：字节以 {0} BOM {1}（{2} 字节）开头，但当前选择的是 {3}。请改为 auto / {0}，或先移除 BOM；本模块不会按错误字符集静默解码。",
+  "ui.io.err.bomMismatch": "BOM 与所选字符集不符：字节以 {0} BOM {1}（{2} 字节）开头，但当前选择为 {3}，请改为 auto / {0} 或先移除 BOM。",
 };
 
 const VIEW_LABEL_KEY = {

@@ -3,6 +3,7 @@ import { paramForm, fieldsForm, favButton, statusLine, eduCard, emptyState } fro
 import { runOp, defaultsFor } from "../../core/exec.js";
 import { getDraft, setDraft, opParams, saveOpParams } from "../../platform/storage.js";
 import { readText } from "../../platform/clipboard.js";
+import { isSensitiveParamKey } from "../../../../src/core/secretPolicy.js";
 
 const DIR_LABEL = { encode: "编码", decode: "解码", run: "运行" };
 
@@ -47,26 +48,28 @@ export function renderOp(root, ctx, id) {
   }
   syncDir();
 
-  const saveParams = debounce(() => {
+  const declaredSensitive = (op.params || []).filter((x) => x && x.sensitive).map((x) => x.key);
+  const persistParamsNow = () => {
     const all = form.read();
     const diff = {};
     const defs = defaultsFor(op.id);
     for (const [k, v] of Object.entries(all)) {
-      const p = (op.params || []).find((x) => x.key === k);
-      if (p && p.sensitive) continue;
+      if (isSensitiveParamKey(op.id, k, declaredSensitive)) continue;
       if (String(v) !== String(defs[k])) diff[k] = v;
     }
     saveOpParams(op.id, diff);
-  }, 500);
+  };
+  const saveParams = debounce(persistParamsNow, 500);
 
   form.el.addEventListener("input", saveParams);
   form.el.addEventListener("change", saveParams);
 
-  const saveDraft = debounce(() => {
+  const persistDraftNow = () => {
     if (fields) return;
     const r = setDraft(op.id, input.value);
     if (r.truncated) status.set("草稿超过 4 KiB，已截断保存", "warn");
-  }, 400);
+  };
+  const saveDraft = debounce(persistDraftNow, 400);
   input.addEventListener("input", saveDraft);
 
   const runBtn = h("button", { class: "btn primary", type: "button" }, icon("play", 17), "执行");
@@ -194,8 +197,10 @@ export function renderOp(root, ctx, id) {
   );
 
   return () => {
-    saveParams();
-    saveDraft();
+    saveParams.cancel();
+    saveDraft.cancel();
+    persistParamsNow();
+    persistDraftNow();
     input.value = "";
   };
 }

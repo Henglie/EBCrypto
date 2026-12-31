@@ -81,6 +81,52 @@ for (const p of checkedPlugins) {
     assert.equal(m.metrics.isReady, true);
   }
 
+  // Verify L2 plugins with real mount() (e.g. go-command-shell) actually mount cleanly into a DOM-like host
+  if (p.level === 'L2' && typeof p.mount === 'function' && p.id !== 'official-tg-m3' && p.id !== 'official-minimal') {
+    const nodes = [];
+    const makeStubEl = (tag = 'div') => ({
+      tagName: tag.toUpperCase(),
+      className: '',
+      textContent: '',
+      value: '',
+      style: {},
+      dataset: {},
+      children: [],
+      attributes: new Map(),
+      listeners: new Map(),
+      setAttribute(k, v) { this.attributes.set(k, String(v)); },
+      getAttribute(k) { return this.attributes.get(k) ?? null; },
+      removeAttribute(k) { this.attributes.delete(k); },
+      addEventListener(k, fn) { this.listeners.set(k, fn); },
+      removeEventListener(k) { this.listeners.delete(k); },
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = [...items]; },
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+      remove() {},
+    });
+    const prevDoc = globalThis.document;
+    globalThis.document = {
+      createElement: (tag) => makeStubEl(tag),
+      createTextNode: (t) => ({ nodeType: 3, textContent: String(t) }),
+      documentElement: makeStubEl('html'),
+      head: makeStubEl('head'),
+      body: makeStubEl('body'),
+      getElementById: () => null,
+    };
+    const rootStub = makeStubEl('div');
+    try {
+      const m = await host.mountActive({ root: rootStub, controllers, engine, platform, uiHost: host });
+      assert.equal(m.ok, true, `${p.id} L2 mount failed`);
+      assert.equal(m.fallback, false, `${p.id} L2 mount must not fall back`);
+      assert.ok(rootStub.children.length > 0, `${p.id} L2 mount must render content into root`);
+      nodes.push(rootStub.children.length);
+    } finally {
+      if (prevDoc === undefined) delete globalThis.document;
+      else globalThis.document = prevDoc;
+    }
+  }
+
   results.push({
     id: p.id,
     level: p.level,
@@ -92,6 +138,46 @@ for (const p of checkedPlugins) {
   });
 }
 
+// Security negative tests for UI plugin host (CSS zero-outbound, token injection, L2 JSON bricking, size pre-check)
+const cssAttackPayloads = [
+  '@import "https://evil.example/a.css";',
+  '@/**/import url("https://evil.example/b.css");',
+  'body { background: url(https://evil.example/c.png); }',
+  'body { background: image-set(url(#ok) 1x, "https://evil.example/d.png" 2x); }',
+  'body { background: url(data:image/svg+xml,<svg onload=alert(1)>); }',
+];
+for (const badCss of cssAttackPayloads) {
+  let rejected = false;
+  try {
+    await host.importLocalUiPlugin(JSON.stringify({
+      id: 'evil-css-test', name: 'Evil', version: '1.0.0', level: 'L1', css: badCss,
+    }), { confirmRisk: async () => true });
+  } catch (err) {
+    rejected = err?.code === 'REMOTE_UI_PLUGIN_BLOCKED';
+  }
+  assert.equal(rejected, true, `CSS outbound/XSS payload must be blocked: ${badCss}`);
+}
+
+// Declarative JSON L2 plugin without executable mount must be rejected (prevents blank ui-shell.html bricking)
+let l2JsonRejected = false;
+try {
+  await host.importLocalUiPlugin(JSON.stringify({
+    id: 'blank-l2-json', name: 'Blank L2', version: '1.0.0', level: 'L2', css: 'body{}',
+  }), { confirmRisk: async () => true });
+} catch (err) {
+  l2JsonRejected = err?.code === 'INVALID_UI_PLUGIN_LEVEL';
+}
+assert.equal(l2JsonRejected, true, 'Declarative JSON L2 plugin without mount() must be rejected');
+
+// Oversized string must fail BEFORE JSON.parse (even if malformed JSON)
+let bigRejected = false;
+try {
+  await host.importLocalUiPlugin('{' + 'x'.repeat(600 * 1024), { confirmRisk: async () => true });
+} catch (err) {
+  bigRejected = err?.code === 'UI_PLUGIN_TOO_LARGE';
+}
+assert.equal(bigRejected, true, 'Oversized local plugin bundle must fail size check before JSON.parse');
+
 // Reset active plugin back to default cleanly
 await host.selectUiPlugin(DEFAULT_UI_PLUGIN_ID);
 
@@ -99,5 +185,6 @@ console.log(JSON.stringify({
   verdict: 'PASS',
   pluginsTested: results.length,
   externalPlugin: argPlugin || null,
+  securityNegativeChecks: cssAttackPayloads.length + 2,
   results,
 }, null, 2));

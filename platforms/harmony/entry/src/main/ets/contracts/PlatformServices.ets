@@ -224,25 +224,113 @@ function checkSensitiveStorageKey(key: string): boolean {
   return false;
 }
 
-function checkSensitiveJsonFields(rawJson: string): boolean {
-  const lower = rawJson.toLowerCase();
-  const fieldMarkers: string[] = [
-    '"key"',
-    '"secret"',
-    '"password"',
-    '"passphrase"',
-    '"privatekey"',
-    '"privkey"',
-    '"seed"',
-    '"mnemonic"',
-    '"token"',
-  ];
-  for (let i = 0; i < fieldMarkers.length; i++) {
-    if (lower.includes(fieldMarkers[i])) {
-      return true;
-    }
+const SENSITIVE_FIELD_KEYS: Set<string> = new Set([
+  'key',
+  'secret',
+  'password',
+  'passphrase',
+  'pwd',
+  'pass',
+  'iv',
+  'nonce',
+  'salt',
+  'aad',
+  'auth',
+  'bearer',
+  'token',
+  'seed',
+  'mnemonic',
+  'private',
+  'privatekey',
+  'private_key',
+  'privkey',
+  'priv',
+  'sk',
+  'credential',
+  'cookie',
+  'session',
+  'pem',
+  'jwk',
+  'apikey',
+  'api_key',
+  'secretkey',
+  'secret_key',
+  'masterkey',
+  'master_key',
+  'd',
+]);
+
+function isSensitiveParamName(rawKey: string): boolean {
+  const norm = rawKey.trim().toLowerCase();
+  if (SENSITIVE_FIELD_KEYS.has(norm)) return true;
+  const compact = norm.replace(/[-_]/g, '');
+  if (SENSITIVE_FIELD_KEYS.has(compact)) return true;
+  for (let i = 0; i < SENSITIVE_KEY_MARKERS.length; i++) {
+    if (norm.includes(SENSITIVE_KEY_MARKERS[i])) return true;
   }
   return false;
+}
+
+function inspectJsonNodeForSecrets(node: Object | null | undefined, depth: number): boolean {
+  if (node === null || node === undefined || depth > 12) return false;
+  if (typeof node === 'string') {
+    const trimmed = node.trim();
+    if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
+      try {
+        const nested: Object = JSON.parse(trimmed);
+        return inspectJsonNodeForSecrets(nested, depth + 1);
+      } catch (_e) {
+        return hasEscapedSensitiveKeyFallback(trimmed);
+      }
+    }
+    return false;
+  }
+  if (typeof node !== 'object') return false;
+  if (Array.isArray(node)) {
+    const arr = node as Object[];
+    for (let i = 0; i < arr.length; i++) {
+      if (inspectJsonNodeForSecrets(arr[i], depth + 1)) return true;
+    }
+    return false;
+  }
+  const entries = Object.entries(node as Record<string, Object>);
+  for (let i = 0; i < entries.length; i++) {
+    const k = entries[i][0];
+    const v = entries[i][1];
+    if (isSensitiveParamName(k)) {
+      if (typeof v === 'string') {
+        if (v.trim().length > 0) return true;
+      } else if (v !== null && v !== undefined && v !== false && v !== '') {
+        return true;
+      }
+    }
+    if (inspectJsonNodeForSecrets(v, depth + 1)) return true;
+  }
+  return false;
+}
+
+function hasEscapedSensitiveKeyFallback(rawText: string): boolean {
+  const unescaped = rawText.replace(/\\"/g, '"').toLowerCase();
+  const markers: string[] = [
+    '"key"', '"secret"', '"password"', '"passphrase"', '"pwd"', '"iv"',
+    '"nonce"', '"salt"', '"privatekey"', '"private_key"', '"privkey"',
+    '"seed"', '"mnemonic"', '"token"', '"auth"', '"bearer"', '"apikey"', '"api_key"',
+  ];
+  for (let i = 0; i < markers.length; i++) {
+    if (unescaped.includes(markers[i])) return true;
+  }
+  return false;
+}
+
+function checkSensitiveJsonFields(rawJson: string): boolean {
+  if (!rawJson || rawJson.trim().length === 0) return false;
+  try {
+    const parsed: Object = JSON.parse(rawJson);
+    return inspectJsonNodeForSecrets(parsed, 0);
+  } catch (_err) {
+    // Fail closed if JSON is malformed or double-escaped.
+    return hasEscapedSensitiveKeyFallback(rawJson);
+  }
 }
 
 function utf8ByteLength(text: string): number {

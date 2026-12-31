@@ -697,15 +697,20 @@ register({
  * B5 Elias Gamma / Delta elias
  * ================================================================ */
 function eliasGammaCode(x) {
-  let N = 0;
-  while ((1 << (N + 1)) <= x) N++;
+  if (!Number.isSafeInteger(x) || x < 1) {
+    throw new Error(`Elias gamma：输入须为 1..${Number.MAX_SAFE_INTEGER} 的正整数（当前 ${x}）。`);
+  }
   const bin = x.toString(2);
+  const N = bin.length - 1;
   return "0".repeat(N) + bin;
 }
 function eliasDeltaCode(x) {
-  let N = 0;
-  while ((1 << (N + 1)) <= x) N++;
-  return eliasGammaCode(N + 1) + x.toString(2).slice(1);
+  if (!Number.isSafeInteger(x) || x < 1) {
+    throw new Error(`Elias delta：输入须为 1..${Number.MAX_SAFE_INTEGER} 的正整数（当前 ${x}）。`);
+  }
+  const bin = x.toString(2);
+  const N = bin.length - 1;
+  return eliasGammaCode(N + 1) + bin.slice(1);
 }
 function parseEliasNumbers(text) {
   const parts = String(text ?? "").split(/[\s,;，；、]+/).filter(Boolean);

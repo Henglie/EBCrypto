@@ -14,7 +14,11 @@ export const uiServices = {
   tParam: (s) => s,
   familyName: (key) => key,
   catName: (id) => id,
-  isCnBase: () => true,
+  isCnBase: () => {
+    const docLang = globalThis.document?.documentElement?.lang;
+    const lang = docLang || (globalThis.document ? globalThis.navigator?.language : '') || 'zh';
+    return /^(zh|bo|ug|za-Latn|mn-Mong)/i.test(lang);
+  },
   fallbackLocale: () => 'zh',
   getLang: () => 'zh',
   toast: noop,

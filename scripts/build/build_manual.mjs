@@ -1583,7 +1583,7 @@ ${mediaSlot("zh", "MEDIA-CH5-02", "精简截图占位", "#/inspect 字符体检�
 <li><strong>3. 证书签章（<code>cert</code>）</strong>：OFD/PDF 电子签章验章、X.509 证书链与离线 CRL 联验、离线发证换钥、CMS/PKCS#7 与 RFC 3161 时间戳；在线 OCSP 核验受 <strong>Fail-Closed 弹窗</strong>强拦截，取消即零发包。</li>
 <li><strong>4. 随机自检（<code>random</code>）</strong>：GM/T 0005-2021 全部 15 项二元随机性统计检测与大文件窗口采样；GM/T 0028-2024 软件层模块自检状态机（<code>uninitialized → testing → ready / error</code>，含已知答案 KAT 与模块 SHA-256 完整性核对）。<strong>诚实边界</strong>：前端脚本与清单同处本地可修改目录，此状态机仅代表软件逻辑自检与完整性校验，<strong>不构成硬件信任根</strong>，亦不宣称通过 GM/T 0028 安全等级认证或 GM/T 0039 机构检测。</li>
 <li><strong>5. 弱点诊断（<code>audit</code> / <code>#/audit</code>）</strong>：直接粘贴题面脚本、<code>key = value</code>、JSON 或 PEM/DER，自动抽参并预检 RSA 攻击条件、ECC/SM2 随机数重用/线性相关/弱 <code>k</code> 区间以及分组密码 ECB/CBC/GCM 弱点，给出数学判据并一键跳至对应攻击算子。</li>
-<li><strong>6. 密评评估（<code>eval</code> / <code>#/gmeval</code>）</strong>：完整落地 GB/T 39786-2021 与 GM/T 0115-2021 量化评估模型——支持安全保护等级 1–4 切换、多测评对象 D（算法）/A（技术）/K（产品与密钥）单元打分、整层面 N/A 权重自动归一化重分配、风险弥补记录上限修正、高风险一票否决/降级判定，以及本地草稿与 Markdown / CSV / JSON 工程导入导出。</li>
+<li><strong>6. 密评评估（<code>eval</code> / <code>#/gmeval</code>）</strong>：完整落地 GB/T 39786-2021 与 GB/T 43206-2023（原 GM/T 0115-2021）量化评估模型——支持安全保护等级 1–4 切换、多测评对象 D（算法）/A（技术）/K（产品与密钥）单元打分、整层面 N/A 权重自动归一化重分配、风险弥补记录上限修正、高风险一票否决/降级判定，以及本地草稿与 Markdown / CSV / JSON 工程导入导出。</li>
 <li><strong>7. 国密科普（<code>docs</code>）</strong>：离线专题索引直读本地双语科普与标准向量。</li>
 </ul>
 <h4>GB/T 39786-2021 八大层面与 ${f.GM_INDICATORS} 项量化指标总览（实时取自 <code>gmEvalScoring.js</code>）</h4>
@@ -1666,7 +1666,7 @@ ${mediaSlot("zh", "MEDIA-CH5-06", "精简截图占位", "交互式网格/数独�
 <tr><td>摘要、XOF 与 KDF</td><td>NIST FIPS 180-4、FIPS 202、SP 800-185、RFC 2104、RFC 5869、RFC 9106</td><td>SHA-1/2/3、SHAKE、cSHAKE/KMAC、HMAC、HKDF、Argon2、PBKDF2、scrypt</td></tr>
 <tr><td>非对称与证书协议</td><td>RFC 8017、SEC 1 / SEC 2、RFC 7748、RFC 8032、RFC 5280、RFC 5652、RFC 6960、RFC 9180</td><td>RSA-OAEP/PSS、ECC 点压缩、X25519/Ed25519、X.509/CRL/OCSP、CMS、HPKE</td></tr>
 <tr><td>后量子与零知识</td><td>NIST FIPS 203/204/205、SP 800-208、ISO/IEC 18033-2、RFC 8554、RFC 9497、RFC 9881/9935、RFC 10024</td><td>ML-KEM、ML-DSA、SLH-DSA、XMSS/LMS、FrodoKEM、DLEQ、TLS 1.3 混合 KEM、PQC 密钥封装</td></tr>
-<tr><td>商用密码（国密）</td><td>GB/T 32918 (SM2)、GB/T 32905 (SM3)、GB/T 32907 (SM4)、GB/T 38635 (SM9)、GM/T 0001 (ZUC)、GM/T 0005-2021、GM/T 0028-2024、GB/T 39786-2021、GM/T 0115-2021</td><td>全套商密算法、随机性检测 15 项、软件模块自检状态机与商用密码应用安全性量化评估</td></tr>
+<tr><td>商用密码（国密）</td><td>GB/T 32918 (SM2)、GB/T 32905 (SM3)、GB/T 32907 (SM4)、GB/T 38635 (SM9)、GM/T 0001 (ZUC)、GM/T 0005-2021、GM/T 0015-2023、GM/T 0028-2024、GB/T 39786-2021、GB/T 43206-2023</td><td>全套商密算法、随机性检测 15 项、软件模块自检状态机与商用密码应用安全性量化评估</td></tr>
 <tr><td>媒体与归档格式</td><td>W3C PNG 3rd Ed.、CompuServe GIF89a、ISO/IEC 10918 (JPEG)、PKWARE APPNOTE (ZIP)、RFC 1950/1951/1952</td><td>图像块结构解析、帧合成、ZIP/GZIP/Zlib/Deflate 容器取证</td></tr>
 </tbody>
 </table></div>
@@ -2091,7 +2091,7 @@ ${mediaSlot("en", "MEDIA-CH5-02", "Compact Screenshot Placeholder", "", "#/inspe
 <li><strong>3. Cert &amp; Seal (<code>cert</code>)</strong>: OFD/PDF electronic seal verification, X.509 chain + offline CRL verification, offline cert issuance/rekeying, CMS/PKCS#7, and RFC 3161 timestamps; online OCSP queries enforce a <strong>Fail-Closed consent modal</strong>.</li>
 <li><strong>4. RNG &amp; Self-Test (<code>random</code>)</strong>: all 15 GM/T 0005-2021 statistical binary randomness tests with large-file windowed sampling; GM/T 0028-2024 software-level self-test state machine (<code>uninitialized → testing → ready / error</code> with KAT vectors and SHA-256 module integrity checks). <strong>Honesty Boundary</strong>: because scripts and manifests reside in the same user-modifiable directory, this gate provides software logical self-testing only—never a hardware root of trust or institutional certification (GM/T 0028 level / GM/T 0039).</li>
 <li><strong>5. Weakness Audit (<code>audit</code> / <code>#/audit</code>)</strong>: parses pasted Python scripts, <code>key = value</code>, JSON, or PEM/DER to flag RSA attacks, ECC/SM2 nonce reuse / linear nonce / biased-<code>k</code> traps, and ECB/CBC/GCM block-mode flaws with direct operation jump links.</li>
-<li><strong>6. Quantitative Evaluation (<code>eval</code> / <code>#/gmeval</code>)</strong>: full offline GB/T 39786-2021 &amp; GM/T 0115-2021 scoring workbench—Levels 1–4, multi-object D (Algorithm) / A (Tech) / K (Product &amp; Key) scoring, full-domain N/A weight redistribution, compensating-control caps, high-risk veto checks, local draft persistence, and Markdown/CSV/JSON project import/export.</li>
+<li><strong>6. Quantitative Evaluation (<code>eval</code> / <code>#/gmeval</code>)</strong>: full offline GB/T 39786-2021 &amp; GB/T 43206-2023 (ex GM/T 0115-2021) scoring workbench—Levels 1–4, multi-object D (Algorithm) / A (Tech) / K (Product &amp; Key) scoring, full-domain N/A weight redistribution, compensating-control caps, high-risk veto checks, local draft persistence, and Markdown/CSV/JSON project import/export.</li>
 <li><strong>7. GM Docs (<code>docs</code>)</strong>: offline bilingual reference guides and standard test vectors.</li>
 </ul>
 <h4>GB/T 39786-2021 Eight Security Domains &amp; ${f.GM_INDICATORS} Indicators (Live from <code>gmEvalScoring.js</code>)</h4>
@@ -2174,7 +2174,7 @@ ${mediaSlot("en", "MEDIA-CH5-06", "Compact Screenshot Placeholder", "", "Interac
 <tr><td>Hashes, XOF &amp; KDFs</td><td>NIST FIPS 180-4, FIPS 202, SP 800-185, RFC 2104, RFC 5869, RFC 9106</td><td>SHA-1/2/3, SHAKE, cSHAKE/KMAC, HMAC, HKDF, Argon2, PBKDF2, scrypt</td></tr>
 <tr><td>Asymmetric &amp; PKI</td><td>RFC 8017, SEC 1/SEC 2, RFC 7748, RFC 8032, RFC 5280, RFC 5652, RFC 6960, RFC 9180</td><td>RSA-OAEP/PSS, ECC point compression, X25519/Ed25519, X.509/CRL/OCSP, CMS, HPKE</td></tr>
 <tr><td>Post-Quantum &amp; ZK</td><td>NIST FIPS 203/204/205, SP 800-208, ISO/IEC 18033-2, RFC 8554, RFC 9497, RFC 9881/9935, RFC 10024</td><td>ML-KEM, ML-DSA, SLH-DSA, XMSS/LMS, FrodoKEM, DLEQ, TLS 1.3 Hybrid KEM, PQC key formats</td></tr>
-<tr><td>Chinese Commercial Crypto</td><td>GB/T 32918 (SM2), GB/T 32905 (SM3), GB/T 32907 (SM4), GB/T 38635 (SM9), GM/T 0001 (ZUC), GM/T 0005-2021, GM/T 0028-2024, GB/T 39786-2021, GM/T 0115-2021</td><td>Full SM suite, 15 RNG tests, software self-test state machine &amp; quantitative security evaluation</td></tr>
+<tr><td>Chinese Commercial Crypto</td><td>GB/T 32918 (SM2), GB/T 32905 (SM3), GB/T 32907 (SM4), GB/T 38635 (SM9), GM/T 0001 (ZUC), GM/T 0005-2021, GM/T 0015-2023, GM/T 0028-2024, GB/T 39786-2021, GB/T 43206-2023</td><td>Full SM suite, 15 RNG tests, software self-test state machine &amp; quantitative security evaluation</td></tr>
 <tr><td>Media &amp; Archives</td><td>W3C PNG 3rd Ed., CompuServe GIF89a, ISO/IEC 10918 (JPEG), PKWARE APPNOTE (ZIP), RFC 1950/1951/1952</td><td>Image chunk/segment forensics, animation compositing, ZIP/GZIP/Zlib/Deflate containers</td></tr>
 </tbody>
 </table></div>

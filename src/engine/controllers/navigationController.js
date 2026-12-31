@@ -43,7 +43,11 @@ export function createNavigationController({ engine, platform }) {
 
   function navigate(hash) {
     const parsed = parseApplicationRoute(hash);
-    if (parsed.view !== 'unknown' && !routeVisible(parsed.view)) {
+    const opId = parsed.view === 'op' && parsed.opId
+      ? (engine.canonicalOpId ? engine.canonicalOpId(parsed.opId) : parsed.opId)
+      : '';
+    const op = opId ? engine.getOp(opId) : null;
+    if (parsed.view !== 'unknown' && !routeVisible(parsed.view, op)) {
       return { ok: false, reason: 'route-masked', route: parsed };
     }
     platform.route.navigate(hash);

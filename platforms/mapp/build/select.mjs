@@ -14,7 +14,11 @@ const ALLOWED_CATS = new Set([
   "data", "block", "stream", "modern", "cn", "stegoText", "crypto",
 ]);
 
-const STUB_DEPS = new Set(["randServer.js"]);
+const STUB_DEPS = new Set(["randServer.js", "smSelfTest.js"]);
+// smModuleGate.js is a mandatory dependency of registry.js and only performs a
+// guarded lazy `import("./smSelfTest.js")` when self-test runs; allow it so
+// registry.js does not cascade-reject every pure-JS module down to ops: 0.
+const ALLOWED_DYNAMIC_IMPORT_FILES = new Set(["smModuleGate.js"]);
 
 const FORBIDDEN = [
   [/new\s+Worker\b/, "Worker"],
@@ -106,7 +110,9 @@ async function main() {
     sources.set(file, src);
     const masked = maskSource(src);
     let reason = null;
-    if (/import\s*\(/.test(src)) reason = "dynamic import";
+    if (/\bimport\s*\(/.test(masked) && !ALLOWED_DYNAMIC_IMPORT_FILES.has(path.basename(file))) {
+      reason = "dynamic import";
+    }
     if (!reason) {
       for (const [re, label] of FORBIDDEN) {
         if (re.test(masked)) { reason = label; break; }

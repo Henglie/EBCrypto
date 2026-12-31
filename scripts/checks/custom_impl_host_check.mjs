@@ -123,6 +123,68 @@ try {
     const source = previousSource || await readFile(new URL('../../src/core/customImplClient.js', import.meta.url), 'utf8');
     assert(!/__ebctf|\bwindow\b|\bdocument\b|globalThis\.confirm/.test(source));
   });
+  await test('hardenWorkerScope locks full prototype chain, prevents delete escape, and blocks navigator.storage/locks', async () => {
+    const { hardenWorkerScope } = await import('../../src/core/customImplWorker.js');
+    class FakeWorkerGlobalScope {}
+    Object.defineProperty(FakeWorkerGlobalScope.prototype, 'indexedDB', {
+      configurable: true,
+      enumerable: true,
+      get() { return { open() { return 'LEAKED_IDB'; } }; },
+    });
+    Object.defineProperty(FakeWorkerGlobalScope.prototype, 'caches', {
+      configurable: true,
+      enumerable: true,
+      get() { return { open() { return 'LEAKED_CACHES'; } }; },
+    });
+    Object.defineProperty(FakeWorkerGlobalScope.prototype, 'Worker', {
+      configurable: true,
+      writable: true,
+      value: function LeakedWorker() {},
+    });
+    class FakeDedicatedWorkerGlobalScope extends FakeWorkerGlobalScope {}
+    class FakeWorkerNavigator {}
+    Object.defineProperty(FakeWorkerNavigator.prototype, 'storage', {
+      configurable: true,
+      enumerable: true,
+      get() { return { getDirectory() { return 'LEAKED_OPFS'; } }; },
+    });
+    Object.defineProperty(FakeWorkerNavigator.prototype, 'locks', {
+      configurable: true,
+      enumerable: true,
+      get() { return { request() { return 'LEAKED_LOCKS'; } }; },
+    });
+    const fakeSelf = new FakeDedicatedWorkerGlobalScope();
+    fakeSelf.eval = function leakedEval() { return 'LEAKED_EVAL'; };
+    fakeSelf.navigator = new FakeWorkerNavigator();
+    Object.defineProperty(fakeSelf, 'BroadcastChannel', {
+      value: function NonConfigurableBC() {},
+      writable: false,
+      configurable: false,
+    });
+
+    const { stripped, kept } = hardenWorkerScope(fakeSelf);
+    for (const k of ['indexedDB', 'caches', 'Worker', 'eval', 'navigator.storage', 'navigator.locks']) {
+      assert(stripped.includes(k), `Expected ${k} in stripped, got ${JSON.stringify(stripped)}`);
+    }
+    assert(kept.includes('BroadcastChannel'), 'Non-configurable property must be honestly reported in kept');
+
+    // Attempt delete escape on instance and prototype chain (must fail in strict mode)
+    assert.throws(() => { delete fakeSelf.indexedDB; }, TypeError);
+    assert.throws(() => { delete FakeWorkerGlobalScope.prototype.indexedDB; }, TypeError);
+    assert.throws(() => { delete fakeSelf.eval; }, TypeError);
+    assert.throws(() => { delete fakeSelf.navigator.storage; }, TypeError);
+    assert.throws(() => { delete FakeWorkerNavigator.prototype.storage; }, TypeError);
+
+    assert.equal(fakeSelf.indexedDB, undefined);
+    assert.equal(Object.getPrototypeOf(Object.getPrototypeOf(fakeSelf)).indexedDB, undefined);
+    assert.equal(fakeSelf.caches, undefined);
+    assert.equal(fakeSelf.Worker, undefined);
+    assert.equal(fakeSelf.eval, undefined);
+    assert.equal(fakeSelf.navigator.storage, undefined);
+    assert.equal(fakeSelf.navigator.locks, undefined);
+    assert.equal(Object.getPrototypeOf(fakeSelf.navigator).storage, undefined);
+    assert.equal(Object.getPrototypeOf(fakeSelf.navigator).locks, undefined);
+  });
 } finally {
   client?.cancelCustomImpl();
   if (savedWorker) Object.defineProperty(globalThis, 'Worker', savedWorker); else delete globalThis.Worker;

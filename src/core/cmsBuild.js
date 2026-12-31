@@ -1,5 +1,5 @@
 /*
- * cmsBuild.js — RFC 5652 / GM/T 0010-2012 CMS / PKCS#7 构建、加密封装、解封装与深度解析。
+ * cmsBuild.js — RFC 5652 / GM/T 0010-2023 CMS / PKCS#7 构建、加密封装、解封装与深度解析。
  *
  * 支持 6 种操作模式（cmsSignEnvelope）：
  *   1. sign             — 构建 CMS SignedData（attached/detached，RSA-SHA256 / SM2-with-SM3 / ECDSA，sorted signedAttrs）
@@ -473,7 +473,7 @@ export async function buildCmsSignedAndEnveloped(dataBytes, opts = {}) {
     return { ...env, style: "cms_nested (EnvelopedData -> SignedData)", innerDigestAlgOid: signed.digestAlgOid };
   }
 
-  // GM/T 0010-2012 §9 / RFC 2315 §11 SignedAndEnvelopedData
+  // GM/T 0010-2023 §9 / RFC 2315 §11 SignedAndEnvelopedData
   const cipherKey = opts.cipher || "sm4-cbc";
   const spec = CIPHER_SPECS[cipherKey];
   if (!spec) throw new Error(`不支持的内容加密算法：${cipherKey}`);
@@ -843,7 +843,7 @@ register({
   cat: "asym",
   acceptsBytes: true,
   name: "CMS / PKCS#7 签名与信封构建",
-  desc: "依据 RFC 5652 与 GM/T 0010-2012 构建、解封与解析 CMS/PKCS#7 容器：SignedData（RSA-SHA256 / SM2-with-SM3 / ECDSA，attached/detached）、EnvelopedData（AES-128/256-CBC / SM4-CBC + RSA PKCS#1 v1.5 / RSA-OAEP / SM2 DER 密钥传输）、SignedAndEnvelopedData（嵌套与 GM/T 0010）、EncryptedData（对称容器）及深度结构解析",
+  desc: "依据 RFC 5652 与 GM/T 0010-2023 构建、解封与解析 CMS/PKCS#7 容器：SignedData（RSA-SHA256 / SM2-with-SM3 / ECDSA，attached/detached）、EnvelopedData（AES-128/256-CBC / SM4-CBC + RSA PKCS#1 v1.5 / RSA-OAEP / SM2 DER 密钥传输）、SignedAndEnvelopedData（嵌套与 GM/T 0010）、EncryptedData（对称容器）及深度结构解析",
   params: [
     {
       key: "mode",

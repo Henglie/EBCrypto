@@ -873,13 +873,13 @@ function pcapDnsTunnelRun(text, p = {}) {
   const decodeMode = p.decodeAs || "auto";
 
   // 提取每条 query 的数据部分（前导子域名标签）
-  function extractData(name) {
+  function extractDataFor(name, dom) {
     let labels = name.split(".").filter(Boolean);
-    if (baseDomain) {
-      const bParts = baseDomain.split(".");
+    if (dom) {
+      const bParts = dom.split(".");
       if (labels.length >= bParts.length) {
         const tail = labels.slice(labels.length - bParts.length).join(".").toLowerCase();
-        if (tail === baseDomain) labels = labels.slice(0, labels.length - bParts.length);
+        if (tail === dom) labels = labels.slice(0, labels.length - bParts.length);
       }
     } else if (strip > 0 && labels.length > strip) {
       labels = labels.slice(0, labels.length - strip);
@@ -887,40 +887,144 @@ function pcapDnsTunnelRun(text, p = {}) {
     return labels;
   }
 
+  function domainTail(name, k = 2) {
+    const labels = name.split(".").filter(Boolean);
+    if (labels.length <= k) return name.toLowerCase();
+    return labels.slice(labels.length - k).join(".").toLowerCase();
+  }
+
   const lines = [];
   lines.push("=== DNS 隧道检测（RFC 1035，子域名/应答记录数据外泄）===");
   lines.push(`DNS 查询数: ${queries.length}  应答记录数: ${answerRecs.length}  side=${side}`);
-  const baseInfo = baseDomain ? `已剥离基准域: ${baseDomain}` : `未指定基准域，默认剥离末尾 ${strip} 个标签（TLD+域名）。可用 baseDomain 精确指定`;
-  lines.push(baseInfo);
-  lines.push("");
 
   const aggregates = []; // { sideLabel, aggregate, listLines }
   const files = [];
 
-  // ---- query 侧（保持原有口径：优先只看请求、按出现序去重相邻重复）----
+  // ---- query 侧：按基准域过滤，或未指定时自动按主域名分组并锁定最可疑隧道域 ----
   if (side === "query" || side === "both") {
     let qset = queries.filter((q) => !q.isResponse);
     if (qset.length === 0) qset = queries;
     const seen = new Set();
-    const ordered = [];
+    const allOrdered = [];
     for (const q of qset) {
       const k = q.index + "|" + q.name;
       if (seen.has(k)) continue; seen.add(k);
-      ordered.push(q);
+      allOrdered.push(q);
     }
+
+    // 按主域名分组统计，自动识别疑似隧道域名（高唯一子域数 / 长子域 / 高 Base32·Hex 比例）
+    const byBase = new Map();
+    for (const q of allOrdered) {
+      const b = domainTail(q.name, Math.max(1, strip || 2));
+      if (!byBase.has(b)) byBase.set(b, { base: b, rows: [], uniqSub: new Set(), totalSubLen: 0, encodedHits: 0 });
+      const st = byBase.get(b);
+      st.rows.push(q);
+      const sub = extractDataFor(q.name, b).join(".");
+      if (sub) {
+        st.uniqSub.add(sub);
+        st.totalSubLen += sub.length;
+        if (sub.length >= 10 && /^[a-zA-Z0-9._-]+$/.test(sub)) st.encodedHits++;
+      }
+    }
+    const baseStats = [...byBase.values()].map((st) => {
+      const avgSub = st.rows.length ? st.totalSubLen / st.rows.length : 0;
+      const score = st.uniqSub.size * 3 + avgSub * 1.5 + st.encodedHits * 2;
+      return { ...st, avgSub, score };
+    }).sort((a, b) => b.score - a.score);
+
+    let effectiveDomain = baseDomain;
+    let autoDetectedTunnel = false;
+    if (!effectiveDomain && baseStats.length > 1) {
+      const top = baseStats[0];
+      // 若排名首位的域名有明显隧道特征（≥3 个唯一子域或平均子域长 ≥12），自动聚焦该域名
+      if (top.uniqSub.size >= 3 || top.avgSub >= 12) {
+        effectiveDomain = top.base;
+        autoDetectedTunnel = true;
+      }
+    }
+
+    if (baseDomain) {
+      lines.push(`已按基准域过滤并剥离: ${baseDomain}`);
+    } else if (autoDetectedTunnel) {
+      lines.push(`未指定基准域，已按主域名分组并自动锁定高可疑隧道域: ${effectiveDomain}（共 ${baseStats.length} 个主域；可用 baseDomain 手动切换）`);
+    } else {
+      lines.push(`未指定基准域，默认剥离末尾 ${strip} 个标签（TLD+域名）。可用 baseDomain 精确指定`);
+    }
+    if (baseStats.length > 1) {
+      lines.push("");
+      lines.push("--- 主域名隧道嫌疑排行（按唯一子域数 + 子域长度评分）---");
+      for (const st of baseStats.slice(0, 8)) {
+        const mark = st.base === effectiveDomain ? " ★已聚焦" : "";
+        lines.push(`  ${st.base}  请求=${st.rows.length}  唯一子域=${st.uniqSub.size}  均长=${st.avgSub.toFixed(1)}${mark}`);
+      }
+    }
+    lines.push("");
+
+    const ordered = effectiveDomain
+      ? allOrdered.filter((q) => {
+          const low = q.name.toLowerCase();
+          return low === effectiveDomain || low.endsWith("." + effectiveDomain);
+        })
+      : allOrdered;
+
     const uniqNames = new Set(ordered.map((q) => q.name));
     const avgLen = ordered.reduce((s, q) => s + q.name.length, 0) / (ordered.length || 1);
-    lines.push(`[query 侧] 唯一域名 ${uniqNames.size} 个，平均查询名长度 ${avgLen.toFixed(1)} 字符${avgLen > 40 || uniqNames.size > 20 ? "（偏高，疑似隧道）" : ""}`);
+    lines.push(`[query 侧] 命中请求 ${ordered.length} 条（唯一域名 ${uniqNames.size} 个，平均长度 ${avgLen.toFixed(1)} 字符）${avgLen > 30 || uniqNames.size > 15 ? "（偏高，疑似隧道）" : ""}`);
+
+    // 自动剥离同域内所有查询共享的静态子域后缀（如 *.sync.oa-cdn.com 中的 sync）
+    const labelRows = ordered.map((q) => ({ q, labels: extractDataFor(q.name, effectiveDomain) }));
+    const strippedStatic = [];
+    if (labelRows.length >= 2) {
+      while (labelRows.every((r) => r.labels.length >= 2)) {
+        const last = labelRows[0].labels[labelRows[0].labels.length - 1].toLowerCase();
+        if (labelRows.every((r) => r.labels[r.labels.length - 1].toLowerCase() === last)) {
+          strippedStatic.unshift(last);
+          for (const r of labelRows) r.labels.pop();
+        } else {
+          break;
+        }
+      }
+    }
+
     const allDataParts = [];
+    const dedupDataParts = [];
+    const seenSub = new Set();
     const listLines = [];
     const maxList = 60;
-    ordered.forEach((q, i) => {
-      const joined = extractData(q.name).join("");
+    if (strippedStatic.length) {
+      listLines.push(`（已自动剥离共享静态子域标签: .${strippedStatic.join(".")}）`);
+    }
+    labelRows.forEach(({ q, labels }, i) => {
+      const joined = labels.join("");
       allDataParts.push(joined);
+      if (joined && !seenSub.has(joined)) {
+        seenSub.add(joined);
+        dedupDataParts.push(joined);
+      }
       if (i < maxList) listLines.push(`[#${q.index}] ${q.name}  →  数据: ${joined || "(空)"}`);
     });
     if (ordered.length > maxList) listLines.push(`… 省略 ${ordered.length - maxList} 条`);
-    aggregates.push({ sideLabel: "query", aggregate: allDataParts.join(""), listLines });
+    const useDedup = dedupDataParts.length > 0 && dedupDataParts.length < allDataParts.length;
+    if (useDedup) {
+      listLines.push(`（已自动去除重传重复子域：${allDataParts.length} 条 → ${dedupDataParts.length} 条唯一片段）`);
+    }
+    let finalParts = useDedup ? dedupDataParts : allDataParts;
+    // 若全部片段均带编号前缀（如 t01-XXXX / 01_XXXX / seq01-XXXX），按序号排序并剥离前缀
+    const seqRe = /^[a-zA-Z]{0,6}(\d{1,5})[-_](.+)$/;
+    if (finalParts.length >= 2 && finalParts.every((x) => seqRe.test(x))) {
+      const parsed = finalParts.map((x) => {
+        const m = seqRe.exec(x);
+        return { idx: Number(m[1]), payload: m[2] };
+      });
+      parsed.sort((a, b) => a.idx - b.idx);
+      finalParts = parsed.map((x) => x.payload);
+      listLines.push(`（已检测到分片序号前缀并按序剥离重排，共 ${finalParts.length} 片）`);
+    }
+    aggregates.push({ sideLabel: "query", aggregate: finalParts.join(""), listLines });
+  } else {
+    const baseInfo = baseDomain ? `已剥离基准域: ${baseDomain}` : `未指定基准域，默认剥离末尾 ${strip} 个标签（TLD+域名）。可用 baseDomain 精确指定`;
+    lines.push(baseInfo);
+    lines.push("");
   }
 
   // ---- answer 侧（应答记录外泄，TXT 多串已在 pcapParse 按 RFC 1035 §3.3.14 拼接）----

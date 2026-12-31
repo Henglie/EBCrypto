@@ -21,6 +21,7 @@ const PROTECTED_FILES = [
   "smSelfTest.js",
   "hashExt.js",
   "modernExt.js",
+  "cmac.js",
   "sm.js",
   "zuc256.js",
   "zucAead.js",

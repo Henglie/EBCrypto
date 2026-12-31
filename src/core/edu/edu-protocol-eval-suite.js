@@ -85,12 +85,12 @@ export default {
   },
 
   ipsecParse: {
-    what: "IPsec / IKE / GM/T 0022-2014 报文解析器：解析 IKEv1 (RFC 2409)、IKEv2 (RFC 7296)、GM/T 0022-2014 国密 IPSec VPN、NAT-T (UDP 4500)、ESP (Proto 50) 与 AH (Proto 51) 原始报文及 PCAP/PCAPNG 抓包。",
+    what: "IPsec / IKE / GM/T 0022-2023 报文解析器：解析 IKEv1 (RFC 2409)、IKEv2 (RFC 7296)、GM/T 0022-2023 国密 IPSec VPN、NAT-T (UDP 4500)、ESP (Proto 50) 与 AH (Proto 51) 原始报文及 PCAP/PCAPNG 抓包。",
     principle:
       "**1. 28 字节 ISAKMP / IKE 固定头（RFC 2409 / RFC 7296）**\n" +
       "结构为 `Initiator SPI (8B) | Responder SPI (8B) | Next Payload (1B) | Version (1B) | Exchange Type (1B) | Flags (1B) | Message ID (4B) | Length (4B BE)`。随后按 `Next Payload` 链表逐跳遍历各载荷（`SA`、`Proposal`、`Transform`、`KE`、`IDi`/`IDr`、`CERT`、`CERTREQ`、`AUTH`、`Nonce`、`Notify`、`Delete`、`Vendor ID`、`TSi`/`TSr`、`SK`）。\n\n" +
-      "**2. 国密 GM/T 0022-2014 与标准算法套件**\n" +
-      "在 `SA -> Proposal -> Transform` 中同时识别 RFC 7296/2409 标准算法（AES-CBC/GCM、ChaCha20-Poly1305、HMAC-SHA2、MODP/ECP/Curve25519）与 **GM/T 0022-2014** 商用密码变换（`SM1-CBC`、`SM4-CBC`、`SM4-GCM`、`SM3`/`HMAC-SM3`、`SM2` 签名与 SM2-256 群）。\n\n" +
+      "**2. 国密 GM/T 0022-2023 与标准算法套件**\n" +
+      "在 `SA -> Proposal -> Transform` 中同时识别 RFC 7296/2409 标准算法（AES-CBC/GCM、ChaCha20-Poly1305、HMAC-SHA2、MODP/ECP/Curve25519）与 **GM/T 0022-2023** 商用密码变换（`SM1-CBC`、`SM4-CBC`、`SM4-GCM`、`SM3`/`HMAC-SM3`、`SM2` 签名与 SM2-256 群）。\n\n" +
       "**3. NAT-T 与传输保护头**\n" +
       "UDP 4500 上前缀 `00000000` Non-ESP Marker 按 RFC 3948 剥离后进入 IKE 解析，非零前导按 UDP 封装 ESP 解析；同时拆解 IP 协议号 `50` (ESP: `SPI | Seq | EncryptedPayload`) 与 `51` (AH: `NextHeader | PayloadLen | SPI | Seq | ICV`)。",
     usage:
@@ -106,8 +106,8 @@ export default {
       {
         in: "112233445566778800000000000000000110020000000000000000540000003800000001000000010000002c01010001000000240101000080010081800200808003008080040080800b0001000c000400007080",
         param: "proto=ike, inputEnc=hex",
-        out: "SM4-CBC (GM/T 0022-2014)",
-        desc: "IKEv1 / GM/T 0022-2014 国密 SA 提议 (SM4-CBC + SM3 + SM2)",
+        out: "SM4-CBC (GM/T 0022-2023)",
+        desc: "IKEv1 / GM/T 0022-2023 国密 SA 提议 (SM4-CBC + SM3 + SM2)",
         run: { dir: "run", params: { proto: "ike", inputEnc: "hex" }, match: "contains" },
       },
     ],
@@ -118,7 +118,7 @@ export default {
     ],
     aka: [
       "IPsec 解析", "IKEv1", "IKEv2", "RFC 2409", "RFC 7296",
-      "GM/T 0022-2014", "国密 IPSec", "ISAKMP", "ESP 解析", "AH 解析",
+      "GM/T 0022-2023", "国密 IPSec", "ISAKMP", "ESP 解析", "AH 解析",
       "NAT-T 4500", "SM4 IPsec", "IKE SA Proposal", "ipsec packet parse",
     ],
   },

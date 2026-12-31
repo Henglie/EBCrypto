@@ -34,10 +34,11 @@ export function renderRecipe(root, ctx) {
   const input = h("textarea", { class: "input io-input", rows: "5", placeholder: "配方输入文本…", spellcheck: "false" });
   input.value = getDraft("recipe-input");
 
-  const save = debounce(() => {
+  const persistNow = () => {
     if (!setRecipeData({ nodes })) status.set("配方过长，未能保存", "warn");
     setDraft("recipe-input", input.value);
-  }, 400);
+  };
+  const save = debounce(persistNow, 400);
 
   const persist = () => {
     if (!setRecipeData({ nodes })) status.set("配方过长，未能保存", "warn");
@@ -192,5 +193,9 @@ export function renderRecipe(root, ctx) {
   );
 
   renderList();
-  return () => { save(); input.value = ""; };
+  return () => {
+    save.cancel();
+    persistNow();
+    input.value = "";
+  };
 }

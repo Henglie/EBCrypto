@@ -1,9 +1,9 @@
-self.__EBCTF_PACK_REV = "nodes:fe7d4fc7,wasm:b64beb26,fonts:6adb1f38,locales:e7564fde,edu-en:786a4a43,ocr:33614b92";
+self.__EBCTF_PACK_REV = "nodes:1b4f98cc,wasm:b64beb26,fonts:6adb1f38,locales:e8c2a287,edu-en:ac243241,ocr:33614b92";
 self.__EBCTF_PACKS = [
   {
     "id": "nodes",
-    "rev": "fe7d4fc7",
-    "bytes": 437076,
+    "rev": "1b4f98cc",
+    "bytes": 440431,
     "entries": [
       "/src/nodeview/core.js",
       "/src/nodeview/core/convert.js",
@@ -78,7 +78,7 @@ self.__EBCTF_PACKS = [
   },
   {
     "id": "locales",
-    "rev": "e7564fde",
+    "rev": "e8c2a287",
     "bytes": 12654514,
     "entries": [
       "/src/i18n/locales/ar.js",
@@ -103,8 +103,8 @@ self.__EBCTF_PACKS = [
   },
   {
     "id": "edu-en",
-    "rev": "786a4a43",
-    "bytes": 3896596,
+    "rev": "ac243241",
+    "bytes": 3898910,
     "entries": [
       "/src/core/edu-en/edu-ana-crypto-new.en.js",
       "/src/core/edu-en/edu-ana-freq.en.js",
@@ -130,7 +130,6 @@ self.__EBCTF_PACKS = [
       "/src/core/edu-en/edu-blindwm2.en.js",
       "/src/core/edu-en/edu-block-mode-audit.en.js",
       "/src/core/edu-en/edu-brainpool-protocols.en.js",
-      "/src/core/edu-en/edu-bridge-new.en.js",
       "/src/core/edu-en/edu-cipher-step-trace.en.js",
       "/src/core/edu-en/edu-classic-dh.en.js",
       "/src/core/edu-en/edu-classic-disks-transposition.en.js",
@@ -157,7 +156,6 @@ self.__EBCTF_PACKS = [
       "/src/core/edu-en/edu-en-gap-misc.en.js",
       "/src/core/edu-en/edu-en-gap-text.en.js",
       "/src/core/edu-en/edu-en-md-latex-upgrade.en.js",
-      "/src/core/edu-en/edu-exe.en.js",
       "/src/core/edu-en/edu-fancy-cn.en.js",
       "/src/core/edu-en/edu-fancy-modern-new.en.js",
       "/src/core/edu-en/edu-fancy-new.en.js",
@@ -193,6 +191,7 @@ self.__EBCTF_PACKS = [
       "/src/core/edu-en/edu-ntru-real.en.js",
       "/src/core/edu-en/edu-ocsp-revocation.en.js",
       "/src/core/edu-en/edu-ofd-seal-verify.en.js",
+      "/src/core/edu-en/edu-openpuff.en.js",
       "/src/core/edu-en/edu-openssl.en.js",
       "/src/core/edu-en/edu-oursecret.en.js",
       "/src/core/edu-en/edu-outguess.en.js",
@@ -225,6 +224,7 @@ self.__EBCTF_PACKS = [
       "/src/core/edu-en/edu-randomSecure.en.js",
       "/src/core/edu-en/edu-regex.en.js",
       "/src/core/edu-en/edu-rsa-advanced.en.js",
+      "/src/core/edu-en/edu-rsa-ctf-workbench.en.js",
       "/src/core/edu-en/edu-rsa-smart-audit.en.js",
       "/src/core/edu-en/edu-sca-suite.en.js",
       "/src/core/edu-en/edu-sha3-family.en.js",
@@ -270,13 +270,13 @@ self.__EBCTF_PACKS = [
       "/src/core/edu-en/edu-text-ppencode.en.js",
       "/src/core/edu-en/edu-tlcp-tls-derive.en.js",
       "/src/core/edu-en/edu-token-signing.en.js",
+      "/src/core/edu-en/edu-unicode-caesar.en.js",
       "/src/core/edu-en/edu-unified-misc.en.js",
       "/src/core/edu-en/edu-xmss-lms.en.js",
       "/src/core/edu-en/edu-xwing-family.en.js",
       "/src/core/edu-en/edu-zk-ext.en.js",
       "/src/core/edu-en/edu-zuc-aead.en.js",
       "/src/core/edu-en/edu-zuc256.en.js",
-      "/src/core/edu-en/edu-unicode-caesar.en.js",
       "/src/core/eduContent.en.js"
     ]
   },

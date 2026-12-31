@@ -331,9 +331,9 @@ const PUZZLE_WORDS = {
       set: '选择数量/颜色/形状/填充四项属性点击「添加牌」构建 3–20 张牌桌，点击已选卡牌上的 × 移除。',
       jotto: '每行输入猜测词并用 +/- 设定与目标词的公共字母数；可展开自定义词典。',
       cryptarithm: '逐项编辑等式左侧加减项与右侧和词，实时统计不同字母数（上限 10 个）。',
-      hanoi: '通过 +/- 设定圆盘数（1–20）并点选起始柱与目标柱（A/B/C），参数实时同步。',
-      'kakuro-combo': '设定目标和（1–45）与格数（1–9），点击下方 1–9 数字格切换排除状态，参数实时同步。',
-      pendu: '增减词长并在槽位填入已知字母（留空表示未知 .），自动同步模式参数。',
+      hanoi: '通过 +/- 设定圆盘数（1–20）并点选起始柱与目标柱（A/B/C）。',
+      'kakuro-combo': '设定目标和（1–45）与格数（1–9），点击下方 1–9 数字格切换排除状态。',
+      pendu: '增减词长并在槽位填入已知字母（留空表示未知 .）。',
       scrabble: '编辑字母架（支持至多 2 个 ? 百搭牌），点击「加 ?」快速插入通配符。',
       longest: '输入 3–15 个可用字母以寻找词典中最长单词。',
       wordfind: '编辑字母架（至多 2 个 ?），可选填写限定词长与自定义词表。',
@@ -737,6 +737,7 @@ export function attachGamePuzzleEditor({ container, input, fieldAreas = [], op, 
           ctrl.addEventListener('contextmenu', e => {
             e.preventDefault();
             if (spec.game === 'minesweeper') state.cells[r][c] = state.cells[r][c] === '*' ? '.' : '*';
+            else if (spec.game === 'fillapix' || spec.game === 'fillapix-e2') state.cells[r][c] = '.';
             else state.cells[r][c] = state.cells[r][c] === '#' ? '.' : '#';
             render();
             validateAndCommit();
@@ -749,9 +750,8 @@ export function attachGamePuzzleEditor({ container, input, fieldAreas = [], op, 
               else if (e.key === '#' || e.key === 'x' || e.key === 'X') { state.cells[r][c] = '#'; }
               else if (e.key === '.' || e.key === '?' || e.key === 'Backspace' || e.key === 'Delete') { state.cells[r][c] = '.'; }
               else return;
-            } else if (spec.game === 'fillapix') {
+            } else if (spec.game === 'fillapix' || spec.game === 'fillapix-e2') {
               if (/^[0-9]$/.test(e.key)) { state.cells[r][c] = e.key; }
-              else if (e.key === '#' || e.key === 'x' || e.key === 'X') { state.cells[r][c] = '#'; }
               else if (e.key === '.' || e.key === '?' || e.key === 'Backspace' || e.key === 'Delete') { state.cells[r][c] = '.'; }
               else return;
             } else {
@@ -775,7 +775,7 @@ export function attachGamePuzzleEditor({ container, input, fieldAreas = [], op, 
             spellcheck: 'false',
             'aria-label': `(${r + 1},${c + 1})`,
           });
-          ctrl.value = spec.game === 'crossword' && val === '.' ? '' : val;
+          ctrl.value = (spec.game === 'crossword' || spec.game === 'sudoku-n') && val === '.' ? '' : val;
           if (val === '#') ctrl.classList.add('is-wall');
           ctrl.addEventListener('input', () => {
             const raw = ctrl.value.trim().toUpperCase();
@@ -785,7 +785,9 @@ export function attachGamePuzzleEditor({ container, input, fieldAreas = [], op, 
               ctrl.value = state.cells[r][c] === '.' ? '' : state.cells[r][c];
             } else if (spec.game === 'sudoku-n') {
               const ch = raw.slice(-1);
-              state.cells[r][c] = /^[1-9A-G]$/.test(ch) ? ch : '.';
+              const allowZero = state.rows === 10 || state.cols === 10;
+              const validSudokuChar = allowZero ? /^[0-9A-G]$/ : /^[1-9A-G]$/;
+              state.cells[r][c] = validSudokuChar.test(ch) ? ch : '.';
               ctrl.value = state.cells[r][c] === '.' ? '' : state.cells[r][c];
             } else {
               state.cells[r][c] = raw.slice(-1);
@@ -1862,8 +1864,9 @@ export function attachGamePuzzleEditor({ container, input, fieldAreas = [], op, 
         inp.value = tok.value;
         inp.addEventListener('input', () => {
           const v = inp.value.trim();
-          const kind = v === '?' ? 'hole' : /^[+\-*/]$/.test(v) ? 'op' : /^[()]$/.test(v) ? 'paren' : 'number';
-          state[sideKey][idx] = { kind, value: v || '?' };
+          const finalVal = v || '?';
+          const kind = finalVal === '?' ? 'hole' : /^[+\-*/]$/.test(finalVal) ? 'op' : /^[()]$/.test(finalVal) ? 'paren' : 'number';
+          state[sideKey][idx] = { kind, value: finalVal };
           validateAndCommit();
         });
         const rm = node('button', { type: 'button', class: 'game-puzzle-step-btn', disabled: state[sideKey].length <= 1 }, '×');
@@ -1948,6 +1951,12 @@ export function attachGamePuzzleEditor({ container, input, fieldAreas = [], op, 
       state.cells = resizeGridCells(state.cells, nr, nc, '.');
       state.start = { row: Math.min(state.start.row, nr - 1), col: Math.min(state.start.col, nc - 1) };
       state.end = { row: Math.min(state.end.row, nr - 1), col: Math.min(state.end.col, nc - 1) };
+      if (state.start.row === state.end.row && state.start.col === state.end.col) {
+        state.end = { row: nr - 1, col: nc - 1 };
+        if (state.start.row === state.end.row && state.start.col === state.end.col) {
+          state.start = { row: 0, col: 0 };
+        }
+      }
       state.cells[state.start.row][state.start.col] = '.';
       state.cells[state.end.row][state.end.col] = '.';
       render(); validateAndCommit();
@@ -1971,9 +1980,18 @@ export function attachGamePuzzleEditor({ container, input, fieldAreas = [], op, 
         const val = isS ? 'S' : isE ? 'E' : state.cells[r][c];
         const btn = node('button', { type: 'button', class: 'game-grid-value game-puzzle-cell-btn' + (val === '#' ? ' is-wall' : (isS || isE ? ' on' : '')), 'data-cell': `${r},${c}` }, val === '.' ? '·' : val);
         btn.addEventListener('click', () => {
-          if (mazeBrush === 'S') { state.start = { row: r, col: c }; state.cells[r][c] = '.'; }
-          else if (mazeBrush === 'E') { state.end = { row: r, col: c }; state.cells[r][c] = '.'; }
-          else { state = toggleMazeCell(state, r, c); }
+          if (mazeBrush === 'S') {
+            if (state.end && state.end.row === r && state.end.col === c) return;
+            state.start = { row: r, col: c };
+            state.cells[r][c] = '.';
+          } else if (mazeBrush === 'E') {
+            if (state.start && state.start.row === r && state.start.col === c) return;
+            state.end = { row: r, col: c };
+            state.cells[r][c] = '.';
+          } else {
+            if (isS || isE) return;
+            try { state = toggleMazeCell(state, r, c); } catch { return; }
+          }
           render(); validateAndCommit();
         });
         row.append(node('div', { class: 'game-grid-cell', role: 'gridcell' }, btn));

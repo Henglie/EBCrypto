@@ -80,7 +80,10 @@ export function createHomeController({ engine, platform }) {
     emit();
     const t0 = Date.now();
     try {
-      const result = await engine.smart.magicDecode(text, {
+      const decodeInput = state.file && !text.trim()
+        ? (state.file.hexPreview || '')
+        : text;
+      const result = await engine.smart.magicDecode(decodeInput, {
         key: key || undefined,
         targets: state.targets,
         strength: opts.strength || state.strength,

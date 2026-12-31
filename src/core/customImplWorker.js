@@ -17,9 +17,11 @@ const inWorker = typeof self !== "undefined" && typeof self.postMessage === "fun
 const post = inWorker ? self.postMessage.bind(self) : () => {};
 
 /*
- * 抹除清单。两道遮蔽：① defineProperty 在实例上建自有属性，挡 `self.name` 直取；
- * ② 同名覆盖 WorkerGlobalScope.prototype 上的属性——否则 `Object.getPrototypeOf(self).fetch`
- * 可从原型对象绕过实例遮蔽直取原函数（WebIDL 属性都挂在原型上，这是真实的绕过面）。
+ * 抹除清单。三道防线：
+ * ① 遍历完整原型链（DedicatedWorkerGlobalScope.prototype → WorkerGlobalScope.prototype → ...），
+ *    把每层原型上的危险属性用 configurable:false 覆盖为 undefined；
+ * ② 在 self 实例本身用 configurable:false 覆盖为 undefined，阻断 `delete self.indexedDB` 逃逸；
+ * ③ 同步封锁 `navigator.storage`（OPFS）与 `navigator.locks`（Web Locks）及其原型链。
  * postMessage / onmessage 不动（Worker 自身通信要用），它们在用户代码里由词法遮蔽挡住。
  */
 // 网络能力（fetch/XHR/WebSocket/EventSource/importScripts/Request/Response/...）刻意保留：
@@ -30,25 +32,90 @@ const BANNED = [
   "eval",
 ];
 
+const BANNED_NAVIGATOR = ["storage", "locks"];
+
+function stripFromChain(target, name) {
+  const protos = [];
+  for (let p = Object.getPrototypeOf(target); p && p !== Object.prototype; p = Object.getPrototypeOf(p)) {
+    protos.push(p);
+  }
+  let allLocked = true;
+  for (const p of protos) {
+    if (!Object.prototype.hasOwnProperty.call(p, name)) continue;
+    try {
+      Object.defineProperty(p, name, {
+        value: undefined,
+        writable: false,
+        configurable: false,
+        enumerable: false,
+      });
+    } catch {
+      allLocked = false;
+    }
+    const pd = Object.getOwnPropertyDescriptor(p, name);
+    if (!pd || pd.configurable !== false || pd.value !== undefined || pd.get !== undefined) {
+      allLocked = false;
+    }
+  }
+  try {
+    Object.defineProperty(target, name, {
+      value: undefined,
+      writable: false,
+      configurable: false,
+      enumerable: false,
+    });
+  } catch {
+    allLocked = false;
+  }
+  const td = Object.getOwnPropertyDescriptor(target, name);
+  if (!td || td.configurable !== false || td.value !== undefined || td.get !== undefined) {
+    allLocked = false;
+  }
+  try {
+    if (target[name] !== undefined) allLocked = false;
+  } catch {
+    allLocked = false;
+  }
+  for (const p of protos) {
+    if (Object.prototype.hasOwnProperty.call(p, name)) {
+      try {
+        if (p[name] !== undefined) allLocked = false;
+      } catch {
+        allLocked = false;
+      }
+    }
+  }
+  return allLocked;
+}
+
+export function hardenWorkerScope(scope) {
+  const outStripped = [];
+  const outKept = [];
+  if (!scope || (typeof scope !== "object" && typeof scope !== "function")) {
+    return { stripped: outStripped, kept: outKept };
+  }
+  for (const name of BANNED) {
+    if (!(name in scope)) continue;
+    if (stripFromChain(scope, name)) outStripped.push(name);
+    else outKept.push(name);
+  }
+  const nav = scope.navigator;
+  if (nav && typeof nav === "object") {
+    for (const prop of BANNED_NAVIGATOR) {
+      if (!(prop in nav)) continue;
+      if (stripFromChain(nav, prop)) outStripped.push(`navigator.${prop}`);
+      else outKept.push(`navigator.${prop}`);
+    }
+  }
+  return { stripped: outStripped, kept: outKept };
+}
+
 const stripped = [];
 const kept = [];
 if (inWorker) {
-  const proto = Object.getPrototypeOf(self);
-  for (const name of BANNED) {
-    if (!(name in self)) continue;
-    try {
-      Object.defineProperty(self, name, { value: undefined, writable: false, configurable: true, enumerable: false });
-    } catch {
-      kept.push(name); // configurable:false 的抹不掉，如实记账，不假装成功
-      continue;
-    }
-    try {
-      if (proto && name in proto) {
-        Object.defineProperty(proto, name, { value: undefined, writable: false, configurable: true });
-      }
-    } catch { /* 原型覆盖失败：实例遮蔽仍在，校验时会如实进 kept */ }
-    if (self[name] === undefined && (!proto || proto[name] === undefined)) stripped.push(name); else kept.push(name);
-  }
+  const hardened = hardenWorkerScope(self);
+  stripped.push(...hardened.stripped);
+  kept.push(...hardened.kept);
 
   self.onmessage = async (e) => {
     const m = e.data || {};

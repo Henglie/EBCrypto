@@ -111,7 +111,7 @@ async function copyText(s) {
 // i18n 未接线时的中文兜底（键在 i18n 里有则以 i18n 为准）
 const QC_FALLBACK = {
   "ui.qc.title": "快速换算",
-  "ui.qc.desc": "程序员进制互转与单位换算工作台：改任一个框，其余实时跟着变。纯本地零外发。",
+  "ui.qc.desc": "程序员进制、编码与单位换算",
   "ui.qc.tabRadix": "程序员进制",
   "ui.qc.tabFourWay": "编码与长度识别",
   "ui.qc.tabUnit": "单位换算",
@@ -128,7 +128,7 @@ const QC_FALLBACK = {
   "ui.qc.asmInPhAsm": "输入汇编源码（一行一条或分号分隔），如 push rbp; mov rbp, rsp",
   "ui.qc.asmInPhDis": "输入机器码：hex（支持 0x 前缀/空格/冒号）或 base64，如 55 48 89 e5",
   "ui.qc.asmRunning": "运行中…",
-  "ui.qc.asmHint": "本地 WASM 引擎懒加载，零外发。汇编结果可用反汇编验证往返。",
+  "ui.qc.asmHint": "",
   "ui.qc.width": "字宽",
   "ui.qc.custom": "自定义",
   "ui.qc.widthDec": "字宽减 1 位",
@@ -149,12 +149,12 @@ const QC_FALLBACK = {
   "ui.qc.expr": "表达式",
   "ui.qc.exprPlaceholder": "如 0x401000 + 0x1234、1 << 31、rotl(0x80000000, 1)、~0 & 0xFF",
   "ui.qc.eval": "求值",
-  "ui.qc.exprHelp": "支持 + - * / % ** 与 & | ^ ~ << >> >>>、括号、rotl/rotr；字面量可用 0x / 0b / 0o 前缀。手写解析器，无 eval。",
+  "ui.qc.exprHelp": "支持 + - * / % **、& | ^ ~ << >> >>>、括号、rotl/rotr 及 0x / 0b / 0o 前缀。",
   "ui.qc.rvaTitle": "基址 + 偏移(RVA) = 绝对地址(VA)",
   "ui.qc.rvaBase": "模块基址",
   "ui.qc.rvaOff": "偏移 RVA",
   "ui.qc.rvaVa": "绝对地址 VA",
-  "ui.qc.rvaHint": "三个框填任意两个，第三个自动算出（十六进制，跟随上面的字宽）。",
+  "ui.qc.rvaHint": "",
   "ui.qc.rvaBad": "十六进制格式不对：{0}",
   "ui.qc.wrapped": "⚠ 输入超出 {0} 位，已按掩码回绕为 0x{1}（高位被截掉，不是四舍五入）。",
   "ui.qc.badInput": "「{0}」不是合法的{1}数字，已忽略这次输入（其余框保持不变）。",
@@ -167,7 +167,7 @@ const QC_FALLBACK = {
   "ui.qc.approx": "近似值（非精确定义），见溯源说明",
   "ui.qc.currency": "货币",
   "ui.qc.currencyTitle": "选择货币",
-  "ui.qc.currencyNote": "本组是同一种货币内部的**面额**换算（元/角/分这类），比例由法律与铸币制度定死，是精确常数，不联网也不会过期。跨币种（人民币↔美元）需要实时汇率，属外部数据，与本工具箱「纯前端零外发」的铁律冲突，因此不做。",
+  "ui.qc.currencyNote": "同币种面额换算（不含跨币种汇率）。",
   // 分类名兜底（i18n 未接线时不至于露出裸键名）
   "ui.qc.cat.dataSize": "数据量",
   "ui.qc.cat.dataRate": "数据速率",
@@ -620,7 +620,6 @@ function renderRvaTool() {
   box.append(line);
   R.rvaErr = el("div", { class: "qc-notice qc-err" });
   box.append(R.rvaErr);
-  box.append(el("div", { class: "qc-hint" }, tt("ui.qc.rvaHint")));
   return box;
 }
 
@@ -1008,9 +1007,6 @@ function renderAsmPanel() {
   outPre.textContent = A.lastOut || "";
   outPre.style.color = A.lastErr ? "var(--error,#ff8a80)" : "";
   $panel.append(outPre);
-
-  // 提示 + 引擎说明
-  $panel.append(el("div", { class: "qc-hint" }, tt("ui.qc.asmHint")));
 
   runAsmPanel();
 }

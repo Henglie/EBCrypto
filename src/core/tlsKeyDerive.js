@@ -6,7 +6,7 @@
  *   - RFC 4346 §5 / RFC 2246 §5：TLS 1.0 / 1.1 分裂 PRF（MD5 ⊕ SHA-1，L_S1 = L_S2 = ceil(L/2)）
  *   - RFC 7627 §3 / §4：Extended Master Secret (EMS)，"extended master secret" || Hash(handshake_messages)
  *   - RFC 5288 §3：AEAD（GCM）密钥块布局（mac_key_length = 0，fixed_iv_length = 4 salt）
- *   - GM/T 0024-2014 / GB/T 38636-2020（TLCP 1.1）：基于 SM3 的 PRF、主密钥、EMS 与 SM4-CBC-SM3 / SM4-GCM-SM3 密钥扩展
+ *   - GM/T 0024-2023 / GB/T 38636-2020（TLCP 1.1）：基于 SM3 的 PRF、主密钥、EMS 与 SM4-CBC-SM3 / SM4-GCM-SM3 密钥扩展
  *   - RFC 8998：SM4-GCM / SM4-CCM 套件参数参考
  *
  * 纯 JS、零 UI/DOM 依赖、零随机数；仅复用仓内 pure-core 原语。
@@ -510,7 +510,7 @@ export function deriveTlsMasterSecret({
 }
 
 // ============================================================
-// Key Block 扩展（RFC 5246 §6.3 / RFC 5288 §3 / GM/T 0024-2014 §6.3）
+// Key Block 扩展（RFC 5246 §6.3 / RFC 5288 §3 / GM/T 0024-2023 §6.3）
 // ============================================================
 export const KEY_SUITE_PRESETS = Object.freeze({
   "SM4-CBC-SM3": { label: "TLCP SM4-CBC-SM3 (GM/T 0024)", hashAlg: "SM3", suiteType: "cbc", encKeyLen: 16, macKeyLen: 32, ivLen: 0 },

@@ -29,14 +29,15 @@
 
 ## Quick Download
 
-> Core processing runs locally with zero upload. Unzip and double-click `Start-Windows.exe`, `Start-macOS.command`, or `Start-Linux.sh` for your platform. The native static server needs no Python; CLI / MCP still require Node.js, and Python-based tools require a local Python installation. The alternative `runtime/GenericStart.py` launcher requires Python 3.
+> Core processing runs locally with zero upload. Unzip and double-click `Start-Windows.exe`, `Start-macOS.command`, or `Start-Linux.sh` for your platform. The native static server needs no Python; CLI / MCP still require Node.js, and Python-based tools require a local Python installation. The alternative `GenericStart.py` launcher requires Python 3.
 
 | Cloud drive | Link | Passcode |
 |---|---|---|
 | Baidu Netdisk | https://pan.baidu.com/s/1Uqq_ONMBG9qA0dJvUG53Og?pwd=0000 | 0000 |
 | Quark | https://pan.quark.cn/s/3b7e573b19c0 | none |
 
-Current version **v0.1.17**. The source of truth is always the GitHub repository: [github.com/Henglie/EBCrypto](https://github.com/Henglie/EBCrypto).
+Current version **v0.1.17**. The source of truth is always the GitHub repository: [github.com/Henglie/EBCrypto](https://github.com/Henglie/EBCrypto).  
+For upcoming release direction and scope, see **[v0.2.0 Update Preview (ROADMAP_EN.md)](./ROADMAP_EN.md)** · [v0.2.0 Milestone](https://github.com/Henglie/EBCrypto/milestone/1) · [Public Roadmap Board](https://github.com/users/Henglie/projects/1).
 
 ## Changelog
 
@@ -131,8 +132,8 @@ Core design:
 Pure static — any static server works. The bundled script is recommended (double-click or command line):
 
 ```bash
-py runtime/GenericStart.py     # Windows (use py, not python3)
-python3 runtime/GenericStart.py # macOS / Linux
+py GenericStart.py     # Windows (use py, not python3)
+python3 GenericStart.py # macOS / Linux
 ```
 
 The script starts the static server and the local bridge (`runtime/bridge.py`, fixed port 8181, real capabilities on Windows only) together, then opens your default browser. The bridge runs in a background thread of the same process — no second window.
@@ -151,7 +152,7 @@ Equivalent to the "double-click the exe" flow on Windows. Only the **double-clic
 
 - macOS uses `.command` because Finder won't open a terminal for a bare binary; Linux desktop environments disagree on double-click behaviour for raw binaries, so `.sh` + the executable bit is the portable choice.
 - **First use**: if double-clicking does nothing after unzipping, grant the executable bit once (`chmod +x Start-macOS.command bin/launcher-macos Start-Linux.sh bin/launcher-linux`). The launchers are unsigned — if Gatekeeper blocks the first open on macOS, click "Open Anyway" in System Settings → Privacy & Security, or right-click → Open.
-- **Feature parity with Windows**: same C source; the control panel is 1 restart service / 2 free the occupied port / 3 local-bridge settings / 4 open browser / 5 refresh status / 0 exit (keyboard-driven line menu on Linux/macOS — no mouse hover highlighting, a terminal capability difference); local bridge, MCP, pyc decompile, and environment probing all work. Windows-only GUI tool launching and system accent colour degrade gracefully with a notice on these platforms. Both artifacts have passed static acceptance (architecture / linked dependencies / branch fingerprints / endpoint strings); real-machine acceptance is ongoing.
+- **Feature parity with Windows**: same C source; the control panel is 1 restart service / 2 free the occupied port / 3 local-bridge settings / 4 open browser / 5 refresh status / 0 exit (keyboard-driven line menu on Linux/macOS — no mouse hover highlighting, a terminal capability difference); local bridge, MCP, and environment probing all work. Windows-only system accent colour degrades gracefully with a notice on these platforms. Both artifacts have passed static acceptance (architecture / linked dependencies / branch fingerprints / endpoint strings); real-machine acceptance is ongoing.
 
 `EBCrypto.exe` is the separate standalone Windows desktop app. Double-click it to open the embedded workbench in its own window, without launching an external browser. It is not included in the web app source archive described here.
 
@@ -179,7 +180,7 @@ Full web servers (nginx / Apache / Caddy, …) work too; two caveats:
    Cross-Origin-Embedder-Policy: require-corp
    ```
 
-   The bundled `runtime/GenericStart.py` sends both headers by default; self-hosted servers need their own configuration. When the headers are missing, multithreaded WASM ops degrade gracefully or report unavailable — pure frontend features are unaffected.
+   The bundled `GenericStart.py` sends both headers by default; self-hosted servers need their own configuration. When the headers are missing, multithreaded WASM ops degrade gracefully or report unavailable — pure frontend features are unaffected.
 
 The PWA is wired through `manifest.json` and `sw.js`. The current precache list contains 1,120 core runtime assets (the count changes with each version; updates download changed content by checksum). Core features work offline after cache installation completes; large on-demand assets (the four Cheonhyeong font planes, WASM, IDS data, encoding charts, locale shards, English explainers, and OCR packs) must first be loaded online or installed through an offline pack. The top-bar "Check for updates" button currently opens the version page; Service Worker activation and cross-browser offline upgrades remain under verification.
 
@@ -187,15 +188,15 @@ The PWA is wired through `manifest.json` and `sw.js`. The current precache list 
 
 | Platform | Frontend features | Local bridge (exe tools) | Launch |
 |---|---|---|---|
-| Windows | Full (primary platform) | JPHS / OpenPuff / OurSecret (GUI launch) + pyc/exe local decompile + system accent colour sync | `py runtime/GenericStart.py` |
-| macOS | Full | Unavailable (no .exe); the bridge is auto-skipped and related ops grey out with a notice | Double-click `Start-macOS.command`, or `python3 runtime/GenericStart.py` |
-| Linux | Full | Same as macOS, bridge auto-skipped | Double-click `Start-Linux.sh`, or `python3 runtime/GenericStart.py` |
-| ChromeOS | Full (via the Crostini Linux container) | Same as Linux | `python3 runtime/GenericStart.py` (inside Crostini) |
+| Windows | Full (primary platform) | Local toolchain management + system accent colour sync | `py GenericStart.py` |
+| macOS | Full | Unavailable (no .exe); the bridge is auto-skipped and related ops grey out with a notice | Double-click `Start-macOS.command`, or `python3 GenericStart.py` |
+| Linux | Full | Same as macOS, bridge auto-skipped | Double-click `Start-Linux.sh`, or `python3 GenericStart.py` |
+| ChromeOS | Full (via the Crostini Linux container) | Same as Linux | `python3 GenericStart.py` (inside Crostini) |
 | HarmonyOS / Android / iOS | Full (PWA, touch-responsive) | Unavailable (no exe on mobile) | Open the deployed URL in a browser; optionally "Add to Home Screen" |
 
 Notes:
 
-- "Local bridge" refers to `runtime/bridge.py` (port 8181, Windows only), providing GUI launching, pyc/exe decompile, system accent colour, and other on-device capabilities. When the bridge is unavailable, in-browser features still work; bridge-dependent entries degrade with a notice.
+- "Local bridge" refers to `runtime/bridge.py` (port 8181), providing local tool detection, tokenizer, and system accent colour capabilities. When the bridge is unavailable, in-browser features continue to work normally.
 - Mobile / HarmonyOS works offline after installing as a PWA; large assets (fonts / WASM / charts) are cached on demand and fetched once online at first use.
 - The bridge only listens on `127.0.0.1` and never sends anything out — the zero-upload rule holds.
 
@@ -299,6 +300,8 @@ The list below follows the order of the "Authors & Contributors" section of the 
 - [kevinfaustino80-oss](https://github.com/kevinfaustino80-oss): suggested adding Hajimi Cipher, LC4, Fialka M-125, and KL-7 ([#10](https://github.com/Henglie/EBCrypto/issues/10), [#11](https://github.com/Henglie/EBCrypto/issues/11)).
 - [easonn1](https://github.com/easonn1): reported BMP dimension-recovery issues ([#13](https://github.com/Henglie/EBCrypto/issues/13)), contributed IDAT pixel-stream PNG dimension recovery for recomputed-CRC cases ([#14](https://github.com/Henglie/EBCrypto/pull/14)), and proposed JPEG / GIF dimension-detection and recovery improvements ([#15](https://github.com/Henglie/EBCrypto/pull/15), merged).
 - [dhyabi2](https://github.com/dhyabi2): contributed Nano (XNO, `nano_` / `xrb_`) address recognition and BLAKE2b-40 checksum verification to cryptocurrency address parsing ([#22](https://github.com/Henglie/EBCrypto/pull/22), merged).
+- **SunFlowers**: full-repository module-level deep audit.
+- **chen7chen**: full-repository module-level deep audit.
 
 ## Community
 

@@ -11,11 +11,15 @@ export function createDraftController({ engine, platform }) {
     if (!key || typeof key !== 'string') return { ok: false, reason: 'invalid-key' };
     if (/recent_ops|history/i.test(key)) return { ok: false, reason: 'no-history-redline' };
     const opId = record?.opId || engine.secret.opIdFromDraftId?.(key) || '';
-    if (opId && isResultSecretOp(opId)) {
+    const op = opId ? engine.getOp(opId) : null;
+    if (opId && isResultSecretOp(opId, op)) {
       await platform.storage.remove('drafts', key);
       return { ok: true, stripped: true, reason: 'secret-op' };
     }
-    const filteredParams = record?.params ? filterParams(opId, record.params).value : undefined;
+    const sensitiveKeys = Array.isArray(op?.params)
+      ? op.params.filter((p) => p && p.sensitive && p.key).map((p) => p.key)
+      : [];
+    const filteredParams = record?.params ? filterParams(opId, record.params, sensitiveKeys).value : undefined;
     const { value: sanitized } = sanitizeDraftRecord({
       id: key,
       ...record,

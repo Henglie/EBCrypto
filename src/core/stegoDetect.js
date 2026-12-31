@@ -281,12 +281,15 @@ function stegoDetectRun(text, p = {}) {
       return stegoQuickScan(text, { inputEnc: p.inputEnc, rawBytes });
     case "stegdetect":
       return stegdetectRun(text, { comp: p.comp, sens: p.sens, rawBytes });
-    case "zstegScan":
+    case "zstegScan": {
+      const zAct = String(p.zstegAction || "auto");
+      const effectiveExport = zAct === "scan" ? "" : p.exportCombo;
       return zstegRun(text, {
         inputEnc: p.inputEnc, maxBit: p.maxBit, columnMajor: p.columnMajor,
-        flagRegex: p.flagRegex, exportCombo: p.exportCombo,
+        flagRegex: p.flagRegex, exportCombo: effectiveExport,
         exportMaxBytes: p.exportMaxBytes, rawBytes,
       });
+    }
     default:
       return "未知检测模式：" + mode + "（可选：" + MODE_OPTIONS.map((o) => o.value).join(" / ") + "）";
   }
@@ -310,6 +313,7 @@ register({
   params: [
     { key: "mode", label: "检测模式", type: "select", default: "zwScan", options: MODE_OPTIONS },
     { key: "form", label: "规范化形式（unicodeNormalize）", type: "select", default: "NFC",
+      visibleWhen: { mode: ["unicodeNormalize", "normaliseUnicode"] },
       options: [
         { value: "NFC", label: "NFC（规范分解 + 合成）" },
         { value: "NFD", label: "NFD（规范分解）" },
@@ -318,12 +322,14 @@ register({
       ],
     },
     { key: "comp", label: "分析分量（stegdetect）", type: "select", default: "y",
+      visibleWhen: { mode: "stegdetect" },
       options: [
         { value: "y", label: "仅 Y 亮度分量（快，jsteg/F5 主战场）" },
         { value: "all", label: "全部分量（Y+Cb+Cr，更全但更慢）" },
       ],
     },
     { key: "sens", label: "阈值灵敏度（stegdetect）", type: "select", default: "std",
+      visibleWhen: { mode: "stegdetect" },
       options: [
         { value: "loose", label: "宽松（p≥0.2 即判出，易误报）" },
         { value: "std", label: "标准（p≥0.5）" },
@@ -331,6 +337,7 @@ register({
       ],
     },
     { key: "inputEnc", label: "输入编码（文本输入时）", type: "select", default: "auto",
+      visibleWhen: { mode: ["stegoQuickScan", "zstegScan"] },
       options: [
         { value: "auto", label: "自动（hex/base64/UTF-8）" },
         { value: "hex", label: "Hex" },
@@ -343,11 +350,11 @@ register({
       { value: "scan", label: "扫描分析", labelKey: "ui.detectionMode.scan" },
       { value: "extract", label: "提取指定组合", labelKey: "ui.detectionMode.extract" },
     ] },
-    { key: "maxBit", label: "最大 bit 位（zstegScan，0..7）", type: "number", default: 0 },
-    { key: "columnMajor", label: "含列优先遍历（zstegScan）", type: "bool", default: false },
-    { key: "flagRegex", label: "flag 正则（zstegScan，空=不加成）", type: "text", default: "flag\\{" },
-    { key: "exportCombo", label: "导出组合（zstegScan，如 bit0 rgb msb；空=扫描）", type: "text", default: "" },
-    { key: "exportMaxBytes", label: "导出上限字节（zstegScan，最大1048576）", type: "number", default: 65536 },
+    { key: "maxBit", label: "最大 bit 位（zstegScan，0..7）", type: "number", default: 0, visibleWhen: { mode: "zstegScan" } },
+    { key: "columnMajor", label: "含列优先遍历（zstegScan）", type: "bool", default: false, visibleWhen: { mode: "zstegScan" } },
+    { key: "flagRegex", label: "flag 正则（zstegScan，空=不加成）", type: "text", default: "flag\\{", visibleWhen: { mode: "zstegScan" } },
+    { key: "exportCombo", label: "导出组合（zstegScan，如 bit0 rgb msb；空=扫描）", type: "text", default: "", visibleWhen: { mode: "zstegScan", zstegAction: ["auto", "extract"] } },
+    { key: "exportMaxBytes", label: "导出上限字节（zstegScan，最大1048576）", type: "number", default: 65536, visibleWhen: { mode: "zstegScan", zstegAction: ["auto", "extract"] } },
   ],
   run: stegoDetectRun,
 });

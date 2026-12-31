@@ -171,8 +171,8 @@ export async function renderOpView(host, opId, query) {
       )
     : null;
 
-  // Parameters with Progressive Disclosure (common visible, advanced folded cleanly)
-  const paramsList = Array.isArray(op.params) ? op.params : [];
+  // Parameters with Progressive Disclosure (skip uiHidden mirrored slots)
+  const paramsList = (Array.isArray(op.params) ? op.params : []).filter((p) => !p.uiHidden);
   const commonParams = [];
   const advancedParams = [];
   for (const p of paramsList) {
@@ -259,9 +259,16 @@ export async function renderOpView(host, opId, query) {
 
   const fieldInputs = new Map();
   const fieldContainer = hasFields
-    ? h('div', { class: 'min-params' },
+    ? h('div', { class: 'min-fields-grid' },
         ...op.fields.map((f) => {
-          const ta = h('textarea', { rows: 3, placeholder: f.placeholder || '' });
+          const ta = h('textarea', {
+            class: 'min-field-area',
+            rows: 5,
+            placeholder: f.placeholder || '',
+            oninput: () => {
+              if (op.fieldsMode === 'slots') opCtrl.setField(f.key, ta.value);
+            },
+          });
           fieldInputs.set(f.key, ta);
           return h('div', { class: 'min-param-field' }, h('label', null, f.label || f.key), ta);
         }),
@@ -269,17 +276,25 @@ export async function renderOpView(host, opId, query) {
     : null;
 
   const updateMeta = () => {
-    inMeta.textContent = `${L('输入', 'Input')} (${inArea.value.length})`;
+    const inLen = hasFields
+      ? [...fieldInputs.values()].reduce((s, ta) => s + ta.value.length, 0)
+      : inArea.value.length;
+    inMeta.textContent = `${L('输入', 'Input')} (${inLen})`;
     outMeta.textContent = `${L('输出', 'Output')} (${outArea.value.length})`;
   };
 
   let lastBytes = null;
+  let binaryFileActive = false;
   const runOp = async () => {
     if (hasFields) {
-      const payload = {};
-      for (const [k, ta] of fieldInputs) payload[k] = ta.value;
-      opCtrl.setInput(JSON.stringify(payload));
-    } else if (!hasNoInput) {
+      if (op.fieldsMode === 'slots') {
+        opCtrl.setInput('');
+        for (const [k, ta] of fieldInputs) opCtrl.setField(k, ta.value);
+      } else {
+        const vals = op.fields.map((f) => fieldInputs.get(f.key)?.value ?? '');
+        opCtrl.setInput(vals.join(op.fieldsJoin ?? '\n'));
+      }
+    } else if (!hasNoInput && !binaryFileActive) {
       opCtrl.setInput(inArea.value);
     }
     statusEl.textContent = L('计算中…', 'Running...');
@@ -289,8 +304,24 @@ export async function renderOpView(host, opId, query) {
     if (res.ok) {
       outArea.value = cur.output || '';
       statusEl.textContent = L(`已完成 (${cur.elapsedMs}ms)`, `Done (${cur.elapsedMs}ms)`);
-      if (typeof outArea.value === 'string' && outArea.value.startsWith('data:image/')) {
+      if (typeof outArea.value === 'string' && /^data:image\/(png|jpeg|jpg|gif|webp|bmp|avif);base64,/i.test(outArea.value)) {
         mediaPreview.append(h('img', { src: outArea.value, alt: opTitle(op), style: 'max-width:100%;max-height:260px;' }));
+      }
+      if (Array.isArray(cur.files) && cur.files.length) {
+        for (const af of cur.files) {
+          if (!af?.bytes) continue;
+          const dlBtn = h('button', {
+            type: 'button',
+            onclick: () => {
+              const blob = new Blob([af.bytes], { type: af.mime || 'application/octet-stream' });
+              const u = URL.createObjectURL(blob);
+              const a = h('a', { href: u, download: af.name || `${op.id}.bin` });
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(u), 1500);
+            },
+          }, `${L('下载产物', 'Download')}: ${af.name || 'output.bin'} (${af.bytes.length} B)`);
+          mediaPreview.append(dlBtn);
+        }
       }
     } else {
       outArea.value = '';
@@ -300,6 +331,8 @@ export async function renderOpView(host, opId, query) {
   };
 
   inArea.addEventListener('input', () => {
+    binaryFileActive = false;
+    lastBytes = null;
     opCtrl.setInput(inArea.value);
     updateMeta();
   });
@@ -325,6 +358,8 @@ export async function renderOpView(host, opId, query) {
         'aria-label': L('输出接下一轮输入', 'Use output as next input'),
         onclick: () => {
           if (!outArea.value) return;
+          binaryFileActive = false;
+          lastBytes = null;
           inArea.value = outArea.value;
           opCtrl.setInput(inArea.value);
           updateMeta();
@@ -340,9 +375,29 @@ export async function renderOpView(host, opId, query) {
       const f = fileInput.files?.[0];
       fileInput.value = '';
       if (!f) return;
-      lastBytes = new Uint8Array(await f.arrayBuffer());
-      inArea.value = await f.text();
-      opCtrl.setInput(inArea.value);
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      lastBytes = bytes;
+      // 严禁用 f.text() 损坏二进制文件：先做严格 UTF-8 探测；若含非文本字节或算子声明 acceptsBytes，走 rawBytes 无损通道。
+      let isBinary = Boolean(op.acceptsBytes);
+      let decodedText = '';
+      if (!isBinary) {
+        try {
+          decodedText = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+          if (/[\x00-\x08\x0E-\x1F]/.test(decodedText)) isBinary = true;
+        } catch {
+          isBinary = true;
+        }
+      }
+      if (isBinary && typeof opCtrl.setFile === 'function') {
+        binaryFileActive = true;
+        inArea.value = `[${L('二进制文件', 'Binary file')}: ${f.name} (${bytes.length} B)]`;
+        opCtrl.setFile(bytes, f.name);
+      } else {
+        binaryFileActive = false;
+        if (!decodedText) decodedText = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+        inArea.value = decodedText;
+        opCtrl.setInput(decodedText);
+      }
       updateMeta();
     },
   });
@@ -354,7 +409,7 @@ export async function renderOpView(host, opId, query) {
           h('div', { class: 'min-io-tools' },
             h('button', { type: 'button', onclick: () => fileInput.click() }, L('文件', 'File')),
             fileInput,
-            h('button', { type: 'button', onclick: () => { inArea.value = ''; outArea.value = ''; opCtrl.setInput(''); updateMeta(); } }, L('清空', 'Clear')),
+            h('button', { type: 'button', onclick: () => { binaryFileActive = false; lastBytes = null; inArea.value = ''; outArea.value = ''; opCtrl.setInput(''); updateMeta(); } }, L('清空', 'Clear')),
           ),
         ),
         hasFields ? fieldContainer : inArea,
@@ -430,7 +485,7 @@ export async function renderOpView(host, opId, query) {
         items.push(h('div', { class: 'min-row' }, ...entry.examples.slice(0, 4).map((ex, idx) => h('button', {
           type: 'button',
           onclick: () => {
-            if (ex.input != null) { inArea.value = String(ex.input); opCtrl.setInput(inArea.value); updateMeta(); }
+            if (ex.input != null) { binaryFileActive = false; lastBytes = null; inArea.value = String(ex.input); opCtrl.setInput(inArea.value); updateMeta(); }
             runOp();
           },
         }, ex.title || L(`示例 ${idx + 1}`, `Example ${idx + 1}`)))));

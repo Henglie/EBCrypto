@@ -55,7 +55,7 @@ function toast(msg) {
 const UV_FALLBACK = {
   "ui.uv.title": "字符显示器",
   "ui.uv.desc": "多视角透视：Hex+ASCII / Unicode 逐字符 / 不可见字符。全字库渲染冷僻码位。",
-  "ui.uv.placeholder": "在此粘贴或拖入内容（纯前端，零外发）…",
+  "ui.uv.placeholder": "在此粘贴或拖入内容…",
   "ui.uv.runBtn": "分析",
   "ui.uv.tabHex": "Hex+ASCII",
   "ui.uv.tabUnicode": "Unicode 逐字符",
@@ -97,10 +97,10 @@ const UV_FALLBACK = {
   "ui.uv.renderMd": "Markdown 渲染",
   "ui.uv.renderMath": "LaTeX 公式",
   "ui.uv.renderCheon": "天珩全字库渲染",
-  "ui.uv.renderMdDesc": "按 Markdown 规则解析（标题/粗斜体/列表/代码/链接/表格），纯前端零外发。",
+  "ui.uv.renderMdDesc": "Markdown 渲染（标题、粗斜体、列表、代码、链接、表格）。",
   "ui.uv.renderMathDesc": "扫描 $…$ 行内与 $$…$$ 独立公式，本地 KaTeX 渲染；缺库时降级显示原始 TeX。",
   "ui.uv.renderCheonDesc": "开启 OpenType 特性（ccmp/calt/liga），正确显示天珩堆叠字与冷僻码位。",
-  "ui.uv.renderAllDesc": "合并渲染：同一视图内 Markdown 结构、$…$/$$…$$ 数学公式（本地 KaTeX）、天珩全字库同时生效。纯前端零外发。",
+  "ui.uv.renderAllDesc": "同一视图合并渲染 Markdown、$…$/$$…$$ 数学公式与天珩全字库。",
   "ui.uv.renderEmpty": "无可渲染内容。",
  // ---- ：保存渲染结果图片 ----
   "ui.uv.saveSvg": "保存 SVG",
@@ -113,11 +113,11 @@ const UV_FALLBACK = {
   "ui.uv.exportErr": "导出失败：{0}",
   "ui.uv.exportFormulaHint": "公式字形依赖本机 KaTeX 字体，导出图中未内嵌，换机器可能回退。",
  // ---- 渲染全部 tab 可编辑源文本框（联动渲染） ----
-  "ui.uv.renderAllSrc": "源文本（可编辑，实时联动渲染）",
-  "ui.uv.renderAllSrcPh": "在此编辑源文本，下方渲染实时更新…",
+  "ui.uv.renderAllSrc": "源文本",
+  "ui.uv.renderAllSrcPh": "输入或粘贴源文本…",
 // ---- 拼字 / IDS 视图 ----
   "ui.uv.tabIds": "拼字 / IDS",
-  "ui.uv.idsDesc": "表意文字描述序列（IDS）：正查汉字分解树、反查部件拼字、字与 IDS 串双向互转。纯前端本地数据，零外发。",
+  "ui.uv.idsDesc": "表意文字描述序列（IDS）：汉字分解树、部件反查拼字与双向互转。",
   "ui.uv.idsLoading": "正在加载拼字数据…",
   "ui.uv.idsLoadFail": "拼字数据加载失败",
   "ui.uv.idsFwd": "正查 · 字 → 分解树",
@@ -600,7 +600,8 @@ export function escHtml(s) {
 // Markdown 链接 URL 安全化：仅放行安全协议，并把仍可能突破属性的字符百分号编码。
 // 入参 u 已过 escHtml（引号已实体化），这里再兜一层，防未来调用顺序变化。
 export function mdSafeUrl(u) {
-  const s = String(u || "");
+  const s = String(u || "").trim();
+  if (!s || s.startsWith("//") || /^\/\\/.test(s)) return "#";
   if (!/^(https?:|mailto:|#|\/|\.\/|\.\.\/)/i.test(s)) return "#";
   return s.replace(/[\u0000-\u0020"'<>`\\]/g, (c) => "%" + c.charCodeAt(0).toString(16).padStart(2, "0"));
 }
@@ -631,7 +632,7 @@ function mdSplitRow(line) {
 }
 
 export function mdToHtml(src) {
-  const lines = String(src).replace(/\r\n?/g, "\n").split("\n");
+  const lines = String(src ?? "").replace(/[\uE000-\uE003]/g, "").replace(/\r\n?/g, "\n").split("\n");
   const out = [];
   let i = 0;
   const isSpecial = (ln) => /^```/.test(ln) || /^#{1,6}\s/.test(ln) || /^\s*[-*+]\s+/.test(ln) || /^\s*\d+\.\s+/.test(ln);
@@ -705,39 +706,109 @@ export function mdToHtml(src) {
 const MATH_PH_OPEN = "\uE010";   // 数学占位符起（避开 mdInline 的 \uE000/\uE001）
 const MATH_PH_CLOSE = "\uE011";
 
-// 抽取数学片段：返回 {text: 带占位符的源, maths: [{tex, display}]}
-function extractMath(src) {
+// 把源文本合并渲染进目标容器（抽公式 → Markdown → DOM 文本节点安全还原公式/码位 → KaTeX）。
+// 严格仅在 DOM TextNode 内展开数学公式与码位描述，禁止字符串级替换破坏 HTML 属性（防 DOM XSS）。
+const PUA_STRIP_RE = /[\uE000-\uE003\uE010-\uE013]/g;
+const MATH_PUA_STRIP_RE = /[\uE000-\uE003\uE010-\uE011]/g;
+
+function extractMath(src, { preserveCpPlaceholders = false } = {}) {
+  const clean = String(src ?? "").replace(preserveCpPlaceholders ? MATH_PUA_STRIP_RE : PUA_STRIP_RE, "");
   const re = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g;
   const maths = [];
-  const text = String(src).replace(re, (m, block, inline) => {
+  const text = clean.replace(re, (m, block, inline) => {
     const display = block != null;
-    maths.push({ tex: display ? block : inline, display });
+    maths.push({ raw: m, tex: display ? block : inline, display });
     return MATH_PH_OPEN + (maths.length - 1) + MATH_PH_CLOSE;
   });
   return { text, maths };
 }
 
-// 把 HTML 里的数学占位符还原成 [data-tex] span（占位符不含尖括号，不受 escHtml 影响）。
+// 兼容导出/内部调用：把 HTML 文本中仅处于文本位置的数学占位符转义还原（不破坏属性上下文）。
 function restoreMath(html, maths) {
   const re = new RegExp(MATH_PH_OPEN + "(\\d+)" + MATH_PH_CLOSE, "g");
-  return html.replace(re, (m, i) => {
+  return String(html).replace(re, (m, i) => {
     const item = maths[+i];
     if (!item) return "";
-    const tex = String(item.tex)
-      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-    return `<span data-tex="${tex}" data-display="${item.display ? "1" : "0"}"></span>`;
+    return escHtml(item.raw || (item.display ? `$$${item.tex}$$` : `$${item.tex}$`));
   });
 }
 
-// 把源文本合并渲染进目标容器（抽公式 → Markdown → 还原公式占位 → KaTeX）。
-// postHtml：可选后处理器，在 restoreMath 之后、写入 body 之前对 html 做一次变换（码位描述还原用）。
+function restorePlaceholdersInDom(root, maths, cpMap) {
+  if (!root || typeof document === "undefined") return;
+  const mathRe = new RegExp(MATH_PH_OPEN + "(\\d+)" + MATH_PH_CLOSE, "g");
+  const cpRe = new RegExp(CP_PH_OPEN + "(\\d+)" + CP_PH_CLOSE, "g");
+  const combinedRe = new RegExp(`(?:${MATH_PH_OPEN}(\\d+)${MATH_PH_CLOSE}|${CP_PH_OPEN}(\\d+)${CP_PH_CLOSE})`, "g");
+
+  // 1) 属性中如出现占位符（如 Markdown 链接 URL 内含 $...$ 或 U+XXXX），仅还原为纯文本字面量，绝不插入标签。
+  for (const el of root.querySelectorAll("*")) {
+    for (const attr of Array.from(el.attributes)) {
+      if (!attr.value || (!attr.value.includes(MATH_PH_OPEN) && !attr.value.includes(CP_PH_OPEN))) continue;
+      let val = attr.value.replace(mathRe, (_, i) => maths?.[+i]?.raw || "");
+      val = val.replace(cpRe, (_, i) => cpMap?.[+i]?.desc || "");
+      if (attr.name === "href" || attr.name === "src") val = mdSafeUrl(val);
+      el.setAttribute(attr.name, val);
+    }
+  }
+
+  // 2) 仅在 DOM 文本节点（跳过 script/style/code/pre）安全构造公式与码位 <span>。
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const textNodes = [];
+  while (walker.nextNode()) textNodes.push(walker.currentNode);
+  for (const node of textNodes) {
+    const val = node.nodeValue || "";
+    if (!val.includes(MATH_PH_OPEN) && !val.includes(CP_PH_OPEN)) continue;
+    const inCode = Boolean(node.parentElement && node.parentElement.closest("code, pre, script, style"));
+    if (inCode) {
+      let plain = val.replace(mathRe, (_, i) => maths?.[+i]?.raw || "");
+      plain = plain.replace(cpRe, (_, i) => cpMap?.[+i]?.desc || "");
+      node.nodeValue = plain;
+      continue;
+    }
+    const frag = document.createDocumentFragment();
+    let last = 0;
+    combinedRe.lastIndex = 0;
+    let match;
+    while ((match = combinedRe.exec(val)) !== null) {
+      if (match.index > last) frag.append(document.createTextNode(val.slice(last, match.index)));
+      if (match[1] !== undefined) {
+        const item = maths?.[+match[1]];
+        if (item) {
+          const span = document.createElement("span");
+          span.setAttribute("data-tex", String(item.tex));
+          span.setAttribute("data-display", item.display ? "1" : "0");
+          frag.append(span);
+        }
+      } else if (match[2] !== undefined) {
+        const item = cpMap?.[+match[2]];
+        if (item) {
+          const span = document.createElement("span");
+          span.className = "uv-cp-ex";
+          span.setAttribute("title", String(item.desc));
+          span.textContent = String(item.ch);
+          frag.append(span);
+        }
+      }
+      last = combinedRe.lastIndex;
+    }
+    if (last < val.length) frag.append(document.createTextNode(val.slice(last)));
+    node.replaceWith(frag);
+  }
+}
+
+// 把源文本合并渲染进目标容器（抽公式 → Markdown → DOM 文本节点还原公式/码位 → KaTeX）。
+// postHtml：兼容两种传参：① cpMap 数组（安全 DOM 文本节点展开）；② 可选函数（仅当未传 cpMap 时）。
 function renderMergedInto(body, text, postHtml) {
-  const { text: mathless, maths } = extractMath(text);
+  const cpMap = Array.isArray(postHtml) ? postHtml : null;
+  const { text: mathless, maths } = extractMath(text, { preserveCpPlaceholders: Boolean(cpMap && cpMap.length) });
   let html = mdToHtml(mathless);
-  html = restoreMath(html, maths);
-  if (postHtml) html = postHtml(html);
   body.innerHTML = html;
- // 异步懒加载 KaTeX，就地渲染容器内 [data-tex]，失败静默降级
+  restorePlaceholdersInDom(body, maths, cpMap);
+  if (typeof postHtml === "function") {
+    // 兼容旧签名调用：若调用方传入自定义 postHtml，在 DOM 还原后不二次拼接 raw HTML。
+    const extraMap = postHtml._cpMap;
+    if (Array.isArray(extraMap)) restorePlaceholdersInDom(body, null, extraMap);
+  }
+  // 异步懒加载 KaTeX，就地渲染容器内 [data-tex]，失败静默降级
   Promise.resolve().then(() => { renderMathIn(body).catch(() => { /* 降级 */ }); });
 }
 
@@ -751,32 +822,33 @@ function renderMergedInto(body, text, postHtml) {
 // ============================================================
 const CP_PH_OPEN = "\uE012", CP_PH_CLOSE = "\uE013";
 const CP_DESC_RE = new RegExp(
-  "(?:U\\+|u\\+)([0-9A-Fa-f]{4,6})\\b" +            // U+4E00（4-6 位 hex）
-  "|&#(?:[xX]([0-9A-Fa-f]{2,6})|(\\d{2,7}));" +    // HTML 实体（hex / dec）
-  "|\\\\u([0-9A-Fa-f]{4})" +                        // JS \u4E00
-  "|\\\\u\\{([0-9A-Fa-f]{1,6})\\}" +                // JS \u{1F600}
-  "|\\\\U([0-9A-Fa-f]{8})" +                        // C/Java \U0001F600
-  "|\\\\x\\{([0-9A-Fa-f]{1,6})\\}" +                // Perl/Rust \x{4E00}
-  "|%u([0-9A-Fa-f]{4})" +                           // URL 式 %u4E00
-  "|(?:^|[^0-9A-Fa-fxX])0x([0-9A-Fa-f]{4,6})(?![0-9A-Fa-f])", // 0x4E00（保守）
+  "(?:U\\+|u\\+)([0-9A-Fa-f]{4,6})\\b" +            // a: U+4E00（4-6 位 hex）
+  "|&#(?:[xX]([0-9A-Fa-f]{2,6})|(\\d{2,7}));" +    // b: hex 实体, c: 十进制实体
+  "|\\\\u([0-9A-Fa-f]{4})" +                        // d: JS \u4E00 (hex)
+  "|\\\\u\\{([0-9A-Fa-f]{1,6})\\}" +                // e: JS \u{1F600} (hex)
+  "|\\\\U([0-9A-Fa-f]{8})" +                        // f: C/Java \U0001F600 (hex)
+  "|\\\\x\\{([0-9A-Fa-f]{1,6})\\}" +                // g: Perl/Rust \x{4E00} (hex)
+  "|%u([0-9A-Fa-f]{4})" +                           // h: URL 式 %u4E00 (hex)
+  "|(^|[^0-9A-Fa-fxX])0x([0-9A-Fa-f]{4,6})(?![0-9A-Fa-f])", // lead, i: 0x4E00 (hex)
   "g"
 );
 function expandCpDescs(text, map) {
   if (!map) return String(text);
-  return String(text).replace(CP_DESC_RE, (m, a, b, c, d, e, f, g, h, i) => {
-    const hex = a || b || c || d || e || f || g || h || i;
-    if (!hex) return m;
-    const cp = parseInt(hex, a || b || c ? 16 : 10);
+  const clean = String(text ?? "").replace(PUA_STRIP_RE, "");
+  return clean.replace(CP_DESC_RE, (m, a, b, c, d, e, f, g, h, lead, i) => {
+    const rawVal = a || b || c || d || e || f || g || h || i;
+    if (!rawVal) return m;
+    // 仅 c（&#20013;）为十进制，其余所有分支均为十六进制。
+    const cp = parseInt(rawVal, c ? 10 : 16);
     if (!Number.isFinite(cp) || cp > 0x10FFFF) return m;
     // 排除 C0/C1 控制符、空格与代理区：防注入不可见字符，代理区无独立字形
     if (cp < 0x21 || (cp >= 0x7F && cp <= 0x9F) || cp === 0x20) return m;
     if (cp >= 0xD800 && cp <= 0xDFFF) return m;
     const ch = String.fromCodePoint(cp);
     const idx = map.length;
-    map.push({ ch, desc: m });
-    // 0x 分支的 m 带一个前导非 hex 字符（防截断保护），须原样保留在正文里
-    const lead = i != null ? m[0] : "";
-    return lead + CP_PH_OPEN + idx + CP_PH_CLOSE;
+    const desc = i != null ? m.slice((lead || "").length) : m;
+    map.push({ ch, desc });
+    return (i != null ? (lead || "") : "") + CP_PH_OPEN + idx + CP_PH_CLOSE;
   });
 }
 function restoreCpDescs(html, map) {
@@ -1061,7 +1133,7 @@ function renderRenderAllView(text) {
     }
     const map = [];
     const srcText = cpDescChk.checked ? expandCpDescs(text, map) : text;
-    renderMergedInto(body, srcText, (html) => restoreCpDescs(html, map));
+    renderMergedInto(body, srcText, map);
   };
   cpDescChk.addEventListener("change", () => {
     uvState.renderall.cpDesc = cpDescChk.checked;
@@ -1175,6 +1247,7 @@ function decodeIdsBin(u8) {
 function parseIdsTree(ids) {
   let i = 0;
   function node() {
+    if (i >= ids.length) return { leaf: "？", unencoded: true };
     if (ids[i] === "{") {
       let j = ids.indexOf("}", i);
       if (j < 0) j = ids.length;

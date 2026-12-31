@@ -20,8 +20,17 @@ export function createInspectController({ engine }) {
 }
 
 export function createCodeImageController({ engine }) {
+  let manifestCache = null;
   return {
     route: 'codeimg',
+    async loadManifest() {
+      if (manifestCache) return manifestCache;
+      if (typeof fetch !== 'function') return { images: [] };
+      const r = await fetch('public/codeimages/codeImageManifest.json', { cache: 'force-cache' });
+      if (!r.ok) return { images: [] };
+      manifestCache = await r.json();
+      return manifestCache;
+    },
     async loadModel() { return engine.views.codeImg.loadModel(); },
     async loadLayout() { return engine.views.codeImg.loadLayout(); },
     async loadRecognize() { return engine.views.codeImg.loadRecognize(); },

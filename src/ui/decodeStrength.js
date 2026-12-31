@@ -351,6 +351,15 @@ export function openDecodeStrength(opt = {}) {
         const next = opsForLevel(work.level, scope);
         work.ids.clear();
         for (const id of next) work.ids.add(id);
+        const preset = getPreset(work.level);
+        if (preset?.magic?.maxDepth) {
+          work.depth = Math.max(1, Math.min(3, Number(preset.magic.maxDepth) || 1));
+          body.querySelectorAll(".ds-depth-btn[data-depth]").forEach((btn) => {
+            const on = Number(btn.dataset.depth) === work.depth;
+            btn.classList.toggle("on", on);
+            btn.setAttribute("aria-pressed", on ? "true" : "false");
+          });
+        }
         refreshAllChecks();
       }
       syncLevelText();
@@ -599,7 +608,12 @@ export function openDecodeStrength(opt = {}) {
     saveBtn.addEventListener("click", () => {
       const n = nameInput.value.trim();
       if (!n) { nameInput.focus(); return; }
-      saveProfile(n, { level: work.level, customIds: [...work.ids] }, scope);
+      saveProfile(n, {
+        level: work.level,
+        customIds: [...work.ids],
+        depth: work.depth,
+        bruteIds: scope === "text" ? [...work.bruteIds] : [],
+      }, scope);
       nameInput.value = "";
       rebuildSel();
       sel.value = n;
@@ -619,6 +633,15 @@ export function openDecodeStrength(opt = {}) {
         : opsForLevel(work.level, scope);
       work.ids.clear();
       for (const id of next) work.ids.add(id);
+      if (p.depth != null) {
+        work.depth = Math.max(1, Math.min(3, Number(p.depth) || 1));
+      } else if (work.level !== "custom") {
+        work.depth = Math.max(1, Math.min(3, Number(getPreset(work.level)?.magic?.maxDepth) || 1));
+      }
+      if (scope === "text" && Array.isArray(p.bruteIds)) {
+        work.bruteIds.clear();
+        for (const id of p.bruteIds) if (isBruteOp(id)) work.bruteIds.add(id);
+      }
       renderBody(true);          // 载入后整体重建（档位/勾选全变）
       body.querySelector(".ds-prof-sel")?.focus();
     });

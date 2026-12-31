@@ -69,7 +69,7 @@ export function attachOpWorkbench(workbench) {
   function layout(entries) {
     const observed = Array.isArray(entries);
     const split = canSplit();
-    syncMobileSettings(false);
+    syncMobileSettings(!wide.matches);
     const modeChanged = workbench.dataset.layout !== (split ? 'split' : 'stack');
     attr(workbench, 'data-layout', split ? 'split' : 'stack');
     if (splitter.tabIndex !== (split ? 0 : -1)) splitter.tabIndex = split ? 0 : -1;
@@ -150,7 +150,7 @@ export function attachOpWorkbench(workbench) {
     // Seed split mode & track ratio synchronously without forcing a layout pass;
     // ResizeObserver delivers exact geometry before first paint.
     const split = canSplit();
-    syncMobileSettings(false);
+    syncMobileSettings(!wide.matches);
     attr(workbench, 'data-layout', split ? 'split' : 'stack');
     if (splitter.tabIndex !== (split ? 0 : -1)) splitter.tabIndex = split ? 0 : -1;
     attr(splitter, 'aria-hidden', String(!split));
@@ -181,23 +181,34 @@ export function attachOpWorkbench(workbench) {
   };
 }
 
-/** Vertical drag resizing for the unified 日-box: middle seam resizes input, bottom bar resizes output. */
+/** Vertical drag resizing for the unified 日-box: middle seam resizes input (or sibling fields), bottom bar resizes output. */
 export function attachUnifiedIoResizers(ioRoot) {
   const seam = ioRoot?.querySelector?.('.io-seam-head');
   const bottomBar = ioRoot?.querySelector?.('.io-bottom-resizer');
   const inArea = ioRoot?.querySelector?.('#ioIn');
+  const fieldsBox = !inArea ? ioRoot?.querySelector?.('.io-fields') : null;
   const outArea = ioRoot?.querySelector?.('#ioOut');
   const cleanups = [];
 
-  function bindVerticalDrag(handle, target, { ignoreInteractive = false } = {}) {
+  function bindVerticalDrag(handle, target, { ignoreInteractive = false, cssVar = null, measureEl = null } = {}) {
     if (!handle || !target) return;
     let drag = null;
     const minH = 96;
     const maxH = () => Math.max(240, Math.round(window.innerHeight * 0.78));
+    const readHeight = () => {
+      const el = typeof measureEl === 'function' ? measureEl() : (measureEl || target);
+      return el ? el.getBoundingClientRect().height : minH;
+    };
     const apply = (px) => {
       const clamped = Math.round(Math.max(minH, Math.min(maxH(), px)));
-      target.style.height = `${clamped}px`;
+      if (cssVar) target.style.setProperty(cssVar, `${clamped}px`);
+      else target.style.height = `${clamped}px`;
       handle.setAttribute('aria-valuenow', String(clamped));
+    };
+    const reset = () => {
+      if (cssVar) target.style.removeProperty(cssVar);
+      else target.style.removeProperty('height');
+      handle.removeAttribute('aria-valuenow');
     };
     const end = () => {
       if (drag && handle.hasPointerCapture?.(drag.id)) handle.releasePointerCapture(drag.id);
@@ -210,7 +221,7 @@ export function attachUnifiedIoResizers(ioRoot) {
       if (ignoreInteractive && event.target.closest?.('button, a, input, select, textarea, summary, [role="button"], .io-actions, .io-pane-tools')) return;
       if (target.closest?.('[hidden]')) return;
       event.preventDefault();
-      drag = { id: event.pointerId, startY: event.clientY, startH: target.getBoundingClientRect().height };
+      drag = { id: event.pointerId, startY: event.clientY, startH: readHeight() };
       handle.setPointerCapture?.(event.pointerId);
       handle.classList.add('is-resizing');
       ioRoot.classList.add('is-io-resizing');
@@ -221,19 +232,17 @@ export function attachUnifiedIoResizers(ioRoot) {
     };
     const onDblClick = (event) => {
       if (ignoreInteractive && event.target.closest?.('button, a, input, select, textarea, summary, [role="button"], .io-actions, .io-pane-tools')) return;
-      target.style.removeProperty('height');
-      handle.removeAttribute('aria-valuenow');
+      reset();
     };
     const onKeyDown = (event) => {
       if (event.target !== handle) return;
       const step = event.shiftKey ? 48 : 16;
       if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
         event.preventDefault();
-        apply(target.getBoundingClientRect().height + (event.key === 'ArrowDown' ? step : -step));
+        apply(readHeight() + (event.key === 'ArrowDown' ? step : -step));
       } else if (event.key === 'Enter' || event.key === 'Home') {
         event.preventDefault();
-        target.style.removeProperty('height');
-        handle.removeAttribute('aria-valuenow');
+        reset();
       }
     };
     handle.addEventListener('pointerdown', onDown);
@@ -255,7 +264,15 @@ export function attachUnifiedIoResizers(ioRoot) {
     });
   }
 
-  bindVerticalDrag(seam, inArea, { ignoreInteractive: true });
+  if (inArea) {
+    bindVerticalDrag(seam, inArea, { ignoreInteractive: true });
+  } else if (fieldsBox) {
+    bindVerticalDrag(seam, fieldsBox, {
+      ignoreInteractive: true,
+      cssVar: '--io-fields-area-h',
+      measureEl: () => fieldsBox.querySelector('.io-field:not([hidden]) .io-field-area') || fieldsBox.querySelector('.io-field-area'),
+    });
+  }
   bindVerticalDrag(bottomBar, outArea, { ignoreInteractive: false });
   return () => { for (const fn of cleanups) fn(); };
 }

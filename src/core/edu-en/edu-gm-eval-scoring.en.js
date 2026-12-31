@@ -1,11 +1,11 @@
 /*
- * edu-gm-eval-scoring.en.js — Commercial Cryptography Application Security Assessment Quantitative Scoring (GB/T 39786-2021 / GM/T 0115-2021) English edu card.
+ * edu-gm-eval-scoring.en.js — Commercial Cryptography Application Security Assessment Quantitative Scoring (GB/T 39786-2021 / GB/T 43206-2023, ex GM/T 0115-2021) English edu card.
  * Pure data module, no imports, no side effects.
  */
 export default {
   gmEvalScore: {
     what:
-      "An offline quantitative scoring engine and interactive workbench aligned with **GB/T 39786-2021** (*Information security technology — Baseline for classified cryptographic application of information systems*) and **GM/T 0115-2021** (*Information system cryptography application assessment requirements*): " +
+      "An offline quantitative scoring engine and interactive workbench aligned with **GB/T 39786-2021** (*Information security technology — Baseline for classified cryptographic application of information systems*) and **GB/T 43206-2023** (*Information system cryptography application assessment requirements*, elevating GM/T 0115-2021 alongside design guide GB/T 43207-2023): " +
       "supports Security Levels 1–4 across all 8 domains (70 technical points + 30 management points, 41 indicators total) with D/A/K unit scoring, multi-object averaging, N/A weight normalization, risk compensations, and high-risk veto evaluation.",
     principle:
       "**1. Eight Security Domains & Level-Aware Weights**\n" +
@@ -66,11 +66,12 @@ export default {
       "Algorithm compliance (D) is a strict prerequisite: whenever D=0 (missing or non-compliant cryptography), the technical object scores 0.0 regardless of protocol or key settings.",
       "Scoring >= 60 is necessary but not sufficient for passing: any unmitigated high-risk finding enforces an immediate Non-Compliant overall verdict.",
       "Compensating controls raise quantitative scores within [0, 1.0] (typically capped at 0.5) while keeping high-risk veto warnings visible until formally resolved.",
-      "Normative standards: GB/T 39786-2021 (Baseline for classified cryptographic application) and GM/T 0115-2021 (Cryptographic application assessment requirements).",
+      "Normative standards: GB/T 39786-2021 (Baseline for classified cryptographic application), GB/T 43206-2023 (Assessment requirements, elevating GM/T 0115-2021), and GB/T 43207-2023 (Design guide).",
     ],
     aka: [
       "commercial cryptography assessment",
       "GB/T 39786-2021",
+      "GB/T 43206-2023",
       "GM/T 0115-2021",
       "GM evaluation scoring",
       "DAK scoring model",

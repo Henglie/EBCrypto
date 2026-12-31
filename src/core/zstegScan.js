@@ -6,12 +6,15 @@
  * 位序 × 行列遍历）。本模块在纯 JS 环境下统一执行块结构解析与有界 LSB 组合扫描，
  * 按「可读性 + 魔数 + flag 正则」打分排序，置顶展示所有高置信度线索。
  *
- * 像素组合空间（有界，非无限爆破）：
- *   位平面 bit 0..maxBit（参数，0..7）
- * × 通道 {r, g, b, rgb, bgr}（通道下标 0/1/2；灰度等窄图自动过滤越界通道）
+ * 像素组合空间（有界，对齐经典 zsteg 爆破覆盖面）：
+ *   单比特平面 bit 0..maxBit（参数，0..7）
+ * × 通道 {r, g, b, a, rg, rb, gb, gr, br, bg, rgb, bgr, rbg, grb, gbr, brg, rgba, abgr, bgra, argb}
+ *   （越界通道自动过滤并按有效下标去重；3 通道 RGB 恰 15 组合，4 通道 RGBA 恰 20 组合）
  * × 位序 {msb 先, lsb 先}（8 个比特拼字节时的高低位顺序）
  * × 遍历 {行优先}，参数开启后追加 {列优先}
- * 默认参数下恰 10 组合；全开 8×5×2×2=160 组合，每组合最多提取 2048 字节。
+ * + 多比特低位平面 {b2, b4}（默认开启，可由 multiBit:false 关闭）
+ * 每组合最多提取 2048 字节；同时检测嵌入文件魔数（ZIP/PNG/JPEG/GIF/7Z/RAR/GZIP/PDF/ELF/WAV/zlib）
+ * 与文本可读性/flag 正则，按分降序置顶输出。
  *
  * 打分（可读性启发 + flag 命中加成）：
  *   字母/空格 +1.0 · 数字 +0.6 · \n\t\r +0.4 · ASCII 标点 +0.3 · 控制字符 -3.0
@@ -407,14 +410,181 @@ export function scanPngMetadataAndTrailing(bytes, opts = {}) {
   return { isPng: true, chunks, metadata, trailing };
 }
 
-// 通道组合（名, 通道下标序列）。R=0 G=1 B=2；越界通道（窄图）在提取前过滤。
+// 通道组合（名, 通道下标序列）。R=0 G=1 B=2 A=3；越界通道（窄图）在提取前过滤并去重。
 const CHANNEL_COMBOS = [
   ["r", [0]],
   ["g", [1]],
   ["b", [2]],
+  ["a", [3]],
+  ["rg", [0, 1]],
+  ["rb", [0, 2]],
+  ["gb", [1, 2]],
+  ["gr", [1, 0]],
+  ["br", [2, 0]],
+  ["bg", [2, 1]],
   ["rgb", [0, 1, 2]],
   ["bgr", [2, 1, 0]],
+  ["rbg", [0, 2, 1]],
+  ["grb", [1, 0, 2]],
+  ["gbr", [1, 2, 0]],
+  ["brg", [2, 0, 1]],
+  ["rgba", [0, 1, 2, 3]],
+  ["abgr", [3, 2, 1, 0]],
+  ["bgra", [2, 1, 0, 3]],
+  ["argb", [3, 0, 1, 2]],
 ];
+
+const MULTIBIT_CHANNEL_COMBOS = [
+  ["r", [0]],
+  ["g", [1]],
+  ["b", [2]],
+  ["rg", [0, 1]],
+  ["rb", [0, 2]],
+  ["gb", [1, 2]],
+  ["gr", [1, 0]],
+  ["br", [2, 0]],
+  ["bg", [2, 1]],
+  ["rgb", [0, 1, 2]],
+  ["bgr", [2, 1, 0]],
+  ["rgba", [0, 1, 2, 3]],
+  ["abgr", [3, 2, 1, 0]],
+];
+
+function _effectiveCombos(list, channels) {
+  const out = [];
+  const seen = new Set();
+  for (const [cname, chanIdx] of list) {
+    const chans = chanIdx.filter((c) => c < channels);
+    if (chans.length === 0) continue;
+    const key = chans.join(",");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push([cname, chans]);
+  }
+  return out;
+}
+
+/**
+ * 验证 LSB 提取字节流开头（偏移 0 或 4 字节长度前缀后的偏移 4）是否包含真实嵌入文件魔数或合法 zlib 流。
+ * 严格校验头字段，避免随机噪声撞中 3-4 字节产生误报。
+ */
+function _inspectLsbMagicAt(buf, baseOff) {
+  const raw = baseOff > 0 ? buf.subarray(baseOff) : buf;
+  if (!raw || raw.length < 8) return null;
+  const offHex = `0x${baseOff.toString(16)}`;
+  // 1) ZIP Local File Header: PK\x03\x04
+  if (raw.length >= 30 && raw[0] === 0x50 && raw[1] === 0x4b && raw[2] === 0x03 && raw[3] === 0x04) {
+    const ver = _u16(raw, 4, true);
+    const method = _u16(raw, 8, true);
+    const fnLen = _u16(raw, 26, true);
+    const validMethod = method === 0 || method === 8 || method === 9 || method === 12 || method === 14 || method === 99;
+    if (ver > 0 && ver <= 63 && validMethod && fnLen > 0 && fnLen <= 256 && 30 + fnLen <= raw.length) {
+      const fnBytes = raw.subarray(30, 30 + fnLen);
+      let okName = true;
+      for (let i = 0; i < fnBytes.length; i++) {
+        if (fnBytes[i] < 0x20 || fnBytes[i] === 0x7f) { okName = false; break; }
+      }
+      if (okName) {
+        const entryName = _utf8(fnBytes);
+        let zipSize = null;
+        for (let i = 30; i + 22 <= raw.length; i++) {
+          if (raw[i] === 0x50 && raw[i + 1] === 0x4b && raw[i + 2] === 0x05 && raw[i + 3] === 0x06) {
+            const cmtLen = _u16(raw, i + 20, true);
+            zipSize = i + 22 + cmtLen;
+            break;
+          }
+        }
+        const sizeNote = zipSize ? `, ${zipSize}B` : "";
+        return {
+          format: "ZIP",
+          ext: "zip",
+          offset: baseOff,
+          entryName,
+          zipSize,
+          score: baseOff === 0 ? 5.0 : 4.7,
+          text: `[ZIP@${offHex} entry:${entryName}${sizeNote}] (hex:${_hex(raw, 24)})`,
+        };
+      }
+    }
+  }
+  // 2) PNG: 89 50 4E 47 0D 0A 1A 0A + IHDR at offset 12
+  if (raw.length >= 24 && _isPngBytes(raw) && raw[12] === 0x49 && raw[13] === 0x48 && raw[14] === 0x44 && raw[15] === 0x52) {
+    const w = _u32be(raw, 16), h = _u32be(raw, 20);
+    if (w > 0 && w <= 32768 && h > 0 && h <= 32768) {
+      return { format: "PNG", ext: "png", offset: baseOff, score: baseOff === 0 ? 5.0 : 4.7, text: `[PNG@${offHex} ${w}x${h}] (hex:${_hex(raw, 24)})` };
+    }
+  }
+  // 3) GIF87a / GIF89a
+  if (raw.length >= 10 && raw[0] === 0x47 && raw[1] === 0x49 && raw[2] === 0x46 && raw[3] === 0x38
+    && (raw[4] === 0x37 || raw[4] === 0x39) && raw[5] === 0x61) {
+    const w = _u16(raw, 6, true), h = _u16(raw, 8, true);
+    if (w > 0 && h > 0) {
+      return { format: "GIF", ext: "gif", offset: baseOff, score: baseOff === 0 ? 4.8 : 4.5, text: `[GIF@${offHex} ${w}x${h}] (hex:${_hex(raw, 24)})` };
+    }
+  }
+  // 4) JPEG: FF D8 FF (E0..EF | DB | C0)
+  if (raw.length >= 12 && raw[0] === 0xff && raw[1] === 0xd8 && raw[2] === 0xff
+    && ((raw[3] >= 0xe0 && raw[3] <= 0xef) || raw[3] === 0xdb || raw[3] === 0xc0)) {
+    return { format: "JPEG", ext: "jpg", offset: baseOff, score: baseOff === 0 ? 4.6 : 4.3, text: `[JPEG@${offHex}] (hex:${_hex(raw, 24)})` };
+  }
+  // 5) 7Z / RAR / PDF / ELF / XZ / SQLite / WAV
+  const strictMagics = [
+    { format: "7Z", ext: "7z", bytes: [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c] },
+    { format: "RAR", ext: "rar", bytes: [0x52, 0x61, 0x72, 0x21, 0x1a, 0x07] },
+    { format: "PDF", ext: "pdf", bytes: [0x25, 0x50, 0x44, 0x46, 0x2d] },
+    { format: "ELF", ext: "elf", bytes: [0x7f, 0x45, 0x4c, 0x46] },
+    { format: "XZ", ext: "xz", bytes: [0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00] },
+    { format: "SQLite", ext: "sqlite", bytes: [0x53, 0x51, 0x4c, 0x69, 0x74, 0x65, 0x20, 0x66, 0x6f, 0x72, 0x6d, 0x61, 0x74, 0x20, 0x33, 0x00] },
+  ];
+  for (const m of strictMagics) {
+    if (_matchBytesAt(raw, 0, m.bytes)) {
+      return { format: m.format, ext: m.ext, offset: baseOff, score: baseOff === 0 ? 4.8 : 4.5, text: `[${m.format}@${offHex}] ${_asciiPreview(raw, 64)} (hex:${_hex(raw, 24)})` };
+    }
+  }
+  if (raw.length >= 12 && raw[0] === 0x52 && raw[1] === 0x49 && raw[2] === 0x46 && raw[3] === 0x46
+    && raw[8] === 0x57 && raw[9] === 0x41 && raw[10] === 0x56 && raw[11] === 0x45) {
+    return { format: "WAV", ext: "wav", offset: baseOff, score: baseOff === 0 ? 4.8 : 4.5, text: `[WAV@${offHex}] (hex:${_hex(raw, 24)})` };
+  }
+  // 6) Valid zlib stream
+  if (raw[0] === 0x78 && (raw[1] === 0x01 || raw[1] === 0x5e || raw[1] === 0x9c || raw[1] === 0xda)
+    && (((raw[0] << 8) | raw[1]) % 31 === 0)) {
+    try {
+      const dec = inflateZlib(raw, 65536);
+      if (dec && dec.length >= 4) {
+        const decText = _utf8(dec.subarray(0, Math.min(dec.length, 256)));
+        return {
+          format: "ZLIB",
+          ext: "bin",
+          offset: baseOff,
+          score: (baseOff === 0 ? 4.8 : 4.5) + Math.max(0, Math.min(1.5, englishScore(decText))),
+          text: `[ZLIB@${offHex} -> ${dec.length}B] ${decText}`,
+          decodedText: decText,
+        };
+      }
+    } catch { /* 非有效 zlib 流，忽略 */ }
+  }
+  return null;
+}
+
+function _inspectLsbMagic(raw) {
+  return _inspectLsbMagicAt(raw, 0) || (raw && raw.length >= 12 ? _inspectLsbMagicAt(raw, 4) : null);
+}
+
+function _extractMultiBitPlanned(samples, width, height, channels, chans, planes, bitOrder, colMajor, maxBytes) {
+  const select = [];
+  for (const c of chans) {
+    for (const p of planes) select.push({ channel: c, plane: p });
+  }
+  return extractBytes(
+    { width, height, channels, samples },
+    {
+      scan: colMajor ? "col" : "row",
+      select,
+      bitOrder,
+      limit: maxBytes,
+    },
+  ).bytes;
+}
 
 /**
  * 按给定组合提取比特位平面并打包成字节（MSB-first：第 k 个比特放字节高位）。
@@ -496,42 +666,104 @@ export function zstegScan(bytes, opts = {}) {
 
   const maxBit = Math.max(0, Math.min(7, Math.floor(Number(opts.maxBit ?? 0)) || 0));
   const col = !!opts.columnMajor;
+  const multiBit = opts.multiBit !== false;
   const pat = String(opts.flagRegex ?? "flag\\{");
   let re = null;
   if (pat) { try { re = new RegExp(pat); } catch { re = null; } }
   const traversals = col ? [false, true] : [false];
+  const activeCombos = _effectiveCombos(CHANNEL_COMBOS, channels);
 
   const lsbCands = [];
   let tried = 0;
+
+  const evalExtracted = (raw, note, spec) => {
+    tried++;
+    const magicHit = _inspectLsbMagic(raw);
+    // 无效 UTF-8 字节替换为 U+FFFD（与逐字节有损解码行为一致）。
+    // CTF 的 LSB 文本载荷普遍用 0x00 补齐到图片容量：截到首个 NUL 再评分/展示，
+    // 否则几百个 NUL 会把可读前缀的分数拖到垫底。
+    const decodedText = new TextDecoder("utf-8", { fatal: false }).decode(raw);
+    const nul = decodedText.indexOf("\u0000");
+    let plainText = nul >= 0 ? decodedText.slice(0, nul) : decodedText;
+    let score = englishScore(plainText);
+    const t = plainText.trim();
+    const isSingleCharRun = (s) => s.length >= 8 && /^([\s\S])\1{7,}$/.test(s);
+    if (!isSingleCharRun(t)) {
+      if (/^[A-Za-z0-9+/]{8,}={0,2}$/.test(t)) score += 2.0;
+      else if (/^[A-Za-z0-9_]{8,}$/.test(t)) score += 0.5;
+    } else {
+      score -= 1.5;
+    }
+    if (t.length < 6 && !/[{}]/.test(t)) score -= 1.0;
+
+    // 4 字节长度前缀文本载荷检测（如 uint32 BE/LE 长度 + 可读正文，常见于自定义 LSB 工具）
+    if (raw.length >= 12) {
+      const lenBe = _u32be(raw, 0);
+      const lenLe = _u32(raw, 0, true);
+      const len = (lenBe >= 8 && lenBe <= raw.length - 4) ? lenBe : ((lenLe >= 8 && lenLe <= raw.length - 4) ? lenLe : 0);
+      if (len >= 8) {
+        const subText = _utf8(raw.subarray(4, 4 + len));
+        const subTrim = subText.trim();
+        if (subTrim.length >= 8 && !isSingleCharRun(subTrim)) {
+          const subScore = englishScore(subText) + 1.2;
+          if (subScore > score && englishScore(subText) >= 0.65) {
+            plainText = `[len=${len}@0x4] ${subText}`;
+            score = subScore;
+          }
+        }
+      }
+    }
+    let text = plainText;
+
+    let magic = null;
+    if (magicHit) {
+      magic = magicHit.format;
+      if (magicHit.score > score) {
+        score = magicHit.score;
+        text = magicHit.text;
+      }
+    }
+    const flagMatch = !!(re && (re.test(plainText) || (magicHit && (re.test(magicHit.text) || (magicHit.decodedText && re.test(magicHit.decodedText))))));
+    if (flagMatch) score += 5.0;
+    const cand = { kind: "lsb", text, score, note, spec, flagMatch };
+    if (magic) cand.magic = magic;
+    if (magicHit && magicHit.zipSize) cand.zipSize = magicHit.zipSize;
+    lsbCands.push(cand);
+  };
+
   for (let bit = 0; bit <= maxBit; bit++) {
-    for (const [cname, chanIdx] of CHANNEL_COMBOS) {
-      const chans = chanIdx.filter((c) => c < channels);
-      if (chans.length === 0) continue;
+    for (const [cname, chans] of activeCombos) {
       for (const msb of [true, false]) {
         for (const cm of traversals) {
           const raw = msb
             ? extractPlane(samples, width, height, channels, chans, bit, cm, MAX_BYTES)
             : extractPlaneLsbFirst(samples, width, height, channels, chans, bit, cm, MAX_BYTES);
-          tried++;
-          // 无效 UTF-8 字节替换为 U+FFFD（与逐字节有损解码行为一致）。
-          // CTF 的 LSB 文本载荷普遍用 0x00 补齐到图片容量：截到首个 NUL 再评分/展示，
-          // 否则几百个 NUL 会把可读前缀的分数拖到垫底。
-          const decodedText = new TextDecoder("utf-8", { fatal: false }).decode(raw);
-          const nul = decodedText.indexOf("\u0000");
-          const text = nul >= 0 ? decodedText.slice(0, nul) : decodedText;
-          let score = englishScore(text);
-          // 文本载荷常见形态优先：可打印 base64 / 纯字母数字 token / flag 结构。
-          const t = text.trim();
-          if (/^[A-Za-z0-9+/]{8,}={0,2}$/.test(t)) score += 2.0;
-          else if (/^[A-Za-z0-9_]{8,}$/.test(t)) score += 0.5;
-          if (t.length < 6 && !/[{}]/.test(t)) score -= 1.0;
-          const flagMatch = !!(re && re.test(text));
-          if (flagMatch) score += 5.0;
           const note = `bit${bit} ${cname} ${msb ? "msb" : "lsb"}${cm ? " 列优先" : ""}`;
           const spec = bit === 0
             ? `b1,${cname},${msb ? "msb" : "lsb"},${cm ? "yx" : "xy"}`
             : `b1(bit${bit}),${cname},${msb ? "msb" : "lsb"},${cm ? "yx" : "xy"}`;
-          lsbCands.push({ kind: "lsb", text, score, note, spec, flagMatch });
+          evalExtracted(raw, note, spec);
+        }
+      }
+    }
+  }
+
+  // 多比特平面（b2 / b4）爆破：对齐 zsteg -a 常见 2-bit / 4-bit 低位拼接隐写
+  if (multiBit) {
+    const mbCombos = _effectiveCombos(MULTIBIT_CHANNEL_COMBOS, channels);
+    const bitDepthSpecs = [
+      { depth: 2, planes: [1, 0], order: "msb" },
+      { depth: 2, planes: [0, 1], order: "lsb" },
+      { depth: 4, planes: [3, 2, 1, 0], order: "msb" },
+      { depth: 4, planes: [0, 1, 2, 3], order: "lsb" },
+    ];
+    for (const bd of bitDepthSpecs) {
+      for (const [cname, chans] of mbCombos) {
+        for (const cm of traversals) {
+          const raw = _extractMultiBitPlanned(samples, width, height, channels, chans, bd.planes, bd.order, cm, MAX_BYTES);
+          const note = `b${bd.depth} ${cname} ${bd.order}${cm ? " 列优先" : ""}`;
+          const spec = `b${bd.depth},${cname},${bd.order},${cm ? "yx" : "xy"}`;
+          evalExtracted(raw, note, spec);
         }
       }
     }
@@ -589,20 +821,41 @@ export function zstegScan(bytes, opts = {}) {
 
 export function zstegExport(bytes, o = {}) {
   const raw = String(o.combo ?? "").trim();
-  let match = /^bit([0-7])\s+(r|g|b|rgb|bgr)\s+(msb|lsb)(\s+列优先)?$/i.exec(raw);
-  let bit, cname, order, traversal;
-  if (match) [, bit, cname, order, traversal] = match;
-  else {
+  const chanAlt = CHANNEL_COMBOS.map(([n]) => n).join("|");
+  let depth = 1, bit = "0", cname, order, traversal;
+  // 1) 标准 zsteg 记法：b1,bg,msb,xy / b1(bit2),rgb,lsb,yx / b2,rgb,msb,xy / b4,bgr,lsb,xy
+  let mSpec = new RegExp(`^b([124])(?:\\(bit([0-7])\\))?,(${chanAlt}),(msb|lsb)(?:,(xy|yx))?$`, "i").exec(raw);
+  // 2) 多比特简写：b2 rgb msb [列优先]
+  let mMulti = !mSpec ? new RegExp(`^b([24])\\s+(${chanAlt})\\s+(msb|lsb)(\\s+列优先)?$`, "i").exec(raw) : null;
+  // 3) 经典记法：bit0 bg msb [列优先]
+  let match = (!mSpec && !mMulti) ? new RegExp(`^bit([0-7])\\s+(${chanAlt})\\s+(msb|lsb)(\\s+列优先)?$`, "i").exec(raw) : null;
+  if (mSpec) {
+    depth = Number(mSpec[1]);
+    bit = mSpec[2] ?? "0";
+    cname = mSpec[3];
+    order = mSpec[4];
+    traversal = (mSpec[5] || "xy").toLowerCase() === "yx" ? "column" : "row";
+  } else if (mMulti) {
+    depth = Number(mMulti[1]);
+    bit = "0";
+    cname = mMulti[2];
+    order = mMulti[3];
+    traversal = mMulti[4];
+  } else if (match) {
+    [, bit, cname, order, traversal] = match;
+  } else {
     const fields = {};
     for (const part of raw.split(/\s*&\s*/)) {
-      const m = /^(bit|channel|ch|order|bitorder|traversal|dir)\s*[=＝]\s*([a-z0-9\u4e00-\u9fff]+)$/i.exec(part.trim());
-      if (!m) throw new Error("导出组合格式错误：bit0 rgb msb 或 bit=0&channel=rgb&order=msb&traversal=row");
-      const key = ({ ch: "channel", bitorder: "order", dir: "traversal" })[m[1].toLowerCase()] || m[1].toLowerCase();
+      const m = /^(bit|depth|bits|channel|ch|order|bitorder|traversal|dir)\s*[=＝]\s*([a-z0-9\u4e00-\u9fff]+)$/i.exec(part.trim());
+      if (!m) throw new Error("导出组合格式错误：bit0 bg msb、b1,bg,msb,xy 或 bit=0&channel=bg&order=msb&traversal=row");
+      const key = ({ ch: "channel", bitorder: "order", dir: "traversal", bits: "depth" })[m[1].toLowerCase()] || m[1].toLowerCase();
       if (key in fields) throw new Error("导出组合字段重复：" + key);
       fields[key] = m[2].toLowerCase();
     }
     ({ bit = "0", channel: cname = "r", order = "msb", traversal = "row" } = fields);
+    if (fields.depth != null) depth = Number(fields.depth);
   }
+  if (![1, 2, 4].includes(depth)) throw new Error("导出位深仅支持 1 / 2 / 4");
   if (!/^[0-7]$/.test(bit) || !/^(msb|lsb)$/i.test(order) || (traversal && !/^(\s*列优先|row|column)$/.test(traversal))) throw new Error("导出组合参数超出允许范围");
   cname = cname.toLowerCase();
   const combo = CHANNEL_COMBOS.find(([name]) => name === cname);
@@ -616,10 +869,20 @@ export function zstegExport(bytes, o = {}) {
   if (!chans.length) throw new Error("该图没有所选通道");
   const colMajor = traversal === "column" || String(traversal).trim() === "列优先";
   const msb = order.toLowerCase() === "msb";
-  const output = (msb ? extractPlane : extractPlaneLsbFirst)(samples, width, height, channels, chans, Number(bit), colMajor, maxBytes);
-  const capacity = Math.floor(width * height * chans.length / 8);
-  return { bytes: output, width, height, channels, capacity, truncated: output.length < capacity,
-    note: `bit${bit} ${cname} ${msb ? "msb" : "lsb"}${colMajor ? " 列优先" : ""}` };
+  let output;
+  if (depth === 1) {
+    output = (msb ? extractPlane : extractPlaneLsbFirst)(samples, width, height, channels, chans, Number(bit), colMajor, maxBytes);
+  } else {
+    const planes = depth === 2
+      ? (msb ? [1, 0] : [0, 1])
+      : (msb ? [3, 2, 1, 0] : [0, 1, 2, 3]);
+    output = _extractMultiBitPlanned(samples, width, height, channels, chans, planes, msb ? "msb" : "lsb", colMajor, maxBytes);
+  }
+  const capacity = Math.floor(width * height * chans.length * depth / 8);
+  const note = depth === 1
+    ? `bit${bit} ${cname} ${msb ? "msb" : "lsb"}${colMajor ? " 列优先" : ""}`
+    : `b${depth} ${cname} ${msb ? "msb" : "lsb"}${colMajor ? " 列优先" : ""}`;
+  return { bytes: output, width, height, channels, capacity, truncated: output.length < capacity, note };
 }
 
 // ============ 测试构造器（供回归构造已知嵌入的载体） ============
@@ -712,9 +975,12 @@ export function zstegRun(text, p) {
   lines.push("--- 置顶综合候选（元数据 / 尾挂 / LSB 位平面）---");
   r.candidates.forEach((c, i) => {
     const label = c.spec && c.spec !== c.note ? `${c.note} (${c.spec})` : c.note;
-    const tag = c.flagMatch ? " [FLAG]" : "";
+    const tag = (c.flagMatch ? " [FLAG]" : "") + (c.magic ? ` [${c.magic}]` : "");
     lines.push(`#${i + 1}  [${c.score.toFixed(3)}] ${label}${tag}`);
     lines.push("    " + preview(c.text));
+    if (c.kind === "lsb" && c.magic && i < 3) {
+      lines.push(`    → 导出原始嵌入文件：填入 exportCombo = ${c.spec}（或 ${c.note}）`);
+    }
   });
   return lines.join("\n");
 }
@@ -781,20 +1047,49 @@ export function runZstegSelfTest() {
     assert(dec && dec.width === 4 && dec.height === 4 && dec.channels === 4, "⑧ 尺寸/通道");
     assert(dec.samples[0] === 0 && dec.samples[3] === 255, `⑧ 像素底色/alpha: ${dec.samples[0]},${dec.samples[3]}`);
   }
-  // ⑨ 默认参数组合数 = 10（5 通道 × 2 位序 × 1 遍历）
+  // ⑨ 4 通道 RGBA 组合数：b1=20×2=40 + b2/b4=13×4=52 → 默认 92；关 multiBit 为 40
   {
     const png = makeLsbPng("n", { width: 32, height: 1 });
+    const r0 = zstegScan(png, { multiBit: false });
+    assert(r0.tried === 40, `⑨ 4通道单比特默认应 40 组合: ${r0.tried}`);
     const r = zstegScan(png, {});
-    assert(r.tried === 10, `⑨ 默认应 10 组合: ${r.tried}`);
-    const r2 = zstegScan(png, { maxBit: 7, columnMajor: true });
-    assert(r2.tried === 160, `⑨ 全开应 160 组合: ${r2.tried}`);
+    assert(r.tried === 92, `⑨ 4通道含多比特应 92 组合: ${r.tried}`);
+    const r2 = zstegScan(png, { maxBit: 7, columnMajor: true, multiBit: false });
+    assert(r2.tried === 640, `⑨ 4通道全位平面+列优先应 640 组合: ${r2.tried}`);
   }
-  // ⑩ 窄图不炸：灰度 1 通道（rgb/bgr 组合越界通道过滤后等效 r）
+  // ⑩ 窄图不炸：G 通道独立命中
   {
-    // 手搓 1×8 灰度 PNG 太繁琐，改用 3 通道 BMP 路径验证 bgr 组合可提取
     const png = makeLsbPng("flag{grn}", { channel: 1 });
     const r = zstegScan(png, {});
     assert(r.best.includes("flag{grn}") && r.bestNote === "bit0 g msb", `⑩ ${r.bestNote}`);
+  }
+  // ⑪ 2 通道 BG MSB 嵌入 ZIP 文件头（对齐 ys.png 真实题型）→ 置顶识别 ZIP 并支持 zstegExport 精确导出
+  {
+    const fakeZip = new Uint8Array(64);
+    const hdr = [
+      0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00, 0x08, 0x00,
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00,
+      0x66, 0x6c, 0x61, 0x67, 0x2e, 0x74, 0x78, 0x74, // "flag.txt"
+    ];
+    fakeZip.set(hdr, 0);
+    const w = 256, h = 2;
+    const rgba = new Uint8Array(w * h * 4).fill(0);
+    for (let i = 0; i < rgba.length; i += 4) rgba[i + 3] = 255;
+    let bitPos = 0;
+    for (let px = 0; px < w * h && bitPos < fakeZip.length * 8; px++) {
+      for (const ch of [2, 1]) {
+        if (bitPos >= fakeZip.length * 8) break;
+        const b = (fakeZip[bitPos >> 3] >> (7 - (bitPos & 7))) & 1;
+        rgba[px * 4 + ch] = (rgba[px * 4 + ch] & 0xfe) | b;
+        bitPos++;
+      }
+    }
+    const png = encodePNG(rgba, w, h);
+    const r = zstegScan(png, {});
+    assert(r.candidates[0].spec === "b1,bg,msb,xy" && r.candidates[0].magic === "ZIP", `⑪ 应置顶识别 b1,bg,msb,xy ZIP，实际: ${JSON.stringify(r.candidates[0])}`);
+    const ex = zstegExport(png, { combo: "b1,bg,msb,xy", exportMaxBytes: 64 });
+    assert(ex.bytes[0] === 0x50 && ex.bytes[1] === 0x4b && ex.bytes[30] === 0x66, "⑪ zstegExport b1,bg,msb,xy 应精确还原 ZIP 字节");
   }
   return true;
 }

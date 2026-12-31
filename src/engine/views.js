@@ -91,7 +91,6 @@ export const special = {
   loadBullsHistory: () => import("../core/bullsCowsHistory.js"),
   loadLocalTokenizer: () => import("../core/localTokenizerClient.js"),
   loadLocalToolCatalog: () => import("../core/localToolCatalog.js"),
-  loadExeBridge: () => import("../core/exebridge.js"),
   loadParameterFile: () => import("../core/parameterFile.js"),
   loadCustomImpl: () => import("../core/customImpl.js"),
   loadCustomImplClient: () => import("../core/customImplClient.js"),

@@ -205,7 +205,11 @@ class RangeControl {
     const value = `${Math.max(0, Math.min(1, ratio)) * 100}%`;
     if (input.style.getPropertyValue("--range-progress") !== value) input.style.setProperty("--range-progress", value);
   }
-  dispose() {}
+  dispose() {
+    this.input.removeEventListener("input", this.sync);
+    this.input.removeEventListener("change", this.sync);
+    try { delete this.input.value; } catch { /* ignore */ }
+  }
 }
 
 class SegmentedControl {
@@ -358,13 +362,15 @@ class SegmentedControl {
   savePosition(live) {
     if (!this.key) return;
     const st = live || this.getLiveState();
+    // 使用 WeakRef 保存 owner，避免 detached DOM 节点因全局 positions Map 永久泄漏。
+    const ownerRef = typeof WeakRef === "function" ? new WeakRef(this) : null;
     positions.set(this.key, {
       x: st.x,
       width: st.width,
       vx: st.vx || 0,
       vw: st.vw || 0,
       t: performance.now(),
-      owner: this,
+      ownerRef,
     });
   }
   scrollSelectedIntoView(selected, x, width, smooth, selectionChanged) {
@@ -500,7 +506,18 @@ class SegmentedControl {
     this._clearPressed();
     if (this.key) {
       const existing = positions.get(this.key);
-      if (!existing || existing.owner === this) this.savePosition();
+      const existingOwner = existing?.ownerRef?.deref?.();
+      if (!existing || existingOwner === this) {
+        const st = this.getLiveState();
+        positions.set(this.key, {
+          x: st.x,
+          width: st.width,
+          vx: st.vx || 0,
+          vw: st.vw || 0,
+          t: performance.now(),
+          ownerRef: null,
+        });
+      }
     }
     pending.delete(this);
     microPending.delete(this);
@@ -645,9 +662,17 @@ function unmount(node) {
 }
 
 export function syncRange(input) {
+  if (!input) return;
   if (!instances.has(input)) {
-    instances.set(input, new RangeControl(input));
-    activeCount++;
+    const ctrl = new RangeControl(input);
+    if (input.isConnected) {
+      instances.set(input, ctrl);
+      activeCount++;
+    } else {
+      ctrl.sync();
+      ctrl.dispose();
+      return;
+    }
   }
   instances.get(input).sync();
 }
@@ -739,11 +764,12 @@ export function createNumberStepper({
   inp.className = "stepper-inp" + (inputClassName ? " " + inputClassName : "");
   inp.autocomplete = "off";
   inp.spellcheck = false;
+  inp.setAttribute("role", "spinbutton");
   if (id) inp.id = id;
   if (placeholder) inp.placeholder = placeholder;
   if (ariaLabel) inp.setAttribute("aria-label", ariaLabel);
-  if (minNum !== null) inp.dataset.min = String(minNum);
-  if (maxNum !== null) inp.dataset.max = String(maxNum);
+  if (minNum !== null) { inp.dataset.min = String(minNum); inp.setAttribute("aria-valuemin", String(minNum)); }
+  if (maxNum !== null) { inp.dataset.max = String(maxNum); inp.setAttribute("aria-valuemax", String(maxNum)); }
   inp.dataset.step = String(stepNum);
   if (attrs && typeof attrs === "object") {
     for (const [k, v] of Object.entries(attrs)) {
@@ -760,33 +786,39 @@ export function createNumberStepper({
     }
   }
   inp.value = value === undefined || value === null ? "" : String(value);
+  if (inp.value !== "" && Number.isFinite(Number(inp.value))) inp.setAttribute("aria-valuenow", inp.value);
 
-  const clamp = (n) => {
+  const clamp = (n, { roundToStep = false } = {}) => {
     if (!Number.isFinite(n)) return n;
     let out = n;
     if (minNum !== null && out < minNum) out = minNum;
     if (maxNum !== null && out > maxNum) out = maxNum;
+    // 仅在步进加减时消除 IEEE-754 浮点尾数误差（保留用户输入的小数精度，不强行四舍五入到 2 位）。
     if (isDecimal) {
-      const factor = Math.pow(10, Math.max(decimals, 2));
+      const prec = roundToStep ? Math.max(decimals, 8) : 10;
+      const factor = Math.pow(10, prec);
       out = Math.round(out * factor) / factor;
     }
     return out;
   };
 
-  const commit = (n, fireChange = true) => {
-    const v = clamp(n);
+  const commit = (n, fireChange = true, opts = {}) => {
+    const v = clamp(n, opts);
     if (!Number.isFinite(v)) return;
     const str = String(v);
     if (inp.value !== str) inp.value = str;
+    inp.setAttribute("aria-valuenow", str);
     inp.dispatchEvent(new Event("input", { bubbles: true }));
     if (fireChange) inp.dispatchEvent(new Event("change", { bubbles: true }));
   };
 
   const bump = (dir) => {
     if (inp.disabled || inp.readOnly) return;
-    const cur = Number(inp.value);
+    const raw = inp.value.trim();
+    const cur = raw === "" ? NaN : Number(raw);
     const base = Number.isFinite(cur) ? cur : (minNum ?? 0);
-    commit(base + dir * stepNum, true);
+    const next = Number.isFinite(cur) ? base + dir * stepNum : (dir > 0 ? base : base);
+    commit(next, true, { roundToStep: true });
   };
 
   const makeBtn = (iconName, dir, label) => {

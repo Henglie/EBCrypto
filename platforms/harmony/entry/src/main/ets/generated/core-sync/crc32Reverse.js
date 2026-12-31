@@ -90,7 +90,117 @@ function fmtHex(b) {
   return b.map((x) => x.toString(16).padStart(2, "0")).join(" ");
 }
 
+function crc16CcittFalse(bytes) {
+  let crc = 0xffff;
+  for (let i = 0; i < bytes.length; i++) {
+    crc ^= bytes[i] << 8;
+    for (let j = 0; j < 8; j++) {
+      crc = (crc & 0x8000) ? (((crc << 1) ^ 0x1021) & 0xffff) : ((crc << 1) & 0xffff);
+    }
+  }
+  return crc >>> 0;
+}
+
+function hexStrToBytes(hex) {
+  const clean = hex.replace(/[^0-9a-fA-F]/g, "");
+  if (clean.length < 6 || clean.length % 2 !== 0) return null;
+  const out = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
+
+function bytesToCompactHex(b) {
+  let s = "";
+  for (let i = 0; i < b.length; i++) s += b[i].toString(16).padStart(2, "0");
+  return s;
+}
+
+/** 单字节 CRC-16/32 错误定位与自动纠错：输入为「数据 + 尾部 2B/4B 校验值」的十六进制串（支持多行/带标签提取）。 */
+function crcSingleByteRepairRun(text, p) {
+  ensureTables();
+  const algo = String((p && p.algo) || "crc16_ccitt_false");
+  const crcLen = algo === "crc32" ? 4 : 2;
+  const isCrc32 = algo === "crc32";
+  const algoLabel = isCrc32 ? "CRC-32/IEEE (poly=0xEDB88320, 尾 4B 大端)" : "CRC-16/CCITT-FALSE (poly=0x1021, init=0xFFFF, 尾 2B 大端)";
+
+  // 提取输入中每条 ≥(crcLen*2+4) 位的十六进制串（自动兼容门禁卡等带前缀标签文本）
+  const entries = [];
+  for (const line of String(text || "").split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const matches = trimmed.match(/(?:0x)?[0-9a-fA-F]{10,}/g);
+    if (!matches) continue;
+    // 取本行最长的偶数长度十六进制串
+    const best = matches
+      .map((m) => m.replace(/^0x/i, ""))
+      .filter((m) => m.length >= (crcLen + 2) * 2 && m.length % 2 === 0)
+      .sort((a, b) => b.length - a.length)[0];
+    if (best) {
+      const labelMatch = trimmed.match(/^([A-Za-z0-9_-]{2,24})\b/);
+      entries.push({ label: labelMatch ? labelMatch[1] : `#${entries.length + 1}`, hex: best });
+    }
+  }
+  if (!entries.length) {
+    throw new Error("未检测到有效的「数据 + 尾部 CRC」十六进制串（请粘贴 hex，支持多行或带标签文本）");
+  }
+
+  const calc = (data) => (isCrc32 ? crcBytes(data, 0) : crc16CcittFalse(data));
+  const readTail = (buf) => {
+    const o = buf.length - crcLen;
+    if (isCrc32) return ((buf[o] << 24) | (buf[o + 1] << 16) | (buf[o + 2] << 8) | buf[o + 3]) >>> 0;
+    return ((buf[o] << 8) | buf[o + 1]) >>> 0;
+  };
+  const fmtCrc = (v) => "0x" + v.toString(16).padStart(crcLen * 2, "0");
+
+  const lines = [];
+  lines.push(`=== CRC 单字节错误定位与自动纠错（${algoLabel}）===`);
+  lines.push(`共解析 ${entries.length} 条十六进制记录：`);
+  lines.push("");
+
+  for (const e of entries) {
+    const buf = hexStrToBytes(e.hex);
+    const data = buf.subarray(0, buf.length - crcLen);
+    const expected = readTail(buf);
+    const actual = calc(data);
+    if (actual === expected) {
+      lines.push(`[${e.label}] ✓ CRC 校验通过（数据 ${data.length}B，CRC=${fmtCrc(expected)}）`);
+      continue;
+    }
+    lines.push(`[${e.label}] ✗ CRC 不匹配：期望 ${fmtCrc(expected)}，实算 ${fmtCrc(actual)}（尝试全字节单字节纠错…）`);
+    const fixes = [];
+    // 检查数据区单字节损坏
+    const work = new Uint8Array(data);
+    for (let pos = 0; pos < work.length; pos++) {
+      const orig = work[pos];
+      for (let cand = 0; cand < 256; cand++) {
+        if (cand === orig) continue;
+        work[pos] = cand;
+        if (calc(work) === expected) {
+          const full = new Uint8Array(buf);
+          full[pos] = cand;
+          fixes.push({ pos, orig, fixed: cand, dataHex: bytesToCompactHex(work), fullHex: bytesToCompactHex(full) });
+        }
+      }
+      work[pos] = orig;
+    }
+    if (fixes.length === 0) {
+      lines.push("  未找到单字节可修复解（可能存在多字节损坏或校验位本身损坏）。");
+    } else {
+      lines.push(`  ★ 找到 ${fixes.length} 个单字节修复候选（偏移 0 起）：`);
+      for (const f of fixes.slice(0, 8)) {
+        lines.push(`    offset=${f.pos} (0x${f.pos.toString(16)})  0x${f.orig.toString(16).padStart(2, "0")} → 0x${f.fixed.toString(16).padStart(2, "0")}`);
+        lines.push(`    修复后数据(${data.length}B): ${f.dataHex}`);
+        lines.push(`    修复后完整(${buf.length}B): ${f.fullHex}`);
+      }
+      if (fixes.length > 8) lines.push(`    … 其余 ${fixes.length - 8} 个候选已省略`);
+    }
+  }
+  return lines.join("\n");
+}
+
 function crc32ReverseRun(text, p) {
+  const mode = String((p && p.mode) || "reverse");
+  if (mode === "singleByteRepair") return crcSingleByteRepairRun(text, p);
   const raw = String(text || "").trim();
   const crc = parseCrc(raw);
   if (crc === null) throw new Error("请输入目标 CRC32（hex，1-8 位，可带 0x 前缀）");
@@ -152,13 +262,23 @@ register({
   actionVerbs: {"run":"recover"},
   tags: ["domain:cryptography","purpose:cryptanalysis","data:text"],
   cat: "analysis",
-  name: "CRC32 反向碰撞",
-  desc: "表驱动 CRC32 反向求解：给定目标 CRC32 直接反推 4 字节补丁（O(1) 查表不穷举），可加可打印字符前缀搜索得到可读碰撞串。CTF 伪造文件 CRC / ZIP 伪加密用",
+  name: "CRC32 反向碰撞 / 单字节纠错",
+  desc: "表驱动 CRC32 反向求解（给定目标 CRC32 反推 4 字节补丁 + 可打印前缀搜索）与 CRC-16/32 单字节错误定位自动纠错（直接粘贴含尾部 CRC 校验值的多行十六进制记录即可定位损坏字节并还原）",
   params: [
-    { key: "prefix", label: "前缀字符集", type: "select", default: "printable",
+    { key: "mode", label: "模式", type: "select", default: "reverse",
+      options: [
+        { value: "reverse", label: "CRC32 反向碰撞（反推 4 字节补丁）" },
+        { value: "singleByteRepair", label: "CRC-16/32 单字节错误定位与纠错" },
+      ] },
+    { key: "algo", label: "校验算法", type: "select", default: "crc16_ccitt_false", visibleWhen: { mode: "singleByteRepair" },
+      options: [
+        { value: "crc16_ccitt_false", label: "CRC-16/CCITT-FALSE (0x1021, init=0xFFFF)" },
+        { value: "crc32", label: "CRC-32/IEEE (0xEDB88320)" },
+      ] },
+    { key: "prefix", label: "前缀字符集", type: "select", default: "printable", visibleWhen: { mode: "reverse" },
       options: [{ value: "printable", label: "可打印 ASCII" }, { value: "alnum", label: "字母数字" }, { value: "digits", label: "纯数字" }, { value: "hex", label: "hex 字符" }, { value: "none", label: "不搜前缀" }] },
   ],
   run: (text, p) => crc32ReverseRun(text, p),
 });
 
-export { crcBytes, findReverse, crc32ReverseRun };
+export { crcBytes, crc16CcittFalse, findReverse, crc32ReverseRun, crcSingleByteRepairRun };

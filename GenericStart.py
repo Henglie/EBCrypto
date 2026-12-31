@@ -54,8 +54,8 @@ import traceback
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
 
-RUNTIME_DIR = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(RUNTIME_DIR)
+ROOT = os.path.dirname(os.path.abspath(__file__))
+RUNTIME_DIR = os.path.join(ROOT, "runtime")
 if RUNTIME_DIR not in sys.path:
     sys.path.insert(0, RUNTIME_DIR)
 
@@ -186,6 +186,15 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = urlsplit(self.path).path
+        if path == "/api/runtime/bridge-token" and getattr(self, "runtime_service", None) is not None:
+            ok, code, msg = self._same_origin_api_ok(require_csrf=True)
+            if not ok:
+                self._send_json_api(code, {"ok": False, "error": msg}, close=True)
+                return
+            svc = self.runtime_service
+            tok = getattr(svc, "bridge_token", "") or ""
+            self._send_json_api(200, {"ok": bool(tok), "token": tok})
+            return
         if path == "/api/runtime/mcp" and getattr(self, "runtime_service", None) is not None:
             ok, code, msg = self._same_origin_api_ok(require_csrf=False)
             if not ok:
@@ -448,7 +457,19 @@ class Service:
         if self.bridge_httpd is not None:
             try:
                 self.bridge_httpd.shutdown()
+            except Exception:
+                pass
+            if getattr(self, "bridge_thread", None) is not None:
+                try:
+                    self.bridge_thread.join(timeout=5)
+                except Exception:
+                    pass
+                self.bridge_thread = None
+            try:
                 self.bridge_httpd.server_close()
+            except Exception:
+                pass
+            try:
                 import bridge
                 owner = getattr(self.bridge_httpd, 'local_tools', bridge.LOCAL_TOOLS)
                 owner.close()
@@ -457,6 +478,7 @@ class Service:
             except Exception:
                 pass
             self.bridge_httpd = None
+            self.bridge_token = ""
             self.bridge_ok = False
         if self.httpd is not None:
             try:
@@ -508,14 +530,18 @@ class Service:
         if self.bridge_enabled:
             try:
                 import bridge
+                from secrets import token_urlsafe
                 origins = ("http://localhost:%d" % self.port, "http://127.0.0.1:%d" % self.port)
                 self.bridge_httpd = bridge.create_extension_server(origins)
+                self.bridge_token = token_urlsafe(32)
+                self.bridge_httpd.session_token = self.bridge_token
                 self.bridge_thread = threading.Thread(
                     target=self.bridge_httpd.serve_forever, name="bridge", daemon=True)
                 self.bridge_thread.start()
                 self.bridge_ok = True
             except Exception as exc:
                 self.bridge_httpd = None
+                self.bridge_token = ""
                 self.bridge_ok = False
                 self.last_error = ("本地桥 %d 被占用或起不来：静态服务照常可用，桥未挂载"
                                    "（按 2 可清理占用端口）｜%s" % (BRIDGE_PORT, exc))

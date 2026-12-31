@@ -3,8 +3,8 @@
  */
 export default {
   "ocspParse": {
-    "what": "OCSP 报文与流量解析工具——依据 RFC 6960、RFC 5280 与 GM/T 0015-2021 自动识别并解析 ASN.1 DER/PEM/Hex/Base64 格式的 `OCSPRequest` 与 `OCSPResponse`，同时支持从 PCAP / PCAPNG 抓包提取明文 HTTP/1.x `application/ocsp-request`、`application/ocsp-response` 及 `GET` Base64-URL 请求（对加密 HTTPS/TLS 流明确标注需先解密）。",
-    "principle": "**1. OCSP 协议与报文结构（RFC 6960 / GM/T 0015-2021）**：在线证书状态协议（OCSP）用于在无需下载完整 CRL 的情况下查询单张 X.509 证书的即时吊销状态，国密 PKI 体系在 GM/T 0015-2021 中引入 SM3 `CertID` 杂凑与 SM2-with-SM3 响应签名。\n\n- **`OCSPRequest`**：顶层为 `SEQUENCE { tbsRequest, optionalSignature? }`，核心在于 `requestList` 中每条 `CertID`，包含 `hashAlgorithm`（SHA-1 / SHA-256 / SHA-384 / SHA-512 / SM3）、`issuerNameHash`（签发者 Subject Name 完整 DER 的哈希）、`issuerKeyHash`（签发者公钥 `BIT STRING` 去除标签、长度与未使用位字节后的哈希）以及目标证书序列号 `serialNumber`；可选 `[2] requestExtensions` 常携带防重放 `OCSP Nonce`（OID `1.3.6.1.5.5.7.48.1.2`）。\n- **`OCSPResponse`**：顶层为 `SEQUENCE { responseStatus, responseBytes? }`。`responseStatus` 为枚举值（`0=successful`、`1=malformedRequest`、`2=internalError`、`3=tryLater`、`5=sigRequired`、`6=unauthorized`）；仅当 `successful(0)` 时携带 `id-pkix-ocsp-basic`（`1.3.6.1.5.5.7.48.1.1`）封装的 `BasicOCSPResponse`。\n- **`BasicOCSPResponse`**：由 `tbsResponseData`（`version`、`responderID` 按名称 `byName` 或公钥 SHA-1/SM3 摘要 `byKey`、`producedAt`、`SingleResponse` 列表及 `responseExtensions`）、`signatureAlgorithm`、`signature` 与可选 `[0] certs` 响应器证书链组成。每条 `SingleResponse` 的 `certStatus` 明确给出 `good`、`revoked`（含 `revocationTime` 与 RFC 5280 §5.3.1 `CRLReason`）或 `unknown`，并给出 `thisUpdate` / `nextUpdate` 时间窗。\n\n**2. PCAP / PCAPNG 明文 HTTP OCSP 提取（RFC 6960 §A.1）**：对抓包先做 TCP 流重组（按 5 元组与 seq 排序去重），再解析 HTTP/1.x 报文（支持 `Content-Length`、`Transfer-Encoding: chunked`、`gzip`/`deflate`）：① 提取 `POST` 且 `Content-Type` 为 `application/ocsp-request` 的请求体；② 提取 `GET /.../<url-encoded-base64>` 形式的 Base64-URL OCSP 请求；③ 提取 `Content-Type` 为 `application/ocsp-response` 的响应体；④ 若流首部为 TLS 记录（如 HTTPS 443 端口），由于加密载荷在无会话密钥时无法还原明文 HTTP，工具会显式报告受检加密流并提示无法未解密提取。",
+    "what": "OCSP 报文与流量解析工具——依据 RFC 6960、RFC 5280 与 GM/T 0015-2023 自动识别并解析 ASN.1 DER/PEM/Hex/Base64 格式的 `OCSPRequest` 与 `OCSPResponse`，同时支持从 PCAP / PCAPNG 抓包提取明文 HTTP/1.x `application/ocsp-request`、`application/ocsp-response` 及 `GET` Base64-URL 请求（对加密 HTTPS/TLS 流明确标注需先解密）。",
+    "principle": "**1. OCSP 协议与报文结构（RFC 6960 / GM/T 0015-2023）**：在线证书状态协议（OCSP）用于在无需下载完整 CRL 的情况下查询单张 X.509 证书的即时吊销状态，国密 PKI 体系在 GM/T 0015-2023 中引入 SM3 `CertID` 杂凑与 SM2-with-SM3 响应签名。\n\n- **`OCSPRequest`**：顶层为 `SEQUENCE { tbsRequest, optionalSignature? }`，核心在于 `requestList` 中每条 `CertID`，包含 `hashAlgorithm`（SHA-1 / SHA-256 / SHA-384 / SHA-512 / SM3）、`issuerNameHash`（签发者 Subject Name 完整 DER 的哈希）、`issuerKeyHash`（签发者公钥 `BIT STRING` 去除标签、长度与未使用位字节后的哈希）以及目标证书序列号 `serialNumber`；可选 `[2] requestExtensions` 常携带防重放 `OCSP Nonce`（OID `1.3.6.1.5.5.7.48.1.2`）。\n- **`OCSPResponse`**：顶层为 `SEQUENCE { responseStatus, responseBytes? }`。`responseStatus` 为枚举值（`0=successful`、`1=malformedRequest`、`2=internalError`、`3=tryLater`、`5=sigRequired`、`6=unauthorized`）；仅当 `successful(0)` 时携带 `id-pkix-ocsp-basic`（`1.3.6.1.5.5.7.48.1.1`）封装的 `BasicOCSPResponse`。\n- **`BasicOCSPResponse`**：由 `tbsResponseData`（`version`、`responderID` 按名称 `byName` 或公钥 SHA-1/SM3 摘要 `byKey`、`producedAt`、`SingleResponse` 列表及 `responseExtensions`）、`signatureAlgorithm`、`signature` 与可选 `[0] certs` 响应器证书链组成。每条 `SingleResponse` 的 `certStatus` 明确给出 `good`、`revoked`（含 `revocationTime` 与 RFC 5280 §5.3.1 `CRLReason`）或 `unknown`，并给出 `thisUpdate` / `nextUpdate` 时间窗。\n\n**2. PCAP / PCAPNG 明文 HTTP OCSP 提取（RFC 6960 §A.1）**：对抓包先做 TCP 流重组（按 5 元组与 seq 排序去重），再解析 HTTP/1.x 报文（支持 `Content-Length`、`Transfer-Encoding: chunked`、`gzip`/`deflate`）：① 提取 `POST` 且 `Content-Type` 为 `application/ocsp-request` 的请求体；② 提取 `GET /.../<url-encoded-base64>` 形式的 Base64-URL OCSP 请求；③ 提取 `Content-Type` 为 `application/ocsp-response` 的响应体；④ 若流首部为 TLS 记录（如 HTTPS 443 端口），由于加密载荷在无会话密钥时无法还原明文 HTTP，工具会显式报告受检加密流并提示无法未解密提取。",
     "usage": "主输入：直接拖入 `.der` / `.req` / `.ors` / `.pcap` / `.pcapng` 文件，或粘贴 Hex、Base64/Base64URL、OCSP PEM 文本。\n\n- 若输入为 OCSP 请求或响应，工具输出全字段结构化解码报告并提供原始 `.der` 产物下载。\n- 若输入为流量抓包，工具会逐流列出提取出的全部明文 OCSP 请求与响应及其 `ocsp_*.der` 下载附件，同时标出加密 HTTPS/TLS 流提示。",
     "examples": [
       {
@@ -19,7 +19,7 @@ export default {
         }
       },
       {
-        "in": "GM/T 0015-2021 SM2-with-SM3 OCSPRequest / OCSPResponse（CertID HashAlgorithm = sm3）",
+        "in": "GM/T 0015-2023 SM2-with-SM3 OCSPRequest / OCSPResponse（CertID HashAlgorithm = sm3）",
         "out": "Hash Algorithm  : SM3 (1.2.156.10197.1.401)",
         "desc": "国密 SM3 CertID 与 SM2 签名 OCSP 报文解析",
         "run": {
@@ -67,15 +67,15 @@ export default {
       "PCAP OCSP 提取",
       "RFC 6960",
       "GM/T 0015",
-      "GM/T 0015-2021",
+      "GM/T 0015-2023",
       "CertID",
       "OCSP Nonce",
       "ocspParse"
     ]
   },
   "certRevocationCheck": {
-    "what": "X.509 证书吊销状态核验工具（CRL / OCSP）——默认 100% 离线运行，依据 RFC 6960、RFC 5280 与 GM/T 0015-2021 验证离线 CRL 签名及吊销条目（复用 X.509 验签内核）与离线 `OCSPResponse`（RSA / ECDSA / Ed25519 / SM2-with-SM3）；仅在显式开启在线查询且通过联网确认弹窗同意后，才向指定或 AIA OCSP 地址发送查询请求。",
-    "principle": "**1. 离线双路吊销核验（RFC 5280 / RFC 6960 / GM/T 0015-2021）**：\n- **离线 CRL 路径（RFC 5280 §5）**：校验 CRL `tbsCertList` 原始切片的签发者签名（防伪造 CRL）与有效期提示，在 `revokedCertificates` 中按证书序列号与签发者 DN 精确比对，命中即判定 `REVOKED`。\n- **离线 OCSP 路径（RFC 6960 §4.2.2 / GM/T 0015-2021）**：必须全部满足四项安全边界才可信：\n  1) **响应签名完整性**：直接对 `BasicOCSPResponse.tbsResponseData` 原始 DER 字节切片验签（绝不重编码），支持 RSA PKCS#1 v1.5、ECDSA P-256/384/521、Ed25519 及 SM2-with-SM3（自动兼容 GM/T 0009 默认标识 `\"1234567812345678\"` 与 OpenSSL 3 空标识）；\n  2) **Responder 授权验证（RFC 6960 §4.2.2.2）**：签名证书必须是目标签发 CA 本身，或者是由目标签发 CA **直接签发**、在核验时刻处于有效期内、且包含 `id-kp-OCSPSigning`（OID `1.3.6.1.5.5.7.3.9`）扩展密钥用法的委派响应器证书；缺失该 EKU 或由其他 CA 签发的响应器会被拒绝（`UNAUTHORIZED_RESPONDER`）；\n  3) **`CertID` 绑定校验**：按 `SingleResponse.certID.hashAlgorithm` 重算目标签发者 `issuerNameHash`、`issuerKeyHash` 并比对叶子序列号 `serialNumber`，拒绝掉包或错配响应；\n  4) **时效窗检查**：强制核验 $t_{\\mathrm{thisUpdate}} \\le t_{\\mathrm{at}} \\le t_{\\mathrm{nextUpdate}}$，过期响应拒绝放行（`OCSP_EXPIRED`）。\n\n**2. 默认离线与显式联网确认红线**：工具默认纯本地离线执行，绝不因叶子证书带有 AIA `id-ad-ocsp`（`1.3.6.1.5.5.7.48.1`）扩展就静默发包。仅当 `online` 设为开启且调用方提供 `confirmNetwork(reqInfo)` 确认回调并返回同意时，才通过 HTTP `POST application/ocsp-request` 查询并对返回的 `OCSPResponse` 执行完整验签；缺少回调或用户拒绝均 fail-closed 报错并保证零外发。",
+    "what": "X.509 证书吊销状态核验工具（CRL / OCSP）——默认 100% 离线运行，依据 RFC 6960、RFC 5280 与 GM/T 0015-2023 验证离线 CRL 签名及吊销条目（复用 X.509 验签内核）与离线 `OCSPResponse`（RSA / ECDSA / Ed25519 / SM2-with-SM3）；仅在显式开启在线查询且通过联网确认弹窗同意后，才向指定或 AIA OCSP 地址发送查询请求。",
+    "principle": "**1. 离线双路吊销核验（RFC 5280 / RFC 6960 / GM/T 0015-2023）**：\n- **离线 CRL 路径（RFC 5280 §5）**：校验 CRL `tbsCertList` 原始切片的签发者签名（防伪造 CRL）与有效期提示，在 `revokedCertificates` 中按证书序列号与签发者 DN 精确比对，命中即判定 `REVOKED`。\n- **离线 OCSP 路径（RFC 6960 §4.2.2 / GM/T 0015-2023）**：必须全部满足四项安全边界才可信：\n  1) **响应签名完整性**：直接对 `BasicOCSPResponse.tbsResponseData` 原始 DER 字节切片验签（绝不重编码），支持 RSA PKCS#1 v1.5、ECDSA P-256/384/521、Ed25519 及 SM2-with-SM3（自动兼容 GM/T 0009 默认标识 `\"1234567812345678\"` 与 OpenSSL 3 空标识）；\n  2) **Responder 授权验证（RFC 6960 §4.2.2.2）**：签名证书必须是目标签发 CA 本身，或者是由目标签发 CA **直接签发**、在核验时刻处于有效期内、且包含 `id-kp-OCSPSigning`（OID `1.3.6.1.5.5.7.3.9`）扩展密钥用法的委派响应器证书；缺失该 EKU 或由其他 CA 签发的响应器会被拒绝（`UNAUTHORIZED_RESPONDER`）；\n  3) **`CertID` 绑定校验**：按 `SingleResponse.certID.hashAlgorithm` 重算目标签发者 `issuerNameHash`、`issuerKeyHash` 并比对叶子序列号 `serialNumber`，拒绝掉包或错配响应；\n  4) **时效窗检查**：强制核验 $t_{\\mathrm{thisUpdate}} \\le t_{\\mathrm{at}} \\le t_{\\mathrm{nextUpdate}}$，过期响应拒绝放行（`OCSP_EXPIRED`）。\n\n**2. 默认离线与显式联网确认红线**：工具默认纯本地离线执行，绝不因叶子证书带有 AIA `id-ad-ocsp`（`1.3.6.1.5.5.7.48.1`）扩展就静默发包。仅当 `online` 设为开启且调用方提供 `confirmNetwork(reqInfo)` 确认回调并返回同意时，才通过 HTTP `POST application/ocsp-request` 查询并对返回的 `OCSPResponse` 执行完整验签；缺少回调或用户拒绝均 fail-closed 报错并保证零外发。",
     "usage": "主输入：填入待检查的叶子 X.509 证书（PEM、DER Hex 或拖入文件；若粘贴完整 PEM 链可自动提取第二张为签发者）。\n\n参数说明：\n- `issuerCert`：签发者 CA 证书（PEM 或 DER Hex）。\n- `crl`：可选，离线 X.509 CRL（PEM 或 DER Hex），开启即校验 CRL 签名与序列号吊销记录。\n- `ocspResponse`：可选，离线 `OCSPResponse`（Base64 / Hex / PEM），用于无网复核抓包或预取响应。\n- `ocspUrl`：可选，在线 OCSP 服务器 URL；留空且启用在线查询时将尝试读取叶子证书的 AIA 扩展。\n- `hashAlg`：构造在线 OCSP 请求 `CertID` 的哈希算法（`sha256` / `sm3` / `sha1` / `sha384` / `sha512`）。\n- `at`：核验时刻（ISO 8601 或 10/13 位 epoch；留空取当前时间），用于复核历史时间点或过期响应。\n- `sm2Id`：SM2 签名的用户标识 $ID_A$（默认 `auto`）。\n- `online`：是否启用在线 OCSP 查询（默认关闭；开启后必须经联网确认弹窗用户明确点击同意才会发出请求）。",
     "examples": [
       {
@@ -134,7 +134,7 @@ export default {
       },
       {
         "tex": "Z_A = \\mathrm{SM3}(\\mathrm{ENTL}_A \\parallel \\mathrm{ID}_A \\parallel a \\parallel b \\parallel x_G \\parallel y_G \\parallel x_A \\parallel y_A)",
-        "caption": "GM/T 0015-2021 / GB/T 32918.2 SM2 OCSP 响应验签用户杂凑"
+        "caption": "GM/T 0015-2023 / GB/T 32918.2 SM2 OCSP 响应验签用户杂凑"
       }
     ],
     "tips": [
@@ -155,7 +155,7 @@ export default {
       "RFC 6960",
       "RFC 5280",
       "GM/T 0015",
-      "GM/T 0015-2021",
+      "GM/T 0015-2023",
       "certRevocationCheck"
     ]
   }

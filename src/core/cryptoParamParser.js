@@ -1185,6 +1185,15 @@ function splitTopStatements(text) {
     }
     if (ch === '"' || ch === "'") { quote = ch; cur += ch; continue; }
     if (ch === "#" || (ch === "/" && cleaned[i + 1] === "/")) {
+      // Do not strip ordinal labels like "电报 #1（原件）：c1 = 86400..." or "Msg #2: c2 = ..."
+      if (ch === "#" && /^#\d+/.test(cleaned.slice(i))) {
+        const nl = cleaned.indexOf("\n", i);
+        const lineRest = nl < 0 ? cleaned.slice(i) : cleaned.slice(i, nl);
+        if (/[:：]\s*[A-Za-z_][A-Za-z0-9_]*\s*=\s*(?:0[xXbBoO][0-9a-fA-F_]+|\d{2,})/.test(lineRest)) {
+          cur += ch;
+          continue;
+        }
+      }
       while (i < cleaned.length && cleaned[i] !== "\n") i++;
       if (depth === 0 && cur.trim()) { rawStatements.push(cur.trim()); cur = ""; }
       continue;
@@ -1530,11 +1539,16 @@ export function parseCryptoParams(rawText) {
           // Skip obvious boilerplate print/assert lines
           if (/^(?:from\s+\S+\s+import|import\s+|def\s+|class\s+|assert\s+)/.test(stmt)) continue;
           // 4a. Tuple assignment: r1, s1, z1 = 11, 22, 33  or  (p, q) = (61, 53)
-          const eqMatch = /^([^=:]+?)\s*=\s*([\s\S]+)$/.exec(stmt);
+          // Also allow prose prefixes with colon before variable name: "电报 #1：c1 = 12345" or "Msg 1: c1 = 12345"
+          const eqMatch = /^([^=]+?)\s*=(?!=)\s*([\s\S]+)$/.exec(stmt);
           if (eqMatch) {
             let lhs = eqMatch[1].trim();
             let rhs = eqMatch[2].trim();
             if (lhs.startsWith("(") && lhs.endsWith(")")) lhs = lhs.slice(1, -1).trim();
+            if (!/^[A-Za-z_][A-Za-z0-9_[\],\s]*$/.test(lhs)) {
+              const colonVar = /[:：]\s*([A-Za-z_][A-Za-z0-9_[\]]*)$/.exec(lhs);
+              if (colonVar) lhs = colonVar[1].trim();
+            }
             if (lhs.includes(",")) {
               const names = lhs.split(",").map((x) => x.trim()).filter(Boolean);
               if (rhs.startsWith("(") && rhs.endsWith(")")) rhs = rhs.slice(1, -1).trim();
@@ -1603,6 +1617,25 @@ export function parseCryptoParams(rawText) {
   if (vars.unknownBits === undefined && typeof vars.k === "bigint" && vars.k > 0n && vars.k <= 512n &&
       (vars.pHigh !== undefined || vars.pLow !== undefined)) {
     vars.unknownBits = Number(vars.k);
+  }
+
+  // Extract Short-Pad / structured-message bit-layout hints from pasted challenge prose or formulas,
+  // e.g. "M = (batch << 384) | (m << 64) | r" + "64 bit 随机" + "流水号加 1".
+  if (typeof textInput === "string" && textInput.length > 0) {
+    if (vars.deltaShiftBits === undefined || vars.padBits === undefined) {
+      const bitLayoutMatch = /\(\s*[A-Za-z_]\w*\s*<<\s*(\d{2,4})\s*\)\s*[|+]\s*\(\s*[A-Za-z_]\w*\s*<<\s*(\d{1,3})\s*\)\s*[|+]\s*[A-Za-z_]\w*/.exec(textInput);
+      if (bitLayoutMatch) {
+        const hiShift = Number(bitLayoutMatch[1]);
+        const loShift = Number(bitLayoutMatch[2]);
+        if (vars.deltaShiftBits === undefined && hiShift >= 64 && hiShift <= 4096) vars.deltaShiftBits = hiShift;
+        if (vars.padBits === undefined && loShift >= 8 && loShift <= 256) vars.padBits = loShift;
+      }
+    }
+    if (vars.padBits === undefined) {
+      const padProse = /(\d{1,3})\s*(?:bit|bits|位)[^\n]{0,18}(?:随机|噪声|填充|邮票|pad|nonce|salt|rand)|(?:随机|噪声|填充|邮票|pad|nonce|salt|rand)[^\n]{0,18}(\d{1,3})\s*(?:bit|bits|位)/i.exec(textInput);
+      const pv = padProse ? Number(padProse[1] || padProse[2]) : NaN;
+      if (Number.isFinite(pv) && pv >= 8 && pv <= 256) vars.padBits = pv;
+    }
   }
 
   // Assemble unified groups[]

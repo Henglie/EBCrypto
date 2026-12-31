@@ -2585,7 +2585,7 @@ function buildCertRevokePanel(host, tr) {
   const ocspUrlIn = el("input", { class: "gm-input mono", type: "text", placeholder: "http://ocsp.example.test/ocsp" });
   const profileSel = el("select", { class: "gm-select" },
     el("option", { value: "auto" }, "auto (RFC 5280 / GM/T 0015)"),
-    el("option", { value: "gmt0015" }, "GM/T 0015-2021 国密数字证书"),
+    el("option", { value: "gmt0015" }, "GM/T 0015-2023 国密数字证书"),
     el("option", { value: "rfc5280_server" }, "RFC 5280 TLS Server Leaf"),
     el("option", { value: "rfc5280_ca" }, "RFC 5280 CA Certificate")
   );

@@ -57,7 +57,7 @@ function ensureStyles() {
   style.textContent = `
 .net-consent-overlay {
   position: fixed;
-  inset: 0;
+  inset: var(--desktop-chrome-h, 0px) 0 0 0;
   z-index: 420;
   display: flex;
   align-items: center;
@@ -67,7 +67,7 @@ function ensureStyles() {
 }
 .net-consent-dialog {
   width: min(560px, 100%);
-  max-height: min(88dvh, 720px);
+  max-height: min(calc(88dvh - var(--desktop-chrome-h, 0px)), 720px);
   display: flex;
   flex-direction: column;
   gap: var(--sp-3, 12px);

@@ -88,7 +88,7 @@ for (let i = 0; i < requests.length; i++) {
   const direct = await executeBatchTask(requests[i]);
   check('single invocation equals batch result ' + requests[i].taskId, () => { assert.equal(direct.text, result.results[i].text); assert.deepEqual(direct.files, result.results[i].files); });
 }
-const failures = await real.run([{ taskId: 'bad-key', opId: 'aes', direction: 'encode', input: 'A', params: { key: 'bad' } }, { taskId: 'unsupported', opId: 'jphswinLaunch', input: '' }, textTask('after-failure')]);
+const failures = await real.run([{ taskId: 'bad-key', opId: 'aes', direction: 'encode', input: 'A', params: { key: 'bad' } }, { taskId: 'unsupported', opId: 'nonexistentOpForBatchTest', input: '' }, textTask('after-failure')]);
 check('row errors and unsupported operations do not stop later rows', () => assert.deepEqual(failures.results.map(r => r.status), ['error', 'error', 'ok']));
 const callback = await real.run([textTask('callback')], { onProgress() { throw new Error('observer failed'); } });
 check('observer failure is recorded without corrupting results', () => { assert.equal(callback.stats.ok, 1); assert.equal(callback.warnings.length, 1); });

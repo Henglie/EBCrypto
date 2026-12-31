@@ -175,6 +175,18 @@ export function createOperationController({ engine, platform, drafts = null }) {
     emit();
   }
 
+  function setFile(bytes, name = '') {
+    if (!bytes) {
+      state.file = null;
+    } else {
+      const buf = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+      state.input = '';
+      state.file = { bytes: buf, name: String(name || 'upload.bin') };
+    }
+    liveBake?.changed();
+    emit();
+  }
+
   function setField(key, value) {
     state.fields[key] = String(value ?? '');
     liveBake?.changed();
@@ -204,8 +216,9 @@ export function createOperationController({ engine, platform, drafts = null }) {
         params: { ...state.params },
         fields: Object.keys(state.fields).length ? { ...state.fields } : null,
         ...state.io,
-        confirmNetwork: (req) => platform.consent.requestNetwork(req),
-        confirmLimit: (msg) => platform.consent.confirmMainThread(msg),
+        confirmNetwork: (req) => platform.consent.network(req),
+        confirmLimit: (msg) => platform.consent.mainThread(msg),
+        confirmCustomMainThread: (msg) => platform.consent.mainThread(msg),
       });
       if (seq !== runSeq) return { ok: false, cancelled: true };
       state.elapsedMs = Date.now() - t0;
@@ -276,6 +289,7 @@ export function createOperationController({ engine, platform, drafts = null }) {
     setParam,
     resetParams,
     setInput,
+    setFile,
     setField,
     setIo,
     run,

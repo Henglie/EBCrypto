@@ -14,8 +14,7 @@ import path from "node:path";
 import { scanClosureCsp } from "./cspClosure.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-// 候选文件当前位于证据目录；集成后由 M 放到目标位置，可用 EBCTF_CORE_DIR 覆盖。
-const CORE = process.env.EBCTF_CORE_DIR || path.resolve(HERE, "..", "..", "..", "src", "core");
+const CORE = process.env.EBCTF_CORE_DIR || path.resolve(HERE, "..", "..", "src", "core");
 
 export const CATALOG_VERSION = "2026-09-19.2";
 export const DEFAULT_FIVE = ["base64", "base16", "url", "htmlEntity", "unicodeEscape"];

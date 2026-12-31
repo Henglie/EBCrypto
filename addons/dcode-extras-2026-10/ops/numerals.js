@@ -415,6 +415,8 @@ function frUnder100(n) {
   return null;
 }
 function frWords(n) {
+  if (typeof n !== "bigint") throw new Error("需要有效的整数输入（例如 42 或 1999）");
+  if (n < 0n) return "moins " + frWords(-n);
   if (n === 0n) return "zéro";
   if (n >= 10n ** 15n) throw new Error("n ≤ 10^15-1");
   const parts = [];
@@ -496,7 +498,11 @@ export const frenchNumberOps = {
   name: "法语数字读法（nombre en lettres）",
   desc: "数字 ↔ 法语读法（1990 rectifiée 连字符拼写：quatre-vingt-dix-neuf、soixante-et-onze、deux cents/deux cent trois、mille 不变复数）；encode=数字→读法，decode=读法→数字",
   params: [],
-  encode: (text) => frWords(big(text)),
+  encode: (text) => {
+    const n = big(text);
+    if (n === null || n === undefined) throw new Error(`「${String(text ?? "").trim()}」不是有效整数，无法转为法语数字读法`);
+    return frWords(n);
+  },
   decode: (text) => frParse(text),
 };
 

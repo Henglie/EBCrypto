@@ -1,6 +1,6 @@
 /*
  * ocspTool.js — OCSP 消息解析 / PCAP 流量提取 / OCSP 请求构建 / 离线与授权在线吊销状态核验
- * （RFC 6960 / RFC 8954 / RFC 5280 / GM/T 0015-2021）。
+ * （RFC 6960 / RFC 8954 / RFC 5280 / GM/T 0015-2023）。
  *
  * 能力覆盖：
  *   1) parseOcspMessage(bytes)：自动识别 OCSPRequest 与 OCSPResponse（ASN.1 DER），

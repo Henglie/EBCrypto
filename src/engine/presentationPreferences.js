@@ -13,7 +13,7 @@ globalThis.window?.addEventListener('storage', event => {
 });
 function save(key, value) {
   try { globalThis.localStorage?.setItem(key, value); } catch { /* Session preference remains usable. */ }
-  globalThis.window?.dispatchEvent(new Event(PRESENTATION_CHANGE));
+  try { globalThis.window?.dispatchEvent(new Event(PRESENTATION_CHANGE)); } catch { /* Headless runtime has no window. */ }
 }
 export function ctfFeaturesHidden() { if (cachedCtf === null) { const value = read(CTF_KEY); cachedCtf = value == null ? hideCtfSession : value === '1'; } return cachedCtf; }
 export function setCtfFeaturesHidden(hidden) { hideCtfSession = !!hidden; cachedCtf = hideCtfSession; save(CTF_KEY, hidden ? '1' : '0'); }

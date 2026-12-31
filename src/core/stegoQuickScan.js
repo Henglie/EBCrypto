@@ -22,15 +22,36 @@ export function stegoQuickScan(text, p = {}) {
   try {
     if (format === "PNG") {
       pos = 8;
+      let hasAcTL = false, numFrames = 0, numPlays = 0, fctlCount = 0, fdatCount = 0;
+      const delays = [];
       while (pos < b.length) {
         check(12);
         const len = readU32be(b, pos), name = latin1(b.subarray(pos + 4, pos + 8));
         if (pos + 12 + len > b.length) throw new Error(`PNG ${name} 截断`);
         if (count === 1 && (name !== "IHDR" || len !== 13)) throw new Error("PNG 缺少合法首块 IHDR");
         if (name === "IHDR") lines.push(`${readU32be(b, pos + 8)}×${readU32be(b, pos + 12)} · depth=${b[pos + 16]} · color=${b[pos + 17]}`);
+        if (name === "acTL" && len === 8) {
+          hasAcTL = true;
+          numFrames = readU32be(b, pos + 8);
+          numPlays = readU32be(b, pos + 12);
+        } else if (name === "fcTL") {
+          fctlCount++;
+          if (len >= 26 && delays.length < 6) {
+            const delayNum = readU16be(b, pos + 28);
+            const delayDen = readU16be(b, pos + 30) || 100;
+            delays.push(Math.round((delayNum * 1000) / delayDen));
+          }
+        } else if (name === "fdAT") {
+          fdatCount++;
+        }
         if (["tEXt", "iTXt", "zTXt", "iCCP", "eXIf"].includes(name)) metadata(name + (["zTXt", "iCCP"].includes(name) ? " (compressed, not inflated)" : ""), b.subarray(pos + 8, pos + 8 + len));
         pos += 12 + len;
         if (name === "IEND") { if (len) throw new Error("PNG IEND 长度非法"); end = pos; break; }
+      }
+      if (hasAcTL || fctlCount > 0 || fdatCount > 0) {
+        const acTLDesc = hasAcTL ? `acTL 声明 ${numFrames} 帧（循环 ${numPlays === 0 ? "无限" : numPlays + " 次"}）` : "未见 acTL";
+        const delayDesc = delays.length ? `（前帧延迟: ${delays.join("/")}ms）` : "";
+        lines.push(`APNG 动画检测: ${acTLDesc}，fcTL=${fctlCount}，fdAT=${fdatCount}${delayDesc}— 建议使用「PNG 深入解剖 / LovelyPNG → APNG」逐帧检视或水平镜像翻转`);
       }
     } else if (format === "JPEG") {
       pos = 2;

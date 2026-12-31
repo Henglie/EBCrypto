@@ -20,32 +20,67 @@
 
     const splash = document.getElementById('ebctf-boot-splash');
     const root = document.getElementById('uiShellRoot');
+    const showRecovery = (msg) => {
+      splash?.remove();
+      root.replaceChildren();
+      const box = document.createElement('main');
+      box.style.cssText = 'max-width:520px;margin:12vh auto;padding:24px;border:1px solid #555;border-radius:12px;';
+      const h1 = document.createElement('h1');
+      h1.textContent = 'UI Shell Error';
+      const p = document.createElement('p');
+      p.textContent = String(msg || 'Failed to mount UI plugin.');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = 'Return to Official UI';
+      btn.onclick = async () => {
+        try { await uiHost.selectUiPlugin(DEFAULT_UI_PLUGIN_ID); } catch {}
+        location.replace('index.html' + (location.hash || '#/home'));
+      };
+      box.append(h1, p, btn);
+      root.append(box);
+    };
+
     const platform = createBrowserPlatformAdapter();
     const uiHost = createUiPluginHost({ platform, builtins: BUILTIN_UI_PLUGINS });
-    await uiHost.restore();
+    try {
+      await uiHost.restore();
 
-    const params = new URLSearchParams(location.search);
-    const requested = params.get('plugin');
-    if (requested && uiHost.getUiPlugin(requested)) {
-      await uiHost.selectUiPlugin(requested);
-    }
-
-    splash.innerHTML = uiHost.renderSplashHtml();
-    const active = uiHost.getActiveUiPlugin();
-    if (!active || active.id === DEFAULT_UI_PLUGIN_ID || active.level === 'L1') {
-      location.replace('index.html' + (location.hash || '#/home'));
-    } else if (active.id === 'official-minimal') {
-      location.replace('minimal.html' + (location.hash || '#/home'));
-    } else {
-      const engine = createToolboxEngine();
-      await engine.init?.();
-      const controllers = createAppControllers({ engine, platform });
-      const res = await uiHost.mountActive({ root, controllers, engine, platform, uiHost });
-      splash.remove();
-      if (res.fallback) {
-        location.replace('index.html' + (location.hash || '#/home'));
+      const params = new URLSearchParams(location.search);
+      const requested = params.get('plugin');
+      if (requested && uiHost.getUiPlugin(requested)) {
+        await uiHost.selectUiPlugin(requested);
       }
-      document.documentElement.dataset.uiBootReady = String(Boolean(res.metrics?.isReady));
+
+      splash.innerHTML = uiHost.renderSplashHtml();
+      const active = uiHost.getActiveUiPlugin();
+      if (!active || active.id === DEFAULT_UI_PLUGIN_ID) {
+        location.replace('index.html' + (location.hash || '#/home'));
+      } else if (active.level === 'L1') {
+        location.replace(`index.html?uiPlugin=${encodeURIComponent(active.id)}${location.hash || '#/home'}`);
+      } else if (active.id === 'official-minimal') {
+        location.replace('minimal.html' + (location.hash || '#/home'));
+      } else {
+        const engine = createToolboxEngine();
+        await engine.init?.();
+        try {
+          await engine.i18n?.initLocale?.();
+          const curLang = engine.i18n?.getLocale?.();
+          if (curLang) document.documentElement.lang = curLang;
+          const curDir = engine.i18n?.getDir?.();
+          if (curDir) document.documentElement.dir = curDir;
+        } catch { /* fallback to zh-CN */ }
+        const controllers = createAppControllers({ engine, platform });
+        const res = await uiHost.mountActive({ root, controllers, engine, platform, uiHost });
+        splash.remove();
+        if (res.fallback || !res.ok) {
+          await uiHost.selectUiPlugin(DEFAULT_UI_PLUGIN_ID);
+          location.replace('index.html' + (location.hash || '#/home'));
+        } else {
+          document.documentElement.dataset.uiBootReady = String(Boolean(res.metrics?.isReady));
+        }
+      }
+    } catch (err) {
+      showRecovery(err?.message || err);
     }
   </script>
 </body>

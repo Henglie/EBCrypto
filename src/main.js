@@ -294,7 +294,6 @@ import { expandableInput, ensureExpStyles, openExpandModal } from "./ui/expandab
 import { attachParameterField, cleanParamWhitespace } from './ui/parameterField.js';
 import { parameterFilePolicy, decodeParameterFile } from './engine/domains/io.js';
 import { attachModalLifecycle, releaseAllModals, closeModalSurface } from "./ui/modalLifecycle.js"; // 密钥/IV/crib 可展开输入框 + 弹层样式注入
-import { decompileBytes, formatResult as formatDecompileResult } from "./engine/domains/platform.js"; // 拖入分派用
 // 以下模块已注册 op 且有 detect 的须排在下方 detectExt3/detectSupplement 之前，避免 detect 覆盖顺序错乱。
 import "./core/detectExt3.js"; // EASY 30 op detect 补齐（须在所有 op 注册后）
 import "./core/detectSupplement.js"; // 编码类 detect 覆盖补齐（须在所有 op 注册后）
@@ -2923,7 +2922,7 @@ async function handleFile(file, outWrap, fileStrength, control = null, token = 0
       }
     }
     updateFileReportHeader(outWrap, report);
-    progress("图像 / 音频 / 反编补充", 30);
+    progress("图像 / 音频补充", 30);
  // 补充分析器（独立模块，按类型分派）：图片(PNG/BMP)像素级 / 音频(WAV)频谱级。
  // 各返回 { sections }，追加到主报告末尾（补充信息，排主报告 alert>warn>info 之后合理）。
     try {
@@ -2957,19 +2956,6 @@ async function handleFile(file, outWrap, fileStrength, control = null, token = 0
         }
       } else if (ext === "7z" || bytes.length >= 6 && bytes[0] === 0x37 && bytes[1] === 0x7a && bytes[2] === 0xbc && bytes[3] === 0xaf && bytes[4] === 0x27 && bytes[5] === 0x1c) {
         extra = await analyze7zFile(bytes);
-      } else if (ext === "pyc" || ext === "exe" || (bytes.length >= 2 && bytes[0] === 0x4d && bytes[1] === 0x5a)) {
- // pyc/exe 自动反编（本地桥，仅 Windows + 需起 bridge.py）。
- // 桥不可用 / 非 Windows / 非 PyInstaller exe → 如实展示提示，不阻断主报告。
- // body 放完整反编源码（formatResult 已含多 pyc 汇总 + 元信息头），无需额外 view action。
-        const kind = (ext === "pyc") ? "pyc" : (ext === "exe" ? "exe" : "auto");
-        const res = await decompileBytes(bytes, file.name, kind);
-        const text = formatDecompileResult(res, file.name);
-        extra = { sections: [{
-          id: "decompile", title: "pyc/exe 反编（本地桥）",
-          level: res && res.ok ? "info" : "warn",
-          icon: "code",
-          body: text,
-        }] };
       }
       if (extra && Array.isArray(extra.sections) && extra.sections.length) {
         for (const s of extra.sections) {
@@ -3055,7 +3041,7 @@ async function handleFile(file, outWrap, fileStrength, control = null, token = 0
     await waitOrThrow();
     await flushSections();
     progress("整理报告", 94);
-    // 图片/音频/反编补充段并入后再统一排序一次（考点置顶、熵/颜色/Binwalk 置底）。
+    // 图片/音频补充段并入后再统一排序一次（考点置顶、熵/颜色/Binwalk 置底）。
     if (typeof chains.finalizeSections === "function") {
       try { report.sections = chains.finalizeSections(report.sections); } catch { /* 排序失败保留原顺序 */ }
     }
@@ -3777,6 +3763,13 @@ async function loadFileIntoArea(ta, f, onLoaded) {
   ta._rawBytes = bytes;
   ta._rawFileName = f.name;
   ta.__symbolInput?.reset();
+  // 更换新文件时清掉 stegoDetect 残留的 exportCombo，防止草稿把新图静默锁死在单组合导出模式
+  if (state.opId === "stegoDetect" && state.params && state.params.exportCombo) {
+    state.params.exportCombo = "";
+    const expCtrl = document.getElementById("p_exportCombo");
+    if (expCtrl && expCtrl.value) expCtrl.value = "";
+    workspaceDrafts.save();
+  }
   if (onLoaded) onLoaded(bytes);
 }
 
@@ -4687,7 +4680,7 @@ function renderOp(inputEditorModule = null) {
     getParams: () => state.params, getDirection: () => state.dir,
     locale: getLocale(), assetBase: document.baseURI,
     onEdit: () => { invalidateFileBytes(inArea); workspaceDrafts.save(); },
-    onAutoConvert: () => triggerConvert(),
+    onAutoConvert: () => { if (workbenchExecutionPreference.get()) convert(); },
   }) : null;
   const clearAll = () => {
     _activeWorkbenchController?.cancel();
@@ -4891,9 +4884,13 @@ function renderOp(inputEditorModule = null) {
             const trigger = e.currentTarget;
             try {
               const { openCipherTraceDrawer } = await loadCipherTraceDrawer();
-              const algGuess = op.id === "sm4" ? "SM4" : (op.id === "aes" ? "AES-128" : (state.params?.alg || "SM4"));
-              openCipherTraceDrawer({
-                triggerEl: trigger,
+              const keyHexLen = String(state.params?.key || "").replace(/[^0-9a-fA-F]/g, "").length;
+              const algGuess = op.id === "sm4"
+                ? "SM4"
+                : (op.id === "aes"
+                  ? (keyHexLen === 48 ? "AES-192" : (keyHexLen === 64 ? "AES-256" : "AES-128"))
+                  : (state.params?.alg || "SM4"));
+              const traceParams = {
                 alg: algGuess,
                 dir: state.dir === "decode" ? "decrypt" : "encrypt",
                 mode: state.params?.mode || "ECB",
@@ -4902,6 +4899,11 @@ function renderOp(inputEditorModule = null) {
                 iv: state.params?.iv || "",
                 data: inArea ? inArea.value : "",
                 dataEnc: state.params?.dataEnc || state.params?.inEnc || "hex",
+              };
+              openCipherTraceDrawer({
+                triggerEl: trigger,
+                initialParams: traceParams,
+                ...traceParams,
               });
             } catch (err) {
               toast(String(err && err.message || err));
@@ -6041,27 +6043,29 @@ function notifyNewVersion(reg, attempt) {
   // 同一 waiting worker 被用户关闭过就不再骚扰；出现新版本（worker 对象变化）仍会提示。
   if (waiting === _pwaDismissedWaiting) return;
   _pwaBarNotified = true;
-  const bar = el("div", { class: "pwa-update-bar" },
-    el("span", { class: "pwa-update-text" }, t("ui.pwa.updateBar")),
-    el("button", {
-      class: "pwa-update-btn", type: "button",
-      onclick: () => {
-        _pwaRefreshPending = true;
-        try { waiting.postMessage("SKIP_WAITING"); } catch { /* waiting 已被替换则忽略 */ }
-        bar.remove();
+  showToast(t("ui.pwa.updateBar"), {
+    id: "pwa-update",
+    className: "pwa-update-bar",
+    tone: "info",
+    iconName: "update",
+    persistent: true,
+    dismissible: true,
+    actions: [
+      {
+        label: t("ui.pwa.updateRefresh"),
+        className: "pwa-update-btn",
+        primary: true,
+        onClick: () => {
+          _pwaRefreshPending = true;
+          try { waiting.postMessage("SKIP_WAITING"); } catch { /* waiting 已被替换则忽略 */ }
+        },
       },
-    }, t("ui.pwa.updateRefresh")),
-    el("button", {
-      class: "pwa-update-close", type: "button", "aria-label": "×",
-      onclick: () => {
-        // 关闭只重置“已提示”标志；记住这个 waiting 版本，后续新版本仍能弹条。
-        _pwaDismissedWaiting = waiting;
-        _pwaBarNotified = false;
-        bar.remove();
-      },
-    }, "×"),
-  );
-  document.body.append(bar);
+    ],
+    onDismiss: (reason) => {
+      if (reason !== "action") _pwaDismissedWaiting = waiting;
+      _pwaBarNotified = false;
+    },
+  });
 }
 
 function initPwa() {
@@ -6118,9 +6122,10 @@ async function checkForUpdate() {
     const installState = await waitForWorkerInstall(registration.installing);
     if (installState === "redundant") throw new Error("Service Worker install failed");
     const waiting = registration.waiting;
-    if (waiting && confirm(t("ui.topbar.updateReady"))) {
-      _pwaRefreshPending = true;
-      waiting.postMessage("SKIP_WAITING");
+    if (waiting) {
+      _pwaDismissedWaiting = null;
+      _pwaBarNotified = false;
+      notifyNewVersion(registration);
     } else {
       toast(t("ui.topbar.updateToast"));
     }
@@ -8040,8 +8045,12 @@ const ACCENT_KEY = "ebctf.accent";
 function currentThemeDark() {
   return document.documentElement.getAttribute("data-theme") !== "light";
 }
+function hasLockedSkin() {
+  const root = document.documentElement;
+  return root.hasAttribute("data-palette") || root.hasAttribute("data-ui-plugin");
+}
 function applySavedAccent() {
-  if (document.documentElement.hasAttribute("data-palette")) { resetAccent(); return; }
+  if (hasLockedSkin()) { resetAccent(); return; }
   let seed = null;
   try { seed = localStorage.getItem(ACCENT_KEY); } catch { /* 隐私模式忽略 */ }
  // 无保存色 → 回落默认砖红种子，走动态取色管线生成整套 M3 主题（含淡暖灰中性 surface）
@@ -8052,7 +8061,7 @@ function applySavedAccent() {
 // 主题切换后调：设过自定义色才以新明暗重算，否则不动（出厂色随 theme.css 自动切）。
 // 无用户保存色但启动已应用系统强调色时，回退用系统色重算（明暗切换跟随系统色）。
 function reapplyAccent() {
-  if (document.documentElement.hasAttribute("data-palette")) { resetAccent(); return; }
+  if (hasLockedSkin()) { resetAccent(); return; }
   let seed = null;
   try { seed = localStorage.getItem(ACCENT_KEY); } catch { /* 忽略 */ }
   if (!seed) seed = _systemAccentSeed;
@@ -8097,7 +8106,7 @@ async function initSystemAccent() {
   const hex = await fetchSystemAccent();
   if (!hex) return;                         // 降级：静默留 theme.css 砖红
   _systemAccentSeed = hex;
-  if (document.documentElement.hasAttribute("data-palette")) return;
+  if (hasLockedSkin()) return;
   try { applyAccent(hex, { dark: currentThemeDark() }); } catch { return; }
   console.info("[accent] 已应用系统强调色 " + hex);   // 降级链上最多一条 info
 }

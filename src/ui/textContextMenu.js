@@ -342,10 +342,11 @@ function buildMenu(items, area, opts, x, y) {
 
  // 边界回弹到可视区（并按展开方向设置 Telegram 缩放原点）
   const r = menu.getBoundingClientRect();
-  let nx = x, ny = y;
+  const chromeTop = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--desktop-chrome-h")) || 0;
+  let nx = x, ny = Math.max(chromeTop + 4, y);
   let flipX = false, flipY = false;
   if (nx + r.width > window.innerWidth) { nx = Math.max(4, window.innerWidth - r.width - 4); flipX = true; }
-  if (ny + r.height > window.innerHeight) { ny = Math.max(4, window.innerHeight - r.height - 4); flipY = true; }
+  if (ny + r.height > window.innerHeight) { ny = Math.max(chromeTop + 4, window.innerHeight - r.height - 4); flipY = true; }
   menu.style.left = nx + "px";
   menu.style.top = ny + "px";
   menu.style.transformOrigin = `${flipY ? "bottom" : "top"} ${flipX ? "right" : "left"}`;

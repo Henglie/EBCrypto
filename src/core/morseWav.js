@@ -185,23 +185,31 @@ function parseWavPcm(input, params) {
     t <<= (u & 0x70) >> 4;
     return (u & 0x80) ? (0x84 - t) : (t - 0x84);
   };
+  const channelMode = String((limitParams && limitParams.channel) || "mix").toLowerCase();
+  const readSample = (p) => {
+    let v;
+    if (fmt.formatTag === 7) v = ulaw2lin(bytes[p]) / 32768;
+    else if (fmt.formatTag === 3) v = (fmt.bits === 32) ? dv.getFloat32(p, true) : dv.getFloat64(p, true);
+    else if (fmt.bits === 8) v = (bytes[p] - 128) / 128; // 8 位 PCM 为无符号，中心 128
+    else if (fmt.bits === 16) { let x = bytes[p] | (bytes[p + 1] << 8); if (x >= 0x8000) x -= 0x10000; v = x / scale; }
+    else if (fmt.bits === 24) { let x = bytes[p] | (bytes[p + 1] << 8) | (bytes[p + 2] << 16); if (x >= 0x800000) x -= 0x1000000; v = x / scale; }
+    else { const x = (bytes[p] | (bytes[p + 1] << 8) | (bytes[p + 2] << 16) | (bytes[p + 3] << 24)); v = x / scale; }
+    return Number.isFinite(v) ? v : 0;
+  };
   const sig = new Float64Array(frames);
   for (let f = 0; f < frames; f++) {
     const base = data.offset + f * frameBytes;
-    let acc = 0;
-    for (let c = 0; c < fmt.channels; c++) {
-      const p = base + c * bps;
-      let v;
-      if (fmt.formatTag === 7) v = ulaw2lin(bytes[p]) / 32768;
-      else if (fmt.formatTag === 3) v = (fmt.bits === 32) ? dv.getFloat32(p, true) : dv.getFloat64(p, true);
-      else if (fmt.bits === 8) v = (bytes[p] - 128) / 128; // 8 位 PCM 为无符号，中心 128
-      else if (fmt.bits === 16) { let x = bytes[p] | (bytes[p + 1] << 8); if (x >= 0x8000) x -= 0x10000; v = x / scale; }
-      else if (fmt.bits === 24) { let x = bytes[p] | (bytes[p + 1] << 8) | (bytes[p + 2] << 16); if (x >= 0x800000) x -= 0x1000000; v = x / scale; }
-      else { const x = (bytes[p] | (bytes[p + 1] << 8) | (bytes[p + 2] << 16) | (bytes[p + 3] << 24)); v = x / scale; }
-      if (!Number.isFinite(v)) v = 0;
-      acc += v;
+    if (channelMode === "left" || fmt.channels === 1) {
+      sig[f] = readSample(base);
+    } else if (channelMode === "right" && fmt.channels >= 2) {
+      sig[f] = readSample(base + bps);
+    } else if (channelMode === "diff" && fmt.channels >= 2) {
+      sig[f] = (readSample(base) - readSample(base + bps)) * 0.5;
+    } else {
+      let acc = 0;
+      for (let c = 0; c < fmt.channels; c++) acc += readSample(base + c * bps);
+      sig[f] = acc / fmt.channels; // 多声道取算术平均
     }
-    sig[f] = acc / fmt.channels; // 多声道取算术平均
   }
   // 去直流：部分素材（尤其 8 位 PCM / 有偏录音）带直流偏置，会抬高包络底噪
   let mean = 0;
@@ -462,11 +470,39 @@ function morseWavDecode(input, params) {
       totalFrames: wav.totalFrames, totalDurationSec: wav.totalDurationSec,
       previewMinutes: wav.previewMinutes, previewTruncated: wav.previewTruncated,
     };
-    const { sig, sampleRate: sr } = wav;
-    if (!sig.length) return { ok: false, text: "", morse: "", reason: "音频无采样数据", diag };
+    const { sig: fullSig, sampleRate: sr } = wav;
+    if (!fullSig.length) return { ok: false, text: "", morse: "", reason: "音频无采样数据", diag };
 
-    // ① 包络
-    const { env, hopMs, winMs, hopSamples } = computeEnvelope(sig, sr);
+    // 可选时间区间裁剪（startSec / endSec，解决前段 DTMF + 中段摩斯 + 后段频谱等复合音频）
+    const startSec = Math.max(0, Number(p.startSec) || 0);
+    const endSec = Math.max(0, Number(p.endSec) || 0);
+    const startIdx = Math.min(fullSig.length, Math.floor(startSec * sr));
+    const endIdx = endSec > 0 ? Math.min(fullSig.length, Math.ceil(endSec * sr)) : fullSig.length;
+    if (endIdx <= startIdx) {
+      return { ok: false, text: "", morse: "", reason: `时间切片无效（startSec=${startSec}s >= endSec=${endSec}s 或超出总时长 ${wav.durationSec.toFixed(2)}s）`, diag };
+    }
+    const sig = (startIdx > 0 || endIdx < fullSig.length) ? fullSig.subarray(startIdx, endIdx) : fullSig;
+    if (startIdx > 0 || endIdx < fullSig.length) {
+      diag.slice = { startSec: +(startIdx / sr).toFixed(3), endSec: +(endIdx / sr).toFixed(3), durationSec: +((endIdx - startIdx) / sr).toFixed(3) };
+    }
+
+    // ① 包络（若指定 bandHz > 0，则用 Goertzel 窄带能量包络隔离目标音调）
+    const bandHz = Number(p.bandHz) || 0;
+    let env, hopMs, winMs, hopSamples;
+    if (bandHz > 0 && bandHz < sr / 2) {
+      winMs = 10;
+      hopMs = 5;
+      const winSamples = Math.max(16, Math.round(sr * winMs / 1000));
+      hopSamples = Math.max(8, Math.round(sr * hopMs / 1000));
+      const nWin = Math.floor((sig.length - winSamples) / hopSamples) + 1;
+      env = new Float32Array(Math.max(0, nWin));
+      for (let i = 0; i < nWin; i++) {
+        env[i] = goertzelMag(sig, i * hopSamples, winSamples, bandHz, sr) / winSamples;
+      }
+      diag.bandFilter = { bandHz };
+    } else {
+      ({ env, hopMs, winMs, hopSamples } = computeEnvelope(sig, sr));
+    }
     if (!env.length) return { ok: false, text: "", morse: "", reason: "音频过短（不足一个分析窗）", diag };
     diag.envelope = { winMs: +winMs.toFixed(3), hopMs: +hopMs.toFixed(3), windows: env.length };
 
@@ -950,6 +986,16 @@ register({
     { key: "amp", label: "幅度", type: "number", default: 0.35, placeholder: "0.02-0.95（仅 encode）" },
     { key: "rampMs", label: "升降沿(ms)", type: "number", default: 5, placeholder: "0-50（仅 encode，削「咔哒」声；实际不超过单位时长的 1/4）" },
     { key: "threshold", label: "自适应灵敏度", type: "number", default: 1, placeholder: "0.2-3.0（仅 decode，越小越灵敏）" },
+    { key: "channel", label: "声道选择（仅 decode）", type: "select", default: "mix",
+      options: [
+        { value: "mix", label: "混合全部声道（默认）" },
+        { value: "left", label: "仅左声道 (L)" },
+        { value: "right", label: "仅右声道 (R)" },
+        { value: "diff", label: "左右声道差 (L - R)" },
+      ] },
+    { key: "startSec", label: "起始秒数(s)", type: "number", default: 0, placeholder: "0 = 从头开始（仅 decode，裁剪复合音频）" },
+    { key: "endSec", label: "结束秒数(s)", type: "number", default: 0, placeholder: "0 = 到结尾（仅 decode，>0 截取至该秒）" },
+    { key: "bandHz", label: "窄带滤波频率(Hz)", type: "number", default: 0, placeholder: "0 = 全频段；>0 仅提取指定中心音调（如 700/800）" },
     { key: "previewMinutes", label: "仅分析前 N 分钟", labelKey: "op.morseWav.param.previewMinutes", type: "number", default: 0, placeholder: "0 = 全量；建议 1-60（长音频只分析前 N 分钟，最小 0）" },
     { key: "followup", label: "附「再解一层」参考", type: "bool", default: true, placeholder: "仅 decode；属展示层，关掉「附加诊断信息」即一并关闭" },
     { key: "diag", label: "附加诊断信息", type: "bool", default: true, placeholder: "仅 decode" },

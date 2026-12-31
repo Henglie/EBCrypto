@@ -80,7 +80,7 @@ const FALLBACK = {
   "ui.batch.allowAll": "本次全部允许超限读取",
 };
 
-const QUEUE_MAX = 500;
+const QUEUE_MAX = 200;
 const EMPTY = new Uint8Array(0);
 
 function fmtSize(n) {
@@ -126,7 +126,8 @@ function ensureStyles() {
     ".batch-panel .bp-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}",
     ".batch-panel .bp-check{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-xs,13px);color:var(--on-surface-var);cursor:pointer;user-select:none}",
     ".batch-panel .bp-check input{margin:0;accent-color:var(--primary)}",
-    ".batch-panel button{font:inherit;min-height:40px;padding:8px 16px;border-radius:var(--r-full,999px);border:0;background:var(--surface-3);color:var(--on-surface);cursor:pointer;transition:background-color var(--motion-state,110ms) var(--tg-ease,cubic-bezier(.22,1,.36,1)),transform calc(130ms * var(--motion-scale,1)) var(--tg-ease,cubic-bezier(.22,1,.36,1))}",
+    ".batch-panel button{font:inherit;min-height:40px;padding:8px 16px;border-radius:var(--r-md,12px);border:0;background:var(--surface-3);color:var(--on-surface);cursor:pointer;transition:background-color var(--motion-state,110ms) var(--tg-ease,cubic-bezier(.22,1,.36,1)),transform calc(130ms * var(--motion-scale,1)) var(--tg-ease,cubic-bezier(.22,1,.36,1))}",
+    ".batch-dialog .bp-head .bp-title{display:none}",
     ".batch-panel button:hover:not(:disabled){background:var(--surface-hi)}",
     ".batch-panel button:active:not(:disabled){transform:scale(.974)}",
     "html.reduce-motion .batch-panel .bp-drop,html.reduce-motion .batch-panel button{transition:none !important;transform:none !important}",
@@ -250,6 +251,16 @@ export function batchPanel(ctx) {
 
   const drop = el("div", { class: "bp-drop", tabindex: "-1", text: t("ui.batch.drop") });
 
+  const resultTable = el("table", { class: "bp-table", hidden: true },
+      el("thead", {}, el("tr", {},
+        el("th", { text: t("ui.batch.col.name") }),
+        el("th", { text: t("ui.batch.col.status") }),
+        el("th", { text: t("ui.batch.col.ms") }),
+        el("th", { text: t("ui.batch.col.action") }),
+      )),
+      resultBody,
+    );
+
   root.append(
     el("div", { class: "bp-head" },
       el("div", { class: "bp-title", text: t("ui.batch.title") }),
@@ -267,15 +278,7 @@ export function batchPanel(ctx) {
       )),
       listBody,
     ),
-    el("table", { class: "bp-table" },
-      el("thead", {}, el("tr", {},
-        el("th", { text: t("ui.batch.col.name") }),
-        el("th", { text: t("ui.batch.col.status") }),
-        el("th", { text: t("ui.batch.col.ms") }),
-        el("th", { text: t("ui.batch.col.action") }),
-      )),
-      resultBody,
-    ),
+    resultTable,
     summary,
     fileInput,
     dirInput,
@@ -425,7 +428,7 @@ export function batchPanel(ctx) {
     if (e.status === "ok") return t("ui.batch.st.ok");
     if (e.status === "fail") return t("ui.batch.st.fail");
     if (e.status === "rejected") return t("ui.batch.st.rejected");
-    if (e.status === "skipped") return t("ui.batch.st.skipped");
+    if (e.status === "skipped") return e.out?.error?.code === "INPUT_UTF8" ? t("ui.batch.st.binary") : t("ui.batch.st.skipped");
     if (e.status === "running") return t("ui.batch.st.running");
     return t("ui.batch.st.pending");
   }
@@ -459,15 +462,20 @@ export function batchPanel(ctx) {
 
   function renderResults(run) {
     resultBody.textContent = "";
-    if (!run || !run.results || !run.results.length) return;
+    if (!run || !run.results || !run.results.length) {
+      resultTable.hidden = true;
+      return;
+    }
+    resultTable.hidden = false;
     const byId = new Map();
     for (let i = 0; i < entries.length; i++) byId.set(entries[i].id, entries[i]);
     for (let i = 0; i < run.results.length; i++) {
       const r = run.results[i];
       const owner = byId.get(r.id);
       const ok = !!r.ok;
+      const isBinarySkip = !ok && r.skipped && r.out?.error?.code === "INPUT_UTF8";
       const cell = el("td", { class: ok ? "bp-ok" : (r.skipped ? "bp-skip" : "bp-fail") },
-        ok ? t("ui.batch.st.ok") : (r.skipped ? t("ui.batch.st.skipped") : t("ui.batch.st.fail")));
+        ok ? t("ui.batch.st.ok") : (isBinarySkip ? t("ui.batch.st.binary") : (r.skipped ? t("ui.batch.st.skipped") : t("ui.batch.st.fail"))));
       if (!ok && r.error) cell.append(el("div", { class: "bp-err", text: r.error }));
       const dl = owner ? productDownloads(owner) : el('span');
       resultBody.append(el("tr", {},
@@ -620,6 +628,9 @@ export function batchPanel(ctx) {
         const owner = byId.get(item.id);
         if (epoch !== generation || disposed) throw new Error(t('ui.batch.cancelReason'));
         if (!owner) throw new Error("结果找不到对应条目：" + item.id);
+        if (!(owner.file instanceof Blob)) {
+          throw new Error(t("ui.batch.readFail", "文件对象在会话恢复后不可读，请重新选择"));
+        }
         owner.status = "running";
         renderList();
         let buf;
@@ -773,7 +784,11 @@ export function batchPanel(ctx) {
     restore(saved, current) {
       if (!saved || entries.length || !current() || disposed) return;
       binaryKey = saved.binaryKey || newDraftIdentity();
-      c.params = saved.params || c.params;
+      // Merge only non-empty saved params when not already set on live c.params; never wipe live keys/params.
+      if (saved.params && typeof saved.params === 'object') {
+        const live = c.params || {};
+        c.params = { ...saved.params, ...live };
+      }
       entries = (saved.entries || []).map(e => ({ ...e,
         status: e.status === 'running' ? 'pending' : e.status,
         reason: e.status === 'running' ? t('ui.batch.interrupted') : e.reason,
